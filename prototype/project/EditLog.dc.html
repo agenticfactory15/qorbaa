@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>قُربى – سجل التعديلات والمصادر</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&amp;display=swap">
+<style>
+body{margin:0;background:#EFE8DB}
+a{color:#1C5953}a:hover{color:#123E3A}
+.tb{flex:1;min-height:42px;border:0;border-radius:10px;font:inherit;font-size:13px;cursor:pointer}
+.card{background:#FFFCF6;border:1px solid #E8DFD0;border-radius:18px}
+.ev{display:flex;flex-direction:column;gap:4px;padding:12px 0;border-top:1px solid #F0E9DC}
+.ev:first-child{border-top:0}
+.old{text-decoration:line-through;color:#8A4B3F}.new{color:#1C5953;font-weight:600}
+.src{display:flex;gap:10px;padding:11px 0;border-top:1px solid #F0E9DC;font-size:14px;line-height:1.6}
+.src:first-child{border-top:0}
+.op{display:flex;align-items:center;gap:10px;width:100%;min-height:52px;padding:6px 12px;border-radius:12px;font:inherit;font-size:14px;text-align:start;cursor:pointer}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:42px;padding:0 16px;border-radius:12px;font:inherit;font-size:14px;font-weight:600;cursor:pointer;border:0}
+</style>
+</helmet>
+<div style="width: 390px; height: 1100px; position: relative; overflow: hidden; direction: rtl; font-family: 'IBM Plex Sans Arabic', sans-serif; background: #F7F2E9; color: #1E2622; box-sizing: border-box; padding: 16px 16px 24px; display: flex; flex-direction: column; gap: 12px;">
+
+  <div style="display: flex; align-items: center; gap: 4px;">
+    <a href="Clan.dc.html" aria-label="رجوع" style="width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; color: #1E2622;"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"></path></svg></a>
+    <div style="flex: 1;"><h1 style="margin: 0; font-size: 19px; font-weight: 700;">آل الدخيل · المعرفة المشتركة</h1><p style="margin: 0; font-size: 12px; color: #5C6661;">كل تعديل محفوظ بسببه ومصدره، ويمكن استرجاعه</p></div>
+    <button type="button" onClick="{{toggleFollow}}" aria-pressed="{{followStr}}" style="{{followStyle}}">{{followLabel}}</button>
+  </div>
+
+  <div style="display: flex; gap: 4px; background: #EDE5D6; border-radius: 12px; padding: 4px;" role="tablist">
+    <sc-for list="{{tabs}}" as="t" hint-placeholder-count="3">
+      <button class="tb" type="button" role="tab" aria-selected="{{t.on}}" onClick="{{t.pick}}" style="{{t.style}}">{{t.label}}</button>
+    </sc-for>
+  </div>
+
+  <sc-if value="{{isLog}}" hint-placeholder-val="{{true}}">
+    <section class="card" style="padding: 4px 16px;">
+      <sc-for list="{{log}}" as="e" hint-placeholder-count="4">
+        <div class="ev">
+          <div style="display: flex; justify-content: space-between; font-size: 12px; color: #5C6661;"><span><b style="color: #1E2622;">{{e.who}}</b> · {{e.role}}</span><span>{{e.when}}</span></div>
+          <div style="font-size: 14px;">{{e.field}}: <span class="old">{{e.from}}</span> ← <span class="new">{{e.to}}</span></div>
+          <div style="font-size: 12px; color: #3E4843; background: #F7F2E9; border-radius: 8px; padding: 6px 8px;">السبب: {{e.why}}</div>
+          <sc-if value="{{e.canRestore}}" hint-placeholder-val="{{false}}">
+            <button type="button" onClick="{{e.restore}}" style="align-self: flex-start; min-height: 32px; border: 0; background: transparent; color: #1C5953; font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; padding: 0;">{{e.restoreLabel}}</button>
+          </sc-if>
+        </div>
+      </sc-for>
+    </section>
+  </sc-if>
+
+  <sc-if value="{{isSrc}}" hint-placeholder-val="{{false}}">
+    <section class="card" style="padding: 4px 16px;">
+      <sc-for list="{{sources}}" as="x" hint-placeholder-count="4">
+        <div class="src"><b style="color: #1C5953; min-width: 26px;">{{x.n}}</b><span style="flex: 1;">{{x.t}}<br><span style="font-size: 12px; color: #5C6661;">{{x.d}}</span></span><span style="{{x.kindStyle}}">{{x.kind}}</span></div>
+      </sc-for>
+    </section>
+    <p style="margin: 0; font-size: 12px; line-height: 1.7; color: #5C6661;">الرواية الشفهية مقبولة إذا سُجّلت بصوت صاحبها أو كُتب اسم راويها، وتُميَّز عن المصدر المكتوب.</p>
+  </sc-if>
+
+  <sc-if value="{{isReview}}" hint-placeholder-val="{{false}}">
+    <sc-if value="{{conflictOpen}}" hint-placeholder-val="{{true}}">
+      <section class="card" style="padding: 14px 16px; display: flex; flex-direction: column; gap: 8px;">
+        <span style="align-self: flex-start; font-size: 11px; font-weight: 600; padding: 3px 9px; border-radius: 999px; background: #F4EBD8; color: #7A5A1E;">تعارض بين شجرتين</span>
+        <b style="font-size: 15px;">تاريخ ميلاد الجد محمد بن عبدالرحمن</b>
+        <sc-for list="{{opts}}" as="o" hint-placeholder-count="2">
+          <button class="op" type="button" onClick="{{o.pick}}" aria-pressed="{{o.on}}" style="{{o.style}}"><span style="{{o.dot}}"></span><span style="flex: 1;"><b>{{o.v}}</b><br><span style="font-size: 12px; color: #5C6661;">{{o.src}}</span></span></button>
+        </sc-for>
+        <label for="why" style="font-size: 13px; font-weight: 600;">سبب الاختيار (مطلوب)</label>
+        <input id="why" type="text" value="{{reason}}" onChange="{{onReason}}" placeholder="مثال: مطابق لصك التملك المؤرخ ١٣٧٨هـ" style="min-height: 44px; padding: 0 12px; border-radius: 12px; border: 1.5px solid #C9DAD4; background: #fff; font: inherit; font-size: 14px;">
+        <button class="btn" type="button" onClick="{{approve}}" style="{{approveStyle}}">{{approveLabel}}</button>
+        <span style="font-size: 11px; color: #5C6661;">لا تُحذف القيمة الأخرى؛ تبقى في السجل رواية بديلة.</span>
+      </section>
+    </sc-if>
+    <sc-if value="{{conflictDone}}" hint-placeholder-val="{{false}}">
+      <section class="card" style="padding: 14px 16px; background: #E1ECE8; border-color: #C9DAD4; font-size: 14px; line-height: 1.7;">✓ اعتُمد «{{chosen}}» وأُضيف إلى سجل التعديلات مع سببه. أُبلغ صاحب الشجرة الأخرى.</section>
+    </sc-if>
+    <section class="card" style="padding: 14px 16px; display: flex; flex-direction: column; gap: 8px;">
+      <span style="align-self: flex-start; font-size: 11px; font-weight: 600; padding: 3px 9px; border-radius: 999px; background: #E1ECE8; color: #1C5953;">اقتراح إضافة</span>
+      <b style="font-size: 15px;">إضافة «حمد بن دخيل» أخاً ثانياً لعبدالرحمن</b>
+      <span style="font-size: 13px; color: #3E4843;">اقترحه سلطان بن فهد · المصدر: رواية شفهية للجدة</span>
+      <div style="{{sugBox}}">
+        <sc-if value="{{sugOpen}}" hint-placeholder-val="{{true}}">
+          <button class="btn" type="button" onClick="{{sugAsk}}" style="background: #1C5953; color: #fff;">اطلب مصدراً إضافياً</button>
+          <button class="btn" type="button" onClick="{{sugReject}}" style="background: #F2ECE0; color: #1E2622;">ارفض بلطف</button>
+        </sc-if>
+        <sc-if value="{{sugDone}}" hint-placeholder-val="{{false}}"><span style="font-size: 13px; font-weight: 600; color: #1C5953;">{{sugText}}</span></sc-if>
+      </div>
+    </section>
+  </sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":1100}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { tab: 'log', follow: true, restored: {}, pick: 0, reason: '', done: false, sug: null }; }
+  renderVals() {
+    const s = this.state;
+    const LOG = [
+      { id: 1, who: 'الوالد عبدالله', role: 'محرّر', when: 'قبل ٣ أيام', field: 'سنة وفاة الجد محمد', from: '١٤٤٠هـ', to: '١٤٤١هـ', why: 'مطابق لشهادة الوفاة', restore: true },
+      { id: 2, who: 'سعد', role: 'مساهم · اعتمده محرّر', when: 'قبل أسبوع', field: 'السيرة', from: '—', to: 'أُضيفت فقرة عن مجلسه بعد الفجر', why: 'رواية الجدة، مسجّلة بصوتها [٥]' },
+      { id: 3, who: 'العم خالد', role: 'محرّر', when: 'قبل شهر', field: 'نسبة الفخذ', from: 'غير محدد', to: 'آل جناح', why: 'مخطوطة نسب العائلة [٢]' },
+      { id: 4, who: 'أحمد بن خالد', role: 'مساهم', when: 'قبل شهرين', field: 'مدينة الاستقرار', from: 'بريدة', to: 'القصيم ثم الرياض', why: 'توضيح التنقل بين المدينتين', restore: true }
+    ];
+    const SRC = [
+      ['[١]', 'مشجّرة آل الدخيل المطبوعة', 'نسخة مصوّرة لدى العم خالد', 'مكتوب'],
+      ['[٢]', 'مخطوطة نسب العائلة', 'ورقة بخط الجد عبدالرحمن', 'مكتوب'],
+      ['[٣]', '[عنوان كتاب في أنساب بني خالد]', '[المؤلف · الصفحة]', 'مكتوب'],
+      ['[٥]', 'رواية الجدة أم عبدالله', 'تسجيل صوتي · ٤ دقائق', 'شفهي']
+    ];
+    const O = [['١٣٥٥هـ', 'شجرة العم خالد · بلا مصدر مرفق'], ['١٣٥٢هـ', 'شجرة أبي سليمان · صك تملك مؤرخ']];
+    const T = [['log','سجل التعديلات'],['src','المصادر'],['review','للمراجعة ٢']];
+    const on = 'background:#E1ECE8;border:1.5px solid #1C5953;color:#1E2622;';
+    const off = 'background:#fff;border:1.5px solid #EDE5D6;color:#1E2622;';
+    const canApprove = s.reason.trim().length > 2;
+    return {
+      tabs: T.map(([id, label]) => ({ label, on: String(s.tab === id), style: s.tab === id ? 'background:#FFFCF6;color:#1C5953;font-weight:700;' : 'background:transparent;color:#5C6661;', pick: () => this.setState({ tab: id }) })),
+      isLog: s.tab === 'log', isSrc: s.tab === 'src', isReview: s.tab === 'review',
+      followStr: String(s.follow), followLabel: s.follow ? 'متابَعة ✓' : 'تابِع',
+      followStyle: 'min-height:36px;padding:0 12px;border-radius:999px;font:inherit;font-size:12px;cursor:pointer;' + (s.follow ? 'background:#E1ECE8;color:#1C5953;border:1.5px solid #1C5953;' : 'background:#fff;color:#1E2622;border:1.5px solid #E2D9C8;'),
+      toggleFollow: () => this.setState({ follow: !s.follow }),
+      log: LOG.map(e => {
+        const r = !!s.restored[e.id];
+        return Object.assign({}, e, { from: r ? e.to : e.from, to: r ? e.from + ' (مُسترجع)' : e.to, canRestore: !!e.restore,
+          restoreLabel: r ? 'تراجع عن الاسترجاع' : 'استرجع النسخة السابقة',
+          restore: () => this.setState({ restored: Object.assign({}, s.restored, { [e.id]: !r }) }) });
+      }),
+      sources: SRC.map(([n, t, d, kind]) => ({ n, t, d, kind, kindStyle: 'font-size:11px;padding:2px 8px;border-radius:999px;white-space:nowrap;align-self:flex-start;' + (kind === 'شفهي' ? 'background:#F4EBD8;color:#7A5A1E;' : 'background:#E1ECE8;color:#1C5953;') })),
+      conflictOpen: !s.done, conflictDone: s.done, chosen: O[s.pick][0],
+      opts: O.map(([v, src], i) => ({ v, src, on: String(s.pick === i), style: s.pick === i ? on : off, dot: 'width:18px;height:18px;border-radius:50%;box-sizing:border-box;flex-shrink:0;border:' + (s.pick === i ? '6px solid #1C5953' : '2px solid #B9B2A4'), pick: () => this.setState({ pick: i }) })),
+      reason: s.reason, onReason: e => this.setState({ reason: e.target.value }),
+      approveLabel: canApprove ? 'اعتمد القيمة' : 'اكتب السبب أولاً',
+      approveStyle: canApprove ? 'background:#1C5953;color:#fff;' : 'background:#E6E1D6;color:#6B6F69;',
+      approve: () => { if (canApprove) this.setState({ done: true }); },
+      sugOpen: !s.sug, sugDone: !!s.sug, sugText: s.sug === 'ask' ? '✓ طُلب من سلطان إرفاق مصدر إضافي' : 'رُفض الاقتراح مع شكر صاحبه',
+      sugBox: 'display:flex;gap:8px;flex-wrap:wrap;',
+      sugAsk: () => this.setState({ sug: 'ask' }), sugReject: () => this.setState({ sug: 'no' })
+    };
+  }
+}
+</script>
+</body>
+</html>

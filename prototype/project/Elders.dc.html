@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>قُربى – كبار العائلة</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&amp;display=swap">
+<style>
+body{margin:0;background:#EFE8DB}
+a{color:#1C5953}a:hover{color:#123E3A}
+.tb{flex:1;min-height:42px;border:0;border-radius:10px;font:inherit;font-size:14px;cursor:pointer}
+.ag{flex:1;min-height:40px;border-radius:12px;font:inherit;font-size:14px;cursor:pointer}
+.el{background:#FFFCF6;border:1px solid #E8DFD0;border-radius:18px;padding:12px 14px;display:flex;flex-direction:column;gap:8px}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:38px;padding:0 14px;border-radius:12px;font:inherit;font-size:13px;font-weight:600;text-decoration:none;cursor:pointer;border:0}
+.wr{display:flex;align-items:center;gap:10px;min-height:48px;border-top:1px solid #F0E9DC;font-size:14px}
+.wr:first-child{border-top:0}
+</style>
+</helmet>
+<div style="width: 390px; height: 1300px; position: relative; overflow: hidden; direction: rtl; font-family: 'IBM Plex Sans Arabic', sans-serif; background: #F7F2E9; color: #1E2622; box-sizing: border-box; padding: 16px 16px 24px; display: flex; flex-direction: column; gap: 12px;">
+
+  <div style="display: flex; align-items: center; gap: 4px;">
+    <a href="Circle.dc.html" aria-label="رجوع" style="width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; color: #1E2622;"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"></path></svg></a>
+    <div>
+      <h1 style="margin: 0; font-size: 22px; font-weight: 700;">كبار العائلة</h1>
+      <p style="margin: 0; font-size: 12px; color: #5C6661;">برّهم من أعظم الصلة، فلا تفوّت أحداً منهم</p>
+    </div>
+  </div>
+
+  <div style="display: flex; gap: 4px; background: #EDE5D6; border-radius: 12px; padding: 4px;" role="tablist">
+    <sc-for list="{{tabs}}" as="t" hint-placeholder-count="2">
+      <button class="tb" type="button" role="tab" aria-selected="{{t.on}}" onClick="{{t.pick}}" style="{{t.style}}">{{t.label}}</button>
+    </sc-for>
+  </div>
+
+  <sc-if value="{{isList}}" hint-placeholder-val="{{true}}">
+    <div style="display: flex; flex-direction: column; gap: 10px;">
+      <div style="display: flex; align-items: center; gap: 8px;">
+        <span style="font-size: 13px; color: #5C6661; white-space: nowrap;">من تجاوز</span>
+        <sc-for list="{{ages}}" as="a" hint-placeholder-count="3">
+          <button class="ag" type="button" onClick="{{a.pick}}" aria-pressed="{{a.on}}" style="{{a.style}}">{{a.label}}</button>
+        </sc-for>
+      </div>
+      <p style="margin: 0; font-size: 13px; color: #1C5953; font-weight: 600;">{{countText}}</p>
+      <sc-for list="{{list}}" as="e" hint-placeholder-count="4">
+        <article class="el">
+          <div style="display: flex; gap: 10px; align-items: center;">
+            <dc-import name="Avatar" kind="{{e.kind}}" size="46" hint-size="46px,46px"></dc-import>
+            <div style="flex: 1; min-width: 0;">
+              <div style="font-size: 15px; font-weight: 700;">{{e.name}}</div>
+              <div style="font-size: 12px; color: #5C6661;">{{e.rel}}</div>
+            </div>
+            <span style="font-size: 12px; font-weight: 700; color: #7A5A1E; background: #F4EBD8; border-radius: 10px; padding: 4px 8px; white-space: nowrap;">{{e.age}} سنة</span>
+          </div>
+          <div style="font-size: 12px; color: #5C6661;">{{e.path}}</div>
+          <div style="display: flex; gap: 8px; align-items: center;">
+            <a class="btn" href="ContactNote.dc.html" style="background: #1C5953; color: #fff;">زيارة</a>
+            <a class="btn" href="ContactNote.dc.html" style="background: #E1ECE8; color: #1C5953;">اتصال</a>
+            <span style="font-size: 11px; color: #5C6661; margin-inline-start: auto; text-align: left;">{{e.city}}<br>{{e.last}}</span>
+          </div>
+        </article>
+      </sc-for>
+    </div>
+  </sc-if>
+
+  <sc-if value="{{isRota}}" hint-placeholder-val="{{false}}">
+    <section class="el">
+      <div style="display: flex; gap: 10px; align-items: center;">
+        <dc-import name="Avatar" kind="grandma" size="46" hint-size="46px,46px"></dc-import>
+        <div style="flex: 1;"><div style="font-size: 15px; font-weight: 700;">الجدة أم عبدالله</div><div style="font-size: 12px; color: #5C6661;">تحب الزيارة بعد العصر، والاتصال صباحاً</div></div>
+      </div>
+      <div>
+        <sc-for list="{{week}}" as="w" hint-placeholder-count="7">
+          <div class="wr">
+            <span style="width: 64px; font-size: 13px; color: #5C6661; flex-shrink: 0;">{{w.day}}</span>
+            <sc-if value="{{w.open}}" hint-placeholder-val="{{false}}">
+              <span style="flex: 1; color: #5C6661;">لا أحد بعد</span>
+              <button type="button" onClick="{{w.take}}" style="min-height: 36px; padding: 0 12px; border-radius: 10px; border: 1.5px dashed #1C5953; background: transparent; color: #1C5953; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer;">أتطوّع</button>
+            </sc-if>
+            <sc-if value="{{w.taken}}" hint-placeholder-val="{{true}}">
+              <span style="{{w.nameStyle}}">{{w.who}}</span>
+              <span style="font-size: 12px; color: #5C6661;">{{w.what}}</span>
+              <sc-if value="{{w.mine}}" hint-placeholder-val="{{false}}"><button type="button" onClick="{{w.drop}}" style="min-height: 32px; border: 0; background: transparent; color: #8A4B3F; font: inherit; font-size: 12px; cursor: pointer;">إلغاء</button></sc-if>
+            </sc-if>
+          </div>
+        </sc-for>
+      </div>
+      <p style="margin: 0; font-size: 11px; color: #5C6661;">التطوّع اختياري، ولا عدّ لمن زار ومن لم يزر.</p>
+    </section>
+  </sc-if>
+
+  <section style="background: #1C5953; color: #fff; border-radius: 18px; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px;">
+    <div style="display: flex; justify-content: space-between; align-items: baseline;"><b style="font-size: 15px;">سؤال الأسبوع للجدة</b><span style="font-size: 11px; color: #CFE1DC;">تجيب بصوتها دون كتابة</span></div>
+    <p style="margin: 0; font-size: 18px; line-height: 1.6; font-weight: 600;">«{{prompt}}»</p>
+    <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+      <a class="btn" href="{{waUrl}}" target="_blank" rel="noopener" style="background: #FFFCF6; color: #1C5953;">أرسله لها في واتساب</a>
+      <button class="btn" type="button" onClick="{{nextPrompt}}" style="background: rgba(255,255,255,.15); color: #fff;">سؤال آخر</button>
+      <a class="btn" href="SimpleMode.dc.html" style="background: rgba(255,255,255,.15); color: #fff;">كيف تراه الجدة؟</a>
+    </div>
+    <span style="font-size: 11px; color: #CFE1DC;">تُجمع الإجابات في ذاكرة العائلة، ويمكن طباعتها كتاباً في آخر العام.</span>
+  </section>
+
+  <p style="margin: 0; font-size: 11px; text-align: center; color: #5C6661;">يظهر العمر لمن أذن هو أو وليّه بذلك.</p>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":1300}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { tab: 'list', min: 80, mine: false, q: 0 }; }
+  renderVals() {
+    const AR = n => String(n).replace(/[0-9]/g, x => '٠١٢٣٤٥٦٧٨٩'[x]);
+    const s = this.state;
+    const L = [
+      { kind: 'elder', name: 'العم الكبير عبدالعزيز بن عبدالرحمن', rel: 'عمّ والدك · الدرجة الرابعة', age: 93, path: 'أنت ← الوالد ← الجد محمد ← أخوه عبدالعزيز', city: 'بريدة', last: 'لم تسجّل زيارة بعد' },
+      { kind: 'grandma', name: 'الجدة أم عبدالله', rel: 'جدتك أم والدك · الدرجة الثانية', age: 88, path: 'أنت ← الوالد عبدالله ← الجدة', city: 'الرياض', last: 'زيارتك الأخيرة قبل ٩ أيام' },
+      { kind: 'grandma', name: 'أم ناصر', rel: 'خالة والدتك · الدرجة الرابعة', age: 84, path: 'أنت ← الوالدة ← الجدة ← أختها', city: 'الرياض', last: 'آخر اتصال قبل شهرين' },
+      { kind: 'elder', name: 'صالح بن إبراهيم', rel: 'زوج العمّة هيا · مصاهرة', age: 77, path: 'أنت ← الوالد ← أخته هيا ← زوجها', city: 'الخرج', last: 'لم تسجّل زيارة بعد' },
+      { kind: 'elder', name: 'أبو فيصل', rel: 'والد زوجتك · مصاهرة', age: 72, path: 'أنت ← زوجتك ← والدها', city: 'الرياض', last: 'زيارتك الأخيرة قبل أسبوعين' }
+    ];
+    const W = [['السبت','سعد','زيارة'],['الأحد','العمّة هيا','اتصال'],['الاثنين',null,''],['الثلاثاء','أحمد بن خالد','زيارة'],['الأربعاء','أنت','زيارة'],['الخميس','يوسف','اتصال'],['الجمعة','الجميع','غداء العائلة']];
+    const Q = ['كيف كان العيد في صغرك؟', 'ما قصة انتقال العائلة من القصيم إلى الرياض؟', 'من الشخص الذي تعلمتِ منه أكثر؟', 'ما النصيحة التي تحبين أن تبقى لأحفادك؟'];
+    const shown = L.filter(e => e.age >= s.min);
+    return {
+      tabs: [['list','كبار العائلة'],['rota','جدول زيارة الجدة']].map(([id, label]) => ({ label, on: String(s.tab === id), style: s.tab === id ? 'background:#FFFCF6;color:#1C5953;font-weight:700;' : 'background:transparent;color:#5C6661;', pick: () => this.setState({ tab: id }) })),
+      isList: s.tab === 'list', isRota: s.tab === 'rota',
+      ages: [70, 80, 90].map(v => ({ label: AR(v) + '+', on: String(s.min === v), style: s.min === v ? 'background:#1C5953;color:#fff;border:1.5px solid #1C5953;font-weight:700;' : 'background:#fff;color:#1E2622;border:1.5px solid #E2D9C8;', pick: () => this.setState({ min: v }) })),
+      countText: AR(shown.length) + ' من أقاربك تجاوزوا ' + AR(s.min) + ' سنة',
+      list: shown.map(e => Object.assign({}, e, { age: AR(e.age) })),
+      week: W.map(([day, who, what]) => {
+        const mon = day === 'الاثنين';
+        const w = mon && s.mine ? 'أنت' : who;
+        return { day, who: w, what: mon && s.mine ? 'زيارة' : what, open: !w, taken: !!w, mine: mon && s.mine,
+          nameStyle: 'flex:1;font-weight:' + (w === 'أنت' ? '700;color:#1C5953' : '500;color:#1E2622'),
+          take: () => this.setState({ mine: true }), drop: () => this.setState({ mine: false }) };
+      }),
+      prompt: Q[s.q % Q.length],
+      nextPrompt: () => this.setState({ q: s.q + 1 }),
+      waUrl: 'https://wa.me/?text=' + encodeURIComponent('يا جدتي، سؤال هذا الأسبوع من أحفادك: ' + Q[s.q % Q.length] + ' — سجّلي جوابك بصوتك متى ما ارتحتِ.')
+    };
+  }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>قُربى – المساهمة عبر الصندوق العائلي</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&amp;display=swap">
+<style>
+body{margin:0;background:#EFE8DB}
+button[aria-disabled="true"]{opacity:.45;cursor:not-allowed}
+a{color:#1C5953}a:hover{color:#123E3A}
+.am{flex:1;min-height:46px;border-radius:12px;font:inherit;font-size:15px;font-weight:600;cursor:pointer}
+.seg{flex:1;min-height:40px;border:0;border-radius:10px;font:inherit;font-size:14px;cursor:pointer}
+.vo{display:flex;align-items:center;gap:10px;width:100%;min-height:48px;padding:6px 12px;border-radius:12px;font:inherit;font-size:13px;text-align:start;cursor:pointer}
+.lb{font-size:14px;font-weight:700}
+.bb{max-width:80%;padding:8px 12px;border-radius:14px;font-size:13px;line-height:1.6}
+.btn{display:flex;align-items:center;justify-content:center;min-height:50px;border-radius:14px;font:inherit;font-size:15px;font-weight:600;cursor:pointer;border:0}
+.sm{flex:1;min-height:40px;border-radius:10px;font:inherit;font-size:13px;cursor:pointer;display:flex;align-items:center;justify-content:center;text-align:center}
+</style>
+</helmet>
+<div style="width: 390px; height: 1100px; position: relative; overflow: hidden; direction: rtl; font-family: 'IBM Plex Sans Arabic', sans-serif; background: #F7F2E9; color: #1E2622; box-sizing: border-box; padding: 16px 18px 24px; display: flex; flex-direction: column; gap: 12px;">
+
+  <div style="display: flex; align-items: center; gap: 4px;">
+    <a href="Ihsan.dc.html" aria-label="رجوع" style="width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; color: #1E2622;"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"></path></svg></a>
+    <div><h1 style="margin: 0; font-size: 18px; font-weight: 700;">المساهمة في الحالة ١٠٦١</h1><p style="margin: 0; font-size: 12px; color: #5C6661;">سداد دين متعثّر · تبقّى ٨٬٨٠٠ ريال</p></div>
+  </div>
+
+  <sc-if value="{{editing}}" hint-placeholder-val="{{true}}">
+    <div style="display: flex; flex-direction: column; gap: 12px;">
+      <div style="display: flex; gap: 4px; background: #EDE5D6; border-radius: 12px; padding: 4px;" role="group" aria-label="نوع المساهمة">
+        <sc-for list="{{types}}" as="t" hint-placeholder-count="2">
+          <button class="seg" type="button" onClick="{{t.pick}}" aria-pressed="{{t.on}}" style="{{t.style}}">{{t.label}}</button>
+        </sc-for>
+      </div>
+      <sc-if value="{{isZakat}}" hint-placeholder-val="{{false}}">
+        <p style="margin: 0; font-size: 12px; line-height: 1.7; color: #4A3A18; background: #F4EBD8; border-radius: 12px; padding: 8px 12px;">تُودع الزكاة في حساب مستقل للصندوق وتُصرف في مصارفها فقط، وفق القواعد التنظيمية للصناديق العائلية.</p>
+      </sc-if>
+
+      <div style="display: flex; flex-direction: column; gap: 8px;">
+        <span class="lb">المبلغ (ريال)</span>
+        <div style="display: flex; gap: 6px;">
+          <sc-for list="{{amounts}}" as="a" hint-placeholder-count="4">
+            <button class="am" type="button" onClick="{{a.pick}}" aria-pressed="{{a.on}}" style="{{a.style}}">{{a.label}}</button>
+          </sc-for>
+        </div>
+        <sc-if value="{{isOther}}" hint-placeholder-val="{{false}}">
+          <label for="amt" style="position: absolute; width: 1px; height: 1px; overflow: hidden;">مبلغ آخر</label>
+          <input id="amt" type="number" min="1" inputmode="numeric" value="{{custom}}" onChange="{{onCustom}}" placeholder="اكتب المبلغ" style="min-height: 46px; padding: 0 14px; border-radius: 12px; border: 1.5px solid #C9DAD4; background: #fff; font: inherit; font-size: 15px;">
+        </sc-if>
+      </div>
+
+      <div style="display: flex; flex-direction: column; gap: 6px;">
+        <span class="lb">هل يظهر اسمك؟</span>
+        <sc-for list="{{vis}}" as="v" hint-placeholder-count="3">
+          <button class="vo" type="button" onClick="{{v.pick}}" aria-pressed="{{v.on}}" style="{{v.style}}"><span style="{{v.dot}}"></span><span style="flex: 1;"><b>{{v.label}}</b><br><span style="color: #5C6661; font-size: 12px;">{{v.desc}}</span></span></button>
+        </sc-for>
+      </div>
+
+      <div style="background: #FFFCF6; border: 1px solid #E8DFD0; border-radius: 16px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px;">
+        <span class="lb">حوّل إلى {{acctName}}</span>
+        <span style="font-size: 12px; color: #5C6661;">صندوق عبدالله بن محمد الدخيل العائلي · مرخّص من المركز الوطني لتنمية القطاع غير الربحي [رقم الترخيص]</span>
+        <div style="display: flex; justify-content: space-between; align-items: center; font-size: 13px;"><span style="color: #5C6661;">[اسم البنك]</span><span style="font-family: monospace; direction: ltr;">{{iban}}</span></div>
+        <div style="display: flex; gap: 8px;">
+          <button class="sm" type="button" onClick="{{copy}}" style="{{copyStyle}}">{{copyLabel}}</button>
+          <label class="sm" style="{{fileStyle}}">{{fileLabel}}<input type="file" accept="image/*,application/pdf" onChange="{{onFile}}" style="position: absolute; width: 1px; height: 1px; opacity: 0;"></label>
+        </div>
+      </div>
+
+      <div style="display: flex; gap: 10px; align-items: flex-start; background: #F4EBD8; border-radius: 14px; padding: 12px 14px;">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#7A5A1E" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink: 0; margin-top: 2px;"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 8 3 8H3s3-1 3-8M10 20a2 2 0 0 0 4 0"></path></svg>
+        <span style="font-size: 13px; line-height: 1.7; color: #4A3A18;"><b>يصل لأمين الصندوق:</b> «{{notice}}»</span>
+      </div>
+
+      <button class="btn" type="button" onClick="{{confirm}}" style="{{confirmStyle}}">{{confirmLabel}}</button>
+    </div>
+  </sc-if>
+
+  <sc-if value="{{confirmed}}" hint-placeholder-val="{{false}}">
+    <section style="background: #E1ECE8; border-radius: 18px; padding: 16px; display: flex; flex-direction: column; gap: 10px;">
+      <b style="font-size: 17px;">جزاك الله خيراً</b>
+      <p style="margin: 0; font-size: 14px; line-height: 1.7;">سُجّلت مساهمتك بانتظار مطابقة التحويل من أمين الصندوق. يصلك إشعار عند تأكيدها، ولا يرى غيرك وغير الأمين تفاصيلها.</p>
+      <button class="btn" type="button" onClick="{{edit}}" style="background: #FFFCF6; color: #1C5953; min-height: 44px;">مساهمة أخرى</button>
+    </section>
+  </sc-if>
+
+  <section style="background: #FFFCF6; border: 1px solid #E8DFD0; border-radius: 16px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px;">
+    <div style="display: flex; justify-content: space-between; align-items: center;"><span class="lb">محادثة مستورة مع صاحب الحالة</span><span style="font-size: 11px; color: #5C6661;">بلا أسماء ولا أرقام</span></div>
+    <div class="bb" style="align-self: flex-start; background: #E1ECE8;">جزاكم الله خيراً. سُدّد أكثر من نصف الدين، والحمد لله.</div>
+    <sc-for list="{{msgs}}" as="m" hint-placeholder-count="1">
+      <div class="bb" style="align-self: flex-end; background: #F4EBD8;">{{m.t}}</div>
+    </sc-for>
+    <div style="display: flex; gap: 8px;">
+      <label for="msg" style="position: absolute; width: 1px; height: 1px; overflow: hidden;">اكتب رسالة</label>
+      <input id="msg" type="text" value="{{draft}}" onChange="{{onDraft}}" placeholder="اكتب رسالة…" style="flex: 1; min-height: 42px; padding: 0 12px; border-radius: 21px; border: 1.5px solid #E2D9C8; background: #fff; font: inherit; font-size: 13px;">
+      <button type="button" aria-disabled="{{sendOff}}" onClick="{{send}}" aria-label="إرسال" style="width: 42px; height: 42px; border-radius: 50%; border: 0; background: #1C5953; color: #fff; display: flex; align-items: center; justify-content: center; cursor: pointer;"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 4L4 11l7 2 2 7z"></path></svg></button>
+    </div>
+  </section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":1100}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { type: 'sadaqa', amt: 500, custom: '', v: 1, copied: false, file: '', confirmed: false, msgs: ['الحمد لله، يسّر الله أمرك. هل تحتاج مساعدة في البحث عن عمل؟'], draft: '' }; }
+  renderVals() {
+    const AR = n => String(n).replace(/[0-9]/g, x => '٠١٢٣٤٥٦٧٨٩'[x]);
+    const s = this.state, zakat = s.type === 'zakat';
+    const V = [['أظهر اسمي لصاحب الحالة والأمين', 'يعرف من أعانه ويدعو له باسمه'], ['لأمين الصندوق فقط', 'الأمين يعرف للمحاسبة، وصاحب الحالة لا يعرف'], ['مساهمة دون اسم', 'تُسجّل باسم «فاعل خير» حتى عند الأمين']];
+    const amount = s.amt === 0 ? Number(s.custom) || 0 : s.amt;
+    const iban = zakat ? 'SA00 0000 0000 0000 0002' : 'SA00 0000 0000 0000 0001';
+    const who = s.v === 0 ? 'عبدالرحمن بن عبدالله' : s.v === 1 ? 'عبدالرحمن بن عبدالله (لا يظهر لصاحب الحالة)' : 'فاعل خير';
+    const ok = amount > 0;
+    return {
+      editing: !s.confirmed, confirmed: s.confirmed,
+      types: [['sadaqa','صدقة'],['zakat','زكاة']].map(([id, label]) => ({ label, on: String(s.type === id), style: s.type === id ? 'background:#FFFCF6;color:#1C5953;font-weight:700;' : 'background:transparent;color:#5C6661;', pick: () => this.setState({ type: id, copied: false }) })),
+      isZakat: zakat,
+      amounts: [100, 500, 1000, 0].map(v => ({ label: v ? AR(v) : 'أخرى', on: String(s.amt === v), style: s.amt === v ? 'background:#1C5953;color:#fff;border:1.5px solid #1C5953;' : 'background:#fff;color:#1E2622;border:1.5px solid #E2D9C8;', pick: () => this.setState({ amt: v }) })),
+      isOther: s.amt === 0, custom: s.custom, onCustom: e => this.setState({ custom: e.target.value }),
+      vis: V.map(([label, desc], i) => ({ label, desc, on: String(s.v === i), style: s.v === i ? 'background:#FFFCF6;border:1.5px solid #1C5953;color:#1E2622;' : 'background:#FFFCF6;border:1.5px solid #EDE5D6;color:#1E2622;', dot: 'width:18px;height:18px;border-radius:50%;box-sizing:border-box;flex-shrink:0;border:' + (s.v === i ? '6px solid #1C5953' : '2px solid #B9B2A4'), pick: () => this.setState({ v: i }) })),
+      acctName: zakat ? 'حساب الزكاة' : 'حساب الصدقات', iban,
+      copy: () => { try { navigator.clipboard && navigator.clipboard.writeText(iban.replace(/ /g, '')); } catch (e) {} this.setState({ copied: true }); },
+      copyLabel: s.copied ? '✓ نُسخ الآيبان' : 'نسخ الآيبان',
+      copyStyle: s.copied ? 'background:#E1ECE8;color:#1C5953;border:1.5px solid #1C5953;' : 'background:#fff;color:#1C5953;border:1.5px solid #C9DAD4;',
+      onFile: e => { const f = e.target.files && e.target.files[0]; this.setState({ file: f ? f.name : '' }); },
+      fileLabel: s.file ? '✓ ' + s.file : 'أرفق الإيصال',
+      fileStyle: 'position:relative;overflow:hidden;' + (s.file ? 'background:#E1ECE8;color:#1C5953;border:1.5px solid #1C5953;' : 'background:#fff;color:#1C5953;border:1.5px dashed #C9DAD4;'),
+      notice: (zakat ? 'زكاة' : 'صدقة') + ' بمبلغ ' + (ok ? AR(amount) + ' ريال' : '[المبلغ]') + ' للحالة ١٠٦١ – سداد دين متعثّر، من: ' + who + (s.file ? ' · مع الإيصال' : ''),
+      confirmLabel: ok ? 'أكّد المساهمة' : 'اكتب المبلغ أولاً',
+      confirmStyle: ok ? 'background:#1C5953;color:#fff;' : 'background:#E6E1D6;color:#6B6F69;',
+      confirm: () => { if (ok) this.setState({ confirmed: true }); },
+      edit: () => this.setState({ confirmed: false, copied: false, file: '' }),
+      msgs: s.msgs.map(t => ({ t })), draft: s.draft,
+      onDraft: e => this.setState({ draft: e.target.value }),
+      sendOff: String(!s.draft.trim()),
+      send: () => { const t = s.draft.trim(); if (t) this.setState({ msgs: s.msgs.concat([t]), draft: '' }); }
+    };
+  }
+}
+</script>
+</body>
+</html>

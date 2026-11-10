@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>قُربى – الجد محمد رحمه الله</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&amp;family=Amiri:wght@400;700&amp;display=swap">
+<style>
+body{margin:0;background:#EFE8DB}
+button[aria-disabled="true"]{opacity:.45;cursor:not-allowed}
+a{color:#1C5953}a:hover{color:#123E3A}
+.card{background:#FFFCF6;border:1px solid #E8DFD0;border-radius:18px}
+.h2{margin:0;font-size:15px;font-weight:700}
+.fr{display:flex;align-items:center;gap:10px;min-height:52px;border-top:1px solid #F0E9DC}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:40px;padding:0 14px;border-radius:12px;font-size:13px;font-weight:600;text-decoration:none}
+.mh{display:flex;gap:10px;padding:12px 0;border-top:1px solid #F0E9DC}
+.sg{min-height:34px;padding:0 12px;border-radius:999px;border:1.5px solid #C9DAD4;background:#fff;color:#1C5953;font:inherit;font-size:12px;cursor:pointer;white-space:nowrap}
+</style>
+</helmet>
+<div style="width: 390px; height: 1380px; position: relative; overflow: hidden; direction: rtl; font-family: 'IBM Plex Sans Arabic', sans-serif; background: #F7F2E9; color: #1E2622; box-sizing: border-box; padding: 0 0 24px; display: flex; flex-direction: column; gap: 14px;">
+
+  <div style="background: #3F4A52; color: #fff; padding: 14px 16px 22px; display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; position: relative;">
+    <a href="Tree.dc.html" aria-label="رجوع" style="position: absolute; top: 12px; right: 12px; width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; color: #fff;"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"></path></svg></a>
+    <div style="margin-top: 24px; padding: 4px; border-radius: 50%; background: #C49A4A;" role="img" aria-label="صورة توضيحية للجد محمد">
+      <dc-import name="Avatar" kind="sepia" size="100" hint-size="100px,100px"></dc-import>
+    </div>
+    <h1 style="margin: 4px 0 0; font-size: 22px; font-weight: 700;">محمد بن عبدالرحمن الدخيل</h1>
+    <p style="margin: 0; font-family: 'Amiri', serif; font-size: 18px; color: #E8D9B5;">رحمه الله</p>
+    <p style="margin: 0; font-size: 13px; color: #D5DADD;">١٣٥٥ – ١٤٤١هـ · جدك، والد أبيك</p>
+  </div>
+
+  <div style="display: flex; gap: 8px; padding: 0 16px;">
+    <a class="btn" href="IhsanGive.dc.html" style="flex: 1; background: #1C5953; color: #fff;">صدقة جارية عنه</a>
+    <a class="btn" href="NewNews.dc.html" style="flex: 1; background: #E1ECE8; color: #1C5953;">أضف ذكرى أو صورة</a>
+  </div>
+
+  <section class="card" style="margin: 0 16px; padding: 14px 16px; display: flex; flex-direction: column; gap: 6px;">
+    <h2 class="h2">سيرته</h2>
+    <p style="margin: 0; font-size: 14px; line-height: 1.85; color: #2E3833;">نشأ في القصيم وعمل في تجارة التمور، ثم انتقل إلى الرياض. عُرف بالكرم والإصلاح بين الناس، وكان مجلسه بعد الفجر مفتوحاً لأقاربه وجيرانه. ترك ستة أبناء وثلاثين حفيداً.</p>
+  </section>
+
+  <section class="card" style="margin: 0 16px; padding: 12px 16px 4px;">
+    <div style="display: flex; justify-content: space-between; align-items: baseline;">
+      <h2 class="h2">محاسن موتاكم</h2>
+      <span style="font-size: 12px; color: #5C6661;">{{count}} شهادة</span>
+    </div>
+    <p style="margin: 2px 0 6px; font-family: 'Amiri', serif; font-size: 15px; color: #7A5A1E;">«اذكروا محاسن موتاكم»</p>
+    <sc-for list="{{items}}" as="m" hint-placeholder-count="3">
+      <div class="mh">
+        <dc-import name="Avatar" kind="{{m.kind}}" size="38" hint-size="38px,38px"></dc-import>
+        <div style="flex: 1; display: flex; flex-direction: column; gap: 3px;">
+          <p style="margin: 0; font-size: 14px; line-height: 1.7;">{{m.text}}</p>
+          <span style="font-size: 12px; color: #5C6661;"><b style="color: #1E2622;">{{m.who}}</b> · {{m.rel}}</span>
+        </div>
+      </div>
+    </sc-for>
+    <div style="border-top: 1px solid #F0E9DC; padding: 10px 0; display: flex; flex-direction: column; gap: 8px;">
+      <div style="display: flex; gap: 6px; flex-wrap: wrap;">
+        <sc-for list="{{sugg}}" as="g" hint-placeholder-count="2">
+          <button class="sg" type="button" onClick="{{g.add}}">{{g.label}}</button>
+        </sc-for>
+      </div>
+      <div style="display: flex; gap: 8px;">
+        <label for="mh" style="position: absolute; width: 1px; height: 1px; overflow: hidden;">اكتب من محاسنه</label>
+        <input id="mh" type="text" value="{{draft}}" onChange="{{onDraft}}" placeholder="اكتب شيئاً تذكره من محاسنه…" style="flex: 1; min-height: 42px; padding: 0 12px; border-radius: 21px; border: 1.5px solid #E2D9C8; background: #fff; font: inherit; font-size: 13px;">
+        <button type="button" aria-disabled="{{sendOff}}" aria-label="نشر" onClick="{{send}}" style="width: 42px; height: 42px; border-radius: 50%; border: 0; background: #1C5953; color: #fff; display: flex; align-items: center; justify-content: center; cursor: pointer;"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 4L4 11l7 2 2 7z"></path></svg></button>
+      </div>
+    </div>
+  </section>
+
+  <section class="card" style="margin: 0 16px; padding: 12px 16px; display: flex; flex-direction: column; gap: 10px;">
+    <h2 class="h2">من ذكرياته</h2>
+    <a href="Elders.dc.html" style="display: flex; gap: 10px; align-items: center; text-decoration: none; color: #1E2622;">
+      <span style="width: 40px; height: 40px; border-radius: 12px; background: #F4EBD8; color: #7A5A1E; display: flex; align-items: center; justify-content: center; flex-shrink: 0;"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"></path></svg></span>
+      <span style="font-size: 13px; line-height: 1.6;"><b>رحلته إلى الحج على الإبل</b><br><span style="color: #5C6661;">بصوت الجدة · ٤ دقائق</span></span>
+    </a>
+    <a href="Elders.dc.html" style="display: flex; gap: 10px; align-items: center; text-decoration: none; color: #1E2622;">
+      <span style="width: 40px; height: 40px; border-radius: 12px; background: #E1ECE8; color: #1C5953; display: flex; align-items: center; justify-content: center; flex-shrink: 0;"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"></rect><path d="M3 16l5-5 4 4 3-3 6 6"></path></svg></span>
+      <span style="font-size: 13px; line-height: 1.6;"><b>ألبوم صور قديمة</b><br><span style="color: #5C6661;">٢٣ صورة أضافها أبناؤه</span></span>
+    </a>
+  </section>
+
+  <section class="card" style="margin: 0 16px; padding: 12px 16px 4px;">
+    <h2 class="h2" style="padding-bottom: 2px;">أهل ودّه</h2>
+    <p style="margin: 0 0 6px; font-family: 'Amiri', serif; font-size: 15px; color: #7A5A1E;">«إنّ أبرَّ البرِّ صلةُ الولدِ أهلَ وُدِّ أبيه» · رواه مسلم</p>
+    <div class="fr">
+      <dc-import name="Avatar" kind="elder" size="36" hint-size="36px,36px"></dc-import>
+      <div style="flex: 1;"><div style="font-size: 14px; font-weight: 600;">أبو سليمان</div><div style="font-size: 12px; color: #5C6661;">رفيقه أربعين سنة</div></div>
+      <a class="btn" href="ContactNote.dc.html" style="background: #E1ECE8; color: #1C5953;">زيارة</a>
+    </div>
+    <div class="fr">
+      <dc-import name="Avatar" kind="man" size="36" hint-size="36px,36px"></dc-import>
+      <div style="flex: 1;"><div style="font-size: 14px; font-weight: 600;">أسرة الشيخ صالح</div><div style="font-size: 12px; color: #5C6661;">جيرانه القدامى</div></div>
+      <a class="btn" href="ContactNote.dc.html" style="background: #E1ECE8; color: #1C5953;">اتصال</a>
+    </div>
+  </section>
+
+  <p style="margin: 0; font-size: 11px; text-align: center; color: #5C6661;">يدير هذه الصفحة: الوالد عبدالله وإخوته</p>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":1380}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { mine: [], draft: '' }; }
+  renderVals() {
+    const AR = n => String(n).replace(/[0-9]/g, x => '٠١٢٣٤٥٦٧٨٩'[x]);
+    const base = [
+      { kind: 'elder', who: 'الوالد عبدالله', rel: 'ابنه', text: 'ما رأيته يرد سائلاً قط، وكان يوصينا: «لا تقطعوا أحداً، ولو قطعكم».' },
+      { kind: 'elder', who: 'أبو سليمان', rel: 'صديقه', text: 'أصلح بين أسرتين من جيراننا بعد خصام طويل، ودفع من ماله ولم يخبر أحداً.' },
+      { kind: 'shemagh', who: 'سعد', rel: 'حفيده', text: 'كان يحفّظنا القرآن بعد الفجر، ويكافئ كل من يُتم سورة بريال.' }
+    ];
+    const S = ['كان كريماً مع الضيوف', 'كان واصلاً لرحمه'];
+    const all = this.state.mine.map(t => ({ kind: 'man', who: 'أنت', rel: 'حفيده', text: t })).concat(base);
+    return {
+      count: AR(14 + all.length - 3),
+      items: all,
+      sugg: S.map(label => ({ label, add: () => this.setState({ mine: [label + '، رحمه الله'].concat(this.state.mine) }) })),
+      draft: this.state.draft,
+      onDraft: e => this.setState({ draft: e.target.value }),
+      sendOff: String(!this.state.draft.trim()),
+      send: () => { const t = this.state.draft.trim(); if (t) this.setState({ mine: [t].concat(this.state.mine), draft: '' }); }
+    };
+  }
+}
+</script>
+</body>
+</html>

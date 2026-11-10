@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>قُربى – شجرة القبيلة</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&amp;family=Amiri:wght@400;700&amp;display=swap">
+<style>
+body{margin:0;background:#EFE8DB}
+a{color:#1C5953}a:hover{color:#123E3A}
+.fk{display:flex;align-items:center;gap:10px;width:100%;min-height:58px;padding:8px 12px;border-radius:14px;border:1.5px solid #C9DAD4;background:#FFFCF6;font:inherit;text-align:start;cursor:pointer;color:#1E2622}
+.fm{display:flex;align-items:center;gap:10px;min-height:48px;padding:6px 12px;border-radius:12px;background:#FFFCF6;border:1px solid #E8DFD0;text-decoration:none;color:#1E2622}
+.cn{font-size:11px;color:#5C6661;white-space:nowrap}
+</style>
+</helmet>
+<div style="width: 390px; height: 1000px; position: relative; overflow: hidden; direction: rtl; font-family: 'IBM Plex Sans Arabic', sans-serif; background: #F7F2E9; color: #1E2622; box-sizing: border-box; padding: 14px 16px 24px; display: flex; flex-direction: column; gap: 12px;">
+
+  <div style="display: flex; align-items: center; gap: 4px;">
+    <a href="Clan.dc.html" aria-label="رجوع" style="width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; color: #1E2622;"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"></path></svg></a>
+    <h1 style="margin: 0; font-size: 20px; font-weight: 700;">شجرة القبيلة</h1>
+  </div>
+
+  <div>
+    <label for="fq" style="position: absolute; width: 1px; height: 1px; overflow: hidden;">ابحث عن عائلة</label>
+    <input id="fq" type="search" value="{{q}}" onChange="{{onQ}}" placeholder="ابحث عن عائلة أو فخذ…" style="width: 100%; box-sizing: border-box; min-height: 44px; padding: 0 14px; border-radius: 12px; border: 1.5px solid #E2D9C8; background: #FFFCF6; font: inherit; font-size: 14px;">
+  </div>
+
+  <div style="background: #1C5953; color: #fff; border-radius: 18px; padding: 14px 16px; display: flex; align-items: center; gap: 12px;">
+    <svg width="34" height="34" viewBox="0 0 54 54" fill="none" aria-hidden="true"><circle cx="27" cy="27" r="24" stroke="#C49A4A" stroke-width="2.5"></circle><circle cx="27" cy="27" r="14" stroke="#fff" stroke-width="2.5"></circle><circle cx="27" cy="27" r="5" fill="#fff"></circle></svg>
+    <div style="flex: 1;"><div style="font-family: 'Amiri', serif; font-size: 24px; font-weight: 700;">قبيلة بني خالد</div><div style="font-size: 12px; color: #CFE1DC;">٢٤ فخذاً مسجّلاً · ٣١٠ عائلة · ٦٨٬٤٠٠ فرد في الأشجار</div></div>
+  </div>
+
+  <div style="display: flex; flex-direction: column; gap: 10px; padding-inline-start: 14px; border-inline-start: 2px solid #C9DAD4; margin-inline-start: 16px;">
+    <sc-for list="{{groups}}" as="f" hint-placeholder-count="2">
+      <div style="display: flex; flex-direction: column; gap: 6px; position: relative;">
+        <span style="position: absolute; right: -16px; top: 28px; width: 14px; height: 2px; background: #C9DAD4;" aria-hidden="true"></span>
+        <button class="fk" type="button" onClick="{{f.toggle}}" aria-expanded="{{f.openStr}}">
+          <span style="width: 34px; height: 34px; border-radius: 10px; background: #E1ECE8; color: #1C5953; display: flex; align-items: center; justify-content: center; font-weight: 700; flex-shrink: 0;">{{f.letter}}</span>
+          <span style="flex: 1;"><b style="font-size: 15px;">{{f.name}}</b><br><span class="cn">{{f.meta}}</span></span>
+          <span style="font-size: 14px; color: #1C5953;">{{f.arrow}}</span>
+        </button>
+        <sc-if value="{{f.open}}" hint-placeholder-val="{{false}}">
+          <div style="display: flex; flex-direction: column; gap: 6px; padding-inline-start: 14px; border-inline-start: 2px dashed #DDD3C1; margin-inline-start: 18px;">
+            <sc-for list="{{f.fams}}" as="m" hint-placeholder-count="3">
+              <sc-if value="{{m.mine}}" hint-placeholder-val="{{false}}"><a class="fm" href="Clan.dc.html" style="{{m.style}}">
+                <span style="flex: 1; font-size: 14px; font-weight: 600;">{{m.n}}</span>
+                <sc-if value="{{m.mine}}" hint-placeholder-val="{{false}}"><span style="font-size: 11px; font-weight: 600; color: #fff; background: #1C5953; border-radius: 999px; padding: 2px 8px;">عائلتك</span></sc-if>
+                <span class="cn">{{m.c}}</span>
+              </a></sc-if>
+              <sc-if value="{{m.other}}" hint-placeholder-val="{{true}}"><div class="fm" style="{{m.style}}">
+                <span style="flex: 1; font-size: 14px; font-weight: 600;">{{m.n}}</span>
+                <sc-if value="{{m.mine}}" hint-placeholder-val="{{false}}"><span style="font-size: 11px; font-weight: 600; color: #fff; background: #1C5953; border-radius: 999px; padding: 2px 8px;">عائلتك</span></sc-if>
+                <span class="cn">{{m.c}}</span>
+              </div></sc-if>
+            </sc-for>
+            <span style="font-size: 12px; color: #5C6661; padding: 4px 12px;">{{f.more}}</span>
+          </div>
+        </sc-if>
+      </div>
+    </sc-for>
+    <sc-if value="{{noMatch}}" hint-placeholder-val="{{false}}"><p style="margin: 0; font-size: 13px; color: #5C6661;">لا عائلة بهذا الاسم في هذا التصور.</p></sc-if>
+  </div>
+
+  <div style="display: flex; gap: 10px; align-items: flex-start; background: #F4EBD8; border-radius: 14px; padding: 12px 14px; margin-top: auto;">
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#7A5A1E" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink: 0; margin-top: 3px;"><path d="M4 5h11a3 3 0 0 1 3 3v12H7a3 3 0 0 1-3-3z"></path></svg>
+    <span style="font-size: 12px; line-height: 1.7; color: #4A3A18;">انتساب كل عائلة إلى فخذها يُثبت بمصدر ويراجعه محررو القبيلة. والعوائل التي لم يُحدَّد فخذها بعد تظهر في مجموعة مستقلة حتى يُعتمد. والأعداد هنا توضيحية لا إحصاء حقيقي.</span>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":1000}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { open: { a: true, b: true }, q: '' }; }
+  renderVals() {
+    const G = [
+      { id: 'a', letter: 'ج', name: 'آل جناح', meta: 'فخذ · ١٢ عائلة مسجّلة · ٣٬٩٠٠ فرد', fams: [['آل الدخيل','١٬٢٤٠',true]], more: '+ ١١ عائلة أخرى من آل جناح' },
+      { id: 'b', letter: 'ع', name: 'عوائل أخرى من بني خالد', meta: 'يُضاف فخذ كل عائلة بعد اعتماد مصدره', fams: [['السياري','٢٬١٠٠'],['الغفيص','١٬٤٥٠'],['العريفي','١٬٣٢٠']], more: '+ عوائل أخرى' },
+      { id: 'c', letter: '+', name: 'بقية الفخوذ', meta: '٢٣ فخذاً · تُعرض عند فتحها', fams: [], more: 'افتح لعرض الفخوذ' }
+    ];
+    const o = this.state.open, q = this.state.q.trim();
+    const hit = n => !q || n.includes(q);
+    return {
+      groups: G.map(f => {
+        const open = q ? f.fams.some(([n]) => hit(n)) : !!o[f.id];
+        return {
+          letter: f.letter, name: f.name, meta: f.meta, more: f.more, open, openStr: String(open), arrow: open ? '▲' : '▼',
+          toggle: () => this.setState({ open: Object.assign({}, o, { [f.id]: !open }) }),
+          fams: f.fams.filter(([n]) => hit(n)).map(([n, c, mine]) => ({ n, c: c + ' فرد', mine: !!mine, other: !mine, style: mine ? 'border:1.5px solid #1C5953;background:#E1ECE8;' : '' }))
+        };
+      }).filter(g => !q || g.open),
+      q: this.state.q, onQ: e => this.setState({ q: e.target.value }),
+      noMatch: !!q && !G.some(f => f.fams.some(([n]) => hit(n)))
+    };
+  }
+}
+</script>
+</body>
+</html>

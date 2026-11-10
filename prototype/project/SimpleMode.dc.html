@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>قُربى – الوضع الميسّر</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&amp;display=swap">
+<style>
+body{margin:0;background:#EFE8DB}
+a{color:#1C5953}a:hover{color:#123E3A}
+.big{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;min-height:150px;border-radius:24px;font:inherit;font-size:20px;font-weight:700;text-decoration:none;cursor:pointer;border:0;text-align:center;line-height:1.35;padding:10px}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; position: relative; overflow: hidden; direction: rtl; font-family: 'IBM Plex Sans Arabic', sans-serif; background: #F7F2E9; color: #1E2622; box-sizing: border-box; padding: 20px 18px 22px; display: flex; flex-direction: column; gap: 14px;">
+
+  <div style="display: flex; gap: 12px; align-items: center;">
+    <dc-import name="Avatar" kind="grandma" size="64" hint-size="64px,64px"></dc-import>
+    <div><div style="font-size: 26px; font-weight: 700;">السلام عليكم</div><div style="font-size: 19px; color: #3E4843;">يا أم عبدالله</div></div>
+  </div>
+
+  <sc-if value="{{idle}}" hint-placeholder-val="{{true}}">
+    <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px;">
+      <button class="big" type="button" onClick="{{callA}}" style="background: #1C5953; color: #fff;"><dc-import name="Avatar" kind="elder" size="60" hint-size="60px,60px"></dc-import>اتصل بعبدالله</button>
+      <button class="big" type="button" onClick="{{callH}}" style="background: #1C5953; color: #fff;"><dc-import name="Avatar" kind="woman" size="60" hint-size="60px,60px"></dc-import>اتصل بهيا</button>
+      <a class="big" href="Circle.dc.html" style="background: #FFFCF6; color: #1E2622; border: 2px solid #E2D9C8;"><span style="font-size: 40px; color: #7A5A1E;">٣</span>أخبار جديدة</a>
+      <button class="big" type="button" onClick="{{rec}}" style="background: #F4EBD8; color: #4A3A18;"><svg width="52" height="52" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"></rect><path d="M5 11a7 7 0 0 0 14 0M12 18v3"></path></svg>سجّلي قصة</button>
+    </div>
+    <section style="background: #FFFCF6; border: 2px solid #E2D9C8; border-radius: 24px; padding: 18px; display: flex; flex-direction: column; gap: 6px;">
+      <span style="font-size: 16px; color: #5C6661;">سؤال هذا الأسبوع من أحفادك</span>
+      <span style="font-size: 22px; font-weight: 700; line-height: 1.5;">كيف كان العيد في صغرك؟</span>
+    </section>
+  </sc-if>
+
+  <sc-if value="{{calling}}" hint-placeholder-val="{{false}}">
+    <section style="background: #1C5953; color: #fff; border-radius: 24px; padding: 26px; display: flex; flex-direction: column; gap: 14px; align-items: center; text-align: center;">
+      <span style="font-size: 24px; font-weight: 700;">{{callText}}</span>
+      <span style="font-size: 16px; color: #CFE1DC;">يفتح تطبيق الهاتف على رقمه، وأنتِ من يضغط الاتصال.</span>
+      <button class="big" type="button" onClick="{{back}}" style="min-height: 70px; width: 100%; background: #FFFCF6; color: #1C5953;">رجوع</button>
+    </section>
+  </sc-if>
+
+  <sc-if value="{{recording}}" hint-placeholder-val="{{false}}">
+    <section style="background: #F4EBD8; border-radius: 24px; padding: 26px; display: flex; flex-direction: column; gap: 14px; align-items: center; text-align: center;">
+      <span style="width: 110px; height: 110px; border-radius: 50%; background: #B23A30; color: #fff; display: flex; align-items: center; justify-content: center; font-size: 22px; font-weight: 700;">يسجّل</span>
+      <span style="font-size: 20px; font-weight: 700; color: #4A3A18;">تكلّمي على راحتك</span>
+      <span style="font-size: 16px; color: #5C6661;">عند الانتهاء اضغطي «تم»، وتصل القصة لأحفادك بعد مراجعتك.</span>
+      <button class="big" type="button" onClick="{{back}}" style="min-height: 70px; width: 100%; background: #1C5953; color: #fff;">تم</button>
+    </section>
+  </sc-if>
+
+  <p style="margin: auto 0 0; font-size: 15px; color: #5C6661; text-align: center;">يدير الحساب: خالد (ابنك) بموافقتك</p>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { mode: 'idle', who: '' }; }
+  renderVals() {
+    const s = this.state;
+    return {
+      idle: s.mode === 'idle', calling: s.mode === 'call', recording: s.mode === 'rec',
+      callText: 'الاتصال بـ' + s.who,
+      callA: () => this.setState({ mode: 'call', who: 'عبدالله' }),
+      callH: () => this.setState({ mode: 'call', who: 'هيا' }),
+      rec: () => this.setState({ mode: 'rec' }),
+      back: () => this.setState({ mode: 'idle' })
+    };
+  }
+}
+</script>
+</body>
+</html>

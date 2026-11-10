@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>قُربى – الرئيسية</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&amp;family=Reem+Kufi:wght@500;700&amp;display=swap">
+<style>
+body{margin:0;background:#EFE8DB}
+a{color:#1C5953}a:hover{color:#123E3A}
+.nav{position:absolute;bottom:0;left:0;right:0;height:80px;background:#FFFCF6;border-top:1px solid #E4DACA;display:flex;justify-content:space-around;align-items:flex-start;padding-top:10px;box-sizing:border-box}
+.ni{display:flex;flex-direction:column;align-items:center;gap:3px;font-size:11px;color:#5C6661;text-decoration:none;width:64px;min-height:44px}
+.ni.on{color:#1C5953;font-weight:700}
+.pl{width:44px;height:44px;border-radius:14px;background:#1C5953;color:#fff;display:flex;align-items:center;justify-content:center;margin-top:-6px}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:38px;padding:0 14px;border-radius:999px;font-size:13px;font-weight:600;text-decoration:none}
+.tab{min-height:44px;padding:0 2px;border:0;background:transparent;font:inherit;font-size:14px;white-space:nowrap;cursor:pointer}
+.so{display:flex;flex-direction:column;align-items:flex-start;gap:1px;width:100%;text-align:start;padding:10px 12px;border-radius:12px;font:inherit;cursor:pointer}
+.dg{width:40px;height:40px;border-radius:10px;font:inherit;font-size:15px;font-weight:600;cursor:pointer}
+.ic{display:inline-flex;align-items:center;gap:5px;font-size:12px;color:#5C6661;min-height:36px;min-width:36px;text-decoration:none;border:0;background:transparent;font-family:inherit;cursor:pointer;padding:0}
+.post{display:flex;gap:10px;padding:14px 16px 8px;border-bottom:1px solid #EDE5D6;background:#FFFCF6}
+</style>
+</helmet>
+<div style="width: 390px; height: 2580px; position: relative; overflow: hidden; direction: rtl; font-family: 'IBM Plex Sans Arabic', sans-serif; background: #FFFCF6; color: #1E2622; box-sizing: border-box; padding: 14px 0 100px; display: flex; flex-direction: column;">
+
+  <div style="display: flex; justify-content: space-between; align-items: center; padding: 0 16px 8px;">
+    <a href="Privacy.dc.html" aria-label="حسابي" style="display: block; border-radius: 50%;"><dc-import name="Avatar" kind="man" size="38" hint-size="38px,38px"></dc-import></a>
+    <span style="font-family: 'Reem Kufi', sans-serif; font-size: 26px; font-weight: 700; color: #1C5953;">قُربى</span>
+    <div style="display: flex; gap: 2px;">
+      <a href="Travel.dc.html" aria-label="من يقرب لي في مدينة أو حولي" style="width: 44px; height: 44px; border-radius: 12px; display: flex; align-items: center; justify-content: center; color: #1E2622;"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-3.5-3.5"></path></svg></a>
+      <a href="Notifications.dc.html" aria-label="التنبيهات، ٢ بانتظارك" style="position: relative; width: 44px; height: 44px; border-radius: 12px; display: flex; align-items: center; justify-content: center; color: #1E2622;"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 8 3 8H3s3-1 3-8M10 20a2 2 0 0 0 4 0"></path></svg><span style="position: absolute; top: 7px; left: 8px; min-width: 16px; height: 16px; border-radius: 8px; background: #E8762B; color: #fff; font-size: 10px; font-weight: 700; display: flex; align-items: center; justify-content: center;">٢</span></a>
+    </div>
+  </div>
+
+  <div style="padding: 0 16px 6px;">
+    <button type="button" onClick="{{toggleScope}}" aria-expanded="{{scopeOpenStr}}" style="width: 100%; min-height: 40px; display: flex; align-items: center; gap: 8px; padding: 0 12px; border-radius: 999px; border: 0; background: #F2ECE0; font: inherit; font-size: 13px; color: #1E2622; cursor: pointer;">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#1C5953" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><circle cx="12" cy="12" r="4"></circle></svg>
+      <span style="color: #5C6661;">يُعرض لك:</span>
+      <b style="color: #1C5953; flex: 1; text-align: start;">{{scopeLabel}}</b>
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg>
+    </button>
+  </div>
+
+  <sc-if value="{{scopeOpen}}" hint-placeholder-val="{{false}}">
+    <div style="margin: 0 16px 8px; background: #F7F2E9; border-radius: 16px; padding: 10px; display: flex; flex-direction: column; gap: 6px;">
+      <sc-for list="{{scopes}}" as="s" hint-placeholder-count="4">
+        <button class="so" type="button" onClick="{{s.pick}}" aria-pressed="{{s.on}}" style="{{s.style}}"><b style="font-size: 14px;">{{s.label}}</b><span style="font-size: 12px; color: #5C6661;">{{s.desc}}</span></button>
+      </sc-for>
+      <sc-if value="{{isDeg}}" hint-placeholder-val="{{true}}">
+        <div style="display: flex; align-items: center; gap: 6px; padding: 4px 4px 2px;">
+          <span style="font-size: 12px; color: #5C6661; flex: 1;">حتى الدرجة</span>
+          <sc-for list="{{degs}}" as="d" hint-placeholder-count="5">
+            <button class="dg" type="button" onClick="{{d.pick}}" aria-pressed="{{d.on}}" style="{{d.style}}">{{d.n}}</button>
+          </sc-for>
+        </div>
+      </sc-if>
+    </div>
+  </sc-if>
+
+  <div role="tablist" style="display: flex; justify-content: space-between; padding: 0 16px; border-bottom: 1px solid #EDE5D6;">
+    <sc-for list="{{tabs}}" as="t" hint-placeholder-count="6">
+      <button class="tab" type="button" role="tab" aria-selected="{{t.on}}" onClick="{{t.pick}}" style="{{t.style}}">{{t.label}}</button>
+    </sc-for>
+  </div>
+
+  <sc-for list="{{items}}" as="n" hint-placeholder-count="6">
+    <article class="post">
+      <div style="flex-shrink: 0;">
+        <sc-if value="{{n.isPerson}}" hint-placeholder-val="{{true}}">
+          <a href="Person.dc.html" aria-label="صفحة {{n.who}}" style="display: block; border-radius: 50%;"><dc-import name="Avatar" kind="{{n.kind}}" size="44" hint-size="44px,44px"></dc-import></a>
+        </sc-if>
+        <sc-if value="{{n.isSys}}" hint-placeholder-val="{{false}}">
+          <span style="{{n.sysStyle}}"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><circle cx="12" cy="12" r="4.5"></circle><circle cx="12" cy="12" r="1.5" fill="#fff"></circle></svg></span>
+        </sc-if>
+      </div>
+      <div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px;">
+        <div style="display: flex; align-items: baseline; gap: 5px; font-size: 13px; white-space: nowrap; overflow: hidden;">
+          <b style="font-size: 14px;">{{n.who}}</b>
+          <span style="color: #5C6661; overflow: hidden; text-overflow: ellipsis;">{{n.meta}}</span>
+          <span style="{{n.typeStyle}}">{{n.typeLabel}}</span>
+        </div>
+        <sc-if value="{{n.hasText}}" hint-placeholder-val="{{true}}">
+          <p style="margin: 0; font-size: 15px; line-height: 1.7; color: #1E2622;">{{n.text}}</p>
+        </sc-if>
+        <sc-if value="{{n.hasEmbed}}" hint-placeholder-val="{{true}}">
+          <div style="{{n.eStyle}}">
+            <span style="{{n.eTagStyle}}">{{n.eTag}}</span>
+            <div style="font-size: 15px; font-weight: 700; line-height: 1.55;">{{n.eTitle}}</div>
+            <div style="font-size: 12px; color: #5C6661; line-height: 1.6;">{{n.eSub}}</div>
+            <sc-if value="{{n.hasBar}}" hint-placeholder-val="{{false}}">
+              <div style="height: 6px; border-radius: 3px; background: #E4DACA; overflow: hidden;"><div style="{{n.barStyle}}"></div></div>
+            </sc-if>
+            <div style="display: flex; gap: 8px; padding-top: 2px;">
+              <a class="btn" href="{{n.h1}}" style="{{n.a1Style}}">{{n.a1}}</a>
+              <a class="btn" href="{{n.h2}}" style="background: transparent; color: #1C5953; border: 1.5px solid #C9DAD4;">{{n.a2}}</a>
+            </div>
+          </div>
+        </sc-if>
+        <sc-if value="{{n.social}}" hint-placeholder-val="{{true}}">
+        <div style="display: flex; justify-content: space-between; padding-inline-end: 20px;">
+          <a class="ic" href="News.dc.html" aria-label="الردود"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M4 20l1.5-4A8 8 0 1 1 8 19z"></path></svg>{{n.replies}}</a>
+          <button class="ic" type="button" onClick="{{n.like}}" aria-pressed="{{n.likedStr}}" aria-label="إعجاب" style="{{n.likeStyle}}"><svg width="17" height="17" viewBox="0 0 24 24" fill="{{n.heartFill}}" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M12 20s-7-4.5-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.5-7 10-7 10z"></path></svg>{{n.likes}}</button>
+          <a class="ic" href="NewNews.dc.html" aria-label="مشاركة في واتساب"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 8l5-5 5 5M5 14v6h14v-6"></path></svg></a>
+          <button class="ic" type="button" onClick="{{n.save}}" aria-pressed="{{n.savedStr}}" aria-label="حفظ" style="{{n.saveStyle}}"><svg width="17" height="17" viewBox="0 0 24 24" fill="{{n.saveFill}}" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M6 4h12v17l-6-4-6 4z"></path></svg></button>
+        </div>
+        </sc-if>
+      </div>
+    </article>
+  </sc-for>
+
+  <nav class="nav" aria-label="التنقل الرئيسي">
+    <a class="ni on" href="Circle.dc.html"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l9-7 9 7M5 10v10h14V10"></path></svg>الرئيسية</a>
+    <a class="ni" href="Eid.dc.html"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><rect x="4" y="5" width="16" height="16" rx="3"></rect><path d="M4 10h16M9 3v4M15 3v4"></path></svg>الروزنامة</a>
+    <a class="ni" href="NewNews.dc.html" aria-label="نشر جديد"><span class="pl"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg></span></a>
+    <a class="ni" href="Tree.dc.html"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="5" r="2.5"></circle><circle cx="6" cy="19" r="2.5"></circle><circle cx="18" cy="19" r="2.5"></circle><path d="M12 7.5v5M6 16.5v-4h12v4"></path></svg>الشجرة</a>
+    <a class="ni" href="Ihsan.dc.html"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M12 20s-7-4.5-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.5-7 10-7 10z"></path></svg>الإحسان</a>
+  </nav>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":2580}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { tab: 'all', open: false, scope: 'deg', deg: 4, liked: {}, saved: {} }; }
+  renderVals() {
+    const AR = ['٠','١','٢','٣','٤','٥','٦'];
+    const s = this.state;
+    const TABS = [['all','الكل'],['news','أخبار'],['event','مناسبات'],['ihsan','إحسان'],['silah','صلة'],['general','عامة']];
+    const SC = [
+      ['deg', 'قرابتي حتى درجة معيّنة', 'الأقرب فالأقرب، وتختار الدرجة'],
+      ['family', 'العائلة كاملة · آل الدخيل', 'كل من في شجرة العائلة'],
+      ['tribe', 'القبيلة · بنو خالد', 'الأخبار العامة المنشورة للقبيلة فقط'],
+      ['women', 'محارمي والنساء فقط', 'خيار للمستخدمات']
+    ];
+    const labels = { deg: 'قرابتي حتى الدرجة ' + AR[s.deg], family: 'العائلة كاملة · آل الدخيل', tribe: 'القبيلة · بنو خالد', women: 'محارمي والنساء فقط' };
+    const TL = { news: 'خبر', event: 'مناسبة', ihsan: 'إحسان', silah: 'صلة', general: '' };
+    const N = [
+      { k: 'silah', sys: true, who: 'قُربى', meta: '· مقترح لك', e: { tag: 'زيارة مريض', title: 'فيصل بن حمد، ابن عمك من الدرجة الرابعة، منوَّم في المستشفى', sub: 'نشر الخبر أخوه بإذن الأسرة · الرياض · الزيارة بعد العصر', a1: 'زُره', h1: 'ContactNote.dc.html', a2: 'زيارة جماعية', h2: 'Eid.dc.html' }, replies: '٣', likes: '١٥' },
+      { k: 'news', kind: 'woman', who: 'أم يوسف', meta: '· خالتك · ٢س', text: 'الحمد لله الذي بنعمته تتم الصالحات، تخرّج يوسف اليوم من كلية الهندسة. شكراً لكل من دعا له.', e: { tag: 'بشارة · تخرّج', title: 'يوسف بن سليمان · ابن خالتك', sub: 'جامعة الملك سعود', a1: 'هنّئه', h1: 'News.dc.html', a2: 'التهاني', h2: 'News.dc.html' }, replies: '٢٤', likes: '٩١' },
+      { k: 'general', kind: 'elder', who: 'العم خالد', meta: '· عمك · ٣س', text: 'رجعنا من مزرعة الحائر والجو ربيعي ما شاء الله. حيّاكم الجمعة الجاية بعد العصر، والقهوة علينا.', replies: '١٢', likes: '٤٨' },
+      { k: 'event', kind: 'shemagh', who: 'سعد', meta: '· أخوك · ٥س', text: 'يا شباب، مباراة العائلة رجعت! سجّلوا حضوركم قبل الأربعاء.', e: { tag: 'مناسبة', title: 'مباراة شباب آل الدخيل', sub: 'الخميس بعد العشاء · ملاعب حي النرجس · ١٤ سيحضرون', a1: 'سأحضر', h1: 'Eid.dc.html', a2: 'ربما', h2: 'Eid.dc.html' }, replies: '٧', likes: '٣٣' },
+      { k: 'ihsan', sys: true, fund: true, who: 'الصندوق العائلي', meta: '· حالة مستورة', e: { tag: 'فاتورة', title: 'سداد فاتورة كهرباء متأخرة لأسرة من العائلة', sub: 'تحقّق منها أمين الصندوق · تبقّى ٤٢٠ ريالاً', pct: 66, a1: 'ساهم', h1: 'IhsanGive.dc.html', a2: 'كل الحالات', h2: 'Ihsan.dc.html' }, replies: '٠', likes: '٢٢' },
+      { k: 'general', kind: 'youth', who: 'سلطان بن فهد', meta: '· ابن خالك · أمس', text: 'جدتي حكت لنا عن رحلة جدي إلى الحج على الإبل، وسجّلتها بصوتها حتى لا تضيع.', e: { tag: 'ذاكرة العائلة', title: '▶ رحلة الجد إلى الحج', sub: 'بصوت الجدة · ٤ دقائق', a1: 'استمع', h1: 'Wafa.dc.html', a2: 'صفحة الجد', h2: 'Wafa.dc.html' }, replies: '٨', likes: '٦٧' },
+      { k: 'silah', sys: true, who: 'قُربى', meta: '· خاص بك', e: { tag: 'خطوة نحو الوصل', title: 'لم تسجّل تواصلاً مع العمّة هيا منذ مدة', sub: 'رسالة قصيرة تكفي للبداية. لا يرى هذا الاقتراح أحد غيرك.', a1: 'اقترح عليّ رسالة', h1: 'Reconnect.dc.html', a2: 'ليس الآن', h2: 'Circle.dc.html' } },
+      { k: 'silah', sys: true, who: 'قُربى', meta: '· فكرة للصلة', e: { tag: 'سفر', title: 'مسافر قريباً؟ اعرف من يقرب لك في وجهتك', sub: 'ابحث بالمدينة، وتواصل مع من أتاح ظهور مدينته', a1: 'ابحث', h1: 'Travel.dc.html', a2: 'لاحقاً', h2: 'Circle.dc.html' }, replies: '٠', likes: '٩' },
+      { k: 'silah', sys: true, who: 'قُربى', meta: '· فكرة للصلة', e: { tag: 'لقاء البنات', title: 'نظّمي لقاءً لفتيات الدخيل في الرياض', sub: 'في استراحة العائلة · يظهر هذا الاقتراح للنساء فقط', a1: 'ابدئي التنظيم', h1: 'NewNews.dc.html', a2: 'ليس الآن', h2: 'Circle.dc.html' }, replies: '٠', likes: '١٢' },
+      { k: 'news', grief: true, kind: 'elder', who: 'أبو فيصل', meta: '· والد زوجتك · أمس', text: 'إنا لله وإنا إليه راجعون. انتقل إلى رحمة الله أخي عبدالعزيز بن محمد.', e: { tag: 'تعزية', title: 'العزاء في منزل أبي فيصل', sub: 'ثلاثة أيام بعد صلاة العصر', a1: 'عزِّ أهله', h1: 'News.dc.html', a2: 'الموقع', h2: 'News.dc.html' }, replies: '١٨', likes: '' }
+    ];
+    const shown = N.filter(n => s.tab === 'all' || n.k === s.tab);
+    const onTab = 'color:#1C5953;font-weight:700;border-bottom:3px solid #1C5953;';
+    const offTab = 'color:#5C6661;border-bottom:3px solid transparent;';
+    const TC = { news: '#7A5A1E', event: '#1C5953', ihsan: '#7A5A1E', silah: '#1C5953', general: '#5C6661' };
+    return {
+      scopeOpen: s.open, scopeOpenStr: String(s.open),
+      toggleScope: () => this.setState({ open: !s.open }),
+      scopeLabel: labels[s.scope],
+      isDeg: s.scope === 'deg',
+      scopes: SC.map(([id, label, desc]) => ({ label, desc, on: String(s.scope === id), style: s.scope === id ? 'background:#E1ECE8;border:1.5px solid #1C5953;color:#1E2622;' : 'background:#fff;border:1.5px solid #EDE5D6;color:#1E2622;', pick: () => this.setState({ scope: id }) })),
+      degs: [2,3,4,5,6].map(d => ({ n: AR[d], on: String(s.deg === d), style: s.deg === d ? 'background:#1C5953;color:#fff;border:0;' : 'background:#fff;color:#1E2622;border:1.5px solid #E2D9C8;', pick: () => this.setState({ deg: d }) })),
+      tabs: TABS.map(([id, label]) => ({ label, on: String(s.tab === id), style: s.tab === id ? onTab : offTab, pick: () => this.setState({ tab: id }) })),
+      items: shown.map((n, idx) => {
+        const e = n.e || {};
+        const key = n.who + '|' + (n.e ? n.e.title : n.text);
+        const toNum = v => Number(String(v || '0').replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d))) || 0;
+        const toAr = v => String(v).replace(/[0-9]/g, d => '٠١٢٣٤٥٦٧٨٩'[d]);
+        const lk = !!s.liked[key], sv = !!s.saved[key];
+        const g = !!n.grief;
+        return {
+          who: n.who, meta: n.meta, kind: n.kind || 'man', text: n.text || '', replies: n.replies, likes: n.likes === '' ? '' : toAr(toNum(n.likes) + (lk ? 1 : 0)),
+          social: !n.sys,
+          likedStr: String(lk), heartFill: lk ? '#B23A30' : 'none', likeStyle: lk ? 'color:#B23A30' : '',
+          like: () => this.setState({ liked: Object.assign({}, s.liked, { [key]: !lk }) }),
+          savedStr: String(sv), saveFill: sv ? '#1C5953' : 'none', saveStyle: sv ? 'color:#1C5953' : '',
+          save: () => this.setState({ saved: Object.assign({}, s.saved, { [key]: !sv }) }),
+          isPerson: !n.sys, isSys: !!n.sys, hasText: !!n.text, hasEmbed: !!n.e, hasBar: !!e.pct,
+          typeLabel: g ? 'تعزية' : TL[n.k],
+          typeStyle: 'margin-inline-start:auto;font-size:11px;font-weight:600;color:' + (g ? '#3F4A52' : TC[n.k]),
+          sysStyle: 'width:44px;height:44px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:' + (n.fund ? '#7A5A1E' : '#1C5953'),
+          eTag: e.tag || '', eTitle: e.title || '', eSub: e.sub || '', a1: e.a1 || '', h1: e.h1 || '#', a2: e.a2 || '', h2: e.h2 || '#',
+          eStyle: 'border:1px solid ' + (g ? '#DADEDF' : '#E4DACA') + ';border-radius:16px;padding:12px;display:flex;flex-direction:column;gap:4px;background:' + (g ? '#F1F2F2' : '#F7F2E9'),
+          eTagStyle: 'align-self:flex-start;font-size:11px;font-weight:600;padding:2px 9px;border-radius:999px;' + (g ? 'background:#E1E5E7;color:#3F4A52;' : (n.k === 'ihsan' || n.k === 'news') ? 'background:#F4EBD8;color:#7A5A1E;' : 'background:#E1ECE8;color:#1C5953;'),
+          barStyle: 'height:100%;background:#7A5A1E;width:' + (e.pct || 0) + '%',
+          a1Style: g ? 'background:#3F4A52;color:#fff;' : (n.k === 'ihsan' ? 'background:#7A5A1E;color:#fff;' : 'background:#1C5953;color:#fff;')
+        };
+      })
+    };
+  }
+}
+</script>
+</body>
+</html>

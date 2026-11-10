@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>قُربى – طلب عون بسرّية</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&amp;display=swap">
+<style>
+body{margin:0;background:#EFE8DB}
+a{color:#1C5953}a:hover{color:#123E3A}
+.tb{flex:1;min-height:42px;border:0;border-radius:10px;font:inherit;font-size:14px;cursor:pointer}
+.ch{min-height:38px;padding:0 12px;border-radius:12px;font:inherit;font-size:13px;cursor:pointer}
+.lb{font-size:14px;font-weight:700}
+.op{display:flex;align-items:center;gap:10px;width:100%;min-height:50px;padding:6px 12px;border-radius:12px;font:inherit;font-size:13px;text-align:start;cursor:pointer}
+.btn{display:flex;align-items:center;justify-content:center;min-height:50px;border-radius:14px;font:inherit;font-size:15px;font-weight:600;cursor:pointer;border:0}
+.st{display:flex;gap:10px;align-items:flex-start;font-size:13px;line-height:1.6}
+</style>
+</helmet>
+<div style="width: 390px; height: 1000px; position: relative; overflow: hidden; direction: rtl; font-family: 'IBM Plex Sans Arabic', sans-serif; background: #F7F2E9; color: #1E2622; box-sizing: border-box; padding: 16px 18px 24px; display: flex; flex-direction: column; gap: 12px;">
+
+  <div style="display: flex; align-items: center; gap: 4px;">
+    <a href="Ihsan.dc.html" aria-label="رجوع" style="width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; color: #1E2622;"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"></path></svg></a>
+    <h1 style="margin: 0; font-size: 20px; font-weight: 700;">عون بسرّية</h1>
+  </div>
+
+  <div style="display: flex; gap: 4px; background: #EDE5D6; border-radius: 12px; padding: 4px;" role="tablist">
+    <sc-for list="{{tabs}}" as="t" hint-placeholder-count="2">
+      <button class="tb" type="button" role="tab" aria-selected="{{t.on}}" onClick="{{t.pick}}" style="{{t.style}}">{{t.label}}</button>
+    </sc-for>
+  </div>
+
+  <sc-if value="{{showForm}}" hint-placeholder-val="{{true}}">
+    <div style="display: flex; flex-direction: column; gap: 12px;">
+      <p style="margin: 0; font-size: 13px; line-height: 1.7; color: #3E4843;">{{intro}}</p>
+      <div style="display: flex; flex-direction: column; gap: 6px;">
+        <span class="lb">{{catLabel}}</span>
+        <div style="display: flex; gap: 6px; flex-wrap: wrap;">
+          <sc-for list="{{cats}}" as="c" hint-placeholder-count="6">
+            <button class="ch" type="button" onClick="{{c.pick}}" aria-pressed="{{c.on}}" style="{{c.style}}">{{c.label}}</button>
+          </sc-for>
+        </div>
+      </div>
+      <sc-if value="{{isRefer}}" hint-placeholder-val="{{false}}">
+        <div style="display: flex; flex-direction: column; gap: 6px;">
+          <label class="lb" for="who">عن أي قريب؟</label>
+          <input id="who" type="search" placeholder="ابحث في شجرتك…" style="min-height: 44px; padding: 0 12px; border-radius: 12px; border: 1.5px solid #C9DAD4; background: #fff; font: inherit; font-size: 14px;">
+        </div>
+      </sc-if>
+      <div style="display: flex; flex-direction: column; gap: 6px;">
+        <label class="lb" for="txt">باختصار</label>
+        <textarea id="txt" rows="3" value="{{txt}}" onChange="{{onTxt}}" placeholder="{{txtHint}}" style="font: inherit; font-size: 14px; line-height: 1.7; padding: 10px; border-radius: 12px; border: 1.5px solid #C9DAD4; background: #fff; resize: none;"></textarea>
+      </div>
+      <sc-if value="{{isSelf}}" hint-placeholder-val="{{true}}">
+        <div style="display: flex; flex-direction: column; gap: 6px;">
+          <span class="lb">من يعرف هويتك؟</span>
+          <sc-for list="{{ids}}" as="o" hint-placeholder-count="2">
+            <button class="op" type="button" onClick="{{o.pick}}" aria-pressed="{{o.on}}" style="{{o.style}}"><span style="{{o.dot}}"></span><span style="flex: 1;"><b>{{o.l}}</b><br><span style="color: #5C6661; font-size: 12px;">{{o.d}}</span></span></button>
+          </sc-for>
+        </div>
+      </sc-if>
+      <label style="display: flex; gap: 10px; align-items: flex-start; background: #F4EBD8; border-radius: 14px; padding: 12px 14px; font-size: 13px; line-height: 1.6;">
+        <input type="checkbox" checked="{{agree}}" onChange="{{toggleAgree}}" style="width: 20px; height: 20px; accent-color: #1C5953; margin-top: 2px; flex-shrink: 0;">
+        <span>{{consent}}</span>
+      </label>
+      <button class="btn" type="button" onClick="{{submit}}" style="{{submitStyle}}">{{submitLabel}}</button>
+    </div>
+  </sc-if>
+
+  <sc-if value="{{showStatus}}" hint-placeholder-val="{{false}}">
+    <section style="background: #FFFCF6; border: 1px solid #E8DFD0; border-radius: 18px; padding: 16px; display: flex; flex-direction: column; gap: 12px;">
+      <b style="font-size: 17px;">{{doneTitle}}</b>
+      <sc-for list="{{timeline}}" as="x" hint-placeholder-count="3">
+        <div class="st"><span style="{{x.dot}}"></span><span><b>{{x.t}}</b><br><span style="color: #5C6661;">{{x.d}}</span></span></div>
+      </sc-for>
+      <sc-if value="{{canWithdraw}}" hint-placeholder-val="{{true}}">
+        <sc-if value="{{askWithdraw}}" hint-placeholder-val="{{true}}"><button class="btn" type="button" onClick="{{withdraw}}" style="background: #F2ECE0; color: #1E2622; min-height: 44px;">اسحب الطلب</button></sc-if>
+        <sc-if value="{{confirmWithdraw}}" hint-placeholder-val="{{false}}">
+          <span style="font-size: 13px; line-height: 1.6;">سحب الطلب يحذف تفاصيله نهائياً من عند الأمين. متأكد؟</span>
+          <div style="display: flex; gap: 8px;">
+            <button class="btn" type="button" onClick="{{withdrawYes}}" style="flex: 1; background: #8A4B3F; color: #fff; min-height: 44px;">نعم، اسحبه</button>
+            <button class="btn" type="button" onClick="{{withdrawNo}}" style="flex: 1; background: #F2ECE0; color: #1E2622; min-height: 44px;">تراجع</button>
+          </div>
+        </sc-if>
+      </sc-if>
+      <sc-if value="{{withdrawn}}" hint-placeholder-val="{{false}}">
+        <span style="font-size: 13px; color: #8A4B3F; font-weight: 600;">سُحب الطلب وحُذفت تفاصيله، ولم يُبلَّغ أحد غير الأمين.</span>
+      </sc-if>
+      <button type="button" onClick="{{reset}}" style="min-height: 40px; border: 0; background: transparent; color: #1C5953; font: inherit; font-size: 13px; cursor: pointer;">طلب جديد</button>
+    </section>
+  </sc-if>
+
+  <p style="margin: auto 0 0; font-size: 11px; line-height: 1.7; text-align: center; color: #5C6661;">لا يُنشر شيء في الخط الزمني، ولا يُطلب شكر علني. تظهر الحالة للمساهمين دون اسم أو تفاصيل تكشف صاحبها.</p>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":1000}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { tab: 'self', cat: 'debt', id: 0, agree: true, sent: false, withdrawn: false, txt: '', ask: false }; }
+  renderVals() {
+    const s = this.state;
+    const self = s.tab === 'self';
+    const C = [['debt','دين وضائقة'],['bill','فواتير'],['health','علاج'],['house','سكن وصيانة'],['job','عمل وتدريب'],['other','أخرى']];
+    const I = [['أمين الصندوق فقط', 'يتحقق من الحاجة ويكتب وصفاً لا يكشفك'], ['الأمين وعضو مراجع ثانٍ', 'للحالات الكبيرة، يُستحسن رأي ثانٍ']];
+    const on = 'background:#1C5953;color:#fff;border:1.5px solid #1C5953;';
+    const off = 'background:#fff;color:#1E2622;border:1.5px solid #E2D9C8;';
+    const hasTxt = s.txt.trim().length >= 10;
+    const ok = s.agree && hasTxt;
+    const TL = self
+      ? [['استُلم طلبك', 'الآن · لا يراه غير الأمين', true], ['قيد التحقق', 'يتواصل معك الأمين برسائل مستورة', false], ['يُعرض دون اسم', 'بعد موافقتك على الوصف', false]]
+      : [['وصلت ملاحظتك', 'الآن · إلى الأمين وحده', true], ['يتواصل الأمين بحكمة', 'لا يذكر أنك من أبلغ', false], ['بموافقة صاحب الشأن فقط', 'وإن رفض انتهى الأمر بستر', false]];
+    return {
+      tabs: [['self','اطلب لنفسك'],['refer','أبلغ عن قريب']].map(([id, label]) => ({ label, on: String(s.tab === id), style: s.tab === id ? 'background:#FFFCF6;color:#1C5953;font-weight:700;' : 'background:transparent;color:#5C6661;', pick: () => this.setState({ tab: id, sent: false, withdrawn: false, ask: false }) })),
+      isSelf: self, isRefer: !self,
+      intro: self ? 'يصل طلبك إلى أمين الصندوق العائلي وحده، ولك أن تقبل العون أو ترفضه أو تسحب طلبك متى شئت.' : 'إن علمت بحاجة قريب، أخبر الأمين بستر. لا تُنشأ حالة ولا يُتواصل معه إلا بموافقته.',
+      catLabel: self ? 'نوع الحاجة' : 'ما الذي لاحظته؟',
+      txtHint: self ? 'اكتب ما يكفي ليفهم الأمين حاجتك' : 'مثال: سمعت أنه توقف عن العمل منذ أشهر',
+      cats: C.map(([id, label]) => ({ label, on: String(s.cat === id), style: s.cat === id ? on : off, pick: () => this.setState({ cat: id }) })),
+      ids: I.map(([l, d], i) => ({ l, d, on: String(s.id === i), style: s.id === i ? 'background:#FFFCF6;border:1.5px solid #1C5953;color:#1E2622;' : 'background:#FFFCF6;border:1.5px solid #EDE5D6;color:#1E2622;', dot: 'width:18px;height:18px;border-radius:50%;box-sizing:border-box;flex-shrink:0;border:' + (s.id === i ? '6px solid #1C5953' : '2px solid #B9B2A4'), pick: () => this.setState({ id: i }) })),
+      agree: s.agree, toggleAgree: () => this.setState({ agree: !s.agree }),
+      consent: self ? 'أوافق على أن يطّلع الأمين على طلبي للتحقق منه، وأعلم أنه لا يُنشر باسمي.' : 'أتعهد بأن ما كتبته صادق، وبألّا أتحدث عنه مع غير الأمين.',
+      submitLabel: ok ? (self ? 'أرسل الطلب بسرّية' : 'أرسل إلى الأمين') : !hasTxt ? 'اكتب سطراً على الأقل أولاً' : 'وافق أولاً على الإقرار',
+      txt: s.txt, onTxt: e => this.setState({ txt: e.target.value }),
+      submitStyle: ok ? 'background:#1C5953;color:#fff;' : 'background:#E6E1D6;color:#6B6F69;',
+      submit: () => { if (ok) this.setState({ sent: true, withdrawn: false }); },
+      showForm: !s.sent, showStatus: s.sent,
+      doneTitle: self ? 'حالة طلبك' : 'شكراً لك',
+      timeline: TL.map(([t, d, done]) => ({ t, d, dot: 'width:14px;height:14px;border-radius:50%;flex-shrink:0;margin-top:4px;' + (done ? 'background:#1C5953;' : 'border:2px solid #C9DAD4;box-sizing:border-box;') })),
+      canWithdraw: self && !s.withdrawn, withdrawn: s.withdrawn,
+      askWithdraw: !s.ask, confirmWithdraw: s.ask,
+      withdraw: () => this.setState({ ask: true }), withdrawYes: () => this.setState({ withdrawn: true, ask: false, txt: '' }), withdrawNo: () => this.setState({ ask: false }),
+      reset: () => this.setState({ sent: false, withdrawn: false, ask: false, txt: '' })
+    };
+  }
+}
+</script>
+</body>
+</html>
