@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>قُربى – نشر جديد</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&amp;display=swap">
+<style>
+body{margin:0;background:#EFE8DB}
+a{color:#1C5953}a:hover{color:#123E3A}
+.seg{flex:1;min-height:40px;border:0;border-radius:10px;font:inherit;font-size:14px;cursor:pointer}
+.tc{min-height:38px;padding:0 12px;border-radius:12px;font:inherit;font-size:13px;cursor:pointer}
+.lb{font-size:14px;font-weight:700}
+.ao{display:flex;align-items:center;gap:10px;width:100%;min-height:52px;padding:8px 12px;border-radius:12px;font:inherit;font-size:14px;text-align:start;cursor:pointer}
+.btn{display:flex;align-items:center;justify-content:center;gap:8px;min-height:50px;padding:0 18px;border-radius:14px;font-size:15px;font-weight:600;text-decoration:none}
+</style>
+</helmet>
+<div style="width: 390px; height: 1120px; position: relative; overflow: hidden; direction: rtl; font-family: 'IBM Plex Sans Arabic', sans-serif; background: #F7F2E9; color: #1E2622; box-sizing: border-box; padding: 16px 20px 24px; display: flex; flex-direction: column; gap: 14px;">
+
+  <div style="display: flex; justify-content: space-between; align-items: center;">
+    <a href="Circle.dc.html" style="min-height: 44px; display: flex; align-items: center; font-size: 14px; color: #5C6661; text-decoration: none; min-width: 44px; justify-content: center;">إلغاء</a>
+    <h1 style="margin: 0; font-size: 18px; font-weight: 700;">نشر جديد</h1>
+    <span style="width: 40px;"></span>
+  </div>
+
+  <div style="display: flex; gap: 4px; background: #EDE5D6; border-radius: 12px; padding: 4px;" role="tablist">
+    <sc-for list="{{kinds}}" as="k" hint-placeholder-count="3">
+      <button class="seg" type="button" role="tab" aria-selected="{{k.on}}" onClick="{{k.pick}}" style="{{k.style}}">{{k.label}}</button>
+    </sc-for>
+  </div>
+
+  <sc-if value="{{isNews}}" hint-placeholder-val="{{true}}">
+    <div style="display: flex; flex-direction: column; gap: 10px;">
+      <div style="display: flex; gap: 10px; align-items: center; background: #FFFCF6; border: 1.5px solid #1C5953; border-radius: 14px; padding: 8px 12px;">
+        <span style="width: 36px; height: 36px; border-radius: 50%; background: #E1ECE8; color: #1C5953; display: flex; align-items: center; justify-content: center; font-weight: 700;">س</span>
+        <div style="flex: 1;"><div style="font-size: 14px; font-weight: 700;">عن: سلطان بن فهد</div><div style="font-size: 12px; color: #5C6661;">ابن خالك</div></div>
+        <a href="Tree.dc.html" style="font-size: 13px; font-weight: 600; min-height: 44px; display: flex; align-items: center; min-width: 44px; justify-content: center;">تغيير</a>
+      </div>
+      <div style="display: flex; gap: 6px; flex-wrap: wrap;">
+        <sc-for list="{{types}}" as="t" hint-placeholder-count="6">
+          <button class="tc" type="button" onClick="{{t.pick}}" aria-pressed="{{t.on}}" style="{{t.style}}">{{t.label}}</button>
+        </sc-for>
+      </div>
+    </div>
+  </sc-if>
+
+  <div style="display: flex; flex-direction: column; gap: 6px;">
+    <label class="lb" for="txt">{{textLabel}}</label>
+    <textarea id="txt" rows="3" value="{{text}}" onChange="{{onText}}" style="font: inherit; font-size: 15px; line-height: 1.7; padding: 12px; border-radius: 14px; border: 1.5px solid #C9DAD4; background: #fff; resize: none; color: #1E2622;">{{text}}</textarea>
+  </div>
+
+  <div style="display: flex; flex-direction: column; gap: 6px;">
+    <span class="lb">لمن يظهر؟</span>
+    <sc-for list="{{auds}}" as="a" hint-placeholder-count="4">
+      <button class="ao" type="button" onClick="{{a.pick}}" aria-pressed="{{a.on}}" style="{{a.style}}">
+        <span style="{{a.dot}}"></span>
+        <span style="flex: 1;">{{a.label}}</span>
+        <span style="font-size: 12px; color: #5C6661; white-space: nowrap;">{{a.n}}</span>
+      </button>
+    </sc-for>
+  </div>
+
+  <div style="display: flex; align-items: center; gap: 10px; background: #E1ECE8; border-radius: 14px; padding: 12px 14px;">
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#1C5953" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="9" cy="8" r="3.5"></circle><circle cx="17" cy="9" r="2.5"></circle><path d="M3 20c1-4 3.5-6 6-6s5 2 6 6M15 14.5c2.5 0 4.5 1.8 5.5 5"></path></svg>
+    <span style="font-size: 14px;">سيظهر لـ <b style="color: #1C5953; font-size: 18px;">{{reach}}</b> {{reachWord}}</span>
+  </div>
+
+  <sc-if value="{{isNews}}" hint-placeholder-val="{{true}}">
+    <label style="display: flex; gap: 10px; align-items: flex-start; background: #F4EBD8; border-radius: 14px; padding: 12px 14px; font-size: 13px; line-height: 1.6;">
+      <input type="checkbox" checked style="width: 20px; height: 20px; accent-color: #1C5953; margin-top: 2px; flex-shrink: 0;">
+      <span><b>استأذنتُ صاحب الخبر أو وليّه.</b> أخبار المرض والوفاة تحتاج تأكيداً من أهلها.</span>
+    </label>
+  </sc-if>
+
+  <div style="display: flex; flex-direction: column; gap: 8px;">
+    <a class="btn" href="News.dc.html" style="background: #1C5953; color: #fff;">انشر</a>
+    <a class="btn" href="{{waUrl}}" target="_blank" rel="noopener" style="background: #FFFCF6; color: #1C5953; border: 1.5px solid #C9DAD4;">انشر وشارك في واتساب</a>
+    <div style="display: flex; flex-direction: column; gap: 4px;">
+      <span style="font-size: 12px; color: #5C6661;">هكذا تظهر في القروب:</span>
+      <div style="align-self: flex-start; max-width: 85%; background: #DCF3D8; border-radius: 12px 12px 12px 2px; padding: 8px 10px; font-size: 13px; line-height: 1.6; color: #1E2622;">{{shareText}} — والتهاني تحت الخبر في تطبيق قُربى.</div>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":1120}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { k: 'news', t: 'grad', a: 0, edit: {} }; }
+  renderVals() {
+    const s = this.state;
+    const K = [['tweet','تغريدة'],['news','خبر عن قريب'],['event','مناسبة']];
+    const T = [['grad','تخرّج ونجاح'],['baby','مولود'],['wed','زواج'],['job','عمل جديد'],['heal','مرض وشفاء'],['loss','وفاة']];
+    const A = s.k === 'news'
+      ? [['أقارب سلطان حتى الدرجة الرابعة','١٤٣'],['دائرتي القريبة (حتى الدرجة الثانية)','٣٨'],['العائلة كاملة · آل الدخيل','٦٢٠'],['أشخاص أختارهم','—']]
+      : [['قرابتي حتى الدرجة الرابعة','١٨٧'],['دائرتي القريبة (حتى الدرجة الثانية)','٣٨'],['العائلة كاملة · آل الدخيل','٦٢٠'],['أشخاص أختارهم','—']];
+    const texts = { tweet: 'الحمد لله على نعمة الأهل. لقاء الجمعة كان جميلاً، جزى الله العم خالد خيراً على الاستضافة.', news: 'قُبل سلطان في كلية الطب بجامعة الملك سعود، بارك الله له', event: 'مباراة شباب آل الدخيل · الخميس بعد العشاء · ملاعب حي النرجس' };
+    const cur = s.edit[s.k] != null ? s.edit[s.k] : texts[s.k];
+    const on = 'background:#1C5953;color:#fff;border:1.5px solid #1C5953;';
+    const off = 'background:#fff;color:#1E2622;border:1.5px solid #E2D9C8;';
+    const reach = A[s.a][1];
+    return {
+      isNews: s.k === 'news',
+      kinds: K.map(([id, label]) => ({ label, on: String(s.k === id), style: s.k === id ? 'background:#FFFCF6;color:#1C5953;font-weight:700;' : 'background:transparent;color:#5C6661;', pick: () => this.setState({ k: id, a: 0 }) })),
+      types: T.map(([id, label]) => ({ label, on: String(s.t === id), style: s.t === id ? on : off, pick: () => this.setState({ t: id }) })),
+      textLabel: s.k === 'tweet' ? 'ماذا تودّ أن تقول لأقاربك؟' : s.k === 'news' ? 'الخبر' : 'تفاصيل المناسبة',
+      text: cur, onText: e => this.setState({ edit: Object.assign({}, s.edit, { [s.k]: e.target.value }) }),
+      auds: A.map(([label, n], i) => ({ label, n: n === '—' ? 'تختارهم' : n + ' شخصاً', on: String(s.a === i), style: s.a === i ? 'background:#FFFCF6;border:1.5px solid #1C5953;color:#1E2622;' : 'background:#FFFCF6;border:1.5px solid #EDE5D6;color:#1E2622;', dot: 'width:18px;height:18px;border-radius:50%;box-sizing:border-box;flex-shrink:0;border:' + (s.a === i ? '6px solid #1C5953' : '2px solid #B9B2A4'), pick: () => this.setState({ a: i }) })),
+      reach: reach === '—' ? 'من تختارهم' : reach,
+      reachWord: reach === '—' ? '' : 'شخصاً',
+      shareText: cur,
+      waUrl: 'https://wa.me/?text=' + encodeURIComponent(cur + ' — والتهاني تحت الخبر في تطبيق قُربى.')
+    };
+  }
+}
+</script>
+</body>
+</html>

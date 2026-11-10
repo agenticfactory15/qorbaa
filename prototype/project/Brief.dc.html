@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>قُربى – قبل أن تصله</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&amp;display=swap">
+<style>
+body{margin:0;background:#EFE8DB}
+a{color:#1C5953}a:hover{color:#123E3A}
+.card{background:#FFFCF6;border:1px solid #E8DFD0;border-radius:18px;padding:14px 16px;display:flex;flex-direction:column;gap:8px}
+.h2{margin:0;font-size:15px;font-weight:700}
+.seg{flex:1;min-height:42px;border:0;border-radius:10px;font:inherit;font-size:14px;cursor:pointer}
+.ck{display:flex;align-items:flex-start;gap:10px;width:100%;min-height:52px;padding:8px 0;border:0;border-top:1px solid #F0E9DC;background:transparent;font:inherit;text-align:start;cursor:pointer;color:#1E2622}
+.ck:first-of-type{border-top:0}
+.src{font-size:11px;color:#5C6661}
+.btn{display:flex;align-items:center;justify-content:center;gap:8px;min-height:48px;padding:0 16px;border-radius:14px;font-size:15px;font-weight:600;text-decoration:none}
+.fam{display:flex;align-items:center;gap:6px;padding:4px 10px 4px 4px;border-radius:999px;background:#F2ECE0;font-size:13px}
+</style>
+</helmet>
+<div style="width: 390px; height: 1180px; position: relative; overflow: hidden; direction: rtl; font-family: 'IBM Plex Sans Arabic', sans-serif; background: #F7F2E9; color: #1E2622; box-sizing: border-box; padding: 16px 16px 24px; display: flex; flex-direction: column; gap: 12px;">
+
+  <div style="display: flex; align-items: center; gap: 4px;">
+    <a href="Person.dc.html" aria-label="رجوع" style="width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; color: #1E2622;"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"></path></svg></a>
+    <dc-import name="Avatar" kind="elder" size="44" hint-size="44px,44px"></dc-import>
+    <div style="flex: 1;"><h1 style="margin: 0; font-size: 19px; font-weight: 700;">{{title}}</h1><p style="margin: 0; font-size: 12px; color: #5C6661;">خالك · أخو الوالدة</p></div>
+  </div>
+
+  <div style="display: flex; gap: 4px; background: #EDE5D6; border-radius: 12px; padding: 4px;" role="group" aria-label="نوع التواصل">
+    <sc-for list="{{modes}}" as="m" hint-placeholder-count="2">
+      <button class="seg" type="button" onClick="{{m.pick}}" aria-pressed="{{m.on}}" style="{{m.style}}">{{m.label}}</button>
+    </sc-for>
+  </div>
+
+  <section class="card" style="background: #1C5953; border-color: #1C5953; color: #fff;">
+    <span style="font-size: 12px; color: #CFE1DC;">في سطرين</span>
+    <p style="margin: 0; font-size: 15px; line-height: 1.8;">آخر تواصل سجّلته قبل ١٢ يوماً (اتصال). عاد من العمرة <b>أمس</b>، وقُبل ابنه سلطان في كلية الطب قبل أسبوع.</p>
+  </section>
+
+  <section class="card">
+    <h2 class="h2">ابدأ بـ</h2>
+    <p style="margin: 0; font-size: 16px; line-height: 1.8; font-weight: 600; color: #1C5953;">«{{opener}}»</p>
+    <span class="src">لأن آخر أخباره عودته من العمرة · من الخط الزمني</span>
+  </section>
+
+  <section class="card">
+    <div style="display: flex; justify-content: space-between; align-items: baseline;"><h2 class="h2">اسأله عن</h2><span class="src">{{askedText}}</span></div>
+    <div>
+      <sc-for list="{{asks}}" as="a" hint-placeholder-count="3">
+        <button class="ck" type="button" role="checkbox" aria-checked="{{a.on}}" onClick="{{a.toggle}}">
+          <span style="{{a.box}}">{{a.mark}}</span>
+          <span style="flex: 1;"><span style="{{a.textStyle}}">{{a.t}}</span><br><span class="src">{{a.src}}</span></span>
+        </button>
+      </sc-for>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2 class="h2">أهل بيته</h2>
+    <div style="display: flex; gap: 6px; flex-wrap: wrap;">
+      <span class="fam"><dc-import name="Avatar" kind="woman" size="26" hint-size="26px,26px"></dc-import>أم سلطان · زوجته</span>
+      <span class="fam"><dc-import name="Avatar" kind="youth" size="26" hint-size="26px,26px"></dc-import>سلطان · ١٩ سنة</span>
+      <span class="fam"><dc-import name="Avatar" kind="boy" size="26" hint-size="26px,26px"></dc-import>عبدالله · ١٢ سنة</span>
+      <span class="fam" style="padding: 4px 10px;">وبنتان</span>
+    </div>
+    <span class="src">أسماء بناته لا تظهر لك، حسب اختيارهن في الخصوصية.</span>
+  </section>
+
+  <sc-if value="{{isVisit}}" hint-placeholder-val="{{false}}">
+    <section class="card">
+      <h2 class="h2">للزيارة</h2>
+      <div style="display: flex; flex-direction: column; gap: 6px; font-size: 14px; line-height: 1.6;">
+        <span><b>أنسب وقت:</b> بعد المغرب <span class="src">· من ملاحظتك</span></span>
+        <span><b>هدية تناسبه:</b> قهوة خولانية <span class="src">· «يحب القهوة الخولانية»</span></span>
+        <span><b>انتبه:</b> ركبته تؤلمه، فاجلسا حيث يرتاح <span class="src">· من ملاحظتك</span></span>
+      </div>
+    </section>
+  </sc-if>
+  <sc-if value="{{isCall}}" hint-placeholder-val="{{true}}">
+    <section class="card">
+      <h2 class="h2">للمكالمة</h2>
+      <div style="display: flex; flex-direction: column; gap: 6px; font-size: 14px; line-height: 1.6;">
+        <span><b>أنسب وقت:</b> بعد العصر أو بعد المغرب <span class="src">· من ملاحظتك</span></span>
+        <span><b>اختمها بـ:</b> دعوة لزيارة قريبة، والسلام على أم سلطان</span>
+      </div>
+    </section>
+  </sc-if>
+
+  <div style="display: flex; flex-direction: column; gap: 8px;">
+    <a class="btn" href="{{waUrl}}" target="_blank" rel="noopener" style="background: #FFFCF6; color: #1C5953; border: 1.5px solid #C9DAD4;">شارك الملخص مع من سيرافقك</a>
+    <a class="btn" href="ContactNote.dc.html" style="background: #1C5953; color: #fff;">{{afterLabel}}</a>
+  </div>
+
+  <p style="margin: 0; font-size: 11px; line-height: 1.7; text-align: center; color: #5C6661;">جُمع من ملاحظاتك وأخبار دائرتك فقط، ولا يراه غيرك إلا ما تشاركه بنفسك. والمشاركة لا تتضمن ملاحظاتك الصحية عنه.</p>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":1180}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { mode: 'visit', done: {} }; }
+  renderVals() {
+    const AR = n => String(n).replace(/[0-9]/g, d => '٠١٢٣٤٥٦٧٨٩'[d]);
+    const s = this.state, visit = s.mode === 'visit';
+    const A = [
+      ['knee', 'ركبته وموعد العلاج الطبيعي', 'ملاحظتك بعد آخر اتصال'],
+      ['sultan', 'سلطان وبداية دراسته في الطب', 'خبر نشره قبل أسبوع'],
+      ['umrah', 'رحلة العمرة، ومن كان معه', 'خبر عودته أمس']
+    ];
+    const n = A.filter(([id]) => s.done[id]).length;
+    const opener = visit ? 'حمداً لله على السلامة يا خال، وتقبّل الله عمرتكم' : 'السلام عليكم يا خال، حمداً لله على السلامة، وتقبّل الله منكم';
+    const share = 'ملخص قبل زيارة الخال فهد: عاد من العمرة أمس، وقُبل سلطان في الطب. أنسب وقت بعد المغرب، ويحب القهوة الخولانية.';
+    return {
+      title: visit ? 'قبل زيارة الخال فهد' : 'قبل الاتصال بالخال فهد',
+      modes: [['visit', 'زيارة'], ['call', 'مكالمة']].map(([id, label]) => ({ label, on: String(s.mode === id), style: s.mode === id ? 'background:#FFFCF6;color:#1C5953;font-weight:700;' : 'background:transparent;color:#5C6661;', pick: () => this.setState({ mode: id }) })),
+      isVisit: visit, isCall: !visit, opener,
+      askedText: n ? 'سألته عن ' + AR(n) + ' من ' + AR(A.length) : 'علّم ما سألته عنه',
+      asks: A.map(([id, t, src]) => {
+        const on = !!s.done[id];
+        return { t, src, on: String(on), mark: on ? '✓' : '',
+          box: 'width:24px;height:24px;border-radius:7px;flex-shrink:0;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:14px;margin-top:2px;' + (on ? 'background:#1C5953;color:#fff;' : 'border:2px solid #B9B2A4;box-sizing:border-box;color:transparent;'),
+          textStyle: 'font-size:14px;font-weight:600;' + (on ? 'color:#5C6661;' : ''),
+          toggle: () => this.setState({ done: Object.assign({}, s.done, { [id]: !on }) }) };
+      }),
+      afterLabel: visit ? 'بعد الزيارة: سجّل ما دار' : 'بعد المكالمة: سجّل ما دار',
+      waUrl: 'https://wa.me/?text=' + encodeURIComponent(share)
+    };
+  }
+}
+</script>
+</body>
+</html>

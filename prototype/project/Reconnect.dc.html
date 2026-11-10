@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>قُربى – خطوة نحو الوصل</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&amp;family=Amiri:wght@400;700&amp;display=swap">
+<style>
+body{margin:0;background:#EFE8DB}
+a{color:#1C5953}a:hover{color:#123E3A}
+.card{background:#FFFCF6;border:1px solid #E8DFD0;border-radius:18px}
+.lv{flex:1;min-height:64px;border-radius:14px;font:inherit;font-size:13px;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}
+.tm{text-align:start;width:100%;padding:10px 12px;border-radius:12px;font:inherit;font-size:14px;line-height:1.6;cursor:pointer}
+.btn{display:flex;align-items:center;justify-content:center;gap:8px;min-height:48px;padding:0 16px;border-radius:14px;font:inherit;font-size:15px;font-weight:600;text-decoration:none;cursor:pointer;border:0}
+.lk{min-height:40px;border:0;background:transparent;font:inherit;font-size:13px;cursor:pointer;padding:0}
+</style>
+</helmet>
+<div style="width: 390px; height: 1000px; position: relative; overflow: hidden; direction: rtl; font-family: 'IBM Plex Sans Arabic', sans-serif; background: #F7F2E9; color: #1E2622; box-sizing: border-box; padding: 16px 18px 24px; display: flex; flex-direction: column; gap: 14px;">
+
+  <div style="display: flex; align-items: center; gap: 4px;">
+    <a href="Circle.dc.html" aria-label="رجوع" style="width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; color: #1E2622;"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"></path></svg></a>
+    <h1 style="margin: 0; font-size: 20px; font-weight: 700;">خطوة نحو الوصل</h1>
+  </div>
+
+  <div style="text-align: center;">
+    <p style="margin: 0; font-family: 'Amiri', serif; font-size: 19px; line-height: 1.8; color: #7A5A1E;">«ليس الواصلُ بالمكافئ، ولكنّ الواصلَ الذي إذا قُطعت رحمُه وصلها»</p>
+    <p style="margin: 0; font-size: 11px; color: #5C6661;">رواه البخاري</p>
+  </div>
+
+  <sc-if value="{{active}}" hint-placeholder-val="{{true}}">
+    <div style="display: flex; flex-direction: column; gap: 14px;">
+      <div style="display: flex; gap: 12px; align-items: center;">
+        <dc-import name="Avatar" kind="grandma" size="52" hint-size="52px,52px"></dc-import>
+        <div><div style="font-size: 17px; font-weight: 700;">العمّة هيا</div><div style="font-size: 13px; color: #5C6661;">أخت والدك · لم تسجّل تواصلاً معها منذ مدة</div></div>
+      </div>
+
+      <div style="display: flex; flex-direction: column; gap: 6px;">
+        <span style="font-size: 14px; font-weight: 700;">ابدأ بخطوة تناسبك</span>
+        <div style="display: flex; gap: 6px;">
+          <sc-for list="{{levels}}" as="l" hint-placeholder-count="3">
+            <button class="lv" type="button" onClick="{{l.pick}}" aria-pressed="{{l.on}}" style="{{l.style}}"><b>{{l.label}}</b><span style="font-size: 11px;">{{l.sub}}</span></button>
+          </sc-for>
+        </div>
+      </div>
+
+      <sc-if value="{{isMsg}}" hint-placeholder-val="{{true}}">
+        <section class="card" style="padding: 12px 14px; display: flex; flex-direction: column; gap: 8px;">
+          <span style="font-size: 13px; color: #5C6661;">اختر رسالة وعدّلها بكلماتك</span>
+          <sc-for list="{{tpls}}" as="t" hint-placeholder-count="3">
+            <button class="tm" type="button" onClick="{{t.pick}}" aria-pressed="{{t.on}}" style="{{t.style}}">{{t.text}}</button>
+          </sc-for>
+        </section>
+      </sc-if>
+      <sc-if value="{{isOther}}" hint-placeholder-val="{{false}}">
+        <section class="card" style="padding: 14px; font-size: 14px; line-height: 1.8;">{{otherText}}</section>
+      </sc-if>
+
+      <sc-if value="{{ready}}" hint-placeholder-val="{{false}}">
+        <div style="background: #E1ECE8; border-radius: 14px; padding: 12px 14px; font-size: 13px; line-height: 1.7;">جاهزة. يُفتح واتساب وفيه نصّك، ولا يُرسل شيء قبل أن تضغط «إرسال» بنفسك. (في النموذج يختار الشخص من جهات الاتصال؛ وفي التطبيق تُفتح محادثة العمّة مباشرة.)</div>
+      </sc-if>
+      <sc-if value="{{readyCall}}" hint-placeholder-val="{{false}}">
+        <div style="background: #E1ECE8; border-radius: 14px; padding: 12px 14px; font-size: 13px; line-height: 1.7;">اتصل بها من جوالك. في التطبيق يظهر هنا رقمها إن أذنت بإظهاره لأقاربها. وبعد المكالمة سجّل ما دار لتتذكره في المرة القادمة.</div>
+        <a class="btn" href="ContactNote.dc.html" style="background: #1C5953; color: #fff;">اتصلت: سجّل ما دار</a>
+      </sc-if>
+      <sc-if value="{{readyVisit}}" hint-placeholder-val="{{false}}">
+        <div style="background: #E1ECE8; border-radius: 14px; padding: 12px 14px; font-size: 13px; line-height: 1.7;">يُفتح واتساب برسالة جاهزة لسعد، ولا يُرسل شيء قبل أن تضغط «إرسال» بنفسك. ولا تُبلَّغ العمّة قبل أن تتفقا.</div>
+        <a class="btn" href="{{visitUrl}}" target="_blank" rel="noopener" style="background: #1C5953; color: #fff;">أرسل لسعد في واتساب</a>
+      </sc-if>
+      <sc-if value="{{notReady}}" hint-placeholder-val="{{true}}">
+        <button class="btn" type="button" onClick="{{go}}" style="background: #1C5953; color: #fff;">{{goLabel}}</button>
+      </sc-if>
+      <sc-if value="{{ready}}" hint-placeholder-val="{{false}}">
+        <a class="btn" href="{{waUrl}}" target="_blank" rel="noopener" style="background: #1C5953; color: #fff;">افتح واتساب بهذا النص</a>
+      </sc-if>
+
+      <div style="display: flex; justify-content: space-between;">
+        <button class="lk" type="button" onClick="{{toggleMed}}" style="color: #1C5953; font-weight: 600;">أطلب وسيطاً يرضاه الطرفان</button>
+        <button class="lk" type="button" onClick="{{stop}}" style="color: #5C6661;">لا تقترحها عليّ مجدداً</button>
+      </div>
+      <sc-if value="{{med}}" hint-placeholder-val="{{false}}">
+        <section class="card" style="padding: 12px 14px; display: flex; flex-direction: column; gap: 8px;">
+          <span style="font-size: 13px; color: #5C6661;">نقترح من يحبّه الطرفان، وأنت تختار. لا يُبلَّغ أحد قبل موافقتك.</span>
+          <sc-for list="{{meds}}" as="m" hint-placeholder-count="2">
+            <button class="tm" type="button" onClick="{{m.pick}}" aria-pressed="{{m.on}}" style="{{m.style}}"><b>{{m.n}}</b> · {{m.r}}</button>
+          </sc-for>
+        </section>
+      </sc-if>
+    </div>
+  </sc-if>
+
+  <sc-if value="{{stopped}}" hint-placeholder-val="{{false}}">
+    <section class="card" style="padding: 16px; display: flex; flex-direction: column; gap: 10px;">
+      <b style="font-size: 16px;">لن نقترحها عليك مجدداً</b>
+      <p style="margin: 0; font-size: 14px; line-height: 1.7; color: #3E4843;">لا نسألك عن السبب. ويمكنك التراجع متى شئت.</p>
+      <button class="btn" type="button" onClick="{{undo}}" style="background: #F2ECE0; color: #1E2622;">تراجع</button>
+    </section>
+  </sc-if>
+
+  <p style="margin: auto 0 0; font-size: 11px; line-height: 1.7; text-align: center; color: #5C6661;">سلامتك أولاً. إن كان في التواصل أذى لك فلا تلزمك هذه الاقتراحات، ولا يُطلَع أحد على اختيارك.</p>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":1000}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { lv: 'msg', t: 0, ready: false, med: false, m: -1, stopped: false }; }
+  renderVals() {
+    const s = this.state;
+    const L = [['msg','رسالة','الأيسر'],['call','اتصال','دقائق'],['visit','زيارة','مع أخيك']];
+    const T = ['السلام عليكم يا عمّة، اشتقنا لك. كيف حالك وحال أهلك؟', 'يا عمّة، تذكّرتك اليوم بالخير ودعوت لك. متى يناسبك أن أزورك؟', 'عيدكم مبارك يا عمّة، وكل عام وأنتم بخير'];
+    const M = [['العم خالد', 'أخوها وعمك'], ['الجدة أم عبدالله', 'والدتها']];
+    const on = 'background:#E1ECE8;color:#1E2622;border:1.5px solid #1C5953;';
+    const off = 'background:#fff;color:#1E2622;border:1.5px solid #E8DFD0;';
+    const other = { call: 'اتصال قصير يكفي. اسألها عن صحتها وعن أبنائها، ولا تفتح ما مضى. سنذكّرك بعده بتسجيل ملاحظة تعينك في المرة القادمة.', visit: 'زيارة مع أخيك سعد تخفف الحرج. نقترح بعد العصر، فهو الوقت الذي تفضّله. سيصل سعداً طلب تنسيق إن وافقت.' };
+    return {
+      active: !s.stopped, stopped: s.stopped,
+      levels: L.map(([id, label, sub]) => ({ label, sub, on: String(s.lv === id), style: s.lv === id ? 'background:#1C5953;color:#fff;border:1.5px solid #1C5953;' : 'background:#FFFCF6;color:#1E2622;border:1.5px solid #E2D9C8;', pick: () => this.setState({ lv: id, ready: false }) })),
+      isMsg: s.lv === 'msg', isOther: s.lv !== 'msg', otherText: other[s.lv] || '',
+      tpls: T.map((text, i) => ({ text, on: String(s.t === i), style: s.t === i ? on : off, pick: () => this.setState({ t: i, ready: false }) })),
+      ready: s.ready && s.lv === 'msg', readyCall: s.ready && s.lv === 'call', readyVisit: s.ready && s.lv === 'visit', notReady: !s.ready,
+      visitUrl: 'https://wa.me/?text=' + encodeURIComponent('يا سعد، ودّي نزور العمّة هيا قريباً بعد العصر. أي يوم يناسبك؟'),
+      waUrl: 'https://wa.me/?text=' + encodeURIComponent(T[s.t]),
+      goLabel: s.lv === 'msg' ? (s.ready ? 'افتح واتساب' : 'راجعها وجهّزها للإرسال') : s.lv === 'call' ? 'اتصل بها' : 'نسّق الزيارة مع سعد',
+      go: () => this.setState({ ready: true }),
+      med: s.med, toggleMed: () => this.setState({ med: !s.med }),
+      meds: M.map(([n, r], i) => ({ n, r, on: String(s.m === i), style: s.m === i ? on : off, pick: () => this.setState({ m: i }) })),
+      stop: () => this.setState({ stopped: true }), undo: () => this.setState({ stopped: false })
+    };
+  }
+}
+</script>
+</body>
+</html>

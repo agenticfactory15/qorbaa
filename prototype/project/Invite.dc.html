@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>قُربى – دعوة لتأكيد السجل</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&amp;family=Reem+Kufi:wght@500;700&amp;display=swap">
+<style>
+body{margin:0;background:#EFE8DB}
+a{color:#1C5953}a:hover{color:#123E3A}
+.card{background:#FFFCF6;border:1px solid #E8DFD0;border-radius:18px}
+.btn{display:flex;align-items:center;justify-content:center;gap:8px;min-height:50px;padding:0 16px;border-radius:14px;font:inherit;font-size:15px;font-weight:600;text-decoration:none;cursor:pointer;border:0}
+.row{display:flex;justify-content:space-between;gap:10px;padding:9px 0;border-top:1px solid #F0E9DC;font-size:14px}
+.row span:first-child{color:#5C6661}
+.stp{flex:1;display:flex;flex-direction:column;align-items:center;gap:4px;font-size:11px;color:#5C6661;text-align:center}
+</style>
+</helmet>
+<div style="width: 390px; height: 1000px; position: relative; overflow: hidden; direction: rtl; font-family: 'IBM Plex Sans Arabic', sans-serif; background: #F7F2E9; color: #1E2622; box-sizing: border-box; padding: 18px 18px 24px; display: flex; flex-direction: column; gap: 14px;">
+
+  <div style="display: flex; align-items: center; gap: 8px;">
+    <a href="Main.dc.html" aria-label="رجوع" style="width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; color: #1E2622;"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"></path></svg></a>
+    <span style="font-family: 'Reem Kufi', sans-serif; font-size: 24px; font-weight: 700; color: #1C5953;">قُربى</span>
+  </div>
+
+  <div style="display: flex; gap: 12px; align-items: center;">
+    <dc-import name="Avatar" kind="elder" size="52" hint-size="52px,52px"></dc-import>
+    <div>
+      <h1 style="margin: 0; font-size: 19px; font-weight: 700;">دعوة من عمك خالد بن محمد</h1>
+      <p style="margin: 2px 0 0; font-size: 13px; color: #5C6661;">يدعوك لتأكيد سجلك في شجرة آل الدخيل</p>
+    </div>
+  </div>
+
+  <div style="display: flex; gap: 6px;" aria-label="خطوات الانضمام">
+    <sc-for list="{{steps}}" as="s" hint-placeholder-count="3">
+      <div class="stp"><span style="{{s.dot}}">{{s.n}}</span>{{s.label}}</div>
+    </sc-for>
+  </div>
+
+  <section class="card" style="padding: 14px 16px 6px;">
+    <div style="display: flex; gap: 10px; align-items: center; padding-bottom: 8px;">
+      <dc-import name="Avatar" kind="shemagh" size="44" hint-size="44px,44px"></dc-import>
+      <div style="flex: 1;"><div style="font-size: 12px; color: #5C6661;">السجل المدعوّ إليه</div><div style="font-size: 16px; font-weight: 700;">أحمد بن خالد بن محمد الدخيل</div></div>
+    </div>
+    <div class="row"><span>صلته بصاحب الدعوة</span><b>ابنه</b></div>
+    <div class="row"><span>الجد</span><b>محمد بن عبدالرحمن، رحمه الله</b></div>
+    <div class="row"><span>المدينة</span><b>تظهر بعد تأكيدك</b></div>
+    <p style="margin: 6px 0 8px; font-size: 12px; color: #5C6661;">لا تُعرض أي بيانات خاصة قبل أن تتحقق من رقمك.</p>
+  </section>
+
+  <sc-if value="{{atVerify}}" hint-placeholder-val="{{true}}">
+    <section class="card" style="padding: 14px 16px; display: flex; flex-direction: column; gap: 10px;">
+      <label for="ph" style="font-size: 14px; font-weight: 700;">رقم جوالك</label>
+      <input id="ph" type="tel" inputmode="numeric" maxlength="10" value="{{ph}}" onChange="{{onPh}}" placeholder="05xxxxxxxx" style="direction: ltr; text-align: right; min-height: 46px; padding: 0 14px; border-radius: 12px; border: 1.5px solid #C9DAD4; background: #fff; font: inherit; font-size: 15px;">
+      <sc-if value="{{codeSent}}" hint-placeholder-val="{{false}}">
+        <label for="cd" style="font-size: 13px; color: #5C6661;">رمز التحقق المرسَل إلى جوالك (في النموذج: أي ٤ أرقام)</label>
+        <input id="cd" type="text" inputmode="numeric" maxlength="4" value="{{cd}}" onChange="{{onCd}}" placeholder="• • • •" style="direction: ltr; text-align: center; letter-spacing: 8px; min-height: 46px; border-radius: 12px; border: 1.5px solid #C9DAD4; background: #fff; font: inherit; font-size: 18px;">
+      </sc-if>
+      <sc-if value="{{hasErr}}" hint-placeholder-val="{{false}}"><span role="alert" style="font-size: 13px; color: #9A3B1F;">{{err}}</span></sc-if>
+      <button class="btn" type="button" onClick="{{verify}}" style="background: #1C5953; color: #fff;">{{verifyLabel}}</button>
+    </section>
+  </sc-if>
+
+  <sc-if value="{{atChoose}}" hint-placeholder-val="{{false}}">
+    <div style="display: flex; flex-direction: column; gap: 8px;">
+      <button class="btn" type="button" onClick="{{pickYes}}" style="background: #1C5953; color: #fff;">هذا أنا، اربط حسابي بالسجل</button>
+      <button class="btn" type="button" onClick="{{pickFix}}" style="background: #FFFCF6; color: #1C5953; border: 1.5px solid #C9DAD4;">البيانات تحتاج تصحيحاً</button>
+      <button class="btn" type="button" onClick="{{pickNo}}" style="background: transparent; color: #5C6661;">لست هذا الشخص</button>
+    </div>
+  </sc-if>
+
+  <sc-if value="{{atFix}}" hint-placeholder-val="{{false}}">
+    <section class="card" style="padding: 14px 16px; display: flex; flex-direction: column; gap: 8px;">
+      <label for="fx" style="font-size: 14px; font-weight: 700;">ما الذي يحتاج تصحيحاً؟</label>
+      <textarea id="fx" rows="3" value="{{fx}}" onChange="{{onFx}}" placeholder="مثال: اسم جدي من جهة أمي غير صحيح" style="font: inherit; font-size: 14px; padding: 10px; border-radius: 12px; border: 1.5px solid #C9DAD4; background: #fff; resize: none;"></textarea>
+      <sc-if value="{{hasErr}}" hint-placeholder-val="{{false}}"><span role="alert" style="font-size: 13px; color: #9A3B1F;">{{err}}</span></sc-if>
+      <button class="btn" type="button" onClick="{{sendFix}}" style="background: #1C5953; color: #fff;">أرسل التصحيح لعمك خالد</button>
+    </section>
+  </sc-if>
+
+  <sc-if value="{{hasResult}}" hint-placeholder-val="{{false}}">
+    <section style="{{resultStyle}}">
+      <b style="font-size: 16px;">{{resultTitle}}</b>
+      <p style="margin: 0; font-size: 14px; line-height: 1.7;">{{resultBody}}</p>
+      <a class="btn" href="Circle.dc.html" style="background: #1C5953; color: #fff;">ادخل إلى قُربى</a>
+      <button type="button" onClick="{{reset}}" style="min-height: 40px; border: 0; background: transparent; color: #5C6661; font: inherit; font-size: 13px; cursor: pointer;">ابدأ من جديد</button>
+    </section>
+  </sc-if>
+
+  <p style="margin: auto 0 0; font-size: 11px; line-height: 1.7; color: #5C6661; text-align: center;">الرابط وحده لا يثبت الهوية: يعتمد صاحب الشجرة طلب الربط، ويُحفظ القرار في سجل التعديلات.</p>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":1000}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { stage: 'verify', sent: false, result: null, ph: '', cd: '', fx: '', err: '' }; }
+  renderVals() {
+    const s = this.state;
+    const idx = s.stage === 'verify' ? 0 : s.result ? 2 : 1;
+    const R = {
+      yes: ['أُرسل طلب الربط', 'سيعتمده عمك خالد، وبعدها يظهر حسابك في الشجرة وتصلك أخبار قرابتك.', '#E1ECE8'],
+      fix: ['وصل تصحيحك', 'سيراجعه عمك خالد، وتصلك رسالة عند تعديل السجل.', '#E1ECE8'],
+      no: ['شكراً لك', 'أُبلغ عمك خالد بلطف أن الدعوة وصلت لغير صاحبها، ولن تُحفظ بياناتك.', '#F4EBD8']
+    };
+    const r = s.result ? R[s.result] : null;
+    const en = v => String(v).replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/\D/g, '');
+    return {
+      steps: ['التحقق من الجوال', 'مراجعة السجل', 'الربط'].map((label, i) => ({ label, n: String(i + 1).replace(/[0-9]/g, d => '٠١٢٣٤٥٦٧٨٩'[d]), dot: 'width:28px;height:28px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:13px;' + (i <= idx ? 'background:#1C5953;color:#fff;' : 'background:#EDE5D6;color:#5C6661;') })),
+      atVerify: s.stage === 'verify', codeSent: s.sent,
+      verifyLabel: s.sent ? 'تحقّق' : 'أرسل رمز التحقق',
+      verify: () => {
+        if (!s.sent) return this.setState(/^05\d{8}$/.test(en(s.ph)) ? { sent: true, err: '' } : { err: 'اكتب رقم جوال سعودياً من ١٠ أرقام يبدأ بـ ٠٥' });
+        this.setState(/^\d{4}$/.test(en(s.cd)) ? { stage: 'choose', err: '' } : { err: 'الرمز ٤ أرقام' });
+      },
+      ph: s.ph, cd: s.cd, fx: s.fx, err: s.err, hasErr: !!s.err,
+      onPh: e => this.setState({ ph: e.target.value, err: '' }), onCd: e => this.setState({ cd: e.target.value, err: '' }), onFx: e => this.setState({ fx: e.target.value, err: '' }),
+      atChoose: s.stage === 'choose' && !s.result,
+      atFix: s.stage === 'fix' && !s.result,
+      pickYes: () => this.setState({ result: 'yes' }),
+      pickFix: () => this.setState({ stage: 'fix' }),
+      pickNo: () => this.setState({ result: 'no' }),
+      sendFix: () => this.setState(s.fx.trim().length >= 5 ? { result: 'fix', err: '' } : { err: 'اكتب ما يحتاج تصحيحاً أولاً' }),
+      hasResult: !!r,
+      resultTitle: r ? r[0] : '', resultBody: r ? r[1] : '',
+      resultStyle: 'border-radius:18px;padding:16px;display:flex;flex-direction:column;gap:10px;background:' + (r ? r[2] : '#fff'),
+      reset: () => this.setState({ stage: 'verify', sent: false, result: null, ph: '', cd: '', fx: '', err: '' })
+    };
+  }
+}
+</script>
+</body>
+</html>

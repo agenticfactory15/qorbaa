@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>قُربى – روزنامة الصلة</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&amp;display=swap">
+<style>
+body{margin:0;background:#EFE8DB}
+a{color:#1C5953}a:hover{color:#123E3A}
+.nav{position:absolute;bottom:0;left:0;right:0;height:80px;background:#FFFCF6;border-top:1px solid #E4DACA;display:flex;justify-content:space-around;align-items:flex-start;padding-top:10px;box-sizing:border-box}
+.ni{display:flex;flex-direction:column;align-items:center;gap:3px;font-size:11px;color:#5C6661;text-decoration:none;width:64px;min-height:44px}
+.ni.on{color:#1C5953;font-weight:700}
+.pl{width:44px;height:44px;border-radius:14px;background:#1C5953;color:#fff;display:flex;align-items:center;justify-content:center;margin-top:-6px}
+.cl{height:46px;border-radius:12px;border:0;font:inherit;font-size:14px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;cursor:pointer;padding:0;line-height:1.1}
+.ev{display:flex;gap:10px;align-items:center;padding:10px 0;border-top:1px solid #F0E9DC}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:36px;padding:0 12px;border-radius:10px;font:inherit;font-size:12px;font-weight:600;text-decoration:none;white-space:nowrap;cursor:pointer;border:0}
+.seg{min-height:34px;padding:0 10px;border:0;border-radius:10px;font:inherit;font-size:12px;cursor:pointer}
+.ar{width:40px;height:40px;border:0;border-radius:10px;background:transparent;color:#1E2622;font-size:20px;cursor:pointer}
+</style>
+</helmet>
+<div style="width: 390px; height: 1000px; position: relative; overflow: hidden; direction: rtl; font-family: 'IBM Plex Sans Arabic', sans-serif; background: #F7F2E9; color: #1E2622; box-sizing: border-box; padding: 20px 16px 100px; display: flex; flex-direction: column; gap: 12px;">
+
+  <div style="display: flex; justify-content: space-between; align-items: center;">
+    <h1 style="margin: 0; font-size: 24px; font-weight: 700;">روزنامة الصلة</h1>
+    <div style="display: flex; background: #EDE5D6; border-radius: 12px; padding: 3px;" role="group" aria-label="التقويم">
+      <button class="seg" type="button" onClick="{{setH}}" aria-pressed="{{hijriStr}}" style="{{hStyle}}">هجري</button>
+      <button class="seg" type="button" onClick="{{setG}}" aria-pressed="{{gregStr}}" style="{{gStyle}}">ميلادي</button>
+    </div>
+  </div>
+
+  <section style="background: #FFFCF6; border: 1px solid #E8DFD0; border-radius: 18px; padding: 10px 10px 12px;">
+    <div style="display: flex; justify-content: space-between; align-items: center; padding: 0 2px 6px;">
+      <button class="ar" type="button" onClick="{{prev}}" aria-label="الشهر السابق" disabled="{{atFirst}}" style="{{prevStyle}}">›</button>
+      <div style="text-align: center;"><b style="font-size: 15px;">{{monthTitle}}</b><div style="font-size: 11px; color: #5C6661;">{{monthSub}}</div></div>
+      <button class="ar" type="button" onClick="{{next}}" aria-label="الشهر التالي" disabled="{{atLast}}" style="{{nextStyle}}">‹</button>
+    </div>
+    <div style="display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; text-align: center; font-size: 11px; color: #5C6661; padding-bottom: 4px;">
+      <span>أحد</span><span>إثنين</span><span>ثلاثاء</span><span>أربعاء</span><span>خميس</span><span>جمعة</span><span>سبت</span>
+    </div>
+    <div style="display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px;">
+      <sc-for list="{{cells}}" as="c" hint-placeholder-count="35">
+        <button class="cl" type="button" onClick="{{c.pick}}" aria-pressed="{{c.on}}" aria-label="{{c.aria}}" disabled="{{c.blank}}" style="{{c.style}}">{{c.n}}<span style="{{c.subStyle}}">{{c.sub}}</span><span style="{{c.dot}}"></span></button>
+      </sc-for>
+    </div>
+  </section>
+
+  <section style="background: #FFFCF6; border: 1px solid #E8DFD0; border-radius: 18px; padding: 10px 14px 4px;">
+    <h2 style="margin: 0 0 4px; font-size: 14px; font-weight: 700;">{{dayTitle}}</h2>
+    <sc-for list="{{events}}" as="e" hint-placeholder-count="2">
+      <div class="ev">
+        <span style="font-size: 11px; font-weight: 600; padding: 3px 8px; border-radius: 999px; background: #E1ECE8; color: #1C5953; white-space: nowrap;">{{e.tag}}</span>
+        <div style="flex: 1; min-width: 0;"><div style="font-size: 14px; font-weight: 600;">{{e.t}}</div><div style="font-size: 12px; color: #5C6661;">{{e.sub}}</div></div>
+        <sc-if value="{{e.isLink}}" hint-placeholder-val="{{false}}"><a class="btn" href="{{e.href}}" style="background: #1C5953; color: #fff;">{{e.a}}</a></sc-if>
+        <sc-if value="{{e.isToggle}}" hint-placeholder-val="{{true}}"><button class="btn" type="button" onClick="{{e.toggle}}" aria-pressed="{{e.onStr}}" style="{{e.btnStyle}}">{{e.label}}</button></sc-if>
+      </div>
+    </sc-for>
+    <sc-if value="{{noEvents}}" hint-placeholder-val="{{false}}">
+      <p style="margin: 0; padding: 10px 0; font-size: 13px; color: #5C6661;">لا مناسبات في هذا اليوم. ربما وقت مناسب لزيارة من طال غيابه؟</p>
+    </sc-if>
+  </section>
+
+  <section style="background: #1C5953; color: #fff; border-radius: 18px; padding: 12px 14px; display: flex; flex-direction: column; gap: 10px;">
+    <h2 style="margin: 0; font-size: 14px; font-weight: 700;">المواسم القادمة</h2>
+    <div style="display: flex; align-items: center; gap: 10px;">
+      <div style="flex: 1;"><div style="font-size: 14px; font-weight: 600;">رمضان ١٤٤٨هـ</div><div style="font-size: 12px; color: #CFE1DC;">إفطار آل الدخيل الجماعي · بعد نحو ثلاثة أشهر</div></div>
+      <a class="btn" href="NewNews.dc.html" style="background: #FFFCF6; color: #1C5953;">ساهم بالتنظيم</a>
+    </div>
+    <div style="display: flex; align-items: center; gap: 10px;">
+      <div style="flex: 1;"><div style="font-size: 14px; font-weight: 600;">عيد الفطر</div><div style="font-size: 12px; color: #CFE1DC;">زيارات العيد تبدأ بالكبار، ونسّقها مع إخوتك</div></div>
+      <a class="btn" href="Elders.dc.html" style="background: #FFFCF6; color: #1C5953;">ابدأ التنسيق</a>
+    </div>
+  </section>
+  <p style="margin: 0; font-size: 11px; color: #5C6661; text-align: center;">التواريخ وفق تقويم أم القرى، وقد يختلف بدء الشهر يوماً بحسب الرؤية.</p>
+
+  <nav class="nav" aria-label="التنقل الرئيسي">
+    <a class="ni" href="Circle.dc.html"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l9-7 9 7M5 10v10h14V10"></path></svg>الرئيسية</a>
+    <a class="ni on" href="Eid.dc.html" aria-current="page"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><rect x="4" y="5" width="16" height="16" rx="3"></rect><path d="M4 10h16M9 3v4M15 3v4"></path></svg>الروزنامة</a>
+    <a class="ni" href="NewNews.dc.html" aria-label="نشر جديد"><span class="pl"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg></span></a>
+    <a class="ni" href="Tree.dc.html"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="5" r="2.5"></circle><circle cx="6" cy="19" r="2.5"></circle><circle cx="18" cy="19" r="2.5"></circle><path d="M12 7.5v5M6 16.5v-4h12v4"></path></svg>الشجرة</a>
+    <a class="ni" href="Ihsan.dc.html"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M12 20s-7-4.5-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.5-7 10-7 10z"></path></svg>الإحسان</a>
+  </nav>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":1000}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { m: 0, d: 9, cal: 'h', done: {} }; }
+  renderVals() {
+    const AR = n => String(n).replace(/[0-9]/g, x => '٠١٢٣٤٥٦٧٨٩'[x]);
+    const GM = ['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
+    // Umm al-Qura: 1 Jumada II 1448 = Wed 11 Nov 2026 (29 days); 1 Rajab 1448 = Thu 10 Dec 2026.
+    const M = [
+      { name: 'جمادى الآخرة ١٤٤٨هـ', len: 29, off: 3, g: new Date(Date.UTC(2026, 10, 11)), ev: {
+        8: [{ id: 'g1', tag: 'برّ', t: 'دورك في زيارة الجدة أم عبدالله', sub: 'بعد العصر · من جدول كبار العائلة', a: 'ذكّرني', on: '✓ سيصلك تذكير' }],
+        9: [{ id: 'w1', tag: 'زواج', t: 'زواج عبدالعزيز بن خالد', sub: 'ابن عمك · بعد العشاء · الرياض', a: 'سأحضر', on: '✓ ستحضر' }, { id: 'r1', tag: 'عودة', t: 'عودة الخال فهد من العمرة', sub: 'خالك · الاستقبال في منزله', a: 'هنّئه', href: 'Person.dc.html' }],
+        10: [{ id: 'm1', tag: 'لقاء', t: 'اجتماع العائلة الشهري', sub: 'بعد المغرب · استراحة الجد', a: 'سأحضر', on: '✓ ستحضر' }],
+        16: [{ id: 's1', tag: 'شباب', t: 'مباراة شباب آل الدخيل', sub: 'بعد العشاء · ١٤ مشاركاً حتى الآن', a: 'انضم', on: '✓ انضممت' }],
+        23: [{ id: 'f1', tag: 'بنات', t: 'لقاء فتيات الدخيل', sub: 'يظهر للنساء فقط · استراحة العائلة', a: 'التفاصيل', href: 'News.dc.html' }],
+        26: [{ id: 't1', tag: 'تخرّج', t: 'حفل تخرّج سارة', sub: 'أختك · قاعة الجامعة', a: 'هنّئها', href: 'News.dc.html' }]
+      } },
+      { name: 'رجب ١٤٤٨هـ', len: 30, off: 4, g: new Date(Date.UTC(2026, 11, 10)), ev: {
+        9: [{ id: 'm2', tag: 'لقاء', t: 'اجتماع العائلة الشهري', sub: 'بعد المغرب · منزل العم خالد', a: 'سأحضر', on: '✓ ستحضر' }],
+        15: [{ id: 'v2', tag: 'برّ', t: 'زيارة جماعية لكبار العائلة في بريدة', sub: '٨ مشاركين · سيارتان', a: 'انضم', on: '✓ انضممت' }],
+        22: [{ id: 'q2', tag: 'عقيقة', t: 'عقيقة لولوة بنت سعد', sub: 'ابنة أخيك سعد · بعد العصر', a: 'سأحضر', on: '✓ ستحضر' }]
+      } }
+    ];
+    const s = this.state, cur = M[s.m], greg = s.cal === 'g';
+    const gdate = d => { const x = new Date(cur.g.getTime() + (d - 1) * 86400000); return { day: x.getUTCDate(), mon: GM[x.getUTCMonth()], yr: x.getUTCFullYear() }; };
+    const first = gdate(1), last = gdate(cur.len);
+    const cells = [];
+    for (let i = 0; i < 35; i++) {
+      const d = i - cur.off + 1;
+      if (d < 1 || d > cur.len) { cells.push({ n: '', sub: '', blank: true, on: 'false', aria: '', style: 'visibility:hidden;', subStyle: 'display:none', dot: 'display:none', pick: () => {} }); continue; }
+      const has = !!cur.ev[d], on = d === s.d, g = gdate(d);
+      cells.push({
+        n: greg ? AR(g.day) : AR(d), sub: greg ? AR(d) : AR(g.day), blank: false, on: String(on),
+        aria: AR(d) + ' ' + cur.name.split(' ')[0] + '، ' + AR(g.day) + ' ' + g.mon + (has ? '، فيه مناسبة' : ''),
+        style: on ? 'background:#1C5953;color:#fff;font-weight:700;' : (has ? 'background:#F4EBD8;color:#1E2622;font-weight:600;' : 'background:transparent;color:#1E2622;'),
+        subStyle: 'font-size:9px;opacity:.7',
+        dot: has ? 'width:5px;height:5px;border-radius:50%;background:' + (on ? '#fff' : '#7A5A1E') : 'width:5px;height:5px',
+        pick: () => this.setState({ d })
+      });
+    }
+    const evs = (cur.ev[s.d] || []).map(e => {
+      const done = !!s.done[e.id];
+      return Object.assign({}, e, { href: e.href || '#', isLink: !!e.href, isToggle: !e.href, onStr: String(done), label: done ? e.on : e.a,
+        btnStyle: done ? 'background:#E1ECE8;color:#1C5953;' : 'background:#1C5953;color:#fff;',
+        toggle: () => this.setState({ done: Object.assign({}, s.done, { [e.id]: !done }) }) });
+    });
+    const g = gdate(s.d);
+    const segOn = 'background:#FFFCF6;color:#1C5953;font-weight:700;', segOff = 'background:transparent;color:#5C6661;';
+    return {
+      hijriStr: String(!greg), gregStr: String(greg), hStyle: greg ? segOff : segOn, gStyle: greg ? segOn : segOff,
+      setH: () => this.setState({ cal: 'h' }), setG: () => this.setState({ cal: 'g' }),
+      monthTitle: greg ? (first.mon === last.mon ? first.mon : first.mon + ' – ' + last.mon) + ' ' + AR(last.yr) : cur.name,
+      monthSub: greg ? cur.name : AR(first.day) + ' ' + first.mon + ' – ' + AR(last.day) + ' ' + last.mon + ' ' + AR(last.yr),
+      atFirst: s.m === 0, atLast: s.m === M.length - 1,
+      prevStyle: s.m === 0 ? 'opacity:.3;cursor:default' : '', nextStyle: s.m === M.length - 1 ? 'opacity:.3;cursor:default' : '',
+      prev: () => { if (s.m > 0) this.setState({ m: s.m - 1, d: 9 }); },
+      next: () => { if (s.m < M.length - 1) this.setState({ m: s.m + 1, d: 9 }); },
+      cells, events: evs, noEvents: evs.length === 0,
+      dayTitle: AR(s.d) + ' ' + cur.name.replace(/ ١٤٤٨هـ/, '') + ' · ' + AR(g.day) + ' ' + g.mon
+    };
+  }
+}
+</script>
+</body>
+</html>

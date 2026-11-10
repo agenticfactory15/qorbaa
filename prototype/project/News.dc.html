@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>قُربى – الخبر وتهانيه</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&amp;display=swap">
+<style>
+body{margin:0;background:#EFE8DB}
+button[aria-disabled="true"]{opacity:.45;cursor:not-allowed}
+a{color:#1C5953}a:hover{color:#123E3A}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:0 16px;border-radius:12px;font-size:14px;font-weight:600;text-decoration:none}
+.rp{display:flex;gap:10px;padding:12px 0;border-top:1px solid #EDE5D6}
+.av{width:36px;height:36px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:14px;flex-shrink:0}
+.sg{min-height:36px;padding:0 12px;border-radius:999px;border:1.5px solid #C9DAD4;background:#fff;color:#1C5953;font:inherit;font-size:12px;white-space:nowrap;cursor:pointer}
+</style>
+</helmet>
+<div style="width: 390px; height: 1180px; position: relative; overflow: hidden; direction: rtl; font-family: 'IBM Plex Sans Arabic', sans-serif; background: #F7F2E9; color: #1E2622; box-sizing: border-box; padding: 16px 20px 24px; display: flex; flex-direction: column; gap: 14px;">
+
+  <div style="display: flex; align-items: center; gap: 4px;">
+    <a href="Circle.dc.html" aria-label="رجوع" style="width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; color: #1E2622;"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"></path></svg></a>
+    <h1 style="margin: 0; font-size: 18px; font-weight: 700;">الخبر</h1>
+  </div>
+
+  <article style="background: #FFFCF6; border: 1px solid #E8DFD0; border-radius: 20px; padding: 16px; display: flex; flex-direction: column; gap: 10px;">
+    <div style="display: flex; gap: 10px; align-items: center;">
+      <dc-import name="Avatar" kind="woman" size="44" hint-size="44px,44px"></dc-import>
+      <div style="flex: 1;"><div style="font-size: 14px; font-weight: 700;">أم يوسف</div><div style="font-size: 12px; color: #5C6661;">خالتك · قبل ساعتين</div></div>
+      <span style="font-size: 11px; font-weight: 600; padding: 3px 9px; border-radius: 999px; background: #F4EBD8; color: #7A5A1E;">بشارة · تخرّج</span>
+    </div>
+    <h2 style="margin: 0; font-size: 19px; line-height: 1.6; font-weight: 700;">تخرّج يوسف بن سليمان من كلية الهندسة بجامعة الملك سعود</h2>
+    <p style="margin: 0; font-size: 14px; line-height: 1.8; color: #2E3833;">الحمد لله الذي بنعمته تتم الصالحات، وشكراً لكل من دعا له طوال سنوات الدراسة.</p>
+    <div style="display: flex; gap: 6px; flex-wrap: wrap; font-size: 11px; color: #5C6661;">
+      <span style="padding: 3px 8px; border-radius: 8px; background: #F7F2E9;">ظهر لـ ٢١٤ من أقارب يوسف</span>
+      <span style="padding: 3px 8px; border-radius: 8px; background: #F7F2E9;">نُشر بإذن يوسف</span>
+    </div>
+    <div style="display: flex; gap: 8px;">
+      <a class="btn" href="Person.dc.html" style="flex: 1; background: #1C5953; color: #fff;">اتصل بيوسف</a>
+      <a class="btn" href="Person.dc.html" style="background: #E1ECE8; color: #1C5953;">صفحته</a>
+    </div>
+  </article>
+
+  <section style="background: #1C5953; color: #fff; border-radius: 18px; padding: 14px 16px; display: flex; flex-direction: column; gap: 8px;">
+    <h2 style="margin: 0; font-size: 15px; font-weight: 700;">لماذا هنا لا في قروب الواتساب؟</h2>
+    <div style="display: flex; flex-direction: column; gap: 6px; font-size: 13px; line-height: 1.6; color: #E6F0ED;">
+      <span>• التهاني تتجمع تحت خبرها، ولا تدفن الرسائل الأخرى</span>
+      <span>• يصل الخبر إلى أقارب يوسف من كل الجهات دفعة واحدة، لا لقروب واحد</span>
+      <span>• يبقى في صفحة يوسف وذاكرة العائلة، ولا يضيع بعد يومين</span>
+    </div>
+  </section>
+
+  <section style="display: flex; flex-direction: column;">
+    <h2 style="margin: 0 0 4px; font-size: 15px; font-weight: 700;">التهاني ({{count}})</h2>
+    <sc-for list="{{replies}}" as="r" hint-placeholder-count="4">
+      <div class="rp">
+        <dc-import name="Avatar" kind="{{r.kind}}" size="36" hint-size="36px,36px"></dc-import>
+        <div style="flex: 1; display: flex; flex-direction: column; gap: 2px;">
+          <div style="font-size: 13px;"><b>{{r.who}}</b> <span style="color: #5C6661; font-size: 12px;">· {{r.rel}}</span></div>
+          <p style="margin: 0; font-size: 14px; line-height: 1.6;">{{r.text}}</p>
+        </div>
+      </div>
+    </sc-for>
+  </section>
+
+  <div style="position: absolute; bottom: 0; left: 0; right: 0; background: #FFFCF6; border-top: 1px solid #E4DACA; padding: 10px 16px 18px; display: flex; flex-direction: column; gap: 8px;">
+    <div style="display: flex; gap: 6px; overflow: hidden;">
+      <sc-for list="{{sugg}}" as="g" hint-placeholder-count="3">
+        <button class="sg" type="button" onClick="{{g.add}}">{{g.text}}</button>
+      </sc-for>
+    </div>
+    <div style="display: flex; gap: 8px; align-items: center;">
+      <label for="cg" style="position: absolute; width: 1px; height: 1px; overflow: hidden;">اكتب تهنئتك</label>
+      <input id="cg" type="text" value="{{draft}}" onChange="{{onDraft}}" placeholder="اكتب تهنئتك ليوسف…" style="flex: 1; min-height: 44px; padding: 0 14px; border-radius: 22px; border: 1.5px solid #E2D9C8; background: #fff; font: inherit; font-size: 14px;">
+      <button type="button" aria-disabled="{{sendOff}}" aria-label="إرسال" onClick="{{send}}" style="width: 44px; height: 44px; border-radius: 50%; border: 0; background: #1C5953; color: #fff; display: flex; align-items: center; justify-content: center; cursor: pointer;"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 4L4 11l7 2 2 7z"></path></svg></button>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":1180}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { mine: [], draft: '' }; }
+  renderVals() {
+    const AR = n => String(n).replace(/[0-9]/g, d => '٠١٢٣٤٥٦٧٨٩'[d]);
+    const base = [
+      { av: 'خ', who: 'العم خالد', rel: 'عمك', text: 'مبروك يا يوسف، رفعت رؤوسنا. عقبال الوظيفة والزواج' },
+      { av: 'س', who: 'سعد', rel: 'أخوك', text: 'ألف مبروك يا بشمهندس، تعبك ما راح' },
+      { av: 'ف', who: 'الخال فهد', rel: 'خالك', text: 'بارك الله لك وعليك، وجعل علمك نافعاً' },
+      { av: 'م', who: 'منصور', rel: 'أخوك من الرضاعة', text: 'مبارك يا يوسف، وعقبال الماجستير' }
+    ];
+    const S = ['مبروك وعقبال الوظيفة', 'فخر للعائلة', 'بارك الله لك'];
+    const all = this.state.mine.map(t => ({ av: 'ع', who: 'أنت', rel: 'الآن', text: t, me: true })).concat(base);
+    return {
+      count: AR(22 + all.length - 2),
+      replies: all.map(r => Object.assign({}, r, { kind: r.me ? 'man' : ({ 'العم خالد': 'elder', 'سعد': 'shemagh', 'الخال فهد': 'elder', 'منصور': 'youth' })[r.who] || 'man' })),
+      sugg: S.map(text => ({ text, add: () => this.setState({ mine: [text + ' يا يوسف'].concat(this.state.mine) }) })),
+      draft: this.state.draft,
+      onDraft: e => this.setState({ draft: e.target.value }),
+      sendOff: String(!this.state.draft.trim()),
+      send: () => { const t = this.state.draft.trim(); if (t) this.setState({ mine: [t].concat(this.state.mine), draft: '' }); }
+    };
+  }
+}
+</script>
+</body>
+</html>

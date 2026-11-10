@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>قُربى – التنبيهات</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&amp;display=swap">
+<style>
+body{margin:0;background:#EFE8DB}
+a{color:#1C5953}a:hover{color:#123E3A}
+.fc{min-height:36px;padding:0 14px;border-radius:999px;font:inherit;font-size:13px;cursor:pointer;white-space:nowrap}
+.nt{display:flex;gap:10px;padding:14px 16px;border-bottom:1px solid #EDE5D6;background:#FFFCF6}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:36px;padding:0 14px;border-radius:999px;font:inherit;font-size:13px;font-weight:600;text-decoration:none;cursor:pointer;border:0}
+.ico{width:42px;height:42px;border-radius:50%;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+</style>
+</helmet>
+<div style="width: 390px; height: 1240px; position: relative; overflow: hidden; direction: rtl; font-family: 'IBM Plex Sans Arabic', sans-serif; background: #FFFCF6; color: #1E2622; box-sizing: border-box; padding: 16px 0 24px; display: flex; flex-direction: column;">
+
+  <div style="display: flex; align-items: center; gap: 4px; padding: 0 12px 8px;">
+    <a href="Circle.dc.html" aria-label="رجوع" style="width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; color: #1E2622;"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"></path></svg></a>
+    <h1 style="margin: 0; font-size: 22px; font-weight: 700; flex: 1;">التنبيهات</h1>
+    <span style="font-size: 12px; color: #5C6661; padding-inline-end: 8px;">{{pending}}</span>
+  </div>
+
+  <div style="display: flex; gap: 6px; padding: 0 16px 10px; border-bottom: 1px solid #EDE5D6;">
+    <sc-for list="{{filters}}" as="f" hint-placeholder-count="3">
+      <button class="fc" type="button" onClick="{{f.pick}}" aria-pressed="{{f.on}}" style="{{f.style}}">{{f.label}}</button>
+    </sc-for>
+  </div>
+
+  <sc-for list="{{items}}" as="n" hint-placeholder-count="5">
+    <article class="nt">
+      <span class="ico" style="{{n.icoStyle}}">{{n.ico}}</span>
+      <div style="flex: 1; display: flex; flex-direction: column; gap: 6px;">
+        <p style="margin: 0; font-size: 14px; line-height: 1.65;"><b>{{n.title}}</b><br><span style="color: #3E4843;">{{n.body}}</span></p>
+        <span style="font-size: 11px; color: #5C6661;">{{n.when}}</span>
+        <sc-if value="{{n.open}}" hint-placeholder-val="{{true}}">
+          <div style="display: flex; gap: 8px;">
+            <sc-if value="{{n.isLink}}" hint-placeholder-val="{{false}}">
+              <a class="btn" href="{{n.href}}" style="background: #1C5953; color: #fff;">{{n.a1}}</a>
+            </sc-if>
+            <sc-if value="{{n.isAction}}" hint-placeholder-val="{{true}}">
+              <button class="btn" type="button" onClick="{{n.yes}}" style="background: #1C5953; color: #fff;">{{n.a1}}</button>
+              <button class="btn" type="button" onClick="{{n.no}}" style="background: #F2ECE0; color: #1E2622;">{{n.a2}}</button>
+            </sc-if>
+          </div>
+        </sc-if>
+        <sc-if value="{{n.done}}" hint-placeholder-val="{{false}}">
+          <span style="font-size: 12px; font-weight: 600; color: #1C5953;">{{n.doneText}}</span>
+        </sc-if>
+      </div>
+    </article>
+  </sc-for>
+  <sc-if value="{{empty}}" hint-placeholder-val="{{false}}">
+    <p style="margin: 40px 24px; text-align: center; font-size: 14px; color: #5C6661;">لا تنبيهات هنا. نرسل القليل عمداً، حتى لا يصير التطبيق مصدر إزعاج.</p>
+  </sc-if>
+
+  <a href="Privacy.dc.html" style="margin: auto 16px 0; display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 46px; border-radius: 14px; background: #F2ECE0; color: #1E2622; font-size: 13px; text-decoration: none;">إعدادات التنبيهات وساعات الهدوء</a>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":1240}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { f: 'all', res: {} }; }
+  renderVals() {
+    const s = this.state;
+    const AR = n => String(n).replace(/[0-9]/g, d => '٠١٢٣٤٥٦٧٨٩'[d]);
+    const N = [
+      { id: 'brief', k: 'rem', ico: 'ف', tone: 'gold', title: 'زيارتك للخال فهد اليوم بعد المغرب', body: 'اطّلع على ملخصك: عاد من العمرة أمس، واسأله عن ركبته.', when: 'الآن', link: 'Brief.dc.html', a1: 'افتح الملخص' },
+      { id: 'claim', k: 'req', ico: 'ر', tone: 'teal', title: 'منصور يطلب تأكيد قرابة', body: 'يذكر أنه أخوك من الرضاعة، أرضعته والدتك. هل هذا صحيح؟', when: 'قبل ساعة', a1: 'أؤكّد', a2: 'ليس صحيحاً', yesT: 'أُكّدت القرابة وأُضيفت للشجرة بخط منقّط', noT: 'رُفض الطلب بلطف، ولم يُضف شيء' },
+      { id: 'conflict', k: 'req', ico: '!', tone: 'gold', title: 'تعارض في بيانات الجد محمد', body: 'تاريخ ميلاده مختلف بين شجرتك وشجرة أبي سليمان. اختر الأصح مع ذكر السبب.', when: 'اليوم', link: 'EditLog.dc.html', a1: 'راجِع التعارض' },
+      { id: 'rsvp', k: 'rem', ico: 'ز', tone: 'teal', title: 'زواج عبدالعزيز بن خالد بعد غد', body: 'لم تؤكد حضورك بعد.', when: 'اليوم', a1: 'سأحضر', a2: 'أعتذر', yesT: 'أُبلغ أهل الزواج بحضورك', noT: 'أُرسل اعتذارك مع دعاء بالتوفيق' },
+      { id: 'joined', k: 'all', ico: '✓', tone: 'teal', title: 'قبل أحمد بن خالد دعوتك', body: 'تحقق من رقمه وأكّد سجله، وصار في دائرتك.', when: 'أمس', link: 'Person.dc.html', a1: 'صفحته' },
+      { id: 'story', k: 'rem', ico: 'س', tone: 'gold', title: 'وصل سؤال الأسبوع للجدة', body: '«كيف كان العيد في صغرك؟» سجّلت جوابها بصوتها في ٣ دقائق.', when: 'أمس', link: 'Elders.dc.html', a1: 'صفحة كبار العائلة' },
+      { id: 'weekly', k: 'rem', ico: 'ج', tone: 'teal', title: 'جمعة الصلة', body: 'ثلاثة أقارب مقترحون لك هذا الأسبوع.', when: 'الجمعة', link: 'Circle.dc.html', a1: 'اعرضهم' }
+    ];
+    const F = [['all','الكل'],['req','طلبات'],['rem','تذكيرات']];
+    const shown = N.filter(n => s.f === 'all' || n.k === s.f);
+    const pendingN = N.filter(n => n.a2 && !s.res[n.id]).length;
+    const set = (id, v) => this.setState({ res: Object.assign({}, s.res, { [id]: v }) });
+    return {
+      pending: pendingN ? AR(pendingN) + ' بانتظارك' : 'لا شيء بانتظارك',
+      filters: F.map(([id, label]) => ({ label, on: String(s.f === id), style: s.f === id ? 'background:#1C5953;color:#fff;border:1.5px solid #1C5953;' : 'background:#fff;color:#1E2622;border:1.5px solid #E2D9C8;', pick: () => this.setState({ f: id }) })),
+      empty: shown.length === 0,
+      items: shown.map(n => {
+        const r = s.res[n.id];
+        return {
+          title: n.title, body: n.body, when: n.when, ico: n.ico, a1: n.a1, a2: n.a2 || '', href: n.link || '#',
+          isLink: !!n.link, isAction: !n.link && !!n.a2,
+          open: !r, done: !!r, doneText: r === 'yes' ? '✓ ' + n.yesT : r === 'no' ? n.noT : '',
+          yes: () => set(n.id, 'yes'), no: () => set(n.id, 'no'),
+          icoStyle: 'font-weight:700;font-size:16px;' + (n.tone === 'gold' ? 'background:#F4EBD8;color:#7A5A1E;' : 'background:#E1ECE8;color:#1C5953;')
+        };
+      })
+    };
+  }
+}
+</script>
+</body>
+</html>

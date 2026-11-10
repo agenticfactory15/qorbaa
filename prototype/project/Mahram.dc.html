@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>قُربى – محارمي</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&amp;display=swap">
+<style>
+body{margin:0;background:#EFE8DB}
+a{color:#1C5953}a:hover{color:#123E3A}
+.card{background:#FFFCF6;border:1px solid #E8DFD0;border-radius:18px;padding:4px 14px}
+.seg{flex:1;min-height:42px;border:0;border-radius:10px;font:inherit;font-size:14px;cursor:pointer}
+.pr{display:flex;gap:10px;align-items:flex-start;padding:12px 0;border-top:1px solid #F0E9DC}
+.pr:first-child{border-top:0}
+.src{font-size:11px;color:#5C6661}
+.fix{min-height:36px;padding:0 12px;border-radius:10px;border:1.5px solid #E2D9C8;background:#fff;font:inherit;font-size:12px;cursor:pointer;color:#1E2622;flex-shrink:0}
+</style>
+</helmet>
+<div style="width: 390px; height: 1000px; position: relative; overflow: hidden; direction: rtl; font-family: 'IBM Plex Sans Arabic', sans-serif; background: #F7F2E9; color: #1E2622; box-sizing: border-box; padding: 16px 16px 24px; display: flex; flex-direction: column; gap: 12px;">
+
+  <div style="display: flex; align-items: center; gap: 4px;">
+    <a href="Privacy.dc.html" aria-label="رجوع" style="width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; color: #1E2622;"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"></path></svg></a>
+    <h1 style="margin: 0; font-size: 20px; font-weight: 700; flex: 1;">محارمي من الشجرة</h1>
+  </div>
+
+  <p style="margin: 0; padding: 10px 14px; border-radius: 14px; background: #F4EBD8; color: #4A3A18; font-size: 13px; line-height: 1.7;">حُسبت من صلات القرابة المسجّلة في الشجرة، وهي للاسترشاد. ما أشكل منها يُراجَع فيه أهل العلم.</p>
+
+  <div style="display: flex; gap: 4px; background: #EDE5D6; border-radius: 12px; padding: 4px;" role="group" aria-label="التصنيف">
+    <sc-for list="{{tabs}}" as="t" hint-placeholder-count="2">
+      <button class="seg" type="button" onClick="{{t.pick}}" aria-pressed="{{t.on}}" style="{{t.style}}">{{t.label}}</button>
+    </sc-for>
+  </div>
+
+  <section class="card">
+    <sc-for list="{{people}}" as="p" hint-placeholder-count="6">
+      <div class="pr">
+        <dc-import name="Avatar" kind="{{p.kind}}" size="38" hint-size="38px,38px"></dc-import>
+        <div style="flex: 1; display: flex; flex-direction: column; gap: 3px;">
+          <div><b style="font-size: 14px;">{{p.n}}</b> <span style="font-size: 12px; color: #5C6661;">· {{p.rel}}</span></div>
+          <span style="{{p.whyStyle}}">{{p.why}}</span>
+          <span class="src">{{p.path}}</span>
+          <sc-if value="{{p.needsConfirm}}" hint-placeholder-val="{{false}}"><button class="fix" type="button" onClick="{{p.confirm}}" style="align-self: flex-start; margin-top: 4px; border-color: #1C5953; color: #1C5953; font-weight: 600;">أؤكّد هذه الصلة</button></sc-if>
+          <sc-if value="{{p.flagged}}" hint-placeholder-val="{{false}}"><span style="font-size: 12px; font-weight: 600; color: #7A5A1E;">أُرسلت ملاحظتك لصاحب الشجرة، ولن يتغير شيء حتى يراجعها.</span></sc-if>
+        </div>
+        <sc-if value="{{p.canFix}}" hint-placeholder-val="{{true}}"><button class="fix" type="button" onClick="{{p.fix}}" aria-label="{{p.fixLabel}}">صحّح</button></sc-if>
+      </div>
+    </sc-for>
+  </section>
+
+  <section style="background: #FFFCF6; border: 1px solid #E8DFD0; border-radius: 18px; padding: 12px 14px; display: flex; flex-direction: column; gap: 6px;">
+    <div style="display: flex; align-items: center; gap: 10px;">
+      <span style="flex: 1; font-size: 14px; font-weight: 600;">طبّقها على «محارمي والنساء فقط»<br><span class="src">{{applyNote}}</span></span>
+      <button type="button" role="switch" aria-checked="{{applyStr}}" aria-label="طبّقها على خصوصيتي" onClick="{{toggleApply}}" style="{{applySw}}"><span style="width: 24px; height: 24px; border-radius: 50%; background: #fff; display: block;"></span></button>
+    </div>
+  </section>
+
+  <p style="margin: 0; font-size: 11px; line-height: 1.7; text-align: center; color: #5C6661;">لا يُضاف أحد إلى محارمك إلا من صلة مؤكَّدة في الشجرة. صلة الرضاع تظهر كما أكّدتها الأسرة.</p>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":1000}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { tab: 'm', flag: {}, apply: true, rada: false }; }
+  renderVals() {
+    const s = this.state;
+    const AR = n => String(n).replace(/[0-9]/g, d => '٠١٢٣٤٥٦٧٨٩'[d]);
+    const P = [
+      { id: 'father', m: true, n: 'الوالد عبدالله', rel: 'أبوك', kind: 'elder', why: 'نسب: الأب', path: 'أنتِ ← الوالد عبدالله' },
+      { id: 'abd', m: true, n: 'عبدالرحمن', rel: 'أخوك', kind: 'man', why: 'نسب: الأخ', path: 'أنتِ ← الوالد عبدالله ← عبدالرحمن' },
+      { id: 'saad', m: true, n: 'سعد', rel: 'أخوك', kind: 'shemagh', why: 'نسب: الأخ', path: 'أنتِ ← الوالد عبدالله ← سعد' },
+      { id: 'khalid', m: true, n: 'العم خالد', rel: 'عمّك', kind: 'elder', why: 'نسب: أخو الأب', path: 'أنتِ ← الوالد عبدالله ← الجد محمد ← خالد' },
+      { id: 'fahd', m: true, n: 'الخال فهد', rel: 'خالك', kind: 'elder', why: 'نسب: أخو الأم', path: 'أنتِ ← الوالدة ← الجد ناصر ← فهد' },
+      { id: 'mansour', m: true, n: 'منصور', rel: 'أخوك من الرضاعة', kind: 'youth', why: 'رضاع: أرضعته والدتك', path: 'أكّدها أخوك عبدالرحمن، ولا تُحتسب لكِ حتى تؤكّديها أنتِ', rada: true },
+      { id: 'ahmad', m: false, n: 'أحمد بن خالد', rel: 'ابن عمّك', kind: 'shemagh', why: 'ابن العم ليس من المحارم', path: 'أنتِ ← الوالد ← الجد محمد ← العم خالد ← أحمد' },
+      { id: 'sultan', m: false, n: 'سلطان بن فهد', rel: 'ابن خالك', kind: 'youth', why: 'ابن الخال ليس من المحارم', path: 'أنتِ ← الوالدة ← الجد ناصر ← الخال فهد ← سلطان' },
+      { id: 'saleh', m: false, n: 'صالح بن إبراهيم', rel: 'زوج عمّتك هيا', kind: 'man', why: 'مصاهرة لا تُحرِّم', path: 'أنتِ ← الوالد ← الجد محمد ← العمة هيا ← زوجها' }
+    ];
+    const counted = p => p.m && (!p.rada || s.rada);
+    const M = P.filter(counted).length, N = P.filter(p => !p.m).length;
+    const shown = P.filter(p => (s.tab === 'm') === p.m);
+    return {
+      tabs: [['m', 'محارم · ' + AR(P.filter(p => p.m).length)], ['n', 'غير محارم · ' + AR(N)]].map(([id, label]) => ({ label, on: String(s.tab === id),
+        style: s.tab === id ? 'background:#FFFCF6;color:#1C5953;font-weight:700;' : 'background:transparent;color:#5C6661;',
+        pick: () => this.setState({ tab: id }) })),
+      people: shown.map(p => {
+        const fl = !!s.flag[p.id];
+        const pend = !!p.rada && !s.rada;
+        return { n: p.n, rel: p.rel, kind: p.kind, why: pend ? 'رضاع · بانتظار تأكيدك' : p.why, path: pend ? p.path : (p.rada ? 'أكّدها أخوك عبدالرحمن وأكّدتِها' : p.path), flagged: fl,
+          needsConfirm: pend && !fl, confirm: () => this.setState({ rada: true }), canFix: !fl, fixLabel: 'صحّح ' + p.n,
+          whyStyle: 'font-size:12px;font-weight:600;' + (p.rada ? 'color:#8A6420;' : p.m ? 'color:#1C5953;' : 'color:#5C6661;'),
+          fix: () => this.setState({ flag: Object.assign({}, s.flag, { [p.id]: true }) }) };
+      }),
+      applyStr: String(s.apply), toggleApply: () => this.setState({ apply: !s.apply }),
+      applySw: 'flex-shrink:0;width:50px;height:30px;border-radius:15px;border:0;padding:3px;cursor:pointer;display:flex;justify-content:' + (s.apply ? 'flex-start' : 'flex-end') + ';background:' + (s.apply ? '#1C5953' : '#C8C2B6'),
+      applyNote: s.apply ? 'يرى حسابك ويراسلك ' + AR(M) + ' من محارمك والنساء من أقاربك' : 'لن تُستخدم هذه القائمة، واختاري يدوياً من يرى حسابك'
+    };
+  }
+}
+</script>
+</body>
+</html>
