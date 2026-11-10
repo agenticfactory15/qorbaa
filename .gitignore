@@ -1,0 +1,11 @@
+node_modules/
+tests/shots/
+tests/shots_one/
+tests/_*.html
+tests/*.json.tmp
+tests/inventory.json
+tests/clicktest.json
+tests/realtest_*.json
+tests/receipt.jpg
+.DS_Store
+*.log
