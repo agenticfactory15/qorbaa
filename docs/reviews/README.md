@@ -1,0 +1,11 @@
+# External reviews (inputs, not decisions)
+
+These files are the external reviewer's notes, saved verbatim so they are not lost. They are **inputs**. Nothing in them is binding until it is recorded in `docs/product/DECISIONS.md`.
+
+| File | Subject | Received |
+|---|---|---|
+| `2026-11-11-review-1-readiness.md` | Readiness review of the baseline (PR #1) before coding | 2026-11-11 |
+| `2026-11-11-review-2-architecture-deep-dive.md` | Kinship graph model, tree rendering, notifications | 2026-11-11 |
+| `2026-11-11-review-3-pwa-and-cost.md` | PWA-first proposal, hosting and cost scenarios | 2026-11-11 |
+
+Status: under evaluation. The resulting decisions and document updates will come in a follow-up pull request.
