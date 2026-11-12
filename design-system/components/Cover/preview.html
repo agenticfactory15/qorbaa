@@ -1,5 +1,5 @@
 <!-- @dsCard height=288 -->
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=El+Messiri:wght@700&family=IBM+Plex+Sans+Arabic:wght@400&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Reem+Kufi:wght@700&family=IBM+Plex+Sans+Arabic:wght@400&display=swap">
 <style>
   body { margin: 0; background: var(--paper); }
   .cover { position: relative; width: 960px; height: 288px; overflow: hidden; background: var(--paper); }
@@ -8,32 +8,32 @@
   .b-strong { fill: var(--primary-strong); }
   .b-soft { fill: var(--primary-soft); }
   .b-gold { fill: var(--gold); }
-  .ring { fill: none; stroke: var(--paper); stroke-width: 16px; }
+  .arc { fill: none; stroke: var(--paper); stroke-width: 16px; stroke-linecap: round; }
   .r-xl { rx: var(--radius-xl); }
   .r-lg { rx: var(--radius-lg); }
   .text { position: absolute; left: 48px; bottom: 36px; width: 440px; direction: rtl; text-align: left; }
-  .name { margin: 0; font-family: var(--font-display); font-weight: 700; font-size: 116px; line-height: .95; color: var(--ink); }
+  .name { margin: 0; font-family: var(--font-display); font-weight: 700; font-size: 112px; line-height: .95; color: var(--ink); }
   .tag { margin: 10px 0 0; font-family: var(--font-sans); font-size: 14px; color: var(--muted); }
 </style>
 <div class="cover">
   <!--
-    blocks: primary 220×240 slab (radius-xl), primary-soft 128×112 (radius-lg), primary-strong 136×150 bleeding right/bottom (radius-xl), gold disc 112.
+    blocks: primary 260×260 slab (radius-xl), primary-soft 128×112 (radius-lg), primary-strong 128×150 bleeding right/bottom (radius-xl), gold disc 96.
     arrangement: one tall slab with satellites, the slab bleeding off the top edge, all right of x = 480.
-    pattern: literal motif, the logo's two overlapping rings, cut from the ground (paper) across the slab and the disc, the lens between them in gold: "the gold space between the circles is what joins you" (README, logo).
-    steps and radii: gaps space-6 (24) and space-4 (16); radius-lg 18, radius-xl 28; ring stroke = space-4.
+    pattern: literal motif, the logo's concentric open circles (you at the centre, relatives around you), cut from the ground (paper) across the slab, the centre a gold dot.
+    steps and radii: gaps space-6 (24) and space-4 (16); radius-lg 18, radius-xl 28; arc stroke = space-4.
   -->
   <svg width="960" height="288" viewBox="0 0 960 288" aria-hidden="true">
     <rect class="b-soft r-lg" x="512" y="152" width="128" height="112"></rect>
-    <rect class="b-primary r-xl" x="664" y="-28" width="220" height="240"></rect>
-    <rect class="b-strong r-xl" x="840" y="160" width="136" height="150"></rect>
-    <circle class="b-gold" cx="588" cy="72" r="56"></circle>
-    <circle class="ring" cx="740" cy="128" r="84"></circle>
-    <circle class="ring" cx="820" cy="128" r="84"></circle>
-    <path class="b-gold" d="M780 54.1 A84 84 0 0 1 780 201.9 A84 84 0 0 1 780 54.1 Z"></path>
+    <rect class="b-primary r-xl" x="664" y="-24" width="260" height="260"></rect>
+    <rect class="b-strong r-xl" x="848" y="168" width="128" height="150"></rect>
+    <circle class="b-gold" cx="576" cy="72" r="48"></circle>
+    <circle class="arc" cx="794" cy="106" r="96" stroke-dasharray="480 123" transform="rotate(-62 794 106)"></circle>
+    <circle class="arc" cx="794" cy="106" r="62" stroke-dasharray="300 90" transform="rotate(-22 794 106)"></circle>
+    <circle class="b-gold" cx="794" cy="106" r="22"></circle>
   </svg>
   <div class="text">
     <p class="name">قُربى</p>
-    <p class="tag">نظام تصميم قُربى: دافئ، هادئ، يقود إلى الصلة.</p>
+    <p class="tag">صِل رحمك يصلك ربك</p>
   </div>
 </div>
 <script>/* static cover */</script>
