@@ -281,3 +281,8 @@ Nothing is added to this list except to fix a security problem or a basic functi
 **Status: v3.0 scope override.** The frozen v2.1 MVP list in §10 and any earlier FR phase cells are historical and **not the current release plan**. The owner explicitly replaced them through D-069–D-076. The complete authoritative include/defer matrix, six conflict resolutions, safety gates and acceptance requirements are in [MVP-V3-SCOPE.md](MVP-V3-SCOPE.md). Keep existing FR IDs and underlying correctness/privacy requirements; do not implement a deferred feature merely because its old row says MVP.
 
 Key changes: include family/tribe knowledge and shareable confirmed lineage cards, elders list, text-only memorials, and consent-based Ihsan/fund features subject to licensing. Exclude contact logging, reminders, 'من أصل اليوم؟', visit brief, calendar, RSVP, photo posts, advanced genealogy dispute UI, cross-tree merging, native apps and GEDCOM export. Google login replaces passkey-first as MVP default; WhatsApp personal invites + father's name remain family verification. Family moderator handles content, while all verified relatives may edit the tree with sensitive-edit safeguards. Financial obligations and privacy/data rights remain mandatory irrespective of omitted self-service UI.
+
+
+### MVP v3.0 amendment: GEDCOM import (D-077)
+
+GEDCOM (.ged) import is **in MVP**, alongside legacy father-tree import. Specify supported GEDCOM versions/tags, validate and preview records and relationships, flag duplicate candidates, import only after confirmation, retain provenance, rollback on failure, and test Arabic names/maternal branches. **GEDCOM export is still deferred.** See `MVP-V3-SCOPE.md`.
