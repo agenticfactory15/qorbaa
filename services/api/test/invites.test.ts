@@ -1,0 +1,107 @@
+import 'reflect-metadata';
+import { Test } from '@nestjs/testing';
+import type { INestApplication } from '@nestjs/common';
+import request from 'supertest';
+import type { Pool } from 'pg';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { AppModule } from '../src/app.module';
+import { createPool, migrate, PG } from '../src/db/db';
+import { seedDemo, type Demo } from '../src/dev/seed-demo';
+import { InvitesService } from '../src/invites/invites.service';
+
+// Runs against a real PostgreSQL (no fakes). The database name must end in _test because every run wipes it.
+const url = process.env.TEST_DATABASE_URL;
+if (!url) console.warn('TEST_DATABASE_URL not set: invitation tests are SKIPPED (CI always sets it).');
+
+describe.skipIf(!url)('personal invitation (UX-SPEC §8.1)', () => {
+  let pool: Pool, app: INestApplication, demo: Demo, invites: InvitesService;
+  const http = () => request(app.getHttpServer());
+
+  beforeAll(async () => {
+    if (!new URL(url!).pathname.endsWith('_test')) throw new Error('refusing to wipe a database whose name does not end in _test');
+    pool = createPool(url);
+    const mod = await Test.createTestingModule({ imports: [AppModule] }).overrideProvider(PG).useValue(pool).compile();
+    app = mod.createNestApplication();
+    app.setGlobalPrefix('api', { exclude: ['healthz'] });
+    await app.init();
+    invites = app.get(InvitesService);
+  });
+  afterAll(async () => { await app?.close(); });
+  beforeEach(async () => {
+    await pool.query('drop schema public cascade; create schema public;');
+    await migrate(pool);
+    demo = await seedDemo(pool);
+  });
+  const newInvite = () => invites.createPersonal(demo.inviterAccountId, demo.persons.fahd!, 'فهد');
+
+  it('shows the welcome data and never the stored father name', async () => {
+    const t = await newInvite();
+    const r = await http().get(`/api/invites/${t}`);
+    expect(r.status).toBe(200);
+    expect(r.body).toEqual({ state: 'open', inviteeName: 'فهد', inviterName: 'خالد', givenName: 'فهد', familyName: 'الاصطناعي', attemptsLeft: 3 });
+    expect(JSON.stringify(r.body)).not.toContain('عبدالله');
+  });
+
+  it('unknown or malformed tokens are 404', async () => {
+    expect((await http().get('/api/invites/nope')).status).toBe(404);
+    expect((await http().get(`/api/invites/${'a'.repeat(43)}`)).status).toBe(404);
+    expect((await http().post(`/api/invites/${'a'.repeat(43)}/verify`).send({ fatherName: 'x' })).status).toBe(404);
+  });
+
+  it('verifies with a normalised father name, opens a session and tells the inviter', async () => {
+    const t = await newInvite();
+    const r = await http().post(`/api/invites/${t}/verify`).send({ fatherName: ' عبد اللّه ' });
+    expect(r.status).toBe(200);
+    expect(r.body.verified).toBe(true);
+    expect(r.body.state).toBe('used');
+    const cookie = String(r.headers['set-cookie']);
+    expect(cookie).toMatch(/qurba_session=[A-Za-z0-9_-]{43}/);
+    expect(cookie).toMatch(/HttpOnly/);
+    expect(cookie).toMatch(/SameSite=Lax/);
+    const p = await pool.query('select account_id, life_status from person where id = $1', [demo.persons.fahd]);
+    expect(p.rows[0].account_id).toBeTruthy();
+    const inbox = await pool.query('select kind, object_ref from inbox_item where account_id = $1', [demo.inviterAccountId]);
+    expect(inbox.rows).toEqual([{ kind: 'invitee_joined', object_ref: `person:${demo.persons.fahd}` }]);
+    expect((await pool.query(`select state from verification_case`)).rows).toEqual([{ state: 'verified' }]);
+    expect((await pool.query('select count(*)::int as n from session')).rows[0].n).toBe(1);
+    // single use
+    const again = await http().post(`/api/invites/${t}/verify`).send({ fatherName: 'عبدالله' });
+    expect(again.body).toMatchObject({ verified: false, state: 'used' });
+    expect(again.headers['set-cookie']).toBeUndefined();
+  });
+
+  it('locks after three wrong names, and the right name no longer works', async () => {
+    const t = await newInvite();
+    for (const left of [2, 1, 0]) {
+      const r = await http().post(`/api/invites/${t}/verify`).send({ fatherName: 'سعد' });
+      expect(r.body).toMatchObject({ verified: false, attemptsLeft: left });
+    }
+    const locked = await http().post(`/api/invites/${t}/verify`).send({ fatherName: 'عبدالله' });
+    expect(locked.body).toMatchObject({ verified: false, state: 'locked', attemptsLeft: 0 });
+    expect((await pool.query('select count(*)::int as n from account')).rows[0].n).toBe(1); // only the inviter
+  });
+
+  it('«لست أنا» closes the link, tells the inviter and stores nothing about the visitor', async () => {
+    const t = await newInvite();
+    const r = await http().post(`/api/invites/${t}/not-me`);
+    expect(r.body.state).toBe('declined');
+    const inbox = await pool.query('select kind from inbox_item where account_id = $1', [demo.inviterAccountId]);
+    expect(inbox.rows).toEqual([{ kind: 'invite_not_him' }]);
+    expect((await pool.query('select count(*)::int as n from account')).rows[0].n).toBe(1);
+    expect((await http().post(`/api/invites/${t}/verify`).send({ fatherName: 'عبدالله' })).body.verified).toBe(false);
+  });
+
+  it('an expired link cannot be used', async () => {
+    const t = await newInvite();
+    await pool.query(`update invite set expires_at = now() - interval '1 minute'`);
+    expect((await http().get(`/api/invites/${t}`)).body.state).toBe('expired');
+    expect((await http().post(`/api/invites/${t}/verify`).send({ fatherName: 'عبدالله' })).body.verified).toBe(false);
+  });
+
+  it('two parallel correct answers create one account only', async () => {
+    const t = await newInvite();
+    const [a, b] = await Promise.all([1, 2].map(() => http().post(`/api/invites/${t}/verify`).send({ fatherName: 'عبدالله' })));
+    expect([a!.body.verified, b!.body.verified].filter(Boolean)).toHaveLength(1);
+    expect((await pool.query('select count(*)::int as n from account')).rows[0].n).toBe(2);
+  });
+});
