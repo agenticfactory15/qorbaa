@@ -9,7 +9,6 @@ describe('welcome screen', () => {
     expect(screen.getByText('صِل رحمك يصلك ربك')).toBeTruthy();
     expect(screen.getByText('سورة النساء: ١')).toBeTruthy();
     const controls = container.querySelectorAll('button, a');
-    expect(controls.length).toBe(1);
-    expect(controls[0]!.getAttribute('href')).toBe('/sign-in');
+    expect([...controls].map(c => c.getAttribute('href'))).toEqual(['/sign-in', '/join']);
   });
 });

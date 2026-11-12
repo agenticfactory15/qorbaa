@@ -6,6 +6,7 @@ import { TreeScreen } from './tree/TreeScreen';
 import { Confirmations, ImportScreen } from './imports/ImportScreen';
 import { BulkInvite } from './tree/BulkInvite';
 import { PrivacyScreen } from './privacy/PrivacyScreen';
+import { JoinFlow } from './join/JoinFlow';
 
 /**
  * Routes: /i/<token> personal invitation (UX-SPEC §8.1); /sign-in, /account, /reset/<token>, /verify-email/<token>
@@ -15,6 +16,9 @@ export function Root({ path = window.location.pathname, search = window.location
   const token = (prefix: string) => new RegExp(`^/${prefix}/([A-Za-z0-9_-]+)/?$`).exec(path)?.[1];
   const invite = token('i');
   if (invite) return <InviteFlow token={invite} />;
+  const jt = token('join');
+  if (jt) return <JoinFlow token={jt} />;
+  if (/^\/join\/?$/.test(path)) return <JoinFlow />;
   const reset = token('reset');
   if (reset) return <ResetPassword token={reset} />;
   const verify = token('verify-email');

@@ -179,3 +179,5 @@ details.card summary { cursor: pointer; font-weight: 700; min-height: var(--targ
 .details { display: flex; flex-direction: column; gap: var(--space-2); }
 .more-inline summary { cursor: pointer; color: var(--muted); font-size: 13px; min-height: 32px; display: flex; align-items: center; }
 .btn.danger { color: var(--danger); border-color: var(--danger); }
+.more-menu button { min-height: var(--target-min); display: flex; align-items: center; padding: 0 var(--space-3); color: var(--ink); background: none; border: 0; font: inherit; text-align: start; cursor: pointer; border-radius: var(--radius-sm); }
+.more-menu button:hover, .more-menu button:focus-visible { background: var(--primary-soft); }

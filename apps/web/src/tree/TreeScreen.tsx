@@ -3,7 +3,9 @@ import { toArabicDigits } from '@qurba/calendar';
 import { LogoMark } from '../Logo';
 import { ApiError } from '../auth/api';
 import { getFocus, searchTree, type FocusView, type SearchHit, type TreeNode } from './api';
-import { AddRelativeSheet, InviteButton } from './TreeActions';
+import { AddRelativeSheet, InviteButton, InviteSheet } from './TreeActions';
+import { shareFamily } from '../join/api';
+import type { PreparedInvite } from './api';
 import { PersonDetails } from '../privacy/PersonDetails';
 
 // Tree focus view for phones (FR-012, D-068), from the owner-approved trial (spikes/tree-render/focus): one person at a
@@ -47,6 +49,7 @@ export function TreeScreen({ start = 'me' }: { start?: string }) {
   const [showWomen, setShowWomen] = useState(readWomen);
   const [searching, setSearching] = useState(false);
   const [adding, setAdding] = useState(false);
+  const [share, setShare] = useState<PreparedInvite | null>(null);
   const top = useRef<HTMLHeadingElement>(null);
 
   async function load(id: string) {
@@ -81,6 +84,7 @@ export function TreeScreen({ start = 'me' }: { start?: string }) {
             <summary aria-label="المزيد">⋯</summary>
             <div className="more-menu">
               <a href="/invite">ادعُ أقاربك</a>
+              <button type="button" onClick={() => shareFamily().then(s => setShare({ personId: '', name: s.family ? `آل ${s.family}` : 'العائلة', link: s.link, text: s.text }), () => undefined)}>شارك شجرة العائلة</button>
               <a href="/import">استيراد ملف GEDCOM</a>
               <a href="/confirmations">تأكيدات بانتظارك</a>
               <a href="/privacy">خصوصيتي</a>
@@ -207,6 +211,7 @@ export function TreeScreen({ start = 'me' }: { start?: string }) {
           <button type="button" onClick={() => setSearching(true)} disabled={!view}>ابحث</button>
         </div>
       </nav>
+      {share && <InviteSheet invite={share} onClose={() => setShare(null)} />}
       {adding && p && <AddRelativeSheet node={{ id: p.id, name: p.name, gender: p.gender }} onClose={() => setAdding(false)} onAdded={() => void load(p.id)} />}
       {searching && <SearchSheet showWomen={showWomen} onClose={() => setSearching(false)} onPick={id => { setSearching(false); go(id); }} />}
     </div>

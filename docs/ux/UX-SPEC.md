@@ -268,7 +268,7 @@ The inviter picks a person in the tree (or adds one) and taps «ادعُه». Wh
 | 3 | **Match found:** «وجدنا مكانًا محتملًا لك. سنسأل بعض أقاربك إن كانوا يعرفونك.» Qurba sends up to **ten** verified relatives closest to that position an inbox request: «هل تعرف **محمد بن عبدالله بن سعد**؟ يقول إنه ابن عبدالله.» with «نعم، أعرفه» · «لا أعرفه» · «ليس هو». **Two "نعم" verify him.** One «ليس هو» pauses the claim for the super admin. He sees only progress («أكّد ١ من ٢»), never who was asked. |
 | 4 | **No match, or not yet verified:** «ابدأ شجرتك الآن.» He builds his own tree, and can import a GEDCOM file into it (§8.4). Linking it to another family's tree later is **deferred** (FR-015, D-071); a claim on an existing record is «هذا أنا» (FR-008). |
 
-While waiting, he can already use his own tree and invite his own relatives. Nothing from the matched family's private data is shown until he is verified.
+Built at `/join` (gap: while waiting he has no tree of his own yet; he sees the status and saves his sign-in). While waiting, he can already use his own tree and invite his own relatives. Nothing from the matched family's private data is shown until he is verified.
 
 ### 8.3 Growing the tree: guidance (FR-009)
 

@@ -73,9 +73,9 @@ describe('GEDCOM import journey', () => {
 
 describe('confirmations', () => {
   it('lists pending links and answers them', async () => {
-    const fetch = vi.fn()
-      .mockReturnValueOnce(reply([{ id: 'c1', kind: 'identity_link', author: 'فهد', targetName: 'عبدالله', detail: 'هو نفسه (استيراد)', yes: 0, required: 2, mine: null }]))
-      .mockReturnValueOnce(reply({ state: 'pending' }));
+    const fetch = vi.fn((url: string) => url.endsWith('changes/pending')
+      ? reply([{ id: 'c1', kind: 'identity_link', author: 'فهد', targetName: 'عبدالله', detail: 'هو نفسه (استيراد)', yes: 0, required: 2, mine: null }])
+      : url.endsWith('claims/pending') ? reply([]) : reply({ state: 'pending' }));
     vi.stubGlobal('fetch', fetch);
     render(<Root path="/confirmations" search="" />);
     expect((await screen.findByText(/يطلب/)).textContent).toBe('فهد يطلب ربط شخص بـعبدالله في الشجرة.');

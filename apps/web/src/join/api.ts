@@ -1,0 +1,40 @@
+// Client for the public journey (services/api/src/join, FR-006, FR-008).
+import { ApiError } from '../auth/api';
+
+export interface ClaimName { given: string; father: string; grandfather?: string; family?: string }
+export interface JoinStatus { state: 'none' | 'open' | 'verified' | 'paused' | 'expired' | 'rejected'; name: string | null; yes: number; required: number; asked: boolean; canRetry: boolean; hasPerson: boolean }
+export interface ClaimAsk { id: string; nasab: string; father: string; given: string }
+
+async function call<T>(path: string, body?: unknown): Promise<T> {
+  let r: Response;
+  try {
+    r = await fetch(`/api/${path}`, { method: body === undefined ? 'GET' : 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
+  } catch { throw new ApiError(0, 'offline'); }
+  const json = (await r.json().catch(() => null)) as { error?: string } | null;
+  if (!r.ok) throw new ApiError(r.status, json?.error ?? `http_${r.status}`);
+  return json as T;
+}
+export const linkInfo = (token: string) => call<{ family: string | null; count: number }>(`join/link/${token}`);
+export const match = (scope: { token?: string; family?: string }, name: ClaimName) => call<{ match: 'one' | 'many' | 'none' }>('join/match', { ...scope, name });
+export const claim = (scope: { token?: string; family?: string }, name: ClaimName) => call<JoinStatus>('join/claim', { ...scope, name });
+export const startTree = (b: { family: string; tribe?: string; gender: 'm' | 'f'; name: ClaimName; ancestors: string[] }) => call<{ ok: true }>('join/start', b);
+export const joinStatus = () => call<JoinStatus>('join/status');
+export const pendingClaims = () => call<ClaimAsk[]>('claims/pending');
+export const voteClaim = (id: string, answer: 'yes' | 'dont_know' | 'not_him') => call<{ state: string }>(`claims/${id}/vote`, { answer });
+export const shareFamily = () => call<{ link: string; text: string; family: string | null; count: number }>('family/share', {});
+
+export function joinErrorText(code: string): string {
+  switch (code) {
+    case 'name_invalid': return 'اكتب اسمك واسم أبيك بالحروف.';
+    case 'family_required': return 'اكتب اسم العائلة.';
+    case 'gender_required': return 'اختر: ذكر أم أنثى.';
+    case 'link_invalid': return 'رابط العائلة غير صالح أو انتهت صلاحيته. اطلب رابطًا جديدًا.';
+    case 'already_claimed': return 'هذا المكان في الشجرة مسجّل باسم عضو آخر. إن كان هذا خطأً فاطلب المراجعة.';
+    case 'claim_pending_by_other': return 'هناك طلب آخر على هذا المكان ينتظر التأكيد. حاول بعد أيام.';
+    case 'no_more_retries': return 'استنفدت محاولات التحقق. اطلب من أحد أقاربك رابط دعوة خاصًا.';
+    case 'already_member': return 'أنت عضو في قُربى من قبل.';
+    case 'too_many': return 'محاولات كثيرة. حاول لاحقًا.';
+    case 'offline': return 'تعذّر الاتصال. تحقق من اتصالك ثم أعد المحاولة.';
+    default: return 'حدث خطأ. أعد المحاولة.';
+  }
+}

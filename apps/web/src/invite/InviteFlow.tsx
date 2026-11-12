@@ -116,6 +116,7 @@ export function InviteFlow({ token }: { token: string }) {
         <section className="flow">
           <h1 ref={heading} tabIndex={-1} className="title">شكرًا لك</h1>
           <p className="lead">أبلغنا <b>{v.inviterName}</b> بلطف أن الرابط وصل إلى غير صاحبه. لم نحفظ عنك شيئًا.</p>
+          <a className="btn quiet" href="/join">ابحث عن مكانك في عائلتك</a>
         </section>
       )}
 

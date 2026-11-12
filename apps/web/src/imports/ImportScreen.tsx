@@ -3,6 +3,7 @@ import { toArabicDigits } from '@qurba/calendar';
 import { Shell } from '../auth/AuthScreens';
 import { ApiError } from '../auth/api';
 import { searchTree, type SearchHit } from '../tree/api';
+import { pendingClaims, voteClaim, type ClaimAsk } from '../join/api';
 import {
   answerPending, commitImport, confirmEncoding, discardImport, getImport, getPending, importErrorText, rollbackImport, uploadGedcom,
   type Pending, type Preview,
@@ -228,14 +229,31 @@ export function Confirmations() {
   const [list, setList] = useState<Pending[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<Record<string, string>>({});
+  const [claims, setClaims] = useState<ClaimAsk[]>([]);
   useEffect(() => { getPending().then(setList, e => setError(e instanceof ApiError && e.status === 401 ? 'out' : 'offline')); }, []);
+  useEffect(() => { pendingClaims().then(setClaims, () => setClaims([])); }, []);
+  const answer = (id: string, a: 'yes' | 'dont_know' | 'not_him') => voteClaim(id, a).then(
+    r => setDone(d => ({ ...d, [id]: a === 'not_him' ? 'شكرًا. سيراجع المشرف الطلب.' : r.state === 'verified' ? 'تم التحقق. شكرًا لك.' : 'سُجّل جوابك. شكرًا لك.' })),
+    () => setDone(d => ({ ...d, [id]: 'تعذّر الإرسال.' })));
   if (error === 'out') return <Shell><section className="flow"><Title>لست داخلًا</Title><a className="btn primary" href="/sign-in">الدخول</a></section></Shell>;
   return (
     <Shell busy={!list && !error}>
       <section className="flow">
         <Title>تأكيدات بانتظارك</Title>
         {error === 'offline' && <p className="alert" role="alert">تعذّر الاتصال.</p>}
-        {list && list.length === 0 && <p className="lead">لا شيء ينتظر تأكيدك الآن.</p>}
+        {list && list.length === 0 && claims.length === 0 && <p className="lead">لا شيء ينتظر تأكيدك الآن.</p>}
+        {claims.map(c => (
+          <article key={c.id} className="card flow">
+            <p className="lead">هل تعرف <b>{c.nasab}</b>؟ يقول إنه ابن {c.father}.</p>
+            {done[c.id] ? <p className="note" role="status">{done[c.id]}</p> : (
+              <>
+                <button type="button" className="btn primary" onClick={() => void answer(c.id, 'yes')}>نعم، أعرفه</button>
+                <button type="button" className="btn quiet" onClick={() => void answer(c.id, 'dont_know')}>لا أعرفه</button>
+                <button type="button" className="btn quiet" onClick={() => void answer(c.id, 'not_him')}>ليس هو</button>
+              </>
+            )}
+          </article>
+        ))}
         {list?.map(x => (
           <article key={x.id} className="card flow">
             <p className="lead">{x.author ? <><b>{x.author}</b> يطلب </> : 'طلب '}ربط شخص بـ<b>{x.targetName}</b> في الشجرة.</p>

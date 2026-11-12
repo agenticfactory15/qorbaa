@@ -26,6 +26,7 @@ export function App() {
 
       <p className="note" role="status">هذه النسخة التأسيسية من قُربى. يبدأ انضمامك برابط دعوة خاص من أحد أقاربك.</p>
       <a className="btn quiet" href="/sign-in">لديك دخول؟ ادخل</a>
+      <a className="btn quiet" href="/join">ليس لديك رابط؟ ابحث عن مكانك في عائلتك</a>
       <p className="date">{today}</p>
     </main>
   );
