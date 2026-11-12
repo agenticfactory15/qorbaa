@@ -5,7 +5,8 @@ import { IdentityModule } from './identity/identity.module';
 import { InvitesModule } from './invites/invites.module';
 import { KinshipModule } from './kinship/kinship.module';
 import { ProfileModule } from './profile/profile.module';
+import { TreeModule } from './tree/tree.module';
 
 // Modules (identity, verification, kinship, policy, …) are added here one by one (SOLUTION-ARCHITECTURE §4).
-@Module({ imports: [DbModule, KinshipModule, IdentityModule, InvitesModule, ProfileModule], controllers: [HealthController] })
+@Module({ imports: [DbModule, KinshipModule, IdentityModule, InvitesModule, ProfileModule, TreeModule], controllers: [HealthController] })
 export class AppModule {}

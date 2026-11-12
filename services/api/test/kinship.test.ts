@@ -19,7 +19,7 @@ describe.skipIf(!testUrl)('kinship service', () => {
     const e = (await kin.engineFor(P().fahd!))!;
     expect(e.title(P().fahd!, P().khalid!)).toBe('ابن عمك');
     expect(e.title(P().fahd!, P().founder!)).toBe('جدك لأبيك');
-    expect(e.path(P().fahd!, P().salman!).map(s => s.title)).toEqual(['أبوك', 'جدك لأبيك', 'عمك', 'ابن عمك', 'قريبك من الدرجة 5']);
+    expect(e.path(P().fahd!, P().salman!).map(s => s.title)).toEqual(['أبوك', 'جدك لأبيك', 'عمك', 'ابن عمك', 'قريبك من الدرجة ٥']);
   });
 
   it('a new unlinked person is not a verified relative; linking him makes him one and drops the cached engine', async () => {

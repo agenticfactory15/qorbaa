@@ -1,0 +1,11 @@
+import { Controller, Get, Inject, Param, Query, Req } from '@nestjs/common';
+import type { Request } from 'express';
+import { SessionsService } from '../identity/sessions.service';
+import { TreeService } from './tree.service';
+
+@Controller('tree')
+export class TreeController {
+  constructor(@Inject(SessionsService) private readonly sessions: SessionsService, @Inject(TreeService) private readonly tree: TreeService) {}
+  @Get('search') async search(@Req() req: Request, @Query('q') q: string) { return this.tree.search((await this.sessions.require(req)).accountId, q); }
+  @Get('focus/:id') async focus(@Req() req: Request, @Param('id') id: string) { return this.tree.focus((await this.sessions.require(req)).accountId, id); }
+}

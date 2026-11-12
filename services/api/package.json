@@ -11,7 +11,8 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit -p .",
     "migrate": "node dist/db/migrate-cli.js",
-    "seed:demo": "node dist/dev/seed-demo.js"
+    "seed:demo": "node dist/dev/seed-demo.js",
+    "seed:large": "node scripts/seed-large.mjs"
   },
   "dependencies": {
     "@nestjs/common": "11.1.3",

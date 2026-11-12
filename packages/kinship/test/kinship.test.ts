@@ -65,3 +65,17 @@ describe('path through a marriage when there is no blood path', () => {
     expect(k.path('20', '30').map(s => s.title)).toEqual(['زوجتك', 'والد زوجتك']);
   });
 });
+
+describe('half siblings only when known', () => {
+  it('an unrecorded mother does not make a half-sister', () => {
+    const g = new Kinship([['f', 'm'], ['a', 'm'], ['b', 'f'], ['m1', 'f'], ['m2', 'f']], [
+      { kind: 'P', from: 'f', to: 'a', status: 'confirmed' }, { kind: 'P', from: 'f', to: 'b', status: 'confirmed' },
+    ]);
+    expect(g.title('a', 'b')).toBe('أختك');
+    const h = new Kinship([['f', 'm'], ['a', 'm'], ['b', 'f'], ['m1', 'f'], ['m2', 'f']], [
+      { kind: 'P', from: 'f', to: 'a', status: 'confirmed' }, { kind: 'P', from: 'f', to: 'b', status: 'confirmed' },
+      { kind: 'P', from: 'm1', to: 'a', status: 'confirmed' }, { kind: 'P', from: 'm2', to: 'b', status: 'confirmed' },
+    ]);
+    expect(h.title('a', 'b')).toBe('أختك لأبيك');
+  });
+});

@@ -18,15 +18,15 @@ A new session has **no memory of earlier conversations**. Everything that matter
 | Spike A (kinship) | Passed and **accepted** (D-083): PostgreSQL recursive queries + component id + graph version; reference set 202 pairs / 930 checks incl. M4 (D-078) | `spikes/kinship`, `docs/architecture/spikes/SPIKE-A-RESULTS.md` |
 | Spike B (tree) | SVG measured in emulation; **phones use the one-person focus view** (D-068); trial page `spikes/tree-render/focus/` | `SPIKE-B-RESULTS.md` |
 | Personal invitation, steps 1–3 | Built on PostgreSQL: welcome, father's-name check (3 tries, normalised), verified → account + session cookie + inbox note, «لست أنا», expiry, single use | `services/api/src/invites`, `apps/web/src/invite`, PR #16 |
+| Tree focus view (FR-012, D-068) | Built at `/tree` from the approved trial: nasab line, grandfather, father among his brothers, the person (title, path in names, mother and spouse links with families, counts), siblings, children; «النساء» toggle (hidden still counted); رجوع · إليّ · ابحث; search by name or «فلان بن فلان», closest first. Server returns only the viewer's verified relatives and only lineage data. Measured on 10,000 invented people: first screen 245 ms, then ~75 ms per tap; axe clean, no overflow. Not yet: the larger-screen drawn tree and list view, adding relatives from a node | `services/api/src/tree`, `apps/web/src/tree`, `services/api/scripts/seed-large.mjs` |
 | Kinship engine | Built: `packages/kinship` (TypeScript port of the Spike A reference engine, edges indexed once; passes the 202 pairs / 930 checks; path in names FR-011, blood path first). API: `person.component_id` + `kin_graph.version` updated in the same transaction as every relation (`src/kinship/graph.ts`), engine cached per component and version (`KinshipService`), `marriage_event` for ended marriages. The completion indicator now counts living 1st–3rd degree relatives who joined. Distant titles stay «قريبك من الدرجة n» (deferred by scope) | `packages/kinship`, `services/api/src/kinship`, `migrations/004_kinship.sql` |
 | Profile completion (steps 4–5) | Built: birth year (هـ/م), city and phone with audiences (mahrams_women offered to women only), mother, maternal uncle if she is deceased, spouse, milk mother (unconfirmed), private completion indicator (own data only for now). Every edit writes a `change_set`. Not yet: the iPhone notifications card (needs Web Push) and invitations in the indicator (needs the kinship engine) | `services/api/src/profile`, `src/persons`, `migrations/003_profile.sql`, `apps/web/src/profile` |
 | Sign-in after verification (step 3d) | Built: email and password (Argon2id, verify link 72 h, reset link 1 h to verified addresses only, reset ends other sessions, rate limits) and Google (OIDC + PKCE, `openid` scope, links only to a verified account, never creates one). Pages `/sign-in`, `/reset/…`, `/verify-email/…`, `/account`. Tests: API 22, web 16, plus a real-browser run (phone size, axe clean). **Not live yet:** Google needs the owner's OAuth client; mail needs a provider (until then nothing is sent and the app says so) | `services/api/src/identity`, `migrations/002_sign_in.sql`, `apps/web/src/auth`, ADR-0021 |
 
 ## 2. Next, in order (Gate A, `SOLUTION-ARCHITECTURE.md` §9)
 
-1. **Tree focus view** in the app (D-068), from the trial page.
-2. **GEDCOM import** (FR-093, `docs/product/GEDCOM-IMPORT.md`, fixtures G1–G14).
-3. Then: invitations from any node and in bulk, public invitation, «هذا أنا», the relative's **recovery link** (D-080, `invite.kind = recovery`), the sessions list with «إنهاء» (FR-004), privacy settings and policy matrix.
+1. **GEDCOM import** (FR-093, `docs/product/GEDCOM-IMPORT.md`, fixtures G1–G14).
+2. Then: invitations from any node and in bulk, public invitation, «هذا أنا», the relative's **recovery link** (D-080, `invite.kind = recovery`), the sessions list with «إنهاء» (FR-004), privacy settings and policy matrix.
 
 Sign-in leftovers that need the owner first: plug in the mail provider (one class behind `MailSender` in `services/api/src/identity/mail.ts`), and try Google with his OAuth client on a real phone (Spike C).
 
@@ -43,7 +43,7 @@ Sign-in leftovers that need the owner first: plug in the mail provider (one clas
 
 ## 4. Working notes
 
-- **Local database:** `bash spikes/kinship/db.sh start` (PostgreSQL 16 on port 54329, user `spike`, socket `/tmp`); create `qurba_dev` and `qurba_test`. API tests: `TEST_DATABASE_URL=postgres://spike@localhost:54329/qurba_test pnpm --filter @qurba/api test`. Demo link: `pnpm --filter @qurba/api seed:demo`.
+- **Local database:** `bash spikes/kinship/db.sh start` (PostgreSQL 16 on port 54329, user `spike`, socket `/tmp`); create `qurba_dev` and `qurba_test`. API tests: `TEST_DATABASE_URL=postgres://spike@localhost:54329/qurba_test pnpm --filter @qurba/api test`. Demo link: `pnpm --filter @qurba/api seed:demo` (7 people) or `pnpm --filter @qurba/api seed:large` (10,000 invented people, prints an invitation and the father's name).
 - **Before tests:** `pnpm --filter @qurba/tokens build && pnpm --filter @qurba/arabic build && pnpm --filter @qurba/kinship build`.
 - **GitHub:** use the REST API through `gh api` (GraphQL is blocked in this environment). Branch, PR, wait for the `check` run, then merge. If `origin/main` is missing locally: `git fetch origin main` and rebase on `FETCH_HEAD`.
 - **Design system:** every colour, font and radius from tokens; `apps/web` test fails otherwise.

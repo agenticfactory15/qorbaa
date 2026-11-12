@@ -108,15 +108,16 @@ export class Kinship {
       const base = vm ? 'أخوك' : 'أختك';
       if (l.milk) t = base;
       else {
-        const pv = this.parents(v), shared = this.parents(o).filter(p => pv.includes(p));
-        t = shared.length >= 2 ? base : `${base} ${this.male(shared[0]!) ? 'لأبيك' : 'لأمك'}`;
+        const po = this.parents(o), pv = this.parents(v), shared = po.filter(p => pv.includes(p));
+        // «لأبيك/لأمك» only when both other parents are recorded and differ; an unrecorded mother is not a different mother.
+        t = shared.length >= 2 || po.length < 2 || pv.length < 2 ? base : `${base} ${this.male(shared[0]!) ? 'لأبيك' : 'لأمك'}`;
       }
     }
     else if (u === 1 && d === 2) t = `${vm ? 'ابن' : 'بنت'} ${down[0] === 'm' ? 'أخيك' : 'أختك'}`;
     else if (u === 2 && d === 1) t = up[0] === 'm' ? (vm ? 'عمك' : 'عمتك') : (vm ? 'خالك' : 'خالتك');
     else if (u === 2 && d === 2) t = `${vm ? 'ابن' : 'بنت'} ${up[0] === 'm' ? (down[0] === 'm' ? 'عمك' : 'عمتك') : (down[0] === 'm' ? 'خالك' : 'خالتك')}`;
     else if (u === 3 && d === 1) t = `${up[1] === 'm' ? (vm ? 'عم' : 'عمة') : (vm ? 'خال' : 'خالة')} ${side(up[0]!)}`;
-    if (!t) t = `قريبك من الدرجة ${u + d}`;
+    if (!t) t = `قريبك من الدرجة ${arabicDigits(u + d)}`;
     return l.milk ? `${t} من الرضاعة` : t;
   }
 
@@ -241,6 +242,9 @@ export class Kinship {
     return ids.reverse();
   }
 }
+
+/** UX-SPEC §5: Arabic-Indic digits in every title. */
+const arabicDigits = (n: number) => String(n).replace(/[0-9]/g, d => '٠١٢٣٤٥٦٧٨٩'[Number(d)]!);
 
 const cmp = (a: string, b: string) => {
   const na = Number(a), nb = Number(b);
