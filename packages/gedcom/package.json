@@ -1,0 +1,23 @@
+{
+  "name": "@qurba/gedcom",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "GEDCOM import (FR-093, D-079, GEDCOM-IMPORT.md): decode, parse and analyse a .ged file into a staging model with counts, problems and possible duplicates. Pure; the API writes it.",
+  "main": "dist/cjs/index.js",
+  "exports": {
+    ".": {
+      "import": "./src/index.ts",
+      "require": "./dist/cjs/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.cjs.json && node -e \"require('fs').writeFileSync('dist/cjs/package.json','{\\\"type\\\":\\\"commonjs\\\"}')\"",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit -p ."
+  },
+  "types": "dist/cjs/index.d.ts",
+  "dependencies": {
+    "@qurba/arabic": "workspace:*"
+  }
+}

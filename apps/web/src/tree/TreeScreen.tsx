@@ -72,7 +72,17 @@ export function TreeScreen({ start = 'me' }: { start?: string }) {
     <div className="tree">
       <header className="appbar">
         <a className="brand brand-sm" href="/account" aria-label="قُربى: حسابي"><LogoMark size={32} /><span className="wordmark-sm">قُربى</span></a>
-        <label className="switch"><input type="checkbox" role="switch" checked={showWomen} onChange={e => toggleWomen(e.target.checked)} /> النساء</label>
+        <div className="appbar-end">
+          <label className="switch"><input type="checkbox" role="switch" checked={showWomen} onChange={e => toggleWomen(e.target.checked)} /> النساء</label>
+          <details className="more">
+            <summary aria-label="المزيد">⋯</summary>
+            <div className="more-menu">
+              <a href="/import">استيراد ملف GEDCOM</a>
+              <a href="/confirmations">تأكيدات بانتظارك</a>
+              <a href="/account">حسابي</a>
+            </div>
+          </details>
+        </div>
       </header>
       <main className="tree-wrap" aria-busy={!view}>
         {error === 'not_found' && <p className="alert" role="alert">لم نجد هذا الشخص بين أقاربك.</p>}

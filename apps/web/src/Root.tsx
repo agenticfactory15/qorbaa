@@ -3,6 +3,7 @@ import { Account, ResetPassword, SignIn, VerifyEmail } from './auth/AuthScreens'
 import { InviteFlow } from './invite/InviteFlow';
 import { ProfileCompletion } from './profile/ProfileCompletion';
 import { TreeScreen } from './tree/TreeScreen';
+import { Confirmations, ImportScreen } from './imports/ImportScreen';
 
 /**
  * Routes: /i/<token> personal invitation (UX-SPEC §8.1); /sign-in, /account, /reset/<token>, /verify-email/<token>
@@ -20,5 +21,9 @@ export function Root({ path = window.location.pathname, search = window.location
   if (/^\/account\/?$/.test(path)) return <Account search={search} />;
   if (/^\/profile\/complete\/?$/.test(path)) return <ProfileCompletion />;
   if (/^\/tree\/?$/.test(path)) return <TreeScreen />;
+  if (/^\/import\/?$/.test(path)) return <ImportScreen />;
+  const imp = /^\/import\/([0-9a-f-]{36})\/?$/.exec(path)?.[1];
+  if (imp) return <ImportScreen id={imp} />;
+  if (/^\/confirmations\/?$/.test(path)) return <Confirmations />;
   return <App />;
 }

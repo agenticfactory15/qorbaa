@@ -316,6 +316,8 @@ The rules are in [GEDCOM-IMPORT.md](../product/GEDCOM-IMPORT.md). Entry: the tre
 | 5 | «استورد» with the totals repeated. On failure: «لم يُستورد شيء، والشجرة كما كانت.» |
 | 6 | Result: added, waiting for confirmation, skipped. «تراجع عن هذا الاستيراد» with what it will undo. |
 
+Built at `/import` (entry: the tree's «⋯»), with `/confirmations` for the relatives who confirm (FR-026).
+
 ## 9. Privacy settings (D-046, D-047)
 
 One screen, «خصوصيتي», the same for men and women:

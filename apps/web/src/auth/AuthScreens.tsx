@@ -340,6 +340,7 @@ export function Account({ search = '' }: { search?: string }) {
       {added && <EmailSentNote {...added} />}
       <a className="btn primary" href="/tree">شجرتي</a>
       <a className="btn quiet" href="/profile/complete">أكمل بياناتك</a>
+      <a className="btn quiet" href="/confirmations">تأكيدات بانتظارك</a>
       <p className="hint">أخبار العائلة وبقية قُربى تصل في التحديثات القادمة.</p>
       <button type="button" className="btn quiet" onClick={onLogout} disabled={busy}>خروج من هذا الجهاز</button>
     </Shell>

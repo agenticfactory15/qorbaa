@@ -15,6 +15,6 @@ import { SessionsService } from './sessions.service';
     { provide: MAIL_SENDER, useFactory: () => mailSenderFromEnv() },
     { provide: GOOGLE_HTTP, useValue: realHttpPost },
   ],
-  exports: [SessionsService],
+  exports: [SessionsService, RateLimiter],
 })
 export class IdentityModule {}

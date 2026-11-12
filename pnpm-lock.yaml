@@ -59,6 +59,12 @@ importers:
 
   packages/calendar: {}
 
+  packages/gedcom:
+    dependencies:
+      '@qurba/arabic':
+        specifier: workspace:*
+        version: link:../arabic
+
   packages/kinship: {}
 
   packages/tokens: {}
@@ -80,6 +86,9 @@ importers:
       '@qurba/arabic':
         specifier: workspace:*
         version: link:../../packages/arabic
+      '@qurba/gedcom':
+        specifier: workspace:*
+        version: link:../../packages/gedcom
       '@qurba/kinship':
         specifier: workspace:*
         version: link:../../packages/kinship
