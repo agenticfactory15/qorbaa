@@ -321,3 +321,14 @@ Variable costs avoided by design: no SMS at sign-up (personal link + passkey), n
 | Wrong mahram output | Low | Severe | Owner-approved versioned table (D-060), women only, `needs_confirmation` for unknowable facts. |
 | PDPL issues with unregistered persons | Medium | High | Minimal data, objection path, legal review before real data. |
 | Lineage disputes split families | Medium | High | Narrations side by side, sources, no ranking. |
+
+
+---
+
+## 11. MVP v3.0 architecture/delivery override (2026-11-12)
+
+The roadmap in §9 and old P2/P3 labels are superseded for release planning by [MVP-V3-SCOPE.md](../product/MVP-V3-SCOPE.md) and D-069–076. Retain React/Vite/TypeScript PWA, NestJS, PostgreSQL, modular monolith, KSA data/backup hosting, permission checks and spikes A/B/C.
+
+**Delivery gates:** (A) identity/claims, graph, legacy import, policy, focus-tree; (B) family/tribe pages, confirmed lineage cards, feed, text events, elders/deceased; (C) Ihsan case and confidential messaging, licensed-fund external transfers, treasurer with financial audit and compliance gate; (D) moderation, notifications, operations, pilot. Fund transfers cannot be enabled without legal/regulatory confirmation; no direct in-app collection. Add family-content-moderator authorization distinct from member edits, platform super-admin and treasurer. Protect aid-case identity and donor visibility at API, search, event, push and audit boundaries.
+
+**Removed MVP dependencies:** 'من أصل اليوم؟', visit brief, contact log/reminders, calendar/RSVP, photo galleries, travel/proximity and advanced genealogy dispute workflow. Preserve minimum accessibility and data rights mechanisms even when optional UX is deferred. Update per-module estimates and implementation tickets against the v3 matrix before coding.
