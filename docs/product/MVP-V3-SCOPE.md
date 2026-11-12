@@ -76,3 +76,7 @@ Home: news feed; tree; publish; Ihsan (when legally ready); profile and family k
 
 ## Traceability
 This scope supersedes SPEC v2.1 §10 and its phase labels wherever inconsistent, including FR-040–042 contact/reminder/brief, FR-050 calendar, FR-020/021/024 knowledge, FR-051 elders, FR-060–065 Ihsan, and D-038/D-039 MVP assumptions. IDs remain unchanged; revise per-FR phase and acceptance tables in follow-on implementation documentation without erasing old decisions. Functional selections: 8 groups, 74 of 140 reviewed options; grouped options may overlap the same technical capability.
+
+## Owner amendment — GEDCOM import included in MVP (2026-11-12)
+
+**INCLUDE: GEDCOM import (.ged)** as an additional structured tree-import pathway, alongside legacy father-tree import. Support an explicitly documented subset of GEDCOM versions/tags, preserving source IDs and parent-child/spouse family links, including maternal branches. Provide a dry-run preview showing counts, unsupported fields, malformed records, conflicts and potential duplicates. Never auto-merge similarly named people or independent trees. Commit atomically after user confirmation with rollback on failure; keep import batch/provenance for traceability. Protect living-person data and enforce verified-family permissions. Provide acceptance fixtures for valid, malformed, duplicate, Arabic Unicode, missing-parent and multi-generation GEDCOM samples. **GEDCOM export remains deferred**; import is not an implicit export commitment. Existing v3 import requirements are extended, not replaced.
