@@ -1,0 +1,19 @@
+<!-- @dsCard group="الاختيار" height=150 subtitle="جمهور البيانات: مختار وغير مختار، والتفاف إلى سطر جديد" -->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;600;700&display=swap">
+<style>
+  body { margin: 0; background: var(--paper); color: var(--ink); font-family: var(--font-sans); }
+  .wrap { direction: rtl; padding: 20px; display: flex; flex-direction: column; gap: 10px; max-width: 420px; }
+  .row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }
+  .chip { min-height: 36px; padding: 0 14px; border-radius: var(--radius-pill); font: 400 13px/20px var(--font-sans); cursor: pointer; background: var(--surface); color: var(--ink); border: 1px solid var(--line); }
+  .chip[aria-pressed="true"] { background: var(--primary); color: var(--on-primary); border-color: var(--primary); }
+</style>
+<div class="wrap">
+  <div class="row" role="group" aria-label="من يرى رقم جوالي">
+    <span>يراه:</span>
+    <button class="chip" type="button" aria-pressed="true">أقاربي الموثقون</button>
+    <button class="chip" type="button" aria-pressed="false">المقرّبون</button>
+    <button class="chip" type="button" aria-pressed="false">المحارم والنساء فقط</button>
+    <button class="chip" type="button" aria-pressed="false">أنا فقط</button>
+  </div>
+</div>
+<script>/* static preview */</script>

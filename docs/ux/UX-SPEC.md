@@ -116,6 +116,8 @@ The prototype has no broken links. Every screen is reachable from الترحيب
 
 ## 3. Visual language
 
+**The brand's source of truth is now the design system** in `design-system/` (copy of the claude.ai Design System artifact «قُربى», D-066): `tokens.json` (light and dark), `README.md` (brand book), `logos/`, and `components/` references. The tables below describe the prototype; where they differ, the design system wins. The wordmark moves from Reem Kufi to El Messiri.
+
 ### 3.1 Colour tokens (as used in the prototype)
 
 | Token | Hex | Use |

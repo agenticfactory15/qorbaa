@@ -11,6 +11,7 @@ This repository holds the **product baseline**: the decisions, the specification
 | If you are… | Read |
 |---|---|
 | Reviewing the product | [Decisions](docs/product/DECISIONS.md) → [Specification](docs/product/SPEC.md) → [Prototype viewer](prototype/viewer.html) |
+| Reviewing the brand | [Design system](design-system/README.md): logo, colours, type, components |
 | Reviewing the UX | [UX specification](docs/ux/UX-SPEC.md) · [screenshots](assets/screens/) · [PDF walkthrough](assets/qurba-concept-v22.pdf) |
 | Reviewing the architecture | [Requirements evaluation](docs/architecture/REQUIREMENTS-EVALUATION.md) → [Solution architecture](docs/architecture/SOLUTION-ARCHITECTURE.md) → [Data model](docs/architecture/DATA-MODEL.md) → [ADRs](docs/architecture/ADRS.md) → [Validation plan (spikes)](docs/architecture/VALIDATION-PLAN.md) |
 | An agent or developer about to change anything | [AGENTS.md](AGENTS.md) (binding rules) |
@@ -23,6 +24,7 @@ This repository holds the **product baseline**: the decisions, the specification
 AGENTS.md / CLAUDE.md      rules every agent and contributor must follow
 docs/product/              decisions log (highest authority) and product spec
 docs/ux/                   screens, navigation, design tokens, interaction and copy rules
+design-system/             brand: logo files, tokens (light and dark), brand book, component references
 docs/architecture/         requirements evaluation, solution architecture, data model, ADRs, validation plan
 docs/quality/              test strategy, latest results, QA history
 docs/operations/           backup and restore, agent-assisted operations

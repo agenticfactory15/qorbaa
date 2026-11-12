@@ -6,7 +6,7 @@ These rules bind **every** AI agent (Claude, Codex, Copilot, or any other) and e
 
 1. `docs/product/DECISIONS.md`: decisions log. Highest authority.
 2. `docs/product/SPEC.md`: product specification and requirement IDs.
-3. `docs/ux/UX-SPEC.md`: screens, navigation, visual language, interaction and copy rules.
+3. `docs/ux/UX-SPEC.md`: screens, navigation, interaction and copy rules; and `design-system/` (D-066): logo, tokens, brand book. Never invent colours or fonts outside `design-system/tokens.json`.
 4. `docs/architecture/`: requirements evaluation, solution architecture, data model, ADRs, validation plan (spikes).
 5. `prototype/project/`: the reference prototype (UX behaviour). It predates some of decisions D-038 to D-060; where it differs, the documents win (`docs/ux/UX-SPEC.md` §10 lists the differences).
 6. `assets/reference/SILA-original-spec-SUPERSEDED.md`: history only. **Never implement from it** without checking items 1–3.
