@@ -45,7 +45,7 @@ What it covers: paternal and maternal grandparents and great-grandparents; uncle
 
 What running it found and fixed: one wrong hand-written answer (the uncle's wife was also the viewer's mother-in-law, and the engine was right) and one engine bug (the construct form «عمت زوجك» instead of «عمة زوجك»).
 
-**A rule to confirm with the owner:** the approved table returns "needs her confirmation" for the mother's husband (M4) because the app never asks about consummation. In the fixture the mother's former husband has a son with her, which itself establishes consummation. The engine still answers "needs her confirmation"; inferring it from a shared child would be a change to the approved table.
+**M4, decided (D-078):** the mother's (or grandmother's) husband who has a child with her is a mahram, because the shared child establishes the consummated marriage; without a shared child the answer stays "needs her confirmation". The reference engine and cases follow this; the run is still 202 pairs, 930 checks, 0 failures.
 
 ## Recommendation
 

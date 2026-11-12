@@ -51,5 +51,27 @@ See `docs/architecture/SOLUTION-ARCHITECTURE.md` §7 and `docs/architecture/VALI
 - **Log scrubbing test:** no personal data in anything sent to operations agents.
 - **Calendar pins:** 1 Jumada II 1448 = 2026-11-11; 1 Rajab 1448 = 2026-12-10.
 - **Import reconciliation:** a dry run, then a 100 % count and relation match, and a tested rollback.
-- **E2E journeys:** port the prototype journeys to Playwright on the PWA, plus the invitee journeys (UX-SPEC §8); axe on every screen.
+- **E2E journeys:** Playwright on the PWA for the MVP v3 journeys (UX-SPEC §8 and §2 column «MVP v3.0»); deferred screens are not ported; axe on every screen.
+- **Built so far:** personal invitation steps 1–3: 7 API tests on a real PostgreSQL in CI, 5 web flow tests.
 - **Synthetic data only** in development, CI and spikes (D-057).
+
+## 5. MVP v3.0 acceptance tests (merge gates for each feature)
+
+Each line is a test to write with the feature; synthetic data only. IDs refer to `SPEC.md`.
+
+| Area | Test |
+|---|---|
+| Invitations (FR-002, 094) | Expired, used, declined and locked links refused; a link never reveals the stored father's name; bulk invitations capped at 50 a day; a deceased person cannot be invited; nothing private before verification. |
+| Sign-in (FR-004, D-080) | Google account linked once (`sub` unique); a second account cannot take the same person; recovery link + father's name restores access; signing in never changes verification. |
+| Claim (FR-008, D-071) | «هذا أنا» on a record attaches one account to one record after confirmations; a claim on a record with an account is refused; no tree is merged. |
+| Tree and kinship (FR-010–014, 026) | Kinship reference set (paternal, maternal, marriage, divorce, milk, multiple paths, M4 with and without a shared child) 100 %; a wrong parent link reverted restores the graph exactly; sensitive edits grant nothing while pending. |
+| Family moderator (FR-095, D-070) | The moderator can hide and restore reported content with a reason; he cannot approve or block ordinary tree edits; he cannot confirm a sensitive lineage change on his own; every action audited. |
+| Lineage card (FR-024, D-075) | A path with any unconfirmed, disputed or pending link cannot be shared or copied; a skipped generation is impossible. |
+| Feed and occasions (FR-030–034, 097) | Audience enforced on feed, links, comments and notifications; news about a person waits for consent; an occasion has a date and place and no RSVP; the WhatsApp text equals the preview and leaks nothing beyond the audience. |
+| Relative's page (FR-040) | Private notes are invisible to everyone else (including admins) and never appear in search, shares or notifications; call and WhatsApp appear only when the phone audience allows. |
+| Privacy (FR-070, 076–078, 099) | Policy matrix: data type × audience × relation state × block; the women-only audience is never offered to men; search hides what the viewer may not see; unregistered persons show name, father and position only. |
+| Deceased page (FR-098) | Entries are attributed; an objection hides an entry until reviewed. |
+| Ihsan (FR-060–065, D-072, D-073) | With the fund not `enabled`, every Ihsan endpoint returns nothing and the tab is hidden; a referral is unreadable until the subject consents; withdrawal deletes the narrative; donor visibility honoured for audience and beneficiary while the treasurer always sees the donor (audited); no endpoint accepts card or bank credentials. |
+| Notifications (FR-035, 036, 100) | Push payloads carry no personal data; category switches stop pushes but not the inbox; permission re-checked on open. |
+| GEDCOM import (FR-093) | Fixtures G1–G14 of `docs/product/GEDCOM-IMPORT.md` §6. |
+| Data rights (FR-075) | A data request from feedback reaches the admin console and is logged with its deadline. |

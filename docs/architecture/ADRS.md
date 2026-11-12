@@ -201,7 +201,7 @@ When an ADR is accepted, record it as a decision in `docs/product/DECISIONS.md`.
 **Consequences:** we own patching and monitoring (ADR-0019). A single server is a single point of failure; RTO depends on a tested rebuild runbook.
 
 ## ADR-0015 — Low-cost login: personal link, passkeys, optional phone
-**Status:** Proposed until Spike C (D-051)
+**Status:** Superseded by ADR-0021 (MVP v3, D-069, D-080); the personal link and hand-off code carry over
 
 **Decision (candidate):**
 - The personal invitation link starts the first session after the father's-name check.
@@ -213,7 +213,7 @@ When an ADR is accepted, record it as a decision in `docs/product/DECISIONS.md`.
 **Risks to test:** passkeys inside WhatsApp's in-app browser; session loss between Safari and the home-screen app; recovery for elders without passkeys.
 
 ## ADR-0016 — Tree layout separated from rendering; SVG first
-**Status:** Accepted for the separation; renderer choice Proposed until Spike B (D-054)
+**Status:** Accepted for the separation; renderer choice Proposed until Spike B (D-054). Applies to tablets and computers; phones use the focus view (D-068)
 
 **Decision:** `packages/tree-layout` computes a window of boxes and lines; `packages/tree-render` defines the renderer interface with an HTML/SVG implementation first. A Canvas/WebGL renderer is added only if Spike B requires it. The list view reads the same layout window.
 
@@ -238,3 +238,18 @@ When an ADR is accepted, record it as a decision in `docs/product/DECISIONS.md`.
 **Status:** Accepted (D-055)
 
 **Decision:** every notification is an inbox item; Web Push delivers a content-free alert that opens the inbox item after a permission check. Quiet hours, time zones, caps and dedupe are enforced in workers.
+
+## ADR-0021 — Sign-in with Google after family verification
+**Status:** Accepted (D-069, D-080); the in-app-browser behaviour is measured in Spike C
+
+**Context:** MVP v3 makes Google sign-in the default, without paid SMS or passkeys. Login must stay separate from lineage verification (D-051).
+
+**Decision:**
+- The personal invitation link opens the first session after the father's-name check (as built).
+- Before onboarding ends the member links a Google account (OpenID Connect, authorization code with PKCE, server-side); only the Google `sub` is stored (`credential.kind = google`).
+- New devices and the installed PWA sign in with Google; sessions are listed and can be ended.
+- Inside WhatsApp's in-app browser, if Google refuses, show «افتح في المتصفح» with steps.
+- Recovery without the Google account: a verified relative issues a recovery link; the father's-name check runs again.
+- Passkeys, phone OTP and WhatsApp OTP stay designed in, not enabled.
+
+**Consequences:** a dependency on Google availability and policy; members without a Google account must create one or rely on relatives' recovery links; Google receives only the sign-in itself, no family data (PDPL review notes this processor).

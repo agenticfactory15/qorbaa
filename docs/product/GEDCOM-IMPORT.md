@@ -1,0 +1,81 @@
+# GEDCOM import: specification (MVP v3, D-077, D-079)
+
+| | |
+|---|---|
+| Status | Specification, 2026-11-12. Not implemented. |
+| Requirement | `SPEC.md` FR-093 (GEDCOM import). The father's old app (FR-016) is imported through the same pipeline. |
+| Out of scope | GEDCOM **export** (deferred, D-077). Updating an earlier import in place (a later import is a new batch). Automatic merging of any kind. |
+
+## 1. Who imports, and where the people go
+
+| Case | Who | Result |
+|---|---|---|
+| **Founding import** of a family (the father's app, FR-016) | The super admin, on the KSA server, with the owner's approval | A new family tree. Runs the trial-import and reconciliation steps of `SOLUTION-ARCHITECTURE.md` §5.10 first. |
+| **Branch import** by a member | A verified member, from the tree's «استيراد ملف GEDCOM» | The file's people are added as new records. The member chooses **one anchor**: the person in the file who is already in Qurba (usually himself or his father). The anchor is mapped to that existing person; the mapping is a sensitive edit (`FR-026`) and stays pending until confirmed. Until then the imported branch is visible only to the uploader and the confirmers. |
+| An import larger than 2,000 individuals by a member | The member asks; the super admin reviews the preview | Protects the shared tree against mass mistakes or vandalism. |
+
+The family content moderator (D-070) does not approve imports; he handles reports about them.
+
+## 2. Supported input
+
+| Item | Supported | Not supported (reported in the preview, never silently dropped) |
+|---|---|---|
+| Versions | **5.5.1** and **5.5** (header `GEDC.VERS`); **7.0** for the same core tags | Other versions are refused with a clear message |
+| Encoding | **UTF-8** with or without BOM; **UTF-16** LE/BE with BOM; `CHAR ANSI` read as **Windows-1256** only after the uploader confirms that the Arabic sample in the preview reads correctly | ANSEL, and any file whose Arabic sample the uploader rejects |
+| Size | Up to **50 MB** and **100,000** individuals per file | Larger files: split by branch or ask the operator |
+| Line endings | CR, LF, CRLF; `CONC` and `CONT` joined | — |
+
+**Tags read**
+
+| Record | Tags | Becomes |
+|---|---|---|
+| Header | `HEAD`, `GEDC.VERS`, `CHAR`, `SOUR` | Batch metadata (source program, version, encoding) |
+| Individual | `INDI` xref, `NAME` (with `GIVN`, `SURN`, `NPFX`, `NICK`), `SEX` (`M`/`F`) | `person` + `person_record` (source `gedcom`, `legacy_id` = xref) + `person_name` |
+| Life | `BIRT.DATE`, `BIRT.PLAC`, `DEAT` (with or without `DATE`), `BURI` (implies deceased) | Birth and death in the date model (`precision` from the GEDCOM qualifier: `ABT`/`EST` → approx, `BEF`/`AFT`/`BET` → range, year only → year); `life_status` |
+| Family | `FAM` xref, `HUSB`, `WIFE`, `CHIL`, `MARR.DATE`, `DIV`; `FAMC`, `FAMS` on individuals | `PARENT_OF` from both parents to each child (paternal **and** maternal), `SPOUSE_OF` with marriage events |
+| Sources | `SOUR` title and `PAGE` on a fact or link | `relation_source` / `person_fact_source` as a citation text |
+
+**Never imported** (counted in the preview): `ADDR`, `PHON`, `EMAIL`, `WWW`, `NOTE`, `OBJE` (media), `RESI`, `OCCU`, `RELI`, custom `_` tags, `SUBM` details. Reason: data minimisation for living people (D-050, PDPL); a member who is not the person cannot publish someone else's contact details (D-043).
+
+**Lineage rules:** a `FAMC` with `PEDI adopted`, `foster` or `sealing` is **not** a parent link (adoption does not create nasab); it is listed for the uploader. Milk kinship has no standard GEDCOM tag; custom milk tags are listed, not imported, and can be added afterwards in Qurba with the usual confirmation (FR-014).
+
+## 3. The journey (UX-SPEC §8.4)
+
+1. **Choose the file.** The page says what is imported and what is not, before upload.
+2. **Read and check (dry run).** Nothing is written to the tree. The server parses into a staging area tied to an `import_batch` in state `preview`.
+3. **Preview.** Counts: individuals, families, generations, men and women, alive / deceased / unknown, parent and spouse links, maternal links. Problems, each with the xref and a plain explanation: broken references, a child with more than two parents, cycles, a person who is his own ancestor, impossible dates (death before birth, parent younger than 12 at the child's birth), missing sex, duplicate xrefs, unsupported records. **Possible duplicates**: same normalised name, same father's name and close dates, either inside the file or against people already in the family (search only within what the uploader may see, NFR-020).
+4. **Choose the anchor** (branch import) and decide each possible duplicate: «شخص جديد» (import as a separate person, the default) or «هو نفسه» (map to the existing person: a reversible identity link, sensitive, pending confirmation). There is no "merge all".
+5. **Confirm.** The import is written in **one transaction** as one change set. Any error rolls the whole batch back and the tree is unchanged.
+6. **Result.** Counts written, links pending confirmation, items skipped and why. The uploader can download the problem list (no names of people outside his permissions).
+7. **Undo.** The uploader, the super admin or (for a founding import) the owner can roll back a batch: it reverts the batch's change set, its identity links and every later edit that depends only on imported records (listed and counted before confirming). Edits by others that touch imported people are shown and must be confirmed before the rollback.
+
+## 4. Privacy and safety
+
+- The uploaded file is stored encrypted on the KSA server only for the preview and **deleted 30 days after commit or rollback**; the staging rows are deleted with it. Imported facts keep their provenance (`import_batch_id`, xref).
+- Imported living persons are **unregistered persons** (D-050): only name, father's name and position are shown to verified relatives; nothing else from the file is published.
+- Nothing from an import is visible to anyone outside the family's verified relatives; the anchor link grants nothing until confirmed (FR-026).
+- The file never goes to AI tools. Tests use synthetic files only (D-057).
+- Rate limits: one running import per member; three imports per member per day.
+
+## 5. Data (DATA-MODEL §2.2b)
+
+`import_batch` (id, kind `legacy`/`gedcom`, family group, uploaded_by, file_sha256, gedcom_version, encoding, counts json, state `preview`/`committed`/`failed`/`rolled_back`, change_set_id, anchor_xref, anchor_person_id, created_at, committed_at, rolled_back_at, purge_after), `import_item` (batch_id, xref, kind `INDI`/`FAM`, person_record_id, issues json), `import_candidate` (batch_id, xref, person_id, score, decision `new`/`same`). The same file (same SHA-256) cannot be committed twice into the same family.
+
+## 6. Acceptance tests (TESTING.md §5)
+
+| # | Fixture (synthetic) | Expected |
+|---|---|---|
+| G1 | 5.5.1, UTF-8, 6 generations, both parents on every family | Counts match; paternal and maternal links both present; path tests pass across maternal links |
+| G2 | Same tree in 5.5 and in 7.0 | Same result as G1 |
+| G3 | Arabic names with diacritics, tatweel, «عبد ال», alef forms; UTF-8 with BOM; UTF-16 | Names stored exactly; search keys normalised; no mojibake |
+| G4 | `CHAR ANSI` Windows-1256 | Preview asks for confirmation; after confirming, names correct |
+| G5 | ANSEL; version 4.0 | Refused with a clear message; nothing staged |
+| G6 | Broken `FAMC`/`CHIL` references, missing `SEX`, duplicate xref, a cycle, death before birth | Each reported with its xref; commit allowed only for the valid part, or blocked for cycles |
+| G7 | Contact details, notes and media on living people | Not imported; counted in the preview |
+| G8 | `PEDI adopted` | Not a parent link; listed |
+| G9 | Two people with the same name and father inside the file, and one matching an existing person | Shown as possible duplicates; nothing merged; «هو نفسه» creates a pending identity link only |
+| G10 | Failure injected mid-commit | No rows from the batch remain |
+| G11 | Commit then rollback; and rollback after a dependent edit | Tree identical to before; dependent edits listed and handled as specified |
+| G12 | The same file committed twice | Second commit refused |
+| G13 | A member without permission to see a branch | Duplicate search does not reveal hidden people |
+| G14 | 100,000 individuals | Preview within 60 s and commit within 5 min on the production-size server |

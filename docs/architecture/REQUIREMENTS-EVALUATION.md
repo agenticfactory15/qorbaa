@@ -1,5 +1,7 @@
 # Requirements Evaluation
 
+> **History (v2.1 evaluation).** Scope and phases here predate MVP v3.0 (D-069): the current scope is `docs/product/MVP-V3-SCOPE.md` and `SPEC.md` §11. Login is now Google sign-in (ADR-0021), so E-26 applies to Google sign-in in in-app browsers.
+
 | | |
 |---|---|
 | Scope | `docs/product/SPEC.md` v2.0 (FR-001…FR-075, NFR-001…NFR-031, CR-001…CR-007) and `docs/product/DECISIONS.md` (D-001…D-037) |

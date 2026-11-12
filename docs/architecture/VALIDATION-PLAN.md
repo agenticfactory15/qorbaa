@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Approved plan (D-058) · 2026-11-12 · **Spike A: all criteria pass, awaiting approval** (`spikes/SPIKE-A-RESULTS.md`) · **Spike B: emulated stage passes, real devices pending** (`spikes/SPIKE-B-RESULTS.md`) · Spike C not started |
+| Status | Approved plan (D-058) · 2026-11-12 · **Spike A: all criteria pass (M4 updated by D-078), awaiting approval** (`spikes/SPIKE-A-RESULTS.md`) · **Spike B: emulated stage passes, real devices pending** (`spikes/SPIKE-B-RESULTS.md`) · Spike C not started |
 | Purpose | Settle the technical choices that are still **Proposed**, with evidence, before building the parts that depend on them |
 | Rule | Foundation work starts now, in parallel (last section). The kinship engine and the final tree renderer are **not implemented** until the owner approves the spike results. |
 
@@ -55,7 +55,7 @@ All spikes use **synthetic data** generated to the shape of real family trees (D
 
 ## Spike C: the iPhone PWA journey from WhatsApp
 
-**Question:** can a real relative go from a WhatsApp invitation to a verified, notified user on iPhone, and which login method works there (ADR-0015)?
+**Question:** can a real relative go from a WhatsApp invitation to a verified, signed-in, notified user on iPhone, and does Google sign-in (ADR-0021) work from there?
 
 **Setup:** iPhones on the current iOS and the previous major version; Android for comparison. **Ten testers**, at least **three aged 60+**, none involved in the project. Synthetic family data with their own names inserted only on the test server and deleted afterwards (with their consent).
 
@@ -63,15 +63,15 @@ All spikes use **synthetic data** generated to the shape of real family trees (D
 |---|---|---|
 | C1 | Open the personal link from WhatsApp (in-app browser) and see the welcome | 10/10 |
 | C2 | Father's-name verification and profile completion (with skip) inside the in-app browser | ≥ 9/10 without help |
-| C3 | Passkey creation in the in-app browser and in Safari | Record what works; if the in-app browser fails, the flow must offer "open in Safari" clearly |
+| C3 | **Google sign-in** linking in WhatsApp's in-app browser, Safari, Chrome and the installed PWA | Record what works; where Google refuses, «افتح في المتصفح» gets ≥ 9/10 through without help |
 | C4 | Add to home screen with the in-app guidance | ≥ 6/10 without help; ≥ 2 of the 3 older testers |
-| C5 | The installed app is signed in (shared session or the hand-off code) | 10/10 of those who installed |
+| C5 | The installed app is signed in (Google sign-in, shared session or the hand-off code) | 10/10 of those who installed |
 | C6 | Enable notifications and receive a test push | Delivered within 60 s for ≥ 95 % of 50 sends per device |
 | C7 | Tapping a notification opens the right screen, with a permission re-check | 100 % |
 | C8 | Quiet hours respected; nothing personal visible on the lock screen | 100 % |
-| C9 | Recovery: new phone or cleared Safari data, back into the account | Works by passkey or by the phone fallback; time recorded |
+| C9 | Recovery: new phone or cleared Safari data, back into the account | Works by Google sign-in; and without the Google account by a relative's recovery link plus the father's-name check (D-080); time recorded |
 
-**Output:** `SPIKE-C-RESULTS.md` (observations, failures, screenshots), the chosen login method, and any change to the onboarding copy.
+**Output:** `SPIKE-C-RESULTS.md` (observations, failures, screenshots), confirmation or adjustment of ADR-0021, and any change to the onboarding copy.
 
 ## Results and decisions
 
@@ -83,7 +83,7 @@ For each spike: record the result file, then add a decision entry (`DECISIONS.md
 |---|---|
 | Repository | pnpm monorepo, TypeScript strict, lint, CI, Playwright and axe in CI, conventional PR template |
 | PWA shell | React + Vite, RTL, design tokens from `UX-SPEC.md` §3, fonts, manifest, service worker, offline shell, Umm al-Qura date helpers with the pinned tests |
-| Identity | Accounts, sessions, devices, personal invitation links and the welcome screens (§8.1 up to the father's-name check against a stub), E.164 phone input |
+| Identity | Accounts, sessions, devices, personal invitation links and the welcome screens (§8.1 steps 1–3: **done**, on PostgreSQL), E.164 phone input |
 | Policy | The `policy` module skeleton, the privacy settings and block tables, and the **policy test matrix** harness (kinship answers stubbed) |
 | Data model | Migrations for persons, records, identity links, relations, events, groups, change sets (the engine's computations wait for Spike A) |
 | Inbox | Inbox items, the inbox screen, Web Push subscription plumbing (needed by Spike C anyway) |
@@ -92,12 +92,6 @@ For each spike: record the result file, then add a decision entry (`DECISIONS.md
 | Import | Read and profile the old app's export when it arrives; build the staging mapping and the quality report |
 | Synthetic data | `tools/synth-tree` (needed by A and B) |
 
+## MVP v3.0: what changes for the spikes (D-069 to D-081)
 
-## MVP v3.0 additional validation gates (2026-11-12)
-
-Keep spikes A (kinship), B (tree rendering) and C (iPhone PWA) and their pass/fail criteria. Add v3 test fixtures before implementation: maternal, marriage, divorce, milk and multiple-path kinship; claim of existing person without independent-tree merge; family moderator cannot silently override sensitive lineage confirmation; WhatsApp share audience and unconfirmed lineage-card exclusion; private relationship notes; consent and withdrawal for aid cases; donor anonymity from beneficiary but authorized compliance access; external licensed fund only; treasurer audit and mandatory legal controls; text occasion without RSVP/calendar; Google account recovery; notification privacy and Web Push. Record legal sign-off as a hard gate for live fund contributions and handling of unregistered persons. These supplement, not replace, the existing spikes.
-
-
-### MVP v3.0 amendment: GEDCOM import (D-077)
-
-Add automated acceptance fixtures for GEDCOM .ged import: multiple generations, Arabic/Unicode names, maternal ancestry, family/spouse links, missing references, duplicate candidates, malformed input, unsupported tags, privacy, partial-failure rollback and idempotency/re-import behavior. No GEDCOM export acceptance requirement in MVP.
+Spikes A, B and C keep their criteria. Changes: Spike B's phone criteria are met by the focus view (D-068), the drawn tree stays measured for larger screens; Spike C tests Google sign-in instead of passkeys (above); Spike A's reference set includes M4 with a shared child (D-078). The v3 acceptance tests (moderator, claims, lineage cards, occasions, notes, Ihsan, GEDCOM import) are listed in `docs/quality/TESTING.md` §5. **Legal sign-off is a hard gate** for enabling fund contributions and for loading real data about unregistered persons.

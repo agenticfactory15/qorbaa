@@ -1,4 +1,4 @@
-# قُربى — UX Specification v2.1
+# قُربى — UX Specification v3.0
 
 The UX source of truth is the **reference prototype** in `prototype/project`: Design artifact version 27, 29 screens and one shared avatar component.
 
@@ -8,7 +8,9 @@ The UX source of truth is the **reference prototype** in `prototype/project`: De
 
 Product rules come from `docs/product/SPEC.md` and `docs/product/DECISIONS.md`. When this file and the prototype disagree, raise it. Do not silently "fix" either.
 
-**v2.1 (2026-11-12):** adds the onboarding and growth journeys (§8), the privacy settings (§9), and the list of places where prototype v24 predates the final decisions (§10). In those places this file wins.
+**v3.0 (2026-11-12):** follows MVP v3.0 (`../product/MVP-V3-SCOPE.md`, D-069 to D-081). The screen inventory (§2) says which screens are in the MVP, changed or deferred; the prototype still shows deferred screens and is a reference for layout and tone only. §8.4 adds the GEDCOM import journey. Where the prototype or older text disagrees, this file wins.
+
+**v2.1 (2026-11-12):** added the onboarding and growth journeys (§8), the privacy settings (§9), and the list of prototype differences (§10).
 
 ---
 
@@ -16,19 +18,47 @@ Product rules come from `docs/product/SPEC.md` and `docs/product/DECISIONS.md`. 
 
 ### 1.1 Primary navigation
 
-The bottom bar holds five items, right to left:
+**MVP v3.0** (D-069, D-076). The bottom bar, right to left:
 
-1. **الرئيسية** → timeline (Circle)
-2. **الروزنامة** → calendar (Eid)
-3. **＋** → publish (NewNews)
-4. **الشجرة** → tree (Tree)
-5. **الإحسان** → ihsan (Ihsan)
+1. **الرئيسية** → family news (Circle, text feed)
+2. **الشجرة** → tree (Tree: focus view on phones, D-068)
+3. **＋** → publish (NewNews: text post, news about a relative, occasion)
+4. **الإحسان** → ihsan (Ihsan), **shown only after the fund's legal gate**; until then the bar has three items.
 
-The bar appears on Circle, Person, Tree, Eid and Ihsan. Other screens use a back chevron in the top right (RTL).
+There is no calendar tab. The bar appears on Circle, Tree, Person and Ihsan; other screens use a back chevron in the top right (RTL). Family and tribe pages, elders, the deceased page, notifications and settings are reached from context.
 
-**MVP:** the Ihsan item is hidden, leaving four items (D-039). It returns when Ihsan launches.
+*Prototype (history):* five items including الروزنامة; it predates v3.0.
 
 ### 1.2 Navigation map
+
+**MVP v3.0:**
+
+```mermaid
+flowchart RL
+  Main[الترحيب] --> Invite[المدعو]
+  Main --> Visitor[زائر جديد]
+  Invite --> Circle[الرئيسية]
+  Visitor --> Circle
+  Circle --> News[الخبر]
+  Circle --> Notifications[التنبيهات]
+  Circle --> Person[صفحة القريب]
+  Circle --> NewNews[نشر جديد]
+  Tree[الشجرة] --> Person
+  Tree --> AddPerson[إضافة قريب]
+  Tree --> InviteSend[ادعُ قريبك]
+  Tree --> Import[استيراد GEDCOM]
+  Tree --> Clan[العائلة والقبيلة]
+  Clan --> TribeTree[شجرة القبيلة]
+  Clan --> LineageCard[بطاقة نسبك]
+  Clan --> Elders[كبار العائلة]
+  Person --> Wafa[صفحة متوفى]
+  Circle --> Grow[نمِّ شجرتك]
+  Circle --> Privacy[الخصوصية]
+  Ihsan[الإحسان، بعد الترخيص] --> IhsanGive[المساهمة]
+  Ihsan --> RequestHelp[طلب عون]
+```
+
+**Prototype v27 (history, includes deferred screens):**
 
 ```mermaid
 flowchart RL
@@ -81,38 +111,41 @@ The prototype has no broken links. Every screen is reachable from الترحيب
 
 ## 2. Screen inventory
 
-| # | Screen (file) | Purpose | Key interactions | Requirements |
-|---|---|---|---|---|
-| ١ | الترحيب (`Main`) | Verse, hadith, promise; entry paths | ابدأ · لديّ دعوة | FR-001 |
-| ٢أ | ادعُ قريبك (`InviteSend`) | Inviter side of the personal invitation | Message tone (warm / short / for elders); editable text equals the WhatsApp preview; honest note that the real app appends the personal link; what happens next; link to the invitee's view | FR-002 |
-| ٢ | المدعو (`Invite`) | Personal invitation (§8.1) | Welcome in the inviter's name and four benefits → «لنبدأ» → his name and family → father's name (3 tries, then «اطلب المراجعة» via WhatsApp) or «لست أحمد» → verified with path to the inviter → six optional questions with «تخطَّ» (birth year هـ/م, city, E.164 phone with country code, «لتزداد صلتك بأخوالك وأنسابك»: mother and wife in separate name fields with a maternal-uncle suggestion if the mother is deceased, milk siblings, iPhone notifications), each with its audience → private completion indicator → «خطوتك الأولى»: invite siblings → «تصفّح الشجرة كاملة» | FR-002, 004, 007, 009, 029 |
-| ٢ب | زائر جديد (`Visitor`) | Public invitation (§8.2) | Family and tribe → separate name fields with «أضف جدّاً أعلى» → «سألنا عشرة من أقرب أقاربك», progress «أكّد ١ من ٢», and the relative's question (try answering yes / don't know / not him) → verified, paused for review, or start your own tree | FR-006 |
-| ٢ج | نمِّ شجرتك (`Grow`) | Growth guidance (§8.3) | Private completion of profile and of 1st/2nd/3rd-degree invitations; a pending confirmation; ten suggestion types (invite, complete a branch, ask an elder, alive or deceased, browse the whole tree, وفاء, city, milk and spouse, new baby, share in the family group) each with its action and «لا تقترح هذا مجدداً» + undo; weekly «جديد شجرتك»; the rules | FR-009 |
-| ٣ | الرئيسية (`Circle`) | Twitter-like timeline | Six tabs; scope (degree/family/tribe/women); like and save keyed per post; silah suggestion cards without social actions; bell with count | FR-030/044 |
-| ٤ | التنبيهات (`Notifications`) | Few, actionable notifications | Filters; confirm or decline a milk-kinship claim; RSVP; links to brief, conflict, elder question | FR-035 |
-| ٥ | الخبر (`News`) | One news item and its congratulations | Quick replies; type and send (disabled when empty); "why here, not WhatsApp" | FR-033 |
-| ٦ | صفحة القريب (`Person`) | Relative's page | Call / WhatsApp / visit → log; brief entry; reminder frequency → next date; relationship memory | FR-040 |
-| ٦أ | قبل أن تصله (`Brief`) | Visit/call brief | Visit/call toggle; ask-about checklist; household (daughters' names hidden); share without health notes; log after | FR-042 |
-| ٧ | بعد التواصل (`ContactNote`) | Log a contact (bottom sheet) | Kind; private note; "remind me to ask"; publish good news after permission | FR-041 |
-| ٨ | نشر جديد (`NewNews`) | Publish tweet / news / event | Type; subject; audience with reach count; consent checkbox; edited text shared to WhatsApp; group preview | FR-031/032/034 |
-| ٩ | خطوة نحو الوصل (`Reconnect`) | Reconnect gently | Message templates → WhatsApp; call → log; visit with brother → WhatsApp to him; mediator; stop suggesting + undo | FR-043 |
-| ١٠ | الشجرة (`Tree`) | One-person focus view on phones (D-068); full drawn tree on tablets and computers | Nasab line; grandfather; father among his siblings; the person (relation, marker, counts, mother and wife links to their families, «الطريق إليه»); siblings strip; children list; bar رجوع · إليّ · ابحث; «النساء» switch; markers and legend (D-065); + add; invite; «ما الذي ينقص فرعك؟» | FR-012, 028 |
-| ١١ | إضافة قريب (`AddPerson`) | Add and invite | Relation grid; milk toggle (not for spouses); typed name → full name, preview and invitation; living/deceased | FR-013 |
-| ١٢ | العائلة والقبيلة (`Clan`) | Knowledge page | Family/tribe tabs; statistics (labelled illustrative); cities; lineage with source badges; lineage card link | FR-020/021 |
-| ١٢أ | بطاقة نسبك (`LineageCard`) | Shareable lineage | To grandfather / 5 generations / founder; fakhdh & tribe toggle; disputed link (founder only) blocks sharing; copy with failure message | FR-024 |
-| ١٣ | سجل التعديلات (`EditLog`) | Governance | Log with reasons and restore; sources; review: conflict needs a reason; suggestion ask/reject | FR-022/023 |
-| ١٤ | شجرة القبيلة (`TribeTree`) | Tribe → fukhudh → families | Expand/collapse; search with no-results; only own family is a link | FR-021 |
-| ١٥ | صفحة متوفى (`Wafa`) | Honour the deceased | «محاسن موتاكم» entries with author; write (disabled when empty); "his loved ones" | FR-013 |
-| ١٦ | روزنامة الصلة (`Eid`) | Umm al-Qura calendar | Hijri/Gregorian; Jumada II ↔ Rajab 1448; day selection; RSVP | FR-050 |
-| ١٧ | كبار العائلة (`Elders`) | Elders and visit rota | Age filter; rota volunteer/cancel; weekly question → WhatsApp; simple-mode preview | FR-051–053 |
-| ١٨ | الوضع الميسّر (`SimpleMode`) | Elder UI | Four large actions; call screen; record screen | FR-054 |
-| ١٩ | أقاربي في مدينة (`Travel`) | Travel / around me | City search (Homs, Jeddah, Buraydah) with no-results; around-me opt-in | FR-055/056 |
-| ٢٠ | الإحسان (`Ihsan`) | Case board | Categories (wrap to two rows); cases; aggregated impact; request / refer | FR-060 |
-| ٢١ | المساهمة (`IhsanGive`) | Contribute via fund | Sadaqa/zakat accounts; amount; name visibility; copy IBAN; attach receipt; confirm; anonymous chat | FR-061/062 |
-| ٢٢ | طلب عون (`RequestHelp`) | Request / refer confidentially | Category; text required (≥ 10 chars); identity visibility; consent; status; withdraw with confirmation | FR-063 |
-| ٢٣ | الخصوصية (`Privacy`) | Privacy, equal for men and women | Woman / man example toggle; lineage-always-visible note; profile audience (4 options for a woman, 3 for a man); per-type audiences (photos and news, messaging, phone, city, birth year); mahram link (women only); silent block with undo; elder account, simple mode, lock screen, weekly reminder, quiet hours | FR-070, 074, 076, 077 |
-| ٢٣أ | محارمي (`Mahram`) | Mahram guidance | Mahram / non-mahram tabs with reason and path; confirm milk kinship; «صحّح»; apply to privacy | FR-072 |
-| — | `Avatar` | Illustrative avatar component | kinds: man, shemagh, elder, youth, boy, woman, girl, grandma, sepia | D-014 |
+| # | Screen (file) | Purpose | Key interactions | Requirements | MVP v3.0 |
+|---|---|---|---|---|---|
+| ١ | الترحيب (`Main`) | Verse, hadith, promise; entry paths | ابدأ · لديّ دعوة | FR-001 | MVP |
+| ٢أ | ادعُ قريبك (`InviteSend`) | Inviter side of the personal invitation | Message tone (warm / short / for elders); editable text equals the WhatsApp preview; honest note that the real app appends the personal link; what happens next; link to the invitee's view | FR-002 | MVP (+ any node, bulk: FR-094) |
+| ٢ | المدعو (`Invite`) | Personal invitation (§8.1) | Welcome in the inviter's name and four benefits → «لنبدأ» → his name and family → father's name (3 tries, then «اطلب المراجعة» via WhatsApp) or «لست أحمد» → verified with path to the inviter → six optional questions with «تخطَّ» (birth year هـ/م, city, E.164 phone with country code, «لتزداد صلتك بأخوالك وأنسابك»: mother and wife in separate name fields with a maternal-uncle suggestion if the mother is deceased, milk siblings, iPhone notifications), each with its audience → private completion indicator → «خطوتك الأولى»: invite siblings → «تصفّح الشجرة كاملة» | FR-002, 004, 007, 009, 029 | MVP (+ Google sign-in step, D-080) |
+| ٢ب | زائر جديد (`Visitor`) | Public invitation (§8.2) | Family and tribe → separate name fields with «أضف جدّاً أعلى» → «سألنا عشرة من أقرب أقاربك», progress «أكّد ١ من ٢», and the relative's question (try answering yes / don't know / not him) → verified, paused for review, or start your own tree | FR-006 | MVP (own tree; linking later deferred) |
+| ٢ج | نمِّ شجرتك (`Grow`) | Growth guidance (§8.3) | Private completion of profile and of 1st/2nd/3rd-degree invitations; a pending confirmation; ten suggestion types (invite, complete a branch, ask an elder, alive or deceased, browse the whole tree, وفاء, city, milk and spouse, new baby, share in the family group) each with its action and «لا تقترح هذا مجدداً» + undo; weekly «جديد شجرتك»; the rules | FR-009 | MVP (weekly digest deferred) |
+| ٣ | الرئيسية (`Circle`) | Twitter-like timeline | Six tabs; scope (degree/family/tribe/women); like and save keyed per post; silah suggestion cards without social actions; bell with count | FR-030/044 | Changed: text feed; no «من أصل اليوم؟», no silah tab |
+| ٤ | التنبيهات (`Notifications`) | Few, actionable notifications | Filters; confirm or decline a milk-kinship claim; RSVP; links to brief, conflict, elder question | FR-035 | MVP (no RSVP or reminders) |
+| ٥ | الخبر (`News`) | One news item and its congratulations | Quick replies; type and send (disabled when empty); "why here, not WhatsApp" | FR-033 | MVP |
+| ٦ | صفحة القريب (`Person`) | Relative's page | Call / WhatsApp / visit → log; brief entry; reminder frequency → next date; relationship memory | FR-040 | Changed: call, WhatsApp, private notes; no log, brief or reminders |
+| ٦أ | قبل أن تصله (`Brief`) | Visit/call brief | Visit/call toggle; ask-about checklist; household (daughters' names hidden); share without health notes; log after | FR-042 | Deferred |
+| ٧ | بعد التواصل (`ContactNote`) | Log a contact (bottom sheet) | Kind; private note; "remind me to ask"; publish good news after permission | FR-041 | Deferred |
+| ٨ | نشر جديد (`NewNews`) | Publish tweet / news / event | Type; subject; audience with reach count; consent checkbox; edited text shared to WhatsApp; group preview | FR-031/032/034 | Changed: no images; event = occasion post (FR-097) |
+| ٩ | خطوة نحو الوصل (`Reconnect`) | Reconnect gently | Message templates → WhatsApp; call → log; visit with brother → WhatsApp to him; mediator; stop suggesting + undo | FR-043 | Deferred |
+| ١٠ | الشجرة (`Tree`) | One-person focus view on phones (D-068); full drawn tree on tablets and computers | Nasab line; grandfather; father among his siblings; the person (relation, marker, counts, mother and wife links to their families, «الطريق إليه»); siblings strip; children list; bar رجوع · إليّ · ابحث; «النساء» switch; markers and legend (D-065); + add; invite; «ما الذي ينقص فرعك؟» | FR-012, 028 | MVP (D-068) |
+| ١١ | إضافة قريب (`AddPerson`) | Add and invite | Relation grid; milk toggle (not for spouses); typed name → full name, preview and invitation; living/deceased | FR-013 | MVP |
+| ١٢ | العائلة والقبيلة (`Clan`) | Knowledge page | Family/tribe tabs; statistics (labelled illustrative); cities; lineage with source badges; lineage card link | FR-020/021 | MVP (FR-020/021) |
+| ١٢أ | بطاقة نسبك (`LineageCard`) | Shareable lineage | To grandfather / 5 generations / founder; fakhdh & tribe toggle; disputed link (founder only) blocks sharing; copy with failure message | FR-024 | MVP (D-075) |
+| ١٣ | سجل التعديلات (`EditLog`) | Governance | Log with reasons and restore; sources; review: conflict needs a reason; suggestion ask/reject | FR-022/023 | Deferred (user-facing) |
+| ١٤ | شجرة القبيلة (`TribeTree`) | Tribe → fukhudh → families | Expand/collapse; search with no-results; only own family is a link | FR-021 | MVP |
+| ١٥ | صفحة متوفى (`Wafa`) | Honour the deceased | «محاسن موتاكم» entries with author; write (disabled when empty); "his loved ones" | FR-013 | MVP (text only, FR-098) |
+| ١٦ | روزنامة الصلة (`Eid`) | Umm al-Qura calendar | Hijri/Gregorian; Jumada II ↔ Rajab 1448; day selection; RSVP | FR-050 | Deferred |
+| ١٧ | كبار العائلة (`Elders`) | Elders and visit rota | Age filter; rota volunteer/cancel; weekly question → WhatsApp; simple-mode preview | FR-051–053 | Changed: list only; rota and weekly question deferred |
+| ١٨ | الوضع الميسّر (`SimpleMode`) | Elder UI | Four large actions; call screen; record screen | FR-054 | Deferred |
+| ١٩ | أقاربي في مدينة (`Travel`) | Travel / around me | City search (Homs, Jeddah, Buraydah) with no-results; around-me opt-in | FR-055/056 | Deferred |
+| ٢٠ | الإحسان (`Ihsan`) | Case board | Categories (wrap to two rows); cases; aggregated impact; request / refer | FR-060 | MVP, gated |
+| ٢١ | المساهمة (`IhsanGive`) | Contribute via fund | Sadaqa/zakat accounts; amount; name visibility; copy IBAN; attach receipt; confirm; anonymous chat | FR-061/062 | MVP, gated (donor visibility per D-072; no receipt upload) |
+| ٢٢ | طلب عون (`RequestHelp`) | Request / refer confidentially | Category; text required (≥ 10 chars); identity visibility; consent; status; withdraw with confirmation | FR-063 | MVP, gated |
+| ٢٣ | الخصوصية (`Privacy`) | Privacy, equal for men and women | Woman / man example toggle; lineage-always-visible note; profile audience (4 options for a woman, 3 for a man); per-type audiences (photos and news, messaging, phone, city, birth year); mahram link (women only); silent block with undo; elder account, simple mode, lock screen, weekly reminder, quiet hours | FR-070, 074, 076, 077 | Changed: no simple mode, elder account, weekly reminder or quiet hours |
+| ٢٣أ | محارمي (`Mahram`) | Mahram guidance | Mahram / non-mahram tabs with reason and path; confirm milk kinship; «صحّح»; apply to privacy | FR-072 | Deferred (screen) |
+| — | `Avatar` | Illustrative avatar component | kinds: man, shemagh, elder, youth, boy, woman, girl, grandma, sepia | D-014 | Prototype only |
+| new | استيراد ملف GEDCOM (no prototype yet) | Branch or founding import (§8.4) | Choose file → preview (counts, problems, unsupported data, possible duplicates) → anchor and duplicate decisions → confirm → result → undo | FR-093, 016 | MVP |
+| new | الإبلاغ والإشراف (no prototype yet) | Report content; family moderator's queue | «أبلغ» on posts, comments, knowledge text and memories; moderator hides or restores with a reason; escalate to the super admin | FR-025, 095 | MVP |
+| new | ملاحظاتك (no prototype yet) | Feedback and problem report; data-rights requests | Text, optional screenshot, category «طلب يتعلق ببياناتي» | FR-075, 096 | MVP |
 
 ## 3. Visual language
 
@@ -146,7 +179,7 @@ The prototype has no broken links. Every screen is reachable from الترحيب
 | **Amiri** (400/700) | Verses, hadith, knowledge-page headings, the lineage card |
 | **Reem Kufi** (500/700) | The قُربى wordmark only |
 
-Minimum sizes are 12 px for body text, 11 px for metadata and 14 px for primary actions. Simple mode uses 20 px or more.
+Minimum sizes are 12 px for body text, 11 px for metadata and 14 px for primary actions. (Simple mode, 20 px or more, is deferred.)
 
 ### 3.3 Shape and spacing
 - Cards use a 18 px radius and buttons a 12–14 px radius.
@@ -166,7 +199,7 @@ Minimum sizes are 12 px for body text, 11 px for metadata and 14 px for primary 
 
 | Component | Rules |
 |---|---|
-| Bottom nav | Five items. Active item in teal with `aria-current`. The + item is a filled square. |
+| Bottom nav | Three items in MVP v3 (four when Ihsan is enabled). Active item in teal with `aria-current`. The + item is a filled square. |
 | Segmented control | `aria-pressed` or `role=tab` with `aria-selected`. Selected item on a card-coloured pill. |
 | Chip | Minimum height 36 px. Wraps to new rows; **never clip chips off-screen**. |
 | Switch | `role=switch`, `aria-checked`, 48×28 px or larger, label next to it. |
@@ -182,7 +215,7 @@ Minimum sizes are 12 px for body text, 11 px for metadata and 14 px for primary 
 
 1. **Arabic, warm, short.** Address the user in the second person. Use Arabic-Indic digits.
 2. **Honest.** Describe only what works. No "drag to pan" unless it pans. No "listen" without audio (D-027).
-3. **No blame, no counting.** Nothing like "you haven't visited in 90 days, shame". Say "لم تسجّل تواصلاً معها منذ مدة".
+3. **No blame, no counting.** Nothing like "you haven't visited in 90 days, shame". The app never claims that someone called or visited (D-081).
 4. **Discretion.** Never show who requested help. Show each person's data only as their privacy settings allow.
 5. **Religious text.** Quote verses and hadith exactly, with their reference (سورة النساء: ١، متفق عليه، رواه البخاري).
 6. **Illustrative data.** Label sample statistics as "أرقام توضيحية" (D-033).
@@ -195,7 +228,7 @@ Minimum sizes are 12 px for body text, 11 px for metadata and 14 px for primary 
 - [ ] Icon-only buttons have `aria-label`.
 - [ ] Content fits the frame: no clipping at the bottom, no horizontal overflow (`npm run test:layout`).
 - [ ] RTL order is correct and the back chevron points right.
-- [ ] Simple-mode equivalent exists for core elder actions.
+- [ ] Core flows pass the elder check: large targets, plain words, few steps (simple mode itself is deferred).
 
 ## 7. Screen gallery
 
@@ -219,11 +252,12 @@ The inviter picks a person in the tree (or adds one) and taps «ادعُه». Wh
 |---|---|---|---|
 | 1 | الترحيب بالدعوة | «أهلًا **{اسم المدعو}**. دعاك **{اسم الداعي}** إلى قُربى حرصًا منه على دوام الصلة بينكم.» Three short benefits with icons: أخبار العائلة في مكان واحد · من تصل اليوم وكيف · شجرتك من جهة أبيك وأمك. Button «لنبدأ». | Inviter's avatar if he shares his photo with verified relatives. No login yet. |
 | 2 | هذا أنت؟ | «**{الاسم}** من عائلة **{العائلة}**». One field: «اكتب اسم والدك للتحقق». Buttons «تحقّق» · «لست أنا». | Name matching is normalised (أ/ا، ة/ه، «عبد ال»). |
-| 3a | تم التحقق | «تم التحقق بنجاح. مرحبًا بك في شجرة {العائلة}.» The tree opens on his position with his path to the inviter highlighted. | The inviter gets an inbox note «انضم {الاسم}». |
+| 3a | تم التحقق | «تم التحقق بنجاح. مرحبًا بك في شجرة {العائلة}.» | The inviter gets an inbox note «انضم {الاسم}». Built (steps 1–3, PR #16). |
+| 3d | احفظ دخولك | «احفظ دخولك بحساب Google لتفتح قُربى من أي جهاز.» Button «المتابعة مع Google». Inside WhatsApp's in-app browser, if Google refuses: «افتح في المتصفح» with the steps. | Required before onboarding ends (D-080). Signing in never changes his verification. |
 | 3b | لم يتطابق | «الاسم لا يطابق ما في الشجرة.» Retry (up to 3), then «اطلب من {الداعي} مراجعة بياناتك» (WhatsApp link). | Never reveals the stored father's name. |
 | 3c | لست أنا | «شكرًا، أبلغنا {الداعي} بلطف.» Offers the public journey (8.2). | Stores nothing about him. |
 | 4 | أكمل بياناتك | One question per card, each with «تخطَّ»: سنة ميلادك (هـ أو م) · مدينتك · رقم جوالك · «لتزداد صلتك بأخوالك وأنسابك»: والدتك وزوجتك (separate name fields; if the mother is deceased: «أضف أحد أخوالك أو ابدأ شجرة أخوالك») · إخوتك من الرضاع · التنبيهات على الآيفون. Each card shows its audience and lets him change it. | Defaults per D-046 and D-059. Wording per D-064: never «أعطنا بيانات زوجتك». |
-| 5 | الخطوة الأولى | **Private completion indicator** («اكتمال ملفك ٪»، «لا يراه غيرك»): his own data, then invitations of the 1st, 2nd and 3rd degree (counted when they join). Unregistered close relatives with «ادعُه». Then: «نقترح عليك تصفح الشجرة كاملة: أضف من تراه مفقوداً، وغيّر حالة من تعرف وفاته، وادعُ من لم يسجّل». | D-063, D-064. The start of the growth loop (8.3). |
+| 5 | الخطوة الأولى (then the tree opens on his position with «الطريق إليه» to the inviter) | **Private completion indicator** («اكتمال ملفك ٪»، «لا يراه غيرك»): his own data, then invitations of the 1st, 2nd and 3rd degree (counted when they join). Unregistered close relatives with «ادعُه». Then: «نقترح عليك تصفح الشجرة كاملة: أضف من تراه مفقوداً، وغيّر حالة من تعرف وفاته، وادعُ من لم يسجّل». | D-063, D-064. The start of the growth loop (8.3). |
 
 ### 8.2 Public invitation: a friend or visitor (FR-006)
 
@@ -232,7 +266,7 @@ The inviter picks a person in the tree (or adds one) and taps «ادعُه». Wh
 | 1 | «أنشئ عائلتك»: he types the family and the tribe (optional fakhdh). |
 | 2 | If a matching family exists: «قد تكون عائلة **{العائلة}** موجودة في قُربى. اكتب اسمك لنبحث عن مكانك.» **Separate fields** (D-061): الاسم الأول · اسم الأب · اسم الجد · «أضف جدّاً أعلى» · العائلة (prefilled). |
 | 3 | **Match found:** «وجدنا مكانًا محتملًا لك. سنسأل بعض أقاربك إن كانوا يعرفونك.» Qurba sends up to **ten** verified relatives closest to that position an inbox request: «هل تعرف **محمد بن عبدالله بن سعد**؟ يقول إنه ابن عبدالله.» with «نعم، أعرفه» · «لا أعرفه» · «ليس هو». **Two "نعم" verify him.** One «ليس هو» pauses the claim for the super admin. He sees only progress («أكّد ١ من ٢»), never who was asked. |
-| 4 | **No match, or not yet verified:** «ابدأ شجرتك الآن، ويمكن ربطها بشجرة العائلة لاحقًا عندما تنمو الشجرتان.» He builds his own tree; when it later overlaps an existing one, both sides get a «قد تكونان من شجرة واحدة» link proposal (FR-015, reversible). |
+| 4 | **No match, or not yet verified:** «ابدأ شجرتك الآن.» He builds his own tree, and can import a GEDCOM file into it (§8.4). Linking it to another family's tree later is **deferred** (FR-015, D-071); a claim on an existing record is «هذا أنا» (FR-008). |
 
 While waiting, he can already use his own tree and invite his own relatives. Nothing from the matched family's private data is shown until he is verified.
 
@@ -244,7 +278,7 @@ The goal is that every member, every week, does one small thing that makes the t
 
 | Place | Form |
 |---|---|
-| Home, below «من أصل اليوم؟» | One «شجرتك» card per day at most, dismissible, «لا تقترح هذا مجددًا» |
+| Home, at the top of the news feed | One «شجرتك» card per day at most, dismissible, «لا تقترح هذا مجددًا» |
 | Tree | Markers for registered / not yet joined / deceased with a legend (D-065); soft dashed «＋» placeholders where the graph shows a gap; a «ما الذي ينقص فرعك؟» link |
 | Person page | A short «ساعدنا نعرفه أكثر» row for missing facts (city, alive or deceased, spouse) |
 | After an action | The natural next step: after adding a person → «ادعُه الآن»; after someone joins → tell the inviter and suggest «رحّب به»; after birth or marriage news → «أضف المولود / الزوجة إلى الشجرة» |
@@ -258,16 +292,29 @@ The goal is that every member, every week, does one small thing that makes the t
 | Grandparent with missing children or names | «كبار العائلة يعرفون ما لا نعرفه. اسأل عمّك عن أسماء إخوة جدك.» | Generates a WhatsApp question to a chosen elder; the answer is typed in later by anyone |
 | Very old person (birth year, or the generation estimate, > 95 years ago) not marked deceased | «هل ما زال {الاسم} حيًّا؟» | Quick confirm: حيّ / متوفى / لا أعرف (sensitive edit rules apply, FR-026) |
 | Deceased person with no «محاسن موتاكم» | «اذكر شيئًا تتذكره من محاسن {الاسم}.» | Opens the وفاء page writer |
-| Missing city for a close relative | «ساعد أقاربك في السفر: أين يسكن {الاسم}؟» | Ask him by WhatsApp; he enters it himself (it then follows his city setting) |
+| Missing city for a close relative | «أين يسكن {الاسم}؟ اسأله ليضيف مدينته.» | Ask him by WhatsApp; he enters it himself (it then follows his city setting) |
 | User without spouse or milk relations recorded | «هل لك إخوة من الرضاع؟ أضفهم لتظهر صلتهم في شجرتك.» (asked once) | Add relative with the milk toggle |
 | A verification request waiting for the user | «{الاسم} ينتظر تأكيدك أنه ابن {الأب}.» | Confirm in place |
 | A new member joined through the user | «انضم {الاسم} بدعوتك. شكرًا لك على الصلة.» | Open his page |
 
 **Shareable invitations into family WhatsApp groups.** «شارك شجرة العائلة»: a WhatsApp text with the family name, the number of names already in the tree and a **public invitation link** («شجرة آل {العائلة} في قُربى فيها {عدد} اسمًا. ابحث عن اسمك وأكمل فرعك.»). It contains no personal data.
 
-**Weekly «جديد شجرتك».** Part of the single weekly reminder (FR-074): who joined, names added in your branch, verifications waiting for you. Nothing comparative.
+**Weekly «جديد شجرتك».** *Deferred in MVP v3* (digests are deferred); joins and waiting verifications arrive as inbox items.
 
-**Internal measurement only** (never shown to users): invitations sent and accepted, verified members, persons added per week, and the share of suggestions acted on. Used to improve the catalogue.
+**Internal measurement only** (never shown to users): invitations sent and accepted, verified members, persons added per week, the share of suggestions acted on, and taps on «اتصل» and «واتساب» (D-081). Aggregate only.
+
+### 8.4 Importing a GEDCOM file (FR-093, D-077, D-079)
+
+The rules are in [GEDCOM-IMPORT.md](../product/GEDCOM-IMPORT.md). Entry: the tree's «⋯» → «استيراد ملف GEDCOM»; for a new family, from «ابدأ شجرتك».
+
+| Step | What the member sees |
+|---|---|
+| 1 | «استورد شجرتك من ملف GEDCOM (‎.ged‎).» What is imported (names, parents from both sides, marriages, births and deaths, sources) and what is not (phones, addresses, notes, pictures). «اختر الملف». |
+| 2 | «نقرأ الملف ونفحصه، ولن يُضاف شيء قبل موافقتك.» Progress. For a Windows-1256 file: «هل تقرأ هذه الأسماء صحيحة؟» with a sample and نعم / لا. |
+| 3 | Preview: counts (أشخاص، عائلات، أجيال، روابط من جهة الأم…), problems with plain explanations, what will be skipped, possible duplicates. |
+| 4 | «من أنت في هذا الملف؟» (or «من يربط هذا الملف بشجرتنا؟»): choose the anchor. For each possible duplicate: «شخص جديد» (default) or «هو نفسه»; a note that «هو نفسه» needs a relative's confirmation. No «ادمج الكل». |
+| 5 | «استورد» with the totals repeated. On failure: «لم يُستورد شيء، والشجرة كما كانت.» |
+| 6 | Result: added, waiting for confirmation, skipped. «تراجع عن هذا الاستيراد» with what it will undo. |
 
 ## 9. Privacy settings (D-046, D-047)
 
@@ -282,6 +329,8 @@ One screen, «خصوصيتي», the same for men and women:
 | مدينتي | the same options | جميع أقاربي الموثقين (D-059) |
 | المحظورون | list with «إلغاء الحظر» | — |
 
+Not in MVP v3 on this screen: simple mode, elder account, weekly reminder, quiet hours, «view as» preview (deferred). A row «طلب يتعلق ببياناتي» opens the data-rights request (FR-075).
+
 A note under the first setting: «اسمك وموضعك في شجرة النسب يظهران لأقاربك الموثقين دائمًا، فالشجرة لا تنقطع.» Each option shows a live count («يراه الآن ٢٣٤ قريبًا»). «حظر» lives on every person page under «⋯»: «لن يُبلَّغ، ولن يرى ملفك أو أخبارك، وتبقى صلة النسب في الشجرة كما هي.»
 
 ## 10. Where the prototype predates the final decisions
@@ -292,32 +341,24 @@ The prototype stays the UX reference for layout, tone and interaction. In the pl
 
 | Screen | Prototype v24 shows | Decision now |
 |---|---|---|
-| `Mahram` | Applying the list to "mahrams and women only" | Definition approved (D-060), women only; guidance screen is P2 |
+| `Mahram` | Applying the list to "mahrams and women only" | Definition approved (D-060, D-078), women only; the guidance screen is deferred |
 | `Circle` | Scope option «محارمي والنساء فقط» labelled «خيار للمستخدمات» | The «المحارم والنساء» audience exists only for women (D-060); default all verified relatives |
 | `Brief` | Household line mentions «وبنتان» | Household shows only what each person shares with the viewer (D-046) |
 | `Clan`, `TribeTree`, `EditLog`, `Mahram` | Editors and «صاحب الشجرة» approving | Everyone edits; sensitive edits confirmed by relatives (D-043, FR-026) |
-| Bottom bar | Ihsan tab | Hidden in the MVP (D-039) |
-| `Circle` | «من تصل اليوم» suggestions inside the timeline | «من أصل اليوم؟» prominent at the top (D-038) |
+| Bottom bar | Five items with الروزنامة and الإحسان | Three items; الإحسان only after its legal gate (MVP v3, §1.1) |
+| `Circle` | «من تصل اليوم» suggestions inside the timeline | Removed in MVP v3 (D-076) |
 | `Tree` | Zoomable tree with ± and ▲/▼ | One-person focus view on phones (D-068); reference: the trial artifact «شجرة قُربى للجوال» and `spikes/tree-render/focus/` |
 
 
----
+| `Person`, `Brief`, `ContactNote`, `Reconnect`, `Eid`, `SimpleMode`, `Travel`, `EditLog` | Contact log, reminders, brief, calendar, simple mode, travel, user-facing edit log | Deferred in MVP v3 (§2 column «MVP v3.0»); the next prototype round hides them |
+| `IhsanGive` | Three name-visibility levels incl. fully anonymous; receipt upload | D-072 levels (public / beneficiary only / treasurer only; officers always see); no receipt upload |
+| `NewNews` | Images and an «event» type | Text only; occasion = dated, located post without RSVP (D-074) |
+| `Invite` | Passkey offer at the end | Google sign-in step (D-080) |
 
-## 11. MVP v3.0 navigation and screen delta (2026-11-12)
+## 11. MVP v3.0 summary for designers
 
-The v2.1 navigation inventory and prototype gallery above are **historical for the v3 release** where they conflict with [the owner-approved scope](../product/MVP-V3-SCOPE.md). Implement only functional controls for included features (D-027).
-
-- Home: family news text feed, comments/reactions, WhatsApp share, audience picker. Remove 'من أصل اليوم؟' and contact logging/brief/reminder controls.
-- Primary navigation: home, tree, publish, Ihsan (only after licensing gate). Remove calendar tab; do not expose Ihsan financial actions until compliance clearance. Family/tribe and elder/deceased pages via contextual navigation.
-- Events: dated/location post, no RSVP, invitation or separate calendar screens.
-- Onboarding: Google login, WhatsApp invite with father name, public claim, 'هذا أنا', bulk invitations and optional profile completion. No passkey screen.
-- Profile: private relationship notes and call/WhatsApp; no photo album, advanced bio or account delegation. Phone/city default to verified relatives with editable audience. Do not hide lawful account-rights request route merely because export/delete self-service screens are deferred.
-- Family moderator: reports and content removal, not mandatory pre-approval or general edit monopoly.
-- Elders: list; deceased: attributed text virtues/memories. No separate simple-mode/voice archive.
-- Ihsan: confidential case, consent-based referral, discreet messaging, external licensed-fund contribution and treasurer screens, with nonfunctional actions hidden until clearance.
-- Preserve D-068 mobile one-person tree focus and full tree for larger devices; update prototype/screenshots in a separate reviewed design change.
-
-
-### MVP v3.0 amendment: GEDCOM import (D-077)
-
-Add an **Import GEDCOM (.ged)** action in the tree import journey: choose file → parse/validate → preview people/families/maternal links, duplicates and unsupported records → confirm import → results/errors and rollback path. Do not auto-merge duplicate names or independent trees. GEDCOM export stays absent from MVP.
+- Only included features get controls; deferred features have no buttons or teasers (D-027, NFR-030).
+- Home is the family news feed; the tree is the second tab; publish is the third; Ihsan appears only after its legal gate.
+- The family moderator acts on reports; he never pre-approves posts or ordinary tree edits (D-070).
+- Lineage cards come only from confirmed links (D-075); a blocked card says why.
+- The next prototype round updates the screens in §10 and adds the three new screens of §2, keeping `prototype/project/` identical to the published Design artifact.

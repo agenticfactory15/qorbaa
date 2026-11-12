@@ -1,5 +1,5 @@
 # قُربى — MVP v3.0: Owner-approved implementation scope
-Date: 2026-11-12 · Status: Approved product scope; implementation/legal gates remain · Supersedes v2.1 MVP phase assignments.
+Date: 2026-11-12 · Status: Approved product scope (D-069 to D-077; engineering details D-078 to D-081); implementation/legal gates remain · Supersedes v2.1 MVP phase assignments.
 
 ## Authority and interpretation
 This document records the owner's eight-group review and six final conflict resolutions. It supersedes the *MVP inclusion/exclusion* in SPEC.md §10, prior phase labels, and earlier product choices where inconsistent. Existing security, correctness, privacy, accessibility, import safeguards and architecture validation gates remain. Never silently renumber FR IDs. A feature marked deferred is not a nonfunctional UI control. Source-of-truth decision log retains earlier entries for history.
@@ -14,7 +14,7 @@ DEFER: full independent-tree merging/linking; distant kinship titles; user-facin
 
 ## 2. Onboarding, invitations and tree growth — INCLUDE
 - Personal single-use expiring WhatsApp invitation plus father's name for family-trust verification; welcome identifying inviter; public create/join journey with verification by close relatives.
-- Google account login and secure device change/recovery, without mandatory paid SMS or optional passkey in MVP. Login authentication is not lineage verification.
+- Google account login and secure device change/recovery, without mandatory paid SMS or optional passkey in MVP. Login authentication is not lineage verification. How the personal link, Google sign-in and recovery fit together: D-080, ADR-0021.
 - 'هذا أنا' claim for existing record; invite from any tree node; bulk invitations; suggested unjoined relatives; private tree-completion indicator; optional profile completion and first-use journey.
 DEFER: shared-family/tree discovery, invitation-status dashboard, passkey.
 Acceptance: no private access before verification; duplicate/expired links rejected; bulk invites respect consent and rate limits; claims cannot auto-merge independent trees.
@@ -22,7 +22,7 @@ Acceptance: no private access before verification; duplicate/expired links rejec
 ## 3. Profiles and privacy — INCLUDE
 - Name and lineage/path; basic person fields; spouse, children, mother and maternal relatives; call/WhatsApp actions; recent news/events; search by name/city respecting permissions.
 - Basic lineage visible to all verified relatives without degree cap; separately configurable audience for each type of personal data; phone and city default visible to verified relatives, user-adjustable (D-059).
-- Women-only 'mahrams and women' audience using owner-approved mahram rules and confirmed links; silent blocking; edit own profile; add/correct relatives with safeguards; correction/objection; minimal unregistered living-person records; deceased person page.
+- Women-only 'mahrams and women' audience using owner-approved mahram rules (D-060, D-078) and confirmed links; silent blocking; edit own profile; add/correct relatives with safeguards; correction/objection; minimal unregistered living-person records; deceased person page.
 DEFER: extended biography, personal/family photo albums, 'view as others' preview, user-facing account export/delete workflow, elder-account delegation.
 NON-NEGOTIABLE: fulfill legally required data-subject rights through an operational process even without a self-service screen. Do not expose unregistered persons' contact details.
 
@@ -75,8 +75,8 @@ All access decisions enforced server-side including search, caching and notifica
 Home: news feed; tree; publish; Ihsan (when legally ready); profile and family knowledge from contextual navigation. No calendar tab, no 'من أصل اليوم؟' banner, no visit-log/brief controls. Existing prototype is historical reference, not a representation of v3.0 until revised.
 
 ## Traceability
-This scope supersedes SPEC v2.1 §10 and its phase labels wherever inconsistent, including FR-040–042 contact/reminder/brief, FR-050 calendar, FR-020/021/024 knowledge, FR-051 elders, FR-060–065 Ihsan, and D-038/D-039 MVP assumptions. IDs remain unchanged; revise per-FR phase and acceptance tables in follow-on implementation documentation without erasing old decisions. Functional selections: 8 groups, 74 of 140 reviewed options; grouped options may overlap the same technical capability.
+This scope supersedes SPEC v2.1 §10 and its phase labels wherever inconsistent, including FR-040–042 contact/reminder/brief, FR-050 calendar, FR-020/021/024 knowledge, FR-051 elders, FR-060–065 Ihsan, and D-038/D-039 MVP assumptions. IDs remain unchanged. The per-FR phase and acceptance tables in SPEC v3.0 (§5 and §11) now follow this document; new IDs FR-093 to FR-100 cover GEDCOM import, invitations from any node and in bulk, the family moderator, feedback, occasion posts, the deceased page, permission-filtered search and notification preferences. Functional selections: 8 groups, 74 of 140 reviewed options; grouped options may overlap the same technical capability.
 
 ## Owner amendment — GEDCOM import included in MVP (2026-11-12)
 
-**INCLUDE: GEDCOM import (.ged)** as an additional structured tree-import pathway, alongside legacy father-tree import. Support an explicitly documented subset of GEDCOM versions/tags, preserving source IDs and parent-child/spouse family links, including maternal branches. Provide a dry-run preview showing counts, unsupported fields, malformed records, conflicts and potential duplicates. Never auto-merge similarly named people or independent trees. Commit atomically after user confirmation with rollback on failure; keep import batch/provenance for traceability. Protect living-person data and enforce verified-family permissions. Provide acceptance fixtures for valid, malformed, duplicate, Arabic Unicode, missing-parent and multi-generation GEDCOM samples. **GEDCOM export remains deferred**; import is not an implicit export commitment. Existing v3 import requirements are extended, not replaced.
+**INCLUDE: GEDCOM import (.ged)** as an additional structured tree-import pathway, alongside legacy father-tree import. Support an explicitly documented subset of GEDCOM versions/tags, preserving source IDs and parent-child/spouse family links, including maternal branches. Provide a dry-run preview showing counts, unsupported fields, malformed records, conflicts and potential duplicates. Never auto-merge similarly named people or independent trees. Commit atomically after user confirmation with rollback on failure; keep import batch/provenance for traceability. Protect living-person data and enforce verified-family permissions. Provide acceptance fixtures for valid, malformed, duplicate, Arabic Unicode, missing-parent and multi-generation GEDCOM samples. **GEDCOM export remains deferred**; import is not an implicit export commitment. Existing v3 import requirements are extended, not replaced. Supported versions, encodings, tags, journey, privacy rules and fixtures: [GEDCOM-IMPORT.md](GEDCOM-IMPORT.md) (D-079).
