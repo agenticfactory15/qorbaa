@@ -9,7 +9,11 @@
     "db:stop": "bash db.sh stop",
     "load": "node load.mjs",
     "bench": "node bench.mjs",
-    "invalidation": "node invalidation.mjs"
+    "invalidation": "node invalidation.mjs",
+    "test": "node reference/run.mjs"
   },
-  "dependencies": { "pg": "8.16.0", "@qurba/synth-tree": "workspace:*" }
+  "dependencies": {
+    "pg": "8.16.0",
+    "@qurba/synth-tree": "workspace:*"
+  }
 }
