@@ -227,3 +227,8 @@ The real implementation is table-driven and covered by the policy test matrix (`
 ## MVP v3.0 model delta (2026-11-12)
 
 Release scope is governed by `docs/product/MVP-V3-SCOPE.md` and D-069–076. Before implementation, reconcile the existing schema with: family-scoped content moderator (not tree editor gate), aid case with consent/withdrawal and confidentiality, case-status transitions, confidential helper/case-owner communication, licensed family-fund identity, external contribution reference and donor audience settings, treasurer audit records, and text occasion post with date/place but no RSVP. Preserve global person graph, maternal/in-law/milk edges, status/source, reversible sensitive edits, verified-link permissions and women-only mahram audience. Do not add in-app fund custody, public aid identity, cross-tree automatic merge or a contact-log/reminder model as an MVP dependency. Exact table/field migrations require engineering review and data-policy tests; this note is a scope constraint, not a claim that migrations exist.
+
+
+### MVP v3.0 amendment: GEDCOM import (D-077)
+
+Model GEDCOM import batches and source cross-references (INDI/FAM), provenance, candidate matches and recoverable/atomic writes; map child/parent and spouse links without assuming paternal-only trees. Preserve source encoding/Unicode handling, avoid automatic merging and protect living-person fields. The exact supported GEDCOM versions/tags must be recorded in the implementation spec.
