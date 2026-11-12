@@ -10,8 +10,9 @@ The test commands are listed in `AGENTS.md` §5. This file explains what each su
 | Links | `audit.py` | No broken links, dead buttons or unlisted screens. | Static analysis. Flags "unreachable" for screens reached only via data links (Reconnect). |
 | Layout | `overflow.js` | Content fits each screen's fixed height (no clipped bottom). | Checks the initial state only. |
 | Clicks | `clicktest.js` | Real Playwright clicks on every link, button and input. Second-level controls revealed by a click are clicked too. | Uses the simplified renderer `runtime_live.js`. |
-| Journeys | `scenarios.js` | 45 end-to-end user journeys: typing, clicking, checking what the user sees, and checking links. | Simplified renderer. |
+| Journeys | `scenarios.js` | 51 end-to-end user journeys: typing, clicking, checking what the user sees, and checking links. | Simplified renderer. |
 | Accessibility | `a11y.js` | axe-core 4.10.2, WCAG 2.1 A/AA. Touch targets under 24 px. Text under 12 px. | Automated checks only; no screen-reader session. |
+| GED check tool | `gedcheck.js` | `tools/gedcom-check` on a synthetic file: counts shown, errors found, no names shown, no network requests, pseudonymised copy hides names and keeps structure. | Synthetic fixture only. |
 | Real runtime | `realtest.js` | Boot, layout, clicks and journeys on the **actual Design runtime** (`dc-runtime.js`) with real fonts. | Needs the runtime file (below). |
 
 ### Running the real-runtime suite
@@ -20,17 +21,17 @@ The test commands are listed in `AGENTS.md` §5. This file explains what each su
 3. Copy the fontsource folders into `<folder>/fonts/`, then serve the folder with `python3 -m http.server 8765`.
 4. Run `node realtest.js <folder> all`. You can also pass `boot`, `click` or `journeys`; after `click` you may list screen files to limit the run.
 
-## 2. Latest results (prototype v25, 2026-11-12)
+## 2. Latest results (prototype v27, 2026-11-12)
 
 | Suite | Result |
 |---|---|
 | Logic | 30/30 files |
 | Links | 0 broken, 0 dead, 0 unlisted |
 | Layout | No overflow |
-| Journeys, simplified renderer | 45/45, 0 page errors (15 new: invitation, visitor, growth, entry links) |
-| Journeys, real runtime | 45/45 |
+| Journeys, simplified renderer | 51/51, 0 page errors |
+| Journeys, real runtime | 51/51 |
 | Real runtime boot and layout | 29/29 screens, no errors, no clipping, no side overflow |
-| Real runtime clicks (changed and new screens) | 124 controls, 0 flagged |
+| Real runtime clicks (changed screens) | 76 controls, 0 flagged |
 | Accessibility | 0 axe violations on all screens |
 
 ## 3. Not verifiable here (state this in every report)

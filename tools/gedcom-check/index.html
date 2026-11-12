@@ -1,0 +1,290 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>فحص ملف الشجرة · قُربى</title>
+<style>
+  :root { --teal: #1C5953; --gold: #7A5A1E; --ink: #1E2622; --muted: #5C6661; --paper: #F7F2E9; --card: #FFFCF6; --line: #E4DACA; --warn: #9A3B1F; }
+  body { margin: 0; background: var(--paper); color: var(--ink); font-family: "IBM Plex Sans Arabic", "Segoe UI", Tahoma, sans-serif; line-height: 1.7; }
+  main { max-width: 760px; margin: 0 auto; padding: 24px 16px 48px; }
+  h1 { color: var(--teal); font-size: 24px; margin: 0 0 4px; }
+  h2 { font-size: 17px; margin: 24px 0 8px; }
+  .note { background: #E1ECE8; border-radius: 14px; padding: 12px 14px; font-size: 14px; }
+  .warnbox { background: #F4EBD8; border-radius: 14px; padding: 12px 14px; font-size: 14px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 14px 16px; margin-top: 12px; }
+  label.pick { display: flex; align-items: center; justify-content: center; min-height: 56px; border: 2px dashed #C9DAD4; border-radius: 16px; background: var(--card); color: var(--teal); font-weight: 700; cursor: pointer; margin-top: 16px; }
+  input[type=file] { position: absolute; width: 1px; height: 1px; opacity: 0; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  td { padding: 7px 4px; border-top: 1px solid #F0E9DC; vertical-align: top; }
+  td:last-child { text-align: left; font-weight: 700; white-space: nowrap; }
+  tr:first-child td { border-top: 0; }
+  .bad td:last-child { color: var(--warn); }
+  .ok td:last-child { color: var(--teal); }
+  button { min-height: 46px; padding: 0 18px; border-radius: 12px; border: 0; background: var(--teal); color: #fff; font: inherit; font-weight: 700; cursor: pointer; }
+  button.secondary { background: #E1ECE8; color: var(--teal); }
+  .row { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
+  small, .muted { color: var(--muted); font-size: 13px; }
+  code { direction: ltr; unicode-bidi: isolate; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <h1>فحص ملف شجرة العائلة (GED)</h1>
+  <p class="muted">أداة من مشروع قُربى لفحص ملف GEDCOM قبل استيراده.</p>
+
+  <div class="note">
+    <b>الملف لا يغادر جهازك.</b> هذه الصفحة تقرأ الملف داخل متصفحك فقط، ولا ترسله إلى أي مكان. يمكنك فصل الإنترنت قبل اختيار الملف للتأكد.
+    التقرير يعرض <b>أعداداً فقط</b>، ولا يعرض أي اسم أو تاريخ لشخص بعينه.
+  </div>
+
+  <label class="pick" for="file">اختر ملف الشجرة (.ged)</label>
+  <input id="file" type="file" accept=".ged,.GED,text/plain">
+  <p id="status" class="muted" role="status"></p>
+
+  <section id="out" hidden>
+    <h2>ملخص الملف</h2>
+    <div class="card"><table id="t-summary"></table></div>
+
+    <h2>اكتمال البيانات</h2>
+    <div class="card"><table id="t-fields"></table></div>
+
+    <h2>العلاقات والأجيال</h2>
+    <div class="card"><table id="t-rel"></table></div>
+
+    <h2>ملاحظات الجودة</h2>
+    <p class="muted">تُعرض أرقام السجلات فقط (مثل <code>@I12@</code>) لتراجعها في برنامجك، دون أسماء.</p>
+    <div class="card"><table id="t-quality"></table></div>
+
+    <h2>ما الذي ترسله لنا؟</h2>
+    <div class="warnbox">
+      <b>أرسل التقرير فقط</b> (زر «انسخ التقرير» أدناه). لا ترسل الملف الأصلي في المحادثة، لأن بيانات العائلة الحقيقية لا تُعطى لأدوات الذكاء الاصطناعي (قرار D-057).
+      وإن احتجنا مثالاً بنفس شكل الشجرة لاختبار المحرك، استخدم «نسخة مستعارة»: تبقي البنية والجنس وسنوات الميلاد والوفاة، وتستبدل كل اسم برمز ثابت، وتحذف الملاحظات والأماكن والصور والمصادر.
+    </div>
+    <div class="row">
+      <button id="copy" type="button">انسخ التقرير</button>
+      <button id="dl-report" type="button" class="secondary">نزّل التقرير</button>
+      <button id="dl-pseudo" type="button" class="secondary">نزّل نسخة مستعارة (.ged)</button>
+    </div>
+    <label style="display:flex;gap:8px;align-items:center;margin-top:10px;font-size:14px;"><input id="drop-years" type="checkbox"> احذف السنوات أيضاً من النسخة المستعارة</label>
+    <p id="copied" class="muted" role="status"></p>
+  </section>
+</main>
+
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const ar = n => String(n).replace(/[0-9]/g, d => '٠١٢٣٤٥٦٧٨٩'[d]);
+  const pct = (a, b) => b ? ar(Math.round(100 * a / b)) + '٪' : '—';
+  let parsed = null, reportText = '';
+
+  $('file').addEventListener('change', e => {
+    const f = e.target.files[0]; if (!f) return;
+    $('status').textContent = 'جارٍ القراءة داخل جهازك…';
+    const r = new FileReader();
+    r.onload = () => {
+      try {
+        let text = new TextDecoder('utf-8', { fatal: false }).decode(r.result);
+        if (text.charCodeAt(0) === 0xFEFF) text = text.slice(1);
+        parsed = parse(text);
+        render(analyse(parsed), f.size);
+        $('status').textContent = 'تم الفحص. لم يُرسل شيء خارج جهازك.';
+      } catch (err) { $('status').textContent = 'تعذّرت قراءة الملف: ' + err.message; }
+    };
+    r.readAsArrayBuffer(f);
+  });
+
+  // GEDCOM lines: level [@xref@] TAG [value]
+  function parse(text) {
+    const lines = text.split(/\r\n|\r|\n/);
+    const root = { tag: 'ROOT', kids: [] }, stack = [root], records = {}, order = [];
+    let bad = 0;
+    for (const raw of lines) {
+      if (!raw.trim()) continue;
+      const m = raw.match(/^\s*(\d+)\s+(@[^@]+@\s+)?([A-Za-z0-9_]+)(?:\s(.*))?$/);
+      if (!m) { bad++; continue; }
+      const lvl = +m[1], xref = m[2] ? m[2].trim() : null, tag = m[3].toUpperCase(), val = m[4] || '';
+      const node = { lvl, xref, tag, val, kids: [] };
+      while (stack.length > lvl + 1) stack.pop();
+      const parent = stack[stack.length - 1] || root;
+      if (tag === 'CONC') { parent.val += val; continue; }
+      if (tag === 'CONT') { parent.val += '\n' + val; continue; }
+      parent.kids.push(node); stack[lvl + 1] = node; stack.length = lvl + 2;
+      if (lvl === 0) { order.push(node); if (xref) records[xref] = node; }
+    }
+    return { root, records, order, badLines: bad };
+  }
+  const kid = (n, tag) => n.kids.find(k => k.tag === tag);
+  const kidsOf = (n, tag) => n.kids.filter(k => k.tag === tag);
+  function year(dateNode) {
+    if (!dateNode) return null;
+    const m = (dateNode.val || '').replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).match(/(\d{3,4})(?!.*\d{3,4})/);
+    if (!m) return null;
+    const y = +m[1];
+    const hijri = /@#DHIJRI@|هـ|AH\b/i.test(dateNode.val);
+    return { y, hijri, exact: /\d{1,2}\s+[A-Z]{3}\s+\d{3,4}/i.test(dateNode.val) || /\d{1,2}[\/.-]\d{1,2}[\/.-]\d{3,4}/.test(dateNode.val), approx: /ABT|EST|CAL|BEF|AFT|BET|FROM|نحو|تقريب/i.test(dateNode.val) };
+  }
+  const toGreg = y => y.hijri ? Math.round(y.y * 0.970229 + 621.5643) : y.y;
+
+  function analyse(p) {
+    const head = p.order.find(n => n.tag === 'HEAD');
+    const indis = p.order.filter(n => n.tag === 'INDI'), fams = p.order.filter(n => n.tag === 'FAM');
+    const A = { head: {}, n: indis.length, fams: fams.length, badLines: p.badLines };
+    if (head) {
+      const g = kid(head, 'GEDC'); A.head.version = g && kid(g, 'VERS') ? kid(g, 'VERS').val : '—';
+      A.head.charset = kid(head, 'CHAR') ? kid(head, 'CHAR').val : '—';
+      A.head.source = kid(head, 'SOUR') ? kid(head, 'SOUR').val.split(/\s/)[0] : '—';
+    }
+    let male = 0, female = 0, sexUnknown = 0, given = 0, surname = 0, arabic = 0, birth = 0, birthExact = 0, birthApprox = 0, hijri = 0, deat = 0, deatDate = 0, likelyDead = 0, photo = 0, note = 0, src = 0, plac = 0;
+    const custom = {}; const by = {};
+    const now = new Date().getFullYear();
+    for (const i of indis) {
+      const sex = kid(i, 'SEX'); if (sex && /^M/i.test(sex.val)) male++; else if (sex && /^F/i.test(sex.val)) female++; else sexUnknown++;
+      const nm = kid(i, 'NAME');
+      if (nm) {
+        const v = nm.val; const sn = (v.match(/\/([^\/]*)\//) || [])[1];
+        const gv = kid(nm, 'GIVN') ? kid(nm, 'GIVN').val : v.replace(/\/[^\/]*\//, '').trim();
+        if (gv) given++; if ((sn && sn.trim()) || kid(nm, 'SURN')) surname++;
+        if (/[؀-ۿ]/.test(v)) arabic++;
+      }
+      const b = kid(i, 'BIRT'), by1 = b ? year(kid(b, 'DATE')) : null;
+      if (by1) { birth++; if (by1.exact) birthExact++; if (by1.approx) birthApprox++; if (by1.hijri) hijri++; by[i.xref] = toGreg(by1); }
+      const d = kid(i, 'DEAT'); if (d) { deat++; if (kid(d, 'DATE')) deatDate++; }
+      if (!d && by1 && now - toGreg(by1) > 95) likelyDead++;
+      if (kid(i, 'OBJE')) photo++; if (kid(i, 'NOTE')) note++; if (kid(i, 'SOUR')) src++;
+      if ((b && kid(b, 'PLAC')) || (d && kid(d, 'PLAC')) || kid(i, 'RESI')) plac++;
+      for (const k of i.kids) if (k.tag[0] === '_') custom[k.tag] = (custom[k.tag] || 0) + 1;
+    }
+    Object.assign(A, { male, female, sexUnknown, given, surname, arabic, birth, birthExact, birthApprox, hijri, deat, deatDate, likelyDead, photo, note, src, plac, custom });
+
+    // relations
+    const parentsOf = {}, famcCount = {}; let husbOnly = 0, wifeOnly = 0, noKids = 0, kidsTotal = 0, marrDate = 0, div = 0;
+    const famHusb = {}, famWife = {};
+    for (const f of fams) {
+      const h = kid(f, 'HUSB'), w = kid(f, 'WIFE'), ch = kidsOf(f, 'CHIL');
+      famHusb[f.xref] = h && h.val; famWife[f.xref] = w && w.val;
+      if (h && !w) husbOnly++; if (w && !h) wifeOnly++; if (!ch.length) noKids++; kidsTotal += ch.length;
+      const m = kid(f, 'MARR'); if (m && kid(m, 'DATE')) marrDate++; if (kid(f, 'DIV')) div++;
+      for (const c of ch) { (parentsOf[c.val] = parentsOf[c.val] || []).push(...[h && h.val, w && w.val].filter(Boolean)); famcCount[c.val] = (famcCount[c.val] || 0) + 1; }
+    }
+    let roots = 0, isolated = 0, multiFamc = 0;
+    for (const i of indis) {
+      const hasC = !!parentsOf[i.xref], hasS = kidsOf(i, 'FAMS').length > 0 || Object.values(famHusb).includes(i.xref) || Object.values(famWife).includes(i.xref);
+      if (!hasC) roots++; if (!hasC && !hasS) isolated++; if ((famcCount[i.xref] || 0) > 1) multiFamc++;
+    }
+    // generations depth and cycles
+    const depth = {}, visiting = {}; const cycles = [];
+    const dfs = x => {
+      if (depth[x] != null) return depth[x];
+      if (visiting[x]) { if (cycles.length < 10) cycles.push(x); return 0; }
+      visiting[x] = true;
+      let d = 1; for (const p2 of (parentsOf[x] || [])) d = Math.max(d, 1 + dfs(p2));
+      visiting[x] = false; return depth[x] = d;
+    };
+    let maxGen = 0; for (const i of indis) maxGen = Math.max(maxGen, dfs(i.xref));
+    // date sanity
+    const young = [], posthumous = [];
+    for (const i of indis) {
+      const cy = by[i.xref]; if (cy == null) continue;
+      for (const p2 of (parentsOf[i.xref] || [])) {
+        const py = by[p2]; if (py != null && cy - py < 12 && young.length < 20) young.push(i.xref);
+      }
+    }
+    // duplicate given names under the same parents
+    const dup = []; const seen = {};
+    for (const f of fams) {
+      const names = {};
+      for (const c of kidsOf(f, 'CHIL')) {
+        const r = p.records[c.val]; const nm = r && kid(r, 'NAME'); if (!nm) continue;
+        const key = nm.val.replace(/\/[^\/]*\//, '').replace(/\s+/g, ' ').trim();
+        if (!key) continue;
+        if (names[key] && dup.length < 20) dup.push(f.xref); names[key] = true;
+      }
+    }
+    const missingRefs = [];
+    for (const f of fams) for (const k of f.kids) if (/^(HUSB|WIFE|CHIL)$/.test(k.tag) && !p.records[k.val] && missingRefs.length < 20) missingRefs.push(f.xref);
+    Object.assign(A, { husbOnly, wifeOnly, noKids, kidsTotal, marrDate, div, roots, isolated, multiFamc, maxGen, cycles, young, dup, missingRefs });
+    return A;
+  }
+
+  function rows(id, list) {
+    $(id).innerHTML = list.map(([t, v, cls]) => `<tr class="${cls || ''}"><td>${t}</td><td>${v}</td></tr>`).join('');
+  }
+  function ids(a) { return a.length ? `<code>${[...new Set(a)].slice(0, 8).join(' ')}</code>${a.length > 8 ? ' …' : ''}` : 'لا شيء'; }
+
+  function render(A, size) {
+    const n = A.n;
+    rows('t-summary', [
+      ['عدد الأشخاص', ar(n)], ['عدد الأسر (زواج أو والدان)', ar(A.fams)],
+      ['ذكور / إناث / غير محدد', `${ar(A.male)} / ${ar(A.female)} / ${ar(A.sexUnknown)}`, A.sexUnknown ? 'bad' : 'ok'],
+      ['إصدار GEDCOM', A.head.version || '—'], ['ترميز الحروف المعلن', A.head.charset || '—'],
+      ['البرنامج المصدِّر', A.head.source || '—'], ['حجم الملف', ar(Math.round(size / 1024)) + ' ك.ب'],
+      ['أسطر لم تُفهم', ar(A.badLines), A.badLines ? 'bad' : 'ok']
+    ]);
+    rows('t-fields', [
+      ['أسماء بالحروف العربية', pct(A.arabic, n)], ['لهم اسم أول', pct(A.given, n)], ['لهم اسم عائلة', pct(A.surname, n)],
+      ['لهم سنة ميلاد', pct(A.birth, n)], ['منها تاريخ كامل (يوم وشهر)', pct(A.birthExact, A.birth)], ['منها تقريبي (نحو، قبل، بعد)', pct(A.birthApprox, A.birth)],
+      ['منها هجري معلَن', pct(A.hijri, A.birth)],
+      ['مسجَّل متوفى', pct(A.deat, n)], ['منهم بتاريخ وفاة', pct(A.deatDate, A.deat)],
+      ['يُرجَّح أنهم متوفون (وُلدوا قبل ٩٥ سنة أو أكثر ولا وفاة مسجلة)', ar(A.likelyDead), A.likelyDead ? 'bad' : 'ok'],
+      ['لهم صور', pct(A.photo, n)], ['لهم ملاحظات', pct(A.note, n)], ['لهم مصادر', pct(A.src, n)], ['لهم أماكن', pct(A.plac, n)],
+      ['وسوم خاصة بالبرنامج', Object.keys(A.custom).length ? Object.entries(A.custom).slice(0, 8).map(([k, v]) => `<code>${k}</code> ${ar(v)}`).join('، ') : 'لا شيء']
+    ]);
+    rows('t-rel', [
+      ['أعمق سلسلة أجيال', ar(A.maxGen) + ' جيلاً'], ['أشخاص بلا والدين في الملف (رؤوس فروع)', ar(A.roots)],
+      ['أشخاص بلا أي صلة (معزولون)', ar(A.isolated), A.isolated ? 'bad' : 'ok'],
+      ['أسر بأب فقط / بأم فقط', `${ar(A.husbOnly)} / ${ar(A.wifeOnly)}`], ['أسر بلا أبناء', ar(A.noKids)],
+      ['متوسط الأبناء للأسرة', A.fams ? ar((A.kidsTotal / A.fams).toFixed(1)) : '—'],
+      ['زواجات بتاريخ', ar(A.marrDate)], ['حالات طلاق مسجلة', ar(A.div)],
+      ['أشخاص لهم أكثر من أسرة والدين (تبنٍّ أو تكرار)', ar(A.multiFamc), A.multiFamc ? 'bad' : 'ok']
+    ]);
+    rows('t-quality', [
+      ['شخص يظهر جدّاً لنفسه (حلقة)', ids(A.cycles), A.cycles.length ? 'bad' : 'ok'],
+      ['ابن وُلد قبل أن يبلغ والده ١٢ سنة', ids(A.young), A.young.length ? 'bad' : 'ok'],
+      ['أسماء أول مكررة تحت نفس الوالدين', ids(A.dup), A.dup.length ? 'bad' : 'ok'],
+      ['إحالات إلى سجلات غير موجودة', ids(A.missingRefs), A.missingRefs.length ? 'bad' : 'ok']
+    ]);
+    const plain = id => [...$(id).querySelectorAll('tr')].map(tr => [...tr.children].map(td => td.textContent).join(': ')).join('\n');
+    reportText = 'تقرير فحص ملف الشجرة (أعداد فقط، بلا أسماء)\n\n' + ['t-summary', 't-fields', 't-rel', 't-quality'].map(plain).join('\n\n');
+    $('out').hidden = false;
+  }
+
+  $('copy').addEventListener('click', async () => {
+    try { await navigator.clipboard.writeText(reportText); $('copied').textContent = '✓ نُسخ التقرير. الصقه في المحادثة.'; }
+    catch { $('copied').textContent = 'تعذّر النسخ تلقائياً. استخدم «نزّل التقرير» ثم أرسل الملف.'; }
+  });
+  const download = (name, text, type) => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); };
+  $('dl-report').addEventListener('click', () => download('qurba-ged-report.txt', reportText, 'text/plain;charset=utf-8'));
+
+  // Pseudonymised export: same structure, names replaced by stable tokens, years only, everything else dropped.
+  $('dl-pseudo').addEventListener('click', () => {
+    if (!parsed) return;
+    const dropYears = $('drop-years').checked;
+    const gMap = {}, sMap = {}; let g = 0, sN = 0;
+    const tok = (map, key, prefix) => map[key] || (map[key] = prefix + (prefix === 'اسم' ? ++g : ++sN));
+    const keep = { INDI: ['NAME', 'SEX', 'BIRT', 'DEAT', 'FAMC', 'FAMS'], FAM: ['HUSB', 'WIFE', 'CHIL', 'MARR', 'DIV'] };
+    const out = ['0 HEAD', '1 GEDC', '2 VERS 5.5.1', '2 FORM LINEAGE-LINKED', '1 CHAR UTF-8', '1 NOTE Pseudonymised copy made by the Qurba GED check tool'];
+    for (const r of parsed.order) {
+      if (!keep[r.tag]) continue;
+      out.push(`0 ${r.xref} ${r.tag}`);
+      for (const k of r.kids) {
+        if (!keep[r.tag].includes(k.tag)) continue;
+        if (k.tag === 'NAME') {
+          const sn = ((k.val.match(/\/([^\/]*)\//) || [])[1] || '').trim();
+          const gv = (kid(k, 'GIVN') ? kid(k, 'GIVN').val : k.val.replace(/\/[^\/]*\//, '')).trim().split(/\s+/)[0] || '';
+          out.push(`1 NAME ${gv ? tok(gMap, gv, 'اسم') : ''} /${sn ? tok(sMap, sn, 'عائلة') : ''}/`.replace(/\s+\//, ' /'));
+        } else if (/^(BIRT|DEAT|MARR|DIV)$/.test(k.tag)) {
+          out.push(`1 ${k.tag}`);
+          const y = year(kid(k, 'DATE'));
+          if (y && !dropYears) out.push(`2 DATE ${y.approx ? 'ABT ' : ''}${y.hijri ? '@#DHIJRI@ ' : ''}${y.y}`);
+        } else out.push(`1 ${k.tag} ${k.val}`.trim());
+      }
+    }
+    out.push('0 TRLR');
+    download('qurba-pseudonymised.ged', out.join('\n'), 'text/plain;charset=utf-8');
+  });
+})();
+</script>
+</body>
+</html>

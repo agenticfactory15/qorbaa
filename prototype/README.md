@@ -1,6 +1,6 @@
 # Reference prototype
 
-These 29 interactive screens are the **UX source of truth** (see `AGENTS.md` §0). They are the same files as version 25 of the Claude Design artifact «قُربى – تصور التطبيق».
+These 29 interactive screens are the **UX source of truth** (see `AGENTS.md` §0). They are the same files as version 27 of the Claude Design artifact «قُربى – تصور التطبيق».
 
 ## View it
 

@@ -197,7 +197,7 @@ Arabic normalisation is applied on write: ا/أ/إ/آ→ا, ى→ي, ة→ه, di
 
 ### 5.10 Import from the father's old app (FR-016, D-057)
 The old app is a **data source only**: no users, sessions or notifications are migrated.
-1. Get the **export** and store it encrypted in KSA. Checksum it.
+1. The owner has a **GEDCOM (.ged) export**. He runs `tools/gedcom-check` in his own browser: it reports counts and quality issues only, and can produce a pseudonymised copy for tests. The real file goes only to the KSA server, encrypted and checksummed, never into AI tools.
 2. **Inspect** the format and quality: persons, relations, orphans, cycles, duplicate names under the same parents, impossible dates, missing genders.
 3. **Map** to the model in a staging schema; keep `legacy_id` on every `person_record`.
 4. **Fix** issues in the mapping or with the family, never by hand in production.

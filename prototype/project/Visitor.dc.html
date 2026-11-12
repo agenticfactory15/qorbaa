@@ -17,6 +17,7 @@ a{color:#1C5953}a:hover{color:#123E3A}
 .ghost{min-height:44px;border:0;background:transparent;color:#5C6661;font:inherit;font-size:14px;cursor:pointer}
 .stp{flex:1;display:flex;flex-direction:column;align-items:center;gap:4px;font-size:11px;color:#5C6661;text-align:center}
 .inp{min-height:46px;padding:0 14px;border-radius:12px;border:1.5px solid #C9DAD4;background:#fff;font:inherit;font-size:15px;box-sizing:border-box;width:100%}
+.lb{font-size:13px;font-weight:600;color:#5C6661;margin-bottom:-6px}
 .sm{min-height:40px;padding:0 12px;border-radius:12px;font:inherit;font-size:13px;font-weight:600;cursor:pointer;flex:1}
 </style>
 </helmet>
@@ -51,8 +52,22 @@ a{color:#1C5953}a:hover{color:#123E3A}
   <sc-if value="{{atName}}" hint-placeholder-val="{{false}}">
     <section style="border-radius: 18px; padding: 14px 16px; background: #E1ECE8; font-size: 14px; line-height: 1.7;">قد تكون عائلة <b>الدخيل</b> من آل جناح من بني خالد موجودة في قُربى.</section>
     <section class="card" style="padding: 16px; display: flex; flex-direction: column; gap: 10px;">
-      <label for="nm" style="font-size: 15px; font-weight: 700;">اكتب اسمك كاملاً حتى العائلة لنبحث عن مكانك</label>
-      <input id="nm" class="inp" type="text" value="{{nm}}" onChange="{{onNm}}" placeholder="مثال: فيصل بن ناصر بن محمد الدخيل">
+      <b style="font-size: 15px;">اكتب اسمك لنبحث عن مكانك</b>
+      <label for="vg" class="lb">الاسم الأول</label>
+      <input id="vg" class="inp" type="text" value="{{vg}}" onChange="{{onVg}}" placeholder="مثال: فيصل">
+      <label for="vf" class="lb">اسم الأب</label>
+      <input id="vf" class="inp" type="text" value="{{vf}}" onChange="{{onVf}}" placeholder="مثال: ناصر">
+      <label for="vgf" class="lb">اسم الجد</label>
+      <input id="vgf" class="inp" type="text" value="{{vgf}}" onChange="{{onVgf}}" placeholder="مثال: محمد">
+      <sc-for list="{{ancs}}" as="a" hint-placeholder-count="0">
+        <label for="{{a.id}}" class="lb">{{a.label}}</label>
+        <input id="{{a.id}}" class="inp" type="text" value="{{a.v}}" onChange="{{a.on}}" placeholder="اختياري">
+      </sc-for>
+      <sc-if value="{{canAdd}}" hint-placeholder-val="{{true}}">
+        <button class="ghost" type="button" onClick="{{addAnc}}" style="color: #1C5953; font-weight: 600; text-align: start;">+ أضف جدّاً أعلى</button>
+      </sc-if>
+      <label for="vfam" class="lb">العائلة</label>
+      <input id="vfam" class="inp" type="text" value="{{fam}}" onChange="{{onFam}}" placeholder="العائلة">
       <span style="font-size: 11px; color: #5C6661;">في هذا النموذج يُطابَق أبناء عبدالله أو خالد أو ناصر بن محمد.</span>
       <sc-if value="{{hasErr}}" hint-placeholder-val="{{false}}"><span role="alert" style="font-size: 13px; color: #9A3B1F;">{{err}}</span></sc-if>
       <button class="btn" type="button" onClick="{{matchName}}" style="background: #1C5953; color: #fff;">طابِق اسمي</button>
@@ -125,33 +140,37 @@ a{color:#1C5953}a:hover{color:#123E3A}
 <script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":1240}}'>
 class Component extends DCLogic {
   constructor(p) { super(p); this.state = this.fresh(); }
-  fresh() { return { stage: 'family', fam: '', tr: '', nm: '', err: '', yes: 0, dk: 0, father: '', given: '' }; }
+  fresh() { return { stage: 'family', fam: '', tr: '', vg: '', vf: '', vgf: '', anc: [], err: '', yes: 0, dk: 0, father: '', given: '' }; }
   renderVals() {
     const s = this.state;
     const ar = n => String(n).replace(/[0-9]/g, d => '٠١٢٣٤٥٦٧٨٩'[d]);
     const norm = v => String(v).replace(/[ً-ْـ]/g, '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/عبد\s+ال/g, 'عبدال').replace(/\s+/g, ' ').trim();
     const idx = { family: 0, name: 1, own: 1, asked: 2, paused: 2, verified: 2 }[s.stage];
     const famName = s.fam.trim() || 'عائلتك';
+    const ANC = ['جد الأب', 'الجد الرابع', 'الجد الخامس', 'الجد السادس'];
     const dot = on => 'width:14px;height:14px;border-radius:50%;' + (on ? 'background:#1C5953;' : 'background:#EDE5D6;border:1px solid #C9DAD4;');
     return {
       steps: ['العائلة', 'اسمك', 'تأكيد الأقارب'].map((label, i) => ({ label, n: ar(i + 1), dot: 'width:28px;height:28px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:13px;' + (i <= idx ? 'background:#1C5953;color:#fff;' : 'background:#EDE5D6;color:#5C6661;') })),
       atFamily: s.stage === 'family', atName: s.stage === 'name', atAsked: s.stage === 'asked', atVerified: s.stage === 'verified', atPaused: s.stage === 'paused', atOwn: s.stage === 'own',
-      fam: s.fam, tr: s.tr, nm: s.nm, err: s.err, hasErr: !!s.err,
-      onFam: e => this.setState({ fam: e.target.value, err: '' }), onTr: e => this.setState({ tr: e.target.value }), onNm: e => this.setState({ nm: e.target.value, err: '' }),
+      fam: s.fam, tr: s.tr, vg: s.vg, vf: s.vf, vgf: s.vgf, err: s.err, hasErr: !!s.err,
+      onVg: e => this.setState({ vg: e.target.value, err: '' }), onVf: e => this.setState({ vf: e.target.value, err: '' }), onVgf: e => this.setState({ vgf: e.target.value, err: '' }),
+      ancs: s.anc.map((v, i) => ({ id: 'va' + i, v, label: ANC[i], on: e => { const a = s.anc.slice(); a[i] = e.target.value; this.setState({ anc: a }); } })),
+      canAdd: s.anc.length < ANC.length, addAnc: () => this.setState({ anc: s.anc.concat(['']) }),
+      onFam: e => this.setState({ fam: e.target.value, err: '' }), onTr: e => this.setState({ tr: e.target.value }), 
       findFam: () => {
         const f = norm(s.fam);
         if (!f) return this.setState({ err: 'اكتب اسم العائلة أولاً' });
         this.setState(f.indexOf('دخيل') >= 0 ? { stage: 'name', err: '' } : { stage: 'own', err: '' });
       },
       matchName: () => {
-        const w = norm(s.nm).split(' ').filter(x => x !== 'بن' && x !== 'بنت');
-        if (w.length < 4) return this.setState({ err: 'اكتب اسمك واسم أبيك وجدك والعائلة، مثل المثال' });
-        if (w[w.length - 1].indexOf('دخيل') < 0) return this.setState({ err: 'اختم الاسم باسم العائلة: الدخيل' });
+        const g = norm(s.vg), fa = norm(s.vf), gf = norm(s.vgf);
+        if (!g || !fa || !gf) return this.setState({ err: 'اكتب اسمك واسم أبيك واسم جدك' });
+        if (norm(s.fam).indexOf('دخيل') < 0) return this.setState({ err: 'اكتب العائلة: الدخيل' });
         const fathers = { 'عبدالله': 'عبدالله', 'خالد': 'خالد', 'ناصر': 'ناصر' };
-        if (fathers[w[1]] && w[2] === 'محمد') return this.setState({ stage: 'asked', father: fathers[w[1]], given: s.nm.trim().split(/\s+/)[0], yes: 0, dk: 0, err: '' });
+        if (fathers[fa] && gf === 'محمد') return this.setState({ stage: 'asked', father: fathers[fa], given: s.vg.trim(), yes: 0, dk: 0, err: '' });
         this.setState({ stage: 'own', err: '' });
       },
-      fullName: s.nm.trim(), shortName: s.given + ' بن ' + s.father,
+      fullName: [s.vg.trim(), s.vf.trim(), s.vgf.trim()].concat(s.anc.map(x => x.trim()).filter(Boolean)).join(' بن ') + ' ' + s.fam.trim(), shortName: s.given + ' بن ' + s.father,
       father: s.father, position: 'ابن ' + s.father + ' بن محمد الدخيل',
       dot1: dot(s.yes >= 1), dot2: dot(s.yes >= 2),
       progress: 'أكّد ' + ar(Math.min(s.yes, 2)) + ' من ٢',
@@ -159,7 +178,7 @@ class Component extends DCLogic {
       voteDk: () => this.setState({ dk: s.dk + 1 }), hasDk: s.dk > 0,
       voteNo: () => this.setState({ stage: 'paused' }),
       toOwn: () => this.setState({ stage: 'own' }),
-      ownTitle: s.stage === 'own' && s.nm ? 'لم نجد مكانك في شجرة الدخيل بعد' : 'لم نجد عائلة «' + famName + '» بعد',
+      ownTitle: s.stage === 'own' && s.vg ? 'لم نجد مكانك في شجرة الدخيل بعد' : 'لم نجد عائلة «' + famName + '» بعد',
       ownUrl: 'https://wa.me/?text=' + encodeURIComponent('السلام عليكم، أنشأت شجرة عائلتنا (' + famName + ') في «قُربى» لنبقى على صلة ونعرف أخبار الأهل. انضم وأضف من تعرف من أهلنا.'),
       reset: () => this.setState(this.fresh())
     };
