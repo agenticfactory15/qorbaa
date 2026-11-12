@@ -1,0 +1,39 @@
+/* Every colour, font, space and radius comes from @qurba/tokens (design-system/tokens.json). No literal colours here: checked by scripts/check-design-system.mjs. */
+*, *::before, *::after { box-sizing: border-box; }
+html, body { margin: 0; background: var(--paper); color: var(--ink); font-family: var(--font-sans); }
+body { direction: rtl; }
+
+.screen {
+  max-width: var(--screen-width);
+  min-height: 100dvh;
+  margin: 0 auto;
+  padding: var(--space-8) max(var(--space-5), env(safe-area-inset-right, 0px)) var(--space-8) max(var(--space-5), env(safe-area-inset-left, 0px));
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+
+.brand { display: flex; align-items: center; gap: var(--space-4); }
+.wordmark { margin: 0; font-family: var(--font-display); font-weight: 700; font-size: 60px; line-height: 66px; color: var(--primary); }
+.tagline { margin: 0; font-size: 16px; line-height: 26px; font-weight: 700; color: var(--gold-ink); }
+
+.logo-mark circle { fill: none; stroke-width: 8; stroke-linecap: round; }
+.logo-mark .ring-outer { stroke: var(--gold); }
+.logo-mark .ring-middle { stroke: var(--kin); }
+.logo-mark .ring-inner { stroke: var(--primary); }
+.logo-mark .dot { fill: var(--primary); stroke: none; }
+
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-lg); padding: var(--space-5); }
+.scripture { text-align: center; display: flex; flex-direction: column; gap: var(--space-1); }
+.scripture hr { width: 100%; border: 0; border-top: 1px solid var(--line); margin: var(--space-3) 0; }
+.verse { margin: 0; font-family: var(--font-quran); font-size: 22px; line-height: 40px; color: var(--primary); }
+.hadith { margin: 0; font-family: var(--font-quran); font-size: 19px; line-height: 34px; color: var(--gold-ink); }
+.ref { margin: 0; font-size: 12px; line-height: 18px; color: var(--muted); }
+
+.promise { margin: 0; font-size: 15px; line-height: 26px; }
+.promise b { color: var(--primary); }
+.note { margin: 0; padding: var(--space-3) var(--space-4); border-radius: var(--radius-md); background: var(--primary-soft); font-size: 13px; line-height: 21px; }
+.date { margin: auto 0 0; text-align: center; font-size: 12px; line-height: 18px; color: var(--muted); }
+
+:focus-visible { outline: 3px solid var(--primary-line); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }

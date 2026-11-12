@@ -1,0 +1,10 @@
+{
+  "name": "@qurba/calendar",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Umm al-Qura (Hijri) and Gregorian date helpers (D-012, NFR-001).",
+  "main": "src/index.ts",
+  "exports": { ".": "./src/index.ts" },
+  "scripts": { "test": "vitest run", "typecheck": "tsc --noEmit -p ." }
+}

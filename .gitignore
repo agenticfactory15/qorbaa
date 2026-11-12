@@ -9,3 +9,8 @@ tests/realtest_*.json
 tests/receipt.jpg
 .DS_Store
 *.log
+dist/
+coverage/
+*.tsbuildinfo
+spikes/**/data/
+spikes/**/pgdata/

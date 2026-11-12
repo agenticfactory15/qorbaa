@@ -1,0 +1,10 @@
+{
+  "name": "@qurba/arabic",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Arabic name normalisation and digit handling (E-17, D-061).",
+  "main": "src/index.ts",
+  "exports": { ".": "./src/index.ts" },
+  "scripts": { "test": "vitest run", "typecheck": "tsc --noEmit -p ." }
+}

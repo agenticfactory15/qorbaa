@@ -1,0 +1,26 @@
+name: foundation
+
+on:
+  pull_request:
+    paths: ["apps/**", "services/**", "packages/**", "tools/**", "spikes/**", "design-system/**", "package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml", "tsconfig.base.json", ".github/workflows/foundation.yml"]
+  push:
+    branches: [main]
+    paths: ["apps/**", "services/**", "packages/**", "tools/**", "spikes/**", "design-system/**"]
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.28.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @qurba/tokens build
+      - run: pnpm typecheck
+      - run: pnpm test
+      - run: pnpm build

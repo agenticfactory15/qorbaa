@@ -1,0 +1,21 @@
+{
+  "name": "qorbaa",
+  "private": true,
+  "description": "Qurba (قُربى): family app for صلة الرحم. Monorepo: apps, services, packages, tools, spikes.",
+  "packageManager": "pnpm@10.28.0",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "pnpm -r --if-present run build",
+    "typecheck": "pnpm -r --if-present run typecheck",
+    "test": "pnpm -r --if-present run test",
+    "dev:web": "pnpm --filter @qurba/web dev",
+    "dev:api": "pnpm --filter @qurba/api dev"
+  },
+  "devDependencies": {
+    "typescript": "5.8.3",
+    "vitest": "3.1.4",
+    "@types/node": "22.15.21"
+  }
+}
