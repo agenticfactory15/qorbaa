@@ -96,7 +96,7 @@ The prototype has no broken links. Every screen is reachable from الترحيب
 | ٧ | بعد التواصل (`ContactNote`) | Log a contact (bottom sheet) | Kind; private note; "remind me to ask"; publish good news after permission | FR-041 |
 | ٨ | نشر جديد (`NewNews`) | Publish tweet / news / event | Type; subject; audience with reach count; consent checkbox; edited text shared to WhatsApp; group preview | FR-031/032/034 |
 | ٩ | خطوة نحو الوصل (`Reconnect`) | Reconnect gently | Message templates → WhatsApp; call → log; visit with brother → WhatsApp to him; mediator; stop suggesting + undo | FR-043 |
-| ١٠ | الشجرة (`Tree`) | Large tree | Tree/list; markers and legend: registered / not yet joined / deceased (also in the list); zoom ±; show/hide females; search (switches to list, no-results state); ▲/▼; + add; invite; «ما الذي ينقص فرعك؟» | FR-012, 028 |
+| ١٠ | الشجرة (`Tree`) | One-person focus view on phones (D-068); full drawn tree on tablets and computers | Nasab line; grandfather; father among his siblings; the person (relation, marker, counts, mother and wife links to their families, «الطريق إليه»); siblings strip; children list; bar رجوع · إليّ · ابحث; «النساء» switch; markers and legend (D-065); + add; invite; «ما الذي ينقص فرعك؟» | FR-012, 028 |
 | ١١ | إضافة قريب (`AddPerson`) | Add and invite | Relation grid; milk toggle (not for spouses); typed name → full name, preview and invitation; living/deceased | FR-013 |
 | ١٢ | العائلة والقبيلة (`Clan`) | Knowledge page | Family/tribe tabs; statistics (labelled illustrative); cities; lineage with source badges; lineage card link | FR-020/021 |
 | ١٢أ | بطاقة نسبك (`LineageCard`) | Shareable lineage | To grandfather / 5 generations / founder; fakhdh & tribe toggle; disputed link (founder only) blocks sharing; copy with failure message | FR-024 |
@@ -298,3 +298,4 @@ The prototype stays the UX reference for layout, tone and interaction. In the pl
 | `Clan`, `TribeTree`, `EditLog`, `Mahram` | Editors and «صاحب الشجرة» approving | Everyone edits; sensitive edits confirmed by relatives (D-043, FR-026) |
 | Bottom bar | Ihsan tab | Hidden in the MVP (D-039) |
 | `Circle` | «من تصل اليوم» suggestions inside the timeline | «من أصل اليوم؟» prominent at the top (D-038) |
+| `Tree` | Zoomable tree with ± and ▲/▼ | One-person focus view on phones (D-068); reference: the trial artifact «شجرة قُربى للجوال» and `spikes/tree-render/focus/` |
