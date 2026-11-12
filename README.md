@@ -40,9 +40,20 @@ assets/                    screenshots, PDF walkthrough, superseded original spe
 
 ```bash
 pnpm install
+pnpm --filter @qurba/tokens build && pnpm --filter @qurba/arabic build
 pnpm test            # every package: tokens (incl. contrast), calendar, Arabic text, web (incl. design-system check), API
-pnpm dev:web         # member PWA on http://localhost:5173
-pnpm dev:api         # API on http://localhost:3000/healthz
+pnpm dev:web         # member PWA on http://localhost:5173 (proxies /api to :3000)
+pnpm dev:api         # API on http://localhost:3000/healthz (needs DATABASE_URL)
+```
+
+The API needs PostgreSQL 16. The invitation tests run against a real database named `*_test` (they wipe it) and are skipped with a warning when `TEST_DATABASE_URL` is not set; CI always sets it.
+
+```bash
+export DATABASE_URL=postgres://user@localhost:5432/qurba_dev
+pnpm --filter @qurba/api build
+pnpm --filter @qurba/api migrate      # apply services/api/migrations
+pnpm --filter @qurba/api seed:demo    # an invented family; prints a personal invitation link (father's name: عبدالله)
+TEST_DATABASE_URL=postgres://user@localhost:5432/qurba_test pnpm --filter @qurba/api test
 ```
 
 Layout: `apps/web` (member PWA), `services/api` (NestJS), `packages/{tokens,calendar,arabic}`, `tools/` (GED check, synthetic data), `spikes/` (proof-of-concept experiments, not production code).
@@ -63,6 +74,6 @@ npm run test:full                 # + click every control + accessibility
 | Product decisions and spec | v2.1 with the final decisions D-038 to D-058. MVP scope frozen. |
 | Prototype | 29 screens (v27, with the invitation, visitor and growth journeys and the new privacy screen). All tests green. Every visible control works; nothing is persisted. Predates v2.1 in a few places ([list](docs/ux/UX-SPEC.md#10-where-the-prototype-predates-the-final-decisions)). |
 | Architecture | Accepted where decided (PWA, NestJS, PostgreSQL, KSA hosting, agent-assisted ops). Kinship computation, tree renderer and login method wait for the [spikes](docs/architecture/VALIDATION-PLAN.md). |
-| Production code | Phase 0 started: workspace, design tokens, welcome screen, API health, CI. Spikes A and B in progress. |
+| Production code | Phase 0: workspace, design tokens, welcome screen, API health, CI with PostgreSQL. **Personal invitation steps 1–3** (welcome, father's-name check with 3 tries, verified with a session, «لست أنا») on PostgreSQL. Spike A passed (awaiting approval); Spike B emulated and the phone tree decided (D-068). |
 
 All names, news and figures in the prototype are illustrative.

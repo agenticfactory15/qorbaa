@@ -10,6 +10,19 @@ on:
 jobs:
   check:
     runs-on: ubuntu-latest
+    # Real PostgreSQL for the API tests (no fakes). The database name must end in _test: the tests wipe it.
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: qurba
+          POSTGRES_PASSWORD: qurba
+          POSTGRES_DB: qurba_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U qurba" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      TEST_DATABASE_URL: postgres://qurba:qurba@localhost:5432/qurba_test
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -21,6 +34,7 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter @qurba/tokens build
+      - run: pnpm --filter @qurba/arabic build
       - run: pnpm typecheck
       - run: pnpm test
       - run: pnpm build

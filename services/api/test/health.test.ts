@@ -4,6 +4,9 @@ import request from 'supertest';
 import { describe, expect, it } from 'vitest';
 import { AppModule } from '../src/app.module';
 
+// The pool connects lazily; health needs no database, but the module graph wants a URL.
+process.env.DATABASE_URL ??= 'postgres://unused@127.0.0.1:1/unused';
+
 describe('health', () => {
   it('GET /healthz answers ok with no personal data', async () => {
     const mod = await Test.createTestingModule({ imports: [AppModule] }).compile();
