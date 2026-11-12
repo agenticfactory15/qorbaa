@@ -14,12 +14,17 @@ The prototype stores **no user data**: every screen keeps its state in memory an
 
 ## 2. Production (when the backend exists)
 
+Starting setup: one economical server inside the Kingdom (D-041, ADR-0014). Backups therefore matter more than usual: the server itself is a single point of failure.
+
 | Item | Policy |
 |---|---|
-| Database | Automated daily snapshots plus point-in-time recovery (RPO ≤ 5 minutes). 35-day retention. A copy goes to a second in-Kingdom location. |
-| Object storage | Versioning on, replication to a second in-Kingdom bucket, 90-day noncurrent retention. |
-| Keys | KMS keys are never exported. Backups hold ciphertext for encrypted fields. |
-| Restore drill | Monthly: restore to staging, run reconciliation queries and the policy test matrix, and record the time taken (RTO ≤ 4 h). |
-| Before any migration or import | Take an on-demand snapshot and **verify it by restoring** before the change. Imports are tagged by `import_batch_id` so they can be rolled back. |
-| Data-subject deletion | Delete in the live DB immediately. Backups age out within the retention window. Document this in the privacy notice. |
-| Incident | Runbook: contain, assess, notify SDAIA within 72 h where required, notify affected users without undue delay. |
+| Database | Continuous WAL archiving plus a daily base backup (e.g. pgBackRest), encrypted, to object storage in a **second location inside the Kingdom**. Target RPO ≤ 5 minutes. 35-day retention. |
+| Object storage (photos) | Daily sync to the backup location, 90-day retention of deleted files. |
+| Server rebuild | Infrastructure and Compose files in the repository; a written rebuild runbook. Target RTO ≤ 4 hours, proven by the restore drill. |
+| Keys | Backup encryption keys are stored apart from the backups and never readable by agents (`AGENT-OPS.md`). |
+| Restore drill | Monthly: restore to staging, run reconciliation queries and the policy test matrix, record the time taken. |
+| Before any migration or import | Take an on-demand backup and **verify it by restoring** before the change. Imports are tagged by `import_batch_id` so they can be rolled back. |
+| Restoring over production | Only by a human (the owner), after a verified copy of the current state (`AGENT-OPS.md` §4). |
+| Data-subject deletion | Delete in the live database immediately (a limited lineage node may remain, D-050). Backups age out within the retention window. Say so in the privacy notice. |
+| Incident | Runbook: contain, assess, notify SDAIA within 72 hours where the regulation requires it, notify affected people without undue delay. |
+| Before public launch | Assess a managed PostgreSQL with built-in point-in-time recovery (D-041). |

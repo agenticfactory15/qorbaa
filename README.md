@@ -4,7 +4,7 @@
 
 قُربى is the next version of a family-tree app. It does more than show who your relatives are: it helps every family member **connect with them**, on the father's side, the mother's side, in-laws and milk kin. It turns family news into calls, visits and congratulations, and it gives discreet help through the family fund.
 
-This repository holds the **product baseline**: the decisions, the specification, the UX and a clickable prototype. It also holds the **architecture proposal** for building the production app. No production code exists yet.
+This repository holds the **product baseline**: the decisions, the specification, the UX and a clickable prototype. It also holds the **architecture** for the production app and the **validation plan** that comes before building its riskiest parts. No production code exists yet.
 
 ## Start here
 
@@ -12,9 +12,10 @@ This repository holds the **product baseline**: the decisions, the specification
 |---|---|
 | Reviewing the product | [Decisions](docs/product/DECISIONS.md) → [Specification](docs/product/SPEC.md) → [Prototype viewer](prototype/viewer.html) |
 | Reviewing the UX | [UX specification](docs/ux/UX-SPEC.md) · [screenshots](assets/screens/) · [PDF walkthrough](assets/qurba-concept-v22.pdf) |
-| Reviewing the architecture | [Requirements evaluation](docs/architecture/REQUIREMENTS-EVALUATION.md) → [Solution architecture](docs/architecture/SOLUTION-ARCHITECTURE.md) → [Data model](docs/architecture/DATA-MODEL.md) → [ADRs](docs/architecture/ADRS.md) |
+| Reviewing the architecture | [Requirements evaluation](docs/architecture/REQUIREMENTS-EVALUATION.md) → [Solution architecture](docs/architecture/SOLUTION-ARCHITECTURE.md) → [Data model](docs/architecture/DATA-MODEL.md) → [ADRs](docs/architecture/ADRS.md) → [Validation plan (spikes)](docs/architecture/VALIDATION-PLAN.md) |
 | An agent or developer about to change anything | [AGENTS.md](AGENTS.md) (binding rules) |
-| Checking quality | [Testing](docs/quality/TESTING.md) · [QA history](docs/quality/QA-HISTORY.md) · [Backup and restore](docs/operations/BACKUP-AND-RESTORE.md) |
+| Checking quality and operations | [Testing](docs/quality/TESTING.md) · [QA history](docs/quality/QA-HISTORY.md) · [Backup and restore](docs/operations/BACKUP-AND-RESTORE.md) · [Agent-assisted operations](docs/operations/AGENT-OPS.md) |
+| Reading the review history | [Architecture reviews](docs/reviews/README.md) (six rounds, kept verbatim) |
 
 ## Repository layout
 
@@ -22,9 +23,10 @@ This repository holds the **product baseline**: the decisions, the specification
 AGENTS.md / CLAUDE.md      rules every agent and contributor must follow
 docs/product/              decisions log (highest authority) and product spec
 docs/ux/                   screens, navigation, design tokens, interaction and copy rules
-docs/architecture/         requirements evaluation, solution architecture, data model, ADRs
+docs/architecture/         requirements evaluation, solution architecture, data model, ADRs, validation plan
 docs/quality/              test strategy, latest results, QA history
-docs/operations/           backup and restore
+docs/operations/           backup and restore, agent-assisted operations
+docs/reviews/              the architecture review rounds, verbatim
 prototype/project/         reference prototype (26 Design Component screens + canvas)
 prototype/viewer.html      standalone viewer: open in a browser, everything clickable
 tests/                     regression suites for the prototype (Node + Playwright + axe)
@@ -44,9 +46,9 @@ npm run test:full                 # + click every control + accessibility
 
 | Area | State |
 |---|---|
-| Product decisions and spec | Baseline v2.0, ready for review |
-| Prototype | 26 screens. All tests green. Every visible control works; nothing is persisted. |
-| Architecture | Proposed, awaiting review and the answers to the open questions in [the requirements evaluation](docs/architecture/REQUIREMENTS-EVALUATION.md#5-open-questions-for-the-product-owner) |
-| Production code | Not started (phase 1 of the roadmap) |
+| Product decisions and spec | v2.1 with the final decisions D-038 to D-058. MVP scope frozen. |
+| Prototype | 26 screens. All tests green. Every visible control works; nothing is persisted. Predates v2.1 in a few places ([list](docs/ux/UX-SPEC.md#10-where-prototype-v24-predates-the-final-decisions)). |
+| Architecture | Accepted where decided (PWA, NestJS, PostgreSQL, KSA hosting, agent-assisted ops). Kinship computation, tree renderer and login method wait for the [spikes](docs/architecture/VALIDATION-PLAN.md). |
+| Production code | Not started. Phase 0 (spikes + foundation in parallel) is next. |
 
 All names, news and figures in the prototype are illustrative.

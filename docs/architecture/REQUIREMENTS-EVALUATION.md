@@ -4,7 +4,7 @@
 |---|---|
 | Scope | `docs/product/SPEC.md` v2.0 (FR-001…FR-075, NFR-001…NFR-031, CR-001…CR-007) and `docs/product/DECISIONS.md` (D-001…D-037) |
 | Method | Each requirement was checked for value, clarity, consistency, feasibility, testability and risk. Then a production architecture was stress-tested against them. |
-| Date | 2026-11-11 |
+| Date | 2026-11-11 · updated 2026-11-12 after the final decisions (§6) |
 
 ## 1. Verdict
 
@@ -77,7 +77,7 @@ Scores run from 1 (weak) to 5 (strong).
 | Brief shares with a companion (FR-042) vs "only you can see it" | Fixed: shared text excludes sensitive notes and the copy says so (D-032). |
 | Gamification ban (D-026) vs success metric (D-002) | The metric is aggregate and internal. Users never see counts or rankings of their own or others' contacts. |
 
-## 5. Open questions for the product owner
+## 5. Open questions for the product owner (as of 2026-11-11; see §6 for answers)
 
 1. **Migration:** can we get an export of the father's app (format, number of persons, fields, photos)? (E-11)
 2. **Operator entity:** which legal entity runs the app, registers the SMS sender ID and signs agreements with the fund? (E-09, E-23)
@@ -87,3 +87,57 @@ Scores run from 1 (weak) to 5 (strong).
 6. **Photos in production:** real photos allowed, as in E-21?
 7. **Pilot:** which 3–5 families would try the MVP first? (E-01)
 8. **"Around me now":** do you accept the event-code design in E-16?
+
+## 6. Update 2026-11-12: status after the final decisions
+
+The owner closed the review rounds with decisions D-038 to D-058. The requirements are now **ready to build in phases**: the MVP scope is frozen (SPEC §10), the remaining technical unknowns have measurable spikes (`VALIDATION-PLAN.md`), and the foundation can start in parallel.
+
+### 6.1 Findings: status
+
+| # | Status | How |
+|---|---|---|
+| E-01 | Open (by design) | Pilot gate stays (Architecture §9) |
+| E-02 | **Resolved** | MVP frozen (D-039, SPEC §10) |
+| E-03 | **Resolved** | Degree definition adopted; close relatives = degree ≤ 4 plus in-law and milk rules (D-047) |
+| E-04 | Partly resolved | Mahram definition written for the owner's approval (DATA-MODEL §3.4, D-049); consummation never stored |
+| E-05 | **Resolved differently** | No special default for women; unregistered persons show minimal lineage only (D-046, D-050) |
+| E-06 | Open (legal) | Policy written (D-050); legal review before real data |
+| E-07 | Unchanged | News consent flow (FR-031) |
+| E-08 | Deferred | Ihsan is P3 and hidden in the MVP (D-039) |
+| E-09 | Deferred | P3 |
+| E-10 | **Resolved** | Global person graph with reversible record links (D-042, ADR-0018) |
+| E-11 | Partly resolved | Old app is a data source only (D-057); export still to obtain |
+| E-12 | Open | Convert MVP FRs to Given/When/Then during phase 0 |
+| E-13 | **Resolved** | Binding targets 10k and 100k persons (D-058) |
+| E-14 | Unchanged | Offline read cache (NFR-004) |
+| E-15 | Deferred | P3 |
+| E-16 | Unchanged | Event code design (ADR-0009), P3 |
+| E-17 | Unchanged | Arabic normalisation (§5.9) |
+| E-18 | Unchanged | Date model |
+| E-19 | **Resolved differently** | No editors: everyone edits with change sets, reverts and confirmations; reports go to the super admin (D-043, FR-026) |
+| E-20 | **Retired** | Minors not treated differently (D-048) |
+| E-21 | **Resolved** | Real photos allowed, never blurred; audience by the owner's setting (D-046) |
+| E-22 | **Resolved** | IANA time zone per account (D-055) |
+| E-23 | Mostly avoided | SMS only for recovery; sender ID needed only if SMS is used (D-051) |
+| E-24 | **Resolved** | Economical KSA VM; residency as a project decision (D-041) |
+
+### 6.2 New findings
+
+| # | Finding | Sev. | Response |
+|---|---|---|---|
+| E-25 | On iPhone, a home-screen web app may not share its session with Safari or WhatsApp's in-app browser; invitees could be logged out after installing. | M | One-time hand-off code; tested in Spike C (C5). |
+| E-26 | Passkeys may not work inside WhatsApp's in-app browser. | M | "Open in Safari" path; Spike C (C3). |
+| E-27 | Public invitations can be abused to impersonate someone. | M | Two confirmations from close relatives, «ليس هو» pause, no private data before verification, rate limits (FR-006). |
+| E-28 | Open editing invites vandalism and honest mistakes. | M | Change sets, reverts, sensitive edits pending until confirmed, bulk revert by the super admin (FR-026). |
+| E-29 | Operations agents could leak personal data to AI services outside the Kingdom. | M | Metrics and scrubbed logs only, tested scrubbing, no database access (D-056, AGENT-OPS §3). |
+| E-30 | One human owner is a single point of failure for operations. | S | Baseline automation without AI; name a backup technical person before the wider launch. |
+| E-31 | Father's-name verification is weak on its own (names are known inside a family). | S | The link is personal and single-use, sent by a verified relative to a known contact; the inviter is told when the invitee joins and can report a wrong join, which is reversible. Stronger checks can be added for sensitive actions (D-051). |
+| E-32 | "Mahrams and women only" has a different practical meaning for men (his mahrams are women). | S | Documented (DATA-MODEL §3.4 rule 5); the option is offered to everyone. |
+
+### 6.3 Open questions now
+
+1. **Mahram definition:** approve `DATA-MODEL.md` §3.4 (D-049).
+2. **Old app export:** a sample file or a description of its fields (D-057).
+3. **Backup technical person** before the wider launch (D-056).
+4. **Pilot families** for the MVP (E-01).
+5. **Legal review** of the unregistered-persons policy (D-050).

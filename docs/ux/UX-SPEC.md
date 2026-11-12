@@ -1,4 +1,4 @@
-# قُربى — UX Specification v2.0
+# قُربى — UX Specification v2.1
 
 The UX source of truth is the **reference prototype** in `prototype/project`: Design artifact version 24, 26 screens and one shared avatar component.
 
@@ -7,6 +7,8 @@ The UX source of truth is the **reference prototype** in `prototype/project`: De
 - A phone-sized walkthrough is in `assets/qurba-concept-v22.pdf` (39 pages).
 
 Product rules come from `docs/product/SPEC.md` and `docs/product/DECISIONS.md`. When this file and the prototype disagree, raise it. Do not silently "fix" either.
+
+**v2.1 (2026-11-12):** adds the onboarding and growth journeys (§8), the privacy settings (§9), and the list of places where prototype v24 predates the final decisions (§10). In those places this file wins.
 
 ---
 
@@ -23,6 +25,8 @@ The bottom bar holds five items, right to left:
 5. **الإحسان** → ihsan (Ihsan)
 
 The bar appears on Circle, Person, Tree, Eid and Ihsan. Other screens use a back chevron in the top right (RTL).
+
+**MVP:** the Ihsan item is hidden, leaving four items (D-039). It returns when Ihsan launches.
 
 ### 1.2 Navigation map
 
@@ -154,7 +158,7 @@ Minimum sizes are 12 px for body text, 11 px for metadata and 14 px for primary 
 | Destructive action | Needs a confirmation step with an obvious "تراجع" (e.g. withdrawing a help request). |
 | WhatsApp share | `https://wa.me/?text=<encoded>` with `target=_blank rel=noopener`. **The shared text must equal the visible preview.** No placeholders like `[رابط]` in shared text. No sensitive notes. |
 | Clipboard | Wrapped in try/catch, with explicit success ("✓ نُسخ") and failure text. |
-| Forms | Validate before success: phone `^05\d{8}$` (Arabic digits accepted), OTP 4 digits, free text ≥ 5–10 chars. Errors use `role=alert`. |
+| Forms | Validate before success: phone in E.164 with a country picker (Saudi Arabia preselected; a local `05…` number is converted to `+9665…`; Arabic digits accepted), OTP digits, free text ≥ 5–10 chars. Errors use `role=alert`. Every optional step has a visible «تخطَّ». |
 | Overlays | Decorative gradients and shapes have `pointer-events: none` and `aria-hidden`. They must not block taps. |
 | Lists vs canvas | Any visual-only structure (tree) has a list alternative. |
 
@@ -163,7 +167,7 @@ Minimum sizes are 12 px for body text, 11 px for metadata and 14 px for primary 
 1. **Arabic, warm, short.** Address the user in the second person. Use Arabic-Indic digits.
 2. **Honest.** Describe only what works. No "drag to pan" unless it pans. No "listen" without audio (D-027).
 3. **No blame, no counting.** Nothing like "you haven't visited in 90 days, shame". Say "لم تسجّل تواصلاً معها منذ مدة".
-4. **Discretion.** Never show who requested help. Show daughters' names only per their privacy choice.
+4. **Discretion.** Never show who requested help. Show each person's data only as their privacy settings allow.
 5. **Religious text.** Quote verses and hadith exactly, with their reference (سورة النساء: ١، متفق عليه، رواه البخاري).
 6. **Illustrative data.** Label sample statistics as "أرقام توضيحية" (D-033).
 7. **Rulings are guidance.** The mahram list and zakat eligibility say «للاسترشاد» and point to a qualified person (D-031).
@@ -186,3 +190,97 @@ Minimum sizes are 12 px for body text, 11 px for metadata and 14 px for primary 
 | ![الإحسان](../../assets/screens/Ihsan.jpg) | ![الخصوصية](../../assets/screens/Privacy.jpg) | ![محارمي](../../assets/screens/Mahram.jpg) |
 
 All 26 screenshots are in `assets/screens/`.
+
+## 8. Onboarding and growth journeys (D-052, D-053)
+
+### 8.1 Personal invitation (FR-002)
+
+The inviter picks a person in the tree (or adds one) and taps «ادعُه». WhatsApp opens with this text, which the inviter can edit (the shared text equals the preview):
+
+> السلام عليكم يا **{اسم المدعو}**، أدعوك إلى «قُربى» لنبقى على صلة ونعرف أخبار العائلة أولًا بأول. هذا رابطك الخاص: {رابط} — **{اسم الداعي}**
+
+| Step | Screen | What the invitee sees and does | Notes |
+|---|---|---|---|
+| 1 | الترحيب بالدعوة | «أهلًا **{اسم المدعو}**. دعاك **{اسم الداعي}** إلى قُربى حرصًا منه على دوام الصلة بينكم.» Three short benefits with icons: أخبار العائلة في مكان واحد · من تصل اليوم وكيف · شجرتك من جهة أبيك وأمك. Button «لنبدأ». | Inviter's avatar if he shares his photo with verified relatives. No login yet. |
+| 2 | هذا أنت؟ | «**{الاسم}** من عائلة **{العائلة}**». One field: «اكتب اسم والدك للتحقق». Buttons «تحقّق» · «لست أنا». | Name matching is normalised (أ/ا، ة/ه، «عبد ال»). |
+| 3a | تم التحقق | «تم التحقق بنجاح. مرحبًا بك في شجرة {العائلة}.» The tree opens on his position with his path to the inviter highlighted. | The inviter gets an inbox note «انضم {الاسم}». |
+| 3b | لم يتطابق | «الاسم لا يطابق ما في الشجرة.» Retry (up to 3), then «اطلب من {الداعي} مراجعة بياناتك» (WhatsApp link). | Never reveals the stored father's name. |
+| 3c | لست أنا | «شكرًا، أبلغنا {الداعي} بلطف.» Offers the public journey (8.2). | Stores nothing about him. |
+| 4 | أكمل بياناتك | One question per card, each with «تخطَّ»: مدينتك · رقم جوالك · صورتك · زوجتك · أولادك · إخوتك من الرضاع. Each card shows its audience («يراها: أقاربي الموثقون» / «لا يراه غيرك») and a link to change it. | Defaults per D-046. Ends with «احمِ حسابك» (passkey, FR-004) and «فعّل التنبيهات» (with iPhone guidance, FR-036). |
+| 5 | الخطوة الأولى | «من تعرف من إخوتك وأبناء عمك لم ينضم بعد؟» Up to five unregistered close relatives, each with «ادعُه». | The start of the growth loop (8.3). |
+
+### 8.2 Public invitation: a friend or visitor (FR-006)
+
+| Step | What happens |
+|---|---|
+| 1 | «أنشئ عائلتك»: he types the family and the tribe (optional fakhdh). |
+| 2 | If a matching family exists: «قد تكون عائلة **{العائلة}** موجودة في قُربى. اكتب اسمك كاملًا حتى العائلة لنبحث عن مكانك.» (e.g. محمد بن عبدالله بن سعد السياري). |
+| 3 | **Match found:** «وجدنا مكانًا محتملًا لك. سنسأل بعض أقاربك إن كانوا يعرفونك.» Qurba sends up to **ten** verified relatives closest to that position an inbox request: «هل تعرف **محمد بن عبدالله بن سعد**؟ يقول إنه ابن عبدالله.» with «نعم، أعرفه» · «لا أعرفه» · «ليس هو». **Two "نعم" verify him.** One «ليس هو» pauses the claim for the super admin. He sees only progress («أكّد ١ من ٢»), never who was asked. |
+| 4 | **No match, or not yet verified:** «ابدأ شجرتك الآن، ويمكن ربطها بشجرة العائلة لاحقًا عندما تنمو الشجرتان.» He builds his own tree; when it later overlaps an existing one, both sides get a «قد تكونان من شجرة واحدة» link proposal (FR-015, reversible). |
+
+While waiting, he can already use his own tree and invite his own relatives. Nothing from the matched family's private data is shown until he is verified.
+
+### 8.3 Growing the tree: guidance (FR-009)
+
+The goal is that every member, every week, does one small thing that makes the tree richer: an invitation, a name, a date, a memory. Guidance is **specific, kind and one at a time**. There are **no percentages, points, badges, streaks or leaderboards** (D-026), no blame, and suggestions count toward the notification limits (D-025).
+
+**Where guidance appears**
+
+| Place | Form |
+|---|---|
+| Home, below «من أصل اليوم؟» | One «شجرتك» card per day at most, dismissible, «لا تقترح هذا مجددًا» |
+| Tree | Soft dashed «＋» placeholders where the graph shows a gap (e.g. a father with no recorded siblings), and a «ما الذي ينقص فرعك؟» list in the side sheet |
+| Person page | A short «ساعدنا نعرفه أكثر» row for missing facts (city, alive or deceased, spouse) |
+| After an action | The natural next step: after adding a person → «ادعُه الآن»; after someone joins → tell the inviter and suggest «رحّب به»; after birth or marriage news → «أضف المولود / الزوجة إلى الشجرة» |
+
+**Suggestion catalogue (MVP)**
+
+| Trigger in the graph | Suggestion (copy) | Action |
+|---|---|---|
+| Unregistered close relative with a phone known to the user | «أخوك خالد لم ينضم بعد. ادعُه برسالة قصيرة.» | Personal invitation (8.1) |
+| Parent with no recorded siblings | «هل تعرف إخوة والدك؟ أضفهم ليكتمل فرعكم.» | Add relative, prefilled relation |
+| Grandparent with missing children or names | «كبار العائلة يعرفون ما لا نعرفه. اسأل عمّك عن أسماء إخوة جدك.» | Generates a WhatsApp question to a chosen elder; the answer is typed in later by anyone |
+| Very old person not marked deceased | «هل ما زال {الاسم} حيًّا؟ رحمه الله إن كان قد توفي.» | Quick confirm: حيّ / متوفى / لا أعرف (sensitive edit rules apply, FR-026) |
+| Deceased person with no «محاسن موتاكم» | «اذكر شيئًا تتذكره من محاسن {الاسم}.» | Opens the وفاء page writer |
+| Missing city for close relatives who chose to share it | «ساعد أقاربك في السفر: أين يسكن {الاسم}؟» (stored only if that person's city audience allows it) | Ask him by WhatsApp, not guess |
+| User without spouse or milk relations recorded | «هل لك إخوة من الرضاع؟ أضفهم لتظهر صلتهم في شجرتك.» (asked once) | Add relative with the milk toggle |
+| A verification request waiting for the user | «{الاسم} ينتظر تأكيدك أنه ابن {الأب}.» | Confirm in place |
+| A new member joined through the user | «انضم {الاسم} بدعوتك. شكرًا لك على الصلة.» | Open his page |
+
+**Shareable invitations into family WhatsApp groups.** «شارك شجرة العائلة»: a WhatsApp text with the family name, the number of names already in the tree and a **public invitation link** («شجرة آل {العائلة} في قُربى فيها {عدد} اسمًا. ابحث عن اسمك وأكمل فرعك.»). It contains no personal data.
+
+**Weekly «جديد شجرتك».** Part of the single weekly reminder (FR-074): who joined, names added in your branch, verifications waiting for you. Nothing comparative.
+
+**Internal measurement only** (never shown to users): invitations sent and accepted, verified members, persons added per week, and the share of suggestions acted on. Used to improve the catalogue.
+
+## 9. Privacy settings (D-046, D-047)
+
+One screen, «خصوصيتي», the same for men and women:
+
+| Setting | Options | Default |
+|---|---|---|
+| من يرى ملفي الشخصي؟ | جميع أقاربي الموثقين · أقاربي المقرّبون · المحارم والنساء فقط (after D-049) · أنا فقط | جميع أقاربي الموثقين |
+| من يرى صوري وأخباري؟ | the same four | جميع أقاربي الموثقين |
+| من يراسلني؟ | the same four | جميع أقاربي الموثقين |
+| رقم جوالي | أنا فقط · the four audiences | أنا فقط |
+| مدينتي | أنا فقط · the four audiences | أنا فقط |
+| المحظورون | list with «إلغاء الحظر» | — |
+
+A note under the first setting: «اسمك وموضعك في شجرة النسب يظهران لأقاربك الموثقين دائمًا، فالشجرة لا تنقطع.» Each option shows a live count («يراه الآن ٢٣٤ قريبًا»). «حظر» lives on every person page under «⋯»: «لن يُبلَّغ، ولن يرى ملفك أو أخبارك، وتبقى صلة النسب في الشجرة كما هي.»
+
+## 10. Where prototype v24 predates the final decisions
+
+The prototype stays the UX reference for layout, tone and interaction. In the places below, the decisions win and the prototype will be updated in a later round (with the artifact and viewer kept in sync).
+
+| Screen | Prototype v24 shows | Decision now |
+|---|---|---|
+| `Invite` | Saudi `05…` number, OTP, then tree-owner approval | Personal invitation with father's-name check (§8.1, D-052); E.164 |
+| — | No public-invitation journey | §8.2 (D-052) |
+| — | No growth guidance | §8.3 (D-053) |
+| `Privacy` | "Mahrams and women only" framed for women; name forms for non-mahrams | Equal settings for everyone, four audiences, per-type audiences, block (§9, D-046) |
+| `Mahram` | Applying the list to "mahrams and women only" | Hidden until the owner approves the definition (D-049); guidance screen is P2 |
+| `Circle`, `NewNews` | Scope and audience labels «خيار للمستخدمات» | Audience options available to everyone; default all verified relatives |
+| `Brief` | Household line mentions «وبنتان» | Household shows only what each person shares with the viewer (D-046) |
+| `Clan`, `TribeTree`, `EditLog`, `Mahram`, `Invite` | Editors and «صاحب الشجرة» approving | Everyone edits; sensitive edits confirmed by relatives (D-043, FR-026) |
+| Bottom bar | Ihsan tab | Hidden in the MVP (D-039) |
+| `Circle` | «من تصل اليوم» suggestions inside the timeline | «من أصل اليوم؟» prominent at the top (D-038) |
