@@ -7,6 +7,7 @@ import { Confirmations, ImportScreen } from './imports/ImportScreen';
 import { BulkInvite } from './tree/BulkInvite';
 import { PrivacyScreen } from './privacy/PrivacyScreen';
 import { JoinFlow } from './join/JoinFlow';
+import { Consents, Home, Inbox, PostPage, Publish } from './feed/Feed';
 
 /**
  * Routes: /i/<token> personal invitation (UX-SPEC §8.1); /sign-in, /account, /reset/<token>, /verify-email/<token>
@@ -33,5 +34,11 @@ export function Root({ path = window.location.pathname, search = window.location
   if (/^\/confirmations\/?$/.test(path)) return <Confirmations />;
   if (/^\/invite\/?$/.test(path)) return <BulkInvite />;
   if (/^\/privacy\/?$/.test(path)) return <PrivacyScreen />;
+  const post = /^\/post\/([0-9a-f-]{36})\/?$/.exec(path)?.[1];
+  if (post) return <PostPage id={post} />;
+  if (/^\/publish\/?$/.test(path)) return <Publish />;
+  if (/^\/consents\/?$/.test(path)) return <Consents />;
+  if (/^\/inbox\/?$/.test(path)) return <Inbox />;
+  if (/^\/(feed)?\/?$/.test(path)) return <Home />;
   return <App />;
 }

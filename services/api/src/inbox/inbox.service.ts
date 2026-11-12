@@ -1,0 +1,57 @@
+import { Inject, Injectable } from '@nestjs/common';
+import type { Pool } from 'pg';
+import { PG } from '../db/db';
+
+// The in-app inbox, the primary notification channel (D-055, FR-035). Items carry only a reference; the text is written
+// here when the member opens the inbox, and the screen behind each link re-checks permission.
+
+export interface InboxEntry { id: string; kind: string; text: string; href: string; createdAt: string; read: boolean }
+
+@Injectable()
+export class InboxService {
+  constructor(@Inject(PG) private readonly pool: Pool) {}
+
+  private async name(personId: string | null): Promise<string> {
+    if (!personId) return '';
+    return (await this.pool.query<{ given: string }>('select given from person_name where person_id = $1', [personId])).rows[0]?.given ?? '';
+  }
+
+  private async render(kind: string, ref: string | null): Promise<{ text: string; href: string } | null> {
+    const [type, id] = (ref ?? ':').split(':');
+    switch (kind) {
+      case 'invitee_joined': return { text: `انضم ${await this.name(id!)} بدعوتك. شكرًا لك على الصلة.`, href: `/tree` };
+      case 'invite_not_him': return { text: `وصل رابط دعوة ${await this.name(id!)} إلى غير صاحبه، فأُغلق. تأكد من الرقم وأرسل رابطًا جديدًا.`, href: '/invite' };
+      case 'recovered_by_relative': return { text: `استعاد ${await this.name(id!)} دخوله إلى قُربى برابطك.`, href: '/tree' };
+      case 'confirm_change': return { text: 'طلب ربط في الشجرة ينتظر تأكيدك.', href: '/confirmations' };
+      case 'verify_claim': return { text: 'أحد أقاربك ينتظر أن تؤكد أنك تعرفه.', href: '/confirmations' };
+      case 'claim_verified': return { text: 'أكّد أقاربك مكانك في الشجرة. مرحبًا بك.', href: '/tree' };
+      case 'post_consent': {
+        const p = (await this.pool.query<{ author_person_id: string; state: string }>('select author_person_id, state from post where id = $1', [id])).rows[0];
+        if (!p || p.state !== 'pending_subject_consent') return null;
+        return { text: `يريد ${await this.name(p.author_person_id)} نشر خبر، وينتظر موافقتك.`, href: '/consents' };
+      }
+      case 'post_declined': return { text: 'لم يُوافَق على نشر خبرك، فلم يُنشر.', href: '/feed' };
+      case 'comment': return type === 'post' ? { text: 'علّق أحد أقاربك على خبرك.', href: `/post/${id}` } : null;
+      default: return null;
+    }
+  }
+
+  async list(accountId: string): Promise<{ items: InboxEntry[]; unread: number }> {
+    const r = await this.pool.query<{ id: string; kind: string; object_ref: string | null; created_at: Date; read_at: Date | null }>(
+      'select id, kind, object_ref, created_at, read_at from inbox_item where account_id = $1 order by created_at desc limit 100', [accountId]);
+    const items: InboxEntry[] = [];
+    for (const x of r.rows) {
+      const t = await this.render(x.kind, x.object_ref);
+      if (t) items.push({ id: x.id, kind: x.kind, ...t, createdAt: x.created_at.toISOString(), read: !!x.read_at });
+    }
+    return { items, unread: items.filter(i => !i.read).length };
+  }
+
+  async unread(accountId: string): Promise<number> {
+    return (await this.list(accountId)).unread;
+  }
+
+  async markAllRead(accountId: string): Promise<void> {
+    await this.pool.query('update inbox_item set read_at = now() where account_id = $1 and read_at is null', [accountId]);
+  }
+}

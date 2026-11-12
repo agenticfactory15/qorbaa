@@ -83,6 +83,7 @@ export function TreeScreen({ start = 'me' }: { start?: string }) {
           <details className="more">
             <summary aria-label="المزيد">⋯</summary>
             <div className="more-menu">
+              <a href="/">الرئيسية</a>
               <a href="/invite">ادعُ أقاربك</a>
               <button type="button" onClick={() => shareFamily().then(s => setShare({ personId: '', name: s.family ? `آل ${s.family}` : 'العائلة', link: s.link, text: s.text }), () => undefined)}>شارك شجرة العائلة</button>
               <a href="/import">استيراد ملف GEDCOM</a>
