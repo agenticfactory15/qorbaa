@@ -1,4 +1,4 @@
-# GEDCOM import: specification (MVP v3, D-077, D-079)
+# GEDCOM import: specification (MVP v3, D-077, D-079, D-086)
 
 | | |
 |---|---|
@@ -12,7 +12,6 @@
 |---|---|---|
 | **Founding import** of a family (the father's app, FR-016) | The super admin, on the KSA server, with the owner's approval | A new family tree. Runs the trial-import and reconciliation steps of `SOLUTION-ARCHITECTURE.md` §5.10 first. |
 | **Branch import** by a member | A verified member, from the tree's «استيراد ملف GEDCOM» | The file's people are added as new records. The member chooses **one anchor**: the person in the file who is already in Qurba (usually himself or his father). The anchor is mapped to that existing person; the mapping is a sensitive edit (`FR-026`) and stays pending until confirmed. Until then the imported branch is visible only to the uploader and the confirmers. |
-| An import larger than 2,000 individuals by a member | The member asks; the super admin reviews the preview | Protects the shared tree against mass mistakes or vandalism. |
 
 The family content moderator (D-070) does not approve imports; he handles reports about them.
 

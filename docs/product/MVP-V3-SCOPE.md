@@ -14,7 +14,7 @@ DEFER: full independent-tree merging/linking; distant kinship titles; user-facin
 
 ## 2. Onboarding, invitations and tree growth — INCLUDE
 - Personal single-use expiring WhatsApp invitation plus father's name for family-trust verification; welcome identifying inviter; public create/join journey with verification by close relatives.
-- Google account login and secure device change/recovery, without mandatory paid SMS or optional passkey in MVP. Login authentication is not lineage verification. How the personal link, Google sign-in and recovery fit together: D-080, ADR-0021.
+- Google account login and secure device change/recovery, without mandatory paid SMS or optional passkey in MVP. Login authentication is not lineage verification. Owner's later answer: three methods, Google, Apple and email with password (D-084). How the personal link, sign-in and recovery fit together: D-080, D-084, ADR-0021.
 - 'هذا أنا' claim for existing record; invite from any tree node; bulk invitations; suggested unjoined relatives; private tree-completion indicator; optional profile completion and first-use journey.
 DEFER: shared-family/tree discovery, invitation-status dashboard, passkey.
 Acceptance: no private access before verification; duplicate/expired links rejected; bulk invites respect consent and rate limits; claims cannot auto-merge independent trees.
@@ -44,7 +44,7 @@ DEFER: elders simple mode as a distinct feature, elder assistance, suggested que
 KEEP baseline accessibility across all core flows.
 
 ## 7. Ihsan and family fund — INCLUDE
-- Family needs board; self-request for help; consent-based referral of relative in need; confidential contact between case owner and helper; contributions by external transfer to a properly authorized fund; donor name visibility preferences (public/beneficiary choice; authorized officers may access legally necessary records).
+- Family needs board; self-request for help; consent-based referral of relative in need; confidential contact between case owner and helper; contributions by external transfer to a properly authorized fund; donor name visibility preferences (public/beneficiary choice; authorized officers may access legally necessary records). Owner's later answer: a fourth option hides the name from the treasurer too (D-082).
 - Family fund page, minimal treasurer console and request status tracking.
 DEFER: nonfinancial help, volunteer directory, zakat-vs-sadaqah feature UI, upload receipt UI, fundraising campaigns, dual-approval UI, advanced financial/impact reports.
 GATES: no unlicensed collection or disbursement. Validate NCNP/fund licensing and legal requirements before enabling contributions. Mandatory accounting, records, access controls, reporting, zakat separation or approvals required by law still apply even if advanced UX is deferred. Confidentiality does not imply anonymity to authorized compliance staff. No money flows directly through Qurba.

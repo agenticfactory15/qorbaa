@@ -6,7 +6,7 @@
 | Plan | `docs/architecture/VALIDATION-PLAN.md`, Spike A |
 | Code | `spikes/kinship/` (experiment code only), data from `tools/synth-tree` (seed 1448, invented names) |
 | Machine | 2 vCPU, 8 GB RAM, PostgreSQL 16 on the same machine (the planned production size) |
-| Status | **All criteria pass (A1–A9).** Awaiting the owner's approval to move ADR-0013 to Accepted (D-058). |
+| Status | **All criteria pass (A1–A9). Accepted by the owner (D-083); ADR-0013 is Accepted.** |
 
 ## Data
 
