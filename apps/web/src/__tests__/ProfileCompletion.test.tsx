@@ -1,0 +1,80 @@
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { Root } from '../Root';
+
+// Profile completion (UX-SPEC §8.1 steps 4–5, FR-007, D-060, D-063, D-064). services/api/test/profile.test.ts covers the API for real.
+const reply = (body: unknown, status = 200) => Promise.resolve(new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } }));
+const base = (over = {}) => ({
+  gender: 'm', givenName: 'فهد', birth: null, city: null, phone: null, audiences: { phone: 'verified', city: 'verified' },
+  audienceOptions: ['verified', 'close', 'self'], mother: null, spouses: [], milkMothers: [], maternalUncles: [],
+  completion: { percent: 0, done: [], missing: ['birth', 'city', 'phone', 'mother'] }, ...over,
+});
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+
+describe('profile completion', () => {
+  it('every question can be skipped, and the end shows the private indicator', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockReturnValueOnce(reply(base())));
+    render(<Root path="/profile/complete" search="" />);
+    expect(await screen.findByRole('heading', { name: 'سنة ميلادك' })).toBeTruthy();
+    for (const h of ['مدينتك', 'رقم جوالك', 'لتزداد صلتك بأخوالك وأنسابك']) {
+      fireEvent.click(screen.getAllByRole('button', { name: 'تخطَّ' })[0]!);
+      expect(screen.getByRole('heading', { name: h })).toBeTruthy();
+    }
+    fireEvent.click(screen.getByRole('button', { name: 'التالي' }));
+    expect(screen.getByRole('heading', { name: 'خطوتك الأولى' })).toBeTruthy();
+    expect(screen.getByText('اكتمال ملفك ٠٪')).toBeTruthy();
+    expect(screen.getByText('لا يراه غيرك.')).toBeTruthy();
+    expect(screen.getByRole('progressbar').getAttribute('aria-valuenow')).toBe('0');
+  });
+
+  it('a man is not offered «المحارم والنساء فقط»; a woman is', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockReturnValueOnce(reply(base({ birth: { calendar: 'greg', year: 1990 } }))));
+    render(<Root path="/profile/complete" search="" />);
+    expect(await screen.findByRole('heading', { name: 'مدينتك' })).toBeTruthy();
+    expect(screen.queryByLabelText('المحارم والنساء فقط')).toBeNull();
+    cleanup();
+    vi.stubGlobal('fetch', vi.fn().mockReturnValueOnce(reply(base({ gender: 'f', givenName: 'نورة', birth: { calendar: 'greg', year: 1990 }, audienceOptions: ['verified', 'close', 'mahrams_women', 'self'] }))));
+    render(<Root path="/profile/complete" search="" />);
+    expect(await screen.findByLabelText('المحارم والنساء فقط')).toBeTruthy();
+  });
+
+  it('saves the birth year with Arabic digits and the phone with its audience', async () => {
+    const fetch = vi.fn()
+      .mockReturnValueOnce(reply(base({ city: 'الرياض' })))
+      .mockReturnValueOnce(reply(base({ city: 'الرياض', birth: { calendar: 'hijri_umq', year: 1410 } })))
+      .mockReturnValueOnce(reply({ error: 'phone_invalid' }, 400))
+      .mockReturnValueOnce(reply(base({ city: 'الرياض', birth: { calendar: 'hijri_umq', year: 1410 }, phone: '+966551234567', audiences: { phone: 'self', city: 'verified' } })));
+    vi.stubGlobal('fetch', fetch);
+    render(<Root path="/profile/complete" search="" />);
+    fireEvent.change(await screen.findByLabelText('السنة'), { target: { value: '١٤١٠' } });
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'احفظ وتابع' })); });
+    expect(JSON.parse(fetch.mock.calls[1]![1].body)).toEqual({ calendar: 'hijri_umq', year: 1410 });
+    expect(screen.getByRole('heading', { name: 'مدينتك' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'تخطَّ' }));
+    fireEvent.change(screen.getByLabelText('رقم الجوال'), { target: { value: '12' } });
+    fireEvent.click(screen.getByLabelText('أنا فقط'));
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'احفظ وتابع' })); });
+    expect((await screen.findByRole('alert')).textContent).toContain('رقم جوال صحيحًا');
+    fireEvent.change(screen.getByLabelText('رقم الجوال'), { target: { value: '0551234567' } });
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'احفظ وتابع' })); });
+    expect(JSON.parse(fetch.mock.calls[3]![1].body)).toEqual({ phone: '0551234567', audience: 'self' });
+    expect(screen.getByRole('heading', { name: 'لتزداد صلتك بأخوالك وأنسابك' })).toBeTruthy();
+  });
+
+  it('adding a deceased mother offers a maternal uncle (D-064)', async () => {
+    const done = { birth: { calendar: 'greg', year: 1990 }, city: 'جدة', phone: '+966551234567' };
+    const fetch = vi.fn()
+      .mockReturnValueOnce(reply(base(done)))
+      .mockReturnValueOnce(reply(base({ ...done, mother: { given: 'هيا', alive: false, confirmed: true } })));
+    vi.stubGlobal('fetch', fetch);
+    render(<Root path="/profile/complete" search="" />);
+    fireEvent.click(await screen.findByRole('button', { name: 'أضف والدتك' }));
+    fireEvent.change(screen.getByLabelText('اسم والدتك'), { target: { value: 'هيا' } });
+    fireEvent.change(screen.getByLabelText('اسم أبيها'), { target: { value: 'محمد' } });
+    fireEvent.click(screen.getByLabelText('متوفاة رحمها الله'));
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'أضف والدتك' })); });
+    expect(JSON.parse(fetch.mock.calls[1]![1].body)).toEqual({ kind: 'mother', name: { given: 'هيا', father: 'محمد' }, alive: false });
+    expect(await screen.findByRole('button', { name: 'أضف أحد أخوالك' })).toBeTruthy();
+    expect(screen.getByText('والدتك: هيا')).toBeTruthy();
+  });
+});

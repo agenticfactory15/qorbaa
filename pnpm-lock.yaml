@@ -20,6 +20,9 @@ importers:
 
   apps/web:
     dependencies:
+      '@qurba/arabic':
+        specifier: workspace:*
+        version: link:../../packages/arabic
       '@qurba/calendar':
         specifier: workspace:*
         version: link:../../packages/calendar

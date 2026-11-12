@@ -1,6 +1,7 @@
 import { App } from './App';
 import { Account, ResetPassword, SignIn, VerifyEmail } from './auth/AuthScreens';
 import { InviteFlow } from './invite/InviteFlow';
+import { ProfileCompletion } from './profile/ProfileCompletion';
 
 /**
  * Routes: /i/<token> personal invitation (UX-SPEC §8.1); /sign-in, /account, /reset/<token>, /verify-email/<token>
@@ -16,5 +17,6 @@ export function Root({ path = window.location.pathname, search = window.location
   if (verify) return <VerifyEmail token={verify} />;
   if (/^\/sign-in\/?$/.test(path)) return <SignIn search={search} />;
   if (/^\/account\/?$/.test(path)) return <Account search={search} />;
+  if (/^\/profile\/complete\/?$/.test(path)) return <ProfileCompletion />;
   return <App />;
 }

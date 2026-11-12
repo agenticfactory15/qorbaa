@@ -29,3 +29,23 @@ export function sameName(a: string, b: string): boolean {
 export function splitLineageName(full: string): string[] {
   return normalizeName(full).split(' ').filter(w => w && !['بن', 'بنت', 'ابن'].includes(w));
 }
+
+/**
+ * Phone number to E.164 (D-051, UX-SPEC §4 Forms). Arabic and Persian digits accepted; spaces, dashes and brackets ignored.
+ * A local Saudi number (05XXXXXXXX or 5XXXXXXXX) becomes +9665XXXXXXXX; 00 becomes +. International numbers are kept.
+ * Returns null when the result is not a plausible E.164 number (8 to 15 digits after +, no leading 0).
+ */
+export function toE164(input: string, defaultCountry: 'SA' = 'SA'): string | null {
+  let s = toAsciiDigits(input).replace(/[\s\-().‎‏]/g, '');
+  if (s.startsWith('00')) s = `+${s.slice(2)}`;
+  if (!s.startsWith('+') && defaultCountry === 'SA') {
+    if (/^05\d{8}$/.test(s)) s = `+966${s.slice(1)}`;
+    else if (/^5\d{8}$/.test(s)) s = `+966${s}`;
+    else if (/^9665\d{8}$/.test(s)) s = `+${s}`;
+    else return null;
+  }
+  if (s.startsWith('+9660')) s = `+966${s.slice(5)}`;
+  if (!/^\+[1-9]\d{7,14}$/.test(s)) return null;
+  if (s.startsWith('+966') && !/^\+9665\d{8}$/.test(s) && !/^\+9661\d{7,8}$/.test(s)) return null;
+  return s;
+}

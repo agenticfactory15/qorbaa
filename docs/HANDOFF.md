@@ -18,15 +18,15 @@ A new session has **no memory of earlier conversations**. Everything that matter
 | Spike A (kinship) | Passed and **accepted** (D-083): PostgreSQL recursive queries + component id + graph version; reference set 202 pairs / 930 checks incl. M4 (D-078) | `spikes/kinship`, `docs/architecture/spikes/SPIKE-A-RESULTS.md` |
 | Spike B (tree) | SVG measured in emulation; **phones use the one-person focus view** (D-068); trial page `spikes/tree-render/focus/` | `SPIKE-B-RESULTS.md` |
 | Personal invitation, steps 1–3 | Built on PostgreSQL: welcome, father's-name check (3 tries, normalised), verified → account + session cookie + inbox note, «لست أنا», expiry, single use | `services/api/src/invites`, `apps/web/src/invite`, PR #16 |
+| Profile completion (steps 4–5) | Built: birth year (هـ/م), city and phone with audiences (mahrams_women offered to women only), mother, maternal uncle if she is deceased, spouse, milk mother (unconfirmed), private completion indicator (own data only for now). Every edit writes a `change_set`. Not yet: the iPhone notifications card (needs Web Push) and invitations in the indicator (needs the kinship engine) | `services/api/src/profile`, `src/persons`, `migrations/003_profile.sql`, `apps/web/src/profile` |
 | Sign-in after verification (step 3d) | Built: email and password (Argon2id, verify link 72 h, reset link 1 h to verified addresses only, reset ends other sessions, rate limits) and Google (OIDC + PKCE, `openid` scope, links only to a verified account, never creates one). Pages `/sign-in`, `/reset/…`, `/verify-email/…`, `/account`. Tests: API 22, web 16, plus a real-browser run (phone size, axe clean). **Not live yet:** Google needs the owner's OAuth client; mail needs a provider (until then nothing is sent and the app says so) | `services/api/src/identity`, `migrations/002_sign_in.sql`, `apps/web/src/auth`, ADR-0021 |
 
 ## 2. Next, in order (Gate A, `SOLUTION-ARCHITECTURE.md` §9)
 
-1. **Profile completion** (UX-SPEC §8.1 step 4–5, FR-007, FR-009): six optional questions with «تخطَّ», audiences, private completion indicator.
-2. **Kinship engine** in `packages/kinship` following the accepted strategy and the reference set.
-3. **Tree focus view** in the app (D-068), from the trial page.
-4. **GEDCOM import** (FR-093, `docs/product/GEDCOM-IMPORT.md`, fixtures G1–G14).
-5. Then: invitations from any node and in bulk, public invitation, «هذا أنا», the relative's **recovery link** (D-080, `invite.kind = recovery`), the sessions list with «إنهاء» (FR-004), privacy settings and policy matrix.
+1. **Kinship engine** in `packages/kinship` following the accepted strategy and the reference set.
+2. **Tree focus view** in the app (D-068), from the trial page.
+3. **GEDCOM import** (FR-093, `docs/product/GEDCOM-IMPORT.md`, fixtures G1–G14).
+4. Then: invitations from any node and in bulk, public invitation, «هذا أنا», the relative's **recovery link** (D-080, `invite.kind = recovery`), the sessions list with «إنهاء» (FR-004), privacy settings and policy matrix.
 
 Sign-in leftovers that need the owner first: plug in the mail provider (one class behind `MailSender` in `services/api/src/identity/mail.ts`), and try Google with his OAuth client on a real phone (Spike C).
 

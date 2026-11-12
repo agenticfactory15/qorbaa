@@ -3,7 +3,8 @@ import { DbModule } from './db/db.module';
 import { HealthController } from './health.controller';
 import { IdentityModule } from './identity/identity.module';
 import { InvitesModule } from './invites/invites.module';
+import { ProfileModule } from './profile/profile.module';
 
 // Modules (identity, verification, kinship, policy, …) are added here one by one (SOLUTION-ARCHITECTURE §4).
-@Module({ imports: [DbModule, IdentityModule, InvitesModule], controllers: [HealthController] })
+@Module({ imports: [DbModule, IdentityModule, InvitesModule, ProfileModule], controllers: [HealthController] })
 export class AppModule {}

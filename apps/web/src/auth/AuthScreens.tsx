@@ -103,7 +103,7 @@ export function ChooseSignIn() {
       <section className="flow" aria-labelledby="sv-title">
         <h2 id="sv-title" className="subtitle">حُفظت طريقة دخولك</h2>
         <EmailSentNote {...done} />
-        <p className="hint">الخطوة التالية: إكمال بياناتك وتصفّح شجرتك، وتصل في التحديث القادم.</p>
+        <a className="btn primary" href="/profile/complete">أكمل بياناتك</a>
       </section>
     );
   }
@@ -338,6 +338,7 @@ export function Account({ search = '' }: { search?: string }) {
         </section>
       )}
       {added && <EmailSentNote {...added} />}
+      <a className="btn quiet" href="/profile/complete">أكمل بياناتك</a>
       <p className="hint">بقية قُربى (شجرتك وأخبار عائلتك) تصل في التحديثات القادمة.</p>
       <button type="button" className="btn quiet" onClick={onLogout} disabled={busy}>خروج من هذا الجهاز</button>
     </Shell>
