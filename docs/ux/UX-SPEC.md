@@ -316,3 +316,8 @@ The v2.1 navigation inventory and prototype gallery above are **historical for t
 - Elders: list; deceased: attributed text virtues/memories. No separate simple-mode/voice archive.
 - Ihsan: confidential case, consent-based referral, discreet messaging, external licensed-fund contribution and treasurer screens, with nonfunctional actions hidden until clearance.
 - Preserve D-068 mobile one-person tree focus and full tree for larger devices; update prototype/screenshots in a separate reviewed design change.
+
+
+### MVP v3.0 amendment: GEDCOM import (D-077)
+
+Add an **Import GEDCOM (.ged)** action in the tree import journey: choose file → parse/validate → preview people/families/maternal links, duplicates and unsupported records → confirm import → results/errors and rollback path. Do not auto-merge duplicate names or independent trees. GEDCOM export stays absent from MVP.
