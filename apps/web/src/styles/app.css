@@ -58,3 +58,10 @@ body { direction: rtl; }
 .btn.primary { background: var(--primary); color: var(--on-primary); }
 .btn.quiet { background: transparent; color: var(--primary); border-color: var(--primary-line); }
 .btn:disabled { opacity: 0.55; cursor: default; }
+
+/* Sign-in after verification (UX-SPEC §8.1 step 3d, D-084, D-088) */
+.subtitle { margin: 0; font-size: 22px; line-height: 32px; font-weight: 700; }
+.hint { margin: 0; font-size: 14px; line-height: 22px; color: var(--muted); }
+.field-wrap { display: flex; flex-direction: column; gap: var(--space-1); }
+.field input[dir="ltr"] { text-align: left; }
+.link-btn { align-self: flex-start; min-height: 32px; padding: var(--space-1) 0; border: 0; background: transparent; color: var(--primary); font: inherit; font-size: 14px; font-weight: 600; text-decoration: underline; cursor: pointer; }

@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Updated | 2026-11-12, after PR #19 |
+| Updated | 2026-11-12, sign-in after verification (branch `ccr-6c715840-i5ltb0`) |
 | Owner | The product owner (Arabic speaker). **Reply to him in Arabic** unless he writes in English. He is not a programmer: explain choices in plain words, ask one question at a time, never ask for passwords. |
 | Rules | `AGENTS.md` (binding), `CLAUDE.md`. Decisions: `docs/product/DECISIONS.md` (highest authority). Scope: `docs/product/MVP-V3-SCOPE.md` + `SPEC.md` §11. |
 
@@ -18,23 +18,25 @@ A new session has **no memory of earlier conversations**. Everything that matter
 | Spike A (kinship) | Passed and **accepted** (D-083): PostgreSQL recursive queries + component id + graph version; reference set 202 pairs / 930 checks incl. M4 (D-078) | `spikes/kinship`, `docs/architecture/spikes/SPIKE-A-RESULTS.md` |
 | Spike B (tree) | SVG measured in emulation; **phones use the one-person focus view** (D-068); trial page `spikes/tree-render/focus/` | `SPIKE-B-RESULTS.md` |
 | Personal invitation, steps 1–3 | Built on PostgreSQL: welcome, father's-name check (3 tries, normalised), verified → account + session cookie + inbox note, «لست أنا», expiry, single use | `services/api/src/invites`, `apps/web/src/invite`, PR #16 |
+| Sign-in after verification (step 3d) | Built: email and password (Argon2id, verify link 72 h, reset link 1 h to verified addresses only, reset ends other sessions, rate limits) and Google (OIDC + PKCE, `openid` scope, links only to a verified account, never creates one). Pages `/sign-in`, `/reset/…`, `/verify-email/…`, `/account`. Tests: API 22, web 16, plus a real-browser run (phone size, axe clean). **Not live yet:** Google needs the owner's OAuth client; mail needs a provider (until then nothing is sent and the app says so) | `services/api/src/identity`, `migrations/002_sign_in.sql`, `apps/web/src/auth`, ADR-0021 |
 
 ## 2. Next, in order (Gate A, `SOLUTION-ARCHITECTURE.md` §9)
 
-1. **Sign-in after verification** (D-080, D-084, D-088): email with password (verify link, Argon2id, reset) and Google (needs the owner's Google Cloud OAuth client). Apple is deferred. Email sending needs a provider decision (D-041 hosting rule): build the token flow fully, keep the sender behind an adapter, and say clearly that mails are not sent until a provider is chosen.
-2. **Profile completion** (UX-SPEC §8.1 step 4–5, FR-007, FR-009): six optional questions with «تخطَّ», audiences, private completion indicator.
-3. **Kinship engine** in `packages/kinship` following the accepted strategy and the reference set.
-4. **Tree focus view** in the app (D-068), from the trial page.
-5. **GEDCOM import** (FR-093, `docs/product/GEDCOM-IMPORT.md`, fixtures G1–G14).
-6. Then: invitations from any node and in bulk, public invitation, «هذا أنا», privacy settings and policy matrix.
+1. **Profile completion** (UX-SPEC §8.1 step 4–5, FR-007, FR-009): six optional questions with «تخطَّ», audiences, private completion indicator.
+2. **Kinship engine** in `packages/kinship` following the accepted strategy and the reference set.
+3. **Tree focus view** in the app (D-068), from the trial page.
+4. **GEDCOM import** (FR-093, `docs/product/GEDCOM-IMPORT.md`, fixtures G1–G14).
+5. Then: invitations from any node and in bulk, public invitation, «هذا أنا», the relative's **recovery link** (D-080, `invite.kind = recovery`), the sessions list with «إنهاء» (FR-004), privacy settings and policy matrix.
+
+Sign-in leftovers that need the owner first: plug in the mail provider (one class behind `MailSender` in `services/api/src/identity/mail.ts`), and try Google with his OAuth client on a real phone (Spike C).
 
 ## 3. Waiting on the owner
 
 | Item | Why |
 |---|---|
 | Oracle Cloud account, home region **Saudi Arabia Central (Riyadh)** | Server for a real link test from his phone, and Spike C. Give him step-by-step instructions to create limited access; never ask for his password. |
-| Google Cloud project with an OAuth client | Google sign-in. Give him the steps; he pastes only the client id and secret into the server's secret store, not into chat. |
-| An email sending provider | Verification and reset mails. Propose options with cost and hosting location. |
+| Google Cloud project with an OAuth client | Google sign-in is built and hidden until `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` are set. Redirect URI: `<APP_ORIGIN>/api/auth/google/callback`. Give him the steps; he pastes only the client id and secret into the server's secret store, not into chat. |
+| An email sending provider | Verification and reset mails (built; nothing is sent until a provider is chosen). Propose options with cost and hosting location (D-041). |
 | GED tool report (counts only) from his father's app | Import planning. He runs `tools/gedcom-check` himself; the real file never enters AI tools. |
 | Ten testers (three aged 60+) | Spike C. |
 | Legal review | Fund licence before Ihsan; unregistered-persons policy before real data. |
@@ -47,4 +49,6 @@ A new session has **no memory of earlier conversations**. Everything that matter
 - **Design system:** every colour, font and radius from tokens; `apps/web` test fails otherwise.
 - **Real names:** never commit real family data. The owner's persona for the private tree trial is passed to `spikes/tree-render/focus/build.mjs` as a file outside the repository.
 - **Trial artifacts (claude.ai, private to the owner):** tree trial «شجرة قُربى للجوال»; prototype and design-system artifacts are listed in `CLAUDE.md` / `AGENTS.md` where relevant.
+- **Sign-in settings:** `APP_ORIGIN`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `MAIL_TRANSPORT=dev-console` (development only: prints mailed links to the API console). Behind a reverse proxy, enable Express `trust proxy` so rate limits see the real IP (not set yet: no server exists).
+- **Spike C watch point:** a WhatsApp in-app browser keeps its own cookies. Email and password work inside it; Google may refuse there, and «افتح في المتصفح» opens a browser without the first session (the invitation link is single use). The step 3d screen therefore recommends email and password inside in-app browsers. Measure this on real phones.
 - **Prototype round pending:** hide deferred screens and add GEDCOM import, reports and moderation, feedback (UX-SPEC §10 and §11), keeping `prototype/project/` identical to the Design artifact.

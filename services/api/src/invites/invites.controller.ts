@@ -1,8 +1,9 @@
 import { Body, Controller, Get, HttpCode, Inject, NotFoundException, Param, Post, Req, Res } from '@nestjs/common';
 import type { Request, Response } from 'express';
+import { setSessionCookie } from '../identity/session';
 import { InvitesService } from './invites.service';
 
-export const SESSION_COOKIE = 'qurba_session';
+export { SESSION_COOKIE } from '../identity/session';
 
 @Controller('invites')
 export class InvitesController {
@@ -22,11 +23,7 @@ export class InvitesController {
     const fatherName = typeof body?.fatherName === 'string' ? body.fatherName.slice(0, 80) : '';
     const r = await this.invites.verify(token, fatherName, req.get('user-agent')?.slice(0, 120) ?? null);
     if (!r) throw new NotFoundException();
-    if (r.verified) {
-      res.cookie(SESSION_COOKIE, r.sessionToken, {
-        httpOnly: true, sameSite: 'lax', secure: process.env.NODE_ENV === 'production', path: '/', maxAge: 400 * 24 * 3600 * 1000,
-      });
-    }
+    if (r.verified) setSessionCookie(res, r.sessionToken);
     return { verified: r.verified, ...r.view };
   }
 

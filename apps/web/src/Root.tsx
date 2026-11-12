@@ -1,8 +1,20 @@
 import { App } from './App';
+import { Account, ResetPassword, SignIn, VerifyEmail } from './auth/AuthScreens';
 import { InviteFlow } from './invite/InviteFlow';
 
-/** The only routes so far: /i/<token> is a personal invitation (UX-SPEC §8.1); everything else is the welcome screen. */
-export function Root({ path = window.location.pathname }: { path?: string }) {
-  const m = /^\/i\/([A-Za-z0-9_-]+)\/?$/.exec(path);
-  return m ? <InviteFlow token={m[1]!} /> : <App />;
+/**
+ * Routes: /i/<token> personal invitation (UX-SPEC §8.1); /sign-in, /account, /reset/<token>, /verify-email/<token>
+ * (sign-in after verification, D-084, D-088); everything else is the welcome screen.
+ */
+export function Root({ path = window.location.pathname, search = window.location.search }: { path?: string; search?: string }) {
+  const token = (prefix: string) => new RegExp(`^/${prefix}/([A-Za-z0-9_-]+)/?$`).exec(path)?.[1];
+  const invite = token('i');
+  if (invite) return <InviteFlow token={invite} />;
+  const reset = token('reset');
+  if (reset) return <ResetPassword token={reset} />;
+  const verify = token('verify-email');
+  if (verify) return <VerifyEmail token={verify} />;
+  if (/^\/sign-in\/?$/.test(path)) return <SignIn search={search} />;
+  if (/^\/account\/?$/.test(path)) return <Account search={search} />;
+  return <App />;
 }

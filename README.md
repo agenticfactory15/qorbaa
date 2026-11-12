@@ -56,6 +56,8 @@ pnpm --filter @qurba/api seed:demo    # an invented family; prints a personal in
 TEST_DATABASE_URL=postgres://user@localhost:5432/qurba_test pnpm --filter @qurba/api test
 ```
 
+Sign-in settings (API environment): `APP_ORIGIN` (public address used in mailed links and the Google redirect, default `http://localhost:5173`); `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` (Google sign-in is hidden until both are set; keep them in the server's secret store, never in the repository); `MAIL_TRANSPORT=dev-console` prints mailed links to the API console in development only. No mail provider is connected yet, so in any other setup **no mail is sent** and the app says so.
+
 Layout: `apps/web` (member PWA), `services/api` (NestJS), `packages/{tokens,calendar,arabic}`, `tools/` (GED check, synthetic data), `spikes/` (proof-of-concept experiments, not production code).
 
 ## Run the prototype tests
@@ -74,6 +76,6 @@ npm run test:full                 # + click every control + accessibility
 | Product decisions and spec | **v3.0**: MVP scope [MVP-V3-SCOPE.md](docs/product/MVP-V3-SCOPE.md) (D-069 to D-081), SPEC v3.0, GEDCOM import spec. |
 | Prototype | 29 screens (v27, with the invitation, visitor and growth journeys and the new privacy screen). All tests green. Every visible control works; nothing is persisted. Predates v3.0: it still shows deferred screens ([list](docs/ux/UX-SPEC.md#10-where-the-prototype-predates-the-final-decisions)). |
 | Architecture | Accepted where decided (PWA, NestJS, PostgreSQL, KSA hosting, agent-assisted ops, Google sign-in ADR-0021). Kinship computation and the larger-screen renderer wait for the [spikes](docs/architecture/VALIDATION-PLAN.md). |
-| Production code | Phase 0: workspace, design tokens, welcome screen, API health, CI with PostgreSQL. **Personal invitation steps 1–3** (welcome, father's-name check with 3 tries, verified with a session, «لست أنا») on PostgreSQL. Spike A passed (awaiting approval); Spike B emulated and the phone tree decided (D-068). |
+| Production code | Phase 0: workspace, design tokens, welcome screen, API health, CI with PostgreSQL. **Personal invitation steps 1–3** (welcome, father's-name check with 3 tries, verified with a session, «لست أنا») on PostgreSQL. **Sign-in after verification** (step 3d): email and password (Argon2id, verify and reset links, rate limits) and Google (OpenID Connect + PKCE); Google waits for the owner's OAuth client and mail for a provider. Spike A passed (awaiting approval); Spike B emulated and the phone tree decided (D-068). |
 
 All names, news and figures in the prototype are illustrative.
