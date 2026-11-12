@@ -85,24 +85,26 @@ flowchart TB
   CHG[changes<br/>change sets · confirmations · reverts]
   GRW[growth<br/>suggestion rules · caps]
   FEED[feed<br/>posts · news consent · reactions]
-  SIL[silah<br/>contact log · notes · reminders · brief]
-  CAL[calendar<br/>occasions · RSVP · Umm al-Qura]
-  NOT[notify<br/>inbox · Web Push · quiet hours]
-  ADMIN[admin<br/>roles · reports · suspensions]
+  SIL[silah<br/>private notes]
+  KNW[knowledge<br/>family · fakhdh · tribe pages · lineage card · memories]
+  IHS[ihsan<br/>cases · consent · relay · fund · treasurer<br/>gated]
+  NOT[notify<br/>inbox · Web Push · category prefs]
+  ADMIN[admin<br/>roles · family moderator · reports · feedback · suspensions]
   AUD[audit]
-  IMP[import<br/>old app · GEDCOM · dry run · reconcile]
+  IMP[import<br/>legacy · GEDCOM · preview · commit · rollback]
   ID --> VER --> KG
   KG --> POL
   CHG --> KG
   POL --> FEED
   POL --> SIL
-  POL --> CAL
+  POL --> KNW
+  POL --> IHS
   POL --> GRW
   KG --> GRW
   GRW --> NOT
   FEED --> NOT
-  SIL --> NOT
-  CAL --> NOT
+  KNW --> NOT
+  IHS --> NOT
   VER --> NOT
   CHG --> NOT
   IMP --> KG
@@ -111,7 +113,7 @@ flowchart TB
   CHG --> AUD
 ```
 
-Later modules: `knowledge` (P2), `elders` (P2), `ihsan` (P3). **Rule:** every read of person-scoped data goes through `policy`. Modules never query another module's tables to decide visibility themselves.
+MVP v3 adds `knowledge` and `ihsan` (gated); `silah` keeps only private notes; the calendar module is deferred (D-076). **Rule:** every read of person-scoped data goes through `policy`. Modules never query another module's tables to decide visibility themselves.
 
 ## 5. Key designs
 
@@ -152,7 +154,7 @@ sequenceDiagram
   alt matches (normalised)
     API->>API: create account + session, link to the person, case = verified
     API-->>Inviter: inbox «انضم …»
-    API-->>Invitee: verified → profile completion (skippable) → passkey offer → push offer
+    API-->>Invitee: verified (session) → link Google account → profile completion (skippable) → push offer
   else no match (max 3)
     API-->>Invitee: retry, then «اطلب من … مراجعة بياناتك»
   else not me
@@ -162,24 +164,28 @@ sequenceDiagram
 
 **Public invitation:** the visitor types family and tribe → name matching against verified records (normalised, trigram) → a `verification_case` sends inbox requests to up to ten closest verified relatives of the matched position → two `yes` votes verify; one `not_him` pauses it for the super admin; expiry after 14 days. With no match he creates his own tree (FR-006).
 
-**Login (Proposed until Spike C):** the personal link starts the first session; the user is then offered a **passkey** (free) to protect the account and add devices. A phone in E.164 is optional and used for recovery (SMS OTP only when justified). **Known iPhone issue to test:** an installed home-screen web app may not share the session with Safari or with WhatsApp's in-app browser, and passkeys may not work inside in-app browsers. The design therefore includes a **one-time hand-off code** that moves a session into the installed app. WhatsApp OTP is designed in, not enabled (D-051).
+**Login (MVP v3, ADR-0021, D-080):** the personal link starts the first session after the father's-name check; the member then links a **Google account** (OpenID Connect; only the `sub` is stored), which signs him in on any new device and in the installed PWA. Google refuses sign-in inside some embedded browsers, so the screen detects WhatsApp's in-app browser and offers «افتح في المتصفح»; Spike C measures this on iPhone and Android. A member who loses his Google account gets a **recovery link** from a verified relative and passes the father's-name check again. No passkeys, no SMS. WhatsApp OTP is designed in, not enabled (D-051). The **one-time hand-off code** remains the fallback if the installed app does not share the session.
 
 **Account safety:** a phone number registered again by a new owner revokes old phone credentials (recycling); sessions are listed with «إنهاء»; a verified phone alone never unlocks private data.
 
 ### 5.4 Publishing news about someone (FR-031, E-07)
 A draft about person X is held as `pending_subject_consent`. X (if registered) gets an approval request; illness and death also need a family confirmer. Once approved, the post is fanned out to the audience. The WhatsApp share uses the exact approved text (FR-034).
 
-### 5.5 صلة features (cheap, private, high value)
-- The contact log and private notes belong to the author and are field-encrypted. No one else can read them, not even the super admin.
+### 5.5 صلة features (MVP v3: private notes and call/WhatsApp only)
+- Private notes belong to the author and are field-encrypted. No one else can read them, not even the super admin. «اتصل» and «واتساب» use `tel:` and `wa.me` links shown only when the relative's phone audience includes the viewer; taps are counted in aggregate only (D-081).
+- *Deferred (D-076), kept as design:*
 - **Brief (FR-042)** is computed on the device from cached data: the user's own notes and the visible news about X. It works offline. The share text is built from an allow-list of fields that excludes notes tagged `sensitive` (health, finance) (D-032).
 - **Reminders:** `next_due = last_contact_at + frequency`, scheduled by a worker and respecting quiet hours in the user's time zone.
 
-### 5.6 Calendar
+### 5.6 Calendar (deferred, D-076; occasions are dated posts, D-074)
 - Occasions are stored as instants plus a `calendar` and `precision` (E-18).
 - Display uses `Intl.DateTimeFormat('ar-SA-u-ca-islamic-umalqura')` in the browser, with a server-side table to cover sighting adjustments announced officially.
 - A regression test pins **1 Jumada II 1448 = 11 Nov 2026** and **1 Rajab 1448 = 10 Dec 2026**.
 
-### 5.7 Ihsan and the family fund (ADR-0005; P3, hidden in the MVP)
+### 5.7 Ihsan and the family fund (ADR-0005; MVP v3, gated)
+- **Gate:** the `ihsan` module returns nothing and the tab is hidden until the super admin sets the fund to `enabled` after the licence and legal review (D-073).
+- **Donor visibility (D-072):** public / beneficiary only / officers only; the treasurer and authorised compliance staff always see the donor, and each read is audited.
+- **MVP v3 deferrals:** receipt upload, dual-approval screen (approvals still recorded where required), campaigns, impact reports.
 - **No payment processing.** The contributor transfers from their own bank to the fund's sadaqa or zakat IBAN. In the app they record the amount, visibility level and receipt.
 - **Treasurer console:**
   - Verify the case.
@@ -189,13 +195,16 @@ A draft about person X is held as `pending_subject_consent`. X (if registered) g
   - Export the annual report for the auditor.
 - **Help requests:** the case data is encrypted, visible to the treasurer (and the second reviewer for large cases), audited on every read, and its details are purged 90 days after closure (E-08). The donor and case owner exchange anonymous messages through a relay with no identities.
 
-### 5.8 "Around me now" without location (E-16, ADR-0009)
+### 5.8 "Around me now" without location (deferred; E-16, ADR-0009)
 The host opens an occasion and shows a short code or QR. Attendees check in, and for 2 hours each sees their kinship path with the others who checked in. No GPS or Bluetooth is used, and nothing location-based is stored.
 
 ### 5.9 Search
 Arabic normalisation is applied on write: ا/أ/إ/آ→ا, ى→ي, ة→ه, diacritics and tatweel removed, «عبد ال» joined. Matching uses `pg_trgm` similarity. Results are filtered by `policy` (including blocks) before ranking, so search never reveals hidden people or fields.
 
-### 5.10 Import from the father's old app (FR-016, D-057)
+### 5.10 Imports: the father's old app and GEDCOM (FR-016, FR-093, D-057, D-077, D-079)
+Both go through one pipeline: parse into staging → **preview** (counts, problems, possible duplicates) → anchor and duplicate decisions → **atomic commit as one change set** → **rollback by batch**. No automatic merging. Supported versions, encodings, tags and fixtures: `docs/product/GEDCOM-IMPORT.md`. Member branch imports go through the same `policy` checks as any edit; the anchor link is a sensitive edit.
+
+**The father's old app (founding import):**
 The old app is a **data source only**: no users, sessions or notifications are migrated.
 1. The owner has a **GEDCOM (.ged) export**. He runs `tools/gedcom-check` in his own browser: it reports counts and quality issues only, and can produce a pseudonymised copy for tests. The real file goes only to the KSA server, encrypted and checksummed, never into AI tools.
 2. **Inspect** the format and quality: persons, relations, orphans, cycles, duplicate names under the same parents, impossible dates, missing genders.
@@ -208,10 +217,11 @@ The old app is a **data source only**: no users, sessions or notifications are m
 ### 5.11 Notifications (D-055)
 - **Inbox first:** every notification is an `inbox_item` (dedupe key, read state). Opening one re-checks permissions.
 - **Web Push:** subscriptions per device; the payload is a generic text («لديك تنبيه جديد في قُربى») plus an opaque id; the app fetches details after opening. On iPhone, push works only after the PWA is added to the home screen (iOS 16.4+); the app explains this in context, never as a blocker.
-- **Scheduling:** reminders, occasions and digests run in workers in the user's IANA time zone, outside quiet hours, with per-user caps and no duplicates.
-- **Calendar:** an optional `.ics` download for occasions.
+- **Scheduling:** pushes run in workers in the user's IANA time zone, outside default quiet hours, with per-user caps, per-category preferences (FR-100) and no duplicates. Reminders and digests are deferred (D-076).
 
-### 5.12 Tree rendering (D-054)
+### 5.12 Tree rendering (D-054, D-068)
+- **Phones:** the one-person focus view (D-068) needs only the focus person's neighbourhood from the API (grandfather, father's siblings, siblings, children, mother, spouses, path to the viewer); no layout engine or drawing.
+- **Tablets and computers:** the drawn tree below.
 - `tree-layout` computes positions for a **window** of the graph (focus person ± N generations, expanded branches) and returns plain boxes and lines. It knows nothing about drawing.
 - `tree-render` is an interface with a first **HTML/SVG implementation**: text stays real DOM text (correct Arabic shaping, selectable, accessible). Branches load on demand; off-screen nodes are not in the DOM.
 - A **Canvas/WebGL (PixiJS) implementation** is built only if Spike B shows SVG failing its criteria; Arabic labels would then be drawn by a DOM overlay or pre-shaped text and must pass the same visual checks.
@@ -281,36 +291,37 @@ Variable costs avoided by design: no SMS at sign-up (personal link + passkey), n
 
 | Requirement area | Covered by |
 |---|---|
-| FR-001–009 | identity, verification, growth, §5.3, §5.14 |
-| FR-010–019, FR-026 | kinship, changes, §5.1, §5.10, §5.12, §5.13 |
-| FR-020–025 | knowledge (P2) |
-| FR-030–036 | feed, notify, §5.4, §5.11 |
-| FR-040–044 | silah, §5.5 |
-| FR-050–056 | calendar §5.6, elders (P2), §5.8 |
-| FR-060–065 | ihsan (P3), §5.7 |
-| FR-070–078 | policy §5.2, identity |
-| FR-090–092 | admin, `AGENT-OPS.md` |
+| FR-001–009, FR-094 | identity, verification, growth, §5.3, §5.14 |
+| FR-010–019, FR-026, FR-093 | kinship, changes, import, §5.1, §5.10, §5.12, §5.13 |
+| FR-020–025, FR-098 | knowledge |
+| FR-030–036, FR-097, FR-100 | feed, notify, §5.4, §5.11 |
+| FR-040 (041–044 deferred) | silah, §5.5 |
+| FR-051 (050, 052–056 deferred) | knowledge (elders list) |
+| FR-060–065 | ihsan (gated), §5.7 |
+| FR-070–078, FR-099 | policy §5.2, §5.9, identity |
+| FR-090–092, FR-095, FR-096 | admin, `AGENT-OPS.md` |
 | NFR-001–004 | PWA design, offline cache |
 | NFR-010–011, NFR-024–026 | §6, §7, `AGENT-OPS.md` |
 | NFR-020–023 | §5.2, §6 |
 | CR-001–007 | §5.7, §6.2, legal review |
 
-## 9. Delivery roadmap
+## 9. Delivery roadmap (MVP v3.0)
 
 | Phase | Scope | Exit criteria |
 |---|---|---|
-| **0. Validate + foundation** (in parallel, ≈ 4–6 weeks) | Spikes A, B and C (`VALIDATION-PLAN.md`). Foundation that does not depend on them: monorepo, CI, PWA shell with RTL and design tokens, identity and sessions, invitation links, policy-layer skeleton with its test matrix, inbox, admin shell, baseline ops and backups on the KSA server. Get the old app's export. Legal review of the unregistered-persons policy. | Spike results recorded and approved; the dependent decisions (kinship storage, renderer, login) moved from Proposed to Active. |
-| **1. MVP** (frozen scope, SPEC §10) | Invitee journeys, growth guidance, global person graph with confirmations, tree and list, import, timeline with «من أصل اليوم؟», news with consent, person page, contact log and reminders, brief, calendar, inbox and Web Push, privacy settings and block, super admin, agent-assisted ops. | Import reconciled 100 %. Policy matrix green. Failure drills passed. Pilot families live. |
-| **Pilot** (4–6 weeks) | Measure logged contacts per active user per week, week-4 retention, invitations accepted, verified members. | Go / adjust / stop recorded. |
-| **2. Knowledge and care** | Family and tribe pages, lineage card, kinship titles, mahram guidance screen, elders and rota, simple mode, reconnect, travel, cross-tree linking. | — |
-| **3. Ihsan** | Fund, cases, contributions, treasurer role, reports. | Licensed fund; legal review. |
-| Later | Capacitor store apps, WhatsApp OTP, bank matching, AI features only where justified (D-028). | — |
+| **0. Validate + foundation** | Spikes A, B and C (`VALIDATION-PLAN.md`; C now tests Google sign-in). Monorepo, CI with PostgreSQL, PWA shell, design tokens, personal invitation steps 1–3 (done). Get the old app's export. Legal review of the unregistered-persons policy. | Spike results approved; ADR-0013, ADR-0016 (renderer) and ADR-0021 Accepted. |
+| **Gate A** | Identity (Google sign-in, recovery), invitations (personal, public, any node, bulk), «هذا أنا», global person graph with confirmations, legacy and GEDCOM import, policy and privacy, tree focus view and larger-screen tree, search. | Import reconciled 100 %; GEDCOM fixtures G1–G14; policy matrix green. |
+| **Gate B** | Family, fakhdh and tribe pages, confirmed lineage cards, relative's page with private notes, news feed with consent and audiences, occasion posts, elders list, deceased page. | Lineage-card and audience tests; WhatsApp previews leak nothing. |
+| **Gate C** | Ihsan: cases, consent, confidential relay, external transfers to the licensed fund, donor visibility, minimal treasurer console with required records. | **Licence and legal review recorded before enabling**; confidentiality tests. |
+| **Gate D** | Family moderator and reports, platform admin console, notification preferences, feedback, operations, backups and restore test, security review, pilot. | Failure drills passed; pilot families live. |
+| **Pilot** (4–6 weeks) | Invitations accepted, verified members, week-4 retention, taps on call/WhatsApp (D-081). | Go / adjust / stop recorded. |
+| Later | Everything marked Deferred in SPEC §11, GEDCOM export, store apps, WhatsApp OTP, passkeys. | — |
 
 ## 10. Top risks
 
 | Risk | Likelihood | Impact | Mitigation |
 |---|---|---|---|
-| People don't return | Medium | High | «من أصل اليوم؟» prominent, brief and reminders, pilot gate. |
+| People don't return | Medium | High | News feed, growth guidance and invitations (reminders and «من أصل اليوم؟» deferred by D-076); pilot gate measures it. |
 | Invitees drop off on iPhone (in-app browser, install, push) | High | High | Spike C; the app works fully without install; hand-off code; push is optional. |
 | Vandalism or mistakes under open editing | Medium | High | Change sets, reverts, sensitive edits pending until confirmed, rate limits, super-admin bulk revert. |
 | Public-invite impersonation | Medium | High | Two confirmations from close relatives, «ليس هو» pause, claimant never sees who was asked, no private data before verification. |
@@ -320,4 +331,7 @@ Variable costs avoided by design: no SMS at sign-up (personal link + passkey), n
 | Economical single server fails | Medium | Medium | Off-site KSA backups, monthly restore test, documented rebuild; managed DB before public launch. |
 | Wrong mahram output | Low | Severe | Owner-approved versioned table (D-060), women only, `needs_confirmation` for unknowable facts. |
 | PDPL issues with unregistered persons | Medium | High | Minimal data, objection path, legal review before real data. |
-| Lineage disputes split families | Medium | High | Narrations side by side, sources, no ranking. |
+| Lineage disputes split families | Medium | High | Disputed links shown as disputed with sources, never on lineage cards (D-075); no ranking. |
+| Google sign-in blocked inside in-app browsers; members without a Google account | Medium | High | «افتح في المتصفح»; recovery link from a relative (D-080); measured in Spike C. |
+| A GEDCOM import corrupts the tree or exposes living people | Medium | High | Preview, no auto-merge, atomic commit, batch rollback, lineage facts only (D-079). |
+| Fund enabled before licensing | Low | Severe | `fund.status` gate set only by the super admin after the recorded legal review (D-073). |

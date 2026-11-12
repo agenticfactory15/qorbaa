@@ -50,13 +50,13 @@ erDiagram
 | Table | Key columns | Notes |
 |---|---|---|
 | `account` | id, status (`active`/`suspended`/`deleted`), tz (IANA), locale, simple_mode, created_at | An account need not have a phone (the personal link starts the session, FR-004). |
-| `credential` | id, account_id, kind (`passkey`/`phone`/`whatsapp_phone`), phone_e164 🔒, phone_hash, public_key, verified_at, last_used_at, revoked_at | E.164 numbers, international accepted (D-051). `whatsapp_phone` is designed in, **not enabled**. A phone number re-registered by someone else revokes the old credential (recycling). |
+| `credential` | id, account_id, kind (`google`/`passkey`/`phone`/`whatsapp_phone`), provider_subject (Google `sub`, unique), phone_e164 🔒, phone_hash, public_key, verified_at, last_used_at, revoked_at | **MVP v3: `google` only** (D-080, ADR-0021); only the Google subject id is stored, no Google profile data. `passkey`, `phone` and `whatsapp_phone` are designed in, **not enabled**. |
 | `session` | id, account_id, device_label, created_at, last_seen, revoked_at | Device-bound refresh. Listed in settings with «إنهاء». |
 | `device` | id, account_id, push_subscription (Web Push endpoint and keys), platform, standalone (bool), last_seen | Web Push only in the PWA (D-055). |
-| `invite` | id, kind (`personal`/`public`), person_record_id NULL, inviter_account_id, invitee_display_name, token_hash, expires_at, used_at, attempts | Personal: single use, 14 days, bound to one record. Public: reusable family link, rate-limited. |
-| `verification_case` | id, subject_account_id, method (`personal_invite`/`public_match`/`record_claim`), target_person_id, required_yes (default 2), state (`open`/`verified`/`paused`/`expired`/`rejected`), opened_at, closed_at | FR-002, FR-006, FR-008. |
+| `invite` | id, kind (`personal`/`public`/`recovery`), person_record_id NULL, inviter_account_id, invitee_display_name, token_hash, expires_at, used_at, declined_at, attempts | Personal: single use, 14 days, bound to one record; from any node or in bulk (FR-094, ≤ 50 a day per inviter). Public: reusable family link, rate-limited. Recovery: a verified relative's link for a member who lost his Google account (D-080). |
+| `verification_case` | id, subject_account_id, method (`personal_invite`/`public_match`/`record_claim`), target_person_id, required_yes (default 2), state (`open`/`verified`/`paused`/`expired`/`rejected`), opened_at, closed_at | FR-002, FR-006, FR-008. A `record_claim` attaches an account to one existing record; it never merges trees (D-071). |
 | `verification_vote` | case_id, voter_account_id, answer (`yes`/`dont_know`/`not_him`), at | The claimant never sees voters. One `not_him` pauses the case for the super admin. |
-| `role_assignment` | id, account_id, role (`super_admin`/`fund_treasurer`/`fund_reviewer`/…), scope_type (`global`/`fund`/`group`), scope_id, granted_by, starts, ends | Roles are data (D-043, FR-091). New roles need no schema change. |
+| `role_assignment` | id, account_id, role (`super_admin`/`family_moderator`/`fund_treasurer`/`fund_reviewer`/…), scope_type (`global`/`fund`/`group`), scope_id, granted_by, starts, ends | Roles are data (D-043, FR-091). **One active `family_moderator` per family group** (D-070, unique partial index); he moderates content and has no power over ordinary tree edits. New roles need no schema change. |
 | `consent_record` | id, account_id, purpose, notice_version, granted_at, withdrawn_at | PDPL. |
 | `block` | blocker_account_id, blocked_account_id, created_at | Silent and **bidirectional in effect** (FR-076): neither sees the other's personal data, posts or activity, and neither can message the other. Lineage is untouched. |
 
@@ -88,53 +88,66 @@ The design separates **what a source asserted** (records) from **who someone is*
 | `inbox_item` | id, account_id, kind, object_ref, created_at, read_at, dedupe_key | The primary notification channel (D-055). Permission re-checked on open. |
 | `growth_suggestion` | id, account_id, rule_id, object_ref, shown_at, acted_at, dismissed_at, never_again (bool) | One active suggestion per account per day (D-053). Rules live in code with tests. |
 
-### 2.3 Knowledge (Wikipedia-style, P2)
+### 2.2b Imports (FR-016, FR-093, D-079)
+
+| Table | Key columns | Notes |
+|---|---|---|
+| `import_batch` | id, kind (`legacy`/`gedcom`), group_id, uploaded_by, file_object 🔒, file_sha256, gedcom_version, encoding, counts_json, state (`preview`/`committed`/`failed`/`rolled_back`), change_set_id, anchor_xref, anchor_person_id, created_at, committed_at, rolled_back_at, purge_after | One import = one change set, committed atomically, reversible as a whole. Same SHA-256 cannot be committed twice into one family. File and staging rows purged 30 days after commit or rollback. |
+| `import_item` | batch_id, xref, kind (`INDI`/`FAM`), person_record_id NULL, issues_json | Staging and provenance; `person_record.import_batch_id` and `legacy_id` (the xref) stay after the purge. |
+| `import_candidate` | batch_id, xref, person_id, score, decision (`new`/`same`) | Possible duplicates. `same` creates a **pending** `identity_link` (sensitive, FR-026); nothing merges automatically. |
+
+Both parents are imported (`PARENT_OF` from father and mother). Contact details, notes and media in the file are never imported (GEDCOM-IMPORT.md §2).
+
+### 2.3 Knowledge (family, fakhdh and tribe pages: MVP v3; user-facing governance deferred)
 
 | Table | Key columns | Notes |
 |---|---|---|
 | `knowledge_page` | id, subject_type, subject_id (a `kin_group` or person), current_revision_id | |
-| `revision` | id, page_id, author, reason (required), body_json, created_at, reverts_revision_id | Append-only. A revert is a new revision. Everyone edits (D-043). |
+| `revision` | id, page_id, author, reason (required), body_json, created_at, reverts_revision_id, hidden_by, hidden_reason | Append-only. A revert is a new revision. Everyone edits (D-043). Kept internally in MVP v3; the user-facing edit log is deferred (FR-022). The moderator can hide a revision (FR-025). |
 | `source` | id, kind (`written`/`oral`/`document`), citation, attachment_object, added_by | |
-| `narration` | id, subject (field or relation), value, source_ids, chosen (bool), chosen_reason | A dispute keeps every narration (FR-023). |
+| `narration` | id, subject (field or relation), value, source_ids, chosen (bool), chosen_reason | *Deferred (FR-023).* In MVP v3 a dispute is the relation's `disputed` status plus its sources. |
+| `memory_entry` | id, person_id (deceased), author_account_id, text, state (`published`/`objected`/`hidden`), created_at | Written virtues and memories (FR-098). An objection hides the entry until reviewed. |
 
-### 2.4 Feed and calendar
+### 2.4 Feed and occasions
 
 | Table | Key columns | Notes |
 |---|---|---|
-| `post` | id, author, kind (`tweet`/`news`/`event`), subtype, body, about_person_id, state (`draft`/`pending_subject_consent`/`published`/`removed`) | News about a person waits for consent (E-07). |
+| `post` | id, author, kind (`text`/`news`/`occasion`), subtype, body, about_person_id, occurs (date model, occasions only), place_text, state (`draft`/`pending_subject_consent`/`published`/`hidden`/`removed`) | News about a person waits for consent (E-07). An occasion is a dated, located post with no RSVP (D-074). `hidden` = hidden by the moderator, reversible. No images in MVP v3. |
 | `audience` | post_id (or object ref), type (`self`/`mahrams_women`/`verified`/`close`/`degree`/`group`/`list`), param | Blocks are applied on top of every type. |
 | `audience_member` | object_ref, account_id | Materialised for hot feeds. RLS reads it. |
 | `reaction`, `saved`, `comment` | post_id, account_id, … | Likes and saves are keyed by post id (never by list position). |
-| `occasion`, `rsvp` | id, kind, starts (date model), host_person_id, audience / occasion_id, account_id, answer | |
-| `checkin_session` | occasion_id, code_hash, opens, closes (≤ 2 h) | "Around me" without location (E-16). |
+| `content_report` | id, reporter_account_id, object_ref, reason, state (`open`/`dismissed`/`hidden`/`escalated`), handled_by, handled_at | Goes to the family moderator, then the super admin (FR-095). |
+| `notification_pref` | account_id, category, push (bool) | Per-category push preference (FR-100); the inbox always receives. |
+| `feedback` | id, account_id, kind (`problem`/`idea`/`data_request`), text, attachment_object, state, created_at | FR-096; `data_request` is the PDPL route (FR-075). |
+| `occasion`, `rsvp`, `checkin_session` | — | *Deferred (D-076): no calendar, RSVP or check-in in MVP v3.* |
 
-### 2.5 صلة (private to the author)
+### 2.5 صلة (private to the author; MVP v3 keeps only `private_note`)
 
 | Table | Key columns | Notes |
 |---|---|---|
-| `contact_log` | id, account_id, person_id, kind (`call`/`visit`/`msg`/`meet`), at | |
+| `contact_log` | id, account_id, person_id, kind (`call`/`visit`/`msg`/`meet`), at | *Deferred (D-076).* |
 | `private_note` 🔒 | id, account_id, person_id, text, tags (`sensitive`, `ask_next`) | Never readable by others. Excluded from share text when tagged `sensitive` (D-032). |
-| `reminder_pref` | account_id, person_id, frequency_days (0 = off) | `next_due = last contact + frequency`. |
+| `reminder_pref` | account_id, person_id, frequency_days (0 = off) | *Deferred (D-076).* |
 
-### 2.6 Ihsan and fund
+### 2.6 Ihsan and fund (MVP v3, gated by licence and legal review)
 
 | Table | Key columns | Notes |
 |---|---|---|
-| `fund` | id, legal_name (living person's triple name), ncnp_licence_no, status | Naming rule D-023. |
-| `fund_account` | fund_id, purpose (`sadaqa`/`zakat`), bank, iban 🔒 | Kept separate. |
+| `fund` | id, group_id, legal_name (living person's triple name), ncnp_licence_no, licence_verified_at, verified_by, status (`draft`/`enabled`/`suspended`) | Naming rule D-023. **Nothing in Ihsan is visible until `status = enabled`**, set by the super admin after the licence and legal review (D-073). |
+| `fund_account` | fund_id, purpose (`sadaqa`/`zakat`), bank, iban 🔒 | Zakat only in its own account, where the fund has one. |
 | `fund_role` | fund_id, account_id, role (`treasurer`/`reviewer`) | |
-| `help_request` 🔒 | id, requester_account_id or referrer, subject_person_id, category, text, identity_visibility, consent_id, state, purge_after | Treasurer-only. Purged 90 days after closure (E-08). |
+| `help_request` 🔒 | id, requester_account_id or referrer, subject_person_id, category, text, identity_visibility, consent_id, state (`received`/`reviewing`/`approved`/`helped`/`closed`/`withdrawn`), purge_after | Treasurer-only. A referral needs the subject's consent before anyone reads it. Withdrawal deletes the narrative. The narrative is purged 90 days after closure (E-08); financial records are kept as the law requires. |
 | `case` | id, fund_id, public_title, category, target, raised, state | Anonymised. No identifying fields. |
-| `contribution` | id, case_id, account_id, purpose, amount_sar, visibility (`named`/`treasurer_only`/`anonymous`), state (`declared`/`matched`/`rejected`) | No payment data. |
-| `receipt` 🔒 | contribution_id, object_ref | |
-| `disbursement` | id, case_id, amount, approved_by_1, approved_by_2, paid_at | Two signatures above the threshold. |
-| `anon_thread`, `anon_message` | case_id, side (`donor`/`owner`), text | Identities never exposed. |
+| `contribution` | id, case_id, account_id, purpose, amount_sar, transfer_reference, visibility (`public`/`beneficiary_only`/`officers_only`), state (`declared`/`matched`/`rejected`), matched_by, matched_at | No payment data; the transfer happens at the bank. The donor chooses who sees his name (D-072); the treasurer and authorised compliance staff always can, and every such read is audited. There is no option hidden from officers. |
+| `receipt` 🔒 | contribution_id, object_ref | *Upload deferred*; the treasurer matches by transfer reference. |
+| `disbursement` | id, case_id, amount, approved_by_1, approved_by_2 NULL, approval_note, paid_at | Recorded by the treasurer. Where the fund's rules or the law require a second approval it is recorded here even though the dual-approval screen is deferred (D-073). |
+| `anon_thread`, `anon_message` | case_id, side (`helper`/`owner`), text | Identities never exposed to the other side; treasurer reads are audited. |
 
 ### 2.7 Privacy and audit
 
 | Table | Key columns | Notes |
 |---|---|---|
-| `privacy_setting` | person_id, profile_audience, media_audience, messaging_audience, phone_audience, city_audience, lockscreen_hide, quiet_from, quiet_to, weekly_digest | Audiences: `verified`/`close`/`mahrams_women`/`self`. Defaults (D-046, D-059), equal for men and women: all five `verified`. `mahrams_women` is valid only when the person is a woman (D-060). |
+| `privacy_setting` | person_id, profile_audience, media_audience, messaging_audience, phone_audience, city_audience, lockscreen_hide, quiet_from, quiet_to (server defaults; the settings screen is deferred), weekly_digest (deferred) | Audiences: `verified`/`close`/`mahrams_women`/`self`. Defaults (D-046, D-059), equal for men and women: all five `verified`. `mahrams_women` is valid only when the person is a woman (D-060). |
 | `mahram_entry` | person_id, other_person_id, basis (`nasab`/`radaa`/`musahara`), rule_id, rule_table_version, state (`computed`/`needs_confirmation`/`confirmed`/`disputed`) | Used for the `mahrams_women` audience of women (D-060). Recomputed when relations or the rule table change. |
 | `audit_event` | id, actor, action, object_ref, at, ip_hash | Append-only. Retention to be confirmed with legal. |
 
@@ -185,7 +198,7 @@ Mahram (محرم) here means a person one may never marry, permanently, by linea
 | M1 | Marriage | Her husband's father and grandfathers | The marriage contract (even after divorce or death) | mahram |
 | M2 | Marriage | Her husband's sons and grandsons from another wife | The marriage contract (even after divorce or death) | mahram |
 | M3 | Marriage | Her daughter's husband, and her granddaughter's husband | The contract with the daughter (even after divorce or death) | mahram |
-| M4 | Marriage | Her mother's husband (stepfather) and her grandmother's husband | Only if he consummated the marriage with her mother; the app never asks or stores this | **needs her confirmation** |
+| M4 | Marriage | Her mother's husband (stepfather) and her grandmother's husband | Only if he consummated the marriage with her mother. **A child he has with her mother (or grandmother) establishes it** (D-078). Otherwise the app never asks or stores this | **mahram** with a shared child; otherwise **needs her confirmation** |
 | M5 | Marriage | Her sister's husband, her aunt's husband, her husband's brother, nephew or cousin | — | **not** mahram |
 | R1 | Nursing | The milk equivalent of every N rule (milk father, milk brothers, milk uncles, milk nephews, milk sons) and the milk equivalent of M1–M4 | **Five separate, complete nursings within the first two years** (the position followed in Saudi Arabia), confirmed by her or her mother | mahram |
 | R2 | Nursing | The same, not yet confirmed by her | — | **needs her confirmation** |
@@ -222,3 +235,7 @@ lineageVisible(viewer, owner) = viewer.verified and kinship.connectedConfirmed(v
 ```
 
 The real implementation is table-driven and covered by the policy test matrix (`SOLUTION-ARCHITECTURE.md` §7).
+
+## 6. MVP v3.0 and this model (D-069 to D-081)
+
+The tables above already carry the v3 changes: Google credential (§2.1), family moderator role (§2.1), imports (§2.2b), memories (§2.3), occasion posts, reports, notification preferences and feedback (§2.4), private notes only (§2.5), the gated fund with donor visibility and treasurer records (§2.6), and mahram rule M4 (§3.4). Deferred tables are marked *Deferred* and must not become dependencies of MVP code. Not added, by decision: in-app fund custody, public aid identity, automatic cross-tree merge, contact log or reminders. The migrations that exist are only those in `services/api/migrations/`; everything else here is design.

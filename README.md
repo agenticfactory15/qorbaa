@@ -71,9 +71,9 @@ npm run test:full                 # + click every control + accessibility
 
 | Area | State |
 |---|---|
-| Product decisions and spec | v2.1 with the final decisions D-038 to D-058. MVP scope frozen. |
-| Prototype | 29 screens (v27, with the invitation, visitor and growth journeys and the new privacy screen). All tests green. Every visible control works; nothing is persisted. Predates v2.1 in a few places ([list](docs/ux/UX-SPEC.md#10-where-the-prototype-predates-the-final-decisions)). |
-| Architecture | Accepted where decided (PWA, NestJS, PostgreSQL, KSA hosting, agent-assisted ops). Kinship computation, tree renderer and login method wait for the [spikes](docs/architecture/VALIDATION-PLAN.md). |
+| Product decisions and spec | **v3.0**: MVP scope [MVP-V3-SCOPE.md](docs/product/MVP-V3-SCOPE.md) (D-069 to D-081), SPEC v3.0, GEDCOM import spec. |
+| Prototype | 29 screens (v27, with the invitation, visitor and growth journeys and the new privacy screen). All tests green. Every visible control works; nothing is persisted. Predates v3.0: it still shows deferred screens ([list](docs/ux/UX-SPEC.md#10-where-the-prototype-predates-the-final-decisions)). |
+| Architecture | Accepted where decided (PWA, NestJS, PostgreSQL, KSA hosting, agent-assisted ops, Google sign-in ADR-0021). Kinship computation and the larger-screen renderer wait for the [spikes](docs/architecture/VALIDATION-PLAN.md). |
 | Production code | Phase 0: workspace, design tokens, welcome screen, API health, CI with PostgreSQL. **Personal invitation steps 1–3** (welcome, father's-name check with 3 tries, verified with a session, «لست أنا») on PostgreSQL. Spike A passed (awaiting approval); Spike B emulated and the phone tree decided (D-068). |
 
 All names, news and figures in the prototype are illustrative.

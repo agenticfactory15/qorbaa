@@ -147,8 +147,13 @@ export class Kin {
       const x = aw.get(m.spouse) ? null : this.ancestors(m.spouse).get(w);
       if (x && x.d >= 1) return 'mahram';                                            // M3: husband of a female descendant
     }
+    for (const m of this.marriages(v)) {                                               // M4 with a shared child (D-078)
+      const x = aw.get(m.spouse);
+      if (x && x.d >= 1 && !aw.has(v) && this.children(v).some(c => this.parents(c).includes(m.spouse))) return 'mahram';
+    }
     if (lineage(MILK_ANY)) return 'needs_confirmation';                              // R2: milk not yet confirmed by her
-    for (const m of this.marriages(v)) { const x = aw.get(m.spouse); if (x && x.d >= 1 && !aw.has(v)) return 'needs_confirmation'; } // M4: stepfather, consummation never asked
+    // M4 without a shared child: consummation is never asked, so it stays needs_confirmation.
+    for (const m of this.marriages(v)) { const x = aw.get(m.spouse); if (x && x.d >= 1 && !aw.has(v)) return 'needs_confirmation'; }
     return 'not_mahram';
   }
 }
