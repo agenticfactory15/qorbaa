@@ -26,7 +26,7 @@ describe('GEDCOM import journey', () => {
     expect(await screen.findByRole('heading', { name: 'ما في الملف' })).toBeTruthy();
     const up = fetch.mock.calls.find(c => String(c[0]).startsWith('imports') || String(c[0]).startsWith('/api/imports'))!;
     expect(up[0]).toBe('/api/imports?name=family.ged');
-    expect(up[1].headers['content-type']).toBe('application/octet-stream');
+    expect(((up as unknown[])[1] as { headers: Record<string, string> }).headers['content-type']).toBe('application/octet-stream');
     expect(screen.getByText(/أرقام هواتف \(٢\)، ملاحظات \(١\)/)).toBeTruthy();
     expect(screen.getByText(/لم يُحدَّد هل هو ذكر أم أنثى: مجهول/)).toBeTruthy();
     expect(screen.queryByText(/ادمج/)).toBeNull(); // no «ادمج الكل»
@@ -41,7 +41,7 @@ describe('GEDCOM import journey', () => {
     fireEvent.click(screen.getByRole('radio', { name: /^فهد بن عبدالله/ }));
     fireEvent.click(screen.getByRole('radio', { name: 'هو نفسه' }));
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'استورد' })); });
-    const commit = fetch.mock.calls.find(c => String(c[0]).endsWith('/commit'))!;
+    const commit = fetch.mock.calls.find(c => String(c[0]).endsWith('/commit'))! as unknown[];
     expect(JSON.parse(String((commit[1] as RequestInit).body))).toEqual({ anchorXref: '@I1@', anchorPersonId: 'fahd', same: [{ xref: '@I6@', personId: 'noura' }] });
     expect(await screen.findByRole('heading', { name: 'تم الاستيراد' })).toBeTruthy();
     expect(screen.getByText(/ربطًا بانتظار تأكيد/).textContent).toContain('٢');
