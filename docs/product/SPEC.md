@@ -63,7 +63,7 @@ Calls, visits and help the user initiated and chose to log. Time in app is **not
 | P-6 | **Sources over assertions.** Lineage and family knowledge carry sources. Disputes are shown, not resolved by the app (D-017). |
 | P-7 | **Works with WhatsApp.** The app is not a chat replacement. It shares into WhatsApp and brings people back (D-009). |
 | P-8 | **Elders first.** Every core flow must be usable by a 75-year-old, through simple mode, large targets and voice (D-019, D-035). |
-| P-9 | **Religious care.** Rulings (mahram, zakat) are guidance. The mahram definition is approved before use and permanent in-law mahram status survives divorce (D-031, D-044, D-049). |
+| P-9 | **Religious care.** Rulings (mahram, zakat) are guidance. The mahram definition is approved by the owner and used for women's privacy only; permanent in-law mahram status survives divorce (D-031, D-044, D-060). |
 | P-10 | **Grow the tree together.** The app keeps guiding people to invite, add and complete their relatives, warmly and without scores (D-053). |
 
 ## 3. Users and roles
@@ -178,14 +178,14 @@ The Ihsan tab is **hidden in the MVP** until the feature and its regulatory requ
 
 | ID | Requirement | Acceptance (summary) | Prototype | Phase |
 |---|---|---|---|---|
-| FR-070 | **Profile audience** (D-046), the same options for men and women: all my verified relatives (**default**) / my close relatives (D-047) / mahrams and women only (shown after D-049 is approved) / only me. It never hides the basic lineage chain. | Enforced on the server (NFR-020), including search, notifications, statistics and caches. | ◐ Privacy (older options) | MVP |
+| FR-070 | **Profile audience** (D-046): all my verified relatives (**default**) / my close relatives (D-047) / only me, for everyone; plus **mahrams and women only for women** (never shown to men, D-060). It never hides the basic lineage chain. | Enforced on the server (NFR-020), including search, notifications, statistics and caches. | ◐ Privacy (older options) | MVP |
 | FR-071 | *Retired 2026-11-12.* Name forms for non-mahrams are replaced by D-046: the name and lineage chain are visible to verified relatives. | — | — | — |
-| FR-072 | **Mahram list computed from the tree** (lineage, milk, marriage) as guidance, with a reason and path per person, using the approved definition (D-049). «صحّح» sends a correction request. Milk kinship counts only after her confirmation. | — | ✅ Mahram | P2 (the rule table itself is needed earlier for FR-070's third option) |
+| FR-072 | **Mahram list computed from the tree** (lineage, milk, marriage) as guidance for women, with a reason and path per person, using the approved definition (D-060). «صحّح» sends a correction request. Milk kinship counts only after her confirmation. | — | ✅ Mahram | P2 (the rule table itself is needed earlier for FR-070's third option) |
 | FR-073 | *Retired 2026-11-12.* Minors are not treated differently (D-048). | — | — | — |
 | FR-074 | Quiet hours. Sensitive news hidden on the lock screen. A weekly reminder of whom to connect with. | — | ✅ Privacy (UI) | MVP |
 | FR-075 | Data rights: export my data, delete my account (a limited lineage node may remain, D-050), withdraw consents (PDPL). | — | — | MVP |
 | FR-076 | **Silent block** for everyone: the blocked person is not told, stops seeing my personal data, posts and activity, cannot message me, and is excluded from reach counts and suggestions in both directions. Lineage links are not removed. | Block and unblock audited. | — | MVP |
-| FR-077 | **Separate audiences per data type** (D-046): photos and news (default: all verified relatives), messaging (default: all verified relatives), phone (default: only me), city (default: only me). | Policy test matrix covers each type. | — | MVP |
+| FR-077 | **Separate audiences per data type** (D-046, D-059): photos and news, messaging, phone and city all default to **all verified relatives**; each can be changed at any time. | Policy test matrix covers each type. | — | MVP |
 | FR-078 | **Unregistered and deceased persons** (D-050): unregistered living persons show only name, father's name and position; no photo, phone or details. Verified relatives may add the deceased's biography and photos, with objection and correction. | Legal review of the policy before real data. | — | MVP |
 
 ### 5.9 Administration and operations
@@ -224,7 +224,7 @@ The Ihsan tab is **hidden in the MVP** until the feature and its regulatory requ
 | CR-002 | No money handled by the app. Transfers go directly to the fund's bank account (avoids payment-service licensing). |
 | CR-003 | PDPL: tribal origin, health and location may be sensitive data. Core data stays in KSA (D-041). A DPO may be required if sensitive-data processing is a core activity; confirm with legal review. |
 | CR-004 | SMS (when used): a sender ID registered through a licensed KSA provider. Service sender IDs are not used for promotion. |
-| CR-005 | Religious rulings are shown as guidance. The mahram definition is approved by the owner before use (D-049); zakat wording is reviewed before Ihsan launches. |
+| CR-005 | Religious rulings are shown as guidance. The mahram definition is approved by the owner (D-060); zakat wording is reviewed before Ihsan launches. |
 | CR-006 | Lineage and tribe content shows sources and narrations. No defamation (ta'n) or boasting (tafakhur). Not an official genealogical document. |
 | CR-007 | Publishing news about a person requires their (or their guardian's) permission. Death and illness need family confirmation. |
 
@@ -265,7 +265,7 @@ Nothing is added to this list except to fix a security problem or a basic functi
 | Notifications | In-app inbox, Web Push | FR-035, 036 |
 | صلة | Person page, contact log and reminders, «قبل أن تصله» | FR-040–042 |
 | Calendar | Umm al-Qura calendar with RSVP | FR-050 |
-| Privacy | Profile audience (option 3 after D-049), per-type audiences, silent block, quiet hours, data rights, unregistered and deceased rules | FR-070, 074–078 |
+| Privacy | Profile audience (the mahrams-and-women option for women only), per-type audiences, silent block, quiet hours, data rights, unregistered and deceased rules | FR-070, 074–078 |
 | Administration | Super-admin interface, role model, agent-assisted operations | FR-090–092 |
 
 **Later phases:** family and tribe knowledge pages and lineage card (P2), kinship titles (P2), mahram guidance screen (P2), reconnect (P2), elders, rota and simple mode (P2), travel (P2), "around me now" (P3), Ihsan and the fund (P3), WhatsApp OTP and store apps (later).

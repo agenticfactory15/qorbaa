@@ -2,6 +2,12 @@
 
 What each review round found and fixed, so future agents don't reintroduce old defects. Newest first.
 
+## Round 6: joining and growth journeys (2026-11-12), artifact v25
+- **Added** `InviteSend`, `Visitor` and `Grow`; **rewrote** `Invite` to the personal-invitation journey (D-052, D-053). «ابدأ» on the welcome screen now opens the visitor journey; «ادعُ أحمد» on the tree opens `InviteSend`; the home timeline has one growth suggestion.
+- **Found while testing:** an empty-message guard button was flagged as dead (now explains itself); Playwright refuses to click `aria-disabled` buttons, so guard buttons that must react use an explanatory label instead; the international number displayed backwards in RTL (now wrapped in `<bdi dir="ltr">`).
+- **Watch for:** `fill('')` does not fire the change handler in the simplified renderer; use a space when testing an emptied field.
+- 15 journeys added (45 total), all green on both renderers.
+
 ## Round 5: repository set-up (2026-11-11)
 - **Lineage card skipped generations.** The "include disputed link" option appended «بن حمد» after any chosen generation. For example, it produced «عبدالرحمن بن عبدالله بن محمد بن حمد», skipping two ancestors. Now the disputed link applies only when the card goes to the founder, and the option explains this. A test was added: "LineageCard: لا قفز بين الأجيال". Published as artifact v24.
 - Added `prototype/viewer.html`, a standalone browser viewer with working navigation, so reviewers don't need Claude.

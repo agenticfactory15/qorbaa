@@ -1,6 +1,6 @@
 # قُربى — UX Specification v2.1
 
-The UX source of truth is the **reference prototype** in `prototype/project`: Design artifact version 24, 26 screens and one shared avatar component.
+The UX source of truth is the **reference prototype** in `prototype/project`: Design artifact version 25, 29 screens and one shared avatar component.
 
 - To browse it without Claude, open `prototype/viewer.html` in a browser.
 - Full-height screenshots of every screen are in `assets/screens/`.
@@ -32,9 +32,20 @@ The bar appears on Circle, Person, Tree, Eid and Ihsan. Other screens use a back
 
 ```mermaid
 flowchart RL
-  Main[١ الترحيب] --> Circle[٣ الرئيسية]
-  Main --> Invite[٢ قبول دعوة]
-  Invite --> Circle
+  Main[١ الترحيب] --> Visitor[٢ب زائر جديد]
+  Main --> Invite[٢ المدعو]
+  Invite --> Circle[٣ الرئيسية]
+  Invite --> Grow[٢ج نمِّ شجرتك]
+  Invite --> Visitor
+  Visitor --> Circle
+  Visitor --> Grow
+  Tree --> InviteSend[٢أ ادعُ قريبك]
+  InviteSend --> Invite
+  Tree --> Grow
+  Circle --> Grow
+  Grow --> InviteSend
+  Grow --> AddPerson
+  Grow --> Wafa
   Circle --> Notifications[٤ التنبيهات]
   Circle --> News[٥ الخبر]
   Circle --> Person[٦ صفحة القريب]
@@ -73,7 +84,10 @@ The prototype has no broken links. Every screen is reachable from الترحيب
 | # | Screen (file) | Purpose | Key interactions | Requirements |
 |---|---|---|---|---|
 | ١ | الترحيب (`Main`) | Verse, hadith, promise; entry paths | ابدأ · لديّ دعوة | FR-001 |
-| ٢ | قبول دعوة (`Invite`) | Invitation bound to a record | Phone (05xxxxxxxx) → 4-digit OTP → this is me / needs correction (text required) / not me; reset | FR-002/003 |
+| ٢أ | ادعُ قريبك (`InviteSend`) | Inviter side of the personal invitation | Message tone (warm / short / for elders); editable text equals the WhatsApp preview; honest note that the real app appends the personal link; what happens next; link to the invitee's view | FR-002 |
+| ٢ | المدعو (`Invite`) | Personal invitation (§8.1) | Welcome in the inviter's name and four benefits → «لنبدأ» → his name and family → father's name (3 tries, then «اطلب المراجعة» via WhatsApp) or «لست أحمد» → verified with path to the inviter → five optional questions with «تخطَّ» (city, E.164 phone with country code, spouse, milk siblings, iPhone notifications), each with its audience → «خطوتك الأولى»: invite siblings | FR-002, 004, 007 |
+| ٢ب | زائر جديد (`Visitor`) | Public invitation (§8.2) | Family and tribe → full-name match → «سألنا عشرة من أقرب أقاربك», progress «أكّد ١ من ٢», and the relative's question (try answering yes / don't know / not him) → verified, paused for review, or start your own tree | FR-006 |
+| ٢ج | نمِّ شجرتك (`Grow`) | Growth guidance (§8.3) | A pending confirmation; nine suggestion types (invite, complete a branch, ask an elder, alive or deceased, وفاء, city, milk and spouse, new baby, share in the family group) each with its action and «لا تقترح هذا مجدداً» + undo; weekly «جديد شجرتك»; the rules | FR-009 |
 | ٣ | الرئيسية (`Circle`) | Twitter-like timeline | Six tabs; scope (degree/family/tribe/women); like and save keyed per post; silah suggestion cards without social actions; bell with count | FR-030/044 |
 | ٤ | التنبيهات (`Notifications`) | Few, actionable notifications | Filters; confirm or decline a milk-kinship claim; RSVP; links to brief, conflict, elder question | FR-035 |
 | ٥ | الخبر (`News`) | One news item and its congratulations | Quick replies; type and send (disabled when empty); "why here, not WhatsApp" | FR-033 |
@@ -189,7 +203,7 @@ Minimum sizes are 12 px for body text, 11 px for metadata and 14 px for primary 
 | ![قبل أن تصله](../../assets/screens/Brief.jpg) | ![الشجرة](../../assets/screens/Tree.jpg) | ![بطاقة نسبك](../../assets/screens/LineageCard.jpg) |
 | ![الإحسان](../../assets/screens/Ihsan.jpg) | ![الخصوصية](../../assets/screens/Privacy.jpg) | ![محارمي](../../assets/screens/Mahram.jpg) |
 
-All 26 screenshots are in `assets/screens/`.
+All screenshots are in `assets/screens/`, including `InviteSend`, `Invite`, `Visitor` and `Grow`.
 
 ## 8. Onboarding and growth journeys (D-052, D-053)
 
@@ -242,7 +256,7 @@ The goal is that every member, every week, does one small thing that makes the t
 | Grandparent with missing children or names | «كبار العائلة يعرفون ما لا نعرفه. اسأل عمّك عن أسماء إخوة جدك.» | Generates a WhatsApp question to a chosen elder; the answer is typed in later by anyone |
 | Very old person not marked deceased | «هل ما زال {الاسم} حيًّا؟ رحمه الله إن كان قد توفي.» | Quick confirm: حيّ / متوفى / لا أعرف (sensitive edit rules apply, FR-026) |
 | Deceased person with no «محاسن موتاكم» | «اذكر شيئًا تتذكره من محاسن {الاسم}.» | Opens the وفاء page writer |
-| Missing city for close relatives who chose to share it | «ساعد أقاربك في السفر: أين يسكن {الاسم}؟» (stored only if that person's city audience allows it) | Ask him by WhatsApp, not guess |
+| Missing city for a close relative | «ساعد أقاربك في السفر: أين يسكن {الاسم}؟» | Ask him by WhatsApp; he enters it himself (it then follows his city setting) |
 | User without spouse or milk relations recorded | «هل لك إخوة من الرضاع؟ أضفهم لتظهر صلتهم في شجرتك.» (asked once) | Add relative with the milk toggle |
 | A verification request waiting for the user | «{الاسم} ينتظر تأكيدك أنه ابن {الأب}.» | Confirm in place |
 | A new member joined through the user | «انضم {الاسم} بدعوتك. شكرًا لك على الصلة.» | Open his page |
@@ -259,28 +273,27 @@ One screen, «خصوصيتي», the same for men and women:
 
 | Setting | Options | Default |
 |---|---|---|
-| من يرى ملفي الشخصي؟ | جميع أقاربي الموثقين · أقاربي المقرّبون · المحارم والنساء فقط (after D-049) · أنا فقط | جميع أقاربي الموثقين |
+| من يرى ملفي الشخصي؟ | جميع أقاربي الموثقين · أقاربي المقرّبون · المحارم والنساء فقط (**women only**, D-060) · أنا فقط | جميع أقاربي الموثقين |
 | من يرى صوري وأخباري؟ | the same four | جميع أقاربي الموثقين |
 | من يراسلني؟ | the same four | جميع أقاربي الموثقين |
-| رقم جوالي | أنا فقط · the four audiences | أنا فقط |
-| مدينتي | أنا فقط · the four audiences | أنا فقط |
+| رقم جوالي | the same options | جميع أقاربي الموثقين (D-059) |
+| مدينتي | the same options | جميع أقاربي الموثقين (D-059) |
 | المحظورون | list with «إلغاء الحظر» | — |
 
 A note under the first setting: «اسمك وموضعك في شجرة النسب يظهران لأقاربك الموثقين دائمًا، فالشجرة لا تنقطع.» Each option shows a live count («يراه الآن ٢٣٤ قريبًا»). «حظر» lives on every person page under «⋯»: «لن يُبلَّغ، ولن يرى ملفك أو أخبارك، وتبقى صلة النسب في الشجرة كما هي.»
 
-## 10. Where prototype v24 predates the final decisions
+## 10. Where the prototype predates the final decisions
+
+Version 25 (2026-11-12) added the invitation, visitor and growth journeys (§8), so they are no longer listed here.
 
 The prototype stays the UX reference for layout, tone and interaction. In the places below, the decisions win and the prototype will be updated in a later round (with the artifact and viewer kept in sync).
 
 | Screen | Prototype v24 shows | Decision now |
 |---|---|---|
-| `Invite` | Saudi `05…` number, OTP, then tree-owner approval | Personal invitation with father's-name check (§8.1, D-052); E.164 |
-| — | No public-invitation journey | §8.2 (D-052) |
-| — | No growth guidance | §8.3 (D-053) |
 | `Privacy` | "Mahrams and women only" framed for women; name forms for non-mahrams | Equal settings for everyone, four audiences, per-type audiences, block (§9, D-046) |
-| `Mahram` | Applying the list to "mahrams and women only" | Hidden until the owner approves the definition (D-049); guidance screen is P2 |
+| `Mahram` | Applying the list to "mahrams and women only" | Definition approved (D-060), women only; guidance screen is P2 |
 | `Circle`, `NewNews` | Scope and audience labels «خيار للمستخدمات» | Audience options available to everyone; default all verified relatives |
 | `Brief` | Household line mentions «وبنتان» | Household shows only what each person shares with the viewer (D-046) |
-| `Clan`, `TribeTree`, `EditLog`, `Mahram`, `Invite` | Editors and «صاحب الشجرة» approving | Everyone edits; sensitive edits confirmed by relatives (D-043, FR-026) |
+| `Clan`, `TribeTree`, `EditLog`, `Mahram` | Editors and «صاحب الشجرة» approving | Everyone edits; sensitive edits confirmed by relatives (D-043, FR-026) |
 | Bottom bar | Ihsan tab | Hidden in the MVP (D-039) |
 | `Circle` | «من تصل اليوم» suggestions inside the timeline | «من أصل اليوم؟» prominent at the top (D-038) |

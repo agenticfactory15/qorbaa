@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>قُربى – أنشئ عائلتك</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&amp;family=Reem+Kufi:wght@500;700&amp;display=swap">
+<style>
+body{margin:0;background:#EFE8DB}
+a{color:#1C5953}a:hover{color:#123E3A}
+.card{background:#FFFCF6;border:1px solid #E8DFD0;border-radius:18px}
+.btn{display:flex;align-items:center;justify-content:center;gap:8px;min-height:50px;padding:0 16px;border-radius:14px;font:inherit;font-size:15px;font-weight:600;text-decoration:none;cursor:pointer;border:0}
+.ghost{min-height:44px;border:0;background:transparent;color:#5C6661;font:inherit;font-size:14px;cursor:pointer}
+.stp{flex:1;display:flex;flex-direction:column;align-items:center;gap:4px;font-size:11px;color:#5C6661;text-align:center}
+.inp{min-height:46px;padding:0 14px;border-radius:12px;border:1.5px solid #C9DAD4;background:#fff;font:inherit;font-size:15px;box-sizing:border-box;width:100%}
+.sm{min-height:40px;padding:0 12px;border-radius:12px;font:inherit;font-size:13px;font-weight:600;cursor:pointer;flex:1}
+</style>
+</helmet>
+<div style="width: 390px; height: 1240px; position: relative; overflow: hidden; direction: rtl; font-family: 'IBM Plex Sans Arabic', sans-serif; background: #F7F2E9; color: #1E2622; box-sizing: border-box; padding: 18px 18px 24px; display: flex; flex-direction: column; gap: 14px;">
+
+  <div style="display: flex; align-items: center; gap: 8px;">
+    <a href="Main.dc.html" aria-label="رجوع" style="width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; color: #1E2622;"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"></path></svg></a>
+    <span style="font-family: 'Reem Kufi', sans-serif; font-size: 24px; font-weight: 700; color: #1C5953;">قُربى</span>
+    <span style="margin-inline-start: auto; font-size: 12px; color: #5C6661;">زائر جديد دون دعوة</span>
+  </div>
+
+  <div style="display: flex; gap: 6px;" aria-label="خطوات الانضمام">
+    <sc-for list="{{steps}}" as="s" hint-placeholder-count="3">
+      <div class="stp"><span style="{{s.dot}}">{{s.n}}</span>{{s.label}}</div>
+    </sc-for>
+  </div>
+
+  <sc-if value="{{atFamily}}" hint-placeholder-val="{{true}}">
+    <section class="card" style="padding: 16px; display: flex; flex-direction: column; gap: 10px;">
+      <h1 style="margin: 0; font-size: 20px; font-weight: 700;">أنشئ عائلتك</h1>
+      <p style="margin: 0; font-size: 14px; color: #5C6661; line-height: 1.7;">قد تكون عائلتك في قُربى من قبل، فنربطك بها بدل أن تبدأ من الصفر.</p>
+      <label for="fam" style="font-size: 14px; font-weight: 700;">اسم العائلة</label>
+      <input id="fam" class="inp" type="text" value="{{fam}}" onChange="{{onFam}}" placeholder="مثال: الدخيل">
+      <label for="tr" style="font-size: 14px; font-weight: 700;">القبيلة (اختياري)</label>
+      <input id="tr" class="inp" type="text" value="{{tr}}" onChange="{{onTr}}" placeholder="مثال: بني خالد">
+      <span style="font-size: 11px; color: #5C6661;">في هذا النموذج توجد عائلة «الدخيل» فقط.</span>
+      <sc-if value="{{hasErr}}" hint-placeholder-val="{{false}}"><span role="alert" style="font-size: 13px; color: #9A3B1F;">{{err}}</span></sc-if>
+      <button class="btn" type="button" onClick="{{findFam}}" style="background: #1C5953; color: #fff;">ابحث عن عائلتي</button>
+    </section>
+  </sc-if>
+
+  <sc-if value="{{atName}}" hint-placeholder-val="{{false}}">
+    <section style="border-radius: 18px; padding: 14px 16px; background: #E1ECE8; font-size: 14px; line-height: 1.7;">قد تكون عائلة <b>الدخيل</b> من آل جناح من بني خالد موجودة في قُربى.</section>
+    <section class="card" style="padding: 16px; display: flex; flex-direction: column; gap: 10px;">
+      <label for="nm" style="font-size: 15px; font-weight: 700;">اكتب اسمك كاملاً حتى العائلة لنبحث عن مكانك</label>
+      <input id="nm" class="inp" type="text" value="{{nm}}" onChange="{{onNm}}" placeholder="مثال: فيصل بن ناصر بن محمد الدخيل">
+      <span style="font-size: 11px; color: #5C6661;">في هذا النموذج يُطابَق أبناء عبدالله أو خالد أو ناصر بن محمد.</span>
+      <sc-if value="{{hasErr}}" hint-placeholder-val="{{false}}"><span role="alert" style="font-size: 13px; color: #9A3B1F;">{{err}}</span></sc-if>
+      <button class="btn" type="button" onClick="{{matchName}}" style="background: #1C5953; color: #fff;">طابِق اسمي</button>
+      <button class="ghost" type="button" onClick="{{reset}}">ليست عائلتي</button>
+    </section>
+  </sc-if>
+
+  <sc-if value="{{atAsked}}" hint-placeholder-val="{{false}}">
+    <section class="card" style="padding: 16px; display: flex; flex-direction: column; gap: 8px;">
+      <span style="font-size: 12px; color: #5C6661;">وجدنا مكاناً محتملاً لك</span>
+      <b style="font-size: 17px;">{{fullName}}</b>
+      <span style="font-size: 13px; color: #5C6661;">{{position}}</span>
+      <p style="margin: 6px 0 0; font-size: 14px; line-height: 1.7;">سألنا عشرة من أقرب أقاربك المسجلين في هذا الموضع: هل يعرفونك؟ يكفي تأكيد اثنين.</p>
+      <div style="display: flex; gap: 8px; align-items: center;" aria-live="polite">
+        <span style="{{dot1}}"></span><span style="{{dot2}}"></span>
+        <b style="font-size: 14px; color: #1C5953;">{{progress}}</b>
+      </div>
+      <p style="margin: 0; font-size: 12px; color: #5C6661; line-height: 1.7;">لا ترى من سُئل، ولا يظهر لك شيء من بيانات العائلة الخاصة قبل التحقق.</p>
+    </section>
+
+    <section style="border: 1.5px dashed #C9DAD4; border-radius: 18px; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px;">
+      <span style="font-size: 12px; color: #5C6661;">هكذا يصل السؤال إلى أقاربك (جرّب الإجابة نيابة عنهم)</span>
+      <div style="display: flex; gap: 10px; align-items: center;">
+        <dc-import name="Avatar" kind="elder" size="40" hint-size="40px,40px"></dc-import>
+        <span style="font-size: 14px; line-height: 1.6;">هل تعرف <b>{{shortName}}</b>؟ يقول إنه ابن {{father}} بن محمد.</span>
+      </div>
+      <div style="display: flex; gap: 6px;">
+        <button class="sm" type="button" onClick="{{voteYes}}" style="background: #1C5953; color: #fff; border: 0;">نعم، أعرفه</button>
+        <button class="sm" type="button" onClick="{{voteDk}}" style="background: #FFFCF6; color: #1E2622; border: 1.5px solid #E4DACA;">لا أعرفه</button>
+        <button class="sm" type="button" onClick="{{voteNo}}" style="background: #FFFCF6; color: #9A3B1F; border: 1.5px solid #E4DACA;">ليس هو</button>
+      </div>
+      <sc-if value="{{hasDk}}" hint-placeholder-val="{{false}}"><span style="font-size: 12px; color: #5C6661;">«لا أعرفه» لا يُحتسب ضدك. ننتظر بقية الأقارب.</span></sc-if>
+    </section>
+    <a class="btn" href="AddPerson.dc.html" style="background: #E1ECE8; color: #1C5953;">ريثما يؤكدون: أضف أسرتك الصغيرة</a>
+  </sc-if>
+
+  <sc-if value="{{atVerified}}" hint-placeholder-val="{{false}}">
+    <section style="border-radius: 18px; padding: 18px 16px; background: #E1ECE8; display: flex; flex-direction: column; gap: 10px; text-align: center; align-items: center;">
+      <svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="#1C5953" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><path d="M7 12.5l3.2 3L17 9"></path></svg>
+      <b style="font-size: 19px;">تم التحقق بنجاح</b>
+      <p style="margin: 0; font-size: 14px; line-height: 1.7;">أكّد قريبان أنك {{shortName}}، {{position}}. مرحباً بك في شجرة آل الدخيل.</p>
+    </section>
+    <a class="btn" href="Grow.dc.html" style="background: #1C5953; color: #fff;">ابدأ بتنمية فرعك</a>
+    <a class="btn" href="Circle.dc.html" style="background: #E1ECE8; color: #1C5953;">ادخل إلى قُربى</a>
+  </sc-if>
+
+  <sc-if value="{{atPaused}}" hint-placeholder-val="{{false}}">
+    <section style="border-radius: 18px; padding: 16px; background: #F4EBD8; display: flex; flex-direction: column; gap: 10px;">
+      <b style="font-size: 16px;">توقف الطلب للمراجعة</b>
+      <p style="margin: 0; font-size: 14px; line-height: 1.7;">أفاد أحد الأقارب أن هذا الموضع ليس لك. سيراجعه مشرف قُربى ويتواصل معك. وتستطيع الآن أن تبدأ شجرتك الخاصة.</p>
+      <button class="btn" type="button" onClick="{{toOwn}}" style="background: #1C5953; color: #fff;">ابدأ شجرتي</button>
+      <button class="ghost" type="button" onClick="{{reset}}">ابدأ من جديد</button>
+    </section>
+  </sc-if>
+
+  <sc-if value="{{atOwn}}" hint-placeholder-val="{{false}}">
+    <section class="card" style="padding: 16px; display: flex; flex-direction: column; gap: 10px;">
+      <b style="font-size: 18px;">{{ownTitle}}</b>
+      <p style="margin: 0; font-size: 14px; line-height: 1.7;">ابدأ شجرتك الآن من والدك وإخوتك. حين تلتقي شجرتك بشجرة أخرى في قُربى نقترح ربطهما، ولا يُربط شيء دون تأكيد الطرفين، ويمكن التراجع عنه.</p>
+      <a class="btn" href="AddPerson.dc.html" style="background: #1C5953; color: #fff;">أضف والدك وإخوتك</a>
+      <a class="btn" href="{{ownUrl}}" target="_blank" rel="noopener" style="background: #E1ECE8; color: #1C5953;">ادعُ قريباً يعرف العائلة</a>
+      <span style="font-size: 12px; color: #5C6661; line-height: 1.6;">في التطبيق الفعلي يُلحق بالرسالة رابط عائلتك. في هذا النموذج لا يُنشأ رابط.</span>
+      <button class="ghost" type="button" onClick="{{reset}}">ابدأ من جديد</button>
+    </section>
+  </sc-if>
+
+  <p style="margin: auto 0 0; font-size: 11px; line-height: 1.7; color: #5C6661; text-align: center;">تصوّر تفاعلي: الأسماء توضيحية، ولا يُحفظ شيء ولا يُرسل شيء.</p>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":1240}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = this.fresh(); }
+  fresh() { return { stage: 'family', fam: '', tr: '', nm: '', err: '', yes: 0, dk: 0, father: '', given: '' }; }
+  renderVals() {
+    const s = this.state;
+    const ar = n => String(n).replace(/[0-9]/g, d => '٠١٢٣٤٥٦٧٨٩'[d]);
+    const norm = v => String(v).replace(/[ً-ْـ]/g, '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/عبد\s+ال/g, 'عبدال').replace(/\s+/g, ' ').trim();
+    const idx = { family: 0, name: 1, own: 1, asked: 2, paused: 2, verified: 2 }[s.stage];
+    const famName = s.fam.trim() || 'عائلتك';
+    const dot = on => 'width:14px;height:14px;border-radius:50%;' + (on ? 'background:#1C5953;' : 'background:#EDE5D6;border:1px solid #C9DAD4;');
+    return {
+      steps: ['العائلة', 'اسمك', 'تأكيد الأقارب'].map((label, i) => ({ label, n: ar(i + 1), dot: 'width:28px;height:28px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:13px;' + (i <= idx ? 'background:#1C5953;color:#fff;' : 'background:#EDE5D6;color:#5C6661;') })),
+      atFamily: s.stage === 'family', atName: s.stage === 'name', atAsked: s.stage === 'asked', atVerified: s.stage === 'verified', atPaused: s.stage === 'paused', atOwn: s.stage === 'own',
+      fam: s.fam, tr: s.tr, nm: s.nm, err: s.err, hasErr: !!s.err,
+      onFam: e => this.setState({ fam: e.target.value, err: '' }), onTr: e => this.setState({ tr: e.target.value }), onNm: e => this.setState({ nm: e.target.value, err: '' }),
+      findFam: () => {
+        const f = norm(s.fam);
+        if (!f) return this.setState({ err: 'اكتب اسم العائلة أولاً' });
+        this.setState(f.indexOf('دخيل') >= 0 ? { stage: 'name', err: '' } : { stage: 'own', err: '' });
+      },
+      matchName: () => {
+        const w = norm(s.nm).split(' ').filter(x => x !== 'بن' && x !== 'بنت');
+        if (w.length < 4) return this.setState({ err: 'اكتب اسمك واسم أبيك وجدك والعائلة، مثل المثال' });
+        if (w[w.length - 1].indexOf('دخيل') < 0) return this.setState({ err: 'اختم الاسم باسم العائلة: الدخيل' });
+        const fathers = { 'عبدالله': 'عبدالله', 'خالد': 'خالد', 'ناصر': 'ناصر' };
+        if (fathers[w[1]] && w[2] === 'محمد') return this.setState({ stage: 'asked', father: fathers[w[1]], given: s.nm.trim().split(/\s+/)[0], yes: 0, dk: 0, err: '' });
+        this.setState({ stage: 'own', err: '' });
+      },
+      fullName: s.nm.trim(), shortName: s.given + ' بن ' + s.father,
+      father: s.father, position: 'ابن ' + s.father + ' بن محمد الدخيل',
+      dot1: dot(s.yes >= 1), dot2: dot(s.yes >= 2),
+      progress: 'أكّد ' + ar(Math.min(s.yes, 2)) + ' من ٢',
+      voteYes: () => this.setState(s.yes + 1 >= 2 ? { yes: 2, stage: 'verified' } : { yes: s.yes + 1 }),
+      voteDk: () => this.setState({ dk: s.dk + 1 }), hasDk: s.dk > 0,
+      voteNo: () => this.setState({ stage: 'paused' }),
+      toOwn: () => this.setState({ stage: 'own' }),
+      ownTitle: s.stage === 'own' && s.nm ? 'لم نجد مكانك في شجرة الدخيل بعد' : 'لم نجد عائلة «' + famName + '» بعد',
+      ownUrl: 'https://wa.me/?text=' + encodeURIComponent('السلام عليكم، أنشأت شجرة عائلتنا (' + famName + ') في «قُربى» لنبقى على صلة ونعرف أخبار الأهل. انضم وأضف من تعرف من أهلنا.'),
+      reset: () => this.setState(this.fresh())
+    };
+  }
+}
+</script>
+</body>
+</html>

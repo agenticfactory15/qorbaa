@@ -116,7 +116,7 @@ Later modules: `knowledge` (P2), `elders` (P2), `ihsan` (P3). **Rule:** every re
 ## 5. Key designs
 
 ### 5.1 Kinship engine (details in `DATA-MODEL.md` §3)
-- **Four layers** (D-045): lineage; relations and paths (in-law and milk included, several relations per pair); mahram rulings (versioned, approved table, D-049); privacy and permissions.
+- **Four layers** (D-045): lineage; relations and paths (in-law and milk included, several relations per pair); mahram rulings (versioned, approved table, D-060); privacy and permissions.
 - **Identity:** relations point at `person_record`s; records point at a logical `person`. Linking or unlinking two records changes only that pointer and is logged in `identity_link`, so a wrong link is undone exactly (D-042).
 - **Status:** only `confirmed` edges grant anything; `unconfirmed` and `disputed` edges are displayed as such.
 - **Titles:** a rule table maps path signatures to Arabic titles, e.g. `F,B` → «عمّك», `F,F,B` → «عمّ أبيك», `M,Z,S` → «ابن خالتك» (FR-017).
@@ -299,7 +299,7 @@ Variable costs avoided by design: no SMS at sign-up (personal link + passkey), n
 
 | Phase | Scope | Exit criteria |
 |---|---|---|
-| **0. Validate + foundation** (in parallel, ≈ 4–6 weeks) | Spikes A, B and C (`VALIDATION-PLAN.md`). Foundation that does not depend on them: monorepo, CI, PWA shell with RTL and design tokens, identity and sessions, invitation links, policy-layer skeleton with its test matrix, inbox, admin shell, baseline ops and backups on the KSA server. Get the old app's export. Owner approves the mahram definition. Legal review of the unregistered-persons policy. | Spike results recorded and approved; the dependent decisions (kinship storage, renderer, login) moved from Proposed to Active. |
+| **0. Validate + foundation** (in parallel, ≈ 4–6 weeks) | Spikes A, B and C (`VALIDATION-PLAN.md`). Foundation that does not depend on them: monorepo, CI, PWA shell with RTL and design tokens, identity and sessions, invitation links, policy-layer skeleton with its test matrix, inbox, admin shell, baseline ops and backups on the KSA server. Get the old app's export. Legal review of the unregistered-persons policy. | Spike results recorded and approved; the dependent decisions (kinship storage, renderer, login) moved from Proposed to Active. |
 | **1. MVP** (frozen scope, SPEC §10) | Invitee journeys, growth guidance, global person graph with confirmations, tree and list, import, timeline with «من أصل اليوم؟», news with consent, person page, contact log and reminders, brief, calendar, inbox and Web Push, privacy settings and block, super admin, agent-assisted ops. | Import reconciled 100 %. Policy matrix green. Failure drills passed. Pilot families live. |
 | **Pilot** (4–6 weeks) | Measure logged contacts per active user per week, week-4 retention, invitations accepted, verified members. | Go / adjust / stop recorded. |
 | **2. Knowledge and care** | Family and tribe pages, lineage card, kinship titles, mahram guidance screen, elders and rota, simple mode, reconnect, travel, cross-tree linking. | — |
@@ -318,6 +318,6 @@ Variable costs avoided by design: no SMS at sign-up (personal link + passkey), n
 | Personal data reaches AI services | Low | High | Agents see metrics and scrubbed logs only; scrubbing tests; synthetic data in dev. |
 | Single human owner unavailable | Medium | High | Baseline ops without AI; runbooks; name a backup technical person before wider launch (D-056). |
 | Economical single server fails | Medium | Medium | Off-site KSA backups, monthly restore test, documented rebuild; managed DB before public launch. |
-| Wrong mahram output | Low | Severe | Owner-approved versioned table, `needs_confirmation` for unknowable facts, option hidden until approved. |
+| Wrong mahram output | Low | Severe | Owner-approved versioned table (D-060), women only, `needs_confirmation` for unknowable facts. |
 | PDPL issues with unregistered persons | Medium | High | Minimal data, objection path, legal review before real data. |
 | Lineage disputes split families | Medium | High | Narrations side by side, sources, no ranking. |
