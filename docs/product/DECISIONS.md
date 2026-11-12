@@ -95,3 +95,19 @@ The original specification is kept for traceability at `assets/reference/SILA-or
 | Care after bereavement (§12.2) | Partly covered by وفاء page; deferred |
 | Reconciliation (§12.3) | Kept as «خطوة نحو الوصل» |
 | Travel (§12.4) | Kept (D-020) |
+
+
+## MVP v3.0 owner decisions — 2026-11-12 (superseding scope only)
+
+| ID | Date | Decision | Why | Source | Status |
+|---|---|---|---|---|---|
+| D-069 | 2026-11-12 | Owner approved the complete eight-group MVP v3 selection; `docs/product/MVP-V3-SCOPE.md` is the binding scope matrix. This expressly supersedes D-039's frozen v2 MVP and earlier MVP phase assignments, not baseline safety or architecture decisions. | New owner-directed scope review. | Owner | Active |
+| D-070 | 2026-11-12 | Family has one content/report moderator; verified members retain tree editing with sensitive-change confirmation. Existing platform super-admin and licensed-fund treasurer remain functional roles. | Owner conflict resolution #1. | Owner | Active |
+| D-071 | 2026-11-12 | Claim existing person record through verification; defer merging independent trees. | Owner conflict resolution #2. | Owner | Active |
+| D-072 | 2026-11-12 | Donor may hide name from audience/beneficiary; authorized personnel can access legally necessary contribution information. | Owner conflict resolution #3. | Owner | Active |
+| D-073 | 2026-11-12 | Minimal treasurer UI; mandatory financial records, licensing and compliance controls remain even when optional reporting/dual-approval UI is deferred. No fund activity without required authorization. | Owner conflict resolution #4. | Owner | Active |
+| D-074 | 2026-11-12 | Family occasion is a dated, located news post shareable via WhatsApp, without event invitations or RSVP. | Owner conflict resolution #5. | Owner | Active |
+| D-075 | 2026-11-12 | Unconfirmed/disputed lineage cannot appear on shareable lineage cards; sensitive lineage changes require review. | Owner conflict resolution #6. | Owner | Active |
+| D-076 | 2026-11-12 | In v3, defer 'من أصل اليوم؟', contact logs, reminders, brief, calendar, image albums, separate elders mode and native apps; include family/tribe pages, lineage cards, elders list and Ihsan subject to licensing. Existing D-068 mobile focus tree and D-059 phone/city defaults remain. | Owner's eight-group selection. | Owner | Active |
+
+Earlier decisions remain in the log as history; where v3 inclusion or UX conflicts, D-069–076 govern. Do not silently delete prior decisions. See `MVP-V3-SCOPE.md` for explicit includes, deferrals and acceptance gates.
