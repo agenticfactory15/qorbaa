@@ -1,0 +1,237 @@
+<title>شجرة قُربى للجوال</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;600;700&family=Reem+Kufi:wght@700&display=swap">
+<style>
+/*TOKENS*/
+</style>
+<style>
+  /* Layout: one person at a time, read top to bottom like a nasab: fathers above, the person, brothers beside, children below.
+     No pan, no zoom: the only gesture is vertical scroll and tap. Every colour, font and radius is a design-system token. */
+  :root { direction: rtl; }
+  [hidden] { display: none !important; }
+  html, body { height: 100%; }
+  body { margin: 0; background: var(--paper); color: var(--ink); font-family: var(--font-sans); font-size: 15px; line-height: 1.6; }
+  button { font: inherit; color: inherit; }
+  .wrap { max-width: 520px; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: var(--space-3) 120px; display: flex; flex-direction: column; gap: var(--space-4); }
+  h1 { font-family: var(--font-display); font-size: 20px; color: var(--primary); margin: 0; }
+  .note { font-size: 12px; color: var(--muted); margin: 0; }
+
+  /* The nasab line: the "where am I" anchor. Each name is a step up. */
+  .nasab { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 5; background: var(--paper); padding-block: var(--space-2); border-bottom: 1px solid var(--line); margin-inline: calc(-1 * var(--space-4)); padding-inline: var(--space-4); }
+  .nasab p { margin: 0; font-size: 15px; line-height: 2; }
+  .nasab .lbl { font-size: 11px; color: var(--muted); display: block; line-height: 1.4; }
+  .nasab button { background: none; border: 0; padding: 2px 4px; border-radius: var(--radius-sm); color: var(--primary); font-weight: 600; cursor: pointer; min-height: 32px; }
+  .nasab button[aria-current] { color: var(--ink); background: var(--primary-soft); }
+  .nasab .bin { color: var(--muted); font-size: 13px; }
+  .nasab .you { font-size: 10px; font-weight: 700; color: var(--on-primary); background: var(--primary); border-radius: var(--radius-pill); padding: 0 6px; margin-inline-start: 2px; vertical-align: 2px; }
+
+  /* The father, a step up */
+  .up { display: flex; align-items: center; gap: var(--space-3); width: 100%; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-md); padding: var(--space-2) var(--space-3); cursor: pointer; text-align: start; min-height: var(--target-min); }
+  .up .arrow { color: var(--primary); font-size: 18px; }
+  .up small { color: var(--muted); display: block; font-size: 12px; }
+  #view { display: flex; flex-direction: column; gap: var(--space-4); }
+  .stem { width: 2px; height: var(--space-4); background: var(--primary-line); margin: calc(-1 * var(--space-4)) auto; }
+
+  /* The person in focus */
+  .focus { background: var(--surface); border: 2px solid var(--primary); border-radius: var(--radius-lg); padding: var(--space-4); display: flex; flex-direction: column; gap: var(--space-2); box-shadow: var(--shadow-sheet); }
+  .focus .rel { align-self: flex-start; font-size: 13px; font-weight: 700; color: var(--primary-strong); background: var(--primary-soft); border-radius: var(--radius-pill); padding: 2px var(--space-3); }
+  .focus .rel.me { color: var(--on-primary); background: var(--primary); }
+  .focus h2 { margin: 0; font-size: 26px; line-height: 1.3; font-weight: 700; }
+  .focus .full { margin: 0; color: var(--muted); font-size: 14px; }
+  .state { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
+  .mk { display: inline-block; width: 10px; height: 10px; border-radius: var(--radius-pill); flex: none; }
+  .mk.rg { background: var(--primary); } .mk.ng { border: 2px solid var(--pending); width: 6px; height: 6px; } .mk.dd { background: var(--gold); border-radius: 0; transform: rotate(45deg); width: 8px; height: 8px; }
+  .stats { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+  .stats span { font-size: 13px; background: var(--sand); border-radius: var(--radius-pill); padding: 2px var(--space-3); }
+  .path { margin: 0; padding: var(--space-2) var(--space-3); background: var(--gold-soft); border-radius: var(--radius-md); font-size: 13px; color: var(--gold-ink); }
+  .path b { color: var(--ink); font-weight: 600; }
+
+  /* Brothers and sisters: one horizontal strip, eldest on the right, the person marked */
+  section h3 { margin: 0 0 var(--space-2); font-size: 14px; color: var(--gold-ink); }
+  .strip { display: flex; gap: var(--space-2); overflow-x: auto; scroll-snap-type: x mandatory; padding-bottom: var(--space-2); margin-inline: calc(-1 * var(--space-4)); padding-inline: var(--space-4); scrollbar-width: none; }
+  .strip button { scroll-snap-align: center; flex: none; min-width: 84px; min-height: 64px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-md); padding: var(--space-2); cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 2px; }
+  .strip button[aria-current] { border: 2px solid var(--primary); background: var(--primary-soft); }
+  .strip small { font-size: 11px; color: var(--muted); }
+
+  /* Children: a list, each with how many children he has, so you know if there is more below */
+  .kids { list-style: none; margin: 0; padding: 0; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-lg); }
+  .kids li + li { border-top: 1px solid var(--line); }
+  .kids button { width: 100%; display: flex; align-items: center; gap: var(--space-3); background: none; border: 0; padding: var(--space-3); text-align: start; cursor: pointer; min-height: 56px; }
+  .kids .nm { flex: 1; min-width: 0; }
+  .kids .nm small { display: block; font-size: 12px; color: var(--muted); }
+  .kids .go { color: var(--primary); font-size: 18px; }
+  .empty { font-size: 13px; color: var(--muted); margin: 0; padding: var(--space-3); background: var(--surface); border: 1px dashed var(--line); border-radius: var(--radius-md); }
+
+  /* Bottom bar: always the same three ways out of being lost */
+  .dock { position: fixed; inset: auto 0 0; z-index: 6; background: var(--surface); border-top: 1px solid var(--line); padding: var(--space-2) max(16px, env(safe-area-inset-right, 0px)) calc(var(--space-2) + env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px)); }
+  .dock div { max-width: 520px; margin: 0 auto; display: flex; gap: var(--space-2); }
+  .dock button { flex: 1; min-height: var(--button-height); border-radius: var(--radius-md); border: 1px solid var(--primary-line); background: var(--surface); color: var(--primary); font-weight: 700; cursor: pointer; }
+  .dock button.main { background: var(--primary); color: var(--on-primary); border-color: var(--primary); }
+  .dock button:disabled { color: var(--pending); border-color: var(--line); cursor: default; }
+
+  /* Search sheet */
+  .sheet { position: fixed; inset: 0; z-index: 10; background: var(--paper); display: flex; flex-direction: column; padding-top: env(safe-area-inset-top, 0px); }
+  .sheet header { display: flex; gap: var(--space-2); padding: var(--space-3) max(16px, env(safe-area-inset-right, 0px)) var(--space-2) max(16px, env(safe-area-inset-left, 0px)); }
+  .sheet input { flex: 1; min-width: 0; height: var(--button-height); border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--surface); color: var(--ink); font: inherit; padding: 0 var(--space-3); }
+  .sheet header button { min-height: var(--button-height); border: 0; background: none; color: var(--primary); font-weight: 700; padding: 0 var(--space-2); cursor: pointer; }
+  .sheet .res { flex: 1; overflow-y: auto; padding: 0 max(16px, env(safe-area-inset-right, 0px)) var(--space-6) max(16px, env(safe-area-inset-left, 0px)); }
+  .sheet .hint { font-size: 13px; color: var(--muted); margin: var(--space-2) 0; }
+
+  :focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  #view.in-up { animation: in-up 220ms ease-out; } #view.in-down { animation: in-down 220ms ease-out; } #view.in-side { animation: in-side 220ms ease-out; }
+  @keyframes in-up { from { opacity: 0; transform: translateY(-14px); } }
+  @keyframes in-down { from { opacity: 0; transform: translateY(14px); } }
+  @keyframes in-side { from { opacity: 0; transform: translateX(-14px); } }
+  @media (prefers-reduced-motion: reduce) { #view { animation: none !important; } }
+</style>
+
+<div class="wrap">
+  <div>
+    <h1>شجرة العائلة</h1>
+    <p class="note">نسخة تجريبية على عائلة اصطناعية بأسماء مخترعة (١٠ آلاف شخص). «أنت» فيها شخص مخترع.</p>
+  </div>
+  <nav class="nasab" aria-label="النسب"><span class="lbl">النسب: اضغط أي اسم لتصعد إليه</span><p id="nasab"></p></nav>
+  <div id="view" aria-live="polite"></div>
+</div>
+<div class="dock"><div>
+  <button type="button" id="back" disabled>رجوع</button>
+  <button type="button" id="me" class="main">إليّ</button>
+  <button type="button" id="find">ابحث</button>
+</div></div>
+<div class="sheet" id="sheet" hidden role="dialog" aria-modal="true" aria-label="البحث عن قريب">
+  <header><label for="q" class="sr">اسم القريب</label><input id="q" type="search" placeholder="اكتب اسم قريب، مثل: فهد" autocomplete="off"><button type="button" id="close">إغلاق</button></header>
+  <div class="res" id="res"></div>
+</div>
+
+<script>
+/*ARABIC*/
+const D = /*DATA*/;
+// D.p: [id, name, gender, alive, registered, fatherId]; D.me: the person who is "you"
+const P = new Map(), KIDS = new Map();
+for (const [id, name, g, alive, reg, father] of D.p) {
+  P.set(id, { id, name, g, alive: !!alive, reg: !!reg, father });
+  if (father) (KIDS.get(father) ?? KIDS.set(father, []).get(father)).push(id);
+}
+const desc = new Map();
+const countDesc = id => { if (desc.has(id)) return desc.get(id); let n = 0; for (const k of KIDS.get(id) ?? []) n += 1 + countDesc(k); desc.set(id, n); return n; };
+for (const id of [...P.keys()].reverse()) countDesc(id);
+const num = n => n.toLocaleString('ar-SA');
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const chainUp = id => { const out = []; for (let c = id; c; c = P.get(c).father) out.push(c); return out; };
+const binOf = p => (p.g === 'f' ? 'بنت' : 'بن');
+const nasabText = (id, n = 3) => chainUp(id).slice(0, n).map((x, i) => (i ? `${binOf(P.get(chainUp(id)[i - 1]))} ` : '') + P.get(x).name).join(' ');
+
+// How a person is related to "you", along the fathers' line (the full engine in packages/kinship adds mothers, in-laws and milk).
+function relation(id) {
+  const me = chainUp(D.me), them = chainUp(id), meIdx = new Map(me.map((x, i) => [x, i]));
+  const d = them.findIndex(x => meIdx.has(x)); if (d < 0) return null;
+  const u = meIdx.get(them[d]), f = P.get(id).g === 'f', mid = d >= 2 ? P.get(them[d - 1]) : null;
+  if (u === 0 && d === 0) return 'أنت';
+  if (d === 0) return u === 1 ? 'أبوك' : u === 2 ? 'جدك' : u === 3 ? 'جد أبيك' : `جدك الأعلى، قبلك بـ${num(u)} أجيال`;
+  if (u === 0) return d === 1 ? (f ? 'ابنتك' : 'ابنك') : d === 2 ? (f ? 'حفيدتك' : 'حفيدك') : `من ذريتك`;
+  if (u === 1 && d === 1) return f ? 'أختك' : 'أخوك';
+  if (u === 1 && d === 2) return `${f ? 'بنت' : 'ابن'} أخيك`;
+  if (u === 2 && d === 1) return f ? 'عمتك' : 'عمك';
+  if (u === 2 && d === 2) return `${f ? 'بنت' : 'ابن'} عمك`;
+  if (u === 3 && d === 1) return f ? 'عمة أبيك' : 'عم أبيك';
+  if (u === 3 && d === 2) return `${f ? 'بنت' : 'ابن'} عم أبيك`;
+  if (u === 3 && d === 3) return `${f ? 'بنت' : 'ابن'} ابن عم أبيك`;
+  return `من أقاربك، الدرجة ${num(u + d)}`;
+}
+// The path from you to them, through the shared grandfather: «أنت ← أبوك صالح ← جدك يوسف ← عمك ناصر ← فهد»
+function path(id) {
+  const me = chainUp(D.me), them = chainUp(id), meIdx = new Map(me.map((x, i) => [x, i]));
+  const d = them.findIndex(x => meIdx.has(x)); if (d < 0 || id === D.me) return '';
+  const up = me.slice(1, meIdx.get(them[d]) + 1), down = them.slice(0, d).reverse();
+  if (up.length + down.length > 7) return `يلتقي نسبكما عند <b>${esc(P.get(them[d]).name)}</b>، جدك الأعلى قبلك بـ${num(up.length)} أجيال.`;
+  const steps = ['أنت', ...up.map(x => `${relation(x)} <b>${esc(P.get(x).name)}</b>`), ...down.map(x => `${relation(x)} <b>${esc(P.get(x).name)}</b>`)];
+  return `الطريق ${P.get(id).g === 'f' ? 'إليها' : 'إليه'}: ` + steps.join(' ← ');
+}
+const stateOf = p => !p.alive ? ['dd', p.g === 'f' ? 'متوفاة، رحمها الله' : 'متوفى، رحمه الله'] : p.reg ? ['rg', p.g === 'f' ? 'مسجّلة في قُربى' : 'مسجّل في قُربى'] : ['ng', p.g === 'f' ? 'لم تنضم بعد' : 'لم ينضم بعد'];
+
+let cur = D.me; const history = [];
+function go(id, dir = 'in-side', push = true) {
+  if (push && id !== cur) history.push(cur);
+  cur = id; render(dir);
+}
+function render(dir) {
+  const p = P.get(cur), up = chainUp(cur);
+  const meChain = new Set(chainUp(D.me));
+  // nasab line: the person, then his fathers; each name climbs to that ancestor
+  document.getElementById('nasab').innerHTML = up.map((x, i) => {
+    const q = P.get(x);
+    return (i ? ` <span class="bin">${binOf(P.get(up[i - 1]))}</span> ` : '') +
+      `<button type="button" data-go="${x}" data-dir="in-up"${i === 0 ? ' aria-current="true"' : ''}>${esc(q.name)}</button>${x === D.me ? '<span class="you">أنت</span>' : ''}`;
+  }).join('');
+  const father = p.father ? P.get(p.father) : null;
+  const sibs = father ? KIDS.get(father.id) : [cur];
+  const kids = KIDS.get(cur) ?? [];
+  const sons = kids.filter(k => P.get(k).g === 'm').length;
+  const [st, stLabel] = stateOf(p);
+  const rel = relation(cur);
+  const pr = path(cur);
+  let h = '';
+  if (father) h += `<button type="button" class="up" data-go="${father.id}" data-dir="in-up"><span class="arrow" aria-hidden="true">↑</span><span>${esc(father.name)}<small>${p.g === 'f' ? 'أبوها' : 'أبوه'}${relation(father.id) ? '، ' + relation(father.id) : ''}</small></span></button><div class="stem"></div>`;
+  h += `<article class="focus">
+    ${rel ? `<span class="rel${cur === D.me ? ' me' : ''}">${rel}</span>` : ''}
+    <h2>${esc(p.name)}</h2>
+    <p class="full">${esc(nasabText(cur, 4))}</p>
+    <span class="state"><i class="mk ${st}"></i>${stLabel}</span>
+    <div class="stats">${kids.length ? `<span>${num(sons)} ${sons === 1 ? 'ابن' : 'أبناء'}</span><span>${num(kids.length - sons)} ${kids.length - sons === 1 ? 'بنت' : 'بنات'}</span><span>${num(desc.get(cur))} من الذرية</span>` : `<span>${p.g === 'f' ? 'ذريتها في عائلات أزواجها' : 'لا أبناء مسجّلين'}</span>`}</div>
+    ${pr ? `<p class="path">${pr}</p>` : ''}
+  </article>`;
+  if (sibs.length > 1) h += `<section><h3>${p.g === 'f' ? 'إخوتها وأخواتها' : 'إخوته وأخواته'} (${num(sibs.length)})، الأكبر على اليمين</h3><div class="strip" id="strip">${sibs.map(s => {
+    const q = P.get(s);
+    return `<button type="button" data-go="${s}" data-dir="in-side"${s === cur ? ' aria-current="true"' : ''}><span>${esc(q.name)}</span><small>${s === cur ? 'هنا الآن' : relation(s) ?? ''}</small></button>`;
+  }).join('')}</div></section>`;
+  h += `<section><h3>${p.g === 'f' ? 'أبناؤها وبناتها' : 'أبناؤه وبناته'}${kids.length ? ` (${num(kids.length)})` : ''}</h3>`;
+  h += kids.length ? `<ul class="kids">${kids.map(k => {
+    const q = P.get(k), kk = KIDS.get(k)?.length ?? 0, [ks] = stateOf(q);
+    return `<li><button type="button" data-go="${k}" data-dir="in-down"><i class="mk ${ks}"></i><span class="nm">${esc(q.name)}<small>${relation(k) ?? ''}${kk ? ` · ${num(kk)} من الأبناء والبنات` : ''}</small></span><span class="go" aria-hidden="true">←</span></button></li>`;
+  }).join('')}</ul>` : `<p class="empty">${p.g === 'f' ? 'أبناء البنت يظهرون في شجرة عائلة أبيهم، ويبقون من أقاربك.' : 'لم يُضَف له أبناء بعد.'}</p>`;
+  h += '</section>';
+  const v = document.getElementById('view');
+  v.innerHTML = h; v.className = ''; void v.offsetWidth; v.className = dir;
+  document.querySelector('#strip [aria-current]')?.scrollIntoView({ inline: 'center', block: 'nearest' });
+  window.scrollTo({ top: 0 });
+  document.getElementById('back').disabled = !history.length;
+  document.getElementById('me').disabled = cur === D.me;
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-go]'); if (!b) return;
+  if (b.closest('#sheet')) closeSheet();
+  go(Number(b.dataset.go), b.dataset.dir || 'in-side');
+});
+document.getElementById('back').onclick = () => { if (history.length) go(history.pop(), 'in-side', false); };
+document.getElementById('me').onclick = () => go(D.me, 'in-side');
+
+// Search: names repeat, so every result shows its nasab and how he is related to you.
+const sheet = document.getElementById('sheet'), q = document.getElementById('q'), res = document.getElementById('res');
+const index = [...P.values()].map(p => [normalizeName(p.name), p.id]);
+function closeSheet() { sheet.hidden = true; document.getElementById('find').focus(); }
+document.getElementById('find').onclick = () => { sheet.hidden = false; q.value = ''; showResults(); q.focus(); };
+document.getElementById('close').onclick = closeSheet;
+sheet.addEventListener('keydown', e => { if (e.key === 'Escape') closeSheet(); });
+function showResults() {
+  const key = normalizeName(q.value.trim());
+  if (!key) { res.innerHTML = '<p class="hint">ابحث باسم القريب. لأن الأسماء تتكرر، يظهر مع كل نتيجة نسبه وصلته بك.</p>'; return; }
+  const hits = index.filter(([n]) => n.startsWith(key)).map(([, id]) => id);
+  // closest relatives first
+  const deg = id => { const r = chainUp(D.me), t = chainUp(id), m = new Map(r.map((x, i) => [x, i])); const d = t.findIndex(x => m.has(x)); return d < 0 ? 99 : d + m.get(t[d]); };
+  hits.sort((a, b) => deg(a) - deg(b));
+  res.innerHTML = hits.length ? `<p class="hint">${num(hits.length)} ${hits.length === 1 ? 'نتيجة' : 'نتيجة'}، الأقرب إليك أولًا</p><ul class="kids">${hits.slice(0, 60).map(id => {
+    const p = P.get(id), [ks] = stateOf(p);
+    return `<li><button type="button" data-go="${id}" data-dir="in-side"><i class="mk ${ks}"></i><span class="nm">${esc(nasabText(id, 4))}<small>${relation(id) ?? ''}</small></span><span class="go" aria-hidden="true">←</span></button></li>`;
+  }).join('')}</ul>${hits.length > 60 ? `<p class="hint">تظهر أقرب ٦٠ نتيجة. اكتب الاسم مع اسم الأب لتضييق البحث.</p>` : ''}` : '<p class="hint">لا يوجد اسم مطابق. جرّب كتابته بطريقة أخرى.</p>';
+}
+// "فهد بن عبدالرحمن" narrows by the father's name too
+function showResultsWithFather() {
+  const parts = q.value.trim().split(/\s+(?:بن|بنت|ابن)\s+/);
+  if (parts.length < 2) return showResults();
+  const [a, b] = parts.map(s => normalizeName(s));
+  const hits = [...P.values()].filter(p => normalizeName(p.name).startsWith(a) && p.father && normalizeName(P.get(p.father).name).startsWith(b)).map(p => p.id);
+  res.innerHTML = hits.length ? `<ul class="kids">${hits.slice(0, 60).map(id => { const p = P.get(id), [ks] = stateOf(p); return `<li><button type="button" data-go="${id}"><i class="mk ${ks}"></i><span class="nm">${esc(nasabText(id, 4))}<small>${relation(id) ?? ''}</small></span><span class="go" aria-hidden="true">←</span></button></li>`; }).join('')}</ul>` : '<p class="hint">لا يوجد اسم مطابق مع هذا الأب.</p>';
+}
+q.addEventListener('input', showResultsWithFather);
+render('');
+</script>
