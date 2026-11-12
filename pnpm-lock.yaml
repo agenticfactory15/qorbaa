@@ -59,6 +59,8 @@ importers:
 
   packages/calendar: {}
 
+  packages/kinship: {}
+
   packages/tokens: {}
 
   services/api:
@@ -78,6 +80,9 @@ importers:
       '@qurba/arabic':
         specifier: workspace:*
         version: link:../../packages/arabic
+      '@qurba/kinship':
+        specifier: workspace:*
+        version: link:../../packages/kinship
       pg:
         specifier: 8.13.1
         version: 8.13.1

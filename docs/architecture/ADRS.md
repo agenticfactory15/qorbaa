@@ -193,6 +193,8 @@ When an ADR is accepted, record it as a decision in `docs/product/DECISIONS.md`.
 
 **Decision rule:** choose the simplest option that passes every Spike A criterion; keep the engine behind `packages/kinship` interfaces so the choice can change.
 
+**Implementation (migration 004, `packages/kinship`, `services/api/src/kinship`):** "verified relative" is the component id lookup in SQL (option a), refreshed by a recursive query in the same transaction as every relation change, with the component's graph version bumped. Titles, relation lists, degree, close relatives, mahram and the path in names are computed by the `packages/kinship` engine over the one family component, cached per component and graph version (as Spike A measured the full relation list: in process). No closure table, no Redis.
+
 ## ADR-0014 — Economical start inside the Kingdom
 **Status:** Accepted (D-041)
 

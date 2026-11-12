@@ -2,6 +2,7 @@ import { BadRequestException, ConflictException, Inject, Injectable, NotFoundExc
 import type { Pool } from 'pg';
 import { toE164 } from '@qurba/arabic';
 import { PG, tx } from '../db/db';
+import { KinshipService } from '../kinship/kinship.service';
 import { addRelation, changeSet, cleanName, createPerson, personOfAccount, type Gender } from '../persons/persons';
 
 // Profile completion after verification (FR-007, UX-SPEC §8.1 step 4–5, D-064). Every question is optional.
@@ -24,7 +25,7 @@ export interface ProfileView {
   spouses: Kin[];
   milkMothers: Kin[];
   maternalUncles: Kin[];
-  completion: { percent: number; done: string[]; missing: string[] };
+  completion: { percent: number; done: string[]; missing: string[]; relatives: { joined: number; total: number } };
 }
 
 const bad = (error: string) => new BadRequestException({ error });
@@ -47,7 +48,7 @@ export function checkAudience(a: unknown, gender: Gender): Audience {
 
 @Injectable()
 export class ProfileService {
-  constructor(@Inject(PG) private readonly pool: Pool) {}
+  constructor(@Inject(PG) private readonly pool: Pool, @Inject(KinshipService) private readonly kinship: KinshipService) {}
 
   private async me(accountId: string) {
     const p = await personOfAccount(this.pool, accountId);
@@ -90,10 +91,15 @@ export class ProfileService {
       [p.personId],
     );
     const birth = row.birth_calendar && row.birth_year ? { calendar: row.birth_calendar, year: row.birth_year } : null;
-    // Private completion indicator (D-063): only his own data here; invitations of 1st–3rd degree join when the kinship engine lands.
+    // Private completion indicator (D-063): half his own data, half his living relatives of the 1st–3rd degree who joined
+    // (counted when they join). With no such relatives in the tree yet, his own data is the whole indicator.
     // Spouse and milk kin are not counted: not everyone has them, and the indicator must never blame (UX-SPEC §5).
     const items: [string, boolean][] = [['birth', !!birth], ['city', !!row.city], ['phone', !!row.phone_e164], ['mother', !!mother]];
     const done = items.filter(i => i[1]).map(i => i[0]);
+    const near = (await this.kinship.relativesWithin(p.personId, 3)).filter(x => x.alive);
+    const joined = near.filter(x => x.joined).length;
+    const own = done.length / items.length;
+    const percent = Math.round(100 * (near.length ? (own + joined / near.length) / 2 : own));
     return {
       gender: p.gender,
       givenName: row.given,
@@ -106,7 +112,7 @@ export class ProfileService {
       spouses,
       milkMothers,
       maternalUncles: uncles.rows.map(u => ({ given: u.given, alive: u.life_status === 'alive' ? true : u.life_status === 'deceased' ? false : null, confirmed: true })),
-      completion: { percent: Math.round((done.length / items.length) * 100), done, missing: items.filter(i => !i[1]).map(i => i[0]) },
+      completion: { percent, done, missing: items.filter(i => !i[1]).map(i => i[0]), relatives: { joined, total: near.length } },
     };
   }
 

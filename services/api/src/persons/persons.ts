@@ -1,5 +1,6 @@
 import type { Pool, PoolClient } from 'pg';
 import { normalizeName } from '@qurba/arabic';
+import { refreshComponents, relationPersons } from '../kinship/graph';
 
 // Creating persons and relations, shared by profile completion, adding relatives and imports.
 // Names are stored in separate fields (D-061); every relation points at records, never at persons (D-042).
@@ -44,6 +45,7 @@ export async function createPerson(c: Db, p: { name: NameInput; gender: Gender; 
     'insert into person_record (person_id, source, import_batch_id, legacy_id, created_by) values ($1, $2, $3, $4, $5) returning id',
     [personId, p.source ?? 'user', p.importBatchId ?? null, p.legacyId ?? null, p.createdBy],
   );
+  await refreshComponents(c, [personId]);
   if (p.groupId) await c.query(`insert into membership (person_id, group_id, basis) values ($1, $2, 'lineage') on conflict do nothing`, [personId, p.groupId]);
   return { personId, recordId: rec.rows[0]!.id };
 }
@@ -53,7 +55,9 @@ export async function addRelation(c: Db, type: RelationType, fromRecord: string,
     'insert into relation (type, from_record, to_record, status, created_by, change_set_id) values ($1, $2, $3, $4, $5, $6) returning id',
     [type, fromRecord, toRecord, status, createdBy, changeSetId],
   );
-  return r.rows[0]!.id;
+  const id = r.rows[0]!.id;
+  await refreshComponents(c, await relationPersons(c, id)); // same transaction: no stale kinship (D-045)
+  return id;
 }
 
 /** The person (and his first record) attached to a signed-in account. */

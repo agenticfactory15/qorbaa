@@ -15,7 +15,7 @@ export interface Profile {
   spouses: Kin[];
   milkMothers: Kin[];
   maternalUncles: Kin[];
-  completion: { percent: number; done: string[]; missing: string[] };
+  completion: { percent: number; done: string[]; missing: string[]; relatives: { joined: number; total: number } };
 }
 export interface NameParts { given: string; father?: string; grandfather?: string; family?: string }
 

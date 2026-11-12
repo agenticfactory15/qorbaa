@@ -7,7 +7,7 @@ const reply = (body: unknown, status = 200) => Promise.resolve(new Response(JSON
 const base = (over = {}) => ({
   gender: 'm', givenName: 'فهد', birth: null, city: null, phone: null, audiences: { phone: 'verified', city: 'verified' },
   audienceOptions: ['verified', 'close', 'self'], mother: null, spouses: [], milkMothers: [], maternalUncles: [],
-  completion: { percent: 0, done: [], missing: ['birth', 'city', 'phone', 'mother'] }, ...over,
+  completion: { percent: 0, done: [], missing: ['birth', 'city', 'phone', 'mother'], relatives: { joined: 0, total: 2 } }, ...over,
 });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
@@ -24,6 +24,7 @@ describe('profile completion', () => {
     expect(screen.getByRole('heading', { name: 'خطوتك الأولى' })).toBeTruthy();
     expect(screen.getByText('اكتمال ملفك ٠٪')).toBeTruthy();
     expect(screen.getByText('لا يراه غيرك.')).toBeTruthy();
+    expect(screen.getByText(/انضم ٠ من ٢/)).toBeTruthy();
     expect(screen.getByRole('progressbar').getAttribute('aria-valuenow')).toBe('0');
   });
 

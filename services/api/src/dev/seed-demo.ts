@@ -1,6 +1,7 @@
 import type { Pool } from 'pg';
 import { normalizeName } from '@qurba/arabic';
 import { createPool, migrate, tx } from '../db/db';
+import { refreshAll } from '../kinship/graph';
 import { InvitesService } from '../invites/invites.service';
 
 // A small invented family for trying the personal invitation (D-057: no real family data).
@@ -31,6 +32,7 @@ export async function seedDemo(pool: Pool): Promise<Demo> {
     await add('salman', 'سلمان', 'm', 'khalid');
     const acc = await c.query<{ id: string }>('insert into account default values returning id');
     await c.query('update person set account_id = $1 where id = $2', [acc.rows[0]!.id, persons.khalid]);
+    await refreshAll(c);
     return { inviterAccountId: acc.rows[0]!.id, persons, family };
   });
 }

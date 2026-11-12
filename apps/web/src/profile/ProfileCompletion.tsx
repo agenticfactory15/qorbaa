@@ -225,6 +225,9 @@ export function ProfileCompletion() {
             <div className="meter" role="progressbar" aria-label="اكتمال ملفك" aria-valuemin={0} aria-valuemax={100} aria-valuenow={p.completion.percent}>
               <span style={{ width: `${p.completion.percent}%` }} />
             </div>
+            {p.completion.relatives.total > 0 && (
+              <p className="hint">من أقاربك الأحياء من الدرجة الأولى إلى الثالثة انضم {toArabicDigits(p.completion.relatives.joined)} من {toArabicDigits(p.completion.relatives.total)}.</p>
+            )}
             <p className="hint">لا يراه غيرك.</p>
           </div>
           <p className="lead">نقترح عليك تصفّح الشجرة كاملة: أضف من تراه مفقودًا، وغيّر حالة من تعرف وفاته، وادعُ من لم يسجّل.</p>
