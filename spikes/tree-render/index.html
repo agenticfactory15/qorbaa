@@ -17,7 +17,7 @@
   .legend { display: flex; flex-wrap: wrap; gap: var(--space-3); padding: 0 var(--space-4) var(--space-2); font-size: 12px; color: var(--muted); }
   .legend i { display: inline-block; width: 10px; height: 10px; border-radius: var(--radius-pill); margin-inline-end: var(--space-1); vertical-align: middle; }
   .legend .rg { background: var(--primary); } .legend .ng { border: 2px solid var(--pending); width: 6px; height: 6px; } .legend .dd { background: var(--gold); border-radius: 0; transform: rotate(45deg); width: 8px; height: 8px; }
-  #host { flex: 1; min-height: 0; position: relative; overflow: hidden; touch-action: none; }
+  #host { flex: 1; min-height: 0; position: relative; overflow: clip; touch-action: none; }
   .stage { position: absolute; inset-block-start: 0; left: 0; transform-origin: 0 0; will-change: transform; }
   svg.tree { display: block; cursor: grab; }
   h1 { font-family: var(--font-display); font-size: 20px; color: var(--primary); margin: var(--space-3) var(--space-4) 0; }
