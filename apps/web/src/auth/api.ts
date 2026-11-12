@@ -31,6 +31,21 @@ export const login = (email: string, password: string) => call<{ ok: true }>('lo
 export const forgot = (email: string) => call<{ ok: true; mail: boolean }>('password/forgot', { email });
 export const resetPassword = (token: string, password: string) => call<{ ok: true }>('password/reset', { token, password });
 export const logout = () => call<{ ok: true }>('logout', {});
+export interface SessionRow { id: string; device: string | null; createdAt: string; lastSeen: string; current: boolean }
+export const getSessions = () => call<SessionRow[]>('sessions');
+export async function endSession(id: string): Promise<void> {
+  const r = await fetch(`/api/auth/sessions/${id}`, { method: 'DELETE', credentials: 'same-origin' }).catch(() => null);
+  if (!r?.ok) throw new ApiError(r?.status ?? 0, 'failed');
+}
+export const changePassword = (password: string) => call<{ ok: true }>('password/change', { password });
+
+/** A short, plain name for a device from its user agent (no fingerprinting, just what the member recognises). */
+export function deviceName(ua: string | null): string {
+  if (!ua) return 'جهاز';
+  const os = /iPhone/.test(ua) ? 'آيفون' : /iPad/.test(ua) ? 'آيباد' : /Android/.test(ua) ? 'أندرويد' : /Mac OS X/.test(ua) ? 'ماك' : /Windows/.test(ua) ? 'ويندوز' : 'جهاز';
+  const br = /WhatsApp/.test(ua) ? 'واتساب' : /CriOS|Chrome/.test(ua) ? 'كروم' : /Safari/.test(ua) ? 'سفاري' : /Firefox/.test(ua) ? 'فايرفوكس' : '';
+  return br ? `${os} · ${br}` : os;
+}
 
 /** Browser navigation (not fetch): the server redirects to Google and back. */
 export const googleHref = (mode: 'link' | 'signin') => `/api/auth/google/start?mode=${mode}`;

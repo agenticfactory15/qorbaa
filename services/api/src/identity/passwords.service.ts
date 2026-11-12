@@ -1,4 +1,4 @@
-import { ConflictException, HttpException, HttpStatus, Inject, Injectable } from '@nestjs/common';
+import { ConflictException, HttpException, HttpStatus, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { Algorithm, hash, verify } from '@node-rs/argon2';
 import type { Pool } from 'pg';
 import { PG, tx } from '../db/db';
@@ -184,6 +184,18 @@ export class PasswordsService {
       await c.query('update credential set password_hash = $2, last_used_at = now() where id = $1', [t.credential_id, passwordHash]);
       await this.sessions.revokeAll(t.account_id, c);
       return { sessionToken: await this.sessions.create(t.account_id, label, c) };
+    });
+  }
+
+  /** A signed-in member sets a new password (e.g. after the relative's recovery link). Other sessions end. */
+  async change(accountId: string, currentSessionId: string, passwordIn: unknown): Promise<void> {
+    const password = checkPassword(passwordIn);
+    const r = await this.pool.query<{ id: string }>(`select id from credential where account_id = $1 and kind = 'password' and revoked_at is null`, [accountId]);
+    if (!r.rows[0]) throw new NotFoundException({ error: 'no_password' });
+    const passwordHash = await hash(password, ARGON);
+    await tx(this.pool, async c => {
+      await c.query('update credential set password_hash = $2 where id = $1', [r.rows[0]!.id, passwordHash]);
+      await c.query('update session set revoked_at = now() where account_id = $1 and id <> $2 and revoked_at is null', [accountId, currentSessionId]);
     });
   }
 

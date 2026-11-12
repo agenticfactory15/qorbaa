@@ -43,7 +43,7 @@ describe('add a relative', () => {
     expect(fetch.mock.calls[0]![0]).toBe('/api/persons/k/relatives');
     expect(added).toHaveBeenCalled();
     await act(async () => { fireEvent.click(await screen.findByRole('button', { name: 'ادعُ مازن الآن' })); });
-    expect(await screen.findByRole('dialog', { name: 'دعوة مازن' })).toBeTruthy();
+    expect(await screen.findByRole('dialog', { name: 'رسالة إلى مازن' })).toBeTruthy();
   });
 });
 

@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, Inject, NotFoundException, Post, Query, Req, Res, UnauthorizedException } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Inject, NotFoundException, Param, Post, Query, Req, Res, UnauthorizedException } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import { GoogleService, type GoogleMode } from './google.service';
 import { PasswordsService } from './passwords.service';
@@ -30,6 +30,19 @@ export class AuthController {
     return { signedIn: true, password: pw, google: await this.google.isLinked(s.accountId) };
   }
 
+  @Get('sessions')
+  async sessions_(@Req() req: Request) {
+    const s = await this.sessions.require(req);
+    return this.sessions.list(s.accountId, s.sessionId);
+  }
+
+  @Delete('sessions/:id')
+  async endSession(@Req() req: Request, @Param('id') id: string) {
+    const s = await this.sessions.require(req);
+    if (!(await this.sessions.revokeOwn(s.accountId, id))) throw new NotFoundException({ error: 'not_found' });
+    return { ok: true };
+  }
+
   @Post('logout')
   @HttpCode(200)
   async logout(@Req() req: Request, @Res({ passthrough: true }) res: Response) {
@@ -44,6 +57,14 @@ export class AuthController {
   async addPassword(@Req() req: Request, @Body() body: { email?: unknown; password?: unknown }) {
     const s = await this.sessions.require(req);
     return this.passwords.add(s.accountId, body?.email, body?.password, ip(req));
+  }
+
+  @Post('password/change')
+  @HttpCode(200)
+  async changePassword(@Req() req: Request, @Body() body: { password?: unknown }) {
+    const s = await this.sessions.require(req);
+    await this.passwords.change(s.accountId, s.sessionId, body?.password);
+    return { ok: true };
   }
 
   @Post('email/resend')

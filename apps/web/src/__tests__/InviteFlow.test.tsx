@@ -71,3 +71,18 @@ describe('personal invitation flow (UX-SPEC §8.1)', () => {
     expect(screen.getByRole('heading', { name: 'قُربى' })).toBeTruthy();
   });
 });
+
+describe('recovery link (D-080)', () => {
+  it('speaks of recovering the account and ends on the account page', async () => {
+    vi.stubGlobal('fetch', vi.fn()
+      .mockReturnValueOnce(reply({ ...view(), kind: 'recovery' }))
+      .mockReturnValueOnce(reply({ ...view({ state: 'used' }), kind: 'recovery', verified: true })));
+    render(<Root path={`/i/${TOKEN}`} />);
+    expect(await screen.findByRole('heading', { name: 'استعادة دخولك يا فهد' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'لنبدأ' }));
+    fireEvent.change(screen.getByLabelText('اكتب اسم والدك للتحقق'), { target: { value: 'عبدالله' } });
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'تحقّق' })); });
+    expect(await screen.findByRole('heading', { name: 'عاد دخولك' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'حسابي وطرق الدخول' }).getAttribute('href')).toBe('/account');
+  });
+});

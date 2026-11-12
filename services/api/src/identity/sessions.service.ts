@@ -38,6 +38,19 @@ export class SessionsService {
     return s;
   }
 
+  /** FR-004: the member's sessions, listed with «إنهاء». */
+  async list(accountId: string, currentId: string) {
+    const r = await this.pool.query<{ id: string; device_label: string | null; created_at: Date; last_seen: Date }>(
+      'select id, device_label, created_at, last_seen from session where account_id = $1 and revoked_at is null order by last_seen desc', [accountId]);
+    return r.rows.map(x => ({ id: x.id, device: x.device_label, createdAt: x.created_at, lastSeen: x.last_seen, current: x.id === currentId }));
+  }
+
+  async revokeOwn(accountId: string, sessionId: string): Promise<boolean> {
+    if (!/^[0-9a-f-]{36}$/.test(sessionId)) return false;
+    const r = await this.pool.query('update session set revoked_at = now() where id = $1 and account_id = $2 and revoked_at is null', [sessionId, accountId]);
+    return !!r.rowCount;
+  }
+
   async revoke(sessionId: string): Promise<void> {
     await this.pool.query('update session set revoked_at = now() where id = $1 and revoked_at is null', [sessionId]);
   }

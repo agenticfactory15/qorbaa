@@ -44,6 +44,7 @@ async function post<T>(path: string, body?: unknown): Promise<T> {
 export const addRelative = (nodeId: string, relation: RelationKind, name: { given: string; family?: string }, alive: boolean | null) =>
   post<{ personId: string; name: string; alive: boolean | null }>(`persons/${nodeId}/relatives`, { relation, name, alive });
 export const prepareInvite = (personId: string) => post<PreparedInvite>(`persons/${personId}/invite`);
+export const prepareRecovery = (personId: string) => post<PreparedInvite>(`persons/${personId}/recovery`);
 export const prepareInvites = (personIds: string[]) => post<PreparedInvite[]>('persons/invite', { personIds });
 export async function getInvitable(): Promise<Invitable[]> {
   let r: Response;

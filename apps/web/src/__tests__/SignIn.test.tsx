@@ -107,7 +107,10 @@ describe('/reset, /verify-email and /account', () => {
   it('account lists the methods and offers only what works', async () => {
     vi.stubGlobal('fetch', vi.fn((url: string) => url.endsWith('/me')
       ? reply({ signedIn: true, password: { email: 'fahd@example.test', emailVerified: false }, google: false })
-      : reply(methods({ mail: false }))));
+      : url.endsWith('/sessions')
+        ? reply([{ id: 's1', device: 'Mozilla/5.0 (iPhone) Safari', createdAt: '2026-11-12', lastSeen: '2026-11-12', current: true },
+                 { id: 's2', device: 'Mozilla/5.0 (Linux; Android 14) Chrome/130', createdAt: '2026-11-01', lastSeen: '2026-11-02', current: false }])
+        : reply(methods({ mail: false }))));
     render(<Root path="/account" search="?google=linked" />);
     expect(await screen.findByRole('heading', { name: 'طرق دخولك' })).toBeTruthy();
     await act(async () => {});
@@ -115,6 +118,10 @@ describe('/reset, /verify-email and /account', () => {
     expect(screen.queryByRole('button', { name: 'أرسل رابط التأكيد من جديد' })).toBeNull(); // no mail provider
     expect(screen.getByRole('link', { name: 'اربط حساب Google' }).getAttribute('href')).toBe('/api/auth/google/start?mode=link');
     expect(screen.getByRole('button', { name: 'خروج من هذا الجهاز' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'غيّر كلمة المرور' })).toBeTruthy();
+    expect(await screen.findByText('هذا الجهاز')).toBeTruthy();
+    expect(screen.getByText(/أندرويد · كروم/)).toBeTruthy();
+    expect(screen.getAllByRole('button', { name: 'إنهاء' })).toHaveLength(1); // not for the current device
   });
 
   it('signed out: a way to sign in', async () => {

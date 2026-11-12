@@ -13,6 +13,10 @@ import { RelativesService } from './relatives.service';
 export interface PreparedInvite { personId: string; name: string; link: string; text: string }
 export interface Invitable { personId: string; name: string; father: string | null; title: string | null; degree: number | null; invitedBefore: boolean }
 
+/** D-080 recovery text: no personal data beyond the name, and it says what will be asked. */
+export const recoveryText = (name: string, inviter: string, link: string) =>
+  `السلام عليكم يا ${name}، هذا رابط لاستعادة دخولك إلى «قُربى»، وسيُطلب منك اسم والدك للتحقق: ${link} — ${inviter}`;
+
 /** UX-SPEC §8.1 invitation text. */
 export const inviteText = (invitee: string, inviter: string, link: string) =>
   `السلام عليكم يا ${invitee}، أدعوك إلى «قُربى» لنبقى على صلة ونعرف أخبار العائلة أولًا بأول. هذا رابطك الخاص: ${link} — ${inviter}`;
@@ -50,6 +54,18 @@ export class InviteSendService {
       out.push({ personId: id, name: p.given, link, text: inviteText(p.given, myName, link) });
     }
     return out;
+  }
+
+  /** D-080: a verified relative prepares a recovery link for a registered member. Counts toward the daily limit. */
+  async prepareRecovery(accountId: string, personId: string): Promise<PreparedInvite> {
+    const { me } = await this.relatives.access(accountId, personId);
+    if (me.personId === personId) throw new BadRequestException({ error: 'not_for_self' });
+    if ((await this.sentToday(accountId)) + 1 > INVITES_PER_DAY) throw new HttpException({ error: 'daily_limit' }, HttpStatus.TOO_MANY_REQUESTS);
+    const p = (await this.pool.query<{ given: string; account_id: string | null }>('select pn.given, p.account_id from person p join person_name pn on pn.person_id = p.id where p.id = $1', [personId])).rows[0]!;
+    if (!p.account_id) throw new ConflictException({ error: 'not_registered' });
+    const myName = (await this.pool.query<{ given: string }>('select given from person_name where person_id = $1', [me.personId])).rows[0]?.given ?? '';
+    const link = `${appOrigin()}/i/${await this.invites.createRecovery(accountId, personId)}`;
+    return { personId, name: p.given, link, text: recoveryText(p.given, myName, link) };
   }
 
   /** Unjoined living relatives, closest first (FR-009 suggested relatives, FR-094 bulk list). */

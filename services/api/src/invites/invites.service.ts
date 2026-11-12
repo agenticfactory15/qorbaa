@@ -10,9 +10,11 @@ export const INVITES_PER_DAY = 50; // FR-094
 export const BULK_MAX = 20;
 
 export type InviteState = 'open' | 'used' | 'expired' | 'locked' | 'declined';
+export type InviteKind = 'personal' | 'recovery';
 
 /** What the invitee may see before he is verified. Never the stored father's name (UX-SPEC §8.1, 3b). */
 export interface InviteView {
+  kind: InviteKind;
   state: InviteState;
   inviteeName: string;
   inviterName: string;
@@ -23,6 +25,7 @@ export interface InviteView {
 
 interface InviteRow {
   id: string;
+  kind: InviteKind;
   person_id: string;
   person_account: string | null;
   inviter_account_id: string;
@@ -63,17 +66,18 @@ export class InvitesService {
   private async load(c: Pool | PoolClient, token: string, lock = false): Promise<InviteRow | null> {
     if (!looksLikeToken(token)) return null;
     const r = await c.query<InviteRow>(
-      `select i.id, pr.person_id, p.account_id as person_account, i.inviter_account_id, i.invitee_display_name,
+      `select i.id, i.kind, pr.person_id, p.account_id as person_account, i.inviter_account_id, i.invitee_display_name,
               i.expires_at, i.used_at, i.declined_at, i.attempts
          from invite i join person_record pr on pr.id = i.person_record_id join person p on p.id = pr.person_id
-        where i.token_hash = $1 and i.kind = 'personal' ${lock ? 'for update of i' : ''}`,
+        where i.token_hash = $1 and i.kind in ('personal', 'recovery') ${lock ? 'for update of i' : ''}`,
       [hashToken(token)],
     );
     return r.rows[0] ?? null;
   }
 
   private state(i: InviteRow): InviteState {
-    if (i.used_at || i.person_account) return 'used';
+    if (i.used_at || (i.kind === 'personal' && i.person_account)) return 'used';
+    if (i.kind === 'recovery' && !i.person_account) return 'used';
     if (i.declined_at) return 'declined';
     if (i.attempts >= MAX_ATTEMPTS) return 'locked';
     if (i.expires_at.getTime() <= Date.now()) return 'expired';
@@ -91,6 +95,7 @@ export class InvitesService {
     );
     const n = r.rows[0];
     return {
+      kind: i.kind,
       state: this.state(i),
       inviteeName: i.invitee_display_name,
       inviterName: n?.inviter ?? 'أحد أقاربك',
@@ -134,6 +139,18 @@ export class InvitesService {
         i.attempts += 1;
         return { verified: false, view: await this.view(c, i) };
       }
+      if (i.kind === 'recovery') {
+        // D-080: back into his existing account; the lost devices' sessions end. Lineage verification is unchanged.
+        const accountId = i.person_account!;
+        await c.query('update session set revoked_at = now() where account_id = $1 and revoked_at is null', [accountId]);
+        await c.query('update invite set used_at = now() where id = $1', [i.id]);
+        await c.query(`insert into inbox_item (account_id, kind, object_ref, dedupe_key) values ($1, 'recovered_by_relative', $2, $3) on conflict do nothing`,
+          [i.inviter_account_id, `person:${i.person_id}`, `recovered:${i.id}`]);
+        const sessionToken = newToken();
+        await c.query('insert into session (account_id, token_hash, device_label) values ($1, $2, $3)', [accountId, hashToken(sessionToken), deviceLabel]);
+        i.used_at = new Date();
+        return { verified: true, sessionToken, view: await this.view(c, i) };
+      }
       const acc = await c.query<{ id: string }>('insert into account default values returning id');
       const accountId = acc.rows[0]!.id;
       await c.query('update person set account_id = $1, life_status = $3 where id = $2', [accountId, i.person_id, 'alive']);
@@ -153,6 +170,22 @@ export class InvitesService {
       i.used_at = new Date();
       return { verified: true, sessionToken, view: await this.view(c, i) };
     });
+  }
+
+  /** D-080: a verified relative issues a recovery link for a REGISTERED member who lost his sign-in. Returns the raw token. */
+  async createRecovery(inviterAccountId: string, personId: string): Promise<string> {
+    const p = await this.pool.query<{ account_id: string | null; given: string }>('select p.account_id, pn.given from person p join person_name pn on pn.person_id = p.id where p.id = $1', [personId]);
+    if (!p.rows[0]?.account_id) throw new Error('not registered');
+    const rec = await this.pool.query<{ id: string }>('select id from person_record where person_id = $1 order by created_at limit 1', [personId]);
+    await this.pool.query(
+      `update invite set expires_at = now() where kind = 'recovery' and used_at is null and expires_at > now() and person_record_id in (select id from person_record where person_id = $1)`, [personId]);
+    const token = newToken();
+    await this.pool.query(
+      `insert into invite (kind, person_record_id, inviter_account_id, invitee_display_name, token_hash, expires_at)
+       values ('recovery', $1, $2, $3, $4, now() + make_interval(days => $5))`,
+      [rec.rows[0]!.id, inviterAccountId, p.rows[0].given, hashToken(token), INVITE_DAYS],
+    );
+    return token;
   }
 
   /** Step 3c «لست أنا»: close the link and tell the inviter kindly. Nothing about the visitor is stored. */

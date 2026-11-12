@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { LogoMark } from '../Logo';
 import {
-  addPassword, ApiError, errorText, forgot, getMe, getMethods, googleHref, googleText, isInAppBrowser, login, logout,
-  resendVerify, resetPassword, verifyEmail, type Me, type Methods,
+  addPassword, ApiError, changePassword, deviceName, endSession, errorText, forgot, getMe, getMethods, getSessions, googleHref, googleText,
+  isInAppBrowser, login, logout, resendVerify, resetPassword, verifyEmail, type Me, type Methods, type SessionRow,
 } from './api';
 
 // Sign-in after family verification (UX-SPEC §8.1 step 3d, D-080, D-084, D-088, ADR-0021).
@@ -280,6 +280,43 @@ export function VerifyEmail({ token }: { token: string }) {
   );
 }
 
+function ChangePassword() {
+  const [open, setOpen] = useState(false);
+  const [password, setPassword] = useState('');
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  if (!open) return <button type="button" className="btn quiet" onClick={() => setOpen(true)}>غيّر كلمة المرور</button>;
+  return (
+    <form className="flow card" onSubmit={async e => {
+      e.preventDefault(); if (busy) return; setBusy(true); setMsg(null);
+      try { await changePassword(password); setMsg({ ok: true, text: 'تغيّرت كلمة المرور، وخرجنا من أجهزتك الأخرى.' }); setPassword(''); }
+      catch (err) { setMsg({ ok: false, text: errorText(codeOf(err)) }); } finally { setBusy(false); }
+    }} noValidate>
+      <PasswordField label="كلمة مرور جديدة" value={password} onChange={setPassword} autoComplete="new-password" />
+      {msg && <p className={msg.ok ? 'note' : 'alert'} role={msg.ok ? 'status' : 'alert'}>{msg.text}</p>}
+      <button type="submit" className="btn primary" disabled={busy || !password}>{password ? 'احفظ' : 'اكتب كلمة المرور أولًا'}</button>
+    </form>
+  );
+}
+
+/** FR-004: sessions listed with «إنهاء». */
+function Sessions() {
+  const [list, setList] = useState<SessionRow[] | null>(null);
+  useEffect(() => { getSessions().then(l => setList(Array.isArray(l) ? l : null), () => setList(null)); }, []);
+  if (!list || list.length === 0) return null;
+  return (
+    <section className="card flow" aria-labelledby="ses-h">
+      <h2 id="ses-h" className="subtitle">الأجهزة الداخلة إلى حسابك</h2>
+      {list.map(s => (
+        <div key={s.id} className="invite-row">
+          <span className="nm">{deviceName(s.device)}<small>{s.current ? 'هذا الجهاز' : `آخر استخدام ${new Date(s.lastSeen).toLocaleDateString('ar-SA-u-ca-islamic-umalqura')}`}</small></span>
+          {!s.current && <button type="button" className="btn quiet small" onClick={() => endSession(s.id).then(() => setList(list.filter(x => x.id !== s.id)), () => undefined)}>إنهاء</button>}
+        </div>
+      ))}
+    </section>
+  );
+}
+
 /** /account: how this member signs in. The rest of the app arrives in later updates. */
 export function Account({ search = '' }: { search?: string }) {
   const [me, setMe] = useState<Me | null | 'out' | 'offline'>(null);
@@ -338,6 +375,8 @@ export function Account({ search = '' }: { search?: string }) {
         </section>
       )}
       {added && <EmailSentNote {...added} />}
+      {pw && <ChangePassword />}
+      <Sessions />
       <a className="btn primary" href="/tree">شجرتي</a>
       <a className="btn quiet" href="/profile/complete">أكمل بياناتك</a>
       <a className="btn quiet" href="/confirmations">تأكيدات بانتظارك</a>

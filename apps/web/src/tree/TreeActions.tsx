@@ -15,8 +15,8 @@ export function InviteSheet({ invite, onClose }: { invite: PreparedInvite; onClo
     try { await navigator.clipboard.writeText(invite.link); setCopied('✓ نُسخ الرابط'); } catch { setCopied('تعذّر النسخ. انسخ الرابط من النص.'); }
   }
   return (
-    <div className="sheet" role="dialog" aria-modal="true" aria-label={`دعوة ${invite.name}`} onKeyDown={e => e.key === 'Escape' && onClose()}>
-      <div className="sheet-head"><span className="subtitle">ادعُ {invite.name}</span><button type="button" onClick={onClose}>إغلاق</button></div>
+    <div className="sheet" role="dialog" aria-modal="true" aria-label={`رسالة إلى ${invite.name}`} onKeyDown={e => e.key === 'Escape' && onClose()}>
+      <div className="sheet-head"><span className="subtitle">رسالة إلى {invite.name}</span><button type="button" onClick={onClose}>إغلاق</button></div>
       <div className="res flow">
         <label className="field"><span>نص الرسالة (يمكنك تعديله)</span><textarea className="textarea" value={text} onChange={e => setText(e.target.value)} rows={6} aria-invalid={!hasLink} aria-describedby="inv-hint" /></label>
         <p id="inv-hint" className={hasLink ? 'hint' : 'alert'} role={hasLink ? undefined : 'alert'}>{hasLink ? 'الرابط خاص به، لمرة واحدة، صالح ١٤ يومًا.' : 'أبقِ الرابط الخاص في النص حتى يصل إليه.'}</p>
