@@ -1,0 +1,109 @@
+{
+ "date": "2026-11-12T14:17:46.080Z",
+ "machine": {
+  "cpus": 2,
+  "cpuModel": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+  "memGB": 7.8,
+  "chromium": "153.0.8010.12"
+ },
+ "seed": 1448,
+ "viewport": "390×780 @2x, touch",
+ "results": [
+  {
+   "size": 10000,
+   "cpuSlowdown": 1,
+   "firstRenderMs": 47,
+   "panZoomFps": 60,
+   "panZoomP95FrameMs": 16.8,
+   "framesOver50ms": 0,
+   "expandMs": 46,
+   "expandAdded": 11,
+   "searchMs": 32,
+   "jsHeapMB": 3.3,
+   "domNodes": 10779
+  },
+  {
+   "size": 10000,
+   "cpuSlowdown": 4,
+   "firstRenderMs": 242,
+   "panZoomFps": 59.3,
+   "panZoomP95FrameMs": 16.8,
+   "framesOver50ms": 0,
+   "expandMs": 272,
+   "expandAdded": 11,
+   "searchMs": 27,
+   "jsHeapMB": 3.3,
+   "domNodes": 10779
+  },
+  {
+   "size": 10000,
+   "cpuSlowdown": 6,
+   "firstRenderMs": 367,
+   "panZoomFps": 56.3,
+   "panZoomP95FrameMs": 33.2,
+   "framesOver50ms": 0,
+   "expandMs": 329,
+   "expandAdded": 11,
+   "searchMs": 35,
+   "jsHeapMB": 3.4,
+   "domNodes": 10779
+  },
+  {
+   "size": 100000,
+   "cpuSlowdown": 1,
+   "firstRenderMs": 39,
+   "panZoomFps": 60,
+   "panZoomP95FrameMs": 16.8,
+   "framesOver50ms": 0,
+   "expandMs": 41,
+   "expandAdded": 9,
+   "searchMs": 19,
+   "jsHeapMB": 3.8,
+   "domNodes": 10252
+  },
+  {
+   "size": 100000,
+   "cpuSlowdown": 4,
+   "firstRenderMs": 202,
+   "panZoomFps": 60,
+   "panZoomP95FrameMs": 16.7,
+   "framesOver50ms": 0,
+   "expandMs": 188,
+   "expandAdded": 9,
+   "searchMs": 26,
+   "jsHeapMB": 3.8,
+   "domNodes": 10252
+  },
+  {
+   "size": 100000,
+   "cpuSlowdown": 6,
+   "firstRenderMs": 287,
+   "panZoomFps": 58.7,
+   "panZoomP95FrameMs": 16.8,
+   "framesOver50ms": 0,
+   "expandMs": 336,
+   "expandAdded": 9,
+   "searchMs": 37,
+   "jsHeapMB": 3.8,
+   "domNodes": 10252
+  },
+  {
+   "soakMinutes": 3,
+   "cpuSlowdown": 6,
+   "heapSamplesMB": [
+    2.1,
+    2.2,
+    2.2
+   ],
+   "cycles": 92,
+   "finalNodes": 574
+  },
+  {
+   "b8": {
+    "listSamePeopleAsTree": true,
+    "axeTreeView": [],
+    "axeListView": []
+   }
+  }
+ ]
+}

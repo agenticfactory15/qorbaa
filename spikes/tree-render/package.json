@@ -1,0 +1,18 @@
+{
+  "name": "@qurba/spike-tree-render",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Spike B (VALIDATION-PLAN): tree layout separated from an HTML/SVG renderer, measured with CPU throttling. Experiment code only.",
+  "scripts": {
+    "data": "node make-window.mjs",
+    "test": "node test-layout.mjs"
+  },
+  "dependencies": {
+    "@qurba/synth-tree": "workspace:*"
+  },
+  "devDependencies": {
+    "@fontsource/ibm-plex-sans-arabic": "5.1.0",
+    "axe-core": "4.10.2"
+  }
+}

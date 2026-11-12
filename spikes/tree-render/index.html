@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>تجربة رسم الشجرة</title>
+<!-- Spike B page. Served from the repository root by bench.mjs. Tokens come from packages/tokens (design system). -->
+<link rel="stylesheet" href="/packages/tokens/dist/tokens.css">
+<style>
+  @font-face { font-family: "IBM Plex Sans Arabic"; font-weight: 400; src: url(/spikes/tree-render/node_modules/@fontsource/ibm-plex-sans-arabic/files/ibm-plex-sans-arabic-arabic-400-normal.woff2) format("woff2"); }
+  @font-face { font-family: "IBM Plex Sans Arabic"; font-weight: 600; src: url(/spikes/tree-render/node_modules/@fontsource/ibm-plex-sans-arabic/files/ibm-plex-sans-arabic-arabic-600-normal.woff2) format("woff2"); }
+  html, body { margin: 0; height: 100%; }
+  body { background: var(--paper); color: var(--ink); font-family: var(--font-sans); display: flex; flex-direction: column; }
+  header { display: flex; gap: var(--space-2); padding: var(--space-3) var(--space-4); align-items: center; flex-wrap: wrap; }
+  header input { flex: 1; min-width: 0; height: var(--target-min); border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); color: var(--ink); font: inherit; padding: 0 var(--space-3); }
+  header button { min-height: var(--target-min); border: 1px solid var(--primary-line); border-radius: var(--radius-sm); background: var(--surface); color: var(--primary); font: inherit; font-weight: 600; padding: 0 var(--space-3); cursor: pointer; }
+  .legend { display: flex; flex-wrap: wrap; gap: var(--space-3); padding: 0 var(--space-4) var(--space-2); font-size: 12px; color: var(--muted); }
+  .legend i { display: inline-block; width: 10px; height: 10px; border-radius: var(--radius-pill); margin-inline-end: var(--space-1); vertical-align: middle; }
+  .legend .rg { background: var(--primary); } .legend .ng { border: 2px solid var(--pending); width: 6px; height: 6px; } .legend .dd { background: var(--gold); border-radius: 0; transform: rotate(45deg); width: 8px; height: 8px; }
+  #host { flex: 1; min-height: 0; position: relative; overflow: hidden; touch-action: none; }
+  .stage { position: absolute; inset-block-start: 0; left: 0; transform-origin: 0 0; will-change: transform; }
+  svg.tree { display: block; cursor: grab; }
+  h1 { font-family: var(--font-display); font-size: 20px; color: var(--primary); margin: var(--space-3) var(--space-4) 0; }
+  main { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  .edges path { fill: none; stroke: var(--primary-line); stroke-width: 1.5; }
+  .n .card { fill: var(--surface); stroke: var(--line); rx: var(--radius-sm); }
+  .n.rg .card { stroke: var(--primary-line); }
+  .n.hl .card { fill: var(--primary-soft); stroke: var(--primary); stroke-width: 2; }
+  .n text { text-anchor: middle; direction: rtl; font-family: var(--font-sans); fill: var(--ink); }
+  .n .name { font-size: 14px; font-weight: 600; }
+  .n .sub { font-size: 11px; fill: var(--muted); }
+  .n.dd .name { fill: var(--muted); }
+  .n.rg .mk { fill: var(--primary); } .n.ng .mk { fill: none; stroke: var(--pending); stroke-width: 2; } .n.dd .mk { fill: var(--gold); }
+  .more { cursor: pointer; } .more rect { fill: var(--primary); rx: var(--radius-pill); } .more text { fill: var(--on-primary); font-size: 11px; font-weight: 600; }
+  #list { flex: 1; overflow: auto; padding: 0 var(--space-4) var(--space-4); }
+  #list h2 { font-size: 13px; color: var(--gold-ink); margin: var(--space-3) 0 var(--space-1); }
+  #list ul { list-style: none; margin: 0; padding: 0; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-lg); }
+  #list li { padding: var(--space-2) var(--space-3); border-bottom: 1px solid var(--line); }
+  #list li:last-child { border-bottom: 0; }
+  #list small { color: var(--muted); margin-inline-start: var(--space-2); }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+<h1>شجرة العائلة</h1>
+<header>
+  <label for="q" class="sr">ابحث عن قريب في الشجرة</label>
+  <input id="q" type="search" placeholder="ابحث باسم قريب">
+  <button id="go" type="button">ابحث</button>
+  <button id="toggle" type="button" aria-pressed="false">عرض القائمة</button>
+</header>
+<div class="legend" aria-label="دليل العلامات"><span><i class="rg"></i>مسجّل في قُربى</span><span><i class="ng"></i>لم ينضم بعد، ادعُه</span><span><i class="dd"></i>متوفى، رحمه الله</span></div>
+<div id="host"></div>
+<section id="list" hidden aria-label="قائمة أفراد الشجرة" tabindex="0"></section>
+<p id="status" class="sr" role="status" aria-live="polite"></p>
+</main>
+<script type="module">
+import { layout } from './src/layout.mjs';
+import { SvgTree } from './src/svg-renderer.mjs';
+import { normalizeName } from '/packages/arabic/src/index.ts';
+
+const size = new URLSearchParams(location.search).get('size') ?? '10000';
+await import(`./data/window-${size}.js`);
+const W = window.TREE_WINDOW;
+const nextFrame = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+
+const data = { nodes: [...W.nodes], collapsed: { ...W.collapsedCounts } };
+const host = document.getElementById('host');
+const tree = new SvgTree(host);
+let lay;
+const status = document.getElementById('status');
+
+function redraw() { lay = layout(data.nodes); tree.draw(data, lay); }
+function expand(id) {
+  const add = W.more[id]; if (!add || !data.collapsed[id]) return 0;
+  delete data.collapsed[id];
+  data.nodes.push(...add.map(n => ({ ...n, depth: 0 })));
+  redraw();
+  return add.length;
+}
+function search(q) {
+  const key = normalizeName(q);
+  // Several relatives share a name: start after the one already highlighted, so pressing again moves to the next.
+  const hits = data.nodes.filter(n => normalizeName(n.name) === key);
+  const hit = hits[(hits.findIndex(n => n.id === tree.highlight) + 1) % (hits.length || 1)];
+  if (!hit) { status.textContent = 'لا يوجد اسم مطابق في هذا الجزء من الشجرة'; return null; }
+  tree.focus(hit.id);
+  status.textContent = `${hit.name}: في وسط الشاشة`;
+  return hit.id;
+}
+function renderList() {
+  const byId = new Map(data.nodes.map(n => [n.id, n]));
+  const gens = new Map();
+  for (const [id, p] of lay.pos) (gens.get(p.depth) ?? gens.set(p.depth, []).get(p.depth)).push(byId.get(id));
+  let html = '';
+  for (const [d, ns] of [...gens].sort((a, b) => a[0] - b[0])) {
+    html += `<h2>الجيل ${d + 1}</h2><ul>` + ns.map(n => {
+      const f = n.parent != null ? byId.get(n.parent) : null;
+      const st = !n.alive ? 'متوفى، رحمه الله' : n.registered ? 'مسجّل في قُربى' : 'لم ينضم بعد';
+      // The space before <small> matters: Chrome shapes Arabic across inline elements, so without it the last letter
+      // of the name joins the first letter of the label (found in this spike: «سليمان» lost its final ن).
+      return `<li data-id="${n.id}">${n.name}${f ? ` ${n.gender === 'f' ? 'بنت' : 'بن'} ${f.name}` : ''} <small>${st}</small></li>`;
+    }).join('') + '</ul>';
+  }
+  document.getElementById('list').innerHTML = html;
+}
+
+// Pan (drag) and zoom (wheel, pinch) on the whole viewport group.
+let drag = null; const pts = new Map();
+host.addEventListener('pointerdown', e => {
+  const ex = e.target.closest?.('[data-expand]');
+  if (ex) { expand(Number(ex.dataset.expand)); return; }
+  host.setPointerCapture(e.pointerId); pts.set(e.pointerId, [e.clientX, e.clientY]);
+  drag = { x: e.clientX, y: e.clientY, v: { ...tree.view }, d: null };
+  if (pts.size === 2) { const [a, b] = [...pts.values()]; drag.d = Math.hypot(a[0] - b[0], a[1] - b[1]); }
+});
+host.addEventListener('pointermove', e => {
+  if (!drag) return; pts.set(e.pointerId, [e.clientX, e.clientY]);
+  if (pts.size === 2 && drag.d) { const [a, b] = [...pts.values()]; const k = Math.min(3, Math.max(0.2, drag.v.k * Math.hypot(a[0] - b[0], a[1] - b[1]) / drag.d)); tree.setView(drag.v.x, drag.v.y, k); }
+  else tree.setView(drag.v.x + e.clientX - drag.x, drag.v.y + e.clientY - drag.y, drag.v.k);
+});
+host.addEventListener('pointerup', e => { pts.delete(e.pointerId); if (!pts.size) drag = null; });
+host.addEventListener('wheel', e => {
+  e.preventDefault();
+  const r = host.getBoundingClientRect(), mx = e.clientX - r.left, my = e.clientY - r.top, { x, y, k } = tree.view;
+  const k2 = Math.min(3, Math.max(0.2, k * Math.exp(-e.deltaY / 400)));
+  tree.setView(mx - (mx - x) * k2 / k, my - (my - y) * k2 / k, k2);
+}, { passive: false });
+document.getElementById('go').onclick = () => search(document.getElementById('q').value);
+document.getElementById('q').addEventListener('keydown', e => { if (e.key === 'Enter') search(e.target.value); });
+document.getElementById('toggle').onclick = e => {
+  const list = document.getElementById('list'), toList = list.hidden;
+  if (toList) renderList();
+  list.hidden = !toList; host.hidden = toList;
+  e.target.setAttribute('aria-pressed', String(toList));
+  e.target.textContent = toList ? 'عرض الشجرة' : 'عرض القائمة';
+};
+
+// Measurement hooks used by bench.mjs (B1–B5). Each timing ends after the next painted frame.
+window.spike = {
+  W, data, get tree() { return tree; }, get lay() { return lay; }, nextFrame,
+  async firstRender() { const t = performance.now(); redraw(); tree.focus(W.focus, 1); await nextFrame(); return performance.now() - t; },
+  async expand(id) { const t = performance.now(); const n = expand(id); await nextFrame(); return { ms: performance.now() - t, added: n }; },
+  async search(q) { const t = performance.now(); const id = search(q); await nextFrame(); return { ms: performance.now() - t, id }; },
+  /** Animated pan then pinch-like zoom for `ms`; returns frame statistics. */
+  async panZoom(ms = 3000) {
+    const v0 = { ...tree.view }, times = [];
+    const t0 = performance.now();
+    await new Promise(done => {
+      const step = now => {
+        const t = (now - t0) / ms; times.push(now);
+        if (t >= 1) return done();
+        const k = v0.k * (1 + 0.6 * Math.sin(t * Math.PI * 2));
+        tree.setView(v0.x + 400 * Math.sin(t * Math.PI * 4), v0.y + 150 * Math.cos(t * Math.PI * 3), k);
+        requestAnimationFrame(step);
+      };
+      requestAnimationFrame(step);
+    });
+    const gaps = times.slice(1).map((t, i) => t - times[i]).sort((a, b) => a - b);
+    return { fps: (times.length - 1) / ((times.at(-1) - times[0]) / 1000), p95FrameMs: gaps[Math.floor(gaps.length * 0.95)], maxFrameMs: gaps.at(-1), over50ms: gaps.filter(g => g > 50).length };
+  },
+};
+document.body.dataset.ready = '1';
+</script>
+</body>
+</html>

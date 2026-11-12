@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Approved plan (D-058) · 2026-11-12 · **Spike A: all criteria pass, awaiting approval** (`spikes/SPIKE-A-RESULTS.md`) · Spikes B and C not started |
+| Status | Approved plan (D-058) · 2026-11-12 · **Spike A: all criteria pass, awaiting approval** (`spikes/SPIKE-A-RESULTS.md`) · **Spike B: emulated stage passes, real devices pending** (`spikes/SPIKE-B-RESULTS.md`) · Spike C not started |
 | Purpose | Settle the technical choices that are still **Proposed**, with evidence, before building the parts that depend on them |
 | Rule | Foundation work starts now, in parallel (last section). The kinship engine and the final tree renderer are **not implemented** until the owner approves the spike results. |
 
