@@ -111,3 +111,5 @@ The original specification is kept for traceability at `assets/reference/SILA-or
 | D-076 | 2026-11-12 | In v3, defer 'من أصل اليوم؟', contact logs, reminders, brief, calendar, image albums, separate elders mode and native apps; include family/tribe pages, lineage cards, elders list and Ihsan subject to licensing. Existing D-068 mobile focus tree and D-059 phone/city defaults remain. | Owner's eight-group selection. | Owner | Active |
 
 Earlier decisions remain in the log as history; where v3 inclusion or UX conflicts, D-069–076 govern. Do not silently delete prior decisions. See `MVP-V3-SCOPE.md` for explicit includes, deferrals and acceptance gates.
+
+| D-077 | 2026-11-12 | Add GEDCOM (.ged) **import** to MVP v3 alongside legacy father-tree import; preview/validate before atomic commit, no automatic duplicate/tree merge, rollback and privacy safeguards. GEDCOM **export** remains deferred. | Explicit owner amendment after PR #17 creation. | Owner | Active |
