@@ -1,0 +1,10 @@
+{
+  "name": "@qurba/synth-tree",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Seeded synthetic family trees for spikes and tests (D-057, VALIDATION-PLAN). Invented names only.",
+  "bin": { "synth-tree": "./src/cli.mjs" },
+  "main": "src/generate.mjs",
+  "scripts": { "test": "vitest run" }
+}

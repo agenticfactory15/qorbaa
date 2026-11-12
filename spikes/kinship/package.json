@@ -1,0 +1,15 @@
+{
+  "name": "@qurba/spike-kinship",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Spike A (VALIDATION-PLAN): kinship computation strategies on synthetic data. Experiment code, never imported by apps or services.",
+  "scripts": {
+    "db:start": "bash db.sh start",
+    "db:stop": "bash db.sh stop",
+    "load": "node load.mjs",
+    "bench": "node bench.mjs",
+    "invalidation": "node invalidation.mjs"
+  },
+  "dependencies": { "pg": "8.16.0", "@qurba/synth-tree": "workspace:*" }
+}

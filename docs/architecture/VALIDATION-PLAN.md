@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Approved plan (D-058) · 2026-11-12 · results pending |
+| Status | Approved plan (D-058) · 2026-11-12 · **Spike A: A3–A9 pass, A1–A2 pending** (`spikes/SPIKE-A-RESULTS.md`) · Spikes B and C not started |
 | Purpose | Settle the technical choices that are still **Proposed**, with evidence, before building the parts that depend on them |
 | Rule | Foundation work starts now, in parallel (last section). The kinship engine and the final tree renderer are **not implemented** until the owner approves the spike results. |
 

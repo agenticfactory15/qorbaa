@@ -1,0 +1,85 @@
+{
+  "size": 100000,
+  "samples": 1000,
+  "machine": {
+    "cpus": 2,
+    "memGb": 8
+  },
+  "loadMs": 3495,
+  "buildModelMs": 110,
+  "modelHeapMb": 11.3,
+  "writeComponentsMs": 563,
+  "largestComponent": 99983,
+  "components": 18,
+  "positivesClose": 476,
+  "mismatchesAvsB": 0,
+  "ms": {
+    "aClose": {
+      "p50": 1.06,
+      "p95": 1.47,
+      "p99": 2.93,
+      "max": 9.47
+    },
+    "bClose": {
+      "p50": 0.01,
+      "p95": 0.02,
+      "p99": 0.04,
+      "max": 0.72
+    },
+    "aBlood": {
+      "p50": 0.65,
+      "p95": 1.04,
+      "p99": 1.97,
+      "max": 9.76
+    },
+    "bBlood": {
+      "p50": 0.01,
+      "p95": 0.03,
+      "p99": 0.05,
+      "max": 1.58
+    },
+    "aVerified": {
+      "p50": 0.22,
+      "p95": 0.4,
+      "p99": 1.35,
+      "max": 7.8
+    },
+    "bVerified": {
+      "p50": 0,
+      "p95": 0,
+      "p99": 0,
+      "max": 0.03
+    },
+    "aAudience": {
+      "p50": 31.94,
+      "p95": 49.04,
+      "p99": 84.1,
+      "max": 84.1
+    },
+    "bAudience": {
+      "p50": 1.58,
+      "p95": 5.33,
+      "p99": 23,
+      "max": 23
+    },
+    "bRelations": {
+      "p50": 0.02,
+      "p95": 0.05,
+      "p99": 0.1,
+      "max": 0.4
+    }
+  },
+  "cteConnectedMs": {
+    "p50": 0.58,
+    "p95": 238.78,
+    "p99": 238.78,
+    "max": 238.78
+  },
+  "recomputeComponentsMs": {
+    "p50": 12.19,
+    "p95": 17.51,
+    "p99": 17.51,
+    "max": 17.51
+  },
+  "dbSize": "45 MB"
+}
