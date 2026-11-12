@@ -185,7 +185,7 @@ When an ADR is accepted, record it as a decision in `docs/product/DECISIONS.md`.
 **Consequences:** iPhone push needs the home-screen install (iOS 16.4+), so the inbox is the primary channel (ADR-0020). Spike C tests the iPhone journey.
 
 ## ADR-0013 — Kinship computation strategy
-**Status:** Proposed until Spike A (D-045, D-058)
+**Status:** Accepted: option (a), recursive queries + component id + graph version (D-083, Spike A results)
 
 **Context:** Paths, multiple relations, close relatives, audiences and mahram sets over 10k–100k persons, with strict invalidation.
 
@@ -239,17 +239,17 @@ When an ADR is accepted, record it as a decision in `docs/product/DECISIONS.md`.
 
 **Decision:** every notification is an inbox item; Web Push delivers a content-free alert that opens the inbox item after a permission check. Quiet hours, time zones, caps and dedupe are enforced in workers.
 
-## ADR-0021 — Sign-in with Google after family verification
-**Status:** Accepted (D-069, D-080); the in-app-browser behaviour is measured in Spike C
+## ADR-0021 — Sign-in with Google, Apple or email after family verification
+**Status:** Accepted (D-069, D-080, D-084); the in-app-browser behaviour is measured in Spike C
 
 **Context:** MVP v3 makes Google sign-in the default, without paid SMS or passkeys. Login must stay separate from lineage verification (D-051).
 
 **Decision:**
 - The personal invitation link opens the first session after the father's-name check (as built).
-- Before onboarding ends the member links a Google account (OpenID Connect, authorization code with PKCE, server-side); only the Google `sub` is stored (`credential.kind = google`).
-- New devices and the installed PWA sign in with Google; sessions are listed and can be ended.
-- Inside WhatsApp's in-app browser, if Google refuses, show «افتح في المتصفح» with steps.
-- Recovery without the Google account: a verified relative issues a recovery link; the father's-name check runs again.
+- Before onboarding ends the member chooses **Google** or **Apple** (OpenID Connect, authorization code with PKCE, server-side; only the `sub` is stored) or **email with password** (verified by link, Argon2id, rate limits, reset by email).
+- New devices and the installed PWA sign in with that method; sessions are listed and can be ended.
+- Inside WhatsApp's in-app browser, if a provider refuses, show «افتح في المتصفح» with steps.
+- Last fallback: a verified relative issues a recovery link; the father's-name check runs again.
 - Passkeys, phone OTP and WhatsApp OTP stay designed in, not enabled.
 
-**Consequences:** a dependency on Google availability and policy; members without a Google account must create one or rely on relatives' recovery links; Google receives only the sign-in itself, no family data (PDPL review notes this processor).
+**Consequences:** dependencies on Google and Apple sign-in, an Apple Developer account (yearly fee) and a transactional email sender; password storage and reset add attack surface (rate limits, breach-safe hashing, no password hints). Providers receive only the sign-in itself, no family data (PDPL review lists them as processors).

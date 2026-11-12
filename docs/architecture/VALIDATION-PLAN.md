@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Approved plan (D-058) · 2026-11-12 · **Spike A: all criteria pass (M4 updated by D-078), awaiting approval** (`spikes/SPIKE-A-RESULTS.md`) · **Spike B: emulated stage passes, real devices pending** (`spikes/SPIKE-B-RESULTS.md`) · Spike C not started |
+| Status | Approved plan (D-058) · 2026-11-12 · **Spike A: all criteria pass and **accepted (D-083)**** (`spikes/SPIKE-A-RESULTS.md`) · **Spike B: emulated stage passes, real devices pending** (`spikes/SPIKE-B-RESULTS.md`) · Spike C not started |
 | Purpose | Settle the technical choices that are still **Proposed**, with evidence, before building the parts that depend on them |
 | Rule | Foundation work starts now, in parallel (last section). The kinship engine and the final tree renderer are **not implemented** until the owner approves the spike results. |
 
@@ -63,13 +63,13 @@ All spikes use **synthetic data** generated to the shape of real family trees (D
 |---|---|---|
 | C1 | Open the personal link from WhatsApp (in-app browser) and see the welcome | 10/10 |
 | C2 | Father's-name verification and profile completion (with skip) inside the in-app browser | ≥ 9/10 without help |
-| C3 | **Google sign-in** linking in WhatsApp's in-app browser, Safari, Chrome and the installed PWA | Record what works; where Google refuses, «افتح في المتصفح» gets ≥ 9/10 through without help |
+| C3 | **Sign-in with Google, Apple and email** in WhatsApp's in-app browser, Safari, Chrome and the installed PWA | Record what works per method; where a provider refuses, «افتح في المتصفح» gets ≥ 9/10 through without help; email sign-up and reset links arrive within 2 minutes |
 | C4 | Add to home screen with the in-app guidance | ≥ 6/10 without help; ≥ 2 of the 3 older testers |
 | C5 | The installed app is signed in (Google sign-in, shared session or the hand-off code) | 10/10 of those who installed |
 | C6 | Enable notifications and receive a test push | Delivered within 60 s for ≥ 95 % of 50 sends per device |
 | C7 | Tapping a notification opens the right screen, with a permission re-check | 100 % |
 | C8 | Quiet hours respected; nothing personal visible on the lock screen | 100 % |
-| C9 | Recovery: new phone or cleared Safari data, back into the account | Works by Google sign-in; and without the Google account by a relative's recovery link plus the father's-name check (D-080); time recorded |
+| C9 | Recovery: new phone or cleared Safari data, back into the account | Works by each sign-in method, by password reset, and without any of them by a relative's recovery link plus the father's-name check (D-080, D-084); time recorded |
 
 **Output:** `SPIKE-C-RESULTS.md` (observations, failures, screenshots), confirmation or adjustment of ADR-0021, and any change to the onboarding copy.
 
@@ -94,4 +94,4 @@ For each spike: record the result file, then add a decision entry (`DECISIONS.md
 
 ## MVP v3.0: what changes for the spikes (D-069 to D-081)
 
-Spikes A, B and C keep their criteria. Changes: Spike B's phone criteria are met by the focus view (D-068), the drawn tree stays measured for larger screens; Spike C tests Google sign-in instead of passkeys (above); Spike A's reference set includes M4 with a shared child (D-078). The v3 acceptance tests (moderator, claims, lineage cards, occasions, notes, Ihsan, GEDCOM import) are listed in `docs/quality/TESTING.md` §5. **Legal sign-off is a hard gate** for enabling fund contributions and for loading real data about unregistered persons.
+Spikes A, B and C keep their criteria. Changes: Spike B's phone criteria are met by the focus view (D-068), the drawn tree stays measured for larger screens; Spike C tests Google, Apple and email sign-in instead of passkeys (above); Spike A's reference set includes M4 with a shared child (D-078). The v3 acceptance tests (moderator, claims, lineage cards, occasions, notes, Ihsan, GEDCOM import) are listed in `docs/quality/TESTING.md` §5. **Legal sign-off is a hard gate** for enabling fund contributions and for loading real data about unregistered persons.
