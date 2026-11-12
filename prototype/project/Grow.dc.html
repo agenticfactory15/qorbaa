@@ -20,13 +20,23 @@ a{color:#1C5953}a:hover{color:#123E3A}
 .dis{min-height:36px;border:0;background:transparent;color:#5C6661;font:inherit;font-size:12px;cursor:pointer;padding:0}
 </style>
 </helmet>
-<div style="width: 390px; height: 2740px; position: relative; overflow: hidden; direction: rtl; font-family: 'IBM Plex Sans Arabic', sans-serif; background: #F7F2E9; color: #1E2622; box-sizing: border-box; padding: 18px 16px 24px; display: flex; flex-direction: column; gap: 12px;">
+<div style="width: 390px; height: 3260px; position: relative; overflow: hidden; direction: rtl; font-family: 'IBM Plex Sans Arabic', sans-serif; background: #F7F2E9; color: #1E2622; box-sizing: border-box; padding: 18px 16px 24px; display: flex; flex-direction: column; gap: 12px;">
 
   <div style="display: flex; align-items: center; gap: 8px;">
     <a href="Tree.dc.html" aria-label="رجوع" style="width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; color: #1E2622;"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"></path></svg></a>
     <h1 style="margin: 0; font-size: 20px; font-weight: 700;">نمِّ شجرتك</h1>
   </div>
   <p style="margin: 0; font-size: 14px; color: #5C6661; line-height: 1.7;">ما الذي ينقص فرعك؟ هذه اقتراحات من شجرتك. يظهر واحد منها كل يوم في الرئيسية، وكلها هنا متى شئت.</p>
+
+  <section class="card" style="padding: 14px; display: flex; flex-direction: column; gap: 8px;">
+    <div style="display: flex; justify-content: space-between; align-items: baseline;"><b style="font-size: 15px;">اكتمال ملفك وفرعك</b><b style="font-size: 20px; color: #1C5953;">٥٥٪</b></div>
+    <div style="height: 10px; border-radius: 5px; background: #EDE5D6; overflow: hidden;" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="55" aria-label="اكتمال ملفك وفرعك"><div style="height: 100%; width: 55%; border-radius: 5px; background: #1C5953;"></div></div>
+    <div style="display: flex; justify-content: space-between; font-size: 13px;"><span>بياناتك</span><b style="color: #1C5953;">مكتملة</b></div>
+    <div style="display: flex; justify-content: space-between; font-size: 13px;"><span>الدرجة الأولى: والداك وإخوتك وأبناؤك</span><b style="color: #1C5953;">انضم ٣ من ٤</b></div>
+    <div style="display: flex; justify-content: space-between; font-size: 13px;"><span>الدرجة الثانية: أعمامك وأخوالك</span><b style="color: #7A5A1E;">انضم ١ من ٥</b></div>
+    <div style="display: flex; justify-content: space-between; font-size: 13px;"><span>الدرجة الثالثة: أبناء عمك وخالك</span><b style="color: #7A5A1E;">انضم ٢ من ٩</b></div>
+    <span style="font-size: 11px; color: #5C6661;">لا يراه غيرك، ولا يُقارن بأحد. أرقام توضيحية.</span>
+  </section>
 
   <section class="card" style="padding: 14px; display: flex; flex-direction: column; gap: 10px; border-color: #C9DAD4;">
     <span class="tag" style="align-self: flex-start; background: #E1ECE8; color: #1C5953;">ينتظر تأكيدك</span>
@@ -44,7 +54,7 @@ a{color:#1C5953}a:hover{color:#123E3A}
     <sc-if value="{{cDone}}" hint-placeholder-val="{{false}}"><span role="status" style="font-size: 13px; color: #1C5953; line-height: 1.6;">{{cMsg}}</span></sc-if>
   </section>
 
-  <sc-for list="{{ideas}}" as="c" hint-placeholder-count="9">
+  <sc-for list="{{ideas}}" as="c" hint-placeholder-count="10">
     <sc-if value="{{c.shown}}" hint-placeholder-val="{{true}}">
       <section class="card" style="padding: 14px; display: flex; flex-direction: column; gap: 8px;">
         <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px;"><span class="tag">{{c.tag}}</span><span class="where">{{c.where}}</span></div>
@@ -87,14 +97,14 @@ a{color:#1C5953}a:hover{color:#123E3A}
   <section style="border-radius: 18px; padding: 14px; background: #E1ECE8; display: flex; flex-direction: column; gap: 6px; font-size: 13px; line-height: 1.7;">
     <b style="font-size: 14px;">كيف نقترح عليك</b>
     <span>اقتراح واحد في اليوم على الأكثر في الرئيسية، نختار فيه الأقرب إليك والأنفع للشجرة.</span>
-    <span>لا نقاط ولا نسب إنجاز ولا ترتيب بين الناس، ولا لوم إن لم تفعل.</span>
+    <span>نسبة الاكتمال تخصك وحدك. لا نقاط ولا ترتيب بين الناس، ولا لوم إن لم تفعل.</span>
     <span>بعد كل خطوة نقترح التالية: تضيف قريباً فنقترح دعوته، وينضم أحد بدعوتك فنخبرك.</span>
   </section>
 
   <p style="margin: auto 0 0; font-size: 11px; line-height: 1.7; color: #5C6661; text-align: center;">تصوّر تفاعلي: الأسماء والأرقام توضيحية، ولا يُحفظ شيء.</p>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":2740}}'>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":3260}}'>
 class Component extends DCLogic {
   constructor(p) { super(p); this.state = { hidden: {}, res: {}, conf: '' }; }
   renderVals() {
@@ -104,7 +114,8 @@ class Component extends DCLogic {
       { id: 'inv', tag: 'ادعُ', where: 'من شجرتك', title: 'ابن عمك أحمد بن خالد في الشجرة ولم ينضم بعد', sub: 'دعوة باسمك تصله في واتساب، ويتحقق باسم والده في أقل من دقيقة.', kind: 'link', a: 'ادعُه', href: 'InviteSend.dc.html' },
       { id: 'add', tag: 'أكمل الفرع', where: 'فراغ في الشجرة', title: 'لعمّك ناصر بن محمد أبناء لم يُسجَّلوا بعد. هل تعرفهم؟', sub: 'أضف من تعرف، ويؤكده أقرب أقاربه قبل اعتماده.', kind: 'link', a: 'أضفهم', href: 'AddPerson.dc.html' },
       { id: 'elder', tag: 'اسأل الكبار', where: 'كبار العائلة يعرفون ما لا نعرفه', title: 'عمّ أبيك عبدالعزيز بن عبدالرحمن يذكر إخوته وأبناءهم', sub: 'أرسل له سؤالاً قصيراً في واتساب، ثم أضف ما يذكره بنفسك أو يضيفه أحد أبنائه.', kind: 'wa', a: 'أرسل له السؤال', href: wa('السلام عليكم يا عم عبدالعزيز، حفظك الله. نجمع شجرة العائلة في قُربى، فهل تذكر لنا أسماء إخوتك وأخواتك وأبنائهم؟ جزاك الله خيراً. عبدالرحمن بن عبدالله') },
-      { id: 'alive', tag: 'حيّ أم متوفى؟', where: 'معلومة ناقصة', title: 'هل ما زال سليمان بن عبدالرحمن حيّاً؟', sub: 'وُلد نحو ١٣٤٥هـ، ولم يُسجَّل في الشجرة إن كان قد توفي.', kind: 'quick', opts: [['حيّ', 'شكراً. يُعرض على اثنين من أقاربه المقرّبين للتأكيد قبل اعتماده.'], ['متوفى، رحمه الله', 'رحمه الله. يُعرض على اثنين من أقاربه المقرّبين للتأكيد، ثم تُفتح له صفحة وفاء.'], ['لا أعرف', 'لا بأس. سنسأل من هو أقرب إليه.']] },
+      { id: 'alive', tag: 'حيّ أم متوفى؟', where: 'معلومة ناقصة', title: 'هل ما زال سليمان بن عبدالرحمن حيّاً؟', sub: 'وُلد نحو ١٣٤٥هـ (تقدير من جيله)، ولم يُسجَّل في الشجرة إن كان قد توفي.', kind: 'quick', opts: [['حيّ', 'شكراً. يُعرض على اثنين من أقاربه المقرّبين للتأكيد قبل اعتماده.'], ['متوفى، رحمه الله', 'رحمه الله. يُعرض على اثنين من أقاربه المقرّبين للتأكيد، ثم تُفتح له صفحة وفاء.'], ['لا أعرف', 'لا بأس. سنسأل من هو أقرب إليه.']] },
+      { id: 'browse', tag: 'تصفّح الشجرة', where: 'مرة كل فترة', title: 'تصفّح الشجرة كاملة: من ينقص؟ ومن تعرف وفاته؟', sub: 'أضف من تراه مفقوداً، وغيّر حال من توفي، وادعُ من لم يسجّل. العلامات في الشجرة تبيّن المسجّل ومن لم ينضم والمتوفى.', kind: 'link', a: 'افتح الشجرة', href: 'Tree.dc.html' },
       { id: 'wafa', tag: 'وفاء', where: 'محاسن موتاكم', title: 'اذكر شيئاً من محاسن جدك محمد رحمه الله', sub: 'يقرؤه أحفاده الذين لم يدركوه، ويُنسب إليك.', kind: 'link', a: 'اكتب ما تذكره', href: 'Wafa.dc.html' },
       { id: 'city', tag: 'المدينة', where: 'ليجده أقاربه حين يسافرون', title: 'أين يسكن ابن عمك تركي بن ناصر؟', sub: 'اسأله، فيضيفها بنفسه وتظهر لأقاربه حسب إعداده.', kind: 'wa', a: 'اسأله في واتساب', href: wa('السلام عليكم يا تركي، كيف حالك؟ نحدّث شجرة العائلة في قُربى، ويسعدنا أن تضيف مدينتك ليجدك الأهل حين يمرون بها.') },
       { id: 'milk', tag: 'الرضاع والأصهار', where: 'يُسأل مرة واحدة', title: 'هل لك إخوة من الرضاع؟ وهل أضفت زوجتك؟', sub: 'تظهر صلتهم في شجرتك. ولا يُحتسب الرضاع إلا بعد تأكيد صاحبته.', kind: 'link', a: 'أضفهم', href: 'AddPerson.dc.html' },

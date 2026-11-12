@@ -96,9 +96,9 @@ Bottom navigation in the MVP (four items): **الرئيسية** (timeline, with 
 | FR-004 | Login and account protection. Phone numbers in **E.164**, international numbers accepted. Lowest-cost methods first (the personal link starts the session; a passkey is offered to protect the account and add devices). SMS OTP for recovery or where justified. **WhatsApp OTP designed in, not enabled** (D-051). Phone recycling, device change and recovery are handled. A verified phone alone never unlocks private data. | Method confirmed by Spike C. | — | MVP |
 | FR-005 | A relative can help an elder use the account, with the elder's consent. | Consent is recorded and actions are audited. | ◐ Privacy row | P2 |
 | FR-006 | **Public invitation** (friend or visitor, D-052). «أنشئ عائلتك»: he types his family and tribe. If they may already exist, he enters his **full name up to the family** to be matched. On a match, Qurba asks **up to ten of the closest verified relatives** of the matched position «هل تعرف فلانًا؟». **Two confirmations verify him.** With no match he builds his own tree, which can be linked later (FR-015). | The claimant never sees the list of relatives asked. One "ليس هو" answer pauses the claim for super-admin review. Requests expire after 14 days; he can retry once. Rate limits per device and name. | — | MVP |
-| FR-007 | **Profile completion after verification:** city, phone, photo, spouse, children, milk siblings, etc., each with its audience setting (FR-070, FR-077). **Every step can be skipped.** | Skipping leaves defaults in place (D-046). | — | MVP |
+| FR-007 | **Profile completion after verification** (D-064): birth year, city, phone, then «لتزداد صلتك بأخوالك وأنسابك»: mother and wife (if the mother is deceased, suggest a maternal uncle or the maternal uncles' tree), milk siblings, notifications. Each item shows its audience. **Every step can be skipped.** It ends with the private completion indicator (FR-009) and the suggestion to browse the whole tree, add who is missing, update who has passed away and invite who has not joined. | Skipping leaves defaults in place (D-046, D-059). | ✅ Invite | MVP |
 | FR-008 | **«هذا أنا»** on an unregistered person's record, plus **correction** and **objection** requests (D-050). | A claim on a record goes through FR-006-style confirmations. | — | MVP |
-| FR-009 | **Tree-growth guidance** (D-053, `UX-SPEC.md` §8.3): context-aware suggestions to invite relatives, add missing family members, update data, mark the deceased, write «محاسن موتاكم», add spouse and milk siblings. | One suggestion at a time, dismissible, «لا تقترح هذا مجددًا»; no points, percentages or rankings; counts toward the notification limits. | — | MVP |
+| FR-009 | **Tree-growth guidance** (D-053, `UX-SPEC.md` §8.3): context-aware suggestions to invite relatives, add missing family members, update data, mark the deceased, write «محاسن موتاكم», add spouse and milk siblings. Includes the **private completion indicator** (D-063): own profile plus invitations of 1st, 2nd and 3rd degree relatives, counted when they join. | One suggestion a day, dismissible, «لا تقترح هذا مجددًا»; the percentage is visible only to the user and never compared; no points or rankings; counts toward the notification limits. | — | MVP |
 
 ### 5.2 Kinship tree and relationship engine
 
@@ -113,6 +113,9 @@ Bottom navigation in the MVP (four items): **الرئيسية** (timeline, with 
 | FR-016 | Import of the **lineage data of the father's old app** (data source only; no users or app migration, D-057), and later GEDCOM files: export, quality report, cleaning, trial import with reconciliation and rollback. Legacy IDs are kept. | Counts and relations reconcile 100 % before go-live. | — | MVP |
 | FR-017 | Kinship titles for distant relatives («عمّ أبيك»، «ابن خالة أمك») and "how to address him". | — | — | P2 |
 | FR-018 | *Retired 2026-11-12.* Blanket two-witness verification is replaced by proportionate verification (D-051) and the public-invitation confirmations (FR-006). | — | — | — |
+| FR-027 | **Person fields** (D-062). Identity: first name, family name, optional kunya and nickname (لقب). Lineage: father, mother and ancestors as relations, plus stored ancestor names for imported records whose ancestors are not yet persons. Life: gender, life status (alive / deceased / unknown), birth and death dates (calendar, precision; a year is enough), optional birthplace. Contact and profile: city, phone, photo, short bio, optional occupation. Meta: source per fact, added by, verification status, registered (derived). A generation-based **birth-year estimate** is used only to prompt (elders list, «حيّ أم متوفى؟») and is never shown as a fact. | Every field except names and gender is optional. | ◐ Invite, AddPerson | MVP |
+| FR-028 | **Tree markers** (D-065): registered, not yet joined, deceased, in the tree and the list view, with a legend. | — | ✅ Tree | MVP |
+| FR-029 | **Separate name fields** (D-061): first name, father, grandfather, «أضف جدّاً أعلى», family name. | — | ✅ Visitor, Invite | MVP |
 | FR-019 | **Global person graph** (D-042): one logical person, several family memberships; tribe, fakhdh and family are a classification separate from biological edges; imported records stay separate until explicitly linked. | A person can appear in his father's and his mother's family without duplication. | — | MVP |
 
 ### 5.3 Family and tribe knowledge
@@ -154,7 +157,7 @@ Bottom navigation in the MVP (four items): **الرئيسية** (timeline, with 
 | ID | Requirement | Acceptance (summary) | Prototype | Phase |
 |---|---|---|---|---|
 | FR-050 | Umm al-Qura calendar with Hijri/Gregorian toggle, month navigation, day events and RSVP. | 1 Jumada II 1448 = Wed 11 Nov 2026 (29 days). 1 Rajab = 10 Dec 2026. | ✅ Eid (two months hard-coded) | MVP |
-| FR-051 | Elders list filtered by age (70/80/90+) with relation, city and last contact. Age shown only with consent. | — | ✅ Elders | P2 |
+| FR-051 | Elders list filtered by age (70/80/90+) with relation, city and last contact, using the birth year or, when missing, the generation estimate (D-062). Age shown only with consent. | — | ✅ Elders | P2 |
 | FR-052 | Voluntary visit rota for an elder, with no counting or blame. | — | ✅ Elders | P2 |
 | FR-053 | Weekly question to an elder, sent to WhatsApp and answered by voice. Answers are kept in the family memory. | — | ◐ sending only; no recording or playback | P3 |
 | FR-054 | **Simple mode**: four large actions, few choices, large text. | — | ✅ SimpleMode | P2 |
@@ -258,9 +261,9 @@ Nothing is added to this list except to fix a security problem or a basic functi
 
 | Area | In the MVP | Requirements |
 |---|---|---|
-| Onboarding and identity | Welcome, personal invitation, public invitation, profile completion with skip, «هذا أنا», low-cost login with recovery | FR-001, 002, 004, 006–008 |
+| Onboarding and identity | Welcome, personal invitation, public invitation, profile completion with skip, «هذا أنا», low-cost login with recovery, separate name fields | FR-001, 002, 004, 006–008, 029 |
 | Growth | Tree-growth guidance | FR-009 |
-| Tree and kinship | Global person graph, typed relations with events and status, path in names, large tree with list view, add a relative, confirmations, open editing with safeguards, import of the old app's lineage | FR-010–014, 016, 019, 026 |
+| Tree and kinship | Global person graph, person fields, typed relations with events and status, path in names, large tree with list view and markers, add a relative, confirmations, open editing with safeguards, import of the old app's lineage (GEDCOM) | FR-010–014, 016, 019, 026–028 |
 | Timeline | Timeline with «من أصل اليوم؟», posts and news with consent, audience and reach, congratulations, WhatsApp share | FR-030–034, 044 |
 | Notifications | In-app inbox, Web Push | FR-035, 036 |
 | صلة | Person page, contact log and reminders, «قبل أن تصله» | FR-040–042 |

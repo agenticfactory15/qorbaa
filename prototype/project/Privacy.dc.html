@@ -20,73 +20,122 @@ a{color:#1C5953}a:hover{color:#123E3A}
 .val{font-size:13px;color:#1C5953;font-weight:600;white-space:nowrap}
 .vo{display:flex;align-items:center;gap:10px;width:100%;min-height:52px;padding:6px 4px;border:0;border-top:1px solid #F0E9DC;background:transparent;font:inherit;font-size:14px;text-align:start;cursor:pointer;color:#1E2622}
 .sg{flex:1;min-height:38px;border:0;border-radius:10px;font:inherit;font-size:13px;cursor:pointer}
+.tr{display:flex;align-items:center;gap:10px;width:100%;min-height:52px;padding:6px 0;border:0;border-top:1px solid #F0E9DC;background:transparent;font:inherit;text-align:start;cursor:pointer;color:#1E2622}
+.ch{min-height:34px;padding:0 10px;border-radius:999px;font:inherit;font-size:12px;cursor:pointer}
 </style>
 </helmet>
-<div style="width: 390px; height: 1060px; position: relative; overflow: hidden; direction: rtl; font-family: 'IBM Plex Sans Arabic', sans-serif; background: #F7F2E9; color: #1E2622; box-sizing: border-box; padding: 16px 18px 24px; display: flex; flex-direction: column; gap: 10px;">
+<div style="width: 390px; height: 1440px; position: relative; overflow: hidden; direction: rtl; font-family: 'IBM Plex Sans Arabic', sans-serif; background: #F7F2E9; color: #1E2622; box-sizing: border-box; padding: 16px 18px 24px; display: flex; flex-direction: column; gap: 10px;">
 
   <div style="display: flex; align-items: center; gap: 4px;">
     <a href="Circle.dc.html" aria-label="رجوع" style="width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; color: #1E2622;"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"></path></svg></a>
     <h1 style="margin: 0; font-size: 20px; font-weight: 700;">خصوصيتي</h1>
-    <span style="margin-inline-start: auto; font-size: 11px; color: #7A5A1E; background: #F4EBD8; border-radius: 999px; padding: 3px 10px;">مثال: حساب امرأة</span>
+  </div>
+
+  <div style="display: flex; gap: 4px; background: #EDE5D6; border-radius: 12px; padding: 4px;" role="group" aria-label="مثال الحساب">
+    <button class="sg" type="button" onClick="{{asWoman}}" aria-pressed="{{isWomanStr}}" style="{{womanStyle}}">مثال: حساب امرأة</button>
+    <button class="sg" type="button" onClick="{{asMan}}" aria-pressed="{{isManStr}}" style="{{manStyle}}">مثال: حساب رجل</button>
   </div>
 
   <div style="display: flex; gap: 12px; align-items: center; padding: 4px 0;">
-    <dc-import name="Avatar" kind="woman" size="52" hint-size="52px,52px"></dc-import>
-    <div><div style="font-size: 17px; font-weight: 700;">سارة بنت عبدالله</div><div style="font-size: 12px; color: #5C6661;">مرتبطة بسجلّها في شجرة آل الدخيل</div></div>
+    <dc-import name="Avatar" kind="{{avatar}}" size="52" hint-size="52px,52px"></dc-import>
+    <div><div style="font-size: 17px; font-weight: 700;">{{name}}</div><div style="font-size: 12px; color: #5C6661;">{{linked}}</div></div>
   </div>
 
-  <h2 class="gh">من يرى حسابي ويتواصل معي</h2>
+  <p style="margin: 0; padding: 10px 12px; border-radius: 12px; background: #E1ECE8; font-size: 13px; line-height: 1.7;">اسمك وموضعك في شجرة النسب يظهران لأقاربك الموثقين دائماً، فالشجرة لا تنقطع. وما سوى ذلك تختار أنت من يراه.</p>
+
+  <h2 class="gh">من يرى ملفي الشخصي</h2>
   <div class="card">
-    <sc-for list="{{who}}" as="w" hint-placeholder-count="3">
+    <sc-for list="{{who}}" as="w" hint-placeholder-count="4">
       <button class="vo" type="button" onClick="{{w.pick}}" aria-pressed="{{w.on}}" style="{{w.first}}"><span style="{{w.dot}}"></span><span style="flex: 1;"><b style="font-weight: 600;">{{w.label}}</b><br><span style="font-size: 12px; color: #5C6661;">{{w.desc}}</span></span></button>
     </sc-for>
   </div>
-  <a href="Mahram.dc.html" style="display: flex; align-items: center; justify-content: space-between; min-height: 44px; padding: 0 14px; border-radius: 12px; background: #E1ECE8; font-size: 13px; font-weight: 600; text-decoration: none;">من هم محارمي؟ اعرضيهم من الشجرة <span>‹</span></a>
+  <sc-if value="{{isWoman}}" hint-placeholder-val="{{true}}">
+    <a href="Mahram.dc.html" style="display: flex; align-items: center; justify-content: space-between; min-height: 44px; padding: 0 14px; border-radius: 12px; background: #E1ECE8; font-size: 13px; font-weight: 600; text-decoration: none;">من هم محارمي؟ اعرضيهم من الشجرة <span aria-hidden="true">‹</span></a>
+  </sc-if>
 
-  <h2 class="gh">اسمي في الشجرة لغير محارمي</h2>
-  <div style="display: flex; gap: 4px; background: #EDE5D6; border-radius: 12px; padding: 4px;">
-    <sc-for list="{{names}}" as="n" hint-placeholder-count="3">
-      <button class="sg" type="button" onClick="{{n.pick}}" aria-pressed="{{n.on}}" style="{{n.style}}">{{n.label}}</button>
+  <h2 class="gh">لكل نوع من بياناتي جمهوره</h2>
+  <div class="card">
+    <sc-for list="{{types}}" as="t" hint-placeholder-count="5">
+      <button class="tr" type="button" onClick="{{t.toggle}}" aria-expanded="{{t.openStr}}" style="{{t.first}}"><span class="rt">{{t.label}}<small>{{t.desc}}</small></span><span class="val">{{t.value}}</span></button>
+      <sc-if value="{{t.open}}" hint-placeholder-val="{{false}}">
+        <div style="display: flex; flex-wrap: wrap; gap: 6px; padding: 0 0 10px;" role="group" aria-label="{{t.label}}">
+          <sc-for list="{{t.opts}}" as="o" hint-placeholder-count="4">
+            <button class="ch" type="button" onClick="{{o.pick}}" aria-pressed="{{o.on}}" style="{{o.style}}">{{o.label}}</button>
+          </sc-for>
+        </div>
+      </sc-if>
     </sc-for>
   </div>
-  <p style="margin: 0; font-size: 12px; color: #5C6661; padding: 0 4px;">يظهر هكذا: <b style="color: #1E2622;">{{preview}}</b></p>
 
-  <h2 class="gh">ما أنشره</h2>
-  <div class="card">
-    <div class="row" style="border-top: 0;"><span class="rt">تغريداتي وأخباري<small>الافتراضي، ويمكن تغييره عند كل نشر</small></span><span class="val">محارمي والنساء</span></div>
-    <div class="row"><span class="rt">أبنائي دون ١٨ سنة<small>لا يُراسلون من خارج العائلة</small></span><span class="val">الدرجة الأولى</span></div>
-    <div class="row"><span class="rt">حساب الوالدة<small>تديرينه نيابة عنها وبموافقتها</small></span><a href="Elders.dc.html" class="val" style="text-decoration: none; min-height: 44px; min-width: 44px; justify-content: center; display: flex; align-items: center;">إدارة</a></div>
-    <div class="row"><span class="rt">الوضع الميسّر<small>أزرار كبيرة وخيارات قليلة لكبار السن</small></span><a href="SimpleMode.dc.html" class="val" style="text-decoration: none; min-height: 44px; display: flex; align-items: center;">معاينة</a></div>
+  <h2 class="gh">المحظورون</h2>
+  <div class="card" style="padding: 10px 14px; display: flex; flex-direction: column; gap: 8px;">
+    <sc-if value="{{blocked}}" hint-placeholder-val="{{true}}">
+      <div style="display: flex; align-items: center; gap: 10px;">
+        <dc-import name="Avatar" kind="man" size="36" hint-size="36px,36px"></dc-import>
+        <span style="flex: 1; font-size: 14px;">مشعل بن سعد <small style="color: #5C6661;">(مثال توضيحي)</small></span>
+        <button type="button" onClick="{{unblock}}" style="min-height: 40px; padding: 0 12px; border-radius: 12px; border: 1.5px solid #C9DAD4; background: #FFFCF6; color: #1C5953; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer;">إلغاء الحظر</button>
+      </div>
+    </sc-if>
+    <sc-if value="{{unblocked}}" hint-placeholder-val="{{false}}">
+      <div style="display: flex; align-items: center; justify-content: space-between; font-size: 13px; color: #5C6661;" role="status">أُلغي الحظر. <button type="button" onClick="{{reblock}}" style="min-height: 36px; border: 0; background: transparent; color: #1C5953; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer;">تراجع</button></div>
+    </sc-if>
+    <span style="font-size: 12px; color: #5C6661; line-height: 1.7;">الحظر صامت: لا يُبلَّغ المحظور، ولا يرى ملفك ولا أخبارك ولا يراسلك، وتبقى صلة النسب في الشجرة كما هي. تحظر من صفحة القريب ← «⋯».</span>
   </div>
 
-  <h2 class="gh">الإشعارات</h2>
+  <h2 class="gh">أخرى</h2>
   <div class="card">
-    <sc-for list="{{sw}}" as="s" hint-placeholder-count="2">
-      <div class="row" style="{{s.first}}"><span class="rt">{{s.t}}<small>{{s.d}}</small></span><button type="button" role="switch" aria-checked="{{s.on}}" aria-label="{{s.t}}" onClick="{{s.flip}}" style="{{s.style}}"><span style="width: 24px; height: 24px; border-radius: 50%; background: #fff; display: block;"></span></button></div>
+    <div class="row" style="border-top: 0;"><span class="rt">حساب الوالدة<small>تديره نيابة عنها وبموافقتها</small></span><a href="Elders.dc.html" class="val" style="text-decoration: none; min-height: 44px; min-width: 44px; justify-content: center; display: flex; align-items: center;">إدارة</a></div>
+    <div class="row"><span class="rt">الوضع الميسّر<small>أزرار كبيرة وخيارات قليلة لكبار السن</small></span><a href="SimpleMode.dc.html" class="val" style="text-decoration: none; min-height: 44px; display: flex; align-items: center;">معاينة</a></div>
+    <sc-for list="{{sw}}" as="s" hint-placeholder-count="3">
+      <div class="row"><span class="rt">{{s.t}}<small>{{s.d}}</small></span><button type="button" role="switch" aria-checked="{{s.on}}" aria-label="{{s.t}}" onClick="{{s.flip}}" style="{{s.style}}"><span style="width: 24px; height: 24px; border-radius: 50%; background: #fff; display: block;"></span></button></div>
     </sc-for>
   </div>
 
   <p style="margin: 4px 0 0; font-size: 12px; line-height: 1.7; text-align: center; color: #5C6661;">قُربى لا يقرأ مكالماتك ولا رسائلك ولا يتتبع موقعك، ولا يقيس صلتك بأحد.</p>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":1060}}'>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":1440}}'>
 class Component extends DCLogic {
-  constructor(p) { super(p); this.state = { who: 0, nm: 1, lock: true, weekly: true, quiet: true }; }
+  constructor(p) { super(p); this.state = { g: 'f', who: 'verified', aud: { media: 'verified', msg: 'verified', phone: 'verified', city: 'verified', birth: 'verified' }, open: '', blocked: true, lock: true, weekly: true, quiet: true }; }
   renderVals() {
     const s = this.state;
-    const W = [
-      ['محارمي والنساء فقط', 'غيرهم لا يرى حسابك ولا يستطيع مراسلتك'],
-      ['أقاربي المؤكَّدون', 'من تأكدت قرابتهم في الشجرة'],
-      ['العائلة كاملة', 'كل من في شجرة آل الدخيل']
+    const woman = s.g === 'f';
+    const A = [
+      ['verified', 'جميع أقاربي الموثقين', 'كل من تأكدت قرابته بك في الشجرة، مهما بعد'],
+      ['close', 'أقاربي المقرّبون', 'حتى أبناء العم والخال، والزوج وأهله القريبون'],
+      ['mw', 'المحارم والنساء فقط', 'محارمك من الشجرة، والنساء من قريباتك'],
+      ['self', 'أنا فقط', 'لا يراه غيرك']
+    ].filter(a => woman || a[0] !== 'mw');
+    const lab = v => (A.find(a => a[0] === v) || A[0])[1];
+    const T = [
+      ['media', 'صوري وأخباري', 'الافتراضي لما تنشر، ويمكن تغييره عند كل نشر'],
+      ['msg', 'من يراسلني', 'الرسائل الخاصة داخل قُربى'],
+      ['phone', 'رقم جوالي', 'ليتصل بك أقاربك'],
+      ['city', 'مدينتي', 'ليزورك أقاربك ويجدوك حين يسافرون'],
+      ['birth', 'سنة ميلادي', 'بها يُعرف كبار العائلة']
     ];
-    const N = [['الاسم', 'سارة بنت عبدالله'], ['الكنية', 'أم فيصل'], ['النسبة', 'ابنة عبدالله']];
-    const mk = (key, t, d, i) => ({ t, d, on: String(s[key]), first: i === 0 ? 'border-top:0' : '', flip: () => this.setState({ [key]: !s[key] }),
+    const mk = (key, t, d) => ({ t, d, on: String(s[key]), flip: () => this.setState({ [key]: !s[key] }),
       style: 'flex-shrink:0;width:50px;height:30px;border-radius:15px;border:0;padding:3px;cursor:pointer;display:flex;justify-content:' + (s[key] ? 'flex-start' : 'flex-end') + ';background:' + (s[key] ? '#1C5953' : '#C8C2B6') });
+    const fix = v => (woman || v !== 'mw') ? v : 'verified';
+    const seg = on => on ? 'background:#FFFCF6;color:#1C5953;font-weight:700;' : 'background:transparent;color:#5C6661;';
     return {
-      who: W.map(([label, desc], i) => ({ label, desc, on: String(s.who === i), first: i === 0 ? 'border-top:0' : '', dot: 'width:18px;height:18px;border-radius:50%;box-sizing:border-box;flex-shrink:0;border:' + (s.who === i ? '6px solid #1C5953' : '2px solid #B9B2A4'), pick: () => this.setState({ who: i }) })),
-      names: N.map(([label], i) => ({ label, on: String(s.nm === i), style: s.nm === i ? 'background:#FFFCF6;color:#1C5953;font-weight:700;' : 'background:transparent;color:#5C6661;', pick: () => this.setState({ nm: i }) })),
-      preview: N[s.nm][1],
-      sw: [mk('lock', 'إخفاء الأخبار الحساسة عن شاشة القفل', 'المرض والعزاء ونحوها', 0), mk('weekly', 'تذكير أسبوعي بمن تصلين', 'الجمعة بعد العصر', 1), mk('quiet', 'ساعات الهدوء', 'لا تنبيهات من ١٠ مساءً إلى ٧ صباحاً', 2)]
+      isWoman: woman, isWomanStr: String(woman), isManStr: String(!woman),
+      womanStyle: seg(woman), manStyle: seg(!woman),
+      asWoman: () => this.setState({ g: 'f' }), asMan: () => this.setState({ g: 'm', who: fix(s.who) }),
+      avatar: woman ? 'woman' : 'shemagh', linked: woman ? 'مرتبطة بسجلّها في شجرة آل الدخيل' : 'مرتبط بسجلّه في شجرة آل الدخيل', name: woman ? 'سارة بنت عبدالله' : 'سعد بن عبدالله',
+      who: A.map(([v, label, desc], i) => ({ label, desc, on: String(fix(s.who) === v), first: i === 0 ? 'border-top:0' : '', dot: 'width:18px;height:18px;border-radius:50%;box-sizing:border-box;flex-shrink:0;border:' + (fix(s.who) === v ? '6px solid #1C5953' : '2px solid #B9B2A4'), pick: () => this.setState({ who: v }) })),
+      types: T.map(([k, label, desc], i) => {
+        const cur = fix(s.aud[k]);
+        return {
+          label, desc, value: lab(cur), first: i === 0 ? 'border-top:0' : '',
+          open: s.open === k, openStr: String(s.open === k),
+          toggle: () => this.setState({ open: s.open === k ? '' : k }),
+          opts: A.map(([v, l]) => ({ label: l, on: String(cur === v), style: cur === v ? 'background:#1C5953;color:#fff;border:1px solid #1C5953;' : 'background:#fff;color:#1E2622;border:1px solid #E4DACA;', pick: () => this.setState({ aud: Object.assign({}, s.aud, { [k]: v }), open: '' }) }))
+        };
+      }),
+      blocked: s.blocked, unblocked: !s.blocked,
+      unblock: () => this.setState({ blocked: false }), reblock: () => this.setState({ blocked: true }),
+      sw: [mk('lock', 'إخفاء الأخبار الحساسة عن شاشة القفل', 'المرض والعزاء ونحوها'), mk('weekly', 'تذكير أسبوعي بمن تصل', 'الجمعة بعد العصر'), mk('quiet', 'ساعات الهدوء', 'لا تنبيهات من ١٠ مساءً إلى ٧ صباحاً')]
     };
   }
 }

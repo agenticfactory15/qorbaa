@@ -22,10 +22,12 @@ a{color:#1C5953}a:hover{color:#123E3A}
 .ben i{flex-shrink:0;width:36px;height:36px;border-radius:12px;background:#E1ECE8;display:flex;align-items:center;justify-content:center;font-style:normal;color:#1C5953;font-weight:700}
 .aud{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:12px;color:#5C6661}
 .aud button{min-height:34px;padding:0 10px;border-radius:999px;font:inherit;font-size:12px;cursor:pointer}
+.lb{font-size:13px;font-weight:600;color:#5C6661;margin-bottom:-6px}
+.chip2{flex:1;min-height:42px;border-radius:12px;font:inherit;font-size:13px;font-weight:600;cursor:pointer}
 .rel{display:flex;align-items:center;gap:10px;padding:10px 0;border-top:1px solid #F0E9DC}
 </style>
 </helmet>
-<div style="width: 390px; height: 1100px; position: relative; overflow: hidden; direction: rtl; font-family: 'IBM Plex Sans Arabic', sans-serif; background: #F7F2E9; color: #1E2622; box-sizing: border-box; padding: 18px 18px 24px; display: flex; flex-direction: column; gap: 14px;">
+<div style="width: 390px; height: 1400px; position: relative; overflow: hidden; direction: rtl; font-family: 'IBM Plex Sans Arabic', sans-serif; background: #F7F2E9; color: #1E2622; box-sizing: border-box; padding: 18px 18px 24px; display: flex; flex-direction: column; gap: 14px;">
 
   <div style="display: flex; align-items: center; gap: 8px;">
     <a href="Main.dc.html" aria-label="رجوع" style="width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; color: #1E2622;"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"></path></svg></a>
@@ -108,7 +110,23 @@ a{color:#1C5953}a:hover{color:#123E3A}
   <sc-if value="{{atProfile}}" hint-placeholder-val="{{false}}">
     <div style="font-size: 12px; color: #5C6661;">{{pCount}}</div>
 
-    <sc-if value="{{pCity}}" hint-placeholder-val="{{true}}">
+    <sc-if value="{{pBirth}}" hint-placeholder-val="{{true}}">
+      <section class="card" style="padding: 16px; display: flex; flex-direction: column; gap: 10px;">
+        <label for="by" style="font-size: 16px; font-weight: 700;">في أي سنة وُلدت؟</label>
+        <p style="margin: 0; font-size: 13px; color: #5C6661; line-height: 1.6;">تكفي السنة. بها نعرف كبار العائلة لنزورهم، ونرتّب الأجيال في الشجرة.</p>
+        <div style="display: flex; gap: 8px;">
+          <input id="by" class="inp" type="text" inputmode="numeric" value="{{by}}" onChange="{{onBy}}" placeholder="{{byPh}}" style="flex: 1;">
+          <div style="display: flex; background: #EDE5D6; border-radius: 12px; padding: 3px;" role="group" aria-label="التقويم">
+            <button type="button" onClick="{{calH}}" aria-pressed="{{calHOn}}" style="{{calHStyle}}">هـ</button>
+            <button type="button" onClick="{{calG}}" aria-pressed="{{calGOn}}" style="{{calGStyle}}">م</button>
+          </div>
+        </div>
+        <sc-if value="{{hasErr}}" hint-placeholder-val="{{false}}"><span role="alert" style="font-size: 13px; color: #9A3B1F;">{{err}}</span></sc-if>
+        <div class="aud" role="group" aria-label="من يرى سنة ميلادي"><span>يراها:</span><sc-for list="{{aud3}}" as="o" hint-placeholder-count="3"><button type="button" onClick="{{o.pick}}" aria-pressed="{{o.on}}" style="{{o.style}}">{{o.label}}</button></sc-for></div>
+      </section>
+    </sc-if>
+
+    <sc-if value="{{pCity}}" hint-placeholder-val="{{false}}">
       <section class="card" style="padding: 16px; display: flex; flex-direction: column; gap: 10px;">
         <label for="city" style="font-size: 16px; font-weight: 700;">في أي مدينة تسكن؟</label>
         <p style="margin: 0; font-size: 13px; color: #5C6661; line-height: 1.6;">يعرف أقاربك أين يزورونك، ويجدونك حين يسافرون إلى مدينتك.</p>
@@ -133,11 +151,35 @@ a{color:#1C5953}a:hover{color:#123E3A}
       </section>
     </sc-if>
 
-    <sc-if value="{{pSpouse}}" hint-placeholder-val="{{false}}">
+    <sc-if value="{{pKin}}" hint-placeholder-val="{{false}}">
       <section class="card" style="padding: 16px; display: flex; flex-direction: column; gap: 10px;">
-        <label for="sp" style="font-size: 16px; font-weight: 700;">هل أنت متزوج؟ اكتب اسم زوجتك</label>
-        <p style="margin: 0; font-size: 13px; color: #5C6661; line-height: 1.6;">تظهر صلة أهلها بك في شجرتك، ويُحفظ تاريخ الزواج إن شئت.</p>
-        <input id="sp" class="inp" type="text" value="{{sp}}" onChange="{{onSp}}" placeholder="الاسم الثلاثي">
+        <b style="font-size: 16px; line-height: 1.6;">لتزداد صلتك بأخوالك وأنسابك</b>
+        <p style="margin: 0; font-size: 13px; color: #5C6661; line-height: 1.6;">هل تريد إضافة والدتك وزوجتك؟ فيظهر لك أخوالك وأهل زوجتك في شجرتك، ويسهل عليك وصلهم في مناسباتهم.</p>
+        <div style="font-size: 14px; font-weight: 700; margin-top: 4px;">والدتك</div>
+        <label for="mg" class="lb">اسمها</label>
+        <input id="mg" class="inp" type="text" value="{{mg}}" onChange="{{onMg}}" placeholder="مثال: منيرة">
+        <label for="mf" class="lb">اسم أبيها</label>
+        <input id="mf" class="inp" type="text" value="{{mf}}" onChange="{{onMf}}" placeholder="مثال: سليمان">
+        <label for="mfam" class="lb">عائلتها</label>
+        <input id="mfam" class="inp" type="text" value="{{mfam}}" onChange="{{onMfam}}" placeholder="مثال: السياري">
+        <div style="display: flex; gap: 8px;" role="group" aria-label="حال الوالدة">
+          <button class="chip2" type="button" onClick="{{mAlive}}" aria-pressed="{{mAliveOn}}" style="{{mAliveStyle}}">على قيد الحياة</button>
+          <button class="chip2" type="button" onClick="{{mDead}}" aria-pressed="{{mDeadOn}}" style="{{mDeadStyle}}">متوفاة، رحمها الله</button>
+        </div>
+        <sc-if value="{{mIsDead}}" hint-placeholder-val="{{false}}">
+          <div style="background: #F4EBD8; border-radius: 12px; padding: 10px 12px; font-size: 13px; line-height: 1.7; display: flex; flex-direction: column; gap: 8px;">
+            <span>رحمها الله. أخوالك أقرب الناس إليها، ووصلهم من برّها. أضف أحدهم أو ابدأ شجرة أخوالك لتسهل صلتهم.</span>
+            <a href="AddPerson.dc.html" style="font-weight: 600; min-height: 36px; display: flex; align-items: center;">أضف أحد أخوالك</a>
+          </div>
+        </sc-if>
+        <div style="font-size: 14px; font-weight: 700; margin-top: 6px;">زوجتك (اختياري)</div>
+        <label for="wg" class="lb">اسمها</label>
+        <input id="wg" class="inp" type="text" value="{{wg}}" onChange="{{onWg}}" placeholder="الاسم الأول">
+        <label for="wf" class="lb">اسم أبيها</label>
+        <input id="wf" class="inp" type="text" value="{{wf}}" onChange="{{onWf}}" placeholder="اسم الأب">
+        <label for="wfam" class="lb">عائلتها</label>
+        <input id="wfam" class="inp" type="text" value="{{wfam}}" onChange="{{onWfam}}" placeholder="العائلة">
+        <span style="font-size: 11px; color: #5C6661; line-height: 1.6;">يظهر الاسم وصلة النسب فقط، وصورها وأخبارها بيدها حين تنضم.</span>
       </section>
     </sc-if>
 
@@ -166,6 +208,15 @@ a{color:#1C5953}a:hover{color:#123E3A}
   </sc-if>
 
   <sc-if value="{{atFirst}}" hint-placeholder-val="{{false}}">
+    <section class="card" style="padding: 16px; display: flex; flex-direction: column; gap: 8px;">
+      <div style="display: flex; justify-content: space-between; align-items: baseline;"><b style="font-size: 16px;">اكتمال ملفك</b><b style="font-size: 20px; color: #1C5953;">{{pct}}</b></div>
+      <div style="height: 10px; border-radius: 5px; background: #EDE5D6; overflow: hidden;" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{pctNum}}" aria-label="اكتمال ملفك"><div style="{{pctBar}}"></div></div>
+      <span style="font-size: 11px; color: #5C6661;">لا يراه غيرك، ولا يُقارن بأحد.</span>
+      <sc-for list="{{done}}" as="d" hint-placeholder-count="5">
+        <div style="display: flex; justify-content: space-between; gap: 8px; font-size: 13px; min-height: 26px; align-items: center;"><span>{{d.t}}</span><span style="{{d.style}}">{{d.v}}</span></div>
+      </sc-for>
+      <span style="font-size: 11px; color: #5C6661; line-height: 1.6;">تُحتسب الدعوة حين ينضم المدعو.</span>
+    </section>
     <section class="card" style="padding: 16px; display: flex; flex-direction: column; gap: 4px;">
       <b style="font-size: 17px;">خطوتك الأولى</b>
       <p style="margin: 0 0 6px; font-size: 13px; color: #5C6661; line-height: 1.6;">هؤلاء من أهلك في الشجرة ولم ينضموا بعد. دعوتك تصلهم باسمك.</p>
@@ -177,7 +228,9 @@ a{color:#1C5953}a:hover{color:#123E3A}
         </div>
       </sc-for>
     </section>
-    <a class="btn" href="Circle.dc.html" style="background: #1C5953; color: #fff;">ادخل إلى قُربى</a>
+    <section style="border-radius: 18px; padding: 14px 16px; background: #E1ECE8; font-size: 14px; line-height: 1.8;">نقترح عليك أن تتصفح الشجرة كاملة: أضف من تراه مفقوداً، وغيّر حال من تعرف وفاته، وادعُ من لم يسجّل بعد.</section>
+    <a class="btn" href="Tree.dc.html" style="background: #1C5953; color: #fff;">تصفّح الشجرة كاملة</a>
+    <a class="btn" href="Circle.dc.html" style="background: #E1ECE8; color: #1C5953;">ادخل إلى قُربى</a>
     <a class="btn" href="Grow.dc.html" style="background: #E1ECE8; color: #1C5953;">أفكار لتنمو شجرتك</a>
     <button class="ghost" type="button" onClick="{{reset}}">ابدأ من جديد</button>
   </sc-if>
@@ -185,10 +238,10 @@ a{color:#1C5953}a:hover{color:#123E3A}
   <p style="margin: auto 0 0; font-size: 11px; line-height: 1.7; color: #5C6661; text-align: center;">تصوّر تفاعلي: لا يُحفظ شيء ولا يُرسل شيء إلا بضغطك في واتساب.</p>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":1100}}'>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":1400}}'>
 class Component extends DCLogic {
   constructor(p) { super(p); this.state = this.fresh(); }
-  fresh() { return { stage: 'welcome', fa: '', tries: 0, err: '', p: 0, city: '', a1: 'verified', cc: '+966', ph: '', a2: 'verified', sp: '', milk: '' }; }
+  fresh() { return { stage: 'welcome', fa: '', tries: 0, err: '', p: 0, city: '', a1: 'verified', cc: '+966', ph: '', a2: 'verified', milk: '', by: '', cal: 'h', a3: 'verified', mg: '', mf: '', mfam: '', mst: '', wg: '', wf: '', wfam: '' }; }
   renderVals() {
     const s = this.state;
     const ar = n => String(n).replace(/[0-9]/g, d => '٠١٢٣٤٥٦٧٨٩'[d]);
@@ -197,12 +250,24 @@ class Component extends DCLogic {
     const idx = { welcome: 0, verify: 1, locked: 1, no: 1, ok: 2, profile: 2, first: 3 }[s.stage];
     const AUD = [['verified', 'أقاربي الموثقون'], ['close', 'المقرّبون'], ['self', 'أنا فقط']];
     const audList = (cur, key) => AUD.map(([v, label]) => ({ label, on: String(v === cur), style: v === cur ? 'background:#1C5953;color:#fff;border:1px solid #1C5953;' : 'background:#fff;color:#1E2622;border:1px solid #E4DACA;', pick: () => this.setState({ [key]: v }) }));
-    const P = ['city', 'phone', 'spouse', 'milk', 'app'];
+    const P = ['birth', 'city', 'phone', 'kin', 'milk', 'app'];
+    const byN = +en(s.by);
+    const byOk = !s.by.trim() || (s.cal === 'h' ? byN >= 1300 && byN <= 1448 : byN >= 1900 && byN <= 2026);
     const digits = en(s.ph).replace(/^0+/, '');
     const phoneOk = !digits || (digits.length >= 7 && digits.length <= 12);
     const advance = () => this.setState(s.p + 1 < P.length ? { p: s.p + 1, err: '' } : { stage: 'first', err: '' });
     const CC = [['+966', 'SA +966'], ['+971', 'AE +971'], ['+965', 'KW +965'], ['+973', 'BH +973'], ['+974', 'QA +974'], ['+968', 'OM +968'], ['+962', 'JO +962'], ['+20', 'EG +20']];
-    const pill = on => on ? 'flex:1;background:#1C5953;color:#fff;' : 'flex:1;background:#FFFCF6;color:#1E2622;border:1.5px solid #E4DACA;';
+    const pill = on => on ? 'flex:1;background:#1C5953;color:#fff;border:1.5px solid #1C5953;' : 'flex:1;background:#FFFCF6;color:#1E2622;border:1.5px solid #E4DACA;';
+    const seg = on => 'min-width:40px;min-height:40px;border:0;border-radius:10px;font:inherit;font-size:14px;cursor:pointer;' + (on ? 'background:#FFFCF6;color:#1C5953;font-weight:700;' : 'background:transparent;color:#5C6661;');
+    const fBirth = !!s.by.trim() && byOk, fCity = !!s.city.trim(), fPhone = !!digits && phoneOk, fMother = !!s.mg.trim(), fMilk = !!s.milk;
+    const DONE = [
+      ['انضمامك وتحققك', true],
+      ['سنة الميلاد', fBirth], ['المدينة', fCity], ['رقم الجوال', fPhone], ['والدتك', fMother], ['سؤال الرضاع', fMilk],
+      ['دعوة الدرجة الأولى: والداك وإخوتك وأبناؤك', false, '٠ من ٢'],
+      ['دعوة الدرجة الثانية: أعمامك وأخوالك وأجدادك', false, '٠ من ٣'],
+      ['دعوة الدرجة الثالثة: أبناء عمك وخالك', false, '٠ من ٤']
+    ];
+    const pctNum = 10 + [fBirth, fCity, fPhone, fMother, fMilk].filter(Boolean).length * 10;
     const REL = [
       ['ماجد بن خالد', 'أخوك', 'youth', 'ماجد', 'أخوك'],
       ['نورة بنت خالد', 'أختك', 'woman', 'نورة', 'أخوك'],
@@ -227,22 +292,35 @@ class Component extends DCLogic {
       toProfile: () => this.setState({ stage: 'profile', p: 0 }),
       toFirst: () => this.setState({ stage: 'first' }),
       pCount: 'سؤال ' + ar(s.p + 1) + ' من ' + ar(P.length) + ' · كلها اختيارية',
-      pCity: P[s.p] === 'city', pPhone: P[s.p] === 'phone', pSpouse: P[s.p] === 'spouse', pMilk: P[s.p] === 'milk', pApp: P[s.p] === 'app',
+      pBirth: P[s.p] === 'birth', pCity: P[s.p] === 'city', pPhone: P[s.p] === 'phone', pKin: P[s.p] === 'kin', pMilk: P[s.p] === 'milk', pApp: P[s.p] === 'app',
       city: s.city, onCity: e => this.setState({ city: e.target.value }),
       aud1: audList(s.a1, 'a1'), aud2: audList(s.a2, 'a2'),
       ccs: CC.map(([v, label]) => ({ v, label, sel: v === s.cc })), onCc: e => this.setState({ cc: e.target.value, err: '' }),
       ph: s.ph, onPh: e => this.setState({ ph: e.target.value, err: '' }),
       hasE164: !!digits && phoneOk, e164: s.cc + ' ' + digits,
-      sp: s.sp, onSp: e => this.setState({ sp: e.target.value }),
+      by: s.by, onBy: e => this.setState({ by: e.target.value, err: '' }), byPh: s.cal === 'h' ? 'مثال: ١٤٠٥' : 'مثال: 1985',
+      calH: () => this.setState({ cal: 'h', err: '' }), calG: () => this.setState({ cal: 'g', err: '' }),
+      calHOn: String(s.cal === 'h'), calGOn: String(s.cal === 'g'),
+      calHStyle: seg(s.cal === 'h'), calGStyle: seg(s.cal === 'g'),
+      aud3: audList(s.a3, 'a3'),
+      mg: s.mg, mf: s.mf, mfam: s.mfam, wg: s.wg, wf: s.wf, wfam: s.wfam,
+      onMg: e => this.setState({ mg: e.target.value }), onMf: e => this.setState({ mf: e.target.value }), onMfam: e => this.setState({ mfam: e.target.value }),
+      onWg: e => this.setState({ wg: e.target.value }), onWf: e => this.setState({ wf: e.target.value }), onWfam: e => this.setState({ wfam: e.target.value }),
+      mAlive: () => this.setState({ mst: 'alive' }), mDead: () => this.setState({ mst: 'dead' }),
+      mAliveOn: String(s.mst === 'alive'), mDeadOn: String(s.mst === 'dead'), mIsDead: s.mst === 'dead',
+      mAliveStyle: pill(s.mst === 'alive'), mDeadStyle: pill(s.mst === 'dead'),
+      pct: ar(pctNum) + '٪', pctNum: String(pctNum), pctBar: 'height:100%;border-radius:5px;background:#1C5953;width:' + pctNum + '%',
+      done: DONE.map(([t, ok, v]) => ({ t, v: v || (ok ? 'تمّ' : 'لم يكتمل'), style: 'font-weight:600;color:' + (ok ? '#1C5953' : '#7A5A1E') })),
       milkYes: () => this.setState({ milk: 'yes' }), milkNo: () => this.setState({ milk: 'no' }),
       milkYesOn: String(s.milk === 'yes'), milkNoOn: String(s.milk === 'no'), milkIsYes: s.milk === 'yes',
       milkYesStyle: pill(s.milk === 'yes'), milkNoStyle: pill(s.milk === 'no'),
       nextLabel: s.p + 1 < P.length ? 'التالي' : 'تم',
       next: () => {
         if (P[s.p] === 'phone' && !phoneOk) return this.setState({ err: 'الرقم غير مكتمل. اكتبه دون رمز الدولة، أو تخطَّ هذه الخطوة.' });
+        if (P[s.p] === 'birth' && !byOk) return this.setState({ err: s.cal === 'h' ? 'اكتب سنة هجرية بين ١٣٠٠ و١٤٤٨' : 'اكتب سنة ميلادية بين 1900 و2026' });
         advance();
       },
-      skip: () => { if (P[s.p] === 'phone') this.setState({ ph: '' }); advance(); },
+      skip: () => { if (P[s.p] === 'phone') this.setState({ ph: '' }); if (P[s.p] === 'birth') this.setState({ by: '' }); advance(); },
       rels: REL.map(([name, rel, kind, call, me]) => ({
         name, rel, kind, aria: 'ادعُ ' + name,
         url: 'https://wa.me/?text=' + encodeURIComponent('السلام عليكم يا ' + call + '، انضممت إلى «قُربى» تطبيق عائلتنا، تصلنا فيه أخبار الأهل ومناسباتهم. انضم معنا. ' + me + ' أحمد')

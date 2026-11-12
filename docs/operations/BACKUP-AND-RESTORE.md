@@ -7,7 +7,7 @@ The prototype stores **no user data**: every screen keeps its state in memory an
 | Copy | Where | Restore |
 |---|---|---|
 | Git history | This repository (`prototype/project/`) | `git checkout <commit> -- prototype/project/` |
-| Design artifact versions | The owner's claude.ai Design project «قُربى – تصور التطبيق». Every publish is a version. Milestones: v19 is the reference before the preservation round, v22 is after QA, v24 is before the joining journeys, v25 is current. | Ask Claude: "restore version N of the Qurba design" with the artifact link |
+| Design artifact versions | The owner's claude.ai Design project «قُربى – تصور التطبيق». Every publish is a version. Milestones: v19 is the reference before the preservation round, v22 is after QA, v24 is before the joining journeys, v25 adds them, v27 is current. | Ask Claude: "restore version N of the Qurba design" with the artifact link |
 | Offline archive | `qurba-v22-backup.zip` sent to the owner (files, SHA-256 sums, tests, Arabic README) | Unzip, then run `sha256sum -c SHA256SUMS`, then republish `project/` |
 
 **Keeping copies equal:** after any publish, read the artifact's files back and compare them byte-for-byte with `prototype/project/`. Then commit.

@@ -33,7 +33,8 @@ If you change product behaviour, update the relevant document **in the same chan
 | Privacy settings are **the same for men and women**. Photos are never hidden or blurred. Lineage (name and chain) is visible to all verified relatives; personal data follows its owner's audience setting. Phone and city are visible to verified relatives by default and changeable (D-059). Silent block for everyone. Unconfirmed or disputed relations never grant access. | D-046, D-045 |
 | No automatic merging of person records. Every link or significant edit records who, when and why, and can be reverted without data loss. | D-042 |
 | Everyone edits; editing never grants the right to publish someone else's photos, phone or private news. Roles are data (super admin, fund treasurer, future roles), never hard-coded hierarchies. | D-043 |
-| Growth nudges (invite, add, complete, remember the deceased) never use points, scores, streaks or rankings, never blame, and respect notification limits. | D-053, D-026, D-025 |
+| Growth nudges (invite, add, complete, remember the deceased) never use points, streaks or rankings between people, never blame, and respect notification limits. A completion percentage is allowed only privately for the user (D-063). | D-053, D-063, D-026, D-025 |
+| Names are entered in separate fields (first, father, grandfather, more ancestors, family). | D-061 |
 | Visibility is enforced **on the server** (production). The client never receives data the viewer may not see. | NFR-020 |
 | Money never flows through the app. Contributions go to the licensed family fund's bank account (sadaqa and zakat are separate accounts). | D-022, D-023, CR-002 |
 | The fund is named after a living person's triple name, never a family or tribe. | D-023 |
@@ -70,7 +71,7 @@ The prototype uses the Claude Design "Design Component" format:
 
 ```bash
 cd tests && npm install                  # once; set CHROME=/path/to/chrome if Playwright's own browser is not installed
-npm test                                 # logic + links + layout + 45 user journeys (required for every PR)
+npm test                                 # logic + links + layout + 51 user journeys (required for every PR)
 npm run test:full                        # adds click-every-control and accessibility (required before release)
 npm run viewer                           # rebuild prototype/viewer.html after any prototype change
 ```

@@ -1,6 +1,6 @@
 # قُربى — UX Specification v2.1
 
-The UX source of truth is the **reference prototype** in `prototype/project`: Design artifact version 25, 29 screens and one shared avatar component.
+The UX source of truth is the **reference prototype** in `prototype/project`: Design artifact version 27, 29 screens and one shared avatar component.
 
 - To browse it without Claude, open `prototype/viewer.html` in a browser.
 - Full-height screenshots of every screen are in `assets/screens/`.
@@ -85,9 +85,9 @@ The prototype has no broken links. Every screen is reachable from الترحيب
 |---|---|---|---|---|
 | ١ | الترحيب (`Main`) | Verse, hadith, promise; entry paths | ابدأ · لديّ دعوة | FR-001 |
 | ٢أ | ادعُ قريبك (`InviteSend`) | Inviter side of the personal invitation | Message tone (warm / short / for elders); editable text equals the WhatsApp preview; honest note that the real app appends the personal link; what happens next; link to the invitee's view | FR-002 |
-| ٢ | المدعو (`Invite`) | Personal invitation (§8.1) | Welcome in the inviter's name and four benefits → «لنبدأ» → his name and family → father's name (3 tries, then «اطلب المراجعة» via WhatsApp) or «لست أحمد» → verified with path to the inviter → five optional questions with «تخطَّ» (city, E.164 phone with country code, spouse, milk siblings, iPhone notifications), each with its audience → «خطوتك الأولى»: invite siblings | FR-002, 004, 007 |
-| ٢ب | زائر جديد (`Visitor`) | Public invitation (§8.2) | Family and tribe → full-name match → «سألنا عشرة من أقرب أقاربك», progress «أكّد ١ من ٢», and the relative's question (try answering yes / don't know / not him) → verified, paused for review, or start your own tree | FR-006 |
-| ٢ج | نمِّ شجرتك (`Grow`) | Growth guidance (§8.3) | A pending confirmation; nine suggestion types (invite, complete a branch, ask an elder, alive or deceased, وفاء, city, milk and spouse, new baby, share in the family group) each with its action and «لا تقترح هذا مجدداً» + undo; weekly «جديد شجرتك»; the rules | FR-009 |
+| ٢ | المدعو (`Invite`) | Personal invitation (§8.1) | Welcome in the inviter's name and four benefits → «لنبدأ» → his name and family → father's name (3 tries, then «اطلب المراجعة» via WhatsApp) or «لست أحمد» → verified with path to the inviter → six optional questions with «تخطَّ» (birth year هـ/م, city, E.164 phone with country code, «لتزداد صلتك بأخوالك وأنسابك»: mother and wife in separate name fields with a maternal-uncle suggestion if the mother is deceased, milk siblings, iPhone notifications), each with its audience → private completion indicator → «خطوتك الأولى»: invite siblings → «تصفّح الشجرة كاملة» | FR-002, 004, 007, 009, 029 |
+| ٢ب | زائر جديد (`Visitor`) | Public invitation (§8.2) | Family and tribe → separate name fields with «أضف جدّاً أعلى» → «سألنا عشرة من أقرب أقاربك», progress «أكّد ١ من ٢», and the relative's question (try answering yes / don't know / not him) → verified, paused for review, or start your own tree | FR-006 |
+| ٢ج | نمِّ شجرتك (`Grow`) | Growth guidance (§8.3) | Private completion of profile and of 1st/2nd/3rd-degree invitations; a pending confirmation; ten suggestion types (invite, complete a branch, ask an elder, alive or deceased, browse the whole tree, وفاء, city, milk and spouse, new baby, share in the family group) each with its action and «لا تقترح هذا مجدداً» + undo; weekly «جديد شجرتك»; the rules | FR-009 |
 | ٣ | الرئيسية (`Circle`) | Twitter-like timeline | Six tabs; scope (degree/family/tribe/women); like and save keyed per post; silah suggestion cards without social actions; bell with count | FR-030/044 |
 | ٤ | التنبيهات (`Notifications`) | Few, actionable notifications | Filters; confirm or decline a milk-kinship claim; RSVP; links to brief, conflict, elder question | FR-035 |
 | ٥ | الخبر (`News`) | One news item and its congratulations | Quick replies; type and send (disabled when empty); "why here, not WhatsApp" | FR-033 |
@@ -96,7 +96,7 @@ The prototype has no broken links. Every screen is reachable from الترحيب
 | ٧ | بعد التواصل (`ContactNote`) | Log a contact (bottom sheet) | Kind; private note; "remind me to ask"; publish good news after permission | FR-041 |
 | ٨ | نشر جديد (`NewNews`) | Publish tweet / news / event | Type; subject; audience with reach count; consent checkbox; edited text shared to WhatsApp; group preview | FR-031/032/034 |
 | ٩ | خطوة نحو الوصل (`Reconnect`) | Reconnect gently | Message templates → WhatsApp; call → log; visit with brother → WhatsApp to him; mediator; stop suggesting + undo | FR-043 |
-| ١٠ | الشجرة (`Tree`) | Large tree | Tree/list; zoom ±; show/hide females; search (switches to list, no-results state); ▲/▼; + add; invite | FR-012 |
+| ١٠ | الشجرة (`Tree`) | Large tree | Tree/list; markers and legend: registered / not yet joined / deceased (also in the list); zoom ±; show/hide females; search (switches to list, no-results state); ▲/▼; + add; invite; «ما الذي ينقص فرعك؟» | FR-012, 028 |
 | ١١ | إضافة قريب (`AddPerson`) | Add and invite | Relation grid; milk toggle (not for spouses); typed name → full name, preview and invitation; living/deceased | FR-013 |
 | ١٢ | العائلة والقبيلة (`Clan`) | Knowledge page | Family/tribe tabs; statistics (labelled illustrative); cities; lineage with source badges; lineage card link | FR-020/021 |
 | ١٢أ | بطاقة نسبك (`LineageCard`) | Shareable lineage | To grandfather / 5 generations / founder; fakhdh & tribe toggle; disputed link (founder only) blocks sharing; copy with failure message | FR-024 |
@@ -110,7 +110,7 @@ The prototype has no broken links. Every screen is reachable from الترحيب
 | ٢٠ | الإحسان (`Ihsan`) | Case board | Categories (wrap to two rows); cases; aggregated impact; request / refer | FR-060 |
 | ٢١ | المساهمة (`IhsanGive`) | Contribute via fund | Sadaqa/zakat accounts; amount; name visibility; copy IBAN; attach receipt; confirm; anonymous chat | FR-061/062 |
 | ٢٢ | طلب عون (`RequestHelp`) | Request / refer confidentially | Category; text required (≥ 10 chars); identity visibility; consent; status; withdraw with confirmation | FR-063 |
-| ٢٣ | الخصوصية (`Privacy`) | Women's privacy and settings | Who sees me; name form; mahram list link; quiet hours; lock-screen hiding | FR-070–074 |
+| ٢٣ | الخصوصية (`Privacy`) | Privacy, equal for men and women | Woman / man example toggle; lineage-always-visible note; profile audience (4 options for a woman, 3 for a man); per-type audiences (photos and news, messaging, phone, city, birth year); mahram link (women only); silent block with undo; elder account, simple mode, lock screen, weekly reminder, quiet hours | FR-070, 074, 076, 077 |
 | ٢٣أ | محارمي (`Mahram`) | Mahram guidance | Mahram / non-mahram tabs with reason and path; confirm milk kinship; «صحّح»; apply to privacy | FR-072 |
 | — | `Avatar` | Illustrative avatar component | kinds: man, shemagh, elder, youth, boy, woman, girl, grandma, sepia | D-014 |
 
@@ -220,15 +220,15 @@ The inviter picks a person in the tree (or adds one) and taps «ادعُه». Wh
 | 3a | تم التحقق | «تم التحقق بنجاح. مرحبًا بك في شجرة {العائلة}.» The tree opens on his position with his path to the inviter highlighted. | The inviter gets an inbox note «انضم {الاسم}». |
 | 3b | لم يتطابق | «الاسم لا يطابق ما في الشجرة.» Retry (up to 3), then «اطلب من {الداعي} مراجعة بياناتك» (WhatsApp link). | Never reveals the stored father's name. |
 | 3c | لست أنا | «شكرًا، أبلغنا {الداعي} بلطف.» Offers the public journey (8.2). | Stores nothing about him. |
-| 4 | أكمل بياناتك | One question per card, each with «تخطَّ»: مدينتك · رقم جوالك · صورتك · زوجتك · أولادك · إخوتك من الرضاع. Each card shows its audience («يراها: أقاربي الموثقون» / «لا يراه غيرك») and a link to change it. | Defaults per D-046. Ends with «احمِ حسابك» (passkey, FR-004) and «فعّل التنبيهات» (with iPhone guidance, FR-036). |
-| 5 | الخطوة الأولى | «من تعرف من إخوتك وأبناء عمك لم ينضم بعد؟» Up to five unregistered close relatives, each with «ادعُه». | The start of the growth loop (8.3). |
+| 4 | أكمل بياناتك | One question per card, each with «تخطَّ»: سنة ميلادك (هـ أو م) · مدينتك · رقم جوالك · «لتزداد صلتك بأخوالك وأنسابك»: والدتك وزوجتك (separate name fields; if the mother is deceased: «أضف أحد أخوالك أو ابدأ شجرة أخوالك») · إخوتك من الرضاع · التنبيهات على الآيفون. Each card shows its audience and lets him change it. | Defaults per D-046 and D-059. Wording per D-064: never «أعطنا بيانات زوجتك». |
+| 5 | الخطوة الأولى | **Private completion indicator** («اكتمال ملفك ٪»، «لا يراه غيرك»): his own data, then invitations of the 1st, 2nd and 3rd degree (counted when they join). Unregistered close relatives with «ادعُه». Then: «نقترح عليك تصفح الشجرة كاملة: أضف من تراه مفقوداً، وغيّر حالة من تعرف وفاته، وادعُ من لم يسجّل». | D-063, D-064. The start of the growth loop (8.3). |
 
 ### 8.2 Public invitation: a friend or visitor (FR-006)
 
 | Step | What happens |
 |---|---|
 | 1 | «أنشئ عائلتك»: he types the family and the tribe (optional fakhdh). |
-| 2 | If a matching family exists: «قد تكون عائلة **{العائلة}** موجودة في قُربى. اكتب اسمك كاملًا حتى العائلة لنبحث عن مكانك.» (e.g. محمد بن عبدالله بن سعد السياري). |
+| 2 | If a matching family exists: «قد تكون عائلة **{العائلة}** موجودة في قُربى. اكتب اسمك لنبحث عن مكانك.» **Separate fields** (D-061): الاسم الأول · اسم الأب · اسم الجد · «أضف جدّاً أعلى» · العائلة (prefilled). |
 | 3 | **Match found:** «وجدنا مكانًا محتملًا لك. سنسأل بعض أقاربك إن كانوا يعرفونك.» Qurba sends up to **ten** verified relatives closest to that position an inbox request: «هل تعرف **محمد بن عبدالله بن سعد**؟ يقول إنه ابن عبدالله.» with «نعم، أعرفه» · «لا أعرفه» · «ليس هو». **Two "نعم" verify him.** One «ليس هو» pauses the claim for the super admin. He sees only progress («أكّد ١ من ٢»), never who was asked. |
 | 4 | **No match, or not yet verified:** «ابدأ شجرتك الآن، ويمكن ربطها بشجرة العائلة لاحقًا عندما تنمو الشجرتان.» He builds his own tree; when it later overlaps an existing one, both sides get a «قد تكونان من شجرة واحدة» link proposal (FR-015, reversible). |
 
@@ -236,14 +236,14 @@ While waiting, he can already use his own tree and invite his own relatives. Not
 
 ### 8.3 Growing the tree: guidance (FR-009)
 
-The goal is that every member, every week, does one small thing that makes the tree richer: an invitation, a name, a date, a memory. Guidance is **specific, kind and one at a time**. There are **no percentages, points, badges, streaks or leaderboards** (D-026), no blame, and suggestions count toward the notification limits (D-025).
+The goal is that every member, every week, does one small thing that makes the tree richer: an invitation, a name, a date, a memory. Guidance is **specific, kind and one at a time**. There are **no points, badges, streaks or leaderboards** (D-026) and no blame; suggestions count toward the notification limits (D-025). A **completion percentage** exists only privately for the user (D-063): his profile, then invitations of the 1st, 2nd and 3rd degree, counted when the invitee joins.
 
 **Where guidance appears**
 
 | Place | Form |
 |---|---|
 | Home, below «من أصل اليوم؟» | One «شجرتك» card per day at most, dismissible, «لا تقترح هذا مجددًا» |
-| Tree | Soft dashed «＋» placeholders where the graph shows a gap (e.g. a father with no recorded siblings), and a «ما الذي ينقص فرعك؟» list in the side sheet |
+| Tree | Markers for registered / not yet joined / deceased with a legend (D-065); soft dashed «＋» placeholders where the graph shows a gap; a «ما الذي ينقص فرعك؟» link |
 | Person page | A short «ساعدنا نعرفه أكثر» row for missing facts (city, alive or deceased, spouse) |
 | After an action | The natural next step: after adding a person → «ادعُه الآن»; after someone joins → tell the inviter and suggest «رحّب به»; after birth or marriage news → «أضف المولود / الزوجة إلى الشجرة» |
 
@@ -254,7 +254,7 @@ The goal is that every member, every week, does one small thing that makes the t
 | Unregistered close relative with a phone known to the user | «أخوك خالد لم ينضم بعد. ادعُه برسالة قصيرة.» | Personal invitation (8.1) |
 | Parent with no recorded siblings | «هل تعرف إخوة والدك؟ أضفهم ليكتمل فرعكم.» | Add relative, prefilled relation |
 | Grandparent with missing children or names | «كبار العائلة يعرفون ما لا نعرفه. اسأل عمّك عن أسماء إخوة جدك.» | Generates a WhatsApp question to a chosen elder; the answer is typed in later by anyone |
-| Very old person not marked deceased | «هل ما زال {الاسم} حيًّا؟ رحمه الله إن كان قد توفي.» | Quick confirm: حيّ / متوفى / لا أعرف (sensitive edit rules apply, FR-026) |
+| Very old person (birth year, or the generation estimate, > 95 years ago) not marked deceased | «هل ما زال {الاسم} حيًّا؟» | Quick confirm: حيّ / متوفى / لا أعرف (sensitive edit rules apply, FR-026) |
 | Deceased person with no «محاسن موتاكم» | «اذكر شيئًا تتذكره من محاسن {الاسم}.» | Opens the وفاء page writer |
 | Missing city for a close relative | «ساعد أقاربك في السفر: أين يسكن {الاسم}؟» | Ask him by WhatsApp; he enters it himself (it then follows his city setting) |
 | User without spouse or milk relations recorded | «هل لك إخوة من الرضاع؟ أضفهم لتظهر صلتهم في شجرتك.» (asked once) | Add relative with the milk toggle |
@@ -284,15 +284,14 @@ A note under the first setting: «اسمك وموضعك في شجرة النسب
 
 ## 10. Where the prototype predates the final decisions
 
-Version 25 (2026-11-12) added the invitation, visitor and growth journeys (§8), so they are no longer listed here.
+Version 25 added the invitation, visitor and growth journeys (§8), and version 27 the owner's notes (separate name fields, birth year, mother and wife framing, private completion, tree markers) and the new privacy screen, so these are no longer listed here.
 
 The prototype stays the UX reference for layout, tone and interaction. In the places below, the decisions win and the prototype will be updated in a later round (with the artifact and viewer kept in sync).
 
 | Screen | Prototype v24 shows | Decision now |
 |---|---|---|
-| `Privacy` | "Mahrams and women only" framed for women; name forms for non-mahrams | Equal settings for everyone, four audiences, per-type audiences, block (§9, D-046) |
 | `Mahram` | Applying the list to "mahrams and women only" | Definition approved (D-060), women only; guidance screen is P2 |
-| `Circle`, `NewNews` | Scope and audience labels «خيار للمستخدمات» | Audience options available to everyone; default all verified relatives |
+| `Circle` | Scope option «محارمي والنساء فقط» labelled «خيار للمستخدمات» | The «المحارم والنساء» audience exists only for women (D-060); default all verified relatives |
 | `Brief` | Household line mentions «وبنتان» | Household shows only what each person shares with the viewer (D-046) |
 | `Clan`, `TribeTree`, `EditLog`, `Mahram` | Editors and «صاحب الشجرة» approving | Everyone edits; sensitive edits confirmed by relatives (D-043, FR-026) |
 | Bottom bar | Ihsan tab | Hidden in the MVP (D-039) |

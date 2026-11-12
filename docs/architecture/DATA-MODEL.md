@@ -66,10 +66,11 @@ The design separates **what a source asserted** (records) from **who someone is*
 
 | Table | Key columns | Notes |
 |---|---|---|
-| `person` | id, account_id NULL, gender (`m`/`f`), is_living, birth (date model), death (date model), deleted_account (bool) | One logical person. |
+| `person` | id, account_id NULL, gender (`m`/`f`), life_status (`alive`/`deceased`/`unknown`), birth (date model), death (date model), birth_estimate_year (derived, never displayed), birthplace, city, phone_e164 🔒, photo_object, bio, occupation, deleted_account (bool) | One logical person (D-062). Field audiences come from `privacy_setting`. `birth_estimate_year` is computed from the generation and used only for prompts (elders, «حيّ أم متوفى؟»). |
+| `person_fact_source` | person_id, field, source_id, added_by, at | Who added each fact and from where. |
 | `person_record` | id, person_id, source (`user`/`import`/`gedcom`), import_batch_id, legacy_id, created_by, created_at | Every relation points at records. **Several records may point at one person**; linking and unlinking only changes `person_id` here. |
 | `identity_link` | id, record_id, from_person_id, to_person_id, actor, reason, at, reverted_at, reverted_by | The history of `person_record.person_id`. Revert replays it backwards with no data loss. |
-| `person_name` | person_id, given, father_given, grandfather_given, family, kunya | One canonical form plus a normalised search key. |
+| `person_name` | person_id, given, family, kunya, nickname, ancestor_names[] (father, grandfather, … as entered or imported), normalised search key | Entered in separate fields (D-061). `ancestor_names` keeps the chain for imported or matched records whose ancestors are not yet persons; once the ancestors exist as persons the chain is derived from relations. |
 | `relation` | id, type (`PARENT_OF` · `SPOUSE_OF` · `NURSED_BY`), from_record, to_record, status (`confirmed`/`unconfirmed`/`disputed`), created_by, change_set_id | Stored edges only. Milk father, siblings and in-laws are **derived**. Two persons may be connected by several paths at once (D-045). |
 | `relation_source` | relation_id, kind (`member`/`document`/`oral`/`import`), citation, added_by | Every edge keeps its sources. |
 | `marriage_event` | relation_id, kind (`contract`/`end`), date (date model), end_reason (`divorce`/`khul`/`death`/`annulment`/`unknown`) | **Consummation is never stored.** Ending a marriage never removes permanent in-law mahram status (D-044). |

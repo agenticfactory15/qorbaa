@@ -29,7 +29,8 @@ docs/operations/           backup and restore, agent-assisted operations
 docs/reviews/              the architecture review rounds, verbatim
 prototype/project/         reference prototype (29 Design Component screens + canvas)
 prototype/viewer.html      standalone viewer: open in a browser, everything clickable
-tests/                     regression suites for the prototype (Node + Playwright + axe)
+tests/                     regression suites for the prototype and tools (Node + Playwright + axe)
+tools/gedcom-check/        browser-only GED file check: counts-only report and pseudonymised copy (nothing leaves the device)
 assets/                    screenshots, PDF walkthrough, superseded original spec
 ```
 
@@ -38,7 +39,7 @@ assets/                    screenshots, PDF walkthrough, superseded original spe
 ```bash
 cd tests
 npm install                       # set CHROME=/path/to/chrome if Playwright browsers aren't installed
-npm test                          # logic, links, layout, 45 user journeys
+npm test                          # logic, links, layout, 51 user journeys
 npm run test:full                 # + click every control + accessibility
 ```
 
@@ -47,7 +48,7 @@ npm run test:full                 # + click every control + accessibility
 | Area | State |
 |---|---|
 | Product decisions and spec | v2.1 with the final decisions D-038 to D-058. MVP scope frozen. |
-| Prototype | 29 screens (v25, with the invitation, visitor and growth journeys). All tests green. Every visible control works; nothing is persisted. Predates v2.1 in a few places ([list](docs/ux/UX-SPEC.md#10-where-the-prototype-predates-the-final-decisions)). |
+| Prototype | 29 screens (v27, with the invitation, visitor and growth journeys and the new privacy screen). All tests green. Every visible control works; nothing is persisted. Predates v2.1 in a few places ([list](docs/ux/UX-SPEC.md#10-where-the-prototype-predates-the-final-decisions)). |
 | Architecture | Accepted where decided (PWA, NestJS, PostgreSQL, KSA hosting, agent-assisted ops). Kinship computation, tree renderer and login method wait for the [spikes](docs/architecture/VALIDATION-PLAN.md). |
 | Production code | Not started. Phase 0 (spikes + foundation in parallel) is next. |
 

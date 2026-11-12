@@ -19,6 +19,13 @@ a{color:#1C5953}a:hover{color:#123E3A}
 .nd{position:absolute;width:96px;height:70px;box-sizing:border-box;border-radius:14px;background:#FFFCF6;border:1.5px solid #DDD3C1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:12px;font-weight:600;line-height:1.25;text-align:center;color:#1E2622;text-decoration:none}
 .nd small{font-size:10px;font-weight:400;color:#5C6661}
 .hl{border:2px solid #1C5953}
+.rg::after,.ng::after,.dd::after{content:'';position:absolute;top:5px;left:5px;width:10px;height:10px;border-radius:50%;box-sizing:border-box}
+.rg::after{background:#1C5953;border:2px solid #FFFCF6}
+.ng::after{background:#FFFCF6;border:2px solid #8A938E}
+.dd::after{background:#C49A4A;border:2px solid #FFFCF6;border-radius:2px;transform:rotate(45deg)}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+.lg{display:inline-flex;align-items:center;gap:5px}
+.lg i{display:inline-block;width:10px;height:10px;border-radius:50%;box-sizing:border-box}
 .ln{position:absolute;background:#CFC6B5}
 .lh{position:absolute;background:#1C5953}
 .bd{position:absolute;min-height:22px;padding:0 8px;border-radius:999px;background:#1C5953;color:#fff;font-size:10px;font-weight:600;display:flex;align-items:center;gap:3px;white-space:nowrap;text-decoration:none}
@@ -69,25 +76,25 @@ a{color:#1C5953}a:hover{color:#123E3A}
     <div style="position: absolute; left: 167px; top: 367px; width: 120px; border-top: 2px dotted #8A6420;"></div>
     <div style="position: absolute; left: 285px; top: 367px; height: 17px; border-left: 2px dotted #8A6420;"></div>
 
-    <a class="nd hl" href="Wafa.dc.html" style="left: 147px; top: 44px;"><dc-import name="Avatar" kind="sepia" size="30" hint-size="30px,30px"></dc-import>الجد محمد<small>رحمه الله</small></a>
-    <a class="nd hl" href="Person.dc.html" style="left: 18px; top: 160px;"><dc-import name="Avatar" kind="elder" size="30" hint-size="30px,30px"></dc-import>العم خالد</a>
-    <div class="nd hl" style="left: 147px; top: 160px;"><dc-import name="Avatar" kind="elder" size="30" hint-size="30px,30px"></dc-import>الوالد عبدالله</div>
+    <a class="nd hl dd" href="Wafa.dc.html" style="left: 147px; top: 44px;"><dc-import name="Avatar" kind="sepia" size="30" hint-size="30px,30px"></dc-import>الجد محمد<small>رحمه الله</small><span class="sr">، متوفى</span></a>
+    <a class="nd hl rg" href="Person.dc.html" style="left: 18px; top: 160px;"><dc-import name="Avatar" kind="elder" size="30" hint-size="30px,30px"></dc-import>العم خالد<span class="sr">، مسجّل في قُربى</span></a>
+    <div class="nd hl rg" style="left: 147px; top: 160px;"><dc-import name="Avatar" kind="elder" size="30" hint-size="30px,30px"></dc-import>الوالد عبدالله<span class="sr">، مسجّل في قُربى</span></div>
     <sc-if value="{{fem}}" hint-placeholder-val="{{true}}">
-      <a class="nd" href="Person.dc.html" style="left: 276px; top: 160px;"><dc-import name="Avatar" kind="grandma" size="30" hint-size="30px,30px"></dc-import>العمّة هيا</a>
+      <a class="nd ng" href="Person.dc.html" style="left: 276px; top: 160px;"><dc-import name="Avatar" kind="grandma" size="30" hint-size="30px,30px"></dc-import>العمّة هيا<span class="sr">، لم تنضم بعد</span></a>
     </sc-if>
     <div class="bd" style="left: 290px; top: 220px; background: #7A5A1E;">▼ ٥</div>
 
-    <a class="nd hl" href="Person.dc.html" style="left: 18px; top: 280px; background: #E1ECE8;"><dc-import name="Avatar" kind="shemagh" size="30" hint-size="30px,30px"></dc-import>أحمد<small>ابن عمك</small></a>
+    <a class="nd hl ng" href="Person.dc.html" style="left: 18px; top: 280px; background: #E1ECE8;"><dc-import name="Avatar" kind="shemagh" size="30" hint-size="30px,30px"></dc-import>أحمد<small>ابن عمك</small><span class="sr">، لم ينضم بعد</span></a>
     <a class="bd" href="AddPerson.dc.html" style="left: 92px; top: 270px; width: 26px; height: 26px; padding: 0; justify-content: center; font-size: 16px; border-radius: 50%;" aria-label="أضف قريباً لأحمد">+</a>
     <div class="bd" style="left: 40px; top: 340px;">▼ ٣ أبناء</div>
-    <div class="nd" style="left: 117px; top: 280px; background: #1C5953; border-color: #1C5953; color: #fff;"><dc-import name="Avatar" kind="man" size="30" hint-size="30px,30px"></dc-import>أنت</div>
+    <div class="nd rg" style="left: 117px; top: 280px; background: #1C5953; border-color: #1C5953; color: #fff;"><dc-import name="Avatar" kind="man" size="30" hint-size="30px,30px"></dc-import>أنت</div>
     <sc-if value="{{fem}}" hint-placeholder-val="{{true}}">
-      <a class="nd" href="Person.dc.html" style="left: 221px; top: 280px;"><dc-import name="Avatar" kind="woman" size="30" hint-size="30px,30px"></dc-import>سارة<small>أختك</small></a>
+      <a class="nd rg" href="Person.dc.html" style="left: 221px; top: 280px;"><dc-import name="Avatar" kind="woman" size="30" hint-size="30px,30px"></dc-import>سارة<small>أختك</small><span class="sr">، مسجّلة في قُربى</span></a>
     </sc-if>
-    <a class="nd" href="Person.dc.html" style="left: 325px; top: 280px;"><dc-import name="Avatar" kind="shemagh" size="30" hint-size="30px,30px"></dc-import>سعد<small>أخوك</small></a>
+    <a class="nd rg" href="Person.dc.html" style="left: 325px; top: 280px;"><dc-import name="Avatar" kind="shemagh" size="30" hint-size="30px,30px"></dc-import>سعد<small>أخوك</small><span class="sr">، مسجّل في قُربى</span></a>
 
-    <a class="nd" href="Person.dc.html" style="left: 117px; top: 384px;"><dc-import name="Avatar" kind="boy" size="30" hint-size="30px,30px"></dc-import>فيصل<small>ابنك</small></a>
-    <a class="nd" href="Person.dc.html" style="left: 237px; top: 384px; background: #FBF5E8; border: 1.5px dashed #C49A4A;"><dc-import name="Avatar" kind="youth" size="30" hint-size="30px,30px"></dc-import>منصور<small>أخوك من الرضاعة</small></a>
+    <a class="nd ng" href="Person.dc.html" style="left: 117px; top: 384px;"><dc-import name="Avatar" kind="boy" size="30" hint-size="30px,30px"></dc-import>فيصل<small>ابنك</small><span class="sr">، لم ينضم بعد</span></a>
+    <a class="nd ng" href="Person.dc.html" style="left: 237px; top: 384px; background: #FBF5E8; border: 1.5px dashed #C49A4A;"><dc-import name="Avatar" kind="youth" size="30" hint-size="30px,30px"></dc-import>منصور<small>أخوك من الرضاعة</small><span class="sr">، لم ينضم بعد</span></a>
 
     </div>
     <div style="position: absolute; top: 0; right: 0; width: 34px; height: 100%; pointer-events: none; background: linear-gradient(to left, #F2EBDD, rgba(242,235,221,0));" aria-hidden="true"></div>
@@ -108,6 +115,11 @@ a{color:#1C5953}a:hover{color:#123E3A}
   </div>
 
   </sc-if>
+  <div style="margin: 0 16px; display: flex; flex-wrap: wrap; gap: 12px; font-size: 12px; color: #5C6661;" aria-label="دليل العلامات">
+    <span class="lg"><i style="background: #1C5953;"></i>مسجّل في قُربى</span>
+    <span class="lg"><i style="border: 2px solid #8A938E;"></i>لم ينضم بعد، ادعُه</span>
+    <span class="lg"><i style="background: #C49A4A; border-radius: 2px; transform: rotate(45deg); width: 9px; height: 9px;"></i>متوفى، رحمه الله</span>
+  </div>
   <sc-if value="{{isList}}" hint-placeholder-val="{{false}}">
     <section style="margin: 0 16px; background: #FFFCF6; border: 1px solid #E8DFD0; border-radius: 18px; padding: 6px 14px;">
       <sc-for list="{{gens}}" as="g" hint-placeholder-count="4">
@@ -173,10 +185,10 @@ class Component extends DCLogic {
       zoomIn: () => this.setState({ z: Math.min(1.3, +(this.state.z + 0.15).toFixed(2)) }),
       zoomOut: () => this.setState({ z: Math.max(0.7, +(this.state.z - 0.15).toFixed(2)) }),
       gens: [
-        { label: 'الأجداد', people: [{ n: 'الجد محمد بن عبدالرحمن', r: 'رحمه الله · جدك', kind: 'sepia', href: 'Wafa.dc.html' }] },
-        { label: 'جيل الآباء', people: [{ n: 'العم خالد', r: 'عمك', kind: 'elder' }, { n: 'الوالد عبدالله', r: 'والدك', kind: 'elder' }].concat(f ? [{ n: 'العمّة هيا', r: 'عمتك', kind: 'grandma' }] : []) },
-        { label: 'جيلك', people: [{ n: 'أحمد بن خالد', r: 'ابن عمك · مؤكَّد', kind: 'shemagh' }].concat(f ? [{ n: 'سارة', r: 'أختك', kind: 'woman' }] : []).concat([{ n: 'سعد', r: 'أخوك', kind: 'shemagh' }, { n: 'منصور', r: 'أخوك من الرضاعة', kind: 'youth', rada: true }]) },
-        { label: 'الأبناء', people: [{ n: 'فيصل', r: 'ابنك', kind: 'boy' }] }
+        { label: 'الأجداد', people: [{ n: 'الجد محمد بن عبدالرحمن', r: 'جدك · متوفى، رحمه الله', kind: 'sepia', href: 'Wafa.dc.html' }] },
+        { label: 'جيل الآباء', people: [{ n: 'العم خالد', r: 'عمك · مسجّل', kind: 'elder' }, { n: 'الوالد عبدالله', r: 'والدك · مسجّل', kind: 'elder' }].concat(f ? [{ n: 'العمّة هيا', r: 'عمتك · لم تنضم بعد', kind: 'grandma' }] : []) },
+        { label: 'جيلك', people: [{ n: 'أحمد بن خالد', r: 'ابن عمك · لم ينضم بعد', kind: 'shemagh' }].concat(f ? [{ n: 'سارة', r: 'أختك · مسجّلة', kind: 'woman' }] : []).concat([{ n: 'سعد', r: 'أخوك · مسجّل', kind: 'shemagh' }, { n: 'منصور', r: 'أخوك من الرضاعة · لم ينضم بعد', kind: 'youth', rada: true }]) },
+        { label: 'الأبناء', people: [{ n: 'فيصل', r: 'ابنك · لم ينضم بعد', kind: 'boy' }] }
       ].map(g => Object.assign({}, g, { people: g.people.filter(p => !this.state.q.trim() || p.n.includes(this.state.q.trim()) || p.r.includes(this.state.q.trim())).map(p => Object.assign({ href: 'Person.dc.html' }, p, { lineStyle: 'width:18px;flex-shrink:0;' + (p.rada ? 'border-top:2px dotted #8A6420' : 'height:2px;background:#CFC6B5') })) })).filter(g => g.people.length),
       q: this.state.q,
       noMatch: !!this.state.q.trim() && !['الجد محمد بن عبدالرحمن','العم خالد','الوالد عبدالله','العمّة هيا','أحمد بن خالد','سارة','سعد','منصور','فيصل','عمك','والدك','عمتك','ابن عمك','أختك','أخوك','ابنك','جدك'].some(n => n.includes(this.state.q.trim())),

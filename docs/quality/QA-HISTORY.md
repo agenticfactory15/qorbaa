@@ -2,6 +2,10 @@
 
 What each review round found and fixed, so future agents don't reintroduce old defects. Newest first.
 
+## Round 7: owner's notes (2026-11-12), artifact v27
+- Separate name fields with «أضف جدّاً أعلى» (Visitor, mother, wife); birth year (هـ/م) with validation; «لتزداد صلتك بأخوالك وأنسابك» replaces the wife question, with a maternal-uncle suggestion when the mother is deceased; private completion indicator on Invite and Grow; «تصفّح الشجرة كاملة» suggestion; tree markers and legend; new privacy screen (equal for men and women, per-type audiences, block).
+- Six journeys added (51 total). Real runtime: 51/51.
+
 ## Round 6: joining and growth journeys (2026-11-12), artifact v25
 - **Added** `InviteSend`, `Visitor` and `Grow`; **rewrote** `Invite` to the personal-invitation journey (D-052, D-053). «ابدأ» on the welcome screen now opens the visitor journey; «ادعُ أحمد» on the tree opens `InviteSend`; the home timeline has one growth suggestion.
 - **Found while testing:** an empty-message guard button was flagged as dead (now explains itself); Playwright refuses to click `aria-disabled` buttons, so guard buttons that must react use an explanatory label instead; the international number displayed backwards in RTL (now wrapped in `<bdi dir="ltr">`).
