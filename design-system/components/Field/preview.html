@@ -1,0 +1,23 @@
+<!-- @dsCard group="الإدخال" height=330 subtitle="حقول الاسم المنفصلة مع إضافة جد، ورسالة خطأ" -->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;600;700&display=swap">
+<style>
+  body { margin: 0; background: var(--paper); color: var(--ink); font-family: var(--font-sans); }
+  .wrap { direction: rtl; padding: 20px; display: flex; flex-direction: column; gap: 6px; max-width: 360px; }
+  label { font: 600 13px/20px var(--font-sans); color: var(--muted); }
+  input { min-height: 46px; padding: 0 14px; border-radius: var(--radius-md); border: 1.5px solid var(--primary-line); background: var(--surface); color: var(--ink); font: 400 15px/22px var(--font-sans); box-sizing: border-box; width: 100%; margin-bottom: 6px; }
+  input:focus-visible { outline: 3px solid var(--primary-line); outline-offset: 1px; border-color: var(--primary); }
+  input[aria-invalid="true"] { border-color: var(--danger); }
+  .add { align-self: flex-start; min-height: 44px; border: 0; background: transparent; color: var(--primary); font: 600 14px/22px var(--font-sans); cursor: pointer; padding: 0; }
+  .err { font: 400 13px/20px var(--font-sans); color: var(--danger); }
+</style>
+<div class="wrap">
+  <label for="g">الاسم الأول</label>
+  <input id="g" type="text" value="فيصل">
+  <label for="f">اسم الأب</label>
+  <input id="f" type="text" value="ناصر">
+  <label for="gf">اسم الجد</label>
+  <input id="gf" type="text" placeholder="مثال: محمد" aria-invalid="true" aria-describedby="e">
+  <span id="e" class="err" role="alert">اكتب اسمك واسم أبيك واسم جدك</span>
+  <button class="add" type="button">+ أضف جدّاً أعلى</button>
+</div>
+<script>/* static preview */</script>

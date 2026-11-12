@@ -1,0 +1,22 @@
+<!-- @dsCard group="الأفعال" height=200 subtitle="أساسي، ثانوي، بحد، شرح للحالة الناقصة" -->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;600;700&display=swap">
+<style>
+  body { margin: 0; background: var(--paper); color: var(--ink); font-family: var(--font-sans); }
+  .wrap { direction: rtl; padding: 20px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; max-width: 520px; }
+  .btn { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: var(--button-height); padding: 0 16px; border-radius: var(--radius-md); font: 600 15px/22px var(--font-sans); border: 0; cursor: pointer; }
+  .btn:focus-visible { outline: 3px solid var(--primary-line); outline-offset: 2px; }
+  .p { background: var(--primary); color: var(--on-primary); }
+  .p:hover { background: var(--primary-strong); }
+  .s { background: var(--primary-soft); color: var(--primary); }
+  .o { background: var(--surface); color: var(--primary); border: 1.5px solid var(--primary-line); }
+  .g { background: transparent; color: var(--muted); min-height: var(--target-min); }
+  .guard { background: var(--primary); color: var(--on-primary); opacity: .6; }
+</style>
+<div class="wrap">
+  <button class="btn p" type="button">ادعُه في واتساب</button>
+  <button class="btn s" type="button">أفكار لتنمو شجرتك</button>
+  <button class="btn o" type="button">البيانات تحتاج تصحيحاً</button>
+  <button class="btn g" type="button">تخطَّ</button>
+  <button class="btn guard" type="button">اكتب نص الرسالة أولاً</button>
+</div>
+<script>/* static preview */</script>
