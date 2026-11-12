@@ -154,7 +154,7 @@ sequenceDiagram
   alt matches (normalised)
     API->>API: create account + session, link to the person, case = verified
     API-->>Inviter: inbox «انضم …»
-    API-->>Invitee: verified (session) → choose sign-in (Google, Apple, email) → profile completion (skippable) → push offer
+    API-->>Invitee: verified (session) → choose sign-in (Google or email) → profile completion (skippable) → push offer
   else no match (max 3)
     API-->>Invitee: retry, then «اطلب من … مراجعة بياناتك»
   else not me
@@ -164,7 +164,7 @@ sequenceDiagram
 
 **Public invitation:** the visitor types family and tribe → name matching against verified records (normalised, trigram) → a `verification_case` sends inbox requests to up to ten closest verified relatives of the matched position → two `yes` votes verify; one `not_him` pauses it for the super admin; expiry after 14 days. With no match he creates his own tree (FR-006).
 
-**Login (MVP v3, ADR-0021, D-080, D-084):** the personal link starts the first session after the father's-name check; the member then chooses **Google** or **Apple** (OpenID Connect; only the `sub` is stored) or **email with password** (verified email, Argon2id hash, rate limits, reset link by email). That method signs him in on any new device and in the installed PWA. Some providers refuse sign-in inside embedded browsers, so the screen detects WhatsApp's in-app browser and offers «افتح في المتصفح»; Spike C measures this. Last fallback: a **recovery link** from a verified relative plus the father's-name check. No passkeys, no SMS. WhatsApp OTP is designed in, not enabled (D-051). The **one-time hand-off code** remains the fallback if the installed app does not share the session. **New dependencies:** an Apple Developer account (yearly fee) for Sign in with Apple on the web, and a transactional email sender for verification and reset links (to be chosen with D-041's hosting rules; no personal data beyond the address and the link).
+**Login (MVP v3, ADR-0021, D-080, D-084):** the personal link starts the first session after the father's-name check; the member then chooses **Google** (OpenID Connect; only the `sub` is stored) or **email with password** (Apple deferred, D-088) (verified email, Argon2id hash, rate limits, reset link by email). That method signs him in on any new device and in the installed PWA. Some providers refuse sign-in inside embedded browsers, so the screen detects WhatsApp's in-app browser and offers «افتح في المتصفح»; Spike C measures this. Last fallback: a **recovery link** from a verified relative plus the father's-name check. No passkeys, no SMS. WhatsApp OTP is designed in, not enabled (D-051). The **one-time hand-off code** remains the fallback if the installed app does not share the session. **New dependency:** a transactional email sender for verification and reset links (to be chosen with D-041's hosting rules; no personal data beyond the address and the link).
 
 **Account safety:** a phone number registered again by a new owner revokes old phone credentials (recycling); sessions are listed with «إنهاء»; a verified phone alone never unlocks private data.
 
