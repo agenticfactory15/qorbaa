@@ -133,8 +133,8 @@ The design separates **what a source asserted** (records) from **who someone is*
 
 | Table | Key columns | Notes |
 |---|---|---|
-| `privacy_setting` | person_id, profile_audience, media_audience, messaging_audience, phone_audience, city_audience, lockscreen_hide, quiet_from, quiet_to, weekly_digest | Audiences: `verified`/`close`/`mahrams_women`/`self`. Defaults (D-046), equal for men and women: profile, media and messaging `verified`; phone and city `self`. |
-| `mahram_entry` | person_id, other_person_id, basis (`nasab`/`radaa`/`musahara`), rule_id, rule_table_version, state (`computed`/`needs_confirmation`/`confirmed`/`disputed`) | Used for the `mahrams_women` audience once D-049 is approved. Recomputed when relations or the rule table change. |
+| `privacy_setting` | person_id, profile_audience, media_audience, messaging_audience, phone_audience, city_audience, lockscreen_hide, quiet_from, quiet_to, weekly_digest | Audiences: `verified`/`close`/`mahrams_women`/`self`. Defaults (D-046, D-059), equal for men and women: all five `verified`. `mahrams_women` is valid only when the person is a woman (D-060). |
+| `mahram_entry` | person_id, other_person_id, basis (`nasab`/`radaa`/`musahara`), rule_id, rule_table_version, state (`computed`/`needs_confirmation`/`confirmed`/`disputed`) | Used for the `mahrams_women` audience of women (D-060). Recomputed when relations or the rule table change. |
 | `audit_event` | id, actor, action, object_ref, at, ip_hash | Append-only. Retention to be confirmed with legal. |
 
 ## 3. Kinship engine (four layers, D-045)
@@ -169,7 +169,7 @@ A rule table maps path signatures to titles in the viewer's perspective, with ge
 | `W,F` | والد زوجتك |
 | `mM,S` | أخوك من الرضاعة |
 
-### 3.4 Mahram definition (for the owner's approval, D-049)
+### 3.4 Mahram definition (approved by the owner, D-060)
 
 Mahram (محرم) here means a person one may never marry, permanently, by lineage, marriage or nursing. Temporary prohibitions (e.g. a wife's sister) do **not** make someone a mahram. The table is written from a **woman's** perspective; a man's mahrams are the mirror image (his mother, daughters, sisters, aunts, nieces, and so on).
 
@@ -194,7 +194,7 @@ Rules applied to every row:
 2. `needs_confirmation` never grants visibility until she confirms it.
 3. A marriage ending never removes M1–M3 or their milk equivalents (D-044).
 4. The table is versioned; every `mahram_entry` stores the version that produced it.
-5. The option is offered to everyone. For a man it effectively means "my verified women relatives" (his mahrams are all women); men then see only his basic lineage.
+5. The definition is used **only for women's privacy**: the `mahrams_women` audience is offered to women and never shown to men (D-060).
 
 ### 3.5 Invalidation and caching (D-045)
 - Every relation or identity-link change increments a **graph version** for the affected connected component, in the same transaction.
@@ -215,7 +215,7 @@ canView(viewer, object, field):
     verified:       return kinship.connectedConfirmed(viewer, owner)          // any depth, confirmed edges only
     close:          return kinship.isClose(viewer, owner)                     // D-047
     mahrams_women:  return (viewer.gender == 'f' and kinship.connectedConfirmed(viewer, owner))
-                           or mahram(owner, viewer) == 'mahram'               // D-049
+                           or mahram(owner, viewer) == 'mahram'               // D-060, owner is a woman
 lineageVisible(viewer, owner) = viewer.verified and kinship.connectedConfirmed(viewer, owner)
 // Then object-specific rules: help requests (treasurer only), private notes (author only), pending changes (grant nothing).
 ```

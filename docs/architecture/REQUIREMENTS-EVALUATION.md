@@ -99,7 +99,7 @@ The owner closed the review rounds with decisions D-038 to D-058. The requiremen
 | E-01 | Open (by design) | Pilot gate stays (Architecture §9) |
 | E-02 | **Resolved** | MVP frozen (D-039, SPEC §10) |
 | E-03 | **Resolved** | Degree definition adopted; close relatives = degree ≤ 4 plus in-law and milk rules (D-047) |
-| E-04 | Partly resolved | Mahram definition written for the owner's approval (DATA-MODEL §3.4, D-049); consummation never stored |
+| E-04 | **Resolved** | Mahram definition approved by the owner, used for women's privacy only (D-060); consummation never stored |
 | E-05 | **Resolved differently** | No special default for women; unregistered persons show minimal lineage only (D-046, D-050) |
 | E-06 | Open (legal) | Policy written (D-050); legal review before real data |
 | E-07 | Unchanged | News consent flow (FR-031) |
@@ -132,11 +132,11 @@ The owner closed the review rounds with decisions D-038 to D-058. The requiremen
 | E-29 | Operations agents could leak personal data to AI services outside the Kingdom. | M | Metrics and scrubbed logs only, tested scrubbing, no database access (D-056, AGENT-OPS §3). |
 | E-30 | One human owner is a single point of failure for operations. | S | Baseline automation without AI; name a backup technical person before the wider launch. |
 | E-31 | Father's-name verification is weak on its own (names are known inside a family). | S | The link is personal and single-use, sent by a verified relative to a known contact; the inviter is told when the invitee joins and can report a wrong join, which is reversible. Stronger checks can be added for sensitive actions (D-051). |
-| E-32 | "Mahrams and women only" has a different practical meaning for men (his mahrams are women). | S | Documented (DATA-MODEL §3.4 rule 5); the option is offered to everyone. |
+| E-32 | "Mahrams and women only" has a different practical meaning for men. | S | **Resolved:** offered to women only (D-060). |
 
 ### 6.3 Open questions now
 
-1. **Mahram definition:** approve `DATA-MODEL.md` §3.4 (D-049).
+1. ~~Mahram definition~~ approved (D-060).
 2. **Old app export:** a sample file or a description of its fields (D-057).
 3. **Backup technical person** before the wider launch (D-056).
 4. **Pilot families** for the MVP (E-01).

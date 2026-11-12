@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8">
-<title>قُربى – دعوة لتأكيد السجل</title>
+<title>قُربى – دعوة شخصية</title>
 <script src="./support.js"></script>
 </head>
 <body>
@@ -14,118 +14,240 @@ body{margin:0;background:#EFE8DB}
 a{color:#1C5953}a:hover{color:#123E3A}
 .card{background:#FFFCF6;border:1px solid #E8DFD0;border-radius:18px}
 .btn{display:flex;align-items:center;justify-content:center;gap:8px;min-height:50px;padding:0 16px;border-radius:14px;font:inherit;font-size:15px;font-weight:600;text-decoration:none;cursor:pointer;border:0}
-.row{display:flex;justify-content:space-between;gap:10px;padding:9px 0;border-top:1px solid #F0E9DC;font-size:14px}
-.row span:first-child{color:#5C6661}
+.ghost{min-height:44px;border:0;background:transparent;color:#5C6661;font:inherit;font-size:14px;cursor:pointer}
 .stp{flex:1;display:flex;flex-direction:column;align-items:center;gap:4px;font-size:11px;color:#5C6661;text-align:center}
+.inp{min-height:46px;padding:0 14px;border-radius:12px;border:1.5px solid #C9DAD4;background:#fff;font:inherit;font-size:15px;box-sizing:border-box;width:100%}
+.ben{display:flex;gap:12px;align-items:flex-start;padding:10px 0;border-top:1px solid #F0E9DC}
+.ben:first-child{border-top:0}
+.ben i{flex-shrink:0;width:36px;height:36px;border-radius:12px;background:#E1ECE8;display:flex;align-items:center;justify-content:center;font-style:normal;color:#1C5953;font-weight:700}
+.aud{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:12px;color:#5C6661}
+.aud button{min-height:34px;padding:0 10px;border-radius:999px;font:inherit;font-size:12px;cursor:pointer}
+.rel{display:flex;align-items:center;gap:10px;padding:10px 0;border-top:1px solid #F0E9DC}
 </style>
 </helmet>
-<div style="width: 390px; height: 1000px; position: relative; overflow: hidden; direction: rtl; font-family: 'IBM Plex Sans Arabic', sans-serif; background: #F7F2E9; color: #1E2622; box-sizing: border-box; padding: 18px 18px 24px; display: flex; flex-direction: column; gap: 14px;">
+<div style="width: 390px; height: 1100px; position: relative; overflow: hidden; direction: rtl; font-family: 'IBM Plex Sans Arabic', sans-serif; background: #F7F2E9; color: #1E2622; box-sizing: border-box; padding: 18px 18px 24px; display: flex; flex-direction: column; gap: 14px;">
 
   <div style="display: flex; align-items: center; gap: 8px;">
     <a href="Main.dc.html" aria-label="رجوع" style="width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; color: #1E2622;"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"></path></svg></a>
     <span style="font-family: 'Reem Kufi', sans-serif; font-size: 24px; font-weight: 700; color: #1C5953;">قُربى</span>
-  </div>
-
-  <div style="display: flex; gap: 12px; align-items: center;">
-    <dc-import name="Avatar" kind="elder" size="52" hint-size="52px,52px"></dc-import>
-    <div>
-      <h1 style="margin: 0; font-size: 19px; font-weight: 700;">دعوة من عمك خالد بن محمد</h1>
-      <p style="margin: 2px 0 0; font-size: 13px; color: #5C6661;">يدعوك لتأكيد سجلك في شجرة آل الدخيل</p>
-    </div>
+    <span style="margin-inline-start: auto; font-size: 12px; color: #5C6661;">دعوة شخصية لأحمد</span>
   </div>
 
   <div style="display: flex; gap: 6px;" aria-label="خطوات الانضمام">
-    <sc-for list="{{steps}}" as="s" hint-placeholder-count="3">
+    <sc-for list="{{steps}}" as="s" hint-placeholder-count="4">
       <div class="stp"><span style="{{s.dot}}">{{s.n}}</span>{{s.label}}</div>
     </sc-for>
   </div>
 
-  <section class="card" style="padding: 14px 16px 6px;">
-    <div style="display: flex; gap: 10px; align-items: center; padding-bottom: 8px;">
-      <dc-import name="Avatar" kind="shemagh" size="44" hint-size="44px,44px"></dc-import>
-      <div style="flex: 1;"><div style="font-size: 12px; color: #5C6661;">السجل المدعوّ إليه</div><div style="font-size: 16px; font-weight: 700;">أحمد بن خالد بن محمد الدخيل</div></div>
-    </div>
-    <div class="row"><span>صلته بصاحب الدعوة</span><b>ابنه</b></div>
-    <div class="row"><span>الجد</span><b>محمد بن عبدالرحمن، رحمه الله</b></div>
-    <div class="row"><span>المدينة</span><b>تظهر بعد تأكيدك</b></div>
-    <p style="margin: 6px 0 8px; font-size: 12px; color: #5C6661;">لا تُعرض أي بيانات خاصة قبل أن تتحقق من رقمك.</p>
-  </section>
+  <sc-if value="{{atWelcome}}" hint-placeholder-val="{{true}}">
+    <section class="card" style="padding: 18px 16px; display: flex; flex-direction: column; gap: 12px; align-items: center; text-align: center;">
+      <dc-import name="Avatar" kind="man" size="64" hint-size="64px,64px"></dc-import>
+      <h1 style="margin: 0; font-size: 21px; font-weight: 700;">أهلاً يا أحمد</h1>
+      <p style="margin: 0; font-size: 15px; line-height: 1.8;">دعاك ابن عمك <b>عبدالرحمن بن عبدالله</b> إلى قُربى، حرصاً منه على دوام الصلة بينكم.</p>
+    </section>
+    <section class="card" style="padding: 6px 16px;">
+      <div class="ben"><i>١</i><div><b style="font-size: 14px;">أخبار العائلة في مكان واحد</b><div style="font-size: 13px; color: #5C6661; line-height: 1.6;">التهاني والتعازي والمناسبات لا تضيع في زحام القروبات.</div></div></div>
+      <div class="ben"><i>٢</i><div><b style="font-size: 14px;">من أصل اليوم؟</b><div style="font-size: 13px; color: #5C6661; line-height: 1.6;">اقتراح لطيف كل يوم: اتصال أو زيارة أو تهنئة.</div></div></div>
+      <div class="ben"><i>٣</i><div><b style="font-size: 14px;">شجرتك من كل الجهات</b><div style="font-size: 13px; color: #5C6661; line-height: 1.6;">أهل أبيك وأمك، وأصهارك، وإخوتك من الرضاع، وكيف تقرب لكل واحد.</div></div></div>
+      <div class="ben"><i>٤</i><div><b style="font-size: 14px;">خصوصيتك بيدك</b><div style="font-size: 13px; color: #5C6661; line-height: 1.6;">أنت تختار من يرى صورك وأخبارك ورقمك.</div></div></div>
+    </section>
+    <button class="btn" type="button" onClick="{{start}}" style="background: #1C5953; color: #fff;">لنبدأ</button>
+    <p style="margin: 0; font-size: 12px; color: #5C6661; text-align: center;">لا يلزمك تنزيل تطبيق. يعمل من المتصفح مباشرة.</p>
+  </sc-if>
 
-  <sc-if value="{{atVerify}}" hint-placeholder-val="{{true}}">
-    <section class="card" style="padding: 14px 16px; display: flex; flex-direction: column; gap: 10px;">
-      <label for="ph" style="font-size: 14px; font-weight: 700;">رقم جوالك</label>
-      <input id="ph" type="tel" inputmode="numeric" maxlength="10" value="{{ph}}" onChange="{{onPh}}" placeholder="05xxxxxxxx" style="direction: ltr; text-align: right; min-height: 46px; padding: 0 14px; border-radius: 12px; border: 1.5px solid #C9DAD4; background: #fff; font: inherit; font-size: 15px;">
-      <sc-if value="{{codeSent}}" hint-placeholder-val="{{false}}">
-        <label for="cd" style="font-size: 13px; color: #5C6661;">رمز التحقق المرسَل إلى جوالك (في النموذج: أي ٤ أرقام)</label>
-        <input id="cd" type="text" inputmode="numeric" maxlength="4" value="{{cd}}" onChange="{{onCd}}" placeholder="• • • •" style="direction: ltr; text-align: center; letter-spacing: 8px; min-height: 46px; border-radius: 12px; border: 1.5px solid #C9DAD4; background: #fff; font: inherit; font-size: 18px;">
-      </sc-if>
+  <sc-if value="{{atVerify}}" hint-placeholder-val="{{false}}">
+    <section class="card" style="padding: 16px; display: flex; flex-direction: column; gap: 10px;">
+      <div style="font-size: 13px; color: #5C6661;">هل هذا أنت؟</div>
+      <div style="display: flex; gap: 10px; align-items: center;">
+        <dc-import name="Avatar" kind="shemagh" size="48" hint-size="48px,48px"></dc-import>
+        <div><div style="font-size: 17px; font-weight: 700;">أحمد بن خالد</div><div style="font-size: 13px; color: #5C6661;">من عائلة الدخيل · آل جناح من بني خالد</div></div>
+      </div>
+      <label for="fa" style="font-size: 14px; font-weight: 700; margin-top: 6px;">للتحقق، اكتب اسم والدك</label>
+      <input id="fa" class="inp" type="text" value="{{fa}}" onChange="{{onFa}}" placeholder="اسم والدك">
+      <span style="font-size: 11px; color: #5C6661;">في هذا النموذج: اسم الوالد «خالد».</span>
       <sc-if value="{{hasErr}}" hint-placeholder-val="{{false}}"><span role="alert" style="font-size: 13px; color: #9A3B1F;">{{err}}</span></sc-if>
-      <button class="btn" type="button" onClick="{{verify}}" style="background: #1C5953; color: #fff;">{{verifyLabel}}</button>
+      <button class="btn" type="button" onClick="{{check}}" style="background: #1C5953; color: #fff;">تحقّق</button>
+      <button class="ghost" type="button" onClick="{{notMe}}">لست أحمد</button>
+    </section>
+    <p style="margin: 0; font-size: 12px; color: #5C6661; text-align: center; line-height: 1.7;">لا نعرض أي بيانات خاصة قبل التحقق، ولا نكشف لك اسم الوالد المسجّل.</p>
+  </sc-if>
+
+  <sc-if value="{{atLocked}}" hint-placeholder-val="{{false}}">
+    <section style="border-radius: 18px; padding: 16px; background: #F4EBD8; display: flex; flex-direction: column; gap: 10px;">
+      <b style="font-size: 16px;">لم يتطابق الاسم ثلاث مرات</b>
+      <p style="margin: 0; font-size: 14px; line-height: 1.7;">ربما في سجلك خطأ. اطلب من عبدالرحمن مراجعته، وسيصلك رابط جديد.</p>
+      <a class="btn" href="{{askUrl}}" target="_blank" rel="noopener" style="background: #1C5953; color: #fff;">اطلب المراجعة من عبدالرحمن في واتساب</a>
+      <button class="ghost" type="button" onClick="{{reset}}">ابدأ من جديد</button>
     </section>
   </sc-if>
 
-  <sc-if value="{{atChoose}}" hint-placeholder-val="{{false}}">
-    <div style="display: flex; flex-direction: column; gap: 8px;">
-      <button class="btn" type="button" onClick="{{pickYes}}" style="background: #1C5953; color: #fff;">هذا أنا، اربط حسابي بالسجل</button>
-      <button class="btn" type="button" onClick="{{pickFix}}" style="background: #FFFCF6; color: #1C5953; border: 1.5px solid #C9DAD4;">البيانات تحتاج تصحيحاً</button>
-      <button class="btn" type="button" onClick="{{pickNo}}" style="background: transparent; color: #5C6661;">لست هذا الشخص</button>
-    </div>
-  </sc-if>
-
-  <sc-if value="{{atFix}}" hint-placeholder-val="{{false}}">
-    <section class="card" style="padding: 14px 16px; display: flex; flex-direction: column; gap: 8px;">
-      <label for="fx" style="font-size: 14px; font-weight: 700;">ما الذي يحتاج تصحيحاً؟</label>
-      <textarea id="fx" rows="3" value="{{fx}}" onChange="{{onFx}}" placeholder="مثال: اسم جدي من جهة أمي غير صحيح" style="font: inherit; font-size: 14px; padding: 10px; border-radius: 12px; border: 1.5px solid #C9DAD4; background: #fff; resize: none;"></textarea>
-      <sc-if value="{{hasErr}}" hint-placeholder-val="{{false}}"><span role="alert" style="font-size: 13px; color: #9A3B1F;">{{err}}</span></sc-if>
-      <button class="btn" type="button" onClick="{{sendFix}}" style="background: #1C5953; color: #fff;">أرسل التصحيح لعمك خالد</button>
+  <sc-if value="{{atNo}}" hint-placeholder-val="{{false}}">
+    <section style="border-radius: 18px; padding: 16px; background: #F4EBD8; display: flex; flex-direction: column; gap: 10px;">
+      <b style="font-size: 16px;">شكراً لك</b>
+      <p style="margin: 0; font-size: 14px; line-height: 1.7;">أبلغنا عبدالرحمن بلطف أن الدعوة وصلت لغير صاحبها، ولم نحفظ شيئاً عنك.</p>
+      <a class="btn" href="Visitor.dc.html" style="background: #1C5953; color: #fff;">أنشئ عائلتك في قُربى</a>
+      <button class="ghost" type="button" onClick="{{reset}}">ابدأ من جديد</button>
     </section>
   </sc-if>
 
-  <sc-if value="{{hasResult}}" hint-placeholder-val="{{false}}">
-    <section style="{{resultStyle}}">
-      <b style="font-size: 16px;">{{resultTitle}}</b>
-      <p style="margin: 0; font-size: 14px; line-height: 1.7;">{{resultBody}}</p>
-      <a class="btn" href="Circle.dc.html" style="background: #1C5953; color: #fff;">ادخل إلى قُربى</a>
-      <button type="button" onClick="{{reset}}" style="min-height: 40px; border: 0; background: transparent; color: #5C6661; font: inherit; font-size: 13px; cursor: pointer;">ابدأ من جديد</button>
+  <sc-if value="{{atOk}}" hint-placeholder-val="{{false}}">
+    <section style="border-radius: 18px; padding: 18px 16px; background: #E1ECE8; display: flex; flex-direction: column; gap: 10px; text-align: center; align-items: center;">
+      <svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="#1C5953" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><path d="M7 12.5l3.2 3L17 9"></path></svg>
+      <b style="font-size: 19px;">تم التحقق بنجاح</b>
+      <p style="margin: 0; font-size: 14px; line-height: 1.7;">مرحباً بك في شجرة آل الدخيل. أخبرنا عبدالرحمن أنك انضممت.</p>
     </section>
+    <section class="card" style="padding: 14px 16px; display: flex; flex-direction: column; gap: 6px;">
+      <span style="font-size: 12px; color: #5C6661;">عبدالرحمن بالنسبة لك</span>
+      <b style="font-size: 16px;">ابن عمك</b>
+      <span style="font-size: 13px; color: #5C6661;">أنت ← الوالد خالد ← الجد محمد ← العم عبدالله ← عبدالرحمن</span>
+    </section>
+    <button class="btn" type="button" onClick="{{toProfile}}" style="background: #1C5953; color: #fff;">أكمل بياناتك (دقيقة)</button>
+    <button class="ghost" type="button" onClick="{{toFirst}}">لاحقاً</button>
   </sc-if>
 
-  <p style="margin: auto 0 0; font-size: 11px; line-height: 1.7; color: #5C6661; text-align: center;">الرابط وحده لا يثبت الهوية: يعتمد صاحب الشجرة طلب الربط، ويُحفظ القرار في سجل التعديلات.</p>
+  <sc-if value="{{atProfile}}" hint-placeholder-val="{{false}}">
+    <div style="font-size: 12px; color: #5C6661;">{{pCount}}</div>
+
+    <sc-if value="{{pCity}}" hint-placeholder-val="{{true}}">
+      <section class="card" style="padding: 16px; display: flex; flex-direction: column; gap: 10px;">
+        <label for="city" style="font-size: 16px; font-weight: 700;">في أي مدينة تسكن؟</label>
+        <p style="margin: 0; font-size: 13px; color: #5C6661; line-height: 1.6;">يعرف أقاربك أين يزورونك، ويجدونك حين يسافرون إلى مدينتك.</p>
+        <input id="city" class="inp" type="text" value="{{city}}" onChange="{{onCity}}" placeholder="مثال: الرياض">
+        <div class="aud" role="group" aria-label="من يراها"><span>يراها:</span><sc-for list="{{aud1}}" as="o" hint-placeholder-count="3"><button type="button" onClick="{{o.pick}}" aria-pressed="{{o.on}}" style="{{o.style}}">{{o.label}}</button></sc-for></div>
+        <span style="font-size: 11px; color: #5C6661;">تستطيع تغييرها متى شئت. وللمرأة خيار إضافي: «المحارم والنساء فقط».</span>
+      </section>
+    </sc-if>
+
+    <sc-if value="{{pPhone}}" hint-placeholder-val="{{false}}">
+      <section class="card" style="padding: 16px; display: flex; flex-direction: column; gap: 10px;">
+        <label for="ph" style="font-size: 16px; font-weight: 700;">رقم جوالك</label>
+        <p style="margin: 0; font-size: 13px; color: #5C6661; line-height: 1.6;">ليتصل بك أقاربك، ولتستعيد حسابك إن غيّرت جوالك. يُقبل أي رقم دولي.</p>
+        <div style="display: flex; gap: 8px; direction: ltr;">
+          <label for="cc" style="position: absolute; width: 1px; height: 1px; overflow: hidden;">رمز الدولة</label>
+          <select id="cc" onChange="{{onCc}}" style="min-height: 46px; border-radius: 12px; border: 1.5px solid #C9DAD4; background: #fff; font: inherit; font-size: 14px; padding: 0 6px;"><sc-for list="{{ccs}}" as="c" hint-placeholder-count="6"><option value="{{c.v}}" selected="{{c.sel}}">{{c.label}}</option></sc-for></select>
+          <input id="ph" class="inp" type="tel" inputmode="numeric" value="{{ph}}" onChange="{{onPh}}" placeholder="5x xxx xxxx" style="direction: ltr; text-align: left;">
+        </div>
+        <sc-if value="{{hasE164}}" hint-placeholder-val="{{false}}"><span style="font-size: 12px; color: #1C5953;">سيُحفظ بالصيغة الدولية: <bdi dir="ltr">{{e164}}</bdi></span></sc-if>
+        <sc-if value="{{hasErr}}" hint-placeholder-val="{{false}}"><span role="alert" style="font-size: 13px; color: #9A3B1F;">{{err}}</span></sc-if>
+        <div class="aud" role="group" aria-label="من يراه"><span>يراه:</span><sc-for list="{{aud2}}" as="o" hint-placeholder-count="3"><button type="button" onClick="{{o.pick}}" aria-pressed="{{o.on}}" style="{{o.style}}">{{o.label}}</button></sc-for></div>
+      </section>
+    </sc-if>
+
+    <sc-if value="{{pSpouse}}" hint-placeholder-val="{{false}}">
+      <section class="card" style="padding: 16px; display: flex; flex-direction: column; gap: 10px;">
+        <label for="sp" style="font-size: 16px; font-weight: 700;">هل أنت متزوج؟ اكتب اسم زوجتك</label>
+        <p style="margin: 0; font-size: 13px; color: #5C6661; line-height: 1.6;">تظهر صلة أهلها بك في شجرتك، ويُحفظ تاريخ الزواج إن شئت.</p>
+        <input id="sp" class="inp" type="text" value="{{sp}}" onChange="{{onSp}}" placeholder="الاسم الثلاثي">
+      </section>
+    </sc-if>
+
+    <sc-if value="{{pMilk}}" hint-placeholder-val="{{false}}">
+      <section class="card" style="padding: 16px; display: flex; flex-direction: column; gap: 10px;">
+        <b style="font-size: 16px;">هل لك إخوة من الرضاع؟</b>
+        <p style="margin: 0; font-size: 13px; color: #5C6661; line-height: 1.6;">تظهر صلتهم في شجرتك كما يظهر إخوتك من النسب.</p>
+        <div style="display: flex; gap: 8px;">
+          <button class="btn" type="button" onClick="{{milkYes}}" aria-pressed="{{milkYesOn}}" style="{{milkYesStyle}}">نعم</button>
+          <button class="btn" type="button" onClick="{{milkNo}}" aria-pressed="{{milkNoOn}}" style="{{milkNoStyle}}">لا</button>
+        </div>
+        <sc-if value="{{milkIsYes}}" hint-placeholder-val="{{false}}"><span style="font-size: 13px; color: #1C5953; line-height: 1.6;">ستضيفهم من الشجرة بعد قليل. ولا يُحتسب الرضاع إلا بعد تأكيد صاحبته.</span></sc-if>
+      </section>
+    </sc-if>
+
+    <sc-if value="{{pApp}}" hint-placeholder-val="{{false}}">
+      <section class="card" style="padding: 16px; display: flex; flex-direction: column; gap: 10px;">
+        <b style="font-size: 16px;">لتصلك التنبيهات على الآيفون</b>
+        <p style="margin: 0; font-size: 13px; color: #5C6661; line-height: 1.7;">افتح الرابط في سفاري، ثم اضغط زر المشاركة، ثم «إضافة إلى الشاشة الرئيسية»، ثم افتح قُربى من أيقونته وفعّل التنبيهات. على أندرويد يكفي «تفعيل التنبيهات».</p>
+        <p style="margin: 0; font-size: 13px; color: #5C6661; line-height: 1.7;">إن لم تفعل، تجد كل شيء في صندوق التنبيهات داخل قُربى.</p>
+      </section>
+    </sc-if>
+
+    <button class="btn" type="button" onClick="{{next}}" style="background: #1C5953; color: #fff;">{{nextLabel}}</button>
+    <button class="ghost" type="button" onClick="{{skip}}">تخطَّ</button>
+  </sc-if>
+
+  <sc-if value="{{atFirst}}" hint-placeholder-val="{{false}}">
+    <section class="card" style="padding: 16px; display: flex; flex-direction: column; gap: 4px;">
+      <b style="font-size: 17px;">خطوتك الأولى</b>
+      <p style="margin: 0 0 6px; font-size: 13px; color: #5C6661; line-height: 1.6;">هؤلاء من أهلك في الشجرة ولم ينضموا بعد. دعوتك تصلهم باسمك.</p>
+      <sc-for list="{{rels}}" as="r" hint-placeholder-count="3">
+        <div class="rel">
+          <dc-import name="Avatar" kind="{{r.kind}}" size="40" hint-size="40px,40px"></dc-import>
+          <div style="flex: 1;"><div style="font-size: 15px; font-weight: 600;">{{r.name}}</div><div style="font-size: 12px; color: #5C6661;">{{r.rel}}</div></div>
+          <a href="{{r.url}}" target="_blank" rel="noopener" aria-label="{{r.aria}}" style="min-height: 40px; padding: 0 14px; border-radius: 12px; background: #E1ECE8; color: #1C5953; font-size: 14px; font-weight: 600; text-decoration: none; display: flex; align-items: center;">ادعُه</a>
+        </div>
+      </sc-for>
+    </section>
+    <a class="btn" href="Circle.dc.html" style="background: #1C5953; color: #fff;">ادخل إلى قُربى</a>
+    <a class="btn" href="Grow.dc.html" style="background: #E1ECE8; color: #1C5953;">أفكار لتنمو شجرتك</a>
+    <button class="ghost" type="button" onClick="{{reset}}">ابدأ من جديد</button>
+  </sc-if>
+
+  <p style="margin: auto 0 0; font-size: 11px; line-height: 1.7; color: #5C6661; text-align: center;">تصوّر تفاعلي: لا يُحفظ شيء ولا يُرسل شيء إلا بضغطك في واتساب.</p>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":1000}}'>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":1100}}'>
 class Component extends DCLogic {
-  constructor(p) { super(p); this.state = { stage: 'verify', sent: false, result: null, ph: '', cd: '', fx: '', err: '' }; }
+  constructor(p) { super(p); this.state = this.fresh(); }
+  fresh() { return { stage: 'welcome', fa: '', tries: 0, err: '', p: 0, city: '', a1: 'verified', cc: '+966', ph: '', a2: 'verified', sp: '', milk: '' }; }
   renderVals() {
     const s = this.state;
-    const idx = s.stage === 'verify' ? 0 : s.result ? 2 : 1;
-    const R = {
-      yes: ['أُرسل طلب الربط', 'سيعتمده عمك خالد، وبعدها يظهر حسابك في الشجرة وتصلك أخبار قرابتك.', '#E1ECE8'],
-      fix: ['وصل تصحيحك', 'سيراجعه عمك خالد، وتصلك رسالة عند تعديل السجل.', '#E1ECE8'],
-      no: ['شكراً لك', 'أُبلغ عمك خالد بلطف أن الدعوة وصلت لغير صاحبها، ولن تُحفظ بياناتك.', '#F4EBD8']
-    };
-    const r = s.result ? R[s.result] : null;
+    const ar = n => String(n).replace(/[0-9]/g, d => '٠١٢٣٤٥٦٧٨٩'[d]);
+    const norm = v => String(v).replace(/[ً-ْـ]/g, '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').trim();
     const en = v => String(v).replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/\D/g, '');
+    const idx = { welcome: 0, verify: 1, locked: 1, no: 1, ok: 2, profile: 2, first: 3 }[s.stage];
+    const AUD = [['verified', 'أقاربي الموثقون'], ['close', 'المقرّبون'], ['self', 'أنا فقط']];
+    const audList = (cur, key) => AUD.map(([v, label]) => ({ label, on: String(v === cur), style: v === cur ? 'background:#1C5953;color:#fff;border:1px solid #1C5953;' : 'background:#fff;color:#1E2622;border:1px solid #E4DACA;', pick: () => this.setState({ [key]: v }) }));
+    const P = ['city', 'phone', 'spouse', 'milk', 'app'];
+    const digits = en(s.ph).replace(/^0+/, '');
+    const phoneOk = !digits || (digits.length >= 7 && digits.length <= 12);
+    const advance = () => this.setState(s.p + 1 < P.length ? { p: s.p + 1, err: '' } : { stage: 'first', err: '' });
+    const CC = [['+966', 'SA +966'], ['+971', 'AE +971'], ['+965', 'KW +965'], ['+973', 'BH +973'], ['+974', 'QA +974'], ['+968', 'OM +968'], ['+962', 'JO +962'], ['+20', 'EG +20']];
+    const pill = on => on ? 'flex:1;background:#1C5953;color:#fff;' : 'flex:1;background:#FFFCF6;color:#1E2622;border:1.5px solid #E4DACA;';
+    const REL = [
+      ['ماجد بن خالد', 'أخوك', 'youth', 'ماجد', 'أخوك'],
+      ['نورة بنت خالد', 'أختك', 'woman', 'نورة', 'أخوك'],
+      ['ناصر بن محمد', 'عمك', 'elder', 'عمي ناصر', 'ابن أخيك']
+    ];
     return {
-      steps: ['التحقق من الجوال', 'مراجعة السجل', 'الربط'].map((label, i) => ({ label, n: String(i + 1).replace(/[0-9]/g, d => '٠١٢٣٤٥٦٧٨٩'[d]), dot: 'width:28px;height:28px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:13px;' + (i <= idx ? 'background:#1C5953;color:#fff;' : 'background:#EDE5D6;color:#5C6661;') })),
-      atVerify: s.stage === 'verify', codeSent: s.sent,
-      verifyLabel: s.sent ? 'تحقّق' : 'أرسل رمز التحقق',
-      verify: () => {
-        if (!s.sent) return this.setState(/^05\d{8}$/.test(en(s.ph)) ? { sent: true, err: '' } : { err: 'اكتب رقم جوال سعودياً من ١٠ أرقام يبدأ بـ ٠٥' });
-        this.setState(/^\d{4}$/.test(en(s.cd)) ? { stage: 'choose', err: '' } : { err: 'الرمز ٤ أرقام' });
+      steps: ['الترحيب', 'التحقق', 'بياناتك', 'البداية'].map((label, i) => ({ label, n: ar(i + 1), dot: 'width:28px;height:28px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:13px;' + (i <= idx ? 'background:#1C5953;color:#fff;' : 'background:#EDE5D6;color:#5C6661;') })),
+      atWelcome: s.stage === 'welcome', atVerify: s.stage === 'verify', atLocked: s.stage === 'locked', atNo: s.stage === 'no', atOk: s.stage === 'ok', atProfile: s.stage === 'profile', atFirst: s.stage === 'first',
+      start: () => this.setState({ stage: 'verify' }),
+      fa: s.fa, onFa: e => this.setState({ fa: e.target.value, err: '' }),
+      err: s.err, hasErr: !!s.err,
+      check: () => {
+        const v = norm(s.fa);
+        if (!v) return this.setState({ err: 'اكتب اسم والدك أولاً' });
+        if (v === 'خالد' || v.indexOf('خالد ') === 0) return this.setState({ stage: 'ok', err: '' });
+        const t = s.tries + 1;
+        if (t >= 3) return this.setState({ stage: 'locked', tries: t, err: '' });
+        this.setState({ tries: t, err: 'الاسم لا يطابق ما في الشجرة. بقيت ' + ar(3 - t) + (3 - t === 1 ? ' محاولة.' : ' محاولتان.') });
       },
-      ph: s.ph, cd: s.cd, fx: s.fx, err: s.err, hasErr: !!s.err,
-      onPh: e => this.setState({ ph: e.target.value, err: '' }), onCd: e => this.setState({ cd: e.target.value, err: '' }), onFx: e => this.setState({ fx: e.target.value, err: '' }),
-      atChoose: s.stage === 'choose' && !s.result,
-      atFix: s.stage === 'fix' && !s.result,
-      pickYes: () => this.setState({ result: 'yes' }),
-      pickFix: () => this.setState({ stage: 'fix' }),
-      pickNo: () => this.setState({ result: 'no' }),
-      sendFix: () => this.setState(s.fx.trim().length >= 5 ? { result: 'fix', err: '' } : { err: 'اكتب ما يحتاج تصحيحاً أولاً' }),
-      hasResult: !!r,
-      resultTitle: r ? r[0] : '', resultBody: r ? r[1] : '',
-      resultStyle: 'border-radius:18px;padding:16px;display:flex;flex-direction:column;gap:10px;background:' + (r ? r[2] : '#fff'),
-      reset: () => this.setState({ stage: 'verify', sent: false, result: null, ph: '', cd: '', fx: '', err: '' })
+      notMe: () => this.setState({ stage: 'no' }),
+      askUrl: 'https://wa.me/?text=' + encodeURIComponent('السلام عليكم يا عبدالرحمن، وصلتني دعوة قُربى لكن اسم والدي لم يتطابق مع السجل. أرجو مراجعة بياناتي. أحمد'),
+      toProfile: () => this.setState({ stage: 'profile', p: 0 }),
+      toFirst: () => this.setState({ stage: 'first' }),
+      pCount: 'سؤال ' + ar(s.p + 1) + ' من ' + ar(P.length) + ' · كلها اختيارية',
+      pCity: P[s.p] === 'city', pPhone: P[s.p] === 'phone', pSpouse: P[s.p] === 'spouse', pMilk: P[s.p] === 'milk', pApp: P[s.p] === 'app',
+      city: s.city, onCity: e => this.setState({ city: e.target.value }),
+      aud1: audList(s.a1, 'a1'), aud2: audList(s.a2, 'a2'),
+      ccs: CC.map(([v, label]) => ({ v, label, sel: v === s.cc })), onCc: e => this.setState({ cc: e.target.value, err: '' }),
+      ph: s.ph, onPh: e => this.setState({ ph: e.target.value, err: '' }),
+      hasE164: !!digits && phoneOk, e164: s.cc + ' ' + digits,
+      sp: s.sp, onSp: e => this.setState({ sp: e.target.value }),
+      milkYes: () => this.setState({ milk: 'yes' }), milkNo: () => this.setState({ milk: 'no' }),
+      milkYesOn: String(s.milk === 'yes'), milkNoOn: String(s.milk === 'no'), milkIsYes: s.milk === 'yes',
+      milkYesStyle: pill(s.milk === 'yes'), milkNoStyle: pill(s.milk === 'no'),
+      nextLabel: s.p + 1 < P.length ? 'التالي' : 'تم',
+      next: () => {
+        if (P[s.p] === 'phone' && !phoneOk) return this.setState({ err: 'الرقم غير مكتمل. اكتبه دون رمز الدولة، أو تخطَّ هذه الخطوة.' });
+        advance();
+      },
+      skip: () => { if (P[s.p] === 'phone') this.setState({ ph: '' }); advance(); },
+      rels: REL.map(([name, rel, kind, call, me]) => ({
+        name, rel, kind, aria: 'ادعُ ' + name,
+        url: 'https://wa.me/?text=' + encodeURIComponent('السلام عليكم يا ' + call + '، انضممت إلى «قُربى» تطبيق عائلتنا، تصلنا فيه أخبار الأهل ومناسباتهم. انضم معنا. ' + me + ' أحمد')
+      })),
+      reset: () => this.setState(this.fresh())
     };
   }
 }

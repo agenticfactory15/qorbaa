@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>قُربى – نمِّ شجرتك</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&amp;family=Reem+Kufi:wght@500;700&amp;display=swap">
+<style>
+body{margin:0;background:#EFE8DB}
+a{color:#1C5953}a:hover{color:#123E3A}
+.card{background:#FFFCF6;border:1px solid #E8DFD0;border-radius:18px}
+.act{display:inline-flex;align-items:center;justify-content:center;min-height:42px;padding:0 16px;border-radius:12px;font:inherit;font-size:14px;font-weight:600;text-decoration:none;cursor:pointer;border:0;background:#1C5953;color:#fff}
+.sm{min-height:40px;padding:0 10px;border-radius:12px;font:inherit;font-size:13px;font-weight:600;cursor:pointer;flex:1}
+.tag{display:inline-block;padding:2px 10px;border-radius:999px;background:#F4EBD8;color:#7A5A1E;font-size:12px;font-weight:600}
+.where{font-size:11px;color:#5C6661}
+.dis{min-height:36px;border:0;background:transparent;color:#5C6661;font:inherit;font-size:12px;cursor:pointer;padding:0}
+</style>
+</helmet>
+<div style="width: 390px; height: 2740px; position: relative; overflow: hidden; direction: rtl; font-family: 'IBM Plex Sans Arabic', sans-serif; background: #F7F2E9; color: #1E2622; box-sizing: border-box; padding: 18px 16px 24px; display: flex; flex-direction: column; gap: 12px;">
+
+  <div style="display: flex; align-items: center; gap: 8px;">
+    <a href="Tree.dc.html" aria-label="رجوع" style="width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; color: #1E2622;"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"></path></svg></a>
+    <h1 style="margin: 0; font-size: 20px; font-weight: 700;">نمِّ شجرتك</h1>
+  </div>
+  <p style="margin: 0; font-size: 14px; color: #5C6661; line-height: 1.7;">ما الذي ينقص فرعك؟ هذه اقتراحات من شجرتك. يظهر واحد منها كل يوم في الرئيسية، وكلها هنا متى شئت.</p>
+
+  <section class="card" style="padding: 14px; display: flex; flex-direction: column; gap: 10px; border-color: #C9DAD4;">
+    <span class="tag" style="align-self: flex-start; background: #E1ECE8; color: #1C5953;">ينتظر تأكيدك</span>
+    <div style="display: flex; gap: 10px; align-items: center;">
+      <dc-import name="Avatar" kind="youth" size="44" hint-size="44px,44px"></dc-import>
+      <span style="font-size: 14px; line-height: 1.7;"><b>فيصل بن ناصر بن محمد</b> انضم من دعوة عامة، ويقول إنه ابن عمك ناصر. هل تعرفه؟</span>
+    </div>
+    <sc-if value="{{cOpen}}" hint-placeholder-val="{{true}}">
+      <div style="display: flex; gap: 6px;">
+        <button class="sm" type="button" onClick="{{cYes}}" style="background: #1C5953; color: #fff; border: 0;">نعم، أعرفه</button>
+        <button class="sm" type="button" onClick="{{cDk}}" style="background: #FFFCF6; color: #1E2622; border: 1.5px solid #E4DACA;">لا أعرفه</button>
+        <button class="sm" type="button" onClick="{{cNo}}" style="background: #FFFCF6; color: #9A3B1F; border: 1.5px solid #E4DACA;">ليس هو</button>
+      </div>
+    </sc-if>
+    <sc-if value="{{cDone}}" hint-placeholder-val="{{false}}"><span role="status" style="font-size: 13px; color: #1C5953; line-height: 1.6;">{{cMsg}}</span></sc-if>
+  </section>
+
+  <sc-for list="{{ideas}}" as="c" hint-placeholder-count="9">
+    <sc-if value="{{c.shown}}" hint-placeholder-val="{{true}}">
+      <section class="card" style="padding: 14px; display: flex; flex-direction: column; gap: 8px;">
+        <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px;"><span class="tag">{{c.tag}}</span><span class="where">{{c.where}}</span></div>
+        <b style="font-size: 15px; line-height: 1.6;">{{c.title}}</b>
+        <span style="font-size: 13px; color: #5C6661; line-height: 1.7;">{{c.sub}}</span>
+        <sc-if value="{{c.isLink}}" hint-placeholder-val="{{true}}">
+          <a class="act" href="{{c.href}}" style="align-self: flex-start;">{{c.a}}</a>
+        </sc-if>
+        <sc-if value="{{c.isWa}}" hint-placeholder-val="{{false}}">
+          <a class="act" href="{{c.href}}" target="_blank" rel="noopener" style="align-self: flex-start;">{{c.a}}</a>
+        </sc-if>
+        <sc-if value="{{c.isQuick}}" hint-placeholder-val="{{false}}">
+          <sc-if value="{{c.open}}" hint-placeholder-val="{{true}}">
+            <div style="display: flex; gap: 6px;">
+              <sc-for list="{{c.opts}}" as="o" hint-placeholder-count="3">
+                <button class="sm" type="button" onClick="{{o.pick}}" style="background: #FFFCF6; color: #1E2622; border: 1.5px solid #E4DACA;">{{o.label}}</button>
+              </sc-for>
+            </div>
+          </sc-if>
+          <sc-if value="{{c.hasRes}}" hint-placeholder-val="{{false}}"><span role="status" style="font-size: 13px; color: #1C5953; line-height: 1.6;">{{c.res}}</span></sc-if>
+        </sc-if>
+        <sc-if value="{{c.hasNote}}" hint-placeholder-val="{{false}}"><span style="font-size: 11px; color: #5C6661; line-height: 1.6;">{{c.note}}</span></sc-if>
+        <button class="dis" type="button" onClick="{{c.hide}}" style="align-self: flex-start;">لا تقترح هذا مجدداً</button>
+      </section>
+    </sc-if>
+    <sc-if value="{{c.hidden}}" hint-placeholder-val="{{false}}">
+      <div style="display: flex; justify-content: space-between; align-items: center; padding: 6px 14px; border-radius: 12px; background: #EDE5D6; font-size: 13px; color: #5C6661;">
+        <span>أُخفي اقتراح «{{c.tag}}» نهائياً</span>
+        <button class="dis" type="button" onClick="{{c.unhide}}" style="color: #1C5953; font-weight: 600;">تراجع</button>
+      </div>
+    </sc-if>
+  </sc-for>
+
+  <section class="card" style="padding: 14px; display: flex; flex-direction: column; gap: 6px;">
+    <span class="tag" style="align-self: flex-start;">جديد شجرتك</span>
+    <span class="where">مرة في الأسبوع ضمن التذكير الأسبوعي · أرقام توضيحية</span>
+    <span style="font-size: 14px; line-height: 1.9;">هذا الأسبوع: انضم <b>٣</b> من أقاربك، وأُضيف <b>٧</b> أسماء في فرعك، وينتظر تأكيدك طلب واحد.</span>
+  </section>
+
+  <section style="border-radius: 18px; padding: 14px; background: #E1ECE8; display: flex; flex-direction: column; gap: 6px; font-size: 13px; line-height: 1.7;">
+    <b style="font-size: 14px;">كيف نقترح عليك</b>
+    <span>اقتراح واحد في اليوم على الأكثر في الرئيسية، نختار فيه الأقرب إليك والأنفع للشجرة.</span>
+    <span>لا نقاط ولا نسب إنجاز ولا ترتيب بين الناس، ولا لوم إن لم تفعل.</span>
+    <span>بعد كل خطوة نقترح التالية: تضيف قريباً فنقترح دعوته، وينضم أحد بدعوتك فنخبرك.</span>
+  </section>
+
+  <p style="margin: auto 0 0; font-size: 11px; line-height: 1.7; color: #5C6661; text-align: center;">تصوّر تفاعلي: الأسماء والأرقام توضيحية، ولا يُحفظ شيء.</p>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":2740}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { hidden: {}, res: {}, conf: '' }; }
+  renderVals() {
+    const s = this.state;
+    const wa = t => 'https://wa.me/?text=' + encodeURIComponent(t);
+    const I = [
+      { id: 'inv', tag: 'ادعُ', where: 'من شجرتك', title: 'ابن عمك أحمد بن خالد في الشجرة ولم ينضم بعد', sub: 'دعوة باسمك تصله في واتساب، ويتحقق باسم والده في أقل من دقيقة.', kind: 'link', a: 'ادعُه', href: 'InviteSend.dc.html' },
+      { id: 'add', tag: 'أكمل الفرع', where: 'فراغ في الشجرة', title: 'لعمّك ناصر بن محمد أبناء لم يُسجَّلوا بعد. هل تعرفهم؟', sub: 'أضف من تعرف، ويؤكده أقرب أقاربه قبل اعتماده.', kind: 'link', a: 'أضفهم', href: 'AddPerson.dc.html' },
+      { id: 'elder', tag: 'اسأل الكبار', where: 'كبار العائلة يعرفون ما لا نعرفه', title: 'عمّ أبيك عبدالعزيز بن عبدالرحمن يذكر إخوته وأبناءهم', sub: 'أرسل له سؤالاً قصيراً في واتساب، ثم أضف ما يذكره بنفسك أو يضيفه أحد أبنائه.', kind: 'wa', a: 'أرسل له السؤال', href: wa('السلام عليكم يا عم عبدالعزيز، حفظك الله. نجمع شجرة العائلة في قُربى، فهل تذكر لنا أسماء إخوتك وأخواتك وأبنائهم؟ جزاك الله خيراً. عبدالرحمن بن عبدالله') },
+      { id: 'alive', tag: 'حيّ أم متوفى؟', where: 'معلومة ناقصة', title: 'هل ما زال سليمان بن عبدالرحمن حيّاً؟', sub: 'وُلد نحو ١٣٤٥هـ، ولم يُسجَّل في الشجرة إن كان قد توفي.', kind: 'quick', opts: [['حيّ', 'شكراً. يُعرض على اثنين من أقاربه المقرّبين للتأكيد قبل اعتماده.'], ['متوفى، رحمه الله', 'رحمه الله. يُعرض على اثنين من أقاربه المقرّبين للتأكيد، ثم تُفتح له صفحة وفاء.'], ['لا أعرف', 'لا بأس. سنسأل من هو أقرب إليه.']] },
+      { id: 'wafa', tag: 'وفاء', where: 'محاسن موتاكم', title: 'اذكر شيئاً من محاسن جدك محمد رحمه الله', sub: 'يقرؤه أحفاده الذين لم يدركوه، ويُنسب إليك.', kind: 'link', a: 'اكتب ما تذكره', href: 'Wafa.dc.html' },
+      { id: 'city', tag: 'المدينة', where: 'ليجده أقاربه حين يسافرون', title: 'أين يسكن ابن عمك تركي بن ناصر؟', sub: 'اسأله، فيضيفها بنفسه وتظهر لأقاربه حسب إعداده.', kind: 'wa', a: 'اسأله في واتساب', href: wa('السلام عليكم يا تركي، كيف حالك؟ نحدّث شجرة العائلة في قُربى، ويسعدنا أن تضيف مدينتك ليجدك الأهل حين يمرون بها.') },
+      { id: 'milk', tag: 'الرضاع والأصهار', where: 'يُسأل مرة واحدة', title: 'هل لك إخوة من الرضاع؟ وهل أضفت زوجتك؟', sub: 'تظهر صلتهم في شجرتك. ولا يُحتسب الرضاع إلا بعد تأكيد صاحبته.', kind: 'link', a: 'أضفهم', href: 'AddPerson.dc.html' },
+      { id: 'baby', tag: 'مولود', where: 'بعد خبر في الرئيسية', title: 'رُزق أخوك سعد بمولودة، بارك الله له فيها', sub: 'أضفها إلى الشجرة بعد إذن والدها.', kind: 'link', a: 'أضفها', href: 'AddPerson.dc.html' },
+      { id: 'group', tag: 'قروب العائلة', where: 'ينمو بها الفرع كله', title: 'شارك شجرة العائلة في قروب واتساب', sub: 'يجد كل قريب اسمه، ويكمل فرعه، ويدعو من يعرف.', kind: 'wa', a: 'شاركها في واتساب', href: wa('شجرة آل الدخيل في «قُربى» فيها ٢٣٤ اسماً حتى الآن. ابحث عن اسمك وأكمل فرعك، وادعُ من تعرف من أهلنا.'), note: 'العدد في النص توضيحي. في التطبيق الفعلي يُلحق رابط العائلة بالرسالة.' }
+    ];
+    const C = { yes: 'شكراً. يكفي تأكيد قريب آخر ليُعتمد فيصل في شجرتكم.', dk: 'لا بأس، سنسأل غيرك. «لا أعرفه» لا يُحتسب ضده.', no: 'شكراً. أوقفنا الطلب ليراجعه مشرف قُربى، ولن يعرف فيصل من أجاب.' };
+    return {
+      cOpen: !s.conf, cDone: !!s.conf, cMsg: s.conf ? C[s.conf] : '',
+      cYes: () => this.setState({ conf: 'yes' }), cDk: () => this.setState({ conf: 'dk' }), cNo: () => this.setState({ conf: 'no' }),
+      ideas: I.map(c => {
+        const hid = !!s.hidden[c.id], r = s.res[c.id];
+        return {
+          tag: c.tag, where: c.where, title: c.title, sub: c.sub, a: c.a || '', href: c.href || '#',
+          shown: !hid, hidden: hid,
+          isLink: c.kind === 'link', isWa: c.kind === 'wa', isQuick: c.kind === 'quick',
+          open: !r, hasRes: !!r, res: r || '',
+          opts: (c.opts || []).map(([label, msg]) => ({ label, pick: () => this.setState({ res: Object.assign({}, s.res, { [c.id]: msg }) }) })),
+          hasNote: !!c.note, note: c.note || '',
+          hide: () => this.setState({ hidden: Object.assign({}, s.hidden, { [c.id]: true }) }),
+          unhide: () => this.setState({ hidden: Object.assign({}, s.hidden, { [c.id]: false }) })
+        };
+      })
+    };
+  }
+}
+</script>
+</body>
+</html>

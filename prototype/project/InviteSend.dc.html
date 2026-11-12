@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>قُربى – ادعُ قريبك</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&amp;family=Reem+Kufi:wght@500;700&amp;display=swap">
+<style>
+body{margin:0;background:#EFE8DB}
+a{color:#1C5953}a:hover{color:#123E3A}
+.card{background:#FFFCF6;border:1px solid #E8DFD0;border-radius:18px}
+.btn{display:flex;align-items:center;justify-content:center;gap:8px;min-height:50px;padding:0 16px;border-radius:14px;font:inherit;font-size:15px;font-weight:600;text-decoration:none;cursor:pointer;border:0}
+.btn[aria-disabled="true"]{opacity:.45;cursor:not-allowed}
+.chip{min-height:38px;padding:0 14px;border-radius:999px;font:inherit;font-size:13px;cursor:pointer}
+.tl{display:flex;gap:10px;align-items:flex-start;font-size:13px;line-height:1.6}
+.tl b{flex-shrink:0;width:24px;height:24px;border-radius:50%;background:#E1ECE8;color:#1C5953;display:flex;align-items:center;justify-content:center;font-size:12px}
+</style>
+</helmet>
+<div style="width: 390px; height: 1260px; position: relative; overflow: hidden; direction: rtl; font-family: 'IBM Plex Sans Arabic', sans-serif; background: #F7F2E9; color: #1E2622; box-sizing: border-box; padding: 18px 18px 24px; display: flex; flex-direction: column; gap: 14px;">
+
+  <div style="display: flex; align-items: center; gap: 8px;">
+    <a href="Tree.dc.html" aria-label="رجوع" style="width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; color: #1E2622;"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"></path></svg></a>
+    <h1 style="margin: 0; font-size: 19px; font-weight: 700;">ادعُ قريبك إلى قُربى</h1>
+  </div>
+
+  <section class="card" style="padding: 12px 14px; display: flex; gap: 12px; align-items: center;">
+    <dc-import name="Avatar" kind="shemagh" size="48" hint-size="48px,48px"></dc-import>
+    <div style="flex: 1;">
+      <div style="font-size: 16px; font-weight: 700;">أحمد بن خالد بن محمد الدخيل</div>
+      <div style="font-size: 12px; color: #5C6661;">ابن عمك · في الشجرة ولم ينضم بعد</div>
+    </div>
+  </section>
+
+  <div>
+    <div style="font-size: 14px; font-weight: 700; margin-bottom: 8px;">اختر أسلوب الرسالة</div>
+    <div style="display: flex; flex-wrap: wrap; gap: 8px;">
+      <sc-for list="{{tones}}" as="t" hint-placeholder-count="3">
+        <button class="chip" type="button" onClick="{{t.pick}}" aria-pressed="{{t.on}}" style="{{t.style}}">{{t.label}}</button>
+      </sc-for>
+    </div>
+  </div>
+
+  <div style="display: flex; flex-direction: column; gap: 6px;">
+    <label for="msg" style="font-size: 14px; font-weight: 700;">نص الرسالة (عدّله كما تحب)</label>
+    <textarea id="msg" rows="7" value="{{msg}}" onChange="{{onMsg}}" style="font: inherit; font-size: 14px; line-height: 1.7; padding: 10px 12px; border-radius: 12px; border: 1.5px solid #C9DAD4; background: #fff; resize: none;"></textarea>
+  </div>
+
+  <section style="background: #E6DDCB; border-radius: 18px; padding: 12px;">
+    <div style="font-size: 12px; color: #5C6661; margin-bottom: 8px;">هكذا تصل في واتساب</div>
+    <div style="background: #DCF2D0; border-radius: 12px 12px 4px 12px; padding: 10px 12px; font-size: 14px; line-height: 1.7; white-space: pre-line;">{{msg}}</div>
+    <div style="margin-top: 8px; display: flex; gap: 8px; align-items: center; background: #FFFCF6; border-radius: 10px; padding: 8px 10px; font-size: 12px; color: #5C6661; line-height: 1.6;">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#1C5953" stroke-width="2" aria-hidden="true" style="flex-shrink: 0;"><path d="M10 13a5 5 0 007.5.5l3-3a5 5 0 00-7-7l-1.7 1.7"></path><path d="M14 11a5 5 0 00-7.5-.5l-3 3a5 5 0 007 7l1.7-1.7"></path></svg>
+      <span>في التطبيق الفعلي يُلحق بالرسالة <b style="color: #1E2622;">رابط خاص بأحمد</b> يُستخدم مرة واحدة خلال ١٤ يوماً. في هذا النموذج لا يُنشأ رابط.</span>
+    </div>
+  </section>
+
+  <sc-if value="{{empty}}" hint-placeholder-val="{{false}}">
+    <button class="btn" type="button" onClick="{{warn}}" style="background: #1C5953; color: #fff; opacity: .6;">اكتب نص الرسالة أولاً</button>
+    <sc-if value="{{warned}}" hint-placeholder-val="{{false}}"><span role="alert" style="font-size: 13px; color: #9A3B1F;">الرسالة فارغة. اختر أسلوباً أو اكتب نصك.</span></sc-if>
+  </sc-if>
+  <sc-if value="{{hasText}}" hint-placeholder-val="{{true}}">
+    <a class="btn" href="{{waUrl}}" target="_blank" rel="noopener" style="background: #1C5953; color: #fff;">افتح واتساب واختر محادثة أحمد</a>
+  </sc-if>
+
+  <section class="card" style="padding: 14px 16px; display: flex; flex-direction: column; gap: 10px;">
+    <b style="font-size: 15px;">ماذا يحدث بعد أن يضغط أحمد الرابط؟</b>
+    <div class="tl"><b>١</b><span>يرى ترحيباً باسمك: «دعاك ابن عمك عبدالرحمن حرصاً منه على دوام الصلة»، وأهم ما يقدمه قُربى. لا يحتاج تنزيل شيء.</span></div>
+    <div class="tl"><b>٢</b><span>يرى اسمه وعائلته، ويكتب اسم والده للتحقق.</span></div>
+    <div class="tl"><b>٣</b><span>يُكمل بياناته إن شاء: المدينة والجوال وزوجته وإخوته من الرضاع، ولكل خطوة «تخطَّ».</span></div>
+    <div class="tl"><b>٤</b><span>يصلك تنبيه «انضم أحمد بدعوتك»، ويقترح عليه قُربى دعوة إخوته.</span></div>
+    <a class="btn" href="Invite.dc.html" style="background: #E1ECE8; color: #1C5953; min-height: 46px;">شاهد ما يراه أحمد</a>
+  </section>
+
+  <p style="margin: auto 0 0; font-size: 11px; line-height: 1.7; color: #5C6661; text-align: center;">لا يرسل قُربى شيئاً نيابة عنك: أنت تختار المحادثة وتضغط إرسال في واتساب.</p>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":1260}}'>
+class Component extends DCLogic {
+  constructor(p) {
+    super(p);
+    this.T = {
+      warm: ['ودّية', 'السلام عليكم يا أحمد،\nأدعوك إلى «قُربى»، تطبيق عائلتنا لنبقى على صلة ونعرف أخبار الأهل أولاً بأول: المناسبات والتهاني، ومن نزور، وشجرتنا من جهة الأب والأم.\nأتمنى أن أراك معنا.\nابن عمك عبدالرحمن'],
+      short: ['مختصرة', 'السلام عليكم يا أحمد، أدعوك إلى «قُربى» لنبقى على صلة بالعائلة. التسجيل دقيقة واحدة.\nعبدالرحمن'],
+      elder: ['لكبار السن', 'السلام عليكم ورحمة الله يا أحمد،\nهذا تطبيق «قُربى» لعائلتنا، تصلك فيه أخبار الأهل ومناسباتهم بلا زحام القروبات.\nاضغط الرابط، ثم اكتب اسم والدك فقط.\nابن عمك عبدالرحمن']
+    };
+    this.state = { tone: 'warm', msg: this.T.warm[1], warned: false };
+  }
+  renderVals() {
+    const s = this.state;
+    const txt = s.msg.trim();
+    return {
+      tones: Object.keys(this.T).map(k => ({
+        label: this.T[k][0], on: String(s.tone === k),
+        style: s.tone === k ? 'background:#1C5953;color:#fff;border:1.5px solid #1C5953;' : 'background:#FFFCF6;color:#1E2622;border:1.5px solid #E4DACA;',
+        pick: () => this.setState({ tone: k, msg: this.T[k][1] })
+      })),
+      msg: s.msg,
+      onMsg: e => this.setState({ msg: e.target.value, warned: false }),
+      warn: () => this.setState({ warned: true }), warned: s.warned && !txt,
+      empty: !txt, hasText: !!txt,
+      waUrl: 'https://wa.me/?text=' + encodeURIComponent(txt)
+    };
+  }
+}
+</script>
+</body>
+</html>

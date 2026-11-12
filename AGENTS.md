@@ -8,7 +8,7 @@ These rules bind **every** AI agent (Claude, Codex, Copilot, or any other) and e
 2. `docs/product/SPEC.md`: product specification and requirement IDs.
 3. `docs/ux/UX-SPEC.md`: screens, navigation, visual language, interaction and copy rules.
 4. `docs/architecture/`: requirements evaluation, solution architecture, data model, ADRs, validation plan (spikes).
-5. `prototype/project/`: the reference prototype (UX behaviour). It predates decisions D-038 to D-058; where it differs, the documents win (`docs/ux/UX-SPEC.md` §10 lists the differences).
+5. `prototype/project/`: the reference prototype (UX behaviour). It predates some of decisions D-038 to D-060; where it differs, the documents win (`docs/ux/UX-SPEC.md` §10 lists the differences).
 6. `assets/reference/SILA-original-spec-SUPERSEDED.md`: history only. **Never implement from it** without checking items 1–3.
 
 If you change product behaviour, update the relevant document **in the same change**. If the change contradicts a decision, add a new decision entry. Never edit an old one.
@@ -30,7 +30,7 @@ If you change product behaviour, update the relevant document **in the same chan
 |---|---|
 | Every visible control works or is removed. Copy never promises missing capability (no fake drag, audio or "linked" claims). | D-027, NFR-030 |
 | No gamification: no points, streaks or rankings of people, families or tribes. | D-026, D-018 |
-| Privacy settings are **the same for men and women**. Photos are never hidden or blurred. Lineage (name and chain) is visible to all verified relatives; personal data follows its owner's audience setting. Phone and city are hidden by default. Silent block for everyone. Unconfirmed or disputed relations never grant access. | D-046, D-045 |
+| Privacy settings are **the same for men and women**. Photos are never hidden or blurred. Lineage (name and chain) is visible to all verified relatives; personal data follows its owner's audience setting. Phone and city are visible to verified relatives by default and changeable (D-059). Silent block for everyone. Unconfirmed or disputed relations never grant access. | D-046, D-045 |
 | No automatic merging of person records. Every link or significant edit records who, when and why, and can be reverted without data loss. | D-042 |
 | Everyone edits; editing never grants the right to publish someone else's photos, phone or private news. Roles are data (super admin, fund treasurer, future roles), never hard-coded hierarchies. | D-043 |
 | Growth nudges (invite, add, complete, remember the deceased) never use points, scores, streaks or rankings, never blame, and respect notification limits. | D-053, D-026, D-025 |
@@ -39,7 +39,7 @@ If you change product behaviour, update the relevant document **in the same chan
 | The fund is named after a living person's triple name, never a family or tribe. | D-023 |
 | Ihsan categories exclude tuition. | D-021 |
 | Lineage: sources per link. Disputed links are shown as narrations and are never shared or auto-resolved. Generations are never skipped. | D-017, D-030 |
-| Mahram guidance is labelled «للاسترشاد» and milk kinship counts only after her confirmation. The "mahrams and women only" audience stays hidden until the owner approves the mahram definition. | D-031, D-049 |
+| Mahram guidance is labelled «للاسترشاد» and milk kinship counts only after her confirmation. The approved mahram definition is used only for women's privacy: «المحارم والنساء فقط» is offered to women and never shown to men. | D-031, D-060 |
 | Sensitive notes (health, finance) are never put into shared or exported text. | D-032 |
 | Illustrative data is labelled as such. | D-033 |
 | WhatsApp integration is `wa.me` links only. The shared text equals the preview. No placeholders in shared text. | D-009, UX-SPEC §4 |
@@ -70,14 +70,14 @@ The prototype uses the Claude Design "Design Component" format:
 
 ```bash
 cd tests && npm install                  # once; set CHROME=/path/to/chrome if Playwright's own browser is not installed
-npm test                                 # logic + links + layout + 30 user journeys (required for every PR)
+npm test                                 # logic + links + layout + 45 user journeys (required for every PR)
 npm run test:full                        # adds click-every-control and accessibility (required before release)
 npm run viewer                           # rebuild prototype/viewer.html after any prototype change
 ```
 
 | Suite | Pass criterion |
 |---|---|
-| `test:logic` | 27/27 files pass (every handler pressed two levels deep) |
+| `test:logic` | 30/30 files pass (every handler pressed two levels deep) |
 | `test:links` | 0 broken links, 0 dead buttons, 0 unlisted screens |
 | `test:layout` | "no overflow" |
 | `test:journeys` | All journeys pass, 0 page errors |

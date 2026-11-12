@@ -145,7 +145,7 @@ When an ADR is accepted, record it as a decision in `docs/product/DECISIONS.md`.
 **Consequences:** Only works at hosted gatherings. That is exactly the stated use case (D-020).
 
 ## ADR-0010 — Mahram guidance from a versioned, approved rule table
-**Status:** Accepted as a mechanism; the table itself awaits the owner's approval (D-049)
+**Status:** Accepted; the table is approved by the owner and used for women's privacy only (D-060)
 
 **Decision:**
 - Rules are data (`rule_id`, `basis`, `path pattern`, `conditions`, `output`) with a version and the approver's name.
@@ -153,7 +153,7 @@ When an ADR is accepted, record it as a decision in `docs/product/DECISIONS.md`.
 - Results are stored only with the woman's consent and recomputed when the rules or the graph change.
 
 **Consequences:**
-- The owner's approval of the definition (`DATA-MODEL.md` §3.4) is a release gate for the "mahrams and women only" audience and FR-072.
+- The approved definition (`DATA-MODEL.md` §3.4) feeds the women-only "mahrams and women only" audience and FR-072.
 - An audit trail links each entry to its rule version.
 
 ## ADR-0011 — Envelope encryption for the most sensitive fields

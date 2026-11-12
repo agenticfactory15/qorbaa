@@ -10,7 +10,7 @@ The test commands are listed in `AGENTS.md` §5. This file explains what each su
 | Links | `audit.py` | No broken links, dead buttons or unlisted screens. | Static analysis. Flags "unreachable" for screens reached only via data links (Reconnect). |
 | Layout | `overflow.js` | Content fits each screen's fixed height (no clipped bottom). | Checks the initial state only. |
 | Clicks | `clicktest.js` | Real Playwright clicks on every link, button and input. Second-level controls revealed by a click are clicked too. | Uses the simplified renderer `runtime_live.js`. |
-| Journeys | `scenarios.js` | 30 end-to-end user journeys: typing, clicking, checking what the user sees, and checking links. | Simplified renderer. |
+| Journeys | `scenarios.js` | 45 end-to-end user journeys: typing, clicking, checking what the user sees, and checking links. | Simplified renderer. |
 | Accessibility | `a11y.js` | axe-core 4.10.2, WCAG 2.1 A/AA. Touch targets under 24 px. Text under 12 px. | Automated checks only; no screen-reader session. |
 | Real runtime | `realtest.js` | Boot, layout, clicks and journeys on the **actual Design runtime** (`dc-runtime.js`) with real fonts. | Needs the runtime file (below). |
 
@@ -20,18 +20,18 @@ The test commands are listed in `AGENTS.md` §5. This file explains what each su
 3. Copy the fontsource folders into `<folder>/fonts/`, then serve the folder with `python3 -m http.server 8765`.
 4. Run `node realtest.js <folder> all`. You can also pass `boot`, `click` or `journeys`; after `click` you may list screen files to limit the run.
 
-## 2. Latest results (prototype v24, 2026-11-11)
+## 2. Latest results (prototype v25, 2026-11-12)
 
 | Suite | Result |
 |---|---|
-| Logic | 27/27 files |
+| Logic | 30/30 files |
 | Links | 0 broken, 0 dead, 0 unlisted |
 | Layout | No overflow |
-| Journeys, simplified renderer | 30/30, 0 page errors |
-| Journeys, real runtime | 30/30 |
-| Real runtime boot and layout | 26/26 screens. No errors, no clipping, no side overflow except decorative `aria-hidden` shapes. |
-| Real runtime clicks | 388 controls. 0 broken links, 0 errors. 4 flagged items are send buttons that are deliberately disabled while their field is empty. |
-| Accessibility | 0 axe violations on 26 screens. No interactive target under 24 px, except a hidden file input and checkboxes wrapped in their labels. |
+| Journeys, simplified renderer | 45/45, 0 page errors (15 new: invitation, visitor, growth, entry links) |
+| Journeys, real runtime | 45/45 |
+| Real runtime boot and layout | 29/29 screens, no errors, no clipping, no side overflow |
+| Real runtime clicks (changed and new screens) | 124 controls, 0 flagged |
+| Accessibility | 0 axe violations on all screens |
 
 ## 3. Not verifiable here (state this in every report)
 - Opening WhatsApp on a phone. The `wa.me` format matches WhatsApp's official documentation, but the network blocks wa.me in the test environment.
