@@ -89,6 +89,17 @@ These suites use our simplified renderer (`runtime_live.js`). The decisive check
 
 **Add a journey to `tests/scenarios.js` for every bug you fix and every flow you add.**
 
+### Production code (from phase 0)
+
+```bash
+pnpm install && pnpm test     # required for every PR touching apps/, services/, packages/, tools/
+```
+
+- **Design system only.** Every colour, font, radius and space comes from `@qurba/tokens` (generated from `design-system/tokens.json`). `apps/web/scripts/check-design-system.mjs` fails the build on a literal colour, font or radius.
+- **No fake features in the app either.** A screen shows only controls whose flow works end to end (D-027).
+- **Synthetic data only** in code, tests, fixtures and spikes (D-057).
+- `spikes/` is experiment code: never import it from `apps/`, `services/` or `packages/`.
+
 ## 6. Definition of done
 
 - [ ] Requirement IDs referenced in the PR description; docs updated in the same PR.

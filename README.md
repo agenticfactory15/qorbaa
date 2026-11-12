@@ -36,6 +36,17 @@ tools/gedcom-check/        browser-only GED file check: counts-only report and p
 assets/                    screenshots, PDF walkthrough, superseded original spec
 ```
 
+## Run the app (foundation)
+
+```bash
+pnpm install
+pnpm test            # every package: tokens (incl. contrast), calendar, Arabic text, web (incl. design-system check), API
+pnpm dev:web         # member PWA on http://localhost:5173
+pnpm dev:api         # API on http://localhost:3000/healthz
+```
+
+Layout: `apps/web` (member PWA), `services/api` (NestJS), `packages/{tokens,calendar,arabic}`, `tools/` (GED check, synthetic data), `spikes/` (proof-of-concept experiments, not production code).
+
 ## Run the prototype tests
 
 ```bash
@@ -52,6 +63,6 @@ npm run test:full                 # + click every control + accessibility
 | Product decisions and spec | v2.1 with the final decisions D-038 to D-058. MVP scope frozen. |
 | Prototype | 29 screens (v27, with the invitation, visitor and growth journeys and the new privacy screen). All tests green. Every visible control works; nothing is persisted. Predates v2.1 in a few places ([list](docs/ux/UX-SPEC.md#10-where-the-prototype-predates-the-final-decisions)). |
 | Architecture | Accepted where decided (PWA, NestJS, PostgreSQL, KSA hosting, agent-assisted ops). Kinship computation, tree renderer and login method wait for the [spikes](docs/architecture/VALIDATION-PLAN.md). |
-| Production code | Not started. Phase 0 (spikes + foundation in parallel) is next. |
+| Production code | Phase 0 started: workspace, design tokens, welcome screen, API health, CI. Spikes A and B in progress. |
 
 All names, news and figures in the prototype are illustrative.

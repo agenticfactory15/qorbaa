@@ -1,0 +1,14 @@
+{
+  "name": "@qurba/tokens",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Design tokens generated from design-system/tokens.json (D-066, D-067). Never edit dist/ by hand.",
+  "main": "src/index.ts",
+  "exports": { ".": "./src/index.ts", "./tokens.css": "./dist/tokens.css" },
+  "scripts": {
+    "build": "node scripts/build-css.mjs",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit -p ."
+  }
+}
