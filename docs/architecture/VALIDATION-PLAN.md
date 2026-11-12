@@ -96,3 +96,8 @@ For each spike: record the result file, then add a decision entry (`DECISIONS.md
 ## MVP v3.0 additional validation gates (2026-11-12)
 
 Keep spikes A (kinship), B (tree rendering) and C (iPhone PWA) and their pass/fail criteria. Add v3 test fixtures before implementation: maternal, marriage, divorce, milk and multiple-path kinship; claim of existing person without independent-tree merge; family moderator cannot silently override sensitive lineage confirmation; WhatsApp share audience and unconfirmed lineage-card exclusion; private relationship notes; consent and withdrawal for aid cases; donor anonymity from beneficiary but authorized compliance access; external licensed fund only; treasurer audit and mandatory legal controls; text occasion without RSVP/calendar; Google account recovery; notification privacy and Web Push. Record legal sign-off as a hard gate for live fund contributions and handling of unregistered persons. These supplement, not replace, the existing spikes.
+
+
+### MVP v3.0 amendment: GEDCOM import (D-077)
+
+Add automated acceptance fixtures for GEDCOM .ged import: multiple generations, Arabic/Unicode names, maternal ancestry, family/spouse links, missing references, duplicate candidates, malformed input, unsupported tags, privacy, partial-failure rollback and idempotency/re-import behavior. No GEDCOM export acceptance requirement in MVP.
