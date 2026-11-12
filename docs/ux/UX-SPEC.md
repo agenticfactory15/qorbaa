@@ -299,3 +299,20 @@ The prototype stays the UX reference for layout, tone and interaction. In the pl
 | Bottom bar | Ihsan tab | Hidden in the MVP (D-039) |
 | `Circle` | «من تصل اليوم» suggestions inside the timeline | «من أصل اليوم؟» prominent at the top (D-038) |
 | `Tree` | Zoomable tree with ± and ▲/▼ | One-person focus view on phones (D-068); reference: the trial artifact «شجرة قُربى للجوال» and `spikes/tree-render/focus/` |
+
+
+---
+
+## 11. MVP v3.0 navigation and screen delta (2026-11-12)
+
+The v2.1 navigation inventory and prototype gallery above are **historical for the v3 release** where they conflict with [the owner-approved scope](../product/MVP-V3-SCOPE.md). Implement only functional controls for included features (D-027).
+
+- Home: family news text feed, comments/reactions, WhatsApp share, audience picker. Remove 'من أصل اليوم؟' and contact logging/brief/reminder controls.
+- Primary navigation: home, tree, publish, Ihsan (only after licensing gate). Remove calendar tab; do not expose Ihsan financial actions until compliance clearance. Family/tribe and elder/deceased pages via contextual navigation.
+- Events: dated/location post, no RSVP, invitation or separate calendar screens.
+- Onboarding: Google login, WhatsApp invite with father name, public claim, 'هذا أنا', bulk invitations and optional profile completion. No passkey screen.
+- Profile: private relationship notes and call/WhatsApp; no photo album, advanced bio or account delegation. Phone/city default to verified relatives with editable audience. Do not hide lawful account-rights request route merely because export/delete self-service screens are deferred.
+- Family moderator: reports and content removal, not mandatory pre-approval or general edit monopoly.
+- Elders: list; deceased: attributed text virtues/memories. No separate simple-mode/voice archive.
+- Ihsan: confidential case, consent-based referral, discreet messaging, external licensed-fund contribution and treasurer screens, with nonfunctional actions hidden until clearance.
+- Preserve D-068 mobile one-person tree focus and full tree for larger devices; update prototype/screenshots in a separate reviewed design change.
