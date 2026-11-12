@@ -4,6 +4,7 @@ import { LogoMark } from '../Logo';
 import { ApiError } from '../auth/api';
 import { getFocus, searchTree, type FocusView, type SearchHit, type TreeNode } from './api';
 import { AddRelativeSheet, InviteButton } from './TreeActions';
+import { PersonDetails } from '../privacy/PersonDetails';
 
 // Tree focus view for phones (FR-012, D-068), from the owner-approved trial (spikes/tree-render/focus): one person at a
 // time, read top to bottom like a nasab. No pan, no zoom: vertical scroll and tap. Bottom bar: رجوع · إليّ · ابحث.
@@ -82,6 +83,7 @@ export function TreeScreen({ start = 'me' }: { start?: string }) {
               <a href="/invite">ادعُ أقاربك</a>
               <a href="/import">استيراد ملف GEDCOM</a>
               <a href="/confirmations">تأكيدات بانتظارك</a>
+              <a href="/privacy">خصوصيتي</a>
               <a href="/account">حسابي</a>
             </div>
           </details>
@@ -130,6 +132,7 @@ export function TreeScreen({ start = 'me' }: { start?: string }) {
               <h1 ref={top} tabIndex={-1}>{p.name}</h1>
               <p className="full">{p.nasab.slice(0, 4).map((n, i) => (i ? `${p.nasab[i - 1]!.gender === 'f' ? 'بنت' : 'بن'} ` : '') + n.name).join(' ')}{p.family ? ` · عائلة ${p.family}` : ''}</p>
               <span className="state"><i className={`mk ${st}`} aria-hidden="true" />{stLabel}</span>
+              {p.registered && !mine && <PersonDetails personId={p.id} mine={false} />}
               <div className="stats">
                 {p.counts.sons + p.counts.daughters > 0 ? (
                   <>

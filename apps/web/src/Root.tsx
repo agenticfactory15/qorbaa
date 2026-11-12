@@ -5,6 +5,7 @@ import { ProfileCompletion } from './profile/ProfileCompletion';
 import { TreeScreen } from './tree/TreeScreen';
 import { Confirmations, ImportScreen } from './imports/ImportScreen';
 import { BulkInvite } from './tree/BulkInvite';
+import { PrivacyScreen } from './privacy/PrivacyScreen';
 
 /**
  * Routes: /i/<token> personal invitation (UX-SPEC §8.1); /sign-in, /account, /reset/<token>, /verify-email/<token>
@@ -27,5 +28,6 @@ export function Root({ path = window.location.pathname, search = window.location
   if (imp) return <ImportScreen id={imp} />;
   if (/^\/confirmations\/?$/.test(path)) return <Confirmations />;
   if (/^\/invite\/?$/.test(path)) return <BulkInvite />;
+  if (/^\/privacy\/?$/.test(path)) return <PrivacyScreen />;
   return <App />;
 }

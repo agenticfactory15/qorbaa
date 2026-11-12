@@ -331,7 +331,7 @@ One screen, «خصوصيتي», the same for men and women:
 | مدينتي | the same options | جميع أقاربي الموثقين (D-059) |
 | المحظورون | list with «إلغاء الحظر» | — |
 
-Not in MVP v3 on this screen: simple mode, elder account, weekly reminder, quiet hours, «view as» preview (deferred). A row «طلب يتعلق ببياناتي» opens the data-rights request (FR-075).
+Built at `/privacy` (with the policy in `services/api/src/policy`). Not in MVP v3 on this screen: simple mode, elder account, weekly reminder, quiet hours, «view as» preview (deferred). A row «طلب يتعلق ببياناتي» opens the data-rights request (FR-075).
 
 A note under the first setting: «اسمك وموضعك في شجرة النسب يظهران لأقاربك الموثقين دائمًا، فالشجرة لا تنقطع.» Each option shows a live count («يراه الآن ٢٣٤ قريبًا»). «حظر» lives on every person page under «⋯»: «لن يُبلَّغ، ولن يرى ملفك أو أخبارك، وتبقى صلة النسب في الشجرة كما هي.»
 
