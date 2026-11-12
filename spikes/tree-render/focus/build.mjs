@@ -32,8 +32,23 @@ const me = born.find(p => p.gender === 'm' && p.family === MAIN && p.gen === max
 const data = { me: me.id, f: families, s: marriages.filter(([a, b]) => kept.has(a) && kept.has(b)),
   p: born.map(p => [p.id, p.given, p.gender, p.life_status === 'alive' ? 1 : 0, p.registered ? 1 : 0, father.get(p.id) ?? 0, kept.has(mother.get(p.id)) ? mother.get(p.id) : 0, families.indexOf(p.family)]) };
 
+// Optional persona file (kept outside the repository): names for "you", your father, mother and wife, and the family name.
+// Everyone else stays invented. Usage: node focus/build.mjs /path/persona.json
+const personaPath = process.argv[2];
+if (personaPath) {
+  const ps = JSON.parse(readFileSync(personaPath, 'utf8'));
+  const name = (id, n) => { const row = data.p.find(r => r[0] === id); row[1] = n; return row; };
+  const famIdx = f => { let i = data.f.indexOf(f); if (i < 0) { data.f.push(f); i = data.f.length - 1; } return i; };
+  if (ps.family) data.f[0] = ps.family;
+  if (ps.me) name(me.id, ps.me)[4] = 1; // the user is, by definition, registered
+  if (ps.father) name(father.get(me.id), ps.father);
+  if (ps.mother) { const r = name(mother.get(me.id), ps.mother.name); r[7] = famIdx(ps.mother.family); }
+  if (ps.wife) { const r = name(wivesOf(me.id)[0], ps.wife.name); r[7] = famIdx(ps.wife.family); }
+}
+// Light theme only for this trial (owner's request): drop the dark blocks of the token sheet.
+const lightTokens = readFileSync(here('../../../packages/tokens/dist/tokens.css'), 'utf8').replace(/@media \(prefers-color-scheme: dark\)[\s\S]*$/, '');
 let html = readFileSync(here('./page.html'), 'utf8');
-html = html.replace('/*TOKENS*/', readFileSync(here('../../../packages/tokens/dist/tokens.css'), 'utf8'))
+html = html.replace('/*TOKENS*/', lightTokens)
   .replace('/*ARABIC*/', stripTypeScriptTypes(readFileSync(here('../../../packages/arabic/src/index.ts'), 'utf8')).replace(/^export /gm, ''))
   .replace('/*DATA*/', JSON.stringify(data));
 writeFileSync(here('./dist.html'), html);

@@ -13,22 +13,22 @@
   body { margin: 0; background: var(--paper); color: var(--ink); font-family: var(--font-sans); font-size: 15px; line-height: 1.6; }
   button { font: inherit; color: inherit; }
   .wrap { max-width: 520px; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: var(--space-3) 120px; display: flex; flex-direction: column; gap: var(--space-3); }
-  .head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); flex-wrap: wrap; }
-  h1 { font-family: var(--font-display); font-size: 20px; color: var(--primary); margin: 0; }
-  .note { font-size: 12px; color: var(--muted); margin: 0; }
+  /* App bar: the Qurba mark and wordmark (D-067), nothing else but the women filter */
+  body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 10; background: var(--surface); }
+  .appbar { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 7; display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); background: var(--surface); border-bottom: 1px solid var(--line); padding: var(--space-2) max(16px, env(safe-area-inset-right, 0px)) var(--space-2) max(16px, env(safe-area-inset-left, 0px)); }
+  .brand { display: flex; align-items: center; gap: var(--space-2); }
+  .wordmark { font-family: var(--font-display); font-weight: 700; font-size: 24px; line-height: 1; color: var(--primary); }
+  .logo-mark circle { fill: none; stroke-width: 8; stroke-linecap: round; }
+  .logo-mark .ring-outer { stroke: var(--gold); } .logo-mark .ring-middle { stroke: var(--kin); } .logo-mark .ring-inner { stroke: var(--primary); } .logo-mark .dot { fill: var(--primary); stroke: none; }
+  .note { font-size: 11px; color: var(--muted); margin: var(--space-2) 0 0; text-align: center; }
   .switch { display: inline-flex; align-items: center; gap: var(--space-2); font-size: 13px; color: var(--muted); cursor: pointer; min-height: var(--target-min); }
   .switch input { appearance: none; width: 40px; height: 24px; border-radius: var(--radius-pill); background: var(--line); position: relative; cursor: pointer; margin: 0; transition: background .15s; }
   .switch input::after { content: ""; position: absolute; top: 3px; inset-inline-start: 3px; width: 18px; height: 18px; border-radius: var(--radius-pill); background: var(--surface); transition: inset-inline-start .15s; }
   .switch input:checked { background: var(--primary); }
   .switch input:checked::after { inset-inline-start: 19px; }
 
-  /* Family lenses: whose family am I looking at? */
-  .lenses { display: flex; gap: var(--space-2); overflow-x: auto; scrollbar-width: none; margin-inline: calc(-1 * var(--space-4)); padding-inline: var(--space-4); }
-  .lenses button { flex: none; min-height: 40px; border-radius: var(--radius-pill); border: 1px solid var(--primary-line); background: var(--surface); color: var(--primary); font-weight: 600; font-size: 14px; padding: 0 var(--space-4); cursor: pointer; }
-  .lenses button[aria-pressed="true"] { background: var(--primary); color: var(--on-primary); border-color: var(--primary); }
-
   /* The nasab line: the "where am I" anchor. Each name is a step up. */
-  .nasab { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 5; background: var(--paper); padding-block: var(--space-2); border-bottom: 1px solid var(--line); margin-inline: calc(-1 * var(--space-4)); padding-inline: var(--space-4); }
+  .nasab { position: sticky; top: calc(env(safe-area-inset-top, 0px) + 51px); z-index: 5; background: var(--paper); padding-block: var(--space-2); border-bottom: 1px solid var(--line); margin-inline: calc(-1 * var(--space-4)); padding-inline: var(--space-4); }
   .nasab p { margin: 0; font-size: 15px; line-height: 2; }
   .nasab .lbl { font-size: 11px; color: var(--muted); display: block; line-height: 1.4; }
   .nasab .lbl b { color: var(--gold-ink); }
@@ -107,13 +107,11 @@
   @media (prefers-reduced-motion: reduce) { #view { animation: none !important; } }
 </style>
 
+<header class="appbar">
+  <div class="brand"><svg class="logo-mark" width="34" height="34" viewBox="0 0 100 100" aria-hidden="true"><circle class="ring-outer" cx="50" cy="50" r="42" stroke-dasharray="214 50" transform="rotate(-62 50 50)"/><circle class="ring-middle" cx="50" cy="50" r="30" stroke-dasharray="150 38.5" transform="rotate(-22 50 50)"/><circle class="ring-inner" cx="50" cy="50" r="18" stroke-dasharray="88 25" transform="rotate(18 50 50)"/><circle class="dot" cx="50" cy="50" r="7.5"/></svg><span class="wordmark">قُربى</span></div>
+  <label class="switch"><input type="checkbox" id="women" checked role="switch"> النساء</label>
+</header>
 <div class="wrap">
-  <div class="head">
-    <h1>شجرة العائلة</h1>
-    <label class="switch"><input type="checkbox" id="women" checked role="switch"> إظهار النساء</label>
-  </div>
-  <p class="note">نسخة تجريبية ببيانات اصطناعية وأسماء مخترعة. «أنت» فيها شخص مخترع.</p>
-  <div class="lenses" id="lenses" role="group" aria-label="عائلة من تعرض"></div>
   <nav class="nasab" aria-label="النسب"><span class="lbl" id="where"></span><p id="nasab"></p></nav>
   <div id="view" aria-live="polite"></div>
 </div>
@@ -243,9 +241,6 @@ const visible = id => showWomen || male(id);
 let cur = D.me; const back = [];
 function go(id, dir = 'in-side', push = true) { if (push && id !== cur) back.push(cur); cur = id; ensureFamily(id); render(dir); }
 
-// Lenses: my father's family, my mother's family, my wife's family. The active one follows whose line you are in.
-const meP = P.get(D.me);
-const lenses = [['father', 'عائلة أبيك', D.me], ['mother', 'عائلة أمك', meP.mother], ...(SPOUSES.get(D.me) ?? []).map((w, i, a) => ['wife' + i, a.length > 1 ? `عائلة زوجتك ${P.get(w).name}` : 'عائلة زوجتك', w])].filter(x => x[2]);
 const rootOf = id => chainUp(id).at(-1);
 
 // Labels speak to you on your own page («أبوك وأعمامك»), and about him or her elsewhere («أبوها وأعمامها»).
@@ -257,11 +252,9 @@ function strip(ids, markId, markLbl, lineIds = new Set()) {
 }
 function render(dir) {
   const p = P.get(cur), up = chainUp(cur);
-  // lenses
   const root = rootOf(cur);
-  document.getElementById('lenses').innerHTML = lenses.map(([k, label, id]) => `<button type="button" data-lens="${id}" aria-pressed="${rootOf(id) === root}">${label}</button>`).join('');
   // where am I + nasab line
-  document.getElementById('where').innerHTML = `أنت تتصفح: <b>${famName(P.get(root))}</b> · اضغط أي اسم لتصعد إليه`;
+  document.getElementById('where').innerHTML = `<b>${famName(P.get(root))}</b>`;
   document.getElementById('nasab').innerHTML = up.map((x, i) => (i ? ` <span class="bin">${binOf(P.get(up[i - 1]))}</span> ` : '') +
     `<button type="button" data-go="${x}" data-dir="in-up"${i === 0 ? ' aria-current="true"' : ''}>${esc(P.get(x).name)}</button>${x === D.me ? '<span class="you">أنت</span>' : ''}`).join('');
 
@@ -302,7 +295,7 @@ function render(dir) {
     return `<li><button type="button" data-go="${k}" data-dir="in-down"><i class="mk ${ks}"></i><span class="nm">${esc(q.name)}<small>${sub}</small></span><span class="go" aria-hidden="true">←</span></button></li>`;
   }).join('')}</ul>` : kids.length ? '' : `<p class="empty">${male(cur) ? 'لم يُضَف له أبناء بعد.' : 'لم يُضَف لها أبناء بعد.'}</p>`;
   if (hiddenKids) h += `<p class="hidden-n">${countWords(hiddenKids, ['بنت مخفية', 'بنتان مخفيتان', 'بنات مخفيات'])}</p>`;
-  h += '</section>';
+  h += '</section><p class="note">نسخة تجريبية: الأسماء والبيانات مخترعة.</p>';
   const v = document.getElementById('view');
   v.innerHTML = h; v.className = ''; void v.offsetWidth; v.className = dir;
   for (const s of document.querySelectorAll('.strip')) s.querySelector('[aria-current]')?.scrollIntoView({ inline: 'center', block: 'nearest' });
@@ -311,7 +304,6 @@ function render(dir) {
   document.getElementById('me').disabled = cur === D.me;
 }
 document.addEventListener('click', e => {
-  const l = e.target.closest('[data-lens]'); if (l) return go(Number(l.dataset.lens), 'in-side');
   const b = e.target.closest('[data-go]'); if (!b) return;
   if (b.closest('#sheet')) closeSheet();
   go(Number(b.dataset.go), b.dataset.dir || 'in-side');
