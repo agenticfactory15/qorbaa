@@ -116,7 +116,7 @@ The prototype has no broken links. Every screen is reachable from الترحيب
 
 ## 3. Visual language
 
-**The brand's source of truth is now the design system** in `design-system/` (copy of the claude.ai Design System artifact «قُربى», D-066): `tokens.json` (light and dark), `README.md` (brand book), `logos/`, and `components/` references. The tables below describe the prototype; where they differ, the design system wins. The wordmark moves from Reem Kufi to El Messiri.
+**The brand's source of truth is now the design system** in `design-system/` (copy of the claude.ai Design System artifact «قُربى», D-066, D-067): `tokens.json` (light and dark), `README.md` (brand book), `logos/`, and `components/` references. The tables below describe the prototype; where they differ, the design system wins. The wordmark stays Reem Kufi; the welcome-screen mark becomes the «دوائر القُربى» logo and the tagline «صِل رحمك يصلك ربك» (D-067), to be applied in the next prototype round.
 
 ### 3.1 Colour tokens (as used in the prototype)
 
