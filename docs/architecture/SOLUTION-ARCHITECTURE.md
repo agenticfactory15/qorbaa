@@ -2,183 +2,184 @@
 
 | | |
 |---|---|
-| Status | Proposed, for review · 2026-11-11 |
-| Inputs | `docs/product/SPEC.md` v2.0 · `docs/product/DECISIONS.md` · `docs/architecture/REQUIREMENTS-EVALUATION.md` |
-| Related | `DATA-MODEL.md` (entities and kinship engine) · `ADRS.md` (decisions with alternatives) |
+| Status | v2.1 · 2026-11-12. **Accepted** where the owner decided (D-038 to D-058); kinship storage, precomputation and the final tree renderer stay **Proposed until the spikes** (`VALIDATION-PLAN.md`). |
+| Inputs | `docs/product/SPEC.md` v2.1 · `docs/product/DECISIONS.md` · `docs/architecture/REQUIREMENTS-EVALUATION.md` · `docs/reviews/` |
+| Related | `DATA-MODEL.md` · `ADRS.md` · `VALIDATION-PLAN.md` · `docs/operations/AGENT-OPS.md` |
 
 ## 1. Architecture drivers
 
-The decisions in this design are driven, in order, by:
-
-1. **Privacy enforced on the server.** Women's, minors' and help-request data must never reach a client that may not see it (NFR-020, D-015).
-2. **A correct kinship graph.** Every feature reads it: paths, degrees, mahram guidance, audiences, statistics (FR-010–018, FR-072).
-3. **Saudi compliance.**
-   - PDPL: sensitive data, residency and consent (NFR-021).
-   - NCNP family-fund rules (CR-001).
-   - CST sender-ID rules (CR-004).
-   - No money in the app (CR-002).
-4. **A small team and agent-assisted development.** One language, a modular monolith, and strong tests.
-5. **Elders and weak networks.** Fast first paint, a small offline cache, and simple mode (NFR-003/004, P-8).
-6. **Change safety.** Every migration is backed up, reversible and reconciled (D-034).
+1. **Privacy enforced on the server.** Every person-scoped read passes the policy layer, including search, notifications, photos, statistics and caches (NFR-020, D-046).
+2. **A correct kinship graph** with reversible identity links, typed relations with status and sources, and marriage and nursing events (D-042, D-044, D-045).
+3. **Growth from WhatsApp.** A link opens the app instantly with no install; the invitee journeys and growth guidance are first-class (D-040, D-052, D-053).
+4. **Low running cost.** One economical server in KSA at the start; no paid services without a decision (D-041, NFR-026).
+5. **Agent-assisted development and operations** with a single human owner: simple stack, one language, strong tests, automation that works without AI (D-056).
+6. **Saudi compliance.** PDPL, core data in KSA, external processing reviewed (D-041).
+7. **Elders and weak networks.** Fast first paint, offline reading, simple mode.
+8. **Change safety.** Every migration and import is backed up, reversible and reconciled (D-034).
 
 ## 2. System context
 
 ```mermaid
 flowchart TB
-  member([Member / relative]) -->|iOS and Android app| Q[(قُربى platform)]
-  elder([Elder, simple mode]) --> Q
-  editor([Family editor / tree owner]) -->|web console| Q
-  treasurer([Fund treasurer and reviewer]) -->|web console| Q
-  Q -->|OTP SMS| SMS[KSA SMS provider<br/>registered sender ID]
-  Q -->|push: data-free payloads| PUSH[APNs / FCM]
-  Q -->|deep links + wa.me| WA[WhatsApp on the user's phone]
-  treasurer -->|bank transfers outside the app| BANK[Fund bank accounts<br/>sadaqa and zakat]
-  Q -. one-time import .-> OLD[Father's existing app data]
-  member -->|bank transfer + receipt upload| BANK
+  member([Member / relative<br/>phone browser or home-screen PWA]) -->|HTTPS| Q[(قُربى platform<br/>in KSA)]
+  visitor([Invitee from a WhatsApp link]) -->|personal or public link| Q
+  admin([Super admin]) -->|separate admin app| Q
+  Q -->|Web Push, payloads without personal data| PUSH[Browser push services<br/>Apple · Google · Mozilla]
+  Q -. SMS OTP, recovery only .-> SMS[KSA SMS provider]
+  member -->|wa.me share| WA[WhatsApp on the user's phone]
+  WA -->|invitation link| visitor
+  Q -->|metrics and scrubbed logs only| AGENTS[Operations agents<br/>see AGENT-OPS.md]
+  Q -. one-time import .-> OLD[Old app's lineage export]
 ```
 
-The platform never holds or moves money (ADR-0005). WhatsApp is reached only through `wa.me` links and universal links back to the app (ADR-0007).
+Browser push services are outside the Kingdom; payloads therefore carry no personal content (§5.11, D-041). Agents never receive personal data (D-056).
 
 ## 3. Containers
 
 ```mermaid
 flowchart LR
   subgraph Clients
-    APP[Mobile app<br/>React Native · Expo<br/>RTL · offline cache]
-    WEB[Web console<br/>Next.js<br/>editors · treasurer · moderators]
+    PWA[Member PWA<br/>React · Vite · TypeScript<br/>service worker · IndexedDB cache]
+    ADM[Admin app<br/>React · Vite<br/>super admin only]
   end
-  subgraph KSA region
-    API[API: Node.js modular monolith<br/>NestJS · REST + typed client]
-    WRK[Workers<br/>reminders · notifications · imports · reports]
-    DB[(PostgreSQL 16<br/>row-level security · pg_trgm)]
-    Q[(Redis<br/>queues · cache · rate limits)]
-    OBJ[(Object storage<br/>photos · receipts · audio)]
-    KMS[Key management<br/>envelope encryption]
-    LOG[Logs · metrics · audit store]
+  subgraph KSA server
+    API[API<br/>NestJS modular monolith]
+    WRK[Workers<br/>same codebase · Postgres-backed queue]
+    DB[(PostgreSQL 16<br/>pg_trgm · row-level security)]
+    OBJ[(Object storage<br/>photos)]
+    MON[Baseline ops<br/>health checks · restarts · backups<br/>no AI]
   end
-  APP -->|HTTPS| API
-  WEB -->|HTTPS| API
+  BK[(Backups<br/>separate KSA location)]
+  PWA -->|HTTPS| API
+  ADM -->|HTTPS + step-up| API
   API --> DB
-  API --> Q
   API --> OBJ
-  API --> KMS
   WRK --> DB
-  WRK --> Q
-  WRK -->|OTP| SMS[SMS provider]
-  WRK -->|push| PUSH[APNs/FCM]
-  API --> LOG
+  WRK -->|Web Push| PUSH[Push services]
+  DB -->|WAL + daily base backup| BK
+  OBJ --> BK
+  MON --> API
+  MON --> DB
 ```
 
-| Container | Technology (ADR-0001) | Notes |
+| Container | Technology | Notes |
 |---|---|---|
-| Mobile app | React Native with Expo, TypeScript | One codebase for iOS and Android. `I18nManager` forced RTL. `Intl` with the `islamic-umalqura` calendar. A SQLite cache for offline reads. Accessibility props mandatory (lint rule). |
-| Web console | Next.js, TypeScript | Editors (knowledge, conflicts, imports), treasurer (cases, matching, disbursements, reports), moderators. Not for members in v1. |
-| API | Node.js 22 LTS, NestJS, Zod validation, OpenAPI-generated client | A modular monolith (ADR-0002). Each module owns its tables; there are no cross-module joins outside defined read models. |
-| Workers | Same codebase, BullMQ on Redis | Reminders, notification fan-out, import jobs, audience recomputation, report generation. |
-| Database | Managed PostgreSQL 16 | The kinship graph lives here (ADR-0003). Row-level security is defence-in-depth behind the policy engine (ADR-0004). |
-| Object storage | S3-compatible, in-Kingdom | Private buckets with signed URLs (5 min). Image derivatives. EXIF stripped (removes location). |
-| Keys | Cloud KMS in-Kingdom | Envelope encryption for private notes, help requests and receipts (ADR-0011). |
+| Member PWA | React, Vite, TypeScript; service worker; Web App Manifest | Opens from a WhatsApp link with no install. RTL, Arabic-Indic digits, `Intl` Umm al-Qura. Offline read cache in IndexedDB and a queued contact log (NFR-004). Wrappable later with **Capacitor** (D-040): keep native-sensitive code (push, share, files, auth) behind small adapters. |
+| Admin app | React, Vite | Super admin only (FR-090). Separate build and route, step-up authentication, every action audited. |
+| API | Node.js LTS, NestJS, Zod validation, OpenAPI-generated client | Modular monolith (ADR-0002). Each module owns its tables. |
+| Workers | Same codebase; a PostgreSQL-backed job queue (e.g. pg-boss or Graphile Worker) | Reminders, inbox fan-out, Web Push, growth suggestions, imports, audience recomputation. **No Redis at the start** (D-040); add it only if measurements require. |
+| Database | PostgreSQL 16 on the server at first; a managed database assessed before public launch (D-041) | The kinship graph lives here. RLS is defence in depth behind the policy layer. |
+| Object storage | Disk or in-Kingdom S3-compatible storage | Private, served through short-lived signed URLs. EXIF stripped. |
+| Baseline ops | OS service manager or container restart policies, health checks, uptime probe, backup jobs | Works with every AI service down (NFR-025). |
+
+**Repository layout (proposed):** a pnpm monorepo with `apps/web` (member PWA), `apps/admin`, `services/api`, and `packages/{domain,kinship,policy,tree-layout,tree-render,ui,i18n}`. `packages/kinship` and `packages/tree-render` contain only interfaces and tests until Spikes A and B are approved (D-058).
 
 ## 4. Modules (inside the API)
 
 ```mermaid
 flowchart TB
-  ID[identity<br/>accounts · OTP · devices · guardians]
-  KG[kinship<br/>persons · relations · claims · paths · degrees]
-  POL[policy<br/>audiences · visibility · mahram sets · consents]
-  KN[knowledge<br/>family/tribe pages · revisions · sources · narrations]
-  FEED[feed<br/>posts · news consent · reactions · congratulations]
-  SIL[silah<br/>contact log · private notes · reminders · brief · reconnect]
+  ID[identity<br/>accounts · credentials · sessions · devices]
+  VER[verification<br/>invites · cases · votes]
+  KG[kinship<br/>persons · records · links · relations · events · groups]
+  POL[policy<br/>audiences · blocks · verification state · mahram sets]
+  CHG[changes<br/>change sets · confirmations · reverts]
+  GRW[growth<br/>suggestion rules · caps]
+  FEED[feed<br/>posts · news consent · reactions]
+  SIL[silah<br/>contact log · notes · reminders · brief]
   CAL[calendar<br/>occasions · RSVP · Umm al-Qura]
-  ELD[elders<br/>rota · weekly question · voice answers]
-  IH[ihsan<br/>cases · contributions · receipts · disbursements · zakat ledger]
-  NOT[notify<br/>push · quiet hours · lock-screen redaction]
-  MOD[moderation<br/>reports · actions]
-  AUD[audit<br/>append-only access and change log]
-  IMP[import<br/>father's app · GEDCOM · dry run · reconcile]
-  ID --> KG
+  NOT[notify<br/>inbox · Web Push · quiet hours]
+  ADMIN[admin<br/>roles · reports · suspensions]
+  AUD[audit]
+  IMP[import<br/>old app · GEDCOM · dry run · reconcile]
+  ID --> VER --> KG
   KG --> POL
+  CHG --> KG
   POL --> FEED
-  POL --> KN
   POL --> SIL
-  POL --> IH
   POL --> CAL
-  POL --> ELD
+  POL --> GRW
+  KG --> GRW
+  GRW --> NOT
   FEED --> NOT
   SIL --> NOT
   CAL --> NOT
-  IH --> NOT
-  KN --> MOD
-  FEED --> MOD
+  VER --> NOT
+  CHG --> NOT
   IMP --> KG
-  IMP --> KN
-  ID --> AUD
+  ADMIN --> AUD
   POL --> AUD
-  IH --> AUD
+  CHG --> AUD
 ```
 
-**Rule:** every read of person-scoped data goes through `policy`. Modules never query another module's tables to decide visibility themselves.
+Later modules: `knowledge` (P2), `elders` (P2), `ihsan` (P3). **Rule:** every read of person-scoped data goes through `policy`. Modules never query another module's tables to decide visibility themselves.
 
 ## 5. Key designs
 
 ### 5.1 Kinship engine (details in `DATA-MODEL.md` §3)
-- **Storage.** Persons are nodes. Relations are typed edges: `PARENT_OF` (biological), `SPOUSE_OF` (with start/end), and `MILK_MOTHER_OF` (with evidence and confirmation state). Milk father and milk siblings are **derived**, never stored.
-- **Paths.** Bidirectional BFS in the service over a cached adjacency list per connected component, held in Redis and invalidated on edge change. A family of 25k nodes fits comfortably in memory. Recursive CTEs serve as a fallback and for audits.
-- **Degree.** The shortest blood path in parent/child steps (E-03). In-law and milk links are flagged scopes, not degrees.
-- **Titles.** A rule table maps path signatures to Arabic titles. For example, `F,F,S` → «عمّ أبيك» and `M,Z,S` → «ابن خالة أمك» (FR-017).
-- **Mahram guidance.** A **versioned, scholar-approved rule table** evaluated over paths. Unknowable facts produce `needs_confirmation`, never `true` (E-04, D-031). Results are stored only for women who consent, as `mahram_set` rows with the rule-table version.
+- **Four layers** (D-045): lineage; relations and paths (in-law and milk included, several relations per pair); mahram rulings (versioned, approved table, D-049); privacy and permissions.
+- **Identity:** relations point at `person_record`s; records point at a logical `person`. Linking or unlinking two records changes only that pointer and is logged in `identity_link`, so a wrong link is undone exactly (D-042).
+- **Status:** only `confirmed` edges grant anything; `unconfirmed` and `disputed` edges are displayed as such.
+- **Titles:** a rule table maps path signatures to Arabic titles, e.g. `F,B` → «عمّك», `F,F,B` → «عمّ أبيك», `M,Z,S` → «ابن خالتك» (FR-017).
+- **Invalidation:** a graph version per connected component, bumped in the same transaction as any edge or link change; derived results from an older version are never served (DATA-MODEL §3.5).
+- **Computation strategy: Proposed until Spike A.** Candidates: (a) recursive CTEs in PostgreSQL only; (b) an in-process adjacency cache per component in the API, keyed by graph version; (c) a precomputed ancestor closure table. Start with the simplest that meets the Spike A criteria.
 
 ### 5.2 Privacy and visibility (ADR-0004)
-- Every person-scoped object carries an **audience**: `self`, `mahrams_and_women`, `confirmed_relatives`, `degree<=n`, `family_space`, `tribe`, or an explicit list.
-- `policy.canView(viewer, object)` is evaluated **in the API before serialisation**. Feeds are filtered before ranking and pagination, so counts and reach numbers never leak hidden items.
-- **Defence in depth:** PostgreSQL row-level security policies use a session variable `app.viewer_id` and precomputed `audience_members` for hot paths (feeds). A bug in a module query cannot return rows the viewer may not see.
-- **Name rendering:** `policy.displayName(viewer, person)` returns the woman's chosen form (name / kunya / "بنت فلان") for non-mahrams. Women without accounts default to "بنت فلان" (E-05).
-- **Push payloads carry no content:** "لديك تنبيه جديد", and the app fetches details after unlock. This satisfies lock-screen redaction (FR-074) and keeps sensitive text off third-party push infrastructure (PDPL).
+- Each person has per-type audiences (profile, photos and news, messaging, phone, city), each one of `verified` / `close` / `mahrams_women` / `self` (D-046). Defaults are equal for men and women.
+- The **basic lineage** (name, father, position) is visible to verified relatives regardless of these settings; it is never hidden by a setting, only by objection or legal limits (D-050).
+- `policy.canView(viewer, object, field)` runs **in the API before serialisation**. Feeds, search, reach counts, statistics, notification text and caches are all filtered by it, so nothing leaks through counts or snippets.
+- **Blocks** apply in both directions on top of every audience (FR-076).
+- **Unconfirmed or disputed** relations, pending change sets and `needs_confirmation` mahram rows never grant access.
+- **Defence in depth:** PostgreSQL RLS with `app.viewer_id` on sensitive tables.
 
-### 5.3 Invitation and record linking (FR-002/003)
+### 5.3 Invitations, verification and login (FR-002, FR-004, FR-006)
+
+**Personal invitation**
 
 ```mermaid
 sequenceDiagram
   actor Inviter
-  participant App
+  participant PWA
   participant API
   participant WA as WhatsApp
   actor Invitee
-  actor Owner as Tree owner
-  Inviter->>App: Add relative (or pick a node) → Invite
-  App->>API: POST /invites {personId}
-  API-->>App: invite token (single use, 14 days, bound to personId)
-  App->>WA: wa.me/?text=… + universal link
-  Invitee->>App: opens link → app / store
-  App->>API: POST /auth/otp {phone 05xxxxxxxx}
-  API->>Invitee: SMS OTP (registered sender ID)
-  Invitee->>API: verify OTP + token
-  API-->>Invitee: record preview (minimal fields only)
-  alt This is me
-    Invitee->>API: claim(personId)
-    API->>Owner: approval request
-    Owner->>API: approve → link account↔person, audit + revision
-  else Needs correction
-    Invitee->>API: correction text → owner review queue
-  else Not me
-    API->>API: discard verification data, notify owner gently
+  Inviter->>PWA: pick or add a person → «ادعُه»
+  PWA->>API: POST /invites {recordId, inviteeName}
+  API-->>PWA: personal link (single use, 14 days)
+  PWA->>WA: wa.me/?text=greeting + names + link
+  Invitee->>PWA: opens link (often inside WhatsApp's in-app browser)
+  PWA->>API: GET /invites/:token → welcome (inviter's name, invitee's name, family)
+  Invitee->>API: father's name
+  alt matches (normalised)
+    API->>API: create account + session, link to the person, case = verified
+    API-->>Inviter: inbox «انضم …»
+    API-->>Invitee: verified → profile completion (skippable) → passkey offer → push offer
+  else no match (max 3)
+    API-->>Invitee: retry, then «اطلب من … مراجعة بياناتك»
+  else not me
+    API-->>Inviter: gentle note, nothing stored about the visitor
   end
 ```
 
+**Public invitation:** the visitor types family and tribe → name matching against verified records (normalised, trigram) → a `verification_case` sends inbox requests to up to ten closest verified relatives of the matched position → two `yes` votes verify; one `not_him` pauses it for the super admin; expiry after 14 days. With no match he creates his own tree (FR-006).
+
+**Login (Proposed until Spike C):** the personal link starts the first session; the user is then offered a **passkey** (free) to protect the account and add devices. A phone in E.164 is optional and used for recovery (SMS OTP only when justified). **Known iPhone issue to test:** an installed home-screen web app may not share the session with Safari or with WhatsApp's in-app browser, and passkeys may not work inside in-app browsers. The design therefore includes a **one-time hand-off code** that moves a session into the installed app. WhatsApp OTP is designed in, not enabled (D-051).
+
+**Account safety:** a phone number registered again by a new owner revokes old phone credentials (recycling); sessions are listed with «إنهاء»; a verified phone alone never unlocks private data.
+
 ### 5.4 Publishing news about someone (FR-031, E-07)
-A draft about person X is held as `pending_subject_consent`. X (or the guardian) gets an approval request; illness and death also need a family confirmer. Once approved, the post is fanned out to the audience. The WhatsApp share uses the exact approved text (FR-034).
+A draft about person X is held as `pending_subject_consent`. X (if registered) gets an approval request; illness and death also need a family confirmer. Once approved, the post is fanned out to the audience. The WhatsApp share uses the exact approved text (FR-034).
 
 ### 5.5 صلة features (cheap, private, high value)
-- The contact log and private notes belong to the author and are field-encrypted. No one else can read them, not even editors.
+- The contact log and private notes belong to the author and are field-encrypted. No one else can read them, not even the super admin.
 - **Brief (FR-042)** is computed on the device from cached data: the user's own notes and the visible news about X. It works offline. The share text is built from an allow-list of fields that excludes notes tagged `sensitive` (health, finance) (D-032).
 - **Reminders:** `next_due = last_contact_at + frequency`, scheduled by a worker and respecting quiet hours in the user's time zone.
 
 ### 5.6 Calendar
 - Occasions are stored as instants plus a `calendar` and `precision` (E-18).
-- Display uses `Intl.DateTimeFormat('ar-SA-u-ca-islamic-umalqura')`, with a server-side table to cover sighting adjustments announced officially.
+- Display uses `Intl.DateTimeFormat('ar-SA-u-ca-islamic-umalqura')` in the browser, with a server-side table to cover sighting adjustments announced officially.
 - A regression test pins **1 Jumada II 1448 = 11 Nov 2026** and **1 Rajab 1448 = 10 Dec 2026**.
 
-### 5.7 Ihsan and the family fund (ADR-0005)
+### 5.7 Ihsan and the family fund (ADR-0005; P3, hidden in the MVP)
 - **No payment processing.** The contributor transfers from their own bank to the fund's sadaqa or zakat IBAN. In the app they record the amount, visibility level and receipt.
 - **Treasurer console:**
   - Verify the case.
@@ -192,108 +193,131 @@ A draft about person X is held as `pending_subject_consent`. X (or the guardian)
 The host opens an occasion and shows a short code or QR. Attendees check in, and for 2 hours each sees their kinship path with the others who checked in. No GPS or Bluetooth is used, and nothing location-based is stored.
 
 ### 5.9 Search
-Arabic normalisation is applied on write: ا/أ/إ/آ→ا, ى→ي, ة→ه, diacritics and tatweel removed, «عبد ال» joined. Matching uses `pg_trgm` similarity. Results are filtered by `policy` before ranking.
+Arabic normalisation is applied on write: ا/أ/إ/آ→ا, ى→ي, ة→ه, diacritics and tatweel removed, «عبد ال» joined. Matching uses `pg_trgm` similarity. Results are filtered by `policy` (including blocks) before ranking, so search never reveals hidden people or fields.
 
-### 5.10 Import from the father's app (FR-016, E-11)
-1. Take a **read-only snapshot** of the source. Checksum and store it encrypted.
-2. **Map** source fields to the data model in a staging schema.
-3. Run a **dry run**. The report covers: persons, relations, orphans, cycles (a person as their own ancestor), duplicate names under the same parents, impossible dates, and missing genders.
-4. The owner reviews and fixes issues **in the source or the mapping**, never by hand in production.
-5. **Import** inside one transaction per family space, tagged with an `import_batch_id`.
-6. **Reconcile:** counts and spot-checks must match 100 %.
-7. **Rollback** means deleting by `import_batch_id`. This is tested in staging before production.
+### 5.10 Import from the father's old app (FR-016, D-057)
+The old app is a **data source only**: no users, sessions or notifications are migrated.
+1. Get the **export** and store it encrypted in KSA. Checksum it.
+2. **Inspect** the format and quality: persons, relations, orphans, cycles, duplicate names under the same parents, impossible dates, missing genders.
+3. **Map** to the model in a staging schema; keep `legacy_id` on every `person_record`.
+4. **Fix** issues in the mapping or with the family, never by hand in production.
+5. **Trial import** into staging, tagged with an `import_batch_id`. Reconciliation report: counts and relations match 100 %.
+6. **Import** in one transaction per batch; **rollback** deletes by `import_batch_id` and is tested first.
+7. Anything that runs through external AI tools uses a **synthetic or pseudonymised copy** with the same tree shape (D-057).
 
-The old app stays read-only until reconciliation is signed off (D-034).
+### 5.11 Notifications (D-055)
+- **Inbox first:** every notification is an `inbox_item` (dedupe key, read state). Opening one re-checks permissions.
+- **Web Push:** subscriptions per device; the payload is a generic text («لديك تنبيه جديد في قُربى») plus an opaque id; the app fetches details after opening. On iPhone, push works only after the PWA is added to the home screen (iOS 16.4+); the app explains this in context, never as a blocker.
+- **Scheduling:** reminders, occasions and digests run in workers in the user's IANA time zone, outside quiet hours, with per-user caps and no duplicates.
+- **Calendar:** an optional `.ics` download for occasions.
+
+### 5.12 Tree rendering (D-054)
+- `tree-layout` computes positions for a **window** of the graph (focus person ± N generations, expanded branches) and returns plain boxes and lines. It knows nothing about drawing.
+- `tree-render` is an interface with a first **HTML/SVG implementation**: text stays real DOM text (correct Arabic shaping, selectable, accessible). Branches load on demand; off-screen nodes are not in the DOM.
+- A **Canvas/WebGL (PixiJS) implementation** is built only if Spike B shows SVG failing its criteria; Arabic labels would then be drawn by a DOM overlay or pre-shaped text and must pass the same visual checks.
+- The **list view** reads the same layout window and is the accessible alternative.
+
+### 5.13 Open editing with safeguards (D-043, FR-026)
+- Every edit is a `change_set` with a reason (and a source for lineage).
+- **Normal edits** apply at once and can be reverted by anyone verified; the revert is itself a change set.
+- **Sensitive edits** (parent links, linking records or families, marking someone deceased, editing another family's lineage) are stored `pending`, shown as pending, and grant nothing until confirmed by the affected person (if registered) or by **two close verified relatives** of the affected person.
+- Rate limits per account; the super admin can revert a user's recent changes in bulk and suspend accounts.
+- Editing never includes publishing someone else's photos, phone or private news (D-043).
+
+### 5.14 Growth guidance (D-053)
+- Rules in `growth` scan the user's neighbourhood of the graph (gaps such as parents without recorded siblings, unregistered close relatives, deceased without «محاسن»), rank them by closeness and usefulness, and create at most **one suggestion a day**, respecting dismissals and «لا تقترح هذا مجددًا».
+- Event hooks create next-step suggestions after actions (add → invite, join → welcome, birth news → add to the tree).
+- Rules are pure functions over the policy-filtered graph, unit-tested, and never reveal hidden data in their text.
+- Metrics are internal and aggregate only.
 
 ## 6. Hosting, residency and security
 
-### 6.1 Region
+### 6.1 Region and starting setup (D-041)
+- Core data and backups stay **inside the Kingdom** as a project decision. Any processing outside (push services, AI tools, messaging providers) is reviewed against the applicable regulations before use.
+- **Start:** one economical VM in a Saudi region (e.g. Oracle Cloud Riyadh or Jeddah, which offer low-cost Ampere A1 compute; Google Cloud Dammam is the managed alternative; verify availability and prices before contracting). API, workers, PostgreSQL and storage run on it with Docker Compose.
+- **Backups:** continuous WAL archiving plus a daily base backup (e.g. pgBackRest) to object storage in a **second KSA location**, encrypted; a restore test every month (`docs/operations/BACKUP-AND-RESTORE.md`).
+- **Before public launch:** assess a managed PostgreSQL and a second instance against the availability target and the budget.
+- **Free-tier warning:** free compute can be reclaimed when idle or be unavailable ("out of capacity"); production must not depend on it.
 
-All production data stays in Saudi Arabia (D-036). Candidate providers, as reported in July 2026 (**verify before contracting**):
-- **Google Cloud Dammam:** operating.
-- **Oracle Cloud Jeddah:** live since 2020.
-- **Oracle Cloud Riyadh:** live since 2024.
-- **stc Cloud:** in-Kingdom data centres.
-- **Microsoft Azure Saudi Arabia East:** targeted for Q4 2026.
-- **AWS Saudi Arabia region:** committed, targeted for 2026.
+**Cost scenarios** (planning estimates from review 3, not quotes; servers, database, basic storage, backups and monitoring; excluding development, SMS and VAT):
 
-**Recommendation:** use Google Cloud Dammam if Cloud Run, Cloud SQL for PostgreSQL, Cloud Storage, Memorystore and Cloud KMS are all confirmed available there. Otherwise use Oracle Riyadh with managed Kubernetes and PostgreSQL. Containers and Postgres keep the choice portable (ADR-0006).
+| Scenario | Users | Monthly |
+|---|---|---|
+| Family trial | 100–500 | SAR 100–300 |
+| First launch | 1,000–5,000 | SAR 300–900 |
+| Wider use | 10,000–50,000 | SAR 1,000–3,500 |
+
+Variable costs avoided by design: no SMS at sign-up (personal link + passkey), no paid push provider (Web Push), no paid AI per user.
 
 ### 6.2 PDPL controls (NFR-021)
 - Register on the **National Data Governance Platform**.
-- Appoint a **DPO**: likely required, because processing sensitive data (tribal origin, health, location) is core to the product.
-- Keep a **record of processing activities**.
-- Use **consent records** with versioned notices, plus withdrawal.
-- Provide **data-subject rights** endpoints: export, correct, delete.
-- Follow a **breach runbook** with notice to SDAIA within **72 hours**.
-- Practise **data minimisation for non-users** (E-06).
-- Set **retention schedules**: help-request details 90 days after closure; OTP logs 30 days; audit logs 5 years (to be confirmed with legal).
+- Decide with legal review whether a **DPO** is required.
+- Keep a **record of processing activities**; consent records with versioned notices and withdrawal.
+- Data-subject rights: export, correct, delete (a limited lineage node may remain, D-050).
+- **Breach runbook:** notify SDAIA within **72 hours where the regulation requires it** (when the breach may harm data subjects), and notify affected people.
+- Minimal data for non-users (D-050); the policy for unregistered persons gets legal review before real data.
+- Retention schedules to be confirmed with legal.
 
 ### 6.3 Security
-- OTP rate limits per phone, IP and device. Refresh tokens are bound to the device. Account recovery requires a guardian or the tree owner.
-- TLS 1.2+ everywhere. Data encrypted at rest. Envelope encryption for private notes, help requests and receipts. Secrets live in the provider's secret manager.
-- Uploaded images have EXIF stripped and are served through signed URLs only.
-- Admin actions (editor, treasurer, moderator) require 2-step verification on the web console. Every privileged read is audited.
-- OWASP ASVS L2 as the baseline. Penetration test before the public launch.
+- Passkeys preferred; OTP rate limits per number, IP and device; device-bound sessions; recovery paths tested.
+- TLS everywhere; encryption at rest; field encryption for private notes (and later help requests and receipts); secrets in a secret store, **never readable by agents** (D-056).
+- Images: EXIF stripped, signed URLs only.
+- Admin app: step-up authentication, every action audited.
+- OWASP ASVS L2 baseline; penetration test before public launch.
 
 ## 7. Quality, delivery and operations
 
 | Area | Plan |
 |---|---|
-| Environments | `dev` (synthetic data only) → `staging` (anonymised import rehearsal) → `prod`. Real personal data never leaves prod. |
-| CI | Lint, type-check, unit tests (kinship rules, mahram table, calendar), API contract tests, **policy tests** (a matrix of viewer × object × audience), e2e flows ported from `tests/scenarios.js`, axe accessibility on web, Detox/Maestro on mobile. |
-| Policy test matrix | For each audience type, assert who **can** and **cannot** see the object, including women's default, minors, help requests and the fund. Required to merge. |
-| Release | Feature flags per module. Staged rollout per family space. |
-| Observability | Structured logs without personal data. Metrics: p95 latency and error rate. Product metrics: aggregate logged contacts only (D-002). |
-| Backups and DR | Daily snapshots plus point-in-time recovery (RPO ≤ 5 min), copied to a second in-Kingdom location. A monthly restore drill. RTO ≤ 4 h (NFR-010/011). See `docs/operations/BACKUP-AND-RESTORE.md`. |
+| Environments | `dev` and CI use **synthetic data only**; `staging` uses a pseudonymised import rehearsal; real personal data exists only in `prod` (D-057). |
+| CI | Lint, type-check, unit tests (kinship reference set, mahram table, calendar), API contract tests, **policy test matrix**, Playwright e2e on the PWA (journeys ported from `tests/scenarios.js`), axe accessibility. |
+| Policy test matrix | For each data type × audience × relation state (confirmed, unconfirmed, disputed, blocked, pending), assert who can and cannot see. Required to merge. |
+| Release | Feature flags per module; staged rollout per family. |
+| Observability | Structured logs **without personal data**, metrics (latency, errors, queue depth, backup age). Product metrics are aggregate (D-002). |
+| Operations | Baseline automation without AI, plus agent-assisted diagnosis and fixes: `docs/operations/AGENT-OPS.md`. |
+| Backups and DR | `docs/operations/BACKUP-AND-RESTORE.md`. |
 
 ## 8. Requirement coverage
 
 | Requirement area | Covered by |
 |---|---|
-| FR-001–005 | identity, §5.3 |
-| FR-010–018 | kinship, §5.1, import §5.10 |
-| FR-020–025 | knowledge, moderation |
-| FR-030–035 | feed, notify, §5.4 |
+| FR-001–009 | identity, verification, growth, §5.3, §5.14 |
+| FR-010–019, FR-026 | kinship, changes, §5.1, §5.10, §5.12, §5.13 |
+| FR-020–025 | knowledge (P2) |
+| FR-030–036 | feed, notify, §5.4, §5.11 |
 | FR-040–044 | silah, §5.5 |
-| FR-050–056 | calendar §5.6, elders, §5.8 |
-| FR-060–065 | ihsan, §5.7 |
-| FR-070–075 | policy §5.2, identity |
-| NFR-001–004 | mobile app design, offline cache |
-| NFR-010–011 | §7 |
+| FR-050–056 | calendar §5.6, elders (P2), §5.8 |
+| FR-060–065 | ihsan (P3), §5.7 |
+| FR-070–078 | policy §5.2, identity |
+| FR-090–092 | admin, `AGENT-OPS.md` |
+| NFR-001–004 | PWA design, offline cache |
+| NFR-010–011, NFR-024–026 | §6, §7, `AGENT-OPS.md` |
 | NFR-020–023 | §5.2, §6 |
-| NFR-030–031 | DoD in `AGENTS.md`, CI |
-| CR-001–007 | §5.7, §6.2, the SMS provider, the scholar review |
+| CR-001–007 | §5.7, §6.2, legal review |
 
 ## 9. Delivery roadmap
 
 | Phase | Scope | Exit criteria |
 |---|---|---|
-| **0. Validate** (4–6 weeks) | Show the prototype to the father. Get the old-app export. Name the operator entity, the scholar and the pilot families. Legal review (PDPL, fund). | Open questions in the evaluation §5 answered. Decisions logged. |
-| **1. MVP** (≈ 12–16 weeks) | Identity and invitations, the kinship engine and import, tree and list, timeline and news with consent, person page, contact log and reminders, **brief**, calendar, notifications, privacy settings (manual), data rights. | Import reconciled at 100 %. Policy matrix green. Pilot (3–5 families) live. |
-| **Pilot** (4–6 weeks) | Measure logged contacts per active user per week and week-4 retention. Gather qualitative feedback. | Go / adjust / stop decision recorded. |
-| **2. Knowledge and care** | Family and tribe pages with governance, lineage card, kinship titles, two-witness verification, elders and rota, simple mode, reconnect, travel, tree linking, **mahram guidance after scholar sign-off**. | Scholar sign-off documented. Moderation SLA met. |
-| **3. Ihsan** | Cases, contributions with receipts, anonymous messaging, treasurer console, zakat ledger, reports, weekly-question audio. | Licensed fund contracted. Data processing agreement signed. Audit export accepted by the auditor. |
-| Later | Bank API matching, OCR import of printed trees, a member web app, an AI assistant **only where justified** (D-028). | — |
-
-**Team (indicative):**
-- 1 tech lead / backend
-- 1 mobile engineer
-- 0.5 web (console)
-- 0.5 designer
-- 0.5 QA, plus agent assistance under `AGENTS.md`
-- Part-time: legal / DPO, Sharia reviewer, family editors
-
-**Running cost (order of magnitude, not a quote):** for the MVP scale in E-13, managed Postgres, containers, Redis, storage and logs fit a small four-figure SAR monthly budget. SMS OTPs are the main variable cost. The sender ID is about SAR 299 a year through Unifonic, before message fees.
+| **0. Validate + foundation** (in parallel, ≈ 4–6 weeks) | Spikes A, B and C (`VALIDATION-PLAN.md`). Foundation that does not depend on them: monorepo, CI, PWA shell with RTL and design tokens, identity and sessions, invitation links, policy-layer skeleton with its test matrix, inbox, admin shell, baseline ops and backups on the KSA server. Get the old app's export. Owner approves the mahram definition. Legal review of the unregistered-persons policy. | Spike results recorded and approved; the dependent decisions (kinship storage, renderer, login) moved from Proposed to Active. |
+| **1. MVP** (frozen scope, SPEC §10) | Invitee journeys, growth guidance, global person graph with confirmations, tree and list, import, timeline with «من أصل اليوم؟», news with consent, person page, contact log and reminders, brief, calendar, inbox and Web Push, privacy settings and block, super admin, agent-assisted ops. | Import reconciled 100 %. Policy matrix green. Failure drills passed. Pilot families live. |
+| **Pilot** (4–6 weeks) | Measure logged contacts per active user per week, week-4 retention, invitations accepted, verified members. | Go / adjust / stop recorded. |
+| **2. Knowledge and care** | Family and tribe pages, lineage card, kinship titles, mahram guidance screen, elders and rota, simple mode, reconnect, travel, cross-tree linking. | — |
+| **3. Ihsan** | Fund, cases, contributions, treasurer role, reports. | Licensed fund; legal review. |
+| Later | Capacitor store apps, WhatsApp OTP, bank matching, AI features only where justified (D-028). | — |
 
 ## 10. Top risks
 
 | Risk | Likelihood | Impact | Mitigation |
 |---|---|---|---|
-| People don't return (hypothesis fails) | Medium | High | Pilot gate before P2/P3 (E-01). Focus the MVP on the brief and reminders. |
-| Lineage disputes split families | Medium | High | Narrations side by side, sources, no ranking, editors and moderation SLA, "not an official document". |
-| Wrong mahram output exposes a woman's account | Low | **Severe** | Scholar-approved rule table, consent required, `needs_confirmation` for unknowable cases, policy test matrix. |
-| PDPL violation (non-users, sensitive data) | Medium | High | Legal review in phase 0, minimisation, KSA residency, DPO, audits. |
-| Fund regulatory issues | Medium | High | Ihsan last. A licensed fund is the controller. No money handled by the app. |
-| Bad import corrupts the tree | Medium | High | Snapshot, dry run, reconcile, batch rollback, old app read-only until sign-off. |
-| Elders can't use it | Medium | Medium | Simple mode, large targets, voice, guardian assistance, usability test with 5 elders in the pilot. |
+| People don't return | Medium | High | «من أصل اليوم؟» prominent, brief and reminders, pilot gate. |
+| Invitees drop off on iPhone (in-app browser, install, push) | High | High | Spike C; the app works fully without install; hand-off code; push is optional. |
+| Vandalism or mistakes under open editing | Medium | High | Change sets, reverts, sensitive edits pending until confirmed, rate limits, super-admin bulk revert. |
+| Public-invite impersonation | Medium | High | Two confirmations from close relatives, «ليس هو» pause, claimant never sees who was asked, no private data before verification. |
+| Wrong record link corrupts relations | Medium | High | No automatic merges; reversible `identity_link`; reconciliation tests. |
+| Personal data reaches AI services | Low | High | Agents see metrics and scrubbed logs only; scrubbing tests; synthetic data in dev. |
+| Single human owner unavailable | Medium | High | Baseline ops without AI; runbooks; name a backup technical person before wider launch (D-056). |
+| Economical single server fails | Medium | Medium | Off-site KSA backups, monthly restore test, documented rebuild; managed DB before public launch. |
+| Wrong mahram output | Low | Severe | Owner-approved versioned table, `needs_confirmation` for unknowable facts, option hidden until approved. |
+| PDPL issues with unregistered persons | Medium | High | Minimal data, objection path, legal review before real data. |
+| Lineage disputes split families | Medium | High | Narrations side by side, sources, no ranking. |

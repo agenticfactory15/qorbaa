@@ -11,7 +11,7 @@ When an ADR is accepted, record it as a decision in `docs/product/DECISIONS.md`.
 ---
 
 ## ADR-0001 — TypeScript monorepo: Expo (React Native) + Next.js + NestJS + PostgreSQL
-**Status:** Proposed (D-037)
+**Status:** Superseded by ADR-0012 (D-040)
 
 **Context:** We need iOS and Android apps, a web console for editors and treasurers, and an API. The team is small and agent-assisted. Arabic RTL and accessibility are essential.
 
@@ -31,7 +31,7 @@ When an ADR is accepted, record it as a decision in `docs/product/DECISIONS.md`.
 - Expo needs care for RTL edge cases and performance on low-end Android with large trees (use list virtualisation and a canvas renderer for the tree).
 
 ## ADR-0002 — Modular monolith, not microservices
-**Status:** Proposed
+**Status:** Accepted (D-040)
 
 **Context:** About 13 modules, one team, strong consistency needs (graph + policy).
 
@@ -45,7 +45,7 @@ When an ADR is accepted, record it as a decision in `docs/product/DECISIONS.md`.
 **Consequences:** A module can be extracted later if one needs to scale independently (likely candidate: notify).
 
 ## ADR-0003 — Kinship graph in PostgreSQL with in-memory traversal
-**Status:** Proposed
+**Status:** Superseded by ADR-0013 (no Redis; strategy decided by Spike A)
 
 **Context:** Families have about 1–25k persons. Queries are paths, degrees, titles, audiences and mahram rules.
 
@@ -59,9 +59,9 @@ When an ADR is accepted, record it as a decision in `docs/product/DECISIONS.md`.
 **Consequences:** Keep the edge count small and the derivation logic in `packages/kinship`, with exhaustive unit tests.
 
 ## ADR-0004 — Server-side policy engine + PostgreSQL RLS as defence in depth
-**Status:** Proposed
+**Status:** Accepted (D-046)
 
-**Context:** Women's and minors' visibility, help requests and private notes must never leak (NFR-020).
+**Context:** Personal data audiences, blocks, help requests and private notes must never leak (NFR-020).
 
 **Decision:**
 - All reads pass through `policy.canView` before serialisation.
@@ -76,7 +76,7 @@ When an ADR is accepted, record it as a decision in `docs/product/DECISIONS.md`.
 - Every new object type must declare its audience.
 
 ## ADR-0005 — No payments inside the app
-**Status:** Proposed (CR-002)
+**Status:** Accepted (D-022, CR-002)
 
 **Context:** Ihsan contributions go to a licensed family fund. Handling money would require payment licensing and extra regulation.
 
@@ -90,7 +90,7 @@ When an ADR is accepted, record it as a decision in `docs/product/DECISIONS.md`.
 **Consequences:** Contribution states are `declared → matched / rejected`. The treasurer console is required.
 
 ## ADR-0006 — Host in a Saudi region; stay portable
-**Status:** Proposed (D-036)
+**Status:** Superseded by ADR-0014 (D-041)
 
 **Context:**
 - PDPL residency and sensitive data.
@@ -109,7 +109,7 @@ When an ADR is accepted, record it as a decision in `docs/product/DECISIONS.md`.
 **Consequences:** Infrastructure as code (Terraform). Moving providers means redeploying, not rewriting.
 
 ## ADR-0007 — WhatsApp via `wa.me` links and universal links only
-**Status:** Proposed (D-009)
+**Status:** Accepted (D-009). With the PWA, "universal links" are ordinary HTTPS links.
 
 **Decision:**
 - Share with `https://wa.me/?text=<encoded>` (the documented click-to-chat format).
@@ -122,7 +122,7 @@ When an ADR is accepted, record it as a decision in `docs/product/DECISIONS.md`.
 - The shared text must equal the preview (UX-SPEC §4).
 
 ## ADR-0008 — Phone OTP through a KSA SMS provider
-**Status:** Proposed (FR-004, CR-004)
+**Status:** Superseded by ADR-0015 (SMS kept for recovery only)
 
 **Decision:**
 - Use a licensed KSA aggregator (e.g. Unifonic or Taqnyat) with a registered service sender ID.
@@ -144,8 +144,8 @@ When an ADR is accepted, record it as a decision in `docs/product/DECISIONS.md`.
 
 **Consequences:** Only works at hosted gatherings. That is exactly the stated use case (D-020).
 
-## ADR-0010 — Mahram guidance from a versioned, scholar-approved rule table
-**Status:** Proposed (D-031)
+## ADR-0010 — Mahram guidance from a versioned, approved rule table
+**Status:** Accepted as a mechanism; the table itself awaits the owner's approval (D-049)
 
 **Decision:**
 - Rules are data (`rule_id`, `basis`, `path pattern`, `conditions`, `output`) with a version and the approver's name.
@@ -153,7 +153,7 @@ When an ADR is accepted, record it as a decision in `docs/product/DECISIONS.md`.
 - Results are stored only with the woman's consent and recomputed when the rules or the graph change.
 
 **Consequences:**
-- The scholar's sign-off is a release gate for FR-072.
+- The owner's approval of the definition (`DATA-MODEL.md` §3.4) is a release gate for the "mahrams and women only" audience and FR-072.
 - An audit trail links each entry to its rule version.
 
 ## ADR-0011 — Envelope encryption for the most sensitive fields
@@ -166,3 +166,75 @@ When an ADR is accepted, record it as a decision in `docs/product/DECISIONS.md`.
 **Alternatives:** End-to-end encryption of private notes, so the server cannot read them. A good future option, but it complicates multi-device sync and recovery for elders. Revisit after the MVP.
 
 **Consequences:** Key rotation runbook. Backups contain only ciphertext for these fields.
+
+---
+
+## ADR-0012 — PWA-first: React + Vite + TypeScript, NestJS, PostgreSQL
+**Status:** Accepted (D-040)
+
+**Context:** Growth comes from WhatsApp links; every install step loses invitees. Cost must stay low. Store apps may be needed later.
+
+**Decision:**
+- Member app: a PWA with React, Vite and TypeScript (`apps/web`); a separate admin app (`apps/admin`).
+- API: NestJS modular monolith (`services/api`); PostgreSQL 16.
+- No Next.js and no Redis at the start.
+- Keep device-sensitive code (push, share, files, auth) behind adapters so **Capacitor** can wrap the app later without rewriting its core.
+
+**Alternatives:** React Native with Expo (ADR-0001): store install required, two release pipelines. Next.js: server rendering is not needed for a logged-in family app.
+
+**Consequences:** iPhone push needs the home-screen install (iOS 16.4+), so the inbox is the primary channel (ADR-0020). Spike C tests the iPhone journey.
+
+## ADR-0013 — Kinship computation strategy
+**Status:** Proposed until Spike A (D-045, D-058)
+
+**Context:** Paths, multiple relations, close relatives, audiences and mahram sets over 10k–100k persons, with strict invalidation.
+
+**Options to measure:** (a) recursive CTEs only; (b) in-process adjacency cache per connected component keyed by graph version; (c) an ancestor closure table maintained on write.
+
+**Decision rule:** choose the simplest option that passes every Spike A criterion; keep the engine behind `packages/kinship` interfaces so the choice can change.
+
+## ADR-0014 — Economical start inside the Kingdom
+**Status:** Accepted (D-041)
+
+**Decision:** one VM in a Saudi region running API, workers, PostgreSQL and storage with Docker Compose; encrypted WAL and daily backups to a second KSA location; monthly restore tests. Assess a managed PostgreSQL before public launch. Containers and plain PostgreSQL keep the provider portable.
+
+**Consequences:** we own patching and monitoring (ADR-0019). A single server is a single point of failure; RTO depends on a tested rebuild runbook.
+
+## ADR-0015 — Low-cost login: personal link, passkeys, optional phone
+**Status:** Proposed until Spike C (D-051)
+
+**Decision (candidate):**
+- The personal invitation link starts the first session after the father's-name check.
+- Offer a **passkey** to protect the account and add devices.
+- Phone in E.164 is optional, used for recovery; SMS OTP only when justified.
+- A one-time **hand-off code** moves a session into the installed PWA if storage is not shared.
+- WhatsApp OTP: interface designed, not enabled.
+
+**Risks to test:** passkeys inside WhatsApp's in-app browser; session loss between Safari and the home-screen app; recovery for elders without passkeys.
+
+## ADR-0016 — Tree layout separated from rendering; SVG first
+**Status:** Accepted for the separation; renderer choice Proposed until Spike B (D-054)
+
+**Decision:** `packages/tree-layout` computes a window of boxes and lines; `packages/tree-render` defines the renderer interface with an HTML/SVG implementation first. A Canvas/WebGL renderer is added only if Spike B requires it. The list view reads the same layout window.
+
+## ADR-0017 — Job queue in PostgreSQL
+**Status:** Accepted (D-040)
+
+**Decision:** use a PostgreSQL-backed queue (e.g. pg-boss or Graphile Worker) for reminders, push, imports and recomputation. Add Redis only if measurements show the database cannot carry the load.
+
+## ADR-0018 — Records and persons: reversible identity links
+**Status:** Accepted (D-042)
+
+**Decision:** relations attach to `person_record`s; each record points at a logical `person`; linking and unlinking change only that pointer and are logged in `identity_link` with actor, reason and time. No automatic merges. Imported records keep their `legacy_id`.
+
+**Consequences:** queries resolve records to persons through the current pointer; the kinship engine's graph version bumps on every link change.
+
+## ADR-0019 — Agent-assisted operations with a non-AI baseline
+**Status:** Accepted (D-056)
+
+**Decision:** baseline monitoring, restarts and backups run as ordinary services. AI agents receive metrics and scrubbed logs, open issues and pull requests, and may run only allow-listed safe actions. No access to the user database or production secrets. Human approval for destructive or data-affecting actions. Details: `docs/operations/AGENT-OPS.md`.
+
+## ADR-0020 — In-app inbox first, Web Push second
+**Status:** Accepted (D-055)
+
+**Decision:** every notification is an inbox item; Web Push delivers a content-free alert that opens the inbox item after a permission check. Quiet hours, time zones, caps and dedupe are enforced in workers.

@@ -40,11 +40,15 @@ The test commands are listed in `AGENTS.md` §5. This file explains what each su
 - Any backend behaviour. The prototype has none: no persistence, no SMS, no push, no bank.
 
 ## 4. Production testing strategy (summary)
-See `docs/architecture/SOLUTION-ARCHITECTURE.md` §7. Highlights:
+See `docs/architecture/SOLUTION-ARCHITECTURE.md` §7 and `docs/architecture/VALIDATION-PLAN.md`. Highlights:
 
-- **Policy test matrix:** viewer × object × audience. It is the merge gate for any change touching visibility.
-- **Kinship rule tests:** paths, degrees and titles, including milk and in-law kin.
-- **Mahram rule-table tests:** every row, plus the `needs_confirmation` cases.
+- **Spikes first:** kinship (A), tree rendering (B) and the iPhone PWA journey (C), each with pass/fail criteria and a results file.
+- **Policy test matrix:** data type × audience × relation state (confirmed, unconfirmed, disputed, pending, blocked). It is the merge gate for any change touching visibility.
+- **Kinship reference set:** at least 200 hand-verified cases, 100 % correct, including multiple relations, divorce and milk kinship.
+- **Mahram rule-table tests:** every row, including `needs_confirmation`, once the owner approves the definition.
+- **No stale permissions:** randomised edit sequences with a permission check after each.
+- **Log scrubbing test:** no personal data in anything sent to operations agents.
 - **Calendar pins:** 1 Jumada II 1448 = 2026-11-11; 1 Rajab 1448 = 2026-12-10.
-- **Import reconciliation:** a dry run, then a 100 % count and relation match.
-- **E2E journeys:** port the prototype journeys to Detox or Maestro on mobile and to Playwright on the console.
+- **Import reconciliation:** a dry run, then a 100 % count and relation match, and a tested rollback.
+- **E2E journeys:** port the prototype journeys to Playwright on the PWA, plus the invitee journeys (UX-SPEC §8); axe on every screen.
+- **Synthetic data only** in development, CI and spikes (D-057).

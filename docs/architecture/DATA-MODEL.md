@@ -2,6 +2,8 @@
 
 Logical model for PostgreSQL 16. Names are indicative. Each module owns its tables (see `SOLUTION-ARCHITECTURE.md` §4).
 
+**v2.1 (2026-11-12):** global person graph with reversible record linking (D-042), marriage and nursing events (D-044), the four-layer kinship engine (D-045), equal privacy settings with per-type audiences and block (D-046, D-047), open editing with confirmations and roles as data (D-043), and the invitee journeys (D-052). Storage and precomputation choices for kinship stay **Proposed until Spike A** (D-058).
+
 - **Identifiers:** UUID v7 for all primary keys.
 - **Timestamps:** `timestamptz`, stored in UTC.
 - **Sensitive columns:** marked 🔒 and envelope-encrypted (ADR-0011).
@@ -10,70 +12,87 @@ Logical model for PostgreSQL 16. Names are indicative. Each module owns its tabl
 
 ```mermaid
 erDiagram
-  ACCOUNT ||--o| PERSON : "linked to (approved claim)"
-  ACCOUNT ||--o{ GUARDIANSHIP : "guards"
-  PERSON ||--o{ RELATION : "from"
-  PERSON ||--o{ RELATION : "to"
-  RELATION ||--o{ RELATION_CLAIM : "proposed by"
-  PERSON }o--|| FAMILY_SPACE : "home space"
-  FAMILY_SPACE }o--o| FAKHDH : "belongs to"
-  FAKHDH }o--|| TRIBE : "belongs to"
-  FAMILY_SPACE ||--o{ SPACE_ROLE : "editors / owner"
+  ACCOUNT ||--o| PERSON : "is (verified link)"
+  ACCOUNT ||--o{ CREDENTIAL : "passkeys, phone"
+  ACCOUNT ||--o{ ROLE_ASSIGNMENT : "roles"
+  PERSON ||--o{ PERSON_RECORD : "linked records (reversible)"
+  PERSON_RECORD ||--o{ RELATION : "from / to"
+  RELATION ||--o{ RELATION_SOURCE : "evidence"
+  RELATION ||--o| MARRIAGE_EVENTS : "contract, end"
+  RELATION ||--o| NURSING : "milk"
+  PERSON ||--o{ MEMBERSHIP : "belongs to"
+  KIN_GROUP ||--o{ MEMBERSHIP : "family / fakhdh / tribe"
+  KIN_GROUP }o--o| KIN_GROUP : "parent group"
   PERSON ||--o{ PERSON_NAME : "name forms"
-  PERSON ||--o{ PRIVACY_SETTING : "chooses"
+  PERSON ||--o| PRIVACY_SETTING : "chooses"
+  ACCOUNT ||--o{ BLOCK : "blocks"
+  ACCOUNT ||--o{ INVITE : "sends"
+  ACCOUNT ||--o{ VERIFICATION_CASE : "subject"
+  VERIFICATION_CASE ||--o{ VERIFICATION_VOTE : "relatives answer"
+  CHANGE_SET ||--o{ CHANGE_CONFIRMATION : "needs"
+  CHANGE_SET }o--|| ACCOUNT : "author"
   PERSON ||--o{ MAHRAM_ENTRY : "computed, consented"
   KNOWLEDGE_PAGE ||--o{ REVISION : "history"
-  REVISION }o--o{ SOURCE : "cites"
-  KNOWLEDGE_PAGE ||--o{ NARRATION : "alternatives"
   POST ||--|| AUDIENCE : "visible to"
-  POST ||--o{ REACTION : ""
-  POST ||--o{ COMMENT : "congratulations"
   POST }o--o| PERSON : "about (needs consent)"
+  ACCOUNT ||--o{ INBOX_ITEM : "receives"
+  ACCOUNT ||--o{ GROWTH_SUGGESTION : "receives"
   ACCOUNT ||--o{ CONTACT_LOG : "logs"
   ACCOUNT ||--o{ PRIVATE_NOTE : "writes 🔒"
-  ACCOUNT ||--o{ REMINDER_PREF : "per relative"
-  OCCASION ||--o{ RSVP : ""
-  FUND ||--o{ FUND_ACCOUNT : "sadaqa / zakat"
-  FUND ||--o{ CASE : ""
-  CASE ||--o{ CONTRIBUTION : ""
-  CONTRIBUTION ||--o| RECEIPT : "🔒"
-  CASE ||--o{ DISBURSEMENT : "two signatures"
-  HELP_REQUEST ||--o| CASE : "becomes"
-  ACCOUNT ||--o{ CONSENT_RECORD : ""
+  FUND ||--o{ CASE : "P3"
   AUDIT_EVENT }o--|| ACCOUNT : "actor"
 ```
 
 ## 2. Core tables
 
-### 2.1 Identity
+### 2.1 Identity, invitations and verification
 
 | Table | Key columns | Notes |
 |---|---|---|
-| `account` | id, phone_e164 (unique), status, tz (IANA), locale, simple_mode, created_at | One account per phone. `phone_e164` is hashed for lookups and encrypted at rest. |
-| `device` | id, account_id, push_token, platform, last_seen | Push tokens only. |
-| `guardianship` | guardian_account_id, ward_person_id, scope, consent_id, starts, ends | For elders and minors. Every action is audited. |
-| `invite` | id, person_id, inviter_account_id, token_hash, expires_at, used_at | Single use, 14 days, bound to one person. |
+| `account` | id, status (`active`/`suspended`/`deleted`), tz (IANA), locale, simple_mode, created_at | An account need not have a phone (the personal link starts the session, FR-004). |
+| `credential` | id, account_id, kind (`passkey`/`phone`/`whatsapp_phone`), phone_e164 🔒, phone_hash, public_key, verified_at, last_used_at, revoked_at | E.164 numbers, international accepted (D-051). `whatsapp_phone` is designed in, **not enabled**. A phone number re-registered by someone else revokes the old credential (recycling). |
+| `session` | id, account_id, device_label, created_at, last_seen, revoked_at | Device-bound refresh. Listed in settings with «إنهاء». |
+| `device` | id, account_id, push_subscription (Web Push endpoint and keys), platform, standalone (bool), last_seen | Web Push only in the PWA (D-055). |
+| `invite` | id, kind (`personal`/`public`), person_record_id NULL, inviter_account_id, invitee_display_name, token_hash, expires_at, used_at, attempts | Personal: single use, 14 days, bound to one record. Public: reusable family link, rate-limited. |
+| `verification_case` | id, subject_account_id, method (`personal_invite`/`public_match`/`record_claim`), target_person_id, required_yes (default 2), state (`open`/`verified`/`paused`/`expired`/`rejected`), opened_at, closed_at | FR-002, FR-006, FR-008. |
+| `verification_vote` | case_id, voter_account_id, answer (`yes`/`dont_know`/`not_him`), at | The claimant never sees voters. One `not_him` pauses the case for the super admin. |
+| `role_assignment` | id, account_id, role (`super_admin`/`fund_treasurer`/`fund_reviewer`/…), scope_type (`global`/`fund`/`group`), scope_id, granted_by, starts, ends | Roles are data (D-043, FR-091). New roles need no schema change. |
 | `consent_record` | id, account_id, purpose, notice_version, granted_at, withdrawn_at | PDPL. |
+| `block` | blocker_account_id, blocked_account_id, created_at | Silent and **bidirectional in effect** (FR-076): neither sees the other's personal data, posts or activity, and neither can message the other. Lineage is untouched. |
 
-### 2.2 Kinship
+### 2.2 Persons, relations and groups
+
+The design separates **what a source asserted** (records) from **who someone is** (persons), so a wrong link can be undone exactly (D-042).
 
 | Table | Key columns | Notes |
 |---|---|---|
-| `person` | id, family_space_id, gender (`m`/`f`), is_living, birth (date model), death (date model), account_id NULL | People who are not users exist too (data minimised, E-06). |
-| `person_name` | person_id, given, father_given, grandfather_given, family, kunya, form (`full`/`kunya`/`bint`) | `displayName` is decided by the policy layer. |
-| `relation` | id, type (`PARENT_OF` · `SPOUSE_OF` · `MILK_MOTHER_OF`), from_person, to_person, starts, ends, status (`confirmed`/`pending`/`disputed`), evidence | Stored edges only. Milk father, siblings and in-laws are **derived**. |
-| `relation_claim` | id, relation_id, claimant_account_id, state, decided_by, reason | Two-witness verification (FR-018) adds `witness` rows. |
-| `same_person_link` | person_a, person_b, state | Links duplicates across spaces without merging them (E-10). |
+| `person` | id, account_id NULL, gender (`m`/`f`), is_living, birth (date model), death (date model), deleted_account (bool) | One logical person. |
+| `person_record` | id, person_id, source (`user`/`import`/`gedcom`), import_batch_id, legacy_id, created_by, created_at | Every relation points at records. **Several records may point at one person**; linking and unlinking only changes `person_id` here. |
+| `identity_link` | id, record_id, from_person_id, to_person_id, actor, reason, at, reverted_at, reverted_by | The history of `person_record.person_id`. Revert replays it backwards with no data loss. |
+| `person_name` | person_id, given, father_given, grandfather_given, family, kunya | One canonical form plus a normalised search key. |
+| `relation` | id, type (`PARENT_OF` · `SPOUSE_OF` · `NURSED_BY`), from_record, to_record, status (`confirmed`/`unconfirmed`/`disputed`), created_by, change_set_id | Stored edges only. Milk father, siblings and in-laws are **derived**. Two persons may be connected by several paths at once (D-045). |
+| `relation_source` | relation_id, kind (`member`/`document`/`oral`/`import`), citation, added_by | Every edge keeps its sources. |
+| `marriage_event` | relation_id, kind (`contract`/`end`), date (date model), end_reason (`divorce`/`khul`/`death`/`annulment`/`unknown`) | **Consummation is never stored.** Ending a marriage never removes permanent in-law mahram status (D-044). |
+| `nursing` | relation_id, nursing_mother_record, child_record, period (date model), conditions_state (`unknown`/`confirmed_by_her`/`confirmed_by_mother`), confirmed_at | Milk kinship counts only after her (or her mother's) confirmation (D-031). |
+| `kin_group` | id, kind (`tribe`/`fakhdh`/`family`), name, parent_group_id, about_page_id | Classification, separate from biological edges (D-042). |
+| `membership` | person_id, group_id, basis (`lineage`/`marriage`/`other`), status, source | A woman can belong to her father's family and, by marriage, her husband's. |
 | `date model` (composite) | calendar (`hijri_umq`/`greg`), y, m, d, precision (`exact`/`year`/`approx`/`range`), y_to, source_id | Never fabricate exact dates (E-18). |
 
-### 2.3 Knowledge (Wikipedia-style)
+### 2.2a Changes, confirmations and growth
 
 | Table | Key columns | Notes |
 |---|---|---|
-| `tribe`, `fakhdh`, `family_space` | id, name, parent, about_page_id | `family_space` is also the governance unit. |
-| `space_role` | space_id, account_id, role (`owner`/`editor`/`moderator`) | |
-| `knowledge_page` | id, subject_type, subject_id, current_revision_id | |
-| `revision` | id, page_id, author, reason (required), body_json, created_at, reverts_revision_id | Append-only. A revert is a new revision. |
+| `change_set` | id, author_account_id, kind, payload_json, reason, source_id, sensitivity (`normal`/`sensitive`), state (`applied`/`pending`/`rejected`/`reverted`), created_at, reverts_change_set_id | Every edit (FR-026). Sensitive edits wait as `pending` and grant nothing. A revert is a new change set. |
+| `change_confirmation` | change_set_id, confirmer_account_id, answer, at | The affected person, or two close verified relatives of the affected person. |
+| `inbox_item` | id, account_id, kind, object_ref, created_at, read_at, dedupe_key | The primary notification channel (D-055). Permission re-checked on open. |
+| `growth_suggestion` | id, account_id, rule_id, object_ref, shown_at, acted_at, dismissed_at, never_again (bool) | One active suggestion per account per day (D-053). Rules live in code with tests. |
+
+### 2.3 Knowledge (Wikipedia-style, P2)
+
+| Table | Key columns | Notes |
+|---|---|---|
+| `knowledge_page` | id, subject_type, subject_id (a `kin_group` or person), current_revision_id | |
+| `revision` | id, page_id, author, reason (required), body_json, created_at, reverts_revision_id | Append-only. A revert is a new revision. Everyone edits (D-043). |
 | `source` | id, kind (`written`/`oral`/`document`), citation, attachment_object, added_by | |
 | `narration` | id, subject (field or relation), value, source_ids, chosen (bool), chosen_reason | A dispute keeps every narration (FR-023). |
 
@@ -82,7 +101,7 @@ erDiagram
 | Table | Key columns | Notes |
 |---|---|---|
 | `post` | id, author, kind (`tweet`/`news`/`event`), subtype, body, about_person_id, state (`draft`/`pending_subject_consent`/`published`/`removed`) | News about a person waits for consent (E-07). |
-| `audience` | post_id (or object ref), type (`self`/`mahrams_women`/`confirmed`/`degree`/`space`/`tribe`/`list`), param | |
+| `audience` | post_id (or object ref), type (`self`/`mahrams_women`/`verified`/`close`/`degree`/`group`/`list`), param | Blocks are applied on top of every type. |
 | `audience_member` | object_ref, account_id | Materialised for hot feeds. RLS reads it. |
 | `reaction`, `saved`, `comment` | post_id, account_id, … | Likes and saves are keyed by post id (never by list position). |
 | `occasion`, `rsvp` | id, kind, starts (date model), host_person_id, audience / occasion_id, account_id, answer | |
@@ -114,26 +133,29 @@ erDiagram
 
 | Table | Key columns | Notes |
 |---|---|---|
-| `privacy_setting` | person_id, account_visibility (`mahrams_women`/`confirmed`/`space`), name_form, lockscreen_hide, quiet_from, quiet_to, weekly_digest | Defaults for women: `mahrams_women`, `bint`. |
-| `mahram_entry` | woman_person_id, other_person_id, basis (`nasab`/`radaa`/`musahara`), rule_id, rule_table_version, state (`computed`/`needs_confirmation`/`confirmed`/`disputed`) | Stored only with her consent (D-031). |
-| `audit_event` | id, actor, action, object_ref, at, ip_hash | Append-only. Kept 5 years (to be confirmed). |
+| `privacy_setting` | person_id, profile_audience, media_audience, messaging_audience, phone_audience, city_audience, lockscreen_hide, quiet_from, quiet_to, weekly_digest | Audiences: `verified`/`close`/`mahrams_women`/`self`. Defaults (D-046), equal for men and women: profile, media and messaging `verified`; phone and city `self`. |
+| `mahram_entry` | person_id, other_person_id, basis (`nasab`/`radaa`/`musahara`), rule_id, rule_table_version, state (`computed`/`needs_confirmation`/`confirmed`/`disputed`) | Used for the `mahrams_women` audience once D-049 is approved. Recomputed when relations or the rule table change. |
+| `audit_event` | id, actor, action, object_ref, at, ip_hash | Append-only. Retention to be confirmed with legal. |
 
-## 3. Kinship engine
+## 3. Kinship engine (four layers, D-045)
+
+| Layer | Answers | Inputs | Notes |
+|---|---|---|---|
+| 1. Lineage | Common ancestors; the blood path; degree | `PARENT_OF` edges | Only `confirmed` edges count for permissions; `unconfirmed` and `disputed` edges are shown as such but grant nothing. |
+| 2. Relations | All the ways two persons are related (paternal, maternal, in-law, milk), each with a path and a title | Layer 1 + `SPOUSE_OF`, `NURSED_BY`, marriage events | Returns a **list**, not one answer: two cousins may also be in-laws. |
+| 3. Mahram | Mahram or not, with the rule that applied | Layer 2 + the approved rule table (§3.4) | Separate and versioned. Unknowable facts return `needs_confirmation`. |
+| 4. Privacy | May viewer V see object O? | Layers 1–3 + settings + blocks + verification state | Kinship never grants access by itself. |
 
 ### 3.1 Derived relations
-From the three stored edge types:
-
 - **Siblings:** share at least one parent (full / paternal / maternal is derived).
-- **Milk relations:** a milk mother's husband (at the time of nursing) is the milk father. Children of the milk mother or milk father are milk siblings.
-- **In-laws:**
-  - spouse's parents
-  - parent's spouse
-  - child's spouse
-  - spouse's children
+- **Milk relations:** the nursing mother's husband at the time of nursing (the milk father, لبن الفحل) and their children are the nursed child's milk relatives. **Only the nursed child and his descendants** become milk relatives of the milk family; his own brothers and parents do not.
+- **In-laws:** spouse's parents and ascendants; parent's spouse; child's spouse; spouse's children and descendants. The marriage events decide which are permanent (§3.4).
 
-### 3.2 Path and degree
+### 3.2 Path, degree and "close relatives"
 - **Path:** shortest path by BFS over parent, child and spouse edges, with milk edges optional. Each step is labelled F (father), M (mother), S (son), D (daughter), B (brother), Z (sister), H (husband), W (wife), and m (milk).
-- **Degree** (E-03): the number of parent/child steps on the shortest path **without** spouse or milk edges. For example, a brother is 2 and a first cousin is 4. In-law and milk relatives are scopes, not degrees.
+- **Degree** (E-03): the number of parent/child steps on the shortest path **without** spouse or milk edges. A brother is 2, an uncle 3, a first cousin 4.
+- **Verified relatives:** persons connected to me by a path of `confirmed` edges, at any depth (D-046), excluding blocked accounts.
+- **Close relatives** (D-047): degree ≤ 4; plus spouse, spouse's parents and children, a child's spouse and a parent's spouse; plus confirmed milk relatives at the equivalent degree.
 
 ### 3.3 Titles
 A rule table maps path signatures to titles in the viewer's perspective, with gendered forms. Examples:
@@ -147,43 +169,55 @@ A rule table maps path signatures to titles in the viewer's perspective, with ge
 | `W,F` | والد زوجتك |
 | `mM,S` | أخوك من الرضاعة |
 
-### 3.4 Mahram guidance: rule table (to be approved by a scholar)
+### 3.4 Mahram definition (for the owner's approval, D-049)
 
-Rules are evaluated **from a woman's perspective** over paths. This draft must be reviewed and versioned before use (D-031). Each rule returns `mahram`, `not_mahram` or `needs_confirmation`.
+Mahram (محرم) here means a person one may never marry, permanently, by lineage, marriage or nursing. Temporary prohibitions (e.g. a wife's sister) do **not** make someone a mahram. The table is written from a **woman's** perspective; a man's mahrams are the mirror image (his mother, daughters, sisters, aunts, nieces, and so on).
 
-| Basis | Rule (draft) | Output |
-|---|---|---|
-| Lineage | Male ascendants (father, grandfathers) | mahram |
-| Lineage | Male descendants (sons, grandsons) | mahram |
-| Lineage | Brothers and their male descendants (nephews) | mahram |
-| Lineage | Sisters' male descendants | mahram |
-| Lineage | Brothers of any ascendant (paternal and maternal uncles, including great-uncles) | mahram |
-| Lineage | Cousins (sons of uncles or aunts) | not_mahram |
-| Marriage | Husband's father and ascendants; husband's sons and descendants | mahram |
-| Marriage | Daughter's husband (son-in-law) | mahram |
-| Marriage | Mother's husband (stepfather): requires the marriage to have been consummated, a fact the app must not store | needs_confirmation |
-| Marriage | Aunt's husband; sister's husband | not_mahram |
-| Milk | The equivalent of each lineage rule through a milk relation that the woman (or her mother) has confirmed as meeting the approved conditions (number and age of nursings) | mahram |
-| Milk | The same, but not yet confirmed by her | needs_confirmation |
+| # | Basis | A woman's mahrams | Condition | Output |
+|---|---|---|---|---|
+| N1 | Lineage | Her father and all grandfathers on both sides, however high | — | mahram |
+| N2 | Lineage | Her sons and grandsons (sons' and daughters' sons), however low | — | mahram |
+| N3 | Lineage | Her brothers (full, paternal or maternal) | — | mahram |
+| N4 | Lineage | Her brothers' sons and sisters' sons, and their male descendants | — | mahram |
+| N5 | Lineage | Her paternal and maternal uncles, and the uncles of her father, mother and every grandparent | — | mahram |
+| N6 | Lineage | Cousins (sons of uncles or aunts) | — | **not** mahram |
+| M1 | Marriage | Her husband's father and grandfathers | The marriage contract (even after divorce or death) | mahram |
+| M2 | Marriage | Her husband's sons and grandsons from another wife | The marriage contract (even after divorce or death) | mahram |
+| M3 | Marriage | Her daughter's husband, and her granddaughter's husband | The contract with the daughter (even after divorce or death) | mahram |
+| M4 | Marriage | Her mother's husband (stepfather) and her grandmother's husband | Only if he consummated the marriage with her mother; the app never asks or stores this | **needs her confirmation** |
+| M5 | Marriage | Her sister's husband, her aunt's husband, her husband's brother, nephew or cousin | — | **not** mahram |
+| R1 | Nursing | The milk equivalent of every N rule (milk father, milk brothers, milk uncles, milk nephews, milk sons) and the milk equivalent of M1–M4 | **Five separate, complete nursings within the first two years** (the position followed in Saudi Arabia), confirmed by her or her mother | mahram |
+| R2 | Nursing | The same, not yet confirmed by her | — | **needs her confirmation** |
 
-`needs_confirmation` rows are never used to grant visibility until the woman confirms them.
+Rules applied to every row:
+1. `unconfirmed` or `disputed` edges never produce `mahram`.
+2. `needs_confirmation` never grants visibility until she confirms it.
+3. A marriage ending never removes M1–M3 or their milk equivalents (D-044).
+4. The table is versioned; every `mahram_entry` stores the version that produced it.
+5. The option is offered to everyone. For a man it effectively means "my verified women relatives" (his mahrams are all women); men then see only his basic lineage.
+
+### 3.5 Invalidation and caching (D-045)
+- Every relation or identity-link change increments a **graph version** for the affected connected component, in the same transaction.
+- Derived results (paths, audiences, mahram entries, reach counts) carry the graph version they were computed from. A result with an older version is **never served**: it is recomputed, or the request falls back to the database.
+- Whether to precompute ancestors (e.g. a closure table) or relations is decided by Spike A measurements, not in advance.
 
 ## 4. Visibility algorithm (sketch)
 
 ```text
-canView(viewer, object):
+canView(viewer, object, field):
   if object.owner == viewer: return true
-  a = audience(object)
-  switch a.type:
-    self:            return false
-    mahrams_women:   return viewer.gender == 'f' (and is a confirmed relative)
-                     or viewer in confirmed mahram_entry(owner)
-    confirmed:       return kinship.connected(viewer, owner, confirmedOnly=true)
-    degree(n):       return kinship.degree(viewer, owner) <= n
-    space:           return viewer.space == owner.space
-    tribe:           return viewer.tribe == owner.tribe
-    list:            return viewer in a.members
-  // Then apply object-specific overrides: minors, help requests (treasurer only), private notes (author only).
+  if blocked(viewer, owner) or blocked(owner, viewer): return field == 'lineage_basic' ? lineageVisible(viewer, owner) : false
+  if field == 'lineage_basic': return lineageVisible(viewer, owner)          // name, father, position
+  if not owner.registered: return false                                       // D-050: minimum lineage only
+  aud = setting(owner, field)                                                // profile, media, messaging, phone, city
+  switch aud:
+    self:           return false
+    verified:       return kinship.connectedConfirmed(viewer, owner)          // any depth, confirmed edges only
+    close:          return kinship.isClose(viewer, owner)                     // D-047
+    mahrams_women:  return (viewer.gender == 'f' and kinship.connectedConfirmed(viewer, owner))
+                           or mahram(owner, viewer) == 'mahram'               // D-049
+lineageVisible(viewer, owner) = viewer.verified and kinship.connectedConfirmed(viewer, owner)
+// Then object-specific rules: help requests (treasurer only), private notes (author only), pending changes (grant nothing).
 ```
 
 The real implementation is table-driven and covered by the policy test matrix (`SOLUTION-ARCHITECTURE.md` §7).
