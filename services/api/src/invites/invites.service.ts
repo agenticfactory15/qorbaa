@@ -6,6 +6,8 @@ import { hashToken, looksLikeToken, newToken } from './tokens';
 
 export const MAX_ATTEMPTS = 3;
 export const INVITE_DAYS = 14;
+export const INVITES_PER_DAY = 50; // FR-094
+export const BULK_MAX = 20;
 
 export type InviteState = 'open' | 'used' | 'expired' | 'locked' | 'declined';
 
@@ -39,11 +41,17 @@ export type VerifyResult =
 export class InvitesService {
   constructor(@Inject(PG) private readonly pool: Pool) {}
 
-  /** Creates a personal invitation for a person in the tree; returns the raw token once (only its hash is stored). */
+  /**
+   * Creates a personal invitation for a person in the tree; returns the raw token once (only its hash is stored).
+   * An older open link for the same person from the same inviter is closed, so "resend" gives a fresh single-use link.
+   */
   async createPersonal(inviterAccountId: string, personId: string, inviteeDisplayName: string): Promise<string> {
     const token = newToken();
     const rec = await this.pool.query<{ id: string }>('select id from person_record where person_id = $1 order by created_at limit 1', [personId]);
     if (!rec.rows[0]) throw new Error('person has no record');
+    await this.pool.query(
+      `update invite set expires_at = now() where kind = 'personal' and inviter_account_id = $1 and used_at is null and declined_at is null and expires_at > now()
+          and person_record_id in (select id from person_record where person_id = $2)`, [inviterAccountId, personId]);
     await this.pool.query(
       `insert into invite (kind, person_record_id, inviter_account_id, invitee_display_name, token_hash, expires_at)
        values ('personal', $1, $2, $3, $4, now() + make_interval(days => $5))`,

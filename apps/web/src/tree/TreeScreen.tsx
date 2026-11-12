@@ -3,6 +3,7 @@ import { toArabicDigits } from '@qurba/calendar';
 import { LogoMark } from '../Logo';
 import { ApiError } from '../auth/api';
 import { getFocus, searchTree, type FocusView, type SearchHit, type TreeNode } from './api';
+import { AddRelativeSheet, InviteButton } from './TreeActions';
 
 // Tree focus view for phones (FR-012, D-068), from the owner-approved trial (spikes/tree-render/focus): one person at a
 // time, read top to bottom like a nasab. No pan, no zoom: vertical scroll and tap. Bottom bar: رجوع · إليّ · ابحث.
@@ -44,6 +45,7 @@ export function TreeScreen({ start = 'me' }: { start?: string }) {
   const [back, setBack] = useState<string[]>([]);
   const [showWomen, setShowWomen] = useState(readWomen);
   const [searching, setSearching] = useState(false);
+  const [adding, setAdding] = useState(false);
   const top = useRef<HTMLHeadingElement>(null);
 
   async function load(id: string) {
@@ -77,6 +79,7 @@ export function TreeScreen({ start = 'me' }: { start?: string }) {
           <details className="more">
             <summary aria-label="المزيد">⋯</summary>
             <div className="more-menu">
+              <a href="/invite">ادعُ أقاربك</a>
               <a href="/import">استيراد ملف GEDCOM</a>
               <a href="/confirmations">تأكيدات بانتظارك</a>
               <a href="/account">حسابي</a>
@@ -154,6 +157,10 @@ export function TreeScreen({ start = 'me' }: { start?: string }) {
                   ))}
                 </div>
               )}
+              <div className="actions">
+                {!mine && !p.registered && p.alive !== false && <InviteButton key={p.id} personId={p.id} label={p.gender === 'f' ? 'ادعُها' : 'ادعُه'} />}
+                <button type="button" className="btn quiet small" onClick={() => setAdding(true)}>أضف قريبًا</button>
+              </div>
               {!mine && p.path.length > 0 && (
                 <p className="path">
                   الطريق {p.gender === 'f' ? 'إليها' : 'إليه'}: أنت
@@ -197,6 +204,7 @@ export function TreeScreen({ start = 'me' }: { start?: string }) {
           <button type="button" onClick={() => setSearching(true)} disabled={!view}>ابحث</button>
         </div>
       </nav>
+      {adding && p && <AddRelativeSheet node={{ id: p.id, name: p.name, gender: p.gender }} onClose={() => setAdding(false)} onAdded={() => void load(p.id)} />}
       {searching && <SearchSheet showWomen={showWomen} onClose={() => setSearching(false)} onPick={id => { setSearching(false); go(id); }} />}
     </div>
   );

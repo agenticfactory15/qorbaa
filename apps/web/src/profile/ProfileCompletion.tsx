@@ -232,7 +232,7 @@ export function ProfileCompletion() {
           </div>
           <p className="lead">نقترح عليك تصفّح الشجرة كاملة: أضف من تراه مفقودًا، وغيّر حالة من تعرف وفاته، وادعُ من لم يسجّل.</p>
           <a className="btn primary" href="/tree">تصفّح الشجرة</a>
-          <p className="hint">إضافة الأقارب ودعوتهم من الشجرة تصل في التحديثات القادمة.</p>
+          <a className="btn quiet" href="/invite">ادعُ أقاربك</a>
           <a className="btn quiet" href="/account">حسابي</a>
           {p.completion.missing.length > 0 && <button type="button" className="btn quiet" onClick={() => setStep(firstOpen(p))}>أكمل ما تخطّيته</button>}
         </Card>
