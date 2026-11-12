@@ -4,7 +4,7 @@
 
 قُربى is the next version of a family-tree app. It does more than show who your relatives are: it helps every family member **connect with them**, on the father's side, the mother's side, in-laws and milk kin. It turns family news into calls, visits and congratulations, and it gives discreet help through the family fund.
 
-This repository holds the **product baseline**: the decisions, the specification, the UX and a clickable prototype. It also holds the **architecture** for the production app and the **validation plan** that comes before building its riskiest parts. No production code exists yet.
+This repository holds the **product baseline** (decisions, specification, UX, a clickable prototype), the **architecture** and validation plan, and the **production code** as it is built. The current state of the work is in [docs/HANDOFF.md](docs/HANDOFF.md).
 
 ## Start here
 
@@ -14,7 +14,7 @@ This repository holds the **product baseline**: the decisions, the specification
 | Reviewing the brand | [Design system](design-system/README.md): logo, colours, type, components |
 | Reviewing the UX | [UX specification](docs/ux/UX-SPEC.md) · [screenshots](assets/screens/) · [PDF walkthrough](assets/qurba-concept-v22.pdf) |
 | Reviewing the architecture | [Requirements evaluation](docs/architecture/REQUIREMENTS-EVALUATION.md) → [Solution architecture](docs/architecture/SOLUTION-ARCHITECTURE.md) → [Data model](docs/architecture/DATA-MODEL.md) → [ADRs](docs/architecture/ADRS.md) → [Validation plan (spikes)](docs/architecture/VALIDATION-PLAN.md) |
-| An agent or developer about to change anything | [AGENTS.md](AGENTS.md) (binding rules) |
+| An agent or developer about to change anything | [AGENTS.md](AGENTS.md) (binding rules) → [Handoff: where the work stands](docs/HANDOFF.md) |
 | Checking quality and operations | [Testing](docs/quality/TESTING.md) · [QA history](docs/quality/QA-HISTORY.md) · [Backup and restore](docs/operations/BACKUP-AND-RESTORE.md) · [Agent-assisted operations](docs/operations/AGENT-OPS.md) |
 | Reading the review history | [Architecture reviews](docs/reviews/README.md) (six rounds, kept verbatim) |
 

@@ -239,17 +239,17 @@ When an ADR is accepted, record it as a decision in `docs/product/DECISIONS.md`.
 
 **Decision:** every notification is an inbox item; Web Push delivers a content-free alert that opens the inbox item after a permission check. Quiet hours, time zones, caps and dedupe are enforced in workers.
 
-## ADR-0021 — Sign-in with Google, Apple or email after family verification
-**Status:** Accepted (D-069, D-080, D-084); the in-app-browser behaviour is measured in Spike C
+## ADR-0021 — Sign-in with Google or email after family verification (Apple later)
+**Status:** Accepted (D-069, D-080, D-084, D-088); the in-app-browser behaviour is measured in Spike C
 
 **Context:** MVP v3 makes Google sign-in the default, without paid SMS or passkeys. Login must stay separate from lineage verification (D-051).
 
 **Decision:**
 - The personal invitation link opens the first session after the father's-name check (as built).
-- Before onboarding ends the member chooses **Google** or **Apple** (OpenID Connect, authorization code with PKCE, server-side; only the `sub` is stored) or **email with password** (verified by link, Argon2id, rate limits, reset by email).
+- Before onboarding ends the member chooses **Google** (OpenID Connect, authorization code with PKCE, server-side; only the `sub` is stored) or **email with password** (verified by link, Argon2id, rate limits, reset by email).
 - New devices and the installed PWA sign in with that method; sessions are listed and can be ended.
 - Inside WhatsApp's in-app browser, if a provider refuses, show «افتح في المتصفح» with steps.
 - Last fallback: a verified relative issues a recovery link; the father's-name check runs again.
 - Passkeys, phone OTP and WhatsApp OTP stay designed in, not enabled.
 
-**Consequences:** dependencies on Google and Apple sign-in, an Apple Developer account (yearly fee) and a transactional email sender; password storage and reset add attack surface (rate limits, breach-safe hashing, no password hints). Providers receive only the sign-in itself, no family data (PDPL review lists them as processors).
+**Consequences:** dependencies on Google sign-in and a transactional email sender (Apple, with its yearly developer fee, is deferred by D-088); password storage and reset add attack surface (rate limits, breach-safe hashing, no password hints). Providers receive only the sign-in itself, no family data (PDPL review lists them as processors).

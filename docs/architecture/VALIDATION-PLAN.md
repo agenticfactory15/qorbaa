@@ -63,7 +63,7 @@ All spikes use **synthetic data** generated to the shape of real family trees (D
 |---|---|---|
 | C1 | Open the personal link from WhatsApp (in-app browser) and see the welcome | 10/10 |
 | C2 | Father's-name verification and profile completion (with skip) inside the in-app browser | ≥ 9/10 without help |
-| C3 | **Sign-in with Google, Apple and email** in WhatsApp's in-app browser, Safari, Chrome and the installed PWA | Record what works per method; where a provider refuses, «افتح في المتصفح» gets ≥ 9/10 through without help; email sign-up and reset links arrive within 2 minutes |
+| C3 | **Sign-in with Google and email** (Apple deferred, D-088) in WhatsApp's in-app browser, Safari, Chrome and the installed PWA | Record what works per method; where a provider refuses, «افتح في المتصفح» gets ≥ 9/10 through without help; email sign-up and reset links arrive within 2 minutes |
 | C4 | Add to home screen with the in-app guidance | ≥ 6/10 without help; ≥ 2 of the 3 older testers |
 | C5 | The installed app is signed in (Google sign-in, shared session or the hand-off code) | 10/10 of those who installed |
 | C6 | Enable notifications and receive a test push | Delivered within 60 s for ≥ 95 % of 50 sends per device |
@@ -94,4 +94,4 @@ For each spike: record the result file, then add a decision entry (`DECISIONS.md
 
 ## MVP v3.0: what changes for the spikes (D-069 to D-081)
 
-Spikes A, B and C keep their criteria. Changes: Spike B's phone criteria are met by the focus view (D-068), the drawn tree stays measured for larger screens; Spike C tests Google, Apple and email sign-in instead of passkeys (above); Spike A's reference set includes M4 with a shared child (D-078). The v3 acceptance tests (moderator, claims, lineage cards, occasions, notes, Ihsan, GEDCOM import) are listed in `docs/quality/TESTING.md` §5. **Legal sign-off is a hard gate** for enabling fund contributions and for loading real data about unregistered persons.
+Spikes A, B and C keep their criteria. Changes: Spike B's phone criteria are met by the focus view (D-068), the drawn tree stays measured for larger screens; Spike C tests Google and email sign-in instead of passkeys (above); Spike A's reference set includes M4 with a shared child (D-078). The v3 acceptance tests (moderator, claims, lineage cards, occasions, notes, Ihsan, GEDCOM import) are listed in `docs/quality/TESTING.md` §5. **Legal sign-off is a hard gate** for enabling fund contributions and for loading real data about unregistered persons.

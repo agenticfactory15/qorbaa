@@ -62,7 +62,7 @@ Each line is a test to write with the feature; synthetic data only. IDs refer to
 | Area | Test |
 |---|---|
 | Invitations (FR-002, 094) | Expired, used, declined and locked links refused; a link never reveals the stored father's name; bulk invitations capped at 50 a day; a deceased person cannot be invited; nothing private before verification. |
-| Sign-in (FR-004, D-084) | Google and Apple `sub` unique per kind; email verified before use; wrong passwords rate-limited; reset link single use and ≤ 1 h; a second account cannot take the same person; recovery link + father's name restores access; signing in never changes verification. |
+| Sign-in (FR-004, D-084, D-088) | Google `sub` unique; email verified before use; wrong passwords rate-limited; reset link single use and ≤ 1 h; a second account cannot take the same person; recovery link + father's name restores access; signing in never changes verification. |
 | Claim (FR-008, D-071) | «هذا أنا» on a record attaches one account to one record after confirmations; a claim on a record with an account is refused; no tree is merged. |
 | Tree and kinship (FR-010–014, 026) | Kinship reference set (paternal, maternal, marriage, divorce, milk, multiple paths, M4 with and without a shared child) 100 %; a wrong parent link reverted restores the graph exactly; sensitive edits grant nothing while pending. |
 | Family moderator (FR-095, D-070, D-085) | The family's creator is moderator first; hand-over and super-admin change leave exactly one active moderator; the moderator can hide and restore reported content with a reason; he cannot approve or block ordinary tree edits; he cannot confirm a sensitive lineage change on his own; every action audited. |

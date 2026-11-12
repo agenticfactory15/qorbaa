@@ -50,7 +50,7 @@ erDiagram
 | Table | Key columns | Notes |
 |---|---|---|
 | `account` | id, status (`active`/`suspended`/`deleted`), tz (IANA), locale, simple_mode, created_at | An account need not have a phone (the personal link starts the session, FR-004). |
-| `credential` | id, account_id, kind (`google`/`apple`/`password`/`passkey`/`phone`/`whatsapp_phone`), provider_subject (Google or Apple `sub`; unique per kind), email 🔒, email_verified_at, password_hash (Argon2id), phone_e164 🔒, phone_hash, public_key, verified_at, last_used_at, revoked_at | **MVP v3: `google`, `apple`, `password`** (D-084, ADR-0021). For Google and Apple only the subject id is stored; for `password` the verified email and the hash. `passkey`, `phone` and `whatsapp_phone` are designed in, **not enabled**. |
+| `credential` | id, account_id, kind (`google`/`apple`/`password`/`passkey`/`phone`/`whatsapp_phone`), provider_subject (Google or Apple `sub`; unique per kind), email 🔒, email_verified_at, password_hash (Argon2id), phone_e164 🔒, phone_hash, public_key, verified_at, last_used_at, revoked_at | **MVP v3: `google` and `password`** (D-084, D-088; `apple` designed in, deferred). For Google and Apple only the subject id is stored; for `password` the verified email and the hash. `passkey`, `phone` and `whatsapp_phone` are designed in, **not enabled**. |
 | `email_token` | id, credential_id, purpose (`verify`/`reset`), token_hash, expires_at (≤ 1 h for reset), used_at | Single use. |
 | `session` | id, account_id, device_label, created_at, last_seen, revoked_at | Device-bound refresh. Listed in settings with «إنهاء». |
 | `device` | id, account_id, push_subscription (Web Push endpoint and keys), platform, standalone (bool), last_seen | Web Push only in the PWA (D-055). |

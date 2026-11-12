@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-Read and follow **`AGENTS.md`** before doing anything in this repository. It holds the binding rules for all agents: sources of truth, the change-safety protocol, product non-negotiables, UX rules, prototype format, tests and the definition of done.
+Read and follow **`AGENTS.md`** before doing anything in this repository, then read **`docs/HANDOFF.md`** for where the work stands and what comes next (update it at the end of every session). It holds the binding rules for all agents: sources of truth, the change-safety protocol, product non-negotiables, UX rules, prototype format, tests and the definition of done.
 
 Quick reminders:
 
