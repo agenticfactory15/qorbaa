@@ -298,5 +298,7 @@ describe.skipIf(!testUrl)('possible duplicates inside the file (D-097)', () => {
     await ctx.http().delete(`/api/imports/${differs.id}`).set('cookie', c);
     const agrees = await up('إبراهيم');
     expect(agrees.candidates.map((x: { xref: string }) => x.xref)).toContain('@I1@');
+    // Both sides with the full lineage (owner's report: «علي بن صالح» alone could not be decided).
+    expect(agrees.candidates.find((x: { xref: string }) => x.xref === '@I1@')).toMatchObject({ fileNasab: 'نورة بنت عبدالله بن إبراهيم الاصطناعي', nasab: 'نورة بنت عبدالله بن إبراهيم' });
   });
 });

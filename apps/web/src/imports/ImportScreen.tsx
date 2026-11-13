@@ -254,7 +254,7 @@ export function ImportScreen({ id: startId }: { id?: string }) {
           <p className="hint">«هو نفسه» يربط الشخص المستورد بمن في الشجرة بعد تأكيد أحد الأقارب. لا يُدمج شيء تلقائيًا.</p>
           {p.candidates.filter(x => x.xref !== anchorXref && !implied.has(x.xref)).map(x => (
             <fieldset key={`${x.xref}${x.personId}`} className="choice">
-              <legend>{(() => { const q = p.people.find(y => y.xref === x.xref); return q ? `${q.name}${q.father ? ` ${q.sex === 'f' ? 'بنت' : 'بن'} ${q.father}` : ''}` : x.xref; })()} في الملف، و{x.nasab} في الشجرة ({x.title})</legend>
+              <legend>في الملف: <b>{x.fileNasab ?? x.xref}</b><br />في الشجرة: <b>{x.nasab}</b> ({x.title})</legend>
               <label className="choice-item"><input type="radio" name={`d${x.xref}${x.personId}`} checked={same[x.xref] !== x.personId} onChange={() => setSame(s => { const n = { ...s }; delete n[x.xref]; return n; })} /><span>شخص جديد</span></label>
               <label className="choice-item"><input type="radio" name={`d${x.xref}${x.personId}`} checked={same[x.xref] === x.personId} onChange={() => setSame(s => ({ ...s, [x.xref]: x.personId }))} /><span>هو نفسه</span></label>
             </fieldset>

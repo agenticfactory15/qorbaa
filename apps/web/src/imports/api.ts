@@ -9,7 +9,7 @@ export interface Preview {
   issues: { code: string; text: string; xref: string | null; detail?: string; name: string | null }[];
   blocking: boolean;
   inFileDuplicates: { a: { xref: string; name: string }; b: { xref: string; name: string } }[];
-  candidates: { xref: string; personId: string; name: string; nasab: string; title: string | null }[];
+  candidates: { xref: string; personId: string; name: string; nasab: string; fileNasab?: string; title: string | null }[];
   people: { xref: string; name: string; family: string | null; father: string | null; sex: 'm' | 'f' | null; birthYear: number | null }[];
   anchorXref: string | null; anchorPersonId: string | null;
   result: { persons: number; relations: number; pendingLinks: number; skipped: number } | null;

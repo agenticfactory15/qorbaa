@@ -22,7 +22,7 @@ export const IMPORTS_PER_DAY = { bucket: 'import:account', max: 3, windowMinutes
 type Staging = Analysis & { encoding: string; needsConfirmation: boolean; sample: string[] };
 /** A person in the file, for choosing the anchor. */
 export interface FilePerson { xref: string; nasab: string; sex: 'm' | 'f' | null; birthYear: number | null; deceased: boolean; sameName: number; line: string[]; mother: string | null }
-export interface Candidate { xref: string; personId: string; name: string; nasab: string; title: string | null }
+export interface Candidate { xref: string; personId: string; name: string; nasab: string; fileNasab: string; title: string | null }
 export interface PreviewView {
   id: string;
   state: string;
@@ -195,10 +195,13 @@ export class ImportsService {
     const candidates: Candidate[] = [];
     for (const c of cands.rows) {
       if (!kin || !me || !kin.connected(me.personId, c.person_id)) continue; // re-checked: never show someone he may not see
-      const f = kin.parents(c.person_id).find(x => kin.male(x));
-      const fn = f ? (await this.pool.query<{ given: string }>('select given from person_name where person_id = $1', [f])).rows[0]?.given : null;
+      // Both sides with their lineage up to six names, so «هو نفسه» can be decided (owner's report, D-097).
+      const line: string[] = [];
+      for (let f = kin.parents(c.person_id).find(x => kin.male(x)); f && line.length < 5; f = kin.parents(f).find(x => kin.male(x))) line.push(f);
+      const gn = new Map((await this.pool.query<{ person_id: string; given: string }>('select person_id, given from person_name where person_id = any($1::uuid[])', [line])).rows.map(r => [r.person_id, r.given]));
       const bin = kin.male(c.person_id) ? ' بن ' : ' بنت ';
-      candidates.push({ xref: c.xref, personId: c.person_id, name: c.given, nasab: [c.given, fn].filter(Boolean).join(bin), title: c.person_id === me.personId ? 'أنت' : kin.title(me.personId, c.person_id) });
+      const treeNasab = c.given + (line.length ? bin + line.map(x => gn.get(x) ?? '؟').join(' بن ') : '');
+      candidates.push({ xref: c.xref, personId: c.person_id, name: c.given, nasab: treeNasab, fileNasab: nasabOf(c.xref), title: c.person_id === me.personId ? 'أنت' : kin.title(me.personId, c.person_id) });
     }
     const result = b.state === 'committed' || b.state === 'rolled_back'
       ? { persons: Number(b.counts_json.writtenPersons ?? 0), relations: Number(b.counts_json.writtenRelations ?? 0), pendingLinks: Number(b.counts_json.pendingLinks ?? 0), skipped: Number(b.counts_json.skipped ?? 0) } : null;
