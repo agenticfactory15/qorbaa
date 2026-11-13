@@ -56,6 +56,7 @@ Set them in the API container only. The API **refuses to start** in production (
 | `VAPID_PRIVATE_KEY` | optional (with the public key) | `<secret>` | Web Push |
 | `VAPID_SUBJECT` | with VAPID | `mailto:ops@qurba.example` | Contact for the push services |
 | `PUSH_WORKER` | no | `off` | Stops the in-process push worker (e.g. on a second instance) |
+| `MAINTENANCE_WORKER` | no | `off` | Stops the hourly retention job on this instance (help-request narratives 90 days after closure, import staging after 30 days, ended sessions, old sign-in and rate-limit rows). Leave it on in at least one instance; several instances are safe (advisory lock) |
 | `PUSH_EXTRA_HOSTS` | no | (unset) | Comma-separated extra push-service hosts. Push subscriptions are accepted only for https endpoints on known push services (FCM, Apple, Mozilla, Windows). **Leave unset in production**; only tests use it |
 | `MAIL_TRANSPORT` | no | (unset) | No mail provider exists yet. `dev-console` is **refused in production** |
 
