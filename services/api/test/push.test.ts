@@ -1,0 +1,80 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { inQuietHours, PAYLOAD, PUSH_SENDER, PushService, type PushSender } from '../src/push/push.service';
+import { resetDb, startApp, testUrl, verified, type Ctx } from './helpers';
+
+// Web Push (FR-036, D-055) and preferences (FR-100). A capturing sender stands in for the push services; real delivery to
+// Apple and Google is not exercised here (needs VAPID keys and a device; Spike C).
+class Capture implements PushSender {
+  enabled = true; publicKey = 'test-key'; sent: { endpoint: string; payload: string }[] = []; gone = new Set<string>();
+  async send(s: { endpoint: string }, payload: string) { if (this.gone.has(s.endpoint)) return 'gone' as const; this.sent.push({ endpoint: s.endpoint, payload }); return 'ok' as const; }
+}
+const NOON_RIYADH = new Date('2026-11-13T09:00:00Z'); // 12:00 in Riyadh
+const NIGHT_RIYADH = new Date('2026-11-13T21:00:00Z'); // 00:00 in Riyadh
+
+describe('quiet hours', () => {
+  it('22:00–07:00 in the member’s time zone', () => {
+    expect(inQuietHours('Asia/Riyadh', NOON_RIYADH)).toBe(false);
+    expect(inQuietHours('Asia/Riyadh', NIGHT_RIYADH)).toBe(true);
+    expect(inQuietHours('America/New_York', NOON_RIYADH)).toBe(true); // 04:00 there
+  });
+});
+
+describe.skipIf(!testUrl)('push worker', () => {
+  const ctx = {} as Ctx;
+  const cap = new Capture();
+  let push: PushService;
+  beforeAll(async () => { Object.assign(ctx, await startApp([[PUSH_SENDER, cap]])); push = ctx.app.get(PushService); });
+  afterAll(async () => { await ctx.app?.close(); });
+  beforeEach(async () => { ctx.demo = await resetDb(ctx.pool); cap.sent = []; cap.gone.clear(); });
+  const http = () => ctx.http();
+  const P = () => ctx.demo.persons;
+  const sub = (c: string, n = 1) => http().post('/api/push/subscribe').set('cookie', c).send({ endpoint: `https://push.example.test/${n}`, keys: { p256dh: 'k', auth: 'a' }, standalone: true });
+
+  it('an inbox item becomes one content-free push; nothing about anyone is sent', async () => {
+    const cf = await verified(ctx, 'fahd');
+    await sub(cf);
+    await verified(ctx, 'noura');
+    const inv = (await http().post(`/api/persons/${P().salman}/invite`).set('cookie', cf)).body;
+    await http().post(`/api/invites/${inv.link.split('/').pop()}/verify`).send({ fatherName: 'خالد' });
+    expect(await push.drain(NOON_RIYADH)).toMatchObject({ sent: 1 });
+    expect(cap.sent).toEqual([{ endpoint: 'https://push.example.test/1', payload: PAYLOAD }]);
+    expect(PAYLOAD).not.toMatch(/سلمان|فهد|نورة/);
+    expect(JSON.parse(PAYLOAD)).toEqual({ title: 'قُربى', body: 'لديك إشعار جديد', url: '/inbox' });
+  });
+
+  it('a category turned off sends no push, but the inbox still has the item (FR-100)', async () => {
+    const cf = await verified(ctx, 'fahd');
+    await sub(cf);
+    expect((await http().put('/api/notifications/prefs').set('cookie', cf).send({ category: 'joins', push: false })).body).toMatchObject({ joins: false, news: true });
+    const inv = (await http().post(`/api/persons/${P().salman}/invite`).set('cookie', cf)).body;
+    await http().post(`/api/invites/${inv.link.split('/').pop()}/verify`).send({ fatherName: 'خالد' });
+    await push.drain(NOON_RIYADH);
+    expect(cap.sent).toEqual([]);
+    expect((await http().get('/api/inbox').set('cookie', cf)).body.items).toHaveLength(1);
+  });
+
+  it('quiet hours hold the push until morning; no more than one push per ten minutes', async () => {
+    const cf = await verified(ctx, 'fahd');
+    await sub(cf);
+    const cn = await verified(ctx, 'noura');
+    const post = (await http().post('/api/posts').set('cookie', cf).send({ kind: 'text', body: 'السلام عليكم' })).body;
+    await http().post(`/api/posts/${post.id}/comments`).set('cookie', cn).send({ body: 'وعليكم السلام' });
+    expect(await push.drain(NIGHT_RIYADH)).toMatchObject({ sent: 0, held: 1 });
+    expect(await push.drain(NOON_RIYADH)).toMatchObject({ sent: 1 });
+    const inv = (await http().post(`/api/persons/${P().salman}/invite`).set('cookie', cf)).body;
+    await http().post(`/api/invites/${inv.link.split('/').pop()}/verify`).send({ fatherName: 'خالد' });
+    expect(await push.drain(new Date(NOON_RIYADH.getTime() + 60_000))).toMatchObject({ sent: 0, skipped: 1 }); // the inbox has it; no nagging
+  });
+
+  it('expired subscriptions are removed; without a provider nothing is sent and the config says so', async () => {
+    const cf = await verified(ctx, 'fahd');
+    await sub(cf, 1); await sub(cf, 2);
+    cap.gone.add('https://push.example.test/2');
+    const inv = (await http().post(`/api/persons/${P().salman}/invite`).set('cookie', cf)).body;
+    await http().post(`/api/invites/${inv.link.split('/').pop()}/verify`).send({ fatherName: 'خالد' });
+    await push.drain(NOON_RIYADH);
+    expect((await ctx.pool.query('select endpoint from device')).rows).toEqual([{ endpoint: 'https://push.example.test/1' }]);
+    expect((await http().get('/api/push/config')).body).toEqual({ enabled: true, publicKey: 'test-key', categories: ['joins', 'news', 'comments', 'corrections', 'aid'] });
+    expect((await http().post('/api/push/subscribe').set('cookie', cf).send({ endpoint: 'http://insecure', keys: { p256dh: 'k', auth: 'a' } })).body).toEqual({ error: 'subscription_invalid' });
+  });
+});

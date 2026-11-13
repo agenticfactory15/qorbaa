@@ -1,0 +1,109 @@
+import { BadRequestException, Inject, Injectable, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
+import type { Pool } from 'pg';
+import webpush from 'web-push';
+import { PG } from '../db/db';
+
+// Web Push (FR-036, D-055) with preferences by category (FR-100). Push only says «لديك إشعار جديد» and opens the inbox:
+// no names, no text (D-055, D-041: push services are outside the Kingdom). Quiet hours 22:00–07:00 in the member's time
+// zone (server default; the settings screen is deferred, D-025). At most one push per member per 10 minutes.
+
+export const PUSH_SENDER = Symbol('PUSH_SENDER');
+export interface PushSender { readonly enabled: boolean; readonly publicKey: string | null; send(sub: { endpoint: string; p256dh: string; auth: string }, payload: string): Promise<'ok' | 'gone' | 'error'> }
+
+export class NoPushSender implements PushSender { readonly enabled = false; readonly publicKey = null; async send() { return 'error' as const; } }
+export class VapidPushSender implements PushSender {
+  readonly enabled = true;
+  constructor(readonly publicKey: string, privateKey: string, subject: string) { webpush.setVapidDetails(subject, publicKey, privateKey); }
+  async send(sub: { endpoint: string; p256dh: string; auth: string }, payload: string) {
+    try { await webpush.sendNotification({ endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } }, payload, { TTL: 24 * 3600 }); return 'ok' as const; }
+    catch (e) { const s = (e as { statusCode?: number }).statusCode; return s === 404 || s === 410 ? 'gone' as const : 'error' as const; }
+  }
+}
+export function pushSenderFromEnv(env = process.env): PushSender {
+  return env.VAPID_PUBLIC_KEY && env.VAPID_PRIVATE_KEY ? new VapidPushSender(env.VAPID_PUBLIC_KEY, env.VAPID_PRIVATE_KEY, env.VAPID_SUBJECT ?? 'mailto:operator@invalid') : new NoPushSender();
+}
+
+export const CATEGORIES = ['joins', 'news', 'comments', 'corrections', 'aid'] as const;
+export type Category = (typeof CATEGORIES)[number];
+export const CATEGORY_OF: Record<string, Category | 'account'> = {
+  invitee_joined: 'joins', invite_not_him: 'joins', recovered_by_relative: 'joins', claim_verified: 'joins',
+  post_consent: 'news', post_declined: 'news',
+  comment: 'comments',
+  confirm_change: 'corrections', verify_claim: 'corrections', report: 'corrections',
+  referral_consent: 'aid', help_request: 'aid', contribution_declared: 'aid', help_request_state: 'aid',
+  feedback_answered: 'account',
+};
+/** The only payload ever sent: nothing about anyone. */
+export const PAYLOAD = JSON.stringify({ title: 'قُربى', body: 'لديك إشعار جديد', url: '/inbox' });
+export const QUIET_FROM = 22, QUIET_TO = 7, MIN_GAP_MINUTES = 10;
+
+/** Hour in an IANA time zone. */
+export function localHour(tz: string, at = new Date()): number {
+  try { return Number(new Intl.DateTimeFormat('en-GB', { hour: '2-digit', hour12: false, timeZone: tz }).format(at)) % 24; } catch { return Number(new Intl.DateTimeFormat('en-GB', { hour: '2-digit', hour12: false, timeZone: 'Asia/Riyadh' }).format(at)) % 24; }
+}
+export const inQuietHours = (tz: string, at = new Date()) => { const h = localHour(tz, at); return h >= QUIET_FROM || h < QUIET_TO; };
+
+@Injectable()
+export class PushService implements OnModuleInit, OnModuleDestroy {
+  private timer: NodeJS.Timeout | null = null;
+  constructor(@Inject(PG) private readonly pool: Pool, @Inject(PUSH_SENDER) private readonly sender: PushSender) {}
+
+  onModuleInit() { if (process.env.PUSH_WORKER !== 'off' && process.env.NODE_ENV !== 'test' && !process.env.VITEST) this.timer = setInterval(() => { void this.drain().catch(() => undefined); }, 15_000); }
+  onModuleDestroy() { if (this.timer) clearInterval(this.timer); }
+
+  config() { return { enabled: this.sender.enabled, publicKey: this.sender.publicKey, categories: CATEGORIES }; }
+
+  async subscribe(accountId: string, b: { endpoint?: unknown; keys?: { p256dh?: unknown; auth?: unknown }; standalone?: unknown }) {
+    const ep = typeof b.endpoint === 'string' && /^https:\/\//.test(b.endpoint) && b.endpoint.length < 1000 ? b.endpoint : null;
+    const p = typeof b.keys?.p256dh === 'string' ? b.keys.p256dh : null, a = typeof b.keys?.auth === 'string' ? b.keys.auth : null;
+    if (!ep || !p || !a) throw new BadRequestException({ error: 'subscription_invalid' });
+    await this.pool.query(
+      `insert into device (account_id, endpoint, p256dh, auth, standalone) values ($1, $2, $3, $4, $5)
+       on conflict (endpoint) do update set account_id = excluded.account_id, p256dh = excluded.p256dh, auth = excluded.auth, standalone = excluded.standalone, last_seen = now()`,
+      [accountId, ep, p, a, b.standalone === true]);
+    return { ok: true };
+  }
+  async unsubscribe(accountId: string, endpoint: unknown) {
+    await this.pool.query('delete from device where account_id = $1 and endpoint = $2', [accountId, endpoint]);
+    return { ok: true };
+  }
+
+  async prefs(accountId: string): Promise<Record<Category, boolean>> {
+    const r = await this.pool.query<{ category: Category; push: boolean }>('select category, push from notification_pref where account_id = $1', [accountId]);
+    const out = Object.fromEntries(CATEGORIES.map(c => [c, true])) as Record<Category, boolean>;
+    for (const x of r.rows) out[x.category] = x.push;
+    return out;
+  }
+  async setPref(accountId: string, category: unknown, push: unknown) {
+    if (!CATEGORIES.includes(category as Category) || typeof push !== 'boolean') throw new BadRequestException({ error: 'pref_invalid' });
+    await this.pool.query(`insert into notification_pref (account_id, category, push) values ($1, $2, $3) on conflict (account_id, category) do update set push = excluded.push`, [accountId, category, push]);
+    return this.prefs(accountId);
+  }
+
+  /** One pass of the worker. Returns what it did, for tests and logs. */
+  async drain(now = new Date()): Promise<{ sent: number; skipped: number; held: number }> {
+    const q = await this.pool.query<{ id: string; account_id: string; kind: string; tz: string }>(
+      `select o.id, o.account_id, o.kind, a.tz from push_outbox o join account a on a.id = o.account_id where o.state = 'queued' order by o.id limit 500`);
+    let sent = 0, skipped = 0, held = 0;
+    const done = (id: string, state: string, reason: string) => this.pool.query(`update push_outbox set state = $2, reason = $3, done_at = now() where id = $1`, [id, state, reason]);
+    for (const o of q.rows) {
+      const cat = CATEGORY_OF[o.kind] ?? 'account';
+      if (!this.sender.enabled) { await done(o.id, 'skipped', 'no_push_provider'); skipped++; continue; }
+      if (cat !== 'account' && !(await this.prefs(o.account_id))[cat]) { await done(o.id, 'skipped', 'pref_off'); skipped++; continue; }
+      const devices = await this.pool.query<{ endpoint: string; p256dh: string; auth: string }>('select endpoint, p256dh, auth from device where account_id = $1', [o.account_id]);
+      if (!devices.rowCount) { await done(o.id, 'skipped', 'no_device'); skipped++; continue; }
+      if (inQuietHours(o.tz, now)) { held++; continue; } // stays queued until morning
+      const recent = await this.pool.query(`select 1 from push_outbox where account_id = $1 and state = 'sent' and done_at > least(now(), $2::timestamptz) - make_interval(mins => $3)`, [o.account_id, now, MIN_GAP_MINUTES]);
+      if (recent.rowCount) { await done(o.id, 'skipped', 'rate'); skipped++; continue; } // the inbox already has it; no nagging
+      let ok = false;
+      for (const d of devices.rows) {
+        const r = await this.sender.send(d, PAYLOAD);
+        if (r === 'ok') ok = true;
+        if (r === 'gone') await this.pool.query('delete from device where endpoint = $1', [d.endpoint]);
+      }
+      await done(o.id, ok ? 'sent' : 'failed', ok ? 'ok' : 'send_failed');
+      if (ok) sent++;
+    }
+    return { sent, skipped, held };
+  }
+}

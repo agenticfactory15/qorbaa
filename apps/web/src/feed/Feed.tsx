@@ -303,6 +303,7 @@ export function Inbox() {
   return (
     <Page title="الإشعارات">
       {box && box.items.length === 0 && <p className="lead">لا إشعارات.</p>}
+      <a className="link-btn" href="/notifications">إعدادات التنبيهات</a>
       <ul className="kids">
         {box?.items.map(i => (
           <li key={i.id}><a className="inbox-item" href={i.href}>{!i.read && <span className="dot-new" aria-label="جديد" />}<span className="nm">{i.text}<small>{new Date(i.createdAt).toLocaleDateString('ar-SA-u-ca-islamic-umalqura')}</small></span></a></li>

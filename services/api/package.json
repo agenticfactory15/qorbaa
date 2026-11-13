@@ -24,7 +24,8 @@
     "@qurba/kinship": "workspace:*",
     "pg": "8.13.1",
     "reflect-metadata": "0.2.2",
-    "rxjs": "7.8.2"
+    "rxjs": "7.8.2",
+    "web-push": "3.6.7"
   },
   "devDependencies": {
     "@nestjs/testing": "11.1.3",
@@ -32,6 +33,7 @@
     "@types/node": "22.15.21",
     "@types/pg": "8.11.10",
     "@types/supertest": "6.0.3",
+    "@types/web-push": "3.6.4",
     "supertest": "7.1.1"
   }
 }

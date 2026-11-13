@@ -389,6 +389,7 @@ export function Account({ search = '' }: { search?: string }) {
       <a className="btn quiet" href="/profile/complete">أكمل بياناتك</a>
       <a className="btn quiet" href="/confirmations">تأكيدات بانتظارك</a>
       <a className="btn quiet" href="/privacy">خصوصيتي</a>
+      <a className="btn quiet" href="/notifications">التنبيهات</a>
       <a className="btn quiet" href="/feedback">ملاحظة أو مشكلة</a>
       <RoleLinks />
       <p className="hint">أخبار العائلة وبقية قُربى تصل في التحديثات القادمة.</p>

@@ -56,7 +56,7 @@ pnpm --filter @qurba/api seed:demo    # an invented family; prints a personal in
 TEST_DATABASE_URL=postgres://user@localhost:5432/qurba_test pnpm --filter @qurba/api test
 ```
 
-`NOTES_KEY` (32 bytes, base64) encrypts private notes and is required in production.
+`NOTES_KEY` (32 bytes, base64) encrypts private notes, fund IBANs, help requests and hidden donors, and is required in production. Web Push needs `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` and `VAPID_SUBJECT` (generate with `npx web-push generate-vapid-keys`); without them no push is sent and the app says so. `PUSH_WORKER=off` stops the in-process push worker.
 
 Sign-in settings (API environment): `APP_ORIGIN` (public address used in mailed links and the Google redirect, default `http://localhost:5173`); `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` (Google sign-in is hidden until both are set; keep them in the server's secret store, never in the repository); `MAIL_TRANSPORT=dev-console` prints mailed links to the API console in development only. No mail provider is connected yet, so in any other setup **no mail is sent** and the app says so.
 
