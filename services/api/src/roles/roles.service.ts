@@ -4,6 +4,7 @@ import type { Request } from 'express';
 import type { Pool, PoolClient } from 'pg';
 import { PG } from '../db/db';
 import { SessionsService } from '../identity/sessions.service';
+import { RateLimiter } from '../identity/rate-limit';
 
 // Roles are data (FR-091, D-043): role, scope, granted by, dates. No hard-coded hierarchy.
 export type Role = 'super_admin' | 'family_moderator' | 'fund_treasurer' | 'fund_reviewer';
@@ -11,7 +12,7 @@ export const STEP_UP_MINUTES = 15;
 
 @Injectable()
 export class RolesService {
-  constructor(@Inject(PG) private readonly pool: Pool, @Inject(SessionsService) private readonly sessions: SessionsService) {}
+  constructor(@Inject(PG) private readonly pool: Pool, @Inject(SessionsService) private readonly sessions: SessionsService, @Inject(RateLimiter) private readonly limits: RateLimiter) {}
 
   async has(accountId: string, role: Role, scopeId?: string | null): Promise<boolean> {
     const r = await this.pool.query(
@@ -33,6 +34,7 @@ export class RolesService {
   async stepUp(req: Request, password: unknown): Promise<void> {
     const s = await this.sessions.require(req);
     if (!(await this.has(s.accountId, 'super_admin'))) throw new ForbiddenException({ error: 'not_admin' });
+    await this.limits.consume({ bucket: 'admin:step_up', max: 5, windowMinutes: 15 }, s.accountId);
     const c = await this.pool.query<{ password_hash: string }>(`select password_hash from credential where account_id = $1 and kind = 'password' and revoked_at is null`, [s.accountId]);
     const ok = c.rows[0] && typeof password === 'string' && (await verify(c.rows[0].password_hash, password).catch(() => false));
     await this.audit(this.pool, s.accountId, ok ? 'admin.step_up' : 'admin.step_up_failed', null);

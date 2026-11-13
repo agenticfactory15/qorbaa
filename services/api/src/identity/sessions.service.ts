@@ -25,6 +25,7 @@ export class SessionsService {
     const r = await this.pool.query<{ id: string; account_id: string }>(
       `update session s set last_seen = now() from account a
         where s.token_hash = $1 and s.revoked_at is null and a.id = s.account_id and a.status = 'active'
+          and s.last_seen > now() - interval '90 days'
         returning s.id, s.account_id`,
       [hashToken(token)],
     );

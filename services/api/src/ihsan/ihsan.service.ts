@@ -163,10 +163,15 @@ export class IhsanService {
   async myRequests(accountId: string) {
     const r = await this.pool.query<{ id: string; category: Category; state: string; consent_by_subject: string; created_at: Date; subject_person_id: string; requester_account_id: string }>(
       `select id, category, state, consent_by_subject, created_at, subject_person_id, requester_account_id from help_request where requester_account_id = $1 order by created_at desc`, [accountId]);
+    const me = await personOfAccount(this.pool, accountId);
     const out = [];
     for (const x of r.rows) {
       const ev = await this.pool.query<{ state: string; at: Date }>('select state, at from help_request_event where request_id = $1 order by at', [x.id]);
-      out.push({ id: x.id, category: x.category, state: x.state, consent: x.consent_by_subject, createdAt: x.created_at.toISOString(), timeline: ev.rows.map(e => ({ state: e.state, at: e.at.toISOString() })) });
+      // A referral about someone else: the referrer learns only that it was received or withdrawn, never how the fund
+      // handled another person's need (D-024, security review #10).
+      const referral = !!me && x.subject_person_id !== me.personId;
+      const timeline = ev.rows.filter(e => !referral || ['received', 'withdrawn'].includes(e.state)).map(e => ({ state: e.state, at: e.at.toISOString() }));
+      out.push({ id: x.id, category: x.category, state: referral && x.state !== 'withdrawn' ? 'received' : x.state, consent: x.consent_by_subject, createdAt: x.created_at.toISOString(), timeline, referral });
     }
     return out;
   }
@@ -389,25 +394,28 @@ export class IhsanService {
     if (!isId(caseId)) throw new NotFoundException({ error: 'not_found' });
     const c = (await this.pool.query('select 1 from fund_case where id = $1 and fund_id = $2', [caseId, fund.id])).rowCount;
     if (!c) throw new NotFoundException({ error: 'not_found' });
-    // Zakat out only from zakat in, sadaqa from sadaqa: separate ledgers (D-023).
-    const bal = await this.ledger(fund.id);
-    if (amount > bal[b.purpose].balance) throw new ConflictException({ error: 'insufficient_balance' });
     let second: string | null = null;
     if (b.secondApproverPersonId !== undefined) {
       if (!isId(b.secondApproverPersonId)) throw bad('approver_invalid');
       second = (await this.pool.query<{ account_id: string | null }>('select account_id from person where id = $1', [b.secondApproverPersonId])).rows[0]?.account_id ?? null;
-      if (!second || second === accountId) throw bad('approver_invalid');
+      // A second approver must hold a role in this fund (treasurer or reviewer) (security review #7).
+      if (!second || second === accountId || !((await this.roles.has(second, 'fund_treasurer', fund.id)) || (await this.roles.has(second, 'fund_reviewer', fund.id)))) throw bad('approver_invalid');
     }
     const note = typeof b.note === 'string' ? b.note.trim().slice(0, 300) : null;
     return tx(this.pool, async t => {
+      // Lock the fund so two disbursements cannot both pass the balance check (security review #7).
+      await t.query('select 1 from fund where id = $1 for update', [fund.id]);
+      // Zakat out only from zakat in, sadaqa from sadaqa: separate ledgers (D-023).
+      const bal = await this.ledger(fund.id, t);
+      if (amount > bal[b.purpose as 'sadaqa' | 'zakat'].balance) throw new ConflictException({ error: 'insufficient_balance' });
       const r = await t.query<{ id: string }>('insert into disbursement (case_id, purpose, amount_sar, approved_by_1, approved_by_2, approval_note) values ($1, $2, $3, $4, $5, $6) returning id', [caseId, b.purpose, amount, accountId, second, note]);
       await this.roles.audit(t, accountId, 'fund.disburse', `case:${caseId}`, { amount, purpose: b.purpose, second: !!second });
       return { id: r.rows[0]!.id };
     });
   }
 
-  private async ledger(fundId: string) {
-    const r = await this.pool.query<{ purpose: 'sadaqa' | 'zakat'; inn: string; out: string }>(
+  private async ledger(fundId: string, db: Pool | PoolClient = this.pool) {
+    const r = await db.query<{ purpose: 'sadaqa' | 'zakat'; inn: string; out: string }>(
       `select p.purpose,
               coalesce((select sum(k.amount_sar) from contribution k join fund_case c on c.id = k.case_id where c.fund_id = $1 and k.state = 'matched' and k.purpose = p.purpose), 0) as inn,
               coalesce((select sum(d.amount_sar) from disbursement d join fund_case c on c.id = d.case_id where c.fund_id = $1 and d.purpose = p.purpose), 0) as out

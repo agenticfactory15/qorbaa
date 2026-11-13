@@ -117,8 +117,7 @@ export class JoinService {
 
   /** Step 2: «وجدنا مكانًا محتملًا لك» or not. Says only whether his own typed name matches one place. */
   async match(ip: string, body: { token?: unknown; family?: unknown; name?: unknown }): Promise<{ match: 'one' | 'many' | 'none' }> {
-    await this.limits.check(MATCH_LIMIT, ip);
-    await this.limits.hit(MATCH_LIMIT, ip);
+    await this.limits.consume(MATCH_LIMIT, ip);
     const n = readName(body?.name);
     const c = await this.candidates({ token: typeof body?.token === 'string' ? body.token : undefined, family: typeof body?.family === 'string' ? body.family : undefined }, n);
     return { match: c.length === 1 ? 'one' : c.length > 1 ? 'many' : 'none' };
@@ -146,7 +145,7 @@ export class JoinService {
     if (c0.length !== 1) throw new ConflictException({ error: c0.length ? 'many_matches' : 'no_match' });
     const target = c0[0]!;
     if (currentAccount && (await personOfAccount(this.pool, currentAccount))) throw new ConflictException({ error: 'already_member' });
-    await this.limits.hit(CLAIM_LIMIT, ip);
+    await this.limits.consume(CLAIM_LIMIT, ip); // atomic: parallel claims cannot pass the limit
     let sessionToken: string | null = null;
     await tx(this.pool, async c => {
       const t = await c.query<{ account_id: string | null }>('select account_id from person where id = $1 for update', [target]);
@@ -188,8 +187,7 @@ export class JoinService {
     const more = (Array.isArray(body?.ancestors) ? body.ancestors : []).filter((x): x is string => typeof x === 'string').slice(0, 10)
       .map(x => cleanName({ given: x })).filter((x): x is NonNullable<typeof x> => !!x).map(x => x.given);
     if (currentAccount && (await personOfAccount(this.pool, currentAccount))) throw new ConflictException({ error: 'already_member' });
-    await this.limits.check(CLAIM_LIMIT, ip);
-    await this.limits.hit(CLAIM_LIMIT, ip);
+    await this.limits.consume(CLAIM_LIMIT, ip);
     let sessionToken: string | null = null;
     await tx(this.pool, async c => {
       let accountId = currentAccount;

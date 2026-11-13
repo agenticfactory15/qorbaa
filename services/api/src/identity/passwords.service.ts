@@ -67,7 +67,7 @@ export class PasswordsService {
     const email = normalizeEmail(emailIn);
     if (!isEmail(email)) throw new BadInput('email_invalid');
     const password = checkPassword(passwordIn);
-    await this.limits.check(LIMITS.mailPerIp, ip);
+    await this.limits.consume(LIMITS.mailPerIp, ip);
     const passwordHash = await hash(password, ARGON);
     const id = await tx(this.pool, async c => {
       const mine = await c.query(`select 1 from credential where account_id = $1 and kind = 'password' and revoked_at is null`, [accountId]);
@@ -80,7 +80,6 @@ export class PasswordsService {
       );
       return r.rows[0]!.id;
     });
-    await this.limits.hit(LIMITS.mailPerIp, ip);
     return { email, emailSent: await this.sendVerify(id, email) };
   }
 
@@ -92,10 +91,8 @@ export class PasswordsService {
     );
     const c = r.rows[0];
     if (!c || c.email_verified_at) return { emailSent: false };
-    await this.limits.check(LIMITS.mailPerEmail, c.email);
-    await this.limits.check(LIMITS.mailPerIp, ip);
-    await this.limits.hit(LIMITS.mailPerEmail, c.email);
-    await this.limits.hit(LIMITS.mailPerIp, ip);
+    await this.limits.consume(LIMITS.mailPerIp, ip);
+    await this.limits.consume(LIMITS.mailPerEmail, c.email);
     return { emailSent: await this.sendVerify(c.id, c.email) };
   }
 
@@ -121,8 +118,10 @@ export class PasswordsService {
   async login(emailIn: unknown, passwordIn: unknown, ip: string, label: string | null): Promise<{ sessionToken: string } | null> {
     const email = normalizeEmail(emailIn);
     const password = typeof passwordIn === 'string' ? passwordIn.slice(0, 1024) : '';
-    await this.limits.check(LIMITS.loginPerIp, ip);
-    if (email) await this.limits.check(LIMITS.loginPerEmail, email);
+    // Every attempt is counted before the password is checked (atomic), so parallel guesses cannot pass the limit;
+    // a successful sign-in clears the address's count.
+    await this.limits.consume(LIMITS.loginPerIp, ip);
+    if (email) await this.limits.consume(LIMITS.loginPerEmail, email);
     const r = await this.pool.query<{ id: string; account_id: string; password_hash: string }>(
       `select c.id, c.account_id, c.password_hash from credential c join account a on a.id = c.account_id
         where c.kind = 'password' and lower(c.email) = $1 and c.revoked_at is null and a.status = 'active'`,
@@ -132,8 +131,6 @@ export class PasswordsService {
     this.dummyHash ??= hash('qurba-dummy-password', ARGON);
     const ok = await verify(c?.password_hash ?? (await this.dummyHash), password).catch(() => false);
     if (!c || !ok) {
-      await this.limits.hit(LIMITS.loginPerIp, ip);
-      if (email) await this.limits.hit(LIMITS.loginPerEmail, email);
       return null;
     }
     await this.limits.clear(LIMITS.loginPerEmail, email);
@@ -145,8 +142,7 @@ export class PasswordsService {
   async forgot(emailIn: unknown, ip: string): Promise<void> {
     const email = normalizeEmail(emailIn);
     if (!isEmail(email)) throw new BadInput('email_invalid');
-    await this.limits.check(LIMITS.mailPerIp, ip);
-    await this.limits.hit(LIMITS.mailPerIp, ip);
+    await this.limits.consume(LIMITS.mailPerIp, ip);
     const r = await this.pool.query<{ id: string }>(
       `select c.id from credential c join account a on a.id = c.account_id
         where c.kind = 'password' and lower(c.email) = $1 and c.revoked_at is null and c.email_verified_at is not null and a.status = 'active'`,
@@ -154,12 +150,7 @@ export class PasswordsService {
     );
     const c = r.rows[0];
     if (!c || !this.mail.enabled) return;
-    const r2 = await this.pool.query<{ n: number }>(
-      `select count(*)::int as n from rate_event where bucket = $1 and key_hash = $2 and at > now() - make_interval(mins => $3)`,
-      [LIMITS.mailPerEmail.bucket, hashToken(email), LIMITS.mailPerEmail.windowMinutes],
-    );
-    if (r2.rows[0]!.n >= LIMITS.mailPerEmail.max) return; // silent: the answer must not reveal that the address exists
-    await this.limits.hit(LIMITS.mailPerEmail, email);
+    try { await this.limits.consume(LIMITS.mailPerEmail, email); } catch { return; } // silent: the answer must not reveal that the address exists
     const token = await this.newEmailToken(c.id, 'reset');
     await this.mail.send(email, 'reset', `${appOrigin()}/reset/${token}`);
   }
@@ -168,8 +159,7 @@ export class PasswordsService {
   async reset(token: string, passwordIn: unknown, ip: string, label: string | null): Promise<{ sessionToken: string } | null> {
     const password = checkPassword(passwordIn);
     if (!looksLikeToken(token)) return null;
-    await this.limits.check(LIMITS.resetPerIp, ip);
-    await this.limits.hit(LIMITS.resetPerIp, ip);
+    await this.limits.consume(LIMITS.resetPerIp, ip);
     const passwordHash = await hash(password, ARGON);
     return tx(this.pool, async c => {
       const r = await c.query<{ id: string; credential_id: string; account_id: string }>(
@@ -188,10 +178,16 @@ export class PasswordsService {
   }
 
   /** A signed-in member sets a new password (e.g. after the relative's recovery link). Other sessions end. */
-  async change(accountId: string, currentSessionId: string, passwordIn: unknown): Promise<void> {
+  async change(accountId: string, currentSessionId: string, passwordIn: unknown, currentIn: unknown): Promise<void> {
     const password = checkPassword(passwordIn);
-    const r = await this.pool.query<{ id: string }>(`select id from credential where account_id = $1 and kind = 'password' and revoked_at is null`, [accountId]);
+    const r = await this.pool.query<{ id: string; password_hash: string }>(`select id, password_hash from credential where account_id = $1 and kind = 'password' and revoked_at is null`, [accountId]);
     if (!r.rows[0]) throw new NotFoundException({ error: 'no_password' });
+    // The current password is required (security review #1): a session alone, e.g. one opened by a relative's recovery
+    // link, cannot replace the password. A member who forgot it uses «نسيت كلمة المرور» on his verified address.
+    await this.limits.consume(LIMITS.loginPerEmail, `change:${accountId}`);
+    const ok = typeof currentIn === 'string' && (await verify(r.rows[0].password_hash, currentIn).catch(() => false));
+    if (!ok) throw new HttpException({ error: 'wrong_current_password' }, HttpStatus.FORBIDDEN);
+    await this.limits.clear(LIMITS.loginPerEmail, `change:${accountId}`);
     const passwordHash = await hash(password, ARGON);
     await tx(this.pool, async c => {
       await c.query('update credential set password_hash = $2 where id = $1', [r.rows[0]!.id, passwordHash]);

@@ -58,8 +58,10 @@ export class InviteSendService {
 
   /** D-080: a verified relative prepares a recovery link for a registered member. Counts toward the daily limit. */
   async prepareRecovery(accountId: string, personId: string): Promise<PreparedInvite> {
-    const { me } = await this.relatives.access(accountId, personId);
+    const { me, kin } = await this.relatives.access(accountId, personId);
     if (me.personId === personId) throw new BadRequestException({ error: 'not_for_self' });
+    // Only a close relative (D-047) may issue a recovery link (security review #1; interim until the owner decides).
+    if (!kin.close(personId, me.personId)) throw new ConflictException({ error: 'close_relatives_only' });
     if ((await this.sentToday(accountId)) + 1 > INVITES_PER_DAY) throw new HttpException({ error: 'daily_limit' }, HttpStatus.TOO_MANY_REQUESTS);
     const p = (await this.pool.query<{ given: string; account_id: string | null }>('select pn.given, p.account_id from person p join person_name pn on pn.person_id = p.id where p.id = $1', [personId])).rows[0]!;
     if (!p.account_id) throw new ConflictException({ error: 'not_registered' });

@@ -22,6 +22,10 @@ export class InboxService {
       case 'invitee_joined': return { text: `انضم ${await this.name(id!)} بدعوتك. شكرًا لك على الصلة.`, href: `/tree` };
       case 'invite_not_him': return { text: `وصل رابط دعوة ${await this.name(id!)} إلى غير صاحبه، فأُغلق. تأكد من الرقم وأرسل رابطًا جديدًا.`, href: '/invite' };
       case 'recovered_by_relative': return { text: `استعاد ${await this.name(id!)} دخوله إلى قُربى برابطك.`, href: '/tree' };
+      case 'account_recovered': {
+        const who = (await this.pool.query<{ given: string }>('select pn.given from person p join person_name pn on pn.person_id = p.id where p.account_id = $1', [id])).rows[0]?.given ?? 'أحد أقاربك';
+        return { text: `فُتح حسابك برابط استعادة أرسله ${who}. إن لم تكن أنت فأنهِ الأجهزة الغريبة من حسابك وأبلغنا.`, href: '/account' };
+      }
       case 'confirm_change': return { text: 'طلب ربط في الشجرة ينتظر تأكيدك.', href: '/confirmations' };
       case 'verify_claim': return { text: 'أحد أقاربك ينتظر أن تؤكد أنك تعرفه.', href: '/confirmations' };
       case 'claim_verified': return { text: 'أكّد أقاربك مكانك في الشجرة. مرحبًا بك.', href: '/tree' };

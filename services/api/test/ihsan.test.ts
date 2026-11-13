@@ -131,6 +131,8 @@ describe.skipIf(!testUrl)('Ihsan and the family fund', () => {
     expect(asOther).toMatchObject({ raised: 1750, owner: false, donors: ['فهد'] });
     expect((await http().get('/api/fund/ledger').set('cookie', cn)).body).toEqual({ sadaqa: { in: 1250, out: 0, balance: 1250 }, zakat: { in: 500, out: 0, balance: 500 } });
     expect((await http().post(`/api/fund/cases/${caseId}/disburse`).set('cookie', cn).send({ amount: 600, purpose: 'zakat' })).body).toEqual({ error: 'insufficient_balance' });
+    expect((await http().post(`/api/fund/cases/${caseId}/disburse`).set('cookie', cn).send({ amount: 500, purpose: 'zakat', secondApproverPersonId: P().fahd })).body).toEqual({ error: 'approver_invalid' }); // no role in the fund
+    await ctx.pool.query(`insert into role_assignment (account_id, role, scope_type, scope_id) select p.account_id, 'fund_reviewer', 'fund', f.id from person p, fund f where p.id = $1`, [P().fahd]);
     await http().post(`/api/fund/cases/${caseId}/disburse`).set('cookie', cn).send({ amount: 500, purpose: 'zakat', secondApproverPersonId: P().fahd, note: 'دفعة أولى' });
     expect((await http().get('/api/fund/ledger').set('cookie', cn)).body.zakat).toEqual({ in: 500, out: 500, balance: 0 });
   });
@@ -152,5 +154,27 @@ describe.skipIf(!testUrl)('Ihsan and the family fund', () => {
     expect((await http().get(`/api/ihsan/cases/${caseId}/messages`).set('cookie', ca)).body.map((m: { body: string }) => m.body)).toEqual(['أعانك الله، ما نوع المشروع؟', 'محل خياطة، جزاك الله خيرًا']);
     expect((await http().get(`/api/fund/cases/${caseId}/threads`).set('cookie', cn)).body[0].messages).toHaveLength(2);
     expect((await ctx.pool.query(`select count(*)::int as n from audit_log where action = 'fund.read_messages'`)).rows[0].n).toBe(1);
+  });
+
+  it('parallel disbursements cannot overdraw (security review #7); a referrer never sees how the fund handled the case (#10)', async () => {
+    const ca = await admin();
+    const cn = await verified(ctx, 'noura');
+    await enabledFund(ca);
+    const req = (await http().post('/api/ihsan/requests').set('cookie', cn).send({ category: 'bills', text: 'فاتورة كهرباء متأخرة جدًا', consent: true })).body;
+    await http().post(`/api/fund/requests/${req.id}/state`).set('cookie', cn).send({ state: 'approved' });
+    const caseId = (await http().post(`/api/fund/requests/${req.id}/case`).set('cookie', cn).send({ publicTitle: 'سداد فواتير', target: 1000 })).body.id;
+    await http().post(`/api/ihsan/cases/${caseId}/contribute`).set('cookie', ca).send({ amount: 100, transferReference: 'TX-P', purpose: 'sadaqa', visibility: 'public' });
+    const k = (await http().get('/api/fund/contributions').set('cookie', cn)).body[0];
+    await http().post(`/api/fund/contributions/${k.id}`).set('cookie', cn).send({ state: 'matched' });
+    const all = await Promise.all(Array.from({ length: 5 }, () => http().post(`/api/fund/cases/${caseId}/disburse`).set('cookie', cn).send({ amount: 100, purpose: 'sadaqa' })));
+    expect(all.filter(r => r.status === 200).length).toBe(1);
+    expect((await http().get('/api/fund/ledger').set('cookie', cn)).body.sadaqa).toEqual({ in: 100, out: 100, balance: 0 });
+    const ck = `qurba_session=${await ctx.app.get((await import('../src/identity/sessions.service')).SessionsService).create(ctx.demo.inviterAccountId, 't')}`;
+    const ref = (await http().post('/api/ihsan/requests').set('cookie', ca).send({ category: 'debt', forPersonId: P().khalid, text: 'عليه دين كبير بعد خسارة تجارته', consent: true })).body;
+    await http().post(`/api/ihsan/referrals/${ref.id}`).set('cookie', ck).send({ answer: 'yes' });
+    await http().post(`/api/fund/requests/${ref.id}/state`).set('cookie', cn).send({ state: 'approved' });
+    const mine = (await http().get('/api/ihsan/requests/mine').set('cookie', ca)).body.find((r: { id: string }) => r.id === ref.id);
+    expect(mine).toMatchObject({ state: 'received', referral: true });
+    expect(mine.timeline.map((t: { state: string }) => t.state)).toEqual(['received']);
   });
 });

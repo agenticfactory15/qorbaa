@@ -32,9 +32,15 @@ describe.skipIf(!testUrl)('recovery and sessions', () => {
     expect((await http().post(`/api/invites/${token}/verify`).send({ fatherName: 'عبدالله' })).body.state).toBe('used');
     // he set a password before losing his phone: he chooses a new one now
     await ctx.pool.query(`insert into credential (account_id, kind, email, password_hash) values ($1, 'password', 'noura@example.test', 'x')`, [acc]);
-    expect((await http().post('/api/auth/password/change').set('cookie', fresh).send({ password: 'short' })).body).toEqual({ error: 'password_short' });
-    expect((await http().post('/api/auth/password/change').set('cookie', fresh).send({ password: 'a new long one' })).body).toEqual({ ok: true });
+    const { hash } = await import('@node-rs/argon2');
+    await ctx.pool.query(`update credential set password_hash = $2 where account_id = $1`, [acc, await hash('old long one')]);
+    expect((await http().post('/api/auth/password/change').set('cookie', fresh).send({ password: 'short', current: 'old long one' })).body).toEqual({ error: 'password_short' });
+    expect((await http().post('/api/auth/password/change').set('cookie', fresh).send({ password: 'a new long one', current: 'old long one' })).body).toEqual({ ok: true });
     expect((await http().post('/api/auth/login').send({ email: 'noura@example.test', password: 'a new long one' })).status).toBe(200);
+    // security review #1: a recovery session alone cannot replace the password
+    expect((await http().post('/api/auth/password/change').set('cookie', fresh).send({ password: 'a new long one' })).body).toEqual({ error: 'wrong_current_password' });
+    // she was told in her inbox who issued the link
+    expect((await http().get('/api/inbox').set('cookie', fresh)).body.items.map((i: { text: string }) => i.text)).toContain('فُتح حسابك برابط استعادة أرسله فهد. إن لم تكن أنت فأنهِ الأجهزة الغريبة من حسابك وأبلغنا.');
   });
 
   it('a personal invitation never opens an existing account', async () => {
@@ -57,5 +63,11 @@ describe.skipIf(!testUrl)('recovery and sessions', () => {
     expect((await http().delete(`/api/auth/sessions/${other}`).set('cookie', a)).status).toBe(200);
     expect((await http().get('/api/auth/me').set('cookie', b)).status).toBe(401);
     expect((await http().get('/api/auth/me').set('cookie', a)).status).toBe(200);
+  });
+
+  it('only a close relative may issue a recovery link (security review #1, interim)', async () => {
+    await verified(ctx, 'fahd');
+    const cs = await verified(ctx, 'salman', 'خالد'); // degree 5 from فهد
+    expect((await http().post(`/api/persons/${P().fahd}/recovery`).set('cookie', cs)).body).toEqual({ error: 'close_relatives_only' });
   });
 });

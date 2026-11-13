@@ -283,19 +283,22 @@ export function VerifyEmail({ token }: { token: string }) {
 
 function ChangePassword() {
   const [open, setOpen] = useState(false);
+  const [current, setCurrent] = useState('');
   const [password, setPassword] = useState('');
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
   if (!open) return <button type="button" className="btn quiet" onClick={() => setOpen(true)}>غيّر كلمة المرور</button>;
+  const ready = !!current && !!password;
   return (
     <form className="flow card" onSubmit={async e => {
-      e.preventDefault(); if (busy) return; setBusy(true); setMsg(null);
-      try { await changePassword(password); setMsg({ ok: true, text: 'تغيّرت كلمة المرور، وخرجنا من أجهزتك الأخرى.' }); setPassword(''); }
+      e.preventDefault(); if (busy || !ready) return; setBusy(true); setMsg(null);
+      try { await changePassword(password, current); setMsg({ ok: true, text: 'تغيّرت كلمة المرور، وخرجنا من أجهزتك الأخرى.' }); setPassword(''); setCurrent(''); }
       catch (err) { setMsg({ ok: false, text: errorText(codeOf(err)) }); } finally { setBusy(false); }
     }} noValidate>
+      <PasswordField label="كلمة المرور الحالية" value={current} onChange={setCurrent} autoComplete="current-password" />
       <PasswordField label="كلمة مرور جديدة" value={password} onChange={setPassword} autoComplete="new-password" />
       {msg && <p className={msg.ok ? 'note' : 'alert'} role={msg.ok ? 'status' : 'alert'}>{msg.text}</p>}
-      <button type="submit" className="btn primary" disabled={busy || !password}>{password ? 'احفظ' : 'اكتب كلمة المرور أولًا'}</button>
+      <button type="submit" className="btn primary" disabled={busy || !ready}>{ready ? 'احفظ' : 'اكتب كلمتي المرور أولًا'}</button>
     </form>
   );
 }

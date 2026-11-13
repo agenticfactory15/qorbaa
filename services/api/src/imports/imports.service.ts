@@ -85,19 +85,27 @@ export class ImportsService {
     return r.rowCount ?? 0;
   }
 
+  /** Cheap checks before the upload is read. */
+  async canUpload(accountId: string): Promise<void> {
+    await this.me(accountId);
+    const running = await this.pool.query(`select id from import_batch where uploaded_by = $1 and state = 'preview'`, [accountId]);
+    if (running.rowCount) throw new ConflictException({ error: 'import_running', id: running.rows[0].id });
+    await this.limits.check(IMPORTS_PER_DAY, accountId);
+  }
+
   /** Upload → dry run. Nothing is written to the tree. */
   async preview(accountId: string, bytes: Uint8Array, fileName: string | null): Promise<PreviewView> {
     const me = await this.me(accountId);
     const running = await this.pool.query(`select id from import_batch where uploaded_by = $1 and state = 'preview'`, [accountId]);
     if (running.rowCount) throw new ConflictException({ error: 'import_running', id: running.rows[0].id });
-    await this.limits.check(IMPORTS_PER_DAY, accountId);
+    await this.limits.consume(IMPORTS_PER_DAY, accountId);
     await this.purgeExpired();
     let a: Staging;
     try { a = readGedcom(bytes); } catch (e) {
+      await this.limits.refund(IMPORTS_PER_DAY, accountId); // a refused file does not use up the day's imports
       if (e instanceof GedcomRefused) throw new BadRequestException({ error: `gedcom_${e.code}`, message: e.message });
       throw e;
     }
-    await this.limits.hit(IMPORTS_PER_DAY, accountId);
     const sha = createHash('sha256').update(bytes).digest('hex');
     const r = await this.pool.query<{ id: string }>(
       `insert into import_batch (kind, uploaded_by, component_id, file_sha256, file_name, gedcom_version, encoding, counts_json, staging)
@@ -220,7 +228,12 @@ export class ImportsService {
       // Family groups by surname: an existing family group of the same name, or a new one.
       const groups = new Map<string, string>();
       for (const sur of new Set(s.individuals.map(i => i.surname).filter((x): x is string => !!x))) {
-        const g = await c.query<{ id: string }>(`select id from kin_group where kind = 'family' and name = $1 limit 1`, [sur]);
+        // Reuse a family group only when it already belongs to the uploader's own family (component): a group is never
+        // shared with an unrelated family that happens to have the same name (security review #3).
+        const g = await c.query<{ id: string }>(
+          `select g.id from kin_group g where g.kind = 'family' and g.name = $1
+              and exists (select 1 from membership m join person p on p.id = m.person_id where m.group_id = g.id and p.component_id = $2)
+            order by g.id limit 1`, [sur, me.component]);
         groups.set(sur, g.rows[0]?.id ?? (await c.query<{ id: string }>(`insert into kin_group (kind, name) values ('family', $1) returning id`, [sur])).rows[0]!.id);
       }
       const pid = new Map<string, string>(), rid = new Map<string, string>();

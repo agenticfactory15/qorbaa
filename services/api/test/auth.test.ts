@@ -276,3 +276,17 @@ describe.skipIf(!url)('sign-in after verification (D-084, D-088)', () => {
     });
   });
 });
+
+describe.skipIf(!url)('rate limits under parallel requests (security review #5)', () => {
+  it('twenty parallel wrong passwords: at most five are even checked', async () => {
+    const { startApp, resetDb, verified } = await import('./helpers');
+    const ctx = await startApp() as Parameters<typeof verified>[0];
+    ctx.demo = await resetDb(ctx.pool);
+    const c = await verified(ctx, 'fahd');
+    await ctx.http().post('/api/auth/password').set('cookie', c).send({ email: 'p@example.test', password: 'right password' });
+    const all = await Promise.all(Array.from({ length: 20 }, () => ctx.http().post('/api/auth/login').send({ email: 'p@example.test', password: 'wrong password' })));
+    expect(all.filter(r => r.status === 401).length).toBe(5);
+    expect(all.filter(r => r.status === 429).length).toBe(15);
+    await ctx.app.close();
+  });
+});

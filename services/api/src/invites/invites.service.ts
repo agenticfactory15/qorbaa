@@ -146,6 +146,10 @@ export class InvitesService {
         await c.query('update invite set used_at = now() where id = $1', [i.id]);
         await c.query(`insert into inbox_item (account_id, kind, object_ref, dedupe_key) values ($1, 'recovered_by_relative', $2, $3) on conflict do nothing`,
           [i.inviter_account_id, `person:${i.person_id}`, `recovered:${i.id}`]);
+        // The account's owner is told too, in his inbox: if it was not him, he sees who issued the link and can end the
+        // session and report it (security review #1). An email notice comes with the mail provider.
+        await c.query(`insert into inbox_item (account_id, kind, object_ref, dedupe_key) values ($1, 'account_recovered', $2, $3) on conflict do nothing`,
+          [accountId, `inviter:${i.inviter_account_id}`, `recovered_self:${i.id}`]);
         const sessionToken = newToken();
         await c.query('insert into session (account_id, token_hash, device_label) values ($1, $2, $3)', [accountId, hashToken(sessionToken), deviceLabel]);
         i.used_at = new Date();

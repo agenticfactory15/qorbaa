@@ -58,6 +58,7 @@ export function relativesErrorText(code: string): string {
     case 'father_exists': return 'له أب في الشجرة. لتصحيح النسب اطلب تصحيحًا من المشرف.';
     case 'mother_exists': return 'لها أم في الشجرة. لتصحيح النسب اطلب تصحيحًا من المشرف.';
     case 'parent_missing': return 'أضف أباه أولًا، ثم إخوته.';
+    case 'close_relatives_only': return 'رابط الاستعادة يرسله أحد الأقارب المقرّبين فقط.';
     case 'deceased': return 'لا تُرسل دعوة لمن توفي رحمه الله.';
     case 'already_joined': return 'انضم إلى قُربى من قبل.';
     case 'daily_limit': return 'بلغت حد الدعوات اليوم (٥٠ دعوة). أكمل غدًا.';

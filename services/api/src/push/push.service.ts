@@ -35,6 +35,14 @@ export const CATEGORY_OF: Record<string, Category | 'account'> = {
 };
 /** The only payload ever sent: nothing about anyone. */
 export const PAYLOAD = JSON.stringify({ title: 'قُربى', body: 'لديك إشعار جديد', url: '/inbox' });
+/** The browsers' push services only (security review #6): the worker never posts to any other host. */
+const PUSH_HOSTS = [/^fcm\.googleapis\.com$/, /^android\.googleapis\.com$/, /^[a-z0-9.-]+\.push\.apple\.com$/, /^web\.push\.apple\.com$/,
+  /^updates\.push\.services\.mozilla\.com$/, /^[a-z0-9.-]+\.notify\.windows\.com$/];
+export function pushHostAllowed(endpoint: string, extra = process.env.PUSH_EXTRA_HOSTS ?? ''): boolean {
+  let host: string;
+  try { const u = new URL(endpoint); if (u.protocol !== 'https:' || u.port) return false; host = u.hostname; } catch { return false; }
+  return PUSH_HOSTS.some(r => r.test(host)) || extra.split(',').map(x => x.trim()).filter(Boolean).includes(host);
+}
 export const QUIET_FROM = 22, QUIET_TO = 7, MIN_GAP_MINUTES = 10;
 
 /** Hour in an IANA time zone. */
@@ -56,11 +64,14 @@ export class PushService implements OnModuleInit, OnModuleDestroy {
   async subscribe(accountId: string, b: { endpoint?: unknown; keys?: { p256dh?: unknown; auth?: unknown }; standalone?: unknown }) {
     const ep = typeof b.endpoint === 'string' && /^https:\/\//.test(b.endpoint) && b.endpoint.length < 1000 ? b.endpoint : null;
     const p = typeof b.keys?.p256dh === 'string' ? b.keys.p256dh : null, a = typeof b.keys?.auth === 'string' ? b.keys.auth : null;
-    if (!ep || !p || !a) throw new BadRequestException({ error: 'subscription_invalid' });
-    await this.pool.query(
+    if (!ep || !p || !a || !pushHostAllowed(ep)) throw new BadRequestException({ error: 'subscription_invalid' });
+    // An endpoint already registered to another account is never moved to this one.
+    const r = await this.pool.query(
       `insert into device (account_id, endpoint, p256dh, auth, standalone) values ($1, $2, $3, $4, $5)
-       on conflict (endpoint) do update set account_id = excluded.account_id, p256dh = excluded.p256dh, auth = excluded.auth, standalone = excluded.standalone, last_seen = now()`,
+       on conflict (endpoint) do update set p256dh = excluded.p256dh, auth = excluded.auth, standalone = excluded.standalone, last_seen = now()
+         where device.account_id = excluded.account_id`,
       [accountId, ep, p, a, b.standalone === true]);
+    if (!r.rowCount) throw new BadRequestException({ error: 'subscription_invalid' });
     return { ok: true };
   }
   async unsubscribe(accountId: string, endpoint: unknown) {

@@ -99,7 +99,7 @@ export function InviteFlow({ token }: { token: string }) {
         <section className="flow">
           <h1 ref={heading} tabIndex={-1} className="title">عاد دخولك</h1>
           <p className="lead">أنت الآن في حسابك نفسه، وخرجنا من أجهزتك الأخرى احتياطًا.</p>
-          <p className="note">اختر طريقة دخول جديدة الآن، أو غيّر كلمة المرور، حتى لا تحتاج إلى هذا الرابط مرة أخرى.</p>
+          <p className="note">أضف طريقة دخول جديدة الآن (Google، أو «نسيت كلمة المرور» إن كان بريدك مؤكَّدًا) حتى لا تحتاج إلى هذا الرابط مرة أخرى.</p>
           <a className="btn primary" href="/account">حسابي وطرق الدخول</a>
         </section>
       )}

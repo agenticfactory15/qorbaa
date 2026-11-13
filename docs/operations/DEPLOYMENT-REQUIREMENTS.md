@@ -56,6 +56,7 @@ Set them in the API container only. The API **refuses to start** in production (
 | `VAPID_PRIVATE_KEY` | optional (with the public key) | `<secret>` | Web Push |
 | `VAPID_SUBJECT` | with VAPID | `mailto:ops@qurba.example` | Contact for the push services |
 | `PUSH_WORKER` | no | `off` | Stops the in-process push worker (e.g. on a second instance) |
+| `PUSH_EXTRA_HOSTS` | no | (unset) | Comma-separated extra push-service hosts. Push subscriptions are accepted only for https endpoints on known push services (FCM, Apple, Mozilla, Windows). **Leave unset in production**; only tests use it |
 | `MAIL_TRANSPORT` | no | (unset) | No mail provider exists yet. `dev-console` is **refused in production** |
 
 Google OAuth client settings: type "Web application", **authorized redirect URI** `https://<your-domain>/api/auth/google/callback`, scope `openid` only.
@@ -180,7 +181,7 @@ qurba.example {
 
 ## 8. Cookies, origin and HTTPS
 
-- The session cookie `qurba_session` is `HttpOnly; SameSite=Lax; Secure` (in production), path `/`, 400 days. The Google flow uses a 10-minute cookie `qurba_oauth` on `/api/auth/google`.
+- The session cookie `qurba_session` is `HttpOnly; SameSite=Lax; Secure` (in production), path `/`, 400 days. A session that goes unused for 90 days ends on the server. A password change requires the current password and ends all other sessions. The Google flow uses a 10-minute cookie `qurba_oauth` on `/api/auth/google`.
 - The API refuses state-changing requests whose `Origin` is not `APP_ORIGIN` (`403 {"error":"origin_refused"}`). Serve the web app and the API on **the same origin**.
 - HTTPS only; HTTP redirects to HTTPS (Caddy default).
 

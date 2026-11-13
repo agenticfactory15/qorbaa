@@ -23,6 +23,7 @@ export class ImportsController {
   @Get() async list(@Req() req: Request) { return this.imports.list(await this.acc(req)); }
   @Post() @HttpCode(200) async upload(@Req() req: Request) {
     const acc = await this.acc(req);
+    await this.imports.canUpload(acc); // member, no running import, daily limit: before reading 50 MB (security review #8)
     const name = typeof req.query.name === 'string' ? req.query.name : null;
     return this.imports.preview(acc, await readBody(req), name);
   }

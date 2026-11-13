@@ -23,7 +23,7 @@ describe.skipIf(!testUrl)('push worker', () => {
   const ctx = {} as Ctx;
   const cap = new Capture();
   let push: PushService;
-  beforeAll(async () => { Object.assign(ctx, await startApp([[PUSH_SENDER, cap]])); push = ctx.app.get(PushService); });
+  beforeAll(async () => { process.env.PUSH_EXTRA_HOSTS = 'push.example.test'; Object.assign(ctx, await startApp([[PUSH_SENDER, cap]])); push = ctx.app.get(PushService); });
   afterAll(async () => { await ctx.app?.close(); });
   beforeEach(async () => { ctx.demo = await resetDb(ctx.pool); cap.sent = []; cap.gone.clear(); });
   const http = () => ctx.http();
@@ -76,5 +76,10 @@ describe.skipIf(!testUrl)('push worker', () => {
     expect((await ctx.pool.query('select endpoint from device')).rows).toEqual([{ endpoint: 'https://push.example.test/1' }]);
     expect((await http().get('/api/push/config')).body).toEqual({ enabled: true, publicKey: 'test-key', categories: ['joins', 'news', 'comments', 'corrections', 'aid'] });
     expect((await http().post('/api/push/subscribe').set('cookie', cf).send({ endpoint: 'http://insecure', keys: { p256dh: 'k', auth: 'a' } })).body).toEqual({ error: 'subscription_invalid' });
+    // security review #6: no other host (no server-side request to internal addresses), no takeover of another member's device
+    expect((await http().post('/api/push/subscribe').set('cookie', cf).send({ endpoint: 'https://169.254.169.254/latest', keys: { p256dh: 'k', auth: 'a' } })).body).toEqual({ error: 'subscription_invalid' });
+    const cn = await verified(ctx, 'noura');
+    expect((await http().post('/api/push/subscribe').set('cookie', cn).send({ endpoint: 'https://push.example.test/1', keys: { p256dh: 'x', auth: 'y' } })).body).toEqual({ error: 'subscription_invalid' });
+    expect((await ctx.pool.query(`select count(*)::int as n from device d join person p on p.account_id = d.account_id where p.id = $1`, [P().fahd])).rows[0].n).toBe(1);
   });
 });

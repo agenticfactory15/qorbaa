@@ -180,3 +180,21 @@ describe.skipIf(!testUrl)('GEDCOM import', () => {
     expect((await http().post(`/api/imports/${r.body.id}/commit`).set('cookie', c).send({ anchorXref: '@I1@', anchorPersonId: P().fahd })).body.state).toBe('committed');
   });
 });
+
+describe.skipIf(!testUrl)('import groups stay inside one family (security review #3)', () => {
+  const ctx = {} as Ctx;
+  beforeAll(async () => { Object.assign(ctx, await startApp()); });
+  afterAll(async () => { await ctx.app?.close(); });
+  beforeEach(async () => { ctx.demo = await resetDb(ctx.pool); });
+
+  it('a family created elsewhere with the same name never receives another family’s imported people', async () => {
+    const outsider = await ctx.http().post('/api/join/start').send({ family: 'النموذجي', gender: 'm', name: { given: 'دخيل', father: 'مجهول' } });
+    expect(outsider.status).toBe(200);
+    const c = await verified(ctx, 'fahd');
+    const file = ged([{ x: '@I1@', name: 'فهد', sex: 'M' }, { x: '@I2@', name: 'ريم', sur: 'النموذجي', sex: 'F' }], [{ x: '@F1@', h: '@I1@', w: '@I2@', c: [] }]);
+    const id = (await ctx.http().post('/api/imports?name=f.ged').set('cookie', c).set('content-type', 'application/octet-stream').send(Buffer.from(file))).body.id;
+    await ctx.http().post(`/api/imports/${id}/commit`).set('cookie', c).send({ anchorXref: '@I1@', anchorPersonId: ctx.demo.persons.fahd });
+    const groups = await ctx.pool.query(`select g.id, count(m.person_id)::int as n from kin_group g join membership m on m.group_id = g.id where g.name = 'النموذجي' group by g.id`);
+    expect(groups.rows.map(r => r.n).sort()).toEqual([1, 2]); // two separate groups: the outsider's (he and his father) and the imported wife's
+  });
+});

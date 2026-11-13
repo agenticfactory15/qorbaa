@@ -53,6 +53,9 @@ All MVP v3 features in `MVP-V3-SCOPE.md` now have a working first version (§1).
 
 ## 3. Waiting on the owner
 
+**Security decision needed:** findings #1 and #2 of `docs/quality/SECURITY-REVIEW-2026-11-13.md` (who can open an account through a personal or recovery link). Interim protections are in place; the options are listed there.
+
+
 | Item | Why |
 |---|---|
 | Oracle Cloud account, home region **Saudi Arabia Central (Riyadh)** | Server for a real link test from his phone, and Spike C. Give him step-by-step instructions to create limited access; never ask for his password. |

@@ -29,7 +29,7 @@ export interface PostView {
 interface Row {
   id: string; author_account_id: string; author_person_id: string; kind: PostKind; subtype: Subtype | null; body: string; about_person_id: string | null;
   occurs_calendar: 'hijri_umq' | 'greg' | null; occurs_y: number | null; occurs_m: number | null; occurs_d: number | null; place_text: string | null;
-  audience: Audience; state: string; created_at: Date; published_at: Date | null; author_gender: 'm' | 'f';
+  audience: Audience; state: string; created_at: Date; published_at: Date | null; author_gender: 'm' | 'f'; about_account_id: string | null;
 }
 
 @Injectable()
@@ -53,6 +53,8 @@ export class FeedService {
   private visible(kin: Kinship, me: { personId: string; gender: 'm' | 'f'; accountId: string }, row: Row, blocked: Set<string>): boolean {
     if (row.author_account_id === me.accountId) return row.state !== 'removed';
     if (row.state !== 'published') return false;
+    // News about a person is hidden from viewers who blocked him or whom he blocked (FR-076, security review #9).
+    if (row.about_account_id && blocked.has(row.about_account_id)) return false;
     return allowed(kin, me.personId, me.gender, {
       personId: row.author_person_id, accountId: row.author_account_id, gender: row.author_gender,
       audiences: { profile: 'verified', media: row.audience, messaging: 'verified', phone: 'verified', city: 'verified' },
@@ -86,7 +88,7 @@ export class FeedService {
     }));
   }
 
-  private readonly SELECT = `select p.*, ap.gender as author_gender from post p join person ap on ap.id = p.author_person_id`;
+  private readonly SELECT = `select p.*, ap.gender as author_gender, (select account_id from person ab where ab.id = p.about_person_id) as about_account_id from post p join person ap on ap.id = p.author_person_id`;
 
   /** Scope filters (FR-030): all, close relatives, my family, and «المحارم والنساء» offered to women only (D-060). */
   async scopes(accountId: string): Promise<string[]> {

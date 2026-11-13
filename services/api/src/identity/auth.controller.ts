@@ -61,9 +61,9 @@ export class AuthController {
 
   @Post('password/change')
   @HttpCode(200)
-  async changePassword(@Req() req: Request, @Body() body: { password?: unknown }) {
+  async changePassword(@Req() req: Request, @Body() body: { password?: unknown; current?: unknown }) {
     const s = await this.sessions.require(req);
-    await this.passwords.change(s.accountId, s.sessionId, body?.password);
+    await this.passwords.change(s.accountId, s.sessionId, body?.password, body?.current);
     return { ok: true };
   }
 

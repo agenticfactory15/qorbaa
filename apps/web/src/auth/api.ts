@@ -37,7 +37,7 @@ export async function endSession(id: string): Promise<void> {
   const r = await fetch(`/api/auth/sessions/${id}`, { method: 'DELETE', credentials: 'same-origin' }).catch(() => null);
   if (!r?.ok) throw new ApiError(r?.status ?? 0, 'failed');
 }
-export const changePassword = (password: string) => call<{ ok: true }>('password/change', { password });
+export const changePassword = (password: string, current: string) => call<{ ok: true }>('password/change', { password, current });
 
 /** A short, plain name for a device from its user agent (no fingerprinting, just what the member recognises). */
 export function deviceName(ua: string | null): string {
@@ -61,6 +61,7 @@ export function errorText(code: string): string {
     case 'too_many': return 'محاولات كثيرة. انتظر قليلًا ثم أعد المحاولة.';
     case 'wrong_credentials': return 'البريد أو كلمة المرور غير صحيحة.';
     case 'link_invalid': return 'الرابط غير صالح أو انتهت صلاحيته.';
+    case 'wrong_current_password': return 'كلمة المرور الحالية غير صحيحة. إن نسيتها فاستعمل «نسيت كلمة المرور».';
     case 'signed_out': return 'انتهى دخولك. ادخل من جديد.';
     case 'offline': return 'تعذّر الاتصال. تحقق من اتصالك بالإنترنت ثم أعد المحاولة.';
     default: return 'حدث خطأ. أعد المحاولة.';
