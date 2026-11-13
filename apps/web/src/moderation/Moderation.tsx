@@ -84,6 +84,9 @@ export function FeedbackPage({ search = '' }: { search?: string }) {
     <Shell>
       <section className="flow">
         <h1 className="title">ملاحظة أو طلب</h1>
+        {/* Owner's review: say where it goes and what to expect. */}
+        <p className="lead">تصل رسالتك إلى فريق قُربى مباشرة، لا إلى أحد من عائلتك. نقرؤها كلها، ونرد عليك هنا وفي تنبيهاتك.</p>
+        <p className="hint">للمشكلات في أخبار العائلة أو صفحاتها (كلام مسيء مثلًا) استخدم «إبلاغ» تحت الخبر نفسه، فيصل إلى مشرف عائلتك ويُعالَج أسرع.</p>
         <form className="flow" onSubmit={async e => { e.preventDefault(); try { await sendFeedback(kind, text.trim()); setText(''); setMsg('وصلت. سيصلك الرد في الإشعارات.'); void load(); } catch { setMsg('اكتب خمسة أحرف على الأقل.'); } }} noValidate>
           <fieldset className="choice chips"><legend>النوع</legend>
             {([['problem', 'مشكلة'], ['idea', 'اقتراح'], ['data_request', 'طلب يتعلق ببياناتي']] as const).map(([k, l]) => <label key={k} className="chip-item"><input type="radio" name="k" checked={kind === k} onChange={() => setKind(k)} /><span>{l}</span></label>)}

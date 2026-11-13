@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { AudienceHelp } from './AudienceHelp';
 import { toArabicDigits } from '@qurba/calendar';
 import { Shell } from '../auth/AuthScreens';
 import { ApiError } from '../auth/api';
@@ -19,6 +20,7 @@ export function PrivacyScreen() {
     <Shell busy={!v && !error}>
       <section className="flow">
         <h1 className="title">خصوصيتي</h1>
+        <AudienceHelp women={!!v?.options.includes('mahrams_women')} />
         {error === 'offline' && <p className="alert" role="alert">تعذّر الاتصال.</p>}
         {v && FIELDS.map(f => (
           <fieldset key={f} className="choice">

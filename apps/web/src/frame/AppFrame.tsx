@@ -5,6 +5,8 @@ import { getMe } from '../auth/api';
 import { getInbox } from '../feed/api';
 import { getProfile } from '../profile/api';
 import { Icon } from './Icon';
+import { InstallNudge } from './InstallNudge';
+import { SaveSignInNudge } from '../auth/SaveSignInNudge';
 
 // One frame for every signed-in page (owner's review 2026-11-13): the same top bar (logo, profile ring, notifications)
 // and the same bottom navigation everywhere, as in a phone app. Public pages (invitation, joining, sign-in) stay plain.
@@ -54,7 +56,12 @@ export function AppFrame({ current, children }: { current: NavKey; children: Rea
             </a>
           </nav>
         </header>
-        <div className="app-body">{children}</div>
+        <div className="app-body">
+          {ok && <InstallNudge />}
+          {/* D-092 and owner's review: keep reminding (home and tree) until a sign-in is saved, with the benefit. */}
+          {ok && (current === 'home' || current === 'tree') && <div className="nudge-wrap"><SaveSignInNudge /></div>}
+          {children}
+        </div>
         <BottomNav current={current} />
       </div>
     </InFrame.Provider>
@@ -65,7 +72,7 @@ export function AppFrame({ current, children }: { current: NavKey; children: Rea
 function CompletionRing({ percent }: { percent: number }) {
   const r = 13, c = 2 * Math.PI * r;
   return (
-    <a className="ring-link" href="/profile/complete" aria-label={`ملفك مكتمل بنسبة ${toArabicDigits(percent)}٪، أكمله`}>
+    <a className="ring-link" href="/profile/complete?summary=1" aria-label={`ملفك مكتمل بنسبة ${toArabicDigits(percent)}٪، أكمله`}>
       <svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true">
         <circle cx="17" cy="17" r={r} className="ring-track" />
         <circle cx="17" cy="17" r={r} className="ring-fill" strokeDasharray={`${(c * percent) / 100} ${c}`} transform="rotate(-90 17 17)" />

@@ -3,6 +3,7 @@ import type { Pool } from 'pg';
 import { PG, tx } from '../db/db';
 import { KinshipService } from '../kinship/kinship.service';
 import { personOfAccount } from '../persons/persons';
+import { normalizeName } from '@qurba/arabic';
 import { PolicyService } from '../policy/policy.service';
 import { open, seal } from './notes.crypto';
 
@@ -175,6 +176,31 @@ export class PagesService {
     return { me, g, comp: comp.component! };
   }
 
+  private async moderates(accountId: string, groupId: string): Promise<boolean> {
+    return !!(await this.pool.query(`select 1 from role_assignment where account_id = $1 and role = 'family_moderator' and scope_id = $2 and ends is null`, [accountId, groupId])).rowCount;
+  }
+
+  /**
+   * The family's tribe (owner's review: the tribe page could not be reached). Set once by the family's moderator; the
+   * tribe group is shared by every family that names it (compared normalised), so the tribe page lists them all.
+   */
+  async setTribe(accountId: string, groupId: string, name: unknown) {
+    const { g } = await this.groupAccess(accountId, groupId);
+    const tribe = typeof name === 'string' ? name.replace(/\s+/g, ' ').trim() : '';
+    if (tribe.length < 2 || tribe.length > 40 || /[0-9٠-٩<>{}@#$%^*=+\\|/]/.test(tribe)) throw new BadRequestException({ error: 'name_invalid' });
+    if (g.kind !== 'family') throw new BadRequestException({ error: 'not_family' });
+    if (g.parent_group_id) throw new ConflictException({ error: 'tribe_set' });
+    if (!(await this.moderates(accountId, groupId))) throw new ForbiddenException({ error: 'moderator_only' });
+    return tx(this.pool, async c => {
+      const all = (await c.query<{ id: string; name: string }>(`select id, name from kin_group where kind = 'tribe'`)).rows;
+      const id = all.find(t => normalizeName(t.name) === normalizeName(tribe))?.id
+        ?? (await c.query<{ id: string }>(`insert into kin_group (kind, name) values ('tribe', $1) returning id`, [tribe])).rows[0]!.id;
+      await c.query('update kin_group set parent_group_id = $2 where id = $1', [groupId, id]);
+      await c.query('insert into audit_log (actor_account_id, action, object_ref, detail) values ($1, $2, $3, $4)', [accountId, 'family.set_tribe', `group:${groupId}`, JSON.stringify({ tribe: id })]);
+      return { tribeId: id };
+    });
+  }
+
   async familyPage(accountId: string, groupId: string) {
     const { me, g, comp } = await this.groupAccess(accountId, groupId);
     const st = (await this.pool.query<{ total: number; alive: number; deceased: number; men: number; women: number; registered: number }>(
@@ -201,6 +227,7 @@ export class PagesService {
       founder: founder ? { personId: founder, name: (await this.names([founder])).get(founder) } : null,
       about: page ? { body: page.body, updatedAt: page.created_at.toISOString(), author: page.author } : null,
       parent, subgroups,
+      canSetTribe: g.kind === 'family' && !parent && await this.moderates(accountId, g.id),
     };
   }
 

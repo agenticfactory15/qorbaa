@@ -19,7 +19,7 @@ describe('app frame', () => {
     }));
     render(<Root path="/elders" search="" />);
     expect(await screen.findByRole('link', { name: 'الإشعارات، ٢ غير مقروءة' })).toBeTruthy();
-    expect(screen.getByRole('link', { name: 'ملفك مكتمل بنسبة ٤٣٪، أكمله' }).getAttribute('href')).toBe('/profile/complete');
+    expect(screen.getByRole('link', { name: 'ملفك مكتمل بنسبة ٤٣٪، أكمله' }).getAttribute('href')).toBe('/profile/complete?summary=1');
     const nav = screen.getByRole('navigation', { name: 'التنقل الرئيسي' });
     expect([...nav.querySelectorAll('a')].map(a => a.textContent)).toEqual(['الرئيسية', 'الشجرة', 'انشر', 'الإحسان', 'حسابي']);
   });

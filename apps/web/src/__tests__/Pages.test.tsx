@@ -8,16 +8,17 @@ const ID = '22222222-2222-2222-2222-222222222222';
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 describe('relatives pages', () => {
-  it('notes say clearly that nobody else reads them; sensitive is a choice', async () => {
+  it('notes say what they are for and that nobody else reads them; no «حسّاسة» field (owner’s review)', async () => {
     const fetch = vi.fn((url: string, init?: RequestInit) => init?.method === 'POST' ? reply({ id: 'n' }) : reply([]));
     vi.stubGlobal('fetch', fetch);
     render(<Root path={`/notes/${ID}`} search="" />);
-    expect(await screen.findByText('لا يراها أحد غيرك، ولا تُشارك ولا يُبحث فيها، حتى مشرفو قُربى.')).toBeTruthy();
+    expect(await screen.findByText('لا يراها أحد غيرك، ولا تُشارك ولا يُبحث فيها، حتى مشرفو قُربى. تُحفظ مشفّرة.')).toBeTruthy();
+    expect(screen.getByText(/دفتر صغير يعينك على صلة/)).toBeTruthy();
+    expect(screen.queryByLabelText(/حسّاسة/)).toBeNull();
     fireEvent.change(screen.getByLabelText('ملاحظة جديدة'), { target: { value: 'اسأله عن صحته' } });
-    fireEvent.click(screen.getByLabelText(/حسّاسة/));
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'احفظ' })); });
     const post = fetch.mock.calls.find(c => (c[1] as RequestInit | undefined)?.method === 'POST')! as unknown[];
-    expect(JSON.parse(String((post[1] as RequestInit).body))).toEqual({ text: 'اسأله عن صحته', sensitive: true });
+    expect(JSON.parse(String((post[1] as RequestInit).body))).toEqual({ text: 'اسأله عن صحته', sensitive: false });
   });
 
   it('وفاء: memories with their authors, and an objection needs a reason', async () => {
@@ -45,8 +46,16 @@ describe('relatives pages', () => {
       stats: { total: 7, alive: 5, deceased: 2, men: 6, women: 1, registered: 2, cities: [] }, about: null, parent: null, subgroups: [] })));
     render(<Root path={`/family/${ID}`} search="" />);
     expect(await screen.findByRole('heading', { name: 'عائلة الاصطناعي' })).toBeTruthy();
-    expect(screen.getByText('الأرقام تُحسب من الشجرة، ولا تُكتب يدويًا.')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'عدّل النبذة' }));
+    expect(screen.getByText('تُحسب من الشجرة، ولا تُكتب يدويًا.')).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'إبراهيم' }).getAttribute('href')).toBe('/tree/x');
+    fireEvent.click(screen.getByRole('button', { name: 'اكتب النبذة' }));
     expect(screen.getByRole('button', { name: 'اكتب سبب التعديل أولًا' }).hasAttribute('disabled')).toBe(true);
+  });
+
+  it('owner’s review: the tribe is a link from the family page', async () => {
+    vi.stubGlobal('fetch', vi.fn(() => reply({ id: ID, kind: 'family', name: 'الاصطناعي', generations: 4, founder: null,
+      stats: { total: 7, alive: 5, deceased: 2, men: 6, women: 1, registered: 2, cities: [] }, about: null, parent: { id: 'tribe-1', kind: 'tribe', name: 'المثال' }, subgroups: [] })));
+    render(<Root path={`/family/${ID}`} search="" />);
+    expect((await screen.findByRole('link', { name: /من قبيلة المثال/ })).getAttribute('href')).toBe('/family/tribe-1');
   });
 });

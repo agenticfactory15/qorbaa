@@ -1,10 +1,11 @@
 import { useEffect, useState, type FormEvent } from 'react';
+import { getPersonProfile } from '../privacy/api';
 import QRCode from 'qrcode';
 import { toArabicDigits } from '@qurba/calendar';
 import { Shell } from '../auth/AuthScreens';
 import { ApiError } from '../auth/api';
 import { ReportButton } from '../moderation/Moderation';
-import { addMemory, addNote, deleteNote, editAbout, getCard, getElders, getFamily, getNotes, getWafa, myGroups, objectMemory, type Card, type Elder, type FamilyPage, type Note, type Wafa } from './api';
+import { addMemory, addNote, deleteNote, editAbout, getCard, getElders, getFamily, getNotes, getWafa, myGroups, objectMemory, setTribe, type Card, type Elder, type FamilyPage, type Note, type Wafa } from './api';
 
 // Relationship memory (FR-040, D-032), وفاء (FR-098), elders (FR-051), lineage card (FR-024, D-030), family page (FR-020).
 const num = (n: number) => toArabicDigits(n);
@@ -16,24 +17,26 @@ function NotFound() { return <Shell><section className="flow"><h1 className="tit
 export function NotesPage({ id, name }: { id: string; name?: string }) {
   const [notes, setNotes] = useState<Note[] | null | 'x'>(null);
   const [text, setText] = useState('');
-  const [sensitive, setSensitive] = useState(false);
+  const [who, setWho] = useState<string | null>(name ?? null);
   const load = () => getNotes(id).then(setNotes, e => setNotes(missing(e) ? 'x' : []));
   useEffect(() => { void load(); }, [id]);
+  useEffect(() => { if (!name) getPersonProfile(id).then(p => setWho(p.name), () => undefined); }, [id, name]);
   if (notes === 'x') return <NotFound />;
   return (
     <Shell busy={!notes}>
       <section className="flow">
-        <h1 className="title">ملاحظاتي{name ? ` عن ${name}` : ''}</h1>
-        <p className="note">لا يراها أحد غيرك، ولا تُشارك ولا يُبحث فيها، حتى مشرفو قُربى.</p>
-        <form className="flow" onSubmit={async (e: FormEvent) => { e.preventDefault(); if (!text.trim()) return; await addNote(id, text.trim(), sensitive); setText(''); setSensitive(false); await load(); }} noValidate>
-          <label className="field"><span>ملاحظة جديدة</span><textarea className="textarea" rows={3} value={text} onChange={e => setText(e.target.value)} maxLength={2000} /></label>
-          <label className="choice-item"><input type="checkbox" checked={sensitive} onChange={e => setSensitive(e.target.checked)} /><span>حسّاسة (صحة أو مال): لا تدخل أي نص يُشارك</span></label>
+        <h1 className="title">ملاحظاتي{who ? ` عن ${who}` : ''}</h1>
+        {/* Owner's review: say what the page is for; no «حسّاسة» field (every note is private and encrypted anyway). */}
+        <p className="lead">دفتر صغير يعينك على صلة {who ?? 'قريبك'}: ما يحبه، ومناسباته، وما وعدته به، ومتى زرته أو اتصلت به آخر مرة.</p>
+        <p className="note">لا يراها أحد غيرك، ولا تُشارك ولا يُبحث فيها، حتى مشرفو قُربى. تُحفظ مشفّرة.</p>
+        <form className="flow" onSubmit={async (e: FormEvent) => { e.preventDefault(); if (!text.trim()) return; await addNote(id, text.trim(), false); setText(''); await load(); }} noValidate>
+          <label className="field"><span>ملاحظة جديدة</span><textarea className="textarea" rows={3} value={text} onChange={e => setText(e.target.value)} maxLength={2000} placeholder="مثل: يحب القهوة العربية، وعدته بزيارة بعد العيد." /></label>
           <button type="submit" className="btn primary" disabled={!text.trim()}>{text.trim() ? 'احفظ' : 'اكتب الملاحظة أولًا'}</button>
         </form>
         {Array.isArray(notes) && notes.map(n => (
           <article key={n.id} className="card flow">
             <p className="post-body">{n.text}</p>
-            <p className="hint">{n.sensitive ? 'حسّاسة · ' : ''}{new Date(n.updatedAt).toLocaleDateString('ar-SA-u-ca-islamic-umalqura')}</p>
+            <p className="hint">{new Date(n.updatedAt).toLocaleDateString('ar-SA-u-ca-islamic-umalqura')}</p>
             <button type="button" className="link-btn muted-link" onClick={() => deleteNote(n.id).then(load, () => undefined)}>حذف</button>
           </article>
         ))}
@@ -96,7 +99,7 @@ export function EldersPage() {
         <div className="tabs" role="tablist" aria-label="العمر">
           {[70, 80, 90].map(a => <button key={a} type="button" role="tab" aria-selected={min === a} onClick={() => setMin(a)}>{num(a)}+</button>)}
         </div>
-        <p className="hint">يظهر العمر لمن شارك ملفه الشخصي معك فقط.</p>
+        <p className="hint">نعرض عمر القريب إذا سمح لك برؤية ملفه الشخصي (سنة ميلاده) في إعدادات خصوصيته. ومن لم يسمح بذلك لا يظهر هنا، لأننا لا نعرف عمره.</p>
         {list && list.length === 0 && <p className="lead">لا أحد في هذه الفئة ممن يشارك عمره.</p>}
         <ul className="kids">{list?.map(e => <li key={e.personId}><span className="inbox-item"><span className="nm">{e.name}<small>{[e.title, `${num(e.age)} سنة`, e.city].filter(Boolean).join(' · ')}</small></span></span></li>)}</ul>
       </section>
@@ -141,6 +144,20 @@ export function CardPage({ id }: { id: string }) {
   );
 }
 
+/** The family moderator links the family to its tribe (owner's review). */
+function TribeForm({ groupId, onDone }: { groupId: string; onDone: () => void }) {
+  const [name, setName] = useState('');
+  const [err, setErr] = useState<string | null>(null);
+  return (
+    <form className="flow card" onSubmit={async e => { e.preventDefault(); setErr(null); try { await setTribe(groupId, name.trim()); onDone(); } catch { setErr('اكتب اسم القبيلة بحروف عربية (حرفان على الأقل).'); } }} noValidate>
+      <label className="field"><span>قبيلة العائلة</span><input value={name} onChange={e => setName(e.target.value)} placeholder="اسم القبيلة" /></label>
+      <p className="hint">تُربط العائلة بقبيلتها مرة واحدة، فتظهر في صفحة القبيلة مع عوائلها الأخرى.</p>
+      {err && <p className="alert" role="alert">{err}</p>}
+      <button type="submit" className="btn quiet" disabled={name.trim().length < 2}>اربط بالقبيلة</button>
+    </form>
+  );
+}
+
 export function FamilyPageView({ id }: { id?: string }) {
   const [f, setF] = useState<FamilyPage | null | 'x'>(null);
   const [editing, setEditing] = useState(false);
@@ -153,21 +170,35 @@ export function FamilyPageView({ id }: { id?: string }) {
   if (f === 'x') return <NotFound />;
   if (!f) return <Shell busy><p className="muted" role="status">لحظة…</p></Shell>;
   const s = f.stats;
+  const kindWord = (k: string, n: string) => (k === 'tribe' ? `قبيلة ${n}` : k === 'fakhdh' ? `فخذ ${n}` : `عائلة ${n}`);
   return (
     <Shell>
       <section className="flow">
-        <h1 className="title">{f.kind === 'tribe' ? f.name : f.kind === 'fakhdh' ? `فخذ ${f.name}` : `عائلة ${f.name}`}</h1>
-        {f.parent && <p className="hint">من {f.parent.name}</p>}
-        <div className="card count-grid" aria-label="إحصاءات من الشجرة">
-          {([[s.total, 'اسمًا'], [s.alive, 'على قيد الحياة'], [s.deceased, 'متوفى'], [s.men, 'رجلًا'], [s.women, 'امرأة'], [s.registered, 'مسجّلًا في قُربى'], [f.generations, 'أجيال']] as [number, string][])
-            .map(([n, l]) => <p key={l}><b>{num(n)}</b> {l}</p>)}
+        {/* Owner's review: a clearer layout, and the tribe reachable from the family. */}
+        <header className="page-hero">
+          <h1 className="title">{f.kind === 'tribe' ? f.name : kindWord(f.kind, f.name)}</h1>
+          {f.parent ? <a className="chip-link" href={`/family/${f.parent.id}`}>من {kindWord(f.parent.kind, f.parent.name)} ←</a>
+            : f.kind !== 'tribe' && (f.canSetTribe ? <TribeForm groupId={f.id} onDone={() => location.reload()} /> : <p className="hint">لم تُربط هذه العائلة بقبيلة في قُربى بعد. يربطها مشرف العائلة.</p>)}
+        </header>
+        <div className="stat-hero card">
+          <p><b>{num(s.total)}</b> اسمًا في الشجرة</p>
+          <div className="stat-tiles" aria-label="إحصاءات من الشجرة">
+            {([[s.alive, 'على قيد الحياة'], [s.deceased, 'متوفى'], [s.men, 'رجلًا'], [s.women, 'امرأة'], [s.registered, 'في قُربى'], [f.generations, 'أجيال']] as [number, string][])
+              .map(([n, l]) => <p key={l}><b>{num(n)}</b><span>{l}</span></p>)}
+          </div>
+          {s.cities.length > 0 && <p className="hint">المدن: {s.cities.map(c => `${c.city} (${num(c.n)})`).join('، ')}</p>}
+          <p className="hint">تُحسب من الشجرة، ولا تُكتب يدويًا.</p>
         </div>
-        {f.founder && <p className="lead">أبعد جدّ معروف في الشجرة: <a href="/tree">{f.founder.name}</a></p>}
-        {s.cities.length > 0 && <p className="hint">المدن: {s.cities.map(c => `${c.city} (${num(c.n)})`).join('، ')}</p>}
-        <p className="hint">الأرقام تُحسب من الشجرة، ولا تُكتب يدويًا.</p>
-        <h2 className="subtitle">نبذة</h2>
-        {f.about?.body ? <><p className="post-body">{f.about.body}</p><ReportButton type="about" id={f.id} /></> : <p className="hint">لم تُكتب نبذة بعد.</p>}
-        <p className="hint">ليست وثيقة رسمية.</p>
+        {f.founder && <p className="lead">أبعد جدّ معروف: <a href={`/tree/${f.founder.personId}`}>{f.founder.name}</a></p>}
+        <ul className="menu-list">
+          <li><a href="/tree">الشجرة</a></li>
+          <li><a href="/elders">كبار العائلة</a></li>
+          <li><a href="/invite">ادعُ أقاربك</a></li>
+        </ul>
+        <div className="card flow">
+          <h2 className="subtitle">نبذة</h2>
+          {f.about?.body ? <><p className="post-body">{f.about.body}</p><ReportButton type="about" id={f.id} /></> : <p className="hint">لم تُكتب نبذة بعد. اكتب ما تعرفه عن أصل العائلة وديارها.</p>}
+          <p className="hint">ليست وثيقة رسمية.</p>
         {editing ? (
           <form className="flow" onSubmit={async e => { e.preventDefault(); setError(null); try { setF(await editAbout(f.id, body, reason, source)); setEditing(false); } catch { setError('اكتب سبب التعديل (٣ أحرف على الأقل).'); } }} noValidate>
             <label className="field"><span>النبذة</span><textarea className="textarea" rows={6} value={body} onChange={e => setBody(e.target.value)} maxLength={10000} /></label>
@@ -177,8 +208,9 @@ export function FamilyPageView({ id }: { id?: string }) {
             <button type="submit" className="btn primary" disabled={reason.trim().length < 3}>{reason.trim().length < 3 ? 'اكتب سبب التعديل أولًا' : 'احفظ'}</button>
             <button type="button" className="btn quiet" onClick={() => setEditing(false)}>تراجع</button>
           </form>
-        ) : <button type="button" className="btn quiet" onClick={() => { setBody(f.about?.body ?? ''); setEditing(true); }}>عدّل النبذة</button>}
-        {f.subgroups.length > 0 && <><h2 className="subtitle">الفروع</h2><ul className="kids">{f.subgroups.map(g => <li key={g.id}><a className="inbox-item" href={`/family/${g.id}`}><span className="nm">{g.name}</span></a></li>)}</ul></>}
+        ) : <button type="button" className="btn quiet" onClick={() => { setBody(f.about?.body ?? ''); setEditing(true); }}>{f.about?.body ? 'عدّل النبذة' : 'اكتب النبذة'}</button>}
+        </div>
+        {f.subgroups.length > 0 && <><h2 className="subtitle">{f.kind === 'tribe' ? 'العوائل والأفخاذ' : 'الفروع'}</h2><ul className="menu-list">{f.subgroups.map(g => <li key={g.id}><a href={`/family/${g.id}`}>{kindWord(g.kind, g.name)}</a></li>)}</ul></>}
       </section>
     </Shell>
   );

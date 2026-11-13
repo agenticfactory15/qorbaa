@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { AudienceHelp } from '../privacy/AudienceHelp';
 import { Icon } from '../frame/Icon';
-import { SaveSignInNudge } from '../auth/SaveSignInNudge';
 import { toArabicDigits } from '@qurba/calendar';
 import { App } from '../App';
 import { ApiError } from '../auth/api';
@@ -79,7 +79,6 @@ export function Home() {
     <div className="home">
       <main className="feed-wrap" aria-busy={posts === null}>
         <h1 className="sr">أخبار العائلة</h1>
-        <SaveSignInNudge />
         <div className="tabs" role="tablist" aria-label="أنواع الأخبار">
           {TABS.map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => { setPosts(null); setTab(k); }}>{l}</button>)}
         </div>
@@ -250,6 +249,7 @@ export function Publish() {
             <label key={o} className="choice-item"><input type="radio" name="aud" checked={audience === o} onChange={() => setAudience(o)} />
               <span>{AUDIENCE_LABEL[o]}{reach ? <span className="hint"> · يصل إلى {num(reach[o] ?? 0)}</span> : null}</span></label>
           ))}
+          <AudienceHelp women={options.includes('mahrams_women')} />
         </fieldset>
         {body.trim() && kind !== 'news' && (
           <div className="flow"><p className="hint">معاينة ما يُشارك على واتساب بعد النشر:</p><pre className="wa-preview">{preview}</pre></div>
