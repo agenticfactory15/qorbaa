@@ -302,7 +302,7 @@ function ChangePassword() {
 
 function MyPhoto() {
   const [me, setMe] = useState<{ id: string; name: string } | null>(null);
-  useEffect(() => { fetch('/api/tree/focus/me', { credentials: 'same-origin' }).then(r => (r.ok ? r.json() : null)).then(v => setMe(v ? { id: v.me, name: v.person.name } : null), () => setMe(null)); }, []);
+  useEffect(() => { fetch('/api/tree/focus/me', { credentials: 'same-origin' }).then(r => (r.ok ? r.json() : null)).then(v => setMe(v?.me && v?.person?.name ? { id: v.me, name: v.person.name } : null), () => setMe(null)); }, []);
   return me ? <PhotoPicker personId={me.id} name={me.name} /> : null;
 }
 
