@@ -39,7 +39,7 @@ A new session has **no memory of earlier conversations**. Everything that matter
 
 All MVP v3 features in `MVP-V3-SCOPE.md` now have a working first version (§1). What remains:
 
-1. **Review and merge** the branch `ccr-6c715840-i5ltb0` into `main` through a PR (the owner asked not to be asked at each step; no PR was opened). CI must be green.
+1. **PR #21** (branch `ccr-6c715840-i5ltb0` → `main`) is open with CI. **Do not merge or release before the owner's final approval (D-090).** Integration tests with the owner when his server is ready: `docs/operations/DEPLOYMENT-REQUIREMENTS.md` §10; no change on the server without coordination.
 2. **Things that need the owner** (§3): Google OAuth client, a mail provider, VAPID keys for Web Push, `NOTES_KEY`, the Oracle KSA server, real-phone testing (Spike C), each fund's licence number entered in `/admin`.
 3. **Known gaps, by priority:**
    - Prototype round (UX-SPEC §10, §11): hide deferred screens, add the new MVP v3 screens, keep `prototype/project/` identical to the Design artifact (needs the owner's Design project).
