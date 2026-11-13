@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { LogoMark } from '../Logo';
+import { PhotoPicker } from '../photo/Photo';
 import {
   addPassword, ApiError, changePassword, deviceName, endSession, errorText, forgot, getMe, getMethods, getSessions, googleHref, googleText,
   isInAppBrowser, login, logout, resendVerify, resetPassword, verifyEmail, type Me, type Methods, type SessionRow,
@@ -299,6 +300,12 @@ function ChangePassword() {
   );
 }
 
+function MyPhoto() {
+  const [me, setMe] = useState<{ id: string; name: string } | null>(null);
+  useEffect(() => { fetch('/api/tree/focus/me', { credentials: 'same-origin' }).then(r => (r.ok ? r.json() : null)).then(v => setMe(v ? { id: v.me, name: v.person.name } : null), () => setMe(null)); }, []);
+  return me ? <PhotoPicker personId={me.id} name={me.name} /> : null;
+}
+
 /** Links shown only to the roles the server confirms (FR-091). */
 function RoleLinks() {
   const [r, setR] = useState<{ moderator: boolean; superAdmin: boolean } | null>(null);
@@ -384,6 +391,7 @@ export function Account({ search = '' }: { search?: string }) {
       )}
       {added && <EmailSentNote {...added} />}
       {pw && <ChangePassword />}
+      <MyPhoto />
       <Sessions />
       <a className="btn primary" href="/tree">شجرتي</a>
       <a className="btn quiet" href="/profile/complete">أكمل بياناتك</a>
