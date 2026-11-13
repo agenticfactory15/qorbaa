@@ -332,6 +332,6 @@ Variable costs avoided by design: no SMS at sign-up (personal link + passkey), n
 | Wrong mahram output | Low | Severe | Owner-approved versioned table (D-060), women only, `needs_confirmation` for unknowable facts. |
 | PDPL issues with unregistered persons | Medium | High | Minimal data, objection path, legal review before real data. |
 | Lineage disputes split families | Medium | High | Disputed links shown as disputed with sources, never on lineage cards (D-075); no ranking. |
-| Sign-in blocked inside in-app browsers | Medium | High | Three methods (D-084), «افتح في المتصفح», recovery link from a relative (D-080); measured in Spike C. |
+| Sign-in blocked inside in-app browsers | Medium | High | Three methods (D-084), «افتح في المتصفح», a new invitation while no sign-in is saved (D-092); measured in Spike C. |
 | A GEDCOM import corrupts the tree or exposes living people | Medium | High | Preview, no auto-merge, atomic commit, batch rollback, lineage facts only (D-079). |
 | Fund enabled before licensing | Low | Severe | `fund.status` gate set only by the super admin after the recorded legal review (D-073). |

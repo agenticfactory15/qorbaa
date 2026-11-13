@@ -42,6 +42,8 @@ body { direction: rtl; }
 .brand-sm { gap: var(--space-2); }
 .wordmark-sm { font-family: var(--font-display); font-weight: 700; font-size: 26px; line-height: 1; color: var(--primary); }
 .flow { display: flex; flex-direction: column; gap: var(--space-4); }
+.nudge { display: flex; flex-direction: column; gap: var(--space-3); }
+.nudge p { margin: 0; }
 .title { margin: 0; font-size: 28px; line-height: 40px; font-weight: 700; }
 .title:focus { outline: none; }
 .lead { margin: 0; font-size: 17px; line-height: 29px; }

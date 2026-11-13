@@ -72,17 +72,17 @@ describe('personal invitation flow (UX-SPEC §8.1)', () => {
   });
 });
 
-describe('recovery link (D-080)', () => {
-  it('speaks of recovering the account and ends on the account page', async () => {
-    vi.stubGlobal('fetch', vi.fn()
-      .mockReturnValueOnce(reply({ ...view(), kind: 'recovery' }))
-      .mockReturnValueOnce(reply({ ...view({ state: 'used' }), kind: 'recovery', verified: true })));
-    render(<Root path={`/i/${TOKEN}`} />);
-    expect(await screen.findByRole('heading', { name: 'استعادة دخولك يا فهد' })).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'لنبدأ' }));
-    fireEvent.change(screen.getByLabelText('اكتب اسم والدك للتحقق'), { target: { value: 'عبدالله' } });
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'تحقّق' })); });
-    expect(await screen.findByRole('heading', { name: 'عاد دخولك' })).toBeTruthy();
-    expect(screen.getByRole('link', { name: 'حسابي وطرق الدخول' }).getAttribute('href')).toBe('/account');
+describe('«احفظ دخولك» reminder (D-092)', () => {
+  it('shows until the member saves a sign-in, then disappears', async () => {
+    const { SaveSignInNudge } = await import('../auth/SaveSignInNudge');
+    vi.stubGlobal('fetch', vi.fn().mockReturnValueOnce(reply({ signedIn: true, password: null, google: false })));
+    const first = render(<SaveSignInNudge />);
+    expect(await screen.findByRole('link', { name: 'احفظ دخولي الآن' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'احفظ دخولي الآن' }).getAttribute('href')).toBe('/account');
+    first.unmount();
+    vi.stubGlobal('fetch', vi.fn().mockReturnValueOnce(reply({ signedIn: true, password: null, google: true })));
+    const second = render(<SaveSignInNudge />);
+    await act(async () => { await Promise.resolve(); });
+    expect(second.container.textContent).toBe('');
   });
 });

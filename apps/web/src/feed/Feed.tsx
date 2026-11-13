@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { SaveSignInNudge } from '../auth/SaveSignInNudge';
 import { toArabicDigits } from '@qurba/calendar';
 import { App } from '../App';
 import { LogoMark } from '../Logo';
@@ -100,6 +101,7 @@ export function Home() {
       <TopBar unread={unread} />
       <main className="feed-wrap">
         <h1 className="sr">أخبار العائلة</h1>
+        <SaveSignInNudge />
         <div className="tabs" role="tablist" aria-label="أنواع الأخبار">
           {TABS.map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => { setPosts(null); setTab(k); }}>{l}</button>)}
         </div>

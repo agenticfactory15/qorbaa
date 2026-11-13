@@ -107,7 +107,7 @@ DATABASE_URL=postgres://qurba_owner:<password>@db:5432/qurba node services/api/d
 # prints "applied: 0NN_….sql, …" or "up to date"
 ```
 
-- Migrations are plain SQL files `services/api/migrations/NNN_*.sql`, applied in order, each in its own transaction, recorded in `schema_migration`. As of this page: `001` to `015`, all additive (`015` widens one check constraint and adds two indexes). `GET /readyz` returns the number applied.
+- Migrations are plain SQL files `services/api/migrations/NNN_*.sql`, applied in order, each in its own transaction, recorded in `schema_migration`. As of this page: `001` to `016`, all additive (`015` and `016` widen check constraints; `015` adds two indexes). `GET /readyz` returns the number applied.
 - **Never run** `seed-demo` or `seed-large` on production (they insert invented families). `seed-large` is for load tests on staging only.
 - First super admin (once, by the operator, on the server):
 
@@ -200,7 +200,7 @@ Policy: `BACKUP-AND-RESTORE.md` §2 (WAL archiving + daily base backup inside th
 Run together, on staging first, with invented data only:
 
 1. `GET /readyz` returns the expected migration count; the API refuses to start with a missing `NOTES_KEY` (exit 78).
-2. Personal invitation on a real phone through WhatsApp: welcome, father's name, «احفظ دخولك» (Spike C).
+2. Personal invitation on a real phone through WhatsApp: welcome, father's name, «احفظ دخولك» (Spike C). Without saving a sign-in, a second invitation on another phone reopens the same account and signs the first phone out (D-092).
 3. Email and password; then, once configured, the verification and reset mails arrive.
 4. Google sign-in from Safari, Chrome and WhatsApp's in-app browser.
 5. Web Push on Android Chrome and on an iPhone with Qurba added to the home screen: the alert says only «لديك إشعار جديد».

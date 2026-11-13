@@ -185,7 +185,8 @@ export function TreeScreen({ start = 'me' }: { start?: string }) {
                 {p.alive === false && <a className="btn quiet small" href={`/wafa/${p.id}`}>صفحة {p.gender === 'f' ? 'وفائها' : 'وفائه'}</a>}
                 {!mine && <a className="btn quiet small" href={`/notes/${p.id}`}>ملاحظاتي</a>}
                 <a className="btn quiet small" href={`/card/${p.id}`}>بطاقة النسب</a>
-                {!mine && !p.registered && p.alive !== false && <InviteButton key={p.id} personId={p.id} label={p.gender === 'f' ? 'ادعُها' : 'ادعُه'} />}
+                {/* D-092: someone who joined but never saved his sign-in can be invited again */}
+                {!mine && (!p.registered || !p.saved) && p.alive !== false && <InviteButton key={p.id} personId={p.id} label={p.gender === 'f' ? 'ادعُها' : 'ادعُه'} />}
                 <button type="button" className="btn quiet small" onClick={() => setAdding(true)}>أضف قريبًا</button>
               </div>
               {!mine && p.path.length > 0 && (

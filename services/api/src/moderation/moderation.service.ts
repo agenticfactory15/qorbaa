@@ -11,8 +11,8 @@ import { RolesService } from '../roles/roles.service';
 // The family moderator handles content only: he never approves posts or ordinary tree edits. Hidden content is hidden,
 // never deleted, every action is audited, and the super admin can reverse it.
 
-type ObjectType = 'post' | 'comment' | 'memory' | 'about';
-const TYPES: ObjectType[] = ['post', 'comment', 'memory', 'about'];
+type ObjectType = 'post' | 'comment' | 'memory' | 'about' | 'account';
+const TYPES: ObjectType[] = ['post', 'comment', 'memory', 'about', 'account'];
 const bad = (error: string) => new BadRequestException({ error });
 const isId = (x: unknown): x is string => typeof x === 'string' && /^[0-9a-f-]{36}$/.test(x);
 
@@ -29,6 +29,9 @@ export class ModerationService {
       about: `select (select p.component_id from membership mm join person p on p.id = mm.person_id where mm.group_id = k.group_id and p.component_id is not null limit 1) as component,
                      left(r.body, 140) as excerpt, case when r.hidden_by is null then 'published' else 'hidden' end as state
                 from knowledge_page k join revision r on r.id = k.current_revision_id where k.group_id = $1`,
+      // D-092 «هذا الحساب ليس له»: the person (object id) and whether an account is attached.
+      account: `select p.component_id as component, 'حساب: ' || pn.given as excerpt, case when p.account_id is null then 'detached' else 'registered' end as state
+                  from person p join person_name pn on pn.person_id = p.id where p.id = $1`,
     }[type];
     return (await c.query<{ component: string | null; excerpt: string; state: string }>(q, [id])).rows[0] ?? null;
   }
@@ -42,9 +45,13 @@ export class ModerationService {
     const o = await this.object(this.pool, b.objectType as ObjectType, b.objectId);
     const mine = await this.kinship.componentOf(me.personId);
     if (!o || o.component !== mine.component) throw new NotFoundException({ error: 'not_found' }); // only what he can see in his family
+    const account = b.objectType === 'account';
+    if (account && (o.state !== 'registered' || b.objectId === me.personId)) throw bad('object_invalid');
+    // An account report goes straight to the super admin: only he can detach an account (D-092).
     await this.pool.query(
-      `insert into content_report (reporter_account_id, object_type, object_id, component_id, reason) values ($1, $2, $3, $4, $5) on conflict do nothing`,
-      [accountId, b.objectType, b.objectId, o.component, reason]);
+      `insert into content_report (reporter_account_id, object_type, object_id, component_id, reason, state) values ($1, $2, $3, $4, $5, $6) on conflict do nothing`,
+      [accountId, b.objectType, b.objectId, o.component, reason, account ? 'escalated' : 'open']);
+    if (account) return { ok: true };
     for (const m of await this.moderatorsOf(o.component)) {
       await this.pool.query(`insert into inbox_item (account_id, kind, object_ref, dedupe_key) values ($1, 'report', 'moderation', $2) on conflict do nothing`, [m, `report:${b.objectType}:${b.objectId}`]);
     }
@@ -110,13 +117,27 @@ export class ModerationService {
   }
 
   async act(accountId: string, reportId: string, action: unknown, asAdmin = false) {
-    if (!['hide', 'dismiss', 'escalate', 'restore'].includes(action as string)) throw bad('action_invalid');
+    if (!['hide', 'dismiss', 'escalate', 'restore', 'detach'].includes(action as string)) throw bad('action_invalid');
     if (!isId(reportId)) throw new NotFoundException({ error: 'not_found' });
     const comps = asAdmin ? null : await this.moderated(accountId);
     return tx(this.pool, async c => {
       const r = (await c.query<{ object_type: ObjectType; object_id: string; component_id: string; state: string }>('select * from content_report where id = $1 for update', [reportId])).rows[0];
       if (!r || (comps && !comps.includes(r.component_id))) throw new NotFoundException({ error: 'not_found' });
-      if (action === 'restore' && !asAdmin) throw new ForbiddenException({ error: 'admin_only' });
+      if ((action === 'restore' || action === 'detach') && !asAdmin) throw new ForbiddenException({ error: 'admin_only' });
+      // An account report is only detached or dismissed; detaching applies only to account reports.
+      if (r.object_type === 'account' ? action !== 'detach' && action !== 'dismiss' : action === 'detach') throw bad('action_invalid');
+      if (action === 'detach') {
+        // D-092: the account was not his. It is detached from the person and suspended, its sessions end, and the real
+        // person can now be invited. The audit log keeps who opened it.
+        const p = (await c.query<{ account_id: string | null }>('select account_id from person where id = $1 for update', [r.object_id])).rows[0];
+        if (!p?.account_id || p.account_id === accountId) throw bad('person_invalid');
+        await c.query('update person set account_id = null where id = $1', [r.object_id]);
+        await c.query(`update account set status = 'suspended', suspended_reason = 'detached: not his account' where id = $1`, [p.account_id]);
+        await c.query('update session set revoked_at = now() where account_id = $1 and revoked_at is null', [p.account_id]);
+        await c.query(`update content_report set state = 'hidden', handled_by = $2, handled_at = now() where object_type = 'account' and object_id = $1 and state in ('open', 'escalated')`, [r.object_id, accountId]);
+        await this.roles.audit(c, accountId, 'admin.account_detach', `person:${r.object_id}`, { account: p.account_id });
+        return { state: 'hidden' };
+      }
       const state = action === 'hide' ? 'hidden' : action === 'dismiss' ? 'dismissed' : action === 'escalate' ? 'escalated' : 'dismissed';
       if (action === 'hide' || action === 'restore') await this.apply(c, accountId, r.object_type, r.object_id, action === 'hide');
       await c.query(`update content_report set state = $2, handled_by = $3, handled_at = now() where (id = $1 or (object_type = $4 and object_id = $5)) and state in ('open', 'escalated', 'hidden')`,

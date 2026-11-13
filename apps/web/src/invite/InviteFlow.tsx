@@ -56,15 +56,7 @@ export function InviteFlow({ token }: { token: string }) {
 
       {screen === 'loading' && <p className="muted" role="status">لحظة…</p>}
 
-      {screen === 'welcome' && v && v.kind === 'recovery' && (
-        <section className="flow">
-          <h1 ref={heading} tabIndex={-1} className="title">استعادة دخولك يا {v.inviteeName}</h1>
-          <p className="lead">أرسل لك <b>{v.inviterName}</b> هذا الرابط لتعود إلى حسابك في قُربى. سنسألك عن اسم والدك للتحقق.</p>
-          <button type="button" className="btn primary" onClick={() => setScreen('check')}>لنبدأ</button>
-        </section>
-      )}
-
-      {screen === 'welcome' && v && v.kind !== 'recovery' && (
+      {screen === 'welcome' && v && (
         <section className="flow">
           <h1 ref={heading} tabIndex={-1} className="title">أهلًا {v.inviteeName}</h1>
           <p className="lead">دعاك <b>{v.inviterName}</b> إلى قُربى حرصًا منه على دوام الصلة بينكم.</p>
@@ -95,16 +87,7 @@ export function InviteFlow({ token }: { token: string }) {
         </form>
       )}
 
-      {screen === 'verified' && v && v.kind === 'recovery' && (
-        <section className="flow">
-          <h1 ref={heading} tabIndex={-1} className="title">عاد دخولك</h1>
-          <p className="lead">أنت الآن في حسابك نفسه، وخرجنا من أجهزتك الأخرى احتياطًا.</p>
-          <p className="note">أضف طريقة دخول جديدة الآن (Google، أو «نسيت كلمة المرور» إن كان بريدك مؤكَّدًا) حتى لا تحتاج إلى هذا الرابط مرة أخرى.</p>
-          <a className="btn primary" href="/account">حسابي وطرق الدخول</a>
-        </section>
-      )}
-
-      {screen === 'verified' && v && v.kind !== 'recovery' && (
+      {screen === 'verified' && v && (
         <section className="flow">
           <h1 ref={heading} tabIndex={-1} className="title">تم التحقق بنجاح</h1>
           <p className="lead">مرحبًا بك في شجرة {v.familyName ? <b>{v.familyName}</b> : 'عائلتك'}. أبلغنا <b>{v.inviterName}</b> بانضمامك.</p>

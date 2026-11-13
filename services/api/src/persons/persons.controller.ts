@@ -16,7 +16,6 @@ export class PersonsController {
   @Get('invitable') async invitable(@Req() req: Request) { return this.send.invitable(await this.acc(req)); }
   @Post('invite') @HttpCode(200) async inviteMany(@Req() req: Request, @Body() b: { personIds?: unknown }) { return this.send.prepare(await this.acc(req), b?.personIds); }
   @Post(':id/invite') @HttpCode(200) async invite(@Req() req: Request, @Param('id') id: string) { return (await this.send.prepare(await this.acc(req), [id]))[0]; }
-  @Post(':id/recovery') @HttpCode(200) async recovery(@Req() req: Request, @Param('id') id: string) { return this.send.prepareRecovery(await this.acc(req), id); }
   @Post(':id/relatives') @HttpCode(200) async add(@Req() req: Request, @Param('id') id: string, @Body() b: Record<string, unknown>) {
     return this.relatives.add(await this.acc(req), id, b?.relation, b?.name, b?.alive);
   }

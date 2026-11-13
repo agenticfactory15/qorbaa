@@ -10,17 +10,17 @@ import {
 // admin console (FR-090). Server-side roles decide everything; these screens only show what the server allows.
 
 const codeOf = (e: unknown) => (e instanceof ApiError ? e.code : 'unknown');
-const TYPE_LABEL: Record<ObjectType, string> = { post: 'خبر', comment: 'تعليق', memory: 'ذكرى', about: 'نبذة العائلة' };
+const TYPE_LABEL: Record<ObjectType, string> = { post: 'خبر', comment: 'تعليق', memory: 'ذكرى', about: 'نبذة العائلة', account: 'حساب ليس لصاحبه' };
 
 /** «إبلاغ» under any post, comment, memory or family text. */
-export function ReportButton({ type, id }: { type: ObjectType; id: string }) {
+export function ReportButton({ type, id, label = 'إبلاغ', doneText = 'وصل بلاغك إلى مشرف العائلة. شكرًا لك.' }: { type: ObjectType; id: string; label?: string; doneText?: string }) {
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState('');
   const [done, setDone] = useState<string | null>(null);
   if (done) return <p className="hint" role="status">{done}</p>;
-  if (!open) return <button type="button" className="link-btn muted-link" onClick={() => setOpen(true)}>إبلاغ</button>;
+  if (!open) return <button type="button" className="link-btn muted-link" onClick={() => setOpen(true)}>{label}</button>;
   return (
-    <form className="flow" onSubmit={async (e: FormEvent) => { e.preventDefault(); try { await report(type, id, reason.trim()); setDone('وصل بلاغك إلى مشرف العائلة. شكرًا لك.'); } catch { setDone('تعذّر الإبلاغ. اكتب السبب.'); } }} noValidate>
+    <form className="flow" onSubmit={async (e: FormEvent) => { e.preventDefault(); try { await report(type, id, reason.trim()); setDone(doneText); } catch { setDone('تعذّر الإبلاغ. اكتب السبب.'); } }} noValidate>
       <label className="field"><span>سبب الإبلاغ</span><input value={reason} onChange={e => setReason(e.target.value)} maxLength={500} /></label>
       <div className="actions">
         <button type="submit" className="btn quiet small" disabled={reason.trim().length < 3}>{reason.trim().length < 3 ? 'اكتب السبب أولًا' : 'أبلغ'}</button>
@@ -141,9 +141,14 @@ export function AdminConsole() {
           <article key={r.id} className="card flow">
             <p className="post-body">«{r.excerpt}»</p><p className="hint">{r.reason} · {r.state === 'hidden' ? 'مُخفى' : r.state === 'escalated' ? 'أحاله المشرف' : 'لا مشرف للعائلة'}</p>
             <div className="actions">
+              {r.objectType === 'account' ? (r.state !== 'hidden' && <>
+                <button type="button" className="btn quiet small danger" onClick={() => act(aAct(String(r.id), 'detach'), 'فُكّ الحساب عن الاسم، ويمكن دعوة صاحبه الحقيقي.')}>فكّ الحساب عن الاسم</button>
+                <button type="button" className="btn quiet small" onClick={() => act(aAct(String(r.id), 'dismiss'), 'أُغلق.')}>الحساب لصاحبه</button>
+              </>) : <>
               {r.state !== 'hidden' && <button type="button" className="btn quiet small danger" onClick={() => act(aAct(String(r.id), 'hide'), 'أُخفي.')}>أخفِ</button>}
               {r.state === 'hidden' && <button type="button" className="btn quiet small" onClick={() => act(aAct(String(r.id), 'restore'), 'أُعيد.')}>تراجع عن الإخفاء</button>}
               {r.state !== 'hidden' && <button type="button" className="btn quiet small" onClick={() => act(aAct(String(r.id), 'dismiss'), 'أُغلق.')}>لا مخالفة</button>}
+              </>}
             </div>
           </article>
         ))}

@@ -4,14 +4,14 @@ import { normalizeName } from '@qurba/arabic';
 
 import { PG } from '../db/db';
 import { KinshipService } from '../kinship/kinship.service';
-import { personOfAccount } from '../persons/persons';
+import { personOfAccount, signInSaved } from '../persons/persons';
 
 // Tree focus view (FR-012, D-068): one person at a time — nasab line, grandfather, the father's generation, the person
 // (relation, path, mother and spouse links, counts), brothers and sisters, children.
 // Privacy (D-046, NFR-020): only the viewer's verified relatives (same component, confirmed edges) are returned, and only
 // lineage data: name, gender, living or deceased, joined or not. No phone, city or other personal data here.
 
-export interface TreeNode { id: string; name: string; gender: 'm' | 'f'; alive: boolean | null; registered: boolean; title: string | null }
+export interface TreeNode { id: string; name: string; gender: 'm' | 'f'; alive: boolean | null; registered: boolean; saved: boolean; title: string | null }
 export interface FocusView {
   me: string;
   person: TreeNode & {
@@ -46,8 +46,8 @@ export class TreeService {
   }
 
   private async rows(ids: string[]) {
-    const r = await this.pool.query<{ id: string; given: string; gender: 'm' | 'f'; life_status: string; registered: boolean; family: string | null; birth_year: number | null; created_at: Date }>(
-      `select p.id, pn.given, p.gender, p.life_status, p.account_id is not null as registered, p.birth_year, p.created_at,
+    const r = await this.pool.query<{ id: string; given: string; gender: 'm' | 'f'; life_status: string; registered: boolean; saved: boolean; family: string | null; birth_year: number | null; created_at: Date }>(
+      `select p.id, pn.given, p.gender, p.life_status, p.account_id is not null as registered, ${signInSaved('p.account_id')} as saved, p.birth_year, p.created_at,
               coalesce((select g.name from membership m join kin_group g on g.id = m.group_id
                          where m.person_id = p.id and m.basis = 'lineage' and g.kind = 'family' limit 1), pn.family) as family
          from person p join person_name pn on pn.person_id = p.id where p.id = any($1::uuid[])`,
@@ -82,7 +82,7 @@ export class TreeService {
     });
     const node = (x: string): TreeNode => {
       const r = rows.get(x)!;
-      return { id: x, name: r.given, gender: r.gender, alive: r.life_status === 'alive' ? true : r.life_status === 'deceased' ? false : null, registered: r.registered, title: x === me ? 'أنت' : kin.title(me, x) };
+      return { id: x, name: r.given, gender: r.gender, alive: r.life_status === 'alive' ? true : r.life_status === 'deceased' ? false : null, registered: r.registered, saved: r.saved, title: x === me ? 'أنت' : kin.title(me, x) };
     };
     const withFamily = (x: string) => ({ ...node(x), family: rows.get(x)!.family });
     const multiMothers = new Set(children.map(c => mother(c))).size > 1;
@@ -134,7 +134,7 @@ export class TreeService {
       const nasab = ch.map((c, i) => (i ? `${rows.get(ch[i - 1]!)!.gender === 'f' ? 'بنت' : 'بن'} ` : '') + rows.get(c)!.given).join(' ');
       return {
         id: x, name: r0.given, gender: r0.gender, alive: r0.life_status === 'alive' ? true : r0.life_status === 'deceased' ? false : null,
-        registered: r0.registered, title: x === me ? 'أنت' : kin.title(me, x), nasab, family: rows.get(ch.at(-1)!)!.family ?? r0.family, degree: d,
+        registered: r0.registered, saved: r0.saved, title: x === me ? 'أنت' : kin.title(me, x), nasab, family: rows.get(ch.at(-1)!)!.family ?? r0.family, degree: d,
       };
     });
   }
@@ -169,7 +169,7 @@ export class TreeService {
     const rows = await this.rows(order.map(o => o.id));
     const node = (x: string): TreeNode => {
       const r = rows.get(x)!;
-      return { id: x, name: r.given, gender: r.gender, alive: r.life_status === 'alive' ? true : r.life_status === 'deceased' ? false : null, registered: r.registered, title: x === me ? 'أنت' : kin.title(me, x) };
+      return { id: x, name: r.given, gender: r.gender, alive: r.life_status === 'alive' ? true : r.life_status === 'deceased' ? false : null, registered: r.registered, saved: r.saved, title: x === me ? 'أنت' : kin.title(me, x) };
     };
     const byBirth = (a: { id: string }, b: { id: string }) => {
       const x = rows.get(a.id)!, y = rows.get(b.id)!;

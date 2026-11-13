@@ -58,7 +58,12 @@ describe.skipIf(!testUrl)('relatives and invitations', () => {
     const again = await http().post(`/api/persons/${P().noura}/invite`).set('cookie', c);
     const first = r.body.link.split('/').pop(), second = again.body.link.split('/').pop();
     expect((await http().get(`/api/invites/${first}`)).body.state).toBe('expired');
-    expect((await http().post(`/api/invites/${second}/verify`).send({ fatherName: 'عبدالله' })).body.verified).toBe(true);
+    const joined = await http().post(`/api/invites/${second}/verify`).send({ fatherName: 'عبدالله' });
+    expect(joined.body.verified).toBe(true);
+    // D-092: joined for good only once she saves her sign-in; until then she can be invited again.
+    expect((await http().post(`/api/persons/${P().noura}/invite`).set('cookie', c)).status).toBe(200);
+    const cn = String(joined.headers['set-cookie']).split(';')[0]!;
+    await http().post('/api/auth/password').set('cookie', cn).send({ email: 'noura@example.test', password: 'long password' });
     expect((await http().post(`/api/persons/${P().noura}/invite`).set('cookie', c)).body).toMatchObject({ error: 'already_joined' });
   });
 
@@ -70,13 +75,14 @@ describe.skipIf(!testUrl)('relatives and invitations', () => {
   it('bulk: the invitable list is closest first; up to 20 at once; at most 50 a day', async () => {
     const c = await verified(ctx, 'fahd');
     const list = (await http().get('/api/persons/invitable').set('cookie', c)).body;
-    expect(list.map((x: { name: string; title: string }) => [x.name, x.title])).toEqual([['عبدالله', 'أبوك'], ['نورة', 'أختك'], ['سلمان', 'قريبك من الدرجة ٥']]);
+    expect(list.map((x: { name: string; title: string }) => [x.name, x.title])).toEqual([['عبدالله', 'أبوك'], ['نورة', 'أختك'], ['خالد', 'ابن عمك'], ['سلمان', 'قريبك من الدرجة ٥']]);
+    // خالد joined (the demo inviter) but never saved his sign-in, so he is offered again (D-092).
     const many = await http().post('/api/persons/invite').set('cookie', c).send({ personIds: list.map((x: { personId: string }) => x.personId) });
-    expect(many.body.map((x: { name: string }) => x.name)).toEqual(['عبدالله', 'نورة', 'سلمان']);
+    expect(many.body.map((x: { name: string }) => x.name)).toEqual(['عبدالله', 'نورة', 'خالد', 'سلمان']);
     expect((await http().post('/api/persons/invite').set('cookie', c).send({ personIds: Array.from({ length: 21 }, (_, i) => `id${i}`) })).body).toEqual({ error: 'too_many_selected' });
     const acc = (await ctx.pool.query('select account_id from person where id = $1', [P().fahd])).rows[0].account_id;
     const rec = (await ctx.pool.query('select id from person_record where person_id = $1', [P().salman])).rows[0].id;
-    for (let i = 0; i < 47; i++) await ctx.pool.query(`insert into invite (kind, person_record_id, inviter_account_id, invitee_display_name, token_hash, expires_at) values ('personal', $1, $2, 'x', $3, now())`, [rec, acc, `h${i}`]);
+    for (let i = 0; i < 46; i++) await ctx.pool.query(`insert into invite (kind, person_record_id, inviter_account_id, invitee_display_name, token_hash, expires_at) values ('personal', $1, $2, 'x', $3, now())`, [rec, acc, `h${i}`]);
     expect((await http().post(`/api/persons/${P().salman}/invite`).set('cookie', c)).status).toBe(429);
   });
 });

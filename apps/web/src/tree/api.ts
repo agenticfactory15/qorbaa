@@ -1,7 +1,7 @@
 // Client for the tree endpoints (services/api/src/tree, FR-012, D-068).
 import { ApiError } from '../auth/api';
 
-export interface TreeNode { id: string; name: string; gender: 'm' | 'f'; alive: boolean | null; registered: boolean; title: string | null }
+export interface TreeNode { id: string; name: string; gender: 'm' | 'f'; alive: boolean | null; registered: boolean; saved: boolean; title: string | null }
 export interface FocusView {
   me: string;
   person: TreeNode & {
@@ -44,7 +44,6 @@ async function post<T>(path: string, body?: unknown): Promise<T> {
 export const addRelative = (nodeId: string, relation: RelationKind, name: { given: string; family?: string }, alive: boolean | null) =>
   post<{ personId: string; name: string; alive: boolean | null }>(`persons/${nodeId}/relatives`, { relation, name, alive });
 export const prepareInvite = (personId: string) => post<PreparedInvite>(`persons/${personId}/invite`);
-export const prepareRecovery = (personId: string) => post<PreparedInvite>(`persons/${personId}/recovery`);
 export const prepareInvites = (personIds: string[]) => post<PreparedInvite[]>('persons/invite', { personIds });
 export async function getInvitable(): Promise<Invitable[]> {
   let r: Response;
@@ -58,7 +57,6 @@ export function relativesErrorText(code: string): string {
     case 'father_exists': return 'له أب في الشجرة. لتصحيح النسب اطلب تصحيحًا من المشرف.';
     case 'mother_exists': return 'لها أم في الشجرة. لتصحيح النسب اطلب تصحيحًا من المشرف.';
     case 'parent_missing': return 'أضف أباه أولًا، ثم إخوته.';
-    case 'close_relatives_only': return 'رابط الاستعادة يرسله أحد الأقارب المقرّبين فقط.';
     case 'deceased': return 'لا تُرسل دعوة لمن توفي رحمه الله.';
     case 'already_joined': return 'انضم إلى قُربى من قبل.';
     case 'daily_limit': return 'بلغت حد الدعوات اليوم (٥٠ دعوة). أكمل غدًا.';

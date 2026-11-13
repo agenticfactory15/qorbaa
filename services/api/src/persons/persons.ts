@@ -15,6 +15,14 @@ export interface NameInput { given: string; father?: string; grandfather?: strin
 
 export const NAME_MAX = 40;
 
+/**
+ * D-092: an account has SAVED its sign-in when it has a working email-and-password or Google credential. Until then the
+ * person counts as not joined for invitations: any relative may invite him again, and the new invitation reopens the
+ * same account on the new device.
+ */
+export const signInSaved = (accountColumn: string) =>
+  `(${accountColumn} is not null and exists (select 1 from credential cr where cr.account_id = ${accountColumn} and cr.revoked_at is null))`;
+
 /** Trims each name part; returns null if the given name is empty or any part is too long or contains digits or symbols. */
 export function cleanName(n: Partial<Record<keyof NameInput, unknown>> | undefined): NameInput | null {
   const part = (v: unknown) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim() : '');

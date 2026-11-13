@@ -8,7 +8,7 @@ async function call<T>(path: string, method = 'GET', body?: unknown): Promise<T>
   if (!r.ok) throw new ApiError(r.status, json?.error ?? `http_${r.status}`);
   return json as T;
 }
-export type ObjectType = 'post' | 'comment' | 'memory' | 'about';
+export type ObjectType = 'post' | 'comment' | 'memory' | 'about' | 'account';
 export interface ReportRow { id: string; objectType: ObjectType; objectId: string; reason: string; state: string; excerpt: string; objectState: string; createdAt: string }
 export const report = (objectType: ObjectType, objectId: string, reason: string) => call<{ ok: true }>('reports', 'POST', { objectType, objectId, reason });
 export const myRoles = () => call<{ moderator: boolean; superAdmin: boolean }>('me/roles');
@@ -20,7 +20,7 @@ export const myFeedback = () => call<{ id: string; kind: string; text: string; s
 // admin
 export const stepUp = (password: string) => call<{ ok: true }>('admin/step-up', 'POST', { password });
 export const aReports = () => call<ReportRow[]>('admin/reports');
-export const aAct = (id: string, action: 'hide' | 'dismiss' | 'restore') => call<{ state: string }>(`admin/reports/${id}`, 'POST', { action });
+export const aAct = (id: string, action: 'hide' | 'dismiss' | 'restore' | 'detach') => call<{ state: string }>(`admin/reports/${id}`, 'POST', { action });
 export const aFamilies = () => call<{ id: string; name: string; members: number; moderator: string | null }[]>('admin/families');
 export const aSetModerator = (groupId: string, personId: string) => call<{ ok: true }>('admin/moderators', 'POST', { groupId, personId });
 export const aSuspend = (personId: string, suspend: boolean, reason: string) => call<{ status: string }>('admin/suspend', 'POST', { personId, suspend, reason });

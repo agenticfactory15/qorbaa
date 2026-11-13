@@ -69,7 +69,7 @@ All spikes use **synthetic data** generated to the shape of real family trees (D
 | C6 | Enable notifications and receive a test push | Delivered within 60 s for ≥ 95 % of 50 sends per device |
 | C7 | Tapping a notification opens the right screen, with a permission re-check | 100 % |
 | C8 | Quiet hours respected; nothing personal visible on the lock screen | 100 % |
-| C9 | Recovery: new phone or cleared Safari data, back into the account | Works by each sign-in method, by password reset, and without any of them by a relative's recovery link plus the father's-name check (D-080, D-084); time recorded |
+| C9 | Recovery: new phone or cleared Safari data, back into the account | Works by each sign-in method, by password reset, and, for a member who never saved a sign-in, by a new personal invitation from a relative plus the father's-name check (D-084, D-092); time recorded |
 
 **Output:** `SPIKE-C-RESULTS.md` (observations, failures, screenshots), confirmation or adjustment of ADR-0021, and any change to the onboarding copy.
 

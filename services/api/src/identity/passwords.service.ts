@@ -177,12 +177,12 @@ export class PasswordsService {
     });
   }
 
-  /** A signed-in member sets a new password (e.g. after the relative's recovery link). Other sessions end. */
+  /** A signed-in member sets a new password. Other sessions end. */
   async change(accountId: string, currentSessionId: string, passwordIn: unknown, currentIn: unknown): Promise<void> {
     const password = checkPassword(passwordIn);
     const r = await this.pool.query<{ id: string; password_hash: string }>(`select id, password_hash from credential where account_id = $1 and kind = 'password' and revoked_at is null`, [accountId]);
     if (!r.rows[0]) throw new NotFoundException({ error: 'no_password' });
-    // The current password is required (security review #1): a session alone, e.g. one opened by a relative's recovery
+    // The current password is required (security review #1): a session alone, e.g. one opened by a new invitation
     // link, cannot replace the password. A member who forgot it uses «نسيت كلمة المرور» on his verified address.
     await this.limits.consume(LIMITS.loginPerEmail, `change:${accountId}`);
     const ok = typeof currentIn === 'string' && (await verify(r.rows[0].password_hash, currentIn).catch(() => false));
