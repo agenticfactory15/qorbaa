@@ -81,7 +81,7 @@ All MVP v3 features in `MVP-V3-SCOPE.md` now have a working first version (§1).
 
 ## 2026-11-13 — Saudi lineage research engine (review branch)
 
-Branch: `feat/saudi-lineage-research-engine`, based on the specification branch of
+Branch: `feat/saudi-lineage-research-engine`, draft [PR #28](https://github.com/agenticfactory15/qorbaa/pull/28), based on the specification branch of
 PR #25. D-097 records the owner authorization and later factual-research instruction.
 Migration 017 is additive: independent historical claims/evidence graph; live
 persons, memberships, permissions and kinship are unchanged. No production action,
