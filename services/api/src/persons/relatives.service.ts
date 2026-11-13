@@ -27,6 +27,57 @@ export class RelativesService {
     return { me, kin };
   }
 
+  /**
+   * D-104: a relative's facts (alive or deceased, birth and death years). Any verified relative who may see the person
+   * changes them while the person has not joined; a joined member keeps his own (he edits them in his profile), except
+   * that a close relative may record his death. Every change is logged with what it replaced.
+   */
+  async getFacts(accountId: string, nodeId: string) {
+    const { me, kin } = await this.access(accountId, nodeId);
+    const p = (await this.pool.query<{ life_status: string; account_id: string | null; birth_calendar: string | null; birth_year: number | null; death_calendar: string | null; death_year: number | null }>(
+      'select life_status, account_id, birth_calendar, birth_year, death_calendar, death_year from person where id = $1', [nodeId])).rows[0]!;
+    const own = nodeId === me.personId;
+    const registered = !!p.account_id && !own;
+    return {
+      life: p.life_status,
+      birth: p.birth_year && p.birth_calendar && !registered ? { calendar: p.birth_calendar, year: p.birth_year } : null,
+      death: p.death_year && p.death_calendar ? { calendar: p.death_calendar, year: p.death_year } : null,
+      // What this viewer may change.
+      can: own ? 'own' : !registered ? 'all' : kin.close(nodeId, me.personId) ? 'death' : 'none',
+    };
+  }
+
+  async setFacts(accountId: string, nodeId: string, b: Record<string, unknown>) {
+    const f = await this.getFacts(accountId, nodeId);
+    if (f.can === 'none' || f.can === 'own') throw new ConflictException({ error: f.can === 'own' ? 'edit_in_profile' : 'registered_member' });
+    const life = b.life;
+    if (!['alive', 'deceased', 'unknown'].includes(life as string)) throw bad('life_invalid');
+    if (f.can === 'death' && life !== 'deceased') throw new ConflictException({ error: 'registered_member' });
+    const thisYear = new Date().getUTCFullYear();
+    const year = (v: unknown): { calendar: 'hijri_umq' | 'greg'; year: number } | null => {
+      if (v === null || v === undefined) return null;
+      const o = v as { calendar?: unknown; year?: unknown };
+      const y = Number(o.year);
+      if (o.calendar === 'greg' && Number.isInteger(y) && y >= 500 && y <= thisYear) return { calendar: 'greg', year: y };
+      if (o.calendar === 'hijri_umq' && Number.isInteger(y) && y >= 1 && y <= Math.floor((thisYear - 622) * 33 / 32) + 1) return { calendar: 'hijri_umq', year: y };
+      throw bad('year_invalid');
+    };
+    const birth = f.can === 'all' ? year(b.birth) : undefined;
+    const death = life === 'deceased' ? year(b.death) : null;
+    const greg = (d: { calendar: string; year: number }) => (d.calendar === 'greg' ? d.year : Math.round(d.year * 32 / 33 + 622));
+    const born = birth === undefined ? f.birth : birth;
+    if (born && death && greg(death) < greg(born)) throw bad('death_before_birth');
+    await tx(this.pool, async c => {
+      const before = (await c.query('select life_status, birth_calendar, birth_year, death_calendar, death_year from person where id = $1 for update', [nodeId])).rows[0];
+      if (birth !== undefined) await c.query('update person set birth_calendar = $2, birth_year = $3, birth_precision = $4 where id = $1', [nodeId, birth?.calendar ?? null, birth?.year ?? null, birth ? 'year' : null]);
+      await c.query('update person set life_status = $2, death_calendar = $3, death_year = $4, death_precision = $5 where id = $1',
+        [nodeId, life, death?.calendar ?? null, death?.year ?? null, death ? 'year' : null]);
+      const cs = await changeSet(c, accountId, 'person.facts', { person: nodeId, before, after: { life_status: life, birth, death } });
+      await c.query('update change_set set target_person_id = $2 where id = $1', [cs, nodeId]);
+    });
+    return this.getFacts(accountId, nodeId);
+  }
+
   async add(accountId: string, nodeId: string, kindIn: unknown, nameIn: unknown, aliveIn: unknown): Promise<{ personId: string; name: string; alive: boolean | null }> {
     if (!RELATIONS.includes(kindIn as RelationKind)) throw bad('relation_invalid');
     const kind = kindIn as RelationKind;

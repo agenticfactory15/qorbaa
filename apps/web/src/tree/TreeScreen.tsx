@@ -5,7 +5,7 @@ import { toArabicDigits } from '@qurba/calendar';
 import { LogoMark } from '../Logo';
 import { ApiError } from '../auth/api';
 import { getFocus, searchTree, type FocusView, type SearchHit, type TreeNode } from './api';
-import { AddRelativeSheet, InviteButton, InviteSheet } from './TreeActions';
+import { AddRelativeSheet, FactsSheet, InviteButton, InviteSheet } from './TreeActions';
 import { shareFamily } from '../join/api';
 import type { PreparedInvite } from './api';
 import { PersonDetails } from '../privacy/PersonDetails';
@@ -54,6 +54,8 @@ export function TreeScreen({ start = 'me' }: { start?: string }) {
   const [showWomen, setShowWomen] = useState(readWomen);
   const [searching, setSearching] = useState(false);
   const [adding, setAdding] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [menu, setMenu] = useState(false);
   const [mode, setMode] = useState<'focus' | 'drawn' | 'list'>(() => (typeof window !== 'undefined' && window.innerWidth >= 900 ? 'drawn' : 'focus'));
   const [share, setShare] = useState<PreparedInvite | null>(null);
   const top = useRef<HTMLHeadingElement>(null);
@@ -86,20 +88,7 @@ export function TreeScreen({ start = 'me' }: { start?: string }) {
         {framed ? <span className="sr">الشجرة</span> : <a className="brand brand-sm" href="/account" aria-label="قُربى: حسابي"><LogoMark size={32} /><span className="wordmark-sm">قُربى</span></a>}
         <div className="appbar-end">
           <label className="switch"><input type="checkbox" role="switch" checked={showWomen} onChange={e => toggleWomen(e.target.checked)} /> النساء</label>
-          <details className="more">
-            <summary aria-label="المزيد">⋯</summary>
-            <div className="more-menu">
-              <a href="/">الرئيسية</a>
-              <a href="/invite">ادعُ أقاربك</a>
-              <a href="/family">صفحة العائلة</a>
-              <a href="/elders">كبار العائلة</a>
-              <button type="button" onClick={() => shareFamily().then(s => setShare({ personId: '', name: s.family ? `آل ${s.family}` : 'العائلة', link: s.link, text: s.text }), () => undefined)}>شارك شجرة العائلة</button>
-              <a href="/import">استيراد ملف GEDCOM</a>
-              <a href="/confirmations">تأكيدات بانتظارك</a>
-              <a href="/privacy">خصوصيتي</a>
-              <a href="/account">حسابي</a>
-            </div>
-          </details>
+          <button type="button" className="icon-btn more-btn" aria-label="المزيد من أدوات الشجرة" aria-haspopup="dialog" onClick={() => setMenu(true)}>⋯</button>
         </div>
       </nav>
       <main className="tree-wrap" aria-busy={!view}>
@@ -192,6 +181,7 @@ export function TreeScreen({ start = 'me' }: { start?: string }) {
                 {/* D-092: someone who joined but never saved his sign-in can be invited again */}
                 {!mine && (!p.registered || !p.saved) && p.alive !== false && <InviteButton key={p.id} personId={p.id} label={p.gender === 'f' ? 'ادعُها' : 'ادعُه'} />}
                 <button type="button" className="btn quiet small" onClick={() => setAdding(true)}>أضف قريبًا</button>
+                {!mine && <button type="button" className="btn quiet small" onClick={() => setEditing(true)}>عدّل البيانات</button>}
               </div>
               {!mine && p.path.length > 0 && (
                 <p className="path">
@@ -237,6 +227,23 @@ export function TreeScreen({ start = 'me' }: { start?: string }) {
         </div>
       </nav>
       {share && <InviteSheet invite={share} onClose={() => setShare(null)} />}
+      {menu && (
+        // Owner's review: the old drop-down was cut off at the screen's edge; tree tools now open as a full sheet.
+        <div className="sheet" role="dialog" aria-modal="true" aria-label="أدوات الشجرة" onKeyDown={e => e.key === 'Escape' && setMenu(false)}>
+          <div className="sheet-head"><h2 className="subtitle sheet-title">أدوات الشجرة</h2><button type="button" className="icon-btn sheet-close" aria-label="إغلاق" onClick={() => setMenu(false)}><Icon name="close" /></button></div>
+          <div className="res flow">
+            <ul className="menu-list">
+              <li><a href="/invite">ادعُ أقاربك</a></li>
+              <li><button type="button" onClick={() => { setMenu(false); shareFamily().then(x => setShare({ personId: '', name: x.family ? `آل ${x.family}` : 'العائلة', link: x.link, text: x.text }), () => undefined); }}>شارك شجرة العائلة</button></li>
+              <li><a href="/family">صفحة العائلة</a></li>
+              <li><a href="/elders">كبار العائلة</a></li>
+              <li><a href="/confirmations">تأكيدات بانتظارك</a></li>
+              <li><a href="/import">استيراد ملف شجرة (GEDCOM)</a></li>
+            </ul>
+          </div>
+        </div>
+      )}
+      {editing && p && <FactsSheet node={{ id: p.id, name: p.name, gender: p.gender }} onClose={() => setEditing(false)} onSaved={() => void load(p.id)} />}
       {adding && p && <AddRelativeSheet node={{ id: p.id, name: p.name, gender: p.gender, hasFather: !!view?.fatherId, hasMother: !!p.mother }} onClose={() => setAdding(false)} onAdded={() => void load(p.id)} />}
       {searching && <SearchSheet showWomen={showWomen} onClose={() => setSearching(false)} onPick={id => { setSearching(false); go(id); }} />}
     </div>

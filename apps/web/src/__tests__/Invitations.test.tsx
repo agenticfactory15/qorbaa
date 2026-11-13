@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Root } from '../Root';
-import { AddRelativeSheet, InviteSheet } from '../tree/TreeActions';
+import { AddRelativeSheet, FactsSheet, InviteSheet } from '../tree/TreeActions';
 
 // Adding relatives (FR-013) and invitations from any node or in bulk (FR-094, UX-SPEC §4 WhatsApp rules).
 const reply = (body: unknown, status = 200) => Promise.resolve(new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } }));
@@ -77,5 +77,29 @@ describe('bulk invitations', () => {
     expect(JSON.parse(fetch.mock.calls[1]![1].body)).toEqual({ personIds: ['n'] });
     const send = await screen.findByRole('link', { name: 'أرسل إلى نورة' });
     expect(send.getAttribute('href')).toBe(`https://wa.me/?text=${encodeURIComponent(TEXT)}`);
+  });
+});
+
+describe('a relative’s facts (D-104)', () => {
+  it('records a death with its year (Arabic digits accepted); a joined member offers only the death', async () => {
+    const fetch = vi.fn((url: string, init?: RequestInit) => init?.method === 'PUT'
+      ? reply({ life: 'deceased', birth: null, death: { calendar: 'hijri_umq', year: 1440 }, can: 'all' })
+      : reply({ life: 'alive', birth: null, death: null, can: 'all' }));
+    vi.stubGlobal('fetch', fetch);
+    const saved = vi.fn();
+    const { unmount } = render(<FactsSheet node={{ id: 'a', name: 'عبدالله', gender: 'm' }} onClose={() => {}} onSaved={saved} />);
+    fireEvent.click(await screen.findByLabelText('متوفى، رحمه الله'));
+    fireEvent.change(screen.getByLabelText('سنة الوفاة (اختياري)'), { target: { value: '١٤٤٠' } });
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'احفظ' })); });
+    const put = fetch.mock.calls.find(c => (c[1] as RequestInit | undefined)?.method === 'PUT')! as unknown[];
+    expect(put[0]).toBe('/api/persons/a/facts');
+    expect(JSON.parse(String((put[1] as RequestInit).body))).toEqual({ life: 'deceased', birth: null, death: { calendar: 'hijri_umq', year: 1440 } });
+    expect(saved).toHaveBeenCalled();
+    unmount();
+    vi.stubGlobal('fetch', vi.fn(() => reply({ life: 'alive', birth: null, death: null, can: 'death' })));
+    render(<FactsSheet node={{ id: 'n', name: 'نورة', gender: 'f' }} onClose={() => {}} onSaved={() => {}} />);
+    expect(await screen.findByLabelText('متوفاة، رحمها الله')).toBeTruthy();
+    expect(screen.queryByLabelText('على قيد الحياة')).toBeNull();
+    expect(screen.queryByLabelText('سنة الميلاد (اختياري)')).toBeNull();
   });
 });
