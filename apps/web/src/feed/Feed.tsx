@@ -2,14 +2,12 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'rea
 import { SaveSignInNudge } from '../auth/SaveSignInNudge';
 import { toArabicDigits } from '@qurba/calendar';
 import { App } from '../App';
-import { LogoMark } from '../Logo';
 import { ApiError } from '../auth/api';
 import { searchTree, type SearchHit } from '../tree/api';
 import {
   addComment, answerConsent, createPost, feedErrorText, formatOccurs, getConsents, getFeed, getScopes, getInbox, getPost, getReach, markInboxRead,
   QUICK_REPLIES, removePost, setLike, setSave, shareText, SUBTYPE_LABEL, type Audience, type InboxEntry, type Post, type PostDetail, type PostKind, type Subtype,
 } from './api';
-import { ihsanEnabled } from '../ihsan/api';
 import { ReportButton } from '../moderation/Moderation';
 
 // Home is the family news feed in MVP v3 (MVP-V3-SCOPE «Product UX impact»): الرئيسية · الشجرة · انشر.
@@ -19,30 +17,6 @@ const codeOf = (e: unknown) => (e instanceof ApiError ? e.code : 'unknown');
 const num = (n: number) => toArabicDigits(n);
 const waLink = (text: string) => `https://wa.me/?text=${encodeURIComponent(text)}`;
 const AUDIENCE_LABEL: Record<Audience, string> = { verified: 'جميع أقاربي الموثَّقين', close: 'أقاربي المقرّبون', mahrams_women: 'المحارم والنساء فقط' };
-
-function TopBar({ unread }: { unread: number }) {
-  return (
-    <header className="appbar feed-bar">
-      <a className="brand brand-sm" href="/" aria-label="قُربى: الرئيسية"><LogoMark size={32} /><span className="wordmark-sm">قُربى</span></a>
-      <nav className="appbar-end" aria-label="الحساب">
-        <a className="icon-link" href="/inbox" aria-label={unread ? `الإشعارات، ${num(unread)} غير مقروءة` : 'الإشعارات'}>
-          <span aria-hidden="true">🔔</span>{unread > 0 && <span className="badge" aria-hidden="true">{num(unread)}</span>}
-        </a>
-        <a className="icon-link" href="/account">حسابي</a>
-      </nav>
-    </header>
-  );
-}
-
-export function BottomNav({ current }: { current: 'home' | 'tree' | 'publish' | 'ihsan' }) {
-  // «الإحسان» appears only when the family's fund is enabled (MVP-V3-SCOPE «Product UX impact», D-089).
-  const [ihsan, setIhsan] = useState(false);
-  useEffect(() => { void ihsanEnabled().then(setIhsan); }, []);
-  const item = (key: typeof current, href: string, label: string) => (
-    <a href={href} className={key === 'publish' ? 'nav-item publish' : 'nav-item'} aria-current={current === key ? 'page' : undefined}>{label}</a>
-  );
-  return <nav className="bottom-nav" aria-label="التنقل الرئيسي"><div>{item('home', '/', 'الرئيسية')}{item('tree', '/tree', 'الشجرة')}{item('publish', '/publish', 'انشر')}{ihsan && item('ihsan', '/ihsan', 'الإحسان')}</div></nav>;
-}
 
 function PostCard({ p, onChange, onRemoved, full = false }: { p: Post; onChange: (p: Post) => void; onRemoved: () => void; full?: boolean }) {
   const [confirmDel, setConfirmDel] = useState(false);
@@ -86,7 +60,6 @@ export function Home() {
   const [posts, setPosts] = useState<Post[] | null>(null);
   const [signedOut, setSignedOut] = useState(false);
   const [tab, setTab] = useState('all');
-  const [unread, setUnread] = useState(0);
   const [more, setMore] = useState(true);
   const [scope, setScope] = useState('all');
   const [scopes, setScopes] = useState<string[]>([]);
@@ -94,12 +67,14 @@ export function Home() {
   useEffect(() => {
     getFeed(tab, undefined, scope).then(p => { setPosts(p); setMore(p.length >= 30); }, e => { if (e instanceof ApiError && (e.status === 401 || e.status === 404)) setSignedOut(true); });
   }, [tab, scope]);
-  useEffect(() => { getInbox().then(i => setUnread(i.unread), () => undefined); }, []);
-  if (signedOut || posts === null) return <App />;
+  const [loaded, setLoaded] = useState(false);
+  useEffect(() => { if (posts) setLoaded(true); }, [posts]);
+  // Until the first answer the visitor may be signed out: show the welcome screen, as before.
+  if (signedOut || (!loaded && posts === null)) return <App />;
+  // While a tab loads, keep the page and show a short wait (owner's review: it used to flash the welcome screen).
   return (
     <div className="home">
-      <TopBar unread={unread} />
-      <main className="feed-wrap">
+      <main className="feed-wrap" aria-busy={posts === null}>
         <h1 className="sr">أخبار العائلة</h1>
         <SaveSignInNudge />
         <div className="tabs" role="tablist" aria-label="أنواع الأخبار">
@@ -110,16 +85,16 @@ export function Home() {
             {scopes.map(s => <button key={s} type="button" className="chip-btn" aria-pressed={scope === s} onClick={() => { setPosts(null); setScope(s); }}>{SCOPE_LABEL[s] ?? s}</button>)}
           </div>
         )}
-        {posts.length === 0 && (
+        {posts === null && <p className="muted" role="status">لحظة…</p>}
+        {posts?.length === 0 && (
           <div className="empty flow">
             <p>لا أخبار هنا بعد. شارك أهلك خبرًا أو مناسبة.</p>
             <a className="btn primary" href="/publish">انشر</a>
           </div>
         )}
-        {posts.map(p => <PostCard key={p.id} p={p} onChange={n => setPosts(posts.map(x => (x.id === n.id ? n : x)))} onRemoved={() => setPosts(posts.filter(x => x.id !== p.id))} />)}
-        {more && posts.length > 0 && <button type="button" className="btn quiet" onClick={() => getFeed(tab, posts.at(-1)!.createdAt, scope).then(n => { setPosts([...posts, ...n]); setMore(n.length >= 30); }, () => undefined)}>المزيد</button>}
+        {posts?.map(p => <PostCard key={p.id} p={p} onChange={n => setPosts(posts.map(x => (x.id === n.id ? n : x)))} onRemoved={() => setPosts(posts.filter(x => x.id !== p.id))} />)}
+        {more && posts && posts.length > 0 && <button type="button" className="btn quiet" onClick={() => getFeed(tab, posts.at(-1)!.createdAt, scope).then(n => { setPosts([...posts, ...n]); setMore(n.length >= 30); }, () => undefined)}>المزيد</button>}
       </main>
-      <BottomNav current="home" />
     </div>
   );
 }
@@ -129,9 +104,7 @@ function Page({ title, children, current }: { title: string; children: ReactNode
   useEffect(() => { h.current?.focus(); }, []);
   return (
     <div className="home">
-      <TopBar unread={0} />
       <main className="feed-wrap"><h1 ref={h} tabIndex={-1} className="title">{title}</h1>{children}</main>
-      <BottomNav current={current ?? 'home'} />
     </div>
   );
 }

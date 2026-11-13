@@ -45,6 +45,19 @@ describe('add a relative', () => {
     await act(async () => { fireEvent.click(await screen.findByRole('button', { name: 'ادعُ مازن الآن' })); });
     expect(await screen.findByRole('dialog', { name: 'رسالة إلى مازن' })).toBeTruthy();
   });
+
+  it('owner’s review: no «أب» when he has a father, no «أم» when he has a mother; siblings need a parent', () => {
+    const { unmount } = render(<AddRelativeSheet node={{ id: 'k', name: 'خالد', gender: 'm', hasFather: true, hasMother: false }} onClose={() => {}} onAdded={() => {}} />);
+    expect(screen.queryByLabelText('أب')).toBeNull();
+    expect(screen.getByLabelText('أم')).toBeTruthy();
+    expect(screen.getByLabelText('أخ')).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'أضف قريبًا لـخالد' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'إغلاق' })).toBeTruthy();
+    unmount();
+    render(<AddRelativeSheet node={{ id: 'k', name: 'خالد', gender: 'm' }} onClose={() => {}} onAdded={() => {}} />);
+    expect(screen.queryByLabelText('أخ')).toBeNull();
+    expect(screen.getByText('لإضافة إخوة خالد أضف أباه أو أمه أولًا.')).toBeTruthy();
+  });
 });
 
 describe('bulk invitations', () => {

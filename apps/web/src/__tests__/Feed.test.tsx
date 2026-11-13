@@ -24,12 +24,10 @@ describe('home feed', () => {
     expect(await screen.findByText('عشاء العائلة')).toBeTruthy();
     expect(screen.getByText('أخوك')).toBeTruthy();
     expect(screen.getByText('الموعد: ٣ رجب ١٤٤٨هـ')).toBeTruthy();
-    expect(screen.getByRole('link', { name: 'الإشعارات، ٢ غير مقروءة' })).toBeTruthy();
     expect(screen.queryByRole('link', { name: 'واتساب' })).toBeNull(); // only the author shares
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'أعجبني · ٢' })); });
     expect(fetch.mock.calls.some(c => c[0] === `/api/posts/${P1}/like`)).toBe(true);
     expect(screen.getByRole('button', { name: 'أعجبك · ٣' }).getAttribute('aria-pressed')).toBe('true');
-    expect(screen.getByRole('navigation', { name: 'التنقل الرئيسي' }).textContent).toBe('الرئيسيةالشجرةانشر');
   });
 
   it('the author shares the exact text through WhatsApp', async () => {

@@ -1,0 +1,35 @@
+import { cleanup, render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { Root } from '../Root';
+import { resetSignedIn } from '../frame/AppFrame';
+
+// One frame on every signed-in page (owner's review 2026-11-13): top bar with the profile ring and the bell, and the
+// same bottom navigation; public pages stay plain.
+const reply = (body: unknown, status = 200) => Promise.resolve(new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } }));
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); delete (globalThis as { __frameFetch?: boolean }).__frameFetch; resetSignedIn(); localStorage.clear(); });
+
+describe('app frame', () => {
+  it('a signed-in page has the bell with unread count, the completion ring and the five-item navigation', async () => {
+    (globalThis as { __frameFetch?: boolean }).__frameFetch = true;
+    vi.stubGlobal('fetch', vi.fn((url: string) => {
+      if (url.endsWith('/api/auth/me')) return reply({ signedIn: true, password: null, google: false });
+      if (url.endsWith('/api/inbox')) return reply({ items: [], unread: 2 });
+      if (url.endsWith('/api/profile')) return reply({ completion: { percent: 43, done: [], missing: [], relatives: { joined: 0, total: 0 } } });
+      return reply({ error: 'not_found' }, 404);
+    }));
+    render(<Root path="/elders" search="" />);
+    expect(await screen.findByRole('link', { name: 'الإشعارات، ٢ غير مقروءة' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'ملفك مكتمل بنسبة ٤٣٪، أكمله' }).getAttribute('href')).toBe('/profile/complete');
+    const nav = screen.getByRole('navigation', { name: 'التنقل الرئيسي' });
+    expect([...nav.querySelectorAll('a')].map(a => a.textContent)).toEqual(['الرئيسية', 'الشجرة', 'انشر', 'الإحسان', 'حسابي']);
+  });
+
+  it('signed out: no app chrome', async () => {
+    (globalThis as { __frameFetch?: boolean }).__frameFetch = true;
+    vi.stubGlobal('fetch', vi.fn(() => reply({ error: 'signed_out' }, 401)));
+    render(<Root path="/" search="" />);
+    expect(screen.getByRole('heading', { name: 'قُربى' })).toBeTruthy();
+    await new Promise(r => setTimeout(r, 20));
+    expect(screen.queryByRole('navigation', { name: 'التنقل الرئيسي' })).toBeNull();
+  });
+});

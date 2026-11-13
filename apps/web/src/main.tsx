@@ -11,6 +11,9 @@ import '@fontsource/amiri/arabic-700.css';
 import '@qurba/tokens/tokens.css';
 import './styles/app.css';
 import { Root } from './Root';
+import { applyTheme } from './frame/theme';
+
+applyTheme();
 
 createRoot(document.getElementById('root')!).render(<StrictMode><Root /></StrictMode>);
 

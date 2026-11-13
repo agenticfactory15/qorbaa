@@ -26,9 +26,11 @@ describe('step 3d «احفظ دخولك»', () => {
     expect((save as HTMLButtonElement).disabled).toBe(true); // guarded button explains itself
     fireEvent.change(screen.getByLabelText('بريدك الإلكتروني'), { target: { value: 'fahd@example.test' } });
     fireEvent.change(screen.getByLabelText('كلمة مرور جديدة'), { target: { value: 'short' } });
+    fireEvent.change(screen.getByLabelText('أعد كتابة كلمة المرور'), { target: { value: 'short' } });
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'احفظ' })); });
     expect((await screen.findByRole('alert')).textContent).toBe('كلمة المرور ثمانية أحرف على الأقل.');
     fireEvent.change(screen.getByLabelText('كلمة مرور جديدة'), { target: { value: 'long enough' } });
+    fireEvent.change(screen.getByLabelText('أعد كتابة كلمة المرور'), { target: { value: 'long enough' } });
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'احفظ' })); });
     expect(await screen.findByRole('heading', { name: 'حُفظت طريقة دخولك' })).toBeTruthy();
     expect(screen.getByRole('status').textContent).toContain('إرسال البريد لم يُفعَّل في قُربى بعد');
@@ -42,7 +44,7 @@ describe('step 3d «احفظ دخولك»', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'البريد الإلكتروني وكلمة المرور' }));
     const input = screen.getByLabelText('كلمة مرور جديدة') as HTMLInputElement;
     expect(input.type).toBe('password');
-    fireEvent.click(screen.getByRole('button', { name: 'إظهار كلمة المرور' }));
+    fireEvent.click(screen.getAllByRole('button', { name: 'إظهار كلمة المرور' })[0]!);
     expect(input.type).toBe('text');
   });
 
@@ -93,6 +95,7 @@ describe('/reset, /verify-email and /account', () => {
     vi.stubGlobal('fetch', fetch);
     render(<Root path={`/reset/${TOKEN}`} search="" />);
     fireEvent.change(screen.getByLabelText('كلمة مرور جديدة'), { target: { value: 'new password' } });
+    fireEvent.change(screen.getByLabelText('أعد كتابة كلمة المرور'), { target: { value: 'new password' } });
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'احفظ' })); });
     expect(await screen.findByRole('heading', { name: 'تغيّرت كلمة المرور' })).toBeTruthy();
     expect(JSON.parse(fetch.mock.calls[0]![1].body)).toEqual({ token: TOKEN, password: 'new password' });
