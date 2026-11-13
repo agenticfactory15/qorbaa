@@ -61,13 +61,13 @@ export class KinshipService {
     // The same parent (or milk) link can exist twice between the same two persons after an identity link moves a record
     // onto a person who already had it (an import's father matched to the tree's father). Count it once: a dispute on
     // either copy wins (D-045: disputed never grants), otherwise one confirmed copy is enough. Marriages are kept as
-    // they are: a divorce and a remarriage are two real marriages.
+    // they are when one has ended and the other has not: a divorce and a remarriage are two real marriages.
     const rank = { disputed: 2, confirmed: 1, unconfirmed: 0 } as const;
     const once = new Map<string, Edge>();
     const deduped: Edge[] = [];
     for (const e of list) {
-      if (e.kind === 'S') { deduped.push(e); continue; }
-      const k = `${e.kind}|${e.from}|${e.to}`;
+      // The same marriage recorded twice (both ongoing or both ended) counts once; a divorce and a remarriage stay two.
+      const k = e.kind === 'S' ? `S|${[e.from, e.to].sort().join('|')}|${e.ended ? 'end' : 'on'}` : `${e.kind}|${e.from}|${e.to}`;
       const prev = once.get(k);
       if (!prev) { once.set(k, e); deduped.push(e); continue; }
       if (rank[e.status] > rank[prev.status]) prev.status = e.status;

@@ -7,7 +7,7 @@ import { foundingCheck, foundingImport, foundingInvite, foundingList, foundingRo
 // Operator only, on the server, with the owner's approval (D-090, docs/operations/FOUNDING-IMPORT.md). Never from the app.
 //   node dist/imports/founding-cli.js check  <file.ged>                      analyse only, no database
 //   node dist/imports/founding-cli.js trial  <file.ged> [--encoding-ok]      write, reconcile, roll back
-//   node dist/imports/founding-cli.js commit <file.ged> [--encoding-ok]      write, reconcile, commit only if 100 % match
+//   node dist/imports/founding-cli.js commit <file.ged> [--encoding-ok] [--tribe=<name>]   write, reconcile, commit only if 100 % match
 //   node dist/imports/founding-cli.js list
 //   node dist/imports/founding-cli.js invite   <batch-id> <xref>             first personal invitation (prints the link)
 //   node dist/imports/founding-cli.js rollback <batch-id> [--confirm]        undo the batch while nobody has joined it
@@ -66,7 +66,8 @@ void (async () => {
       if (cmd === 'check') { const r = foundingCheck(bytes, basename(a1!)); print(r); process.exit(r.blocking ? 1 : 0); }
       const pool = createPool();
       try {
-        const r = await foundingImport(pool, bytes, { fileName: basename(a1!), mode: cmd, encodingConfirmed: flag('--encoding-ok') });
+        const tribe = args.find(a => a.startsWith('--tribe='))?.slice('--tribe='.length) ?? null;
+        const r = await foundingImport(pool, bytes, { fileName: basename(a1!), mode: cmd, encodingConfirmed: flag('--encoding-ok'), tribe });
         print(r);
         process.exitCode = r.state === 'refused' ? 1 : 0;
       } finally { await pool.end(); }

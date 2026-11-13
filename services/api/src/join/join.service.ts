@@ -1,4 +1,5 @@
 import { BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { track } from '../analytics/analytics';
 import type { Pool, PoolClient } from 'pg';
 import { normalizeName, sameName } from '@qurba/arabic';
 import { PG, tx } from '../db/db';
@@ -90,7 +91,25 @@ export class JoinService {
   }
 
   /** Unregistered living persons whose name, father's name (and grandfather's, when typed) match. */
-  private async candidates(scope: { token?: string; family?: string }, n: ClaimName): Promise<string[]> {
+  /**
+   * Saved tribes for «القبيلة» when a family is named (owner's review, D-102): a family is defined by its name AND its
+   * tribe (الدخيل من بني خالد ≠ الدخيل من تميم). Names only, no members, so it is safe before sign-in.
+   */
+  async tribes(ip: string, q: unknown): Promise<string[]> {
+    await this.limits.consume(MATCH_LIMIT, ip);
+    const k = normalizeName(typeof q === 'string' ? q : '');
+    const r = await this.pool.query<{ name: string }>(`select distinct name from kin_group where kind = 'tribe' order by name limit 500`);
+    return r.rows.map(x => x.name).filter(n => !k || normalizeName(n).includes(k)).slice(0, 20);
+  }
+
+  /** The tribe group for a name, reused when it exists (compared normalised), created otherwise. */
+  private async tribeId(c: PoolClient, name: string): Promise<string> {
+    const all = (await c.query<{ id: string; name: string }>(`select id, name from kin_group where kind = 'tribe'`)).rows;
+    return all.find(t => normalizeName(t.name) === normalizeName(name))?.id
+      ?? (await c.query<{ id: string }>(`insert into kin_group (kind, name) values ('tribe', $1) returning id`, [name])).rows[0]!.id;
+  }
+
+  private async candidates(scope: { token?: string; family?: string; tribe?: string }, n: ClaimName): Promise<string[]> {
     let components: string[] = [];
     if (scope.token) {
       const i = await this.publicLink(scope.token);
@@ -99,10 +118,13 @@ export class JoinService {
     } else {
       const fam = (scope.family ?? n.family ?? '').trim();
       if (!fam) throw bad('family_required');
-      const r = await this.pool.query<{ component_id: string }>(
-        `select distinct p.component_id from kin_group g join membership m on m.group_id = g.id join person p on p.id = m.person_id
-          where g.kind = 'family' and g.name = $1 and p.component_id is not null`, [fam]);
-      components = r.rows.map(x => x.component_id);
+      // Families of this name (compared normalised); with a tribe, only the families of that tribe (D-102).
+      const r = await this.pool.query<{ component_id: string; name: string; tribe: string | null }>(
+        `select distinct p.component_id, g.name, t.name as tribe from kin_group g left join kin_group t on t.id = g.parent_group_id
+           join membership m on m.group_id = g.id join person p on p.id = m.person_id
+          where g.kind = 'family' and p.component_id is not null`);
+      const tribe = (scope.tribe ?? '').trim();
+      components = [...new Set(r.rows.filter(x => normalizeName(x.name) === normalizeName(fam) && (!tribe || !x.tribe || normalizeName(x.tribe) === normalizeName(tribe))).map(x => x.component_id))];
     }
     if (!components.length) return [];
     const r = await this.pool.query<{ id: string }>(
@@ -127,10 +149,10 @@ export class JoinService {
   }
 
   /** Step 2: «وجدنا مكانًا محتملًا لك» or not. Says only whether his own typed name matches one place. */
-  async match(ip: string, body: { token?: unknown; family?: unknown; name?: unknown }): Promise<{ match: 'one' | 'many' | 'none'; ask?: number | null }> {
+  async match(ip: string, body: { token?: unknown; family?: unknown; tribe?: unknown; name?: unknown }): Promise<{ match: 'one' | 'many' | 'none'; ask?: number | null }> {
     await this.limits.consume(MATCH_LIMIT, ip);
     const n = readName(body?.name);
-    const c = await this.candidates({ token: typeof body?.token === 'string' ? body.token : undefined, family: typeof body?.family === 'string' ? body.family : undefined }, n);
+    const c = await this.candidates({ token: typeof body?.token === 'string' ? body.token : undefined, family: typeof body?.family === 'string' ? body.family : undefined, tribe: typeof body?.tribe === 'string' ? body.tribe : undefined }, n);
     if (c.length <= 1) return { match: c.length === 1 ? 'one' : 'none' };
     // D-094: several people share the names he typed. Ask for the next name up (3 = grandfather, 4 = the fourth name…),
     // as long as at least two of them have that ancestor recorded; otherwise the names cannot tell them apart.
@@ -161,10 +183,10 @@ export class JoinService {
    * Step 3: the claim. Creates his account and session if he has none (sign-in comes next, D-080), opens the case and asks
    * his relatives in their inbox. A record that already has an account is refused and paused for the super admin.
    */
-  async claim(currentAccount: string | null, ip: string, label: string | null, body: { token?: unknown; family?: unknown; name?: unknown }): Promise<{ status: JoinStatus; sessionToken: string | null }> {
+  async claim(currentAccount: string | null, ip: string, label: string | null, body: { token?: unknown; family?: unknown; tribe?: unknown; name?: unknown }): Promise<{ status: JoinStatus; sessionToken: string | null }> {
     const n = readName(body?.name);
     await this.limits.check(CLAIM_LIMIT, ip);
-    const c0 = await this.candidates({ token: typeof body?.token === 'string' ? body.token : undefined, family: typeof body?.family === 'string' ? body.family : undefined }, n);
+    const c0 = await this.candidates({ token: typeof body?.token === 'string' ? body.token : undefined, family: typeof body?.family === 'string' ? body.family : undefined, tribe: typeof body?.tribe === 'string' ? body.tribe : undefined }, n);
     if (c0.length !== 1) throw new ConflictException({ error: c0.length ? 'many_matches' : 'no_match' });
     const target = c0[0]!;
     if (currentAccount && (await personOfAccount(this.pool, currentAccount))) throw new ConflictException({ error: 'already_member' });
@@ -197,6 +219,7 @@ export class JoinService {
       }
       currentAccount = accountId;
     });
+    track(currentAccount, 'claim_started');
     return { status: await this.status(currentAccount!), sessionToken };
   }
 
@@ -209,6 +232,9 @@ export class JoinService {
     if (!gender) throw bad('gender_required');
     const more = (Array.isArray(body?.ancestors) ? body.ancestors : []).filter((x): x is string => typeof x === 'string').slice(0, 10)
       .map(x => cleanName({ given: x })).filter((x): x is NonNullable<typeof x> => !!x).map(x => x.given);
+    // D-102: a family is named with its tribe; «لا قبيلة» must be said, not left empty.
+    const tribeIn = typeof body?.tribe === 'string' ? body.tribe.replace(/\s+/g, ' ').trim() : '';
+    if (!tribeIn && (body as { noTribe?: unknown })?.noTribe !== true) throw bad('tribe_required');
     if (currentAccount && (await personOfAccount(this.pool, currentAccount))) throw new ConflictException({ error: 'already_member' });
     await this.limits.consume(CLAIM_LIMIT, ip);
     let sessionToken: string | null = null;
@@ -218,8 +244,8 @@ export class JoinService {
         accountId = (await c.query<{ id: string }>('insert into account default values returning id')).rows[0]!.id;
         sessionToken = await this.sessions.create(accountId, label, c);
       }
-      const tribe = typeof body?.tribe === 'string' ? body.tribe.trim().slice(0, 40) : '';
-      const tribeId = tribe ? (await c.query<{ id: string }>(`insert into kin_group (kind, name) values ('tribe', $1) returning id`, [tribe])).rows[0]!.id : null;
+      const tribe = typeof body?.tribe === 'string' ? body.tribe.replace(/\s+/g, ' ').trim().slice(0, 40) : '';
+      const tribeId = tribe ? await this.tribeId(c, tribe) : null; // a saved tribe is reused, never duplicated
       const group = (await c.query<{ id: string }>(`insert into kin_group (kind, name, parent_group_id) values ('family', $1, $2) returning id`, [family, tribeId])).rows[0]!.id;
       // D-085: the member who creates the family in Qurba is its first content moderator.
       await c.query(`insert into role_assignment (account_id, role, scope_type, scope_id) values ($1, 'family_moderator', 'group', $2)`, [accountId, group]);
@@ -232,6 +258,7 @@ export class JoinService {
         if (child) await addRelation(c, 'PARENT_OF', p.recordId, child.recordId, 'confirmed', accountId, cs);
         child = p;
       }
+      track(accountId, 'tree_started', { names: chain.length });
     });
     return { sessionToken };
   }
@@ -287,6 +314,7 @@ export class JoinService {
       await c.query(`insert into inbox_item (account_id, kind, object_ref, dedupe_key) values ($1, 'claim_verified', $2, $3) on conflict do nothing`,
         [v.subject_account_id, `case:${caseId}`, `verified:${caseId}`]);
       await changeSet(c, null, 'claim.verified', { case: caseId, person: v.target_person_id });
+      track(v.subject_account_id, 'member_joined', { via: 'claim' });
       return { state: 'verified' };
     });
   }

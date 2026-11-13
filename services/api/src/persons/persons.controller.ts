@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, Inject, Param, Post, Req } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Inject, Param, Post, Put, Req } from '@nestjs/common';
 import type { Request } from 'express';
 import { SessionsService } from '../identity/sessions.service';
 import { InviteSendService } from './invite-send.service';
@@ -15,6 +15,8 @@ export class PersonsController {
 
   @Get('invitable') async invitable(@Req() req: Request) { return this.send.invitable(await this.acc(req)); }
   @Post('invite') @HttpCode(200) async inviteMany(@Req() req: Request, @Body() b: { personIds?: unknown }) { return this.send.prepare(await this.acc(req), b?.personIds); }
+  @Get(':id/facts') async facts(@Req() req: Request, @Param('id') id: string) { return this.relatives.getFacts(await this.acc(req), id); }
+  @Put(':id/facts') async setFacts(@Req() req: Request, @Param('id') id: string, @Body() b: Record<string, unknown>) { return this.relatives.setFacts(await this.acc(req), id, b ?? {}); }
   @Post(':id/invite') @HttpCode(200) async invite(@Req() req: Request, @Param('id') id: string) { return (await this.send.prepare(await this.acc(req), [id]))[0]; }
   @Post(':id/relatives') @HttpCode(200) async add(@Req() req: Request, @Param('id') id: string, @Body() b: Record<string, unknown>) {
     return this.relatives.add(await this.acc(req), id, b?.relation, b?.name, b?.alive);

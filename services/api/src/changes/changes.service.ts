@@ -1,4 +1,5 @@
 import { ConflictException, ForbiddenException, Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { track } from '../analytics/analytics';
 import type { Pool, PoolClient } from 'pg';
 import { PG, tx } from '../db/db';
 import { KinshipService } from '../kinship/kinship.service';
@@ -11,7 +12,14 @@ import { refreshComponents } from '../kinship/graph';
 type Db = Pool | PoolClient;
 export const REQUIRED_YES = 2;
 
-export interface PendingView { id: string; kind: string; author: string | null; targetName: string; detail: string; yes: number; required: number; mine: 'yes' | 'no' | null }
+export interface PendingView {
+  id: string; kind: string; author: string | null; targetName: string; detail: string; yes: number; required: number; mine: 'yes' | 'no' | null;
+  /** Owner's review: who asked, from which file, and each pair being linked, all with full lineages. */
+  authorNasab: string | null;
+  targetNasab: string;
+  source: { file: string | null; at: string } | null;
+  links: { file: string; tree: string; reason: string | null }[];
+}
 
 @Injectable()
 export class ChangesService {
@@ -69,9 +77,36 @@ export class ChangesService {
       const a = await this.pool.query<{ yes: number; mine: 'yes' | 'no' | null }>(
         `select count(*) filter (where answer = 'yes')::int as yes, max(case when confirmer_account_id = $2 then answer end) as mine
            from change_confirmation where change_set_id = $1`, [x.id, accountId]);
-      out.push({ id: x.id, kind: x.kind, author: x.author_name, targetName: x.given, detail: x.reason ?? '', yes: a.rows[0]!.yes, required, mine: a.rows[0]!.mine });
+      const author = x.author_account_id ? (await this.pool.query<{ id: string }>('select id from person where account_id = $1', [x.author_account_id])).rows[0]?.id : undefined;
+      const batch = await this.pool.query<{ file_name: string | null; created_at: Date }>(
+        `select b.file_name, b.created_at from import_batch b where b.id::text = (select payload_json->>'batch' from change_set where id = $1)`, [x.id]);
+      const links = await this.pool.query<{ from_person_id: string; to_person_id: string; reason: string | null }>(
+        `select from_person_id, to_person_id, reason from identity_link where change_set_id = $1 and state = 'pending' order by at, id`, [x.id]);
+      out.push({
+        id: x.id, kind: x.kind, author: x.author_name, targetName: x.given, detail: x.reason ?? '', yes: a.rows[0]!.yes, required, mine: a.rows[0]!.mine,
+        authorNasab: author ? await this.nasab(author) : null,
+        targetNasab: await this.nasab(x.target_person_id),
+        source: batch.rows[0] ? { file: batch.rows[0].file_name, at: batch.rows[0].created_at.toISOString() } : null,
+        // The person himself first, then up his line (a longer lineage is a lower generation).
+        links: (await Promise.all(links.rows.map(async l => ({ self: l.to_person_id === x.target_person_id, file: await this.nasab(l.from_person_id), tree: await this.nasab(l.to_person_id), reason: l.reason }))))
+          .sort((p, q) => Number(q.self) - Number(p.self) || q.file.split(' ').length - p.file.split(' ').length)
+          .map(({ file, tree, reason }) => ({ file, tree, reason })),
+      });
     }
     return out;
+  }
+
+  /** «فهد بن عبدالله بن إبراهيم الاصطناعي»: up to six names along the fathers, then the family. */
+  private async nasab(personId: string): Promise<string> {
+    const kin = await this.kinship.engineFor(personId);
+    const ids = [personId];
+    for (let cur = kin?.parents(personId).find(p => kin.male(p)); cur && kin && ids.length < 6; cur = kin.parents(cur).find(p => kin.male(p))) ids.push(cur);
+    const r = await this.pool.query<{ person_id: string; given: string; family: string | null }>('select person_id, given, family from person_name where person_id = any($1::uuid[])', [ids]);
+    const by = new Map(r.rows.map(x => [x.person_id, x]));
+    const bin = kin && !kin.male(personId) ? ' بنت ' : ' بن ';
+    const names = ids.map(i => by.get(i)?.given ?? '؟');
+    const family = by.get(personId)?.family;
+    return names[0] + (names.length > 1 ? bin + names.slice(1).join(' بن ') : '') + (family ? ` ${family}` : '');
   }
 
   /** «نعم» or «لا». Applies the change when enough people said yes; one «لا» rejects it. */
@@ -98,6 +133,7 @@ export class ChangesService {
       const yes = await c.query<{ n: number }>(`select count(*)::int as n from change_confirmation where change_set_id = $1 and answer = 'yes'`, [changeId]);
       if (yes.rows[0]!.n < required) return { state: 'pending' };
       await this.apply(c, changeId);
+      track(accountId, 'link_confirmed');
       return { state: 'applied' };
     });
   }

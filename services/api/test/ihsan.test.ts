@@ -55,10 +55,10 @@ describe.skipIf(!testUrl)('Ihsan and the family fund', () => {
     expect((await http().post('/api/admin/funds').set('cookie', ca).send({ groupId: g, legalName: 'صندوق عبدالله بن إبراهيم الاصطناعي', treasurerPersonId: P().noura, accounts: [{ purpose: 'sadaqa', bank: 'ب', iban: IBAN_S }, { purpose: 'zakat', bank: 'ب', iban: IBAN_S }] })).body).toEqual({ error: 'zakat_needs_own_account' });
     const f = await http().post('/api/admin/funds').set('cookie', ca).send({ groupId: g, legalName: 'صندوق عبدالله بن إبراهيم الاصطناعي', treasurerPersonId: P().noura, accounts: [{ purpose: 'sadaqa', bank: 'بنك تجريبي', iban: IBAN_S }] });
     expect((await http().get('/api/ihsan').set('cookie', cn)).body).toEqual({ error: 'not_available' }); // draft: invisible
-    expect((await http().post(`/api/admin/funds/${f.body.id}/enable`).set('cookie', ca).send({})).body).toEqual({ error: 'licence_required' });
-    expect((await http().post(`/api/admin/funds/${f.body.id}/enable`).set('cookie', ca).send({ licenceNo: 'NCNP-TEST-0002' })).body).toEqual({ status: 'enabled' });
+    // D-100: a private family fund is enabled without a licence number.
+    expect((await http().post(`/api/admin/funds/${f.body.id}/enable`).set('cookie', ca).send({})).body).toEqual({ status: 'enabled' });
     const home = (await http().get('/api/ihsan').set('cookie', cn)).body;
-    expect(home.fund).toEqual({ legalName: 'صندوق عبدالله بن إبراهيم الاصطناعي', licenceNo: 'NCNP-TEST-0002', accounts: [{ purpose: 'sadaqa', bank: 'بنك تجريبي', iban: 'SA0000000000000000000001' }] });
+    expect(home.fund).toEqual({ legalName: 'صندوق عبدالله بن إبراهيم الاصطناعي', licenceNo: null, accounts: [{ purpose: 'sadaqa', bank: 'بنك تجريبي', iban: 'SA0000000000000000000001' }] });
     expect(home).toMatchObject({ isTreasurer: true, hasZakat: false, cases: [] });
     expect(JSON.stringify((await ctx.pool.query('select * from fund_account')).rows)).not.toContain('SA0000000000000000000001'); // IBAN encrypted at rest
     expect((await ctx.pool.query(`select action from audit_log order by id`)).rows.map(r => r.action)).toEqual(['admin.step_up_failed', 'admin.step_up', 'fund.create', 'fund.enabled']);

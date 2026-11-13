@@ -54,7 +54,7 @@ describe.skipIf(!testUrl)('relatives and invitations', () => {
     const r = await http().post(`/api/persons/${P().noura}/invite`).set('cookie', c);
     expect(r.status).toBe(200);
     expect(r.body.link).toMatch(/^https:\/\/qurba\.test\/i\/[A-Za-z0-9_-]{43}$/);
-    expect(r.body.text).toBe(`السلام عليكم يا نورة، أدعوك إلى «قُربى» لنبقى على صلة ونعرف أخبار العائلة أولًا بأول. هذا رابطك الخاص: ${r.body.link} — فهد`);
+    expect(r.body.text).toBe(`أختي نورة، السلام عليكم، أدعوك إلى «قُربى» لنبقى على صلة ونعرف أخبار العائلة أولًا بأول. هذا رابطك الخاص: ${r.body.link} — فهد`);
     const again = await http().post(`/api/persons/${P().noura}/invite`).set('cookie', c);
     const first = r.body.link.split('/').pop(), second = again.body.link.split('/').pop();
     expect((await http().get(`/api/invites/${first}`)).body.state).toBe('expired');
@@ -79,6 +79,9 @@ describe.skipIf(!testUrl)('relatives and invitations', () => {
     // خالد joined (the demo inviter) but never saved his sign-in, so he is offered again (D-092).
     const many = await http().post('/api/persons/invite').set('cookie', c).send({ personIds: list.map((x: { personId: string }) => x.personId) });
     expect(many.body.map((x: { name: string }) => x.name)).toEqual(['عبدالله', 'نورة', 'خالد', 'سلمان']);
+    // Owner's review: the message opens with the relation, in the first person; distant cousins on the father's side
+    // are «ابن عمي» however far.
+    expect(many.body.map((x: { text: string }) => x.text.split('، السلام')[0])).toEqual(['أبي عبدالله', 'أختي نورة', 'ابن عمي خالد', 'ابن عمي سلمان']);
     expect((await http().post('/api/persons/invite').set('cookie', c).send({ personIds: Array.from({ length: 21 }, (_, i) => `id${i}`) })).body).toEqual({ error: 'too_many_selected' });
     const acc = (await ctx.pool.query('select account_id from person where id = $1', [P().fahd])).rows[0].account_id;
     const rec = (await ctx.pool.query('select id from person_record where person_id = $1', [P().salman])).rows[0].id;

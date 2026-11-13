@@ -80,7 +80,7 @@ describe.skipIf(!url)('sign-in after verification (D-084, D-088)', () => {
   it('me needs a session', async () => {
     expect((await http().get('/api/auth/me')).status).toBe(401);
     const c = await verifiedFahd();
-    expect((await http().get('/api/auth/me').set('cookie', c)).body).toEqual({ signedIn: true, password: null, google: false });
+    expect((await http().get('/api/auth/me').set('cookie', c)).body).toEqual({ signedIn: true, password: null, google: false, analytics: expect.stringMatching(/^[0-9a-f]{32}$/) });
   });
 
   it('adding email and password needs a verified session (sign-in never replaces the family check)', async () => {

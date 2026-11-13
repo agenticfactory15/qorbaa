@@ -82,7 +82,7 @@ The family content moderator (D-070) does not approve imports; he handles report
 ## 7. Implementation notes (2026-11-12)
 
 - **The raw file is never stored.** Only the parsed staging model is kept (it holds no contact details, notes or media, which are counted, not read), and it is purged 30 days after commit or rollback. This is stricter than §4.
-- **Possible duplicates inside the file** are listed; each is imported as a separate person (no «هو نفسه» between two imported records yet). «هو نفسه» is offered against people already in the family, found only among the uploader's verified relatives (G13).
+- **Possible duplicates inside the file** (D-097) need the same full recorded lineage and sex (birth years within 5 when known), and are shown with that lineage; they are listed; each is imported as a separate person (no «هو نفسه» between two imported records yet). «هو نفسه» is offered against people already in the family, found only among the uploader's verified relatives (G13).
 - **People without a name or sex are skipped and reported**, never guessed. A cycle blocks the commit.
 - **Life status:** deceased when the file says so (`DEAT`, `BURI`); living when born within 100 years; otherwise unknown.
 - **Sources** (`SOUR`, `PAGE`) are read into the staging model but not yet written to `relation_source` (that table is not built).

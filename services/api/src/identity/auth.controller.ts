@@ -1,4 +1,5 @@
 import { Body, Controller, Delete, Get, HttpCode, Inject, NotFoundException, Param, Post, Query, Req, Res, UnauthorizedException } from '@nestjs/common';
+import { analyticsId } from '../analytics/analytics';
 import type { Request, Response } from 'express';
 import { GoogleService, type GoogleMode } from './google.service';
 import { PasswordsService } from './passwords.service';
@@ -27,7 +28,8 @@ export class AuthController {
   async me(@Req() req: Request) {
     const s = await this.sessions.require(req);
     const pw = await this.passwords.view(s.accountId);
-    return { signedIn: true, password: pw, google: await this.google.isLinked(s.accountId) };
+    // D-098: the app's analytics id is a keyed hash, never the account id.
+    return { signedIn: true, password: pw, google: await this.google.isLinked(s.accountId), analytics: analyticsId(s.accountId) };
   }
 
   @Get('sessions')

@@ -56,7 +56,9 @@ describe.skipIf(!testUrl)('founding import', () => {
   });
 
   it('commit makes a new tree with no anchor, keeps the xref, and never takes the same file twice', async () => {
-    const r = await foundingImport(ctx.pool, file, { fileName: 'family.ged', mode: 'commit', encodingConfirmed: false });
+    const r = await foundingImport(ctx.pool, file, { fileName: 'family.ged', mode: 'commit', encodingConfirmed: false, tribe: 'بني المثال' });
+    // D-102: the founded family belongs to the tribe given.
+    expect((await ctx.pool.query(`select t.name from kin_group g join kin_group t on t.id = g.parent_group_id where g.kind = 'family' and g.name = 'الاختبار'`)).rows).toEqual([{ name: 'بني المثال' }]);
     expect(r.state).toBe('committed');
     const id = r.batchId!;
     const recs = (await ctx.pool.query(`select pr.legacy_id, p.component_id, p.life_status, p.account_id from person_record pr join person p on p.id = pr.person_id where pr.import_batch_id = $1 order by pr.legacy_id`, [id])).rows;

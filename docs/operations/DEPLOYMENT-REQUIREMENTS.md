@@ -58,6 +58,9 @@ Set them in the API container only. The API **refuses to start** in production (
 | `PUSH_WORKER` | no | `off` | Stops the in-process push worker (e.g. on a second instance) |
 | `MAINTENANCE_WORKER` | no | `off` | Stops the hourly retention job on this instance (help-request narratives 90 days after closure, import staging after 30 days, ended sessions, old sign-in and rate-limit rows). Leave it on in at least one instance; several instances are safe (advisory lock) |
 | `PUSH_EXTRA_HOSTS` | no | (unset) | Comma-separated extra push-service hosts. Push subscriptions are accepted only for https endpoints on known push services (FCM, Apple, Mozilla, Windows). **Leave unset in production**; only tests use it |
+| `POSTHOG_KEY` | optional | `phc_…` (project API key) | Usage analytics from the server (D-098). Without it nothing is sent |
+| `POSTHOG_HOST` | with the key | `https://eu.i.posthog.com` (default) | PostHog region or self-hosted address |
+| `ANALYTICS_SALT` | recommended with the key | 32+ random bytes, base64 | Key for the analytics id (HMAC of the account id). Defaults to `NOTES_KEY`; set its own so the two are independent. Changing it starts new analytics ids |
 | `MAIL_TRANSPORT` | no | (unset) | No mail provider exists yet. `dev-console` is **refused in production** |
 
 Google OAuth client settings: type "Web application", **authorized redirect URI** `https://<your-domain>/api/auth/google/callback`, scope `openid` only.
@@ -78,6 +81,14 @@ pnpm --filter @qurba/gedcom build
 pnpm --filter @qurba/api build        # → services/api/dist
 pnpm --filter @qurba/web build        # → apps/web/dist (static files)
 ```
+
+Web build variables (read at build time by Vite; public, not secret):
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `VITE_PUBLIC_ORIGIN` | `https://qorbaa.com` (in `apps/web/.env`) | Absolute address of the link-preview image (`og:image`) shown by WhatsApp. Set it to the server's address if different |
+| `VITE_POSTHOG_KEY` | (unset) | PostHog project key for the app's page views (D-098). Unset: PostHog is not even in the bundle |
+| `VITE_POSTHOG_HOST` | `https://eu.i.posthog.com` | PostHog address |
 
 Quality gate before shipping an image (needs a throwaway PostgreSQL whose database name ends in `_test`; the tests wipe it):
 
@@ -107,7 +118,7 @@ DATABASE_URL=postgres://qurba_owner:<password>@db:5432/qurba node services/api/d
 # prints "applied: 0NN_….sql, …" or "up to date"
 ```
 
-- Migrations are plain SQL files `services/api/migrations/NNN_*.sql`, applied in order, each in its own transaction, recorded in `schema_migration`. As of this page: `001` to `016`, all additive (`015` and `016` widen check constraints; `015` adds two indexes). `GET /readyz` returns the number applied.
+- Migrations are plain SQL files `services/api/migrations/NNN_*.sql`, applied in order, each in its own transaction, recorded in `schema_migration`. As of this page: `001` to `017`, all additive except that `017` drops the fund's licence check (D-100); `015` and `016` widen check constraints; `015` adds two indexes; `017` adds `privacy_setting.presence_audience`. `GET /readyz` returns the number applied.
 - **Never run** `seed-demo` or `seed-large` on production (they insert invented families). `seed-large` is for load tests on staging only.
 - First super admin (once, by the operator, on the server):
 
@@ -148,7 +159,7 @@ Recommended response headers on the static site (the API sets its own):
 
 ```
 Strict-Transport-Security: max-age=31536000; includeSubDomains
-Content-Security-Policy: default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'
+Content-Security-Policy: default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self'; connect-src 'self' https://eu.i.posthog.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self'
 X-Content-Type-Options: nosniff
 Referrer-Policy: same-origin
 Permissions-Policy: camera=(), microphone=(), geolocation=()

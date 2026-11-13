@@ -31,13 +31,13 @@ Install and build **inside ARM64** (the server or an arm64 image). Never copy `n
 ## 2. Migrate, then start
 
 ```bash
-DATABASE_URL=<owner role> node /out/qurba-api/dist/db/migrate-cli.js   # expect "applied: …" up to 016_account_reports.sql
+DATABASE_URL=<owner role> node /out/qurba-api/dist/db/migrate-cli.js   # expect "applied: …" up to 017_analytics.sql
 ```
 
-- All migrations are additive. A database from the old version gets `002`…`016` added; a fresh database gets `001`…`016`.
+- All migrations are additive. A database from the old version gets `002`…`017` added; a fresh database gets `001`…`017`.
 - Start the API with the same environment as before plus the variables in DEPLOYMENT-REQUIREMENTS §3 (new since the old version: `TRUST_PROXY`, `MAINTENANCE_WORKER`, `PUSH_WORKER`; leave `PUSH_EXTRA_HOSTS` unset).
 - Serve `apps/web/dist` through Caddy with the paths, size limits and headers of DEPLOYMENT-REQUIREMENTS §7.
-- `curl -s https://<host>/readyz` must answer `{"status":"ready","migrations":16}`. The API exits with code 78 if a required setting is missing; its log names the setting.
+- `curl -s https://<host>/readyz` must answer `{"status":"ready","migrations":17}`. The API exits with code 78 if a required setting is missing; its log names the setting.
 
 ## 3. Synthetic data only
 
@@ -62,7 +62,7 @@ Use DEPLOYMENT-REQUIREMENTS §10. Briefly:
 
 | # | Check | Expected |
 |---|---|---|
-| 1 | `/healthz`, `/readyz` | 200; migrations 16 |
+| 1 | `/healthz`, `/readyz` | 200; migrations 17 |
 | 2 | Open the `seed-demo` invitation on a real phone through WhatsApp; father's name «عبدالله» | Signed in. The home screen shows «احفظ دخولك» |
 | 3 | Save email and password (and Google if configured); sign in on a second device | Works; the reminder disappears |
 | 4 | Before saving a sign-in: open a second invitation for the same person on another phone (D-092) | Same account; the first phone is signed out; the inbox says who sent it |

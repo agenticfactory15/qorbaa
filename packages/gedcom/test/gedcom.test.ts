@@ -93,6 +93,26 @@ describe('GEDCOM import (GEDCOM-IMPORT.md §6)', () => {
     expect(a.counts.individuals).toBe(3);
   });
 
+  it('D-097: only the same FULL lineage is a possible duplicate (owner’s report: «عبدالعزيز الدخيّل» flagged with many others)', () => {
+    // عبدالعزيز بن محمد (line ends) vs عبدالعزيز بن محمد بن سعد and عبدالعزيز بن محمد بن ناصر: different people.
+    // Two copies of عبدالعزيز بن محمد بن سعد under different سعد records with the same line: a possible duplicate.
+    const t = ged([
+      { x: '@M1@', name: 'محمد', sex: 'M' }, { x: '@A1@', name: 'عبدالعزيز', sex: 'M' },
+      { x: '@S1@', name: 'سعد', sex: 'M' }, { x: '@M2@', name: 'محمد', sex: 'M' }, { x: '@A2@', name: 'عبدالعزيز', sex: 'M' },
+      { x: '@N1@', name: 'ناصر', sex: 'M' }, { x: '@M3@', name: 'محمد', sex: 'M' }, { x: '@A3@', name: 'عبدالعزيز', sex: 'M' },
+      { x: '@S2@', name: 'سعد', sex: 'M' }, { x: '@M4@', name: 'محمد', sex: 'M' }, { x: '@A4@', name: 'عبدالعزيز', sex: 'M' },
+    ], [
+      { x: '@F1@', h: '@M1@', c: ['@A1@'] },
+      { x: '@F2@', h: '@S1@', c: ['@M2@'] }, { x: '@F3@', h: '@M2@', c: ['@A2@'] },
+      { x: '@F4@', h: '@N1@', c: ['@M3@'] }, { x: '@F5@', h: '@M3@', c: ['@A3@'] },
+      { x: '@F6@', h: '@S2@', c: ['@M4@'] }, { x: '@F7@', h: '@M4@', c: ['@A4@'] },
+    ]);
+    const d = read(t).duplicates.map(x => [x.a, x.b].sort().join('='));
+    expect(d).toContain('@A2@=@A4@');
+    expect(d).toContain('@M2@=@M4@'); // their fathers too: محمد بن سعد twice
+    expect(d.filter(x => x.includes('@A1@') || x.includes('@A3@'))).toEqual([]);
+  });
+
   it('dates: precision from the qualifier; Hijri-looking years are flagged, not changed', () => {
     const t = ged([{ x: '@I1@', name: 'أ', sex: 'M', birt: 'ABT 1950' }, { x: '@I2@', name: 'ب', sex: 'M', birt: '12 MAR 1960' }, { x: '@I3@', name: 'ج', sex: 'M', birt: 'BET 1900 AND 1910' }, { x: '@I4@', name: 'د', sex: 'M', birt: '1380' }], []);
     const a = read(t);

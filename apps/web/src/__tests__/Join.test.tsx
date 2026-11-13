@@ -64,6 +64,9 @@ describe('public journey', () => {
     vi.stubGlobal('fetch', fetch);
     render(<Root path="/join" search="" />);
     fireEvent.change(screen.getByLabelText('العائلة'), { target: { value: 'التجربة' } });
+    // D-102: the tribe is part of the family; the button explains itself until it is given.
+    expect(screen.getByRole('button', { name: 'اكتب القبيلة أولًا' })).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('القبيلة'), { target: { value: 'بني خالد' } });
     fireEvent.click(screen.getByRole('button', { name: 'التالي' }));
     fireEvent.change(screen.getByLabelText('الاسم الأول'), { target: { value: 'زيد' } });
     fireEvent.change(screen.getByLabelText('اسم الأب'), { target: { value: 'عمرو' } });
@@ -73,6 +76,10 @@ describe('public journey', () => {
     fireEvent.click(screen.getByLabelText('ذكر'));
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'ابدأ شجرتي' })); });
     expect(await screen.findByRole('heading', { name: 'بدأت شجرتك' })).toBeTruthy();
+    const m = fetch.mock.calls.find(c => String(c[0]).endsWith('join/match'))! as unknown[];
+    expect(JSON.parse(String((m[1] as RequestInit).body)).tribe).toBe('بني خالد');
+    const st = fetch.mock.calls.find(c => String(c[0]).endsWith('join/start'))! as unknown[];
+    expect(JSON.parse(String((st[1] as RequestInit).body)).tribe).toBe('بني خالد');
   });
 });
 

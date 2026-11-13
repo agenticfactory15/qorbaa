@@ -83,7 +83,23 @@ describe.skipIf(!testUrl)('relatives pages', () => {
     const ed = (await http().put(`/api/groups/${g}/about`).set('cookie', cf).send({ body: 'عائلة مخترعة للتجربة', reason: 'نبذة أولى', source: 'رواية الجد' })).body;
     expect(ed.about).toMatchObject({ body: 'عائلة مخترعة للتجربة', author: 'فهد' });
     expect((await ctx.pool.query('select count(*)::int as n from revision')).rows[0].n).toBe(1);
-    const stranger = await http().post('/api/join/start').send({ family: 'أخرى', gender: 'm', name: { given: 'زيد', father: 'عمرو' } });
+    const stranger = await http().post('/api/join/start').send({ family: 'أخرى', noTribe: true, gender: 'm', name: { given: 'زيد', father: 'عمرو' } });
     expect((await http().get(`/api/groups/${g}`).set('cookie', String(stranger.headers['set-cookie']).split(';')[0]!)).status).toBe(404);
+  });
+
+  it('owner’s review: the family moderator links the family to its tribe; the tribe page lists it', async () => {
+    const c = await verified(ctx, 'fahd');
+    const g = (await ctx.http().get('/api/groups/mine').set('cookie', c)).body.find((x: { kind: string }) => x.kind === 'family').id as string;
+    expect((await ctx.http().get(`/api/groups/${g}`).set('cookie', c)).body).toMatchObject({ parent: null, canSetTribe: false });
+    expect((await ctx.http().put(`/api/groups/${g}/tribe`).set('cookie', c).send({ name: 'المثال' })).body).toEqual({ error: 'moderator_only' });
+    const acc = (await ctx.pool.query('select account_id from person where id = $1', [ctx.demo.persons.fahd])).rows[0].account_id;
+    await ctx.pool.query(`insert into role_assignment (account_id, role, scope_type, scope_id) values ($1, 'family_moderator', 'group', $2)`, [acc, g]);
+    expect((await ctx.http().get(`/api/groups/${g}`).set('cookie', c)).body.canSetTribe).toBe(true);
+    const t = (await ctx.http().put(`/api/groups/${g}/tribe`).set('cookie', c).send({ name: 'المثال' })).body.tribeId;
+    const page = (await ctx.http().get(`/api/groups/${g}`).set('cookie', c)).body;
+    expect(page).toMatchObject({ parent: { id: t, kind: 'tribe', name: 'المثال' }, canSetTribe: false });
+    const tribe = (await ctx.http().get(`/api/groups/${t}`).set('cookie', c)).body;
+    expect(tribe.subgroups.map((x: { id: string }) => x.id)).toEqual([g]);
+    expect((await ctx.http().put(`/api/groups/${g}/tribe`).set('cookie', c).send({ name: 'أخرى' })).body).toEqual({ error: 'tribe_set' });
   });
 });

@@ -60,7 +60,7 @@ describe.skipIf(!testUrl)('moderation and admin console', () => {
   });
 
   it('the creator of a new family is its first moderator (D-085)', async () => {
-    const r = await http().post('/api/join/start').send({ family: 'التجربة', gender: 'm', name: { given: 'زيد', father: 'عمرو' } });
+    const r = await http().post('/api/join/start').send({ family: 'التجربة', noTribe: true, gender: 'm', name: { given: 'زيد', father: 'عمرو' } });
     const c = String(r.headers['set-cookie']).split(';')[0]!;
     expect((await http().get('/api/me/roles').set('cookie', c)).body.moderator).toBe(true);
   });

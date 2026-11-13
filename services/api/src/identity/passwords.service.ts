@@ -1,4 +1,5 @@
 import { ConflictException, HttpException, HttpStatus, Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { track } from '../analytics/analytics';
 import { Algorithm, hash, verify } from '@node-rs/argon2';
 import type { Pool } from 'pg';
 import { PG, tx } from '../db/db';
@@ -80,6 +81,7 @@ export class PasswordsService {
       );
       return r.rows[0]!.id;
     });
+    track(accountId, 'signin_saved', { method: 'password' });
     return { email, emailSent: await this.sendVerify(id, email) };
   }
 

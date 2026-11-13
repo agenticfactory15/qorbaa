@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { getTheme, setTheme, type Theme } from '../frame/theme';
+import { useInFrame } from '../frame/AppFrame';
 import { LogoMark } from '../Logo';
 import { PhotoPicker } from '../photo/Photo';
 import {
@@ -13,14 +15,31 @@ import {
 const codeOf = (e: unknown) => (e instanceof ApiError ? e.code : 'unknown');
 
 export function Shell({ children, busy = false }: { children: ReactNode; busy?: boolean }) {
+  // Inside the app frame the logo is already in the top bar.
+  const framed = useInFrame();
   return (
     <main className="screen invite" aria-busy={busy}>
-      <header className="brand brand-sm">
-        <LogoMark size={40} />
-        <span className="wordmark-sm">قُربى</span>
-      </header>
+      {!framed && (
+        <header className="brand brand-sm">
+          <LogoMark size={40} />
+          <span className="wordmark-sm">قُربى</span>
+        </header>
+      )}
       {children}
     </main>
+  );
+}
+
+/** المظهر: فاتح (الافتراضي) أو داكن. */
+function ThemeChoice() {
+  const [t, setT] = useState<Theme>(getTheme());
+  return (
+    <fieldset className="choice chips">
+      <legend>المظهر</legend>
+      {([['light', 'فاتح'], ['dark', 'داكن']] as const).map(([k, l]) => (
+        <label key={k} className="chip-item"><input type="radio" name="theme" checked={t === k} onChange={() => { setTheme(k); setT(k); }} />{l}</label>
+      ))}
+    </fieldset>
   );
 }
 
@@ -55,11 +74,13 @@ function PasswordField({ label, value, onChange, autoComplete, invalid, describe
 function AddPasswordForm({ onDone }: { onDone: (r: { email: string; emailSent: boolean }) => void }) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [again, setAgain] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   async function submit(e: FormEvent) {
     e.preventDefault();
     if (busy) return;
+    if (password !== again) { setError('كلمتا المرور غير متطابقتين. اكتبها مرة أخرى.'); return; }
     setBusy(true); setError(null);
     try { onDone(await addPassword(email, password)); } catch (err) { setError(errorText(codeOf(err))); } finally { setBusy(false); }
   }
@@ -71,9 +92,10 @@ function AddPasswordForm({ onDone }: { onDone: (r: { email: string; emailSent: b
         <input type="email" value={email} onChange={e => { setEmail(e.target.value); setError(null); }} autoComplete="email" inputMode="email" dir="ltr" aria-invalid={!!error} aria-describedby={error ? 'pw-error' : 'pw-hint'} />
       </label>
       <PasswordField label="كلمة مرور جديدة" value={password} onChange={v => { setPassword(v); setError(null); }} autoComplete="new-password" invalid={!!error} describedBy={error ? 'pw-error' : 'pw-hint'} />
+      <PasswordField label="أعد كتابة كلمة المرور" value={again} onChange={v => { setAgain(v); setError(null); }} autoComplete="new-password" invalid={!!error} describedBy={error ? 'pw-error' : 'pw-hint'} />
       <p id="pw-hint" className="hint">ثمانية أحرف على الأقل. اختر عبارة تتذكرها ولا يعرفها غيرك.</p>
       {error && <p id="pw-error" className="alert" role="alert">{error}</p>}
-      <button type="submit" className="btn primary" disabled={busy || !ready}>{busy ? 'جارٍ الحفظ…' : ready ? 'احفظ' : 'اكتب البريد وكلمة المرور أولًا'}</button>
+      <button type="submit" className="btn primary" disabled={busy || !ready || !again}>{busy ? 'جارٍ الحفظ…' : ready ? 'احفظ' : 'اكتب البريد وكلمة المرور أولًا'}</button>
     </form>
   );
 }
@@ -212,12 +234,14 @@ export function SignIn({ search = '' }: { search?: string }) {
 /** /reset/<token>: new password from the emailed link (one hour, single use). */
 export function ResetPassword({ token }: { token: string }) {
   const [password, setPassword] = useState('');
+  const [again, setAgain] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
   async function submit(e: FormEvent) {
     e.preventDefault();
     if (busy) return;
+    if (password !== again) { setError('كلمتا المرور غير متطابقتين. اكتبها مرة أخرى.'); return; }
     setBusy(true); setError(null);
     try { await resetPassword(token, password); setDone(true); } catch (err) { setError(errorText(codeOf(err))); } finally { setBusy(false); }
   }
@@ -237,9 +261,10 @@ export function ResetPassword({ token }: { token: string }) {
       <form className="flow" onSubmit={submit} noValidate>
         <Heading>كلمة مرور جديدة</Heading>
         <PasswordField label="كلمة مرور جديدة" value={password} onChange={v => { setPassword(v); setError(null); }} autoComplete="new-password" invalid={!!error} describedBy={error ? 'rs-error' : 'rs-hint'} />
+        <PasswordField label="أعد كتابة كلمة المرور" value={again} onChange={v => { setAgain(v); setError(null); }} autoComplete="new-password" invalid={!!error} describedBy={error ? 'rs-error' : 'rs-hint'} />
         <p id="rs-hint" className="hint">ثمانية أحرف على الأقل.</p>
         {error && <p id="rs-error" className="alert" role="alert">{error}</p>}
-        <button type="submit" className="btn primary" disabled={busy || !password}>{busy ? 'جارٍ الحفظ…' : password ? 'احفظ' : 'اكتب كلمة المرور أولًا'}</button>
+        <button type="submit" className="btn primary" disabled={busy || !password || !again}>{busy ? 'جارٍ الحفظ…' : password ? 'احفظ' : 'اكتب كلمة المرور أولًا'}</button>
       </form>
     </Shell>
   );
@@ -285,18 +310,22 @@ function ChangePassword() {
   const [open, setOpen] = useState(false);
   const [current, setCurrent] = useState('');
   const [password, setPassword] = useState('');
+  const [again, setAgain] = useState('');
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
   if (!open) return <button type="button" className="btn quiet" onClick={() => setOpen(true)}>غيّر كلمة المرور</button>;
-  const ready = !!current && !!password;
+  const ready = !!current && !!password && !!again;
   return (
     <form className="flow card" onSubmit={async e => {
-      e.preventDefault(); if (busy || !ready) return; setBusy(true); setMsg(null);
-      try { await changePassword(password, current); setMsg({ ok: true, text: 'تغيّرت كلمة المرور، وخرجنا من أجهزتك الأخرى.' }); setPassword(''); setCurrent(''); }
+      e.preventDefault(); if (busy || !ready) return;
+      if (password !== again) { setMsg({ ok: false, text: 'كلمتا المرور الجديدتان غير متطابقتين.' }); return; }
+      setBusy(true); setMsg(null);
+      try { await changePassword(password, current); setMsg({ ok: true, text: 'تغيّرت كلمة المرور، وخرجنا من أجهزتك الأخرى.' }); setPassword(''); setAgain(''); setCurrent(''); }
       catch (err) { setMsg({ ok: false, text: errorText(codeOf(err)) }); } finally { setBusy(false); }
     }} noValidate>
       <PasswordField label="كلمة المرور الحالية" value={current} onChange={setCurrent} autoComplete="current-password" />
       <PasswordField label="كلمة مرور جديدة" value={password} onChange={setPassword} autoComplete="new-password" />
+      <PasswordField label="أعد كتابة كلمة المرور الجديدة" value={again} onChange={setAgain} autoComplete="new-password" />
       {msg && <p className={msg.ok ? 'note' : 'alert'} role={msg.ok ? 'status' : 'alert'}>{msg.text}</p>}
       <button type="submit" className="btn primary" disabled={busy || !ready}>{ready ? 'احفظ' : 'اكتب كلمتي المرور أولًا'}</button>
     </form>
@@ -314,7 +343,8 @@ function RoleLinks() {
   const [r, setR] = useState<{ moderator: boolean; superAdmin: boolean } | null>(null);
   useEffect(() => { fetch('/api/me/roles', { credentials: 'same-origin' }).then(x => (x.ok ? x.json() : null)).then(setR, () => setR(null)); }, []);
   if (!r) return null;
-  return <>{r.moderator && <a className="btn quiet" href="/moderation">الإشراف على محتوى العائلة</a>}{r.superAdmin && <a className="btn quiet" href="/admin">لوحة مشرف المنصة</a>}</>;
+  if (!r.moderator && !r.superAdmin) return null;
+  return <ul className="menu-list">{r.moderator && <li><a href="/moderation">الإشراف على محتوى العائلة</a></li>}{r.superAdmin && <li><a href="/admin">لوحة مشرف المنصة</a></li>}</ul>;
 }
 
 /** FR-004: sessions listed with «إنهاء». */
@@ -373,7 +403,9 @@ export function Account({ search = '' }: { search?: string }) {
   return (
     <Shell>
       <section className="flow">
-        <Heading>طرق دخولك</Heading>
+        <Heading>حسابي</Heading>
+        <h2 className="subtitle">طرق دخولك</h2>
+        {!pw && !me.google && <p className="note">احفظ دخولك بالبريد أو بحساب Google: تدخل من أي جهاز بسهولة، وتستعيد حسابك إن نسيت كلمة المرور، ولا يستطيع غيرك الدخول باسمك.</p>}
         {g && <p className={g.ok ? 'note' : 'alert'} role={g.ok ? 'status' : 'alert'}>{g.text}</p>}
         <ul className="benefits" aria-label="طرق الدخول">
           <li><span className="dot-mk" aria-hidden="true" /><span>حساب <bdi>Google</bdi>: {me.google ? 'مرتبط' : 'غير مرتبط'}</span></li>
@@ -395,15 +427,35 @@ export function Account({ search = '' }: { search?: string }) {
       {added && <EmailSentNote {...added} />}
       {pw && <ChangePassword />}
       <MyPhoto />
+      <nav className="flow" aria-labelledby="acc-family">
+        <h2 id="acc-family" className="subtitle">عائلتي</h2>
+        <ul className="menu-list">
+          <li><a href="/tree">شجرتي</a></li>
+          <li><a href="/family">صفحة العائلة</a></li>
+          <li><a href="/elders">كبار العائلة</a></li>
+          <li><a href="/invite">ادعُ أقاربك</a></li>
+          <li><a href="/confirmations">تأكيدات بانتظارك</a></li>
+          <li><a href="/import">استيراد ملف شجرة (GEDCOM)</a></li>
+          <li><a href="/ihsan">الإحسان وصندوق العائلة</a></li>
+        </ul>
+      </nav>
+      <nav className="flow" aria-labelledby="acc-settings">
+        <h2 id="acc-settings" className="subtitle">الإعدادات</h2>
+        <ul className="menu-list">
+          <li><a href="/profile/complete">أكمل بياناتك</a></li>
+          <li><a href="/privacy">خصوصيتي</a></li>
+          <li><a href="/notifications">التنبيهات</a></li>
+        </ul>
+        <ThemeChoice />
+      </nav>
+      <nav className="flow" aria-labelledby="acc-help">
+        <h2 id="acc-help" className="subtitle">المساعدة</h2>
+        <ul className="menu-list">
+          <li><a href="/feedback">ملاحظة أو مشكلة أو طلب</a></li>
+        </ul>
+        <RoleLinks />
+      </nav>
       <Sessions />
-      <a className="btn primary" href="/tree">شجرتي</a>
-      <a className="btn quiet" href="/profile/complete">أكمل بياناتك</a>
-      <a className="btn quiet" href="/confirmations">تأكيدات بانتظارك</a>
-      <a className="btn quiet" href="/privacy">خصوصيتي</a>
-      <a className="btn quiet" href="/notifications">التنبيهات</a>
-      <a className="btn quiet" href="/feedback">ملاحظة أو مشكلة</a>
-      <RoleLinks />
-      <p className="hint">أخبار العائلة وبقية قُربى تصل في التحديثات القادمة.</p>
       <button type="button" className="btn quiet" onClick={onLogout} disabled={busy}>خروج من هذا الجهاز</button>
     </Shell>
   );

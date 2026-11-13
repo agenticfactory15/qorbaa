@@ -1,4 +1,6 @@
 import { BadRequestException, ConflictException, HttpException, HttpStatus, Inject, Injectable } from '@nestjs/common';
+import { hiddenFrom } from '../policy/presence';
+import { track } from '../analytics/analytics';
 import type { Pool } from 'pg';
 import { PG } from '../db/db';
 import { appOrigin } from '../identity/mail';
@@ -13,9 +15,36 @@ import { RelativesService } from './relatives.service';
 export interface PreparedInvite { personId: string; name: string; link: string; text: string }
 export interface Invitable { personId: string; name: string; father: string | null; title: string | null; degree: number | null; invitedBefore: boolean }
 
-/** UX-SPEC §8.1 invitation text. */
-export const inviteText = (invitee: string, inviter: string, link: string) =>
-  `السلام عليكم يا ${invitee}، أدعوك إلى «قُربى» لنبقى على صلة ونعرف أخبار العائلة أولًا بأول. هذا رابطك الخاص: ${link} — ${inviter}`;
+/**
+ * UX-SPEC §8.1 invitation text. With a relation it opens like a family message (owner's review): «ابني فهد، السلام
+ * عليكم…», «ابن عمي سلمان، السلام عليكم…».
+ */
+export const inviteText = (invitee: string, inviter: string, link: string, relation: string | null = null) =>
+  `${relation ? `${relation} ${invitee}، السلام عليكم` : `السلام عليكم يا ${invitee}`}، أدعوك إلى «قُربى» لنبقى على صلة ونعرف أخبار العائلة أولًا بأول. هذا رابطك الخاص: ${link} — ${inviter}`;
+
+const FIRST_PERSON: Record<string, string> = { 'أبوك': 'أبي', 'أخوك': 'أخي', 'حموك': 'حماي' };
+/** «ابنك» → «ابني», «ابن عمك» → «ابن عمي», «أبوك» → «أبي»: the engine's titles are addressed to the viewer. */
+export function firstPerson(title: string): string {
+  return title.split(' ').map(w => FIRST_PERSON[w] ?? (w.endsWith('ك') ? `${w.slice(0, -1)}ي` : w)).join(' ');
+}
+
+type Kin = NonNullable<Awaited<ReturnType<KinshipService['engineFor']>>>;
+/**
+ * How the inviter calls the invitee in the message. A close title from the engine, in the first person; otherwise
+ * «ابن عمي / بنت عمي» when the invitee descends from the inviter's father's line, and «ابن خالي / بنت خالي» from his
+ * mother's line, however far (owner's review). Null when there is no blood line (then «يا فلان»).
+ */
+export function relationWord(kin: Kin, me: string, other: string): string | null {
+  const t = kin.title(me, other);
+  const son = kin.male(other) ? 'ابن' : 'بنت';
+  if (t && !/الدرجة/.test(t)) return firstPerson(t);
+  const ancestors = (start: string | undefined) => { const out = new Set<string>(); const q = start ? [start] : []; while (q.length && out.size < 2000) { const x = q.shift()!; if (out.has(x)) continue; out.add(x); q.push(...kin.parents(x)); } return out; };
+  const theirs = ancestors(other);
+  const father = kin.parents(me).find(x => kin.male(x)), mother = kin.parents(me).find(x => !kin.male(x));
+  for (let a = father; a; a = kin.parents(a).find(x => kin.male(x))) if (theirs.has(a)) return `${son} عمي`;
+  for (const a of ancestors(mother)) if (theirs.has(a)) return `${son} خالي`;
+  return null;
+}
 
 @Injectable()
 export class InviteSendService {
@@ -49,8 +78,10 @@ export class InviteSendService {
       if (p.life_status === 'deceased') throw new ConflictException({ error: 'deceased', personId: id });
       const token = await this.invites.createPersonal(accountId, id, p.given);
       const link = `${appOrigin()}/i/${token}`;
-      out.push({ personId: id, name: p.given, link, text: inviteText(p.given, myName, link) });
+      const kin = me ? await this.kinship.engineFor(me.personId) : null;
+      out.push({ personId: id, name: p.given, link, text: inviteText(p.given, myName, link, kin && me ? relationWord(kin, me.personId, id) : null) });
     }
+    track(accountId, 'invites_prepared', { count: out.length });
     return out;
   }
 
@@ -67,6 +98,8 @@ export class InviteSendService {
         where p.component_id = (select component_id from person where id = $1) and p.id <> $1 and not ${signInSaved('p.account_id')} and p.life_status <> 'deceased'`,
       [me.personId, accountId],
     );
+    const hidden = await hiddenFrom(this.pool, kin, me.personId, r.rows.map(x => x.id)); // D-101
+    r.rows.splice(0, r.rows.length, ...r.rows.filter(x => !hidden.has(x.id)));
     const names = new Map(r.rows.map(x => [x.id, x.given]));
     const out = r.rows.map(x => {
       const f = kin.parents(x.id).find(p => kin.male(p));

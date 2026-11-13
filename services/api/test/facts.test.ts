@@ -1,0 +1,41 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { resetDb, startApp, testUrl, verified, type Ctx } from './helpers';
+
+// D-104: updating a relative's facts (alive or deceased, birth and death years). Demo: عبدالله (فهد's father) has not
+// joined; نورة (فهد's sister) has; سلمان is a distant cousin.
+describe.skipIf(!testUrl)('a relative’s facts (D-104)', () => {
+  const ctx = {} as Ctx;
+  beforeAll(async () => { Object.assign(ctx, await startApp()); });
+  afterAll(async () => { await ctx.app?.close(); });
+  beforeEach(async () => { ctx.demo = await resetDb(ctx.pool); });
+  const http = () => ctx.http();
+  const P = () => ctx.demo.persons;
+
+  it('a verified relative records the death and the years of someone who has not joined; it is logged', async () => {
+    const cf = await verified(ctx, 'fahd');
+    const url = `/api/persons/${P().abdullah}/facts`;
+    expect((await http().get(url).set('cookie', cf)).body).toMatchObject({ life: 'alive', can: 'all' });
+    expect((await http().put(url).set('cookie', cf).send({ life: 'deceased', birth: { calendar: 'hijri_umq', year: 1390 }, death: { calendar: 'hijri_umq', year: 1380 } })).body).toEqual({ error: 'death_before_birth' });
+    expect((await http().put(url).set('cookie', cf).send({ life: 'deceased', birth: { calendar: 'hijri_umq', year: 1360 }, death: { calendar: 'greg', year: 3000 } })).body).toEqual({ error: 'year_invalid' });
+    const r = await http().put(url).set('cookie', cf).send({ life: 'deceased', birth: { calendar: 'hijri_umq', year: 1360 }, death: { calendar: 'hijri_umq', year: 1440 } });
+    expect(r.body).toMatchObject({ life: 'deceased', birth: { calendar: 'hijri_umq', year: 1360 }, death: { calendar: 'hijri_umq', year: 1440 } });
+    const log = (await ctx.pool.query(`select payload_json from change_set where kind = 'person.facts'`)).rows;
+    expect(log).toHaveLength(1);
+    expect(log[0].payload_json.before.life_status).toBe('alive');
+    // Back to alive clears the death.
+    expect((await http().put(url).set('cookie', cf).send({ life: 'alive', birth: { calendar: 'hijri_umq', year: 1360 } })).body).toMatchObject({ life: 'alive', death: null });
+  });
+
+  it('a joined member keeps his own facts; only a close relative may record his death; strangers see nothing', async () => {
+    await verified(ctx, 'noura');
+    const cf = await verified(ctx, 'fahd');
+    const cs = await verified(ctx, 'salman', 'خالد');
+    const url = `/api/persons/${P().noura}/facts`;
+    expect((await http().get(url).set('cookie', cf)).body.can).toBe('death');
+    expect((await http().put(url).set('cookie', cf).send({ life: 'alive', birth: { calendar: 'greg', year: 1990 } })).body).toEqual({ error: 'registered_member' });
+    expect((await http().get(`/api/persons/${P().fahd}/facts`).set('cookie', cs)).body.can).toBe('none');
+    expect((await http().get(`/api/persons/${P().fahd}/facts`).set('cookie', cf)).body.can).toBe('own');
+    expect((await http().get(url).set('cookie', cs)).status).toBe(404); // D-101: he does not see her
+    expect((await http().put(url).set('cookie', cf).send({ life: 'deceased', death: { calendar: 'hijri_umq', year: 1447 } })).body).toMatchObject({ life: 'deceased' });
+  });
+});

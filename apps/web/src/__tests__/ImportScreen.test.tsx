@@ -8,7 +8,7 @@ const counts = { individuals: 7, families: 2, men: 3, women: 3, unknownSex: 1, a
 const preview = (over = {}) => ({
   id: '11111111-1111-1111-1111-111111111111', state: 'preview', fileName: 'family.ged', version: '5.5.1', encoding: 'utf-8', needsConfirmation: false, encodingConfirmed: false, sample: [],
   counts, notImported: { PHON: 2, NOTE: 1 }, issues: [{ code: 'no_sex', text: 'لم يُحدَّد هل هو ذكر أم أنثى', xref: '@I7@', name: 'مجهول' }], blocking: false, inFileDuplicates: [],
-  candidates: [{ xref: '@I6@', personId: 'noura', name: 'نورة', nasab: 'نورة بن عبدالله', title: 'أختك' }, { xref: '@I5@', personId: 'abdullah', name: 'عبدالله', nasab: 'عبدالله بن سعد', title: 'أبوك' }],
+  candidates: [{ xref: '@I6@', personId: 'noura', name: 'نورة', nasab: 'نورة بنت عبدالله بن سعد بن ناصر', fileNasab: 'نورة بنت عبدالله بن سعد بن ناصر الاصطناعي', title: 'أختك' }, { xref: '@I5@', personId: 'abdullah', name: 'عبدالله', nasab: 'عبدالله بن سعد', title: 'أبوك' }],
   people: [{ xref: '@I1@', name: 'فهد', family: 'الاصطناعي', father: 'عبدالله', sex: 'm', birthYear: 1990 }, { xref: '@I6@', name: 'نورة', family: 'الاصطناعي', father: 'عبدالله', sex: 'f', birthYear: 1993 }],
   anchorXref: null, anchorPersonId: null, result: null, ...over,
 });
@@ -50,6 +50,8 @@ describe('GEDCOM import journey', () => {
     expect(screen.getByRole('status').textContent).toContain('تأكد من الجد الرابع');
     // Owner's rule: his father in the file (@I5@) is matched with him, never asked as «هو نفسه».
     expect(screen.getAllByRole('radio', { name: 'هو نفسه' })).toHaveLength(1);
+    expect(screen.getByText('نورة بنت عبدالله بن سعد بن ناصر الاصطناعي')).toBeTruthy(); // the file side, full lineage
+    expect(screen.getByText('نورة بنت عبدالله بن سعد بن ناصر')).toBeTruthy(); // the tree side
     expect(screen.getByRole('status').textContent).toContain('يُربط معه أبوه وأجداده وأمه');
     fireEvent.click(screen.getByRole('radio', { name: 'هو نفسه' }));
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'استورد' })); });
@@ -86,11 +88,17 @@ describe('GEDCOM import journey', () => {
 describe('confirmations', () => {
   it('lists pending links and answers them', async () => {
     const fetch = vi.fn((url: string) => url.endsWith('changes/pending')
-      ? reply([{ id: 'c1', kind: 'identity_link', author: 'فهد', targetName: 'عبدالله', detail: 'هو نفسه (استيراد)', yes: 0, required: 2, mine: null }])
+      ? reply([{ id: 'c1', kind: 'identity_link', author: 'فهد', targetName: 'عبدالله', detail: 'هو نفسه (استيراد)', yes: 0, required: 2, mine: null,
+        authorNasab: 'فهد بن عبدالله بن إبراهيم الاصطناعي', targetNasab: 'عبدالله بن إبراهيم الاصطناعي', source: { file: 'family.ged', at: '2026-11-13T10:00:00Z' },
+        links: [{ file: 'عبدالله بن إبراهيم بن زيد', tree: 'عبدالله بن إبراهيم الاصطناعي', reason: 'هو نفسه (استيراد)' }] }])
       : url.endsWith('claims/pending') ? reply([]) : reply({ state: 'pending' }));
     vi.stubGlobal('fetch', fetch);
     render(<Root path="/confirmations" search="" />);
-    expect((await screen.findByText(/يطلب/)).textContent).toBe('فهد يطلب ربط شخص بـعبدالله في الشجرة.');
+    // Owner's review: who asked, from which file, and the pair with full lineages.
+    expect((await screen.findByText(/طلبه:/)).textContent).toContain('فهد بن عبدالله بن إبراهيم الاصطناعي');
+    expect(screen.getByText(/طلبه:/).textContent).toContain('family.ged');
+    expect(screen.getByText('عبدالله بن إبراهيم بن زيد')).toBeTruthy();
+    expect(screen.getByText('عبدالله بن إبراهيم الاصطناعي')).toBeTruthy();
     expect(screen.getByText(/يحتاج تأكيد قريبين \(٠ من ٢\)/)).toBeTruthy();
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'نعم، هو نفسه' })); });
     expect((await screen.findByRole('status')).textContent).toBe('سُجّل تأكيدك، وننتظر تأكيد قريب آخر.');

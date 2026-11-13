@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { normalizeName } from '@qurba/arabic';
 import type { Pool, PoolClient } from 'pg';
 import { ISSUE_TEXT, readGedcom, type Analysis } from '@qurba/gedcom';
 import { InvitesService } from '../invites/invites.service';
@@ -135,7 +136,7 @@ async function reconcile(c: PoolClient, batchId: string, a: Analysis, ok: Set<st
  * Step 2 (`trial`) and step 3 (`commit`): writes the whole file in ONE transaction as ONE change set, reconciles it with the
  * file, then rolls back (trial, or any mismatch) or commits. A trial leaves nothing behind.
  */
-export async function foundingImport(pool: Pool, bytes: Uint8Array, o: { fileName: string | null; mode: 'trial' | 'commit'; encodingConfirmed: boolean; now?: Date }): Promise<FoundingReport> {
+export async function foundingImport(pool: Pool, bytes: Uint8Array, o: { fileName: string | null; mode: 'trial' | 'commit'; encodingConfirmed: boolean; now?: Date; tribe?: string | null }): Promise<FoundingReport> {
   const t0 = Date.now();
   const a = readGedcom(bytes, o.now);
   const sha = createHash('sha256').update(bytes).digest('hex');
@@ -162,6 +163,14 @@ export async function foundingImport(pool: Pool, bytes: Uint8Array, o: { fileNam
     let t = Date.now();
     const w = await writeTree(c, a, { batchId, accountId: operator, changeSet: cs, component: null, now: o.now ?? new Date() });
     report.phases.write = (Date.now() - t) / 1000;
+    // D-102: the founded families belong to the tribe given on the command line (reused when saved, compared normalised).
+    if (o.tribe?.trim()) {
+      const name = o.tribe.replace(/\s+/g, ' ').trim().slice(0, 40);
+      const all = (await c.query<{ id: string; name: string }>(`select id, name from kin_group where kind = 'tribe'`)).rows;
+      const tid = all.find(x => normalizeName(x.name) === normalizeName(name))?.id ?? (await c.query<{ id: string }>(`insert into kin_group (kind, name) values ('tribe', $1) returning id`, [name])).rows[0]!.id;
+      await c.query(`update kin_group set parent_group_id = $2 where kind = 'family' and parent_group_id is null
+                       and id in (select m.group_id from membership m join person_record pr on pr.person_id = m.person_id where pr.import_batch_id = $1)`, [batchId, tid]);
+    }
     t = Date.now();
     // Fresh statistics for the rows this transaction wrote, so the reconciliation queries are planned for their real size.
     await c.query('analyze person, person_record, person_name, relation, marriage_event');
