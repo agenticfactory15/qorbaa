@@ -50,3 +50,17 @@ must still be checked for several mirrors. The source ledger explicitly retains
 unknown rights, blocked pages and incomplete enumeration. Factual-research mode,
 authorized later by the owner, accepts original structured facts but never claims
 the owner has granted a publisher's licence. All real-data statuses remain internal and unapproved. Human-check timestamps are optional and never impersonated by agents.
+
+## Compatibility with main after PR #27
+
+The draft research decision originally used D-097 and the draft research migration
+used 017. Main independently allocated D-097–D-104 and migration
+017_family_fund_and_presence.sql before the research draft was merged. The main
+records take precedence. The provisional research decision is preserved here:
+
+| D-097 | 2026-11-13 | **Historical Saudi lineage research** is authorized as an independent internal catalog (PR #25): start with Bani Tamim, Bani Khalid, Otaibah and Shammar; preserve source-specific claims, conflicts, locations and checkpoints. The later owner instruction authorizes continuing factual research without pausing on terms/licence review; this does not establish a publisher licence. No automatic member lineage, person, membership, privacy or kinship changes; no production write, publication or main merge without final approval. | Owner task and follow-up in this session. | Owner | Active for internal research; user-facing release remains gated |
+
+Research will use D-105 and migration 018. This is reconciliation of an unmerged
+draft, not renumbering any deployed migration or existing main decision. Earlier
+local research trial DBs must remain isolated; do not apply a second copy of the
+same schema to them.
