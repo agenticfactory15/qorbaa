@@ -1,0 +1,119 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { SessionsService } from '../src/identity/sessions.service';
+import { resetDb, startApp, testUrl, verified, type Ctx } from './helpers';
+
+// Moderation (FR-025, FR-095, D-070, D-085), admin console (FR-090), feedback and data requests (FR-096, FR-075),
+// two-person legal opening of a hidden donor (D-082).
+describe.skipIf(!testUrl)('moderation and admin console', () => {
+  const ctx = {} as Ctx;
+  beforeAll(async () => { Object.assign(ctx, await startApp()); });
+  afterAll(async () => { await ctx.app?.close(); });
+  beforeEach(async () => { ctx.demo = await resetDb(ctx.pool); });
+  const http = () => ctx.http();
+  const P = () => ctx.demo.persons;
+  const accOf = async (k: string) => (await ctx.pool.query('select account_id from person where id = $1', [P()[k]])).rows[0].account_id as string;
+  async function makeAdmin(cookie: string, key: string, email: string) {
+    await ctx.pool.query(`insert into role_assignment (account_id, role, scope_type) values ($1, 'super_admin', 'global')`, [await accOf(key)]);
+    await http().post('/api/auth/password').set('cookie', cookie).send({ email, password: 'admin password' });
+    await http().post('/api/admin/step-up').set('cookie', cookie).send({ password: 'admin password' });
+  }
+  const group = async (c: string) => (await http().get('/api/groups/mine').set('cookie', c)).body.find((x: { kind: string }) => x.kind === 'family').id as string;
+
+  it('a report goes to the family moderator, who hides the post (reversibly, audited); the admin can restore it', async () => {
+    const cf = await verified(ctx, 'fahd');
+    const cn = await verified(ctx, 'noura');
+    const khalid = `qurba_session=${await ctx.app.get(SessionsService).create(ctx.demo.inviterAccountId, 't')}`;
+    await ctx.pool.query(`insert into role_assignment (account_id, role, scope_type, scope_id) values ($1, 'family_moderator', 'group', $2)`, [ctx.demo.inviterAccountId, await group(cf)]);
+    expect((await http().get('/api/me/roles').set('cookie', khalid)).body).toEqual({ moderator: true, superAdmin: false });
+    const post = (await http().post('/api/posts').set('cookie', cf).send({ kind: 'text', body: 'كلام فيه طعن في أحد الأقارب' })).body;
+    expect((await http().post('/api/reports').set('cookie', cn).send({ objectType: 'post', objectId: post.id, reason: 'x' })).body).toEqual({ error: 'reason_invalid' });
+    await http().post('/api/reports').set('cookie', cn).send({ objectType: 'post', objectId: post.id, reason: 'فيه طعن في أحد الأقارب' });
+    expect((await http().get('/api/moderation').set('cookie', cn)).body).toEqual({ error: 'not_moderator' });
+    const q = (await http().get('/api/moderation').set('cookie', khalid)).body;
+    expect(q.reports).toEqual([expect.objectContaining({ objectType: 'post', reason: 'فيه طعن في أحد الأقارب', excerpt: 'كلام فيه طعن في أحد الأقارب', objectState: 'published' })]);
+    expect((await http().post(`/api/moderation/reports/${q.reports[0].id}`).set('cookie', khalid).send({ action: 'hide' })).body).toEqual({ state: 'hidden' });
+    expect((await http().get('/api/feed').set('cookie', cn)).body).toEqual([]);
+    expect((await ctx.pool.query('select state from post where id = $1', [post.id])).rows[0].state).toBe('hidden'); // hidden, not deleted
+    await makeAdmin(cf, 'fahd', 'fahd@example.test');
+    const ar = (await http().get('/api/admin/reports').set('cookie', cf)).body;
+    expect(ar.map((r: { state: string }) => r.state)).toEqual(['hidden']);
+    expect((await http().post(`/api/admin/reports/${ar[0].id}`).set('cookie', cf).send({ action: 'restore' })).body.state).toBe('dismissed');
+    expect((await http().get('/api/feed').set('cookie', cn)).body).toHaveLength(1);
+    expect((await ctx.pool.query(`select action from audit_log where action like '%report%' order by id`)).rows.map(r => r.action)).toEqual(['moderator.report_hide', 'admin.report_restore']);
+  });
+
+  it('objected memories reach the moderator, who restores or hides them; handover keeps exactly one moderator', async () => {
+    const cf = await verified(ctx, 'fahd');
+    const cn = await verified(ctx, 'noura');
+    const khalid = `qurba_session=${await ctx.app.get(SessionsService).create(ctx.demo.inviterAccountId, 't')}`;
+    const g = await group(cf);
+    await ctx.pool.query(`insert into role_assignment (account_id, role, scope_type, scope_id) values ($1, 'family_moderator', 'group', $2)`, [ctx.demo.inviterAccountId, g]);
+    const m = (await http().post(`/api/persons/${P().saad}/memories`).set('cookie', cf).send({ body: 'كان كريمًا' })).body;
+    await http().post(`/api/memories/${m.id}/objection`).set('cookie', cn).send({ reason: 'ليس صحيحًا' });
+    const q = (await http().get('/api/moderation').set('cookie', khalid)).body;
+    expect(q.objections).toEqual([{ id: m.id, excerpt: 'كان كريمًا', reasons: ['ليس صحيحًا'] }]);
+    expect((await http().post(`/api/moderation/memories/${m.id}`).set('cookie', khalid).send({ decision: 'restore' })).body).toEqual({ state: 'published' });
+    expect((await http().post('/api/moderation/handover').set('cookie', khalid).send({ personId: P().fahd })).body).toEqual({ ok: true });
+    expect((await ctx.pool.query(`select count(*)::int as n from role_assignment where role = 'family_moderator' and ends is null`)).rows[0].n).toBe(1);
+    expect((await http().get('/api/me/roles').set('cookie', cf)).body.moderator).toBe(true);
+    expect((await http().get('/api/moderation').set('cookie', khalid)).body).toEqual({ error: 'not_moderator' });
+  });
+
+  it('the creator of a new family is its first moderator (D-085)', async () => {
+    const r = await http().post('/api/join/start').send({ family: 'التجربة', gender: 'm', name: { given: 'زيد', father: 'عمرو' } });
+    const c = String(r.headers['set-cookie']).split(';')[0]!;
+    expect((await http().get('/api/me/roles').set('cookie', c)).body.moderator).toBe(true);
+  });
+
+  it('admin: suspend ends sessions and blocks sign-in; set a moderator; paused claims decided', async () => {
+    const cf = await verified(ctx, 'fahd');
+    const cn = await verified(ctx, 'noura');
+    await makeAdmin(cf, 'fahd', 'fahd@example.test');
+    expect((await http().post('/api/admin/suspend').set('cookie', cf).send({ personId: P().noura, reason: 'إساءة متكررة' })).body).toEqual({ status: 'suspended' });
+    expect((await http().get('/api/auth/me').set('cookie', cn)).status).toBe(401);
+    await http().post('/api/admin/suspend').set('cookie', cf).send({ personId: P().noura, suspend: false });
+    const fams = (await http().get('/api/admin/families').set('cookie', cf)).body;
+    expect(fams).toEqual([expect.objectContaining({ name: 'الاصطناعي', moderator: null })]);
+    await http().post('/api/admin/moderators').set('cookie', cf).send({ groupId: fams[0].id, personId: P().noura });
+    expect((await http().get('/api/admin/families').set('cookie', cf)).body[0].moderator).toBe('نورة');
+    // a paused claim (one «ليس هو»)
+    const claim = await http().post('/api/join/claim').send({ family: 'الاصطناعي', name: { given: 'سلمان', father: 'خالد' } });
+    const visitor = String(claim.headers['set-cookie']).split(';')[0]!;
+    const ask = (await http().get('/api/claims/pending').set('cookie', cf)).body[0];
+    await http().post(`/api/claims/${ask.id}/vote`).set('cookie', cf).send({ answer: 'not_him' });
+    const paused = (await http().get('/api/admin/claims').set('cookie', cf)).body;
+    expect(paused).toEqual([expect.objectContaining({ claimed: 'سلمان بن خالد', target: 'سلمان', reason: 'not_him' })]);
+    expect((await http().post(`/api/admin/claims/${paused[0].id}`).set('cookie', cf).send({ decision: 'verify' })).body).toEqual({ state: 'verified' });
+    expect((await http().get('/api/tree/focus/me').set('cookie', visitor)).body.person.name).toBe('سلمان');
+  });
+
+  it('feedback and data requests reach the admin and get an answer in the inbox', async () => {
+    const cn = await verified(ctx, 'noura');
+    const cf = await verified(ctx, 'fahd');
+    await makeAdmin(cf, 'fahd', 'fahd@example.test');
+    expect((await http().post('/api/feedback').set('cookie', cn).send({ kind: 'data_request', text: 'أطلب نسخة من بياناتي' })).status).toBe(200);
+    const list = (await http().get('/api/admin/feedback').set('cookie', cf)).body;
+    expect(list).toEqual([expect.objectContaining({ kind: 'data_request', from: 'نورة', state: 'open' })]);
+    await http().post(`/api/admin/feedback/${list[0].id}`).set('cookie', cf).send({ answer: 'أرسلنا لك نسخة عبر البريد المؤكد.' });
+    expect((await http().get('/api/feedback/mine').set('cookie', cn)).body[0]).toMatchObject({ state: 'answered', answer: 'أرسلنا لك نسخة عبر البريد المؤكد.' });
+    expect((await http().get('/api/inbox').set('cookie', cn)).body.items.map((i: { kind: string }) => i.kind)).toContain('feedback_answered');
+  });
+
+  it('a hidden donor is opened only by a second super admin, on a stated legal reason, audited', async () => {
+    const cf = await verified(ctx, 'fahd');
+    const cn = await verified(ctx, 'noura');
+    await makeAdmin(cf, 'fahd', 'fahd@example.test');
+    await makeAdmin(cn, 'noura', 'noura@example.test');
+    const f = await http().post('/api/admin/funds').set('cookie', cf).send({ groupId: await group(cf), legalName: 'صندوق عبدالله بن إبراهيم الاصطناعي', licenceNo: 'NCNP-TEST-9', treasurerPersonId: P().noura, accounts: [{ purpose: 'sadaqa', bank: 'بنك تجريبي', iban: 'SA0000000000000000000001' }] });
+    await http().post(`/api/admin/funds/${f.body.id}/enable`).set('cookie', cf).send({});
+    const req = (await http().post('/api/ihsan/requests').set('cookie', cn).send({ category: 'bills', text: 'فاتورة كهرباء متأخرة جدًا', consent: true })).body;
+    await http().post(`/api/fund/requests/${req.id}/state`).set('cookie', cn).send({ state: 'approved' });
+    const caseId = (await http().post(`/api/fund/requests/${req.id}/case`).set('cookie', cn).send({ publicTitle: 'سداد فواتير', target: 1000 })).body.id;
+    const code = (await http().post(`/api/ihsan/cases/${caseId}/contribute`).set('cookie', cf).send({ amount: 100, transferReference: 'TX-9', purpose: 'sadaqa', visibility: 'hidden' })).body.code;
+    expect((await http().post('/api/admin/disclosures').set('cookie', cn).send({ code, reason: 'قصير' })).body).toEqual({ error: 'reason_invalid' });
+    const d = (await http().post('/api/admin/disclosures').set('cookie', cn).send({ code, reason: 'طلب رسمي من جهة مختصة رقم تجريبي' })).body;
+    expect((await http().post(`/api/admin/disclosures/${d.id}/approve`).set('cookie', cn)).body).toEqual({ error: 'second_person_required' });
+    expect((await http().post(`/api/admin/disclosures/${d.id}/approve`).set('cookie', cf)).body).toMatchObject({ donor: 'فهد' });
+    expect((await ctx.pool.query(`select action from audit_log where action like 'admin.disclosure%' order by id`)).rows.map(r => r.action)).toEqual(['admin.disclosure_request', 'admin.disclosure_opened']);
+  });
+});

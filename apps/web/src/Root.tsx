@@ -10,6 +10,7 @@ import { JoinFlow } from './join/JoinFlow';
 import { Consents, Home, Inbox, PostPage, Publish } from './feed/Feed';
 import { CardPage, EldersPage, FamilyPageView, NotesPage, WafaPage } from './pages/Pages';
 import { CasePage, FundConsole, IhsanHomePage, ReferralsPage, RequestPage } from './ihsan/Ihsan';
+import { AdminConsole, FeedbackPage, ModerationPage } from './moderation/Moderation';
 
 /**
  * Routes: /i/<token> personal invitation (UX-SPEC §8.1); /sign-in, /account, /reset/<token>, /verify-email/<token>
@@ -52,6 +53,9 @@ export function Root({ path = window.location.pathname, search = window.location
   if (/^\/ihsan\/referrals\/?$/.test(path)) return <ReferralsPage />;
   if (/^\/ihsan\/?$/.test(path)) return <IhsanHomePage />;
   if (/^\/fund\/?$/.test(path)) return <FundConsole />;
+  if (/^\/moderation\/?$/.test(path)) return <ModerationPage />;
+  if (/^\/feedback\/?$/.test(path)) return <FeedbackPage search={search} />;
+  if (/^\/admin\/?$/.test(path)) return <AdminConsole />;
   if (/^\/consents\/?$/.test(path)) return <Consents />;
   if (/^\/inbox\/?$/.test(path)) return <Inbox />;
   if (/^\/(feed)?\/?$/.test(path)) return <Home />;

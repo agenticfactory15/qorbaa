@@ -1,0 +1,41 @@
+import { Body, Controller, Get, HttpCode, Inject, Param, Post, Req } from '@nestjs/common';
+import type { Request } from 'express';
+import { SessionsService } from '../identity/sessions.service';
+import { RolesService } from '../roles/roles.service';
+import { ModerationService } from './moderation.service';
+
+type B = Record<string, unknown>;
+
+@Controller()
+export class ModerationController {
+  constructor(@Inject(SessionsService) private readonly sessions: SessionsService, @Inject(ModerationService) private readonly mod: ModerationService, @Inject(RolesService) private readonly roles: RolesService) {}
+  private async acc(req: Request) { return (await this.sessions.require(req)).accountId; }
+
+  @Post('reports') @HttpCode(200) async report(@Req() req: Request, @Body() b: B) { return this.mod.report(await this.acc(req), b ?? {}); }
+  @Post('feedback') @HttpCode(200) async feedback(@Req() req: Request, @Body() b: B) { return this.mod.feedback(await this.acc(req), b ?? {}); }
+  @Get('feedback/mine') async myFeedback(@Req() req: Request) { return this.mod.myFeedback(await this.acc(req)); }
+  @Get('me/roles') async myRoles(@Req() req: Request) {
+    const a = await this.acc(req);
+    return { moderator: await this.mod.isModerator(a), superAdmin: await this.roles.has(a, 'super_admin') };
+  }
+
+  // family moderator
+  @Get('moderation') async queue(@Req() req: Request) { return this.mod.queue(await this.acc(req)); }
+  @Post('moderation/reports/:id') @HttpCode(200) async act(@Req() req: Request, @Param('id') id: string, @Body() b: B) { return this.mod.act(await this.acc(req), id, b?.action); }
+  @Post('moderation/memories/:id') @HttpCode(200) async memory(@Req() req: Request, @Param('id') id: string, @Body() b: B) { return this.mod.memoryDecision(await this.acc(req), id, b?.decision); }
+  @Post('moderation/handover') @HttpCode(200) async handover(@Req() req: Request, @Body() b: B) { return this.mod.handover(await this.acc(req), b?.personId); }
+
+  // super admin (step-up)
+  @Get('admin/reports') async aReports(@Req() req: Request) { await this.roles.requireAdmin(req); return this.mod.adminReports(); }
+  @Post('admin/reports/:id') @HttpCode(200) async aAct(@Req() req: Request, @Param('id') id: string, @Body() b: B) { return this.mod.act(await this.roles.requireAdmin(req), id, b?.action, true); }
+  @Post('admin/suspend') @HttpCode(200) async aSuspend(@Req() req: Request, @Body() b: B) { return this.mod.adminSuspend(await this.roles.requireAdmin(req), b?.personId, b?.suspend !== false, b?.reason); }
+  @Get('admin/families') async aFamilies(@Req() req: Request) { await this.roles.requireAdmin(req); return this.mod.adminFamilies(); }
+  @Post('admin/moderators') @HttpCode(200) async aMod(@Req() req: Request, @Body() b: B) { return this.mod.adminSetModerator(await this.roles.requireAdmin(req), b?.groupId, b?.personId); }
+  @Get('admin/claims') async aClaims(@Req() req: Request) { await this.roles.requireAdmin(req); return this.mod.adminPausedClaims(); }
+  @Post('admin/claims/:id') @HttpCode(200) async aClaim(@Req() req: Request, @Param('id') id: string, @Body() b: B) { return this.mod.adminDecideClaim(await this.roles.requireAdmin(req), id, b?.decision); }
+  @Get('admin/feedback') async aFeedback(@Req() req: Request) { await this.roles.requireAdmin(req); return this.mod.adminFeedback(); }
+  @Post('admin/feedback/:id') @HttpCode(200) async aAnswer(@Req() req: Request, @Param('id') id: string, @Body() b: B) { return this.mod.adminAnswer(await this.roles.requireAdmin(req), id, b?.answer); }
+  @Post('admin/disclosures') @HttpCode(200) async aDisc(@Req() req: Request, @Body() b: B) { return this.mod.requestDisclosure(await this.roles.requireAdmin(req), b ?? {}); }
+  @Post('admin/disclosures/:id/approve') @HttpCode(200) async aDiscOk(@Req() req: Request, @Param('id') id: string) { return this.mod.approveDisclosure(await this.roles.requireAdmin(req), id); }
+  @Get('admin/audit') async aAudit(@Req() req: Request) { await this.roles.requireAdmin(req); return this.mod.adminAudit(); }
+}

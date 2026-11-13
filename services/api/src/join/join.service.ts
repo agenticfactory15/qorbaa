@@ -200,6 +200,8 @@ export class JoinService {
       const tribe = typeof body?.tribe === 'string' ? body.tribe.trim().slice(0, 40) : '';
       const tribeId = tribe ? (await c.query<{ id: string }>(`insert into kin_group (kind, name) values ('tribe', $1) returning id`, [tribe])).rows[0]!.id : null;
       const group = (await c.query<{ id: string }>(`insert into kin_group (kind, name, parent_group_id) values ('family', $1, $2) returning id`, [family, tribeId])).rows[0]!.id;
+      // D-085: the member who creates the family in Qurba is its first content moderator.
+      await c.query(`insert into role_assignment (account_id, role, scope_type, scope_id) values ($1, 'family_moderator', 'group', $2)`, [accountId, group]);
       const cs = await changeSet(c, accountId, 'join.start_tree', { family });
       const chain = [n.given, n.father, n.grandfather, ...more].filter((x): x is string => !!x);
       let child: { personId: string; recordId: string } | null = null;

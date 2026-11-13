@@ -44,6 +44,7 @@ export function PrivacyScreen() {
             ))}
           </div>
         )}
+        <a className="btn quiet" href="/feedback?kind=data_request">طلب يتعلق ببياناتي</a>
         <a className="btn quiet" href="/account">حسابي</a>
       </section>
     </Shell>

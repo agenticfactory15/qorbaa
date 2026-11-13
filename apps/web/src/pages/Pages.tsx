@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { toArabicDigits } from '@qurba/calendar';
 import { Shell } from '../auth/AuthScreens';
 import { ApiError } from '../auth/api';
+import { ReportButton } from '../moderation/Moderation';
 import { addMemory, addNote, deleteNote, editAbout, getCard, getElders, getFamily, getNotes, getWafa, myGroups, objectMemory, type Card, type Elder, type FamilyPage, type Note, type Wafa } from './api';
 
 // Relationship memory (FR-040, D-032), وفاء (FR-098), elders (FR-051), lineage card (FR-024, D-030), family page (FR-020).
@@ -151,7 +152,7 @@ export function FamilyPageView({ id }: { id?: string }) {
         {s.cities.length > 0 && <p className="hint">المدن: {s.cities.map(c => `${c.city} (${num(c.n)})`).join('، ')}</p>}
         <p className="hint">الأرقام تُحسب من الشجرة، ولا تُكتب يدويًا.</p>
         <h2 className="subtitle">نبذة</h2>
-        {f.about?.body ? <p className="post-body">{f.about.body}</p> : <p className="hint">لم تُكتب نبذة بعد.</p>}
+        {f.about?.body ? <><p className="post-body">{f.about.body}</p><ReportButton type="about" id={f.id} /></> : <p className="hint">لم تُكتب نبذة بعد.</p>}
         <p className="hint">ليست وثيقة رسمية.</p>
         {editing ? (
           <form className="flow" onSubmit={async e => { e.preventDefault(); setError(null); try { setF(await editAbout(f.id, body, reason, source)); setEditing(false); } catch { setError('اكتب سبب التعديل (٣ أحرف على الأقل).'); } }} noValidate>

@@ -9,6 +9,7 @@ import {
   QUICK_REPLIES, removePost, setLike, setSave, shareText, SUBTYPE_LABEL, type Audience, type InboxEntry, type Post, type PostDetail, type PostKind, type Subtype,
 } from './api';
 import { ihsanEnabled } from '../ihsan/api';
+import { ReportButton } from '../moderation/Moderation';
 
 // Home is the family news feed in MVP v3 (MVP-V3-SCOPE «Product UX impact»): الرئيسية · الشجرة · انشر.
 // Every post shown is already filtered by the server (NFR-020). Likes and saves are keyed by post id (FR-030).
@@ -68,6 +69,7 @@ function PostCard({ p, onChange, onRemoved, full = false }: { p: Post; onChange:
           {p.mine && <a href={waLink(share)} target="_blank" rel="noopener">واتساب</a>}
         </div>
       )}
+      {!p.mine && p.state === 'published' && <ReportButton type="post" id={p.id} />}
       {p.mine && (confirmDel
         ? <div className="actions"><button type="button" className="btn quiet small danger" onClick={() => removePost(p.id).then(onRemoved, () => undefined)}>نعم، احذف الخبر</button><button type="button" className="btn quiet small" onClick={() => setConfirmDel(false)}>تراجع</button></div>
         : <button type="button" className="link-btn muted-link" onClick={() => setConfirmDel(true)}>حذف</button>)}
@@ -144,7 +146,7 @@ export function PostPage({ id }: { id: string }) {
       <section className="flow" aria-labelledby="c-h">
         <h2 id="c-h" className="subtitle">التعليقات</h2>
         {p.commentList.length === 0 && <p className="hint">لا تعليقات بعد.</p>}
-        <ul className="comments">{p.commentList.map(c => <li key={c.id}><b>{c.author}</b>{c.authorTitle ? <span className="hint"> · {c.authorTitle}</span> : null}<p>{c.body}</p></li>)}</ul>
+        <ul className="comments">{p.commentList.map(c => <li key={c.id}><b>{c.author}</b>{c.authorTitle ? <span className="hint"> · {c.authorTitle}</span> : null}<p>{c.body}</p>{!c.mine && <ReportButton type="comment" id={c.id} />}</li>)}</ul>
         {p.state === 'published' && (
           <>
             <div className="chips-row" aria-label="ردود سريعة">{replies.map(r => <button key={r} type="button" className="chip-btn" onClick={() => void send(undefined, r)}>{r}</button>)}</div>

@@ -299,6 +299,14 @@ function ChangePassword() {
   );
 }
 
+/** Links shown only to the roles the server confirms (FR-091). */
+function RoleLinks() {
+  const [r, setR] = useState<{ moderator: boolean; superAdmin: boolean } | null>(null);
+  useEffect(() => { fetch('/api/me/roles', { credentials: 'same-origin' }).then(x => (x.ok ? x.json() : null)).then(setR, () => setR(null)); }, []);
+  if (!r) return null;
+  return <>{r.moderator && <a className="btn quiet" href="/moderation">الإشراف على محتوى العائلة</a>}{r.superAdmin && <a className="btn quiet" href="/admin">لوحة مشرف المنصة</a>}</>;
+}
+
 /** FR-004: sessions listed with «إنهاء». */
 function Sessions() {
   const [list, setList] = useState<SessionRow[] | null>(null);
@@ -381,6 +389,8 @@ export function Account({ search = '' }: { search?: string }) {
       <a className="btn quiet" href="/profile/complete">أكمل بياناتك</a>
       <a className="btn quiet" href="/confirmations">تأكيدات بانتظارك</a>
       <a className="btn quiet" href="/privacy">خصوصيتي</a>
+      <a className="btn quiet" href="/feedback">ملاحظة أو مشكلة</a>
+      <RoleLinks />
       <p className="hint">أخبار العائلة وبقية قُربى تصل في التحديثات القادمة.</p>
       <button type="button" className="btn quiet" onClick={onLogout} disabled={busy}>خروج من هذا الجهاز</button>
     </Shell>
