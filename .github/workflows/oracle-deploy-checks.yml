@@ -1,0 +1,56 @@
+name: Oracle deployment checks
+on:
+  pull_request:
+    paths:
+      - 'ops/oracle/**'
+      - '.github/workflows/deploy-qorbaa.yml'
+      - '.github/workflows/oracle-deploy-checks.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'ops/oracle/**'
+      - '.github/workflows/deploy-qorbaa.yml'
+      - '.github/workflows/oracle-deploy-checks.yml'
+permissions:
+  contents: read
+jobs:
+  deployment-checks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Test constrained SSH protocol
+        run: python3 -m unittest discover -s ops/oracle/server -p 'test_*.py' -v
+      - name: Validate release scripts and manual-only deployment
+        shell: bash
+        run: |
+          python3 - <<'CHECK'
+          import ast, importlib.util, re, textwrap
+          from pathlib import Path
+          root=Path('ops/oracle')
+          for path in root.rglob('*.py'):
+              ast.parse(path.read_text(),filename=str(path))
+          workflow=Path('.github/workflows/deploy-qorbaa.yml').read_text()
+          assert 'name: Deploy Qorbaa' in workflow
+          assert 'workflow_dispatch:' in workflow
+          assert '\n  push:' not in workflow and '\n  pull_request:' not in workflow
+          assert 'runs-on: ubuntu-24.04' in workflow
+          assert 'StrictHostKeyChecking=yes' in workflow
+          assert 'permissions: {}' in workflow
+          embedded=re.search(r"(?ms)^[ \\t]*python3 - <<'PY'\n(.*?)^[ \\t]*PY[ \\t]*$",workflow).group(1)
+          ast.parse(textwrap.dedent(embedded))
+          runtime=root/'runtime'
+          spec=importlib.util.spec_from_file_location('release',runtime/'mvp-upgrade.py')
+          release=importlib.util.module_from_spec(spec)
+          spec.loader.exec_module(release)
+          release.KIT=runtime
+          original='84.13.138.215 {\n respond 200\n}\nqorbaa.com {\n tls {\n  issuer acme\n }\n respond 200\n}\nwww.qorbaa.com {\n redir https://qorbaa.com{uri} 308\n}\n'
+          candidate=release.host_config(original,release.route_text())
+          assert 'basic_auth' not in candidate
+          assert '84.13.138.215' in candidate and 'www.qorbaa.com' in candidate
+          assert 'max_size 51MB' in candidate
+          assert release.host_config(candidate,release.route_text()).count('qorbaa.com {')==2
+          print('PASS: Python, runner code, manual-only workflow, preserved sites and no Basic Auth.')
+          CHECK

@@ -1,0 +1,14 @@
+**/.git
+**/.deploy
+**/.aws
+**/.codex
+**/.env
+**/.env.*
+**/*.pem
+**/*.key
+**/node_modules
+**/dist
+**/coverage
+**/*.log
+**/pgdata
+**/data
