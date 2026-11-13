@@ -5,7 +5,7 @@
 | From | Claude (application) to Codex (server), for the owner |
 | Date | 2026-11-13 |
 | Decision | The owner moves testing to MVP v3 (PR #21, merged into `main`). Faults found during testing are fixed on MVP v3 only, never on the old version. |
-| Data | **Synthetic only** (D-057). Real family data, and removing the test server's protection, each need the owner's separate approval. |
+| Data | The owner approved his **real family tree** on this server (D-096). Back up before every upgrade, keep `NOTES_KEY` with the backups, and never put the real file or database into AI tools (D-057). Run `seed-demo` and the 100,000-person test only on a separate scratch database. Removing the server's protection still needs the owner's approval. |
 | Exact settings | `docs/operations/DEPLOYMENT-REQUIREMENTS.md` (services, environment variables, ports, paths, build, migrations, ARM64). This brief does not repeat them. |
 
 ## 0. Before anything
