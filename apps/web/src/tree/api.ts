@@ -43,6 +43,18 @@ async function post<T>(path: string, body?: unknown): Promise<T> {
 }
 export const addRelative = (nodeId: string, relation: RelationKind, name: { given: string; family?: string }, alive: boolean | null) =>
   post<{ personId: string; name: string; alive: boolean | null }>(`persons/${nodeId}/relatives`, { relation, name, alive });
+// D-104: a relative's facts.
+export interface YearV { calendar: 'hijri_umq' | 'greg'; year: number }
+export interface Facts { life: 'alive' | 'deceased' | 'unknown'; birth: YearV | null; death: YearV | null; can: 'all' | 'death' | 'own' | 'none' }
+async function call<T>(path: string, method: string, body?: unknown): Promise<T> {
+  let r: Response;
+  try { r = await fetch(`/api/${path}`, { method, credentials: 'same-origin', headers: { 'content-type': 'application/json' }, ...(body ? { body: JSON.stringify(body) } : {}) }); } catch { throw new ApiError(0, 'offline'); }
+  const json = (await r.json().catch(() => null)) as { error?: string } | null;
+  if (!r.ok) throw new ApiError(r.status, json?.error ?? `http_${r.status}`);
+  return json as T;
+}
+export const getFacts = (id: string) => call<Facts>(`persons/${id}/facts`, 'GET');
+export const setFacts = (id: string, f: { life: Facts['life']; birth?: YearV | null; death?: YearV | null }) => call<Facts>(`persons/${id}/facts`, 'PUT', f);
 export const prepareInvite = (personId: string) => post<PreparedInvite>(`persons/${personId}/invite`);
 export const prepareInvites = (personIds: string[]) => post<PreparedInvite[]>('persons/invite', { personIds });
 export async function getInvitable(): Promise<Invitable[]> {
@@ -54,6 +66,10 @@ export async function getInvitable(): Promise<Invitable[]> {
 export function relativesErrorText(code: string): string {
   switch (code) {
     case 'name_invalid': return 'اكتب الاسم بالحروف فقط.';
+    case 'death_before_birth': return 'سنة الوفاة قبل سنة الميلاد. راجع السنتين.';
+    case 'year_invalid': return 'السنة غير صحيحة. اكتبها بالأرقام، واختر هجري أو ميلادي.';
+    case 'registered_member': return 'هذا القريب انضم إلى قُربى، فهو من يعدّل بياناته. ولقريبه المقرّب أن يسجّل وفاته فقط.';
+    case 'edit_in_profile': return 'عدّل بياناتك من «أكمل بياناتك» في حسابك.';
     case 'father_exists': return 'له أب في الشجرة. لتصحيح النسب اطلب تصحيحًا من المشرف.';
     case 'mother_exists': return 'لها أم في الشجرة. لتصحيح النسب اطلب تصحيحًا من المشرف.';
     case 'parent_missing': return 'أضف أباه أولًا، ثم إخوته.';

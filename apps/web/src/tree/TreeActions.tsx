@@ -1,7 +1,7 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { Icon } from '../frame/Icon';
 import { ApiError } from '../auth/api';
-import { addRelative, prepareInvite, relativesErrorText, waLink, type PreparedInvite, type RelationKind } from './api';
+import { addRelative, getFacts, prepareInvite, relativesErrorText, setFacts, waLink, type Facts, type PreparedInvite, type RelationKind, type YearV } from './api';
 
 // «ادعُه» and «أضف قريبًا» from any person in the tree (FR-094, FR-013). WhatsApp is a wa.me link only; the shared text is
 // exactly what the member sees and edits (UX-SPEC §4). The personal link must stay in the text.
@@ -111,3 +111,76 @@ export function AddRelativeSheet({ node, onClose, onAdded }: { node: { id: strin
     </div>
   );
 }
+
+/** D-104: «عدّل البيانات»: alive or deceased, birth and death years; only what this viewer may change. */
+export function FactsSheet({ node, onClose, onSaved }: { node: { id: string; name: string; gender: 'm' | 'f' }; onClose: () => void; onSaved: () => void }) {
+  const [f, setF] = useState<Facts | null>(null);
+  const [life, setLife] = useState<Facts['life']>('unknown');
+  const [bCal, setBCal] = useState<YearV['calendar']>('hijri_umq');
+  const [bYear, setBYear] = useState('');
+  const [dCal, setDCal] = useState<YearV['calendar']>('hijri_umq');
+  const [dYear, setDYear] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [saved, setSaved] = useState(false);
+  useEffect(() => {
+    getFacts(node.id).then(v => {
+      setF(v); setLife(v.life);
+      if (v.birth) { setBCal(v.birth.calendar); setBYear(String(v.birth.year)); }
+      if (v.death) { setDCal(v.death.calendar); setDYear(String(v.death.year)); }
+    }, e => setError(relativesErrorText(codeOf(e))));
+  }, [node.id]);
+  const year = (cal: YearV['calendar'], y: string): YearV | null => (y.trim() ? { calendar: cal, year: Number(toLatin(y.trim())) } : null);
+  const she = node.gender === 'f';
+  async function submit(e: FormEvent) {
+    e.preventDefault(); setError(null);
+    try {
+      await setFacts(node.id, { life, ...(f?.can === 'all' ? { birth: year(bCal, bYear) } : {}), death: life === 'deceased' ? year(dCal, dYear) : null });
+      setSaved(true); onSaved();
+    } catch (err) { setError(relativesErrorText(codeOf(err))); }
+  }
+  const calPick = (v: YearV['calendar'], set: (c: YearV['calendar']) => void, name: string) => (
+    <span className="chips-row">{(['hijri_umq', 'greg'] as const).map(c => <label key={c} className="chip-item"><input type="radio" name={name} checked={v === c} onChange={() => set(c)} />{c === 'greg' ? 'ميلادي' : 'هجري'}</label>)}</span>
+  );
+  return (
+    <div className="sheet" role="dialog" aria-modal="true" aria-label={`بيانات ${node.name}`} onKeyDown={e => e.key === 'Escape' && onClose()}>
+      <div className="sheet-head"><h2 className="subtitle sheet-title">بيانات {node.name}</h2><button type="button" className="icon-btn sheet-close" aria-label="إغلاق" onClick={onClose}><Icon name="close" /></button></div>
+      <div className="res">
+        {!f && !error && <p className="muted" role="status">لحظة…</p>}
+        {f?.can === 'own' && <p className="lead">بياناتك تعدّلها من <a href="/profile/complete">«أكمل بياناتك»</a>.</p>}
+        {f?.can === 'none' && <p className="lead">{she ? 'انضمت' : 'انضم'} {node.name} إلى قُربى، {she ? 'فهي' : 'فهو'} من {she ? 'تعدّل بياناتها' : 'يعدّل بياناته'}.</p>}
+        {saved ? (
+          <div className="flow"><p className="note" role="status">حُفظت بيانات {node.name}. شكرًا لك.</p><button type="button" className="btn primary" onClick={onClose}>تم</button></div>
+        ) : f && (f.can === 'all' || f.can === 'death') && (
+          <form className="flow" onSubmit={submit} noValidate>
+            {f.can === 'death' && <p className="hint">{she ? 'انضمت' : 'انضم'} {node.name} إلى قُربى، فلك أن تسجّل {she ? 'وفاتها' : 'وفاته'} فقط، بصفتك من أقاربه المقرّبين.</p>}
+            <fieldset className="choice">
+              <legend>الحالة</legend>
+              {(f.can === 'all' ? [['alive', 'على قيد الحياة'], ['deceased', she ? 'متوفاة، رحمها الله' : 'متوفى، رحمه الله'], ['unknown', 'لا أعرف']] as const : [['deceased', she ? 'متوفاة، رحمها الله' : 'متوفى، رحمه الله']] as const).map(([k, l]) => (
+                <label key={k} className="choice-item"><input type="radio" name="life" checked={life === k} onChange={() => setLife(k)} /><span>{l}</span></label>
+              ))}
+            </fieldset>
+            {f.can === 'all' && (
+              <div className="flow">
+                <label className="field"><span>سنة الميلاد (اختياري)</span><input inputMode="numeric" value={bYear} onChange={e => setBYear(e.target.value)} /></label>
+                {calPick(bCal, setBCal, 'bcal')}
+              </div>
+            )}
+            {life === 'deceased' && (
+              <div className="flow">
+                <label className="field"><span>سنة الوفاة (اختياري)</span><input inputMode="numeric" value={dYear} onChange={e => setDYear(e.target.value)} /></label>
+                {calPick(dCal, setDCal, 'dcal')}
+              </div>
+            )}
+            <p className="hint">يُحفظ كل تعديل باسمك مع ما كان قبله، ويمكن مراجعته.</p>
+            {error && <p className="alert" role="alert">{error}</p>}
+            <button type="submit" className="btn primary">احفظ</button>
+          </form>
+        )}
+        {error && !f && <p className="alert" role="alert">{error}</p>}
+      </div>
+    </div>
+  );
+}
+
+/** «١٤٤٠» → «1440». */
+const toLatin = (s: string) => s.replace(/[٠-٩]/g, d => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)));
