@@ -88,8 +88,24 @@ export class FeedService {
 
   private readonly SELECT = `select p.*, ap.gender as author_gender from post p join person ap on ap.id = p.author_person_id`;
 
-  async feed(accountId: string, tab: unknown, before: unknown): Promise<PostView[]> {
+  /** Scope filters (FR-030): all, close relatives, my family, and «المحارم والنساء» offered to women only (D-060). */
+  async scopes(accountId: string): Promise<string[]> {
     const me = await this.me(accountId);
+    return me.gender === 'f' ? ['all', 'close', 'family', 'women'] : ['all', 'close', 'family'];
+  }
+
+  async feed(accountId: string, tab: unknown, before: unknown, scopeIn: unknown = 'all'): Promise<PostView[]> {
+    const me = await this.me(accountId);
+    const scope = scopeIn === 'close' || scopeIn === 'family' || (scopeIn === 'women' && me.gender === 'f') ? scopeIn : 'all';
+    const myGroups = scope === 'family' ? new Set((await this.pool.query<{ group_id: string }>(`select group_id from membership where person_id = $1 and basis = 'lineage'`, [me.personId])).rows.map(r => r.group_id)) : null;
+    const familyOf = new Map<string, boolean>();
+    const inScope = async (author: string): Promise<boolean> => {
+      if (scope === 'all' || author === me.personId) return true;
+      if (scope === 'close') return me.kin.close(me.personId, author);
+      if (scope === 'women') { if (!me.kin.male(author)) return true; const m = me.kin.mahram(me.personId, author); return m === 'mahram' || m === 'spouse'; }
+      if (!familyOf.has(author)) familyOf.set(author, (await this.pool.query<{ group_id: string }>(`select group_id from membership where person_id = $1 and basis = 'lineage'`, [author])).rows.some(r => myGroups!.has(r.group_id)));
+      return familyOf.get(author)!;
+    };
     const kinds: PostKind[] = tab === 'news' ? ['news'] : tab === 'occasion' ? ['occasion'] : tab === 'text' ? ['text'] : ['text', 'news', 'occasion'];
     const cursor = typeof before === 'string' && !Number.isNaN(Date.parse(before)) ? new Date(before) : new Date(Date.now() + 60_000);
     const comp = await this.kinship.componentOf(me.personId);
@@ -103,7 +119,7 @@ export class FeedService {
             and (p.state = 'published' or (p.author_account_id = $4 and p.state <> 'removed'))
           order by coalesce(p.published_at, p.created_at) desc limit 100`, [comp.component, kinds, until, accountId]);
       if (!r.rows.length) break;
-      for (const row of r.rows) if (this.visible(me.kin, me, row, blocked) && out.length < PAGE) out.push(row);
+      for (const row of r.rows) if (this.visible(me.kin, me, row, blocked) && out.length < PAGE && (await inScope(row.author_person_id))) out.push(row);
       until = r.rows.at(-1)!.published_at ?? r.rows.at(-1)!.created_at;
       if (r.rows.length < 100) break;
     }

@@ -107,4 +107,20 @@ describe.skipIf(!testUrl)('news feed', () => {
     expect((await http().get('/api/inbox').set('cookie', cf)).body.unread).toBe(0);
     void cn;
   });
+
+  it('scope filters: close relatives, the family, and «المحارم والنساء» for women only (FR-030, D-060)', async () => {
+    const cf = await verified(ctx, 'fahd');
+    const cn = await verified(ctx, 'noura');
+    const cs = await verified(ctx, 'salman', 'خالد');
+    await post(cs, { kind: 'text', body: 'من سلمان' });
+    await post(cf, { kind: 'text', body: 'من فهد' });
+    const bodies = async (c: string, scope: string) => (await http().get(`/api/feed?scope=${scope}`).set('cookie', c)).body.map((p: { body: string }) => p.body).sort();
+    expect(await bodies(cn, 'all')).toEqual(['من سلمان', 'من فهد']);
+    expect(await bodies(cn, 'close')).toEqual(['من فهد']); // سلمان is degree 5
+    expect(await bodies(cn, 'family')).toEqual(['من سلمان', 'من فهد']);
+    expect(await bodies(cn, 'women')).toEqual(['من فهد']); // her brother is a mahram, her cousin's son is not
+    expect((await http().get('/api/feed/scopes').set('cookie', cn)).body).toEqual(['all', 'close', 'family', 'women']);
+    expect((await http().get('/api/feed/scopes').set('cookie', cf)).body).toEqual(['all', 'close', 'family']);
+    expect(await bodies(cf, 'women')).toEqual(['من سلمان', 'من فهد']); // not offered to men: falls back to all
+  });
 });

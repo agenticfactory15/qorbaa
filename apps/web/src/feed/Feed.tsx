@@ -5,7 +5,7 @@ import { LogoMark } from '../Logo';
 import { ApiError } from '../auth/api';
 import { searchTree, type SearchHit } from '../tree/api';
 import {
-  addComment, answerConsent, createPost, feedErrorText, formatOccurs, getConsents, getFeed, getInbox, getPost, getReach, markInboxRead,
+  addComment, answerConsent, createPost, feedErrorText, formatOccurs, getConsents, getFeed, getScopes, getInbox, getPost, getReach, markInboxRead,
   QUICK_REPLIES, removePost, setLike, setSave, shareText, SUBTYPE_LABEL, type Audience, type InboxEntry, type Post, type PostDetail, type PostKind, type Subtype,
 } from './api';
 import { ihsanEnabled } from '../ihsan/api';
@@ -77,6 +77,7 @@ function PostCard({ p, onChange, onRemoved, full = false }: { p: Post; onChange:
   );
 }
 
+const SCOPE_LABEL: Record<string, string> = { all: 'كل الأقارب', close: 'المقرّبون', family: 'عائلتي', women: 'المحارم والنساء' };
 const TABS: [string, string][] = [['all', 'الكل'], ['news', 'الأخبار'], ['occasion', 'المناسبات'], ['text', 'عام']];
 
 /** «/»: the feed for members; the welcome screen for everyone else (and while loading). */
@@ -86,9 +87,12 @@ export function Home() {
   const [tab, setTab] = useState('all');
   const [unread, setUnread] = useState(0);
   const [more, setMore] = useState(true);
+  const [scope, setScope] = useState('all');
+  const [scopes, setScopes] = useState<string[]>([]);
+  useEffect(() => { getScopes().then(s => setScopes(Array.isArray(s) ? s : []), () => undefined); }, []);
   useEffect(() => {
-    getFeed(tab).then(p => { setPosts(p); setMore(p.length >= 30); }, e => { if (e instanceof ApiError && (e.status === 401 || e.status === 404)) setSignedOut(true); });
-  }, [tab]);
+    getFeed(tab, undefined, scope).then(p => { setPosts(p); setMore(p.length >= 30); }, e => { if (e instanceof ApiError && (e.status === 401 || e.status === 404)) setSignedOut(true); });
+  }, [tab, scope]);
   useEffect(() => { getInbox().then(i => setUnread(i.unread), () => undefined); }, []);
   if (signedOut || posts === null) return <App />;
   return (
@@ -99,6 +103,11 @@ export function Home() {
         <div className="tabs" role="tablist" aria-label="أنواع الأخبار">
           {TABS.map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => { setPosts(null); setTab(k); }}>{l}</button>)}
         </div>
+        {scopes.length > 1 && (
+          <div className="chips-row" role="group" aria-label="نطاق الأخبار">
+            {scopes.map(s => <button key={s} type="button" className="chip-btn" aria-pressed={scope === s} onClick={() => { setPosts(null); setScope(s); }}>{SCOPE_LABEL[s] ?? s}</button>)}
+          </div>
+        )}
         {posts.length === 0 && (
           <div className="empty flow">
             <p>لا أخبار هنا بعد. شارك أهلك خبرًا أو مناسبة.</p>
@@ -106,7 +115,7 @@ export function Home() {
           </div>
         )}
         {posts.map(p => <PostCard key={p.id} p={p} onChange={n => setPosts(posts.map(x => (x.id === n.id ? n : x)))} onRemoved={() => setPosts(posts.filter(x => x.id !== p.id))} />)}
-        {more && posts.length > 0 && <button type="button" className="btn quiet" onClick={() => getFeed(tab, posts.at(-1)!.createdAt).then(n => { setPosts([...posts, ...n]); setMore(n.length >= 30); }, () => undefined)}>المزيد</button>}
+        {more && posts.length > 0 && <button type="button" className="btn quiet" onClick={() => getFeed(tab, posts.at(-1)!.createdAt, scope).then(n => { setPosts([...posts, ...n]); setMore(n.length >= 30); }, () => undefined)}>المزيد</button>}
       </main>
       <BottomNav current="home" />
     </div>

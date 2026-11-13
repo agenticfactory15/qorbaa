@@ -9,7 +9,8 @@ export class FeedController {
   constructor(@Inject(SessionsService) private readonly sessions: SessionsService, @Inject(FeedService) private readonly feed: FeedService, @Inject(InboxService) private readonly inbox: InboxService) {}
   private async acc(req: Request) { return (await this.sessions.require(req)).accountId; }
 
-  @Get('feed') async list(@Req() req: Request, @Query('tab') tab?: string, @Query('before') before?: string) { return this.feed.feed(await this.acc(req), tab, before); }
+  @Get('feed') async list(@Req() req: Request, @Query('tab') tab?: string, @Query('before') before?: string, @Query('scope') scope?: string) { return this.feed.feed(await this.acc(req), tab, before, scope); }
+  @Get('feed/scopes') async scopes(@Req() req: Request) { return this.feed.scopes(await this.acc(req)); }
   @Get('posts/reach') async reach(@Req() req: Request) { return this.feed.reach(await this.acc(req)); }
   @Get('posts/consents') async consents(@Req() req: Request) { return this.feed.consentsFor(await this.acc(req)); }
   @Post('posts') @HttpCode(200) async create(@Req() req: Request, @Body() b: Record<string, unknown>) { return this.feed.create(await this.acc(req), b ?? {}); }

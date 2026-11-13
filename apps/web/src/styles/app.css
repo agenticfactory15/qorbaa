@@ -253,3 +253,4 @@ details.card summary { cursor: pointer; font-weight: 700; min-height: var(--targ
 .drawn .node .sub { font-family: var(--font-sans); font-size: 11px; fill: var(--muted); text-anchor: middle; }
 .drawn .node .more { font-family: var(--font-sans); font-size: 11px; fill: var(--primary); text-anchor: middle; }
 @media (min-width: 900px) { .tree-wrap { max-width: 1100px; } }
+.chip-btn[aria-pressed="true"] { background: var(--primary-soft); font-weight: 700; }

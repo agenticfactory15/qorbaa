@@ -22,7 +22,8 @@ async function call<T>(path: string, method = 'GET', body?: unknown): Promise<T>
   if (!r.ok) throw new ApiError(r.status, json?.error ?? `http_${r.status}`);
   return json as T;
 }
-export const getFeed = (tab: string, before?: string) => call<Post[]>(`feed?tab=${tab}${before ? `&before=${encodeURIComponent(before)}` : ''}`);
+export const getFeed = (tab: string, before?: string, scope = 'all') => call<Post[]>(`feed?tab=${tab}&scope=${scope}${before ? `&before=${encodeURIComponent(before)}` : ''}`);
+export const getScopes = () => call<string[]>('feed/scopes');
 export const getPost = (id: string) => call<PostDetail>(`posts/${id}`);
 export const createPost = (b: { kind: PostKind; body: string; subtype?: Subtype; aboutPersonId?: string; occurs?: Occurs; place?: string; audience: Audience }) => call<Post>('posts', 'POST', b);
 export const removePost = (id: string) => call<{ ok: true }>(`posts/${id}`, 'DELETE');
