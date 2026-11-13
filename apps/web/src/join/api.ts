@@ -1,7 +1,7 @@
 // Client for the public journey (services/api/src/join, FR-006, FR-008).
 import { ApiError } from '../auth/api';
 
-export interface ClaimName { given: string; father: string; grandfather?: string; family?: string }
+export interface ClaimName { given: string; father: string; grandfather?: string; family?: string; ancestors?: string[] }
 export interface JoinStatus { state: 'none' | 'open' | 'verified' | 'paused' | 'expired' | 'rejected'; name: string | null; yes: number; required: number; asked: boolean; canRetry: boolean; hasPerson: boolean }
 export interface ClaimAsk { id: string; nasab: string; father: string; given: string }
 
@@ -15,7 +15,7 @@ async function call<T>(path: string, body?: unknown): Promise<T> {
   return json as T;
 }
 export const linkInfo = (token: string) => call<{ family: string | null; count: number }>(`join/link/${token}`);
-export const match = (scope: { token?: string; family?: string }, name: ClaimName) => call<{ match: 'one' | 'many' | 'none' }>('join/match', { ...scope, name });
+export const match = (scope: { token?: string; family?: string }, name: ClaimName) => call<{ match: 'one' | 'many' | 'none'; ask?: number | null }>('join/match', { ...scope, name });
 export const claim = (scope: { token?: string; family?: string }, name: ClaimName) => call<JoinStatus>('join/claim', { ...scope, name });
 export const startTree = (b: { family: string; tribe?: string; gender: 'm' | 'f'; name: ClaimName; ancestors: string[] }) => call<{ ok: true }>('join/start', b);
 export const joinStatus = () => call<JoinStatus>('join/status');

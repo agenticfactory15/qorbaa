@@ -28,6 +28,9 @@ const post = <T>(path: string, body: unknown) => call<T>(path, { method: 'POST',
 export const uploadGedcom = (file: Blob, name: string) =>
   call<Preview>(`imports?name=${encodeURIComponent(name)}`, { method: 'POST', headers: { 'content-type': 'application/octet-stream' }, body: file });
 export const getImport = (id: string) => call<Preview>(`imports/${id}`);
+/** A person in the file with his lineage; sameName = others in the file with the same name, father and grandfather. */
+export interface FilePerson { xref: string; nasab: string; sex: 'm' | 'f' | null; birthYear: number | null; deceased: boolean; sameName: number; line: string[]; mother: string | null }
+export const searchFilePeople = (id: string, q: string) => call<FilePerson[]>(`imports/${id}/people?q=${encodeURIComponent(q)}`);
 export const confirmEncoding = (id: string, ok: boolean) => post<Preview>(`imports/${id}/encoding`, { ok });
 export const commitImport = (id: string, anchorXref: string, anchorPersonId: string, same: { xref: string; personId: string }[]) =>
   post<Preview>(`imports/${id}/commit`, { anchorXref, anchorPersonId, same });

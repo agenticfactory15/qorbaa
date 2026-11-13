@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, HttpCode, Inject, Param, PayloadTooLargeException, Post, Req } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Inject, Param, PayloadTooLargeException, Post, Query, Req } from '@nestjs/common';
 import type { Request } from 'express';
 import { MAX_BYTES } from '@qurba/gedcom';
 import { SessionsService } from '../identity/sessions.service';
@@ -27,6 +27,7 @@ export class ImportsController {
     const name = typeof req.query.name === 'string' ? req.query.name : null;
     return this.imports.preview(acc, await readBody(req), name);
   }
+  @Get(':id/people') async people(@Req() req: Request, @Param('id') id: string, @Query('q') q: string) { return this.imports.people(await this.acc(req), id, q); }
   @Get(':id') async get(@Req() req: Request, @Param('id') id: string) { return this.imports.view(await this.acc(req), id); }
   @Post(':id/encoding') @HttpCode(200) async encoding(@Req() req: Request, @Param('id') id: string, @Body() b: { ok?: unknown }) { return this.imports.confirmEncoding(await this.acc(req), id, b?.ok); }
   @Post(':id/commit') @HttpCode(200) async commit(@Req() req: Request, @Param('id') id: string, @Body() b: Record<string, unknown>) { return this.imports.commit(await this.acc(req), id, b ?? {}); }

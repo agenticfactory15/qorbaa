@@ -5,7 +5,7 @@ import { ApiError } from '../auth/api';
 import { searchTree, type SearchHit } from '../tree/api';
 import { pendingClaims, voteClaim, type ClaimAsk } from '../join/api';
 import {
-  answerPending, commitImport, confirmEncoding, discardImport, getImport, getPending, importErrorText, rollbackImport, uploadGedcom,
+  answerPending, commitImport, confirmEncoding, discardImport, getImport, getPending, importErrorText, listImports, rollbackImport, searchFilePeople, uploadGedcom, type FilePerson,
   type Pending, type Preview,
 } from './api';
 
@@ -22,12 +22,21 @@ function Title({ children }: { children: ReactNode }) {
   return <h1 ref={h} tabIndex={-1} className="title">{children}</h1>;
 }
 
+/** His names in order (D-094): name, father, grandfather, then the 4th, 5th… when the file has several with the same names. */
+const PART_LABEL = ['اسمك', 'اسم أبيك', 'اسم جدك', 'الاسم الرابع (والد جدك)', 'الاسم الخامس (جد جدك)', 'الاسم السادس', 'الاسم السابع', 'الاسم الثامن', 'الاسم التاسع', 'الاسم العاشر', 'الاسم الحادي عشر'];
+const STATE_LABEL: Record<string, string> = { preview: 'بانتظار موافقتك', committed: 'مستورد', rolled_back: 'تراجعت عنه', failed: 'لم يكتمل' };
+
 export function ImportScreen({ id: startId }: { id?: string }) {
   const [p, setP] = useState<Preview | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [anchorXref, setAnchorXref] = useState('');
-  const [anchorFilter, setAnchorFilter] = useState('');
+  const [parts, setParts] = useState<string[]>(['', '', '']);
+  const [found, setFound] = useState<{ q: string; list: FilePerson[] }>({ q: '', list: [] });
+  const filePeople = found.list;
+  const [anchorPick, setAnchorPick] = useState<FilePerson | null>(null);
+  const [past, setPast] = useState<Awaited<ReturnType<typeof listImports>>>([]);
+  useEffect(() => { if (!startId) listImports().then(setPast, () => setPast([])); }, [startId]);
   const [target, setTarget] = useState<'me' | SearchHit>('me');
   const [targetQ, setTargetQ] = useState('');
   const [targetHits, setTargetHits] = useState<SearchHit[]>([]);
@@ -37,6 +46,19 @@ export function ImportScreen({ id: startId }: { id?: string }) {
 
   useEffect(() => { if (startId) getImport(startId).then(setP, e => setError(errOf(e))); }, [startId]);
   useEffect(() => { fetch('/api/tree/focus/me', { credentials: 'same-origin' }).then(r => r.ok ? r.json() : null).then(v => setMe(v?.me ?? null), () => setMe(null)); }, []);
+  // The whole file is searched on the server, with each person's lineage (owner's report: two people with the same
+  // three-part name could not be told apart).
+  const pid = p?.state === 'preview' ? p.id : null;
+  const typed = parts.slice(0, (parts.findIndex(x => !x.trim()) + 1 || parts.length + 1) - 1).map(x => x.trim());
+  useEffect(() => {
+    if (!pid) return;
+    const t = setTimeout(() => { const q = typed.join(' '); searchFilePeople(pid, q).then(list => setFound({ q, list }), () => setFound({ q, list: [] })); }, 200);
+    return () => clearTimeout(t);
+  }, [pid, typed.join(' ')]);
+  // D-094: while every name typed is shared by more than one person, ask for the next one (the 4th, the 5th…).
+  // Only results for exactly these names count (not the previous search still on screen).
+  const ambiguous = typed.length === parts.length && typed.length >= 3 && found.q === typed.join(' ') && filePeople.length > 1;
+  useEffect(() => { if (ambiguous && parts.length < 11) setParts(ps => [...ps, '']); }, [ambiguous]);
   useEffect(() => {
     if (!targetQ.trim()) { setTargetHits([]); return; }
     const t = setTimeout(() => { searchTree(targetQ).then(setTargetHits, () => setTargetHits([])); }, 200);
@@ -72,6 +94,17 @@ export function ImportScreen({ id: startId }: { id?: string }) {
             }} />
           </label>
           {error && <p className="alert" role="alert">{error}</p>}
+          {past.length > 0 && (
+            <div className="card flow">
+              <p className="subtitle">استيراداتك السابقة</p>
+              <p className="hint">افتح استيرادًا لترى ما أُضيف به، أو لتتراجع عنه كله إن ربطك بالشخص الخطأ.</p>
+              <ul className="kids">
+                {past.map(x => (
+                  <li key={x.id}><a href={`/import/${x.id}`}><span className="nm">{x.fileName ?? 'ملف GEDCOM'}<small>{STATE_LABEL[x.state] ?? x.state} · {num(x.individuals)} شخصًا</small></span></a></li>
+                ))}
+              </ul>
+            </div>
+          )}
         </section>
       </Shell>
     );
@@ -139,9 +172,10 @@ export function ImportScreen({ id: startId }: { id?: string }) {
   }
 
   // Steps 3–5: preview, anchor, duplicates, confirm.
-  const peopleShown = p.people.filter(x => !anchorFilter.trim() || x.name.includes(anchorFilter.trim())).slice(0, 40);
   const notImported = Object.entries(p.notImported);
   const targetId = target === 'me' ? me : target.id;
+  // Owner's rule: once he is matched, his fathers upwards and his mother are matched with him; never asked separately.
+  const implied = new Set(anchorPick ? [...anchorPick.line, ...(anchorPick.mother ? [anchorPick.mother] : [])] : []);
   const ready = !!anchorXref && !!targetId && !p.blocking;
   return (
     <Shell busy={busy}>
@@ -173,16 +207,32 @@ export function ImportScreen({ id: startId }: { id?: string }) {
       <section className="flow" aria-labelledby="anchor-h">
         <h2 id="anchor-h" className="subtitle">من أنت في هذا الملف؟</h2>
         <p className="hint">اختر الشخص الذي يربط الملف بشجرتنا، غالبًا أنت أو أبوك.</p>
-        <label className="field"><span>ابحث في أسماء الملف</span><input value={anchorFilter} onChange={e => setAnchorFilter(e.target.value)} /></label>
+        {parts.map((v, i) => (
+          <label key={i} className="field"><span>{PART_LABEL[i] ?? `الاسم ${num(i + 1)}`}</span><input value={v} onChange={e => setParts(parts.map((x, j) => (j === i ? e.target.value : x)))} /></label>
+        ))}
+        {parts.length > 3 && typed.length < parts.length && filePeople.length > 1 && (
+          <p className="note" role="status">في الملف أكثر من شخص بهذه الأسماء. اكتب {PART_LABEL[parts.length - 1] ?? 'الاسم التالي'} ليتضح من أنت.</p>
+        )}
         <fieldset className="choice">
           <legend className="sr">الشخص في الملف</legend>
-          {peopleShown.map(x => (
+          {filePeople.map(x => (
             <label key={x.xref} className="choice-item">
-              <input type="radio" name="anchor" checked={anchorXref === x.xref} onChange={() => setAnchorXref(x.xref)} />
-              <span>{x.name}{x.father ? ` ${x.sex === 'f' ? 'بنت' : 'بن'} ${x.father}` : ''}{x.family ? ` ${x.family}` : ''}{x.birthYear ? <span className="hint"> · {num(x.birthYear)}</span> : null}</span>
+              <input type="radio" name="anchor" checked={anchorXref === x.xref} onChange={() => { setAnchorXref(x.xref); setAnchorPick(x); }} />
+              <span>
+                {x.nasab}{x.birthYear ? <span className="hint"> · {num(x.birthYear)}</span> : null}{x.deceased ? <span className="hint"> · متوفى</span> : null}
+                {x.sameName > 0 && <span className="hint warn-text"> · في الملف {x.sameName === 1 ? 'شخص آخر' : `${num(x.sameName)} أشخاص آخرون`} بالاسم الثلاثي نفسه</span>}
+              </span>
             </label>
           ))}
+          {filePeople.length === 0 && typed.length > 0 && <p className="hint">لا أحد في الملف بهذه الأسماء.</p>}
         </fieldset>
+        {anchorPick && (
+          <p className={anchorPick.sameName > 0 ? 'alert' : 'note'} role="status">
+            اخترت: <b>{anchorPick.nasab}</b>{anchorPick.birthYear ? ` (${num(anchorPick.birthYear)})` : ''}.
+            {anchorPick.sameName > 0 ? ' انتبه: في الملف من يشاركه الاسم والأب والجد. تأكد من الجد الرابع وسنة الميلاد قبل المتابعة.' : ''}
+            {' '}ويُربط معه أبوه وأجداده وأمه في الشجرة تلقائيًا ما دامت أسماؤهم متطابقة.
+          </p>
+        )}
         <fieldset className="choice">
           <legend>ومن يقابله في شجرتنا؟</legend>
           <label className="choice-item"><input type="radio" name="target" checked={target === 'me'} onChange={() => setTarget('me')} /><span>أنا</span></label>
@@ -198,11 +248,11 @@ export function ImportScreen({ id: startId }: { id?: string }) {
         )}
       </section>
 
-      {p.candidates.filter(x => x.xref !== anchorXref).length > 0 && (
+      {p.candidates.filter(x => x.xref !== anchorXref && !implied.has(x.xref)).length > 0 && (
         <section className="flow" aria-labelledby="dup-h">
           <h2 id="dup-h" className="subtitle">أشخاص قد يكونون في الشجرة من قبل</h2>
           <p className="hint">«هو نفسه» يربط الشخص المستورد بمن في الشجرة بعد تأكيد أحد الأقارب. لا يُدمج شيء تلقائيًا.</p>
-          {p.candidates.filter(x => x.xref !== anchorXref).map(x => (
+          {p.candidates.filter(x => x.xref !== anchorXref && !implied.has(x.xref)).map(x => (
             <fieldset key={`${x.xref}${x.personId}`} className="choice">
               <legend>{(() => { const q = p.people.find(y => y.xref === x.xref); return q ? `${q.name}${q.father ? ` ${q.sex === 'f' ? 'بنت' : 'بن'} ${q.father}` : ''}` : x.xref; })()} في الملف، و{x.nasab} في الشجرة ({x.title})</legend>
               <label className="choice-item"><input type="radio" name={`d${x.xref}${x.personId}`} checked={same[x.xref] !== x.personId} onChange={() => setSame(s => { const n = { ...s }; delete n[x.xref]; return n; })} /><span>شخص جديد</span></label>

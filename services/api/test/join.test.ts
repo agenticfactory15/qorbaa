@@ -99,3 +99,46 @@ describe.skipIf(!testUrl)('public invitation and «هذا أنا»', () => {
     void request;
   });
 });
+
+// D-094 (owner's rule): when several people share the typed names, ask for the 4th name, then the 5th… until one is left.
+describe.skipIf(!testUrl)('«هذا أنا» asks for one more name until one person is left (D-094)', () => {
+  const ctx = {} as Ctx;
+  beforeAll(async () => { Object.assign(ctx, await startApp()); });
+  afterAll(async () => { await ctx.app?.close(); });
+  beforeEach(async () => { ctx.demo = await resetDb(ctx.pool); });
+
+  it('three «بدر بن محمد بن عبدالله»: the 4th name narrows to two, the 5th to one', async () => {
+    const { ged } = await import('@qurba/gedcom');
+    const { foundingImport } = await import('../src/imports/founding');
+    // Lines (from the person up): A بدر محمد عبدالله سعد فهد · B بدر محمد عبدالله ناصر · C بدر محمد عبدالله سعد خالد
+    const line = (k: string, names: string[]) => names.map((n, i) => ({ x: `@${k}${i}@`, name: n, sur: 'التجربة', sex: 'M' as const, birt: i === 0 ? '1990' : undefined }));
+    const fams = (k: string, n: number) => Array.from({ length: n - 1 }, (_, i) => ({ x: `@F${k}${i}@`, h: `@${k}${i + 1}@`, c: [`@${k}${i}@`] }));
+    const A = ['بدر', 'محمد', 'عبدالله', 'سعد', 'فهد'], B = ['بدر', 'محمد', 'عبدالله', 'ناصر'], C = ['بدر', 'محمد', 'عبدالله', 'سعد', 'خالد'];
+    const file = ged([...line('A', A), ...line('B', B), ...line('C', C)], [...fams('A', 5), ...fams('B', 4), ...fams('C', 5)]);
+    expect((await foundingImport(ctx.pool, new TextEncoder().encode(file), { fileName: 'f.ged', mode: 'commit', encodingConfirmed: false })).state).toBe('committed');
+    const m = async (name: object) => (await ctx.http().post('/api/join/match').send({ family: 'التجربة', name })).body;
+    const three = { given: 'بدر', father: 'محمد', grandfather: 'عبدالله' };
+    expect(await m({ given: 'بدر', father: 'محمد' })).toEqual({ match: 'many', ask: 3 }); // first the grandfather
+    expect(await m(three)).toEqual({ match: 'many', ask: 4 }); // then the fourth name
+    expect(await m({ ...three, ancestors: ['ناصر'] })).toEqual({ match: 'one' });
+    expect(await m({ ...three, ancestors: ['سعد'] })).toEqual({ match: 'many', ask: 5 }); // A and C still share four names
+    expect(await m({ ...three, ancestors: ['سعد', 'خالد'] })).toEqual({ match: 'one' });
+    expect(await m({ ...three, ancestors: ['سعد', 'سلمان'] })).toEqual({ match: 'none' });
+    expect(await m({ given: 'بدر', father: 'محمد', ancestors: ['سعد'] })).toEqual({ error: 'name_invalid' }); // in order only
+    // The claim takes the same names and lands on that one person.
+    const r = await ctx.http().post('/api/join/claim').send({ family: 'التجربة', name: { ...three, ancestors: ['سعد', 'خالد'] } });
+    expect(r.status).toBe(200);
+    expect(r.body.name).toBe('بدر بن محمد بن عبدالله بن سعد بن خالد');
+    const target = (await ctx.pool.query(`select pr.legacy_id from verification_case v join person_record pr on pr.person_id = v.target_person_id order by v.opened_at desc limit 1`)).rows[0].legacy_id;
+    expect(target).toBe('@C0@');
+  });
+
+  it('two people whose recorded lineage ends at the same names cannot be told apart: no further name is asked', async () => {
+    const { ged } = await import('@qurba/gedcom');
+    const { foundingImport } = await import('../src/imports/founding');
+    const line = (k: string) => ['بدر', 'محمد', 'عبدالله'].map((n, i) => ({ x: `@${k}${i}@`, name: n, sur: 'التجربة', sex: 'M' as const, birt: i === 0 ? '1990' : undefined }));
+    const fams = (k: string) => [0, 1].map(i => ({ x: `@F${k}${i}@`, h: `@${k}${i + 1}@`, c: [`@${k}${i}@`] }));
+    await foundingImport(ctx.pool, new TextEncoder().encode(ged([...line('A'), ...line('B')], [...fams('A'), ...fams('B')])), { fileName: 'f.ged', mode: 'commit', encodingConfirmed: false });
+    expect((await ctx.http().post('/api/join/match').send({ family: 'التجربة', name: { given: 'بدر', father: 'محمد', grandfather: 'عبدالله' } })).body).toEqual({ match: 'many', ask: null });
+  });
+});

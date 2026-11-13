@@ -1,7 +1,7 @@
 import { BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { createHash } from 'node:crypto';
 import type { Pool, PoolClient } from 'pg';
-import { normalizeName } from '@qurba/arabic';
+import { normalizeName, sameName } from '@qurba/arabic';
 import { GedcomRefused, ISSUE_TEXT, readGedcom, type Analysis } from '@qurba/gedcom';
 import { PG, tx } from '../db/db';
 import { ChangesService } from '../changes/changes.service';
@@ -20,6 +20,8 @@ export { PURGE_DAYS } from './write';
 import { PURGE_DAYS } from './write';
 export const IMPORTS_PER_DAY = { bucket: 'import:account', max: 3, windowMinutes: 24 * 60 };
 type Staging = Analysis & { encoding: string; needsConfirmation: boolean; sample: string[] };
+/** A person in the file, for choosing the anchor. */
+export interface FilePerson { xref: string; nasab: string; sex: 'm' | 'f' | null; birthYear: number | null; deceased: boolean; sameName: number; line: string[]; mother: string | null }
 export interface Candidate { xref: string; personId: string; name: string; nasab: string; title: string | null }
 export interface PreviewView {
   id: string;
@@ -44,6 +46,28 @@ export interface PreviewView {
 
 const bad = (error: string) => new BadRequestException({ error });
 
+type Engine = NonNullable<Awaited<ReturnType<KinshipService['engineFor']>>>;
+
+/**
+ * Links implied by the anchor (owner's rule): the file's father of the anchor ↔ the tree's father of the anchor person,
+ * then their fathers, and so on while both exist and the given names agree; and the mother when both exist and agree.
+ * The walk stops at the first difference: from there on people stay separate (and may be offered as «هو نفسه»).
+ */
+export function impliedLinks(s: Analysis, anchorXref: string, anchorPerson: string, kin: Engine, names: Map<string, string>): { xref: string; personId: string; reason: string }[] {
+  const byX = new Map(s.individuals.map(i => [i.xref, i]));
+  const parent = (x: string, sex: 'm' | 'f') => s.parentLinks.find(l => l.child === x && byX.get(l.parent)?.sex === sex)?.parent;
+  const out: { xref: string; personId: string; reason: string }[] = [];
+  const same = (x: string, p: string) => !!byX.get(x)?.given && !!names.get(p) && sameName(byX.get(x)!.given!, names.get(p)!);
+  let fx = parent(anchorXref, 'm'), tp = kin.parents(anchorPerson).find(p => kin.male(p));
+  for (let n = 1; fx && tp && same(fx, tp) && n <= 30; n++) {
+    out.push({ xref: fx, personId: tp, reason: n === 1 ? 'أبو الشخص المربوط' : `الجد ${n} للشخص المربوط` });
+    fx = parent(fx, 'm'); tp = kin.parents(tp).find(p => kin.male(p));
+  }
+  const fm = parent(anchorXref, 'f'), tm = kin.parents(anchorPerson).find(p => !kin.male(p));
+  if (fm && tm && same(fm, tm)) out.push({ xref: fm, personId: tm, reason: 'أم الشخص المربوط' });
+  return out;
+}
+
 @Injectable()
 export class ImportsService {
   constructor(
@@ -67,6 +91,16 @@ export class ImportsService {
     const b = r.rows[0];
     if (!b || b.uploaded_by !== accountId) throw new NotFoundException({ error: 'not_found' }); // only the uploader sees his batch
     return b;
+  }
+
+  /** Given names of the anchor's fathers upwards and his mother in the tree (for the implied links). */
+  private async givenNames(c: PoolClient, personId: string, kin: Engine): Promise<Map<string, string>> {
+    const ids: string[] = [];
+    for (let cur = kin.parents(personId).find(p => kin.male(p)), n = 0; cur && n < 30; cur = kin.parents(cur).find(p => kin.male(p)), n++) ids.push(cur);
+    const mother = kin.parents(personId).find(p => !kin.male(p));
+    if (mother) ids.push(mother);
+    const r = await c.query<{ person_id: string; given: string }>('select person_id, given from person_name where person_id = any($1::uuid[])', [ids]);
+    return new Map(r.rows.map(x => [x.person_id, x.given]));
   }
 
   /** Purges staging 30 days after commit or rollback (GEDCOM-IMPORT.md §4). Called on each upload; a worker can call it too. */
@@ -170,6 +204,47 @@ export class ImportsService {
     };
   }
 
+  /**
+   * «من أنت في هذا الملف؟»: searches the WHOLE file (not only the first people) by his names in order (D-094). Each person
+   * comes with his lineage up to the fifth father and how many others in the file share his three-part name, so two
+   * people with the same name, father and grandfather are told apart before one is chosen as the anchor.
+   */
+  async people(accountId: string, id: string, q: unknown): Promise<FilePerson[]> {
+    const b = await this.batch(accountId, id);
+    const s = b.staging;
+    if (!s) return [];
+    const byX = new Map(s.individuals.map(i => [i.xref, i]));
+    const fatherOf = new Map<string, string>();
+    for (const l of s.parentLinks) if (byX.get(l.parent)?.sex === 'm') fatherOf.set(l.child, l.parent);
+    const motherOf = new Map<string, string>();
+    for (const l of s.parentLinks) if (byX.get(l.parent)?.sex === 'f') motherOf.set(l.child, l.parent);
+    const line = (x: string) => { const o: string[] = []; for (let cur = fatherOf.get(x); cur && o.length < 30; cur = fatherOf.get(cur)) o.push(cur); return o; };
+    const chain = (x: string) => {
+      const out: string[] = [];
+      for (let cur: string | undefined = x, n = 0; cur && byX.get(cur) && n < 6; cur = fatherOf.get(cur), n++) out.push(byX.get(cur)!.given ?? '؟');
+      return out;
+    };
+    const key3 = (x: string) => chain(x).slice(0, 3).map(n => normalizeName(n)).join('|');
+    const count3 = new Map<string, number>();
+    for (const i of s.individuals) if (i.given) { const k = key3(i.xref); count3.set(k, (count3.get(k) ?? 0) + 1); }
+    const words = (typeof q === 'string' ? q : '').split(/\s+/).map(w => normalizeName(w)).filter(w => w && w !== normalizeName('بن') && w !== normalizeName('بنت'));
+    const out: FilePerson[] = [];
+    for (const i of s.individuals) {
+      if (!i.given) continue;
+      const c = chain(i.xref);
+      if (words.length) {
+        const names = c.map(n => normalizeName(n));
+        // D-094: names by position (his name, his father's, his grandfather's, then the 4th, 5th…), as typed in order.
+        if (words.length > names.length || !words.every((w, j) => j === words.length - 1 ? names[j]!.startsWith(w) : names[j] === w)) continue;
+      }
+      const bin = i.sex === 'f' ? ' بنت ' : ' بن ';
+      out.push({ xref: i.xref, nasab: c[0] + (c.length > 1 ? bin + c.slice(1).join(' بن ') : '') + (i.surname ? ` ${i.surname}` : ''),
+        sex: i.sex, birthYear: i.birth?.year ?? null, deceased: !!i.deceased, sameName: (count3.get(key3(i.xref)) ?? 1) - 1, line: line(i.xref), mother: motherOf.get(i.xref) ?? null });
+      if (out.length >= 40) break;
+    }
+    return out;
+  }
+
   async confirmEncoding(accountId: string, id: string, ok: unknown): Promise<PreviewView> {
     const b = await this.batch(accountId, id);
     if (b.state !== 'preview') throw new ConflictException({ error: 'not_in_preview' });
@@ -218,16 +293,25 @@ export class ImportsService {
       const w = await writeTree(c, s, { batchId: id, accountId, changeSet: cs, component: me.component, now });
       const { pid, rid } = w;
       if (!w.ok.has(anchorXref)) throw bad('anchor_invalid');
-      await refreshComponents(c, [...pid.values()]); // the branch is its own island until the anchor is confirmed
+      // The branch is its own island until the anchor is confirmed (writeTree gave it its own family ids).
       let pending = 0;
-      await this.changes.proposeIdentityLink(c, { recordId: rid.get(anchorXref)!, fromPerson: pid.get(anchorXref)!, toPerson: anchorPerson, author: accountId, reason: 'ربط فرع مستورد بشخص في الشجرة', batchId: id });
+      const anchorChange = await this.changes.proposeIdentityLink(c, { recordId: rid.get(anchorXref)!, fromPerson: pid.get(anchorXref)!, toPerson: anchorPerson, author: accountId, reason: 'ربط فرع مستورد بشخص في الشجرة', batchId: id });
       pending++;
-      for (const x of same) {
+      // Owner's rule: once he is matched, his father is matched too, then his grandfather, and so on up, and his mother,
+      // as long as the names agree. These links ride on the anchor's change: confirmed or rejected with it, never asked.
+      const implied = impliedLinks(s, anchorXref, anchorPerson, kin, await this.givenNames(c, anchorPerson, kin));
+      for (const l of implied) {
+        if (!rid.has(l.xref)) continue;
+        await c.query('insert into identity_link (record_id, from_person_id, to_person_id, change_set_id, actor, reason) values ($1, $2, $3, $4, $5, $6)',
+          [rid.get(l.xref), pid.get(l.xref), l.personId, anchorChange, accountId, l.reason]);
+      }
+      const impliedX = new Set(implied.map(l => l.xref));
+      for (const x of same.filter(y => !impliedX.has(y.xref))) {
         await this.changes.proposeIdentityLink(c, { recordId: rid.get(x.xref)!, fromPerson: pid.get(x.xref)!, toPerson: x.personId, author: accountId, reason: 'هو نفسه (استيراد)', batchId: id });
         await c.query(`update import_candidate set decision = 'same' where batch_id = $1 and xref = $2 and person_id = $3`, [id, x.xref, x.personId]);
         pending++;
       }
-      const counts = { ...s.counts, writtenPersons: w.persons, writtenRelations: w.parentRows + w.spouseRows, pendingLinks: pending, skipped: w.skipped };
+      const counts = { ...s.counts, writtenPersons: w.persons, writtenRelations: w.parentRows + w.spouseRows, pendingLinks: pending, impliedLinks: implied.length, skipped: w.skipped };
       await c.query(
         `update import_batch set state = 'committed', committed_at = now(), change_set_id = $2, anchor_xref = $3, anchor_person_id = $4,
                 counts_json = $5, purge_after = now() + make_interval(days => $6) where id = $1`,
