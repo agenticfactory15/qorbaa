@@ -1,4 +1,5 @@
 import { BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { hiddenFrom } from '../policy/presence';
 import type { Pool } from 'pg';
 import { PG, tx } from '../db/db';
 import { KinshipService } from '../kinship/kinship.service';
@@ -26,6 +27,7 @@ export class PagesService {
   private async relative(accountId: string, personId: unknown) {
     const me = await this.me(accountId);
     if (!isId(personId) || !me.kin.connected(me.personId, personId)) throw new NotFoundException({ error: 'not_found' });
+    if ((await hiddenFrom(this.pool, me.kin, me.personId, [personId])).size) throw new NotFoundException({ error: 'not_found' }); // D-101
     return me;
   }
   private async names(ids: string[]): Promise<Map<string, string>> {
@@ -122,7 +124,9 @@ export class PagesService {
         where p.component_id = (select component_id from person where id = $1) and p.life_status = 'alive' and p.birth_year is not null and p.id <> $1`, [me.personId]);
     const year = new Date().getUTCFullYear(), hy = hijriNow();
     const out = [];
+    const hidden = await hiddenFrom(this.pool, me.kin, me.personId, r.rows.map(x => x.id)); // D-101
     for (const x of r.rows) {
+      if (hidden.has(x.id)) continue;
       const age = x.birth_calendar === 'greg' ? year - x.birth_year : Math.floor((hy - x.birth_year) * 32 / 33);
       if (age < min) continue;
       // A registered person's birth year (so his age) follows his profile audience; an unregistered person shows lineage only.

@@ -1,4 +1,5 @@
 import { BadRequestException, ConflictException, Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { hiddenFrom } from '../policy/presence';
 import type { Pool } from 'pg';
 import { PG, tx } from '../db/db';
 import { KinshipService } from '../kinship/kinship.service';
@@ -22,6 +23,7 @@ export class RelativesService {
     if (!me) throw new NotFoundException({ error: 'no_person' });
     if (!/^[0-9a-f-]{36}$/.test(nodeId) || !(await this.kinship.connected(me.personId, nodeId))) throw new NotFoundException({ error: 'not_found' });
     const kin = (await this.kinship.engineFor(me.personId))!;
+    if ((await hiddenFrom(this.pool, kin, me.personId, [nodeId])).size) throw new NotFoundException({ error: 'not_found' }); // D-101
     return { me, kin };
   }
 

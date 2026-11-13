@@ -96,7 +96,7 @@ function KinForm({ kind, gender, onSave, onCancel }: { kind: KinKind; gender: 'm
       <LifeChoice value={alive} onChange={setAlive} female={female} />
       {/* Owner's review: reassure, accurately (D-050): until she joins only her name and place in the tree show, to
           verified relatives, and she then chooses her own privacy. */}
-      {female && kind !== 'milk_mother' && <p className="note">لا يظهر عن {who} إلا اسمها ومكانها في الشجرة، ولأقاربك الموثّقين فقط. لا رقم ولا مدينة ولا صورة، وحين تنضم تختار خصوصيتها بنفسها، ومنها «المحارم والنساء فقط».</p>}
+      {female && <p className="note">اطمئن: {who} لا يراها في الشجرة إلا محارمها ونساء العائلة. لا يظهر اسمها لغيرهم، ولا رقم ولا مدينة ولا صورة، وحين تنضم تختار خصوصيتها بنفسها.</p>}
       {kind === 'milk_mother' && <p className="hint">تُحسب قرابة الرضاع بعد تأكيدها هي (أو والدتها)، وحتى ذلك لا تمنح أحدًا اطّلاعًا على شيء.</p>}
       {error && <p className="alert" role="alert">{error}</p>}
       <button type="submit" className="btn primary" disabled={busy || !name.given.trim()}>{busy ? 'جارٍ الحفظ…' : name.given.trim() ? `أضف ${who}` : 'اكتب الاسم أولًا'}</button>

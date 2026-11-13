@@ -1,4 +1,5 @@
 import { BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { hiddenFrom } from '../policy/presence';
 import { track } from '../analytics/analytics';
 import type { Pool } from 'pg';
 import type { Kinship } from '@qurba/kinship';
@@ -78,10 +79,12 @@ export class FeedService {
          from post p where p.id = any($1::uuid[])`, [ids, me.accountId]);
     const st = new Map(stats.rows.map(x => [x.id, x]));
     const title = (id: string) => (id === me.personId ? 'أنت' : me.kin.title(me.personId, id));
+    // D-101: a woman this viewer may not see is not named as the subject of the news.
+    const hidden = await hiddenFrom(this.pool, me.kin, me.personId, rows.map(r => r.about_person_id).filter((x): x is string => !!x));
     return rows.map(r => ({
       id: r.id, kind: r.kind, subtype: r.subtype, body: r.body,
       author: { personId: r.author_person_id, name: nm.get(r.author_person_id) ?? '', title: title(r.author_person_id) },
-      about: r.about_person_id && me.kin.connected(me.personId, r.about_person_id) ? { personId: r.about_person_id, name: nm.get(r.about_person_id) ?? '', title: title(r.about_person_id) } : null,
+      about: r.about_person_id && me.kin.connected(me.personId, r.about_person_id) && !hidden.has(r.about_person_id) ? { personId: r.about_person_id, name: nm.get(r.about_person_id) ?? '', title: title(r.about_person_id) } : null,
       occurs: r.occurs_calendar && r.occurs_y ? { calendar: r.occurs_calendar, y: r.occurs_y, m: r.occurs_m, d: r.occurs_d } : null,
       place: r.place_text, audience: r.audience, state: r.state, createdAt: (r.published_at ?? r.created_at).toISOString(),
       likes: st.get(r.id)?.likes ?? 0, liked: !!st.get(r.id)?.liked, saved: !!st.get(r.id)?.saved, comments: st.get(r.id)?.comments ?? 0,

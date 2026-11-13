@@ -118,7 +118,7 @@ DATABASE_URL=postgres://qurba_owner:<password>@db:5432/qurba node services/api/d
 # prints "applied: 0NN_….sql, …" or "up to date"
 ```
 
-- Migrations are plain SQL files `services/api/migrations/NNN_*.sql`, applied in order, each in its own transaction, recorded in `schema_migration`. As of this page: `001` to `017`, all additive (`015` and `016` widen check constraints; `015` adds two indexes; `017` adds `account.analytics_opt_out`). `GET /readyz` returns the number applied.
+- Migrations are plain SQL files `services/api/migrations/NNN_*.sql`, applied in order, each in its own transaction, recorded in `schema_migration`. As of this page: `001` to `017`, all additive except that `017` drops the fund's licence check (D-100); `015` and `016` widen check constraints; `015` adds two indexes; `017` adds `privacy_setting.presence_audience`. `GET /readyz` returns the number applied.
 - **Never run** `seed-demo` or `seed-large` on production (they insert invented families). `seed-large` is for load tests on staging only.
 - First super admin (once, by the operator, on the server):
 

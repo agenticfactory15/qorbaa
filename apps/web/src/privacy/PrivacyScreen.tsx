@@ -3,7 +3,7 @@ import { AudienceHelp } from './AudienceHelp';
 import { toArabicDigits } from '@qurba/calendar';
 import { Shell } from '../auth/AuthScreens';
 import { ApiError } from '../auth/api';
-import { AUDIENCE_LABEL, FIELD_LABEL, getPrivacy, setPrivacy, unblock, type PrivacyView, type SettingField } from './api';
+import { AUDIENCE_LABEL, FIELD_LABEL, getPrivacy, setPresence, setPrivacy, unblock, type PrivacyView, type SettingField } from './api';
 
 // «خصوصيتي» (UX-SPEC §9): one screen, the same for men and women. «المحارم والنساء فقط» is offered to women only (D-060).
 // Each option shows how many registered relatives it reaches now. The data-rights request row arrives with feedback.
@@ -22,10 +22,22 @@ export function PrivacyScreen() {
         <h1 className="title">خصوصيتي</h1>
         <AudienceHelp women={!!v?.options.includes('mahrams_women')} />
         {error === 'offline' && <p className="alert" role="alert">تعذّر الاتصال.</p>}
+        {v?.presence && (
+          <fieldset className="choice">
+            <legend>من يرى اسمي ومكاني في الشجرة؟</legend>
+            <p className="hint">الأصل أن يراكِ محارمكِ ونساء العائلة فقط. ولكِ أن توسّعي ذلك.</p>
+            {(['mahrams_women', 'close', 'verified'] as const).map(o => (
+              <label key={o} className="choice-item">
+                <input type="radio" name="presence" checked={v.presence === o} onChange={() => setPresence(o).then(n => { setV(n); setSaved(`حُفظ: اسمي في الشجرة ${AUDIENCE_LABEL[o]}`); }, () => setSaved('تعذّر الحفظ.'))} />
+                <span>{AUDIENCE_LABEL[o]}</span>
+              </label>
+            ))}
+          </fieldset>
+        )}
         {v && FIELDS.map(f => (
           <fieldset key={f} className="choice">
             <legend>{FIELD_LABEL[f]}</legend>
-            {f === 'profile' && <p className="hint">اسمك وموضعك في شجرة النسب يظهران لأقاربك الموثقين دائمًا، فالشجرة لا تنقطع.</p>}
+            {f === 'profile' && !v.presence && <p className="hint">اسمك وموضعك في شجرة النسب يظهران لأقاربك الموثقين دائمًا، فالشجرة لا تنقطع.</p>}
             {v.options.map(o => (
               <label key={o} className="choice-item">
                 <input type="radio" name={f} checked={v.audiences[f] === o} onChange={() => setPrivacy(f, o).then(n => { setV(n); setSaved(`حُفظ: ${FIELD_LABEL[f]} ${AUDIENCE_LABEL[o]}`); }, () => setSaved('تعذّر الحفظ.'))} />

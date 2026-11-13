@@ -8,6 +8,6 @@ Quick reminders:
 
 - `docs/product/DECISIONS.md` outranks everything. Add a decision entry; never edit an old one.
 - Preserve, then change: inventory first, make partial edits, back up before anything irreversible, run `cd tests && npm test` after each phase, and never report untested work as passing.
-- No fake features. Privacy is each person's choice, equal for men and women (D-046). Money goes only through the licensed family fund. Lineage disputes are shown, never resolved by the app. No personal data in AI tools; use synthetic data.
+- No fake features. Privacy is each person's choice (D-046); women are seen by their mahrams and the women of the family by default (D-101). Money goes only through the family fund's bank accounts (D-100). Lineage disputes are shown, never resolved by the app. No personal data in AI tools; use synthetic data.
 - For prototype changes, keep `prototype/project/` identical to the published Design artifact, and rebuild `prototype/viewer.html`.
 - Replies to the product owner are in Arabic unless he writes in English.

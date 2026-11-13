@@ -89,6 +89,9 @@ export function AddRelativeSheet({ node, onClose, onAdded }: { node: { id: strin
               ))}
             </fieldset>
             {!node.hasFather && !node.hasMother && <p className="hint">لإضافة إخوة {node.name} أضف أباه أو أمه أولًا.</p>}
+            {relation && ['mother', 'sister', 'daughter', 'wife', 'milk_mother'].includes(relation) && (
+              <p className="note">اطمئن: النساء في قُربى لا يراهن إلا محارمهن ونساء العائلة. لا يظهر اسمها لغيرهم، حتى تنضم وتختار بنفسها.</p>
+            )}
             {relation === 'milk_mother' && <p className="hint">قرابة الرضاع تُحسب بعد تأكيدها هي، وحتى ذلك لا تمنح أحدًا اطّلاعًا على شيء.</p>}
             <label className="field"><span>الاسم الأول</span><input value={given} onChange={e => { setGiven(e.target.value); setError(null); }} autoComplete="off" /></label>
             <label className="field"><span>العائلة (اختياري)</span><input value={family} onChange={e => setFamily(e.target.value)} autoComplete="off" /></label>

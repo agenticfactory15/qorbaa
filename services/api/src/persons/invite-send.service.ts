@@ -1,4 +1,5 @@
 import { BadRequestException, ConflictException, HttpException, HttpStatus, Inject, Injectable } from '@nestjs/common';
+import { hiddenFrom } from '../policy/presence';
 import { track } from '../analytics/analytics';
 import type { Pool } from 'pg';
 import { PG } from '../db/db';
@@ -97,6 +98,8 @@ export class InviteSendService {
         where p.component_id = (select component_id from person where id = $1) and p.id <> $1 and not ${signInSaved('p.account_id')} and p.life_status <> 'deceased'`,
       [me.personId, accountId],
     );
+    const hidden = await hiddenFrom(this.pool, kin, me.personId, r.rows.map(x => x.id)); // D-101
+    r.rows.splice(0, r.rows.length, ...r.rows.filter(x => !hidden.has(x.id)));
     const names = new Map(r.rows.map(x => [x.id, x.given]));
     const out = r.rows.map(x => {
       const f = kin.parents(x.id).find(p => kin.male(p));
