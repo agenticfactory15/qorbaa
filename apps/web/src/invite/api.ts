@@ -1,6 +1,7 @@
 // Client for the personal invitation endpoints (services/api, UX-SPEC §8.1). Same-origin; the session arrives as an httpOnly cookie.
 export type InviteState = 'open' | 'used' | 'expired' | 'locked' | 'declined';
 export interface InviteView {
+  kind?: 'personal' | 'recovery';
   state: InviteState;
   inviteeName: string;
   inviterName: string;

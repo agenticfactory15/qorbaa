@@ -38,7 +38,7 @@ describe.skipIf(!url)('personal invitation (UX-SPEC §8.1)', () => {
     const t = await newInvite();
     const r = await http().get(`/api/invites/${t}`);
     expect(r.status).toBe(200);
-    expect(r.body).toEqual({ state: 'open', inviteeName: 'فهد', inviterName: 'خالد', givenName: 'فهد', familyName: 'الاصطناعي', attemptsLeft: 3 });
+    expect(r.body).toEqual({ kind: 'personal', state: 'open', inviteeName: 'فهد', inviterName: 'خالد', givenName: 'فهد', familyName: 'الاصطناعي', attemptsLeft: 3 });
     expect(JSON.stringify(r.body)).not.toContain('عبدالله');
   });
 

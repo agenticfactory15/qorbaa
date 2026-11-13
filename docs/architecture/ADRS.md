@@ -193,6 +193,8 @@ When an ADR is accepted, record it as a decision in `docs/product/DECISIONS.md`.
 
 **Decision rule:** choose the simplest option that passes every Spike A criterion; keep the engine behind `packages/kinship` interfaces so the choice can change.
 
+**Implementation (migration 004, `packages/kinship`, `services/api/src/kinship`):** "verified relative" is the component id lookup in SQL (option a), refreshed by a recursive query in the same transaction as every relation change, with the component's graph version bumped. Titles, relation lists, degree, close relatives, mahram and the path in names are computed by the `packages/kinship` engine over the one family component, cached per component and graph version (as Spike A measured the full relation list: in process). No closure table, no Redis.
+
 ## ADR-0014 — Economical start inside the Kingdom
 **Status:** Accepted (D-041)
 
@@ -249,7 +251,9 @@ When an ADR is accepted, record it as a decision in `docs/product/DECISIONS.md`.
 - Before onboarding ends the member chooses **Google** (OpenID Connect, authorization code with PKCE, server-side; only the `sub` is stored) or **email with password** (verified by link, Argon2id, rate limits, reset by email).
 - New devices and the installed PWA sign in with that method; sessions are listed and can be ended.
 - Inside WhatsApp's in-app browser, if a provider refuses, show «افتح في المتصفح» with steps.
-- Last fallback: a verified relative issues a recovery link; the father's-name check runs again.
+- ~~Last fallback: a verified relative issues a recovery link~~ removed by D-092: until a sign-in is saved a new personal invitation reopens the same account; after that, recovery is through the member's own email or Google only.
 - Passkeys, phone OTP and WhatsApp OTP stay designed in, not enabled.
+
+**Implementation (migration `002_sign_in.sql`, `services/api/src/identity`):** a Google account or an email address never creates an account; accounts come only from the family check, so an unlinked Google account is told «غير مرتبط». Google uses scope `openid` only (just `sub`), state bound to the browser by cookie, nonce and audience checked; the ID token comes straight from Google's token endpoint over TLS (OIDC Core §3.1.3.7 (6)). Passwords: 8 to 128 characters, no composition rules, Argon2id (m = 19 MiB, t = 2, p = 1). Rate limits in PostgreSQL: 5 failed sign-ins per address and 30 per IP per 15 minutes, 3 mails per address and 10 per IP per hour. Wrong password and unknown address get the same answer; «نسيت كلمة المرور» always gets the same answer and sends only to a verified address. Mail sits behind an adapter: **until a provider is chosen nothing is sent**, the API reports `mail: false`, and the app hides «نسيت كلمة المرور» and says the confirmation link was not sent. The app shows only the methods `GET /api/auth/methods` reports as working (D-027).
 
 **Consequences:** dependencies on Google sign-in and a transactional email sender (Apple, with its yearly developer fee, is deferred by D-088); password storage and reset add attack surface (rate limits, breach-safe hashing, no password hints). Providers receive only the sign-in itself, no family data (PDPL review lists them as processors).

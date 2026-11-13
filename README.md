@@ -40,7 +40,7 @@ assets/                    screenshots, PDF walkthrough, superseded original spe
 
 ```bash
 pnpm install
-pnpm --filter @qurba/tokens build && pnpm --filter @qurba/arabic build
+pnpm --filter @qurba/tokens build && pnpm --filter @qurba/arabic build && pnpm --filter @qurba/kinship build && pnpm --filter @qurba/gedcom build
 pnpm test            # every package: tokens (incl. contrast), calendar, Arabic text, web (incl. design-system check), API
 pnpm dev:web         # member PWA on http://localhost:5173 (proxies /api to :3000)
 pnpm dev:api         # API on http://localhost:3000/healthz (needs DATABASE_URL)
@@ -56,7 +56,11 @@ pnpm --filter @qurba/api seed:demo    # an invented family; prints a personal in
 TEST_DATABASE_URL=postgres://user@localhost:5432/qurba_test pnpm --filter @qurba/api test
 ```
 
-Layout: `apps/web` (member PWA), `services/api` (NestJS), `packages/{tokens,calendar,arabic}`, `tools/` (GED check, synthetic data), `spikes/` (proof-of-concept experiments, not production code).
+`NOTES_KEY` (32 bytes, base64) encrypts private notes, fund IBANs, help requests and hidden donors, and is required in production. Web Push needs `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` and `VAPID_SUBJECT` (generate with `npx web-push generate-vapid-keys`); without them no push is sent and the app says so. `PUSH_WORKER=off` stops the in-process push worker.
+
+Sign-in settings (API environment): `APP_ORIGIN` (public address used in mailed links and the Google redirect, default `http://localhost:5173`); `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` (Google sign-in is hidden until both are set; keep them in the server's secret store, never in the repository); `MAIL_TRANSPORT=dev-console` prints mailed links to the API console in development only. No mail provider is connected yet, so in any other setup **no mail is sent** and the app says so.
+
+Layout: `apps/web` (member PWA), `services/api` (NestJS), `packages/{tokens,calendar,arabic,kinship,gedcom}`, `tools/` (GED check, synthetic data), `spikes/` (proof-of-concept experiments, not production code).
 
 ## Run the prototype tests
 
@@ -74,6 +78,6 @@ npm run test:full                 # + click every control + accessibility
 | Product decisions and spec | **v3.0**: MVP scope [MVP-V3-SCOPE.md](docs/product/MVP-V3-SCOPE.md) (D-069 to D-081), SPEC v3.0, GEDCOM import spec. |
 | Prototype | 29 screens (v27, with the invitation, visitor and growth journeys and the new privacy screen). All tests green. Every visible control works; nothing is persisted. Predates v3.0: it still shows deferred screens ([list](docs/ux/UX-SPEC.md#10-where-the-prototype-predates-the-final-decisions)). |
 | Architecture | Accepted where decided (PWA, NestJS, PostgreSQL, KSA hosting, agent-assisted ops, Google sign-in ADR-0021). Kinship computation and the larger-screen renderer wait for the [spikes](docs/architecture/VALIDATION-PLAN.md). |
-| Production code | Phase 0: workspace, design tokens, welcome screen, API health, CI with PostgreSQL. **Personal invitation steps 1–3** (welcome, father's-name check with 3 tries, verified with a session, «لست أنا») on PostgreSQL. Spike A passed (awaiting approval); Spike B emulated and the phone tree decided (D-068). |
+| Production code | **MVP v3 first version on branch `ccr-6c715840-i5ltb0`** (see `docs/HANDOFF.md` §1): invitations (personal, any node, bulk, public, recovery), «هذا أنا», sign-in (email+password, Google), profile completion, kinship engine, tree (phone focus view, drawn tree and list on larger screens), GEDCOM import with confirmations, server-side privacy policy and block, news feed with occasions, consent and comments, inbox and Web Push, relatives pages (notes, وفاء, elders, lineage card, family page), Ihsan and the licensed fund (D-089), moderation, admin console, feedback and data requests. 114 API tests on real PostgreSQL, 60 web tests, real-browser checks with axe. External services (Google, mail, push) are built behind adapters and wait for the owner's accounts. |
 
 All names, news and figures in the prototype are illustrative.

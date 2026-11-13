@@ -20,3 +20,21 @@ describe('Arabic normalisation', () => {
     expect(toAsciiDigits('٠٥٥١٢٣')).toBe('055123');
   });
 });
+
+import { toE164 } from '../src/index';
+describe('toE164 (UX-SPEC §4)', () => {
+  it('converts Saudi local numbers and Arabic digits', () => {
+    expect(toE164('٠٥٥ ١٢٣ ٤٥٦٧')).toBe('+966551234567');
+    expect(toE164('0551234567')).toBe('+966551234567');
+    expect(toE164('551234567')).toBe('+966551234567');
+    expect(toE164('00966551234567')).toBe('+966551234567');
+    expect(toE164('+966 0551234567')).toBe('+966551234567');
+  });
+  it('keeps international numbers and rejects nonsense', () => {
+    expect(toE164('+971 50 123 4567')).toBe('+971501234567');
+    expect(toE164('+20 100 123 4567')).toBe('+201001234567');
+    expect(toE164('12345')).toBeNull();
+    expect(toE164('+9665512')).toBeNull();
+    expect(toE164('abc')).toBeNull();
+  });
+});

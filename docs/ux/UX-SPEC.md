@@ -253,11 +253,11 @@ The inviter picks a person in the tree (or adds one) and taps «ادعُه». Wh
 | 1 | الترحيب بالدعوة | «أهلًا **{اسم المدعو}**. دعاك **{اسم الداعي}** إلى قُربى حرصًا منه على دوام الصلة بينكم.» Three short benefits with icons: أخبار العائلة في مكان واحد · من تصل اليوم وكيف · شجرتك من جهة أبيك وأمك. Button «لنبدأ». | Inviter's avatar if he shares his photo with verified relatives. No login yet. |
 | 2 | هذا أنت؟ | «**{الاسم}** من عائلة **{العائلة}**». One field: «اكتب اسم والدك للتحقق». Buttons «تحقّق» · «لست أنا». | Name matching is normalised (أ/ا، ة/ه، «عبد ال»). |
 | 3a | تم التحقق | «تم التحقق بنجاح. مرحبًا بك في شجرة {العائلة}.» | The inviter gets an inbox note «انضم {الاسم}». Built (steps 1–3, PR #16). |
-| 3d | احفظ دخولك | «اختر طريقة دخولك لتفتح قُربى من أي جهاز.» Two buttons: «المتابعة مع Google» · «البريد الإلكتروني وكلمة المرور» (Apple deferred, D-088) (email, password, then a verification link). Inside WhatsApp's in-app browser, if a provider refuses: «افتح في المتصفح» with the steps. | Required before onboarding ends (D-080, D-084). Signing in never changes his verification. |
+| 3d | احفظ دخولك | «اختر طريقة دخولك لتفتح قُربى من أي جهاز.» Two buttons: «المتابعة مع Google» · «البريد الإلكتروني وكلمة المرور» (Apple deferred, D-088) (email, password, then a verification link). Inside WhatsApp's in-app browser, if a provider refuses: «افتح في المتصفح» with the steps. | Required before onboarding ends (D-080, D-084). Signing in never changes his verification. Built: step 3d, `/sign-in` (with «نسيت كلمة المرور» when mail works), `/reset/…`, `/verify-email/…`, `/account` (methods, link Google, «خروج من هذا الجهاز»). |
 | 3b | لم يتطابق | «الاسم لا يطابق ما في الشجرة.» Retry (up to 3), then «اطلب من {الداعي} مراجعة بياناتك» (WhatsApp link). | Never reveals the stored father's name. |
 | 3c | لست أنا | «شكرًا، أبلغنا {الداعي} بلطف.» Offers the public journey (8.2). | Stores nothing about him. |
-| 4 | أكمل بياناتك | One question per card, each with «تخطَّ»: سنة ميلادك (هـ أو م) · مدينتك · رقم جوالك · «لتزداد صلتك بأخوالك وأنسابك»: والدتك وزوجتك (separate name fields; if the mother is deceased: «أضف أحد أخوالك أو ابدأ شجرة أخوالك») · إخوتك من الرضاع · التنبيهات على الآيفون. Each card shows its audience and lets him change it. | Defaults per D-046 and D-059. Wording per D-064: never «أعطنا بيانات زوجتك». |
-| 5 | الخطوة الأولى (then the tree opens on his position with «الطريق إليه» to the inviter) | **Private completion indicator** («اكتمال ملفك ٪»، «لا يراه غيرك»): his own data, then invitations of the 1st, 2nd and 3rd degree (counted when they join). Unregistered close relatives with «ادعُه». Then: «نقترح عليك تصفح الشجرة كاملة: أضف من تراه مفقوداً، وغيّر حالة من تعرف وفاته، وادعُ من لم يسجّل». | D-063, D-064. The start of the growth loop (8.3). |
+| 4 | أكمل بياناتك | One question per card, each with «تخطَّ»: سنة ميلادك (هـ أو م) · مدينتك · رقم جوالك · «لتزداد صلتك بأخوالك وأنسابك»: والدتك وزوجتك (separate name fields; if the mother is deceased: «أضف أحد أخوالك أو ابدأ شجرة أخوالك») · إخوتك من الرضاع · التنبيهات على الآيفون. Each card shows its audience and lets him change it. | Defaults per D-046 and D-059. Wording per D-064: never «أعطنا بيانات زوجتك». Built at `/profile/complete` (migration 003): birth year, city, phone, mother (and a maternal uncle if she is deceased), spouse, milk mother (unconfirmed until she confirms). The iPhone notifications card waits for Web Push. |
+| 5 | الخطوة الأولى (then the tree opens on his position with «الطريق إليه» to the inviter) | **Private completion indicator** («اكتمال ملفك ٪»، «لا يراه غيرك»): his own data, then invitations of the 1st, 2nd and 3rd degree (counted when they join). Unregistered close relatives with «ادعُه». Then: «نقترح عليك تصفح الشجرة كاملة: أضف من تراه مفقوداً، وغيّر حالة من تعرف وفاته، وادعُ من لم يسجّل». | D-063, D-064. The start of the growth loop (8.3). «تصفّح الشجرة» opens the built focus view (`/tree`). Built: the indicator counts his own data (birth, city, phone, mother); invitations of the 1st–3rd degree are added with the kinship engine. Spouse and milk kin are not counted (not everyone has them; no blame). |
 
 ### 8.2 Public invitation: a friend or visitor (FR-006)
 
@@ -268,7 +268,7 @@ The inviter picks a person in the tree (or adds one) and taps «ادعُه». Wh
 | 3 | **Match found:** «وجدنا مكانًا محتملًا لك. سنسأل بعض أقاربك إن كانوا يعرفونك.» Qurba sends up to **ten** verified relatives closest to that position an inbox request: «هل تعرف **محمد بن عبدالله بن سعد**؟ يقول إنه ابن عبدالله.» with «نعم، أعرفه» · «لا أعرفه» · «ليس هو». **Two "نعم" verify him.** One «ليس هو» pauses the claim for the super admin. He sees only progress («أكّد ١ من ٢»), never who was asked. |
 | 4 | **No match, or not yet verified:** «ابدأ شجرتك الآن.» He builds his own tree, and can import a GEDCOM file into it (§8.4). Linking it to another family's tree later is **deferred** (FR-015, D-071); a claim on an existing record is «هذا أنا» (FR-008). |
 
-While waiting, he can already use his own tree and invite his own relatives. Nothing from the matched family's private data is shown until he is verified.
+Built at `/join` (gap: while waiting he has no tree of his own yet; he sees the status and saves his sign-in). While waiting, he can already use his own tree and invite his own relatives. Nothing from the matched family's private data is shown until he is verified.
 
 ### 8.3 Growing the tree: guidance (FR-009)
 
@@ -316,6 +316,8 @@ The rules are in [GEDCOM-IMPORT.md](../product/GEDCOM-IMPORT.md). Entry: the tre
 | 5 | «استورد» with the totals repeated. On failure: «لم يُستورد شيء، والشجرة كما كانت.» |
 | 6 | Result: added, waiting for confirmation, skipped. «تراجع عن هذا الاستيراد» with what it will undo. |
 
+Built at `/import` (entry: the tree's «⋯»), with `/confirmations` for the relatives who confirm (FR-026).
+
 ## 9. Privacy settings (D-046, D-047)
 
 One screen, «خصوصيتي», the same for men and women:
@@ -329,7 +331,7 @@ One screen, «خصوصيتي», the same for men and women:
 | مدينتي | the same options | جميع أقاربي الموثقين (D-059) |
 | المحظورون | list with «إلغاء الحظر» | — |
 
-Not in MVP v3 on this screen: simple mode, elder account, weekly reminder, quiet hours, «view as» preview (deferred). A row «طلب يتعلق ببياناتي» opens the data-rights request (FR-075).
+Built at `/privacy` (with the policy in `services/api/src/policy`). Not in MVP v3 on this screen: simple mode, elder account, weekly reminder, quiet hours, «view as» preview (deferred). A row «طلب يتعلق ببياناتي» opens the data-rights request (FR-075).
 
 A note under the first setting: «اسمك وموضعك في شجرة النسب يظهران لأقاربك الموثقين دائمًا، فالشجرة لا تنقطع.» Each option shows a live count («يراه الآن ٢٣٤ قريبًا»). «حظر» lives on every person page under «⋯»: «لن يُبلَّغ، ولن يرى ملفك أو أخبارك، وتبقى صلة النسب في الشجرة كما هي.»
 

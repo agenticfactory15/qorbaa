@@ -1,0 +1,91 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { createPerson } from '../src/persons/persons';
+import { resetDb, startApp, testUrl, verified, type Ctx } from './helpers';
+
+// Tree focus view and search (FR-012, D-068, D-046, NFR-020). Demo family: إبراهيم → سعد (†), عبدالله; سعد → خالد → سلمان;
+// عبدالله → فهد, نورة.
+describe.skipIf(!testUrl)('tree focus view (FR-012)', () => {
+  const ctx = {} as Ctx;
+  beforeAll(async () => { Object.assign(ctx, await startApp()); });
+  afterAll(async () => { await ctx.app?.close(); });
+  beforeEach(async () => { ctx.demo = await resetDb(ctx.pool); });
+  const P = () => ctx.demo.persons;
+  const http = () => ctx.http();
+
+  it('needs a session', async () => {
+    expect((await http().get('/api/tree/focus/me')).status).toBe(401);
+  });
+
+  it('shows the viewer: nasab, grandfather, the father among his brothers, siblings and titles', async () => {
+    const c = await verified(ctx, 'fahd');
+    const r = await http().get('/api/tree/focus/me').set('cookie', c);
+    expect(r.status).toBe(200);
+    const v = r.body;
+    expect(v.me).toBe(P().fahd);
+    expect(v.person).toMatchObject({ id: P().fahd, name: 'فهد', title: 'أنت', registered: true, family: 'الاصطناعي', counts: { sons: 0, daughters: 0, descendants: 0 } });
+    expect(v.person.nasab.map((n: { name: string }) => n.name)).toEqual(['فهد', 'عبدالله', 'إبراهيم']);
+    expect(v.grandfather).toMatchObject({ name: 'إبراهيم', title: 'جدك لأبيك', alive: false });
+    expect(v.fatherId).toBe(P().abdullah);
+    expect(v.fatherGeneration.map((n: { name: string; title: string }) => [n.name, n.title])).toEqual([['سعد', 'عمك'], ['عبدالله', 'أبوك']]);
+    expect(v.siblings.map((n: { name: string; title: string }) => [n.name, n.title])).toEqual([['فهد', 'أنت'], ['نورة', 'أختك']]);
+    expect(JSON.stringify(v)).not.toMatch(/phone|city|\+966/); // lineage data only
+  });
+
+  it('focus on a cousin: the path in names and his children', async () => {
+    const c = await verified(ctx, 'fahd');
+    const v = (await http().get(`/api/tree/focus/${P().khalid}`).set('cookie', c)).body;
+    expect(v.person.title).toBe('ابن عمك');
+    expect(v.person.path.map((s: { name: string; title: string }) => `${s.title} ${s.name}`)).toEqual(['أبوك عبدالله', 'جدك لأبيك إبراهيم', 'عمك سعد', 'ابن عمك خالد']);
+    expect(v.children.map((n: { name: string }) => n.name)).toEqual(['سلمان']);
+    expect(v.person.counts).toEqual({ sons: 1, daughters: 0, descendants: 1 });
+  });
+
+  it('shows his mother and wife added during profile completion, with their families', async () => {
+    const c = await verified(ctx, 'fahd');
+    await http().post('/api/profile/kin').set('cookie', c).send({ kind: 'mother', name: { given: 'هيا', family: 'المثالي' }, alive: true });
+    await http().post('/api/profile/kin').set('cookie', c).send({ kind: 'spouse', name: { given: 'ريم', family: 'النموذجي' } });
+    const v = (await http().get('/api/tree/focus/me').set('cookie', c)).body;
+    expect(v.person.mother).toMatchObject({ name: 'هيا', title: 'أمك', family: 'المثالي' });
+    expect(v.person.spouses).toMatchObject([{ name: 'ريم', title: 'زوجتك', family: 'النموذجي' }]);
+  });
+
+  it('a person outside his verified family is not found, and nothing reveals that he exists', async () => {
+    const c = await verified(ctx, 'fahd');
+    const stranger = await createPerson(ctx.pool, { name: { given: 'غريب' }, gender: 'm', life: 'alive', createdBy: null });
+    const r = await http().get(`/api/tree/focus/${stranger.personId}`).set('cookie', c);
+    expect(r.status).toBe(404);
+    expect((await http().get(`/api/tree/focus/00000000-0000-0000-0000-000000000000`).set('cookie', c)).status).toBe(404);
+    expect((await http().get(`/api/tree/focus/x' or 1=1`).set('cookie', c)).status).toBe(404);
+    expect((await http().get('/api/tree/search?q=غريب').set('cookie', c)).body).toEqual([]);
+  });
+
+  it('search: normalised names, «فلان بن فلان», closest first, with nasab and title', async () => {
+    const c = await verified(ctx, 'fahd');
+    const hits = (await http().get(`/api/tree/search?q=${encodeURIComponent('خالد')}`).set('cookie', c)).body;
+    expect(hits).toMatchObject([{ name: 'خالد', title: 'ابن عمك', nasab: 'خالد بن سعد بن إبراهيم', family: 'الاصطناعي', degree: 4 }]);
+    const ab = (await http().get(`/api/tree/search?q=${encodeURIComponent('عبد اللّه')}`).set('cookie', c)).body;
+    expect(ab.map((h: { name: string }) => h.name)).toEqual(['عبدالله']);
+    const nar = (await http().get(`/api/tree/search?q=${encodeURIComponent('سلمان بن خالد')}`).set('cookie', c)).body;
+    expect(nar.map((h: { name: string }) => h.name)).toEqual(['سلمان']);
+    expect((await http().get(`/api/tree/search?q=${encodeURIComponent('سلمان بن فهد')}`).set('cookie', c)).body).toEqual([]);
+    expect((await http().get(`/api/tree/search?q=${encodeURIComponent('%')}`).set('cookie', c)).body).toEqual([]);
+  });
+});
+
+describe.skipIf(!testUrl)('branch window for larger screens (FR-012)', () => {
+  const ctx = {} as Ctx;
+  beforeAll(async () => { Object.assign(ctx, await startApp()); });
+  afterAll(async () => { await ctx.app?.close(); });
+  beforeEach(async () => { ctx.demo = await resetDb(ctx.pool); });
+
+  it('from the ancestor four fathers up, descendants through sons, generations in order; strangers 404', async () => {
+    const c = await verified(ctx, 'fahd');
+    const r = (await ctx.http().get('/api/tree/branch/me').set('cookie', c)).body;
+    expect(r.top).toBe(ctx.demo.persons.founder);
+    expect(r.nodes.map((n: { name: string; depth: number }) => `${n.depth}:${n.name}`)).toEqual(['0:إبراهيم', '1:سعد', '1:عبدالله', '2:خالد', '2:فهد', '2:نورة', '3:سلمان']);
+    expect(r.nodes.find((n: { name: string }) => n.name === 'سلمان').parent).toBe(ctx.demo.persons.khalid);
+    expect(JSON.stringify(r)).not.toMatch(/phone|city/);
+    const stranger = await createPerson(ctx.pool, { name: { given: 'غريب' }, gender: 'm', life: 'alive', createdBy: null });
+    expect((await ctx.http().get(`/api/tree/branch/${stranger.personId}`).set('cookie', c)).status).toBe(404);
+  });
+});

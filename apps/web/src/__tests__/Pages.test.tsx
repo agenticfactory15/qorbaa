@@ -1,0 +1,52 @@
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { Root } from '../Root';
+
+// Relationship memory, وفاء, elders, lineage card, family page. The API tests cover permissions for real.
+const reply = (body: unknown, status = 200) => Promise.resolve(new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } }));
+const ID = '22222222-2222-2222-2222-222222222222';
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+
+describe('relatives pages', () => {
+  it('notes say clearly that nobody else reads them; sensitive is a choice', async () => {
+    const fetch = vi.fn((url: string, init?: RequestInit) => init?.method === 'POST' ? reply({ id: 'n' }) : reply([]));
+    vi.stubGlobal('fetch', fetch);
+    render(<Root path={`/notes/${ID}`} search="" />);
+    expect(await screen.findByText('لا يراها أحد غيرك، ولا تُشارك ولا يُبحث فيها، حتى مشرفو قُربى.')).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('ملاحظة جديدة'), { target: { value: 'اسأله عن صحته' } });
+    fireEvent.click(screen.getByLabelText(/حسّاسة/));
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'احفظ' })); });
+    const post = fetch.mock.calls.find(c => (c[1] as RequestInit | undefined)?.method === 'POST')! as unknown[];
+    expect(JSON.parse(String((post[1] as RequestInit).body))).toEqual({ text: 'اسأله عن صحته', sensitive: true });
+  });
+
+  it('وفاء: memories with their authors, and an objection needs a reason', async () => {
+    vi.stubGlobal('fetch', vi.fn(() => reply({ personId: ID, name: 'سعد', nasab: 'سعد بن إبراهيم', title: 'عمك', gender: 'm', birth: null, death: { calendar: 'hijri_umq', year: 1440 },
+      memories: [{ id: 'm1', body: 'كان كريمًا', state: 'published', author: 'فهد', authorTitle: 'أخوك', mine: false, createdAt: '' }] })));
+    render(<Root path={`/wafa/${ID}`} search="" />);
+    expect(await screen.findByRole('heading', { name: 'سعد، رحمه الله' })).toBeTruthy();
+    expect(screen.getByText('توفي ١٤٤٠هـ')).toBeTruthy();
+    expect(screen.getByText('فهد · أخوك')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'اعتراض أو تصحيح' }));
+    expect(screen.getByRole('button', { name: 'اكتب السبب أولًا' }).hasAttribute('disabled')).toBe(true);
+  });
+
+  it('lineage card: share and copy only when every link is confirmed', async () => {
+    vi.stubGlobal('fetch', vi.fn(() => reply({ personId: ID, names: ['سلمان', 'خالد'], family: 'الاصطناعي', tribe: null, text: 'سلمان بن خالد آل الاصطناعي', shareable: false, blockedReason: 'في نسب خالد رابط لم يُؤكَّد بعد' })));
+    render(<Root path={`/card/${ID}`} search="" />);
+    expect(await screen.findByText('سلمان بن خالد آل الاصطناعي')).toBeTruthy();
+    expect(screen.queryByRole('link', { name: 'شارك عبر واتساب' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'انسخ' })).toBeNull();
+    expect(screen.getByRole('alert').textContent).toBe('لا يمكن نسخها أو مشاركتها الآن: في نسب خالد رابط لم يُؤكَّد بعد.');
+  });
+
+  it('family page: computed statistics and an edit that needs a reason', async () => {
+    vi.stubGlobal('fetch', vi.fn(() => reply({ id: ID, kind: 'family', name: 'الاصطناعي', generations: 4, founder: { personId: 'x', name: 'إبراهيم' },
+      stats: { total: 7, alive: 5, deceased: 2, men: 6, women: 1, registered: 2, cities: [] }, about: null, parent: null, subgroups: [] })));
+    render(<Root path={`/family/${ID}`} search="" />);
+    expect(await screen.findByRole('heading', { name: 'عائلة الاصطناعي' })).toBeTruthy();
+    expect(screen.getByText('الأرقام تُحسب من الشجرة، ولا تُكتب يدويًا.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'عدّل النبذة' }));
+    expect(screen.getByRole('button', { name: 'اكتب سبب التعديل أولًا' }).hasAttribute('disabled')).toBe(true);
+  });
+});

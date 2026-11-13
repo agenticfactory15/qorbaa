@@ -1,0 +1,253 @@
+import { createHash } from 'node:crypto';
+import type { Pool, PoolClient } from 'pg';
+import { ISSUE_TEXT, readGedcom, type Analysis } from '@qurba/gedcom';
+import { InvitesService } from '../invites/invites.service';
+import { appOrigin } from '../identity/mail';
+import { inviteText } from '../persons/invite-send.service';
+import { undoBatch, writeTree } from './write';
+
+// Founding import (FR-016, GEDCOM-IMPORT.md §1, SOLUTION-ARCHITECTURE.md §5.10, D-090): the operator imports a family's
+// whole tree from a GEDCOM file as a NEW tree with no anchor. Run on the server only (`founding-cli`), with the owner's
+// approval. The same file is checked, then trial-imported (written and rolled back) with a reconciliation report, and
+// committed only when the report matches the file 100 %. Rollback deletes by batch while nobody has claimed a person.
+
+const OPERATOR = 'founding.operator_account';
+
+export interface FoundingReport {
+  file: { name: string | null; sha256: string; version: string | null; encoding: string; needsConfirmation: boolean; sample: string[] };
+  counts: Analysis['counts'];
+  issues: { code: string; text: string; count: number; examples: string[] }[];
+  blocking: boolean;
+  inFileDuplicates: number;
+  notImported: Record<string, number>;
+  /** Present after a trial or a commit. */
+  reconciliation: Reconciliation | null;
+  batchId: string | null;
+  state: 'checked' | 'trial' | 'committed' | 'refused';
+  refused: string | null;
+  ms: number;
+  /** Seconds per step (read, write and family ids, reconcile). */
+  phases: Record<string, number>;
+}
+
+export interface Reconciliation {
+  expected: { persons: number; names: number; parentLinks: number; spouseLinks: number; divorces: number; skipped: number; linksToSkipped: number };
+  written: { persons: number; names: number; parentLinks: number; spouseLinks: number; divorces: number };
+  mismatches: string[];
+  /** Separate family trees (components) in the file: usually 1; more means unconnected people or branches. */
+  trees: number;
+  ok: boolean;
+}
+
+function summarise(a: ReturnType<typeof readGedcom>, sha: string, fileName: string | null): FoundingReport {
+  const by = new Map<string, { count: number; examples: string[] }>();
+  for (const i of a.issues) {
+    const e = by.get(i.code) ?? { count: 0, examples: [] };
+    e.count++;
+    if (e.examples.length < 5 && i.xref) e.examples.push(i.xref);
+    by.set(i.code, e);
+  }
+  return {
+    file: { name: fileName, sha256: sha, version: a.version, encoding: a.encoding, needsConfirmation: a.needsConfirmation, sample: a.sample },
+    counts: a.counts,
+    issues: [...by].map(([code, e]) => ({ code, text: ISSUE_TEXT[code] ?? code, ...e })),
+    blocking: a.blocking,
+    inFileDuplicates: a.duplicates.length,
+    notImported: a.notImported,
+    reconciliation: null, batchId: null, state: 'checked', refused: null, ms: 0, phases: {},
+  };
+}
+
+/** Step 1: read and analyse the file. Nothing touches the database. */
+export function foundingCheck(bytes: Uint8Array, fileName: string | null): FoundingReport {
+  const t0 = Date.now();
+  const a = readGedcom(bytes);
+  const r = summarise(a, createHash('sha256').update(bytes).digest('hex'), fileName);
+  r.ms = Date.now() - t0;
+  return r;
+}
+
+/** The account that owns founding batches and issues founding invitations: one per server, with no person. */
+async function operatorAccount(c: PoolClient): Promise<string> {
+  const r = await c.query<{ ref: string }>(`select object_ref as ref from audit_log where action = $1 order by id limit 1`, [OPERATOR]);
+  const id = r.rows[0]?.ref.replace('account:', '');
+  if (id && (await c.query('select 1 from account where id = $1', [id])).rowCount) return id;
+  const acc = (await c.query<{ id: string }>('insert into account default values returning id')).rows[0]!.id;
+  await c.query('insert into audit_log (actor_account_id, action, object_ref) values (null, $1, $2)', [OPERATOR, `account:${acc}`]);
+  return acc;
+}
+
+/** Compares what was written for the batch with the file, link by link and name by name. */
+async function reconcile(c: PoolClient, batchId: string, a: Analysis, ok: Set<string>): Promise<Reconciliation> {
+  const byX = new Map(a.individuals.map(i => [i.xref, i]));
+  const expParents = new Set(a.parentLinks.filter(l => ok.has(l.parent) && ok.has(l.child)).map(l => `${l.parent}>${l.child}`));
+  const expSpouses = new Map<string, boolean>();
+  for (const s of a.spouseLinks) if (ok.has(s.husb) && ok.has(s.wife)) expSpouses.set(`${s.husb}=${s.wife}`, (expSpouses.get(`${s.husb}=${s.wife}`) ?? false) || s.divorced);
+  const linksToSkipped = a.parentLinks.filter(l => !ok.has(l.parent) || !ok.has(l.child)).length + a.spouseLinks.filter(s => !ok.has(s.husb) || !ok.has(s.wife)).length;
+
+  const people = (await c.query<{ x: string; given: string; family: string | null; gender: string }>(
+    `select pr.legacy_id as x, pn.given, pn.family, p.gender from person_record pr join person p on p.id = pr.person_id
+       left join person_name pn on pn.person_id = p.id where pr.import_batch_id = $1`, [batchId])).rows;
+  const rels = (await c.query<{ type: string; f: string; t: string; div: boolean }>(
+    `select r.type, fr.legacy_id as f, tr.legacy_id as t,
+            exists (select 1 from marriage_event m where m.relation_id = r.id and m.end_reason = 'divorce') as div
+       from relation r join person_record fr on fr.id = r.from_record join person_record tr on tr.id = r.to_record
+      where fr.import_batch_id = $1 and tr.import_batch_id = $1`, [batchId])).rows;
+  const trees = (await c.query<{ n: number }>(
+    `select count(distinct p.component_id)::int as n from person_record pr join person p on p.id = pr.person_id where pr.import_batch_id = $1`, [batchId])).rows[0]!.n;
+
+  const mismatches: string[] = [];
+  const seen = new Set<string>();
+  let names = 0;
+  for (const p of people) {
+    seen.add(p.x);
+    const i = byX.get(p.x);
+    if (!i || !ok.has(p.x)) { mismatches.push(`${p.x}: written but not expected`); continue; }
+    if (p.given !== null) names++;
+    if (p.given !== i.given || (p.family ?? null) !== (i.surname ?? null)) mismatches.push(`${p.x}: name differs`);
+    if (p.gender !== i.sex) mismatches.push(`${p.x}: sex differs`);
+  }
+  for (const x of ok) if (!seen.has(x)) mismatches.push(`${x}: not written`);
+  const gotParents = new Set<string>(), gotSpouses = new Map<string, boolean>();
+  for (const r of rels) {
+    if (r.type === 'PARENT_OF') gotParents.add(`${r.f}>${r.t}`);
+    else if (r.type === 'SPOUSE_OF') gotSpouses.set(`${r.f}=${r.t}`, (gotSpouses.get(`${r.f}=${r.t}`) ?? false) || r.div);
+  }
+  for (const k of expParents) if (!gotParents.has(k)) mismatches.push(`parent link ${k}: not written`);
+  for (const k of gotParents) if (!expParents.has(k)) mismatches.push(`parent link ${k}: not expected`);
+  for (const [k, d] of expSpouses) if (!gotSpouses.has(k)) mismatches.push(`marriage ${k}: not written`); else if (gotSpouses.get(k) !== d) mismatches.push(`marriage ${k}: divorce differs`);
+  for (const k of gotSpouses.keys()) if (!expSpouses.has(k)) mismatches.push(`marriage ${k}: not expected`);
+  const parentRows = rels.filter(r => r.type === 'PARENT_OF').length;
+  const spouseRows = rels.filter(r => r.type === 'SPOUSE_OF').length;
+  // Duplicate links in the file (the same pair twice) are written once each; count rows as well as pairs.
+  const expParentRows = a.parentLinks.filter(l => ok.has(l.parent) && ok.has(l.child)).length;
+  const expSpouseRows = a.spouseLinks.filter(s => ok.has(s.husb) && ok.has(s.wife)).length;
+  if (parentRows !== expParentRows) mismatches.push(`parent links: ${parentRows} written, ${expParentRows} in the file`);
+  if (spouseRows !== expSpouseRows) mismatches.push(`marriages: ${spouseRows} written, ${expSpouseRows} in the file`);
+  return {
+    expected: { persons: ok.size, names: ok.size, parentLinks: expParentRows, spouseLinks: expSpouseRows, divorces: [...expSpouses.values()].filter(Boolean).length, skipped: a.individuals.length - ok.size, linksToSkipped },
+    written: { persons: people.length, names, parentLinks: parentRows, spouseLinks: spouseRows, divorces: [...gotSpouses.values()].filter(Boolean).length },
+    mismatches: mismatches.slice(0, 200), trees, ok: mismatches.length === 0,
+  };
+}
+
+/**
+ * Step 2 (`trial`) and step 3 (`commit`): writes the whole file in ONE transaction as ONE change set, reconciles it with the
+ * file, then rolls back (trial, or any mismatch) or commits. A trial leaves nothing behind.
+ */
+export async function foundingImport(pool: Pool, bytes: Uint8Array, o: { fileName: string | null; mode: 'trial' | 'commit'; encodingConfirmed: boolean; now?: Date }): Promise<FoundingReport> {
+  const t0 = Date.now();
+  const a = readGedcom(bytes, o.now);
+  const sha = createHash('sha256').update(bytes).digest('hex');
+  const report = summarise(a, sha, o.fileName);
+  const refuse = (why: string) => { report.state = 'refused'; report.refused = why; report.ms = Date.now() - t0; return report; };
+  if (a.blocking) return refuse('blocking_issues');
+  if (a.needsConfirmation && !o.encodingConfirmed) return refuse('encoding_unconfirmed');
+  const c = await pool.connect();
+  try {
+    await c.query('begin');
+    // One founding import at a time on the server; the same file is never committed twice.
+    await c.query(`select pg_advisory_xact_lock(hashtext('founding_import'))`);
+    const twice = await c.query<{ id: string }>(`select id from import_batch where kind = 'founding' and file_sha256 = $1 and state = 'committed'`, [sha]);
+    if (twice.rowCount) { await c.query('rollback'); report.batchId = twice.rows[0]!.id; return refuse('already_imported'); }
+    const operator = await operatorAccount(c);
+    const batchId = (await c.query<{ id: string }>(
+      `insert into import_batch (kind, uploaded_by, component_id, file_sha256, file_name, gedcom_version, encoding, encoding_confirmed, counts_json)
+       values ('founding', $1, null, $2, $3, $4, $5, $6, $7) returning id`,
+      [operator, sha, o.fileName?.slice(0, 120) ?? null, a.version, a.encoding, a.needsConfirmation && o.encodingConfirmed, JSON.stringify(a.counts)])).rows[0]!.id;
+    const cs = (await c.query<{ id: string }>(
+      `insert into change_set (author_account_id, kind, payload_json, reason) values ($1, 'founding_import', $2, 'الاستيراد التأسيسي لشجرة العائلة') returning id`,
+      [operator, JSON.stringify({ batch: batchId, file: o.fileName })])).rows[0]!.id;
+    report.phases.read = (Date.now() - t0) / 1000;
+    let t = Date.now();
+    const w = await writeTree(c, a, { batchId, accountId: operator, changeSet: cs, component: null, now: o.now ?? new Date() });
+    report.phases.write = (Date.now() - t) / 1000;
+    t = Date.now();
+    // Fresh statistics for the rows this transaction wrote, so the reconciliation queries are planned for their real size.
+    await c.query('analyze person, person_record, person_name, relation, marriage_event');
+    const rec = await reconcile(c, batchId, a, w.ok);
+    report.phases.reconcile = (Date.now() - t) / 1000;
+    report.reconciliation = rec;
+    report.batchId = batchId;
+    if (o.mode === 'trial' || !rec.ok) {
+      await c.query('rollback');
+      report.state = rec.ok ? 'trial' : 'refused';
+      report.refused = rec.ok ? null : 'reconciliation_failed';
+      if (o.mode === 'trial') report.batchId = null;
+    } else {
+      await c.query(
+        `update import_batch set state = 'committed', committed_at = now(), change_set_id = $2, counts_json = $3 where id = $1`,
+        [batchId, cs, JSON.stringify({ ...a.counts, writtenPersons: w.persons, writtenRelations: w.parentRows + w.spouseRows, skipped: w.skipped, trees: rec.trees })]);
+      await c.query('insert into audit_log (actor_account_id, action, object_ref, detail) values ($1, $2, $3, $4)',
+        [operator, 'founding.import', `import_batch:${batchId}`, JSON.stringify({ sha256: sha, persons: w.persons, relations: w.parentRows + w.spouseRows })]);
+      await c.query('commit');
+      report.state = 'committed';
+    }
+  } catch (e) {
+    await c.query('rollback').catch(() => undefined);
+    throw e;
+  } finally {
+    c.release();
+  }
+  report.ms = Date.now() - t0;
+  return report;
+}
+
+async function foundingBatch(c: Pool | PoolClient, batchId: string, lock = false) {
+  if (!/^[0-9a-f-]{36}$/.test(batchId)) throw new Error('not_found');
+  const b = (await c.query<{ id: string; uploaded_by: string; state: string; change_set_id: string | null }>(
+    `select id, uploaded_by, state, change_set_id from import_batch where id = $1 and kind = 'founding' ${lock ? 'for update' : ''}`, [batchId])).rows[0];
+  if (!b) throw new Error('not_found');
+  return b;
+}
+
+/** Undo a founding import as a whole. Refused once anyone has claimed a person in it (then fix it inside the app). */
+export async function foundingRollback(pool: Pool, batchId: string, confirm: boolean): Promise<{ state: string }> {
+  const c = await pool.connect();
+  try {
+    await c.query('begin');
+    const b = await foundingBatch(c, batchId, true);
+    if (b.state !== 'committed') throw new Error('not_committed');
+    await undoBatch(c, { id: b.id, changeSet: b.change_set_id! }, b.uploaded_by, confirm);
+    await c.query('insert into audit_log (actor_account_id, action, object_ref) values ($1, $2, $3)', [b.uploaded_by, 'founding.rollback', `import_batch:${b.id}`]);
+    await c.query('commit');
+    return { state: 'rolled_back' };
+  } catch (e) {
+    await c.query('rollback').catch(() => undefined);
+    throw e;
+  } finally {
+    c.release();
+  }
+}
+
+/**
+ * The first personal invitation into a founded tree, for the person (by the file's xref) who will sign in first, usually
+ * the family's founder or the owner. It is an ordinary personal invitation (father's name to open, single use, expires);
+ * later members are invited by relatives inside the app.
+ */
+export async function foundingInvite(pool: Pool, batchId: string, xref: string): Promise<{ personId: string; name: string; link: string; text: string }> {
+  const b = await foundingBatch(pool, batchId);
+  if (b.state !== 'committed') throw new Error('not_committed');
+  const p = (await pool.query<{ person_id: string; given: string; account_id: string | null; life_status: string }>(
+    `select p.id as person_id, pn.given, p.account_id, p.life_status from person_record pr join person p on p.id = pr.person_id
+       join person_name pn on pn.person_id = p.id where pr.import_batch_id = $1 and pr.legacy_id = $2`, [batchId, xref])).rows[0];
+  if (!p) throw new Error('person_not_found');
+  if (p.account_id) throw new Error('already_member');
+  if (p.life_status === 'deceased') throw new Error('deceased');
+  const father = await pool.query(
+    `select 1 from relation r join person_record c on c.id = r.to_record join person_record f on f.id = r.from_record join person fp on fp.id = f.person_id
+      where r.type = 'PARENT_OF' and c.person_id = $1 and fp.gender = 'm' and r.status = 'confirmed'`, [p.person_id]);
+  if (!father.rowCount) throw new Error('no_father'); // the invitation is opened with the father's name
+  const token = await new InvitesService(pool).createPersonal(b.uploaded_by, p.person_id, p.given);
+  await pool.query('insert into audit_log (actor_account_id, action, object_ref) values ($1, $2, $3)', [b.uploaded_by, 'founding.invite', `person:${p.person_id}`]);
+  const link = `${appOrigin()}/i/${token}`;
+  return { personId: p.person_id, name: p.given, link, text: inviteText(p.given, 'إدارة قُربى', link) };
+}
+
+export async function foundingList(pool: Pool) {
+  const r = await pool.query<{ id: string; state: string; file_name: string | null; created_at: Date; counts_json: Record<string, unknown>; members: number }>(
+    `select b.id, b.state, b.file_name, b.created_at, b.counts_json,
+            (select count(*)::int from person_record pr join person p on p.id = pr.person_id where pr.import_batch_id = b.id and p.account_id is not null) as members
+       from import_batch b where b.kind = 'founding' order by b.created_at`);
+  return r.rows.map(x => ({ id: x.id, state: x.state, file: x.file_name, at: x.created_at.toISOString(), persons: Number(x.counts_json.writtenPersons ?? 0), relations: Number(x.counts_json.writtenRelations ?? 0), trees: Number(x.counts_json.trees ?? 0), members: x.members }));
+}

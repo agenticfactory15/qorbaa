@@ -3,14 +3,19 @@ import type { Pool, PoolClient } from 'pg';
 import { sameName } from '@qurba/arabic';
 import { PG, tx } from '../db/db';
 import { hashToken, looksLikeToken, newToken } from './tokens';
+import { signInSaved } from '../persons/persons';
 
 export const MAX_ATTEMPTS = 3;
 export const INVITE_DAYS = 14;
+export const INVITES_PER_DAY = 50; // FR-094
+export const BULK_MAX = 20;
 
 export type InviteState = 'open' | 'used' | 'expired' | 'locked' | 'declined';
+export type InviteKind = 'personal' | 'recovery';
 
 /** What the invitee may see before he is verified. Never the stored father's name (UX-SPEC §8.1, 3b). */
 export interface InviteView {
+  kind: InviteKind;
   state: InviteState;
   inviteeName: string;
   inviterName: string;
@@ -21,8 +26,10 @@ export interface InviteView {
 
 interface InviteRow {
   id: string;
+  kind: InviteKind;
   person_id: string;
   person_account: string | null;
+  person_saved: boolean;
   inviter_account_id: string;
   invitee_display_name: string;
   expires_at: Date;
@@ -39,11 +46,17 @@ export type VerifyResult =
 export class InvitesService {
   constructor(@Inject(PG) private readonly pool: Pool) {}
 
-  /** Creates a personal invitation for a person in the tree; returns the raw token once (only its hash is stored). */
+  /**
+   * Creates a personal invitation for a person in the tree; returns the raw token once (only its hash is stored).
+   * An older open link for the same person from the same inviter is closed, so "resend" gives a fresh single-use link.
+   */
   async createPersonal(inviterAccountId: string, personId: string, inviteeDisplayName: string): Promise<string> {
     const token = newToken();
     const rec = await this.pool.query<{ id: string }>('select id from person_record where person_id = $1 order by created_at limit 1', [personId]);
     if (!rec.rows[0]) throw new Error('person has no record');
+    await this.pool.query(
+      `update invite set expires_at = now() where kind = 'personal' and inviter_account_id = $1 and used_at is null and declined_at is null and expires_at > now()
+          and person_record_id in (select id from person_record where person_id = $2)`, [inviterAccountId, personId]);
     await this.pool.query(
       `insert into invite (kind, person_record_id, inviter_account_id, invitee_display_name, token_hash, expires_at)
        values ('personal', $1, $2, $3, $4, now() + make_interval(days => $5))`,
@@ -55,17 +68,19 @@ export class InvitesService {
   private async load(c: Pool | PoolClient, token: string, lock = false): Promise<InviteRow | null> {
     if (!looksLikeToken(token)) return null;
     const r = await c.query<InviteRow>(
-      `select i.id, pr.person_id, p.account_id as person_account, i.inviter_account_id, i.invitee_display_name,
+      `select i.id, i.kind, pr.person_id, p.account_id as person_account, ${signInSaved('p.account_id')} as person_saved, i.inviter_account_id, i.invitee_display_name,
               i.expires_at, i.used_at, i.declined_at, i.attempts
          from invite i join person_record pr on pr.id = i.person_record_id join person p on p.id = pr.person_id
-        where i.token_hash = $1 and i.kind = 'personal' ${lock ? 'for update of i' : ''}`,
+        where i.token_hash = $1 and i.kind in ('personal', 'recovery') ${lock ? 'for update of i' : ''}`,
       [hashToken(token)],
     );
     return r.rows[0] ?? null;
   }
 
   private state(i: InviteRow): InviteState {
-    if (i.used_at || i.person_account) return 'used';
+    // A person who saved his sign-in has joined for good; one who did not may be invited again (D-092).
+    if (i.used_at || i.person_saved) return 'used';
+    if (i.kind === 'recovery') return 'expired'; // relatives' recovery links were removed by D-092
     if (i.declined_at) return 'declined';
     if (i.attempts >= MAX_ATTEMPTS) return 'locked';
     if (i.expires_at.getTime() <= Date.now()) return 'expired';
@@ -83,9 +98,10 @@ export class InvitesService {
     );
     const n = r.rows[0];
     return {
+      kind: i.kind,
       state: this.state(i),
       inviteeName: i.invitee_display_name,
-      inviterName: n?.inviter ?? 'أحد أقاربك',
+      inviterName: n?.inviter ?? 'إدارة قُربى', // only the operator's founding invitations come from an account with no person
       givenName: n?.given ?? i.invitee_display_name,
       familyName: n?.group_name ?? n?.family ?? null,
       attemptsLeft: Math.max(0, MAX_ATTEMPTS - i.attempts),
@@ -125,6 +141,22 @@ export class InvitesService {
         await c.query('update invite set attempts = attempts + 1 where id = $1', [i.id]);
         i.attempts += 1;
         return { verified: false, view: await this.view(c, i) };
+      }
+      if (i.person_account) {
+        // D-092: he joined before but never saved his sign-in. The invitation reopens the SAME account (his posts and
+        // notes stay) on this device; the old device's sessions end, and he is told who sent the invitation.
+        const p = (await c.query<{ account_id: string | null; saved: boolean }>(
+          `select account_id, ${signInSaved('account_id')} as saved from person where id = $1 for update`, [i.person_id])).rows[0]!;
+        if (p.saved || p.account_id !== i.person_account) { i.person_saved = true; return { verified: false, view: await this.view(c, i) }; }
+        const accountId = i.person_account;
+        await c.query('update session set revoked_at = now() where account_id = $1 and revoked_at is null', [accountId]);
+        await c.query('update invite set used_at = now() where id = $1', [i.id]);
+        await c.query(`insert into inbox_item (account_id, kind, object_ref, dedupe_key) values ($1, 'account_reopened', $2, $3) on conflict do nothing`,
+          [accountId, `inviter:${i.inviter_account_id}`, `reopened:${i.id}`]);
+        const sessionToken = newToken();
+        await c.query('insert into session (account_id, token_hash, device_label) values ($1, $2, $3)', [accountId, hashToken(sessionToken), deviceLabel]);
+        i.used_at = new Date();
+        return { verified: true, sessionToken, view: await this.view(c, i) };
       }
       const acc = await c.query<{ id: string }>('insert into account default values returning id');
       const accountId = acc.rows[0]!.id;

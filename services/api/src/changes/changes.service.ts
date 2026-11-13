@@ -1,0 +1,115 @@
+import { ConflictException, ForbiddenException, Inject, Injectable, NotFoundException } from '@nestjs/common';
+import type { Pool, PoolClient } from 'pg';
+import { PG, tx } from '../db/db';
+import { KinshipService } from '../kinship/kinship.service';
+import { refreshComponents } from '../kinship/graph';
+
+// Sensitive edits (FR-026, D-043): applied as pending, they grant nothing until confirmed by the affected person if he is
+// registered, otherwise by two close verified relatives of the affected person (not the author). One «لا» rejects.
+// Today the pending kinds are identity links (an imported record mapped to an existing person). Others will join.
+
+type Db = Pool | PoolClient;
+export const REQUIRED_YES = 2;
+
+export interface PendingView { id: string; kind: string; author: string | null; targetName: string; detail: string; yes: number; required: number; mine: 'yes' | 'no' | null }
+
+@Injectable()
+export class ChangesService {
+  constructor(@Inject(PG) private readonly pool: Pool, @Inject(KinshipService) private readonly kinship: KinshipService) {}
+
+  /** Accounts that may confirm a change about this person (FR-026). */
+  async confirmers(targetPersonId: string, authorAccountId: string | null): Promise<{ accounts: string[]; required: number }> {
+    const t = await this.pool.query<{ account_id: string | null }>('select account_id from person where id = $1', [targetPersonId]);
+    const own = t.rows[0]?.account_id;
+    if (own) return { accounts: [own], required: 1 };
+    const kin = await this.kinship.engineFor(targetPersonId);
+    if (!kin) return { accounts: [], required: REQUIRED_YES };
+    const r = await this.pool.query<{ id: string; account_id: string }>(
+      `select p.id, p.account_id from person p join account a on a.id = p.account_id and a.status = 'active'
+        where p.component_id = (select component_id from person where id = $1) and p.id <> $1`, [targetPersonId],
+    );
+    const accounts = r.rows.filter(x => x.account_id !== authorAccountId && kin.close(targetPersonId, x.id)).map(x => x.account_id);
+    return { accounts, required: REQUIRED_YES };
+  }
+
+  /** Opens a pending identity link and tells the people who can confirm it (in-app inbox, D-055). */
+  async proposeIdentityLink(c: Db, p: { recordId: string; fromPerson: string; toPerson: string; author: string; reason: string; batchId?: string }): Promise<string> {
+    const cs = await c.query<{ id: string }>(
+      `insert into change_set (author_account_id, kind, payload_json, reason, sensitivity, state, target_person_id)
+       values ($1, 'identity_link', $2, $3, 'sensitive', 'pending', $4) returning id`,
+      [p.author, JSON.stringify({ record: p.recordId, batch: p.batchId ?? null }), p.reason, p.toPerson],
+    );
+    const id = cs.rows[0]!.id;
+    await c.query(
+      'insert into identity_link (record_id, from_person_id, to_person_id, change_set_id, actor, reason) values ($1, $2, $3, $4, $5, $6)',
+      [p.recordId, p.fromPerson, p.toPerson, id, p.author, p.reason],
+    );
+    const { accounts } = await this.confirmers(p.toPerson, p.author);
+    for (const a of accounts) {
+      await c.query(`insert into inbox_item (account_id, kind, object_ref, dedupe_key) values ($1, 'confirm_change', $2, $3) on conflict do nothing`, [a, `change:${id}`, `confirm:${id}`]);
+    }
+    return id;
+  }
+
+  /** Pending changes this account may answer. */
+  async pendingFor(accountId: string): Promise<PendingView[]> {
+    const r = await this.pool.query<{ id: string; kind: string; target_person_id: string; author_account_id: string | null; reason: string | null; given: string; author_name: string | null }>(
+      `select cs.id, cs.kind, cs.target_person_id, cs.author_account_id, cs.reason, tpn.given,
+              (select apn.given from person ap join person_name apn on apn.person_id = ap.id where ap.account_id = cs.author_account_id) as author_name
+         from change_set cs join person_name tpn on tpn.person_id = cs.target_person_id
+         join person t on t.id = cs.target_person_id
+        where cs.state = 'pending' and cs.sensitivity = 'sensitive'
+          and t.component_id = (select component_id from person where account_id = $1)
+        order by cs.created_at`, [accountId],
+    );
+    const out: PendingView[] = [];
+    for (const x of r.rows) {
+      const { accounts, required } = await this.confirmers(x.target_person_id, x.author_account_id);
+      if (!accounts.includes(accountId)) continue; // only the people who may confirm it, including relatives who joined later
+      const a = await this.pool.query<{ yes: number; mine: 'yes' | 'no' | null }>(
+        `select count(*) filter (where answer = 'yes')::int as yes, max(case when confirmer_account_id = $2 then answer end) as mine
+           from change_confirmation where change_set_id = $1`, [x.id, accountId]);
+      out.push({ id: x.id, kind: x.kind, author: x.author_name, targetName: x.given, detail: x.reason ?? '', yes: a.rows[0]!.yes, required, mine: a.rows[0]!.mine });
+    }
+    return out;
+  }
+
+  /** «نعم» or «لا». Applies the change when enough people said yes; one «لا» rejects it. */
+  async answer(accountId: string, changeId: string, answer: unknown): Promise<{ state: string }> {
+    if (answer !== 'yes' && answer !== 'no') throw new ConflictException({ error: 'answer_invalid' });
+    if (!/^[0-9a-f-]{36}$/.test(changeId)) throw new NotFoundException({ error: 'not_found' });
+    const cs0 = await this.pool.query<{ target_person_id: string; author_account_id: string | null; state: string }>(
+      'select target_person_id, author_account_id, state from change_set where id = $1 and sensitivity = $2', [changeId, 'sensitive']);
+    const cs = cs0.rows[0];
+    if (!cs) throw new NotFoundException({ error: 'not_found' });
+    const { accounts, required } = await this.confirmers(cs.target_person_id, cs.author_account_id);
+    if (!accounts.includes(accountId)) throw new ForbiddenException({ error: 'not_a_confirmer' });
+    return tx(this.pool, async c => {
+      const locked = await c.query<{ state: string }>('select state from change_set where id = $1 for update', [changeId]);
+      if (locked.rows[0]!.state !== 'pending') return { state: locked.rows[0]!.state };
+      await c.query(
+        `insert into change_confirmation (change_set_id, confirmer_account_id, answer) values ($1, $2, $3)
+         on conflict (change_set_id, confirmer_account_id) do update set answer = excluded.answer, at = now()`, [changeId, accountId, answer]);
+      if (answer === 'no') {
+        await c.query(`update change_set set state = 'rejected' where id = $1`, [changeId]);
+        await c.query(`update identity_link set state = 'rejected' where change_set_id = $1`, [changeId]);
+        return { state: 'rejected' };
+      }
+      const yes = await c.query<{ n: number }>(`select count(*)::int as n from change_confirmation where change_set_id = $1 and answer = 'yes'`, [changeId]);
+      if (yes.rows[0]!.n < required) return { state: 'pending' };
+      await this.apply(c, changeId);
+      return { state: 'applied' };
+    });
+  }
+
+  private async apply(c: PoolClient, changeId: string): Promise<void> {
+    const links = await c.query<{ id: string; record_id: string; from_person_id: string; to_person_id: string }>(
+      `select id, record_id, from_person_id, to_person_id from identity_link where change_set_id = $1 and state = 'pending'`, [changeId]);
+    for (const l of links.rows) {
+      await c.query('update person_record set person_id = $2 where id = $1', [l.record_id, l.to_person_id]);
+      await c.query(`update identity_link set state = 'applied', applied_at = now() where id = $1`, [l.id]);
+      await refreshComponents(c, [l.from_person_id, l.to_person_id]); // the imported branch joins the family now, not before
+    }
+    await c.query(`update change_set set state = 'applied' where id = $1`, [changeId]);
+  }
+}

@@ -1,0 +1,55 @@
+// Client for reports, moderation, feedback and the admin console (services/api/src/moderation, src/ihsan admin routes).
+import { ApiError } from '../auth/api';
+
+async function call<T>(path: string, method = 'GET', body?: unknown): Promise<T> {
+  let r: Response;
+  try { r = await fetch(`/api/${path}`, { method, credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) }); } catch { throw new ApiError(0, 'offline'); }
+  const json = (await r.json().catch(() => null)) as { error?: string } | null;
+  if (!r.ok) throw new ApiError(r.status, json?.error ?? `http_${r.status}`);
+  return json as T;
+}
+export type ObjectType = 'post' | 'comment' | 'memory' | 'about' | 'account';
+export interface ReportRow { id: string; objectType: ObjectType; objectId: string; reason: string; state: string; excerpt: string; objectState: string; createdAt: string }
+export const report = (objectType: ObjectType, objectId: string, reason: string) => call<{ ok: true }>('reports', 'POST', { objectType, objectId, reason });
+export const myRoles = () => call<{ moderator: boolean; superAdmin: boolean }>('me/roles');
+export const modQueue = () => call<{ reports: ReportRow[]; objections: { id: string; excerpt: string; reasons: string[] }[] }>('moderation');
+export const modAct = (id: string, action: 'hide' | 'dismiss' | 'escalate') => call<{ state: string }>(`moderation/reports/${id}`, 'POST', { action });
+export const modMemory = (id: string, decision: 'restore' | 'hide') => call<{ state: string }>(`moderation/memories/${id}`, 'POST', { decision });
+export const sendFeedback = (kind: 'problem' | 'idea' | 'data_request', text: string) => call<{ id: string }>('feedback', 'POST', { kind, text });
+export const myFeedback = () => call<{ id: string; kind: string; text: string; state: string; answer: string | null; createdAt: string }[]>('feedback/mine');
+// admin
+export const stepUp = (password: string) => call<{ ok: true }>('admin/step-up', 'POST', { password });
+export const aReports = () => call<ReportRow[]>('admin/reports');
+export const aAct = (id: string, action: 'hide' | 'dismiss' | 'restore' | 'detach') => call<{ state: string }>(`admin/reports/${id}`, 'POST', { action });
+export const aFamilies = () => call<{ id: string; name: string; members: number; moderator: string | null }[]>('admin/families');
+export const aSetModerator = (groupId: string, personId: string) => call<{ ok: true }>('admin/moderators', 'POST', { groupId, personId });
+export const aSuspend = (personId: string, suspend: boolean, reason: string) => call<{ status: string }>('admin/suspend', 'POST', { personId, suspend, reason });
+export const aClaims = () => call<{ id: string; claimed: string; target: string; reason: string | null; openedAt: string }[]>('admin/claims');
+export const aDecideClaim = (id: string, decision: 'verify' | 'reject') => call<{ state: string }>(`admin/claims/${id}`, 'POST', { decision });
+export const aFeedback = () => call<{ id: string; kind: string; text: string; state: string; answer: string | null; from: string | null; createdAt: string }[]>('admin/feedback');
+export const aAnswer = (id: string, answer: string) => call<{ state: string }>(`admin/feedback/${id}`, 'POST', { answer });
+export const aFunds = () => call<{ id: string; legalName: string; licenceNo: string | null; status: string; family: string }[]>('admin/funds');
+export const aCreateFund = (b: unknown) => call<{ id: string; status: string }>('admin/funds', 'POST', b);
+export const aEnableFund = (id: string, licenceNo: string) => call<{ status: string }>(`admin/funds/${id}/enable`, 'POST', { licenceNo });
+export const aSuspendFund = (id: string) => call<{ status: string }>(`admin/funds/${id}/suspend`, 'POST', {});
+export const aDisclose = (code: string, reason: string) => call<{ id: string; state: string }>('admin/disclosures', 'POST', { code, reason });
+export const aApproveDisclosure = (id: string) => call<{ donor: string | null }>(`admin/disclosures/${id}/approve`, 'POST', {});
+export const aAudit = () => call<{ id: string; action: string; object: string | null; at: string; by: string | null }[]>('admin/audit');
+
+export function adminErrorText(code: string): string {
+  switch (code) {
+    case 'not_admin': return 'هذه اللوحة لمشرف المنصة فقط.';
+    case 'step_up_required': return 'أكّد كلمة مرورك للمتابعة.';
+    case 'step_up_failed': return 'كلمة المرور غير صحيحة.';
+    case 'legal_name_triple': return 'اسم الصندوق يكون باسم شخص حيّ ثلاثيًا.';
+    case 'legal_name_family': return 'لا يُسمّى الصندوق باسم عائلة أو قبيلة.';
+    case 'zakat_needs_own_account': return 'الزكاة تحتاج حسابًا مستقلًا.';
+    case 'account_invalid': return 'اكتب اسم البنك والآيبان السعودي (SA و٢٢ رقمًا).';
+    case 'sadaqa_account_required': return 'حساب الصدقات مطلوب.';
+    case 'treasurer_invalid': return 'أمين الصندوق يجب أن يكون عضوًا مسجّلًا.';
+    case 'licence_required': return 'لا يُفعّل الصندوق دون رقم ترخيصه.';
+    case 'second_person_required': return 'يفتح الطلبَ مشرفٌ ثانٍ غير من طلبه.';
+    case 'reason_invalid': return 'اكتب السبب.';
+    default: return 'حدث خطأ.';
+  }
+}

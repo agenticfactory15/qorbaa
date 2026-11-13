@@ -1,0 +1,312 @@
+import { BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, NotFoundException } from '@nestjs/common';
+import type { Pool, PoolClient } from 'pg';
+import { PG, tx } from '../db/db';
+import { KinshipService } from '../kinship/kinship.service';
+import { personOfAccount } from '../persons/persons';
+import { open } from '../relatives/notes.crypto';
+import { RolesService } from '../roles/roles.service';
+
+// Reports and moderation (FR-025, FR-095, D-070, D-085), the platform admin console (FR-090), feedback and data-rights
+// requests (FR-096, FR-075), and the legal opening of a hidden donor by two people (D-082).
+// The family moderator handles content only: he never approves posts or ordinary tree edits. Hidden content is hidden,
+// never deleted, every action is audited, and the super admin can reverse it.
+
+type ObjectType = 'post' | 'comment' | 'memory' | 'about' | 'account';
+const TYPES: ObjectType[] = ['post', 'comment', 'memory', 'about', 'account'];
+const bad = (error: string) => new BadRequestException({ error });
+const isId = (x: unknown): x is string => typeof x === 'string' && /^[0-9a-f-]{36}$/.test(x);
+
+@Injectable()
+export class ModerationService {
+  constructor(@Inject(PG) private readonly pool: Pool, @Inject(KinshipService) private readonly kinship: KinshipService, @Inject(RolesService) private readonly roles: RolesService) {}
+
+  /** Component and a short excerpt of a reported object; null when it does not exist. */
+  private async object(c: Pool | PoolClient, type: ObjectType, id: string): Promise<{ component: string | null; excerpt: string; state: string } | null> {
+    const q = {
+      post: `select component_id as component, left(body, 140) as excerpt, state from post where id = $1`,
+      comment: `select p.component_id as component, left(c.body, 140) as excerpt, c.state from comment c join post p on p.id = c.post_id where c.id = $1`,
+      memory: `select pe.component_id as component, left(m.body, 140) as excerpt, m.state from memory_entry m join person pe on pe.id = m.person_id where m.id = $1`,
+      about: `select (select p.component_id from membership mm join person p on p.id = mm.person_id where mm.group_id = k.group_id and p.component_id is not null limit 1) as component,
+                     left(r.body, 140) as excerpt, case when r.hidden_by is null then 'published' else 'hidden' end as state
+                from knowledge_page k join revision r on r.id = k.current_revision_id where k.group_id = $1`,
+      // D-092 «هذا الحساب ليس له»: the person (object id) and whether an account is attached.
+      account: `select p.component_id as component, 'حساب: ' || pn.given as excerpt, case when p.account_id is null then 'detached' else 'registered' end as state
+                  from person p join person_name pn on pn.person_id = p.id where p.id = $1`,
+    }[type];
+    return (await c.query<{ component: string | null; excerpt: string; state: string }>(q, [id])).rows[0] ?? null;
+  }
+
+  async report(accountId: string, b: { objectType?: unknown; objectId?: unknown; reason?: unknown }) {
+    if (!TYPES.includes(b.objectType as ObjectType) || !isId(b.objectId)) throw bad('object_invalid');
+    const reason = typeof b.reason === 'string' ? b.reason.trim() : '';
+    if (reason.length < 3 || reason.length > 500) throw bad('reason_invalid');
+    const me = await personOfAccount(this.pool, accountId);
+    if (!me) throw new NotFoundException({ error: 'no_person' });
+    const o = await this.object(this.pool, b.objectType as ObjectType, b.objectId);
+    const mine = await this.kinship.componentOf(me.personId);
+    if (!o || o.component !== mine.component) throw new NotFoundException({ error: 'not_found' }); // only what he can see in his family
+    const account = b.objectType === 'account';
+    if (account && (o.state !== 'registered' || b.objectId === me.personId)) throw bad('object_invalid');
+    // An account report goes straight to the super admin: only he can detach an account (D-092).
+    await this.pool.query(
+      `insert into content_report (reporter_account_id, object_type, object_id, component_id, reason, state) values ($1, $2, $3, $4, $5, $6) on conflict do nothing`,
+      [accountId, b.objectType, b.objectId, o.component, reason, account ? 'escalated' : 'open']);
+    if (account) return { ok: true };
+    for (const m of await this.moderatorsOf(o.component)) {
+      await this.pool.query(`insert into inbox_item (account_id, kind, object_ref, dedupe_key) values ($1, 'report', 'moderation', $2) on conflict do nothing`, [m, `report:${b.objectType}:${b.objectId}`]);
+    }
+    return { ok: true };
+  }
+
+  private async moderatorsOf(component: string | null): Promise<string[]> {
+    if (!component) return [];
+    const r = await this.pool.query<{ account_id: string }>(
+      `select distinct ra.account_id from role_assignment ra join membership m on m.group_id = ra.scope_id join person p on p.id = m.person_id
+        where ra.role = 'family_moderator' and ra.ends is null and p.component_id = $1`, [component]);
+    return r.rows.map(x => x.account_id);
+  }
+  /** Components this member moderates. */
+  private async moderated(accountId: string): Promise<string[]> {
+    const r = await this.pool.query<{ component_id: string }>(
+      `select distinct p.component_id from role_assignment ra join membership m on m.group_id = ra.scope_id join person p on p.id = m.person_id
+        where ra.account_id = $1 and ra.role = 'family_moderator' and ra.ends is null and p.component_id is not null`, [accountId]);
+    return r.rows.map(x => x.component_id);
+  }
+
+  async isModerator(accountId: string) { return (await this.moderated(accountId)).length > 0; }
+
+  private async queueFor(components: string[] | null, states: string[]) {
+    const r = await this.pool.query<{ id: string; object_type: ObjectType; object_id: string; reason: string; state: string; created_at: Date; component_id: string | null }>(
+      `select id, object_type, object_id, reason, state, created_at, component_id from content_report
+        where state = any($2::text[]) and ($1::uuid[] is null or component_id = any($1::uuid[])) order by created_at`, [components, states]);
+    const out = [];
+    for (const x of r.rows) {
+      const o = await this.object(this.pool, x.object_type, x.object_id);
+      out.push({ id: x.id, objectType: x.object_type, objectId: x.object_id, reason: x.reason, state: x.state, excerpt: o?.excerpt ?? '', objectState: o?.state ?? 'missing', createdAt: x.created_at.toISOString() });
+    }
+    return out;
+  }
+
+  async queue(accountId: string) {
+    const comps = await this.moderated(accountId);
+    if (!comps.length) throw new ForbiddenException({ error: 'not_moderator' });
+    const objections = await this.pool.query<{ id: string; body: string; reasons: string[] }>(
+      `select m.id, left(m.body, 140) as body, array_agg(o.reason) as reasons from memory_entry m join person p on p.id = m.person_id
+         join memory_objection o on o.entry_id = m.id where m.state = 'objected' and p.component_id = any($1::uuid[]) group by m.id, m.body`, [comps]);
+    return { reports: await this.queueFor(comps, ['open']), objections: objections.rows.map(x => ({ id: x.id, excerpt: x.body, reasons: x.reasons })) };
+  }
+
+  /** Hide (reversible), dismiss, or pass to the super admin. */
+  private async apply(c: PoolClient, actor: string, type: ObjectType, id: string, hide: boolean) {
+    if (type === 'post') await c.query(`update post set state = $2, hidden_by = case when $2 = 'hidden' then $3::uuid else null end where id = $1 and state in ('published', 'hidden')`, [id, hide ? 'hidden' : 'published', actor]);
+    if (type === 'comment') await c.query(`update comment set state = $2 where id = $1 and state in ('published', 'hidden')`, [id, hide ? 'hidden' : 'published']);
+    if (type === 'memory') await c.query(`update memory_entry set state = $2 where id = $1 and state in ('published', 'objected', 'hidden')`, [id, hide ? 'hidden' : 'published']);
+    if (type === 'about') {
+      const k = (await c.query<{ id: string; current_revision_id: string }>('select id, current_revision_id from knowledge_page where group_id = $1 for update', [id])).rows[0];
+      if (!k) return;
+      if (hide) {
+        // Hide the current text and go back to the previous visible revision (append-only history, nothing deleted).
+        await c.query(`update revision set hidden_by = $2, hidden_reason = 'report' where id = $1`, [k.current_revision_id, actor]);
+        const prev = (await c.query<{ id: string }>(`select id from revision where page_id = $1 and hidden_by is null order by created_at desc limit 1`, [k.id])).rows[0];
+        await c.query('update knowledge_page set current_revision_id = $2 where id = $1', [k.id, prev?.id ?? null]);
+      } else {
+        const last = (await c.query<{ id: string }>(`select id from revision where page_id = $1 order by created_at desc limit 1`, [k.id])).rows[0];
+        if (last) { await c.query('update revision set hidden_by = null, hidden_reason = null where id = $1', [last.id]); await c.query('update knowledge_page set current_revision_id = $2 where id = $1', [k.id, last.id]); }
+      }
+    }
+  }
+
+  async act(accountId: string, reportId: string, action: unknown, asAdmin = false) {
+    if (!['hide', 'dismiss', 'escalate', 'restore', 'detach'].includes(action as string)) throw bad('action_invalid');
+    if (!isId(reportId)) throw new NotFoundException({ error: 'not_found' });
+    const comps = asAdmin ? null : await this.moderated(accountId);
+    return tx(this.pool, async c => {
+      const r = (await c.query<{ object_type: ObjectType; object_id: string; component_id: string; state: string }>('select * from content_report where id = $1 for update', [reportId])).rows[0];
+      if (!r || (comps && !comps.includes(r.component_id))) throw new NotFoundException({ error: 'not_found' });
+      if ((action === 'restore' || action === 'detach') && !asAdmin) throw new ForbiddenException({ error: 'admin_only' });
+      // An account report is only detached or dismissed; detaching applies only to account reports.
+      if (r.object_type === 'account' ? action !== 'detach' && action !== 'dismiss' : action === 'detach') throw bad('action_invalid');
+      if (action === 'detach') {
+        // D-092: the account was not his. It is detached from the person and suspended, its sessions end, and the real
+        // person can now be invited. The audit log keeps who opened it.
+        const p = (await c.query<{ account_id: string | null }>('select account_id from person where id = $1 for update', [r.object_id])).rows[0];
+        if (!p?.account_id || p.account_id === accountId) throw bad('person_invalid');
+        await c.query('update person set account_id = null where id = $1', [r.object_id]);
+        await c.query(`update account set status = 'suspended', suspended_reason = 'detached: not his account' where id = $1`, [p.account_id]);
+        await c.query('update session set revoked_at = now() where account_id = $1 and revoked_at is null', [p.account_id]);
+        await c.query(`update content_report set state = 'hidden', handled_by = $2, handled_at = now() where object_type = 'account' and object_id = $1 and state in ('open', 'escalated')`, [r.object_id, accountId]);
+        await this.roles.audit(c, accountId, 'admin.account_detach', `person:${r.object_id}`, { account: p.account_id });
+        return { state: 'hidden' };
+      }
+      const state = action === 'hide' ? 'hidden' : action === 'dismiss' ? 'dismissed' : action === 'escalate' ? 'escalated' : 'dismissed';
+      if (action === 'hide' || action === 'restore') await this.apply(c, accountId, r.object_type, r.object_id, action === 'hide');
+      await c.query(`update content_report set state = $2, handled_by = $3, handled_at = now() where (id = $1 or (object_type = $4 and object_id = $5)) and state in ('open', 'escalated', 'hidden')`,
+        [reportId, state, accountId, r.object_type, r.object_id]);
+      await this.roles.audit(c, accountId, `${asAdmin ? 'admin' : 'moderator'}.report_${action}`, `${r.object_type}:${r.object_id}`);
+      return { state };
+    });
+  }
+
+  async memoryDecision(accountId: string, entryId: string, decision: unknown) {
+    if (decision !== 'restore' && decision !== 'hide') throw bad('decision_invalid');
+    const comps = await this.moderated(accountId);
+    if (!isId(entryId)) throw new NotFoundException({ error: 'not_found' });
+    return tx(this.pool, async c => {
+      const m = (await c.query<{ component_id: string }>('select p.component_id from memory_entry e join person p on p.id = e.person_id where e.id = $1 and e.state = $2', [entryId, 'objected'])).rows[0];
+      if (!m || !comps.includes(m.component_id)) throw new NotFoundException({ error: 'not_found' });
+      await c.query('update memory_entry set state = $2 where id = $1', [entryId, decision === 'restore' ? 'published' : 'hidden']);
+      await this.roles.audit(c, accountId, `moderator.memory_${decision}`, `memory:${entryId}`);
+      return { state: decision === 'restore' ? 'published' : 'hidden' };
+    });
+  }
+
+  /** D-085: the moderator hands the role to another verified member of the family. */
+  async handover(accountId: string, personId: unknown) {
+    if (!isId(personId)) throw bad('person_invalid');
+    const r = await this.pool.query<{ id: string; scope_id: string }>(`select id, scope_id from role_assignment where account_id = $1 and role = 'family_moderator' and ends is null limit 1`, [accountId]);
+    const role = r.rows[0];
+    if (!role) throw new ForbiddenException({ error: 'not_moderator' });
+    const t = (await this.pool.query<{ account_id: string | null }>(
+      `select p.account_id from person p join membership m on m.person_id = p.id where p.id = $1 and m.group_id = $2`, [personId, role.scope_id])).rows[0];
+    if (!t?.account_id || t.account_id === accountId) throw bad('person_invalid');
+    await tx(this.pool, async c => {
+      await c.query('update role_assignment set ends = now() where id = $1', [role.id]);
+      await c.query(`insert into role_assignment (account_id, role, scope_type, scope_id, granted_by) values ($1, 'family_moderator', 'group', $2, $3)`, [t.account_id, role.scope_id, accountId]);
+      await this.roles.audit(c, accountId, 'moderator.handover', `group:${role.scope_id}`, { to: t.account_id });
+    });
+    return { ok: true };
+  }
+
+  // ---------- feedback and data-rights requests (FR-096, FR-075) ----------
+  async feedback(accountId: string, b: { kind?: unknown; text?: unknown }) {
+    if (!['problem', 'idea', 'data_request'].includes(b.kind as string)) throw bad('kind_invalid');
+    const text = typeof b.text === 'string' ? b.text.trim() : '';
+    if (text.length < 5 || text.length > 3000) throw bad('text_invalid');
+    const r = await this.pool.query<{ id: string }>('insert into feedback (account_id, kind, text) values ($1, $2, $3) returning id', [accountId, b.kind, text]);
+    return { id: r.rows[0]!.id };
+  }
+  async myFeedback(accountId: string) {
+    const r = await this.pool.query<{ id: string; kind: string; text: string; state: string; answer: string | null; created_at: Date }>(
+      'select id, kind, text, state, answer, created_at from feedback where account_id = $1 order by created_at desc', [accountId]);
+    return r.rows.map(x => ({ id: x.id, kind: x.kind, text: x.text, state: x.state, answer: x.answer, createdAt: x.created_at.toISOString() }));
+  }
+
+  // ---------- super admin console (FR-090): callers pass the account from requireAdmin ----------
+  async adminReports() {
+    const noMod = await this.pool.query<{ component_id: string }>(
+      `select distinct r.component_id from content_report r where r.state = 'open' and not exists (
+         select 1 from role_assignment ra join membership m on m.group_id = ra.scope_id join person p on p.id = m.person_id
+          where ra.role = 'family_moderator' and ra.ends is null and p.component_id = r.component_id)`);
+    const escalated = await this.queueFor(null, ['escalated', 'hidden']);
+    const orphan = noMod.rows.length ? await this.queueFor(noMod.rows.map(x => x.component_id), ['open']) : [];
+    return [...escalated, ...orphan];
+  }
+
+  async adminSuspend(admin: string, personId: unknown, suspend: boolean, reason: unknown) {
+    if (!isId(personId)) throw bad('person_invalid');
+    const why = typeof reason === 'string' ? reason.trim().slice(0, 300) : '';
+    if (suspend && why.length < 3) throw bad('reason_invalid');
+    return tx(this.pool, async c => {
+      const a = (await c.query<{ account_id: string | null }>('select account_id from person where id = $1', [personId])).rows[0];
+      if (!a?.account_id || a.account_id === admin) throw bad('person_invalid');
+      await c.query(`update account set status = $2, suspended_reason = $3 where id = $1`, [a.account_id, suspend ? 'suspended' : 'active', suspend ? why : null]);
+      if (suspend) await c.query('update session set revoked_at = now() where account_id = $1 and revoked_at is null', [a.account_id]);
+      await this.roles.audit(c, admin, suspend ? 'admin.suspend' : 'admin.unsuspend', `account:${a.account_id}`, { reason: why });
+      return { status: suspend ? 'suspended' : 'active' };
+    });
+  }
+
+  /** Exactly one active moderator per family (D-070); the super admin can change it (D-085). */
+  async adminSetModerator(admin: string, groupId: unknown, personId: unknown) {
+    if (!isId(groupId) || !isId(personId)) throw bad('invalid');
+    return tx(this.pool, async c => {
+      const t = (await c.query<{ account_id: string | null }>(`select p.account_id from person p join membership m on m.person_id = p.id where p.id = $1 and m.group_id = $2`, [personId, groupId])).rows[0];
+      if (!t?.account_id) throw bad('person_invalid');
+      await c.query(`update role_assignment set ends = now() where role = 'family_moderator' and scope_id = $1 and ends is null`, [groupId]);
+      await c.query(`insert into role_assignment (account_id, role, scope_type, scope_id, granted_by) values ($1, 'family_moderator', 'group', $2, $3)`, [t.account_id, groupId, admin]);
+      await this.roles.audit(c, admin, 'admin.set_moderator', `group:${groupId}`, { to: t.account_id });
+      return { ok: true };
+    });
+  }
+
+  async adminFamilies() {
+    const r = await this.pool.query<{ id: string; name: string; members: number; moderator: string | null }>(
+      `select g.id, g.name, count(m.person_id)::int as members,
+              (select pn.given from role_assignment ra join person p on p.account_id = ra.account_id join person_name pn on pn.person_id = p.id
+                where ra.role = 'family_moderator' and ra.scope_id = g.id and ra.ends is null limit 1) as moderator
+         from kin_group g left join membership m on m.group_id = g.id where g.kind = 'family' group by g.id order by g.name`);
+    return r.rows;
+  }
+
+  /** Claims paused by «ليس هو» or a record that already had an account (FR-006). */
+  async adminPausedClaims() {
+    const r = await this.pool.query<{ id: string; claimed_name: { given: string; father: string; grandfather?: string }; paused_reason: string | null; target: string; opened_at: Date }>(
+      `select c.id, c.claimed_name, c.paused_reason, pn.given as target, c.opened_at from verification_case c join person_name pn on pn.person_id = c.target_person_id where c.state = 'paused' order by c.opened_at`);
+    return r.rows.map(x => ({ id: x.id, claimed: [x.claimed_name?.given, x.claimed_name?.father, x.claimed_name?.grandfather].filter(Boolean).join(' بن '), target: x.target, reason: x.paused_reason, openedAt: x.opened_at.toISOString() }));
+  }
+  async adminDecideClaim(admin: string, caseId: string, decision: unknown) {
+    if (decision !== 'verify' && decision !== 'reject') throw bad('decision_invalid');
+    if (!isId(caseId)) throw new NotFoundException({ error: 'not_found' });
+    return tx(this.pool, async c => {
+      const v = (await c.query<{ subject_account_id: string; target_person_id: string; state: string }>('select * from verification_case where id = $1 for update', [caseId])).rows[0];
+      if (!v || v.state !== 'paused') throw new NotFoundException({ error: 'not_found' });
+      if (decision === 'verify') {
+        const t = (await c.query<{ account_id: string | null }>('select account_id from person where id = $1 for update', [v.target_person_id])).rows[0]!;
+        if (t.account_id) throw new ConflictException({ error: 'record_has_account' });
+        await c.query(`update person set account_id = $1, life_status = 'alive' where id = $2`, [v.subject_account_id, v.target_person_id]);
+        await c.query(`insert into inbox_item (account_id, kind, object_ref, dedupe_key) values ($1, 'claim_verified', $2, $3) on conflict do nothing`, [v.subject_account_id, `case:${caseId}`, `verified:${caseId}`]);
+      }
+      await c.query(`update verification_case set state = $2, closed_at = now() where id = $1`, [caseId, decision === 'verify' ? 'verified' : 'rejected']);
+      await this.roles.audit(c, admin, `admin.claim_${decision}`, `case:${caseId}`);
+      return { state: decision === 'verify' ? 'verified' : 'rejected' };
+    });
+  }
+
+  async adminFeedback() {
+    const r = await this.pool.query<{ id: string; kind: string; text: string; state: string; answer: string | null; created_at: Date; given: string | null }>(
+      `select f.id, f.kind, f.text, f.state, f.answer, f.created_at, (select pn.given from person p join person_name pn on pn.person_id = p.id where p.account_id = f.account_id) as given
+         from feedback f order by (f.state = 'open') desc, f.created_at desc limit 200`);
+    return r.rows.map(x => ({ id: x.id, kind: x.kind, text: x.text, state: x.state, answer: x.answer, from: x.given, createdAt: x.created_at.toISOString() }));
+  }
+  async adminAnswer(admin: string, id: string, answer: unknown) {
+    const a = typeof answer === 'string' ? answer.trim() : '';
+    if (a.length < 2 || !isId(id)) throw bad('answer_invalid');
+    const r = await this.pool.query<{ account_id: string }>(`update feedback set state = 'answered', answer = $2, answered_by = $3, answered_at = now() where id = $1 returning account_id`, [id, a.slice(0, 3000), admin]);
+    if (!r.rowCount) throw new NotFoundException({ error: 'not_found' });
+    await this.pool.query(`insert into inbox_item (account_id, kind, object_ref, dedupe_key) values ($1, 'feedback_answered', $2, $3) on conflict do nothing`, [r.rows[0]!.account_id, `feedback:${id}`, `fb:${id}`]);
+    await this.roles.audit(this.pool, admin, 'admin.feedback_answer', `feedback:${id}`);
+    return { state: 'answered' };
+  }
+
+  /** D-082: a hidden donor is revealed only on a formal legal request, by two different super admins, audited. */
+  async requestDisclosure(admin: string, b: { code?: unknown; reason?: unknown }) {
+    const reason = typeof b.reason === 'string' ? b.reason.trim() : '';
+    if (reason.length < 10) throw bad('reason_invalid');
+    const k = (await this.pool.query<{ id: string }>(`select id from contribution where anonymous_code = $1 and visibility = 'hidden'`, [b.code])).rows[0];
+    if (!k) throw new NotFoundException({ error: 'not_found' });
+    const r = await this.pool.query<{ id: string }>('insert into legal_disclosure (contribution_id, reason, requested_by) values ($1, $2, $3) returning id', [k.id, reason, admin]);
+    await this.roles.audit(this.pool, admin, 'admin.disclosure_request', `contribution:${k.id}`, { reason });
+    return { id: r.rows[0]!.id, state: 'awaiting_second' };
+  }
+  async approveDisclosure(admin: string, id: string) {
+    if (!isId(id)) throw new NotFoundException({ error: 'not_found' });
+    return tx(this.pool, async c => {
+      const d = (await c.query<{ requested_by: string; approved_by: string | null; contribution_id: string }>('select * from legal_disclosure where id = $1 for update', [id])).rows[0];
+      if (!d) throw new NotFoundException({ error: 'not_found' });
+      if (d.requested_by === admin) throw new ForbiddenException({ error: 'second_person_required' });
+      const k = (await c.query<{ account_ct: Buffer; account_iv: Buffer; account_tag: Buffer }>('select account_ct, account_iv, account_tag from contribution where id = $1', [d.contribution_id])).rows[0]!;
+      const acc = open({ ciphertext: k.account_ct, iv: k.account_iv, tag: k.account_tag });
+      const who = (await c.query<{ given: string; person_id: string }>('select pn.given, p.id as person_id from person p join person_name pn on pn.person_id = p.id where p.account_id = $1', [acc])).rows[0];
+      await c.query('update legal_disclosure set approved_by = $2, opened_at = now() where id = $1', [id, admin]);
+      await this.roles.audit(c, admin, 'admin.disclosure_opened', `contribution:${d.contribution_id}`, { requestedBy: d.requested_by });
+      return { donor: who?.given ?? null, personId: who?.person_id ?? null };
+    });
+  }
+
+  async adminAudit() {
+    const r = await this.pool.query<{ id: string; action: string; object_ref: string | null; at: Date; given: string | null }>(
+      `select a.id::text, a.action, a.object_ref, a.at, (select pn.given from person p join person_name pn on pn.person_id = p.id where p.account_id = a.actor_account_id) as given
+         from audit_log a order by a.id desc limit 200`);
+    return r.rows.map(x => ({ id: x.id, action: x.action, object: x.object_ref, at: x.at.toISOString(), by: x.given }));
+  }
+}

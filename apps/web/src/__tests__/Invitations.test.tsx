@@ -1,0 +1,68 @@
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { Root } from '../Root';
+import { AddRelativeSheet, InviteSheet } from '../tree/TreeActions';
+
+// Adding relatives (FR-013) and invitations from any node or in bulk (FR-094, UX-SPEC §4 WhatsApp rules).
+const reply = (body: unknown, status = 200) => Promise.resolve(new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } }));
+const LINK = 'https://qurba.test/i/' + 'a'.repeat(43);
+const TEXT = `السلام عليكم يا نورة، أدعوك إلى «قُربى» لنبقى على صلة ونعرف أخبار العائلة أولًا بأول. هذا رابطك الخاص: ${LINK} — فهد`;
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+
+describe('invite sheet', () => {
+  it('the WhatsApp text equals the visible, editable preview; without the link sending explains itself', () => {
+    render(<InviteSheet invite={{ personId: 'n', name: 'نورة', link: LINK, text: TEXT }} onClose={() => {}} />);
+    const send = screen.getByRole('link', { name: 'أرسل عبر واتساب' });
+    expect(send.getAttribute('href')).toBe(`https://wa.me/?text=${encodeURIComponent(TEXT)}`);
+    expect(send.getAttribute('rel')).toBe('noopener');
+    const box = screen.getByLabelText('نص الرسالة (يمكنك تعديله)');
+    fireEvent.change(box, { target: { value: `${TEXT} حفظك الله` } });
+    expect(screen.getByRole('link', { name: 'أرسل عبر واتساب' }).getAttribute('href')).toBe(`https://wa.me/?text=${encodeURIComponent(`${TEXT} حفظك الله`)}`);
+    fireEvent.change(box, { target: { value: 'بلا رابط' } });
+    expect(screen.queryByRole('link', { name: 'أرسل عبر واتساب' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'أعد الرابط إلى النص أولًا' }).getAttribute('aria-disabled')).toBe('true');
+  });
+});
+
+describe('add a relative', () => {
+  it('guards the button until relation and name exist, then offers the invitation', async () => {
+    const fetch = vi.fn()
+      .mockReturnValueOnce(reply({ personId: 'p9', name: 'مازن', alive: true }))
+      .mockReturnValueOnce(reply({ personId: 'p9', name: 'مازن', link: LINK, text: TEXT.replace('نورة', 'مازن') }));
+    vi.stubGlobal('fetch', fetch);
+    const added = vi.fn();
+    render(<AddRelativeSheet node={{ id: 'k', name: 'خالد', gender: 'm' }} onClose={() => {}} onAdded={added} />);
+    expect(screen.getByRole('button', { name: 'اختر صلته أولًا' })).toBeTruthy();
+    expect(screen.getByLabelText('زوجة')).toBeTruthy();
+    expect(screen.queryByLabelText('زوج')).toBeNull();
+    fireEvent.click(screen.getByLabelText('ابن'));
+    expect(screen.getByRole('button', { name: 'اكتب الاسم أولًا' })).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('الاسم الأول'), { target: { value: 'مازن' } });
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'أضف' })); });
+    expect(JSON.parse(fetch.mock.calls[0]![1].body)).toEqual({ relation: 'son', name: { given: 'مازن' }, alive: true });
+    expect(fetch.mock.calls[0]![0]).toBe('/api/persons/k/relatives');
+    expect(added).toHaveBeenCalled();
+    await act(async () => { fireEvent.click(await screen.findByRole('button', { name: 'ادعُ مازن الآن' })); });
+    expect(await screen.findByRole('dialog', { name: 'رسالة إلى مازن' })).toBeTruthy();
+  });
+});
+
+describe('bulk invitations', () => {
+  it('chooses relatives, then prepares one personal message each', async () => {
+    const fetch = vi.fn()
+      .mockReturnValueOnce(reply([
+        { personId: 'a', name: 'عبدالله', father: 'إبراهيم', title: 'أبوك', degree: 1, invitedBefore: false },
+        { personId: 'n', name: 'نورة', father: 'عبدالله', title: 'أختك', degree: 2, invitedBefore: true },
+      ]))
+      .mockReturnValueOnce(reply([{ personId: 'n', name: 'نورة', link: LINK, text: TEXT }]));
+    vi.stubGlobal('fetch', fetch);
+    render(<Root path="/invite" search="" />);
+    expect(await screen.findByText(/دعوته من قبل/)).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'اختر أقاربك أولًا' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('checkbox', { name: /نورة/ }));
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'جهّز ١ رسالة' })); });
+    expect(JSON.parse(fetch.mock.calls[1]![1].body)).toEqual({ personIds: ['n'] });
+    const send = await screen.findByRole('link', { name: 'أرسل إلى نورة' });
+    expect(send.getAttribute('href')).toBe(`https://wa.me/?text=${encodeURIComponent(TEXT)}`);
+  });
+});

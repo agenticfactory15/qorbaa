@@ -1,0 +1,410 @@
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { LogoMark } from '../Logo';
+import { PhotoPicker } from '../photo/Photo';
+import {
+  addPassword, ApiError, changePassword, deviceName, endSession, errorText, forgot, getMe, getMethods, getSessions, googleHref, googleText,
+  isInAppBrowser, login, logout, resendVerify, resetPassword, verifyEmail, type Me, type Methods, type SessionRow,
+} from './api';
+
+// Sign-in after family verification (UX-SPEC §8.1 step 3d, D-080, D-084, D-088, ADR-0021).
+// Only methods that work on this server are shown (GET /api/auth/methods): no Google button without an OAuth client,
+// no «نسيت كلمة المرور» without a mail provider (D-027).
+
+const codeOf = (e: unknown) => (e instanceof ApiError ? e.code : 'unknown');
+
+export function Shell({ children, busy = false }: { children: ReactNode; busy?: boolean }) {
+  return (
+    <main className="screen invite" aria-busy={busy}>
+      <header className="brand brand-sm">
+        <LogoMark size={40} />
+        <span className="wordmark-sm">قُربى</span>
+      </header>
+      {children}
+    </main>
+  );
+}
+
+function Heading({ children }: { children: ReactNode }) {
+  const h = useRef<HTMLHeadingElement>(null);
+  useEffect(() => { h.current?.focus(); }, []);
+  return <h1 ref={h} tabIndex={-1} className="title">{children}</h1>;
+}
+
+function useMethods(): Methods | null | 'offline' {
+  const [m, setM] = useState<Methods | null | 'offline'>(null);
+  useEffect(() => { getMethods().then(setM, () => setM('offline')); }, []);
+  return m;
+}
+
+function PasswordField({ label, value, onChange, autoComplete, invalid, describedBy }: {
+  label: string; value: string; onChange: (v: string) => void; autoComplete: string; invalid?: boolean; describedBy?: string;
+}) {
+  const [shown, setShown] = useState(false);
+  return (
+    <div className="field-wrap">
+      <label className="field">
+        <span>{label}</span>
+        <input type={shown ? 'text' : 'password'} value={value} onChange={e => onChange(e.target.value)} autoComplete={autoComplete} dir="ltr" aria-invalid={invalid} aria-describedby={describedBy} />
+      </label>
+      <button type="button" className="link-btn" aria-pressed={shown} onClick={() => setShown(s => !s)}>{shown ? 'إخفاء كلمة المرور' : 'إظهار كلمة المرور'}</button>
+    </div>
+  );
+}
+
+/** Email and password form used by step 3d and the account page. */
+function AddPasswordForm({ onDone }: { onDone: (r: { email: string; emailSent: boolean }) => void }) {
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    if (busy) return;
+    setBusy(true); setError(null);
+    try { onDone(await addPassword(email, password)); } catch (err) { setError(errorText(codeOf(err))); } finally { setBusy(false); }
+  }
+  const ready = email.trim() !== '' && password !== '';
+  return (
+    <form className="flow" onSubmit={submit} noValidate>
+      <label className="field">
+        <span>بريدك الإلكتروني</span>
+        <input type="email" value={email} onChange={e => { setEmail(e.target.value); setError(null); }} autoComplete="email" inputMode="email" dir="ltr" aria-invalid={!!error} aria-describedby={error ? 'pw-error' : 'pw-hint'} />
+      </label>
+      <PasswordField label="كلمة مرور جديدة" value={password} onChange={v => { setPassword(v); setError(null); }} autoComplete="new-password" invalid={!!error} describedBy={error ? 'pw-error' : 'pw-hint'} />
+      <p id="pw-hint" className="hint">ثمانية أحرف على الأقل. اختر عبارة تتذكرها ولا يعرفها غيرك.</p>
+      {error && <p id="pw-error" className="alert" role="alert">{error}</p>}
+      <button type="submit" className="btn primary" disabled={busy || !ready}>{busy ? 'جارٍ الحفظ…' : ready ? 'احفظ' : 'اكتب البريد وكلمة المرور أولًا'}</button>
+    </form>
+  );
+}
+
+function EmailSentNote({ email, emailSent }: { email: string; emailSent: boolean }) {
+  return emailSent
+    ? <p className="note" role="status">أرسلنا رابط تأكيد إلى <bdi dir="ltr">{email}</bdi>. افتحه ليصلك رابط الاسترجاع إن نسيت كلمة المرور.</p>
+    : <p className="note" role="status">حُفظ بريدك <bdi dir="ltr">{email}</bdi>. إرسال البريد لم يُفعَّل في قُربى بعد، فلم يصلك رابط تأكيد. تستطيع الدخول ببريدك وكلمة المرور من أي جهاز الآن.</p>;
+}
+
+function InAppNote({ google }: { google: boolean }) {
+  if (!google || typeof navigator === 'undefined' || !isInAppBrowser(navigator.userAgent)) return null;
+  return (
+    <p className="note">
+      فتحت قُربى من داخل تطبيق مثل واتساب، وقد يرفض Google الدخول من هنا. البريد وكلمة المرور يعملان هنا دائمًا.
+      للدخول مع Google: افتح القائمة (⋮ أو زر المشاركة) واختر «افتح في المتصفح».
+    </p>
+  );
+}
+
+/** Step 3d «احفظ دخولك»: right after the father's-name check, while the first session is open. */
+export function ChooseSignIn() {
+  const methods = useMethods();
+  const [mode, setMode] = useState<'choose' | 'email'>('choose');
+  const [done, setDone] = useState<{ email: string; emailSent: boolean } | null>(null);
+  if (done) {
+    return (
+      <section className="flow" aria-labelledby="sv-title">
+        <h2 id="sv-title" className="subtitle">حُفظت طريقة دخولك</h2>
+        <EmailSentNote {...done} />
+        <a className="btn primary" href="/profile/complete">أكمل بياناتك</a>
+      </section>
+    );
+  }
+  if (methods === null) return <p className="muted" role="status">لحظة…</p>;
+  if (methods === 'offline') return <p className="alert" role="alert">{errorText('offline')}</p>;
+  return (
+    <section className="flow" aria-labelledby="sv-title">
+      <h2 id="sv-title" className="subtitle">احفظ دخولك</h2>
+      <p className="lead">اختر طريقة دخولك لتفتح قُربى من أي جهاز.</p>
+      {mode === 'choose' && (
+        <>
+          {methods.google && <a className="btn primary" href={googleHref('link')}>المتابعة مع Google</a>}
+          <button type="button" className={methods.google ? 'btn quiet' : 'btn primary'} onClick={() => setMode('email')}>البريد الإلكتروني وكلمة المرور</button>
+          <InAppNote google={methods.google} />
+        </>
+      )}
+      {mode === 'email' && (
+        <>
+          <AddPasswordForm onDone={setDone} />
+          <button type="button" className="btn quiet" onClick={() => setMode('choose')}>رجوع</button>
+        </>
+      )}
+      <p className="hint">طريقة الدخول لا تغيّر تحققك من نسبك.</p>
+    </section>
+  );
+}
+
+/** /sign-in: a member on a new device. Accounts are never created here: they come only from the family check (D-051). */
+export function SignIn({ search = '' }: { search?: string }) {
+  const methods = useMethods();
+  const g = googleText(new URLSearchParams(search).get('google') ?? '');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [view, setView] = useState<'form' | 'forgot' | 'forgot-sent'>('form');
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    if (busy) return;
+    setBusy(true); setError(null);
+    try { await login(email, password); window.location.assign('/account'); } catch (err) { setError(errorText(codeOf(err))); setPassword(''); } finally { setBusy(false); }
+  }
+  async function sendReset(e: FormEvent) {
+    e.preventDefault();
+    if (busy) return;
+    setBusy(true); setError(null);
+    try { await forgot(email); setView('forgot-sent'); } catch (err) { setError(errorText(codeOf(err))); } finally { setBusy(false); }
+  }
+
+  if (view === 'forgot-sent') {
+    return (
+      <Shell>
+        <section className="flow">
+          <Heading>تحقق من بريدك</Heading>
+          <p className="lead">إن كان <bdi dir="ltr">{email.trim()}</bdi> بريدًا مؤكَّدًا في قُربى فسيصله رابط لتعيين كلمة مرور جديدة، صالح ساعة واحدة.</p>
+          <button type="button" className="btn quiet" onClick={() => setView('form')}>رجوع إلى الدخول</button>
+        </section>
+      </Shell>
+    );
+  }
+  if (view === 'forgot') {
+    return (
+      <Shell>
+        <form className="flow" onSubmit={sendReset} noValidate>
+          <Heading>نسيت كلمة المرور</Heading>
+          <p className="lead">اكتب بريدك المؤكَّد وسنرسل إليه رابطًا لتعيين كلمة مرور جديدة.</p>
+          <label className="field">
+            <span>بريدك الإلكتروني</span>
+            <input type="email" value={email} onChange={e => { setEmail(e.target.value); setError(null); }} autoComplete="email" inputMode="email" dir="ltr" aria-invalid={!!error} aria-describedby={error ? 'fg-error' : undefined} />
+          </label>
+          {error && <p id="fg-error" className="alert" role="alert">{error}</p>}
+          <button type="submit" className="btn primary" disabled={busy || !email.trim()}>{busy ? 'جارٍ الإرسال…' : email.trim() ? 'أرسل الرابط' : 'اكتب بريدك أولًا'}</button>
+          <button type="button" className="btn quiet" onClick={() => setView('form')}>رجوع</button>
+        </form>
+      </Shell>
+    );
+  }
+  const m = methods && methods !== 'offline' ? methods : null;
+  const ready = email.trim() !== '' && password !== '';
+  return (
+    <Shell busy={methods === null}>
+      <section className="flow">
+        <Heading>الدخول إلى قُربى</Heading>
+        {g && <p className={g.ok ? 'note' : 'alert'} role={g.ok ? 'status' : 'alert'}>{g.text}</p>}
+        {methods === 'offline' && <p className="alert" role="alert">{errorText('offline')}</p>}
+        {m?.google && <a className="btn quiet" href={googleHref('signin')}>المتابعة مع Google</a>}
+        {m && <InAppNote google={m.google} />}
+      </section>
+      <form className="flow" onSubmit={submit} noValidate>
+        <label className="field">
+          <span>بريدك الإلكتروني</span>
+          <input type="email" value={email} onChange={e => { setEmail(e.target.value); setError(null); }} autoComplete="username" inputMode="email" dir="ltr" aria-invalid={!!error} aria-describedby={error ? 'si-error' : undefined} />
+        </label>
+        <PasswordField label="كلمة المرور" value={password} onChange={v => { setPassword(v); setError(null); }} autoComplete="current-password" invalid={!!error} describedBy={error ? 'si-error' : undefined} />
+        {error && <p id="si-error" className="alert" role="alert">{error}</p>}
+        <button type="submit" className="btn primary" disabled={busy || !ready}>{busy ? 'جارٍ الدخول…' : ready ? 'ادخل' : 'اكتب البريد وكلمة المرور أولًا'}</button>
+        {m?.mail && <button type="button" className="link-btn" onClick={() => { setView('forgot'); setError(null); }}>نسيت كلمة المرور</button>}
+      </form>
+      <p className="hint">ليس لديك دخول بعد؟ يبدأ انضمامك برابط دعوة خاص من أحد أقاربك.</p>
+    </Shell>
+  );
+}
+
+/** /reset/<token>: new password from the emailed link (one hour, single use). */
+export function ResetPassword({ token }: { token: string }) {
+  const [password, setPassword] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [done, setDone] = useState(false);
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    if (busy) return;
+    setBusy(true); setError(null);
+    try { await resetPassword(token, password); setDone(true); } catch (err) { setError(errorText(codeOf(err))); } finally { setBusy(false); }
+  }
+  if (done) {
+    return (
+      <Shell>
+        <section className="flow">
+          <Heading>تغيّرت كلمة المرور</Heading>
+          <p className="lead">دخلت الآن بكلمة المرور الجديدة، وخرجنا من أجهزتك الأخرى احتياطًا.</p>
+          <a className="btn primary" href="/account">حسابي</a>
+        </section>
+      </Shell>
+    );
+  }
+  return (
+    <Shell>
+      <form className="flow" onSubmit={submit} noValidate>
+        <Heading>كلمة مرور جديدة</Heading>
+        <PasswordField label="كلمة مرور جديدة" value={password} onChange={v => { setPassword(v); setError(null); }} autoComplete="new-password" invalid={!!error} describedBy={error ? 'rs-error' : 'rs-hint'} />
+        <p id="rs-hint" className="hint">ثمانية أحرف على الأقل.</p>
+        {error && <p id="rs-error" className="alert" role="alert">{error}</p>}
+        <button type="submit" className="btn primary" disabled={busy || !password}>{busy ? 'جارٍ الحفظ…' : password ? 'احفظ' : 'اكتب كلمة المرور أولًا'}</button>
+      </form>
+    </Shell>
+  );
+}
+
+/** /verify-email/<token>: confirms the address. */
+export function VerifyEmail({ token }: { token: string }) {
+  const [state, setState] = useState<'loading' | 'ok' | 'bad' | 'offline'>('loading');
+  // The link is single use: send it once even if the effect runs twice (React StrictMode in development).
+  const sent = useRef<Promise<unknown> | null>(null);
+  useEffect(() => {
+    sent.current ??= verifyEmail(token);
+    sent.current.then(() => setState('ok'), e => setState(codeOf(e) === 'offline' ? 'offline' : 'bad'));
+  }, [token]);
+  return (
+    <Shell busy={state === 'loading'}>
+      {state === 'loading' && <p className="muted" role="status">لحظة…</p>}
+      {state === 'ok' && (
+        <section className="flow">
+          <Heading>تأكّد بريدك</Heading>
+          <p className="lead">إن نسيت كلمة المرور يومًا، يصلك رابط الاسترجاع على هذا البريد.</p>
+          <a className="btn primary" href="/account">حسابي</a>
+        </section>
+      )}
+      {state === 'bad' && (
+        <section className="flow">
+          <Heading>الرابط غير صالح</Heading>
+          <p className="lead">قد يكون استُخدم من قبل أو انتهت صلاحيته. اطلب رابطًا جديدًا من صفحة حسابك.</p>
+          <a className="btn quiet" href="/account">حسابي</a>
+        </section>
+      )}
+      {state === 'offline' && (
+        <section className="flow">
+          <Heading>تعذّر الاتصال</Heading>
+          <p className="lead">تحقق من اتصالك بالإنترنت ثم أعد فتح الرابط.</p>
+        </section>
+      )}
+    </Shell>
+  );
+}
+
+function ChangePassword() {
+  const [open, setOpen] = useState(false);
+  const [current, setCurrent] = useState('');
+  const [password, setPassword] = useState('');
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  if (!open) return <button type="button" className="btn quiet" onClick={() => setOpen(true)}>غيّر كلمة المرور</button>;
+  const ready = !!current && !!password;
+  return (
+    <form className="flow card" onSubmit={async e => {
+      e.preventDefault(); if (busy || !ready) return; setBusy(true); setMsg(null);
+      try { await changePassword(password, current); setMsg({ ok: true, text: 'تغيّرت كلمة المرور، وخرجنا من أجهزتك الأخرى.' }); setPassword(''); setCurrent(''); }
+      catch (err) { setMsg({ ok: false, text: errorText(codeOf(err)) }); } finally { setBusy(false); }
+    }} noValidate>
+      <PasswordField label="كلمة المرور الحالية" value={current} onChange={setCurrent} autoComplete="current-password" />
+      <PasswordField label="كلمة مرور جديدة" value={password} onChange={setPassword} autoComplete="new-password" />
+      {msg && <p className={msg.ok ? 'note' : 'alert'} role={msg.ok ? 'status' : 'alert'}>{msg.text}</p>}
+      <button type="submit" className="btn primary" disabled={busy || !ready}>{ready ? 'احفظ' : 'اكتب كلمتي المرور أولًا'}</button>
+    </form>
+  );
+}
+
+function MyPhoto() {
+  const [me, setMe] = useState<{ id: string; name: string } | null>(null);
+  useEffect(() => { fetch('/api/tree/focus/me', { credentials: 'same-origin' }).then(r => (r.ok ? r.json() : null)).then(v => setMe(v?.me && v?.person?.name ? { id: v.me, name: v.person.name } : null), () => setMe(null)); }, []);
+  return me ? <PhotoPicker personId={me.id} name={me.name} /> : null;
+}
+
+/** Links shown only to the roles the server confirms (FR-091). */
+function RoleLinks() {
+  const [r, setR] = useState<{ moderator: boolean; superAdmin: boolean } | null>(null);
+  useEffect(() => { fetch('/api/me/roles', { credentials: 'same-origin' }).then(x => (x.ok ? x.json() : null)).then(setR, () => setR(null)); }, []);
+  if (!r) return null;
+  return <>{r.moderator && <a className="btn quiet" href="/moderation">الإشراف على محتوى العائلة</a>}{r.superAdmin && <a className="btn quiet" href="/admin">لوحة مشرف المنصة</a>}</>;
+}
+
+/** FR-004: sessions listed with «إنهاء». */
+function Sessions() {
+  const [list, setList] = useState<SessionRow[] | null>(null);
+  useEffect(() => { getSessions().then(l => setList(Array.isArray(l) ? l : null), () => setList(null)); }, []);
+  if (!list || list.length === 0) return null;
+  return (
+    <section className="card flow" aria-labelledby="ses-h">
+      <h2 id="ses-h" className="subtitle">الأجهزة الداخلة إلى حسابك</h2>
+      {list.map(s => (
+        <div key={s.id} className="invite-row">
+          <span className="nm">{deviceName(s.device)}<small>{s.current ? 'هذا الجهاز' : `آخر استخدام ${new Date(s.lastSeen).toLocaleDateString('ar-SA-u-ca-islamic-umalqura')}`}</small></span>
+          {!s.current && <button type="button" className="btn quiet small" onClick={() => endSession(s.id).then(() => setList(list.filter(x => x.id !== s.id)), () => undefined)}>إنهاء</button>}
+        </div>
+      ))}
+    </section>
+  );
+}
+
+/** /account: how this member signs in. The rest of the app arrives in later updates. */
+export function Account({ search = '' }: { search?: string }) {
+  const [me, setMe] = useState<Me | null | 'out' | 'offline'>(null);
+  const methods = useMethods();
+  const [added, setAdded] = useState<{ email: string; emailSent: boolean } | null>(null);
+  const [resent, setResent] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const g = googleText(new URLSearchParams(search).get('google') ?? '');
+  const load = () => getMe().then(setMe, e => setMe(e instanceof ApiError && e.status === 401 ? 'out' : 'offline'));
+  useEffect(() => { void load(); }, []);
+
+  async function onLogout() {
+    setBusy(true);
+    try { await logout(); setMe('out'); } catch (e) { setResent(errorText(codeOf(e))); } finally { setBusy(false); }
+  }
+  async function onResend() {
+    setBusy(true);
+    try { const r = await resendVerify(); setResent(r.emailSent ? 'أرسلنا رابط تأكيد جديدًا.' : 'لم يُرسل البريد.'); } catch (e) { setResent(errorText(codeOf(e))); } finally { setBusy(false); }
+  }
+
+  if (me === null) return <Shell busy><p className="muted" role="status">لحظة…</p></Shell>;
+  if (me === 'offline') return <Shell><section className="flow"><Heading>تعذّر الاتصال</Heading><p className="lead">{errorText('offline')}</p></section></Shell>;
+  if (me === 'out') {
+    return (
+      <Shell>
+        <section className="flow">
+          <Heading>لست داخلًا</Heading>
+          <p className="lead">ادخل ببريدك وكلمة المرور أو بحساب Google المرتبط بك.</p>
+          <a className="btn primary" href="/sign-in">الدخول</a>
+        </section>
+      </Shell>
+    );
+  }
+  const m = methods && methods !== 'offline' ? methods : null;
+  const pw = me.password;
+  return (
+    <Shell>
+      <section className="flow">
+        <Heading>طرق دخولك</Heading>
+        {g && <p className={g.ok ? 'note' : 'alert'} role={g.ok ? 'status' : 'alert'}>{g.text}</p>}
+        <ul className="benefits" aria-label="طرق الدخول">
+          <li><span className="dot-mk" aria-hidden="true" /><span>حساب <bdi>Google</bdi>: {me.google ? 'مرتبط' : 'غير مرتبط'}</span></li>
+          <li>
+            <span className="dot-mk" aria-hidden="true" />
+            {pw ? <span>البريد: <bdi dir="ltr">{pw.email}</bdi> ({pw.emailVerified ? 'مؤكَّد' : 'غير مؤكَّد'})</span> : 'البريد وكلمة المرور: غير مضافين'}
+          </li>
+        </ul>
+        {pw && !pw.emailVerified && m?.mail && <button type="button" className="btn quiet" onClick={onResend} disabled={busy}>أرسل رابط التأكيد من جديد</button>}
+        {resent && <p className="note" role="status">{resent}</p>}
+        {!me.google && m?.google && <a className="btn quiet" href={googleHref('link')}>اربط حساب Google</a>}
+      </section>
+      {!pw && !added && (
+        <section className="flow" aria-labelledby="acc-pw">
+          <h2 id="acc-pw" className="subtitle">أضف البريد وكلمة المرور</h2>
+          <AddPasswordForm onDone={r => { setAdded(r); void load(); }} />
+        </section>
+      )}
+      {added && <EmailSentNote {...added} />}
+      {pw && <ChangePassword />}
+      <MyPhoto />
+      <Sessions />
+      <a className="btn primary" href="/tree">شجرتي</a>
+      <a className="btn quiet" href="/profile/complete">أكمل بياناتك</a>
+      <a className="btn quiet" href="/confirmations">تأكيدات بانتظارك</a>
+      <a className="btn quiet" href="/privacy">خصوصيتي</a>
+      <a className="btn quiet" href="/notifications">التنبيهات</a>
+      <a className="btn quiet" href="/feedback">ملاحظة أو مشكلة</a>
+      <RoleLinks />
+      <p className="hint">أخبار العائلة وبقية قُربى تصل في التحديثات القادمة.</p>
+      <button type="button" className="btn quiet" onClick={onLogout} disabled={busy}>خروج من هذا الجهاز</button>
+    </Shell>
+  );
+}

@@ -35,6 +35,8 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter @qurba/tokens build
       - run: pnpm --filter @qurba/arabic build
+      - run: pnpm --filter @qurba/kinship build
+      - run: pnpm --filter @qurba/gedcom build
       - run: pnpm typecheck
       - run: pnpm test
       - run: pnpm build

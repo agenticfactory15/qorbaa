@@ -1,0 +1,273 @@
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { toArabicDigits } from '@qurba/calendar';
+import { Shell } from '../auth/AuthScreens';
+import { ApiError } from '../auth/api';
+import { searchTree, type SearchHit } from '../tree/api';
+import { pendingClaims, voteClaim, type ClaimAsk } from '../join/api';
+import {
+  answerPending, commitImport, confirmEncoding, discardImport, getImport, getPending, importErrorText, rollbackImport, uploadGedcom,
+  type Pending, type Preview,
+} from './api';
+
+// GEDCOM import journey (UX-SPEC §8.4, FR-093, GEDCOM-IMPORT.md §3). Nothing is added before the member confirms;
+// «هو نفسه» and the anchor wait for a relative's confirmation (FR-026). No «ادمج الكل».
+
+const num = (n: number) => toArabicDigits(n);
+const errOf = (e: unknown) => (e instanceof ApiError ? importErrorText(e.code, (e as ApiError & { body?: { message?: string; count?: number } }).body) : importErrorText('unknown'));
+const NOT_IMPORTED_LABEL: Record<string, string> = { PHON: 'أرقام هواتف', EMAIL: 'بريد إلكتروني', ADDR: 'عناوين', NOTE: 'ملاحظات', OBJE: 'صور وملفات', RESI: 'أماكن سكن', OCCU: 'مهن', RELI: 'ديانة', WWW: 'مواقع', FAX: 'فاكس', SUBM: 'بيانات المُرسِل', _custom: 'حقول خاصة ببرنامج الشجرة' };
+
+function Title({ children }: { children: ReactNode }) {
+  const h = useRef<HTMLHeadingElement>(null);
+  useEffect(() => { h.current?.focus(); }, [children]);
+  return <h1 ref={h} tabIndex={-1} className="title">{children}</h1>;
+}
+
+export function ImportScreen({ id: startId }: { id?: string }) {
+  const [p, setP] = useState<Preview | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [anchorXref, setAnchorXref] = useState('');
+  const [anchorFilter, setAnchorFilter] = useState('');
+  const [target, setTarget] = useState<'me' | SearchHit>('me');
+  const [targetQ, setTargetQ] = useState('');
+  const [targetHits, setTargetHits] = useState<SearchHit[]>([]);
+  const [same, setSame] = useState<Record<string, string>>({});
+  const [askRollback, setAskRollback] = useState<string | null>(null);
+  const [me, setMe] = useState<string | null>(null);
+
+  useEffect(() => { if (startId) getImport(startId).then(setP, e => setError(errOf(e))); }, [startId]);
+  useEffect(() => { fetch('/api/tree/focus/me', { credentials: 'same-origin' }).then(r => r.ok ? r.json() : null).then(v => setMe(v?.me ?? null), () => setMe(null)); }, []);
+  useEffect(() => {
+    if (!targetQ.trim()) { setTargetHits([]); return; }
+    const t = setTimeout(() => { searchTree(targetQ).then(setTargetHits, () => setTargetHits([])); }, 200);
+    return () => clearTimeout(t);
+  }, [targetQ]);
+
+  async function run<T>(fn: () => Promise<T>, then: (v: T) => void) {
+    if (busy) return;
+    setBusy(true); setError(null);
+    try { then(await fn()); } catch (e) { setError(errOf(e)); if (e instanceof ApiError && e.code === 'dependent_edits') setAskRollback(errOf(e)); } finally { setBusy(false); }
+  }
+
+  // Step 1: choose the file.
+  if (!p) {
+    return (
+      <Shell busy={busy}>
+        <section className="flow">
+          <Title>استورد شجرتك من ملف GEDCOM</Title>
+          <p className="lead">الملف بامتداد ‎.ged‎ من برنامج شجرة العائلة.</p>
+          <div className="card flow">
+            <p className="subtitle">ما يُستورد</p>
+            <p className="hint">الأسماء، والآباء والأمهات، والزواج والطلاق، وتواريخ الميلاد والوفاة.</p>
+            <p className="subtitle">ما لا يُستورد أبدًا</p>
+            <p className="hint">الهواتف والعناوين والبريد والملاحظات والصور. الأحياء المستوردون يظهرون باسمهم ونسبهم فقط.</p>
+          </div>
+          <p className="note">نقرأ الملف ونفحصه، ولن يُضاف شيء إلى الشجرة قبل موافقتك.</p>
+          <label className="btn primary file-btn">
+            {busy ? 'جارٍ القراءة والفحص…' : 'اختر الملف'}
+            <input type="file" accept=".ged,.GED,text/plain" disabled={busy} onChange={e => {
+              const f = e.target.files?.[0];
+              if (f) void run(() => uploadGedcom(f, f.name), v => setP(v));
+              e.target.value = '';
+            }} />
+          </label>
+          {error && <p className="alert" role="alert">{error}</p>}
+        </section>
+      </Shell>
+    );
+  }
+
+  // Step 2b: Windows-1256 files need the uploader to confirm the names read correctly.
+  if (p.state === 'preview' && p.needsConfirmation && !p.encodingConfirmed) {
+    return (
+      <Shell busy={busy}>
+        <section className="flow">
+          <Title>هل تقرأ هذه الأسماء صحيحة؟</Title>
+          <ul className="benefits">{p.sample.map((s, i) => <li key={i}><span className="dot-mk" aria-hidden="true" />{s}</li>)}</ul>
+          <button type="button" className="btn primary" disabled={busy} onClick={() => void run(() => confirmEncoding(p.id, true), setP)}>نعم، الأسماء صحيحة</button>
+          <button type="button" className="btn quiet" disabled={busy} onClick={() => void run(() => confirmEncoding(p.id, false).catch(() => null), () => { setP(null); setError('لم نستورد الملف. احفظه من برنامج الشجرة بترميز UTF-8 ثم أعد رفعه.'); })}>لا، الأسماء غير مفهومة</button>
+          {error && <p className="alert" role="alert">{error}</p>}
+        </section>
+      </Shell>
+    );
+  }
+
+  const c = p.counts;
+  const countsCard = (
+    <div className="card count-grid" aria-label="ما في الملف">
+      {([[c.individuals, 'شخصًا'], [c.families, 'أسرة'], [c.generations, 'أجيال'], [c.men, 'رجلًا'], [c.women, 'امرأة'], [c.deceased, 'متوفى'], [c.parentLinks, 'رابط أبوة وأمومة'], [c.maternalLinks, 'منها من جهة الأم'], [c.spouseLinks, 'زواجًا']] as [number, string][])
+        .map(([n, l]) => <p key={l}><b>{num(n)}</b> {l}</p>)}
+    </div>
+  );
+
+  // Step 6: result, with undo.
+  if (p.state === 'committed' || p.state === 'rolled_back') {
+    const r = p.result!;
+    return (
+      <Shell busy={busy}>
+        <section className="flow">
+          <Title>{p.state === 'committed' ? 'تم الاستيراد' : 'تراجعت عن الاستيراد'}</Title>
+          {p.state === 'committed' ? (
+            <>
+              <div className="card count-grid">
+                <p><b>{num(r.persons)}</b> شخصًا أُضيفوا</p>
+                <p><b>{num(r.relations)}</b> رابطًا</p>
+                <p><b>{num(r.pendingLinks)}</b> ربطًا بانتظار تأكيد</p>
+                <p><b>{num(r.skipped)}</b> تُركوا لنقص الاسم أو الجنس</p>
+              </div>
+              <p className="note">يبقى الفرع المستورد منفصلًا لا يراه أقاربك حتى يُؤكَّد ربطه بالشجرة: يؤكده صاحب الشأن إن كان مسجّلًا، أو قريبان مقرّبان منه.</p>
+              <a className="btn primary" href="/confirmations">التأكيدات المنتظرة</a>
+              {askRollback ? (
+                <>
+                  <p className="alert" role="alert">{askRollback}</p>
+                  <button type="button" className="btn quiet" disabled={busy} onClick={() => void run(() => rollbackImport(p.id, true), v => { setAskRollback(null); setP(v); })}>نعم، تراجع رغم ذلك</button>
+                  <button type="button" className="btn quiet" disabled={busy} onClick={() => setAskRollback(null)}>رجوع</button>
+                </>
+              ) : (
+                <>
+                  <p className="hint">التراجع يحذف كل من أُضيف بهذا الملف وروابطه، ويلغي الربط بالشجرة.</p>
+                  <button type="button" className="btn quiet" disabled={busy} onClick={() => void run(() => rollbackImport(p.id, false), setP)}>تراجع عن هذا الاستيراد</button>
+                </>
+              )}
+            </>
+          ) : <p className="lead">عادت الشجرة كما كانت قبل الاستيراد.</p>}
+          {error && !askRollback && <p className="alert" role="alert">{error}</p>}
+          <a className="btn quiet" href="/tree">الشجرة</a>
+        </section>
+      </Shell>
+    );
+  }
+
+  // Steps 3–5: preview, anchor, duplicates, confirm.
+  const peopleShown = p.people.filter(x => !anchorFilter.trim() || x.name.includes(anchorFilter.trim())).slice(0, 40);
+  const notImported = Object.entries(p.notImported);
+  const targetId = target === 'me' ? me : target.id;
+  const ready = !!anchorXref && !!targetId && !p.blocking;
+  return (
+    <Shell busy={busy}>
+      <section className="flow">
+        <Title>ما في الملف</Title>
+        <p className="hint">{p.fileName} · GEDCOM {p.version}</p>
+        {countsCard}
+        {p.issues.length > 0 && (
+          <details className="card" open={p.blocking}>
+            <summary>ملاحظات على الملف ({num(p.issues.length)})</summary>
+            <ul className="issue-list">{p.issues.slice(0, 100).map((i, k) => <li key={k}>{i.text}{i.name ? `: ${i.name}` : ''}{i.xref ? <span className="hint"> ({i.xref})</span> : null}</li>)}</ul>
+          </details>
+        )}
+        {notImported.length > 0 && (
+          <div className="card">
+            <p className="subtitle">لن يُستورد</p>
+            <p className="hint">{notImported.map(([k, n]) => `${NOT_IMPORTED_LABEL[k] ?? k} (${num(n)})`).join('، ')}</p>
+          </div>
+        )}
+        {p.inFileDuplicates.length > 0 && (
+          <div className="card">
+            <p className="subtitle">أسماء متشابهة داخل الملف</p>
+            <p className="hint">تُستورد كلها أشخاصًا منفصلين، ويمكن تصحيحها بعدُ في الشجرة.</p>
+            <ul className="issue-list">{p.inFileDuplicates.slice(0, 20).map((d, k) => <li key={k}>{d.a.name} ({d.a.xref}) و{d.b.name} ({d.b.xref})</li>)}</ul>
+          </div>
+        )}
+      </section>
+
+      <section className="flow" aria-labelledby="anchor-h">
+        <h2 id="anchor-h" className="subtitle">من أنت في هذا الملف؟</h2>
+        <p className="hint">اختر الشخص الذي يربط الملف بشجرتنا، غالبًا أنت أو أبوك.</p>
+        <label className="field"><span>ابحث في أسماء الملف</span><input value={anchorFilter} onChange={e => setAnchorFilter(e.target.value)} /></label>
+        <fieldset className="choice">
+          <legend className="sr">الشخص في الملف</legend>
+          {peopleShown.map(x => (
+            <label key={x.xref} className="choice-item">
+              <input type="radio" name="anchor" checked={anchorXref === x.xref} onChange={() => setAnchorXref(x.xref)} />
+              <span>{x.name}{x.father ? ` ${x.sex === 'f' ? 'بنت' : 'بن'} ${x.father}` : ''}{x.family ? ` ${x.family}` : ''}{x.birthYear ? <span className="hint"> · {num(x.birthYear)}</span> : null}</span>
+            </label>
+          ))}
+        </fieldset>
+        <fieldset className="choice">
+          <legend>ومن يقابله في شجرتنا؟</legend>
+          <label className="choice-item"><input type="radio" name="target" checked={target === 'me'} onChange={() => setTarget('me')} /><span>أنا</span></label>
+          {target !== 'me' && <label className="choice-item"><input type="radio" name="target" checked readOnly /><span>{target.nasab} · {target.title}</span></label>}
+        </fieldset>
+        <label className="field"><span>أو ابحث عن قريب في الشجرة</span><input value={targetQ} onChange={e => setTargetQ(e.target.value)} /></label>
+        {targetHits.length > 0 && (
+          <ul className="kids">
+            {targetHits.slice(0, 8).map(h => (
+              <li key={h.id}><button type="button" onClick={() => { setTarget(h); setTargetQ(''); }}><span className="nm">{h.nasab}<small>{h.title}</small></span></button></li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      {p.candidates.filter(x => x.xref !== anchorXref).length > 0 && (
+        <section className="flow" aria-labelledby="dup-h">
+          <h2 id="dup-h" className="subtitle">أشخاص قد يكونون في الشجرة من قبل</h2>
+          <p className="hint">«هو نفسه» يربط الشخص المستورد بمن في الشجرة بعد تأكيد أحد الأقارب. لا يُدمج شيء تلقائيًا.</p>
+          {p.candidates.filter(x => x.xref !== anchorXref).map(x => (
+            <fieldset key={`${x.xref}${x.personId}`} className="choice">
+              <legend>{(() => { const q = p.people.find(y => y.xref === x.xref); return q ? `${q.name}${q.father ? ` ${q.sex === 'f' ? 'بنت' : 'بن'} ${q.father}` : ''}` : x.xref; })()} في الملف، و{x.nasab} في الشجرة ({x.title})</legend>
+              <label className="choice-item"><input type="radio" name={`d${x.xref}${x.personId}`} checked={same[x.xref] !== x.personId} onChange={() => setSame(s => { const n = { ...s }; delete n[x.xref]; return n; })} /><span>شخص جديد</span></label>
+              <label className="choice-item"><input type="radio" name={`d${x.xref}${x.personId}`} checked={same[x.xref] === x.personId} onChange={() => setSame(s => ({ ...s, [x.xref]: x.personId }))} /><span>هو نفسه</span></label>
+            </fieldset>
+          ))}
+        </section>
+      )}
+
+      <section className="flow">
+        <p className="note">سيُضاف {num(c.individuals)} شخصًا و{num(c.parentLinks + c.spouseLinks)} رابطًا دفعة واحدة. إن تعذّر شيء لم يُستورد شيء.</p>
+        {error && <p className="alert" role="alert">{error}</p>}
+        <button type="button" className="btn primary" disabled={busy || !ready} onClick={() => void run(() => commitImport(p.id, anchorXref, targetId!, Object.entries(same).map(([xref, personId]) => ({ xref, personId }))), setP)}>
+          {busy ? 'جارٍ الاستيراد…' : p.blocking ? 'صحّح الملف أولًا' : ready ? 'استورد' : 'اختر من أنت في الملف أولًا'}
+        </button>
+        <button type="button" className="btn quiet" disabled={busy} onClick={() => void run(() => discardImport(p.id), () => setP(null))}>ألغِ ولا تستورد</button>
+      </section>
+    </Shell>
+  );
+}
+
+/** Sensitive edits waiting for this member's answer (FR-026). */
+export function Confirmations() {
+  const [list, setList] = useState<Pending[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [done, setDone] = useState<Record<string, string>>({});
+  const [claims, setClaims] = useState<ClaimAsk[]>([]);
+  useEffect(() => { getPending().then(setList, e => setError(e instanceof ApiError && e.status === 401 ? 'out' : 'offline')); }, []);
+  useEffect(() => { pendingClaims().then(setClaims, () => setClaims([])); }, []);
+  const answer = (id: string, a: 'yes' | 'dont_know' | 'not_him') => voteClaim(id, a).then(
+    r => setDone(d => ({ ...d, [id]: a === 'not_him' ? 'شكرًا. سيراجع المشرف الطلب.' : r.state === 'verified' ? 'تم التحقق. شكرًا لك.' : 'سُجّل جوابك. شكرًا لك.' })),
+    () => setDone(d => ({ ...d, [id]: 'تعذّر الإرسال.' })));
+  if (error === 'out') return <Shell><section className="flow"><Title>لست داخلًا</Title><a className="btn primary" href="/sign-in">الدخول</a></section></Shell>;
+  return (
+    <Shell busy={!list && !error}>
+      <section className="flow">
+        <Title>تأكيدات بانتظارك</Title>
+        {error === 'offline' && <p className="alert" role="alert">تعذّر الاتصال.</p>}
+        {list && list.length === 0 && claims.length === 0 && <p className="lead">لا شيء ينتظر تأكيدك الآن.</p>}
+        {claims.map(c => (
+          <article key={c.id} className="card flow">
+            <p className="lead">هل تعرف <b>{c.nasab}</b>؟ يقول إنه ابن {c.father}.</p>
+            {done[c.id] ? <p className="note" role="status">{done[c.id]}</p> : (
+              <>
+                <button type="button" className="btn primary" onClick={() => void answer(c.id, 'yes')}>نعم، أعرفه</button>
+                <button type="button" className="btn quiet" onClick={() => void answer(c.id, 'dont_know')}>لا أعرفه</button>
+                <button type="button" className="btn quiet" onClick={() => void answer(c.id, 'not_him')}>ليس هو</button>
+              </>
+            )}
+          </article>
+        ))}
+        {list?.map(x => (
+          <article key={x.id} className="card flow">
+            <p className="lead">{x.author ? <><b>{x.author}</b> يطلب </> : 'طلب '}ربط شخص بـ<b>{x.targetName}</b> في الشجرة.</p>
+            <p className="hint">{x.detail}. {x.required > 1 ? `يحتاج تأكيد قريبين (${num(x.yes)} من ${num(x.required)}).` : 'يحتاج تأكيدك أنت.'}</p>
+            {done[x.id] ? <p className="note" role="status">{done[x.id]}</p> : (
+              <>
+                <button type="button" className="btn primary" onClick={() => answerPending(x.id, 'yes').then(r => setDone(d => ({ ...d, [x.id]: r.state === 'applied' ? 'تم الربط. شكرًا لك.' : 'سُجّل تأكيدك، وننتظر تأكيد قريب آخر.' })), () => setDone(d => ({ ...d, [x.id]: 'تعذّر الإرسال.' })))}>نعم، هو نفسه</button>
+                <button type="button" className="btn quiet" onClick={() => answerPending(x.id, 'no').then(() => setDone(d => ({ ...d, [x.id]: 'لن يُربط. شكرًا لك.' })), () => setDone(d => ({ ...d, [x.id]: 'تعذّر الإرسال.' })))}>لا، ليس هو</button>
+              </>
+            )}
+          </article>
+        ))}
+        <a className="btn quiet" href="/tree">الشجرة</a>
+      </section>
+    </Shell>
+  );
+}

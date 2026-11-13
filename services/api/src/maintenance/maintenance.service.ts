@@ -1,0 +1,61 @@
+import { Inject, Injectable, type OnModuleDestroy, type OnModuleInit } from '@nestjs/common';
+import type { Pool } from 'pg';
+import { PG } from '../db/db';
+
+// Retention jobs (E-08, GEDCOM-IMPORT.md §4, DATA-MODEL §4). Hourly in the API process; with several instances one runs
+// at a time (advisory lock on its own connection). MAINTENANCE_WORKER=off stops it on an instance.
+
+const LOCK = 72648;
+export interface MaintenanceResult { helpNarratives: number; importStaging: number; sessions: number; signInRows: number; rateEvents: number }
+
+@Injectable()
+export class MaintenanceService implements OnModuleInit, OnModuleDestroy {
+  private timer: NodeJS.Timeout | null = null;
+  constructor(@Inject(PG) private readonly pool: Pool) {}
+
+  onModuleInit() {
+    if (process.env.MAINTENANCE_WORKER === 'off' || process.env.NODE_ENV === 'test' || process.env.VITEST) return;
+    const tick = () => { void this.run().catch(e => console.error('maintenance failed:', (e as Error).message)); };
+    setTimeout(tick, 60_000).unref();
+    this.timer = setInterval(tick, 60 * 60_000);
+    this.timer.unref();
+  }
+
+  onModuleDestroy() { if (this.timer) clearInterval(this.timer); }
+
+  /** One pass. Returns how many rows each job changed (null when another instance holds the lock). */
+  async run(): Promise<MaintenanceResult | null> {
+    const c = await this.pool.connect();
+    try {
+      if (!(await c.query<{ ok: boolean }>('select pg_try_advisory_lock($1) as ok', [LOCK])).rows[0]!.ok) return null;
+      try {
+        const n = async (sql: string) => (await c.query(sql)).rowCount ?? 0;
+        const r: MaintenanceResult = {
+          // A help request's narrative is deleted 90 days after closure or decline; the state, timeline and money records
+          // stay, as the law requires (E-08). Withdrawal and refusal already delete it at once.
+          helpNarratives: await n(`update help_request set text_ct = null, text_iv = null, text_tag = null
+                                    where purge_after is not null and purge_after < now() and text_ct is not null`),
+          // Import staging (the parsed file) 30 days after commit or rollback; uncommitted previews after 30 days.
+          importStaging: await n(`update import_batch set staging = null, state = case when state = 'preview' then 'discarded' else state end
+                                   where staging is not null and ((purge_after is not null and purge_after < now())
+                                      or (state = 'preview' and created_at < now() - interval '30 days'))`),
+          // Sessions that ended (revoked, or unused for 90 days) are kept 30 more days for the device list, then deleted.
+          sessions: await n(`delete from session where (revoked_at is not null and revoked_at < now() - interval '30 days')
+                                or last_seen < now() - interval '120 days'`),
+          signInRows: await n(`delete from oauth_flow where expires_at < now() - interval '1 day'`)
+            + await n(`delete from email_token where expires_at < now() - interval '30 days'`),
+          // The longest rate-limit window is one day.
+          rateEvents: await n(`delete from rate_event where at < now() - interval '7 days'`),
+        };
+        if (r.helpNarratives || r.importStaging) {
+          await c.query('insert into audit_log (actor_account_id, action, detail) values (null, $1, $2)', ['maintenance.purge', JSON.stringify(r)]);
+        }
+        return r;
+      } finally {
+        await c.query('select pg_advisory_unlock($1)', [LOCK]);
+      }
+    } finally {
+      c.release();
+    }
+  }
+}

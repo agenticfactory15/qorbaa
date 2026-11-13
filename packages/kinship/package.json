@@ -1,0 +1,20 @@
+{
+  "name": "@qurba/kinship",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Kinship engine (D-045, ADR-0013 accepted by D-083): relations with Arabic titles, degree, close, connected, mahram table (D-060, D-078), path in names (FR-011). Pure functions over a graph of confirmed edges; the API loads the graph and keeps component ids and graph versions.",
+  "main": "dist/cjs/index.js",
+  "exports": {
+    ".": {
+      "import": "./src/index.ts",
+      "require": "./dist/cjs/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.cjs.json && node -e \"require('fs').writeFileSync('dist/cjs/package.json','{\\\"type\\\":\\\"commonjs\\\"}')\"",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit -p ."
+  },
+  "types": "dist/cjs/index.d.ts"
+}

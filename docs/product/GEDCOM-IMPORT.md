@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Specification, 2026-11-12. Not implemented. |
+| Status | Specification 2026-11-12. **Branch import implemented** (`packages/gedcom`, `services/api/src/imports`, `/import`): fixtures G1–G13 pass in tests, G14 analysis of 100,000 individuals in about 1.6 s. Differences and gaps, listed in §7. |
 | Requirement | `SPEC.md` FR-093 (GEDCOM import). The father's old app (FR-016) is imported through the same pipeline. |
 | Out of scope | GEDCOM **export** (deferred, D-077). Updating an earlier import in place (a later import is a new batch). Automatic merging of any kind. |
 
@@ -78,3 +78,14 @@ The family content moderator (D-070) does not approve imports; he handles report
 | G12 | The same file committed twice | Second commit refused |
 | G13 | A member without permission to see a branch | Duplicate search does not reveal hidden people |
 | G14 | 100,000 individuals | Preview within 60 s and commit within 5 min on the production-size server |
+
+## 7. Implementation notes (2026-11-12)
+
+- **The raw file is never stored.** Only the parsed staging model is kept (it holds no contact details, notes or media, which are counted, not read), and it is purged 30 days after commit or rollback. This is stricter than §4.
+- **Possible duplicates inside the file** are listed; each is imported as a separate person (no «هو نفسه» between two imported records yet). «هو نفسه» is offered against people already in the family, found only among the uploader's verified relatives (G13).
+- **People without a name or sex are skipped and reported**, never guessed. A cycle blocks the commit.
+- **Life status:** deceased when the file says so (`DEAT`, `BURI`); living when born within 100 years; otherwise unknown.
+- **Sources** (`SOUR`, `PAGE`) are read into the staging model but not yet written to `relation_source` (that table is not built).
+- **Founding import (2026-11-13, D-091):** built as an operator command on the server (`docs/operations/FOUNDING-IMPORT.md`): check → trial with a reconciliation report → commit only on a 100 % match → first invitation → rollback while nobody has joined. 100,000 individuals commit in about 11 s in the container (G14 target 5 min); measure again on the production server. Family ids of imported people are computed in memory (they link only to each other until an anchor is confirmed).
+- **Not built yet:** the father's legacy app (FR-016) in its own format, if it cannot export GEDCOM.
+- **Confirmations (FR-026):** the anchor and every «هو نفسه» are pending identity links; the affected person confirms if registered, otherwise two close verified relatives (not the author); one «لا» rejects. Until then the imported branch is its own island and nobody in the family sees it. `/confirmations` lists what waits for the member, including changes opened before he joined.

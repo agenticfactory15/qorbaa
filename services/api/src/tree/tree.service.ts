@@ -1,0 +1,180 @@
+import { Inject, Injectable, NotFoundException } from '@nestjs/common';
+import type { Pool } from 'pg';
+import { normalizeName } from '@qurba/arabic';
+
+import { PG } from '../db/db';
+import { KinshipService } from '../kinship/kinship.service';
+import { personOfAccount, signInSaved } from '../persons/persons';
+
+// Tree focus view (FR-012, D-068): one person at a time — nasab line, grandfather, the father's generation, the person
+// (relation, path, mother and spouse links, counts), brothers and sisters, children.
+// Privacy (D-046, NFR-020): only the viewer's verified relatives (same component, confirmed edges) are returned, and only
+// lineage data: name, gender, living or deceased, joined or not. No phone, city or other personal data here.
+
+export interface TreeNode { id: string; name: string; gender: 'm' | 'f'; alive: boolean | null; registered: boolean; saved: boolean; title: string | null }
+export interface FocusView {
+  me: string;
+  person: TreeNode & {
+    family: string | null;
+    nasab: TreeNode[];
+    path: { id: string; name: string; title: string }[];
+    counts: { sons: number; daughters: number; descendants: number };
+    mother: (TreeNode & { family: string | null }) | null;
+    spouses: (TreeNode & { family: string | null })[];
+  };
+  grandfather: TreeNode | null;
+  fatherId: string | null;
+  fatherGeneration: TreeNode[];
+  siblings: TreeNode[];
+  children: (TreeNode & { motherName: string | null; kids: number })[];
+}
+export interface SearchHit extends TreeNode { nasab: string; family: string | null; degree: number | null }
+
+const NASAB_MAX = 30;
+export const WINDOW_MAX = 600;
+
+@Injectable()
+export class TreeService {
+  constructor(@Inject(PG) private readonly pool: Pool, @Inject(KinshipService) private readonly kinship: KinshipService) {}
+
+  private async viewer(accountId: string) {
+    const me = await personOfAccount(this.pool, accountId);
+    if (!me) throw new NotFoundException({ error: 'no_person' });
+    const kin = await this.kinship.engineFor(me.personId);
+    if (!kin) throw new NotFoundException({ error: 'no_person' });
+    return { me: me.personId, kin };
+  }
+
+  private async rows(ids: string[]) {
+    const r = await this.pool.query<{ id: string; given: string; gender: 'm' | 'f'; life_status: string; registered: boolean; saved: boolean; family: string | null; birth_year: number | null; created_at: Date }>(
+      `select p.id, pn.given, p.gender, p.life_status, p.account_id is not null as registered, ${signInSaved('p.account_id')} as saved, p.birth_year, p.created_at,
+              coalesce((select g.name from membership m join kin_group g on g.id = m.group_id
+                         where m.person_id = p.id and m.basis = 'lineage' and g.kind = 'family' limit 1), pn.family) as family
+         from person p join person_name pn on pn.person_id = p.id where p.id = any($1::uuid[])`,
+      [[...new Set(ids)]],
+    );
+    return new Map(r.rows.map(x => [x.id, x]));
+  }
+
+  async focus(accountId: string, target: string): Promise<FocusView> {
+    const { me, kin } = await this.viewer(accountId);
+    const id = target === 'me' ? me : target;
+    if (!/^[0-9a-f-]{36}$/.test(id) || !kin.has(id) || !kin.connected(me, id)) throw new NotFoundException({ error: 'not_found' }); // never reveal who exists elsewhere
+    const father = (x: string) => kin.parents(x).find(p => kin.male(p)) ?? null;
+    const mother = (x: string) => kin.parents(x).find(p => !kin.male(p)) ?? null;
+    const nasabIds: string[] = [];
+    for (let c: string | null = id; c && nasabIds.length < NASAB_MAX; c = father(c)) nasabIds.push(c);
+    const f = father(id), gf = f ? father(f) : null, m = mother(id);
+    const sons = (x: string) => kin.children(x).filter(c => (kin.male(x) ? father(c) === x : true));
+    const fatherGeneration = gf ? sons(gf) : f ? [f] : [];
+    const siblings = f ? sons(f) : [id];
+    const children = sons(id);
+    const spouses = kin.marriages(id).filter(s => !s.ended).map(s => s.spouse);
+    let descendants = 0; const st = [...children];
+    while (st.length) { const k = st.pop()!; descendants++; if (kin.male(k)) st.push(...sons(k)); }
+    const path = kin.path(me, id);
+    const all = [...nasabIds, ...fatherGeneration, ...siblings, ...children, ...spouses, ...path.map(s => s.id), ...(gf ? [gf] : []), ...(m ? [m] : []),
+      ...children.map(c => mother(c)).filter((x): x is string => !!x)];
+    const rows = await this.rows(all);
+    const order = (ids: string[]) => [...ids].sort((a, b) => {
+      const x = rows.get(a)!, y = rows.get(b)!;
+      return (x.birth_year ?? 9999) - (y.birth_year ?? 9999) || x.created_at.getTime() - y.created_at.getTime();
+    });
+    const node = (x: string): TreeNode => {
+      const r = rows.get(x)!;
+      return { id: x, name: r.given, gender: r.gender, alive: r.life_status === 'alive' ? true : r.life_status === 'deceased' ? false : null, registered: r.registered, saved: r.saved, title: x === me ? 'أنت' : kin.title(me, x) };
+    };
+    const withFamily = (x: string) => ({ ...node(x), family: rows.get(x)!.family });
+    const multiMothers = new Set(children.map(c => mother(c))).size > 1;
+    return {
+      me,
+      person: {
+        ...node(id), family: rows.get(nasabIds.at(-1)!)?.family ?? rows.get(id)!.family,
+        nasab: nasabIds.map(node),
+        path: path.map(s => ({ id: s.id, name: rows.get(s.id)!.given, title: s.title })),
+        counts: { sons: children.filter(c => kin.male(c)).length, daughters: children.filter(c => !kin.male(c)).length, descendants },
+        mother: m ? withFamily(m) : null,
+        spouses: spouses.map(withFamily),
+      },
+      grandfather: gf ? node(gf) : null,
+      fatherId: f,
+      fatherGeneration: order(fatherGeneration).map(node),
+      siblings: order(siblings).map(node),
+      children: order(children).map(c => {
+        const cm = mother(c);
+        return { ...node(c), motherName: multiMothers && cm ? rows.get(cm)!.given : null, kids: kin.children(c).length };
+      }),
+    };
+  }
+
+  /** Search by name, or «فلان بن فلان» to narrow by the father; closest relatives first; only the viewer's verified relatives. */
+  async search(accountId: string, qIn: unknown): Promise<SearchHit[]> {
+    const { me, kin } = await this.viewer(accountId);
+    const q = typeof qIn === 'string' ? qIn.slice(0, 80) : '';
+    const parts = q.trim().split(/\s+(?:بن|بنت|ابن)\s+/).map(s => normalizeName(s)).filter(Boolean);
+    if (!parts.length) return [];
+    const like = (s: string) => `${s.replace(/[\\%_]/g, c => `\\${c}`)}%`;
+    const r = await this.pool.query<{ id: string }>(
+      `select p.id from person p join person_name pn on pn.person_id = p.id
+        where p.component_id = (select component_id from person where id = $1) and pn.search_key like $2 limit 500`,
+      [me, like(parts[0]!)],
+    );
+    const father = (x: string) => kin.parents(x).find(p => kin.male(p)) ?? null;
+    let ids = r.rows.map(x => x.id).filter(x => kin.has(x));
+    if (parts[1]) {
+      const fr = await this.rows(ids.map(father).filter((x): x is string => !!x));
+      ids = ids.filter(x => { const f = father(x); return !!f && normalizeName(fr.get(f)?.given ?? '').startsWith(parts[1]!); });
+    }
+    const chain = (x: string) => { const out = [x]; for (let c = father(x); c && out.length < 4; c = father(c)) out.push(c); return out; };
+    const rows = await this.rows(ids.flatMap(chain));
+    const hits = ids.map(x => ({ x, d: kin.degree(me, x) }));
+    hits.sort((a, b) => (a.d ?? 99) - (b.d ?? 99));
+    return hits.slice(0, 60).map(({ x, d }) => {
+      const r0 = rows.get(x)!, ch = chain(x);
+      const nasab = ch.map((c, i) => (i ? `${rows.get(ch[i - 1]!)!.gender === 'f' ? 'بنت' : 'بن'} ` : '') + rows.get(c)!.given).join(' ');
+      return {
+        id: x, name: r0.given, gender: r0.gender, alive: r0.life_status === 'alive' ? true : r0.life_status === 'deceased' ? false : null,
+        registered: r0.registered, saved: r0.saved, title: x === me ? 'أنت' : kin.title(me, x), nasab, family: rows.get(ch.at(-1)!)!.family ?? r0.family, degree: d,
+      };
+    });
+  }
+
+  /**
+   * The drawn tree and the list by generation for larger screens (FR-012, Spike B window): from the person's ancestor up to
+   * four fathers above, his descendants through sons (daughters are shown, their children belong to their husbands'
+   * branches), at most WINDOW_MAX nodes; deeper branches are cut and counted («+N»). Verified relatives only, lineage only.
+   */
+  async branch(accountId: string, target: string, upIn: unknown): Promise<{ focus: string; me: string; top: string; nodes: (TreeNode & { parent: string | null; depth: number })[]; collapsed: Record<string, number> }> {
+    const { me, kin } = await this.viewer(accountId);
+    const id = target === 'me' ? me : target;
+    if (!/^[0-9a-f-]{36}$/.test(id) || !kin.has(id) || !kin.connected(me, id)) throw new NotFoundException({ error: 'not_found' });
+    const up = Math.min(6, Math.max(0, Number(upIn ?? 4) || 4));
+    const father = (x: string) => kin.parents(x).find(p => kin.male(p)) ?? null;
+    let top = id;
+    for (let i = 0; i < up; i++) { const f = father(top); if (!f) break; top = f; }
+    const sons = (x: string) => (kin.male(x) ? kin.children(x).filter(c => father(c) === x) : []);
+    const order: { id: string; parent: string | null; depth: number }[] = [];
+    const collapsed: Record<string, number> = {};
+    const queue: { id: string; parent: string | null; depth: number }[] = [{ id: top, parent: null, depth: 0 }];
+    while (queue.length) {
+      const n = queue.shift()!;
+      order.push(n);
+      const cs = sons(n.id);
+      if (order.length + queue.length + cs.length > WINDOW_MAX) {
+        if (cs.length) { let d = 0; const st = [...cs]; while (st.length) { const k = st.pop()!; d++; st.push(...sons(k)); } collapsed[n.id] = d; }
+        continue;
+      }
+      for (const c of cs) queue.push({ id: c, parent: n.id, depth: n.depth + 1 });
+    }
+    const rows = await this.rows(order.map(o => o.id));
+    const node = (x: string): TreeNode => {
+      const r = rows.get(x)!;
+      return { id: x, name: r.given, gender: r.gender, alive: r.life_status === 'alive' ? true : r.life_status === 'deceased' ? false : null, registered: r.registered, saved: r.saved, title: x === me ? 'أنت' : kin.title(me, x) };
+    };
+    const byBirth = (a: { id: string }, b: { id: string }) => {
+      const x = rows.get(a.id)!, y = rows.get(b.id)!;
+      return (x.birth_year ?? 9999) - (y.birth_year ?? 9999) || x.created_at.getTime() - y.created_at.getTime();
+    };
+    return { focus: id, me, top, nodes: [...order].sort((a, b) => a.depth - b.depth || byBirth(a, b)).map(o => ({ ...node(o.id), parent: o.parent, depth: o.depth })), collapsed };
+  }
+}

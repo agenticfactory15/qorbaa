@@ -1,0 +1,86 @@
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { Root } from '../Root';
+
+// GEDCOM import journey (UX-SPEC §8.4) and confirmations (FR-026). services/api/test/imports.test.ts covers the server for real.
+const reply = (body: unknown, status = 200) => Promise.resolve(new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } }));
+const counts = { individuals: 7, families: 2, men: 3, women: 3, unknownSex: 1, alive: 7, deceased: 0, parentLinks: 6, maternalLinks: 2, spouseLinks: 1, generations: 3 };
+const preview = (over = {}) => ({
+  id: '11111111-1111-1111-1111-111111111111', state: 'preview', fileName: 'family.ged', version: '5.5.1', encoding: 'utf-8', needsConfirmation: false, encodingConfirmed: false, sample: [],
+  counts, notImported: { PHON: 2, NOTE: 1 }, issues: [{ code: 'no_sex', text: 'لم يُحدَّد هل هو ذكر أم أنثى', xref: '@I7@', name: 'مجهول' }], blocking: false, inFileDuplicates: [],
+  candidates: [{ xref: '@I6@', personId: 'noura', name: 'نورة', nasab: 'نورة بن عبدالله', title: 'أختك' }],
+  people: [{ xref: '@I1@', name: 'فهد', family: 'الاصطناعي', father: 'عبدالله', sex: 'm', birthYear: 1990 }, { xref: '@I6@', name: 'نورة', family: 'الاصطناعي', father: 'عبدالله', sex: 'f', birthYear: 1993 }],
+  anchorXref: null, anchorPersonId: null, result: null, ...over,
+});
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+const route = (url: string) => url.includes('/api/tree/focus/me') ? reply({ me: 'fahd' }) : null;
+
+describe('GEDCOM import journey', () => {
+  it('says what is and is not imported before upload, then previews counts, skipped data and problems', async () => {
+    const fetch = vi.fn((url: string) => route(url) ?? reply(preview()));
+    vi.stubGlobal('fetch', fetch);
+    render(<Root path="/import" search="" />);
+    expect(screen.getByText(/الهواتف والعناوين والبريد والملاحظات والصور/)).toBeTruthy();
+    const input = document.querySelector('input[type=file]') as HTMLInputElement;
+    await act(async () => { fireEvent.change(input, { target: { files: [new File(['0 HEAD'], 'family.ged')] } }); });
+    expect(await screen.findByRole('heading', { name: 'ما في الملف' })).toBeTruthy();
+    const up = fetch.mock.calls.find(c => String(c[0]).startsWith('imports') || String(c[0]).startsWith('/api/imports'))!;
+    expect(up[0]).toBe('/api/imports?name=family.ged');
+    expect(((up as unknown[])[1] as { headers: Record<string, string> }).headers['content-type']).toBe('application/octet-stream');
+    expect(screen.getByText(/أرقام هواتف \(٢\)، ملاحظات \(١\)/)).toBeTruthy();
+    expect(screen.getByText(/لم يُحدَّد هل هو ذكر أم أنثى: مجهول/)).toBeTruthy();
+    expect(screen.queryByText(/ادمج/)).toBeNull(); // no «ادمج الكل»
+  });
+
+  it('the import button explains itself until the anchor is chosen; «هو نفسه» is sent per person', async () => {
+    const fetch = vi.fn((url: string, init?: RequestInit) => route(url) ?? (String(url).endsWith('/commit') ? reply(preview({ state: 'committed', result: { persons: 6, relations: 7, pendingLinks: 2, skipped: 1 } })) : reply(preview())));
+    vi.stubGlobal('fetch', fetch);
+    render(<Root path="/import/11111111-1111-1111-1111-111111111111" search="" />);
+    const go = await screen.findByRole('button', { name: 'اختر من أنت في الملف أولًا' });
+    expect((go as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByRole('radio', { name: /^فهد بن عبدالله/ }));
+    fireEvent.click(screen.getByRole('radio', { name: 'هو نفسه' }));
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'استورد' })); });
+    const commit = fetch.mock.calls.find(c => String(c[0]).endsWith('/commit'))! as unknown[];
+    expect(JSON.parse(String((commit[1] as RequestInit).body))).toEqual({ anchorXref: '@I1@', anchorPersonId: 'fahd', same: [{ xref: '@I6@', personId: 'noura' }] });
+    expect(await screen.findByRole('heading', { name: 'تم الاستيراد' })).toBeTruthy();
+    expect(screen.getByText(/ربطًا بانتظار تأكيد/).textContent).toContain('٢');
+    expect(screen.getByRole('button', { name: 'تراجع عن هذا الاستيراد' })).toBeTruthy();
+  });
+
+  it('a Windows-1256 file asks whether the names read correctly', async () => {
+    vi.stubGlobal('fetch', vi.fn((url: string) => route(url) ?? reply(preview({ encoding: 'windows-1256', needsConfirmation: true, sample: ['فهد الاصطناعي'] }))));
+    render(<Root path="/import/11111111-1111-1111-1111-111111111111" search="" />);
+    expect(await screen.findByRole('heading', { name: 'هل تقرأ هذه الأسماء صحيحة؟' })).toBeTruthy();
+    expect(screen.getByText('فهد الاصطناعي')).toBeTruthy();
+  });
+
+  it('rollback after dependent edits asks again before removing them', async () => {
+    const committed = preview({ state: 'committed', result: { persons: 6, relations: 7, pendingLinks: 1, skipped: 0 } });
+    vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) => {
+      if (route(url)) return route(url)!;
+      if (String(url).endsWith('/rollback')) return JSON.parse(String(init?.body)).confirm ? reply({ ...committed, state: 'rolled_back' }) : reply({ error: 'dependent_edits', count: 3 }, 409);
+      return reply(committed);
+    }));
+    render(<Root path="/import/11111111-1111-1111-1111-111111111111" search="" />);
+    const undo = await screen.findByRole('button', { name: 'تراجع عن هذا الاستيراد' });
+    await act(async () => { fireEvent.click(undo); });
+    expect((await screen.findByRole('alert')).textContent).toContain('أضاف أقاربك 3 تعديلًا');
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'نعم، تراجع رغم ذلك' })); });
+    expect(await screen.findByRole('heading', { name: 'تراجعت عن الاستيراد' })).toBeTruthy();
+  });
+});
+
+describe('confirmations', () => {
+  it('lists pending links and answers them', async () => {
+    const fetch = vi.fn((url: string) => url.endsWith('changes/pending')
+      ? reply([{ id: 'c1', kind: 'identity_link', author: 'فهد', targetName: 'عبدالله', detail: 'هو نفسه (استيراد)', yes: 0, required: 2, mine: null }])
+      : url.endsWith('claims/pending') ? reply([]) : reply({ state: 'pending' }));
+    vi.stubGlobal('fetch', fetch);
+    render(<Root path="/confirmations" search="" />);
+    expect((await screen.findByText(/يطلب/)).textContent).toBe('فهد يطلب ربط شخص بـعبدالله في الشجرة.');
+    expect(screen.getByText(/يحتاج تأكيد قريبين \(٠ من ٢\)/)).toBeTruthy();
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'نعم، هو نفسه' })); });
+    expect((await screen.findByRole('status')).textContent).toBe('سُجّل تأكيدك، وننتظر تأكيد قريب آخر.');
+  });
+});

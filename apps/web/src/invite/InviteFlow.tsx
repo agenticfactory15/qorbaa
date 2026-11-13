@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { LogoMark } from '../Logo';
+import { ChooseSignIn } from '../auth/AuthScreens';
 import { getInvite, notMe, NotFound, verifyFather, type InviteView } from './api';
 
-// Personal invitation, steps 1–3 of UX-SPEC §8.1. Step 4 (profile questions) and 5 (first step) come next;
-// until they exist the verified screen shows no button that leads nowhere (no fake features).
+// Personal invitation, steps 1–3 and 3d («احفظ دخولك») of UX-SPEC §8.1. Step 4 (profile questions) and 5 (first step)
+// come next; until they exist the verified screen shows no button that leads nowhere (no fake features).
 type Screen = 'loading' | 'welcome' | 'check' | 'verified' | 'not-me' | 'closed' | 'invalid' | 'offline';
 
 export function InviteFlow({ token }: { token: string }) {
@@ -90,7 +91,7 @@ export function InviteFlow({ token }: { token: string }) {
         <section className="flow">
           <h1 ref={heading} tabIndex={-1} className="title">تم التحقق بنجاح</h1>
           <p className="lead">مرحبًا بك في شجرة {v.familyName ? <b>{v.familyName}</b> : 'عائلتك'}. أبلغنا <b>{v.inviterName}</b> بانضمامك.</p>
-          <p className="note">حُفظ دخولك على هذا الجهاز. الخطوة التالية: إكمال بياناتك وتصفّح شجرتك، وتصل في التحديث القادم.</p>
+          <ChooseSignIn />
         </section>
       )}
 
@@ -98,6 +99,7 @@ export function InviteFlow({ token }: { token: string }) {
         <section className="flow">
           <h1 ref={heading} tabIndex={-1} className="title">شكرًا لك</h1>
           <p className="lead">أبلغنا <b>{v.inviterName}</b> بلطف أن الرابط وصل إلى غير صاحبه. لم نحفظ عنك شيئًا.</p>
+          <a className="btn quiet" href="/join">ابحث عن مكانك في عائلتك</a>
         </section>
       )}
 

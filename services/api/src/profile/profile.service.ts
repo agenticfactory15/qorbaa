@@ -1,0 +1,246 @@
+import { BadRequestException, ConflictException, Inject, Injectable, NotFoundException } from '@nestjs/common';
+import type { Pool } from 'pg';
+import { toE164 } from '@qurba/arabic';
+import { PG, tx } from '../db/db';
+import { KinshipService } from '../kinship/kinship.service';
+import { addRelation, changeSet, cleanName, createPerson, personOfAccount, type Gender } from '../persons/persons';
+
+// Profile completion after verification (FR-007, UX-SPEC §8.1 step 4–5, D-064). Every question is optional.
+// Audiences follow D-046 and D-059 (default: all verified relatives) and D-060 (mahrams_women for women only).
+
+export type Audience = 'verified' | 'close' | 'mahrams_women' | 'self';
+export const AUDIENCES: Audience[] = ['verified', 'close', 'mahrams_women', 'self'];
+export type BirthCalendar = 'hijri_umq' | 'greg';
+
+export interface Kin { given: string; alive: boolean | null; confirmed: boolean }
+export interface ProfileView {
+  gender: Gender;
+  givenName: string;
+  birth: { calendar: BirthCalendar; year: number } | null;
+  city: string | null;
+  phone: string | null;
+  audiences: { phone: Audience; city: Audience };
+  audienceOptions: Audience[];
+  mother: Kin | null;
+  spouses: Kin[];
+  milkMothers: Kin[];
+  maternalUncles: Kin[];
+  completion: { percent: number; done: string[]; missing: string[]; relatives: { joined: number; total: number } };
+}
+
+const bad = (error: string) => new BadRequestException({ error });
+
+/** Years accepted for a living member: Hijri 1300–1450, Gregorian 1880–this year. Never a future year. */
+export function checkBirthYear(calendar: unknown, year: unknown, now = new Date()): { calendar: BirthCalendar; year: number } {
+  if (calendar !== 'hijri_umq' && calendar !== 'greg') throw bad('calendar_invalid');
+  const y = typeof year === 'number' ? year : Number(year);
+  const max = calendar === 'greg' ? now.getUTCFullYear() : Math.floor((now.getUTCFullYear() - 622) * 33 / 32) + 1;
+  const min = calendar === 'greg' ? 1880 : 1300;
+  if (!Number.isInteger(y) || y < min || y > max) throw bad('year_invalid');
+  return { calendar, year: y };
+}
+
+export function checkAudience(a: unknown, gender: Gender): Audience {
+  if (!AUDIENCES.includes(a as Audience)) throw bad('audience_invalid');
+  if (a === 'mahrams_women' && gender !== 'f') throw bad('audience_invalid'); // offered to women only, never shown to men (D-060)
+  return a as Audience;
+}
+
+@Injectable()
+export class ProfileService {
+  constructor(@Inject(PG) private readonly pool: Pool, @Inject(KinshipService) private readonly kinship: KinshipService) {}
+
+  private async me(accountId: string) {
+    const p = await personOfAccount(this.pool, accountId);
+    if (!p) throw new NotFoundException({ error: 'no_person' });
+    return p;
+  }
+
+  async view(accountId: string): Promise<ProfileView> {
+    const p = await this.me(accountId);
+    const r = await this.pool.query<{ given: string; birth_calendar: BirthCalendar | null; birth_year: number | null; city: string | null; phone_e164: string | null; phone_audience: Audience | null; city_audience: Audience | null }>(
+      `select pn.given, p.birth_calendar, p.birth_year, p.city, p.phone_e164, ps.phone_audience, ps.city_audience
+         from person p join person_name pn on pn.person_id = p.id left join privacy_setting ps on ps.person_id = p.id where p.id = $1`,
+      [p.personId],
+    );
+    const row = r.rows[0]!;
+    const kin = await this.pool.query<{ type: string; gender: Gender; given: string; life_status: string; status: string; dir: 'in' | 'out' }>(
+      `select r.type, o.gender, opn.given, o.life_status, r.status, case when r.to_record = mine.id then 'in' else 'out' end as dir
+         from person_record mine
+         join relation r on (r.to_record = mine.id or r.from_record = mine.id) and r.status <> 'disputed'
+         join person_record orec on orec.id = case when r.to_record = mine.id then r.from_record else r.to_record end
+         join person o on o.id = orec.person_id join person_name opn on opn.person_id = o.id
+        where mine.person_id = $1`,
+      [p.personId],
+    );
+    const k = (x: (typeof kin.rows)[number]): Kin => ({ given: x.given, alive: x.life_status === 'alive' ? true : x.life_status === 'deceased' ? false : null, confirmed: x.status === 'confirmed' });
+    const mother = kin.rows.find(x => x.type === 'PARENT_OF' && x.dir === 'in' && x.gender === 'f');
+    const spouses = kin.rows.filter(x => x.type === 'SPOUSE_OF').map(k);
+    const milkMothers = kin.rows.filter(x => x.type === 'NURSED_BY' && x.dir === 'out').map(k);
+    const uncles = await this.pool.query<{ given: string; life_status: string }>(
+      `select upn.given, u.life_status
+         from person_record mine
+         join relation rm on rm.to_record = mine.id and rm.type = 'PARENT_OF' and rm.status = 'confirmed'
+         join person_record mr on mr.id = rm.from_record join person m on m.id = mr.person_id and m.gender = 'f'
+         join person_record mr2 on mr2.person_id = m.id
+         join relation rg on rg.to_record = mr2.id and rg.type = 'PARENT_OF' and rg.status = 'confirmed'
+         join relation rs on rs.from_record = rg.from_record and rs.type = 'PARENT_OF' and rs.status = 'confirmed' and rs.to_record <> mr2.id
+         join person_record ur on ur.id = rs.to_record join person u on u.id = ur.person_id and u.gender = 'm'
+         join person_name upn on upn.person_id = u.id
+        where mine.person_id = $1`,
+      [p.personId],
+    );
+    const birth = row.birth_calendar && row.birth_year ? { calendar: row.birth_calendar, year: row.birth_year } : null;
+    // Private completion indicator (D-063): half his own data, half his living relatives of the 1st–3rd degree who joined
+    // (counted when they join). With no such relatives in the tree yet, his own data is the whole indicator.
+    // Spouse and milk kin are not counted: not everyone has them, and the indicator must never blame (UX-SPEC §5).
+    const items: [string, boolean][] = [['birth', !!birth], ['city', !!row.city], ['phone', !!row.phone_e164], ['mother', !!mother]];
+    const done = items.filter(i => i[1]).map(i => i[0]);
+    const near = (await this.kinship.relativesWithin(p.personId, 3)).filter(x => x.alive);
+    const joined = near.filter(x => x.joined).length;
+    const own = done.length / items.length;
+    const percent = Math.round(100 * (near.length ? (own + joined / near.length) / 2 : own));
+    return {
+      gender: p.gender,
+      givenName: row.given,
+      birth,
+      city: row.city,
+      phone: row.phone_e164,
+      audiences: { phone: row.phone_audience ?? 'verified', city: row.city_audience ?? 'verified' },
+      audienceOptions: AUDIENCES.filter(a => a !== 'mahrams_women' || p.gender === 'f'),
+      mother: mother ? k(mother) : null,
+      spouses,
+      milkMothers,
+      maternalUncles: uncles.rows.map(u => ({ given: u.given, alive: u.life_status === 'alive' ? true : u.life_status === 'deceased' ? false : null, confirmed: true })),
+      completion: { percent, done, missing: items.filter(i => !i[1]).map(i => i[0]), relatives: { joined, total: near.length } },
+    };
+  }
+
+  async setBirth(accountId: string, calendar: unknown, year: unknown): Promise<ProfileView> {
+    const p = await this.me(accountId);
+    const b = checkBirthYear(calendar, year);
+    await tx(this.pool, async c => {
+      await c.query(`update person set birth_calendar = $2, birth_year = $3, birth_precision = 'year' where id = $1`, [p.personId, b.calendar, b.year]);
+      await changeSet(c, accountId, 'profile.birth', { person: p.personId, ...b });
+    });
+    return this.view(accountId);
+  }
+
+  private async setWithAudience(accountId: string, field: 'city' | 'phone', value: string, audienceIn: unknown): Promise<ProfileView> {
+    const p = await this.me(accountId);
+    const audience = audienceIn === undefined ? undefined : checkAudience(audienceIn, p.gender);
+    await tx(this.pool, async c => {
+      await c.query(`update person set ${field === 'city' ? 'city' : 'phone_e164'} = $2 where id = $1`, [p.personId, value]);
+      await c.query('insert into privacy_setting (person_id) values ($1) on conflict do nothing', [p.personId]);
+      if (audience) await c.query(`update privacy_setting set ${field}_audience = $2, updated_at = now() where person_id = $1`, [p.personId, audience]);
+      await changeSet(c, accountId, `profile.${field}`, { person: p.personId, audience: audience ?? null }); // the value itself stays out of the log
+    });
+    return this.view(accountId);
+  }
+
+  async setCity(accountId: string, city: unknown, audience: unknown): Promise<ProfileView> {
+    const v = typeof city === 'string' ? city.replace(/\s+/g, ' ').trim() : '';
+    if (!v || v.length > 60 || /[<>{}]/.test(v)) throw bad('city_invalid');
+    return this.setWithAudience(accountId, 'city', v, audience);
+  }
+
+  async setPhone(accountId: string, phone: unknown, audience: unknown): Promise<ProfileView> {
+    const v = typeof phone === 'string' ? toE164(phone) : null;
+    if (!v) throw bad('phone_invalid');
+    return this.setWithAudience(accountId, 'phone', v, audience);
+  }
+
+  async setAudience(accountId: string, field: unknown, audience: unknown): Promise<ProfileView> {
+    if (field !== 'city' && field !== 'phone') throw bad('field_invalid');
+    const p = await this.me(accountId);
+    const a = checkAudience(audience, p.gender);
+    await tx(this.pool, async c => {
+      await c.query('insert into privacy_setting (person_id) values ($1) on conflict do nothing', [p.personId]);
+      await c.query(`update privacy_setting set ${field}_audience = $2, updated_at = now() where person_id = $1`, [p.personId, a]);
+      await changeSet(c, accountId, `privacy.${field}`, { person: p.personId, audience: a });
+    });
+    return this.view(accountId);
+  }
+
+  /**
+   * «لتزداد صلتك بأخوالك وأنسابك» (D-064): his mother, his spouse, or his milk mother, each a NEW person attached only to him.
+   * Mother and spouse links are his own statement about a new record, so they are confirmed; a milk link stays
+   * unconfirmed until she (or her mother) confirms (D-031, FR-014) and grants nothing until then (D-045).
+   * Linking to a person already in the tree is a sensitive edit (FR-026) and is not done here.
+   */
+  async addKin(accountId: string, kind: unknown, nameIn: unknown, aliveIn: unknown): Promise<ProfileView> {
+    if (kind === 'maternal_uncle') return this.addMaternalUncle(accountId, nameIn, aliveIn);
+    if (kind !== 'mother' && kind !== 'spouse' && kind !== 'milk_mother') throw bad('kind_invalid');
+    const name = cleanName(nameIn as Record<string, unknown>);
+    if (!name) throw bad('name_invalid');
+    const life = aliveIn === true ? 'alive' : aliveIn === false ? 'deceased' : 'unknown';
+    const p = await this.me(accountId);
+    await tx(this.pool, async c => {
+      if (kind === 'mother') {
+        const has = await c.query(
+          `select 1 from relation r join person_record pr on pr.id = r.from_record join person m on m.id = pr.person_id
+            join person_record mine on mine.id = r.to_record
+            where mine.person_id = $1 and r.type = 'PARENT_OF' and m.gender = 'f' and r.status <> 'disputed'`,
+          [p.personId],
+        );
+        if (has.rowCount) throw new ConflictException({ error: 'mother_exists' });
+      }
+      const gender: Gender = kind === 'spouse' ? (p.gender === 'm' ? 'f' : 'm') : 'f';
+      const cs = await changeSet(c, accountId, `profile.add_${kind}`, { person: p.personId });
+      const other = await createPerson(c, { name, gender, life, createdBy: accountId });
+      if (kind === 'mother') await addRelation(c, 'PARENT_OF', other.recordId, p.recordId, 'confirmed', accountId, cs);
+      if (kind === 'spouse') {
+        const [h, w] = p.gender === 'm' ? [p.recordId, other.recordId] : [other.recordId, p.recordId];
+        await addRelation(c, 'SPOUSE_OF', h, w, 'confirmed', accountId, cs);
+      }
+      if (kind === 'milk_mother') {
+        const rel = await addRelation(c, 'NURSED_BY', p.recordId, other.recordId, 'unconfirmed', accountId, cs);
+        await c.query('insert into nursing (relation_id) values ($1)', [rel]);
+      }
+    });
+    return this.view(accountId);
+  }
+
+  /**
+   * D-064: «أضف أحد أخوالك أو ابدأ شجرة أخوالك». Needs his mother in the tree. The uncle is her brother: a son of her father.
+   * If her father is not a person yet, he is created from the name entered for him (or the father name stored with her).
+   */
+  private async addMaternalUncle(accountId: string, nameIn: unknown, aliveIn: unknown): Promise<ProfileView> {
+    const input = (nameIn ?? {}) as Record<string, unknown>;
+    const name = cleanName(input);
+    if (!name) throw bad('name_invalid');
+    const p = await this.me(accountId);
+    await tx(this.pool, async c => {
+      const m = await c.query<{ record_id: string; person_id: string; family: string | null; father_name: string | null }>(
+        `select mr.id as record_id, m.id as person_id, mpn.family, mpn.ancestor_names[1] as father_name
+           from person_record mine join relation r on r.to_record = mine.id and r.type = 'PARENT_OF' and r.status = 'confirmed'
+           join person_record mr on mr.id = r.from_record join person m on m.id = mr.person_id and m.gender = 'f'
+           join person_name mpn on mpn.person_id = m.id
+          where mine.person_id = $1 limit 1`,
+        [p.personId],
+      );
+      const mother = m.rows[0];
+      if (!mother) throw new ConflictException({ error: 'mother_missing' });
+      const cs = await changeSet(c, accountId, 'profile.add_maternal_uncle', { person: p.personId });
+      const gf = await c.query<{ record_id: string }>(
+        `select fr.id as record_id from relation r join person_record fr on fr.id = r.from_record join person f on f.id = fr.person_id and f.gender = 'm'
+           join person_record mr on mr.id = r.to_record
+          where mr.person_id = $1 and r.type = 'PARENT_OF' and r.status = 'confirmed' limit 1`,
+        [mother.person_id],
+      );
+      let gfRecord = gf.rows[0]?.record_id;
+      if (!gfRecord) {
+        const gfName = cleanName({ given: name.father || mother.father_name || '', family: name.family || mother.family || '' });
+        if (!gfName) throw bad('grandfather_name_missing');
+        gfRecord = (await createPerson(c, { name: gfName, gender: 'm', life: 'unknown', createdBy: accountId })).recordId;
+        await addRelation(c, 'PARENT_OF', gfRecord, mother.record_id, 'confirmed', accountId, cs);
+      }
+      const uncle = await createPerson(c, {
+        name: { given: name.given, family: name.family || mother.family || '' },
+        gender: 'm', life: aliveIn === true ? 'alive' : aliveIn === false ? 'deceased' : 'unknown', createdBy: accountId,
+      });
+      await addRelation(c, 'PARENT_OF', gfRecord, uncle.recordId, 'confirmed', accountId, cs);
+    });
+    return this.view(accountId);
+  }
+}

@@ -1,0 +1,200 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { createPerson, addRelation } from '../src/persons/persons';
+import { tx } from '../src/db/db';
+import { KinshipService } from '../src/kinship/kinship.service';
+import { ged, g1 } from '@qurba/gedcom';
+import { resetDb, startApp, testUrl, verified, type Ctx } from './helpers';
+
+// GEDCOM branch import (FR-093, GEDCOM-IMPORT.md §6, FR-026). Synthetic files only (D-057).
+describe.skipIf(!testUrl)('GEDCOM import', () => {
+  const ctx = {} as Ctx;
+  beforeAll(async () => { Object.assign(ctx, await startApp()); });
+  afterAll(async () => { await ctx.app?.close(); });
+  beforeEach(async () => { ctx.demo = await resetDb(ctx.pool); });
+  const http = () => ctx.http();
+  const P = () => ctx.demo.persons;
+  const upload = (c: string, text: string | Uint8Array, name = 'family.ged') =>
+    http().post(`/api/imports?name=${name}`).set('cookie', c).set('content-type', 'application/octet-stream').send(Buffer.from(typeof text === 'string' ? new TextEncoder().encode(text) : text));
+  // Fahd's own branch: himself, his wife and their two children, and a second wife's son of his father (a duplicate candidate).
+  const fahdFile = ged([
+    { x: '@I1@', name: 'فهد', sex: 'M', birt: '1990' }, { x: '@I2@', name: 'ريم', sur: 'النموذجي', sex: 'F', birt: '1992' },
+    { x: '@I3@', name: 'سعود', sex: 'M', birt: '2015' }, { x: '@I4@', name: 'لمى', sex: 'F', birt: '2018' },
+    { x: '@I5@', name: 'عبدالله', sex: 'M', birt: '1960' }, { x: '@I6@', name: 'نورة', sex: 'F', birt: '1993' },
+    { x: '@I7@', name: 'مجهول' },
+  ], [{ x: '@F1@', h: '@I1@', w: '@I2@', c: ['@I3@', '@I4@'] }, { x: '@F2@', h: '@I5@', c: ['@I1@', '@I6@'] }]);
+
+  it('needs a verified session', async () => {
+    expect((await http().post('/api/imports').set('content-type', 'application/octet-stream').send(Buffer.from('x'))).status).toBe(401);
+  });
+
+  it('preview writes nothing to the tree and reports counts, problems and possible duplicates', async () => {
+    const c = await verified(ctx, 'fahd');
+    const persons = (await ctx.pool.query('select count(*)::int as n from person')).rows[0].n;
+    const r = await upload(c, fahdFile);
+    expect(r.status).toBe(200);
+    expect(r.body.state).toBe('preview');
+    expect(r.body.counts).toMatchObject({ individuals: 7, men: 3, women: 3, unknownSex: 1, parentLinks: 6, maternalLinks: 2, spouseLinks: 1 });
+    expect(r.body.issues.map((i: { code: string; xref: string }) => `${i.code}:${i.xref}`)).toEqual(['no_sex:@I7@']);
+    // نورة بنت عبدالله and فهد بن عبدالله exist in the family: offered as «هو نفسه», never merged
+    expect(r.body.candidates.map((x: { xref: string; name: string; title: string }) => [x.xref, x.name, x.title]).sort()).toEqual([['@I1@', 'فهد', 'أنت'], ['@I6@', 'نورة', 'أختك']]);
+    expect((await ctx.pool.query('select count(*)::int as n from person')).rows[0].n).toBe(persons);
+  });
+
+  it('commit: one transaction, one change set; skipped people never guessed; the branch waits for the anchor confirmation', async () => {
+    const c = await verified(ctx, 'fahd');
+    const id = (await upload(c, fahdFile)).body.id;
+    expect((await http().post(`/api/imports/${id}/commit`).set('cookie', c).send({})).body).toEqual({ error: 'anchor_required' });
+    const stranger = await createPerson(ctx.pool, { name: { given: 'غريب' }, gender: 'm', life: 'alive', createdBy: null });
+    expect((await http().post(`/api/imports/${id}/commit`).set('cookie', c).send({ anchorXref: '@I1@', anchorPersonId: stranger.personId })).body).toEqual({ error: 'anchor_invalid' });
+    const r = await http().post(`/api/imports/${id}/commit`).set('cookie', c).send({ anchorXref: '@I1@', anchorPersonId: P().fahd, same: [{ xref: '@I6@', personId: P().noura }] });
+    expect(r.status).toBe(200);
+    expect(r.body.state).toBe('committed');
+    expect(r.body.result).toEqual({ persons: 6, relations: 7, pendingLinks: 2, skipped: 1 });
+    expect((await ctx.pool.query(`select count(*)::int as n from person_name where given = 'مجهول'`)).rows[0].n).toBe(0);
+    const recs = await ctx.pool.query(`select legacy_id, source from person_record where import_batch_id = $1 order by legacy_id`, [id]);
+    expect(recs.rows.map(x => x.legacy_id)).toEqual(['@I1@', '@I2@', '@I3@', '@I4@', '@I5@', '@I6@']);
+    const kin = ctx.app.get(KinshipService);
+    const saud = (await ctx.pool.query(`select person_id from person_record where import_batch_id = $1 and legacy_id = '@I3@'`, [id])).rows[0].person_id;
+    expect(await kin.connected(P().fahd!, saud)).toBe(false); // pending: grants nothing (FR-026)
+    // Fahd is the affected (registered) person: he confirms the anchor; the branch joins his family.
+    const pending = (await http().get('/api/changes/pending').set('cookie', c)).body;
+    expect(pending.map((p: { targetName: string }) => p.targetName)).toEqual(['فهد']);
+    expect((await http().post(`/api/changes/${pending[0].id}/answer`).set('cookie', c).send({ answer: 'yes' })).body).toEqual({ state: 'applied' });
+    expect(await kin.connected(P().fahd!, saud)).toBe(true);
+    const tree = (await http().get('/api/tree/focus/me').set('cookie', c)).body;
+    expect(tree.children.map((k: { name: string; title: string }) => [k.name, k.title])).toEqual([['سعود', 'ابنك'], ['لمى', 'ابنتك']]);
+    expect(tree.person.spouses.map((s: { name: string; family: string }) => [s.name, s.family])).toEqual([['ريم', 'النموذجي']]);
+  });
+
+  it('G9: «هو نفسه» for an unregistered relative needs two close verified relatives; one «لا» rejects', async () => {
+    const c = await verified(ctx, 'fahd');
+    const id = (await upload(c, fahdFile)).body.id;
+    // map the file's عبدالله (I5) to the tree's عبدالله (unregistered): confirmers are his close registered relatives except the author
+    await ctx.pool.query(`insert into import_candidate (batch_id, xref, person_id) values ($1, '@I5@', $2)`, [id, P().abdullah]);
+    await http().post(`/api/imports/${id}/commit`).set('cookie', c).send({ anchorXref: '@I1@', anchorPersonId: P().fahd, same: [{ xref: '@I5@', personId: P().abdullah }] });
+    const cn = await verified(ctx, 'noura');   // joins after the commit: still asked (pending changes are computed, not only from old inbox notes)
+    const ck = await verified(ctx, 'salman', 'خالد'); // degree 4 from عبدالله: a close relative too
+    const mine = (await http().get('/api/changes/pending').set('cookie', c)).body;
+    expect(mine.map((p: { targetName: string }) => p.targetName)).toEqual(['فهد']); // the author never confirms the change about his father
+    const ch = (await ctx.pool.query(`select change_set_id from identity_link where to_person_id = $1`, [P().abdullah])).rows[0].change_set_id;
+    expect((await http().post(`/api/changes/${ch}/answer`).set('cookie', c).send({ answer: 'yes' })).status).toBe(403);
+    expect((await http().get('/api/changes/pending').set('cookie', cn)).body.map((p: { targetName: string; required: number }) => [p.targetName, p.required])).toEqual([['عبدالله', 2]]);
+    expect((await http().post(`/api/changes/${ch}/answer`).set('cookie', cn).send({ answer: 'yes' })).body).toEqual({ state: 'pending' });
+    expect((await http().post(`/api/changes/${ch}/answer`).set('cookie', ck).send({ answer: 'yes' })).body).toEqual({ state: 'applied' });
+    const rec = (await ctx.pool.query(`select person_id from person_record where import_batch_id = $1 and legacy_id = '@I5@'`, [id])).rows[0].person_id;
+    expect(rec).toBe(P().abdullah); // the imported record now points at the existing person; nothing was merged or deleted
+  });
+
+  it('one «لا» rejects a pending link', async () => {
+    const c = await verified(ctx, 'fahd');
+    const id = (await upload(c, fahdFile)).body.id;
+    await http().post(`/api/imports/${id}/commit`).set('cookie', c).send({ anchorXref: '@I5@', anchorPersonId: P().abdullah });
+    const cn = await verified(ctx, 'noura');
+    const ch = (await http().get('/api/changes/pending').set('cookie', cn)).body[0].id;
+    expect((await http().post(`/api/changes/${ch}/answer`).set('cookie', cn).send({ answer: 'no' })).body).toEqual({ state: 'rejected' });
+    expect((await ctx.pool.query(`select state from identity_link where change_set_id = $1`, [ch])).rows[0].state).toBe('rejected');
+  });
+
+  it('G10: a failure in the middle of the commit leaves no rows from the batch', async () => {
+    const c = await verified(ctx, 'fahd');
+    const id = (await upload(c, fahdFile)).body.id;
+    await ctx.pool.query(`create function boom() returns trigger language plpgsql as $$ begin if new.legacy_id = '@I4@' then raise exception 'injected'; end if; return new; end $$;
+                          create trigger boom before insert on person_record for each row execute function boom();`);
+    try {
+      const before = (await ctx.pool.query('select count(*)::int as n from person')).rows[0].n;
+      const r = await http().post(`/api/imports/${id}/commit`).set('cookie', c).send({ anchorXref: '@I1@', anchorPersonId: P().fahd });
+      expect(r.status).toBe(500);
+      expect((await ctx.pool.query('select count(*)::int as n from person')).rows[0].n).toBe(before);
+      expect((await ctx.pool.query(`select state from import_batch where id = $1`, [id])).rows[0].state).toBe('preview');
+      expect((await ctx.pool.query(`select count(*)::int as n from change_set where kind = 'gedcom_import'`)).rows[0].n).toBe(0);
+    } finally { await ctx.pool.query('drop trigger boom on person_record; drop function boom();'); }
+  });
+
+  it('G11: rollback restores the tree exactly; after a dependent edit it asks first', async () => {
+    const c = await verified(ctx, 'fahd');
+    const snapshot = async () => (await ctx.pool.query(`select (select count(*) from person) p, (select count(*) from relation) r, (select count(*) from person_record) pr, (select string_agg(id::text || coalesce(component_id::text,''), ',' order by id) from person where id = any($1::uuid[])) comp`, [Object.values(P())])).rows[0];
+    const before = await snapshot();
+    const id = (await upload(c, fahdFile)).body.id;
+    await http().post(`/api/imports/${id}/commit`).set('cookie', c).send({ anchorXref: '@I1@', anchorPersonId: P().fahd });
+    const ch = (await http().get('/api/changes/pending').set('cookie', c)).body[0].id;
+    await http().post(`/api/changes/${ch}/answer`).set('cookie', c).send({ answer: 'yes' });
+    // someone adds a child under an imported person (a dependent edit)
+    const saudRec = (await ctx.pool.query(`select id from person_record where import_batch_id = $1 and legacy_id = '@I3@'`, [id])).rows[0].id;
+    const kid = await createPerson(ctx.pool, { name: { given: 'حفيد' }, gender: 'm', life: 'alive', createdBy: null });
+    await tx(ctx.pool, async t => { await addRelation(t, 'PARENT_OF', saudRec, kid.recordId, 'confirmed', ctx.demo.inviterAccountId, null); });
+    const ask = await http().post(`/api/imports/${id}/rollback`).set('cookie', c).send({});
+    expect(ask.status).toBe(409);
+    expect(ask.body).toEqual({ error: 'dependent_edits', count: 1 });
+    const done = await http().post(`/api/imports/${id}/rollback`).set('cookie', c).send({ confirm: true });
+    expect(done.body.state).toBe('rolled_back');
+    for (const t of ['person_name', 'membership', 'person_record']) await ctx.pool.query(`delete from ${t} where person_id = $1`, [kid.personId]);
+    await ctx.pool.query('delete from person where id = $1', [kid.personId]);
+    const after = await snapshot();
+    expect({ p: after.p, r: after.r, pr: after.pr }).toEqual({ p: before.p, r: before.r, pr: before.pr });
+    const kin = ctx.app.get(KinshipService);
+    expect(await kin.connected(P().fahd!, P().salman!)).toBe(true);
+    expect((await http().get('/api/tree/focus/me').set('cookie', c)).body.children).toEqual([]);
+  });
+
+  it('G12: the same file cannot be committed twice into the same family', async () => {
+    const c = await verified(ctx, 'fahd');
+    const a = (await upload(c, fahdFile)).body.id;
+    await http().post(`/api/imports/${a}/commit`).set('cookie', c).send({ anchorXref: '@I1@', anchorPersonId: P().fahd });
+    const b = (await upload(c, fahdFile)).body.id;
+    expect((await http().post(`/api/imports/${b}/commit`).set('cookie', c).send({ anchorXref: '@I1@', anchorPersonId: P().fahd })).body).toEqual({ error: 'already_imported' });
+  });
+
+  it('G13: duplicate search never reveals people outside his verified family', async () => {
+    const c = await verified(ctx, 'fahd');
+    // a hidden family with the same names (عبدالله → نورة) in another component
+    const f = await createPerson(ctx.pool, { name: { given: 'عبدالله' }, gender: 'm', life: 'alive', createdBy: null });
+    const n = await createPerson(ctx.pool, { name: { given: 'نورة' }, gender: 'f', life: 'alive', createdBy: null });
+    await tx(ctx.pool, async t => { await addRelation(t, 'PARENT_OF', f.recordId, n.recordId, 'confirmed', null, null); });
+    const r = await upload(c, fahdFile);
+    expect(r.body.candidates.map((x: { personId: string }) => x.personId)).not.toContain(n.personId);
+    const forged = await http().post(`/api/imports/${r.body.id}/commit`).set('cookie', c).send({ anchorXref: '@I1@', anchorPersonId: P().fahd, same: [{ xref: '@I6@', personId: n.personId }] });
+    expect(forged.body.result.pendingLinks).toBe(1); // a forged «هو نفسه» to a hidden person is ignored
+  });
+
+  it('one import at a time, three a day; refused files explain themselves; other members never see the batch', async () => {
+    const c = await verified(ctx, 'fahd');
+    expect((await upload(c, ged([], [], { vers: '4.0' }))).body).toMatchObject({ error: 'gedcom_version' });
+    expect((await upload(c, '0 HEAD\n1 CHAR ANSEL\n')).body).toMatchObject({ error: 'gedcom_ansel' });
+    const a = (await upload(c, g1().text)).body.id;
+    expect((await upload(c, g1().text)).body).toMatchObject({ error: 'import_running', id: a });
+    const cn = await verified(ctx, 'noura');
+    expect((await http().get(`/api/imports/${a}`).set('cookie', cn)).status).toBe(404);
+    await http().delete(`/api/imports/${a}`).set('cookie', c);
+    for (let i = 0; i < 2; i++) { const b = (await upload(c, g1().text)).body.id; await http().delete(`/api/imports/${b}`).set('cookie', c); }
+    expect((await upload(c, g1().text)).status).toBe(429); // the two refused files did not count; three accepted uploads did
+  });
+
+  it('G4: an ANSI file must have its Arabic sample confirmed before commit', async () => {
+    const c = await verified(ctx, 'fahd');
+    const head = '0 HEAD\n1 GEDC\n2 VERS 5.5.1\n1 CHAR ANSI\n0 @I1@ INDI\n1 NAME ';
+    const bytes = new Uint8Array([...new TextEncoder().encode(head), 0xdd, 0xe5, 0xcf, ...new TextEncoder().encode(' /X/\n1 SEX M\n0 TRLR')]);
+    const r = await upload(c, bytes);
+    expect(r.body).toMatchObject({ encoding: 'windows-1256', needsConfirmation: true, encodingConfirmed: false, sample: ['فهد X'] });
+    expect((await http().post(`/api/imports/${r.body.id}/commit`).set('cookie', c).send({ anchorXref: '@I1@', anchorPersonId: P().fahd })).body).toEqual({ error: 'encoding_unconfirmed' });
+    expect((await http().post(`/api/imports/${r.body.id}/encoding`).set('cookie', c).send({ ok: true })).body.encodingConfirmed).toBe(true);
+    expect((await http().post(`/api/imports/${r.body.id}/commit`).set('cookie', c).send({ anchorXref: '@I1@', anchorPersonId: P().fahd })).body.state).toBe('committed');
+  });
+});
+
+describe.skipIf(!testUrl)('import groups stay inside one family (security review #3)', () => {
+  const ctx = {} as Ctx;
+  beforeAll(async () => { Object.assign(ctx, await startApp()); });
+  afterAll(async () => { await ctx.app?.close(); });
+  beforeEach(async () => { ctx.demo = await resetDb(ctx.pool); });
+
+  it('a family created elsewhere with the same name never receives another family’s imported people', async () => {
+    const outsider = await ctx.http().post('/api/join/start').send({ family: 'النموذجي', gender: 'm', name: { given: 'دخيل', father: 'مجهول' } });
+    expect(outsider.status).toBe(200);
+    const c = await verified(ctx, 'fahd');
+    const file = ged([{ x: '@I1@', name: 'فهد', sex: 'M' }, { x: '@I2@', name: 'ريم', sur: 'النموذجي', sex: 'F' }], [{ x: '@F1@', h: '@I1@', w: '@I2@', c: [] }]);
+    const id = (await ctx.http().post('/api/imports?name=f.ged').set('cookie', c).set('content-type', 'application/octet-stream').send(Buffer.from(file))).body.id;
+    await ctx.http().post(`/api/imports/${id}/commit`).set('cookie', c).send({ anchorXref: '@I1@', anchorPersonId: ctx.demo.persons.fahd });
+    const groups = await ctx.pool.query(`select g.id, count(m.person_id)::int as n from kin_group g join membership m on m.group_id = g.id where g.name = 'النموذجي' group by g.id`);
+    expect(groups.rows.map(r => r.n).sort()).toEqual([1, 2]); // two separate groups: the outsider's (he and his father) and the imported wife's
+  });
+});

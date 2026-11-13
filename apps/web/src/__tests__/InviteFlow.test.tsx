@@ -9,10 +9,11 @@ const reply = (body: unknown, status = 200) => Promise.resolve(new Response(JSON
 afterEach(() => vi.unstubAllGlobals());
 
 describe('personal invitation flow (UX-SPEC §8.1)', () => {
-  it('welcome → check → verified', async () => {
+  it('welcome → check → verified → «احفظ دخولك» (step 3d)', async () => {
     const fetch = vi.fn()
       .mockReturnValueOnce(reply(view()))
-      .mockReturnValueOnce(reply({ ...view({ state: 'used' }), verified: true }));
+      .mockReturnValueOnce(reply({ ...view({ state: 'used' }), verified: true }))
+      .mockReturnValueOnce(reply({ google: false, password: true, mail: false }));
     vi.stubGlobal('fetch', fetch);
     render(<Root path={`/i/${TOKEN}`} />);
     expect(await screen.findByRole('heading', { name: 'أهلًا فهد' })).toBeTruthy();
@@ -24,7 +25,10 @@ describe('personal invitation flow (UX-SPEC §8.1)', () => {
     expect(await screen.findByRole('heading', { name: 'تم التحقق بنجاح' })).toBeTruthy();
     expect(fetch.mock.calls[1]![0]).toBe(`/api/invites/${TOKEN}/verify`);
     expect(JSON.parse(fetch.mock.calls[1]![1].body)).toEqual({ fatherName: 'عبدالله' });
-    expect(document.querySelectorAll('main button, main a').length).toBe(0); // no dead buttons after success
+    // step 3d: only the methods this server supports (no Google button without an OAuth client)
+    expect(await screen.findByRole('heading', { name: 'احفظ دخولك' })).toBeTruthy();
+    expect(screen.queryByRole('link', { name: 'المتابعة مع Google' })).toBeNull();
+    expect([...document.querySelectorAll('main button, main a')].map(b => b.textContent)).toEqual(['البريد الإلكتروني وكلمة المرور']);
   });
 
   it('a wrong name shows the remaining tries, then the review link after the last', async () => {
@@ -65,5 +69,20 @@ describe('personal invitation flow (UX-SPEC §8.1)', () => {
   it('other paths keep the welcome screen', () => {
     render(<Root path="/" />);
     expect(screen.getByRole('heading', { name: 'قُربى' })).toBeTruthy();
+  });
+});
+
+describe('«احفظ دخولك» reminder (D-092)', () => {
+  it('shows until the member saves a sign-in, then disappears', async () => {
+    const { SaveSignInNudge } = await import('../auth/SaveSignInNudge');
+    vi.stubGlobal('fetch', vi.fn().mockReturnValueOnce(reply({ signedIn: true, password: null, google: false })));
+    const first = render(<SaveSignInNudge />);
+    expect(await screen.findByRole('link', { name: 'احفظ دخولي الآن' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'احفظ دخولي الآن' }).getAttribute('href')).toBe('/account');
+    first.unmount();
+    vi.stubGlobal('fetch', vi.fn().mockReturnValueOnce(reply({ signedIn: true, password: null, google: true })));
+    const second = render(<SaveSignInNudge />);
+    await act(async () => { await Promise.resolve(); });
+    expect(second.container.textContent).toBe('');
   });
 });
