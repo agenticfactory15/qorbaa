@@ -98,7 +98,7 @@ export class InvitesService {
       kind: i.kind,
       state: this.state(i),
       inviteeName: i.invitee_display_name,
-      inviterName: n?.inviter ?? 'أحد أقاربك',
+      inviterName: n?.inviter ?? 'إدارة قُربى', // only the operator's founding invitations come from an account with no person
       givenName: n?.given ?? i.invitee_display_name,
       familyName: n?.group_name ?? n?.family ?? null,
       attemptsLeft: Math.max(0, MAX_ATTEMPTS - i.attempts),

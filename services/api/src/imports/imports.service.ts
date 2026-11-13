@@ -2,10 +2,11 @@ import { BadRequestException, ConflictException, ForbiddenException, Inject, Inj
 import { createHash } from 'node:crypto';
 import type { Pool, PoolClient } from 'pg';
 import { normalizeName } from '@qurba/arabic';
-import { GedcomRefused, ISSUE_TEXT, readGedcom, type Analysis, type GDate, type Individual } from '@qurba/gedcom';
+import { GedcomRefused, ISSUE_TEXT, readGedcom, type Analysis } from '@qurba/gedcom';
 import { PG, tx } from '../db/db';
 import { ChangesService } from '../changes/changes.service';
 import { refreshComponents } from '../kinship/graph';
+import { undoBatch, writeTree } from './write';
 import { KinshipService } from '../kinship/kinship.service';
 import { personOfAccount } from '../persons/persons';
 import { RateLimiter } from '../identity/rate-limit';
@@ -15,12 +16,9 @@ import { RateLimiter } from '../identity/rate-limit';
 // ONE change set → undo as a whole. The anchor mapping and every «هو نفسه» are pending identity links (FR-026): the
 // imported branch stays its own island, visible to nobody in the family, until they are confirmed.
 
+export { PURGE_DAYS } from './write';
+import { PURGE_DAYS } from './write';
 export const IMPORTS_PER_DAY = { bucket: 'import:account', max: 3, windowMinutes: 24 * 60 };
-const PURGE_DAYS = 30;
-/** Persons the batch created: the person each imported record was created with (before any identity link moved it). */
-const CREATED_BY_BATCH = `select coalesce((select l.from_person_id from identity_link l where l.record_id = pr.id order by l.at limit 1), pr.person_id)
-                            from person_record pr where pr.import_batch_id = $1`;
-
 type Staging = Analysis & { encoding: string; needsConfirmation: boolean; sample: string[] };
 export interface Candidate { xref: string; personId: string; name: string; nasab: string; title: string | null }
 export interface PreviewView {
@@ -45,14 +43,6 @@ export interface PreviewView {
 }
 
 const bad = (error: string) => new BadRequestException({ error });
-
-/** Living unless the file says deceased; unknown when no death is recorded and the birth is more than 100 years ago or missing. */
-function lifeOf(i: Individual, now: Date): 'alive' | 'deceased' | 'unknown' {
-  if (i.deceased) return 'deceased';
-  if (i.birth && i.birth.calendar === 'greg' && now.getUTCFullYear() - i.birth.year <= 100) return 'alive';
-  if (i.birth && i.birth.calendar === 'hijri_umq' && (now.getUTCFullYear() - 622) * 33 / 32 - i.birth.year <= 103) return 'alive';
-  return 'unknown';
-}
 
 @Injectable()
 export class ImportsService {
@@ -225,54 +215,9 @@ export class ImportsService {
         `insert into change_set (author_account_id, kind, payload_json, reason) values ($1, 'gedcom_import', $2, $3) returning id`,
         [accountId, JSON.stringify({ batch: id, file: b.file_name }), 'استيراد ملف GEDCOM'])).rows[0]!.id;
 
-      // Family groups by surname: an existing family group of the same name, or a new one.
-      const groups = new Map<string, string>();
-      for (const sur of new Set(s.individuals.map(i => i.surname).filter((x): x is string => !!x))) {
-        // Reuse a family group only when it already belongs to the uploader's own family (component): a group is never
-        // shared with an unrelated family that happens to have the same name (security review #3).
-        const g = await c.query<{ id: string }>(
-          `select g.id from kin_group g where g.kind = 'family' and g.name = $1
-              and exists (select 1 from membership m join person p on p.id = m.person_id where m.group_id = g.id and p.component_id = $2)
-            order by g.id limit 1`, [sur, me.component]);
-        groups.set(sur, g.rows[0]?.id ?? (await c.query<{ id: string }>(`insert into kin_group (kind, name) values ('family', $1) returning id`, [sur])).rows[0]!.id);
-      }
-      const pid = new Map<string, string>(), rid = new Map<string, string>();
-      // Only the valid part is written (§6 G6): people without a name or without sex are reported and skipped, never guessed.
-      const list = s.individuals.filter(x => x.sex && x.given);
-      const ok = new Set(list.map(x => x.xref));
-      if (!ok.has(anchorXref)) throw bad('anchor_invalid');
-      const d = (x: GDate | null) => [x?.calendar ?? null, x?.year ?? null, x?.precision ?? null];
-      for (let i = 0; i < list.length; i += 1000) {
-        const ch = list.slice(i, i + 1000);
-        const ps = (await c.query<{ id: string }>(
-          `insert into person (gender, life_status, birth_calendar, birth_year, birth_precision, death_calendar, death_year, death_precision)
-           select * from unnest($1::text[], $2::text[], $3::text[], $4::int[], $5::text[], $6::text[], $7::int[], $8::text[]) returning id`,
-          [ch.map(x => x.sex), ch.map(x => lifeOf(x, now)), ...[0, 1, 2].map(k => ch.map(x => d(x.birth)[k])), ...[0, 1, 2].map(k => ch.map(x => d(x.death)[k]))],
-        )).rows;
-        ch.forEach((x, j) => pid.set(x.xref, ps[j]!.id));
-        await c.query(`insert into person_name (person_id, given, family, nickname, search_key) select * from unnest($1::uuid[], $2::text[], $3::text[], $4::text[], $5::text[])`,
-          [ch.map(x => pid.get(x.xref)), ch.map(x => x.given), ch.map(x => x.surname), ch.map(x => x.nickname), ch.map(x => normalizeName(x.given))]);
-        const recs = (await c.query<{ id: string; legacy_id: string }>(
-          `insert into person_record (person_id, source, import_batch_id, legacy_id, created_by)
-           select unnest($1::uuid[]), 'gedcom', $2, unnest($3::text[]), $4 returning id, legacy_id`,
-          [ch.map(x => pid.get(x.xref)), id, ch.map(x => x.xref), accountId])).rows;
-        for (const r of recs) rid.set(r.legacy_id, r.id);
-        const withGroup = ch.filter(x => x.surname);
-        if (withGroup.length) await c.query(`insert into membership (person_id, group_id, basis) select unnest($1::uuid[]), unnest($2::uuid[]), 'lineage' on conflict do nothing`,
-          [withGroup.map(x => pid.get(x.xref)), withGroup.map(x => groups.get(x.surname!))]);
-      }
-      const parentRows = s.parentLinks.filter(l => rid.has(l.parent) && rid.has(l.child));
-      for (let i = 0; i < parentRows.length; i += 2000) {
-        const ch = parentRows.slice(i, i + 2000);
-        await c.query(`insert into relation (type, from_record, to_record, status, created_by, change_set_id) select 'PARENT_OF', unnest($1::uuid[]), unnest($2::uuid[]), 'confirmed', $3, $4`,
-          [ch.map(l => rid.get(l.parent)), ch.map(l => rid.get(l.child)), accountId, cs]);
-      }
-      const spouseRows = s.spouseLinks.filter(sp => rid.has(sp.husb) && rid.has(sp.wife));
-      for (const sp of spouseRows) {
-        const rel = await c.query<{ id: string }>(`insert into relation (type, from_record, to_record, status, created_by, change_set_id) values ('SPOUSE_OF', $1, $2, 'confirmed', $3, $4) returning id`,
-          [rid.get(sp.husb), rid.get(sp.wife), accountId, cs]);
-        if (sp.divorced) await c.query(`insert into marriage_event (relation_id, kind, end_reason) values ($1, 'end', 'divorce')`, [rel.rows[0]!.id]);
-      }
+      const w = await writeTree(c, s, { batchId: id, accountId, changeSet: cs, component: me.component, now });
+      const { pid, rid } = w;
+      if (!w.ok.has(anchorXref)) throw bad('anchor_invalid');
       await refreshComponents(c, [...pid.values()]); // the branch is its own island until the anchor is confirmed
       let pending = 0;
       await this.changes.proposeIdentityLink(c, { recordId: rid.get(anchorXref)!, fromPerson: pid.get(anchorXref)!, toPerson: anchorPerson, author: accountId, reason: 'ربط فرع مستورد بشخص في الشجرة', batchId: id });
@@ -282,7 +227,7 @@ export class ImportsService {
         await c.query(`update import_candidate set decision = 'same' where batch_id = $1 and xref = $2 and person_id = $3`, [id, x.xref, x.personId]);
         pending++;
       }
-      const counts = { ...s.counts, writtenPersons: list.length, writtenRelations: parentRows.length + spouseRows.length, pendingLinks: pending, skipped: s.individuals.length - list.length };
+      const counts = { ...s.counts, writtenPersons: w.persons, writtenRelations: w.parentRows + w.spouseRows, pendingLinks: pending, skipped: w.skipped };
       await c.query(
         `update import_batch set state = 'committed', committed_at = now(), change_set_id = $2, anchor_xref = $3, anchor_person_id = $4,
                 counts_json = $5, purge_after = now() + make_interval(days => $6) where id = $1`,
@@ -291,62 +236,16 @@ export class ImportsService {
     return this.view(accountId, id);
   }
 
-  /** Edits by anyone after the import that touch imported records (they must be confirmed before a rollback). */
-  private async dependents(c: Pool | PoolClient, id: string, cs: string): Promise<number> {
-    const r = await c.query<{ n: number }>(
-      `select count(*)::int as n from relation r
-        where (r.from_record in (select id from person_record where import_batch_id = $1) or r.to_record in (select id from person_record where import_batch_id = $1))
-          and r.change_set_id is distinct from $2`, [id, cs]);
-    const acc = { rows: [{ n: 0 }] }; // claimed people refuse the rollback outright (below)
-    return r.rows[0]!.n + acc.rows[0]!.n;
-  }
-
   /** Undo the whole batch (§3.7). Dependent edits are counted first and removed only after the uploader confirms. */
   async rollback(accountId: string, id: string, confirm: unknown): Promise<PreviewView> {
     await tx(this.pool, async c => {
       const b = await this.batch(accountId, id, c, true);
       if (b.state !== 'committed') throw new ConflictException({ error: 'not_committed' });
-      const cs = b.change_set_id!;
-      const dep = await this.dependents(c, id, cs);
-      const claimed = await c.query(`select 1 from person where account_id is not null and id in (${CREATED_BY_BATCH})`, [id]);
-      if (claimed.rowCount) throw new ConflictException({ error: 'claimed_by_member' });
-      if (dep > 0 && confirm !== true) throw new ConflictException({ error: 'dependent_edits', count: dep });
-      const recs = (await c.query<{ id: string; person_id: string }>('select id, person_id from person_record where import_batch_id = $1', [id])).rows;
-      const recIds = recs.map(r => r.id);
-      // Undo identity links first: each record goes back to the person it was created with.
-      const links = await c.query<{ id: string; record_id: string; from_person_id: string; to_person_id: string; state: string }>(
-        `select id, record_id, from_person_id, to_person_id, state from identity_link where record_id = any($1::uuid[]) and state in ('pending', 'applied')`, [recIds]);
-      const touched = new Set<string>();
-      for (const l of links.rows) {
-        if (l.state === 'applied') { await c.query('update person_record set person_id = $2 where id = $1', [l.record_id, l.from_person_id]); touched.add(l.to_person_id); }
-        await c.query(`update identity_link set state = 'reverted', reverted_at = now(), reverted_by = $2 where id = $1`, [l.id, accountId]);
+      try { await undoBatch(c, { id, changeSet: b.change_set_id! }, accountId, confirm === true); } catch (e) {
+        const x = e as { code409?: string; count?: number };
+        if (x.code409) throw new ConflictException({ error: x.code409, ...(x.count !== undefined ? { count: x.count } : {}) });
+        throw e;
       }
-      await c.query(`update change_set set state = 'reverted' where id in (select change_set_id from identity_link where record_id = any($1::uuid[])) and state = 'pending'`, [recIds]);
-      const relIds = (await c.query<{ id: string }>('select id from relation where from_record = any($1::uuid[]) or to_record = any($1::uuid[])', [recIds])).rows.map(r => r.id);
-      // Persons that only existed through this batch's records.
-      const persons = (await c.query<{ id: string }>(
-        `select distinct pr.person_id as id from person_record pr where pr.import_batch_id = $1
-           and not exists (select 1 from person_record o where o.person_id = pr.person_id and (o.import_batch_id is distinct from $1))`, [id])).rows.map(r => r.id);
-      for (const p of (await c.query<{ a: string; b: string }>(
-        `select fp.person_id as a, tp.person_id as b from relation r join person_record fp on fp.id = r.from_record join person_record tp on tp.id = r.to_record where r.id = any($1::uuid[])`, [relIds])).rows) { touched.add(p.a); touched.add(p.b); }
-      await c.query('delete from marriage_event where relation_id = any($1::uuid[])', [relIds]);
-      await c.query('delete from nursing where relation_id = any($1::uuid[])', [relIds]);
-      await c.query('delete from relation where id = any($1::uuid[])', [relIds]);
-      await c.query('delete from identity_link where record_id = any($1::uuid[])', [recIds]);
-      await c.query('delete from import_candidate where batch_id = $1', [id]);
-      await c.query('delete from person_record where import_batch_id = $1', [id]);
-      await c.query('delete from membership where person_id = any($1::uuid[])', [persons]);
-      await c.query('delete from person_name where person_id = any($1::uuid[])', [persons]);
-      await c.query('delete from privacy_setting where person_id = any($1::uuid[])', [persons]);
-      await c.query('update change_set set target_person_id = null where target_person_id = any($1::uuid[])', [persons]);
-      await c.query('update import_batch set anchor_person_id = null where anchor_person_id = any($1::uuid[])', [persons]);
-      await c.query('delete from person where id = any($1::uuid[])', [persons]);
-      await c.query(`update change_set set state = 'reverted' where id = $1`, [cs]);
-      await c.query(`insert into change_set (author_account_id, kind, payload_json, reason, reverts_change_set_id) values ($1, 'gedcom_rollback', $2, 'تراجع عن استيراد', $3)`,
-        [accountId, JSON.stringify({ batch: id, dependentEditsRemoved: dep }), cs]);
-      await c.query(`update import_batch set state = 'rolled_back', rolled_back_at = now(), purge_after = now() + make_interval(days => $2) where id = $1`, [id, PURGE_DAYS]);
-      const left = [...touched].filter(p => !persons.includes(p));
-      if (left.length) await refreshComponents(c, left);
     });
     return this.view(accountId, id);
   }

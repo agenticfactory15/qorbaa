@@ -106,7 +106,7 @@ DATABASE_URL=postgres://qurba_owner:<password>@db:5432/qurba node services/api/d
 # prints "applied: 0NN_….sql, …" or "up to date"
 ```
 
-- Migrations are plain SQL files `services/api/migrations/NNN_*.sql`, applied in order, each in its own transaction, recorded in `schema_migration`. As of this page: `001` to `014`, all additive. `GET /readyz` returns the number applied.
+- Migrations are plain SQL files `services/api/migrations/NNN_*.sql`, applied in order, each in its own transaction, recorded in `schema_migration`. As of this page: `001` to `015`, all additive (`015` widens one check constraint and adds two indexes). `GET /readyz` returns the number applied.
 - **Never run** `seed-demo` or `seed-large` on production (they insert invented families). `seed-large` is for load tests on staging only.
 - First super admin (once, by the operator, on the server):
 
@@ -115,6 +115,7 @@ DATABASE_URL=… node services/api/scripts/grant-super-admin.mjs <person-uuid-or
 ```
 
   He then sets a password in the app (the admin console requires a password step-up every 15 minutes).
+- **Founding import** of the family tree from GEDCOM (once, by the operator, on the server, with the owner's approval): `docs/operations/FOUNDING-IMPORT.md`. The command is `node services/api/dist/imports/founding-cli.js`; it needs `DATABASE_URL` (the app role is enough) and `APP_ORIGIN` (for the invitation link). The real file is copied to the server only, never to a laptop or AI tool, and deleted after the commit.
 
 ## 6. Start and health
 
@@ -203,5 +204,5 @@ Run together, on staging first, with invented data only:
 4. Google sign-in from Safari, Chrome and WhatsApp's in-app browser.
 5. Web Push on Android Chrome and on an iPhone with Qurba added to the home screen: the alert says only «لديك إشعار جديد».
 6. Rate limits see real client IPs (five wrong passwords lock that address only).
-7. A 50 MB GEDCOM upload passes Caddy; the founding import commits within 5 minutes for 100,000 people (G14) on the production-size server.
+7. A 50 MB GEDCOM upload passes Caddy. The founding import of a **synthetic** 100,000-person file (`big()` from `@qurba/gedcom`) commits within 5 minutes on the production-size server (measured in the container: about 11 s, rollback about 28 s), then is rolled back; then the real file: `check`, `trial`, `commit`, first invitation.
 8. Backup → restore to staging → `pnpm test`-level checks and the policy matrix pass on the restored copy.

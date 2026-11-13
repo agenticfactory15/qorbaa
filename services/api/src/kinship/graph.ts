@@ -72,3 +72,32 @@ export async function refreshAll(c: Db): Promise<void> {
   const r = await c.query<{ id: string }>('select id from person');
   await refreshComponents(c, r.rows.map(x => x.id));
 }
+
+/**
+ * Family ids for NEW people who are linked only to each other, as in an import before any identity link is applied:
+ * computed in memory (union-find) and written in bulk, instead of one recursive walk per family. `links` must follow the
+ * same rule as the `person_link` view: confirmed parent links and marriages that have not ended. Returns the number of
+ * families.
+ */
+export async function assignNewComponents(c: Db, persons: string[], links: [string, string][]): Promise<number> {
+  const parent = new Map<string, string>(persons.map(p => [p, p]));
+  const find = (x: string): string => {
+    let r = x;
+    while (parent.get(r) !== r) r = parent.get(r)!;
+    for (let y = x; parent.get(y) !== r;) { const n = parent.get(y)!; parent.set(y, r); y = n; }
+    return r;
+  };
+  for (const [a, b] of links) {
+    if (!parent.has(a) || !parent.has(b)) throw new Error('assignNewComponents: a link leaves the new people');
+    const ra = find(a), rb = find(b);
+    if (ra !== rb) parent.set(ra, rb);
+  }
+  const roots = [...new Set(persons.map(find))];
+  const ids = (await c.query<{ id: string }>('insert into kin_graph (component_id) select gen_random_uuid() from generate_series(1, $1) returning component_id as id', [roots.length])).rows.map(r => r.id);
+  const idOf = new Map(roots.map((r, i) => [r, ids[i]!]));
+  for (let i = 0; i < persons.length; i += 5000) {
+    const ch = persons.slice(i, i + 5000);
+    await c.query('update person p set component_id = u.c from unnest($1::uuid[], $2::uuid[]) as u(p, c) where p.id = u.p', [ch, ch.map(p => idOf.get(find(p)))]);
+  }
+  return roots.length;
+}
