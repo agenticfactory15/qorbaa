@@ -38,7 +38,7 @@ describe.skipIf(!url)('personal invitation (UX-SPEC §8.1)', () => {
     const t = await newInvite();
     const r = await http().get(`/api/invites/${t}`);
     expect(r.status).toBe(200);
-    expect(r.body).toEqual({ kind: 'personal', state: 'open', inviteeName: 'فهد', inviterName: 'خالد', givenName: 'فهد', familyName: 'الاصطناعي', attemptsLeft: 3 });
+    expect(r.body).toEqual({ kind: 'personal', state: 'open', inviteeName: 'فهد', inviterName: 'خالد', givenName: 'فهد', familyName: 'الاصطناعي', attemptsLeft: 3, returning: false });
     expect(JSON.stringify(r.body)).not.toContain('عبدالله');
   });
 
@@ -64,10 +64,11 @@ describe.skipIf(!url)('personal invitation (UX-SPEC §8.1)', () => {
     expect(inbox.rows).toEqual([{ kind: 'invitee_joined', object_ref: `person:${demo.persons.fahd}` }]);
     expect((await pool.query(`select state from verification_case`)).rows).toEqual([{ state: 'verified' }]);
     expect((await pool.query('select count(*)::int as n from session')).rows[0].n).toBe(1);
-    // single use
+    // Until he saves a sign-in the same link brings him back to the SAME account (owner's review); no second account.
     const again = await http().post(`/api/invites/${t}/verify`).send({ fatherName: 'عبدالله' });
-    expect(again.body).toMatchObject({ verified: false, state: 'used' });
-    expect(again.headers['set-cookie']).toBeUndefined();
+    expect(again.body.verified).toBe(true);
+    expect((await pool.query('select account_id from person where id = $1', [demo.persons.fahd])).rows[0].account_id).toBe(p.rows[0].account_id);
+    expect((await pool.query('select count(*)::int as n from account')).rows[0].n).toBe(2);
   });
 
   it('locks after three wrong names, and the right name no longer works', async () => {

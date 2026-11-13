@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
+import QRCode from 'qrcode';
 import { toArabicDigits } from '@qurba/calendar';
 import { Shell } from '../auth/AuthScreens';
 import { ApiError } from '../auth/api';
@@ -103,21 +104,34 @@ export function EldersPage() {
   );
 }
 
+/** A QR code drawn as SVG (the library's black on white, the best contrast for cameras; no image request). */
+function QrCode({ value, label }: { value: string; label: string }) {
+  const [svg, setSvg] = useState<string | null>(null);
+  useEffect(() => { void QRCode.toString(value, { type: 'svg', margin: 1, errorCorrectionLevel: 'M' }).then(setSvg, () => setSvg(null)); }, [value]);
+  return svg ? <div className="qr" role="img" aria-label={label} dangerouslySetInnerHTML={{ __html: svg }} /> : null;
+}
+
 export function CardPage({ id }: { id: string }) {
   const [c, setC] = useState<Card | null | 'x'>(null);
   const [copied, setCopied] = useState<string | null>(null);
   useEffect(() => { getCard(id).then(setC, () => setC('x')); }, [id]);
   if (c === 'x') return <NotFound />;
   if (!c) return <Shell busy><p className="muted" role="status">لحظة…</p></Shell>;
+  // The QR code and the shared link open the tree on this person with «الطريق إليه» for a relative who scans it.
+  const meetLink = `${location.origin}/tree/${id}`;
   return (
     <Shell>
       <section className="flow">
         <h1 className="title">بطاقة النسب</h1>
-        <div className="card lineage-card"><p className="lineage-text">{c.text}</p></div>
+        <div className="card lineage-card">
+          <p className="lineage-text">{c.text}</p>
+          {c.shareable && <QrCode value={meetLink} label="رمز يفتح الشجرة على صاحب البطاقة" />}
+        </div>
         <p className="hint">من روابط مؤكَّدة في الشجرة فقط، دون تخطّي جيل. ليست وثيقة رسمية.</p>
+        {c.shareable && <p className="hint">يمسح قريبك الرمز بكاميرا جواله فتفتح له الشجرة على صاحب البطاقة، ويرى أين يلتقيان.</p>}
         {c.shareable ? (
           <>
-            <a className="btn primary" href={`https://wa.me/?text=${encodeURIComponent(c.text)}`} target="_blank" rel="noopener">شارك عبر واتساب</a>
+            <a className="btn primary" href={`https://wa.me/?text=${encodeURIComponent(`${c.text}\n${meetLink}`)}`} target="_blank" rel="noopener">شارك عبر واتساب</a>
             <button type="button" className="btn quiet" onClick={async () => { try { await navigator.clipboard.writeText(c.text); setCopied('✓ نُسخ'); } catch { setCopied('تعذّر النسخ.'); } }}>انسخ</button>
             {copied && <p className="note" role="status">{copied}</p>}
           </>

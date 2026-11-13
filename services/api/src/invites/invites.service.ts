@@ -22,6 +22,8 @@ export interface InviteView {
   givenName: string;
   familyName: string | null;
   attemptsLeft: number;
+  /** He opened this person's place before and has not saved a sign-in yet: the link brings him back. */
+  returning: boolean;
 }
 
 interface InviteRow {
@@ -78,9 +80,12 @@ export class InvitesService {
   }
 
   private state(i: InviteRow): InviteState {
-    // A person who saved his sign-in has joined for good; one who did not may be invited again (D-092).
-    if (i.used_at || i.person_saved) return 'used';
+    // A person who saved his sign-in has joined for good; one who did not may be invited again (D-092), and his own
+    // link keeps working until it expires, reopening the same account (owner's review: a daughter stopped at the
+    // e-mail step and could not come back).
+    if (i.person_saved) return 'used';
     if (i.kind === 'recovery') return 'expired'; // relatives' recovery links were removed by D-092
+    if (i.used_at && !i.person_account) return 'used'; // the account was detached from this person
     if (i.declined_at) return 'declined';
     if (i.attempts >= MAX_ATTEMPTS) return 'locked';
     if (i.expires_at.getTime() <= Date.now()) return 'expired';
@@ -105,6 +110,7 @@ export class InvitesService {
       givenName: n?.given ?? i.invitee_display_name,
       familyName: n?.group_name ?? n?.family ?? null,
       attemptsLeft: Math.max(0, MAX_ATTEMPTS - i.attempts),
+      returning: !!i.person_account && !i.person_saved,
     };
   }
 

@@ -8,6 +8,7 @@ export interface InviteView {
   givenName: string;
   familyName: string | null;
   attemptsLeft: number;
+  returning?: boolean;
 }
 export type VerifyAnswer = InviteView & { verified: boolean };
 

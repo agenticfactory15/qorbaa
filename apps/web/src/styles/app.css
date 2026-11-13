@@ -304,3 +304,9 @@ details.card summary { cursor: pointer; font-weight: 700; min-height: var(--targ
 .st-key .ng { border: 1.5px dashed var(--pending); }
 .st-key .dd { border: 1.5px solid var(--gold); background: var(--sand); }
 .kids button[class^="st-"] { border-radius: var(--radius-md); margin: 4px 0; }
+.post-actions { justify-content: space-between; }
+.post-actions .act { gap: var(--space-1); color: var(--muted); padding: 0 var(--space-2); }
+.post-actions .act.on { color: var(--danger); background: none; }
+.post-actions .act span { font-size: 13px; font-weight: 600; }
+.qr { width: 168px; margin: var(--space-3) auto 0; padding: var(--space-2); background: var(--surface); border-radius: var(--radius-md); }
+.qr svg { display: block; width: 100%; height: auto; }

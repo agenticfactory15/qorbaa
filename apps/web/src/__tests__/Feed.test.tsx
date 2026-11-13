@@ -30,11 +30,12 @@ describe('home feed', () => {
     expect(screen.getByRole('button', { name: 'أعجبك · ٣' }).getAttribute('aria-pressed')).toBe('true');
   });
 
-  it('the author shares the exact text through WhatsApp', async () => {
+  it('the author shares the text and the post’s link through WhatsApp', async () => {
     vi.stubGlobal('fetch', vi.fn((url: string) => url.includes('/api/feed') ? reply([post({ mine: true })]) : reply({ items: [], unread: 0 })));
     render(<Root path="/" search="" />);
-    const wa = await screen.findByRole('link', { name: 'واتساب' });
-    expect(wa.getAttribute('href')).toBe(`https://wa.me/?text=${encodeURIComponent('عشاء العائلة\nالموعد: ٣ رجب ١٤٤٨هـ\nالمكان: الرياض')}`);
+    const wa = await screen.findByRole('link', { name: 'شارك في واتساب' });
+    const id = wa.closest('article')!.querySelector('a[href^="/post/"]')!.getAttribute('href');
+    expect(wa.getAttribute('href')).toBe(`https://wa.me/?text=${encodeURIComponent(`عشاء العائلة\nالموعد: ٣ رجب ١٤٤٨هـ\nالمكان: الرياض\n${location.origin}${id}`)}`);
   });
 });
 

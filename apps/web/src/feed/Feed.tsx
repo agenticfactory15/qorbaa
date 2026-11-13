@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { Icon } from '../frame/Icon';
 import { SaveSignInNudge } from '../auth/SaveSignInNudge';
 import { toArabicDigits } from '@qurba/calendar';
 import { App } from '../App';
@@ -20,7 +21,8 @@ const AUDIENCE_LABEL: Record<Audience, string> = { verified: 'جميع أقار�
 
 function PostCard({ p, onChange, onRemoved, full = false }: { p: Post; onChange: (p: Post) => void; onRemoved: () => void; full?: boolean }) {
   const [confirmDel, setConfirmDel] = useState(false);
-  const share = shareText(p);
+  // The shared message carries the link to the post, so relatives open it in Qurba (owner's review).
+  const share = `${shareText(p)}\n${typeof location !== 'undefined' ? location.origin : ''}/post/${p.id}`;
   return (
     <article className="card post" aria-labelledby={`p-${p.id}`}>
       <header className="post-head">
@@ -36,12 +38,13 @@ function PostCard({ p, onChange, onRemoved, full = false }: { p: Post; onChange:
       {p.place && <p className="post-meta">المكان: {p.place}</p>}
       {p.state === 'published' && (
         <div className="post-actions">
-          <button type="button" aria-pressed={p.liked} onClick={() => setLike(p.id, !p.liked).then(() => onChange({ ...p, liked: !p.liked, likes: p.likes + (p.liked ? -1 : 1) }), () => undefined)}>
-            {p.liked ? 'أعجبك' : 'أعجبني'}{p.likes ? ` · ${num(p.likes)}` : ''}
+          {/* Icons with counts, like other social apps (owner's review); the names stay for screen readers. */}
+          <button type="button" className={p.liked ? 'act on' : 'act'} aria-pressed={p.liked} aria-label={`${p.liked ? 'أعجبك' : 'أعجبني'}${p.likes ? ` · ${num(p.likes)}` : ''}`} onClick={() => setLike(p.id, !p.liked).then(() => onChange({ ...p, liked: !p.liked, likes: p.likes + (p.liked ? -1 : 1) }), () => undefined)}>
+            <Icon name="like" filled={p.liked} />{p.likes > 0 && <span>{num(p.likes)}</span>}
           </button>
-          {!full && <a href={`/post/${p.id}`}>تعليق{p.comments ? ` · ${num(p.comments)}` : ''}</a>}
-          <button type="button" aria-pressed={p.saved} onClick={() => setSave(p.id, !p.saved).then(() => onChange({ ...p, saved: !p.saved }), () => undefined)}>{p.saved ? 'محفوظ' : 'احفظ'}</button>
-          {p.mine && <a href={waLink(share)} target="_blank" rel="noopener">واتساب</a>}
+          {!full && <a className="act" href={`/post/${p.id}`} aria-label={`تعليق${p.comments ? ` · ${num(p.comments)}` : ''}`}><Icon name="comment" />{p.comments > 0 && <span>{num(p.comments)}</span>}</a>}
+          <button type="button" className={p.saved ? 'act on' : 'act'} aria-pressed={p.saved} aria-label={p.saved ? 'محفوظ' : 'احفظ'} onClick={() => setSave(p.id, !p.saved).then(() => onChange({ ...p, saved: !p.saved }), () => undefined)}><Icon name="save" filled={p.saved} /></button>
+          {p.mine && <a className="act" href={waLink(share)} target="_blank" rel="noopener" aria-label="شارك في واتساب"><Icon name="share" /></a>}
         </div>
       )}
       {!p.mine && p.state === 'published' && <ReportButton type="post" id={p.id} />}
