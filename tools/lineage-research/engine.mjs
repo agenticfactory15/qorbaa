@@ -37,7 +37,9 @@ export function ingestUnit(state,sourceId,input){
   requireText(entry.name_ar,'name_ar');requireText(entry.qualifier,'qualifier');
   if(!['SA','other','unknown'].includes(entry.scope_country))throw Error('explicit country required');
   if(entry.kind==='family'&&!entry.classification_basis)throw Error('family classification requires explicit evidence');
-  if(!TRIBES.includes(entry.tribe))throw Error('outside four-tribe scope');
+  if(!TRIBES.includes(entry.tribe)&&!(entry.research_role==='homonym_disambiguation'&&entry.disambiguation_reason?.trim()))throw Error('outside four-tribe scope');
+  requireText(entry.tribe,'tribe');
+  if(entry.research_role==='homonym_disambiguation')next.lineage_ingest_run.find(r=>r.id===runId).detail.disambiguation_reason=entry.disambiguation_reason;
   if(sourceId==='S06'&&(entry.lineage_chain?.length||!['historically_associated_with','located_in'].includes(entry.predicate)))throw Error('S06 is context only');
   if(entry.stance&&!['supports','contradicts','context_only'].includes(entry.stance))throw Error('invalid evidence stance');
   if(!(input.printed_page||input.digital_page)){unit.reason='missing page; entry retained for manual review';}
@@ -46,7 +48,7 @@ export function ingestUnit(state,sourceId,input){
    const entity={id:uuid(stableKey),stable_key:stableKey,name_ar:entry.name_ar,normalized_search_name:normalize(entry.name_ar),kind:entry.kind,scope_country:entry.scope_country,qualifier:entry.qualifier,verification_status:'needs_review',visibility:'internal',...(entry.reported_history?{reported_history:entry.reported_history}:{}),...(entry.historical_origin?{historical_origin:entry.historical_origin}:{}),...(entry.distribution?{distribution:entry.distribution}:{})};
    add(next,'lineage_entity',entity);
    const tk=`scope-tribe|${entry.tribe}`;
-   const tribe={id:uuid(tk),stable_key:tk,name_ar:entry.tribe,normalized_search_name:normalize(entry.tribe),kind:'tribe',scope_country:'SA',qualifier:'research scope label; not a sourced classification',verification_status:'needs_review',visibility:'internal'};
+   const tribe={id:uuid(tk),stable_key:tk,name_ar:entry.tribe,normalized_search_name:normalize(entry.tribe),kind:'tribe',scope_country:'SA',qualifier:TRIBES.includes(entry.tribe)?'research scope label; not a sourced classification':'context tribe for explicit homonym disambiguation',verification_status:'needs_review',visibility:'internal'};
    add(next,'lineage_entity',tribe);
    const assertionId=uuid(['assertion',id,entity.id]);
    const predicate=entry.predicate??(entry.kind==='family'?'family_branch_of':'subgroup_of');
@@ -57,9 +59,11 @@ export function ingestUnit(state,sourceId,input){
     const original=next.lineage_assertion.find(a=>a.id===assertionId);let child=entity;
     for(let i=0;i<entry.lineage_chain.length;i++){
      const parent=entry.lineage_chain[i];requireText(parent.name_ar,'chain name');
-     if(!['branch','fakhdh','alliance','unknown'].includes(parent.kind))throw Error('invalid chain kind');
+     if(!['family','branch','fakhdh','alliance','unknown'].includes(parent.kind))throw Error('invalid chain kind');
      const pk=[sourceId,input.edition,'chain',parent.name_ar,parent.qualifier??entry.tribe,parent.kind].join('|');
-     const pe={id:uuid(pk),stable_key:pk,name_ar:parent.name_ar,normalized_search_name:normalize(parent.name_ar),kind:parent.kind,scope_country:parent.scope_country??'unknown',qualifier:parent.qualifier??entry.tribe,verification_status:'needs_review',visibility:'internal'};add(next,'lineage_entity',pe);
+     let pe={id:uuid(pk),stable_key:pk,name_ar:parent.name_ar,normalized_search_name:normalize(parent.name_ar),kind:parent.kind,scope_country:parent.scope_country??'unknown',qualifier:parent.qualifier??entry.tribe,verification_status:'needs_review',visibility:'internal'};
+     if(parent.existing_entity_id){const existing=next.lineage_entity.find(e=>e.id===parent.existing_entity_id);if(!existing||existing.kind!==parent.kind||normalize(existing.name_ar)!==normalize(parent.name_ar))throw Error('invalid explicit chain entity reference');pe=existing;}
+     else add(next,'lineage_entity',pe);
      const aid=i===0?assertionId:uuid(['chain',id,i]);
      if(i===0)original.object_entity_id=pe.id;
      else {add(next,'lineage_assertion',{id:aid,run_id:runId,subject_entity_id:child.id,predicate:'subgroup_of',object_entity_id:pe.id,summary_ar:`يربط المدخل ${child.name_ar} بفرع ${pe.name_ar}.`,status:entry.disputed?'disputed':'needs_review'});add(next,'lineage_evidence',{id:uuid(['evidence',aid]),assertion_id:aid,source_unit_id:id,stance:'supports',locator:input.locator,extraction_method:'structured-transcription',extraction_version:VERSION});}
@@ -71,6 +75,15 @@ export function ingestUnit(state,sourceId,input){
     const u=next.reference_source_unit.find(u=>u.source_id===sourceId&&u.digital_page===input.root_evidence_page);
     if(!u)throw Error('book-scope source page must be inventoried before derived chain');
     const e=next.lineage_evidence.find(e=>e.assertion_id===uuid(['chain-root',id]));e.source_unit_id=u.id;e.locator=requireText(input.root_evidence_locator,'root evidence locator');
+   }
+   // Each edge can have its own page: continuation headings never transfer evidence silently.
+   for(const ref of input.edge_evidence??[]){
+    if(!Number.isSafeInteger(ref.edge)||ref.edge<0||ref.edge>(entry.lineage_chain?.length??0))throw Error('invalid evidence edge');
+    const aid=ref.edge===0?assertionId:ref.edge===entry.lineage_chain.length?uuid(['chain-root',id]):uuid(['chain',id,ref.edge]);
+    const u=next.reference_source_unit.find(u=>u.source_id===sourceId&&u.digital_page===ref.digital_page&&u.edition===input.edition);
+    if(!u)throw Error('edge source page must be inventoried in same edition');
+    const e=next.lineage_evidence.find(e=>e.assertion_id===aid);if(!e)throw Error('missing edge assertion');
+    e.source_unit_id=u.id;e.locator=requireText(ref.locator,'edge evidence locator');
    }
    for(const place of [...(entry.places??[]),...(entry.historical_origin?[{name_ar:entry.historical_origin,kind:'historical_origin',qualifier:entry.place_qualifier}]:[])]){
     requireText(place.name_ar,'place name');if(!['historical_origin','reported_residence','historical_migration'].includes(place.kind))throw Error('invalid place relationship');

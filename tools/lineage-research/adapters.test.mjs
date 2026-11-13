@@ -28,3 +28,11 @@ test('S01 OCR adapter checkpoints every page and rejects punctuation as family n
  const rows=readFileSync(join(d,'out/facts.jsonl'),'utf8').trim().split('\n').map(JSON.parse);assert.equal(rows.length,1);assert.equal(rows[0].entry.name_ar,'آل مثال تركيبي');assert.equal(readFileSync(join(d,'out/inventory.jsonl'),'utf8').trim().split('\n').length,2);
  }finally{rmSync(d,{recursive:true});}
 });
+test('Khalid mention inventory counts vocalized tribe and ignores navigation/personal Khalid',()=>{
+ const d=mkdtempSync(join(tmpdir(),'lineage-scan-'));try{
+ const cache=join(d,'cache');mkdirSync(cache);
+ writeFileSync(join(cache,'1.html'),'<nav>بني خالد</nav><article data-seq="1" data-print-page="3" data-vol="2"><h2 data-line="1">أسرة تركيبية:</h2><p>من بَنِي خَالِد</p></article><article data-seq="2" data-print-page="4" data-vol="2">خالد بن اسم تركيبي</article>');
+ execFileSync('python3',[new URL('./scan-khalid.py',import.meta.url).pathname,'--source','S04','--input',cache,'--output',join(d,'out')]);
+ const rows=readFileSync(join(d,'out/mention-index.jsonl'),'utf8').trim().split('\n').map(JSON.parse);assert.equal(rows.length,2);assert.deepEqual(rows.map(r=>r.mentions),[1,0]);assert.equal(rows[0].headings_to_review[0].status,'mention_only_not_family_classified');
+ }finally{rmSync(d,{recursive:true});}
+});

@@ -9,7 +9,7 @@ membership, knowledge_page/revision for lineage cards and member family pages;
 join/invites/imports/moderation/fund also depend on kin_group. Replacing it would
 risk live member data, despite the reference tribe catalog not being populated.
 
-Decision: migration 017 adds the historical research graph without changing
+Decision: migration 018 adds the historical research graph without changing
 existing tables or services. All contract names are retained verbatim:
 reference_source, reference_source_unit, lineage_entity, lineage_name,
 lineage_assertion, lineage_evidence, lineage_place, lineage_entity_place,
@@ -39,7 +39,7 @@ population. Approval cannot be inferred from extraction accuracy or shared names
 
 Local test databases only: import/rollback/bootstrap reject remote hosts and DB
 names without `_test`. Defaults are dry-run, not commit. No production migration
-or rollout is authorized. To back out before deployment, do not apply 017; to
+or rollout is authorized. To back out before deployment, do not apply 018; to
 undo a trial import, rollback its transaction or withdraw the batch. Do not drop
 the research schema as a way to roll back data: snapshots and provenance matter.
 An eventual production rollout requires a verified backup and restore plan plus

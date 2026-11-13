@@ -83,8 +83,8 @@ All MVP v3 features in `MVP-V3-SCOPE.md` now have a working first version (§1).
 ## 2026-11-13 — Saudi lineage research engine (review branch)
 
 Branch: `feat/saudi-lineage-research-engine`, draft [PR #28](https://github.com/agenticfactory15/qorbaa/pull/28), based on the specification branch of
-PR #25. D-097 records the owner authorization and later factual-research instruction.
-Migration 017 is additive: independent historical claims/evidence graph; live
+PR #25. D-105 records the owner authorization and later factual-research instruction.
+Migration 018 is additive: independent historical claims/evidence graph; live
 persons, memberships, permissions and kinship are unchanged. No production action,
 main merge or publication. Runbook: `tools/lineage-research/README.md`; source audit
 and coverage: `data/lineage-research/SOURCE_AUDIT.md`, `COVERAGE_REPORT.json`.
@@ -102,3 +102,17 @@ are private under `/workspace/lineage-private/` in this task workspace; never co
 them as fixtures. The synthetic demo is reproducible with `demo.mjs`. Resume only
 the existing state for further work, and inspect final report for test evidence and
 remaining work. There is no automatic background job after this session ends.
+
+### Research round 2: Khalid focus and import preparation (2026-11-13)
+
+Read `data/lineage-research/KHALID_ROUND2_REPORT_AR.md` and
+`docs/architecture/LINEAGE-IMPORT-DESIGN-AR.md` before using any previous export.
+The old 28 Khalid candidate identifiers are excluded from a separate private review
+cohort. It contains 104 Saudi Khalid affiliation/historical-association family source
+records, one unresolved owner report, and one explicitly scoped homonym comparison
+household. These are not unique certified families; zero public approvals.
+Private directory: `/workspace/lineage-private/khalid-round2/`.
+Do not combine old and new Khalid exports as independent families. The original
+full-source state remains untouched for resumption. Migration 018 follows current
+main's 017. D-105 replaces the research draft's provisional decision number, whose
+verbatim history is retained in ADR-0022. No production/publication authorization.

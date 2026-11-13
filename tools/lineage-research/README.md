@@ -59,7 +59,7 @@ This implementation reads input JSONL into memory; very large batches should be
 split at source-entry boundaries. JSONL and CSV BOM exports include SHA-256 hashes,
 engine version, counts and coverage in manifest.json.
 
-Database: apply migrations 001–017 to an **empty local test** database, then use
+Database: apply migrations 001–018 to an **empty local test** database, then use
 `import`. It is one transaction, dry-run by default, idempotent for identical rows,
 and refuses silently overwriting changed rows. Source/key edits require an
 explicit revision rather than upsert. Local loopback and `_test` database name
@@ -150,3 +150,21 @@ Optional structured entry `places` records `{name_ar, kind, qualifier?, region?}
 Each location becomes its own `located_in` assertion and evidence, linked through
 lineage_entity_place. Place evidence cannot silently stand in for ancestry evidence.
 `historical_origin` is accepted as shorthand for one sourced place claim.
+
+`edge_evidence` assigns a zero-based chain edge to an inventoried page of the same
+source and edition (including the final tribe edge). A family may parent a documented
+family branch. `catalog.mjs STATE OUTPUT` exports family claim paths and citations
+for internal staging; its manifest explicitly forbids treating this as publication approval.
+
+An explicitly identified family parent may use `existing_entity_id`; its name and
+kind must match. This is an input decision, never automatic name matching.
+A comparison household outside the four tribes needs
+`research_role: "homonym_disambiguation"` and a nonempty
+`disambiguation_reason`, retained in the run detail. It is not counted toward the
+four tribe totals. A name associated historically or by alliance is exported
+with that predicate, not silently converted into descent.
+
+`scan-khalid.py --source S01|S04 --input CACHE --output PRIVATE_DIR` indexes all
+cached pages, including zero matches, with page hashes. It recognizes vocalized
+tribe names and ignores S04 navigation. Its heading matches are leads, never family
+classification or evidence of complete source coverage.

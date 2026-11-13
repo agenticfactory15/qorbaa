@@ -245,7 +245,7 @@ The tables above already carry the v3 changes: Google, Apple and email credentia
 
 ## 7. Historical lineage research (internal, 2026-11-13)
 
-Migration `017_lineage_research.sql` adds an independent graph of entities, claims,
+Migration `018_lineage_research.sql` adds an independent graph of entities, claims,
 evidence, source-page checkpoints, places, review history and cited profile
 revisions. The live kin_group/member/person model above is unchanged.
 See [ADR-0022](ADR-0022-lineage-research.md) for the contract mapping and integrity
