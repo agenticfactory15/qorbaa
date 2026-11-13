@@ -23,15 +23,28 @@ const MATCH_LIMIT: Limit = { bucket: 'join:match:ip', max: 20, windowMinutes: 60
 const CLAIM_LIMIT: Limit = { bucket: 'join:claim:ip', max: 5, windowMinutes: 24 * 60 };
 const bad = (error: string) => new BadRequestException({ error });
 
-export interface ClaimName { given: string; father: string; grandfather?: string; family?: string }
+export interface ClaimName { given: string; father: string; grandfather?: string; family?: string; ancestors?: string[] }
+/** The 4th, 5th… names (above the grandfather) a visitor may be asked for, one at a time (owner's rule, D-094). */
+export const MAX_ANCESTORS = 8;
 export interface JoinStatus { state: 'none' | 'open' | 'verified' | 'paused' | 'expired' | 'rejected'; name: string | null; yes: number; required: number; asked: boolean; canRetry: boolean; hasPerson: boolean }
 
 function readName(n: unknown): ClaimName {
   const c = cleanName(n as Record<string, unknown>);
   if (!c || !c.father) throw bad('name_invalid');
-  return { given: c.given, father: c.father, grandfather: c.grandfather || undefined, family: c.family || undefined };
+  const raw = (n as { ancestors?: unknown })?.ancestors;
+  const ancestors: string[] = [];
+  if (Array.isArray(raw)) {
+    if (raw.length > MAX_ANCESTORS) throw bad('name_invalid');
+    for (const a of raw) {
+      const x = typeof a === 'string' ? cleanName({ given: a })?.given ?? null : null;
+      if (!x) break; // names are asked in order; an empty one ends the list
+      ancestors.push(x);
+    }
+  }
+  if (ancestors.length && !c.grandfather) throw bad('name_invalid');
+  return { given: c.given, father: c.father, grandfather: c.grandfather || undefined, family: c.family || undefined, ancestors: ancestors.length ? ancestors : undefined };
 }
-const nasabOf = (n: ClaimName) => [n.given, n.father, n.grandfather].filter(Boolean).join(' بن ');
+const nasabOf = (n: ClaimName) => [n.given, n.father, n.grandfather, ...(n.ancestors ?? [])].filter(Boolean).join(' بن ');
 
 @Injectable()
 export class JoinService {
@@ -96,31 +109,41 @@ export class JoinService {
       `select p.id from person p join person_name pn on pn.person_id = p.id
         where p.component_id = any($1::uuid[]) and p.account_id is null and p.life_status <> 'deceased' and pn.search_key = $2 limit 200`,
       [components, normalizeName(n.given)]);
+    const typed = [n.father, n.grandfather, ...(n.ancestors ?? [])].filter((x): x is string => !!x);
     const out: string[] = [];
     for (const { id } of r.rows) {
       const kin = await this.kinship.engineFor(id);
       if (!kin) continue;
-      const father = kin.parents(id).find(p => kin.male(p));
-      if (!father) continue;
-      const names = await this.pool.query<{ id: string; given: string }>('select person_id as id, given from person_name where person_id = any($1::uuid[])',
-        [[father, kin.parents(father).find(p => kin.male(p))].filter(Boolean)]);
+      // His fathers upwards, as far as he typed: father, grandfather, then the 4th, 5th… names.
+      const chain: string[] = [];
+      for (let cur = kin.parents(id).find(p => kin.male(p)); cur && chain.length < typed.length; cur = kin.parents(cur).find(p => kin.male(p))) chain.push(cur);
+      if (chain.length < typed.length) continue;
+      const names = await this.pool.query<{ id: string; given: string }>('select person_id as id, given from person_name where person_id = any($1::uuid[])', [chain]);
       const nm = new Map(names.rows.map(x => [x.id, x.given]));
-      if (!sameName(nm.get(father) ?? '', n.father)) continue;
-      if (n.grandfather) {
-        const gf = kin.parents(father).find(p => kin.male(p));
-        if (!gf || !sameName(nm.get(gf) ?? '', n.grandfather)) continue;
-      }
+      if (!typed.every((t, i) => sameName(nm.get(chain[i]!) ?? '', t))) continue;
       out.push(id);
     }
     return out;
   }
 
   /** Step 2: «وجدنا مكانًا محتملًا لك» or not. Says only whether his own typed name matches one place. */
-  async match(ip: string, body: { token?: unknown; family?: unknown; name?: unknown }): Promise<{ match: 'one' | 'many' | 'none' }> {
+  async match(ip: string, body: { token?: unknown; family?: unknown; name?: unknown }): Promise<{ match: 'one' | 'many' | 'none'; ask?: number | null }> {
     await this.limits.consume(MATCH_LIMIT, ip);
     const n = readName(body?.name);
     const c = await this.candidates({ token: typeof body?.token === 'string' ? body.token : undefined, family: typeof body?.family === 'string' ? body.family : undefined }, n);
-    return { match: c.length === 1 ? 'one' : c.length > 1 ? 'many' : 'none' };
+    if (c.length <= 1) return { match: c.length === 1 ? 'one' : 'none' };
+    // D-094: several people share the names he typed. Ask for the next name up (3 = grandfather, 4 = the fourth name…),
+    // as long as at least two of them have that ancestor recorded; otherwise the names cannot tell them apart.
+    const typed = 2 + (n.grandfather ? 1 : 0) + (n.ancestors?.length ?? 0);
+    if (typed - 2 >= MAX_ANCESTORS + 1) return { match: 'many', ask: null };
+    let deeper = 0;
+    for (const id of c) {
+      const kin = await this.kinship.engineFor(id);
+      let cur: string | undefined = id;
+      for (let k = 1; k < typed && cur; k++) cur = kin?.parents(cur).find(p => kin.male(p));
+      if (cur && kin?.parents(cur).some(p => kin.male(p))) deeper++;
+    }
+    return { match: 'many', ask: deeper >= 2 ? typed + 1 : null };
   }
 
   /** Accounts asked about a claim: up to ten registered relatives of the record, closest first. */

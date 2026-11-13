@@ -7,6 +7,10 @@ import { claim, joinErrorText, joinStatus, linkInfo, match, startTree, type Clai
 // Public journey (UX-SPEC §8.2, FR-006, FR-008): a friend or visitor without a personal link. Names in separate fields
 // (D-061). A possible place → his relatives are asked; he sees only «أكّد ١ من ٢», never who. No place → his own tree.
 
+/** «الاسم الرابع (والد جدك)», «الاسم الخامس (جد جدك)», «الاسم السادس»… for the names above the grandfather. */
+const ORD = ['الرابع', 'الخامس', 'السادس', 'السابع', 'الثامن', 'التاسع', 'العاشر', 'الحادي عشر'];
+const partLabel = (i: number) => `الاسم ${ORD[i] ?? toArabicDigits(i + 4)}${i === 0 ? ' (والد جدك)' : i === 1 ? ' (جد جدك)' : ''}`;
+
 type Step = 'family' | 'name' | 'found' | 'many' | 'none' | 'status' | 'started';
 const codeOf = (e: unknown) => (e instanceof ApiError ? e.code : 'unknown');
 
@@ -60,7 +64,19 @@ export function JoinFlow({ token }: { token?: string }) {
     else joinStatus().then(s => { if (s.state !== 'none' && !(s.state === 'expired' && s.canRetry)) { setStatus(s); setStep('status'); } }, () => undefined);
   }, [token]);
   const scope = token ? { token } : { family };
-  const full: ClaimName = { ...name, family: family || undefined };
+  // Names above the grandfather, in order, up to the first empty one (D-094).
+  const filled = more.slice(0, (more.findIndex(m => !m.trim()) + 1 || more.length + 1) - 1).map(m => m.trim());
+  const full: ClaimName = { ...name, family: family || undefined, ...(name.grandfather && filled.length ? { ancestors: filled } : {}) };
+  const [ask, setAsk] = useState<string | null>(null);
+  /** D-094: several people share these names → ask for the next one (the grandfather, then the 4th, 5th…). */
+  const onMatch = (r: { match: 'one' | 'many' | 'none'; ask?: number | null }) => {
+    if (r.match !== 'many') { setAsk(null); setStep(r.match === 'one' ? 'found' : 'none'); return; }
+    if (!r.ask) { setAsk(null); setStep('many'); return; }
+    if (r.ask === 3) { setAsk('يوجد في العائلة أكثر من شخص بهذا الاسم واسم الأب. اكتب اسم جدك.'); return; }
+    const i = r.ask - 4;
+    setMore(m => (m.length > i ? m : [...m, ...Array<string>(i + 1 - m.length).fill('')]));
+    setAsk(`يوجد في العائلة أكثر من شخص بهذه الأسماء. اكتب ${partLabel(i).replace(/^الاسم/, 'اسمك')} ليتضح مكانك.`);
+  };
   async function run<T>(fn: () => Promise<T>, then: (v: T) => void) {
     if (busy) return;
     setBusy(true); setError(null);
@@ -82,7 +98,7 @@ export function JoinFlow({ token }: { token?: string }) {
       )}
 
       {step === 'name' && (
-        <form className="flow" onSubmit={(e: FormEvent) => { e.preventDefault(); void run(() => match(scope, full), r => setStep(r.match === 'one' ? 'found' : r.match === 'many' ? 'many' : 'none')); }} noValidate>
+        <form className="flow" onSubmit={(e: FormEvent) => { e.preventDefault(); void run(() => match(scope, full), onMatch); }} noValidate>
           <Title>{info?.family ? `شجرة آل ${info.family}` : 'اكتب اسمك'}</Title>
           {info && <p className="lead">فيها {toArabicDigits(info.count)} اسمًا. اكتب اسمك لنبحث عن مكانك.</p>}
           {!info && <p className="lead">قد تكون عائلة <b>{family}</b> في قُربى. اكتب اسمك لنبحث عن مكانك.</p>}
@@ -90,9 +106,10 @@ export function JoinFlow({ token }: { token?: string }) {
           <label className="field"><span>اسم الأب</span><input value={name.father} onChange={e => setName({ ...name, father: e.target.value })} /></label>
           <label className="field"><span>اسم الجد</span><input value={name.grandfather ?? ''} onChange={e => setName({ ...name, grandfather: e.target.value || undefined })} /></label>
           {more.map((m, i) => (
-            <label key={i} className="field"><span>جدّ أعلى {toArabicDigits(i + 1)}</span><input value={m} onChange={e => setMore(more.map((x, j) => (j === i ? e.target.value : x)))} /></label>
+            <label key={i} className="field"><span>{partLabel(i)}</span><input value={m} onChange={e => setMore(more.map((x, j) => (j === i ? e.target.value : x)))} /></label>
           ))}
-          {more.length < 6 && <button type="button" className="link-btn" onClick={() => setMore([...more, ''])}>أضف جدًّا أعلى</button>}
+          {more.length < ORD.length && <button type="button" className="link-btn" onClick={() => setMore([...more, ''])}>أضف اسمًا أعلى</button>}
+          {ask && <p className="note" role="status">{ask}</p>}
           <label className="field"><span>العائلة</span><input value={family} onChange={e => setFamily(e.target.value)} readOnly={!!info?.family} /></label>
           {err}
           <button type="submit" className="btn primary" disabled={busy || !name.given.trim() || !name.father.trim() || !family.trim()}>
@@ -104,7 +121,7 @@ export function JoinFlow({ token }: { token?: string }) {
       {step === 'found' && (
         <section className="flow">
           <Title>وجدنا مكانًا محتملًا لك</Title>
-          <p className="lead">سنسأل بعض أقاربك إن كانوا يعرفونك. إذا أكّد اثنان منهم أنك <b>{[name.given, name.father, name.grandfather].filter(Boolean).join(' بن ')}</b> صار هذا المكان لك.</p>
+          <p className="lead">سنسأل بعض أقاربك إن كانوا يعرفونك. إذا أكّد اثنان منهم أنك <b>{[name.given, name.father, name.grandfather, ...(full.ancestors ?? [])].filter(Boolean).join(' بن ')}</b> صار هذا المكان لك.</p>
           {err}
           <button type="button" className="btn primary" disabled={busy} onClick={() => void run(() => claim(scope, full), s => { setStatus(s); setStep('status'); })}>{busy ? 'لحظة…' : 'اطلب التحقق'}</button>
           <button type="button" className="btn quiet" onClick={() => setStep('none')}>ليس أنا، ابدأ شجرتي</button>
@@ -114,8 +131,8 @@ export function JoinFlow({ token }: { token?: string }) {
       {step === 'many' && (
         <section className="flow">
           <Title>وجدنا أكثر من شخص بهذا الاسم</Title>
-          <p className="lead">أضف اسم جدك، وجدًّا أعلى إن احتجت، ليتضح مكانك.</p>
-          <button type="button" className="btn primary" onClick={() => setStep('name')}>رجوع إلى الاسم</button>
+          <p className="lead">الأسماء المسجلة في الشجرة لا تكفي للتمييز بينهم. اطلب من أحد أقاربك رابط دعوة خاصًا لك، فهو يصل إلى مكانك مباشرة.</p>
+          <button type="button" className="btn quiet" onClick={() => setStep('name')}>رجوع إلى الاسم</button>
         </section>
       )}
 

@@ -225,7 +225,8 @@ describe.skipIf(!testUrl)('choosing the anchor in a large file', () => {
       ['بدر بن محمد بن عبدالله بن ناصر الاختبار', 1995, 1],
     ]);
     expect((await find('بدر بن محمد عبدالله ناصر')).map((x: { xref: string }) => x.xref)).toEqual(['@B1@']);
-    expect((await find('بدر سعد')).map((x: { xref: string }) => x.xref)).toEqual(['@A1@']);
+    expect((await find('بدر محمد عبدالله سعد')).map((x: { xref: string }) => x.xref)).toEqual(['@A1@']);
+    expect(await find('بدر سعد')).toEqual([]); // by position: سعد is not his father
     expect(await find('غير موجود')).toEqual([]);
     expect((await find('')).length).toBe(40);
     // Only the uploader can search his file.

@@ -173,7 +173,7 @@ export class ImportsService {
   }
 
   /**
-   * «من أنت في هذا الملف؟»: searches the WHOLE file (not only the first people) by any name in the lineage. Each person
+   * «من أنت في هذا الملف؟»: searches the WHOLE file (not only the first people) by his names in order (D-094). Each person
    * comes with his lineage up to the fifth father and how many others in the file share his three-part name, so two
    * people with the same name, father and grandfather are told apart before one is chosen as the anchor.
    */
@@ -199,10 +199,8 @@ export class ImportsService {
       const c = chain(i.xref);
       if (words.length) {
         const names = c.map(n => normalizeName(n));
-        // Words in order along the lineage: «بدر محمد» finds بدر بن محمد; a single word may be any name in it.
-        let k = 0;
-        for (const n of names) if (k < words.length && n.startsWith(words[k]!)) k++;
-        if (k < words.length) continue;
+        // D-094: names by position (his name, his father's, his grandfather's, then the 4th, 5th…), as typed in order.
+        if (words.length > names.length || !words.every((w, j) => j === words.length - 1 ? names[j]!.startsWith(w) : names[j] === w)) continue;
       }
       const bin = i.sex === 'f' ? ' بنت ' : ' بن ';
       out.push({ xref: i.xref, nasab: c[0] + (c.length > 1 ? bin + c.slice(1).join(' بن ') : '') + (i.surname ? ` ${i.surname}` : ''),

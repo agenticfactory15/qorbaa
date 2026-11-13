@@ -22,6 +22,8 @@ function Title({ children }: { children: ReactNode }) {
   return <h1 ref={h} tabIndex={-1} className="title">{children}</h1>;
 }
 
+/** His names in order (D-094): name, father, grandfather, then the 4th, 5th… when the file has several with the same names. */
+const PART_LABEL = ['اسمك', 'اسم أبيك', 'اسم جدك', 'الاسم الرابع (والد جدك)', 'الاسم الخامس (جد جدك)', 'الاسم السادس', 'الاسم السابع', 'الاسم الثامن', 'الاسم التاسع', 'الاسم العاشر', 'الاسم الحادي عشر'];
 const STATE_LABEL: Record<string, string> = { preview: 'بانتظار موافقتك', committed: 'مستورد', rolled_back: 'تراجعت عنه', failed: 'لم يكتمل' };
 
 export function ImportScreen({ id: startId }: { id?: string }) {
@@ -29,8 +31,9 @@ export function ImportScreen({ id: startId }: { id?: string }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [anchorXref, setAnchorXref] = useState('');
-  const [anchorFilter, setAnchorFilter] = useState('');
-  const [filePeople, setFilePeople] = useState<FilePerson[]>([]);
+  const [parts, setParts] = useState<string[]>(['', '', '']);
+  const [found, setFound] = useState<{ q: string; list: FilePerson[] }>({ q: '', list: [] });
+  const filePeople = found.list;
   const [anchorPick, setAnchorPick] = useState<FilePerson | null>(null);
   const [past, setPast] = useState<Awaited<ReturnType<typeof listImports>>>([]);
   useEffect(() => { if (!startId) listImports().then(setPast, () => setPast([])); }, [startId]);
@@ -46,11 +49,16 @@ export function ImportScreen({ id: startId }: { id?: string }) {
   // The whole file is searched on the server, with each person's lineage (owner's report: two people with the same
   // three-part name could not be told apart).
   const pid = p?.state === 'preview' ? p.id : null;
+  const typed = parts.slice(0, (parts.findIndex(x => !x.trim()) + 1 || parts.length + 1) - 1).map(x => x.trim());
   useEffect(() => {
     if (!pid) return;
-    const t = setTimeout(() => { searchFilePeople(pid, anchorFilter.trim()).then(setFilePeople, () => setFilePeople([])); }, 200);
+    const t = setTimeout(() => { const q = typed.join(' '); searchFilePeople(pid, q).then(list => setFound({ q, list }), () => setFound({ q, list: [] })); }, 200);
     return () => clearTimeout(t);
-  }, [pid, anchorFilter]);
+  }, [pid, typed.join(' ')]);
+  // D-094: while every name typed is shared by more than one person, ask for the next one (the 4th, the 5th…).
+  // Only results for exactly these names count (not the previous search still on screen).
+  const ambiguous = typed.length === parts.length && typed.length >= 3 && found.q === typed.join(' ') && filePeople.length > 1;
+  useEffect(() => { if (ambiguous && parts.length < 11) setParts(ps => [...ps, '']); }, [ambiguous]);
   useEffect(() => {
     if (!targetQ.trim()) { setTargetHits([]); return; }
     const t = setTimeout(() => { searchTree(targetQ).then(setTargetHits, () => setTargetHits([])); }, 200);
@@ -197,7 +205,12 @@ export function ImportScreen({ id: startId }: { id?: string }) {
       <section className="flow" aria-labelledby="anchor-h">
         <h2 id="anchor-h" className="subtitle">من أنت في هذا الملف؟</h2>
         <p className="hint">اختر الشخص الذي يربط الملف بشجرتنا، غالبًا أنت أو أبوك.</p>
-        <label className="field"><span>ابحث باسمك واسم أبيك وجدك، مثل: بدر محمد عبدالله</span><input value={anchorFilter} onChange={e => setAnchorFilter(e.target.value)} /></label>
+        {parts.map((v, i) => (
+          <label key={i} className="field"><span>{PART_LABEL[i] ?? `الاسم ${num(i + 1)}`}</span><input value={v} onChange={e => setParts(parts.map((x, j) => (j === i ? e.target.value : x)))} /></label>
+        ))}
+        {parts.length > 3 && typed.length < parts.length && filePeople.length > 1 && (
+          <p className="note" role="status">في الملف أكثر من شخص بهذه الأسماء. اكتب {PART_LABEL[parts.length - 1] ?? 'الاسم التالي'} ليتضح من أنت.</p>
+        )}
         <fieldset className="choice">
           <legend className="sr">الشخص في الملف</legend>
           {filePeople.map(x => (
@@ -209,7 +222,7 @@ export function ImportScreen({ id: startId }: { id?: string }) {
               </span>
             </label>
           ))}
-          {filePeople.length === 0 && anchorFilter.trim() && <p className="hint">لا أحد في الملف بهذه الأسماء.</p>}
+          {filePeople.length === 0 && typed.length > 0 && <p className="hint">لا أحد في الملف بهذه الأسماء.</p>}
         </fieldset>
         {anchorPick && (
           <p className={anchorPick.sameName > 0 ? 'alert' : 'note'} role="status">
