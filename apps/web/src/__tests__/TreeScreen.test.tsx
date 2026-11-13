@@ -30,7 +30,7 @@ describe('tree focus view', () => {
     expect(screen.getByText('أبوك وأعمامك وعماتك')).toBeTruthy();
     expect(screen.getByText('مسجّل في قُربى')).toBeTruthy();
     expect(screen.getByRole('button', { name: /هيا/ }).textContent).toContain('عائلة المثالي');
-    expect(screen.getByRole('button', { name: 'إليّ' }).hasAttribute('disabled')).toBe(true);
+    expect(screen.getByRole('button', { name: 'أنا' }).hasAttribute('disabled')).toBe(true);
     expect(screen.getByRole('button', { name: 'رجوع' }).hasAttribute('disabled')).toBe(true);
   });
 
@@ -44,7 +44,7 @@ describe('tree focus view', () => {
     expect(screen.getAllByText(/مخفية/).map(e => e.textContent)).toEqual(['وامرأة مخفية', 'وامرأة مخفية', 'وبنت مخفية']);
   });
 
-  it('tapping a relative shows the path to him, and «رجوع» and «إليّ» come back', async () => {
+  it('tapping a relative shows the path to him, and «رجوع» and «أنا» come back', async () => {
     const fetch = vi.fn().mockReturnValueOnce(reply(me)).mockReturnValueOnce(reply(khalid)).mockReturnValueOnce(reply(me));
     vi.stubGlobal('fetch', fetch);
     render(<Root path="/tree" search="" />);

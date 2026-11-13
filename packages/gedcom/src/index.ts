@@ -221,14 +221,17 @@ export function analyse(roots: GNode[], now = new Date()): Analysis {
   };
   let generations = 0; for (const x of individuals.keys()) generations = Math.max(generations, gen(x));
 
-  // Possible duplicates inside the file (§3.3): same normalised name and father's name, close birth years when both are known
-  // (≤ 5 years), and the same grandfather's name when both are known. Capped so common names cannot flood the preview.
+  // Possible duplicates inside the file (§3.3, owner's rule D-097): the SAME FULL LINEAGE as recorded — the same name,
+  // father's name, grandfather's name and so on up to the top of each line, lines of the same length — and the same
+  // sex, with birth years within 5 years when both are known. Two people whose lines differ anywhere, or where one
+  // line goes further up than the other, are different people. Capped so common names cannot flood the preview.
   const father = (x: string) => (parentsOf.get(x) ?? []).find(p => individuals.get(p)!.sex === 'm');
   const nm = (x: string | undefined) => (x ? normalizeName(individuals.get(x)!.given) : '');
+  const lineKey = (x: string) => { const o: string[] = []; for (let cur: string | undefined = x, n = 0; cur && n < 200; cur = father(cur), n++) o.push(nm(cur)); return o.join('|'); };
   const groups = new Map<string, string[]>();
   for (const x of individuals.keys()) {
     const f = father(x); if (!f || !individuals.get(x)!.given) continue;
-    const k = `${nm(x)}|${nm(f)}|${individuals.get(x)!.sex ?? ''}`;
+    const k = `${individuals.get(x)!.sex ?? ''}|${lineKey(x)}`;
     const g = groups.get(k); if (g) g.push(x); else groups.set(k, [x]);
   }
   const duplicates: Duplicate[] = [];
@@ -238,8 +241,6 @@ export function analyse(roots: GNode[], now = new Date()): Analysis {
     for (let i = 0; i < g.length && !truncated; i++) for (let j = i + 1; j < g.length; j++) {
       const a = individuals.get(g[i]!)!, b = individuals.get(g[j]!)!;
       if (a.birth && b.birth && Math.abs(a.birth.year - b.birth.year) > 5) continue;
-      const ga = father(father(g[i]!)!), gb = father(father(g[j]!)!);
-      if (ga && gb && nm(ga) !== nm(gb)) continue;
       if (duplicates.length >= MAX_DUPLICATES) { truncated = true; break; }
       duplicates.push({ a: g[i]!, b: g[j]! });
     }

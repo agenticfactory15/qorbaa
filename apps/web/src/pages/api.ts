@@ -10,7 +10,7 @@ export interface FamilyPage {
   id: string; kind: string; name: string; generations: number; founder: { personId: string; name: string } | null;
   stats: { total: number; alive: number; deceased: number; men: number; women: number; registered: number; cities: { city: string; n: number }[] };
   about: { body: string; updatedAt: string; author: string | null } | null;
-  parent: { id: string; kind: string; name: string } | null; subgroups: { id: string; kind: string; name: string }[];
+  parent: { id: string; kind: string; name: string } | null; subgroups: { id: string; kind: string; name: string }[]; canSetTribe?: boolean;
 }
 
 async function call<T>(path: string, method = 'GET', body?: unknown): Promise<T> {
@@ -30,4 +30,5 @@ export const getElders = (min: number) => call<Elder[]>(`elders?min=${min}`);
 export const getCard = (id: string) => call<Card>(`persons/${id}/lineage-card`);
 export const myGroups = () => call<{ id: string; kind: string; name: string }[]>('groups/mine');
 export const getFamily = (id: string) => call<FamilyPage>(`groups/${id}`);
+export const setTribe = (groupId: string, name: string) => call<{ tribeId: string }>(`groups/${groupId}/tribe`, 'PUT', { name });
 export const editAbout = (id: string, body: string, reason: string, source: string) => call<FamilyPage>(`groups/${id}/about`, 'PUT', { body, reason, source });

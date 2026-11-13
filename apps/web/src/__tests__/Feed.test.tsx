@@ -24,19 +24,18 @@ describe('home feed', () => {
     expect(await screen.findByText('عشاء العائلة')).toBeTruthy();
     expect(screen.getByText('أخوك')).toBeTruthy();
     expect(screen.getByText('الموعد: ٣ رجب ١٤٤٨هـ')).toBeTruthy();
-    expect(screen.getByRole('link', { name: 'الإشعارات، ٢ غير مقروءة' })).toBeTruthy();
     expect(screen.queryByRole('link', { name: 'واتساب' })).toBeNull(); // only the author shares
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'أعجبني · ٢' })); });
     expect(fetch.mock.calls.some(c => c[0] === `/api/posts/${P1}/like`)).toBe(true);
     expect(screen.getByRole('button', { name: 'أعجبك · ٣' }).getAttribute('aria-pressed')).toBe('true');
-    expect(screen.getByRole('navigation', { name: 'التنقل الرئيسي' }).textContent).toBe('الرئيسيةالشجرةانشر');
   });
 
-  it('the author shares the exact text through WhatsApp', async () => {
+  it('the author shares the text and the post’s link through WhatsApp', async () => {
     vi.stubGlobal('fetch', vi.fn((url: string) => url.includes('/api/feed') ? reply([post({ mine: true })]) : reply({ items: [], unread: 0 })));
     render(<Root path="/" search="" />);
-    const wa = await screen.findByRole('link', { name: 'واتساب' });
-    expect(wa.getAttribute('href')).toBe(`https://wa.me/?text=${encodeURIComponent('عشاء العائلة\nالموعد: ٣ رجب ١٤٤٨هـ\nالمكان: الرياض')}`);
+    const wa = await screen.findByRole('link', { name: 'شارك في واتساب' });
+    const id = wa.closest('article')!.querySelector('a[href^="/post/"]')!.getAttribute('href');
+    expect(wa.getAttribute('href')).toBe(`https://wa.me/?text=${encodeURIComponent(`عشاء العائلة\nالموعد: ٣ رجب ١٤٤٨هـ\nالمكان: الرياض\n${location.origin}${id}`)}`);
   });
 });
 

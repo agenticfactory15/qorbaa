@@ -11,6 +11,14 @@ import '@fontsource/amiri/arabic-700.css';
 import '@qurba/tokens/tokens.css';
 import './styles/app.css';
 import { Root } from './Root';
+import { applyTheme } from './frame/theme';
+import { session } from './frame/AppFrame';
+import { identify, pageview } from './frame/analytics';
+
+applyTheme();
+
+// D-098: identify before the first event, then one page view by route.
+void session().then(me => { if (me) identify(me.analytics ?? null); pageview(location.pathname); });
 
 createRoot(document.getElementById('root')!).render(<StrictMode><Root /></StrictMode>);
 

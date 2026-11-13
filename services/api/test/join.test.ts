@@ -64,7 +64,7 @@ describe.skipIf(!testUrl)('public invitation and «هذا أنا»', () => {
     const cn = await verified(ctx, 'noura');
     await http().post('/api/join/claim').send({ family: 'الاصطناعي', name: salman });
     const id = (await http().get('/api/claims/pending').set('cookie', ck)).body[0].id;
-    const visitor2 = String((await http().post('/api/join/start').send({ family: 'أخرى', gender: 'm', name: { given: 'زيد', father: 'عمرو' } })).headers['set-cookie']).split(';')[0]!;
+    const visitor2 = String((await http().post('/api/join/start').send({ family: 'أخرى', noTribe: true, gender: 'm', name: { given: 'زيد', father: 'عمرو' } })).headers['set-cookie']).split(';')[0]!;
     expect((await http().post(`/api/claims/${id}/vote`).set('cookie', visitor2).send({ answer: 'yes' })).status).toBe(403);
     expect((await http().post(`/api/claims/${id}/vote`).set('cookie', ck).send({ answer: 'not_him' })).body).toEqual({ state: 'paused' });
     expect((await http().post(`/api/claims/${id}/vote`).set('cookie', cn).send({ answer: 'yes' })).body).toEqual({ state: 'paused' });
@@ -90,12 +90,12 @@ describe.skipIf(!testUrl)('public invitation and «هذا أنا»', () => {
     expect(tree.person.family).toBe('التجربة');
     const cf = await verified(ctx, 'fahd');
     expect((await http().get(`/api/tree/focus/${tree.me}`).set('cookie', cf)).status).toBe(404);
-    expect((await http().post('/api/join/start').set('cookie', c).send({ family: 'x', gender: 'm', name: { given: 'a', father: 'b' } })).body).toEqual({ error: 'already_member' });
+    expect((await http().post('/api/join/start').set('cookie', c).send({ family: 'x', noTribe: true, gender: 'm', name: { given: 'a', father: 'b' } })).body).toEqual({ error: 'already_member' });
   });
 
   it('claims are rate-limited per device', async () => {
-    for (let i = 0; i < 5; i++) await http().post('/api/join/start').send({ family: `ع${i}`, gender: 'm', name: { given: 'زيد', father: 'عمرو' } });
-    expect((await http().post('/api/join/start').send({ family: 'ع9', gender: 'm', name: { given: 'زيد', father: 'عمرو' } })).status).toBe(429);
+    for (let i = 0; i < 5; i++) await http().post('/api/join/start').send({ family: `ع${i}`, noTribe: true, gender: 'm', name: { given: 'زيد', father: 'عمرو' } });
+    expect((await http().post('/api/join/start').send({ family: 'ع9', noTribe: true, gender: 'm', name: { given: 'زيد', father: 'عمرو' } })).status).toBe(429);
     void request;
   });
 });
@@ -140,5 +140,20 @@ describe.skipIf(!testUrl)('«هذا أنا» asks for one more name until one pe
     const fams = (k: string) => [0, 1].map(i => ({ x: `@F${k}${i}@`, h: `@${k}${i + 1}@`, c: [`@${k}${i}@`] }));
     await foundingImport(ctx.pool, new TextEncoder().encode(ged([...line('A'), ...line('B')], [...fams('A'), ...fams('B')])), { fileName: 'f.ged', mode: 'commit', encodingConfirmed: false });
     expect((await ctx.http().post('/api/join/match').send({ family: 'التجربة', name: { given: 'بدر', father: 'محمد', grandfather: 'عبدالله' } })).body).toEqual({ match: 'many', ask: null });
+  });
+
+  it('owner’s review: a family is named with its tribe; saved tribes are offered; same name, different tribe, different family', async () => {
+    const http = () => ctx.http();
+    expect((await http().post('/api/join/start').send({ family: 'الدخيل', gender: 'm', name: { given: 'زيد', father: 'عمرو' } })).body).toEqual({ error: 'tribe_required' });
+    expect((await http().post('/api/join/start').send({ family: 'الدخيل', tribe: 'بني خالد', gender: 'm', name: { given: 'زيد', father: 'عمرو', grandfather: 'بكر' } })).status).toBe(200);
+    expect((await http().post('/api/join/start').send({ family: 'الدخيل', tribe: 'تميم', gender: 'm', name: { given: 'بكر', father: 'عمرو' } })).status).toBe(200);
+    // The second «بني خالد» is the same tribe (compared normalised), never a duplicate.
+    expect((await http().post('/api/join/start').send({ family: 'آخرون', tribe: 'بنى خالد', gender: 'm', name: { given: 'سعد', father: 'عمرو' } })).status).toBe(200);
+    expect((await ctx.pool.query(`select count(*)::int as n from kin_group where kind = 'tribe'`)).rows[0].n).toBe(2);
+    expect((await http().get('/api/join/tribes').query({ q: 'خالد' })).body).toEqual(['بني خالد']);
+    // عمرو بن بكر (زيد's father, not registered) is in الدخيل of بني خالد; looking in الدخيل of تميم does not find him.
+    const m = (tribe: string) => http().post('/api/join/match').send({ family: 'الدخيل', tribe, name: { given: 'عمرو', father: 'بكر' } });
+    expect((await m('بني خالد')).body).toEqual({ match: 'one' });
+    expect((await m('تميم')).body).toEqual({ match: 'none' });
   });
 });

@@ -9,14 +9,33 @@ import {
   type CaseView, type Category, type IhsanHome, type MyRequest, type TContribution, type TRequest, type Visibility,
 } from './api';
 
-// Ihsan (FR-060–064): the needs board of anonymised cases, contributing by external bank transfer to the licensed family fund
+// Ihsan (FR-060–064): the needs board of anonymised cases, contributing by external bank transfer to the family fund
 // (the app never moves money, D-022), confidential help requests and referrals (D-024), confidential messages (FR-062),
 // and the minimal treasurer console (D-073). Shown only when the family's fund is enabled (D-089).
 
 const num = (n: number) => toArabicDigits(n.toLocaleString('en-US'));
 const codeOf = (e: unknown) => (e instanceof ApiError ? e.code : 'unknown');
 const sar = (n: number) => `${num(n)} ريال`;
-function Unavailable() { return <Shell><section className="flow"><h1 className="title">الإحسان</h1><p className="lead">صندوق العائلة غير مفعّل في عائلتك بعد.</p><a className="btn quiet" href="/">الرئيسية</a></section></Shell>; }
+/** Owner's review: say what Ihsan is and how a family's fund is enabled, instead of a dead end. */
+function Unavailable() {
+  const [admin, setAdmin] = useState(false);
+  useEffect(() => { fetch('/api/me/roles', { credentials: 'same-origin' }).then(r => (r.ok ? r.json() : null)).then(r => setAdmin(!!r?.superAdmin), () => undefined); }, []);
+  return (
+    <Shell>
+      <section className="flow">
+        <h1 className="title">الإحسان وصندوق العائلة</h1>
+        <p className="lead">هنا يتعاون أفراد العائلة في سداد الديون والفواتير ورعاية الأيتام، عبر صندوق العائلة: تُعرض الحاجات دون أسماء، ويحوّل المتبرّع من بنكه مباشرة إلى حساب الصندوق، ولا يمر أي مال عبر قُربى.</p>
+        <div className="card flow">
+          <p className="subtitle">صندوق عائلتك لم يُفعَّل بعد</p>
+          <p className="hint">يفعّله مشرف قُربى بعد تزويده باسم الصندوق وحساباته البنكية (وحساب الزكاة إن وُجد).</p>
+          {admin
+            ? <a className="btn primary" href="/admin">لوحة المشرف: أضف الصندوق وفعّله</a>
+            : <a className="btn quiet" href="/feedback">لعائلتك صندوق؟ أرسل بياناته</a>}
+        </div>
+      </section>
+    </Shell>
+  );
+}
 function Progress({ raised, target }: { raised: number; target: number }) {
   const pct = Math.min(100, Math.round((raised / target) * 100));
   return <><div className="meter" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct} aria-label="ما جُمع"><span style={{ width: `${pct}%` }} /></div><p className="hint">جُمع {sar(raised)} من {sar(target)}</p></>;
@@ -34,7 +53,7 @@ export function IhsanHomePage() {
         <h1 className="title">الإحسان</h1>
         <div className="card flow">
           <p className="subtitle">{h.fund.legalName}</p>
-          <p className="hint">ترخيص المركز الوطني لتنمية القطاع غير الربحي: <bdi dir="ltr">{h.fund.licenceNo}</bdi></p>
+          {h.fund.licenceNo && <p className="hint">رقم الترخيص: <bdi dir="ltr">{h.fund.licenceNo}</bdi></p>}
           {h.fund.accounts.map(a => (
             <div key={a.purpose} className="invite-row">
               <span className="nm">{a.purpose === 'zakat' ? 'حساب الزكاة' : 'حساب الصدقات'} · {a.bank}<small dir="ltr">{a.iban}</small></span>

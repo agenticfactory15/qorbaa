@@ -39,13 +39,26 @@ export interface Written {
  * reused only inside `component` (security review #3); with no component (founding import) every group is new.
  */
 export async function writeTree(c: PoolClient, s: Analysis, o: { batchId: string; accountId: string; changeSet: string; component: string | null; now: Date }): Promise<Written> {
+  // The family of each person: his own surname, or else the nearest father up his line who has one (owner's review:
+  // people without a surname were left out of the family page).
+  const byX = new Map(s.individuals.map(i => [i.xref, i]));
+  const fatherOf = new Map<string, string>();
+  for (const l of s.parentLinks) if (byX.get(l.parent)?.sex === 'm') fatherOf.set(l.child, l.parent);
+  const familyOf = new Map<string, string>();
+  for (const i of s.individuals) {
+    let sur: string | null = null;
+    for (let cur: string | undefined = i.xref, n = 0; cur && n < 60 && !sur; cur = fatherOf.get(cur), n++) sur = byX.get(cur)?.surname ?? null;
+    if (sur) familyOf.set(i.xref, sur);
+  }
+  // A family group of the same name, compared normalised («الدخيّل» = «الدخيل»), is reused only inside `component`.
+  const existing = o.component ? (await c.query<{ id: string; name: string }>(
+    `select g.id, g.name from kin_group g where g.kind = 'family'
+        and exists (select 1 from membership m join person p on p.id = m.person_id where m.group_id = g.id and p.component_id = $1)
+      order by g.id`, [o.component])).rows : [];
   const groups = new Map<string, string>();
-  for (const sur of new Set(s.individuals.map(i => i.surname).filter((x): x is string => !!x))) {
-    const g = o.component ? await c.query<{ id: string }>(
-      `select g.id from kin_group g where g.kind = 'family' and g.name = $1
-          and exists (select 1 from membership m join person p on p.id = m.person_id where m.group_id = g.id and p.component_id = $2)
-        order by g.id limit 1`, [sur, o.component]) : { rows: [] as { id: string }[] };
-    groups.set(sur, g.rows[0]?.id ?? (await c.query<{ id: string }>(`insert into kin_group (kind, name) values ('family', $1) returning id`, [sur])).rows[0]!.id);
+  for (const sur of new Set(familyOf.values())) {
+    const g = existing.find(e => normalizeName(e.name) === normalizeName(sur));
+    groups.set(sur, g?.id ?? (await c.query<{ id: string }>(`insert into kin_group (kind, name) values ('family', $1) returning id`, [sur])).rows[0]!.id);
   }
   const pid = new Map<string, string>(), rid = new Map<string, string>();
   // Only the valid part is written (§6 G6): people without a name or without sex are reported and skipped, never guessed.
@@ -66,9 +79,9 @@ export async function writeTree(c: PoolClient, s: Analysis, o: { batchId: string
        select unnest($1::uuid[]), 'gedcom', $2, unnest($3::text[]), $4 returning id, legacy_id`,
       [ch.map(x => pid.get(x.xref)), o.batchId, ch.map(x => x.xref), o.accountId])).rows;
     for (const r of recs) rid.set(r.legacy_id, r.id);
-    const withGroup = ch.filter(x => x.surname);
+    const withGroup = ch.filter(x => familyOf.has(x.xref));
     if (withGroup.length) await c.query(`insert into membership (person_id, group_id, basis) select unnest($1::uuid[]), unnest($2::uuid[]), 'lineage' on conflict do nothing`,
-      [withGroup.map(x => pid.get(x.xref)), withGroup.map(x => groups.get(x.surname!))]);
+      [withGroup.map(x => pid.get(x.xref)), withGroup.map(x => groups.get(familyOf.get(x.xref)!))]);
   }
   const parentRows = s.parentLinks.filter(l => rid.has(l.parent) && rid.has(l.child));
   for (let i = 0; i < parentRows.length; i += 2000) {

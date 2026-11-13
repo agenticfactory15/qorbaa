@@ -7,9 +7,9 @@ import { personOfAccount, lineageGroup } from '../persons/persons';
 import { open, seal } from '../relatives/notes.crypto';
 import { RolesService } from '../roles/roles.service';
 
-// Ihsan and the licensed family fund (FR-060–065, D-021–D-024, D-073, D-082, D-089).
+// Ihsan and the family fund (FR-060–065, D-021–D-024, D-082, D-089, D-100: a private family fund, no licence needed).
 // - Money never moves through the app: donors transfer at their bank and declare it; the treasurer matches it (D-022).
-// - Nothing is visible to members until the super admin enables the fund with its licence (D-073, D-089).
+// - Nothing is visible to members until the super admin enables the fund (D-100: a licence number is optional).
 // - Help requests are confidential and treasurer-only; a referral is unreadable until its subject consents (D-024).
 // - The needs board shows anonymised cases only. Donors choose who sees their name, down to nobody (D-082).
 // - Zakat only where the fund has a separate zakat account (D-023). No tuition category (D-021).
@@ -75,8 +75,8 @@ export class IhsanService {
       const f = (await c.query<{ ncnp_licence_no: string | null }>('select ncnp_licence_no from fund where id = $1 for update', [fundId])).rows[0];
       if (!f) throw new NotFoundException({ error: 'not_found' });
       if (status === 'enabled') {
+        // D-100: a private family fund; the licence number is optional and kept when given.
         const lic = (typeof licenceNo === 'string' && licenceNo.trim()) ? licenceNo.trim().slice(0, 40) : f.ncnp_licence_no;
-        if (!lic) throw bad('licence_required'); // no fund activity without its licence (FR-065)
         await c.query(`update fund set status = 'enabled', ncnp_licence_no = $2, licence_verified_at = now(), verified_by = $3 where id = $1`, [fundId, lic, admin]);
       } else await c.query(`update fund set status = 'suspended' where id = $1`, [fundId]);
       await this.roles.audit(c, admin, `fund.${status}`, `fund:${fundId}`);
@@ -92,11 +92,11 @@ export class IhsanService {
 
   // ---------- members ----------
   /** The enabled fund of the member's family, or null: Ihsan stays invisible without it. */
-  private async fundOf(accountId: string): Promise<{ fund: { id: string; legal_name: string; ncnp_licence_no: string }; me: { personId: string; gender: 'm' | 'f' } } | null> {
+  private async fundOf(accountId: string): Promise<{ fund: { id: string; legal_name: string; ncnp_licence_no: string | null }; me: { personId: string; gender: 'm' | 'f' } } | null> {
     const me = await personOfAccount(this.pool, accountId);
     if (!me) return null;
     const comp = await this.kinship.componentOf(me.personId);
-    const r = await this.pool.query<{ id: string; legal_name: string; ncnp_licence_no: string }>(
+    const r = await this.pool.query<{ id: string; legal_name: string; ncnp_licence_no: string | null }>(
       `select f.id, f.legal_name, f.ncnp_licence_no from fund f
         where f.status = 'enabled' and f.component_id = $1
           and f.group_id in (select m.group_id from membership m join person p on p.id = m.person_id where p.component_id = $1) limit 1`, [comp.component]);

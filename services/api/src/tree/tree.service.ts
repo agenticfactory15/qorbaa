@@ -1,4 +1,5 @@
 import { Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { hiddenFrom } from '../policy/presence';
 import type { Pool } from 'pg';
 import { normalizeName } from '@qurba/arabic';
 
@@ -61,16 +62,26 @@ export class TreeService {
     const id = target === 'me' ? me : target;
     if (!/^[0-9a-f-]{36}$/.test(id) || !kin.has(id) || !kin.connected(me, id)) throw new NotFoundException({ error: 'not_found' }); // never reveal who exists elsewhere
     const father = (x: string) => kin.parents(x).find(p => kin.male(p)) ?? null;
-    const mother = (x: string) => kin.parents(x).find(p => !kin.male(p)) ?? null;
+    // D-101: women this viewer may not see are left out (their names and places), as if not recorded.
+    const near = [id, ...kin.parents(id), ...kin.children(id), ...kin.marriages(id).map(s => s.spouse), ...(father(id) ? kin.children(father(id)!) : [])];
+    const gfx = father(id) ? father(father(id)!) : null;
+    if (gfx) near.push(...kin.children(gfx));
+    for (const c of kin.children(id)) near.push(...kin.parents(c));
+    const pathIds = kin.path(me, id).map(s => s.id);
+    const hidden = await hiddenFrom(this.pool, kin, me, [...near, ...pathIds]);
+    if (hidden.has(id)) throw new NotFoundException({ error: 'not_found' });
+    const seen = (x: string) => !hidden.has(x);
+    const mother = (x: string) => { const m = kin.parents(x).find(p => !kin.male(p)) ?? null; return m && seen(m) ? m : null; };
     const nasabIds: string[] = [];
     for (let c: string | null = id; c && nasabIds.length < NASAB_MAX; c = father(c)) nasabIds.push(c);
     const f = father(id), gf = f ? father(f) : null, m = mother(id);
     const sons = (x: string) => kin.children(x).filter(c => (kin.male(x) ? father(c) === x : true));
-    const fatherGeneration = gf ? sons(gf) : f ? [f] : [];
-    const siblings = f ? sons(f) : [id];
-    const children = sons(id);
-    const spouses = kin.marriages(id).filter(s => !s.ended).map(s => s.spouse);
-    let descendants = 0; const st = [...children];
+    const fatherGeneration = (gf ? sons(gf) : f ? [f] : []).filter(seen);
+    const siblings = (f ? sons(f) : [id]).filter(seen);
+    const allChildren = sons(id);
+    const children = allChildren.filter(seen);
+    const spouses = kin.marriages(id).filter(s => !s.ended).map(s => s.spouse).filter(seen);
+    let descendants = 0; const st = [...allChildren];
     while (st.length) { const k = st.pop()!; descendants++; if (kin.male(k)) st.push(...sons(k)); }
     const path = kin.path(me, id);
     const all = [...nasabIds, ...fatherGeneration, ...siblings, ...children, ...spouses, ...path.map(s => s.id), ...(gf ? [gf] : []), ...(m ? [m] : []),
@@ -91,7 +102,7 @@ export class TreeService {
       person: {
         ...node(id), family: rows.get(nasabIds.at(-1)!)?.family ?? rows.get(id)!.family,
         nasab: nasabIds.map(node),
-        path: path.map(s => ({ id: s.id, name: rows.get(s.id)!.given, title: s.title })),
+        path: path.map(s => ({ id: s.id, name: hidden.has(s.id) ? '…' : rows.get(s.id)!.given, title: s.title })),
         counts: { sons: children.filter(c => kin.male(c)).length, daughters: children.filter(c => !kin.male(c)).length, descendants },
         mother: m ? withFamily(m) : null,
         spouses: spouses.map(withFamily),
@@ -121,6 +132,8 @@ export class TreeService {
     );
     const father = (x: string) => kin.parents(x).find(p => kin.male(p)) ?? null;
     let ids = r.rows.map(x => x.id).filter(x => kin.has(x));
+    const hidden = await hiddenFrom(this.pool, kin, me, ids);
+    ids = ids.filter(x => !hidden.has(x)); // D-101
     if (parts[1]) {
       const fr = await this.rows(ids.map(father).filter((x): x is string => !!x));
       ids = ids.filter(x => { const f = father(x); return !!f && normalizeName(fr.get(f)?.given ?? '').startsWith(parts[1]!); });
@@ -166,6 +179,9 @@ export class TreeService {
       }
       for (const c of cs) queue.push({ id: c, parent: n.id, depth: n.depth + 1 });
     }
+    const hidden = await hiddenFrom(this.pool, kin, me, order.map(o => o.id)); // D-101: daughters he may not see
+    if (hidden.has(id)) throw new NotFoundException({ error: 'not_found' });
+    order.splice(0, order.length, ...order.filter(o => !hidden.has(o.id)));
     const rows = await this.rows(order.map(o => o.id));
     const node = (x: string): TreeNode => {
       const r = rows.get(x)!;

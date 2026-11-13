@@ -49,7 +49,7 @@ describe.skipIf(!testUrl)('GEDCOM import', () => {
     const r = await http().post(`/api/imports/${id}/commit`).set('cookie', c).send({ anchorXref: '@I1@', anchorPersonId: P().fahd, same: [{ xref: '@I6@', personId: P().noura }] });
     expect(r.status).toBe(200);
     expect(r.body.state).toBe('committed');
-    expect(r.body.result).toEqual({ persons: 6, relations: 7, pendingLinks: 2, skipped: 1 });
+    expect(r.body.result).toEqual({ persons: 6, relations: 7, pendingLinks: 1, skipped: 1, matched: 2 }); // his father عبدالله and sister نورة are matched with him
     expect((await ctx.pool.query(`select count(*)::int as n from person_name where given = 'مجهول'`)).rows[0].n).toBe(0);
     const recs = await ctx.pool.query(`select legacy_id, source from person_record where import_batch_id = $1 order by legacy_id`, [id]);
     expect(recs.rows.map(x => x.legacy_id)).toEqual(['@I1@', '@I2@', '@I3@', '@I4@', '@I5@', '@I6@']);
@@ -81,6 +81,13 @@ describe.skipIf(!testUrl)('GEDCOM import', () => {
     expect(new Set(links.map(l => l.change_set_id)).size).toBe(1); // one change, one confirmation
     const pending = (await http().get('/api/changes/pending').set('cookie', c)).body;
     expect(pending).toHaveLength(1);
+    // Owner's review: the confirmation says who asked, from which file, and every pair with its lineage.
+    expect(pending[0]).toMatchObject({ authorNasab: 'فهد بن عبدالله بن إبراهيم الاصطناعي', source: { file: 'family.ged' } });
+    expect(pending[0].links.map((l: { file: string; tree: string }) => [l.file, l.tree])).toEqual([
+      ['فهد بن عبدالله بن إبراهيم بن زيد الاصطناعي', 'فهد بن عبدالله بن إبراهيم الاصطناعي'],
+      ['عبدالله بن إبراهيم بن زيد الاصطناعي', 'عبدالله بن إبراهيم الاصطناعي'],
+      ['إبراهيم بن زيد الاصطناعي', 'إبراهيم الاصطناعي'],
+    ]);
     expect((await http().post(`/api/changes/${pending[0].id}/answer`).set('cookie', c).send({ answer: 'yes' })).body).toEqual({ state: 'applied' });
     const kin = ctx.app.get(KinshipService);
     const eng = (await kin.engineFor(P().fahd!))!;
@@ -93,6 +100,52 @@ describe.skipIf(!testUrl)('GEDCOM import', () => {
     const e2 = (await kin.engineFor(P().fahd!))!;
     expect(e2.parents(P().founder!)).toEqual([]);
     expect(e2.children(P().fahd!)).toEqual([]);
+  });
+
+  it('owner’s review: importing an updated file links who already exists and adds only what is new', async () => {
+    const c = await verified(ctx, 'fahd');
+    // First file: فهد with his father, his wife and a son.
+    const v1 = ged([{ x: '@I1@', name: 'فهد', sex: 'M', birt: '1990' }, { x: '@I2@', name: 'عبدالله', sex: 'M' }, { x: '@I3@', name: 'ريم', sex: 'F' }, { x: '@I4@', name: 'سعود', sex: 'M', birt: '2015' }],
+      [{ x: '@F1@', h: '@I2@', c: ['@I1@'] }, { x: '@F2@', h: '@I1@', w: '@I3@', c: ['@I4@'] }]);
+    const id1 = (await upload(c, v1, 'v1.ged')).body.id;
+    await http().post(`/api/imports/${id1}/commit`).set('cookie', c).send({ anchorXref: '@I1@', anchorPersonId: P().fahd });
+    const p1 = (await http().get('/api/changes/pending').set('cookie', c)).body[0];
+    await http().post(`/api/changes/${p1.id}/answer`).set('cookie', c).send({ answer: 'yes' });
+    const count = async () => (await ctx.pool.query(`select count(*)::int as n from person p where p.component_id = (select component_id from person where id = $1)`, [P().fahd])).rows[0].n as number;
+    const before = await count();
+    // Updated export: the same people plus a new daughter لمى and a grandson under سعود.
+    const v2 = ged([{ x: '@X1@', name: 'فهد', sex: 'M', birt: '1990' }, { x: '@X2@', name: 'عبدالله', sex: 'M' }, { x: '@X3@', name: 'ريم', sex: 'F' }, { x: '@X4@', name: 'سعود', sex: 'M', birt: '2015' },
+      { x: '@X5@', name: 'لمى', sex: 'F', birt: '2018' }, { x: '@X6@', name: 'خالد', sex: 'M', birt: '2040' }],
+      [{ x: '@G1@', h: '@X2@', c: ['@X1@'] }, { x: '@G2@', h: '@X1@', w: '@X3@', c: ['@X4@', '@X5@'] }, { x: '@G3@', h: '@X4@', c: ['@X6@'] }]);
+    const id2 = (await upload(c, v2, 'v2.ged')).body.id;
+    const r = await http().post(`/api/imports/${id2}/commit`).set('cookie', c).send({ anchorXref: '@X1@', anchorPersonId: P().fahd });
+    expect(r.body.result).toMatchObject({ persons: 6, matched: 3 }); // عبدالله، ريم، سعود (and فهد himself)
+    const p2 = (await http().get('/api/changes/pending').set('cookie', c)).body;
+    expect(p2).toHaveLength(1);
+    expect(p2[0].links).toHaveLength(4);
+    await http().post(`/api/changes/${p2[0].id}/answer`).set('cookie', c).send({ answer: 'yes' });
+    expect(await count()).toBe(before + 2); // only لمى and خالد are new in the family
+    const kin = ctx.app.get(KinshipService);
+    const e = (await kin.engineFor(P().fahd!))!;
+    expect(e.children(P().fahd!)).toHaveLength(2); // سعود once, لمى
+    expect(e.marriages(P().fahd!)).toHaveLength(1); // ريم once
+  });
+
+  it('owner’s review: people without a family name take their father’s; names compare normalised; the family page counts them', async () => {
+    const c = await verified(ctx, 'fahd');
+    const group = async () => (await http().get('/api/groups/mine').set('cookie', c)).body.find((x: { kind: string }) => x.kind === 'family').id as string;
+    const g = await group();
+    const total = async () => (await http().get(`/api/groups/${g}`).set('cookie', c)).body.stats.total as number;
+    const before = await total();
+    // «الاصطناعيّ» with a shadda; the son has no family name in the file.
+    const file = ged([{ x: '@I1@', name: 'فهد', sur: 'الاصطناعيّ', sex: 'M', birt: '1990' }, { x: '@I2@', name: 'مازن', sur: '', sex: 'M', birt: '2016' }],
+      [{ x: '@F1@', h: '@I1@', c: ['@I2@'] }]);
+    const id = (await upload(c, file, 's.ged')).body.id;
+    await http().post(`/api/imports/${id}/commit`).set('cookie', c).send({ anchorXref: '@I1@', anchorPersonId: P().fahd });
+    const pend = (await http().get('/api/changes/pending').set('cookie', c)).body;
+    await http().post(`/api/changes/${pend[0].id}/answer`).set('cookie', c).send({ answer: 'yes' });
+    expect(await total()).toBe(before + 1); // مازن counts in آل الاصطناعي
+    expect((await ctx.pool.query(`select count(*)::int as n from kin_group where kind = 'family' and name = 'الاصطناعيّ'`)).rows[0].n).toBe(0); // no second group
   });
 
   it('G9: «هو نفسه» for an unregistered relative needs two close verified relatives; one «لا» rejects', async () => {
@@ -188,7 +241,7 @@ describe.skipIf(!testUrl)('GEDCOM import', () => {
     expect(forged.body.result.pendingLinks).toBe(1); // a forged «هو نفسه» to a hidden person is ignored
   });
 
-  it('one import at a time, three a day; refused files explain themselves; other members never see the batch', async () => {
+  it('one import at a time, ten a day (owner’s review); refused files explain themselves; other members never see the batch', async () => {
     const c = await verified(ctx, 'fahd');
     expect((await upload(c, ged([], [], { vers: '4.0' }))).body).toMatchObject({ error: 'gedcom_version' });
     expect((await upload(c, '0 HEAD\n1 CHAR ANSEL\n')).body).toMatchObject({ error: 'gedcom_ansel' });
@@ -197,8 +250,8 @@ describe.skipIf(!testUrl)('GEDCOM import', () => {
     const cn = await verified(ctx, 'noura');
     expect((await http().get(`/api/imports/${a}`).set('cookie', cn)).status).toBe(404);
     await http().delete(`/api/imports/${a}`).set('cookie', c);
-    for (let i = 0; i < 2; i++) { const b = (await upload(c, g1().text)).body.id; await http().delete(`/api/imports/${b}`).set('cookie', c); }
-    expect((await upload(c, g1().text)).status).toBe(429); // the two refused files did not count; three accepted uploads did
+    for (let i = 0; i < 9; i++) { const b = (await upload(c, g1().text)).body.id; await http().delete(`/api/imports/${b}`).set('cookie', c); }
+    expect((await upload(c, g1().text)).status).toBe(429); // the two refused files did not count; ten accepted uploads did
   });
 
   it('G4: an ANSI file must have its Arabic sample confirmed before commit', async () => {
@@ -220,7 +273,7 @@ describe.skipIf(!testUrl)('import groups stay inside one family (security review
   beforeEach(async () => { ctx.demo = await resetDb(ctx.pool); });
 
   it('a family created elsewhere with the same name never receives another family’s imported people', async () => {
-    const outsider = await ctx.http().post('/api/join/start').send({ family: 'النموذجي', gender: 'm', name: { given: 'دخيل', father: 'مجهول' } });
+    const outsider = await ctx.http().post('/api/join/start').send({ family: 'النموذجي', noTribe: true, gender: 'm', name: { given: 'دخيل', father: 'مجهول' } });
     expect(outsider.status).toBe(200);
     const c = await verified(ctx, 'fahd');
     const file = ged([{ x: '@I1@', name: 'فهد', sex: 'M' }, { x: '@I2@', name: 'ريم', sur: 'النموذجي', sex: 'F' }], [{ x: '@F1@', h: '@I1@', w: '@I2@', c: [] }]);
@@ -261,8 +314,44 @@ describe.skipIf(!testUrl)('choosing the anchor in a large file', () => {
     expect(await find('بدر سعد')).toEqual([]); // by position: سعد is not his father
     expect(await find('غير موجود')).toEqual([]);
     expect((await find('')).length).toBe(40);
+    // The two بدر differ at the 4th name: not possible duplicates (D-097).
+    const pv = (await ctx.http().get(`/api/imports/${id}`).set('cookie', c)).body;
+    expect(pv.inFileDuplicates.filter((d: { a: { name: string } }) => d.a.name.startsWith('بدر'))).toEqual([]);
     // Only the uploader can search his file.
     const other = await verified(ctx, 'noura');
     expect((await ctx.http().get(`/api/imports/${id}/people`).set('cookie', other)).status).toBe(404);
+  });
+});
+
+describe.skipIf(!testUrl)('possible duplicates inside the file (D-097)', () => {
+  const ctx = {} as Ctx;
+  beforeAll(async () => { Object.assign(ctx, await startApp()); });
+  afterAll(async () => { await ctx.app?.close(); });
+  beforeEach(async () => { ctx.demo = await resetDb(ctx.pool); });
+
+  it('are shown with their full lineage', async () => {
+    const c = await verified(ctx, 'fahd');
+    const line = (k: string) => ['بدر', 'محمد', 'سعد'].map((n, i) => ({ x: `@${k}${i}@`, name: n, sur: 'التجربة', sex: 'M' as const }));
+    const fams = (k: string) => [0, 1].map(i => ({ x: `@F${k}${i}@`, h: `@${k}${i + 1}@`, c: [`@${k}${i}@`] }));
+    const file = ged([...line('A'), ...line('B')], [...fams('A'), ...fams('B')]);
+    const pv = (await ctx.http().post('/api/imports?name=d.ged').set('cookie', c).set('content-type', 'application/octet-stream').send(Buffer.from(new TextEncoder().encode(file)))).body;
+    expect(pv.inFileDuplicates).toEqual([
+      { a: { xref: '@A0@', name: 'بدر بن محمد بن سعد التجربة' }, b: { xref: '@B0@', name: 'بدر بن محمد بن سعد التجربة' } },
+      { a: { xref: '@A1@', name: 'محمد بن سعد التجربة' }, b: { xref: '@B1@', name: 'محمد بن سعد التجربة' } },
+    ]);
+  });
+
+  it('«هو نفسه» against the tree needs every name to agree where both lines have one', async () => {
+    const c = await verified(ctx, 'fahd');
+    const up = async (gf: string) => (await ctx.http().post('/api/imports?name=x.ged').set('cookie', c).set('content-type', 'application/octet-stream')
+      .send(Buffer.from(new TextEncoder().encode(ged([{ x: '@I1@', name: 'نورة', sex: 'F' }, { x: '@I2@', name: 'عبدالله', sex: 'M' }, { x: '@I3@', name: gf, sex: 'M' }],
+        [{ x: '@F1@', h: '@I2@', c: ['@I1@'] }, { x: '@F2@', h: '@I3@', c: ['@I2@'] }]))))).body;
+    const differs = await up('زيد'); // tree: نورة بنت عبدالله بن إبراهيم
+    expect(differs.candidates.map((x: { xref: string }) => x.xref)).not.toContain('@I1@');
+    await ctx.http().delete(`/api/imports/${differs.id}`).set('cookie', c);
+    const agrees = await up('إبراهيم');
+    expect(agrees.candidates.map((x: { xref: string }) => x.xref)).toContain('@I1@');
+    // Both sides with the full lineage (owner's report: «علي بن صالح» alone could not be decided).
+    expect(agrees.candidates.find((x: { xref: string }) => x.xref === '@I1@')).toMatchObject({ fileNasab: 'نورة بنت عبدالله بن إبراهيم الاصطناعي', nasab: 'نورة بنت عبدالله بن إبراهيم' });
   });
 });

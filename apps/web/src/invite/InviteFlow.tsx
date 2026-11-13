@@ -58,8 +58,10 @@ export function InviteFlow({ token }: { token: string }) {
 
       {screen === 'welcome' && v && (
         <section className="flow">
-          <h1 ref={heading} tabIndex={-1} className="title">أهلًا {v.inviteeName}</h1>
-          <p className="lead">دعاك <b>{v.inviterName}</b> إلى قُربى حرصًا منه على دوام الصلة بينكم.</p>
+          <h1 ref={heading} tabIndex={-1} className="title">{v.returning ? `أهلًا بعودتك يا ${v.inviteeName}` : `أهلًا ${v.inviteeName}`}</h1>
+          {v.returning
+            ? <p className="lead">لم تحفظ دخولك في المرة السابقة. تحقّق باسم والدك لتعود إلى حسابك، ثم احفظ دخولك بالبريد أو Google لتدخل بعدها من أي جهاز.</p>
+            : <p className="lead">دعاك <b>{v.inviterName}</b> إلى قُربى حرصًا منه على دوام الصلة بينكم.</p>}
           <ul className="benefits">
             <li><span className="dot-mk" aria-hidden="true" />أخبار العائلة في مكان واحد</li>
             <li><span className="dot-mk" aria-hidden="true" />من تصل اليوم وكيف</li>
@@ -109,7 +111,7 @@ export function InviteFlow({ token }: { token: string }) {
             {v.state === 'used' ? 'استُخدم هذا الرابط' : v.state === 'expired' ? 'انتهت صلاحية الرابط' : 'لم يتطابق الاسم'}
           </h1>
           <p className="lead">
-            {v.state === 'used' && 'هذا الرابط لمرة واحدة، وقد استُخدم للدخول. إن كنت صاحبه فافتح قُربى من الجهاز الذي دخلت منه.'}
+            {v.state === 'used' && <>انضم صاحب هذا الرابط وحفظ دخوله بالبريد أو Google. إن كنت هو فادخل من <a href="/sign-in">«لديك دخول؟ ادخل»</a>.</>}
             {v.state === 'expired' && <>روابط الدعوة صالحة أربعة عشر يومًا. اطلب من <b>{v.inviterName}</b> رابطًا جديدًا.</>}
             {v.state === 'locked' && <>انتهت المحاولات الثلاث. اطلب من <b>{v.inviterName}</b> مراجعة بياناتك في الشجرة.</>}
           </p>

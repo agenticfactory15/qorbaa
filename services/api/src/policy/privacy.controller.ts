@@ -1,4 +1,5 @@
 import { BadRequestException, Body, Controller, Delete, Get, HttpCode, Inject, NotFoundException, Param, Post, Put, Req } from '@nestjs/common';
+import { hiddenFrom, PRESENCE_DEFAULT_WOMEN } from './presence';
 import type { Request } from 'express';
 import type { Pool } from 'pg';
 import { PG, tx } from '../db/db';
@@ -41,7 +42,22 @@ export class PrivacyController {
       options: AUDIENCES.filter(a => a !== 'mahrams_women' || me.gender === 'f'),
       reach: await this.policy.reach(me.personId),
       blocked: blocked.rows.map(b => ({ personId: b.person_id, name: b.given })),
+      // D-101: a woman chooses who sees her name and place in the tree (default: her mahrams and the women).
+      presence: me.gender === 'f' ? ((await this.pool.query<{ a: string | null }>('select presence_audience as a from privacy_setting where person_id = $1', [me.personId])).rows[0]?.a ?? PRESENCE_DEFAULT_WOMEN) : null,
     };
+  }
+
+  @Put('privacy/presence')
+  async presence(@Req() req: Request, @Body() b: { audience?: unknown }) {
+    const me = await this.me(req);
+    if (me.gender !== 'f') throw new BadRequestException({ error: 'women_only' });
+    if (!['verified', 'close', 'mahrams_women'].includes(b?.audience as string)) throw new BadRequestException({ error: 'audience_invalid' });
+    await tx(this.pool, async c => {
+      await c.query('insert into privacy_setting (person_id) values ($1) on conflict do nothing', [me.personId]);
+      await c.query('update privacy_setting set presence_audience = $2, updated_at = now() where person_id = $1', [me.personId, b.audience]);
+      await changeSet(c, me.accountId, 'privacy.presence', { person: me.personId, audience: b.audience });
+    });
+    return this.get(req);
   }
 
   @Put('privacy')
@@ -63,6 +79,8 @@ export class PrivacyController {
   async profile(@Req() req: Request, @Param('id') id: string) {
     const me = await this.me(req);
     if (!/^[0-9a-f-]{36}$/.test(id) || !(await this.kinship.connected(me.personId, id))) throw new NotFoundException({ error: 'not_found' });
+    const kin = await this.kinship.engineFor(me.personId);
+    if (kin && (await hiddenFrom(this.pool, kin, me.personId, [id])).size) throw new NotFoundException({ error: 'not_found' }); // D-101
     const vis = await this.policy.visible(me.personId, id, ['profile', 'phone', 'city', 'messaging']);
     const r = (await this.pool.query<{ given: string; account_id: string | null; birth_calendar: string | null; birth_year: number | null; city: string | null; phone_e164: string | null; life_status: string }>(
       `select pn.given, p.account_id, p.birth_calendar, p.birth_year, p.city, p.phone_e164, p.life_status from person p join person_name pn on pn.person_id = p.id where p.id = $1`, [id])).rows[0]!;

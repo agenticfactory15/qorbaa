@@ -1,4 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
+import { track } from '../analytics/analytics';
 import { createHash, randomBytes } from 'node:crypto';
 import type { Pool } from 'pg';
 import { PG, tx } from '../db/db';
@@ -118,6 +119,7 @@ export class GoogleService {
         `insert into credential (account_id, kind, provider_subject, verified_at, last_used_at) values ($1, 'google', $2, now(), now())`,
         [accountId, sub],
       );
+      track(accountId, 'signin_saved', { method: 'google' });
       return { kind: 'linked', accountId };
     });
   }

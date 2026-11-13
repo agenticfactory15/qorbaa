@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
+import { Icon } from '../frame/Icon';
+import { useInFrame } from '../frame/AppFrame';
 import { toArabicDigits } from '@qurba/calendar';
 import { LogoMark } from '../Logo';
 import { ApiError } from '../auth/api';
@@ -11,7 +13,7 @@ import { Avatar } from '../photo/Photo';
 import { BranchView } from './BranchView';
 
 // Tree focus view for phones (FR-012, D-068), from the owner-approved trial (spikes/tree-render/focus): one person at a
-// time, read top to bottom like a nasab. No pan, no zoom: vertical scroll and tap. Bottom bar: رجوع · إليّ · ابحث.
+// time, read top to bottom like a nasab. No pan, no zoom: vertical scroll and tap. Bottom bar: رجوع · أنا · ابحث.
 // «النساء» shows or hides women for this viewer only, and hidden people are still counted.
 
 const num = (n: number) => toArabicDigits(n);
@@ -34,7 +36,7 @@ function Strip({ people, current, currentLabel, onGo, showWomen, line }: { peopl
     <>
       <div className="strip" ref={ref}>
         {shown.map(p => (
-          <button key={p.id} type="button" className={line?.has(p.id) ? 'line' : undefined} aria-current={p.id === current ? 'true' : undefined} onClick={() => onGo(p.id)}>
+          <button key={p.id} type="button" className={[line?.has(p.id) ? 'line' : '', `st-${state(p)[0]}`].filter(Boolean).join(' ')} aria-current={p.id === current ? 'true' : undefined} onClick={() => onGo(p.id)}>
             <span>{p.name}</span><small>{p.id === current ? currentLabel : p.title ?? ' '}</small>
           </button>
         ))}
@@ -45,6 +47,7 @@ function Strip({ people, current, currentLabel, onGo, showWomen, line }: { peopl
 }
 
 export function TreeScreen({ start = 'me' }: { start?: string }) {
+  const framed = useInFrame();
   const [view, setView] = useState<FocusView | null>(null);
   const [error, setError] = useState<'out' | 'offline' | 'not_found' | null>(null);
   const [back, setBack] = useState<string[]>([]);
@@ -79,8 +82,8 @@ export function TreeScreen({ start = 'me' }: { start?: string }) {
 
   return (
     <div className="tree">
-      <header className="appbar">
-        <a className="brand brand-sm" href="/account" aria-label="قُربى: حسابي"><LogoMark size={32} /><span className="wordmark-sm">قُربى</span></a>
+      <nav className="appbar" aria-label="أدوات الشجرة">
+        {framed ? <span className="sr">الشجرة</span> : <a className="brand brand-sm" href="/account" aria-label="قُربى: حسابي"><LogoMark size={32} /><span className="wordmark-sm">قُربى</span></a>}
         <div className="appbar-end">
           <label className="switch"><input type="checkbox" role="switch" checked={showWomen} onChange={e => toggleWomen(e.target.checked)} /> النساء</label>
           <details className="more">
@@ -98,7 +101,7 @@ export function TreeScreen({ start = 'me' }: { start?: string }) {
             </div>
           </details>
         </div>
-      </header>
+      </nav>
       <main className="tree-wrap" aria-busy={!view}>
         {error === 'not_found' && <p className="alert" role="alert">لم نجد هذا الشخص بين أقاربك.</p>}
         {!view && !error && <p className="muted" role="status">لحظة…</p>}
@@ -108,6 +111,7 @@ export function TreeScreen({ start = 'me' }: { start?: string }) {
               <button key={k} type="button" role="tab" aria-selected={mode === k} onClick={() => setMode(k)}>{l}</button>)}
           </div>
         )}
+        {view && <p className="st-key" aria-hidden="true"><span><i className="rg" />مسجّل</span><span><i className="ng" />لم ينضم بعد</span><span><i className="dd" />متوفى</span></p>}
         {view && p && mode !== 'focus' && <h1 className="sr">شجرة العائلة: فرع {p.name}</h1>}
         {view && p && mode !== 'focus' && <BranchView focusId={p.id} mode={mode} showWomen={showWomen} onPick={id => { setMode('focus'); go(id); }} />}
         {view && p && mode === 'focus' && (
@@ -145,7 +149,7 @@ export function TreeScreen({ start = 'me' }: { start?: string }) {
               </>
             )}
 
-            <article className="focus">
+            <article className={`focus st-${st}`}>
               <span className={`rel${mine ? ' me' : p.title ? '' : ' far'}`}>{p.title ?? 'قريب في شجرتك'}</span>
               <div className="focus-head">
                 {p.registered && <Avatar personId={p.id} name={p.name} />}
@@ -211,7 +215,7 @@ export function TreeScreen({ start = 'me' }: { start?: string }) {
                 <ul className="kids">
                   {shownKids.map(k => (
                     <li key={k.id}>
-                      <button type="button" onClick={() => go(k.id)}>
+                      <button type="button" className={`st-${state(k)[0]}`} onClick={() => go(k.id)}>
                         <i className={`mk ${state(k)[0]}`} aria-hidden="true" />
                         <span className="nm">{k.name}<small>{[k.title, k.motherName && `أمه ${k.motherName}`, k.kids ? `${num(k.kids)} من الأبناء والبنات` : ''].filter(Boolean).join(' · ')}</small></span>
                         <span className="go" aria-hidden="true">←</span>
@@ -228,12 +232,12 @@ export function TreeScreen({ start = 'me' }: { start?: string }) {
       <nav className="dock" aria-label="التنقل في الشجرة">
         <div>
           <button type="button" onClick={goBack} disabled={!back.length}>رجوع</button>
-          <button type="button" className="main" onClick={() => view && go(view.me)} disabled={!view || mine === true}>إليّ</button>
+          <button type="button" className="main" onClick={() => view && go(view.me)} disabled={!view || mine === true}>أنا</button>
           <button type="button" onClick={() => setSearching(true)} disabled={!view}>ابحث</button>
         </div>
       </nav>
       {share && <InviteSheet invite={share} onClose={() => setShare(null)} />}
-      {adding && p && <AddRelativeSheet node={{ id: p.id, name: p.name, gender: p.gender }} onClose={() => setAdding(false)} onAdded={() => void load(p.id)} />}
+      {adding && p && <AddRelativeSheet node={{ id: p.id, name: p.name, gender: p.gender, hasFather: !!view?.fatherId, hasMother: !!p.mother }} onClose={() => setAdding(false)} onAdded={() => void load(p.id)} />}
       {searching && <SearchSheet showWomen={showWomen} onClose={() => setSearching(false)} onPick={id => { setSearching(false); go(id); }} />}
     </div>
   );
@@ -257,7 +261,7 @@ function SearchSheet({ onClose, onPick, showWomen }: { onClose: () => void; onPi
       <div className="sheet-head">
         <label htmlFor="tree-q" className="sr">اسم القريب</label>
         <input ref={input} id="tree-q" type="search" value={q} onChange={e => setQ(e.target.value)} placeholder="اكتب اسمًا، مثل: فهد أو فهد بن سعد" autoComplete="off" />
-        <button type="button" onClick={onClose}>إغلاق</button>
+        <button type="button" className="icon-btn sheet-close" aria-label="إغلاق" onClick={onClose}><Icon name="close" /></button>
       </div>
       <div className="res" aria-live="polite">
         {failed && <p className="alert" role="alert">تعذّر البحث. تحقق من اتصالك.</p>}

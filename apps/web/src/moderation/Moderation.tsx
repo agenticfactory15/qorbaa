@@ -84,6 +84,9 @@ export function FeedbackPage({ search = '' }: { search?: string }) {
     <Shell>
       <section className="flow">
         <h1 className="title">ملاحظة أو طلب</h1>
+        {/* Owner's review: say where it goes and what to expect. */}
+        <p className="lead">تصل رسالتك إلى فريق قُربى مباشرة، لا إلى أحد من عائلتك. نقرؤها كلها، ونرد عليك هنا وفي تنبيهاتك.</p>
+        <p className="hint">للمشكلات في أخبار العائلة أو صفحاتها (كلام مسيء مثلًا) استخدم «إبلاغ» تحت الخبر نفسه، فيصل إلى مشرف عائلتك ويُعالَج أسرع.</p>
         <form className="flow" onSubmit={async e => { e.preventDefault(); try { await sendFeedback(kind, text.trim()); setText(''); setMsg('وصلت. سيصلك الرد في الإشعارات.'); void load(); } catch { setMsg('اكتب خمسة أحرف على الأقل.'); } }} noValidate>
           <fieldset className="choice chips"><legend>النوع</legend>
             {([['problem', 'مشكلة'], ['idea', 'اقتراح'], ['data_request', 'طلب يتعلق ببياناتي']] as const).map(([k, l]) => <label key={k} className="chip-item"><input type="radio" name="k" checked={kind === k} onChange={() => setKind(k)} /><span>{l}</span></label>)}
@@ -194,10 +197,10 @@ export function AdminConsole() {
           <>
             {rows.map(f => (
               <article key={f.id} className="card flow">
-                <p className="post-author">{f.legalName}</p><p className="hint">عائلة {f.family} · {f.status === 'enabled' ? 'مفعّل' : f.status === 'suspended' ? 'موقوف' : 'مسودة'} · الترخيص: {f.licenceNo ?? 'لم يُدخل'}</p>
+                <p className="post-author">{f.legalName}</p><p className="hint">عائلة {f.family} · {f.status === 'enabled' ? 'مفعّل' : f.status === 'suspended' ? 'موقوف' : 'مسودة'}{f.licenceNo ? ` · الترخيص: ${f.licenceNo}` : ''}</p>
                 {f.status !== 'enabled' ? (
                   <form className="comment-form" onSubmit={e => { e.preventDefault(); const v = (e.currentTarget.elements.namedItem('l') as HTMLInputElement).value.trim(); void act(aEnableFund(String(f.id), v), 'فُعّل الصندوق.'); }}>
-                    <label className="sr" htmlFor={`l-${f.id}`}>رقم الترخيص</label><input id={`l-${f.id}`} name="l" placeholder="رقم ترخيص المركز الوطني" defaultValue={f.licenceNo ?? ''} dir="ltr" />
+                    <label className="sr" htmlFor={`l-${f.id}`}>رقم الترخيص (اختياري)</label><input id={`l-${f.id}`} name="l" placeholder="رقم الترخيص (اختياري)" defaultValue={f.licenceNo ?? ''} dir="ltr" />
                     <button type="submit" className="btn quiet small">فعّل</button>
                   </form>
                 ) : <button type="button" className="btn quiet small danger" onClick={() => act(aSuspendFund(String(f.id)), 'أُوقف الصندوق.')}>أوقف الصندوق</button>}
@@ -206,12 +209,12 @@ export function AdminConsole() {
             <form className="card flow" onSubmit={e => {
               e.preventDefault(); const g = (n: string) => (e.currentTarget.elements.namedItem(n) as HTMLInputElement).value.trim();
               const accounts = [{ purpose: 'sadaqa', bank: g('bank'), iban: g('iban') }, ...(g('ziban') ? [{ purpose: 'zakat', bank: g('bank'), iban: g('ziban') }] : [])];
-              void act(aCreateFund({ groupId: g('group'), legalName: g('name'), licenceNo: g('lic') || undefined, treasurerPersonId: g('tr'), accounts }), 'أُنشئ الصندوق مسودة. فعّله بعد التحقق من الترخيص.');
+              void act(aCreateFund({ groupId: g('group'), legalName: g('name'), licenceNo: g('lic') || undefined, treasurerPersonId: g('tr'), accounts }), 'أُنشئ الصندوق مسودة. راجع بياناته ثم فعّله.');
             }}>
               <p className="subtitle">صندوق جديد</p>
               <label className="field"><span>معرّف العائلة</span><input name="group" dir="ltr" /></label>
               <label className="field"><span>اسم الصندوق (باسم شخص حيّ ثلاثيًا)</span><input name="name" /></label>
-              <label className="field"><span>رقم الترخيص</span><input name="lic" dir="ltr" /></label>
+              <label className="field"><span>رقم الترخيص (اختياري)</span><input name="lic" dir="ltr" /></label>
               <label className="field"><span>البنك</span><input name="bank" /></label>
               <label className="field"><span>آيبان الصدقات</span><input name="iban" dir="ltr" /></label>
               <label className="field"><span>آيبان الزكاة (حساب مستقل، اختياري)</span><input name="ziban" dir="ltr" /></label>

@@ -12,11 +12,14 @@ import { CardPage, EldersPage, FamilyPageView, NotesPage, WafaPage } from './pag
 import { CasePage, FundConsole, IhsanHomePage, ReferralsPage, RequestPage } from './ihsan/Ihsan';
 import { AdminConsole, FeedbackPage, ModerationPage } from './moderation/Moderation';
 import { NotificationsPage } from './notifications/Notifications';
+import { AppFrame, type NavKey } from './frame/AppFrame';
 
 /**
  * Routes: /i/<token> personal invitation (UX-SPEC §8.1); /sign-in, /account, /reset/<token>, /verify-email/<token>
  * (sign-in after verification, D-084, D-088); everything else is the welcome screen.
  */
+const frame = (current: NavKey, el: JSX.Element) => <AppFrame current={current}>{el}</AppFrame>;
+
 export function Root({ path = window.location.pathname, search = window.location.search }: { path?: string; search?: string }) {
   const token = (prefix: string) => new RegExp(`^/${prefix}/([A-Za-z0-9_-]+)/?$`).exec(path)?.[1];
   const invite = token('i');
@@ -29,37 +32,40 @@ export function Root({ path = window.location.pathname, search = window.location
   const verify = token('verify-email');
   if (verify) return <VerifyEmail token={verify} />;
   if (/^\/sign-in\/?$/.test(path)) return <SignIn search={search} />;
-  if (/^\/account\/?$/.test(path)) return <Account search={search} />;
-  if (/^\/profile\/complete\/?$/.test(path)) return <ProfileCompletion />;
-  if (/^\/tree\/?$/.test(path)) return <TreeScreen />;
-  if (/^\/import\/?$/.test(path)) return <ImportScreen />;
+  if (/^\/account\/?$/.test(path)) return frame('account', <Account search={search} />);
+  if (/^\/profile\/complete\/?$/.test(path)) return frame(null, <ProfileCompletion />);
+  if (/^\/tree\/?$/.test(path)) return frame('tree', <TreeScreen />);
+  // /tree/<person>: opens on that person with «الطريق إليه» (the lineage card's QR code leads here).
+  const treeAt = /^\/tree\/([0-9a-f-]{36})\/?$/.exec(path)?.[1];
+  if (treeAt) return frame('tree', <TreeScreen start={treeAt} />);
+  if (/^\/import\/?$/.test(path)) return frame(null, <ImportScreen />);
   const imp = /^\/import\/([0-9a-f-]{36})\/?$/.exec(path)?.[1];
-  if (imp) return <ImportScreen id={imp} />;
-  if (/^\/confirmations\/?$/.test(path)) return <Confirmations />;
-  if (/^\/invite\/?$/.test(path)) return <BulkInvite />;
-  if (/^\/privacy\/?$/.test(path)) return <PrivacyScreen />;
+  if (imp) return frame(null, <ImportScreen id={imp} />);
+  if (/^\/confirmations\/?$/.test(path)) return frame(null, <Confirmations />);
+  if (/^\/invite\/?$/.test(path)) return frame(null, <BulkInvite />);
+  if (/^\/privacy\/?$/.test(path)) return frame(null, <PrivacyScreen />);
   const post = /^\/post\/([0-9a-f-]{36})\/?$/.exec(path)?.[1];
-  if (post) return <PostPage id={post} />;
-  if (/^\/publish\/?$/.test(path)) return <Publish />;
+  if (post) return frame(null, <PostPage id={post} />);
+  if (/^\/publish\/?$/.test(path)) return frame('publish', <Publish />);
   const idOf = (prefix: string) => new RegExp(`^/${prefix}/([0-9a-f-]{36})/?$`).exec(path)?.[1];
-  const notes = idOf('notes'); if (notes) return <NotesPage id={notes} />;
-  const wafa = idOf('wafa'); if (wafa) return <WafaPage id={wafa} />;
-  const card = idOf('card'); if (card) return <CardPage id={card} />;
-  const fam = idOf('family'); if (fam) return <FamilyPageView id={fam} />;
-  if (/^\/family\/?$/.test(path)) return <FamilyPageView />;
-  if (/^\/elders\/?$/.test(path)) return <EldersPage />;
+  const notes = idOf('notes'); if (notes) return frame(null, <NotesPage id={notes} />);
+  const wafa = idOf('wafa'); if (wafa) return frame(null, <WafaPage id={wafa} />);
+  const card = idOf('card'); if (card) return frame(null, <CardPage id={card} />);
+  const fam = idOf('family'); if (fam) return frame(null, <FamilyPageView id={fam} />);
+  if (/^\/family\/?$/.test(path)) return frame(null, <FamilyPageView />);
+  if (/^\/elders\/?$/.test(path)) return frame(null, <EldersPage />);
   const ihCase = /^\/ihsan\/case\/([0-9a-f-]{36})\/?$/.exec(path)?.[1];
-  if (ihCase) return <CasePage id={ihCase} />;
-  if (/^\/ihsan\/request\/?$/.test(path)) return <RequestPage />;
-  if (/^\/ihsan\/referrals\/?$/.test(path)) return <ReferralsPage />;
-  if (/^\/ihsan\/?$/.test(path)) return <IhsanHomePage />;
-  if (/^\/fund\/?$/.test(path)) return <FundConsole />;
-  if (/^\/moderation\/?$/.test(path)) return <ModerationPage />;
-  if (/^\/feedback\/?$/.test(path)) return <FeedbackPage search={search} />;
-  if (/^\/admin\/?$/.test(path)) return <AdminConsole />;
-  if (/^\/notifications\/?$/.test(path)) return <NotificationsPage />;
-  if (/^\/consents\/?$/.test(path)) return <Consents />;
-  if (/^\/inbox\/?$/.test(path)) return <Inbox />;
-  if (/^\/(feed)?\/?$/.test(path)) return <Home />;
+  if (ihCase) return frame('ihsan', <CasePage id={ihCase} />);
+  if (/^\/ihsan\/request\/?$/.test(path)) return frame('ihsan', <RequestPage />);
+  if (/^\/ihsan\/referrals\/?$/.test(path)) return frame('ihsan', <ReferralsPage />);
+  if (/^\/ihsan\/?$/.test(path)) return frame('ihsan', <IhsanHomePage />);
+  if (/^\/fund\/?$/.test(path)) return frame('ihsan', <FundConsole />);
+  if (/^\/moderation\/?$/.test(path)) return frame(null, <ModerationPage />);
+  if (/^\/feedback\/?$/.test(path)) return frame(null, <FeedbackPage search={search} />);
+  if (/^\/admin\/?$/.test(path)) return frame(null, <AdminConsole />);
+  if (/^\/notifications\/?$/.test(path)) return frame(null, <NotificationsPage />);
+  if (/^\/consents\/?$/.test(path)) return frame(null, <Consents />);
+  if (/^\/inbox\/?$/.test(path)) return frame(null, <Inbox />);
+  if (/^\/(feed)?\/?$/.test(path)) return frame('home', <Home />);
   return <App />;
 }

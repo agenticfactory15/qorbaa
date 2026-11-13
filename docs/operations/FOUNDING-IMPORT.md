@@ -25,7 +25,7 @@ C="node dist/imports/founding-cli.js"
 
 $C check  "$F"          # 1. read only: counts, problems, possible duplicates. No database.
 $C trial  "$F"          # 2. write, reconcile, roll back. Leaves nothing. Must end with "MATCH 100 %".
-$C commit "$F"          # 3. with the owner's approval: write, reconcile, commit. Prints the batch id.
+$C commit "$F" --tribe="اسم القبيلة"   # 3. with the owner's approval: write, reconcile, commit (the family's tribe, D-102). Prints the batch id.
 $C list                 # 4. batches, people, links, separate trees, how many have joined
 $C invite <batch> <xref>  # 5. first invitation, e.g. the owner's own xref from the file (@I12@)
 shred -u "$F"           # 6. remove the file

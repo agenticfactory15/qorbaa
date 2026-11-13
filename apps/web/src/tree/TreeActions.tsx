@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react';
+import { Icon } from '../frame/Icon';
 import { ApiError } from '../auth/api';
 import { addRelative, prepareInvite, relativesErrorText, waLink, type PreparedInvite, type RelationKind } from './api';
 
@@ -16,7 +17,7 @@ export function InviteSheet({ invite, onClose }: { invite: PreparedInvite; onClo
   }
   return (
     <div className="sheet" role="dialog" aria-modal="true" aria-label={`رسالة إلى ${invite.name}`} onKeyDown={e => e.key === 'Escape' && onClose()}>
-      <div className="sheet-head"><span className="subtitle">رسالة إلى {invite.name}</span><button type="button" onClick={onClose}>إغلاق</button></div>
+      <div className="sheet-head"><h2 className="subtitle sheet-title">رسالة إلى {invite.name}</h2><button type="button" className="icon-btn sheet-close" aria-label="إغلاق" onClick={onClose}><Icon name="close" /></button></div>
       <div className="res flow">
         <label className="field"><span>نص الرسالة (يمكنك تعديله)</span><textarea className="textarea" value={text} onChange={e => setText(e.target.value)} rows={6} aria-invalid={!hasLink} aria-describedby="inv-hint" /></label>
         <p id="inv-hint" className={hasLink ? 'hint' : 'alert'} role={hasLink ? undefined : 'alert'}>{hasLink ? 'الرابط خاص به، لمرة واحدة، صالح ١٤ يومًا.' : 'أبقِ الرابط الخاص في النص حتى يصل إليه.'}</p>
@@ -46,12 +47,14 @@ export function InviteButton({ personId, label }: { personId: string; label: str
   );
 }
 
-const OPTIONS = (gender: 'm' | 'f'): [RelationKind, string][] => [
-  ['father', 'أب'], ['mother', 'أم'], ['brother', 'أخ'], ['sister', 'أخت'], ['son', 'ابن'], ['daughter', 'بنت'],
+/** Only what can be added: no second father or mother, and siblings only through a recorded parent. */
+const OPTIONS = (gender: 'm' | 'f', has: { father: boolean; mother: boolean }): [RelationKind, string][] => [
+  ...(has.father ? [] : [['father', 'أب']] as [RelationKind, string][]), ...(has.mother ? [] : [['mother', 'أم']] as [RelationKind, string][]),
+  ...(has.father || has.mother ? [['brother', 'أخ'], ['sister', 'أخت']] as [RelationKind, string][] : []), ['son', 'ابن'], ['daughter', 'بنت'],
   gender === 'm' ? ['wife', 'زوجة'] : ['husband', 'زوج'], ['milk_mother', 'أم من الرضاع'],
 ];
 
-export function AddRelativeSheet({ node, onClose, onAdded }: { node: { id: string; name: string; gender: 'm' | 'f' }; onClose: () => void; onAdded: () => void }) {
+export function AddRelativeSheet({ node, onClose, onAdded }: { node: { id: string; name: string; gender: 'm' | 'f'; hasFather?: boolean; hasMother?: boolean }; onClose: () => void; onAdded: () => void }) {
   const [relation, setRelation] = useState<RelationKind | null>(null);
   const [given, setGiven] = useState('');
   const [family, setFamily] = useState('');
@@ -68,7 +71,7 @@ export function AddRelativeSheet({ node, onClose, onAdded }: { node: { id: strin
   const of = node.gender === 'f' ? 'لـ' : 'لـ';
   return (
     <div className="sheet" role="dialog" aria-modal="true" aria-label={`أضف قريبًا ${of}${node.name}`} onKeyDown={e => e.key === 'Escape' && onClose()}>
-      <div className="sheet-head"><span className="subtitle">أضف قريبًا {of}{node.name}</span><button type="button" onClick={onClose}>إغلاق</button></div>
+      <div className="sheet-head"><h2 className="subtitle sheet-title">أضف قريبًا {of}{node.name}</h2><button type="button" className="icon-btn sheet-close" aria-label="إغلاق" onClick={onClose}><Icon name="close" /></button></div>
       <div className="res">
         {added ? (
           <div className="flow">
@@ -81,10 +84,14 @@ export function AddRelativeSheet({ node, onClose, onAdded }: { node: { id: strin
           <form className="flow" onSubmit={submit} noValidate>
             <fieldset className="choice chips">
               <legend>صلته بـ{node.name}</legend>
-              {OPTIONS(node.gender).map(([k, l]) => (
+              {OPTIONS(node.gender, { father: !!node.hasFather, mother: !!node.hasMother }).map(([k, l]) => (
                 <label key={k} className="chip-item"><input type="radio" name="rel" checked={relation === k} onChange={() => setRelation(k)} /><span>{l}</span></label>
               ))}
             </fieldset>
+            {!node.hasFather && !node.hasMother && <p className="hint">لإضافة إخوة {node.name} أضف أباه أو أمه أولًا.</p>}
+            {relation && ['mother', 'sister', 'daughter', 'wife', 'milk_mother'].includes(relation) && (
+              <p className="note">اطمئن: النساء في قُربى لا يراهن إلا محارمهن ونساء العائلة. لا يظهر اسمها لغيرهم، حتى تنضم وتختار بنفسها.</p>
+            )}
             {relation === 'milk_mother' && <p className="hint">قرابة الرضاع تُحسب بعد تأكيدها هي، وحتى ذلك لا تمنح أحدًا اطّلاعًا على شيء.</p>}
             <label className="field"><span>الاسم الأول</span><input value={given} onChange={e => { setGiven(e.target.value); setError(null); }} autoComplete="off" /></label>
             <label className="field"><span>العائلة (اختياري)</span><input value={family} onChange={e => setFamily(e.target.value)} autoComplete="off" /></label>

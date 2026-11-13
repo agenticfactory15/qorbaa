@@ -4,7 +4,7 @@ import { ApiError } from '../auth/api';
 export type Category = 'debt' | 'bills' | 'orphan' | 'services' | 'empowerment';
 export type Visibility = 'public' | 'beneficiary_only' | 'treasurer_only' | 'hidden';
 export interface CaseRow { id: string; title: string; category: Category; target: number; raised: number; state: string }
-export interface IhsanHome { fund: { legalName: string; licenceNo: string; accounts: { purpose: 'sadaqa' | 'zakat'; bank: string; iban: string }[] }; cases: CaseRow[]; isTreasurer: boolean; hasZakat: boolean }
+export interface IhsanHome { fund: { legalName: string; licenceNo: string | null; accounts: { purpose: 'sadaqa' | 'zakat'; bank: string; iban: string }[] }; cases: CaseRow[]; isTreasurer: boolean; hasZakat: boolean }
 export interface CaseView extends CaseRow { donors: string[]; mine: { amount: number; state: string; code: string }[]; owner: boolean }
 export interface MyRequest { id: string; category: Category; state: string; consent: string; createdAt: string; timeline: { state: string; at: string }[] }
 
@@ -58,4 +58,4 @@ export function ihsanErrorText(code: string): string {
 }
 let enabledCache: Promise<boolean> | null = null;
 /** Whether the member's family has an enabled fund (the bottom nav shows «الإحسان» only then). */
-export const ihsanEnabled = () => (enabledCache ??= getIhsan().then(h => !!h?.fund?.licenceNo, () => false));
+export const ihsanEnabled = () => (enabledCache ??= getIhsan().then(h => !!h?.fund, () => false));

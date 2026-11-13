@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { AudienceHelp } from '../privacy/AudienceHelp';
 import { toAsciiDigits } from '@qurba/arabic';
 import { toArabicDigits } from '@qurba/calendar';
 import { Shell } from '../auth/AuthScreens';
@@ -36,6 +37,7 @@ function AudiencePicker({ value, options, onChange }: { value: Audience; options
           <span>{AUDIENCE_LABEL[o]}</span>
         </label>
       ))}
+      <AudienceHelp women={options.includes('mahrams_women')} />
     </fieldset>
   );
 }
@@ -92,6 +94,9 @@ function KinForm({ kind, gender, onSave, onCancel }: { kind: KinKind; gender: 'm
     <form className="flow card" onSubmit={submit} noValidate aria-label={`إضافة ${who}`}>
       <NameFields value={name} onChange={v => { setName(v); setError(null); }} labels={{ given: `اسم ${who}`, father: female ? 'اسم أبيها' : 'اسم أبيه', family: 'العائلة' }} />
       <LifeChoice value={alive} onChange={setAlive} female={female} />
+      {/* Owner's review: reassure, accurately (D-050): until she joins only her name and place in the tree show, to
+          verified relatives, and she then chooses her own privacy. */}
+      {female && <p className="note">اطمئن: {who} لا يراها في الشجرة إلا محارمها ونساء العائلة. لا يظهر اسمها لغيرهم، ولا رقم ولا مدينة ولا صورة، وحين تنضم تختار خصوصيتها بنفسها.</p>}
       {kind === 'milk_mother' && <p className="hint">تُحسب قرابة الرضاع بعد تأكيدها هي (أو والدتها)، وحتى ذلك لا تمنح أحدًا اطّلاعًا على شيء.</p>}
       {error && <p className="alert" role="alert">{error}</p>}
       <button type="submit" className="btn primary" disabled={busy || !name.given.trim()}>{busy ? 'جارٍ الحفظ…' : name.given.trim() ? `أضف ${who}` : 'اكتب الاسم أولًا'}</button>
@@ -112,8 +117,10 @@ export function ProfileCompletion() {
   const [aud, setAud] = useState<Audience>('verified');
   const [kinForm, setKinForm] = useState<KinKind | null>(null);
 
+  // From the profile ring in the top bar: start on the summary with its checklist.
+  const summary = typeof location !== 'undefined' && new URLSearchParams(location.search).has('summary');
   useEffect(() => {
-    getProfile().then(v => { setP(v); setStep(firstOpen(v)); }, e => setP(e instanceof ApiError && e.status === 401 ? 'out' : 'offline'));
+    getProfile().then(v => { setP(v); setStep(summary ? 'done' : firstOpen(v)); }, e => setP(e instanceof ApiError && e.status === 401 ? 'out' : 'offline'));
   }, []);
   useEffect(() => {
     setError(null);
@@ -203,6 +210,9 @@ export function ProfileCompletion() {
           ) : (
             <>
               {!p.mother && <button type="button" className="btn quiet" onClick={() => setKinForm('mother')}>أضف والدتك</button>}
+              {(p.mother?.alive !== false && p.mother) || p.spouses.length > 0 ? (
+                <p className="note">ادعُ {p.mother && p.mother.alive !== false ? 'والدتك' : ''}{p.mother && p.mother.alive !== false && p.spouses.length ? ' و' : ''}{p.spouses.length ? (p.gender === 'm' ? 'زوجتك' : 'زوجك') : ''} {p.mother && p.mother.alive !== false && p.spouses.length ? 'ليبنيا شجرتي أهلهما' : p.gender === 'f' && !(p.mother && p.mother.alive !== false) ? 'ليبني شجرة أهله' : 'لتبني شجرة أهلها'}، فتبقى على صلة بأخوالك وأصهارك. <a href="/invite">ادعُ الآن</a></p>
+              ) : null}
               {p.mother?.alive === false && (
                 <>
                   <p className="note">رحم الله والدتك. أضف أحد أخوالك أو ابدأ شجرة أخوالك، لتبقى صلتك بهم.</p>
@@ -229,6 +239,26 @@ export function ProfileCompletion() {
               <p className="hint">من أقاربك الأحياء من الدرجة الأولى إلى الثالثة انضم {toArabicDigits(p.completion.relatives.joined)} من {toArabicDigits(p.completion.relatives.total)}.</p>
             )}
             <p className="hint">لا يراه غيرك.</p>
+            {/* Owner's review: what raises the percentage, each with a way to do it. */}
+            <ul className="checklist">
+              {([['birth', 'سنة ميلادك', 'birth'], ['city', 'مدينتك', 'city'], ['phone', 'رقم جوالك', 'phone'], ['mother', 'والدتك', 'kin']] as const).map(([k, label, st]) => {
+                const ok = p.completion.done.includes(k);
+                return (
+                  <li key={k} className={ok ? 'ok' : undefined}>
+                    <span aria-hidden="true">{ok ? '✓' : '○'}</span>
+                    <span>{label}</span>
+                    {!ok && <button type="button" className="link-btn" onClick={() => setStep(st)}>أضف</button>}
+                  </li>
+                );
+              })}
+              {p.completion.relatives.total > 0 && (
+                <li className={p.completion.relatives.joined === p.completion.relatives.total ? 'ok' : undefined}>
+                  <span aria-hidden="true">{p.completion.relatives.joined === p.completion.relatives.total ? '✓' : '○'}</span>
+                  <span>انضمام أقاربك المقرّبين ({toArabicDigits(p.completion.relatives.joined)} من {toArabicDigits(p.completion.relatives.total)})</span>
+                  {p.completion.relatives.joined < p.completion.relatives.total && <a className="link-btn" href="/invite">ادعُهم</a>}
+                </li>
+              )}
+            </ul>
           </div>
           <p className="lead">نقترح عليك تصفّح الشجرة كاملة: أضف من تراه مفقودًا، وغيّر حالة من تعرف وفاته، وادعُ من لم يسجّل.</p>
           <a className="btn primary" href="/tree">تصفّح الشجرة</a>
