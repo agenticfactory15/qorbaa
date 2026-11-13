@@ -102,7 +102,12 @@ describe.skipIf(!url)('personal invitation (UX-SPEC §8.1)', () => {
   it('two parallel correct answers create one account only', async () => {
     const t = await newInvite();
     const [a, b] = await Promise.all([1, 2].map(() => http().post(`/api/invites/${t}/verify`).send({ fatherName: 'عبدالله' })));
-    expect([a!.body.verified, b!.body.verified].filter(Boolean)).toHaveLength(1);
+    // The row lock serialises them. The first creates the account; the second, depending on timing, either finds it
+    // and reopens the SAME account (the link stays valid until a sign-in is saved) or arrives too late to matter.
+    // Either way there is exactly one new account, and the person points to it.
+    expect([a!.body.verified, b!.body.verified].filter(Boolean).length).toBeGreaterThanOrEqual(1);
     expect((await pool.query('select count(*)::int as n from account')).rows[0].n).toBe(2);
+    const p = (await pool.query('select account_id from person where id = $1', [demo.persons.fahd])).rows[0].account_id;
+    expect((await pool.query('select count(*)::int as n from person where account_id = $1', [p])).rows[0].n).toBe(1);
   });
 });
