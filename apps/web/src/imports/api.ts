@@ -32,7 +32,22 @@ export const uploadGedcom = (file: Blob, name: string) =>
   call<Preview>(`imports?name=${encodeURIComponent(name)}`, { method: 'POST', headers: { 'content-type': 'application/octet-stream' }, body: file });
 export const getImport = (id: string) => call<Preview>(`imports/${id}`);
 /** A person in the file with his lineage; sameName = others in the file with the same name, father and grandfather. */
-export interface FilePerson { xref: string; nasab: string; sex: 'm' | 'f' | null; birthYear: number | null; deceased: boolean; sameName: number; line: string[]; mother: string | null }
+export interface FilePerson {
+  xref: string; nasab: string; sex: 'm' | 'f' | null; birthYear: number | null; deceased: boolean; sameName: number; line: string[]; mother: string | null;
+  /** After the commit (D-105): where this person ended up. */
+  status?: 'added' | 'linked' | 'pending' | 'apart' | 'skipped';
+}
+/** D-105: what the import will do, before it is done. */
+export interface Plan {
+  matched: number;
+  newPeople: { xref: string; nasab: string }[];
+  unconnected: { xref: string; nasab: string }[];
+  skipped: { xref: string; nasab: string }[];
+  ask: Preview['candidates'];
+  earlierPending: boolean;
+}
+export const planImport = (id: string, anchorXref: string, anchorPersonId: string, same: { xref: string; personId: string }[]) =>
+  post<Plan>(`imports/${id}/plan`, { anchorXref, anchorPersonId, same });
 export const searchFilePeople = (id: string, q: string) => call<FilePerson[]>(`imports/${id}/people?q=${encodeURIComponent(q)}`);
 export const confirmEncoding = (id: string, ok: boolean) => post<Preview>(`imports/${id}/encoding`, { ok });
 export const commitImport = (id: string, anchorXref: string, anchorPersonId: string, same: { xref: string; personId: string }[]) =>
@@ -54,7 +69,7 @@ export function importErrorText(code: string, body?: { message?: string; count?:
     case 'blocking_issues': return 'في الملف حلقة في النسب تمنع الاستيراد. صحّحها في برنامج الشجرة ثم أعد الرفع.';
     case 'encoding_unconfirmed': return 'أكّد أولًا أن الأسماء تُقرأ صحيحة.';
     case 'dependent_edits': return `بعد الاستيراد أضاف أقاربك ${body?.count ?? ''} تعديلًا على أشخاص من هذا الملف، وسيُحذف معه. هل تتراجع رغم ذلك؟`;
-    case 'claimed_by_member': return 'انضم إلى قُربى أحد الأشخاص المستوردين، فلا يمكن التراجع عن هذا الاستيراد كاملًا.';
+    case 'claimed_by_member': return 'انضم إلى قُربى أحد الأشخاص المستوردين، فلا يمكن التراجع عن هذا الاستيراد كاملًا. لا حاجة للتراجع لتحديث الشجرة: استورد الملف المحدَّث، فيُربط من في الشجرة ويُضاف الجديد فقط.';
     case 'offline': return 'تعذّر الاتصال. تحقق من اتصالك ثم أعد المحاولة.';
     default: return 'لم يُستورد شيء، والشجرة كما كانت. أعد المحاولة.';
   }

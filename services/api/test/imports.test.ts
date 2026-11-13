@@ -131,6 +131,46 @@ describe.skipIf(!testUrl)('GEDCOM import', () => {
     expect(e.marriages(P().fahd!)).toHaveLength(1); // ريم once
   });
 
+  it('D-105: the plan before the commit says who is already there, who is new, who stays apart and who is left out; the file search says where each one went', async () => {
+    const c = await verified(ctx, 'fahd');
+    const v1 = ged([{ x: '@I1@', name: 'فهد', sex: 'M', birt: '1990' }, { x: '@I2@', name: 'عبدالله', sex: 'M' }, { x: '@I3@', name: 'ريم', sex: 'F' }, { x: '@I4@', name: 'سعود', sex: 'M', birt: '2015' }],
+      [{ x: '@F1@', h: '@I2@', c: ['@I1@'] }, { x: '@F2@', h: '@I1@', w: '@I3@', c: ['@I4@'] }]);
+    const id1 = (await upload(c, v1, 'v1.ged')).body.id;
+    await http().post(`/api/imports/${id1}/commit`).set('cookie', c).send({ anchorXref: '@I1@', anchorPersonId: P().fahd });
+    // Before the first import is confirmed, a new import is told its people are not in the tree yet.
+    const v2 = ged([{ x: '@X1@', name: 'فهد', sex: 'M', birt: '1990' }, { x: '@X2@', name: 'عبدالله', sex: 'M' }, { x: '@X3@', name: 'ريم', sex: 'F' }, { x: '@X4@', name: 'سعود', sex: 'M', birt: '2015' },
+      { x: '@X5@', name: 'لمى', sex: 'F', birt: '2018' }, { x: '@X6@', name: 'خالد', sex: 'M' },
+      { x: '@X7@', name: 'صالح' }, { x: '@X8@', name: 'عبدالعزيز', sex: 'M' }, { x: '@X9@', name: 'منيرة' }, { x: '@X10@', name: 'مجهول' }],
+      [{ x: '@G1@', h: '@X2@', c: ['@X1@'] }, { x: '@G2@', h: '@X1@', w: '@X3@', c: ['@X4@', '@X5@'] }, { x: '@G3@', h: '@X4@', c: ['@X6@'] },
+        // صالح and منيرة have no SEX: the family says husband and wife. Their son is not connected to فهد in the file.
+        { x: '@G4@', h: '@X7@', w: '@X9@', c: ['@X8@'] }]);
+    const id2 = (await upload(c, v2, 'v2.ged')).body.id;
+    const preview = (await http().get(`/api/imports/${id2}`).set('cookie', c)).body;
+    expect(preview.issues.map((i: { code: string; xref: string }) => `${i.code}:${i.xref}`).sort()).toEqual(['no_sex:@X10@', 'sex_from_family:@X7@', 'sex_from_family:@X9@']);
+    const early = (await http().post(`/api/imports/${id2}/plan`).set('cookie', c).send({ anchorXref: '@X1@', anchorPersonId: P().fahd })).body;
+    expect(early.earlierPending).toBe(true);
+    const p1 = (await http().get('/api/changes/pending').set('cookie', c)).body[0];
+    await http().post(`/api/changes/${p1.id}/answer`).set('cookie', c).send({ answer: 'yes' });
+    const plan = (await http().post(`/api/imports/${id2}/plan`).set('cookie', c).send({ anchorXref: '@X1@', anchorPersonId: P().fahd })).body;
+    expect(plan.earlierPending).toBe(false);
+    expect(plan.matched).toBe(4); // فهد، عبدالله، ريم، سعود: not added again
+    expect(plan.newPeople.map((x: { nasab: string }) => x.nasab.replace(' الاصطناعي', ''))).toEqual(['لمى بنت فهد بن عبدالله', 'خالد بن سعود بن فهد بن عبدالله']);
+    expect(plan.unconnected.map((x: { nasab: string }) => x.nasab.replace(' الاصطناعي', '')).sort()).toEqual(['صالح', 'عبدالعزيز بن صالح', 'منيرة'].sort());
+    expect(plan.skipped.map((x: { nasab: string }) => x.nasab.replace(' الاصطناعي', ''))).toEqual(['مجهول']);
+    // Nobody the walk settled is asked about.
+    expect(plan.ask.filter((x: { xref: string }) => ['@X1@', '@X2@', '@X3@', '@X4@'].includes(x.xref))).toEqual([]);
+    expect((await http().post(`/api/imports/${id2}/plan`).set('cookie', c).send({ anchorXref: '@X1@' })).body).toEqual({ error: 'anchor_invalid' });
+    await http().post(`/api/imports/${id2}/commit`).set('cookie', c).send({ anchorXref: '@X1@', anchorPersonId: P().fahd });
+    const where = async (q: string) => (await http().get(`/api/imports/${id2}/people?q=${encodeURIComponent(q)}`).set('cookie', c)).body.map((x: { nasab: string; status: string }) => [x.nasab.replace(' الاصطناعي', ''), x.status]);
+    expect(await where('لمى')).toEqual([['لمى بنت فهد بن عبدالله', 'pending']]);
+    expect(await where('عبدالعزيز صالح')).toEqual([['عبدالعزيز بن صالح', 'apart']]);
+    expect(await where('مجهول')).toEqual([['مجهول', 'skipped']]);
+    const p2 = (await http().get('/api/changes/pending').set('cookie', c)).body[0];
+    await http().post(`/api/changes/${p2.id}/answer`).set('cookie', c).send({ answer: 'yes' });
+    expect(await where('لمى')).toEqual([['لمى بنت فهد بن عبدالله', 'added']]);
+    expect(await where('سعود')).toEqual([['سعود بن فهد بن عبدالله', 'linked']]);
+  });
+
   it('owner’s review: people without a family name take their father’s; names compare normalised; the family page counts them', async () => {
     const c = await verified(ctx, 'fahd');
     const group = async () => (await http().get('/api/groups/mine').set('cookie', c)).body.find((x: { kind: string }) => x.kind === 'family').id as string;

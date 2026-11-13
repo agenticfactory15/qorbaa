@@ -38,6 +38,30 @@ describe('GEDCOM import journey', () => {
     expect(screen.queryByText(/ادمج/)).toBeNull(); // no «ادمج الكل»
   });
 
+  it('D-105: once the anchor is chosen, says who is already in the tree, who is new and who stays apart; only unsettled people are asked', async () => {
+    const plan = { matched: 4, newPeople: [{ xref: '@I3@', nasab: 'سعود بن فهد' }], unconnected: [{ xref: '@I8@', nasab: 'عبدالعزيز بن صالح' }], skipped: [{ xref: '@I7@', nasab: 'مجهول' }], ask: [], earlierPending: true };
+    const fetch = vi.fn((url: string) => route(url) ?? (String(url).endsWith('/plan') ? reply(plan) : reply(preview())));
+    vi.stubGlobal('fetch', fetch);
+    render(<Root path="/import/11111111-1111-1111-1111-111111111111" search="" />);
+    fireEvent.click(await screen.findByRole('radio', { name: /^فهد بن عبدالله بن سعد الاصطناعي/ }));
+    expect(await screen.findByText(/موجودون في الشجرة: يُربطون بها ولا يُكرَّرون/)).toBeTruthy();
+    const sent = fetch.mock.calls.find(c => String(c[0]).endsWith('/plan'))! as unknown[];
+    expect(JSON.parse(String((sent[1] as RequestInit).body))).toEqual({ anchorXref: '@I1@', anchorPersonId: 'fahd', same: [] });
+    expect(screen.getByText('عبدالعزيز بن صالح')).toBeTruthy();
+    expect(screen.getByText(/استيرادك السابق ما زال ينتظر تأكيد ربطه/)).toBeTruthy();
+    expect(screen.queryAllByRole('radio', { name: 'هو نفسه' })).toHaveLength(0); // the walk settled them
+    expect(screen.getByText(/سيُضاف ٢ شخصًا جديدًا، ويُربط ٤ بمن في الشجرة/)).toBeTruthy();
+  });
+
+  it('D-105: after the import, a person can be looked up in the file to see where he went', async () => {
+    const found = [{ ...filePeople[0], status: 'apart' }];
+    const fetch = vi.fn((url: string) => url.includes('/people?q=') ? reply(found) : route(url) ?? reply(preview({ state: 'committed', result: { persons: 6, relations: 7, pendingLinks: 1, skipped: 1, matched: 3 } })));
+    vi.stubGlobal('fetch', fetch);
+    render(<Root path="/import/11111111-1111-1111-1111-111111111111" search="" />);
+    fireEvent.change(await screen.findByRole('textbox', { name: 'ابحث عن شخص في الملف' }), { target: { value: 'فهد عبدالله' } });
+    expect(await screen.findByText(/أُضيف منفصلًا: لا يتصل بك في الملف/)).toBeTruthy();
+  });
+
   it('the import button explains itself until the anchor is chosen; «هو نفسه» is sent per person', async () => {
     const fetch = vi.fn((url: string, init?: RequestInit) => route(url) ?? (String(url).endsWith('/commit') ? reply(preview({ state: 'committed', result: { persons: 6, relations: 7, pendingLinks: 2, skipped: 1 } })) : reply(preview())));
     vi.stubGlobal('fetch', fetch);

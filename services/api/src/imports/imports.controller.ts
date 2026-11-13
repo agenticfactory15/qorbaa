@@ -30,6 +30,7 @@ export class ImportsController {
   @Get(':id/people') async people(@Req() req: Request, @Param('id') id: string, @Query('q') q: string) { return this.imports.people(await this.acc(req), id, q); }
   @Get(':id') async get(@Req() req: Request, @Param('id') id: string) { return this.imports.view(await this.acc(req), id); }
   @Post(':id/encoding') @HttpCode(200) async encoding(@Req() req: Request, @Param('id') id: string, @Body() b: { ok?: unknown }) { return this.imports.confirmEncoding(await this.acc(req), id, b?.ok); }
+  @Post(':id/plan') @HttpCode(200) async plan(@Req() req: Request, @Param('id') id: string, @Body() b: Record<string, unknown>) { return this.imports.plan(await this.acc(req), id, b ?? {}); }
   @Post(':id/commit') @HttpCode(200) async commit(@Req() req: Request, @Param('id') id: string, @Body() b: Record<string, unknown>) { return this.imports.commit(await this.acc(req), id, b ?? {}); }
   @Post(':id/rollback') @HttpCode(200) async rollback(@Req() req: Request, @Param('id') id: string, @Body() b: { confirm?: unknown }) { return this.imports.rollback(await this.acc(req), id, b?.confirm); }
   @Delete(':id') async discard(@Req() req: Request, @Param('id') id: string) { return this.imports.discard(await this.acc(req), id); }

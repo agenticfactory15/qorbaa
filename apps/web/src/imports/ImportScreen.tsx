@@ -5,8 +5,8 @@ import { ApiError } from '../auth/api';
 import { searchTree, type SearchHit } from '../tree/api';
 import { pendingClaims, voteClaim, type ClaimAsk } from '../join/api';
 import {
-  answerPending, commitImport, confirmEncoding, discardImport, getImport, getPending, importErrorText, listImports, rollbackImport, searchFilePeople, uploadGedcom, type FilePerson,
-  type Pending, type Preview,
+  answerPending, commitImport, confirmEncoding, discardImport, getImport, getPending, importErrorText, listImports, planImport, rollbackImport, searchFilePeople, uploadGedcom, type FilePerson,
+  type Pending, type Plan, type Preview,
 } from './api';
 
 // GEDCOM import journey (UX-SPEC §8.4, FR-093, GEDCOM-IMPORT.md §3). Nothing is added before the member confirms;
@@ -21,6 +21,49 @@ function Title({ children }: { children: ReactNode }) {
   const h = useRef<HTMLHeadingElement>(null);
   useEffect(() => { h.current?.focus(); }, [children]);
   return <h1 ref={h} tabIndex={-1} className="title">{children}</h1>;
+}
+
+const STATUS_LABEL: Record<NonNullable<FilePerson['status']>, string> = {
+  added: 'أُضيف إلى الشجرة',
+  linked: 'كان في الشجرة من قبل، فرُبط به ولم يُكرَّر',
+  pending: 'ينتظر تأكيد الربط بالشجرة',
+  apart: 'أُضيف منفصلًا: لا يتصل بك في الملف، فلا يظهر في الشجرة',
+  skipped: 'لم يُستورد: جنسه غير محدد في الملف',
+};
+
+/** A count with the names behind it, folded (D-105). */
+function NamesList({ n, label, people, hint }: { n: number; label: string; people: { xref: string; nasab: string }[]; hint?: string }) {
+  if (n === 0) return null;
+  return (
+    <details className="card">
+      <summary><span><b>{num(n)}</b> {label}</span></summary>
+      {hint && <p className="hint">{hint}</p>}
+      <ul className="issue-list">{people.slice(0, 300).map(x => <li key={x.xref}>{x.nasab}</li>)}</ul>
+      {people.length > 300 && <p className="hint">وغيرهم {num(people.length - 300)}.</p>}
+    </details>
+  );
+}
+
+/** «هل فلان في الملف؟ وأين ذهب؟» (owner's report, D-105): his names in order, searched in the whole file. */
+function FindInFile({ id }: { id: string }) {
+  const [q, setQ] = useState('');
+  const [list, setList] = useState<FilePerson[] | null>(null);
+  useEffect(() => {
+    if (!q.trim()) { setList(null); return; }
+    const t = setTimeout(() => { searchFilePeople(id, q.trim()).then(setList, () => setList([])); }, 250);
+    return () => clearTimeout(t);
+  }, [id, q]);
+  return (
+    <div className="card flow">
+      <label className="field"><span>ابحث عن شخص في الملف</span><input value={q} onChange={e => setQ(e.target.value)} placeholder="اسمه ثم اسم أبيه ثم جده" /></label>
+      {list && list.length === 0 && <p className="hint" role="status">لا أحد في الملف بهذه الأسماء بهذا الترتيب. قد يكون غير موجود في الملف، أو مكتوبًا بطريقة أخرى.</p>}
+      {list && list.length > 0 && (
+        <ul className="issue-list">
+          {list.map(x => <li key={x.xref}><b>{x.nasab}</b>{x.status ? <><br /><span className="hint">{STATUS_LABEL[x.status]}</span></> : null}</li>)}
+        </ul>
+      )}
+    </div>
+  );
 }
 
 /** His names in order (D-094): name, father, grandfather, then the 4th, 5th… when the file has several with the same names. */
@@ -44,6 +87,7 @@ export function ImportScreen({ id: startId }: { id?: string }) {
   const [same, setSame] = useState<Record<string, string>>({});
   const [askRollback, setAskRollback] = useState<string | null>(null);
   const [me, setMe] = useState<string | null>(null);
+  const [plan, setPlan] = useState<Plan | null>(null);
 
   useEffect(() => { if (startId) getImport(startId).then(setP, e => setError(errOf(e))); }, [startId]);
   useEffect(() => { fetch('/api/tree/focus/me', { credentials: 'same-origin' }).then(r => r.ok ? r.json() : null).then(v => setMe(v?.me ?? null), () => setMe(null)); }, []);
@@ -65,6 +109,18 @@ export function ImportScreen({ id: startId }: { id?: string }) {
     const t = setTimeout(() => { searchTree(targetQ).then(setTargetHits, () => setTargetHits([])); }, 200);
     return () => clearTimeout(t);
   }, [targetQ]);
+
+  // D-105: once the anchor and its match are chosen, the server says what the import will do.
+  const planTarget = target === 'me' ? me : target.id;
+  const sameKey = JSON.stringify(same);
+  useEffect(() => {
+    if (!pid || !anchorXref || !planTarget) { setPlan(null); return; }
+    let live = true;
+    const t = setTimeout(() => {
+      planImport(pid, anchorXref, planTarget, Object.entries(same).map(([xref, personId]) => ({ xref, personId }))).then(v => { if (live) setPlan(v); }, () => { if (live) setPlan(null); });
+    }, 150);
+    return () => { live = false; clearTimeout(t); };
+  }, [pid, anchorXref, planTarget, sameKey]);
 
   async function run<T>(fn: () => Promise<T>, then: (v: T) => void) {
     if (busy) return;
@@ -167,6 +223,7 @@ export function ImportScreen({ id: startId }: { id?: string }) {
               )}
             </>
           ) : <p className="lead">عادت الشجرة كما كانت قبل الاستيراد.</p>}
+          {p.state === 'committed' && <FindInFile id={p.id} />}
           {error && !askRollback && <p className="alert" role="alert">{error}</p>}
           <a className="btn quiet" href="/tree">الشجرة</a>
         </section>
@@ -180,6 +237,9 @@ export function ImportScreen({ id: startId }: { id?: string }) {
   // Owner's rule: once he is matched, his fathers upwards and his mother are matched with him; never asked separately.
   const implied = new Set(anchorPick ? [...anchorPick.line, ...(anchorPick.mother ? [anchorPick.mother] : [])] : []);
   const ready = !!anchorXref && !!targetId && !p.blocking;
+  // The walk settles most people (D-105): only what it could not settle is asked, plus the answers already given.
+  const asked = plan ? [...plan.ask, ...p.candidates.filter(x => same[x.xref] === x.personId && !plan.ask.some(a => a.xref === x.xref && a.personId === x.personId))]
+    : p.candidates.filter(x => x.xref !== anchorXref && !implied.has(x.xref));
   return (
     <Shell busy={busy}>
       <section className="flow">
@@ -251,11 +311,27 @@ export function ImportScreen({ id: startId }: { id?: string }) {
         )}
       </section>
 
-      {p.candidates.filter(x => x.xref !== anchorXref && !implied.has(x.xref)).length > 0 && (
+      {plan && (
+        <section className="flow" aria-labelledby="plan-h">
+          <h2 id="plan-h" className="subtitle">ما سيحدث عند الاستيراد</h2>
+          {plan.earlierPending && <p className="alert" role="alert">استيرادك السابق ما زال ينتظر تأكيد ربطه بالشجرة، فمن فيه لا يُعدّون في الشجرة بعد وسيُضافون مكررين. أكّده أولًا من <a href="/confirmations">التأكيدات المنتظرة</a> ثم عُد.</p>}
+          <div className="card count-grid">
+            <p><b>{num(plan.matched)}</b> موجودون في الشجرة: يُربطون بها ولا يُكرَّرون</p>
+            <p><b>{num(plan.newPeople.length)}</b> شخصًا جديدًا يُضاف</p>
+          </div>
+          <NamesList n={plan.newPeople.length} label="جديد: اعرض الأسماء" people={plan.newPeople} />
+          <NamesList n={plan.unconnected.length} label="لا يتصلون بك في الملف" people={plan.unconnected}
+            hint="لا يصل بينهم وبينك في الملف أب أو أم أو زواج، فيُضافون منفصلين لا يظهرون في الشجرة. صحّح الرابط في برنامج الشجرة ثم استورد الملف من جديد، أو اختر «هو نفسه» لأحدهم أدناه إن كان في الشجرة." />
+          <NamesList n={plan.skipped.length} label="لن يُستوردوا (بلا اسم أو بلا جنس)" people={plan.skipped}
+            hint="حدّد جنسهم في برنامج الشجرة ثم استورد الملف من جديد. من كان زوجًا أو زوجة في أسرة أُخذ جنسه منها." />
+        </section>
+      )}
+
+      {asked.length > 0 && (
         <section className="flow" aria-labelledby="dup-h">
           <h2 id="dup-h" className="subtitle">أشخاص قد يكونون في الشجرة من قبل</h2>
-          <p className="hint">«هو نفسه» يربط الشخص المستورد بمن في الشجرة بعد تأكيد أحد الأقارب. لا يُدمج شيء تلقائيًا.</p>
-          {p.candidates.filter(x => x.xref !== anchorXref && !implied.has(x.xref)).map(x => (
+          <p className="hint">{plan ? 'لم نستطع الجزم فيهم من الأسماء والروابط.' : ''} «هو نفسه» يربطه بمن في الشجرة مع أبيه وأبنائه وزوجاته المتطابقين، بعد تأكيد صاحب الشأن أو قريبين.</p>
+          {asked.map(x => (
             <fieldset key={`${x.xref}${x.personId}`} className="choice">
               <legend>في الملف: <b>{x.fileNasab ?? x.xref}</b><br />في الشجرة: <b>{x.nasab}</b> ({x.title})</legend>
               <label className="choice-item"><input type="radio" name={`d${x.xref}${x.personId}`} checked={same[x.xref] !== x.personId} onChange={() => setSame(s => { const n = { ...s }; delete n[x.xref]; return n; })} /><span>شخص جديد</span></label>
@@ -266,7 +342,8 @@ export function ImportScreen({ id: startId }: { id?: string }) {
       )}
 
       <section className="flow">
-        <p className="note">سيُضاف {num(c.individuals)} شخصًا و{num(c.parentLinks + c.spouseLinks)} رابطًا دفعة واحدة. إن تعذّر شيء لم يُستورد شيء.</p>
+        <p className="note">{plan ? `سيُضاف ${num(plan.newPeople.length + plan.unconnected.length)} شخصًا جديدًا، ويُربط ${num(plan.matched)} بمن في الشجرة.` : `في الملف ${num(c.individuals)} شخصًا.`} يتم كله دفعة واحدة، وإن تعذّر شيء لم يُستورد شيء.</p>
+        <FindInFile id={p.id} />
         {error && <p className="alert" role="alert">{error}</p>}
         <button type="button" className="btn primary" disabled={busy || !ready} onClick={() => void run(() => commitImport(p.id, anchorXref, targetId!, Object.entries(same).map(([xref, personId]) => ({ xref, personId }))), setP)}>
           {busy ? 'جارٍ الاستيراد…' : p.blocking ? 'صحّح الملف أولًا' : ready ? 'استورد' : 'اختر من أنت في الملف أولًا'}
