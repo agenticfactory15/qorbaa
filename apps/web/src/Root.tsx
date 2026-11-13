@@ -9,6 +9,7 @@ import { PrivacyScreen } from './privacy/PrivacyScreen';
 import { JoinFlow } from './join/JoinFlow';
 import { Consents, Home, Inbox, PostPage, Publish } from './feed/Feed';
 import { CardPage, EldersPage, FamilyPageView, NotesPage, WafaPage } from './pages/Pages';
+import { CasePage, FundConsole, IhsanHomePage, ReferralsPage, RequestPage } from './ihsan/Ihsan';
 
 /**
  * Routes: /i/<token> personal invitation (UX-SPEC §8.1); /sign-in, /account, /reset/<token>, /verify-email/<token>
@@ -45,6 +46,12 @@ export function Root({ path = window.location.pathname, search = window.location
   const fam = idOf('family'); if (fam) return <FamilyPageView id={fam} />;
   if (/^\/family\/?$/.test(path)) return <FamilyPageView />;
   if (/^\/elders\/?$/.test(path)) return <EldersPage />;
+  const ihCase = /^\/ihsan\/case\/([0-9a-f-]{36})\/?$/.exec(path)?.[1];
+  if (ihCase) return <CasePage id={ihCase} />;
+  if (/^\/ihsan\/request\/?$/.test(path)) return <RequestPage />;
+  if (/^\/ihsan\/referrals\/?$/.test(path)) return <ReferralsPage />;
+  if (/^\/ihsan\/?$/.test(path)) return <IhsanHomePage />;
+  if (/^\/fund\/?$/.test(path)) return <FundConsole />;
   if (/^\/consents\/?$/.test(path)) return <Consents />;
   if (/^\/inbox\/?$/.test(path)) return <Inbox />;
   if (/^\/(feed)?\/?$/.test(path)) return <Home />;

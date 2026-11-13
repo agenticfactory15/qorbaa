@@ -8,6 +8,7 @@ import {
   addComment, answerConsent, createPost, feedErrorText, formatOccurs, getConsents, getFeed, getInbox, getPost, getReach, markInboxRead,
   QUICK_REPLIES, removePost, setLike, setSave, shareText, SUBTYPE_LABEL, type Audience, type InboxEntry, type Post, type PostDetail, type PostKind, type Subtype,
 } from './api';
+import { ihsanEnabled } from '../ihsan/api';
 
 // Home is the family news feed in MVP v3 (MVP-V3-SCOPE «Product UX impact»): الرئيسية · الشجرة · انشر.
 // Every post shown is already filtered by the server (NFR-020). Likes and saves are keyed by post id (FR-030).
@@ -31,11 +32,14 @@ function TopBar({ unread }: { unread: number }) {
   );
 }
 
-export function BottomNav({ current }: { current: 'home' | 'tree' | 'publish' }) {
+export function BottomNav({ current }: { current: 'home' | 'tree' | 'publish' | 'ihsan' }) {
+  // «الإحسان» appears only when the family's fund is enabled (MVP-V3-SCOPE «Product UX impact», D-089).
+  const [ihsan, setIhsan] = useState(false);
+  useEffect(() => { void ihsanEnabled().then(setIhsan); }, []);
   const item = (key: typeof current, href: string, label: string) => (
     <a href={href} className={key === 'publish' ? 'nav-item publish' : 'nav-item'} aria-current={current === key ? 'page' : undefined}>{label}</a>
   );
-  return <nav className="bottom-nav" aria-label="التنقل الرئيسي"><div>{item('home', '/', 'الرئيسية')}{item('tree', '/tree', 'الشجرة')}{item('publish', '/publish', 'انشر')}</div></nav>;
+  return <nav className="bottom-nav" aria-label="التنقل الرئيسي"><div>{item('home', '/', 'الرئيسية')}{item('tree', '/tree', 'الشجرة')}{item('publish', '/publish', 'انشر')}{ihsan && item('ihsan', '/ihsan', 'الإحسان')}</div></nav>;
 }
 
 function PostCard({ p, onChange, onRemoved, full = false }: { p: Post; onChange: (p: Post) => void; onRemoved: () => void; full?: boolean }) {

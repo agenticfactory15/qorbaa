@@ -32,6 +32,10 @@ export class InboxService {
       }
       case 'post_declined': return { text: 'لم يُوافَق على نشر خبرك، فلم يُنشر.', href: '/feed' };
       case 'comment': return type === 'post' ? { text: 'علّق أحد أقاربك على خبرك.', href: `/post/${id}` } : null;
+      case 'help_request': return { text: 'طلب مساعدة جديد في الصندوق ينتظر مراجعتك.', href: '/fund' };
+      case 'contribution_declared': return { text: 'أُعلن عن تحويل جديد للصندوق ينتظر المطابقة.', href: '/fund' };
+      case 'referral_consent': return { text: 'أحالك أحد أقاربك إلى صندوق العائلة، وينتظر الطلب موافقتك.', href: '/ihsan/referrals' };
+      case 'help_request_state': return { text: 'تغيّرت حالة طلبك في صندوق العائلة.', href: '/ihsan/request' };
       default: return null;
     }
   }

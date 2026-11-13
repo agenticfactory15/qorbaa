@@ -13,7 +13,9 @@ import { PolicyModule } from './policy/policy.module';
 import { JoinModule } from './join/join.module';
 import { FeedModule } from './feed/feed.module';
 import { PagesModule } from './relatives/pages.module';
+import { RolesModule } from './roles/roles.module';
+import { IhsanModule } from './ihsan/ihsan.module';
 
 // Modules (identity, verification, kinship, policy, …) are added here one by one (SOLUTION-ARCHITECTURE §4).
-@Module({ imports: [DbModule, KinshipModule, IdentityModule, InvitesModule, ProfileModule, TreeModule, ChangesModule, ImportsModule, PersonsModule, PolicyModule, JoinModule, FeedModule, PagesModule], controllers: [HealthController] })
+@Module({ imports: [DbModule, KinshipModule, IdentityModule, InvitesModule, ProfileModule, TreeModule, ChangesModule, ImportsModule, PersonsModule, PolicyModule, JoinModule, FeedModule, PagesModule, RolesModule, IhsanModule], controllers: [HealthController] })
 export class AppModule {}

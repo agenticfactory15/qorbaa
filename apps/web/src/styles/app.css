@@ -227,3 +227,9 @@ details.card summary { cursor: pointer; font-weight: 700; min-height: var(--targ
 .feed-wrap { width: 100%; }
 .lineage-card { text-align: center; }
 .lineage-text { margin: 0; font-family: var(--font-display); font-size: 22px; line-height: 1.9; color: var(--primary); }
+
+/* Ihsan and the family fund (FR-060–064) */
+.case-link { color: inherit; text-decoration: none; }
+.timeline { margin: 0; padding-inline-start: var(--space-5); font-size: 14px; color: var(--muted); display: flex; flex-direction: column; gap: var(--space-1); }
+.select { height: var(--button-height); border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--surface); color: var(--ink); font: inherit; padding: 0 var(--space-3); width: 100%; }
+.invite-row .nm small { display: block; color: var(--muted); font-size: 12px; }
