@@ -261,8 +261,42 @@ describe.skipIf(!testUrl)('choosing the anchor in a large file', () => {
     expect(await find('بدر سعد')).toEqual([]); // by position: سعد is not his father
     expect(await find('غير موجود')).toEqual([]);
     expect((await find('')).length).toBe(40);
+    // The two بدر differ at the 4th name: not possible duplicates (D-097).
+    const pv = (await ctx.http().get(`/api/imports/${id}`).set('cookie', c)).body;
+    expect(pv.inFileDuplicates.filter((d: { a: { name: string } }) => d.a.name.startsWith('بدر'))).toEqual([]);
     // Only the uploader can search his file.
     const other = await verified(ctx, 'noura');
     expect((await ctx.http().get(`/api/imports/${id}/people`).set('cookie', other)).status).toBe(404);
+  });
+});
+
+describe.skipIf(!testUrl)('possible duplicates inside the file (D-097)', () => {
+  const ctx = {} as Ctx;
+  beforeAll(async () => { Object.assign(ctx, await startApp()); });
+  afterAll(async () => { await ctx.app?.close(); });
+  beforeEach(async () => { ctx.demo = await resetDb(ctx.pool); });
+
+  it('are shown with their full lineage', async () => {
+    const c = await verified(ctx, 'fahd');
+    const line = (k: string) => ['بدر', 'محمد', 'سعد'].map((n, i) => ({ x: `@${k}${i}@`, name: n, sur: 'التجربة', sex: 'M' as const }));
+    const fams = (k: string) => [0, 1].map(i => ({ x: `@F${k}${i}@`, h: `@${k}${i + 1}@`, c: [`@${k}${i}@`] }));
+    const file = ged([...line('A'), ...line('B')], [...fams('A'), ...fams('B')]);
+    const pv = (await ctx.http().post('/api/imports?name=d.ged').set('cookie', c).set('content-type', 'application/octet-stream').send(Buffer.from(new TextEncoder().encode(file)))).body;
+    expect(pv.inFileDuplicates).toEqual([
+      { a: { xref: '@A0@', name: 'بدر بن محمد بن سعد التجربة' }, b: { xref: '@B0@', name: 'بدر بن محمد بن سعد التجربة' } },
+      { a: { xref: '@A1@', name: 'محمد بن سعد التجربة' }, b: { xref: '@B1@', name: 'محمد بن سعد التجربة' } },
+    ]);
+  });
+
+  it('«هو نفسه» against the tree needs every name to agree where both lines have one', async () => {
+    const c = await verified(ctx, 'fahd');
+    const up = async (gf: string) => (await ctx.http().post('/api/imports?name=x.ged').set('cookie', c).set('content-type', 'application/octet-stream')
+      .send(Buffer.from(new TextEncoder().encode(ged([{ x: '@I1@', name: 'نورة', sex: 'F' }, { x: '@I2@', name: 'عبدالله', sex: 'M' }, { x: '@I3@', name: gf, sex: 'M' }],
+        [{ x: '@F1@', h: '@I2@', c: ['@I1@'] }, { x: '@F2@', h: '@I3@', c: ['@I2@'] }]))))).body;
+    const differs = await up('زيد'); // tree: نورة بنت عبدالله بن إبراهيم
+    expect(differs.candidates.map((x: { xref: string }) => x.xref)).not.toContain('@I1@');
+    await ctx.http().delete(`/api/imports/${differs.id}`).set('cookie', c);
+    const agrees = await up('إبراهيم');
+    expect(agrees.candidates.map((x: { xref: string }) => x.xref)).toContain('@I1@');
   });
 });

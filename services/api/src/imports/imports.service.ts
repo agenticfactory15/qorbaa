@@ -161,8 +161,13 @@ export class ImportsService {
       const f = fileFather.get(i.xref);
       if (!f || !i.given) continue;
       for (const pid of ids.get(normalizeName(i.given)) ?? []) {
-        const ef = kin.parents(pid).find(x => kin.male(x));
-        if (ef && names.get(ef) === normalizeName(byX.get(f)!.given)) rows.push([i.xref, pid]);
+        // D-097: the father's name must agree, and so must every name above it where both lines have one.
+        let ok = true, depth = 0;
+        for (let fx: string | undefined = f, tp = kin.parents(pid).find(x => kin.male(x)); fx && byX.get(fx); fx = fileFather.get(fx), tp = tp ? kin.parents(tp).find(x => kin.male(x)) : undefined, depth++) {
+          if (!tp) { ok = depth > 0; break; } // the tree's line ends: compare no further (but the father is required)
+          if (names.get(tp) !== normalizeName(byX.get(fx)!.given)) { ok = false; break; }
+        }
+        if (ok) rows.push([i.xref, pid]);
       }
       if (rows.length > 500) break;
     }
@@ -177,6 +182,12 @@ export class ImportsService {
     const givenOf = (x: string | null | undefined) => (x && byX.get(x) ? byX.get(x)!.given : null);
     const fatherOf = new Map<string, string>();
     for (const l of s?.parentLinks ?? []) if (byX.get(l.parent)?.sex === 'm') fatherOf.set(l.child, l.parent);
+    const nasabOf = (x: string) => {
+      const c: string[] = [];
+      for (let cur: string | undefined = x; cur && byX.get(cur) && c.length < 8; cur = fatherOf.get(cur)) c.push(byX.get(cur)!.given ?? '؟');
+      const i = byX.get(x);
+      return c[0] + (c.length > 1 ? (i?.sex === 'f' ? ' بنت ' : ' بن ') + c.slice(1).join(' بن ') : '') + (i?.surname ? ` ${i.surname}` : '');
+    };
     const me = await personOfAccount(this.pool, accountId);
     const kin = me ? await this.kinship.engineFor(me.personId) : null;
     const cands = await this.pool.query<{ xref: string; person_id: string; given: string; decision: string }>(
@@ -197,7 +208,8 @@ export class ImportsService {
       counts: (s?.counts ?? b.counts_json) as Analysis['counts'], notImported: s?.notImported ?? {},
       issues: (s?.issues ?? []).slice(0, 500).map(i => ({ ...i, text: ISSUE_TEXT[i.code] ?? i.code, name: nameOf(i.xref) })),
       blocking: !!s?.blocking,
-      inFileDuplicates: (s?.duplicates ?? []).map(d => ({ a: { xref: d.a, name: nameOf(d.a)! }, b: { xref: d.b, name: nameOf(d.b)! } })),
+      // With the full lineage, so the uploader can see why they look alike (owner's report, D-097).
+      inFileDuplicates: (s?.duplicates ?? []).map(d => ({ a: { xref: d.a, name: nasabOf(d.a) }, b: { xref: d.b, name: nasabOf(d.b) } })),
       candidates,
       people: (s?.individuals ?? []).slice(0, 2000).map(i => ({ xref: i.xref, name: i.given, family: i.surname, father: givenOf(fatherOf.get(i.xref)), sex: i.sex, birthYear: i.birth?.year ?? null })),
       anchorXref: b.anchor_xref, anchorPersonId: b.anchor_person_id, result,
