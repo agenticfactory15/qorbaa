@@ -1,6 +1,6 @@
 // Client for the sign-in endpoints (services/api/src/identity, D-084, D-088). Same-origin; the session is an httpOnly cookie.
 export interface Methods { google: boolean; password: boolean; mail: boolean }
-export interface Me { signedIn: true; password: { email: string; emailVerified: boolean } | null; google: boolean }
+export interface Me { signedIn: true; password: { email: string; emailVerified: boolean } | null; google: boolean; analytics?: string | null }
 
 /** The API's error code ({ error }) and HTTP status. */
 export class ApiError extends Error {

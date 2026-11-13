@@ -1,4 +1,5 @@
 import { ConflictException, ForbiddenException, Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { track } from '../analytics/analytics';
 import type { Pool, PoolClient } from 'pg';
 import { PG, tx } from '../db/db';
 import { KinshipService } from '../kinship/kinship.service';
@@ -132,6 +133,7 @@ export class ChangesService {
       const yes = await c.query<{ n: number }>(`select count(*)::int as n from change_confirmation where change_set_id = $1 and answer = 'yes'`, [changeId]);
       if (yes.rows[0]!.n < required) return { state: 'pending' };
       await this.apply(c, changeId);
+      track(accountId, 'link_confirmed');
       return { state: 'applied' };
     });
   }

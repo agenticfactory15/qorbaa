@@ -3,7 +3,7 @@ import { ApiError } from '../auth/api';
 
 export type Audience = 'verified' | 'close' | 'mahrams_women' | 'self';
 export type SettingField = 'profile' | 'media' | 'messaging' | 'phone' | 'city';
-export interface PrivacyView { audiences: Record<SettingField, Audience>; options: Audience[]; reach: Record<Audience, number>; blocked: { personId: string; name: string }[] }
+export interface PrivacyView { audiences: Record<SettingField, Audience>; options: Audience[]; reach: Record<Audience, number>; blocked: { personId: string; name: string }[]; analyticsOptOut?: boolean }
 export interface PersonProfile { personId: string; name: string; registered: boolean; birth: { calendar: string; year: number } | null; city: string | null; phone: string | null; canBlock: boolean; blockedByMe: boolean }
 
 async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
@@ -15,6 +15,7 @@ async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
   return json as T;
 }
 export const getPrivacy = () => call<PrivacyView>('privacy');
+export const setAnalyticsOptOut = (optOut: boolean) => call<{ optOut: boolean }>('privacy/analytics', { method: 'PUT', body: JSON.stringify({ optOut }) });
 export const setPrivacy = (field: SettingField, audience: Audience) => call<PrivacyView>('privacy', { method: 'PUT', body: JSON.stringify({ field, audience }) });
 export const getPersonProfile = (id: string) => call<PersonProfile>(`persons/${id}/profile`);
 export const block = (personId: string) => call<{ blocked: boolean }>('blocks', { method: 'POST', body: JSON.stringify({ personId }) });

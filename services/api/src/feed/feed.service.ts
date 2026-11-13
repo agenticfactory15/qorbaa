@@ -1,4 +1,5 @@
 import { BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { track } from '../analytics/analytics';
 import type { Pool } from 'pg';
 import type { Kinship } from '@qurba/kinship';
 import { PG, tx } from '../db/db';
@@ -203,6 +204,7 @@ export class FeedService {
       }
       return pid;
     });
+    track(accountId, 'post_published', { kind });
     return (await this.views([(await this.row(id))!], me))[0]!;
   }
 

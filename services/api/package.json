@@ -23,6 +23,7 @@
     "@qurba/gedcom": "workspace:*",
     "@qurba/kinship": "workspace:*",
     "pg": "8.13.1",
+    "posthog-node": "4.3.2",
     "reflect-metadata": "0.2.2",
     "rxjs": "7.8.2",
     "web-push": "3.6.7"

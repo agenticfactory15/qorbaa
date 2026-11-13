@@ -1,6 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { getPersonProfile } from '../privacy/api';
-import QRCode from 'qrcode';
 import { toArabicDigits } from '@qurba/calendar';
 import { Shell } from '../auth/AuthScreens';
 import { ApiError } from '../auth/api';
@@ -110,7 +109,7 @@ export function EldersPage() {
 /** A QR code drawn as SVG (the library's black on white, the best contrast for cameras; no image request). */
 function QrCode({ value, label }: { value: string; label: string }) {
   const [svg, setSvg] = useState<string | null>(null);
-  useEffect(() => { void QRCode.toString(value, { type: 'svg', margin: 1, errorCorrectionLevel: 'M' }).then(setSvg, () => setSvg(null)); }, [value]);
+  useEffect(() => { void import('qrcode').then(m => m.default.toString(value, { type: 'svg', margin: 1, errorCorrectionLevel: 'M' })).then(setSvg, () => setSvg(null)); }, [value]);
   return svg ? <div className="qr" role="img" aria-label={label} dangerouslySetInnerHTML={{ __html: svg }} /> : null;
 }
 

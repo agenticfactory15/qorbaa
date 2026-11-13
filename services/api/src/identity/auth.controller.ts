@@ -1,4 +1,7 @@
 import { Body, Controller, Delete, Get, HttpCode, Inject, NotFoundException, Param, Post, Query, Req, Res, UnauthorizedException } from '@nestjs/common';
+import type { Pool } from 'pg';
+import { PG } from '../db/db';
+import { analyticsId } from '../analytics/analytics';
 import type { Request, Response } from 'express';
 import { GoogleService, type GoogleMode } from './google.service';
 import { PasswordsService } from './passwords.service';
@@ -15,6 +18,7 @@ export class AuthController {
     @Inject(SessionsService) private readonly sessions: SessionsService,
     @Inject(PasswordsService) private readonly passwords: PasswordsService,
     @Inject(GoogleService) private readonly google: GoogleService,
+    @Inject(PG) private readonly pool: Pool,
   ) {}
 
   /** Which methods actually work on this server, so the app shows only working controls (D-027). */
@@ -27,7 +31,9 @@ export class AuthController {
   async me(@Req() req: Request) {
     const s = await this.sessions.require(req);
     const pw = await this.passwords.view(s.accountId);
-    return { signedIn: true, password: pw, google: await this.google.isLinked(s.accountId) };
+    const o = (await this.pool.query<{ o: boolean }>('select analytics_opt_out as o from account where id = $1', [s.accountId])).rows[0]?.o ?? false;
+    // D-098: the app's analytics id is a keyed hash, never the account id.
+    return { signedIn: true, password: pw, google: await this.google.isLinked(s.accountId), analytics: o ? null : analyticsId(s.accountId) };
   }
 
   @Get('sessions')

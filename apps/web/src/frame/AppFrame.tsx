@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { toArabicDigits } from '@qurba/calendar';
 import { LogoMark } from '../Logo';
-import { getMe } from '../auth/api';
+import { getMe, type Me } from '../auth/api';
 import { getInbox } from '../feed/api';
 import { getProfile } from '../profile/api';
 import { Icon } from './Icon';
@@ -16,9 +16,11 @@ const InFrame = createContext(false);
 /** True inside the app frame: page components then skip their own logo header. */
 export const useInFrame = () => useContext(InFrame);
 
-let meCache: Promise<boolean> | null = null;
-/** Whether a session exists (asked once per page load; a sign-out reloads the page). */
-export const signedIn = () => (meCache ??= getMe().then(() => true, () => false).then(v => { hint(v); return v; }));
+let meCache: Promise<Me | null> | null = null;
+/** The session (asked once per page load; a sign-out reloads the page), or null when signed out. */
+export const session = () => (meCache ??= getMe().then(m => m, () => null).then(m => { hint(!!m); return m; }));
+/** Whether a session exists. */
+export const signedIn = () => session().then(m => !!m);
 const HINT = 'qurba.signed';
 /** The last known answer, so the frame shows at once on the next page instead of after a round trip. */
 function hint(v?: boolean): boolean {
@@ -31,12 +33,15 @@ export function AppFrame({ current, children }: { current: NavKey; children: Rea
   const [ok, setOk] = useState<boolean | null>(null);
   const [unread, setUnread] = useState(0);
   const [percent, setPercent] = useState<number | null>(null);
+  const [saved, setSaved] = useState<boolean | null>(null);
   useEffect(() => {
     // Page tests mock their own requests in order; the frame stays quiet there unless a test asks for it.
     if (import.meta.env.MODE === 'test' && !(globalThis as { __frameFetch?: boolean }).__frameFetch) return;
-    void signedIn().then(v => {
+    void session().then(me => {
+      const v = !!me;
       setOk(v);
-      if (!v) return;
+      if (!me) return;
+      setSaved(!!(me.password || me.google));
       getInbox().then(i => setUnread(i.unread), () => undefined);
       getProfile().then(p => setPercent(p.completion.percent), () => undefined);
     });
@@ -57,9 +62,10 @@ export function AppFrame({ current, children }: { current: NavKey; children: Rea
           </nav>
         </header>
         <div className="app-body">
-          {ok && <InstallNudge />}
-          {/* D-092 and owner's review: keep reminding (home and tree) until a sign-in is saved, with the benefit. */}
-          {ok && (current === 'home' || current === 'tree') && <div className="nudge-wrap"><SaveSignInNudge /></div>}
+          {/* One reminder at a time, on the home page only (D-092, owner's review): first «احفظ دخولك», then, once the
+              sign-in is saved, «احفظ قُربى على شاشتك». */}
+          {ok && current === 'home' && saved === false && <div className="nudge-wrap"><SaveSignInNudge /></div>}
+          {ok && current === 'home' && saved === true && <InstallNudge />}
           {children}
         </div>
         <BottomNav current={current} />

@@ -1,4 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
+import { track } from '../analytics/analytics';
 import type { Pool, PoolClient } from 'pg';
 import { sameName } from '@qurba/arabic';
 import { PG, tx } from '../db/db';
@@ -162,6 +163,7 @@ export class InvitesService {
         const sessionToken = newToken();
         await c.query('insert into session (account_id, token_hash, device_label) values ($1, $2, $3)', [accountId, hashToken(sessionToken), deviceLabel]);
         i.used_at = new Date();
+        track(accountId, 'account_reopened');
         return { verified: true, sessionToken, view: await this.view(c, i) };
       }
       const acc = await c.query<{ id: string }>('insert into account default values returning id');
@@ -181,6 +183,7 @@ export class InvitesService {
       const sessionToken = newToken();
       await c.query('insert into session (account_id, token_hash, device_label) values ($1, $2, $3)', [accountId, hashToken(sessionToken), deviceLabel]);
       i.used_at = new Date();
+      track(accountId, 'member_joined', { via: 'invite' });
       return { verified: true, sessionToken, view: await this.view(c, i) };
     });
   }

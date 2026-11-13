@@ -1,4 +1,5 @@
 import { BadRequestException, ConflictException, HttpException, HttpStatus, Inject, Injectable } from '@nestjs/common';
+import { track } from '../analytics/analytics';
 import type { Pool } from 'pg';
 import { PG } from '../db/db';
 import { appOrigin } from '../identity/mail';
@@ -79,6 +80,7 @@ export class InviteSendService {
       const kin = me ? await this.kinship.engineFor(me.personId) : null;
       out.push({ personId: id, name: p.given, link, text: inviteText(p.given, myName, link, kin && me ? relationWord(kin, me.personId, id) : null) });
     }
+    track(accountId, 'invites_prepared', { count: out.length });
     return out;
   }
 

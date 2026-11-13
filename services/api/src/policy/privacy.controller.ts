@@ -1,4 +1,5 @@
 import { BadRequestException, Body, Controller, Delete, Get, HttpCode, Inject, NotFoundException, Param, Post, Put, Req } from '@nestjs/common';
+import { setOptOut } from '../analytics/analytics';
 import type { Request } from 'express';
 import type { Pool } from 'pg';
 import { PG, tx } from '../db/db';
@@ -41,7 +42,18 @@ export class PrivacyController {
       options: AUDIENCES.filter(a => a !== 'mahrams_women' || me.gender === 'f'),
       reach: await this.policy.reach(me.personId),
       blocked: blocked.rows.map(b => ({ personId: b.person_id, name: b.given })),
+      analyticsOptOut: (await this.pool.query<{ o: boolean }>('select analytics_opt_out as o from account where id = $1', [me.accountId])).rows[0]?.o ?? false,
     };
+  }
+
+  /** D-098: usage statistics without identity; each member may switch them off. */
+  @Put('privacy/analytics')
+  async analytics(@Req() req: Request, @Body() b: { optOut?: unknown }) {
+    const s = await this.sessions.require(req);
+    if (typeof b?.optOut !== 'boolean') throw new BadRequestException({ error: 'invalid' });
+    await this.pool.query('update account set analytics_opt_out = $2 where id = $1', [s.accountId, b.optOut]);
+    setOptOut(s.accountId, b.optOut);
+    return { optOut: b.optOut };
   }
 
   @Put('privacy')

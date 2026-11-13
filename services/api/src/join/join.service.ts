@@ -1,4 +1,5 @@
 import { BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { track } from '../analytics/analytics';
 import type { Pool, PoolClient } from 'pg';
 import { normalizeName, sameName } from '@qurba/arabic';
 import { PG, tx } from '../db/db';
@@ -197,6 +198,7 @@ export class JoinService {
       }
       currentAccount = accountId;
     });
+    track(currentAccount, 'claim_started');
     return { status: await this.status(currentAccount!), sessionToken };
   }
 
@@ -232,6 +234,7 @@ export class JoinService {
         if (child) await addRelation(c, 'PARENT_OF', p.recordId, child.recordId, 'confirmed', accountId, cs);
         child = p;
       }
+      track(accountId, 'tree_started', { names: chain.length });
     });
     return { sessionToken };
   }
@@ -287,6 +290,7 @@ export class JoinService {
       await c.query(`insert into inbox_item (account_id, kind, object_ref, dedupe_key) values ($1, 'claim_verified', $2, $3) on conflict do nothing`,
         [v.subject_account_id, `case:${caseId}`, `verified:${caseId}`]);
       await changeSet(c, null, 'claim.verified', { case: caseId, person: v.target_person_id });
+      track(v.subject_account_id, 'member_joined', { via: 'claim' });
       return { state: 'verified' };
     });
   }

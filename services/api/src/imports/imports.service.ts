@@ -1,4 +1,5 @@
 import { BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { track } from '../analytics/analytics';
 import { createHash } from 'node:crypto';
 import type { Pool, PoolClient } from 'pg';
 import { normalizeName, sameName } from '@qurba/arabic';
@@ -349,6 +350,7 @@ export class ImportsService {
         `update import_batch set state = 'committed', committed_at = now(), change_set_id = $2, anchor_xref = $3, anchor_person_id = $4,
                 counts_json = $5, purge_after = now() + make_interval(days => $6) where id = $1`,
         [id, cs, anchorXref, anchorPerson, JSON.stringify(counts), PURGE_DAYS]);
+      track(accountId, 'import_committed', { persons: w.persons, matched: implied.length });
     });
     return this.view(accountId, id);
   }
