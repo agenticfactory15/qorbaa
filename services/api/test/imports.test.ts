@@ -198,3 +198,38 @@ describe.skipIf(!testUrl)('import groups stay inside one family (security review
     expect(groups.rows.map(r => r.n).sort()).toEqual([1, 2]); // two separate groups: the outsider's (he and his father) and the imported wife's
   });
 });
+
+// «من أنت في هذا الملف؟»: two people with the same three-part name are told apart by the lineage, and the whole file is
+// searched, not only its first people (owner's report 2026-11-13).
+describe.skipIf(!testUrl)('choosing the anchor in a large file', () => {
+  const ctx = {} as Ctx;
+  beforeAll(async () => { Object.assign(ctx, await startApp()); });
+  afterAll(async () => { await ctx.app?.close(); });
+  beforeEach(async () => { ctx.demo = await resetDb(ctx.pool); });
+
+  it('shows the lineage up to the fifth father and flags people who share a three-part name', async () => {
+    const c = await verified(ctx, 'fahd');
+    // 2,500 filler people first, then two lines: بدر بن محمد بن عبدالله بن سعد / … بن ناصر.
+    const ps = Array.from({ length: 2500 }, (_, i) => ({ x: `@P${i}@`, name: `شخص${'ا'.repeat(i % 7)}`, sex: 'M' as const }));
+    const line = (k: string, top: string) => [
+      { x: `@${k}4@`, name: top, sex: 'M' as const }, { x: `@${k}3@`, name: 'عبدالله', sex: 'M' as const },
+      { x: `@${k}2@`, name: 'محمد', sex: 'M' as const }, { x: `@${k}1@`, name: 'بدر', sur: 'الاختبار', sex: 'M' as const, birt: k === 'A' ? '1980' : '1995' },
+    ];
+    const fams = (k: string) => [{ x: `@F${k}3@`, h: `@${k}4@`, c: [`@${k}3@`] }, { x: `@F${k}2@`, h: `@${k}3@`, c: [`@${k}2@`] }, { x: `@F${k}1@`, h: `@${k}2@`, c: [`@${k}1@`] }];
+    const file = ged([...ps, ...line('A', 'سعد'), ...line('B', 'ناصر')], [...fams('A'), ...fams('B')]);
+    const id = (await ctx.http().post('/api/imports?name=big.ged').set('cookie', c).set('content-type', 'application/octet-stream').send(Buffer.from(new TextEncoder().encode(file)))).body.id;
+    const find = async (q: string) => (await ctx.http().get(`/api/imports/${id}/people`).query({ q }).set('cookie', c)).body;
+    const both = await find('بدر');
+    expect(both.map((x: { nasab: string; birthYear: number; sameName: number }) => [x.nasab, x.birthYear, x.sameName])).toEqual([
+      ['بدر بن محمد بن عبدالله بن سعد الاختبار', 1980, 1],
+      ['بدر بن محمد بن عبدالله بن ناصر الاختبار', 1995, 1],
+    ]);
+    expect((await find('بدر بن محمد عبدالله ناصر')).map((x: { xref: string }) => x.xref)).toEqual(['@B1@']);
+    expect((await find('بدر سعد')).map((x: { xref: string }) => x.xref)).toEqual(['@A1@']);
+    expect(await find('غير موجود')).toEqual([]);
+    expect((await find('')).length).toBe(40);
+    // Only the uploader can search his file.
+    const other = await verified(ctx, 'noura');
+    expect((await ctx.http().get(`/api/imports/${id}/people`).set('cookie', other)).status).toBe(404);
+  });
+});

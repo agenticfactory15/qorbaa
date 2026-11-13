@@ -13,7 +13,11 @@ const preview = (over = {}) => ({
   anchorXref: null, anchorPersonId: null, result: null, ...over,
 });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
-const route = (url: string) => url.includes('/api/tree/focus/me') ? reply({ me: 'fahd' }) : null;
+const filePeople = [
+  { xref: '@I1@', nasab: 'فهد بن عبدالله بن سعد الاصطناعي', sex: 'm', birthYear: 1990, deceased: false, sameName: 1 },
+  { xref: '@I9@', nasab: 'فهد بن عبدالله بن سعد بن ناصر الاصطناعي', sex: 'm', birthYear: 2001, deceased: false, sameName: 1 },
+];
+const route = (url: string) => url.includes('/api/tree/focus/me') ? reply({ me: 'fahd' }) : url.includes('/people?q=') ? reply(filePeople) : url === '/api/imports' ? reply([{ id: '22222222-2222-2222-2222-222222222222', state: 'committed', fileName: 'old.ged', individuals: 12 }]) : null;
 
 describe('GEDCOM import journey', () => {
   it('says what is and is not imported before upload, then previews counts, skipped data and problems', async () => {
@@ -21,10 +25,12 @@ describe('GEDCOM import journey', () => {
     vi.stubGlobal('fetch', fetch);
     render(<Root path="/import" search="" />);
     expect(screen.getByText(/الهواتف والعناوين والبريد والملاحظات والصور/)).toBeTruthy();
+    // Earlier imports are listed, so a wrong one can be found and undone.
+    expect((await screen.findByRole('link', { name: /old\.ged/ })).getAttribute('href')).toBe('/import/22222222-2222-2222-2222-222222222222');
     const input = document.querySelector('input[type=file]') as HTMLInputElement;
     await act(async () => { fireEvent.change(input, { target: { files: [new File(['0 HEAD'], 'family.ged')] } }); });
     expect(await screen.findByRole('heading', { name: 'ما في الملف' })).toBeTruthy();
-    const up = fetch.mock.calls.find(c => String(c[0]).startsWith('imports') || String(c[0]).startsWith('/api/imports'))!;
+    const up = fetch.mock.calls.find(c => String(c[0]).startsWith('/api/imports?name='))!;
     expect(up[0]).toBe('/api/imports?name=family.ged');
     expect(((up as unknown[])[1] as { headers: Record<string, string> }).headers['content-type']).toBe('application/octet-stream');
     expect(screen.getByText(/أرقام هواتف \(٢\)، ملاحظات \(١\)/)).toBeTruthy();
@@ -38,7 +44,10 @@ describe('GEDCOM import journey', () => {
     render(<Root path="/import/11111111-1111-1111-1111-111111111111" search="" />);
     const go = await screen.findByRole('button', { name: 'اختر من أنت في الملف أولًا' });
     expect((go as HTMLButtonElement).disabled).toBe(true);
-    fireEvent.click(screen.getByRole('radio', { name: /^فهد بن عبدالله/ }));
+    // Owner's report: two people with the same three-part name are shown with their lineage and a warning.
+    fireEvent.click(await screen.findByRole('radio', { name: /^فهد بن عبدالله بن سعد الاصطناعي/ }));
+    expect(screen.getAllByText(/شخص آخر بالاسم الثلاثي نفسه/)).toHaveLength(2);
+    expect(screen.getByRole('status').textContent).toContain('تأكد من الجد الرابع');
     fireEvent.click(screen.getByRole('radio', { name: 'هو نفسه' }));
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'استورد' })); });
     const commit = fetch.mock.calls.find(c => String(c[0]).endsWith('/commit'))! as unknown[];

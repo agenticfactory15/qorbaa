@@ -5,7 +5,7 @@ import { ApiError } from '../auth/api';
 import { searchTree, type SearchHit } from '../tree/api';
 import { pendingClaims, voteClaim, type ClaimAsk } from '../join/api';
 import {
-  answerPending, commitImport, confirmEncoding, discardImport, getImport, getPending, importErrorText, rollbackImport, uploadGedcom,
+  answerPending, commitImport, confirmEncoding, discardImport, getImport, getPending, importErrorText, listImports, rollbackImport, searchFilePeople, uploadGedcom, type FilePerson,
   type Pending, type Preview,
 } from './api';
 
@@ -22,12 +22,18 @@ function Title({ children }: { children: ReactNode }) {
   return <h1 ref={h} tabIndex={-1} className="title">{children}</h1>;
 }
 
+const STATE_LABEL: Record<string, string> = { preview: 'بانتظار موافقتك', committed: 'مستورد', rolled_back: 'تراجعت عنه', failed: 'لم يكتمل' };
+
 export function ImportScreen({ id: startId }: { id?: string }) {
   const [p, setP] = useState<Preview | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [anchorXref, setAnchorXref] = useState('');
   const [anchorFilter, setAnchorFilter] = useState('');
+  const [filePeople, setFilePeople] = useState<FilePerson[]>([]);
+  const [anchorPick, setAnchorPick] = useState<FilePerson | null>(null);
+  const [past, setPast] = useState<Awaited<ReturnType<typeof listImports>>>([]);
+  useEffect(() => { if (!startId) listImports().then(setPast, () => setPast([])); }, [startId]);
   const [target, setTarget] = useState<'me' | SearchHit>('me');
   const [targetQ, setTargetQ] = useState('');
   const [targetHits, setTargetHits] = useState<SearchHit[]>([]);
@@ -37,6 +43,14 @@ export function ImportScreen({ id: startId }: { id?: string }) {
 
   useEffect(() => { if (startId) getImport(startId).then(setP, e => setError(errOf(e))); }, [startId]);
   useEffect(() => { fetch('/api/tree/focus/me', { credentials: 'same-origin' }).then(r => r.ok ? r.json() : null).then(v => setMe(v?.me ?? null), () => setMe(null)); }, []);
+  // The whole file is searched on the server, with each person's lineage (owner's report: two people with the same
+  // three-part name could not be told apart).
+  const pid = p?.state === 'preview' ? p.id : null;
+  useEffect(() => {
+    if (!pid) return;
+    const t = setTimeout(() => { searchFilePeople(pid, anchorFilter.trim()).then(setFilePeople, () => setFilePeople([])); }, 200);
+    return () => clearTimeout(t);
+  }, [pid, anchorFilter]);
   useEffect(() => {
     if (!targetQ.trim()) { setTargetHits([]); return; }
     const t = setTimeout(() => { searchTree(targetQ).then(setTargetHits, () => setTargetHits([])); }, 200);
@@ -72,6 +86,17 @@ export function ImportScreen({ id: startId }: { id?: string }) {
             }} />
           </label>
           {error && <p className="alert" role="alert">{error}</p>}
+          {past.length > 0 && (
+            <div className="card flow">
+              <p className="subtitle">استيراداتك السابقة</p>
+              <p className="hint">افتح استيرادًا لترى ما أُضيف به، أو لتتراجع عنه كله إن ربطك بالشخص الخطأ.</p>
+              <ul className="kids">
+                {past.map(x => (
+                  <li key={x.id}><a href={`/import/${x.id}`}><span className="nm">{x.fileName ?? 'ملف GEDCOM'}<small>{STATE_LABEL[x.state] ?? x.state} · {num(x.individuals)} شخصًا</small></span></a></li>
+                ))}
+              </ul>
+            </div>
+          )}
         </section>
       </Shell>
     );
@@ -139,7 +164,6 @@ export function ImportScreen({ id: startId }: { id?: string }) {
   }
 
   // Steps 3–5: preview, anchor, duplicates, confirm.
-  const peopleShown = p.people.filter(x => !anchorFilter.trim() || x.name.includes(anchorFilter.trim())).slice(0, 40);
   const notImported = Object.entries(p.notImported);
   const targetId = target === 'me' ? me : target.id;
   const ready = !!anchorXref && !!targetId && !p.blocking;
@@ -173,16 +197,26 @@ export function ImportScreen({ id: startId }: { id?: string }) {
       <section className="flow" aria-labelledby="anchor-h">
         <h2 id="anchor-h" className="subtitle">من أنت في هذا الملف؟</h2>
         <p className="hint">اختر الشخص الذي يربط الملف بشجرتنا، غالبًا أنت أو أبوك.</p>
-        <label className="field"><span>ابحث في أسماء الملف</span><input value={anchorFilter} onChange={e => setAnchorFilter(e.target.value)} /></label>
+        <label className="field"><span>ابحث باسمك واسم أبيك وجدك، مثل: بدر محمد عبدالله</span><input value={anchorFilter} onChange={e => setAnchorFilter(e.target.value)} /></label>
         <fieldset className="choice">
           <legend className="sr">الشخص في الملف</legend>
-          {peopleShown.map(x => (
+          {filePeople.map(x => (
             <label key={x.xref} className="choice-item">
-              <input type="radio" name="anchor" checked={anchorXref === x.xref} onChange={() => setAnchorXref(x.xref)} />
-              <span>{x.name}{x.father ? ` ${x.sex === 'f' ? 'بنت' : 'بن'} ${x.father}` : ''}{x.family ? ` ${x.family}` : ''}{x.birthYear ? <span className="hint"> · {num(x.birthYear)}</span> : null}</span>
+              <input type="radio" name="anchor" checked={anchorXref === x.xref} onChange={() => { setAnchorXref(x.xref); setAnchorPick(x); }} />
+              <span>
+                {x.nasab}{x.birthYear ? <span className="hint"> · {num(x.birthYear)}</span> : null}{x.deceased ? <span className="hint"> · متوفى</span> : null}
+                {x.sameName > 0 && <span className="hint warn-text"> · في الملف {x.sameName === 1 ? 'شخص آخر' : `${num(x.sameName)} أشخاص آخرون`} بالاسم الثلاثي نفسه</span>}
+              </span>
             </label>
           ))}
+          {filePeople.length === 0 && anchorFilter.trim() && <p className="hint">لا أحد في الملف بهذه الأسماء.</p>}
         </fieldset>
+        {anchorPick && (
+          <p className={anchorPick.sameName > 0 ? 'alert' : 'note'} role="status">
+            اخترت: <b>{anchorPick.nasab}</b>{anchorPick.birthYear ? ` (${num(anchorPick.birthYear)})` : ''}.
+            {anchorPick.sameName > 0 ? ' انتبه: في الملف من يشاركه الاسم والأب والجد. تأكد من الجد الرابع وسنة الميلاد قبل المتابعة.' : ''}
+          </p>
+        )}
         <fieldset className="choice">
           <legend>ومن يقابله في شجرتنا؟</legend>
           <label className="choice-item"><input type="radio" name="target" checked={target === 'me'} onChange={() => setTarget('me')} /><span>أنا</span></label>

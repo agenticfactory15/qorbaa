@@ -56,6 +56,7 @@ body { direction: rtl; }
 .field input { height: var(--button-height); border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--surface); color: var(--ink); font: inherit; font-weight: 400; font-size: 18px; padding: 0 var(--space-4); }
 .field input[aria-invalid="true"] { border-color: var(--danger); }
 .alert { margin: 0; color: var(--danger); font-size: 14px; line-height: 22px; }
+.warn-text { color: var(--danger); }
 .btn { display: flex; align-items: center; justify-content: center; min-height: var(--button-height); border-radius: var(--radius-md); border: 1px solid transparent; font: inherit; font-size: 17px; font-weight: 700; text-decoration: none; cursor: pointer; padding: 0 var(--space-4); }
 .btn.primary { background: var(--primary); color: var(--on-primary); }
 .btn.quiet { background: transparent; color: var(--primary); border-color: var(--primary-line); }

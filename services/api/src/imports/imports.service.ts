@@ -20,6 +20,8 @@ export { PURGE_DAYS } from './write';
 import { PURGE_DAYS } from './write';
 export const IMPORTS_PER_DAY = { bucket: 'import:account', max: 3, windowMinutes: 24 * 60 };
 type Staging = Analysis & { encoding: string; needsConfirmation: boolean; sample: string[] };
+/** A person in the file, for choosing the anchor. */
+export interface FilePerson { xref: string; nasab: string; sex: 'm' | 'f' | null; birthYear: number | null; deceased: boolean; sameName: number }
 export interface Candidate { xref: string; personId: string; name: string; nasab: string; title: string | null }
 export interface PreviewView {
   id: string;
@@ -168,6 +170,46 @@ export class ImportsService {
       people: (s?.individuals ?? []).slice(0, 2000).map(i => ({ xref: i.xref, name: i.given, family: i.surname, father: givenOf(fatherOf.get(i.xref)), sex: i.sex, birthYear: i.birth?.year ?? null })),
       anchorXref: b.anchor_xref, anchorPersonId: b.anchor_person_id, result,
     };
+  }
+
+  /**
+   * «من أنت في هذا الملف؟»: searches the WHOLE file (not only the first people) by any name in the lineage. Each person
+   * comes with his lineage up to the fifth father and how many others in the file share his three-part name, so two
+   * people with the same name, father and grandfather are told apart before one is chosen as the anchor.
+   */
+  async people(accountId: string, id: string, q: unknown): Promise<FilePerson[]> {
+    const b = await this.batch(accountId, id);
+    const s = b.staging;
+    if (!s) return [];
+    const byX = new Map(s.individuals.map(i => [i.xref, i]));
+    const fatherOf = new Map<string, string>();
+    for (const l of s.parentLinks) if (byX.get(l.parent)?.sex === 'm') fatherOf.set(l.child, l.parent);
+    const chain = (x: string) => {
+      const out: string[] = [];
+      for (let cur: string | undefined = x, n = 0; cur && byX.get(cur) && n < 6; cur = fatherOf.get(cur), n++) out.push(byX.get(cur)!.given ?? '؟');
+      return out;
+    };
+    const key3 = (x: string) => chain(x).slice(0, 3).map(n => normalizeName(n)).join('|');
+    const count3 = new Map<string, number>();
+    for (const i of s.individuals) if (i.given) { const k = key3(i.xref); count3.set(k, (count3.get(k) ?? 0) + 1); }
+    const words = (typeof q === 'string' ? q : '').split(/\s+/).map(w => normalizeName(w)).filter(w => w && w !== normalizeName('بن') && w !== normalizeName('بنت'));
+    const out: FilePerson[] = [];
+    for (const i of s.individuals) {
+      if (!i.given) continue;
+      const c = chain(i.xref);
+      if (words.length) {
+        const names = c.map(n => normalizeName(n));
+        // Words in order along the lineage: «بدر محمد» finds بدر بن محمد; a single word may be any name in it.
+        let k = 0;
+        for (const n of names) if (k < words.length && n.startsWith(words[k]!)) k++;
+        if (k < words.length) continue;
+      }
+      const bin = i.sex === 'f' ? ' بنت ' : ' بن ';
+      out.push({ xref: i.xref, nasab: c[0] + (c.length > 1 ? bin + c.slice(1).join(' بن ') : '') + (i.surname ? ` ${i.surname}` : ''),
+        sex: i.sex, birthYear: i.birth?.year ?? null, deceased: !!i.deceased, sameName: (count3.get(key3(i.xref)) ?? 1) - 1 });
+      if (out.length >= 40) break;
+    }
+    return out;
   }
 
   async confirmEncoding(accountId: string, id: string, ok: unknown): Promise<PreviewView> {
