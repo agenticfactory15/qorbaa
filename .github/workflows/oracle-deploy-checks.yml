@@ -27,7 +27,7 @@ jobs:
         shell: bash
         run: |
           python3 - <<'CHECK'
-          import ast, importlib.util
+          import ast, importlib.util, re, textwrap
           from pathlib import Path
           root=Path('ops/oracle')
           for path in root.rglob('*.py'):
@@ -39,8 +39,8 @@ jobs:
           assert 'runs-on: ubuntu-24.04' in workflow
           assert 'StrictHostKeyChecking=yes' in workflow
           assert 'permissions: {}' in workflow
-          embedded=workflow.split("python3 - <<'PY'\n",1)[1].rsplit('\nPY',1)[0]
-          ast.parse(embedded)
+          embedded=re.search(r"(?ms)^[ \\t]*python3 - <<'PY'\n(.*?)^[ \\t]*PY[ \\t]*$",workflow).group(1)
+          ast.parse(textwrap.dedent(embedded))
           runtime=root/'runtime'
           spec=importlib.util.spec_from_file_location('release',runtime/'mvp-upgrade.py')
           release=importlib.util.module_from_spec(spec)
