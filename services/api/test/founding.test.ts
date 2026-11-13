@@ -60,7 +60,8 @@ describe.skipIf(!testUrl)('founding import', () => {
     expect(r.state).toBe('committed');
     const id = r.batchId!;
     const recs = (await ctx.pool.query(`select pr.legacy_id, p.component_id, p.life_status, p.account_id from person_record pr join person p on p.id = pr.person_id where pr.import_batch_id = $1 order by pr.legacy_id`, [id])).rows;
-    expect(recs.map(x => x.legacy_id)).toEqual(['@I10@', '@I1@', '@I2@', '@I3@', '@I4@', '@I5@', '@I6@', '@I7@', '@I9@']);
+    // Sorted here, not by the database: the order of '@I10@' and '@I1@' depends on the collation (C locally, en_US in CI).
+    expect(recs.map(x => x.legacy_id).sort()).toEqual(['@I10@', '@I1@', '@I2@', '@I3@', '@I4@', '@I5@', '@I6@', '@I7@', '@I9@'].sort());
     expect(recs.every(x => x.account_id === null)).toBe(true);
     expect(recs.find(x => x.legacy_id === '@I1@')!.life_status).toBe('deceased');
     // Its own trees, unconnected to the demo family: no identity link, nothing pending.
