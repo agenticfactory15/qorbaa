@@ -12,6 +12,9 @@
     "typecheck": "tsc --noEmit -p ."
   },
   "dependencies": {
+    "@fontsource/amiri": "5.2.6",
+    "@fontsource/ibm-plex-sans-arabic": "5.2.6",
+    "@fontsource/reem-kufi": "5.2.6",
     "@qurba/arabic": "workspace:*",
     "@qurba/calendar": "workspace:*",
     "@qurba/tokens": "workspace:*",

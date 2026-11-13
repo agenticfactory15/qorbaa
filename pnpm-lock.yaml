@@ -20,6 +20,15 @@ importers:
 
   apps/web:
     dependencies:
+      '@fontsource/amiri':
+        specifier: 5.2.6
+        version: 5.2.6
+      '@fontsource/ibm-plex-sans-arabic':
+        specifier: 5.2.6
+        version: 5.2.6
+      '@fontsource/reem-kufi':
+        specifier: 5.2.6
+        version: 5.2.6
       '@qurba/arabic':
         specifier: workspace:*
         version: link:../../packages/arabic
@@ -123,6 +132,9 @@ importers:
       '@types/web-push':
         specifier: 3.6.4
         version: 3.6.4
+      express:
+        specifier: 5.1.0
+        version: 5.1.0
       supertest:
         specifier: 7.1.1
         version: 7.1.1
@@ -439,8 +451,17 @@ packages:
     cpu: [x64]
     os: [win32]
 
+  '@fontsource/amiri@5.2.6':
+    resolution: {integrity: sha512-mNc6cwx+WBRfsGZCWm7Hq9vw8H2v4F85lg0xLZnoby0gvQ4fGgYOnBvJkQRoojNFrnAnGk5IlhPRlevdWPny9w==}
+
   '@fontsource/ibm-plex-sans-arabic@5.1.0':
     resolution: {integrity: sha512-a9KNTk1Q9HJwK8TXDA3lru8DgD7RPmRJy7y0SDqYfgqf/jjId4ZWtpZP3iPMeB3tkrScwijmNdfGvE4xEmJfUg==}
+
+  '@fontsource/ibm-plex-sans-arabic@5.2.6':
+    resolution: {integrity: sha512-bC8hGRCdPIs60kMRLGDPkoGT7G5oeOYaxqMo8pFi64JV8WO1B60TJtOdhTC4LqLQWwyLda872wbmq0sNm0C6ow==}
+
+  '@fontsource/reem-kufi@5.2.6':
+    resolution: {integrity: sha512-5k7DVQ1119NOqwRCVrFUWhvFC/CjjCSG2U4p7jdF1Rxkjv3KnojtjXOexPBxjXsKcXJDe89VWgsDmgDMd4Qc9Q==}
 
   '@jridgewell/gen-mapping@0.3.13':
     resolution: {integrity: sha512-2kkt/7niJ6MgEPxF0bYdQ6etZaA+fQvDcLKckhy1yIQOzaoKjBBjSj63/aLVjYE3qhRt5dvM+uUyfCg6UKCBbA==}
@@ -2138,7 +2159,13 @@ snapshots:
   '@esbuild/win32-x64@0.25.12':
     optional: true
 
+  '@fontsource/amiri@5.2.6': {}
+
   '@fontsource/ibm-plex-sans-arabic@5.1.0': {}
+
+  '@fontsource/ibm-plex-sans-arabic@5.2.6': {}
+
+  '@fontsource/reem-kufi@5.2.6': {}
 
   '@jridgewell/gen-mapping@0.3.13':
     dependencies:

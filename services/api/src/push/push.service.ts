@@ -82,6 +82,16 @@ export class PushService implements OnModuleInit, OnModuleDestroy {
 
   /** One pass of the worker. Returns what it did, for tests and logs. */
   async drain(now = new Date()): Promise<{ sent: number; skipped: number; held: number }> {
+    // Safe with several API instances: one worker at a time holds an advisory lock on its own connection, so no push is
+    // sent twice. The lock is taken and released on the same connection (a pooled lock could leak).
+    const c = await this.pool.connect();
+    try {
+      if (!(await c.query<{ ok: boolean }>(`select pg_try_advisory_lock(72647) as ok`)).rows[0]!.ok) return { sent: 0, skipped: 0, held: 0 };
+      try { return await this.drainLocked(now); } finally { await c.query('select pg_advisory_unlock(72647)'); }
+    } finally { c.release(); }
+  }
+
+  private async drainLocked(now: Date): Promise<{ sent: number; skipped: number; held: number }> {
     const q = await this.pool.query<{ id: string; account_id: string; kind: string; tz: string }>(
       `select o.id, o.account_id, o.kind, a.tz from push_outbox o join account a on a.id = o.account_id where o.state = 'queued' order by o.id limit 500`);
     let sent = 0, skipped = 0, held = 0;
