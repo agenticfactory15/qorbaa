@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Updated | 2026-11-12, sign-in after verification (branch `ccr-6c715840-i5ltb0`) |
+| Updated | 2026-11-13: MVP v3 features built on branch `ccr-6c715840-i5ltb0` (not merged to `main` yet; no PR opened) |
 | Owner | The product owner (Arabic speaker). **Reply to him in Arabic** unless he writes in English. He is not a programmer: explain choices in plain words, ask one question at a time, never ask for passwords. |
 | Rules | `AGENTS.md` (binding), `CLAUDE.md`. Decisions: `docs/product/DECISIONS.md` (highest authority). Scope: `docs/product/MVP-V3-SCOPE.md` + `SPEC.md` §11. |
 
@@ -34,11 +34,21 @@ A new session has **no memory of earlier conversations**. Everything that matter
 | Profile completion (steps 4–5) | Built: birth year (هـ/م), city and phone with audiences (mahrams_women offered to women only), mother, maternal uncle if she is deceased, spouse, milk mother (unconfirmed), private completion indicator (own data only for now). Every edit writes a `change_set`. Not yet: the iPhone notifications card (needs Web Push) and invitations in the indicator (needs the kinship engine) | `services/api/src/profile`, `src/persons`, `migrations/003_profile.sql`, `apps/web/src/profile` |
 | Sign-in after verification (step 3d) | Built: email and password (Argon2id, verify link 72 h, reset link 1 h to verified addresses only, reset ends other sessions, rate limits) and Google (OIDC + PKCE, `openid` scope, links only to a verified account, never creates one). Pages `/sign-in`, `/reset/…`, `/verify-email/…`, `/account`. Tests: API 22, web 16, plus a real-browser run (phone size, axe clean). **Not live yet:** Google needs the owner's OAuth client; mail needs a provider (until then nothing is sent and the app says so) | `services/api/src/identity`, `migrations/002_sign_in.sql`, `apps/web/src/auth`, ADR-0021 |
 
-## 2. Next, in order (Gate A, `SOLUTION-ARCHITECTURE.md` §9)
+## 2. Next, in order
 
-1. Then: public invitation, «هذا أنا», then Gate B leftovers (tribe tree view) and Gate D (moderation, inbox and Web Push, admin console, feedback).
+All MVP v3 features in `MVP-V3-SCOPE.md` now have a working first version (§1). What remains:
 
-Sign-in leftovers that need the owner first: plug in the mail provider (one class behind `MailSender` in `services/api/src/identity/mail.ts`), and try Google with his OAuth client on a real phone (Spike C).
+1. **Review and merge** the branch `ccr-6c715840-i5ltb0` into `main` through a PR (the owner asked not to be asked at each step; no PR was opened). CI must be green.
+2. **Things that need the owner** (§3): Google OAuth client, a mail provider, VAPID keys for Web Push, `NOTES_KEY`, the Oracle KSA server, real-phone testing (Spike C), each fund's licence number entered in `/admin`.
+3. **Known gaps, by priority:**
+   - Prototype round (UX-SPEC §10, §11): hide deferred screens, add the new MVP v3 screens, keep `prototype/project/` identical to the Design artifact (needs the owner's Design project).
+   - The father's legacy app import (FR-016): needs his export; then reuse the GEDCOM pipeline.
+   - Admin console as a separate app (it is server-protected today, inside the member app).
+   - Scheduled jobs: purge of closed help requests (90 days), import staging purge already runs on upload.
+   - Correction and objection requests about lineage (D-050) beyond memories: today through feedback and moderation.
+   - Tribe-wide feed scope and the tribe tree page (FR-021) beyond the sub-family list.
+   - Distant kinship titles stay «قريبك من الدرجة n» (FR-017 deferred).
+4. Before real data: legal review of the unregistered-persons policy (D-050), backup and restore drill (`docs/operations/`), penetration test.
 
 ## 3. Waiting on the owner
 
