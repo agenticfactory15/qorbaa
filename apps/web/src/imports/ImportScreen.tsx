@@ -144,7 +144,9 @@ export function ImportScreen({ id: startId }: { id?: string }) {
           {p.state === 'committed' ? (
             <>
               <div className="card count-grid">
-                <p><b>{num(r.persons)}</b> شخصًا أُضيفوا</p>
+                {/* Owner's review: an import updates what exists; people already in the tree are linked, not added. */}
+                <p><b>{num(r.persons - (r.matched ?? 0) - 1)}</b> شخصًا جديدًا</p>
+                <p><b>{num((r.matched ?? 0) + 1)}</b> موجودون في الشجرة، يُربطون بها بعد التأكيد</p>
                 <p><b>{num(r.relations)}</b> رابطًا</p>
                 <p><b>{num(r.pendingLinks)}</b> ربطًا بانتظار تأكيد</p>
                 <p><b>{num(r.skipped)}</b> تُركوا لنقص الاسم أو الجنس</p>

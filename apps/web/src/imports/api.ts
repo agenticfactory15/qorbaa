@@ -12,7 +12,7 @@ export interface Preview {
   candidates: { xref: string; personId: string; name: string; nasab: string; fileNasab?: string; title: string | null }[];
   people: { xref: string; name: string; family: string | null; father: string | null; sex: 'm' | 'f' | null; birthYear: number | null }[];
   anchorXref: string | null; anchorPersonId: string | null;
-  result: { persons: number; relations: number; pendingLinks: number; skipped: number } | null;
+  result: { persons: number; relations: number; pendingLinks: number; skipped: number; matched?: number } | null;
 }
 export interface Pending {
   id: string; kind: string; author: string | null; targetName: string; detail: string; yes: number; required: number; mine: 'yes' | 'no' | null;
@@ -47,7 +47,7 @@ export function importErrorText(code: string, body?: { message?: string; count?:
   if (body?.message) return body.message;
   switch (code) {
     case 'import_running': return 'لديك استيراد لم يكتمل. أكمله أو ألغه أولًا.';
-    case 'too_many': return 'بلغت حد الاستيراد اليوم (ثلاث مرات). حاول غدًا.';
+    case 'too_many': return 'بلغت حد الاستيراد اليوم (عشر مرات). حاول غدًا.';
     case 'gedcom_too_large': return 'الملف أكبر من ٥٠ ميغابايت. قسّمه حسب الفروع.';
     case 'anchor_required': case 'anchor_invalid': return 'اختر من أنت في هذا الملف، ومن يقابله في شجرتنا.';
     case 'already_imported': return 'هذا الملف نفسه مستورد من قبل في شجرة عائلتك.';
