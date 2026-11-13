@@ -1,10 +1,9 @@
 import { useEffect, useState } from 'react';
-import { optOut } from '../frame/analytics';
 import { AudienceHelp } from './AudienceHelp';
 import { toArabicDigits } from '@qurba/calendar';
 import { Shell } from '../auth/AuthScreens';
 import { ApiError } from '../auth/api';
-import { AUDIENCE_LABEL, FIELD_LABEL, getPrivacy, setAnalyticsOptOut, setPrivacy, unblock, type PrivacyView, type SettingField } from './api';
+import { AUDIENCE_LABEL, FIELD_LABEL, getPrivacy, setPrivacy, unblock, type PrivacyView, type SettingField } from './api';
 
 // «خصوصيتي» (UX-SPEC §9): one screen, the same for men and women. «المحارم والنساء فقط» is offered to women only (D-060).
 // Each option shows how many registered relatives it reaches now. The data-rights request row arrives with feedback.
@@ -45,16 +44,6 @@ export function PrivacyScreen() {
                 <button type="button" className="btn quiet small" onClick={() => unblock(b.personId).then(() => setV({ ...v, blocked: v.blocked.filter(x => x.personId !== b.personId) }))}>إلغاء الحظر</button>
               </div>
             ))}
-          </div>
-        )}
-        {v && (
-          <div className="card flow">
-            <p className="subtitle">إحصاءات الاستخدام</p>
-            <label className="choice-item">
-              <input type="checkbox" checked={!v.analyticsOptOut} onChange={e => { const out = !e.target.checked; setAnalyticsOptOut(out).then(() => { setV({ ...v, analyticsOptOut: out }); optOut(out); setSaved(out ? 'لن نرسل أي إحصاءات عن استخدامك.' : 'شكرًا لك.'); }, () => setSaved('تعذّر الحفظ.')); }} />
-              <span>شارك إحصاءات استخدام بلا هويتك لنحسّن قُربى</span>
-            </label>
-            <p className="hint">نعرف بها مثلًا كم صفحة فُتحت وكم دعوة أُرسلت، دون اسمك أو أسماء أقاربك أو أي نص تكتبه أو رقم أو صورة.</p>
           </div>
         )}
         <a className="btn quiet" href="/feedback?kind=data_request">طلب يتعلق ببياناتي</a>

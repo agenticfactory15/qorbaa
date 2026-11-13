@@ -9,7 +9,7 @@ import {
   type CaseView, type Category, type IhsanHome, type MyRequest, type TContribution, type TRequest, type Visibility,
 } from './api';
 
-// Ihsan (FR-060–064): the needs board of anonymised cases, contributing by external bank transfer to the licensed family fund
+// Ihsan (FR-060–064): the needs board of anonymised cases, contributing by external bank transfer to the family fund
 // (the app never moves money, D-022), confidential help requests and referrals (D-024), confidential messages (FR-062),
 // and the minimal treasurer console (D-073). Shown only when the family's fund is enabled (D-089).
 
@@ -24,13 +24,13 @@ function Unavailable() {
     <Shell>
       <section className="flow">
         <h1 className="title">الإحسان وصندوق العائلة</h1>
-        <p className="lead">هنا يتعاون أفراد العائلة في سداد الديون والفواتير ورعاية الأيتام، عبر صندوق العائلة المرخّص: تُعرض الحاجات دون أسماء، ويحوّل المتبرّع من بنكه مباشرة إلى حساب الصندوق، ولا يمر أي مال عبر قُربى.</p>
+        <p className="lead">هنا يتعاون أفراد العائلة في سداد الديون والفواتير ورعاية الأيتام، عبر صندوق العائلة: تُعرض الحاجات دون أسماء، ويحوّل المتبرّع من بنكه مباشرة إلى حساب الصندوق، ولا يمر أي مال عبر قُربى.</p>
         <div className="card flow">
           <p className="subtitle">صندوق عائلتك لم يُفعَّل بعد</p>
-          <p className="hint">يفعّله مشرف قُربى بعد تزويده باسم الصندوق، ورقم ترخيصه من المركز الوطني لتنمية القطاع غير الربحي، وحساباته البنكية (وحساب الزكاة إن وُجد).</p>
+          <p className="hint">يفعّله مشرف قُربى بعد تزويده باسم الصندوق وحساباته البنكية (وحساب الزكاة إن وُجد).</p>
           {admin
             ? <a className="btn primary" href="/admin">لوحة المشرف: أضف الصندوق وفعّله</a>
-            : <a className="btn quiet" href="/feedback">لعائلتك صندوق مرخّص؟ أرسل بياناته</a>}
+            : <a className="btn quiet" href="/feedback">لعائلتك صندوق؟ أرسل بياناته</a>}
         </div>
       </section>
     </Shell>
@@ -53,7 +53,7 @@ export function IhsanHomePage() {
         <h1 className="title">الإحسان</h1>
         <div className="card flow">
           <p className="subtitle">{h.fund.legalName}</p>
-          <p className="hint">ترخيص المركز الوطني لتنمية القطاع غير الربحي: <bdi dir="ltr">{h.fund.licenceNo}</bdi></p>
+          {h.fund.licenceNo && <p className="hint">رقم الترخيص: <bdi dir="ltr">{h.fund.licenceNo}</bdi></p>}
           {h.fund.accounts.map(a => (
             <div key={a.purpose} className="invite-row">
               <span className="nm">{a.purpose === 'zakat' ? 'حساب الزكاة' : 'حساب الصدقات'} · {a.bank}<small dir="ltr">{a.iban}</small></span>

@@ -15,9 +15,10 @@ async function call<T>(path: string, body?: unknown): Promise<T> {
   return json as T;
 }
 export const linkInfo = (token: string) => call<{ family: string | null; count: number }>(`join/link/${token}`);
-export const match = (scope: { token?: string; family?: string }, name: ClaimName) => call<{ match: 'one' | 'many' | 'none'; ask?: number | null }>('join/match', { ...scope, name });
-export const claim = (scope: { token?: string; family?: string }, name: ClaimName) => call<JoinStatus>('join/claim', { ...scope, name });
-export const startTree = (b: { family: string; tribe?: string; gender: 'm' | 'f'; name: ClaimName; ancestors: string[] }) => call<{ ok: true }>('join/start', b);
+export const match = (scope: { token?: string; family?: string; tribe?: string }, name: ClaimName) => call<{ match: 'one' | 'many' | 'none'; ask?: number | null }>('join/match', { ...scope, name });
+export const claim = (scope: { token?: string; family?: string; tribe?: string }, name: ClaimName) => call<JoinStatus>('join/claim', { ...scope, name });
+export const getTribes = (q: string) => fetch(`/api/join/tribes?q=${encodeURIComponent(q)}`, { credentials: 'same-origin' }).then(r => (r.ok ? r.json() as Promise<string[]> : []), () => [] as string[]);
+export const startTree = (b: { family: string; tribe?: string; noTribe?: boolean; gender: 'm' | 'f'; name: ClaimName; ancestors: string[] }) => call<{ ok: true }>('join/start', b);
 export const joinStatus = () => call<JoinStatus>('join/status');
 export const pendingClaims = () => call<ClaimAsk[]>('claims/pending');
 export const voteClaim = (id: string, answer: 'yes' | 'dont_know' | 'not_him') => call<{ state: string }>(`claims/${id}/vote`, { answer });
@@ -27,6 +28,7 @@ export function joinErrorText(code: string): string {
   switch (code) {
     case 'name_invalid': return 'اكتب اسمك واسم أبيك بالحروف.';
     case 'family_required': return 'اكتب اسم العائلة.';
+    case 'tribe_required': return 'اكتب قبيلة العائلة، أو اختر «لا أعرف قبيلة عائلتي».';
     case 'gender_required': return 'اختر: ذكر أم أنثى.';
     case 'link_invalid': return 'رابط العائلة غير صالح أو انتهت صلاحيته. اطلب رابطًا جديدًا.';
     case 'already_claimed': return 'هذا المكان في الشجرة مسجّل باسم عضو آخر. إن كان هذا خطأً فاطلب المراجعة.';

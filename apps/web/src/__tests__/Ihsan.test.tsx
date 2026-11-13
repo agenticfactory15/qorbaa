@@ -19,7 +19,7 @@ describe('Ihsan', () => {
   it('home: licence, accounts, the rule that no money passes through the app, the anonymised board', async () => {
     vi.stubGlobal('fetch', vi.fn(() => reply(home)));
     render(<Root path="/ihsan" search="" />);
-    expect((await screen.findByText(/ترخيص المركز الوطني/)).textContent).toBe('ترخيص المركز الوطني لتنمية القطاع غير الربحي: NCNP-TEST-1');
+    expect((await screen.findByText(/رقم الترخيص/)).textContent).toBe('رقم الترخيص: NCNP-TEST-1'); // optional (D-100), shown when given
     expect(screen.getByText(/لا يمر أي مال عبر قُربى/)).toBeTruthy();
     expect(screen.getByText(/ليس للصندوق حساب زكاة مستقل/)).toBeTruthy();
     expect(screen.getByText('جُمع ١,٢٥٠ ريال من ٥,٠٠٠ ريال')).toBeTruthy();

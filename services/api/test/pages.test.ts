@@ -83,7 +83,7 @@ describe.skipIf(!testUrl)('relatives pages', () => {
     const ed = (await http().put(`/api/groups/${g}/about`).set('cookie', cf).send({ body: 'عائلة مخترعة للتجربة', reason: 'نبذة أولى', source: 'رواية الجد' })).body;
     expect(ed.about).toMatchObject({ body: 'عائلة مخترعة للتجربة', author: 'فهد' });
     expect((await ctx.pool.query('select count(*)::int as n from revision')).rows[0].n).toBe(1);
-    const stranger = await http().post('/api/join/start').send({ family: 'أخرى', gender: 'm', name: { given: 'زيد', father: 'عمرو' } });
+    const stranger = await http().post('/api/join/start').send({ family: 'أخرى', noTribe: true, gender: 'm', name: { given: 'زيد', father: 'عمرو' } });
     expect((await http().get(`/api/groups/${g}`).set('cookie', String(stranger.headers['set-cookie']).split(';')[0]!)).status).toBe(404);
   });
 

@@ -47,7 +47,6 @@ export function adminErrorText(code: string): string {
     case 'account_invalid': return 'اكتب اسم البنك والآيبان السعودي (SA و٢٢ رقمًا).';
     case 'sadaqa_account_required': return 'حساب الصدقات مطلوب.';
     case 'treasurer_invalid': return 'أمين الصندوق يجب أن يكون عضوًا مسجّلًا.';
-    case 'licence_required': return 'لا يُفعّل الصندوق دون رقم ترخيصه.';
     case 'second_person_required': return 'يفتح الطلبَ مشرفٌ ثانٍ غير من طلبه.';
     case 'reason_invalid': return 'اكتب السبب.';
     default: return 'حدث خطأ.';

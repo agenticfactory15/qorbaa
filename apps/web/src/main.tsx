@@ -17,8 +17,8 @@ import { identify, pageview } from './frame/analytics';
 
 applyTheme();
 
-// D-098: identify (or stay out) before the first event, then one page view by route.
-void session().then(me => { if (me) identify(me.analytics ?? null); if (!me || me.analytics) pageview(location.pathname); });
+// D-098: identify before the first event, then one page view by route.
+void session().then(me => { if (me) identify(me.analytics ?? null); pageview(location.pathname); });
 
 createRoot(document.getElementById('root')!).render(<StrictMode><Root /></StrictMode>);
 

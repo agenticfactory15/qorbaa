@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, Inject, Param, Post, Req, Res } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Inject, Param, Post, Query, Req, Res } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import { deviceLabel, setSessionCookie } from '../identity/session';
 import { SessionsService } from '../identity/sessions.service';
@@ -11,6 +11,7 @@ export class JoinController {
   constructor(@Inject(SessionsService) private readonly sessions: SessionsService, @Inject(JoinService) private readonly join: JoinService) {}
 
   @Post('family/share') @HttpCode(200) async share(@Req() req: Request) { return this.join.share((await this.sessions.require(req)).accountId); }
+  @Get('join/tribes') async tribes(@Req() req: Request, @Query('q') q: string) { return this.join.tribes(ip(req), q); }
   @Get('join/link/:token') async link(@Param('token') token: string) { return this.join.linkInfo(token); }
   @Post('join/match') @HttpCode(200) async match(@Req() req: Request, @Body() b: Record<string, unknown>) { return this.join.match(ip(req), b ?? {}); }
 

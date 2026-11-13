@@ -273,7 +273,7 @@ describe.skipIf(!testUrl)('import groups stay inside one family (security review
   beforeEach(async () => { ctx.demo = await resetDb(ctx.pool); });
 
   it('a family created elsewhere with the same name never receives another family’s imported people', async () => {
-    const outsider = await ctx.http().post('/api/join/start').send({ family: 'النموذجي', gender: 'm', name: { given: 'دخيل', father: 'مجهول' } });
+    const outsider = await ctx.http().post('/api/join/start').send({ family: 'النموذجي', noTribe: true, gender: 'm', name: { given: 'دخيل', father: 'مجهول' } });
     expect(outsider.status).toBe(200);
     const c = await verified(ctx, 'fahd');
     const file = ged([{ x: '@I1@', name: 'فهد', sex: 'M' }, { x: '@I2@', name: 'ريم', sur: 'النموذجي', sex: 'F' }], [{ x: '@F1@', h: '@I1@', w: '@I2@', c: [] }]);

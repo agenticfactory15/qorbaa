@@ -4,7 +4,7 @@ import type { PostHog } from 'posthog-js';
 // - no autocapture (it would read names on the page), no session recording, no surveys, no extra scripts;
 // - page views are sent by route only: tokens and ids in addresses are replaced (/i/<token> → /i/:token);
 // - the person is known only by the server's keyed hash (/api/auth/me → analytics), never by name or account id;
-// - a member who opts out (privacy page) sends nothing.
+// - no personal data is captured, so there is no per-member switch (D-100).
 
 const KEY = import.meta.env.VITE_POSTHOG_KEY as string | undefined;
 const HOST = (import.meta.env.VITE_POSTHOG_HOST as string | undefined) || 'https://eu.i.posthog.com';
@@ -49,9 +49,9 @@ function start(): Promise<PostHog | null> {
   }, () => null));
 }
 
-/** Called once the session is known: the server's hash, or null when he opted out. */
+/** Called once the session is known, with the server's hash. */
 export function identify(analytics: string | null): void {
-  void start().then(ph => { if (!ph) return; if (analytics) { ph.opt_in_capturing(); ph.identify(analytics); } else ph.opt_out_capturing(); });
+  void start().then(ph => { if (!ph) return; if (analytics) ph.identify(analytics); });
 }
 
 export function pageview(path: string): void {
@@ -63,4 +63,3 @@ export function track(event: string, props: Record<string, number | boolean | st
   void start().then(ph => ph?.capture(event, Object.fromEntries(Object.entries(props).filter(([, v]) => typeof v !== 'string' || /^[a-z_]{1,32}$/.test(v)))));
 }
 
-export function optOut(v: boolean): void { void start().then(ph => { if (!ph) return; if (v) ph.opt_out_capturing(); else ph.opt_in_capturing(); }); }
