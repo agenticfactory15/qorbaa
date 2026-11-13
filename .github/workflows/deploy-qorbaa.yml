@@ -1,0 +1,71 @@
+name: Deploy Qorbaa
+run-name: Qorbaa ${{ inputs.operation || 'deploy' }} · ${{ github.sha }}
+on:
+  workflow_dispatch:
+    inputs:
+      operation:
+        description: Deploy main or roll back the last deployment
+        type: choice
+        options: [deploy, rollback]
+        default: deploy
+        required: true
+permissions: {}
+concurrency:
+  group: qorbaa-oracle-deployment
+  cancel-in-progress: false
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - name: Start approved Oracle operation and monitor result
+        env:
+          ORACLE_DEPLOY_KEY: ${{ secrets.ORACLE_DEPLOY_KEY }}
+          ORACLE_KNOWN_HOSTS: ${{ vars.ORACLE_KNOWN_HOSTS }}
+          TARGET_SHA: ${{ github.sha }}
+          OPERATION: ${{ inputs.operation || 'deploy' }}
+          REQUEST_RUN: ${{ github.run_id }}:${{ github.run_attempt }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import hashlib,json,os,pathlib,re,subprocess,tempfile,time
+          sha=os.environ['TARGET_SHA'];operation=os.environ['OPERATION']
+          assert re.fullmatch('[0-9a-f]{40}',sha) and operation in ('deploy','rollback')
+          key=os.environ.pop('ORACLE_DEPLOY_KEY','');known=os.environ.pop('ORACLE_KNOWN_HOSTS','')
+          if not key or not known:raise SystemExit('Initial setup missing: ORACLE_DEPLOY_KEY secret or ORACLE_KNOWN_HOSTS variable')
+          request=hashlib.sha256((os.environ['REQUEST_RUN']+':'+operation+':'+sha).encode()).hexdigest()[:24]
+          with tempfile.TemporaryDirectory() as folder:
+              root=pathlib.Path(folder);identity=root/'identity';hosts=root/'known_hosts'
+              identity.write_text(key.rstrip()+'\n');identity.chmod(0o600);hosts.write_text(known.rstrip()+'\n');hosts.chmod(0o600)
+              key=None
+              command=['ssh','-T','-i',str(identity),'-o','BatchMode=yes','-o','IdentitiesOnly=yes',
+                  '-o','StrictHostKeyChecking=yes','-o','UserKnownHostsFile='+str(hosts),'-o','ClearAllForwardings=yes',
+                  '-o','ConnectTimeout=15','-o','ServerAliveInterval=30','-o','ServerAliveCountMax=3',
+                  'qorbaa-deploy@84.13.138.215']
+              def call(request_command):
+                  last=None
+                  for attempt in range(3):
+                      result=subprocess.run(command+[request_command],capture_output=True,text=True,timeout=45)
+                      if result.returncode==0:
+                          try:return json.loads(result.stdout)
+                          except ValueError:pass
+                      last=result.returncode;time.sleep(3)
+                  raise SystemExit('SSH/protocol failed (exit '+str(last)+'); host operation, if started, continues independently. Request id: '+request)
+              response=call(operation+' '+sha+' '+request)
+              if response.get('status')=='busy':raise SystemExit('Oracle already has an active operation: '+response['id'])
+              if response.get('id')!=request:raise SystemExit('Unexpected request id; no retry with a different operation')
+              previous=None
+              for _ in range(350):
+                  response=call('status '+request);status=response.get('status')
+                  if status!=previous:print(json.dumps(response),flush=True);previous=status
+                  if status=='succeeded':
+                      with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as summary:
+                          summary.write('Qorbaa '+operation+' succeeded.\n\nRequested main commit: `'+sha+'`\n\nSite: https://qorbaa.com\n')
+                      break
+                  if status in ('failed','rejected','unknown'):raise SystemExit('Oracle operation failed. Private logs stay on Oracle. Request id: '+request)
+                  if _ and _ % 15 == 0:print('Oracle operation continues; elapsed monitoring minutes: '+str(_//3),flush=True)
+                  time.sleep(20)
+              else:raise SystemExit('Monitoring timed out; Oracle operation is not cancelled. Request id: '+request)
+          PY
