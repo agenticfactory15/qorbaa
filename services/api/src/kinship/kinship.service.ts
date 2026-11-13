@@ -58,7 +58,21 @@ export class KinshipService {
       // NURSED_BY is stored child → nursing mother; the engine's milk edge is mother → child, confirmed only after her confirmation (D-031).
       else if (e.type === 'NURSED_BY') list.push({ kind: 'M', from: e.b, to: e.a, status: e.status === 'confirmed' && e.milk_ok ? 'confirmed' : e.status === 'disputed' ? 'disputed' : 'unconfirmed' });
     }
-    const kin = new Kinship(genders, list);
+    // The same parent (or milk) link can exist twice between the same two persons after an identity link moves a record
+    // onto a person who already had it (an import's father matched to the tree's father). Count it once: a dispute on
+    // either copy wins (D-045: disputed never grants), otherwise one confirmed copy is enough. Marriages are kept as
+    // they are: a divorce and a remarriage are two real marriages.
+    const rank = { disputed: 2, confirmed: 1, unconfirmed: 0 } as const;
+    const once = new Map<string, Edge>();
+    const deduped: Edge[] = [];
+    for (const e of list) {
+      if (e.kind === 'S') { deduped.push(e); continue; }
+      const k = `${e.kind}|${e.from}|${e.to}`;
+      const prev = once.get(k);
+      if (!prev) { once.set(k, e); deduped.push(e); continue; }
+      if (rank[e.status] > rank[prev.status]) prev.status = e.status;
+    }
+    const kin = new Kinship(genders, deduped);
     if (this.cache.size >= MAX_CACHED) this.cache.delete(this.cache.keys().next().value!);
     this.cache.set(component, { version, kin });
     return kin;

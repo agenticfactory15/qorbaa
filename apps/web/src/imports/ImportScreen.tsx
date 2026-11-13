@@ -174,6 +174,8 @@ export function ImportScreen({ id: startId }: { id?: string }) {
   // Steps 3–5: preview, anchor, duplicates, confirm.
   const notImported = Object.entries(p.notImported);
   const targetId = target === 'me' ? me : target.id;
+  // Owner's rule: once he is matched, his fathers upwards and his mother are matched with him; never asked separately.
+  const implied = new Set(anchorPick ? [...anchorPick.line, ...(anchorPick.mother ? [anchorPick.mother] : [])] : []);
   const ready = !!anchorXref && !!targetId && !p.blocking;
   return (
     <Shell busy={busy}>
@@ -228,6 +230,7 @@ export function ImportScreen({ id: startId }: { id?: string }) {
           <p className={anchorPick.sameName > 0 ? 'alert' : 'note'} role="status">
             اخترت: <b>{anchorPick.nasab}</b>{anchorPick.birthYear ? ` (${num(anchorPick.birthYear)})` : ''}.
             {anchorPick.sameName > 0 ? ' انتبه: في الملف من يشاركه الاسم والأب والجد. تأكد من الجد الرابع وسنة الميلاد قبل المتابعة.' : ''}
+            {' '}ويُربط معه أبوه وأجداده وأمه في الشجرة تلقائيًا ما دامت أسماؤهم متطابقة.
           </p>
         )}
         <fieldset className="choice">
@@ -245,11 +248,11 @@ export function ImportScreen({ id: startId }: { id?: string }) {
         )}
       </section>
 
-      {p.candidates.filter(x => x.xref !== anchorXref).length > 0 && (
+      {p.candidates.filter(x => x.xref !== anchorXref && !implied.has(x.xref)).length > 0 && (
         <section className="flow" aria-labelledby="dup-h">
           <h2 id="dup-h" className="subtitle">أشخاص قد يكونون في الشجرة من قبل</h2>
           <p className="hint">«هو نفسه» يربط الشخص المستورد بمن في الشجرة بعد تأكيد أحد الأقارب. لا يُدمج شيء تلقائيًا.</p>
-          {p.candidates.filter(x => x.xref !== anchorXref).map(x => (
+          {p.candidates.filter(x => x.xref !== anchorXref && !implied.has(x.xref)).map(x => (
             <fieldset key={`${x.xref}${x.personId}`} className="choice">
               <legend>{(() => { const q = p.people.find(y => y.xref === x.xref); return q ? `${q.name}${q.father ? ` ${q.sex === 'f' ? 'بنت' : 'بن'} ${q.father}` : ''}` : x.xref; })()} في الملف، و{x.nasab} في الشجرة ({x.title})</legend>
               <label className="choice-item"><input type="radio" name={`d${x.xref}${x.personId}`} checked={same[x.xref] !== x.personId} onChange={() => setSame(s => { const n = { ...s }; delete n[x.xref]; return n; })} /><span>شخص جديد</span></label>

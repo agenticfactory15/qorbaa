@@ -66,9 +66,41 @@ describe.skipIf(!testUrl)('GEDCOM import', () => {
     expect(tree.person.spouses.map((s: { name: string; family: string }) => [s.name, s.family])).toEqual([['ريم', 'النموذجي']]);
   });
 
+  it('owner’s rule: matching him matches his father and grandfather too; one confirmation, no extra questions', async () => {
+    const c = await verified(ctx, 'fahd');
+    // File: فهد ← عبدالله ← إبراهيم ← زيد. Tree: فهد ← عبدالله ← إبراهيم (no father recorded).
+    const file = ged([
+      { x: '@I1@', name: 'فهد', sex: 'M', birt: '1990' }, { x: '@I2@', name: 'عبدالله', sex: 'M' }, { x: '@I3@', name: 'إبراهيم', sex: 'M', deat: true },
+      { x: '@I4@', name: 'زيد', sex: 'M', deat: true }, { x: '@I5@', name: 'سعود', sex: 'M', birt: '2015' },
+    ], [{ x: '@F1@', h: '@I2@', c: ['@I1@'] }, { x: '@F2@', h: '@I3@', c: ['@I2@'] }, { x: '@F3@', h: '@I4@', c: ['@I3@'] }, { x: '@F4@', h: '@I1@', c: ['@I5@'] }]);
+    const id = (await upload(c, file)).body.id;
+    const r = await http().post(`/api/imports/${id}/commit`).set('cookie', c).send({ anchorXref: '@I1@', anchorPersonId: P().fahd, same: [{ xref: '@I2@', personId: P().abdullah }] });
+    expect(r.body.state).toBe('committed');
+    const links = (await ctx.pool.query(`select pr.legacy_id, l.to_person_id, l.change_set_id from identity_link l join person_record pr on pr.id = l.record_id where pr.import_batch_id = $1 order by pr.legacy_id`, [id])).rows;
+    expect(links.map(l => [l.legacy_id, l.to_person_id])).toEqual([['@I1@', P().fahd], ['@I2@', P().abdullah], ['@I3@', P().founder]]); // stops at زيد
+    expect(new Set(links.map(l => l.change_set_id)).size).toBe(1); // one change, one confirmation
+    const pending = (await http().get('/api/changes/pending').set('cookie', c)).body;
+    expect(pending).toHaveLength(1);
+    expect((await http().post(`/api/changes/${pending[0].id}/answer`).set('cookie', c).send({ answer: 'yes' })).body).toEqual({ state: 'applied' });
+    const kin = ctx.app.get(KinshipService);
+    const eng = (await kin.engineFor(P().fahd!))!;
+    expect(eng.parents(P().fahd!).filter(x => eng.male(x))).toEqual([P().abdullah]); // still one father, not two
+    expect(eng.parents(P().abdullah!).filter(x => eng.male(x))).toEqual([P().founder]);
+    const zaid = (await ctx.pool.query(`select person_id from person_record where import_batch_id = $1 and legacy_id = '@I4@'`, [id])).rows[0].person_id;
+    expect(eng.parents(P().founder!)).toEqual([zaid]); // the file adds إبراهيم's father زيد
+    // Undo restores the tree exactly.
+    expect((await http().post(`/api/imports/${id}/rollback`).set('cookie', c).send({ confirm: true })).body.state).toBe('rolled_back');
+    const e2 = (await kin.engineFor(P().fahd!))!;
+    expect(e2.parents(P().founder!)).toEqual([]);
+    expect(e2.children(P().fahd!)).toEqual([]);
+  });
+
   it('G9: «هو نفسه» for an unregistered relative needs two close verified relatives; one «لا» rejects', async () => {
     const c = await verified(ctx, 'fahd');
-    const id = (await upload(c, fahdFile)).body.id;
+    // In this file عبدالله (I5) is نورة's father only, so he is not implied by the anchor فهد and needs his own «هو نفسه».
+    const g9File = fahdFile.replace('1 HUSB @I5@\n1 CHIL @I1@\n1 CHIL @I6@', '1 HUSB @I5@\n1 CHIL @I6@');
+    expect(g9File).not.toBe(fahdFile);
+    const id = (await upload(c, g9File)).body.id;
     // map the file's عبدالله (I5) to the tree's عبدالله (unregistered): confirmers are his close registered relatives except the author
     await ctx.pool.query(`insert into import_candidate (batch_id, xref, person_id) values ($1, '@I5@', $2)`, [id, P().abdullah]);
     await http().post(`/api/imports/${id}/commit`).set('cookie', c).send({ anchorXref: '@I1@', anchorPersonId: P().fahd, same: [{ xref: '@I5@', personId: P().abdullah }] });
