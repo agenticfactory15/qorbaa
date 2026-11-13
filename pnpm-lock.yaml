@@ -161,6 +161,8 @@ importers:
         specifier: 4.10.2
         version: 4.10.2
 
+  tools/lineage-research: {}
+
   tools/synth-tree: {}
 
 packages:

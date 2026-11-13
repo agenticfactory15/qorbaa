@@ -1,7 +1,7 @@
 {
   "name": "qorbaa",
   "private": true,
-  "description": "Qurba (قُربى): family app for صلة الرحم. Monorepo: apps, services, packages, tools, spikes.",
+  "description": "Qurba (\u0642\u064f\u0631\u0628\u0649): family app for \u0635\u0644\u0629 \u0627\u0644\u0631\u062d\u0645. Monorepo: apps, services, packages, tools, spikes.",
   "packageManager": "pnpm@10.28.0",
   "engines": {
     "node": ">=22"
@@ -11,7 +11,14 @@
     "typecheck": "pnpm -r --if-present run typecheck",
     "test": "pnpm -r --if-present run test",
     "dev:web": "pnpm --filter @qurba/web dev",
-    "dev:api": "pnpm --filter @qurba/api dev"
+    "dev:api": "pnpm --filter @qurba/api dev",
+    "lineage:source-audit": "node tools/lineage-research/cli.mjs source-audit",
+    "lineage:ingest": "node tools/lineage-research/cli.mjs ingest",
+    "lineage:extract": "node tools/lineage-research/cli.mjs extract",
+    "lineage:validate": "node tools/lineage-research/cli.mjs validate",
+    "lineage:report": "node tools/lineage-research/cli.mjs report",
+    "lineage:export": "node tools/lineage-research/cli.mjs export",
+    "lineage:inventory": "node tools/lineage-research/cli.mjs inventory"
   },
   "devDependencies": {
     "typescript": "5.8.3",

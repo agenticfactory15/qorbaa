@@ -1,0 +1,171 @@
+{
+  "version": "1.0.0",
+  "tribes": [
+    {
+      "tribe": "بني تميم",
+      "sa_families": 126,
+      "approved_sa_families": 0,
+      "transcribed_family_records": 14,
+      "branches": 11,
+      "unknown": 54,
+      "disputes": 12,
+      "duplicate_candidates": 81
+    },
+    {
+      "tribe": "بني خالد",
+      "sa_families": 28,
+      "approved_sa_families": 0,
+      "transcribed_family_records": 6,
+      "branches": 23,
+      "unknown": 60,
+      "disputes": 5,
+      "duplicate_candidates": 41
+    },
+    {
+      "tribe": "عتيبة",
+      "sa_families": 177,
+      "approved_sa_families": 0,
+      "transcribed_family_records": 3,
+      "branches": 115,
+      "unknown": 160,
+      "disputes": 5,
+      "duplicate_candidates": 130
+    },
+    {
+      "tribe": "شمر",
+      "sa_families": 46,
+      "approved_sa_families": 0,
+      "transcribed_family_records": 1,
+      "branches": 465,
+      "unknown": 482,
+      "disputes": 3,
+      "duplicate_candidates": 140
+    }
+  ],
+  "sources": [
+    {
+      "source_id": "S01",
+      "rights": "unknown",
+      "status": "partial",
+      "enumeration_complete": false,
+      "total_scope_units": null,
+      "enumerated_units": 1154,
+      "distinct_digital_page_labels": 924,
+      "pages_by_edition": {
+        "طبعة مزيدة ومنقحة؛ صفحة الحقوق تذكر الأولى 1401 والثانية 1409؛ رقم النسخة يحتاج تثبيتًا": 924,
+        "نسخة الجامع؛ بيانات الطبعة لم تثبت": 3
+      },
+      "pending": 0,
+      "processed": 230,
+      "blocked": 0,
+      "manual_review": 924,
+      "missed_locators": 0
+    },
+    {
+      "source_id": "S02",
+      "rights": "unknown",
+      "status": "partial",
+      "enumeration_complete": false,
+      "total_scope_units": null,
+      "enumerated_units": 1430,
+      "distinct_digital_page_labels": 845,
+      "pages_by_edition": {
+        "الأولى 1401هـ / 1981م؛ بحسب خزانة وتراث": 845
+      },
+      "pending": 0,
+      "processed": 585,
+      "blocked": 0,
+      "manual_review": 845,
+      "missed_locators": 0
+    },
+    {
+      "source_id": "S03",
+      "rights": "unknown",
+      "status": "partial",
+      "enumeration_complete": false,
+      "total_scope_units": null,
+      "enumerated_units": 23,
+      "distinct_digital_page_labels": 1,
+      "pages_by_edition": {
+        "نسخة مركز المعرفة الرقمي؛ الطبعة غير مثبتة": 1,
+        "صفحة ويب عامة": 1
+      },
+      "pending": 0,
+      "processed": 22,
+      "blocked": 0,
+      "manual_review": 1,
+      "missed_locators": 0
+    },
+    {
+      "source_id": "S04",
+      "rights": "unknown",
+      "status": "partial",
+      "enumeration_complete": false,
+      "total_scope_units": null,
+      "enumerated_units": 11180,
+      "distinct_digital_page_labels": 11099,
+      "pages_by_edition": {
+        "الأولى 1431هـ / 2010م؛ بحسب بيانات قارئ المصنف": 11097,
+        "نسخة المكتبة الإسلامية؛ مطابقة الطبعة لم تثبت": 9
+      },
+      "pending": 0,
+      "processed": 83,
+      "blocked": 0,
+      "manual_review": 11097,
+      "missed_locators": 0
+    },
+    {
+      "source_id": "S05",
+      "rights": "metadata_only",
+      "status": "partial",
+      "enumeration_complete": false,
+      "total_scope_units": null,
+      "enumerated_units": 1,
+      "distinct_digital_page_labels": 1,
+      "pages_by_edition": {
+        "صفحة ويب عامة": 1
+      },
+      "pending": 0,
+      "processed": 0,
+      "blocked": 0,
+      "manual_review": 1,
+      "missed_locators": 0
+    },
+    {
+      "source_id": "S06",
+      "rights": "unknown",
+      "status": "partial",
+      "enumeration_complete": false,
+      "total_scope_units": null,
+      "enumerated_units": 1,
+      "distinct_digital_page_labels": 1,
+      "pages_by_edition": {
+        "صفحة ويب عامة": 1
+      },
+      "pending": 0,
+      "processed": 0,
+      "blocked": 0,
+      "manual_review": 1,
+      "missed_locators": 0
+    },
+    {
+      "source_id": "S07",
+      "rights": "unknown",
+      "status": "partial",
+      "enumeration_complete": false,
+      "total_scope_units": null,
+      "enumerated_units": 336,
+      "distinct_digital_page_labels": 176,
+      "pages_by_edition": {
+        "نسخة ذهبي الرقمية؛ الطبعة غير مثبتة": 176
+      },
+      "pending": 0,
+      "processed": 160,
+      "blocked": 0,
+      "manual_review": 176,
+      "missed_locators": 0
+    }
+  ],
+  "errors": [],
+  "note": "Counts describe extracted records, not exhaustive tribe populations. Name candidates remain distinct; cross-source counts may include unresolved duplicates."
+}
