@@ -85,6 +85,8 @@ export function TreeScreen({ start = 'me' }: { start?: string }) {
             <div className="more-menu">
               <a href="/">الرئيسية</a>
               <a href="/invite">ادعُ أقاربك</a>
+              <a href="/family">صفحة العائلة</a>
+              <a href="/elders">كبار العائلة</a>
               <button type="button" onClick={() => shareFamily().then(s => setShare({ personId: '', name: s.family ? `آل ${s.family}` : 'العائلة', link: s.link, text: s.text }), () => undefined)}>شارك شجرة العائلة</button>
               <a href="/import">استيراد ملف GEDCOM</a>
               <a href="/confirmations">تأكيدات بانتظارك</a>
@@ -166,6 +168,9 @@ export function TreeScreen({ start = 'me' }: { start?: string }) {
                 </div>
               )}
               <div className="actions">
+                {p.alive === false && <a className="btn quiet small" href={`/wafa/${p.id}`}>صفحة {p.gender === 'f' ? 'وفائها' : 'وفائه'}</a>}
+                {!mine && <a className="btn quiet small" href={`/notes/${p.id}`}>ملاحظاتي</a>}
+                <a className="btn quiet small" href={`/card/${p.id}`}>بطاقة النسب</a>
                 {!mine && !p.registered && p.alive !== false && <InviteButton key={p.id} personId={p.id} label={p.gender === 'f' ? 'ادعُها' : 'ادعُه'} />}
                 <button type="button" className="btn quiet small" onClick={() => setAdding(true)}>أضف قريبًا</button>
               </div>

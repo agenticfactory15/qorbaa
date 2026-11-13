@@ -8,6 +8,7 @@ import { BulkInvite } from './tree/BulkInvite';
 import { PrivacyScreen } from './privacy/PrivacyScreen';
 import { JoinFlow } from './join/JoinFlow';
 import { Consents, Home, Inbox, PostPage, Publish } from './feed/Feed';
+import { CardPage, EldersPage, FamilyPageView, NotesPage, WafaPage } from './pages/Pages';
 
 /**
  * Routes: /i/<token> personal invitation (UX-SPEC §8.1); /sign-in, /account, /reset/<token>, /verify-email/<token>
@@ -37,6 +38,13 @@ export function Root({ path = window.location.pathname, search = window.location
   const post = /^\/post\/([0-9a-f-]{36})\/?$/.exec(path)?.[1];
   if (post) return <PostPage id={post} />;
   if (/^\/publish\/?$/.test(path)) return <Publish />;
+  const idOf = (prefix: string) => new RegExp(`^/${prefix}/([0-9a-f-]{36})/?$`).exec(path)?.[1];
+  const notes = idOf('notes'); if (notes) return <NotesPage id={notes} />;
+  const wafa = idOf('wafa'); if (wafa) return <WafaPage id={wafa} />;
+  const card = idOf('card'); if (card) return <CardPage id={card} />;
+  const fam = idOf('family'); if (fam) return <FamilyPageView id={fam} />;
+  if (/^\/family\/?$/.test(path)) return <FamilyPageView />;
+  if (/^\/elders\/?$/.test(path)) return <EldersPage />;
   if (/^\/consents\/?$/.test(path)) return <Consents />;
   if (/^\/inbox\/?$/.test(path)) return <Inbox />;
   if (/^\/(feed)?\/?$/.test(path)) return <Home />;

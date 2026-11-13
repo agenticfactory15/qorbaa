@@ -56,6 +56,8 @@ pnpm --filter @qurba/api seed:demo    # an invented family; prints a personal in
 TEST_DATABASE_URL=postgres://user@localhost:5432/qurba_test pnpm --filter @qurba/api test
 ```
 
+`NOTES_KEY` (32 bytes, base64) encrypts private notes and is required in production.
+
 Sign-in settings (API environment): `APP_ORIGIN` (public address used in mailed links and the Google redirect, default `http://localhost:5173`); `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` (Google sign-in is hidden until both are set; keep them in the server's secret store, never in the repository); `MAIL_TRANSPORT=dev-console` prints mailed links to the API console in development only. No mail provider is connected yet, so in any other setup **no mail is sent** and the app says so.
 
 Layout: `apps/web` (member PWA), `services/api` (NestJS), `packages/{tokens,calendar,arabic,kinship,gedcom}`, `tools/` (GED check, synthetic data), `spikes/` (proof-of-concept experiments, not production code).

@@ -1,0 +1,229 @@
+import { BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, NotFoundException } from '@nestjs/common';
+import type { Pool } from 'pg';
+import { PG, tx } from '../db/db';
+import { KinshipService } from '../kinship/kinship.service';
+import { personOfAccount } from '../persons/persons';
+import { PolicyService } from '../policy/policy.service';
+import { open, seal } from './notes.crypto';
+
+// Relationship memory (FR-040), the deceased person's page (FR-098), elders (FR-051), family pages (FR-020, FR-021) and the
+// lineage card (FR-024, D-030, D-075). Every read checks that the viewer is a verified relative (same component).
+
+const bad = (error: string) => new BadRequestException({ error });
+const isId = (x: unknown): x is string => typeof x === 'string' && /^[0-9a-f-]{36}$/.test(x);
+const hijriNow = () => Math.floor((new Date().getUTCFullYear() - 622) * 33 / 32) + 1;
+
+@Injectable()
+export class PagesService {
+  constructor(@Inject(PG) private readonly pool: Pool, @Inject(KinshipService) private readonly kinship: KinshipService, @Inject(PolicyService) private readonly policy: PolicyService) {}
+
+  private async me(accountId: string) {
+    const p = await personOfAccount(this.pool, accountId);
+    if (!p) throw new NotFoundException({ error: 'no_person' });
+    return { ...p, kin: (await this.kinship.engineFor(p.personId))! };
+  }
+  private async relative(accountId: string, personId: unknown) {
+    const me = await this.me(accountId);
+    if (!isId(personId) || !me.kin.connected(me.personId, personId)) throw new NotFoundException({ error: 'not_found' });
+    return me;
+  }
+  private async names(ids: string[]): Promise<Map<string, string>> {
+    const r = await this.pool.query<{ person_id: string; given: string }>('select person_id, given from person_name where person_id = any($1::uuid[])', [[...new Set(ids)]]);
+    return new Map(r.rows.map(x => [x.person_id, x.given]));
+  }
+
+  // ---- Private notes (only the author, D-032) ----
+  async notes(accountId: string, personId: string) {
+    await this.relative(accountId, personId);
+    const r = await this.pool.query<{ id: string; ciphertext: Buffer; iv: Buffer; tag: Buffer; sensitive: boolean; updated_at: Date }>(
+      'select id, ciphertext, iv, tag, sensitive, updated_at from private_note where account_id = $1 and person_id = $2 order by updated_at desc', [accountId, personId]);
+    return r.rows.map(n => ({ id: n.id, text: open(n), sensitive: n.sensitive, updatedAt: n.updated_at.toISOString() }));
+  }
+  async addNote(accountId: string, personId: string, text: unknown, sensitive: unknown) {
+    await this.relative(accountId, personId);
+    const t = typeof text === 'string' ? text.trim() : '';
+    if (!t || t.length > 2000) throw bad('text_invalid');
+    const s = seal(t);
+    const r = await this.pool.query<{ id: string }>('insert into private_note (account_id, person_id, ciphertext, iv, tag, sensitive) values ($1, $2, $3, $4, $5, $6) returning id',
+      [accountId, personId, s.ciphertext, s.iv, s.tag, sensitive === true]);
+    return { id: r.rows[0]!.id };
+  }
+  async deleteNote(accountId: string, noteId: string) {
+    if (!isId(noteId)) throw new NotFoundException({ error: 'not_found' });
+    const r = await this.pool.query('delete from private_note where id = $1 and account_id = $2', [noteId, accountId]);
+    if (!r.rowCount) throw new NotFoundException({ error: 'not_found' });
+  }
+
+  // ---- The deceased person's page (وفاء) ----
+  async wafa(accountId: string, personId: string) {
+    const me = await this.relative(accountId, personId);
+    const p = (await this.pool.query<{ given: string; life_status: string; death_calendar: string | null; death_year: number | null; birth_calendar: string | null; birth_year: number | null }>(
+      'select pn.given, p.life_status, p.death_calendar, p.death_year, p.birth_calendar, p.birth_year from person p join person_name pn on pn.person_id = p.id where p.id = $1', [personId])).rows[0]!;
+    if (p.life_status !== 'deceased') throw new ConflictException({ error: 'not_deceased' });
+    const chain: string[] = [];
+    for (let c: string | undefined = personId; c && chain.length < 6; c = me.kin.parents(c).find(x => me.kin.male(x))) chain.push(c);
+    const nm = await this.names(chain);
+    const blocked = await this.pool.query<{ other: string }>(`select case when blocker_account_id = $1 then blocked_account_id else blocker_account_id end as other from block where blocker_account_id = $1 or blocked_account_id = $1`, [accountId]);
+    const hide = new Set(blocked.rows.map(x => x.other));
+    const m = await this.pool.query<{ id: string; author_account_id: string; body: string; state: string; created_at: Date; author_person: string; author_name: string }>(
+      `select e.id, e.author_account_id, e.body, e.state, e.created_at, ap.id as author_person, apn.given as author_name
+         from memory_entry e join person ap on ap.account_id = e.author_account_id join person_name apn on apn.person_id = ap.id
+        where e.person_id = $1 and (e.state = 'published' or (e.author_account_id = $2 and e.state in ('objected', 'hidden'))) order by e.created_at`, [personId, accountId]);
+    return {
+      personId, name: p.given,
+      nasab: chain.map((c, i) => (i ? `${me.kin.male(chain[i - 1]!) ? 'بن' : 'بنت'} ` : '') + nm.get(c)).join(' '),
+      title: me.kin.title(me.personId, personId),
+      gender: me.kin.male(personId) ? 'm' : 'f',
+      birth: p.birth_year ? { calendar: p.birth_calendar, year: p.birth_year } : null,
+      death: p.death_year ? { calendar: p.death_calendar, year: p.death_year } : null,
+      memories: m.rows.filter(x => !hide.has(x.author_account_id)).map(x => ({
+        id: x.id, body: x.body, state: x.state, author: x.author_name, authorTitle: x.author_person === me.personId ? 'أنت' : me.kin.title(me.personId, x.author_person),
+        mine: x.author_account_id === accountId, createdAt: x.created_at.toISOString(),
+      })),
+    };
+  }
+  async addMemory(accountId: string, personId: string, body: unknown) {
+    await this.relative(accountId, personId);
+    const t = typeof body === 'string' ? body.trim() : '';
+    if (t.length < 2 || t.length > 2000) throw bad('body_invalid');
+    const dead = (await this.pool.query<{ life_status: string }>('select life_status from person where id = $1', [personId])).rows[0]!;
+    if (dead.life_status !== 'deceased') throw new ConflictException({ error: 'not_deceased' });
+    const r = await this.pool.query<{ id: string }>('insert into memory_entry (person_id, author_account_id, body) values ($1, $2, $3) returning id', [personId, accountId, t]);
+    return { id: r.rows[0]!.id };
+  }
+  /** An objection hides the entry until the moderator reviews it (FR-098). */
+  async object(accountId: string, entryId: string, reason: unknown) {
+    if (!isId(entryId)) throw new NotFoundException({ error: 'not_found' });
+    const e = (await this.pool.query<{ person_id: string; author_account_id: string; state: string }>('select person_id, author_account_id, state from memory_entry where id = $1', [entryId])).rows[0];
+    if (!e) throw new NotFoundException({ error: 'not_found' });
+    await this.relative(accountId, e.person_id);
+    if (e.author_account_id === accountId) throw new ForbiddenException({ error: 'own_entry' });
+    const t = typeof reason === 'string' ? reason.trim() : '';
+    if (t.length < 3 || t.length > 500) throw bad('reason_invalid');
+    await tx(this.pool, async c => {
+      await c.query('insert into memory_objection (entry_id, account_id, reason) values ($1, $2, $3) on conflict do nothing', [entryId, accountId, t]);
+      if (e.state === 'published') await c.query(`update memory_entry set state = 'objected' where id = $1`, [entryId]);
+    });
+    return { state: 'objected' };
+  }
+  async removeMemory(accountId: string, entryId: string) {
+    if (!isId(entryId)) throw new NotFoundException({ error: 'not_found' });
+    const r = await this.pool.query(`update memory_entry set state = 'removed' where id = $1 and author_account_id = $2`, [entryId, accountId]);
+    if (!r.rowCount) throw new NotFoundException({ error: 'not_found' });
+  }
+
+  // ---- Elders (FR-051): age only through the person's own profile audience ----
+  async elders(accountId: string, minAge: unknown) {
+    const me = await this.me(accountId);
+    const min = minAge === '80' || minAge === 80 ? 80 : minAge === '90' || minAge === 90 ? 90 : 70;
+    const r = await this.pool.query<{ id: string; given: string; birth_calendar: string; birth_year: number; account_id: string | null }>(
+      `select p.id, pn.given, p.birth_calendar, p.birth_year, p.account_id from person p join person_name pn on pn.person_id = p.id
+        where p.component_id = (select component_id from person where id = $1) and p.life_status = 'alive' and p.birth_year is not null and p.id <> $1`, [me.personId]);
+    const year = new Date().getUTCFullYear(), hy = hijriNow();
+    const out = [];
+    for (const x of r.rows) {
+      const age = x.birth_calendar === 'greg' ? year - x.birth_year : Math.floor((hy - x.birth_year) * 32 / 33);
+      if (age < min) continue;
+      // A registered person's birth year (so his age) follows his profile audience; an unregistered person shows lineage only.
+      const vis = x.account_id ? await this.policy.visible(me.personId, x.id, ['profile', 'city']) : new Set();
+      if (!vis.has('profile')) continue;
+      const city = vis.has('city') ? (await this.pool.query<{ city: string | null }>('select city from person where id = $1', [x.id])).rows[0]?.city ?? null : null;
+      out.push({ personId: x.id, name: x.given, title: me.kin.title(me.personId, x.id), age, city });
+    }
+    return out.sort((a, b) => b.age - a.age);
+  }
+
+  // ---- Lineage card (FR-024, D-030, D-075) ----
+  async lineageCard(accountId: string, personId: string) {
+    const me = await this.relative(accountId, personId);
+    const chain: string[] = [personId];
+    let blocked: { at: string; reason: 'unconfirmed' | 'disputed' } | null = null;
+    for (let c = personId; chain.length < 40;) {
+      const f = me.kin.parents(c).find(x => me.kin.male(x));
+      // Is there a pending or disputed father link here? Then the card stops and cannot be shared (no skipped generation).
+      const other = await this.pool.query<{ status: 'unconfirmed' | 'disputed' }>(
+        `select r.status from relation r join person_record cr on cr.id = r.to_record join person_record fr on fr.id = r.from_record join person f on f.id = fr.person_id and f.gender = 'm'
+          where cr.person_id = $1 and r.type = 'PARENT_OF' and r.status <> 'confirmed' limit 1`, [c]);
+      if (other.rows[0]) { blocked = { at: c, reason: other.rows[0].status }; break; }
+      if (!f) break;
+      chain.push(f); c = f;
+    }
+    const nm = await this.names(chain);
+    const group = (await this.pool.query<{ family: string | null; parent: string | null; tribe: string | null }>(
+      `select g.name as family, pg.kind as parent, pg.name as tribe from membership m join kin_group g on g.id = m.group_id and g.kind = 'family'
+         left join kin_group pg on pg.id = g.parent_group_id where m.person_id = $1 and m.basis = 'lineage' limit 1`, [chain.at(-1)])).rows[0];
+    const names = chain.map(c => nm.get(c)!);
+    const text = names.map((n, i) => (i ? `${me.kin.male(chain[i - 1]!) ? 'بن' : 'بنت'} ` : '') + n).join(' ') + (group?.family ? ` آل ${group.family}` : '') + (group?.tribe ? `، من ${group.tribe}` : '');
+    return {
+      personId, names, family: group?.family ?? null, tribe: group?.tribe ?? null, text,
+      shareable: !blocked,
+      blockedReason: blocked ? (blocked.reason === 'disputed' ? `في نسب ${nm.get(blocked.at)} رواية مختلَف فيها` : `في نسب ${nm.get(blocked.at)} رابط لم يُؤكَّد بعد`) : null,
+    };
+  }
+
+  // ---- Family page (FR-020) and tribe page (FR-021) ----
+  private async groupAccess(accountId: string, groupId: string) {
+    const me = await this.me(accountId);
+    if (!isId(groupId)) throw new NotFoundException({ error: 'not_found' });
+    const g = (await this.pool.query<{ id: string; kind: string; name: string; parent_group_id: string | null }>('select id, kind, name, parent_group_id from kin_group where id = $1', [groupId])).rows[0];
+    if (!g) throw new NotFoundException({ error: 'not_found' });
+    const comp = await this.kinship.componentOf(me.personId);
+    const member = await this.pool.query(
+      `select 1 from membership m join person p on p.id = m.person_id join kin_group g on g.id = m.group_id
+        where (g.id = $1 or g.parent_group_id = $1) and p.component_id = $2 limit 1`, [groupId, comp.component]);
+    if (!member.rowCount) throw new NotFoundException({ error: 'not_found' });
+    return { me, g, comp: comp.component! };
+  }
+
+  async familyPage(accountId: string, groupId: string) {
+    const { me, g, comp } = await this.groupAccess(accountId, groupId);
+    const st = (await this.pool.query<{ total: number; alive: number; deceased: number; men: number; women: number; registered: number }>(
+      `select count(*)::int as total, count(*) filter (where p.life_status = 'alive')::int as alive, count(*) filter (where p.life_status = 'deceased')::int as deceased,
+              count(*) filter (where p.gender = 'm')::int as men, count(*) filter (where p.gender = 'f')::int as women, count(*) filter (where p.account_id is not null)::int as registered
+         from membership m join person p on p.id = m.person_id where m.group_id = $1 and m.basis = 'lineage' and p.component_id = $2`, [groupId, comp])).rows[0]!;
+    // Cities only from people who share their city with all verified relatives (D-059 default), counted, never listed by person.
+    const cities = (await this.pool.query<{ city: string; n: number }>(
+      `select p.city, count(*)::int as n from membership m join person p on p.id = m.person_id left join privacy_setting s on s.person_id = p.id
+        where m.group_id = $1 and p.component_id = $2 and p.city is not null and p.account_id is not null and coalesce(s.city_audience, 'verified') = 'verified'
+        group by p.city order by n desc limit 10`, [groupId, comp])).rows;
+    const members = (await this.pool.query<{ id: string }>(`select m.person_id as id from membership m join person p on p.id = m.person_id where m.group_id = $1 and m.basis = 'lineage' and p.component_id = $2`, [groupId, comp])).rows.map(x => x.id);
+    const inGroup = new Set(members);
+    const roots = members.filter(id => me.kin.male(id) && !me.kin.parents(id).some(f => me.kin.male(f) && inGroup.has(f)));
+    let founder: string | null = null, gens = 0;
+    for (const r of roots) { let d = 0; const st2 = [[r, 1] as [string, number]]; while (st2.length) { const [x, k] = st2.pop()!; d = Math.max(d, k); for (const ch of me.kin.children(x)) if (inGroup.has(ch)) st2.push([ch, k + 1]); } if (d > gens) { gens = d; founder = r; } }
+    const page = (await this.pool.query<{ body: string; created_at: Date; author: string | null }>(
+      `select r.body, r.created_at, (select pn.given from person p join person_name pn on pn.person_id = p.id where p.account_id = r.author_account_id) as author
+         from knowledge_page k join revision r on r.id = k.current_revision_id where k.group_id = $1`, [groupId])).rows[0];
+    const subgroups = (await this.pool.query<{ id: string; kind: string; name: string }>('select id, kind, name from kin_group where parent_group_id = $1 order by name', [groupId])).rows;
+    const parent = g.parent_group_id ? (await this.pool.query<{ id: string; kind: string; name: string }>('select id, kind, name from kin_group where id = $1', [g.parent_group_id])).rows[0] ?? null : null;
+    return {
+      id: g.id, kind: g.kind, name: g.name, stats: { ...st, cities }, generations: gens,
+      founder: founder ? { personId: founder, name: (await this.names([founder])).get(founder) } : null,
+      about: page ? { body: page.body, updatedAt: page.created_at.toISOString(), author: page.author } : null,
+      parent, subgroups,
+    };
+  }
+
+  async editAbout(accountId: string, groupId: string, b: { body?: unknown; reason?: unknown; source?: unknown }) {
+    await this.groupAccess(accountId, groupId);
+    const body = typeof b.body === 'string' ? b.body.trim() : '';
+    const reason = typeof b.reason === 'string' ? b.reason.trim() : '';
+    const source = typeof b.source === 'string' && b.source.trim() ? b.source.trim().slice(0, 300) : null;
+    if (body.length > 10000) throw bad('body_invalid');
+    if (reason.length < 3) throw bad('reason_required'); // every edit has a reason (D-017)
+    await tx(this.pool, async c => {
+      await c.query('insert into knowledge_page (group_id) values ($1) on conflict (group_id) do nothing', [groupId]);
+      const page = (await c.query<{ id: string }>('select id from knowledge_page where group_id = $1 for update', [groupId])).rows[0]!;
+      const rev = await c.query<{ id: string }>('insert into revision (page_id, author_account_id, reason, source, body) values ($1, $2, $3, $4, $5) returning id', [page.id, accountId, reason, source, body]);
+      await c.query('update knowledge_page set current_revision_id = $2 where id = $1', [page.id, rev.rows[0]!.id]);
+    });
+    return this.familyPage(accountId, groupId);
+  }
+
+  async myGroups(accountId: string) {
+    const me = await this.me(accountId);
+    const r = await this.pool.query<{ id: string; kind: string; name: string }>(
+      `select distinct g.id, g.kind, g.name from membership m join kin_group g on g.id = m.group_id where m.person_id = $1`, [me.personId]);
+    return r.rows;
+  }
+}

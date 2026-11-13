@@ -1,0 +1,89 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { seal } from '../src/relatives/notes.crypto';
+import { resetDb, startApp, testUrl, verified, type Ctx } from './helpers';
+
+// Relationship memory (FR-040, D-032, NFR-022), وفاء (FR-098), elders (FR-051), lineage card (FR-024, D-030), family page (FR-020).
+describe.skipIf(!testUrl)('relatives pages', () => {
+  const ctx = {} as Ctx;
+  beforeAll(async () => { Object.assign(ctx, await startApp()); });
+  afterAll(async () => { await ctx.app?.close(); });
+  beforeEach(async () => { ctx.demo = await resetDb(ctx.pool); });
+  const http = () => ctx.http();
+  const P = () => ctx.demo.persons;
+
+  it('private notes: only the author reads them; the database holds only ciphertext', async () => {
+    const cf = await verified(ctx, 'fahd');
+    const cn = await verified(ctx, 'noura');
+    await http().post(`/api/persons/${P().khalid}/notes`).set('cookie', cf).send({ text: 'يحب القهوة العربية، اسأله عن صحته', sensitive: true });
+    expect((await http().get(`/api/persons/${P().khalid}/notes`).set('cookie', cf)).body).toEqual([expect.objectContaining({ text: 'يحب القهوة العربية، اسأله عن صحته', sensitive: true })]);
+    expect((await http().get(`/api/persons/${P().khalid}/notes`).set('cookie', cn)).body).toEqual([]);
+    const raw = await ctx.pool.query('select ciphertext::text as c from private_note');
+    expect(raw.rows[0].c).not.toMatch(/القهوة/);
+    expect(JSON.stringify((await ctx.pool.query('select * from private_note')).rows)).not.toMatch(/القهوة/);
+    const id = (await http().get(`/api/persons/${P().khalid}/notes`).set('cookie', cf)).body[0].id;
+    expect((await http().delete(`/api/notes/${id}`).set('cookie', cn)).status).toBe(404);
+    expect((await http().delete(`/api/notes/${id}`).set('cookie', cf)).status).toBe(200);
+    expect(seal('x').iv).toHaveLength(12);
+  });
+
+  it('وفاء: attributed memories; an objection hides the entry for others until reviewed', async () => {
+    const cf = await verified(ctx, 'fahd');
+    const cn = await verified(ctx, 'noura');
+    expect((await http().post(`/api/persons/${P().abdullah}/memories`).set('cookie', cf).send({ body: 'حي' })).body).toEqual({ error: 'not_deceased' });
+    const r = await http().post(`/api/persons/${P().saad}/memories`).set('cookie', cf).send({ body: 'كان كريمًا يجمع العائلة كل جمعة' });
+    const page = (await http().get(`/api/persons/${P().saad}/wafa`).set('cookie', cn)).body;
+    expect(page).toMatchObject({ name: 'سعد', nasab: 'سعد بن إبراهيم', title: 'عمك' });
+    expect(page.memories).toEqual([expect.objectContaining({ body: 'كان كريمًا يجمع العائلة كل جمعة', author: 'فهد', authorTitle: 'أخوك', state: 'published' })]);
+    expect((await http().post(`/api/memories/${r.body.id}/objection`).set('cookie', cf).send({ reason: 'خطأ' })).status).toBe(403); // not his own
+    expect((await http().post(`/api/memories/${r.body.id}/objection`).set('cookie', cn).send({ reason: 'لم يكن هذا عمي بل جدي' })).body).toEqual({ state: 'objected' });
+    expect((await http().get(`/api/persons/${P().saad}/wafa`).set('cookie', cn)).body.memories).toEqual([]);
+    expect((await http().get(`/api/persons/${P().saad}/wafa`).set('cookie', cf)).body.memories[0].state).toBe('objected'); // the author sees it is under review
+  });
+
+  it('elders: age only when the person shares his profile; 70/80/90 filters', async () => {
+    const cn = await verified(ctx, 'noura');
+    const cf = await verified(ctx, 'fahd');
+    await http().put('/api/profile/birth').set('cookie', cn).send({ calendar: 'greg', year: 1940 });
+    await http().put('/api/profile/city').set('cookie', cn).send({ city: 'جدة' });
+    expect((await http().get('/api/elders').set('cookie', cf)).body).toEqual([{ personId: P().noura, name: 'نورة', title: 'أختك', age: new Date().getUTCFullYear() - 1940, city: 'جدة' }]);
+    expect((await http().get('/api/elders?min=90').set('cookie', cf)).body).toEqual([]);
+    await http().put('/api/privacy').set('cookie', cn).send({ field: 'profile', audience: 'self' });
+    expect((await http().get('/api/elders').set('cookie', cf)).body).toEqual([]);
+  });
+
+  it('lineage card: confirmed links only; an unconfirmed or disputed father link blocks sharing with the reason', async () => {
+    const cf = await verified(ctx, 'fahd');
+    const card = (await http().get(`/api/persons/${P().salman}/lineage-card`).set('cookie', cf)).body;
+    expect(card).toMatchObject({ names: ['سلمان', 'خالد', 'سعد', 'إبراهيم'], text: 'سلمان بن خالد بن سعد بن إبراهيم آل الاصطناعي', shareable: true, blockedReason: null });
+    await ctx.pool.query(`update relation set status = 'disputed' where to_record = (select id from person_record where person_id = $1) and type = 'PARENT_OF'`, [P().khalid]);
+    const { refreshAll } = await import('../src/kinship/graph');
+    await refreshAll(ctx.pool);
+    const blocked = (await http().get(`/api/persons/${P().fahd}/lineage-card`).set('cookie', cf)).body;
+    expect(blocked.shareable).toBe(true); // فهد's own line is untouched
+    // سلمان's line now breaks at خالد: but سلمان is no longer a verified relative of فهد (the disputed link cut the family)
+    expect((await http().get(`/api/persons/${P().salman}/lineage-card`).set('cookie', cf)).status).toBe(404);
+  });
+
+  it('a pending father link on the viewer himself blocks his own card', async () => {
+    const cf = await verified(ctx, 'fahd');
+    const rec = (await ctx.pool.query('select id from person_record where person_id = $1', [P().fahd])).rows[0].id;
+    const other = (await ctx.pool.query('select id from person_record where person_id = $1', [P().khalid])).rows[0].id;
+    await ctx.pool.query(`insert into relation (type, from_record, to_record, status) values ('PARENT_OF', $1, $2, 'unconfirmed')`, [other, rec]);
+    const card = (await http().get(`/api/persons/${P().fahd}/lineage-card`).set('cookie', cf)).body;
+    expect(card).toMatchObject({ shareable: false, blockedReason: 'في نسب فهد رابط لم يُؤكَّد بعد' });
+  });
+
+  it('family page: computed statistics, founder, about text that needs a reason', async () => {
+    const cf = await verified(ctx, 'fahd');
+    const groups = (await http().get('/api/groups/mine').set('cookie', cf)).body;
+    const g = groups.find((x: { kind: string }) => x.kind === 'family').id;
+    const page = (await http().get(`/api/groups/${g}`).set('cookie', cf)).body;
+    expect(page).toMatchObject({ name: 'الاصطناعي', stats: { total: 7, alive: 5, deceased: 2, men: 6, women: 1, registered: 2 }, generations: 4, founder: { name: 'إبراهيم' }, about: null });
+    expect((await http().put(`/api/groups/${g}/about`).set('cookie', cf).send({ body: 'عائلة مخترعة للتجربة' })).body).toEqual({ error: 'reason_required' });
+    const ed = (await http().put(`/api/groups/${g}/about`).set('cookie', cf).send({ body: 'عائلة مخترعة للتجربة', reason: 'نبذة أولى', source: 'رواية الجد' })).body;
+    expect(ed.about).toMatchObject({ body: 'عائلة مخترعة للتجربة', author: 'فهد' });
+    expect((await ctx.pool.query('select count(*)::int as n from revision')).rows[0].n).toBe(1);
+    const stranger = await http().post('/api/join/start').send({ family: 'أخرى', gender: 'm', name: { given: 'زيد', father: 'عمرو' } });
+    expect((await http().get(`/api/groups/${g}`).set('cookie', String(stranger.headers['set-cookie']).split(';')[0]!)).status).toBe(404);
+  });
+});

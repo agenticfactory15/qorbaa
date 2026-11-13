@@ -225,3 +225,5 @@ details.card summary { cursor: pointer; font-weight: 700; min-height: var(--targ
 .field input, .field textarea, .textarea { width: 100%; min-width: 0; }
 .flow > *, .feed-wrap > *, .date-row > * { min-width: 0; }
 .feed-wrap { width: 100%; }
+.lineage-card { text-align: center; }
+.lineage-text { margin: 0; font-family: var(--font-display); font-size: 22px; line-height: 1.9; color: var(--primary); }
