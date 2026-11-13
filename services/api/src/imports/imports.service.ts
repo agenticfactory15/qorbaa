@@ -321,7 +321,10 @@ export class ImportsService {
           [rid.get(l.xref), pid.get(l.xref), l.personId, anchorChange, accountId, l.reason]);
       }
       const impliedX = new Set(implied.map(l => l.xref));
-      for (const x of same.filter(y => !impliedX.has(y.xref))) {
+      // Never a second link onto the anchor person or onto someone already linked with him (owner's review: the same
+      // confirmation came twice).
+      const takenPersons = new Set([anchorPerson, ...implied.map(l => l.personId)]);
+      for (const x of same.filter(y => !impliedX.has(y.xref) && !takenPersons.has(y.personId))) {
         await this.changes.proposeIdentityLink(c, { recordId: rid.get(x.xref)!, fromPerson: pid.get(x.xref)!, toPerson: x.personId, author: accountId, reason: 'هو نفسه (استيراد)', batchId: id });
         await c.query(`update import_candidate set decision = 'same' where batch_id = $1 and xref = $2 and person_id = $3`, [id, x.xref, x.personId]);
         pending++;

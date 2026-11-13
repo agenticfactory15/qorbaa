@@ -14,7 +14,10 @@ export interface Preview {
   anchorXref: string | null; anchorPersonId: string | null;
   result: { persons: number; relations: number; pendingLinks: number; skipped: number } | null;
 }
-export interface Pending { id: string; kind: string; author: string | null; targetName: string; detail: string; yes: number; required: number; mine: 'yes' | 'no' | null }
+export interface Pending {
+  id: string; kind: string; author: string | null; targetName: string; detail: string; yes: number; required: number; mine: 'yes' | 'no' | null;
+  authorNasab?: string | null; targetNasab?: string; source?: { file: string | null; at: string } | null; links?: { file: string; tree: string; reason: string | null }[];
+}
 
 async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
   let r: Response;

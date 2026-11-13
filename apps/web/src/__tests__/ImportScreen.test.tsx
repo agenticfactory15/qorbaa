@@ -88,11 +88,17 @@ describe('GEDCOM import journey', () => {
 describe('confirmations', () => {
   it('lists pending links and answers them', async () => {
     const fetch = vi.fn((url: string) => url.endsWith('changes/pending')
-      ? reply([{ id: 'c1', kind: 'identity_link', author: 'فهد', targetName: 'عبدالله', detail: 'هو نفسه (استيراد)', yes: 0, required: 2, mine: null }])
+      ? reply([{ id: 'c1', kind: 'identity_link', author: 'فهد', targetName: 'عبدالله', detail: 'هو نفسه (استيراد)', yes: 0, required: 2, mine: null,
+        authorNasab: 'فهد بن عبدالله بن إبراهيم الاصطناعي', targetNasab: 'عبدالله بن إبراهيم الاصطناعي', source: { file: 'family.ged', at: '2026-11-13T10:00:00Z' },
+        links: [{ file: 'عبدالله بن إبراهيم بن زيد', tree: 'عبدالله بن إبراهيم الاصطناعي', reason: 'هو نفسه (استيراد)' }] }])
       : url.endsWith('claims/pending') ? reply([]) : reply({ state: 'pending' }));
     vi.stubGlobal('fetch', fetch);
     render(<Root path="/confirmations" search="" />);
-    expect((await screen.findByText(/يطلب/)).textContent).toBe('فهد يطلب ربط شخص بـعبدالله في الشجرة.');
+    // Owner's review: who asked, from which file, and the pair with full lineages.
+    expect((await screen.findByText(/طلبه:/)).textContent).toContain('فهد بن عبدالله بن إبراهيم الاصطناعي');
+    expect(screen.getByText(/طلبه:/).textContent).toContain('family.ged');
+    expect(screen.getByText('عبدالله بن إبراهيم بن زيد')).toBeTruthy();
+    expect(screen.getByText('عبدالله بن إبراهيم الاصطناعي')).toBeTruthy();
     expect(screen.getByText(/يحتاج تأكيد قريبين \(٠ من ٢\)/)).toBeTruthy();
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'نعم، هو نفسه' })); });
     expect((await screen.findByRole('status')).textContent).toBe('سُجّل تأكيدك، وننتظر تأكيد قريب آخر.');

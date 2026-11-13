@@ -13,6 +13,7 @@ import {
 // «هو نفسه» and the anchor wait for a relative's confirmation (FR-026). No «ادمج الكل».
 
 const num = (n: number) => toArabicDigits(n);
+const formatDay = (iso: string) => new Intl.DateTimeFormat('ar-SA-u-ca-islamic-umalqura-nu-arab', { day: 'numeric', month: 'long', year: 'numeric' }).format(new Date(iso));
 const errOf = (e: unknown) => (e instanceof ApiError ? importErrorText(e.code, (e as ApiError & { body?: { message?: string; count?: number } }).body) : importErrorText('unknown'));
 const NOT_IMPORTED_LABEL: Record<string, string> = { PHON: 'أرقام هواتف', EMAIL: 'بريد إلكتروني', ADDR: 'عناوين', NOTE: 'ملاحظات', OBJE: 'صور وملفات', RESI: 'أماكن سكن', OCCU: 'مهن', RELI: 'ديانة', WWW: 'مواقع', FAX: 'فاكس', SUBM: 'بيانات المُرسِل', _custom: 'حقول خاصة ببرنامج الشجرة' };
 
@@ -306,11 +307,26 @@ export function Confirmations() {
         ))}
         {list?.map(x => (
           <article key={x.id} className="card flow">
-            <p className="lead">{x.author ? <><b>{x.author}</b> يطلب </> : 'طلب '}ربط شخص بـ<b>{x.targetName}</b> في الشجرة.</p>
-            <p className="hint">{x.detail}. {x.required > 1 ? `يحتاج تأكيد قريبين (${num(x.yes)} من ${num(x.required)}).` : 'يحتاج تأكيدك أنت.'}</p>
+            {/* Owner's review: who asked, from where, and each pair with its full lineage. */}
+            <p className="lead">{x.source ? 'ربط أشخاص من ملف شجرة مستورد بمن يقابلهم في شجرتنا' : 'ربط شخص بآخر في الشجرة'}</p>
+            <p className="hint">
+              طلبه: <b>{x.authorNasab ?? x.author ?? 'أحد أقاربك'}</b>
+              {x.source && <> · الملف: <bdi>{x.source.file ?? 'GEDCOM'}</bdi> ({formatDay(x.source.at)})</>}
+            </p>
+            <ul className="link-pairs">
+              {(x.links?.length ? x.links : [{ file: x.targetName, tree: x.targetNasab ?? x.targetName, reason: null }]).map((l, i) => (
+                <li key={i}>
+                  <span><small>في الملف</small><b>{l.file}</b></span>
+                  <span aria-hidden="true">=</span>
+                  <span><small>في الشجرة</small><b>{l.tree}</b></span>
+                </li>
+              ))}
+            </ul>
+            {(x.links?.length ?? 0) > 1 && <p className="hint">يُربطون معًا بتأكيد واحد، و«لا» ترفضهم كلهم.</p>}
+            <p className="hint">{x.required > 1 ? `يحتاج تأكيد قريبين (${num(x.yes)} من ${num(x.required)}).` : 'يحتاج تأكيدك أنت.'}</p>
             {done[x.id] ? <p className="note" role="status">{done[x.id]}</p> : (
               <>
-                <button type="button" className="btn primary" onClick={() => answerPending(x.id, 'yes').then(r => setDone(d => ({ ...d, [x.id]: r.state === 'applied' ? 'تم الربط. شكرًا لك.' : 'سُجّل تأكيدك، وننتظر تأكيد قريب آخر.' })), () => setDone(d => ({ ...d, [x.id]: 'تعذّر الإرسال.' })))}>نعم، هو نفسه</button>
+                <button type="button" className="btn primary" onClick={() => answerPending(x.id, 'yes').then(r => setDone(d => ({ ...d, [x.id]: r.state === 'applied' ? 'تم الربط. شكرًا لك.' : 'سُجّل تأكيدك، وننتظر تأكيد قريب آخر.' })), () => setDone(d => ({ ...d, [x.id]: 'تعذّر الإرسال.' })))}>{(x.links?.length ?? 0) > 1 ? 'نعم، هم أنفسهم' : 'نعم، هو نفسه'}</button>
                 <button type="button" className="btn quiet" onClick={() => answerPending(x.id, 'no').then(() => setDone(d => ({ ...d, [x.id]: 'لن يُربط. شكرًا لك.' })), () => setDone(d => ({ ...d, [x.id]: 'تعذّر الإرسال.' })))}>لا، ليس هو</button>
               </>
             )}

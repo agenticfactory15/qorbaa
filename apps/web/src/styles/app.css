@@ -310,3 +310,7 @@ details.card summary { cursor: pointer; font-weight: 700; min-height: var(--targ
 .post-actions .act span { font-size: 13px; font-weight: 600; }
 .qr { width: 168px; margin: var(--space-3) auto 0; padding: var(--space-2); background: var(--surface); border-radius: var(--radius-md); }
 .qr svg { display: block; width: 100%; height: auto; }
+.link-pairs { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-2); }
+.link-pairs li { display: grid; grid-template-columns: 1fr auto 1fr; gap: var(--space-2); align-items: center; background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius-md); padding: var(--space-2) var(--space-3); font-size: 14px; }
+.link-pairs span { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
+.link-pairs small { color: var(--muted); font-size: 12px; }

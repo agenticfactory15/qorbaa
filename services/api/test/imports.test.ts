@@ -81,6 +81,13 @@ describe.skipIf(!testUrl)('GEDCOM import', () => {
     expect(new Set(links.map(l => l.change_set_id)).size).toBe(1); // one change, one confirmation
     const pending = (await http().get('/api/changes/pending').set('cookie', c)).body;
     expect(pending).toHaveLength(1);
+    // Owner's review: the confirmation says who asked, from which file, and every pair with its lineage.
+    expect(pending[0]).toMatchObject({ authorNasab: 'فهد بن عبدالله بن إبراهيم الاصطناعي', source: { file: 'family.ged' } });
+    expect(pending[0].links.map((l: { file: string; tree: string }) => [l.file, l.tree])).toEqual([
+      ['فهد بن عبدالله بن إبراهيم بن زيد الاصطناعي', 'فهد بن عبدالله بن إبراهيم الاصطناعي'],
+      ['عبدالله بن إبراهيم بن زيد الاصطناعي', 'عبدالله بن إبراهيم الاصطناعي'],
+      ['إبراهيم بن زيد الاصطناعي', 'إبراهيم الاصطناعي'],
+    ]);
     expect((await http().post(`/api/changes/${pending[0].id}/answer`).set('cookie', c).send({ answer: 'yes' })).body).toEqual({ state: 'applied' });
     const kin = ctx.app.get(KinshipService);
     const eng = (await kin.engineFor(P().fahd!))!;
