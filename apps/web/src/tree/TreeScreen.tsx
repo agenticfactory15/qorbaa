@@ -8,6 +8,7 @@ import { shareFamily } from '../join/api';
 import type { PreparedInvite } from './api';
 import { PersonDetails } from '../privacy/PersonDetails';
 import { Avatar } from '../photo/Photo';
+import { BranchView } from './BranchView';
 
 // Tree focus view for phones (FR-012, D-068), from the owner-approved trial (spikes/tree-render/focus): one person at a
 // time, read top to bottom like a nasab. No pan, no zoom: vertical scroll and tap. Bottom bar: رجوع · إليّ · ابحث.
@@ -50,6 +51,7 @@ export function TreeScreen({ start = 'me' }: { start?: string }) {
   const [showWomen, setShowWomen] = useState(readWomen);
   const [searching, setSearching] = useState(false);
   const [adding, setAdding] = useState(false);
+  const [mode, setMode] = useState<'focus' | 'drawn' | 'list'>(() => (typeof window !== 'undefined' && window.innerWidth >= 900 ? 'drawn' : 'focus'));
   const [share, setShare] = useState<PreparedInvite | null>(null);
   const top = useRef<HTMLHeadingElement>(null);
 
@@ -100,7 +102,15 @@ export function TreeScreen({ start = 'me' }: { start?: string }) {
       <main className="tree-wrap" aria-busy={!view}>
         {error === 'not_found' && <p className="alert" role="alert">لم نجد هذا الشخص بين أقاربك.</p>}
         {!view && !error && <p className="muted" role="status">لحظة…</p>}
-        {view && p && (
+        {view && (
+          <div className="tabs" role="tablist" aria-label="طريقة العرض">
+            {([['focus', 'شخص واحد'], ['drawn', 'الشجرة'], ['list', 'القائمة']] as const).map(([k, l]) =>
+              <button key={k} type="button" role="tab" aria-selected={mode === k} onClick={() => setMode(k)}>{l}</button>)}
+          </div>
+        )}
+        {view && p && mode !== 'focus' && <h1 className="sr">شجرة العائلة: فرع {p.name}</h1>}
+        {view && p && mode !== 'focus' && <BranchView focusId={p.id} mode={mode} showWomen={showWomen} onPick={id => { setMode('focus'); go(id); }} />}
+        {view && p && mode === 'focus' && (
           <>
             <nav className="nasab" aria-label="النسب">
               {p.family && <span className="lbl"><b>عائلة {p.family}</b></span>}

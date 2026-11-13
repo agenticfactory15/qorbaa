@@ -31,6 +31,7 @@ export interface FocusView {
 export interface SearchHit extends TreeNode { nasab: string; family: string | null; degree: number | null }
 
 const NASAB_MAX = 30;
+export const WINDOW_MAX = 600;
 
 @Injectable()
 export class TreeService {
@@ -137,5 +138,43 @@ export class TreeService {
       };
     });
   }
-}
 
+  /**
+   * The drawn tree and the list by generation for larger screens (FR-012, Spike B window): from the person's ancestor up to
+   * four fathers above, his descendants through sons (daughters are shown, their children belong to their husbands'
+   * branches), at most WINDOW_MAX nodes; deeper branches are cut and counted («+N»). Verified relatives only, lineage only.
+   */
+  async branch(accountId: string, target: string, upIn: unknown): Promise<{ focus: string; me: string; top: string; nodes: (TreeNode & { parent: string | null; depth: number })[]; collapsed: Record<string, number> }> {
+    const { me, kin } = await this.viewer(accountId);
+    const id = target === 'me' ? me : target;
+    if (!/^[0-9a-f-]{36}$/.test(id) || !kin.has(id) || !kin.connected(me, id)) throw new NotFoundException({ error: 'not_found' });
+    const up = Math.min(6, Math.max(0, Number(upIn ?? 4) || 4));
+    const father = (x: string) => kin.parents(x).find(p => kin.male(p)) ?? null;
+    let top = id;
+    for (let i = 0; i < up; i++) { const f = father(top); if (!f) break; top = f; }
+    const sons = (x: string) => (kin.male(x) ? kin.children(x).filter(c => father(c) === x) : []);
+    const order: { id: string; parent: string | null; depth: number }[] = [];
+    const collapsed: Record<string, number> = {};
+    const queue: { id: string; parent: string | null; depth: number }[] = [{ id: top, parent: null, depth: 0 }];
+    while (queue.length) {
+      const n = queue.shift()!;
+      order.push(n);
+      const cs = sons(n.id);
+      if (order.length + queue.length + cs.length > WINDOW_MAX) {
+        if (cs.length) { let d = 0; const st = [...cs]; while (st.length) { const k = st.pop()!; d++; st.push(...sons(k)); } collapsed[n.id] = d; }
+        continue;
+      }
+      for (const c of cs) queue.push({ id: c, parent: n.id, depth: n.depth + 1 });
+    }
+    const rows = await this.rows(order.map(o => o.id));
+    const node = (x: string): TreeNode => {
+      const r = rows.get(x)!;
+      return { id: x, name: r.given, gender: r.gender, alive: r.life_status === 'alive' ? true : r.life_status === 'deceased' ? false : null, registered: r.registered, title: x === me ? 'أنت' : kin.title(me, x) };
+    };
+    const byBirth = (a: { id: string }, b: { id: string }) => {
+      const x = rows.get(a.id)!, y = rows.get(b.id)!;
+      return (x.birth_year ?? 9999) - (y.birth_year ?? 9999) || x.created_at.getTime() - y.created_at.getTime();
+    };
+    return { focus: id, me, top, nodes: [...order].sort((a, b) => a.depth - b.depth || byBirth(a, b)).map(o => ({ ...node(o.id), parent: o.parent, depth: o.depth })), collapsed };
+  }
+}

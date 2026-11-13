@@ -1,5 +1,5 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Root } from '../Root';
 
 // Tree focus view (FR-012, D-068). services/api/test/tree.test.ts covers the data and privacy for real.
@@ -19,6 +19,7 @@ const khalid = { ...me, person: { ...me.person, ...n('khalid', 'خالد', 'm', 
   path: [{ id: 'abd', name: 'عبدالله', title: 'أبوك' }, { id: 'ibr', name: 'إبراهيم', title: 'جدك لأبيك' }, { id: 'saad', name: 'سعد', title: 'عمك' }, { id: 'khalid', name: 'خالد', title: 'ابن عمك' }], mother: null },
   fatherId: 'saad', siblings: [n('khalid', 'خالد', 'm', 'ابن عمك')], children: [] };
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); try { localStorage.clear(); } catch { /* */ } });
+beforeEach(() => { Object.defineProperty(window, 'innerWidth', { configurable: true, value: 390 }); }); // a phone: the focus view (D-068)
 
 describe('tree focus view', () => {
   it('shows the nasab line, grandfather, father among his brothers, the person, siblings and children', async () => {
@@ -74,5 +75,22 @@ describe('tree focus view', () => {
     vi.stubGlobal('fetch', vi.fn().mockReturnValueOnce(reply({ error: 'signed_out' }, 401)));
     render(<Root path="/tree" search="" />);
     expect((await screen.findByRole('link', { name: 'الدخول' })).getAttribute('href')).toBe('/sign-in');
+  });
+});
+
+describe('larger screens (FR-012)', () => {
+  it('open on the drawn tree; the list by generation shows the same people; a tap opens the focus view', async () => {
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1280 });
+    const branch = { focus: 'fahd', me: 'fahd', top: 'ibr', collapsed: {}, nodes: [
+      { ...n('ibr', 'إبراهيم', 'm', 'جدك لأبيك'), parent: null, depth: 0 }, { ...n('abd', 'عبدالله', 'm', 'أبوك'), parent: 'ibr', depth: 1 },
+      { ...n('fahd', 'فهد', 'm', 'أنت'), parent: 'abd', depth: 2 }, { ...n('noura', 'نورة', 'f', 'أختك'), parent: 'abd', depth: 2 } ] };
+    vi.stubGlobal('fetch', vi.fn((url: string) => url.includes('/branch/') ? reply(branch) : reply(me)));
+    render(<Root path="/tree" search="" />);
+    expect((await screen.findByRole('tab', { name: 'الشجرة' })).getAttribute('aria-selected')).toBe('true');
+    expect(await screen.findByRole('button', { name: 'فهد بن عبدالله، أنت' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('tab', { name: 'القائمة' }));
+    expect(await screen.findByRole('heading', { name: 'الجيل الثالث (٢)' })).toBeTruthy();
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: /^نورة بنت عبدالله/ })); });
+    expect(screen.getByRole('tab', { name: 'شخص واحد' }).getAttribute('aria-selected')).toBe('true');
   });
 });
