@@ -22,6 +22,7 @@ describe.skipIf(!testUrl)('tribe catalog (D-107)', () => {
     const t = (await http().get(`/api/catalog/entities/${cat.tribe}`).set('cookie', c)).body;
     expect(t.children.map((x: { name: string; kind: string }) => [x.name, x.kind])).toEqual([['بطن الأول', 'branch']]);
     const f = (await http().get(`/api/catalog/entities/${cat.fakhdh}`).set('cookie', c)).body;
+    expect(f.tribe).toBe('قبيلة المثال'); // #34: the friend's invitation names the tribe
     expect(f.parents.map((p: { name: string }) => p.name)).toEqual(['بطن الأول']);
     expect(f.parents[0].claim.source).toMatchObject({ title: 'مرجع اصطناعي للاختبار', page: '2' });
     expect(f.children.map((x: { name: string; inQurba: boolean; otherParents: number }) => [x.name, x.inQurba, x.otherParents])).toEqual([['آل الاصطناعي', false, 0], ['آل البعيد', false, 1]]);

@@ -6,7 +6,7 @@ export interface Claim { id: string; text: string; status: string; source: Sourc
 export interface CatalogChild { id: string; name: string; kind: string; inQurba: boolean; groupId: string | null; otherParents: number; sources: number }
 export interface TribeRow { id: string | null; name: string; families: number; inQurba: number; groupId: string | null; mine: boolean }
 export interface Entity {
-  id: string; name: string; kind: string;
+  id: string; name: string; kind: string; tribe?: string | null;
   qurba: { groupId: string | null } | null;
   parents: { id: string; name: string; kind: string; claim: Claim | null }[];
   children: CatalogChild[]; facts: Claim[]; disputed: Claim[]; pending: Claim[];
