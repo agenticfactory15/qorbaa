@@ -130,3 +130,17 @@ refresh the root-owned deployment kit with its existing installer after final
 approval and merge, before running the approved deployment workflow. A dedicated
 CI job exercises that check image's missing Git/data and internal-db conditions.
 Do not remove the test-database guard or claim corpus verification from deployment.
+
+### D-108 production load path (2026-11-14)
+
+Production loading of the approved Bani Khalid round-2 digest is now authorized
+by the owner; see CODEX-LINEAGE-LOAD-2026-11-14.md. Implementation/runbook:
+`tools/lineage-research/production.mjs` and
+`docs/operations/D108-PRODUCTION-IMPORT.md`. Ordinary test-only connection guards
+remain. The immutable old package must be verified at original commit 2efecf6;
+newer app commits are not a reason to relax its verifier. D-108 projection keeps
+all claims needs_review and all entities internal, preserves original statuses in
+run detail, processes supported page transcriptions without claiming human review,
+and leaves excerpts null. Actual production execution/backup and member screenshots
+must be returned by authenticated server Codex/owner; workspace tests are not proof
+of a production load. No production result has been recorded in this entry.

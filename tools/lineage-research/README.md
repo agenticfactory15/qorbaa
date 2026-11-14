@@ -189,3 +189,11 @@ only with `NODE_ENV=test`; other remote targets and production names stay reject
 CLI subprocesses in that harness use `LINEAGE_TEST_CONTAINER=1`. This is not a
 production connection override. Existing-state operations need no source CSV or
 Git metadata in the runtime image. New source discovery still requires the registry.
+
+D-108 adds a separate `production.mjs` command for the single owner-approved
+manifest, with `--production`, its exact SHA, a fresh verified-backup receipt and
+an explicit `--commit`. The normal CLI/connect test guard is unchanged. Existing
+row insertion is shared inside the caller's single transaction; arbitrary SQL or
+application-table inserts are not accepted. Read
+`docs/operations/D108-PRODUCTION-IMPORT.md` for artifact-origin verification,
+status/unit projection, server kit invocation and the required sanitized report.

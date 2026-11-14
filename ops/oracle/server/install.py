@@ -5,7 +5,7 @@ HERE=pathlib.Path(__file__).resolve().parent;KIT=pathlib.Path('/opt/qurba/deploy
 LIB=pathlib.Path('/usr/local/lib/qorbaa-deploy');BASE=pathlib.Path('/var/lib/qorbaa-deploy')
 USER='qorbaa-deploy';HOME=BASE/'ssh';PRIVATE=pathlib.Path('/opt/qurba/.deploy/github-actions')
 RUNTIME_FILES=['public-release.py','mvp-upgrade.py','public/cloudflare-networks.txt','public/dns_check.py',
-'mvp/Dockerfile','mvp/Dockerfile.dockerignore','mvp/Caddyfile','mvp/check-all.cjs','mvp/founding-check.cjs','mvp/browser.mjs']
+'mvp/Dockerfile','mvp/Dockerfile.dockerignore','mvp/Caddyfile','mvp/check-all.cjs','mvp/load-lineage.cjs','mvp/founding-check.cjs','mvp/browser.mjs']
 def run(args,**kwargs):return subprocess.run([str(x) for x in args],check=True,**kwargs)
 def install_text(path,text,mode):path.write_text(text);os.chown(path,0,0);path.chmod(mode)
 def directory(path,mode):path.mkdir(parents=True,exist_ok=True);os.chown(path,0,0);path.chmod(mode)

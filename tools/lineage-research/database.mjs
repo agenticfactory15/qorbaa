@@ -1,5 +1,6 @@
 import {createRequire} from 'node:module';
-import {tables,validate,hash} from './engine.mjs';
+import {tables,validate} from './engine.mjs';
+import {isDeepStrictEqual} from 'node:util';
 const require=createRequire(new URL('../../services/api/package.json',import.meta.url));
 export function testDatabase(url,{testContainer=false}={}){
  const u=new URL(url);
@@ -13,6 +14,12 @@ export async function connect(url,options={}){const {Pool}=require('pg');return 
 export async function importData(pool,state,{commit=false}={}){
  const errors=validate(state);if(errors.length)throw Error(errors.join('; '));
  const c=await pool.connect();try{await c.query('begin');await c.query('select pg_advisory_xact_lock(170017)');
+ await insertRows(c,state);
+ await c.query('set constraints all immediate');await c.query(commit?'commit':'rollback');return {committed:commit};
+ }catch(e){await c.query('rollback');throw e;}finally{c.release();}
+}
+// Caller owns the transaction and advisory lock; table/column allowlists remain enforced.
+export async function insertRows(c,state){
  for(const t of tables){
   const allowed=(await c.query('select column_name from information_schema.columns where table_schema=current_schema() and table_name=$1',[t])).rows.map(r=>r.column_name);
   for(const row of state[t]){
@@ -22,11 +29,9 @@ export async function importData(pool,state,{commit=false}={}){
   const result=await c.query(`insert into ${t} (${keys.map(k=>'"'+k+'"').join(',')}) values (${keys.map((_,i)=>'$'+(i+1)).join(',')}) on conflict do nothing returning *`,vals);
   if(!result.rowCount){const identity=keys.includes('id')?['id']:t==='reference_source'?['source_id']:t==='lineage_name'?['entity_id','name_ar','source_unit_id']:t==='lineage_entity_match_candidate'?['a','b']:keys;
    const old=(await c.query(`select * from ${t} where ${identity.map((k,i)=>`"${k}" is not distinct from $${i+1}`).join(' and ')}`,identity.map(k=>row[k]))).rows[0];
-   if(!old||keys.some(k=>hash(old[k])!==hash(row[k])))throw Error(`existing row differs; explicit revision required: ${t}`);
+   if(!old||keys.some(k=>!isDeepStrictEqual(old[k],row[k])))throw Error(`existing row differs; explicit revision required: ${t}`);
   }
  }}
- await c.query('set constraints all immediate');await c.query(commit?'commit':'rollback');return {committed:commit};
- }catch(e){await c.query('rollback');throw e;}finally{c.release();}
 }
 export async function rollbackRun(pool,runId,actor,reason,{commit=false}={}){
  if(!actor?.trim()||!reason?.trim())throw Error('rollback needs actor and reason');
