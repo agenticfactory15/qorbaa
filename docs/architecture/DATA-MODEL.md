@@ -242,3 +242,12 @@ The real implementation is table-driven and covered by the policy test matrix (`
 ## 6. MVP v3.0 and this model (D-069 to D-081)
 
 The tables above already carry the v3 changes: Google, Apple and email credentials (§2.1, D-084), family moderator role (§2.1), imports (§2.2b), memories (§2.3), occasion posts, reports, notification preferences and feedback (§2.4), private notes only (§2.5), the gated fund with donor visibility and treasurer records (§2.6), and mahram rule M4 (§3.4). Deferred tables are marked *Deferred* and must not become dependencies of MVP code. Not added, by decision: in-app fund custody, public aid identity, automatic cross-tree merge, contact log or reminders. The migrations that exist are only those in `services/api/migrations/` (so far: identity and tree, sign-in, profile with `privacy_setting`, `change_set` and `nursing`, kinship with `person.component_id`, `kin_graph` and `marriage_event`, imports with `import_batch`, `import_candidate`, `identity_link` and `change_confirmation`); everything else here is design.
+
+## 7. Historical lineage research (internal, 2026-11-13)
+
+Migration `018_lineage_research.sql` adds an independent graph of entities, claims,
+evidence, source-page checkpoints, places, review history and cited profile
+revisions. The live kin_group/member/person model above is unchanged.
+See [ADR-0022](ADR-0022-lineage-research.md) for the contract mapping and integrity
+rules and [CLI runbook](../../tools/lineage-research/README.md) for local trials.
+Research claims cannot grant kinship, membership, mahram status or visibility.

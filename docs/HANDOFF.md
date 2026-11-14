@@ -79,3 +79,53 @@ All MVP v3 features in `MVP-V3-SCOPE.md` now have a working first version (§1).
 - **Sign-in settings:** `APP_ORIGIN`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `MAIL_TRANSPORT=dev-console` (development only: prints mailed links to the API console). Behind a reverse proxy, enable Express `trust proxy` so rate limits see the real IP (not set yet: no server exists).
 - **Spike C watch point:** a WhatsApp in-app browser keeps its own cookies. Email and password work inside it; Google may refuse there, and «افتح في المتصفح» opens a browser without the first session (the invitation link is single use). The step 3d screen therefore recommends email and password inside in-app browsers. Measure this on real phones.
 - **Prototype round pending:** hide deferred screens and add GEDCOM import, reports and moderation, feedback (UX-SPEC §10 and §11), keeping `prototype/project/` identical to the Design artifact.
+
+
+## 2026-11-13 — Saudi lineage research engine (review branch)
+
+Branch: `feat/saudi-lineage-research-engine`, draft [PR #28](https://github.com/agenticfactory15/qorbaa/pull/28), based on the specification branch of
+PR #25. D-105 records the owner authorization and later factual-research instruction.
+Migration 018 is additive: independent historical claims/evidence graph; live
+persons, memberships, permissions and kinship are unchanged. No production action,
+main merge or publication. Runbook: `tools/lineage-research/README.md`; source audit
+and coverage: `data/lineage-research/SOURCE_AUDIT.md`, `COVERAGE_REPORT.json`.
+
+Full digital ranges fetched/scanned: S01 924, S02 845 distinct displayed pages,
+S04 11097, S07 176; S03 is one unpaginated HTML document. S05/S06 were inspected as
+discovery/context only. Outputs include 377 Saudi family candidate records, not a
+certified deduplicated corpus, and no approved real assertions. All original page
+units retain manual-review work: OCR, continuations, exact entry types, edition
+identity, aliases and cross-source matches still need review. This is a broad first
+pass, not completion of the owner's historical census.
+
+Real inputs, page snapshots, resumable state, CSV/JSONL and a PostgreSQL trial copy
+are private under `/workspace/lineage-private/` in this task workspace; never commit
+them as fixtures. The synthetic demo is reproducible with `demo.mjs`. Resume only
+the existing state for further work, and inspect final report for test evidence and
+remaining work. There is no automatic background job after this session ends.
+
+### Research round 2: Khalid focus and import preparation (2026-11-13)
+
+Read `data/lineage-research/KHALID_ROUND2_REPORT_AR.md` and
+`docs/architecture/LINEAGE-IMPORT-DESIGN-AR.md` before using any previous export.
+The old 28 Khalid candidate identifiers are excluded from a separate private review
+cohort. It contains 104 Saudi Khalid affiliation/historical-association family source
+records, one unresolved owner report, and one explicitly scoped homonym comparison
+household. These are not unique certified families; zero public approvals.
+Private directory: `/workspace/lineage-private/khalid-round2/`.
+Do not combine old and new Khalid exports as independent families. The original
+full-source state remains untouched for resumption. Migration 018 follows current
+main's 017. D-105 replaces the research draft's provisional decision number, whose
+verbatim history is retained in ADR-0022. No production/publication authorization.
+
+### Deployment preparation (2026-11-14)
+
+Read `docs/operations/LINEAGE-RELEASE.md`. The candidate deploys internal research
+infrastructure only; production data import and public genealogy are excluded.
+Offline checksummed packages use `tools/lineage-research/release.mjs`. The actual
+017-to-018 application-runner rehearsal preserves every populated synthetic app
+table through migration/import/withdrawal. The Oracle check image now needs Python;
+refresh the root-owned deployment kit with its existing installer after final
+approval and merge, before running the approved deployment workflow. A dedicated
+CI job exercises that check image's missing Git/data and internal-db conditions.
+Do not remove the test-database guard or claim corpus verification from deployment.
