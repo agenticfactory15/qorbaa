@@ -1,8 +1,15 @@
 import {createRequire} from 'node:module';
 import {tables,validate,hash} from './engine.mjs';
 const require=createRequire(new URL('../../services/api/package.json',import.meta.url));
-export function testDatabase(url){const u=new URL(url);if(!['localhost','127.0.0.1','[::1]'].includes(u.hostname)||!u.pathname.endsWith('_test'))throw Error('research writes restricted to loopback *_test database');return url;}
-export async function connect(url){const {Pool}=require('pg');return new Pool({connectionString:testDatabase(url),max:2});}
+export function testDatabase(url,{testContainer=false}={}){
+ const u=new URL(url);
+ // The approved Oracle runner uses this one disposable DB on a Docker-internal network.
+ // Never a general remote-host override; production mode and other DB names still fail closed.
+ const isolatedRunner=testContainer&&process.env.NODE_ENV==='test'&&u.hostname==='db'&&u.pathname==='/qorbaa_ci_test'&&u.username==='qorbaa_pilot';
+ if((!['localhost','127.0.0.1','[::1]'].includes(u.hostname)&&!isolatedRunner)||!u.pathname.endsWith('_test'))throw Error('research writes restricted to loopback *_test or the explicit isolated test runner');
+ return url;
+}
+export async function connect(url,options={}){const {Pool}=require('pg');return new Pool({connectionString:testDatabase(url,options),max:2});}
 export async function importData(pool,state,{commit=false}={}){
  const errors=validate(state);if(errors.length)throw Error(errors.join('; '));
  const c=await pool.connect();try{await c.query('begin');await c.query('select pg_advisory_xact_lock(170017)');

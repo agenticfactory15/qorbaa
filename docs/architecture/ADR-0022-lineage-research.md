@@ -64,3 +64,22 @@ Research will use D-105 and migration 018. This is reconciliation of an unmerged
 draft, not renumbering any deployed migration or existing main decision. Earlier
 local research trial DBs must remain isolated; do not apply a second copy of the
 same schema to them.
+
+## Deployment preparation (2026-11-14)
+
+The existing-database rehearsal now uses the application's migration ledger and
+runner: seed synthetic app data on migrations 001–017, apply only 018, rerun as a
+no-op, import twice and withdraw a run, while comparing every preexisting app table.
+No schema downgrade is a rollback mechanism. Code/image rollback retains 018.
+
+A narrowly identified test endpoint is also supported for the approved Oracle
+Docker-internal harness: explicit test opt-in, NODE_ENV=test, host db, database
+qorbaa_ci_test and user qorbaa_pilot must all match. Ordinary commands remain
+loopback-only and production names are rejected. This reconciles the earlier test
+restriction with the actual deployment runner without enabling production imports.
+
+Offline release manifests pin the source commit, runtime and migration hashes,
+row counts and data-file hashes. They accept internal-only research and explicitly
+retain public_catalog_ready=false. Schema deployment and genealogy publication
+are separate actions. The owner still approves merge/deployment and any later
+production data import/publication; this preparation grants none of those actions.

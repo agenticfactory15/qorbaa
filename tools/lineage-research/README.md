@@ -168,3 +168,24 @@ with that predicate, not silently converted into descent.
 cached pages, including zero matches, with page hashes. It recognizes vocalized
 tribe names and ignores S04 navigation. Its heading matches are leads, never family
 classification or evidence of complete source coverage.
+
+Deployment candidate packaging (offline; never connects to a database):
+
+```sh
+node tools/lineage-research/release.mjs prepare --state /private/state.json --output /private/new-release
+node tools/lineage-research/release.mjs verify --release /private/new-release --sha256 EXPECTED_RELEASE_HASH
+```
+
+Historical packages require a clean Git checkout. The release pins the commit,
+critical runtime code hashes, migration names/hashes, table counts and every data
+file. Verification requires the independently recorded manifest SHA-256. Internal
+visibility is mandatory; publication readiness remains false. The package excludes
+books, member data and full-database dumps. Verify and rehearse before an approved
+rollout; package creation is not permission to merge, migrate or publish.
+
+The approved Oracle harness runs tests on `db/qorbaa_ci_test`, user `qorbaa_pilot`,
+in a Docker-internal network. Tests may explicitly opt into that exact endpoint
+only with `NODE_ENV=test`; other remote targets and production names stay rejected.
+CLI subprocesses in that harness use `LINEAGE_TEST_CONTAINER=1`. This is not a
+production connection override. Existing-state operations need no source CSV or
+Git metadata in the runtime image. New source discovery still requires the registry.

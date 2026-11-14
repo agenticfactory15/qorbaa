@@ -116,3 +116,15 @@ Do not combine old and new Khalid exports as independent families. The original
 full-source state remains untouched for resumption. Migration 018 follows current
 main's 017. D-105 replaces the research draft's provisional decision number, whose
 verbatim history is retained in ADR-0022. No production/publication authorization.
+
+### Deployment preparation (2026-11-14)
+
+Read `docs/operations/LINEAGE-RELEASE.md`. The candidate deploys internal research
+infrastructure only; production data import and public genealogy are excluded.
+Offline checksummed packages use `tools/lineage-research/release.mjs`. The actual
+017-to-018 application-runner rehearsal preserves every populated synthetic app
+table through migration/import/withdrawal. The Oracle check image now needs Python;
+refresh the root-owned deployment kit with its existing installer after final
+approval and merge, before running the approved deployment workflow. A dedicated
+CI job exercises that check image's missing Git/data and internal-db conditions.
+Do not remove the test-database guard or claim corpus verification from deployment.
