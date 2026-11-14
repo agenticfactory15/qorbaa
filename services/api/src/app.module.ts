@@ -20,7 +20,8 @@ import { IhsanModule } from './ihsan/ihsan.module';
 import { ModerationModule } from './moderation/moderation.module';
 import { PushModule } from './push/push.module';
 import { MaintenanceModule } from './maintenance/maintenance.module';
+import { GamesModule } from './games/games.module';
 
 // Modules (identity, verification, kinship, policy, …) are added here one by one (SOLUTION-ARCHITECTURE §4).
-@Module({ imports: [DbModule, KinshipModule, IdentityModule, InvitesModule, ProfileModule, TreeModule, ChangesModule, ImportsModule, PersonsModule, PolicyModule, JoinModule, FeedModule, PagesModule, CatalogModule, TimelineModule, RolesModule, IhsanModule, ModerationModule, PushModule, MaintenanceModule], controllers: [HealthController] })
+@Module({ imports: [DbModule, KinshipModule, IdentityModule, InvitesModule, ProfileModule, TreeModule, ChangesModule, ImportsModule, PersonsModule, PolicyModule, JoinModule, FeedModule, PagesModule, CatalogModule, TimelineModule, RolesModule, IhsanModule, ModerationModule, PushModule, MaintenanceModule, GamesModule], controllers: [HealthController] })
 export class AppModule {}

@@ -9,7 +9,7 @@ const reply = (body: unknown, status = 200) => Promise.resolve(new Response(JSON
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); delete (globalThis as { __frameFetch?: boolean }).__frameFetch; resetSignedIn(); localStorage.clear(); });
 
 describe('app frame', () => {
-  it('a signed-in page has the bell with unread count, the completion ring and the five-item navigation', async () => {
+  it('a signed-in page has the bell with unread count, the completion ring and the five-item navigation with «الألعاب» (D-115)', async () => {
     (globalThis as { __frameFetch?: boolean }).__frameFetch = true;
     vi.stubGlobal('fetch', vi.fn((url: string) => {
       if (url.endsWith('/api/auth/me')) return reply({ signedIn: true, password: null, google: false });
@@ -21,7 +21,8 @@ describe('app frame', () => {
     expect(await screen.findByRole('link', { name: 'الإشعارات، ٢ غير مقروءة' })).toBeTruthy();
     expect(screen.getByRole('link', { name: 'ملفك مكتمل بنسبة ٤٣٪، أكمله' }).getAttribute('href')).toBe('/profile/complete?summary=1');
     const nav = screen.getByRole('navigation', { name: 'التنقل الرئيسي' });
-    expect([...nav.querySelectorAll('a')].map(a => a.textContent)).toEqual(['الرئيسية', 'الشجرة', 'انشر', 'الإحسان', 'حسابي']);
+    expect([...nav.querySelectorAll('a')].map(a => a.textContent)).toEqual(['الرئيسية', 'الشجرة', 'انشر', 'الألعاب', 'الإحسان']);
+    expect(screen.getByRole('link', { name: 'حسابي' }).getAttribute('href')).toBe('/account'); // D-115: moved to the top bar
   });
 
   it('signed out: no app chrome', async () => {

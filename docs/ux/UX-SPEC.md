@@ -25,6 +25,8 @@ Product rules come from `docs/product/SPEC.md` and `docs/product/DECISIONS.md`. 
 3. **＋** → publish (NewNews: text post, news about a relative, occasion)
 4. **الإحسان** → ihsan (Ihsan), **shown only after the fund's legal gate**; until then the bar has three items.
 
+**Since D-115 (2026-11-15):** الرئيسية · الشجرة · ＋ انشر · **الألعاب** · الإحسان; «حسابي» is an icon in the top bar. Games screens: `docs/ux/GAMES-R1.md`.
+
 There is no calendar tab. The bar appears on Circle, Tree, Person and Ihsan; other screens use a back chevron in the top right (RTL). Family and tribe pages, elders, the deceased page, notifications and settings are reached from context.
 
 *Prototype (history):* five items including الروزنامة; it predates v3.0.

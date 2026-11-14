@@ -4,8 +4,8 @@ import { Shell } from '../auth/AuthScreens';
 // «التنبيهات» (FR-036, FR-100, D-055): the inbox always receives; push is optional per category and carries no details.
 // On iPhone, Web Push works only from Qurba added to the home screen; the condition is explained here, in context.
 
-type Category = 'joins' | 'news' | 'comments' | 'corrections' | 'aid';
-const LABEL: Record<Category, string> = { joins: 'الدعوات والانضمام', news: 'أخبار العائلة', comments: 'التعليقات والتفاعل', corrections: 'التأكيدات والتصحيحات', aid: 'طلبات المساعدة' };
+type Category = 'joins' | 'news' | 'comments' | 'corrections' | 'aid' | 'games';
+const LABEL: Record<Category, string> = { joins: 'الدعوات والانضمام', news: 'أخبار العائلة', comments: 'التعليقات والتفاعل', corrections: 'التأكيدات والتصحيحات', aid: 'طلبات المساعدة', games: 'الألعاب والتحديات' };
 
 const isIos = () => /iPhone|iPad|iPod/.test(navigator.userAgent);
 const isStandalone = () => window.matchMedia?.('(display-mode: standalone)').matches || (navigator as Navigator & { standalone?: boolean }).standalone === true;
