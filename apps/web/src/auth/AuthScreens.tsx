@@ -117,7 +117,8 @@ function InAppNote({ google }: { google: boolean }) {
 }
 
 /** Step 3d «احفظ دخولك»: right after the father's-name check, while the first session is open. */
-export function ChooseSignIn() {
+/** `later`: the invitation flow lets him go straight in; the home screen keeps reminding him to save it (D-092). */
+export function ChooseSignIn({ later = false }: { later?: boolean } = {}) {
   const methods = useMethods();
   const [mode, setMode] = useState<'choose' | 'email'>('choose');
   const [done, setDone] = useState<{ email: string; emailSent: boolean } | null>(null);
@@ -126,7 +127,7 @@ export function ChooseSignIn() {
       <section className="flow" aria-labelledby="sv-title">
         <h2 id="sv-title" className="subtitle">حُفظت طريقة دخولك</h2>
         <EmailSentNote {...done} />
-        <a className="btn primary" href="/profile/complete">أكمل بياناتك</a>
+        <a className="btn primary" href={later ? '/' : '/profile/complete'}>{later ? 'ادخل إلى قُربى' : 'أكمل بياناتك'}</a>
       </section>
     );
   }
@@ -150,6 +151,7 @@ export function ChooseSignIn() {
         </>
       )}
       <p className="hint">طريقة الدخول لا تغيّر تحققك من نسبك.</p>
+      {later && <a className="btn quiet" href="/">لاحقًا، ادخل إلى قُربى الآن</a>}
     </section>
   );
 }
