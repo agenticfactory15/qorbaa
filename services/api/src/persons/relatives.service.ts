@@ -79,7 +79,7 @@ export class RelativesService {
     return this.getFacts(accountId, nodeId);
   }
 
-  async add(accountId: string, nodeId: string, kindIn: unknown, nameIn: unknown, aliveIn: unknown): Promise<{ personId: string; name: string; alive: boolean | null }> {
+  async add(accountId: string, nodeId: string, kindIn: unknown, nameIn: unknown, aliveIn: unknown, otherParentIn?: unknown): Promise<{ personId: string; name: string; alive: boolean | null }> {
     if (!RELATIONS.includes(kindIn as RelationKind)) throw bad('relation_invalid');
     const kind = kindIn as RelationKind;
     const name = cleanName(nameIn as Record<string, unknown>);
@@ -95,6 +95,8 @@ export class RelativesService {
     if (kind === 'father' && father) throw new ConflictException({ error: 'father_exists' });
     if (kind === 'mother' && mother) throw new ConflictException({ error: 'mother_exists' });
     if ((kind === 'brother' || kind === 'sister') && !father && !mother) throw new ConflictException({ error: 'parent_missing' });
+    const otherParent = typeof otherParentIn === 'string' && otherParentIn ? otherParentIn : null;
+    if (otherParent && (!['son', 'daughter'].includes(kind) || !kin.marriages(nodeId).some(m => m.spouse === otherParent))) throw bad('other_parent_invalid');
     return tx(this.pool, async c => {
       const rec = async (personId: string) => (await c.query<{ id: string }>('select id from person_record where person_id = $1 order by created_at limit 1', [personId])).rows[0]!.id;
       const node = await rec(nodeId);
@@ -107,9 +109,8 @@ export class RelativesService {
       if (kind === 'father' || kind === 'mother') await addRelation(c, 'PARENT_OF', p.recordId, node, 'confirmed', accountId, cs);
       if (kind === 'son' || kind === 'daughter') {
         await addRelation(c, 'PARENT_OF', node, p.recordId, 'confirmed', accountId, cs);
-        // the other parent when the node has exactly one current spouse
-        const spouses = kin.marriages(nodeId).filter(m => !m.ended);
-        if (spouses.length === 1) await addRelation(c, 'PARENT_OF', await rec(spouses[0]!.spouse), p.recordId, 'confirmed', accountId, cs);
+        // The other parent only as chosen (owner: a father may have two wives, so a wife is never assumed to be the mother).
+        if (otherParent) await addRelation(c, 'PARENT_OF', await rec(otherParent), p.recordId, 'confirmed', accountId, cs);
       }
       if (kind === 'brother' || kind === 'sister') for (const par of [father, mother]) if (par) await addRelation(c, 'PARENT_OF', await rec(par), p.recordId, 'confirmed', accountId, cs);
       if (kind === 'husband') await addRelation(c, 'SPOUSE_OF', p.recordId, node, 'confirmed', accountId, cs);

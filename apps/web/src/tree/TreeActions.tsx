@@ -54,7 +54,7 @@ const OPTIONS = (gender: 'm' | 'f', has: { father: boolean; mother: boolean }): 
   gender === 'm' ? ['wife', 'زوجة'] : ['husband', 'زوج'], ['milk_mother', 'أم من الرضاع'],
 ];
 
-export function AddRelativeSheet({ node, onClose, onAdded }: { node: { id: string; name: string; gender: 'm' | 'f'; hasFather?: boolean; hasMother?: boolean }; onClose: () => void; onAdded: () => void }) {
+export function AddRelativeSheet({ node, onClose, onAdded }: { node: { id: string; name: string; gender: 'm' | 'f'; hasFather?: boolean; hasMother?: boolean; spouses?: { id: string; name: string }[] }; onClose: () => void; onAdded: () => void }) {
   const [relation, setRelation] = useState<RelationKind | null>(null);
   const [given, setGiven] = useState('');
   const [family, setFamily] = useState('');
@@ -67,11 +67,14 @@ export function AddRelativeSheet({ node, onClose, onAdded }: { node: { id: strin
   const [linked, setLinked] = useState<string | null>(null);
   useEffect(() => { if (node.gender === 'f') childOptions(node.id).then(v => setExisting(Array.isArray(v) ? v : []), () => setExisting([])); }, [node.id, node.gender]);
   const offer = relation === 'son' || relation === 'daughter' ? existing.filter(x => x.gender === (relation === 'son' ? 'm' : 'f')) : [];
+  // Owner: a father may have two wives, so the child's mother is chosen, never assumed. A woman's only husband is offered first.
+  const spouses = node.spouses ?? [];
+  const [other, setOther] = useState<string | null>(node.gender === 'f' && spouses.length === 1 ? spouses[0]!.id : null);
   async function submit(e: FormEvent) {
     e.preventDefault();
     if (!relation || !given.trim() || busy) return;
     setBusy(true); setError(null);
-    try { setAdded(await addRelative(node.id, relation, { given, family: family || undefined }, alive)); onAdded(); } catch (err) { setError(relativesErrorText(codeOf(err))); } finally { setBusy(false); }
+    try { setAdded(await addRelative(node.id, relation, { given, family: family || undefined }, alive, relation === 'son' || relation === 'daughter' ? other : null)); onAdded(); } catch (err) { setError(relativesErrorText(codeOf(err))); } finally { setBusy(false); }
   }
   const of = node.gender === 'f' ? 'لـ' : 'لـ';
   return (
@@ -111,6 +114,13 @@ export function AddRelativeSheet({ node, onClose, onAdded }: { node: { id: strin
             )}
             {linked && <p className="note" role="status">سُجّلت {node.name} أمًّا لـ{linked}.</p>}
             {relation === 'milk_mother' && <p className="hint">قرابة الرضاع تُحسب بعد تأكيدها هي، وحتى ذلك لا تمنح أحدًا اطّلاعًا على شيء.</p>}
+            {(relation === 'son' || relation === 'daughter') && spouses.length > 0 && (
+              <fieldset className="choice">
+                <legend>{node.gender === 'm' ? `من أمه؟` : 'من أبوه؟'}</legend>
+                {spouses.map(sp => <label key={sp.id} className="choice-item"><input type="radio" name="other" checked={other === sp.id} onChange={() => setOther(sp.id)} /><span>{sp.name}</span></label>)}
+                <label className="choice-item"><input type="radio" name="other" checked={other === null} onChange={() => setOther(null)} /><span>{node.gender === 'm' ? 'زوجة أخرى غير مسجّلة، أو لا أعرف' : 'لا أعرف'}</span></label>
+              </fieldset>
+            )}
             <label className="field"><span>الاسم الأول</span><input value={given} onChange={e => { setGiven(e.target.value); setError(null); }} autoComplete="off" /></label>
             <label className="field"><span>العائلة (اختياري)</span><input value={family} onChange={e => setFamily(e.target.value)} autoComplete="off" /></label>
             <fieldset className="choice">

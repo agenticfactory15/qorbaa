@@ -23,6 +23,6 @@ export class PersonsController {
   @Put(':id/mother') async setMother(@Req() req: Request, @Param('id') id: string, @Body() b: { personId?: unknown }) { return this.relatives.setMother(await this.acc(req), id, b?.personId); }
   @Post(':id/same-as') @HttpCode(200) async sameAs(@Req() req: Request, @Param('id') id: string, @Body() b: { personId?: unknown }) { return this.relatives.sameAs(await this.acc(req), id, b?.personId); }
   @Post(':id/relatives') @HttpCode(200) async add(@Req() req: Request, @Param('id') id: string, @Body() b: Record<string, unknown>) {
-    return this.relatives.add(await this.acc(req), id, b?.relation, b?.name, b?.alive);
+    return this.relatives.add(await this.acc(req), id, b?.relation, b?.name, b?.alive, b?.otherParent);
   }
 }

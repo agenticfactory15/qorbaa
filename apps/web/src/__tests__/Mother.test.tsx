@@ -46,3 +46,24 @@ describe('mother and duplicates (owner’s report)', () => {
     expect(done).toHaveBeenCalledWith('applied');
   });
 });
+
+describe('a child’s mother is chosen, never assumed (owner: a father may have two wives)', () => {
+  it('adding a son to a man with one wife recorded: no wife preselected; the choice is sent', async () => {
+    const fetch = vi.fn((url: string) => String(url).includes('child-options') ? reply([]) : reply({ personId: 'n1', name: 'سعود', alive: true }));
+    vi.stubGlobal('fetch', fetch);
+    render(<AddRelativeSheet node={{ id: 'f1', name: 'فهد', gender: 'm', spouses: [{ id: 'w1', name: 'ريم' }] }} onClose={() => undefined} onAdded={() => undefined} />);
+    fireEvent.click(await screen.findByRole('radio', { name: 'ابن' }));
+    expect(screen.getByRole('group', { name: 'من أمه؟' })).toBeTruthy();
+    expect((screen.getByRole('radio', { name: 'ريم' }) as HTMLInputElement).checked).toBe(false);
+    expect((screen.getByRole('radio', { name: 'زوجة أخرى غير مسجّلة، أو لا أعرف' }) as HTMLInputElement).checked).toBe(true);
+    fireEvent.change(screen.getByRole('textbox', { name: 'الاسم الأول' }), { target: { value: 'سعود' } });
+    await act(async () => { fireEvent.submit(document.querySelector('form')!); });
+    expect(body(fetch.mock.calls.find(c => String(c[0]).endsWith('/relatives'))! as unknown[])).not.toHaveProperty('otherParent');
+    fireEvent.click(screen.getByRole('button', { name: 'أضف قريبًا آخر' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'ابن' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'ريم' }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'الاسم الأول' }), { target: { value: 'خالد' } });
+    await act(async () => { fireEvent.submit(document.querySelector('form')!); });
+    expect(body(fetch.mock.calls.filter(c => String(c[0]).endsWith('/relatives')).at(-1)! as unknown[])).toMatchObject({ otherParent: 'w1' });
+  });
+});

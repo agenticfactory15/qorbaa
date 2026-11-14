@@ -34,12 +34,15 @@ describe.skipIf(!testUrl)('relatives and invitations', () => {
     expect((await http().post(`/api/persons/${P().fahd}/relatives`).set('cookie', c).send({ relation: 'uncle', name: { given: 'س' } })).body).toEqual({ error: 'relation_invalid' });
   });
 
-  it('a wife added to a man becomes the mother of the children added after her', async () => {
+  it('owner’s rule: a father may have two wives, so a child added to him gets a mother only when she is chosen', async () => {
     const c = await verified(ctx, 'fahd');
     const w = await http().post(`/api/persons/${P().fahd}/relatives`).set('cookie', c).send({ relation: 'wife', name: { given: 'ريم', family: 'النموذجي' } });
     const s = await http().post(`/api/persons/${P().fahd}/relatives`).set('cookie', c).send({ relation: 'daughter', name: { given: 'لمى' }, alive: true });
-    const kin = (await ctx.app.get(KinshipService).engineFor(P().fahd!))!;
-    expect(kin.parents(s.body.personId).sort()).toEqual([P().fahd, w.body.personId].sort());
+    const kin = () => ctx.app.get(KinshipService).engineFor(P().fahd!);
+    expect((await kin())!.parents(s.body.personId)).toEqual([P().fahd]); // not assumed, even with one wife recorded
+    const t = await http().post(`/api/persons/${P().fahd}/relatives`).set('cookie', c).send({ relation: 'son', name: { given: 'سعود' }, alive: true, otherParent: w.body.personId });
+    expect((await kin())!.parents(t.body.personId).sort()).toEqual([P().fahd, w.body.personId].sort());
+    expect((await http().post(`/api/persons/${P().fahd}/relatives`).set('cookie', c).send({ relation: 'son', name: { given: 'خالد' }, otherParent: P().noura })).body).toEqual({ error: 'other_parent_invalid' });
   });
 
   it('nobody can add to a person outside his verified family', async () => {

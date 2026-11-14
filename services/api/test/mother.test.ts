@@ -29,7 +29,7 @@ describe.skipIf(!testUrl)('mother from the father’s wives; a duplicate merged 
     const wife = (await http().post(`/api/persons/${P().abdullah}/relatives`).set('cookie', c).send({ relation: 'wife', name: { given: 'منيرة' }, alive: true })).body.personId;
     expect((await http().get(`/api/persons/${wife}/child-options`).set('cookie', c)).body.map((x: { name: string }) => x.name).sort()).toEqual(['فهد', 'نورة'].sort());
     // What happened to the owner: a new «فهد» under her, who becomes his brother.
-    const dup = (await http().post(`/api/persons/${wife}/relatives`).set('cookie', c).send({ relation: 'son', name: { given: 'فهد' }, alive: true })).body.personId;
+    const dup = (await http().post(`/api/persons/${wife}/relatives`).set('cookie', c).send({ relation: 'son', name: { given: 'فهد' }, alive: true, otherParent: P().abdullah })).body.personId;
     const kin = ctx.app.get(KinshipService);
     expect((await kin.engineFor(P().fahd!))!.children(P().abdullah!)).toContain(dup);
     // «هذا الشخص مكرر»: he says the copy is himself; applied at once, and she becomes his mother.
