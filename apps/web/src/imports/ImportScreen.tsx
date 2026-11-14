@@ -387,7 +387,9 @@ export function Confirmations() {
         {list && list.length === 0 && claims.length === 0 && <p className="lead">لا شيء ينتظر تأكيدك الآن.</p>}
         {claims.map(c => (
           <article key={c.id} className="card flow">
-            <p className="lead">هل تعرف <b>{c.nasab}</b>؟ يقول إنه ابن {c.father}.</p>
+            <p className="lead">{c.asChild
+              ? <>{c.gender === 'f' ? 'تقول' : 'يقول'} <b>{c.nasab}</b> إن{c.gender === 'f' ? 'ها ابنة' : 'ه ابن'} {c.father}، {c.gender === 'f' ? 'وليست' : 'وليس'} في الشجرة بعد. هل هذا صحيح؟</>
+              : <>هل تعرف <b>{c.nasab}</b>؟ يقول إنه ابن {c.father}.</>}</p>
             {done[c.id] ? <p className="note" role="status">{done[c.id]}</p> : (
               <>
                 <button type="button" className="btn primary" onClick={() => void answer(c.id, 'yes')}>نعم، أعرفه</button>

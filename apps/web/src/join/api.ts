@@ -3,7 +3,7 @@ import { ApiError } from '../auth/api';
 
 export interface ClaimName { given: string; father: string; grandfather?: string; family?: string; ancestors?: string[] }
 export interface JoinStatus { state: 'none' | 'open' | 'verified' | 'paused' | 'expired' | 'rejected'; name: string | null; yes: number; required: number; asked: boolean; canRetry: boolean; hasPerson: boolean }
-export interface ClaimAsk { id: string; nasab: string; father: string; given: string }
+export interface ClaimAsk { id: string; nasab: string; father: string; given: string; asChild?: boolean; gender?: 'm' | 'f' }
 
 async function call<T>(path: string, body?: unknown): Promise<T> {
   let r: Response;
@@ -15,7 +15,10 @@ async function call<T>(path: string, body?: unknown): Promise<T> {
   return json as T;
 }
 export const linkInfo = (token: string) => call<{ family: string | null; count: number }>(`join/link/${token}`);
-export const match = (scope: { token?: string; family?: string; tribe?: string }, name: ClaimName) => call<{ match: 'one' | 'many' | 'none'; ask?: number | null }>('join/match', { ...scope, name });
+export const match = (scope: { token?: string; family?: string; tribe?: string }, name: ClaimName) => call<{ match: 'one' | 'many' | 'none' | 'parent'; ask?: number | null }>('join/match', { ...scope, name });
+export const claimChild = (scope: { token?: string; family?: string; tribe?: string }, name: ClaimName, gender: 'm' | 'f') => call<JoinStatus>('join/claim-child', { ...scope, name, gender });
+export const mergeHint = (): Promise<{ family: string; tribe: string | null } | null> => fetch('/api/join/merge-hint', { credentials: 'same-origin' })
+  .then(r => (r.ok ? r.text() : '')).then(t => { const v = t ? JSON.parse(t) as { family?: string; tribe?: string | null } : null; return v?.family ? { family: v.family, tribe: v.tribe ?? null } : null; }).catch(() => null);
 export const claim = (scope: { token?: string; family?: string; tribe?: string }, name: ClaimName) => call<JoinStatus>('join/claim', { ...scope, name });
 export const getTribes = (q: string) => fetch(`/api/join/tribes?q=${encodeURIComponent(q)}`, { credentials: 'same-origin' }).then(r => (r.ok ? r.json() as Promise<string[]> : []), () => [] as string[]);
 export const startTree = (b: { family: string; tribe?: string; noTribe?: boolean; gender: 'm' | 'f'; name: ClaimName; ancestors: string[] }) => call<{ ok: true }>('join/start', b);

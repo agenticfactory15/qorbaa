@@ -79,3 +79,19 @@ describe('invite a friend from a family (#34)', () => {
     expect([...document.querySelectorAll('input')].some(x => x.value === 'قبيلة المثال')).toBe(true);
   });
 });
+
+describe('joining as a daughter of someone in the tree (owner’s report)', () => {
+  it('when only her father matches, it asks «هل أنت من أبنائه؟» and sends her as his daughter', async () => {
+    const fetch = vi.fn((url: string) => String(url).includes('join/match') ? reply({ match: 'parent' }) : String(url).includes('claim-child') ? reply({ state: 'open', name: 'ريم بنت فهد بن عبدالله', yes: 0, required: 2, asked: true, canRetry: false, hasPerson: false }) : String(url).includes('join/status') ? reply({ state: 'none' }) : reply([]));
+    vi.stubGlobal('fetch', fetch);
+    render(<Root path="/join" search={`?family=${encodeURIComponent('الاصطناعي')}&tribe=${encodeURIComponent('بني المثال')}`} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'التالي' }));
+    for (const [label, v] of [['الاسم الأول', 'ريم'], ['اسم الأب', 'فهد'], ['اسم الجد', 'عبدالله']] as const) fireEvent.change(screen.getByRole('textbox', { name: label }), { target: { value: v } });
+    fireEvent.submit(document.querySelector('form')!);
+    expect(await screen.findByRole('heading', { name: 'وجدنا أباك في الشجرة' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'نعم، أنا ابنته' }));
+    await vi.waitFor(() => expect(fetch.mock.calls.some(c => String(c[0]).includes('claim-child'))).toBe(true));
+    const sent = JSON.parse(String(((fetch.mock.calls.find(c => String(c[0]).includes('claim-child')) as unknown[])[1] as RequestInit).body));
+    expect(sent).toMatchObject({ family: 'الاصطناعي', tribe: 'بني المثال', gender: 'f', name: { given: 'ريم', father: 'فهد', grandfather: 'عبدالله' } });
+  });
+});

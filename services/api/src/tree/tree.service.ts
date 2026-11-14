@@ -19,6 +19,7 @@ export interface FocusView {
     family: string | null;
     familyId: string | null;
     tribe: { id: string; name: string } | null;
+    alone: boolean;
     nasab: TreeNode[];
     path: { id: string; name: string; title: string }[];
     counts: { sons: number; daughters: number; descendants: number };
@@ -57,6 +58,13 @@ export class TreeService {
       [[...new Set(ids)]],
     );
     return new Map(r.rows.map(x => [x.id, x]));
+  }
+
+  private async alone(accountId: string, me: string): Promise<boolean> {
+    const r = await this.pool.query<{ others: number }>(
+      `select count(*)::int as others from person o where o.component_id = (select component_id from person where id = $2) and o.id <> $2
+          and (o.account_id is not null or not exists (select 1 from person_record pr where pr.person_id = o.id and pr.created_by = $1))`, [accountId, me]);
+    return r.rows[0]!.others === 0;
   }
 
   async focus(accountId: string, target: string): Promise<FocusView> {
@@ -109,6 +117,8 @@ export class TreeService {
       person: {
         ...node(id), family: rows.get(nasabIds.at(-1)!)?.family ?? rows.get(id)!.family,
         familyId: grp?.id ?? null, tribe: grp?.tribe_id ? { id: grp.tribe_id, name: grp.tribe! } : null,
+        // Owner's report: alone in a small tree he started himself (nobody else joined it, every person added by him).
+        alone: id === me ? await this.alone(accountId, me) : false,
         nasab: nasabIds.map(node),
         path: path.map(s => ({ id: s.id, name: hidden.has(s.id) ? '…' : rows.get(s.id)!.given, title: s.title })),
         counts: { sons: children.filter(c => kin.male(c)).length, daughters: children.filter(c => !kin.male(c)).length, descendants },

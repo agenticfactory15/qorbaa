@@ -8,6 +8,7 @@ export interface FocusView {
     family: string | null;
     familyId?: string | null;
     tribe?: { id: string; name: string } | null;
+    alone?: boolean;
     nasab: TreeNode[];
     path: { id: string; name: string; title: string }[];
     counts: { sons: number; daughters: number; descendants: number };
