@@ -144,3 +144,11 @@ run detail, processes supported page transcriptions without claiming human revie
 and leaves excerpts null. Actual production execution/backup and member screenshots
 must be returned by authenticated server Codex/owner; workspace tests are not proof
 of a production load. No production result has been recorded in this entry.
+
+### D-110 local-backup amendment
+
+For the D-108 import only, the owner removed the second-server/off-host backup
+requirement. production.mjs accepts a fresh local restore/key-backup receipt without
+`off_host_copy_verified` (also accepts a legacy false field). A verified local dump,
+isolated restore and private local NOTES_KEY copy remain mandatory. Do not fabricate
+an off-host attestation. The approved package digest and all import guards remain.

@@ -23,7 +23,7 @@ The screens read the tables of migration 018 directly (`services/api/src/catalog
 
 ## Steps
 
-1. **Back up** the production database with `pg_dump -Fc`, check it with `pg_restore --list`, and keep it off the server with `NOTES_KEY`.
+1. **Back up** the production database with `pg_dump -Fc`, check it with `pg_restore --list`, and retain the verified backup locally with a private local `NOTES_KEY` copy. For this load, D-110 removes the requirement for a second server or off-host copy.
 2. **Verify the package**: `release.mjs verify --release … --sha256 882c28ed…987b`.
 3. **Load into production through a reviewed path**:
    - The current `importData` refuses non-test databases on purpose. Don't remove that guard.

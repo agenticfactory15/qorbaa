@@ -16,7 +16,7 @@ test('review projection preserves provenance, unapproved status and no quotation
 });
 test('D108 digest and fresh backup receipt are mandatory; ordinary production guard remains closed',()=>{
  assert.throws(()=>approvedPackage('/missing','f'.repeat(64)),/D-108/);assert.equal(APPROVED_SHA.length,64);assert.throws(()=>testDatabase('postgres://qorbaa_pilot@db/qorbaa_pilot'));
- const r={database:'qorbaa_pilot',restore_verified:true,off_host_copy_verified:true,notes_key_backup_verified:true,backup_sha256:'a'.repeat(64),verified_at:new Date().toISOString()};assert.deepEqual(backupReceipt(r),r);assert.throws(()=>backupReceipt({...r,off_host_copy_verified:false}));assert.throws(()=>backupReceipt({...r,verified_at:'2020-01-01'}));
+ const r={database:'qorbaa_pilot',restore_verified:true,notes_key_backup_verified:true,backup_sha256:'a'.repeat(64),verified_at:new Date().toISOString()};assert.deepEqual(backupReceipt(r),r);assert.deepEqual(backupReceipt({...r,off_host_copy_verified:false}),{...r,off_host_copy_verified:false});assert.throws(()=>backupReceipt({...r,restore_verified:false}));assert.throws(()=>backupReceipt({...r,notes_key_backup_verified:false}));assert.throws(()=>backupReceipt({...r,verified_at:'2020-01-01'}));
 });
 test('full artifact integrity is checked before projection',()=>{
  const dir=mkdtempSync(join(tmpdir(),'d108-package-'));try{const p=prepareRelease(data(),join(dir,'package'));assert.equal(verifyFiles(join(dir,'package'),p.release_sha256).state.lineage_entity.length,2);writeFileSync(join(dir,'package/state.json'),'{}');assert.throws(()=>verifyFiles(join(dir,'package'),p.release_sha256),/checksum/);}finally{rmSync(dir,{recursive:true});}
