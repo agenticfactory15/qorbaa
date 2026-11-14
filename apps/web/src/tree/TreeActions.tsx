@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Icon } from '../frame/Icon';
 import { ApiError } from '../auth/api';
-import { addRelative, getFacts, prepareInvite, relativesErrorText, setFacts, waLink, type Facts, type PreparedInvite, type RelationKind, type YearV } from './api';
+import { addRelative, getFacts, prepareInvite, relativesErrorText, setFacts, waLink, type Facts, type PreparedInvite, type RelationKind, type YearV, childOptions, motherOptions, sameAs, searchTree, setMother, type SearchHit } from './api';
 
 // «ادعُه» and «أضف قريبًا» from any person in the tree (FR-094, FR-013). WhatsApp is a wa.me link only; the shared text is
 // exactly what the member sees and edits (UX-SPEC §4). The personal link must stay in the text.
@@ -62,6 +62,11 @@ export function AddRelativeSheet({ node, onClose, onAdded }: { node: { id: strin
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [added, setAdded] = useState<{ personId: string; name: string; alive: boolean | null } | null>(null);
+  // Owner's report: before adding «a son» to a wife, offer her husband's children who have no mother recorded.
+  const [existing, setExisting] = useState<{ personId: string; name: string; gender: 'm' | 'f' }[]>([]);
+  const [linked, setLinked] = useState<string | null>(null);
+  useEffect(() => { if (node.gender === 'f') childOptions(node.id).then(v => setExisting(Array.isArray(v) ? v : []), () => setExisting([])); }, [node.id, node.gender]);
+  const offer = relation === 'son' || relation === 'daughter' ? existing.filter(x => x.gender === (relation === 'son' ? 'm' : 'f')) : [];
   async function submit(e: FormEvent) {
     e.preventDefault();
     if (!relation || !given.trim() || busy) return;
@@ -92,6 +97,19 @@ export function AddRelativeSheet({ node, onClose, onAdded }: { node: { id: strin
             {relation && ['mother', 'sister', 'daughter', 'wife', 'milk_mother'].includes(relation) && (
               <p className="note">اطمئن: النساء في قُربى لا يراهن إلا محارمهن ونساء العائلة. لا يظهر اسمها لغيرهم، حتى تنضم وتختار بنفسها.</p>
             )}
+            {offer.length > 0 && (
+              <div className="card flow" role="region" aria-label="من أبناء زوجها">
+                <p className="lead">هل {relation === 'son' ? 'هو' : 'هي'} من {relation === 'son' ? 'أبناء' : 'بنات'} زوجها المسجّلين في الشجرة؟</p>
+                {offer.map(x => (
+                  <button key={x.personId} type="button" className="btn quiet" disabled={busy} onClick={async () => {
+                    setBusy(true); setError(null);
+                    try { await setMother(x.personId, node.id); setLinked(x.name); onAdded(); } catch (err) { setError(relativesErrorText(codeOf(err))); } finally { setBusy(false); }
+                  }}>نعم، {relation === 'son' ? 'هو' : 'هي'} {x.name}</button>
+                ))}
+                <p className="hint">وإلا فاكتب الاسم أدناه لإضافة {relation === 'son' ? 'ابن' : 'بنت'} جديد{relation === 'son' ? '' : 'ة'}.</p>
+              </div>
+            )}
+            {linked && <p className="note" role="status">سُجّلت {node.name} أمًّا لـ{linked}.</p>}
             {relation === 'milk_mother' && <p className="hint">قرابة الرضاع تُحسب بعد تأكيدها هي، وحتى ذلك لا تمنح أحدًا اطّلاعًا على شيء.</p>}
             <label className="field"><span>الاسم الأول</span><input value={given} onChange={e => { setGiven(e.target.value); setError(null); }} autoComplete="off" /></label>
             <label className="field"><span>العائلة (اختياري)</span><input value={family} onChange={e => setFamily(e.target.value)} autoComplete="off" /></label>
@@ -184,3 +202,46 @@ export function FactsSheet({ node, onClose, onSaved }: { node: { id: string; nam
 
 /** «١٤٤٠» → «1440». */
 const toLatin = (s: string) => s.replace(/[٠-٩]/g, d => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)));
+
+/** Owner's report: his mother among his father's wives (a man may have several, so it is never assumed). */
+export function MotherSheet({ node, onClose, onSaved }: { node: { id: string; name: string }; onClose: () => void; onSaved: () => void }) {
+  const [list, setList] = useState<{ personId: string; name: string }[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => { motherOptions(node.id).then(setList, () => setList([])); }, [node.id]);
+  return (
+    <div className="sheet" role="dialog" aria-modal="true" aria-label={`أم ${node.name}`} onKeyDown={e => e.key === 'Escape' && onClose()}>
+      <div className="sheet-head"><h2 className="subtitle sheet-title">أم {node.name}</h2><button type="button" className="icon-btn sheet-close" aria-label="إغلاق" onClick={onClose}><Icon name="close" /></button></div>
+      <div className="res flow">
+        {list === null && <p className="muted" role="status">لحظة…</p>}
+        {list?.length === 0 && <p className="hint">لا زوجات مسجّلات لأبيه. أضفها زوجةً لأبيه أولًا، ثم اخترها هنا.</p>}
+        {list && list.length > 0 && <p className="lead">أيّ زوجات أبيه هي أمه؟</p>}
+        {list?.map(w => (
+          <button key={w.personId} type="button" className="btn quiet" onClick={async () => { setError(null); try { await setMother(node.id, w.personId); onSaved(); onClose(); } catch (err) { setError(relativesErrorText(codeOf(err))); } }}>{w.name}</button>
+        ))}
+        {error && <p className="alert" role="alert">{error}</p>}
+      </div>
+    </div>
+  );
+}
+
+/** «هذا الشخص مكرر»: the copy is merged into the real person, with its links. */
+export function DuplicateSheet({ node, onClose, onDone }: { node: { id: string; name: string }; onClose: () => void; onDone: (state: string) => void }) {
+  const [q, setQ] = useState(node.name);
+  const [hits, setHits] = useState<SearchHit[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => { if (!q.trim()) { setHits([]); return; } const t = setTimeout(() => { searchTree(q).then(h => setHits(h.filter(x => x.id !== node.id)), () => setHits([])); }, 200); return () => clearTimeout(t); }, [q, node.id]);
+  return (
+    <div className="sheet" role="dialog" aria-modal="true" aria-label="هذا الشخص مكرر" onKeyDown={e => e.key === 'Escape' && onClose()}>
+      <div className="sheet-head"><h2 className="subtitle sheet-title">{node.name} مكرر؟</h2><button type="button" className="icon-btn sheet-close" aria-label="إغلاق" onClick={onClose}><Icon name="close" /></button></div>
+      <div className="res flow">
+        <p className="lead">اختر الشخص الحقيقي الموجود في الشجرة. يُدمج فيه المكرر مع روابطه، فلا يتكرر.</p>
+        <label className="field"><span>ابحث عنه</span><input value={q} onChange={e => setQ(e.target.value)} /></label>
+        <ul className="kids">{hits.slice(0, 6).map(h => (
+          <li key={h.id}><button type="button" onClick={async () => { setError(null); try { onDone((await sameAs(node.id, h.id)).state); } catch (err) { setError(relativesErrorText(codeOf(err))); } }}><span className="nm">{h.nasab}<small>{h.title} · هو نفسه</small></span></button></li>
+        ))}</ul>
+        <p className="hint">إن كنت أنت الشخص الحقيقي يُدمج فورًا، وإلا يؤكده صاحب الشأن أو قريبان منه.</p>
+        {error && <p className="alert" role="alert">{error}</p>}
+      </div>
+    </div>
+  );
+}

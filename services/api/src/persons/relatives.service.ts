@@ -1,8 +1,9 @@
-import { BadRequestException, ConflictException, Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { hiddenFrom } from '../policy/presence';
 import type { Pool } from 'pg';
 import { PG, tx } from '../db/db';
 import { KinshipService } from '../kinship/kinship.service';
+import { ChangesService } from '../changes/changes.service';
 import { addRelation, changeSet, cleanName, createPerson, lineageGroup, personOfAccount, type Gender } from './persons';
 
 // Add a relative from any node (FR-013): father, mother, brother, sister, son, daughter, husband, wife; milk mother as the
@@ -15,7 +16,7 @@ const bad = (error: string) => new BadRequestException({ error });
 
 @Injectable()
 export class RelativesService {
-  constructor(@Inject(PG) private readonly pool: Pool, @Inject(KinshipService) private readonly kinship: KinshipService) {}
+  constructor(@Inject(PG) private readonly pool: Pool, @Inject(KinshipService) private readonly kinship: KinshipService, @Inject(ChangesService) private readonly changes: ChangesService) {}
 
   /** The viewer and the node; the node must be one of his verified relatives (or himself). */
   async access(accountId: string, nodeId: string) {
@@ -119,5 +120,73 @@ export class RelativesService {
       }
       return { personId: p.personId, name: name.given, alive: life === 'alive' ? true : life === 'deceased' ? false : null };
     });
+  }
+
+  // ---- Owner's report: «أمي زوجة أبي» and a duplicate added by mistake ----
+  private async names(ids: string[]) {
+    const r = await this.pool.query<{ person_id: string; given: string }>('select person_id, given from person_name where person_id = any($1::uuid[])', [ids]);
+    return new Map(r.rows.map(x => [x.person_id, x.given]));
+  }
+
+  /** His father's wives, offered as his mother when none is recorded (a man may have several wives, so never assumed). */
+  async motherOptions(accountId: string, nodeId: string) {
+    const { me, kin } = await this.access(accountId, nodeId);
+    if (kin.parents(nodeId).some(p => !kin.male(p))) return [];
+    const father = kin.parents(nodeId).find(p => kin.male(p));
+    if (!father) return [];
+    const wives = [...new Set(kin.marriages(father).map(m => m.spouse))];
+    const hidden = await hiddenFrom(this.pool, kin, me.personId, wives);
+    const nm = await this.names(wives);
+    return wives.filter(w => !hidden.has(w)).map(w => ({ personId: w, name: nm.get(w) ?? '' }));
+  }
+
+  /** Her husband's children with no mother recorded, offered before adding a «new» son or daughter (no duplicate). */
+  async childOptions(accountId: string, nodeId: string) {
+    const { me, kin } = await this.access(accountId, nodeId);
+    if (kin.male(nodeId)) return [];
+    const kids = [...new Set(kin.marriages(nodeId).flatMap(m => kin.children(m.spouse)))].filter(ch => !kin.parents(ch).some(p => !kin.male(p)));
+    const hidden = await hiddenFrom(this.pool, kin, me.personId, kids);
+    const nm = await this.names(kids);
+    return kids.filter(k => !hidden.has(k)).map(k => ({ personId: k, name: nm.get(k) ?? '', gender: kin.male(k) ? 'm' : 'f' }));
+  }
+
+  /** Records an existing wife of his father as his mother (logged). */
+  async setMother(accountId: string, nodeId: string, motherId: unknown) {
+    const { kin } = await this.access(accountId, nodeId);
+    if (typeof motherId !== 'string' || !/^[0-9a-f-]{36}$/.test(motherId)) throw bad('person_invalid');
+    if (kin.parents(nodeId).some(p => !kin.male(p))) throw new ConflictException({ error: 'mother_exists' });
+    const father = kin.parents(nodeId).find(p => kin.male(p));
+    if (!father || !kin.marriages(father).some(m => m.spouse === motherId)) throw bad('not_fathers_wife');
+    await this.access(accountId, motherId);
+    await tx(this.pool, async c => {
+      const rec = async (personId: string) => (await c.query<{ id: string }>('select id from person_record where person_id = $1 order by created_at limit 1', [personId])).rows[0]!.id;
+      const cs = await changeSet(c, accountId, 'relative.set_mother', { node: nodeId, mother: motherId });
+      await addRelation(c, 'PARENT_OF', await rec(motherId), await rec(nodeId), 'confirmed', accountId, cs);
+    });
+    return { ok: true };
+  }
+
+  /**
+   * «هذا الشخص مكرر»: the person added by mistake is the same as one already in the tree. Proposed as an identity link
+   * (FR-026): his records move to the real person, with their links (so a mother recorded on the copy becomes the real
+   * person's mother). Applied at once when the real person is the one asking; otherwise it waits for confirmation.
+   */
+  async sameAs(accountId: string, dupId: string, realId: unknown) {
+    const { me, kin } = await this.access(accountId, dupId);
+    if (typeof realId !== 'string' || !/^[0-9a-f-]{36}$/.test(realId) || realId === dupId) throw bad('person_invalid');
+    await this.access(accountId, realId);
+    if (kin.male(dupId) !== kin.male(realId)) throw bad('gender_differs');
+    if (kin.parents(dupId).includes(realId) || kin.parents(realId).includes(dupId)) throw bad('person_invalid');
+    const dup = (await this.pool.query<{ account_id: string | null }>('select account_id from person where id = $1', [dupId])).rows[0]!;
+    if (dup.account_id) throw new ForbiddenException({ error: 'registered' }); // a member is never merged away
+    const recs = (await this.pool.query<{ id: string }>('select id from person_record where person_id = $1 order by created_at', [dupId])).rows;
+    const change = await tx(this.pool, async c => {
+      const id = await this.changes.proposeIdentityLink(c, { recordId: recs[0]!.id, fromPerson: dupId, toPerson: realId, author: accountId, reason: 'شخص مكرر' });
+      for (const r of recs.slice(1)) await c.query('insert into identity_link (record_id, from_person_id, to_person_id, change_set_id, actor, reason) values ($1, $2, $3, $4, $5, $6)', [r.id, dupId, realId, id, accountId, 'شخص مكرر']);
+      return id;
+    });
+    // He confirms about himself: nothing to wait for.
+    if (realId === me.personId) return this.changes.answer(accountId, change, 'yes');
+    return { state: 'pending' };
   }
 }
