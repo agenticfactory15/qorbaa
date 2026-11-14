@@ -1,6 +1,6 @@
 # D-108 — narrow production import and server Codex handoff
 
-Authority: CODEX-LINEAGE-LOAD-2026-11-14.md and the owner's explicit approval.
+Authority: CODEX-LINEAGE-LOAD-2026-11-14.md, D-108 and the owner's local-backup amendment D-110.
 Only manifest SHA-256 `882c28ed048f6d23eeafe52ae5987f0bab0aa6e0c69dd410d6ca046b5e29987b`
 is accepted. Existing test-only CLI protections remain unchanged. No member tree,
 link, role, membership or privacy change is authorized by this importer.
@@ -58,15 +58,18 @@ the identical projection is idempotent. The default is a rolled-back trial;
    never commit it or publish a download URL. The directory must contain release.json,
    state.json and export/. No trial-database dump is used for loading.
 3. Take `pg_dump -Fc`, verify `pg_restore --list`, and prove restore in isolated
-   KSA-hosted staging. Preserve an off-host KSA copy with NOTES_KEY. Do not expose
+   KSA-hosted staging on the same server is sufficient for this load (D-110). Retain
+   the verified local dump and a private local NOTES_KEY backup. No second server
+   or off-host copy is required. Do not expose
    keys, the dump, raw logs, member rows or connection strings to chat/GitHub.
 4. Only after those actual checks, write a root/private 0600 regular JSON receipt:
 
        {"database":"qorbaa_pilot","backup_sha256":"<actual dump SHA-256>",
         "verified_at":"<actual current ISO timestamp>","restore_verified":true,
-        "off_host_copy_verified":true,"notes_key_backup_verified":true}
+        "notes_key_backup_verified":true}
 
-   These booleans are attestations of completed operations, not defaults. The
+   These booleans attest completed local restore and local key-backup checks, not defaults.
+   `off_host_copy_verified` is not required; do not claim an off-host copy was made. The
    importer rejects missing/false checks or verification older than 24 hours.
 5. Refresh the approved kit with the normal installer from reviewed main so its
    versioned snapshot includes `mvp/load-lineage.cjs`. Build/use the approved check

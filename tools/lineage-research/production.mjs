@@ -51,7 +51,7 @@ export function reviewProjection(original,digest=APPROVED_SHA){
  ensure(!validate(s).length,'projected state invalid');return s;
 }
 export function backupReceipt(r,now=Date.now()){
- ensure(r.database==='qorbaa_pilot'&&r.restore_verified===true&&r.off_host_copy_verified===true&&r.notes_key_backup_verified===true,'verified restore/off-host/NOTES_KEY backup receipt required');
+ ensure(r.database==='qorbaa_pilot'&&r.restore_verified===true&&r.notes_key_backup_verified===true,'verified local restore/NOTES_KEY backup receipt required');
  ensure(/^[a-f0-9]{64}$/.test(r.backup_sha256??''),'backup hash missing');const time=Date.parse(r.verified_at);ensure(Number.isFinite(time)&&time<=now&&now-time<=86400000,'backup verification must be within 24 hours');return r;
 }
 async function protectedSnapshot(c){const out={};for(const t of PROTECTED){out[t]=(await c.query(`select count(*)::int n,md5(coalesce(string_agg(md5(row_to_json(t)::text),'' order by md5(row_to_json(t)::text)),'')) fingerprint from ${t} t`)).rows[0];}return out;}
