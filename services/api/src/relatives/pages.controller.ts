@@ -13,7 +13,7 @@ export class PagesController {
   @Delete('notes/:id') async delNote(@Req() req: Request, @Param('id') id: string) { await this.pages.deleteNote(await this.acc(req), id); return { ok: true }; }
 
   @Get('persons/:id/wafa') async wafa(@Req() req: Request, @Param('id') id: string) { return this.pages.wafa(await this.acc(req), id); }
-  @Post('persons/:id/memories') @HttpCode(200) async addMemory(@Req() req: Request, @Param('id') id: string, @Body() b: { body?: unknown }) { return this.pages.addMemory(await this.acc(req), id, b?.body); }
+  @Post('persons/:id/memories') @HttpCode(200) async addMemory(@Req() req: Request, @Param('id') id: string, @Body() b: { body?: unknown; share?: unknown }) { return this.pages.addMemory(await this.acc(req), id, b?.body, b?.share); }
   @Post('memories/:id/objection') @HttpCode(200) async object(@Req() req: Request, @Param('id') id: string, @Body() b: { reason?: unknown }) { return this.pages.object(await this.acc(req), id, b?.reason); }
   @Delete('memories/:id') async delMemory(@Req() req: Request, @Param('id') id: string) { await this.pages.removeMemory(await this.acc(req), id); return { ok: true }; }
 

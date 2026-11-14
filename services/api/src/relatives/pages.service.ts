@@ -7,6 +7,7 @@ import { personOfAccount } from '../persons/persons';
 import { normalizeName } from '@qurba/arabic';
 import { PolicyService } from '../policy/policy.service';
 import { open, seal } from './notes.crypto';
+import { shareAudience, TimelineService } from '../timeline/timeline.service';
 
 // Relationship memory (FR-040), the deceased person's page (FR-098), elders (FR-051), family pages (FR-020, FR-021) and the
 // lineage card (FR-024, D-030, D-075). Every read checks that the viewer is a verified relative (same component).
@@ -17,7 +18,8 @@ const hijriNow = () => Math.floor((new Date().getUTCFullYear() - 622) * 33 / 32)
 
 @Injectable()
 export class PagesService {
-  constructor(@Inject(PG) private readonly pool: Pool, @Inject(KinshipService) private readonly kinship: KinshipService, @Inject(PolicyService) private readonly policy: PolicyService) {}
+  constructor(@Inject(PG) private readonly pool: Pool, @Inject(KinshipService) private readonly kinship: KinshipService, @Inject(PolicyService) private readonly policy: PolicyService,
+    @Inject(TimelineService) private readonly timeline: TimelineService) {}
 
   private async me(accountId: string) {
     const p = await personOfAccount(this.pool, accountId);
@@ -79,20 +81,29 @@ export class PagesService {
       gender: me.kin.male(personId) ? 'm' : 'f',
       birth: p.birth_year ? { calendar: p.birth_calendar, year: p.birth_year } : null,
       death: p.death_year ? { calendar: p.death_calendar, year: p.death_year } : null,
-      memories: m.rows.filter(x => !hide.has(x.author_account_id)).map(x => ({
+      memories: await this.withShares(accountId, m.rows.filter(x => !hide.has(x.author_account_id)).map(x => ({
         id: x.id, body: x.body, state: x.state, author: x.author_name, authorTitle: x.author_person === me.personId ? 'أنت' : me.kin.title(me.personId, x.author_person),
         mine: x.author_account_id === accountId, createdAt: x.created_at.toISOString(),
-      })),
+      }))),
     };
   }
-  async addMemory(accountId: string, personId: string, body: unknown) {
+  /** #32: the author sees whether his own memory is shared in the timeline, and with whom. */
+  private async withShares<T extends { id: string; mine: boolean }>(accountId: string, list: T[]): Promise<(T & { share: { id: string; audience: string } | null })[]> {
+    const sh = await this.timeline.mine(accountId, 'memory', list.filter(x => x.mine).map(x => x.id));
+    return list.map(x => ({ ...x, share: sh.get(x.id) ?? null }));
+  }
+  async addMemory(accountId: string, personId: string, body: unknown, share?: unknown) {
     await this.relative(accountId, personId);
     const t = typeof body === 'string' ? body.trim() : '';
     if (t.length < 2 || t.length > 2000) throw bad('body_invalid');
+    const audience = shareAudience(share); // #32: kept on the page only, unless the author chose to share it
     const dead = (await this.pool.query<{ life_status: string }>('select life_status from person where id = $1', [personId])).rows[0]!;
     if (dead.life_status !== 'deceased') throw new ConflictException({ error: 'not_deceased' });
-    const r = await this.pool.query<{ id: string }>('insert into memory_entry (person_id, author_account_id, body) values ($1, $2, $3) returning id', [personId, accountId, t]);
-    return { id: r.rows[0]!.id };
+    return tx(this.pool, async c => {
+      const r = await c.query<{ id: string }>('insert into memory_entry (person_id, author_account_id, body) values ($1, $2, $3) returning id', [personId, accountId, t]);
+      if (audience) await this.timeline.share(c, 'memory', r.rows[0]!.id, accountId, audience);
+      return { id: r.rows[0]!.id, shared: !!audience };
+    });
   }
   /** An objection hides the entry until the moderator reviews it (FR-098). */
   async object(accountId: string, entryId: string, reason: unknown) {
@@ -234,7 +245,7 @@ export class PagesService {
     return {
       id: g.id, kind: g.kind, name: g.name, stats: { ...st, cities }, generations: gens,
       founder: founder ? { personId: founder, name: (await this.names([founder])).get(founder) } : null,
-      about: page ? { body: page.body, updatedAt: page.created_at.toISOString(), author: page.author } : null,
+      about: page ? { body: page.body, updatedAt: page.created_at.toISOString(), author: page.author, share: (await this.timeline.mine(accountId, 'group_about', [g.id])).get(g.id) ?? null } : null,
       parent, subgroups,
       // D-107: its entry in the tribe catalog (linked by a member; a tribe of the same name is offered until then).
       catalogId: (await this.pool.query<{ entity_id: string }>('select entity_id from lineage_catalog_link where group_id = $1 limit 1', [g.id])).rows[0]?.entity_id
@@ -243,18 +254,20 @@ export class PagesService {
     };
   }
 
-  async editAbout(accountId: string, groupId: string, b: { body?: unknown; reason?: unknown; source?: unknown }) {
+  async editAbout(accountId: string, groupId: string, b: { body?: unknown; reason?: unknown; source?: unknown; share?: unknown }) {
     await this.groupAccess(accountId, groupId);
     const body = typeof b.body === 'string' ? b.body.trim() : '';
     const reason = typeof b.reason === 'string' ? b.reason.trim() : '';
     const source = typeof b.source === 'string' && b.source.trim() ? b.source.trim().slice(0, 300) : null;
     if (body.length > 10000) throw bad('body_invalid');
     if (reason.length < 3) throw bad('reason_required'); // every edit has a reason (D-017)
+    const audience = shareAudience(b.share); // #32: on the page only unless the author chose to share
     await tx(this.pool, async c => {
       await c.query('insert into knowledge_page (group_id) values ($1) on conflict (group_id) do nothing', [groupId]);
       const page = (await c.query<{ id: string }>('select id from knowledge_page where group_id = $1 for update', [groupId])).rows[0]!;
       const rev = await c.query<{ id: string }>('insert into revision (page_id, author_account_id, reason, source, body) values ($1, $2, $3, $4, $5) returning id', [page.id, accountId, reason, source, body]);
       await c.query('update knowledge_page set current_revision_id = $2 where id = $1', [page.id, rev.rows[0]!.id]);
+      if (audience && body) await this.timeline.share(c, 'group_about', groupId, accountId, audience);
     });
     return this.familyPage(accountId, groupId);
   }

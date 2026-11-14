@@ -1,0 +1,126 @@
+import { BadRequestException, ForbiddenException, Inject, Injectable, NotFoundException } from '@nestjs/common';
+import type { Pool, PoolClient } from 'pg';
+import { PG } from '../db/db';
+import { KinshipService } from '../kinship/kinship.service';
+import { personOfAccount } from '../persons/persons';
+import { hiddenFrom } from '../policy/presence';
+
+// Sharing in the timeline with the author's consent (#32). Off by default: the author chooses at save time. A card has
+// one source (a memory on a وفاء page, or a family or tribe «نبذة») and reads its text from it, so an edit shows at once,
+// and a removed, objected or hidden source, or a withdrawn share, shows nothing. Viewers are the intersection of the
+// share's audience and the people who may see the source. Nothing from إحسان is ever a source.
+
+export type ShareAudience = 'verified' | 'close';
+export type SourceKind = 'memory' | 'group_about';
+export interface ShareCard {
+  id: string; sourceKind: SourceKind; href: string; title: string; body: string;
+  author: { name: string; title: string | null }; audience: ShareAudience; createdAt: string; mine: boolean;
+}
+const PAGE = 30;
+
+export function shareAudience(x: unknown): ShareAudience | null {
+  if (x === undefined || x === null || x === false || x === 'none') return null;
+  if (x === 'verified' || x === 'close') return x;
+  throw new BadRequestException({ error: 'audience_invalid' });
+}
+
+@Injectable()
+export class TimelineService {
+  constructor(@Inject(PG) private readonly pool: Pool, @Inject(KinshipService) private readonly kinship: KinshipService) {}
+
+  /** Called by the source's save, in its transaction: the author consented, with this audience. One card per source. */
+  async share(c: PoolClient | Pool, kind: SourceKind, sourceId: string, accountId: string, audience: ShareAudience) {
+    const me = await personOfAccount(this.pool, accountId);
+    const comp = me ? (await this.kinship.componentOf(me.personId)).component : null;
+    // Re-sharing an edited «نبذة» moves the same card up instead of adding another (no noise from small edits).
+    await c.query(
+      `insert into timeline_share (source_kind, source_id, author_account_id, component_id, audience) values ($1, $2, $3, $4, $5)
+       on conflict (source_kind, source_id) do update set author_account_id = excluded.author_account_id, component_id = excluded.component_id,
+              audience = excluded.audience, shared_at = now(), withdrawn_at = null`, [kind, sourceId, accountId, comp, audience]);
+  }
+
+  /** The author's own share of a source, for its page («منشورة في خط الزمن»). */
+  async mine(accountId: string, kind: SourceKind, sourceIds: string[]): Promise<Map<string, { id: string; audience: ShareAudience }>> {
+    if (!sourceIds.length) return new Map();
+    const r = await this.pool.query<{ id: string; source_id: string; audience: ShareAudience }>(
+      `select id, source_id, audience from timeline_share where source_kind = $1 and source_id = any($2::uuid[]) and author_account_id = $3 and withdrawn_at is null`, [kind, sourceIds, accountId]);
+    return new Map(r.rows.map(x => [x.source_id, { id: x.id, audience: x.audience }]));
+  }
+
+  private async own(accountId: string, id: string) {
+    if (!/^[0-9a-f-]{36}$/.test(id)) throw new NotFoundException({ error: 'not_found' });
+    const s = (await this.pool.query<{ author_account_id: string; withdrawn_at: Date | null }>('select author_account_id, withdrawn_at from timeline_share where id = $1', [id])).rows[0];
+    if (!s || s.withdrawn_at) throw new NotFoundException({ error: 'not_found' });
+    if (s.author_account_id !== accountId) throw new ForbiddenException({ error: 'author_only' });
+  }
+  async setAudience(accountId: string, id: string, audience: unknown) {
+    await this.own(accountId, id);
+    const a = shareAudience(audience);
+    if (!a) throw new BadRequestException({ error: 'audience_invalid' });
+    await this.pool.query('update timeline_share set audience = $2 where id = $1', [id, a]);
+    return { id, audience: a };
+  }
+  async withdraw(accountId: string, id: string) {
+    await this.own(accountId, id);
+    await this.pool.query('update timeline_share set withdrawn_at = now() where id = $1', [id]);
+    return { withdrawn: true };
+  }
+
+  /** The cards this viewer may see, newest first, before a time (the same cursor as the feed). */
+  async cards(accountId: string, before: unknown): Promise<ShareCard[]> {
+    const p = await personOfAccount(this.pool, accountId);
+    if (!p) throw new NotFoundException({ error: 'no_person' });
+    const kin = (await this.kinship.engineFor(p.personId))!;
+    const comp = (await this.kinship.componentOf(p.personId)).component;
+    const cursor = typeof before === 'string' && !Number.isNaN(Date.parse(before)) ? new Date(before) : new Date(Date.now() + 60_000);
+    const r = await this.pool.query<{
+      id: string; source_kind: SourceKind; source_id: string; author_account_id: string; audience: ShareAudience; shared_at: Date;
+      author_person: string; author_name: string;
+      m_body: string | null; m_state: string | null; m_person: string | null; m_name: string | null; m_gender: 'm' | 'f' | null;
+      g_body: string | null; g_hidden: boolean | null; g_kind: string | null; g_name: string | null;
+    }>(
+      `select s.id, s.source_kind, s.source_id, s.author_account_id, s.audience, s.shared_at, ap.id as author_person, apn.given as author_name,
+              m.body as m_body, m.state as m_state, m.person_id as m_person, mpn.given as m_name, mp.gender as m_gender,
+              rv.body as g_body, rv.hidden_by is not null as g_hidden, g.kind as g_kind, g.name as g_name
+         from timeline_share s
+         join person ap on ap.account_id = s.author_account_id join person_name apn on apn.person_id = ap.id
+         left join memory_entry m on s.source_kind = 'memory' and m.id = s.source_id
+         left join person mp on mp.id = m.person_id left join person_name mpn on mpn.person_id = m.person_id
+         left join kin_group g on s.source_kind = 'group_about' and g.id = s.source_id
+         left join knowledge_page k on k.group_id = g.id left join revision rv on rv.id = k.current_revision_id
+        where s.withdrawn_at is null and s.component_id = $1 and s.shared_at < $2
+          and not exists (select 1 from block b where (b.blocker_account_id = $3 and b.blocked_account_id = s.author_account_id) or (b.blocked_account_id = $3 and b.blocker_account_id = s.author_account_id))
+        order by s.shared_at desc limit 200`, [comp, cursor, accountId]);
+    const hidden = await hiddenFrom(this.pool, kin, p.personId, r.rows.map(x => x.m_person).filter((x): x is string => !!x)); // D-101
+    const out: ShareCard[] = [];
+    for (const x of r.rows) {
+      if (out.length >= PAGE) break;
+      const mine = x.author_account_id === accountId;
+      // The share's audience…
+      if (!mine && x.audience === 'close' && !kin.close(x.author_person, p.personId)) continue;
+      // …and who may see the source.
+      let title: string, body: string, href: string;
+      if (x.source_kind === 'memory') {
+        if (!x.m_person || x.m_state !== 'published' || !kin.connected(p.personId, x.m_person) || hidden.has(x.m_person)) continue;
+        title = `ذكرى عن ${x.m_name}، ${x.m_gender === 'f' ? 'رحمها' : 'رحمه'} الله`; body = x.m_body!; href = `/wafa/${x.m_person}`;
+      } else {
+        if (!x.g_body || x.g_hidden || !(await this.groupVisible(x.source_id, comp))) continue;
+        title = `نبذة ${x.g_kind === 'tribe' ? '' : x.g_kind === 'fakhdh' ? 'فخذ ' : 'عائلة '}${x.g_name}`; body = x.g_body; href = `/family/${x.source_id}`;
+      }
+      out.push({
+        id: x.id, sourceKind: x.source_kind, href, title, body: body.length > 600 ? `${body.slice(0, 600)}…` : body,
+        author: { name: x.author_name, title: x.author_person === p.personId ? 'أنت' : kin.title(p.personId, x.author_person) },
+        audience: x.audience, createdAt: x.shared_at.toISOString(), mine,
+      });
+    }
+    return out;
+  }
+
+  /** Same rule as the family page (groupAccess): the viewer's family has people in this group or under it. */
+  private async groupVisible(groupId: string, comp: string | null): Promise<boolean> {
+    if (!comp) return false;
+    return !!(await this.pool.query(
+      `select 1 from membership m join person p on p.id = m.person_id join kin_group g on g.id = m.group_id
+        where (g.id = $1 or g.parent_group_id = $1) and p.component_id = $2 limit 1`, [groupId, comp])).rowCount;
+  }
+}
