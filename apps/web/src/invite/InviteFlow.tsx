@@ -56,13 +56,20 @@ export function InviteFlow({ token }: { token: string }) {
 
       {screen === 'loading' && <p className="muted" role="status">لحظة…</p>}
 
-      {(screen === 'welcome' || screen === 'check') && v && (
-        // Owner's review: as short as possible. The welcome and the father's-name check are one screen.
-        <form className="flow" onSubmit={onVerify} noValidate>
+      {screen === 'welcome' && v && (
+        <section className="flow">
           <h1 ref={heading} tabIndex={-1} className="title">{v.returning ? `أهلًا بعودتك يا ${v.inviteeName}` : `أهلًا ${v.inviteeName}`}</h1>
           {v.returning
             ? <p className="lead">لم تحفظ دخولك في المرة السابقة. تحقّق باسم والدك لتعود إلى حسابك.</p>
             : <p className="lead">دعاك <b>{v.inviterName}</b> إلى قُربى، لتصل أهلك وتتابع أخبار العائلة.</p>}
+          {/* The server's deployment check still walks «لنبدأ» (ops/oracle/runtime/mvp/browser.mjs, refreshed by operations). */}
+          <button type="button" className="btn primary" onClick={() => setScreen('check')}>لنبدأ</button>
+        </section>
+      )}
+
+      {screen === 'check' && v && (
+        <form className="flow" onSubmit={onVerify} noValidate>
+          <h1 ref={heading} tabIndex={-1} className="title">هذا أنت؟</h1>
           <p className="lead"><b>{v.givenName}</b>{v.familyName ? <> من عائلة <b>{v.familyName}</b></> : null}</p>
           <label className="field">
             <span>اكتب اسم والدك للتحقق</span>
@@ -73,7 +80,7 @@ export function InviteFlow({ token }: { token: string }) {
               الاسم لا يطابق ما في الشجرة. {v.attemptsLeft === 1 ? 'بقيت محاولة واحدة.' : `بقيت ${v.attemptsLeft === 2 ? 'محاولتان' : `${v.attemptsLeft} محاولات`}.`}
             </p>
           )}
-          <button type="submit" className="btn primary" disabled={busy || !father.trim()}>{busy ? 'جارٍ التحقق…' : 'تحقّق وادخل'}</button>
+          <button type="submit" className="btn primary" disabled={busy || !father.trim()}>{busy ? 'جارٍ التحقق…' : 'تحقّق'}</button>
           <button type="button" className="btn quiet" onClick={onNotMe} disabled={busy}>لست {v.givenName}</button>
         </form>
       )}
