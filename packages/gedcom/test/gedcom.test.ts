@@ -64,7 +64,7 @@ describe('GEDCOM import (GEDCOM-IMPORT.md §6)', () => {
     const a = read(withDeath);
     const codes = a.issues.map(i => `${i.code}:${i.xref}`);
     expect(codes).not.toContain('no_sex:@I2@');
-    // D-105: ب has no SEX but is the husband of F3, so the family gives his sex; د is only a child and stays unknown.
+    // D-106: ب has no SEX but is the husband of F3, so the family gives his sex; د is only a child and stays unknown.
     expect(codes).toEqual(expect.arrayContaining(['sex_from_family:@I2@', 'no_sex:@I4@', 'duplicate_xref:@I1@', 'broken_reference:@F1@', 'death_before_birth:@I3@', 'cycle:@I1@']));
     expect(a.blocking).toBe(true);
   });

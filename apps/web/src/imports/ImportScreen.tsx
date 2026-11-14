@@ -31,7 +31,7 @@ const STATUS_LABEL: Record<NonNullable<FilePerson['status']>, string> = {
   skipped: 'لم يُستورد: جنسه غير محدد في الملف',
 };
 
-/** A count with the names behind it, folded (D-105). */
+/** A count with the names behind it, folded (D-106). */
 function NamesList({ n, label, people, hint }: { n: number; label: string; people: { xref: string; nasab: string }[]; hint?: string }) {
   if (n === 0) return null;
   return (
@@ -44,7 +44,7 @@ function NamesList({ n, label, people, hint }: { n: number; label: string; peopl
   );
 }
 
-/** «هل فلان في الملف؟ وأين ذهب؟» (owner's report, D-105): his names in order, searched in the whole file. */
+/** «هل فلان في الملف؟ وأين ذهب؟» (owner's report, D-106): his names in order, searched in the whole file. */
 function FindInFile({ id }: { id: string }) {
   const [q, setQ] = useState('');
   const [list, setList] = useState<FilePerson[] | null>(null);
@@ -110,7 +110,7 @@ export function ImportScreen({ id: startId }: { id?: string }) {
     return () => clearTimeout(t);
   }, [targetQ]);
 
-  // D-105: once the anchor and its match are chosen, the server says what the import will do.
+  // D-106: once the anchor and its match are chosen, the server says what the import will do.
   const planTarget = target === 'me' ? me : target.id;
   const sameKey = JSON.stringify(same);
   useEffect(() => {
@@ -237,7 +237,7 @@ export function ImportScreen({ id: startId }: { id?: string }) {
   // Owner's rule: once he is matched, his fathers upwards and his mother are matched with him; never asked separately.
   const implied = new Set(anchorPick ? [...anchorPick.line, ...(anchorPick.mother ? [anchorPick.mother] : [])] : []);
   const ready = !!anchorXref && !!targetId && !p.blocking;
-  // The walk settles most people (D-105): only what it could not settle is asked, plus the answers already given.
+  // The walk settles most people (D-106): only what it could not settle is asked, plus the answers already given.
   const asked = plan ? [...plan.ask, ...p.candidates.filter(x => same[x.xref] === x.personId && !plan.ask.some(a => a.xref === x.xref && a.personId === x.personId))]
     : p.candidates.filter(x => x.xref !== anchorXref && !implied.has(x.xref));
   return (

@@ -24,11 +24,11 @@ type Staging = Analysis & { encoding: string; needsConfirmation: boolean; sample
 /** A person in the file, for choosing the anchor. */
 export interface FilePerson {
   xref: string; nasab: string; sex: 'm' | 'f' | null; birthYear: number | null; deceased: boolean; sameName: number; line: string[]; mother: string | null;
-  /** After the commit (D-105): added to the tree, linked to someone already there, waiting for the link's confirmation,
+  /** After the commit (D-106): added to the tree, linked to someone already there, waiting for the link's confirmation,
    *  added apart (not connected to the anchor in the file), or left out (no sex). */
   status?: 'added' | 'linked' | 'pending' | 'apart' | 'skipped';
 }
-/** D-105: what an import will do, from the anchor and the «هو نفسه» answers. */
+/** D-106: what an import will do, from the anchor and the «هو نفسه» answers. */
 export interface PlanView {
   /** People of the file already in the tree (the anchor, the «هو نفسه» answers and the people matched with them). */
   matched: number;
@@ -94,7 +94,7 @@ export function impliedLinks(s: Analysis, seeds: [string, string][], kin: Engine
   const fileSpouses = (x: string) => [...new Set(s.spouseLinks.flatMap(l => (l.husb === x ? [l.wife] : l.wife === x ? [l.husb] : [])))];
   const same = (x: string, p: string) => !!byX.get(x)?.given && !!names.get(p) && sameName(byX.get(x)!.given!, names.get(p)!);
   const sexOk = (x: string, p: string) => (byX.get(x)?.sex === 'm') === kin.male(p);
-  // D-105: the walk starts from the anchor and from each «هو نفسه», and a link found from one belongs to it (its seed).
+  // D-106: the walk starts from the anchor and from each «هو نفسه», and a link found from one belongs to it (its seed).
   const linkedX = new Map<string, string>(seeds);
   const linkedP = new Set<string>(seeds.map(x => x[1]));
   const out: { xref: string; personId: string; reason: string; seed: string }[] = [];
@@ -122,7 +122,7 @@ export function impliedLinks(s: Analysis, seeds: [string, string][], kin: Engine
 }
 
 /**
- * The walk of D-095 and D-105: from the anchor first; a «هو نفسه» the anchor's walk already settles is dropped (one
+ * The walk of D-095 and D-106: from the anchor first; a «هو نفسه» the anchor's walk already settles is dropped (one
  * confirmation, never asked twice); the walk then goes on from the remaining «هو نفسه» answers.
  */
 export function walk(s: Analysis, anchor: [string, string], same: { xref: string; personId: string }[], kin: Engine, names: Map<string, string>) {
@@ -378,7 +378,7 @@ export class ImportsService {
   }
 
   /**
-   * D-105: what the import will do, before it is done. From the anchor and the «هو نفسه» answers the file is walked
+   * D-106: what the import will do, before it is done. From the anchor and the «هو نفسه» answers the file is walked
    * with the tree: who is already there (linked, not added again), who is new, who is in the file but not connected to
    * the anchor (added apart, invisible to the family), and who is left out (no name or no sex). Only the suggestions the
    * walk could not settle are asked.
@@ -425,7 +425,7 @@ export class ImportsService {
   /**
    * Commit: one transaction, one change set. Persons and records (source gedcom, provenance = batch + xref), both parents'
    * PARENT_OF links (paternal and maternal), SPOUSE_OF with divorce events. Then pending identity links for the anchor and
-   * for each «هو نفسه», each carrying the links its walk found (D-095, D-105). Any error rolls everything back (G10).
+   * for each «هو نفسه», each carrying the links its walk found (D-095, D-106). Any error rolls everything back (G10).
    */
   async commit(accountId: string, id: string, body: { anchorXref?: unknown; anchorPersonId?: unknown; same?: unknown }): Promise<PreviewView> {
     const me = await this.me(accountId);

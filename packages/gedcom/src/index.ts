@@ -159,7 +159,7 @@ export function analyse(roots: GNode[], now = new Date()): Analysis {
   }
   if (individuals.size > MAX_INDIVIDUALS) throw new GedcomRefused('too_many', 'الملف فيه أكثر من ١٠٠٬٠٠٠ شخص. قسّمه حسب الفروع.');
 
-  // D-105: a person without SEX who is the husband or the wife of a family takes that sex from the file itself (the
+  // D-106: a person without SEX who is the husband or the wife of a family takes that sex from the file itself (the
   // family record says it; nothing is guessed from the name). Only the rest are reported and skipped.
   for (const f of families.values()) {
     for (const [x, s] of [[f.husb, 'm'], [f.wife, 'f']] as const) {

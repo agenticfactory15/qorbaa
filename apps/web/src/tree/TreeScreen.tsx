@@ -106,7 +106,12 @@ export function TreeScreen({ start = 'me' }: { start?: string }) {
         {view && p && mode === 'focus' && (
           <>
             <nav className="nasab" aria-label="النسب">
-              {p.family && <span className="lbl"><b>عائلة {p.family}</b></span>}
+              {p.family && (
+                <span className="lbl group-links">
+                  {p.familyId ? <a href={`/family/${p.familyId}`}><b>عائلة {p.family}</b></a> : <b>عائلة {p.family}</b>}
+                  {p.tribe && <a href={`/family/${p.tribe.id}`}>قبيلة {p.tribe.name}</a>}
+                </span>
+              )}
               <p>
                 {p.nasab.map((n, i) => (
                   <span key={n.id}>

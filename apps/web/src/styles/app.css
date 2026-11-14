@@ -351,3 +351,6 @@ details.card summary { cursor: pointer; font-weight: 700; min-height: var(--targ
 .menu-list button { display: flex; align-items: center; justify-content: space-between; width: 100%; min-height: 52px; padding: 0 var(--space-4); color: var(--ink); background: none; border: 0; font: inherit; font-weight: 600; text-align: start; cursor: pointer; }
 .menu-list button::after { content: '‹'; color: var(--muted); font-size: 20px; }
 .menu-list button:hover, .menu-list button:focus-visible { background: var(--primary-soft); }
+/* Owner's review: the family and tribe pages from the tree. */
+.nasab .group-links { display: flex; flex-wrap: wrap; gap: 4px 12px; }
+.nasab .group-links a { color: var(--gold-ink); text-decoration: underline; text-underline-offset: 3px; min-height: 24px; display: inline-flex; align-items: center; }

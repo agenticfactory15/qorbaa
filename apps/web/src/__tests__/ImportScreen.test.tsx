@@ -38,7 +38,7 @@ describe('GEDCOM import journey', () => {
     expect(screen.queryByText(/ادمج/)).toBeNull(); // no «ادمج الكل»
   });
 
-  it('D-105: once the anchor is chosen, says who is already in the tree, who is new and who stays apart; only unsettled people are asked', async () => {
+  it('D-106: once the anchor is chosen, says who is already in the tree, who is new and who stays apart; only unsettled people are asked', async () => {
     const plan = { matched: 4, newPeople: [{ xref: '@I3@', nasab: 'سعود بن فهد' }], unconnected: [{ xref: '@I8@', nasab: 'عبدالعزيز بن صالح' }], skipped: [{ xref: '@I7@', nasab: 'مجهول' }], ask: [], earlierPending: true };
     const fetch = vi.fn((url: string) => route(url) ?? (String(url).endsWith('/plan') ? reply(plan) : reply(preview())));
     vi.stubGlobal('fetch', fetch);
@@ -53,7 +53,7 @@ describe('GEDCOM import journey', () => {
     expect(screen.getByText(/سيُضاف ٢ شخصًا جديدًا، ويُربط ٤ بمن في الشجرة/)).toBeTruthy();
   });
 
-  it('D-105: after the import, a person can be looked up in the file to see where he went', async () => {
+  it('D-106: after the import, a person can be looked up in the file to see where he went', async () => {
     const found = [{ ...filePeople[0], status: 'apart' }];
     const fetch = vi.fn((url: string) => url.includes('/people?q=') ? reply(found) : route(url) ?? reply(preview({ state: 'committed', result: { persons: 6, relations: 7, pendingLinks: 1, skipped: 1, matched: 3 } })));
     vi.stubGlobal('fetch', fetch);

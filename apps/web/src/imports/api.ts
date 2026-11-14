@@ -34,10 +34,10 @@ export const getImport = (id: string) => call<Preview>(`imports/${id}`);
 /** A person in the file with his lineage; sameName = others in the file with the same name, father and grandfather. */
 export interface FilePerson {
   xref: string; nasab: string; sex: 'm' | 'f' | null; birthYear: number | null; deceased: boolean; sameName: number; line: string[]; mother: string | null;
-  /** After the commit (D-105): where this person ended up. */
+  /** After the commit (D-106): where this person ended up. */
   status?: 'added' | 'linked' | 'pending' | 'apart' | 'skipped';
 }
-/** D-105: what the import will do, before it is done. */
+/** D-106: what the import will do, before it is done. */
 export interface Plan {
   matched: number;
   newPeople: { xref: string; nasab: string }[];

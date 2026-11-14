@@ -131,7 +131,7 @@ describe.skipIf(!testUrl)('GEDCOM import', () => {
     expect(e.marriages(P().fahd!)).toHaveLength(1); // ريم once
   });
 
-  it('D-105: the plan before the commit says who is already there, who is new, who stays apart and who is left out; the file search says where each one went', async () => {
+  it('D-106: the plan before the commit says who is already there, who is new, who stays apart and who is left out; the file search says where each one went', async () => {
     const c = await verified(ctx, 'fahd');
     const v1 = ged([{ x: '@I1@', name: 'فهد', sex: 'M', birt: '1990' }, { x: '@I2@', name: 'عبدالله', sex: 'M' }, { x: '@I3@', name: 'ريم', sex: 'F' }, { x: '@I4@', name: 'سعود', sex: 'M', birt: '2015' }],
       [{ x: '@F1@', h: '@I2@', c: ['@I1@'] }, { x: '@F2@', h: '@I1@', w: '@I3@', c: ['@I4@'] }]);
