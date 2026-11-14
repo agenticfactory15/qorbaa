@@ -9,7 +9,7 @@ const reply = (body: unknown, status = 200) => Promise.resolve(new Response(JSON
 afterEach(() => vi.unstubAllGlobals());
 
 describe('personal invitation flow (UX-SPEC §8.1)', () => {
-  it('welcome → check → verified → «احفظ دخولك» (step 3d)', async () => {
+  it('owner’s review: welcome and the father’s name on one screen → verified → «احفظ دخولك» or go in now', async () => {
     const fetch = vi.fn()
       .mockReturnValueOnce(reply(view()))
       .mockReturnValueOnce(reply({ ...view({ state: 'used' }), verified: true }))
@@ -17,18 +17,17 @@ describe('personal invitation flow (UX-SPEC §8.1)', () => {
     vi.stubGlobal('fetch', fetch);
     render(<Root path={`/i/${TOKEN}`} />);
     expect(await screen.findByRole('heading', { name: 'أهلًا فهد' })).toBeTruthy();
-    expect(screen.getByText('شجرتك من جهة أبيك وأمك')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'لنبدأ' }));
     const input = screen.getByLabelText('اكتب اسم والدك للتحقق');
     fireEvent.change(input, { target: { value: 'عبدالله' } });
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'تحقّق' })); });
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'تحقّق وادخل' })); });
     expect(await screen.findByRole('heading', { name: 'تم التحقق بنجاح' })).toBeTruthy();
     expect(fetch.mock.calls[1]![0]).toBe(`/api/invites/${TOKEN}/verify`);
     expect(JSON.parse(fetch.mock.calls[1]![1].body)).toEqual({ fatherName: 'عبدالله' });
     // step 3d: only the methods this server supports (no Google button without an OAuth client)
     expect(await screen.findByRole('heading', { name: 'احفظ دخولك' })).toBeTruthy();
     expect(screen.queryByRole('link', { name: 'المتابعة مع Google' })).toBeNull();
-    expect([...document.querySelectorAll('main button, main a')].map(b => b.textContent)).toEqual(['البريد الإلكتروني وكلمة المرور']);
+    expect([...document.querySelectorAll('main button, main a')].map(b => b.textContent)).toEqual(['البريد الإلكتروني وكلمة المرور', 'لاحقًا، ادخل إلى قُربى الآن']);
+    expect(screen.getByRole('link', { name: 'لاحقًا، ادخل إلى قُربى الآن' }).getAttribute('href')).toBe('/'); // the home screen keeps reminding him
   });
 
   it('a wrong name shows the remaining tries, then the review link after the last', async () => {
@@ -37,13 +36,12 @@ describe('personal invitation flow (UX-SPEC §8.1)', () => {
       .mockReturnValueOnce(reply({ ...view({ attemptsLeft: 2 }), verified: false }))
       .mockReturnValueOnce(reply({ ...view({ state: 'locked', attemptsLeft: 0 }), verified: false })));
     render(<Root path={`/i/${TOKEN}`} />);
-    fireEvent.click(await screen.findByRole('button', { name: 'لنبدأ' }));
-    const input = screen.getByLabelText('اكتب اسم والدك للتحقق');
+    const input = await screen.findByLabelText('اكتب اسم والدك للتحقق');
     fireEvent.change(input, { target: { value: 'سعد' } });
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'تحقّق' })); });
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'تحقّق وادخل' })); });
     expect((await screen.findByRole('alert')).textContent).toContain('بقيت محاولتان');
     fireEvent.change(input, { target: { value: 'سعد' } });
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'تحقّق' })); });
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'تحقّق وادخل' })); });
     const link = await screen.findByRole('link', { name: 'اطلب من خالد مراجعة بياناتك' });
     expect(link.getAttribute('href')).toMatch(/^https:\/\/wa\.me\/\?text=/);
   });
@@ -51,8 +49,8 @@ describe('personal invitation flow (UX-SPEC §8.1)', () => {
   it('«لست فهد» thanks the visitor', async () => {
     vi.stubGlobal('fetch', vi.fn().mockReturnValueOnce(reply(view())).mockReturnValueOnce(reply(view({ state: 'declined' }))));
     render(<Root path={`/i/${TOKEN}`} />);
-    fireEvent.click(await screen.findByRole('button', { name: 'لنبدأ' }));
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'لست فهد' })); });
+    const notMe = await screen.findByRole('button', { name: 'لست فهد' });
+    await act(async () => { fireEvent.click(notMe); });
     expect(await screen.findByRole('heading', { name: 'شكرًا لك' })).toBeTruthy();
   });
 
