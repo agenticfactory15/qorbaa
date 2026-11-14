@@ -231,6 +231,9 @@ export class PagesService {
       founder: founder ? { personId: founder, name: (await this.names([founder])).get(founder) } : null,
       about: page ? { body: page.body, updatedAt: page.created_at.toISOString(), author: page.author } : null,
       parent, subgroups,
+      // D-107: its entry in the tribe catalog (linked by a member; a tribe of the same name is offered until then).
+      catalogId: (await this.pool.query<{ entity_id: string }>('select entity_id from lineage_catalog_link where group_id = $1 limit 1', [g.id])).rows[0]?.entity_id
+        ?? (g.kind === 'tribe' ? (await this.pool.query<{ id: string; name_ar: string }>(`select id, name_ar from lineage_entity where kind = 'tribe' and verification_status <> 'rejected'`)).rows.find(t => normalizeName(t.name_ar) === normalizeName(g.name))?.id ?? null : null),
       canSetTribe: g.kind === 'family' && !parent && await this.moderates(accountId, g.id),
     };
   }

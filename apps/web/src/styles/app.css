@@ -354,3 +354,19 @@ details.card summary { cursor: pointer; font-weight: 700; min-height: var(--targ
 /* Owner's review: the family and tribe pages from the tree. */
 .nasab .group-links { display: flex; flex-wrap: wrap; gap: 4px 12px; }
 .nasab .group-links a { color: var(--gold-ink); text-decoration: underline; text-underline-offset: 3px; min-height: 24px; display: inline-flex; align-items: center; }
+/* Tribe catalog (D-107). */
+.kin-tag { display: inline-flex; align-items: center; min-height: 24px; padding: 0 var(--space-2); border-radius: var(--radius-pill); font-size: 12px; font-weight: 700; text-decoration: none; margin-inline-start: var(--space-2); }
+.kin-tag.in { background: var(--primary-soft); color: var(--primary-strong); }
+.kin-tag.out { border: 1.5px dashed var(--pending); color: var(--muted); }
+a.kin-tag.in { min-height: var(--target-min); padding: 0 var(--space-3); margin-inline-start: 0; align-self: flex-start; }
+.lineage-boxes { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: var(--space-2); }
+.lbox { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-1); min-height: 64px; padding: var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--surface); color: var(--ink); text-decoration: none; }
+.lbox.in { border-color: var(--primary-line); }
+.lbox .nm { font-weight: 700; }
+.lbox .kin-tag { margin-inline-start: 0; }
+.lbox small { color: var(--muted); font-size: 12px; }
+.cite { color: var(--muted); }
+.claims { list-style: none; margin: var(--space-3) 0 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-3); }
+.row-btns { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.btn.small { min-height: var(--target-min); height: auto; width: auto; padding: 0 var(--space-4); font-size: 14px; }
+.tribe-list .nm.static { display: flex; flex-direction: column; padding: var(--space-3) var(--space-4); }

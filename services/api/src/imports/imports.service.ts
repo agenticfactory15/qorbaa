@@ -60,6 +60,8 @@ export interface PreviewView {
   people: { xref: string; name: string; family: string | null; father: string | null; sex: 'm' | 'f' | null; birthYear: number | null }[];
   anchorXref: string | null;
   anchorPersonId: string | null;
+  /** The parsed file is still kept (it is deleted when the import is cancelled, and 30 days after it ends). */
+  staged: boolean;
   result: { persons: number; relations: number; pendingLinks: number; skipped: number; matched: number } | null;
 }
 
@@ -272,7 +274,7 @@ export class ImportsService {
       inFileDuplicates: (s?.duplicates ?? []).map(d => ({ a: { xref: d.a, name: fileNasab(d.a) }, b: { xref: d.b, name: fileNasab(d.b) } })),
       candidates,
       people: (s?.individuals ?? []).slice(0, 2000).map(i => ({ xref: i.xref, name: i.given, family: i.surname, father: givenOf(fatherOf.get(i.xref)), sex: i.sex, birthYear: i.birth?.year ?? null })),
-      anchorXref: b.anchor_xref, anchorPersonId: b.anchor_person_id, result,
+      anchorXref: b.anchor_xref, anchorPersonId: b.anchor_person_id, staged: !!s, result,
     };
   }
 

@@ -190,6 +190,9 @@ export function FamilyPageView({ id }: { id?: string }) {
         </div>
         {f.founder && <p className="lead">أبعد جدّ معروف: <a href={`/tree/${f.founder.personId}`}>{f.founder.name}</a></p>}
         <ul className="menu-list">
+          {/* D-107: the references for this tribe or family, and the other tribes. */}
+          {f.catalogId && <li><a href={`/lineage/${f.catalogId}`}>{f.kind === 'tribe' ? 'البطون والأفخاذ والعوائل في المراجع' : 'العائلة في كتب الأنساب'}</a></li>}
+          {f.kind === 'tribe' && <li><a href="/tribes">القبائل الأخرى</a></li>}
           <li><a href="/tree">الشجرة</a></li>
           <li><a href="/elders">كبار العائلة</a></li>
           <li><a href="/invite">ادعُ أقاربك</a></li>

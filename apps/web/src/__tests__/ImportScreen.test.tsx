@@ -62,8 +62,16 @@ describe('GEDCOM import journey', () => {
     expect(await screen.findByText(/أُضيف منفصلًا: لا يتصل بك في الملف/)).toBeTruthy();
   });
 
+  it('a cancelled import opened again says so instead of showing an empty preview (owner’s report)', async () => {
+    vi.stubGlobal('fetch', vi.fn((url: string) => route(url) ?? reply(preview({ state: 'discarded', staged: false }))));
+    render(<Root path="/import/11111111-1111-1111-1111-111111111111" search="" />);
+    expect(await screen.findByRole('heading', { name: 'أُلغي هذا الاستيراد' })).toBeTruthy();
+    expect(screen.queryByRole('radio', { name: 'هو نفسه' })).toBeNull();
+  });
+
   it('the import button explains itself until the anchor is chosen; «هو نفسه» is sent per person', async () => {
-    const fetch = vi.fn((url: string, init?: RequestInit) => route(url) ?? (String(url).endsWith('/commit') ? reply(preview({ state: 'committed', result: { persons: 6, relations: 7, pendingLinks: 2, skipped: 1 } })) : reply(preview())));
+    const plan = { matched: 2, newPeople: [], unconnected: [], skipped: [], ask: [preview().candidates[0]], earlierPending: false };
+    const fetch = vi.fn((url: string, init?: RequestInit) => route(url) ?? (String(url).endsWith('/plan') ? reply(plan) : String(url).endsWith('/commit') ? reply(preview({ state: 'committed', result: { persons: 6, relations: 7, pendingLinks: 2, skipped: 1 } })) : reply(preview())));
     vi.stubGlobal('fetch', fetch);
     render(<Root path="/import/11111111-1111-1111-1111-111111111111" search="" />);
     const go = await screen.findByRole('button', { name: 'اختر من أنت في الملف أولًا' });
@@ -72,8 +80,8 @@ describe('GEDCOM import journey', () => {
     fireEvent.click(await screen.findByRole('radio', { name: /^فهد بن عبدالله بن سعد الاصطناعي/ }));
     expect(screen.getAllByText(/شخص آخر بالاسم الثلاثي نفسه/)).toHaveLength(2);
     expect(screen.getByRole('status').textContent).toContain('تأكد من الجد الرابع');
-    // Owner's rule: his father in the file (@I5@) is matched with him, never asked as «هو نفسه».
-    expect(screen.getAllByRole('radio', { name: 'هو نفسه' })).toHaveLength(1);
+    // Owner's rule: his father in the file (@I5@) is matched with him, never asked as «هو نفسه»; the list waits for the plan.
+    expect(await screen.findAllByRole('radio', { name: 'هو نفسه' })).toHaveLength(1);
     expect(screen.getByText('نورة بنت عبدالله بن سعد بن ناصر الاصطناعي')).toBeTruthy(); // the file side, full lineage
     expect(screen.getByText('نورة بنت عبدالله بن سعد بن ناصر')).toBeTruthy(); // the tree side
     expect(screen.getByRole('status').textContent).toContain('يُربط معه أبوه وأجداده وأمه');
