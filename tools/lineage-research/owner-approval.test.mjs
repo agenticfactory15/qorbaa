@@ -33,7 +33,7 @@ test('D-111: owner approval is atomic, preserves disputes/member decisions, appe
   assert.equal((await c.query('select gender from person where id=$1',[person])).rows[0].gender,'m');
   assert.equal((await c.query("select count(*)::int n from lineage_assertion where status='approved'")).rows[0].n,0);
   await c.query('drop trigger owner_test_tamper on lineage_profile_revision;drop function owner_test_tamper()');
-  const result=await approveOwnerPackage(db,s,{...target,commit:true});assert.equal(result.protected_tables_unchanged,true);assert.equal(result.new_profiles,1);
+  const result=await approveOwnerPackage(db,s,{...target,commit:true});assert.equal(result.protected_tables_unchanged,true);assert.equal(result.new_profiles,1);assert.equal(result.research_table_counts.lineage_assertion,s.lineage_assertion.length);assert.equal(result.protected_counts.person,1);
   const repeat=await approveOwnerPackage(db,s,{...target,commit:true});assert.equal(repeat.newly_approved,0);assert.equal(repeat.new_profiles,0);
   // Trigger audit is authoritative; no human_checked_at or publishable flags are manufactured.
   assert.equal((await c.query("select reviewer from lineage_assertion where status='approved'")).rows[0].reviewer,'owner:D-111');

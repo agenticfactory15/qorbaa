@@ -5,7 +5,7 @@ import {parseArgs} from 'node:util';
 import {resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {APPROVED_SHA,approvedPackage,backupReceipt,protectedSnapshot} from './production.mjs';
-import {hash,uuid} from './engine.mjs';
+import {hash,uuid,tables} from './engine.mjs';
 const require=createRequire(new URL('../../services/api/package.json',import.meta.url));
 function ensure(ok,message){if(!ok){const e=new Error(message);e.safeMessage=message;throw e;}}
 export async function approveOwnerPackage(pool,state,{commit=false,database='qorbaa_pilot',user='qorbaa_pilot'}={}){
@@ -57,8 +57,9 @@ export async function approveOwnerPackage(pool,state,{commit=false,database='qor
   ensure(hash(before)===hash(await protectedSnapshot(c)),'protected application tables changed');
   const counts=(await c.query('select status,count(*)::int n from lineage_assertion where id=any($1::uuid[]) group by status order by status',[ids])).rows;
   ensure((await c.query("select 1 from lineage_entity where id=any($1::uuid[]) and visibility='publishable'",[state.lineage_entity.map(e=>e.id)])).rowCount===0,'publishable entities forbidden');
+  const rowCounts={};for(const table of tables)rowCounts[table]=Number((await c.query(`select count(*) n from ${table}`)).rows[0].n);
   await c.query(commit?'commit':'rollback');
-  return {decision:'D-111',committed:commit,release_sha256:APPROVED_SHA,newly_approved:approved,restored_disputed:disputed,preserved_decisions:preserved,new_profiles:profiles,status_counts:counts,protected_tables_unchanged:true};
+  return {research_table_counts:rowCounts,protected_counts:Object.fromEntries(Object.entries(before).map(([table,v])=>[table,v.n])),decision:'D-111',committed:commit,release_sha256:APPROVED_SHA,newly_approved:approved,restored_disputed:disputed,preserved_decisions:preserved,new_profiles:profiles,status_counts:counts,protected_tables_unchanged:true};
  }catch(e){await c.query('rollback');throw e;}finally{c.release();}
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(resolve(process.argv[1])).href){
