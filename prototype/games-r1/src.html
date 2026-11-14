@@ -1,0 +1,973 @@
+<title>ألعاب قُربى</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Reem+Kufi:wght@600;700&display=swap">
+<style>
+/*TOKENS*/
+</style>
+<style>
+/* Layout: one phone-width Qorbaa app (RTL) with a review panel beside it on wide screens and folded above it on phones.
+   Colours, type, radii and spacing come from design-system tokens (packages/tokens). The only additions are the
+   PROPOSED game tokens below (Color Challenge needs real colour names); they need the owner's approval (GAMES-R1.md §9). */
+:root {
+  --g-red: #C2362B; --g-blue: #1F5FAD; --g-yellow: #B88A00;   /* proposed: colour-challenge inks, CVD-checked trio */
+  --g-card: #FFFCF6;                                          /* proposed: the colour cards stay light in both themes */
+  --g-card-ink: #1E2622;
+  --ab-memory: var(--primary); --ab-attention: var(--kin); --ab-reasoning: var(--gold); /* the three rings of the mark */
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --g-red: #C2362B; --g-blue: #1F5FAD; --g-yellow: #B88A00; } }
+:root[data-theme="dark"] { --g-red: #C2362B; --g-blue: #1F5FAD; --g-yellow: #B88A00; }
+
+:root { direction: rtl; }
+html, body { height: 100%; }
+body { margin: 0; background: var(--paper); color: var(--ink); font-family: var(--font-sans); font-size: 15px; line-height: 1.6; -webkit-tap-highlight-color: transparent; }
+button { font: inherit; color: inherit; }
+:focus-visible { outline: 3px solid var(--primary); outline-offset: 2px; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* Shell: review panel + phone */
+.shell { display: flex; gap: var(--space-6); justify-content: center; align-items: flex-start; padding-block: var(--space-4); padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+.review { width: 300px; flex: none; position: sticky; top: var(--space-4); font-size: 13px; }
+.review details { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-lg); }
+.review summary { cursor: pointer; padding: var(--space-3) var(--space-4); font-weight: 700; color: var(--gold-ink); list-style: none; }
+.review summary::-webkit-details-marker { display: none; }
+.review .body { padding: 0 var(--space-4) var(--space-4); display: flex; flex-direction: column; gap: var(--space-3); }
+.review h4 { margin: var(--space-2) 0 0; font-size: 12px; color: var(--muted); font-weight: 600; }
+.review .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.review .chips button { border: 1px solid var(--primary-line); background: var(--paper); color: var(--primary); border-radius: var(--radius-pill); padding: 4px 10px; font-size: 12px; cursor: pointer; min-height: 32px; }
+.review .chips button[aria-pressed="true"] { background: var(--primary); color: var(--on-primary); border-color: var(--primary); }
+.review p { margin: 0; color: var(--muted); }
+.phone { width: 100%; max-width: 412px; min-height: 780px; background: var(--paper); border: 1px solid var(--line); border-radius: 28px; overflow: hidden; position: relative; box-shadow: var(--shadow-sheet); display: flex; flex-direction: column; }
+@media (max-width: 760px) {
+  .shell { flex-direction: column; align-items: stretch; padding-left: 0; padding-right: 0; padding-block: 0; gap: 0; }
+  .review { width: auto; position: static; padding: var(--space-2) max(16px, env(safe-area-inset-right, 0px)) var(--space-2) max(16px, env(safe-area-inset-left, 0px)); }
+  .phone { max-width: none; border-radius: 0; border: 0; box-shadow: none; min-height: calc(100vh - 60px); }
+}
+
+/* App chrome */
+.bar { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-3) var(--space-4); background: var(--surface); border-bottom: 1px solid var(--line); min-height: 56px; position: sticky; top: 0; z-index: 5; }
+.bar h1 { margin: 0; font-size: 18px; font-weight: 700; flex: 1; min-width: 0; }
+.brand { display: flex; align-items: center; gap: var(--space-2); flex: 1; }
+.wordmark { font-family: var(--font-display); font-weight: 700; font-size: 24px; line-height: 1; color: var(--primary); }
+.icon-btn { min-width: 44px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; border: 0; background: none; color: var(--primary); border-radius: var(--radius-md); cursor: pointer; font-weight: 600; padding: 0 var(--space-2); }
+.icon-btn svg { width: 22px; height: 22px; }
+.scroll { flex: 1; overflow-y: auto; }
+.page { padding: var(--space-4) var(--space-4) var(--space-8); display: flex; flex-direction: column; gap: var(--space-4); }
+.nav { display: flex; border-top: 1px solid var(--line); background: var(--surface); }
+.nav button { flex: 1; min-height: 60px; border: 0; background: none; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font-size: 12px; color: var(--muted); cursor: pointer; }
+.nav button[aria-current="page"] { color: var(--primary); font-weight: 700; }
+.nav svg { width: 22px; height: 22px; }
+
+/* Building blocks */
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-lg); padding: var(--space-4); display: flex; flex-direction: column; gap: var(--space-3); }
+.card.soft { background: var(--primary-soft); border-color: var(--primary-line); }
+.card.gold { background: var(--gold-soft); border-color: var(--line); }
+.card h2, .card h3 { margin: 0; }
+.card h2 { font-size: 18px; }
+.card h3 { font-size: 15px; }
+.eyebrow { font-size: 12px; font-weight: 700; color: var(--gold-ink); letter-spacing: .02em; }
+.muted { color: var(--muted); margin: 0; font-size: 13px; }
+.lead { margin: 0; font-size: 16px; }
+.row { display: flex; align-items: center; gap: var(--space-3); }
+.row > .grow { flex: 1; min-width: 0; }
+.btn { min-height: var(--button-height); border-radius: var(--radius-md); border: 1px solid transparent; font-weight: 700; font-size: 16px; padding: 0 var(--space-4); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2); text-decoration: none; }
+.btn.primary { background: var(--primary); color: var(--on-primary); }
+.btn.primary:active { background: var(--primary-strong); }
+.btn.quiet { background: var(--surface); color: var(--primary); border-color: var(--primary-line); }
+.btn.soft { background: var(--primary-soft); color: var(--primary); }
+.btn.small { min-height: 40px; font-size: 14px; padding: 0 var(--space-3); }
+.btn.block { width: 100%; }
+.btn[disabled] { opacity: .5; cursor: default; }
+.btns { display: flex; gap: var(--space-2); flex-wrap: wrap; }
+.btns .btn { flex: 1; min-width: 120px; }
+.chip { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; border-radius: var(--radius-pill); padding: 2px 10px; background: var(--sand); color: var(--ink); white-space: nowrap; }
+.chip .dot { width: 8px; height: 8px; border-radius: var(--radius-pill); }
+.pill-new { background: var(--gold-soft); color: var(--gold-ink); }
+.list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.list > li + li { border-top: 1px solid var(--line); }
+.list .item { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-3) 0; width: 100%; background: none; border: 0; text-align: start; cursor: pointer; min-height: 56px; }
+.avatar { width: 40px; height: 40px; border-radius: var(--radius-pill); background: var(--primary-soft); color: var(--primary); display: inline-flex; align-items: center; justify-content: center; font-weight: 700; flex: none; }
+.avatar.f { background: var(--gold-soft); color: var(--gold-ink); }
+.avatar.pending { background: var(--sand); color: var(--muted); border: 2px dashed var(--pending); }
+.sub { display: block; font-size: 12px; color: var(--muted); }
+.banner { border-radius: var(--radius-md); padding: var(--space-3); font-size: 13px; display: flex; gap: var(--space-2); align-items: flex-start; }
+.banner.info { background: var(--gold-soft); color: var(--ink); }
+.banner.off { background: var(--sand); color: var(--ink); }
+.banner b { color: var(--gold-ink); }
+.skel { background: linear-gradient(90deg, var(--sand), var(--line), var(--sand)); background-size: 200% 100%; animation: sk 1.2s linear infinite; border-radius: var(--radius-md); }
+@keyframes sk { to { background-position: -200% 0; } }
+.toast { position: absolute; inset-inline: var(--space-4); bottom: 76px; background: var(--ink); color: var(--paper); padding: var(--space-3) var(--space-4); border-radius: var(--radius-md); z-index: 30; font-size: 14px; }
+.tabs { display: flex; gap: var(--space-1); background: var(--sand); padding: 4px; border-radius: var(--radius-pill); }
+.tabs button { flex: 1; min-height: 40px; border: 0; background: none; border-radius: var(--radius-pill); font-weight: 600; font-size: 13px; color: var(--muted); cursor: pointer; }
+.tabs button[aria-selected="true"] { background: var(--surface); color: var(--primary); box-shadow: 0 1px 2px rgba(0,0,0,.08); }
+
+/* Games */
+.games { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3); }
+.gcard { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-lg); padding: var(--space-3); display: flex; flex-direction: column; gap: var(--space-2); text-align: start; cursor: pointer; min-width: 0; }
+.gcard .art { height: 76px; border-radius: var(--radius-md); background: var(--paper); display: flex; align-items: center; justify-content: center; }
+.gcard .art svg { height: 60px; width: auto; }
+.gcard b { font-size: 15px; }
+.gcard .meta { font-size: 12px; color: var(--muted); }
+.ab-head { display: flex; align-items: center; gap: var(--space-2); font-weight: 700; font-size: 14px; margin-top: var(--space-2); }
+.ab-dot { width: 12px; height: 12px; border-radius: var(--radius-pill); flex: none; }
+.ab-memory { background: var(--ab-memory); } .ab-attention { background: var(--ab-attention); } .ab-reasoning { background: var(--ab-reasoning); }
+.sess { display: flex; gap: var(--space-2); }
+.sess .s { flex: 1; border: 1px solid var(--primary-line); background: var(--surface); border-radius: var(--radius-md); padding: var(--space-2); font-size: 12px; display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center; }
+.sess .s.done { background: var(--primary-soft); }
+.sess .s.next { border: 2px solid var(--primary); }
+.sess svg { height: 30px; width: auto; }
+
+/* Rings (abilities): the brand mark's three circles filled by ability */
+.rings { display: flex; gap: var(--space-4); align-items: center; }
+.rings svg { flex: none; }
+.ring-bg { fill: none; stroke: var(--sand); }
+.ring-v { fill: none; stroke-linecap: round; transition: stroke-dasharray .6s ease; }
+.legend { display: flex; flex-direction: column; gap: var(--space-2); flex: 1; min-width: 0; }
+.legend .l { display: flex; align-items: center; gap: var(--space-2); font-size: 14px; }
+.legend .v { margin-inline-start: auto; font-weight: 700; font-variant-numeric: tabular-nums; }
+
+/* Play screen */
+.play { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+.hud { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-2) var(--space-4); min-height: 56px; background: var(--surface); border-bottom: 1px solid var(--line); }
+.hud .t { flex: 1; min-width: 0; }
+.hud .t b { display: block; font-size: 15px; }
+.prog { height: 6px; background: var(--sand); border-radius: var(--radius-pill); overflow: hidden; margin-top: 4px; }
+.prog > i { display: block; height: 100%; background: var(--primary); border-radius: var(--radius-pill); transition: width .3s ease; }
+.prog.time > i { background: var(--gold); }
+.hud .count { font-variant-numeric: tabular-nums; font-weight: 700; font-size: 14px; color: var(--muted); min-width: 52px; text-align: center; }
+.arena { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-4); padding: var(--space-4); position: relative; }
+.prompt { font-size: 17px; font-weight: 600; text-align: center; min-height: 54px; margin: 0; text-wrap: balance; }
+.coach { background: var(--gold-soft); color: var(--ink); border-radius: var(--radius-md); padding: var(--space-3); font-size: 14px; max-width: 340px; text-align: center; }
+.coach b { color: var(--gold-ink); }
+.answer { display: flex; gap: var(--space-3); width: 100%; max-width: 360px; }
+.answer .btn { flex: 1; min-height: 64px; font-size: 19px; }
+.fb { position: absolute; top: var(--space-3); inset-inline-start: 50%; transform: translateX(50%); padding: 4px 14px; border-radius: var(--radius-pill); font-weight: 700; font-size: 14px; display: none; }
+.fb.ok { display: block; background: var(--primary-soft); color: var(--primary); }
+.fb.no { display: block; background: var(--gold-soft); color: var(--danger); }
+.shake { animation: shake .3s ease; }
+@keyframes shake { 25% { transform: translateX(-6px); } 75% { transform: translateX(6px); } }
+.pop { animation: pop .25s ease; }
+@keyframes pop { 50% { transform: scale(1.06); } }
+.overlay { position: absolute; inset: 0; background: color-mix(in srgb, var(--paper) 92%, transparent); display: flex; align-items: center; justify-content: center; z-index: 20; flex-direction: column; gap: var(--space-3); }
+.countdown { font-family: var(--font-display); font-size: 88px; color: var(--primary); line-height: 1; }
+.sheet { position: absolute; inset: auto 0 0; background: var(--surface); border-radius: var(--radius-xl) var(--radius-xl) 0 0; padding: var(--space-5) var(--space-4) calc(var(--space-5) + env(safe-area-inset-bottom, 0px)); z-index: 25; display: flex; flex-direction: column; gap: var(--space-3); box-shadow: var(--shadow-sheet); }
+.scrim { position: absolute; inset: 0; background: rgba(0,0,0,.35); z-index: 24; }
+.sheet h3 { margin: 0; font-size: 18px; }
+
+/* Memory Matrix */
+.grid { display: grid; gap: 8px; width: min(320px, 82vw); }
+.grid button { aspect-ratio: 1; border: 0; border-radius: var(--radius-md); background: var(--sand); cursor: pointer; transition: background .15s, transform .15s; display: flex; align-items: center; justify-content: center; }
+.grid button.lit { background: var(--primary); }
+.grid button.hit { background: var(--primary); }
+.grid button.miss { background: var(--surface); box-shadow: inset 0 0 0 3px var(--danger); }
+.grid button.reveal { box-shadow: inset 0 0 0 3px var(--primary); background: var(--primary-soft); }
+.grid button svg { width: 40%; height: 40%; }
+/* Sequence Recall */
+.pads { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; width: min(300px, 78vw); }
+.pad { aspect-ratio: 1; border-radius: var(--radius-lg); border: 2px solid var(--primary-line); background: var(--surface); cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; transition: background .12s, transform .12s; }
+.pad svg { width: 52%; height: 52%; }
+.pad .shape { fill: none; stroke: var(--primary); stroke-width: 6; }
+.pad small { font-size: 12px; color: var(--muted); }
+.pad.on { background: var(--primary); border-color: var(--primary); transform: scale(1.04); }
+.pad.on .shape { fill: var(--on-primary); stroke: var(--on-primary); }
+.pad.on small { color: var(--on-primary); }
+.lives { display: flex; gap: 6px; } .lives i { width: 10px; height: 10px; border-radius: 50%; background: var(--primary); } .lives i.lost { background: var(--sand); }
+/* Eagle Eye */
+.eye { position: relative; width: min(320px, 84vw); aspect-ratio: 1; border-radius: 50%; background: var(--surface); border: 1px solid var(--line); }
+.eye .slot { position: absolute; width: 18%; aspect-ratio: 1; transform: translate(50%, -50%); display: flex; align-items: center; justify-content: center; border-radius: 50%; border: 0; background: none; padding: 0; }
+.eye button.slot { cursor: pointer; background: var(--paper); border: 2px dashed var(--primary-line); }
+.eye button.slot:hover { border-color: var(--primary); }
+.eye .center { position: absolute; inset-inline-start: 50%; top: 50%; transform: translate(50%, -50%); font-size: 54px; font-weight: 700; line-height: 1; color: var(--ink); width: 24%; aspect-ratio: 1; display: flex; align-items: center; justify-content: center; }
+.eye .fix { width: 10px; height: 10px; border-radius: 50%; background: var(--muted); }
+.mask { width: 100%; height: 100%; background: repeating-linear-gradient(45deg, var(--muted) 0 3px, transparent 3px 7px), repeating-linear-gradient(-45deg, var(--pending) 0 3px, transparent 3px 7px); border-radius: 30%; opacity: .7; }
+/* Color Challenge */
+.ccards { display: flex; flex-direction: column; gap: var(--space-3); width: 100%; max-width: 320px; }
+.ccard { background: var(--g-card); color: var(--g-card-ink); border-radius: var(--radius-lg); border: 1px solid var(--line); min-height: 96px; display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 40px; font-weight: 700; }
+.ccard small { font-size: 12px; color: #5C6661; font-weight: 500; }
+/* Pattern + rotation */
+.seqrow { display: flex; gap: 6px; flex-wrap: nowrap; justify-content: center; width: 100%; }
+.cell { width: 58px; height: 58px; flex: none; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-md); display: flex; align-items: center; justify-content: center; }
+.cell.q { border: 2px dashed var(--primary); color: var(--primary); font-size: 26px; font-weight: 700; }
+.opts { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--space-2); width: 100%; max-width: 340px; }
+.opts button { aspect-ratio: 1; background: var(--surface); border: 2px solid var(--primary-line); border-radius: var(--radius-md); cursor: pointer; display: flex; align-items: center; justify-content: center; padding: 4px; }
+.opts button.right { border-color: var(--primary); background: var(--primary-soft); }
+.opts button.wrong { border-color: var(--danger); }
+.pairs { display: flex; gap: var(--space-4); }
+.pairs .box { width: 132px; height: 132px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-lg); display: flex; align-items: center; justify-content: center; }
+.el { fill: var(--primary); stroke: var(--primary); }
+.el.hollow { fill: none; stroke-width: 3; }
+
+/* Results */
+.big { font-family: var(--font-display); font-size: 64px; line-height: 1; color: var(--primary); font-variant-numeric: tabular-nums; }
+.bars { display: flex; align-items: flex-end; gap: 6px; height: 64px; }
+.bars i { flex: 1; background: var(--primary-line); border-radius: 4px 4px 0 0; min-height: 4px; }
+.bars i.now { background: var(--primary); }
+.vs { display: grid; grid-template-columns: 1fr auto 1fr; gap: var(--space-3); align-items: center; text-align: center; }
+.vs .who { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.vs .n { font-family: var(--font-display); font-size: 36px; color: var(--primary); line-height: 1.1; }
+.wa { background: var(--whatsapp-bubble); border-radius: var(--radius-md); padding: var(--space-3); font-size: 14px; white-space: pre-wrap; }
+.champ { display: flex; align-items: center; gap: var(--space-3); }
+.champ .gm { width: 44px; height: 44px; flex: none; background: var(--paper); border-radius: var(--radius-md); display: flex; align-items: center; justify-content: center; }
+.champ .gm svg { width: 34px; height: 34px; }
+.hbar { height: 10px; background: var(--sand); border-radius: var(--radius-pill); overflow: hidden; } .hbar i { display: block; height: 100%; background: var(--primary); }
+.lock { display: flex; gap: var(--space-2); align-items: center; font-size: 13px; color: var(--muted); }
+.radio { display: flex; gap: var(--space-3); align-items: center; padding: var(--space-2) 0; cursor: pointer; min-height: 48px; }
+.radio input { width: 20px; height: 20px; accent-color: var(--primary); }
+.switch { display: flex; align-items: center; gap: var(--space-3); min-height: 48px; cursor: pointer; }
+.switch input { appearance: none; width: 44px; height: 26px; border-radius: var(--radius-pill); background: var(--line); position: relative; cursor: pointer; flex: none; margin: 0; }
+.switch input::after { content: ""; position: absolute; top: 3px; inset-inline-start: 3px; width: 20px; height: 20px; border-radius: 50%; background: var(--surface); transition: inset-inline-start .15s; }
+.switch input:checked { background: var(--primary); }
+.switch input:checked::after { inset-inline-start: 21px; }
+.steps { margin: 0; padding-inline-start: 22px; display: flex; flex-direction: column; gap: var(--space-2); font-size: 15px; }
+.steps li::marker { color: var(--primary); font-weight: 700; }
+.feedpost { display: flex; flex-direction: column; gap: var(--space-2); }
+.feedpost .acts { display: flex; gap: var(--space-2); }
+.tree-mini { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.tree-mini .n { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-md); padding: 6px 14px; font-size: 14px; }
+.tree-mini .n.me { border: 2px solid var(--primary); background: var(--primary-soft); font-weight: 700; }
+.tree-mini .stem { width: 2px; height: 12px; background: var(--primary-line); }
+.ppl { display: flex; gap: var(--space-2); overflow-x: auto; scrollbar-width: none; padding-bottom: 4px; }
+.ppl button { flex: none; width: 84px; display: flex; flex-direction: column; align-items: center; gap: 4px; background: none; border: 0; cursor: pointer; font-size: 13px; }
+.ppl button small { font-size: 11px; color: var(--muted); }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+</style>
+
+<div class="shell">
+  <aside class="review" aria-label="لوحة المراجعة">
+    <details id="reviewBox" open>
+      <summary>لوحة المراجعة (للنموذج فقط)</summary>
+      <div class="body">
+        <p>نموذج تفاعلي لألعاب قُربى (R1). البيانات مخترعة، ولا يُحفظ شيء بعد إغلاق الصفحة.</p>
+        <h4>انتقل إلى</h4>
+        <div class="chips" id="jump"></div>
+        <h4>حالة المستخدم</h4>
+        <div class="chips" id="modes"></div>
+        <h4>حالات للمراجعة</h4>
+        <div class="chips" id="flags"></div>
+        <h4>العب مباشرة</h4>
+        <div class="chips" id="direct"></div>
+      </div>
+    </details>
+  </aside>
+  <div class="phone" id="phone">
+    <div id="app" style="display:flex;flex-direction:column;flex:1;min-height:0"></div>
+    <p class="sr" id="live" aria-live="polite"></p>
+  </div>
+</div>
+
+<script>
+'use strict';
+// ───────────────────────────── Data (invented family; nothing real) ─────────────────────────────
+const AB = {
+  memory:    { name: 'الذاكرة',   cls: 'ab-memory',    color: 'var(--ab-memory)',    games: ['matrix', 'seq'] },
+  attention: { name: 'التركيز',   cls: 'ab-attention', color: 'var(--ab-attention)', games: ['eagle', 'color'] },
+  reasoning: { name: 'الاستدلال', cls: 'ab-reasoning', color: 'var(--ab-reasoning)', games: ['pattern', 'rotate'] },
+};
+const GAMES = {
+  matrix:  { ab: 'memory',    name: 'ذاكرة المواقع', en: 'Memory Matrix',     len: 'نحو دقيقتين', goal: 'تضيء مربعات للحظة. تذكّر أماكنها، ثم المسها.', steps: ['انظر إلى المربعات التي تضيء.', 'بعد أن تنطفئ، المس الأماكن نفسها بأي ترتيب.', 'إن أصبت كلها زاد عدد المربعات، وإن أخطأت نقص واحدًا.'], timed: false },
+  seq:     { ab: 'memory',    name: 'تسلسل الأشكال', en: 'Sequence Recall',  len: 'نحو دقيقتين', goal: 'تضيء الأشكال واحدًا بعد الآخر. أعد الترتيب نفسه.', steps: ['شاهد الأشكال وهي تضيء بالترتيب.', 'المسها بالترتيب نفسه.', 'كل مرة تنجح يطول التسلسل شكلًا. لك محاولتان عند الخطأ.'], timed: false },
+  eagle:   { ab: 'attention', name: 'عين الصقر',     en: 'Eagle Eye',         len: 'نحو دقيقتين', goal: 'يظهر حرف في الوسط وطائر على الأطراف للحظة. تذكّر الاثنين.', steps: ['ثبّت نظرك على النقطة في الوسط.', 'يظهر حرف في الوسط وطائر في مكان ما حوله لجزء من الثانية.', 'اختر الحرف، ثم المس مكان الطائر. كلما أصبت قصرت مدة الظهور.'], timed: false },
+  color:   { ab: 'attention', name: 'تحدي الألوان',  en: 'Color Challenge',   len: '٤٥ ثانية',    goal: 'هل معنى الكلمة العليا يطابق لون الكلمة السفلى؟', steps: ['اقرأ معنى الكلمة العليا، ولا تهتم بلونها.', 'انظر إلى لون الكلمة السفلى، ولا تهتم بمعناها.', 'اضغط «نعم» إن تطابقا، و«لا» إن اختلفا. أجب عن أكثر ما تستطيع في ٤٥ ثانية.'], timed: true },
+  pattern: { ab: 'reasoning', name: 'اكتشف النمط',   en: 'Pattern Detective', len: 'نحو دقيقتين', goal: 'سلسلة أشكال تتبع قاعدة. اختر الشكل الذي يأتي بعدها.', steps: ['تأمّل كيف يتغير الشكل من خانة إلى التي تليها.', 'قد يتغير العدد أو الاتجاه أو النوع أو الامتلاء.', 'اختر من الخيارات الأربعة ما يكمل السلسلة. عشرة أسئلة.'], timed: false },
+  rotate:  { ab: 'reasoning', name: 'تدوير الأشكال', en: 'Shape Rotation',    len: 'نحو دقيقتين', goal: 'هل الشكل الأيسر هو الأيمن بعد تدويره، أم صورته في المرآة؟', steps: ['الشكل الأيسر هو الأيمن نفسه مُدارًا، أو صورته في المرآة.', 'دوّره في ذهنك، ولا يمكن قلبه.', 'اختر «نفس الشكل» أو «معكوس». ستة عشر سؤالًا.'], timed: false },
+};
+const GAME_ORDER = ['matrix', 'seq', 'eagle', 'color', 'pattern', 'rotate'];
+const ME = { name: 'سلمان', full: 'سلمان بن خالد', g: 'm' };
+const FAMILY = 'الاصطناعي';
+// gen: generation relative to you. aud: who may see his game results. visible: false = hidden from you (privacy).
+const REL = [
+  { id: 'abdullah', name: 'عبدالله', title: 'جدك', g: 'm', gen: -2, joined: true, house: 'أسرة عبدالله', phone: true, aud: 'verified' },
+  { id: 'fahd',     name: 'فهد',     title: 'عمك', g: 'm', gen: -1, joined: true, house: 'أسرة عبدالله', phone: true, aud: 'verified' },
+  { id: 'haya',     name: 'هيا',     title: 'خالتك', g: 'f', gen: -1, joined: true, house: 'أسرة حمد', phone: false, aud: 'mahrams_women' },
+  { id: 'turki',    name: 'تركي',    title: 'ابن عمك', g: 'm', gen: 0, joined: true, house: 'أسرة عبدالله', phone: true, aud: 'verified' },
+  { id: 'noura',    name: 'نورة',    title: 'أختك', g: 'f', gen: 0, joined: true, house: 'أسرة عبدالله', phone: true, aud: 'mahrams_women' },
+  { id: 'khaled',   name: 'خالد',    title: 'ابن عمك', g: 'm', gen: 0, joined: true, house: 'أسرة سعد', phone: false, aud: 'self' },
+  { id: 'saleh',    name: 'صالح',    title: 'ابنك', g: 'm', gen: 1, joined: true, house: 'أسرة عبدالله', phone: false, aud: 'verified' },
+  { id: 'majed',    name: 'ماجد',    title: 'ابن خالك', g: 'm', gen: 0, joined: false, house: 'أسرة حمد' },
+  { id: 'sulaiman', name: 'سليمان',  title: 'عم أبيك', g: 'm', gen: -2, joined: false, house: 'أسرة سعد' },
+];
+const relById = id => REL.find(r => r.id === id);
+
+// ───────────────────────────── State (memory only) ─────────────────────────────
+const S = {
+  screen: 'home', params: {}, stack: [],
+  user: 'returning',          // first | returning
+  offline: false, loading: false, champsError: false, restricted: true, incomplete: false,
+  hist: {},                   // game -> [indices 0..100]
+  best: {},                   // game -> best result {score, label}
+  session: { games: ['matrix', 'color', 'pattern'], done: 0 },
+  challenges: [],
+  champsOptIn: null,          // null = not asked yet
+  resultsAud: 'verified',
+  feedPosts: [],
+  congratulated: {},
+};
+function seedReturning() {
+  S.hist = { matrix: [44, 52, 50, 58, 61], seq: [48, 55, 60], eagle: [38, 41, 47, 52], color: [50, 46, 55], pattern: [60, 70, 70, 80], rotate: [56, 63, 69] };
+  S.best = { matrix: { score: 71, label: 'أعلى مستوى ٨ مربعات' }, seq: { score: 7, label: 'أطول تسلسل ٧' }, eagle: { score: 12, label: 'أسرع رؤية ٢٢٠ م.ث' }, color: { score: 27, label: '٢٧ إجابة صحيحة' }, pattern: { score: 8, label: '٨ من ١٠' }, rotate: { score: 13, label: '١٣ من ١٦' } };
+  S.session = { games: ['matrix', 'color', 'pattern'], done: 1 };
+  S.challenges = [
+    { id: 'c1', dir: 'in', from: 'fahd', game: 'color', seed: 4242, theirScore: 24, state: 'waiting_me' },
+    { id: 'c2', dir: 'out', to: 'abdullah', game: 'matrix', seed: 777, myScore: 64, state: 'waiting_them' },
+    { id: 'c3', dir: 'out', to: 'saleh', game: 'rotate', seed: 99, myScore: 13, theirScore: 14, state: 'done' },
+  ];
+  S.champsOptIn = true;
+}
+function seedFirst() { S.hist = {}; S.best = {}; S.session = { games: ['matrix', 'color', 'pattern'], done: 0 }; S.challenges = [{ id: 'c1', dir: 'in', from: 'fahd', game: 'color', seed: 4242, theirScore: 24, state: 'waiting_me' }]; S.champsOptIn = null; }
+seedReturning();
+
+// ───────────────────────────── Helpers ─────────────────────────────
+const AR = n => Number(n).toLocaleString('ar-SA');
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+function rng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+const live = t => { const l = document.getElementById('live'); l.textContent = ''; setTimeout(() => { l.textContent = t; }, 30); };
+function toast(t) { document.querySelectorAll('.toast').forEach(x => x.remove()); const d = document.createElement('div'); d.className = 'toast'; d.setAttribute('role', 'status'); d.textContent = t; document.getElementById('phone').append(d); setTimeout(() => d.remove(), 2600); }
+const ICON = {
+  back: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>',
+  close: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>',
+  home: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 11l8-7 8 7v9H4z"/></svg>',
+  tree: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="5" r="2.5"/><circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M12 7.5v4M6 15.5v-2h12v2"/></svg>',
+  plus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M12 8v8M8 12h8"/></svg>',
+  games: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5.5"/><circle cx="12" cy="12" r="2"/></svg>',
+  bell: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M6 16V11a6 6 0 0112 0v5l1.5 2h-15zM10 20h4"/></svg>',
+  lock: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 018 0v3"/></svg>',
+  check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>',
+  x: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>',
+  wa: '<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="M12 3a9 9 0 00-7.8 13.5L3 21l4.6-1.2A9 9 0 1012 3zm0 16.3a7.3 7.3 0 01-3.7-1l-.3-.2-2.7.7.7-2.6-.2-.3A7.3 7.3 0 1112 19.3zm4-5.4c-.2-.1-1.3-.7-1.5-.7s-.4-.1-.5.1l-.7.9c-.1.2-.3.2-.5.1a6 6 0 01-3-2.6c-.2-.4.2-.4.6-1.2.1-.1 0-.3 0-.4l-.7-1.6c-.2-.4-.4-.4-.5-.4h-.4a.8.8 0 00-.6.3 2.5 2.5 0 00-.8 1.9 4.4 4.4 0 00.9 2.3 10 10 0 003.8 3.4c1.4.6 2 .6 2.7.5a2.3 2.3 0 001.5-1c.2-.5.2-.9.1-1z"/></svg>',
+};
+const LOGO = '<svg width="32" height="32" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="42" fill="none" stroke="var(--gold)" stroke-width="8" stroke-linecap="round" stroke-dasharray="214 50" transform="rotate(-62 50 50)"/><circle cx="50" cy="50" r="30" fill="none" stroke="var(--kin)" stroke-width="8" stroke-linecap="round" stroke-dasharray="150 38.5" transform="rotate(-22 50 50)"/><circle cx="50" cy="50" r="18" fill="none" stroke="var(--primary)" stroke-width="8" stroke-linecap="round" stroke-dasharray="88 25" transform="rotate(18 50 50)"/><circle cx="50" cy="50" r="7.5" fill="var(--primary)"/></svg>';
+
+// Shapes used by several games
+function shapePath(kind, cx, cy, r) {
+  switch (kind) {
+    case 'circle': return `<circle cx="${cx}" cy="${cy}" r="${r}"/>`;
+    case 'square': return `<rect x="${cx - r * .85}" y="${cy - r * .85}" width="${r * 1.7}" height="${r * 1.7}" rx="${r * .15}"/>`;
+    case 'triangle': return `<path d="M${cx} ${cy - r} L${cx + r * .95} ${cy + r * .75} L${cx - r * .95} ${cy + r * .75} Z" stroke-linejoin="round"/>`;
+    case 'star': { let d = ''; for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? r * .45 : r; d += (i ? 'L' : 'M') + (cx + rr * Math.cos(a)).toFixed(1) + ' ' + (cy + rr * Math.sin(a)).toFixed(1); } return `<path d="${d}Z" stroke-linejoin="round"/>`; }
+    case 'arrow': return `<path d="M${cx} ${cy - r} L${cx + r * .7} ${cy - r * .1} L${cx + r * .28} ${cy - r * .1} L${cx + r * .28} ${cy + r} L${cx - r * .28} ${cy + r} L${cx - r * .28} ${cy - r * .1} L${cx - r * .7} ${cy - r * .1} Z" stroke-linejoin="round"/>`;
+    case 'diamond': return `<path d="M${cx} ${cy - r} L${cx + r * .8} ${cy} L${cx} ${cy + r} L${cx - r * .8} ${cy} Z"/>`;
+  }
+}
+const SHAPE_NAME = { circle: 'دائرة', square: 'مربع', triangle: 'مثلث', star: 'نجمة', arrow: 'سهم', diamond: 'معيّن' };
+// Little illustrations for each game card
+function gameArt(id, h = 60) {
+  const P = 'var(--primary)', S2 = 'var(--sand)', G = 'var(--gold)';
+  switch (id) {
+    case 'matrix': { let s = ''; const lit = [1, 3, 5, 8]; for (let i = 0; i < 9; i++) s += `<rect x="${(i % 3) * 22 + 4}" y="${Math.floor(i / 3) * 22 + 4}" width="18" height="18" rx="4" fill="${lit.includes(i) ? P : S2}"/>`; return `<svg viewBox="0 0 72 72" height="${h}" aria-hidden="true">${s}</svg>`; }
+    case 'seq': return `<svg viewBox="0 0 72 72" height="${h}" aria-hidden="true"><g fill="none" stroke="${P}" stroke-width="4">${shapePath('circle', 20, 20, 11)}${shapePath('square', 52, 20, 11)}${shapePath('triangle', 20, 52, 12)}</g><g fill="${P}">${shapePath('star', 52, 52, 13)}</g></svg>`;
+    case 'eagle': return `<svg viewBox="0 0 72 72" height="${h}" aria-hidden="true"><circle cx="36" cy="36" r="32" fill="none" stroke="var(--line)" stroke-width="2"/><text x="36" y="44" text-anchor="middle" font-size="24" font-weight="700" fill="var(--ink)" font-family="var(--font-sans)">ب</text>${bird(56, 18, 9, G)}</svg>`;
+    case 'color': return `<svg viewBox="0 0 72 72" height="${h}" aria-hidden="true"><rect x="6" y="8" width="60" height="24" rx="6" fill="var(--g-card)" stroke="var(--line)"/><text x="36" y="26" text-anchor="middle" font-size="15" font-weight="700" fill="var(--g-blue)" font-family="var(--font-sans)">أحمر</text><rect x="6" y="40" width="60" height="24" rx="6" fill="var(--g-card)" stroke="var(--line)"/><text x="36" y="58" text-anchor="middle" font-size="15" font-weight="700" fill="var(--g-red)" font-family="var(--font-sans)">أصفر</text></svg>`;
+    case 'pattern': return `<svg viewBox="0 0 72 72" height="${h}" aria-hidden="true"><g fill="${P}">${shapePath('arrow', 12, 36, 9)}</g><g fill="${P}" transform="rotate(90 30 36)">${shapePath('arrow', 30, 36, 9)}</g><g fill="${P}" transform="rotate(180 48 36)">${shapePath('arrow', 48, 36, 9)}</g><text x="64" y="44" text-anchor="middle" font-size="20" font-weight="700" fill="${G}" font-family="var(--font-sans)">؟</text></svg>`;
+    case 'rotate': return `<svg viewBox="0 0 72 72" height="${h}" aria-hidden="true">${polySVG(PENTO.F, 18, 36, 6, 0, false)}${polySVG(PENTO.F, 54, 36, 6, 90, false, true)}</svg>`;
+  }
+}
+function bird(x, y, s, color) { return `<path d="M${x - s} ${y} Q${x - s / 2} ${y - s * .7} ${x} ${y} Q${x + s / 2} ${y - s * .7} ${x + s} ${y} Q${x + s / 2} ${y - s * .2} ${x} ${y + s * .35} Q${x - s / 2} ${y - s * .2} ${x - s} ${y} Z" fill="${color}"/>`; }
+const PENTO = { F: [[1, 0], [2, 0], [0, 1], [1, 1], [1, 2]], L: [[0, 0], [0, 1], [0, 2], [0, 3], [1, 3]], N: [[1, 0], [1, 1], [1, 2], [0, 2], [0, 3]], P: [[0, 0], [1, 0], [0, 1], [1, 1], [0, 2]], Y: [[1, 0], [0, 1], [1, 1], [1, 2], [1, 3]] };
+function polySVG(cells, cx, cy, u, angle, mirror, gold) {
+  const xs = cells.map(c => c[0]), ys = cells.map(c => c[1]);
+  const ox = (Math.min(...xs) + Math.max(...xs) + 1) / 2, oy = (Math.min(...ys) + Math.max(...ys) + 1) / 2;
+  const rects = cells.map(([x, y]) => `<rect x="${(x - ox) * u}" y="${(y - oy) * u}" width="${u}" height="${u}" rx="${u * .12}" fill="${gold ? 'var(--gold)' : 'var(--primary)'}" stroke="var(--surface)" stroke-width="${u * .08}"/>`).join('');
+  return `<g transform="translate(${cx} ${cy}) rotate(${angle}) scale(${mirror ? -1 : 1} 1)">${rects}</g>`;
+}
+
+// Abilities: mean of the last five indices of the ability's games; at least three plays across them.
+function ability(ab) {
+  const xs = AB[ab].games.flatMap(g => (S.hist[g] ?? []).slice(-5));
+  const plays = AB[ab].games.reduce((n, g) => n + (S.hist[g]?.length ?? 0), 0);
+  return plays >= 3 ? { v: Math.round(xs.reduce((a, b) => a + b, 0) / xs.length), plays } : { v: null, plays };
+}
+function ringsSVG(size = 132, thick = 10) {
+  const c = size / 2, gap = thick + 6, out = [];
+  ['reasoning', 'attention', 'memory'].forEach((ab, i) => {
+    const r = c - thick / 2 - 2 - i * gap, L = 2 * Math.PI * r, a = ability(ab).v;
+    out.push(`<circle class="ring-bg" cx="${c}" cy="${c}" r="${r}" stroke-width="${thick}"/>`);
+    if (a != null) out.push(`<circle class="ring-v" cx="${c}" cy="${c}" r="${r}" stroke="${AB[ab].color}" stroke-width="${thick}" stroke-dasharray="${(L * a / 100).toFixed(1)} ${L.toFixed(1)}" transform="rotate(-90 ${c} ${c})"/>`);
+  });
+  out.push(`<circle cx="${c}" cy="${c}" r="${thick * .55}" fill="var(--primary)"/>`);
+  return `<svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" role="img" aria-label="قدراتك في ثلاث دوائر: ${['memory', 'attention', 'reasoning'].map(a => AB[a].name + ' ' + (ability(a).v ?? 'لم تُحسب بعد')).join('، ')}">${out.join('')}</svg>`;
+}
+
+// ───────────────────────────── Router ─────────────────────────────
+let game = null; // running game controller
+function go(screen, params = {}, push = true) {
+  if (game) { game.abort(); game = null; }
+  if (push && S.screen !== screen) S.stack.push({ screen: S.screen, params: S.params });
+  S.screen = screen; S.params = params; render(); document.querySelector('.scroll')?.scrollTo(0, 0);
+}
+function back() { const p = S.stack.pop() ?? { screen: 'home', params: {} }; go(p.screen, p.params, false); }
+function render() {
+  const app = document.getElementById('app');
+  const fn = SCREENS[S.screen] ?? SCREENS.home;
+  app.innerHTML = fn(S.params);
+  AFTER[S.screen]?.(S.params);
+  renderReview();
+  const h = app.querySelector('h1, h2'); if (h && S.screen !== 'play') { h.setAttribute('tabindex', '-1'); }
+}
+function chrome(title, body, { nav = null, right = '', backBtn = true } = {}) {
+  return `<header class="bar">${backBtn ? `<button class="icon-btn" data-act="back" aria-label="رجوع">${ICON.back}</button>` : ''}<h1>${title}</h1>${right}</header>
+  <div class="scroll"><div class="page">${body}</div></div>${nav ? navBar(nav) : ''}`;
+}
+function navBar(cur) {
+  const it = (id, label, icon) => `<button data-go="${id}" ${cur === id ? 'aria-current="page"' : ''}>${icon}<span>${label}</span></button>`;
+  return `<nav class="nav" aria-label="التنقل الرئيسي">${it('home', 'الرئيسية', ICON.home)}${it('tree', 'الشجرة', ICON.tree)}${it('publish', 'انشر', ICON.plus)}</nav>`;
+}
+const relChip = r => `<span class="avatar ${r.g === 'f' ? 'f' : ''} ${r.joined ? '' : 'pending'}" aria-hidden="true">${esc(r.name[0])}</span>`;
+const offlineBanner = () => S.offline ? `<div class="banner off" role="status">${ICON.lock}<div><b>غير متصل.</b> يمكنك اللعب الآن، وتُحفظ نتيجتك وتُرسل حين يعود الاتصال. التحديات والأبطال تحتاج اتصالًا.</div></div>` : '';
+
+// ───────────────────────────── Screens ─────────────────────────────
+const SCREENS = {};
+const AFTER = {};
+
+// Qorbaa home (simplified) with the games entry points
+SCREENS.home = () => {
+  const inc = S.challenges.find(c => c.state === 'waiting_me');
+  const f = inc && relById(inc.from);
+  let card;
+  if (S.user === 'first') card = `<div class="card soft"><span class="eyebrow">جديد في قُربى</span><h2>ألعاب العائلة</h2><p class="lead">ستّ ألعاب قصيرة للذاكرة والتركيز والاستدلال. العب وحدك متى شئت، ثم تحدَّ أقاربك من كل الأجيال.</p>${f ? `<p class="muted">${esc(f.title)} ${esc(f.name)} لعب «${GAMES[inc.game].name}» وينتظرك.</p>` : ''}<div class="btns"><button class="btn primary" data-go="hub">جرّب الألعاب</button></div></div>`;
+  else if (inc) card = `<div class="card soft"><span class="eyebrow">تحدٍّ من ${esc(f.title)}</span><div class="row">${relChip(f)}<div class="grow"><b>${esc(f.name)} تحدّاك في «${GAMES[inc.game].name}»</b><span class="sub">نتيجته: ${AR(inc.theirScore)}. العب الجولة نفسها متى شئت.</span></div></div><div class="btns"><button class="btn primary" data-act="openChallenge" data-id="${inc.id}">العب التحدي</button><button class="btn quiet" data-go="hub">كل الألعاب</button></div></div>`;
+  else card = `<div class="card soft"><h2>ألعاب العائلة</h2><p class="muted">لا شيء ينتظرك. العب متى شئت.</p><button class="btn quiet" data-go="hub">افتح الألعاب</button></div>`;
+  const champPost = S.user === 'first' ? '' : `<article class="card feedpost"><div class="row"><span class="avatar" aria-hidden="true">ع</span><div class="grow"><b>جدك عبدالله</b><span class="sub">ألعاب العائلة · هذا الأسبوع</span></div></div><p class="lead">أفضل نتيجة في العائلة هذا الأسبوع في «ذاكرة المواقع»: ٩ مربعات. نشرها بنفسه.</p><div class="acts">${congratsBtn('abdullah')}<button class="btn small quiet" data-act="challenge" data-rel="abdullah" data-game="matrix">تحدَّه</button></div></article>`;
+  const myPosts = S.feedPosts.map(p => `<article class="card feedpost"><div class="row"><span class="avatar" aria-hidden="true">س</span><div class="grow"><b>أنت</b><span class="sub">ألعاب العائلة · الآن · ${esc(p.aud)}</span></div></div><p class="lead">${esc(p.text)}</p></article>`).join('');
+  return `<header class="bar"><div class="brand">${LOGO}<span class="wordmark">قُربى</span></div><button class="icon-btn" data-go="hub" aria-label="الألعاب">${ICON.games}<span>الألعاب</span></button><button class="icon-btn" data-go="inbox" aria-label="الإشعارات">${ICON.bell}</button></header>
+  <div class="scroll"><div class="page">
+    <div class="tabs" role="tablist" aria-label="أخبار العائلة"><button role="tab" aria-selected="true">الكل</button><button role="tab" aria-selected="false">الأخبار</button><button role="tab" aria-selected="false">المناسبات</button><button role="tab" aria-selected="false">عام</button></div>
+    ${card}${myPosts}
+    <article class="card feedpost"><div class="row"><span class="avatar" aria-hidden="true">ت</span><div class="grow"><b>ابن عمك تركي</b><span class="sub">خبر · أمس</span></div></div><p class="lead">الحمد لله، تخرّج ابني محمد من الجامعة.</p><div class="acts"><button class="btn small quiet" data-act="toast" data-t="أُرسلت تهنئتك إلى تركي">مبروك</button></div></article>
+    ${champPost}
+    <div class="card"><h3>من صفحات قُربى</h3><div class="btns"><button class="btn quiet small" data-go="family">صفحة العائلة</button><button class="btn quiet small" data-go="relative" data-p-id="fahd">صفحة عمك فهد</button></div></div>
+  </div></div>${navBar('home')}`;
+};
+function congratsBtn(id) { const done = S.congratulated[id]; return `<button class="btn small ${done ? 'soft' : 'quiet'}" data-act="congrats" data-rel="${id}" ${done ? 'disabled' : ''}>${done ? 'هنّأته' : 'هنّئه'}</button>`; }
+
+// Games Hub
+SCREENS.hub = () => {
+  if (S.loading) return chrome('الألعاب', `<div class="skel" style="height:120px"></div><div class="skel" style="height:90px"></div><div class="games">${'<div class="skel" style="height:150px"></div>'.repeat(6)}</div><p class="sr">جارٍ التحميل</p>`);
+  const first = S.user === 'first';
+  const sess = S.session, nextG = sess.games[sess.done];
+  const sessCard = `<div class="card"><div class="row"><div class="grow"><h2>جلسة قصيرة</h2><p class="muted">ثلاث ألعاب، نحو ٥ دقائق، واحدة لكل قدرة. متى شئت، بلا عدّاد أيام.</p></div></div>
+    <div class="sess">${sess.games.map((g, i) => `<div class="s ${i < sess.done ? 'done' : i === sess.done ? 'next' : ''}">${gameArt(g, 30)}<span>${GAMES[g].name}</span><span class="sub">${i < sess.done ? 'تمّت' : i === sess.done ? 'التالية' : ''}</span></div>`).join('')}</div>
+    ${nextG ? `<button class="btn primary block" data-act="intro" data-game="${nextG}" data-session="1">${sess.done ? 'تابع الجلسة' : 'ابدأ الجلسة'}</button>` : `<p class="lead">أنهيت الجلسة. أحسنت.</p><button class="btn quiet block" data-act="newSession">جلسة أخرى</button>`}</div>`;
+  const incCard = S.incomplete ? `<div class="card gold" role="status"><h2>لم تكتمل جولتك في «${GAMES[S.incomplete].name}»</h2><p class="muted">خرجت قبل النهاية، فلم تُحسب. الجلسة محفوظة كما هي.</p><div class="btns"><button class="btn primary small" data-act="intro" data-game="${S.incomplete}">العب من جديد</button><button class="btn quiet small" data-act="dropIncomplete">تجاهل</button></div></div>` : '';
+  const welcome = first ? `<div class="card soft"><span class="eyebrow">أهلًا بك</span><h2>كيف تعمل ألعاب قُربى</h2><ol class="steps"><li>العب وحدك أي لعبة، في أي وقت.</li><li>تتكوّن قدراتك (الذاكرة، التركيز، الاستدلال) بعد ثلاث جولات في كل قدرة.</li><li>تحدَّ قريبًا بالجولة نفسها، ويلعبها هو متى شاء.</li></ol><button class="btn primary" data-act="intro" data-game="matrix">ابدأ بلعبة «ذاكرة المواقع»</button></div>` : '';
+  const chs = S.challenges.filter(c => c.state !== 'archived');
+  const chCard = S.offline ? '' : `<div class="card"><div class="row"><h2 class="grow">التحديات</h2><button class="btn small quiet" data-act="challenge">تحدَّ قريبًا</button></div>${chs.length ? `<ul class="list">${chs.map(challengeRow).join('')}</ul>` : '<p class="muted">لا تحديات بعد. اختر لعبة وتحدَّ بها جدك أو ابن أخيك.</p>'}</div>`;
+  const abil = `<div class="card"><div class="row"><h2 class="grow">قدراتي</h2><button class="btn small quiet" data-go="abilities">التفاصيل</button></div><div class="rings">${ringsSVG(108, 9)}<div class="legend">${Object.keys(AB).map(ab => { const a = ability(ab); return `<div class="l"><span class="ab-dot ${AB[ab].cls}"></span>${AB[ab].name}<span class="v">${a.v == null ? '<span class="sub">بعد ' + AR(3 - a.plays) + ' جولات</span>' : AR(a.v)}</span></div>`; }).join('')}</div></div></div>`;
+  const grid = Object.keys(AB).map(ab => `<div class="ab-head"><span class="ab-dot ${AB[ab].cls}"></span>${AB[ab].name}</div><div class="games">${AB[ab].games.map(gameCard).join('')}</div>`).join('');
+  const champs = S.offline ? '' : `<div class="card gold"><span class="eyebrow">أبطال العائلة هذا الأسبوع</span><div class="row"><span class="avatar" aria-hidden="true">ع</span><div class="grow"><b>جدك عبدالله</b><span class="sub">أفضل نتيجة في «ذاكرة المواقع»</span></div>${congratsBtn('abdullah')}</div><button class="btn quiet small" data-go="champions">كل الأبطال</button></div>`;
+  return chrome('الألعاب', `${offlineBanner()}${incCard}${welcome}${first ? '' : sessCard}${chCard}${abil}${grid}${champs}${first ? sessCard : ''}`);
+};
+function gameCard(g) {
+  const b = S.best[g];
+  return `<button class="gcard" data-act="intro" data-game="${g}"><span class="art">${gameArt(g)}</span><b>${GAMES[g].name}</b><span class="meta">${b ? 'أفضل نتيجة: ' + esc(b.label) : '<span class="chip pill-new">لم تلعبها بعد</span>'}</span></button>`;
+}
+function challengeRow(c) {
+  const r = relById(c.dir === 'in' ? c.from : c.to), g = GAMES[c.game];
+  let sub, act;
+  if (c.state === 'waiting_me') { sub = `تحدّاك · نتيجته ${AR(c.theirScore)}`; act = `<button class="btn small primary" data-act="openChallenge" data-id="${c.id}">العب</button>`; }
+  else if (c.state === 'waiting_them') { sub = `أرسلته · نتيجتك ${AR(c.myScore)} · ${r.joined ? 'بانتظاره' : 'أُرسل عبر واتساب'}`; act = `<span class="chip">بانتظاره</span>`; }
+  else { sub = `أنت ${AR(c.myScore)} · ${r.name} ${AR(c.theirScore)}`; act = `<button class="btn small quiet" data-act="viewChallenge" data-id="${c.id}">النتيجة</button>`; }
+  return `<li><div class="item" style="cursor:default">${relChip(r)}<div class="grow"><b>${esc(r.title)} ${esc(r.name)} · ${g.name}</b><span class="sub">${sub}</span></div>${act}</div></li>`;
+}
+
+// Intro + tutorial entry
+SCREENS.intro = ({ game: g, session, challenge }) => {
+  const G = GAMES[g], played = (S.hist[g]?.length ?? 0) > 0, ch = challenge && S.challenges.find(c => c.id === challenge);
+  const chInfo = ch ? `<div class="card soft"><div class="row">${relChip(relById(ch.from))}<div class="grow"><b>${esc(relById(ch.from).title)} ${esc(relById(ch.from).name)} تحدّاك</b><span class="sub">نتيجته ${AR(ch.theirScore)}. ستلعب الجولة نفسها التي لعبها.</span></div></div></div>` : '';
+  return chrome(G.name, `
+    <div class="card" style="align-items:center;text-align:center"><span class="art" style="height:120px;display:flex;align-items:center">${gameArt(g, 104)}</span><span class="chip"><span class="dot ${AB[G.ab].cls}"></span>${AB[G.ab].name} · ${G.len}</span><p class="lead">${G.goal}</p></div>
+    ${chInfo}
+    <div class="card"><h2>كيف تلعب</h2><ol class="steps">${G.steps.map(s => `<li>${s}</li>`).join('')}</ol>
+    ${G.timed ? '<p class="muted">هذه اللعبة لها وقت محدد، وتتوقف إذا أوقفتها.</p>' : '<p class="muted">لا عجلة: لا يوجد عدّاد وقت في هذه اللعبة.</p>'}</div>
+    <div class="btns"><button class="btn ${played ? 'quiet' : 'primary'}" data-act="play" data-mode="tutorial" data-game="${g}">${played ? 'تدرّب مرة' : 'تدرّب أولًا (لا تُحسب)'}</button><button class="btn ${played ? 'primary' : 'quiet'}" data-act="play" data-mode="${ch ? 'challenge' : 'play'}" data-game="${g}" ${session ? 'data-session="1"' : ''} ${ch ? `data-challenge="${ch.id}"` : ''}>${played || ch ? 'ابدأ' : 'ابدأ دون تدريب'}</button></div>
+    ${S.offline ? '<p class="muted">غير متصل: ستُحفظ نتيجتك وتُرسل حين يعود الاتصال.</p>' : ''}`);
+};
+
+// Play screen; games mount into it
+SCREENS.play = ({ game: g, mode }) => `<div class="play"><div class="hud"><button class="icon-btn" data-act="pause" aria-label="إيقاف مؤقت">${ICON.close}</button><div class="t"><b>${GAMES[g].name}${mode === 'tutorial' ? ' · تدريب' : mode === 'challenge' || mode === 'guest' ? ' · تحدٍّ' : ''}</b><div class="prog ${GAMES[g].timed && mode !== 'tutorial' ? 'time' : ''}" aria-hidden="true"><i id="progBar" style="width:0%"></i></div></div><span class="count" id="count"></span></div><div class="arena" id="arena"><p class="fb" id="fb" aria-hidden="true"></p></div></div>`;
+AFTER.play = p => startGame(p);
+
+// Results
+SCREENS.results = ({ r }) => {
+  const G = GAMES[r.game], hist = S.hist[r.game] ?? [], prev = hist.slice(-6);
+  const a = ability(G.ab);
+  const famBest = { matrix: ['abdullah', 'أعلى مستوى ٩ مربعات'], seq: ['saleh', 'أطول تسلسل ٨'], eagle: ['turki', '٢٠٠ م.ث'], color: ['fahd', '٣١ إجابة'], pattern: ['noura', '٩ من ١٠'], rotate: ['saleh', '١٥ من ١٦'] }[r.game];
+  const fb = relById(famBest[0]);
+  const askOptIn = S.champsOptIn === null && !S.offline;
+  return chrome('النتيجة', `
+    <div class="card" style="align-items:center;text-align:center">${r.newBest ? '<span class="chip pill-new">أفضل نتيجة لك</span>' : ''}<span class="big">${AR(r.score)}</span><b>${esc(r.scoreLabel)}</b><p class="muted">${esc(r.detail)}</p></div>
+    ${S.offline ? '<div class="banner off" role="status">حُفظت نتيجتك على هذا الجهاز، وتُرسل حين يعود الاتصال.</div>' : ''}
+    <div class="card"><h3>مقارنة بجولاتك السابقة</h3>${prev.length > 1 ? `<div class="bars" role="img" aria-label="مؤشر آخر ${AR(prev.length)} جولات، آخرها ${AR(prev.at(-1))}">${prev.map((v, i) => `<i class="${i === prev.length - 1 ? 'now' : ''}" style="height:${Math.max(6, v)}%"></i>`).join('')}</div><p class="muted">الأخيرة إلى اليسار. المؤشر من ١٠٠ ويقيس أداءك في هذه اللعبة.</p>` : '<p class="muted">هذه أول جولة لك. تظهر المقارنة من الجولة الثانية.</p>'}</div>
+    <div class="card"><div class="row"><span class="ab-dot ${AB[G.ab].cls}"></span><b class="grow">${AB[G.ab].name}</b><span>${a.v == null ? `<span class="sub">تُحسب بعد ${AR(3 - a.plays)} ${3 - a.plays === 1 ? 'جولة' : 'جولات'}</span>` : `<b>${AR(a.v)}</b>`}</span></div></div>
+    ${S.offline ? '' : (fb && fb.aud !== 'self' && !(S.restricted && fb.g === 'f' && fb.aud === 'mahrams_women' && fb.title !== 'أختك' && fb.title !== 'خالتك')) ? `<div class="card gold"><span class="eyebrow">في العائلة هذا الأسبوع</span><div class="row">${relChip(fb)}<div class="grow"><b>${esc(fb.title)} ${esc(fb.name)}</b><span class="sub">${esc(famBest[1])}</span></div><button class="btn small primary" data-act="challenge" data-rel="${fb.id}" data-game="${r.game}">تحدَّه</button></div></div>` : ''}
+    ${askOptIn ? `<div class="card soft"><h3>هل يظهر اسمك في «أبطال العائلة»؟</h3><p class="muted">إن وافقت يرى أقاربك الذين تسمح لهم أفضل نتائجك هذا الأسبوع. يمكنك التغيير من «خصوصية نتائجي».</p><div class="btns"><button class="btn primary small" data-act="optIn" data-v="1">نعم، أظهر اسمي</button><button class="btn quiet small" data-act="optIn" data-v="0">لا الآن</button></div></div>` : ''}
+    <div class="btns"><button class="btn primary" data-act="challenge" data-game="${r.game}" ${S.offline ? 'disabled' : ''}>تحدَّ قريبًا بهذه الجولة</button></div>
+    <div class="btns">${S.session.games[S.session.done] && r.session ? `<button class="btn quiet" data-act="intro" data-game="${S.session.games[S.session.done]}" data-session="1">التالية: ${GAMES[S.session.games[S.session.done]].name}</button>` : ''}<button class="btn quiet" data-act="play" data-mode="play" data-game="${r.game}">العب مجددًا</button><button class="btn quiet" data-act="share" data-game="${r.game}" ${S.offline ? 'disabled' : ''}>شارك في الأخبار</button></div>
+    <button class="btn soft" data-go="hub">العودة إلى الألعاب</button>`, { backBtn: false, right: `<button class="icon-btn" data-go="hub" aria-label="إغلاق">${ICON.close}</button>` });
+};
+
+// My Abilities
+SCREENS.abilities = () => {
+  const cards = Object.keys(AB).map(ab => {
+    const a = ability(ab), xs = AB[ab].games.flatMap(g => S.hist[g] ?? []).slice(-8);
+    return `<div class="card"><div class="row"><span class="ab-dot ${AB[ab].cls}" style="width:16px;height:16px"></span><h2 class="grow">${AB[ab].name}</h2>${a.v == null ? '' : `<span class="big" style="font-size:36px">${AR(a.v)}</span>`}</div>
+    ${a.v == null ? `<div class="banner info"><div><b>لم تُحسب بعد.</b> العب ${AR(3 - a.plays)} ${3 - a.plays === 1 ? 'جولة أخرى' : 'جولات أخرى'} في ${AB[ab].games.map(g => '«' + GAMES[g].name + '»').join(' أو ')}.</div></div>` : `<div class="bars" style="height:48px" role="img" aria-label="آخر ${AR(xs.length)} جولات في ${AB[ab].name}">${xs.map((v, i) => `<i class="${i === xs.length - 1 ? 'now' : ''}" style="height:${Math.max(6, v)}%"></i>`).join('')}</div>`}
+    <ul class="list">${AB[ab].games.map(g => `<li><button class="item" data-act="intro" data-game="${g}">${gameArt(g, 34)}<span class="grow"><b>${GAMES[g].name}</b><span class="sub">${S.best[g] ? 'أفضل نتيجة: ' + esc(S.best[g].label) + ' · ' + AR(S.hist[g].length) + ' جولات' : 'لم تلعبها بعد'}</span></span><span class="muted">العب ←</span></button></li>`).join('')}</ul></div>`;
+  }).join('');
+  return chrome('قدراتي', `<div class="card" style="align-items:center">${ringsSVG(176, 13)}<p class="muted" style="text-align:center">الدوائر الثلاث من شعار قُربى: الداخلية للذاكرة، والوسطى للتركيز، والخارجية للاستدلال. كل قدرة من ١٠٠، وتُحسب من آخر جولاتك فقط.</p></div>
+  <div class="banner info">${ICON.lock}<div>يرى قدراتك: <b>${AUD_LABEL[S.resultsAud]}</b>. <button class="btn small quiet" data-go="privacy" style="margin-top:6px">خصوصية نتائجي</button></div></div>${cards}
+  <p class="muted">لا نقارن قدراتك بأحد هنا. المقارنة اختيارية في «أبطال العائلة» وفي التحديات.</p>`);
+};
+const AUD_LABEL = { verified: 'أقاربي الموثقون', close: 'أقاربي المقرّبون', mahrams_women: 'المحارم والنساء', self: 'أنا فقط' };
+
+// Family Champions
+SCREENS.champions = ({ tab = 'week' }) => {
+  if (S.offline) return chrome('أبطال العائلة', `<div class="card" style="text-align:center"><h2>لا يوجد اتصال</h2><p class="muted">أبطال العائلة تحتاج اتصالًا بالإنترنت. ألعابك تعمل كالمعتاد.</p><button class="btn primary" data-act="retry">حاول مجددًا</button></div>`);
+  if (S.loading) return chrome('أبطال العائلة', `<div class="skel" style="height:44px"></div>${'<div class="skel" style="height:72px"></div>'.repeat(5)}`);
+  if (S.champsError) return chrome('أبطال العائلة', `<div class="card" style="text-align:center"><h2>تعذّر تحميل الأبطال</h2><p class="muted">حدث خطأ من جهتنا. نتائجك محفوظة ولم يضع شيء.</p><button class="btn primary" data-act="retryChamps">حاول مجددًا</button></div>`);
+  const tabs = `<div class="tabs" role="tablist" aria-label="عرض الأبطال">${[['week', 'هذا الأسبوع'], ['houses', 'الأسر'], ['gens', 'الأجيال']].map(([k, l]) => `<button role="tab" aria-selected="${tab === k}" data-act="champTab" data-tab="${k}">${l}</button>`).join('')}</div>`;
+  let body = '';
+  if (tab === 'week') {
+    const rows = [['matrix', 'abdullah', 'أعلى مستوى ٩ مربعات'], ['seq', 'saleh', 'أطول تسلسل ٨'], ['eagle', 'turki', 'أسرع رؤية ٢٠٠ م.ث'], ['color', 'haya', '٣١ إجابة صحيحة'], ['pattern', 'noura', '٩ من ١٠'], ['rotate', 'khaled', '١٦ من ١٦']];
+    let hidden = 0;
+    body = `<p class="muted">أفضل نتيجة في كل لعبة بين من اختاروا الظهور، ويُعاد كل جمعة.</p><div class="card"><ul class="list">${rows.map(([g, id, label]) => {
+      const r = relById(id);
+      const canSee = !(r.aud === 'self') && !(S.restricted && r.aud === 'mahrams_women' && !['أختك', 'خالتك'].includes(r.title));
+      if (!canSee) { hidden++; return `<li><div class="item" style="cursor:default"><span class="champ"><span class="gm">${gameArt(g, 34)}</span></span><div class="grow"><b>${GAMES[g].name}</b><span class="lock">${ICON.lock} بطل هذه اللعبة اختار ألا تظهر نتيجته لك</span></div></div></li>`; }
+      return `<li><div class="item" style="cursor:default"><span class="champ"><span class="gm">${gameArt(g, 34)}</span></span><div class="grow"><b>${GAMES[g].name}</b><span class="sub">${esc(r.title)} ${esc(r.name)} · ${label}</span></div>${congratsBtn(id)}</div></li>`;
+    }).join('')}</ul></div>
+    ${S.champsOptIn ? `<div class="card soft"><div class="row"><div class="grow"><b>أنت في «ذاكرة المواقع»</b><span class="sub">أفضل نتيجة لك هذا الأسبوع: ٨ مربعات</span></div><button class="btn small primary" data-act="challenge" data-rel="abdullah" data-game="matrix">تحدَّ جدك</button></div></div>` : `<div class="card"><p class="muted">اسمك لا يظهر هنا. يمكنك إظهاره من «خصوصية نتائجي».</p><button class="btn small quiet" data-go="privacy">خصوصية نتائجي</button></div>`}
+    <p class="muted">لا ترتيب كامل للأشخاص: نعرض البطل فقط، ونقترح التهنئة أو التحدي.</p>`;
+  } else if (tab === 'houses') {
+    const H = [['أسرة عبدالله', 64, 9], ['أسرة سعد', 58, 5], ['أسرة حمد', 61, 4]];
+    body = `<div class="banner info"><div><b>تصميم مبدئي.</b> طريقة حساب نتيجة الأسرة لم تُعتمد بعد (قرار للمالك). الأرقام هنا مثال للعرض فقط.</div></div>
+    <div class="card"><h2>مشاركة الأسر هذا الأسبوع</h2><ul class="list">${H.map(([n, v, p]) => `<li><div class="item" style="cursor:default;flex-direction:column;align-items:stretch"><div class="row"><b class="grow">${n}</b><span class="muted">${AR(p)} لاعبين</span></div><div class="hbar" role="img" aria-label="${n}: ${AR(v)}"><i style="width:${v}%"></i></div></div></li>`).join('')}</ul></div>
+    <div class="card gold"><h3>جولة مشتركة</h3><p class="muted">مثال لفكرة اجتماعية: إذا لعب أفراد أسرتين اللعبة نفسها هذا الأسبوع، تظهر للأسرتين نتيجتهما المجمّعة، ويمكن لأي فرد دعوة قريب من الأسرة الأخرى لتحدٍّ.</p><button class="btn small primary" data-act="challenge">تحدَّ قريبًا من أسرة أخرى</button></div>`;
+  } else {
+    body = `<div class="card"><h2>الأجيال</h2><div class="banner info"><div><b>قيد القرار.</b> طريقة تقسيم الأجيال (حسب العمر أو حسب موقع الجيل في الشجرة) لم تُعتمد بعد، فلا يعرض هذا القسم أرقامًا.</div></div><p class="muted">الفكرة المقترحة: لكل لعبة بطل من كل جيل، حتى يرى الجد والحفيد اسميهما معًا، ويكون التحدي بين الأجيال أسهل وأمتع.</p></div>
+    <div class="card soft"><h3>تحديات بين الأجيال</h3><p class="muted">اختر قريبًا من جيل غير جيلك:</p><div class="ppl">${REL.filter(r => r.gen !== 0 && r.joined).map(r => `<button data-act="challenge" data-rel="${r.id}">${relChip(r)}<span>${esc(r.name)}</span><small>${esc(r.title)}</small></button>`).join('')}</div></div>`;
+  }
+  const restricted = tab === 'week' && S.restricted ? `<div class="lock" style="padding:0 var(--space-1)">${ICON.lock} لا تظهر هنا نتائج من لا يسمح لك برؤيتها، كبعض قريباتك اللاتي يظهرن لمحارمهن فقط.</div>` : '';
+  return chrome('أبطال العائلة', `${tabs}${body}${restricted}`);
+};
+
+// Challenge a relative: pick relative → pick game → play → send
+SCREENS.challengePick = ({ game: g, q = '' }) => {
+  const fit = r => !q || r.name.includes(q) || r.title.includes(q);
+  const gens = REL.filter(r => r.joined && r.gen !== 0 && fit(r)), same = REL.filter(r => r.joined && r.gen === 0 && fit(r)), un = REL.filter(r => !r.joined && fit(r));
+  const row = r => `<li><button class="item" data-act="pickRel" data-rel="${r.id}" ${g ? `data-game="${g}"` : ''}>${relChip(r)}<span class="grow"><b>${esc(r.title)} ${esc(r.name)}</b><span class="sub">${r.joined ? esc(r.house) : 'لم ينضم بعد · يصله التحدي عبر واتساب'}</span></span><span class="muted">←</span></button></li>`;
+  return chrome(g ? `تحدٍّ في «${GAMES[g].name}»` : 'تحدَّ قريبًا', `
+    <label class="sr" for="relSearch">ابحث عن قريب</label><input id="relSearch" type="search" placeholder="ابحث باسم قريب" value="${esc(q)}" style="height:48px;border:1px solid var(--line);border-radius:var(--radius-md);background:var(--surface);color:var(--ink);font:inherit;padding:0 var(--space-3)">
+    ${gens.length ? `<div class="card"><span class="eyebrow">من جيل غير جيلك</span><ul class="list">${gens.map(row).join('')}</ul></div>` : ''}
+    ${same.length ? `<div class="card"><span class="eyebrow">من جيلك</span><ul class="list">${same.map(row).join('')}</ul></div>` : ''}
+    ${un.length ? `<div class="card"><span class="eyebrow">لم ينضموا بعد</span><p class="muted">يلعب جولته دون حساب، ثم تُعرض عليه دعوتك الشخصية للانضمام.</p><ul class="list">${un.map(row).join('')}</ul></div>` : ''}
+    ${!gens.length && !same.length && !un.length ? '<p class="muted">لا يوجد قريب بهذا الاسم.</p>' : ''}
+    <p class="muted">تظهر هنا الأسماء التي تسمح لك الخصوصية برؤيتها فقط.</p>`);
+};
+AFTER.challengePick = p => { const i = document.getElementById('relSearch'); i.oninput = () => { S.params.q = i.value; const pos = i.selectionStart; render(); const j = document.getElementById('relSearch'); j.focus(); j.setSelectionRange(pos, pos); }; };
+SCREENS.challengeGame = ({ rel }) => {
+  const r = relById(rel);
+  return chrome(`تحدَّ ${esc(r.title)}`, `<div class="row">${relChip(r)}<div class="grow"><b>${esc(r.title)} ${esc(r.name)}</b><span class="sub">اختر لعبة. ستلعب جولتك أولًا، ثم يلعب ${esc(r.name)} الجولة نفسها متى شاء.</span></div></div>
+  <div class="games">${GAME_ORDER.map(g => `<button class="gcard" data-act="challengeGo" data-rel="${rel}" data-game="${g}"><span class="art">${gameArt(g)}</span><b>${GAMES[g].name}</b><span class="meta">${AB[GAMES[g].ab].name}</span></button>`).join('')}</div>`);
+};
+SCREENS.challengeSend = ({ rel, game: g, score }) => {
+  const r = relById(rel);
+  const text = `${r.name}، لعبتُ «${GAMES[g].name}» في قُربى وأحرزت ${AR(score)}. هل تغلبني؟ العب الجولة نفسها من هنا:\nqurba.app/c/•••`;
+  return chrome('أرسل التحدي', `<div class="card" style="align-items:center;text-align:center"><span class="big">${AR(score)}</span><b>نتيجتك في «${GAMES[g].name}»</b></div>
+  ${r.joined ? `<div class="card"><h3>يصل إلى ${esc(r.title)} في قُربى</h3><p class="muted">إشعار واحد في صندوق إشعاراته: «${esc(ME.name)} تحدّاك في ${GAMES[g].name}». لا تذكير متكرر.</p><button class="btn primary block" data-act="sendChallenge" data-rel="${rel}" data-game="${g}" data-score="${score}">أرسل التحدي</button><button class="btn quiet block" data-act="sendWa" data-rel="${rel}" data-game="${g}" data-score="${score}">${ICON.wa} أرسله عبر واتساب أيضًا</button></div>`
+    : `<div class="card"><h3>${esc(r.name)} لم ينضم بعد</h3><p class="muted">يصله التحدي برسالة واتساب منك. يلعب الجولة دون حساب، ولا يرى عنك إلا اسمك الأول ونتيجتك. بعدها تُعرض عليه دعوتك الشخصية للانضمام.</p><div class="wa">${esc(text)}</div><button class="btn primary block" data-act="sendWa" data-rel="${rel}" data-game="${g}" data-score="${score}">${ICON.wa} أرسل عبر واتساب</button><button class="btn quiet block" data-go="guest" data-p-rel="${rel}" data-p-game="${g}" data-p-score="${score}">شاهد ما يراه ${esc(r.name)}</button></div>`}`);
+};
+SCREENS.compare = ({ id }) => {
+  const c = S.challenges.find(x => x.id === id), r = relById(c.dir === 'in' ? c.from : c.to);
+  const mine = c.myScore, theirs = c.theirScore, won = mine > theirs, tie = mine === theirs;
+  return chrome('نتيجة التحدي', `<div class="card"><p class="eyebrow" style="text-align:center">«${GAMES[c.game].name}» · الجولة نفسها</p><div class="vs"><div class="who"><span class="avatar" aria-hidden="true">س</span><b>أنت</b><span class="n">${AR(mine)}</span></div><span class="muted">مقابل</span><div class="who">${relChip(r)}<b>${esc(r.title)} ${esc(r.name)}</b><span class="n">${AR(theirs)}</span></div></div>
+  <p class="lead" style="text-align:center">${tie ? 'تعادلتما. جولة أخرى؟' : won ? 'تفوّقت في هذه الجولة.' : `تفوّق ${esc(r.name)} في هذه الجولة.`}</p></div>
+  <div class="card"><h3>ماذا بعد؟</h3><div class="btns">${won || tie ? '' : congratsBtn(r.id)}<button class="btn quiet small" data-act="challengeGo" data-rel="${r.id}" data-game="${c.game}">ردّ بتحدٍّ جديد</button>${r.phone ? `<button class="btn quiet small" data-act="toast" data-t="يفتح الاتصال بـ${esc(r.name)} (في التطبيق: «اتصل» من صفحته)">اتصل به</button>` : ''}</div><p class="muted">التحدي فرصة لتكلّمه: هنّئه أو اتصل به.</p></div>
+  <button class="btn soft" data-go="hub">العودة إلى الألعاب</button>`);
+};
+
+// Guest view: what an unjoined relative sees when he opens the WhatsApp link
+SCREENS.guest = ({ rel = 'majed', game: g = 'matrix', score = 64, done }) => {
+  const r = relById(rel);
+  if (done != null) {
+    return `<header class="bar"><div class="brand">${LOGO}<span class="wordmark">قُربى</span></div><button class="icon-btn" data-go="hub">إغلاق المعاينة</button></header><div class="scroll"><div class="page">
+    <div class="card"><div class="vs"><div class="who"><span class="avatar pending" aria-hidden="true">${esc(r.name[0])}</span><b>أنت</b><span class="n">${AR(done)}</span></div><span class="muted">مقابل</span><div class="who"><span class="avatar" aria-hidden="true">س</span><b>${ME.name}</b><span class="n">${AR(score)}</span></div></div><p class="lead" style="text-align:center">${done >= score ? `تغلّبت على ${ME.name}!` : `اقتربت من ${ME.name}.`}</p></div>
+    <div class="card soft"><h2>انضم إلى أقاربك في قُربى</h2><p class="lead">${ME.name} ابن عمتك يدعوك. في قُربى ترى شجرة عائلتك وأخبار أقاربك، وتلعب معهم.</p><button class="btn primary block" data-go="joinPreview" data-p-rel="${rel}">قبول الدعوة</button><p class="muted">ستُسأل عن اسم والدك للتحقق، كما في كل دعوة شخصية. نتيجتك هذه لا تُحفظ إلا إذا انضممت.</p></div></div></div>`;
+  }
+  return `<header class="bar"><div class="brand">${LOGO}<span class="wordmark">قُربى</span></div><button class="icon-btn" data-go="hub">إغلاق المعاينة</button></header><div class="scroll"><div class="page">
+  <div class="banner info"><div><b>معاينة:</b> هذا ما يراه ${esc(r.name)} حين يفتح رابطك من واتساب، دون حساب.</div></div>
+  <div class="card" style="align-items:center;text-align:center">${gameArt(g, 96)}<h2>${ME.name} تحدّاك في «${GAMES[g].name}»</h2><p class="lead">نتيجته ${AR(score)}. هل تغلبه؟ الجولة نفسها، ونحو دقيقتين.</p><p class="muted">${GAMES[g].goal}</p><button class="btn primary block" data-act="play" data-mode="guest" data-game="${g}">العب الآن</button></div>
+  <p class="muted">لا يرى ${esc(r.name)} من بياناتك إلا اسمك الأول ونتيجتك.</p></div></div>`;
+};
+SCREENS.joinPreview = ({ rel }) => { const r = relById(rel); return `<header class="bar"><div class="brand">${LOGO}<span class="wordmark">قُربى</span></div><button class="icon-btn" data-go="hub">إنهاء المعاينة</button></header><div class="scroll"><div class="page"><div class="banner info"><div>من هنا تبدأ رحلة الدعوة الشخصية المبنية (UX-SPEC §8.1) دون تغيير.</div></div><div class="card"><h2>أهلًا ${esc(r.name)}</h2><p class="lead">دعاك <b>${ME.name}</b> إلى قُربى حرصًا منه على دوام الصلة بينكم.</p><p class="muted">ثم تكمل رحلة الدعوة الحالية: «لنبدأ»، ثم اسم الوالد.</p></div></div></div>`; };
+
+// Privacy of game results
+SCREENS.privacy = () => chrome('خصوصية نتائجي', `<div class="card"><h2>من يرى نتائج ألعابي وقدراتي؟</h2><p class="muted">تتبع إعدادات قُربى نفسها. الحظر يُخفي كل شيء في الاتجاهين.</p>
+  ${['verified', 'close', 'self'].map(k => `<label class="radio"><input type="radio" name="aud" value="${k}" ${S.resultsAud === k ? 'checked' : ''}>${AUD_LABEL[k]}</label>`).join('')}
+  <p class="muted">للنساء خيار رابع: «المحارم والنساء»، وهو الافتراضي لهن.</p></div>
+  <div class="card"><label class="switch"><input type="checkbox" id="optSwitch" ${S.champsOptIn ? 'checked' : ''}><span class="grow">أظهر اسمي في «أبطال العائلة»</span></label><p class="muted">حتى عند الإيقاف، تبقى التحديات بينك وبين من تتحداه فقط.</p></div>
+  <div class="card"><label class="switch"><input type="checkbox" checked><span class="grow">استقبل التحديات من أقاربي</span></label><p class="muted">إشعار واحد لكل تحدٍّ، دون تذكير.</p></div>`);
+AFTER.privacy = () => {
+  document.querySelectorAll('input[name=aud]').forEach(i => i.onchange = () => { S.resultsAud = i.value; toast('حُفظ: ' + AUD_LABEL[i.value]); });
+  document.getElementById('optSwitch').onchange = e => { S.champsOptIn = e.target.checked; toast(e.target.checked ? 'سيظهر اسمك في أبطال العائلة' : 'لن يظهر اسمك في أبطال العائلة'); };
+};
+
+// Context screens in Qorbaa (simplified): family page, relative page, tree, inbox, publish
+SCREENS.family = () => chrome('عائلة ' + FAMILY, `<div class="card"><p class="muted">صفحة العائلة كما هي اليوم: النبذة، الإحصاءات، المؤسس…</p><div class="row"><b class="grow">٣٨٤ فردًا · ٧ أجيال</b></div></div>
+  <div class="card gold"><div class="row"><h2 class="grow">أبطال العائلة هذا الأسبوع</h2><button class="btn small quiet" data-go="champions">الكل</button></div><ul class="list"><li><div class="item" style="cursor:default"><span class="champ"><span class="gm">${gameArt('matrix', 34)}</span></span><div class="grow"><b>جدك عبدالله</b><span class="sub">ذاكرة المواقع · ٩ مربعات</span></div>${congratsBtn('abdullah')}</div></li><li><div class="item" style="cursor:default"><span class="champ"><span class="gm">${gameArt('seq', 34)}</span></span><div class="grow"><b>ابنك صالح</b><span class="sub">تسلسل الأشكال · ٨</span></div>${congratsBtn('saleh')}</div></li></ul><p class="muted">٢٣ من العائلة لعبوا هذا الأسبوع، من أربعة أجيال.</p></div>`);
+SCREENS.relative = ({ id = 'fahd' }) => {
+  const r = relById(id);
+  const vis = r.aud !== 'self';
+  return chrome(`${esc(r.title)} ${esc(r.name)}`, `<div class="card"><div class="row">${relChip(r)}<div class="grow"><b>${esc(r.name)} بن عبدالله</b><span class="sub">${esc(r.title)} · ${esc(r.house)}</span></div></div><p class="muted">الطريق إليه: أنت ← أبوك خالد ← جدك عبدالله ← عمك فهد</p><div class="btns"><button class="btn quiet small" data-act="toast" data-t="«اتصل» في التطبيق">اتصل</button><button class="btn quiet small" data-act="toast" data-t="«واتساب» في التطبيق">واتساب</button><button class="btn primary small" data-act="challenge" data-rel="${r.id}">تحدَّه في لعبة</button></div></div>
+  <div class="card"><h3>ألعابه</h3>${vis ? `<ul class="list"><li><div class="item" style="cursor:default">${gameArt('color', 30)}<span class="grow"><b>تحدي الألوان</b><span class="sub">أفضل نتيجة: ٣١ إجابة</span></span></div></li><li><div class="item" style="cursor:default">${gameArt('pattern', 30)}<span class="grow"><b>اكتشف النمط</b><span class="sub">أفضل نتيجة: ٧ من ١٠</span></span></div></li></ul><p class="muted">بينكما ٣ تحديات: فاز هو بـ٢ وأنت بـ١.</p>` : `<p class="lock">${ICON.lock} نتائج ألعابه خاصة.</p>`}</div>
+  <div class="btns"><button class="btn quiet small" data-go="relative" data-p-id="khaled">مثال: ابن عمك خالد (نتائجه خاصة)</button></div>`);
+};
+SCREENS.tree = () => chrome('الشجرة', `<p class="muted">عرض الشجرة كما هو (D-068)، مبسّطًا هنا. لا تظهر في الشجرة أي نتائج أو ترتيب ألعاب: القرابة ليست منافسة.</p>
+  <div class="tree-mini"><span class="n">جدك عبدالله</span><span class="stem"></span><span class="n">أبوك خالد · عمك فهد</span><span class="stem"></span><span class="n me">أنت (سلمان)</span><span class="stem"></span><span class="n">ابنك صالح</span></div>
+  <div class="card"><div class="row">${relChip(relById('fahd'))}<div class="grow"><b>عمك فهد</b><span class="sub">من بطاقة الشخص في الشجرة: «⋯»</span></div></div><div class="btns"><button class="btn quiet small" data-go="relative" data-p-id="fahd">صفحته</button><button class="btn primary small" data-act="challenge" data-rel="fahd">تحدَّه في لعبة</button></div></div>`, { nav: 'tree', backBtn: false });
+SCREENS.publish = () => chrome('انشر', `<p class="muted">شاشة النشر كما هي. مشاركة نتيجة لعبة تأتي من شاشة النتيجة فقط، باختيارك.</p>`, { nav: 'publish', backBtn: false });
+SCREENS.inbox = () => chrome('الإشعارات', `<div class="card"><ul class="list">${S.challenges.filter(c => c.dir === 'in').map(c => { const r = relById(c.from); return `<li><button class="item" data-act="openChallenge" data-id="${c.id}">${relChip(r)}<span class="grow"><b>${esc(r.title)} ${esc(r.name)} تحدّاك في «${GAMES[c.game].name}»</b><span class="sub">إشعار واحد، دون تذكير</span></span></button></li>`; }).join('')}<li><div class="item" style="cursor:default"><span class="avatar" aria-hidden="true">ت</span><span class="grow"><b>علّق تركي على خبرك</b><span class="sub">أمس</span></span></div></li></ul></div>`);
+
+// ───────────────────────────── Share sheet ─────────────────────────────
+function shareSheet(g) {
+  const b = S.best[g];
+  const text = `أحرزت أفضل نتيجة لي في «${GAMES[g].name}»: ${b ? b.label : ''}. من يتحداني؟`;
+  const el = document.createElement('div');
+  el.innerHTML = `<div class="scrim" data-act="closeSheet"></div><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="shT"><h3 id="shT">شارك في أخبار العائلة</h3><div class="card" style="background:var(--paper)"><p class="lead">${esc(text)}</p></div><label class="muted" for="shAud">من يراه؟</label><select id="shAud" style="height:48px;border-radius:var(--radius-md);border:1px solid var(--line);background:var(--surface);color:var(--ink);font:inherit;padding:0 var(--space-3)"><option>أقاربي الموثقون</option><option>أقاربي المقرّبون</option><option>عائلتي</option></select><p class="muted">لا يُنشر شيء تلقائيًا. هذا المنشور يظهر مرة واحدة ويمكنك حذفه.</p><div class="btns"><button class="btn primary" data-act="doShare" data-text="${esc(text)}">انشر</button><button class="btn quiet" data-act="closeSheet">إلغاء</button></div></div>`;
+  el.id = 'sheetHost'; document.getElementById('phone').append(el); el.querySelector('select').focus();
+}
+
+// ───────────────────────────── Game harness ─────────────────────────────
+class Abort extends Error {}
+function startGame({ game: g, mode, session, challenge, rel, guestScore }) {
+  const arena = document.getElementById('arena'), fbEl = document.getElementById('fb');
+  const seed = mode === 'challenge' ? S.challenges.find(c => c.id === challenge).seed : mode === 'guest' ? 777 : mode === 'challengeOut' ? 777 : (Date.now() & 0xffff);
+  const ctl = { paused: false, aborted: false, pausedAt: 0 };
+  const api = {
+    tutorial: mode === 'tutorial', rand: rng(seed), arena,
+    abortCheck() { if (ctl.aborted) throw new Abort(); },
+    async sleep(ms) { let left = ms; while (left > 0) { if (ctl.aborted) throw new Abort(); const t = Math.min(50, left); await new Promise(r => setTimeout(r, t)); if (!ctl.paused) left -= t; } },
+    progress(i, n) { document.getElementById('progBar').style.width = (100 * i / n) + '%'; document.getElementById('count').textContent = `${AR(Math.min(i + 1, n))}/${AR(n)}`; },
+    timer(leftS, totalS) { document.getElementById('progBar').style.width = (100 * leftS / totalS) + '%'; document.getElementById('count').textContent = `${AR(Math.ceil(leftS))} ث`; },
+    feedback(ok, text) { fbEl.className = 'fb ' + (ok ? 'ok' : 'no'); fbEl.textContent = text ?? (ok ? 'صحيح' : 'ليس هذا'); live(fbEl.textContent); clearTimeout(fbEl._t); fbEl._t = setTimeout(() => { fbEl.className = 'fb'; }, 700); },
+    shake(el) { if (!reduced()) { el.classList.remove('shake'); void el.offsetWidth; el.classList.add('shake'); } },
+    // waits for a click on [data-v] inside root; resolves with the value
+    choose(root, sel = '[data-v]') { return new Promise((res, rej) => { const h = e => { const b = e.target.closest(sel); if (!b || !root.contains(b) || b.disabled) return; root.removeEventListener('click', h); res(b.dataset.v); }; root.addEventListener('click', h); ctl.rejecters.push(() => { root.removeEventListener('click', h); rej(new Abort()); }); }); },
+    coach(html) { let c = arena.querySelector('.coach'); if (!html) { c?.remove(); return; } if (!c) { c = document.createElement('p'); c.className = 'coach'; arena.append(c); } c.innerHTML = html; },
+    get paused() { return ctl.paused; },
+  };
+  ctl.rejecters = [];
+  game = { abort() { ctl.aborted = true; ctl.rejecters.forEach(f => f()); } };
+  const pauseBtn = document.querySelector('[data-act=pause]');
+  pauseBtn.onclick = () => {
+    if (ctl.paused) return; ctl.paused = true;
+    const el = document.createElement('div');
+    el.innerHTML = `<div class="scrim"></div><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="pT"><h3 id="pT">توقفت اللعبة</h3><p class="muted">${mode === 'tutorial' ? 'هذا تدريب ولا يُحسب.' : 'إن أنهيت الآن فلن تُحسب هذه الجولة.'}</p><button class="btn primary" id="resume">متابعة</button><button class="btn quiet" id="quit">${mode === 'tutorial' ? 'أنهِ التدريب' : 'أنهِ الجولة'}</button></div>`;
+    document.getElementById('phone').append(el); el.querySelector('#resume').focus();
+    el.querySelector('#resume').onclick = () => { el.remove(); ctl.paused = false; };
+    el.querySelector('#quit').onclick = () => { el.remove(); game.abort(); game = null; if (mode !== 'tutorial' && mode !== 'guest') S.incomplete = g; if (mode === 'guest') { back(); return; } go(mode === 'tutorial' ? 'intro' : 'hub', mode === 'tutorial' ? { game: g, session } : {}, false); };
+  };
+  (async () => {
+    try {
+      if (mode !== 'tutorial') {
+        const ov = document.createElement('div'); ov.className = 'overlay'; arena.append(ov);
+        if (reduced()) { ov.innerHTML = '<span class="countdown" style="font-size:40px">استعد</span>'; await api.sleep(900); }
+        else for (const n of ['٣', '٢', '١']) { ov.innerHTML = `<span class="countdown pop">${n}</span>`; live(n); await api.sleep(650); }
+        ov.remove();
+      } else api.coach('<b>تدريب:</b> جولات قصيرة وسهلة، ولا تُحسب.');
+      const res = await RUN[g](api);
+      game = null;
+      finish(g, mode, res, { session, challenge, rel, guestScore });
+    } catch (e) { if (!(e instanceof Abort)) { console.error(e); go('hub'); } }
+  })();
+}
+function finish(g, mode, res, { session, challenge, rel, guestScore }) {
+  if (mode === 'tutorial') {
+    const arena = document.getElementById('arena');
+    arena.innerHTML = `<div class="card" style="text-align:center;max-width:340px"><h2>أنهيت التدريب</h2><p class="lead">${res.tutorialNote ?? 'فهمت الفكرة. الجولة الحقيقية أطول وتصعب تدريجيًا.'}</p><button class="btn primary" data-act="play" data-mode="play" data-game="${g}" ${session ? 'data-session="1"' : ''}>ابدأ الجولة</button><button class="btn quiet" data-act="play" data-mode="tutorial" data-game="${g}">تدرّب مرة أخرى</button></div>`;
+    return;
+  }
+  if (mode === 'guest') { go('guest', { ...S.params, rel: rel ?? 'majed', game: g, score: guestScore ?? 64, done: res.score }, false); return; }
+  const h = (S.hist[g] ??= []); h.push(res.index);
+  const prevBest = S.best[g]?.score ?? -Infinity, better = res.lowerIsBetter ? res.score < prevBest || prevBest === -Infinity : res.score > prevBest;
+  if (better) S.best[g] = { score: res.score, label: res.bestLabel };
+  if (S.incomplete === g) S.incomplete = false;
+  if (session && S.session.games[S.session.done] === g) S.session.done++;
+  if (mode === 'challenge') { const c = S.challenges.find(x => x.id === challenge); c.myScore = res.score; c.state = 'done'; go('compare', { id: challenge }, false); return; }
+  if (mode === 'challengeOut') { go('challengeSend', { rel, game: g, score: res.score }, false); return; }
+  go('results', { r: { game: g, ...res, newBest: better && h.length > 1, session } }, false);
+}
+
+// ───────────────────────────── The six games ─────────────────────────────
+const RUN = {};
+
+// 1. Memory Matrix: tiles flash; tap them. All right → +1 tile; any wrong → −1 tile.
+RUN.matrix = async api => {
+  const trials = api.tutorial ? 3 : 12; let n = api.tutorial ? 2 : 3, total = 0, maxOk = 0;
+  const p = document.createElement('p'); p.className = 'prompt'; api.arena.append(p);
+  const gridEl = document.createElement('div'); gridEl.className = 'grid'; api.arena.append(gridEl);
+  for (let t = 0; t < trials; t++) {
+    api.progress(t, trials);
+    const size = n <= 4 ? 3 : n <= 7 ? 4 : n <= 10 ? 5 : 6;
+    gridEl.style.gridTemplateColumns = `repeat(${size}, 1fr)`;
+    gridEl.innerHTML = Array.from({ length: size * size }, (_, i) => `<button data-v="${i}" aria-label="مربع ${AR(i + 1)}" disabled></button>`).join('');
+    const cells = [...gridEl.children];
+    const target = new Set(); while (target.size < n) target.add(Math.floor(api.rand() * size * size));
+    p.textContent = `تذكّر ${AR(n)} ${n === 2 ? 'مربعين' : 'مربعات'}`;
+    await api.sleep(400);
+    target.forEach(i => cells[i].classList.add('lit')); live(`أضاءت ${AR(n)} مربعات`);
+    await api.sleep(api.tutorial ? 1800 : 1200);
+    target.forEach(i => cells[i].classList.remove('lit'));
+    if (api.tutorial && t === 0) api.coach('المس الأماكن التي أضاءت. الترتيب لا يهم.');
+    p.textContent = 'المس المربعات التي أضاءت';
+    cells.forEach(c => c.disabled = false);
+    let hit = 0, wrong = false; const done = new Set();
+    while (hit < n && !wrong) {
+      const v = Number(await api.choose(gridEl)); if (done.has(v)) continue; done.add(v);
+      const c = cells[v]; c.disabled = true;
+      if (target.has(v)) { c.classList.add('hit'); c.innerHTML = `<span style="color:var(--on-primary);display:flex;width:40%;height:40%">${ICON.check}</span>`; hit++; }
+      else { c.classList.add('miss'); c.innerHTML = `<span style="color:var(--danger);display:flex;width:40%;height:40%">${ICON.x}</span>`; wrong = true; api.shake(gridEl); }
+    }
+    cells.forEach(c => c.disabled = true);
+    total += hit;
+    if (wrong) { target.forEach(i => { if (!done.has(i)) cells[i].classList.add('reveal'); }); api.feedback(false, `${AR(hit)} من ${AR(n)}`); if (api.tutorial) api.coach('لا بأس. المربعات المحددة بإطار هي التي فاتتك.'); n = Math.max(api.tutorial ? 2 : 3, n - 1); }
+    else { api.feedback(true, 'كلها صحيحة'); maxOk = Math.max(maxOk, n); if (api.tutorial) api.coach('أحسنت. في الجولة الحقيقية يزيد العدد كلما أصبت.'); n = Math.min(14, n + 1); }
+    await api.sleep(1100);
+  }
+  api.progress(trials, trials);
+  return { score: total, scoreLabel: 'مربعًا تذكّرته', detail: `أعلى مستوى أنهيته كاملًا: ${AR(maxOk)} مربعات`, bestLabel: `أعلى مستوى ${AR(maxOk)} مربعات`, index: Math.round(clamp((maxOk - 2) / 10 * 100, 5, 100)) };
+};
+
+// 2. Sequence Recall: shapes light in order; repeat. Success → longer; two lives.
+RUN.seq = async api => {
+  const KINDS = ['circle', 'square', 'triangle', 'star'];
+  const p = document.createElement('p'); p.className = 'prompt'; api.arena.append(p);
+  const lives = document.createElement('div'); lives.className = 'lives'; lives.setAttribute('aria-label', 'المحاولات'); api.arena.append(lives);
+  const pads = document.createElement('div'); pads.className = 'pads'; api.arena.append(pads);
+  pads.innerHTML = KINDS.map((k, i) => `<button class="pad" data-v="${i}" aria-label="${SHAPE_NAME[k]}" disabled><svg viewBox="0 0 60 60" aria-hidden="true"><g class="shape">${shapePath(k, 30, 30, 22)}</g></svg><small>${SHAPE_NAME[k]}</small></button>`).join('');
+  const padEls = [...pads.children];
+  let len = api.tutorial ? 2 : 3, life = 2, best = 0, rounds = 0; const maxRounds = api.tutorial ? 2 : 14;
+  const flash = async (i, on = 600) => { padEls[i].classList.add('on'); await api.sleep(on); padEls[i].classList.remove('on'); };
+  while (life > 0 && rounds < maxRounds) {
+    rounds++;
+    lives.innerHTML = [0, 1].map(i => `<i class="${i < life ? '' : 'lost'}"></i>`).join('');
+    api.progress(Math.min(len - 2, 8), 9); document.getElementById('count').textContent = `${AR(len)} أشكال`;
+    const seq = Array.from({ length: len }, () => Math.floor(api.rand() * 4));
+    p.textContent = 'شاهد الترتيب'; padEls.forEach(b => b.disabled = true);
+    await api.sleep(500);
+    for (const i of seq) { await flash(i, api.tutorial ? 800 : 600); live(SHAPE_NAME[KINDS[i]]); await api.sleep(api.tutorial ? 350 : 250); }
+    p.textContent = 'أعد الترتيب نفسه'; padEls.forEach(b => b.disabled = false);
+    if (api.tutorial && rounds === 1) api.coach('المس الأشكال بالترتيب الذي أضاءت به.');
+    let ok = true;
+    for (let k = 0; k < len; k++) {
+      const v = Number(await api.choose(pads));
+      flash(v, 220).catch(() => {});
+      if (v !== seq[k]) { ok = false; break; }
+    }
+    padEls.forEach(b => b.disabled = true);
+    if (ok) { best = Math.max(best, len); api.feedback(true, `${AR(len)} أشكال صحيحة`); len++; if (api.tutorial) api.coach('أحسنت. كل مرة يزيد شكل.'); }
+    else { life--; api.feedback(false, life ? 'خطأ. بقيت محاولة' : 'انتهت المحاولات'); api.shake(pads); if (api.tutorial) api.coach('لا بأس. لك محاولتان في الجولة الحقيقية.'); }
+    await api.sleep(900);
+  }
+  return { score: best, scoreLabel: 'أطول تسلسل تذكّرته', detail: `لعبت ${AR(rounds)} مرات`, bestLabel: `أطول تسلسل ${AR(best)}`, index: Math.round(clamp((best - 2) / 8 * 100, 5, 100)) };
+};
+
+// 3. Eagle Eye (useful field of view): a letter in the centre and a bird at the edge flash; answer both.
+RUN.eagle = async api => {
+  const trials = api.tutorial ? 3 : 15; let dur = api.tutorial ? 900 : 450, okCount = 0, bestDur = null;
+  const LET = ['ب', 'ت'];
+  const p = document.createElement('p'); p.className = 'prompt'; api.arena.append(p);
+  const eye = document.createElement('div'); eye.className = 'eye'; api.arena.append(eye);
+  const ans = document.createElement('div'); ans.className = 'answer'; api.arena.append(ans);
+  const pos = i => { const a = -Math.PI / 2 + i * Math.PI / 4; return { x: 50 + 38 * Math.cos(a), y: 50 + 38 * Math.sin(a) }; };
+  const slot = (i, inner, btn) => { const { x, y } = pos(i); return btn ? `<button class="slot" data-v="${i}" aria-label="الموضع ${AR(i + 1)}" style="right:${x}%;top:${y}%"></button>` : `<span class="slot" style="right:${x}%;top:${y}%">${inner}</span>`; };
+  for (let t = 0; t < trials; t++) {
+    api.progress(t, trials); ans.innerHTML = '';
+    const letter = Math.floor(api.rand() * 2), where = Math.floor(api.rand() * 8), nd = api.tutorial ? 0 : Math.min(5, Math.floor(t / 3));
+    const dis = new Set(); while (dis.size < nd) { const d = Math.floor(api.rand() * 8); if (d !== where) dis.add(d); }
+    p.textContent = 'ثبّت نظرك على النقطة';
+    eye.innerHTML = `<span class="center"><span class="fix"></span></span>`;
+    await api.sleep(api.tutorial ? 1000 : 700);
+    eye.innerHTML = `<span class="center">${LET[letter]}</span>${slot(where, `<svg viewBox="0 0 40 40" width="100%" height="100%">${bird(20, 20, 15, 'var(--gold)')}</svg>`)}${[...dis].map(d => slot(d, `<svg viewBox="0 0 40 40" width="70%" height="70%"><g fill="var(--pending)">${shapePath('diamond', 20, 20, 12)}</g></svg>`)).join('')}`;
+    await api.sleep(dur);
+    eye.innerHTML = `<span class="center"><span class="mask"></span></span>${Array.from({ length: 8 }, (_, i) => slot(i, '<span class="mask"></span>')).join('')}`;
+    await api.sleep(250);
+    eye.innerHTML = `<span class="center"></span>`;
+    p.textContent = 'أيّ حرف ظهر في الوسط؟';
+    ans.innerHTML = LET.map((l, i) => `<button class="btn quiet" data-v="${i}" style="font-size:30px">${l}</button>`).join('');
+    if (api.tutorial && t === 0) api.coach('الحرفان متشابهان: انتبه للنقاط.');
+    const gotL = Number(await api.choose(ans)); ans.innerHTML = '';
+    p.textContent = 'أين ظهر الطائر؟';
+    eye.innerHTML = `<span class="center">${LET[gotL]}</span>${Array.from({ length: 8 }, (_, i) => slot(i, '', true)).join('')}`;
+    if (api.tutorial && t === 0) api.coach('المس الدائرة التي ظهر فيها الطائر.');
+    const gotW = Number(await api.choose(eye));
+    const ok = gotL === letter && gotW === where;
+    eye.querySelector(`[data-v="${where}"]`).innerHTML = `<svg viewBox="0 0 40 40" width="100%" height="100%">${bird(20, 20, 15, 'var(--gold)')}</svg>`;
+    if (ok) { okCount++; bestDur = bestDur == null ? dur : Math.min(bestDur, dur); api.feedback(true, `صحيح في ${AR(dur)} م.ث`); dur = Math.max(100, dur - 40); }
+    else { api.feedback(false, gotL !== letter ? `كان الحرف «${LET[letter]}»` : 'الطائر كان هنا'); api.shake(eye); dur = Math.min(800, dur + 40); }
+    if (api.tutorial) api.coach(ok ? 'أحسنت. كلما أصبت قصرت مدة الظهور.' : 'لا بأس. ركّز على الوسط، ولاحظ الأطراف بطرف عينك.');
+    await api.sleep(1100);
+  }
+  const b = bestDur ?? 800;
+  return { score: okCount, scoreLabel: `إجابة صحيحة من ${AR(trials)}`, detail: bestDur ? `أسرع رؤية صحيحة: ${AR(bestDur)} ملّي ثانية` : 'لم تكتمل إجابة صحيحة بعد', bestLabel: `أسرع رؤية ${AR(b)} م.ث`, index: Math.round(clamp((500 - b) / 400 * 80 + 20, 5, 100)) };
+};
+
+// 4. Color Challenge (Stroop, colour match): does the top word's meaning match the bottom word's ink?
+RUN.color = async api => {
+  const C = [{ n: 'أحمر', v: 'var(--g-red)' }, { n: 'أزرق', v: 'var(--g-blue)' }, { n: 'أصفر', v: 'var(--g-yellow)' }];
+  const p = document.createElement('p'); p.className = 'prompt'; p.textContent = 'هل معنى العليا = لون السفلى؟'; api.arena.append(p);
+  const cards = document.createElement('div'); cards.className = 'ccards'; api.arena.append(cards);
+  const ans = document.createElement('div'); ans.className = 'answer'; api.arena.append(ans);
+  ans.innerHTML = `<button class="btn primary" data-v="1">نعم</button><button class="btn quiet" data-v="0">لا</button>`;
+  const total = 45; let right = 0, wrong = 0, items = 0;
+  const pick = () => Math.floor(api.rand() * 3);
+  const keyH = e => { if (e.key === 'ArrowRight') ans.querySelector('[data-v="1"]').click(); if (e.key === 'ArrowLeft') ans.querySelector('[data-v="0"]').click(); };
+  document.addEventListener('keydown', keyH);
+  let left = total, running = true;
+  const tick = (async () => { if (api.tutorial) return; while (left > 0 && running) { api.timer(left, total); await api.sleep(100); left -= .1; } api.timer(0, total); })().catch(() => {});
+  try {
+    while (api.tutorial ? items < 4 : left > 0) {
+      const meaning = pick(), topInk = pick(), match = api.rand() < .5;
+      const bottomInk = match ? meaning : (meaning + 1 + Math.floor(api.rand() * 2)) % 3, bottomWord = pick();
+      cards.innerHTML = `<div class="ccard"><small>المعنى</small><span style="color:${C[topInk].v}">${C[meaning].n}</span></div><div class="ccard"><small>اللون</small><span style="color:${C[bottomInk].v}">${C[bottomWord].n}</span></div>`;
+      if (api.tutorial) { api.coach(items === 0 ? `العليا معناها «${C[meaning].n}». السفلى لونها ${C[bottomInk].n}. ${match ? 'تطابقا، فالجواب «نعم».' : 'اختلفا، فالجواب «لا».'}` : 'تجاهل لون العليا ومعنى السفلى.'); api.progress(items, 4); }
+      const winner = await Promise.race([api.choose(ans), (async () => { if (api.tutorial) return new Promise(() => {}); while (left > 0) await api.sleep(100); return 'timeout'; })().catch(() => new Promise(() => {}))]);
+      if (winner === 'timeout') break;
+      items++;
+      const ok = (winner === '1') === match;
+      if (ok) { right++; api.feedback(true); } else { wrong++; api.feedback(false, match ? 'كانا متطابقين' : 'كانا مختلفين'); api.shake(cards); }
+      if (api.tutorial) await api.sleep(900); else await api.sleep(120);
+    }
+  } finally { running = false; document.removeEventListener('keydown', keyH); }
+  await tick;
+  const acc = items ? Math.round(100 * right / items) : 0;
+  return { score: right, scoreLabel: 'إجابة صحيحة في ٤٥ ثانية', detail: `الدقة ${AR(acc)}٪ (${AR(wrong)} ${wrong === 1 ? 'خطأ' : 'أخطاء'})`, bestLabel: `${AR(right)} إجابة صحيحة`, index: Math.round(clamp((right - 5) / 35 * 80 + 20, 5, 100)), tutorialNote: 'الجولة الحقيقية ٤٥ ثانية: أجب بسرعة ودقة.' };
+};
+
+// 5. Pattern Detective: what comes next in the sequence?
+function elSVG(e, s = 52) {
+  const c = s / 2, sz = { s: .55, m: .75, l: .95 }[e.size ?? 'm'];
+  const cls = 'el' + (e.fill === 'hollow' ? ' hollow' : '');
+  if ((e.n ?? 1) === 1) return `<svg viewBox="0 0 ${s} ${s}" width="100%" height="100%" aria-hidden="true"><g class="${cls}" transform="rotate(${e.rot ?? 0} ${c} ${c})">${shapePath(e.shape, c, c, c * .72 * sz)}</g></svg>`;
+  const n = e.n, cols = n <= 4 ? 2 : 3, rows = Math.ceil(n / cols), r = s / (Math.max(cols, rows) * 2.4);
+  let out = ''; for (let i = 0; i < n; i++) { const x = ((i % cols) + .5) * s / cols, y = (Math.floor(i / cols) + .5) * s / rows; out += `<g transform="rotate(${e.rot ?? 0} ${x} ${y})">${shapePath(e.shape, x, y, r)}</g>`; }
+  return `<svg viewBox="0 0 ${s} ${s}" width="100%" height="100%" aria-hidden="true"><g class="${cls}">${out}</g></svg>`;
+}
+const elKey = e => `${e.shape}|${e.n ?? 1}|${(e.rot ?? 0) % 360}|${e.fill ?? 'solid'}|${e.size ?? 'm'}`;
+const elDesc = e => `${(e.n ?? 1) > 1 ? AR(e.n) + ' ' : ''}${SHAPE_NAME[e.shape]}${e.fill === 'hollow' ? ' مفرّغ' : ''}${e.rot ? ' مُدار ' + AR(e.rot % 360) + '°' : ''}${e.size && e.size !== 'm' ? (e.size === 's' ? ' صغير' : ' كبير') : ''}`;
+const PATTERNS = [
+  i => ({ shape: ['circle', 'square'][i % 2] }),
+  i => ({ shape: 'circle', n: i + 1 }),
+  i => ({ shape: 'arrow', rot: i * 45 }),
+  i => ({ shape: 'square', size: ['s', 'm', 'l'][i % 3] }),
+  i => ({ shape: ['circle', 'square', 'triangle'][i % 3] }),
+  i => ({ shape: 'triangle', n: i + 1, fill: ['solid', 'hollow'][i % 2] }),
+  i => ({ shape: 'arrow', rot: i * 90, fill: ['solid', 'hollow'][i % 2] }),
+  i => ({ shape: ['star', 'circle'][i % 2], n: 5 - i }),
+  i => ({ shape: 'arrow', rot: i * 90, n: i + 1 > 4 ? 4 : i + 1 }),
+  i => ({ shape: ['circle', 'square', 'triangle'][i % 3], n: i + 1, fill: ['hollow', 'solid'][i % 2] }),
+];
+RUN.pattern = async api => {
+  const order = api.tutorial ? [0, 1] : PATTERNS.map((_, i) => i);
+  const p = document.createElement('p'); p.className = 'prompt'; p.textContent = 'ما الذي يأتي بعد ذلك؟'; api.arena.append(p);
+  const row = document.createElement('div'); row.className = 'seqrow'; api.arena.append(row);
+  const opts = document.createElement('div'); opts.className = 'opts'; api.arena.append(opts);
+  let right = 0; const t0 = performance.now();
+  for (let q = 0; q < order.length; q++) {
+    api.progress(q, order.length);
+    const f = PATTERNS[order[q]], seq = [0, 1, 2, 3].map(f), ans = f(4);
+    row.innerHTML = seq.map(e => `<span class="cell" role="img" aria-label="${elDesc(e)}">${elSVG(e)}</span>`).join('') + `<span class="cell q" aria-label="الخانة المطلوبة">؟</span>`;
+    // distractors: change one attribute of the answer
+    const muts = [e => ({ ...e, rot: (e.rot ?? 0) + 45 }), e => ({ ...e, n: Math.max(1, (e.n ?? 1) + 1) }), e => ({ ...e, n: Math.max(1, (e.n ?? 1) - 1) }), e => ({ ...e, shape: e.shape === 'circle' ? 'square' : 'circle' }), e => ({ ...e, fill: e.fill === 'hollow' ? 'solid' : 'hollow' }), e => ({ ...e, size: e.size === 'l' ? 's' : 'l' }), () => seq[3]];
+    const cands = [ans]; const seen = new Set([elKey(ans)]);
+    for (const m of muts.sort(() => api.rand() - .5)) { const d = m(ans); if (!seen.has(elKey(d))) { seen.add(elKey(d)); cands.push(d); } if (cands.length === 4) break; }
+    cands.sort(() => api.rand() - .5);
+    opts.innerHTML = cands.map((e, i) => `<button data-v="${i}" aria-label="${elDesc(e)}">${elSVG(e)}</button>`).join('');
+    if (api.tutorial) api.coach(q === 0 ? 'الشكل يتبادل: دائرة، مربع، دائرة، مربع… فما التالي؟' : 'هنا يزيد العدد واحدًا كل مرة.');
+    const v = Number(await api.choose(opts)); const ok = elKey(cands[v]) === elKey(ans);
+    const ri = cands.findIndex(e => elKey(e) === elKey(ans));
+    opts.children[ri].classList.add('right'); if (!ok) { opts.children[v].classList.add('wrong'); api.shake(opts); }
+    row.lastElementChild.outerHTML = `<span class="cell" style="border-color:var(--primary)">${elSVG(ans)}</span>`;
+    if (ok) { right++; api.feedback(true); } else api.feedback(false, 'الصحيح محدد');
+    await api.sleep(ok ? 800 : 1500);
+  }
+  const secs = Math.round((performance.now() - t0) / 1000);
+  return { score: right, scoreLabel: `صحيحة من ${AR(order.length)}`, detail: `في ${AR(secs)} ثانية`, bestLabel: `${AR(right)} من ${AR(order.length)}`, index: Math.round(right * 10) };
+};
+
+// 6. Shape Rotation (mental rotation): same shape rotated, or its mirror image?
+RUN.rotate = async api => {
+  const trials = api.tutorial ? 3 : 16; const keys = Object.keys(PENTO);
+  const p = document.createElement('p'); p.className = 'prompt'; p.textContent = 'هل الشكلان متطابقان بعد التدوير؟'; api.arena.append(p);
+  const pairs = document.createElement('div'); pairs.className = 'pairs'; api.arena.append(pairs);
+  const ans = document.createElement('div'); ans.className = 'answer'; api.arena.append(ans);
+  ans.innerHTML = `<button class="btn primary" data-v="same">نفس الشكل</button><button class="btn quiet" data-v="mirror">معكوس</button>`;
+  let right = 0; const rts = [];
+  for (let t = 0; t < trials; t++) {
+    api.progress(t, trials);
+    const k = keys[Math.floor(api.rand() * keys.length)], base = Math.floor(api.rand() * 4) * 90;
+    const steps = api.tutorial ? [90, 180, 90][t] : [90, 180, 270, 60, 120, 240][Math.floor(api.rand() * (t < 6 ? 3 : 6))];
+    const mirror = api.tutorial ? [false, true, false][t] : api.rand() < .5;
+    pairs.innerHTML = `<span class="box"><svg viewBox="-50 -50 100 100" width="110" height="110" role="img" aria-label="الشكل الأول">${polySVG(PENTO[k], 0, 0, 16, base, false)}</svg></span><span class="box"><svg viewBox="-50 -50 100 100" width="110" height="110" role="img" aria-label="الشكل الثاني">${polySVG(PENTO[k], 0, 0, 16, base + steps, mirror, true)}</svg></span>`;
+    if (api.tutorial) api.coach(t === 0 ? 'الثاني هو الأول بعد تدويره ربع دورة.' : t === 1 ? 'الثاني صورة الأول في المرآة: لا يطابقه مهما دوّرته.' : 'دوّره في ذهنك ثم أجب.');
+    const st = performance.now(); const v = await api.choose(ans); rts.push(performance.now() - st);
+    const ok = (v === 'mirror') === mirror;
+    if (ok) { right++; api.feedback(true); } else { api.feedback(false, mirror ? 'كان معكوسًا' : 'كان نفس الشكل'); api.shake(pairs); }
+    await api.sleep(api.tutorial ? 1200 : 600);
+  }
+  const avg = rts.length ? Math.round(rts.reduce((a, b) => a + b, 0) / rts.length / 100) / 10 : 0;
+  return { score: right, scoreLabel: `صحيحة من ${AR(trials)}`, detail: `متوسط زمن الإجابة ${AR(avg)} ثانية`, bestLabel: `${AR(right)} من ${AR(trials)}`, index: Math.round(clamp(right / trials * 100, 5, 100)) };
+};
+
+// ───────────────────────────── Actions ─────────────────────────────
+document.addEventListener('click', e => {
+  const t = e.target.closest('[data-go],[data-act]'); if (!t || t.disabled) return;
+  if (t.dataset.go) { const p = {}; for (const [k, v] of Object.entries(t.dataset)) if (k.startsWith('p') && k !== 'go' && k.length > 1 && k[1] === k[1].toUpperCase()) p[k[1].toLowerCase() + k.slice(2)] = isNaN(v) ? v : Number(v); go(t.dataset.go, p); return; }
+  const a = t.dataset.act, d = t.dataset;
+  switch (a) {
+    case 'back': back(); break;
+    case 'intro': go('intro', { game: d.game, session: !!d.session }); break;
+    case 'play': {
+      if (d.mode === 'guest') { go('play', { game: d.game, mode: 'guest', rel: S.params.rel, guestScore: S.params.score }); break; }
+      go('play', { game: d.game, mode: d.mode, session: !!d.session, challenge: d.challenge, rel: S.params.rel }); break;
+    }
+    case 'pause': break;
+    case 'dropIncomplete': S.incomplete = false; render(); break;
+    case 'newSession': S.session = { games: ['seq', 'eagle', 'rotate'], done: 0 }; render(); break;
+    case 'openChallenge': go('intro', { game: S.challenges.find(c => c.id === d.id).game, challenge: d.id }); break;
+    case 'viewChallenge': go('compare', { id: d.id }); break;
+    case 'challenge': if (S.offline) { toast('التحديات تحتاج اتصالًا'); break; } if (d.rel && d.game) go('play', { game: d.game, mode: 'challengeOut', rel: d.rel }); else if (d.rel) go('challengeGame', { rel: d.rel }); else go('challengePick', { game: d.game }); break;
+    case 'pickRel': if (d.game) go('play', { game: d.game, mode: 'challengeOut', rel: d.rel }); else go('challengeGame', { rel: d.rel }); break;
+    case 'challengeGo': go('play', { game: d.game, mode: 'challengeOut', rel: d.rel }); break;
+    case 'sendChallenge': S.challenges.unshift({ id: 'c' + Date.now(), dir: 'out', to: d.rel, game: d.game, seed: 777, myScore: Number(d.score), state: 'waiting_them' }); toast(`أُرسل التحدي إلى ${relById(d.rel).name}`); go('hub'); break;
+    case 'sendWa': S.challenges.unshift({ id: 'c' + Date.now(), dir: 'out', to: d.rel, game: d.game, seed: 777, myScore: Number(d.score), state: 'waiting_them' }); toast('في التطبيق: يفتح واتساب برسالتك ورابط الجولة'); go('hub'); break;
+    case 'congrats': S.congratulated[d.rel] = true; toast(`أُرسلت تهنئتك إلى ${relById(d.rel).name}`); render(); break;
+    case 'optIn': S.champsOptIn = d.v === '1'; toast(S.champsOptIn ? 'سيظهر اسمك في أبطال العائلة' : 'لن يظهر اسمك. يمكنك التغيير لاحقًا'); render(); break;
+    case 'share': shareSheet(d.game); break;
+    case 'closeSheet': document.getElementById('sheetHost')?.remove(); break;
+    case 'doShare': { const aud = document.getElementById('shAud').value; S.feedPosts.unshift({ text: d.text, aud }); document.getElementById('sheetHost')?.remove(); toast('نُشر في أخبار العائلة'); break; }
+    case 'champTab': S.params.tab = d.tab; render(); break;
+    case 'retryChamps': S.champsError = false; S.loading = true; render(); setTimeout(() => { S.loading = false; render(); }, 900); break;
+    case 'retry': toast('ما زلت غير متصل'); break;
+    case 'toast': toast(d.t); break;
+  }
+});
+
+// ───────────────────────────── Review panel ─────────────────────────────
+function renderReview() {
+  const jump = [['home', 'الرئيسية'], ['hub', 'مركز الألعاب'], ['abilities', 'قدراتي'], ['champions', 'أبطال العائلة'], ['challengePick', 'تحدَّ قريبًا'], ['guest', 'ما يراه غير المنضم'], ['family', 'صفحة العائلة'], ['relative', 'صفحة قريب'], ['tree', 'الشجرة'], ['privacy', 'خصوصية نتائجي']];
+  document.getElementById('jump').innerHTML = jump.map(([k, l]) => `<button data-rv-go="${k}" aria-pressed="${S.screen === k}">${l}</button>`).join('');
+  document.getElementById('modes').innerHTML = [['first', 'أول مرة'], ['returning', 'عائد']].map(([k, l]) => `<button data-rv-user="${k}" aria-pressed="${S.user === k}">${l}</button>`).join('');
+  document.getElementById('flags').innerHTML = [['offline', 'غير متصل'], ['loading', 'جارٍ التحميل'], ['champsError', 'خطأ في الأبطال'], ['restricted', 'نتائج مقيدة بالخصوصية'], ['incomplete', 'جولة لم تكتمل']].map(([k, l]) => `<button data-rv-flag="${k}" aria-pressed="${!!S[k]}">${l}</button>`).join('');
+  document.getElementById('direct').innerHTML = GAME_ORDER.map(g => `<button data-rv-play="${g}">${GAMES[g].name}</button>`).join('');
+}
+document.querySelector('.review').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.rvGo) go(b.dataset.rvGo, {});
+  if (b.dataset.rvUser) { S.user = b.dataset.rvUser; S.user === 'first' ? seedFirst() : seedReturning(); go(S.screen === 'play' ? 'hub' : S.screen, S.params, false); }
+  if (b.dataset.rvFlag) { const k = b.dataset.rvFlag; S[k] = k === 'incomplete' ? (S.incomplete ? false : 'eagle') : !S[k]; if (k === 'loading' && S.loading) setTimeout(() => { S.loading = false; render(); }, 1600); render(); }
+  if (b.dataset.rvPlay) go('intro', { game: b.dataset.rvPlay });
+});
+if (matchMedia('(max-width: 760px)').matches) document.getElementById('reviewBox').open = false;
+render();
+</script>

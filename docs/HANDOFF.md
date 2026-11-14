@@ -55,6 +55,10 @@ All MVP v3 features in `MVP-V3-SCOPE.md` now have a working first version (§1).
    - Distant kinship titles stay «قريبك من الدرجة n» (FR-017 deferred).
 4. Before real data: legal review of the unregistered-persons policy (D-050), backup and restore drill (`docs/operations/`), penetration test.
 
+## 2b. Proposals awaiting the owner
+
+- **Qurba Games R1 (post-MVP)**, 2026-11-15: UX proposal `docs/ux/GAMES-R1.md` and playable prototype `prototype/games-r1/` (artifact «ألعاب قُربى»). **Conflicts with D-026 and D-038** (and touches D-002, D-018): needs a new owner decision before any implementation. Twelve open product questions in GAMES-R1.md §10. No production code changed.
+
 ## 3. Waiting on the owner
 
 **Security decision:** taken (D-092, 2026-11-13) and built; see `docs/quality/SECURITY-REVIEW-2026-11-13.md`.
