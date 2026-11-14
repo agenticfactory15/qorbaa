@@ -19,9 +19,12 @@ try{
   if((await api(path)).status!==401)throw Error('Anonymous access allowed: '+path);
  }
  await page.goto(origin+'/i/'+invite);
- await page.getByRole('button',{name:'لنبدأ'}).click();
- await page.getByLabel('اكتب اسم والدك للتحقق').fill('عبدالله');
- await page.getByRole('button',{name:'تحقّق',exact:true}).click();
+ // The welcome may come with the father's-name field on the same screen (owner's review); «لنبدأ» only when shown.
+ const father=page.getByLabel('اكتب اسم والدك للتحقق'),start=page.getByRole('button',{name:'لنبدأ'});
+ await father.or(start).first().waitFor();
+ if(await start.isVisible())await start.click();
+ await father.fill('عبدالله');
+ await page.getByRole('button',{name:/^تحقّق/}).click();
  await page.getByRole('heading',{name:'تم التحقق بنجاح'}).waitFor();
  const email='oracle-browser-'+Date.now()+'@example.invalid',password='SyntheticBrowser-9182!';
  if((await api('/api/auth/password','POST',{email,password})).status!==200)throw Error('Save password failed');

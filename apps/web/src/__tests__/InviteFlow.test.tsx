@@ -9,7 +9,7 @@ const reply = (body: unknown, status = 200) => Promise.resolve(new Response(JSON
 afterEach(() => vi.unstubAllGlobals());
 
 describe('personal invitation flow (UX-SPEC §8.1)', () => {
-  it('owner’s review: welcome and the father’s name on one screen → verified → «احفظ دخولك» or go in now', async () => {
+  it('welcome → check → verified → «احفظ دخولك» or go in now (owner’s review)', async () => {
     const fetch = vi.fn()
       .mockReturnValueOnce(reply(view()))
       .mockReturnValueOnce(reply({ ...view({ state: 'used' }), verified: true }))
@@ -17,9 +17,10 @@ describe('personal invitation flow (UX-SPEC §8.1)', () => {
     vi.stubGlobal('fetch', fetch);
     render(<Root path={`/i/${TOKEN}`} />);
     expect(await screen.findByRole('heading', { name: 'أهلًا فهد' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'لنبدأ' }));
     const input = screen.getByLabelText('اكتب اسم والدك للتحقق');
     fireEvent.change(input, { target: { value: 'عبدالله' } });
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'تحقّق وادخل' })); });
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'تحقّق' })); });
     expect(await screen.findByRole('heading', { name: 'تم التحقق بنجاح' })).toBeTruthy();
     expect(fetch.mock.calls[1]![0]).toBe(`/api/invites/${TOKEN}/verify`);
     expect(JSON.parse(fetch.mock.calls[1]![1].body)).toEqual({ fatherName: 'عبدالله' });
@@ -36,12 +37,13 @@ describe('personal invitation flow (UX-SPEC §8.1)', () => {
       .mockReturnValueOnce(reply({ ...view({ attemptsLeft: 2 }), verified: false }))
       .mockReturnValueOnce(reply({ ...view({ state: 'locked', attemptsLeft: 0 }), verified: false })));
     render(<Root path={`/i/${TOKEN}`} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'لنبدأ' }));
     const input = await screen.findByLabelText('اكتب اسم والدك للتحقق');
     fireEvent.change(input, { target: { value: 'سعد' } });
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'تحقّق وادخل' })); });
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'تحقّق' })); });
     expect((await screen.findByRole('alert')).textContent).toContain('بقيت محاولتان');
     fireEvent.change(input, { target: { value: 'سعد' } });
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'تحقّق وادخل' })); });
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'تحقّق' })); });
     const link = await screen.findByRole('link', { name: 'اطلب من خالد مراجعة بياناتك' });
     expect(link.getAttribute('href')).toMatch(/^https:\/\/wa\.me\/\?text=/);
   });
@@ -49,6 +51,7 @@ describe('personal invitation flow (UX-SPEC §8.1)', () => {
   it('«لست فهد» thanks the visitor', async () => {
     vi.stubGlobal('fetch', vi.fn().mockReturnValueOnce(reply(view())).mockReturnValueOnce(reply(view({ state: 'declined' }))));
     render(<Root path={`/i/${TOKEN}`} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'لنبدأ' }));
     const notMe = await screen.findByRole('button', { name: 'لست فهد' });
     await act(async () => { fireEvent.click(notMe); });
     expect(await screen.findByRole('heading', { name: 'شكرًا لك' })).toBeTruthy();
