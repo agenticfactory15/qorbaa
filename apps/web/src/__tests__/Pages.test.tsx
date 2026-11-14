@@ -58,4 +58,17 @@ describe('relatives pages', () => {
     render(<Root path={`/family/${ID}`} search="" />);
     expect((await screen.findByRole('link', { name: /من قبيلة المثال/ })).getAttribute('href')).toBe('/family/tribe-1');
   });
+  it('D-111: tribe page shows reference families and sourced biography beside registered families and member text', async () => {
+    vi.stubGlobal('fetch',vi.fn((url:string)=>String(url).includes('/catalog/') ? reply({id:'cat',name:'المثال',kind:'tribe',
+      profile:[{body:'نبذة مرجعية اصطناعية.',sources:[{title:'مرجع اصطناعي',author:'مؤلف',volume:'1',page:'3',heading:''}]}],
+      families:[{id:'research',name:'آل المرجعي',aliases:[],association:'lineage'}]}) : reply({id:ID,kind:'tribe',name:'المثال',catalogId:'cat',generations:1,founder:null,
+      stats:{total:1,alive:1,deceased:0,men:1,women:0,registered:1,cities:[]},about:{body:'كلام الأعضاء محفوظ.'},parent:null,subgroups:[{id:'joined',kind:'family',name:'آل المسجل'}]})));
+    render(<Root path={`/family/${ID}`} search="" />);
+    expect(await screen.findByText('نبذة مرجعية اصطناعية.')).toBeTruthy();
+    expect(screen.getByRole('link',{name:'آل المرجعي'}).getAttribute('href')).toBe('/lineage/research');
+    expect(screen.getByText('كلام الأعضاء محفوظ.')).toBeTruthy();
+    expect(screen.getByText('العوائل المسجلة في قربى')).toBeTruthy();
+    expect(screen.getByText(/مرجع اصطناعي، مؤلف، ج١، ص٣/)).toBeTruthy();
+  });
+
 });
