@@ -251,3 +251,14 @@ revisions. The live kin_group/member/person model above is unchanged.
 See [ADR-0022](ADR-0022-lineage-research.md) for the contract mapping and integrity
 rules and [CLI runbook](../../tools/lineage-research/README.md) for local trials.
 Research claims cannot grant kinship, membership, mahram status or visibility.
+
+## 8. Qurba Games (migration 022, D-113 to D-117)
+
+| Table | Holds | Notes |
+|---|---|---|
+| `game_round` | One scored round: person, account, game, mode (solo, challenge, guest), seed, score, detail, `score_pi` (0–1000 index at the time), `client_id` | `client_id` unique per person, so an offline round sent twice is stored once |
+| `game_setting` | Per person: `results_audience`, `champions_opt_in` (null until asked), `accept_challenges` | Defaults by D-117 |
+| `game_challenge` | From person/account, to person, game, seed, both round ids, guest token hash, guest score and time, `guest_imported`, `expires_at` | A guest's round is copied into `game_round` when he joins through the invitation |
+| `game_congrats` | From, to, week | Primary key keeps it to once a week per pair |
+
+Indices (game, ability, overall), champions, branches and age bands are computed on request from `game_round` (`services/api/src/games/scoring.ts`); nothing is stored about relatives' standing.

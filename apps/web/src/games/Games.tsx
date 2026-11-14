@@ -1,0 +1,446 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { toArabicDigits as AR } from '@qurba/calendar';
+import { ApiError } from '../auth/api';
+import { createPost } from '../feed/api';
+import { LogoMark } from '../Logo';
+import {
+  congratulate, flushRounds, getAbilities, getChallenge, getChampions, getGuest, getIncomplete, getRelatives, getSummary, guestInvite, guestRound,
+  markIncomplete, newClientId, queueRound, saveSettings, sendChallenge, submitRound,
+  type Abilities, type AbilityStat, type Audience, type ChallengeItem, type ChallengeView, type Champ, type Champions, type GuestView, type Relative, type RoundAnswer, type Settings, type Summary,
+} from './api';
+import { ABILITY_NAME, Abort, GAMES, GAME_IDS, RUN, gameArt, makeApi, type Ability, type Ctl, type GameId, type RoundResult } from './engines';
+import '../styles/games.css';
+
+// Qurba Games R1 screens (docs/ux/GAMES-R1.md §4, D-113 to D-117). Navigation is by plain links, like the rest of the app.
+
+const ABILITIES: Ability[] = ['memory', 'attention', 'reasoning'];
+const AUD_LABEL: Record<Audience, string> = { verified: 'أقاربي الموثقون', close: 'أقاربي المقرّبون', mahrams_women: 'المحارم والنساء', self: 'أنا فقط' };
+const isGame = (g: string | undefined): g is GameId => !!g && (GAME_IDS as string[]).includes(g);
+const reducedMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+const wa = (text: string) => `https://wa.me/?text=${encodeURIComponent(text)}`;
+
+function Art({ game }: { game: GameId }) { return <span className="gm-art" dangerouslySetInnerHTML={{ __html: gameArt(game) }} />; }
+function AbilityDot({ a }: { a: Ability }) { return <span className={`gm-dot ab-${a}`} aria-hidden="true" />; }
+
+/** The three rings of the brand mark, filled by the three abilities (inner memory, middle attention, outer reasoning). */
+export function Rings({ abilities, size = 120 }: { abilities: AbilityStat[]; size?: number }) {
+  const thick = Math.round(size / 13), c = size / 2, gap = thick + 6;
+  const label = ABILITIES.map(a => `${ABILITY_NAME[a]} ${abilities.find(x => x.ability === a)?.index != null ? AR(abilities.find(x => x.ability === a)!.index!) : 'لم تُحسب بعد'}`).join('، ');
+  return (
+    <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} role="img" aria-label={`قدراتك: ${label}`} className="gm-rings">
+      {(['reasoning', 'attention', 'memory'] as Ability[]).map((a, i) => {
+        const r = c - thick / 2 - 2 - i * gap, L = 2 * Math.PI * r, v = abilities.find(x => x.ability === a)?.index;
+        return <g key={a}><circle className="ring-bg" cx={c} cy={c} r={r} strokeWidth={thick} />{v != null && <circle className={`ring-v ab-${a}`} cx={c} cy={c} r={r} strokeWidth={thick} strokeDasharray={`${(L * v) / 1000} ${L}`} transform={`rotate(-90 ${c} ${c})`} />}</g>;
+      })}
+      <circle className="ring-dot" cx={c} cy={c} r={thick * 0.55} />
+    </svg>
+  );
+}
+
+function Bars({ values, label }: { values: number[]; label: string }) {
+  return <div className="gm-bars" role="img" aria-label={label}>{values.map((v, i) => <i key={i} className={i === values.length - 1 ? 'now' : ''} style={{ height: `${Math.max(6, v / 10)}%` }} />)}</div>;
+}
+
+function Offline() {
+  const [off, setOff] = useState(typeof navigator !== 'undefined' && navigator.onLine === false);
+  useEffect(() => { const on = () => setOff(false), offH = () => setOff(true); addEventListener('online', on); addEventListener('offline', offH); return () => { removeEventListener('online', on); removeEventListener('offline', offH); }; }, []);
+  return off ? <p className="gm-banner off" role="status"><b>غير متصل.</b> يمكنك اللعب، وتُحفظ نتيجتك على هذا الجهاز وتُرسل حين يعود الاتصال. التحديات والأبطال تحتاج اتصالًا.</p> : null;
+}
+
+function ChallengeRow({ c }: { c: ChallengeItem }) {
+  const g = GAMES[c.game];
+  const sub = c.state === 'waiting_me' ? `تحدّاك · نتيجته ${AR(c.theirScore ?? 0)}` : c.state === 'waiting_them' ? `أرسلته · نتيجتك ${AR(c.myScore ?? 0)} · ${c.viaWhatsApp ? 'عبر واتساب' : 'بانتظاره'}` : c.state === 'expired' ? 'انتهت مدته (٧ أيام)' : `أنت ${AR(c.myScore ?? 0)} · ${c.other.name} ${AR(c.theirScore ?? 0)}`;
+  return (
+    <li><a className="gm-row" href={`/games/challenge/${c.id}`}>
+      <span className="gm-avatar" aria-hidden="true">{c.other.name.slice(0, 1)}</span>
+      <span className="grow"><b>{c.other.title} {c.other.name} · {g.name}</b><small>{sub}</small></span>
+      {c.state === 'waiting_me' ? <span className="gm-btn primary small">العب</span> : c.state === 'done' ? <span className="gm-chip">النتيجة</span> : <span className="gm-chip">{c.state === 'expired' ? 'انتهى' : 'بانتظاره'}</span>}
+    </a></li>
+  );
+}
+
+// ───────────── Hub ─────────────
+export function GamesHub() {
+  const [s, setS] = useState<Summary | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const [champ, setChamp] = useState<Champions | null>(null);
+  const [inc, setInc] = useState<GameId | null>(getIncomplete());
+  useEffect(() => {
+    void flushRounds().finally(() => getSummary().then(setS, e => setErr(e instanceof ApiError && e.status === 401 ? 'signed_out' : e instanceof ApiError && e.status === 0 ? 'offline' : 'error')));
+    getChampions().then(setChamp, () => undefined);
+  }, []);
+  if (err === 'signed_out') return <main className="gm-page"><h1 className="gm-h1">ألعاب قُربى</h1><p>سجّل دخولك لتلعب مع أقاربك.</p><a className="gm-btn primary" href="/sign-in">تسجيل الدخول</a></main>;
+  if (err) return <main className="gm-page"><h1 className="gm-h1">ألعاب قُربى</h1><Offline /><p className="gm-muted" role="alert">{err === 'offline' ? 'لا يوجد اتصال الآن.' : 'تعذّر التحميل.'}</p><div className="gm-games">{GAME_IDS.map(g => <a key={g} className="gm-card game" href={`/games/${g}`}><Art game={g} /><b>{GAMES[g].name}</b></a>)}</div><button type="button" className="gm-btn quiet" onClick={() => location.reload()}>حاول مجددًا</button></main>;
+  if (!s) return <main className="gm-page" aria-busy="true"><h1 className="gm-h1">ألعاب قُربى</h1><div className="gm-skel" style={{ height: 120 }} /><div className="gm-skel" style={{ height: 90 }} /><p className="sr">جارٍ التحميل</p></main>;
+  const waiting = s.challenges.filter(c => c.state === 'waiting_me');
+  const next = s.workout.find(w => !w.done);
+  const firstChamp = champ?.perGame.find(g => g.top && !('hidden' in g.top));
+  return (
+    <main className="gm-page">
+      <div className="gm-headrow"><h1 className="gm-h1">ألعاب قُربى</h1><a className="gm-link" href="/games/privacy">خصوصية نتائجي</a></div>
+      <Offline />
+      {inc && <section className="gm-card gold" role="status"><h2>لم تكتمل جولتك في «{GAMES[inc].name}»</h2><p className="gm-muted">خرجت قبل النهاية، فلم تُحسب.</p><div className="gm-btns"><a className="gm-btn primary small" href={`/games/${inc}/play?mode=play`} onClick={() => markIncomplete(null)}>العب من جديد</a><button type="button" className="gm-btn quiet small" onClick={() => { markIncomplete(null); setInc(null); }}>تجاهل</button></div></section>}
+      {waiting.map(c => <section key={c.id} className="gm-card soft"><span className="gm-eyebrow">تحدٍّ من {c.other.title}</span><b>{c.other.name} تحدّاك في «{GAMES[c.game].name}» · نتيجته {AR(c.theirScore ?? 0)}</b><a className="gm-btn primary" href={`/games/challenge/${c.id}`}>العب التحدي</a></section>)}
+      {s.firstVisit && <section className="gm-card soft"><span className="gm-eyebrow">أهلًا بك</span><h2>كيف تعمل ألعاب قُربى</h2><ol className="gm-steps"><li>العب وحدك أي لعبة، في أي وقت.</li><li>تُحسب قدراتك (الذاكرة، التركيز، الاستدلال) بعد ثلاث جولات في كل قدرة.</li><li>تحدَّ قريبًا بالجولة نفسها، ويلعبها هو متى شاء.</li></ol><a className="gm-btn primary" href="/games/matrix">ابدأ بلعبة «ذاكرة المواقع»</a></section>}
+      <section className="gm-card">
+        <h2>تمرين اليوم</h2>
+        <p className="gm-muted">ثلاث ألعاب، نحو ٥ دقائق، واحدة لكل قدرة. متى شئت، بلا عدّاد أيام.</p>
+        <div className="gm-workout">{s.workout.map(w => <a key={w.game} href={`/games/${w.game}`} className={`gm-w ${w.done ? 'done' : w.game === next?.game ? 'next' : ''}`}><Art game={w.game} /><span>{GAMES[w.game].name}</span><small>{w.done ? 'تمّت' : w.game === next?.game ? 'التالية' : ''}</small></a>)}</div>
+        {next ? <a className="gm-btn primary" href={`/games/${next.game}`}>{s.workout.some(w => w.done) ? 'تابع التمرين' : 'ابدأ التمرين'}</a> : <p className="gm-lead">أنهيت تمرين اليوم. أحسنت.</p>}
+      </section>
+      <section className="gm-card">
+        <div className="gm-headrow"><h2>التحديات</h2><a className="gm-btn quiet small" href="/games/challenge">تحدَّ قريبًا</a></div>
+        {s.challenges.length ? <ul className="gm-list">{s.challenges.slice(0, 6).map(c => <ChallengeRow key={c.id} c={c} />)}</ul> : <p className="gm-muted">لا تحديات بعد. العب جولة ثم تحدَّ بها جدك أو ابن أخيك.</p>}
+      </section>
+      <section className="gm-card">
+        <div className="gm-headrow"><h2>قدراتي</h2><a className="gm-btn quiet small" href="/games/abilities">التفاصيل</a></div>
+        <div className="gm-ringsrow"><Rings abilities={s.abilities} size={108} /><div className="gm-legend">{ABILITIES.map(a => { const x = s.abilities.find(y => y.ability === a)!; return <div key={a} className="gm-l"><AbilityDot a={a} />{ABILITY_NAME[a]}<span className="v">{x.index == null ? <small>بعد {AR(x.roundsNeeded)} {x.roundsNeeded === 1 ? 'جولة' : 'جولات'}</small> : AR(x.index)}</span></div>; })}</div></div>
+      </section>
+      {ABILITIES.map(a => (
+        <section key={a} aria-label={ABILITY_NAME[a]}>
+          <h2 className="gm-abhead"><AbilityDot a={a} />{ABILITY_NAME[a]}</h2>
+          <div className="gm-games">{GAME_IDS.filter(g => GAMES[g].ability === a).map(g => { const st = s.games.find(x => x.game === g)!; return <a key={g} className="gm-card game" href={`/games/${g}`}><Art game={g} /><b>{GAMES[g].name}</b><small>{st.best != null ? `أفضل نتيجة: ${AR(st.best)}` : 'لم تلعبها بعد'}</small></a>; })}</div>
+        </section>
+      ))}
+      <section className="gm-card gold">
+        <div className="gm-headrow"><h2>أبطال العائلة هذا الأسبوع</h2><a className="gm-btn quiet small" href="/games/champions">الكل</a></div>
+        {firstChamp && firstChamp.top && !('hidden' in firstChamp.top) ? <p className="gm-lead">{firstChamp.top.title} {firstChamp.top.name}: أفضل نتيجة في «{firstChamp.name}» ({AR(firstChamp.top.score ?? 0)})</p> : <p className="gm-muted">لا بطل بعد هذا الأسبوع. قد تكون أنت.</p>}
+        {champ && <p className="gm-muted">لعب من العائلة هذا الأسبوع {AR(champ.family.players)} {champ.family.players === 1 ? 'قريب' : 'أقارب'}، {AR(champ.family.rounds)} جولة.</p>}
+      </section>
+    </main>
+  );
+}
+
+// ───────────── Intro ─────────────
+export function GameIntro({ game }: { game: string }) {
+  const [played, setPlayed] = useState<boolean | null>(null);
+  useEffect(() => { getSummary().then(s => setPlayed((s.games.find(g => g.game === game)?.rounds ?? 0) > 0), () => setPlayed(false)); }, [game]);
+  if (!isGame(game)) return <main className="gm-page"><p>لعبة غير معروفة.</p><a className="gm-btn quiet" href="/games">الألعاب</a></main>;
+  const G = GAMES[game];
+  return (
+    <main className="gm-page">
+      <a className="gm-back" href="/games">الألعاب</a>
+      <section className="gm-card center"><Art game={game} /><h1 className="gm-h1">{G.name}</h1><span className="gm-chip"><AbilityDot a={G.ability} />{ABILITY_NAME[G.ability]} · {G.len}</span><p className="gm-lead">{G.goal}</p></section>
+      <section className="gm-card"><h2>كيف تلعب</h2><ol className="gm-steps">{G.steps.map(x => <li key={x}>{x}</li>)}</ol><p className="gm-muted">{G.timed ? 'لهذه اللعبة وقت محدد، ويتوقف إذا أوقفتها.' : 'لا عجلة: لا يوجد عدّاد وقت في هذه اللعبة.'}</p></section>
+      <div className="gm-btns">
+        <a className={`gm-btn ${played ? 'quiet' : 'primary'}`} href={`/games/${game}/play?mode=tutorial`}>{played ? 'تدرّب مرة' : 'تدرّب أولًا (لا تُحسب)'}</a>
+        <a className={`gm-btn ${played ? 'primary' : 'quiet'}`} href={`/games/${game}/play?mode=play`}>{played ? 'ابدأ' : 'ابدأ دون تدريب'}</a>
+      </div>
+    </main>
+  );
+}
+
+// ───────────── Play (all modes) ─────────────
+type Mode = 'tutorial' | 'play' | 'challenge' | 'to' | 'guest';
+interface PlayProps { game: string; mode: Mode; seed?: number; challengeId?: string; to?: string; guestToken?: string; onDone?: (r: RoundResult) => void }
+
+export function GamePlay({ game, mode, seed: seedIn, challengeId, to, guestToken, onDone }: PlayProps) {
+  const arena = useRef<HTMLDivElement>(null);
+  const ctl = useRef<Ctl>({ paused: false, aborted: false, cleanups: [] });
+  const [phase, setPhase] = useState<'count' | 'run' | 'tutorialDone' | 'saving' | 'result' | 'offline'>(mode === 'tutorial' ? 'run' : 'count');
+  const [count, setCount] = useState(3);
+  const [prog, setProg] = useState({ w: 0, label: '' });
+  const [fb, setFb] = useState<{ ok: boolean; text: string } | null>(null);
+  const [live, setLive] = useState('');
+  const [paused, setPaused] = useState(false);
+  const [result, setResult] = useState<{ local: RoundResult; answer: RoundAnswer | null; clientId: string } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const seed = useMemo(() => seedIn ?? Math.floor(Math.random() * 2 ** 31), [seedIn]);
+  const g = isGame(game) ? game : null;
+
+  useEffect(() => {
+    if (phase !== 'count') return;
+    if (count <= 0) { setPhase('run'); return; }
+    setLive(AR(count));
+    const t = setTimeout(() => setCount(c => (reducedMotion() ? 0 : c - 1)), reducedMotion() ? 900 : 650);
+    return () => clearTimeout(t);
+  }, [phase, count]);
+
+  useEffect(() => {
+    if (phase !== 'run' || !g || !arena.current) return;
+    const c = ctl.current; c.aborted = false; c.paused = false; c.cleanups = [];
+    arena.current.innerHTML = '';
+    const hud = {
+      progress: (i: number, n: number) => setProg({ w: (100 * i) / n, label: `${AR(Math.min(i + 1, n))}/${AR(n)}` }),
+      timer: (left: number, total: number) => setProg({ w: (100 * left) / total, label: `${AR(Math.ceil(left))} ث` }),
+      feedback: (ok: boolean, text?: string) => { const t = text ?? (ok ? 'صحيح' : 'ليس هذا'); setFb({ ok, text: t }); setLive(t); setTimeout(() => setFb(null), 700); },
+      announce: (t: string) => setLive(t),
+    };
+    const api = makeApi(arena.current, hud, c, mode === 'tutorial', seed, reducedMotion());
+    if (mode === 'tutorial') api.coach('<b>تدريب:</b> جولات قصيرة وسهلة، ولا تُحسب.');
+    let alive = true;
+    RUN[g](api, c).then(async r => {
+      if (!alive) return;
+      if (mode === 'tutorial') { setResult({ local: r, answer: null, clientId: '' }); setPhase('tutorialDone'); return; }
+      markIncomplete(null);
+      if (onDone) { onDone(r); return; }
+      const clientId = newClientId();
+      setResult({ local: r, answer: null, clientId }); setPhase('saving');
+      const body = { game: g, score: r.score, seed, detail: r.detail, clientId, ...(challengeId ? { challengeId } : {}) };
+      try { const a = await submitRound(body); setResult({ local: r, answer: a, clientId }); setPhase('result'); }
+      catch (e) {
+        if (e instanceof ApiError && e.status === 0) { queueRound(body); setPhase('offline'); }
+        else { setError(e instanceof ApiError ? e.code : 'error'); setPhase('offline'); }
+      }
+    }, e => { if (!(e instanceof Abort)) setError('error'); });
+    return () => { alive = false; c.aborted = true; c.cleanups.forEach(f => f()); };
+  }, [phase === 'run', g, seed]);
+
+  if (!g) return <main className="gm-page"><p>لعبة غير معروفة.</p><a className="gm-btn quiet" href="/games">الألعاب</a></main>;
+  const G = GAMES[g];
+  const quit = () => { ctl.current.aborted = true; ctl.current.cleanups.forEach(f => f()); if (mode !== 'tutorial' && mode !== 'guest') markIncomplete(g); location.assign(mode === 'guest' && guestToken ? `/g/${guestToken}` : mode === 'tutorial' ? `/games/${g}` : '/games'); };
+
+  if (phase === 'result' && result?.answer) return <Results r={result.answer} local={result.local} to={to} />;
+  if (phase === 'offline' && result) return (
+    <main className="gm-page"><section className="gm-card center"><span className="gm-big">{AR(result.local.score)}</span><b>نقطة في «{G.name}»</b><p className="gm-muted">{result.local.line}</p></section>
+      <p className="gm-banner off" role="status">{error ? (error === 'challenge_played' ? 'لُعب هذا التحدي من قبل.' : error === 'challenge_expired' ? 'انتهت مدة هذا التحدي.' : 'تعذّر حفظ النتيجة.') : 'لا يوجد اتصال: حُفظت نتيجتك على هذا الجهاز، وتُرسل حين يعود الاتصال.'}</p>
+      <a className="gm-btn soft" href="/games">العودة إلى الألعاب</a></main>
+  );
+  return (
+    <div className="gm-play">
+      <div className="gm-hud">
+        <button type="button" className="gm-icon" aria-label="إيقاف مؤقت" onClick={() => { ctl.current.paused = true; setPaused(true); }}>✕</button>
+        <div className="t"><b>{G.name}{mode === 'tutorial' ? ' · تدريب' : mode === 'challenge' || mode === 'guest' ? ' · تحدٍّ' : ''}</b><div className={`gm-prog ${G.timed && mode !== 'tutorial' ? 'time' : ''}`} aria-hidden="true"><i style={{ width: `${prog.w}%` }} /></div></div>
+        <span className="gm-count">{prog.label}</span>
+      </div>
+      <div className="gm-arena">
+        {fb && <p className={`gm-fb ${fb.ok ? 'ok' : 'no'}`} aria-hidden="true">{fb.ok ? '✓ ' : '✗ '}{fb.text}</p>}
+        <div ref={arena} className="gm-arena-in" />
+        {phase === 'count' && <div className="gm-overlay"><span className="gm-countdown">{reducedMotion() ? 'استعد' : AR(Math.max(count, 1))}</span></div>}
+        {phase === 'saving' && <div className="gm-overlay"><span className="gm-muted">نحفظ نتيجتك…</span></div>}
+        {phase === 'tutorialDone' && <div className="gm-overlay"><section className="gm-card center"><h2>أنهيت التدريب</h2><p className="gm-lead">{result?.local.tutorialNote ?? 'فهمت الفكرة. الجولة الحقيقية أطول وتصعب تدريجيًا.'}</p><a className="gm-btn primary" href={`/games/${g}/play?mode=play`}>ابدأ الجولة</a><a className="gm-btn quiet" href={`/games/${g}/play?mode=tutorial`}>تدرّب مرة أخرى</a></section></div>}
+        {error && phase === 'run' && <p className="gm-banner off" role="alert">حدث خطأ. <a href="/games">العودة</a></p>}
+      </div>
+      <p className="sr" aria-live="polite">{live}</p>
+      {paused && <><div className="gm-scrim" /><div className="gm-sheet" role="dialog" aria-modal="true" aria-labelledby="pauseT"><h2 id="pauseT">توقفت اللعبة</h2><p className="gm-muted">{mode === 'tutorial' ? 'هذا تدريب ولا يُحسب.' : 'إن أنهيت الآن فلن تُحسب هذه الجولة.'}</p><button type="button" className="gm-btn primary" autoFocus onClick={() => { ctl.current.paused = false; setPaused(false); }}>متابعة</button><button type="button" className="gm-btn quiet" onClick={quit}>{mode === 'tutorial' ? 'أنهِ التدريب' : 'أنهِ الجولة'}</button></div></>}
+    </div>
+  );
+}
+
+function OptIn({ onDone }: { onDone: () => void }) {
+  const set = (v: boolean) => { void saveSettings({ championsOptIn: v }).finally(onDone); };
+  return <section className="gm-card soft"><h2>هل يظهر اسمك في «أبطال العائلة»؟</h2><p className="gm-muted">إن وافقت يرى أقاربك الذين تسمح لهم أفضل نتائجك هذا الأسبوع. يمكنك التغيير من «خصوصية نتائجي».</p><div className="gm-btns"><button type="button" className="gm-btn primary small" onClick={() => set(true)}>نعم، أظهر اسمي</button><button type="button" className="gm-btn quiet small" onClick={() => set(false)}>لا الآن</button></div></section>;
+}
+
+function Results({ r, local, to }: { r: RoundAnswer; local: RoundResult; to?: string }) {
+  const G = GAMES[r.game];
+  const [ask, setAsk] = useState(r.askOptIn);
+  const [share, setShare] = useState(false);
+  const [shared, setShared] = useState(false);
+  const [sent, setSent] = useState<{ joined: boolean; text: string; link: string } | null>(null);
+  const [sendErr, setSendErr] = useState<string | null>(null);
+  const [aud, setAud] = useState<'verified' | 'close'>('verified');
+  useEffect(() => { if (to) sendChallenge(to, r.roundId).then(setSent, e => setSendErr(e instanceof ApiError ? e.code : 'error')); }, [to, r.roundId]);
+  const shareText = `${r.newBest ? 'أفضل نتيجة لي' : 'نتيجتي'} في «${G.name}»: ${AR(r.score)} نقطة. من يتحداني؟`;
+  return (
+    <main className="gm-page">
+      <section className="gm-card center">{r.newBest && <span className="gm-chip new">أفضل نتيجة لك</span>}<span className="gm-big">{AR(r.score)}</span><b>نقطة في «{G.name}»</b><p className="gm-muted">{local.line}</p><p className="gm-muted">مؤشر هذه الجولة {AR(r.scoreIndex)} من ١٠٠٠</p></section>
+      {to && <section className="gm-card soft" aria-live="polite">{sendErr ? <p role="alert">{sendErr === 'too_many' ? 'وصلت حد التحديات اليوم.' : 'تعذّر إرسال التحدي.'}</p> : !sent ? <p className="gm-muted">نرسل التحدي…</p> : sent.joined ? <><h2>أُرسل التحدي</h2><p className="gm-muted">وصله إشعار واحد في قُربى، دون تذكير.</p><a className="gm-btn quiet" href={wa(sent.text)} target="_blank" rel="noopener">أرسله عبر واتساب أيضًا</a></> : <><h2>أرسل التحدي عبر واتساب</h2><p className="gm-muted">يلعب جولته دون حساب، ولا يرى عنك إلا اسمك الأول ونتيجتك، ثم تُعرض عليه دعوتك الشخصية.</p><p className="gm-wa">{sent.text}</p><a className="gm-btn primary" href={wa(sent.text)} target="_blank" rel="noopener">أرسل عبر واتساب</a></>}</section>}
+      <section className="gm-card"><h2>مقارنة بجولاتك السابقة</h2>{r.history.length > 1 ? <><Bars values={r.history} label={`مؤشر آخر ${AR(r.history.length)} جولات، آخرها ${AR(r.history.at(-1)!)}`} /><p className="gm-muted">الأخيرة إلى اليسار. مؤشر اللعبة الآن {AR(r.gameIndex ?? 0)} من ١٠٠٠.</p></> : <p className="gm-muted">هذه أول جولة لك. تظهر المقارنة من الجولة الثانية.</p>}</section>
+      <section className="gm-card"><div className="gm-l"><AbilityDot a={r.ability.ability} /><b>{ABILITY_NAME[r.ability.ability]}</b><span className="v">{r.ability.index == null ? <small>تُحسب بعد {AR(r.ability.roundsNeeded)} {r.ability.roundsNeeded === 1 ? 'جولة' : 'جولات'}</small> : <>{AR(r.ability.index)}{r.ability.before != null && r.ability.index !== r.ability.before && <small> ({r.ability.index > r.ability.before ? '+' : '−'}{AR(Math.abs(r.ability.index - r.ability.before))})</small>}</>}</span></div></section>
+      {r.familyBest && !to && <section className="gm-card gold"><span className="gm-eyebrow">في العائلة هذا الأسبوع</span><div className="gm-row plain"><span className="gm-avatar" aria-hidden="true">{r.familyBest.name.slice(0, 1)}</span><span className="grow"><b>{r.familyBest.title} {r.familyBest.name}</b><small>أفضل نتيجة: {AR(r.familyBest.score)}</small></span><a className="gm-btn primary small" href={`/games/challenge?game=${r.game}&to=${r.familyBest.personId}`}>تحدَّه</a></div></section>}
+      {ask && <OptIn onDone={() => setAsk(false)} />}
+      {!to && <a className="gm-btn primary" href={`/games/challenge?round=${r.roundId}`}>تحدَّ قريبًا بهذه الجولة</a>}
+      <div className="gm-btns"><a className="gm-btn quiet" href={`/games/${r.game}/play?mode=play`}>العب مجددًا</a>{!shared && <button type="button" className="gm-btn quiet" onClick={() => setShare(true)}>شارك في الأخبار</button>}</div>
+      <a className="gm-btn soft" href="/games">العودة إلى الألعاب</a>
+      {share && <><div className="gm-scrim" onClick={() => setShare(false)} /><div className="gm-sheet" role="dialog" aria-modal="true" aria-labelledby="shT"><h2 id="shT">شارك في أخبار العائلة</h2><p className="gm-card">{shareText}</p><label className="gm-muted" htmlFor="shAud">من يراه؟</label><select id="shAud" className="gm-select" value={aud} onChange={e => setAud(e.target.value as 'verified' | 'close')}><option value="verified">أقاربي الموثقون</option><option value="close">أقاربي المقرّبون</option></select><p className="gm-muted">لا يُنشر شيء تلقائيًا.</p><div className="gm-btns"><button type="button" className="gm-btn primary" onClick={() => { void createPost({ kind: 'text', body: shareText, audience: aud }).then(() => { setShared(true); setShare(false); }, () => setShare(false)); }}>انشر</button><button type="button" className="gm-btn quiet" onClick={() => setShare(false)}>إلغاء</button></div></div></>}
+      {shared && <p className="gm-banner" role="status">نُشر في أخبار العائلة.</p>}
+    </main>
+  );
+}
+
+// ───────────── Abilities ─────────────
+export function AbilitiesPage() {
+  const [d, setD] = useState<Abilities | null>(null);
+  useEffect(() => { getAbilities().then(setD, () => undefined); }, []);
+  if (!d) return <main className="gm-page" aria-busy="true"><div className="gm-skel" style={{ height: 200 }} /></main>;
+  return (
+    <main className="gm-page">
+      <a className="gm-back" href="/games">الألعاب</a>
+      <h1 className="gm-h1">قدراتي</h1>
+      <section className="gm-card center"><Rings abilities={d.abilities} size={176} /><p className="gm-muted">الدوائر الثلاث من شعار قُربى: الداخلية للذاكرة، والوسطى للتركيز، والخارجية للاستدلال. كل قدرة من ١٠٠٠، وتُحسب من آخر جولاتك.</p>{d.overall != null && <p className="gm-lead">المؤشر العام: <b>{AR(d.overall)}</b></p>}</section>
+      <p className="gm-banner">يرى نتائجك وقدراتك: <b>{AUD_LABEL[d.settings.resultsAudience]}</b>. <a href="/games/privacy">غيّر</a></p>
+      {ABILITIES.map(a => {
+        const x = d.abilities.find(y => y.ability === a)!, cmp = d.compare?.[a];
+        const hist = d.games.filter(g => GAMES[g.game].ability === a).flatMap(g => g.history).slice(-8);
+        return (
+          <section key={a} className="gm-card">
+            <div className="gm-headrow"><h2><AbilityDot a={a} /> {ABILITY_NAME[a]}</h2>{x.index != null && <span className="gm-big sm">{AR(x.index)}</span>}</div>
+            {x.index == null ? <p className="gm-banner">لم تُحسب بعد. العب {AR(x.roundsNeeded)} {x.roundsNeeded === 1 ? 'جولة أخرى' : 'جولات أخرى'} في {GAME_IDS.filter(g => GAMES[g].ability === a).map(g => `«${GAMES[g].name}»`).join(' أو ')}.</p> : <Bars values={hist} label={`آخر ${AR(hist.length)} جولات في ${ABILITY_NAME[a]}`} />}
+            {cmp != null && d.band && <p className="gm-muted">أفضل من {AR(cmp)}٪ من لاعبي قُربى في فئة «{d.band}».</p>}
+            <ul className="gm-list">{d.games.filter(g => GAMES[g.game].ability === a).map(g => <li key={g.game}><a className="gm-row" href={`/games/${g.game}`}><Art game={g.game} /><span className="grow"><b>{GAMES[g.game].name}</b><small>{g.best != null ? `أفضل نتيجة ${AR(g.best)} · ${AR(g.rounds)} جولات` : 'لم تلعبها بعد'}</small></span><span className="gm-link">العب</span></a></li>)}</ul>
+          </section>
+        );
+      })}
+      {!d.band && <p className="gm-muted">للمقارنة بفئتك العمرية، أضف سنة ميلادك في ملفك ودعها ظاهرة لأقاربك.</p>}
+    </main>
+  );
+}
+
+// ───────────── Champions ─────────────
+function ChampCell({ c, kind }: { c: Champ; kind: 'top' | 'improved' }) {
+  const [done, setDone] = useState(false);
+  if (!c) return <small className="gm-muted">لا أحد بعد</small>;
+  if ('hidden' in c) return <small className="gm-lock">🔒 اختار ألا تظهر نتيجته لك</small>;
+  return <span className="gm-champ"><small><b>{c.title} {c.name}</b> · {kind === 'top' ? `${AR(c.score ?? 0)} نقطة` : `تحسّن ${AR(c.rise ?? 0)}`}</small>{c.title !== 'أنت' && <button type="button" className={`gm-btn small ${done ? 'soft' : 'quiet'}`} disabled={done} onClick={() => { void congratulate(c.personId).then(() => setDone(true), () => undefined); }}>{done ? 'هنّأته' : 'هنّئه'}</button>}</span>;
+}
+
+export function ChampionsPage() {
+  const [d, setD] = useState<Champions | null>(null);
+  const [err, setErr] = useState(false);
+  const [tab, setTab] = useState<'week' | 'branches' | 'bands'>('week');
+  const load = () => { setErr(false); setD(null); getChampions().then(setD, () => setErr(true)); };
+  useEffect(load, []);
+  return (
+    <main className="gm-page">
+      <a className="gm-back" href="/games">الألعاب</a>
+      <h1 className="gm-h1">أبطال العائلة</h1>
+      <div className="gm-tabs" role="tablist" aria-label="عرض الأبطال">{([['week', 'هذا الأسبوع'], ['branches', 'الأسر'], ['bands', 'الأجيال']] as const).map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => setTab(k)}>{l}</button>)}</div>
+      {err && <section className="gm-card center"><h2>تعذّر تحميل الأبطال</h2><p className="gm-muted">نتائجك محفوظة ولم يضع شيء.</p><button type="button" className="gm-btn primary" onClick={load}>حاول مجددًا</button></section>}
+      {!d && !err && <div aria-busy="true"><div className="gm-skel" style={{ height: 72 }} /><div className="gm-skel" style={{ height: 72 }} /></div>}
+      {d && tab === 'week' && <>
+        <p className="gm-muted">لكل لعبة: أعلى نتيجة، والأكثر تحسّنًا، بين من اختاروا الظهور. يبدأ الأسبوع كل جمعة.</p>
+        <ul className="gm-list card">{d.perGame.map(g => <li key={g.game}><div className="gm-row plain top"><Art game={g.game} /><span className="grow"><b>{g.name}</b><span className="gm-pair"><small className="gm-k">الأعلى</small><ChampCell c={g.top} kind="top" /></span><span className="gm-pair"><small className="gm-k">الأكثر تحسّنًا</small><ChampCell c={g.improved} kind="improved" /></span></span></div></li>)}</ul>
+        {d.optIn ? null : <section className="gm-card"><p className="gm-muted">اسمك لا يظهر هنا.</p><a className="gm-btn quiet small" href="/games/privacy">أظهر اسمي</a></section>}
+        <p className="gm-muted">لعب من العائلة هذا الأسبوع {AR(d.family.players)}، {AR(d.family.rounds)} جولة.</p>
+      </>}
+      {d && tab === 'branches' && (d.branches ? <>
+        <section className="gm-card"><h2>أسر عائلة {d.branches.family} هذا الأسبوع</h2><ul className="gm-list">{d.branches.list.map(b => <li key={b.name}><div className="gm-row plain col"><div className="gm-headrow"><b>{b.name}</b><small className="gm-muted">لعب {AR(b.players)} من {AR(b.joined)} منضمين</small></div>{b.score != null ? <div className="gm-hbar" role="img" aria-label={`${b.name}: ${AR(b.score)}`}><i style={{ width: `${b.score / 10}%` }} /></div> : <small className="gm-muted">تظهر النتيجة حين يلعب منها ثلاثة.</small>}{b.score != null && <small>{AR(b.score)} من ١٠٠٠</small>}</div></li>)}</ul></section>
+        <details className="gm-card"><summary>كيف تُحسب؟</summary><p className="gm-muted">{d.branches.formula}</p></details>
+      </> : <p className="gm-muted">لا تظهر الأسر لأن عائلتك غير مسجّلة بعد في قُربى كعائلة.</p>)}
+      {d && tab === 'bands' && <>
+        <p className="gm-muted">الفئات من سنة الميلاد فقط، حين يظهرها صاحبها لك. يظهر اسم الفئة لا العمر.</p>
+        {d.bands.map(b => <section key={b.band} className="gm-card"><div className="gm-headrow"><h2>{b.name}</h2><small className="gm-muted">{AR(b.players)} لاعبين</small></div>{b.players ? <ul className="gm-list">{b.perGame.filter(x => x.top).map(x => <li key={x.game}><div className="gm-row plain"><Art game={x.game} /><span className="grow"><b>{GAMES[x.game].name}</b><small>{x.top!.title} {x.top!.name} · {AR(x.top!.score)}</small></span></div></li>)}</ul> : <p className="gm-muted">لا لاعبين ظاهرين بعد في هذه الفئة.</p>}</section>)}
+      </>}
+    </main>
+  );
+}
+
+// ───────────── Challenge a relative ─────────────
+export function ChallengePick({ search }: { search: string }) {
+  const q = new URLSearchParams(search);
+  const round = q.get('round'), presetGame = q.get('game'), presetTo = q.get('to');
+  const [rel, setRel] = useState<Relative[] | null>(null);
+  const [term, setTerm] = useState('');
+  const [to, setTo] = useState<Relative | null>(null);
+  const [sent, setSent] = useState<{ joined: boolean; text: string } | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  useEffect(() => { getRelatives().then(r => { setRel(r); if (presetTo) setTo(r.find(x => x.personId === presetTo) ?? null); }, () => setErr('error')); }, []);
+  useEffect(() => { if (presetTo && presetGame && isGame(presetGame)) location.replace(`/games/${presetGame}/play?mode=play&to=${presetTo}`); }, []);
+  if (err) return <main className="gm-page"><p role="alert">تعذّر التحميل.</p><a className="gm-btn quiet" href="/games">الألعاب</a></main>;
+  if (!rel) return <main className="gm-page" aria-busy="true"><div className="gm-skel" style={{ height: 200 }} /></main>;
+  const pickRelative = async (r: Relative) => {
+    if (round) { try { setSent(await sendChallenge(r.personId, round)); } catch (e) { setErr(e instanceof ApiError ? e.code : 'error'); } return; }
+    setTo(r);
+  };
+  if (sent) return <main className="gm-page"><section className="gm-card center"><h1 className="gm-h1">{sent.joined ? 'أُرسل التحدي' : 'أرسل التحدي عبر واتساب'}</h1><p className="gm-muted">{sent.joined ? 'وصله إشعار واحد في قُربى، دون تذكير.' : 'يلعب جولته دون حساب، ثم تُعرض عليه دعوتك الشخصية.'}</p><p className="gm-wa">{sent.text}</p><a className={`gm-btn ${sent.joined ? 'quiet' : 'primary'}`} href={wa(sent.text)} target="_blank" rel="noopener">{sent.joined ? 'أرسله عبر واتساب أيضًا' : 'أرسل عبر واتساب'}</a><a className="gm-btn soft" href="/games">العودة إلى الألعاب</a></section></main>;
+  if (to) return (
+    <main className="gm-page">
+      <button type="button" className="gm-back" onClick={() => setTo(null)}>رجوع</button>
+      <h1 className="gm-h1">تحدَّ {to.title} {to.name}</h1>
+      <p className="gm-muted">اختر لعبة. تلعب جولتك أولًا، ثم يلعب {to.name} الجولة نفسها متى شاء خلال ٧ أيام.</p>
+      <div className="gm-games">{GAME_IDS.map(g => <a key={g} className="gm-card game" href={`/games/${g}/play?mode=play&to=${to.personId}`}><Art game={g} /><b>{GAMES[g].name}</b><small>{ABILITY_NAME[GAMES[g].ability]}</small></a>)}</div>
+    </main>
+  );
+  const fit = (r: Relative) => !term || r.name.includes(term) || r.title.includes(term);
+  const groups: [string, Relative[]][] = [['من جيل غير جيلك', rel.filter(r => r.joined && r.generation !== 0 && fit(r))], ['من جيلك', rel.filter(r => r.joined && r.generation === 0 && fit(r))], ['لم ينضموا بعد (يصلهم عبر واتساب)', rel.filter(r => !r.joined && fit(r))]];
+  return (
+    <main className="gm-page">
+      <a className="gm-back" href="/games">الألعاب</a>
+      <h1 className="gm-h1">{round ? 'تحدَّ قريبًا بهذه الجولة' : 'تحدَّ قريبًا'}</h1>
+      <label className="sr" htmlFor="relSearch">ابحث عن قريب</label>
+      <input id="relSearch" className="gm-input" type="search" placeholder="ابحث باسم قريب" value={term} onChange={e => setTerm(e.target.value)} />
+      {groups.map(([label, xs]) => xs.length > 0 && <section key={label} className="gm-card"><span className="gm-eyebrow">{label}</span><ul className="gm-list">{xs.slice(0, 40).map(r => <li key={r.personId}><button type="button" className="gm-row" onClick={() => void pickRelative(r)}><span className={`gm-avatar ${r.joined ? '' : 'pending'}`} aria-hidden="true">{r.name.slice(0, 1)}</span><span className="grow"><b>{r.title} {r.name}</b></span><span className="gm-link">اختر</span></button></li>)}</ul></section>)}
+      {groups.every(([, xs]) => !xs.length) && <p className="gm-muted">لا يوجد قريب بهذا الاسم.</p>}
+      <p className="gm-muted">تظهر هنا الأسماء التي تسمح لك الخصوصية برؤيتها فقط.</p>
+    </main>
+  );
+}
+
+export function ChallengePage({ id }: { id: string }) {
+  const [c, setC] = useState<ChallengeView | null>(null);
+  const [err, setErr] = useState(false);
+  const [play, setPlay] = useState(false);
+  const [done, setDone] = useState(false);
+  useEffect(() => { getChallenge(id).then(setC, () => setErr(true)); }, [id]);
+  if (err) return <main className="gm-page"><p role="alert">هذا التحدي غير موجود أو ليس لك.</p><a className="gm-btn quiet" href="/games">الألعاب</a></main>;
+  if (!c) return <main className="gm-page" aria-busy="true"><div className="gm-skel" style={{ height: 200 }} /></main>;
+  const G = GAMES[c.game];
+  if (play) return <GamePlay game={c.game} mode="challenge" seed={c.seed} challengeId={c.id} />;
+  if (c.state === 'waiting_me') return (
+    <main className="gm-page">
+      <a className="gm-back" href="/games">الألعاب</a>
+      <section className="gm-card center"><Art game={c.game} /><h1 className="gm-h1">{c.other.title} {c.other.name} تحدّاك في «{G.name}»</h1><p className="gm-lead">نتيجته {AR(c.theirScore ?? 0)}. ستلعب الجولة نفسها التي لعبها.</p><p className="gm-muted">{G.goal}</p><button type="button" className="gm-btn primary" onClick={() => setPlay(true)}>العب الآن</button><a className="gm-btn quiet" href={`/games/${c.game}/play?mode=tutorial`}>تدرّب أولًا</a></section>
+    </main>
+  );
+  const mine = c.myScore ?? 0, theirs = c.theirScore ?? 0;
+  return (
+    <main className="gm-page">
+      <a className="gm-back" href="/games">الألعاب</a>
+      <h1 className="gm-h1">نتيجة التحدي</h1>
+      <section className="gm-card"><p className="gm-eyebrow center">«{G.name}» · الجولة نفسها</p><div className="gm-vs"><div><b>أنت</b><span className="n">{c.myScore == null ? '—' : AR(mine)}</span></div><span className="gm-muted">مقابل</span><div><b>{c.other.title} {c.other.name}</b><span className="n">{c.theirScore == null ? '—' : AR(theirs)}</span></div></div>
+        <p className="gm-lead center">{c.state === 'waiting_them' ? `بانتظار ${c.other.name}. يصله إشعار واحد ولا نذكّره.` : c.state === 'expired' ? 'انتهت مدة التحدي (٧ أيام).' : mine === theirs ? 'تعادلتما. جولة أخرى؟' : mine > theirs ? 'تفوّقت في هذه الجولة.' : `تفوّق ${c.other.name} في هذه الجولة.`}</p></section>
+      {c.state === 'done' && <section className="gm-card"><h2>ماذا بعد؟</h2><div className="gm-btns">{mine < theirs && <button type="button" className={`gm-btn small ${done ? 'soft' : 'quiet'}`} disabled={done} onClick={() => { void congratulate(c.other.personId).then(() => setDone(true), () => setDone(true)); }}>{done ? 'هنّأته' : 'هنّئه'}</button>}<a className="gm-btn quiet small" href={`/games/challenge?game=${c.game}&to=${c.other.personId}`}>ردّ بتحدٍّ جديد</a>{c.canCall && <a className="gm-btn quiet small" href={`/tree/${c.other.personId}`}>اتصل به</a>}</div><p className="gm-muted">التحدي فرصة لتكلّمه: هنّئه أو اتصل به.</p></section>}
+    </main>
+  );
+}
+
+// ───────────── Privacy of results ─────────────
+export function GamesPrivacy() {
+  const [s, setS] = useState<Settings | null>(null);
+  const [saved, setSaved] = useState('');
+  const [isWoman, setIsWoman] = useState(false);
+  useEffect(() => { getSummary().then(x => { setS(x.settings); setIsWoman(x.settings.resultsAudience === 'mahrams_women'); }, () => undefined); }, []);
+  if (!s) return <main className="gm-page" aria-busy="true"><div className="gm-skel" style={{ height: 200 }} /></main>;
+  const save = (b: Partial<Settings>) => saveSettings(b).then(x => { setS(x); setSaved('حُفظ'); }, () => setSaved('تعذّر الحفظ'));
+  const options: Audience[] = isWoman ? ['mahrams_women', 'verified', 'close', 'self'] : ['verified', 'close', 'self'];
+  return (
+    <main className="gm-page">
+      <a className="gm-back" href="/games">الألعاب</a>
+      <h1 className="gm-h1">خصوصية نتائجي</h1>
+      <fieldset className="gm-card"><legend>من يرى نتائج ألعابي وقدراتي؟</legend>{options.map(k => <label key={k} className="gm-radio"><input type="radio" name="aud" checked={s.resultsAudience === k} onChange={() => void save({ resultsAudience: k })} />{AUD_LABEL[k]}</label>)}<p className="gm-muted">الحظر يُخفي كل شيء في الاتجاهين.</p></fieldset>
+      <section className="gm-card"><label className="gm-switch"><input type="checkbox" checked={!!s.championsOptIn} onChange={e => void save({ championsOptIn: e.target.checked })} /><span>أظهر اسمي في «أبطال العائلة»</span></label><label className="gm-switch"><input type="checkbox" checked={s.acceptChallenges} onChange={e => void save({ acceptChallenges: e.target.checked })} /><span>استقبل التحديات من أقاربي</span></label><p className="gm-muted">إشعار واحد لكل تحدٍّ، دون تذكير. تتحكم في تنبيهات الألعاب من «الإشعارات».</p></section>
+      <p className="sr" role="status">{saved}</p>
+    </main>
+  );
+}
+
+// ───────────── Guest round from WhatsApp (no account) ─────────────
+export function GuestPage({ token }: { token: string }) {
+  const [v, setV] = useState<GuestView | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const [playing, setPlaying] = useState(false);
+  const [joining, setJoining] = useState(false);
+  useEffect(() => { getGuest(token).then(setV, () => setErr('not_found')); }, [token]);
+  const header = <header className="gm-guesthead"><LogoMark size={30} /><span className="gm-wordmark">قُربى</span></header>;
+  if (err) return <main className="gm-page">{header}<h1 className="gm-h1">الرابط غير صحيح</h1><p className="gm-muted">تأكد أنك فتحت الرابط كاملًا كما وصلك.</p></main>;
+  if (!v) return <main className="gm-page" aria-busy="true">{header}<div className="gm-skel" style={{ height: 200 }} /></main>;
+  const G = GAMES[v.game];
+  if (playing) return <GamePlay game={v.game} mode="guest" seed={v.seed} guestToken={token} onDone={r => { void guestRound(token, { game: v.game, score: r.score, seed: v.seed, detail: r.detail }).then(x => { setV(x); setPlaying(false); }, e => { setErr(e instanceof ApiError ? e.code : 'error'); setPlaying(false); }); }} />;
+  const join = async () => { setJoining(true); try { const r = await guestInvite(token); location.assign(r.link); } catch (e) { setErr(e instanceof ApiError ? e.code : 'error'); setJoining(false); } };
+  if (v.guestScore != null) return (
+    <main className="gm-page">{header}
+      <section className="gm-card"><div className="gm-vs"><div><b>أنت</b><span className="n">{AR(v.guestScore)}</span></div><span className="gm-muted">مقابل</span><div><b>{v.fromName}</b><span className="n">{AR(v.fromScore)}</span></div></div><p className="gm-lead center">{v.guestScore >= v.fromScore ? `تغلّبت على ${v.fromName}!` : `اقتربت من ${v.fromName}.`}</p></section>
+      {v.joined ? <p className="gm-banner">انضممت إلى قُربى. افتح التطبيق لترى نتيجتك.</p> : <section className="gm-card soft"><h2>انضم إلى أقاربك في قُربى</h2><p className="gm-lead">{v.fromName} يدعوك. في قُربى ترى شجرة عائلتك وأخبار أقاربك، وتلعب معهم.</p><button type="button" className="gm-btn primary" disabled={joining || v.expired} onClick={() => void join()}>قبول الدعوة</button><p className="gm-muted">ستُسأل عن اسم والدك للتحقق، كما في كل دعوة. تُحفظ نتيجتك إن انضممت عبر هذا الرابط.</p></section>}
+    </main>
+  );
+  return (
+    <main className="gm-page">{header}
+      <section className="gm-card center"><Art game={v.game} /><h1 className="gm-h1">{v.fromName} تحدّاك في «{G.name}»</h1><p className="gm-lead">نتيجته {AR(v.fromScore)}. هل تغلبه؟ الجولة نفسها، {G.len}.</p><p className="gm-muted">{G.goal}</p>
+        {v.expired ? <p className="gm-banner off">انتهت مدة هذا التحدي (٧ أيام).</p> : <button type="button" className="gm-btn primary" onClick={() => setPlaying(true)}>العب الآن</button>}</section>
+      <section className="gm-card"><h2>كيف تلعب</h2><ol className="gm-steps">{G.steps.map(x => <li key={x}>{x}</li>)}</ol></section>
+      <p className="gm-muted">لا نعرض عن {v.fromName} إلا اسمه الأول ونتيجته، ولا نحفظ عنك شيئًا إلا إذا انضممت.</p>
+    </main>
+  );
+}
+
+/** Home-feed card (D-115): a waiting challenge first, otherwise a quiet way in. */
+export function GamesHomeCard() {
+  const [s, setS] = useState<Summary | null>(null);
+  useEffect(() => { if (import.meta.env.MODE === 'test' && !(globalThis as { __gamesCard?: boolean }).__gamesCard) return; getSummary().then(setS, () => undefined); }, []);
+  if (!s) return null;
+  const w = s.challenges.find(c => c.state === 'waiting_me');
+  if (w) return <section className="gm-card soft gm-home"><span className="gm-eyebrow">تحدٍّ من {w.other.title}</span><b>{w.other.name} تحدّاك في «{GAMES[w.game].name}» · نتيجته {AR(w.theirScore ?? 0)}</b><a className="gm-btn primary small" href={`/games/challenge/${w.id}`}>العب التحدي</a></section>;
+  if (s.firstVisit) return <section className="gm-card soft gm-home"><span className="gm-eyebrow">جديد في قُربى</span><b>ألعاب العائلة: ست ألعاب قصيرة للذاكرة والتركيز والاستدلال. تحدَّ أقاربك من كل الأجيال.</b><a className="gm-btn primary small" href="/games">جرّب الألعاب</a></section>;
+  return null;
+}

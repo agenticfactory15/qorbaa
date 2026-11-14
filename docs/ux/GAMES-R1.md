@@ -2,12 +2,23 @@
 
 | | |
 |---|---|
-| Status | **Proposal, 2026-11-14. Post-MVP. Not approved, not built.** No production code or existing decision is changed by this document. |
+| Status | **Approved 2026-11-15 (D-113 to D-117) and built** (`services/api/src/games`, `apps/web/src/games`, migration 022). Sections 1 and 10 below are the original proposal; the owner's answers are in §0 and in the decision log. |
 | Prototype | `prototype/games-r1/index.html` (built from `src.html` by `build.mjs`). One self-contained page; all six games are playable; data is invented and kept in memory only. |
 | Reads with | `AGENTS.md`, `docs/product/DECISIONS.md`, `SPEC.md`, `UX-SPEC.md`, `design-system/` |
-| Blocking | §1: the games contradict D-026 and D-038 (and touch D-002, D-018). **A new owner decision is required before any implementation.** |
+| Blocking | None. The conflicts in §1 were settled by D-113. |
 
-## 1. Conflicts that need an owner decision first
+## 0. The owner's answers (2026-11-15) and what was built
+
+| Question (§10) | Answer | Decision | Built |
+|---|---|---|---|
+| 1. Exception to D-026 / D-038 | Full exception inside the games, «لأنها منافسة في الخير» | D-113 | Scores, abilities, champions, branches and generations exist **only inside the games**; still no streaks and no daily obligation |
+| 2. Formulas | Champions: highest score **and** most improved. Branches: a formula, explained | D-116 | Weekly (Friday 00:00 Riyadh); most improved needs ≥ 3 earlier rounds; branch score `0.7 × mean of the top-5 weekly indices + 0.3 × participation × 1000`, from 3 players, explained in «كيف تُحسب؟» |
+| 3. Generations | Age bands | D-116 | الناشئة < 18, الشباب 18–39, الكهول 40–59, الأجداد 60+, from a shared birth year only |
+| 4. Navigation | Visible as a tab | D-115 | Bottom bar الرئيسية · الشجرة · انشر · الألعاب · الإحسان; «حسابي» moved to the top bar; a home card for a waiting challenge or the first invitation |
+| 5. Ability method | Reverse-engineer Peak / Lumosity | D-114 | Round score → index 0–1000 (population percentile after 200 rounds of a game, a normal starting table before); game index = mean of the best 3 of the last 5; ability = mean of its games after 3 rounds; age-band comparison when the band has ≥ 20 players |
+| 6–12 | As recommended; no special treatment for elders or children | D-117 | Results: men verified relatives, women mahrams and women; champions opt-in asked once; guest link 7 days, one round, imported on joining; one inbox item per challenge or congratulation (once a week per pair); category «الألعاب»; game tokens approved |
+
+## 1. Conflicts that need an owner decision first (original proposal, settled by D-113)
 
 | Decision | What it says | Where the games conflict | What this design does to limit it |
 |---|---|---|---|
@@ -112,7 +123,7 @@ Notes per game:
 
 **Accessibility states:** WCAG 2.1 AA targets (≥ 48 px, answer buttons ≥ 64 px), RTL, Arabic-Indic digits, labels on every grid cell and option, live announcements, keyboard for yes/no games, reduced motion respected, colour never the only signal, untimed games say so on the intro; axe reports 0 violations on the hub, abilities, champions, challenge and privacy screens.
 
-## 10. Unresolved product decisions (for the owner)
+## 10. Unresolved product decisions (original list; all answered, see §0)
 
 1. **The exception to D-026 and D-038** (§1). Nothing here can be built before it.
 2. **Leaderboard formulas** for champions and for subfamilies (best score, average of top N, participation-weighted…), and whether subfamily comparison exists at all (D-018).

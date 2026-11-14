@@ -23,7 +23,7 @@ export function pushSenderFromEnv(env = process.env): PushSender {
   return env.VAPID_PUBLIC_KEY && env.VAPID_PRIVATE_KEY ? new VapidPushSender(env.VAPID_PUBLIC_KEY, env.VAPID_PRIVATE_KEY, env.VAPID_SUBJECT ?? 'mailto:operator@invalid') : new NoPushSender();
 }
 
-export const CATEGORIES = ['joins', 'news', 'comments', 'corrections', 'aid'] as const;
+export const CATEGORIES = ['joins', 'news', 'comments', 'corrections', 'aid', 'games'] as const;
 export type Category = (typeof CATEGORIES)[number];
 export const CATEGORY_OF: Record<string, Category | 'account'> = {
   invitee_joined: 'joins', invite_not_him: 'joins', recovered_by_relative: 'joins', claim_verified: 'joins',
@@ -32,6 +32,7 @@ export const CATEGORY_OF: Record<string, Category | 'account'> = {
   confirm_change: 'corrections', verify_claim: 'corrections', report: 'corrections',
   referral_consent: 'aid', help_request: 'aid', contribution_declared: 'aid', help_request_state: 'aid',
   feedback_answered: 'account',
+  game_challenge: 'games', game_challenge_done: 'games', game_congrats: 'games',
 };
 /** The only payload ever sent: nothing about anyone. */
 export const PAYLOAD = JSON.stringify({ title: 'قُربى', body: 'لديك إشعار جديد', url: '/inbox' });

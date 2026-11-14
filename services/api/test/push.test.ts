@@ -74,7 +74,7 @@ describe.skipIf(!testUrl)('push worker', () => {
     await http().post(`/api/invites/${inv.link.split('/').pop()}/verify`).send({ fatherName: 'خالد' });
     await push.drain(NOON_RIYADH);
     expect((await ctx.pool.query('select endpoint from device')).rows).toEqual([{ endpoint: 'https://push.example.test/1' }]);
-    expect((await http().get('/api/push/config')).body).toEqual({ enabled: true, publicKey: 'test-key', categories: ['joins', 'news', 'comments', 'corrections', 'aid'] });
+    expect((await http().get('/api/push/config')).body).toEqual({ enabled: true, publicKey: 'test-key', categories: ['joins', 'news', 'comments', 'corrections', 'aid', 'games'] });
     expect((await http().post('/api/push/subscribe').set('cookie', cf).send({ endpoint: 'http://insecure', keys: { p256dh: 'k', auth: 'a' } })).body).toEqual({ error: 'subscription_invalid' });
     // security review #6: no other host (no server-side request to internal addresses), no takeover of another member's device
     expect((await http().post('/api/push/subscribe').set('cookie', cf).send({ endpoint: 'https://169.254.169.254/latest', keys: { p256dh: 'k', auth: 'a' } })).body).toEqual({ error: 'subscription_invalid' });

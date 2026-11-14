@@ -5,6 +5,8 @@ import { PG } from '../db/db';
 // The in-app inbox, the primary notification channel (D-055, FR-035). Items carry only a reference; the text is written
 // here when the member opens the inbox, and the screen behind each link re-checks permission.
 
+const GAME_NAMES: Record<string, string> = { matrix: 'ذاكرة المواقع', seq: 'تسلسل الأشكال', eagle: 'عين الصقر', color: 'تحدي الألوان', pattern: 'اكتشف النمط', rotate: 'تدوير الأشكال' };
+
 export interface InboxEntry { id: string; kind: string; text: string; href: string; createdAt: string; read: boolean }
 
 @Injectable()
@@ -45,6 +47,15 @@ export class InboxService {
       case 'referral_consent': return { text: 'أحالك أحد أقاربك إلى صندوق العائلة، وينتظر الطلب موافقتك.', href: '/ihsan/referrals' };
       case 'help_request_state': return { text: 'تغيّرت حالة طلبك في صندوق العائلة.', href: '/ihsan/request' };
       case 'report': return { text: 'بلاغ جديد عن محتوى في عائلتك ينتظر نظرك.', href: '/moderation' };
+      case 'game_challenge': case 'game_challenge_done': {
+        const c = (await this.pool.query<{ from_person_id: string; to_person_id: string; game: string }>('select from_person_id, to_person_id, game from game_challenge where id = $1', [id])).rows[0];
+        if (!c) return null;
+        const g = GAME_NAMES[c.game] ?? 'لعبة';
+        return kind === 'game_challenge'
+          ? { text: `تحدّاك ${await this.name(c.from_person_id)} في «${g}». العب الجولة نفسها متى شئت.`, href: `/games/challenge/${id}` }
+          : { text: `لعب ${await this.name(c.to_person_id)} تحدّيك في «${g}». شاهد النتيجة.`, href: `/games/challenge/${id}` };
+      }
+      case 'game_congrats': return { text: `هنّأك ${await this.name(id!)} على نتيجتك في ألعاب قُربى.`, href: '/games' };
       case 'feedback_answered': return { text: 'وصل رد على ملاحظتك أو طلبك.', href: '/feedback' };
       default: return null;
     }

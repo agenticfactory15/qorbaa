@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Updated | 2026-11-13: MVP v3 features built on branch `ccr-6c715840-i5ltb0` (not merged to `main` yet; no PR opened) |
+| Updated | 2026-11-15: Qurba Games R1 approved (D-113 to D-117) and built on branch `feat/games-r1` |
 | Owner | The product owner (Arabic speaker). **Reply to him in Arabic** unless he writes in English. He is not a programmer: explain choices in plain words, ask one question at a time, never ask for passwords. |
 | Division of work | D-090: the owner does the server, infrastructure and secrets; Claude does the application, tests and `docs/operations/DEPLOYMENT-REQUIREMENTS.md`. No server changes without coordination; no merge or public release before the owner's final approval. |
 | Rules | `AGENTS.md` (binding), `CLAUDE.md`. Decisions: `docs/product/DECISIONS.md` (highest authority). Scope: `docs/product/MVP-V3-SCOPE.md` + `SPEC.md` §11. |
@@ -13,7 +13,7 @@ A new session has **no memory of earlier conversations**. Everything that matter
 
 | Area | State | Where |
 |---|---|---|
-| Product | MVP v3.0 scope approved; decisions up to **D-088** | `docs/product/` |
+| Product | MVP v3.0 scope approved; decisions up to **D-117** (D-113 to D-117: Qurba Games) | `docs/product/` |
 | Brand | Logo «دوائر القُربى», tagline «صِل رحمك يصلك ربك», tokens light and dark | `design-system/`, D-067 |
 | Foundation | pnpm monorepo, TS strict, CI with PostgreSQL 16, PWA shell, tokens, Hijri calendar, Arabic name normalisation | `apps/web`, `services/api`, `packages/*` |
 | Spike A (kinship) | Passed and **accepted** (D-083): PostgreSQL recursive queries + component id + graph version; reference set 202 pairs / 930 checks incl. M4 (D-078) | `spikes/kinship`, `docs/architecture/spikes/SPIKE-A-RESULTS.md` |
@@ -55,9 +55,12 @@ All MVP v3 features in `MVP-V3-SCOPE.md` now have a working first version (§1).
    - Distant kinship titles stay «قريبك من الدرجة n» (FR-017 deferred).
 4. Before real data: legal review of the unregistered-persons policy (D-050), backup and restore drill (`docs/operations/`), penetration test.
 
-## 2b. Proposals awaiting the owner
+## 2b. Qurba Games R1 (built 2026-11-15)
 
-- **Qurba Games R1 (post-MVP)**, 2026-11-15: UX proposal `docs/ux/GAMES-R1.md` and playable prototype `prototype/games-r1/` (artifact «ألعاب قُربى»). **Conflicts with D-026 and D-038** (and touches D-002, D-018): needs a new owner decision before any implementation. Twelve open product questions in GAMES-R1.md §10. No production code changed.
+- Approved by the owner with a full exception to D-026/D-038 inside the games (D-113 to D-117); spec `docs/ux/GAMES-R1.md` §0, prototype `prototype/games-r1/` (artifact «ألعاب قُربى»).
+- API `services/api/src/games` (scoring in `scoring.ts`, pure and tested), migration `022_games.sql`, inbox kinds `game_challenge`, `game_challenge_done`, `game_congrats`, push category `games`. Web `apps/web/src/games` (engines ported from the prototype, seeded so a challenge replays the same round), `styles/games.css` (gm- classes, tokens only). Routes `/games…` and the public guest round `/g/<token>`.
+- Tests: API `test/games.test.ts` (13), web `Games.test.tsx` (5); a real-browser run on a synthetic family played a round, challenged a joined and an unjoined relative, played the challenge, compared, opened champions, branches, abilities and privacy, and took the guest from WhatsApp to the invitation; no overflow at 390 px.
+- Watch after launch: the starting tables (`NORMS`) are estimates until each game has 200 rounds; then percentiles take over automatically. The branch formula is Claude's proposal and the owner may replace it.
 
 ## 3. Waiting on the owner
 

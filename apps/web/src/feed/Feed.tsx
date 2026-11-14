@@ -11,6 +11,7 @@ import {
 } from './api';
 import { ReportButton } from '../moderation/Moderation';
 import { getShares, ShareCardView, type ShareCard } from '../timeline/Share';
+import { GamesHomeCard } from '../games/Games';
 
 // Home is the family news feed in MVP v3 (MVP-V3-SCOPE «Product UX impact»): الرئيسية · الشجرة · انشر.
 // Every post shown is already filtered by the server (NFR-020). Likes and saves are keyed by post id (FR-030).
@@ -87,6 +88,8 @@ export function Home() {
         <div className="tabs" role="tablist" aria-label="أنواع الأخبار">
           {TABS.map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => { setPosts(null); setTab(k); }}>{l}</button>)}
         </div>
+        {/* D-115: a waiting challenge, or the first invitation to the games. */}
+        <GamesHomeCard />
         {scopes.length > 1 && (
           <div className="chips-row" role="group" aria-label="نطاق الأخبار">
             {scopes.map(s => <button key={s} type="button" className="chip-btn" aria-pressed={scope === s} onClick={() => { setPosts(null); setScope(s); }}>{SCOPE_LABEL[s] ?? s}</button>)}

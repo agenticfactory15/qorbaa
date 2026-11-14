@@ -11,7 +11,7 @@ import { SaveSignInNudge } from '../auth/SaveSignInNudge';
 // One frame for every signed-in page (owner's review 2026-11-13): the same top bar (logo, profile ring, notifications)
 // and the same bottom navigation everywhere, as in a phone app. Public pages (invitation, joining, sign-in) stay plain.
 
-export type NavKey = 'home' | 'tree' | 'publish' | 'ihsan' | 'account' | null;
+export type NavKey = 'home' | 'tree' | 'publish' | 'games' | 'ihsan' | 'account' | null;
 const InFrame = createContext(false);
 /** True inside the app frame: page components then skip their own logo header. */
 export const useInFrame = () => useContext(InFrame);
@@ -56,6 +56,8 @@ export function AppFrame({ current, children }: { current: NavKey; children: Rea
           <a className="brand brand-sm" href="/" aria-label="قُربى: الرئيسية"><LogoMark size={30} /><span className="wordmark-sm">قُربى</span></a>
           <nav className="appbar-end" aria-label="الحساب">
             {percent !== null && percent < 100 && <CompletionRing percent={percent} />}
+            {/* «حسابي» moved here from the bottom bar to make room for «الألعاب» (D-115). */}
+            <a className="icon-btn" href="/account" aria-label="حسابي" aria-current={current === 'account' ? 'page' : undefined}><Icon name="user" /></a>
             <a className="icon-btn" href="/inbox" aria-label={unread ? `الإشعارات، ${toArabicDigits(unread)} غير مقروءة` : 'الإشعارات'}>
               <Icon name="bell" />{unread > 0 && <span className="badge" aria-hidden="true">{toArabicDigits(unread)}</span>}
             </a>
@@ -100,8 +102,8 @@ export function BottomNav({ current }: { current: NavKey }) {
         {item('home', '/', 'الرئيسية', 'home')}
         {item('tree', '/tree', 'الشجرة', 'tree')}
         {item('publish', '/publish', 'انشر', 'plus')}
+        {item('games', '/games', 'الألعاب', 'games')}
         {item('ihsan', '/ihsan', 'الإحسان', 'heart')}
-        {item('account', '/account', 'حسابي', 'user')}
       </div>
     </nav>
   );

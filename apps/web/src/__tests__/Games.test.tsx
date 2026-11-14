@@ -1,0 +1,79 @@
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { Root } from '../Root';
+import { RUN, makeApi, rng, type Ctl } from '../games/engines';
+
+// Qurba Games R1 (D-113 to D-117): seeded rounds, the hub, challenges, privacy and the guest round from WhatsApp.
+const reply = (body: unknown, status = 200) => Promise.resolve(new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } }));
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); localStorage.clear(); });
+
+const GAMES = ['matrix', 'seq', 'eagle', 'color', 'pattern', 'rotate'] as const;
+const settings = { resultsAudience: 'verified', championsOptIn: null, acceptChallenges: true };
+const summary = {
+  games: GAMES.map(g => ({ game: g, rounds: g === 'matrix' ? 2 : 0, index: null, best: g === 'matrix' ? 2400 : null, history: [] })),
+  abilities: [{ ability: 'memory', index: null, rounds: 2, roundsNeeded: 1 }, { ability: 'attention', index: null, rounds: 0, roundsNeeded: 3 }, { ability: 'reasoning', index: null, rounds: 0, roundsNeeded: 3 }],
+  overall: null, firstVisit: false,
+  workout: [{ game: 'matrix', done: true }, { game: 'eagle', done: false }, { game: 'pattern', done: false }],
+  challenges: [{ id: 'c1', game: 'color', dir: 'in', other: { personId: 'p2', name: 'سعد', title: 'عمك' }, myScore: null, theirScore: 1800, state: 'waiting_me', viaWhatsApp: false }],
+  settings,
+};
+const champions = { week: { start: '', end: '' }, optIn: null, family: { rounds: 4, players: 2 }, perGame: GAMES.map(g => ({ game: g, name: g, top: g === 'matrix' ? { hidden: true } : null, improved: null })), branches: null, bands: [] };
+
+describe('games', () => {
+  it('the same seed gives the same round to both relatives', async () => {
+    const a = rng(42), b = rng(42);
+    expect([a(), a(), a()]).toEqual([b(), b(), b()]);
+    const first = async (seed: number) => {
+      const arena = document.createElement('div'); const ctl: Ctl = { paused: false, aborted: false, cleanups: [] };
+      const hud = { progress: () => undefined, timer: () => undefined, feedback: () => undefined, announce: () => undefined };
+      void RUN.pattern(makeApi(arena, hud, ctl, false, seed, true), ctl).catch(() => undefined);
+      await Promise.resolve();
+      const html = arena.innerHTML; ctl.aborted = true; ctl.cleanups.forEach(f => f()); return html;
+    };
+    expect(await first(7)).toBe(await first(7));
+    expect(await first(7)).toContain('gm-opts');
+  });
+
+  it('hub: a waiting challenge, today\'s workout without streaks, and a hidden champion stays hidden', async () => {
+    vi.stubGlobal('fetch', vi.fn((url: string) => url.endsWith('/api/games') ? reply(summary) : url.endsWith('/api/games/champions') ? reply(champions) : reply({ error: 'not_found' }, 404)));
+    render(<Root path="/games" search="" />);
+    expect(await screen.findByText('سعد تحدّاك في «تحدي الألوان» · نتيجته ١٨٠٠')).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'العب التحدي' }).getAttribute('href')).toBe('/games/challenge/c1');
+    expect(screen.getByText(/بلا عدّاد أيام/)).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'تابع التمرين' }).getAttribute('href')).toBe('/games/eagle');
+    expect(screen.getByText('أفضل نتيجة: ٢٤٠٠')).toBeTruthy();
+    expect(await screen.findByText(/لا بطل بعد هذا الأسبوع/)).toBeTruthy();
+    expect(screen.queryByText(/يوم متتالي|سلسلة/)).toBeNull();
+  });
+
+  it('privacy: a man is not offered «المحارم والنساء»; a change is saved', async () => {
+    const fetch = vi.fn((url: string, init?: RequestInit) => init?.method === 'PUT' ? reply({ ...settings, resultsAudience: 'close' }) : reply(summary));
+    vi.stubGlobal('fetch', fetch);
+    render(<Root path="/games/privacy" search="" />);
+    expect(await screen.findByRole('radio', { name: 'أقاربي الموثقون' })).toBeTruthy();
+    expect(screen.queryByRole('radio', { name: 'المحارم والنساء' })).toBeNull();
+    fireEvent.click(screen.getByRole('radio', { name: 'أقاربي المقرّبون' }));
+    await waitFor(() => expect(fetch.mock.calls.some(c => (c[1] as RequestInit | undefined)?.method === 'PUT')).toBe(true));
+    const put = fetch.mock.calls.find(c => (c[1] as RequestInit | undefined)?.method === 'PUT')! as unknown[];
+    expect(JSON.parse(String((put[1] as RequestInit).body))).toEqual({ resultsAudience: 'close' });
+  });
+
+  it('guest from WhatsApp: sees only the first name and score, then compares and is offered the personal invitation', async () => {
+    const view = { game: 'pattern', seed: 9, fromName: 'خالد', toName: 'فهد', fromScore: 900, guestScore: 1100, expired: false, joined: false };
+    const fetch = vi.fn((url: string) => url.endsWith('/invite') ? reply({ link: '/i/abc' }) : reply(view));
+    vi.stubGlobal('fetch', fetch);
+    const assign = vi.fn(); vi.stubGlobal('location', { ...window.location, assign });
+    render(<Root path="/g/tok_123" search="" />);
+    expect(await screen.findByText('تغلّبت على خالد!')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'قبول الدعوة' }));
+    await waitFor(() => expect(assign).toHaveBeenCalledWith('/i/abc'));
+  });
+
+  it('a challenge already played shows both scores and the ways to reconnect', async () => {
+    vi.stubGlobal('fetch', vi.fn(() => reply({ id: 'c1', game: 'rotate', dir: 'out', other: { personId: '11111111-1111-1111-1111-111111111111', name: 'سعد', title: 'عمك' }, myScore: 600, theirScore: 900, state: 'done', viaWhatsApp: false, seed: 3, canCall: true })));
+    render(<Root path="/games/challenge/22222222-2222-2222-2222-222222222222" search="" />);
+    expect(await screen.findByText('تفوّق سعد في هذه الجولة.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'هنّئه' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'اتصل به' }).getAttribute('href')).toBe('/tree/11111111-1111-1111-1111-111111111111');
+  });
+});

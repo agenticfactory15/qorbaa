@@ -14,6 +14,7 @@ describe('design tokens', () => {
         ['ink', 'paper'], ['ink', 'surface'], ['muted', 'paper'], ['muted', 'surface'],
         ['primary', 'paper'], ['primary', 'surface'], ['on-primary', 'primary'], ['primary', 'primary-soft'],
         ['gold-ink', 'paper'], ['gold-ink', 'gold-soft'], ['danger', 'paper'], ['danger', 'surface'],
+        ['game-red', 'game-card'], ['game-blue', 'game-card'], ['game-amber', 'game-card'], ['game-card-ink', 'game-card'], // D-117
       ];
       for (const [fg, bg] of pairs) expect(contrast(color(fg, theme), color(bg, theme)), `${fg} on ${bg}`).toBeGreaterThanOrEqual(4.5);
     });

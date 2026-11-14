@@ -14,6 +14,7 @@ import { CasePage, FundConsole, IhsanHomePage, ReferralsPage, RequestPage } from
 import { AdminConsole, FeedbackPage, ModerationPage } from './moderation/Moderation';
 import { NotificationsPage } from './notifications/Notifications';
 import { AppFrame, type NavKey } from './frame/AppFrame';
+import { AbilitiesPage, ChallengePage, ChallengePick, ChampionsPage, GameIntro, GamePlay, GamesHub, GamesPrivacy, GuestPage } from './games/Games';
 
 /**
  * Routes: /i/<token> personal invitation (UX-SPEC §8.1); /sign-in, /account, /reset/<token>, /verify-email/<token>
@@ -28,6 +29,9 @@ export function Root({ path = window.location.pathname, search = window.location
   const jt = token('join');
   if (jt) return <JoinFlow token={jt} />;
   if (/^\/join\/?$/.test(path)) { const q = new URLSearchParams(search); return <JoinFlow preset={{ family: q.get('family') ?? undefined, tribe: q.get('tribe') ?? undefined }} />; }
+  // /g/<token>: a relative's challenge from WhatsApp, played without an account (D-117).
+  const guest = token('g');
+  if (guest) return <GuestPage token={guest} />;
   const reset = token('reset');
   if (reset) return <ResetPassword token={reset} />;
   const verify = token('verify-email');
@@ -63,6 +67,17 @@ export function Root({ path = window.location.pathname, search = window.location
   if (/^\/ihsan\/referrals\/?$/.test(path)) return frame('ihsan', <ReferralsPage />);
   if (/^\/ihsan\/?$/.test(path)) return frame('ihsan', <IhsanHomePage />);
   if (/^\/fund\/?$/.test(path)) return frame('ihsan', <FundConsole />);
+  // Qurba Games (D-113 to D-117).
+  if (/^\/games\/?$/.test(path)) return frame('games', <GamesHub />);
+  if (/^\/games\/abilities\/?$/.test(path)) return frame('games', <AbilitiesPage />);
+  if (/^\/games\/champions\/?$/.test(path)) return frame('games', <ChampionsPage />);
+  if (/^\/games\/privacy\/?$/.test(path)) return frame('games', <GamesPrivacy />);
+  if (/^\/games\/challenge\/?$/.test(path)) return frame('games', <ChallengePick search={search} />);
+  const gch = idOf('games/challenge'); if (gch) return frame('games', <ChallengePage id={gch} />);
+  const gplay = /^\/games\/([a-z]+)\/play\/?$/.exec(path)?.[1];
+  if (gplay) { const q = new URLSearchParams(search); const m = q.get('mode'); return <GamePlay game={gplay} mode={m === 'tutorial' ? 'tutorial' : 'play'} to={q.get('to') ?? undefined} />; }
+  const gintro = /^\/games\/([a-z]+)\/?$/.exec(path)?.[1];
+  if (gintro) return frame('games', <GameIntro game={gintro} />);
   if (/^\/moderation\/?$/.test(path)) return frame(null, <ModerationPage />);
   if (/^\/feedback\/?$/.test(path)) return frame(null, <FeedbackPage search={search} />);
   if (/^\/admin\/?$/.test(path)) return frame(null, <AdminConsole />);

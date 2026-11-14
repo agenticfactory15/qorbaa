@@ -1,0 +1,65 @@
+// Client for Qurba Games (services/api/src/games, D-113 to D-117).
+import { ApiError } from '../auth/api';
+import type { Ability, GameId } from './engines';
+
+export type Audience = 'verified' | 'close' | 'mahrams_women' | 'self';
+export interface Settings { resultsAudience: Audience; championsOptIn: boolean | null; acceptChallenges: boolean }
+export interface GameStat { game: GameId; rounds: number; index: number | null; best: number | null; history: number[] }
+export interface AbilityStat { ability: Ability; index: number | null; rounds: number; roundsNeeded: number }
+export interface Person { personId: string; name: string; title: string }
+export interface ChallengeItem { id: string; game: GameId; dir: 'in' | 'out'; other: Person; myScore: number | null; theirScore: number | null; state: 'waiting_me' | 'waiting_them' | 'done' | 'expired'; viaWhatsApp: boolean }
+export interface Summary { games: GameStat[]; abilities: AbilityStat[]; overall: number | null; firstVisit: boolean; workout: { game: GameId; done: boolean }[]; challenges: ChallengeItem[]; settings: Settings }
+export interface RoundAnswer {
+  roundId: string; game: GameId; score: number; scoreIndex: number; newBest: boolean; firstRound: boolean; history: number[]; gameIndex: number | null;
+  ability: { ability: Ability; index: number | null; roundsNeeded: number; before: number | null };
+  familyBest: (Person & { score: number }) | null; askOptIn: boolean;
+}
+export type Champ = (Person & { score?: number; rise?: number }) | { hidden: true } | null;
+export interface Champions {
+  week: { start: string; end: string }; optIn: boolean | null; family: { rounds: number; players: number };
+  perGame: { game: GameId; name: string; top: Champ; improved: Champ }[];
+  branches: { family: string; formula: string; list: { name: string; players: number; joined: number; score: number | null }[] } | null;
+  bands: { band: string; name: string; players: number; perGame: { game: GameId; top: (Person & { score: number }) | null }[] }[];
+}
+export interface Abilities { games: GameStat[]; abilities: AbilityStat[]; overall: number | null; band: string | null; compare: Record<Ability, number | null> | null; settings: Settings }
+export interface Relative extends Person { joined: boolean; generation: number }
+export interface ChallengeView extends ChallengeItem { seed: number; canCall: boolean }
+export interface GuestView { game: GameId; seed: number; fromName: string; toName: string; fromScore: number; guestScore: number | null; expired: boolean; joined: boolean }
+
+async function call<T>(path: string, method = 'GET', body?: unknown): Promise<T> {
+  let r: Response;
+  try { r = await fetch(`/api/${path}`, { method, credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) }); } catch { throw new ApiError(0, 'offline'); }
+  const json = (await r.json().catch(() => null)) as { error?: string } | null;
+  if (!r.ok) throw new ApiError(r.status, json?.error ?? `http_${r.status}`);
+  return json as T;
+}
+
+export interface RoundIn { game: GameId; score: number; seed: number; detail: Record<string, number>; clientId: string; challengeId?: string }
+export const getSummary = () => call<Summary>('games');
+export const getAbilities = () => call<Abilities>('games/abilities');
+export const getChampions = () => call<Champions>('games/champions');
+export const getRelatives = () => call<Relative[]>('games/relatives');
+export const submitRound = (b: RoundIn) => call<RoundAnswer>('games/rounds', 'POST', b);
+export const saveSettings = (b: Partial<Settings>) => call<Settings>('games/settings', 'PUT', b);
+export const sendChallenge = (toPersonId: string, roundId: string) => call<{ id: string; joined: boolean; link: string; text: string }>('games/challenges', 'POST', { toPersonId, roundId });
+export const getChallenge = (id: string) => call<ChallengeView>(`games/challenges/${id}`);
+export const congratulate = (personId: string) => call<{ ok: true; already: boolean }>('games/congrats', 'POST', { personId });
+export const getGuest = (t: string) => call<GuestView>(`games/guest/${t}`);
+export const guestRound = (t: string, b: { game: GameId; score: number; seed: number; detail: Record<string, number> }) => call<GuestView>(`games/guest/${t}/round`, 'POST', b);
+export const guestInvite = (t: string) => call<{ link: string }>(`games/guest/${t}/invite`, 'POST');
+
+// Rounds played offline wait on this device and are sent when the connection returns (same client id, stored once).
+const PENDING = 'qurba.games.pending';
+export function queueRound(r: RoundIn): void { try { const xs = JSON.parse(localStorage.getItem(PENDING) ?? '[]') as RoundIn[]; xs.push(r); localStorage.setItem(PENDING, JSON.stringify(xs.slice(-20))); } catch { /* storage unavailable */ } }
+export async function flushRounds(): Promise<number> {
+  let xs: RoundIn[] = [];
+  try { xs = JSON.parse(localStorage.getItem(PENDING) ?? '[]') as RoundIn[]; } catch { return 0; }
+  let sent = 0; const left: RoundIn[] = [];
+  for (const r of xs) { try { await submitRound(r); sent++; } catch (e) { if (e instanceof ApiError && e.status === 0) left.push(r); } }
+  try { localStorage.setItem(PENDING, JSON.stringify(left)); } catch { /* ignore */ }
+  return sent;
+}
+const INCOMPLETE = 'qurba.games.incomplete';
+export const markIncomplete = (g: GameId | null) => { try { if (g) localStorage.setItem(INCOMPLETE, g); else localStorage.removeItem(INCOMPLETE); } catch { /* ignore */ } };
+export const getIncomplete = (): GameId | null => { try { return localStorage.getItem(INCOMPLETE) as GameId | null; } catch { return null; } };
+export const newClientId = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), b => b.toString(16).padStart(2, '0')).join('');
