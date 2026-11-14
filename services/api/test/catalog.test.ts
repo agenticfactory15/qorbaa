@@ -1,0 +1,73 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { seedCatalog } from '../src/dev/seed-catalog';
+import { resetDb, startApp, testUrl, verified, type Ctx } from './helpers';
+
+// The tribe catalog in the app (D-107) over the research graph (migration 018). Invented catalog (D-057).
+describe.skipIf(!testUrl)('tribe catalog (D-107)', () => {
+  const ctx = {} as Ctx;
+  let cat: Awaited<ReturnType<typeof seedCatalog>>;
+  beforeAll(async () => { Object.assign(ctx, await startApp()); });
+  afterAll(async () => { await ctx.app?.close(); });
+  beforeEach(async () => { ctx.demo = await resetDb(ctx.pool); cat = await seedCatalog(ctx.pool); });
+  const http = () => ctx.http();
+
+  it('needs a verified member', async () => {
+    expect((await http().get('/api/catalog/tribes')).status).toBe(401);
+  });
+
+  it('lists tribes, and a tribe page shows only approved groups and families with their sources', async () => {
+    const c = await verified(ctx, 'fahd');
+    const tribes = (await http().get('/api/catalog/tribes').set('cookie', c)).body;
+    expect(tribes).toEqual([expect.objectContaining({ id: cat.tribe, name: 'قبيلة المثال', families: 2, inQurba: 0 })]); // الاصطناعي، البعيد (النموذجي waits)
+    const t = (await http().get(`/api/catalog/entities/${cat.tribe}`).set('cookie', c)).body;
+    expect(t.children.map((x: { name: string; kind: string }) => [x.name, x.kind])).toEqual([['بطن الأول', 'branch']]);
+    const f = (await http().get(`/api/catalog/entities/${cat.fakhdh}`).set('cookie', c)).body;
+    expect(f.parents.map((p: { name: string }) => p.name)).toEqual(['بطن الأول']);
+    expect(f.parents[0].claim.source).toMatchObject({ title: 'مرجع اصطناعي للاختبار', page: '2' });
+    expect(f.children.map((x: { name: string; inQurba: boolean; otherParents: number }) => [x.name, x.inQurba, x.otherParents])).toEqual([['آل الاصطناعي', false, 0], ['آل البعيد', false, 1]]);
+    // What waits for review is listed apart, with its reference.
+    expect(f.pending.map((x: { text: string }) => x.text)).toEqual(['آل النموذجي من فخذ الثاني']);
+    // Two references place آل البعيد differently: both narrations, never settled.
+    const far = (await http().get(`/api/catalog/entities/${cat.far}`).set('cookie', c)).body;
+    expect(far.parents.map((p: { name: string; claim: { source: { title: string } } }) => [p.name, p.claim.source.title]).sort()).toEqual([['بطن الأول', 'مرجع اصطناعي ثانٍ'], ['فخذ الثاني', 'مرجع اصطناعي للاختبار']]);
+    const s = (await http().get(`/api/catalog/entities/${cat.synth}`).set('cookie', c)).body;
+    expect(s.facts.map((x: { text: string }) => x.text)).toEqual(['موطن آل الاصطناعي الرياض']);
+  });
+
+  it('open review: any verified member approves with a reason; the decision is kept with who made it', async () => {
+    const c = await verified(ctx, 'fahd');
+    expect((await http().post(`/api/catalog/assertions/${cat.pending}/review`).set('cookie', c).send({ decision: 'approve' })).body).toEqual({ error: 'reason_required' });
+    expect((await http().post(`/api/catalog/assertions/${cat.pending}/review`).set('cookie', c).send({ decision: 'approve', reason: 'مطابق للمرجع' })).body).toEqual({ status: 'approved' });
+    const f = (await http().get(`/api/catalog/entities/${cat.fakhdh}`).set('cookie', c)).body;
+    expect(f.children.map((x: { name: string }) => x.name)).toContain('آل النموذجي');
+    expect(f.pending).toEqual([]);
+    const ev = (await ctx.pool.query(`select actor, reason from lineage_review_event where assertion_id = $1 order by id desc limit 1`, [cat.pending])).rows[0];
+    expect(ev.reason).toBe('مطابق للمرجع');
+    expect(ev.actor).toMatch(/^account:/);
+    const m = (await http().get(`/api/catalog/entities/${cat.model}`).set('cookie', c)).body;
+    expect(m.parents[0].claim.reviewer).toBe('فهد');
+    // A dispute moves it to «مختلف عليها»; it is no longer shown as settled.
+    expect((await http().post(`/api/catalog/assertions/${cat.pending}/review`).set('cookie', c).send({ decision: 'dispute', reason: 'في مرجع آخر غير ذلك' })).body).toEqual({ status: 'disputed' });
+    const f2 = (await http().get(`/api/catalog/entities/${cat.fakhdh}`).set('cookie', c)).body;
+    expect(f2.children.map((x: { name: string }) => x.name)).not.toContain('آل النموذجي');
+    expect(f2.disputed.map((x: { text: string; reason: string }) => [x.text, x.reason])).toEqual([['آل النموذجي من فخذ الثاني', 'في مرجع آخر غير ذلك']]);
+  });
+
+  it('a member links the catalog family to his own Qurba family: «في قُربى», with no counts or names', async () => {
+    const c = await verified(ctx, 'fahd');
+    const s = (await http().get(`/api/catalog/entities/${cat.synth}`).set('cookie', c)).body;
+    expect(s.qurba).toBeNull();
+    expect(s.linkable).toEqual([expect.objectContaining({ name: 'الاصطناعي', suggested: true })]);
+    const other = (await ctx.pool.query(`insert into kin_group (kind, name) values ('family', 'غيرهم') returning id`)).rows[0].id;
+    expect((await http().post(`/api/catalog/entities/${cat.synth}/link`).set('cookie', c).send({ groupId: other })).body).toEqual({ error: 'not_your_family' }); // only his own family
+    expect((await http().post(`/api/catalog/entities/${cat.fakhdh}/link`).set('cookie', c).send({ groupId: s.linkable[0].id })).body).toEqual({ error: 'not_your_family' }); // a family to a family entry
+    const linked = (await http().post(`/api/catalog/entities/${cat.synth}/link`).set('cookie', c).send({ groupId: s.linkable[0].id })).body;
+    expect(linked.qurba).toEqual({ groupId: s.linkable[0].id });
+    const f = (await http().get(`/api/catalog/entities/${cat.fakhdh}`).set('cookie', c)).body;
+    expect(f.children.find((x: { name: string }) => x.name === 'آل الاصطناعي')).toEqual(expect.objectContaining({ inQurba: true, groupId: s.linkable[0].id }));
+    expect(JSON.stringify(f)).not.toMatch(/فهد|عبدالله|members|total/);
+    // The family page points to its catalog entry.
+    expect((await http().get(`/api/groups/${s.linkable[0].id}`).set('cookie', c)).body.catalogId).toBe(cat.synth);
+    expect((await http().get('/api/catalog/tribes').set('cookie', c)).body[0]).toMatchObject({ inQurba: 1 });
+  });
+});

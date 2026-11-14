@@ -47,17 +47,18 @@ function NamesList({ n, label, people, hint }: { n: number; label: string; peopl
 /** «هل فلان في الملف؟ وأين ذهب؟» (owner's report, D-106): his names in order, searched in the whole file. */
 function FindInFile({ id }: { id: string }) {
   const [q, setQ] = useState('');
-  const [list, setList] = useState<FilePerson[] | null>(null);
+  const [list, setList] = useState<FilePerson[] | 'error' | null>(null);
   useEffect(() => {
     if (!q.trim()) { setList(null); return; }
-    const t = setTimeout(() => { searchFilePeople(id, q.trim()).then(setList, () => setList([])); }, 250);
+    const t = setTimeout(() => { searchFilePeople(id, q.trim()).then(setList, () => setList('error')); }, 250);
     return () => clearTimeout(t);
   }, [id, q]);
   return (
     <div className="card flow">
       <label className="field"><span>ابحث عن شخص في الملف</span><input value={q} onChange={e => setQ(e.target.value)} placeholder="اسمه ثم اسم أبيه ثم جده" /></label>
-      {list && list.length === 0 && <p className="hint" role="status">لا أحد في الملف بهذه الأسماء بهذا الترتيب. قد يكون غير موجود في الملف، أو مكتوبًا بطريقة أخرى.</p>}
-      {list && list.length > 0 && (
+      {list === 'error' && <p className="alert" role="alert">تعذّر البحث الآن. أعد المحاولة.</p>}
+      {list && list !== 'error' && list.length === 0 && <p className="hint" role="status">لا أحد في الملف بهذه الأسماء بهذا الترتيب. قد يكون غير موجود في الملف، أو مكتوبًا بطريقة أخرى.</p>}
+      {list && list !== 'error' && list.length > 0 && (
         <ul className="issue-list">
           {list.map(x => <li key={x.xref}><b>{x.nasab}</b>{x.status ? <><br /><span className="hint">{STATUS_LABEL[x.status]}</span></> : null}</li>)}
         </ul>
@@ -182,6 +183,19 @@ export function ImportScreen({ id: startId }: { id?: string }) {
     );
   }
 
+  // A cancelled import (opened again with «رجوع», for example) no longer has its file: say so, never show it as a preview.
+  if (p.state === 'discarded' || (p.state === 'preview' && p.staged === false)) {
+    return (
+      <Shell>
+        <section className="flow">
+          <Title>أُلغي هذا الاستيراد</Title>
+          <p className="lead">لم يُستورد منه شيء، ولم يعد الملف محفوظًا عندنا. ارفع الملف من جديد لتبدأ.</p>
+          <a className="btn primary" href="/import">ارفع الملف من جديد</a>
+        </section>
+      </Shell>
+    );
+  }
+
   const c = p.counts;
   const countsCard = (
     <div className="card count-grid" aria-label="ما في الملف">
@@ -235,11 +249,10 @@ export function ImportScreen({ id: startId }: { id?: string }) {
   const notImported = Object.entries(p.notImported);
   const targetId = target === 'me' ? me : target.id;
   // Owner's rule: once he is matched, his fathers upwards and his mother are matched with him; never asked separately.
-  const implied = new Set(anchorPick ? [...anchorPick.line, ...(anchorPick.mother ? [anchorPick.mother] : [])] : []);
   const ready = !!anchorXref && !!targetId && !p.blocking;
   // The walk settles most people (D-106): only what it could not settle is asked, plus the answers already given.
-  const asked = plan ? [...plan.ask, ...p.candidates.filter(x => same[x.xref] === x.personId && !plan.ask.some(a => a.xref === x.xref && a.personId === x.personId))]
-    : p.candidates.filter(x => x.xref !== anchorXref && !implied.has(x.xref));
+  // Owner's report: the long list came before he chose who he is. It now waits for the plan (D-106).
+  const asked = plan ? [...plan.ask, ...p.candidates.filter(x => same[x.xref] === x.personId && !plan.ask.some(a => a.xref === x.xref && a.personId === x.personId))] : [];
   return (
     <Shell busy={busy}>
       <section className="flow">

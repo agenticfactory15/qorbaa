@@ -11,7 +11,7 @@ export interface Preview {
   inFileDuplicates: { a: { xref: string; name: string }; b: { xref: string; name: string } }[];
   candidates: { xref: string; personId: string; name: string; nasab: string; fileNasab?: string; title: string | null }[];
   people: { xref: string; name: string; family: string | null; father: string | null; sex: 'm' | 'f' | null; birthYear: number | null }[];
-  anchorXref: string | null; anchorPersonId: string | null;
+  anchorXref: string | null; anchorPersonId: string | null; staged?: boolean;
   result: { persons: number; relations: number; pendingLinks: number; skipped: number; matched?: number } | null;
 }
 export interface Pending {

@@ -1,3 +1,4 @@
+import { LineagePage, TribesPage } from './catalog/CatalogScreens';
 import { App } from './App';
 import { Account, ResetPassword, SignIn, VerifyEmail } from './auth/AuthScreens';
 import { InviteFlow } from './invite/InviteFlow';
@@ -54,6 +55,8 @@ export function Root({ path = window.location.pathname, search = window.location
   const fam = idOf('family'); if (fam) return frame(null, <FamilyPageView id={fam} />);
   if (/^\/family\/?$/.test(path)) return frame(null, <FamilyPageView />);
   if (/^\/elders\/?$/.test(path)) return frame(null, <EldersPage />);
+  if (/^\/tribes\/?$/.test(path)) return frame(null, <TribesPage />);
+  const lin = idOf('lineage'); if (lin) return frame(null, <LineagePage id={lin} />);
   const ihCase = /^\/ihsan\/case\/([0-9a-f-]{36})\/?$/.exec(path)?.[1];
   if (ihCase) return frame('ihsan', <CasePage id={ihCase} />);
   if (/^\/ihsan\/request\/?$/.test(path)) return frame('ihsan', <RequestPage />);
