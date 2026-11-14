@@ -71,4 +71,26 @@ describe.skipIf(!testUrl)('tribe catalog (D-107)', () => {
     expect((await http().get(`/api/groups/${s.linkable[0].id}`).set('cookie', c)).body.catalogId).toBe(cat.synth);
     expect((await http().get('/api/catalog/tribes').set('cookie', c)).body[0]).toMatchObject({ inQurba: 1 });
   });
+  it('D-111: lists deep descendant families and aliases, and hides a sourced biography after its claim is disputed', async () => {
+    const c = await verified(ctx, 'fahd');
+    const ev = (await ctx.pool.query(`select e.id from lineage_evidence e join lineage_assertion a on a.id=e.assertion_id where a.subject_entity_id=$1 and a.predicate='located_in'`, [cat.synth])).rows[0].id;
+    const revision = 'aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa';
+    await ctx.pool.query(`insert into lineage_name(entity_id,name_ar,kind,source_unit_id) select $1,'آل البديل','historical',source_unit_id from lineage_evidence where id=$2`, [cat.synth,ev]);
+    await ctx.pool.query(`insert into lineage_profile_revision(id,entity_id,version,author) values($1,$2,1,'owner:D-111/source-summaries')`,[revision,cat.synth]);
+    const client=await ctx.pool.connect(); try { await client.query('begin'); await client.query(`insert into lineage_profile_paragraph values($1,1,'نبذة تركيبية مسندة.')`,[revision]); await client.query('insert into lineage_profile_citation values($1,1,$2)',[revision,ev]); await client.query('commit'); } finally {client.release();}
+    const t = (await http().get(`/api/catalog/entities/${cat.tribe}`).set('cookie',c)).body;
+    expect(t.families.map((x: {id:string})=>x.id).sort()).toEqual([cat.synth,cat.far].sort());
+    expect(t.families.find((x: {id:string})=>x.id===cat.synth).aliases).toEqual(['آل البديل']);
+    await http().post(`/api/catalog/assertions/${cat.pending}/review`).set('cookie',c).send({decision:'dispute',reason:'رواية مسندة مختلفة'});
+    const withDispute=(await http().get(`/api/catalog/entities/${cat.tribe}`).set('cookie',c)).body;
+    expect(withDispute.families.find((x:{id:string})=>x.id===cat.model)).toMatchObject({disputed:true});
+    const f = (await http().get(`/api/catalog/entities/${cat.synth}`).set('cookie',c)).body;
+    expect(f.profile).toEqual([expect.objectContaining({body:'نبذة تركيبية مسندة.',sources:[expect.objectContaining({page:'4'})]})]);
+    const assertion=(await ctx.pool.query('select assertion_id from lineage_evidence where id=$1',[ev])).rows[0].assertion_id;
+    expect((await http().post(`/api/catalog/assertions/${assertion}/review`).set('cookie',c).send({decision:'dispute',reason:'مراجعة الرواية في مصدر آخر'})).status).toBe(200);
+    const changed=(await http().get(`/api/catalog/entities/${cat.synth}`).set('cookie',c)).body;
+    expect(changed.profile).toEqual([]);
+    expect(changed.unsettledProfile).toEqual([expect.objectContaining({status:'disputed',source:expect.objectContaining({page:'4'})})]);
+  });
+
 });

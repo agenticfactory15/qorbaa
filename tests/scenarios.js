@@ -1,3 +1,5 @@
+// Production catalog journey (D-111); explicit loopback app, synthetic API only.
+if (process.argv[2] === '--catalog-app') { process.exit(require('node:child_process').spawnSync(process.execPath, [require('node:path').join(__dirname,'catalog-app-journey.cjs')], {stdio:'inherit',env:process.env}).status ?? 1); }
 // End-to-end user journeys in a real browser: type, click, and check what the user would see.
 const { chromium } = require('playwright'); const fs = require('fs'), path = require('path');
 const PROJ = process.argv[2];

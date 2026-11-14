@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
+import { GroupReferenceContent } from '../catalog/CatalogScreens';
 import { getPersonProfile } from '../privacy/api';
 import { toArabicDigits } from '@qurba/calendar';
 import { Shell } from '../auth/AuthScreens';
@@ -203,8 +204,9 @@ export function FamilyPageView({ id }: { id?: string }) {
           <li><a href="/elders">كبار العائلة</a></li>
           <li><a href="/invite">ادعُ أقاربك</a></li>
         </ul>
+        {f.catalogId && <GroupReferenceContent id={f.catalogId} />}
         <div className="card flow">
-          <h2 className="subtitle">نبذة</h2>
+          <h2 className="subtitle">نبذة الأعضاء</h2>
           {f.about?.body ? <><p className="post-body">{f.about.body}</p><ReportButton type="about" id={f.id} /></> : <p className="hint">لم تُكتب نبذة بعد. اكتب ما تعرفه عن أصل العائلة وديارها.</p>}
           <p className="hint">ليست وثيقة رسمية.</p>
           {f.about?.share && <ShareStatus share={f.about.share} onChanged={() => void getFamily(f.id).then(setF)} />}
@@ -220,7 +222,7 @@ export function FamilyPageView({ id }: { id?: string }) {
           </form>
         ) : <button type="button" className="btn quiet" onClick={() => { setBody(f.about?.body ?? ''); setEditing(true); }}>{f.about?.body ? 'عدّل النبذة' : 'اكتب النبذة'}</button>}
         </div>
-        {f.subgroups.length > 0 && <><h2 className="subtitle">{f.kind === 'tribe' ? 'العوائل والأفخاذ' : 'الفروع'}</h2>
+        {f.subgroups.length > 0 && <><h2 className="subtitle">{f.kind === 'tribe' ? 'العوائل المسجلة في قربى' : 'الفروع'}</h2>
           {f.kind === 'tribe' ? (
             // #34: each family of the tribe in its own box, with the friend's invitation inside it.
             <ul className="lineage-boxes">{f.subgroups.map(g => (

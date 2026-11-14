@@ -54,11 +54,11 @@ export class CatalogService {
     const cat = (await this.pool.query<{ id: string; name: string; families: number; linked: number }>(
       `with recursive sub(root, id) as (
          select e.id, e.id from lineage_entity e where e.kind = 'tribe'
-         union select s.root, a.subject_entity_id from sub s join lineage_assertion a on a.object_entity_id = s.id and a.status = 'approved' and a.predicate = any($1::text[]))
+         union select s.root, a.subject_entity_id from sub s join lineage_assertion a on a.object_entity_id = s.id and a.status in ('approved','disputed') and a.predicate = any($1::text[]))
        select e.id, e.name_ar as name,
               (select count(distinct s.id) from sub s join lineage_entity f on f.id = s.id and f.kind = 'family' where s.root = e.id)::int as families,
               (select count(distinct s.id) from sub s join lineage_catalog_link l on l.entity_id = s.id where s.root = e.id and s.id <> e.id)::int as linked
-         from lineage_entity e where e.kind = 'tribe' and e.scope_country <> 'other' and e.verification_status <> 'rejected'`, [STRUCT])).rows;
+         from lineage_entity e where e.kind = 'tribe' and e.scope_country <> 'other' and e.verification_status <> 'rejected'`, [[...STRUCT, 'historically_associated_with']])).rows;
     const links = (await this.pool.query<{ entity_id: string; group_id: string }>('select entity_id, group_id from lineage_catalog_link')).rows;
     const qurba = (await this.pool.query<{ id: string; name: string }>(`select id, name from kin_group where kind = 'tribe'`)).rows;
     const open = await this.openable(me.component, qurba.map(q => q.id));
@@ -86,8 +86,43 @@ export class CatalogService {
     return r.rows.map(x => ({
       id: x.id, text: x.summary_ar, status: x.status,
       source: x.title_ar ? { title: x.title_ar, author: x.author_ar ?? '', volume: x.volume && x.volume !== '-' ? x.volume : null, page: x.printed_page || x.digital_page || null, heading: x.entry_heading ?? '' } : null,
-      excerpt: x.short_excerpt, reviewer: x.reviewer ? names.get(x.reviewer) ?? (x.reviewer.startsWith('account:') ? 'عضو' : 'مراجع') : null, reason: x.decision_reason,
+      excerpt: x.short_excerpt, reviewer: x.reviewer ? names.get(x.reviewer) ?? (x.reviewer === 'owner:D-111' ? 'المالك (قرار D-111)' : x.reviewer.startsWith('account:') ? 'عضو' : 'مراجع') : null, reason: x.decision_reason,
     }));
+  }
+
+  /** All descendant families, not just immediate children; historical associations remain labelled. */
+  private async directory(id: string) {
+    return (await this.pool.query<{id: string; name: string; qualifier: string; aliases: string[]; association: string; disputed: boolean; locality: string | null}>(`
+      with recursive sub(id, association, disputed) as (
+        select $1::uuid, 'lineage'::text, false union
+        select a.subject_entity_id, case when a.predicate = 'historically_associated_with' then 'historical' else s.association end, s.disputed or a.status='disputed'
+          from sub s join lineage_assertion a on a.object_entity_id = s.id
+         where a.status in ('approved','disputed') and a.predicate = any($2::text[]))
+      select e.id, e.name_ar as name, e.qualifier,
+        coalesce((select array_agg(distinct al.name_ar order by al.name_ar) from lineage_name al where al.entity_id=e.id), '{}') as aliases,
+        case when bool_or(s.association='lineage') then 'lineage' else 'historical' end as association, bool_or(s.disputed) as disputed,
+        (select string_agg(distinct a.object_text, '، ') from lineage_assertion a where a.subject_entity_id=e.id and a.predicate='located_in' and a.status='approved') as locality
+      from sub s join lineage_entity e on e.id=s.id where e.kind='family' and e.visibility<>'withdrawn' and e.verification_status<>'rejected'
+      group by e.id order by e.name_ar, e.qualifier`, [id, [...STRUCT, 'historically_associated_with']])).rows;
+  }
+
+  /** Generated profiles remain revisable: a rejected/disputed citation immediately hides its paragraph. */
+  private async profile(id: string) {
+    const rows = (await this.pool.query<{body: string; title: string; author: string; volume: string | null; page: string | null; heading: string; ordinal: number}>(`
+      with latest as (select id from lineage_profile_revision where entity_id=$1 order by version desc limit 1)
+      select p.body_ar as body, p.ordinal, s.title_ar as title, s.author_ar as author, u.volume,
+        coalesce(nullif(u.printed_page,''),u.digital_page) as page, u.entry_heading as heading
+      from latest l join lineage_profile_paragraph p on p.revision_id=l.id
+      join lineage_profile_citation c on c.revision_id=p.revision_id and c.ordinal=p.ordinal
+      join lineage_evidence ev on ev.id=c.evidence_id join lineage_assertion a on a.id=ev.assertion_id
+      join reference_source_unit u on u.id=ev.source_unit_id join reference_source s on s.source_id=u.source_id
+      where a.status='approved' and ev.stance='supports' and u.state='processed'
+        and not exists (select 1 from lineage_profile_citation c2 join lineage_evidence ev2 on ev2.id=c2.evidence_id
+          join lineage_assertion a2 on a2.id=ev2.assertion_id where c2.revision_id=p.revision_id and c2.ordinal=p.ordinal
+          and (a2.status<>'approved' or ev2.stance<>'supports'))
+      order by p.ordinal, s.title_ar`, [id])).rows;
+    return [...new Set(rows.map(r => r.ordinal))].map(ordinal => ({body: rows.find(r => r.ordinal===ordinal)!.body,
+      sources: rows.filter(r => r.ordinal===ordinal).map(r => ({title:r.title, author:r.author, volume:r.volume, page:r.page, heading:r.heading}))}));
   }
 
   /** One tribe, branch, fakhdh or family of the catalog, with its approved place in the lineage and what waits for review. */
@@ -134,11 +169,18 @@ export class CatalogService {
       if (!up) break;
       if (up.kind === 'tribe') tribe = up.name_ar; else cur = up.id;
     }
+    const profile = await this.profile(id);
+    if (!profile.length && e.kind === 'tribe') {
+      const mentioned = await this.claims(`a.object_entity_id=$1 and a.status='approved' and a.predicate=any($2::text[])`, [id, STRUCT]);
+      const distinct = [...new Map(mentioned.map(c=>[c.text,c])).values()].slice(0,6);
+      if (distinct.length) profile.push({body: `تذكر المراجع ضمن فروع ${e.name_ar}: ${distinct.map(c=>c.text).join('؛ ')}. وترد تفاصيل العوائل ومواطنها في الصفحات التالية.`, sources: distinct.flatMap(c=>c.source ? [c.source] : [])});
+    }
     return {
       id: e.id, name: e.name_ar, kind: e.kind, tribe,
       qurba: g ? { groupId: open.has(g) ? g : null } : null,
       parents: parents.map(p => ({ id: p.id, name: p.name, kind: p.kind, claim: parentClaims.find(c => c.id === p.assertion) ?? null })),
       children, facts: approved, disputed, pending, linkable,
+      profile, unsettledProfile: profile.length ? [] : await this.claims(`a.subject_entity_id=$1 and a.status='disputed'`, [id]), families: await this.directory(id),
     };
   }
 

@@ -50,4 +50,26 @@ describe('tribe catalog', () => {
     expect(screen.getByText(/ولا نرجّح بينها/)).toBeTruthy();
     expect(screen.getByText('ليست في قُربى بعد')).toBeTruthy();
   });
+  it('D-111: shows sourced biographies and searches the complete directory by aliases', async () => {
+    const data = {...fakhdh, pending:[], profile:[{body:'نبذة تركيبية مسندة.',sources:[src]}],families:[
+      {id:'f1',name:'آل الاصطناعي',aliases:['آل البديل'],qualifier:'موطن اصطناعي',association:'lineage'},
+      {id:'f2',name:'آل التاريخي',aliases:[],qualifier:'موطن آخر',association:'historical'}]};
+    vi.stubGlobal('fetch',vi.fn(()=>reply(data)));
+    render(<Root path={`/lineage/${F}`} search="" />);
+    expect(await screen.findByText('نبذة تركيبية مسندة.')).toBeTruthy();
+    expect(screen.getByText('العوائل في المراجع (٢)')).toBeTruthy();
+    expect(screen.getByText('ارتباط تاريخي؛ ليس إثبات نسب')).toBeTruthy();
+    fireEvent.change(screen.getByRole('textbox',{name:'ابحث باسم العائلة أو اسمها الآخر'}),{target:{value:'البديل'}});
+    expect(screen.getByRole('link',{name:'آل الاصطناعي آل البديل'})).toBeTruthy();
+    expect(screen.queryByText('آل التاريخي')).toBeNull();
+  });
+
+  it('D-111: a family known only by an unsettled narration gets a biography labelled as unsettled', async () => {
+    vi.stubGlobal('fetch',vi.fn(()=>reply({...fakhdh,kind:'family',children:[],profile:[],pending:[],unsettledProfile:[{id:'oral',text:'رواية اصطناعية تحتاج توثيق الموطن.',source:src,status:'disputed'}]})));
+    render(<Root path={`/lineage/${F}`} search="" />);
+    expect(await screen.findByRole('heading',{name:'نبذة — رواية مختلف عليها'})).toBeTruthy();
+    expect(screen.getByText('رواية اصطناعية تحتاج توثيق الموطن.')).toBeTruthy();
+    expect(screen.getByText(/لا تُعامل كنسب مؤكد/)).toBeTruthy();
+  });
+
 });

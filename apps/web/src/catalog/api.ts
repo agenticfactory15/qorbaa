@@ -10,6 +10,9 @@ export interface Entity {
   qurba: { groupId: string | null } | null;
   parents: { id: string; name: string; kind: string; claim: Claim | null }[];
   children: CatalogChild[]; facts: Claim[]; disputed: Claim[]; pending: Claim[];
+  unsettledProfile?: Claim[];
+  profile?: { body: string; sources: SourceRef[] }[];
+  families?: { id: string; name: string; qualifier: string; aliases: string[]; association: string; disputed?: boolean; locality?: string | null }[];
   linkable: { id: string; name: string; suggested: boolean }[];
 }
 

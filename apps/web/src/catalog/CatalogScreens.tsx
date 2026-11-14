@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { normalizeName } from '@qurba/arabic';
 import { toArabicDigits } from '@qurba/calendar';
 import { Shell } from '../auth/AuthScreens';
 import { ApiError } from '../auth/api';
@@ -32,7 +33,7 @@ export function TribesPage() {
     <Shell>
       <section className="flow">
         <h1 className="title">القبائل</h1>
-        <p className="lead">من كتب الأنساب، ما اعتمده الأعضاء فقط، وكل معلومة بمرجعها.</p>
+        <p className="lead">روايات من كتب الأنساب مع مصادرها وحالة مراجعتها.</p>
         {list.length === 0 && <p className="hint">لا توجد قبائل في المراجع بعد.</p>}
         <ul className="menu-list tribe-list">
           {list.map(t => (
@@ -86,6 +87,38 @@ function ClaimCard({ c, onDone }: { c: Claim; onDone: () => void }) {
   );
 }
 
+/** Shared by the reference page and the operational family/tribe page; no memberships are created. */
+export function ReferenceContent({ entity }: { entity: Entity }) {
+  const [query, setQuery] = useState('');
+  const [limit, setLimit] = useState(20);
+  const families = (entity.families ?? []).filter(f => normalizeName([f.name, ...f.aliases].join(' ')).includes(normalizeName(query)));
+  return <>
+    {!!entity.profile?.length && <section className="card flow"><h2 className="subtitle">نبذة من المراجع</h2>
+      {entity.profile.map((p, i) => <div key={i}><p>{p.body}</p><p className="hint">{p.sources.map((s,j) => <span key={j}><Cite s={s} />{j < p.sources.length-1 ? '؛ ' : ''}</span>)}</p></div>)}
+    </section>}
+    {!entity.profile?.length && !!entity.unsettledProfile?.length && <section className="card flow"><h2 className="subtitle">نبذة — رواية مختلف عليها</h2>
+      <p className="hint">نعرض الرواية بإسنادها، وتحتاج إلى توثيق يحسم موضع هذه العائلة؛ لا تُعامل كنسب مؤكد.</p>
+      {entity.unsettledProfile.map(c=><div key={c.id}><p>{c.text}</p><p className="hint"><Cite s={c.source} /></p></div>)}
+    </section>}
+    {!!entity.families?.length && <section className="flow"><h2 className="subtitle">العوائل في المراجع ({num(entity.families.length)})</h2>
+      <p className="hint">سجلات العوائل بحسب المراجع ومواطنها. قد يتكرر الاسم لاختلاف الموطن أو الرواية؛ افتح العائلة لقراءة نبذتها ومصادرها.</p>
+      <label className="field"><span>ابحث باسم العائلة أو اسمها الآخر</span><input value={query} onChange={e => {setQuery(e.target.value); setLimit(20);}} /></label>
+      {families.length===0 && <p className="hint">لا توجد نتائج بهذا الاسم.</p>}
+      <ul className="lineage-boxes">{families.slice(0,limit).map(f => <li className="lbox" key={f.id}><a href={`/lineage/${f.id}`}><span className="nm">{f.name}</span>
+        {!!f.aliases.length && <small>{f.aliases.join('، ')}</small>}{f.locality && <small>{f.locality}</small>}{f.disputed && <small>تتضمن رواية مختلفًا عليها</small>}{f.association==='historical' && <small>ارتباط تاريخي؛ ليس إثبات نسب</small>}</a></li>)}</ul>
+      {families.length>limit && <button className="btn quiet" onClick={() => setLimit(n=>n+20)}>اعرض المزيد</button>}
+    </section>}
+  </>;
+}
+
+export function GroupReferenceContent({ id }: { id: string }) {
+  const [entity,setEntity] = useState<Entity | null>(null);
+  const [failed,setFailed] = useState(false);
+  useEffect(() => {let active=true; setEntity(null); setFailed(false); getEntity(id).then(e=>{if(active)setEntity(e);},()=>{if(active)setFailed(true);}); return ()=>{active=false;};},[id]);
+  if(failed) return <p className="hint">تعذّر تحميل المراجع. <a href={`/lineage/${id}`}>افتح صفحة المراجع</a></p>;
+  return entity ? <ReferenceContent entity={entity} /> : <p role="status" className="hint">جارٍ تحميل المراجع…</p>;
+}
+
 /** One tribe, branch, fakhdh or family of the references. */
 export function LineagePage({ id }: { id: string }) {
   const [e, setE] = useState<Entity | null | 'x'>(null);
@@ -116,6 +149,8 @@ export function LineagePage({ id }: { id: string }) {
           </div>
         )}
         {e.parents.length === 1 && e.parents[0]!.claim && <p className="hint">المرجع: <Cite s={e.parents[0]!.claim.source} />{e.parents[0]!.claim.reviewer ? ` · اعتمده ${e.parents[0]!.claim.reviewer}` : ''}</p>}
+
+        <ReferenceContent entity={e} />
 
         {e.facts.length > 0 && (
           <div className="card flow">
