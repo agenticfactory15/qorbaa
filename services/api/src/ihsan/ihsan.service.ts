@@ -6,6 +6,7 @@ import { KinshipService } from '../kinship/kinship.service';
 import { personOfAccount, lineageGroup } from '../persons/persons';
 import { open, seal } from '../relatives/notes.crypto';
 import { RolesService } from '../roles/roles.service';
+import { fundSummary } from './fund-summary';
 
 // Ihsan and the family fund (FR-060–065, D-021–D-024, D-082, D-089, D-100: a private family fund, no licence needed).
 // - Money never moves through the app: donors transfer at their bank and declare it; the treasurer matches it (D-022).
@@ -127,6 +128,7 @@ export class IhsanService {
       cases: cases.rows.map(c => ({ id: c.id, title: c.public_title, category: c.category, target: Number(c.target_sar), raised: Number(c.raised), state: c.state })),
       isTreasurer: await this.roles.has(accountId, 'fund_treasurer', fund.id),
       hasZakat: acc.rows.some(a => a.purpose === 'zakat'),
+      summary: await fundSummary(this.pool, fund.id), // #31: every verified member of the family
     };
   }
 

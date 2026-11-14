@@ -8,6 +8,7 @@ import {
   requestHelp, STATE_LABEL, tContributions, tDisburse, tLedger, tMatch, tOpenCase, tRequests, tSetState, VIS_LABEL, withdrawRequest,
   type CaseView, type Category, type IhsanHome, type MyRequest, type TContribution, type TRequest, type Visibility,
 } from './api';
+import { AddTreasurer, DirectHelpSection, FundStatusSection, SummaryCard, type Summary } from './Fund';
 
 // Ihsan (FR-060–064): the needs board of anonymised cases, contributing by external bank transfer to the family fund
 // (the app never moves money, D-022), confidential help requests and referrals (D-024), confidential messages (FR-062),
@@ -16,22 +17,15 @@ import {
 const num = (n: number) => toArabicDigits(n.toLocaleString('en-US'));
 const codeOf = (e: unknown) => (e instanceof ApiError ? e.code : 'unknown');
 const sar = (n: number) => `${num(n)} ريال`;
-/** Owner's review: say what Ihsan is and how a family's fund is enabled, instead of a dead end. */
-function Unavailable() {
-  const [admin, setAdmin] = useState(false);
-  useEffect(() => { fetch('/api/me/roles', { credentials: 'same-origin' }).then(r => (r.ok ? r.json() : null)).then(r => setAdmin(!!r?.superAdmin), () => undefined); }, []);
+/** #31: before the fund is enabled in Qurba: what Ihsan is, naming its treasurer, and direct help without the fund. */
+function Unavailable({ onEnabled = () => location.reload() }: { onEnabled?: () => void }) {
   return (
     <Shell>
       <section className="flow">
         <h1 className="title">الإحسان وصندوق العائلة</h1>
         <p className="lead">هنا يتعاون أفراد العائلة في سداد الديون والفواتير ورعاية الأيتام، عبر صندوق العائلة: تُعرض الحاجات دون أسماء، ويحوّل المتبرّع من بنكه مباشرة إلى حساب الصندوق، ولا يمر أي مال عبر قُربى.</p>
-        <div className="card flow">
-          <p className="subtitle">صندوق عائلتك لم يُفعَّل بعد</p>
-          <p className="hint">يفعّله مشرف قُربى بعد تزويده باسم الصندوق وحساباته البنكية (وحساب الزكاة إن وُجد).</p>
-          {admin
-            ? <a className="btn primary" href="/admin">لوحة المشرف: أضف الصندوق وفعّله</a>
-            : <a className="btn quiet" href="/feedback">لعائلتك صندوق؟ أرسل بياناته</a>}
-        </div>
+        <FundStatusSection onEnabled={onEnabled} />
+        <DirectHelpSection />
       </section>
     </Shell>
   );
@@ -44,8 +38,9 @@ function Progress({ raised, target }: { raised: number; target: number }) {
 export function IhsanHomePage() {
   const [h, setH] = useState<IhsanHome | null | 'x'>(null);
   const [copied, setCopied] = useState<string | null>(null);
-  useEffect(() => { getIhsan().then(setH, () => setH('x')); }, []);
-  if (h === 'x') return <Unavailable />;
+  const load = () => getIhsan().then(setH, () => setH('x'));
+  useEffect(() => { void load(); }, []);
+  if (h === 'x') return <Unavailable onEnabled={() => void load()} />;
   if (!h) return <Shell busy><p className="muted" role="status">لحظة…</p></Shell>;
   return (
     <Shell>
@@ -63,6 +58,7 @@ export function IhsanHomePage() {
           {copied && <p className="note" role="status">{copied}</p>}
           <p className="hint">لا يمر أي مال عبر قُربى: تحوّل من بنكك إلى حساب الصندوق مباشرة.{!h.hasZakat && ' ليس للصندوق حساب زكاة مستقل، فلا تُدفع الزكاة فيه.'}</p>
         </div>
+        {h.summary ? <SummaryCard s={h.summary as Summary} isTreasurer={h.isTreasurer} onChanged={() => void load()} /> : null}
         <h2 className="subtitle">حاجات العائلة</h2>
         {h.cases.length === 0 && <p className="hint">لا حالات مفتوحة الآن.</p>}
         {h.cases.map(c => (
@@ -74,6 +70,8 @@ export function IhsanHomePage() {
         ))}
         <a className="btn primary" href="/ihsan/request">اطلب مساعدة أو أحِل قريبًا</a>
         {h.isTreasurer && <a className="btn quiet" href="/fund">لوحة أمين الصندوق</a>}
+        {h.isTreasurer && <AddTreasurer />}
+        <DirectHelpSection />
       </section>
     </Shell>
   );
