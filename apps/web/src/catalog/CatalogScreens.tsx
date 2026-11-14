@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { toArabicDigits } from '@qurba/calendar';
 import { Shell } from '../auth/AuthScreens';
 import { ApiError } from '../auth/api';
+import { InviteFriendButton } from '../join/InviteFriend';
 import { catalogErrorText, getEntity, getTribes, linkEntity, reviewClaim, type Claim, type Entity, type SourceRef, type TribeRow } from './api';
 
 // The tribe catalog (D-107): tribes, their branches and families from the references, approved only; differing
@@ -128,12 +129,13 @@ export function LineagePage({ id }: { id: string }) {
             <h2 id={`g-${k}`} className="subtitle">{GROUP_TITLE[k] ?? k} ({num(e.children.filter(c => c.kind === k).length)})</h2>
             <ul className="lineage-boxes">
               {e.children.filter(c => c.kind === k).map(c => (
-                <li key={c.id}>
-                  <a href={`/lineage/${c.id}`} className={`lbox${c.inQurba ? ' in' : ''}`}>
+                <li key={c.id} className={`lbox${c.inQurba ? ' in' : ''}`}>
+                  <a href={`/lineage/${c.id}`}>
                     <span className="nm">{c.name}</span>
                     {c.kind === 'family' && <span className={`kin-tag ${c.inQurba ? 'in' : 'out'}`}>{c.inQurba ? 'في قُربى' : 'ليست في قُربى'}</span>}
                     {c.otherParents > 0 && <small>لها رواية أخرى</small>}
                   </a>
+                  {c.kind === 'family' && <InviteFriendButton family={c.name} tribe={e.tribe ?? null} />}
                 </li>
               ))}
             </ul>

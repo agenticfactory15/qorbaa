@@ -4,6 +4,7 @@ import { toArabicDigits } from '@qurba/calendar';
 import { Shell } from '../auth/AuthScreens';
 import { ApiError } from '../auth/api';
 import { ReportButton } from '../moderation/Moderation';
+import { InviteFriendButton } from '../join/InviteFriend';
 import { addMemory, addNote, deleteNote, editAbout, getCard, getElders, getFamily, getNotes, getWafa, myGroups, objectMemory, setTribe, type Card, type Elder, type FamilyPage, type Note, type Wafa } from './api';
 
 // Relationship memory (FR-040, D-032), وفاء (FR-098), elders (FR-051), lineage card (FR-024, D-030), family page (FR-020).
@@ -212,7 +213,14 @@ export function FamilyPageView({ id }: { id?: string }) {
           </form>
         ) : <button type="button" className="btn quiet" onClick={() => { setBody(f.about?.body ?? ''); setEditing(true); }}>{f.about?.body ? 'عدّل النبذة' : 'اكتب النبذة'}</button>}
         </div>
-        {f.subgroups.length > 0 && <><h2 className="subtitle">{f.kind === 'tribe' ? 'العوائل والأفخاذ' : 'الفروع'}</h2><ul className="menu-list">{f.subgroups.map(g => <li key={g.id}><a href={`/family/${g.id}`}>{kindWord(g.kind, g.name)}</a></li>)}</ul></>}
+        {f.subgroups.length > 0 && <><h2 className="subtitle">{f.kind === 'tribe' ? 'العوائل والأفخاذ' : 'الفروع'}</h2>
+          {f.kind === 'tribe' ? (
+            // #34: each family of the tribe in its own box, with the friend's invitation inside it.
+            <ul className="lineage-boxes">{f.subgroups.map(g => (
+              <li key={g.id} className="lbox"><a href={`/family/${g.id}`}><span className="nm">{kindWord(g.kind, g.name)}</span></a>
+                {g.kind === 'family' && <InviteFriendButton family={g.name} tribe={f.name} />}</li>
+            ))}</ul>
+          ) : <ul className="menu-list">{f.subgroups.map(g => <li key={g.id}><a href={`/family/${g.id}`}>{kindWord(g.kind, g.name)}</a></li>)}</ul>}</>}
       </section>
     </Shell>
   );

@@ -27,7 +27,7 @@ export function Root({ path = window.location.pathname, search = window.location
   if (invite) return <InviteFlow token={invite} />;
   const jt = token('join');
   if (jt) return <JoinFlow token={jt} />;
-  if (/^\/join\/?$/.test(path)) return <JoinFlow />;
+  if (/^\/join\/?$/.test(path)) { const q = new URLSearchParams(search); return <JoinFlow preset={{ family: q.get('family') ?? undefined, tribe: q.get('tribe') ?? undefined }} />; }
   const reset = token('reset');
   if (reset) return <ResetPassword token={reset} />;
   const verify = token('verify-email');

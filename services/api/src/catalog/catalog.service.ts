@@ -125,8 +125,17 @@ export class CatalogService {
     const linkable = own.filter(g => (e.kind === 'tribe' ? g.kind === 'tribe' : e.kind === 'family' && g.kind === 'family') && !links.some(l => l.group_id === g.id))
       .map(g => ({ id: g.id, name: g.name, suggested: normalizeName(g.name).includes(normalizeName(e.name_ar.replace(/^(آل|ال)\s+/, ''))) }));
     const g = groupOf(id);
+    // #34: the tribe this entry belongs to (up the first approved parent of each level), for the friend's invitation.
+    let tribe: string | null = e.kind === 'tribe' ? e.name_ar : null;
+    for (let cur = id, n = 0; !tribe && n < 12; n++) {
+      const up = (await this.pool.query<{ id: string; name_ar: string; kind: string }>(
+        `select o.id, o.name_ar, o.kind from lineage_assertion a join lineage_entity o on o.id = a.object_entity_id
+          where a.subject_entity_id = $1 and a.status = 'approved' and a.predicate = any($2::text[]) order by o.name_ar limit 1`, [cur, STRUCT])).rows[0];
+      if (!up) break;
+      if (up.kind === 'tribe') tribe = up.name_ar; else cur = up.id;
+    }
     return {
-      id: e.id, name: e.name_ar, kind: e.kind,
+      id: e.id, name: e.name_ar, kind: e.kind, tribe,
       qurba: g ? { groupId: open.has(g) ? g : null } : null,
       parents: parents.map(p => ({ id: p.id, name: p.name, kind: p.kind, claim: parentClaims.find(c => c.id === p.assertion) ?? null })),
       children, facts: approved, disputed, pending, linkable,

@@ -48,11 +48,12 @@ export function JoinStatusView({ s }: { s: JoinStatus }) {
   );
 }
 
-export function JoinFlow({ token }: { token?: string }) {
+export function JoinFlow({ token, preset }: { token?: string; preset?: { family?: string; tribe?: string } }) {
   const [step, setStep] = useState<Step>(token ? 'name' : 'family');
   const [info, setInfo] = useState<{ family: string | null; count: number } | null>(null);
-  const [family, setFamily] = useState('');
-  const [tribe, setTribe] = useState('');
+  // #34: a friend's invitation names the family and tribe; they are only filled in, still checked like any other.
+  const [family, setFamily] = useState(preset?.family?.slice(0, 40) ?? '');
+  const [tribe, setTribe] = useState(preset?.tribe?.slice(0, 40) ?? '');
   const [noTribe, setNoTribe] = useState(false);
   const [tribes, setTribes] = useState<string[]>([]);
   useEffect(() => { if (token) return; const t = setTimeout(() => { void getTribes(tribe.trim()).then(setTribes); }, 250); return () => clearTimeout(t); }, [tribe, token]);
