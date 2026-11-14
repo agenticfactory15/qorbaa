@@ -58,12 +58,14 @@ describe('GEDCOM import (GEDCOM-IMPORT.md §6)', () => {
   it('G6: broken references, missing sex, duplicate xref, a cycle and death before birth are reported; a cycle blocks', () => {
     const t = ged([
       { x: '@I1@', name: 'أ', sex: 'M', birt: '1900' }, { x: '@I2@', name: 'ب', birt: '1950' }, { x: '@I3@', name: 'ج', sex: 'M', birt: '1960' },
-      { x: '@I1@', name: 'مكرر', sex: 'M' },
-    ], [{ x: '@F1@', h: '@I1@', c: ['@I2@', '@I9@'] }, { x: '@F2@', h: '@I3@', c: ['@I1@'] }, { x: '@F3@', h: '@I2@', c: ['@I3@'] }]);
+      { x: '@I1@', name: 'مكرر', sex: 'M' }, { x: '@I4@', name: 'د' },
+    ], [{ x: '@F1@', h: '@I1@', c: ['@I2@', '@I9@', '@I4@'] }, { x: '@F2@', h: '@I3@', c: ['@I1@'] }, { x: '@F3@', h: '@I2@', c: ['@I3@'] }]);
     const withDeath = t.replace('0 @I3@ INDI', '0 @I3@ INDI\n1 DEAT\n2 DATE 1940');
     const a = read(withDeath);
     const codes = a.issues.map(i => `${i.code}:${i.xref}`);
-    expect(codes).toEqual(expect.arrayContaining(['no_sex:@I2@', 'duplicate_xref:@I1@', 'broken_reference:@F1@', 'death_before_birth:@I3@', 'cycle:@I1@']));
+    expect(codes).not.toContain('no_sex:@I2@');
+    // D-106: ب has no SEX but is the husband of F3, so the family gives his sex; د is only a child and stays unknown.
+    expect(codes).toEqual(expect.arrayContaining(['sex_from_family:@I2@', 'no_sex:@I4@', 'duplicate_xref:@I1@', 'broken_reference:@F1@', 'death_before_birth:@I3@', 'cycle:@I1@']));
     expect(a.blocking).toBe(true);
   });
 

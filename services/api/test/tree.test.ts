@@ -31,6 +31,15 @@ describe.skipIf(!testUrl)('tree focus view (FR-012)', () => {
     expect(JSON.stringify(v)).not.toMatch(/phone|city|\+966/); // lineage data only
   });
 
+  it('links the family page and, once linked, the tribe page (owner’s review)', async () => {
+    const c = await verified(ctx, 'fahd');
+    const fam = (await ctx.pool.query(`select g.id from kin_group g where g.kind = 'family' and g.name = 'الاصطناعي'`)).rows[0].id;
+    expect((await http().get('/api/tree/focus/me').set('cookie', c)).body.person).toMatchObject({ familyId: fam, tribe: null });
+    const tribe = (await ctx.pool.query(`insert into kin_group (kind, name) values ('tribe', 'بني المثال') returning id`)).rows[0].id;
+    await ctx.pool.query('update kin_group set parent_group_id = $1 where id = $2', [tribe, fam]);
+    expect((await http().get(`/api/tree/focus/${P().salman}`).set('cookie', c)).body.person).toMatchObject({ familyId: fam, tribe: { id: tribe, name: 'بني المثال' } });
+  });
+
   it('focus on a cousin: the path in names and his children', async () => {
     const c = await verified(ctx, 'fahd');
     const v = (await http().get(`/api/tree/focus/${P().khalid}`).set('cookie', c)).body;

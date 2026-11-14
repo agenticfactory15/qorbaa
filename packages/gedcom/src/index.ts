@@ -139,7 +139,6 @@ export function analyse(roots: GNode[], now = new Date()): Analysis {
         famc: kids(r, 'FAMC').map(f => f.val.trim()), fams: kids(r, 'FAMS').map(f => f.val.trim()),
       };
       if (!given) issues.push({ code: 'no_name', xref: r.xref });
-      if (!sex) issues.push({ code: 'no_sex', xref: r.xref });
       if (ind.birth && ind.death && ind.birth.calendar === ind.death.calendar && ind.death.year < ind.birth.year) issues.push({ code: 'death_before_birth', xref: r.xref });
       if (ind.birth && ind.birth.calendar === 'greg' && ind.birth.year > now.getUTCFullYear()) issues.push({ code: 'future_date', xref: r.xref });
       if (ind.birth && ind.birth.calendar === 'greg' && ind.birth.year < 1700 && ind.birth.year > 1250) issues.push({ code: 'maybe_hijri', xref: r.xref, detail: String(ind.birth.year) });
@@ -159,6 +158,16 @@ export function analyse(roots: GNode[], now = new Date()): Analysis {
     } else issues.push({ code: 'unsupported_record', xref: r.xref, detail: r.tag });
   }
   if (individuals.size > MAX_INDIVIDUALS) throw new GedcomRefused('too_many', 'الملف فيه أكثر من ١٠٠٬٠٠٠ شخص. قسّمه حسب الفروع.');
+
+  // D-106: a person without SEX who is the husband or the wife of a family takes that sex from the file itself (the
+  // family record says it; nothing is guessed from the name). Only the rest are reported and skipped.
+  for (const f of families.values()) {
+    for (const [x, s] of [[f.husb, 'm'], [f.wife, 'f']] as const) {
+      const ind = x ? individuals.get(x) : undefined;
+      if (ind && !ind.sex) { ind.sex = s; issues.push({ code: 'sex_from_family', xref: ind.xref }); }
+    }
+  }
+  for (const ind of individuals.values()) if (!ind.sex) issues.push({ code: 'no_sex', xref: ind.xref });
 
   // Pedigree on the individual's FAMC (5.5.1 puts PEDI there) also counts.
   const famcPedi = new Map<string, string>();
@@ -272,7 +281,8 @@ export function readGedcom(bytes: Uint8Array, now = new Date()): Analysis & { en
 export const ISSUE_TEXT: Record<string, string> = {
   duplicate_xref: 'معرّف مكرر في الملف',
   no_name: 'شخص بلا اسم',
-  no_sex: 'لم يُحدَّد هل هو ذكر أم أنثى',
+  no_sex: 'لم يُحدَّد هل هو ذكر أم أنثى: لن يُستورد',
+  sex_from_family: 'لم يُحدَّد جنسه، فأُخذ من دوره في الأسرة (زوج أو زوجة)',
   death_before_birth: 'تاريخ الوفاة قبل الميلاد',
   future_date: 'تاريخ ميلاد في المستقبل',
   maybe_hijri: 'سنة قديمة جدًا بالميلادي: قد تكون هجرية',

@@ -17,6 +17,8 @@ export interface FocusView {
   me: string;
   person: TreeNode & {
     family: string | null;
+    familyId: string | null;
+    tribe: { id: string; name: string } | null;
     nasab: TreeNode[];
     path: { id: string; name: string; title: string }[];
     counts: { sons: number; daughters: number; descendants: number };
@@ -96,11 +98,17 @@ export class TreeService {
       return { id: x, name: r.given, gender: r.gender, alive: r.life_status === 'alive' ? true : r.life_status === 'deceased' ? false : null, registered: r.registered, saved: r.saved, title: x === me ? 'أنت' : kin.title(me, x) };
     };
     const withFamily = (x: string) => ({ ...node(x), family: rows.get(x)!.family });
+    // Owner's review: the family page and the tribe page reachable from the tree.
+    const grp = (await this.pool.query<{ id: string; tribe_id: string | null; tribe: string | null }>(
+      `select g.id, t.id as tribe_id, t.name as tribe from membership m join kin_group g on g.id = m.group_id and g.kind = 'family'
+         left join kin_group t on t.id = g.parent_group_id and t.kind = 'tribe'
+        where m.person_id = any($1::uuid[]) and m.basis = 'lineage' order by m.person_id = $2 desc, g.id limit 1`, [[id, nasabIds.at(-1) ?? id], id])).rows[0];
     const multiMothers = new Set(children.map(c => mother(c))).size > 1;
     return {
       me,
       person: {
         ...node(id), family: rows.get(nasabIds.at(-1)!)?.family ?? rows.get(id)!.family,
+        familyId: grp?.id ?? null, tribe: grp?.tribe_id ? { id: grp.tribe_id, name: grp.tribe! } : null,
         nasab: nasabIds.map(node),
         path: path.map(s => ({ id: s.id, name: hidden.has(s.id) ? '…' : rows.get(s.id)!.given, title: s.title })),
         counts: { sons: children.filter(c => kin.male(c)).length, daughters: children.filter(c => !kin.male(c)).length, descendants },
