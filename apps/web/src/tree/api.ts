@@ -75,6 +75,10 @@ export function relativesErrorText(code: string): string {
     case 'father_exists': return 'له أب في الشجرة. لتصحيح النسب اطلب تصحيحًا من المشرف.';
     case 'mother_exists': return 'لها أم في الشجرة. لتصحيح النسب اطلب تصحيحًا من المشرف.';
     case 'parent_missing': return 'أضف أباه أولًا، ثم إخوته.';
+    case 'not_fathers_wife': return 'اختر أمه من زوجات أبيه المسجّلات.';
+    case 'gender_differs': return 'المكرر والشخص الحقيقي يختلفان ذكرًا وأنثى.';
+    case 'registered': return 'هذا الشخص انضم إلى قُربى، فلا يُدمج في غيره.';
+    case 'person_invalid': return 'اختر شخصًا آخر.';
     case 'deceased': return 'لا تُرسل دعوة لمن توفي رحمه الله.';
     case 'already_joined': return 'انضم إلى قُربى من قبل.';
     case 'daily_limit': return 'بلغت حد الدعوات اليوم (٥٠ دعوة). أكمل غدًا.';
@@ -84,3 +88,9 @@ export function relativesErrorText(code: string): string {
   }
 }
 export const waLink = (text: string) => `https://wa.me/?text=${encodeURIComponent(text)}`;
+
+// Owner's report: his mother among his father's wives, a duplicate merged, and her husband's children offered.
+export const motherOptions = (id: string) => call<{ personId: string; name: string }[]>(`persons/${id}/mother-options`, 'GET');
+export const childOptions = (id: string) => call<{ personId: string; name: string; gender: 'm' | 'f' }[]>(`persons/${id}/child-options`, 'GET');
+export const setMother = (id: string, personId: string) => call<{ ok: true }>(`persons/${id}/mother`, 'PUT', { personId });
+export const sameAs = (id: string, personId: string) => call<{ state: string }>(`persons/${id}/same-as`, 'POST', { personId });

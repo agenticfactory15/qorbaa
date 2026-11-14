@@ -5,7 +5,7 @@ import { toArabicDigits } from '@qurba/calendar';
 import { LogoMark } from '../Logo';
 import { ApiError } from '../auth/api';
 import { getFocus, searchTree, type FocusView, type SearchHit, type TreeNode } from './api';
-import { AddRelativeSheet, FactsSheet, InviteButton, InviteSheet } from './TreeActions';
+import { AddRelativeSheet, DuplicateSheet, FactsSheet, InviteButton, InviteSheet, MotherSheet } from './TreeActions';
 import { shareFamily } from '../join/api';
 import type { PreparedInvite } from './api';
 import { PersonDetails } from '../privacy/PersonDetails';
@@ -55,6 +55,8 @@ export function TreeScreen({ start = 'me' }: { start?: string }) {
   const [searching, setSearching] = useState(false);
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState(false);
+  const [pick, setPick] = useState<null | 'mother' | 'dup'>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const [menu, setMenu] = useState(false);
   const [mode, setMode] = useState<'focus' | 'drawn' | 'list'>(() => (typeof window !== 'undefined' && window.innerWidth >= 900 ? 'drawn' : 'focus'));
   const [share, setShare] = useState<PreparedInvite | null>(null);
@@ -187,6 +189,10 @@ export function TreeScreen({ start = 'me' }: { start?: string }) {
                 {!mine && (!p.registered || !p.saved) && p.alive !== false && <InviteButton key={p.id} personId={p.id} label={p.gender === 'f' ? 'ادعُها' : 'ادعُه'} />}
                 <button type="button" className="btn quiet small" onClick={() => setAdding(true)}>أضف قريبًا</button>
                 {!mine && <button type="button" className="btn quiet small" onClick={() => setEditing(true)}>عدّل البيانات</button>}
+                {/* Owner's report: his mother among his father's wives; a person added twice by mistake. */}
+                {!p.mother && view.fatherId && <button type="button" className="btn quiet small" onClick={() => setPick('mother')}>{mine ? 'أمي' : `أم ${p.name}`} من زوجات {mine ? 'أبي' : 'أبيه'}</button>}
+                {!mine && !p.registered && <button type="button" className="btn quiet small" onClick={() => setPick('dup')}>هذا الشخص مكرر</button>}
+                {notice && <p className="note" role="status">{notice}</p>}
               </div>
               {!mine && p.path.length > 0 && (
                 <p className="path">
@@ -249,6 +255,8 @@ export function TreeScreen({ start = 'me' }: { start?: string }) {
           </div>
         </div>
       )}
+      {pick === 'mother' && p && <MotherSheet node={{ id: p.id, name: p.name }} onClose={() => setPick(null)} onSaved={() => void load(p.id)} />}
+      {pick === 'dup' && p && <DuplicateSheet node={{ id: p.id, name: p.name }} onClose={() => setPick(null)} onDone={st => { setPick(null); setNotice(st === 'applied' ? 'دُمج المكرر في الشخص الحقيقي.' : 'أُرسل للتأكيد. يُدمج بعد تأكيد صاحب الشأن أو قريبين منه.'); void load(view?.me ?? p.id); }} />}
       {editing && p && <FactsSheet node={{ id: p.id, name: p.name, gender: p.gender }} onClose={() => setEditing(false)} onSaved={() => void load(p.id)} />}
       {adding && p && <AddRelativeSheet node={{ id: p.id, name: p.name, gender: p.gender, hasFather: !!view?.fatherId, hasMother: !!p.mother }} onClose={() => setAdding(false)} onAdded={() => void load(p.id)} />}
       {searching && <SearchSheet showWomen={showWomen} onClose={() => setSearching(false)} onPick={id => { setSearching(false); go(id); }} />}
