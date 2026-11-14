@@ -5,6 +5,7 @@ import { Shell } from '../auth/AuthScreens';
 import { ApiError } from '../auth/api';
 import { ReportButton } from '../moderation/Moderation';
 import { InviteFriendButton } from '../join/InviteFriend';
+import { ShareChoice, ShareStatus, type ShareAudience } from '../timeline/Share';
 import { addMemory, addNote, deleteNote, editAbout, getCard, getElders, getFamily, getNotes, getWafa, myGroups, objectMemory, setTribe, type Card, type Elder, type FamilyPage, type Note, type Wafa } from './api';
 
 // Relationship memory (FR-040, D-032), وفاء (FR-098), elders (FR-051), lineage card (FR-024, D-030), family page (FR-020).
@@ -51,6 +52,7 @@ export function WafaPage({ id }: { id: string }) {
   const [objecting, setObjecting] = useState<string | null>(null);
   const [reason, setReason] = useState('');
   const [msg, setMsg] = useState<string | null>(null);
+  const [share, setShare] = useState<ShareAudience | null>(null); // #32: off by default
   const load = () => getWafa(id).then(setW, () => setW('x'));
   useEffect(() => { void load(); }, [id]);
   if (w === 'x') return <NotFound />;
@@ -67,6 +69,7 @@ export function WafaPage({ id }: { id: string }) {
           <article key={m.id} className="card flow">
             <p className="post-body">{m.body}</p>
             <p className="hint">{m.author}{m.authorTitle ? ` · ${m.authorTitle}` : ''}</p>
+            {m.mine && m.state === 'published' && <ShareStatus share={m.share ?? null} onChanged={() => void load()} />}
             {m.state === 'objected' && <p className="note">اعترض عليه أحد الأقارب، ولا يظهر لغيرك حتى يراجعه المشرف.</p>}
             {!m.mine && m.state === 'published' && (objecting === m.id ? (
               <form className="flow" onSubmit={async e => { e.preventDefault(); await objectMemory(m.id, reason).then(() => { setMsg('أُخفي حتى يراجعه المشرف. شكرًا لك.'); setObjecting(null); setReason(''); void load(); }, () => setMsg('اكتب سببًا (٣ أحرف على الأقل).')); }} noValidate>
@@ -78,9 +81,10 @@ export function WafaPage({ id }: { id: string }) {
           </article>
         ))}
         {msg && <p className="note" role="status">{msg}</p>}
-        <form className="flow" onSubmit={async e => { e.preventDefault(); if (text.trim().length < 2) return; await addMemory(id, text.trim()); setText(''); void load(); }} noValidate>
+        <form className="flow" onSubmit={async e => { e.preventDefault(); if (text.trim().length < 2) return; const r = await addMemory(id, text.trim(), share); setText(''); setShare(null); setMsg(r.shared ? 'حُفظت في الصفحة ونُشرت في خط الزمن.' : 'حُفظت في الصفحة.'); void load(); }} noValidate>
           <label className="field"><span>اذكر من محاسنه</span><textarea className="textarea" rows={3} value={text} onChange={e => setText(e.target.value)} maxLength={2000} /></label>
-          <p className="hint">يظهر باسمك لأقاربه الموثقين.</p>
+          <p className="hint">يظهر باسمك لأقاربه الموثقين في هذه الصفحة.</p>
+          <ShareChoice name="memory-share" value={share} onChange={setShare} />
           <button type="submit" className="btn primary" disabled={text.trim().length < 2}>{text.trim().length < 2 ? 'اكتب أولًا' : 'أضف'}</button>
         </form>
       </section>
@@ -162,6 +166,7 @@ export function FamilyPageView({ id }: { id?: string }) {
   const [f, setF] = useState<FamilyPage | null | 'x'>(null);
   const [editing, setEditing] = useState(false);
   const [body, setBody] = useState(''); const [reason, setReason] = useState(''); const [source, setSource] = useState('');
+  const [share, setShare] = useState<ShareAudience | null>(null); // #32: off by default
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
     (id ? Promise.resolve(id) : myGroups().then(g => g.find(x => x.kind === 'family')?.id ?? Promise.reject(new ApiError(404, 'none'))))
@@ -202,11 +207,13 @@ export function FamilyPageView({ id }: { id?: string }) {
           <h2 className="subtitle">نبذة</h2>
           {f.about?.body ? <><p className="post-body">{f.about.body}</p><ReportButton type="about" id={f.id} /></> : <p className="hint">لم تُكتب نبذة بعد. اكتب ما تعرفه عن أصل العائلة وديارها.</p>}
           <p className="hint">ليست وثيقة رسمية.</p>
+          {f.about?.share && <ShareStatus share={f.about.share} onChanged={() => void getFamily(f.id).then(setF)} />}
         {editing ? (
-          <form className="flow" onSubmit={async e => { e.preventDefault(); setError(null); try { setF(await editAbout(f.id, body, reason, source)); setEditing(false); } catch { setError('اكتب سبب التعديل (٣ أحرف على الأقل).'); } }} noValidate>
+          <form className="flow" onSubmit={async e => { e.preventDefault(); setError(null); try { setF(await editAbout(f.id, body, reason, source, share)); setEditing(false); setShare(null); } catch { setError('اكتب سبب التعديل (٣ أحرف على الأقل).'); } }} noValidate>
             <label className="field"><span>النبذة</span><textarea className="textarea" rows={6} value={body} onChange={e => setBody(e.target.value)} maxLength={10000} /></label>
             <label className="field"><span>سبب التعديل (مطلوب)</span><input value={reason} onChange={e => setReason(e.target.value)} /></label>
             <label className="field"><span>المصدر (اختياري)</span><input value={source} onChange={e => setSource(e.target.value)} /></label>
+            <ShareChoice name="about-share" value={share} onChange={setShare} />
             {error && <p className="alert" role="alert">{error}</p>}
             <button type="submit" className="btn primary" disabled={reason.trim().length < 3}>{reason.trim().length < 3 ? 'اكتب سبب التعديل أولًا' : 'احفظ'}</button>
             <button type="button" className="btn quiet" onClick={() => setEditing(false)}>تراجع</button>

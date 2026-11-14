@@ -10,6 +10,7 @@ import {
   QUICK_REPLIES, removePost, setLike, setSave, shareText, SUBTYPE_LABEL, type Audience, type InboxEntry, type Post, type PostDetail, type PostKind, type Subtype,
 } from './api';
 import { ReportButton } from '../moderation/Moderation';
+import { getShares, ShareCardView, type ShareCard } from '../timeline/Share';
 
 // Home is the family news feed in MVP v3 (MVP-V3-SCOPE «Product UX impact»): الرئيسية · الشجرة · انشر.
 // Every post shown is already filtered by the server (NFR-020). Likes and saves are keyed by post id (FR-030).
@@ -67,8 +68,12 @@ export function Home() {
   const [scope, setScope] = useState('all');
   const [scopes, setScopes] = useState<string[]>([]);
   useEffect(() => { getScopes().then(s => setScopes(Array.isArray(s) ? s : []), () => undefined); }, []);
+  // #32: cards shared from their pages, in «الكل» with no scope filter, merged by date with the posts.
+  const [shares, setShares] = useState<ShareCard[]>([]);
+  const withShares = tab === 'all' && scope === 'all';
   useEffect(() => {
     getFeed(tab, undefined, scope).then(p => { setPosts(p); setMore(p.length >= 30); }, e => { if (e instanceof ApiError && (e.status === 401 || e.status === 404)) setSignedOut(true); });
+    if (withShares) getShares().then(v => setShares(Array.isArray(v) ? v : []), () => setShares([])); else setShares([]);
   }, [tab, scope]);
   const [loaded, setLoaded] = useState(false);
   useEffect(() => { if (posts) setLoaded(true); }, [posts]);
@@ -88,14 +93,22 @@ export function Home() {
           </div>
         )}
         {posts === null && <p className="muted" role="status">لحظة…</p>}
-        {posts?.length === 0 && (
+        {posts?.length === 0 && shares.length === 0 && (
           <div className="empty flow">
             <p>لا أخبار هنا بعد. شارك أهلك خبرًا أو مناسبة.</p>
             <a className="btn primary" href="/publish">انشر</a>
           </div>
         )}
-        {posts?.map(p => <PostCard key={p.id} p={p} onChange={n => setPosts(posts.map(x => (x.id === n.id ? n : x)))} onRemoved={() => setPosts(posts.filter(x => x.id !== p.id))} />)}
-        {more && posts && posts.length > 0 && <button type="button" className="btn quiet" onClick={() => getFeed(tab, posts.at(-1)!.createdAt, scope).then(n => { setPosts([...posts, ...n]); setMore(n.length >= 30); }, () => undefined)}>المزيد</button>}
+        {posts && [...posts.map(p => ({ at: p.createdAt, p })), ...shares.filter(s => !more || !posts.length || s.createdAt >= posts.at(-1)!.createdAt).map(s => ({ at: s.createdAt, s }))]
+          .sort((a, b) => b.at.localeCompare(a.at))
+          .map(x => ('p' in x
+            ? <PostCard key={x.p.id} p={x.p} onChange={n => setPosts(posts.map(y => (y.id === n.id ? n : y)))} onRemoved={() => setPosts(posts.filter(y => y.id !== x.p.id))} />
+            : <ShareCardView key={`s${x.s.id}`} s={x.s} />))}
+        {more && posts && posts.length > 0 && <button type="button" className="btn quiet" onClick={() => {
+          const before = posts.at(-1)!.createdAt;
+          void getFeed(tab, before, scope).then(n => { setPosts([...posts, ...n]); setMore(n.length >= 30); }, () => undefined);
+          if (withShares) void getShares(before).then(n => { if (Array.isArray(n)) setShares(s => [...s, ...n.filter(x => !s.some(y => y.id === x.id))]); }, () => undefined);
+        }}>المزيد</button>}
       </main>
     </div>
   );

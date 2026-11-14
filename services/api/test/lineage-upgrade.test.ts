@@ -20,8 +20,9 @@ describe.skipIf(!testUrl)('lineage deployment upgrade', () => {
   const dir = mkdtempSync(join(tmpdir(), 'lineage-upgrade-'));
   try {
    const repo = resolve(__dirname, '../../..'); const migrationFiles = readdirSync(migrationsDir()).filter(f => /^\d{3}_.+\.sql$/.test(f)).sort();
-   expect(migrationFiles.at(-1)).toBe('018_lineage_research.sql');
-   for (const name of migrationFiles.slice(0, -1)) copyFileSync(join(migrationsDir(), name), join(dir, name));
+   // The research migration is 018; later application migrations may follow it and are applied with it.
+   const at = migrationFiles.indexOf('018_lineage_research.sql'); expect(at).toBe(17);
+   for (const name of migrationFiles.slice(0, at)) copyFileSync(join(migrationsDir(), name), join(dir, name));
    await pool.query('drop schema public cascade; create schema public');
    expect((await migrate(pool, dir)).length).toBe(17);
    const demo = await seedDemo(pool);
@@ -29,8 +30,8 @@ describe.skipIf(!testUrl)('lineage deployment upgrade', () => {
    const appTables = (await pool.query<{ table_name: string }>("select table_name from information_schema.tables where table_schema='public' and table_type='BASE TABLE' and table_name<>'schema_migration' order by table_name")).rows.map(r => r.table_name);
    const snapshot = async () => { const rows: Record<string, unknown> = {}; for (const t of appTables) rows[t] = (await pool.query(`select row_to_json(t) as r from "${t}" t order by row_to_json(t)::text`)).rows; return rows; };
    const before = await snapshot(); expect((await pool.query('select count(*)::int n from person')).rows[0].n).toBe(7);
-   expect(await migrate(pool)).toEqual(['018_lineage_research.sql']); expect(await migrate(pool)).toEqual([]);
-   expect(await new HealthController(pool).ready()).toEqual({ status: 'ready', migrations: 18 }); expect(await snapshot()).toEqual(before);
+   expect(await migrate(pool)).toEqual(migrationFiles.slice(at)); expect(await migrate(pool)).toEqual([]);
+   expect(await new HealthController(pool).ready()).toEqual({ status: 'ready', migrations: migrationFiles.length }); expect(await snapshot()).toEqual(before);
    const node = (file: string, args: string[] = []) => execFileSync(process.execPath, [join(repo, 'tools/lineage-research', file), ...args], { env: { ...process.env, LINEAGE_TEST_DATABASE_URL: testUrl!, LINEAGE_TEST_CONTAINER: isolatedRunner ? '1' : '0' }, stdio: 'pipe' });
    const data = join(dir, 'synthetic'); node('demo.mjs', [data]); const statePath = join(data, 'state.json');
    const command = ['import', '--state', statePath];node('cli.mjs', command);expect((await pool.query('select count(*)::int n from lineage_entity')).rows[0].n).toBe(0);
