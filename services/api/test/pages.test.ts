@@ -73,6 +73,14 @@ describe.skipIf(!testUrl)('relatives pages', () => {
     expect(card).toMatchObject({ shareable: false, blockedReason: 'في نسب فهد رابط لم يُؤكَّد بعد' });
   });
 
+  it('owner’s report: the furthest ancestor is found up the fathers even where a father lacks the family membership', async () => {
+    const cf = await verified(ctx, 'fahd');
+    const g = (await http().get('/api/groups/mine').set('cookie', cf)).body.find((x: { kind: string }) => x.kind === 'family').id;
+    // Both sons of إبراهيم lose the membership (as linked people did before the fix): the line must not be cut there.
+    await ctx.pool.query('delete from membership where group_id = $1 and person_id = any($2::uuid[])', [g, [ctx.demo.persons.abdullah, ctx.demo.persons.saad]]);
+    expect((await http().get(`/api/groups/${g}`).set('cookie', cf)).body).toMatchObject({ founder: { name: 'إبراهيم' }, generations: 4 });
+  });
+
   it('family page: computed statistics, founder, about text that needs a reason', async () => {
     const cf = await verified(ctx, 'fahd');
     const groups = (await http().get('/api/groups/mine').set('cookie', cf)).body;

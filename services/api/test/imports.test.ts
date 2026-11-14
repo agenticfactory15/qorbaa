@@ -95,6 +95,9 @@ describe.skipIf(!testUrl)('GEDCOM import', () => {
     expect(eng.parents(P().abdullah!).filter(x => eng.male(x))).toEqual([P().founder]);
     const zaid = (await ctx.pool.query(`select person_id from person_record where import_batch_id = $1 and legacy_id = '@I4@'`, [id])).rows[0].person_id;
     expect(eng.parents(P().founder!)).toEqual([zaid]); // the file adds إبراهيم's father زيد
+    // Owner's report: the family page shows the furthest ancestor, زيد, and counts the linked people once.
+    const fam = (await ctx.pool.query(`select id from kin_group where kind = 'family' and name = 'الاصطناعي'`)).rows[0].id;
+    expect((await http().get(`/api/groups/${fam}`).set('cookie', c)).body).toMatchObject({ founder: { name: 'زيد' }, generations: 5 });
     // Undo restores the tree exactly.
     expect((await http().post(`/api/imports/${id}/rollback`).set('cookie', c).send({ confirm: true })).body.state).toBe('rolled_back');
     const e2 = (await kin.engineFor(P().fahd!))!;
