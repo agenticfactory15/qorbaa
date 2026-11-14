@@ -102,6 +102,13 @@ export function TreeScreen({ start = 'me' }: { start?: string }) {
               <button key={k} type="button" role="tab" aria-selected={mode === k} onClick={() => setMode(k)}>{l}</button>)}
           </div>
         )}
+        {/* Owner's report: alone in a small tree he started: offer to find his father in the family's tree. */}
+        {view?.person.alone && view.person.id === view.me && view.person.family && (
+          <div className="card flow">
+            <p className="lead">بدأت شجرتك وحدك. إن كان أبوك مسجّلًا في شجرة عائلة {view.person.family} في قُربى فانضم إليها، ويؤكد أبوك أو أقاربه مكانك.</p>
+            <a className="btn primary" href={`/join?family=${encodeURIComponent(view.person.family)}${view.person.tribe ? `&tribe=${encodeURIComponent(view.person.tribe.name)}` : ''}`}>ابحث عن أبي في شجرة العائلة</a>
+          </div>
+        )}
         {view && <p className="st-key" aria-hidden="true"><span><i className="rg" />مسجّل</span><span><i className="ng" />لم ينضم بعد</span><span><i className="dd" />متوفى</span></p>}
         {view && p && mode !== 'focus' && <h1 className="sr">شجرة العائلة: فرع {p.name}</h1>}
         {view && p && mode !== 'focus' && <BranchView focusId={p.id} mode={mode} showWomen={showWomen} onPick={id => { setMode('focus'); go(id); }} />}

@@ -8,6 +8,7 @@ import { RateLimiter, type Limit } from '../identity/rate-limit';
 import { SessionsService } from '../identity/sessions.service';
 import { hashToken, looksLikeToken, newToken } from '../invites/tokens';
 import { KinshipService } from '../kinship/kinship.service';
+import { refreshComponents } from '../kinship/graph';
 import { addRelation, changeSet, cleanName, createPerson, lineageGroup, personOfAccount } from '../persons/persons';
 
 // Public invitation and «هذا أنا» (FR-006, FR-008, D-071, UX-SPEC §8.2).
@@ -45,7 +46,7 @@ function readName(n: unknown): ClaimName {
   if (ancestors.length && !c.grandfather) throw bad('name_invalid');
   return { given: c.given, father: c.father, grandfather: c.grandfather || undefined, family: c.family || undefined, ancestors: ancestors.length ? ancestors : undefined };
 }
-const nasabOf = (n: ClaimName) => [n.given, n.father, n.grandfather, ...(n.ancestors ?? [])].filter(Boolean).join(' بن ');
+const nasabOf = (n: ClaimName & { gender?: string }) => { const [g, ...up] = [n.given, n.father, n.grandfather, ...(n.ancestors ?? [])].filter(Boolean); return g + (up.length ? (n.gender === 'f' ? ' بنت ' : ' بن ') + up.join(' بن ') : ''); };
 
 @Injectable()
 export class JoinService {
@@ -109,7 +110,7 @@ export class JoinService {
       ?? (await c.query<{ id: string }>(`insert into kin_group (kind, name) values ('tribe', $1) returning id`, [name])).rows[0]!.id;
   }
 
-  private async candidates(scope: { token?: string; family?: string; tribe?: string }, n: ClaimName): Promise<string[]> {
+  private async candidates(scope: { token?: string; family?: string; tribe?: string }, n: ClaimName, any = false): Promise<string[]> {
     let components: string[] = [];
     if (scope.token) {
       const i = await this.publicLink(scope.token);
@@ -129,7 +130,7 @@ export class JoinService {
     if (!components.length) return [];
     const r = await this.pool.query<{ id: string }>(
       `select p.id from person p join person_name pn on pn.person_id = p.id
-        where p.component_id = any($1::uuid[]) and p.account_id is null and p.life_status <> 'deceased' and pn.search_key = $2 limit 200`,
+        where p.component_id = any($1::uuid[]) and (${any ? 'true' : "p.account_id is null and p.life_status <> 'deceased'"}) and pn.search_key = $2 limit 200`,
       [components, normalizeName(n.given)]);
     const typed = [n.father, n.grandfather, ...(n.ancestors ?? [])].filter((x): x is string => !!x);
     const out: string[] = [];
@@ -148,12 +149,27 @@ export class JoinService {
     return out;
   }
 
+  /**
+   * Owner's report: she is not in the tree (the family file listed men only), but her father is. Her father is the person
+   * named by her typed father, grandfather and the names above, registered or not, living or not.
+   */
+  private async parents(scope: { token?: string; family?: string; tribe?: string }, n: ClaimName): Promise<string[]> {
+    if (!n.grandfather) return []; // at least the father and grandfather, to find him
+    const [gf, ...up] = [n.grandfather, ...(n.ancestors ?? [])];
+    return this.candidates(scope, { given: n.father, father: gf!, grandfather: up[0], ancestors: up.length > 1 ? up.slice(1) : undefined, family: n.family }, true);
+  }
+  private scopeOf(body: { token?: unknown; family?: unknown; tribe?: unknown }) {
+    return { token: typeof body?.token === 'string' ? body.token : undefined, family: typeof body?.family === 'string' ? body.family : undefined, tribe: typeof body?.tribe === 'string' ? body.tribe : undefined };
+  }
+
   /** Step 2: «وجدنا مكانًا محتملًا لك» or not. Says only whether his own typed name matches one place. */
-  async match(ip: string, body: { token?: unknown; family?: unknown; tribe?: unknown; name?: unknown }): Promise<{ match: 'one' | 'many' | 'none'; ask?: number | null }> {
+  async match(ip: string, body: { token?: unknown; family?: unknown; tribe?: unknown; name?: unknown }): Promise<{ match: 'one' | 'many' | 'none' | 'parent'; ask?: number | null }> {
     await this.limits.consume(MATCH_LIMIT, ip);
     const n = readName(body?.name);
     const c = await this.candidates({ token: typeof body?.token === 'string' ? body.token : undefined, family: typeof body?.family === 'string' ? body.family : undefined, tribe: typeof body?.tribe === 'string' ? body.tribe : undefined }, n);
-    if (c.length <= 1) return { match: c.length === 1 ? 'one' : 'none' };
+    if (c.length === 1) return { match: 'one' };
+    // Not in the tree himself, but his father is: «هل أنت ابن/ابنة فلان؟» (only the names he typed are echoed back).
+    if (c.length === 0) return { match: (await this.parents(this.scopeOf(body), n)).length === 1 ? 'parent' : 'none' };
     // D-094: several people share the names he typed. Ask for the next name up (3 = grandfather, 4 = the fourth name…),
     // as long as at least two of them have that ancestor recorded; otherwise the names cannot tell them apart.
     const typed = 2 + (n.grandfather ? 1 : 0) + (n.ancestors?.length ?? 0);
@@ -223,6 +239,101 @@ export class JoinService {
     return { status: await this.status(currentAccount!), sessionToken };
   }
 
+  /** Her own small tree: every person in her family component was added by her account, and nobody else has joined it. */
+  private async ownIsland(accountId: string): Promise<{ personId: string; component: string } | null> {
+    const me = await personOfAccount(this.pool, accountId);
+    if (!me) return null;
+    const r = await this.pool.query<{ component_id: string; others: number }>(
+      `select p.component_id, (select count(*)::int from person o where o.component_id = p.component_id and o.id <> p.id
+                and (o.account_id is not null or not exists (select 1 from person_record pr where pr.person_id = o.id and pr.created_by = $1))) as others
+         from person p where p.id = $2`, [accountId, me.personId]);
+    const x = r.rows[0];
+    return x && x.component_id && x.others === 0 ? { personId: me.personId, component: x.component_id } : null;
+  }
+
+  /** For a member alone in a small tree she started: her family and tribe, to look for her father in the family's tree. */
+  async mergeHint(accountId: string): Promise<{ family: string; tribe: string | null } | null> {
+    const island = await this.ownIsland(accountId);
+    if (!island) return null;
+    const g = await lineageGroup(this.pool, island.personId);
+    if (!g) return null;
+    const r = (await this.pool.query<{ name: string; tribe: string | null }>('select g.name, t.name as tribe from kin_group g left join kin_group t on t.id = g.parent_group_id where g.id = $1', [g])).rows[0]!;
+    // Only when the family's tree exists elsewhere in Qurba (same family name, same tribe or none).
+    const other = (await this.pool.query<{ name: string; tribe: string | null }>(
+      `select distinct g.name, t.name as tribe from kin_group g left join kin_group t on t.id = g.parent_group_id join membership m on m.group_id = g.id join person p on p.id = m.person_id
+        where g.kind = 'family' and g.id <> $1 and p.component_id is distinct from $2 and p.account_id is not null`, [g, island.component])).rows;
+    if (!other.some(o => normalizeName(o.name) === normalizeName(r.name) && (!r.tribe || !o.tribe || normalizeName(o.tribe) === normalizeName(r.tribe)))) return null;
+    return { family: r.name, tribe: r.tribe };
+  }
+
+  /**
+   * «أنا ابن/ابنة فلان»: a case on her father. His own «نعم» verifies her, or two of the relatives asked. On verification
+   * she is added under him; if she had started a small tree of her own, her person is moved under him instead.
+   */
+  async claimChild(currentAccount: string | null, ip: string, label: string | null, body: { token?: unknown; family?: unknown; tribe?: unknown; name?: unknown; gender?: unknown }): Promise<{ status: JoinStatus; sessionToken: string | null }> {
+    const n = readName(body?.name);
+    const gender = body?.gender === 'f' ? 'f' : body?.gender === 'm' ? 'm' : null;
+    if (!gender) throw bad('gender_required');
+    await this.limits.check(CLAIM_LIMIT, ip);
+    const ps = await this.parents(this.scopeOf(body), n);
+    if (ps.length !== 1) throw new ConflictException({ error: ps.length ? 'many_matches' : 'no_match' });
+    const parent = ps[0]!;
+    if (currentAccount && (await personOfAccount(this.pool, currentAccount)) && !(await this.ownIsland(currentAccount))) throw new ConflictException({ error: 'already_member' });
+    await this.limits.consume(CLAIM_LIMIT, ip);
+    let sessionToken: string | null = null;
+    await tx(this.pool, async c => {
+      let accountId = currentAccount;
+      if (accountId) {
+        const open = await c.query(`select 1 from verification_case where subject_account_id = $1 and state = 'open'`, [accountId]);
+        if (open.rowCount) throw new ConflictException({ error: 'claim_open' });
+      } else {
+        accountId = (await c.query<{ id: string }>('insert into account default values returning id')).rows[0]!.id;
+        sessionToken = await this.sessions.create(accountId, label, c);
+      }
+      const cs = await c.query<{ id: string }>(
+        `insert into verification_case (subject_account_id, method, target_person_id, required_yes, state, claimed_name, expires_at)
+         values ($1, 'child_of', $2, $3, 'open', $4, now() + make_interval(days => $5)) returning id`,
+        [accountId, parent, REQUIRED_YES, JSON.stringify({ ...n, gender }), CASE_DAYS]);
+      // Her father first when he has joined, then his closest registered relatives.
+      const p = (await c.query<{ account_id: string | null }>('select account_id from person where id = $1', [parent])).rows[0]!;
+      const asked = [...new Set([...(p.account_id && p.account_id !== accountId ? [p.account_id] : []), ...(await this.askers(c, parent, accountId))])].slice(0, ASK_MAX);
+      for (const a of asked) {
+        await c.query('insert into verification_ask (case_id, account_id) values ($1, $2)', [cs.rows[0]!.id, a]);
+        await c.query(`insert into inbox_item (account_id, kind, object_ref, dedupe_key) values ($1, 'verify_claim', $2, $3) on conflict do nothing`, [a, `case:${cs.rows[0]!.id}`, `ask:${cs.rows[0]!.id}`]);
+      }
+      currentAccount = accountId;
+    });
+    track(currentAccount, 'claim_started', { as: 'child' });
+    return { status: await this.status(currentAccount!), sessionToken };
+  }
+
+  /** Verified: add her under her father, or move her own small tree's person under him. */
+  private async attachChild(c: PoolClient, caseId: string, accountId: string, parent: string, claimed: ClaimName & { gender?: 'm' | 'f' }) {
+    const rec = async (personId: string) => (await c.query<{ id: string }>('select id from person_record where person_id = $1 order by created_at limit 1', [personId])).rows[0]!.id;
+    const group = await lineageGroup(c, parent);
+    const family = group ? (await c.query<{ name: string }>('select name from kin_group where id = $1', [group])).rows[0]!.name : claimed.family;
+    const cs = await changeSet(c, null, 'claim.child_verified', { case: caseId, parent });
+    const mine = await personOfAccount(c, accountId);
+    if (mine) {
+      // Her small tree: her links to the fathers she typed are removed, and she is placed under the real father.
+      const old = (await c.query<{ id: string; from_person: string }>(
+        `select r.id, fp.person_id as from_person from relation r join person_record fp on fp.id = r.from_record join person_record tp on tp.id = r.to_record
+          where r.type = 'PARENT_OF' and tp.person_id = $1`, [mine.personId])).rows;
+      for (const r of old) await c.query('delete from relation where id = $1', [r.id]);
+      await addRelation(c, 'PARENT_OF', await rec(parent), await rec(mine.personId), 'confirmed', null, cs);
+      await c.query('delete from membership where person_id = $1 and basis = $2', [mine.personId, 'lineage']);
+      if (group) await c.query(`insert into membership (person_id, group_id, basis) values ($1, $2, 'lineage') on conflict do nothing`, [mine.personId, group]);
+      await c.query(`update role_assignment set ends = now() where account_id = $1 and role = 'family_moderator' and ends is null`, [accountId]); // the copy family she started
+      await refreshComponents(c, [mine.personId, parent, ...old.map(r => r.from_person)]);
+      return mine.personId;
+    }
+    const p = await createPerson(c, { name: { given: claimed.given, family: family ?? undefined }, gender: claimed.gender ?? 'm', life: 'alive', createdBy: accountId, groupId: group });
+    await addRelation(c, 'PARENT_OF', await rec(parent), p.recordId, 'confirmed', null, cs);
+    await c.query('update person set account_id = $1 where id = $2', [accountId, p.personId]);
+    await refreshComponents(c, [p.personId, parent]);
+    return p.personId;
+  }
+
   /** No match: «ابدأ شجرتك الآن». He, his father and grandfather (and more ancestors) become a new tree he can grow. */
   async start(currentAccount: string | null, ip: string, label: string | null, body: { name?: unknown; family?: unknown; tribe?: unknown; gender?: unknown; ancestors?: unknown }): Promise<{ sessionToken: string | null }> {
     const n = readName(body?.name);
@@ -266,7 +377,7 @@ export class JoinService {
   async status(accountId: string): Promise<JoinStatus> {
     const hasPerson = !!(await personOfAccount(this.pool, accountId));
     const r = await this.pool.query<{ id: string; state: string; claimed_name: ClaimName | null; expires_at: Date | null; attempt: number }>(
-      `select id, state, claimed_name, expires_at, attempt from verification_case where subject_account_id = $1 and method = 'public_match' order by opened_at desc limit 1`, [accountId]);
+      `select id, state, claimed_name, expires_at, attempt from verification_case where subject_account_id = $1 and method in ('public_match', 'child_of') order by opened_at desc limit 1`, [accountId]);
     const v = r.rows[0];
     if (!v) return { state: 'none', name: null, yes: 0, required: REQUIRED_YES, asked: false, canRetry: false, hasPerson };
     let state = v.state as JoinStatus['state'];
@@ -281,12 +392,13 @@ export class JoinService {
 
   /** Requests waiting for this member's answer. Shows what the claimant typed, never other data about him. */
   async pending(accountId: string) {
-    const r = await this.pool.query<{ id: string; claimed_name: ClaimName; target: string }>(
-      `select c.id, c.claimed_name, c.target_person_id as target from verification_case c join verification_ask a on a.case_id = c.id
+    const r = await this.pool.query<{ id: string; claimed_name: ClaimName & { gender?: string }; target: string; method: string }>(
+      `select c.id, c.claimed_name, c.target_person_id as target, c.method from verification_case c join verification_ask a on a.case_id = c.id
         where a.account_id = $1 and c.state = 'open' and c.expires_at > now()
           and not exists (select 1 from verification_vote v where v.case_id = c.id and v.voter_account_id = $1)
         order by c.opened_at`, [accountId]);
-    return r.rows.map(x => ({ id: x.id, nasab: nasabOf(x.claimed_name), father: x.claimed_name.father, given: x.claimed_name.given }));
+    return r.rows.map(x => ({ id: x.id, nasab: nasabOf(x.claimed_name), father: x.claimed_name.father, given: x.claimed_name.given,
+      ...(x.method === 'child_of' ? { asChild: true, gender: x.claimed_name.gender === 'f' ? 'f' : 'm' } : {}) }));
   }
 
   async vote(accountId: string, caseId: string, answer: unknown): Promise<{ state: string }> {
@@ -295,8 +407,8 @@ export class JoinService {
     return tx(this.pool, async c => {
       const asked = await c.query('select 1 from verification_ask where case_id = $1 and account_id = $2', [caseId, accountId]);
       if (!asked.rowCount) throw new ForbiddenException({ error: 'not_asked' });
-      const v = (await c.query<{ state: string; subject_account_id: string; target_person_id: string; expires_at: Date }>(
-        'select state, subject_account_id, target_person_id, expires_at from verification_case where id = $1 for update', [caseId])).rows[0]!;
+      const v = (await c.query<{ state: string; subject_account_id: string; target_person_id: string; expires_at: Date; method: string; claimed_name: ClaimName & { gender?: 'm' | 'f' } }>(
+        'select state, subject_account_id, target_person_id, expires_at, method, claimed_name from verification_case where id = $1 for update', [caseId])).rows[0]!;
       if (v.state !== 'open' || v.expires_at.getTime() < Date.now()) return { state: v.state === 'open' ? 'expired' : v.state };
       await c.query(`insert into verification_vote (case_id, voter_account_id, answer) values ($1, $2, $3)
                      on conflict (case_id, voter_account_id) do update set answer = excluded.answer, at = now()`, [caseId, accountId, answer]);
@@ -305,6 +417,16 @@ export class JoinService {
         return { state: 'paused' };
       }
       const yes = (await c.query<{ n: number }>(`select count(*)::int as n from verification_vote where case_id = $1 and answer = 'yes'`, [caseId])).rows[0]!.n;
+      if (v.method === 'child_of') {
+        // Her father's own «نعم» is enough; otherwise two of the relatives asked.
+        const father = (await c.query<{ account_id: string | null }>('select account_id from person where id = $1', [v.target_person_id])).rows[0]!.account_id;
+        if (yes < REQUIRED_YES && !(answer === 'yes' && father === accountId)) return { state: 'open' };
+        const person = await this.attachChild(c, caseId, v.subject_account_id, v.target_person_id, v.claimed_name);
+        await c.query(`update verification_case set state = 'verified', closed_at = now() where id = $1`, [caseId]);
+        await c.query(`insert into inbox_item (account_id, kind, object_ref, dedupe_key) values ($1, 'claim_verified', $2, $3) on conflict do nothing`, [v.subject_account_id, `case:${caseId}`, `verified:${caseId}`]);
+        track(v.subject_account_id, 'member_joined', { via: 'child_claim' });
+        return { state: 'verified', person } as { state: string };
+      }
       if (yes < REQUIRED_YES) return { state: 'open' };
       const t = await c.query<{ account_id: string | null }>('select account_id from person where id = $1 for update', [v.target_person_id]);
       if (t.rows[0]!.account_id) { await c.query(`update verification_case set state = 'paused', paused_reason = 'record_has_account' where id = $1`, [caseId]); return { state: 'paused' }; }

@@ -23,6 +23,14 @@ export class JoinController {
     return r.status;
   }
 
+  @Post('join/claim-child') @HttpCode(200)
+  async claimChild(@Req() req: Request, @Body() b: Record<string, unknown>, @Res({ passthrough: true }) res: Response) {
+    const s = await this.sessions.current(req);
+    const r = await this.join.claimChild(s?.accountId ?? null, ip(req), deviceLabel(req), b ?? {});
+    if (r.sessionToken) setSessionCookie(res, r.sessionToken);
+    return r.status;
+  }
+
   @Post('join/start') @HttpCode(200)
   async start(@Req() req: Request, @Body() b: Record<string, unknown>, @Res({ passthrough: true }) res: Response) {
     const s = await this.sessions.current(req);
@@ -31,6 +39,7 @@ export class JoinController {
     return { ok: true };
   }
 
+  @Get('join/merge-hint') async mergeHint(@Req() req: Request) { return this.join.mergeHint((await this.sessions.require(req)).accountId); }
   @Get('join/status') async status(@Req() req: Request) { return this.join.status((await this.sessions.require(req)).accountId); }
   @Get('claims/pending') async pending(@Req() req: Request) { return this.join.pending((await this.sessions.require(req)).accountId); }
   @Post('claims/:id/vote') @HttpCode(200) async vote(@Req() req: Request, @Param('id') id: string, @Body() b: { answer?: unknown }) {

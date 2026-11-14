@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'rea
 import { toArabicDigits } from '@qurba/calendar';
 import { ChooseSignIn, Shell } from '../auth/AuthScreens';
 import { ApiError } from '../auth/api';
-import { claim, getTribes, joinErrorText, joinStatus, linkInfo, match, startTree, type ClaimName, type JoinStatus } from './api';
+import { claim, claimChild, getTribes, joinErrorText, joinStatus, linkInfo, match, startTree, type ClaimName, type JoinStatus } from './api';
 
 // Public journey (UX-SPEC §8.2, FR-006, FR-008): a friend or visitor without a personal link. Names in separate fields
 // (D-061). A possible place → his relatives are asked; he sees only «أكّد ١ من ٢», never who. No place → his own tree.
@@ -11,7 +11,7 @@ import { claim, getTribes, joinErrorText, joinStatus, linkInfo, match, startTree
 const ORD = ['الرابع', 'الخامس', 'السادس', 'السابع', 'الثامن', 'التاسع', 'العاشر', 'الحادي عشر'];
 const partLabel = (i: number) => `الاسم ${ORD[i] ?? toArabicDigits(i + 4)}${i === 0 ? ' (والد جدك)' : i === 1 ? ' (جد جدك)' : ''}`;
 
-type Step = 'family' | 'name' | 'found' | 'many' | 'none' | 'status' | 'started';
+type Step = 'family' | 'name' | 'found' | 'child' | 'many' | 'none' | 'status' | 'started';
 const codeOf = (e: unknown) => (e instanceof ApiError ? e.code : 'unknown');
 
 function Title({ children }: { children: ReactNode }) {
@@ -74,8 +74,8 @@ export function JoinFlow({ token, preset }: { token?: string; preset?: { family?
   const full: ClaimName = { ...name, family: family || undefined, ...(name.grandfather && filled.length ? { ancestors: filled } : {}) };
   const [ask, setAsk] = useState<string | null>(null);
   /** D-094: several people share these names → ask for the next one (the grandfather, then the 4th, 5th…). */
-  const onMatch = (r: { match: 'one' | 'many' | 'none'; ask?: number | null }) => {
-    if (r.match !== 'many') { setAsk(null); setStep(r.match === 'one' ? 'found' : 'none'); return; }
+  const onMatch = (r: { match: 'one' | 'many' | 'none' | 'parent'; ask?: number | null }) => {
+    if (r.match !== 'many') { setAsk(null); setStep(r.match === 'one' ? 'found' : r.match === 'parent' ? 'child' : 'none'); return; }
     if (!r.ask) { setAsk(null); setStep('many'); return; }
     if (r.ask === 3) { setAsk('يوجد في العائلة أكثر من شخص بهذا الاسم واسم الأب. اكتب اسم جدك.'); return; }
     const i = r.ask - 4;
@@ -133,6 +133,19 @@ export function JoinFlow({ token, preset }: { token?: string; preset?: { family?
           {err}
           <button type="button" className="btn primary" disabled={busy} onClick={() => void run(() => claim(scope, full), s => { setStatus(s); setStep('status'); })}>{busy ? 'لحظة…' : 'اطلب التحقق'}</button>
           <button type="button" className="btn quiet" onClick={() => setStep('none')}>ليس أنا، ابدأ شجرتي</button>
+        </section>
+      )}
+
+      {step === 'child' && (
+        <section className="flow">
+          {/* Owner's report: she is not in the tree, but her father is. Only the names she typed are shown back. */}
+          <Title>وجدنا أباك في الشجرة</Title>
+          <p className="lead"><b>{[name.father, name.grandfather, ...(full.ancestors ?? [])].filter(Boolean).join(' بن ')}</b>{family ? ` من عائلة ${family}` : ''}. هل أنت من أبنائه؟</p>
+          <p className="hint">نسأل أباك إن كان في قُربى، أو اثنين من أقاربه. إذا أكّد أبوك، أو اثنان منهم، أُضفت تحته في الشجرة.</p>
+          {err}
+          <button type="button" className="btn primary" disabled={busy} onClick={() => void run(() => claimChild(scope, full, 'f'), s => { setStatus(s); setStep('status'); })}>نعم، أنا ابنته</button>
+          <button type="button" className="btn primary" disabled={busy} onClick={() => void run(() => claimChild(scope, full, 'm'), s => { setStatus(s); setStep('status'); })}>نعم، أنا ابنه</button>
+          <button type="button" className="btn quiet" onClick={() => setStep('none')}>ليس أبي، ابدأ شجرتي</button>
         </section>
       )}
 
