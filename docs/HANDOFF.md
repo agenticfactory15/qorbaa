@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Updated | 2026-11-15: Qurba Games R1 approved (D-113 to D-117) and built on branch `feat/games-r1` |
+| Updated | 2026-11-15: Qurba Games R1 approved (D-113 to D-117), merged (PR #49, `c777ae0`) and deployed (deploy run 43644733285, success) |
 | Owner | The product owner (Arabic speaker). **Reply to him in Arabic** unless he writes in English. He is not a programmer: explain choices in plain words, ask one question at a time, never ask for passwords. |
 | Division of work | D-090: the owner does the server, infrastructure and secrets; Claude does the application, tests and `docs/operations/DEPLOYMENT-REQUIREMENTS.md`. No server changes without coordination; no merge or public release before the owner's final approval. |
 | Rules | `AGENTS.md` (binding), `CLAUDE.md`. Decisions: `docs/product/DECISIONS.md` (highest authority). Scope: `docs/product/MVP-V3-SCOPE.md` + `SPEC.md` §11. |
@@ -55,7 +55,7 @@ All MVP v3 features in `MVP-V3-SCOPE.md` now have a working first version (§1).
    - Distant kinship titles stay «قريبك من الدرجة n» (FR-017 deferred).
 4. Before real data: legal review of the unregistered-persons policy (D-050), backup and restore drill (`docs/operations/`), penetration test.
 
-## 2b. Qurba Games R1 (built 2026-11-15)
+## 2b. Qurba Games R1 (built, merged and deployed 2026-11-15)
 
 - Approved by the owner with a full exception to D-026/D-038 inside the games (D-113 to D-117); spec `docs/ux/GAMES-R1.md` §0, prototype `prototype/games-r1/` (artifact «ألعاب قُربى»).
 - API `services/api/src/games` (scoring in `scoring.ts`, pure and tested), migration `022_games.sql`, inbox kinds `game_challenge`, `game_challenge_done`, `game_congrats`, push category `games`. Web `apps/web/src/games` (engines ported from the prototype, seeded so a challenge replays the same round), `styles/games.css` (gm- classes, tokens only). Routes `/games…` and the public guest round `/g/<token>`.
