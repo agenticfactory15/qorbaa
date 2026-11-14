@@ -1,0 +1,247 @@
+{
+  "engine_version": "1.0.0",
+  "visibility": "internal",
+  "synthetic": false,
+  "files": [
+    {
+      "name": "reference_source.jsonl",
+      "rows": 3,
+      "sha256": "ee41a620e3a0e17adcd56882aee00aa4e76020e9637c4500119a6702efa73114"
+    },
+    {
+      "name": "reference_source.csv",
+      "rows": 3,
+      "sha256": "315e684fe9bf43443a29e3406f3d8914be7deed48f4e1efb4e237b6407c186ba"
+    },
+    {
+      "name": "lineage_ingest_run.jsonl",
+      "rows": 106,
+      "sha256": "5c371c16de25c8c4397367bf044f6c7026f7f78a001bb588ea555790ed57a069"
+    },
+    {
+      "name": "lineage_ingest_run.csv",
+      "rows": 106,
+      "sha256": "356b8bb3e4c6b1501f3aa54d8b4961f2ee085b88507fcc7b3ff34709cac2a65a"
+    },
+    {
+      "name": "reference_source_unit.jsonl",
+      "rows": 113,
+      "sha256": "34e285cb8380714d799d797d4fbe08bd475ed3ce79241fc15427214035e2c024"
+    },
+    {
+      "name": "reference_source_unit.csv",
+      "rows": 113,
+      "sha256": "e41f65e93a8b1d486156b46a21f4c061bd7add94001018c57e8f6b8e71f15090"
+    },
+    {
+      "name": "lineage_entity.jsonl",
+      "rows": 135,
+      "sha256": "aca477cb2c214b4367a43379d844813305d61077e6c11504d8d0458ec0a556c5"
+    },
+    {
+      "name": "lineage_entity.csv",
+      "rows": 135,
+      "sha256": "bed2e9a8e26dbf4c6864b82d9b654b562a9c569c27a47d4b44e5e212c00cb4ac"
+    },
+    {
+      "name": "lineage_name.jsonl",
+      "rows": 2,
+      "sha256": "1de70a9df5923e74a524510c5cc6e62e5d7bbc24a70c337b2c7943ac5275c302"
+    },
+    {
+      "name": "lineage_name.csv",
+      "rows": 2,
+      "sha256": "8fa48c2704b173133496f2a6b0a846c1b1d09c168710004ad3e44ee7725e097d"
+    },
+    {
+      "name": "lineage_assertion.jsonl",
+      "rows": 278,
+      "sha256": "d048d43c4294556b291625a23bc833ff0e0b99f47495899502e427c8a6b14ece"
+    },
+    {
+      "name": "lineage_assertion.csv",
+      "rows": 278,
+      "sha256": "b6d5aaf6628c4c36dbebb6c63bf0cb934d99814396098fded937e93352457712"
+    },
+    {
+      "name": "lineage_evidence.jsonl",
+      "rows": 279,
+      "sha256": "6b0a4cc7cb14f19623b3e503ac6eb652b34aa948072b3dd52a7993785a7caebf"
+    },
+    {
+      "name": "lineage_evidence.csv",
+      "rows": 279,
+      "sha256": "0b61c127b98433a79adebdcb6a0517658351f587af80f78e4f1d2dbfb5a504de"
+    },
+    {
+      "name": "lineage_place.jsonl",
+      "rows": 72,
+      "sha256": "9b994210e6523ad8c25d98460d1c3f7cb9f8bad64d7b607841cb57ec195b5c4b"
+    },
+    {
+      "name": "lineage_place.csv",
+      "rows": 72,
+      "sha256": "2d9409af7766e4d21e13bf7ae5054001b2023894b682596d290300d69404ab55"
+    },
+    {
+      "name": "lineage_entity_place.jsonl",
+      "rows": 106,
+      "sha256": "3ed684e85f50090bf8ef67f68a59b731810b47374d63e01f6c532fd41b9199f7"
+    },
+    {
+      "name": "lineage_entity_place.csv",
+      "rows": 106,
+      "sha256": "307ca3668e4cd32d2b0e1ba2f34884fe453e19cd4e12fd20148c6c005e290d70"
+    },
+    {
+      "name": "lineage_entity_match_candidate.jsonl",
+      "rows": 19,
+      "sha256": "9963fa74df5e7d0ed0854a49d5989e83d412eccba261871bfe644a048135aa33"
+    },
+    {
+      "name": "lineage_entity_match_candidate.csv",
+      "rows": 19,
+      "sha256": "04fc9b810b8ea821dc36be61d2a0a30500d7e4a1bfc28256f3de5e4449e9f869"
+    },
+    {
+      "name": "lineage_assertion_conflict.jsonl",
+      "rows": 16,
+      "sha256": "fc0e4d1101fc819c71dde91af1be1cd642522e2505402dbd9c06a4f1da0b865c"
+    },
+    {
+      "name": "lineage_assertion_conflict.csv",
+      "rows": 16,
+      "sha256": "0f53abd02770dbeae16b0ab3919243fd31c8273f103149df485e7f96bbfac880"
+    },
+    {
+      "name": "lineage_profile_revision.jsonl",
+      "rows": 106,
+      "sha256": "f0d30a8e724fd50a56f49d3dc61be082d84d2d997c9ada51a23ba0f12ad8463f"
+    },
+    {
+      "name": "lineage_profile_revision.csv",
+      "rows": 106,
+      "sha256": "d1436b77b77f1eb8dca26cd85c5fe8e2168b5db3adbce962654a7a610c98287d"
+    },
+    {
+      "name": "lineage_profile_paragraph.jsonl",
+      "rows": 106,
+      "sha256": "bad13a30130f75f31559162b655e29e741d515c7bebd29a0ab3c8fc2ad8cfe8e"
+    },
+    {
+      "name": "lineage_profile_paragraph.csv",
+      "rows": 106,
+      "sha256": "23e016f2bd068ddcd9254964540d745fd53cc451f1513d0ffd9afa7834b62d29"
+    },
+    {
+      "name": "lineage_profile_citation.jsonl",
+      "rows": 106,
+      "sha256": "c04d786b34db18578214d5120aa6bf839c655d592564a0c8a752c7b8f6b14878"
+    },
+    {
+      "name": "lineage_profile_citation.csv",
+      "rows": 106,
+      "sha256": "263b4d1e932e39a948eeab55ac0c196ef7a8f5207e0afbd24f09d2e37b5b1f78"
+    }
+  ],
+  "coverage": {
+    "version": "1.0.0",
+    "tribes": [
+      {
+        "tribe": "بني تميم",
+        "sa_families": 0,
+        "approved_sa_families": 0,
+        "transcribed_family_records": 0,
+        "branches": 0,
+        "unknown": 0,
+        "disputes": 0,
+        "duplicate_candidates": 0
+      },
+      {
+        "tribe": "بني خالد",
+        "sa_families": 102,
+        "approved_sa_families": 0,
+        "transcribed_family_records": 102,
+        "branches": 27,
+        "unknown": 28,
+        "disputes": 5,
+        "duplicate_candidates": 19
+      },
+      {
+        "tribe": "عتيبة",
+        "sa_families": 0,
+        "approved_sa_families": 0,
+        "transcribed_family_records": 0,
+        "branches": 0,
+        "unknown": 0,
+        "disputes": 0,
+        "duplicate_candidates": 0
+      },
+      {
+        "tribe": "شمر",
+        "sa_families": 0,
+        "approved_sa_families": 0,
+        "transcribed_family_records": 0,
+        "branches": 0,
+        "unknown": 0,
+        "disputes": 0,
+        "duplicate_candidates": 0
+      }
+    ],
+    "sources": [
+      {
+        "source_id": "S01",
+        "rights": "unknown",
+        "status": "partial",
+        "enumeration_complete": false,
+        "total_scope_units": null,
+        "enumerated_units": 87,
+        "distinct_digital_page_labels": 76,
+        "pages_by_edition": {
+          "نسخة الجامع؛ بيانات الطبعة لم تثبت": 76
+        },
+        "pending": 0,
+        "processed": 81,
+        "blocked": 0,
+        "manual_review": 6,
+        "missed_locators": 0
+      },
+      {
+        "source_id": "S04",
+        "rights": "unknown",
+        "status": "partial",
+        "enumeration_complete": false,
+        "total_scope_units": null,
+        "enumerated_units": 25,
+        "distinct_digital_page_labels": 19,
+        "pages_by_edition": {
+          "الأولى 1431هـ / 2010م؛ بحسب بيانات قارئ المصنف": 19
+        },
+        "pending": 0,
+        "processed": 24,
+        "blocked": 0,
+        "manual_review": 1,
+        "missed_locators": 0
+      },
+      {
+        "source_id": "U01",
+        "rights": "unknown",
+        "status": "partial",
+        "enumeration_complete": false,
+        "total_scope_units": null,
+        "enumerated_units": 1,
+        "distinct_digital_page_labels": 1,
+        "pages_by_edition": {
+          "محادثة 2026-11-13": 1
+        },
+        "pending": 0,
+        "processed": 1,
+        "blocked": 0,
+        "manual_review": 0,
+        "missed_locators": 0
+      }
+    ],
+    "errors": [],
+    "note": "Counts describe extracted records, not exhaustive tribe populations. Name candidates remain distinct; cross-source counts may include unresolved duplicates."
+  }
+}

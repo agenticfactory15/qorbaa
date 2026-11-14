@@ -1,0 +1,240 @@
+{
+  "format": 1,
+  "mode": "internal-only",
+  "production_executed": false,
+  "public_catalog_ready": false,
+  "publication_authorized": false,
+  "code_commit": "2efecf65b4412595d3125aee17c1261c1d6c232a",
+  "runtime_files": [
+    {
+      "name": "engine.mjs",
+      "sha256": "28e07915caf190736133871a5bcecf653219aeba59d58ee90fbc630795b85888"
+    },
+    {
+      "name": "database.mjs",
+      "sha256": "0e5f1da8be9791414584414415621db3a3c9bb8d5b744ebd08b438b161899062"
+    },
+    {
+      "name": "cli.mjs",
+      "sha256": "138b773af826d4cfc9cb313912cf8a93ac75d9c5ac9f3ffbbeee512ef41e7069"
+    },
+    {
+      "name": "release.mjs",
+      "sha256": "3237f4945fa2df8a1836e22fe01f302d3941e3f37bd2bf371c0347f87c99ea92"
+    }
+  ],
+  "migrations": [
+    {
+      "name": "001_identity_and_tree.sql",
+      "sha256": "e5d354e7a5b70d974d7e8b1aa821ac6597aa65af4dace37ba2e11820a28bd361"
+    },
+    {
+      "name": "002_sign_in.sql",
+      "sha256": "035231ab2fb8863298c5ce0a6b23bcbcdad4c69eeabe1d88edb5fbb9667a491b"
+    },
+    {
+      "name": "003_profile.sql",
+      "sha256": "346ad458b1f1239c5edf06b7bacc2aee0de25b0525cbdd188d12a024532cd38c"
+    },
+    {
+      "name": "004_kinship.sql",
+      "sha256": "d14d972600c190cfd58da5def92a97007b288febfea31021d57d35cb11b02ec0"
+    },
+    {
+      "name": "005_imports.sql",
+      "sha256": "9efe916c870439578e503927778bdfe99beac1e15e1d2d1a0c0cef4d3536c261"
+    },
+    {
+      "name": "006_privacy.sql",
+      "sha256": "f9b33fc52a66ac4b95c44daf908066f405be6dc22e59ad7042152b60b1562bee"
+    },
+    {
+      "name": "007_recovery.sql",
+      "sha256": "d8886b421186c512f76ff0eb05c7336639cd5f86dffb86776b256abd2f8d1323"
+    },
+    {
+      "name": "008_join.sql",
+      "sha256": "c068c72867cc5305476e1b4a24830fc22f9ac85e5437813151df746823b073fa"
+    },
+    {
+      "name": "009_feed.sql",
+      "sha256": "62413ccd3b76d2b0720a5b627f3c5e67ab7bfb7bf476d59c8516072b6978efa6"
+    },
+    {
+      "name": "010_relatives_pages.sql",
+      "sha256": "d4f5a33bea0aba1d22431249e00a6a8dbdb2d2ae5c48a9209a9644e619f77f8e"
+    },
+    {
+      "name": "011_roles_fund.sql",
+      "sha256": "f8046698f9b043c5db01a68f01153c1c7d9a61005ba34934adb8ac660d05f4d5"
+    },
+    {
+      "name": "012_moderation.sql",
+      "sha256": "14c0a78c656f33c79b2c3f882c74cbed7334d820083307228804c364435e7c1c"
+    },
+    {
+      "name": "013_push.sql",
+      "sha256": "6bfddbb0325af3399f3d66caae31a5fa96dceeb667284dcf43635070beb4c65a"
+    },
+    {
+      "name": "014_photo.sql",
+      "sha256": "875145827d9fe95401f696604e5f5b4f5962e211131e655bd34aa69e1a9a2c7c"
+    },
+    {
+      "name": "015_founding_import.sql",
+      "sha256": "29823ca85b5c34ae8312df58bc53edf87824fcd96bd3b6557f9a49f5929f06aa"
+    },
+    {
+      "name": "016_account_reports.sql",
+      "sha256": "fa96a1a629a10c8f176d85313125f1b6eae603ccd9124f3fa8947f61bdaf33d9"
+    },
+    {
+      "name": "017_family_fund_and_presence.sql",
+      "sha256": "f1a00dd44ff4b279457208d82e4f71a6c9eda61903ecc88bc20c3e81d9fa9d3f"
+    },
+    {
+      "name": "018_lineage_research.sql",
+      "sha256": "131de27e9a37932e1623ec763d55598d93407ee43934a6aeeeda8a8a2e722108"
+    }
+  ],
+  "dataset_kind": "historical-research",
+  "counts": {
+    "reference_source": 3,
+    "lineage_ingest_run": 106,
+    "reference_source_unit": 113,
+    "lineage_entity": 135,
+    "lineage_name": 2,
+    "lineage_assertion": 278,
+    "lineage_evidence": 279,
+    "lineage_place": 72,
+    "lineage_entity_place": 106,
+    "lineage_entity_match_candidate": 19,
+    "lineage_assertion_conflict": 16,
+    "lineage_profile_revision": 106,
+    "lineage_profile_paragraph": 106,
+    "lineage_profile_citation": 106
+  },
+  "approved_assertions": 0,
+  "files": [
+    {
+      "name": "state.json",
+      "sha256": "c582f0ce97e1a4e8f6dcb8a3a9bd7833d24b717db49bca5b88947ddd11a32cd3"
+    },
+    {
+      "name": "export/manifest.json",
+      "sha256": "a5b3aff1ebf8851298d64311702d9b667d59eb74e7ed6f3a6aa2eafa403fab51"
+    },
+    {
+      "name": "export/reference_source.csv",
+      "sha256": "315e684fe9bf43443a29e3406f3d8914be7deed48f4e1efb4e237b6407c186ba"
+    },
+    {
+      "name": "export/reference_source.jsonl",
+      "sha256": "ee41a620e3a0e17adcd56882aee00aa4e76020e9637c4500119a6702efa73114"
+    },
+    {
+      "name": "export/lineage_ingest_run.csv",
+      "sha256": "356b8bb3e4c6b1501f3aa54d8b4961f2ee085b88507fcc7b3ff34709cac2a65a"
+    },
+    {
+      "name": "export/lineage_ingest_run.jsonl",
+      "sha256": "5c371c16de25c8c4397367bf044f6c7026f7f78a001bb588ea555790ed57a069"
+    },
+    {
+      "name": "export/reference_source_unit.csv",
+      "sha256": "e41f65e93a8b1d486156b46a21f4c061bd7add94001018c57e8f6b8e71f15090"
+    },
+    {
+      "name": "export/reference_source_unit.jsonl",
+      "sha256": "34e285cb8380714d799d797d4fbe08bd475ed3ce79241fc15427214035e2c024"
+    },
+    {
+      "name": "export/lineage_entity.csv",
+      "sha256": "bed2e9a8e26dbf4c6864b82d9b654b562a9c569c27a47d4b44e5e212c00cb4ac"
+    },
+    {
+      "name": "export/lineage_entity.jsonl",
+      "sha256": "aca477cb2c214b4367a43379d844813305d61077e6c11504d8d0458ec0a556c5"
+    },
+    {
+      "name": "export/lineage_name.csv",
+      "sha256": "8fa48c2704b173133496f2a6b0a846c1b1d09c168710004ad3e44ee7725e097d"
+    },
+    {
+      "name": "export/lineage_name.jsonl",
+      "sha256": "1de70a9df5923e74a524510c5cc6e62e5d7bbc24a70c337b2c7943ac5275c302"
+    },
+    {
+      "name": "export/lineage_assertion.csv",
+      "sha256": "b6d5aaf6628c4c36dbebb6c63bf0cb934d99814396098fded937e93352457712"
+    },
+    {
+      "name": "export/lineage_assertion.jsonl",
+      "sha256": "d048d43c4294556b291625a23bc833ff0e0b99f47495899502e427c8a6b14ece"
+    },
+    {
+      "name": "export/lineage_evidence.csv",
+      "sha256": "0b61c127b98433a79adebdcb6a0517658351f587af80f78e4f1d2dbfb5a504de"
+    },
+    {
+      "name": "export/lineage_evidence.jsonl",
+      "sha256": "6b0a4cc7cb14f19623b3e503ac6eb652b34aa948072b3dd52a7993785a7caebf"
+    },
+    {
+      "name": "export/lineage_place.csv",
+      "sha256": "2d9409af7766e4d21e13bf7ae5054001b2023894b682596d290300d69404ab55"
+    },
+    {
+      "name": "export/lineage_place.jsonl",
+      "sha256": "9b994210e6523ad8c25d98460d1c3f7cb9f8bad64d7b607841cb57ec195b5c4b"
+    },
+    {
+      "name": "export/lineage_entity_place.csv",
+      "sha256": "307ca3668e4cd32d2b0e1ba2f34884fe453e19cd4e12fd20148c6c005e290d70"
+    },
+    {
+      "name": "export/lineage_entity_place.jsonl",
+      "sha256": "3ed684e85f50090bf8ef67f68a59b731810b47374d63e01f6c532fd41b9199f7"
+    },
+    {
+      "name": "export/lineage_entity_match_candidate.csv",
+      "sha256": "04fc9b810b8ea821dc36be61d2a0a30500d7e4a1bfc28256f3de5e4449e9f869"
+    },
+    {
+      "name": "export/lineage_entity_match_candidate.jsonl",
+      "sha256": "9963fa74df5e7d0ed0854a49d5989e83d412eccba261871bfe644a048135aa33"
+    },
+    {
+      "name": "export/lineage_assertion_conflict.csv",
+      "sha256": "0f53abd02770dbeae16b0ab3919243fd31c8273f103149df485e7f96bbfac880"
+    },
+    {
+      "name": "export/lineage_assertion_conflict.jsonl",
+      "sha256": "fc0e4d1101fc819c71dde91af1be1cd642522e2505402dbd9c06a4f1da0b865c"
+    },
+    {
+      "name": "export/lineage_profile_revision.csv",
+      "sha256": "d1436b77b77f1eb8dca26cd85c5fe8e2168b5db3adbce962654a7a610c98287d"
+    },
+    {
+      "name": "export/lineage_profile_revision.jsonl",
+      "sha256": "f0d30a8e724fd50a56f49d3dc61be082d84d2d997c9ada51a23ba0f12ad8463f"
+    },
+    {
+      "name": "export/lineage_profile_paragraph.csv",
+      "sha256": "23e016f2bd068ddcd9254964540d745fd53cc451f1513d0ffd9afa7834b62d29"
+    },
+    {
+      "name": "export/lineage_profile_paragraph.jsonl",
+      "sha256": "bad13a30130f75f31559162b655e29e741d515c7bebd29a0ab3c8fc2ad8cfe8e"
+    },
+    {
+      "name": "export/lineage_profile_citation.csv",
+      "sha256": "263b4d1e932e39a948eeab55ac0c196ef7a8f5207e0afbd24f09d2e37b5b1f78"
+    },
+    {
+      "name": "export/lineage_profile_citation.jsonl",
+      "sha256": "c04d786b34db18578214d5120aa6bf839c655d592564a0c8a752c7b8f6b14878"
+    }
+  ]
+}
