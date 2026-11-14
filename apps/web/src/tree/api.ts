@@ -44,8 +44,8 @@ async function post<T>(path: string, body?: unknown): Promise<T> {
   if (!r.ok) throw new ApiError(r.status, json?.error ?? `http_${r.status}`);
   return json as T;
 }
-export const addRelative = (nodeId: string, relation: RelationKind, name: { given: string; family?: string }, alive: boolean | null) =>
-  post<{ personId: string; name: string; alive: boolean | null }>(`persons/${nodeId}/relatives`, { relation, name, alive });
+export const addRelative = (nodeId: string, relation: RelationKind, name: { given: string; family?: string }, alive: boolean | null, otherParent: string | null = null) =>
+  post<{ personId: string; name: string; alive: boolean | null }>(`persons/${nodeId}/relatives`, { relation, name, alive, ...(otherParent ? { otherParent } : {}) });
 // D-104: a relative's facts.
 export interface YearV { calendar: 'hijri_umq' | 'greg'; year: number }
 export interface Facts { life: 'alive' | 'deceased' | 'unknown'; birth: YearV | null; death: YearV | null; can: 'all' | 'death' | 'own' | 'none' }
@@ -76,6 +76,7 @@ export function relativesErrorText(code: string): string {
     case 'father_exists': return 'له أب في الشجرة. لتصحيح النسب اطلب تصحيحًا من المشرف.';
     case 'mother_exists': return 'لها أم في الشجرة. لتصحيح النسب اطلب تصحيحًا من المشرف.';
     case 'parent_missing': return 'أضف أباه أولًا، ثم إخوته.';
+    case 'other_parent_invalid': return 'اختر الأم أو الأب من الأزواج المسجّلين.';
     case 'not_fathers_wife': return 'اختر أمه من زوجات أبيه المسجّلات.';
     case 'gender_differs': return 'المكرر والشخص الحقيقي يختلفان ذكرًا وأنثى.';
     case 'registered': return 'هذا الشخص انضم إلى قُربى، فلا يُدمج في غيره.';
