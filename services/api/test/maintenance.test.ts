@@ -34,7 +34,7 @@ describe.skipIf(!testUrl)('maintenance', () => {
     await other.query('select pg_advisory_unlock(72648)');
     other.release();
 
-    expect(await m.run()).toEqual({ helpNarratives: 1, importStaging: 2, sessions: 2, signInRows: 0, rateEvents: 1 });
+    expect(await m.run()).toEqual({ helpNarratives: 1, importStaging: 2, sessions: 2, signInRows: 0, rateEvents: 1, memberships: 0 });
     const texts = (await q('select id, text_ct is null as gone, state from help_request')).rows;
     expect(texts.find(r => r.id === old)).toMatchObject({ gone: true, state: 'closed' }); // the request and its state stay
     expect(texts.filter(r => r.id === soon || r.id === open).every(r => !r.gone)).toBe(true);
@@ -43,6 +43,6 @@ describe.skipIf(!testUrl)('maintenance', () => {
     expect((await q(`select token_hash from session where account_id = $1 order by token_hash`, [acc])).rows.map(r => r.token_hash)).toEqual(['live', 'recent']);
     expect((await q(`select count(*)::int as n from audit_log where action = 'maintenance.purge'`)).rows[0].n).toBe(1);
     // A second pass finds nothing.
-    expect(await m.run()).toEqual({ helpNarratives: 0, importStaging: 0, sessions: 0, signInRows: 0, rateEvents: 0 });
+    expect(await m.run()).toEqual({ helpNarratives: 0, importStaging: 0, sessions: 0, signInRows: 0, rateEvents: 0, memberships: 0 });
   });
 });

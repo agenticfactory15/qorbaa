@@ -6,7 +6,7 @@ import { PG } from '../db/db';
 // at a time (advisory lock on its own connection). MAINTENANCE_WORKER=off stops it on an instance.
 
 const LOCK = 72648;
-export interface MaintenanceResult { helpNarratives: number; importStaging: number; sessions: number; signInRows: number; rateEvents: number }
+export interface MaintenanceResult { helpNarratives: number; importStaging: number; sessions: number; signInRows: number; rateEvents: number; memberships: number }
 
 @Injectable()
 export class MaintenanceService implements OnModuleInit, OnModuleDestroy {
@@ -46,6 +46,12 @@ export class MaintenanceService implements OnModuleInit, OnModuleDestroy {
             + await n(`delete from email_token where expires_at < now() - interval '30 days'`),
           // The longest rate-limit window is one day.
           rateEvents: await n(`delete from rate_event where at < now() - interval '7 days'`),
+          // Owner's report: links confirmed before the fix left the family membership on the imported copy, so the family
+          // page missed people (and its furthest ancestor). The person in the tree takes it; repeated runs add nothing.
+          memberships: await n(`insert into membership (person_id, group_id, basis, status)
+                                 select distinct on (l.to_person_id, m.group_id) l.to_person_id, m.group_id, m.basis, m.status
+                                   from identity_link l join membership m on m.person_id = l.from_person_id
+                                  where l.state = 'applied' on conflict do nothing`),
         };
         if (r.helpNarratives || r.importStaging) {
           await c.query('insert into audit_log (actor_account_id, action, detail) values (null, $1, $2)', ['maintenance.purge', JSON.stringify(r)]);

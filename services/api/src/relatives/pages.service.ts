@@ -217,10 +217,15 @@ export class PagesService {
         where m.group_id = $1 and p.component_id = $2 and p.city is not null and p.account_id is not null and coalesce(s.city_audience, 'verified') = 'verified'
         group by p.city order by n desc limit 10`, [groupId, comp])).rows;
     const members = (await this.pool.query<{ id: string }>(`select m.person_id as id from membership m join person p on p.id = m.person_id where m.group_id = $1 and m.basis = 'lineage' and p.component_id = $2`, [groupId, comp])).rows.map(x => x.id);
-    const inGroup = new Set(members);
-    const roots = members.filter(id => me.kin.male(id) && !me.kin.parents(id).some(f => me.kin.male(f) && inGroup.has(f)));
+    // The furthest known ancestor: up each man's paternal line in the tree, whether or not every father carries the
+    // family's membership (owner's report: the line was cut at a linked person and a nearer grandfather was shown).
     let founder: string | null = null, gens = 0;
-    for (const r of roots) { let d = 0; const st2 = [[r, 1] as [string, number]]; while (st2.length) { const [x, k] = st2.pop()!; d = Math.max(d, k); for (const ch of me.kin.children(x)) if (inGroup.has(ch)) st2.push([ch, k + 1]); } if (d > gens) { gens = d; founder = r; } }
+    const climb = (x: string): [string, number] => {
+      let cur = x, d = 1; const seen = new Set([x]);
+      for (;;) { const f = me.kin.parents(cur).find(p => me.kin.male(p)); if (!f || seen.has(f)) break; seen.add(f); cur = f; d++; }
+      return [cur, d];
+    };
+    for (const m of members) if (me.kin.male(m)) { const [top, d] = climb(m); if (d > gens) { gens = d; founder = top; } }
     const page = (await this.pool.query<{ body: string; created_at: Date; author: string | null }>(
       `select r.body, r.created_at, (select pn.given from person p join person_name pn on pn.person_id = p.id where p.account_id = r.author_account_id) as author
          from knowledge_page k join revision r on r.id = k.current_revision_id where k.group_id = $1`, [groupId])).rows[0];

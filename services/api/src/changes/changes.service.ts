@@ -143,6 +143,8 @@ export class ChangesService {
       `select id, record_id, from_person_id, to_person_id from identity_link where change_set_id = $1 and state = 'pending'`, [changeId]);
     for (const l of links.rows) {
       await c.query('update person_record set person_id = $2 where id = $1', [l.record_id, l.to_person_id]);
+      // The family membership goes with the record (owner's report: the family page missed linked people).
+      await c.query(`insert into membership (person_id, group_id, basis, status) select $2, group_id, basis, status from membership where person_id = $1 on conflict do nothing`, [l.from_person_id, l.to_person_id]);
       await c.query(`update identity_link set state = 'applied', applied_at = now() where id = $1`, [l.id]);
       await refreshComponents(c, [l.from_person_id, l.to_person_id]); // the imported branch joins the family now, not before
     }
