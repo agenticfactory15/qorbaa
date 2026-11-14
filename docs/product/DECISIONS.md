@@ -113,6 +113,9 @@ Status values: **Active** · **Superseded by D-xxx** · **Proposed** (not yet co
 | D-103 | 2026-11-13 | **Analytics have no per-member switch** (amends D-098): PostHog captures no personal data (named events, keyed hash, no autocapture or recording), so it is not offered in «خصوصيتي». | Owner's instruction. | Owner | Active |
 | D-104 | 2026-11-13 | **Updating a relative's facts** (alive or deceased, birth and death years) from the tree («عدّل البيانات»). Any verified relative who may see the person changes them while the person has not joined; a joined member edits his own in his profile, and only a close relative (D-047) may record his death. Every change is logged with what it replaced (`change_set` `person.facts`). Names and lineage links are not edited this way (corrections stay sensitive, D-050). The tree's «⋯» opens a full sheet of tree tools. | Owner's review: there was no way to record a death or update dates. | Owner | Active |
 
+| D-105 | 2026-11-13 | **Historical Saudi lineage research** is an independent internal, sourced claim graph. Prioritize actual families, including Khalid research requested by the owner; distinguish homonyms by evidence and locality, preserve conflicting narrations and keep member lineage, privacy and memberships independent. Prepare import artifacts and trial locally; no production write, publication or main merge without final approval. The provisional research D-097 in the unmerged draft is recorded in ADR-0022; main D-097 remains unchanged. Research migration is 018 because main owns 017. | Owner task, follow-ups and compatibility with main. | Owner | Active for internal research |
+
+
 **MVP v3.0 (D-069 to D-088).** `MVP-V3-SCOPE.md` is the binding scope. Where an earlier entry conflicts with it, the later entry governs and the earlier entry's status says so; no earlier entry has been deleted or rewritten.
 
 ## Superseded or deferred items from the original SILA specification

@@ -1,0 +1,190 @@
+{
+  "checked_at": "2026-11-13",
+  "records_contain_no_book_text": true,
+  "original_access_audit": [
+    {
+      "source_id": "S01",
+      "checked_at": "2026-11-13T19:37:01.826533+00:00",
+      "requests": [
+        {
+          "url": "https://aljam3.com/robots.txt",
+          "status": 200,
+          "final_url": "https://aljam3.com/robots.txt",
+          "sha256": "1db769df1e778c7169ca8745bb2fec95274a087ce536080a96042dbf80d08f69",
+          "bytes_read": 140,
+          "truncated": false,
+          "title": null,
+          "policy_links": []
+        },
+        {
+          "url": "https://aljam3.com/ar/48648/85640/30",
+          "status": 200,
+          "final_url": "https://aljam3.com/ar/48648/85640/30",
+          "sha256": "fced8a3666f739bdcf191320b855f09d2edcb2d9e0b7f7473c43602662533f6b",
+          "bytes_read": 262144,
+          "truncated": true,
+          "title": "الجامع | كتاب جمهرة أنساب الأسر المتحضرة في نجد - الجاسر 01-02",
+          "policy_links": []
+        }
+      ]
+    },
+    {
+      "source_id": "S02",
+      "checked_at": "2026-11-13T19:37:01.827533+00:00",
+      "requests": [
+        {
+          "url": "https://www.khizanat.com/robots.txt",
+          "status": 200,
+          "final_url": "https://www.khizanat.com/robots.txt",
+          "sha256": "4d998e0b4b9beeb259f09f9a2917eae45db43ae758ad732fbd29e47fe04ee4e7",
+          "bytes_read": 99,
+          "truncated": false,
+          "title": null,
+          "policy_links": []
+        },
+        {
+          "url": "https://www.khizanat.com/book/hamad-al-jasir-mujam-qabail-al-mamlaka-al-arabiyya-al-saudiyya",
+          "status": 200,
+          "final_url": "https://www.khizanat.com/book/hamad-al-jasir-mujam-qabail-al-mamlaka-al-arabiyya-al-saudiyya",
+          "sha256": "5ae3378ed42ce34ba120e58e0a066a651760e8f9c6b25189050af9a3e3fd3af8",
+          "bytes_read": 23065,
+          "truncated": false,
+          "title": "معجم قبائل المملكة العربية السعودية — حمد الجاسر — خِزانة",
+          "policy_links": []
+        }
+      ]
+    },
+    {
+      "source_id": "S03",
+      "checked_at": "2026-11-13T19:37:01.828097+00:00",
+      "requests": [
+        {
+          "url": "https://ddl.ae/robots.txt",
+          "status": 200,
+          "final_url": "https://ddl.ae/robots.txt",
+          "sha256": "e6eb2894c440069fea3f6d05f0d72ad21ef900f622d38a455ad998f5de969726",
+          "bytes_read": 427,
+          "truncated": false,
+          "title": null,
+          "policy_links": []
+        },
+        {
+          "url": "https://ddl.ae/uploads/books/%D8%A7%D9%84%D9%85%D9%86%D8%AA%D8%AE%D8%A8%20%D9%81%D9%8A%20%D8%B0%D9%83%D8%B1%20%D9%86%D8%B3%D8%A8%20%D9%82%D8%A8%D8%A7%D8%A6%D9%84%20%D8%A7%D9%84%D8%B9%D8%B1%D8%A8_580.html",
+          "status": 200,
+          "final_url": "https://ddl.ae/uploads/books/%D8%A7%D9%84%D9%85%D9%86%D8%AA%D8%AE%D8%A8%20%D9%81%D9%8A%20%D8%B0%D9%83%D8%B1%20%D9%86%D8%B3%D8%A8%20%D9%82%D8%A8%D8%A7%D8%A6%D9%84%20%D8%A7%D9%84%D8%B9%D8%B1%D8%A8_580.html",
+          "sha256": "60b06ea5b49b181b78675e9666c4b508e987bff1c002c9d5f1ca69e1e466adf2",
+          "bytes_read": 262144,
+          "truncated": true,
+          "title": "المنتخب في ذكر نسب قبائل العرب",
+          "policy_links": []
+        }
+      ]
+    },
+    {
+      "source_id": "S04",
+      "checked_at": "2026-11-13T19:37:01.828572+00:00",
+      "requests": [
+        {
+          "url": "https://almusannif.com/robots.txt",
+          "status": 200,
+          "final_url": "https://almusannif.com/robots.txt",
+          "sha256": "8fa3036c68bfcbd32365f6225d24333264093b7cd38d306e106b4dbdc934fd5b",
+          "bytes_read": 1248,
+          "truncated": false,
+          "title": null,
+          "policy_links": []
+        },
+        {
+          "url": "https://almusannif.com/books/%D9%85%D8%B9%D8%AC%D9%85-%D8%A7%D8%B3%D8%B1-%D8%A8%D8%B1%D9%8A%D8%AF%D9%87",
+          "status": 200,
+          "final_url": "https://almusannif.com/books/%D9%85%D8%B9%D8%AC%D9%85-%D8%A7%D8%B3%D8%B1-%D8%A8%D8%B1%D9%8A%D8%AF%D9%87",
+          "sha256": "09b682d080877a0fc55cce3426f4c1e6d606c38e67c3b62cb750b85bfce15876",
+          "bytes_read": 57901,
+          "truncated": false,
+          "title": "معجم أسر بريدة · مكتبة",
+          "policy_links": []
+        }
+      ]
+    },
+    {
+      "source_id": "S05",
+      "checked_at": "2026-11-13T19:37:01.828992+00:00",
+      "requests": [
+        {
+          "url": "https://darah.gov.sa/robots.txt",
+          "status": 200,
+          "final_url": "https://darah.gov.sa/robots.txt",
+          "sha256": "3c2852a5009045ca5ad35d8dddbf940bb71c4940ed4842967de8493a98c765af",
+          "bytes_read": 970,
+          "truncated": false,
+          "title": null,
+          "policy_links": []
+        },
+        {
+          "url": "https://darah.gov.sa/policies/faq",
+          "status": 200,
+          "final_url": "https://darah.gov.sa/policies/faq",
+          "sha256": "45b0a342e84b5e45c2ba7c2beb7125964ed08ac8ec19f1378d28d7107fe410b4",
+          "bytes_read": 34385,
+          "truncated": false,
+          "title": "دارة الملك عبدالعزيز - KING ABDULAZIZ FOUNDATION",
+          "policy_links": []
+        }
+      ]
+    },
+    {
+      "source_id": "S06",
+      "checked_at": "2026-11-13T19:37:01.829519+00:00",
+      "requests": [
+        {
+          "url": "https://saudipedia.com/robots.txt",
+          "status": 200,
+          "final_url": "https://saudipedia.com/robots.txt",
+          "sha256": "a2d2faa690d5e0c534beadbd098c16fffeadd70b5dd7659e61e7a74856542302",
+          "bytes_read": 654,
+          "truncated": false,
+          "title": null,
+          "policy_links": []
+        },
+        {
+          "url": "https://saudipedia.com/",
+          "status": 200,
+          "final_url": "https://saudipedia.com/",
+          "sha256": "cfead54ea5a4e22d0fe513824f36b970261df644c23af58c917e434d2501d814",
+          "bytes_read": 166070,
+          "truncated": false,
+          "title": "سعوديبيديا - Saudipedia",
+          "policy_links": [
+            "/footer/شروط-الاستخدام"
+          ]
+        }
+      ]
+    }
+  ],
+  "final_snapshots": {
+    "S02": {
+      "fetch_windows": 902,
+      "fetched": 902,
+      "blocked": 0,
+      "retried_transient_windows": 0
+    },
+    "S04": {
+      "fetch_windows": 740,
+      "fetched": 740,
+      "blocked": 0,
+      "retried_transient_windows": 2
+    },
+    "S07": {
+      "fetch_windows": 176,
+      "fetched": 176,
+      "blocked": 0,
+      "retried_transient_windows": 0
+    },
+    "S01": {
+      "digital_pages": 924,
+      "url": "https://huggingface.co/datasets/ieasybooks-org/prophet-mosque-library/resolve/main/txt/6%D9%80%20929.0%20%D8%A7%D9%84%D8%A3%D9%86%D8%B3%D8%A7%D8%A8/00924%D9%80%20%D8%AC%D9%85%D9%87%D8%B1%D8%A9%20%D8%A3%D9%86%D8%B3%D8%A7%D8%A8%20%D8%A7%D9%84%D8%A3%D8%B3%D8%B1%20%D8%A7%D9%84%D9%85%D8%AA%D8%AD%D8%B6%D8%B1%D8%A9%20%D9%81%D9%8A%20%D9%86%D8%AC%D8%AF%20-%20%D8%A7%D9%84%D8%AC%D8%A7%D8%B3%D8%B1%2001-02%20---%20%D8%AD%D9%85%D8%AF%20%D8%A7%D9%84%D8%AC%D8%A7%D8%B3%D8%B1.PDF/KTB_0044088.txt",
+      "sha256": "fb6112bc214f0ed22ebb082aa423ba8bf41497e748c903acc018e49c5f7b4a3a",
+      "bytes": 1293014
+    }
+  }
+}

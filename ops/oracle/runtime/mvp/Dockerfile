@@ -3,6 +3,8 @@ FROM node:22-bookworm-slim AS check
 ARG REVISION
 LABEL org.opencontainers.image.revision=$REVISION
 WORKDIR /app
+# Offline source-adapter tests run in check; Python is not copied into the API runtime.
+RUN apt-get update && apt-get install -y --no-install-recommends python3 && rm -rf /var/lib/apt/lists/*
 RUN npm install --global pnpm@10.28.0
 COPY . .
 RUN pnpm install --frozen-lockfile
