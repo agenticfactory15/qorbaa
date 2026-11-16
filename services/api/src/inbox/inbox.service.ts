@@ -56,6 +56,8 @@ export class InboxService {
           : { text: `لعب ${await this.name(c.to_person_id)} تحدّيك في «${g}». شاهد النتيجة.`, href: `/games/challenge/${id}` };
       }
       case 'game_congrats': return { text: `هنّأك ${await this.name(id!)} على نتيجتك في ألعاب قُربى.`, href: '/games' };
+      // #31 direct help (owner's note 25): a pledge, a payment to answer, or the requester's answer.
+      case 'direct_help': return { text: 'تحديث على فاتورة في «مساعدة مباشرة»: افتحها لترى ما يلزم.', href: '/ihsan#direct-h' };
       case 'feedback_answered': return { text: 'وصل رد على ملاحظتك أو طلبك.', href: '/feedback' };
       default: return null;
     }

@@ -435,3 +435,10 @@ button.nav-item { border: 0; font: inherit; font-size: 12px; font-weight: 600; c
 .sheet.bader { background: var(--surface); }
 .zoom-bar .btn { flex: 0 0 auto; width: auto; min-width: 44px; }
 .sheet.bader > * { width: 100%; box-sizing: border-box; }
+/* Owner's notes 9, 10, 25, 26: direct help explained, paid in parts, answered. */
+.how summary { cursor: pointer; font-weight: 700; color: var(--primary); }
+.steps-list { margin: var(--space-2) 0 0; padding-inline-start: 20px; display: flex; flex-direction: column; gap: var(--space-2); font-size: 14px; line-height: 1.7; }
+.pay-list { margin: 0; padding-inline-start: 18px; font-size: 13px; color: var(--muted); }
+.inline-form { display: flex; align-items: flex-end; gap: var(--space-2); flex-wrap: wrap; width: 100%; }
+.inline-form .field { flex: 1; min-width: 140px; }
+.two-col { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); }

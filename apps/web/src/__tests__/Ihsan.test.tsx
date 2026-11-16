@@ -21,7 +21,7 @@ describe('Ihsan', () => {
     vi.stubGlobal('fetch', vi.fn(() => reply(home)));
     render(<Root path="/ihsan" search="" />);
     expect((await screen.findByText(/رقم الترخيص/)).textContent).toBe('رقم الترخيص: NCNP-TEST-1'); // optional (D-100), shown when given
-    expect(screen.getByText(/لا يمر أي مال عبر قُربى/)).toBeTruthy();
+    expect(screen.getAllByText(/لا يمر أي مال عبر قُربى/).length).toBeGreaterThan(0);
     expect(screen.getByText(/ليس للصندوق حساب زكاة مستقل/)).toBeTruthy();
     expect(screen.getByText('جُمع ١,٢٥٠ ريال من ٥,٠٠٠ ريال')).toBeTruthy();
   });
