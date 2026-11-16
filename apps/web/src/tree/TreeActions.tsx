@@ -54,8 +54,8 @@ const OPTIONS = (gender: 'm' | 'f', has: { father: boolean; mother: boolean }): 
   gender === 'm' ? ['wife', 'زوجة'] : ['husband', 'زوج'], ['milk_mother', 'أم من الرضاع'],
 ];
 
-export function AddRelativeSheet({ node, onClose, onAdded }: { node: { id: string; name: string; gender: 'm' | 'f'; hasFather?: boolean; hasMother?: boolean; spouses?: { id: string; name: string }[] }; onClose: () => void; onAdded: () => void }) {
-  const [relation, setRelation] = useState<RelationKind | null>(null);
+export function AddRelativeSheet({ node, onClose, onAdded, initial = null }: { node: { id: string; name: string; gender: 'm' | 'f'; hasFather?: boolean; hasMother?: boolean; spouses?: { id: string; name: string }[] }; onClose: () => void; onAdded: () => void; initial?: RelationKind | null }) {
+  const [relation, setRelation] = useState<RelationKind | null>(initial);
   const [given, setGiven] = useState('');
   const [family, setFamily] = useState('');
   const [alive, setAlive] = useState<boolean | null>(true);

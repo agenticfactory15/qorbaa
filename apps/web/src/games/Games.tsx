@@ -440,7 +440,8 @@ export function GamesHomeCard() {
   useEffect(() => { if (import.meta.env.MODE === 'test' && !(globalThis as { __gamesCard?: boolean }).__gamesCard) return; getSummary().then(setS, () => undefined); }, []);
   if (!s) return null;
   const w = s.challenges.find(c => c.state === 'waiting_me');
-  if (w) return <section className="gm-card soft gm-home"><span className="gm-eyebrow">تحدٍّ من {w.other.title}</span><b>{w.other.name} تحدّاك في «{GAMES[w.game].name}» · نتيجته {AR(w.theirScore ?? 0)}</b><a className="gm-btn primary small" href={`/games/challenge/${w.id}`}>العب التحدي</a></section>;
-  if (s.firstVisit) return <section className="gm-card soft gm-home"><span className="gm-eyebrow">جديد في قُربى</span><b>ألعاب العائلة: ست ألعاب قصيرة للذاكرة والتركيز والاستدلال. تحدَّ أقاربك من كل الأجيال.</b><a className="gm-btn primary small" href="/games">جرّب الألعاب</a></section>;
+  // D-118: one short line on the home page; the details live in the games.
+  if (w) return <a className="gm-homeline" href={`/games/challenge/${w.id}`}><span className="gm-dot ab-attention" aria-hidden="true" /><span className="grow">{w.other.title} {w.other.name} تحدّاك في «{GAMES[w.game].name}»</span><b>العب</b></a>;
+  if (s.firstVisit) return <a className="gm-homeline" href="/games"><span className="gm-dot ab-memory" aria-hidden="true" /><span className="grow">جديد: ألعاب قصيرة تتحدى بها أقاربك</span><b>جرّب</b></a>;
   return null;
 }

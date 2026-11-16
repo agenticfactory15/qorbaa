@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Root } from '../Root';
 import { resetSignedIn } from '../frame/AppFrame';
@@ -21,7 +21,12 @@ describe('app frame', () => {
     expect(await screen.findByRole('link', { name: 'الإشعارات، ٢ غير مقروءة' })).toBeTruthy();
     expect(screen.getByRole('link', { name: 'ملفك مكتمل بنسبة ٤٣٪، أكمله' }).getAttribute('href')).toBe('/profile/complete?summary=1');
     const nav = screen.getByRole('navigation', { name: 'التنقل الرئيسي' });
-    expect([...nav.querySelectorAll('a')].map(a => a.textContent)).toEqual(['الرئيسية', 'الشجرة', 'انشر', 'الألعاب', 'الإحسان']);
+    expect([...nav.querySelectorAll('a, button')].map(a => a.textContent)).toEqual(['الرئيسية', 'الشجرة', 'بادر', 'الألعاب', 'الإحسان']);
+    // D-118: «بادر» opens only the actions that exist, each with its page.
+    fireEvent.click(screen.getByRole('button', { name: 'بادر' }));
+    const sheet = screen.getByRole('dialog', { name: 'بادر' });
+    expect([...sheet.querySelectorAll('a b')].map(b => b.textContent)).toEqual(['انشر خبرًا أو مناسبة', 'اكتب ذكرى عن قريب رحمه الله', 'ادعُ قريبًا', 'اطلب مساعدة']);
+    expect(screen.getByRole('link', { name: /انشر خبرًا/ }).getAttribute('href')).toBe('/publish');
     expect(screen.getByRole('link', { name: 'حسابي' }).getAttribute('href')).toBe('/account'); // D-115: moved to the top bar
   });
 

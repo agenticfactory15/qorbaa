@@ -25,8 +25,23 @@ export interface ProfileView {
   spouses: Kin[];
   milkMothers: Kin[];
   maternalUncles: Kin[];
-  completion: { percent: number; done: string[]; missing: string[]; relatives: { joined: number; total: number } };
+  personId: string;
+  completion: Completion;
 }
+
+/** D-119: one explainable score over the member's own details and his close relatives' links. */
+export type ItemState = 'done' | 'missing' | 'none' | 'unknown';
+export interface CompletionItem { key: string; group: 'self' | 'family'; state: ItemState; count?: number; declarable: boolean }
+export interface Completion {
+  percent: number; items: CompletionItem[]; next: string | null;
+  self: { done: number; total: number }; family: { done: number; total: number };
+  /** Separate encouragement, never part of the percentage: close living relatives who joined. */
+  invites: { joined: number; total: number };
+  // Kept for older clients.
+  done: string[]; missing: string[]; relatives: { joined: number; total: number };
+}
+export const DECLARABLE = ['brothers', 'sisters', 'spouse', 'children'] as const;
+export type Declarable = (typeof DECLARABLE)[number];
 
 const bad = (error: string) => new BadRequestException({ error });
 
@@ -91,16 +106,9 @@ export class ProfileService {
       [p.personId],
     );
     const birth = row.birth_calendar && row.birth_year ? { calendar: row.birth_calendar, year: row.birth_year } : null;
-    // Private completion indicator (D-063): half his own data, half his living relatives of the 1st–3rd degree who joined
-    // (counted when they join). With no such relatives in the tree yet, his own data is the whole indicator.
-    // Spouse and milk kin are not counted: not everyone has them, and the indicator must never blame (UX-SPEC §5).
-    const items: [string, boolean][] = [['birth', !!birth], ['city', !!row.city], ['phone', !!row.phone_e164], ['mother', !!mother]];
-    const done = items.filter(i => i[1]).map(i => i[0]);
-    const near = (await this.kinship.relativesWithin(p.personId, 3)).filter(x => x.alive);
-    const joined = near.filter(x => x.joined).length;
-    const own = done.length / items.length;
-    const percent = Math.round(100 * (near.length ? (own + joined / near.length) / 2 : own));
+    const completion = await this.completion(p.personId, { birth: !!birth, city: !!row.city, phone: !!row.phone_e164 });
     return {
+      personId: p.personId,
       gender: p.gender,
       givenName: row.given,
       birth,
@@ -112,8 +120,64 @@ export class ProfileService {
       spouses,
       milkMothers,
       maternalUncles: uncles.rows.map(u => ({ given: u.given, alive: u.life_status === 'alive' ? true : u.life_status === 'deceased' ? false : null, confirmed: true })),
-      completion: { percent, done, missing: items.filter(i => !i[1]).map(i => i[0]), relatives: { joined, total: near.length } },
+      completion,
     };
+  }
+
+  /**
+   * D-119 «اكتمال ملفك وعائلتك»: his own details (birth year, city, phone) and his close relatives' links (father,
+   * mother, brothers, sisters, spouse, children). A category he declared «لا يوجد» leaves the denominator; «لا أعرف» and
+   * an empty category stay missing. A recorded relative always wins over a declaration. Relatives who have not joined
+   * count as recorded; joining is a separate encouragement (invites), never part of the percentage.
+   */
+  async completion(personId: string, own: { birth: boolean; city: boolean; phone: boolean }): Promise<Completion> {
+    const kin = (await this.kinship.engineFor(personId))!;
+    const parents = kin.parents(personId);
+    const father = parents.find(x => kin.male(x)), mother = parents.find(x => !kin.male(x));
+    const sibs = [...new Set(parents.flatMap(x => kin.children(x)))].filter(x => x !== personId);
+    const counts: Record<Declarable, number> = {
+      brothers: sibs.filter(x => kin.male(x)).length, sisters: sibs.filter(x => !kin.male(x)).length,
+      spouse: new Set(kin.marriages(personId).map(m => m.spouse)).size, children: kin.children(personId).length,
+    };
+    const decl = new Map((await this.pool.query<{ category: Declarable; state: 'none' | 'unknown' }>('select category, state from relative_declaration where person_id = $1', [personId])).rows.map(r => [r.category, r.state]));
+    const items: CompletionItem[] = [
+      { key: 'birth', group: 'self', state: own.birth ? 'done' : 'missing', declarable: false },
+      { key: 'city', group: 'self', state: own.city ? 'done' : 'missing', declarable: false },
+      { key: 'phone', group: 'self', state: own.phone ? 'done' : 'missing', declarable: false },
+      { key: 'father', group: 'family', state: father ? 'done' : 'missing', declarable: false },
+      { key: 'mother', group: 'family', state: mother ? 'done' : 'missing', declarable: false },
+      ...DECLARABLE.map((k): CompletionItem => ({ key: k, group: 'family', count: counts[k], declarable: true,
+        state: counts[k] > 0 ? 'done' : decl.get(k) ?? 'missing' })),
+    ];
+    const applies = items.filter(i => i.state !== 'none');
+    const done = applies.filter(i => i.state === 'done');
+    const part = (g: 'self' | 'family') => ({ done: done.filter(i => i.group === g).length, total: applies.filter(i => i.group === g).length });
+    const near = (await this.kinship.relativesWithin(personId, 3)).filter(x => x.alive);
+    const joined = near.filter(x => x.joined).length;
+    return {
+      percent: applies.length ? Math.round((100 * done.length) / applies.length) : 100,
+      items, next: applies.find(i => i.state !== 'done')?.key ?? null,
+      self: part('self'), family: part('family'), invites: { joined, total: near.length },
+      done: done.map(i => i.key), missing: applies.filter(i => i.state !== 'done').map(i => i.key), relatives: { joined, total: near.length },
+    };
+  }
+
+  /** «ليس لدي إخوة» / «لا أعرف» / withdrawn (state null). Refused while such a relative is recorded (it would hide him). */
+  async declare(accountId: string, categoryIn: unknown, stateIn: unknown): Promise<ProfileView> {
+    const p = await this.me(accountId);
+    if (!DECLARABLE.includes(categoryIn as Declarable)) throw bad('category_invalid');
+    const category = categoryIn as Declarable;
+    if (stateIn !== 'none' && stateIn !== 'unknown' && stateIn !== null) throw bad('state_invalid');
+    const c0 = await this.completion(p.personId, { birth: true, city: true, phone: true });
+    if (stateIn === 'none' && (c0.items.find(i => i.key === category)?.count ?? 0) > 0) throw new ConflictException({ error: 'relatives_exist' });
+    await tx(this.pool, async c => {
+      const before = (await c.query('select state from relative_declaration where person_id = $1 and category = $2', [p.personId, category])).rows[0]?.state ?? null;
+      if (stateIn === null) await c.query('delete from relative_declaration where person_id = $1 and category = $2', [p.personId, category]);
+      else await c.query(`insert into relative_declaration (person_id, category, state, account_id) values ($1, $2, $3, $4)
+                           on conflict (person_id, category) do update set state = excluded.state, account_id = excluded.account_id, updated_at = now()`, [p.personId, category, stateIn, accountId]);
+      await changeSet(c, accountId, 'profile.declaration', { person: p.personId, category, before, after: stateIn });
+    });
+    return this.view(accountId);
   }
 
   async setBirth(accountId: string, calendar: unknown, year: unknown): Promise<ProfileView> {

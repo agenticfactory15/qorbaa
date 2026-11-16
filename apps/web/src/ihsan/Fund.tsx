@@ -35,8 +35,8 @@ const directPledge = (id: string) => call<{ state: string; reference: string }>(
 const directStep = (id: string, step: 'paid' | 'confirm' | 'release' | 'withdraw') => call<{ state: string }>(`ihsan/direct/${id}/step`, 'POST', { step });
 
 const ERR: Record<string, string> = {
-  self_nomination: 'لا ترشّح نفسك. يرشّحك غيرك من أفراد الأسرة.', not_registered: 'رشّح قريبًا انضم إلى قُربى، ليقبل المهمة بنفسه.',
-  not_in_family: 'رشّح فردًا من أسرتك نفسها.', fund_has_treasurer: 'للصندوق أمين معتمد. هو من يضيف الأمناء الآخرين.', nomination_closed: 'انتهى هذا الترشيح.',
+  self_nomination: 'لا ترشّح نفسك. يرشّحك غيرك من أفراد العائلة.', not_registered: 'رشّح قريبًا انضم إلى قُربى، ليقبل المهمة بنفسه.',
+  not_in_family: 'رشّح فردًا من عائلتك نفسها.', fund_has_treasurer: 'للصندوق أمين معتمد. هو من يضيف الأمناء الآخرين.', nomination_closed: 'انتهى هذا الترشيح.',
   own_nomination: 'لا تؤكد ترشيحك أنت. اقبل المهمة أو اعتذر عنها.', already_taken: 'تكفّل بها قريب آخر.', wrong_state: 'تغيّرت حالتها. حدّث الصفحة.',
   legal_name_family: 'اسم الصندوق النظامي لا يكون باسم العائلة أو القبيلة (القرار D-023).', legal_name_triple: 'اكتب الاسم النظامي ثلاثيًا على الأقل.',
   sadaqa_account_required: 'أدخل حساب الصدقات.', account_invalid: 'تحقق من اسم البنك والآيبان (SA ثم ٢٢ رقمًا).', zakat_needs_own_account: 'حساب الزكاة يكون مستقلًا عن حساب الصدقات.',
@@ -70,20 +70,20 @@ export function FundStatusSection({ onEnabled }: { onEnabled: () => void }) {
   return (
     <div className="flow">
       <div className="card flow">
-        <p className="subtitle">{s.state === 'awaiting_activation' ? 'اعتُمد أمين صندوق الأسرة، وينتظر تفعيله في قُربى' : 'صندوق الأسرة لم يُفعّل في قُربى بعد'}</p>
-        <p className="hint">إن كان لأسرتكم صندوق قائم، فرشّحوا أمينه: يؤكده {num(s.needed)} من أفراد الأسرة ويقبل المهمة، ثم يفعّله هنا ويعرض ملخصه للجميع.</p>
+        <p className="subtitle">{s.state === 'awaiting_activation' ? 'اعتُمد أمين صندوق العائلة، وينتظر تفعيله في قُربى' : 'صندوق العائلة لم يُفعّل في قُربى بعد'}</p>
+        <p className="hint">إن كان لعائلتكم صندوق قائم، فرشّحوا أمينه: يؤكده {num(s.needed)} من أفراد العائلة ويقبل المهمة، ثم يفعّله هنا ويعرض ملخصه للجميع.</p>
       </div>
       {s.invitations.map(i => (
         <div key={i.id} className="card flow" role="region" aria-label="دعوة لأمانة الصندوق">
-          <p className="lead">{i.via === 'family' ? 'رشّحك أفراد أسرتك أمينًا لصندوق الأسرة.' : 'دعاك أمين الصندوق لتكون أمينًا معه.'} هل تقبل المهمة؟</p>
-          <p className="hint">{i.via === 'family' ? `لا تُمنح الصلاحية إلا بعد تأكيد ${num(s.needed)} من أفراد الأسرة وقبولك.` : 'تُمنح الصلاحية بقبولك.'}</p>
+          <p className="lead">{i.via === 'family' ? 'رشّحك أفراد عائلتك أمينًا لصندوق العائلة.' : 'دعاك أمين الصندوق لتكون أمينًا معه.'} هل تقبل المهمة؟</p>
+          <p className="hint">{i.via === 'family' ? `لا تُمنح الصلاحية إلا بعد تأكيد ${num(s.needed)} من أفراد العائلة وقبولك.` : 'تُمنح الصلاحية بقبولك.'}</p>
           <button type="button" className="btn primary" onClick={() => void act(answer(i.id, true), 'سُجّل قبولك.')}>أقبل المهمة</button>
           <button type="button" className="btn quiet" onClick={() => void act(answer(i.id, false), 'سُجّل اعتذارك.')}>أعتذر</button>
         </div>
       ))}
       {s.nominations.map(n => (
         <div key={n.id} className="card flow">
-          <p className="lead">تم ترشيح <b>{n.name}</b>{n.title && n.title !== 'أنت' ? ` (${n.title})` : ''} أمينًا لصندوق الأسرة.{n.isNominee || n.mine ? '' : ' هل تؤكد أنه أمين الصندوق؟'}</p>
+          <p className="lead">تم ترشيح <b>{n.name}</b>{n.title && n.title !== 'أنت' ? ` (${n.title})` : ''} أمينًا لصندوق العائلة.{n.isNominee || n.mine ? '' : ' هل تؤكد أنه أمين الصندوق؟'}</p>
           <p className="hint">التأكيدات: {num(Math.min(n.confirms, s.needed))}/{num(s.needed)}{n.objections ? ` · اعتراضات: ${num(n.objections)}` : ''} · {n.accepted ? 'قبل المهمة' : 'لم يقبل المهمة بعد'}</p>
           {!n.isNominee && (n.mine ? (
             <p className="hint">{n.mine === 'confirm' ? 'أكّدتَ.' : 'قلتَ: ليس هو.'} <button type="button" className="link-btn" onClick={() => void act(unvote(n.id))}>اسحب جوابك</button></p>
@@ -97,8 +97,8 @@ export function FundStatusSection({ onEnabled }: { onEnabled: () => void }) {
       ))}
       {s.state === 'not_activated' && (
         <div className="card flow">
-          <p className="subtitle">رشّح أمين صندوق الأسرة</p>
-          <PickRelative label="ابحث عنه في الشجرة" action="رشّحه" onPick={h => act(nominate(h.id), `رُشّح ${h.name}. ننتظر تأكيد أفراد الأسرة وقبوله.`)} />
+          <p className="subtitle">رشّح أمين صندوق العائلة</p>
+          <PickRelative label="ابحث عنه في الشجرة" action="رشّحه" onPick={h => act(nominate(h.id), `رُشّح ${h.name}. ننتظر تأكيد أفراد العائلة وقبوله.`)} />
         </div>
       )}
       {s.isTreasurer && s.state !== 'enabled' && <ActivateForm onDone={() => { void load(); onEnabled(); }} />}
@@ -117,7 +117,7 @@ function ActivateForm({ onDone }: { onDone: () => void }) {
       const accounts = [{ purpose: 'sadaqa' as const, bank: f.bank, iban: f.iban }, ...(f.ziban.trim() ? [{ purpose: 'zakat' as const, bank: f.zbank, iban: f.ziban }] : [])];
       try { await activate({ legalName: f.legalName, accounts, ...(f.licence.trim() ? { licenceNo: f.licence } : {}) }); onDone(); } catch (x) { setErr(errText(x)); }
     }} noValidate>
-      <p className="subtitle">فعّل صندوق الأسرة في قُربى</p>
+      <p className="subtitle">فعّل صندوق العائلة في قُربى</p>
       <p className="hint">أدخل بيانات الصندوق القائم كما هي. لا يمر أي مال عبر قُربى.</p>
       <label className="field"><span>الاسم النظامي للصندوق</span><input value={f.legalName} onChange={set('legalName')} /></label>
       <label className="field"><span>بنك حساب الصدقات</span><input value={f.bank} onChange={set('bank')} /></label>
