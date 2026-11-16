@@ -181,8 +181,11 @@ export class PagesService {
   private async groupAccess(accountId: string, groupId: string) {
     const me = await this.me(accountId);
     if (!isId(groupId)) throw new NotFoundException({ error: 'not_found' });
-    const g = (await this.pool.query<{ id: string; kind: string; name: string; parent_group_id: string | null }>('select id, kind, name, parent_group_id from kin_group where id = $1', [groupId])).rows[0];
+    // Owner's note 21: a family merged into another (023) opens as the one it was merged into.
+    const g = (await this.pool.query<{ id: string; kind: string; name: string; parent_group_id: string | null }>(
+      'select k.id, k.kind, k.name, k.parent_group_id from kin_group g join kin_group k on k.id = coalesce(g.merged_into, g.id) where g.id = $1', [groupId])).rows[0];
     if (!g) throw new NotFoundException({ error: 'not_found' });
+    groupId = g.id;
     const comp = await this.kinship.componentOf(me.personId);
     const member = await this.pool.query(
       `select 1 from membership m join person p on p.id = m.person_id join kin_group g on g.id = m.group_id
@@ -201,6 +204,7 @@ export class PagesService {
    */
   async setTribe(accountId: string, groupId: string, name: unknown) {
     const { g } = await this.groupAccess(accountId, groupId);
+    groupId = g.id;
     const tribe = typeof name === 'string' ? name.replace(/\s+/g, ' ').trim() : '';
     if (tribe.length < 2 || tribe.length > 40 || /[0-9٠-٩<>{}@#$%^*=+\\|/]/.test(tribe)) throw new BadRequestException({ error: 'name_invalid' });
     if (g.kind !== 'family') throw new BadRequestException({ error: 'not_family' });
@@ -218,6 +222,7 @@ export class PagesService {
 
   async familyPage(accountId: string, groupId: string) {
     const { me, g, comp } = await this.groupAccess(accountId, groupId);
+    groupId = g.id;
     const st = (await this.pool.query<{ total: number; alive: number; deceased: number; men: number; women: number; registered: number }>(
       `select count(*)::int as total, count(*) filter (where p.life_status = 'alive')::int as alive, count(*) filter (where p.life_status = 'deceased')::int as deceased,
               count(*) filter (where p.gender = 'm')::int as men, count(*) filter (where p.gender = 'f')::int as women, count(*) filter (where p.account_id is not null)::int as registered
@@ -240,7 +245,7 @@ export class PagesService {
     const page = (await this.pool.query<{ body: string; created_at: Date; author: string | null }>(
       `select r.body, r.created_at, (select pn.given from person p join person_name pn on pn.person_id = p.id where p.account_id = r.author_account_id) as author
          from knowledge_page k join revision r on r.id = k.current_revision_id where k.group_id = $1`, [groupId])).rows[0];
-    const subgroups = (await this.pool.query<{ id: string; kind: string; name: string }>('select id, kind, name from kin_group where parent_group_id = $1 order by name', [groupId])).rows;
+    const subgroups = (await this.pool.query<{ id: string; kind: string; name: string }>('select id, kind, name from kin_group where parent_group_id = $1 and merged_into is null order by name', [groupId])).rows;
     const parent = g.parent_group_id ? (await this.pool.query<{ id: string; kind: string; name: string }>('select id, kind, name from kin_group where id = $1', [g.parent_group_id])).rows[0] ?? null : null;
     return {
       id: g.id, kind: g.kind, name: g.name, stats: { ...st, cities }, generations: gens,
@@ -255,7 +260,7 @@ export class PagesService {
   }
 
   async editAbout(accountId: string, groupId: string, b: { body?: unknown; reason?: unknown; source?: unknown; share?: unknown }) {
-    await this.groupAccess(accountId, groupId);
+    groupId = (await this.groupAccess(accountId, groupId)).g.id;
     const body = typeof b.body === 'string' ? b.body.trim() : '';
     const reason = typeof b.reason === 'string' ? b.reason.trim() : '';
     const source = typeof b.source === 'string' && b.source.trim() ? b.source.trim().slice(0, 300) : null;

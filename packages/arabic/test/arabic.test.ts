@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { normalizeName, sameName, splitLineageName, toAsciiDigits } from '../src/index';
+import { familyKey, normalizeName, sameName, splitLineageName, toAsciiDigits } from '../src/index';
 
 describe('Arabic normalisation', () => {
   it('unifies letters and removes diacritics', () => {
@@ -36,5 +36,15 @@ describe('toE164 (UX-SPEC §4)', () => {
     expect(toE164('12345')).toBeNull();
     expect(toE164('+9665512')).toBeNull();
     expect(toE164('abc')).toBeNull();
+  });
+});
+
+describe('familyKey (owner\'s note 21)', () => {
+  it('reads «آل دخيل», «ال دخيل» and «الدخيل» as one family, and keeps other names apart', () => {
+    expect(familyKey('آل دخيل')).toBe('دخيل');
+    expect(familyKey('ال دخيل')).toBe('دخيل');
+    expect(familyKey('الدخيّل')).toBe('دخيل');
+    expect(familyKey('الدُّخيل')).toBe('دخيل');
+    expect(familyKey('آل سعود')).not.toBe(familyKey('دخيل'));
   });
 });

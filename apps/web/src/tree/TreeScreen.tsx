@@ -63,7 +63,11 @@ export function TreeScreen({ start = 'me' }: { start?: string }) {
   const top = useRef<HTMLHeadingElement>(null);
 
   async function load(id: string) {
-    try { setView(await getFocus(id)); setError(null); top.current?.focus(); try { window.scrollTo({ top: 0 }); } catch { /* not in every environment */ } }
+    try {
+      setView(await getFocus(id)); setError(null);
+      // Owner's note 27: open from the top (family, tribe and nasab visible); focusing the name must not scroll past them.
+      top.current?.focus({ preventScroll: true }); try { window.scrollTo({ top: 0 }); } catch { /* not in every environment */ }
+    }
     catch (e) { setError(e instanceof ApiError ? (e.status === 401 ? 'out' : e.status === 404 ? 'not_found' : 'offline') : 'offline'); }
   }
   useEffect(() => { void load(start); }, [start]);
@@ -117,8 +121,9 @@ export function TreeScreen({ start = 'me' }: { start?: string }) {
             <nav className="nasab" aria-label="النسب">
               {p.family && (
                 <span className="lbl group-links">
-                  {p.familyId ? <a href={`/family/${p.familyId}`}><b>عائلة {p.family}</b></a> : <b>عائلة {p.family}</b>}
-                  {p.tribe && <a href={`/family/${p.tribe.id}`}>قبيلة {p.tribe.name}</a>}
+                  {/* Owner's notes 7 and 28: the family and the tribe look like links you can open. */}
+                  {p.familyId ? <a className="grp-chip" href={`/family/${p.familyId}`}>عائلة {p.family} <span aria-hidden="true">←</span></a> : <b>عائلة {p.family}</b>}
+                  {p.tribe && <a className="grp-chip" href={`/family/${p.tribe.id}`}>قبيلة {p.tribe.name} <span aria-hidden="true">←</span></a>}
                 </span>
               )}
               <p>
@@ -130,6 +135,7 @@ export function TreeScreen({ start = 'me' }: { start?: string }) {
                   </span>
                 ))}
               </p>
+              {p.nasab.length > 1 && <p className="nasab-tip">اضغط اسم أي جد لترى أبناءه وبقية فرعه.</p>}
             </nav>
 
             {view.grandfather && (

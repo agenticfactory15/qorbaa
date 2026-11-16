@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Icon } from '../frame/Icon';
 import { ApiError } from '../auth/api';
-import { addRelative, getFacts, prepareInvite, relativesErrorText, setFacts, waLink, type Facts, type PreparedInvite, type RelationKind, type YearV, childOptions, motherOptions, sameAs, searchTree, setMother, type SearchHit } from './api';
+import { addChoices, addRelative, getFacts, type AddChoices, type Names, prepareInvite, relativesErrorText, setFacts, waLink, type Facts, type PreparedInvite, type RelationKind, type YearV, childOptions, motherOptions, sameAs, searchTree, setMother, type SearchHit } from './api';
 
 // «ادعُه» and «أضف قريبًا» from any person in the tree (FR-094, FR-013). WhatsApp is a wa.me link only; the shared text is
 // exactly what the member sees and edits (UX-SPEC §4). The personal link must stay in the text.
@@ -61,7 +61,15 @@ export function AddRelativeSheet({ node, onClose, onAdded }: { node: { id: strin
   const [alive, setAlive] = useState<boolean | null>(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [added, setAdded] = useState<{ personId: string; name: string; alive: boolean | null } | null>(null);
+  const [added, setAdded] = useState<{ personId: string; name: string; alive: boolean | null; hiddenFromYou?: boolean } | null>(null);
+  // Owner's note 23: what the sheet asks about (the father's wives, the husband's children, the parents' marriage).
+  const [ch, setCh] = useState<AddChoices | null>(null);
+  useEffect(() => { addChoices(node.id).then(setCh, () => setCh(null)); }, [node.id]);
+  const [spouseOfParent, setSpouseOfParent] = useState(true);
+  const [kidsOf, setKidsOf] = useState<string[]>([]);
+  const [sibMother, setSibMother] = useState<string>('same');
+  // Owner's note 14: optional details at once.
+  const [more, setMore] = useState({ nickname: '', kunya: '', birth: '', bCal: 'hijri_umq' as YearV['calendar'], death: '', dCal: 'hijri_umq' as YearV['calendar'] });
   // Owner's report: before adding «a son» to a wife, offer her husband's children who have no mother recorded.
   const [existing, setExisting] = useState<{ personId: string; name: string; gender: 'm' | 'f' }[]>([]);
   const [linked, setLinked] = useState<string | null>(null);
@@ -74,7 +82,15 @@ export function AddRelativeSheet({ node, onClose, onAdded }: { node: { id: strin
     e.preventDefault();
     if (!relation || !given.trim() || busy) return;
     setBusy(true); setError(null);
-    try { setAdded(await addRelative(node.id, relation, { given, family: family || undefined }, alive, relation === 'son' || relation === 'daughter' ? other : null)); onAdded(); } catch (err) { setError(relativesErrorText(codeOf(err))); } finally { setBusy(false); }
+    const yr = (y: string, c: YearV['calendar']): YearV | null => (y.trim() ? { calendar: c, year: Number(toLatin(y.trim())) } : null);
+    const options = {
+      ...((relation === 'mother' && ch?.father) || (relation === 'father' && ch?.mother) ? { spouseOfParent } : {}),
+      ...(relation === 'wife' && kidsOf.length ? { children: kidsOf } : {}),
+      ...((relation === 'brother' || relation === 'sister') && ch?.father ? { siblingMother: sibMother } : {}),
+      ...(more.nickname.trim() ? { nickname: more.nickname.trim() } : {}), ...(more.kunya.trim() ? { kunya: more.kunya.trim() } : {}),
+      ...(more.birth.trim() ? { birth: yr(more.birth, more.bCal) } : {}), ...(alive === false && more.death.trim() ? { death: yr(more.death, more.dCal) } : {}),
+    };
+    try { setAdded(await addRelative(node.id, relation, { given, family: family || undefined }, alive, relation === 'son' || relation === 'daughter' ? other : null, options)); onAdded(); } catch (err) { setError(relativesErrorText(codeOf(err))); } finally { setBusy(false); }
   }
   const of = node.gender === 'f' ? 'لـ' : 'لـ';
   return (
@@ -84,6 +100,7 @@ export function AddRelativeSheet({ node, onClose, onAdded }: { node: { id: strin
         {added ? (
           <div className="flow">
             <p className="note" role="status">أُضيف {added.name} إلى الشجرة.</p>
+            {added.hiddenFromYou && <p className="hint">لن تظهر لك في الشجرة لأنها ليست من محارمك؛ يراها محارمها ونساء العائلة (القرار D-101). لا تُضِفها مرة أخرى.</p>}
             {added.alive !== false && <InviteButton personId={added.personId} label={`ادعُ ${added.name} الآن`} />}
             {added.alive === false && <p className="hint">رحمه الله. لا تُرسل دعوة لمن توفي.</p>}
             <button type="button" className="btn quiet" onClick={() => { setAdded(null); setGiven(''); setRelation(null); }}>أضف قريبًا آخر</button>
@@ -121,6 +138,30 @@ export function AddRelativeSheet({ node, onClose, onAdded }: { node: { id: strin
                 <label className="choice-item"><input type="radio" name="other" checked={other === null} onChange={() => setOther(null)} /><span>{node.gender === 'm' ? 'زوجة أخرى غير مسجّلة، أو لا أعرف' : 'لا أعرف'}</span></label>
               </fieldset>
             )}
+            {/* Owner's note 20: «أم ابني» is my wife; the link is asked, checked by default. */}
+            {relation === 'mother' && ch?.father && (
+              <label className="choice-item"><input type="checkbox" checked={spouseOfParent} onChange={e => setSpouseOfParent(e.target.checked)} /><span>هي زوجة {ch.father.name ?? 'أبيه'}</span></label>
+            )}
+            {relation === 'father' && ch?.mother && (
+              <label className="choice-item"><input type="checkbox" checked={spouseOfParent} onChange={e => setSpouseOfParent(e.target.checked)} /><span>هو زوج {ch.mother.name ?? 'أمه'}</span></label>
+            )}
+            {relation === 'wife' && ch && ch.motherlessChildren.length > 0 && (
+              <fieldset className="choice">
+                <legend>مَن مِن أبناء {node.name} أمهم هي؟ (اختياري)</legend>
+                {ch.motherlessChildren.map(k => (
+                  <label key={k.personId} className="choice-item"><input type="checkbox" checked={kidsOf.includes(k.personId)} onChange={e => setKidsOf(e.target.checked ? [...kidsOf, k.personId] : kidsOf.filter(x => x !== k.personId))} /><span>{k.name}</span></label>
+                ))}
+              </fieldset>
+            )}
+            {(relation === 'brother' || relation === 'sister') && ch?.father && (
+              <fieldset className="choice">
+                <legend>{relation === 'brother' ? 'أمه' : 'أمها'}</legend>
+                {ch.mother && <label className="choice-item"><input type="radio" name="sibm" checked={sibMother === 'same'} onChange={() => setSibMother('same')} /><span>نفس أم {node.name}{ch.mother.name ? ` (${ch.mother.name})` : ''}</span></label>}
+                {ch.otherWivesOfFather.map(w => <label key={w.personId} className="choice-item"><input type="radio" name="sibm" checked={sibMother === w.personId} onChange={() => setSibMother(w.personId)} /><span>{w.name}، زوجة أبيه الأخرى</span></label>)}
+                <label className="choice-item"><input type="radio" name="sibm" checked={sibMother === 'unknown' || (!ch.mother && sibMother === 'same')} onChange={() => setSibMother('unknown')} /><span>{ch.mother ? 'أم أخرى، أو لا أعرف' : 'لا أعرف'}</span></label>
+              </fieldset>
+            )}
+            {ch && ch.hidden > 0 && relation && ['mother', 'wife', 'brother', 'sister'].includes(relation) && <p className="hint">بعض نساء العائلة لا يظهرن لك (محارمهن ونساء العائلة فقط)، فلا تظهر أسماؤهن هنا.</p>}
             <label className="field"><span>الاسم الأول</span><input value={given} onChange={e => { setGiven(e.target.value); setError(null); }} autoComplete="off" /></label>
             <label className="field"><span>العائلة (اختياري)</span><input value={family} onChange={e => setFamily(e.target.value)} autoComplete="off" /></label>
             <fieldset className="choice">
@@ -129,6 +170,17 @@ export function AddRelativeSheet({ node, onClose, onAdded }: { node: { id: strin
                 <label key={String(v)} className="choice-item"><input type="radio" name="alive" checked={alive === v} onChange={() => setAlive(v)} /><span>{l}</span></label>
               ))}
             </fieldset>
+            <details className="more-fields">
+              <summary>تفاصيل اختيارية</summary>
+              <div className="flow">
+                <label className="field"><span>اللقب أو الشهرة</span><input value={more.nickname} onChange={e => setMore({ ...more, nickname: e.target.value })} autoComplete="off" /></label>
+                <label className="field"><span>الكنية (مثل أبو محمد)</span><input value={more.kunya} onChange={e => setMore({ ...more, kunya: e.target.value })} autoComplete="off" /></label>
+                <label className="field"><span>سنة الميلاد</span><input inputMode="numeric" value={more.birth} onChange={e => setMore({ ...more, birth: e.target.value })} /></label>
+                <CalPick v={more.bCal} set={c => setMore({ ...more, bCal: c })} name="add-bcal" />
+                {alive === false && <><label className="field"><span>سنة الوفاة</span><input inputMode="numeric" value={more.death} onChange={e => setMore({ ...more, death: e.target.value })} /></label>
+                  <CalPick v={more.dCal} set={c => setMore({ ...more, dCal: c })} name="add-dcal" /></>}
+              </div>
+            </details>
             {error && <p className="alert" role="alert">{error}</p>}
             <button type="submit" className="btn primary" disabled={busy || !relation || !given.trim()}>
               {busy ? 'جارٍ الإضافة…' : !relation ? 'اختر صلته أولًا' : !given.trim() ? 'اكتب الاسم أولًا' : 'أضف'}
@@ -150,9 +202,10 @@ export function FactsSheet({ node, onClose, onSaved }: { node: { id: string; nam
   const [dYear, setDYear] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
+  const [names, setNames] = useState<Names | null>(null);
   useEffect(() => {
     getFacts(node.id).then(v => {
-      setF(v); setLife(v.life);
+      setF(v); setLife(v.life); setNames(v.names ?? null);
       if (v.birth) { setBCal(v.birth.calendar); setBYear(String(v.birth.year)); }
       if (v.death) { setDCal(v.death.calendar); setDYear(String(v.death.year)); }
     }, e => setError(relativesErrorText(codeOf(e))));
@@ -162,7 +215,8 @@ export function FactsSheet({ node, onClose, onSaved }: { node: { id: string; nam
   async function submit(e: FormEvent) {
     e.preventDefault(); setError(null);
     try {
-      await setFacts(node.id, { life, ...(f?.can === 'all' ? { birth: year(bCal, bYear) } : {}), death: life === 'deceased' ? year(dCal, dYear) : null });
+      await setFacts(node.id, { life, ...(f?.can === 'all' ? { birth: year(bCal, bYear) } : {}), death: life === 'deceased' ? year(dCal, dYear) : null,
+        ...(f?.can === 'all' && names ? { names: { given: names.given, family: names.family ?? '', kunya: names.kunya ?? '', nickname: names.nickname ?? '' } } : {}) });
       setSaved(true); onSaved();
     } catch (err) { setError(relativesErrorText(codeOf(err))); }
   }
@@ -187,6 +241,14 @@ export function FactsSheet({ node, onClose, onSaved }: { node: { id: string; nam
                 <label key={k} className="choice-item"><input type="radio" name="life" checked={life === k} onChange={() => setLife(k)} /><span>{l}</span></label>
               ))}
             </fieldset>
+            {f.can === 'all' && names && (
+              <div className="flow">
+                <label className="field"><span>الاسم الأول</span><input value={names.given} onChange={e => setNames({ ...names, given: e.target.value })} /></label>
+                <label className="field"><span>العائلة</span><input value={names.family ?? ''} onChange={e => setNames({ ...names, family: e.target.value })} /></label>
+                <label className="field"><span>اللقب أو الشهرة</span><input value={names.nickname ?? ''} onChange={e => setNames({ ...names, nickname: e.target.value })} /></label>
+                <label className="field"><span>الكنية</span><input value={names.kunya ?? ''} onChange={e => setNames({ ...names, kunya: e.target.value })} /></label>
+              </div>
+            )}
             {f.can === 'all' && (
               <div className="flow">
                 <label className="field"><span>سنة الميلاد (اختياري)</span><input inputMode="numeric" value={bYear} onChange={e => setBYear(e.target.value)} /></label>
@@ -208,6 +270,10 @@ export function FactsSheet({ node, onClose, onSaved }: { node: { id: string; nam
       </div>
     </div>
   );
+}
+
+function CalPick({ v, set, name }: { v: YearV['calendar']; set: (c: YearV['calendar']) => void; name: string }) {
+  return <span className="chips-row">{(['hijri_umq', 'greg'] as const).map(c => <label key={c} className="chip-item"><input type="radio" name={name} checked={v === c} onChange={() => set(c)} />{c === 'greg' ? 'ميلادي' : 'هجري'}</label>)}</span>;
 }
 
 /** «١٤٤٠» → «1440». */

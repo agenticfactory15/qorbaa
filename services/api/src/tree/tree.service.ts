@@ -110,7 +110,10 @@ export class TreeService {
     const grp = (await this.pool.query<{ id: string; tribe_id: string | null; tribe: string | null }>(
       `select g.id, t.id as tribe_id, t.name as tribe from membership m join kin_group g on g.id = m.group_id and g.kind = 'family'
          left join kin_group t on t.id = g.parent_group_id and t.kind = 'tribe'
-        where m.person_id = any($1::uuid[]) and m.basis = 'lineage' order by m.person_id = $2 desc, g.id limit 1`, [[id, nasabIds.at(-1) ?? id], id])).rows[0];
+        where m.person_id = any($1::uuid[]) and m.basis = 'lineage'
+        order by array_position($1::uuid[], m.person_id), (t.id is null), g.id limit 1`, [[id, ...nasabIds.filter(x => x !== id)]])).rows[0];
+    // Owner's note 24: the whole father line is searched (closest first), so the tribe shows on every relative's page,
+    // not only on the member's own.
     const multiMothers = new Set(children.map(c => mother(c))).size > 1;
     return {
       me,
@@ -175,11 +178,11 @@ export class TreeService {
    * four fathers above, his descendants through sons (daughters are shown, their children belong to their husbands'
    * branches), at most WINDOW_MAX nodes; deeper branches are cut and counted («+N»). Verified relatives only, lineage only.
    */
-  async branch(accountId: string, target: string, upIn: unknown): Promise<{ focus: string; me: string; top: string; nodes: (TreeNode & { parent: string | null; depth: number })[]; collapsed: Record<string, number> }> {
+  async branch(accountId: string, target: string, upIn: unknown): Promise<{ focus: string; me: string; top: string; nodes: (TreeNode & { parent: string | null; depth: number })[]; collapsed: Record<string, number>; canUp: boolean }> {
     const { me, kin } = await this.viewer(accountId);
     const id = target === 'me' ? me : target;
     if (!/^[0-9a-f-]{36}$/.test(id) || !kin.has(id) || !kin.connected(me, id)) throw new NotFoundException({ error: 'not_found' });
-    const up = Math.min(6, Math.max(0, Number(upIn ?? 4) || 4));
+    const up = Math.min(12, Math.max(0, upIn === undefined || upIn === null || upIn === '' ? 4 : Number(upIn) || 0)); // owner's note 6: climb further
     const father = (x: string) => kin.parents(x).find(p => kin.male(p)) ?? null;
     let top = id;
     for (let i = 0; i < up; i++) { const f = father(top); if (!f) break; top = f; }
@@ -209,6 +212,6 @@ export class TreeService {
       const x = rows.get(a.id)!, y = rows.get(b.id)!;
       return (x.birth_year ?? 9999) - (y.birth_year ?? 9999) || x.created_at.getTime() - y.created_at.getTime();
     };
-    return { focus: id, me, top, nodes: [...order].sort((a, b) => a.depth - b.depth || byBirth(a, b)).map(o => ({ ...node(o.id), parent: o.parent, depth: o.depth })), collapsed };
+    return { focus: id, me, top, nodes: [...order].sort((a, b) => a.depth - b.depth || byBirth(a, b)).map(o => ({ ...node(o.id), parent: o.parent, depth: o.depth })), collapsed, canUp: !!father(top) && !hidden.has(father(top)!) };
   }
 }

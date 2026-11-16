@@ -49,3 +49,11 @@ export function toE164(input: string, defaultCountry: 'SA' = 'SA'): string | nul
   if (s.startsWith('+966') && !/^\+9665\d{8}$/.test(s) && !/^\+9661\d{7,8}$/.test(s)) return null;
   return s;
 }
+
+/**
+ * Key for comparing family names (owner's note 21): «آل دخيل», «ال دخيل» and «الدخيل» are one family. The leading
+ * «آل»/«ال» is dropped after normalisation. Mirrors family_key() in services/api/migrations/023_family_names.sql.
+ */
+export function familyKey(s: string): string {
+  return normalizeName(s).replace(/^(ال\s+|ال)/, '').replace(/\s+/g, ' ').trim();
+}
