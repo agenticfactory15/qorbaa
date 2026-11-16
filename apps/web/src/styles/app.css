@@ -489,3 +489,11 @@ button.nav-item { border: 0; font: inherit; font-size: 12px; font-weight: 600; c
 .diff ins { background: var(--primary-soft); text-decoration: none; }
 .diff del { background: var(--gold-soft); color: var(--danger); }
 .wiki-history summary { cursor: pointer; font-weight: 700; color: var(--primary); }
+/* D-118 §5: the family's history as a vertical line of dated events. */
+.fh-list { list-style: none; margin: 0; padding: 0 var(--space-4) 0 0; border-inline-start: 2px solid var(--gold); display: flex; flex-direction: column; gap: var(--space-3); }
+.fh-list li { position: relative; display: flex; flex-direction: column; gap: 2px; }
+.fh-list li::before { content: ""; position: absolute; inset-inline-start: calc(-1 * var(--space-4) - 7px); top: 6px; width: 12px; height: 12px; border-radius: 50%; background: var(--gold); }
+.fh-list p { margin: 0; }
+.fh-list li:target { background: var(--gold-soft); border-radius: var(--radius-sm); }
+.fh-date { font-size: 13px; font-weight: 700; color: var(--gold-ink); }
+.three-col { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: var(--space-2); }
