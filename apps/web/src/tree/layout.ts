@@ -4,7 +4,8 @@
 export const NODE = { w: 112, h: 52, hgap: 14, vgap: 56 };
 export interface Pos { x: number; y: number; depth: number }
 
-export function layout(nodes: { id: string; parent: string | null }[], rtl = true): { pos: Map<string, Pos>; edges: [string, string][]; width: number; height: number } {
+export function layout(nodes: { id: string; parent: string | null }[], rtl = true, dims: { w: number; h: number; hgap: number; vgap: number } = NODE): { pos: Map<string, Pos>; edges: [string, string][]; width: number; height: number } {
+  const NODE = dims; // the drawn tree's box, or a narrower one for printing
   const ids = new Set(nodes.map(n => n.id));
   const kids = new Map<string, string[]>(), roots: string[] = [];
   for (const n of nodes) {

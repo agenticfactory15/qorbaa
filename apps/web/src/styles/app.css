@@ -442,3 +442,35 @@ button.nav-item { border: 0; font: inherit; font-size: 12px; font-weight: 600; c
 .inline-form { display: flex; align-items: flex-end; gap: var(--space-2); flex-wrap: wrap; width: 100%; }
 .inline-form .field { flex: 1; min-width: 140px; }
 .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); }
+/* D-118 §3: printing the tree. The preview is the page; printing shows only the page. */
+.print-preview.list-preview { overflow-y: auto; }
+.print-preview { width: 100%; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-sm); box-shadow: var(--shadow-sheet); overflow: hidden; position: relative; }
+.print-sheet { position: absolute; top: 0; right: 0; transform-origin: top right; display: flex; flex-direction: column; padding: 12mm; box-sizing: border-box; background: var(--surface); color: var(--ink); gap: 3mm; }
+.ps-head { display: flex; align-items: center; justify-content: space-between; gap: 4mm; font-family: var(--font-display); font-size: calc(var(--pw) * 0.022); border-bottom: 0.6mm solid var(--gold); padding-bottom: 2mm; }
+.ps-qr { width: 22mm; flex: none; }
+.ps-qr svg { width: 100%; height: auto; display: block; }
+.ps-tree { flex: 1; width: 100%; min-height: 0; }
+.ps-edges path { fill: none; stroke-width: 2; stroke: var(--primary-line); }
+.ps-edges path.br-a { stroke: var(--primary); } .ps-edges path.br-b { stroke: var(--kin); } .ps-edges path.br-c { stroke: var(--gold); }
+.ps-node rect { fill: var(--paper); stroke: var(--primary-line); stroke-width: 1.5; }
+.ps-node.br-a rect { stroke: var(--primary); } .ps-node.br-b rect { stroke: var(--kin); } .ps-node.br-c rect { stroke: var(--gold); }
+.ps-node.br-root rect { fill: var(--primary-soft); stroke: var(--primary); stroke-width: 2.5; }
+.ps-node.dd rect { stroke-dasharray: 4 3; }
+.ps-node text { font-family: var(--font-sans); font-size: 14px; font-weight: 700; fill: var(--ink); text-anchor: middle; }
+.ps-list { flex: 1; min-height: 0; columns: 45mm; column-gap: 8mm; column-fill: auto; font-size: 3.4mm; line-height: 1.6; }
+.ps-list h3 { font-size: 1.1em; margin: 0.6em 0 0.3em; color: var(--primary); break-after: avoid; }
+.ps-list ol { margin: 0; padding-inline-start: 1.4em; }
+.ps-list li.dd { color: var(--muted); }
+.ps-foot { font-size: 2.6mm; color: var(--muted); border-top: 0.3mm solid var(--line); padding-top: 1.5mm; text-align: center; }
+@media print {
+  body * { visibility: hidden !important; }
+  .print-sheet, .print-sheet * { visibility: visible !important; }
+  .print-preview { position: absolute; inset: 0; border: 0; box-shadow: none; border-radius: 0; width: 100%; height: auto !important; overflow: visible; }
+  .print-sheet { position: static; transform: none !important; padding: 0; width: auto !important; height: calc(var(--ph, 100vh)) !important; }
+  .ps-list { columns: 45mm; column-fill: balance; }
+  /* A long list continues on the next pages. */
+  .print-sheet.fmt-list { height: auto !important; display: block; }
+  .print-sheet.fmt-list .ps-list { columns: 45mm; column-fill: auto; }
+  .print-sheet.fmt-list .ps-list section { break-inside: auto; }
+  .no-print { display: none !important; }
+}

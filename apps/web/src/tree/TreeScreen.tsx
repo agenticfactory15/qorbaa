@@ -259,6 +259,7 @@ export function TreeScreen({ start = 'me' }: { start?: string }) {
             <ul className="menu-list">
               <li><a href="/invite">ادعُ أقاربك</a></li>
               <li><button type="button" onClick={() => { setMenu(false); shareFamily().then(x => setShare({ personId: '', name: x.family ? `آل ${x.family}` : 'العائلة', link: x.link, text: x.text }), () => undefined); }}>شارك شجرة العائلة</button></li>
+              <li><a href={`/tree/print?root=${p?.id ?? 'me'}`}>اطبع الشجرة أو احفظها PDF</a></li>
               <li><a href="/family">صفحة العائلة</a></li>
               <li><a href="/tribes">القبائل</a></li>
               <li><a href="/elders">كبار العائلة</a></li>
