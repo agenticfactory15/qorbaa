@@ -59,13 +59,18 @@ describe('games', () => {
   });
 
   it('guest from WhatsApp: sees only the first name and score, then compares and is offered the personal invitation', async () => {
-    const view = { game: 'pattern', seed: 9, fromName: 'خالد', toName: 'فهد', fromScore: 900, guestScore: 1100, expired: false, joined: false };
+    const view = { game: 'pattern', ability: 'reasoning', abilityName: 'الاستدلال', seed: 9, fromName: 'خالد', toName: 'فهد', fromScore: 900, guestScore: 1100, expired: false, joined: false, standing: { betterThan: 72, players: 40 }, family: { name: 'الاصطناعي', rank: 3, of: 12 } };
     const fetch = vi.fn((url: string) => url.endsWith('/invite') ? reply({ link: '/i/abc' }) : reply(view));
     vi.stubGlobal('fetch', fetch);
     const assign = vi.fn(); vi.stubGlobal('location', { ...window.location, assign });
     render(<Root path="/g/tok_123" search="" />);
     expect(await screen.findByText('تغلّبت على خالد!')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'قبول الدعوة' }));
+    // Owner's note 4: where he stands, his family's rank, other games need joining.
+    expect(screen.getByText('نتيجتك أفضل من ٧٢٪ من لاعبي قُربى في «اكتشف النمط»')).toBeTruthy();
+    expect(screen.getByText(/هذا ترتيب في قوة الاستدلال/)).toBeTruthy();
+    expect(screen.getByText('عائلة الاصطناعي في المرتبة ٣ من ١٢ عائلة هذا الأسبوع')).toBeTruthy();
+    expect(screen.getAllByRole('button', { name: 'سجّل لتلعبها' })).toHaveLength(5);
+    fireEvent.click(screen.getByRole('button', { name: 'قبول الدعوة والتسجيل' }));
     await waitFor(() => expect(assign).toHaveBeenCalledWith('/i/abc'));
   });
 
@@ -75,5 +80,15 @@ describe('games', () => {
     expect(await screen.findByText('تفوّق سعد في هذه الجولة.')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'هنّئه' })).toBeTruthy();
     expect(screen.getByRole('link', { name: 'اتصل به' }).getAttribute('href')).toBe('/tree/11111111-1111-1111-1111-111111111111');
+  });
+
+  it('guest from WhatsApp may practise first (owner\'s note 2); practice is not sent', async () => {
+    const view = { game: 'pattern', seed: 9, fromName: 'خالد', toName: 'فهد', fromScore: 900, guestScore: null, expired: false, joined: false };
+    const fetch = vi.fn(() => reply(view));
+    vi.stubGlobal('fetch', fetch);
+    render(<Root path="/g/tok_123" search="" />);
+    fireEvent.click(await screen.findByRole('button', { name: 'تدرّب أولًا (لا تُحسب)' }));
+    expect(await screen.findByText(/تدريب/)).toBeTruthy();
+    expect(fetch.mock.calls.every(c => !(c as unknown[])[1] || ((c as unknown[])[1] as RequestInit).method !== 'POST')).toBe(true);
   });
 });

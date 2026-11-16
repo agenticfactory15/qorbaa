@@ -13,18 +13,28 @@ export interface RoundAnswer {
   roundId: string; game: GameId; score: number; scoreIndex: number; newBest: boolean; firstRound: boolean; history: number[]; gameIndex: number | null;
   ability: { ability: Ability; index: number | null; roundsNeeded: number; before: number | null };
   familyBest: (Person & { score: number }) | null; askOptIn: boolean;
+  compare?: { ability: Ability; name: string; mine: number | null; best: AbilityChamp; families: Families };
 }
+/** Owner's notes 17 and 18. */
+export type AbilityChamp = (Person & { value?: number; rise?: number }) | { hidden: true } | null;
+export interface Families { families: number; mine: { name: string | null; players: number; score: number | null; rank: number | null } | null; best: { name: string; score: number } | null }
+export interface PerAbility { ability: Ability; name: string; week: { top: AbilityChamp; improved: AbilityChamp }; overall: { top: AbilityChamp }; me: { week: number | null; overall: number | null } }
 export type Champ = (Person & { score?: number; rise?: number }) | { hidden: true } | null;
 export interface Champions {
   week: { start: string; end: string }; optIn: boolean | null; family: { rounds: number; players: number };
   perGame: { game: GameId; name: string; top: Champ; improved: Champ }[];
-  branches: { family: string; formula: string; list: { name: string; players: number; joined: number; score: number | null }[] } | null;
+  perAbility?: PerAbility[]; families?: Families;
+  branches: { family: string; formula: string; list: { name: string; mine?: boolean; players: number; joined: number; score: number | null }[] } | null;
   bands: { band: string; name: string; players: number; perGame: { game: GameId; top: (Person & { score: number }) | null }[] }[];
 }
 export interface Abilities { games: GameStat[]; abilities: AbilityStat[]; overall: number | null; band: string | null; compare: Record<Ability, number | null> | null; settings: Settings }
 export interface Relative extends Person { joined: boolean; generation: number }
 export interface ChallengeView extends ChallengeItem { seed: number; canCall: boolean }
-export interface GuestView { game: GameId; seed: number; fromName: string; toName: string; fromScore: number; guestScore: number | null; expired: boolean; joined: boolean }
+export interface GuestView {
+  game: GameId; seed: number; fromName: string; toName: string; fromScore: number; guestScore: number | null; expired: boolean; joined: boolean;
+  ability?: Ability; abilityName?: string;
+  standing?: { betterThan: number | null; players: number }; family?: { name: string | null; rank: number | null; of: number } | null;
+}
 
 async function call<T>(path: string, method = 'GET', body?: unknown): Promise<T> {
   let r: Response;
