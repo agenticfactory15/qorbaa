@@ -474,3 +474,18 @@ button.nav-item { border: 0; font: inherit; font-size: 12px; font-weight: 600; c
   .print-sheet.fmt-list .ps-list section { break-inside: auto; }
   .no-print { display: none !important; }
 }
+/* D-118 §4: citations, references, narrations and the edit history. */
+.cite a { text-decoration: none; color: var(--primary); font-size: 0.75em; font-weight: 700; padding-inline: 1px; }
+.subtitle.small { font-size: 15px; margin: var(--space-2) 0 var(--space-1); }
+.refs { margin: 0; padding-inline-start: 22px; font-size: 13px; line-height: 1.8; color: var(--ink); }
+.refs li:target { background: var(--gold-soft); border-radius: var(--radius-sm); }
+.narrations .narration { border-inline-start: 3px solid var(--gold); padding-inline-start: var(--space-3); }
+.narrations .narration p { margin: 0; }
+.ref-row legend { font-weight: 700; font-size: 13px; }
+.field.compact { margin: 0; }
+.hist-row { border-top: 1px solid var(--line); padding-top: var(--space-2); display: flex; flex-direction: column; gap: 2px; }
+.hist-row p { margin: 0; }
+.hist-row.current b { color: var(--primary); }
+.diff ins { background: var(--primary-soft); text-decoration: none; }
+.diff del { background: var(--gold-soft); color: var(--danger); }
+.wiki-history summary { cursor: pointer; font-weight: 700; color: var(--primary); }

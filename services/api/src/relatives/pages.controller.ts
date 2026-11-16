@@ -23,5 +23,9 @@ export class PagesController {
   @Get('groups/mine') async mine(@Req() req: Request) { return this.pages.myGroups(await this.acc(req)); }
   @Get('groups/:id') async group(@Req() req: Request, @Param('id') id: string) { return this.pages.familyPage(await this.acc(req), id); }
   @Put('groups/:id/tribe') async tribe(@Req() req: Request, @Param('id') id: string, @Body() b: { name?: unknown }) { return this.pages.setTribe(await this.acc(req), id, b?.name); }
+  @Get('groups/:id/history') async history(@Req() req: Request, @Param('id') id: string) { return this.pages.history(await this.acc(req), id); }
+  @Get('groups/:id/revisions/:rev') async revision(@Req() req: Request, @Param('id') id: string, @Param('rev') rev: string) { return this.pages.revision(await this.acc(req), id, rev); }
+  @Post('groups/:id/revert') @HttpCode(200) async revert(@Req() req: Request, @Param('id') id: string, @Body() b: Record<string, unknown>) { return this.pages.revert(await this.acc(req), id, b?.revisionId, b?.reason); }
+  @Get('sources') async sources(@Req() req: Request) { await this.acc(req); return this.pages.sources(); }
   @Put('groups/:id/about') async about(@Req() req: Request, @Param('id') id: string, @Body() b: Record<string, unknown>) { return this.pages.editAbout(await this.acc(req), id, b ?? {}); }
 }
