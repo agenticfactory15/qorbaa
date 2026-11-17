@@ -149,6 +149,31 @@ export class PagesService {
     return out.sort((a, b) => b.age - a.age);
   }
 
+  /**
+   * «صِل قريبًا» (owner's note 12, 2026-11-17): the nearest relatives to keep in touch with: parents, grandparents,
+   * brothers and sisters, and the father's and mother's brothers and sisters (أعمام، عمات، أخوال، خالات). Living only;
+   * women only where the viewer may see them (D-101). No contact is tracked.
+   */
+  async closeRelatives(accountId: string) {
+    const me = await this.me(accountId);
+    const k = me.kin, x = me.personId;
+    const parents = k.parents(x), grand = parents.flatMap(p => k.parents(p));
+    const sibs = [...new Set(parents.flatMap(p => k.children(p)))].filter(y => y !== x);
+    const aunts = [...new Set(grand.flatMap(g => k.children(g)))].filter(y => !parents.includes(y));
+    const groups: [string, string[]][] = [['parents', parents], ['grandparents', grand], ['siblings', sibs], ['uncles', aunts]];
+    const ids = [...new Set(groups.flatMap(([, v]) => v))];
+    if (!ids.length) return [];
+    const alive = new Map((await this.pool.query<{ id: string; given: string; joined: boolean }>(
+      `select p.id, pn.given, p.account_id is not null as joined from person p join person_name pn on pn.person_id = p.id where p.id = any($1::uuid[]) and p.life_status <> 'deceased'`, [ids])).rows.map(r => [r.id, r]));
+    const hidden = await hiddenFrom(this.pool, k, x, ids);
+    const seen = new Set<string>(); const out = [];
+    for (const [group, list] of groups) for (const id of list) {
+      const r = alive.get(id); if (!r || hidden.has(id) || seen.has(id)) continue; seen.add(id);
+      out.push({ personId: id, name: r.given, title: k.title(x, id), group, joined: r.joined });
+    }
+    return out;
+  }
+
   // ---- Lineage card (FR-024, D-030, D-075) ----
   async lineageCard(accountId: string, personId: string) {
     const me = await this.relative(accountId, personId);
@@ -220,9 +245,36 @@ export class PagesService {
     });
   }
 
+  /**
+   * A tribe's page (owner's notes 17 and 18, 2026-11-17). A tribe has no members of its own, so its numbers are the sum
+   * of its registered families (each person once), counts only; no cities or names cross from another tree. Families
+   * are listed once per name however it is written («آل دخيل» = «الدخيل»): two groups of one name (in two trees, or a
+   * duplicate left without members) show as one entry; only the reader's own family opens.
+   */
+  private async tribeExtras(groupId: string, comp: string) {
+    const st = (await this.pool.query<{ total: number; alive: number; deceased: number; men: number; women: number; registered: number }>(
+      `select count(*)::int as total, count(*) filter (where p.life_status = 'alive')::int as alive, count(*) filter (where p.life_status = 'deceased')::int as deceased,
+              count(*) filter (where p.gender = 'm')::int as men, count(*) filter (where p.gender = 'f')::int as women, count(*) filter (where p.account_id is not null)::int as registered
+         from person p where p.id in (select m.person_id from membership m join kin_group f on f.id = m.group_id
+                                        where m.basis = 'lineage' and f.kind <> 'tribe' and coalesce((select c.parent_group_id from kin_group c where c.id = f.merged_into), f.parent_group_id) = $1)`, [groupId])).rows[0]!;
+    const rows = (await this.pool.query<{ id: string; kind: string; name: string; key: string; members: number; mine: boolean }>(
+      `select f.id, f.kind, f.name, family_key(f.name) as key,
+              (select count(*)::int from membership m where m.group_id = f.id and m.basis = 'lineage') as members,
+              exists (select 1 from membership m join person p on p.id = m.person_id where m.group_id = f.id and p.component_id = $2) as mine
+         from kin_group f where f.parent_group_id = $1 and f.merged_into is null`, [groupId, comp])).rows;
+    const byKey = new Map<string, typeof rows>();
+    for (const r of rows) byKey.set(`${r.kind}:${r.key}`, [...(byKey.get(`${r.kind}:${r.key}`) ?? []), r]);
+    const subgroups = [...byKey.values()].map(xs => {
+      const pick = xs.find(x => x.mine) ?? [...xs].sort((a, b) => b.members - a.members)[0]!;
+      return { id: pick.id, kind: pick.kind, name: pick.name, members: xs.reduce((n, x) => n + x.members, 0), open: xs.some(x => x.mine) };
+    }).sort((a, b) => a.name.localeCompare(b.name, 'ar'));
+    return { stats: { ...st, cities: [] as { city: string; n: number }[] }, subgroups, families: subgroups.filter(x => x.kind === 'family').length };
+  }
+
   async familyPage(accountId: string, groupId: string) {
     const { me, g, comp } = await this.groupAccess(accountId, groupId);
     groupId = g.id;
+    const tribe = g.kind === 'tribe' ? await this.tribeExtras(g.id, comp) : null;
     const st = (await this.pool.query<{ total: number; alive: number; deceased: number; men: number; women: number; registered: number }>(
       `select count(*)::int as total, count(*) filter (where p.life_status = 'alive')::int as alive, count(*) filter (where p.life_status = 'deceased')::int as deceased,
               count(*) filter (where p.gender = 'm')::int as men, count(*) filter (where p.gender = 'f')::int as women, count(*) filter (where p.account_id is not null)::int as registered
@@ -249,10 +301,10 @@ export class PagesService {
     const subgroups = (await this.pool.query<{ id: string; kind: string; name: string }>('select id, kind, name from kin_group where parent_group_id = $1 and merged_into is null order by name', [groupId])).rows;
     const parent = g.parent_group_id ? (await this.pool.query<{ id: string; kind: string; name: string }>('select id, kind, name from kin_group where id = $1', [g.parent_group_id])).rows[0] ?? null : null;
     return {
-      id: g.id, kind: g.kind, name: g.name, stats: { ...st, cities }, generations: gens,
+      id: g.id, kind: g.kind, name: g.name, stats: tribe ? tribe.stats : { ...st, cities }, generations: tribe ? 0 : gens, families: tribe?.families ?? null,
       founder: founder ? { personId: founder, name: (await this.names([founder])).get(founder) } : null,
       about: page ? { revisionId: page.id, body: page.body, refs: page.refs, narrations: page.narrations, revisions: page.revisions, updatedAt: page.created_at.toISOString(), author: page.author, share: (await this.timeline.mine(accountId, 'group_about', [g.id])).get(g.id) ?? null } : null,
-      parent, subgroups,
+      parent, subgroups: tribe ? tribe.subgroups : subgroups.map(x => ({ ...x, open: true })),
       // D-107: its entry in the tribe catalog (linked by a member; a tribe of the same name is offered until then).
       catalogId: (await this.pool.query<{ entity_id: string }>('select entity_id from lineage_catalog_link where group_id = $1 limit 1', [g.id])).rows[0]?.entity_id
         ?? (g.kind === 'tribe' ? (await this.pool.query<{ id: string; name_ar: string }>(`select id, name_ar from lineage_entity where kind = 'tribe' and verification_status <> 'rejected'`)).rows.find(t => normalizeName(t.name_ar) === normalizeName(g.name))?.id ?? null : null),

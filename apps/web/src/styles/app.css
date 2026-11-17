@@ -96,7 +96,7 @@ body { direction: rtl; }
 .nasab button { background: none; border: 0; padding: 2px 4px; border-radius: var(--radius-sm); color: var(--primary); font: inherit; font-weight: 600; cursor: pointer; min-height: 32px; }
 .nasab button[aria-current] { color: var(--ink); background: var(--primary-soft); }
 .nasab .bin { color: var(--muted); font-size: 13px; }
-.you { font-size: 10px; font-weight: 700; color: var(--on-primary); background: var(--primary); border-radius: var(--radius-pill); padding: 0 6px; margin-inline-start: 2px; vertical-align: 2px; }
+.you { font-size: 12px; font-weight: 700; color: var(--on-primary); background: var(--primary); border-radius: var(--radius-pill); padding: 0 6px; margin-inline-start: 2px; vertical-align: 2px; }
 .stem { width: 2px; height: var(--space-3); background: var(--primary-line); margin: calc(-1 * var(--space-3)) auto; }
 .gen-lbl { font-size: 13px; font-weight: 700; color: var(--gold-ink); margin: 0 0 var(--space-1); }
 .up { display: flex; align-items: center; gap: var(--space-3); width: 100%; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-md); padding: var(--space-2) var(--space-3); cursor: pointer; text-align: start; min-height: var(--target-min); font: inherit; color: inherit; }
@@ -106,7 +106,7 @@ body { direction: rtl; }
 .strip button { scroll-snap-align: center; flex: none; min-width: 80px; min-height: 60px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-md); padding: var(--space-2); cursor: pointer; display: flex; flex-direction: column; align-items: center; font: inherit; color: inherit; }
 .strip button.line { border: 2px solid var(--primary-line); }
 .strip button[aria-current] { border: 2px solid var(--primary); background: var(--primary-soft); }
-.strip small { font-size: 11px; color: var(--muted); white-space: nowrap; }
+.strip small { font-size: 12px; color: var(--muted); white-space: nowrap; }
 .hidden-n { font-size: 12px; color: var(--muted); margin: var(--space-1) 0 0; }
 .focus { background: var(--surface); border: 2px solid var(--primary); border-radius: var(--radius-lg); padding: var(--space-4); display: flex; flex-direction: column; gap: var(--space-2); box-shadow: var(--shadow-sheet); }
 .focus .rel { align-self: flex-start; font-size: 13px; font-weight: 700; color: var(--primary-strong); background: var(--primary-soft); border-radius: var(--radius-pill); padding: 2px var(--space-3); }
@@ -245,8 +245,8 @@ details.card summary { cursor: pointer; font-weight: 700; min-height: var(--targ
 .focus-head { display: flex; align-items: center; gap: var(--space-3); }
 
 /* Larger-screen tree (FR-012): drawn tree and list by generation. Tokens only. */
-.drawn { overflow: auto; max-height: 70dvh; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-lg); }
-.drawn svg { display: block; }
+.drawn { overflow: auto; max-height: 70dvh; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-lg); touch-action: pan-x pan-y; overscroll-behavior: contain; }
+.drawn svg { display: block; margin-inline: auto; } /* #68-33: a small family sits in the middle */
 .drawn .edges path { fill: none; stroke: var(--primary-line); stroke-width: 2; }
 .drawn .node { cursor: pointer; }
 .drawn .node .card { fill: var(--paper); stroke: var(--line); stroke-width: 1; rx: 10; }
@@ -308,6 +308,8 @@ details.card summary { cursor: pointer; font-weight: 700; min-height: var(--targ
 .post-actions .act { gap: var(--space-1); color: var(--muted); padding: 0 var(--space-2); }
 .post-actions .act.on { color: var(--danger); background: none; }
 .post-actions .act span { font-size: 13px; font-weight: 600; }
+.post-actions .act .act-l { font-size: 13px; font-weight: 600; }
+.post-time { margin-inline-start: auto; font-size: 13px; color: var(--muted); white-space: nowrap; }
 .qr { width: 168px; margin: var(--space-3) auto 0; padding: var(--space-2); background: var(--surface); border-radius: var(--radius-md); }
 .qr svg { display: block; width: 100%; height: auto; }
 .link-pairs { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-2); }
@@ -462,6 +464,36 @@ button.nav-item { border: 0; font: inherit; font-size: 12px; font-weight: 600; c
 .ps-list ol { margin: 0; padding-inline-start: 1.4em; }
 .ps-list li.dd { color: var(--muted); }
 .ps-foot { font-size: 2.6mm; color: var(--muted); border-top: 0.3mm solid var(--line); padding-top: 1.5mm; text-align: center; }
+/* Owner's note 2: the drawn tree. Branch colours come from the tokens; the dead keep their names in a lighter ink. */
+.ps-edges path.br-d { stroke: var(--gold-ink); } .ps-edges path.br-e { stroke: var(--primary-strong); }
+.ps-node.br-d rect { stroke: var(--gold-ink); } .ps-node.br-e rect { stroke: var(--primary-strong); }
+.ps-art-head { text-align: center; border-bottom: 0.6mm solid var(--gold); padding-bottom: 2mm; }
+.ps-art-head h2 { margin: 0; font-family: var(--font-display); font-size: calc(var(--pw) * 0.034); color: var(--primary); line-height: 1.2; }
+.ps-art-head p { margin: 1mm 0 0; font-size: calc(var(--pw) * 0.014); color: var(--gold-ink); }
+.ps-art { --br: var(--primary-line); }
+.ps-art .br-a { --br: var(--primary); } .ps-art .br-b { --br: var(--kin); } .ps-art .br-c { --br: var(--gold); } .ps-art .br-d { --br: var(--gold-ink); } .ps-art .br-e { --br: var(--primary-strong); }
+.ps-ground { fill: none; stroke: var(--gold-soft); stroke-width: 6; stroke-linecap: round; }
+.ps-roots path { fill: none; stroke: var(--gold-ink); stroke-width: 5; stroke-linecap: round; }
+.ps-trunk { fill: var(--gold-ink); }
+.ps-trunk-name { font-family: var(--font-display); font-size: 16px; font-weight: 700; fill: var(--surface); text-anchor: middle; }
+.ps-branches path { fill: none; stroke: var(--br); stroke-linecap: round; }
+.ps-leaf ellipse, .ps-leaf circle { fill: var(--br); }
+.ps-leaf.inner circle { stroke: var(--surface); stroke-width: 2; }
+.ps-leaf text { font-family: var(--font-sans); font-size: 13px; font-weight: 700; fill: var(--ink); direction: ltr; }
+.ps-leaf.inner text { paint-order: stroke; stroke: var(--surface); stroke-width: 4px; stroke-linejoin: round; }
+.ps-leaf.dd text { fill: var(--muted); }
+.ps-leaf.dd ellipse, .ps-leaf.dd circle { fill: var(--surface); stroke: var(--br); stroke-width: 1.5; }
+.ps-art-foot { display: grid; grid-template-columns: 1fr 1.3fr 1fr; align-items: center; gap: 4mm; border-top: 0.3mm solid var(--line); padding-top: 2mm; min-height: 30mm; }
+.ps-legend { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 1mm; font-size: 3mm; }
+.ps-legend li { display: flex; align-items: center; gap: 1.5mm; }
+.ps-legend i { width: 4mm; height: 2mm; border-radius: var(--radius-pill); background: var(--primary-line); flex: none; }
+.ps-legend .br-a i { background: var(--primary); } .ps-legend .br-b i { background: var(--kin); } .ps-legend .br-c i { background: var(--gold); } .ps-legend .br-d i { background: var(--gold-ink); } .ps-legend .br-e i { background: var(--primary-strong); }
+.ps-verse { margin: 0; text-align: center; border: 0.5mm solid var(--gold); border-radius: var(--radius-lg); padding: 2mm 4mm; background: var(--gold-soft); }
+.ps-verse blockquote { margin: 0; font-family: var(--font-quran); font-size: 3.6mm; line-height: 1.7; color: var(--primary); }
+.ps-verse figcaption { font-size: 2.4mm; color: var(--muted); }
+.ps-meta { display: flex; flex-direction: column; align-items: flex-end; gap: 0.8mm; font-size: 2.6mm; color: var(--muted); text-align: left; }
+.ps-meta b { color: var(--ink); font-size: 3.2mm; }
+.ps-meta .ps-qr { width: 18mm; }
 @media print {
   body * { visibility: hidden !important; }
   .print-sheet, .print-sheet * { visibility: visible !important; }
@@ -550,3 +582,54 @@ button.nav-item { border: 0; font: inherit; font-size: 12px; font-weight: 600; c
 .fs-missing { margin: 0; padding-inline-start: 20px; display: flex; flex-direction: column; gap: var(--space-1); }
 .fs-def summary { cursor: pointer; color: var(--primary); font-weight: 600; min-height: var(--target-min); display: flex; align-items: center; }
 .fs-branches a { color: var(--primary); text-decoration: none; }
+.ring-link.full .ring-fill { stroke: var(--primary); }
+.form-card { background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius-md); padding: var(--space-3); width: 100%; box-sizing: border-box; }
+
+/* Join flow (#68-20, owner's note of 2026-11-17): the steps, and the families of this name with their tribes. */
+.join-steps { list-style: none; margin: 0; padding: 0; display: flex; gap: var(--space-2); font-size: 12px; color: var(--muted); }
+.join-steps li { flex: 1; text-align: center; padding-top: 6px; border-top: 3px solid var(--line); }
+.join-steps li.done { border-color: var(--primary-line); }
+.join-steps li[aria-current="step"] { border-color: var(--primary); color: var(--primary); font-weight: 700; }
+.fam-pick { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-2); }
+.fam-opt { width: 100%; text-align: start; display: flex; flex-direction: column; gap: 2px; padding: var(--space-3); border: 1.5px solid var(--line); border-radius: var(--radius-md); background: var(--surface); cursor: pointer; font: inherit; color: inherit; min-height: 56px; }
+.fam-opt:hover, .fam-opt:focus-visible { border-color: var(--primary); }
+.fam-opt span { color: var(--muted); font-size: 13px; }
+
+/* Welcome (owner's note 28, #68-37): six short features in two columns, two ways in, the invitation as a note. */
+.feature-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); }
+.feature-grid li { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-md); padding: var(--space-3); display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.feature-grid b { font-size: 14px; color: var(--primary); }
+.feature-grid span { font-size: 12px; color: var(--muted); line-height: 1.5; }
+.ways { gap: var(--space-1); }
+.ways .hint { margin: 0 0 var(--space-2); }
+.invite-note { margin: 0; }
+.comment-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-2); font-size: 14px; }
+.comment-list li { background: var(--paper); border-radius: var(--radius-md); padding: var(--space-2) var(--space-3); }
+.comment-list small { color: var(--muted); }
+.bader-count { font-size: 12px; font-weight: 700; background: var(--gold-soft); color: var(--gold-ink); border-radius: var(--radius-pill); padding: 1px 8px; margin-inline-start: auto; align-self: center; }
+
+/* «صِل قريبًا» (owner's note 12) */
+.sila-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-2); }
+.sila-item { flex-direction: row; flex-wrap: wrap; align-items: center; gap: var(--space-2); padding: var(--space-3); }
+.sila-item a { color: var(--primary); text-decoration: none; }
+.chips-row.wrap { flex-wrap: wrap; list-style: none; margin: 0; padding: 0; }
+.person-chip { display: inline-flex; align-items: center; gap: 4px; min-height: var(--target-min); padding: 0 var(--space-3); border: 1px solid var(--primary-line); border-radius: var(--radius-pill); background: var(--surface); color: var(--primary); font-weight: 600; text-decoration: none; }
+.person-chip small { color: var(--muted); font-weight: 400; }
+.gt-poll summary { cursor: pointer; font-weight: 600; color: var(--primary); min-height: var(--target-min); display: flex; align-items: center; }
+/* #68-17: privacy, one line per setting with its current choice. */
+.priv-row { padding: var(--space-3) var(--space-4); }
+.priv-row summary { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); cursor: pointer; min-height: var(--target-min); font-weight: 600; }
+.priv-row .priv-now { color: var(--primary); font-size: 14px; }
+.priv-row[open] summary { margin-bottom: var(--space-3); }
+/* #68-34: one bar less on the tree inside the app; the bottom tools are compact above the main tabs. */
+.tree .appbar .tabs button { min-height: 36px; padding: 0 var(--space-3); font-size: 14px; }
+.st-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); }
+.st-row .st-key { margin: 0; }
+.app .dock { padding-top: var(--space-1); padding-bottom: var(--space-1); }
+.app .dock button { min-height: 40px; font-size: 15px; }
+.priv-row .priv-now { display: inline-flex; align-items: center; gap: var(--space-2); }
+.priv-row .priv-now small { color: var(--muted); font-size: 13px; font-weight: 600; }
+/* #68-36: inside the app every screen and form uses the same reading width as the news. */
+.app .screen { max-width: 560px; }
+/* #68-19: secondary text. Measured: muted on paper 5.3:1, on the soft green 4.9:1, dark mode 8.4:1 and 5.7:1 (all
+   pass AA); the smallest running text (the «أنت» tag and the relative strip) is raised from 10–11px to 12px. */

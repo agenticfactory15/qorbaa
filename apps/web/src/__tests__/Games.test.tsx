@@ -42,7 +42,8 @@ describe('games', () => {
     expect(who[0]!.getAttribute('href')).toBe('/tree/p2');
     expect(who[0]!.closest('b')!.textContent).toBe('عمك سعد تحدّاك في «تحدي الألوان» · نتيجته ١٨٠٠');
     expect(screen.getByRole('link', { name: 'العب التحدي' }).getAttribute('href')).toBe('/games/challenge/c1');
-    expect(screen.getByText(/بلا عدّاد أيام/)).toBeTruthy();
+    expect(screen.getAllByText(/بلا عدّاد أيام/).length).toBeGreaterThan(0);
+    expect(screen.getByText(/تقرّبك من أقاربك/)).toBeTruthy(); // note 10: the purpose
     expect(screen.getByRole('link', { name: 'تابع التمرين' }).getAttribute('href')).toBe('/games/eagle');
     expect(screen.getByText('أفضل نتيجة: ٢٤٠٠')).toBeTruthy();
     expect(await screen.findByText(/لا بطل بعد هذا الأسبوع/)).toBeTruthy();
@@ -62,7 +63,7 @@ describe('games', () => {
   });
 
   it('guest from WhatsApp: sees only the first name and score, then compares and is offered the personal invitation', async () => {
-    const view = { game: 'pattern', ability: 'reasoning', abilityName: 'الاستدلال', seed: 9, fromName: 'خالد', toName: 'فهد', fromScore: 900, guestScore: 1100, expired: false, joined: false, standing: { betterThan: 72, players: 40 }, family: { name: 'الاصطناعي', rank: 3, of: 12 } };
+    const view = { game: 'pattern', ability: 'reasoning', abilityName: 'الاستدلال', seed: 9, fromName: 'خالد', toName: 'فهد', fromScore: 900, guestScore: 1100, expired: false, joined: false, standing: { betterThan: 72, players: 40 }, family: { name: 'أسرة سعد', rank: 3, of: 12 } };
     const fetch = vi.fn((url: string) => url.endsWith('/invite') ? reply({ link: '/i/abc' }) : reply(view));
     vi.stubGlobal('fetch', fetch);
     const assign = vi.fn(); vi.stubGlobal('location', { ...window.location, assign });
@@ -71,7 +72,7 @@ describe('games', () => {
     // Owner's note 4: where he stands, his family's rank, other games need joining.
     expect(screen.getByText('نتيجتك أفضل من ٧٢٪ من لاعبي قُربى في «اكتشف النمط»')).toBeTruthy();
     expect(screen.getByText(/هذا ترتيب في قوة الاستدلال/)).toBeTruthy();
-    expect(screen.getByText('عائلة الاصطناعي في المرتبة ٣ من ١٢ عائلة هذا الأسبوع')).toBeTruthy();
+    expect(screen.getByText('أسرة سعد في المرتبة ٣ من ١٢ أسر هذا الأسبوع')).toBeTruthy(); // note 5: the «أسرة»
     expect(screen.getAllByRole('button', { name: 'سجّل لتلعبها' })).toHaveLength(5);
     fireEvent.click(screen.getByRole('button', { name: 'قبول الدعوة والتسجيل' }));
     await waitFor(() => expect(assign).toHaveBeenCalledWith('/i/abc'));

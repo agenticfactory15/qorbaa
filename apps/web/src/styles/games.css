@@ -213,3 +213,10 @@ svg .ink-red { fill: var(--game-red); } svg .ink-blue { fill: var(--game-blue); 
 .gm-who { color: var(--primary); font-weight: inherit; text-decoration: underline; text-decoration-color: var(--primary-line); text-underline-offset: 3px; }
 .gm-who.small { font-size: 12px; white-space: nowrap; padding: var(--space-2); }
 .gm-list > li:has(> .gm-who.small) { display: flex; align-items: center; }
+/* 2026-11-17: the full score, the purpose line, branch rows, the picker. */
+.gm-dot.ab-all { background: conic-gradient(var(--ab-memory) 0 33%, var(--ab-attention) 0 66%, var(--ab-reasoning) 0); }
+.gm-purpose { margin: 0; color: var(--muted); font-size: 14px; }
+.gm-purpose a { color: var(--primary); font-weight: 600; }
+.gm-pair.col { flex-direction: column; align-items: flex-start; gap: 2px; }
+/* #68-31: how to start, first on the page */
+.gm-start { display: grid; grid-template-columns: 2fr 1fr; gap: var(--space-2); }

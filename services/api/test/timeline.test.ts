@@ -59,6 +59,27 @@ describe.skipIf(!testUrl)('timeline sharing (#32)', () => {
     expect((await ctx.pool.query(`select column_name from information_schema.columns where table_name = 'timeline_share' and column_name = 'body'`)).rowCount).toBe(0);
   });
 
+  it('owner\'s note 16: «أعجبني» and comments on every card, for those who may see it; one\'s own comment can be removed', async () => {
+    const fahd = await verified(ctx, 'fahd'), salman = await verified(ctx, 'salman');
+    await http().post(`/api/persons/${P().founder}/memories`).set('cookie', fahd).send({ body: 'كان يجمعنا كل جمعة', share: 'verified' });
+    const id = (await cards(salman))[0]!.id;
+    expect((await http().post(`/api/timeline/shares/${id}/like`).set('cookie', salman).send({ on: true })).body).toEqual({ on: true });
+    const list = await http().post(`/api/timeline/shares/${id}/comments`).set('cookie', salman).send({ body: '  رحمه الله  ' });
+    expect(list.body).toEqual([expect.objectContaining({ body: 'رحمه الله', mine: true, author: { name: 'سلمان', title: 'أنت' } })]);
+    const seen = (await http().get('/api/timeline/shares').set('cookie', fahd)).body[0];
+    expect(seen).toMatchObject({ likes: 1, liked: false, comments: 1 });
+    expect((await http().get(`/api/timeline/shares/${id}/comments`).set('cookie', fahd)).body[0].author.name).toBe('سلمان');
+    expect((await http().post(`/api/timeline/shares/${id}/comments`).set('cookie', fahd).send({ body: '' })).body).toEqual({ error: 'body_invalid' });
+    // Not his comment: refused; his own: removed.
+    const cid = list.body[0].id;
+    expect((await http().delete(`/api/timeline/comments/${cid}`).set('cookie', fahd)).status).toBe(404);
+    expect((await http().delete(`/api/timeline/comments/${cid}`).set('cookie', salman)).body).toEqual({ removed: true });
+    await http().post(`/api/timeline/shares/${id}/like`).set('cookie', salman).send({ on: false });
+    expect((await http().get('/api/timeline/shares').set('cookie', fahd)).body[0]).toMatchObject({ likes: 0, comments: 0 });
+    // A card he may not see cannot be liked or commented on.
+    expect((await http().post(`/api/timeline/shares/00000000-0000-0000-0000-000000000000/like`).set('cookie', salman).send({ on: true })).status).toBe(404);
+  });
+
   it('a family «نبذة» shared and edited again keeps one card that shows the current text', async () => {
     const fahd = await verified(ctx, 'fahd'), salman = await verified(ctx, 'salman');
     const g = (await http().get('/api/groups/mine').set('cookie', fahd)).body.find((x: { kind: string }) => x.kind === 'family').id;

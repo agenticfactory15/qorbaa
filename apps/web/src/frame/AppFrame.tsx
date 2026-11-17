@@ -63,7 +63,8 @@ export function AppFrame({ current, children }: { current: NavKey; children: Rea
         <header className="appbar app-top">
           <a className="brand brand-sm" href="/" aria-label="قُربى: الرئيسية"><LogoMark size={30} /><span className="wordmark-sm">قُربى</span></a>
           <nav className="appbar-end" aria-label="الحساب">
-            {percent !== null && percent < 100 && <CompletionRing percent={percent} />}
+            {/* Owner's note 4 (2026-11-17): always shown, also at 100٪, so it is never «gone». */}
+            {percent !== null && <CompletionRing percent={percent} />}
             {/* «حسابي» moved here from the bottom bar to make room for «الألعاب» (D-115). */}
             <a className="icon-btn" href="/account" aria-label="حسابي" aria-current={current === 'account' ? 'page' : undefined}><Icon name="user" /></a>
             <a className="icon-btn" href="/inbox" aria-label={unread ? `الإشعارات، ${toArabicDigits(unread)} غير مقروءة` : 'الإشعارات'}>
@@ -85,15 +86,15 @@ export function AppFrame({ current, children }: { current: NavKey; children: Rea
   );
 }
 
-/** «أكمل ملفك»: a small ring in the top bar, private to him (FR-009), until the profile is complete. */
+/** «اكتمال ملفك وعائلتك» (D-119): a small ring in the top bar, private to him (FR-009); a check once complete. */
 function CompletionRing({ percent }: { percent: number }) {
   const r = 13, c = 2 * Math.PI * r;
   return (
-    <a className="ring-link" href="/profile/complete?summary=1" aria-label={`ملفك مكتمل بنسبة ${toArabicDigits(percent)}٪، أكمله`}>
+    <a className={`ring-link${percent >= 100 ? ' full' : ''}`} href="/profile/complete?summary=1" aria-label={percent >= 100 ? 'ملفك وعائلتك مكتملان، راجعهما' : `اكتمال ملفك وعائلتك ${toArabicDigits(percent)}٪، أكمله`}>
       <svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true">
         <circle cx="17" cy="17" r={r} className="ring-track" />
         <circle cx="17" cy="17" r={r} className="ring-fill" strokeDasharray={`${(c * percent) / 100} ${c}`} transform="rotate(-90 17 17)" />
-        <text x="17" y="21" textAnchor="middle" className="ring-text">{toArabicDigits(percent)}</text>
+        <text x="17" y="21" textAnchor="middle" className="ring-text">{percent >= 100 ? '✓' : toArabicDigits(percent)}</text>
       </svg>
     </a>
   );

@@ -30,6 +30,14 @@ describe.skipIf(!testUrl)('family gatherings (#30)', () => {
     const o = (await http().post('/api/gatherings/options').set('cookie', cf).send({ target: { city: 'الرياض' } })).body;
     expect(o.cities).toEqual(['الرياض']);
     expect(o.reach).toBe(1); // سلمان only: a hidden city is never matched
+    // Owner's note 20: age bands, only by a birth year the organiser may see. سلمان 1995 (الشباب) shows it, خالد 1960
+    // (الأجداد) keeps his profile to himself, نورة has none.
+    await http().put('/api/profile/birth').set('cookie', cs).send({ calendar: 'greg', year: 1995 });
+    await http().put('/api/profile/birth').set('cookie', ck).send({ calendar: 'greg', year: 1960 });
+    await ctx.pool.query(`insert into privacy_setting (person_id, profile_audience) values ($1, 'self') on conflict (person_id) do update set profile_audience = 'self'`, [P().khalid]);
+    expect((await http().post('/api/gatherings/options').set('cookie', cf).send({ target: { ages: ['youth'] } })).body.reach).toBe(1);
+    expect((await http().post('/api/gatherings/options').set('cookie', cf).send({ target: { ages: ['elders'] } })).body.reach).toBe(0);
+    expect((await http().post('/api/gatherings/options').set('cookie', cf).send({ target: { ages: ['youth', 'middle', 'elders'] } })).body.reach).toBe(3); // all = no filter
   });
 
   it('a hidden organiser, answers counted never named, withdrawing, then date, update, done and an optional card', async () => {

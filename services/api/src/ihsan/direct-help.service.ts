@@ -2,6 +2,8 @@ import { BadRequestException, ConflictException, ForbiddenException, Inject, Inj
 import type { Pool, PoolClient } from 'pg';
 import { PG, tx } from '../db/db';
 import { KinshipService } from '../kinship/kinship.service';
+import type { Kinship } from '@qurba/kinship';
+import { titled } from '../kinship/address';
 import { personOfAccount } from '../persons/persons';
 import { hiddenFrom } from '../policy/presence';
 import { open, seal } from '../relatives/notes.crypto';
@@ -54,7 +56,9 @@ export class DirectHelpService {
     // Owner's notes 8, 9, 26: his name only if he chooses; a short explanation; household size and orphans (optional).
     const note = typeof b.note === 'string' && b.note.trim() ? b.note.replace(/\s+/g, ' ').trim() : null;
     if (note && note.length > 300) throw bad('note_invalid');
-    const household = intOrNull(b.household, 1, 40), orphans = intOrNull(b.orphans, 0, 40);
+    // Owner's note 19 (2026-11-17): the household comes from his tree, not typed: himself, his living spouses, and his
+    // living children who are not married; orphans: those children whose father has died. Typed numbers are ignored.
+    const { household, orphans } = this.householdOf(me.kin, me.personId, await this.alive(me.kin, me.personId));
     const s = seal(ref);
     const r = await this.pool.query<{ id: string }>(
       `insert into direct_help (component_id, requester_account_id, requester_person_id, biller, ref_ct, ref_iv, ref_tag, amount_sar, audience, show_name, note, household, orphans)
@@ -62,6 +66,22 @@ export class DirectHelpService {
       [me.comp, accountId, me.personId, biller, s.ciphertext, s.iv, s.tag, Math.round(amount * 100) / 100, b.audience, b.showName === true, note, household, orphans]);
     await this.roles.audit(this.pool, accountId, 'direct_help.create', `direct_help:${r.rows[0]!.id}`);
     return { id: r.rows[0]!.id };
+  }
+
+  private async alive(kin: Kinship, personId: string): Promise<Set<string>> {
+    const ids = [...new Set([...kin.children(personId), ...kin.marriages(personId).map(m => m.spouse), ...kin.children(personId).flatMap(c => kin.marriages(c).map(m => m.spouse)), ...kin.children(personId).flatMap(c => kin.parents(c))])];
+    return new Set((await this.pool.query<{ id: string }>(`select id from person where id = any($1::uuid[]) and life_status <> 'deceased'`, [ids])).rows.map(r => r.id));
+  }
+  householdOf(kin: Kinship, me: string, alive: Set<string>) {
+    const spouses = [...new Set(kin.marriages(me).map(m => m.spouse))].filter(x => alive.has(x));
+    const kids = kin.children(me).filter(c => alive.has(c) && !kin.marriages(c).length);
+    const orphans = kids.filter(c => { const f = kin.parents(c).find(p => kin.male(p)); return !!f && f !== me ? !alive.has(f) : false; }).length;
+    return { household: 1 + spouses.length + kids.length, orphans };
+  }
+  /** For the form: what the tree says about his household (owner's note 19). */
+  async household(accountId: string) {
+    const me = await this.me(accountId);
+    return this.householdOf(me.kin, me.personId, await this.alive(me.kin, me.personId));
   }
 
   /** Bills this member may see: his own, and those of relatives whose chosen audience includes him. */
@@ -72,8 +92,10 @@ export class DirectHelpService {
         where d.component_id = $1 and (d.state in ('open', 'pledged', 'declared_paid') or d.requester_account_id = $2 or d.helper_account_id = $2)
         order by d.created_at desc limit 50`, [me.comp, accountId]);
     const hidden = await hiddenFrom(this.pool, me.kin, me.personId, r.rows.map(x => x.requester_person_id)); // D-101
-    const pays = (await this.pool.query<{ help_id: string; id: string; helper_account_id: string; declared_sar: string; answer: string; received_sar: string | null; declared_at: Date }>(
-      'select help_id, id, helper_account_id, declared_sar, answer, received_sar, declared_at from direct_help_payment where help_id = any($1::uuid[]) order by declared_at', [r.rows.map(x => x.id)])).rows;
+    const pays = (await this.pool.query<{ help_id: string; id: string; helper_account_id: string; declared_sar: string; answer: string; received_sar: string | null; declared_at: Date; show_name: boolean; helper_given: string | null; helper_person: string | null }>(
+      `select y.help_id, y.id, y.helper_account_id, y.declared_sar, y.answer, y.received_sar, y.declared_at, y.show_name, pn.given as helper_given, hp.id as helper_person
+         from direct_help_payment y left join person hp on hp.account_id = y.helper_account_id left join person_name pn on pn.person_id = hp.id
+        where y.help_id = any($1::uuid[]) order by y.declared_at`, [r.rows.map(x => x.id)])).rows;
     return r.rows.filter(x => this.sees(me, x, accountId) && (x.requester_account_id === accountId || !hidden.has(x.requester_person_id))).map(x => {
       const mine = x.requester_account_id === accountId;
       // Owner's note 8: a requester who did not choose to show his name is «أحد أقاربك», without his kinship title either.
@@ -83,7 +105,9 @@ export class DirectHelpService {
       id: x.id, requester: mine ? 'أنت' : named ? x.given : (x.audience === 'close' ? 'أحد أقاربك المقرّبين' : 'أحد أقاربك'), title: mine || !named ? null : me.kin.title(me.personId, x.requester_person_id),
       showName: x.show_name, note: x.note, household: x.household, orphans: x.orphans,
       received: Number(x.received_sar), remaining: Math.max(0, Math.round((Number(x.amount_sar) - Number(x.received_sar)) * 100) / 100),
-      payments: myPays.map(p => ({ id: p.id, declared: Number(p.declared_sar), answer: p.answer, received: p.received_sar === null ? null : Number(p.received_sar), mine: p.helper_account_id === accountId })),
+      // Owner's note 22: the helper is «فاعل خير من أقاربك» unless he chose to show his name to the person he helped.
+      payments: myPays.map(p => ({ id: p.id, declared: Number(p.declared_sar), answer: p.answer, received: p.received_sar === null ? null : Number(p.received_sar), mine: p.helper_account_id === accountId,
+        showName: p.show_name, helper: p.helper_account_id === accountId ? 'أنت' : p.show_name && p.helper_person ? titled(me.kin, me.personId, p.helper_person, p.helper_given ?? '') : 'فاعل خير من أقاربك' })),
       biller: x.biller, amount: Number(x.amount_sar), state: x.state, stateText: STATE_TEXT[x.state],
       // The bill number only while it can still be paid, and only to the requester and the one who took it on.
       reference: x.state === 'pledged' && x.helper_account_id === accountId || x.requester_account_id === accountId ? open({ ciphertext: x.ref_ct, iv: x.ref_iv, tag: x.ref_tag }) : null,
@@ -136,7 +160,7 @@ export class DirectHelpService {
         const amt = b.amount === undefined ? remaining : Math.round(money(b.amount) * 100) / 100;
         if (!Number.isFinite(amt) || amt <= 0 || amt > remaining) throw bad('amount_invalid');
         const r = await go(['pledged'], 'declared_paid', x.helper_account_id, ', declared_at = now()');
-        const pay = await c.query<{ id: string }>('insert into direct_help_payment (help_id, helper_account_id, declared_sar) values ($1, $2, $3) returning id', [x.id, accountId, amt]);
+        const pay = await c.query<{ id: string }>('insert into direct_help_payment (help_id, helper_account_id, declared_sar, show_name) values ($1, $2, $3, $4) returning id', [x.id, accountId, amt, b.showName === true]);
         await c.query(`insert into inbox_item (account_id, kind, object_ref, dedupe_key) values ($1, 'direct_help', $2, $3) on conflict do nothing`, [x.requester_account_id, `direct_help:${x.id}`, `paid:${pay.rows[0]!.id}`]);
         return r;
       }
@@ -147,16 +171,19 @@ export class DirectHelpService {
         const pay = (await c.query<{ id: string; declared_sar: string; helper_account_id: string }>(`select id, declared_sar, helper_account_id from direct_help_payment where help_id = $1 and answer = 'pending' for update`, [x.id])).rows[0];
         if (!pay || x.state !== 'declared_paid') throw new ConflictException({ error: 'wrong_state' });
         const declared = Number(pay.declared_sar);
-        const got = ans === 'received' ? declared : ans === 'not_received' ? 0 : Math.round(money(b.amount) * 100) / 100;
-        if (ans === 'partial' && (!Number.isFinite(got) || got <= 0 || got >= declared)) throw bad('amount_invalid');
-        await c.query(`update direct_help_payment set answer = $2, received_sar = $3, answered_at = now() where id = $1`, [pay.id, ans, got]);
+        let got = ans === 'received' ? declared : ans === 'not_received' ? 0 : Math.round(money(b.amount) * 100) / 100;
+        // Owner's note 23: «part of it arrived» with the whole declared amount is simply «arrived»; more than declared is refused.
+        if (ans === 'partial' && (!Number.isFinite(got) || got <= 0 || got > declared)) throw bad('received_invalid');
+        if (ans === 'partial' && got === declared) { got = declared; }
+        const final = ans === 'partial' && got === declared ? 'received' : ans;
+        await c.query(`update direct_help_payment set answer = $2, received_sar = $3, answered_at = now() where id = $1`, [pay.id, final, got]);
         const total = Math.round((Number(x.received_sar) + got) * 100) / 100;
         const done = total >= Number(x.amount_sar);
         await c.query(`update direct_help set received_sar = $2, state = $3, helper_account_id = case when $3 = 'confirmed' then helper_account_id else null end,
                          pledged_at = case when $3 = 'confirmed' then pledged_at else null end, confirmed_at = case when $3 = 'confirmed' then now() else confirmed_at end where id = $1`,
           [x.id, total, done ? 'confirmed' : 'open']);
         await c.query(`insert into inbox_item (account_id, kind, object_ref, dedupe_key) values ($1, 'direct_help', $2, $3) on conflict do nothing`, [pay.helper_account_id, `direct_help:${x.id}`, `answer:${pay.id}`]);
-        await this.roles.audit(c, accountId, `direct_help.${ans}`, `direct_help:${x.id}`);
+        await this.roles.audit(c, accountId, `direct_help.${final}`, `direct_help:${x.id}`);
         return { state: done ? 'confirmed' : 'open', received: total, remaining: Math.max(0, Math.round((Number(x.amount_sar) - total) * 100) / 100) };
       }
       if (what === 'release') return go(['pledged'], 'open', x.helper_account_id, ', helper_account_id = null, pledged_at = null');

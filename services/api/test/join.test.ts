@@ -27,6 +27,19 @@ describe.skipIf(!testUrl)('public invitation and «هذا أنا»', () => {
     expect((await http().get(`/api/join/link/${token}`)).body).toEqual({ family: 'الاصطناعي', count: 7 });
   });
 
+  it('owner\'s note (2026-11-17): a family name lists the families in Qurba with their tribes, however «آل» is written; names only', async () => {
+    const http = () => ctx.http();
+    const fam = (await ctx.pool.query(`select g.id, g.name from kin_group g where g.kind = 'family' limit 1`)).rows[0];
+    let r = (await http().get('/api/join/families').query({ name: `آل ${fam.name.replace(/^ال/, '')}` })).body;
+    expect(r).toEqual([{ tribe: null, trees: 1 }]);
+    const t = (await ctx.pool.query(`insert into kin_group (kind, name) values ('tribe', 'بني مثال') returning id`)).rows[0].id;
+    await ctx.pool.query('update kin_group set parent_group_id = $2 where id = $1', [fam.id, t]);
+    r = (await http().get('/api/join/families').query({ name: fam.name })).body;
+    expect(r).toEqual([{ tribe: 'بني مثال', trees: 1 }]);
+    expect(JSON.stringify(r)).not.toMatch(/فهد|خالد|سعد/);
+    expect((await http().get('/api/join/families').query({ name: 'غير موجودة' })).body).toEqual([]);
+  });
+
   it('match says only one / many / none; deceased and registered people are never matched', async () => {
     const fam = { family: 'الاصطناعي' };
     expect((await http().post('/api/join/match').send({ ...fam, name: salman })).body).toEqual({ match: 'one' });
@@ -47,7 +60,7 @@ describe.skipIf(!testUrl)('public invitation and «هذا أنا»', () => {
     expect(JSON.stringify(r.body)).not.toMatch(/فهد|account/);
     // nothing private before verification
     expect((await http().get('/api/tree/focus/me').set('cookie', visitor)).status).toBe(404);
-    expect((await http().get('/api/claims/pending').set('cookie', ck)).body).toEqual([expect.objectContaining({ nasab: 'سلمان بن خالد بن سعد' })]);
+    expect((await http().get('/api/claims/pending').set('cookie', ck)).body).toEqual([expect.objectContaining({ nasab: 'سلمان بن خالد بن سعد', targetId: ctx.demo.persons.salman })]);
     const id = (await http().get('/api/claims/pending').set('cookie', cf)).body[0].id;
     expect((await http().post(`/api/claims/${id}/vote`).set('cookie', ck).send({ answer: 'yes' })).body).toEqual({ state: 'open' });
     expect((await http().get('/api/join/status').set('cookie', visitor)).body.yes).toBe(1);

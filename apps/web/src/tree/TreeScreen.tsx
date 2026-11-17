@@ -10,7 +10,7 @@ import { shareFamily } from '../join/api';
 import type { PreparedInvite } from './api';
 import { PersonDetails } from '../privacy/PersonDetails';
 import { Avatar } from '../photo/Photo';
-import { BranchView } from './BranchView';
+import { BranchView, type DrawnSpot } from './BranchView';
 
 // Tree focus view for phones (FR-012, D-068), from the owner-approved trial (spikes/tree-render/focus): one person at a
 // time, read top to bottom like a nasab. No pan, no zoom: vertical scroll and tap. Bottom bar: رجوع · أنا · ابحث.
@@ -60,6 +60,7 @@ export function TreeScreen({ start = 'me' }: { start?: string }) {
   const [menu, setMenu] = useState(false);
   const [mode, setMode] = useState<'focus' | 'drawn' | 'list'>(() => (typeof window !== 'undefined' && window.innerWidth >= 900 ? 'drawn' : 'focus'));
   const [share, setShare] = useState<PreparedInvite | null>(null);
+  const [spot, setSpot] = useState<DrawnSpot | null>(null);
   const top = useRef<HTMLHeadingElement>(null);
 
   async function load(id: string) {
@@ -87,25 +88,26 @@ export function TreeScreen({ start = 'me' }: { start?: string }) {
   const shownKids = view ? view.children.filter(k => showWomen || k.gender === 'm') : [];
   const hiddenKids = view ? view.children.length - shownKids.length : 0;
   const [st, stLabel] = p ? state(p) : ['', ''];
+  const tabs = (
+    <div className="tabs" role="tablist" aria-label="طريقة العرض">
+      {([['focus', 'شخص واحد'], ['drawn', 'الشجرة'], ['list', 'القائمة']] as const).map(([k, l]) =>
+        <button key={k} type="button" role="tab" aria-selected={mode === k} onClick={() => setMode(k)}>{l}</button>)}
+    </div>
+  );
 
   return (
     <div className="tree">
       <nav className="appbar" aria-label="أدوات الشجرة">
-        {framed ? <span className="sr">الشجرة</span> : <a className="brand brand-sm" href="/account" aria-label="قُربى: حسابي"><LogoMark size={32} /><span className="wordmark-sm">قُربى</span></a>}
+        {/* #68-34: inside the app the view tabs share the tree's own bar, so one bar less sits above the relatives. */}
+        {framed ? (view ? tabs : <span className="sr">الشجرة</span>) : <a className="brand brand-sm" href="/account" aria-label="قُربى: حسابي"><LogoMark size={32} /><span className="wordmark-sm">قُربى</span></a>}
         <div className="appbar-end">
-          <label className="switch"><input type="checkbox" role="switch" checked={showWomen} onChange={e => toggleWomen(e.target.checked)} /> النساء</label>
           <button type="button" className="icon-btn more-btn" aria-label="المزيد من أدوات الشجرة" aria-haspopup="dialog" onClick={() => setMenu(true)}>⋯</button>
         </div>
       </nav>
       <main className="tree-wrap" aria-busy={!view}>
         {error === 'not_found' && <p className="alert" role="alert">لم نجد هذا الشخص بين أقاربك.</p>}
         {!view && !error && <p className="muted" role="status">لحظة…</p>}
-        {view && (
-          <div className="tabs" role="tablist" aria-label="طريقة العرض">
-            {([['focus', 'شخص واحد'], ['drawn', 'الشجرة'], ['list', 'القائمة']] as const).map(([k, l]) =>
-              <button key={k} type="button" role="tab" aria-selected={mode === k} onClick={() => setMode(k)}>{l}</button>)}
-          </div>
-        )}
+        {view && !framed && tabs}
         {/* Owner's report: alone in a small tree he started: offer to find his father in the family's tree. */}
         {view?.person.alone && view.person.id === view.me && view.person.family && (
           <div className="card flow">
@@ -113,9 +115,11 @@ export function TreeScreen({ start = 'me' }: { start?: string }) {
             <a className="btn primary" href={`/join?family=${encodeURIComponent(view.person.family)}${view.person.tribe ? `&tribe=${encodeURIComponent(view.person.tribe.name)}` : ''}`}>ابحث عن أبي في شجرة العائلة</a>
           </div>
         )}
-        {view && <p className="st-key" aria-hidden="true"><span><i className="rg" />مسجّل</span><span><i className="ng" />لم ينضم بعد</span><span><i className="dd" />متوفى</span></p>}
+        {view && <div className="st-row"><p className="st-key" aria-hidden="true"><span><i className="rg" />مسجّل</span><span><i className="ng" />لم ينضم بعد</span><span><i className="dd" />متوفى</span></p><label className="switch" title="للعرض عندك فقط، ولا يغيّر من يرى من"><input type="checkbox" role="switch" aria-describedby="women-note" checked={showWomen} onChange={e => toggleWomen(e.target.checked)} /> إظهار النساء</label><span id="women-note" className="sr">للعرض عندك فقط: لا يغيّر من يرى من؛ الخصوصية يحددها كل شخص.</span></div>}
         {view && p && mode !== 'focus' && <h1 className="sr">شجرة العائلة: فرع {p.name}</h1>}
-        {view && p && mode !== 'focus' && <BranchView focusId={p.id} mode={mode} showWomen={showWomen} onPick={id => { setMode('focus'); go(id); }} />}
+        {view && p && mode !== 'focus' && <BranchView focusId={p.id} mode={mode} showWomen={showWomen} restore={spot} onPick={(id, at) => { setSpot(at); setMode('focus'); go(id); }} />}
+        {/* #68-9: a person opened from the drawing keeps the way back to it, at the same place and zoom. */}
+        {view && p && mode === 'focus' && spot && <button type="button" className="btn quiet small back-drawn" onClick={async () => { const s2 = spot; if (s2.focus !== p.id) { setBack(x => [...x, p.id]); await load(s2.focus); } setMode(s2.mode); }}>→ عُد إلى {spot.mode === 'list' ? 'القائمة' : 'الرسم'} حيث كنت</button>}
         {view && p && mode === 'focus' && (
           <>
             <nav className="nasab" aria-label="النسب">

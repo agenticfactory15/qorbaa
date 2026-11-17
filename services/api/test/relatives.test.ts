@@ -18,7 +18,7 @@ describe.skipIf(!testUrl)('relatives and invitations', () => {
     expect(r.status).toBe(200);
     expect(r.body).toMatchObject({ name: 'مازن', alive: true });
     const kin = (await ctx.app.get(KinshipService).engineFor(P().fahd!))!;
-    expect(kin.title(P().fahd!, r.body.personId)).toBe('قريبك من الدرجة ٥');
+    expect(kin.title(P().fahd!, r.body.personId)).toBe('حفيد عمك');
     const fam = await ctx.pool.query(`select g.name from membership m join kin_group g on g.id = m.group_id where m.person_id = $1`, [r.body.personId]);
     expect(fam.rows).toEqual([{ name: 'الاصطناعي' }]);
   });
@@ -78,7 +78,7 @@ describe.skipIf(!testUrl)('relatives and invitations', () => {
   it('bulk: the invitable list is closest first; up to 20 at once; at most 50 a day', async () => {
     const c = await verified(ctx, 'fahd');
     const list = (await http().get('/api/persons/invitable').set('cookie', c)).body;
-    expect(list.map((x: { name: string; title: string }) => [x.name, x.title])).toEqual([['عبدالله', 'أبوك'], ['نورة', 'أختك'], ['خالد', 'ابن عمك'], ['سلمان', 'قريبك من الدرجة ٥']]);
+    expect(list.map((x: { name: string; title: string }) => [x.name, x.title])).toEqual([['عبدالله', 'أبوك'], ['نورة', 'أختك'], ['خالد', 'ابن عمك'], ['سلمان', 'حفيد عمك']]);
     // خالد joined (the demo inviter) but never saved his sign-in, so he is offered again (D-092).
     const many = await http().post('/api/persons/invite').set('cookie', c).send({ personIds: list.map((x: { personId: string }) => x.personId) });
     expect(many.body.map((x: { name: string }) => x.name)).toEqual(['عبدالله', 'نورة', 'خالد', 'سلمان']);

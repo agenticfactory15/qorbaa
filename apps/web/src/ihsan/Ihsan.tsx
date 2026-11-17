@@ -9,6 +9,7 @@ import {
   type CaseView, type Category, type IhsanHome, type MyRequest, type TContribution, type TRequest, type Visibility,
 } from './api';
 import { AddTreasurer, DirectHelpSection, FundStatusSection, SummaryCard, type Summary } from './Fund';
+import { useLeaveGuard } from '../frame/useLeaveGuard';
 
 // Ihsan (FR-060–064): the needs board of anonymised cases, contributing by external bank transfer to the family fund
 // (the app never moves money, D-022), confidential help requests and referrals (D-024), confidential messages (FR-062),
@@ -24,7 +25,7 @@ function Unavailable({ onEnabled = () => location.reload() }: { onEnabled?: () =
       <section className="flow">
         <h1 className="title">الإحسان وصندوق العائلة</h1>
         <p className="lead">هنا يتعاون أفراد العائلة في سداد الديون والفواتير ورعاية الأيتام، عبر صندوق العائلة: تُعرض الحاجات دون أسماء، ويحوّل المتبرّع من بنكه مباشرة إلى حساب الصندوق، ولا يمر أي مال عبر قُربى.</p>
-        <FundStatusSection onEnabled={onEnabled} />
+        <div id="fund"><FundStatusSection onEnabled={onEnabled} /></div>
         <DirectHelpSection />
       </section>
     </Shell>
@@ -46,7 +47,7 @@ export function IhsanHomePage() {
     <Shell>
       <section className="flow">
         <h1 className="title">الإحسان</h1>
-        <div className="card flow">
+        <div className="card flow" id="fund">
           <p className="subtitle">{h.fund.legalName}</p>
           {h.fund.licenceNo && <p className="hint">رقم الترخيص: <bdi dir="ltr">{h.fund.licenceNo}</bdi></p>}
           {h.fund.accounts.map(a => (
@@ -156,6 +157,7 @@ export function RequestPage() {
   const [q, setQ] = useState(''); const [hits, setHits] = useState<SearchHit[]>([]);
   const [category, setCategory] = useState<Category | null>(null);
   const [text, setText] = useState(''); const [consent, setConsent] = useState(false);
+  useLeaveGuard(text.trim().length > 0);
   const [error, setError] = useState<string | null>(null); const [msg, setMsg] = useState<string | null>(null);
   const [mine, setMine] = useState<MyRequest[]>([]);
   const [confirmW, setConfirmW] = useState<string | null>(null);

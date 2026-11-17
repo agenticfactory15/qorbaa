@@ -52,3 +52,28 @@ describe('timeline sharing (#32)', () => {
     expect(screen.queryByText(/لا أخبار هنا بعد/)).toBeNull();
   });
 });
+
+describe('timeline card reactions (owner\'s note 16)', () => {
+  it('likes and comments on a memory card, and says so when it fails', async () => {
+    const { ShareCardView } = await import('../timeline/Share');
+    const { render: r, screen: sc, fireEvent: fe, waitFor: wf, cleanup: cl } = await import('@testing-library/react');
+    let fail = false;
+    const fetch = vi.fn((url: string, init?: RequestInit) => {
+      if (url.endsWith('/like')) return fail ? Promise.resolve(new Response('{}', { status: 500 })) : Promise.resolve(new Response(JSON.stringify({ on: true }), { status: 200 }));
+      if (url.endsWith('/comments') && init?.method === 'POST') return Promise.resolve(new Response(JSON.stringify([{ id: 'c1', body: 'رحمه الله', createdAt: '', mine: true, author: { name: 'سلمان', title: 'أنت' } }]), { status: 200 }));
+      return Promise.resolve(new Response('[]', { status: 200 }));
+    });
+    vi.stubGlobal('fetch', fetch);
+    r(<ShareCardView s={{ id: 's1', sourceKind: 'memory', href: '/wafa/x', title: 'ذكرى عن إبراهيم', body: 'كان يجمعنا', author: { name: 'فهد', title: 'ابن عمك' }, audience: 'verified', createdAt: '', mine: false, likes: 2, liked: false, comments: 0 }} />);
+    fe.click(sc.getByRole('button', { name: 'أعجبني · ٢' }));
+    expect(await sc.findByRole('button', { name: 'أعجبك · ٣' })).toBeTruthy();
+    fe.click(sc.getByRole('button', { name: 'تعليق' }));
+    fe.change(await sc.findByLabelText('تعليقك'), { target: { value: 'رحمه الله' } });
+    fe.click(sc.getByRole('button', { name: 'أرسل' }));
+    expect(await sc.findByText(/رحمه الله/)).toBeTruthy();
+    fail = true;
+    fe.click(sc.getByRole('button', { name: 'أعجبك · ٣' }));
+    await wf(() => expect(sc.getByRole('alert').textContent).toBe('تعذّر الحفظ. حاول مجددًا.'));
+    cl();
+  });
+});

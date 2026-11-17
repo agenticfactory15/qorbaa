@@ -91,6 +91,27 @@ export class JoinService {
     return { family, count };
   }
 
+  /**
+   * Owner's note of 2026-11-17: families of this name already in Qurba, each with the tribe it is registered under, so
+   * that a newcomer picks the right one (the same name can be different families) or says his family is another one.
+   * Names, tribes and the number of separate trees only; no members. Rate-limited like the search.
+   */
+  async families(ip: string, q: unknown): Promise<{ tribe: string | null; trees: number }[]> {
+    await this.limits.consume(MATCH_LIMIT, ip);
+    const name = typeof q === 'string' ? q.replace(/\s+/g, ' ').trim().slice(0, 40) : '';
+    if (name.length < 2) return [];
+    const r = await this.pool.query<{ component_id: string; name: string; tribe: string | null }>(
+      `select distinct p.component_id, g.name, t.name as tribe from kin_group g left join kin_group t on t.id = g.parent_group_id
+         join membership m on m.group_id = g.id join person p on p.id = m.person_id
+        where g.kind = 'family' and g.merged_into is null and p.component_id is not null and family_key(g.name) = family_key($1)`, [name]);
+    const by = new Map<string, { tribe: string | null; trees: Set<string> }>();
+    for (const x of r.rows) {
+      const k = x.tribe ? normalizeName(x.tribe) : '';
+      const e = by.get(k) ?? { tribe: x.tribe, trees: new Set<string>() }; e.trees.add(x.component_id); by.set(k, e);
+    }
+    return [...by.values()].map(e => ({ tribe: e.tribe, trees: e.trees.size })).sort((a, b) => (a.tribe === null ? 1 : 0) - (b.tribe === null ? 1 : 0) || b.trees - a.trees);
+  }
+
   /** Unregistered living persons whose name, father's name (and grandfather's, when typed) match. */
   /**
    * Saved tribes for «القبيلة» when a family is named (owner's review, D-102): a family is defined by its name AND its
@@ -397,7 +418,8 @@ export class JoinService {
         where a.account_id = $1 and c.state = 'open' and c.expires_at > now()
           and not exists (select 1 from verification_vote v where v.case_id = c.id and v.voter_account_id = $1)
         order by c.opened_at`, [accountId]);
-    return r.rows.map(x => ({ id: x.id, nasab: nasabOf(x.claimed_name), father: x.claimed_name.father, given: x.claimed_name.given,
+    // Owner's note 27 (2026-11-17): the person asked about opens in the tree (for «ابن فلان», his father).
+    return r.rows.map(x => ({ id: x.id, nasab: nasabOf(x.claimed_name), father: x.claimed_name.father, given: x.claimed_name.given, targetId: x.target,
       ...(x.method === 'child_of' ? { asChild: true, gender: x.claimed_name.gender === 'f' ? 'f' : 'm' } : {}) }));
   }
 

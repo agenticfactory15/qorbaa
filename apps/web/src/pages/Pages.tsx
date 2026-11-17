@@ -11,6 +11,7 @@ import { ShareChoice, ShareStatus, type ShareAudience } from '../timeline/Share'
 import { addMemory, addNote, deleteNote, editAbout, getCard, getElders, getFamily, getNotes, getWafa, myGroups, objectMemory, setTribe, type Card, type Elder, type FamilyPage, type Narration, type Note, type Ref, type Wafa } from './api';
 import { FamilyHistory } from './FamilyHistory';
 import { CitedText, Narrations, RefsEditor, RefsList, WikiHistory } from './Wiki';
+import { useLeaveGuard } from '../frame/useLeaveGuard';
 
 // Relationship memory (FR-040, D-032), وفاء (FR-098), elders (FR-051), lineage card (FR-024, D-030), family page (FR-020).
 const num = (n: number) => toArabicDigits(n);
@@ -175,6 +176,7 @@ export function FamilyPageView({ id }: { id?: string }) {
   const [f, setF] = useState<FamilyPage | null | 'x'>(null);
   const [editing, setEditing] = useState(false);
   const [body, setBody] = useState(''); const [reason, setReason] = useState(''); const [source, setSource] = useState('');
+  useLeaveGuard(editing && (reason.trim().length > 0 || source.trim().length > 0));
   const [share, setShare] = useState<ShareAudience | null>(null); // #32: off by default
   // D-118 §4: references and narrations travel with the text.
   const [refs, setRefs] = useState<Ref[]>([]);
@@ -206,15 +208,15 @@ export function FamilyPageView({ id }: { id?: string }) {
         <div className="stat-hero card">
           <p><b>{num(s.total)}</b> اسمًا في الشجرة</p>
           <div className="stat-tiles" aria-label="إحصاءات من الشجرة">
-            {([[s.alive, 'على قيد الحياة'], [s.deceased, 'متوفى'], [s.men, 'رجلًا'], [s.women, 'امرأة'], [s.registered, 'في قُربى'], [f.generations, 'أجيال']] as [number, string][])
+            {([[s.alive, 'على قيد الحياة'], [s.deceased, 'متوفى'], [s.men, 'رجلًا'], [s.women, 'امرأة'], [s.registered, 'في قُربى'], f.kind === 'tribe' ? [f.families ?? 0, 'عائلة مسجلة'] : [f.generations, 'أجيال']] as [number, string][])
               .map(([n, l]) => <p key={l}><b>{num(n)}</b><span>{l}</span></p>)}
           </div>
           {s.cities.length > 0 && <p className="hint">المدن: {s.cities.map(c => `${c.city} (${num(c.n)})`).join('، ')}</p>}
-          <p className="hint">تُحسب من الشجرة، ولا تُكتب يدويًا.</p>
+          <p className="hint">{f.kind === 'tribe' ? 'مجموع عوائل القبيلة المسجلة في قُربى، كل شخص مرة واحدة. أعداد فقط.' : 'تُحسب من الشجرة، ولا تُكتب يدويًا.'}</p>
         </div>
         {f.founder && <p className="lead">أبعد جدّ معروف: <a href={`/tree/${f.founder.personId}`}>{f.founder.name}</a></p>}
         {/* D-118 §7: generations, branches and the quality of the tree. */}
-        <FamilyStats groupId={f.id} />
+        {f.kind !== 'tribe' && <FamilyStats groupId={f.id} />}
         <ul className="menu-list">
           {/* D-107: the references for this tribe or family, and the other tribes. */}
           {f.catalogId && <li><a href={`/lineage/${f.catalogId}`}>{f.kind === 'tribe' ? 'البطون والأفخاذ والعوائل في المراجع' : 'العائلة في كتب الأنساب'}</a></li>}
@@ -249,10 +251,11 @@ export function FamilyPageView({ id }: { id?: string }) {
           {f.kind === 'tribe' ? (
             // #34: each family of the tribe in its own box, with the friend's invitation inside it.
             <ul className="lineage-boxes">{f.subgroups.map(g => (
-              <li key={g.id} className="lbox"><a href={`/family/${g.id}`}><span className="nm">{kindWord(g.kind, g.name)}</span></a>
+              <li key={g.id} className="lbox">{g.open !== false ? <a href={`/family/${g.id}`}><span className="nm">{kindWord(g.kind, g.name)}</span></a> : <span className="nm">{kindWord(g.kind, g.name)}</span>}
+                {g.members ? <small className="hint">{num(g.members)} اسمًا</small> : null}
                 {g.kind === 'family' && <InviteFriendButton family={g.name} tribe={f.name} />}</li>
             ))}</ul>
-          ) : <ul className="menu-list">{f.subgroups.map(g => <li key={g.id}><a href={`/family/${g.id}`}>{kindWord(g.kind, g.name)}</a></li>)}</ul>}</>}
+          ) : <ul className="menu-list">{f.subgroups.map(g => <li key={g.id}>{g.open === false ? kindWord(g.kind, g.name) : <a href={`/family/${g.id}`}>{kindWord(g.kind, g.name)}</a>}</li>)}</ul>}</>}
       </section>
     </Shell>
   );

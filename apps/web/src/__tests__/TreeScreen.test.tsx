@@ -92,5 +92,11 @@ describe('larger screens (FR-012)', () => {
     expect(await screen.findByRole('heading', { name: 'الجيل الثالث (٢)' })).toBeTruthy();
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: /^نورة بنت عبدالله/ })); });
     expect(screen.getByRole('tab', { name: 'شخص واحد' }).getAttribute('aria-selected')).toBe('true');
+    // #68-9: the way back to where he was
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: '→ عُد إلى القائمة حيث كنت' })); });
+    expect(screen.getByRole('tab', { name: 'القائمة' }).getAttribute('aria-selected')).toBe('true');
+    expect(await screen.findByRole('heading', { name: 'الجيل الثالث (٢)' })).toBeTruthy();
+    // #68-26: the women switch says it only changes this view
+    expect(screen.getByRole('switch', { name: 'إظهار النساء' }).getAttribute('aria-describedby')).toBe('women-note');
   });
 });

@@ -167,25 +167,35 @@ describe.skipIf(!testUrl)('games API', () => {
     expect((await http().put('/api/notifications/prefs').set('cookie', cs).send({ category: 'games', push: false })).status).toBe(200);
   });
 
-  it('owner\'s notes 17 and 18: champions by ability this week and overall, me against the best, and families ranked', async () => {
+  it('owner\'s notes 17 and 18, then 6–8 (2026-11-17): the full score first, then each ability; «عمومًا» from the first round; results about the game and the branches', async () => {
     const cf = await verified(ctx, 'fahd'), cn = await verified(ctx, 'noura'), ca = await verified(ctx, 'abdullah', 'إبراهيم');
     for (const c of [cf, cn, ca]) await optIn(c);
     await play(cf, 'matrix', 2000); await play(cn, 'seq', 300); await play(ca, 'matrix', 4500);
     const d = (await http().get('/api/games/champions').set('cookie', cf)).body;
+    expect(d.perAbility.map((a: { ability: string }) => a.ability)).toEqual(['all', 'memory', 'attention', 'reasoning']);
+    expect(d.perAbility[0]).toMatchObject({ name: 'الدرجة الكاملة', week: { top: { name: 'عبدالله' } }, overall: { top: { name: 'عبدالله' } } });
     const mem = d.perAbility.find((a: { ability: string }) => a.ability === 'memory');
-    expect(mem.name).toBe('الذاكرة');
     expect(mem.week.top).toMatchObject({ name: 'عبدالله', title: 'أبوك' });
     expect(mem.me.week).toBeLessThan(mem.week.top.value);
-    expect(mem.overall.top).toBeNull(); // overall needs three rounds in the ability
-    // Families of Qurba: this family has three players, so it is ranked (aggregates only).
-    expect(d.families).toMatchObject({ families: 1, mine: { name: 'الاصطناعي', players: 3, rank: 1 } });
-    expect(d.families.mine.href).toMatch(/^\/family\/[0-9a-f-]{36}$/); expect(d.families.best.href).toBe(d.families.mine.href); // D-121: the name opens the family
-    expect(d.branches.list.every((b: { personId: string }) => /^[0-9a-f-]{36}$/.test(b.personId))).toBe(true);
+    expect(mem.overall.top).toMatchObject({ name: 'عبدالله' }); // note 6: no longer empty
+    expect(d.families).toBeUndefined(); // note 5: branches, not the big family
+    expect(d.branches.levels).toHaveLength(1); // a four-generation tree has one level
     expect(d.branches.list.find((b: { name: string }) => b.name === 'أسرة عبدالله').mine).toBe(true);
-    // The results screen carries the same comparison.
-    const r = (await play(cf, 'seq', 600)).body;
-    expect(r.compare).toMatchObject({ ability: 'memory', name: 'الذاكرة', best: { name: 'عبدالله' } });
-    expect(r.compare.families.mine.rank).toBe(1);
+    // Note 8: after a round, this game's best this week, and my «أسرة» against the best.
+    const r = (await play(cf, 'matrix', 2600)).body;
+    expect(r.compare).toMatchObject({ game: 'matrix', name: 'ذاكرة المواقع', mine: 2600, best: { name: 'عبدالله', score: 4500 } });
+    expect(r.compare.branches[0]).toMatchObject({ level: 'الأسر', mine: { name: 'أسرة عبدالله' }, best: { name: 'أسرة عبدالله' } });
+  });
+
+  it('owner\'s note 5 (D-122): «الأسر» in three levels by generation from the grandfather', async () => {
+    const cs = await verified(ctx, 'salman', 'خالد');
+    const add = async (parent: string, given: string) => (await http().post(`/api/persons/${parent}/relatives`).set('cookie', cs).send({ relation: 'son', name: { given }, alive: true })).body.personId as string;
+    const g5 = await add(P().salman!, 'ماجد'); await add(g5, 'نايف'); // generations 5 and 6
+    await optIn(cs); await play(cs, 'color', 1500);
+    const d = (await http().get('/api/games/champions').set('cookie', cs)).body;
+    // Deepest generation 6: heads at 2 (sons of إبراهيم), 3 (6 − 3) and 4 (6 − 2).
+    expect(d.branches.levels.map((l: { name: string; generation: number }) => [l.name, l.generation])).toEqual([['الأسر الكبرى', 2], ['الأسر الوسطى', 3], ['الأسر الصغرى', 4]]);
+    expect(d.branches.levels.map((l: { list: { name: string; mine: boolean }[] }) => l.list.find(b => b.mine)?.name)).toEqual(['أسرة سعد', 'أسرة خالد', 'أسرة سلمان']);
   });
 
   it('owner\'s note 4: a guest sees his standing among all players and his family\'s rank, never another person', async () => {
@@ -195,7 +205,7 @@ describe.skipIf(!testUrl)('games API', () => {
     const ch = (await http().post('/api/games/challenges').set('cookie', cf).send({ toPersonId: P().salman, roundId: r.body.roundId })).body;
     const token = ch.link.split('/g/')[1];
     const v = (await http().post(`/api/games/guest/${token}/round`).send({ game: 'color', score: 1500, seed: 5 })).body;
-    expect(v).toMatchObject({ abilityName: 'التركيز', standing: { betterThan: 75, players: 4 }, family: { name: 'الاصطناعي', rank: 1, of: 1 } });
+    expect(v).toMatchObject({ abilityName: 'التركيز', standing: { betterThan: 75, players: 4 }, family: { name: 'أسرة سعد', rank: null, of: 1 } }); // note 5: his «أسرة»
     expect(JSON.stringify(v)).not.toMatch(/نورة|عبدالله/);
   });
 

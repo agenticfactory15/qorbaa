@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { toArabicDigits } from '@qurba/calendar';
 import { ApiError } from '../auth/api';
 import { ShareChoice, ShareStatus, type ShareAudience } from '../timeline/Share';
@@ -11,7 +11,9 @@ const AR = (n: number) => toArabicDigits(n);
 type Kind = 'sport' | 'coffee' | 'gathering' | 'trip' | 'other';
 const KINDS: [Kind, string][] = [['gathering', 'اجتماع'], ['coffee', 'جلسة قهوة'], ['sport', 'رياضة'], ['trip', 'رحلة'], ['other', 'غير ذلك']];
 const DAYS = ['السبت', 'الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة'];
-interface Target { ancestorId: string | null; city: string | null; gender: 'm' | 'f' | null; minors: boolean }
+type AgeBand = 'youth' | 'middle' | 'elders';
+const AGE_LABEL: Record<AgeBand, string> = { youth: 'الشباب (١٨–٣٩)', middle: 'أهل الخبرة (٤٠–٥٩)', elders: 'الأجداد (٦٠ فأكثر)' };
+interface Target { ancestorId: string | null; city: string | null; gender: 'm' | 'f' | null; minors: boolean; ages: AgeBand[] }
 interface Options { grandfathers: { id: string; name: string; level: number }[]; cities: string[]; reach: number; myGender: 'm' | 'f' }
 interface Item { id: string; kindName: string; title: string; state: State; date: string | null; organizer: { name: string; title: string | null }; mine: boolean; answered: boolean; invited: number }
 type State = 'idea' | 'confirmed' | 'done' | 'cancelled';
@@ -19,7 +21,7 @@ interface Question { id: string; text: string; multi: boolean; options: string[]
 export interface Gathering {
   id: string; kindName: string; title: string; idea: string | null; state: State; mine: boolean; hideOrganizer: boolean;
   organizer: { name: string; title: string | null };
-  target: { ancestor: string | null; city: string | null; gender: 'm' | 'f' | null; minors: boolean; invited: number };
+  target: { ancestor: string | null; city: string | null; gender: 'm' | 'f' | null; minors: boolean; ages?: AgeBand[] | null; invited: number };
   when: { date: string | null; time: string | null; place: string | null; details: string | null } | null;
   cancelReason: string | null; attended: number | null; questions: Question[]; responses: number; help: number; helpers: string[];
   coming: { yes: number; maybe: number; no: number }; me: { help: boolean; name_to_organizer: boolean; coming: string | null } | null;
@@ -94,7 +96,9 @@ export function NewGathering({ search }: { search: string }) {
   const [title, setTitle] = useState('');
   const [idea, setIdea] = useState('');
   const [qs, setQs] = useState<QDraft[]>(PRESET);
-  const [t, setT] = useState<Target>({ ancestorId: null, city: null, gender: null, minors: false });
+  const [t, setT] = useState<Target>({ ancestorId: null, city: null, gender: null, minors: false, ages: ['youth', 'middle', 'elders'] });
+  const titleRef = useRef<HTMLInputElement>(null);
+  const [titleErr, setTitleErr] = useState<string | null>(null);
   const [reach, setReach] = useState<number | null>(null);
   const [hide, setHide] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -111,11 +115,14 @@ export function NewGathering({ search }: { search: string }) {
   }, [t, opts]);
   const setQ = (i: number, q: QDraft) => setQs(qs.map((x, j) => (j === i ? q : x)));
   const submit = async () => {
-    setErr(null); setBusy(true);
+    setErr(null); setTitleErr(null);
+    // #68-13: the title's rule is checked at the title, and the focus goes there.
+    if (title.trim().length < 3) { setTitleErr(ERR.title_invalid!); titleRef.current?.focus(); return; }
+    setBusy(true);
     try {
       const r = await call<{ id: string }>('gatherings', 'POST', { kind, title, idea, target: t, hideOrganizer: hide, questions: qs.map(q => ({ ...q, options: q.options.filter(o => o.trim()) })) });
       location.assign(`/gatherings/${r.id}`);
-    } catch (e) { setErr(msg(e)); setBusy(false); }
+    } catch (e) { if (e instanceof ApiError && e.code === 'title_invalid') { setTitleErr(ERR.title_invalid!); titleRef.current?.focus(); } else setErr(msg(e)); setBusy(false); }
   };
   if (!opts) return <main className="screen flow"><a className="back-link" href="/gatherings">لقاءات العائلة</a>{err ? <p className="alert" role="alert">{err}</p> : <p className="hint" aria-busy="true">جارٍ التحميل…</p>}</main>;
   return (
@@ -127,7 +134,8 @@ export function NewGathering({ search }: { search: string }) {
         <fieldset className="choice chips"><legend>نوع اللقاء</legend>
           {KINDS.map(([k, l]) => <label key={k} className="chip-item"><input type="radio" name="gt-kind" checked={kind === k} onChange={() => setKind(k)} /><span>{l}</span></label>)}
         </fieldset>
-        <label className="field"><span>العنوان</span><input value={title} maxLength={120} onChange={e => setTitle(e.target.value)} placeholder="مثل: مباراة كرة قدم لأحفاد الجد" /></label>
+        <label className="field"><span>العنوان <small className="hint">(٣ أحرف على الأقل)</small></span><input ref={titleRef} value={title} maxLength={120} aria-invalid={!!titleErr} aria-describedby={titleErr ? 'gt-title-err' : undefined} onChange={e => { setTitle(e.target.value); setTitleErr(null); }} placeholder="مثل: مباراة كرة قدم لأحفاد الجد" /></label>
+        {titleErr && <p id="gt-title-err" className="alert" role="alert">{titleErr}</p>}
         <label className="field"><span>الفكرة (اختياري)</span><textarea className="textarea" rows={3} maxLength={1000} value={idea} onChange={e => setIdea(e.target.value)} /></label>
 
         <fieldset className="card flow gt-target"><legend>من تدعو؟</legend>
@@ -149,11 +157,18 @@ export function NewGathering({ search }: { search: string }) {
             <label className="chip-item"><input type="radio" name="gt-g" checked={t.gender === 'm'} onChange={() => setT({ ...t, gender: 'm' })} /><span>الرجال</span></label>
             {opts.myGender === 'f' && <label className="chip-item"><input type="radio" name="gt-g" checked={t.gender === 'f'} onChange={() => setT({ ...t, gender: 'f' })} /><span>النساء</span></label>}
           </fieldset>
-          <label className="choice-item"><input type="checkbox" checked={t.minors} onChange={e => setT({ ...t, minors: e.target.checked })} /><span>يشمل من هم دون ١٨ سنة</span></label>
+          {/* Owner's note 20: by age band; a band matches only a birth year the organiser may see. */}
+          <fieldset className="choice chips"><legend>الفئة العمرية</legend>
+            <label className="chip-item"><input type="checkbox" checked={t.minors} onChange={e => setT({ ...t, minors: e.target.checked })} /><span>الناشئة (دون ١٨)</span></label>
+            {(Object.keys(AGE_LABEL) as AgeBand[]).map(a => <label key={a} className="chip-item"><input type="checkbox" checked={t.ages.includes(a)} onChange={e => setT({ ...t, ages: e.target.checked ? [...t.ages, a] : t.ages.filter(x => x !== a) })} /><span>{AGE_LABEL[a]}</span></label>)}
+          </fieldset>
+          {t.ages.length > 0 && t.ages.length < 3 && <p className="hint">تحديد فئة عمرية يصل إلى من أظهر سنة ميلاده لك فقط.</p>}
           <p className="gt-reach" aria-live="polite">{reach === null ? 'نحسب من يصله…' : reach === 0 ? 'لا يصل إلى أحد من أقاربك المنضمين.' : `يصل إلى ${people(reach)} من أقاربك المنضمين.`}</p>
         </fieldset>
 
-        <fieldset className="card flow"><legend>الاستفتاء</legend>
+        <details className="card flow gt-poll">
+          <summary>أسئلة الاستفتاء ({AR(qs.length)}): {qs.map(q => q.text || '…').join('، ')}</summary>
+          <fieldset className="flow"><legend className="sr">الاستفتاء</legend>
           {qs.map((q, i) => (
             <div key={i} className="gt-q flow">
               <label className="field"><span>السؤال {AR(i + 1)}</span><input value={q.text} onChange={e => setQ(i, { ...q, text: e.target.value })} /></label>
@@ -177,7 +192,8 @@ export function NewGathering({ search }: { search: string }) {
             {!qs.some(q => q.text === 'أي الأيام تناسبك؟') && <button type="button" className="link-btn" onClick={() => setQs([...qs, { text: 'أي الأيام تناسبك؟', multi: true, options: DAYS }])}>سؤال أيام الأسبوع</button>}
           </div>}
           <p className="hint">يرى المدعوون عدد كل إجابة فقط، لا أسماء من أجاب.</p>
-        </fieldset>
+          </fieldset>
+        </details>
 
         <label className="choice-item"><input type="checkbox" checked={hide} onChange={e => setHide(e.target.checked)} /><span>أخفِ اسمي عن المدعوين</span></label>
         {hide && <p className="hint">يظهر لهم «أحد أقاربك». يبقى اسمك محفوظًا لدى إدارة قُربى للمساءلة.</p>}
@@ -198,7 +214,7 @@ export function GatheringView({ id }: { id: string }) {
   if (notFound) return <main className="screen flow"><a className="back-link" href="/gatherings">لقاءات العائلة</a><p className="alert" role="alert">هذا اللقاء غير موجود أو لم تُدعَ إليه.</p></main>;
   if (!g) return <main className="screen flow"><a className="back-link" href="/gatherings">لقاءات العائلة</a>{err ? <p className="alert" role="alert">{err}</p> : <p className="hint" aria-busy="true">جارٍ التحميل…</p>}</main>;
   const t = g.target;
-  const who = [t.ancestor ? `أحفاد ${t.ancestor}` : 'الأقارب', t.gender === 'm' ? 'الرجال' : t.gender === 'f' ? 'النساء' : null, t.city ? `في ${t.city}` : null, t.minors ? 'ومن دون ١٨' : null].filter(Boolean).join(' · ');
+  const who = [t.ancestor ? `أحفاد ${t.ancestor}` : 'الأقارب', t.gender === 'm' ? 'الرجال' : t.gender === 'f' ? 'النساء' : null, t.city ? `في ${t.city}` : null, t.ages?.length ? t.ages.map(a => AGE_LABEL[a].replace(/ \(.*\)$/, '')).join(' و') : null, t.minors ? 'ومن دون ١٨' : null].filter(Boolean).join(' · ');
   return (
     <main className="screen flow">
       <a className="back-link" href="/gatherings">لقاءات العائلة</a>

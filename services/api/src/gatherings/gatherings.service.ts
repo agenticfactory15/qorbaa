@@ -20,7 +20,10 @@ const txt = (x: unknown) => (typeof x === 'string' ? x.replace(/\s+/g, ' ').trim
 const KINDS = ['sport', 'coffee', 'gathering', 'trip', 'other'] as const;
 export const KIND_NAME: Record<string, string> = { sport: 'رياضة', coffee: 'جلسة قهوة', gathering: 'اجتماع', trip: 'رحلة', other: 'لقاء' };
 
-export interface Target { ancestorId: string | null; city: string | null; gender: 'm' | 'f' | null; minors: boolean }
+export type AgeBand = 'youth' | 'middle' | 'elders';
+const AGE_BANDS: AgeBand[] = ['youth', 'middle', 'elders'];
+/** ages: owner's note 20 (2026-11-17): adult age bands to invite (null = every adult); minors stay a separate choice. */
+export interface Target { ancestorId: string | null; city: string | null; gender: 'm' | 'f' | null; minors: boolean; ages?: AgeBand[] | null }
 interface Row {
   id: string; component_id: string; organizer_account_id: string; organizer_person_id: string; hide_organizer: boolean; kind: string; title: string; idea: string | null;
   target: Target; invited: string[]; state: string; meet_date: string | null; meet_time: string | null; place: string | null; details: string | null; cancel_reason: string | null;
@@ -66,7 +69,8 @@ export class GatheringsService {
     // Women's gatherings are organised by women (privacy of women, D-101).
     if (gender === 'f' && me.gender !== 'f') throw bad('women_only_by_women');
     const city = txt(o.city).slice(0, 60) || null;
-    return { ancestorId: ancestorId as string | null, city, gender, minors: o.minors === true };
+    const ages = Array.isArray(o.ages) ? [...new Set(o.ages.filter((x): x is AgeBand => AGE_BANDS.includes(x as AgeBand)))] : [];
+    return { ancestorId: ancestorId as string | null, city, gender, minors: o.minors === true, ages: ages.length && ages.length < AGE_BANDS.length ? ages : null };
   }
 
   /** The members a target reaches: joined, living, confirmed relatives of the organiser, not blocked either way. */
@@ -82,7 +86,14 @@ export class GatheringsService {
       if (!me.kin.connected(me.personId, r.id)) continue;
       if (t.gender && r.gender !== t.gender) continue;
       if (t.ancestorId && r.id !== t.ancestorId && !this.ancestors(me.kin, r.id).has(t.ancestorId)) continue;
-      if (!t.minors && r.birth_year) { const g = r.birth_calendar === 'hijri_umq' ? Math.round(r.birth_year * 0.970229 + 621.5643) : r.birth_year; if (now - g < 18) continue; }
+      const age = r.birth_year ? now - (r.birth_calendar === 'hijri_umq' ? Math.round(r.birth_year * 0.970229 + 621.5643) : r.birth_year) : null;
+      if (!t.minors && age !== null && age < 18) continue;
+      // Owner's note 20: an age band only as the organiser may see the birth year (a hidden year is never matched).
+      if (t.ages && !(age !== null && age < 18)) {
+        if (age === null || !(await this.policy.visible(me.personId, r.id, ['profile'])).has('profile')) continue;
+        const b: AgeBand = age < 40 ? 'youth' : age < 60 ? 'middle' : 'elders';
+        if (!t.ages.includes(b)) continue;
+      }
       // A city only as the organiser may see it: a hidden city is never matched (nothing about it can be inferred).
       if (t.city) { if (!r.city || normalizeName(r.city) !== normalizeName(t.city) || !(await this.policy.visible(me.personId, r.id, ['city'])).has('city')) continue; }
       out.push(r.account_id);
@@ -183,7 +194,7 @@ export class GatheringsService {
     return {
       id: r.id, kind: r.kind, kindName: KIND_NAME[r.kind], title: r.title, idea: r.idea, state: r.state, mine, hideOrganizer: r.hide_organizer,
       organizer: await this.organizer(r, me),
-      target: { ancestor: ancName, city: t.city, gender: t.gender, minors: t.minors, invited: r.invited.length },
+      target: { ancestor: ancName, city: t.city, gender: t.gender, minors: t.minors, ages: t.ages ?? null, invited: r.invited.length },
       when: r.state === 'idea' ? null : { date: r.meet_date, time: r.meet_time, place: r.state === 'cancelled' ? null : r.place, details: r.details },
       cancelReason: r.cancel_reason, attended: r.attended,
       questions: qs.map(q => ({ id: q.id, text: q.text, multi: q.multi, options: q.options, counts: q.options.map((_, i) => ans.filter(a => a.question_id === q.id && a.choices.includes(i)).length), mine: ans.find(a => a.question_id === q.id && a.account_id === accountId)?.choices ?? null })),
