@@ -633,3 +633,32 @@ button.nav-item { border: 0; font: inherit; font-size: 12px; font-weight: 600; c
 .app .screen { max-width: 560px; }
 /* #68-19: secondary text. Measured: muted on paper 5.3:1, on the soft green 4.9:1, dark mode 8.4:1 and 5.7:1 (all
    pass AA); the smallest running text (the «أنت» tag and the relative strip) is raised from 10–11px to 12px. */
+
+/* ───────── Owner, 2026-11-17 14:57: «looks like a web page, not an app». One app density inside the frame, the
+   same as the approved prototype: 15px body, 13px secondary, 22px page titles, cards with 12–16px padding, 44px
+   buttons, no paragraph margins inside cards, and action rows that never wrap (they shrink instead), so a phone
+   with larger system text still looks like an app. Welcome and sign-in screens (outside .app) keep their size. */
+.app { font-size: 15px; line-height: 1.55; }
+.app .screen { padding: var(--space-4) max(16px, env(safe-area-inset-right, 0px)) 110px max(16px, env(safe-area-inset-left, 0px)); gap: var(--space-3); min-height: 0; }
+.app .feed-wrap { padding-top: var(--space-3); gap: var(--space-3); }
+.app .flow { gap: var(--space-3); }
+.app .title { font-size: 22px; line-height: 30px; }
+.app .subtitle { font-size: 17px; line-height: 26px; }
+.app .lead { font-size: 15px; line-height: 24px; }
+.app .hint { font-size: 13px; line-height: 20px; }
+.app .note { font-size: 13px; line-height: 20px; padding: var(--space-2) var(--space-3); }
+.app .card { padding: var(--space-3) var(--space-4); }
+.app .card p, .app .card ul, .app .card ol, .app .card dl, .app .card h2, .app .card h3 { margin-block: 0; }
+.app .card > * + * { margin-top: var(--space-2); }
+.app .card.flow > * + *, .app .card.post > * + * { margin-top: 0; }
+.app .btn { min-height: 44px; font-size: 15px; }
+.app .btn.small { min-height: 36px; font-size: 14px; }
+.app .field { font-size: 14px; gap: var(--space-1); }
+.app .field input, .app .select { height: 46px; font-size: 16px; }
+.app .field textarea, .app textarea { font-size: 16px; }
+.app .choice-item { min-height: 44px; font-size: 15px; }
+.app .post-author { font-size: 15px; }
+.app .post-body { font-size: 15px; line-height: 1.7; }
+.app .share-card .subtitle { font-size: 16px; line-height: 24px; }
+.post-actions { flex-wrap: nowrap; justify-content: space-between; gap: 0; }
+.post-actions > * { flex: 0 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; }
