@@ -125,6 +125,18 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .post .acts svg { width: 18px; height: 18px; }
 .feed { display: flex; flex-direction: column; gap: var(--space-2); }
 
+/* R3 top tabs: under the app bar, one row, a count of what is new in each tab (owner, 2026-11-17 14:41). */
+.toptabs { display: flex; background: var(--surface); border-bottom: 1px solid var(--line); flex: none; }
+.toptabs button { flex: 1; min-height: 46px; border: 0; background: none; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 6px; font-size: 14px; font-weight: 600; color: var(--muted); border-bottom: 3px solid transparent; padding: 0 6px; }
+.toptabs button[aria-selected="true"] { color: var(--ink); font-weight: 700; border-bottom-color: var(--primary); }
+.toptabs .cnt { min-width: 20px; height: 20px; padding: 0 6px; border-radius: var(--radius-pill); background: var(--primary); color: var(--on-primary); font-size: 11px; font-weight: 700; display: inline-grid; place-items: center; }
+.post.fresh { border-inline-start: 3px solid var(--primary); }
+.sila-row { display: grid; grid-template-columns: auto 1fr auto auto; align-items: center; gap: var(--space-2); padding: 8px var(--space-3); }
+.sila-row .t { display: flex; flex-direction: column; min-width: 0; }
+.sila-row .t b { font-size: 14px; font-weight: 600; }
+.sila-row .t small { font-size: 12px; color: var(--muted); }
+.icon-btn.sm { min-width: 40px; min-height: 40px; background: var(--primary-soft); border-radius: var(--radius-pill); }
+.icon-btn.sm svg { width: 18px; height: 18px; }
 /* IHSAN */
 .seg { display: grid; grid-template-columns: repeat(3, 1fr); background: var(--sand); border-radius: var(--radius-pill); padding: 3px; }
 .seg button { min-height: 38px; border: 0; border-radius: var(--radius-pill); background: none; font-weight: 600; font-size: 13px; color: var(--muted); cursor: pointer; }
@@ -245,7 +257,8 @@ button, input, select, textarea { font: inherit; color: inherit; }
       <summary>الإصدار ٢: ما تغيّر بعد ملاحظاتك</summary>
       <div class="body">
         <ul>
-          <li><b>الرئيسية أخف:</b> حُذف التاريخ واليوم وشريط الأرقام، و«يحتاجك اليوم» سطران فقط ثم «الكل»، وخمسة في «صِل رحمك»، ومسافات أوسع بين الأقسام.</li>
+          <li><b>الرئيسية (الإصدار ٣) مثل تويتر:</b> الشريط السفلي للتنقل بين الصفحات، وشريط علوي داخل الصفحة: «مجلس العائلة» · «يحتاجك» · «صِل رحمك»، وعلى كل تبويب عدد الجديد فيه، ويختفي العدد عند فتحه. كل تبويب يعرض شيئًا واحدًا فقط.</li>
+          <li>الإحسان بالنمط نفسه: «أساعد» · «أحتاج» · «رسائلي» مع أعداد الجديد.</li>
           <li><b>«مجلس العائلة»</b> بدل «أخبار العائلة»: المكان الذي تُتداول فيه أخبار الأهل وذكرياتهم ولقاءاتهم، كما في مجالسنا.</li>
           <li>وافقتَ على: المساعدة المالية عبر الصندوق فقط، والقرض الحسن بلا تسجيل مبالغ، و«صِل رحمك».</li>
         </ul>
@@ -289,7 +302,7 @@ function toast(t) { document.querySelectorAll('.toast').forEach(x => x.remove())
 
 // ───────── Synthetic family (no real data) ─────────
 const S = {
-  view: 'home', state: 'busy', tab: 'help', filter: 'all', feedFilter: 'all', bader: false, caseId: null, thread: null,
+  view: 'home', homeTab: 'feed', seen: new Set(), state: 'busy', tab: 'help', filter: 'all', feedFilter: 'all', bader: false, caseId: null, thread: null,
   newType: null, liked: new Set(['p2']),
   cases: [
     { id: 'c1', type: 'bill', title: 'فاتورة كهرباء متأخرة', who: 'أحد أقاربك المقرّبين', named: false, biller: 'الكهرباء', amount: 640, got: 240, household: 6, orphans: 2, note: 'فاتورة شهرين بعد وفاة الوالد', ref: '١٢٤', days: 2 },
@@ -340,31 +353,30 @@ function nav(cur) {
   const it = (k, l, i) => `<button data-nav="${k}" ${cur === k ? 'aria-current="page"' : ''}>${ICON[i]}<span>${l}</span></button>`;
   return `<nav class="nav" aria-label="التنقل">${it('home', 'الرئيسية', 'home')}${it('tree', 'الشجرة', 'tree')}<button class="bader" data-bader aria-label="بادر"><span class="b">${ICON.plus}</span><span style="color:var(--primary);font-weight:700">بادر</span></button>${it('games', 'الألعاب', 'games')}${it('ihsan', 'الإحسان', 'heart')}</nav>`;
 }
-function home() {
-  // R2 (owner, 2026-11-17 14:28: «الرئيسية مزحومة ومكدسة»): no date, two «يحتاجك» items, no numbers strip, more air.
-  const ns = needsOf(); const shown = ns.slice(0, 2);
-  const posts = POSTS.filter(p => S.feedFilter === 'all' || p.k === S.feedFilter);
-  return `${topbar()}<div class="scroll"><main class="page home">
-    <section aria-labelledby="h-need" class="flowx" style="display:flex;flex-direction:column;gap:8px">
-      <div class="sec-head"><h3 class="h2" id="h-need">يحتاجك اليوم ${ns.length ? `<small>${AR(ns.length)}</small>` : ''}</h3></div>
-      ${ns.length ? `<ul class="needs">${shown.map((n, i) => `<li><div class="need" data-k="${n.k}"><span class="t"><span class="kind">${n.kind}</span><b>${n.b}</b><small>${n.s}</small></span><button class="btn ${i === 0 ? 'primary' : 'quiet'} sm" data-need="${i}">${n.act}</button></div></li>`).join('')}
-        ${ns.length > 2 ? `<li class="more-needs"><span>و${AR(ns.length - 2)} غيرها</span><button class="link" data-toast="تظهر كلها في صفحة واحدة.">الكل</button></li>` : ''}</ul>`
-      : `<div class="card allclear"><span class="avatar">${ICON.check}</span><div><b>لا شيء ينتظرك اليوم</b><p class="muted">بادر أنت: اكتب ذكرى، أو صِل قريبًا، أو اقترح لقاءً.</p></div></div>`}
-    </section>
-    <section aria-labelledby="h-sila" style="display:flex;flex-direction:column;gap:8px">
-      <div class="sec-head"><h3 class="h2" id="h-sila">صِل رحمك</h3><button class="link" data-toast="كبار العائلة والأقربون، يتناوبون كل يوم.">الكل</button></div>
-      <div class="sila">${SILA.map(p => `<button class="p ${p.sick ? 'sick' : ''}" data-toast="اتصل · واتساب · صفحته في الشجرة"><span class="avatar ${p.f ? 'f' : ''}">${p.g[0]}</span><b>${p.n} ${p.g}</b><small>${p.sick ? '🤍 ' : p.joy ? '🎉 ' : ''}${p.s}</small></button>`).join('')}</div>
-    </section>
-    <section aria-labelledby="h-feed" style="display:flex;flex-direction:column;gap:8px">
-      <div class="sec-head"><h3 class="h2" id="h-feed">مجلس العائلة</h3></div>
-      <div class="filters" role="group" aria-label="نوع الأخبار">${[['all', 'الكل'], ['news', 'أخبار'], ['memory', 'ذكريات'], ['meet', 'لقاءات'], ['help', 'إحسان']].map(([k, l]) => `<button data-ff="${k}" aria-pressed="${S.feedFilter === k}">${l}</button>`).join('')}</div>
-      <div class="feed">${posts.map(post).join('')}</div>
-    </section>
-  </main></div>${nav('home')}`;
+// R3 (owner, 2026-11-17 14:41): like Twitter/X: the bottom bar moves between pages, a tab bar at the top moves
+// inside the page, and each tab shows how many new things wait in it. Opening a tab clears its count.
+function toptabs(items, cur, attr, label) {
+  return `<div class="toptabs" role="tablist" aria-label="${label}">${items.map(([k, l, n]) => `<button role="tab" ${attr}="${k}" aria-selected="${cur === k}"><span>${l}</span>${n && cur !== k ? `<span class="cnt" aria-label="${AR(n)} جديد">${AR(n)}</span>` : ''}</button>`).join('')}</div>`;
 }
-function post(p) {
+const homeCounts = () => ({ feed: S.seen.has('feed') ? 0 : 3, need: S.seen.has('need') ? 0 : needsOf().length, sila: S.seen.has('sila') ? 0 : SILA.filter(p => p.sick || p.joy).length });
+function home() {
+  const c = homeCounts(); const t = S.homeTab;
+  const tabs = toptabs([['feed', 'مجلس العائلة', c.feed], ['need', 'يحتاجك', c.need], ['sila', 'صِل رحمك', c.sila]], t, 'data-htab', 'الرئيسية');
+  let body = '';
+  if (t === 'feed') body = `<div class="feed">${POSTS.map((p, i) => post(p, !S.seen.has('feed') && i < 3)).join('')}</div>`;
+  else if (t === 'need') {
+    const ns = needsOf();
+    body = ns.length ? `<ul class="needs">${ns.map((n, i) => `<li><div class="need" data-k="${n.k}"><span class="t"><span class="kind">${n.kind}</span><b>${n.b}</b><small>${n.s}</small></span><button class="btn ${i === 0 ? 'primary' : 'quiet'} sm" data-need="${i}">${n.act}</button></div></li>`).join('')}</ul>`
+      : `<div class="card allclear"><span class="avatar">${ICON.check}</span><div><b>لا شيء ينتظرك اليوم</b><p class="muted">بادر أنت: اكتب ذكرى، أو صِل قريبًا، أو اقترح لقاءً.</p></div></div>`;
+  } else {
+    body = `<p class="muted">كبار العائلة والأقربون إليك، ومن نُشر أنه مريض أو له مناسبة أولًا. يتغيّرون كل يوم، ولا نرصد اتصالك.</p>
+      <ul class="needs">${SILA.slice(0, 5).map(p => `<li><div class="sila-row"><span class="avatar ${p.f ? 'f' : ''}">${p.g[0]}</span><span class="t"><b>${p.n} ${p.g}</b><small>${p.sick ? '🤍 ' : p.joy ? '🎉 ' : ''}${p.s || 'لم تتواصلا مؤخرًا؟'}</small></span><button class="icon-btn sm" data-toast="يفتح الاتصال برقمه المشارك معك." aria-label="اتصل بـ${p.g}">${ICON.phone}</button><button class="icon-btn sm" data-toast="يفتح واتساب." aria-label="واتساب ${p.g}">${ICON.wa}</button></div></li>`).join('')}</ul>`;
+  }
+  return `${topbar()}${tabs}<div class="scroll"><main class="page">${body}</main></div>${nav('home')}`;
+}
+function post(p, fresh = false) {
   const on = S.liked.has(p.id);
-  return `<article class="post"><div class="head"><span class="avatar ${p.f ? 'f' : ''} ${p.av === '؟' ? 'anon' : ''}">${p.av}</span><span class="who"><b>${p.who}</b><small>${p.when}</small></span><span class="tag">${p.tag}</span></div>
+  return `<article class="post${fresh ? ' fresh' : ''}"><div class="head"><span class="avatar ${p.f ? 'f' : ''} ${p.av === '؟' ? 'anon' : ''}">${p.av}</span><span class="who"><b>${p.who}</b><small>${p.when}</small></span><span class="tag">${p.tag}</span></div>
     <p class="body">${p.body}</p>
     <div class="acts"><button data-like="${p.id}" aria-pressed="${on}" aria-label="أعجبني، ${AR(p.likes + (on ? 1 : 0))}">${on ? ICON.heartF : ICON.heart}${AR(p.likes + (on ? 1 : 0))}</button><button data-toast="التعليقات تفتح تحت الخبر." aria-label="تعليقات، ${AR(p.comments)}">${ICON.chat}${AR(p.comments)}</button><button data-toast="يشارك الخبر برابطه عبر واتساب." aria-label="شارك">${ICON.share}شارك</button></div></article>`;
 }
@@ -372,7 +384,8 @@ function post(p) {
 // IHSAN
 const TYPE = { bill: ['bill', 'فاتورة'], cash: ['cash', 'مساعدة مالية'], need: ['need', 'حاجة'] };
 function ihsan() {
-  const tabs = `<div class="seg" role="tablist" aria-label="الإحسان">${[['help', 'أساعد'], ['need', 'أحتاج'], ['msgs', 'رسائلي']].map(([k, l]) => `<button role="tab" aria-selected="${S.tab === k}" data-tab="${k}">${l}</button>`).join('')}</div>`;
+  const seen = k => S.seen.has('i-' + k);
+  const tabs = toptabs([['help', 'أساعد', seen('help') || S.state === 'clear' ? 0 : S.cases.length], ['need', 'أحتاج', seen('need') ? 0 : 1], ['msgs', 'رسائلي', seen('msgs') ? 0 : 1]], S.tab, 'data-tab', 'الإحسان');
   let body = '';
   if (S.tab === 'help') {
     const xs = S.cases.filter(c => S.filter === 'all' || c.type === S.filter);
@@ -394,7 +407,7 @@ function ihsan() {
         <div class="row" style="flex-wrap:wrap"><button class="btn primary sm" data-toast="سُجّل: وصل ١١٠ ريال.">وصل كاملًا</button><button class="btn quiet sm" data-toast="تكتب المبلغ الذي وصل، والباقي يبقى ظاهرًا.">وصل جزء</button><button class="btn quiet sm" data-toast="سُجّل أنه لم يصل، وعاد المبلغ لأقاربك.">لم يصل</button></div></div>
       </section>`;
   } else body = inbox(true);
-  return `${topbar()}<div class="scroll"><main class="page"><h2 style="margin:0;font-size:20px">الإحسان</h2>${tabs}${body}</main></div>${nav('ihsan')}`;
+  return `${topbar()}${tabs}<div class="scroll"><main class="page">${body}</main></div>${nav('ihsan')}`;
 }
 function caseCard(c) {
   const pct = c.amount ? Math.round(100 * c.got / c.amount) : null;
@@ -512,7 +525,8 @@ document.addEventListener('click', e => {
   else if (d.need !== undefined) needsOf()[+d.need].go();
   else if (d.ff) S.feedFilter = d.ff;
   else if (d.like) { S.liked.has(d.like) ? S.liked.delete(d.like) : S.liked.add(d.like); }
-  else if (d.tab) S.tab = d.tab;
+  else if (d.tab) { S.tab = d.tab; S.seen.add('i-' + d.tab); }
+  else if (d.htab) { S.seen.add(S.homeTab); S.homeTab = d.htab; }
   else if (d.filter) S.filter = d.filter;
   else if (d.bucket) S.bucket = d.bucket;
   else if (d.case) { S.view = 'case'; S.caseId = d.case; S.amt = null; }
