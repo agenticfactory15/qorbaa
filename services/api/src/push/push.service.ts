@@ -27,7 +27,7 @@ export const CATEGORIES = ['joins', 'news', 'comments', 'corrections', 'aid', 'g
 export type Category = (typeof CATEGORIES)[number];
 export const CATEGORY_OF: Record<string, Category | 'account'> = {
   invitee_joined: 'joins', invite_not_him: 'joins', recovered_by_relative: 'joins', claim_verified: 'joins',
-  post_consent: 'news', post_declined: 'news',
+  post_consent: 'news', post_declined: 'news', gathering: 'news',
   comment: 'comments',
   confirm_change: 'corrections', verify_claim: 'corrections', report: 'corrections',
   referral_consent: 'aid', help_request: 'aid', contribution_declared: 'aid', help_request_state: 'aid', direct_help: 'aid',
