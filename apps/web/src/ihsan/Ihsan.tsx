@@ -10,6 +10,9 @@ import {
 } from './api';
 import { AddTreasurer, DirectHelpSection, FundStatusSection, SummaryCard, type Summary } from './Fund';
 import { useLeaveGuard } from '../frame/useLeaveGuard';
+import { markSeen, TopTabs, unseen, useHashTab } from '../frame/TopTabs';
+import { closeNeed, createNeed, needs as getNeeds, openThread, threads, type Need, type NeedKind, type ThreadRow } from '../messages/api';
+import { MessagesList } from '../messages/Messages';
 
 // Ihsan (FR-060–064): the needs board of anonymised cases, contributing by external bank transfer to the family fund
 // (the app never moves money, D-022), confidential help requests and referrals (D-024), confidential messages (FR-062),
@@ -36,45 +39,151 @@ function Progress({ raised, target }: { raised: number; target: number }) {
   return <><div className="meter" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct} aria-label="ما جُمع"><span style={{ width: `${pct}%` }} /></div><p className="hint">جُمع {sar(raised)} من {sar(target)}</p></>;
 }
 
+/**
+ * «الإحسان» in three tabs (D-124, D-125): «أساعد» (relatives' bills and needs, the fund's cases, giving to the fund),
+ * «أحتاج» (ask for a bill, financial help through the fund, or a general need; then my requests) and «رسائلي». No money
+ * ever passes through Qurba (D-022, D-100).
+ */
 export function IhsanHomePage() {
-  const [h, setH] = useState<IhsanHome | null | 'x'>(null);
+  const [h, setH] = useState<IhsanHome | null | 'none'>(null);
+  const [tab, setTab] = useHashTab(['help', 'need', 'messages']);
+  const [direct, setDirect] = useState<{ id: string; mine: boolean; state: string; payments?: { id: string; answer: string }[] }[]>([]);
+  const [nds, setNds] = useState<Need[] | null>(null);
+  const [thr, setThr] = useState<ThreadRow[]>([]);
+  const [asking, setAsking] = useState<'bill' | 'need' | null>(null);
   const [copied, setCopied] = useState<string | null>(null);
-  const load = () => getIhsan().then(setH, () => setH('x'));
-  useEffect(() => { void load(); }, []);
-  if (h === 'x') return <Unavailable onEnabled={() => void load()} />;
-  if (!h) return <Shell busy><p className="muted" role="status">لحظة…</p></Shell>;
+  const load = () => {
+    getIhsan().then(setH, () => setH('none'));
+    fetch('/api/ihsan/direct', { credentials: 'same-origin' }).then(r => (r.ok ? r.json() : []), () => []).then(x => setDirect(Array.isArray(x) ? x : []));
+    getNeeds().then(x => setNds(Array.isArray(x) ? x : []), () => setNds([]));
+    threads().then(x => setThr(Array.isArray(x) ? x : []), () => setThr([]));
+  };
+  useEffect(load, []);
+  const fund = h && h !== 'none' ? h : null;
+  const helpIds = [...direct.filter(d => !d.mine && d.state === 'open').map(d => d.id), ...(nds ?? []).filter(n => !n.mine && n.state === 'open').map(n => n.id), ...(fund?.cases ?? []).map(c => c.id)];
+  const answerIds = direct.filter(d => d.mine).flatMap(d => (d.payments ?? []).filter(p => p.answer === 'pending').map(p => p.id));
+  useEffect(() => { if (tab === 'help') markSeen('ih-help', helpIds); if (tab === 'need') markSeen('ih-need', answerIds); }, [tab, direct, nds, h]);
+  if (h === null) return <main className="screen flow" aria-busy="true"><p className="muted" role="status">لحظة…</p></main>;
+  const othersNeeds = (nds ?? []).filter(n => !n.mine && n.state === 'open');
+  const myNeeds = (nds ?? []).filter(n => n.mine);
   return (
-    <Shell>
-      <section className="flow">
-        <h1 className="title">الإحسان</h1>
-        <div className="card flow" id="fund">
-          <p className="subtitle">{h.fund.legalName}</p>
-          {h.fund.licenceNo && <p className="hint">رقم الترخيص: <bdi dir="ltr">{h.fund.licenceNo}</bdi></p>}
-          {h.fund.accounts.map(a => (
-            <div key={a.purpose} className="invite-row">
-              <span className="nm">{a.purpose === 'zakat' ? 'حساب الزكاة' : 'حساب الصدقات'} · {a.bank}<small dir="ltr">{a.iban}</small></span>
-              <button type="button" className="btn quiet small" onClick={async () => { try { await navigator.clipboard.writeText(a.iban); setCopied('✓ نُسخ الآيبان'); } catch { setCopied('تعذّر النسخ.'); } }}>انسخ</button>
-            </div>
+    <div className="ihsan">
+      <h1 className="sr">الإحسان</h1>
+      <TopTabs label="الإحسان" current={tab} onChange={setTab} items={[
+        { key: 'help', label: 'أساعد', count: unseen('ih-help', helpIds) },
+        { key: 'need', label: 'أحتاج', count: unseen('ih-need', answerIds) },
+        { key: 'messages', label: 'رسائلي', count: thr.filter(t => t.unread).length },
+      ]} />
+      <main className="screen flow" id={`panel-${tab}`} role="tabpanel" aria-labelledby={`tab-${tab}`}>
+        {tab === 'help' && <>
+          <p className="hint">كل ما تقدّمه يصل مباشرة إلى صاحبه أو إلى حساب صندوق العائلة، ولا يمر أي مال عبر قُربى.</p>
+          <DirectHelpSection show="others" />
+          {othersNeeds.map(n => <NeedCard key={n.id} n={n} />)}
+          {fund && fund.cases.map(c => (
+            <a key={c.id} className="case-card" href={`/ihsan/case/${c.id}`}>
+              <div className="top"><span className="type-chip cash">مساعدة مالية</span><b>{c.title}</b><span className="money">{num(Math.max(0, c.target - c.raised))} ر.س</span></div>
+              <span className="bar-p" aria-hidden="true"><i style={{ width: `${Math.min(100, Math.round((100 * c.raised) / Math.max(1, c.target)))}%` }} /></span>
+              <small className="meta">{CATEGORY_LABEL[c.category]} · جُمع {sar(c.raised)} من {sar(c.target)} · عبر صندوق العائلة</small>
+            </a>
           ))}
-          {copied && <p className="note" role="status">{copied}</p>}
-          <p className="hint">لا يمر أي مال عبر قُربى: تحوّل من بنكك إلى حساب الصندوق مباشرة.{!h.hasZakat && ' ليس للصندوق حساب زكاة مستقل، فلا تُدفع الزكاة فيه.'}</p>
+          {fund ? (
+            <section className="card flow" id="fund" aria-labelledby="fund-h">
+              <div className="top-line"><span className="type-chip fund">الصندوق</span><h2 id="fund-h" className="subtitle small">تبرّع لصندوق العائلة</h2></div>
+              <p className="hint">{fund.fund.legalName}{fund.fund.licenceNo ? <> · رقم الترخيص <bdi dir="ltr">{fund.fund.licenceNo}</bdi></> : null}</p>
+              {fund.fund.accounts.map(a => (
+                <div key={a.purpose} className="acct-row">
+                  <span><b>{a.purpose === 'zakat' ? 'الزكاة' : 'الصدقات'}</b> · {a.bank}<small dir="ltr">{a.iban}</small></span>
+                  <button type="button" className="btn quiet small" onClick={async () => { try { await navigator.clipboard.writeText(a.iban); setCopied('✓ نُسخ الآيبان'); } catch { setCopied('تعذّر النسخ. انسخه يدويًا.'); } }}>انسخ</button>
+                </div>
+              ))}
+              {copied && <p className="note" role="status">{copied}</p>}
+              <p className="hint">حوّل من بنكك إلى الحساب مباشرة.{!fund.hasZakat && ' ليس للصندوق حساب زكاة مستقل، فلا تُدفع الزكاة فيه.'}</p>
+              {fund.summary ? <SummaryCard s={fund.summary as Summary} isTreasurer={fund.isTreasurer} onChanged={load} /> : null}
+            </section>
+          ) : <div id="fund"><FundStatusSection onEnabled={load} /></div>}
+          {fund?.isTreasurer && <a className="btn quiet" href="/fund">لوحة أمين الصندوق</a>}
+          {fund?.isTreasurer && <AddTreasurer />}
+        </>}
+        {tab === 'need' && <>
+          <p className="hint">ما تطلبه يظهر لمن تختار من أقاربك، واسمك لا يظهر إلا إن اخترت ذلك.</p>
+          <div className="types">
+            <button type="button" aria-pressed={asking === 'bill'} onClick={() => setAsking(asking === 'bill' ? null : 'bill')}><span className="type-chip bill">فاتورة</span><b>سداد فاتورة</b><small>كهرباء، ماء، اتصالات… يسددها قريبك من بنكه برقمها.</small></button>
+            {fund ? <a href="/ihsan/request"><span className="type-chip cash">مساعدة مالية</span><b>مساعدة مالية</b><small>إيجار، علاج، دين… عبر صندوق العائلة، سرًّا مع أمينه.</small></a>
+              : <span className="off"><span className="type-chip cash">مساعدة مالية</span><b>مساعدة مالية</b><small>تحتاج صندوقًا مفعّلًا للعائلة، لأن المال يمر عبر حسابه فقط.</small></span>}
+            <button type="button" aria-pressed={asking === 'need'} onClick={() => setAsking(asking === 'need' ? null : 'need')}><span className="type-chip need">حاجة</span><b>حاجة عامة</b><small>وظيفة، قرض حسن، توصيل… بلا مال في قُربى.</small></button>
+          </div>
+          {asking === 'bill' && <DirectHelpSection form onDone={() => { setAsking(null); load(); }} />}
+          {asking === 'need' && <NeedForm onDone={() => { setAsking(null); load(); }} />}
+          <h2 className="subtitle small">طلباتي</h2>
+          <DirectHelpSection show="mine" />
+          {myNeeds.map(n => <NeedCard key={n.id} n={n} onChanged={load} />)}
+          {fund && <a className="link-btn" href="/ihsan/request">طلباتي من صندوق العائلة</a>}
+          {fund && <a className="link-btn" href="/ihsan/referrals">إحالات تنتظر موافقتك</a>}
+        </>}
+        {tab === 'messages' && <MessagesList />}
+      </main>
+    </div>
+  );
+}
+
+/** A general need (D-124): a job, a qard hasan, a lift… The two sides talk inside it; Qurba records no money. */
+function NeedCard({ n, onChanged }: { n: Need; onChanged?: () => void }) {
+  const [offer, setOffer] = useState(false);
+  const [named, setNamed] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  return (
+    <article className="case-card">
+      <div className="top"><span className="type-chip need">{n.kindName}</span><b>{n.title}</b></div>
+      <small className="meta">{n.mine ? `${n.showName ? 'باسمك' : 'دون اسمك'} · ${n.state === 'open' ? (n.offers ? `${num(n.offers)} ${n.offers === 1 ? 'عرض' : 'عروض'} في رسائلي` : 'لم يعرض أحد بعد') : n.state === 'met' ? 'قُضيت' : 'أُغلقت'}` : n.requester}</small>
+      {n.note && <p className="note-line">{n.note}</p>}
+      {n.kind === 'loan' && <small className="hint">القرض بينكما مباشرة؛ لا تسجّل قُربى مبلغه ولا سداده.</small>}
+      {n.mine && n.state === 'open' && <div className="row-btns">
+        <button type="button" className="btn quiet small" onClick={() => void closeNeed(n.id, 'met').then(onChanged, () => setErr('تعذّر الحفظ.'))}>قُضيت، الحمد لله</button>
+        <button type="button" className="btn quiet small" onClick={() => void closeNeed(n.id, 'closed').then(onChanged, () => setErr('تعذّر الحفظ.'))}>أغلقها</button>
+      </div>}
+      {!n.mine && (offer ? (
+        <div className="flow">
+          <label className="choice-item"><input type="checkbox" checked={named} onChange={e => setNamed(e.target.checked)} /><span>أظهر اسمي له</span></label>
+          <p className="hint">{named ? 'يعرف أنك أنت.' : 'يراك «فاعل خير من أقاربك»، ويمكنك إظهار اسمك لاحقًا.'}</p>
+          <button type="button" className="btn primary small" onClick={() => void openThread('need', n.id, named).then(t => location.assign(`/messages/${t.id}`), () => setErr('تعذّر فتح المحادثة.'))}>ابدأ المحادثة</button>
         </div>
-        {h.summary ? <SummaryCard s={h.summary as Summary} isTreasurer={h.isTreasurer} onChanged={() => void load()} /> : null}
-        <h2 className="subtitle">حاجات العائلة</h2>
-        {h.cases.length === 0 && <p className="hint">لا حالات مفتوحة الآن.</p>}
-        {h.cases.map(c => (
-          <a key={c.id} className="card flow case-link" href={`/ihsan/case/${c.id}`}>
-            <span className="kind-chip">{CATEGORY_LABEL[c.category]}</span>
-            <span className="post-author">{c.title}</span>
-            <Progress raised={c.raised} target={c.target} />
-          </a>
-        ))}
-        <a className="btn primary" href="/ihsan/request">اطلب مساعدة أو أحِل قريبًا</a>
-        {h.isTreasurer && <a className="btn quiet" href="/fund">لوحة أمين الصندوق</a>}
-        {h.isTreasurer && <AddTreasurer />}
-        <DirectHelpSection />
-      </section>
-    </Shell>
+      ) : <button type="button" className="btn primary small" onClick={() => setOffer(true)}>أستطيع المساعدة</button>)}
+      {err && <p className="alert" role="alert">{err}</p>}
+    </article>
+  );
+}
+
+const NEED_KINDS: [NeedKind, string, string][] = [['job', 'وظيفة', 'أبحث عن عمل'], ['loan', 'قرض حسن', 'يُرد دون زيادة'], ['transport', 'توصيل', 'مشوار أو موعد'], ['other', 'غير ذلك', 'شفاعة، سكن، مشورة…']];
+function NeedForm({ onDone }: { onDone: () => void }) {
+  const [kind, setKind] = useState<NeedKind | null>(null);
+  const [title, setTitle] = useState(''); const [note, setNote] = useState('');
+  const [audience, setAudience] = useState<'close' | 'verified'>('close');
+  const [showName, setShowName] = useState(false);
+  const [err, setErr] = useState<string | null>(null); const [busy, setBusy] = useState(false);
+  useLeaveGuard(title.trim().length > 0 || note.trim().length > 0);
+  return (
+    <form className="card flow" noValidate onSubmit={async e => {
+      e.preventDefault(); if (busy) return;
+      if (!kind) { setErr('اختر نوع الحاجة.'); return; }
+      if (title.trim().length < 3) { setErr('اكتب الحاجة في سطر قصير.'); return; }
+      setBusy(true); setErr(null);
+      try { await createNeed({ kind, title: title.trim(), note: note.trim(), audience, showName }); setTitle(''); setNote(''); onDone(); }
+      catch (x) { setErr(x instanceof ApiError && x.code === 'too_many_open' ? 'لك خمس حاجات مفتوحة. أغلق ما قُضي منها أولًا.' : 'تعذّر الحفظ. أعد المحاولة.'); }
+      finally { setBusy(false); }
+    }}>
+      <fieldset className="choice chips"><legend>نوع الحاجة</legend>
+        {NEED_KINDS.map(([k, l, sub]) => <label key={k} className="chip-item" title={sub}><input type="radio" name="nk" checked={kind === k} onChange={() => setKind(k)} /><span>{l}</span></label>)}
+      </fieldset>
+      <label className="field"><span>الحاجة في سطر</span><input value={title} maxLength={120} onChange={e => setTitle(e.target.value)} placeholder={kind === 'job' ? 'أبحث عن وظيفة محاسب في الرياض' : kind === 'loan' ? 'قرض حسن لإصلاح السيارة' : 'مثل: توصيل والدتي إلى المستشفى'} /></label>
+      <label className="field"><span>تفاصيل (اختياري)</span><textarea className="textarea" rows={2} maxLength={500} value={note} onChange={e => setNote(e.target.value)} /></label>
+      <label className="field"><span>من يراها؟</span>
+        <select className="select" value={audience} onChange={e => setAudience(e.target.value as 'close' | 'verified')}><option value="close">أقاربي المقرّبون</option><option value="verified">أقاربي الموثّقون</option></select>
+      </label>
+      <label className="choice-item"><input type="checkbox" checked={showName} onChange={e => setShowName(e.target.checked)} /><span>أظهر اسمي لهم</span></label>
+      <p className="hint">{showName ? 'يظهر اسمك وصلتك بهم.' : 'لن يظهر اسمك: يرونها من «أحد أقاربك».'} من يعرض المساعدة يراسلك داخلها.{kind === 'loan' ? ' القرض بينكما مباشرة، ولا تسجّل قُربى مبلغه ولا سداده.' : ''}</p>
+      {err && <p className="alert" role="alert">{err}</p>}
+      <button type="submit" className="btn primary" disabled={busy}>انشر الحاجة</button>
+    </form>
   );
 }
 

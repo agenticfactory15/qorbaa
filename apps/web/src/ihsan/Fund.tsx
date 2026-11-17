@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { toArabicDigits } from '@qurba/calendar';
+import { openThread } from '../messages/api';
 import { ApiError } from '../auth/api';
 import { searchTree, type SearchHit } from '../tree/api';
 
@@ -185,9 +186,13 @@ const ANSWER_TEXT: Record<string, string> = { pending: 'بانتظار جواب 
 const pendingOf = (d: DirectHelp) => d.payments?.find(p => p.answer === 'pending')?.declared ?? d.remaining ?? d.amount;
 const EMPTY = { biller: '', reference: '', amount: '', audience: 'close' as 'close' | 'verified', showName: false, note: '', household: '', orphans: '' };
 
-export function DirectHelpSection() {
+/**
+ * Direct help (bills) inside the Ihsan tabs (D-124): «أساعد» lists relatives' bills (show="others"), «أحتاج» lists mine
+ * (show="mine") and holds the form (form). Without props it shows everything with its own heading, as before.
+ */
+export function DirectHelpSection({ show = 'all', form = false, onDone }: { show?: 'all' | 'others' | 'mine'; form?: boolean; onDone?: () => void } = {}) {
   const [list, setList] = useState<DirectHelp[]>([]);
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(form);
   const [f, setF] = useState(EMPTY);
   const [msg, setMsg] = useState<string | null>(null);
   const [paying, setPaying] = useState<{ id: string; amount: string; showName: boolean } | null>(null);
@@ -207,11 +212,39 @@ export function DirectHelpSection() {
       .finally(() => setBusy(false));
   };
   const family = (d: DirectHelp) => [d.household ? `أسرة من ${num(d.household)}` : '', d.orphans ? `فيها ${num(d.orphans)} ${d.orphans === 1 ? 'يتيم' : 'أيتام'}` : ''].filter(Boolean).join('، ');
+  const shown = list.filter(d => show === 'all' || (show === 'mine' ? d.mine : !d.mine));
+  const pct = (d: DirectHelp) => Math.min(100, Math.round(100 * (d.received ?? 0) / Math.max(1, d.amount)));
+  if (form) return (
+    <section className="flow" aria-label="اطلب سداد فاتورة">
+      {renderForm()}
+      {msg && <p className="note" role="status">{msg}</p>}
+    </section>
+  );
+  function renderForm() {
+    return (
+        <form className="card flow" onSubmit={e => { e.preventDefault(); void act(() => directCreate(f), 'أُضيفت. يراها من اخترتهم.').then(done => { if (done) { setOpen(form); setF(EMPTY); onDone?.(); } }); }} noValidate>
+          <label className="field"><span>جهة الفاتورة</span><input value={f.biller} onChange={e => setF({ ...f, biller: e.target.value })} placeholder="الكهرباء" /></label>
+          <label className="field"><span>رقم الفاتورة أو الحساب</span><input dir="ltr" value={f.reference} onChange={e => setF({ ...f, reference: e.target.value })} /></label>
+          <label className="field"><span>المبلغ (ريال)</span><input inputMode="decimal" value={f.amount} onChange={e => setF({ ...f, amount: e.target.value })} /></label>
+          <label className="field"><span>اشرح الحاجة باختصار (اختياري)</span><textarea className="textarea" rows={2} maxLength={300} value={f.note} onChange={e => setF({ ...f, note: e.target.value })} /></label>
+          {home && <p className="hint">يظهر لأقاربك من شجرتك: أسرة من {num(home.household)}{home.orphans ? `، فيها ${num(home.orphans)} ${home.orphans === 1 ? 'يتيم' : 'أيتام'}` : ''}.</p>}
+          <label className="field"><span>من يراها؟</span>
+            <select className="select" value={f.audience} onChange={e => setF({ ...f, audience: e.target.value as 'close' | 'verified' })}>
+              <option value="close">أقاربي المقرّبون</option><option value="verified">أقاربي الموثّقون</option>
+            </select>
+          </label>
+          <label className="choice-item"><input type="checkbox" checked={f.showName} onChange={e => setF({ ...f, showName: e.target.checked })} /><span>أظهر اسمي لهم</span></label>
+          <p className="hint">{f.showName ? 'يظهر اسمك وصلتك بهم.' : 'لن يظهر اسمك: يرونها من «أحد أقاربك».'} لا يظهر رقم الفاتورة إلا لمن تكفّل بها، فيسددها من بنكه. لا يمر أي مال عبر قُربى.</p>
+          <button type="submit" className="btn primary">أضف الفاتورة</button>
+          {!form && <button type="button" className="btn quiet" onClick={() => setOpen(false)}>تراجع</button>}
+        </form>
+    );
+  }
   return (
-    <section className="flow" aria-labelledby="direct-h">
-      <h2 id="direct-h" className="subtitle">مساعدة مباشرة دون الصندوق</h2>
+    <section className="flow" aria-labelledby={show === 'all' ? 'direct-h' : undefined} aria-label={show === 'all' ? undefined : show === 'mine' ? 'فواتيري' : 'فواتير أقاربك'}>
+      {show === 'all' && <h2 id="direct-h" className="subtitle">مساعدة مباشرة دون الصندوق</h2>}
       {/* Owner's notes 9 and 26: how it works, for the one in need and for the one who pays. */}
-      <details className="card how">
+      {show !== 'mine' && <details className="card how">
         <summary>كيف تعمل؟</summary>
         <ol className="steps-list">
           <li>صاحب الحاجة يضيف الفاتورة (الجهة ورقمها والمبلغ)، ويختار من يراها من أقاربه. <b>لا يظهر اسمه إلا إن اختار</b>، وإلا يظهر «أحد أقاربك».</li>
@@ -219,16 +252,16 @@ export function DirectHelpSection() {
           <li>يسددها من تطبيق بنكه عبر «سداد» أو «دفع الفواتير» باسم الجهة ورقم الفاتورة، كلها أو جزءًا منها. لا يمر أي مال عبر قُربى.</li>
           <li>يجيب صاحبها: وصل كاملًا، أو وصل جزء (ويكتب كم)، أو لم يصل. ما بقي يعود ظاهرًا لأقاربه.</li>
         </ol>
-      </details>
-      {list.map(d => (
-        <div key={d.id} className="card flow">
-          <p><b>{d.biller}</b> · {num(d.amount)} ريال{d.mine ? '' : ` · ${d.requester}${d.title ? ` (${d.title})` : ''}`}</p>
-          {d.note && <p className="post-body">{d.note}</p>}
-          {family(d) && <p className="hint">{family(d)}</p>}
-          {(d.received ?? 0) > 0 && d.state !== 'confirmed' && <p className="hint">وصل {num(d.received!)} ريال، وبقي {num(d.remaining ?? 0)} ريال.</p>}
-          <p className="hint">{d.stateText}</p>
-          {d.mine && <p className="hint">{d.showName ? 'يظهر اسمك لمن اخترتهم.' : 'لا يظهر اسمك: يرونها من «أحد أقاربك».'}</p>}
-          {d.reference && <p className="hint">رقم الفاتورة: <bdi dir="ltr">{d.reference}</bdi></p>}
+      </details>}
+      {show !== 'all' && shown.length === 0 && <p className="hint">{show === 'mine' ? 'لا فواتير لك.' : 'لا فواتير مفتوحة لأقاربك الآن.'}</p>}
+      {shown.map(d => (
+        // Owner, 2026-11-17: one compact card, like an app: what, how much is left, who, and one line of state.
+        <article key={d.id} className="case-card">
+          <div className="top"><span className="type-chip bill">فاتورة</span><b>{d.biller}</b><span className="money">{num(d.state === 'confirmed' ? d.amount : d.remaining ?? d.amount)} ر.س</span></div>
+          {(d.received ?? 0) > 0 && <span className="bar-p" role="img" aria-label={`وصل ${num(pct(d))}٪`}><i style={{ width: `${pct(d)}%` }} /></span>}
+          <small className="meta">{[d.mine ? (d.showName ? 'باسمك' : 'دون اسمك') : `${d.requester}${d.title ? ` (${d.title})` : ''}`, family(d), (d.received ?? 0) > 0 && d.state !== 'confirmed' ? `وصل ${num(d.received!)} من ${num(d.amount)}` : ''].filter(Boolean).join(' · ')}</small>
+          {d.note && <p className="note-line">{d.note}</p>}
+          <small className="state">{d.stateText}{d.reference ? <> · رقم الفاتورة <bdi dir="ltr">{d.reference}</bdi></> : null}</small>
           {(d.payments ?? []).length > 0 && <ul className="pay-list">{d.payments!.map(p => <li key={p.id}>{p.mine ? 'سددت' : `سدّد ${p.helper ?? 'فاعل خير من أقاربك'}`} {num(p.declared)} ريال · {ANSWER_TEXT[p.answer]}{p.answer === 'partial' && p.received != null ? ` (${num(p.received)} ريال)` : ''}</li>)}</ul>}
           <div className="row-btns">
             {!d.mine && d.state === 'open' && <button type="button" className="btn primary small" onClick={() => void act(() => directPledge(d.id), 'تكفّلت بها. سددها من تطبيق بنكك برقم الفاتورة، ثم أخبر صاحبها هنا.')}>سأسددها</button>}
@@ -260,27 +293,11 @@ export function DirectHelpSection() {
             </>)}
             {d.mine && (d.state === 'open' || d.state === 'pledged') && <button type="button" className="btn quiet small" onClick={() => void act(() => directStep(d.id, 'withdraw'), 'سُحبت.')}>اسحبها</button>}
           </div>
-        </div>
+          {/* D-124: talk about this bill without names unless chosen. */}
+          {!d.mine && (d.state === 'open' || d.helping) && <button type="button" className="link-btn" onClick={() => void openThread('direct', d.id).then(t => location.assign(`/messages/${t.id}`), () => setMsg('تعذّر فتح المحادثة.'))}>راسل صاحب الحاجة</button>}
+        </article>
       ))}
-      {open ? (
-        <form className="card flow" onSubmit={e => { e.preventDefault(); void act(() => directCreate(f), 'أُضيفت. يراها من اخترتهم.').then(done => { if (done) { setOpen(false); setF(EMPTY); } }); }} noValidate>
-          <label className="field"><span>جهة الفاتورة</span><input value={f.biller} onChange={e => setF({ ...f, biller: e.target.value })} placeholder="الكهرباء" /></label>
-          <label className="field"><span>رقم الفاتورة أو الحساب</span><input dir="ltr" value={f.reference} onChange={e => setF({ ...f, reference: e.target.value })} /></label>
-          <label className="field"><span>المبلغ (ريال)</span><input inputMode="decimal" value={f.amount} onChange={e => setF({ ...f, amount: e.target.value })} /></label>
-          <label className="field"><span>اشرح الحاجة باختصار (اختياري)</span><textarea className="textarea" rows={2} maxLength={300} value={f.note} onChange={e => setF({ ...f, note: e.target.value })} placeholder="مثل: فاتورة شهرين متأخرة" /></label>
-          {/* Owner's note 19: from his tree, not typed. */}
-          {home && <p className="hint">يظهر لأقاربك من شجرتك: أسرة من {num(home.household)}{home.orphans ? `، فيها ${num(home.orphans)} ${home.orphans === 1 ? 'يتيم' : 'أيتام'}` : ''}. إن لم يكن صحيحًا فصحّح أسرتك في الشجرة.</p>}
-          <label className="field"><span>من يراها؟</span>
-            <select className="select" value={f.audience} onChange={e => setF({ ...f, audience: e.target.value as 'close' | 'verified' })}>
-              <option value="close">أقاربي المقرّبون</option><option value="verified">أقاربي الموثّقون</option>
-            </select>
-          </label>
-          <label className="choice-item"><input type="checkbox" checked={f.showName} onChange={e => setF({ ...f, showName: e.target.checked })} /><span>أظهر اسمي لهم</span></label>
-          <p className="hint">{f.showName ? 'يظهر اسمك وصلتك بهم.' : 'لن يظهر اسمك: يرونها من «أحد أقاربك».'} لا يظهر رقم الفاتورة إلا لمن تكفّل بها.</p>
-          <button type="submit" className="btn primary">أضف الفاتورة</button>
-          <button type="button" className="btn quiet" onClick={() => setOpen(false)}>تراجع</button>
-        </form>
-      ) : <button type="button" className="btn quiet" onClick={() => setOpen(true)}>اطلب سداد فاتورة من أقاربك</button>}
+      {show === 'all' && (open ? renderForm() : <button type="button" className="btn quiet" onClick={() => setOpen(true)}>اطلب سداد فاتورة من أقاربك</button>)}
       {msg && <p className="note" role="status">{msg}</p>}
     </section>
   );

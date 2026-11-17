@@ -702,3 +702,43 @@ button.nav-item { border: 0; font: inherit; font-size: 12px; font-weight: 600; c
 .need > a.t { text-decoration: none; color: var(--ink); }
 .app .tree .toptabs ~ .appbar { top: 99px; }
 .need.plain::before { background: none; }
+/* D-124: «رسائلي» and a conversation. */
+.chip-mini { font-size: 11px; font-weight: 700; border-radius: var(--radius-pill); padding: 1px 8px; background: var(--sand); color: var(--ink); white-space: nowrap; }
+.dot-new { display: inline-block; width: 8px; height: 8px; border-radius: var(--radius-pill); background: var(--primary); margin-inline-start: 6px; vertical-align: middle; }
+.as-note { margin: 0; font-size: 13px; background: var(--gold-soft); border-radius: var(--radius-md); padding: var(--space-2) var(--space-3); }
+.thread { display: flex; flex-direction: column; gap: 6px; }
+.msg { max-width: 82%; margin: 0; padding: 8px 12px; border-radius: var(--radius-lg); font-size: 15px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.msg small { display: block; font-size: 11px; color: var(--muted); }
+.msg.them { background: var(--surface); border: 1px solid var(--line); align-self: flex-start; }
+.msg.me { background: var(--primary-soft); align-self: flex-end; }
+.composer { display: flex; gap: var(--space-2); position: sticky; bottom: calc(72px + env(safe-area-inset-bottom, 0px)); background: var(--paper); padding-block: var(--space-2); }
+.composer input { flex: 1; min-width: 0; min-height: 44px; border: 1px solid var(--line); border-radius: var(--radius-pill); padding: 0 var(--space-4); background: var(--surface); color: var(--ink); font: inherit; font-size: 16px; }
+.composer .btn.small { width: auto; }
+.subtitle.small { font-size: 15px; }
+/* D-124: Ihsan cards, as in the approved prototype: what, how much is left, who, and one line of state. */
+.case-card { display: flex; flex-direction: column; gap: 6px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-lg); padding: var(--space-3); color: var(--ink); text-decoration: none; }
+.case-card .top { display: flex; align-items: center; gap: var(--space-2); }
+.case-card .top b { flex: 1; min-width: 0; font-size: 15px; }
+.case-card .money { font-variant-numeric: tabular-nums; font-weight: 700; white-space: nowrap; }
+.case-card .meta, .case-card .state { font-size: 12px; color: var(--muted); }
+.case-card .note-line { margin: 0; font-size: 14px; }
+.case-card .row-btns { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.case-card .row-btns .btn.small, .case-card > .btn.small { width: auto; flex: 0 0 auto; }
+.case-card .link-btn { align-self: flex-start; }
+.bar-p { display: block; height: 6px; border-radius: var(--radius-pill); background: var(--sand); overflow: hidden; }
+.bar-p i { display: block; height: 100%; background: var(--gold); }
+.type-chip { font-size: 11px; font-weight: 700; border-radius: var(--radius-pill); padding: 1px 8px; white-space: nowrap; }
+.type-chip.bill { background: var(--gold-soft); color: var(--gold-ink); }
+.type-chip.cash { background: var(--primary-soft); color: var(--primary); }
+.type-chip.need { background: var(--sand); color: var(--ink); }
+.type-chip.fund { background: var(--primary); color: var(--on-primary); }
+.types { display: grid; grid-template-columns: repeat(auto-fit, minmax(9.5em, 1fr)); gap: var(--space-2); }
+.types > * { text-align: start; border: 1px solid var(--line); background: var(--surface); border-radius: var(--radius-lg); padding: var(--space-3); cursor: pointer; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; font: inherit; color: var(--ink); text-decoration: none; }
+.types > *[aria-pressed="true"] { border-color: var(--primary); background: var(--primary-soft); }
+.types > .off { cursor: default; opacity: 0.7; }
+.types b { font-size: 14px; } .types small { font-size: 12px; color: var(--muted); }
+.acct-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
+.acct-row span { display: flex; flex-direction: column; min-width: 0; font-size: 14px; }
+.acct-row small { font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
+.acct-row .btn.small { width: auto; flex: none; }
+.top-line { display: flex; align-items: center; gap: var(--space-2); }

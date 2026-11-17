@@ -20,10 +20,13 @@ describe('Ihsan', () => {
   it('home: licence, accounts, the rule that no money passes through the app, the anonymised board', async () => {
     vi.stubGlobal('fetch', vi.fn(() => reply(home)));
     render(<Root path="/ihsan" search="" />);
-    expect((await screen.findByText(/رقم الترخيص/)).textContent).toBe('رقم الترخيص: NCNP-TEST-1'); // optional (D-100), shown when given
+    expect((await screen.findByText(/رقم الترخيص/)).textContent).toMatch(/رقم الترخيص NCNP-TEST-1$/); // optional (D-100), shown when given
     expect(screen.getAllByText(/لا يمر أي مال عبر قُربى/).length).toBeGreaterThan(0);
     expect(screen.getByText(/ليس للصندوق حساب زكاة مستقل/)).toBeTruthy();
-    expect(screen.getByText('جُمع ١,٢٥٠ ريال من ٥,٠٠٠ ريال')).toBeTruthy();
+    expect(screen.getByText(/جُمع ١,٢٥٠ ريال من ٥,٠٠٠ ريال/)).toBeTruthy();
+    // D-124: «أساعد · أحتاج · رسائلي»
+    expect(screen.getByRole('tab', { name: /أساعد/ }).getAttribute('aria-selected')).toBe('true');
+    expect(screen.getByRole('tab', { name: /رسائلي/ })).toBeTruthy();
   });
 
   it('contribution: four name choices, the bank-statement notice, no zakat without its account', async () => {
