@@ -185,6 +185,7 @@ A rule table maps path signatures to titles in the viewer's perspective, with ge
 | `M,Z,S` | ابن خالتك |
 | `W,F` | والد زوجتك |
 | `mM,S` | أخوك من الرضاعة |
+| `F,F,S,S,S` | حفيد عمك (D-123: far relatives through the nearest known one) |
 
 ### 3.4 Mahram definition (approved by the owner, D-060)
 
@@ -262,3 +263,12 @@ Research claims cannot grant kinship, membership, mahram status or visibility.
 | `game_congrats` | From, to, week | Primary key keeps it to once a week per pair |
 
 Indices (game, ability, overall), champions, branches and age bands are computed on request from `game_round` (`services/api/src/games/scoring.ts`); nothing is stored about relatives' standing.
+
+## 9. Help identity and timeline reactions (migrations 029–030, 2026-11-17)
+
+| Table / column | Holds | Rule |
+|---|---|---|
+| `direct_help_payment.show_name` | Whether the helper lets the person in need see his name | Default false: «فاعل خير من أقاربك»; never shown to others |
+| `timeline_reaction` | (share id, account id) | One «أعجبني» per member per card; only members who may see the card |
+| `timeline_comment` | Share id, author account, body, time | Visible with the card; the author deletes his own |
+
