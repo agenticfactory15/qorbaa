@@ -10,6 +10,7 @@ export interface BaderAction { key: string; href: string; label: string; hint: s
 export const BADER_ACTIONS: BaderAction[] = [
   { key: 'news', href: '/publish', label: 'انشر خبرًا أو مناسبة', hint: 'لأقاربك، وتختار من يراه', icon: 'plus' },
   { key: 'memory', href: '#memory', label: 'اكتب ذكرى عن قريب رحمه الله', hint: 'في صفحة وفائه', icon: 'heart' },
+  { key: 'gathering', href: '/gatherings/new', label: 'اقترح لقاءً', hint: 'فكرة واستفتاء لأقاربك، ثم موعد ومكان', icon: 'people' },
   { key: 'invite', href: '/invite', label: 'ادعُ قريبًا', hint: 'برابطه الخاص عبر واتساب', icon: 'user' },
   { key: 'help', href: '/ihsan', label: 'اطلب مساعدة', hint: 'سداد فاتورة من أقاربك، أو من صندوق العائلة', icon: 'heart' },
 ];
