@@ -4,8 +4,8 @@ import webpush from 'web-push';
 import { PG } from '../db/db';
 
 // Web Push (FR-036, D-055) with preferences by category (FR-100). Push only says «لديك إشعار جديد» and opens the inbox:
-// no names, no text (D-055, D-041: push services are outside the Kingdom). Quiet hours 22:00–07:00 in the member's time
-// zone (server default; the settings screen is deferred, D-025). At most one push per member per 10 minutes.
+// no names, no text (D-055, D-041: push services are outside the Kingdom). Sent at any hour: the quiet hours 22:00–07:00
+// were removed (D-130). The member's category preferences and at most one push per 10 minutes stay as they were.
 
 export const PUSH_SENDER = Symbol('PUSH_SENDER');
 export interface PushSender { readonly enabled: boolean; readonly publicKey: string | null; send(sub: { endpoint: string; p256dh: string; auth: string }, payload: string): Promise<'ok' | 'gone' | 'error'> }
@@ -44,13 +44,7 @@ export function pushHostAllowed(endpoint: string, extra = process.env.PUSH_EXTRA
   try { const u = new URL(endpoint); if (u.protocol !== 'https:' || u.port) return false; host = u.hostname; } catch { return false; }
   return PUSH_HOSTS.some(r => r.test(host)) || extra.split(',').map(x => x.trim()).filter(Boolean).includes(host);
 }
-export const QUIET_FROM = 22, QUIET_TO = 7, MIN_GAP_MINUTES = 10;
-
-/** Hour in an IANA time zone. */
-export function localHour(tz: string, at = new Date()): number {
-  try { return Number(new Intl.DateTimeFormat('en-GB', { hour: '2-digit', hour12: false, timeZone: tz }).format(at)) % 24; } catch { return Number(new Intl.DateTimeFormat('en-GB', { hour: '2-digit', hour12: false, timeZone: 'Asia/Riyadh' }).format(at)) % 24; }
-}
-export const inQuietHours = (tz: string, at = new Date()) => { const h = localHour(tz, at); return h >= QUIET_FROM || h < QUIET_TO; };
+export const MIN_GAP_MINUTES = 10;
 
 @Injectable()
 export class PushService implements OnModuleInit, OnModuleDestroy {
@@ -93,20 +87,20 @@ export class PushService implements OnModuleInit, OnModuleDestroy {
   }
 
   /** One pass of the worker. Returns what it did, for tests and logs. */
-  async drain(now = new Date()): Promise<{ sent: number; skipped: number; held: number }> {
+  async drain(now = new Date()): Promise<{ sent: number; skipped: number }> {
     // Safe with several API instances: one worker at a time holds an advisory lock on its own connection, so no push is
     // sent twice. The lock is taken and released on the same connection (a pooled lock could leak).
     const c = await this.pool.connect();
     try {
-      if (!(await c.query<{ ok: boolean }>(`select pg_try_advisory_lock(72647) as ok`)).rows[0]!.ok) return { sent: 0, skipped: 0, held: 0 };
+      if (!(await c.query<{ ok: boolean }>(`select pg_try_advisory_lock(72647) as ok`)).rows[0]!.ok) return { sent: 0, skipped: 0 };
       try { return await this.drainLocked(now); } finally { await c.query('select pg_advisory_unlock(72647)'); }
     } finally { c.release(); }
   }
 
-  private async drainLocked(now: Date): Promise<{ sent: number; skipped: number; held: number }> {
-    const q = await this.pool.query<{ id: string; account_id: string; kind: string; tz: string }>(
-      `select o.id, o.account_id, o.kind, a.tz from push_outbox o join account a on a.id = o.account_id where o.state = 'queued' order by o.id limit 500`);
-    let sent = 0, skipped = 0, held = 0;
+  private async drainLocked(now: Date): Promise<{ sent: number; skipped: number }> {
+    const q = await this.pool.query<{ id: string; account_id: string; kind: string }>(
+      `select o.id, o.account_id, o.kind from push_outbox o where o.state = 'queued' order by o.id limit 500`);
+    let sent = 0, skipped = 0;
     const done = (id: string, state: string, reason: string) => this.pool.query(`update push_outbox set state = $2, reason = $3, done_at = now() where id = $1`, [id, state, reason]);
     for (const o of q.rows) {
       const cat = CATEGORY_OF[o.kind] ?? 'account';
@@ -114,7 +108,6 @@ export class PushService implements OnModuleInit, OnModuleDestroy {
       if (cat !== 'account' && !(await this.prefs(o.account_id))[cat]) { await done(o.id, 'skipped', 'pref_off'); skipped++; continue; }
       const devices = await this.pool.query<{ endpoint: string; p256dh: string; auth: string }>('select endpoint, p256dh, auth from device where account_id = $1', [o.account_id]);
       if (!devices.rowCount) { await done(o.id, 'skipped', 'no_device'); skipped++; continue; }
-      if (inQuietHours(o.tz, now)) { held++; continue; } // stays queued until morning
       const recent = await this.pool.query(`select 1 from push_outbox where account_id = $1 and state = 'sent' and done_at > least(now(), $2::timestamptz) - make_interval(mins => $3)`, [o.account_id, now, MIN_GAP_MINUTES]);
       if (recent.rowCount) { await done(o.id, 'skipped', 'rate'); skipped++; continue; } // the inbox already has it; no nagging
       let ok = false;
@@ -126,6 +119,6 @@ export class PushService implements OnModuleInit, OnModuleDestroy {
       await done(o.id, ok ? 'sent' : 'failed', ok ? 'ok' : 'send_failed');
       if (ok) sent++;
     }
-    return { sent, skipped, held };
+    return { sent, skipped };
   }
 }

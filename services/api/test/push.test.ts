@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { inQuietHours, PAYLOAD, PUSH_SENDER, PushService, type PushSender } from '../src/push/push.service';
+import { PAYLOAD, PUSH_SENDER, PushService, type PushSender } from '../src/push/push.service';
 import { resetDb, startApp, testUrl, verified, type Ctx } from './helpers';
 
 // Web Push (FR-036, D-055) and preferences (FR-100). A capturing sender stands in for the push services; real delivery to
@@ -11,13 +11,6 @@ class Capture implements PushSender {
 const NOON_RIYADH = new Date('2026-11-13T09:00:00Z'); // 12:00 in Riyadh
 const NIGHT_RIYADH = new Date('2026-11-13T21:00:00Z'); // 00:00 in Riyadh
 
-describe('quiet hours', () => {
-  it('22:00–07:00 in the member’s time zone', () => {
-    expect(inQuietHours('Asia/Riyadh', NOON_RIYADH)).toBe(false);
-    expect(inQuietHours('Asia/Riyadh', NIGHT_RIYADH)).toBe(true);
-    expect(inQuietHours('America/New_York', NOON_RIYADH)).toBe(true); // 04:00 there
-  });
-});
 
 describe.skipIf(!testUrl)('push worker', () => {
   const ctx = {} as Ctx;
@@ -53,17 +46,18 @@ describe.skipIf(!testUrl)('push worker', () => {
     expect((await http().get('/api/inbox').set('cookie', cf)).body.items).toHaveLength(1);
   });
 
-  it('quiet hours hold the push until morning; no more than one push per ten minutes', async () => {
+  it('D-130: no quiet hours, a push goes out at midnight; still no more than one push per ten minutes', async () => {
     const cf = await verified(ctx, 'fahd');
     await sub(cf);
     const cn = await verified(ctx, 'noura');
     const post = (await http().post('/api/posts').set('cookie', cf).send({ kind: 'text', body: 'السلام عليكم' })).body;
     await http().post(`/api/posts/${post.id}/comments`).set('cookie', cn).send({ body: 'وعليكم السلام' });
-    expect(await push.drain(NIGHT_RIYADH)).toMatchObject({ sent: 0, held: 1 });
-    expect(await push.drain(NOON_RIYADH)).toMatchObject({ sent: 1 });
+    expect(await push.drain(NIGHT_RIYADH)).toMatchObject({ sent: 1 }); // 00:00 in Riyadh: sent, not held
+    expect(cap.sent).toHaveLength(1);
     const inv = (await http().post(`/api/persons/${P().salman}/invite`).set('cookie', cf)).body;
     await http().post(`/api/invites/${inv.link.split('/').pop()}/verify`).send({ fatherName: 'خالد' });
-    expect(await push.drain(new Date(NOON_RIYADH.getTime() + 60_000))).toMatchObject({ sent: 0, skipped: 1 }); // the inbox has it; no nagging
+    expect(await push.drain(new Date(NIGHT_RIYADH.getTime() + 60_000))).toMatchObject({ sent: 0, skipped: 1 }); // the inbox has it; no nagging
+    expect((await ctx.pool.query(`select count(*)::int as n from push_outbox where state = 'queued'`)).rows[0].n).toBe(0);
   });
 
   it('expired subscriptions are removed; without a provider nothing is sent and the config says so', async () => {

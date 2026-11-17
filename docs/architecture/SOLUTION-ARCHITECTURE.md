@@ -217,7 +217,7 @@ The old app is a **data source only**: no users, sessions or notifications are m
 ### 5.11 Notifications (D-055)
 - **Inbox first:** every notification is an `inbox_item` (dedupe key, read state). Opening one re-checks permissions.
 - **Web Push:** subscriptions per device; the payload is a generic text («لديك تنبيه جديد في قُربى») plus an opaque id; the app fetches details after opening. On iPhone, push works only after the PWA is added to the home screen (iOS 16.4+); the app explains this in context, never as a blocker.
-- **Scheduling:** pushes run in workers in the user's IANA time zone, outside default quiet hours, with per-user caps, per-category preferences (FR-100) and no duplicates. Reminders and digests are deferred (D-076).
+- **Scheduling:** pushes run in workers in the user's IANA time zone, at any hour (no quiet hours, D-130), with per-user caps, per-category preferences (FR-100) and no duplicates. Reminders and digests are deferred (D-076).
 
 ### 5.12 Tree rendering (D-054, D-068)
 - **Phones:** the one-person focus view (D-068) needs only the focus person's neighbourhood from the API (grandfather, father's siblings, siblings, children, mother, spouses, path to the viewer); no layout engine or drawing.
