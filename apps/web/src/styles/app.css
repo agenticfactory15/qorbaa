@@ -308,6 +308,8 @@ details.card summary { cursor: pointer; font-weight: 700; min-height: var(--targ
 .post-actions .act { gap: var(--space-1); color: var(--muted); padding: 0 var(--space-2); }
 .post-actions .act.on { color: var(--danger); background: none; }
 .post-actions .act span { font-size: 13px; font-weight: 600; }
+.post-actions .act .act-l { font-size: 13px; font-weight: 600; }
+.post-time { margin-inline-start: auto; font-size: 13px; color: var(--muted); white-space: nowrap; }
 .qr { width: 168px; margin: var(--space-3) auto 0; padding: var(--space-2); background: var(--surface); border-radius: var(--radius-md); }
 .qr svg { display: block; width: 100%; height: auto; }
 .link-pairs { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-2); }

@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Root } from '../Root';
+import { ago } from '../feed/Feed';
 
 // Home = news feed (FR-030–035, FR-097). The server filters what is shown; the client never decides visibility.
 const reply = (body: unknown, status = 200) => Promise.resolve(new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } }));
@@ -70,5 +71,22 @@ describe('post page and comments', () => {
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'جعله الله من مواليد السعادة' })); });
     const sent = fetch.mock.calls.find(c => (c[1] as RequestInit | undefined)?.method === 'POST')! as unknown[];
     expect(JSON.parse(String((sent[1] as RequestInit).body))).toEqual({ body: 'جعله الله من مواليد السعادة' });
+  });
+
+  it('#68-15 and #68-10: the post says when it was shared, and a failed like says so instead of doing nothing', async () => {
+    const now = Date.parse('2026-11-17T12:00:00Z');
+    expect(ago('2026-11-17T11:59:40Z', now)).toBe('الآن');
+    expect(ago('2026-11-17T11:55:00Z', now)).toBe('قبل ٥ دقائق');
+    expect(ago('2026-11-17T09:00:00Z', now)).toBe('قبل ٣ ساعات');
+    expect(ago('2026-11-16T10:00:00Z', now)).toBe('أمس');
+    expect(ago('2026-11-14T10:00:00Z', now)).toBe('قبل ٣ أيام');
+    const fetch = vi.fn((url: string) => url.includes('/api/feed') ? reply([post()]) : url.endsWith('/like') ? reply({ error: 'x' }, 500) : reply({ items: [], unread: 0 }));
+    vi.stubGlobal('fetch', fetch);
+    render(<Root path="/" search="" />);
+    const card = (await screen.findByText('عشاء العائلة')).closest('article')!;
+    expect(card.querySelector('time')!.getAttribute('dateTime')).toBe('2026-11-12T10:00:00Z');
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'أعجبني · ٢' })); });
+    expect((await screen.findByRole('alert')).textContent).toMatch(/تعذّر تسجيل الإعجاب/);
+    expect(screen.getByRole('button', { name: 'أعجبني · ٢' }).getAttribute('aria-pressed')).toBe('false');
   });
 });

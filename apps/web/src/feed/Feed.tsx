@@ -20,14 +20,38 @@ import { knownMember } from '../frame/AppFrame';
 const codeOf = (e: unknown) => (e instanceof ApiError ? e.code : 'unknown');
 const num = (n: number) => toArabicDigits(n);
 const waLink = (text: string) => `https://wa.me/?text=${encodeURIComponent(text)}`;
+/** #68-16: the text shared to WhatsApp is the same everywhere, and carries the post's link; relatives open it after signing in. */
+export const shareMessage = (p: Parameters<typeof shareText>[0] & { id: string }) => `${shareText(p)}\n${typeof location !== 'undefined' ? location.origin : ''}/post/${p.id}`;
+
+/** #68-15: when a post was shared, in words («قبل ٣ ساعات») with the full date and time on hover and for screen readers. */
+export function ago(iso: string, now = Date.now()): string {
+  const t = Date.parse(iso); if (!Number.isFinite(t)) return '';
+  const m = Math.max(0, Math.round((now - t) / 60000));
+  if (m < 1) return 'الآن';
+  if (m < 60) return m === 1 ? 'قبل دقيقة' : m === 2 ? 'قبل دقيقتين' : `قبل ${num(m)} ${m <= 10 ? 'دقائق' : 'دقيقة'}`;
+  const h = Math.round(m / 60);
+  if (h < 24) return h === 1 ? 'قبل ساعة' : h === 2 ? 'قبل ساعتين' : `قبل ${num(h)} ${h <= 10 ? 'ساعات' : 'ساعة'}`;
+  const d = Math.round(h / 24);
+  if (d === 1) return 'أمس';
+  if (d < 7) return d === 2 ? 'قبل يومين' : `قبل ${num(d)} أيام`;
+  return new Date(t).toLocaleDateString('ar-SA-u-ca-islamic-umalqura-nu-arab', { day: 'numeric', month: 'long', year: 'numeric' });
+}
+const fullDate = (iso: string) => { const t = Date.parse(iso); return Number.isFinite(t) ? new Date(t).toLocaleString('ar-SA-u-ca-islamic-umalqura-nu-arab', { dateStyle: 'full', timeStyle: 'short' }) : ''; };
 const AUDIENCE_LABEL: Record<Audience, string> = { verified: 'جميع أقاربي الموثَّقين', close: 'أقاربي المقرّبون', mahrams_women: 'المحارم والنساء فقط' };
 
 function PostCard({ p, onChange, onRemoved, full = false }: { p: Post; onChange: (p: Post) => void; onRemoved: () => void; full?: boolean }) {
   const [confirmDel, setConfirmDel] = useState(false);
   // D-118 and owner's note 13: «حذف» lives in the post's «⋯» menu, with a confirmation, not on its own line.
   const [menu, setMenu] = useState(false);
+  // #68-10: an action that fails says so, and a second tap waits for the first.
+  const [busy, setBusy] = useState(false);
+  const [fail, setFail] = useState<string | null>(null);
+  const act = (run: () => Promise<unknown>, then: () => void, what: string) => {
+    if (busy) return; setBusy(true); setFail(null);
+    run().then(then, () => setFail(`تعذّر ${what}. تحقق من الاتصال وحاول مرة أخرى.`)).finally(() => setBusy(false));
+  };
   // The shared message carries the link to the post, so relatives open it in Qurba (owner's review).
-  const share = `${shareText(p)}\n${typeof location !== 'undefined' ? location.origin : ''}/post/${p.id}`;
+  const share = shareMessage(p);
   return (
     <article className="card post" aria-labelledby={`p-${p.id}`}>
       <header className="post-head">
@@ -35,13 +59,14 @@ function PostCard({ p, onChange, onRemoved, full = false }: { p: Post; onChange:
         {p.author.title && <span className="rel-chip">{p.author.title}</span>}
         {p.kind === 'news' && p.subtype && <span className="kind-chip">{SUBTYPE_LABEL[p.subtype]}</span>}
         {p.kind === 'occasion' && <span className="kind-chip">مناسبة</span>}
+        {p.createdAt && <time className="post-time" dateTime={p.createdAt} title={fullDate(p.createdAt)} aria-label={`نُشر ${fullDate(p.createdAt)}`}>{ago(p.createdAt)}</time>}
         {(p.mine || p.state === 'published') && (
           <span className="post-menu">
             <button type="button" className="icon-btn small" aria-label="خيارات الخبر" aria-haspopup="menu" aria-expanded={menu} onClick={() => { setMenu(!menu); setConfirmDel(false); }}>⋯</button>
             {menu && (
               <span className="menu-pop" role="menu">
                 {p.mine && !confirmDel && <button type="button" role="menuitem" className="danger" onClick={() => setConfirmDel(true)}>حذف الخبر</button>}
-                {p.mine && confirmDel && <><span className="hint">يُحذف لدى الجميع.</span><button type="button" role="menuitem" className="danger" onClick={() => removePost(p.id).then(onRemoved, () => undefined)}>نعم، احذفه</button><button type="button" role="menuitem" onClick={() => { setConfirmDel(false); setMenu(false); }}>تراجع</button></>}
+                {p.mine && confirmDel && <><span className="hint">يُحذف لدى الجميع.</span><button type="button" role="menuitem" className="danger" disabled={busy} onClick={() => act(() => removePost(p.id), onRemoved, 'حذف الخبر')}>نعم، احذفه</button><button type="button" role="menuitem" onClick={() => { setConfirmDel(false); setMenu(false); }}>تراجع</button></>}
                 {!p.mine && p.state === 'published' && <ReportButton type="post" id={p.id} />}
               </span>
             )}
@@ -55,15 +80,16 @@ function PostCard({ p, onChange, onRemoved, full = false }: { p: Post; onChange:
       {p.place && <p className="post-meta">المكان: {p.place}</p>}
       {p.state === 'published' && (
         <div className="post-actions">
-          {/* Icons with counts, like other social apps (owner's review); the names stay for screen readers. */}
-          <button type="button" className={p.liked ? 'act on' : 'act'} aria-pressed={p.liked} aria-label={`${p.liked ? 'أعجبك' : 'أعجبني'}${p.likes ? ` · ${num(p.likes)}` : ''}`} onClick={() => setLike(p.id, !p.liked).then(() => onChange({ ...p, liked: !p.liked, likes: p.likes + (p.liked ? -1 : 1) }), () => undefined)}>
-            <Icon name="like" filled={p.liked} />{p.likes > 0 && <span>{num(p.likes)}</span>}
+          {/* #68-28: each icon carries a short word under it, so the action is clear without hovering (older relatives). */}
+          <button type="button" className={p.liked ? 'act on' : 'act'} aria-pressed={p.liked} aria-busy={busy} aria-label={`${p.liked ? 'أعجبك' : 'أعجبني'}${p.likes ? ` · ${num(p.likes)}` : ''}`} onClick={() => act(() => setLike(p.id, !p.liked), () => onChange({ ...p, liked: !p.liked, likes: p.likes + (p.liked ? -1 : 1) }), 'تسجيل الإعجاب')}>
+            <Icon name="like" filled={p.liked} /><span className="act-l" aria-hidden="true">{p.likes > 0 ? num(p.likes) : 'أعجبني'}</span>
           </button>
-          {!full && <a className="act" href={`/post/${p.id}`} aria-label={`تعليق${p.comments ? ` · ${num(p.comments)}` : ''}`}><Icon name="comment" />{p.comments > 0 && <span>{num(p.comments)}</span>}</a>}
-          <button type="button" className={p.saved ? 'act on' : 'act'} aria-pressed={p.saved} aria-label={p.saved ? 'محفوظ' : 'احفظ'} onClick={() => setSave(p.id, !p.saved).then(() => onChange({ ...p, saved: !p.saved }), () => undefined)}><Icon name="save" filled={p.saved} /></button>
-          {p.mine && <a className="act" href={waLink(share)} target="_blank" rel="noopener" aria-label="شارك في واتساب"><Icon name="share" /></a>}
+          {!full && <a className="act" href={`/post/${p.id}`} aria-label={`تعليق${p.comments ? ` · ${num(p.comments)}` : ''}`}><Icon name="comment" /><span className="act-l" aria-hidden="true">{p.comments > 0 ? num(p.comments) : 'علّق'}</span></a>}
+          <button type="button" className={p.saved ? 'act on' : 'act'} aria-pressed={p.saved} aria-busy={busy} aria-label={p.saved ? 'محفوظ' : 'احفظ'} onClick={() => act(() => setSave(p.id, !p.saved), () => onChange({ ...p, saved: !p.saved }), 'الحفظ')}><Icon name="save" filled={p.saved} /><span className="act-l" aria-hidden="true">{p.saved ? 'محفوظ' : 'احفظ'}</span></button>
+          {p.mine && <a className="act" href={waLink(share)} target="_blank" rel="noopener" aria-label="شارك في واتساب"><Icon name="share" /><span className="act-l" aria-hidden="true">شارك</span></a>}
         </div>
       )}
+      {fail && <p className="alert" role="alert">{fail}</p>}
     </article>
   );
 }
@@ -219,8 +245,8 @@ export function Publish() {
         {done.state === 'published' && (
           <>
             <p className="hint">يمكنك مشاركته في مجموعة العائلة على واتساب. هذا ما سيظهر بالضبط:</p>
-            <pre className="wa-preview">{shareText(done)}</pre>
-            <a className="btn primary" href={waLink(shareText(done))} target="_blank" rel="noopener">شارك عبر واتساب</a>
+            <pre className="wa-preview">{shareMessage(done)}</pre>
+            <a className="btn primary" href={waLink(shareMessage(done))} target="_blank" rel="noopener">شارك عبر واتساب</a>
           </>
         )}
         <a className="btn quiet" href="/">الرئيسية</a>
