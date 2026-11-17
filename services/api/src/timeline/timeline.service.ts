@@ -15,7 +15,7 @@ export type ShareAudience = 'verified' | 'close';
 export type SourceKind = 'memory' | 'group_about' | 'family_event' | 'gathering';
 export interface ShareCard {
   id: string; sourceKind: SourceKind; href: string; title: string; body: string;
-  author: { name: string; title: string | null }; audience: ShareAudience; createdAt: string; mine: boolean;
+  author: { name: string; title: string | null }; audience: ShareAudience; createdAt: string; mine: boolean; likes: number; liked: boolean; comments: number;
 }
 const PAGE = 30;
 
@@ -68,7 +68,7 @@ export class TimelineService {
   }
 
   /** The cards this viewer may see, newest first, before a time (the same cursor as the feed). */
-  async cards(accountId: string, before: unknown): Promise<ShareCard[]> {
+  async cards(accountId: string, before: unknown, onlyId: string | null = null): Promise<ShareCard[]> {
     const p = await personOfAccount(this.pool, accountId);
     if (!p) throw new NotFoundException({ error: 'no_person' });
     const kin = (await this.kinship.engineFor(p.personId))!;
@@ -94,9 +94,9 @@ export class TimelineService {
          left join knowledge_page k on k.group_id = g.id left join revision rv on rv.id = k.current_revision_id
          left join family_event fe on s.source_kind = 'family_event' and fe.id = s.source_id left join kin_group eg on eg.id = fe.group_id
          left join gathering ga on s.source_kind = 'gathering' and ga.id = s.source_id
-        where s.withdrawn_at is null and s.component_id = $1 and s.shared_at < $2
+        where s.withdrawn_at is null and s.component_id = $1 and s.shared_at < $2 and ($4::uuid is null or s.id = $4)
           and not exists (select 1 from block b where (b.blocker_account_id = $3 and b.blocked_account_id = s.author_account_id) or (b.blocked_account_id = $3 and b.blocker_account_id = s.author_account_id))
-        order by s.shared_at desc limit 200`, [comp, cursor, accountId]);
+        order by s.shared_at desc limit 200`, [comp, cursor, accountId, onlyId]);
     const hidden = await hiddenFrom(this.pool, kin, p.personId, r.rows.map(x => x.m_person).filter((x): x is string => !!x)); // D-101
     const out: ShareCard[] = [];
     for (const x of r.rows) {
@@ -125,10 +125,58 @@ export class TimelineService {
       out.push({
         id: x.id, sourceKind: x.source_kind, href, title, body: body.length > 600 ? `${body.slice(0, 600)}…` : body,
         author: { name: x.author_name, title: x.author_person === p.personId ? 'أنت' : kin.title(p.personId, x.author_person) },
-        audience: x.audience, createdAt: x.shared_at.toISOString(), mine,
+        audience: x.audience, createdAt: x.shared_at.toISOString(), mine, likes: 0, liked: false, comments: 0,
       });
     }
+    // Owner's note 16: «أعجبني» and comments on every card.
+    if (out.length) {
+      const st = new Map((await this.pool.query<{ id: string; likes: number; liked: boolean; comments: number }>(
+        `select s.id, (select count(*)::int from timeline_reaction r where r.share_id = s.id) as likes,
+                exists (select 1 from timeline_reaction r where r.share_id = s.id and r.account_id = $2) as liked,
+                (select count(*)::int from timeline_comment c where c.share_id = s.id and c.state = 'published') as comments
+           from timeline_share s where s.id = any($1::uuid[])`, [out.map(x => x.id), accountId])).rows.map(r => [r.id, r]));
+      for (const c of out) { const x = st.get(c.id); if (x) { c.likes = x.likes; c.liked = x.liked; c.comments = x.comments; } }
+    }
     return out;
+  }
+
+  private async visibleCard(accountId: string, id: string): Promise<ShareCard> {
+    if (!/^[0-9a-f-]{36}$/i.test(id)) throw new NotFoundException({ error: 'not_found' });
+    const c = (await this.cards(accountId, undefined, id))[0];
+    if (!c) throw new NotFoundException({ error: 'not_found' });
+    return c;
+  }
+  async like(accountId: string, id: string, on: unknown) {
+    await this.visibleCard(accountId, id);
+    if (on === false) await this.pool.query('delete from timeline_reaction where share_id = $1 and account_id = $2', [id, accountId]);
+    else await this.pool.query('insert into timeline_reaction (share_id, account_id) values ($1, $2) on conflict do nothing', [id, accountId]);
+    return { on: on !== false };
+  }
+  async comments(accountId: string, id: string) {
+    const card = await this.visibleCard(accountId, id);
+    const p = (await personOfAccount(this.pool, accountId))!;
+    const kin = (await this.kinship.engineFor(p.personId))!;
+    const r = await this.pool.query<{ id: string; body: string; created_at: Date; author_account_id: string; person: string | null; given: string | null }>(
+      `select c.id, c.body, c.created_at, c.author_account_id, ap.id as person, pn.given from timeline_comment c
+         left join person ap on ap.account_id = c.author_account_id left join person_name pn on pn.person_id = ap.id
+        where c.share_id = $1 and c.state = 'published'
+          and not exists (select 1 from block b where (b.blocker_account_id = $2 and b.blocked_account_id = c.author_account_id) or (b.blocked_account_id = $2 and b.blocker_account_id = c.author_account_id))
+        order by c.created_at limit 200`, [card.id, accountId]);
+    return r.rows.map(x => ({ id: x.id, body: x.body, createdAt: x.created_at.toISOString(), mine: x.author_account_id === accountId,
+      author: { name: x.given ?? '', title: x.person === p.personId ? 'أنت' : x.person ? kin.title(p.personId, x.person) : null } }));
+  }
+  async comment(accountId: string, id: string, bodyIn: unknown) {
+    await this.visibleCard(accountId, id);
+    const body = typeof bodyIn === 'string' ? bodyIn.replace(/\s+/g, ' ').trim() : '';
+    if (!body || body.length > 500) throw new BadRequestException({ error: 'body_invalid' });
+    await this.pool.query('insert into timeline_comment (share_id, author_account_id, body) values ($1, $2, $3)', [id, accountId, body]);
+    return this.comments(accountId, id);
+  }
+  async removeComment(accountId: string, commentId: string) {
+    if (!/^[0-9a-f-]{36}$/i.test(commentId)) throw new NotFoundException({ error: 'not_found' });
+    const r = await this.pool.query(`update timeline_comment set state = 'removed' where id = $1 and author_account_id = $2 and state = 'published'`, [commentId, accountId]);
+    if (!r.rowCount) throw new NotFoundException({ error: 'not_found' });
+    return { removed: true };
   }
 
   /** Same rule as the family page (groupAccess): the viewer's family has people in this group or under it. */

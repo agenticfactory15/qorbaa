@@ -149,6 +149,31 @@ export class PagesService {
     return out.sort((a, b) => b.age - a.age);
   }
 
+  /**
+   * «صِل قريبًا» (owner's note 12, 2026-11-17): the nearest relatives to keep in touch with: parents, grandparents,
+   * brothers and sisters, and the father's and mother's brothers and sisters (أعمام، عمات، أخوال، خالات). Living only;
+   * women only where the viewer may see them (D-101). No contact is tracked.
+   */
+  async closeRelatives(accountId: string) {
+    const me = await this.me(accountId);
+    const k = me.kin, x = me.personId;
+    const parents = k.parents(x), grand = parents.flatMap(p => k.parents(p));
+    const sibs = [...new Set(parents.flatMap(p => k.children(p)))].filter(y => y !== x);
+    const aunts = [...new Set(grand.flatMap(g => k.children(g)))].filter(y => !parents.includes(y));
+    const groups: [string, string[]][] = [['parents', parents], ['grandparents', grand], ['siblings', sibs], ['uncles', aunts]];
+    const ids = [...new Set(groups.flatMap(([, v]) => v))];
+    if (!ids.length) return [];
+    const alive = new Map((await this.pool.query<{ id: string; given: string; joined: boolean }>(
+      `select p.id, pn.given, p.account_id is not null as joined from person p join person_name pn on pn.person_id = p.id where p.id = any($1::uuid[]) and p.life_status <> 'deceased'`, [ids])).rows.map(r => [r.id, r]));
+    const hidden = await hiddenFrom(this.pool, k, x, ids);
+    const seen = new Set<string>(); const out = [];
+    for (const [group, list] of groups) for (const id of list) {
+      const r = alive.get(id); if (!r || hidden.has(id) || seen.has(id)) continue; seen.add(id);
+      out.push({ personId: id, name: r.given, title: k.title(x, id), group, joined: r.joined });
+    }
+    return out;
+  }
+
   // ---- Lineage card (FR-024, D-030, D-075) ----
   async lineageCard(accountId: string, personId: string) {
     const me = await this.relative(accountId, personId);

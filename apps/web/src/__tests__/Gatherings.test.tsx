@@ -29,12 +29,16 @@ describe('gatherings', () => {
     expect(await screen.findByText('يصل إلى قريبان من أقاربك المنضمين.')).toBeTruthy();
     expect((screen.getByRole('combobox', { name: 'أحفاد الجد' }) as HTMLSelectElement).value).toBe(GF);
     expect(screen.queryByRole('radio', { name: 'النساء' })).toBeNull();
-    fireEvent.change(screen.getByRole('textbox', { name: 'العنوان' }), { target: { value: 'قهوة الخميس' } });
+    fireEvent.click(screen.getByRole('button', { name: /أرسل الفكرة/ }));
+    expect((await screen.findByRole('alert')).textContent).toBe('اكتب عنوانًا للقاء (٣ أحرف على الأقل).'); // #68-13
+    expect(document.activeElement).toBe(screen.getByRole('textbox', { name: /^العنوان/ }));
+    fireEvent.change(screen.getByRole('textbox', { name: /^العنوان/ }), { target: { value: 'قهوة الخميس' } });
     fireEvent.click(screen.getByRole('checkbox', { name: 'أخفِ اسمي عن المدعوين' }));
     fireEvent.click(screen.getByRole('button', { name: /أرسل الفكرة/ }));
     await waitFor(() => expect(assign).toHaveBeenCalledWith(`/gatherings/${G}`));
+    // #68-13: a short title is refused at the field, with the focus there.
     const sent = JSON.parse(String((fetch.mock.calls.find(c => c[0] === '/api/gatherings' && (c[1] as RequestInit).method === 'POST')![1] as RequestInit).body));
-    expect(sent).toMatchObject({ title: 'قهوة الخميس', hideOrganizer: true, target: { ancestorId: GF } });
+    expect(sent).toMatchObject({ title: 'قهوة الخميس', hideOrganizer: true, target: { ancestorId: GF, minors: false, ages: ['youth', 'middle', 'elders'] } });
     expect(sent.questions[0]).toEqual({ text: 'هل ترغب في المشاركة؟', multi: false, options: ['نعم', 'ربما', 'لا'] });
   });
 

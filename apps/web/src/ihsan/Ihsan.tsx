@@ -24,7 +24,7 @@ function Unavailable({ onEnabled = () => location.reload() }: { onEnabled?: () =
       <section className="flow">
         <h1 className="title">الإحسان وصندوق العائلة</h1>
         <p className="lead">هنا يتعاون أفراد العائلة في سداد الديون والفواتير ورعاية الأيتام، عبر صندوق العائلة: تُعرض الحاجات دون أسماء، ويحوّل المتبرّع من بنكه مباشرة إلى حساب الصندوق، ولا يمر أي مال عبر قُربى.</p>
-        <FundStatusSection onEnabled={onEnabled} />
+        <div id="fund"><FundStatusSection onEnabled={onEnabled} /></div>
         <DirectHelpSection />
       </section>
     </Shell>
@@ -46,7 +46,7 @@ export function IhsanHomePage() {
     <Shell>
       <section className="flow">
         <h1 className="title">الإحسان</h1>
-        <div className="card flow">
+        <div className="card flow" id="fund">
           <p className="subtitle">{h.fund.legalName}</p>
           {h.fund.licenceNo && <p className="hint">رقم الترخيص: <bdi dir="ltr">{h.fund.licenceNo}</bdi></p>}
           {h.fund.accounts.map(a => (

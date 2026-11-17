@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { toArabicDigits } from '@qurba/calendar';
 import { Icon } from './Icon';
 import { searchTree, type SearchHit } from '../tree/api';
 
@@ -9,14 +10,24 @@ import { searchTree, type SearchHit } from '../tree/api';
 export interface BaderAction { key: string; href: string; label: string; hint: string; icon: Parameters<typeof Icon>[0]['name'] }
 export const BADER_ACTIONS: BaderAction[] = [
   { key: 'news', href: '/publish', label: 'انشر خبرًا أو مناسبة', hint: 'لأقاربك، وتختار من يراه', icon: 'plus' },
-  { key: 'memory', href: '#memory', label: 'اكتب ذكرى عن قريب رحمه الله', hint: 'في صفحة وفائه', icon: 'heart' },
+  { key: 'memory', href: '#memory', label: 'اكتب ذكرى أو محاسن متوفى', hint: 'عن قريب رحمه الله، في صفحة وفائه', icon: 'heart' },
+  // Owner's notes 11 and 12 (2026-11-17): help someone in need (or the family fund when nobody asks), and keep in touch.
+  { key: 'help', href: '/ihsan#direct-h', label: 'ساعد محتاجًا', hint: 'من أقاربك من طلب عونًا', icon: 'heart' },
+  { key: 'sila', href: '/sila', label: 'صِل قريبًا', hint: 'مريض أو صاحب مناسبة، وكبار العائلة والأقربون', icon: 'people' },
   { key: 'gathering', href: '/gatherings/new', label: 'اقترح لقاءً', hint: 'فكرة واستفتاء لأقاربك، ثم موعد ومكان', icon: 'people' },
   { key: 'invite', href: '/invite', label: 'ادعُ قريبًا', hint: 'برابطه الخاص عبر واتساب', icon: 'user' },
-  { key: 'help', href: '/ihsan', label: 'اطلب مساعدة', hint: 'سداد فاتورة من أقاربك، أو من صندوق العائلة', icon: 'heart' },
 ];
 
 export function BaderSheet({ onClose, actions = BADER_ACTIONS }: { onClose: () => void; actions?: BaderAction[] }) {
   const [memory, setMemory] = useState(false);
+  // How many relatives' requests are open for him; none → the family fund instead.
+  const [open, setOpen] = useState<number | null>(null);
+  useEffect(() => {
+    if (!actions.some(a => a.key === 'help')) return;
+    fetch('/api/ihsan/direct', { credentials: 'same-origin' }).then(r => (r.ok ? r.json() : []), () => [])
+      .then((xs: { state: string; mine: boolean }[]) => setOpen(Array.isArray(xs) ? xs.filter(x => x.state === 'open' && !x.mine).length : 0), () => setOpen(0));
+  }, []);
+  const shown = actions.map(a => (a.key === 'help' && open === 0 ? { ...a, href: '/ihsan#fund', label: 'تبرّع لصندوق العائلة', hint: 'لا طلبات مفتوحة الآن، والحمد لله' } : a));
   const first = useRef<HTMLAnchorElement>(null);
   useEffect(() => { first.current?.focus(); }, []);
   // Rendered on the page body: the bottom bar would otherwise contain the scrim.
@@ -28,11 +39,12 @@ export function BaderSheet({ onClose, actions = BADER_ACTIONS }: { onClose: () =
         <div className="res flow">
           {memory ? <MemoryPick onBack={() => setMemory(false)} /> : (
             <ul className="bader-list">
-              {actions.map((a, i) => (
+              {shown.map((a, i) => (
                 <li key={a.key}>
                   <a ref={i === 0 ? first : undefined} href={a.href} onClick={e => { if (a.href === '#memory') { e.preventDefault(); setMemory(true); } }}>
                     <span className="bi" aria-hidden="true"><Icon name={a.icon} /></span>
                     <span className="bt"><b>{a.label}</b><small>{a.hint}</small></span>
+                    {a.key === 'help' && open ? <span className="bader-count">{toArabicDigits(open)}</span> : null}
                   </a>
                 </li>
               ))}

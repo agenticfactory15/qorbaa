@@ -115,6 +115,14 @@ describe.skipIf(!testUrl)('relatives pages', () => {
     expect((await http().get(`/api/groups/${g}`).set('cookie', String(stranger.headers['set-cookie']).split(';')[0]!)).status).toBe(404);
   });
 
+  it('owner\'s note 12: «صِل قريبًا» lists parents, grandparents, brothers and sisters, uncles and aunts, living only', async () => {
+    const cf = await verified(ctx, 'fahd');
+    const r = (await ctx.http().get('/api/relatives/close').set('cookie', cf)).body as { name: string; group: string; title: string }[];
+    expect(r.map(x => [x.group, x.name])).toEqual([['parents', 'عبدالله'], ['siblings', 'نورة']]); // his grandfather and uncle have died
+    await ctx.pool.query(`update person set life_status = 'alive' where id = any($1::uuid[])`, [[ctx.demo.persons.founder, ctx.demo.persons.saad]]);
+    expect(((await ctx.http().get('/api/relatives/close').set('cookie', cf)).body as { name: string; group: string }[]).map(x => [x.group, x.name])).toEqual([['parents', 'عبدالله'], ['grandparents', 'إبراهيم'], ['siblings', 'نورة'], ['uncles', 'سعد']]);
+  });
+
   it('owner’s review: the family moderator links the family to its tribe; the tribe page lists it', async () => {
     const c = await verified(ctx, 'fahd');
     const g = (await ctx.http().get('/api/groups/mine').set('cookie', c)).body.find((x: { kind: string }) => x.kind === 'family').id as string;
