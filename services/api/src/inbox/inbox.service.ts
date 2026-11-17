@@ -56,6 +56,12 @@ export class InboxService {
       case 'contribution_declared': return { text: 'أُعلن عن تحويل جديد للصندوق ينتظر المطابقة.', href: '/fund' };
       case 'referral_consent': return { text: 'أحالك أحد أقاربك إلى صندوق العائلة، وينتظر الطلب موافقتك.', href: '/ihsan/referrals' };
       case 'help_request_state': return { text: 'تغيّرت حالة طلبك في صندوق العائلة.', href: '/ihsan/request' };
+      // D-124: a new message, never with a name (the sender may not have chosen to show his).
+      case 'message': {
+        const t = (await this.pool.query<{ context: string }>('select context from message_thread where id = $1', [id])).rows[0];
+        if (!t) return null;
+        return { text: t.context === 'gathering' ? 'رسالة جديدة عن لقاء عائلي.' : 'رسالة جديدة عن طلب مساعدة.', href: `/messages/${id}` };
+      }
       case 'report': return { text: 'بلاغ جديد عن محتوى في عائلتك ينتظر نظرك.', href: '/moderation' };
       case 'game_challenge': case 'game_challenge_done': {
         const c = (await this.pool.query<{ from_person_id: string; to_person_id: string; game: string }>('select from_person_id, to_person_id, game from game_challenge where id = $1', [id])).rows[0];
