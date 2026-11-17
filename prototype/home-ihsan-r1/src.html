@@ -1,0 +1,530 @@
+<title>رئيسية قُربى والإحسان</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Reem+Kufi:wght@600;700&display=swap">
+<style>
+/*TOKENS*/
+</style>
+<style>
+/* Layout: one phone-width Qurba app (RTL) with a review panel beside it on wide screens, folded above it on phones.
+   Every colour, font, radius and spacing comes from the design-system tokens (packages/tokens). Denser than the
+   current app on purpose (owner's note 15): 14px body, 12px secondary, tighter cards, one accent per card.
+   Kinds of «يحتاجك» items take existing tokens: need = gold, confirm = primary, challenge = kin, gathering = primary-line,
+   visit (sick / congratulate) = pending. */
+:root { direction: rtl; --k-need: var(--gold); --k-confirm: var(--primary); --k-game: var(--kin); --k-meet: var(--primary-line); --k-visit: var(--pending); }
+html, body { height: 100%; }
+body { margin: 0; background: var(--paper); color: var(--ink); font-family: var(--font-sans); font-size: 14px; line-height: 1.55; -webkit-tap-highlight-color: transparent; }
+button, input, select, textarea { font: inherit; color: inherit; }
+:focus-visible { outline: 3px solid var(--primary); outline-offset: 2px; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* Shell: review panel + phone */
+.shell { display: flex; gap: var(--space-6); justify-content: center; align-items: flex-start; padding-block: var(--space-4); padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+.review { width: 320px; flex: none; position: sticky; top: var(--space-4); font-size: 13px; display: flex; flex-direction: column; gap: var(--space-3); }
+.review details { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-lg); }
+.review summary { cursor: pointer; padding: var(--space-3) var(--space-4); font-weight: 700; color: var(--gold-ink); }
+.review .body { padding: 0 var(--space-4) var(--space-4); display: flex; flex-direction: column; gap: var(--space-2); }
+.review h4 { margin: var(--space-2) 0 0; font-size: 12px; color: var(--muted); }
+.review p, .review li { margin: 0; color: var(--ink); }
+.review ul, .review ol { margin: 0; padding-inline-start: 18px; display: flex; flex-direction: column; gap: 4px; }
+.review .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.review .chips button { border: 1px solid var(--primary-line); background: var(--paper); color: var(--primary); border-radius: var(--radius-pill); padding: 4px 10px; font-size: 12px; cursor: pointer; min-height: 32px; }
+.review .chips button[aria-pressed="true"] { background: var(--primary); color: var(--on-primary); border-color: var(--primary); }
+.phone { width: 100%; max-width: 400px; height: 820px; background: var(--paper); border: 1px solid var(--line); border-radius: 28px; overflow: hidden; position: relative; box-shadow: var(--shadow-sheet); display: flex; flex-direction: column; }
+@media (max-width: 760px) {
+  .shell { flex-direction: column; align-items: stretch; padding-left: 0; padding-right: 0; padding-block: 0; gap: 0; }
+  .review { width: auto; position: static; padding: var(--space-2) max(16px, env(safe-area-inset-right, 0px)) var(--space-2) max(16px, env(safe-area-inset-left, 0px)); }
+  .phone { max-width: none; border-radius: 0; border: 0; box-shadow: none; height: calc(100dvh - 60px); }
+}
+
+/* App chrome */
+.bar { display: flex; align-items: center; gap: var(--space-2); padding: 6px var(--space-3); background: var(--surface); border-bottom: 1px solid var(--line); min-height: 52px; flex: none; }
+.bar h1 { margin: 0; font-size: 17px; font-weight: 700; flex: 1; min-width: 0; }
+.brand { display: flex; align-items: center; gap: 6px; flex: 1; }
+.wordmark { font-family: var(--font-display); font-weight: 700; font-size: 22px; line-height: 1; color: var(--primary); }
+.icon-btn { min-width: 44px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; border: 0; background: none; color: var(--primary); border-radius: var(--radius-md); cursor: pointer; position: relative; }
+.icon-btn svg { width: 22px; height: 22px; }
+.badge { position: absolute; top: 6px; inset-inline-end: 6px; background: var(--danger); color: var(--on-primary); font-size: 10px; font-weight: 700; border-radius: var(--radius-pill); min-width: 16px; height: 16px; display: grid; place-items: center; padding: 0 3px; }
+.ring { width: 32px; height: 32px; }
+.scroll { flex: 1; overflow-y: auto; overscroll-behavior: contain; }
+.page { padding: var(--space-3) var(--space-3) var(--space-6); display: flex; flex-direction: column; gap: var(--space-3); }
+.nav { display: flex; border-top: 1px solid var(--line); background: var(--surface); flex: none; }
+.nav button { flex: 1; min-height: 58px; border: 0; background: none; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font-size: 11px; color: var(--muted); cursor: pointer; }
+.nav button[aria-current="page"] { color: var(--primary); font-weight: 700; }
+.nav button.bader { color: var(--on-primary); }
+.nav button.bader span.b { width: 44px; height: 30px; border-radius: var(--radius-pill); background: var(--primary); display: grid; place-items: center; }
+.nav svg { width: 22px; height: 22px; }
+
+/* Building blocks: one card style, used by role */
+.h2 { margin: 0; font-size: 15px; font-weight: 700; display: flex; align-items: center; gap: var(--space-2); }
+.h2 small { font-weight: 500; color: var(--muted); font-size: 12px; }
+.sec-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-2); }
+.link { color: var(--primary); font-weight: 600; font-size: 13px; background: none; border: 0; cursor: pointer; padding: 6px 0; text-decoration: none; }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-lg); padding: var(--space-3); display: flex; flex-direction: column; gap: var(--space-2); }
+.muted { color: var(--muted); margin: 0; font-size: 12px; }
+.btn { min-height: 44px; border-radius: var(--radius-md); border: 1px solid transparent; font-weight: 700; font-size: 14px; padding: 0 var(--space-3); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 6px; text-decoration: none; white-space: nowrap; }
+.btn.primary { background: var(--primary); color: var(--on-primary); }
+.btn.quiet { background: var(--surface); color: var(--primary); border-color: var(--primary-line); }
+.btn.soft { background: var(--primary-soft); color: var(--primary); }
+.btn.sm { min-height: 36px; font-size: 13px; padding: 0 var(--space-3); }
+.btn.block { width: 100%; }
+.btn[disabled] { opacity: .5; cursor: default; }
+.row { display: flex; align-items: center; gap: var(--space-2); }
+.row > .grow { flex: 1; min-width: 0; }
+.chip { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; font-weight: 700; border-radius: var(--radius-pill); padding: 1px 8px; background: var(--sand); color: var(--ink); white-space: nowrap; }
+.avatar { width: 36px; height: 36px; border-radius: var(--radius-pill); background: var(--primary-soft); color: var(--primary); display: inline-flex; align-items: center; justify-content: center; font-weight: 700; flex: none; font-size: 14px; }
+.avatar.f { background: var(--gold-soft); color: var(--gold-ink); }
+.avatar.anon { background: var(--sand); color: var(--muted); }
+.toast { position: absolute; bottom: 72px; inset-inline: var(--space-3); background: var(--ink); color: var(--paper); border-radius: var(--radius-md); padding: var(--space-2) var(--space-3); font-size: 13px; z-index: 30; }
+
+/* HOME: greeting, «يحتاجك اليوم», «صِل رحمك», pulse, timeline */
+.greet { display: flex; align-items: flex-end; justify-content: space-between; gap: var(--space-2); }
+.greet h2 { margin: 0; font-family: var(--font-display); font-size: 22px; font-weight: 700; line-height: 1.2; color: var(--ink); }
+.greet .date { font-size: 12px; color: var(--muted); text-align: end; }
+.needs { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-lg); overflow: hidden; }
+.needs li + li { border-top: 1px solid var(--line); }
+.need { display: grid; grid-template-columns: 4px 1fr auto; align-items: center; gap: var(--space-3); padding: 10px var(--space-3) 10px 0; }
+.need::before { content: ""; align-self: stretch; border-radius: 0 var(--radius-sm) var(--radius-sm) 0; background: var(--kc); }
+.need .t { display: flex; flex-direction: column; min-width: 0; }
+.need .t b { font-size: 14px; font-weight: 600; }
+.need .t small { font-size: 12px; color: var(--muted); }
+.need .kind { font-size: 11px; font-weight: 700; color: var(--kc); }
+.need[data-k="need"] { --kc: var(--k-need); } .need[data-k="need"] .kind { color: var(--gold-ink); }
+.need[data-k="confirm"] { --kc: var(--k-confirm); }
+.need[data-k="game"] { --kc: var(--k-game); }
+.need[data-k="meet"] { --kc: var(--k-meet); } .need[data-k="meet"] .kind { color: var(--primary); }
+.need[data-k="visit"] { --kc: var(--k-visit); } .need[data-k="visit"] .kind { color: var(--muted); }
+.more-needs { padding: 8px var(--space-3); font-size: 12px; color: var(--muted); display: flex; justify-content: space-between; align-items: center; }
+.allclear { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-3); }
+.sila { display: flex; gap: var(--space-3); overflow-x: auto; padding-bottom: 2px; scrollbar-width: none; }
+.sila .p { flex: none; width: 76px; display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center; background: none; border: 0; cursor: pointer; padding: 0; }
+.sila .p .avatar { width: 52px; height: 52px; font-size: 18px; border: 2px solid var(--surface); box-shadow: 0 0 0 2px var(--primary-line); }
+.sila .p.sick .avatar { box-shadow: 0 0 0 2px var(--pending); }
+.sila .p small { font-size: 11px; color: var(--muted); line-height: 1.3; }
+.sila .p b { font-size: 12px; font-weight: 600; line-height: 1.3; }
+.pulse { display: grid; grid-template-columns: repeat(3, 1fr); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-lg); }
+.pulse > * { padding: 10px 6px; text-align: center; display: flex; flex-direction: column; gap: 0; background: none; border: 0; cursor: pointer; }
+.pulse > * + * { border-inline-start: 1px solid var(--line); }
+.pulse b { font-size: 18px; font-variant-numeric: tabular-nums; color: var(--primary); line-height: 1.2; }
+.pulse small { font-size: 11px; color: var(--muted); }
+.filters { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; }
+.filters button { flex: none; min-height: 32px; padding: 0 12px; border-radius: var(--radius-pill); border: 1px solid var(--line); background: var(--surface); font-size: 12px; cursor: pointer; }
+.filters button[aria-pressed="true"] { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+.post { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-lg); padding: var(--space-3); display: flex; flex-direction: column; gap: 6px; }
+.post + .post { margin-top: 0; }
+.post .head { display: flex; gap: var(--space-2); align-items: center; }
+.post .head .who { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.post .head .who b { font-size: 13px; }
+.post .head .who small { font-size: 11px; color: var(--muted); }
+.post p.body { margin: 0; font-size: 14px; }
+.post .tag { font-size: 11px; font-weight: 700; color: var(--gold-ink); }
+.post .acts { display: flex; gap: 2px; margin-inline-start: -8px; }
+.post .acts button { min-height: 36px; border: 0; background: none; color: var(--muted); font-size: 12px; display: inline-flex; align-items: center; gap: 4px; cursor: pointer; padding: 0 8px; border-radius: var(--radius-md); }
+.post .acts button[aria-pressed="true"] { color: var(--primary); font-weight: 700; }
+.post .acts svg { width: 18px; height: 18px; }
+.feed { display: flex; flex-direction: column; gap: var(--space-2); }
+
+/* IHSAN */
+.seg { display: grid; grid-template-columns: repeat(3, 1fr); background: var(--sand); border-radius: var(--radius-pill); padding: 3px; }
+.seg button { min-height: 38px; border: 0; border-radius: var(--radius-pill); background: none; font-weight: 600; font-size: 13px; color: var(--muted); cursor: pointer; }
+.seg button[aria-selected="true"] { background: var(--surface); color: var(--primary); box-shadow: 0 0 0 1px var(--line); }
+.hero-ihsan { background: var(--primary); color: var(--on-primary); border-radius: var(--radius-lg); padding: var(--space-3); display: grid; grid-template-columns: 1fr auto; gap: 4px var(--space-3); align-items: center; }
+.hero-ihsan b { font-size: 15px; }
+.hero-ihsan small { grid-column: 1; opacity: .85; font-size: 12px; }
+.hero-ihsan .n { grid-row: 1 / 3; grid-column: 2; font-family: var(--font-display); font-size: 30px; line-height: 1; text-align: center; }
+.hero-ihsan .n small { display: block; font-family: var(--font-sans); font-size: 11px; }
+.case { display: flex; flex-direction: column; gap: 6px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-lg); padding: var(--space-3); cursor: pointer; text-align: start; width: 100%; }
+.case .top { display: flex; align-items: center; gap: var(--space-2); }
+.case .top b { flex: 1; font-size: 14px; }
+.case .meta { font-size: 12px; color: var(--muted); }
+.bar-p { height: 6px; border-radius: var(--radius-pill); background: var(--sand); overflow: hidden; }
+.bar-p i { display: block; height: 100%; background: var(--gold); }
+.money { font-variant-numeric: tabular-nums; font-weight: 700; }
+.type-chip { font-size: 11px; font-weight: 700; border-radius: var(--radius-pill); padding: 1px 8px; }
+.type-chip.bill { background: var(--gold-soft); color: var(--gold-ink); }
+.type-chip.cash { background: var(--primary-soft); color: var(--primary); }
+.type-chip.need { background: var(--sand); color: var(--ink); }
+.type-chip.fund { background: var(--primary); color: var(--on-primary); }
+.fund-buckets { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--space-2); }
+.fund-buckets button { border: 1px solid var(--line); background: var(--paper); border-radius: var(--radius-md); padding: 8px 4px; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.fund-buckets button[aria-pressed="true"] { border-color: var(--primary); background: var(--primary-soft); }
+.fund-buckets b { font-size: 13px; }
+.fund-buckets small { font-size: 11px; color: var(--muted); }
+
+/* Forms (note 15): the label sits small above, the value is large in a clear box; the unit sits inside the box. */
+.form { display: flex; flex-direction: column; gap: var(--space-3); }
+.fld { display: flex; flex-direction: column; gap: 4px; }
+.fld > span { font-size: 12px; font-weight: 600; color: var(--muted); }
+.fld > span em { font-style: normal; font-weight: 500; }
+.box { display: flex; align-items: center; min-height: 48px; border: 1.5px solid var(--line); border-radius: var(--radius-md); background: var(--surface); padding: 0 var(--space-3); gap: var(--space-2); }
+.box:focus-within { border-color: var(--primary); }
+.box input, .box select, .box textarea { flex: 1; min-width: 0; border: 0; background: none; outline: none; font-size: 17px; font-weight: 600; padding: 10px 0; }
+.box textarea { font-size: 14px; font-weight: 500; resize: vertical; }
+.box .unit { font-size: 13px; color: var(--muted); font-weight: 600; }
+.fld .hint { font-size: 12px; color: var(--muted); margin: 0; }
+.readout { display: grid; grid-template-columns: auto 1fr; gap: 6px var(--space-3); background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius-md); padding: var(--space-3); margin: 0; }
+.readout dt { font-size: 12px; color: var(--muted); }
+.readout dd { margin: 0; font-weight: 700; font-variant-numeric: tabular-nums; }
+.quick { display: flex; gap: 6px; flex-wrap: wrap; }
+.quick button { min-height: 32px; border: 1px solid var(--primary-line); background: var(--surface); color: var(--primary); border-radius: var(--radius-pill); padding: 0 12px; font-size: 12px; font-weight: 600; cursor: pointer; }
+.quick button[aria-pressed="true"] { background: var(--primary); color: var(--on-primary); }
+.who-choice { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); }
+.who-choice label { border: 1.5px solid var(--line); border-radius: var(--radius-md); padding: 10px; display: flex; flex-direction: column; gap: 2px; cursor: pointer; }
+.who-choice label:has(input:checked) { border-color: var(--primary); background: var(--primary-soft); }
+.who-choice input { position: absolute; opacity: 0; }
+.who-choice b { font-size: 13px; }
+.who-choice small { font-size: 11px; color: var(--muted); }
+.types { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); }
+.types button { text-align: start; border: 1px solid var(--line); background: var(--surface); border-radius: var(--radius-lg); padding: var(--space-3); cursor: pointer; display: flex; flex-direction: column; gap: 4px; min-height: 96px; }
+.types button b { font-size: 14px; }
+.types button small { font-size: 12px; color: var(--muted); }
+.preview { border: 1px dashed var(--primary-line); border-radius: var(--radius-lg); padding: var(--space-3); display: flex; flex-direction: column; gap: 6px; }
+.preview > small { font-size: 11px; color: var(--muted); font-weight: 700; }
+
+/* Messages */
+.thread { display: flex; flex-direction: column; gap: 6px; }
+.msg { max-width: 82%; padding: 8px 12px; border-radius: var(--radius-lg); font-size: 14px; }
+.msg.them { background: var(--surface); border: 1px solid var(--line); align-self: flex-start; border-start-start-radius: 4px; }
+.msg.me { background: var(--primary-soft); align-self: flex-end; border-start-end-radius: 4px; }
+.msg small { display: block; font-size: 11px; color: var(--muted); }
+.as { font-size: 12px; background: var(--gold-soft); color: var(--ink); border-radius: var(--radius-md); padding: 8px 10px; display: flex; align-items: center; gap: var(--space-2); }
+.as b { color: var(--gold-ink); }
+.composer { display: flex; gap: var(--space-2); padding: var(--space-2) var(--space-3); border-top: 1px solid var(--line); background: var(--surface); flex: none; }
+.composer input { flex: 1; min-width: 0; min-height: 44px; border: 1px solid var(--line); border-radius: var(--radius-pill); padding: 0 14px; background: var(--paper); }
+
+/* Bader sheet */
+.scrim { position: absolute; inset: 0; background: color-mix(in srgb, var(--ink) 40%, transparent); z-index: 20; }
+.sheet { position: absolute; inset: auto 0 0; background: var(--surface); border-radius: var(--radius-xl) var(--radius-xl) 0 0; padding: var(--space-3) var(--space-3) var(--space-4); z-index: 21; display: flex; flex-direction: column; gap: 2px; max-height: 86%; overflow-y: auto; }
+.sheet h2 { margin: 0 0 var(--space-2); font-size: 16px; }
+.act { display: grid; grid-template-columns: 40px 1fr auto; align-items: center; gap: var(--space-3); padding: 8px 4px; border: 0; background: none; text-align: start; cursor: pointer; border-radius: var(--radius-md); width: 100%; }
+.act:hover { background: var(--paper); }
+.act .ic { width: 40px; height: 40px; border-radius: var(--radius-md); background: var(--primary-soft); color: var(--primary); display: grid; place-items: center; }
+.act .ic svg { width: 22px; height: 22px; }
+.act b { font-size: 14px; display: block; }
+.act small { font-size: 12px; color: var(--muted); }
+.act .count { font-size: 11px; font-weight: 700; background: var(--gold-soft); color: var(--gold-ink); border-radius: var(--radius-pill); padding: 1px 8px; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+</style>
+
+<div class="shell">
+  <aside class="review" aria-label="للمراجعة">
+    <details open>
+      <summary>ما الذي تراجعه هنا</summary>
+      <div class="body">
+        <p>نموذج قابل للتجربة لثلاثة أشياء قبل برمجتها: <b>الرئيسية الجديدة</b> (ملاحظة ١٤)، و<b>الإحسان الموسّع</b> (١٩، ٢١، ٢٢، ٢٤، ٢٦)، و<b>«بادر»</b> (١١، ١٢). البيانات كلها مصطنعة.</p>
+        <h4>اذهب مباشرة إلى</h4>
+        <div class="chips" id="jump"></div>
+        <h4>الحالة</h4>
+        <div class="chips" id="states"></div>
+      </div>
+    </details>
+    <details>
+      <summary>فكرة الرئيسية</summary>
+      <div class="body">
+        <ul>
+          <li><b>«يحتاجك اليوم»</b> قائمة مرتبة بالأهم، لا تزيد على أربعة: حاجة قريب، تأكيد نسب، تحدٍّ، لقاء ينتظر رأيك، قريب مريض أو مناسبة. كل سطر بفعل واحد. إن لم يكن شيء: «لا شيء ينتظرك».</li>
+          <li><b>«صِل رحمك»</b>: كبار العائلة والأقرب إليك (والداك، أعمامك، أخوالك)، ومن نُشر أنه مريض أو له مناسبة أولًا. اتصال أو واتساب أو صفحته. لا نرصد المكالمات (D-118).</li>
+          <li><b>نبض العائلة</b>: ثلاثة أرقام تفتح ما وراءها.</li>
+          <li><b>الأخبار</b> بعد ذلك، أكثف، و«أعجبني» وتعليق على كل شيء حتى الذكرى وتاريخ العائلة (ملاحظة ١٦).</li>
+        </ul>
+      </div>
+    </details>
+    <details>
+      <summary>فكرة الإحسان</summary>
+      <div class="body">
+        <ul>
+          <li>ثلاث صفحات: <b>أساعد</b> · <b>أحتاج</b> · <b>رسائلي</b>.</li>
+          <li>أربعة أنواع طلبات: <b>سداد فاتورة</b> (يسددها المحسن بنفسه برقم الفاتورة)، <b>مساعدة مالية</b> (تحويل إلى حساب صندوق العائلة برقم المساعدة، فيُخطَر الأمين وصاحب الحاجة، D-100)، <b>حاجة عامة</b> (وظيفة، قرض حسن، توصيل… بلا مال في قُربى)، و<b>التبرع للصندوق</b> بالأبواب التي يضيفها الأمين (صدقة، زكاة، صدقة جارية).</li>
+          <li>كل طرف يختار: يظهر اسمه أو لا، وتراسل الطرفين داخل الطلب دون كشف الهوية إلا باختياره.</li>
+          <li>السداد الجزئي ظاهر في كل خطوة، وأفراد الأسرة والأيتام من الشجرة لا يُكتبون.</li>
+        </ul>
+      </div>
+    </details>
+    <details>
+      <summary>أسئلة تحتاج قرارك</summary>
+      <div class="body">
+        <ol>
+          <li><b>التراسل:</b> أقترح أن يكون داخل الطلب فقط (بين صاحب الحاجة ومن عرض المساعدة)، لا بريدًا عامًا بين كل الأعضاء. هل توافق؟</li>
+          <li><b>المساعدة المالية:</b> لا تظهر إلا إذا كان لعائلتك صندوق مفعّل، لأن المال يمر عبر حسابه فقط (D-100). هل توافق؟</li>
+          <li><b>القرض الحسن:</b> يربط الطرفين فقط، ولا تسجّل قُربى مبالغه ولا سداده. هل توافق؟</li>
+          <li><b>«صِل رحمك»</b>: يختار يوميًا خمسة من كبار العائلة والأقربين بالتناوب، دون رصد. هل توافق؟</li>
+        </ol>
+      </div>
+    </details>
+  </aside>
+  <div class="phone" id="phone" aria-live="off"></div>
+</div>
+<p id="live" class="sr" aria-live="polite"></p>
+
+<script>
+/*ICONS*/
+ICON.heart = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 20s-7-4.4-7-10a4 4 0 017-2.6A4 4 0 0119 10c0 5.6-7 10-7 10z"/></svg>';
+ICON.heartF = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 20s-7-4.4-7-10a4 4 0 017-2.6A4 4 0 0119 10c0 5.6-7 10-7 10z"/></svg>';
+ICON.chat = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/></svg>';
+ICON.share = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 4v11M7 9l5-5 5 5M5 14v5h14v-5"/></svg>';
+ICON.phone = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 005 5L15 13l5 2v4a2 2 0 01-2 2A16 16 0 013 6a2 2 0 012-2z"/></svg>';
+ICON.pen = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg>';
+ICON.hand = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 13h4l4 3h4a2 2 0 000-4h-3M7 13V9a2 2 0 012-2h6l4 4v6"/></svg>';
+ICON.people = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0113 0M16 4.3a3.5 3.5 0 010 6.4M18 14a6.5 6.5 0 013.5 6"/></svg>';
+ICON.news = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="4" y="5" width="16" height="14" rx="2"/><path d="M8 9h8M8 13h8M8 16h5"/></svg>';
+ICON.user = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0116 0"/></svg>';
+ICON.mail = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg>';
+
+const AR = n => String(n).replace(/\d/g, d => '٠١٢٣٤٥٦٧٨٩'[d]);
+const SAR = n => `${AR(Number(n).toLocaleString('en-US'))} ر.س`;
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const $ = s => document.querySelector(s);
+function toast(t) { document.querySelectorAll('.toast').forEach(x => x.remove()); const d = document.createElement('div'); d.className = 'toast'; d.setAttribute('role', 'status'); d.textContent = t; $('#phone').appendChild(d); setTimeout(() => d.remove(), 2600); $('#live').textContent = t; }
+
+// ───────── Synthetic family (no real data) ─────────
+const S = {
+  view: 'home', state: 'busy', tab: 'help', filter: 'all', feedFilter: 'all', bader: false, caseId: null, thread: null,
+  newType: null, liked: new Set(['p2']),
+  cases: [
+    { id: 'c1', type: 'bill', title: 'فاتورة كهرباء متأخرة', who: 'أحد أقاربك المقرّبين', named: false, biller: 'الكهرباء', amount: 640, got: 240, household: 6, orphans: 2, note: 'فاتورة شهرين بعد وفاة الوالد', ref: '١٢٤', days: 2 },
+    { id: 'c2', type: 'cash', title: 'مساعدة في إيجار البيت', who: 'أحد أقاربك', named: false, amount: 3000, got: 1200, household: 4, orphans: 0, note: 'الإيجار السنوي مستحق آخر الشهر', ref: '١٢٧', days: 5 },
+    { id: 'c3', type: 'need', title: 'يبحث عن وظيفة محاسب', who: 'ابن عمك سلمان', named: true, note: 'خريج محاسبة ٢٠٢٥، في الرياض أو الدمام', ref: '١٣٠', days: 1 },
+    { id: 'c4', type: 'need', title: 'توصيل والدته إلى المستشفى أسبوعيًا', who: 'أحد أقاربك', named: false, note: 'كل ثلاثاء صباحًا في الأحساء', ref: '١٣١', days: 3 },
+  ],
+  threads: [
+    { id: 't1', caseId: 'c3', with: 'ابن عمك سلمان', as: 'باسمك', msgs: [{ me: true, t: 'السلام عليكم، عندنا شاغر محاسب في الشركة. أرسل سيرتك؟' }, { me: false, t: 'وعليكم السلام، جزاك الله خيرًا. أرسلتها الآن.' }] },
+    { id: 't2', caseId: 'c1', with: 'صاحب الحاجة (لا يظهر اسمه)', as: 'فاعل خير', msgs: [{ me: true, t: 'سددت ٢٤٠ ريالًا من الفاتورة، تأكد من وصولها.' }, { me: false, t: 'وصلت، الله يجزاك خير ويخلف عليك.' }] },
+  ],
+};
+const needsOf = () => S.state === 'clear' ? [] : [
+  { k: 'need', kind: 'حاجة', b: 'فاتورة كهرباء متأخرة · بقي ٤٠٠ ر.س', s: 'أحد أقاربك المقرّبين · أسرة من ٦ فيها يتيمان', act: 'ساعد', go: () => { S.view = 'case'; S.caseId = 'c1'; } },
+  { k: 'confirm', kind: 'تأكيد نسب', b: 'هل تعرف ماجد بن سلمان بن خالد؟', s: 'يقول إنه ابن سلمان · تأكيدك يدخله الشجرة', act: 'أجب', go: () => toast('في التطبيق تفتح صفحة التأكيدات.') },
+  { k: 'visit', kind: 'صِل', b: 'عمك عبدالله في المستشفى', s: 'نشرها أخوك فهد قبل ساعتين', act: 'اتصل', go: () => toast('يفتح الاتصال برقمه المشارك معك.') },
+  { k: 'game', kind: 'تحدٍّ', b: 'تحدّاك ابن عمك فهد في «تحدي الألوان»', s: 'نتيجته ١٨٠٠ · ينتهي بعد ٥ أيام', act: 'العب', go: () => toast('يفتح التحدي في الألعاب.') },
+  { k: 'meet', kind: 'لقاء', b: 'قهوة الخميس عند الجد: هل يناسبك؟', s: 'استفتاء · أجاب ٩ من ١٤', act: 'رأيك', go: () => toast('يفتح اللقاء.') },
+];
+const SILA = [
+  { n: 'والدك', g: 'عبدالله', f: false, sick: true, s: 'في المستشفى' },
+  { n: 'جدتك', g: 'نورة', f: true, s: 'أكبر العائلة' },
+  { n: 'عمك', g: 'سعد', f: false, s: '٧٢ سنة' },
+  { n: 'خالك', g: 'محمد', f: false, s: 'مولود جديد', sick: false, joy: true },
+  { n: 'عمتك', g: 'هيلة', f: true, s: '' },
+  { n: 'ابن عمك', g: 'فهد', f: false, s: '' },
+];
+const POSTS = [
+  { id: 'p1', k: 'news', who: 'أخوك فهد', av: 'ف', when: 'قبل ساعتين', tag: 'خبر', body: 'الوالد عبدالله في مستشفى الملك فهد بالأحساء، الغرفة ٣١٢. الزيارة بعد العصر.', likes: 12, comments: 5 },
+  { id: 'p2', k: 'memory', who: 'عمتك هيلة', av: 'ه', f: true, when: 'أمس', tag: 'ذكرى ومحاسن', body: 'رحم الله جدي إبراهيم، كان يجمعنا كل جمعة ويوصينا بصلة الرحم.', likes: 31, comments: 9 },
+  { id: 'p3', k: 'history', who: 'تاريخ العائلة', av: 'ت', when: 'قبل ٣ أيام', tag: 'تاريخ العائلة', body: '١٣٨٢هـ: انتقال أسرة سعد بن إبراهيم من الهفوف إلى الرياض.', likes: 8, comments: 2 },
+  { id: 'p4', k: 'help', who: 'فاعل خير', av: '؟', when: 'قبل ٣ أيام', tag: 'إحسان', body: 'اكتملت مساعدة إيجار لأحد أقاربكم بفضل الله ثم ٥ من أفراد العائلة.', likes: 40, comments: 3 },
+  { id: 'p5', k: 'meet', who: 'لقاء العائلة', av: 'ل', when: 'الجمعة', tag: 'لقاء', body: 'تم لقاء أحفاد الجد إبراهيم، واجتمع ٣٤ قريبًا.', likes: 22, comments: 6 },
+];
+
+// ───────── Screens ─────────
+const LOGO_SM = LOGO.replace('width="32" height="32"', 'width="28" height="28"');
+function topbar() {
+  return `<header class="bar"><div class="brand">${LOGO_SM}<span class="wordmark">قُربى</span></div>
+    <button class="icon-btn" aria-label="اكتمال ملفك وعائلتك ٧٢٪"><svg class="ring" viewBox="0 0 34 34" aria-hidden="true"><circle cx="17" cy="17" r="13" fill="none" stroke="var(--line)" stroke-width="3"/><circle cx="17" cy="17" r="13" fill="none" stroke="var(--gold)" stroke-width="3" stroke-linecap="round" stroke-dasharray="58.8 81.7" transform="rotate(-90 17 17)"/><text x="17" y="21" text-anchor="middle" font-size="10" font-weight="700" fill="var(--ink)">٧٢</text></svg></button>
+    <button class="icon-btn" data-go="inbox" aria-label="رسائلي، ١ جديدة">${ICON.mail}<span class="badge">١</span></button>
+    <button class="icon-btn" aria-label="الإشعارات، ٣ غير مقروءة">${ICON.bell}<span class="badge">٣</span></button>
+    <button class="icon-btn" aria-label="حسابي">${ICON.user}</button></header>`;
+}
+function nav(cur) {
+  const it = (k, l, i) => `<button data-nav="${k}" ${cur === k ? 'aria-current="page"' : ''}>${ICON[i]}<span>${l}</span></button>`;
+  return `<nav class="nav" aria-label="التنقل">${it('home', 'الرئيسية', 'home')}${it('tree', 'الشجرة', 'tree')}<button class="bader" data-bader aria-label="بادر"><span class="b">${ICON.plus}</span><span style="color:var(--primary);font-weight:700">بادر</span></button>${it('games', 'الألعاب', 'games')}${it('ihsan', 'الإحسان', 'heart')}</nav>`;
+}
+function home() {
+  const ns = needsOf(); const shown = ns.slice(0, 4);
+  const posts = POSTS.filter(p => S.feedFilter === 'all' || p.k === S.feedFilter);
+  return `${topbar()}<div class="scroll"><main class="page">
+    <div class="greet"><h2>مساء الخير يا خالد</h2><div class="date">الثلاثاء ٦ جمادى الآخرة<br>١٤٤٨هـ</div></div>
+    <section aria-labelledby="h-need" class="flowx" style="display:flex;flex-direction:column;gap:8px">
+      <div class="sec-head"><h3 class="h2" id="h-need">يحتاجك اليوم ${ns.length ? `<small>${AR(ns.length)}</small>` : ''}</h3></div>
+      ${ns.length ? `<ul class="needs">${shown.map((n, i) => `<li><div class="need" data-k="${n.k}"><span class="t"><span class="kind">${n.kind}</span><b>${n.b}</b><small>${n.s}</small></span><button class="btn ${i === 0 ? 'primary' : 'quiet'} sm" data-need="${i}">${n.act}</button></div></li>`).join('')}
+        ${ns.length > 4 ? `<li class="more-needs"><span>و${AR(ns.length - 4)} غيرها</span><button class="link" data-toast="تظهر كلها في صفحة واحدة.">الكل</button></li>` : ''}</ul>`
+      : `<div class="card allclear"><span class="avatar">${ICON.check}</span><div><b>لا شيء ينتظرك اليوم</b><p class="muted">بادر أنت: اكتب ذكرى، أو صِل قريبًا، أو اقترح لقاءً.</p></div></div>`}
+    </section>
+    <section aria-labelledby="h-sila" style="display:flex;flex-direction:column;gap:8px">
+      <div class="sec-head"><h3 class="h2" id="h-sila">صِل رحمك</h3><button class="link" data-toast="كبار العائلة والأقربون، يتناوبون كل يوم.">الكل</button></div>
+      <div class="sila">${SILA.map(p => `<button class="p ${p.sick ? 'sick' : ''}" data-toast="اتصل · واتساب · صفحته في الشجرة"><span class="avatar ${p.f ? 'f' : ''}">${p.g[0]}</span><b>${p.n} ${p.g}</b><small>${p.sick ? '🤍 ' : p.joy ? '🎉 ' : ''}${p.s}</small></button>`).join('')}</div>
+    </section>
+    <section aria-label="نبض العائلة" class="pulse">
+      <button data-toast="من انضم هذا الأسبوع، بأسمائهم وصلتهم بك."><b>٣</b><small>انضموا هذا الأسبوع</small></button>
+      <button data-go-ihsan><b>${AR(S.cases.length)}</b><small>طلبات مفتوحة</small></button>
+      <button data-toast="لقاء أحفاد الجد إبراهيم، الخميس بعد العصر."><b>الخميس</b><small>لقاء العائلة</small></button>
+    </section>
+    <section aria-labelledby="h-feed" style="display:flex;flex-direction:column;gap:8px">
+      <div class="sec-head"><h3 class="h2" id="h-feed">أخبار العائلة</h3></div>
+      <div class="filters" role="group" aria-label="نوع الأخبار">${[['all', 'الكل'], ['news', 'أخبار'], ['memory', 'ذكرى'], ['help', 'إحسان'], ['meet', 'لقاءات'], ['history', 'تاريخ']].map(([k, l]) => `<button data-ff="${k}" aria-pressed="${S.feedFilter === k}">${l}</button>`).join('')}</div>
+      <div class="feed">${posts.map(post).join('')}</div>
+    </section>
+  </main></div>${nav('home')}`;
+}
+function post(p) {
+  const on = S.liked.has(p.id);
+  return `<article class="post"><div class="head"><span class="avatar ${p.f ? 'f' : ''} ${p.av === '؟' ? 'anon' : ''}">${p.av}</span><span class="who"><b>${p.who}</b><small>${p.when}</small></span><span class="tag">${p.tag}</span></div>
+    <p class="body">${p.body}</p>
+    <div class="acts"><button data-like="${p.id}" aria-pressed="${on}" aria-label="أعجبني، ${AR(p.likes + (on ? 1 : 0))}">${on ? ICON.heartF : ICON.heart}${AR(p.likes + (on ? 1 : 0))}</button><button data-toast="التعليقات تفتح تحت الخبر." aria-label="تعليقات، ${AR(p.comments)}">${ICON.chat}${AR(p.comments)}</button><button data-toast="يشارك الخبر برابطه عبر واتساب." aria-label="شارك">${ICON.share}شارك</button></div></article>`;
+}
+
+// IHSAN
+const TYPE = { bill: ['bill', 'فاتورة'], cash: ['cash', 'مساعدة مالية'], need: ['need', 'حاجة'] };
+function ihsan() {
+  const tabs = `<div class="seg" role="tablist" aria-label="الإحسان">${[['help', 'أساعد'], ['need', 'أحتاج'], ['msgs', 'رسائلي']].map(([k, l]) => `<button role="tab" aria-selected="${S.tab === k}" data-tab="${k}">${l}</button>`).join('')}</div>`;
+  let body = '';
+  if (S.tab === 'help') {
+    const xs = S.cases.filter(c => S.filter === 'all' || c.type === S.filter);
+    const open = S.state === 'clear' ? [] : xs;
+    body = `<div class="hero-ihsan"><b>أقاربك ينتظرون عونك</b><small>كل ما تقدّمه يصل مباشرة، ولا يمر أي مال عبر قُربى.</small><span class="n">${AR(S.state === 'clear' ? 0 : S.cases.length)}<small>طلبات</small></span></div>
+      <div class="filters" role="group" aria-label="نوع الطلب">${[['all', 'الكل'], ['bill', 'فواتير'], ['cash', 'مساعدات مالية'], ['need', 'حاجات']].map(([k, l]) => `<button data-filter="${k}" aria-pressed="${S.filter === k}">${l}</button>`).join('')}</div>
+      ${open.length ? open.map(caseCard).join('') : `<div class="card"><b>لا طلبات مفتوحة الآن، الحمد لله</b><p class="muted">ما زال بابك للخير مفتوحًا: تبرّع لصندوق العائلة، ويصرفه الأمين في حاجات العائلة.</p></div>`}
+      ${fundCard()}`;
+  } else if (S.tab === 'need') {
+    body = `<p class="muted">ما تطلبه يظهر لمن تختار من أقاربك. اسمك لا يظهر إلا إن اخترت ذلك.</p>
+      <div class="types">
+        <button data-new="bill"><span class="type-chip bill">فاتورة</span><b>سداد فاتورة</b><small>كهرباء، ماء، اتصالات… يسددها قريبك من بنكه برقمها.</small></button>
+        <button data-new="cash"><span class="type-chip cash">مساعدة مالية</span><b>مساعدة مالية</b><small>إيجار، علاج، دين… تُحوَّل إلى صندوق العائلة ثم تصلك.</small></button>
+        <button data-new="need"><span class="type-chip need">حاجة</span><b>حاجة عامة</b><small>وظيفة، قرض حسن، توصيل، شفاعة… بلا مال في قُربى.</small></button>
+        <button data-toast="يفتح ترشيح أمين الصندوق أو تفعيله."><span class="type-chip fund">الصندوق</span><b>صندوق العائلة</b><small>حالته، وأمينه، وملخصه.</small></button>
+      </div>
+      <section style="display:flex;flex-direction:column;gap:8px"><h3 class="h2">طلباتي</h3>
+        <div class="case" style="cursor:default"><div class="top"><span class="type-chip bill">فاتورة</span><b>فاتورة الماء</b><span class="money">٢٢٠ ر.س</span></div><div class="bar-p"><i style="width:50%"></i></div><div class="meta">سدّد فاعل خير ١١٠ ر.س · <b>بانتظار جوابك</b></div>
+        <div class="row" style="flex-wrap:wrap"><button class="btn primary sm" data-toast="سُجّل: وصل ١١٠ ريال.">وصل كاملًا</button><button class="btn quiet sm" data-toast="تكتب المبلغ الذي وصل، والباقي يبقى ظاهرًا.">وصل جزء</button><button class="btn quiet sm" data-toast="سُجّل أنه لم يصل، وعاد المبلغ لأقاربك.">لم يصل</button></div></div>
+      </section>`;
+  } else body = inbox(true);
+  return `${topbar()}<div class="scroll"><main class="page"><h2 style="margin:0;font-size:20px">الإحسان</h2>${tabs}${body}</main></div>${nav('ihsan')}`;
+}
+function caseCard(c) {
+  const pct = c.amount ? Math.round(100 * c.got / c.amount) : null;
+  return `<button class="case" data-case="${c.id}"><span class="top"><span class="type-chip ${TYPE[c.type][0]}">${TYPE[c.type][1]}</span><b>${c.title}</b>${c.amount ? `<span class="money">${SAR(c.amount - c.got)}</span>` : ''}</span>
+    ${c.amount ? `<span class="bar-p" role="img" aria-label="وصل ${AR(pct)}٪"><i style="width:${pct}%"></i></span>` : ''}
+    <span class="meta">${c.who}${c.household ? ` · أسرة من ${AR(c.household)}${c.orphans ? ` فيها ${c.orphans === 2 ? 'يتيمان' : AR(c.orphans) + ' أيتام'}` : ''}` : ''}${c.amount ? ` · وصل ${SAR(c.got)} من ${SAR(c.amount)}` : ''} · طلب رقم ${c.ref}</span></button>`;
+}
+function fundCard() {
+  const b = S.bucket ?? 'sadaqa';
+  return `<section class="card" aria-labelledby="h-fund"><div class="row"><span class="type-chip fund">الصندوق</span><h3 class="h2 grow" id="h-fund">تبرّع لصندوق العائلة</h3></div>
+    <p class="muted">أمين الصندوق خالد بن سعد، زكّاه ٥ من العائلة. الرصيد ١٢٬٤٠٠ ر.س، وصرف هذا الشهر ٣٬١٠٠ ر.س.</p>
+    <div class="fund-buckets" role="group" aria-label="باب التبرع">${[['sadaqa', 'صدقة', 'للحاجات'], ['zakat', 'زكاة', 'لمستحقيها'], ['jariya', 'صدقة جارية', 'وقف العائلة']].map(([k, l, s]) => `<button data-bucket="${k}" aria-pressed="${b === k}"><b>${l}</b><small>${s}</small></button>`).join('')}</div>
+    <dl class="readout"><dt>الحساب</dt><dd dir="ltr" style="text-align:end">SA44 2000 0001 2345 6789 1234</dd><dt>اكتب في الحوالة</dt><dd>${b === 'zakat' ? 'زكاة' : b === 'jariya' ? 'صدقة جارية' : 'صدقة'}</dd></dl>
+    <button class="btn quiet block" data-toast="نُسخ رقم الحساب. بعد التحويل اضغط «حوّلت» ليعرف الأمين.">انسخ رقم الحساب</button>
+    <button class="btn primary block" data-toast="أُخطر أمين الصندوق، ويؤكد الوصول من كشف الحساب.">حوّلت مبلغًا</button></section>`;
+}
+function caseView() {
+  const c = S.cases.find(x => x.id === S.caseId);
+  const rest = c.amount ? c.amount - c.got : 0;
+  const amt = S.amt ?? rest;
+  const head = `<header class="bar"><button class="icon-btn" data-back aria-label="رجوع">${ICON.back}</button><h1>${TYPE[c.type][1]} رقم ${c.ref}</h1></header>`;
+  const info = `<section class="card"><div class="row"><span class="type-chip ${TYPE[c.type][0]}">${TYPE[c.type][1]}</span><b class="grow">${c.title}</b></div>
+    <p style="margin:0">${c.note}</p>
+    <dl class="readout"><dt>صاحب الحاجة</dt><dd>${c.who}</dd>${c.household ? `<dt>أسرته</dt><dd>${AR(c.household)} أفراد${c.orphans ? `، منهم ${c.orphans === 2 ? 'يتيمان' : AR(c.orphans) + ' أيتام'}` : ''} <small class="muted">(من الشجرة)</small></dd>` : ''}${c.amount ? `<dt>المبلغ</dt><dd>${SAR(c.amount)}</dd><dt>وصل</dt><dd>${SAR(c.got)}</dd><dt>المتبقي</dt><dd style="color:var(--gold-ink)">${SAR(rest)}</dd>` : ''}${c.biller ? `<dt>الجهة</dt><dd>${c.biller}</dd>` : ''}</dl></section>`;
+  let form = '';
+  if (c.type === 'bill' || c.type === 'cash') {
+    const quick = [rest, Math.round(rest / 2), 100].filter((v, i, a) => v > 0 && a.indexOf(v) === i);
+    form = `<form class="card form" data-pay><h3 class="h2">${c.type === 'bill' ? 'سدّد الفاتورة كلها أو جزءًا منها' : 'ساهم بالمبلغ كله أو بجزء منه'}</h3>
+      <div class="fld"><span>المبلغ</span><div class="box"><input id="amt" inputmode="decimal" value="${AR(amt)}" aria-describedby="amt-h"><span class="unit">ر.س</span></div>
+        <div class="quick" role="group" aria-label="مبالغ سريعة">${quick.map(v => `<button type="button" data-amt="${v}" aria-pressed="${v === amt}">${v === rest ? 'المتبقي كله' : SAR(v)}</button>`).join('')}</div>
+        <p class="hint" id="amt-h">أي مبلغ يساعد، والباقي يبقى ظاهرًا لأقاربه.</p></div>
+      ${c.type === 'bill' ? `<dl class="readout"><dt>ادفع من بنكك</dt><dd>سداد ← ${c.biller}</dd><dt>رقم الفاتورة</dt><dd dir="ltr" style="text-align:end">يظهر بعد «سأسددها»</dd></dl>`
+        : `<dl class="readout"><dt>حوّل إلى</dt><dd>حساب صندوق العائلة</dd><dt>الحساب</dt><dd dir="ltr" style="text-align:end">SA44 2000 0001 2345 6789 1234</dd><dt>اكتب في الحوالة</dt><dd>طلب ${c.ref}</dd></dl><p class="muted">بهذا الرقم يعرف الأمين أن الحوالة لهذه الحاجة، فيصرفها لصاحبها ويُخطَر الطرفان.</p>`}
+      <fieldset style="border:0;padding:0;margin:0;display:flex;flex-direction:column;gap:6px"><legend class="muted" style="font-weight:600">كيف يراك صاحب الحاجة؟</legend>
+        <div class="who-choice"><label><input type="radio" name="as" value="anon" ${S.as !== 'named' ? 'checked' : ''}><b>فاعل خير</b><small>لا يعرف من أنت</small></label><label><input type="radio" name="as" value="named" ${S.as === 'named' ? 'checked' : ''}><b>باسمي</b><small>يعرفك هو وحده</small></label></div></fieldset>
+      <button class="btn primary block" type="submit">${c.type === 'bill' ? 'سأسددها' : 'حوّلت المبلغ'} · ${SAR(amt)}</button></form>`;
+  } else {
+    form = `<section class="card form"><h3 class="h2">أستطيع المساعدة</h3><p class="muted">تفتح محادثة معه داخل هذا الطلب. لا يرى أحد غيركما الرسائل.</p>
+      <div class="who-choice"><label><input type="radio" name="as" value="anon" checked><b>دون اسمي</b><small>يظهر «أحد أقاربك»</small></label><label><input type="radio" name="as" value="named"><b>باسمي</b><small>يعرف من أنت</small></label></div>
+      <button class="btn primary block" data-open-thread="${c.id}">راسله</button></section>`;
+  }
+  return `${head}<div class="scroll"><main class="page">${info}${form}<p class="muted">لا يمر أي مال عبر قُربى، ولا تتحقق قُربى من السداد: صاحب الحاجة يؤكد ما وصله.</p></main></div>`;
+}
+function newForm() {
+  const t = S.newType;
+  const head = `<header class="bar"><button class="icon-btn" data-back aria-label="رجوع">${ICON.back}</button><h1>${t === 'bill' ? 'اطلب سداد فاتورة' : t === 'cash' ? 'اطلب مساعدة مالية' : 'اطلب حاجة'}</h1></header>`;
+  const f = t === 'bill' ? `
+      <div class="fld"><span>الجهة</span><div class="box"><select id="biller"><option>الكهرباء</option><option>المياه</option><option>الاتصالات</option><option>غير ذلك</option></select></div></div>
+      <div class="fld"><span>رقم الفاتورة أو الحساب</span><div class="box"><input id="ref" dir="ltr" value="3004 5521 89"></div><p class="hint">لا يراه إلا من يتكفّل بها.</p></div>
+      <div class="fld"><span>المبلغ</span><div class="box"><input id="am" inputmode="decimal" value="٦٤٠"><span class="unit">ر.س</span></div></div>`
+    : t === 'cash' ? `
+      <div class="fld"><span>الغرض</span><div class="box"><select id="purpose"><option>إيجار</option><option>علاج</option><option>دين</option><option>دراسة</option><option>غير ذلك</option></select></div></div>
+      <div class="fld"><span>المبلغ المطلوب</span><div class="box"><input id="am" inputmode="decimal" value="٣٠٠٠"><span class="unit">ر.س</span></div><p class="hint">يُجمع في حساب صندوق العائلة برقم طلبك، ويصرفه الأمين لك.</p></div>`
+    : `
+      <div class="fld"><span>نوع الحاجة</span><div class="box"><select id="kind"><option>وظيفة</option><option>قرض حسن</option><option>توصيل</option><option>شفاعة أو توصية</option><option>غير ذلك</option></select></div></div>
+      <div class="fld"><span>العنوان</span><div class="box"><input id="ttl" value="أبحث عن وظيفة محاسب"></div></div>`;
+  return `${head}<div class="scroll"><main class="page"><form class="card form" data-newform>${f}
+      <div class="fld"><span>اشرح باختصار <em>(اختياري)</em></span><div class="box"><textarea id="nt" rows="2">الإيجار السنوي مستحق آخر الشهر</textarea></div></div>
+      ${t !== 'need' ? `<dl class="readout"><dt>أسرتك من الشجرة</dt><dd>٤ أفراد</dd></dl>` : ''}
+      <div class="fld"><span>من يراها</span><div class="box"><select id="aud"><option>أقاربي المقرّبون</option><option>أقاربي الموثّقون</option></select></div></div>
+      <fieldset style="border:0;padding:0;margin:0;display:flex;flex-direction:column;gap:6px"><legend class="muted" style="font-weight:600">كيف تظهر لهم؟</legend>
+      <div class="who-choice"><label><input type="radio" name="me" checked><b>دون اسمي</b><small>«أحد أقاربك»</small></label><label><input type="radio" name="me"><b>باسمي</b><small>يرون اسمك وصلتك</small></label></div></fieldset>
+      <div class="preview"><small>هكذا يراه أقاربك</small>${caseCard({ ...S.cases[t === 'bill' ? 0 : t === 'cash' ? 1 : 2], got: 0, who: 'أحد أقاربك المقرّبين' })}</div>
+      <button class="btn primary block" type="submit">أرسل الطلب</button></form></main></div>`;
+}
+function inbox(embedded) {
+  if (S.thread && !embedded) return threadView();
+  const list = `<p class="muted">رسائل داخل الطلبات فقط، بينك وبين صاحب الحاجة أو من عرض المساعدة.</p>
+    <ul class="needs">${S.threads.map(t => { const c = S.cases.find(x => x.id === t.caseId); return `<li><button class="need" data-k="${c.type === 'need' ? 'meet' : 'need'}" style="width:100%;border:0;background:none;text-align:start;cursor:pointer" data-thread="${t.id}"><span class="t"><span class="kind">${c.title}</span><b>${t.with}</b><small>${esc(t.msgs.at(-1).t)}</small></span><span class="chip">تظهر: ${t.as}</span></button></li>`; }).join('')}</ul>`;
+  return embedded ? list : `<header class="bar"><button class="icon-btn" data-back aria-label="رجوع">${ICON.back}</button><h1>رسائلي</h1></header><div class="scroll"><main class="page">${list}</main></div>`;
+}
+function threadView() {
+  const t = S.threads.find(x => x.id === S.thread); const c = S.cases.find(x => x.id === t.caseId);
+  return `<header class="bar"><button class="icon-btn" data-back aria-label="رجوع">${ICON.back}</button><h1>${t.with}<br><small class="muted" style="font-weight:500">${c.title} · ${c.ref}</small></h1></header>
+    <div class="scroll"><main class="page"><div class="as">تظهر له باسم <b>${t.as}</b>.<button class="link" data-reveal>${t.as === 'فاعل خير' ? 'أظهر اسمي له' : ''}</button></div>
+    <div class="thread">${t.msgs.map(m => `<p class="msg ${m.me ? 'me' : 'them'}">${esc(m.t)}</p>`).join('')}</div></main></div>
+    <form class="composer" data-send><input id="m" placeholder="اكتب رسالة" aria-label="رسالة"><button class="btn primary sm" type="submit">أرسل</button></form>`;
+}
+function bader() {
+  const open = S.state === 'clear' ? 0 : S.cases.length;
+  const a = (ic, b, s, extra = '', attr = '') => `<button class="act" ${attr}><span class="ic">${ICON[ic]}</span><span><b>${b}</b><small>${s}</small></span>${extra}</button>`;
+  return `<div class="scrim" data-close></div><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="bh"><h2 id="bh">بادر</h2>
+    ${a('news', 'انشر خبرًا', 'زواج، مولود، نجاح، مريض…', '', 'data-toast="يفتح النشر."')}
+    ${a('pen', 'اكتب ذكرى أو محاسن متوفى', 'عن قريب رحمه الله', '', 'data-toast="تختار القريب المتوفى ثم تكتب."')}
+    ${open ? a('hand', 'ساعد محتاجًا', 'من أقاربك من طلب عونًا', `<span class="count">${AR(open)}</span>`, 'data-go-ihsan') : a('hand', 'تبرّع لصندوق العائلة', 'لا طلبات مفتوحة الآن', '', 'data-go-ihsan')}
+    ${a('phone', 'صِل قريبًا', 'مريض، أو صاحب مناسبة، أو من كبار العائلة', '<span class="count">٢</span>', 'data-toast="تظهر: عمك عبدالله (في المستشفى)، خالك محمد (مولود)، ثم كبار العائلة والأعمام والأخوال."')}
+    ${a('people', 'اقترح لقاءً', 'فكرة واستفتاء ثم موعد', '', 'data-toast="يفتح اقتراح اللقاء."')}
+    ${a('user', 'ادعُ قريبًا', 'برابط دعوة شخصي', '', 'data-toast="يفتح الدعوة."')}
+  </div>`;
+}
+
+function render() {
+  const p = $('#phone');
+  let html = S.view === 'home' ? home() : S.view === 'ihsan' ? ihsan() : S.view === 'case' ? caseView() : S.view === 'new' ? newForm() : S.view === 'inbox' ? inbox(false) : S.view === 'thread' ? threadView()
+    : `${topbar()}<div class="scroll"><main class="page"><div class="card"><b>هذه الصفحة خارج هذا النموذج</b><p class="muted">النموذج يعرض الرئيسية والإحسان و«بادر».</p></div></main></div>${nav(S.view)}`;
+  if (S.bader) html += bader();
+  p.innerHTML = html;
+  $('#jump').innerHTML = [['home', 'الرئيسية'], ['ihsan', 'الإحسان: أساعد'], ['need', 'الإحسان: أحتاج'], ['case', 'سداد فاتورة'], ['cash', 'مساعدة مالية'], ['thread', 'رسالة'], ['bader', 'بادر']].map(([k, l]) => `<button data-jump="${k}">${l}</button>`).join('');
+  $('#states').innerHTML = [['busy', 'يوم فيه طلبات'], ['clear', 'لا شيء ينتظرك']].map(([k, l]) => `<button data-state="${k}" aria-pressed="${S.state === k}">${l}</button>`).join('');
+}
+document.addEventListener('click', e => {
+  const t = e.target.closest('button, [data-close]'); if (!t) return;
+  const d = t.dataset;
+  if (d.toast) { toast(d.toast); return; }
+  if (d.nav) { S.view = d.nav; S.bader = false; }
+  else if (d.bader !== undefined) S.bader = true;
+  else if (d.close !== undefined) S.bader = false;
+  else if (d.goIhsan !== undefined) { S.view = 'ihsan'; S.tab = 'help'; S.bader = false; }
+  else if (d.need !== undefined) needsOf()[+d.need].go();
+  else if (d.ff) S.feedFilter = d.ff;
+  else if (d.like) { S.liked.has(d.like) ? S.liked.delete(d.like) : S.liked.add(d.like); }
+  else if (d.tab) S.tab = d.tab;
+  else if (d.filter) S.filter = d.filter;
+  else if (d.bucket) S.bucket = d.bucket;
+  else if (d.case) { S.view = 'case'; S.caseId = d.case; S.amt = null; }
+  else if (d.amt) S.amt = +d.amt;
+  else if (d.new) { S.view = 'new'; S.newType = d.new; }
+  else if (d.thread) { S.view = 'thread'; S.thread = d.thread; }
+  else if (d.openThread) { S.view = 'thread'; S.thread = 't1'; }
+  else if (d.reveal !== undefined) { const th = S.threads.find(x => x.id === S.thread); th.as = 'باسمك'; toast('صار يعرف أنك أنت. لا يظهر اسمك لغيره.'); }
+  else if (d.back !== undefined) { S.view = S.view === 'thread' ? (S.tab === 'msgs' ? 'ihsan' : 'inbox') : 'ihsan'; S.thread = null; }
+  else if (d.go === 'inbox') { S.view = 'ihsan'; S.tab = 'msgs'; }
+  else if (d.jump) {
+    S.bader = false; const k = d.jump;
+    if (k === 'home') S.view = 'home'; else if (k === 'ihsan') { S.view = 'ihsan'; S.tab = 'help'; } else if (k === 'need') { S.view = 'ihsan'; S.tab = 'need'; }
+    else if (k === 'case') { S.view = 'case'; S.caseId = 'c1'; S.amt = null; } else if (k === 'cash') { S.view = 'case'; S.caseId = 'c2'; S.amt = null; }
+    else if (k === 'thread') { S.view = 'thread'; S.thread = 't2'; } else if (k === 'bader') { S.view = 'home'; S.bader = true; }
+  } else if (d.state) S.state = d.state;
+  else return;
+  render();
+  if (!d.like && !d.ff && !d.amt && !d.bucket) $('#phone .scroll')?.scrollTo(0, 0);
+});
+document.addEventListener('change', e => { if (e.target.name === 'as') S.as = e.target.value; });
+document.addEventListener('input', e => { if (e.target.id === 'amt') { const v = +e.target.value.replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)); S.amt = v || 0; const btn = $('[data-pay] button[type=submit]'); if (btn) btn.textContent = btn.textContent.replace(/·.*$/, `· ${SAR(S.amt)}`); } });
+document.addEventListener('submit', e => {
+  e.preventDefault();
+  if (e.target.matches('[data-pay]')) { const c = S.cases.find(x => x.id === S.caseId); toast(c.type === 'bill' ? `تكفّلت بـ ${SAR(S.amt ?? c.amount - c.got)}. يظهر لك رقم الفاتورة الآن، وسدّدها من بنكك.` : `أُخطر الأمين وصاحب الحاجة بحوالتك برقم ${c.ref}.`); }
+  else if (e.target.matches('[data-newform]')) { toast('وصل طلبك لمن اخترتهم. يصلك إشعار عند كل مساعدة.'); S.view = 'ihsan'; S.tab = 'need'; render(); }
+  else if (e.target.matches('[data-send]')) { const v = $('#m').value.trim(); if (!v) return; S.threads.find(x => x.id === S.thread).msgs.push({ me: true, t: v }); render(); }
+});
+render();
+</script>
