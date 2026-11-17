@@ -96,7 +96,7 @@ body { direction: rtl; }
 .nasab button { background: none; border: 0; padding: 2px 4px; border-radius: var(--radius-sm); color: var(--primary); font: inherit; font-weight: 600; cursor: pointer; min-height: 32px; }
 .nasab button[aria-current] { color: var(--ink); background: var(--primary-soft); }
 .nasab .bin { color: var(--muted); font-size: 13px; }
-.you { font-size: 10px; font-weight: 700; color: var(--on-primary); background: var(--primary); border-radius: var(--radius-pill); padding: 0 6px; margin-inline-start: 2px; vertical-align: 2px; }
+.you { font-size: 12px; font-weight: 700; color: var(--on-primary); background: var(--primary); border-radius: var(--radius-pill); padding: 0 6px; margin-inline-start: 2px; vertical-align: 2px; }
 .stem { width: 2px; height: var(--space-3); background: var(--primary-line); margin: calc(-1 * var(--space-3)) auto; }
 .gen-lbl { font-size: 13px; font-weight: 700; color: var(--gold-ink); margin: 0 0 var(--space-1); }
 .up { display: flex; align-items: center; gap: var(--space-3); width: 100%; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-md); padding: var(--space-2) var(--space-3); cursor: pointer; text-align: start; min-height: var(--target-min); font: inherit; color: inherit; }
@@ -106,7 +106,7 @@ body { direction: rtl; }
 .strip button { scroll-snap-align: center; flex: none; min-width: 80px; min-height: 60px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-md); padding: var(--space-2); cursor: pointer; display: flex; flex-direction: column; align-items: center; font: inherit; color: inherit; }
 .strip button.line { border: 2px solid var(--primary-line); }
 .strip button[aria-current] { border: 2px solid var(--primary); background: var(--primary-soft); }
-.strip small { font-size: 11px; color: var(--muted); white-space: nowrap; }
+.strip small { font-size: 12px; color: var(--muted); white-space: nowrap; }
 .hidden-n { font-size: 12px; color: var(--muted); margin: var(--space-1) 0 0; }
 .focus { background: var(--surface); border: 2px solid var(--primary); border-radius: var(--radius-lg); padding: var(--space-4); display: flex; flex-direction: column; gap: var(--space-2); box-shadow: var(--shadow-sheet); }
 .focus .rel { align-self: flex-start; font-size: 13px; font-weight: 700; color: var(--primary-strong); background: var(--primary-soft); border-radius: var(--radius-pill); padding: 2px var(--space-3); }
@@ -621,3 +621,15 @@ button.nav-item { border: 0; font: inherit; font-size: 12px; font-weight: 600; c
 .priv-row summary { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); cursor: pointer; min-height: var(--target-min); font-weight: 600; }
 .priv-row .priv-now { color: var(--primary); font-size: 14px; }
 .priv-row[open] summary { margin-bottom: var(--space-3); }
+/* #68-34: one bar less on the tree inside the app; the bottom tools are compact above the main tabs. */
+.tree .appbar .tabs button { min-height: 36px; padding: 0 var(--space-3); font-size: 14px; }
+.st-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); }
+.st-row .st-key { margin: 0; }
+.app .dock { padding-top: var(--space-1); padding-bottom: var(--space-1); }
+.app .dock button { min-height: 40px; font-size: 15px; }
+.priv-row .priv-now { display: inline-flex; align-items: center; gap: var(--space-2); }
+.priv-row .priv-now small { color: var(--muted); font-size: 13px; font-weight: 600; }
+/* #68-36: inside the app every screen and form uses the same reading width as the news. */
+.app .screen { max-width: 560px; }
+/* #68-19: secondary text. Measured: muted on paper 5.3:1, on the soft green 4.9:1, dark mode 8.4:1 and 5.7:1 (all
+   pass AA); the smallest running text (the «أنت» tag and the relative strip) is raised from 10–11px to 12px. */

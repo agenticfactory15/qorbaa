@@ -30,7 +30,7 @@ describe('«خصوصيتي»', () => {
     await act(async () => { fireEvent.click(phone.querySelectorAll('input')[2]!); });
     expect(JSON.parse(fetch.mock.calls[1]![1].body)).toEqual({ field: 'phone', audience: 'mahrams_women' });
     expect((await screen.findByRole('status')).textContent).toBe('حُفظ: المحارم والنساء فقط.');
-    expect(phone.closest('details')!.querySelector('.priv-now')!.textContent).toBe('المحارم والنساء فقط');
+    expect(phone.closest('details')!.querySelector('.priv-now b')!.textContent).toBe('المحارم والنساء فقط');
   });
 });
 

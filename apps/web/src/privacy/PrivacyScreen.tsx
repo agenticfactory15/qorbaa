@@ -45,7 +45,7 @@ export function PrivacyScreen() {
           const st = state[f];
           return (
             <details key={f} className="card priv-row">
-              <summary><span className="priv-q">{QUESTION[f]}</span><b className="priv-now">{label(v.audiences[f])}</b></summary>
+              <summary><span className="priv-q">{QUESTION[f]}</span><span className="priv-now"><b>{label(v.audiences[f])}</b><small aria-hidden="true">غيّر ⌄</small></span></summary>
               <fieldset className="choice" disabled={st === 'saving'}>
                 <legend className="sr">{QUESTION[f]}</legend>
                 {f === 'profile' && !v.presence && <p className="hint">اسمك وموضعك في شجرة النسب يظهران لأقاربك الموثقين دائمًا، فالشجرة لا تنقطع.</p>}
