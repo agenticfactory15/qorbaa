@@ -38,10 +38,16 @@ export interface PlanView {
   /** Left out: no name or no sex in the file. */
   skipped: { xref: string; nasab: string }[];
   ask: Candidate[];
+  /** Owner, 2026-11-17: linked without a question (four or more agreeing names, the only match on both sides). */
+  auto: number;
+  /** «لا تضفه»: left out of the import by his choice. */
+  left: { xref: string; nasab: string }[];
   /** An earlier import of his still waits for its link to be confirmed: its people do not count as in the tree yet. */
   earlierPending: boolean;
 }
-export interface Candidate { xref: string; personId: string; name: string; nasab: string; fileNasab: string; title: string | null }
+export interface Candidate { xref: string; personId: string; name: string; nasab: string; fileNasab: string; title: string | null; agree?: number }
+/** Owner, 2026-11-17: four agreeing names (the person and three fathers, as far as both lines go) need no question. */
+export const AUTO_AGREE = 4;
 export interface PreviewView {
   id: string;
   state: string;
@@ -127,6 +133,12 @@ export function impliedLinks(s: Analysis, seeds: [string, string][], kin: Engine
  * The walk of D-095 and D-106: from the anchor first; a «هو نفسه» the anchor's walk already settles is dropped (one
  * confirmation, never asked twice); the walk then goes on from the remaining «هو نفسه» answers.
  */
+/** «لا تضفه»: the file without the people he chose to leave out, and without their links. */
+export function withoutSkipped<T extends Analysis>(s: T, skip: Set<string>): T {
+  if (!skip.size) return s;
+  return { ...s, individuals: s.individuals.filter(i => !skip.has(i.xref)), parentLinks: s.parentLinks.filter(l => !skip.has(l.parent) && !skip.has(l.child)), spouseLinks: s.spouseLinks.filter(l => !skip.has(l.husb) && !skip.has(l.wife)) };
+}
+
 export function walk(s: Analysis, anchor: [string, string], same: { xref: string; personId: string }[], kin: Engine, names: Map<string, string>) {
   const first = impliedLinks(s, [anchor], kin, names);
   const x = new Set(first.map(l => l.xref)), p = new Set(first.map(l => l.personId));
@@ -220,7 +232,7 @@ export class ImportsService {
     const ids = new Map<string, string[]>();
     for (const x of r.rows) ids.set(x.key, [...(ids.get(x.key) ?? []), x.id]);
     const names = new Map(r.rows.map(x => [x.id, x.key]));
-    const rows: [string, string][] = [];
+    const rows: [string, string, number][] = [];
     for (const i of a.individuals) {
       const f = fileFather.get(i.xref);
       if (!f || !i.given) continue;
@@ -231,11 +243,11 @@ export class ImportsService {
           if (!tp) { ok = depth > 0; break; } // the tree's line ends: compare no further (but the father is required)
           if (names.get(tp) !== normalizeName(byX.get(fx)!.given)) { ok = false; break; }
         }
-        if (ok) rows.push([i.xref, pid]);
+        if (ok) rows.push([i.xref, pid, 1 + depth]);
       }
       if (rows.length > 500) break;
     }
-    for (const [x, p] of rows) await this.pool.query('insert into import_candidate (batch_id, xref, person_id) values ($1, $2, $3) on conflict do nothing', [batchId, x, p]);
+    for (const [x, p, n] of rows) await this.pool.query('insert into import_candidate (batch_id, xref, person_id, agree) values ($1, $2, $3, $4) on conflict do nothing', [batchId, x, p, n]);
   }
 
   async view(accountId: string, id: string): Promise<PreviewView> {
@@ -249,8 +261,8 @@ export class ImportsService {
     const fileNasab = s ? nasabOf(s) : (x: string) => x;
     const me = await personOfAccount(this.pool, accountId);
     const kin = me ? await this.kinship.engineFor(me.personId) : null;
-    const cands = await this.pool.query<{ xref: string; person_id: string; given: string; decision: string }>(
-      `select c.xref, c.person_id, pn.given, c.decision from import_candidate c join person_name pn on pn.person_id = c.person_id where c.batch_id = $1`, [id]);
+    const cands = await this.pool.query<{ xref: string; person_id: string; given: string; decision: string; agree: number }>(
+      `select c.xref, c.person_id, pn.given, c.decision, c.agree from import_candidate c join person_name pn on pn.person_id = c.person_id where c.batch_id = $1`, [id]);
     const candidates: Candidate[] = [];
     for (const c of cands.rows) {
       if (!kin || !me || !kin.connected(me.personId, c.person_id)) continue; // re-checked: never show someone he may not see
@@ -260,7 +272,7 @@ export class ImportsService {
       const gn = new Map((await this.pool.query<{ person_id: string; given: string }>('select person_id, given from person_name where person_id = any($1::uuid[])', [line])).rows.map(r => [r.person_id, r.given]));
       const bin = kin.male(c.person_id) ? ' بن ' : ' بنت ';
       const treeNasab = c.given + (line.length ? bin + line.map(x => gn.get(x) ?? '؟').join(' بن ') : '');
-      candidates.push({ xref: c.xref, personId: c.person_id, name: c.given, nasab: treeNasab, fileNasab: fileNasab(c.xref), title: c.person_id === me.personId ? 'أنت' : kin.title(me.personId, c.person_id) });
+      candidates.push({ xref: c.xref, personId: c.person_id, name: c.given, nasab: treeNasab, fileNasab: fileNasab(c.xref), title: c.person_id === me.personId ? 'أنت' : kin.title(me.personId, c.person_id), agree: c.agree });
     }
     const result = b.state === 'committed' || b.state === 'rolled_back'
       ? { persons: Number(b.counts_json.writtenPersons ?? 0), relations: Number(b.counts_json.writtenRelations ?? 0), pendingLinks: Number(b.counts_json.pendingLinks ?? 0), skipped: Number(b.counts_json.skipped ?? 0), matched: Number(b.counts_json.impliedLinks ?? 0) } : null;
@@ -359,20 +371,29 @@ export class ImportsService {
    * The anchor and the «هو نفسه» answers, checked: the anchor is in the file and a relative he may see; each «هو نفسه»
    * is one of the suggestions made for this batch, once per person in the file and once per person in the tree.
    */
-  private resolve(s: Staging, kin: Engine | null, mePerson: string, allowed: Set<string>, body: { anchorXref?: unknown; anchorPersonId?: unknown; same?: unknown }) {
+  private resolve(s: Staging, kin: Engine | null, mePerson: string, allowed: Set<string>, body: { anchorXref?: unknown; anchorPersonId?: unknown; same?: unknown; skip?: unknown }, auto: { xref: string; personId: string }[] = []) {
     const byX = new Map(s.individuals.map(i => [i.xref, i]));
     const anchorXref = typeof body.anchorXref === 'string' ? body.anchorXref : '';
     const anchorPerson = typeof body.anchorPersonId === 'string' ? body.anchorPersonId : '';
     if (!byX.has(anchorXref)) throw bad('anchor_required');
     if (!kin || !/^[0-9a-f-]{36}$/.test(anchorPerson) || !kin.connected(mePerson, anchorPerson)) throw bad('anchor_invalid');
     const takenX = new Set([anchorXref]), takenP = new Set([anchorPerson]);
-    const same: { xref: string; personId: string }[] = [];
-    for (const x of Array.isArray(body.same) ? body.same : []) {
+    const same: { xref: string; personId: string; auto?: boolean }[] = [];
+    const skip = new Set((Array.isArray(body.skip) ? body.skip : []).filter((x): x is string => typeof x === 'string' && x !== anchorXref && byX.has(x)));
+    for (const x of [...(Array.isArray(body.same) ? body.same : []), ...auto.map(a => ({ ...a, auto: true }))]) {
       if (!x || typeof x.xref !== 'string' || typeof x.personId !== 'string' || !allowed.has(`${x.xref}|${x.personId}`)) continue;
-      if (takenX.has(x.xref) || takenP.has(x.personId) || !byX.get(x.xref)?.sex || !byX.get(x.xref)?.given) continue;
-      takenX.add(x.xref); takenP.add(x.personId); same.push({ xref: x.xref, personId: x.personId });
+      if (skip.has(x.xref) || takenX.has(x.xref) || takenP.has(x.personId) || !byX.get(x.xref)?.sex || !byX.get(x.xref)?.given) continue;
+      takenX.add(x.xref); takenP.add(x.personId); same.push({ xref: x.xref, personId: x.personId, ...(x.auto ? { auto: true } : {}) });
     }
-    return { anchorXref, anchorPerson, same, kin };
+    return { anchorXref, anchorPerson, same, kin, skip };
+  }
+
+  /** Suggestions settled without asking: four or more agreeing names, and the only match on both sides. */
+  private async autoSame(c: Pool | PoolClient, id: string): Promise<{ xref: string; personId: string }[]> {
+    const r = await c.query<{ xref: string; person_id: string; agree: number }>('select xref, person_id, agree from import_candidate where batch_id = $1', [id]);
+    const nx = new Map<string, number>(), np = new Map<string, number>();
+    for (const x of r.rows) { nx.set(x.xref, (nx.get(x.xref) ?? 0) + 1); np.set(x.person_id, (np.get(x.person_id) ?? 0) + 1); }
+    return r.rows.filter(x => x.agree >= AUTO_AGREE && nx.get(x.xref) === 1 && np.get(x.person_id) === 1).map(x => ({ xref: x.xref, personId: x.person_id }));
   }
 
   private async allowedSame(c: Pool | PoolClient, id: string) {
@@ -385,17 +406,19 @@ export class ImportsService {
    * the anchor (added apart, invisible to the family), and who is left out (no name or no sex). Only the suggestions the
    * walk could not settle are asked.
    */
-  async plan(accountId: string, id: string, body: { anchorXref?: unknown; anchorPersonId?: unknown; same?: unknown }): Promise<PlanView> {
+  async plan(accountId: string, id: string, body: { anchorXref?: unknown; anchorPersonId?: unknown; same?: unknown; skip?: unknown }): Promise<PlanView> {
     const me = await this.me(accountId);
     const b = await this.batch(accountId, id);
     if (b.state !== 'preview' || !b.staging) throw new ConflictException({ error: 'not_in_preview' });
     const s = b.staging;
     const kin = await this.kinship.engineFor(me.personId);
-    const r = this.resolve(s, kin, me.personId, await this.allowedSame(this.pool, id), body);
+    const auto = await this.autoSame(this.pool, id);
+    const r0 = this.resolve(s, kin, me.personId, await this.allowedSame(this.pool, id), body, auto);
+    const r = { ...r0, s: withoutSkipped(s, r0.skip) };
     const c = await this.pool.connect();
     let names: Map<string, string>;
     try { names = await this.givenNames(c, r.anchorPerson); } finally { c.release(); }
-    const { seeds, implied } = walk(s, [r.anchorXref, r.anchorPerson], r.same, r.kin!, names);
+    const { seeds, implied, same: kept } = walk(r.s, [r.anchorXref, r.anchorPerson], r.same, r.kin!, names);
     const matched = new Map<string, string>([...seeds, ...implied.map(l => [l.xref, l.personId] as [string, string])]);
     const nasab = nasabOf(s);
     const written = s.individuals.filter(i => i.sex && i.given);
@@ -416,10 +439,12 @@ export class ImportsService {
     const list = (xs: string[]) => xs.slice(0, 3000).map(x => ({ xref: x, nasab: nasab(x) }));
     return {
       matched: matched.size,
-      newPeople: list(written.filter(i => near.has(i.xref) && !matched.has(i.xref)).map(i => i.xref)),
-      unconnected: list(written.filter(i => !near.has(i.xref)).map(i => i.xref)),
-      skipped: list(s.individuals.filter(i => !i.sex || !i.given).map(i => i.xref)),
-      ask: view.candidates.filter(x => !matched.has(x.xref) && !takenP.has(x.personId)),
+      newPeople: list(written.filter(i => near.has(i.xref) && !matched.has(i.xref) && !r.skip.has(i.xref)).map(i => i.xref)),
+      unconnected: list(written.filter(i => !near.has(i.xref) && !r.skip.has(i.xref)).map(i => i.xref)),
+      skipped: list(s.individuals.filter(i => (!i.sex || !i.given) && !r.skip.has(i.xref)).map(i => i.xref)),
+      ask: view.candidates.filter(x => !matched.has(x.xref) && !takenP.has(x.personId) && !r.skip.has(x.xref)),
+      auto: kept.filter(x => (x as { auto?: boolean }).auto).length + implied.filter(l => auto.some(a => a.xref === l.seed)).length,
+      left: [...r.skip].map(x => ({ xref: x, nasab: nasab(x) })),
       earlierPending: !!earlier.rowCount,
     };
   }
@@ -429,19 +454,20 @@ export class ImportsService {
    * PARENT_OF links (paternal and maternal), SPOUSE_OF with divorce events. Then pending identity links for the anchor and
    * for each «هو نفسه», each carrying the links its walk found (D-095, D-106). Any error rolls everything back (G10).
    */
-  async commit(accountId: string, id: string, body: { anchorXref?: unknown; anchorPersonId?: unknown; same?: unknown }): Promise<PreviewView> {
+  async commit(accountId: string, id: string, body: { anchorXref?: unknown; anchorPersonId?: unknown; same?: unknown; skip?: unknown }): Promise<PreviewView> {
     const me = await this.me(accountId);
     const kin = await this.kinship.engineFor(me.personId);
     const now = new Date();
     await tx(this.pool, async c => {
       const b = await this.batch(accountId, id, c, true);
       if (b.state !== 'preview') throw new ConflictException({ error: 'not_in_preview' });
-      const s = b.staging!;
-      if (s.blocking) throw new ConflictException({ error: 'blocking_issues' });
-      if (s.needsConfirmation && !b.encoding_confirmed) throw new ConflictException({ error: 'encoding_unconfirmed' });
+      const s0 = b.staging!;
+      if (s0.blocking) throw new ConflictException({ error: 'blocking_issues' });
+      if (s0.needsConfirmation && !b.encoding_confirmed) throw new ConflictException({ error: 'encoding_unconfirmed' });
       const twice = await c.query(`select 1 from import_batch where file_sha256 = $1 and component_id is not distinct from $2 and state = 'committed'`, [b.file_sha256, me.component]);
       if (twice.rowCount) throw new ConflictException({ error: 'already_imported' }); // G12
-      const { anchorXref, anchorPerson, same: asked } = this.resolve(s, kin, me.personId, await this.allowedSame(c, id), body);
+      const { anchorXref, anchorPerson, same: asked, skip } = this.resolve(s0, kin, me.personId, await this.allowedSame(c, id), body, await this.autoSame(c, id));
+      const s = withoutSkipped(s0, skip);
       // Owner's rule (D-095): once a person is matched, his father, grandfathers, mother, children and wives are matched
       // with him where the names agree. These links ride on that person's change: confirmed or rejected with it, never asked.
       const { same, implied } = walk(s, [anchorXref, anchorPerson], asked, kin!, await this.givenNames(c, anchorPerson));
@@ -457,6 +483,14 @@ export class ImportsService {
       const changeOf = new Map<string, string>();
       changeOf.set(anchorXref, await this.changes.proposeIdentityLink(c, { recordId: rid.get(anchorXref)!, fromPerson: pid.get(anchorXref)!, toPerson: anchorPerson, author: accountId, reason: 'ربط فرع مستورد بشخص في الشجرة', batchId: id }));
       for (const x of same) {
+        // Owner, 2026-11-17: an automatic match rides on the anchor's change: confirmed with it, never asked apart.
+        if ((x as { auto?: boolean }).auto) {
+          await c.query('insert into identity_link (record_id, from_person_id, to_person_id, change_set_id, actor, reason) values ($1, $2, $3, $4, $5, $6)',
+            [rid.get(x.xref), pid.get(x.xref), x.personId, changeOf.get(anchorXref), accountId, 'تطابق الاسم وثلاثة آباء']);
+          changeOf.set(x.xref, changeOf.get(anchorXref)!);
+          await c.query(`update import_candidate set decision = 'same' where batch_id = $1 and xref = $2 and person_id = $3`, [id, x.xref, x.personId]);
+          continue;
+        }
         changeOf.set(x.xref, await this.changes.proposeIdentityLink(c, { recordId: rid.get(x.xref)!, fromPerson: pid.get(x.xref)!, toPerson: x.personId, author: accountId, reason: 'هو نفسه (استيراد)', batchId: id }));
         await c.query(`update import_candidate set decision = 'same' where batch_id = $1 and xref = $2 and person_id = $3`, [id, x.xref, x.personId]);
       }
@@ -465,7 +499,7 @@ export class ImportsService {
         await c.query('insert into identity_link (record_id, from_person_id, to_person_id, change_set_id, actor, reason) values ($1, $2, $3, $4, $5, $6)',
           [rid.get(l.xref), pid.get(l.xref), l.personId, changeOf.get(l.seed), accountId, l.reason]);
       }
-      const pending = changeOf.size;
+      const pending = new Set(changeOf.values()).size;
       const counts = { ...s.counts, writtenPersons: w.persons, writtenRelations: w.parentRows + w.spouseRows, pendingLinks: pending, impliedLinks: implied.length + same.length, skipped: w.skipped };
       await c.query(
         `update import_batch set state = 'committed', committed_at = now(), change_set_id = $2, anchor_xref = $3, anchor_person_id = $4,

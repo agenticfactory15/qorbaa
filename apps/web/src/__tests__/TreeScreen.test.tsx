@@ -126,7 +126,7 @@ describe('D-126: tree tabs', () => {
 describe('owner, 2026-11-17: remove an unregistered person', () => {
   it('«احذفه من الشجرة» with a reason; not offered for himself', async () => {
     const other = { ...me, me: 'fahd', person: { ...me.person, id: '11111111-2222-3333-4444-555555555555', name: 'خطأ', registered: false, title: 'ابنك' }, children: [] };
-    const fetch = vi.fn((url: string) => url.endsWith('/remove') ? reply({ state: 'applied' }) : url.includes('/api/tree/focus/11111111-2222-3333-4444-555555555555') ? reply(other) : reply(me));
+    const fetch = vi.fn((url: string, _init?: RequestInit) => url.endsWith('/remove') ? reply({ state: 'applied' }) : url.includes('/api/tree/focus/11111111-2222-3333-4444-555555555555') ? reply(other) : reply(me));
     vi.stubGlobal('fetch', fetch);
     render(<Root path="/tree/11111111-2222-3333-4444-555555555555" search="" />);
    

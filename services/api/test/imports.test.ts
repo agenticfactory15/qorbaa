@@ -134,6 +134,30 @@ describe.skipIf(!testUrl)('GEDCOM import', () => {
     expect(e.marriages(P().fahd!)).toHaveLength(1); // ريم once
   });
 
+  it('owner, 2026-11-17: four agreeing names are linked without asking; fewer are asked; «لا تضفه» leaves one out', async () => {
+    const c = await verified(ctx, 'fahd');
+    // The file holds فهد (the anchor) and, apart from him, سلمان بن خالد بن سعد بن إبراهيم (four names agree with the tree)
+    // and نورة بنت عبدالله (two names agree: asked).
+    const file = ged([
+      { x: '@I1@', name: 'فهد', sex: 'M' }, { x: '@I2@', name: 'عبدالله', sex: 'M' },
+      { x: '@S1@', name: 'سلمان', sex: 'M' }, { x: '@S2@', name: 'خالد', sex: 'M' }, { x: '@S3@', name: 'سعد', sex: 'M' }, { x: '@S4@', name: 'إبراهيم', sex: 'M' },
+      { x: '@S5@', name: 'ريان', sex: 'M' }, { x: '@N1@', name: 'نورة', sex: 'F' }, { x: '@N2@', name: 'عبدالله', sex: 'M' }, { x: '@Z1@', name: 'زائد', sex: 'M' },
+    ], [{ x: '@F1@', h: '@I2@', c: ['@I1@'] }, { x: '@F2@', h: '@S2@', c: ['@S1@'] }, { x: '@F3@', h: '@S3@', c: ['@S2@'] }, { x: '@F4@', h: '@S4@', c: ['@S3@'] },
+      { x: '@F5@', h: '@S1@', c: ['@S5@'] }, { x: '@F6@', h: '@N2@', c: ['@N1@'] }, { x: '@F7@', h: '@I1@', c: ['@Z1@'] }]);
+    const id = (await upload(c, file)).body.id;
+    const plan = (await http().post(`/api/imports/${id}/plan`).set('cookie', c).send({ anchorXref: '@I1@', anchorPersonId: P().fahd, skip: ['@Z1@'] })).body;
+    expect(plan.ask.map((x: { xref: string }) => x.xref)).toEqual(['@N1@']);
+    expect(plan.auto).toBeGreaterThanOrEqual(1);
+    expect(plan.left.map((x: { nasab: string }) => x.nasab.replace(' الاصطناعي', ''))).toEqual(['زائد بن فهد بن عبدالله']);
+    expect(plan.newPeople.map((x: { nasab: string }) => x.nasab.replace(' الاصطناعي', ''))).toContain('ريان بن سلمان بن خالد بن سعد بن إبراهيم');
+    await http().post(`/api/imports/${id}/commit`).set('cookie', c).send({ anchorXref: '@I1@', anchorPersonId: P().fahd, skip: ['@Z1@'] });
+    // سلمان and his fathers ride on the one confirmation of the anchor; زائد was not added.
+    const pending = (await http().get('/api/changes/pending').set('cookie', c)).body;
+    expect(pending).toHaveLength(1);
+    expect(pending[0].links.map((l: { tree: string }) => l.tree.replace(' الاصطناعي', ''))).toEqual(expect.arrayContaining(['سلمان بن خالد بن سعد بن إبراهيم']));
+    expect((await ctx.pool.query(`select count(*)::int as n from person_record where import_batch_id = $1 and legacy_id = '@Z1@'`, [id])).rows[0].n).toBe(0);
+  });
+
   it('D-106: the plan before the commit says who is already there, who is new, who stays apart and who is left out; the file search says where each one went', async () => {
     const c = await verified(ctx, 'fahd');
     const v1 = ged([{ x: '@I1@', name: 'فهد', sex: 'M', birt: '1990' }, { x: '@I2@', name: 'عبدالله', sex: 'M' }, { x: '@I3@', name: 'ريم', sex: 'F' }, { x: '@I4@', name: 'سعود', sex: 'M', birt: '2015' }],
