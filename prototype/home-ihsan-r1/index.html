@@ -265,7 +265,8 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .vs small { font-size: 11px; color: var(--muted); } .vs b { font-size: 15px; }
 .vs .score { font-family: var(--font-display); font-size: 28px; line-height: 1.1; color: var(--ink); }
 .ranks { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
-.ranks li { display: grid; grid-template-columns: 18px 88px 1fr 28px; align-items: center; gap: var(--space-2); font-size: 13px; padding: 4px 6px; border-radius: var(--radius-sm); }
+.seg.four { grid-template-columns: repeat(4, 1fr); }
+.ranks li { display: grid; grid-template-columns: 18px 92px 1fr 30px; align-items: center; gap: var(--space-2); font-size: 13px; padding: 4px 6px; border-radius: var(--radius-sm); }
 .ranks li.me { background: var(--primary-soft); font-weight: 700; }
 /* IHSAN */
 .seg { display: grid; grid-template-columns: repeat(3, 1fr); background: var(--sand); border-radius: var(--radius-pill); padding: 3px; }
@@ -389,7 +390,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
         <ul>
           <li><b>الرئيسية (الإصدار ٣) مثل تويتر:</b> الشريط السفلي للتنقل بين الصفحات، وشريط علوي داخل الصفحة: «مجلس العائلة» · «يحتاجك» · «صِل رحمك»، وعلى كل تبويب عدد الجديد فيه، ويختفي العدد عند فتحه. كل تبويب يعرض شيئًا واحدًا فقط.</li>
           <li><b>الشجرة:</b> «الشجرة · الجدد · عائلتي». طريقة العرض (شخص واحد، رسم، قائمة) صارت مفتاحًا صغيرًا داخل تبويب الشجرة، لا تبويبات. «الجدد» عليه عدد من انضم أو أُضيف حديثًا.</li>
-          <li><b>الألعاب:</b> «العب · التحديات · الأبطال · قدراتي». أول «العب» شريط بأبطال الأسبوع ومرتبة أسرتك و«المزيد». في «الأبطال» الأسرة الأفضل بجانب أسرتك لكل مستوى، ثم الترتيب كاملًا وأسرتك مظللة.</li>
+          <li><b>الألعاب:</b> «العب · التحديات · الأبطال · قدراتي». أول «العب» شريط بأبطال الأسبوع ومرتبة أسرتك و«المزيد». في «الأبطال» البطل بجانبك لكل قدرة، والأسرة الأفضل بجانب أسرتك لكل مستوى، ثم الترتيب كاملًا وأسرتك مظللة.</li>
           <li>الإحسان بالنمط نفسه: «أساعد» · «أحتاج» · «رسائلي» مع أعداد الجديد.</li>
           <li><b>«مجلس العائلة»</b> بدل «أخبار العائلة»: المكان الذي تُتداول فيه أخبار الأهل وذكرياتهم ولقاءاتهم، كما في مجالسنا.</li>
           <li>وافقتَ على: المساعدة المالية عبر الصندوق فقط، والقرض الحسن بلا تسجيل مبالغ، و«صِل رحمك».</li>
@@ -559,7 +560,7 @@ function games() {
     // Owner (14:53): the champions are what make people play, so a slice of them opens the page.
     body = `<section class="card champ-strip"><div class="sec-head"><b>أبطال العائلة هذا الأسبوع</b><button class="link" data-gtab="champs">المزيد</button></div>
         <div class="champ-row">${[['الكاملة', 'ابن عمك فهد', 'ف'], ['الذاكرة', 'عمتك هيلة', 'ه'], ['التركيز', 'أنت', 'خ'], ['الاستدلال', 'ابنك سلمان', 'س']].map(([a, w, i]) => `<span class="ch"><span class="avatar ${w === 'أنت' ? '' : ''}">${i}</span><b>${w}</b><small>${a}</small></span>`).join('')}</div>
-        <p class="muted">أسرتك «أسرة سعد» الثانية بين الأسر الكبرى، تفصلها ١٢ نقطة عن الأولى.</p></section>
+        <p class="muted">أنت الرابع في الدرجة الكاملة، وبطل التركيز. أسرتك «أسرة سعد» الثانية بين الأسر الكبرى.</p></section>
       <section class="card"><b>تمرين اليوم · نحو ٥ دقائق</b><p class="muted">ثلاث ألعاب، واحدة لكل قدرة: الذاكرة والتركيز والاستدلال.</p>
         <div class="trow">${['ذاكرة المواقع', 'عين الصقر', 'اكتشف النمط'].map((g, i) => `<span class="tnode ${i === 0 ? 'me' : ''}"><b>${g}</b><small>${i === 0 ? 'التالية' : ''}</small></span>`).join('')}</div>
         <button class="btn primary block" data-toast="تبدأ «ذاكرة المواقع»">ابدأ التمرين</button></section>
@@ -577,8 +578,22 @@ function games() {
       mid: { n: 'الوسطى', best: ['أسرة خالد', 71, 5], mine: ['أسرة خالد', 71, 5, 1, 3], rest: [['أسرة خالد', 71], ['أسرة فهد', 58], ['أسرة تركي', 33]] },
       small: { n: 'الصغرى', best: ['أسرة فيصل', 64, 3], mine: ['أسرة سلمان', 52, 2, 2, 5], rest: [['أسرة فيصل', 64], ['أسرة سلمان', 52], ['أسرة بدر', 47], ['أسرة حمد', 30], ['أسرة يوسف', 21]] } }[lv];
     const same = L.best[0] === L.mine[0];
-    body = `<section class="card"><b>أبطال العائلة هذا الأسبوع</b>
-      <dl class="readout"><dt>الدرجة الكاملة</dt><dd>ابن عمك فهد</dd><dt>الذاكرة</dt><dd>عمتك هيلة</dd><dt>التركيز</dt><dd>أنت</dd><dt>الاستدلال</dt><dd>ابنك سلمان</dd></dl></section>
+    // Owner (15:00): people too: the best beside me, ability by ability, then the ranking with me highlighted.
+    const ab = S.abil ?? 'all';
+    const P = { all: { n: 'الدرجة الكاملة', best: ['ابن عمك فهد', 'ف', 912], me: [744, 4, 23], top: [['ابن عمك فهد', 912], ['عمتك هيلة', 860], ['ابنك سلمان', 801], ['أنت', 744], ['أخوك عبدالله', 702]] },
+      mem: { n: 'الذاكرة', best: ['عمتك هيلة', 'ه', 948], me: [690, 6, 21], top: [['عمتك هيلة', 948], ['ابن عمك فهد', 880], ['جدتك نورة', 812], ['ابنك سلمان', 760], ['أخوك عبدالله', 731], ['أنت', 690]] },
+      foc: { n: 'التركيز', best: ['أنت', 'خ', 931], me: [931, 1, 19], top: [['أنت', 931], ['ابن عمك فهد', 905], ['ابنك سلمان', 870], ['عمك سعد', 811], ['عمتك هيلة', 777]] },
+      rea: { n: 'الاستدلال', best: ['ابنك سلمان', 'س', 889], me: [702, 5, 17], top: [['ابنك سلمان', 889], ['ابن عمك فهد', 850], ['عمتك هيلة', 790], ['أخوك عبدالله', 740], ['أنت', 702]] } }[ab];
+    const meBest = P.best[0] === 'أنت';
+    body = `<section class="card"><b>الأفراد</b>
+        <div class="seg four" role="group" aria-label="القدرة">${[['all', 'الكاملة'], ['mem', 'الذاكرة'], ['foc', 'التركيز'], ['rea', 'الاستدلال']].map(([k, l]) => `<button data-abil="${k}" aria-selected="${ab === k}">${l}</button>`).join('')}</div>
+        <div class="vs">
+          <div class="side best"><small>بطل ${P.n}</small><b>${P.best[0]}</b><span class="score">${AR(P.best[2])}</span></div>
+          <div class="side mine"><small>${meBest ? 'أنت البطل 🎉' : `أنت · المرتبة ${AR(P.me[1])} من ${AR(P.me[2])}`}</small><b>أنت</b><span class="score">${AR(P.me[0])}</span></div>
+        </div>
+        ${meBest ? `<p class="muted">يليك ${P.top[1][0]} بفارق ${AR(P.top[0][1] - P.top[1][1])} نقطة.</p>` : `<p class="muted">يفصلك عن البطل ${AR(P.best[2] - P.me[0])} نقطة. جولة جيدة في «${ab === 'mem' ? 'ذاكرة المواقع' : ab === 'foc' ? 'عين الصقر' : 'اكتشف النمط'}» تقرّبك.</p>`}
+        <ol class="ranks">${P.top.map(([n, sc], k) => `<li class="${n === 'أنت' ? 'me' : ''}"><span>${AR(k + 1)}</span><b>${n}</b><span class="bar-p"><i style="width:${Math.round(sc / 10)}%"></i></span><span class="money">${AR(sc)}</span></li>`).join('')}</ol>
+        <button class="btn primary block" data-toast="تبدأ جولة في هذه القدرة">العب لتتقدّم</button></section>
       <section class="card"><b>الأسر</b>
         <div class="seg" role="group" aria-label="مستوى الأسر">${[['big', 'الكبرى'], ['mid', 'الوسطى'], ['small', 'الصغرى']].map(([k, l]) => `<button data-flevel="${k}" aria-selected="${lv === k}">${l}</button>`).join('')}</div>
         <div class="vs">
@@ -743,6 +758,7 @@ document.addEventListener('click', e => {
   else if (d.ttab) { S.treeTab = d.ttab; S.seen.add('t-' + d.ttab); }
   else if (d.tview) S.treeView = d.tview;
   else if (d.flevel) S.famLevel = d.flevel;
+  else if (d.abil) S.abil = d.abil;
   else if (d.gtab) { S.gameTab = d.gtab; S.seen.add('g-' + d.gtab); }
   else if (d.htab) { S.seen.add(S.homeTab); S.homeTab = d.htab; }
   else if (d.filter) S.filter = d.filter;
