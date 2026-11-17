@@ -90,3 +90,30 @@ describe('post page and comments', () => {
     expect(screen.getByRole('button', { name: 'أعجبني · ٢' }).getAttribute('aria-pressed')).toBe('false');
   });
 });
+
+describe('D-125: home tabs', () => {
+  it('«مجلس العائلة» · «يحتاجك» · «صِل رحمك», with counts of what is new; «يحتاجك» gathers what waits for me', async () => {
+    localStorage.clear(); localStorage.setItem('qurba.seen.feed', '[]');
+    const fetch = vi.fn((url: string) => {
+      if (url.includes('/api/feed')) return reply([post()]);
+      if (url.includes('/api/claims/pending')) return reply([{ id: 'c1', nasab: 'ماجد بن سلمان', father: 'سلمان', given: 'ماجد' }]);
+      if (url.includes('/api/ihsan/direct')) return reply([{ id: 'd1', requester: 'أحد أقاربك', title: null, biller: 'الكهرباء', amount: 640, remaining: 400, state: 'open', mine: false, helping: false, household: 6, orphans: 2 }]);
+      if (url.includes('/api/me')) return reply({ password: null, google: null });
+      return reply([]);
+    });
+    vi.stubGlobal('fetch', fetch);
+    render(<Root path="/" search="" />);
+    expect(await screen.findByText('عشاء العائلة')).toBeTruthy();
+    expect(screen.getByRole('tab', { name: 'مجلس العائلة' }).getAttribute('aria-selected')).toBe('true');
+        const need = await screen.findByRole('tab', { name: 'يحتاجك، ٣ جديد' });
+    await act(async () => { fireEvent.click(need); });
+    expect(screen.getByText('احفظ دخولك ببريدك أو حساب Google')).toBeTruthy();
+    expect(screen.getByText('فاتورة الكهرباء · بقي ٤٠٠ ر.س')).toBeTruthy();
+    expect(screen.getByText('أحد أقاربك · أسرة من ٦ فيها يتيمان')).toBeTruthy();
+    expect(screen.getByText('هل تعرف ماجد بن سلمان؟')).toBeTruthy();
+    expect(location.hash).toBe('#need');
+    await act(async () => { fireEvent.click(screen.getByRole('tab', { name: 'مجلس العائلة' })); });
+    expect(screen.getByRole('tab', { name: 'يحتاجك' })).toBeTruthy(); // seen: the count is gone
+    history.replaceState(null, '', '/');
+  });
+});

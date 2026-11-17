@@ -11,7 +11,9 @@ import {
 } from './api';
 import { ReportButton } from '../moderation/Moderation';
 import { getShares, ShareCardView, type ShareCard } from '../timeline/Share';
-import { GamesHomeCard } from '../games/Games';
+import { markSeen, seenIds, TopTabs, unseen, useHashTab } from '../frame/TopTabs';
+import { loadNeeds, type Need } from '../home/needs';
+import { SilaFive } from '../home/SilaFive';
 import { knownMember } from '../frame/AppFrame';
 import { useLeaveGuard } from '../frame/useLeaveGuard';
 
@@ -40,7 +42,7 @@ export function ago(iso: string, now = Date.now()): string {
 const fullDate = (iso: string) => { const t = Date.parse(iso); return Number.isFinite(t) ? new Date(t).toLocaleString('ar-SA-u-ca-islamic-umalqura-nu-arab', { dateStyle: 'full', timeStyle: 'short' }) : ''; };
 const AUDIENCE_LABEL: Record<Audience, string> = { verified: 'جميع أقاربي الموثَّقين', close: 'أقاربي المقرّبون', mahrams_women: 'المحارم والنساء فقط' };
 
-function PostCard({ p, onChange, onRemoved, full = false }: { p: Post; onChange: (p: Post) => void; onRemoved: () => void; full?: boolean }) {
+function PostCard({ p, onChange, onRemoved, full = false, fresh = false }: { p: Post; onChange: (p: Post) => void; onRemoved: () => void; full?: boolean; fresh?: boolean }) {
   const [confirmDel, setConfirmDel] = useState(false);
   // D-118 and owner's note 13: «حذف» lives in the post's «⋯» menu, with a confirmation, not on its own line.
   const [menu, setMenu] = useState(false);
@@ -54,7 +56,7 @@ function PostCard({ p, onChange, onRemoved, full = false }: { p: Post; onChange:
   // The shared message carries the link to the post, so relatives open it in Qurba (owner's review).
   const share = shareMessage(p);
   return (
-    <article className="card post" aria-labelledby={`p-${p.id}`}>
+    <article className={`card post${fresh ? ' fresh' : ''}`} aria-labelledby={`p-${p.id}`}>
       <header className="post-head">
         <span id={`p-${p.id}`} className="post-author">{p.author.name}</span>
         {p.author.title && <span className="rel-chip">{p.author.title}</span>}
@@ -96,67 +98,112 @@ function PostCard({ p, onChange, onRemoved, full = false }: { p: Post; onChange:
 }
 
 const SCOPE_LABEL: Record<string, string> = { all: 'كل الأقارب', close: 'المقرّبون', family: 'عائلتي', women: 'المحارم والنساء' };
-const TABS: [string, string][] = [['all', 'الكل'], ['news', 'الأخبار'], ['occasion', 'المناسبات'], ['text', 'عام']];
+const HOME_TABS = ['feed', 'need', 'sila'];
 
-/** «/»: the feed for members; the welcome screen for everyone else (and while loading). */
+/**
+ * «/»: the welcome screen for visitors; for members three tabs (D-125): «مجلس العائلة» (the family's posts, memories,
+ * gatherings and help, newest first), «يحتاجك» (what waits for my answer) and «صِل رحمك» (five relatives a day). Each
+ * tab shows one thing only, and its count of what is new.
+ */
 export function Home() {
   const [posts, setPosts] = useState<Post[] | null>(null);
   const [signedOut, setSignedOut] = useState(false);
-  const [tab, setTab] = useState('all');
-  const [more, setMore] = useState(true);
-  const [scope, setScope] = useState('all');
-  const [scopes, setScopes] = useState<string[]>([]);
-  useEffect(() => { getScopes().then(s => setScopes(Array.isArray(s) ? s : []), () => undefined); }, []);
-  // #32: cards shared from their pages, in «الكل» with no scope filter, merged by date with the posts.
-  const [shares, setShares] = useState<ShareCard[]>([]);
-  const withShares = tab === 'all' && scope === 'all';
+  const [tab, setTab] = useHashTab(HOME_TABS);
+  const [needs, setNeeds] = useState<Need[] | null>(null);
+  const [silaIds, setSilaIds] = useState<string[]>([]);
+  const [fresh, setFresh] = useState<Set<string>>(new Set());
   useEffect(() => {
-    getFeed(tab, undefined, scope).then(p => { setPosts(p); setMore(p.length >= 30); }, e => { if (e instanceof ApiError && (e.status === 401 || e.status === 404)) setSignedOut(true); });
-    if (withShares) getShares().then(v => setShares(Array.isArray(v) ? v : []), () => setShares([])); else setShares([]);
-  }, [tab, scope]);
+    getFeed('all', undefined, 'all').then(p => {
+      setPosts(p);
+      // First visit on this device: what is there now is the starting point, not «new».
+      if (!localStorage.getItem('qurba.seen.feed')) markSeen('feed', p.map(x => x.id));
+      const seen = seenIds('feed'); setFresh(new Set(p.filter(x => !seen.has(x.id)).map(x => x.id)));
+    }, e => { if (e instanceof ApiError && (e.status === 401 || e.status === 404)) setSignedOut(true); });
+    loadNeeds().then(setNeeds, () => setNeeds([]));
+  }, []);
+  // What the open tab shows counts as seen.
+  useEffect(() => {
+    if (tab === 'feed' && posts) markSeen('feed', posts.map(p => p.id));
+    if (tab === 'need' && needs) markSeen('need', needs.map(n => n.id));
+    if (tab === 'sila' && silaIds.length) markSeen('sila', silaIds);
+  }, [tab, posts, needs, silaIds]);
   const [loaded, setLoaded] = useState(false);
   useEffect(() => { if (posts) setLoaded(true); }, [posts]);
   // Until the first answer the visitor may be signed out: show the welcome screen, as before.
   // Owner's note 11: a member coming back sees the page wait, not the welcome screen for a moment.
   if (signedOut || (!loaded && posts === null && !knownMember())) return <App />;
-  // While a tab loads, keep the page and show a short wait (owner's review: it used to flash the welcome screen).
+  const count = (k: string, ids: string[] | null) => (ids ? unseen(k, ids) : 0);
   return (
     <div className="home">
-      <main className="feed-wrap" aria-busy={posts === null}>
-        <h1 className="sr">أخبار العائلة</h1>
-        {/* D-118: one filter area: what (type) and from whom (scope), together; the games line after it. */}
-        <div className="feed-filters">
-          <div className="tabs" role="tablist" aria-label="أنواع الأخبار">
-            {TABS.map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => { setPosts(null); setTab(k); }}>{l}</button>)}
-          </div>
-          {scopes.length > 1 && (
-            <label className="scope-pick"><span>من:</span>
-              <select value={scope} onChange={e => { setPosts(null); setScope(e.target.value); }} aria-label="نطاق الأخبار">
-                {scopes.map(s => <option key={s} value={s}>{SCOPE_LABEL[s] ?? s}</option>)}
-              </select>
-            </label>
-          )}
-        </div>
-        <GamesHomeCard />
-        {posts === null && <p className="muted" role="status">لحظة…</p>}
-        {posts?.length === 0 && shares.length === 0 && (
-          <div className="empty flow">
-            <p>لا أخبار هنا بعد. شارك أهلك خبرًا أو مناسبة.</p>
-            <a className="btn primary" href="/publish">انشر</a>
-          </div>
-        )}
-        {posts && [...posts.map(p => ({ at: p.createdAt, p })), ...shares.filter(s => !more || !posts.length || s.createdAt >= posts.at(-1)!.createdAt).map(s => ({ at: s.createdAt, s }))]
-          .sort((a, b) => b.at.localeCompare(a.at))
-          .map(x => ('p' in x
-            ? <PostCard key={x.p.id} p={x.p} onChange={n => setPosts(posts.map(y => (y.id === n.id ? n : y)))} onRemoved={() => setPosts(posts.filter(y => y.id !== x.p.id))} />
-            : <ShareCardView key={`s${x.s.id}`} s={x.s} />))}
-        {more && posts && posts.length > 0 && <button type="button" className="btn quiet" onClick={() => {
-          const before = posts.at(-1)!.createdAt;
-          void getFeed(tab, before, scope).then(n => { setPosts([...posts, ...n]); setMore(n.length >= 30); }, () => undefined);
-          if (withShares) void getShares(before).then(n => { if (Array.isArray(n)) setShares(s => [...s, ...n.filter(x => !s.some(y => y.id === x.id))]); }, () => undefined);
-        }}>المزيد</button>}
+      <h1 className="sr">الرئيسية</h1>
+      <TopTabs label="الرئيسية" current={tab} onChange={setTab} items={[
+        { key: 'feed', label: 'مجلس العائلة', count: count('feed', posts?.map(p => p.id) ?? null) },
+        { key: 'need', label: 'يحتاجك', count: count('need', needs?.map(n => n.id) ?? null) },
+        { key: 'sila', label: 'صِل رحمك', count: count('sila', silaIds) },
+      ]} />
+      <main className="feed-wrap" id={`panel-${tab}`} role="tabpanel" aria-labelledby={`tab-${tab}`} aria-busy={tab === 'feed' ? posts === null : tab === 'need' ? needs === null : false}>
+        {tab === 'feed' && <FeedPanel posts={posts} setPosts={setPosts} fresh={fresh} />}
+        {tab === 'need' && <NeedsPanel needs={needs} />}
+        <div hidden={tab !== 'sila'}><SilaFive onIds={setSilaIds} /></div>
       </main>
     </div>
+  );
+}
+
+function FeedPanel({ posts, setPosts, fresh }: { posts: Post[] | null; setPosts: (p: Post[]) => void; fresh: Set<string> }) {
+  const [more, setMore] = useState(true);
+  const [scope, setScope] = useState('all');
+  const [scopes, setScopes] = useState<string[]>([]);
+  const [list, setList] = useState<Post[] | null>(posts);
+  useEffect(() => { getScopes().then(s => setScopes(Array.isArray(s) ? s : []), () => undefined); }, []);
+  useEffect(() => { if (scope === 'all') { setList(posts); setMore((posts?.length ?? 0) >= 30); } }, [posts, scope]);
+  useEffect(() => { if (scope !== 'all') { setList(null); getFeed('all', undefined, scope).then(p => { setList(p); setMore(p.length >= 30); }, () => setList([])); } }, [scope]);
+  // #32: cards shared from their pages, with no scope filter, merged by date with the posts.
+  const [shares, setShares] = useState<ShareCard[]>([]);
+  useEffect(() => { if (scope === 'all') getShares().then(v => setShares(Array.isArray(v) ? v : []), () => setShares([])); else setShares([]); }, [scope]);
+  const update = (next: Post[]) => { setList(next); if (scope === 'all') setPosts(next); };
+  return (
+    <>
+      {scopes.length > 1 && (
+        <label className="scope-pick"><span>من:</span>
+          <select value={scope} onChange={e => setScope(e.target.value)} aria-label="من أي أقاربك">
+            {scopes.map(s => <option key={s} value={s}>{SCOPE_LABEL[s] ?? s}</option>)}
+          </select>
+        </label>
+      )}
+      {list === null && <p className="muted" role="status">لحظة…</p>}
+      {list?.length === 0 && shares.length === 0 && (
+        <div className="empty flow">
+          <p>لا شيء في المجلس بعد. شارك أهلك خبرًا أو ذكرى أو مناسبة.</p>
+          <a className="btn primary" href="/publish">انشر</a>
+        </div>
+      )}
+      {list && [...list.map(p => ({ at: p.createdAt, p })), ...shares.filter(s => !more || !list.length || s.createdAt >= list.at(-1)!.createdAt).map(s => ({ at: s.createdAt, s }))]
+        .sort((a, b) => b.at.localeCompare(a.at))
+        .map(x => ('p' in x
+          ? <PostCard key={x.p.id} p={x.p} fresh={fresh.has(x.p.id)} onChange={n => update(list.map(y => (y.id === n.id ? n : y)))} onRemoved={() => update(list.filter(y => y.id !== x.p.id))} />
+          : <ShareCardView key={`s${x.s.id}`} s={x.s} />))}
+      {more && list && list.length > 0 && <button type="button" className="btn quiet" onClick={() => {
+        const before = list.at(-1)!.createdAt;
+        void getFeed('all', before, scope).then(n => { update([...list, ...n]); setMore(n.length >= 30); }, () => undefined);
+        if (scope === 'all') void getShares(before).then(n => { if (Array.isArray(n)) setShares(s => [...s, ...n.filter(x => !s.some(y => y.id === x.id))]); }, () => undefined);
+      }}>المزيد</button>}
+    </>
+  );
+}
+
+function NeedsPanel({ needs }: { needs: Need[] | null }) {
+  if (!needs) return <p className="muted" role="status">لحظة…</p>;
+  if (!needs.length) return (
+    <div className="card all-clear"><b>لا شيء ينتظرك اليوم</b><p className="hint">بادر أنت: اكتب ذكرى، أو صِل قريبًا، أو اقترح لقاءً.</p></div>
+  );
+  return (
+    <ul className="needs">{needs.map((n, i) => (
+      <li key={n.id} className="need" data-k={n.k}>
+        <span className="t"><span className="kind">{n.kind}</span><b>{n.text}</b>{n.sub && <small>{n.sub}</small>}</span>
+        <a className={`btn small ${i === 0 ? 'primary' : 'quiet'}`} href={n.href}>{n.act}</a>
+      </li>
+    ))}</ul>
   );
 }
 

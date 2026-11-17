@@ -662,3 +662,33 @@ button.nav-item { border: 0; font: inherit; font-size: 12px; font-weight: 600; c
 .app .share-card .subtitle { font-size: 16px; line-height: 24px; }
 .post-actions { flex-wrap: nowrap; justify-content: space-between; gap: 0; }
 .post-actions > * { flex: 0 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; }
+
+/* D-125: the tab bar inside a page, under the app bar; a count of what is new on each tab. */
+.toptabs { display: flex; background: var(--surface); border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 6; }
+.app .toptabs { top: 53px; }
+.toptabs button { flex: 1 1 0; min-width: 0; min-height: 46px; border: 0; background: none; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 6px; font: inherit; font-size: 14px; font-weight: 600; color: var(--muted); border-bottom: 3px solid transparent; padding: 0 var(--space-1); white-space: nowrap; }
+.toptabs button[aria-selected="true"] { color: var(--ink); font-weight: 700; border-bottom-color: var(--primary); }
+.toptabs .cnt { min-width: 20px; height: 20px; padding: 0 6px; border-radius: var(--radius-pill); background: var(--primary); color: var(--on-primary); font-size: 11px; font-weight: 700; display: inline-grid; place-items: center; }
+.post.fresh { border-inline-start: 3px solid var(--primary); }
+/* «يحتاجك» and «صِل رحمك»: one list card, one action per line. */
+.needs { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-lg); overflow: hidden; }
+.needs > li + li { border-top: 1px solid var(--line); }
+.need { display: grid; grid-template-columns: 4px 1fr auto; align-items: center; gap: var(--space-3); padding: 10px var(--space-3) 10px var(--space-3); padding-inline-start: 0; --kc: var(--primary); }
+.need::before { content: ""; align-self: stretch; border-start-end-radius: var(--radius-sm); border-end-end-radius: var(--radius-sm); background: var(--kc); }
+.need .t { display: flex; flex-direction: column; min-width: 0; }
+.need .t b { font-size: 14px; font-weight: 600; line-height: 1.45; }
+.need .t small { font-size: 12px; color: var(--muted); }
+.need .kind { font-size: 11px; font-weight: 700; color: var(--kc); }
+.need[data-k="need"] { --kc: var(--gold); } .need[data-k="need"] .kind { color: var(--gold-ink); }
+.need[data-k="game"] { --kc: var(--kin); }
+.need[data-k="visit"] { --kc: var(--pending); } .need[data-k="visit"] .kind { color: var(--muted); }
+.need .btn.small { flex: none; width: auto; }
+.all-clear { display: flex; flex-direction: column; gap: var(--space-1); }
+.sila-row { display: grid; grid-template-columns: auto 1fr auto auto; align-items: center; gap: var(--space-2); padding: 8px var(--space-3); }
+.sila-row .avatar { width: 40px; height: 40px; border-radius: var(--radius-pill); background: var(--primary-soft); color: var(--primary); display: inline-grid; place-items: center; font-weight: 700; }
+.sila-row.news .avatar { box-shadow: 0 0 0 2px var(--gold); }
+.sila-row .t { display: flex; flex-direction: column; min-width: 0; text-decoration: none; color: var(--ink); }
+.sila-row .t b { font-size: 14px; font-weight: 600; }
+.sila-row .t small { font-size: 12px; color: var(--muted); }
+.sila-row .btn.small { width: auto; grid-column: span 2; }
+.icon-btn.round { min-width: 40px; min-height: 40px; background: var(--primary-soft); }
