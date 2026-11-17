@@ -102,7 +102,7 @@ describe.skipIf(!testUrl)('news feed', () => {
     await http().post(`/api/invites/${inv.link.split('/').pop()}/verify`).send({ fatherName: 'خالد' });
     const box = (await http().get('/api/inbox').set('cookie', cf)).body;
     expect(box.unread).toBe(1);
-    expect(box.items[0]).toMatchObject({ kind: 'invitee_joined', text: 'انضم سلمان بدعوتك. شكرًا لك على الصلة.', read: false });
+    expect(box.items[0]).toMatchObject({ kind: 'invitee_joined', text: 'انضم ابن عمك سلمان بدعوتك. شكرًا لك على الصلة.', read: false });
     await http().post('/api/inbox/read').set('cookie', cf);
     expect((await http().get('/api/inbox').set('cookie', cf)).body.unread).toBe(0);
     void cn;
