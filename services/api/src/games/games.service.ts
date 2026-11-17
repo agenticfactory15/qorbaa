@@ -261,6 +261,17 @@ export class GamesService {
     };
     const inGroup = (r: RoundRow, key: Ability | 'all') => key === 'all' || ABILITY_OF[r.game] === key;
     const people = [...new Set(rounds.map(r => r.person_id))];
+    // D-127: the best beside me: this week's ranking (the first five, then my place among everyone ranked). Others
+    // appear only if they opted in to the champions and their results are visible to me; otherwise «hidden».
+    const rank = (val: (id: string, which: 'week') => number | null) => {
+      const ranked = people.filter(id => optIn.has(id) || id === me.personId).map(id => ({ id, v: val(id, 'week') }))
+        .filter((x): x is { id: string; v: number } => x.v !== null).sort((x, y) => y.v - x.v);
+      const at = ranked.findIndex(x => x.id === me.personId);
+      return {
+        of: ranked.length, mine: at >= 0 ? at + 1 : null,
+        top: ranked.slice(0, 5).map(x => (x.id === me.personId ? { ...who(x.id), value: x.v, me: true } : visible.has(x.id) ? { ...who(x.id), value: x.v } : { hidden: true as const, value: x.v })),
+      };
+    };
     const perAbility = (['all', ...ABILITIES] as const).map(a => {
       const val = (id: string, which: 'week' | 'overall' | 'before') => {
         const mine = rounds.filter(r => r.person_id === id);
@@ -284,6 +295,7 @@ export class GamesService {
         week: { top: pick('week'), improved: rise ? (visible.has(rise.id) ? { ...who(rise.id), rise: rise.v } : { hidden: true as const }) : null },
         overall: { top: pick('overall') },
         me: { week: val(me.personId, 'week'), overall: val(me.personId, 'overall') },
+        ranking: rank(val),
       };
     });
     return { since, perGame, perAbility, weekRounds, comp };

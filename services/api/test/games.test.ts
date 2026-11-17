@@ -178,6 +178,11 @@ describe.skipIf(!testUrl)('games API', () => {
     expect(mem.week.top).toMatchObject({ name: 'عبدالله', title: 'أبوك' });
     expect(mem.me.week).toBeLessThan(mem.week.top.value);
     expect(mem.overall.top).toMatchObject({ name: 'عبدالله' }); // note 6: no longer empty
+    // D-127: the best beside me: the ranking this week and my place in it.
+    expect(mem.ranking.of).toBe(3);
+    expect(mem.ranking.top[0]).toMatchObject({ name: 'عبدالله', title: 'أبوك' });
+    expect(mem.ranking.top.find((x: { me?: boolean }) => x.me)).toMatchObject({ title: 'أنت' });
+    expect(mem.ranking.mine).toBeGreaterThan(1);
     expect(d.families).toBeUndefined(); // note 5: branches, not the big family
     expect(d.branches.levels).toHaveLength(1); // a four-generation tree has one level
     expect(d.branches.list.find((b: { name: string }) => b.name === 'أسرة عبدالله').mine).toBe(true);

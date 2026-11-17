@@ -701,3 +701,4 @@ button.nav-item { border: 0; font: inherit; font-size: 12px; font-weight: 600; c
 .readout dd { margin: 0; font-weight: 700; }
 .need > a.t { text-decoration: none; color: var(--ink); }
 .app .tree .toptabs ~ .appbar { top: 99px; }
+.need.plain::before { background: none; }

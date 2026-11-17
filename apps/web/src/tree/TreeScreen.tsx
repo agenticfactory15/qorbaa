@@ -396,7 +396,7 @@ function FamilyPanel({ person, onShare }: { person: { id: string; family: string
         <button type="button" className="btn primary small" onClick={onShare}>شارك شجرة العائلة</button>
       </section>
       <ul className="needs">{links.map(([href, t, sub]) => (
-        <li key={href} className="need"><a className="t" href={href}><b>{t}</b><small>{sub}</small></a><span aria-hidden="true">←</span></li>
+        <li key={href} className="need plain"><a className="t" href={href}><b>{t}</b><small>{sub}</small></a><span aria-hidden="true">←</span></li>
       ))}</ul>
     </>
   );
