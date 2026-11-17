@@ -11,6 +11,7 @@ import { ShareChoice, ShareStatus, type ShareAudience } from '../timeline/Share'
 import { addMemory, addNote, deleteNote, editAbout, getCard, getElders, getFamily, getNotes, getWafa, myGroups, objectMemory, setTribe, type Card, type Elder, type FamilyPage, type Narration, type Note, type Ref, type Wafa } from './api';
 import { FamilyHistory } from './FamilyHistory';
 import { CitedText, Narrations, RefsEditor, RefsList, WikiHistory } from './Wiki';
+import { useLeaveGuard } from '../frame/useLeaveGuard';
 
 // Relationship memory (FR-040, D-032), وفاء (FR-098), elders (FR-051), lineage card (FR-024, D-030), family page (FR-020).
 const num = (n: number) => toArabicDigits(n);
@@ -175,6 +176,7 @@ export function FamilyPageView({ id }: { id?: string }) {
   const [f, setF] = useState<FamilyPage | null | 'x'>(null);
   const [editing, setEditing] = useState(false);
   const [body, setBody] = useState(''); const [reason, setReason] = useState(''); const [source, setSource] = useState('');
+  useLeaveGuard(editing && (reason.trim().length > 0 || source.trim().length > 0));
   const [share, setShare] = useState<ShareAudience | null>(null); // #32: off by default
   // D-118 §4: references and narrations travel with the text.
   const [refs, setRefs] = useState<Ref[]>([]);

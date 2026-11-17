@@ -90,6 +90,11 @@ export function GamesHub() {
       {/* Owner's note 10: why these games: closer relatives through friendly competition, and a mind kept active. */}
       <p className="gm-purpose">دقائق تنشّط ذاكرتك وتركيزك، وتقرّبك من أقاربك في منافسة ودّية. <a href="#gm-why">لماذا هذه الألعاب؟</a></p>
       <Offline />
+      {/* #68-31: the first thing on the page is how to start; the champions (owner's note 19) come right after. */}
+      <div className="gm-start">
+        {next ? <a className="gm-btn primary" href={`/games/${next.game}`}>{s.workout.some(w => w.done) ? 'تابع تمرين اليوم' : 'ابدأ تمرين اليوم'} · ٥ دقائق</a> : <a className="gm-btn primary" href="#gm-all">اختر لعبة</a>}
+        <a className="gm-btn quiet" href="/games/challenge">تحدَّ قريبًا</a>
+      </div>
       {/* Owner's note 19: the competition is what draws people in, so the champions come first, with where I stand. */}
       <section className="gm-card gold gm-champs">
         <div className="gm-headrow"><h2>أبطال العائلة هذا الأسبوع</h2><a className="gm-link" href="/games/champions">التفاصيل ←</a></div>
@@ -117,6 +122,7 @@ export function GamesHub() {
         <div className="gm-headrow"><h2>قدراتي</h2><a className="gm-btn quiet small" href="/games/abilities">التفاصيل</a></div>
         <div className="gm-ringsrow"><Rings abilities={s.abilities} size={108} /><div className="gm-legend">{ABILITIES.map(a => { const x = s.abilities.find(y => y.ability === a)!; return <div key={a} className="gm-l"><AbilityDot a={a} />{ABILITY_NAME[a]}<span className="v">{x.index == null ? <small>بعد {AR(x.roundsNeeded)} {x.roundsNeeded === 1 ? 'جولة' : 'جولات'}</small> : AR(x.index)}</span></div>; })}</div></div>
       </section>
+      <h2 id="gm-all" className="sr">كل الألعاب</h2>
       {ABILITIES.map(a => (
         <section key={a} aria-label={ABILITY_NAME[a]}>
           <h2 className="gm-abhead"><AbilityDot a={a} />{ABILITY_NAME[a]}</h2>

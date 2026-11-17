@@ -218,3 +218,5 @@ svg .ink-red { fill: var(--game-red); } svg .ink-blue { fill: var(--game-blue); 
 .gm-purpose { margin: 0; color: var(--muted); font-size: 14px; }
 .gm-purpose a { color: var(--primary); font-weight: 600; }
 .gm-pair.col { flex-direction: column; align-items: flex-start; gap: 2px; }
+/* #68-31: how to start, first on the page */
+.gm-start { display: grid; grid-template-columns: 2fr 1fr; gap: var(--space-2); }

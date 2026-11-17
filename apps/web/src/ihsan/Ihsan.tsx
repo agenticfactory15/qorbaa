@@ -9,6 +9,7 @@ import {
   type CaseView, type Category, type IhsanHome, type MyRequest, type TContribution, type TRequest, type Visibility,
 } from './api';
 import { AddTreasurer, DirectHelpSection, FundStatusSection, SummaryCard, type Summary } from './Fund';
+import { useLeaveGuard } from '../frame/useLeaveGuard';
 
 // Ihsan (FR-060–064): the needs board of anonymised cases, contributing by external bank transfer to the family fund
 // (the app never moves money, D-022), confidential help requests and referrals (D-024), confidential messages (FR-062),
@@ -156,6 +157,7 @@ export function RequestPage() {
   const [q, setQ] = useState(''); const [hits, setHits] = useState<SearchHit[]>([]);
   const [category, setCategory] = useState<Category | null>(null);
   const [text, setText] = useState(''); const [consent, setConsent] = useState(false);
+  useLeaveGuard(text.trim().length > 0);
   const [error, setError] = useState<string | null>(null); const [msg, setMsg] = useState<string | null>(null);
   const [mine, setMine] = useState<MyRequest[]>([]);
   const [confirmW, setConfirmW] = useState<string | null>(null);

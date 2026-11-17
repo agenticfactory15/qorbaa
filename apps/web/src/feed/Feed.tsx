@@ -13,6 +13,7 @@ import { ReportButton } from '../moderation/Moderation';
 import { getShares, ShareCardView, type ShareCard } from '../timeline/Share';
 import { GamesHomeCard } from '../games/Games';
 import { knownMember } from '../frame/AppFrame';
+import { useLeaveGuard } from '../frame/useLeaveGuard';
 
 // Home is the family news feed in MVP v3 (MVP-V3-SCOPE «Product UX impact»): الرئيسية · الشجرة · انشر.
 // Every post shown is already filtered by the server (NFR-020). Likes and saves are keyed by post id (FR-030).
@@ -224,6 +225,7 @@ export function Publish() {
   const [done, setDone] = useState<Post | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  useLeaveGuard(!done && body.trim().length > 0);
   useEffect(() => { getReach().then(setReach, () => undefined); }, []);
   useEffect(() => { fetch('/api/tree/focus/me', { credentials: 'same-origin' }).then(r => (r.ok ? r.json() : null)).then(v => { setMe(v?.me ?? null); setGender(v?.person?.gender ?? null); }, () => undefined); }, []);
   useEffect(() => {
