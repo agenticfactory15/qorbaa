@@ -41,7 +41,7 @@ export class IhsanController {
   @Get('ihsan/direct') async directList(@Req() req: Request) { return this.direct.list(await this.acc(req)); }
   @Post('ihsan/direct') @HttpCode(200) async directCreate(@Req() req: Request, @Body() b: B) { return this.direct.create(await this.acc(req), b ?? {}); }
   @Post('ihsan/direct/:id/pledge') @HttpCode(200) async directPledge(@Req() req: Request, @Param('id') id: string) { return this.direct.pledge(await this.acc(req), id); }
-  @Post('ihsan/direct/:id/step') @HttpCode(200) async directStep(@Req() req: Request, @Param('id') id: string, @Body() b: B) { return this.direct.step(await this.acc(req), id, b?.step); }
+  @Post('ihsan/direct/:id/step') @HttpCode(200) async directStep(@Req() req: Request, @Param('id') id: string, @Body() b: B) { return this.direct.step(await this.acc(req), id, b?.step, b ?? {}); }
 
   // treasurer
   @Get('fund/requests') async tReq(@Req() req: Request) { return this.ihsan.tRequests(await this.acc(req)); }

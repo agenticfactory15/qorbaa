@@ -15,7 +15,8 @@ export interface Profile {
   spouses: Kin[];
   milkMothers: Kin[];
   maternalUncles: Kin[];
-  completion: { percent: number; done: string[]; missing: string[]; relatives: { joined: number; total: number } };
+  personId?: string;
+  completion: Completion;
 }
 export interface NameParts { given: string; father?: string; grandfather?: string; family?: string }
 
@@ -29,6 +30,14 @@ async function call<T>(path: string, method = 'GET', body?: unknown): Promise<T>
   return json as T;
 }
 
+/** D-119 «اكتمال ملفك وعائلتك». */
+export type ItemState = 'done' | 'missing' | 'none' | 'unknown';
+export interface CompletionItem { key: string; group: 'self' | 'family'; state: ItemState; count?: number; declarable: boolean }
+export interface Completion {
+  percent: number; done: string[]; missing: string[]; relatives: { joined: number; total: number };
+  items?: CompletionItem[]; next?: string | null; self?: { done: number; total: number }; family?: { done: number; total: number }; invites?: { joined: number; total: number };
+}
+export const declare = (category: string, state: 'none' | 'unknown' | null) => call<Profile>('/declarations', 'PUT', { category, state });
 export const getProfile = () => call<Profile>('');
 export const setBirth = (calendar: 'hijri_umq' | 'greg', year: number) => call<Profile>('/birth', 'PUT', { calendar, year });
 export const setCity = (city: string, audience: Audience) => call<Profile>('/city', 'PUT', { city, audience });

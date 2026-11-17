@@ -4,7 +4,9 @@ import { toAsciiDigits } from '@qurba/arabic';
 import { toArabicDigits } from '@qurba/calendar';
 import { Shell } from '../auth/AuthScreens';
 import { ApiError } from '../auth/api';
-import { addKin, AUDIENCE_LABEL, getProfile, profileErrorText, setBirth, setCity, setPhone, type Audience, type NameParts, type Profile } from './api';
+import { AddRelativeSheet } from '../tree/TreeActions';
+import type { RelationKind } from '../tree/api';
+import { addKin, declare, AUDIENCE_LABEL, type CompletionItem, getProfile, profileErrorText, setBirth, setCity, setPhone, type Audience, type NameParts, type Profile } from './api';
 
 // Profile completion after verification (UX-SPEC §8.1 steps 4–5, FR-007, D-063, D-064).
 // One question per card, each with «تخطَّ»; each shows its audience and lets him change it. Then the private indicator.
@@ -228,45 +230,68 @@ export function ProfileCompletion() {
         </Card>
       )}
 
-      {step === 'done' && (
-        <Card title="خطوتك الأولى">
-          <div className="card completion">
-            <p className="completion-num">اكتمال ملفك {toArabicDigits(p.completion.percent)}٪</p>
-            <div className="meter" role="progressbar" aria-label="اكتمال ملفك" aria-valuemin={0} aria-valuemax={100} aria-valuenow={p.completion.percent}>
-              <span style={{ width: `${p.completion.percent}%` }} />
-            </div>
-            {p.completion.relatives.total > 0 && (
-              <p className="hint">من أقاربك الأحياء من الدرجة الأولى إلى الثالثة انضم {toArabicDigits(p.completion.relatives.joined)} من {toArabicDigits(p.completion.relatives.total)}.</p>
-            )}
-            <p className="hint">لا يراه غيرك.</p>
-            {/* Owner's review: what raises the percentage, each with a way to do it. */}
-            <ul className="checklist">
-              {([['birth', 'سنة ميلادك', 'birth'], ['city', 'مدينتك', 'city'], ['phone', 'رقم جوالك', 'phone'], ['mother', 'والدتك', 'kin']] as const).map(([k, label, st]) => {
-                const ok = p.completion.done.includes(k);
-                return (
-                  <li key={k} className={ok ? 'ok' : undefined}>
-                    <span aria-hidden="true">{ok ? '✓' : '○'}</span>
-                    <span>{label}</span>
-                    {!ok && <button type="button" className="link-btn" onClick={() => setStep(st)}>أضف</button>}
-                  </li>
-                );
-              })}
-              {p.completion.relatives.total > 0 && (
-                <li className={p.completion.relatives.joined === p.completion.relatives.total ? 'ok' : undefined}>
-                  <span aria-hidden="true">{p.completion.relatives.joined === p.completion.relatives.total ? '✓' : '○'}</span>
-                  <span>انضمام أقاربك المقرّبين ({toArabicDigits(p.completion.relatives.joined)} من {toArabicDigits(p.completion.relatives.total)})</span>
-                  {p.completion.relatives.joined < p.completion.relatives.total && <a className="link-btn" href="/invite">ادعُهم</a>}
-                </li>
-              )}
-            </ul>
-          </div>
-          <p className="lead">نقترح عليك تصفّح الشجرة كاملة: أضف من تراه مفقودًا، وغيّر حالة من تعرف وفاته، وادعُ من لم يسجّل.</p>
-          <a className="btn primary" href="/tree">تصفّح الشجرة</a>
-          <a className="btn quiet" href="/invite">ادعُ أقاربك</a>
-          <a className="btn quiet" href="/account">حسابي</a>
-          {p.completion.missing.length > 0 && <button type="button" className="btn quiet" onClick={() => setStep(firstOpen(p))}>أكمل ما تخطّيته</button>}
-        </Card>
-      )}
+      {step === 'done' && <CompletionSummary p={p} onProfile={setP} onStep={setStep} onResume={() => setStep(firstOpen(p))} />}
     </Shell>
+  );
+}
+
+// ───────── D-119 «اكتمال ملفك وعائلتك» ─────────
+const FAMILY_LABEL = (k: string, g: 'm' | 'f') => ({ father: 'أبوك', mother: 'أمك', brothers: 'إخوتك', sisters: 'أخواتك', spouse: g === 'm' ? 'زوجتك' : 'زوجك', children: 'أبناؤك وبناتك' } as Record<string, string>)[k] ?? k;
+const NONE_LABEL = (k: string, g: 'm' | 'f') => ({ brothers: 'ليس لي إخوة', sisters: 'ليس لي أخوات', spouse: g === 'm' ? 'لم أتزوج' : 'لم أتزوج بعد', children: 'ليس لي أبناء' } as Record<string, string>)[k] ?? 'لا يوجد';
+const SELF_LABEL: Record<string, [string, Step]> = { birth: ['سنة ميلادك', 'birth'], city: ['مدينتك', 'city'], phone: ['رقم جوالك', 'phone'] };
+const ADD_AS = (k: string, g: 'm' | 'f'): RelationKind => (({ father: 'father', mother: 'mother', brothers: 'brother', sisters: 'sister', spouse: g === 'm' ? 'wife' : 'husband', children: 'son' } as Record<string, RelationKind>)[k] ?? 'son');
+
+function CompletionSummary({ p, onProfile, onStep, onResume }: { p: Profile; onProfile: (p: Profile) => void; onStep: (s: Step) => void; onResume: () => void }) {
+  const c = p.completion;
+  const items = c.items ?? [];
+  const [adding, setAdding] = useState<RelationKind | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const reload = () => void getProfile().then(onProfile, () => undefined);
+  const set = (k: string, st: 'none' | 'unknown' | null) => { setError(null); declare(k, st).then(onProfile, e => setError(e instanceof ApiError && e.code === 'relatives_exist' ? 'لك أقارب مسجّلون في هذه الفئة، فلا تُعلَن «لا يوجد».' : profileErrorText(codeOf(e)))); };
+  const applies = items.filter(i => i.state !== 'none').length;
+  const row = (i: CompletionItem) => {
+    const ok = i.state === 'done';
+    const label = i.group === 'self' ? SELF_LABEL[i.key]![0] : FAMILY_LABEL(i.key, p.gender);
+    return (
+      <li key={i.key} className={ok ? 'ok' : i.state === 'none' ? 'na' : undefined}>
+        <span aria-hidden="true">{ok ? '✓' : i.state === 'none' ? '–' : '○'}</span>
+        <span className="grow">{label}{ok && i.count ? ` (${toArabicDigits(i.count)})` : ''}
+          {i.state === 'none' && <small> · {NONE_LABEL(i.key, p.gender)}، لا يُحسب</small>}
+          {i.state === 'unknown' && <small> · لم تحدد بعد</small>}</span>
+        {!ok && i.group === 'self' && <button type="button" className="link-btn" onClick={() => onStep(SELF_LABEL[i.key]![1])}>أضف</button>}
+        {!ok && i.group === 'family' && i.state !== 'none' && <button type="button" className="link-btn" onClick={() => setAdding(ADD_AS(i.key, p.gender))}>أضف</button>}
+        {i.declarable && !ok && i.state !== 'none' && <button type="button" className="link-btn muted-link" onClick={() => set(i.key, 'none')}>{NONE_LABEL(i.key, p.gender)}</button>}
+        {i.declarable && !ok && i.state === 'missing' && <button type="button" className="link-btn muted-link" onClick={() => set(i.key, 'unknown')}>لا أعرف</button>}
+        {i.declarable && (i.state === 'none' || i.state === 'unknown') && <button type="button" className="link-btn muted-link" onClick={() => set(i.key, null)}>تراجع</button>}
+      </li>
+    );
+  };
+  return (
+    <Card title="خطوتك الأولى">
+      <div className="card completion">
+        <p className="completion-num">اكتمال ملفك وعائلتك {toArabicDigits(c.percent)}٪</p>
+        <div className="meter" role="progressbar" aria-label="اكتمال ملفك وعائلتك" aria-valuemin={0} aria-valuemax={100} aria-valuenow={c.percent}><span style={{ width: `${c.percent}%` }} /></div>
+        {/* D-119: why this percentage. */}
+        <p className="hint">اكتمل {toArabicDigits(c.done.length)} من {toArabicDigits(applies)} بندًا ينطبق عليك. ما قلت إنه لا يوجد لا يُحسب، و«لا أعرف» يبقى ناقصًا. لا يراه غيرك.</p>
+        {c.self && <h2 className="subtitle">بياناتك ({toArabicDigits(c.self.done)} من {toArabicDigits(c.self.total)})</h2>}
+        <ul className="checklist">{items.filter(i => i.group === 'self').map(row)}</ul>
+        {c.family && <h2 className="subtitle">أقاربك الأقربون في الشجرة ({toArabicDigits(c.family.done)} من {toArabicDigits(c.family.total)})</h2>}
+        <ul className="checklist">{items.filter(i => i.group === 'family').map(row)}</ul>
+        <p className="hint">من لم ينضم إلى قُربى يُحسب ما دام مسجّلًا في الشجرة.</p>
+        {error && <p className="alert" role="alert">{error}</p>}
+      </div>
+      {c.invites && c.invites.total > 0 && (
+        <div className="card flow">
+          <p className="subtitle">انضمام أقاربك: {toArabicDigits(c.invites.joined)} من {toArabicDigits(c.invites.total)}</p>
+          <p className="hint">ليس جزءًا من النسبة. ادعُ من لم ينضم ليصلك بأخباره.</p>
+          {c.invites.joined < c.invites.total && <a className="btn quiet small" href="/invite">ادعُ أقاربك</a>}
+        </div>
+      )}
+      {c.next && SELF_LABEL[c.next] && <button type="button" className="btn primary" onClick={() => onStep(SELF_LABEL[c.next!]![1])}>الخطوة التالية: {SELF_LABEL[c.next]![0]}</button>}
+      {c.next && !SELF_LABEL[c.next] && <button type="button" className="btn primary" onClick={() => setAdding(ADD_AS(c.next!, p.gender))}>الخطوة التالية: أضف {FAMILY_LABEL(c.next, p.gender)}</button>}
+      <a className="btn quiet" href="/tree">تصفّح الشجرة</a>
+      {c.missing.some(k => SELF_LABEL[k]) && <button type="button" className="btn quiet" onClick={onResume}>أكمل ما تخطّيته</button>}
+      {adding && p.personId && <AddRelativeSheet initial={adding} node={{ id: p.personId, name: p.givenName, gender: p.gender, hasFather: items.some(i => i.key === 'father' && i.state === 'done'), hasMother: items.some(i => i.key === 'mother' && i.state === 'done') }} onClose={() => { setAdding(null); reload(); }} onAdded={reload} />}
+    </Card>
   );
 }

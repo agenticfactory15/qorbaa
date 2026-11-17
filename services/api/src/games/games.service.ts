@@ -3,6 +3,7 @@ import type { Pool } from 'pg';
 import type { Kinship } from '@qurba/kinship';
 import { PG, tx } from '../db/db';
 import { KinshipService } from '../kinship/kinship.service';
+import { calledBy, titled } from '../kinship/address';
 import { PolicyService, allowed, type Audience, type Subject } from '../policy/policy.service';
 import { hiddenFrom } from '../policy/presence';
 import { personOfAccount } from '../persons/persons';
@@ -11,8 +12,8 @@ import { appOrigin } from '../identity/mail';
 import { hashToken, looksLikeToken, newToken } from '../invites/tokens';
 import { RateLimiter, type Limit } from '../identity/rate-limit';
 import {
-  ABILITIES, ABILITY_OF, BAND_MIN_PLAYERS, BAND_NAME, GAMES, GAME_NAME, POPULATION_MIN, abilityIndex, band, branchScore, gameIndex,
-  gregorianOf, populationIndex, priorIndex, validRound, weekStart, type Ability, type Band, type Game,
+  ABILITIES, ABILITY_NAME, ABILITY_OF, BAND_MIN_PLAYERS, BAND_NAME, GAMES, GAME_NAME, POPULATION_MIN, abilityIndex, band, branchScore, gameIndex,
+  gregorianOf, populationIndex, priorIndex, validRound, weekAbilityIndex, weekStart, type Ability, type Band, type Game,
 } from './scoring';
 
 // Qurba Games R1 (D-113 to D-117, docs/ux/GAMES-R1.md). Everything the games show about another person passes through
@@ -195,10 +196,14 @@ export class GamesService {
     const settings = await this.settings(me.personId, me.gender);
     const champs = await this.championsData(me);
     const fam = champs.perGame.find(x => x.game === game)?.top ?? null;
+    const abil = champs.perAbility.find(x => x.ability === ABILITY_OF[game])!;
+    const families = await this.familyStandings(await this.familyGroupOf(me.personId), champs.since);
     return {
       roundId: id, game, score, scoreIndex: pi, newBest: gb.best !== null && (score as number) > gb.best, firstRound: gb.rounds === 0,
       history: g.history, gameIndex: g.index, ability: { ability: ab.ability, index: ab.index, roundsNeeded: ab.roundsNeeded, before: before.abilities.find(a => a.ability === ab.ability)!.index },
       familyBest: fam && !('hidden' in fam) && fam.personId !== me.personId ? fam : null, askOptIn: settings.championsOptIn === null,
+      // Owner's note 18: me against the best of the family in this ability, and my family against the best family.
+      compare: { ability: abil.ability, name: abil.name, mine: abil.me.week, best: abil.week.top, families },
     };
   }
 
@@ -235,16 +240,84 @@ export class GamesService {
       return { game, name: GAME_NAME[game], top, improved };
     });
     const weekRounds = rounds.filter(r => r.played_at >= since);
-    return { since, perGame, weekRounds, comp };
+    // Owner's notes 17 and 18: champions by ability, this week and overall, and where I stand against the best.
+    const perAbility = ABILITIES.map(a => {
+      const idx = (rs: RoundRow[], loose: boolean) => {
+        const gs = GAMES.filter(g => ABILITY_OF[g] === a).map(g => { const x = rs.filter(r => r.game === g); return { index: gameIndex(x.map(r => r.score_pi)), rounds: x.length }; });
+        return loose ? weekAbilityIndex(gs) : abilityIndex(gs);
+      };
+      const people = [...new Set(rounds.map(r => r.person_id))];
+      const val = (id: string, which: 'week' | 'overall' | 'before') => {
+        const mine = rounds.filter(r => r.person_id === id);
+        return which === 'week' ? idx(mine.filter(r => r.played_at >= since), true) : idx(which === 'before' ? mine.filter(r => r.played_at < since) : mine, false);
+      };
+      const pick = (which: 'week' | 'overall') => {
+        let best: { id: string; v: number } | null = null;
+        for (const id of people) { if (!optIn.has(id)) continue; const v = val(id, which); if (v !== null && (!best || v > best.v)) best = { id, v }; }
+        return best ? (visible.has(best.id) ? { ...who(best.id), value: best.v } : { hidden: true as const }) : null;
+      };
+      let rise: { id: string; v: number } | null = null;
+      for (const id of people) {
+        if (!optIn.has(id) || !rounds.some(r => r.person_id === id && r.played_at >= since && ABILITY_OF[r.game] === a)) continue;
+        const b0 = val(id, 'before'), b1 = val(id, 'overall');
+        if (b0 === null || b1 === null) continue;
+        if (b1 - b0 > 0 && (!rise || b1 - b0 > rise.v)) rise = { id, v: b1 - b0 };
+      }
+      return {
+        ability: a, name: ABILITY_NAME[a],
+        week: { top: pick('week'), improved: rise ? (visible.has(rise.id) ? { ...who(rise.id), rise: rise.v } : { hidden: true as const }) : null },
+        overall: { top: pick('overall') },
+        me: { week: val(me.personId, 'week'), overall: val(me.personId, 'overall') },
+      };
+    });
+    return { since, perGame, perAbility, weekRounds, comp };
+  }
+
+  /**
+   * Owner's notes 4 and 18: families of Qurba compared inside the games (D-113), with the branch formula of D-116:
+   * 0.7 × the mean of the best five players' weekly indices + 0.3 × participation × 1000, from three players. Only
+   * aggregates leave this function: a family's score and rank, never a person.
+   */
+  async familyStandings(groupId: string | null, since = weekStart()) {
+    const rows = (await this.pool.query<{ group_id: string; name: string; person_id: string; avg: number }>(
+      `select g.id as group_id, g.name, r.person_id, avg(r.score_pi)::float as avg
+         from game_round r join membership m on m.person_id = r.person_id and m.basis = 'lineage'
+         join kin_group g on g.id = m.group_id and g.kind = 'family' and g.merged_into is null
+        where r.played_at >= $1 and r.mode <> 'guest' group by g.id, g.name, r.person_id`, [since])).rows;
+    const joined = new Map((await this.pool.query<{ group_id: string; n: number }>(
+      `select m.group_id, count(*)::int as n from membership m join person p on p.id = m.person_id
+        where m.basis = 'lineage' and p.account_id is not null and m.group_id = any($1::uuid[]) group by m.group_id`, [[...new Set(rows.map(r => r.group_id))]])).rows.map(r => [r.group_id, r.n]));
+    const byGroup = new Map<string, { name: string; xs: number[] }>();
+    for (const r of rows) { const g = byGroup.get(r.group_id) ?? { name: r.name, xs: [] }; g.xs.push(Math.round(r.avg)); byGroup.set(r.group_id, g); }
+    const scored = [...byGroup.entries()].map(([id, g]) => ({ id, name: g.name, players: g.xs.length, score: branchScore(g.xs, joined.get(id) ?? g.xs.length) }))
+      .filter((x): x is typeof x & { score: number } => x.score !== null).sort((a, b) => b.score - a.score);
+    const at = groupId ? scored.findIndex(x => x.id === groupId) : -1;
+    const mineRow = groupId ? byGroup.get(groupId) : undefined;
+    // D-121: a family's name opens it: one's own family page, or another family's entry in the references (D-107) when
+    // a member linked it; another tree is never opened.
+    const href = async (id: string) => (id === groupId ? `/family/${id}`
+      : ((x: string | undefined) => (x ? `/lineage/${x}` : null))((await this.pool.query<{ entity_id: string }>('select entity_id from lineage_catalog_link where group_id = $1 limit 1', [id])).rows[0]?.entity_id));
+    return {
+      families: scored.length,
+      mine: groupId ? { name: mineRow?.name ?? null, href: `/family/${groupId}`, players: mineRow?.xs.length ?? 0, score: at >= 0 ? scored[at]!.score : null, rank: at >= 0 ? at + 1 : null } : null,
+      best: scored[0] ? { name: scored[0].name, href: await href(scored[0].id), score: scored[0].score } : null,
+    };
+  }
+
+  private async familyGroupOf(personId: string): Promise<string | null> {
+    return (await this.pool.query<{ id: string }>(
+      `select coalesce(g.merged_into, g.id) as id from membership m join kin_group g on g.id = m.group_id
+        where m.person_id = $1 and m.basis = 'lineage' and g.kind = 'family' limit 1`, [personId])).rows[0]?.id ?? null;
   }
 
   async champions(accountId: string) {
     const me = await this.me(accountId);
-    const { since, perGame, weekRounds } = await this.championsData(me);
+    const { since, perGame, perAbility, weekRounds } = await this.championsData(me);
     const settings = await this.settings(me.personId, me.gender);
     return {
       week: { start: since.toISOString(), end: new Date(since.getTime() + 7 * 86400_000).toISOString() },
-      perGame, optIn: settings.championsOptIn,
+      perGame, perAbility, optIn: settings.championsOptIn,
+      families: await this.familyStandings(await this.familyGroupOf(me.personId), since),
       family: { rounds: weekRounds.length, players: new Set(weekRounds.map(r => r.person_id)).size },
       branches: await this.branches(me, weekRounds),
       bands: await this.bands(me, weekRounds),
@@ -274,7 +347,8 @@ export class GamesService {
     for (const [pid, xs] of byPlayer) { const b = branchOf(pid); if (b) weekly.set(b, [...(weekly.get(b) ?? []), Math.round(xs.reduce((a, c) => a + c, 0) / xs.length)]); }
     const heads = [...new Set([...joined.keys(), ...weekly.keys()])];
     const names = await this.names(heads);
-    const list = heads.map(h => ({ name: `أسرة ${names.get(h) ?? ''}`, players: weekly.get(h)?.length ?? 0, joined: joined.get(h) ?? 0, score: branchScore(weekly.get(h) ?? [], joined.get(h) ?? 0) }))
+    const myBranch = branchOf(me.personId);
+    const list = heads.map(h => ({ personId: h, name: `أسرة ${names.get(h) ?? ''}`, mine: h === myBranch, players: weekly.get(h)?.length ?? 0, joined: joined.get(h) ?? 0, score: branchScore(weekly.get(h) ?? [], joined.get(h) ?? 0) }))
       .filter(b => b.joined > 0 || b.players > 0)
       .sort((a, b) => (b.score ?? -1) - (a.score ?? -1) || b.players - a.players);
     return { family: fam.name, list, formula: 'نتيجة الأسرة = ٠٫٧ × متوسط مؤشر أفضل خمسة لاعبين فيها هذا الأسبوع + ٠٫٣ × نسبة من لعب من أفرادها المنضمين × ١٠٠٠. تظهر الأسرة حين يلعب منها ثلاثة على الأقل.' };
@@ -385,7 +459,8 @@ export class GamesService {
     });
     const myName = (await this.names([me.personId])).get(me.personId) ?? '';
     const link = token ? `${appOrigin()}/g/${token}` : `${appOrigin()}/games/challenge/${id}`;
-    const text = `${allowedTo.name}، لعبتُ «${GAME_NAME[round.game]}» في قُربى وأحرزت ${round.score.toLocaleString('ar-SA')}. هل تغلبني؟ العب الجولة نفسها من هنا: ${link} — ${myName}`;
+    // D-121: «ابن عمي فهد، … — ابن عمك خالد»: each named by the kinship between them.
+    const text = `${calledBy(me.kin, me.personId, to, allowedTo.name)}، لعبتُ «${GAME_NAME[round.game]}» في قُربى وأحرزت ${round.score.toLocaleString('ar-SA')}. هل تغلبني؟ العب الجولة نفسها من هنا: ${link} — ${titled(me.kin, to, me.personId, myName)}`;
     return { id, joined: allowedTo.joined, link, text };
   }
 
@@ -429,7 +504,19 @@ export class GamesService {
   async guestView(token: string) {
     const x = await this.guestRow(token);
     const n = await this.names([x.from_person_id, x.to_person_id]);
-    return { game: x.game, seed: x.seed, fromName: n.get(x.from_person_id) ?? '', toName: n.get(x.to_person_id) ?? '', fromScore: x.from_score, guestScore: x.guest_score, expired: x.expires_at < new Date(), joined: x.joined };
+    const kin = await this.kinship.engineFor(x.to_person_id);
+    const base = { fromTitled: titled(kin, x.to_person_id, x.from_person_id, n.get(x.from_person_id) ?? ''), game: x.game, ability: ABILITY_OF[x.game], abilityName: ABILITY_NAME[ABILITY_OF[x.game]], seed: x.seed, fromName: n.get(x.from_person_id) ?? '', toName: n.get(x.to_person_id) ?? '', fromScore: x.from_score, guestScore: x.guest_score, expired: x.expires_at < new Date(), joined: x.joined };
+    if (x.guest_score === null) return base;
+    // Owner's note 4: where his score stands among all Qurba players of this game, and his family among the families
+    // this week. Counts and ranks only: no other person's name or score reaches a guest.
+    const st = (await this.pool.query<{ below: number; total: number }>(
+      `select count(*) filter (where score < $2)::int as below, count(*)::int as total from game_round where game = $1 and mode <> 'guest'`, [x.game, x.guest_score])).rows[0]!;
+    const fam = await this.familyStandings(await this.familyGroupOf(x.to_person_id));
+    return {
+      ...base,
+      standing: { betterThan: st.total ? Math.round((100 * st.below) / st.total) : null, players: st.total },
+      family: fam.mine ? { name: fam.mine.name, rank: fam.mine.rank, of: fam.families } : null,
+    };
   }
 
   async guestRound(token: string, b: Record<string, unknown>, ip: string) {

@@ -201,3 +201,15 @@ svg .ink-red { fill: var(--game-red); } svg .ink-blue { fill: var(--game-blue); 
 .gm-poly { fill: var(--primary); stroke: var(--surface); stroke-width: 1.5; }
 .gm-poly.alt { fill: var(--kin); }
 @media (prefers-reduced-motion: reduce) { .gm-page *, .gm-play *, .gm-skel { animation: none !important; transition: none !important; } }
+/* D-118: the home page's single games line. */
+.gm-homeline { display: flex; align-items: center; gap: var(--space-2); min-height: 44px; padding: 0 var(--space-3); border-radius: var(--radius-md); background: var(--primary-soft); color: var(--ink); text-decoration: none; font-size: 14px; --ab-memory: var(--primary); --ab-attention: var(--kin); }
+.gm-homeline .grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gm-homeline b { color: var(--primary); }
+/* Owner's notes 18 and 19: standings. */
+.gm-champs { text-decoration: none; color: inherit; }
+.gm-up { color: var(--primary); font-weight: 700; }
+.gm-mine { background: var(--primary-soft); border-radius: var(--radius-md); padding-inline: var(--space-2); }
+/* D-121: names open the person in the tree or the family. */
+.gm-who { color: var(--primary); font-weight: inherit; text-decoration: underline; text-decoration-color: var(--primary-line); text-underline-offset: 3px; }
+.gm-who.small { font-size: 12px; white-space: nowrap; padding: var(--space-2); }
+.gm-list > li:has(> .gm-who.small) { display: flex; align-items: center; }

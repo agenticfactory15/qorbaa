@@ -36,8 +36,8 @@ describe('family fund treasurer (#31)', () => {
     const fetch = vi.fn(route(status({ invitations: [{ id: 'n1', via: 'family' }] })));
     vi.stubGlobal('fetch', fetch);
     render(<Root path="/ihsan" search="" />);
-    expect(await screen.findByText(/رشّحك أفراد أسرتك أمينًا لصندوق الأسرة/)).toBeTruthy();
-    expect(screen.getByText(/لا تُمنح الصلاحية إلا بعد تأكيد ٣ من أفراد الأسرة وقبولك/)).toBeTruthy();
+    expect(await screen.findByText(/رشّحك أفراد عائلتك أمينًا لصندوق العائلة/)).toBeTruthy();
+    expect(screen.getByText(/لا تُمنح الصلاحية إلا بعد تأكيد ٣ من أفراد العائلة وقبولك/)).toBeTruthy();
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'أقبل المهمة' })); });
     expect(JSON.parse(String((sent(fetch, '/nominations/n1/answer')![1] as RequestInit).body))).toEqual({ accept: true });
   });
@@ -45,8 +45,8 @@ describe('family fund treasurer (#31)', () => {
   it('the confirmed treasurer sees the form to enable the existing fund', async () => {
     vi.stubGlobal('fetch', vi.fn(route(status({ state: 'awaiting_activation', isTreasurer: true }))));
     render(<Root path="/ihsan" search="" />);
-    expect(await screen.findByText('فعّل صندوق الأسرة في قُربى')).toBeTruthy();
-    expect(screen.getByText('اعتُمد أمين صندوق الأسرة، وينتظر تفعيله في قُربى')).toBeTruthy();
+    expect(await screen.findByText('فعّل صندوق العائلة في قُربى')).toBeTruthy();
+    expect(screen.getByText('اعتُمد أمين صندوق العائلة، وينتظر تفعيله في قُربى')).toBeTruthy();
   });
 
   it('the summary is shown to members, marked as entered by hand with its date and source', async () => {
@@ -64,7 +64,7 @@ describe('family fund treasurer (#31)', () => {
     const fetch = vi.fn(route(status(), [d]));
     vi.stubGlobal('fetch', fetch);
     render(<Root path="/ihsan" search="" />);
-    expect(await screen.findByText(/لا تدفع قُربى شيئًا ولا تتحقق من السداد/)).toBeTruthy();
+    expect(await screen.findByText(/عبر «سداد» أو «دفع الفواتير»/)).toBeTruthy(); // owner's note 26
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'سأسددها' })); });
     expect(sent(fetch, '/ihsan/direct/d1/pledge')).toBeTruthy();
   });

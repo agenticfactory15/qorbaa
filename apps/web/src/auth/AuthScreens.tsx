@@ -2,7 +2,9 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'rea
 import { getTheme, setTheme, type Theme } from '../frame/theme';
 import { useInFrame } from '../frame/AppFrame';
 import { LogoMark } from '../Logo';
-import { PhotoPicker } from '../photo/Photo';
+import { Avatar, PhotoPicker } from '../photo/Photo';
+import { replayTour } from '../frame/Tour';
+import { toArabicDigits } from '@qurba/calendar';
 import {
   addPassword, ApiError, changePassword, deviceName, endSession, errorText, forgot, getMe, getMethods, getSessions, googleHref, googleText,
   isInAppBrowser, login, logout, resendVerify, resetPassword, verifyEmail, type Me, type Methods, type SessionRow,
@@ -334,10 +336,30 @@ function ChangePassword() {
   );
 }
 
+/** D-118: a short card on top of «حسابي»: his photo and name; changing the photo opens on demand. */
 function MyPhoto() {
-  const [me, setMe] = useState<{ id: string; name: string } | null>(null);
-  useEffect(() => { fetch('/api/tree/focus/me', { credentials: 'same-origin' }).then(r => (r.ok ? r.json() : null)).then(v => setMe(v?.me && v?.person?.name ? { id: v.me, name: v.person.name } : null), () => setMe(null)); }, []);
-  return me ? <PhotoPicker personId={me.id} name={me.name} /> : null;
+  const [me, setMe] = useState<{ id: string; name: string; family: string | null } | null>(null);
+  const [edit, setEdit] = useState(false);
+  useEffect(() => { fetch('/api/tree/focus/me', { credentials: 'same-origin' }).then(r => (r.ok ? r.json() : null)).then(v => setMe(v?.me && v?.person?.name ? { id: v.me, name: v.person.name, family: v.person.family ?? null } : null), () => setMe(null)); }, []);
+  if (!me) return null;
+  return (
+    <section className="card me-card">
+      <div className="me-row">
+        <Avatar personId={me.id} name={me.name} size={52} />
+        <span className="grow"><b>{me.name}</b>{me.family && <small>عائلة {me.family}</small>}</span>
+        <button type="button" className="btn quiet small" aria-expanded={edit} onClick={() => setEdit(!edit)}>{edit ? 'إغلاق' : 'صورتك'}</button>
+      </div>
+      {edit && <PhotoPicker personId={me.id} name={me.name} />}
+    </section>
+  );
+}
+
+/** D-118: «تأكيدات بانتظارك» stands out, with its count, only when there are some. */
+function PendingConfirmations() {
+  const [n, setN] = useState(0);
+  useEffect(() => { fetch('/api/changes/pending', { credentials: 'same-origin' }).then(r => (r.ok ? r.json() : [])).then(v => setN(Array.isArray(v) ? v.length : 0), () => setN(0)); }, []);
+  if (!n) return null;
+  return <a className="card pending-card" href="/confirmations"><span className="badge-n">{toArabicDigits(n)}</span><span className="grow"><b>تأكيدات بانتظارك</b><small>أقاربك ينتظرون جوابك على صلة أو تصحيح</small></span><span aria-hidden="true">←</span></a>;
 }
 
 /** Links shown only to the roles the server confirms (FR-091). */
@@ -406,6 +428,11 @@ export function Account({ search = '' }: { search?: string }) {
     <Shell>
       <section className="flow">
         <Heading>حسابي</Heading>
+      </section>
+      <MyPhoto />
+      <PendingConfirmations />
+      <a className="btn primary" href="/invite">ادعُ أقاربك إلى قُربى</a>
+      <section className="flow">
         <h2 className="subtitle">طرق دخولك</h2>
         {!pw && !me.google && <p className="note">احفظ دخولك بالبريد أو بحساب Google: تدخل من أي جهاز بسهولة، وتستعيد حسابك إن نسيت كلمة المرور، ولا يستطيع غيرك الدخول باسمك.</p>}
         {g && <p className={g.ok ? 'note' : 'alert'} role={g.ok ? 'status' : 'alert'}>{g.text}</p>}
@@ -428,17 +455,14 @@ export function Account({ search = '' }: { search?: string }) {
       )}
       {added && <EmailSentNote {...added} />}
       {pw && <ChangePassword />}
-      <MyPhoto />
       <nav className="flow" aria-labelledby="acc-family">
         <h2 id="acc-family" className="subtitle">عائلتي</h2>
         <ul className="menu-list">
-          <li><a href="/tree">شجرتي</a></li>
           <li><a href="/family">صفحة العائلة</a></li>
+          <li><a href="/relatives/city">أقاربي في مدينة</a></li>
           <li><a href="/elders">كبار العائلة</a></li>
-          <li><a href="/invite">ادعُ أقاربك</a></li>
           <li><a href="/confirmations">تأكيدات بانتظارك</a></li>
           <li><a href="/import">استيراد ملف شجرة (GEDCOM)</a></li>
-          <li><a href="/ihsan">الإحسان وصندوق العائلة</a></li>
         </ul>
       </nav>
       <nav className="flow" aria-labelledby="acc-settings">
@@ -453,6 +477,7 @@ export function Account({ search = '' }: { search?: string }) {
       <nav className="flow" aria-labelledby="acc-help">
         <h2 id="acc-help" className="subtitle">المساعدة</h2>
         <ul className="menu-list">
+          <li><button type="button" className="menu-btn" onClick={replayTour}>جولة تعريفية بأقسام قُربى</button></li>
           <li><a href="/feedback">ملاحظة أو مشكلة أو طلب</a></li>
         </ul>
         <RoleLinks />

@@ -5,7 +5,7 @@ import { ApiError } from '../auth/api';
 
 export type ShareAudience = 'verified' | 'close';
 export interface ShareCard {
-  id: string; sourceKind: 'memory' | 'group_about'; href: string; title: string; body: string;
+  id: string; sourceKind: 'memory' | 'group_about' | 'family_event' | 'gathering'; href: string; title: string; body: string;
   author: { name: string; title: string | null }; audience: ShareAudience; createdAt: string; mine: boolean;
 }
 export const AUDIENCE_LABEL: Record<ShareAudience, string> = { verified: 'أقاربي الموثّقون', close: 'أقاربي المقرّبون' };
@@ -67,7 +67,7 @@ export function ShareCardView({ s }: { s: ShareCard }) {
       <header className="post-head">
         <span id={`s-${s.id}`} className="post-author">{s.author.name}</span>
         {s.author.title && <span className="rel-chip">{s.author.title}</span>}
-        <span className="kind-chip">{s.sourceKind === 'memory' ? 'ذكرى' : 'نبذة'}</span>
+        <span className="kind-chip">{s.sourceKind === 'memory' ? 'ذكرى' : s.sourceKind === 'family_event' ? 'تاريخ العائلة' : s.sourceKind === 'gathering' ? 'لقاء' : 'نبذة'}</span>
       </header>
       <p className="subtitle">{s.title}</p>
       <p className="post-body">{s.body}</p>

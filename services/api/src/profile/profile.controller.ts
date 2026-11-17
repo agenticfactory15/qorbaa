@@ -16,5 +16,6 @@ export class ProfileController {
   @Put('city') async city(@Req() req: Request, @Body() b: B) { return this.profile.setCity(await this.acc(req), b?.city, b?.audience); }
   @Put('phone') async phone(@Req() req: Request, @Body() b: B) { return this.profile.setPhone(await this.acc(req), b?.phone, b?.audience); }
   @Put('audience') async audience(@Req() req: Request, @Body() b: B) { return this.profile.setAudience(await this.acc(req), b?.field, b?.audience); }
+  @Put('declarations') async declare(@Req() req: Request, @Body() b: B) { return this.profile.declare(await this.acc(req), b?.category, b?.state); }
   @Post('kin') @HttpCode(200) async kin(@Req() req: Request, @Body() b: B) { return this.profile.addKin(await this.acc(req), b?.kind, b?.name, b?.alive); }
 }
