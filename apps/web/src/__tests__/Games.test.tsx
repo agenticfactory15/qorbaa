@@ -37,7 +37,10 @@ describe('games', () => {
   it('hub: a waiting challenge, today\'s workout without streaks, and a hidden champion stays hidden', async () => {
     vi.stubGlobal('fetch', vi.fn((url: string) => url.endsWith('/api/games') ? reply(summary) : url.endsWith('/api/games/champions') ? reply(champions) : reply({ error: 'not_found' }, 404)));
     render(<Root path="/games" search="" />);
-    expect(await screen.findByText('سعد تحدّاك في «تحدي الألوان» · نتيجته ١٨٠٠')).toBeTruthy();
+    // D-121: the challenger is named by his kinship and opens in the tree.
+    const who = await screen.findAllByRole('link', { name: 'عمك سعد' });
+    expect(who[0]!.getAttribute('href')).toBe('/tree/p2');
+    expect(who[0]!.closest('b')!.textContent).toBe('عمك سعد تحدّاك في «تحدي الألوان» · نتيجته ١٨٠٠');
     expect(screen.getByRole('link', { name: 'العب التحدي' }).getAttribute('href')).toBe('/games/challenge/c1');
     expect(screen.getByText(/بلا عدّاد أيام/)).toBeTruthy();
     expect(screen.getByRole('link', { name: 'تابع التمرين' }).getAttribute('href')).toBe('/games/eagle');
@@ -78,6 +81,7 @@ describe('games', () => {
     vi.stubGlobal('fetch', vi.fn(() => reply({ id: 'c1', game: 'rotate', dir: 'out', other: { personId: '11111111-1111-1111-1111-111111111111', name: 'سعد', title: 'عمك' }, myScore: 600, theirScore: 900, state: 'done', viaWhatsApp: false, seed: 3, canCall: true })));
     render(<Root path="/games/challenge/22222222-2222-2222-2222-222222222222" search="" />);
     expect(await screen.findByText('تفوّق سعد في هذه الجولة.')).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'عمك سعد' }).getAttribute('href')).toBe('/tree/11111111-1111-1111-1111-111111111111'); // D-121
     expect(screen.getByRole('button', { name: 'هنّئه' })).toBeTruthy();
     expect(screen.getByRole('link', { name: 'اتصل به' }).getAttribute('href')).toBe('/tree/11111111-1111-1111-1111-111111111111');
   });
