@@ -49,7 +49,7 @@ export function AppFrame({ current, children }: { current: NavKey; children: Rea
       if (!me) return;
       setSaved(!!(me.password || me.google));
       getInbox().then(i => setUnread(i.unread), () => undefined);
-      getProfile().then(p => setPercent(p.completion.percent), () => undefined);
+      getProfile().then(p => setPercent(p?.completion?.percent ?? null), () => undefined);
       const asked = typeof location !== 'undefined' && new URLSearchParams(location.search).has('tour');
       if (current === 'home' && (asked || tourState() === null)) setTimeout(() => setTour(true), 400);
     });
