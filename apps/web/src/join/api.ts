@@ -21,6 +21,7 @@ export const mergeHint = (): Promise<{ family: string; tribe: string | null } | 
   .then(r => (r.ok ? r.text() : '')).then(t => { const v = t ? JSON.parse(t) as { family?: string; tribe?: string | null } : null; return v?.family ? { family: v.family, tribe: v.tribe ?? null } : null; }).catch(() => null);
 export const claim = (scope: { token?: string; family?: string; tribe?: string }, name: ClaimName) => call<JoinStatus>('join/claim', { ...scope, name });
 export const getTribes = (q: string) => fetch(`/api/join/tribes?q=${encodeURIComponent(q)}`, { credentials: 'same-origin' }).then(r => (r.ok ? r.json() as Promise<string[]> : []), () => [] as string[]);
+export const getFamilies = (name: string) => fetch(`/api/join/families?name=${encodeURIComponent(name)}`, { credentials: 'same-origin' }).then(r => (r.ok ? r.json() as Promise<{ tribe: string | null; trees: number }[]> : null), () => null);
 export const startTree = (b: { family: string; tribe?: string; noTribe?: boolean; gender: 'm' | 'f'; name: ClaimName; ancestors: string[] }) => call<{ ok: true }>('join/start', b);
 export const joinStatus = () => call<JoinStatus>('join/status');
 export const pendingClaims = () => call<ClaimAsk[]>('claims/pending');

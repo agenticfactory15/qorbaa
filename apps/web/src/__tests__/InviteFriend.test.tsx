@@ -75,8 +75,8 @@ describe('invite a friend from a family (#34)', () => {
   it('the welcome page opened from the link has the family and tribe filled in, and still asks for his name', async () => {
     vi.stubGlobal('fetch', vi.fn(() => reply({ state: 'none' })));
     render(<Root path="/join" search={`?family=${encodeURIComponent('البعيد')}&tribe=${encodeURIComponent('قبيلة المثال')}`} />);
-    expect((await screen.findByRole('textbox', { name: 'العائلة' }) as HTMLInputElement).value).toBe('البعيد');
-    expect([...document.querySelectorAll('input')].some(x => x.value === 'قبيلة المثال')).toBe(true);
+    expect((await screen.findByText(/في عائلة/)).textContent).toBe('في عائلة البعيد من قبيلة المثال. اكتب اسمك كما في النسب لنبحث عن مكانك.');
+    expect(screen.getByRole('textbox', { name: /^اسمك الأول/ })).toBeTruthy();
   });
 });
 
@@ -85,8 +85,8 @@ describe('joining as a daughter of someone in the tree (owner’s report)', () =
     const fetch = vi.fn((url: string) => String(url).includes('join/match') ? reply({ match: 'parent' }) : String(url).includes('claim-child') ? reply({ state: 'open', name: 'ريم بنت فهد بن عبدالله', yes: 0, required: 2, asked: true, canRetry: false, hasPerson: false }) : String(url).includes('join/status') ? reply({ state: 'none' }) : reply([]));
     vi.stubGlobal('fetch', fetch);
     render(<Root path="/join" search={`?family=${encodeURIComponent('الاصطناعي')}&tribe=${encodeURIComponent('بني المثال')}`} />);
-    fireEvent.click(await screen.findByRole('button', { name: 'التالي' }));
-    for (const [label, v] of [['الاسم الأول', 'ريم'], ['اسم الأب', 'فهد'], ['اسم الجد', 'عبدالله']] as const) fireEvent.change(screen.getByRole('textbox', { name: label }), { target: { value: v } });
+    await screen.findByRole('heading', { name: 'اكتب اسمك' });
+    for (const [label, v] of [[/^اسمك الأول/, 'ريم'], [/^اسم أبيك/, 'فهد'], [/^اسم جدك/, 'عبدالله']] as const) fireEvent.change(screen.getByRole('textbox', { name: label }), { target: { value: v } });
     fireEvent.submit(document.querySelector('form')!);
     expect(await screen.findByRole('heading', { name: 'وجدنا أباك في الشجرة' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'نعم، أنا ابنته' }));

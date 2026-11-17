@@ -552,3 +552,22 @@ button.nav-item { border: 0; font: inherit; font-size: 12px; font-weight: 600; c
 .fs-branches a { color: var(--primary); text-decoration: none; }
 .ring-link.full .ring-fill { stroke: var(--primary); }
 .form-card { background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius-md); padding: var(--space-3); width: 100%; box-sizing: border-box; }
+
+/* Join flow (#68-20, owner's note of 2026-11-17): the steps, and the families of this name with their tribes. */
+.join-steps { list-style: none; margin: 0; padding: 0; display: flex; gap: var(--space-2); font-size: 12px; color: var(--muted); }
+.join-steps li { flex: 1; text-align: center; padding-top: 6px; border-top: 3px solid var(--line); }
+.join-steps li.done { border-color: var(--primary-line); }
+.join-steps li[aria-current="step"] { border-color: var(--primary); color: var(--primary); font-weight: 700; }
+.fam-pick { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-2); }
+.fam-opt { width: 100%; text-align: start; display: flex; flex-direction: column; gap: 2px; padding: var(--space-3); border: 1.5px solid var(--line); border-radius: var(--radius-md); background: var(--surface); cursor: pointer; font: inherit; color: inherit; min-height: 56px; }
+.fam-opt:hover, .fam-opt:focus-visible { border-color: var(--primary); }
+.fam-opt span { color: var(--muted); font-size: 13px; }
+
+/* Welcome (owner's note 28, #68-37): six short features in two columns, two ways in, the invitation as a note. */
+.feature-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); }
+.feature-grid li { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-md); padding: var(--space-3); display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.feature-grid b { font-size: 14px; color: var(--primary); }
+.feature-grid span { font-size: 12px; color: var(--muted); line-height: 1.5; }
+.ways { gap: var(--space-1); }
+.ways .hint { margin: 0 0 var(--space-2); }
+.invite-note { margin: 0; }

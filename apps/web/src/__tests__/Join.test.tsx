@@ -20,10 +20,11 @@ describe('public journey', () => {
     render(<Root path={`/join/${TOKEN}`} search="" />);
     expect(await screen.findByRole('heading', { name: 'شجرة آل الاصطناعي' })).toBeTruthy();
     expect(screen.getByText('فيها ٧ اسمًا. اكتب اسمك لنبحث عن مكانك.')).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'اكتب اسمك واسم أبيك أولًا' })).toBeTruthy();
-    fireEvent.change(screen.getByLabelText('الاسم الأول'), { target: { value: 'سلمان' } });
-    fireEvent.change(screen.getByLabelText('اسم الأب'), { target: { value: 'خالد' } });
-    fireEvent.change(screen.getByLabelText('اسم الجد'), { target: { value: 'سعد' } });
+    expect((screen.getByRole('button', { name: 'ابحث عن مكاني' }) as HTMLButtonElement).disabled).toBe(true); // #68-24: a stable name
+    expect(screen.getByText('اكتب اسمك واسم أبيك للبحث.')).toBeTruthy();
+    fireEvent.change(screen.getByLabelText(/^اسمك الأول/), { target: { value: 'سلمان' } });
+    fireEvent.change(screen.getByLabelText(/^اسم أبيك/), { target: { value: 'خالد' } });
+    fireEvent.change(screen.getByLabelText(/^اسم جدك/), { target: { value: 'سعد' } });
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'ابحث عن مكاني' })); });
     const m = fetch.mock.calls.find(c => String(c[0]).endsWith('join/match'))! as unknown[];
     expect(JSON.parse(String((m[1] as RequestInit).body))).toEqual({ token: TOKEN, name: { given: 'سلمان', father: 'خالد', grandfather: 'سعد', family: 'الاصطناعي' } });
@@ -44,9 +45,9 @@ describe('public journey', () => {
     vi.stubGlobal('fetch', fetch);
     render(<Root path={`/join/${TOKEN}`} search="" />);
     await screen.findByRole('heading', { name: 'شجرة آل التجربة' });
-    fireEvent.change(screen.getByLabelText('الاسم الأول'), { target: { value: 'بدر' } });
-    fireEvent.change(screen.getByLabelText('اسم الأب'), { target: { value: 'محمد' } });
-    fireEvent.change(screen.getByLabelText('اسم الجد'), { target: { value: 'عبدالله' } });
+    fireEvent.change(screen.getByLabelText(/^اسمك الأول/), { target: { value: 'بدر' } });
+    fireEvent.change(screen.getByLabelText(/^اسم أبيك/), { target: { value: 'محمد' } });
+    fireEvent.change(screen.getByLabelText(/^اسم جدك/), { target: { value: 'عبدالله' } });
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'ابحث عن مكاني' })); });
     expect(screen.getByRole('status').textContent).toBe('يوجد في العائلة أكثر من شخص بهذه الأسماء. اكتب اسمك الرابع (والد جدك) ليتضح مكانك.');
     fireEvent.change(screen.getByLabelText('الاسم الرابع (والد جدك)'), { target: { value: 'سعد' } });
@@ -59,36 +60,58 @@ describe('public journey', () => {
     expect(screen.getByText('بدر بن محمد بن عبدالله بن سعد بن خالد')).toBeTruthy();
   });
 
-  it('no place found: he starts his own tree after choosing male or female', async () => {
-    const fetch = vi.fn((url: string) => url.endsWith('join/status') ? reply({ state: 'none' }) : url.endsWith('join/match') ? reply({ match: 'none' }) : url.endsWith('join/start') ? reply({ ok: true }) : reply({ google: false, password: true, mail: false }));
+  it('owner\'s note (2026-11-17): the families of this name are shown with their tribes; «another tribe» starts a separate family; no place → change the search first', async () => {
+    const fetch = vi.fn((url: string) => url.includes('join/families') ? reply([{ tribe: 'بني خالد', trees: 1 }, { tribe: 'تميم', trees: 2 }])
+      : url.endsWith('join/status') ? reply({ state: 'none' }) : url.endsWith('join/match') ? reply({ match: 'none' }) : url.endsWith('join/start') ? reply({ ok: true }) : url.includes('join/tribes') ? reply([]) : reply({ google: false, password: true, mail: false }));
     vi.stubGlobal('fetch', fetch);
     render(<Root path="/join" search="" />);
-    fireEvent.change(screen.getByLabelText('العائلة'), { target: { value: 'التجربة' } });
-    // D-102: the tribe is part of the family; the button explains itself until it is given.
-    expect(screen.getByRole('button', { name: 'اكتب القبيلة أولًا' })).toBeTruthy();
-    fireEvent.change(screen.getByLabelText('القبيلة'), { target: { value: 'بني خالد' } });
+    expect(screen.getByRole('list', { name: 'الخطوة ١ من ٣' })).toBeTruthy(); // #68-20
+    fireEvent.change(screen.getByLabelText(/^اسم العائلة/), { target: { value: 'الدخيل' } });
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'التالي' })); });
+    expect(await screen.findByRole('heading', { name: 'في قُربى أكثر من عائلة باسم الدخيل' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /من قبيلة تميم · ٢ أشجار/ })).toBeTruthy();
+    // Not his: another tribe → a separate family with that tribe.
+    fireEvent.click(screen.getByRole('button', { name: 'ليست منها: عائلتي من قبيلة أخرى' }));
+    expect((screen.getByRole('button', { name: 'التالي' }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText('القبيلة'), { target: { value: 'عنزة' } });
     fireEvent.click(screen.getByRole('button', { name: 'التالي' }));
-    fireEvent.change(screen.getByLabelText('الاسم الأول'), { target: { value: 'زيد' } });
-    fireEvent.change(screen.getByLabelText('اسم الأب'), { target: { value: 'عمرو' } });
+    expect(screen.getByText(/في عائلة/).textContent).toContain('من عنزة');
+    fireEvent.change(screen.getByLabelText(/^اسمك الأول/), { target: { value: 'زيد' } });
+    fireEvent.change(screen.getByLabelText(/^اسم أبيك/), { target: { value: 'عمرو' } });
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'ابحث عن مكاني' })); });
-    expect(await screen.findByRole('heading', { name: 'ابدأ شجرتك الآن' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'اختر أولًا' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'لم نجد مكانك' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'عدّل الأسماء وابحث مجددًا' })).toBeTruthy(); // #68-4
+    expect((screen.getByRole('button', { name: 'ابدأ شجرتي' }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(screen.getByLabelText('ذكر'));
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'ابدأ شجرتي' })); });
     expect(await screen.findByRole('heading', { name: 'بدأت شجرتك' })).toBeTruthy();
-    const m = fetch.mock.calls.find(c => String(c[0]).endsWith('join/match'))! as unknown[];
-    expect(JSON.parse(String((m[1] as RequestInit).body)).tribe).toBe('بني خالد');
     const st = fetch.mock.calls.find(c => String(c[0]).endsWith('join/start'))! as unknown[];
-    expect(JSON.parse(String((st[1] as RequestInit).body)).tribe).toBe('بني خالد');
+    expect(JSON.parse(String((st[1] as RequestInit).body))).toMatchObject({ family: 'الدخيل', tribe: 'عنزة' });
+  });
+
+  it('picking a family with its tribe searches within that tribe', async () => {
+    const fetch = vi.fn((url: string) => url.includes('join/families') ? reply([{ tribe: 'بني خالد', trees: 1 }]) : url.endsWith('join/status') ? reply({ state: 'none' }) : url.endsWith('join/match') ? reply({ match: 'one' }) : reply([]));
+    vi.stubGlobal('fetch', fetch);
+    render(<Root path="/join" search="" />);
+    fireEvent.change(screen.getByLabelText(/^اسم العائلة/), { target: { value: 'آل دخيل' } });
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'التالي' })); });
+    expect(await screen.findByRole('heading', { name: 'وجدنا عائلة آل دخيل في قُربى' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /من قبيلة بني خالد/ }));
+    fireEvent.change(screen.getByLabelText(/^اسمك الأول/), { target: { value: 'بدر' } });
+    fireEvent.change(screen.getByLabelText(/^اسم أبيك/), { target: { value: 'خالد' } });
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'ابحث عن مكاني' })); });
+    const m = fetch.mock.calls.find(c => String(c[0]).endsWith('join/match'))! as unknown[];
+    expect(JSON.parse(String((m[1] as RequestInit).body))).toMatchObject({ family: 'آل دخيل', tribe: 'بني خالد' });
   });
 });
 
 describe('relatives answer «هل تعرف فلانًا؟»', () => {
   it('shows only what he typed and records the answer', async () => {
-    const fetch = vi.fn((url: string) => url.endsWith('changes/pending') ? reply([]) : url.endsWith('claims/pending') ? reply([{ id: 'k1', nasab: 'سلمان بن خالد بن سعد', father: 'خالد', given: 'سلمان' }]) : reply({ state: 'open' }));
+    const fetch = vi.fn((url: string) => url.endsWith('changes/pending') ? reply([]) : url.endsWith('claims/pending') ? reply([{ id: 'k1', nasab: 'سلمان بن خالد بن سعد', father: 'خالد', given: 'سلمان', targetId: 'p-salman' }]) : reply({ state: 'open' }));
     vi.stubGlobal('fetch', fetch);
     render(<Root path="/confirmations" search="" />);
     expect((await screen.findByText(/هل تعرف/)).textContent).toBe('هل تعرف سلمان بن خالد بن سعد؟ يقول إنه ابن خالد.');
+    expect(screen.getByRole('link', { name: 'سلمان بن خالد بن سعد' }).getAttribute('href')).toBe('/tree/p-salman'); // owner's note 27
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'نعم، أعرفه' })); });
     expect((await screen.findByRole('status')).textContent).toBe('سُجّل جوابك. شكرًا لك.');
   });

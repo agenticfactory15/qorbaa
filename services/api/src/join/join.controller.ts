@@ -11,6 +11,7 @@ export class JoinController {
   constructor(@Inject(SessionsService) private readonly sessions: SessionsService, @Inject(JoinService) private readonly join: JoinService) {}
 
   @Post('family/share') @HttpCode(200) async share(@Req() req: Request) { return this.join.share((await this.sessions.require(req)).accountId); }
+  @Get('join/families') async families(@Req() req: Request, @Query('name') name: string) { return this.join.families(ip(req), name); }
   @Get('join/tribes') async tribes(@Req() req: Request, @Query('q') q: string) { return this.join.tribes(ip(req), q); }
   @Get('join/link/:token') async link(@Param('token') token: string) { return this.join.linkInfo(token); }
   @Post('join/match') @HttpCode(200) async match(@Req() req: Request, @Body() b: Record<string, unknown>) { return this.join.match(ip(req), b ?? {}); }

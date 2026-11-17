@@ -229,8 +229,14 @@ export function SignIn({ search = '' }: { search?: string }) {
         {error && <p id="si-error" className="alert" role="alert">{error}</p>}
         <button type="submit" className="btn primary" disabled={busy || !ready}>{busy ? 'جارٍ الدخول…' : ready ? 'ادخل' : 'اكتب البريد وكلمة المرور أولًا'}</button>
         {m?.mail && <button type="button" className="link-btn" onClick={() => { setView('forgot'); setError(null); }}>نسيت كلمة المرور</button>}
+        {m && !m.mail && <p className="hint">نسيت كلمة المرور؟ استرجاعها بالبريد غير مفعّل في قُربى الآن.{m.google ? ' إن ربطت حساب Google فادخل به.' : ''}</p>}
       </form>
-      <p className="hint">ليس لديك دخول بعد؟ يبدأ انضمامك برابط دعوة خاص من أحد أقاربك.</p>
+      {/* #68-6: the same ways in as the welcome page. */}
+      <section className="card flow">
+        <b>ليس لديك حساب؟</b>
+        <a className="btn quiet" href="/join">حساب جديد: أنشئ شجرة عائلتك أو انضم إليها</a>
+        <p className="hint">وصلتك دعوة من قريب؟ افتح رابطها بدلًا من ذلك، فهو يضعك في مكانك الصحيح من شجرة عائلتك مباشرة.</p>
+      </section>
     </Shell>
   );
 }
@@ -434,7 +440,9 @@ export function Account({ search = '' }: { search?: string }) {
       <a className="btn primary" href="/invite">ادعُ أقاربك إلى قُربى</a>
       <section className="flow">
         <h2 className="subtitle">طرق دخولك</h2>
-        {!pw && !me.google && <p className="note">احفظ دخولك بالبريد أو بحساب Google: تدخل من أي جهاز بسهولة، وتستعيد حسابك إن نسيت كلمة المرور، ولا يستطيع غيرك الدخول باسمك.</p>}
+        {!pw && !me.google && <p className="note">احفظ دخولك {m?.google ? 'بالبريد أو بحساب Google' : 'ببريدك وكلمة مرور'}: تدخل من أي جهاز، ولا يستطيع غيرك الدخول باسمك.{m?.mail ? ' وإن نسيت كلمة المرور يصلك رابط استرجاع على بريدك بعد تأكيده.' : ' استرجاع كلمة المرور بالبريد غير مفعّل في قُربى الآن، فاحفظها في جهازك.'}</p>}
+        {pw && !m?.mail && !me.google && <p className="hint">استرجاع كلمة المرور بالبريد غير مفعّل في قُربى الآن. احفظ كلمة مرورك في جهازك{m?.google ? '، أو اربط حساب Google ليكون طريق دخول ثانيًا' : ''}.</p>}
+        {pw && m?.mail && !pw.emailVerified && <p className="hint">أكّد بريدك ليصلك رابط الاسترجاع إن نسيت كلمة المرور.</p>}
         {g && <p className={g.ok ? 'note' : 'alert'} role={g.ok ? 'status' : 'alert'}>{g.text}</p>}
         <ul className="benefits" aria-label="طرق الدخول">
           <li><span className="dot-mk" aria-hidden="true" /><span>حساب <bdi>Google</bdi>: {me.google ? 'مرتبط' : 'غير مرتبط'}</span></li>
