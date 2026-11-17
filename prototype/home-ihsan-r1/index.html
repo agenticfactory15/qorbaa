@@ -153,6 +153,8 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .ring { width: 32px; height: 32px; }
 .scroll { flex: 1; overflow-y: auto; overscroll-behavior: contain; }
 .page { padding: var(--space-3) var(--space-3) var(--space-6); display: flex; flex-direction: column; gap: var(--space-3); }
+.page.home { gap: var(--space-6); padding-top: var(--space-4); }
+.page.home .sila .p:nth-child(n+6) { display: none; }
 .nav { display: flex; border-top: 1px solid var(--line); background: var(--surface); flex: none; }
 .nav button { flex: 1; min-height: 58px; border: 0; background: none; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font-size: 11px; color: var(--muted); cursor: pointer; }
 .nav button[aria-current="page"] { color: var(--primary); font-weight: 700; }
@@ -345,15 +347,25 @@ button, input, select, textarea { font: inherit; color: inherit; }
         </ul>
       </div>
     </details>
-    <details>
-      <summary>أسئلة تحتاج قرارك</summary>
+    <details open>
+      <summary>الإصدار ٢: ما تغيّر بعد ملاحظاتك</summary>
       <div class="body">
+        <ul>
+          <li><b>الرئيسية أخف:</b> حُذف التاريخ واليوم وشريط الأرقام، و«يحتاجك اليوم» سطران فقط ثم «الكل»، وخمسة في «صِل رحمك»، ومسافات أوسع بين الأقسام.</li>
+          <li><b>«مجلس العائلة»</b> بدل «أخبار العائلة»: المكان الذي تُتداول فيه أخبار الأهل وذكرياتهم ولقاءاتهم، كما في مجالسنا.</li>
+          <li>وافقتَ على: المساعدة المالية عبر الصندوق فقط، والقرض الحسن بلا تسجيل مبالغ، و«صِل رحمك».</li>
+        </ul>
+        <h4>أين يكون التراسل؟ (لا بريد عام)</h4>
         <ol>
-          <li><b>التراسل:</b> أقترح أن يكون داخل الطلب فقط (بين صاحب الحاجة ومن عرض المساعدة)، لا بريدًا عامًا بين كل الأعضاء. هل توافق؟</li>
-          <li><b>المساعدة المالية:</b> لا تظهر إلا إذا كان لعائلتك صندوق مفعّل، لأن المال يمر عبر حسابه فقط (D-100). هل توافق؟</li>
-          <li><b>القرض الحسن:</b> يربط الطرفين فقط، ولا تسجّل قُربى مبالغه ولا سداده. هل توافق؟</li>
-          <li><b>«صِل رحمك»</b>: يختار يوميًا خمسة من كبار العائلة والأقربين بالتناوب، دون رصد. هل توافق؟</li>
+          <li><b>داخل طلب الإحسان:</b> صاحب الحاجة ومن عرض المساعدة، وكلٌّ يختار أن يظهر اسمه أو لا.</li>
+          <li><b>القرض الحسن:</b> المقرض والمقترض داخل الطلب نفسه.</li>
+          <li><b>اللقاء:</b> المدعو يراسل المنظّم بسؤال أو اعتذار، والمنظّم يرسل تنبيهًا واحدًا للمدعوين.</li>
+          <li><b>صندوق العائلة:</b> المتبرع أو صاحب طلب المساعدة المالية مع أمين الصندوق، سرّية.</li>
+          <li><b>مراجعة المحتوى:</b> صاحب البلاغ أو الاعتراض مع مشرف العائلة، ليُعرف سبب القرار.</li>
         </ol>
+        <p>وكلها في «رسائلي» (أيقونة الظرف أعلى الصفحة) مقسومة بحسب موضوعها. التواصل العام يبقى في واتساب.</p>
+        <h4>سؤال واحد</h4>
+        <p>هل يناسبك اسم «مجلس العائلة»؟ وبدائل: «من أهلك»، «ديوان العائلة».</p>
       </div>
     </details>
   </aside>
@@ -406,6 +418,8 @@ const S = {
     { id: 'c4', type: 'need', title: 'توصيل والدته إلى المستشفى أسبوعيًا', who: 'أحد أقاربك', named: false, note: 'كل ثلاثاء صباحًا في الأحساء', ref: '١٣١', days: 3 },
   ],
   threads: [
+    { id: 't3', ctx: 'meet', with: 'منظّم اللقاء: أخوك فهد', title: 'قهوة الخميس عند الجد', as: 'باسمك', msgs: [{ me: true, t: 'هل يناسب أن أحضر مع أبنائي؟' }, { me: false, t: 'أهلًا وسهلًا، كلما كثرنا أحسن.' }] },
+    { id: 't4', ctx: 'fund', with: 'أمين صندوق العائلة', title: 'تبرعك للصدقة الجارية', as: 'باسمك', msgs: [{ me: false, t: 'وصل تحويلك، تقبّل الله. سجّلناه في الصدقة الجارية.' }] },
     { id: 't1', caseId: 'c3', with: 'ابن عمك سلمان', as: 'باسمك', msgs: [{ me: true, t: 'السلام عليكم، عندنا شاغر محاسب في الشركة. أرسل سيرتك؟' }, { me: false, t: 'وعليكم السلام، جزاك الله خيرًا. أرسلتها الآن.' }] },
     { id: 't2', caseId: 'c1', with: 'صاحب الحاجة (لا يظهر اسمه)', as: 'فاعل خير', msgs: [{ me: true, t: 'سددت ٢٤٠ ريالًا من الفاتورة، تأكد من وصولها.' }, { me: false, t: 'وصلت، الله يجزاك خير ويخلف عليك.' }] },
   ],
@@ -447,28 +461,23 @@ function nav(cur) {
   return `<nav class="nav" aria-label="التنقل">${it('home', 'الرئيسية', 'home')}${it('tree', 'الشجرة', 'tree')}<button class="bader" data-bader aria-label="بادر"><span class="b">${ICON.plus}</span><span style="color:var(--primary);font-weight:700">بادر</span></button>${it('games', 'الألعاب', 'games')}${it('ihsan', 'الإحسان', 'heart')}</nav>`;
 }
 function home() {
-  const ns = needsOf(); const shown = ns.slice(0, 4);
+  // R2 (owner, 2026-11-17 14:28: «الرئيسية مزحومة ومكدسة»): no date, two «يحتاجك» items, no numbers strip, more air.
+  const ns = needsOf(); const shown = ns.slice(0, 2);
   const posts = POSTS.filter(p => S.feedFilter === 'all' || p.k === S.feedFilter);
-  return `${topbar()}<div class="scroll"><main class="page">
-    <div class="greet"><h2>مساء الخير يا خالد</h2><div class="date">الثلاثاء ٦ جمادى الآخرة<br>١٤٤٨هـ</div></div>
+  return `${topbar()}<div class="scroll"><main class="page home">
     <section aria-labelledby="h-need" class="flowx" style="display:flex;flex-direction:column;gap:8px">
       <div class="sec-head"><h3 class="h2" id="h-need">يحتاجك اليوم ${ns.length ? `<small>${AR(ns.length)}</small>` : ''}</h3></div>
       ${ns.length ? `<ul class="needs">${shown.map((n, i) => `<li><div class="need" data-k="${n.k}"><span class="t"><span class="kind">${n.kind}</span><b>${n.b}</b><small>${n.s}</small></span><button class="btn ${i === 0 ? 'primary' : 'quiet'} sm" data-need="${i}">${n.act}</button></div></li>`).join('')}
-        ${ns.length > 4 ? `<li class="more-needs"><span>و${AR(ns.length - 4)} غيرها</span><button class="link" data-toast="تظهر كلها في صفحة واحدة.">الكل</button></li>` : ''}</ul>`
+        ${ns.length > 2 ? `<li class="more-needs"><span>و${AR(ns.length - 2)} غيرها</span><button class="link" data-toast="تظهر كلها في صفحة واحدة.">الكل</button></li>` : ''}</ul>`
       : `<div class="card allclear"><span class="avatar">${ICON.check}</span><div><b>لا شيء ينتظرك اليوم</b><p class="muted">بادر أنت: اكتب ذكرى، أو صِل قريبًا، أو اقترح لقاءً.</p></div></div>`}
     </section>
     <section aria-labelledby="h-sila" style="display:flex;flex-direction:column;gap:8px">
       <div class="sec-head"><h3 class="h2" id="h-sila">صِل رحمك</h3><button class="link" data-toast="كبار العائلة والأقربون، يتناوبون كل يوم.">الكل</button></div>
       <div class="sila">${SILA.map(p => `<button class="p ${p.sick ? 'sick' : ''}" data-toast="اتصل · واتساب · صفحته في الشجرة"><span class="avatar ${p.f ? 'f' : ''}">${p.g[0]}</span><b>${p.n} ${p.g}</b><small>${p.sick ? '🤍 ' : p.joy ? '🎉 ' : ''}${p.s}</small></button>`).join('')}</div>
     </section>
-    <section aria-label="نبض العائلة" class="pulse">
-      <button data-toast="من انضم هذا الأسبوع، بأسمائهم وصلتهم بك."><b>٣</b><small>انضموا هذا الأسبوع</small></button>
-      <button data-go-ihsan><b>${AR(S.cases.length)}</b><small>طلبات مفتوحة</small></button>
-      <button data-toast="لقاء أحفاد الجد إبراهيم، الخميس بعد العصر."><b>الخميس</b><small>لقاء العائلة</small></button>
-    </section>
     <section aria-labelledby="h-feed" style="display:flex;flex-direction:column;gap:8px">
-      <div class="sec-head"><h3 class="h2" id="h-feed">أخبار العائلة</h3></div>
-      <div class="filters" role="group" aria-label="نوع الأخبار">${[['all', 'الكل'], ['news', 'أخبار'], ['memory', 'ذكرى'], ['help', 'إحسان'], ['meet', 'لقاءات'], ['history', 'تاريخ']].map(([k, l]) => `<button data-ff="${k}" aria-pressed="${S.feedFilter === k}">${l}</button>`).join('')}</div>
+      <div class="sec-head"><h3 class="h2" id="h-feed">مجلس العائلة</h3></div>
+      <div class="filters" role="group" aria-label="نوع الأخبار">${[['all', 'الكل'], ['news', 'أخبار'], ['memory', 'ذكريات'], ['meet', 'لقاءات'], ['help', 'إحسان']].map(([k, l]) => `<button data-ff="${k}" aria-pressed="${S.feedFilter === k}">${l}</button>`).join('')}</div>
       <div class="feed">${posts.map(post).join('')}</div>
     </section>
   </main></div>${nav('home')}`;
@@ -571,15 +580,21 @@ function newForm() {
       <div class="preview"><small>هكذا يراه أقاربك</small>${caseCard({ ...S.cases[t === 'bill' ? 0 : t === 'cash' ? 1 : 2], got: 0, who: 'أحد أقاربك المقرّبين' })}</div>
       <button class="btn primary block" type="submit">أرسل الطلب</button></form></main></div>`;
 }
+// R2: messages live only where two sides need to talk about one thing (owner agreed 2026-11-17), never a general
+// mailbox between members (WhatsApp stays the chat, D-009). Each conversation is filed under what it is about.
+const CTX = { help: ['need', 'طلبات الإحسان'], meet: ['meet', 'اللقاءات'], fund: ['confirm', 'صندوق العائلة'] };
+const ctxOf = t => t.ctx || 'help';
+const titleOf = t => t.title || S.cases.find(x => x.id === t.caseId).title;
 function inbox(embedded) {
   if (S.thread && !embedded) return threadView();
-  const list = `<p class="muted">رسائل داخل الطلبات فقط، بينك وبين صاحب الحاجة أو من عرض المساعدة.</p>
-    <ul class="needs">${S.threads.map(t => { const c = S.cases.find(x => x.id === t.caseId); return `<li><button class="need" data-k="${c.type === 'need' ? 'meet' : 'need'}" style="width:100%;border:0;background:none;text-align:start;cursor:pointer" data-thread="${t.id}"><span class="t"><span class="kind">${c.title}</span><b>${t.with}</b><small>${esc(t.msgs.at(-1).t)}</small></span><span class="chip">تظهر: ${t.as}</span></button></li>`; }).join('')}</ul>`;
+  const groups = Object.keys(CTX).map(k => [k, S.threads.filter(t => ctxOf(t) === k)]).filter(([, xs]) => xs.length);
+  const list = `<p class="muted">لا بريد عام بين الأعضاء: كل محادثة هنا داخل شيء محدد، طلب أو لقاء أو الصندوق.</p>
+    ${groups.map(([k, xs]) => `<h3 class="h2" style="font-size:14px;margin:4px 0 0">${CTX[k][1]}</h3><ul class="needs">${xs.map(t => `<li><button class="need" data-k="${CTX[k][0]}" style="width:100%;border:0;background:none;text-align:start;cursor:pointer" data-thread="${t.id}"><span class="t"><span class="kind">${titleOf(t)}</span><b>${t.with}</b><small>${esc(t.msgs.at(-1).t)}</small></span><span class="chip">تظهر: ${t.as}</span></button></li>`).join('')}</ul>`).join('')}`;
   return embedded ? list : `<header class="bar"><button class="icon-btn" data-back aria-label="رجوع">${ICON.back}</button><h1>رسائلي</h1></header><div class="scroll"><main class="page">${list}</main></div>`;
 }
 function threadView() {
-  const t = S.threads.find(x => x.id === S.thread); const c = S.cases.find(x => x.id === t.caseId);
-  return `<header class="bar"><button class="icon-btn" data-back aria-label="رجوع">${ICON.back}</button><h1>${t.with}<br><small class="muted" style="font-weight:500">${c.title} · ${c.ref}</small></h1></header>
+  const t = S.threads.find(x => x.id === S.thread); const c = t.caseId ? S.cases.find(x => x.id === t.caseId) : null;
+  return `<header class="bar"><button class="icon-btn" data-back aria-label="رجوع">${ICON.back}</button><h1>${t.with}<br><small class="muted" style="font-weight:500">${titleOf(t)}${c ? ` · ${c.ref}` : ''}</small></h1></header>
     <div class="scroll"><main class="page"><div class="as">تظهر له باسم <b>${t.as}</b>.<button class="link" data-reveal>${t.as === 'فاعل خير' ? 'أظهر اسمي له' : ''}</button></div>
     <div class="thread">${t.msgs.map(m => `<p class="msg ${m.me ? 'me' : 'them'}">${esc(m.t)}</p>`).join('')}</div></main></div>
     <form class="composer" data-send><input id="m" placeholder="اكتب رسالة" aria-label="رسالة"><button class="btn primary sm" type="submit">أرسل</button></form>`;
