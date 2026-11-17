@@ -397,7 +397,8 @@ export class JoinService {
         where a.account_id = $1 and c.state = 'open' and c.expires_at > now()
           and not exists (select 1 from verification_vote v where v.case_id = c.id and v.voter_account_id = $1)
         order by c.opened_at`, [accountId]);
-    return r.rows.map(x => ({ id: x.id, nasab: nasabOf(x.claimed_name), father: x.claimed_name.father, given: x.claimed_name.given,
+    // Owner's note 27 (2026-11-17): the person asked about opens in the tree (for «ابن فلان», his father).
+    return r.rows.map(x => ({ id: x.id, nasab: nasabOf(x.claimed_name), father: x.claimed_name.father, given: x.claimed_name.given, targetId: x.target,
       ...(x.method === 'child_of' ? { asChild: true, gender: x.claimed_name.gender === 'f' ? 'f' : 'm' } : {}) }));
   }
 

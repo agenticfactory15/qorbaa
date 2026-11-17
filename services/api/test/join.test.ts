@@ -47,7 +47,7 @@ describe.skipIf(!testUrl)('public invitation and «هذا أنا»', () => {
     expect(JSON.stringify(r.body)).not.toMatch(/فهد|account/);
     // nothing private before verification
     expect((await http().get('/api/tree/focus/me').set('cookie', visitor)).status).toBe(404);
-    expect((await http().get('/api/claims/pending').set('cookie', ck)).body).toEqual([expect.objectContaining({ nasab: 'سلمان بن خالد بن سعد' })]);
+    expect((await http().get('/api/claims/pending').set('cookie', ck)).body).toEqual([expect.objectContaining({ nasab: 'سلمان بن خالد بن سعد', targetId: ctx.demo.persons.salman })]);
     const id = (await http().get('/api/claims/pending').set('cookie', cf)).body[0].id;
     expect((await http().post(`/api/claims/${id}/vote`).set('cookie', ck).send({ answer: 'yes' })).body).toEqual({ state: 'open' });
     expect((await http().get('/api/join/status').set('cookie', visitor)).body.yes).toBe(1);

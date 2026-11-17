@@ -245,8 +245,8 @@ details.card summary { cursor: pointer; font-weight: 700; min-height: var(--targ
 .focus-head { display: flex; align-items: center; gap: var(--space-3); }
 
 /* Larger-screen tree (FR-012): drawn tree and list by generation. Tokens only. */
-.drawn { overflow: auto; max-height: 70dvh; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-lg); }
-.drawn svg { display: block; }
+.drawn { overflow: auto; max-height: 70dvh; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-lg); touch-action: pan-x pan-y; overscroll-behavior: contain; }
+.drawn svg { display: block; margin-inline: auto; } /* #68-33: a small family sits in the middle */
 .drawn .edges path { fill: none; stroke: var(--primary-line); stroke-width: 2; }
 .drawn .node { cursor: pointer; }
 .drawn .node .card { fill: var(--paper); stroke: var(--line); stroke-width: 1; rx: 10; }
@@ -550,3 +550,5 @@ button.nav-item { border: 0; font: inherit; font-size: 12px; font-weight: 600; c
 .fs-missing { margin: 0; padding-inline-start: 20px; display: flex; flex-direction: column; gap: var(--space-1); }
 .fs-def summary { cursor: pointer; color: var(--primary); font-weight: 600; min-height: var(--target-min); display: flex; align-items: center; }
 .fs-branches a { color: var(--primary); text-decoration: none; }
+.ring-link.full .ring-fill { stroke: var(--primary); }
+.form-card { background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius-md); padding: var(--space-3); width: 100%; box-sizing: border-box; }

@@ -130,13 +130,13 @@ describe.skipIf(!testUrl)('direct help without the fund (#31)', () => {
     const fahd = await verified(ctx, 'fahd'), noura = await verified(ctx, 'noura'), abdullah = await verified(ctx, 'abdullah', 'إبراهيم');
     const { id } = (await http().post('/api/ihsan/direct').set('cookie', fahd).send({ biller: 'الكهرباء', reference: '2222-3333', amount: '٩٠٠', audience: 'close', note: 'فاتورة شهرين متأخرة', household: 6, orphans: 2 })).body;
     const seen = (await list(noura))[0] as unknown as Record<string, unknown>;
-    expect(seen).toMatchObject({ requester: 'أحد أقاربك المقرّبين', title: null, note: 'فاتورة شهرين متأخرة', household: 6, orphans: 2, remaining: 900 });
+    expect(seen).toMatchObject({ requester: 'أحد أقاربك المقرّبين', title: null, note: 'فاتورة شهرين متأخرة', household: 1, orphans: 0, remaining: 900 }); // note 19: from the tree, typed numbers ignored
     expect(JSON.stringify(seen)).not.toContain('فهد'); // note 8: his name only if he chooses
     // Noura pays 400 of 900; he received only 300.
     await http().post(`/api/ihsan/direct/${id}/pledge`).set('cookie', noura);
     expect((await http().post(`/api/ihsan/direct/${id}/step`).set('cookie', noura).send({ step: 'paid', amount: 1000 })).body).toEqual({ error: 'amount_invalid' });
     await http().post(`/api/ihsan/direct/${id}/step`).set('cookie', noura).send({ step: 'paid', amount: 400 });
-    expect((await http().post(`/api/ihsan/direct/${id}/step`).set('cookie', fahd).send({ step: 'answer', answer: 'partial', amount: 400 })).body).toEqual({ error: 'amount_invalid' });
+    expect((await http().post(`/api/ihsan/direct/${id}/step`).set('cookie', fahd).send({ step: 'answer', answer: 'partial', amount: 401 })).body).toEqual({ error: 'received_invalid' }); // more than declared
     const a = (await http().post(`/api/ihsan/direct/${id}/step`).set('cookie', fahd).send({ step: 'answer', answer: 'partial', amount: 300 })).body;
     expect(a).toEqual({ state: 'open', received: 300, remaining: 600 });
     // The rest is open again for any close relative; his father pays, it does not arrive.
@@ -149,9 +149,18 @@ describe.skipIf(!testUrl)('direct help without the fund (#31)', () => {
     expect((await http().post(`/api/ihsan/direct/${id}/step`).set('cookie', fahd).send({ step: 'answer', answer: 'received' })).body).toEqual({ state: 'confirmed', received: 900, remaining: 0 });
     const mine = (await list(fahd))[0] as unknown as { payments: { declared: number; answer: string; received: number }[] };
     expect(mine.payments.map(p => [p.declared, p.answer, p.received])).toEqual([[400, 'partial', 300], [600, 'not_received', 0], [600, 'received', 600]]);
+    expect((mine.payments as unknown as { helper: string }[]).map(p => p.helper)).toEqual(['فاعل خير من أقاربك', 'فاعل خير من أقاربك', 'فاعل خير من أقاربك']); // note 22
     // Each step reached the other side's inbox, and it renders (it used to be dropped).
     const inbox = (await http().get('/api/inbox').set('cookie', noura)).body;
     expect(inbox.items.some((i: { text: string }) => i.text.includes('مساعدة مباشرة'))).toBe(true);
+    // Note 23: «part arrived» with the whole declared amount counts as arrived; note 22: a helper may show his name to him.
+    const { id: id2 } = (await http().post('/api/ihsan/direct').set('cookie', fahd).send({ biller: 'الهاتف', reference: '7777-8888', amount: 200, audience: 'close' })).body;
+    await http().post(`/api/ihsan/direct/${id2}/pledge`).set('cookie', noura);
+    await http().post(`/api/ihsan/direct/${id2}/step`).set('cookie', noura).send({ step: 'paid', amount: 50, showName: true });
+    expect((await http().post(`/api/ihsan/direct/${id2}/step`).set('cookie', fahd).send({ step: 'answer', answer: 'partial', amount: '٥٠' })).body).toEqual({ state: 'open', received: 50, remaining: 150 });
+    const p2 = ((await list(fahd)).find(x => x.id === id2) as unknown as { payments: { answer: string; helper: string }[] }).payments;
+    expect(p2).toEqual([expect.objectContaining({ answer: 'received', helper: 'أختك نورة' })]);
+    expect((await http().get('/api/ihsan/direct/household').set('cookie', fahd)).body).toEqual({ household: 1, orphans: 0 });
     // He may choose to show his name.
     await http().post('/api/ihsan/direct').set('cookie', fahd).send({ biller: 'الماء', reference: '4444-5555', amount: 50, audience: 'close', showName: true });
     expect((await list(noura)).find(x => (x as unknown as { biller: string }).biller === 'الماء')).toMatchObject({ requester: 'فهد', title: 'أخوك' });

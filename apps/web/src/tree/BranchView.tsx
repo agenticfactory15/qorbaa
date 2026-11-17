@@ -26,6 +26,30 @@ export function BranchView({ focusId, mode, showWomen, onPick }: { focusId: stri
   const [zoom, setZoom] = useState(1);
   const [up, setUp] = useState(4);
   useEffect(() => { setUp(4); }, [focusId]);
+  // Owner's note 1 (2026-11-17): pinch with two fingers (or ctrl + wheel / a trackpad pinch) as well as the buttons.
+  // The point between the fingers stays where it is while the drawing grows or shrinks.
+  const zoomRef = useRef(1); zoomRef.current = zoom;
+  const zoomAt = (next: number, cx: number, cy: number) => {
+    const el = box.current, svg = el?.querySelector('svg'); if (!el || !svg) return;
+    const z1 = zoomRef.current, z2 = Math.min(2.5, Math.max(0.3, Math.round(next * 100) / 100));
+    if (z2 === z1) return;
+    const r = svg.getBoundingClientRect(); const px = (cx - r.left) / z1, py = (cy - r.top) / z1;
+    zoomRef.current = z2; setZoom(z2);
+    requestAnimationFrame(() => { const n = svg.getBoundingClientRect(); el.scrollBy(n.left - (cx - px * z2), n.top - (cy - py * z2)); });
+  };
+  useEffect(() => {
+    const el = box.current; if (!el) return;
+    const pts = new Map<number, { x: number; y: number }>(); let start: { d: number; z: number } | null = null;
+    const dist = () => { const [a, b2] = [...pts.values()]; return a && b2 ? Math.hypot(a.x - b2.x, a.y - b2.y) : 0; };
+    const mid = () => { const [a, b2] = [...pts.values()]; return a && b2 ? { x: (a.x + b2.x) / 2, y: (a.y + b2.y) / 2 } : { x: 0, y: 0 }; };
+    const down = (e: PointerEvent) => { if (e.pointerType !== 'touch') return; pts.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (pts.size === 2) start = { d: dist(), z: zoomRef.current }; };
+    const move = (e: PointerEvent) => { if (!pts.has(e.pointerId)) return; pts.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (pts.size === 2 && start && start.d > 0) { e.preventDefault(); const m = mid(); zoomAt(start.z * (dist() / start.d), m.x, m.y); } };
+    const up2 = (e: PointerEvent) => { pts.delete(e.pointerId); if (pts.size < 2) start = null; };
+    const wheel = (e: WheelEvent) => { if (!e.ctrlKey) return; e.preventDefault(); zoomAt(zoomRef.current * Math.exp(-e.deltaY / 200), e.clientX, e.clientY); };
+    el.addEventListener('pointerdown', down); el.addEventListener('pointermove', move, { passive: false });
+    el.addEventListener('pointerup', up2); el.addEventListener('pointercancel', up2); el.addEventListener('wheel', wheel, { passive: false });
+    return () => { el.removeEventListener('pointerdown', down); el.removeEventListener('pointermove', move); el.removeEventListener('pointerup', up2); el.removeEventListener('pointercancel', up2); el.removeEventListener('wheel', wheel); };
+  }, [b, mode]);
   useEffect(() => { setB(null); getBranch(focusId, up).then(setB, () => setB('x')); }, [focusId, up]);
   const nodes = useMemo(() => (b && b !== 'x' ? b.nodes.filter(n => showWomen || n.gender === 'm' || n.id === b.focus) : []), [b, showWomen]);
   const lay = useMemo(() => layout(nodes), [nodes]);
@@ -70,12 +94,12 @@ export function BranchView({ focusId, mode, showWomen, onPick }: { focusId: stri
   return (
     <div className="flow">
       <div className="zoom-bar" role="group" aria-label="أدوات الرسم">
-        <button type="button" className="btn quiet small" onClick={() => setZoom(z => Math.max(0.5, Math.round((z - 0.25) * 100) / 100))} disabled={zoom <= 0.5} aria-label="صغّر">−</button>
+        <button type="button" className="btn quiet small" onClick={() => setZoom(z => Math.max(0.3, Math.round((z - 0.25) * 100) / 100))} disabled={zoom <= 0.3} aria-label="صغّر">−</button>
         <span className="hint" aria-live="polite">{toArabicDigits(Math.round(zoom * 100))}٪</span>
-        <button type="button" className="btn quiet small" onClick={() => setZoom(z => Math.min(2, Math.round((z + 0.25) * 100) / 100))} disabled={zoom >= 2} aria-label="كبّر">+</button>
+        <button type="button" className="btn quiet small" onClick={() => setZoom(z => Math.min(2.5, Math.round((z + 0.25) * 100) / 100))} disabled={zoom >= 2.5} aria-label="كبّر">+</button>
         {canClimb && <button type="button" className="btn quiet small" onClick={() => setUp(u => Math.min(12, u + 2))}>↑ أجداد أعلى</button>}
       </div>
-      <div className="drawn" ref={box} tabIndex={0} aria-label="الشجرة المرسومة؛ حرّكها بالتمرير. القائمة تعرض الأشخاص أنفسهم نصًا.">
+      <div className="drawn" ref={box} tabIndex={0} aria-label="الشجرة المرسومة؛ حرّكها بالتمرير، وكبّرها أو صغّرها بإصبعين أو بالأزرار. القائمة تعرض الأشخاص أنفسهم نصًا.">
         <svg width={lay.width * zoom} height={(lay.height + 24) * zoom} viewBox={`0 0 ${lay.width} ${lay.height + 24}`} role="group" aria-label={`فرع ${byId.get(b.top)?.name ?? ''}`}>
           <g className="edges" aria-hidden="true">
             {lay.edges.map(([p, c]) => { const a = lay.pos.get(p)!, z = lay.pos.get(c)!, my = (a.y + h / 2 + z.y - h / 2) / 2; return <path key={`${p}-${c}`} d={`M${a.x} ${a.y + h / 2}V${my}H${z.x}V${z.y - h / 2}`} />; })}

@@ -6,7 +6,7 @@ import { LogoMark } from '../Logo';
 import {
   congratulate, flushRounds, getAbilities, getChallenge, getChampions, getGuest, getIncomplete, getRelatives, getSummary, guestInvite, guestRound,
   markIncomplete, newClientId, queueRound, saveSettings, sendChallenge, submitRound,
-  type Abilities, type AbilityChamp, type AbilityStat, type Families, type Audience, type ChallengeItem, type ChallengeView, type Champ, type Champions, type GuestView, type Relative, type RoundAnswer, type Settings, type Summary,
+  type Abilities, type AbilityChamp, type AbilityStat, type Branch, type BranchCompare, type Audience, type ChallengeItem, type ChallengeView, type Champ, type Champions, type GuestView, type Relative, type RoundAnswer, type Settings, type Summary,
 } from './api';
 import { ABILITY_NAME, Abort, GAMES, GAME_IDS, RUN, gameArt, makeApi, type Ability, type Ctl, type GameId, type RoundResult } from './engines';
 import '../styles/games.css';
@@ -20,7 +20,7 @@ const reducedMotion = () => typeof matchMedia === 'function' && matchMedia('(pre
 const wa = (text: string) => `https://wa.me/?text=${encodeURIComponent(text)}`;
 
 function Art({ game }: { game: GameId }) { return <span className="gm-art" dangerouslySetInnerHTML={{ __html: gameArt(game) }} />; }
-function AbilityDot({ a }: { a: Ability }) { return <span className={`gm-dot ab-${a}`} aria-hidden="true" />; }
+function AbilityDot({ a }: { a: Ability | 'all' }) { return <span className={`gm-dot ab-${a}`} aria-hidden="true" />; }
 
 /** The three rings of the brand mark, filled by the three abilities (inner memory, middle attention, outer reasoning). */
 export function Rings({ abilities, size = 120 }: { abilities: AbilityStat[]; size?: number }) {
@@ -56,9 +56,6 @@ export function Who({ p, bold = true }: { p: { personId: string; title: string; 
   const l = <a className="gm-who" href={`/tree/${p.personId}`}>{whoLabel(p)}</a>;
   return bold ? <b>{l}</b> : l;
 }
-function FamilyName({ f }: { f: { name: string | null; href?: string | null } }) {
-  return f.href ? <a className="gm-who" href={f.href}>عائلة {f.name}</a> : <>عائلة {f.name}</>;
-}
 
 function ChallengeRow({ c }: { c: ChallengeItem }) {
   const g = GAMES[c.game];
@@ -90,6 +87,8 @@ export function GamesHub() {
   return (
     <main className="gm-page">
       <div className="gm-headrow"><h1 className="gm-h1">ألعاب قُربى</h1><a className="gm-link" href="/games/privacy">خصوصية نتائجي</a></div>
+      {/* Owner's note 10: why these games: closer relatives through friendly competition, and a mind kept active. */}
+      <p className="gm-purpose">دقائق تنشّط ذاكرتك وتركيزك، وتقرّبك من أقاربك في منافسة ودّية. <a href="#gm-why">لماذا هذه الألعاب؟</a></p>
       <Offline />
       {/* Owner's note 19: the competition is what draws people in, so the champions come first, with where I stand. */}
       <section className="gm-card gold gm-champs">
@@ -99,7 +98,7 @@ export function GamesHub() {
           const meTop = t && !('hidden' in t) && t.title === 'أنت';
           return <div key={a.ability} className="gm-l"><AbilityDot a={a.ability} /><span>{a.name}</span><span className="v"><small>{!t ? 'لا أحد بعد' : 'hidden' in t ? '🔒 مخفي' : meTop ? `أنت الأفضل ${AR(t.value ?? 0)}` : <><Who p={t} bold={false} /> {AR(t.value ?? 0)}</>}{a.me.week != null && !meTop ? ` · أنت ${AR(a.me.week)}` : ''}</small></span></div>;
         }) : <p className="gm-muted">لا بطل بعد هذا الأسبوع. قد تكون أنت.</p>}
-        {champ?.families?.mine?.rank && <small className="gm-muted"><FamilyName f={champ.families.mine} /> في المرتبة {AR(champ.families.mine.rank)} من {AR(champ.families.families)} عائلة</small>}
+        <MyBranchLine levels={champ?.branches?.levels} />
       </section>
       {inc && <section className="gm-card gold" role="status"><h2>لم تكتمل جولتك في «{GAMES[inc].name}»</h2><p className="gm-muted">خرجت قبل النهاية، فلم تُحسب.</p><div className="gm-btns"><a className="gm-btn primary small" href={`/games/${inc}/play?mode=play`} onClick={() => markIncomplete(null)}>العب من جديد</a><button type="button" className="gm-btn quiet small" onClick={() => { markIncomplete(null); setInc(null); }}>تجاهل</button></div></section>}
       {waiting.map(c => <section key={c.id} className="gm-card soft"><span className="gm-eyebrow">تحدٍّ</span><b><Who p={c.other} bold={false} /> تحدّاك في «{GAMES[c.game].name}» · نتيجته {AR(c.theirScore ?? 0)}</b><a className="gm-btn primary" href={`/games/challenge/${c.id}`}>العب التحدي</a></section>)}
@@ -124,6 +123,7 @@ export function GamesHub() {
           <div className="gm-games">{GAME_IDS.filter(g => GAMES[g].ability === a).map(g => { const st = s.games.find(x => x.game === g)!; return <a key={g} className="gm-card game" href={`/games/${g}`}><Art game={g} /><b>{GAMES[g].name}</b><small>{st.best != null ? `أفضل نتيجة: ${AR(st.best)}` : 'لم تلعبها بعد'}</small></a>; })}</div>
         </section>
       ))}
+      <Why />
     </main>
   );
 }
@@ -216,7 +216,7 @@ export function GamePlay({ game, mode, seed: seedIn, challengeId, to, guestToken
   return (
     <div className="gm-play">
       <div className="gm-hud">
-        <button type="button" className="gm-icon" aria-label="إيقاف مؤقت" onClick={() => { ctl.current.paused = true; setPaused(true); }}>✕</button>
+        <button type="button" className="gm-icon" aria-label="إيقاف مؤقت" onClick={() => { ctl.current.paused = true; setPaused(true); }}>⏸</button>
         <div className="t"><b>{G.name}{mode === 'tutorial' ? ' · تدريب' : mode === 'challenge' || mode === 'guest' ? ' · تحدٍّ' : ''}</b><div className={`gm-prog ${G.timed && mode !== 'tutorial' ? 'time' : ''}`} aria-hidden="true"><i style={{ width: `${prog.w}%` }} /></div></div>
         <span className="gm-count">{prog.label}</span>
       </div>
@@ -257,9 +257,13 @@ function Results({ r, local, to }: { r: RoundAnswer; local: RoundResult; to?: st
       <section className="gm-card"><h2>مقارنة بجولاتك السابقة</h2>{r.history.length > 1 ? <><Bars values={r.history} label={`مؤشر آخر ${AR(r.history.length)} جولات، آخرها ${AR(r.history.at(-1)!)}`} /><p className="gm-muted">الأخيرة إلى اليسار. مؤشر اللعبة الآن {AR(r.gameIndex ?? 0)} من ١٠٠٠.</p></> : <p className="gm-muted">هذه أول جولة لك. تظهر المقارنة من الجولة الثانية.</p>}</section>
       <section className="gm-card"><div className="gm-l"><AbilityDot a={r.ability.ability} /><b>{ABILITY_NAME[r.ability.ability]}</b><span className="v">{r.ability.index == null ? <small>تُحسب بعد {AR(r.ability.roundsNeeded)} {r.ability.roundsNeeded === 1 ? 'جولة' : 'جولات'}</small> : <>{AR(r.ability.index)}{r.ability.before != null && r.ability.index !== r.ability.before && <small> ({r.ability.index > r.ability.before ? '+' : '−'}{AR(Math.abs(r.ability.index - r.ability.before))})</small>}</>}</span></div></section>
       {/* Owner's note 18: always against the best of the family, and the family against the best family. */}
-      {r.compare && !to && <section className="gm-card gold"><span className="gm-eyebrow">{r.compare.name} هذا الأسبوع</span><div className="gm-pair"><small className="gm-k">الأفضل</small><ChampName c={r.compare.best} field="value" /></div><div className="gm-pair"><small className="gm-k">أنت</small><Gap mine={r.compare.mine} best={champValue(r.compare.best)} /></div></section>}
-      {!to && <FamiliesLine f={r.compare?.families} />}
-      {r.familyBest && !to && <section className="gm-card gold"><span className="gm-eyebrow">في العائلة هذا الأسبوع</span><div className="gm-row plain"><span className="gm-avatar" aria-hidden="true">{r.familyBest.name.slice(0, 1)}</span><span className="grow"><Who p={r.familyBest} /><small>أفضل نتيجة: {AR(r.familyBest.score)}</small></span><a className="gm-btn primary small" href={`/games/challenge?game=${r.game}&to=${r.familyBest.personId}`}>تحدَّه</a></div></section>}
+      {/* Owner's note 8 (2026-11-17): about this game (not the ability), and about the «أسر» (not the big family). */}
+      {r.compare && !to && <section className="gm-card gold"><span className="gm-eyebrow">«{r.compare.name}» في العائلة هذا الأسبوع</span>
+        <div className="gm-pair"><small className="gm-k">الأعلى</small>{r.compare.best ? <ChampCell c={r.compare.best} kind="top" /> : <small className="gm-muted">أنت أول من يلعبها هذا الأسبوع</small>}</div>
+        <div className="gm-pair"><small className="gm-k">أنت</small><Gap mine={r.compare.mine} best={r.compare.best && !('hidden' in r.compare.best) ? r.compare.best.score ?? null : null} /></div>
+        {r.familyBest && <a className="gm-btn primary small" href={`/games/challenge?game=${r.game}&to=${r.familyBest.personId}`}>تحدَّ {whoLabel(r.familyBest)}</a>}
+      </section>}
+      {r.compare && !to && <BranchCompareCard xs={r.compare.branches} />}
       {ask && <OptIn onDone={() => setAsk(false)} />}
       {!to && <a className="gm-btn primary" href={`/games/challenge?round=${r.roundId}`}>تحدَّ قريبًا بهذه الجولة</a>}
       <div className="gm-btns"><a className="gm-btn quiet" href={`/games/${r.game}/play?mode=play`}>العب مجددًا</a>{!shared && <button type="button" className="gm-btn quiet" onClick={() => setShare(true)}>شارك في الأخبار</button>}</div>
@@ -319,15 +323,39 @@ function ChampName({ c, field }: { c: AbilityChamp; field: 'value' | 'rise' }) {
 }
 const champValue = (c: AbilityChamp) => (c && !('hidden' in c) ? c.value ?? null : null);
 
-export function FamiliesLine({ f }: { f?: Families }) {
-  if (!f || !f.mine) return null;
+/** Owner's note 5 (D-122): my «أسرة» at the widest level against the best one this week. */
+function MyBranchLine({ levels }: { levels?: { name: string; list: Branch[] }[] }) {
+  const l = levels?.[0]; const mine = l?.list.find(b => b.mine); const scored = l?.list.filter(b => b.score !== null) ?? [];
+  if (!l || !mine) return null;
+  const rank = mine.score !== null ? scored.indexOf(mine) + 1 : 0;
+  return <small className="gm-muted">{mine.personId ? <a className="gm-who" href={`/tree/${mine.personId}`}>{mine.name}</a> : mine.name} {rank ? `في المرتبة ${AR(rank)} من ${AR(scored.length)} أسر` : 'تدخل الترتيب حين يلعب منها ثلاثة'}</small>;
+}
+function BranchLink({ b }: { b: { name: string; personId?: string } }) { return b.personId ? <a className="gm-who" href={`/tree/${b.personId}`}>{b.name}</a> : <>{b.name}</>; }
+/** Owner's note 8: after a round, my «أسرة» against the best one at each level. */
+function BranchCompareCard({ xs }: { xs: BranchCompare[] }) {
+  if (!xs.length) return null;
   return (
     <section className="gm-card gold">
-      <span className="gm-eyebrow">عائلتك بين عوائل قُربى هذا الأسبوع</span>
-      {f.mine.rank ? <b><FamilyName f={f.mine} /> في المرتبة {AR(f.mine.rank)} من {AR(f.families)}{f.best && f.mine.rank > 1 ? <> · الأولى <FamilyName f={f.best} /></> : ''}</b>
-        : <b>لعب من <FamilyName f={f.mine} /> {AR(f.mine.players)}. تدخل عائلتك الترتيب حين يلعب منها ثلاثة.</b>}
-      {f.mine.score != null && f.best && f.mine.score < f.best.score && <small className="gm-muted">يفصلكم عن الأولى {AR(f.best.score - f.mine.score)} نقطة. كل لاعب جديد من عائلتك يرفع نتيجتها.</small>}
+      <span className="gm-eyebrow">أسرتك هذا الأسبوع</span>
+      {xs.map(x => (
+        <div key={x.level} className="gm-pair col">
+          {xs.length > 1 && <small className="gm-k">{x.level}</small>}
+          <small>{x.mine ? <><BranchLink b={x.mine} /> {x.mine.score !== null ? AR(x.mine.score) : '(تحتاج ثلاثة لاعبين)'}</> : '—'}{x.best && x.mine && x.best.personId !== x.mine.personId ? <> · الأولى <BranchLink b={x.best} /> {AR(x.best.score ?? 0)}</> : x.best && x.mine ? ' · أسرتك الأولى' : ''}</small>
+        </div>
+      ))}
+      <small className="gm-muted">كل جولة يلعبها أحد من أسرتك ترفع نتيجتها.</small>
     </section>
+  );
+}
+/** Owner's note 10, written for the reader rather than as a claim: why these games. */
+function Why() {
+  return (
+    <details className="gm-card" id="gm-why">
+      <summary>لماذا ألعاب في قُربى؟</summary>
+      <p className="gm-muted">تحدٍّ قصير يفتح حديثًا مع قريب لم تكلّمه منذ مدة: تتحدى ابن عمك أو جدك بالجولة نفسها، وتهنّئه أو يهنّئك، وتتعرف إلى أقارب من أجيال أخرى في «أبطال العائلة» و«الأسر».</p>
+      <p className="gm-muted">والألعاب مختارة على طريقة تطبيقات تدريب الدماغ المعروفة: تمارين للذاكرة والتركيز والاستدلال. تشير دراسات إلى أن إبقاء العقل نشطًا بانتظام من العادات التي تساعد على الحفاظ على الذاكرة مع التقدم في العمر. هي تمرين ممتع، لا علاج ولا تشخيص.</p>
+      <p className="gm-muted">بلا عدّاد أيام ولا إلزام: العب متى شئت.</p>
+    </details>
   );
 }
 
@@ -345,17 +373,16 @@ export function ChampionsPage() {
       {err && <section className="gm-card center"><h2>تعذّر تحميل الأبطال</h2><p className="gm-muted">نتائجك محفوظة ولم يضع شيء.</p><button type="button" className="gm-btn primary" onClick={load}>حاول مجددًا</button></section>}
       {!d && !err && <div aria-busy="true"><div className="gm-skel" style={{ height: 72 }} /><div className="gm-skel" style={{ height: 72 }} /></div>}
       {d && (tab === 'week' || tab === 'overall') && <>
-        <p className="gm-muted">{tab === 'week' ? 'لكل قدرة: الأعلى هذا الأسبوع والأكثر تحسّنًا، بين من اختاروا الظهور. يبدأ الأسبوع كل جمعة.' : 'لكل قدرة: الأعلى مؤشرًا من كل ما لُعب، بين من اختاروا الظهور.'}</p>
+        <p className="gm-muted">{tab === 'week' ? 'الدرجة الكاملة أولًا (متوسط القدرات الثلاث)، ثم كل قدرة: الأعلى هذا الأسبوع والأكثر تحسّنًا، بين من اختاروا الظهور. يبدأ الأسبوع كل جمعة.' : 'الدرجة الكاملة ثم كل قدرة: الأعلى مؤشرًا من كل ما لُعب، بين من اختاروا الظهور.'}</p>
         {(d.perAbility ?? []).map(a => (
           <section key={a.ability} className="gm-card">
             <h2 className="gm-abhead"><AbilityDot a={a.ability} />{a.name}</h2>
             <div className="gm-pair"><small className="gm-k">الأعلى</small><ChampName c={tab === 'week' ? a.week.top : a.overall.top} field="value" /></div>
             {tab === 'week' && <div className="gm-pair"><small className="gm-k">الأكثر تحسّنًا</small><ChampName c={a.week.improved} field="rise" /></div>}
             <div className="gm-pair"><small className="gm-k">أنت</small><Gap mine={tab === 'week' ? a.me.week : a.me.overall} best={champValue(tab === 'week' ? a.week.top : a.overall.top)} /></div>
-            {d.perAbility && <a className="gm-link" href={`/games/${GAME_IDS.find(g => GAMES[g].ability === a.ability)}`}>العب في {a.name}</a>}
+            {a.ability !== 'all' && <a className="gm-link" href={`/games/${GAME_IDS.find(g => GAMES[g].ability === a.ability)}`}>العب في {a.name}</a>}
           </section>
         ))}
-        {tab === 'week' && <FamiliesLine f={d.families} />}
         {d.optIn ? null : <section className="gm-card"><p className="gm-muted">اسمك لا يظهر للآخرين هنا.</p><a className="gm-btn quiet small" href="/games/privacy">أظهر اسمي</a></section>}
         {tab === 'week' && <details className="gm-card"><summary>الأبطال لكل لعبة</summary>
           <ul className="gm-list">{d.perGame.map(g => <li key={g.game}><div className="gm-row plain top"><Art game={g.game} /><span className="grow"><b>{g.name}</b><span className="gm-pair"><small className="gm-k">الأعلى</small><ChampCell c={g.top} kind="top" /></span><span className="gm-pair"><small className="gm-k">الأكثر تحسّنًا</small><ChampCell c={g.improved} kind="improved" /></span></span></div></li>)}</ul>
@@ -363,10 +390,14 @@ export function ChampionsPage() {
         <p className="gm-muted">لعب من العائلة هذا الأسبوع {AR(d.family.players)}، {AR(d.family.rounds)} جولة.</p>
       </>}
       {d && tab === 'branches' && (d.branches ? <>
-        <section className="gm-card"><h2>أسر عائلة {d.branches.family} هذا الأسبوع</h2><ul className="gm-list">{d.branches.list.map(b => <li key={b.name}><div className={`gm-row plain col${b.mine ? ' gm-mine' : ''}`}><div className="gm-headrow"><b>{b.personId ? <a className="gm-who" href={`/tree/${b.personId}`}>{b.name}</a> : b.name}{b.mine ? ' (أسرتك)' : ''}</b><small className="gm-muted">لعب {AR(b.players)} من {AR(b.joined)} منضمين</small></div>{b.score != null ? <div className="gm-hbar" role="img" aria-label={`${b.name}: ${AR(b.score)}`}><i style={{ width: `${b.score / 10}%` }} /></div> : <small className="gm-muted">تظهر النتيجة حين يلعب منها ثلاثة.</small>}{b.score != null && <small>{AR(b.score)} من ١٠٠٠</small>}</div></li>)}</ul>
-          {(() => { const mine = d.branches.list.find(b => b.mine), top = d.branches.list[0]; return mine && top && mine !== top && mine.score != null && top.score != null ? <p className="gm-lead">يفصل أسرتك عن {top.name} {AR(top.score - mine.score)} نقطة.</p> : null; })()}
-        </section>
-        <FamiliesLine f={d.families} />
+        <p className="gm-muted">الأسرة رجل وذريته عبر أبنائه. نتائج هذا الأسبوع في عائلة {d.branches.family}.</p>
+        {(d.branches.levels ?? [{ key: 'all', name: 'الأسر', about: '', generation: 2, list: d.branches.list }]).map(l => (
+          <section key={l.key} className="gm-card">
+            <h2>{l.name}</h2>{l.about && <small className="gm-muted">{l.about}</small>}
+            <ul className="gm-list">{l.list.map(b => <li key={b.name + (b.personId ?? '')}><div className={`gm-row plain col${b.mine ? ' gm-mine' : ''}`}><div className="gm-headrow"><b><BranchLink b={b} />{b.mine ? ' (أسرتك)' : ''}</b><small className="gm-muted">لعب {AR(b.players)} من {AR(b.joined)} منضمين</small></div>{b.score != null ? <><div className="gm-hbar" role="img" aria-label={`${b.name}: ${AR(b.score)}`}><i style={{ width: `${b.score / 10}%` }} /></div><small>{AR(b.score)} من ١٠٠٠</small></> : <small className="gm-muted">تظهر النتيجة حين يلعب منها ثلاثة.</small>}</div></li>)}</ul>
+            {(() => { const mine = l.list.find(b => b.mine), top = l.list[0]; return mine && top && mine !== top && mine.score != null && top.score != null ? <p className="gm-lead">يفصل أسرتك عن {top.name} {AR(top.score - mine.score)} نقطة.</p> : null; })()}
+          </section>
+        ))}
         <details className="gm-card"><summary>كيف تُحسب؟</summary><p className="gm-muted">{d.branches.formula}</p></details>
       </> : <p className="gm-muted">لا تظهر الأسر لأن عائلتك غير مسجّلة بعد في قُربى كعائلة.</p>)}
       {d && tab === 'bands' && <>
@@ -411,7 +442,7 @@ export function ChallengePick({ search }: { search: string }) {
       <h1 className="gm-h1">{round ? 'تحدَّ قريبًا بهذه الجولة' : 'تحدَّ قريبًا'}</h1>
       <label className="sr" htmlFor="relSearch">ابحث عن قريب</label>
       <input id="relSearch" className="gm-input" type="search" placeholder="ابحث باسم قريب" value={term} onChange={e => setTerm(e.target.value)} />
-      {groups.map(([label, xs]) => xs.length > 0 && <section key={label} className="gm-card"><span className="gm-eyebrow">{label}</span><ul className="gm-list">{xs.slice(0, 40).map(r => <li key={r.personId}><button type="button" className="gm-row" onClick={() => void pickRelative(r)}><span className={`gm-avatar ${r.joined ? '' : 'pending'}`} aria-hidden="true">{r.name.slice(0, 1)}</span><span className="grow"><b>{whoLabel(r)}</b></span><span className="gm-link">اختر</span></button><a className="gm-who small" href={`/tree/${r.personId}`} aria-label={`${whoLabel(r)} في الشجرة`}>في الشجرة</a></li>)}</ul></section>)}
+      {groups.map(([label, xs]) => xs.length > 0 && <section key={label} className="gm-card"><span className="gm-eyebrow">{label}</span><ul className="gm-list">{xs.slice(0, 40).map(r => <li key={r.personId}><div className="gm-row plain">{/* Owner's note 9: the name opens him in the tree; «اختر» picks him. */}<span className={`gm-avatar ${r.joined ? '' : 'pending'}`} aria-hidden="true">{r.name.slice(0, 1)}</span><span className="grow"><a className="gm-who" href={`/tree/${r.personId}`}>{whoLabel(r)}</a></span><button type="button" className="gm-btn quiet small" aria-label={`اختر ${whoLabel(r)}`} onClick={() => void pickRelative(r)}>اختر</button></div></li>)}</ul></section>)}
       {groups.every(([, xs]) => !xs.length) && <p className="gm-muted">لا يوجد قريب بهذا الاسم.</p>}
       <p className="gm-muted">تظهر هنا الأسماء التي تسمح لك الخصوصية برؤيتها فقط.</p>
     </main>
@@ -487,7 +518,7 @@ export function GuestPage({ token }: { token: string }) {
       <section className="gm-card"><div className="gm-vs"><div><b>أنت</b><span className="n">{AR(v.guestScore)}</span></div><span className="gm-muted">مقابل</span><div><b>{v.fromTitled ?? v.fromName}</b><span className="n">{AR(v.fromScore)}</span></div></div><p className="gm-lead center">{v.guestScore === v.fromScore ? `تعادلت مع ${v.fromName}.` : v.guestScore > v.fromScore ? `تغلّبت على ${v.fromName}!` : `اقتربت من ${v.fromName}.`}</p></section>
       {/* Owner's note 4: where he stands among everyone, and his family among the families, then why to join. */}
       {v.standing && v.standing.betterThan != null && v.standing.players >= 5 && <section className="gm-card"><span className="gm-eyebrow">ترتيبك في {v.abilityName ?? 'هذه القدرة'}</span><b>نتيجتك أفضل من {AR(v.standing.betterThan)}٪ من لاعبي قُربى في «{G.name}»</b><small className="gm-muted">هذا ترتيب في قوة {v.abilityName}. وفي قُربى ألعاب أخرى للتركيز والاستدلال.</small></section>}
-      {v.family && <section className="gm-card gold"><span className="gm-eyebrow">عائلتك</span>{v.family.rank ? <b>عائلة {v.family.name} في المرتبة {AR(v.family.rank)} من {AR(v.family.of)} عائلة هذا الأسبوع</b> : <b>عائلة {v.family.name} لم تدخل ترتيب العوائل هذا الأسبوع بعد: يلزم ثلاثة لاعبين منها.</b>}<small className="gm-muted">انضم والعب لترفع ترتيب عائلتك.</small></section>}
+      {v.family && <section className="gm-card gold"><span className="gm-eyebrow">أسرتك</span>{v.family.rank ? <b>{v.family.name} في المرتبة {AR(v.family.rank)} من {AR(v.family.of)} أسر هذا الأسبوع</b> : <b>{v.family.name} لم تدخل ترتيب الأسر هذا الأسبوع بعد: يلزم ثلاثة لاعبين منها.</b>}<small className="gm-muted">انضم والعب لترفع ترتيب أسرتك.</small></section>}
       {v.joined ? <p className="gm-banner">انضممت إلى قُربى. افتح التطبيق لترى نتيجتك.</p> : <section className="gm-card soft"><h2>سجّل لتُحفظ نتيجتك</h2><p className="gm-lead">{v.fromTitled ?? v.fromName} يدعوك. إن انضممت تُحفظ هذه النتيجة باسمك، وتنافس أقاربك وعائلتك، وترى شجرة عائلتك وأخبار أقاربك.</p><button type="button" className="gm-btn primary" disabled={joining || v.expired} onClick={() => void join()}>قبول الدعوة والتسجيل</button><p className="gm-muted">ستُسأل عن الاسم الأول لوالدك للتحقق، كما في كل دعوة.</p></section>}
       {!v.joined && <section className="gm-card"><h2>ألعاب أخرى</h2><ul className="gm-list">{GAME_IDS.filter(g => g !== v.game).map(g => <li key={g}><div className="gm-row plain"><Art game={g} /><span className="grow"><b>{GAMES[g].name}</b><small>{ABILITY_NAME[GAMES[g].ability]}</small></span><button type="button" className="gm-btn quiet small" disabled={joining || v.expired} onClick={() => void join()}>سجّل لتلعبها</button></div></li>)}</ul></section>}
     </main>

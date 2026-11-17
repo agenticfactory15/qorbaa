@@ -3,7 +3,7 @@ import { ApiError } from '../auth/api';
 
 export interface ClaimName { given: string; father: string; grandfather?: string; family?: string; ancestors?: string[] }
 export interface JoinStatus { state: 'none' | 'open' | 'verified' | 'paused' | 'expired' | 'rejected'; name: string | null; yes: number; required: number; asked: boolean; canRetry: boolean; hasPerson: boolean }
-export interface ClaimAsk { id: string; nasab: string; father: string; given: string; asChild?: boolean; gender?: 'm' | 'f' }
+export interface ClaimAsk { id: string; nasab: string; father: string; given: string; targetId?: string; asChild?: boolean; gender?: 'm' | 'f' }
 
 async function call<T>(path: string, body?: unknown): Promise<T> {
   let r: Response;

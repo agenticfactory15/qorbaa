@@ -129,5 +129,14 @@ describe.skipIf(!testUrl)('relatives pages', () => {
     const tribe = (await ctx.http().get(`/api/groups/${t}`).set('cookie', c)).body;
     expect(tribe.subgroups.map((x: { id: string }) => x.id)).toEqual([g]);
     expect((await ctx.http().put(`/api/groups/${g}/tribe`).set('cookie', c).send({ name: 'أخرى' })).body).toEqual({ error: 'tribe_set' });
+    // Owner's notes 17 and 18 (2026-11-17): the tribe's numbers are its families' members (not zeros), and a second
+    // group of the same family name (written «آل …», empty or in another tree) shows once; only one's own tree opens.
+    await ctx.pool.query(`insert into kin_group (kind, name, parent_group_id) values ('family', 'آل اصطناعي', $1)`, [t]);
+    const tribe2 = (await ctx.http().get(`/api/groups/${t}`).set('cookie', c)).body;
+    const fam = (await ctx.http().get(`/api/groups/${g}`).set('cookie', c)).body.stats;
+    expect(tribe2.stats).toEqual({ ...fam, cities: [] }); // the family's numbers, not zeros
+    expect(tribe2.stats.total).toBe(7);
+    expect(tribe2.families).toBe(1);
+    expect(tribe2.subgroups).toEqual([expect.objectContaining({ id: g, members: 7, open: true })]);
   });
 });

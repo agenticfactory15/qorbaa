@@ -10,7 +10,7 @@ export interface FamilyPage {
   id: string; kind: string; name: string; generations: number; founder: { personId: string; name: string } | null;
   stats: { total: number; alive: number; deceased: number; men: number; women: number; registered: number; cities: { city: string; n: number }[] };
   about: { revisionId?: string; body: string; refs?: Ref[]; narrations?: Narration[]; revisions?: number; updatedAt: string; author: string | null; share?: { id: string; audience: string } | null } | null;
-  parent: { id: string; kind: string; name: string } | null; subgroups: { id: string; kind: string; name: string }[]; canSetTribe?: boolean; catalogId?: string | null;
+  parent: { id: string; kind: string; name: string } | null; subgroups: { id: string; kind: string; name: string; members?: number; open?: boolean }[]; families?: number | null; canSetTribe?: boolean; catalogId?: string | null;
 }
 
 async function call<T>(path: string, method = 'GET', body?: unknown): Promise<T> {

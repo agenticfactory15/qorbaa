@@ -38,6 +38,7 @@ export class IhsanController {
   @Post('fund/figures') @HttpCode(200) async figures(@Req() req: Request, @Body() b: B) { return this.treasurer.setFigures(await this.acc(req), b ?? {}); }
   @Post('fund/treasurers') @HttpCode(200) async addTreasurer(@Req() req: Request, @Body() b: B) { return this.treasurer.addTreasurer(await this.acc(req), b?.personId); }
 
+  @Get('ihsan/direct/household') async directHousehold(@Req() req: Request) { return this.direct.household(await this.acc(req)); }
   @Get('ihsan/direct') async directList(@Req() req: Request) { return this.direct.list(await this.acc(req)); }
   @Post('ihsan/direct') @HttpCode(200) async directCreate(@Req() req: Request, @Body() b: B) { return this.direct.create(await this.acc(req), b ?? {}); }
   @Post('ihsan/direct/:id/pledge') @HttpCode(200) async directPledge(@Req() req: Request, @Param('id') id: string) { return this.direct.pledge(await this.acc(req), id); }

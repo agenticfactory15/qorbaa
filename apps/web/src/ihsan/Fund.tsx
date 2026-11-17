@@ -19,7 +19,7 @@ async function call<T>(path: string, method = 'GET', body?: unknown): Promise<T>
 export interface Nomination { id: string; name: string; title: string | null; confirms: number; objections: number; mine: 'confirm' | 'not_him' | null; accepted: boolean; isNominee: boolean }
 export interface FundStatus { family: string; state: 'not_activated' | 'awaiting_activation' | 'enabled'; isTreasurer: boolean; needed: number; nominations: Nomination[]; invitations: { id: string; via: 'family' | 'treasurer' }[] }
 export interface Summary { entered: { balance: number | null; contributions: number | null; disbursements: number | null; asOf: string; source: string; updatedAt: string; manual: true } | null; recorded: { contributions: number; disbursements: number } }
-export interface DirectHelp { id: string; requester: string; title: string | null; biller: string; amount: number; state: string; stateText: string; reference: string | null; mine: boolean; helping: boolean; showName?: boolean; note?: string | null; household?: number | null; orphans?: number | null; received?: number; remaining?: number; payments?: { id: string; declared: number; answer: string; received: number | null; mine: boolean }[] }
+export interface DirectHelp { id: string; requester: string; title: string | null; biller: string; amount: number; state: string; stateText: string; reference: string | null; mine: boolean; helping: boolean; showName?: boolean; note?: string | null; household?: number | null; orphans?: number | null; received?: number; remaining?: number; payments?: { id: string; declared: number; answer: string; received: number | null; mine: boolean; helper?: string }[] }
 
 export const getFundStatus = () => call<FundStatus>('ihsan/fund-status');
 const nominate = (personId: string) => call<{ id: string }>('ihsan/nominations', 'POST', { personId });
@@ -32,7 +32,7 @@ const addTreasurer = (personId: string) => call<{ id: string }>('fund/treasurers
 const directList = () => call<DirectHelp[]>('ihsan/direct');
 const directCreate = (b: { biller: string; reference: string; amount: string; audience: 'close' | 'verified'; showName: boolean; note: string; household: string; orphans: string }) => call<{ id: string }>('ihsan/direct', 'POST', b);
 const directPledge = (id: string) => call<{ state: string; reference: string }>(`ihsan/direct/${id}/pledge`, 'POST');
-const directStep = (id: string, step: 'paid' | 'confirm' | 'answer' | 'release' | 'withdraw', extra: { amount?: string; answer?: 'received' | 'partial' | 'not_received' } = {}) => call<{ state: string }>(`ihsan/direct/${id}/step`, 'POST', { step, ...extra });
+const directStep = (id: string, step: 'paid' | 'confirm' | 'answer' | 'release' | 'withdraw', extra: { amount?: string; answer?: 'received' | 'partial' | 'not_received'; showName?: boolean } = {}) => call<{ state: string }>(`ihsan/direct/${id}/step`, 'POST', { step, ...extra });
 
 const ERR: Record<string, string> = {
   self_nomination: 'لا ترشّح نفسك. يرشّحك غيرك من أفراد العائلة.', not_registered: 'رشّح قريبًا انضم إلى قُربى، ليقبل المهمة بنفسه.',
@@ -40,7 +40,7 @@ const ERR: Record<string, string> = {
   own_nomination: 'لا تؤكد ترشيحك أنت. اقبل المهمة أو اعتذر عنها.', already_taken: 'تكفّل بها قريب آخر.', wrong_state: 'تغيّرت حالتها. حدّث الصفحة.',
   legal_name_family: 'اسم الصندوق النظامي لا يكون باسم العائلة أو القبيلة (القرار D-023).', legal_name_triple: 'اكتب الاسم النظامي ثلاثيًا على الأقل.',
   sadaqa_account_required: 'أدخل حساب الصدقات.', account_invalid: 'تحقق من اسم البنك والآيبان (SA ثم ٢٢ رقمًا).', zakat_needs_own_account: 'حساب الزكاة يكون مستقلًا عن حساب الصدقات.',
-  amount_invalid: 'اكتب مبلغًا صحيحًا لا يتجاوز المتبقي.', number_invalid: 'عدد أفراد الأسرة والأيتام أرقام صغيرة.', note_invalid: 'الشرح ٣٠٠ حرف على الأكثر.', answer_invalid: 'اختر جوابًا.', date_invalid: 'اختر تاريخًا لا يتجاوز اليوم.', source_required: 'اكتب مصدر الأرقام (مثلًا: كشف حساب الصندوق).',
+  amount_invalid: 'اكتب مبلغًا صحيحًا لا يتجاوز المتبقي.', received_invalid: 'المبلغ الذي وصل لا يزيد على ما سُدّد.', number_invalid: 'عدد أفراد الأسرة والأيتام أرقام صغيرة.', note_invalid: 'الشرح ٣٠٠ حرف على الأكثر.', answer_invalid: 'اختر جوابًا.', date_invalid: 'اختر تاريخًا لا يتجاوز اليوم.', source_required: 'اكتب مصدر الأرقام (مثلًا: كشف حساب الصندوق).',
   reference_invalid: 'رقم الفاتورة أحرف لاتينية وأرقام (٤ إلى ٤٠).', biller_invalid: 'اكتب جهة الفاتورة.', audience_invalid: 'اختر من يراها.',
 };
 const errText = (e: unknown) => ERR[codeOf(e)] ?? 'تعذّر الحفظ. أعد المحاولة.';
@@ -182,6 +182,7 @@ export function AddTreasurer() {
 
 /** Direct help without the fund: a bill shared with chosen relatives, paid outside Qurba by one of them. */
 const ANSWER_TEXT: Record<string, string> = { pending: 'بانتظار جواب صاحبها', received: 'وصل كاملًا', partial: 'وصل جزء منه', not_received: 'لم يصل' };
+const pendingOf = (d: DirectHelp) => d.payments?.find(p => p.answer === 'pending')?.declared ?? d.remaining ?? d.amount;
 const EMPTY = { biller: '', reference: '', amount: '', audience: 'close' as 'close' | 'verified', showName: false, note: '', household: '', orphans: '' };
 
 export function DirectHelpSection() {
@@ -189,11 +190,22 @@ export function DirectHelpSection() {
   const [open, setOpen] = useState(false);
   const [f, setF] = useState(EMPTY);
   const [msg, setMsg] = useState<string | null>(null);
-  const [paying, setPaying] = useState<{ id: string; amount: string } | null>(null);
+  const [paying, setPaying] = useState<{ id: string; amount: string; showName: boolean } | null>(null);
   const [partial, setPartial] = useState<{ id: string; amount: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [home, setHome] = useState<{ household: number; orphans: number } | null>(null);
   const load = () => directList().then(v => setList(Array.isArray(v) ? v : []), () => setList([]));
   useEffect(() => { void load(); }, []);
-  const act = (p: Promise<unknown>, ok: string) => p.then(() => { setMsg(ok); setPaying(null); setPartial(null); void load(); }, e => setMsg(errText(e)));
+  useEffect(() => { if (open) void call<{ household: number; orphans: number }>('ihsan/direct/household').then(setHome, () => setHome(null)); }, [open]);
+  // Owner's note 25: one request at a time (a second tap used to answer «تغيّرت حالتها»), and a changed state reloads
+  // the list instead of leaving old buttons on screen.
+  const act = (p: () => Promise<unknown>, ok: string) => {
+    if (busy) return Promise.resolve(false);
+    setBusy(true); setMsg(null);
+    return p().then(async () => { setMsg(ok); setPaying(null); setPartial(null); await load(); return true; },
+      async e => { if (e instanceof ApiError && e.code === 'wrong_state') { setMsg('تغيّرت حالتها قبل قليل، وحدّثناها لك.'); setPaying(null); setPartial(null); await load(); } else setMsg(errText(e)); return false; })
+      .finally(() => setBusy(false));
+  };
   const family = (d: DirectHelp) => [d.household ? `أسرة من ${num(d.household)}` : '', d.orphans ? `فيها ${num(d.orphans)} ${d.orphans === 1 ? 'يتيم' : 'أيتام'}` : ''].filter(Boolean).join('، ');
   return (
     <section className="flow" aria-labelledby="direct-h">
@@ -217,41 +229,47 @@ export function DirectHelpSection() {
           <p className="hint">{d.stateText}</p>
           {d.mine && <p className="hint">{d.showName ? 'يظهر اسمك لمن اخترتهم.' : 'لا يظهر اسمك: يرونها من «أحد أقاربك».'}</p>}
           {d.reference && <p className="hint">رقم الفاتورة: <bdi dir="ltr">{d.reference}</bdi></p>}
-          {(d.payments ?? []).length > 0 && <ul className="pay-list">{d.payments!.map(p => <li key={p.id}>{p.mine ? 'سددت' : 'أُعلن سداد'} {num(p.declared)} ريال · {ANSWER_TEXT[p.answer]}{p.answer === 'partial' && p.received != null ? ` (${num(p.received)} ريال)` : ''}</li>)}</ul>}
+          {(d.payments ?? []).length > 0 && <ul className="pay-list">{d.payments!.map(p => <li key={p.id}>{p.mine ? 'سددت' : `سدّد ${p.helper ?? 'فاعل خير من أقاربك'}`} {num(p.declared)} ريال · {ANSWER_TEXT[p.answer]}{p.answer === 'partial' && p.received != null ? ` (${num(p.received)} ريال)` : ''}</li>)}</ul>}
           <div className="row-btns">
-            {!d.mine && d.state === 'open' && <button type="button" className="btn primary small" onClick={() => void act(directPledge(d.id), 'تكفّلت بها. سددها من تطبيق بنكك برقم الفاتورة، ثم أخبر صاحبها هنا.')}>سأسددها</button>}
+            {!d.mine && d.state === 'open' && <button type="button" className="btn primary small" onClick={() => void act(() => directPledge(d.id), 'تكفّلت بها. سددها من تطبيق بنكك برقم الفاتورة، ثم أخبر صاحبها هنا.')}>سأسددها</button>}
             {d.helping && d.state === 'pledged' && (paying?.id === d.id ? (
-              <form className="inline-form" onSubmit={e => { e.preventDefault(); void act(directStep(d.id, 'paid', { amount: paying.amount }), 'أُبلغ صاحبها، وينتظر جوابه.'); }}>
-                <label className="field"><span>كم سددت؟ (ريال)</span><input inputMode="decimal" value={paying.amount} onChange={e => setPaying({ id: d.id, amount: e.target.value })} /></label>
-                <button type="submit" className="btn primary small">أبلغه</button>
+              <form className="form-card flow" onSubmit={e => { e.preventDefault(); void act(() => directStep(d.id, 'paid', { amount: paying.amount, showName: paying.showName }), 'سُجّل سدادك، وينتظر جواب صاحبها.'); }}>
+                {/* Owner's notes 21 and 22: paying part is allowed, and the payer decides whether he is named. */}
+                <label className="field"><span>المبلغ الذي سددته (ريال)</span><input inputMode="decimal" value={paying.amount} onChange={e => setPaying({ ...paying, amount: e.target.value })} aria-describedby={`pay-h-${d.id}`} /></label>
+                <p id={`pay-h-${d.id}`} className="hint">المتبقي {num(d.remaining ?? d.amount)} ريال. يمكنك سداد جزء منه، ويبقى الباقي ظاهرًا لأقاربه.</p>
+                <label className="choice-item"><input type="checkbox" checked={paying.showName} onChange={e => setPaying({ ...paying, showName: e.target.checked })} /><span>أظهر اسمي لصاحب الحاجة وحده</span></label>
+                <p className="hint">{paying.showName ? 'يعرف أنك أنت من سدّد. لا يظهر اسمك لغيره.' : 'يراك «فاعل خير من أقاربك» ولا يعرف من أنت.'}</p>
+                <button type="submit" className="btn primary small" disabled={busy}>سجّل السداد</button>
+                <button type="button" className="btn quiet small" onClick={() => setPaying(null)}>تراجع</button>
               </form>
-            ) : <><button type="button" className="btn primary small" onClick={() => setPaying({ id: d.id, amount: String(d.remaining ?? d.amount) })}>سددتها</button>
-              <button type="button" className="btn quiet small" onClick={() => void act(directStep(d.id, 'release'), 'تركتها لغيرك.')}>لن أستطيع</button></>)}
+            ) : <><button type="button" className="btn primary small" onClick={() => setPaying({ id: d.id, amount: String(d.remaining ?? d.amount), showName: false })}>سددتها كلها أو جزءًا منها</button>
+              <button type="button" className="btn quiet small" onClick={() => void act(() => directStep(d.id, 'release'), 'تركتها لغيرك.')}>لن أستطيع</button></>)}
             {/* Owner's note 25: received, partly received, or not received. */}
             {d.mine && d.state === 'declared_paid' && (partial?.id === d.id ? (
-              <form className="inline-form" onSubmit={e => { e.preventDefault(); void act(directStep(d.id, 'answer', { answer: 'partial', amount: partial.amount }), 'سُجّل ما وصل، والباقي ظاهر لأقاربك.'); }}>
-                <label className="field"><span>كم وصل؟ (ريال)</span><input inputMode="decimal" value={partial.amount} onChange={e => setPartial({ id: d.id, amount: e.target.value })} /></label>
-                <button type="submit" className="btn primary small">سجّل</button>
+              <form className="form-card flow" onSubmit={e => { e.preventDefault(); void act(() => directStep(d.id, 'answer', { answer: 'partial', amount: partial.amount }), 'سُجّل ما وصل، والباقي ظاهر لأقاربك.'); }}>
+                <label className="field"><span>المبلغ الذي وصل (ريال)</span><input inputMode="decimal" value={partial.amount} onChange={e => setPartial({ id: d.id, amount: e.target.value })} /></label>
+                <p className="hint">من {num(pendingOf(d))} ريال أُعلن سدادها.</p>
+                <button type="submit" className="btn primary small" disabled={busy}>سجّل</button>
+                <button type="button" className="btn quiet small" onClick={() => setPartial(null)}>تراجع</button>
               </form>
             ) : <>
-              <button type="button" className="btn primary small" onClick={() => void act(directStep(d.id, 'answer', { answer: 'received' }), 'شكرًا لك. سُجّل الوصول.')}>وصل كاملًا</button>
-              <button type="button" className="btn quiet small" onClick={() => setPartial({ id: d.id, amount: '' })}>وصل جزء</button>
-              <button type="button" className="btn quiet small" onClick={() => void act(directStep(d.id, 'answer', { answer: 'not_received' }), 'سُجّل أنه لم يصل، وعادت الفاتورة لأقاربك.')}>لم يصل</button>
+              <p className="hint">أُعلن سداد {num(pendingOf(d))} ريال. هل وصل؟</p>
+              <button type="button" className="btn primary small" onClick={() => void act(() => directStep(d.id, 'answer', { answer: 'received' }), 'شكرًا لك. سُجّل الوصول.')}>وصل كاملًا</button>
+              <button type="button" className="btn quiet small" onClick={() => setPartial({ id: d.id, amount: String(pendingOf(d)) })}>وصل جزء</button>
+              <button type="button" className="btn quiet small" onClick={() => void act(() => directStep(d.id, 'answer', { answer: 'not_received' }), 'سُجّل أنه لم يصل، وعادت الفاتورة لأقاربك.')}>لم يصل</button>
             </>)}
-            {d.mine && (d.state === 'open' || d.state === 'pledged') && <button type="button" className="btn quiet small" onClick={() => void act(directStep(d.id, 'withdraw'), 'سُحبت.')}>اسحبها</button>}
+            {d.mine && (d.state === 'open' || d.state === 'pledged') && <button type="button" className="btn quiet small" onClick={() => void act(() => directStep(d.id, 'withdraw'), 'سُحبت.')}>اسحبها</button>}
           </div>
         </div>
       ))}
       {open ? (
-        <form className="card flow" onSubmit={e => { e.preventDefault(); void act(directCreate(f), 'أُضيفت. يراها من اخترتهم.').then(() => { setOpen(false); setF(EMPTY); }); }} noValidate>
+        <form className="card flow" onSubmit={e => { e.preventDefault(); void act(() => directCreate(f), 'أُضيفت. يراها من اخترتهم.').then(done => { if (done) { setOpen(false); setF(EMPTY); } }); }} noValidate>
           <label className="field"><span>جهة الفاتورة</span><input value={f.biller} onChange={e => setF({ ...f, biller: e.target.value })} placeholder="الكهرباء" /></label>
           <label className="field"><span>رقم الفاتورة أو الحساب</span><input dir="ltr" value={f.reference} onChange={e => setF({ ...f, reference: e.target.value })} /></label>
           <label className="field"><span>المبلغ (ريال)</span><input inputMode="decimal" value={f.amount} onChange={e => setF({ ...f, amount: e.target.value })} /></label>
           <label className="field"><span>اشرح الحاجة باختصار (اختياري)</span><textarea className="textarea" rows={2} maxLength={300} value={f.note} onChange={e => setF({ ...f, note: e.target.value })} placeholder="مثل: فاتورة شهرين متأخرة" /></label>
-          <div className="two-col">
-            <label className="field"><span>عدد أفراد الأسرة (اختياري)</span><input inputMode="numeric" value={f.household} onChange={e => setF({ ...f, household: e.target.value })} /></label>
-            <label className="field"><span>منهم أيتام (اختياري)</span><input inputMode="numeric" value={f.orphans} onChange={e => setF({ ...f, orphans: e.target.value })} /></label>
-          </div>
+          {/* Owner's note 19: from his tree, not typed. */}
+          {home && <p className="hint">يظهر لأقاربك من شجرتك: أسرة من {num(home.household)}{home.orphans ? `، فيها ${num(home.orphans)} ${home.orphans === 1 ? 'يتيم' : 'أيتام'}` : ''}. إن لم يكن صحيحًا فصحّح أسرتك في الشجرة.</p>}
           <label className="field"><span>من يراها؟</span>
             <select className="select" value={f.audience} onChange={e => setF({ ...f, audience: e.target.value as 'close' | 'verified' })}>
               <option value="close">أقاربي المقرّبون</option><option value="verified">أقاربي الموثّقون</option>

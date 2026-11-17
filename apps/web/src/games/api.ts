@@ -13,18 +13,22 @@ export interface RoundAnswer {
   roundId: string; game: GameId; score: number; scoreIndex: number; newBest: boolean; firstRound: boolean; history: number[]; gameIndex: number | null;
   ability: { ability: Ability; index: number | null; roundsNeeded: number; before: number | null };
   familyBest: (Person & { score: number }) | null; askOptIn: boolean;
-  compare?: { ability: Ability; name: string; mine: number | null; best: AbilityChamp; families: Families };
+  /** Owner's note 8 (2026-11-17): this game's best this week, and my «أسرة» against the best at each level. */
+  compare?: { game: GameId; name: string; mine: number | null; best: Champ; branches: BranchCompare[] };
 }
 /** Owner's notes 17 and 18. */
 export type AbilityChamp = (Person & { value?: number; rise?: number }) | { hidden: true } | null;
+export interface BranchRef { name: string; personId: string; score: number | null }
+export interface BranchCompare { level: string; mine: BranchRef | null; best: BranchRef | null }
+export interface Branch { personId?: string; name: string; mine?: boolean; players: number; joined: number; score: number | null }
 export interface Families { families: number; mine: { name: string | null; href?: string | null; players: number; score: number | null; rank: number | null } | null; best: { name: string; href?: string | null; score: number } | null }
-export interface PerAbility { ability: Ability; name: string; week: { top: AbilityChamp; improved: AbilityChamp }; overall: { top: AbilityChamp }; me: { week: number | null; overall: number | null } }
+export interface PerAbility { ability: Ability | 'all'; name: string; week: { top: AbilityChamp; improved: AbilityChamp }; overall: { top: AbilityChamp }; me: { week: number | null; overall: number | null } }
 export type Champ = (Person & { score?: number; rise?: number }) | { hidden: true } | null;
 export interface Champions {
   week: { start: string; end: string }; optIn: boolean | null; family: { rounds: number; players: number };
   perGame: { game: GameId; name: string; top: Champ; improved: Champ }[];
-  perAbility?: PerAbility[]; families?: Families;
-  branches: { family: string; formula: string; list: { personId?: string; name: string; mine?: boolean; players: number; joined: number; score: number | null }[] } | null;
+  perAbility?: PerAbility[];
+  branches: { family: string; formula: string; list: Branch[]; levels?: { key: string; name: string; about: string; generation: number; list: Branch[] }[] } | null;
   bands: { band: string; name: string; players: number; perGame: { game: GameId; top: (Person & { score: number }) | null }[] }[];
 }
 export interface Abilities { games: GameStat[]; abilities: AbilityStat[]; overall: number | null; band: string | null; compare: Record<Ability, number | null> | null; settings: Settings }
