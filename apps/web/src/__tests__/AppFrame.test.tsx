@@ -40,3 +40,10 @@ describe('app frame', () => {
     expect(screen.queryByRole('navigation', { name: 'التنقل الرئيسي' })).toBeNull();
   });
 });
+
+describe('#68-27: a short tour', () => {
+  it('six steps: the five tabs, then the top bar as one stop', async () => {
+    const { TOUR_STEPS } = await import('../frame/Tour');
+    expect(TOUR_STEPS.map(s => s.title)).toEqual(['الرئيسية', 'الشجرة', 'بادر', 'الألعاب', 'الإحسان', 'في الأعلى']);
+  });
+});
