@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Updated | 2026-11-15: Qurba Games R1 approved (D-113 to D-117), merged (PR #49, `c777ae0`) and deployed (deploy run 43644733285, success) |
+| Updated | 2026-11-17: next release (D-118, D-119, D-120) built as stacked PRs #54–#63, all checks green, **not merged, not deployed** (owner's review first) |
 | Owner | The product owner (Arabic speaker). **Reply to him in Arabic** unless he writes in English. He is not a programmer: explain choices in plain words, ask one question at a time, never ask for passwords. |
 | Division of work | D-090: the owner does the server, infrastructure and secrets; Claude does the application, tests and `docs/operations/DEPLOYMENT-REQUIREMENTS.md`. No server changes without coordination; no merge or public release before the owner's final approval. |
 | Rules | `AGENTS.md` (binding), `CLAUDE.md`. Decisions: `docs/product/DECISIONS.md` (highest authority). Scope: `docs/product/MVP-V3-SCOPE.md` + `SPEC.md` §11. |
@@ -54,6 +54,13 @@ All MVP v3 features in `MVP-V3-SCOPE.md` now have a working first version (§1).
    - Tribe-wide feed scope and the tribe tree page (FR-021) beyond the sub-family list.
    - Distant kinship titles stay «قريبك من الدرجة n» (FR-017 deferred).
 4. Before real data: legal review of the unregistered-persons policy (D-050), backup and restore drill (`docs/operations/`), penetration test.
+
+## 2a. Next release (D-118): built, awaiting the owner's review (2026-11-17)
+
+- Scope `docs/product/NEXT-RELEASE-SCOPE-2026-11-16.md`; inventory, the owner's 28 notes and the status table with each package's acceptance tests: `docs/product/NEXT-RELEASE-INVENTORY.md` §3.
+- PRs, stacked in this order (each based on the one before): #54 tree notes → #55 UX/«بادر»/D-119 → #56 games notes → #57 direct help (#31) → #58 tree PDF → #59 wiki → #60 family history → #61 gatherings (#30) → #62 relatives by city → #63 generations, branches and tree quality. Merge in that order (or merge #63 into main after approving all). Migrations 023–028.
+- Not merged and not deployed: D-090 and the owner's instruction (no deployment or Oracle change without his approval). After merging, the deploy workflow `deploy-qorbaa.yml` (operation `deploy`) applies the migrations; take a backup first.
+- Excluded by D-118 and not built: the eight deferred areas, recurring gatherings, reminders, call tracking, live location.
 
 ## 2b. Qurba Games R1 (built, merged and deployed 2026-11-15)
 
