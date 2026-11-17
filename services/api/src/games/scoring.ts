@@ -107,3 +107,66 @@ export function branchScore(weeklyIndices: number[], joinedMembers: number): num
 export function validRound(game: unknown, score: unknown): game is Game {
   return typeof game === 'string' && (GAMES as readonly string[]).includes(game) && Number.isInteger(score) && (score as number) >= 0 && (score as number) <= NORMS[game as Game].max;
 }
+
+// ───────── #71 D: what a round's numbers mean, kept apart (docs/ux/GAMES-R2.md §4) ─────────
+// accuracy      right answers ÷ answers (or full trials ÷ trials), when the game counts answers;
+// maxShare      points ÷ the round's highest possible points, ONLY where that maximum is fixed for its mode;
+// index 0–1000  the standard index: where the score falls among rounds of this game (a rank, not a share of anything);
+// percentile    the same rank in words («أفضل من ٧٤٪ من الجولات»), only once the game has a reliable sample.
+
+export type RoundMode = 'time_attack' | 'fixed_trials' | 'survival' | 'progressive_levels';
+export const MODE: Record<Game, { mode: RoundMode; trials: number | null; seconds: number | null; max: number | null }> = {
+  matrix: { mode: 'fixed_trials', trials: 12, seconds: null, max: null },          // adaptive: no fixed maximum
+  seq: { mode: 'survival', trials: null, seconds: null, max: null },               // open: ends with the lives
+  eagle: { mode: 'fixed_trials', trials: 15, seconds: null, max: null },           // points depend on the adaptive display time
+  color: { mode: 'time_attack', trials: null, seconds: 45, max: null },            // open: as many as you answer
+  pattern: { mode: 'progressive_levels', trials: 10, seconds: null, max: 1900 },   // Σ (100 + 20 × level 0…9)
+  rotate: { mode: 'progressive_levels', trials: 16, seconds: null, max: 1920 },    // 16 × (60 + up to 60 for speed)
+};
+
+export function accuracyOf(game: Game, detail: unknown): { correct: number; total: number } | null {
+  const d = detail as { correct?: unknown; total?: unknown } | null;
+  if (!d || !Number.isInteger(d.correct) || !Number.isInteger(d.total)) return null;
+  const c = d.correct as number, t = d.total as number;
+  const cap = MODE[game].trials ?? 200;
+  return t > 0 && c >= 0 && c <= t && t <= cap ? { correct: c, total: t } : null;
+}
+
+export function maxShare(game: Game, score: number): number | null {
+  const m = MODE[game].max;
+  return m ? Math.min(100, Math.round((100 * score) / m)) : null;
+}
+
+/** #71 D11: levels of mastery of a game, from its game index, once it has three rounds (one round is not a level). */
+export const MASTERY_MIN_ROUNDS = 3;
+export const MASTERY = [{ at: 0, name: 'مبتدئ' }, { at: 250, name: 'متمرّن' }, { at: 500, name: 'متقن' }, { at: 750, name: 'خبير' }] as const;
+export function mastery(index: number | null): { level: number; name: string; next: { name: string; at: number } | null } | null {
+  if (index === null) return null;
+  let level = 0;
+  for (let i = 0; i < MASTERY.length; i++) if (index >= MASTERY[i]!.at) level = i;
+  const nx = MASTERY[level + 1];
+  return { level, name: MASTERY[level]!.name, next: nx ? { name: nx.name, at: nx.at } : null };
+}
+
+/** #71 D10: the recent direction, only from six rounds of the same game (same mode), never from one round. */
+export function trend(history: number[]): 'up' | 'down' | 'steady' | null {
+  if (history.length < 6) return null;
+  const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
+  const d = mean(history.slice(-3)) - mean(history.slice(-6, -3));
+  return d > 40 ? 'up' : d < -40 ? 'down' : 'steady';
+}
+
+/** #71 D11: achievements from progress in the games only: no daily streak, nothing that shames. */
+export function achievements(rounds: { game: Game; score_pi: number }[], challengeWins: number): { key: string; name: string; hint: string; done: boolean }[] {
+  const per = GAMES.map(g => ({ g, n: rounds.filter(r => r.game === g).length, idx: gameIndex(rounds.filter(r => r.game === g).map(r => r.score_pi)) }));
+  const abilitiesKnown = ABILITIES.filter(a => per.filter(x => ABILITY_OF[x.g] === a).reduce((n, x) => n + x.n, 0) >= ABILITY_MIN_ROUNDS).length;
+  return [
+    { key: 'first', name: 'البداية', hint: 'أول جولة', done: rounds.length > 0 },
+    { key: 'all6', name: 'المستكشف', hint: 'جرّب الألعاب الست', done: per.every(x => x.n > 0) },
+    { key: 'abilities', name: 'الصورة كاملة', hint: 'قدراتك الثلاث محسوبة', done: abilitiesKnown === 3 },
+    { key: 'ten', name: 'المثابر', hint: 'عشر جولات في لعبة واحدة', done: per.some(x => x.n >= 10) },
+    { key: 'master', name: 'متقن', hint: 'مستوى «متقن» في لعبة', done: per.some(x => x.n >= MASTERY_MIN_ROUNDS && (x.idx ?? 0) >= 500) },
+    { key: 'expert', name: 'خبير', hint: 'مستوى «خبير» في لعبة', done: per.some(x => x.n >= MASTERY_MIN_ROUNDS && (x.idx ?? 0) >= 750) },
+    { key: 'win', name: 'المنافس', hint: 'فُز في تحدٍّ مع قريب', done: challengeWins > 0 },
+  ];
+}

@@ -8,13 +8,19 @@ export interface GameStat { game: GameId; rounds: number; index: number | null; 
 export interface AbilityStat { ability: Ability; index: number | null; rounds: number; roundsNeeded: number }
 export interface Person { personId: string; name: string; title: string }
 export interface ChallengeItem { id: string; game: GameId; dir: 'in' | 'out'; other: Person; myScore: number | null; theirScore: number | null; state: 'waiting_me' | 'waiting_them' | 'done' | 'expired'; viaWhatsApp: boolean }
-export interface Summary { games: GameStat[]; abilities: AbilityStat[]; overall: number | null; firstVisit: boolean; workout: { game: GameId; done: boolean }[]; challenges: ChallengeItem[]; settings: Settings }
+export interface Mastery { level: number; name: string; next: { name: string; at: number } | null }
+export interface Achievement { key: string; name: string; hint: string; done?: boolean }
+export interface Summary { games: GameStat[]; abilities: AbilityStat[]; overall: number | null; firstVisit: boolean; workout: { game: GameId; done: boolean }[]; challenges: ChallengeItem[]; settings: Settings;
+  mastery?: Partial<Record<GameId, Mastery | null>>; achievements?: Achievement[]; weakest?: Ability | null }
+/** #71 D9: each number for what it is (services/api/src/games/scoring.ts). */
+export interface Measure { mode: string; accuracy: { correct: number; total: number } | null; maxShare: number | null; index: number; basis: 'population' | 'starting'; percentile: number | null }
 export interface RoundAnswer {
   roundId: string; game: GameId; score: number; scoreIndex: number; newBest: boolean; firstRound: boolean; history: number[]; gameIndex: number | null;
   ability: { ability: Ability; index: number | null; roundsNeeded: number; before: number | null };
   familyBest: (Person & { score: number }) | null; askOptIn: boolean;
   /** Owner's note 8 (2026-11-17): this game's best this week, and my «أسرة» against the best at each level. */
   compare?: { game: GameId; name: string; mine: number | null; best: Champ; branches: BranchCompare[] };
+  measure?: Measure; previousBest?: number | null; trend?: 'up' | 'down' | 'steady' | null; mastery?: Mastery | null; masteryBefore?: Mastery | null; newAchievements?: Achievement[];
 }
 /** Owner's notes 17 and 18. */
 export type AbilityChamp = (Person & { value?: number; rise?: number }) | { hidden: true } | null;
@@ -56,6 +62,9 @@ export const getRelatives = () => call<Relative[]>('games/relatives');
 export const submitRound = (b: RoundIn) => call<RoundAnswer>('games/rounds', 'POST', b);
 export const saveSettings = (b: Partial<Settings>) => call<Settings>('games/settings', 'PUT', b);
 export const sendChallenge = (toPersonId: string, roundId: string) => call<{ id: string; joined: boolean; link: string; text: string }>('games/challenges', 'POST', { toPersonId, roundId });
+// #71 B6: a challenge is played once; starting it is recorded, so it cannot be started again after seeing it.
+export const startChallenge = (id: string) => call<{ ok: true }>(`games/challenges/${id}/start`, 'POST');
+export const startGuestChallenge = (t: string) => call<{ ok: true }>(`games/guest/${t}/start`, 'POST');
 export const getChallenge = (id: string) => call<ChallengeView>(`games/challenges/${id}`);
 export const congratulate = (personId: string) => call<{ ok: true; already: boolean }>('games/congrats', 'POST', { personId });
 export const getGuest = (t: string) => call<GuestView>(`games/guest/${t}`);

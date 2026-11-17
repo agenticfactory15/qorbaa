@@ -281,3 +281,11 @@ Indices (game, ability, overall), champions, branches and age bands are computed
 | `thread_message` | Body (1–1000 characters), sender, time | Read only by the two sides; one inbox notice a day per conversation, without names |
 | `thread_read` | When each side last read the conversation | For «رسائلي» counts |
 
+## 11. Removal, import agreement and challenge starts (migrations 032–034, D-128, D-129)
+
+| Change | Holds | Rule |
+|---|---|---|
+| `person.removed_at`, `person.removed_by` | When a person was removed from the tree and by whom | Set only by an applied `remove_person` change; his relations and membership are deleted, the record is kept for the history. Registered people and people with children cannot be removed |
+| `import_candidate.agree` | How many names of the nasab agree with the tree person (1 + depth) | 4 or more, with one match on each side, links without asking |
+| `game_challenge.to_started_at`, `game_challenge.guest_started_at` | When the challenged relative (or the guest) started the round | A second start after 20 seconds is refused (`challenge_started`) |
+

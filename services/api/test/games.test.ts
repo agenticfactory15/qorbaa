@@ -120,6 +120,36 @@ describe.skipIf(!testUrl)('games API', () => {
     expect((await http().get(`/api/games/challenges/${ch.body.id}`).set('cookie', await verified(ctx, 'noura'))).status).toBe(404);
   });
 
+  it('#71 B6: a challenge starts once; quitting after seeing it does not allow a second start', async () => {
+    const cf = await verified(ctx, 'fahd'), cs = await verified(ctx, 'salman', 'خالد');
+    const r = await play(cf, 'color', 1200, { seed: 99 });
+    const ch = (await http().post('/api/games/challenges').set('cookie', cf).send({ toPersonId: P().salman, roundId: r.body.roundId })).body;
+    expect((await http().post(`/api/games/challenges/${ch.id}/start`).set('cookie', cs)).body).toEqual({ ok: true });
+    await ctx.pool.query(`update game_challenge set to_started_at = now() - interval '5 minutes' where id = $1`, [ch.id]);
+    expect((await http().post(`/api/games/challenges/${ch.id}/start`).set('cookie', cs)).body).toEqual({ error: 'challenge_started' });
+    expect((await http().post(`/api/games/challenges/${ch.id}/start`).set('cookie', cf)).status).toBe(404); // only the one challenged
+  });
+
+  it('#71 D9–D11: the result keeps accuracy, share of a fixed maximum, the index and the percentile apart', async () => {
+    const c = await verified(ctx, 'fahd');
+    const pat = (await play(c, 'pattern', 950, { detail: { correct: 6, total: 10 } })).body;
+    expect(pat.measure).toEqual({ mode: 'progressive_levels', accuracy: { correct: 6, total: 10 }, maxShare: 50, index: pat.scoreIndex, basis: 'starting', percentile: null });
+    const col = (await play(c, 'color', 1200, { detail: { correct: 24, total: 30 } })).body;
+    expect(col.measure).toMatchObject({ mode: 'time_attack', accuracy: { correct: 24, total: 30 }, maxShare: null, percentile: null }); // open mode: no «% of max»
+    expect((await play(c, 'pattern', 900, { detail: { correct: 11, total: 10 } })).body.measure.accuracy).toBeNull(); // not plausible
+    expect(pat.newAchievements.map((a: { key: string }) => a.key)).toEqual(['first']);
+    expect(pat.previousBest).toBeNull();
+    const again = (await play(c, 'pattern', 1000, { detail: { correct: 7, total: 10 } })).body;
+    expect(again.previousBest).toBe(950);
+    expect(again.trend).toBeNull(); // not from fewer than six rounds
+    expect(again.mastery).toMatchObject({ name: expect.any(String) }); // the third round of this game: a level
+    expect(pat.mastery).toBeNull(); // one round is not a level
+    const sum = (await http().get('/api/games').set('cookie', c)).body;
+    expect(sum.achievements.find((a: { key: string }) => a.key === 'first').done).toBe(true);
+    expect(sum.weakest).toBe('reasoning'); // the only ability counted (three rounds)
+    expect(sum.workout.map((w: { game: string }) => w.game).at(-1)).toMatch(/pattern|rotate/); // abilities not yet measured come first
+  });
+
   it('a relative who has not joined plays from WhatsApp as a guest, then joins through the challenger\'s invitation', async () => {
     const cf = await verified(ctx, 'fahd');
     const r = await play(cf, 'color', 1400, { seed: 9 });
