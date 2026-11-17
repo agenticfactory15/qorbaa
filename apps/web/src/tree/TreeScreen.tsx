@@ -11,6 +11,9 @@ import type { PreparedInvite } from './api';
 import { PersonDetails } from '../privacy/PersonDetails';
 import { Avatar } from '../photo/Photo';
 import { BranchView, type DrawnSpot } from './BranchView';
+import { markSeen, TopTabs, unseen, useHashTab } from '../frame/TopTabs';
+import { getFamily, type FamilyPage } from '../pages/api';
+import { toArabicDigits as AR } from '@qurba/calendar';
 
 // Tree focus view for phones (FR-012, D-068), from the owner-approved trial (spikes/tree-render/focus): one person at a
 // time, read top to bottom like a nasab. No pan, no zoom: vertical scroll and tap. Bottom bar: رجوع · أنا · ابحث.
@@ -61,6 +64,12 @@ export function TreeScreen({ start = 'me' }: { start?: string }) {
   const [mode, setMode] = useState<'focus' | 'drawn' | 'list'>(() => (typeof window !== 'undefined' && window.innerWidth >= 900 ? 'drawn' : 'focus'));
   const [share, setShare] = useState<PreparedInvite | null>(null);
   const [spot, setSpot] = useState<DrawnSpot | null>(null);
+  // D-126: «الشجرة · الجدد · عائلتي».
+  const [ttab, setTtab] = useHashTab(['tree', 'new', 'family']);
+  const [recent, setRecent] = useState<Recent[] | null>(null);
+  // Page tests mock their requests in order; like the frame, this extra request stays quiet there unless asked for.
+  useEffect(() => { if (import.meta.env.MODE === 'test' && !(globalThis as { __frameFetch?: boolean }).__frameFetch) { setRecent([]); return; } fetch('/api/tree/recent', { credentials: 'same-origin' }).then(r => (r.ok ? r.json() : []), () => []).then(x => setRecent(Array.isArray(x) ? x : [])); }, []);
+  useEffect(() => { if (ttab === 'new' && recent) markSeen('tree-new', recent.map(r => r.id)); }, [ttab, recent]);
   const top = useRef<HTMLHeadingElement>(null);
 
   async function load(id: string) {
@@ -89,14 +98,29 @@ export function TreeScreen({ start = 'me' }: { start?: string }) {
   const hiddenKids = view ? view.children.length - shownKids.length : 0;
   const [st, stLabel] = p ? state(p) : ['', ''];
   const tabs = (
-    <div className="tabs" role="tablist" aria-label="طريقة العرض">
-      {([['focus', 'شخص واحد'], ['drawn', 'الشجرة'], ['list', 'القائمة']] as const).map(([k, l]) =>
-        <button key={k} type="button" role="tab" aria-selected={mode === k} onClick={() => setMode(k)}>{l}</button>)}
+    // D-126: one person, the drawing and the list are three ways to see the same tree: a small switch, not tabs.
+    <div className="seg" role="group" aria-label="طريقة العرض">
+      {([['focus', 'شخص واحد'], ['drawn', 'رسم'], ['list', 'قائمة']] as const).map(([k, l]) =>
+        <button key={k} type="button" aria-pressed={mode === k} onClick={() => setMode(k)}>{l}</button>)}
+    </div>
+  );
+
+  const tops = framed && view ? <TopTabs label="الشجرة" current={ttab} onChange={setTtab} items={[
+    { key: 'tree', label: 'الشجرة' }, { key: 'new', label: 'الجدد', count: recent ? unseen('tree-new', recent.map(r => r.id)) : 0 }, { key: 'family', label: 'عائلتي' },
+  ]} /> : null;
+  if (tops && ttab !== 'tree') return (
+    <div className="tree">
+      {tops}
+      <main className="tree-wrap" id={`panel-${ttab}`} role="tabpanel" aria-labelledby={`tab-${ttab}`}>
+        {ttab === 'new' ? <RecentPanel list={recent} /> : <FamilyPanel person={view!.person} onShare={() => shareFamily().then(x => setShare({ personId: '', name: x.family ? `آل ${x.family}` : 'العائلة', link: x.link, text: x.text }), () => undefined)} />}
+      </main>
+      {share && <InviteSheet invite={share} onClose={() => setShare(null)} />}
     </div>
   );
 
   return (
     <div className="tree">
+      {tops}
       <nav className="appbar" aria-label="أدوات الشجرة">
         {/* #68-34: inside the app the view tabs share the tree's own bar, so one bar less sits above the relatives. */}
         {framed ? (view ? tabs : <span className="sr">الشجرة</span>) : <a className="brand brand-sm" href="/account" aria-label="قُربى: حسابي"><LogoMark size={32} /><span className="wordmark-sm">قُربى</span></a>}
@@ -328,3 +352,53 @@ function SearchSheet({ onClose, onPick, showWomen }: { onClose: () => void; onPi
     </div>
   );
 }
+
+interface Recent { id: string; name: string; gender: 'm' | 'f'; title: string | null; nasab: string; joined: boolean; at: string }
+const ago = (iso: string) => { const d = Math.round((Date.now() - Date.parse(iso)) / 86400_000); return d <= 0 ? 'اليوم' : d === 1 ? 'أمس' : d === 2 ? 'قبل يومين' : `قبل ${AR(d)} ${d <= 10 ? 'أيام' : 'يومًا'}`; };
+
+/** D-126 «الجدد»: who joined Qurba or was added to the tree in the last two weeks, with a welcome through WhatsApp. */
+function RecentPanel({ list }: { list: Recent[] | null }) {
+  if (!list) return <p className="muted" role="status">لحظة…</p>;
+  return (
+    <>
+      <p className="hint">من انضم إلى قُربى أو أُضيف إلى الشجرة في آخر أسبوعين، بحسب ما يحق لك رؤيته.</p>
+      {list.length === 0 ? <div className="card"><p className="hint">لا جديد في الأسبوعين الأخيرين. ادعُ من لم ينضم من أقاربك.</p><a className="btn quiet small" href="/invite">ادعُ أقاربك</a></div> : (
+        <ul className="needs">{list.map(r => (
+          <li key={r.id} className="sila-row">
+            <span className="avatar" aria-hidden="true">{r.name[0]}</span>
+            <a className="t" href={`/tree/${r.id}`}><b>{r.nasab}</b><small>{r.title ? `${r.title} · ` : ''}{r.joined ? 'انضم' : r.gender === 'f' ? 'أُضيفت' : 'أُضيف'} {ago(r.at)}</small></a>
+            <a className="btn quiet small" href={`/tree/${r.id}`}>{r.joined ? 'رحّب به' : 'صفحته'}</a>
+          </li>
+        ))}</ul>
+      )}
+    </>
+  );
+}
+
+/** D-126 «عائلتي»: the family at a glance and everything about the family as a whole, gathered from the «⋯» menu. */
+function FamilyPanel({ person, onShare }: { person: { id: string; family: string | null; familyId?: string | null; tribe?: { id: string; name: string } | null }; onShare: () => void }) {
+  const [f, setF] = useState<FamilyPage | null>(null);
+  useEffect(() => { if (person.familyId) getFamily(person.familyId).then(setF, () => setF(null)); }, [person.familyId]);
+  const links: [string, string, string][] = [
+    ...(person.familyId ? [[`/family/${person.familyId}`, 'صفحة العائلة', 'تاريخها ونبذتها وإحصاؤها'] as [string, string, string]] : []),
+    ['/elders', 'كبار العائلة', 'من تجاوز السبعين'],
+    ['/relatives/city', 'أقاربي في مدينة', 'من يسكن مدينتك أو مدينة تزورها'],
+    [`/tree/print?root=${person.id}`, 'اطبع الشجرة', 'رسمة أو قائمة، من A4 إلى A0'],
+    ['/invite', 'ادعُ أقاربك', 'الأقرب إليك أولًا'],
+    ...(person.tribe ? [[`/family/${person.tribe.id}`, `قبيلة ${person.tribe.name}`, 'عوائلها في قُربى'] as [string, string, string]] : [['/tribes', 'القبائل', 'روايات الأنساب بمصادرها'] as [string, string, string]]),
+    ['/import', 'استيراد ملف شجرة', 'GEDCOM'],
+  ];
+  return (
+    <>
+      <section className="card flow">
+        <p className="lead"><b>{person.family ? `عائلة ${person.family}` : 'عائلتك'}</b>{person.tribe ? ` · قبيلة ${person.tribe.name}` : ''}</p>
+        {f && <dl className="readout"><dt>في الشجرة</dt><dd>{AR(f.stats.total)} اسمًا في {AR(f.generations)} أجيال</dd><dt>انضم منهم</dt><dd>{AR(f.stats.registered)}</dd>{f.founder && <><dt>المؤسس</dt><dd>{f.founder.name}</dd></>}</dl>}
+        <button type="button" className="btn primary small" onClick={onShare}>شارك شجرة العائلة</button>
+      </section>
+      <ul className="needs">{links.map(([href, t, sub]) => (
+        <li key={href} className="need"><a className="t" href={href}><b>{t}</b><small>{sub}</small></a><span aria-hidden="true">←</span></li>
+      ))}</ul>
+    </>
+  );
+}
+

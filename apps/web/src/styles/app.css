@@ -692,3 +692,12 @@ button.nav-item { border: 0; font: inherit; font-size: 12px; font-weight: 600; c
 .sila-row .t small { font-size: 12px; color: var(--muted); }
 .sila-row .btn.small { width: auto; grid-column: span 2; }
 .icon-btn.round { min-width: 40px; min-height: 40px; background: var(--primary-soft); }
+/* A small switch between views of the same thing (D-126: one person · drawing · list). */
+.seg { display: inline-grid; grid-auto-flow: column; grid-auto-columns: 1fr; background: var(--sand); border-radius: var(--radius-pill); padding: 3px; gap: 2px; }
+.seg button { min-height: 34px; border: 0; border-radius: var(--radius-pill); background: none; font: inherit; font-weight: 600; font-size: 13px; color: var(--muted); cursor: pointer; padding: 0 var(--space-3); white-space: nowrap; }
+.seg button[aria-pressed="true"], .seg button[aria-selected="true"] { background: var(--surface); color: var(--primary); box-shadow: 0 0 0 1px var(--line); }
+.readout { display: grid; grid-template-columns: auto 1fr; gap: 4px var(--space-3); background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius-md); padding: var(--space-2) var(--space-3); margin: 0; font-size: 14px; }
+.readout dt { color: var(--muted); font-size: 13px; }
+.readout dd { margin: 0; font-weight: 700; }
+.need > a.t { text-decoration: none; color: var(--ink); }
+.app .tree .toptabs ~ .appbar { top: 99px; }
