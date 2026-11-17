@@ -5,7 +5,7 @@ import { toArabicDigits } from '@qurba/calendar';
 import { LogoMark } from '../Logo';
 import { ApiError } from '../auth/api';
 import { getFocus, searchTree, type FocusView, type SearchHit, type TreeNode } from './api';
-import { AddRelativeSheet, DuplicateSheet, FactsSheet, InviteButton, InviteSheet, MotherSheet } from './TreeActions';
+import { AddRelativeSheet, DuplicateSheet, RemoveSheet, FactsSheet, InviteButton, InviteSheet, MotherSheet } from './TreeActions';
 import { shareFamily } from '../join/api';
 import type { PreparedInvite } from './api';
 import { PersonDetails } from '../privacy/PersonDetails';
@@ -58,7 +58,7 @@ export function TreeScreen({ start = 'me' }: { start?: string }) {
   const [searching, setSearching] = useState(false);
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState(false);
-  const [pick, setPick] = useState<null | 'mother' | 'dup'>(null);
+  const [pick, setPick] = useState<null | 'mother' | 'dup' | 'remove'>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [menu, setMenu] = useState(false);
   const [mode, setMode] = useState<'focus' | 'drawn' | 'list'>(() => (typeof window !== 'undefined' && window.innerWidth >= 900 ? 'drawn' : 'focus'));
@@ -233,6 +233,8 @@ export function TreeScreen({ start = 'me' }: { start?: string }) {
                 {/* Owner's report: his mother among his father's wives; a person added twice by mistake. */}
                 {!p.mother && view.fatherId && <button type="button" className="btn quiet small" onClick={() => setPick('mother')}>{mine ? 'أمي' : `أم ${p.name}`} من زوجات {mine ? 'أبي' : 'أبيه'}</button>}
                 {!mine && !p.registered && <button type="button" className="btn quiet small" onClick={() => setPick('dup')}>هذا الشخص مكرر</button>}
+                {/* Owner, 2026-11-17: an unregistered person may be removed (not one with children recorded). */}
+                {!mine && !p.registered && <button type="button" className="btn quiet small" onClick={() => setPick('remove')}>احذفه من الشجرة</button>}
                 {notice && <p className="note" role="status">{notice}</p>}
               </div>
               {!mine && p.path.length > 0 && (
@@ -299,6 +301,7 @@ export function TreeScreen({ start = 'me' }: { start?: string }) {
         </div>
       )}
       {pick === 'mother' && p && <MotherSheet node={{ id: p.id, name: p.name }} onClose={() => setPick(null)} onSaved={() => void load(p.id)} />}
+      {pick === 'remove' && p && <RemoveSheet node={{ id: p.id, name: p.name, kids: view?.children.length ?? 0 }} onClose={() => setPick(null)} onDone={st => { setPick(null); setNotice(st === 'applied' ? `حُذف ${p.name} من الشجرة.` : 'أُرسل للتأكيد: يُحذف بعد تأكيد قريبين منه.'); void load(st === 'applied' ? (view?.fatherId ?? view?.me ?? p.id) : p.id); }} />}
       {pick === 'dup' && p && <DuplicateSheet node={{ id: p.id, name: p.name }} onClose={() => setPick(null)} onDone={st => { setPick(null); setNotice(st === 'applied' ? 'دُمج المكرر في الشخص الحقيقي.' : 'أُرسل للتأكيد. يُدمج بعد تأكيد صاحب الشأن أو قريبين منه.'); void load(view?.me ?? p.id); }} />}
       {editing && p && <FactsSheet node={{ id: p.id, name: p.name, gender: p.gender }} onClose={() => setEditing(false)} onSaved={() => void load(p.id)} />}
       {adding && p && <AddRelativeSheet node={{ id: p.id, name: p.name, gender: p.gender, hasFather: !!view?.fatherId, hasMother: !!p.mother, spouses: p.spouses.map(x => ({ id: x.id, name: x.name })) }} onClose={() => setAdding(false)} onAdded={() => void load(p.id)} />}

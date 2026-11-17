@@ -45,6 +45,24 @@ describe.skipIf(!testUrl)('relatives and invitations', () => {
     expect((await http().post(`/api/persons/${P().fahd}/relatives`).set('cookie', c).send({ relation: 'son', name: { given: 'خالد' }, otherParent: P().noura })).body).toEqual({ error: 'other_parent_invalid' });
   });
 
+  it('owner, 2026-11-17: an unregistered person is removed; by whoever added him at once, otherwise after two close relatives confirm', async () => {
+    const cf = await verified(ctx, 'fahd');
+    const son = (await http().post(`/api/persons/${P().fahd}/relatives`).set('cookie', cf).send({ relation: 'son', name: { given: 'خطأ' } })).body.personId;
+    expect((await http().post(`/api/persons/${P().fahd}/remove`).set('cookie', cf)).body).toEqual({ error: 'person_invalid' }); // not himself
+    expect((await http().post(`/api/persons/${P().abdullah}/remove`).set('cookie', cf)).body).toEqual({ error: 'has_children' });
+    expect((await http().post(`/api/persons/${son}/remove`).set('cookie', cf).send({ reason: 'أُضيف بالخطأ' })).body).toEqual({ state: 'applied' });
+    expect((await http().get(`/api/tree/focus/${son}`).set('cookie', cf)).status).toBe(404);
+    expect((await http().get(`/api/tree/focus/me`).set('cookie', cf)).body.children).toEqual([]);
+    expect((await http().get(`/api/tree/search?q=${encodeURIComponent('خطأ')}`).set('cookie', cf)).body).toEqual([]);
+    // someone else's addition waits for confirmation
+    const added = (await http().post(`/api/persons/${P().fahd}/relatives`).set('cookie', cf).send({ relation: 'son', name: { given: 'ماجد' } })).body.personId;
+    const cn = await verified(ctx, 'noura');
+    expect((await http().post(`/api/persons/${added}/remove`).set('cookie', cn)).body).toEqual({ state: 'pending' });
+    expect((await http().get(`/api/tree/focus/${added}`).set('cookie', cf)).status).toBe(200);
+    const pend = (await http().get('/api/changes/pending').set('cookie', cf)).body;
+    expect(pend).toEqual([expect.objectContaining({ kind: 'remove_person', detail: 'حذف من الشجرة: أُضيف بالخطأ' })]);
+  });
+
   it('nobody can add to a person outside his verified family', async () => {
     const c = await verified(ctx, 'fahd');
     const x = await createPerson(ctx.pool, { name: { given: 'غريب' }, gender: 'm', life: 'alive', createdBy: null });

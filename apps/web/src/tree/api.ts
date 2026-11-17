@@ -101,8 +101,10 @@ export function relativesErrorText(code: string): string {
 export const waLink = (text: string) => `https://wa.me/?text=${encodeURIComponent(text)}`;
 
 // Owner's report: his mother among his father's wives, a duplicate merged, and her husband's children offered.
+export const fatherCheck = (id: string) => call<{ father: { personId: string; nasab: string; isMe: boolean; wives: number; likelyMe: boolean } | null }>(`persons/${id}/father-check`, 'GET');
 export const motherOptions = (id: string) => call<{ personId: string; name: string }[]>(`persons/${id}/mother-options`, 'GET');
 export const addChoices = (id: string) => call<AddChoices>(`persons/${id}/add-options`, 'GET');
 export const childOptions = (id: string) => call<{ personId: string; name: string; gender: 'm' | 'f' }[]>(`persons/${id}/child-options`, 'GET');
 export const setMother = (id: string, personId: string) => call<{ ok: true }>(`persons/${id}/mother`, 'PUT', { personId });
+export const removePerson = (id: string, reason: string) => call<{ state: 'applied' | 'pending' }>(`persons/${id}/remove`, 'POST', { reason });
 export const sameAs = (id: string, personId: string) => call<{ state: string }>(`persons/${id}/same-as`, 'POST', { personId });

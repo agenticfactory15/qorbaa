@@ -403,6 +403,10 @@ export function Confirmations() {
         {list?.map(x => (
           <article key={x.id} className="card flow">
             {/* Owner's review: who asked, from where, and each pair with its full lineage. */}
+            {x.kind === 'remove_person' ? <>
+              <p className="lead">حذف <b>{x.targetNasab}</b> من الشجرة</p>
+              <p className="hint">طلبه: <b>{x.authorNasab ?? x.author ?? 'أحد أقاربك'}</b> · {x.detail.replace(/^حذف من الشجرة: /, 'السبب: ')}</p>
+            </> : <>
             <p className="lead">{x.source ? 'ربط أشخاص من ملف شجرة مستورد بمن يقابلهم في شجرتنا' : 'ربط شخص بآخر في الشجرة'}</p>
             <p className="hint">
               طلبه: <b>{x.authorNasab ?? x.author ?? 'أحد أقاربك'}</b>
@@ -418,11 +422,12 @@ export function Confirmations() {
               ))}
             </ul>
             {(x.links?.length ?? 0) > 1 && <p className="hint">يُربطون معًا بتأكيد واحد، و«لا» ترفضهم كلهم.</p>}
+            </>}
             <p className="hint">{x.required > 1 ? `يحتاج تأكيد قريبين (${num(x.yes)} من ${num(x.required)}).` : 'يحتاج تأكيدك أنت.'}</p>
             {done[x.id] ? <p className="note" role="status">{done[x.id]}</p> : (
               <>
-                <button type="button" className="btn primary" onClick={() => answerPending(x.id, 'yes').then(r => setDone(d => ({ ...d, [x.id]: r.state === 'applied' ? 'تم الربط. شكرًا لك.' : 'سُجّل تأكيدك، وننتظر تأكيد قريب آخر.' })), () => setDone(d => ({ ...d, [x.id]: 'تعذّر الإرسال.' })))}>{(x.links?.length ?? 0) > 1 ? 'نعم، هم أنفسهم' : 'نعم، هو نفسه'}</button>
-                <button type="button" className="btn quiet" onClick={() => answerPending(x.id, 'no').then(() => setDone(d => ({ ...d, [x.id]: 'لن يُربط. شكرًا لك.' })), () => setDone(d => ({ ...d, [x.id]: 'تعذّر الإرسال.' })))}>لا، ليس هو</button>
+                <button type="button" className="btn primary" onClick={() => answerPending(x.id, 'yes').then(r => setDone(d => ({ ...d, [x.id]: r.state === 'applied' ? (x.kind === 'remove_person' ? 'حُذف. شكرًا لك.' : 'تم الربط. شكرًا لك.') : 'سُجّل تأكيدك، وننتظر تأكيد قريب آخر.' })), () => setDone(d => ({ ...d, [x.id]: 'تعذّر الإرسال.' })))}>{x.kind === 'remove_person' ? 'نعم، احذفه' : (x.links?.length ?? 0) > 1 ? 'نعم، هم أنفسهم' : 'نعم، هو نفسه'}</button>
+                <button type="button" className="btn quiet" onClick={() => answerPending(x.id, 'no').then(() => setDone(d => ({ ...d, [x.id]: x.kind === 'remove_person' ? 'لن يُحذف. شكرًا لك.' : 'لن يُربط. شكرًا لك.' })), () => setDone(d => ({ ...d, [x.id]: 'تعذّر الإرسال.' })))}>{x.kind === 'remove_person' ? 'لا، أبقِه' : 'لا، ليس هو'}</button>
               </>
             )}
           </article>

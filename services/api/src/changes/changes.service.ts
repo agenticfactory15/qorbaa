@@ -40,6 +40,17 @@ export class ChangesService {
     return { accounts, required: REQUIRED_YES };
   }
 
+  /** Owner, 2026-11-17: removing a person someone else added waits for the same confirmers as other sensitive edits. */
+  async proposeRemoval(c: Db, p: { person: string; author: string; reason: string }): Promise<string> {
+    const cs = await c.query<{ id: string }>(
+      `insert into change_set (author_account_id, kind, payload_json, reason, sensitivity, state, target_person_id)
+       values ($1, 'remove_person', '{}', $2, 'sensitive', 'pending', $3) returning id`, [p.author, p.reason, p.person]);
+    const id = cs.rows[0]!.id;
+    const { accounts } = await this.confirmers(p.person, p.author);
+    for (const a of accounts) await c.query(`insert into inbox_item (account_id, kind, object_ref, dedupe_key) values ($1, 'confirm_change', $2, $3) on conflict do nothing`, [a, `change:${id}`, `confirm:${id}`]);
+    return id;
+  }
+
   /** Opens a pending identity link and tells the people who can confirm it (in-app inbox, D-055). */
   async proposeIdentityLink(c: Db, p: { recordId: string; fromPerson: string; toPerson: string; author: string; reason: string; batchId?: string }): Promise<string> {
     const cs = await c.query<{ id: string }>(
@@ -139,6 +150,8 @@ export class ChangesService {
   }
 
   private async apply(c: PoolClient, changeId: string): Promise<void> {
+    const kind = (await c.query<{ kind: string; target_person_id: string; author_account_id: string | null }>('select kind, target_person_id, author_account_id from change_set where id = $1', [changeId])).rows[0]!;
+    if (kind.kind === 'remove_person') { await removePerson(c, kind.target_person_id, kind.author_account_id); await c.query(`update change_set set state = 'applied' where id = $1`, [changeId]); return; }
     const links = await c.query<{ id: string; record_id: string; from_person_id: string; to_person_id: string }>(
       `select id, record_id, from_person_id, to_person_id from identity_link where change_set_id = $1 and state = 'pending'`, [changeId]);
     for (const l of links.rows) {
@@ -151,3 +164,16 @@ export class ChangesService {
     await c.query(`update change_set set state = 'applied' where id = $1`, [changeId]);
   }
 }
+
+/** Removes an unregistered person: his links go, he leaves the family, and his row stays marked for the history. */
+export async function removePerson(c: Db, personId: string, actor: string | null): Promise<void> {
+  const near = await c.query<{ id: string }>(
+    `select distinct p.id from relation r join person_record a on a.id = r.from_record join person_record b on b.id = r.to_record
+       join person p on p.id in (a.person_id, b.person_id)
+      where (a.person_id = $1 or b.person_id = $1) and p.id <> $1`, [personId]);
+  await c.query('delete from relation where from_record in (select id from person_record where person_id = $1) or to_record in (select id from person_record where person_id = $1)', [personId]);
+  await c.query('delete from membership where person_id = $1', [personId]);
+  await c.query('update person set removed_at = now(), removed_by = $2 where id = $1', [personId, actor]);
+  await refreshComponents(c, [personId, ...near.rows.map(x => x.id)]);
+}
+

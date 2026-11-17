@@ -3,7 +3,7 @@ import { hiddenFrom } from '../policy/presence';
 import type { Pool } from 'pg';
 import { PG, tx } from '../db/db';
 import { KinshipService } from '../kinship/kinship.service';
-import { ChangesService } from '../changes/changes.service';
+import { ChangesService, removePerson } from '../changes/changes.service';
 import { addRelation, changeSet, cleanName, createPerson, lineageGroup, personOfAccount, type Gender } from './persons';
 import { normalizeName } from '@qurba/arabic';
 
@@ -236,6 +236,26 @@ export class RelativesService {
     return wives.filter(w => !hidden.has(w) || created.has(w)).map(w => ({ personId: w, name: nm.get(w) ?? '' }));
   }
 
+  /**
+   * Owner, 2026-11-17: «أم علي من زوجات أبيه» did not offer his wife for one son. The usual cause is that this son's
+   * recorded father is another record of the same man (a copy from an imported file, say), with no wives of its own.
+   * The sheet now names the recorded father and says when he looks like the member himself, so the copy can be merged.
+   */
+  async fatherCheck(accountId: string, nodeId: string) {
+    const { me, kin } = await this.access(accountId, nodeId);
+    const father = kin.parents(nodeId).find(p => kin.male(p)) ?? null;
+    if (!father) return { father: null };
+    const fa = (x: string) => kin.parents(x).find(p => kin.male(p)) ?? null;
+    const chain = (x: string) => { const out = [x]; for (let c = fa(x); c && out.length < 4; c = fa(c)) out.push(c); return out; };
+    const fc = chain(father), mc = chain(me.personId);
+    const r = await this.pool.query<{ person_id: string; given: string; search_key: string }>('select person_id, given, search_key from person_name where person_id = any($1::uuid[])', [[...fc, ...mc]]);
+    const by = new Map(r.rows.map(x => [x.person_id, x]));
+    const nasab = (ids: string[]) => ids.map(i => by.get(i)?.given ?? '؟').join(' بن ');
+    const key = (ids: string[]) => ids.slice(0, 2).map(i => by.get(i)?.search_key ?? '?').join('|');
+    const isMe = father === me.personId;
+    return { father: { personId: father, nasab: nasab(fc), isMe, wives: new Set(kin.marriages(father).map(m => m.spouse)).size, likelyMe: !isMe && kin.male(me.personId) && fc.length >= 2 && mc.length >= 2 && key(fc) === key(mc) } };
+  }
+
   /** Her husband's children with no mother recorded, offered before adding a «new» son or daughter (no duplicate). */
   async childOptions(accountId: string, nodeId: string) {
     const { me, kin } = await this.access(accountId, nodeId);
@@ -286,4 +306,28 @@ export class RelativesService {
     if (realId === me.personId) return this.changes.answer(accountId, change, 'yes');
     return { state: 'pending' };
   }
+
+  /**
+   * Owner, 2026-11-17: remove a person from the tree. Never a member and never one with children recorded (the line
+   * below him would lose its father). Removed at once when this member added him; otherwise it waits for the person's
+   * close relatives, like other sensitive edits (D-043).
+   */
+  async remove(accountId: string, nodeId: string, reasonIn: unknown) {
+    const { me, kin } = await this.access(accountId, nodeId);
+    if (nodeId === me.personId) throw bad('person_invalid');
+    const row = (await this.pool.query<{ account_id: string | null }>('select account_id from person where id = $1', [nodeId])).rows[0]!;
+    if (row.account_id) throw new ForbiddenException({ error: 'registered' });
+    if (kin.children(nodeId).length) throw new ConflictException({ error: 'has_children' });
+    const others = (await this.pool.query<{ n: number }>('select count(*)::int as n from person_record where person_id = $1 and (created_by is distinct from $2)', [nodeId, accountId])).rows[0]!.n;
+    const reason = typeof reasonIn === 'string' && reasonIn.trim() ? reasonIn.trim().slice(0, 200) : 'أُضيف بالخطأ';
+    if (!others) {
+      await tx(this.pool, async c => { await changeSet(c, accountId, 'person.remove', { node: nodeId, reason }); await removePerson(c, nodeId, accountId); });
+      return { state: 'applied' };
+    }
+    const pending = (await this.pool.query(`select 1 from change_set where kind = 'remove_person' and target_person_id = $1 and state = 'pending'`, [nodeId])).rowCount;
+    if (pending) return { state: 'pending' };
+    await tx(this.pool, c => this.changes.proposeRemoval(c, { person: nodeId, author: accountId, reason: `حذف من الشجرة: ${reason}` }));
+    return { state: 'pending' };
+  }
 }
+

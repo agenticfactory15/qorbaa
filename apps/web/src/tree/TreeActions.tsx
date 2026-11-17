@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Icon } from '../frame/Icon';
 import { ApiError } from '../auth/api';
-import { addChoices, addRelative, getFacts, type AddChoices, type Names, prepareInvite, relativesErrorText, setFacts, waLink, type Facts, type PreparedInvite, type RelationKind, type YearV, childOptions, motherOptions, sameAs, searchTree, setMother, type SearchHit } from './api';
+import { addChoices, addRelative, getFacts, type AddChoices, type Names, prepareInvite, relativesErrorText, setFacts, waLink, type Facts, type PreparedInvite, type RelationKind, type YearV, childOptions, fatherCheck, motherOptions, sameAs, removePerson, searchTree, setMother, type SearchHit } from './api';
 
 // «ادعُه» and «أضف قريبًا» from any person in the tree (FR-094, FR-013). WhatsApp is a wa.me link only; the shared text is
 // exactly what the member sees and edits (UX-SPEC §4). The personal link must stay in the text.
@@ -284,12 +284,21 @@ export function MotherSheet({ node, onClose, onSaved }: { node: { id: string; na
   const [list, setList] = useState<{ personId: string; name: string }[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => { motherOptions(node.id).then(setList, () => setList([])); }, [node.id]);
+  const [father, setFather] = useState<Awaited<ReturnType<typeof fatherCheck>>['father']>(null);
+  useEffect(() => { fatherCheck(node.id).then(r => setFather(r.father), () => setFather(null)); }, [node.id]);
   return (
     <div className="sheet" role="dialog" aria-modal="true" aria-label={`أم ${node.name}`} onKeyDown={e => e.key === 'Escape' && onClose()}>
       <div className="sheet-head"><h2 className="subtitle sheet-title">أم {node.name}</h2><button type="button" className="icon-btn sheet-close" aria-label="إغلاق" onClick={onClose}><Icon name="close" /></button></div>
       <div className="res flow">
         {list === null && <p className="muted" role="status">لحظة…</p>}
-        {list?.length === 0 && <p className="hint">لا زوجات مسجّلات لأبيه. أضفها زوجةً لأبيه أولًا، ثم اخترها هنا.</p>}
+        {/* Owner, 2026-11-17: say which father is recorded, and when he looks like a copy of the member himself. */}
+        {father && !father.isMe && <p className="hint">أبوه المسجّل في الشجرة: <b>{father.nasab}</b>{father.wives ? '' : '، وليس له زوجات مسجّلات'}.</p>}
+        {father?.likelyMe && <div className="note flow">
+          <p>يبدو أن أباه المسجّل نسخة مكررة منك، لا حسابك نفسه؛ لذلك لا تظهر زوجاتك هنا.</p>
+          <p className="hint">افتح هذه النسخة واختر «هذا الشخص مكرر» ثم اختر نفسك، فينتقل أبناؤها إليك وتظهر زوجاتك.</p>
+          <a className="btn quiet small" href={`/tree/${father.personId}`}>افتح النسخة المكررة</a>
+        </div>}
+        {list?.length === 0 && !father?.likelyMe && <p className="hint">لا زوجات مسجّلات لأبيه. أضفها زوجةً لأبيه أولًا، ثم اخترها هنا.</p>}
         {list && list.length > 0 && <p className="lead">أيّ زوجات أبيه هي أمه؟</p>}
         {list?.map(w => (
           <button key={w.personId} type="button" className="btn quiet" onClick={async () => { setError(null); try { await setMother(node.id, w.personId); onSaved(); onClose(); } catch (err) { setError(relativesErrorText(codeOf(err))); } }}>{w.name}</button>
@@ -321,3 +330,32 @@ export function DuplicateSheet({ node, onClose, onDone }: { node: { id: string; 
     </div>
   );
 }
+
+/** Owner, 2026-11-17: remove an unregistered person added by mistake. Applied at once if this member added him. */
+export function RemoveSheet({ node, onClose, onDone }: { node: { id: string; name: string; kids: number }; onClose: () => void; onDone: (state: string) => void }) {
+  const [reason, setReason] = useState('أُضيف بالخطأ');
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  return (
+    <div className="sheet" role="dialog" aria-modal="true" aria-label={`حذف ${node.name}`} onKeyDown={e => e.key === 'Escape' && onClose()}>
+      <div className="sheet-head"><h2 className="subtitle sheet-title">حذف {node.name} من الشجرة</h2><button type="button" className="icon-btn sheet-close" aria-label="إغلاق" onClick={onClose}><Icon name="close" /></button></div>
+      <div className="res flow">
+        {node.kids > 0 ? <p className="alert" role="alert">له أبناء في الشجرة، فلا يُحذف حتى لا ينقطع نسبهم. إن كان مكررًا فاستخدم «هذا الشخص مكرر».</p> : <>
+          <p className="hint">يُحذف هو وصلاته (أبوه وأمه وزوجه). إن كنت أنت من أضافه يُحذف الآن، وإلا يُحذف بعد تأكيد قريبين منه.</p>
+          <fieldset className="choice"><legend>السبب</legend>
+            {['أُضيف بالخطأ', 'ليس من العائلة', 'مكرر بلا أبناء'].map(r => <label key={r} className="choice-item"><input type="radio" name="rm" checked={reason === r} onChange={() => setReason(r)} /><span>{r}</span></label>)}
+          </fieldset>
+          <button type="button" className="btn danger" disabled={busy} onClick={async () => {
+            setBusy(true); setError(null);
+            try { onDone((await removePerson(node.id, reason)).state); }
+            catch (e) { setError(e instanceof ApiError && e.code === 'has_children' ? 'له أبناء في الشجرة، فلا يُحذف.' : e instanceof ApiError && e.code === 'registered' ? 'انضم إلى قُربى، فلا يُحذف.' : 'تعذّر الحذف. أعد المحاولة.'); }
+            finally { setBusy(false); }
+          }}>احذف {node.name}</button>
+        </>}
+        {error && <p className="alert" role="alert">{error}</p>}
+        <button type="button" className="btn quiet" onClick={onClose}>تراجع</button>
+      </div>
+    </div>
+  );
+}
+
