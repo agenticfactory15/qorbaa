@@ -58,6 +58,8 @@ export class InboxService {
       case 'game_congrats': return { text: `هنّأك ${await this.name(id!)} على نتيجتك في ألعاب قُربى.`, href: '/games' };
       // #31 direct help (owner's note 25): a pledge, a payment to answer, or the requester's answer.
       case 'direct_help': return { text: 'تحديث على فاتورة في «مساعدة مباشرة»: افتحها لترى ما يلزم.', href: '/ihsan#direct-h' };
+      // #30: an idea to answer, a date and place set or changed, or a cancellation; the organiser is never named here.
+      case 'gathering': return { text: 'لقاء عائلي يخصك: فكرة تنتظر رأيك، أو موعد حُدد أو تغيّر.', href: `/gatherings/${id}` };
       case 'feedback_answered': return { text: 'وصل رد على ملاحظتك أو طلبك.', href: '/feedback' };
       default: return null;
     }

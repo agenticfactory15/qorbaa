@@ -19,10 +19,12 @@ export function PersonDetails({ personId, mine }: { personId: string; mine: bool
       {(p.city || p.birth) && (
         <p className="full">{[p.city && `يسكن ${p.city}`, p.birth && `مولود ${toArabicDigits(p.birth.year)}${p.birth.calendar === 'greg' ? 'م' : 'هـ'}`].filter(Boolean).join(' · ')}</p>
       )}
-      {p.phone && (
+      {(p.phone || (p.registered && !p.blockedByMe)) && (
         <div className="actions">
-          <a className="btn primary small" href={`tel:${p.phone}`} onClick={() => tap('call')}>اتصل</a>
-          <a className="btn quiet small" href={`https://wa.me/${digits}`} target="_blank" rel="noopener" onClick={() => tap('whatsapp')}>واتساب</a>
+          {p.phone && <a className="btn primary small" href={`tel:${p.phone}`} onClick={() => tap('call')}>اتصل</a>}
+          {p.phone && <a className="btn quiet small" href={`https://wa.me/${digits}`} target="_blank" rel="noopener" onClick={() => tap('whatsapp')}>واتساب</a>}
+          {/* D-118 §6: a gathering aimed at the grandfather you share; only members who joined can be asked. */}
+          {p.registered && !p.blockedByMe && <a className="btn quiet small" href={`/gatherings/new?with=${personId}`}>ادعُه إلى لقاء</a>}
         </div>
       )}
       {p.canBlock && (

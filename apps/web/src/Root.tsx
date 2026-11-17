@@ -15,6 +15,7 @@ import { CasePage, FundConsole, IhsanHomePage, ReferralsPage, RequestPage } from
 import { AdminConsole, FeedbackPage, ModerationPage } from './moderation/Moderation';
 import { NotificationsPage } from './notifications/Notifications';
 import { AppFrame, type NavKey } from './frame/AppFrame';
+import { GatheringView, GatheringsPage, NewGathering } from './gatherings/Gatherings';
 import { AbilitiesPage, ChallengePage, ChallengePick, ChampionsPage, GameIntro, GamePlay, GamesHub, GamesPrivacy, GuestPage } from './games/Games';
 
 /**
@@ -71,6 +72,10 @@ export function Root({ path = window.location.pathname, search = window.location
   if (/^\/ihsan\/?$/.test(path)) return frame('ihsan', <IhsanHomePage />);
   if (/^\/fund\/?$/.test(path)) return frame('ihsan', <FundConsole />);
   // Qurba Games (D-113 to D-117).
+  // Family gatherings (#30, D-118 §2).
+  if (/^\/gatherings\/?$/.test(path)) return frame(null, <GatheringsPage />);
+  if (/^\/gatherings\/new\/?$/.test(path)) return frame(null, <NewGathering search={search} />);
+  const gat = idOf('gatherings'); if (gat) return frame(null, <GatheringView id={gat} />);
   if (/^\/games\/?$/.test(path)) return frame('games', <GamesHub />);
   if (/^\/games\/abilities\/?$/.test(path)) return frame('games', <AbilitiesPage />);
   if (/^\/games\/champions\/?$/.test(path)) return frame('games', <ChampionsPage />);
