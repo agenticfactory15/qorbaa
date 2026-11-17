@@ -117,7 +117,19 @@ export class Kinship {
     else if (u === 2 && d === 1) t = up[0] === 'm' ? (vm ? 'عمك' : 'عمتك') : (vm ? 'خالك' : 'خالتك');
     else if (u === 2 && d === 2) t = `${vm ? 'ابن' : 'بنت'} ${up[0] === 'm' ? (down[0] === 'm' ? 'عمك' : 'عمتك') : (down[0] === 'm' ? 'خالك' : 'خالتك')}`;
     else if (u === 3 && d === 1) t = `${up[1] === 'm' ? (vm ? 'عم' : 'عمة') : (vm ? 'خال' : 'خالة')} ${side(up[0]!)}`;
-    if (!t) t = `قريبك من الدرجة ${arabicDigits(u + d)}`;
+    // #68-25: a distant relative is named through the nearest relative everybody knows («حفيد عمك», «ابن عم أبيك»),
+    // never as a bare degree; the path in the profile shows every step. Beyond that, the shared ancestors.
+    if (!t && u >= 1 && u <= 3 && d >= 2) {
+      const g = down[0] === 'm';
+      const base = u === 1 ? (g ? 'أخيك' : 'أختك')
+        : u === 2 ? (up[0] === 'm' ? (g ? 'عمك' : 'عمتك') : (g ? 'خالك' : 'خالتك'))
+        : `${up[1] === 'm' ? (g ? 'عم' : 'عمة') : (g ? 'خال' : 'خالة')} ${side(up[0]!)}`;
+      const below = d - 1;
+      t = below === 1 ? `${vm ? 'ابن' : 'بنت'} ${base}` : below === 2 ? `${vm ? 'حفيد' : 'حفيدة'} ${base}` : `من ذرية ${base}`;
+    }
+    if (!t && d === 0 && u >= 4) t = `من أجدادك (${arabicDigits(u)} أجيال فوقك)`;
+    if (!t && u === 0 && d >= 3) t = `من ذريتك (${arabicDigits(d)} أجيال بعدك)`;
+    if (!t) t = `من ذرية أجدادك قبل ${arabicDigits(u)} أجيال`;
     return l.milk ? `${t} من الرضاعة` : t;
   }
 

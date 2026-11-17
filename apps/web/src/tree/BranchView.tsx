@@ -19,13 +19,20 @@ async function getBranch(id: string, up = 4): Promise<Branch> {
 const mark = (n: TreeNode) => (n.alive === false ? 'dd' : n.registered ? 'rg' : 'ng');
 const GEN = ['الأول', 'الثاني', 'الثالث', 'الرابع', 'الخامس', 'السادس', 'السابع', 'الثامن', 'التاسع', 'العاشر'];
 
-export function BranchView({ focusId, mode, showWomen, onPick }: { focusId: string; mode: 'drawn' | 'list'; showWomen: boolean; onPick: (id: string) => void }) {
+/** Where the drawing was when a person was opened from it (#68-9), so «عُد إلى الرسم» puts it back as it was. */
+export interface DrawnSpot { focus: string; mode: 'drawn' | 'list'; zoom: number; up: number; left: number; top: number }
+
+export function BranchView({ focusId, mode, showWomen, onPick, restore }: { focusId: string; mode: 'drawn' | 'list'; showWomen: boolean; onPick: (id: string, spot: DrawnSpot) => void; restore?: DrawnSpot | null }) {
   const [b, setB] = useState<Branch | null | 'x'>(null);
   const box = useRef<HTMLDivElement>(null);
   // Owner's note 6: zoom the drawing, and climb to older grandfathers.
-  const [zoom, setZoom] = useState(1);
-  const [up, setUp] = useState(4);
-  useEffect(() => { setUp(4); }, [focusId]);
+  const back = restore && restore.focus === focusId ? restore : null;
+  const [zoom, setZoom] = useState(back?.zoom ?? 1);
+  const [up, setUp] = useState(back?.up ?? 4);
+  const restoring = useRef(back);
+  const seen = useRef(focusId);
+  useEffect(() => { if (seen.current !== focusId) { seen.current = focusId; setUp(4); } }, [focusId]);
+  const pick = (id: string) => onPick(id, { focus: focusId, mode, zoom, up, left: box.current?.scrollLeft ?? 0, top: typeof window !== 'undefined' ? window.scrollY : 0 });
   // Owner's note 1 (2026-11-17): pinch with two fingers (or ctrl + wheel / a trackpad pinch) as well as the buttons.
   // The point between the fingers stays where it is while the drawing grows or shrinks.
   const zoomRef = useRef(1); zoomRef.current = zoom;
@@ -56,6 +63,8 @@ export function BranchView({ focusId, mode, showWomen, onPick }: { focusId: stri
   useEffect(() => {
     // bring the focus person into view in the drawing
     if (mode !== 'drawn' || !b || b === 'x' || !box.current) return;
+    const r = restoring.current;
+    if (r) { restoring.current = null; box.current.scrollLeft = r.left; try { window.scrollTo({ top: r.top }); } catch { /* not in every environment */ } return; }
     // scrollIntoView handles right-to-left scroll offsets, which are negative in some browsers
     box.current.querySelector('.node.hl')?.scrollIntoView?.({ block: 'center', inline: 'center' });
   }, [lay, mode, b]);
@@ -75,7 +84,7 @@ export function BranchView({ focusId, mode, showWomen, onPick }: { focusId: stri
               {list.map(n => {
                 const f = n.parent ? byId.get(n.parent) : null;
                 return (
-                  <li key={n.id}><button type="button" onClick={() => onPick(n.id)} aria-current={n.id === b.focus ? 'true' : undefined}>
+                  <li key={n.id}><button type="button" onClick={() => pick(n.id)} aria-current={n.id === b.focus ? 'true' : undefined}>
                     <i className={`mk ${mark(n)}`} aria-hidden="true" />
                     <span className="nm">{n.name}{f ? ` ${n.gender === 'f' ? 'بنت' : 'بن'} ${f.name}` : ''}<small>{[n.title, b.collapsed[n.id] ? `و${toArabicDigits(b.collapsed[n.id]!)} من ذريته في فرع أعمق` : ''].filter(Boolean).join(' · ')}</small></span>
                   </button></li>
@@ -109,7 +118,7 @@ export function BranchView({ focusId, mode, showWomen, onPick }: { focusId: stri
             return (
               <g key={n.id} className={`node ${mark(n)}${n.id === b.focus ? ' hl' : ''}`} transform={`translate(${p.x - w / 2} ${p.y - h / 2})`} role="button" tabIndex={0}
                 aria-label={`${n.name}${f ? ` ${n.gender === 'f' ? 'بنت' : 'بن'} ${f.name}` : ''}${n.title ? `، ${n.title}` : ''}`}
-                onClick={() => onPick(n.id)} onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onPick(n.id); } }}>
+                onClick={() => pick(n.id)} onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(n.id); } }}>
                 <rect className="card" width={w} height={h} />
                 <text className="name" x={w / 2} y={22}>{n.name}</text>
                 {f && <text className="sub" x={w / 2} y={40}>{n.gender === 'f' ? 'بنت' : 'بن'} {f.name}</text>}

@@ -79,3 +79,16 @@ describe('half siblings only when known', () => {
     expect(h.title('a', 'b')).toBe('أختك لأبيك');
   });
 });
+
+describe('#68-25: far relatives are named through a nearer one, never as a bare degree', () => {
+  // g ─ u (uncle) ─ c ─ gc ─ ggc ; g ─ f ─ me ; g's father gg ─ gu ─ gu1
+  const P = (from: string, to: string): Edge => ({ kind: 'P', from, to, status: 'confirmed' } as Edge);
+  const ids: [string, Gender][] = [['gg', 'm'], ['gu', 'm'], ['gu1', 'm'], ['g', 'm'], ['u', 'm'], ['c', 'm'], ['gc', 'f'], ['ggc', 'm'], ['f', 'm'], ['me', 'm'], ['kid', 'm'], ['gk', 'm'], ['ggk', 'm']];
+  const e = new Kinship(ids, [P('gg', 'gu'), P('gu', 'gu1'), P('gg', 'g'), P('g', 'u'), P('u', 'c'), P('c', 'gc'), P('gc', 'ggc'), P('g', 'f'), P('f', 'me'), P('me', 'kid'), P('kid', 'gk'), P('gk', 'ggk')]);
+  it('uses the nearest known relative', () => {
+    expect(e.title('me', 'gc')).toBe('حفيدة عمك');
+    expect(e.title('me', 'ggc')).toBe('من ذرية عمك');
+    expect(e.title('me', 'gu1')).toBe('ابن عم أبيك');
+    expect(e.title('me', 'ggk')).toBe('من ذريتك (٣ أجيال بعدك)');
+  });
+});

@@ -34,10 +34,13 @@ type Kin = NonNullable<Awaited<ReturnType<KinshipService['engineFor']>>>;
  * «ابن عمي / بنت عمي» when the invitee descends from the inviter's father's line, and «ابن خالي / بنت خالي» from his
  * mother's line, however far (owner's review). Null when there is no blood line (then «يا فلان»).
  */
+/** #68-25 names far relatives through a nearer one («حفيد عمك»); messages keep the owner's «ابن عمي» for them. */
+export const isDistant = (t: string) => /الدرجة|^من |^حفيدة? |^(ابن|بنت) \S+ (أبيك|أمك)$/.test(t);
+
 export function relationWord(kin: Kin, me: string, other: string): string | null {
   const t = kin.title(me, other);
   const son = kin.male(other) ? 'ابن' : 'بنت';
-  if (t && !/الدرجة/.test(t)) return firstPerson(t);
+  if (t && !isDistant(t)) return firstPerson(t);
   const ancestors = (start: string | undefined) => { const out = new Set<string>(); const q = start ? [start] : []; while (q.length && out.size < 2000) { const x = q.shift()!; if (out.has(x)) continue; out.add(x); q.push(...kin.parents(x)); } return out; };
   const theirs = ancestors(other);
   const father = kin.parents(me).find(x => kin.male(x)), mother = kin.parents(me).find(x => !kin.male(x));

@@ -1,5 +1,5 @@
 import type { Kinship } from '@qurba/kinship';
-import { relationWord } from '../persons/invite-send.service';
+import { isDistant, relationWord } from '../persons/invite-send.service';
 
 // D-121: messages between relatives name each other by their kinship, «والدك سعد», «ابن عمك فهد», never by the bare
 // first name. Parents are named respectfully (والد، والدة). A relative too distant for a title is «ابن عمك» or «ابن
@@ -13,7 +13,8 @@ export function titled(kin: Kinship | null | undefined, viewer: string | null | 
   const fallback = kin?.has(other) && !kin.male(other) ? 'قريبتك' : 'قريبك';
   if (!kin || !viewer || !kin.has(viewer) || !kin.has(other) || viewer === other) return `${fallback} ${name}`.trim();
   const t = kin.title(viewer, other);
-  if (t && !/الدرجة/.test(t)) return `${RESPECT_2[t] ?? t} ${name}`.trim();
+  // Owner's review: in messages, distant cousins on a shared line stay «ابن عمك» however far (#68-25 titles excepted).
+  if (t && !isDistant(t)) return `${RESPECT_2[t] ?? t} ${name}`.trim();
   const w = relationWord(kin, viewer, other); // «ابن عمي» / «بنت خالي» for a shared line
   return `${w ? w.replace(/ي$/, 'ك') : fallback} ${name}`.trim();
 }
