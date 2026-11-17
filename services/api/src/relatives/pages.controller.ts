@@ -22,6 +22,7 @@ export class PagesController {
   @Get('persons/:id/lineage-card') async card(@Req() req: Request, @Param('id') id: string) { return this.pages.lineageCard(await this.acc(req), id); }
 
   @Get('groups/mine') async mine(@Req() req: Request) { return this.pages.myGroups(await this.acc(req)); }
+  @Get('groups/:id/stats') async stats(@Req() req: Request, @Param('id') id: string) { return this.pages.familyStats(await this.acc(req), id); }
   @Get('groups/:id') async group(@Req() req: Request, @Param('id') id: string) { return this.pages.familyPage(await this.acc(req), id); }
   @Put('groups/:id/tribe') async tribe(@Req() req: Request, @Param('id') id: string, @Body() b: { name?: unknown }) { return this.pages.setTribe(await this.acc(req), id, b?.name); }
   // D-118 §5: family history events.
