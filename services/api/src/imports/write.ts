@@ -1,5 +1,5 @@
 import type { Pool, PoolClient } from 'pg';
-import { normalizeName } from '@qurba/arabic';
+import { familyKey, normalizeName } from '@qurba/arabic';
 import type { Analysis, GDate, Individual } from '@qurba/gedcom';
 import { assignNewComponents, refreshComponents } from '../kinship/graph';
 
@@ -52,12 +52,12 @@ export async function writeTree(c: PoolClient, s: Analysis, o: { batchId: string
   }
   // A family group of the same name, compared normalised («الدخيّل» = «الدخيل»), is reused only inside `component`.
   const existing = o.component ? (await c.query<{ id: string; name: string }>(
-    `select g.id, g.name from kin_group g where g.kind = 'family'
+    `select g.id, g.name from kin_group g where g.kind = 'family' and g.merged_into is null
         and exists (select 1 from membership m join person p on p.id = m.person_id where m.group_id = g.id and p.component_id = $1)
       order by g.id`, [o.component])).rows : [];
   const groups = new Map<string, string>();
   for (const sur of new Set(familyOf.values())) {
-    const g = existing.find(e => normalizeName(e.name) === normalizeName(sur));
+    const g = existing.find(e => familyKey(e.name) === familyKey(sur)); // owner's note 21: «آل دخيل» = «الدخيل»
     groups.set(sur, g?.id ?? (await c.query<{ id: string }>(`insert into kin_group (kind, name) values ('family', $1) returning id`, [sur])).rows[0]!.id);
   }
   const pid = new Map<string, string>(), rid = new Map<string, string>();

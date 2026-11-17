@@ -26,7 +26,7 @@ describe('tree focus view', () => {
     vi.stubGlobal('fetch', vi.fn().mockReturnValueOnce(reply(me)));
     render(<Root path="/tree" search="" />);
     expect(await screen.findByRole('heading', { name: 'فهد' })).toBeTruthy();
-    expect(screen.getByRole('navigation', { name: 'النسب' }).textContent).toBe('عائلة الاصطناعيفهدأنت بن عبدالله بن إبراهيم');
+    expect(screen.getByRole('navigation', { name: 'النسب' }).textContent).toBe('عائلة الاصطناعيفهدأنت بن عبدالله بن إبراهيماضغط اسم أي جد لترى أبناءه وبقية فرعه.'); // notes 7, 28
     expect(screen.getByText('أبوك وأعمامك وعماتك')).toBeTruthy();
     expect(screen.getByText('مسجّل في قُربى')).toBeTruthy();
     expect(screen.getByRole('button', { name: /هيا/ }).textContent).toContain('عائلة المثالي');

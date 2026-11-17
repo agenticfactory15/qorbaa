@@ -7,7 +7,18 @@ const reply = (body: unknown, status = 200) => Promise.resolve(new Response(JSON
 const base = (over = {}) => ({
   gender: 'm', givenName: 'فهد', birth: null, city: null, phone: null, audiences: { phone: 'verified', city: 'verified' },
   audienceOptions: ['verified', 'close', 'self'], mother: null, spouses: [], milkMothers: [], maternalUncles: [],
-  completion: { percent: 0, done: [], missing: ['birth', 'city', 'phone', 'mother'], relatives: { joined: 0, total: 2 } }, ...over,
+  personId: 'p1',
+  completion: {
+    percent: 22, done: ['father', 'sisters'], missing: ['birth', 'city', 'phone', 'mother', 'brothers', 'spouse', 'children'], relatives: { joined: 0, total: 2 },
+    items: [
+      { key: 'birth', group: 'self', state: 'missing', declarable: false }, { key: 'city', group: 'self', state: 'missing', declarable: false },
+      { key: 'phone', group: 'self', state: 'missing', declarable: false }, { key: 'father', group: 'family', state: 'done', declarable: false },
+      { key: 'mother', group: 'family', state: 'missing', declarable: false }, { key: 'brothers', group: 'family', state: 'missing', count: 0, declarable: true },
+      { key: 'sisters', group: 'family', state: 'done', count: 1, declarable: true }, { key: 'spouse', group: 'family', state: 'missing', count: 0, declarable: true },
+      { key: 'children', group: 'family', state: 'missing', count: 0, declarable: true },
+    ],
+    next: 'birth', self: { done: 0, total: 3 }, family: { done: 2, total: 6 }, invites: { joined: 0, total: 2 },
+  }, ...over,
 });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
@@ -22,10 +33,14 @@ describe('profile completion', () => {
     }
     fireEvent.click(screen.getByRole('button', { name: 'التالي' }));
     expect(screen.getByRole('heading', { name: 'خطوتك الأولى' })).toBeTruthy();
-    expect(screen.getByText('اكتمال ملفك ٠٪')).toBeTruthy();
-    expect(screen.getByText('لا يراه غيرك.')).toBeTruthy();
-    expect(screen.getByText(/انضم ٠ من ٢/)).toBeTruthy();
-    expect(screen.getByRole('progressbar').getAttribute('aria-valuenow')).toBe('0');
+    // D-119: one score over his details and his close relatives, explained; joining shown apart.
+    expect(screen.getByText('اكتمال ملفك وعائلتك ٢٢٪')).toBeTruthy();
+    expect(screen.getByText(/اكتمل ٢ من ٩ بندًا ينطبق عليك/)).toBeTruthy();
+    expect(screen.getByText('انضمام أقاربك: ٠ من ٢')).toBeTruthy();
+    expect(screen.getByText(/أخواتك \(١\)/)).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'ليس لي إخوة' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'ليس لي أخوات' })).toBeNull(); // she is recorded: nothing to declare
+    expect(screen.getByRole('progressbar').getAttribute('aria-valuenow')).toBe('22');
   });
 
   it('a man is not offered «المحارم والنساء فقط»; a woman is', async () => {

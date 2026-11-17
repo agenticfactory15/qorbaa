@@ -4,6 +4,7 @@ import { Account, ResetPassword, SignIn, VerifyEmail } from './auth/AuthScreens'
 import { InviteFlow } from './invite/InviteFlow';
 import { ProfileCompletion } from './profile/ProfileCompletion';
 import { TreeScreen } from './tree/TreeScreen';
+import { PrintTreePage } from './tree/PrintTree';
 import { Confirmations, ImportScreen } from './imports/ImportScreen';
 import { BulkInvite } from './tree/BulkInvite';
 import { PrivacyScreen } from './privacy/PrivacyScreen';
@@ -14,6 +15,8 @@ import { CasePage, FundConsole, IhsanHomePage, ReferralsPage, RequestPage } from
 import { AdminConsole, FeedbackPage, ModerationPage } from './moderation/Moderation';
 import { NotificationsPage } from './notifications/Notifications';
 import { AppFrame, type NavKey } from './frame/AppFrame';
+import { CityRelatives } from './pages/CityRelatives';
+import { GatheringView, GatheringsPage, NewGathering } from './gatherings/Gatherings';
 import { AbilitiesPage, ChallengePage, ChallengePick, ChampionsPage, GameIntro, GamePlay, GamesHub, GamesPrivacy, GuestPage } from './games/Games';
 
 /**
@@ -40,6 +43,8 @@ export function Root({ path = window.location.pathname, search = window.location
   if (/^\/account\/?$/.test(path)) return frame('account', <Account search={search} />);
   if (/^\/profile\/complete\/?$/.test(path)) return frame(null, <ProfileCompletion />);
   if (/^\/tree\/?$/.test(path)) return frame('tree', <TreeScreen />);
+  // D-118 §3: print a tree to PDF.
+  if (/^\/tree\/print\/?$/.test(path)) return frame('tree', <PrintTreePage search={search} />);
   // /tree/<person>: opens on that person with «الطريق إليه» (the lineage card's QR code leads here).
   const treeAt = /^\/tree\/([0-9a-f-]{36})\/?$/.exec(path)?.[1];
   if (treeAt) return frame('tree', <TreeScreen start={treeAt} />);
@@ -68,6 +73,11 @@ export function Root({ path = window.location.pathname, search = window.location
   if (/^\/ihsan\/?$/.test(path)) return frame('ihsan', <IhsanHomePage />);
   if (/^\/fund\/?$/.test(path)) return frame('ihsan', <FundConsole />);
   // Qurba Games (D-113 to D-117).
+  if (/^\/relatives\/city\/?$/.test(path)) return frame(null, <CityRelatives search={search} />);
+  // Family gatherings (#30, D-118 §2).
+  if (/^\/gatherings\/?$/.test(path)) return frame(null, <GatheringsPage />);
+  if (/^\/gatherings\/new\/?$/.test(path)) return frame(null, <NewGathering search={search} />);
+  const gat = idOf('gatherings'); if (gat) return frame(null, <GatheringView id={gat} />);
   if (/^\/games\/?$/.test(path)) return frame('games', <GamesHub />);
   if (/^\/games\/abilities\/?$/.test(path)) return frame('games', <AbilitiesPage />);
   if (/^\/games\/champions\/?$/.test(path)) return frame('games', <ChampionsPage />);

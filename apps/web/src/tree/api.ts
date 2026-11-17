@@ -44,11 +44,18 @@ async function post<T>(path: string, body?: unknown): Promise<T> {
   if (!r.ok) throw new ApiError(r.status, json?.error ?? `http_${r.status}`);
   return json as T;
 }
-export const addRelative = (nodeId: string, relation: RelationKind, name: { given: string; family?: string }, alive: boolean | null, otherParent: string | null = null) =>
-  post<{ personId: string; name: string; alive: boolean | null }>(`persons/${nodeId}/relatives`, { relation, name, alive, ...(otherParent ? { otherParent } : {}) });
+/** Owner's notes 14 and 23: optional details, and the links asked about while adding. */
+export interface AddOptionsIn { spouseOfParent?: boolean; children?: string[]; siblingMother?: string; birth?: YearV | null; death?: YearV | null; kunya?: string; nickname?: string }
+export const addRelative = (nodeId: string, relation: RelationKind, name: { given: string; family?: string }, alive: boolean | null, otherParent: string | null = null, options: AddOptionsIn = {}) =>
+  post<{ personId: string; name: string; alive: boolean | null; hiddenFromYou?: boolean }>(`persons/${nodeId}/relatives`, { relation, name, alive, ...(otherParent ? { otherParent } : {}), options });
+export interface AddChoices {
+  father: { personId: string; name: string | null } | null; mother: { personId: string; name: string | null } | null;
+  motherlessChildren: { personId: string; name: string; gender: 'm' | 'f' }[]; otherWivesOfFather: { personId: string; name: string }[]; hidden: number;
+}
 // D-104: a relative's facts.
 export interface YearV { calendar: 'hijri_umq' | 'greg'; year: number }
-export interface Facts { life: 'alive' | 'deceased' | 'unknown'; birth: YearV | null; death: YearV | null; can: 'all' | 'death' | 'own' | 'none' }
+export interface Names { given: string; family: string | null; kunya: string | null; nickname: string | null }
+export interface Facts { life: 'alive' | 'deceased' | 'unknown'; birth: YearV | null; death: YearV | null; names?: Names | null; can: 'all' | 'death' | 'own' | 'none' }
 async function call<T>(path: string, method: string, body?: unknown): Promise<T> {
   let r: Response;
   try { r = await fetch(`/api/${path}`, { method, credentials: 'same-origin', headers: { 'content-type': 'application/json' }, ...(body ? { body: JSON.stringify(body) } : {}) }); } catch { throw new ApiError(0, 'offline'); }
@@ -57,7 +64,7 @@ async function call<T>(path: string, method: string, body?: unknown): Promise<T>
   return json as T;
 }
 export const getFacts = (id: string) => call<Facts>(`persons/${id}/facts`, 'GET');
-export const setFacts = (id: string, f: { life: Facts['life']; birth?: YearV | null; death?: YearV | null }) => call<Facts>(`persons/${id}/facts`, 'PUT', f);
+export const setFacts = (id: string, f: { life: Facts['life']; birth?: YearV | null; death?: YearV | null; names?: Partial<Names> }) => call<Facts>(`persons/${id}/facts`, 'PUT', f);
 export const prepareInvite = (personId: string) => post<PreparedInvite>(`persons/${personId}/invite`);
 export const prepareInvites = (personIds: string[]) => post<PreparedInvite[]>('persons/invite', { personIds });
 export async function getInvitable(): Promise<Invitable[]> {
@@ -74,7 +81,9 @@ export function relativesErrorText(code: string): string {
     case 'registered_member': return 'هذا القريب انضم إلى قُربى، فهو من يعدّل بياناته. ولقريبه المقرّب أن يسجّل وفاته فقط.';
     case 'edit_in_profile': return 'عدّل بياناتك من «أكمل بياناتك» في حسابك.';
     case 'father_exists': return 'له أب في الشجرة. لتصحيح النسب اطلب تصحيحًا من المشرف.';
-    case 'mother_exists': return 'لها أم في الشجرة. لتصحيح النسب اطلب تصحيحًا من المشرف.';
+    case 'mother_exists': return 'الأم مسجّلة في الشجرة من قبل، وقد لا تظهر لك إن لم تكن من محارمك. لتصحيحها اطلب تصحيحًا من مشرف العائلة.';
+    case 'child_invalid': return 'اختر من أبنائه الذين لم تُسجّل أمهم.';
+    case 'mother_invalid': return 'اختر الأم من زوجات أبيه المسجّلات، أو «لا أعرف».';
     case 'parent_missing': return 'أضف أباه أولًا، ثم إخوته.';
     case 'other_parent_invalid': return 'اختر الأم أو الأب من الأزواج المسجّلين.';
     case 'not_fathers_wife': return 'اختر أمه من زوجات أبيه المسجّلات.';
@@ -93,6 +102,7 @@ export const waLink = (text: string) => `https://wa.me/?text=${encodeURIComponen
 
 // Owner's report: his mother among his father's wives, a duplicate merged, and her husband's children offered.
 export const motherOptions = (id: string) => call<{ personId: string; name: string }[]>(`persons/${id}/mother-options`, 'GET');
+export const addChoices = (id: string) => call<AddChoices>(`persons/${id}/add-options`, 'GET');
 export const childOptions = (id: string) => call<{ personId: string; name: string; gender: 'm' | 'f' }[]>(`persons/${id}/child-options`, 'GET');
 export const setMother = (id: string, personId: string) => call<{ ok: true }>(`persons/${id}/mother`, 'PUT', { personId });
 export const sameAs = (id: string, personId: string) => call<{ state: string }>(`persons/${id}/same-as`, 'POST', { personId });

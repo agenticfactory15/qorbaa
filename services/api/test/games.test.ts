@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { resetDb, startApp, testUrl, verified, type Ctx } from './helpers';
 import { abilityIndex, band, branchScore, gameIndex, priorIndex, validRound, weekStart } from '../src/games/scoring';
+import { BAND_NAME } from '../src/games/scoring';
 
 // Qurba Games R1 (D-113 to D-117). Synthetic family from seed-demo (D-057):
 // إبراهيم (founder) → سعد → خالد → سلمان ; إبراهيم → عبدالله → فهد, نورة.
@@ -108,7 +109,7 @@ describe.skipIf(!testUrl)('games API', () => {
     expect(ch.body).toMatchObject({ joined: true });
     expect(ch.body.link).toMatch(/\/games\/challenge\//);
     const inbox = (await http().get('/api/inbox').set('cookie', cs)).body.items;
-    expect(inbox[0]).toMatchObject({ kind: 'game_challenge', text: expect.stringContaining('تحدّاك فهد في «ذاكرة المواقع»') });
+    expect(inbox[0]).toMatchObject({ kind: 'game_challenge', text: 'تحدّاك ابن عمك فهد في «ذاكرة المواقع». العب الجولة نفسها متى شئت.' }); // D-121
     const v = (await http().get(`/api/games/challenges/${ch.body.id}`).set('cookie', cs)).body;
     expect(v).toMatchObject({ dir: 'in', seed: 4242, state: 'waiting_me', theirScore: 3000 });
     expect((await play(cs, 'matrix', 3100, { seed: 1, challengeId: ch.body.id })).status).toBe(400);
@@ -124,9 +125,12 @@ describe.skipIf(!testUrl)('games API', () => {
     const r = await play(cf, 'color', 1400, { seed: 9 });
     const ch = (await http().post('/api/games/challenges').set('cookie', cf).send({ toPersonId: P().abdullah, roundId: r.body.roundId })).body;
     expect(ch).toMatchObject({ joined: false });
+    // D-121: the message names each by the kinship between them.
+    expect(ch.text).toMatch(/^والدي عبدالله، لعبتُ «تحدي الألوان»/);
+    expect(ch.text).toMatch(/— ابنك فهد$/);
     expect(ch.text).toContain('عبدالله، لعبتُ «تحدي الألوان»');
     const token = ch.link.split('/g/')[1];
-    expect((await http().get(`/api/games/guest/${token}`)).body).toMatchObject({ game: 'color', seed: 9, fromName: 'فهد', fromScore: 1400, guestScore: null });
+    expect((await http().get(`/api/games/guest/${token}`)).body).toMatchObject({ game: 'color', seed: 9, fromName: 'فهد', fromTitled: 'ابنك فهد', fromScore: 1400, guestScore: null });
     expect((await http().post(`/api/games/guest/${token}/round`).send({ game: 'color', score: 1500, seed: 8 })).status).toBe(400);
     expect((await http().post(`/api/games/guest/${token}/round`).send({ game: 'color', score: 1500, seed: 9 })).body).toMatchObject({ guestScore: 1500 });
     expect((await http().post(`/api/games/guest/${token}/round`).send({ game: 'color', score: 1600, seed: 9 })).status).toBe(409);
@@ -161,5 +165,41 @@ describe.skipIf(!testUrl)('games API', () => {
     await http().put('/api/games/settings').set('cookie', cs).send({ resultsAudience: 'self' });
     expect((await http().post('/api/games/congrats').set('cookie', cf).send({ personId: P().salman })).status).toBe(403);
     expect((await http().put('/api/notifications/prefs').set('cookie', cs).send({ category: 'games', push: false })).status).toBe(200);
+  });
+
+  it('owner\'s notes 17 and 18: champions by ability this week and overall, me against the best, and families ranked', async () => {
+    const cf = await verified(ctx, 'fahd'), cn = await verified(ctx, 'noura'), ca = await verified(ctx, 'abdullah', 'إبراهيم');
+    for (const c of [cf, cn, ca]) await optIn(c);
+    await play(cf, 'matrix', 2000); await play(cn, 'seq', 300); await play(ca, 'matrix', 4500);
+    const d = (await http().get('/api/games/champions').set('cookie', cf)).body;
+    const mem = d.perAbility.find((a: { ability: string }) => a.ability === 'memory');
+    expect(mem.name).toBe('الذاكرة');
+    expect(mem.week.top).toMatchObject({ name: 'عبدالله', title: 'أبوك' });
+    expect(mem.me.week).toBeLessThan(mem.week.top.value);
+    expect(mem.overall.top).toBeNull(); // overall needs three rounds in the ability
+    // Families of Qurba: this family has three players, so it is ranked (aggregates only).
+    expect(d.families).toMatchObject({ families: 1, mine: { name: 'الاصطناعي', players: 3, rank: 1 } });
+    expect(d.families.mine.href).toMatch(/^\/family\/[0-9a-f-]{36}$/); expect(d.families.best.href).toBe(d.families.mine.href); // D-121: the name opens the family
+    expect(d.branches.list.every((b: { personId: string }) => /^[0-9a-f-]{36}$/.test(b.personId))).toBe(true);
+    expect(d.branches.list.find((b: { name: string }) => b.name === 'أسرة عبدالله').mine).toBe(true);
+    // The results screen carries the same comparison.
+    const r = (await play(cf, 'seq', 600)).body;
+    expect(r.compare).toMatchObject({ ability: 'memory', name: 'الذاكرة', best: { name: 'عبدالله' } });
+    expect(r.compare.families.mine.rank).toBe(1);
+  });
+
+  it('owner\'s note 4: a guest sees his standing among all players and his family\'s rank, never another person', async () => {
+    const cf = await verified(ctx, 'fahd'), cn = await verified(ctx, 'noura'), ca = await verified(ctx, 'abdullah', 'إبراهيم');
+    for (const [c, sc] of [[cf, 1000], [cn, 1200], [ca, 1600]] as const) await play(c, 'color', sc);
+    const r = await play(cf, 'color', 1400, { seed: 5 });
+    const ch = (await http().post('/api/games/challenges').set('cookie', cf).send({ toPersonId: P().salman, roundId: r.body.roundId })).body;
+    const token = ch.link.split('/g/')[1];
+    const v = (await http().post(`/api/games/guest/${token}/round`).send({ game: 'color', score: 1500, seed: 5 })).body;
+    expect(v).toMatchObject({ abilityName: 'التركيز', standing: { betterThan: 75, players: 4 }, family: { name: 'الاصطناعي', rank: 1, of: 1 } });
+    expect(JSON.stringify(v)).not.toMatch(/نورة|عبدالله/);
+  });
+
+  it('owner\'s note 16: the 40–59 band has a positive name', () => {
+    expect(BAND_NAME.middle).toBe('أهل الخبرة');
   });
 });

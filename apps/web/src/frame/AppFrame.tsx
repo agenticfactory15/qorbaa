@@ -7,6 +7,8 @@ import { getProfile } from '../profile/api';
 import { Icon } from './Icon';
 import { InstallNudge } from './InstallNudge';
 import { SaveSignInNudge } from '../auth/SaveSignInNudge';
+import { BaderSheet } from './Bader';
+import { Tour, tourState } from './Tour';
 
 // One frame for every signed-in page (owner's review 2026-11-13): the same top bar (logo, profile ring, notifications)
 // and the same bottom navigation everywhere, as in a phone app. Public pages (invitation, joining, sign-in) stay plain.
@@ -26,6 +28,8 @@ const HINT = 'qurba.signed';
 function hint(v?: boolean): boolean {
   try { if (v !== undefined) localStorage.setItem(HINT, v ? '1' : '0'); return localStorage.getItem(HINT) === '1'; } catch { return false; }
 }
+/** Owner's note 11: «signed in last time», so the home page waits for the feed instead of flashing the welcome screen. */
+export const knownMember = () => hint();
 /** Tests only: forget the cached session answer. */
 export const resetSignedIn = () => { meCache = null; };
 
@@ -34,6 +38,8 @@ export function AppFrame({ current, children }: { current: NavKey; children: Rea
   const [unread, setUnread] = useState(0);
   const [percent, setPercent] = useState<number | null>(null);
   const [saved, setSaved] = useState<boolean | null>(null);
+  // Owner's notes 5 and 12: the first visit to the home page offers the tour (or «?tour=1» from «حسابي»).
+  const [tour, setTour] = useState(false);
   useEffect(() => {
     // Page tests mock their own requests in order; the frame stays quiet there unless a test asks for it.
     if (import.meta.env.MODE === 'test' && !(globalThis as { __frameFetch?: boolean }).__frameFetch) return;
@@ -44,6 +50,8 @@ export function AppFrame({ current, children }: { current: NavKey; children: Rea
       setSaved(!!(me.password || me.google));
       getInbox().then(i => setUnread(i.unread), () => undefined);
       getProfile().then(p => setPercent(p.completion.percent), () => undefined);
+      const asked = typeof location !== 'undefined' && new URLSearchParams(location.search).has('tour');
+      if (current === 'home' && (asked || tourState() === null)) setTimeout(() => setTour(true), 400);
     });
   }, []);
   // Signed out (or not known yet and not signed in last time): the page shows its own welcome or sign-in message,
@@ -71,6 +79,7 @@ export function AppFrame({ current, children }: { current: NavKey; children: Rea
           {children}
         </div>
         <BottomNav current={current} />
+        {tour && <Tour onEnd={() => setTour(false)} />}
       </div>
     </InFrame.Provider>
   );
@@ -91,8 +100,9 @@ function CompletionRing({ percent }: { percent: number }) {
 }
 
 export function BottomNav({ current }: { current: NavKey }) {
+  const [bader, setBader] = useState(false);
   const item = (key: NonNullable<NavKey>, href: string, label: string, icon: Parameters<typeof Icon>[0]['name']) => (
-    <a href={href} className={key === 'publish' ? 'nav-item publish' : 'nav-item'} aria-current={current === key ? 'page' : undefined}>
+    <a href={href} className="nav-item" aria-current={current === key ? 'page' : undefined}>
       <Icon name={icon} /><span>{label}</span>
     </a>
   );
@@ -101,10 +111,14 @@ export function BottomNav({ current }: { current: NavKey }) {
       <div>
         {item('home', '/', 'الرئيسية', 'home')}
         {item('tree', '/tree', 'الشجرة', 'tree')}
-        {item('publish', '/publish', 'انشر', 'plus')}
+        {/* D-118: «بادر» opens the actions that exist (a menu, not a sixth tab). */}
+        <button type="button" className="nav-item publish" aria-haspopup="dialog" aria-expanded={bader} aria-current={current === 'publish' ? 'page' : undefined} onClick={() => setBader(true)}>
+          <Icon name="plus" /><span>بادر</span>
+        </button>
         {item('games', '/games', 'الألعاب', 'games')}
         {item('ihsan', '/ihsan', 'الإحسان', 'heart')}
       </div>
+      {bader && <BaderSheet onClose={() => setBader(false)} />}
     </nav>
   );
 }

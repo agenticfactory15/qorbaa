@@ -19,10 +19,11 @@ export class PersonsController {
   @Put(':id/facts') async setFacts(@Req() req: Request, @Param('id') id: string, @Body() b: Record<string, unknown>) { return this.relatives.setFacts(await this.acc(req), id, b ?? {}); }
   @Post(':id/invite') @HttpCode(200) async invite(@Req() req: Request, @Param('id') id: string) { return (await this.send.prepare(await this.acc(req), [id]))[0]; }
   @Get(':id/mother-options') async motherOptions(@Req() req: Request, @Param('id') id: string) { return this.relatives.motherOptions(await this.acc(req), id); }
+  @Get(':id/add-options') async addOptions(@Req() req: Request, @Param('id') id: string) { return this.relatives.addOptions(await this.acc(req), id); }
   @Get(':id/child-options') async childOptions(@Req() req: Request, @Param('id') id: string) { return this.relatives.childOptions(await this.acc(req), id); }
   @Put(':id/mother') async setMother(@Req() req: Request, @Param('id') id: string, @Body() b: { personId?: unknown }) { return this.relatives.setMother(await this.acc(req), id, b?.personId); }
   @Post(':id/same-as') @HttpCode(200) async sameAs(@Req() req: Request, @Param('id') id: string, @Body() b: { personId?: unknown }) { return this.relatives.sameAs(await this.acc(req), id, b?.personId); }
   @Post(':id/relatives') @HttpCode(200) async add(@Req() req: Request, @Param('id') id: string, @Body() b: Record<string, unknown>) {
-    return this.relatives.add(await this.acc(req), id, b?.relation, b?.name, b?.alive, b?.otherParent);
+    return this.relatives.add(await this.acc(req), id, b?.relation, b?.name, b?.alive, b?.otherParent, b?.options);
   }
 }

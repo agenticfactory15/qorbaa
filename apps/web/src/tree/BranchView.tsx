@@ -9,10 +9,10 @@ import { layout, NODE } from './layout';
 // Tapping anyone opens him in the one-person focus view.
 
 type BNode = TreeNode & { parent: string | null; depth: number };
-interface Branch { focus: string; me: string; top: string; nodes: BNode[]; collapsed: Record<string, number> }
+interface Branch { focus: string; me: string; top: string; nodes: BNode[]; collapsed: Record<string, number>; canUp?: boolean }
 
-async function getBranch(id: string): Promise<Branch> {
-  const r = await fetch(`/api/tree/branch/${encodeURIComponent(id)}`, { credentials: 'same-origin' }).catch(() => null);
+async function getBranch(id: string, up = 4): Promise<Branch> {
+  const r = await fetch(`/api/tree/branch/${encodeURIComponent(id)}?up=${up}`, { credentials: 'same-origin' }).catch(() => null);
   if (!r?.ok) throw new ApiError(r?.status ?? 0, 'failed');
   return (await r.json()) as Branch;
 }
@@ -22,7 +22,11 @@ const GEN = ['الأول', 'الثاني', 'الثالث', 'الرابع', 'ال
 export function BranchView({ focusId, mode, showWomen, onPick }: { focusId: string; mode: 'drawn' | 'list'; showWomen: boolean; onPick: (id: string) => void }) {
   const [b, setB] = useState<Branch | null | 'x'>(null);
   const box = useRef<HTMLDivElement>(null);
-  useEffect(() => { setB(null); getBranch(focusId).then(setB, () => setB('x')); }, [focusId]);
+  // Owner's note 6: zoom the drawing, and climb to older grandfathers.
+  const [zoom, setZoom] = useState(1);
+  const [up, setUp] = useState(4);
+  useEffect(() => { setUp(4); }, [focusId]);
+  useEffect(() => { setB(null); getBranch(focusId, up).then(setB, () => setB('x')); }, [focusId, up]);
   const nodes = useMemo(() => (b && b !== 'x' ? b.nodes.filter(n => showWomen || n.gender === 'm' || n.id === b.focus) : []), [b, showWomen]);
   const lay = useMemo(() => layout(nodes), [nodes]);
   useEffect(() => {
@@ -61,10 +65,18 @@ export function BranchView({ focusId, mode, showWomen, onPick }: { focusId: stri
     );
   }
   const { w, h } = NODE;
+  const topNode = byId.get(b.top);
+  const canClimb = up < 12 && !!b.canUp && topNode !== undefined;
   return (
     <div className="flow">
+      <div className="zoom-bar" role="group" aria-label="أدوات الرسم">
+        <button type="button" className="btn quiet small" onClick={() => setZoom(z => Math.max(0.5, Math.round((z - 0.25) * 100) / 100))} disabled={zoom <= 0.5} aria-label="صغّر">−</button>
+        <span className="hint" aria-live="polite">{toArabicDigits(Math.round(zoom * 100))}٪</span>
+        <button type="button" className="btn quiet small" onClick={() => setZoom(z => Math.min(2, Math.round((z + 0.25) * 100) / 100))} disabled={zoom >= 2} aria-label="كبّر">+</button>
+        {canClimb && <button type="button" className="btn quiet small" onClick={() => setUp(u => Math.min(12, u + 2))}>↑ أجداد أعلى</button>}
+      </div>
       <div className="drawn" ref={box} tabIndex={0} aria-label="الشجرة المرسومة؛ حرّكها بالتمرير. القائمة تعرض الأشخاص أنفسهم نصًا.">
-        <svg width={lay.width} height={lay.height + 24} viewBox={`0 0 ${lay.width} ${lay.height + 24}`} role="group" aria-label={`فرع ${byId.get(b.top)?.name ?? ''}`}>
+        <svg width={lay.width * zoom} height={(lay.height + 24) * zoom} viewBox={`0 0 ${lay.width} ${lay.height + 24}`} role="group" aria-label={`فرع ${byId.get(b.top)?.name ?? ''}`}>
           <g className="edges" aria-hidden="true">
             {lay.edges.map(([p, c]) => { const a = lay.pos.get(p)!, z = lay.pos.get(c)!, my = (a.y + h / 2 + z.y - h / 2) / 2; return <path key={`${p}-${c}`} d={`M${a.x} ${a.y + h / 2}V${my}H${z.x}V${z.y - h / 2}`} />; })}
           </g>

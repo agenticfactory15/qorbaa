@@ -181,8 +181,11 @@ export class PagesService {
   private async groupAccess(accountId: string, groupId: string) {
     const me = await this.me(accountId);
     if (!isId(groupId)) throw new NotFoundException({ error: 'not_found' });
-    const g = (await this.pool.query<{ id: string; kind: string; name: string; parent_group_id: string | null }>('select id, kind, name, parent_group_id from kin_group where id = $1', [groupId])).rows[0];
+    // Owner's note 21: a family merged into another (023) opens as the one it was merged into.
+    const g = (await this.pool.query<{ id: string; kind: string; name: string; parent_group_id: string | null }>(
+      'select k.id, k.kind, k.name, k.parent_group_id from kin_group g join kin_group k on k.id = coalesce(g.merged_into, g.id) where g.id = $1', [groupId])).rows[0];
     if (!g) throw new NotFoundException({ error: 'not_found' });
+    groupId = g.id;
     const comp = await this.kinship.componentOf(me.personId);
     const member = await this.pool.query(
       `select 1 from membership m join person p on p.id = m.person_id join kin_group g on g.id = m.group_id
@@ -201,6 +204,7 @@ export class PagesService {
    */
   async setTribe(accountId: string, groupId: string, name: unknown) {
     const { g } = await this.groupAccess(accountId, groupId);
+    groupId = g.id;
     const tribe = typeof name === 'string' ? name.replace(/\s+/g, ' ').trim() : '';
     if (tribe.length < 2 || tribe.length > 40 || /[0-9٠-٩<>{}@#$%^*=+\\|/]/.test(tribe)) throw new BadRequestException({ error: 'name_invalid' });
     if (g.kind !== 'family') throw new BadRequestException({ error: 'not_family' });
@@ -218,6 +222,7 @@ export class PagesService {
 
   async familyPage(accountId: string, groupId: string) {
     const { me, g, comp } = await this.groupAccess(accountId, groupId);
+    groupId = g.id;
     const st = (await this.pool.query<{ total: number; alive: number; deceased: number; men: number; women: number; registered: number }>(
       `select count(*)::int as total, count(*) filter (where p.life_status = 'alive')::int as alive, count(*) filter (where p.life_status = 'deceased')::int as deceased,
               count(*) filter (where p.gender = 'm')::int as men, count(*) filter (where p.gender = 'f')::int as women, count(*) filter (where p.account_id is not null)::int as registered
@@ -237,15 +242,16 @@ export class PagesService {
       return [cur, d];
     };
     for (const m of members) if (me.kin.male(m)) { const [top, d] = climb(m); if (d > gens) { gens = d; founder = top; } }
-    const page = (await this.pool.query<{ body: string; created_at: Date; author: string | null }>(
-      `select r.body, r.created_at, (select pn.given from person p join person_name pn on pn.person_id = p.id where p.account_id = r.author_account_id) as author
+    const page = (await this.pool.query<{ id: string; body: string; created_at: Date; author: string | null; refs: Ref[]; narrations: Narration[]; revisions: number }>(
+      `select r.id, r.body, r.created_at, r.refs, r.narrations, (select pn.given from person p join person_name pn on pn.person_id = p.id where p.account_id = r.author_account_id) as author,
+              (select count(*)::int from revision x where x.page_id = k.id and x.hidden_by is null) as revisions
          from knowledge_page k join revision r on r.id = k.current_revision_id where k.group_id = $1`, [groupId])).rows[0];
-    const subgroups = (await this.pool.query<{ id: string; kind: string; name: string }>('select id, kind, name from kin_group where parent_group_id = $1 order by name', [groupId])).rows;
+    const subgroups = (await this.pool.query<{ id: string; kind: string; name: string }>('select id, kind, name from kin_group where parent_group_id = $1 and merged_into is null order by name', [groupId])).rows;
     const parent = g.parent_group_id ? (await this.pool.query<{ id: string; kind: string; name: string }>('select id, kind, name from kin_group where id = $1', [g.parent_group_id])).rows[0] ?? null : null;
     return {
       id: g.id, kind: g.kind, name: g.name, stats: { ...st, cities }, generations: gens,
       founder: founder ? { personId: founder, name: (await this.names([founder])).get(founder) } : null,
-      about: page ? { body: page.body, updatedAt: page.created_at.toISOString(), author: page.author, share: (await this.timeline.mine(accountId, 'group_about', [g.id])).get(g.id) ?? null } : null,
+      about: page ? { revisionId: page.id, body: page.body, refs: page.refs, narrations: page.narrations, revisions: page.revisions, updatedAt: page.created_at.toISOString(), author: page.author, share: (await this.timeline.mine(accountId, 'group_about', [g.id])).get(g.id) ?? null } : null,
       parent, subgroups,
       // D-107: its entry in the tribe catalog (linked by a member; a tribe of the same name is offered until then).
       catalogId: (await this.pool.query<{ entity_id: string }>('select entity_id from lineage_catalog_link where group_id = $1 limit 1', [g.id])).rows[0]?.entity_id
@@ -254,9 +260,73 @@ export class PagesService {
     };
   }
 
-  async editAbout(accountId: string, groupId: string, b: { body?: unknown; reason?: unknown; source?: unknown; share?: unknown }) {
-    await this.groupAccess(accountId, groupId);
+  /**
+   * D-118 §7: what the family page did not have yet. Counted over the family's lineage members (the same set as the
+   * totals above), each person once:
+   * - by generation: generation 1 is the furthest known grandfather; a member whose fathers do not reach him is counted
+   *   apart as «غير متصل بالجد», never guessed;
+   * - by branch: the line of each of the grandfather's sons (daughters' children belong to their own fathers' families);
+   *   listed by name, never ranked;
+   * - quality: the member's link to his father and mother as confirmed, unconfirmed or disputed; members with no father
+   *   recorded (the grandfather excepted); members whose life status or birth year is unknown.
+   * Counts only, no names but the grandfather's sons (lineage, visible to every verified relative).
+   */
+  async familyStats(accountId: string, groupId: string) {
+    const { me, g, comp } = await this.groupAccess(accountId, groupId);
+    const kin = me.kin;
+    const members = (await this.pool.query<{ id: string; gender: 'm' | 'f'; life_status: string; birth_year: number | null; account_id: string | null }>(
+      `select distinct p.id, p.gender, p.life_status, p.birth_year, p.account_id from membership m join person p on p.id = m.person_id
+        where m.group_id = $1 and m.basis = 'lineage' and p.component_id = $2`, [g.id, comp])).rows;
+    const father = (x: string) => (kin.has(x) ? kin.parents(x).find(p => kin.male(p)) ?? null : null);
+    const chainOf = (x: string) => { const out = [x]; const seen = new Set(out); for (let f = father(x); f && !seen.has(f); f = father(f)) { out.push(f); seen.add(f); } return out; };
+    // The grandfather: the top of the longest paternal line among the members (as on the page).
+    let founder: string | null = null, best = 0;
+    for (const m of members) if (m.gender === 'm') { const c = chainOf(m.id); if (c.length > best) { best = c.length; founder = c.at(-1)!; } }
+    type Cell = { total: number; alive: number; deceased: number; men: number; women: number; registered: number };
+    const cell = (): Cell => ({ total: 0, alive: 0, deceased: 0, men: 0, women: 0, registered: 0 });
+    const add = (c: Cell, m: (typeof members)[number]) => { c.total++; if (m.life_status === 'alive') c.alive++; if (m.life_status === 'deceased') c.deceased++; if (m.gender === 'm') c.men++; else c.women++; if (m.account_id) c.registered++; };
+    const gens = new Map<number, Cell>(), branches = new Map<string, Cell>(); const apart = cell(); const founderCell = cell();
+    for (const m of members) {
+      const c = chainOf(m.id);
+      const at = founder ? c.indexOf(founder) : -1;
+      if (at < 0) { add(apart, m); continue; }
+      const gen = at + 1; if (!gens.has(gen)) gens.set(gen, cell()); add(gens.get(gen)!, m);
+      if (at === 0) { add(founderCell, m); continue; }
+      const son = c[at - 1]!; if (!branches.has(son)) branches.set(son, cell()); add(branches.get(son)!, m);
+    }
+    const names = await this.names([...branches.keys()]);
+    // Link quality: each member's own links to his father and mother.
+    const links = (await this.pool.query<{ status: string; n: number }>(
+      `select r.status, count(*)::int as n from relation r join person_record cr on cr.id = r.to_record
+        where r.type = 'PARENT_OF' and cr.person_id = any($1::uuid[]) group by r.status`, [members.map(m => m.id)])).rows;
+    const n = (st: string) => links.find(x => x.status === st)?.n ?? 0;
+    return {
+      definitions: {
+        generations: 'الجيل الأول أبعد جدّ معروف في العائلة، ثم أبناؤه، وهكذا عبر الآباء. من لا يصل نسبه إلى الجد في الشجرة يُعدّ «غير متصل بالجد» ولا يُخمَّن جيله.',
+        branches: 'الفرع هو ذرية أحد أبناء الجد عبر الآباء. يُعدّ كل شخص مرة واحدة. تُرتَّب الفروع بالاسم، لا بالعدد.',
+        quality: 'الصلات: روابط أعضاء العائلة بآبائهم وأمهاتهم كما سُجّلت: مؤكدة، أو بانتظار التأكيد، أو مختلف فيها. السجلات الناقصة: من لم يُسجَّل له أب (غير الجد)، ومن لم تُعرف حاله (حي أو متوفى)، ومن لم تُعرف سنة ميلاده؛ وقد يُعدّ الشخص في أكثر من نقص.',
+      },
+      founder: founder ? { personId: founder, name: (await this.names([founder])).get(founder) ?? '' } : null,
+      generations: [...gens.entries()].sort((a, b) => a[0] - b[0]).map(([gen, c]) => ({ generation: gen, ...c })),
+      apart,
+      branches: [...branches.entries()].map(([id, c]) => ({ personId: id, name: names.get(id) ?? '', ...c })).sort((a, b) => a.name.localeCompare(b.name, 'ar')),
+      quality: {
+        members: members.length,
+        links: { confirmed: n('confirmed'), unconfirmed: n('unconfirmed'), disputed: n('disputed') },
+        noFather: members.filter(m => m.id !== founder && !father(m.id)).length,
+        unknownStatus: members.filter(m => m.life_status === 'unknown').length,
+        noBirthYear: members.filter(m => m.birth_year === null).length,
+      },
+    };
+  }
+
+  async editAbout(accountId: string, groupId: string, b: { body?: unknown; reason?: unknown; source?: unknown; share?: unknown; refs?: unknown; narrations?: unknown }) {
+    groupId = (await this.groupAccess(accountId, groupId)).g.id;
     const body = typeof b.body === 'string' ? b.body.trim() : '';
+    // D-118 §4: numbered references cited in the text, and differing narrations with their references.
+    const refs = await this.cleanRefs(b.refs);
+    const narrations = cleanNarrations(b.narrations, refs.length);
+    for (const n of citedNumbers(body)) if (n < 1 || n > refs.length) throw bad('citation_invalid');
     const reason = typeof b.reason === 'string' ? b.reason.trim() : '';
     const source = typeof b.source === 'string' && b.source.trim() ? b.source.trim().slice(0, 300) : null;
     if (body.length > 10000) throw bad('body_invalid');
@@ -265,11 +335,80 @@ export class PagesService {
     await tx(this.pool, async c => {
       await c.query('insert into knowledge_page (group_id) values ($1) on conflict (group_id) do nothing', [groupId]);
       const page = (await c.query<{ id: string }>('select id from knowledge_page where group_id = $1 for update', [groupId])).rows[0]!;
-      const rev = await c.query<{ id: string }>('insert into revision (page_id, author_account_id, reason, source, body) values ($1, $2, $3, $4, $5) returning id', [page.id, accountId, reason, source, body]);
+      const rev = await c.query<{ id: string }>('insert into revision (page_id, author_account_id, reason, source, body, refs, narrations) values ($1, $2, $3, $4, $5, $6, $7) returning id',
+        [page.id, accountId, reason, source, body, JSON.stringify(refs), JSON.stringify(narrations)]);
       await c.query('update knowledge_page set current_revision_id = $2 where id = $1', [page.id, rev.rows[0]!.id]);
       if (audience && body) await this.timeline.share(c, 'group_about', groupId, accountId, audience);
     });
     return this.familyPage(accountId, groupId);
+  }
+
+  /** References of the lineage catalog a member may cite (D-118 §4: reuse the research sources). */
+  private async cleanRefs(v: unknown): Promise<Ref[]> {
+    if (v === undefined || v === null) return [];
+    if (!Array.isArray(v) || v.length > 50) throw bad('refs_invalid');
+    const txt = (x: unknown, max: number) => (typeof x === 'string' ? x.replace(/\s+/g, ' ').trim() : '');
+    const out: Ref[] = [];
+    for (const r of v as Record<string, unknown>[]) {
+      const ref: Ref = { title: txt(r?.title, 200), author: txt(r?.author, 120) || null, page: txt(r?.page, 40) || null, url: txt(r?.url, 300) || null, sourceId: txt(r?.sourceId, 80) || null };
+      if (ref.sourceId) {
+        const src = (await this.pool.query<{ title_ar: string; author_ar: string; url: string }>(`select title_ar, author_ar, url from reference_source where source_id = $1 and rights <> 'denied'`, [ref.sourceId])).rows[0];
+        if (!src) throw bad('refs_invalid');
+        ref.title ||= src.title_ar; ref.author ||= src.author_ar;
+      }
+      if (ref.title.length < 2 || ref.title.length > 200 || (ref.author?.length ?? 0) > 120 || (ref.page?.length ?? 0) > 40) throw bad('refs_invalid');
+      if (ref.url && (ref.url.length > 300 || !/^https?:\/\/[^\s]+$/.test(ref.url))) throw bad('refs_invalid');
+      out.push(ref);
+    }
+    return out;
+  }
+
+  /** «سجل التعديلات» (D-118 §4): every revision with its author, time, reason and source, newest first. */
+  async history(accountId: string, groupId: string) {
+    groupId = (await this.groupAccess(accountId, groupId)).g.id;
+    const r = await this.pool.query<{ id: string; created_at: Date; reason: string; source: string | null; length: number; reverts: string | null; author: string | null; current: boolean }>(
+      `select r.id, r.created_at, r.reason, r.source, length(r.body)::int as length, r.reverts_revision_id as reverts, r.id = k.current_revision_id as current,
+              (select pn.given from person p join person_name pn on pn.person_id = p.id where p.account_id = r.author_account_id) as author
+         from knowledge_page k join revision r on r.page_id = k.id where k.group_id = $1 and r.hidden_by is null order by r.created_at desc, r.id desc limit 200`, [groupId]);
+    return r.rows.map(x => ({ id: x.id, at: x.created_at.toISOString(), reason: x.reason, source: x.source, length: x.length, reverts: x.reverts, author: x.author, current: x.current }));
+  }
+
+  /** One revision with the one before it, for showing the differences. */
+  async revision(accountId: string, groupId: string, revId: string) {
+    groupId = (await this.groupAccess(accountId, groupId)).g.id;
+    if (!/^[0-9a-f-]{36}$/.test(revId)) throw new NotFoundException({ error: 'not_found' });
+    const rows = (await this.pool.query<{ id: string; body: string; refs: Ref[]; narrations: Narration[]; created_at: Date }>(
+      `select r.id, r.body, r.refs, r.narrations, r.created_at from knowledge_page k join revision r on r.page_id = k.id
+        where k.group_id = $1 and r.hidden_by is null order by r.created_at, r.id`, [groupId])).rows;
+    const i = rows.findIndex(x => x.id === revId);
+    if (i < 0) throw new NotFoundException({ error: 'not_found' });
+    const cur = rows[i]!, prev = rows[i - 1];
+    return { id: cur.id, body: cur.body, refs: cur.refs, narrations: cur.narrations, previous: prev ? { id: prev.id, body: prev.body, refs: prev.refs, narrations: prev.narrations } : null };
+  }
+
+  /** «استرجع هذه النسخة»: a new revision with that text and its references (history keeps everything), with a reason. */
+  async revert(accountId: string, groupId: string, revId: unknown, reasonIn: unknown) {
+    groupId = (await this.groupAccess(accountId, groupId)).g.id;
+    const reason = typeof reasonIn === 'string' ? reasonIn.trim() : '';
+    if (reason.length < 3) throw bad('reason_required');
+    if (typeof revId !== 'string' || !/^[0-9a-f-]{36}$/.test(revId)) throw new NotFoundException({ error: 'not_found' });
+    await tx(this.pool, async c => {
+      const page = (await c.query<{ id: string; current_revision_id: string }>('select id, current_revision_id from knowledge_page where group_id = $1 for update', [groupId])).rows[0];
+      const old = page && (await c.query<{ body: string; refs: Ref[]; narrations: Narration[]; source: string | null }>('select body, refs, narrations, source from revision where id = $1 and page_id = $2 and hidden_by is null', [revId, page.id])).rows[0];
+      if (!page || !old) throw new NotFoundException({ error: 'not_found' });
+      if (page.current_revision_id === revId) throw new ConflictException({ error: 'already_current' });
+      const rev = await c.query<{ id: string }>(
+        'insert into revision (page_id, author_account_id, reason, source, body, refs, narrations, reverts_revision_id) values ($1, $2, $3, $4, $5, $6, $7, $8) returning id',
+        [page.id, accountId, reason, old.source, old.body, JSON.stringify(old.refs), JSON.stringify(old.narrations), revId]);
+      await c.query('update knowledge_page set current_revision_id = $2 where id = $1', [page.id, rev.rows[0]!.id]);
+    });
+    return this.familyPage(accountId, groupId);
+  }
+
+  /** The catalog's sources a member may cite (not those whose rights were denied). */
+  async sources() {
+    return (await this.pool.query<{ source_id: string; title_ar: string; author_ar: string }>(`select source_id, title_ar, author_ar from reference_source where rights <> 'denied' order by title_ar limit 300`)).rows
+      .map(x => ({ id: x.source_id, title: x.title_ar, author: x.author_ar }));
   }
 
   async myGroups(accountId: string) {
@@ -278,4 +417,21 @@ export class PagesService {
       `select distinct g.id, g.kind, g.name from membership m join kin_group g on g.id = m.group_id where m.person_id = $1`, [me.personId]);
     return r.rows;
   }
+}
+
+export interface Ref { title: string; author: string | null; page: string | null; url: string | null; sourceId: string | null }
+export interface Narration { text: string; refs: number[] }
+/** Citation marks in the text: [1] or [١]. */
+export function citedNumbers(body: string): number[] {
+  return [...body.matchAll(/\[([0-9٠-٩]{1,2})\]/g)].map(m => Number(m[1]!.replace(/[٠-٩]/g, d => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)))));
+}
+function cleanNarrations(v: unknown, refCount: number): Narration[] {
+  if (v === undefined || v === null) return [];
+  if (!Array.isArray(v) || v.length > 10) throw bad('narrations_invalid');
+  return (v as Record<string, unknown>[]).map(n => {
+    const text = typeof n?.text === 'string' ? n.text.replace(/\s+/g, ' ').trim() : '';
+    const refs = Array.isArray(n?.refs) ? [...new Set((n.refs as unknown[]).map(Number))] : [];
+    if (text.length < 5 || text.length > 600 || refs.some(r => !Number.isInteger(r) || r < 1 || r > refCount)) throw bad('narrations_invalid');
+    return { text, refs };
+  });
 }

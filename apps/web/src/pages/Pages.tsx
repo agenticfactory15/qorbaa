@@ -1,4 +1,5 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { FamilyStats } from './FamilyStats';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { GroupReferenceContent } from '../catalog/CatalogScreens';
 import { getPersonProfile } from '../privacy/api';
 import { toArabicDigits } from '@qurba/calendar';
@@ -7,7 +8,9 @@ import { ApiError } from '../auth/api';
 import { ReportButton } from '../moderation/Moderation';
 import { InviteFriendButton } from '../join/InviteFriend';
 import { ShareChoice, ShareStatus, type ShareAudience } from '../timeline/Share';
-import { addMemory, addNote, deleteNote, editAbout, getCard, getElders, getFamily, getNotes, getWafa, myGroups, objectMemory, setTribe, type Card, type Elder, type FamilyPage, type Note, type Wafa } from './api';
+import { addMemory, addNote, deleteNote, editAbout, getCard, getElders, getFamily, getNotes, getWafa, myGroups, objectMemory, setTribe, type Card, type Elder, type FamilyPage, type Narration, type Note, type Ref, type Wafa } from './api';
+import { FamilyHistory } from './FamilyHistory';
+import { CitedText, Narrations, RefsEditor, RefsList, WikiHistory } from './Wiki';
 
 // Relationship memory (FR-040, D-032), وفاء (FR-098), elders (FR-051), lineage card (FR-024, D-030), family page (FR-020).
 const num = (n: number) => toArabicDigits(n);
@@ -163,11 +166,25 @@ function TribeForm({ groupId, onDone }: { groupId: string; onDone: () => void })
   );
 }
 
+const WIKI_ERR: Record<string, string> = {
+  citation_invalid: 'في النص رقم إحالة ليس له مرجع. أضف المرجع أو احذف الرقم.', refs_invalid: 'راجع المراجع: العنوان مطلوب، والرابط يبدأ بـ https://.',
+  narrations_invalid: 'كل رواية تحتاج نصًا (٥ أحرف على الأقل)، ومراجعها من القائمة.', reason_required: 'اكتب سبب التعديل (٣ أحرف على الأقل).',
+};
+
 export function FamilyPageView({ id }: { id?: string }) {
   const [f, setF] = useState<FamilyPage | null | 'x'>(null);
   const [editing, setEditing] = useState(false);
   const [body, setBody] = useState(''); const [reason, setReason] = useState(''); const [source, setSource] = useState('');
   const [share, setShare] = useState<ShareAudience | null>(null); // #32: off by default
+  // D-118 §4: references and narrations travel with the text.
+  const [refs, setRefs] = useState<Ref[]>([]);
+  const [narrs, setNarrs] = useState<Narration[]>([]);
+  const area = useRef<HTMLTextAreaElement>(null);
+  const insert = (mark: string) => {
+    const el = area.current; const at = el ? el.selectionStart : body.length;
+    setBody(body.slice(0, at) + mark + body.slice(at));
+    setTimeout(() => { el?.focus(); el?.setSelectionRange(at + mark.length, at + mark.length); }, 0);
+  };
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
     (id ? Promise.resolve(id) : myGroups().then(g => g.find(x => x.kind === 'family')?.id ?? Promise.reject(new ApiError(404, 'none'))))
@@ -196,6 +213,8 @@ export function FamilyPageView({ id }: { id?: string }) {
           <p className="hint">تُحسب من الشجرة، ولا تُكتب يدويًا.</p>
         </div>
         {f.founder && <p className="lead">أبعد جدّ معروف: <a href={`/tree/${f.founder.personId}`}>{f.founder.name}</a></p>}
+        {/* D-118 §7: generations, branches and the quality of the tree. */}
+        <FamilyStats groupId={f.id} />
         <ul className="menu-list">
           {/* D-107: the references for this tribe or family, and the other tribes. */}
           {f.catalogId && <li><a href={`/lineage/${f.catalogId}`}>{f.kind === 'tribe' ? 'البطون والأفخاذ والعوائل في المراجع' : 'العائلة في كتب الأنساب'}</a></li>}
@@ -207,12 +226,13 @@ export function FamilyPageView({ id }: { id?: string }) {
         {f.catalogId && <GroupReferenceContent id={f.catalogId} />}
         <div className="card flow">
           <h2 className="subtitle">نبذة الأعضاء</h2>
-          {f.about?.body ? <><p className="post-body">{f.about.body}</p><ReportButton type="about" id={f.id} /></> : <p className="hint">لم تُكتب نبذة بعد. اكتب ما تعرفه عن أصل العائلة وديارها.</p>}
-          <p className="hint">ليست وثيقة رسمية.</p>
+          {f.about?.body ? <><CitedText body={f.about.body} refs={f.about.refs ?? []} /><Narrations list={f.about.narrations ?? []} refs={f.about.refs ?? []} /><RefsList refs={f.about.refs ?? []} /><ReportButton type="about" id={f.id} /></> : <p className="hint">لم تُكتب نبذة بعد. اكتب ما تعرفه عن أصل العائلة وديارها.</p>}
+          <p className="hint">ليست وثيقة رسمية.{f.about?.author ? ` آخر تعديل: ${f.about.author}.` : ''}</p>
           {f.about?.share && <ShareStatus share={f.about.share} onChanged={() => void getFamily(f.id).then(setF)} />}
         {editing ? (
-          <form className="flow" onSubmit={async e => { e.preventDefault(); setError(null); try { setF(await editAbout(f.id, body, reason, source, share)); setEditing(false); setShare(null); } catch { setError('اكتب سبب التعديل (٣ أحرف على الأقل).'); } }} noValidate>
-            <label className="field"><span>النبذة</span><textarea className="textarea" rows={6} value={body} onChange={e => setBody(e.target.value)} maxLength={10000} /></label>
+          <form className="flow" onSubmit={async e => { e.preventDefault(); setError(null); try { setF(await editAbout(f.id, body, reason, source, share, refs, narrs)); setEditing(false); setShare(null); } catch (err) { setError(WIKI_ERR[err instanceof ApiError ? err.code : ''] ?? 'اكتب سبب التعديل (٣ أحرف على الأقل).'); } }} noValidate>
+            <label className="field"><span>النبذة</span><textarea ref={area} className="textarea" rows={6} value={body} onChange={e => setBody(e.target.value)} maxLength={10000} /></label>
+            <RefsEditor refs={refs} setRefs={setRefs} narrations={narrs} setNarrations={setNarrs} insert={insert} />
             <label className="field"><span>سبب التعديل (مطلوب)</span><input value={reason} onChange={e => setReason(e.target.value)} /></label>
             <label className="field"><span>المصدر (اختياري)</span><input value={source} onChange={e => setSource(e.target.value)} /></label>
             <ShareChoice name="about-share" value={share} onChange={setShare} />
@@ -220,8 +240,11 @@ export function FamilyPageView({ id }: { id?: string }) {
             <button type="submit" className="btn primary" disabled={reason.trim().length < 3}>{reason.trim().length < 3 ? 'اكتب سبب التعديل أولًا' : 'احفظ'}</button>
             <button type="button" className="btn quiet" onClick={() => setEditing(false)}>تراجع</button>
           </form>
-        ) : <button type="button" className="btn quiet" onClick={() => { setBody(f.about?.body ?? ''); setEditing(true); }}>{f.about?.body ? 'عدّل النبذة' : 'اكتب النبذة'}</button>}
+        ) : <button type="button" className="btn quiet" onClick={() => { setBody(f.about?.body ?? ''); setRefs(f.about?.refs ?? []); setNarrs(f.about?.narrations ?? []); setEditing(true); }}>{f.about?.body ? 'عدّل النبذة' : 'اكتب النبذة'}</button>}
         </div>
+        <WikiHistory page={f} onChanged={setF} />
+        {/* D-118 §5 */}
+        <FamilyHistory groupId={f.id} />
         {f.subgroups.length > 0 && <><h2 className="subtitle">{f.kind === 'tribe' ? 'العوائل المسجلة في قربى' : 'الفروع'}</h2>
           {f.kind === 'tribe' ? (
             // #34: each family of the tribe in its own box, with the friend's invitation inside it.

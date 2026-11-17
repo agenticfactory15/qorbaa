@@ -36,6 +36,8 @@ export interface SearchHit extends TreeNode { nasab: string; family: string | nu
 
 const NASAB_MAX = 30;
 export const WINDOW_MAX = 600;
+/** D-118 §3: at most this many people in one printed tree. */
+export const PRINT_MAX = 3000;
 
 @Injectable()
 export class TreeService {
@@ -110,7 +112,10 @@ export class TreeService {
     const grp = (await this.pool.query<{ id: string; tribe_id: string | null; tribe: string | null }>(
       `select g.id, t.id as tribe_id, t.name as tribe from membership m join kin_group g on g.id = m.group_id and g.kind = 'family'
          left join kin_group t on t.id = g.parent_group_id and t.kind = 'tribe'
-        where m.person_id = any($1::uuid[]) and m.basis = 'lineage' order by m.person_id = $2 desc, g.id limit 1`, [[id, nasabIds.at(-1) ?? id], id])).rows[0];
+        where m.person_id = any($1::uuid[]) and m.basis = 'lineage'
+        order by array_position($1::uuid[], m.person_id), (t.id is null), g.id limit 1`, [[id, ...nasabIds.filter(x => x !== id)]])).rows[0];
+    // Owner's note 24: the whole father line is searched (closest first), so the tribe shows on every relative's page,
+    // not only on the member's own.
     const multiMothers = new Set(children.map(c => mother(c))).size > 1;
     return {
       me,
@@ -175,11 +180,11 @@ export class TreeService {
    * four fathers above, his descendants through sons (daughters are shown, their children belong to their husbands'
    * branches), at most WINDOW_MAX nodes; deeper branches are cut and counted («+N»). Verified relatives only, lineage only.
    */
-  async branch(accountId: string, target: string, upIn: unknown): Promise<{ focus: string; me: string; top: string; nodes: (TreeNode & { parent: string | null; depth: number })[]; collapsed: Record<string, number> }> {
+  async branch(accountId: string, target: string, upIn: unknown): Promise<{ focus: string; me: string; top: string; nodes: (TreeNode & { parent: string | null; depth: number })[]; collapsed: Record<string, number>; canUp: boolean }> {
     const { me, kin } = await this.viewer(accountId);
     const id = target === 'me' ? me : target;
     if (!/^[0-9a-f-]{36}$/.test(id) || !kin.has(id) || !kin.connected(me, id)) throw new NotFoundException({ error: 'not_found' });
-    const up = Math.min(6, Math.max(0, Number(upIn ?? 4) || 4));
+    const up = Math.min(12, Math.max(0, upIn === undefined || upIn === null || upIn === '' ? 4 : Number(upIn) || 0)); // owner's note 6: climb further
     const father = (x: string) => kin.parents(x).find(p => kin.male(p)) ?? null;
     let top = id;
     for (let i = 0; i < up; i++) { const f = father(top); if (!f) break; top = f; }
@@ -209,6 +214,48 @@ export class TreeService {
       const x = rows.get(a.id)!, y = rows.get(b.id)!;
       return (x.birth_year ?? 9999) - (y.birth_year ?? 9999) || x.created_at.getTime() - y.created_at.getTime();
     };
-    return { focus: id, me, top, nodes: [...order].sort((a, b) => a.depth - b.depth || byBirth(a, b)).map(o => ({ ...node(o.id), parent: o.parent, depth: o.depth })), collapsed };
+    return { focus: id, me, top, nodes: [...order].sort((a, b) => a.depth - b.depth || byBirth(a, b)).map(o => ({ ...node(o.id), parent: o.parent, depth: o.depth })), collapsed, canUp: !!father(top) && !hidden.has(father(top)!) };
+  }
+
+  /**
+   * D-118 §3: the data for printing a tree to PDF. The root and his descendants through the sons (a daughter is shown,
+   * her children belong to their father's family), up to `gens` generations and PRINT_MAX people. Only the viewer's
+   * verified relatives, with D-101 applied here on the server (never hidden by CSS), and names only: no phone, city,
+   * photo or birth date leaves this function.
+   */
+  async printData(accountId: string, target: string, gensIn: unknown, womenIn: unknown) {
+    const { me, kin } = await this.viewer(accountId);
+    const root = target === 'me' ? me : target;
+    if (!/^[0-9a-f-]{36}$/.test(root) || !kin.has(root) || !kin.connected(me, root)) throw new NotFoundException({ error: 'not_found' });
+    const gens = Math.min(15, Math.max(1, Number(gensIn) || 6));
+    const women = womenIn !== 'false' && womenIn !== false;
+    const father = (x: string) => kin.parents(x).find(p => kin.male(p)) ?? null;
+    const kidsOf = (x: string) => (kin.male(x) ? kin.children(x).filter(c => father(c) === x && (women || kin.male(c))) : []);
+    const order: { id: string; parent: string | null; depth: number }[] = [];
+    const queue = [{ id: root, parent: null as string | null, depth: 0 }];
+    let cut = 0;
+    while (queue.length) {
+      const n = queue.shift()!;
+      order.push(n);
+      if (n.depth + 1 >= gens) { if (kidsOf(n.id).length) cut++; continue; }
+      for (const c of kidsOf(n.id)) { if (order.length + queue.length >= PRINT_MAX) { cut++; break; } queue.push({ id: c, parent: n.id, depth: n.depth + 1 }); }
+    }
+    const hidden = await hiddenFrom(this.pool, kin, me, order.map(o => o.id));
+    if (hidden.has(root)) throw new NotFoundException({ error: 'not_found' });
+    const shown = order.filter(o => !hidden.has(o.id) && (!o.parent || !hidden.has(o.parent)));
+    const rows = await this.rows(shown.map(o => o.id));
+    const byBirth = (a: { id: string }, b: { id: string }) => {
+      const x = rows.get(a.id)!, y = rows.get(b.id)!;
+      return (x.birth_year ?? 9999) - (y.birth_year ?? 9999) || x.created_at.getTime() - y.created_at.getTime();
+    };
+    const nasab: string[] = []; for (let f = father(root), k = 0; f && k < 6; f = father(f), k++) nasab.push(rows.get(f)?.given ?? (await this.rows([f])).get(f)!.given);
+    return {
+      root, rootName: rows.get(root)!.given, nasab, family: rows.get(root)!.family,
+      generations: Math.max(...shown.map(o => o.depth)) + 1, cut, hiddenWomen: order.length - shown.length, max: PRINT_MAX,
+      nodes: [...shown].sort((a, b) => a.depth - b.depth || byBirth(a, b)).map(o => {
+        const r = rows.get(o.id)!;
+        return { id: o.id, name: r.given, gender: r.gender, alive: r.life_status === 'alive' ? true : r.life_status === 'deceased' ? false : null, parent: o.parent, depth: o.depth };
+      }),
+    };
   }
 }

@@ -1,7 +1,7 @@
 import { BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { track } from '../analytics/analytics';
 import type { Pool, PoolClient } from 'pg';
-import { normalizeName, sameName } from '@qurba/arabic';
+import { familyKey, normalizeName, sameName } from '@qurba/arabic';
 import { PG, tx } from '../db/db';
 import { appOrigin } from '../identity/mail';
 import { RateLimiter, type Limit } from '../identity/rate-limit';
@@ -125,7 +125,7 @@ export class JoinService {
            join membership m on m.group_id = g.id join person p on p.id = m.person_id
           where g.kind = 'family' and p.component_id is not null`);
       const tribe = (scope.tribe ?? '').trim();
-      components = [...new Set(r.rows.filter(x => normalizeName(x.name) === normalizeName(fam) && (!tribe || !x.tribe || normalizeName(x.tribe) === normalizeName(tribe))).map(x => x.component_id))];
+      components = [...new Set(r.rows.filter(x => familyKey(x.name) === familyKey(fam) && (!tribe || !x.tribe || normalizeName(x.tribe) === normalizeName(tribe))).map(x => x.component_id))];
     }
     if (!components.length) return [];
     const r = await this.pool.query<{ id: string }>(

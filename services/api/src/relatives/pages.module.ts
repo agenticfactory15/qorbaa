@@ -4,5 +4,9 @@ import { PagesController } from './pages.controller';
 import { PagesService } from './pages.service';
 import { TimelineModule } from '../timeline/timeline.module';
 
-@Module({ imports: [IdentityModule, TimelineModule], controllers: [PagesController], providers: [PagesService] })
+import { FamilyHistoryService } from './history.service';
+import { CityController } from './city.controller';
+import { CityService } from './city.service';
+
+@Module({ imports: [IdentityModule, TimelineModule], controllers: [PagesController, CityController], providers: [PagesService, FamilyHistoryService, CityService] })
 export class PagesModule {}

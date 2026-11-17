@@ -5,6 +5,7 @@ import { PG, tx } from '../db/db';
 import { KinshipService } from '../kinship/kinship.service';
 import { ChangesService } from '../changes/changes.service';
 import { addRelation, changeSet, cleanName, createPerson, lineageGroup, personOfAccount, type Gender } from './persons';
+import { normalizeName } from '@qurba/arabic';
 
 // Add a relative from any node (FR-013): father, mother, brother, sister, son, daughter, husband, wife; milk mother as the
 // milk option (unconfirmed until she confirms, D-031, FR-014). Each added person is NEW and attached only to that node,
@@ -13,6 +14,29 @@ import { addRelation, changeSet, cleanName, createPerson, lineageGroup, personOf
 export const RELATIONS = ['father', 'mother', 'brother', 'sister', 'son', 'daughter', 'husband', 'wife', 'milk_mother'] as const;
 export type RelationKind = (typeof RELATIONS)[number];
 const bad = (error: string) => new BadRequestException({ error });
+const isId = (x: unknown): x is string => typeof x === 'string' && /^[0-9a-f-]{36}$/.test(x);
+type YearIn = { calendar: 'hijri_umq' | 'greg'; year: number };
+/** A birth or death year as typed (Hijri or Gregorian); never in the future. */
+export function parseYear(v: unknown): YearIn | null {
+  if (v === null || v === undefined) return null;
+  const thisYear = new Date().getUTCFullYear();
+  const o = v as { calendar?: unknown; year?: unknown };
+  const y = Number(o.year);
+  if (o.calendar === 'greg' && Number.isInteger(y) && y >= 500 && y <= thisYear) return { calendar: 'greg', year: y };
+  if (o.calendar === 'hijri_umq' && Number.isInteger(y) && y >= 1 && y <= Math.floor((thisYear - 622) * 33 / 32) + 1) return { calendar: 'hijri_umq', year: y };
+  throw bad('year_invalid');
+}
+const greg = (d: { calendar: string; year: number }) => (d.calendar === 'greg' ? d.year : Math.round(d.year * 32 / 33 + 622));
+/** An optional short name part (kunya, nickname): letters only, at most 40 characters. */
+function optPart(v: unknown): string | null | undefined {
+  if (v === undefined) return undefined;
+  if (v === null) return null;
+  if (typeof v !== 'string') throw bad('name_invalid');
+  const t = v.replace(/\s+/g, ' ').trim();
+  if (!t) return null;
+  if (t.length > 40 || /[0-9٠-٩<>{}@#$%^*=+\\|/]/.test(t)) throw bad('name_invalid');
+  return t;
+}
 
 @Injectable()
 export class RelativesService {
@@ -35,14 +59,17 @@ export class RelativesService {
    */
   async getFacts(accountId: string, nodeId: string) {
     const { me, kin } = await this.access(accountId, nodeId);
-    const p = (await this.pool.query<{ life_status: string; account_id: string | null; birth_calendar: string | null; birth_year: number | null; death_calendar: string | null; death_year: number | null }>(
-      'select life_status, account_id, birth_calendar, birth_year, death_calendar, death_year from person where id = $1', [nodeId])).rows[0]!;
+    const p = (await this.pool.query<{ life_status: string; account_id: string | null; birth_calendar: string | null; birth_year: number | null; death_calendar: string | null; death_year: number | null; given: string; family: string | null; kunya: string | null; nickname: string | null }>(
+      `select p.life_status, p.account_id, p.birth_calendar, p.birth_year, p.death_calendar, p.death_year, n.given, n.family, n.kunya, n.nickname
+         from person p join person_name n on n.person_id = p.id where p.id = $1`, [nodeId])).rows[0]!;
     const own = nodeId === me.personId;
     const registered = !!p.account_id && !own;
     return {
       life: p.life_status,
       birth: p.birth_year && p.birth_calendar && !registered ? { calendar: p.birth_calendar, year: p.birth_year } : null,
       death: p.death_year && p.death_calendar ? { calendar: p.death_calendar, year: p.death_year } : null,
+      // Owner's note 14: the name parts of someone who has not joined can be corrected too (a member keeps his own).
+      names: !registered && !own ? { given: p.given, family: p.family, kunya: p.kunya, nickname: p.nickname } : null,
       // What this viewer may change.
       can: own ? 'own' : !registered ? 'all' : kin.close(nodeId, me.personId) ? 'death' : 'none',
     };
@@ -54,18 +81,12 @@ export class RelativesService {
     const life = b.life;
     if (!['alive', 'deceased', 'unknown'].includes(life as string)) throw bad('life_invalid');
     if (f.can === 'death' && life !== 'deceased') throw new ConflictException({ error: 'registered_member' });
-    const thisYear = new Date().getUTCFullYear();
-    const year = (v: unknown): { calendar: 'hijri_umq' | 'greg'; year: number } | null => {
-      if (v === null || v === undefined) return null;
-      const o = v as { calendar?: unknown; year?: unknown };
-      const y = Number(o.year);
-      if (o.calendar === 'greg' && Number.isInteger(y) && y >= 500 && y <= thisYear) return { calendar: 'greg', year: y };
-      if (o.calendar === 'hijri_umq' && Number.isInteger(y) && y >= 1 && y <= Math.floor((thisYear - 622) * 33 / 32) + 1) return { calendar: 'hijri_umq', year: y };
-      throw bad('year_invalid');
-    };
-    const birth = f.can === 'all' ? year(b.birth) : undefined;
-    const death = life === 'deceased' ? year(b.death) : null;
-    const greg = (d: { calendar: string; year: number }) => (d.calendar === 'greg' ? d.year : Math.round(d.year * 32 / 33 + 622));
+    const birth = f.can === 'all' ? parseYear(b.birth) : undefined;
+    const death = life === 'deceased' ? parseYear(b.death) : null;
+    const n = f.can === 'all' && b.names && typeof b.names === 'object' ? b.names as Record<string, unknown> : null;
+    const given = n && n.given !== undefined ? cleanName({ given: n.given })?.given : undefined;
+    if (n && n.given !== undefined && !given) throw bad('name_invalid');
+    const family = n ? optPart(n.family) : undefined, kunya = n ? optPart(n.kunya) : undefined, nickname = n ? optPart(n.nickname) : undefined;
     const born = birth === undefined ? f.birth : birth;
     if (born && death && greg(death) < greg(born)) throw bad('death_before_birth');
     await tx(this.pool, async c => {
@@ -73,13 +94,26 @@ export class RelativesService {
       if (birth !== undefined) await c.query('update person set birth_calendar = $2, birth_year = $3, birth_precision = $4 where id = $1', [nodeId, birth?.calendar ?? null, birth?.year ?? null, birth ? 'year' : null]);
       await c.query('update person set life_status = $2, death_calendar = $3, death_year = $4, death_precision = $5 where id = $1',
         [nodeId, life, death?.calendar ?? null, death?.year ?? null, death ? 'year' : null]);
-      const cs = await changeSet(c, accountId, 'person.facts', { person: nodeId, before, after: { life_status: life, birth, death } });
+      const namesBefore = n ? (await c.query('select given, family, kunya, nickname from person_name where person_id = $1', [nodeId])).rows[0] : undefined;
+      if (n) {
+        await c.query(`update person_name set given = coalesce($2, given), search_key = coalesce($3, search_key),
+                         family = case when $4::boolean then $5 else family end, kunya = case when $6::boolean then $7 else kunya end,
+                         nickname = case when $8::boolean then $9 else nickname end where person_id = $1`,
+          [nodeId, given ?? null, given ? normalizeName(given) : null, family !== undefined, family ?? null, kunya !== undefined, kunya ?? null, nickname !== undefined, nickname ?? null]);
+      }
+      const cs = await changeSet(c, accountId, 'person.facts', { person: nodeId, before: { ...before, names: namesBefore }, after: { life_status: life, birth, death, names: n ? { given, family, kunya, nickname } : undefined } });
       await c.query('update change_set set target_person_id = $2 where id = $1', [cs, nodeId]);
     });
     return this.getFacts(accountId, nodeId);
   }
 
-  async add(accountId: string, nodeId: string, kindIn: unknown, nameIn: unknown, aliveIn: unknown, otherParentIn?: unknown): Promise<{ personId: string; name: string; alive: boolean | null }> {
+  /**
+   * Owner's note 23: the links around the new person are asked, never assumed: a mother added to someone whose father is
+   * recorded is (by default) that father's wife; a wife added to a man with children is asked which of them are hers; a
+   * brother is asked whether he has the same mother. Optional details (nickname, kunya, birth and death years, note 14).
+   */
+  async add(accountId: string, nodeId: string, kindIn: unknown, nameIn: unknown, aliveIn: unknown, otherParentIn?: unknown, optsIn?: unknown): Promise<{ personId: string; name: string; alive: boolean | null; hiddenFromYou: boolean }> {
+    const opts = (optsIn && typeof optsIn === 'object' ? optsIn : {}) as Record<string, unknown>;
     if (!RELATIONS.includes(kindIn as RelationKind)) throw bad('relation_invalid');
     const kind = kindIn as RelationKind;
     const name = cleanName(nameIn as Record<string, unknown>);
@@ -97,6 +131,18 @@ export class RelativesService {
     if ((kind === 'brother' || kind === 'sister') && !father && !mother) throw new ConflictException({ error: 'parent_missing' });
     const otherParent = typeof otherParentIn === 'string' && otherParentIn ? otherParentIn : null;
     if (otherParent && (!['son', 'daughter'].includes(kind) || !kin.marriages(nodeId).some(m => m.spouse === otherParent))) throw bad('other_parent_invalid');
+    // A mother added while the father is known is his wife unless the member says otherwise (and a father, her husband).
+    const linkParents = opts.spouseOfParent !== false;
+    // A wife's children among her husband's children who have no mother recorded.
+    const kids = kind === 'wife' && Array.isArray(opts.children) ? [...new Set(opts.children.filter(isId))] : [];
+    for (const k of kids) if (!kin.children(nodeId).includes(k) || kin.parents(k).some(p => !kin.male(p))) throw bad('child_invalid');
+    // A brother or sister: the same mother (default), another wife of the father, or the mother unknown.
+    const sibMother = opts.siblingMother;
+    if (sibMother !== undefined && sibMother !== 'same' && sibMother !== 'unknown' && !(isId(sibMother) && father && kin.marriages(father).some(m => m.spouse === sibMother))) throw bad('mother_invalid');
+    const birth = parseYear(opts.birth);
+    const death = life === 'deceased' ? parseYear(opts.death) : null;
+    if (birth && death && greg(death) < greg(birth)) throw bad('death_before_birth');
+    const kunya = optPart(opts.kunya) ?? null, nickname = optPart(opts.nickname) ?? null;
     return tx(this.pool, async c => {
       const rec = async (personId: string) => (await c.query<{ id: string }>('select id from person_record where person_id = $1 order by created_at limit 1', [personId])).rows[0]!.id;
       const node = await rec(nodeId);
@@ -106,21 +152,68 @@ export class RelativesService {
       if (!name.family && groupId) name.family = (await c.query<{ name: string }>('select name from kin_group where id = $1', [groupId])).rows[0]!.name;
       const cs = await changeSet(c, accountId, `relative.add_${kind}`, { node: nodeId });
       const p = await createPerson(c, { name, gender, life, createdBy: accountId, groupId });
-      if (kind === 'father' || kind === 'mother') await addRelation(c, 'PARENT_OF', p.recordId, node, 'confirmed', accountId, cs);
+      if (birth || death) await c.query(`update person set birth_calendar = $2, birth_year = $3, birth_precision = $4, death_calendar = $5, death_year = $6, death_precision = $7 where id = $1`,
+        [p.personId, birth?.calendar ?? null, birth?.year ?? null, birth ? 'year' : null, death?.calendar ?? null, death?.year ?? null, death ? 'year' : null]);
+      if (kunya || nickname) await c.query('update person_name set kunya = $2, nickname = $3 where person_id = $1', [p.personId, kunya, nickname]);
+      if (kind === 'father' || kind === 'mother') {
+        await addRelation(c, 'PARENT_OF', p.recordId, node, 'confirmed', accountId, cs);
+        // Owner's note 20: «أم ابني» is my wife; without this link she was hidden from me (D-101) and could not be added again.
+        if (linkParents && kind === 'mother' && father) await addRelation(c, 'SPOUSE_OF', await rec(father), p.recordId, 'confirmed', accountId, cs);
+        if (linkParents && kind === 'father' && mother) await addRelation(c, 'SPOUSE_OF', p.recordId, await rec(mother), 'confirmed', accountId, cs);
+      }
       if (kind === 'son' || kind === 'daughter') {
         await addRelation(c, 'PARENT_OF', node, p.recordId, 'confirmed', accountId, cs);
         // The other parent only as chosen (owner: a father may have two wives, so a wife is never assumed to be the mother).
         if (otherParent) await addRelation(c, 'PARENT_OF', await rec(otherParent), p.recordId, 'confirmed', accountId, cs);
       }
-      if (kind === 'brother' || kind === 'sister') for (const par of [father, mother]) if (par) await addRelation(c, 'PARENT_OF', await rec(par), p.recordId, 'confirmed', accountId, cs);
+      if (kind === 'brother' || kind === 'sister') {
+        const mom = sibMother === 'unknown' ? null : isId(sibMother) ? sibMother : mother;
+        for (const par of [father, mom]) if (par) await addRelation(c, 'PARENT_OF', await rec(par), p.recordId, 'confirmed', accountId, cs);
+      }
       if (kind === 'husband') await addRelation(c, 'SPOUSE_OF', p.recordId, node, 'confirmed', accountId, cs);
-      if (kind === 'wife') await addRelation(c, 'SPOUSE_OF', node, p.recordId, 'confirmed', accountId, cs);
+      if (kind === 'wife') {
+        await addRelation(c, 'SPOUSE_OF', node, p.recordId, 'confirmed', accountId, cs);
+        for (const k of kids) await addRelation(c, 'PARENT_OF', p.recordId, await rec(k), 'confirmed', accountId, cs);
+      }
       if (kind === 'milk_mother') {
         const rel = await addRelation(c, 'NURSED_BY', node, p.recordId, 'unconfirmed', accountId, cs);
         await c.query('insert into nursing (relation_id) values ($1)', [rel]);
       }
       return { personId: p.personId, name: name.given, alive: life === 'alive' ? true : life === 'deceased' ? false : null };
+    }).then(async r => {
+      // D-101 still applies: say so when the new person is not shown to this member, instead of seeming to vanish.
+      const k2 = (await this.kinship.engineFor((await personOfAccount(this.pool, accountId))!.personId))!;
+      const me = (await personOfAccount(this.pool, accountId))!.personId;
+      return { ...r, hiddenFromYou: (await hiddenFrom(this.pool, k2, me, [r.personId])).size > 0 };
     });
+  }
+
+  /** Before adding: the choices the sheet asks about (owner's note 23). Hidden people are counted, never named. */
+  async addOptions(accountId: string, nodeId: string) {
+    const { me, kin } = await this.access(accountId, nodeId);
+    const father = kin.parents(nodeId).find(p => kin.male(p)) ?? null;
+    const mother = kin.parents(nodeId).find(p => !kin.male(p)) ?? null;
+    const motherless = kin.male(nodeId) ? kin.children(nodeId).filter(ch => !kin.parents(ch).some(p => !kin.male(p))) : [];
+    const fatherWives = father ? [...new Set(kin.marriages(father).map(m => m.spouse))].filter(w => w !== mother) : [];
+    const ids = [...motherless, ...fatherWives, ...(father ? [father] : []), ...(mother ? [mother] : [])];
+    const hidden = await hiddenFrom(this.pool, kin, me.personId, ids);
+    const created = await this.createdBy(accountId, ids);
+    const nm = await this.names(ids);
+    const show = (x: string) => !hidden.has(x) || created.has(x);
+    return {
+      father: father && show(father) ? { personId: father, name: nm.get(father) ?? '' } : father ? { personId: father, name: null } : null,
+      mother: mother && show(mother) ? { personId: mother, name: nm.get(mother) ?? '' } : mother ? { personId: mother, name: null } : null,
+      motherlessChildren: motherless.filter(show).map(x => ({ personId: x, name: nm.get(x) ?? '', gender: kin.male(x) ? 'm' : 'f' })),
+      otherWivesOfFather: fatherWives.filter(show).map(x => ({ personId: x, name: nm.get(x) ?? '' })),
+      hidden: ids.filter(x => !show(x)).length,
+    };
+  }
+
+  /** People whose record this member added himself: he typed their names, so showing them back to him reveals nothing. */
+  private async createdBy(accountId: string, ids: string[]) {
+    if (!ids.length) return new Set<string>();
+    const r = await this.pool.query<{ person_id: string }>('select distinct person_id from person_record where person_id = any($1::uuid[]) and created_by = $2', [ids, accountId]);
+    return new Set(r.rows.map(x => x.person_id));
   }
 
   // ---- Owner's report: «أمي زوجة أبي» and a duplicate added by mistake ----
@@ -130,15 +223,17 @@ export class RelativesService {
   }
 
   /** His father's wives, offered as his mother when none is recorded (a man may have several wives, so never assumed). */
-  async motherOptions(accountId: string, nodeId: string) {
+  async motherOptions(accountId: string, nodeId: string): Promise<{ personId: string; name: string }[] & { hidden?: number }> {
     const { me, kin } = await this.access(accountId, nodeId);
     if (kin.parents(nodeId).some(p => !kin.male(p))) return [];
     const father = kin.parents(nodeId).find(p => kin.male(p));
     if (!father) return [];
     const wives = [...new Set(kin.marriages(father).map(m => m.spouse))];
     const hidden = await hiddenFrom(this.pool, kin, me.personId, wives);
+    // Owner's note 22: a wife this member added himself is offered even if D-101 hides her from him.
+    const created = await this.createdBy(accountId, wives);
     const nm = await this.names(wives);
-    return wives.filter(w => !hidden.has(w)).map(w => ({ personId: w, name: nm.get(w) ?? '' }));
+    return wives.filter(w => !hidden.has(w) || created.has(w)).map(w => ({ personId: w, name: nm.get(w) ?? '' }));
   }
 
   /** Her husband's children with no mother recorded, offered before adding a «new» son or daughter (no duplicate). */
@@ -158,7 +253,8 @@ export class RelativesService {
     if (kin.parents(nodeId).some(p => !kin.male(p))) throw new ConflictException({ error: 'mother_exists' });
     const father = kin.parents(nodeId).find(p => kin.male(p));
     if (!father || !kin.marriages(father).some(m => m.spouse === motherId)) throw bad('not_fathers_wife');
-    await this.access(accountId, motherId);
+    const hiddenOk = (await this.createdBy(accountId, [motherId])).has(motherId);
+    if (!hiddenOk) await this.access(accountId, motherId);
     await tx(this.pool, async c => {
       const rec = async (personId: string) => (await c.query<{ id: string }>('select id from person_record where person_id = $1 order by created_at limit 1', [personId])).rows[0]!.id;
       const cs = await changeSet(c, accountId, 'relative.set_mother', { node: nodeId, mother: motherId });

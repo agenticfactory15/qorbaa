@@ -12,6 +12,7 @@ import {
 import { ReportButton } from '../moderation/Moderation';
 import { getShares, ShareCardView, type ShareCard } from '../timeline/Share';
 import { GamesHomeCard } from '../games/Games';
+import { knownMember } from '../frame/AppFrame';
 
 // Home is the family news feed in MVP v3 (MVP-V3-SCOPE «Product UX impact»): الرئيسية · الشجرة · انشر.
 // Every post shown is already filtered by the server (NFR-020). Likes and saves are keyed by post id (FR-030).
@@ -23,6 +24,8 @@ const AUDIENCE_LABEL: Record<Audience, string> = { verified: 'جميع أقار�
 
 function PostCard({ p, onChange, onRemoved, full = false }: { p: Post; onChange: (p: Post) => void; onRemoved: () => void; full?: boolean }) {
   const [confirmDel, setConfirmDel] = useState(false);
+  // D-118 and owner's note 13: «حذف» lives in the post's «⋯» menu, with a confirmation, not on its own line.
+  const [menu, setMenu] = useState(false);
   // The shared message carries the link to the post, so relatives open it in Qurba (owner's review).
   const share = `${shareText(p)}\n${typeof location !== 'undefined' ? location.origin : ''}/post/${p.id}`;
   return (
@@ -32,6 +35,18 @@ function PostCard({ p, onChange, onRemoved, full = false }: { p: Post; onChange:
         {p.author.title && <span className="rel-chip">{p.author.title}</span>}
         {p.kind === 'news' && p.subtype && <span className="kind-chip">{SUBTYPE_LABEL[p.subtype]}</span>}
         {p.kind === 'occasion' && <span className="kind-chip">مناسبة</span>}
+        {(p.mine || p.state === 'published') && (
+          <span className="post-menu">
+            <button type="button" className="icon-btn small" aria-label="خيارات الخبر" aria-haspopup="menu" aria-expanded={menu} onClick={() => { setMenu(!menu); setConfirmDel(false); }}>⋯</button>
+            {menu && (
+              <span className="menu-pop" role="menu">
+                {p.mine && !confirmDel && <button type="button" role="menuitem" className="danger" onClick={() => setConfirmDel(true)}>حذف الخبر</button>}
+                {p.mine && confirmDel && <><span className="hint">يُحذف لدى الجميع.</span><button type="button" role="menuitem" className="danger" onClick={() => removePost(p.id).then(onRemoved, () => undefined)}>نعم، احذفه</button><button type="button" role="menuitem" onClick={() => { setConfirmDel(false); setMenu(false); }}>تراجع</button></>}
+                {!p.mine && p.state === 'published' && <ReportButton type="post" id={p.id} />}
+              </span>
+            )}
+          </span>
+        )}
       </header>
       {p.state === 'pending_subject_consent' && <p className="note">ينتظر الموافقة على نشره، ولا يراه غيرك حتى ذلك.</p>}
       {p.about && <p className="hint">عن {p.about.name}{p.about.title && p.about.title !== 'أنت' ? ` (${p.about.title})` : ''}</p>}
@@ -49,10 +64,6 @@ function PostCard({ p, onChange, onRemoved, full = false }: { p: Post; onChange:
           {p.mine && <a className="act" href={waLink(share)} target="_blank" rel="noopener" aria-label="شارك في واتساب"><Icon name="share" /></a>}
         </div>
       )}
-      {!p.mine && p.state === 'published' && <ReportButton type="post" id={p.id} />}
-      {p.mine && (confirmDel
-        ? <div className="actions"><button type="button" className="btn quiet small danger" onClick={() => removePost(p.id).then(onRemoved, () => undefined)}>نعم، احذف الخبر</button><button type="button" className="btn quiet small" onClick={() => setConfirmDel(false)}>تراجع</button></div>
-        : <button type="button" className="link-btn muted-link" onClick={() => setConfirmDel(true)}>حذف</button>)}
     </article>
   );
 }
@@ -79,22 +90,27 @@ export function Home() {
   const [loaded, setLoaded] = useState(false);
   useEffect(() => { if (posts) setLoaded(true); }, [posts]);
   // Until the first answer the visitor may be signed out: show the welcome screen, as before.
-  if (signedOut || (!loaded && posts === null)) return <App />;
+  // Owner's note 11: a member coming back sees the page wait, not the welcome screen for a moment.
+  if (signedOut || (!loaded && posts === null && !knownMember())) return <App />;
   // While a tab loads, keep the page and show a short wait (owner's review: it used to flash the welcome screen).
   return (
     <div className="home">
       <main className="feed-wrap" aria-busy={posts === null}>
         <h1 className="sr">أخبار العائلة</h1>
-        <div className="tabs" role="tablist" aria-label="أنواع الأخبار">
-          {TABS.map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => { setPosts(null); setTab(k); }}>{l}</button>)}
-        </div>
-        {/* D-115: a waiting challenge, or the first invitation to the games. */}
-        <GamesHomeCard />
-        {scopes.length > 1 && (
-          <div className="chips-row" role="group" aria-label="نطاق الأخبار">
-            {scopes.map(s => <button key={s} type="button" className="chip-btn" aria-pressed={scope === s} onClick={() => { setPosts(null); setScope(s); }}>{SCOPE_LABEL[s] ?? s}</button>)}
+        {/* D-118: one filter area: what (type) and from whom (scope), together; the games line after it. */}
+        <div className="feed-filters">
+          <div className="tabs" role="tablist" aria-label="أنواع الأخبار">
+            {TABS.map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => { setPosts(null); setTab(k); }}>{l}</button>)}
           </div>
-        )}
+          {scopes.length > 1 && (
+            <label className="scope-pick"><span>من:</span>
+              <select value={scope} onChange={e => { setPosts(null); setScope(e.target.value); }} aria-label="نطاق الأخبار">
+                {scopes.map(s => <option key={s} value={s}>{SCOPE_LABEL[s] ?? s}</option>)}
+              </select>
+            </label>
+          )}
+        </div>
+        <GamesHomeCard />
         {posts === null && <p className="muted" role="status">لحظة…</p>}
         {posts?.length === 0 && shares.length === 0 && (
           <div className="empty flow">

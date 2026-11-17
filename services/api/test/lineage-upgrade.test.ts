@@ -28,7 +28,10 @@ describe.skipIf(!testUrl)('lineage deployment upgrade', () => {
    const demo = await seedDemo(pool);
    await pool.query("insert into privacy_setting(person_id,phone_audience,city_audience) values($1,'self','close')", [demo.persons.khalid]);
    const appTables = (await pool.query<{ table_name: string }>("select table_name from information_schema.tables where table_schema='public' and table_type='BASE TABLE' and table_name<>'schema_migration' order by table_name")).rows.map(r => r.table_name);
-   const snapshot = async () => { const rows: Record<string, unknown> = {}; for (const t of appTables) rows[t] = (await pool.query(`select row_to_json(t) as r from "${t}" t order by row_to_json(t)::text`)).rows; return rows; };
+   // The columns as they were before the upgrade: a later migration may add a column (023 adds kin_group.merged_into), never change a value.
+   const cols: Record<string, string> = {};
+   for (const t of appTables) cols[t] = (await pool.query<{ c: string }>(`select string_agg(quote_ident(column_name), ', ' order by ordinal_position) as c from information_schema.columns where table_schema = 'public' and table_name = $1`, [t])).rows[0]!.c;
+   const snapshot = async () => { const rows: Record<string, unknown> = {}; for (const t of appTables) rows[t] = (await pool.query(`select row_to_json(x) as r from (select ${cols[t]} from "${t}") x order by row_to_json(x)::text`)).rows; return rows; };
    const before = await snapshot(); expect((await pool.query('select count(*)::int n from person')).rows[0].n).toBe(7);
    expect(await migrate(pool)).toEqual(migrationFiles.slice(at)); expect(await migrate(pool)).toEqual([]);
    expect(await new HealthController(pool).ready()).toEqual({ status: 'ready', migrations: migrationFiles.length }); expect(await snapshot()).toEqual(before);

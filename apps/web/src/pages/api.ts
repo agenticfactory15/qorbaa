@@ -9,7 +9,7 @@ export interface Card { personId: string; names: string[]; family: string | null
 export interface FamilyPage {
   id: string; kind: string; name: string; generations: number; founder: { personId: string; name: string } | null;
   stats: { total: number; alive: number; deceased: number; men: number; women: number; registered: number; cities: { city: string; n: number }[] };
-  about: { body: string; updatedAt: string; author: string | null; share?: { id: string; audience: string } | null } | null;
+  about: { revisionId?: string; body: string; refs?: Ref[]; narrations?: Narration[]; revisions?: number; updatedAt: string; author: string | null; share?: { id: string; audience: string } | null } | null;
   parent: { id: string; kind: string; name: string } | null; subgroups: { id: string; kind: string; name: string }[]; canSetTribe?: boolean; catalogId?: string | null;
 }
 
@@ -31,4 +31,14 @@ export const getCard = (id: string) => call<Card>(`persons/${id}/lineage-card`);
 export const myGroups = () => call<{ id: string; kind: string; name: string }[]>('groups/mine');
 export const getFamily = (id: string) => call<FamilyPage>(`groups/${id}`);
 export const setTribe = (groupId: string, name: string) => call<{ tribeId: string }>(`groups/${groupId}/tribe`, 'PUT', { name });
-export const editAbout = (id: string, body: string, reason: string, source: string, share: 'verified' | 'close' | null = null) => call<FamilyPage>(`groups/${id}/about`, 'PUT', { body, reason, source, ...(share ? { share } : {}) });
+export const editAbout = (id: string, body: string, reason: string, source: string, share: 'verified' | 'close' | null = null, refs: Ref[] = [], narrations: Narration[] = []) =>
+  call<FamilyPage>(`groups/${id}/about`, 'PUT', { body, reason, source, refs, narrations, ...(share ? { share } : {}) });
+// D-118 §4: references, narrations, history.
+export interface Ref { title: string; author: string | null; page: string | null; url: string | null; sourceId?: string | null }
+export interface Narration { text: string; refs: number[] }
+export interface HistoryRow { id: string; at: string; reason: string; source: string | null; length: number; reverts: string | null; author: string | null; current: boolean }
+export interface RevisionView { id: string; body: string; refs: Ref[]; narrations: Narration[]; previous: { id: string; body: string; refs: Ref[]; narrations: Narration[] } | null }
+export const getHistory = (id: string) => call<HistoryRow[]>(`groups/${id}/history`);
+export const getRevision = (id: string, rev: string) => call<RevisionView>(`groups/${id}/revisions/${rev}`);
+export const revertTo = (id: string, revisionId: string, reason: string) => call<FamilyPage>(`groups/${id}/revert`, 'POST', { revisionId, reason });
+export const getSources = () => call<{ id: string; title: string; author: string }[]>('sources');

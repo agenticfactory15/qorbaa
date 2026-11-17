@@ -8,7 +8,7 @@ case "${1:-start}" in
   start)
     if [ ! -d "$PGDATA" ]; then
       if [ "$(id -u)" = 0 ]; then mkdir -p "$PGDATA" && chown postgres "$PGDATA" && RUN="runuser -u postgres --"; else RUN=""; fi
-      $RUN "$BIN/initdb" -D "$PGDATA" -U spike --auth=trust >/dev/null
+      $RUN "$BIN/initdb" -D "$PGDATA" -U spike --auth=trust -E UTF8 --locale=C >/dev/null
     fi
     if [ "$(id -u)" = 0 ]; then RUN="runuser -u postgres --"; else RUN=""; fi
     $RUN "$BIN/pg_ctl" -D "$PGDATA" -o "-p 54329 -k /tmp -c shared_buffers=512MB -c work_mem=64MB" -l "$PGDATA/log.txt" start >/dev/null
