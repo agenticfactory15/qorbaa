@@ -1,3 +1,4 @@
+import { FamilyStats } from './FamilyStats';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { GroupReferenceContent } from '../catalog/CatalogScreens';
 import { getPersonProfile } from '../privacy/api';
@@ -212,6 +213,8 @@ export function FamilyPageView({ id }: { id?: string }) {
           <p className="hint">تُحسب من الشجرة، ولا تُكتب يدويًا.</p>
         </div>
         {f.founder && <p className="lead">أبعد جدّ معروف: <a href={`/tree/${f.founder.personId}`}>{f.founder.name}</a></p>}
+        {/* D-118 §7: generations, branches and the quality of the tree. */}
+        <FamilyStats groupId={f.id} />
         <ul className="menu-list">
           {/* D-107: the references for this tribe or family, and the other tribes. */}
           {f.catalogId && <li><a href={`/lineage/${f.catalogId}`}>{f.kind === 'tribe' ? 'البطون والأفخاذ والعوائل في المراجع' : 'العائلة في كتب الأنساب'}</a></li>}

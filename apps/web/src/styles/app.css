@@ -535,3 +535,18 @@ button.nav-item { border: 0; font: inherit; font-size: 12px; font-weight: 600; c
 .city-rel { gap: var(--space-2); padding: var(--space-3); }
 .city-name { display: flex; flex-direction: column; color: inherit; text-decoration: none; }
 .city-name small { color: var(--muted); font-size: 13px; }
+
+/* Family statistics by generation and branch, and tree quality (D-118 §7) */
+.fs-table { width: 100%; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
+.fs-table th, .fs-table td { padding: var(--space-2) var(--space-1); border-bottom: 1px solid var(--line); text-align: center; }
+.fs-table th[scope="row"] { text-align: start; font-weight: 600; }
+.fs-table th[scope="row"] small { color: var(--muted); font-weight: 400; }
+.fs-table thead th { color: var(--muted); font-size: 12px; font-weight: 600; }
+.fs-table tr.apart th, .fs-table tr.apart td { color: var(--muted); }
+.fs-branches { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.fs-branches li { display: flex; flex-direction: column; gap: 2px; padding: var(--space-2) 0; border-bottom: 1px solid var(--line); }
+.fs-branches li:last-child { border-bottom: 0; }
+.fs-branches span { color: var(--muted); font-size: 13px; }
+.fs-missing { margin: 0; padding-inline-start: 20px; display: flex; flex-direction: column; gap: var(--space-1); }
+.fs-def summary { cursor: pointer; color: var(--primary); font-weight: 600; min-height: var(--target-min); display: flex; align-items: center; }
+.fs-branches a { color: var(--primary); text-decoration: none; }

@@ -209,3 +209,7 @@ svg .ink-red { fill: var(--game-red); } svg .ink-blue { fill: var(--game-blue); 
 .gm-champs { text-decoration: none; color: inherit; }
 .gm-up { color: var(--primary); font-weight: 700; }
 .gm-mine { background: var(--primary-soft); border-radius: var(--radius-md); padding-inline: var(--space-2); }
+/* D-121: names open the person in the tree or the family. */
+.gm-who { color: var(--primary); font-weight: inherit; text-decoration: underline; text-decoration-color: var(--primary-line); text-underline-offset: 3px; }
+.gm-who.small { font-size: 12px; white-space: nowrap; padding: var(--space-2); }
+.gm-list > li:has(> .gm-who.small) { display: flex; align-items: center; }

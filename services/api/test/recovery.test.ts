@@ -37,7 +37,7 @@ describe.skipIf(!testUrl)('joining for good, re-invitation and account reports (
     expect(await accOf('noura')).toBe(acc); // the same account: her posts and notes stay
     expect((await http().get(`/api/invites/${token}`)).body).toMatchObject({ state: 'open', returning: true }); // still hers until she saves a sign-in
     expect((await http().get('/api/inbox').set('cookie', fresh)).body.items.map((i: { text: string }) => i.text))
-      .toContain('دخلت إلى حسابك على هذا الجهاز بدعوة أرسلها فهد. احفظ دخولك بالبريد أو Google ليبقى حسابك لك وحدك، وتدخل من أي جهاز دون دعوة.');
+      .toContain('دخلت إلى حسابك على هذا الجهاز بدعوة أرسلها أخوك فهد. احفظ دخولك بالبريد أو Google ليبقى حسابك لك وحدك، وتدخل من أي جهاز دون دعوة.');
   });
 
   it('owner’s review: her own link brings her back while she has not saved a sign-in, then closes for good', async () => {
