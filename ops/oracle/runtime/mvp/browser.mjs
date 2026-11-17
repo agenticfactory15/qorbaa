@@ -20,7 +20,8 @@ try{
  }
  await page.goto(origin+'/i/'+invite);
  // The welcome may come with the father's-name field on the same screen (owner's review); «لنبدأ» only when shown.
- const father=page.getByLabel('اكتب اسم والدك للتحقق'),start=page.getByRole('button',{name:'لنبدأ'});
+ // Matches «اكتب اسم والدك للتحقق (الاسم الأول فقط)» too (owner's note 3); takes effect when the runtime is reinstalled.
+ const father=page.getByLabel(/اسم.*والدك للتحقق/),start=page.getByRole('button',{name:'لنبدأ'});
  await father.or(start).first().waitFor();
  if(await start.isVisible())await start.click();
  await father.fill('عبدالله');
