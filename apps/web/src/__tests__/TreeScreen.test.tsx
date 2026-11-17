@@ -86,17 +86,39 @@ describe('larger screens (FR-012)', () => {
       { ...n('fahd', 'فهد', 'm', 'أنت'), parent: 'abd', depth: 2 }, { ...n('noura', 'نورة', 'f', 'أختك'), parent: 'abd', depth: 2 } ] };
     vi.stubGlobal('fetch', vi.fn((url: string) => url.includes('/branch/') ? reply(branch) : reply(me)));
     render(<Root path="/tree" search="" />);
-    expect((await screen.findByRole('tab', { name: 'الشجرة' })).getAttribute('aria-selected')).toBe('true');
+    expect((await screen.findByRole('button', { name: 'رسم' })).getAttribute('aria-pressed')).toBe('true');
     expect(await screen.findByRole('button', { name: 'فهد بن عبدالله، أنت' })).toBeTruthy();
-    fireEvent.click(screen.getByRole('tab', { name: 'القائمة' }));
+    fireEvent.click(screen.getByRole('button', { name: 'قائمة' }));
     expect(await screen.findByRole('heading', { name: 'الجيل الثالث (٢)' })).toBeTruthy();
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: /^نورة بنت عبدالله/ })); });
-    expect(screen.getByRole('tab', { name: 'شخص واحد' }).getAttribute('aria-selected')).toBe('true');
+    expect(screen.getByRole('button', { name: 'شخص واحد' }).getAttribute('aria-pressed')).toBe('true');
     // #68-9: the way back to where he was
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: '→ عُد إلى القائمة حيث كنت' })); });
-    expect(screen.getByRole('tab', { name: 'القائمة' }).getAttribute('aria-selected')).toBe('true');
+    expect(screen.getByRole('button', { name: 'قائمة' }).getAttribute('aria-pressed')).toBe('true');
     expect(await screen.findByRole('heading', { name: 'الجيل الثالث (٢)' })).toBeTruthy();
     // #68-26: the women switch says it only changes this view
     expect(screen.getByRole('switch', { name: 'إظهار النساء' }).getAttribute('aria-describedby')).toBe('women-note');
+  });
+});
+
+describe('D-126: tree tabs', () => {
+  it('«الشجرة · الجدد · عائلتي»: new relatives with a count, and the family tools together', async () => {
+    (globalThis as { __frameFetch?: boolean }).__frameFetch = true;
+    try { localStorage.clear(); } catch { /* */ }
+    const recent = [{ id: 'sal', name: 'سلمان', gender: 'm', title: 'حفيد عمك', nasab: 'سلمان بن خالد بن سعد', joined: true, at: new Date().toISOString() }];
+    vi.stubGlobal('fetch', vi.fn((url: string) => url.includes('/api/tree/recent') ? reply(recent) : url.includes('/api/tree/focus') ? reply({ ...me, person: { ...me.person, familyId: 'fam', tribe: null } })
+      : url.includes('/api/groups/fam') ? reply({ id: 'fam', kind: 'family', name: 'الاصطناعي', generations: 3, founder: { personId: 'ibr', name: 'إبراهيم' }, stats: { total: 12, alive: 9, deceased: 3, men: 7, women: 5, registered: 4, cities: [] }, about: null, parent: null, subgroups: [] })
+      : url.includes('/api/me') ? reply({ password: 'x' }) : reply({ items: [], unread: 0 })));
+    render(<Root path="/tree" search="" />);
+    const tab = await screen.findByRole('tab', { name: 'الجدد، ١ جديد' });
+    await act(async () => { fireEvent.click(tab); });
+    expect(screen.getByText('سلمان بن خالد بن سعد')).toBeTruthy();
+    expect(screen.getByText(/حفيد عمك · انضم اليوم/)).toBeTruthy();
+    await act(async () => { fireEvent.click(screen.getByRole('tab', { name: 'عائلتي' })); });
+    expect(await screen.findByText('١٢ اسمًا في ٣ أجيال')).toBeTruthy();
+    expect(screen.getByRole('link', { name: /اطبع الشجرة/ }).getAttribute('href')).toBe('/tree/print?root=fahd');
+    expect(screen.getByRole('tab', { name: 'الجدد' })).toBeTruthy(); // seen
+    delete (globalThis as { __frameFetch?: boolean }).__frameFetch;
+    history.replaceState(null, '', '/');
   });
 });

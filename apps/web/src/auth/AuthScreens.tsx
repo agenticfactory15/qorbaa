@@ -469,6 +469,7 @@ export function Account({ search = '' }: { search?: string }) {
           <li><a href="/family">صفحة العائلة</a></li>
           <li><a href="/relatives/city">أقاربي في مدينة</a></li>
           <li><a href="/gatherings">لقاءات العائلة</a></li>
+          <li><a href="/messages">رسائلي</a></li>
           <li><a href="/elders">كبار العائلة</a></li>
           <li><a href="/confirmations">تأكيدات بانتظارك</a></li>
           <li><a href="/import">استيراد ملف شجرة (GEDCOM)</a></li>

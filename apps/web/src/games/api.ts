@@ -22,7 +22,7 @@ export interface BranchRef { name: string; personId: string; score: number | nul
 export interface BranchCompare { level: string; mine: BranchRef | null; best: BranchRef | null }
 export interface Branch { personId?: string; name: string; mine?: boolean; players: number; joined: number; score: number | null }
 export interface Families { families: number; mine: { name: string | null; href?: string | null; players: number; score: number | null; rank: number | null } | null; best: { name: string; href?: string | null; score: number } | null }
-export interface PerAbility { ability: Ability | 'all'; name: string; week: { top: AbilityChamp; improved: AbilityChamp }; overall: { top: AbilityChamp }; me: { week: number | null; overall: number | null } }
+export interface PerAbility { ability: Ability | 'all'; name: string; week: { top: AbilityChamp; improved: AbilityChamp }; overall: { top: AbilityChamp }; me: { week: number | null; overall: number | null }; ranking?: { of: number; mine: number | null; top: ((Person & { value: number; me?: boolean }) | { hidden: true; value: number })[] } }
 export type Champ = (Person & { score?: number; rise?: number }) | { hidden: true } | null;
 export interface Champions {
   week: { start: string; end: string }; optIn: boolean | null; family: { rounds: number; players: number };

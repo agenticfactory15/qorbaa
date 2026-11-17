@@ -47,6 +47,8 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .ring { width: 32px; height: 32px; }
 .scroll { flex: 1; overflow-y: auto; overscroll-behavior: contain; }
 .page { padding: var(--space-3) var(--space-3) var(--space-6); display: flex; flex-direction: column; gap: var(--space-3); }
+.page.home { gap: var(--space-6); padding-top: var(--space-4); }
+.page.home .sila .p:nth-child(n+6) { display: none; }
 .nav { display: flex; border-top: 1px solid var(--line); background: var(--surface); flex: none; }
 .nav button { flex: 1; min-height: 58px; border: 0; background: none; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font-size: 11px; color: var(--muted); cursor: pointer; }
 .nav button[aria-current="page"] { color: var(--primary); font-weight: 700; }
@@ -123,6 +125,43 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .post .acts svg { width: 18px; height: 18px; }
 .feed { display: flex; flex-direction: column; gap: var(--space-2); }
 
+/* R3 top tabs: under the app bar, one row, a count of what is new in each tab (owner, 2026-11-17 14:41). */
+.toptabs { display: flex; background: var(--surface); border-bottom: 1px solid var(--line); flex: none; }
+.toptabs button { flex: 1; min-height: 46px; border: 0; background: none; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 6px; font-size: 14px; font-weight: 600; color: var(--muted); border-bottom: 3px solid transparent; padding: 0 6px; }
+.toptabs button[aria-selected="true"] { color: var(--ink); font-weight: 700; border-bottom-color: var(--primary); }
+.toptabs .cnt { min-width: 20px; height: 20px; padding: 0 6px; border-radius: var(--radius-pill); background: var(--primary); color: var(--on-primary); font-size: 11px; font-weight: 700; display: inline-grid; place-items: center; }
+.post.fresh { border-inline-start: 3px solid var(--primary); }
+.sila-row { display: grid; grid-template-columns: auto 1fr auto auto; align-items: center; gap: var(--space-2); padding: 8px var(--space-3); }
+.sila-row .t { display: flex; flex-direction: column; min-width: 0; }
+.sila-row .t b { font-size: 14px; font-weight: 600; }
+.sila-row .t small { font-size: 12px; color: var(--muted); }
+.icon-btn.sm { min-width: 40px; min-height: 40px; background: var(--primary-soft); border-radius: var(--radius-pill); }
+.icon-btn.sm svg { width: 18px; height: 18px; }
+/* Tree and games mock (R3 review) */
+.need > .link { padding-inline-end: var(--space-3); }
+.nasab { margin: 0; font-size: 15px; display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.nasab a { color: var(--primary); font-weight: 600; }
+.tcol { display: flex; flex-direction: column; align-items: center; }
+.trow { display: flex; gap: var(--space-2); justify-content: center; flex-wrap: wrap; }
+.tline { width: 2px; height: 14px; background: var(--primary-line); }
+.tnode { min-width: 96px; border: 1px solid var(--line); background: var(--surface); border-radius: var(--radius-md); padding: 6px 10px; display: flex; flex-direction: column; align-items: center; cursor: pointer; }
+.tnode b { font-size: 14px; } .tnode small { font-size: 11px; color: var(--muted); }
+.tnode.me { border: 2px solid var(--primary); background: var(--primary-soft); }
+/* Games: champions strip and the best أسرة beside mine */
+.champ-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
+.champ-row .ch { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 2px; }
+.champ-row .avatar { width: 40px; height: 40px; background: var(--gold-soft); color: var(--gold-ink); box-shadow: 0 0 0 2px var(--gold); }
+.champ-row b { font-size: 12px; line-height: 1.3; } .champ-row small { font-size: 11px; color: var(--muted); }
+.vs { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); }
+.vs .side { border-radius: var(--radius-md); padding: var(--space-3); display: flex; flex-direction: column; align-items: center; gap: 2px; text-align: center; }
+.vs .best { background: var(--gold-soft); border: 1px solid var(--gold); }
+.vs .mine { background: var(--primary-soft); border: 1px solid var(--primary-line); }
+.vs small { font-size: 11px; color: var(--muted); } .vs b { font-size: 15px; }
+.vs .score { font-family: var(--font-display); font-size: 28px; line-height: 1.1; color: var(--ink); }
+.ranks { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.seg.four { grid-template-columns: repeat(4, 1fr); }
+.ranks li { display: grid; grid-template-columns: 18px 92px 1fr 30px; align-items: center; gap: var(--space-2); font-size: 13px; padding: 4px 6px; border-radius: var(--radius-sm); }
+.ranks li.me { background: var(--primary-soft); font-weight: 700; }
 /* IHSAN */
 .seg { display: grid; grid-template-columns: repeat(3, 1fr); background: var(--sand); border-radius: var(--radius-pill); padding: 3px; }
 .seg button { min-height: 38px; border: 0; border-radius: var(--radius-pill); background: none; font-weight: 600; font-size: 13px; color: var(--muted); cursor: pointer; }
@@ -239,15 +278,28 @@ button, input, select, textarea { font: inherit; color: inherit; }
         </ul>
       </div>
     </details>
-    <details>
-      <summary>أسئلة تحتاج قرارك</summary>
+    <details open>
+      <summary>الإصدار ٢: ما تغيّر بعد ملاحظاتك</summary>
       <div class="body">
+        <ul>
+          <li><b>الرئيسية (الإصدار ٣) مثل تويتر:</b> الشريط السفلي للتنقل بين الصفحات، وشريط علوي داخل الصفحة: «مجلس العائلة» · «يحتاجك» · «صِل رحمك»، وعلى كل تبويب عدد الجديد فيه، ويختفي العدد عند فتحه. كل تبويب يعرض شيئًا واحدًا فقط.</li>
+          <li><b>الشجرة:</b> «الشجرة · الجدد · عائلتي». طريقة العرض (شخص واحد، رسم، قائمة) صارت مفتاحًا صغيرًا داخل تبويب الشجرة، لا تبويبات. «الجدد» عليه عدد من انضم أو أُضيف حديثًا.</li>
+          <li><b>الألعاب:</b> «العب · التحديات · الأبطال · قدراتي». أول «العب» شريط بأبطال الأسبوع ومرتبة أسرتك و«المزيد». في «الأبطال» البطل بجانبك لكل قدرة، والأسرة الأفضل بجانب أسرتك لكل مستوى، ثم الترتيب كاملًا وأسرتك مظللة.</li>
+          <li>الإحسان بالنمط نفسه: «أساعد» · «أحتاج» · «رسائلي» مع أعداد الجديد.</li>
+          <li><b>«مجلس العائلة»</b> بدل «أخبار العائلة»: المكان الذي تُتداول فيه أخبار الأهل وذكرياتهم ولقاءاتهم، كما في مجالسنا.</li>
+          <li>وافقتَ على: المساعدة المالية عبر الصندوق فقط، والقرض الحسن بلا تسجيل مبالغ، و«صِل رحمك».</li>
+        </ul>
+        <h4>أين يكون التراسل؟ (لا بريد عام)</h4>
         <ol>
-          <li><b>التراسل:</b> أقترح أن يكون داخل الطلب فقط (بين صاحب الحاجة ومن عرض المساعدة)، لا بريدًا عامًا بين كل الأعضاء. هل توافق؟</li>
-          <li><b>المساعدة المالية:</b> لا تظهر إلا إذا كان لعائلتك صندوق مفعّل، لأن المال يمر عبر حسابه فقط (D-100). هل توافق؟</li>
-          <li><b>القرض الحسن:</b> يربط الطرفين فقط، ولا تسجّل قُربى مبالغه ولا سداده. هل توافق؟</li>
-          <li><b>«صِل رحمك»</b>: يختار يوميًا خمسة من كبار العائلة والأقربين بالتناوب، دون رصد. هل توافق؟</li>
+          <li><b>داخل طلب الإحسان:</b> صاحب الحاجة ومن عرض المساعدة، وكلٌّ يختار أن يظهر اسمه أو لا.</li>
+          <li><b>القرض الحسن:</b> المقرض والمقترض داخل الطلب نفسه.</li>
+          <li><b>اللقاء:</b> المدعو يراسل المنظّم بسؤال أو اعتذار، والمنظّم يرسل تنبيهًا واحدًا للمدعوين.</li>
+          <li><b>صندوق العائلة:</b> المتبرع أو صاحب طلب المساعدة المالية مع أمين الصندوق، سرّية.</li>
+          <li><b>مراجعة المحتوى:</b> صاحب البلاغ أو الاعتراض مع مشرف العائلة، ليُعرف سبب القرار.</li>
         </ol>
+        <p>وكلها في «رسائلي» (أيقونة الظرف أعلى الصفحة) مقسومة بحسب موضوعها. التواصل العام يبقى في واتساب.</p>
+        <h4>سؤال واحد</h4>
+        <p>هل يناسبك اسم «مجلس العائلة»؟ وبدائل: «من أهلك»، «ديوان العائلة».</p>
       </div>
     </details>
   </aside>
@@ -277,7 +329,7 @@ function toast(t) { document.querySelectorAll('.toast').forEach(x => x.remove())
 
 // ───────── Synthetic family (no real data) ─────────
 const S = {
-  view: 'home', state: 'busy', tab: 'help', filter: 'all', feedFilter: 'all', bader: false, caseId: null, thread: null,
+  view: 'home', homeTab: 'feed', treeTab: 'tree', treeView: 'one', gameTab: 'play', seen: new Set(), state: 'busy', tab: 'help', filter: 'all', feedFilter: 'all', bader: false, caseId: null, thread: null,
   newType: null, liked: new Set(['p2']),
   cases: [
     { id: 'c1', type: 'bill', title: 'فاتورة كهرباء متأخرة', who: 'أحد أقاربك المقرّبين', named: false, biller: 'الكهرباء', amount: 640, got: 240, household: 6, orphans: 2, note: 'فاتورة شهرين بعد وفاة الوالد', ref: '١٢٤', days: 2 },
@@ -286,6 +338,8 @@ const S = {
     { id: 'c4', type: 'need', title: 'توصيل والدته إلى المستشفى أسبوعيًا', who: 'أحد أقاربك', named: false, note: 'كل ثلاثاء صباحًا في الأحساء', ref: '١٣١', days: 3 },
   ],
   threads: [
+    { id: 't3', ctx: 'meet', with: 'منظّم اللقاء: أخوك فهد', title: 'قهوة الخميس عند الجد', as: 'باسمك', msgs: [{ me: true, t: 'هل يناسب أن أحضر مع أبنائي؟' }, { me: false, t: 'أهلًا وسهلًا، كلما كثرنا أحسن.' }] },
+    { id: 't4', ctx: 'fund', with: 'أمين صندوق العائلة', title: 'تبرعك للصدقة الجارية', as: 'باسمك', msgs: [{ me: false, t: 'وصل تحويلك، تقبّل الله. سجّلناه في الصدقة الجارية.' }] },
     { id: 't1', caseId: 'c3', with: 'ابن عمك سلمان', as: 'باسمك', msgs: [{ me: true, t: 'السلام عليكم، عندنا شاغر محاسب في الشركة. أرسل سيرتك؟' }, { me: false, t: 'وعليكم السلام، جزاك الله خيرًا. أرسلتها الآن.' }] },
     { id: 't2', caseId: 'c1', with: 'صاحب الحاجة (لا يظهر اسمه)', as: 'فاعل خير', msgs: [{ me: true, t: 'سددت ٢٤٠ ريالًا من الفاتورة، تأكد من وصولها.' }, { me: false, t: 'وصلت، الله يجزاك خير ويخلف عليك.' }] },
   ],
@@ -326,44 +380,121 @@ function nav(cur) {
   const it = (k, l, i) => `<button data-nav="${k}" ${cur === k ? 'aria-current="page"' : ''}>${ICON[i]}<span>${l}</span></button>`;
   return `<nav class="nav" aria-label="التنقل">${it('home', 'الرئيسية', 'home')}${it('tree', 'الشجرة', 'tree')}<button class="bader" data-bader aria-label="بادر"><span class="b">${ICON.plus}</span><span style="color:var(--primary);font-weight:700">بادر</span></button>${it('games', 'الألعاب', 'games')}${it('ihsan', 'الإحسان', 'heart')}</nav>`;
 }
-function home() {
-  const ns = needsOf(); const shown = ns.slice(0, 4);
-  const posts = POSTS.filter(p => S.feedFilter === 'all' || p.k === S.feedFilter);
-  return `${topbar()}<div class="scroll"><main class="page">
-    <div class="greet"><h2>مساء الخير يا خالد</h2><div class="date">الثلاثاء ٦ جمادى الآخرة<br>١٤٤٨هـ</div></div>
-    <section aria-labelledby="h-need" class="flowx" style="display:flex;flex-direction:column;gap:8px">
-      <div class="sec-head"><h3 class="h2" id="h-need">يحتاجك اليوم ${ns.length ? `<small>${AR(ns.length)}</small>` : ''}</h3></div>
-      ${ns.length ? `<ul class="needs">${shown.map((n, i) => `<li><div class="need" data-k="${n.k}"><span class="t"><span class="kind">${n.kind}</span><b>${n.b}</b><small>${n.s}</small></span><button class="btn ${i === 0 ? 'primary' : 'quiet'} sm" data-need="${i}">${n.act}</button></div></li>`).join('')}
-        ${ns.length > 4 ? `<li class="more-needs"><span>و${AR(ns.length - 4)} غيرها</span><button class="link" data-toast="تظهر كلها في صفحة واحدة.">الكل</button></li>` : ''}</ul>`
-      : `<div class="card allclear"><span class="avatar">${ICON.check}</span><div><b>لا شيء ينتظرك اليوم</b><p class="muted">بادر أنت: اكتب ذكرى، أو صِل قريبًا، أو اقترح لقاءً.</p></div></div>`}
-    </section>
-    <section aria-labelledby="h-sila" style="display:flex;flex-direction:column;gap:8px">
-      <div class="sec-head"><h3 class="h2" id="h-sila">صِل رحمك</h3><button class="link" data-toast="كبار العائلة والأقربون، يتناوبون كل يوم.">الكل</button></div>
-      <div class="sila">${SILA.map(p => `<button class="p ${p.sick ? 'sick' : ''}" data-toast="اتصل · واتساب · صفحته في الشجرة"><span class="avatar ${p.f ? 'f' : ''}">${p.g[0]}</span><b>${p.n} ${p.g}</b><small>${p.sick ? '🤍 ' : p.joy ? '🎉 ' : ''}${p.s}</small></button>`).join('')}</div>
-    </section>
-    <section aria-label="نبض العائلة" class="pulse">
-      <button data-toast="من انضم هذا الأسبوع، بأسمائهم وصلتهم بك."><b>٣</b><small>انضموا هذا الأسبوع</small></button>
-      <button data-go-ihsan><b>${AR(S.cases.length)}</b><small>طلبات مفتوحة</small></button>
-      <button data-toast="لقاء أحفاد الجد إبراهيم، الخميس بعد العصر."><b>الخميس</b><small>لقاء العائلة</small></button>
-    </section>
-    <section aria-labelledby="h-feed" style="display:flex;flex-direction:column;gap:8px">
-      <div class="sec-head"><h3 class="h2" id="h-feed">أخبار العائلة</h3></div>
-      <div class="filters" role="group" aria-label="نوع الأخبار">${[['all', 'الكل'], ['news', 'أخبار'], ['memory', 'ذكرى'], ['help', 'إحسان'], ['meet', 'لقاءات'], ['history', 'تاريخ']].map(([k, l]) => `<button data-ff="${k}" aria-pressed="${S.feedFilter === k}">${l}</button>`).join('')}</div>
-      <div class="feed">${posts.map(post).join('')}</div>
-    </section>
-  </main></div>${nav('home')}`;
+// R3 (owner, 2026-11-17 14:41): like Twitter/X: the bottom bar moves between pages, a tab bar at the top moves
+// inside the page, and each tab shows how many new things wait in it. Opening a tab clears its count.
+function toptabs(items, cur, attr, label) {
+  return `<div class="toptabs" role="tablist" aria-label="${label}">${items.map(([k, l, n]) => `<button role="tab" ${attr}="${k}" aria-selected="${cur === k}"><span>${l}</span>${n && cur !== k ? `<span class="cnt" aria-label="${AR(n)} جديد">${AR(n)}</span>` : ''}</button>`).join('')}</div>`;
 }
-function post(p) {
+const homeCounts = () => ({ feed: S.seen.has('feed') ? 0 : 3, need: S.seen.has('need') ? 0 : needsOf().length, sila: S.seen.has('sila') ? 0 : SILA.filter(p => p.sick || p.joy).length });
+function home() {
+  const c = homeCounts(); const t = S.homeTab;
+  const tabs = toptabs([['feed', 'مجلس العائلة', c.feed], ['need', 'يحتاجك', c.need], ['sila', 'صِل رحمك', c.sila]], t, 'data-htab', 'الرئيسية');
+  let body = '';
+  if (t === 'feed') body = `<div class="feed">${POSTS.map((p, i) => post(p, !S.seen.has('feed') && i < 3)).join('')}</div>`;
+  else if (t === 'need') {
+    const ns = needsOf();
+    body = ns.length ? `<ul class="needs">${ns.map((n, i) => `<li><div class="need" data-k="${n.k}"><span class="t"><span class="kind">${n.kind}</span><b>${n.b}</b><small>${n.s}</small></span><button class="btn ${i === 0 ? 'primary' : 'quiet'} sm" data-need="${i}">${n.act}</button></div></li>`).join('')}</ul>`
+      : `<div class="card allclear"><span class="avatar">${ICON.check}</span><div><b>لا شيء ينتظرك اليوم</b><p class="muted">بادر أنت: اكتب ذكرى، أو صِل قريبًا، أو اقترح لقاءً.</p></div></div>`;
+  } else {
+    body = `<p class="muted">كبار العائلة والأقربون إليك، ومن نُشر أنه مريض أو له مناسبة أولًا. يتغيّرون كل يوم، ولا نرصد اتصالك.</p>
+      <ul class="needs">${SILA.slice(0, 5).map(p => `<li><div class="sila-row"><span class="avatar ${p.f ? 'f' : ''}">${p.g[0]}</span><span class="t"><b>${p.n} ${p.g}</b><small>${p.sick ? '🤍 ' : p.joy ? '🎉 ' : ''}${p.s || 'لم تتواصلا مؤخرًا؟'}</small></span><button class="icon-btn sm" data-toast="يفتح الاتصال برقمه المشارك معك." aria-label="اتصل بـ${p.g}">${ICON.phone}</button><button class="icon-btn sm" data-toast="يفتح واتساب." aria-label="واتساب ${p.g}">${ICON.wa}</button></div></li>`).join('')}</ul>`;
+  }
+  return `${topbar()}${tabs}<div class="scroll"><main class="page">${body}</main></div>${nav('home')}`;
+}
+function post(p, fresh = false) {
   const on = S.liked.has(p.id);
-  return `<article class="post"><div class="head"><span class="avatar ${p.f ? 'f' : ''} ${p.av === '؟' ? 'anon' : ''}">${p.av}</span><span class="who"><b>${p.who}</b><small>${p.when}</small></span><span class="tag">${p.tag}</span></div>
+  return `<article class="post${fresh ? ' fresh' : ''}"><div class="head"><span class="avatar ${p.f ? 'f' : ''} ${p.av === '؟' ? 'anon' : ''}">${p.av}</span><span class="who"><b>${p.who}</b><small>${p.when}</small></span><span class="tag">${p.tag}</span></div>
     <p class="body">${p.body}</p>
     <div class="acts"><button data-like="${p.id}" aria-pressed="${on}" aria-label="أعجبني، ${AR(p.likes + (on ? 1 : 0))}">${on ? ICON.heartF : ICON.heart}${AR(p.likes + (on ? 1 : 0))}</button><button data-toast="التعليقات تفتح تحت الخبر." aria-label="تعليقات، ${AR(p.comments)}">${ICON.chat}${AR(p.comments)}</button><button data-toast="يشارك الخبر برابطه عبر واتساب." aria-label="شارك">${ICON.share}شارك</button></div></article>`;
+}
+
+// R3 review (owner, 2026-11-17 14:46): the same two tab bars on the tree and the games.
+function tree() {
+  const c = { new: S.seen.has('t-new') ? 0 : 4 };
+  const t = S.treeTab;
+  const tabs = toptabs([['tree', 'الشجرة', 0], ['new', 'الجدد', c.new], ['family', 'عائلتي', 0]], t, 'data-ttab', 'الشجرة');
+  let body = '';
+  if (t === 'tree') {
+    const v = S.treeView;
+    const pill = (n, ttl, me = false) => `<button class="tnode ${me ? 'me' : ''}" data-toast="ينتقل إلى ${n} في الشجرة"><b>${n}</b><small>${ttl}</small></button>`;
+    body = `<div class="seg" role="group" aria-label="طريقة العرض">${[['one', 'شخص واحد'], ['draw', 'رسم'], ['list', 'قائمة']].map(([k, l]) => `<button data-tview="${k}" aria-selected="${v === k}">${l}</button>`).join('')}</div>
+      <p class="nasab"><b>خالد</b> بن <a>سعد</a> بن <a>إبراهيم</a> <span class="chip">عائلة الاصطناعي</span></p>
+      <div class="tcol">${pill('إبراهيم', 'جدك لأبيك')}<span class="tline"></span><div class="trow">${pill('عبدالله', 'عمك')}${pill('سعد', 'أبوك')}</div><span class="tline"></span>${pill('خالد', 'أنت', true)}<span class="tline"></span><div class="trow">${pill('سلمان', 'ابنك')}${pill('هند', 'ابنتك')}</div></div>
+      <div class="row"><button class="btn quiet sm grow" data-toast="أضف أبًا أو ابنًا أو أخًا…">أضف قريبًا</button><button class="btn quiet sm grow" data-toast="ابحث بالاسم أو «فلان بن فلان»">ابحث</button><button class="btn quiet sm grow" data-toast="يعود إليك">أنا</button></div>`;
+  } else if (t === 'new') {
+    const xs = [['ماجد بن سلمان', 'حفيد عمك', 'انضم أمس'], ['نورة بنت فهد', 'بنت ابن عمك', 'أُضيفت قبل يومين'], ['تركي بن عبدالله', 'ابن عمك', 'انضم قبل ٣ أيام'], ['ريم بنت خالد', 'ابنتك', 'أُضيفت قبل ٥ أيام']];
+    body = `<p class="muted">من انضم إلى قُربى أو أُضيف إلى الشجرة في آخر أسبوعين، بحسب ما يحق لك رؤيته.</p>
+      <ul class="needs">${xs.map(([n, r, w]) => `<li><div class="sila-row"><span class="avatar">${n[0]}</span><span class="t"><b>${n}</b><small>${r} · ${w}</small></span><button class="btn quiet sm" data-toast="يفتح واتساب برسالة ترحيب">رحّب به</button></div></li>`).join('')}</ul>`;
+  } else {
+    body = `<section class="card"><div class="row"><span class="type-chip fund">عائلة</span><b class="grow">عائلة الاصطناعي</b><span class="chip">قبيلة المثالي</span></div>
+      <dl class="readout"><dt>في الشجرة</dt><dd>٤٨٢ اسمًا في ٩ أجيال</dd><dt>انضم منهم</dt><dd>١٣١</dd><dt>المؤسس</dt><dd>إبراهيم بن محمد</dd></dl></section>
+      <ul class="needs">${[['تاريخ العائلة', 'أحداث وروايات بمصادرها'], ['كبار العائلة', 'من تجاوز السبعين'], ['اطبع الشجرة', 'رسمة أو قائمة، من A4 إلى A0'], ['شارك الشجرة', 'رابط لأقاربك في واتساب']].map(([a, b]) => `<li><button class="need" data-k="confirm" style="width:100%;border:0;background:none;text-align:start;cursor:pointer" data-toast="${a}"><span class="t"><b>${a}</b><small>${b}</small></span><span class="link">←</span></button></li>`).join('')}</ul>`;
+  }
+  return `${topbar()}${tabs}<div class="scroll"><main class="page">${body}</main></div>${nav('tree')}`;
+}
+function games() {
+  const t = S.gameTab;
+  const tabs = toptabs([['play', 'العب', 0], ['ch', 'التحديات', S.seen.has('g-ch') ? 0 : 2], ['champs', 'الأبطال', S.seen.has('g-champs') ? 0 : 1], ['me', 'قدراتي', 0]], t, 'data-gtab', 'الألعاب');
+  let body = '';
+  if (t === 'play') {
+    // Owner (14:53): the champions are what make people play, so a slice of them opens the page.
+    body = `<section class="card champ-strip"><div class="sec-head"><b>أبطال العائلة هذا الأسبوع</b><button class="link" data-gtab="champs">المزيد</button></div>
+        <div class="champ-row">${[['الكاملة', 'ابن عمك فهد', 'ف'], ['الذاكرة', 'عمتك هيلة', 'ه'], ['التركيز', 'أنت', 'خ'], ['الاستدلال', 'ابنك سلمان', 'س']].map(([a, w, i]) => `<span class="ch"><span class="avatar ${w === 'أنت' ? '' : ''}">${i}</span><b>${w}</b><small>${a}</small></span>`).join('')}</div>
+        <p class="muted">أنت الرابع في الدرجة الكاملة، وبطل التركيز. أسرتك «أسرة سعد» الثانية بين الأسر الكبرى.</p></section>
+      <section class="card"><b>تمرين اليوم · نحو ٥ دقائق</b><p class="muted">ثلاث ألعاب، واحدة لكل قدرة: الذاكرة والتركيز والاستدلال.</p>
+        <div class="trow">${['ذاكرة المواقع', 'عين الصقر', 'اكتشف النمط'].map((g, i) => `<span class="tnode ${i === 0 ? 'me' : ''}"><b>${g}</b><small>${i === 0 ? 'التالية' : ''}</small></span>`).join('')}</div>
+        <button class="btn primary block" data-toast="تبدأ «ذاكرة المواقع»">ابدأ التمرين</button></section>
+      <h3 class="h2">كل الألعاب</h3>
+      <ul class="needs">${[['ذاكرة المواقع', 'الذاكرة'], ['تسلسل الأشكال', 'الذاكرة'], ['عين الصقر', 'التركيز'], ['تحدي الألوان', 'التركيز'], ['اكتشف النمط', 'الاستدلال'], ['تدوير الأشكال', 'الاستدلال']].map(([g, a]) => `<li><button class="need" data-k="game" style="width:100%;border:0;background:none;text-align:start;cursor:pointer" data-toast="تفتح ${g}"><span class="t"><span class="kind">${a}</span><b>${g}</b></span><span class="link">العب</span></button></li>`).join('')}</ul>
+      <button class="link" data-toast="سبب الألعاب: صلة الأقارب بالمنافسة، وعقل نشيط.">لماذا هذه الألعاب؟</button>`;
+  } else if (t === 'ch') {
+    body = `<ul class="needs">${[['ابن عمك فهد', 'تحدي الألوان', '١٨٠٠', 'ينتهي بعد ٥ أيام'], ['عمك سعد', 'ذاكرة المواقع', '٢١٠٠', 'ينتهي بعد يومين']].map(([w, g, sc, e]) => `<li><div class="need" data-k="game"><span class="t"><span class="kind">ينتظرك</span><b>${w} تحدّاك في «${g}»</b><small>نتيجته ${sc} · ${e}</small></span><button class="btn primary sm" data-toast="تلعب الجولة نفسها">العب</button></div></li>`).join('')}</ul>
+      <button class="btn quiet block" data-toast="اختر قريبًا من الشجرة">تحدَّ قريبًا</button>
+      <h3 class="h2">تحدياتك السابقة</h3><p class="muted">فزت على أخيك عبدالله في «عين الصقر» · خسرت أمام عمك سعد في «اكتشف النمط».</p>`;
+  } else if (t === 'champs') {
+    // Owner (14:53): show the best أسرة and set mine beside it, level by level.
+    const lv = S.famLevel ?? 'big';
+    const L = { big: { n: 'الكبرى', best: ['أسرة عبدالله', 78, 9], mine: ['أسرة سعد', 66, 7, 2, 4], rest: [['أسرة عبدالله', 78], ['أسرة سعد', 66], ['أسرة محمد', 51], ['أسرة ناصر', 40]] },
+      mid: { n: 'الوسطى', best: ['أسرة خالد', 71, 5], mine: ['أسرة خالد', 71, 5, 1, 3], rest: [['أسرة خالد', 71], ['أسرة فهد', 58], ['أسرة تركي', 33]] },
+      small: { n: 'الصغرى', best: ['أسرة فيصل', 64, 3], mine: ['أسرة سلمان', 52, 2, 2, 5], rest: [['أسرة فيصل', 64], ['أسرة سلمان', 52], ['أسرة بدر', 47], ['أسرة حمد', 30], ['أسرة يوسف', 21]] } }[lv];
+    const same = L.best[0] === L.mine[0];
+    // Owner (15:00): people too: the best beside me, ability by ability, then the ranking with me highlighted.
+    const ab = S.abil ?? 'all';
+    const P = { all: { n: 'الدرجة الكاملة', best: ['ابن عمك فهد', 'ف', 912], me: [744, 4, 23], top: [['ابن عمك فهد', 912], ['عمتك هيلة', 860], ['ابنك سلمان', 801], ['أنت', 744], ['أخوك عبدالله', 702]] },
+      mem: { n: 'الذاكرة', best: ['عمتك هيلة', 'ه', 948], me: [690, 6, 21], top: [['عمتك هيلة', 948], ['ابن عمك فهد', 880], ['جدتك نورة', 812], ['ابنك سلمان', 760], ['أخوك عبدالله', 731], ['أنت', 690]] },
+      foc: { n: 'التركيز', best: ['أنت', 'خ', 931], me: [931, 1, 19], top: [['أنت', 931], ['ابن عمك فهد', 905], ['ابنك سلمان', 870], ['عمك سعد', 811], ['عمتك هيلة', 777]] },
+      rea: { n: 'الاستدلال', best: ['ابنك سلمان', 'س', 889], me: [702, 5, 17], top: [['ابنك سلمان', 889], ['ابن عمك فهد', 850], ['عمتك هيلة', 790], ['أخوك عبدالله', 740], ['أنت', 702]] } }[ab];
+    const meBest = P.best[0] === 'أنت';
+    body = `<section class="card"><b>الأفراد</b>
+        <div class="seg four" role="group" aria-label="القدرة">${[['all', 'الكاملة'], ['mem', 'الذاكرة'], ['foc', 'التركيز'], ['rea', 'الاستدلال']].map(([k, l]) => `<button data-abil="${k}" aria-selected="${ab === k}">${l}</button>`).join('')}</div>
+        <div class="vs">
+          <div class="side best"><small>بطل ${P.n}</small><b>${P.best[0]}</b><span class="score">${AR(P.best[2])}</span></div>
+          <div class="side mine"><small>${meBest ? 'أنت البطل 🎉' : `أنت · المرتبة ${AR(P.me[1])} من ${AR(P.me[2])}`}</small><b>أنت</b><span class="score">${AR(P.me[0])}</span></div>
+        </div>
+        ${meBest ? `<p class="muted">يليك ${P.top[1][0]} بفارق ${AR(P.top[0][1] - P.top[1][1])} نقطة.</p>` : `<p class="muted">يفصلك عن البطل ${AR(P.best[2] - P.me[0])} نقطة. جولة جيدة في «${ab === 'mem' ? 'ذاكرة المواقع' : ab === 'foc' ? 'عين الصقر' : 'اكتشف النمط'}» تقرّبك.</p>`}
+        <ol class="ranks">${P.top.map(([n, sc], k) => `<li class="${n === 'أنت' ? 'me' : ''}"><span>${AR(k + 1)}</span><b>${n}</b><span class="bar-p"><i style="width:${Math.round(sc / 10)}%"></i></span><span class="money">${AR(sc)}</span></li>`).join('')}</ol>
+        <button class="btn primary block" data-toast="تبدأ جولة في هذه القدرة">العب لتتقدّم</button></section>
+      <section class="card"><b>الأسر</b>
+        <div class="seg" role="group" aria-label="مستوى الأسر">${[['big', 'الكبرى'], ['mid', 'الوسطى'], ['small', 'الصغرى']].map(([k, l]) => `<button data-flevel="${k}" aria-selected="${lv === k}">${l}</button>`).join('')}</div>
+        <div class="vs">
+          <div class="side best"><small>الأفضل</small><b>${L.best[0]}</b><span class="score">${AR(L.best[1])}</span><small>${AR(L.best[2])} لاعبين</small></div>
+          <div class="side mine"><small>${same ? 'أسرتك هي الأولى 🎉' : `أسرتك · المرتبة ${AR(L.mine[3])} من ${AR(L.mine[4])}`}</small><b>${L.mine[0]}</b><span class="score">${AR(L.mine[1])}</span><small>${AR(L.mine[2])} لاعبين</small></div>
+        </div>
+        ${same ? '' : `<p class="muted">تفصلكم ${AR(L.best[1] - L.mine[1])} نقطة. لاعبان آخران من أسرتك هذا الأسبوع يقرّبانكم من الأولى.</p>`}
+        <ol class="ranks">${L.rest.map(([n, sc], k) => `<li class="${n === L.mine[0] ? 'me' : ''}"><span>${AR(k + 1)}</span><b>${n}</b><span class="bar-p"><i style="width:${sc}%"></i></span><span class="money">${AR(sc)}</span></li>`).join('')}</ol>
+        <button class="btn quiet block" data-toast="يرسل لأفراد أسرتك دعوة للعب هذا الأسبوع">ادعُ أسرتك للعب</button></section>`;
+  } else {
+    body = `<section class="card"><b>قدراتي</b><dl class="readout"><dt>الذاكرة</dt><dd>أعلى من ٦٢٪ ممن في عمرك</dd><dt>التركيز</dt><dd>أعلى من ٧٤٪</dd><dt>الاستدلال</dt><dd>بعد ٣ جولات</dd></dl></section>
+      <button class="link" data-toast="من يرى نتائجك">خصوصية نتائجي</button>`;
+  }
+  return `${topbar()}${tabs}<div class="scroll"><main class="page">${body}</main></div>${nav('games')}`;
 }
 
 // IHSAN
 const TYPE = { bill: ['bill', 'فاتورة'], cash: ['cash', 'مساعدة مالية'], need: ['need', 'حاجة'] };
 function ihsan() {
-  const tabs = `<div class="seg" role="tablist" aria-label="الإحسان">${[['help', 'أساعد'], ['need', 'أحتاج'], ['msgs', 'رسائلي']].map(([k, l]) => `<button role="tab" aria-selected="${S.tab === k}" data-tab="${k}">${l}</button>`).join('')}</div>`;
+  const seen = k => S.seen.has('i-' + k);
+  const tabs = toptabs([['help', 'أساعد', seen('help') || S.state === 'clear' ? 0 : S.cases.length], ['need', 'أحتاج', seen('need') ? 0 : 1], ['msgs', 'رسائلي', seen('msgs') ? 0 : 1]], S.tab, 'data-tab', 'الإحسان');
   let body = '';
   if (S.tab === 'help') {
     const xs = S.cases.filter(c => S.filter === 'all' || c.type === S.filter);
@@ -385,7 +516,7 @@ function ihsan() {
         <div class="row" style="flex-wrap:wrap"><button class="btn primary sm" data-toast="سُجّل: وصل ١١٠ ريال.">وصل كاملًا</button><button class="btn quiet sm" data-toast="تكتب المبلغ الذي وصل، والباقي يبقى ظاهرًا.">وصل جزء</button><button class="btn quiet sm" data-toast="سُجّل أنه لم يصل، وعاد المبلغ لأقاربك.">لم يصل</button></div></div>
       </section>`;
   } else body = inbox(true);
-  return `${topbar()}<div class="scroll"><main class="page"><h2 style="margin:0;font-size:20px">الإحسان</h2>${tabs}${body}</main></div>${nav('ihsan')}`;
+  return `${topbar()}${tabs}<div class="scroll"><main class="page">${body}</main></div>${nav('ihsan')}`;
 }
 function caseCard(c) {
   const pct = c.amount ? Math.round(100 * c.got / c.amount) : null;
@@ -451,15 +582,21 @@ function newForm() {
       <div class="preview"><small>هكذا يراه أقاربك</small>${caseCard({ ...S.cases[t === 'bill' ? 0 : t === 'cash' ? 1 : 2], got: 0, who: 'أحد أقاربك المقرّبين' })}</div>
       <button class="btn primary block" type="submit">أرسل الطلب</button></form></main></div>`;
 }
+// R2: messages live only where two sides need to talk about one thing (owner agreed 2026-11-17), never a general
+// mailbox between members (WhatsApp stays the chat, D-009). Each conversation is filed under what it is about.
+const CTX = { help: ['need', 'طلبات الإحسان'], meet: ['meet', 'اللقاءات'], fund: ['confirm', 'صندوق العائلة'] };
+const ctxOf = t => t.ctx || 'help';
+const titleOf = t => t.title || S.cases.find(x => x.id === t.caseId).title;
 function inbox(embedded) {
   if (S.thread && !embedded) return threadView();
-  const list = `<p class="muted">رسائل داخل الطلبات فقط، بينك وبين صاحب الحاجة أو من عرض المساعدة.</p>
-    <ul class="needs">${S.threads.map(t => { const c = S.cases.find(x => x.id === t.caseId); return `<li><button class="need" data-k="${c.type === 'need' ? 'meet' : 'need'}" style="width:100%;border:0;background:none;text-align:start;cursor:pointer" data-thread="${t.id}"><span class="t"><span class="kind">${c.title}</span><b>${t.with}</b><small>${esc(t.msgs.at(-1).t)}</small></span><span class="chip">تظهر: ${t.as}</span></button></li>`; }).join('')}</ul>`;
+  const groups = Object.keys(CTX).map(k => [k, S.threads.filter(t => ctxOf(t) === k)]).filter(([, xs]) => xs.length);
+  const list = `<p class="muted">لا بريد عام بين الأعضاء: كل محادثة هنا داخل شيء محدد، طلب أو لقاء أو الصندوق.</p>
+    ${groups.map(([k, xs]) => `<h3 class="h2" style="font-size:14px;margin:4px 0 0">${CTX[k][1]}</h3><ul class="needs">${xs.map(t => `<li><button class="need" data-k="${CTX[k][0]}" style="width:100%;border:0;background:none;text-align:start;cursor:pointer" data-thread="${t.id}"><span class="t"><span class="kind">${titleOf(t)}</span><b>${t.with}</b><small>${esc(t.msgs.at(-1).t)}</small></span><span class="chip">تظهر: ${t.as}</span></button></li>`).join('')}</ul>`).join('')}`;
   return embedded ? list : `<header class="bar"><button class="icon-btn" data-back aria-label="رجوع">${ICON.back}</button><h1>رسائلي</h1></header><div class="scroll"><main class="page">${list}</main></div>`;
 }
 function threadView() {
-  const t = S.threads.find(x => x.id === S.thread); const c = S.cases.find(x => x.id === t.caseId);
-  return `<header class="bar"><button class="icon-btn" data-back aria-label="رجوع">${ICON.back}</button><h1>${t.with}<br><small class="muted" style="font-weight:500">${c.title} · ${c.ref}</small></h1></header>
+  const t = S.threads.find(x => x.id === S.thread); const c = t.caseId ? S.cases.find(x => x.id === t.caseId) : null;
+  return `<header class="bar"><button class="icon-btn" data-back aria-label="رجوع">${ICON.back}</button><h1>${t.with}<br><small class="muted" style="font-weight:500">${titleOf(t)}${c ? ` · ${c.ref}` : ''}</small></h1></header>
     <div class="scroll"><main class="page"><div class="as">تظهر له باسم <b>${t.as}</b>.<button class="link" data-reveal>${t.as === 'فاعل خير' ? 'أظهر اسمي له' : ''}</button></div>
     <div class="thread">${t.msgs.map(m => `<p class="msg ${m.me ? 'me' : 'them'}">${esc(m.t)}</p>`).join('')}</div></main></div>
     <form class="composer" data-send><input id="m" placeholder="اكتب رسالة" aria-label="رسالة"><button class="btn primary sm" type="submit">أرسل</button></form>`;
@@ -479,11 +616,11 @@ function bader() {
 
 function render() {
   const p = $('#phone');
-  let html = S.view === 'home' ? home() : S.view === 'ihsan' ? ihsan() : S.view === 'case' ? caseView() : S.view === 'new' ? newForm() : S.view === 'inbox' ? inbox(false) : S.view === 'thread' ? threadView()
+  let html = S.view === 'home' ? home() : S.view === 'tree' ? tree() : S.view === 'games' ? games() : S.view === 'ihsan' ? ihsan() : S.view === 'case' ? caseView() : S.view === 'new' ? newForm() : S.view === 'inbox' ? inbox(false) : S.view === 'thread' ? threadView()
     : `${topbar()}<div class="scroll"><main class="page"><div class="card"><b>هذه الصفحة خارج هذا النموذج</b><p class="muted">النموذج يعرض الرئيسية والإحسان و«بادر».</p></div></main></div>${nav(S.view)}`;
   if (S.bader) html += bader();
   p.innerHTML = html;
-  $('#jump').innerHTML = [['home', 'الرئيسية'], ['ihsan', 'الإحسان: أساعد'], ['need', 'الإحسان: أحتاج'], ['case', 'سداد فاتورة'], ['cash', 'مساعدة مالية'], ['thread', 'رسالة'], ['bader', 'بادر']].map(([k, l]) => `<button data-jump="${k}">${l}</button>`).join('');
+  $('#jump').innerHTML = [['home', 'الرئيسية'], ['tree', 'الشجرة'], ['games', 'الألعاب'], ['ihsan', 'الإحسان: أساعد'], ['need', 'الإحسان: أحتاج'], ['case', 'سداد فاتورة'], ['cash', 'مساعدة مالية'], ['thread', 'رسالة'], ['bader', 'بادر']].map(([k, l]) => `<button data-jump="${k}">${l}</button>`).join('');
   $('#states').innerHTML = [['busy', 'يوم فيه طلبات'], ['clear', 'لا شيء ينتظرك']].map(([k, l]) => `<button data-state="${k}" aria-pressed="${S.state === k}">${l}</button>`).join('');
 }
 document.addEventListener('click', e => {
@@ -497,7 +634,13 @@ document.addEventListener('click', e => {
   else if (d.need !== undefined) needsOf()[+d.need].go();
   else if (d.ff) S.feedFilter = d.ff;
   else if (d.like) { S.liked.has(d.like) ? S.liked.delete(d.like) : S.liked.add(d.like); }
-  else if (d.tab) S.tab = d.tab;
+  else if (d.tab) { S.tab = d.tab; S.seen.add('i-' + d.tab); }
+  else if (d.ttab) { S.treeTab = d.ttab; S.seen.add('t-' + d.ttab); }
+  else if (d.tview) S.treeView = d.tview;
+  else if (d.flevel) S.famLevel = d.flevel;
+  else if (d.abil) S.abil = d.abil;
+  else if (d.gtab) { S.gameTab = d.gtab; S.seen.add('g-' + d.gtab); }
+  else if (d.htab) { S.seen.add(S.homeTab); S.homeTab = d.htab; }
   else if (d.filter) S.filter = d.filter;
   else if (d.bucket) S.bucket = d.bucket;
   else if (d.case) { S.view = 'case'; S.caseId = d.case; S.amt = null; }
@@ -510,7 +653,7 @@ document.addEventListener('click', e => {
   else if (d.go === 'inbox') { S.view = 'ihsan'; S.tab = 'msgs'; }
   else if (d.jump) {
     S.bader = false; const k = d.jump;
-    if (k === 'home') S.view = 'home'; else if (k === 'ihsan') { S.view = 'ihsan'; S.tab = 'help'; } else if (k === 'need') { S.view = 'ihsan'; S.tab = 'need'; }
+    if (k === 'home' || k === 'tree' || k === 'games') S.view = k; else if (k === 'ihsan') { S.view = 'ihsan'; S.tab = 'help'; } else if (k === 'need') { S.view = 'ihsan'; S.tab = 'need'; }
     else if (k === 'case') { S.view = 'case'; S.caseId = 'c1'; S.amt = null; } else if (k === 'cash') { S.view = 'case'; S.caseId = 'c2'; S.amt = null; }
     else if (k === 'thread') { S.view = 'thread'; S.thread = 't2'; } else if (k === 'bader') { S.view = 'home'; S.bader = true; }
   } else if (d.state) S.state = d.state;

@@ -633,3 +633,112 @@ button.nav-item { border: 0; font: inherit; font-size: 12px; font-weight: 600; c
 .app .screen { max-width: 560px; }
 /* #68-19: secondary text. Measured: muted on paper 5.3:1, on the soft green 4.9:1, dark mode 8.4:1 and 5.7:1 (all
    pass AA); the smallest running text (the «أنت» tag and the relative strip) is raised from 10–11px to 12px. */
+
+/* ───────── Owner, 2026-11-17 14:57: «looks like a web page, not an app». One app density inside the frame, the
+   same as the approved prototype: 15px body, 13px secondary, 22px page titles, cards with 12–16px padding, 44px
+   buttons, no paragraph margins inside cards, and action rows that never wrap (they shrink instead), so a phone
+   with larger system text still looks like an app. Welcome and sign-in screens (outside .app) keep their size. */
+.app { font-size: 15px; line-height: 1.55; }
+.app .screen { padding: var(--space-4) max(16px, env(safe-area-inset-right, 0px)) 110px max(16px, env(safe-area-inset-left, 0px)); gap: var(--space-3); min-height: 0; }
+.app .feed-wrap { padding-top: var(--space-3); gap: var(--space-3); }
+.app .flow { gap: var(--space-3); }
+.app .title { font-size: 22px; line-height: 30px; }
+.app .subtitle { font-size: 17px; line-height: 26px; }
+.app .lead { font-size: 15px; line-height: 24px; }
+.app .hint { font-size: 13px; line-height: 20px; }
+.app .note { font-size: 13px; line-height: 20px; padding: var(--space-2) var(--space-3); }
+.app .card { padding: var(--space-3) var(--space-4); }
+.app .card p, .app .card ul, .app .card ol, .app .card dl, .app .card h2, .app .card h3 { margin-block: 0; }
+.app .card > * + * { margin-top: var(--space-2); }
+.app .card.flow > * + *, .app .card.post > * + * { margin-top: 0; }
+.app .btn { min-height: 44px; font-size: 15px; }
+.app .btn.small { min-height: 36px; font-size: 14px; }
+.app .field { font-size: 14px; gap: var(--space-1); }
+.app .field input, .app .select { height: 46px; font-size: 16px; }
+.app .field textarea, .app textarea { font-size: 16px; }
+.app .choice-item { min-height: 44px; font-size: 15px; }
+.app .post-author { font-size: 15px; }
+.app .post-body { font-size: 15px; line-height: 1.7; }
+.app .share-card .subtitle { font-size: 16px; line-height: 24px; }
+.post-actions { flex-wrap: nowrap; justify-content: space-between; gap: 0; }
+.post-actions > * { flex: 0 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; }
+
+/* D-125: the tab bar inside a page, under the app bar; a count of what is new on each tab. */
+.toptabs { display: flex; background: var(--surface); border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 6; }
+.app .toptabs { top: 53px; }
+.toptabs button { flex: 1 1 0; min-width: 0; min-height: 46px; border: 0; background: none; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 6px; font: inherit; font-size: 14px; font-weight: 600; color: var(--muted); border-bottom: 3px solid transparent; padding: 0 var(--space-1); white-space: nowrap; }
+.toptabs button[aria-selected="true"] { color: var(--ink); font-weight: 700; border-bottom-color: var(--primary); }
+.toptabs .cnt { min-width: 20px; height: 20px; padding: 0 6px; border-radius: var(--radius-pill); background: var(--primary); color: var(--on-primary); font-size: 11px; font-weight: 700; display: inline-grid; place-items: center; }
+.post.fresh { border-inline-start: 3px solid var(--primary); }
+/* «يحتاجك» and «صِل رحمك»: one list card, one action per line. */
+.needs { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-lg); overflow: hidden; }
+.needs > li + li { border-top: 1px solid var(--line); }
+.need { display: grid; grid-template-columns: 4px 1fr auto; align-items: center; gap: var(--space-3); padding: 10px var(--space-3) 10px var(--space-3); padding-inline-start: 0; --kc: var(--primary); }
+.need::before { content: ""; align-self: stretch; border-start-end-radius: var(--radius-sm); border-end-end-radius: var(--radius-sm); background: var(--kc); }
+.need .t { display: flex; flex-direction: column; min-width: 0; }
+.need .t b { font-size: 14px; font-weight: 600; line-height: 1.45; }
+.need .t small { font-size: 12px; color: var(--muted); }
+.need .kind { font-size: 11px; font-weight: 700; color: var(--kc); }
+.need[data-k="need"] { --kc: var(--gold); } .need[data-k="need"] .kind { color: var(--gold-ink); }
+.need[data-k="game"] { --kc: var(--kin); }
+.need[data-k="visit"] { --kc: var(--pending); } .need[data-k="visit"] .kind { color: var(--muted); }
+.need .btn.small { flex: none; width: auto; }
+.all-clear { display: flex; flex-direction: column; gap: var(--space-1); }
+.sila-row { display: grid; grid-template-columns: auto 1fr auto auto; align-items: center; gap: var(--space-2); padding: 8px var(--space-3); }
+.sila-row .avatar { width: 40px; height: 40px; border-radius: var(--radius-pill); background: var(--primary-soft); color: var(--primary); display: inline-grid; place-items: center; font-weight: 700; }
+.sila-row.news .avatar { box-shadow: 0 0 0 2px var(--gold); }
+.sila-row .t { display: flex; flex-direction: column; min-width: 0; text-decoration: none; color: var(--ink); }
+.sila-row .t b { font-size: 14px; font-weight: 600; }
+.sila-row .t small { font-size: 12px; color: var(--muted); }
+.sila-row .btn.small { width: auto; grid-column: span 2; }
+.icon-btn.round { min-width: 40px; min-height: 40px; background: var(--primary-soft); }
+/* A small switch between views of the same thing (D-126: one person · drawing · list). */
+.seg { display: inline-grid; grid-auto-flow: column; grid-auto-columns: 1fr; background: var(--sand); border-radius: var(--radius-pill); padding: 3px; gap: 2px; }
+.seg button { min-height: 34px; border: 0; border-radius: var(--radius-pill); background: none; font: inherit; font-weight: 600; font-size: 13px; color: var(--muted); cursor: pointer; padding: 0 var(--space-3); white-space: nowrap; }
+.seg button[aria-pressed="true"], .seg button[aria-selected="true"] { background: var(--surface); color: var(--primary); box-shadow: 0 0 0 1px var(--line); }
+.readout { display: grid; grid-template-columns: auto 1fr; gap: 4px var(--space-3); background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius-md); padding: var(--space-2) var(--space-3); margin: 0; font-size: 14px; }
+.readout dt { color: var(--muted); font-size: 13px; }
+.readout dd { margin: 0; font-weight: 700; }
+.need > a.t { text-decoration: none; color: var(--ink); }
+.app .tree .toptabs ~ .appbar { top: 99px; }
+.need.plain::before { background: none; }
+/* D-124: «رسائلي» and a conversation. */
+.chip-mini { font-size: 11px; font-weight: 700; border-radius: var(--radius-pill); padding: 1px 8px; background: var(--sand); color: var(--ink); white-space: nowrap; }
+.dot-new { display: inline-block; width: 8px; height: 8px; border-radius: var(--radius-pill); background: var(--primary); margin-inline-start: 6px; vertical-align: middle; }
+.as-note { margin: 0; font-size: 13px; background: var(--gold-soft); border-radius: var(--radius-md); padding: var(--space-2) var(--space-3); }
+.thread { display: flex; flex-direction: column; gap: 6px; }
+.msg { max-width: 82%; margin: 0; padding: 8px 12px; border-radius: var(--radius-lg); font-size: 15px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.msg small { display: block; font-size: 11px; color: var(--muted); }
+.msg.them { background: var(--surface); border: 1px solid var(--line); align-self: flex-start; }
+.msg.me { background: var(--primary-soft); align-self: flex-end; }
+.composer { display: flex; gap: var(--space-2); position: sticky; bottom: calc(72px + env(safe-area-inset-bottom, 0px)); background: var(--paper); padding-block: var(--space-2); }
+.composer input { flex: 1; min-width: 0; min-height: 44px; border: 1px solid var(--line); border-radius: var(--radius-pill); padding: 0 var(--space-4); background: var(--surface); color: var(--ink); font: inherit; font-size: 16px; }
+.composer .btn.small { width: auto; }
+.subtitle.small { font-size: 15px; }
+/* D-124: Ihsan cards, as in the approved prototype: what, how much is left, who, and one line of state. */
+.case-card { display: flex; flex-direction: column; gap: 6px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-lg); padding: var(--space-3); color: var(--ink); text-decoration: none; }
+.case-card .top { display: flex; align-items: center; gap: var(--space-2); }
+.case-card .top b { flex: 1; min-width: 0; font-size: 15px; }
+.case-card .money { font-variant-numeric: tabular-nums; font-weight: 700; white-space: nowrap; }
+.case-card .meta, .case-card .state { font-size: 12px; color: var(--muted); }
+.case-card .note-line { margin: 0; font-size: 14px; }
+.case-card .row-btns { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.case-card .row-btns .btn.small, .case-card > .btn.small { width: auto; flex: 0 0 auto; }
+.case-card .link-btn { align-self: flex-start; }
+.bar-p { display: block; height: 6px; border-radius: var(--radius-pill); background: var(--sand); overflow: hidden; }
+.bar-p i { display: block; height: 100%; background: var(--gold); }
+.type-chip { font-size: 11px; font-weight: 700; border-radius: var(--radius-pill); padding: 1px 8px; white-space: nowrap; }
+.type-chip.bill { background: var(--gold-soft); color: var(--gold-ink); }
+.type-chip.cash { background: var(--primary-soft); color: var(--primary); }
+.type-chip.need { background: var(--sand); color: var(--ink); }
+.type-chip.fund { background: var(--primary); color: var(--on-primary); }
+.types { display: grid; grid-template-columns: repeat(auto-fit, minmax(9.5em, 1fr)); gap: var(--space-2); }
+.types > * { text-align: start; border: 1px solid var(--line); background: var(--surface); border-radius: var(--radius-lg); padding: var(--space-3); cursor: pointer; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; font: inherit; color: var(--ink); text-decoration: none; }
+.types > *[aria-pressed="true"] { border-color: var(--primary); background: var(--primary-soft); }
+.types > .off { cursor: default; opacity: 0.7; }
+.types b { font-size: 14px; } .types small { font-size: 12px; color: var(--muted); }
+.acct-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
+.acct-row span { display: flex; flex-direction: column; min-width: 0; font-size: 14px; }
+.acct-row small { font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
+.acct-row .btn.small { width: auto; flex: none; }
+.top-line { display: flex; align-items: center; gap: var(--space-2); }

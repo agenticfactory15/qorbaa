@@ -220,3 +220,26 @@ svg .ink-red { fill: var(--game-red); } svg .ink-blue { fill: var(--game-blue); 
 .gm-pair.col { flex-direction: column; align-items: flex-start; gap: 2px; }
 /* #68-31: how to start, first on the page */
 .gm-start { display: grid; grid-template-columns: 2fr 1fr; gap: var(--space-2); }
+/* D-126/D-127: the champions strip at the top of «العب», and the best beside me in «الأبطال». */
+.gm-strip h2 { font-size: 15px; margin: 0; }
+.gm-champrow { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-1); }
+.gm-champrow .ch { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 2px; min-width: 0; }
+.gm-champrow .av { width: 40px; height: 40px; border-radius: var(--radius-pill); background: var(--gold-soft); color: var(--gold-ink); box-shadow: 0 0 0 2px var(--gold); display: grid; place-items: center; font-weight: 700; }
+.gm-champrow b { font-size: 12px; line-height: 1.3; overflow-wrap: anywhere; }
+.gm-champrow small { font-size: 11px; color: var(--muted); }
+.gm-vs { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); }
+.gm-vs .side { border-radius: var(--radius-md); padding: var(--space-3) var(--space-2); display: flex; flex-direction: column; align-items: center; gap: 2px; text-align: center; min-width: 0; }
+.gm-vs .best { background: var(--gold-soft); border: 1px solid var(--gold); }
+.gm-vs .mine { background: var(--primary-soft); border: 1px solid var(--primary-line); }
+.gm-vs small { font-size: 11px; color: var(--muted); }
+.gm-vs b { font-size: 15px; overflow-wrap: anywhere; }
+.gm-vs .score { font-family: var(--font-display); font-size: 28px; line-height: 1.1; color: var(--ink); }
+.gm-ranks { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.gm-ranks li { display: grid; grid-template-columns: 18px minmax(0, 7.5em) 1fr 2.4em; align-items: center; gap: var(--space-2); font-size: 13px; padding: 4px 6px; border-radius: var(--radius-sm); }
+.gm-ranks li b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gm-ranks li.me { background: var(--primary-soft); }
+.gm-ranks li.me b { font-weight: 700; }
+.gm-ranks .bar { height: 6px; border-radius: var(--radius-pill); background: var(--sand); overflow: hidden; }
+.gm-ranks .bar i { display: block; height: 100%; background: var(--gold); }
+.gm-ranks .v { text-align: end; font-variant-numeric: tabular-nums; font-weight: 700; }
+button.gm-link { background: none; border: 0; font: inherit; cursor: pointer; padding: 0; }

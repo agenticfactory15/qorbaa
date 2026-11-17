@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Root } from '../Root';
 import { RUN, makeApi, rng, type Ctl } from '../games/engines';
@@ -37,17 +37,21 @@ describe('games', () => {
   it('hub: a waiting challenge, today\'s workout without streaks, and a hidden champion stays hidden', async () => {
     vi.stubGlobal('fetch', vi.fn((url: string) => url.endsWith('/api/games') ? reply(summary) : url.endsWith('/api/games/champions') ? reply(champions) : reply({ error: 'not_found' }, 404)));
     render(<Root path="/games" search="" />);
-    // D-121: the challenger is named by his kinship and opens in the tree.
-    const who = await screen.findAllByRole('link', { name: 'عمك سعد' });
-    expect(who[0]!.getAttribute('href')).toBe('/tree/p2');
-    expect(who[0]!.closest('b')!.textContent).toBe('عمك سعد تحدّاك في «تحدي الألوان» · نتيجته ١٨٠٠');
-    expect(screen.getByRole('link', { name: 'العب التحدي' }).getAttribute('href')).toBe('/games/challenge/c1');
+    // D-126: «العب · التحديات · الأبطال · قدراتي»; a count on the challenges waiting for me.
+    const chTab = await screen.findByRole('tab', { name: 'التحديات، ١ جديد' });
     expect(screen.getAllByText(/بلا عدّاد أيام/).length).toBeGreaterThan(0);
     expect(screen.getByText(/تقرّبك من أقاربك/)).toBeTruthy(); // note 10: the purpose
     expect(screen.getByRole('link', { name: 'تابع التمرين' }).getAttribute('href')).toBe('/games/eagle');
     expect(screen.getByText('أفضل نتيجة: ٢٤٠٠')).toBeTruthy();
     expect(await screen.findByText(/لا بطل بعد هذا الأسبوع/)).toBeTruthy();
     expect(screen.queryByText(/يوم متتالي|سلسلة/)).toBeNull();
+    await act(async () => { fireEvent.click(chTab); });
+    // D-121: the challenger is named by his kinship and opens in the tree.
+    const who = screen.getAllByRole('link', { name: 'عمك سعد' });
+    expect(who[0]!.getAttribute('href')).toBe('/tree/p2');
+    expect(who[0]!.closest('b')!.textContent).toBe('عمك سعد تحدّاك في «تحدي الألوان»');
+    expect(screen.getByRole('link', { name: 'العب' }).getAttribute('href')).toBe('/games/challenge/c1');
+    history.replaceState(null, '', '/');
   });
 
   it('privacy: a man is not offered «المحارم والنساء»; a change is saved', async () => {
@@ -95,5 +99,36 @@ describe('games', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'تدرّب أولًا (لا تُحسب)' }));
     expect(await screen.findByText(/تدريب/)).toBeTruthy();
     expect(fetch.mock.calls.every(c => !(c as unknown[])[1] || ((c as unknown[])[1] as RequestInit).method !== 'POST')).toBe(true);
+  });
+});
+
+describe('D-126/D-127: champions first, the best beside me', () => {
+  it('«العب» opens with the champions strip; «الأبطال» sets the best beside me and the best أسرة beside mine', async () => {
+    const pa = (ability: string, name: string, top: object | null, me: number | null, ranking: object) => ({ ability, name, week: { top, improved: null }, overall: { top }, me: { week: me, overall: me }, ranking });
+    const fahd = { personId: 'f', name: 'فهد', title: 'ابن عمك', value: 912 };
+    const champs = { ...champions, week: { start: 'w1', end: '' }, optIn: true,
+      perAbility: [
+        pa('all', 'الدرجة الكاملة', fahd, 744, { of: 23, mine: 4, top: [fahd, { personId: 'h', name: 'هيلة', title: 'عمتك', value: 860 }, { hidden: true, value: 801 }, { personId: 'me', name: 'خالد', title: 'أنت', value: 744, me: true }] }),
+        pa('memory', 'الذاكرة', { ...fahd, value: 948 }, 690, { of: 21, mine: 6, top: [{ ...fahd, value: 948 }] }),
+        pa('attention', 'التركيز', null, null, { of: 0, mine: null, top: [] }),
+        pa('reasoning', 'الاستدلال', null, null, { of: 0, mine: null, top: [] }),
+      ],
+      branches: { family: 'الاصطناعي', formula: '', list: [], levels: [{ key: 'g2', name: 'الأسر الكبرى', about: '', generation: 2, list: [
+        { personId: 'a', name: 'أسرة عبدالله', players: 9, joined: 12, score: 78 }, { personId: 's', name: 'أسرة سعد', mine: true, players: 7, joined: 10, score: 66 }] }] } };
+    vi.stubGlobal('fetch', vi.fn((url: string) => url.endsWith('/api/games') ? reply(summary) : url.endsWith('/api/games/champions') ? reply(champs) : reply({ error: 'not_found' }, 404)));
+    render(<Root path="/games" search="" />);
+    expect(await screen.findByText('أنت في المرتبة ٤ من ٢٣ في الدرجة الكاملة. أسرة سعد في المرتبة ٢ من ٢ في الأسر الكبرى.')).toBeTruthy();
+    expect(screen.getAllByText('ابن عمك فهد')).toHaveLength(2); // champion of the full score and of memory
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'المزيد' })); });
+    expect(screen.getByRole('tab', { name: 'الأبطال' }).getAttribute('aria-selected')).toBe('true');
+    expect(screen.getByText('أنت · المرتبة ٤ من ٢٣')).toBeTruthy();
+    expect(screen.getByText('يفصلك عن البطل ١٦٨ نقطة.')).toBeTruthy();
+    expect(screen.getByText('🔒 قريب أخفى اسمه')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'الذاكرة' }));
+    expect(screen.getByText('أنت · المرتبة ٦ من ٢١')).toBeTruthy();
+    expect(screen.getAllByText('أنت').length).toBeGreaterThan(1); // my row added after the first five
+    expect(screen.getByText('أسرتك · المرتبة ٢ من ٢')).toBeTruthy();
+    expect(screen.getByText(/تفصلكم ١٢ نقطة/)).toBeTruthy();
+    history.replaceState(null, '', '/');
   });
 });

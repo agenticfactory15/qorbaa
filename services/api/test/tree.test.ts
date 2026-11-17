@@ -12,6 +12,16 @@ describe.skipIf(!testUrl)('tree focus view (FR-012)', () => {
   const P = () => ctx.demo.persons;
   const http = () => ctx.http();
 
+  it('D-126 «الجدد»: relatives joined or added in the last two weeks, newest first, nasab and relation only', async () => {
+    const c = await verified(ctx, 'fahd');
+    await ctx.pool.query(`update person set created_at = now() - interval '60 days'`);
+    await ctx.pool.query(`update account set created_at = now() - interval '60 days' where id <> (select account_id from person where id = $1)`, [P().fahd]);
+    await ctx.pool.query(`update person set created_at = now() - interval '2 days' where id = $1`, [P().salman]);
+    const list = (await http().get('/api/tree/recent').set('cookie', c)).body;
+    expect(list.map((x: { name: string; title: string; nasab: string; joined: boolean }) => [x.name, x.title, x.nasab, x.joined])).toEqual([['سلمان', 'حفيد عمك', 'سلمان بن خالد بن سعد', false]]);
+    expect(JSON.stringify(list)).not.toMatch(/phone|city/);
+  });
+
   it('needs a session', async () => {
     expect((await http().get('/api/tree/focus/me')).status).toBe(401);
   });

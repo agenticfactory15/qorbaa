@@ -272,3 +272,12 @@ Indices (game, ability, overall), champions, branches and age bands are computed
 | `timeline_reaction` | (share id, account id) | One «أعجبني» per member per card; only members who may see the card |
 | `timeline_comment` | Share id, author account, body, time | Visible with the card; the author deletes his own |
 
+## 10. Conversations and general needs (migration 031, D-124)
+
+| Table | Holds | Rule |
+|---|---|---|
+| `need_request` | A general need: kind (job, qard hasan, lift, other), a line, optional note, audience (close or verified), `show_name`, state (open, met, closed) | No amount and no repayment is ever recorded (D-124). At most five open per member |
+| `message_thread` | One conversation about one subject: `context` (direct bill, need, gathering) and its id, the owner side and the other side, and whether each side shows his name | Started only by the side that does not own the subject, and only if he may see it; one per helper per subject |
+| `thread_message` | Body (1–1000 characters), sender, time | Read only by the two sides; one inbox notice a day per conversation, without names |
+| `thread_read` | When each side last read the conversation | For «رسائلي» counts |
+

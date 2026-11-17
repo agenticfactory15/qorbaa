@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { toArabicDigits } from '@qurba/calendar';
 import { ApiError } from '../auth/api';
 import { ShareChoice, ShareStatus, type ShareAudience } from '../timeline/Share';
+import { openThread } from '../messages/api';
 
 // Family gatherings, first version (#30, D-118 §2): an idea and a poll before any date, aimed at confirmed relatives
 // (common grandfather, city as you may see it, men or women, adults unless you include minors); then a date and place,
@@ -233,6 +234,8 @@ export function GatheringView({ id }: { id: string }) {
         {g.state === 'done' && <p className="gt-done">تم اللقاء{g.attended ? `، واجتمع ${people(g.attended)}` : ''}. الحمد لله.</p>}
       </section>
       {g.mine ? <Organizer g={g} onChange={setG} /> : <Participant g={g} onChange={setG} />}
+      {/* D-124: an invitee may write to the organiser about this gathering (no mailbox between members). */}
+      {!g.mine && <button type="button" className="btn quiet small" onClick={() => void openThread('gathering', id).then(t => location.assign(`/messages/${t.id}`), () => undefined)}>راسل المنظّم</button>}
     </main>
   );
 }

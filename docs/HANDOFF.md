@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Updated | 2026-11-17 (evening): owner's notes of 2026-11-17 and #68 on `work/notes-1117` (§2c below). Before that: next release (D-118 to D-121) merged (PRs #54–#66) and **deployed**: commit `c51ee3c`, migrations 28 (deploy request `b0d16683fe84db159de0939c`, run 44002112164 failed first: see §2a) |
+| Updated | 2026-11-17 (night): tabs, Ihsan, conversations and app density (§2d). Before that: owner's notes and #68 (§2c), deployed. Before that: next release (D-118 to D-121) merged (PRs #54–#66) and **deployed**: commit `c51ee3c`, migrations 28 (deploy request `b0d16683fe84db159de0939c`, run 44002112164 failed first: see §2a) |
 | Owner | The product owner (Arabic speaker). **Reply to him in Arabic** unless he writes in English. He is not a programmer: explain choices in plain words, ask one question at a time, never ask for passwords. |
 | Division of work | D-090: the owner does the server, infrastructure and secrets; Claude does the application, tests and `docs/operations/DEPLOYMENT-REQUIREMENTS.md`. No server changes without coordination; no merge or public release before the owner's final approval. |
 | Rules | `AGENTS.md` (binding), `CLAUDE.md`. Decisions: `docs/product/DECISIONS.md` (highest authority). Scope: `docs/product/MVP-V3-SCOPE.md` + `SPEC.md` §11. |
@@ -54,6 +54,14 @@ All MVP v3 features in `MVP-V3-SCOPE.md` now have a working first version (§1).
    - Tribe-wide feed scope and the tribe tree page (FR-021) beyond the sub-family list.
    - Distant kinship titles stay «قريبك من الدرجة n» (FR-017 deferred).
 4. Before real data: legal review of the unregistered-persons policy (D-050), backup and restore drill (`docs/operations/`), penetration test.
+
+## 2d. Tabs like Twitter/X, app density, Ihsan and conversations (2026-11-17 evening, branch `design/home-r2`)
+
+- Decisions D-124 to D-127 (owner's answers on the prototype `prototype/home-ihsan-r1/`, artifact «رئيسية قُربى والإحسان» version 6).
+- **Two tab bars** (D-125): the bottom bar between pages, a top bar inside a page with a count of what is new (`apps/web/src/frame/TopTabs.tsx`; «new» is remembered on the device only). Home «مجلس العائلة · يحتاجك · صِل رحمك» (`home/needs.ts`, `home/SilaFive.tsx`); «احفظ دخولك» is now the first line of «يحتاجك» instead of a banner. Tree «الشجرة · الجدد · عائلتي» (API `GET /api/tree/recent`). Games «العب · التحديات · الأبطال · قدراتي» with the champions strip first and the best beside me (`ranking` in `perAbility`). Ihsan «أساعد · أحتاج · رسائلي».
+- **Conversations** (D-124, migration 031, `services/api/src/messages`): only inside a bill, a general need or a gathering; each side named only by choice; `/messages`, `/messages/:id`; inbox kind `message`. Not yet: conversations with the fund's treasurer (the fund's own confidential messages remain) and with the family moderator about a report.
+- **General needs**: job, qard hasan, lift, other; no money recorded.
+- **App density** (owner, 14:57): one density inside the frame (15px text, 22px titles, compact cards, action rows that never wrap), checked at 390 and 300 px.
 
 ## 2c. Owner's notes of 2026-11-17 and UX review #68 (branch `work/notes-1117`)
 

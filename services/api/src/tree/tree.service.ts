@@ -142,6 +142,33 @@ export class TreeService {
   }
 
   /** Search by name, or «فلان بن فلان» to narrow by the father; closest relatives first; only the viewer's verified relatives. */
+  /**
+   * D-126 «الجدد»: relatives who joined Qurba or were added to the tree in the last two weeks, newest first. Verified
+   * relatives only, D-101 applied, lineage only (name, relation, nasab to the grandfather).
+   */
+  async recent(accountId: string): Promise<{ id: string; name: string; gender: 'm' | 'f'; title: string | null; nasab: string; joined: boolean; at: string }[]> {
+    const { me, kin } = await this.viewer(accountId);
+    const r = await this.pool.query<{ id: string; at: Date; joined: boolean }>(
+      `select p.id, greatest(p.created_at, coalesce(a.created_at, p.created_at)) as at,
+              (a.created_at is not null and a.created_at > now() - interval '14 days') as joined
+         from person p left join account a on a.id = p.account_id
+        where p.component_id = (select component_id from person where id = $1) and p.id <> $1
+          and (p.created_at > now() - interval '14 days' or a.created_at > now() - interval '14 days')
+        order by at desc limit 200`, [me]);
+    let ids = r.rows.map(x => x.id).filter(x => kin.has(x) && kin.connected(me, x));
+    const hidden = await hiddenFrom(this.pool, kin, me, ids);
+    ids = ids.filter(x => !hidden.has(x)).slice(0, 50);
+    const father = (x: string) => kin.parents(x).find(p => kin.male(p)) ?? null;
+    const chain = (x: string) => { const out = [x]; for (let c = father(x); c && out.length < 3; c = father(c)) out.push(c); return out; };
+    const rows = await this.rows(ids.flatMap(chain));
+    const meta = new Map(r.rows.map(x => [x.id, x]));
+    return ids.map(x => {
+      const r0 = rows.get(x)!, ch = chain(x);
+      const nasab = ch.map((c, i) => (i ? `${rows.get(ch[i - 1]!)!.gender === 'f' ? 'بنت' : 'بن'} ` : '') + rows.get(c)!.given).join(' ');
+      return { id: x, name: r0.given, gender: r0.gender, title: kin.title(me, x), nasab, joined: meta.get(x)!.joined, at: meta.get(x)!.at.toISOString() };
+    });
+  }
+
   async search(accountId: string, qIn: unknown): Promise<SearchHit[]> {
     const { me, kin } = await this.viewer(accountId);
     const q = typeof qIn === 'string' ? qIn.slice(0, 80) : '';

@@ -17,6 +17,7 @@ import { NotificationsPage } from './notifications/Notifications';
 import { AppFrame, type NavKey } from './frame/AppFrame';
 import { CityRelatives } from './pages/CityRelatives';
 import { SilaPage } from './pages/Sila';
+import { MessagesPage, ThreadPage } from './messages/Messages';
 import { GatheringView, GatheringsPage, NewGathering } from './gatherings/Gatherings';
 import { AbilitiesPage, ChallengePage, ChallengePick, ChampionsPage, GameIntro, GamePlay, GamesHub, GamesPrivacy, GuestPage } from './games/Games';
 
@@ -80,6 +81,9 @@ export function Root({ path = window.location.pathname, search = window.location
   if (/^\/gatherings\/?$/.test(path)) return frame(null, <GatheringsPage />);
   if (/^\/gatherings\/new\/?$/.test(path)) return frame(null, <NewGathering search={search} />);
   const gat = idOf('gatherings'); if (gat) return frame(null, <GatheringView id={gat} />);
+  // D-124: conversations about one subject.
+  if (/^\/messages\/?$/.test(path)) return frame(null, <MessagesPage />);
+  const thr = idOf('messages'); if (thr) return frame(null, <ThreadPage id={thr} />);
   if (/^\/games\/?$/.test(path)) return frame('games', <GamesHub />);
   if (/^\/games\/abilities\/?$/.test(path)) return frame('games', <AbilitiesPage />);
   if (/^\/games\/champions\/?$/.test(path)) return frame('games', <ChampionsPage />);
