@@ -1,35 +1,45 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { Pool } from 'pg';
 import { PG } from '../db/db';
+import type { Kinship } from '@qurba/kinship';
+import { KinshipService } from '../kinship/kinship.service';
+import { titled } from '../kinship/address';
 
 // The in-app inbox, the primary notification channel (D-055, FR-035). Items carry only a reference; the text is written
 // here when the member opens the inbox, and the screen behind each link re-checks permission.
 
 const GAME_NAMES: Record<string, string> = { matrix: 'ذاكرة المواقع', seq: 'تسلسل الأشكال', eagle: 'عين الصقر', color: 'تحدي الألوان', pattern: 'اكتشف النمط', rotate: 'تدوير الأشكال' };
 
+interface Viewer { personId: string | null; kin: Kinship | null }
 export interface InboxEntry { id: string; kind: string; text: string; href: string; createdAt: string; read: boolean }
 
 @Injectable()
 export class InboxService {
-  constructor(@Inject(PG) private readonly pool: Pool) {}
+  constructor(@Inject(PG) private readonly pool: Pool, @Inject(KinshipService) private readonly kinship: KinshipService) {}
 
-  private async name(personId: string | null): Promise<string> {
+  /** D-121: a relative is named by his kinship to the reader, «والدك سعد», «ابن عمك فهد». */
+  private async name(v: Viewer, personId: string | null): Promise<string> {
     if (!personId) return '';
-    return (await this.pool.query<{ given: string }>('select given from person_name where person_id = $1', [personId])).rows[0]?.given ?? '';
+    const given = (await this.pool.query<{ given: string }>('select given from person_name where person_id = $1', [personId])).rows[0]?.given ?? '';
+    return titled(v.kin, v.personId, personId, given);
+  }
+  private async nameOfAccount(v: Viewer, accountId: string | undefined, fallback: string): Promise<string> {
+    const p = (await this.pool.query<{ id: string }>('select id from person where account_id = $1', [accountId])).rows[0];
+    return p ? this.name(v, p.id) : fallback;
   }
 
-  private async render(kind: string, ref: string | null): Promise<{ text: string; href: string } | null> {
+  private async render(v: Viewer, kind: string, ref: string | null): Promise<{ text: string; href: string } | null> {
     const [type, id] = (ref ?? ':').split(':');
     switch (kind) {
-      case 'invitee_joined': return { text: `انضم ${await this.name(id!)} بدعوتك. شكرًا لك على الصلة.`, href: `/tree` };
-      case 'invite_not_him': return { text: `وصل رابط دعوة ${await this.name(id!)} إلى غير صاحبه، فأُغلق. تأكد من الرقم وأرسل رابطًا جديدًا.`, href: '/invite' };
-      case 'recovered_by_relative': return { text: `استعاد ${await this.name(id!)} دخوله إلى قُربى برابطك.`, href: '/tree' };
+      case 'invitee_joined': return { text: `انضم ${await this.name(v, id!)} بدعوتك. شكرًا لك على الصلة.`, href: `/tree` };
+      case 'invite_not_him': return { text: `وصل رابط دعوة ${await this.name(v, id!)} إلى غير صاحبه، فأُغلق. تأكد من الرقم وأرسل رابطًا جديدًا.`, href: '/invite' };
+      case 'recovered_by_relative': return { text: `استعاد ${await this.name(v, id!)} دخوله إلى قُربى برابطك.`, href: '/tree' };
       case 'account_reopened': {
-        const who = (await this.pool.query<{ given: string }>('select pn.given from person p join person_name pn on pn.person_id = p.id where p.account_id = $1', [id])).rows[0]?.given ?? 'إدارة قُربى';
+        const who = await this.nameOfAccount(v, id, 'إدارة قُربى');
         return { text: `دخلت إلى حسابك على هذا الجهاز بدعوة أرسلها ${who}. احفظ دخولك بالبريد أو Google ليبقى حسابك لك وحدك، وتدخل من أي جهاز دون دعوة.`, href: '/account' };
       }
       case 'account_recovered': {
-        const who = (await this.pool.query<{ given: string }>('select pn.given from person p join person_name pn on pn.person_id = p.id where p.account_id = $1', [id])).rows[0]?.given ?? 'أحد أقاربك';
+        const who = await this.nameOfAccount(v, id, 'أحد أقاربك');
         return { text: `فُتح حسابك برابط استعادة أرسله ${who}. إن لم تكن أنت فأنهِ الأجهزة الغريبة من حسابك وأبلغنا.`, href: '/account' };
       }
       case 'confirm_change': return { text: 'طلب ربط في الشجرة ينتظر تأكيدك.', href: '/confirmations' };
@@ -38,7 +48,7 @@ export class InboxService {
       case 'post_consent': {
         const p = (await this.pool.query<{ author_person_id: string; state: string }>('select author_person_id, state from post where id = $1', [id])).rows[0];
         if (!p || p.state !== 'pending_subject_consent') return null;
-        return { text: `يريد ${await this.name(p.author_person_id)} نشر خبر، وينتظر موافقتك.`, href: '/consents' };
+        return { text: `يريد ${await this.name(v, p.author_person_id)} نشر خبر، وينتظر موافقتك.`, href: '/consents' };
       }
       case 'post_declined': return { text: 'لم يُوافَق على نشر خبرك، فلم يُنشر.', href: '/feed' };
       case 'comment': return type === 'post' ? { text: 'علّق أحد أقاربك على خبرك.', href: `/post/${id}` } : null;
@@ -52,10 +62,14 @@ export class InboxService {
         if (!c) return null;
         const g = GAME_NAMES[c.game] ?? 'لعبة';
         return kind === 'game_challenge'
-          ? { text: `تحدّاك ${await this.name(c.from_person_id)} في «${g}». العب الجولة نفسها متى شئت.`, href: `/games/challenge/${id}` }
-          : { text: `لعب ${await this.name(c.to_person_id)} تحدّيك في «${g}». شاهد النتيجة.`, href: `/games/challenge/${id}` };
+          ? { text: `تحدّاك ${await this.name(v, c.from_person_id)} في «${g}». العب الجولة نفسها متى شئت.`, href: `/games/challenge/${id}` }
+          : { text: `لعب ${await this.name(v, c.to_person_id)} تحدّيك في «${g}». شاهد النتيجة.`, href: `/games/challenge/${id}` };
       }
-      case 'game_congrats': return { text: `هنّأك ${await this.name(id!)} على نتيجتك في ألعاب قُربى.`, href: '/games' };
+      case 'game_congrats': return { text: `هنّأك ${await this.name(v, id!)} على نتيجتك في ألعاب قُربى.`, href: '/games' };
+      // #31 direct help (owner's note 25): a pledge, a payment to answer, or the requester's answer.
+      case 'direct_help': return { text: 'تحديث على فاتورة في «مساعدة مباشرة»: افتحها لترى ما يلزم.', href: '/ihsan#direct-h' };
+      // #30: an idea to answer, a date and place set or changed, or a cancellation; the organiser is never named here.
+      case 'gathering': return { text: 'لقاء عائلي يخصك: فكرة تنتظر رأيك، أو موعد حُدد أو تغيّر.', href: `/gatherings/${id}` };
       case 'feedback_answered': return { text: 'وصل رد على ملاحظتك أو طلبك.', href: '/feedback' };
       default: return null;
     }
@@ -65,8 +79,10 @@ export class InboxService {
     const r = await this.pool.query<{ id: string; kind: string; object_ref: string | null; created_at: Date; read_at: Date | null }>(
       'select id, kind, object_ref, created_at, read_at from inbox_item where account_id = $1 order by created_at desc limit 100', [accountId]);
     const items: InboxEntry[] = [];
+    const me = (await this.pool.query<{ id: string }>('select id from person where account_id = $1', [accountId])).rows[0]?.id ?? null;
+    const v: Viewer = { personId: me, kin: me ? await this.kinship.engineFor(me) : null };
     for (const x of r.rows) {
-      const t = await this.render(x.kind, x.object_ref);
+      const t = await this.render(v, x.kind, x.object_ref);
       if (t) items.push({ id: x.id, kind: x.kind, ...t, createdAt: x.created_at.toISOString(), read: !!x.read_at });
     }
     return { items, unread: items.filter(i => !i.read).length };

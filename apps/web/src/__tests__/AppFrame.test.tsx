@@ -25,8 +25,9 @@ describe('app frame', () => {
     // D-118: «بادر» opens only the actions that exist, each with its page.
     fireEvent.click(screen.getByRole('button', { name: 'بادر' }));
     const sheet = screen.getByRole('dialog', { name: 'بادر' });
-    expect([...sheet.querySelectorAll('a b')].map(b => b.textContent)).toEqual(['انشر خبرًا أو مناسبة', 'اكتب ذكرى عن قريب رحمه الله', 'ادعُ قريبًا', 'اطلب مساعدة']);
+    expect([...sheet.querySelectorAll('a b')].map(b => b.textContent)).toEqual(['انشر خبرًا أو مناسبة', 'اكتب ذكرى عن قريب رحمه الله', 'اقترح لقاءً', 'ادعُ قريبًا', 'اطلب مساعدة']);
     expect(screen.getByRole('link', { name: /انشر خبرًا/ }).getAttribute('href')).toBe('/publish');
+    expect(screen.getByRole('link', { name: /اقترح لقاءً/ }).getAttribute('href')).toBe('/gatherings/new'); // #30
     expect(screen.getByRole('link', { name: 'حسابي' }).getAttribute('href')).toBe('/account'); // D-115: moved to the top bar
   });
 

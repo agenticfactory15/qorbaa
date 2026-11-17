@@ -4,6 +4,7 @@ import { PG } from '../db/db';
 import { KinshipService } from '../kinship/kinship.service';
 import { personOfAccount } from '../persons/persons';
 import { hiddenFrom } from '../policy/presence';
+const toArabicDigits = (n: number) => String(n).replace(/\d/g, d => '٠١٢٣٤٥٦٧٨٩'[Number(d)]!);
 
 // Sharing in the timeline with the author's consent (#32). Off by default: the author chooses at save time. A card has
 // one source (a memory on a وفاء page, or a family or tribe «نبذة») and reads its text from it, so an edit shows at once,
@@ -11,7 +12,7 @@ import { hiddenFrom } from '../policy/presence';
 // share's audience and the people who may see the source. Nothing from إحسان is ever a source.
 
 export type ShareAudience = 'verified' | 'close';
-export type SourceKind = 'memory' | 'group_about';
+export type SourceKind = 'memory' | 'group_about' | 'family_event' | 'gathering';
 export interface ShareCard {
   id: string; sourceKind: SourceKind; href: string; title: string; body: string;
   author: { name: string; title: string | null }; audience: ShareAudience; createdAt: string; mine: boolean;
@@ -78,16 +79,21 @@ export class TimelineService {
       author_person: string; author_name: string;
       m_body: string | null; m_state: string | null; m_person: string | null; m_name: string | null; m_gender: 'm' | 'f' | null;
       g_body: string | null; g_hidden: boolean | null; g_kind: string | null; g_name: string | null;
+      e_title: string | null; e_body: string | null; e_group: string | null; e_removed: boolean | null; e_year: number | null; e_cal: string | null; e_approx: boolean | null; e_gname: string | null; ga_title: string | null; ga_state: string | null; ga_kind: string | null; ga_attended: number | null;
     }>(
       `select s.id, s.source_kind, s.source_id, s.author_account_id, s.audience, s.shared_at, ap.id as author_person, apn.given as author_name,
               m.body as m_body, m.state as m_state, m.person_id as m_person, mpn.given as m_name, mp.gender as m_gender,
-              rv.body as g_body, rv.hidden_by is not null as g_hidden, g.kind as g_kind, g.name as g_name
+              rv.body as g_body, rv.hidden_by is not null as g_hidden, g.kind as g_kind, g.name as g_name,
+              fe.title as e_title, fe.body as e_body, fe.group_id as e_group, fe.removed_at is not null as e_removed, fe.year as e_year, fe.calendar as e_cal, fe.approx as e_approx, eg.name as e_gname,
+              ga.title as ga_title, ga.state as ga_state, ga.kind as ga_kind, ga.attended as ga_attended
          from timeline_share s
          join person ap on ap.account_id = s.author_account_id join person_name apn on apn.person_id = ap.id
          left join memory_entry m on s.source_kind = 'memory' and m.id = s.source_id
          left join person mp on mp.id = m.person_id left join person_name mpn on mpn.person_id = m.person_id
          left join kin_group g on s.source_kind = 'group_about' and g.id = s.source_id
          left join knowledge_page k on k.group_id = g.id left join revision rv on rv.id = k.current_revision_id
+         left join family_event fe on s.source_kind = 'family_event' and fe.id = s.source_id left join kin_group eg on eg.id = fe.group_id
+         left join gathering ga on s.source_kind = 'gathering' and ga.id = s.source_id
         where s.withdrawn_at is null and s.component_id = $1 and s.shared_at < $2
           and not exists (select 1 from block b where (b.blocker_account_id = $3 and b.blocked_account_id = s.author_account_id) or (b.blocked_account_id = $3 and b.blocker_account_id = s.author_account_id))
         order by s.shared_at desc limit 200`, [comp, cursor, accountId]);
@@ -103,6 +109,15 @@ export class TimelineService {
       if (x.source_kind === 'memory') {
         if (!x.m_person || x.m_state !== 'published' || !kin.connected(p.personId, x.m_person) || hidden.has(x.m_person)) continue;
         title = `ذكرى عن ${x.m_name}، ${x.m_gender === 'f' ? 'رحمها' : 'رحمه'} الله`; body = x.m_body!; href = `/wafa/${x.m_person}`;
+      } else if (x.source_kind === 'gathering') {
+        // #30: a gathering that took place, shared by its organiser: the title and how many came; no place, no names.
+        if (!x.ga_title || x.ga_state !== 'done') continue;
+        title = `أُقيم لقاء: ${x.ga_title}`; body = x.ga_attended ? `اجتمع ${toArabicDigits(x.ga_attended)} من الأقارب.` : 'اجتمع الأقارب، والحمد لله.'; href = '/gatherings';
+      } else if (x.source_kind === 'family_event') {
+        // D-118 §5: an event of the family's history, shared by its author; gone if removed.
+        if (!x.e_title || x.e_removed || !(await this.groupVisible(x.e_group!, comp))) continue;
+        title = `من تاريخ عائلة ${x.e_gname}: ${x.e_title}`;
+        body = `${x.e_approx ? 'نحو ' : ''}سنة ${x.e_year} ${x.e_cal === 'greg' ? 'م' : 'هـ'}${x.e_body ? ` · ${x.e_body}` : ''}`; href = `/family/${x.e_group}#event-${x.source_id}`;
       } else {
         if (!x.g_body || x.g_hidden || !(await this.groupVisible(x.source_id, comp))) continue;
         title = `نبذة ${x.g_kind === 'tribe' ? '' : x.g_kind === 'fakhdh' ? 'فخذ ' : 'عائلة '}${x.g_name}`; body = x.g_body; href = `/family/${x.source_id}`;

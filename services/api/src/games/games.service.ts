@@ -3,6 +3,7 @@ import type { Pool } from 'pg';
 import type { Kinship } from '@qurba/kinship';
 import { PG, tx } from '../db/db';
 import { KinshipService } from '../kinship/kinship.service';
+import { calledBy, titled } from '../kinship/address';
 import { PolicyService, allowed, type Audience, type Subject } from '../policy/policy.service';
 import { hiddenFrom } from '../policy/presence';
 import { personOfAccount } from '../persons/persons';
@@ -292,10 +293,14 @@ export class GamesService {
       .filter((x): x is typeof x & { score: number } => x.score !== null).sort((a, b) => b.score - a.score);
     const at = groupId ? scored.findIndex(x => x.id === groupId) : -1;
     const mineRow = groupId ? byGroup.get(groupId) : undefined;
+    // D-121: a family's name opens it: one's own family page, or another family's entry in the references (D-107) when
+    // a member linked it; another tree is never opened.
+    const href = async (id: string) => (id === groupId ? `/family/${id}`
+      : ((x: string | undefined) => (x ? `/lineage/${x}` : null))((await this.pool.query<{ entity_id: string }>('select entity_id from lineage_catalog_link where group_id = $1 limit 1', [id])).rows[0]?.entity_id));
     return {
       families: scored.length,
-      mine: groupId ? { name: mineRow?.name ?? null, players: mineRow?.xs.length ?? 0, score: at >= 0 ? scored[at]!.score : null, rank: at >= 0 ? at + 1 : null } : null,
-      best: scored[0] ? { name: scored[0].name, score: scored[0].score } : null,
+      mine: groupId ? { name: mineRow?.name ?? null, href: `/family/${groupId}`, players: mineRow?.xs.length ?? 0, score: at >= 0 ? scored[at]!.score : null, rank: at >= 0 ? at + 1 : null } : null,
+      best: scored[0] ? { name: scored[0].name, href: await href(scored[0].id), score: scored[0].score } : null,
     };
   }
 
@@ -343,7 +348,7 @@ export class GamesService {
     const heads = [...new Set([...joined.keys(), ...weekly.keys()])];
     const names = await this.names(heads);
     const myBranch = branchOf(me.personId);
-    const list = heads.map(h => ({ name: `أسرة ${names.get(h) ?? ''}`, mine: h === myBranch, players: weekly.get(h)?.length ?? 0, joined: joined.get(h) ?? 0, score: branchScore(weekly.get(h) ?? [], joined.get(h) ?? 0) }))
+    const list = heads.map(h => ({ personId: h, name: `أسرة ${names.get(h) ?? ''}`, mine: h === myBranch, players: weekly.get(h)?.length ?? 0, joined: joined.get(h) ?? 0, score: branchScore(weekly.get(h) ?? [], joined.get(h) ?? 0) }))
       .filter(b => b.joined > 0 || b.players > 0)
       .sort((a, b) => (b.score ?? -1) - (a.score ?? -1) || b.players - a.players);
     return { family: fam.name, list, formula: 'نتيجة الأسرة = ٠٫٧ × متوسط مؤشر أفضل خمسة لاعبين فيها هذا الأسبوع + ٠٫٣ × نسبة من لعب من أفرادها المنضمين × ١٠٠٠. تظهر الأسرة حين يلعب منها ثلاثة على الأقل.' };
@@ -454,7 +459,8 @@ export class GamesService {
     });
     const myName = (await this.names([me.personId])).get(me.personId) ?? '';
     const link = token ? `${appOrigin()}/g/${token}` : `${appOrigin()}/games/challenge/${id}`;
-    const text = `${allowedTo.name}، لعبتُ «${GAME_NAME[round.game]}» في قُربى وأحرزت ${round.score.toLocaleString('ar-SA')}. هل تغلبني؟ العب الجولة نفسها من هنا: ${link} — ${myName}`;
+    // D-121: «ابن عمي فهد، … — ابن عمك خالد»: each named by the kinship between them.
+    const text = `${calledBy(me.kin, me.personId, to, allowedTo.name)}، لعبتُ «${GAME_NAME[round.game]}» في قُربى وأحرزت ${round.score.toLocaleString('ar-SA')}. هل تغلبني؟ العب الجولة نفسها من هنا: ${link} — ${titled(me.kin, to, me.personId, myName)}`;
     return { id, joined: allowedTo.joined, link, text };
   }
 
@@ -498,7 +504,8 @@ export class GamesService {
   async guestView(token: string) {
     const x = await this.guestRow(token);
     const n = await this.names([x.from_person_id, x.to_person_id]);
-    const base = { game: x.game, ability: ABILITY_OF[x.game], abilityName: ABILITY_NAME[ABILITY_OF[x.game]], seed: x.seed, fromName: n.get(x.from_person_id) ?? '', toName: n.get(x.to_person_id) ?? '', fromScore: x.from_score, guestScore: x.guest_score, expired: x.expires_at < new Date(), joined: x.joined };
+    const kin = await this.kinship.engineFor(x.to_person_id);
+    const base = { fromTitled: titled(kin, x.to_person_id, x.from_person_id, n.get(x.from_person_id) ?? ''), game: x.game, ability: ABILITY_OF[x.game], abilityName: ABILITY_NAME[ABILITY_OF[x.game]], seed: x.seed, fromName: n.get(x.from_person_id) ?? '', toName: n.get(x.to_person_id) ?? '', fromScore: x.from_score, guestScore: x.guest_score, expired: x.expires_at < new Date(), joined: x.joined };
     if (x.guest_score === null) return base;
     // Owner's note 4: where his score stands among all Qurba players of this game, and his family among the families
     // this week. Counts and ranks only: no other person's name or score reaches a guest.
