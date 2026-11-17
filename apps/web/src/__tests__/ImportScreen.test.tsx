@@ -46,7 +46,7 @@ describe('GEDCOM import journey', () => {
     fireEvent.click(await screen.findByRole('radio', { name: /^فهد بن عبدالله بن سعد الاصطناعي/ }));
     expect(await screen.findByText(/موجودون في الشجرة: يُربطون بها ولا يُكرَّرون/)).toBeTruthy();
     const sent = fetch.mock.calls.find(c => String(c[0]).endsWith('/plan'))! as unknown[];
-    expect(JSON.parse(String((sent[1] as RequestInit).body))).toEqual({ anchorXref: '@I1@', anchorPersonId: 'fahd', same: [] });
+    expect(JSON.parse(String((sent[1] as RequestInit).body))).toEqual({ anchorXref: '@I1@', anchorPersonId: 'fahd', same: [], skip: [] });
     expect(screen.getByText('عبدالعزيز بن صالح')).toBeTruthy();
     expect(screen.getByText(/استيرادك السابق ما زال ينتظر تأكيد ربطه/)).toBeTruthy();
     expect(screen.queryAllByRole('radio', { name: 'هو نفسه' })).toHaveLength(0); // the walk settled them
@@ -85,10 +85,12 @@ describe('GEDCOM import journey', () => {
     expect(screen.getByText('نورة بنت عبدالله بن سعد بن ناصر الاصطناعي')).toBeTruthy(); // the file side, full lineage
     expect(screen.getByText('نورة بنت عبدالله بن سعد بن ناصر')).toBeTruthy(); // the tree side
     expect(screen.getByRole('status').textContent).toContain('يُربط معه أبوه وأجداده وأمه');
+    // Owner, 2026-11-17: three choices for each one asked.
+    expect(screen.getByRole('radio', { name: 'لا تضفه' })).toBeTruthy();
     fireEvent.click(screen.getByRole('radio', { name: 'هو نفسه' }));
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'استورد' })); });
     const commit = fetch.mock.calls.find(c => String(c[0]).endsWith('/commit'))! as unknown[];
-    expect(JSON.parse(String((commit[1] as RequestInit).body))).toEqual({ anchorXref: '@I1@', anchorPersonId: 'fahd', same: [{ xref: '@I6@', personId: 'noura' }] });
+    expect(JSON.parse(String((commit[1] as RequestInit).body))).toEqual({ anchorXref: '@I1@', anchorPersonId: 'fahd', same: [{ xref: '@I6@', personId: 'noura' }], skip: [] });
     expect(await screen.findByRole('heading', { name: 'تم الاستيراد' })).toBeTruthy();
     expect(screen.getByText(/ربطًا بانتظار تأكيد/).textContent).toContain('٢');
     expect(screen.getByRole('button', { name: 'تراجع عن هذا الاستيراد' })).toBeTruthy();

@@ -47,3 +47,15 @@ describe('#68-27: a short tour', () => {
     expect(TOUR_STEPS.map(s => s.title)).toEqual(['الرئيسية', 'الشجرة', 'بادر', 'الألعاب', 'الإحسان', 'في الأعلى']);
   });
 });
+
+describe('#72: bars publish their heights', () => {
+  it('useBarHeight sets the CSS variable and removes it when the bar goes', async () => {
+    const { useBarHeight } = await import('../frame/useBarHeight');
+    const { useRef } = await import('react');
+    function Bar() { const r = useRef<HTMLDivElement>(null); useBarHeight(r, '--test-h'); return <div ref={r}>x</div>; }
+    const v = render(<Bar />);
+    expect(document.documentElement.style.getPropertyValue('--test-h')).toMatch(/^\d+px$/);
+    v.unmount();
+    expect(document.documentElement.style.getPropertyValue('--test-h')).toBe('');
+  });
+});

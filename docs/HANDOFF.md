@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Updated | 2026-11-17 (night): tabs, Ihsan, conversations and app density (§2d). Before that: owner's notes and #68 (§2c), deployed. Before that: next release (D-118 to D-121) merged (PRs #54–#66) and **deployed**: commit `c51ee3c`, migrations 28 (deploy request `b0d16683fe84db159de0939c`, run 44002112164 failed first: see §2a) |
+| Updated | 2026-11-17 (late night): games round 2 (#71), layout pass (#72), removing a person and automatic import matches (§2e). Before that: tabs, Ihsan, conversations and app density (§2d). Before that: owner's notes and #68 (§2c), deployed. Before that: next release (D-118 to D-121) merged (PRs #54–#66) and **deployed**: commit `c51ee3c`, migrations 28 (deploy request `b0d16683fe84db159de0939c`, run 44002112164 failed first: see §2a) |
 | Owner | The product owner (Arabic speaker). **Reply to him in Arabic** unless he writes in English. He is not a programmer: explain choices in plain words, ask one question at a time, never ask for passwords. |
 | Division of work | D-090: the owner does the server, infrastructure and secrets; Claude does the application, tests and `docs/operations/DEPLOYMENT-REQUIREMENTS.md`. No server changes without coordination; no merge or public release before the owner's final approval. |
 | Rules | `AGENTS.md` (binding), `CLAUDE.md`. Decisions: `docs/product/DECISIONS.md` (highest authority). Scope: `docs/product/MVP-V3-SCOPE.md` + `SPEC.md` §11. |
@@ -54,6 +54,16 @@ All MVP v3 features in `MVP-V3-SCOPE.md` now have a working first version (§1).
    - Tribe-wide feed scope and the tribe tree page (FR-021) beyond the sub-family list.
    - Distant kinship titles stay «قريبك من الدرجة n» (FR-017 deferred).
 4. Before real data: legal review of the unregistered-persons policy (D-050), backup and restore drill (`docs/operations/`), penetration test.
+
+## 2e. Games round 2 (#71), layout pass (#72), removal and import matches (2026-11-17 late night, branch `work/notes-1117b`)
+
+- Decisions D-128 (games round 2) and D-129 (removal, import matches, layout). Migrations 032–034 (`DATA-MODEL.md` §11).
+- **Removing a person** (`POST /api/persons/:id/remove`, change kind `remove_person`): only unregistered people without children; applied at once if I added all his records, otherwise confirmed like any sensitive change. Button «احذفه من الشجرة» on the tree card; confirmations card in `/confirmations`.
+- **Import**: four or more agreeing names with one match on each side link without asking; every other match offers «هو نفسه · شخص جديد · لا تضفه».
+- **«My wife is missing for one of my sons»**: the likely cause is a second copy of the father. The mother sheet now shows the father recorded for that child and warns when he looks like a copy of me (`GET /api/persons/:id/father-check`). **Waiting on the owner**: whether his case is this one or changing a mother already recorded; if the latter, add «غيّر الأم».
+- **#72**: bars measured (`frame/useBarHeight.ts`) instead of fixed offsets; one type scale and 44px targets in `app.css`; Bader portal inside the app layer; tabs scroll or wrap; `docs/ux/COMPONENTS.md`. Checked at 360, 390, 430 and 200 px.
+- **#71**: `docs/ux/GAMES-R2.md`. Round modes, one pausable clock, fair challenge start, sound, results with separate measures, progress, mastery, achievements, baseline, workout by weakest ability.
+- Not done: checks on a real Android phone and iPhone, keyboard and screen reader on a device; conversations with the treasurer and the moderator (still from §2d).
 
 ## 2d. Tabs like Twitter/X, app density, Ihsan and conversations (2026-11-17 evening, branch `design/home-r2`)
 

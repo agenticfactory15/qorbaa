@@ -13,7 +13,7 @@ import { hashToken, looksLikeToken, newToken } from '../invites/tokens';
 import { RateLimiter, type Limit } from '../identity/rate-limit';
 import {
   ABILITIES, ABILITY_NAME, ABILITY_OF, BAND_MIN_PLAYERS, BAND_NAME, GAMES, GAME_NAME, POPULATION_MIN, abilityIndex, band, branchScore, gameIndex,
-  gregorianOf, populationIndex, priorIndex, validRound, weekAbilityIndex, weekStart, type Ability, type Band, type Game,
+  gregorianOf, MASTERY_MIN_ROUNDS, MODE, accuracyOf, achievements, mastery, maxShare, trend, populationIndex, priorIndex, validRound, weekAbilityIndex, weekStart, type Ability, type Band, type Game,
 } from './scoring';
 
 // Qurba Games R1 (D-113 to D-117, docs/ux/GAMES-R1.md). Everything the games show about another person passes through
@@ -37,6 +37,9 @@ const bad = (error: string) => new BadRequestException({ error });
 interface Me { accountId: string; personId: string; gender: 'm' | 'f'; kin: Kinship }
 export interface Settings { resultsAudience: Audience; championsOptIn: boolean | null; acceptChallenges: boolean }
 interface RoundRow { person_id: string; game: Game; score: number; score_pi: number; played_at: Date; mode: string }
+
+/** A lost answer on a weak connection may start a challenge twice within this time. */
+const START_GRACE_MS = 20_000;
 
 @Injectable()
 export class GamesService {
@@ -114,6 +117,18 @@ export class GamesService {
     return x.total >= POPULATION_MIN ? populationIndex(x.below, x.equal, x.total) : priorIndex(game, score);
   }
 
+  /** #71 D9: on what the index rests: the Qorbaa rounds (a real rank) or the starting table (an estimate). */
+  async indexBasis(game: Game): Promise<{ basis: 'population' | 'starting'; sample: number }> {
+    const n = (await this.pool.query<{ n: number }>(`select count(*)::int as n from game_round where game = $1 and played_at > now() - interval '365 days'`, [game])).rows[0]!.n;
+    return { basis: n >= POPULATION_MIN ? 'population' : 'starting', sample: n };
+  }
+
+  private async challengeWins(personId: string): Promise<number> {
+    return (await this.pool.query<{ n: number }>(
+      `select count(*)::int as n from game_challenge c join game_round f on f.id = c.from_round_id join game_round t on t.id = c.to_round_id
+        where (c.to_person_id = $1 and t.score > f.score) or (c.from_person_id = $1 and f.score > t.score)`, [personId])).rows[0]!.n;
+  }
+
   /** A guest round played before he joined becomes his (D-117), once. */
   private async importGuestRounds(me: Me): Promise<void> {
     const r = await this.pool.query<{ id: string; game: Game; seed: number; guest_score: number; guest_detail: unknown; guest_played_at: Date }>(
@@ -150,9 +165,13 @@ export class GamesService {
     return { games, abilities, overall };
   }
 
-  /** Peak's «تمرين اليوم»: one game per ability, the one played least recently. Optional; no streak (D-113). */
-  private workout(games: ReturnType<GamesService['profileOf']>['games']): Game[] {
-    return ABILITIES.map(a => games.filter(g => ABILITY_OF[g.game] === a).sort((x, y) => (x.last?.getTime() ?? 0) - (y.last?.getTime() ?? 0))[0]!.game);
+  /**
+   * «تمرين اليوم»: one game per ability (variety kept), the weakest ability first (#71 E13), and in each ability the game
+   * played least recently, so the same round is not repeated. Optional; no streak (D-113). Any game stays free to play.
+   */
+  private workout(prof: ReturnType<GamesService['profileOf']>): Game[] {
+    const order = [...ABILITIES].sort((a, b) => (prof.abilities.find(x => x.ability === a)!.index ?? -1) - (prof.abilities.find(x => x.ability === b)!.index ?? -1));
+    return order.map(a => prof.games.filter(g => ABILITY_OF[g.game] === a).sort((x, y) => (x.last?.getTime() ?? 0) - (y.last?.getTime() ?? 0))[0]!.game);
   }
 
   async summary(accountId: string) {
@@ -160,9 +179,14 @@ export class GamesService {
     await this.importGuestRounds(me);
     const rounds = await this.myRounds(me.personId);
     const prof = this.profileOf(rounds);
+    const wins = await this.challengeWins(me.personId);
     return {
       ...prof, firstVisit: rounds.length === 0,
-      workout: this.workout(prof.games).map(g => ({ game: g, done: rounds.some(r => r.game === g && r.played_at >= new Date(Date.now() - 18 * 3600_000)) })),
+      // #71 D11: mastery of each game and the achievements, from the games only.
+      mastery: Object.fromEntries(prof.games.map(g => [g.game, g.rounds >= MASTERY_MIN_ROUNDS ? mastery(g.index) : null])),
+      achievements: achievements(rounds, wins),
+      weakest: prof.abilities.every(a => a.index === null) ? null : [...prof.abilities].filter(a => a.index !== null).sort((a, b) => a.index! - b.index!)[0]!.ability,
+      workout: this.workout(prof).map(g => ({ game: g, done: rounds.some(r => r.game === g && r.played_at >= new Date(Date.now() - 18 * 3600_000)) })),
       challenges: await this.challengeList(me),
       settings: await this.settings(me.personId, me.gender),
     };
@@ -176,7 +200,8 @@ export class GamesService {
     const clientId = typeof b.clientId === 'string' && /^[A-Za-z0-9_-]{8,64}$/.test(b.clientId) ? b.clientId : null;
     const detail = b.detail && typeof b.detail === 'object' && JSON.stringify(b.detail).length < 2000 ? b.detail : {};
     const challengeId = typeof b.challengeId === 'string' && /^[0-9a-f-]{36}$/.test(b.challengeId) ? b.challengeId : null;
-    const before = this.profileOf(await this.myRounds(me.personId));
+    const beforeRounds = await this.myRounds(me.personId);
+    const before = this.profileOf(beforeRounds);
     const pi = await this.scoreIndex(game, score as number);
     const id = await tx(this.pool, async c => {
       let ch: { from_account_id: string; seed: number; to_round_id: string | null; expires_at: Date; game: string } | undefined;
@@ -199,7 +224,11 @@ export class GamesService {
       }
       return rid;
     });
-    const after = this.profileOf(await this.myRounds(me.personId));
+    const afterRounds = await this.myRounds(me.personId);
+    const after = this.profileOf(afterRounds);
+    const wins = await this.challengeWins(me.personId);
+    const achBefore = new Set(achievements(beforeRounds, wins).filter(a => a.done).map(a => a.key));
+    const basis = await this.indexBasis(game);
     const g = after.games.find(x => x.game === game)!, gb = before.games.find(x => x.game === game)!;
     const ab = after.abilities.find(a => a.ability === ABILITY_OF[game])!;
     const settings = await this.settings(me.personId, me.gender);
@@ -214,6 +243,14 @@ export class GamesService {
       history: g.history, gameIndex: g.index, ability: { ability: ab.ability, index: ab.index, roundsNeeded: ab.roundsNeeded, before: before.abilities.find(a => a.ability === ab.ability)!.index },
       familyBest: fam && !('hidden' in fam) && fam.personId !== me.personId ? fam : null, askOptIn: settings.championsOptIn === null,
       compare: { game, name: GAME_NAME[game], mine: myWeekBest, best: fam, branches: branches ? branchCompare(branches) : [] },
+      // #71 D9–D11: each number for what it is, the best before this round, the direction, mastery and what was earned.
+      measure: {
+        mode: MODE[game].mode, accuracy: accuracyOf(game, detail), maxShare: maxShare(game, score as number), index: pi,
+        basis: basis.basis, percentile: basis.basis === 'population' ? Math.round(pi / 10) : null,
+      },
+      previousBest: gb.best, trend: trend(g.history),
+      mastery: g.rounds >= MASTERY_MIN_ROUNDS ? mastery(g.index) : null, masteryBefore: gb.rounds >= MASTERY_MIN_ROUNDS ? mastery(gb.index) : null,
+      newAchievements: achievements(afterRounds, wins).filter(a => a.done && !achBefore.has(a.key)).map(a => ({ key: a.key, name: a.name, hint: a.hint })),
     };
   }
 
@@ -548,6 +585,32 @@ export class GamesService {
     await this.pool.query(`insert into inbox_item (account_id, kind, object_ref, dedupe_key) values ($1, 'game_challenge_done', $2, $3) on conflict (account_id, dedupe_key) do nothing`,
       [x.from_account_id, `challenge:${x.id}`, `gcd:${x.id}`]);
     return this.guestView(token);
+  }
+
+  /**
+   * #71 B6: starting a challenge is recorded. A second start is refused (a few seconds' grace covers a lost answer on a
+   * weak connection), so nobody can look at the trials, quit and play them again for a better score.
+   */
+  async startChallenge(accountId: string, id: string) {
+    const me = await this.me(accountId);
+    if (!/^[0-9a-f-]{36}$/.test(id)) throw new NotFoundException();
+    const x = (await this.pool.query<{ to_round_id: string | null; expires_at: Date; to_started_at: Date | null }>('select to_round_id, expires_at, to_started_at from game_challenge where id = $1 and to_person_id = $2', [id, me.personId])).rows[0];
+    if (!x) throw new NotFoundException();
+    if (x.to_round_id) throw new ConflictException({ error: 'challenge_played' });
+    if (x.expires_at < new Date()) throw new ConflictException({ error: 'challenge_expired' });
+    if (x.to_started_at && Date.now() - x.to_started_at.getTime() > START_GRACE_MS) throw new ConflictException({ error: 'challenge_started' });
+    await this.pool.query('update game_challenge set to_started_at = coalesce(to_started_at, now()) where id = $1', [id]);
+    return { ok: true };
+  }
+
+  async startGuestChallenge(token: string) {
+    const x = await this.guestRow(token);
+    if (x.expires_at < new Date()) throw new ConflictException({ error: 'challenge_expired' });
+    if (x.guest_score !== null || x.joined) throw new ConflictException({ error: 'challenge_played' });
+    const st = (await this.pool.query<{ guest_started_at: Date | null }>('select guest_started_at from game_challenge where id = $1', [x.id])).rows[0]!.guest_started_at;
+    if (st && Date.now() - st.getTime() > START_GRACE_MS) throw new ConflictException({ error: 'challenge_started' });
+    await this.pool.query('update game_challenge set guest_started_at = coalesce(guest_started_at, now()) where id = $1', [x.id]);
+    return { ok: true };
   }
 
   /** «قبول الدعوة»: the challenger's personal invitation for this relative (the usual father's-name check follows). */

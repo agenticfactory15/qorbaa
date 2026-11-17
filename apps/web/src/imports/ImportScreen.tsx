@@ -86,6 +86,8 @@ export function ImportScreen({ id: startId }: { id?: string }) {
   const [targetQ, setTargetQ] = useState('');
   const [targetHits, setTargetHits] = useState<SearchHit[]>([]);
   const [same, setSame] = useState<Record<string, string>>({});
+  // Owner, 2026-11-17: «لا تضفه» leaves a person of the file out of the import.
+  const [skip, setSkip] = useState<string[]>([]);
   const [askRollback, setAskRollback] = useState<string | null>(null);
   const [me, setMe] = useState<string | null>(null);
   const [plan, setPlan] = useState<Plan | null>(null);
@@ -113,12 +115,12 @@ export function ImportScreen({ id: startId }: { id?: string }) {
 
   // D-106: once the anchor and its match are chosen, the server says what the import will do.
   const planTarget = target === 'me' ? me : target.id;
-  const sameKey = JSON.stringify(same);
+  const sameKey = JSON.stringify([same, skip]);
   useEffect(() => {
     if (!pid || !anchorXref || !planTarget) { setPlan(null); return; }
     let live = true;
     const t = setTimeout(() => {
-      planImport(pid, anchorXref, planTarget, Object.entries(same).map(([xref, personId]) => ({ xref, personId }))).then(v => { if (live) setPlan(v); }, () => { if (live) setPlan(null); });
+      planImport(pid, anchorXref, planTarget, Object.entries(same).map(([xref, personId]) => ({ xref, personId })), skip).then(v => { if (live) setPlan(v); }, () => { if (live) setPlan(null); });
     }, 150);
     return () => { live = false; clearTimeout(t); };
   }, [pid, anchorXref, planTarget, sameKey]);
@@ -332,6 +334,8 @@ export function ImportScreen({ id: startId }: { id?: string }) {
             <p><b>{num(plan.matched)}</b> موجودون في الشجرة: يُربطون بها ولا يُكرَّرون</p>
             <p><b>{num(plan.newPeople.length)}</b> شخصًا جديدًا يُضاف</p>
           </div>
+          {(plan.auto ?? 0) > 0 && <p className="hint">منهم {num(plan.auto!)} رُبطوا دون سؤال: تطابق الاسم وثلاثة آباء على الأقل، ولا يقابلهم غيرهم.</p>}
+          {(plan.left?.length ?? 0) > 0 && <NamesList n={plan.left!.length} label="اخترت ألا يُضافوا" people={plan.left!} />}
           <NamesList n={plan.newPeople.length} label="جديد: اعرض الأسماء" people={plan.newPeople} />
           <NamesList n={plan.unconnected.length} label="لا يتصلون بك في الملف" people={plan.unconnected}
             hint="لا يصل بينهم وبينك في الملف أب أو أم أو زواج، فيُضافون منفصلين لا يظهرون في الشجرة. صحّح الرابط في برنامج الشجرة ثم استورد الملف من جديد، أو اختر «هو نفسه» لأحدهم أدناه إن كان في الشجرة." />
@@ -343,12 +347,13 @@ export function ImportScreen({ id: startId }: { id?: string }) {
       {asked.length > 0 && (
         <section className="flow" aria-labelledby="dup-h">
           <h2 id="dup-h" className="subtitle">أشخاص قد يكونون في الشجرة من قبل</h2>
-          <p className="hint">{plan ? 'لم نستطع الجزم فيهم من الأسماء والروابط.' : ''} «هو نفسه» يربطه بمن في الشجرة مع أبيه وأبنائه وزوجاته المتطابقين، بعد تأكيد صاحب الشأن أو قريبين.</p>
+          <p className="hint">{plan ? 'لم نستطع الجزم فيهم: تتفق أسماؤهم في أقل من أربعة أسماء، أو يقابلهم أكثر من شخص.' : ''} «هو نفسه» يربطه بمن في الشجرة مع أبيه وأبنائه وزوجاته المتطابقين، بعد تأكيد صاحب الشأن أو قريبين.</p>
           {asked.map(x => (
             <fieldset key={`${x.xref}${x.personId}`} className="choice">
               <legend>في الملف: <b>{x.fileNasab ?? x.xref}</b><br />في الشجرة: <b>{x.nasab}</b> ({x.title})</legend>
-              <label className="choice-item"><input type="radio" name={`d${x.xref}${x.personId}`} checked={same[x.xref] !== x.personId} onChange={() => setSame(s => { const n = { ...s }; delete n[x.xref]; return n; })} /><span>شخص جديد</span></label>
-              <label className="choice-item"><input type="radio" name={`d${x.xref}${x.personId}`} checked={same[x.xref] === x.personId} onChange={() => setSame(s => ({ ...s, [x.xref]: x.personId }))} /><span>هو نفسه</span></label>
+              <label className="choice-item"><input type="radio" name={`d${x.xref}${x.personId}`} checked={same[x.xref] === x.personId} onChange={() => { setSkip(k => k.filter(y => y !== x.xref)); setSame(s => ({ ...s, [x.xref]: x.personId })); }} /><span>هو نفسه</span></label>
+              <label className="choice-item"><input type="radio" name={`d${x.xref}${x.personId}`} checked={same[x.xref] !== x.personId && !skip.includes(x.xref)} onChange={() => { setSkip(k => k.filter(y => y !== x.xref)); setSame(s => { const n = { ...s }; delete n[x.xref]; return n; }); }} /><span>شخص جديد</span></label>
+              <label className="choice-item"><input type="radio" name={`d${x.xref}${x.personId}`} checked={skip.includes(x.xref)} onChange={() => { setSame(s => { const n = { ...s }; delete n[x.xref]; return n; }); setSkip(k => [...k.filter(y => y !== x.xref), x.xref]); }} /><span>لا تضفه</span></label>
             </fieldset>
           ))}
         </section>
@@ -358,7 +363,7 @@ export function ImportScreen({ id: startId }: { id?: string }) {
         <p className="note">{plan ? `سيُضاف ${num(plan.newPeople.length + plan.unconnected.length)} شخصًا جديدًا، ويُربط ${num(plan.matched)} بمن في الشجرة.` : `في الملف ${num(c.individuals)} شخصًا.`} يتم كله دفعة واحدة، وإن تعذّر شيء لم يُستورد شيء.</p>
         <FindInFile id={p.id} />
         {error && <p className="alert" role="alert">{error}</p>}
-        <button type="button" className="btn primary" disabled={busy || !ready} onClick={() => void run(() => commitImport(p.id, anchorXref, targetId!, Object.entries(same).map(([xref, personId]) => ({ xref, personId }))), setP)}>
+        <button type="button" className="btn primary" disabled={busy || !ready} onClick={() => void run(() => commitImport(p.id, anchorXref, targetId!, Object.entries(same).map(([xref, personId]) => ({ xref, personId })), skip), setP)}>
           {busy ? 'جارٍ الاستيراد…' : p.blocking ? 'صحّح الملف أولًا' : ready ? 'استورد' : 'اختر من أنت في الملف أولًا'}
         </button>
         <button type="button" className="btn quiet" disabled={busy} onClick={() => void run(() => discardImport(p.id), () => setP(null))}>ألغِ ولا تستورد</button>
@@ -403,6 +408,10 @@ export function Confirmations() {
         {list?.map(x => (
           <article key={x.id} className="card flow">
             {/* Owner's review: who asked, from where, and each pair with its full lineage. */}
+            {x.kind === 'remove_person' ? <>
+              <p className="lead">حذف <b>{x.targetNasab}</b> من الشجرة</p>
+              <p className="hint">طلبه: <b>{x.authorNasab ?? x.author ?? 'أحد أقاربك'}</b> · {x.detail.replace(/^حذف من الشجرة: /, 'السبب: ')}</p>
+            </> : <>
             <p className="lead">{x.source ? 'ربط أشخاص من ملف شجرة مستورد بمن يقابلهم في شجرتنا' : 'ربط شخص بآخر في الشجرة'}</p>
             <p className="hint">
               طلبه: <b>{x.authorNasab ?? x.author ?? 'أحد أقاربك'}</b>
@@ -418,11 +427,12 @@ export function Confirmations() {
               ))}
             </ul>
             {(x.links?.length ?? 0) > 1 && <p className="hint">يُربطون معًا بتأكيد واحد، و«لا» ترفضهم كلهم.</p>}
+            </>}
             <p className="hint">{x.required > 1 ? `يحتاج تأكيد قريبين (${num(x.yes)} من ${num(x.required)}).` : 'يحتاج تأكيدك أنت.'}</p>
             {done[x.id] ? <p className="note" role="status">{done[x.id]}</p> : (
               <>
-                <button type="button" className="btn primary" onClick={() => answerPending(x.id, 'yes').then(r => setDone(d => ({ ...d, [x.id]: r.state === 'applied' ? 'تم الربط. شكرًا لك.' : 'سُجّل تأكيدك، وننتظر تأكيد قريب آخر.' })), () => setDone(d => ({ ...d, [x.id]: 'تعذّر الإرسال.' })))}>{(x.links?.length ?? 0) > 1 ? 'نعم، هم أنفسهم' : 'نعم، هو نفسه'}</button>
-                <button type="button" className="btn quiet" onClick={() => answerPending(x.id, 'no').then(() => setDone(d => ({ ...d, [x.id]: 'لن يُربط. شكرًا لك.' })), () => setDone(d => ({ ...d, [x.id]: 'تعذّر الإرسال.' })))}>لا، ليس هو</button>
+                <button type="button" className="btn primary" onClick={() => answerPending(x.id, 'yes').then(r => setDone(d => ({ ...d, [x.id]: r.state === 'applied' ? (x.kind === 'remove_person' ? 'حُذف. شكرًا لك.' : 'تم الربط. شكرًا لك.') : 'سُجّل تأكيدك، وننتظر تأكيد قريب آخر.' })), () => setDone(d => ({ ...d, [x.id]: 'تعذّر الإرسال.' })))}>{x.kind === 'remove_person' ? 'نعم، احذفه' : (x.links?.length ?? 0) > 1 ? 'نعم، هم أنفسهم' : 'نعم، هو نفسه'}</button>
+                <button type="button" className="btn quiet" onClick={() => answerPending(x.id, 'no').then(() => setDone(d => ({ ...d, [x.id]: x.kind === 'remove_person' ? 'لن يُحذف. شكرًا لك.' : 'لن يُربط. شكرًا لك.' })), () => setDone(d => ({ ...d, [x.id]: 'تعذّر الإرسال.' })))}>{x.kind === 'remove_person' ? 'لا، أبقِه' : 'لا، ليس هو'}</button>
               </>
             )}
           </article>

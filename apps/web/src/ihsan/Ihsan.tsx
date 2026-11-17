@@ -110,7 +110,7 @@ export function IhsanHomePage() {
             <button type="button" aria-pressed={asking === 'bill'} onClick={() => setAsking(asking === 'bill' ? null : 'bill')}><span className="type-chip bill">فاتورة</span><b>سداد فاتورة</b><small>كهرباء، ماء، اتصالات… يسددها قريبك من بنكه برقمها.</small></button>
             {fund ? <a href="/ihsan/request"><span className="type-chip cash">مساعدة مالية</span><b>مساعدة مالية</b><small>إيجار، علاج، دين… عبر صندوق العائلة، سرًّا مع أمينه.</small></a>
               : <span className="off"><span className="type-chip cash">مساعدة مالية</span><b>مساعدة مالية</b><small>تحتاج صندوقًا مفعّلًا للعائلة، لأن المال يمر عبر حسابه فقط.</small></span>}
-            <button type="button" aria-pressed={asking === 'need'} onClick={() => setAsking(asking === 'need' ? null : 'need')}><span className="type-chip need">حاجة</span><b>حاجة عامة</b><small>وظيفة، قرض حسن، توصيل… بلا مال في قُربى.</small></button>
+            <button type="button" aria-pressed={asking === 'need'} onClick={() => setAsking(asking === 'need' ? null : 'need')}><span className="type-chip general">حاجة</span><b>حاجة عامة</b><small>وظيفة، قرض حسن، توصيل… بلا مال في قُربى.</small></button>
           </div>
           {asking === 'bill' && <DirectHelpSection form onDone={() => { setAsking(null); load(); }} />}
           {asking === 'need' && <NeedForm onDone={() => { setAsking(null); load(); }} />}
@@ -133,7 +133,7 @@ function NeedCard({ n, onChanged }: { n: Need; onChanged?: () => void }) {
   const [err, setErr] = useState<string | null>(null);
   return (
     <article className="case-card">
-      <div className="top"><span className="type-chip need">{n.kindName}</span><b>{n.title}</b></div>
+      <div className="top"><span className="type-chip general">{n.kindName}</span><b>{n.title}</b></div>
       <small className="meta">{n.mine ? `${n.showName ? 'باسمك' : 'دون اسمك'} · ${n.state === 'open' ? (n.offers ? `${num(n.offers)} ${n.offers === 1 ? 'عرض' : 'عروض'} في رسائلي` : 'لم يعرض أحد بعد') : n.state === 'met' ? 'قُضيت' : 'أُغلقت'}` : n.requester}</small>
       {n.note && <p className="note-line">{n.note}</p>}
       {n.kind === 'loan' && <small className="hint">القرض بينكما مباشرة؛ لا تسجّل قُربى مبلغه ولا سداده.</small>}

@@ -122,3 +122,19 @@ describe('D-126: tree tabs', () => {
     history.replaceState(null, '', '/');
   });
 });
+
+describe('owner, 2026-11-17: remove an unregistered person', () => {
+  it('«احذفه من الشجرة» with a reason; not offered for himself', async () => {
+    const other = { ...me, me: 'fahd', person: { ...me.person, id: '11111111-2222-3333-4444-555555555555', name: 'خطأ', registered: false, title: 'ابنك' }, children: [] };
+    const fetch = vi.fn((url: string, _init?: RequestInit) => url.endsWith('/remove') ? reply({ state: 'applied' }) : url.includes('/api/tree/focus/11111111-2222-3333-4444-555555555555') ? reply(other) : reply(me));
+    vi.stubGlobal('fetch', fetch);
+    render(<Root path="/tree/11111111-2222-3333-4444-555555555555" search="" />);
+   
+    const rm = await screen.findByRole('button', { name: 'احذفه من الشجرة' });
+    await act(async () => { fireEvent.click(rm); });
+    fireEvent.click(screen.getByLabelText('ليس من العائلة'));
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'احذف خطأ' })); });
+    expect(JSON.parse(fetch.mock.calls.find(c => String(c[0]).endsWith('/remove'))![1]!.body as string)).toEqual({ reason: 'ليس من العائلة' });
+    expect(await screen.findByText('حُذف خطأ من الشجرة.')).toBeTruthy();
+  });
+});

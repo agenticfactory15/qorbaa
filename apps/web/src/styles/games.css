@@ -226,12 +226,12 @@ svg .ink-red { fill: var(--game-red); } svg .ink-blue { fill: var(--game-blue); 
 .gm-champrow .ch { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 2px; min-width: 0; }
 .gm-champrow .av { width: 40px; height: 40px; border-radius: var(--radius-pill); background: var(--gold-soft); color: var(--gold-ink); box-shadow: 0 0 0 2px var(--gold); display: grid; place-items: center; font-weight: 700; }
 .gm-champrow b { font-size: 12px; line-height: 1.3; overflow-wrap: anywhere; }
-.gm-champrow small { font-size: 11px; color: var(--muted); }
+.gm-champrow small { font-size: var(--fs-badge); color: var(--muted); }
 .gm-vs { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); }
 .gm-vs .side { border-radius: var(--radius-md); padding: var(--space-3) var(--space-2); display: flex; flex-direction: column; align-items: center; gap: 2px; text-align: center; min-width: 0; }
 .gm-vs .best { background: var(--gold-soft); border: 1px solid var(--gold); }
 .gm-vs .mine { background: var(--primary-soft); border: 1px solid var(--primary-line); }
-.gm-vs small { font-size: 11px; color: var(--muted); }
+.gm-vs small { font-size: var(--fs-badge); color: var(--muted); }
 .gm-vs b { font-size: 15px; overflow-wrap: anywhere; }
 .gm-vs .score { font-family: var(--font-display); font-size: 28px; line-height: 1.1; color: var(--ink); }
 .gm-ranks { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
@@ -243,3 +243,19 @@ svg .ink-red { fill: var(--game-red); } svg .ink-blue { fill: var(--game-blue); 
 .gm-ranks .bar i { display: block; height: 100%; background: var(--gold); }
 .gm-ranks .v { text-align: end; font-variant-numeric: tabular-nums; font-weight: 700; }
 button.gm-link { background: none; border: 0; font: inherit; cursor: pointer; padding: 0; }
+@media (max-width: 300px) { .gm-champrow { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: var(--space-2); } }
+
+/* #71: the second HUD line (attempts left, level), the round's numbers kept apart, and achievements. */
+.gm-sub { display: flex; justify-content: space-between; align-items: center; gap: var(--space-2); font-size: var(--fs-help); color: var(--muted); padding-block: var(--space-1); }
+.gm-lives-hud { display: inline-flex; gap: var(--space-1); }
+.gm-lives-hud i { width: 12px; height: 12px; border-radius: 50%; background: var(--danger); display: inline-block; }
+.gm-lives-hud i.lost { background: var(--line); }
+.gm-measure { display: grid; grid-template-columns: auto 1fr; gap: var(--space-2) var(--space-3); margin: 0; }
+.gm-measure dt { color: var(--muted); }
+.gm-measure dd { margin: 0; min-width: 0; }
+.gm-measure small { display: block; color: var(--muted); }
+.gm-ach { list-style: none; padding: 0; margin: 0; display: grid; gap: var(--space-2); }
+.gm-ach li { display: flex; flex-direction: column; padding: var(--space-2) var(--space-3); border-radius: var(--radius-md); background: var(--sand); }
+.gm-ach li.done { background: var(--gold-soft); color: var(--gold-ink); }
+.gm-ach small { color: var(--muted); }
+@media (max-width: 300px) { .gm-measure { grid-template-columns: 1fr; } }

@@ -31,8 +31,9 @@ export function BaderSheet({ onClose, actions = BADER_ACTIONS }: { onClose: () =
   const first = useRef<HTMLAnchorElement>(null);
   useEffect(() => { first.current?.focus(); }, []);
   // Rendered on the page body: the bottom bar would otherwise contain the scrim.
+  // #72-1: the sheet lives outside the frame, so it carries the frame's density class (`app-layer`) itself.
   return createPortal(
-    <>
+    <div className="app-layer">
       <div className="scrim" onClick={onClose} aria-hidden="true" />
       <div className="sheet bader" role="dialog" aria-modal="true" aria-labelledby="bader-h" onKeyDown={e => e.key === 'Escape' && onClose()}>
         <div className="sheet-head"><h2 id="bader-h" className="subtitle sheet-title">بادر</h2><button type="button" className="icon-btn sheet-close" aria-label="إغلاق" onClick={onClose}><Icon name="close" /></button></div>
@@ -52,7 +53,7 @@ export function BaderSheet({ onClose, actions = BADER_ACTIONS }: { onClose: () =
           )}
         </div>
       </div>
-    </>,
+    </div>,
     document.body,
   );
 }

@@ -85,11 +85,11 @@ function PostCard({ p, onChange, onRemoved, full = false, fresh = false }: { p: 
         <div className="post-actions">
           {/* #68-28: each icon carries a short word under it, so the action is clear without hovering (older relatives). */}
           <button type="button" className={p.liked ? 'act on' : 'act'} aria-pressed={p.liked} aria-busy={busy} aria-label={`${p.liked ? 'أعجبك' : 'أعجبني'}${p.likes ? ` · ${num(p.likes)}` : ''}`} onClick={() => act(() => setLike(p.id, !p.liked), () => onChange({ ...p, liked: !p.liked, likes: p.likes + (p.liked ? -1 : 1) }), 'تسجيل الإعجاب')}>
-            <Icon name="like" filled={p.liked} /><span className="act-l" aria-hidden="true">{p.likes > 0 ? num(p.likes) : 'أعجبني'}</span>
+            <Icon name="like" filled={p.liked} /><span className={p.likes > 0 ? 'act-l' : 'act-l word'} aria-hidden="true">{p.likes > 0 ? num(p.likes) : 'أعجبني'}</span>
           </button>
-          {!full && <a className="act" href={`/post/${p.id}`} aria-label={`تعليق${p.comments ? ` · ${num(p.comments)}` : ''}`}><Icon name="comment" /><span className="act-l" aria-hidden="true">{p.comments > 0 ? num(p.comments) : 'علّق'}</span></a>}
-          <button type="button" className={p.saved ? 'act on' : 'act'} aria-pressed={p.saved} aria-busy={busy} aria-label={p.saved ? 'محفوظ' : 'احفظ'} onClick={() => act(() => setSave(p.id, !p.saved), () => onChange({ ...p, saved: !p.saved }), 'الحفظ')}><Icon name="save" filled={p.saved} /><span className="act-l" aria-hidden="true">{p.saved ? 'محفوظ' : 'احفظ'}</span></button>
-          {p.mine && <a className="act" href={waLink(share)} target="_blank" rel="noopener" aria-label="شارك في واتساب"><Icon name="share" /><span className="act-l" aria-hidden="true">شارك</span></a>}
+          {!full && <a className="act" href={`/post/${p.id}`} aria-label={`تعليق${p.comments ? ` · ${num(p.comments)}` : ''}`}><Icon name="comment" /><span className={p.comments > 0 ? 'act-l' : 'act-l word'} aria-hidden="true">{p.comments > 0 ? num(p.comments) : 'علّق'}</span></a>}
+          <button type="button" className={p.saved ? 'act on' : 'act'} aria-pressed={p.saved} aria-busy={busy} aria-label={p.saved ? 'محفوظ' : 'احفظ'} onClick={() => act(() => setSave(p.id, !p.saved), () => onChange({ ...p, saved: !p.saved }), 'الحفظ')}><Icon name="save" filled={p.saved} /><span className="act-l word" aria-hidden="true">{p.saved ? 'محفوظ' : 'احفظ'}</span></button>
+          {p.mine && <a className="act" href={waLink(share)} target="_blank" rel="noopener" aria-label="شارك في واتساب"><Icon name="share" /><span className="act-l word" aria-hidden="true">شارك</span></a>}
         </div>
       )}
       {fail && <p className="alert" role="alert">{fail}</p>}

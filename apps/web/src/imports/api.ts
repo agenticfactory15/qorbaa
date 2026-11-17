@@ -45,13 +45,16 @@ export interface Plan {
   skipped: { xref: string; nasab: string }[];
   ask: Preview['candidates'];
   earlierPending: boolean;
+  /** Owner, 2026-11-17: linked without a question (four or more agreeing names). */
+  auto?: number;
+  left?: { xref: string; nasab: string }[];
 }
-export const planImport = (id: string, anchorXref: string, anchorPersonId: string, same: { xref: string; personId: string }[]) =>
-  post<Plan>(`imports/${id}/plan`, { anchorXref, anchorPersonId, same });
+export const planImport = (id: string, anchorXref: string, anchorPersonId: string, same: { xref: string; personId: string }[], skip: string[] = []) =>
+  post<Plan>(`imports/${id}/plan`, { anchorXref, anchorPersonId, same, skip });
 export const searchFilePeople = (id: string, q: string) => call<FilePerson[]>(`imports/${id}/people?q=${encodeURIComponent(q)}`);
 export const confirmEncoding = (id: string, ok: boolean) => post<Preview>(`imports/${id}/encoding`, { ok });
-export const commitImport = (id: string, anchorXref: string, anchorPersonId: string, same: { xref: string; personId: string }[]) =>
-  post<Preview>(`imports/${id}/commit`, { anchorXref, anchorPersonId, same });
+export const commitImport = (id: string, anchorXref: string, anchorPersonId: string, same: { xref: string; personId: string }[], skip: string[] = []) =>
+  post<Preview>(`imports/${id}/commit`, { anchorXref, anchorPersonId, same, skip });
 export const rollbackImport = (id: string, confirm: boolean) => post<Preview>(`imports/${id}/rollback`, { confirm });
 export const discardImport = (id: string) => call<{ state: string }>(`imports/${id}`, { method: 'DELETE' });
 export const listImports = () => call<{ id: string; state: string; fileName: string | null; individuals: number }[]>('imports');

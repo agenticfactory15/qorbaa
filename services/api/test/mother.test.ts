@@ -48,4 +48,16 @@ describe.skipIf(!testUrl)('mother from the father’s wives; a duplicate merged 
     expect((await http().post(`/api/persons/${dup2}/same-as`).set('cookie', c).send({ personId: P().khalid })).body).toEqual({ state: 'pending' });
     expect(salman).toBeTruthy();
   });
+
+  it('owner, 2026-11-17: a son whose recorded father is a copy of the member: the sheet says so (the copy has no wives)', async () => {
+    const c = await verified(ctx, 'fahd');
+    await http().post(`/api/persons/${P().fahd}/relatives`).set('cookie', c).send({ relation: 'wife', name: { given: 'منيرة' }, alive: true });
+    const copy = (await http().post(`/api/persons/${P().abdullah}/relatives`).set('cookie', c).send({ relation: 'son', name: { given: 'فهد' } })).body.personId;
+    const ali = (await http().post(`/api/persons/${copy}/relatives`).set('cookie', c).send({ relation: 'son', name: { given: 'علي' } })).body.personId;
+    const own = (await http().post(`/api/persons/${P().fahd}/relatives`).set('cookie', c).send({ relation: 'son', name: { given: 'سعد' } })).body.personId;
+    expect((await http().get(`/api/persons/${ali}/mother-options`).set('cookie', c)).body).toEqual([]);
+    expect((await http().get(`/api/persons/${ali}/father-check`).set('cookie', c)).body).toEqual({ father: { personId: copy, nasab: 'فهد بن عبدالله بن إبراهيم', isMe: false, wives: 0, likelyMe: true } });
+    expect((await http().get(`/api/persons/${own}/father-check`).set('cookie', c)).body.father).toMatchObject({ isMe: true, wives: 1, likelyMe: false });
+  });
 });
+

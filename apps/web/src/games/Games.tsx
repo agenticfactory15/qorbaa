@@ -5,12 +5,13 @@ import { createPost } from '../feed/api';
 import { LogoMark } from '../Logo';
 import {
   congratulate, flushRounds, getAbilities, getChallenge, getChampions, getGuest, getIncomplete, getRelatives, getSummary, guestInvite, guestRound,
-  markIncomplete, newClientId, queueRound, saveSettings, sendChallenge, submitRound,
-  type Abilities, type AbilityChamp, type AbilityStat, type Branch, type BranchCompare, type Audience, type ChallengeItem, type ChallengeView, type Champ, type Champions, type GuestView, type Relative, type RoundAnswer, type Settings, type Summary,
+  markIncomplete, newClientId, queueRound, saveSettings, sendChallenge, startChallenge, startGuestChallenge, submitRound,
+  type Abilities, type Achievement, type AbilityChamp, type AbilityStat, type Branch, type BranchCompare, type Audience, type ChallengeItem, type ChallengeView, type Champ, type Champions, type GuestView, type Relative, type RoundAnswer, type Settings, type Summary,
 } from './api';
-import { ABILITY_NAME, Abort, GAMES, GAME_IDS, RUN, gameArt, makeApi, type Ability, type Ctl, type GameId, type RoundResult } from './engines';
+import { ABILITY_NAME, Abort, GAMES, GAME_IDS, MODE_NAME, RUN, gameArt, makeApi, setPaused, type Ability, type Ctl, type GameId, type RoundResult } from './engines';
 import '../styles/games.css';
 import { markSeen, TopTabs, unseen, useHashTab } from '../frame/TopTabs';
+import { play, setSound, soundOn, unlockSound } from './sound';
 
 // Qurba Games R1 screens (docs/ux/GAMES-R1.md §4, D-113 to D-117). Navigation is by plain links, like the rest of the app.
 
@@ -109,10 +110,13 @@ export function GamesHub() {
           {/* Owner's note 10: why these games, in one line; the full answer at the end of the page. */}
           <p className="gm-purpose">دقائق تنشّط ذاكرتك وتركيزك، وتقرّبك من أقاربك في منافسة ودّية. <a href="#gm-why">لماذا هذه الألعاب؟</a></p>
           {inc && <section className="gm-card gold" role="status"><h2>لم تكتمل جولتك في «{GAMES[inc].name}»</h2><p className="gm-muted">خرجت قبل النهاية، فلم تُحسب.</p><div className="gm-btns"><a className="gm-btn primary small" href={`/games/${inc}/play?mode=play`} onClick={() => markIncomplete(null)}>العب من جديد</a><button type="button" className="gm-btn quiet small" onClick={() => { markIncomplete(null); setInc(null); }}>تجاهل</button></div></section>}
-          {s.firstVisit && <section className="gm-card soft"><span className="gm-eyebrow">أهلًا بك</span><h2>كيف تعمل ألعاب قُربى</h2><ol className="gm-steps"><li>العب وحدك أي لعبة، في أي وقت.</li><li>تُحسب قدراتك (الذاكرة، التركيز، الاستدلال) بعد ثلاث جولات في كل قدرة.</li><li>تحدَّ قريبًا بالجولة نفسها، ويلعبها هو متى شاء.</li></ol><a className="gm-btn primary" href="/games/matrix">ابدأ بلعبة «ذاكرة المواقع»</a></section>}
+          {s.firstVisit && <section className="gm-card soft"><span className="gm-eyebrow">أهلًا بك</span><h2>كيف تعمل ألعاب قُربى</h2><ol className="gm-steps"><li>العب وحدك أي لعبة، في أي وقت.</li><li>تُحسب قدراتك (الذاكرة، التركيز، الاستدلال) بعد ثلاث جولات في كل قدرة.</li><li>تحدَّ قريبًا بالجولة نفسها، ويلعبها هو متى شاء.</li></ol>
+            {/* #71 E12: the baseline is the first three rounds of the workout, one per ability, said plainly as a first estimate. */}
+            <p className="gm-banner">تقديرك الأولي: العب «تمرين اليوم» مرة (ثلاث ألعاب، نحو ٥ دقائق). التقدير الأولي تقريبي، ويصبح أدق كلما لعبت.</p>
+            <a className="gm-btn primary" href={`/games/${s.workout[0]?.game ?? 'matrix'}`}>ابدأ التقدير الأولي</a></section>}
       <section className="gm-card">
         <h2>تمرين اليوم</h2>
-        <p className="gm-muted">ثلاث ألعاب، نحو ٥ دقائق، واحدة لكل قدرة. متى شئت، بلا عدّاد أيام.</p>
+        <p className="gm-muted">ثلاث ألعاب، نحو ٥ دقائق، واحدة لكل قدرة. متى شئت، بلا عدّاد أيام.{s.weakest ? ` يبدأ بـ«${ABILITY_NAME[s.weakest]}» لأنها أقل قدراتك الآن، وفي كل قدرة اللعبة التي لم تلعبها منذ مدة.` : ''}</p>
         <div className="gm-workout">{s.workout.map(w => <a key={w.game} href={`/games/${w.game}`} className={`gm-w ${w.done ? 'done' : w.game === next?.game ? 'next' : ''}`}><Art game={w.game} /><span>{GAMES[w.game].name}</span><small>{w.done ? 'تمّت' : w.game === next?.game ? 'التالية' : ''}</small></a>)}</div>
         {next ? <a className="gm-btn primary" href={`/games/${next.game}`}>{s.workout.some(w => w.done) ? 'تابع التمرين' : 'ابدأ التمرين'}</a> : <p className="gm-lead">أنهيت تمرين اليوم. أحسنت.</p>}
       </section>
@@ -139,10 +143,35 @@ export function GamesHub() {
         <div className="gm-headrow"><h2>قدراتي</h2><a className="gm-btn quiet small" href="/games/abilities">التفاصيل</a></div>
         <div className="gm-ringsrow"><Rings abilities={s.abilities} size={108} /><div className="gm-legend">{ABILITIES.map(a => { const x = s.abilities.find(y => y.ability === a)!; return <div key={a} className="gm-l"><AbilityDot a={a} />{ABILITY_NAME[a]}<span className="v">{x.index == null ? <small>بعد {AR(x.roundsNeeded)} {x.roundsNeeded === 1 ? 'جولة' : 'جولات'}</small> : AR(x.index)}</span></div>; })}</div></div>
       </section>
+          <MasteryCard s={s} />
+          <AchievementsCard list={s.achievements ?? []} />
           <p className="gm-banner">يرى نتائجك: <b>{AUD_LABEL[s.settings.resultsAudience]}</b>. <a href="/games/privacy">خصوصية نتائجي</a></p>
         </>}
       </main>
     </>
+  );
+}
+
+/** #71 D11: the level in each game (after three rounds), with the next level and the index it needs. */
+function MasteryCard({ s }: { s: Summary }) {
+  return (
+    <section className="gm-card" aria-labelledby="ms-h">
+      <h2 id="ms-h">مستواك في كل لعبة</h2>
+      <ul className="gm-list">{GAME_IDS.map(g => { const m = s.mastery?.[g] ?? null, st = s.games.find(x => x.game === g);
+        return <li key={g}><a className="gm-row" href={`/games/${g}`}><Art game={g} /><span className="grow"><b>{GAMES[g].name}</b><small>{m ? (m.next ? `${m.name} · ${m.next.name} من مؤشر ${AR(m.next.at)}` : `${m.name} · أعلى مستوى`) : `يظهر بعد ثلاث جولات (لعبت ${AR(st?.rounds ?? 0)})`}</small></span>{m && <span className="gm-chip">{m.name}</span>}</a></li>; })}</ul>
+    </section>
+  );
+}
+
+/** #71 D11: achievements for what was done, never for days in a row (D-077: no streaks). */
+function AchievementsCard({ list }: { list: Achievement[] }) {
+  if (!list.length) return null;
+  const done = list.filter(a => a.done).length;
+  return (
+    <section className="gm-card" aria-labelledby="ac-h">
+      <h2 id="ac-h">إنجازاتك <small className="gm-muted">{AR(done)} من {AR(list.length)}</small></h2>
+      <ul className="gm-ach">{list.map(a => <li key={a.key} className={a.done ? 'done' : ''}><b>{a.done ? '🏅' : '○'} {a.name}</b><small>{a.hint}</small></li>)}</ul>
+    </section>
   );
 }
 
@@ -156,6 +185,7 @@ export function GameIntro({ game }: { game: string }) {
     <main className="gm-page">
       <a className="gm-back" href="/games">الألعاب</a>
       <section className="gm-card center"><Art game={game} /><h1 className="gm-h1">{G.name}</h1><span className="gm-chip"><AbilityDot a={G.ability} />{ABILITY_NAME[G.ability]} · {G.len}</span><p className="gm-lead">{G.goal}</p></section>
+      <section className="gm-card"><h2>الجولة</h2><p><b>{MODE_NAME[G.mode]}</b>: {G.rule}</p></section>
       <section className="gm-card"><h2>كيف تلعب</h2><ol className="gm-steps">{G.steps.map(x => <li key={x}>{x}</li>)}</ol><p className="gm-muted">{G.timed ? 'لهذه اللعبة وقت محدد، ويتوقف إذا أوقفتها.' : 'لا عجلة: لا يوجد عدّاد وقت في هذه اللعبة.'}</p></section>
       <div className="gm-btns">
         <a className={`gm-btn ${played ? 'quiet' : 'primary'}`} href={`/games/${game}/play?mode=tutorial`}>{played ? 'تدرّب مرة' : 'تدرّب أولًا (لا تُحسب)'}</a>
@@ -177,35 +207,62 @@ export function GamePlay({ game, mode, seed: seedIn, challengeId, to, guestToken
   const [prog, setProg] = useState({ w: 0, label: '' });
   const [fb, setFb] = useState<{ ok: boolean; text: string } | null>(null);
   const [live, setLive] = useState('');
-  const [paused, setPaused] = useState(false);
+  const [paused, setPausedState] = useState(false);
+  const [confirm, setConfirm] = useState<'restart' | 'quit' | null>(null);
+  const [lives, setLives] = useState<{ left: number; total: number } | null>(null);
+  const [level, setLevel] = useState<number | null>(null);
+  const [sound, setSoundState] = useState(soundOn());
+  const [startErr, setStartErr] = useState<string | null>(null);
+  const [run, setRun] = useState(0); // a restart starts the same game again from its countdown
+  // #71 B5: pausing stops the round's clock, the countdown, the stimuli and the answers.
+  const pause = (on: boolean) => { setPaused(ctl.current, on); setPausedState(on); if (!on) setConfirm(null); };
+  // #71 B6: a challenge is played once; it is registered when it starts, so it cannot be restarted after seeing it.
+  const [challengeReady, setChallengeReady] = useState(mode !== 'challenge' && mode !== 'guest');
+  useEffect(() => {
+    if (challengeReady) return;
+    (guestToken ? startGuestChallenge(guestToken) : challengeId ? startChallenge(challengeId) : Promise.resolve({ ok: true })).then(() => setChallengeReady(true),
+      e => setStartErr(e instanceof ApiError && e.code === 'challenge_started' ? 'بدأت هذا التحدي من قبل ولم تكمله، فلا يُلعب مرة أخرى: التحدي جولة واحدة لكل منكما.' : e instanceof ApiError && e.code === 'challenge_played' ? 'لُعب هذا التحدي من قبل.' : 'تعذّر بدء التحدي. تحقق من الاتصال.'));
+  }, []);
+  // #71 C7: sound starts after the member's own tap, as browsers require.
+  useEffect(() => { const on = () => unlockSound(); addEventListener('pointerdown', on, { once: true }); addEventListener('keydown', on, { once: true }); return () => { removeEventListener('pointerdown', on); removeEventListener('keydown', on); }; }, []);
+  // The phone locked, another app opened, the tab hidden: the round pauses itself (fair to both relatives of a challenge).
+  useEffect(() => {
+    const away = () => { if (document.hidden && (phase === 'run' || phase === 'count') && !ctl.current.paused) pause(true); };
+    document.addEventListener('visibilitychange', away); addEventListener('blur', away);
+    return () => { document.removeEventListener('visibilitychange', away); removeEventListener('blur', away); };
+  }, [phase]);
   const [result, setResult] = useState<{ local: RoundResult; answer: RoundAnswer | null; clientId: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const seed = useMemo(() => seedIn ?? Math.floor(Math.random() * 2 ** 31), [seedIn]);
   const g = isGame(game) ? game : null;
 
   useEffect(() => {
-    if (phase !== 'count') return;
+    if (phase !== 'count' || paused || !challengeReady) return;
     if (count <= 0) { setPhase('run'); return; }
     setLive(AR(count));
     const t = setTimeout(() => setCount(c => (reducedMotion() ? 0 : c - 1)), reducedMotion() ? 900 : 650);
     return () => clearTimeout(t);
-  }, [phase, count]);
+  }, [phase, count, paused, challengeReady]);
 
   useEffect(() => {
     if (phase !== 'run' || !g || !arena.current) return;
-    const c = ctl.current; c.aborted = false; c.paused = false; c.cleanups = [];
+    const c = ctl.current; c.aborted = false; c.paused = false; c.cleanups = []; c.pausedAt = undefined; c.pausedTotal = 0;
     arena.current.innerHTML = '';
     const hud = {
       progress: (i: number, n: number) => setProg({ w: (100 * i) / n, label: `${AR(Math.min(i + 1, n))}/${AR(n)}` }),
       timer: (left: number, total: number) => setProg({ w: (100 * left) / total, label: `${AR(Math.ceil(left))} ث` }),
-      feedback: (ok: boolean, text?: string) => { const t = text ?? (ok ? 'صحيح' : 'ليس هذا'); setFb({ ok, text: t }); setLive(t); setTimeout(() => setFb(null), 700); },
+      feedback: (ok: boolean, text?: string) => { const t = text ?? (ok ? 'صحيح' : 'ليس هذا'); setFb({ ok, text: t }); setLive(t); play(ok ? 'right' : 'wrong'); setTimeout(() => setFb(null), 700); },
       announce: (t: string) => setLive(t),
+      lives: (left: number, total: number) => setLives({ left, total }),
+      level: (n: number) => setLevel(n),
+      cue: (k: 'tick' | 'level' | 'end') => play(k),
     };
     const api = makeApi(arena.current, hud, c, mode === 'tutorial', seed, reducedMotion());
     if (mode === 'tutorial') api.coach('<b>تدريب:</b> جولات قصيرة وسهلة، ولا تُحسب.');
     let alive = true;
     RUN[g](api, c).then(async r => {
       if (!alive) return;
+      play('end');
       if (mode === 'tutorial') { setResult({ local: r, answer: null, clientId: '' }); setPhase('tutorialDone'); return; }
       markIncomplete(null);
       if (onDone) { onDone(r); return; }
@@ -219,10 +276,11 @@ export function GamePlay({ game, mode, seed: seedIn, challengeId, to, guestToken
       }
     }, e => { if (!(e instanceof Abort)) setError('error'); });
     return () => { alive = false; c.aborted = true; c.cleanups.forEach(f => f()); };
-  }, [phase === 'run', g, seed]);
+  }, [phase === 'run', g, seed, run]);
 
   if (!g) return <main className="gm-page"><p>لعبة غير معروفة.</p><a className="gm-btn quiet" href="/games">الألعاب</a></main>;
   const G = GAMES[g];
+  const restart = () => { ctl.current.aborted = true; ctl.current.cleanups.forEach(f => f()); pause(false); setLives(null); setLevel(null); setProg({ w: 0, label: '' }); setCount(3); setPhase(mode === 'tutorial' ? 'run' : 'count'); setRun(x => x + 1); };
   const quit = () => { ctl.current.aborted = true; ctl.current.cleanups.forEach(f => f()); if (mode !== 'tutorial' && mode !== 'guest') markIncomplete(g); if (guestToken && onTutorialEnd) { onTutorialEnd(false); return; } location.assign(mode === 'guest' && guestToken ? `/g/${guestToken}` : mode === 'tutorial' ? `/games/${g}` : '/games'); };
 
   if (phase === 'result' && result?.answer) return <Results r={result.answer} local={result.local} to={to} />;
@@ -234,21 +292,43 @@ export function GamePlay({ game, mode, seed: seedIn, challengeId, to, guestToken
   return (
     <div className="gm-play">
       <div className="gm-hud">
-        <button type="button" className="gm-icon" aria-label="إيقاف مؤقت" onClick={() => { ctl.current.paused = true; setPaused(true); }}>⏸</button>
+        <button type="button" className="gm-icon" aria-label="إيقاف مؤقت" onClick={() => pause(true)}>⏸</button>
         <div className="t"><b>{G.name}{mode === 'tutorial' ? ' · تدريب' : mode === 'challenge' || mode === 'guest' ? ' · تحدٍّ' : ''}</b><div className={`gm-prog ${G.timed && mode !== 'tutorial' ? 'time' : ''}`} aria-hidden="true"><i style={{ width: `${prog.w}%` }} /></div></div>
         <span className="gm-count">{prog.label}</span>
+        <button type="button" className="gm-icon" aria-pressed={sound} aria-label={sound ? 'الصوت يعمل، اضغط لكتمه' : 'الصوت مكتوم، اضغط لتشغيله'} onClick={() => { setSound(!sound); setSoundState(!sound); if (!sound) unlockSound(); }}>{sound ? '🔊' : '🔇'}</button>
       </div>
+      {/* #71 A1: the mode in the bar: lives left, the level reached. */}
+      {(lives || level) && <div className="gm-sub" aria-live="off">
+        {lives && <span className="gm-lives-hud" aria-label={`بقيت ${AR(lives.left)} من ${AR(lives.total)} محاولات`}>{Array.from({ length: lives.total }, (_, i) => <i key={i} className={i < lives.left ? '' : 'lost'} />)}</span>}
+        {level && <span>المستوى {AR(level)}</span>}
+        <span className="gm-muted">{MODE_NAME[G.mode]}</span>
+      </div>}
       <div className="gm-arena">
         {fb && <p className={`gm-fb ${fb.ok ? 'ok' : 'no'}`} aria-hidden="true">{fb.ok ? '✓ ' : '✗ '}{fb.text}</p>}
         <div ref={arena} className="gm-arena-in" />
-        {phase === 'count' && <div className="gm-overlay"><span className="gm-countdown">{reducedMotion() ? 'استعد' : AR(Math.max(count, 1))}</span></div>}
+        {phase === 'count' && !startErr && <div className="gm-overlay"><span className="gm-countdown">{!challengeReady ? '…' : reducedMotion() ? 'استعد' : AR(Math.max(count, 1))}</span></div>}
+        {startErr && <div className="gm-overlay"><section className="gm-card center"><p role="alert">{startErr}</p><a className="gm-btn quiet" href="/games#challenges">التحديات</a></section></div>}
         {phase === 'saving' && <div className="gm-overlay"><span className="gm-muted">نحفظ نتيجتك…</span></div>}
         {phase === 'tutorialDone' && <div className="gm-overlay"><section className="gm-card center"><h2>أنهيت التدريب</h2><p className="gm-lead">{result?.local.tutorialNote ?? 'فهمت الفكرة. الجولة الحقيقية أطول وتصعب تدريجيًا.'}</p>{onTutorialEnd ? <><button type="button" className="gm-btn primary" onClick={() => onTutorialEnd(false)}>العب التحدي الآن</button><button type="button" className="gm-btn quiet" onClick={() => onTutorialEnd(true)}>تدرّب مرة أخرى</button></>
           : <><a className="gm-btn primary" href={`/games/${g}/play?mode=play`}>ابدأ الجولة</a><a className="gm-btn quiet" href={`/games/${g}/play?mode=tutorial`}>تدرّب مرة أخرى</a></>}</section></div>}
         {error && phase === 'run' && <p className="gm-banner off" role="alert">حدث خطأ. <a href="/games">العودة</a></p>}
       </div>
       <p className="sr" aria-live="polite">{live}</p>
-      {paused && <><div className="gm-scrim" /><div className="gm-sheet" role="dialog" aria-modal="true" aria-labelledby="pauseT"><h2 id="pauseT">توقفت اللعبة</h2><p className="gm-muted">{mode === 'tutorial' ? 'هذا تدريب ولا يُحسب.' : 'إن أنهيت الآن فلن تُحسب هذه الجولة.'}</p><button type="button" className="gm-btn primary" autoFocus onClick={() => { ctl.current.paused = false; setPaused(false); }}>متابعة</button><button type="button" className="gm-btn quiet" onClick={quit}>{mode === 'tutorial' ? 'أنهِ التدريب' : 'أنهِ الجولة'}</button></div></>}
+      {paused && <><div className="gm-scrim" /><div className="gm-sheet" role="dialog" aria-modal="true" aria-labelledby="pauseT">
+        <h2 id="pauseT">توقفت اللعبة</h2>
+        {/* #71 B4: resume, start again, end without counting, the sound; restarting and ending ask first. */}
+        {confirm ? <>
+          <p>{confirm === 'restart' ? 'تبدأ الجولة من أولها، ولا تُحسب هذه.' : mode === 'tutorial' ? 'ينتهي التدريب.' : mode === 'challenge' || mode === 'guest' ? 'إن أنهيت الآن فلن يُلعب هذا التحدي مرة أخرى، ولن تُحسب نتيجتك.' : 'إن أنهيت الآن فلن تُحسب هذه الجولة.'}</p>
+          <button type="button" className="gm-btn primary" autoFocus onClick={confirm === 'restart' ? restart : quit}>{confirm === 'restart' ? 'نعم، من البداية' : 'نعم، أنهِها'}</button>
+          <button type="button" className="gm-btn quiet" onClick={() => setConfirm(null)}>تراجع</button>
+        </> : <>
+          <p className="gm-muted">{mode === 'tutorial' ? 'هذا تدريب ولا يُحسب.' : 'الوقت متوقف. تكمل من حيث توقفت.'}</p>
+          <button type="button" className="gm-btn primary" autoFocus onClick={() => pause(false)}>متابعة</button>
+          {mode !== 'challenge' && mode !== 'guest' && <button type="button" className="gm-btn quiet" onClick={() => setConfirm('restart')}>ابدأ من جديد</button>}
+          <button type="button" className="gm-btn quiet" onClick={() => setConfirm('quit')}>{mode === 'tutorial' ? 'أنهِ التدريب' : 'أنهِ دون احتساب'}</button>
+          <label className="gm-switch"><input type="checkbox" role="switch" checked={sound} onChange={e => { setSound(e.target.checked); setSoundState(e.target.checked); if (e.target.checked) unlockSound(); }} /> المؤثرات الصوتية</label>
+        </>}
+      </div></>}
     </div>
   );
 }
@@ -256,6 +336,46 @@ export function GamePlay({ game, mode, seed: seedIn, challengeId, to, guestToken
 function OptIn({ onDone }: { onDone: () => void }) {
   const set = (v: boolean) => { void saveSettings({ championsOptIn: v }).finally(onDone); };
   return <section className="gm-card soft"><h2>هل يظهر اسمك في «أبطال العائلة»؟</h2><p className="gm-muted">إن وافقت يرى أقاربك الذين تسمح لهم أفضل نتائجك هذا الأسبوع. يمكنك التغيير من «خصوصية نتائجي».</p><div className="gm-btns"><button type="button" className="gm-btn primary small" onClick={() => set(true)}>نعم، أظهر اسمي</button><button type="button" className="gm-btn quiet small" onClick={() => set(false)}>لا الآن</button></div></section>;
+}
+
+/**
+ * #71 D9: the round's numbers, each for what it is: accuracy (right ÷ answered), the share of the round's maximum (only
+ * where it is fixed), the index 0–1000 (a rank among rounds, never «a percentage of the maximum») and, once the game has
+ * a reliable sample, the same rank in words.
+ */
+export function MeasureCard({ r }: { r: RoundAnswer }) {
+  const m = r.measure;
+  return (
+    <section className="gm-card" aria-labelledby="m-h">
+      <h2 id="m-h">أرقام الجولة</h2>
+      <dl className="gm-measure">
+        {m?.accuracy && <><dt>الدقة</dt><dd>{AR(m.accuracy.correct)} صحيحة من {AR(m.accuracy.total)} <small>({AR(Math.round(100 * m.accuracy.correct / m.accuracy.total))}٪)</small></dd></>}
+        {m?.maxShare != null && <><dt>من أعلى نتيجة ممكنة</dt><dd>{AR(m.maxShare)}٪ <small>لهذه اللعبة أعلى نتيجة ثابتة</small></dd></>}
+        <dt>المؤشر</dt><dd>{AR(m?.index ?? r.scoreIndex)} من ١٠٠٠ <small>ترتيب جولتك بين جولات هذه اللعبة، وليس نسبة من النقاط</small></dd>
+        {m?.percentile != null ? <><dt>بين اللاعبين</dt><dd>أفضل من نحو {AR(m.percentile)}٪ من جولات هذه اللعبة</dd></>
+          : <><dt>بين اللاعبين</dt><dd><small>تقدير أولي: يقارَن بجميع اللاعبين حين تكثر جولات هذه اللعبة في قُربى.</small></dd></>}
+      </dl>
+    </section>
+  );
+}
+
+/** #71 D10–D11: against my own best, the direction of my last rounds, the level of mastery and what was earned. */
+export function ProgressCard({ r }: { r: RoundAnswer }) {
+  const prev = r.previousBest ?? null;
+  const up = r.mastery && r.masteryBefore && r.mastery.level > r.masteryBefore.level;
+  useEffect(() => { if (r.newBest || up || r.newAchievements?.length) play('best'); }, []);
+  return (
+    <section className="gm-card" aria-labelledby="p-h">
+      <h2 id="p-h">تقدّمك في «{GAMES[r.game].name}»</h2>
+      {r.firstRound || prev === null ? <p className="gm-muted">هذه أول جولة لك فيها: هي نقطة البداية التي تقارن بها جولاتك القادمة.</p>
+        : <p>{r.score > prev ? <>أفضل من رقمك السابق ({AR(prev)}) بـ{AR(r.score - prev)} نقطة.</> : r.score === prev ? <>تعادل أفضل رقم لك ({AR(prev)}).</> : <>أفضل رقم لك {AR(prev)}، والفرق {AR(prev - r.score)} نقطة.</>}</p>}
+      {r.trend && <p className="gm-muted">{r.trend === 'up' ? 'جولاتك الثلاث الأخيرة أعلى من الثلاث التي قبلها.' : r.trend === 'down' ? 'جولاتك الثلاث الأخيرة أقل من الثلاث التي قبلها؛ هذا يحدث، والراحة تساعد.' : 'جولاتك الأخيرة متقاربة.'}</p>}
+      {r.mastery ? <p>المستوى: <b>{r.mastery.name}</b>{up ? ' 🎉 ارتقيت' : ''}{r.mastery.next ? <small className="gm-muted"> · {r.mastery.next.name} من مؤشر {AR(r.mastery.next.at)} (مؤشر اللعبة الآن {AR(r.gameIndex ?? 0)})</small> : null}</p>
+        : <p className="gm-muted">يظهر مستواك في هذه اللعبة بعد ثلاث جولات.</p>}
+      <p className="gm-muted">الهدف التالي: {prev !== null && r.score <= prev ? `تجاوز ${AR(prev)}` : `تجاوز ${AR(r.score)}`}{r.mastery?.next ? ` أو بلوغ «${r.mastery.next.name}»` : ''}.</p>
+      {(r.newAchievements?.length ?? 0) > 0 && <ul className="gm-ach">{r.newAchievements!.map(a => <li key={a.key}><b>🏅 {a.name}</b><small>{a.hint}</small></li>)}</ul>}
+    </section>
+  );
 }
 
 function Results({ r, local, to }: { r: RoundAnswer; local: RoundResult; to?: string }) {
@@ -270,9 +390,11 @@ function Results({ r, local, to }: { r: RoundAnswer; local: RoundResult; to?: st
   const shareText = `${r.newBest ? 'أفضل نتيجة لي' : 'نتيجتي'} في «${G.name}»: ${AR(r.score)} نقطة. من يتحداني؟`;
   return (
     <main className="gm-page">
-      <section className="gm-card center">{r.newBest && <span className="gm-chip new">أفضل نتيجة لك</span>}<span className="gm-big">{AR(r.score)}</span><b>نقطة في «{G.name}»</b><p className="gm-muted">{local.line}</p><p className="gm-muted">مؤشر هذه الجولة {AR(r.scoreIndex)} من ١٠٠٠</p></section>
+      <section className="gm-card center">{r.newBest && <span className="gm-chip new">أفضل نتيجة لك</span>}<span className="gm-big">{AR(r.score)}</span><b>نقطة في «{G.name}»</b><p className="gm-muted">{local.line}</p></section>
+      <MeasureCard r={r} />
+      <ProgressCard r={r} />
       {to && <section className="gm-card soft" aria-live="polite">{sendErr ? <p role="alert">{sendErr === 'too_many' ? 'وصلت حد التحديات اليوم.' : 'تعذّر إرسال التحدي.'}</p> : !sent ? <p className="gm-muted">نرسل التحدي…</p> : sent.joined ? <><h2>أُرسل التحدي</h2><p className="gm-muted">وصله إشعار واحد في قُربى، دون تذكير.</p><a className="gm-btn quiet" href={wa(sent.text)} target="_blank" rel="noopener">أرسله عبر واتساب أيضًا</a></> : <><h2>أرسل التحدي عبر واتساب</h2><p className="gm-muted">يلعب جولته دون حساب، ولا يرى عنك إلا اسمك الأول ونتيجتك، ثم تُعرض عليه دعوتك الشخصية.</p><p className="gm-wa">{sent.text}</p><a className="gm-btn primary" href={wa(sent.text)} target="_blank" rel="noopener">أرسل عبر واتساب</a></>}</section>}
-      <section className="gm-card"><h2>مقارنة بجولاتك السابقة</h2>{r.history.length > 1 ? <><Bars values={r.history} label={`مؤشر آخر ${AR(r.history.length)} جولات، آخرها ${AR(r.history.at(-1)!)}`} /><p className="gm-muted">الأخيرة إلى اليسار. مؤشر اللعبة الآن {AR(r.gameIndex ?? 0)} من ١٠٠٠.</p></> : <p className="gm-muted">هذه أول جولة لك. تظهر المقارنة من الجولة الثانية.</p>}</section>
+      {r.history.length > 1 && <section className="gm-card"><h2>جولاتك الأخيرة</h2><Bars values={r.history} label={`مؤشر آخر ${AR(r.history.length)} جولات، آخرها ${AR(r.history.at(-1)!)}`} /><p className="gm-muted">الأخيرة إلى اليسار. مؤشر اللعبة الآن {AR(r.gameIndex ?? 0)} من ١٠٠٠.</p></section>}
       <section className="gm-card"><div className="gm-l"><AbilityDot a={r.ability.ability} /><b>{ABILITY_NAME[r.ability.ability]}</b><span className="v">{r.ability.index == null ? <small>تُحسب بعد {AR(r.ability.roundsNeeded)} {r.ability.roundsNeeded === 1 ? 'جولة' : 'جولات'}</small> : <>{AR(r.ability.index)}{r.ability.before != null && r.ability.index !== r.ability.before && <small> ({r.ability.index > r.ability.before ? '+' : '−'}{AR(Math.abs(r.ability.index - r.ability.before))})</small>}</>}</span></div></section>
       {/* Owner's note 18: always against the best of the family, and the family against the best family. */}
       {/* Owner's note 8 (2026-11-17): about this game (not the ability), and about the «أسر» (not the big family). */}
