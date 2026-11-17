@@ -72,7 +72,7 @@ export function InviteFlow({ token }: { token: string }) {
           <h1 ref={heading} tabIndex={-1} className="title">هذا أنت؟</h1>
           <p className="lead"><b>{v.givenName}</b>{v.familyName ? <> من عائلة <b>{v.familyName}</b></> : null}</p>
           <label className="field">
-            <span>اكتب الاسم الأول لوالدك للتحقق</span>
+            <span>اكتب اسم والدك للتحقق (الاسم الأول فقط)</span>
             <input value={father} onChange={e => { setFather(e.target.value); setMismatch(false); }} autoComplete="off" autoCapitalize="off" enterKeyHint="done" aria-invalid={mismatch} aria-describedby={mismatch ? 'mismatch' : undefined} />
           </label>
           {mismatch && (

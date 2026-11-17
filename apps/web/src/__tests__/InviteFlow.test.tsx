@@ -18,7 +18,7 @@ describe('personal invitation flow (UX-SPEC §8.1)', () => {
     render(<Root path={`/i/${TOKEN}`} />);
     expect(await screen.findByRole('heading', { name: 'أهلًا فهد' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'لنبدأ' }));
-    const input = screen.getByLabelText('اكتب الاسم الأول لوالدك للتحقق');
+    const input = screen.getByLabelText('اكتب اسم والدك للتحقق (الاسم الأول فقط)');
     fireEvent.change(input, { target: { value: 'عبدالله' } });
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'تحقّق' })); });
     expect(await screen.findByRole('heading', { name: 'تم التحقق بنجاح' })).toBeTruthy();
@@ -38,7 +38,7 @@ describe('personal invitation flow (UX-SPEC §8.1)', () => {
       .mockReturnValueOnce(reply({ ...view({ state: 'locked', attemptsLeft: 0 }), verified: false })));
     render(<Root path={`/i/${TOKEN}`} />);
     fireEvent.click(await screen.findByRole('button', { name: 'لنبدأ' }));
-    const input = await screen.findByLabelText('اكتب الاسم الأول لوالدك للتحقق');
+    const input = await screen.findByLabelText('اكتب اسم والدك للتحقق (الاسم الأول فقط)');
     fireEvent.change(input, { target: { value: 'سعد' } });
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'تحقّق' })); });
     expect((await screen.findByRole('alert')).textContent).toContain('بقيت محاولتان');
