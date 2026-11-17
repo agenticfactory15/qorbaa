@@ -462,6 +462,36 @@ button.nav-item { border: 0; font: inherit; font-size: 12px; font-weight: 600; c
 .ps-list ol { margin: 0; padding-inline-start: 1.4em; }
 .ps-list li.dd { color: var(--muted); }
 .ps-foot { font-size: 2.6mm; color: var(--muted); border-top: 0.3mm solid var(--line); padding-top: 1.5mm; text-align: center; }
+/* Owner's note 2: the drawn tree. Branch colours come from the tokens; the dead keep their names in a lighter ink. */
+.ps-edges path.br-d { stroke: var(--gold-ink); } .ps-edges path.br-e { stroke: var(--primary-strong); }
+.ps-node.br-d rect { stroke: var(--gold-ink); } .ps-node.br-e rect { stroke: var(--primary-strong); }
+.ps-art-head { text-align: center; border-bottom: 0.6mm solid var(--gold); padding-bottom: 2mm; }
+.ps-art-head h2 { margin: 0; font-family: var(--font-display); font-size: calc(var(--pw) * 0.034); color: var(--primary); line-height: 1.2; }
+.ps-art-head p { margin: 1mm 0 0; font-size: calc(var(--pw) * 0.014); color: var(--gold-ink); }
+.ps-art { --br: var(--primary-line); }
+.ps-art .br-a { --br: var(--primary); } .ps-art .br-b { --br: var(--kin); } .ps-art .br-c { --br: var(--gold); } .ps-art .br-d { --br: var(--gold-ink); } .ps-art .br-e { --br: var(--primary-strong); }
+.ps-ground { fill: none; stroke: var(--gold-soft); stroke-width: 6; stroke-linecap: round; }
+.ps-roots path { fill: none; stroke: var(--gold-ink); stroke-width: 5; stroke-linecap: round; }
+.ps-trunk { fill: var(--gold-ink); }
+.ps-trunk-name { font-family: var(--font-display); font-size: 16px; font-weight: 700; fill: var(--surface); text-anchor: middle; }
+.ps-branches path { fill: none; stroke: var(--br); stroke-linecap: round; }
+.ps-leaf ellipse, .ps-leaf circle { fill: var(--br); }
+.ps-leaf.inner circle { stroke: var(--surface); stroke-width: 2; }
+.ps-leaf text { font-family: var(--font-sans); font-size: 13px; font-weight: 700; fill: var(--ink); direction: ltr; }
+.ps-leaf.inner text { paint-order: stroke; stroke: var(--surface); stroke-width: 4px; stroke-linejoin: round; }
+.ps-leaf.dd text { fill: var(--muted); }
+.ps-leaf.dd ellipse, .ps-leaf.dd circle { fill: var(--surface); stroke: var(--br); stroke-width: 1.5; }
+.ps-art-foot { display: grid; grid-template-columns: 1fr 1.3fr 1fr; align-items: center; gap: 4mm; border-top: 0.3mm solid var(--line); padding-top: 2mm; min-height: 30mm; }
+.ps-legend { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 1mm; font-size: 3mm; }
+.ps-legend li { display: flex; align-items: center; gap: 1.5mm; }
+.ps-legend i { width: 4mm; height: 2mm; border-radius: var(--radius-pill); background: var(--primary-line); flex: none; }
+.ps-legend .br-a i { background: var(--primary); } .ps-legend .br-b i { background: var(--kin); } .ps-legend .br-c i { background: var(--gold); } .ps-legend .br-d i { background: var(--gold-ink); } .ps-legend .br-e i { background: var(--primary-strong); }
+.ps-verse { margin: 0; text-align: center; border: 0.5mm solid var(--gold); border-radius: var(--radius-lg); padding: 2mm 4mm; background: var(--gold-soft); }
+.ps-verse blockquote { margin: 0; font-family: var(--font-quran); font-size: 3.6mm; line-height: 1.7; color: var(--primary); }
+.ps-verse figcaption { font-size: 2.4mm; color: var(--muted); }
+.ps-meta { display: flex; flex-direction: column; align-items: flex-end; gap: 0.8mm; font-size: 2.6mm; color: var(--muted); text-align: left; }
+.ps-meta b { color: var(--ink); font-size: 3.2mm; }
+.ps-meta .ps-qr { width: 18mm; }
 @media print {
   body * { visibility: hidden !important; }
   .print-sheet, .print-sheet * { visibility: visible !important; }
