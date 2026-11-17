@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Updated | 2026-11-17 (evening): owner's notes of 2026-11-17 and #68 on `work/notes-1117` (§2 below). Before that: next release (D-118 to D-121) merged (PRs #54–#66) and **deployed**: commit `c51ee3c`, migrations 28 (deploy request `b0d16683fe84db159de0939c`, run 44002112164 failed first: see §2a) |
+| Updated | 2026-11-17 (evening): owner's notes of 2026-11-17 and #68 on `work/notes-1117` (§2c below). Before that: next release (D-118 to D-121) merged (PRs #54–#66) and **deployed**: commit `c51ee3c`, migrations 28 (deploy request `b0d16683fe84db159de0939c`, run 44002112164 failed first: see §2a) |
 | Owner | The product owner (Arabic speaker). **Reply to him in Arabic** unless he writes in English. He is not a programmer: explain choices in plain words, ask one question at a time, never ask for passwords. |
 | Division of work | D-090: the owner does the server, infrastructure and secrets; Claude does the application, tests and `docs/operations/DEPLOYMENT-REQUIREMENTS.md`. No server changes without coordination; no merge or public release before the owner's final approval. |
 | Rules | `AGENTS.md` (binding), `CLAUDE.md`. Decisions: `docs/product/DECISIONS.md` (highest authority). Scope: `docs/product/MVP-V3-SCOPE.md` + `SPEC.md` §11. |
@@ -55,7 +55,7 @@ All MVP v3 features in `MVP-V3-SCOPE.md` now have a working first version (§1).
    - Distant kinship titles stay «قريبك من الدرجة n» (FR-017 deferred).
 4. Before real data: legal review of the unregistered-persons policy (D-050), backup and restore drill (`docs/operations/`), penetration test.
 
-## 2. Owner's notes of 2026-11-17 and UX review #68 (branch `work/notes-1117`)
+## 2c. Owner's notes of 2026-11-17 and UX review #68 (branch `work/notes-1117`)
 
 - Built (D-122, D-123): games by «أسر» in three levels with the full score first; tree print as a drawing (`apps/web/src/tree/artLayout.ts`); pinch zoom; the completion ring always shown; tribe pages summed from their families with duplicates merged on display; direct help: household from the tree, partial = declared counts as received, the helper may show his name to the person in need only (migration 029), no false «تغيّرت حالتها»; likes and comments on every timeline card (migration 030); «بادر» actions for memories, help and «صِل قريبًا» (`/sila`); gatherings by age band; welcome page with «حساب جديد» / «تسجيل الدخول» and the invitation note; joining shows the tribe of each matching family, asks for one more grandfather while several match, and allows a new family when none fits.
 - #68 done here: 3, 4, 7, 8, 9, 10 (feed, timeline, fund), 11, 13, 15, 16, 17, 18, 19, 20, 21, 23, 24, 25, 26, 27, 28, 29, 31, 32, 33, 34, 36, 37 (some in earlier PRs).
