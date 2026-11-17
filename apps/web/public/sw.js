@@ -11,7 +11,17 @@ self.addEventListener('fetch', e => {
 self.addEventListener('push', e => {
   let data = { title: 'قُربى', body: 'لديك إشعار جديد', url: '/inbox' };
   try { data = { ...data, ...(e.data ? e.data.json() : {}) }; } catch { /* keep the default text */ }
-  e.waitUntil(self.registration.showNotification(data.title, { body: data.body, lang: 'ar', dir: 'rtl', icon: '/icons/qurba-app-icon.svg', data: { url: data.url } }));
+  // D-131: a dot on the installed app's icon until the inbox is opened (no number: the payload carries none).
+  const badge = self.navigator && self.navigator.setAppBadge ? self.navigator.setAppBadge().catch(() => undefined) : Promise.resolve();
+  e.waitUntil(Promise.all([badge, self.registration.showNotification(data.title, { body: data.body, lang: 'ar', dir: 'rtl', icon: '/icons/qurba-app-icon.svg', badge: '/icons/qurba-app-icon.svg', tag: 'qurba-inbox', renotify: true, data: { url: data.url } })]));
+});
+// D-131: the browser renewed or dropped the subscription; register the new one so the member does not go silent.
+self.addEventListener('pushsubscriptionchange', e => {
+  const b64 = s => { const p = '='.repeat((4 - (s.length % 4)) % 4); const raw = atob((s + p).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from(raw, c => c.charCodeAt(0)); };
+  e.waitUntil(fetch('/api/push/config').then(r => r.json()).then(cfg => cfg && cfg.publicKey
+    ? self.registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64(cfg.publicKey) })
+      .then(sub => fetch('/api/push/subscribe', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify(sub.toJSON()) }))
+    : undefined).catch(() => undefined));
 });
 self.addEventListener('notificationclick', e => {
   e.notification.close();

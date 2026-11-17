@@ -10,6 +10,8 @@ import { SaveSignInNudge } from '../auth/SaveSignInNudge';
 import { BaderSheet } from './Bader';
 import { Tour, tourState } from './Tour';
 import { useBarHeight } from './useBarHeight';
+import { PushAskSheet } from '../notifications/PushPrompts';
+import { askPush, syncPush } from '../notifications/push';
 
 // One frame for every signed-in page (owner's review 2026-11-13): the same top bar (logo, profile ring, notifications)
 // and the same bottom navigation everywhere, as in a phone app. Public pages (invitation, joining, sign-in) stay plain.
@@ -51,7 +53,10 @@ export function AppFrame({ current, children }: { current: NavKey; children: Rea
       setOk(v);
       if (!me) return;
       setSaved(!!(me.password || me.google));
-      getInbox().then(i => setUnread(i.unread), () => undefined);
+      // D-131: keep this device's subscription alive (never asks), and on the home page, when notices waited unseen,
+      // offer notifications with that very reason (the sheet decides whether it may ask now).
+      void syncPush();
+      getInbox().then(i => { setUnread(i.unread); if (current === 'home' && i.unread > 0 && tourState() !== null) setTimeout(() => askPush(`${i.unread === 1 ? 'لديك إشعار لم تعرف به' : i.unread === 2 ? 'لديك إشعاران لم تعرف بهما' : `لديك ${toArabicDigits(i.unread)} ${i.unread <= 10 ? 'إشعارات' : 'إشعارًا'} لم تعرف بها`} حين وصل`), 1500); }, () => undefined);
       getProfile().then(p => setPercent(p?.completion?.percent ?? null), () => undefined);
       const asked = typeof location !== 'undefined' && new URLSearchParams(location.search).has('tour');
       if (current === 'home' && (asked || tourState() === null)) setTimeout(() => setTour(true), 400);
@@ -83,7 +88,8 @@ export function AppFrame({ current, children }: { current: NavKey; children: Rea
           {children}
         </div>
         <BottomNav current={current} />
-        {tour && <Tour onEnd={() => setTour(false)} />}
+        {tour && <Tour onEnd={() => { setTour(false); askPush('آخر خطوة: لا يفوتك شيء من عائلتك'); }} />}
+        <PushAskSheet />
       </div>
     </InFrame.Provider>
   );

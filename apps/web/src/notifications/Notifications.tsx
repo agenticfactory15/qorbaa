@@ -1,35 +1,28 @@
 import { useEffect, useState } from 'react';
 import { Shell } from '../auth/AuthScreens';
+import { pushConfig, pushState, testPush, type PushConfig, type PushState } from './push';
+import { EnableButton, PUSH_GAINS, PushSteps } from './PushPrompts';
 
 // «التنبيهات» (FR-036, FR-100, D-055): the inbox always receives; push is optional per category and carries no details.
 // On iPhone, Web Push works only from Qurba added to the home screen; the condition is explained here, in context.
+// D-131: the page says where this device stands, the way there from each state, and offers a test notification.
 
 type Category = 'joins' | 'news' | 'comments' | 'corrections' | 'aid' | 'games';
 const LABEL: Record<Category, string> = { joins: 'الدعوات والانضمام', news: 'أخبار العائلة', comments: 'التعليقات والتفاعل', corrections: 'التأكيدات والتصحيحات', aid: 'طلبات المساعدة', games: 'الألعاب والتحديات' };
 
-const isIos = () => /iPhone|iPad|iPod/.test(navigator.userAgent);
-const isStandalone = () => window.matchMedia?.('(display-mode: standalone)').matches || (navigator as Navigator & { standalone?: boolean }).standalone === true;
-const b64ToBytes = (s: string) => { const p = '='.repeat((4 - (s.length % 4)) % 4); const raw = atob((s + p).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from(raw, c => c.charCodeAt(0)); };
-
 export function NotificationsPage() {
-  const [cfg, setCfg] = useState<{ enabled: boolean; publicKey: string | null } | null>(null);
+  const [cfg, setCfg] = useState<PushConfig | null>(null);
+  const [state, setState] = useState<PushState>('loading');
   const [prefs, setPrefs] = useState<Record<Category, boolean> | null>(null);
-  const [msg, setMsg] = useState<string | null>(null);
+  const [test, setTest] = useState<string | null>(null);
   useEffect(() => {
-    fetch('/api/push/config').then(r => r.json()).then(setCfg, () => setCfg({ enabled: false, publicKey: null }));
+    void pushConfig().then(c => { setCfg(c); return pushState(c); }).then(setState);
     fetch('/api/notifications/prefs', { credentials: 'same-origin' }).then(r => (r.ok ? r.json() : null)).then(setPrefs, () => setPrefs(null));
   }, []);
-  const supported = typeof window !== 'undefined' && 'serviceWorker' in navigator && 'PushManager' in window;
-  async function enable() {
-    setMsg(null);
-    try {
-      if (!cfg?.publicKey) return;
-      if ((await Notification.requestPermission()) !== 'granted') { setMsg('لم تسمح بالتنبيهات. يمكنك السماح بها من إعدادات المتصفح.'); return; }
-      const reg = await navigator.serviceWorker.ready;
-      const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToBytes(cfg.publicKey) });
-      const r = await fetch('/api/push/subscribe', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...sub.toJSON(), standalone: isStandalone() }) });
-      setMsg(r.ok ? 'فُعّلت التنبيهات على هذا الجهاز.' : 'تعذّر التفعيل.');
-    } catch { setMsg('تعذّر التفعيل على هذا المتصفح.'); }
+  async function sendTest() {
+    setTest(null);
+    const r = await testPush();
+    setTest(r.sent ? 'أُرسل تنبيه تجريبي. إن لم يظهر خلال دقيقة فراجع إعدادات الإشعارات في جهازك.' : 'تعذّر الإرسال الآن. حاول بعد دقيقة.');
   }
   async function toggle(c: Category, v: boolean) {
     const r = await fetch('/api/notifications/prefs', { method: 'PUT', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ category: c, push: v }) });
@@ -39,15 +32,23 @@ export function NotificationsPage() {
     <Shell busy={!cfg}>
       <section className="flow">
         <h1 className="title">التنبيهات</h1>
-        <p className="lead">كل إشعار يصل إلى صفحة الإشعارات في قُربى دائمًا. التنبيه على الجهاز يقول فقط «لديك إشعار جديد»، دون أسماء أو تفاصيل.</p>
-        <p className="hint">لا يصل أكثر من تنبيه واحد كل عشر دقائق، وما زاد تجده في الإشعارات.</p>
+        <p className="lead">كل إشعار يصل إلى صفحة الإشعارات في قُربى دائمًا. التنبيه على الجهاز يخبرك به حين يحدث، ويقول فقط «لديك إشعار جديد»، دون أسماء أو تفاصيل.</p>
         {cfg && !cfg.enabled && <p className="note">التنبيهات على الأجهزة غير مفعّلة في قُربى بعد. تصلك الإشعارات داخل التطبيق.</p>}
-        {cfg?.enabled && isIos() && !isStandalone() && (
-          <p className="note">على الآيفون تعمل التنبيهات من قُربى المضاف إلى الشاشة الرئيسية فقط: اضغط زر المشاركة ثم «إضافة إلى الشاشة الرئيسية»، وافتح قُربى من أيقونته، ثم عد إلى هذه الصفحة.</p>
+        {state !== 'loading' && state !== 'server_off' && (
+          <section className={`push-status ${state === 'on' ? 'on' : 'off'}`} aria-live="polite">
+            <p><b>{state === 'on' ? 'التنبيهات مفعّلة على هذا الجهاز' : 'التنبيهات غير مفعّلة على هذا الجهاز'}</b></p>
+            {state === 'on' ? <>
+              <button type="button" className="btn quiet small" onClick={() => void sendTest()}>أرسل تنبيهًا تجريبيًا</button>
+              {test && <p className="note" role="status">{test}</p>}
+              <p className="hint">لكل جهاز تفعيله: فعّلها على هاتفك وحاسوبك إن كنت تستخدمهما.</p>
+            </> : <>
+              <p>بها تعرف أول بأول:</p>
+              <ul className="push-gains">{PUSH_GAINS.map(g => <li key={g}>{g}</li>)}</ul>
+              {state === 'off' ? <EnableButton onDone={s => setState(s)} /> : <PushSteps state={state} />}
+            </>}
+          </section>
         )}
-        {cfg?.enabled && supported && !(isIos() && !isStandalone()) && <button type="button" className="btn primary" onClick={() => void enable()}>فعّل التنبيهات على هذا الجهاز</button>}
-        {cfg?.enabled && !supported && <p className="hint">هذا المتصفح لا يدعم التنبيهات.</p>}
-        {msg && <p className="note" role="status">{msg}</p>}
+        <p className="hint">لا يصل أكثر من تنبيه واحد كل عشر دقائق، وما زاد تجده في الإشعارات.</p>
         {prefs && (
           <fieldset className="choice">
             <legend>التنبيه على الجهاز لكل نوع</legend>

@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Updated | 2026-11-17 (late night): Web Push quiet hours removed (D-130, branch `work/push-no-quiet-hours`); games round 2 (#71), layout pass (#72), removing a person and automatic import matches (§2e). Before that: tabs, Ihsan, conversations and app density (§2d). Before that: owner's notes and #68 (§2c), deployed. Before that: next release (D-118 to D-121) merged (PRs #54–#66) and **deployed**: commit `c51ee3c`, migrations 28 (deploy request `b0d16683fe84db159de0939c`, run 44002112164 failed first: see §2a) |
+| Updated | 2026-11-17 (late night): inviting members to turn on push (D-131, branch `work/push-adoption`, not deployed: the owner asked to wait); Web Push quiet hours removed (D-130, branch `work/push-no-quiet-hours`); games round 2 (#71), layout pass (#72), removing a person and automatic import matches (§2e). Before that: tabs, Ihsan, conversations and app density (§2d). Before that: owner's notes and #68 (§2c), deployed. Before that: next release (D-118 to D-121) merged (PRs #54–#66) and **deployed**: commit `c51ee3c`, migrations 28 (deploy request `b0d16683fe84db159de0939c`, run 44002112164 failed first: see §2a) |
 | Owner | The product owner (Arabic speaker). **Reply to him in Arabic** unless he writes in English. He is not a programmer: explain choices in plain words, ask one question at a time, never ask for passwords. |
 | Division of work | D-090: the owner does the server, infrastructure and secrets; Claude does the application, tests and `docs/operations/DEPLOYMENT-REQUIREMENTS.md`. No server changes without coordination; no merge or public release before the owner's final approval. |
 | Rules | `AGENTS.md` (binding), `CLAUDE.md`. Decisions: `docs/product/DECISIONS.md` (highest authority). Scope: `docs/product/MVP-V3-SCOPE.md` + `SPEC.md` §11. |
@@ -54,6 +54,13 @@ All MVP v3 features in `MVP-V3-SCOPE.md` now have a working first version (§1).
    - Tribe-wide feed scope and the tribe tree page (FR-021) beyond the sub-family list.
    - Distant kinship titles stay «قريبك من الدرجة n» (FR-017 deferred).
 4. Before real data: legal review of the unregistered-persons policy (D-050), backup and restore drill (`docs/operations/`), penetration test.
+
+## 2f. Push: no quiet hours (D-130) and inviting members to turn it on (D-131), 2026-11-17 late night
+
+- PR #74 (branch `work/push-no-quiet-hours`): pushes go out at any hour; preferences and the ten-minute limit unchanged.
+- Branch `work/push-adoption` (built on #74): see `docs/ux/PUSH-ADOPTION.md`. New API: `POST /api/push/test`, `GET /api/admin/push` (counts only). No migration.
+- **The owner asked not to deploy yet.** Merge #74 and this PR together, then deploy when he says.
+- To check by hand: iPhone (Safari → home screen → enable → test notification), Android Chrome, a blocked browser.
 
 ## 2e. Games round 2 (#71), layout pass (#72), removal and import matches (2026-11-17 late night, branch `work/notes-1117b`)
 

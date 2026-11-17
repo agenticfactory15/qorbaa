@@ -36,6 +36,9 @@ export const CATEGORY_OF: Record<string, Category | 'account'> = {
 };
 /** The only payload ever sent: nothing about anyone. */
 export const PAYLOAD = JSON.stringify({ title: 'قُربى', body: 'لديك إشعار جديد', url: '/inbox' });
+/** D-131: the member's own test, from «التنبيهات»; as content-free as every push. */
+export const TEST_PAYLOAD = JSON.stringify({ title: 'قُربى', body: 'هكذا تصلك تنبيهات قُربى', url: '/notifications' });
+const TEST_GAP_MS = 60_000;
 /** The browsers' push services only (security review #6): the worker never posts to any other host. */
 const PUSH_HOSTS = [/^fcm\.googleapis\.com$/, /^android\.googleapis\.com$/, /^[a-z0-9.-]+\.push\.apple\.com$/, /^web\.push\.apple\.com$/,
   /^updates\.push\.services\.mozilla\.com$/, /^[a-z0-9.-]+\.notify\.windows\.com$/];
@@ -84,6 +87,34 @@ export class PushService implements OnModuleInit, OnModuleDestroy {
     if (!CATEGORIES.includes(category as Category) || typeof push !== 'boolean') throw new BadRequestException({ error: 'pref_invalid' });
     await this.pool.query(`insert into notification_pref (account_id, category, push) values ($1, $2, $3) on conflict (account_id, category) do update set push = excluded.push`, [accountId, category, push]);
     return this.prefs(accountId);
+  }
+
+  private lastTest = new Map<string, number>();
+  /** D-131: «أرسل تنبيهًا تجريبيًا» to my own devices, at most once a minute; not through the outbox (nothing to keep). */
+  async test(accountId: string, now = Date.now()): Promise<{ sent: number }> {
+    if (!this.sender.enabled) throw new BadRequestException({ error: 'push_disabled' });
+    if (now - (this.lastTest.get(accountId) ?? 0) < TEST_GAP_MS) throw new BadRequestException({ error: 'too_soon' });
+    this.lastTest.set(accountId, now);
+    const devices = await this.pool.query<{ endpoint: string; p256dh: string; auth: string }>('select endpoint, p256dh, auth from device where account_id = $1', [accountId]);
+    let sent = 0;
+    for (const d of devices.rows) {
+      const r = await this.sender.send(d, TEST_PAYLOAD);
+      if (r === 'ok') sent++;
+      if (r === 'gone') await this.pool.query('delete from device where endpoint = $1', [d.endpoint]);
+    }
+    return { sent };
+  }
+
+  /** D-131: for the super admin, how many members can be reached by push, in counts only (no names, no devices). */
+  async adoption(): Promise<{ members: number; withPush: number; installed: number; sent7: number; noDevice7: number }> {
+    const r = await this.pool.query<{ members: number; with_push: number; installed: number; sent7: number; nodev7: number }>(
+      `select (select count(distinct p.account_id)::int from person p join account a on a.id = p.account_id where a.status = 'active') as members,
+              (select count(distinct account_id)::int from device) as with_push,
+              (select count(distinct account_id)::int from device where standalone) as installed,
+              (select count(*)::int from push_outbox where state = 'sent' and done_at > now() - interval '7 days') as sent7,
+              (select count(*)::int from push_outbox where reason = 'no_device' and done_at > now() - interval '7 days') as nodev7`);
+    const x = r.rows[0]!;
+    return { members: x.members, withPush: x.with_push, installed: x.installed, sent7: x.sent7, noDevice7: x.nodev7 };
   }
 
   /** One pass of the worker. Returns what it did, for tests and logs. */

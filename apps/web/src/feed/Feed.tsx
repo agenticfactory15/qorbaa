@@ -16,6 +16,8 @@ import { loadNeeds, type Need } from '../home/needs';
 import { SilaFive } from '../home/SilaFive';
 import { knownMember } from '../frame/AppFrame';
 import { useLeaveGuard } from '../frame/useLeaveGuard';
+import { askPush } from '../notifications/push';
+import { PushCard } from '../notifications/PushPrompts';
 
 // Home is the family news feed in MVP v3 (MVP-V3-SCOPE «Product UX impact»): الرئيسية · الشجرة · انشر.
 // Every post shown is already filtered by the server (NFR-020). Likes and saves are keyed by post id (FR-030).
@@ -310,6 +312,7 @@ export function Publish() {
         setBusy(true); setError(null);
         try {
           setDone(await createPost({ kind, body: body.trim(), audience, ...(kind === 'news' ? { subtype: subtype!, aboutPersonId: aboutId! } : {}), ...(kind === 'occasion' ? { occurs: occurs!, place: place.trim() } : {}) }));
+          askPush('نُخبرك حين يعلّق أقاربك على ما نشرت'); // D-131
         } catch (err) { setError(feedErrorText(codeOf(err))); } finally { setBusy(false); }
       }}>
         <div className="tabs" role="tablist" aria-label="نوع المنشور">
@@ -394,8 +397,11 @@ export function Consents() {
 export function Inbox() {
   const [box, setBox] = useState<{ items: InboxEntry[]; unread: number } | null>(null);
   useEffect(() => { getInbox().then(b => { setBox(b); if (b.unread) void markInboxRead(); }, () => setBox({ items: [], unread: 0 })); }, []);
+  // D-131: the dot on the installed app's icon goes once the inbox is open.
+  useEffect(() => { try { void (navigator as Navigator & { clearAppBadge?: () => Promise<void> }).clearAppBadge?.().catch(() => undefined); } catch { /* ignore */ } }, []);
   return (
     <Page title="الإشعارات">
+      <PushCard lead="اعرف الجديد حين يصل، لا حين تفتح قُربى" />
       {box && box.items.length === 0 && <p className="lead">لا إشعارات.</p>}
       <a className="link-btn" href="/notifications">إعدادات التنبيهات</a>
       <ul className="kids">

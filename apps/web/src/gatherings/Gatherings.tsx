@@ -3,6 +3,7 @@ import { toArabicDigits } from '@qurba/calendar';
 import { ApiError } from '../auth/api';
 import { ShareChoice, ShareStatus, type ShareAudience } from '../timeline/Share';
 import { openThread } from '../messages/api';
+import { askPush } from '../notifications/push';
 
 // Family gatherings, first version (#30, D-118 §2): an idea and a poll before any date, aimed at confirmed relatives
 // (common grandfather, city as you may see it, men or women, adults unless you include minors); then a date and place,
@@ -122,6 +123,7 @@ export function NewGathering({ search }: { search: string }) {
     setBusy(true);
     try {
       const r = await call<{ id: string }>('gatherings', 'POST', { kind, title, idea, target: t, hideOrganizer: hide, questions: qs.map(q => ({ ...q, options: q.options.filter(o => o.trim()) })) });
+      askPush('نُخبرك حين يردّ أقاربك على دعوتك'); // D-131: shown on the gathering's page
       location.assign(`/gatherings/${r.id}`);
     } catch (e) { if (e instanceof ApiError && e.code === 'title_invalid') { setTitleErr(ERR.title_invalid!); titleRef.current?.focus(); } else setErr(msg(e)); setBusy(false); }
   };

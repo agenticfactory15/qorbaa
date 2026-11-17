@@ -12,6 +12,7 @@ import { ABILITY_NAME, Abort, GAMES, GAME_IDS, MODE_NAME, RUN, gameArt, makeApi,
 import '../styles/games.css';
 import { markSeen, TopTabs, unseen, useHashTab } from '../frame/TopTabs';
 import { play, setSound, soundOn, unlockSound } from './sound';
+import { askPush } from '../notifications/push';
 
 // Qurba Games R1 screens (docs/ux/GAMES-R1.md §4, D-113 to D-117). Navigation is by plain links, like the rest of the app.
 
@@ -386,7 +387,7 @@ function Results({ r, local, to }: { r: RoundAnswer; local: RoundResult; to?: st
   const [sent, setSent] = useState<{ joined: boolean; text: string; link: string } | null>(null);
   const [sendErr, setSendErr] = useState<string | null>(null);
   const [aud, setAud] = useState<'verified' | 'close'>('verified');
-  useEffect(() => { if (to) sendChallenge(to, r.roundId).then(setSent, e => setSendErr(e instanceof ApiError ? e.code : 'error')); }, [to, r.roundId]);
+  useEffect(() => { if (to) sendChallenge(to, r.roundId).then(x => { setSent(x); askPush('نُخبرك حين يلعب قريبك التحدي'); }, e => setSendErr(e instanceof ApiError ? e.code : 'error')); }, [to, r.roundId]);
   const shareText = `${r.newBest ? 'أفضل نتيجة لي' : 'نتيجتي'} في «${G.name}»: ${AR(r.score)} نقطة. من يتحداني؟`;
   return (
     <main className="gm-page">
@@ -645,7 +646,7 @@ export function ChallengePick({ search }: { search: string }) {
   if (err) return <main className="gm-page"><p role="alert">تعذّر التحميل.</p><a className="gm-btn quiet" href="/games">الألعاب</a></main>;
   if (!rel) return <main className="gm-page" aria-busy="true"><div className="gm-skel" style={{ height: 200 }} /></main>;
   const pickRelative = async (r: Relative) => {
-    if (round) { try { setSent(await sendChallenge(r.personId, round)); } catch (e) { setErr(e instanceof ApiError ? e.code : 'error'); } return; }
+    if (round) { try { setSent(await sendChallenge(r.personId, round)); askPush('نُخبرك حين يلعب قريبك التحدي'); } catch (e) { setErr(e instanceof ApiError ? e.code : 'error'); } return; }
     setTo(r);
   };
   if (sent) return <main className="gm-page"><section className="gm-card center"><h1 className="gm-h1">{sent.joined ? 'أُرسل التحدي' : 'أرسل التحدي عبر واتساب'}</h1><p className="gm-muted">{sent.joined ? 'وصله إشعار واحد في قُربى، دون تذكير.' : 'يلعب جولته دون حساب، ثم تُعرض عليه دعوتك الشخصية.'}</p><p className="gm-wa">{sent.text}</p><a className={`gm-btn ${sent.joined ? 'quiet' : 'primary'}`} href={wa(sent.text)} target="_blank" rel="noopener">{sent.joined ? 'أرسله عبر واتساب أيضًا' : 'أرسل عبر واتساب'}</a><a className="gm-btn soft" href="/games">العودة إلى الألعاب</a></section></main>;

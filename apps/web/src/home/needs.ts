@@ -4,6 +4,7 @@ import { pendingClaims } from '../join/api';
 import { getSummary } from '../games/api';
 import { GAMES } from '../games/engines';
 import { toArabicDigits } from '@qurba/calendar';
+import { pushState } from '../notifications/push';
 
 // «يحتاجك» (D-124, D-125): what waits for this member's answer, most pressing first, each with one action. Gathered
 // from the screens that already own each thing; nothing new is stored. A source that fails is left out, not guessed.
@@ -28,6 +29,9 @@ export async function loadNeeds(): Promise<Need[]> {
   // D-092: until a sign-in is saved, losing the phone loses the account; first in the list.
   const me = await safe(call<{ password?: unknown; google?: unknown } | null>('me'), null);
   if (me && !me.password && !me.google) out.push({ id: 'save-sign-in', k: 'confirm', kind: 'حسابك', text: 'احفظ دخولك ببريدك أو حساب Google', sub: 'حتى لا يدخل غيرك باسمك، وتعود إليه من أي جهاز', act: 'احفظه', href: '/account' });
+  // D-131: notifications on this device, right after the sign-in; it stays here until they are on.
+  const ps = await safe(pushState(), 'server_off' as const);
+  if (ps === 'off' || ps === 'denied' || ps === 'ios_install' || ps === 'in_app') out.push({ id: 'push', k: 'confirm', kind: 'التنبيهات', text: 'فعّل التنبيهات لتعرف أخبار عائلتك أول بأول', sub: ps === 'ios_install' ? 'على الآيفون: أضف قُربى إلى الشاشة الرئيسية أولًا' : ps === 'denied' ? 'منعتها من قبل؛ نريك كيف تسمح بها' : 'تنبيه بلا أسماء ولا تفاصيل، ولا أكثر من واحد كل عشر دقائق', act: 'فعّلها', href: '/notifications' });
   // Help: a payment declared for my own request waits for my answer; then relatives' open needs.
   for (const d of arr(direct)) {
     if (d.mine) for (const p of d.payments ?? []) if (p.answer === 'pending') out.push({ id: `pay:${p.id}`, k: 'need', kind: 'إحسان', text: `أُعلن سداد ${AR(p.declared)} ر.س من «${d.title || d.biller}». هل وصل؟`, act: 'أجب', href: '/ihsan#need' });

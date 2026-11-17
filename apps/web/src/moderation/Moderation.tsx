@@ -1,8 +1,9 @@
 import { useEffect, useState, type FormEvent } from 'react';
+import { toArabicDigits } from '@qurba/calendar';
 import { Shell } from '../auth/AuthScreens';
 import { ApiError } from '../auth/api';
 import {
-  aAct, aAnswer, aApproveDisclosure, aAudit, aClaims, aCreateFund, aDecideClaim, aDisclose, adminErrorText, aEnableFund, aFamilies, aFeedback, aFunds, aReports,
+  aAct, aAnswer, aApproveDisclosure, aAudit, aClaims, aCreateFund, aDecideClaim, aDisclose, adminErrorText, aEnableFund, aFamilies, aFeedback, aFunds, aPush, aReports,
   aSetModerator, aSuspend, aSuspendFund, modAct, modMemory, modQueue, myFeedback, report, sendFeedback, stepUp, type ObjectType, type ReportRow,
 } from './api';
 
@@ -108,10 +109,10 @@ export function AdminConsole() {
   const [ready, setReady] = useState(false);
   const [pw, setPw] = useState('');
   const [error, setError] = useState<string | null>(null);
-  const [tab, setTab] = useState<'reports' | 'families' | 'claims' | 'feedback' | 'funds' | 'audit'>('reports');
+  const [tab, setTab] = useState<'reports' | 'families' | 'claims' | 'feedback' | 'funds' | 'push' | 'audit'>('reports');
   const [data, setData] = useState<unknown>(null);
   const [msg, setMsg] = useState<string | null>(null);
-  const loaders = { reports: aReports, families: aFamilies, claims: aClaims, feedback: aFeedback, funds: aFunds, audit: aAudit };
+  const loaders = { reports: aReports, families: aFamilies, claims: aClaims, feedback: aFeedback, funds: aFunds, push: aPush, audit: aAudit };
   const load = () => loaders[tab]().then(d => { setData(d); setReady(true); }, e => { setReady(false); setError(adminErrorText(codeOf(e))); });
   useEffect(() => { void load(); }, [tab]);
   const act = (p: Promise<unknown>, ok: string) => p.then(() => { setMsg(ok); void load(); }, e => setMsg(adminErrorText(codeOf(e))));
@@ -135,11 +136,17 @@ export function AdminConsole() {
       <section className="flow">
         <h1 className="title">لوحة مشرف المنصة</h1>
         <div className="tabs" role="tablist" aria-label="أقسام اللوحة">
-          {([['reports', 'البلاغات'], ['families', 'العائلات'], ['claims', 'طلبات التحقق'], ['feedback', 'الملاحظات والطلبات'], ['funds', 'الصناديق'], ['audit', 'السجل']] as const).map(([k, l]) =>
+          {([['reports', 'البلاغات'], ['families', 'العائلات'], ['claims', 'طلبات التحقق'], ['feedback', 'الملاحظات والطلبات'], ['funds', 'الصناديق'], ['push', 'التنبيهات'], ['audit', 'السجل']] as const).map(([k, l]) =>
             <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => { setMsg(null); setTab(k); }}>{l}</button>)}
         </div>
         {msg && <p className="note" role="status">{msg}</p>}
-        {rows.length === 0 && tab !== 'funds' && <p className="hint">لا شيء هنا.</p>}
+        {tab === 'push' && !!data && !Array.isArray(data) && (() => { const p = data as { members: number; withPush: number; installed: number; sent7: number; noDevice7: number }; const pc = (n: number) => (p.members ? `${toArabicDigits(Math.round((100 * n) / p.members))}٪` : '—'); return (
+          <section className="card flow" aria-label="التنبيهات">
+            <p><b>{toArabicDigits(p.withPush)}</b> من {toArabicDigits(p.members)} عضوًا فعّلوا التنبيهات على جهاز واحد على الأقل ({pc(p.withPush)}).</p>
+            <p className="hint">منهم {toArabicDigits(p.installed)} أضافوا قُربى إلى الشاشة الرئيسية ({pc(p.installed)}).</p>
+            <p className="hint">في آخر سبعة أيام: أُرسل {toArabicDigits(p.sent7)} تنبيهًا، وفات {toArabicDigits(p.noDevice7)} إشعارًا أصحابها لأن التنبيهات غير مفعّلة على أجهزتهم.</p>
+          </section>); })()}
+        {tab !== 'push' && rows.length === 0 && tab !== 'funds' && <p className="hint">لا شيء هنا.</p>}
         {tab === 'reports' && rows.map(r => (
           <article key={r.id} className="card flow">
             <p className="post-body">«{r.excerpt}»</p><p className="hint">{r.reason} · {r.state === 'hidden' ? 'مُخفى' : r.state === 'escalated' ? 'أحاله المشرف' : 'لا مشرف للعائلة'}</p>

@@ -1,0 +1,122 @@
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { askPush, markAsked, mayAsk, pushState, resetPushConfig } from '../notifications/push';
+import { PushAskSheet } from '../notifications/PushPrompts';
+import { NotificationsPage } from '../notifications/Notifications';
+
+// D-131: inviting members to turn on notifications, without nagging. Browser push is stubbed (jsdom has none).
+const reply = (body: unknown, status = 200) => Promise.resolve(new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } }));
+const sub = { toJSON: () => ({ endpoint: 'https://fcm.googleapis.com/x', keys: { p256dh: 'k', auth: 'a' } }) };
+let current: typeof sub | null = null;
+function device(permission: NotificationPermission, ua = 'Mozilla/5.0 (Linux; Android 14) Chrome/120') {
+  vi.stubGlobal('Notification', { permission, requestPermission: vi.fn(async () => 'granted') });
+  vi.stubGlobal('PushManager', function PushManager() { /* present */ });
+  const pm = { getSubscription: async () => current, subscribe: async () => (current = sub) };
+  Object.defineProperty(navigator, 'serviceWorker', { configurable: true, value: { ready: Promise.resolve({ pushManager: pm }), getRegistration: async () => ({ pushManager: pm }) } });
+  Object.defineProperty(navigator, 'userAgent', { configurable: true, get: () => ua });
+}
+beforeEach(() => { resetPushConfig(); current = null; localStorage.clear(); sessionStorage.clear(); });
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+
+describe('D-131: where push stands on this device', () => {
+  it('server off, iPhone in Safari, denied, off, on', async () => {
+    vi.stubGlobal('fetch', vi.fn(() => reply({ enabled: false, publicKey: null })));
+    expect(await pushState()).toBe('server_off');
+    resetPushConfig(); vi.stubGlobal('fetch', vi.fn(() => reply({ enabled: true, publicKey: 'BAAA' })));
+    device('default', 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) Safari/604.1');
+    expect(await pushState()).toBe('ios_install');
+    device('default', 'Mozilla/5.0 (iPhone) WhatsApp/2.24');
+    expect(await pushState()).toBe('in_app');
+    device('denied'); expect(await pushState()).toBe('denied');
+    device('default'); expect(await pushState()).toBe('off');
+    device('granted'); expect(await pushState()).toBe('off'); // allowed, but this device has no subscription yet
+    current = sub; expect(await pushState()).toBe('on');
+  });
+
+  it('asks again less often after each «لاحقًا», and never once on', () => {
+    const day = 864e5, t0 = Date.now();
+    expect(mayAsk(t0)).toBe(true);
+    markAsked('later'); expect(mayAsk(t0 + 0.5 * day)).toBe(false); expect(mayAsk(t0 + 1.1 * day)).toBe(true);
+    markAsked('later'); expect(mayAsk(t0 + 2 * day)).toBe(false); expect(mayAsk(t0 + 3.1 * day)).toBe(true);
+    markAsked('on'); expect(mayAsk(t0 + 400 * day)).toBe(false);
+  });
+});
+
+describe('D-131: the ask after an action', () => {
+  it('shows the action\'s own reason; one tap turns push on and registers this device', async () => {
+    const fetch = vi.fn((url: string) => url.endsWith('/api/push/config') ? reply({ enabled: true, publicKey: 'BAAA' }) : reply({ ok: true }));
+    vi.stubGlobal('fetch', fetch); device('default');
+    render(<PushAskSheet />);
+    act(() => askPush('نُخبرك حين يعلّق أقاربك على ما نشرت'));
+    expect(await screen.findByRole('dialog', { name: 'نُخبرك حين يعلّق أقاربك على ما نشرت' })).toBeTruthy();
+    expect(screen.getByText(/دون أسماء أو تفاصيل/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'فعّل التنبيهات' }));
+    expect(await screen.findByText('فُعّلت التنبيهات على هذا الجهاز.')).toBeTruthy();
+    expect(fetch.mock.calls.some(c => String(c[0]).endsWith('/api/push/subscribe'))).toBe(true);
+    expect(mayAsk(Date.now() + 1e12)).toBe(false);
+  });
+
+  it('«لاحقًا» closes it, and it is not shown again the same day', async () => {
+    vi.stubGlobal('fetch', vi.fn(() => reply({ enabled: true, publicKey: 'BAAA' }))); device('default');
+    render(<PushAskSheet />);
+    act(() => askPush('سبب'));
+    fireEvent.click(await screen.findByRole('button', { name: 'لاحقًا' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    act(() => askPush('سبب آخر'));
+    await new Promise(r => setTimeout(r, 20));
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('nothing is shown when Qurba has no push yet, and the iPhone gets the home-screen steps instead of a button', async () => {
+    vi.stubGlobal('fetch', vi.fn(() => reply({ enabled: false, publicKey: null }))); device('default');
+    const { unmount } = render(<PushAskSheet />);
+    act(() => askPush('سبب'));
+    await new Promise(r => setTimeout(r, 20));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    unmount(); resetPushConfig(); localStorage.clear();
+    vi.stubGlobal('fetch', vi.fn(() => reply({ enabled: true, publicKey: 'BAAA' })));
+    device('default', 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) Safari/604.1');
+    render(<PushAskSheet />);
+    act(() => askPush('سبب'));
+    expect(await screen.findByText(/«إضافة إلى الشاشة الرئيسية»/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'فعّل التنبيهات' })).toBeNull();
+  });
+
+  it('a reason left by the previous page is shown on the next', async () => {
+    vi.stubGlobal('fetch', vi.fn(() => reply({ enabled: true, publicKey: 'BAAA' }))); device('default');
+    sessionStorage.setItem('qurba.push.pending', 'نُخبرك حين يردّ أقاربك على دعوتك');
+    render(<PushAskSheet />);
+    expect(await screen.findByRole('dialog', { name: 'نُخبرك حين يردّ أقاربك على دعوتك' })).toBeTruthy();
+  });
+});
+
+describe('D-131: «التنبيهات»', () => {
+  it('when on: says so and sends a test notification', async () => {
+    current = sub;
+    const fetch = vi.fn((url: string) => url.endsWith('/api/push/config') ? reply({ enabled: true, publicKey: 'BAAA' }) : url.endsWith('/api/push/test') ? reply({ sent: 1 }) : reply({ joins: true, news: true, comments: true, corrections: true, aid: true, games: true }));
+    vi.stubGlobal('fetch', fetch); device('granted');
+    render(<NotificationsPage />);
+    expect(await screen.findByText('التنبيهات مفعّلة على هذا الجهاز')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'أرسل تنبيهًا تجريبيًا' }));
+    expect(await screen.findByText(/أُرسل تنبيه تجريبي/)).toBeTruthy();
+  });
+  it('when blocked: the way to allow it on this phone', async () => {
+    vi.stubGlobal('fetch', vi.fn((url: string) => url.endsWith('/api/push/config') ? reply({ enabled: true, publicKey: 'BAAA' }) : reply(null, 401)));
+    device('denied');
+    render(<NotificationsPage />);
+    expect(await screen.findByText('التنبيهات غير مفعّلة على هذا الجهاز')).toBeTruthy();
+    expect(screen.getByText(/«الإشعارات» أو «الأذونات»/)).toBeTruthy();
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'فعّل التنبيهات' })).toBeNull());
+  });
+});
+
+describe('D-131: «يحتاجك»', () => {
+  it('lists «فعّل التنبيهات» until push is on', async () => {
+    const { loadNeeds } = await import('../home/needs');
+    vi.stubGlobal('fetch', vi.fn((url: string) => url.endsWith('/api/push/config') ? reply({ enabled: true, publicKey: 'BAAA' }) : url.endsWith('/api/me') ? reply({ password: true }) : reply([])));
+    device('default');
+    expect((await loadNeeds()).find(n => n.id === 'push')).toMatchObject({ act: 'فعّلها', href: '/notifications' });
+    current = sub; device('granted');
+    expect((await loadNeeds()).find(n => n.id === 'push')).toBeUndefined();
+  });
+});

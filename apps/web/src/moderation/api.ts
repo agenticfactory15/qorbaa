@@ -26,6 +26,8 @@ export const aSetModerator = (groupId: string, personId: string) => call<{ ok: t
 export const aSuspend = (personId: string, suspend: boolean, reason: string) => call<{ status: string }>('admin/suspend', 'POST', { personId, suspend, reason });
 export const aClaims = () => call<{ id: string; claimed: string; target: string; reason: string | null; openedAt: string }[]>('admin/claims');
 export const aDecideClaim = (id: string, decision: 'verify' | 'reject') => call<{ state: string }>(`admin/claims/${id}`, 'POST', { decision });
+/** D-131: how many members push can reach, in counts only. */
+export const aPush = () => call<{ members: number; withPush: number; installed: number; sent7: number; noDevice7: number }>('admin/push');
 export const aFeedback = () => call<{ id: string; kind: string; text: string; state: string; answer: string | null; from: string | null; createdAt: string }[]>('admin/feedback');
 export const aAnswer = (id: string, answer: string) => call<{ state: string }>(`admin/feedback/${id}`, 'POST', { answer });
 export const aFunds = () => call<{ id: string; legalName: string; licenceNo: string | null; status: string; family: string }[]>('admin/funds');
