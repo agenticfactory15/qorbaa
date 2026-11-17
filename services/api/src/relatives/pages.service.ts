@@ -260,6 +260,66 @@ export class PagesService {
     };
   }
 
+  /**
+   * D-118 §7: what the family page did not have yet. Counted over the family's lineage members (the same set as the
+   * totals above), each person once:
+   * - by generation: generation 1 is the furthest known grandfather; a member whose fathers do not reach him is counted
+   *   apart as «غير متصل بالجد», never guessed;
+   * - by branch: the line of each of the grandfather's sons (daughters' children belong to their own fathers' families);
+   *   listed by name, never ranked;
+   * - quality: the member's link to his father and mother as confirmed, unconfirmed or disputed; members with no father
+   *   recorded (the grandfather excepted); members whose life status or birth year is unknown.
+   * Counts only, no names but the grandfather's sons (lineage, visible to every verified relative).
+   */
+  async familyStats(accountId: string, groupId: string) {
+    const { me, g, comp } = await this.groupAccess(accountId, groupId);
+    const kin = me.kin;
+    const members = (await this.pool.query<{ id: string; gender: 'm' | 'f'; life_status: string; birth_year: number | null; account_id: string | null }>(
+      `select distinct p.id, p.gender, p.life_status, p.birth_year, p.account_id from membership m join person p on p.id = m.person_id
+        where m.group_id = $1 and m.basis = 'lineage' and p.component_id = $2`, [g.id, comp])).rows;
+    const father = (x: string) => (kin.has(x) ? kin.parents(x).find(p => kin.male(p)) ?? null : null);
+    const chainOf = (x: string) => { const out = [x]; const seen = new Set(out); for (let f = father(x); f && !seen.has(f); f = father(f)) { out.push(f); seen.add(f); } return out; };
+    // The grandfather: the top of the longest paternal line among the members (as on the page).
+    let founder: string | null = null, best = 0;
+    for (const m of members) if (m.gender === 'm') { const c = chainOf(m.id); if (c.length > best) { best = c.length; founder = c.at(-1)!; } }
+    type Cell = { total: number; alive: number; deceased: number; men: number; women: number; registered: number };
+    const cell = (): Cell => ({ total: 0, alive: 0, deceased: 0, men: 0, women: 0, registered: 0 });
+    const add = (c: Cell, m: (typeof members)[number]) => { c.total++; if (m.life_status === 'alive') c.alive++; if (m.life_status === 'deceased') c.deceased++; if (m.gender === 'm') c.men++; else c.women++; if (m.account_id) c.registered++; };
+    const gens = new Map<number, Cell>(), branches = new Map<string, Cell>(); const apart = cell(); const founderCell = cell();
+    for (const m of members) {
+      const c = chainOf(m.id);
+      const at = founder ? c.indexOf(founder) : -1;
+      if (at < 0) { add(apart, m); continue; }
+      const gen = at + 1; if (!gens.has(gen)) gens.set(gen, cell()); add(gens.get(gen)!, m);
+      if (at === 0) { add(founderCell, m); continue; }
+      const son = c[at - 1]!; if (!branches.has(son)) branches.set(son, cell()); add(branches.get(son)!, m);
+    }
+    const names = await this.names([...branches.keys()]);
+    // Link quality: each member's own links to his father and mother.
+    const links = (await this.pool.query<{ status: string; n: number }>(
+      `select r.status, count(*)::int as n from relation r join person_record cr on cr.id = r.to_record
+        where r.type = 'PARENT_OF' and cr.person_id = any($1::uuid[]) group by r.status`, [members.map(m => m.id)])).rows;
+    const n = (st: string) => links.find(x => x.status === st)?.n ?? 0;
+    return {
+      definitions: {
+        generations: 'الجيل الأول أبعد جدّ معروف في العائلة، ثم أبناؤه، وهكذا عبر الآباء. من لا يصل نسبه إلى الجد في الشجرة يُعدّ «غير متصل بالجد» ولا يُخمَّن جيله.',
+        branches: 'الفرع هو ذرية أحد أبناء الجد عبر الآباء. يُعدّ كل شخص مرة واحدة. تُرتَّب الفروع بالاسم، لا بالعدد.',
+        quality: 'الصلات: روابط أعضاء العائلة بآبائهم وأمهاتهم كما سُجّلت: مؤكدة، أو بانتظار التأكيد، أو مختلف فيها. السجلات الناقصة: من لم يُسجَّل له أب (غير الجد)، ومن لم تُعرف حاله (حي أو متوفى)، ومن لم تُعرف سنة ميلاده؛ وقد يُعدّ الشخص في أكثر من نقص.',
+      },
+      founder: founder ? { personId: founder, name: (await this.names([founder])).get(founder) ?? '' } : null,
+      generations: [...gens.entries()].sort((a, b) => a[0] - b[0]).map(([gen, c]) => ({ generation: gen, ...c })),
+      apart,
+      branches: [...branches.entries()].map(([id, c]) => ({ personId: id, name: names.get(id) ?? '', ...c })).sort((a, b) => a.name.localeCompare(b.name, 'ar')),
+      quality: {
+        members: members.length,
+        links: { confirmed: n('confirmed'), unconfirmed: n('unconfirmed'), disputed: n('disputed') },
+        noFather: members.filter(m => m.id !== founder && !father(m.id)).length,
+        unknownStatus: members.filter(m => m.life_status === 'unknown').length,
+        noBirthYear: members.filter(m => m.birth_year === null).length,
+      },
+    };
+  }
+
   async editAbout(accountId: string, groupId: string, b: { body?: unknown; reason?: unknown; source?: unknown; share?: unknown; refs?: unknown; narrations?: unknown }) {
     groupId = (await this.groupAccess(accountId, groupId)).g.id;
     const body = typeof b.body === 'string' ? b.body.trim() : '';

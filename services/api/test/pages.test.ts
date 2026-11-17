@@ -81,6 +81,26 @@ describe.skipIf(!testUrl)('relatives pages', () => {
     expect((await http().get(`/api/groups/${g}`).set('cookie', cf)).body).toMatchObject({ founder: { name: 'إبراهيم' }, generations: 4 });
   });
 
+  it('D-118 §7: by generation and branch, each person once; link quality and incomplete records; nobody unconnected is guessed', async () => {
+    const cf = await verified(ctx, 'fahd');
+    const g = (await http().get('/api/groups/mine').set('cookie', cf)).body.find((x: { kind: string }) => x.kind === 'family').id;
+    // A member whose fathers are unknown, life status unknown; and نورة's link to her father disputed.
+    const x = (await ctx.pool.query(`insert into person (gender, life_status, component_id) select 'm', 'unknown', component_id from person where id = $1 returning id`, [P().fahd])).rows[0].id;
+    await ctx.pool.query(`insert into person_name (person_id, given, family, search_key) values ($1, 'مجهول', 'x', 'مجهول')`, [x]);
+    await ctx.pool.query(`insert into person_record (person_id, source) values ($1, 'user')`, [x]);
+    await ctx.pool.query(`insert into membership (person_id, group_id, basis) values ($1, $2, 'lineage')`, [x, g]);
+    await ctx.pool.query(`update relation set status = 'disputed' where to_record = (select id from person_record where person_id = $1)`, [P().noura]);
+    const s = (await http().get(`/api/groups/${g}/stats`).set('cookie', cf)).body;
+    expect(s.founder).toMatchObject({ name: 'إبراهيم' });
+    expect(s.generations.map((r: { generation: number; total: number }) => [r.generation, r.total])).toEqual([[1, 1], [2, 2], [3, 3], [4, 1]]);
+    expect(s.generations[2]).toMatchObject({ men: 2, women: 1, registered: 2 }); // خالد and فهد joined
+    expect(s.apart).toMatchObject({ total: 1 });
+    expect(s.branches.map((b: { name: string; total: number }) => [b.name, b.total])).toEqual([['سعد', 3], ['عبدالله', 3]]);
+    expect(s.quality).toEqual({ members: 8, links: { confirmed: 5, unconfirmed: 0, disputed: 1 }, noFather: 1, unknownStatus: 1, noBirthYear: 8 });
+    expect(s.definitions.branches).toContain('لا بالعدد');
+    expect(JSON.stringify(s)).not.toContain('نورة'); // counts, not names
+  });
+
   it('family page: computed statistics, founder, about text that needs a reason', async () => {
     const cf = await verified(ctx, 'fahd');
     const groups = (await http().get('/api/groups/mine').set('cookie', cf)).body;

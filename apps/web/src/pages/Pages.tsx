@@ -1,3 +1,4 @@
+import { FamilyStats } from './FamilyStats';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { GroupReferenceContent } from '../catalog/CatalogScreens';
 import { getPersonProfile } from '../privacy/api';
@@ -8,6 +9,7 @@ import { ReportButton } from '../moderation/Moderation';
 import { InviteFriendButton } from '../join/InviteFriend';
 import { ShareChoice, ShareStatus, type ShareAudience } from '../timeline/Share';
 import { addMemory, addNote, deleteNote, editAbout, getCard, getElders, getFamily, getNotes, getWafa, myGroups, objectMemory, setTribe, type Card, type Elder, type FamilyPage, type Narration, type Note, type Ref, type Wafa } from './api';
+import { FamilyHistory } from './FamilyHistory';
 import { CitedText, Narrations, RefsEditor, RefsList, WikiHistory } from './Wiki';
 
 // Relationship memory (FR-040, D-032), وفاء (FR-098), elders (FR-051), lineage card (FR-024, D-030), family page (FR-020).
@@ -211,6 +213,8 @@ export function FamilyPageView({ id }: { id?: string }) {
           <p className="hint">تُحسب من الشجرة، ولا تُكتب يدويًا.</p>
         </div>
         {f.founder && <p className="lead">أبعد جدّ معروف: <a href={`/tree/${f.founder.personId}`}>{f.founder.name}</a></p>}
+        {/* D-118 §7: generations, branches and the quality of the tree. */}
+        <FamilyStats groupId={f.id} />
         <ul className="menu-list">
           {/* D-107: the references for this tribe or family, and the other tribes. */}
           {f.catalogId && <li><a href={`/lineage/${f.catalogId}`}>{f.kind === 'tribe' ? 'البطون والأفخاذ والعوائل في المراجع' : 'العائلة في كتب الأنساب'}</a></li>}
@@ -239,6 +243,8 @@ export function FamilyPageView({ id }: { id?: string }) {
         ) : <button type="button" className="btn quiet" onClick={() => { setBody(f.about?.body ?? ''); setRefs(f.about?.refs ?? []); setNarrs(f.about?.narrations ?? []); setEditing(true); }}>{f.about?.body ? 'عدّل النبذة' : 'اكتب النبذة'}</button>}
         </div>
         <WikiHistory page={f} onChanged={setF} />
+        {/* D-118 §5 */}
+        <FamilyHistory groupId={f.id} />
         {f.subgroups.length > 0 && <><h2 className="subtitle">{f.kind === 'tribe' ? 'العوائل المسجلة في قربى' : 'الفروع'}</h2>
           {f.kind === 'tribe' ? (
             // #34: each family of the tribe in its own box, with the friend's invitation inside it.
