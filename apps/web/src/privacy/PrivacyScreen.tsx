@@ -3,17 +3,19 @@ import { AudienceHelp } from './AudienceHelp';
 import { toArabicDigits } from '@qurba/calendar';
 import { Shell } from '../auth/AuthScreens';
 import { ApiError } from '../auth/api';
-import { AUDIENCE_LABEL, FIELD_LABEL, getPrivacy, setPresence, setPrivacy, unblock, type PrivacyView, type SettingField } from './api';
+import { AUDIENCE_LABEL, FIELD_LABEL, getPrivacy, setPresence, setPrivacy, unblock, type Audience, type PrivacyView, type SettingField } from './api';
 
 // «خصوصيتي» (UX-SPEC §9): one screen, the same for men and women. «المحارم والنساء فقط» is offered to women only (D-060).
 // Each option shows how many registered relatives it reaches now. The data-rights request row arrives with feedback.
 
 const FIELDS: SettingField[] = ['profile', 'media', 'messaging', 'phone', 'city'];
+const QUESTION: Record<SettingField, string> = { profile: 'من يرى ملفي الشخصي؟', media: 'من يرى صوري وأخباري؟', messaging: 'من يستطيع مراسلتي؟', phone: 'من يرى رقم جوالي؟', city: 'من يرى مدينتي؟' };
 
 export function PrivacyScreen() {
   const [v, setV] = useState<PrivacyView | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState<string | null>(null);
+  const [state, setState] = useState<Partial<Record<SettingField, 'saving' | 'saved' | 'failed'>>>({});
   useEffect(() => { getPrivacy().then(setV, e => setError(e instanceof ApiError && e.status === 401 ? 'out' : 'offline')); }, []);
   if (error === 'out') return <Shell><section className="flow"><h1 className="title">لست داخلًا</h1><a className="btn primary" href="/sign-in">الدخول</a></section></Shell>;
   return (
@@ -34,18 +36,33 @@ export function PrivacyScreen() {
             ))}
           </fieldset>
         )}
-        {v && FIELDS.map(f => (
-          <fieldset key={f} className="choice">
-            <legend>{FIELD_LABEL[f]}</legend>
-            {f === 'profile' && !v.presence && <p className="hint">اسمك وموضعك في شجرة النسب يظهران لأقاربك الموثقين دائمًا، فالشجرة لا تنقطع.</p>}
-            {v.options.map(o => (
-              <label key={o} className="choice-item">
-                <input type="radio" name={f} checked={v.audiences[f] === o} onChange={() => setPrivacy(f, o).then(n => { setV(n); setSaved(`حُفظ: ${FIELD_LABEL[f]} ${AUDIENCE_LABEL[o]}`); }, () => setSaved('تعذّر الحفظ.'))} />
-                <span>{AUDIENCE_LABEL[o]}<span className="hint">{o === 'self' ? '' : ` · يراه الآن ${toArabicDigits(v.reach[o])} ${v.reach[o] === 1 ? 'قريب' : 'قريبًا'}`}</span></span>
-              </label>
-            ))}
-          </fieldset>
-        ))}
+        {/* #68-17: one line per setting with its current choice; open it to change. #68-11: each choice saves at once,
+            and the result is said beside it; a second change waits for the first. #68-29: words that fit each setting. */}
+        {v && <p className="hint">يُحفظ اختيارك فور الضغط عليه، ولا حاجة لزر حفظ.</p>}
+        {v && FIELDS.map(f => {
+          const word = f === 'messaging' ? 'يستطيع مراسلتك' : 'يراه';
+          const label = (o: Audience) => (f === 'messaging' && o === 'self' ? 'لا أحد' : AUDIENCE_LABEL[o]);
+          const st = state[f];
+          return (
+            <details key={f} className="card priv-row">
+              <summary><span className="priv-q">{QUESTION[f]}</span><b className="priv-now">{label(v.audiences[f])}</b></summary>
+              <fieldset className="choice" disabled={st === 'saving'}>
+                <legend className="sr">{QUESTION[f]}</legend>
+                {f === 'profile' && !v.presence && <p className="hint">اسمك وموضعك في شجرة النسب يظهران لأقاربك الموثقين دائمًا، فالشجرة لا تنقطع.</p>}
+                {v.options.map(o => (
+                  <label key={o} className="choice-item">
+                    <input type="radio" name={f} checked={v.audiences[f] === o} onChange={() => {
+                      setState(x => ({ ...x, [f]: 'saving' }));
+                      setPrivacy(f, o).then(n => { setV(n); setState(x => ({ ...x, [f]: 'saved' })); }, () => setState(x => ({ ...x, [f]: 'failed' })));
+                    }} />
+                    <span>{label(o)}<span className="hint">{o === 'self' ? '' : ` · ${word} الآن ${toArabicDigits(v.reach[o])} ${v.reach[o] === 1 ? 'قريب' : 'قريبًا'}`}</span></span>
+                  </label>
+                ))}
+              </fieldset>
+              {st && <p className={st === 'failed' ? 'alert' : 'hint'} role={st === 'failed' ? 'alert' : 'status'}>{st === 'saving' ? 'يُحفظ…' : st === 'saved' ? `حُفظ: ${label(v.audiences[f])}.` : 'تعذّر الحفظ، وبقي اختيارك السابق. حاول مرة أخرى.'}</p>}
+            </details>
+          );
+        })}
         {saved && <p className="note" role="status">{saved}</p>}
         {v && (
           <div className="card flow">
