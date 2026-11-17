@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { toArabicDigits } from '@qurba/calendar';
 import { LogoMark } from '../Logo';
 import { getMe, type Me } from '../auth/api';
@@ -9,6 +9,7 @@ import { InstallNudge } from './InstallNudge';
 import { SaveSignInNudge } from '../auth/SaveSignInNudge';
 import { BaderSheet } from './Bader';
 import { Tour, tourState } from './Tour';
+import { useBarHeight } from './useBarHeight';
 
 // One frame for every signed-in page (owner's review 2026-11-13): the same top bar (logo, profile ring, notifications)
 // and the same bottom navigation everywhere, as in a phone app. Public pages (invitation, joining, sign-in) stay plain.
@@ -34,6 +35,8 @@ export const knownMember = () => hint();
 export const resetSignedIn = () => { meCache = null; };
 
 export function AppFrame({ current, children }: { current: NavKey; children: ReactNode }) {
+  const topRef = useRef<HTMLElement>(null);
+  useBarHeight(topRef, '--app-top-h');
   const [ok, setOk] = useState<boolean | null>(null);
   const [unread, setUnread] = useState(0);
   const [percent, setPercent] = useState<number | null>(null);
@@ -60,7 +63,7 @@ export function AppFrame({ current, children }: { current: NavKey; children: Rea
   return (
     <InFrame.Provider value={true}>
       <div className="app">
-        <header className="appbar app-top">
+        <header className="appbar app-top" ref={topRef}>
           <a className="brand brand-sm" href="/" aria-label="قُربى: الرئيسية"><LogoMark size={30} /><span className="wordmark-sm">قُربى</span></a>
           <nav className="appbar-end" aria-label="الحساب">
             {/* Owner's note 4 (2026-11-17): always shown, also at 100٪, so it is never «gone». */}
@@ -102,13 +105,15 @@ function CompletionRing({ percent }: { percent: number }) {
 
 export function BottomNav({ current }: { current: NavKey }) {
   const [bader, setBader] = useState(false);
+  const navRef = useRef<HTMLElement>(null);
+  useBarHeight(navRef, '--app-bottom-h');
   const item = (key: NonNullable<NavKey>, href: string, label: string, icon: Parameters<typeof Icon>[0]['name']) => (
     <a href={href} className="nav-item" aria-current={current === key ? 'page' : undefined}>
       <Icon name={icon} /><span>{label}</span>
     </a>
   );
   return (
-    <nav className="bottom-nav" aria-label="التنقل الرئيسي">
+    <nav className="bottom-nav" aria-label="التنقل الرئيسي" ref={navRef}>
       <div>
         {item('home', '/', 'الرئيسية', 'home')}
         {item('tree', '/tree', 'الشجرة', 'tree')}

@@ -192,7 +192,7 @@ details.card summary { cursor: pointer; font-weight: 700; min-height: var(--targ
 .feed-bar { position: sticky; top: 0; z-index: 7; display: flex; align-items: center; justify-content: space-between; background: var(--surface); border-bottom: 1px solid var(--line); padding: var(--space-2) max(16px, env(safe-area-inset-right, 0px)) var(--space-2) max(16px, env(safe-area-inset-left, 0px)); }
 .feed-bar .brand { text-decoration: none; min-height: var(--target-min); }
 .icon-link { position: relative; min-width: var(--target-min); min-height: var(--target-min); display: inline-flex; align-items: center; justify-content: center; color: var(--primary); text-decoration: none; font-weight: 700; font-size: 15px; padding: 0 var(--space-2); }
-.badge { position: absolute; top: 4px; inset-inline-start: 2px; min-width: 18px; height: 18px; border-radius: var(--radius-pill); background: var(--danger); color: var(--on-primary); font-size: 11px; display: flex; align-items: center; justify-content: center; padding: 0 4px; }
+.badge { position: absolute; top: 4px; inset-inline-start: 2px; min-width: 18px; height: 18px; border-radius: var(--radius-pill); background: var(--danger); color: var(--on-primary); font-size: var(--fs-badge); display: flex; align-items: center; justify-content: center; padding: 0 4px; }
 .feed-wrap { max-width: 560px; margin: 0 auto; padding: var(--space-3) max(16px, env(safe-area-inset-right, 0px)) 110px max(16px, env(safe-area-inset-left, 0px)); display: flex; flex-direction: column; gap: var(--space-3); }
 .tabs { display: flex; gap: var(--space-2); overflow-x: auto; scrollbar-width: none; }
 .tabs button { flex: none; min-height: 40px; padding: 0 var(--space-4); border-radius: var(--radius-pill); border: 1px solid var(--line); background: var(--surface); color: var(--ink); font: inherit; font-size: 15px; cursor: pointer; }
@@ -264,7 +264,6 @@ details.card summary { cursor: pointer; font-weight: 700; min-height: var(--targ
 .app { min-height: 100dvh; background: var(--paper); }
 .app-top { position: sticky; top: 0; z-index: 8; display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); background: var(--surface); border-bottom: 1px solid var(--line); padding: var(--space-1) max(16px, env(safe-area-inset-right, 0px)) var(--space-1) max(16px, env(safe-area-inset-left, 0px)); }
 .app-top .brand { text-decoration: none; min-height: var(--target-min); gap: var(--space-2); }
-.app-body { padding-bottom: calc(84px + env(safe-area-inset-bottom, 0px)); }
 .app-body > .screen { min-height: auto; padding-top: var(--space-4); }
 .app-body > .home, .app-body > .tree { min-height: auto; }
 .icon { flex: none; display: block; }
@@ -282,9 +281,6 @@ details.card summary { cursor: pointer; font-weight: 700; min-height: var(--targ
 .nav-item.publish { background: none; color: var(--primary); }
 .nav-item.publish .icon { width: 40px; height: 40px; padding: 8px; border-radius: var(--radius-pill); background: var(--primary); color: var(--on-primary); margin-top: -6px; }
 /* The tree keeps its own tool row (رجوع · أنا · ابحث) just above the app navigation. */
-.app .dock { bottom: calc(64px + env(safe-area-inset-bottom, 0px)); border-bottom: 1px solid var(--line); }
-.app .tree .appbar { top: 50px; z-index: 7; }
-.app .tree-wrap { padding-bottom: 150px; }
 .menu-list { list-style: none; margin: 0; padding: 0; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-lg); overflow: hidden; }
 .menu-list li + li { border-top: 1px solid var(--line); }
 .menu-list a { display: flex; align-items: center; justify-content: space-between; min-height: 52px; padding: 0 var(--space-4); color: var(--ink); text-decoration: none; font-weight: 600; }
@@ -625,12 +621,9 @@ button.nav-item { border: 0; font: inherit; font-size: 12px; font-weight: 600; c
 .tree .appbar .tabs button { min-height: 36px; padding: 0 var(--space-3); font-size: 14px; }
 .st-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); }
 .st-row .st-key { margin: 0; }
-.app .dock { padding-top: var(--space-1); padding-bottom: var(--space-1); }
-.app .dock button { min-height: 40px; font-size: 15px; }
 .priv-row .priv-now { display: inline-flex; align-items: center; gap: var(--space-2); }
 .priv-row .priv-now small { color: var(--muted); font-size: 13px; font-weight: 600; }
 /* #68-36: inside the app every screen and form uses the same reading width as the news. */
-.app .screen { max-width: 560px; }
 /* #68-19: secondary text. Measured: muted on paper 5.3:1, on the soft green 4.9:1, dark mode 8.4:1 and 5.7:1 (all
    pass AA); the smallest running text (the «أنت» tag and the relative strip) is raised from 10–11px to 12px. */
 
@@ -638,37 +631,11 @@ button.nav-item { border: 0; font: inherit; font-size: 12px; font-weight: 600; c
    same as the approved prototype: 15px body, 13px secondary, 22px page titles, cards with 12–16px padding, 44px
    buttons, no paragraph margins inside cards, and action rows that never wrap (they shrink instead), so a phone
    with larger system text still looks like an app. Welcome and sign-in screens (outside .app) keep their size. */
-.app { font-size: 15px; line-height: 1.55; }
-.app .screen { padding: var(--space-4) max(16px, env(safe-area-inset-right, 0px)) 110px max(16px, env(safe-area-inset-left, 0px)); gap: var(--space-3); min-height: 0; }
-.app .feed-wrap { padding-top: var(--space-3); gap: var(--space-3); }
-.app .flow { gap: var(--space-3); }
-.app .title { font-size: 22px; line-height: 30px; }
-.app .subtitle { font-size: 17px; line-height: 26px; }
-.app .lead { font-size: 15px; line-height: 24px; }
-.app .hint { font-size: 13px; line-height: 20px; }
-.app .note { font-size: 13px; line-height: 20px; padding: var(--space-2) var(--space-3); }
-.app .card { padding: var(--space-3) var(--space-4); }
-.app .card p, .app .card ul, .app .card ol, .app .card dl, .app .card h2, .app .card h3 { margin-block: 0; }
-.app .card > * + * { margin-top: var(--space-2); }
-.app .card.flow > * + *, .app .card.post > * + * { margin-top: 0; }
-.app .btn { min-height: 44px; font-size: 15px; }
-.app .btn.small { min-height: 36px; font-size: 14px; }
-.app .field { font-size: 14px; gap: var(--space-1); }
-.app .field input, .app .select { height: 46px; font-size: 16px; }
-.app .field textarea, .app textarea { font-size: 16px; }
-.app .choice-item { min-height: 44px; font-size: 15px; }
-.app .post-author { font-size: 15px; }
-.app .post-body { font-size: 15px; line-height: 1.7; }
-.app .share-card .subtitle { font-size: 16px; line-height: 24px; }
-.post-actions { flex-wrap: nowrap; justify-content: space-between; gap: 0; }
-.post-actions > * { flex: 0 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; }
 
 /* D-125: the tab bar inside a page, under the app bar; a count of what is new on each tab. */
 .toptabs { display: flex; background: var(--surface); border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 6; }
-.app .toptabs { top: 53px; }
-.toptabs button { flex: 1 1 0; min-width: 0; min-height: 46px; border: 0; background: none; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 6px; font: inherit; font-size: 14px; font-weight: 600; color: var(--muted); border-bottom: 3px solid transparent; padding: 0 var(--space-1); white-space: nowrap; }
 .toptabs button[aria-selected="true"] { color: var(--ink); font-weight: 700; border-bottom-color: var(--primary); }
-.toptabs .cnt { min-width: 20px; height: 20px; padding: 0 6px; border-radius: var(--radius-pill); background: var(--primary); color: var(--on-primary); font-size: 11px; font-weight: 700; display: inline-grid; place-items: center; }
+.toptabs .cnt { min-width: 20px; height: 20px; padding: 0 6px; border-radius: var(--radius-pill); background: var(--primary); color: var(--on-primary); font-size: var(--fs-badge); font-weight: 700; display: inline-grid; place-items: center; }
 .post.fresh { border-inline-start: 3px solid var(--primary); }
 /* «يحتاجك» and «صِل رحمك»: one list card, one action per line. */
 .needs { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-lg); overflow: hidden; }
@@ -678,7 +645,7 @@ button.nav-item { border: 0; font: inherit; font-size: 12px; font-weight: 600; c
 .need .t { display: flex; flex-direction: column; min-width: 0; }
 .need .t b { font-size: 14px; font-weight: 600; line-height: 1.45; }
 .need .t small { font-size: 12px; color: var(--muted); }
-.need .kind { font-size: 11px; font-weight: 700; color: var(--kc); }
+.need .kind { font-size: var(--fs-badge); font-weight: 700; color: var(--kc); }
 .need[data-k="need"] { --kc: var(--gold); } .need[data-k="need"] .kind { color: var(--gold-ink); }
 .need[data-k="game"] { --kc: var(--kin); }
 .need[data-k="visit"] { --kc: var(--pending); } .need[data-k="visit"] .kind { color: var(--muted); }
@@ -691,24 +658,21 @@ button.nav-item { border: 0; font: inherit; font-size: 12px; font-weight: 600; c
 .sila-row .t b { font-size: 14px; font-weight: 600; }
 .sila-row .t small { font-size: 12px; color: var(--muted); }
 .sila-row .btn.small { width: auto; grid-column: span 2; }
-.icon-btn.round { min-width: 40px; min-height: 40px; background: var(--primary-soft); }
 /* A small switch between views of the same thing (D-126: one person · drawing · list). */
 .seg { display: inline-grid; grid-auto-flow: column; grid-auto-columns: 1fr; background: var(--sand); border-radius: var(--radius-pill); padding: 3px; gap: 2px; }
-.seg button { min-height: 34px; border: 0; border-radius: var(--radius-pill); background: none; font: inherit; font-weight: 600; font-size: 13px; color: var(--muted); cursor: pointer; padding: 0 var(--space-3); white-space: nowrap; }
 .seg button[aria-pressed="true"], .seg button[aria-selected="true"] { background: var(--surface); color: var(--primary); box-shadow: 0 0 0 1px var(--line); }
 .readout { display: grid; grid-template-columns: auto 1fr; gap: 4px var(--space-3); background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius-md); padding: var(--space-2) var(--space-3); margin: 0; font-size: 14px; }
 .readout dt { color: var(--muted); font-size: 13px; }
 .readout dd { margin: 0; font-weight: 700; }
 .need > a.t { text-decoration: none; color: var(--ink); }
-.app .tree .toptabs ~ .appbar { top: 99px; }
 .need.plain::before { background: none; }
 /* D-124: «رسائلي» and a conversation. */
-.chip-mini { font-size: 11px; font-weight: 700; border-radius: var(--radius-pill); padding: 1px 8px; background: var(--sand); color: var(--ink); white-space: nowrap; }
+.chip-mini { font-size: var(--fs-badge); font-weight: 700; border-radius: var(--radius-pill); padding: 1px 8px; background: var(--sand); color: var(--ink); white-space: nowrap; }
 .dot-new { display: inline-block; width: 8px; height: 8px; border-radius: var(--radius-pill); background: var(--primary); margin-inline-start: 6px; vertical-align: middle; }
 .as-note { margin: 0; font-size: 13px; background: var(--gold-soft); border-radius: var(--radius-md); padding: var(--space-2) var(--space-3); }
 .thread { display: flex; flex-direction: column; gap: 6px; }
 .msg { max-width: 82%; margin: 0; padding: 8px 12px; border-radius: var(--radius-lg); font-size: 15px; white-space: pre-wrap; overflow-wrap: anywhere; }
-.msg small { display: block; font-size: 11px; color: var(--muted); }
+.msg small { display: block; font-size: var(--fs-badge); color: var(--muted); }
 .msg.them { background: var(--surface); border: 1px solid var(--line); align-self: flex-start; }
 .msg.me { background: var(--primary-soft); align-self: flex-end; }
 .composer { display: flex; gap: var(--space-2); position: sticky; bottom: calc(72px + env(safe-area-inset-bottom, 0px)); background: var(--paper); padding-block: var(--space-2); }
@@ -727,10 +691,9 @@ button.nav-item { border: 0; font: inherit; font-size: 12px; font-weight: 600; c
 .case-card .link-btn { align-self: flex-start; }
 .bar-p { display: block; height: 6px; border-radius: var(--radius-pill); background: var(--sand); overflow: hidden; }
 .bar-p i { display: block; height: 100%; background: var(--gold); }
-.type-chip { font-size: 11px; font-weight: 700; border-radius: var(--radius-pill); padding: 1px 8px; white-space: nowrap; }
+.type-chip { font-size: var(--fs-badge); font-weight: 700; border-radius: var(--radius-pill); padding: 1px 8px; white-space: nowrap; }
 .type-chip.bill { background: var(--gold-soft); color: var(--gold-ink); }
 .type-chip.cash { background: var(--primary-soft); color: var(--primary); }
-.type-chip.need { background: var(--sand); color: var(--ink); }
 .type-chip.fund { background: var(--primary); color: var(--on-primary); }
 .types { display: grid; grid-template-columns: repeat(auto-fit, minmax(9.5em, 1fr)); gap: var(--space-2); }
 .types > * { text-align: start; border: 1px solid var(--line); background: var(--surface); border-radius: var(--radius-lg); padding: var(--space-3); cursor: pointer; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; font: inherit; color: var(--ink); text-decoration: none; }
@@ -742,3 +705,79 @@ button.nav-item { border: 0; font: inherit; font-size: 12px; font-weight: 600; c
 .acct-row small { font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
 .acct-row .btn.small { width: auto; flex: none; }
 .top-line { display: flex; align-items: center; gap: var(--space-2); }
+
+/* ───────── #72 (2026-11-18): one source for sizes in the app and its layers ─────────
+   The type scale, control heights and touch targets live here once, and apply to the app frame (`.app`) and to what
+   is drawn above it outside the frame (`.app-layer`: «بادر»). Bars publish their real heights (useBarHeight), so sticky
+   bars stack and the page clears the bottom bars at any text size. Component matrix: docs/ux/COMPONENTS.md. */
+:root {
+  --fs-badge: 12px;  /* counts, chips: never information needed to decide */
+  --fs-help: 13px;   /* hints, meta lines, secondary */
+  --fs-ui: 14px;     /* buttons inside cards, tabs, chips with words */
+  --fs-body: 15px;   /* running text */
+  --fs-input: 16px;  /* what is typed (16px keeps iOS from zooming) */
+  --fs-sub: 17px;    /* section titles */
+  --fs-title: 22px;  /* page titles */
+  --h-touch: 44px;   /* the smallest touch target */
+  --h-control: 48px; /* fields and main buttons */
+  --gap-field: 6px;  /* a label and its field */
+  --gap-group: 16px; /* between groups of fields */
+}
+:is(.app, .app-layer) { font-size: var(--fs-body); line-height: 1.55; }
+.app .screen { max-width: 560px; padding: var(--space-4) max(16px, env(safe-area-inset-right, 0px)) var(--space-6) max(16px, env(safe-area-inset-left, 0px)); gap: var(--space-3); min-height: 0; }
+.app-body { padding-bottom: calc(var(--app-bottom-h, 64px) + var(--space-2)); }
+.app .feed-wrap { padding-top: var(--space-3); gap: var(--space-3); }
+:is(.app, .app-layer) .flow { gap: var(--space-3); }
+:is(.app, .app-layer) .title { font-size: var(--fs-title); line-height: 30px; }
+:is(.app, .app-layer) .subtitle { font-size: var(--fs-sub); line-height: 26px; }
+:is(.app, .app-layer) .lead { font-size: var(--fs-body); line-height: 24px; }
+:is(.app, .app-layer) .hint { font-size: var(--fs-help); line-height: 20px; }
+:is(.app, .app-layer) .note { font-size: var(--fs-help); line-height: 20px; padding: var(--space-2) var(--space-3); }
+:is(.app, .app-layer) .card { padding: var(--space-3) var(--space-4); }
+:is(.app, .app-layer) .card :is(p, ul, ol, dl, h2, h3) { margin-block: 0; }
+:is(.app, .app-layer) .card > * + * { margin-top: var(--space-2); }
+:is(.app, .app-layer) :is(.card.flow, .card.post) > * + * { margin-top: 0; }
+:is(.app, .app-layer) .btn { min-height: var(--h-touch); font-size: var(--fs-body); }
+:is(.app, .app-layer) .btn.primary:not(.small) { min-height: var(--h-control); }
+:is(.app, .app-layer) .btn.small { min-height: var(--h-touch); font-size: var(--fs-ui); }
+:is(.app, .app-layer) .field { font-size: var(--fs-ui); gap: var(--gap-field); }
+:is(.app, .app-layer) :is(.field input, .select) { height: var(--h-control); font-size: var(--fs-input); }
+:is(.app, .app-layer) textarea { font-size: var(--fs-input); }
+:is(.app, .app-layer) .choice-item { min-height: var(--h-touch); font-size: var(--fs-body); }
+:is(.app, .app-layer) .sheet-title { font-size: var(--fs-sub); }
+:is(.app, .app-layer) .sheet .icon-btn { min-width: var(--h-touch); min-height: var(--h-touch); }
+.app .post-author { font-size: var(--fs-body); }
+.app .post-body { font-size: var(--fs-body); line-height: 1.7; }
+.app .share-card .subtitle { font-size: 16px; line-height: 24px; }
+/* Bars: each sits under the one above it, at its measured height. */
+.app .toptabs { top: var(--app-top-h, 53px); }
+.app .tree .appbar { top: var(--app-top-h, 53px); z-index: 7; }
+.app .tree .toptabs ~ .appbar { top: calc(var(--app-top-h, 53px) + var(--toptabs-h, 46px)); }
+.app .dock { bottom: var(--app-bottom-h, 64px); border-bottom: 1px solid var(--line); padding-top: var(--space-1); padding-bottom: var(--space-1); }
+.app .dock button { min-height: var(--h-touch); font-size: var(--fs-body); }
+.app .tree-wrap { padding-bottom: calc(var(--dock-h, 56px) + var(--space-4)); }
+/* #72-9: tabs keep their words; when they do not fit, the bar scrolls sideways instead of cutting them. */
+.toptabs { overflow-x: auto; scrollbar-width: none; }
+.toptabs::-webkit-scrollbar { display: none; }
+.toptabs button { flex: 1 0 auto; min-height: var(--h-touch); border: 0; background: none; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 6px; font: inherit; font-size: var(--fs-ui); font-weight: 600; color: var(--muted); border-bottom: 3px solid transparent; padding: 0 var(--space-3); white-space: nowrap; }
+/* #72-5: touch targets of 44px, the look stays small. */
+.seg { padding: 3px; }
+.seg button { min-height: 38px; border: 0; border-radius: var(--radius-pill); background: none; font: inherit; font-weight: 600; font-size: var(--fs-help); color: var(--muted); cursor: pointer; padding: 0 var(--space-3); white-space: nowrap; }
+.icon-btn.round { min-width: var(--h-touch); min-height: var(--h-touch); background: var(--primary-soft); }
+/* #72-3: post actions never cut: the count stays, and the word under the icon is dropped when the card is narrow. */
+.post-actions { container-type: inline-size; flex-wrap: wrap; justify-content: space-between; gap: 0; }
+.post-actions > * { flex: 0 0 auto; white-space: nowrap; }
+@container (max-width: 300px) { .post-actions .act-l.word { display: none; } }
+/* #72-2: the chip of a general need is a chip, not the «يحتاجك» row. */
+.type-chip.general { background: var(--sand); color: var(--ink); }
+
+/* Exceptions to the type scale (#72-4), on purpose: text inside drawings (the tree's SVG, 11px drawing units scaled with
+   the zoom) and the two digits inside the 32px completion ring (10px). */
+/* #72: at 200% text (about 200px of width) the top bar keeps its buttons and drops the word beside the logo. */
+@media (max-width: 300px) {
+  .app-top .brand { display: none; } .app-top { gap: 0; justify-content: flex-end; }
+  .bottom-nav div { gap: 0; } .nav-item { min-width: 0; flex: 1 1 0; } .nav-item span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; } /* the icons stay; the names are read aloud */
+  .tree .appbar { flex-wrap: wrap; } .tree .appbar .seg { max-width: 100%; }
+  .seg button { padding: 0 var(--space-2); }
+}
+.chips, .choice.chips, .tabs { flex-wrap: wrap; }

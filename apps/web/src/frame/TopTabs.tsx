@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { useBarHeight } from './useBarHeight';
 import { toArabicDigits } from '@qurba/calendar';
 
 // D-125 (owner, 2026-11-17): two tab bars, as in Twitter/X. The bottom bar moves between pages; this bar moves inside a
@@ -8,8 +9,10 @@ import { toArabicDigits } from '@qurba/calendar';
 export interface TabItem { key: string; label: string; count?: number }
 
 export function TopTabs({ items, current, onChange, label }: { items: TabItem[]; current: string; onChange: (k: string) => void; label: string }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useBarHeight(ref, '--toptabs-h');
   return (
-    <div className="toptabs" role="tablist" aria-label={label}>
+    <div className="toptabs" role="tablist" aria-label={label} ref={ref}>
       {items.map(t => {
         const n = t.key === current ? 0 : t.count ?? 0;
         return (

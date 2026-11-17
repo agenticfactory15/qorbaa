@@ -12,6 +12,7 @@ import { PersonDetails } from '../privacy/PersonDetails';
 import { Avatar } from '../photo/Photo';
 import { BranchView, type DrawnSpot } from './BranchView';
 import { markSeen, TopTabs, unseen, useHashTab } from '../frame/TopTabs';
+import { useBarHeight } from '../frame/useBarHeight';
 import { getFamily, type FamilyPage } from '../pages/api';
 import { toArabicDigits as AR } from '@qurba/calendar';
 
@@ -64,6 +65,8 @@ export function TreeScreen({ start = 'me' }: { start?: string }) {
   const [mode, setMode] = useState<'focus' | 'drawn' | 'list'>(() => (typeof window !== 'undefined' && window.innerWidth >= 900 ? 'drawn' : 'focus'));
   const [share, setShare] = useState<PreparedInvite | null>(null);
   const [spot, setSpot] = useState<DrawnSpot | null>(null);
+  const dockRef = useRef<HTMLElement>(null);
+  useBarHeight(dockRef, '--dock-h');
   // D-126: «الشجرة · الجدد · عائلتي».
   const [ttab, setTtab] = useHashTab(['tree', 'new', 'family']);
   const [recent, setRecent] = useState<Recent[] | null>(null);
@@ -273,7 +276,7 @@ export function TreeScreen({ start = 'me' }: { start?: string }) {
           </>
         )}
       </main>
-      <nav className="dock" aria-label="التنقل في الشجرة">
+      <nav className="dock" aria-label="التنقل في الشجرة" ref={dockRef}>
         <div>
           <button type="button" onClick={goBack} disabled={!back.length}>رجوع</button>
           <button type="button" className="main" onClick={() => view && go(view.me)} disabled={!view || mine === true}>أنا</button>
