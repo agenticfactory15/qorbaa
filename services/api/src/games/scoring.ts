@@ -10,6 +10,7 @@ export type Game = (typeof GAMES)[number];
 export type Ability = 'memory' | 'attention' | 'reasoning';
 export const ABILITY_OF: Record<Game, Ability> = { matrix: 'memory', seq: 'memory', eagle: 'attention', color: 'attention', pattern: 'reasoning', rotate: 'reasoning' };
 export const ABILITIES: Ability[] = ['memory', 'attention', 'reasoning'];
+export const ABILITY_NAME: Record<Ability, string> = { memory: 'الذاكرة', attention: 'التركيز', reasoning: 'الاستدلال' };
 export const GAME_NAME: Record<Game, string> = { matrix: 'ذاكرة المواقع', seq: 'تسلسل الأشكال', eagle: 'عين الصقر', color: 'تحدي الألوان', pattern: 'اكتشف النمط', rotate: 'تدوير الأشكال' };
 
 /**
@@ -56,6 +57,12 @@ export function gameIndex(roundIndices: number[]): number | null {
 }
 
 /** Ability index = mean of the game indices played in it, once the ability has ABILITY_MIN_ROUNDS rounds. */
+/** A week's ability index (owner's note 17): the mean of the game indices of the games played in it this week, from one round. */
+export function weekAbilityIndex(games: { index: number | null; rounds: number }[]): number | null {
+  const xs = games.filter(g => g.rounds > 0 && g.index !== null).map(g => g.index!);
+  return xs.length ? Math.round(xs.reduce((a, b) => a + b, 0) / xs.length) : null;
+}
+
 export function abilityIndex(games: { index: number | null; rounds: number }[]): number | null {
   const rounds = games.reduce((n, g) => n + g.rounds, 0);
   const xs = games.filter(g => g.index !== null).map(g => g.index!);
@@ -74,7 +81,7 @@ export function weekStart(now = new Date()): Date {
 
 /** Age band from a Gregorian birth year (D-116); null when unknown. */
 export type Band = 'young' | 'youth' | 'middle' | 'elders';
-export const BAND_NAME: Record<Band, string> = { young: 'الناشئة', youth: 'الشباب', middle: 'الكهول', elders: 'الأجداد' };
+export const BAND_NAME: Record<Band, string> = { young: 'الناشئة', youth: 'الشباب', middle: 'أهل الخبرة', elders: 'الأجداد' };
 export function band(gregBirthYear: number | null, now = new Date()): Band | null {
   if (!gregBirthYear) return null;
   const age = now.getUTCFullYear() - gregBirthYear;

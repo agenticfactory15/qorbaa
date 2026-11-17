@@ -2,10 +2,11 @@ import { Body, Controller, Delete, Get, HttpCode, Inject, Param, Post, Put, Quer
 import type { Request } from 'express';
 import { SessionsService } from '../identity/sessions.service';
 import { PagesService } from './pages.service';
+import { FamilyHistoryService } from './history.service';
 
 @Controller()
 export class PagesController {
-  constructor(@Inject(SessionsService) private readonly sessions: SessionsService, @Inject(PagesService) private readonly pages: PagesService) {}
+  constructor(@Inject(SessionsService) private readonly sessions: SessionsService, @Inject(PagesService) private readonly pages: PagesService, @Inject(FamilyHistoryService) private readonly famHistory: FamilyHistoryService) {}
   private async acc(req: Request) { return (await this.sessions.require(req)).accountId; }
 
   @Get('persons/:id/notes') async notes(@Req() req: Request, @Param('id') id: string) { return this.pages.notes(await this.acc(req), id); }
@@ -21,7 +22,18 @@ export class PagesController {
   @Get('persons/:id/lineage-card') async card(@Req() req: Request, @Param('id') id: string) { return this.pages.lineageCard(await this.acc(req), id); }
 
   @Get('groups/mine') async mine(@Req() req: Request) { return this.pages.myGroups(await this.acc(req)); }
+  @Get('groups/:id/stats') async stats(@Req() req: Request, @Param('id') id: string) { return this.pages.familyStats(await this.acc(req), id); }
   @Get('groups/:id') async group(@Req() req: Request, @Param('id') id: string) { return this.pages.familyPage(await this.acc(req), id); }
   @Put('groups/:id/tribe') async tribe(@Req() req: Request, @Param('id') id: string, @Body() b: { name?: unknown }) { return this.pages.setTribe(await this.acc(req), id, b?.name); }
+  // D-118 §5: family history events.
+  @Get('groups/:id/events') async events(@Req() req: Request, @Param('id') id: string) { return this.famHistory.list(await this.acc(req), id); }
+  @Post('groups/:id/events') @HttpCode(200) async addEvent(@Req() req: Request, @Param('id') id: string, @Body() b: Record<string, unknown>) { return this.famHistory.add(await this.acc(req), id, b ?? {}); }
+  @Put('groups/:id/events/:ev') async editEvent(@Req() req: Request, @Param('id') id: string, @Param('ev') ev: string, @Body() b: Record<string, unknown>) { return this.famHistory.edit(await this.acc(req), id, ev, b ?? {}); }
+  @Get('groups/:id/events/:ev/versions') async eventVersions(@Req() req: Request, @Param('id') id: string, @Param('ev') ev: string) { return this.famHistory.versions(await this.acc(req), id, ev); }
+  @Post('groups/:id/events/:ev/remove') @HttpCode(200) async removeEvent(@Req() req: Request, @Param('id') id: string, @Param('ev') ev: string, @Body() b: Record<string, unknown>) { return this.famHistory.remove(await this.acc(req), id, ev, b?.reason); }
+  @Get('groups/:id/history') async history(@Req() req: Request, @Param('id') id: string) { return this.pages.history(await this.acc(req), id); }
+  @Get('groups/:id/revisions/:rev') async revision(@Req() req: Request, @Param('id') id: string, @Param('rev') rev: string) { return this.pages.revision(await this.acc(req), id, rev); }
+  @Post('groups/:id/revert') @HttpCode(200) async revert(@Req() req: Request, @Param('id') id: string, @Body() b: Record<string, unknown>) { return this.pages.revert(await this.acc(req), id, b?.revisionId, b?.reason); }
+  @Get('sources') async sources(@Req() req: Request) { await this.acc(req); return this.pages.sources(); }
   @Put('groups/:id/about') async about(@Req() req: Request, @Param('id') id: string, @Body() b: Record<string, unknown>) { return this.pages.editAbout(await this.acc(req), id, b ?? {}); }
 }

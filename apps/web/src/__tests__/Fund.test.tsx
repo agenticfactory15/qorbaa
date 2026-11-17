@@ -64,7 +64,7 @@ describe('family fund treasurer (#31)', () => {
     const fetch = vi.fn(route(status(), [d]));
     vi.stubGlobal('fetch', fetch);
     render(<Root path="/ihsan" search="" />);
-    expect(await screen.findByText(/لا تدفع قُربى شيئًا ولا تتحقق من السداد/)).toBeTruthy();
+    expect(await screen.findByText(/عبر «سداد» أو «دفع الفواتير»/)).toBeTruthy(); // owner's note 26
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'سأسددها' })); });
     expect(sent(fetch, '/ihsan/direct/d1/pledge')).toBeTruthy();
   });
