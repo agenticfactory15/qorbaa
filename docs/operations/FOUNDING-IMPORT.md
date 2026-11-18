@@ -88,3 +88,11 @@ Then import the corrected file **from the app**, not with `commit`: «استير
 
 The list of names is printed on the server and in the .csv file only. It is never pasted into an AI tool (D-057).
 
+## Merge copies of one person (D-133)
+
+```bash
+$C duplicates                 # plan: each group (the person kept ← its copies, and why) and namesakes to check; nothing changes
+$C duplicates --apply=<N>     # merges exactly the N copies the plan named, or nothing
+```
+Certain copies only: same sex and name (ة/ه and shadda alike), no different family name, a shared husband/wife or parent, and at least one added in the app. A member is never merged away. The copy's records, links, family and app data go to the person kept, and repeated links become one.
+

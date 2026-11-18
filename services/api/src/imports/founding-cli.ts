@@ -3,6 +3,7 @@ import { basename } from 'node:path';
 import { GedcomRefused } from '@qurba/gedcom';
 import { createPool } from '../db/db';
 import { importBatches, pruneBatch, type KeepReason } from './prune';
+import { mergeDuplicates } from './duplicates';
 import { foundingCheck, foundingImport, foundingInvite, foundingList, foundingRollback, type FoundingReport } from './founding';
 
 // Operator only, on the server, with the owner's approval (D-090, docs/operations/FOUNDING-IMPORT.md). Never from the app.
@@ -12,6 +13,7 @@ import { foundingCheck, foundingImport, foundingInvite, foundingList, foundingRo
 //   node dist/imports/founding-cli.js list
 //   node dist/imports/founding-cli.js invite   <batch-id> <xref>             first personal invitation (prints the link)
 //   node dist/imports/founding-cli.js rollback <batch-id> [--confirm]        undo the batch while nobody has joined it
+//   node dist/imports/founding-cli.js duplicates [--apply=<N>]                D-133: merge copies of one person (plan, then N)
 //   node dist/imports/founding-cli.js batches                                every committed import (founding and from the app)
 //   node dist/imports/founding-cli.js prune <batch-id> [--keep-invited] [--out=kept.csv]          plan: what stays, nothing kept
 //   node dist/imports/founding-cli.js prune <batch-id> --apply=<N> [--keep-invited] [--out=kept.csv]  D-132: remove the N the plan named
@@ -66,7 +68,7 @@ function print(r: FoundingReport) {
 
 void (async () => {
   const [cmd, a1, a2] = pos;
-  const usage = () => { console.error('usage: founding-cli.js check|trial|commit <file.ged> [--encoding-ok] | list | invite <batch> <xref> | rollback <batch> [--confirm] | batches | prune <batch> [--apply=<N>] [--keep-invited] [--out=file.csv]  [--json]'); process.exit(2); };
+  const usage = () => { console.error('usage: founding-cli.js check|trial|commit <file.ged> [--encoding-ok] | list | invite <batch> <xref> | rollback <batch> [--confirm] | duplicates [--apply=<N>] | batches | prune <batch> [--apply=<N>] [--keep-invited] [--out=file.csv]  [--json]'); process.exit(2); };
   if (!cmd) usage();
   try {
     if (cmd === 'check' || cmd === 'trial' || cmd === 'commit') {
@@ -89,6 +91,16 @@ void (async () => {
         if (!a1 || !a2) usage();
         const r = await foundingInvite(pool, a1!, a2!);
         console.log(json ? JSON.stringify(r, null, 2) : `invitation for ${r.name} (person ${r.personId}). Send it only to this person; it opens once, with the father's name.\n${r.link}\n\n${r.text}`);
+        return;
+      }
+      if (cmd === 'duplicates') {
+        const exp = args.find(a => a.startsWith('--apply='))?.slice('--apply='.length);
+        const r = await mergeDuplicates(pool, { apply: exp !== undefined, expectMerged: exp === undefined ? undefined : Number(exp) });
+        if (json) { console.log(JSON.stringify(r, null, 2)); return; }
+        console.log(`${r.mode === 'apply' ? 'APPLIED' : 'PLAN ONLY (nothing changed)'}  copies merged: ${r.merged} in ${r.groups.length} groups  (${r.ms} ms)`);
+        for (const g of r.groups) console.log(`  ${g.keep.name}${g.keep.registered ? ' (مسجّل)' : ''}  ← ${g.copies.length} ${g.copies.length === 1 ? 'نسخة' : 'نسخ'}  (${g.why})`);
+        if (r.possible.length) { console.log('same name in the same family, not merged (check in the app, «هو نفسه»):'); for (const p of r.possible) console.log(`  ${p.name} ×${p.count}`); }
+        if (r.mode === 'plan') console.log(`to do it:  node dist/imports/founding-cli.js duplicates --apply=${r.merged}`);
         return;
       }
       if (cmd === 'batches') { const l = await importBatches(pool); console.log(json ? JSON.stringify(l, null, 2) : l.map(b => `${b.id}  ${b.kind}  ${b.file ?? ''}  ${b.persons} people  ${b.members} joined  ${b.at}`).join('\n') || '(none)'); return; }
