@@ -12,7 +12,9 @@ export type ObjectType = 'post' | 'comment' | 'memory' | 'about' | 'account';
 export interface ReportRow { id: string; objectType: ObjectType; objectId: string; reason: string; state: string; excerpt: string; objectState: string; createdAt: string }
 export const report = (objectType: ObjectType, objectId: string, reason: string) => call<{ ok: true }>('reports', 'POST', { objectType, objectId, reason });
 export const myRoles = () => call<{ moderator: boolean; superAdmin: boolean }>('me/roles');
-export const modQueue = () => call<{ reports: ReportRow[]; objections: { id: string; excerpt: string; reasons: string[] }[] }>('moderation');
+export interface ModCounts { open: number; objections: number; handled: number; escalated: number }
+export type ModView = 'open' | 'handled' | 'escalated';
+export const modQueue = (view: ModView = 'open') => call<{ view?: ModView; counts?: ModCounts; reports: ReportRow[]; objections: { id: string; excerpt: string; reasons: string[] }[] }>(view === 'open' ? 'moderation' : `moderation?view=${view}`);
 export const modAct = (id: string, action: 'hide' | 'dismiss' | 'escalate') => call<{ state: string }>(`moderation/reports/${id}`, 'POST', { action });
 export const modMemory = (id: string, decision: 'restore' | 'hide') => call<{ state: string }>(`moderation/memories/${id}`, 'POST', { decision });
 export const sendFeedback = (kind: 'problem' | 'idea' | 'data_request', text: string) => call<{ id: string }>('feedback', 'POST', { kind, text });

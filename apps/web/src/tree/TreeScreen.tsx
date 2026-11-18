@@ -298,6 +298,7 @@ export function TreeScreen({ start = 'me' }: { start?: string }) {
               <li><a href="/tribes">القبائل</a></li>
               <li><a href="/elders">كبار العائلة</a></li>
               <li><a href="/confirmations">تأكيدات بانتظارك</a></li>
+              <li><a href="/tree/edits">تعديلاتي</a></li>
               <li><a href="/import">استيراد ملف شجرة (GEDCOM)</a></li>
             </ul>
           </div>

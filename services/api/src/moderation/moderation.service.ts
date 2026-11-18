@@ -87,13 +87,30 @@ export class ModerationService {
     return out;
   }
 
-  async queue(accountId: string) {
+  /**
+   * #88 (owner, 2026-11-18): the family moderator's work at a glance: open reports, memory objections, reports handled
+   * (hidden or dismissed, last 90 days) and those passed to the super admin. Counts of his families only; each opens
+   * its list here (`view`). No new role and no new powers: lineage edits are never his to approve.
+   */
+  async queue(accountId: string, view: unknown = 'open') {
     const comps = await this.moderated(accountId);
     if (!comps.length) throw new ForbiddenException({ error: 'not_moderator' });
+    const v = view === 'handled' || view === 'escalated' ? view : 'open';
+    const n = (await this.pool.query<{ open: number; handled: number; escalated: number; objections: number }>(
+      `select count(*) filter (where state = 'open')::int as open,
+              count(*) filter (where state in ('hidden', 'dismissed') and handled_at > now() - interval '90 days')::int as handled,
+              count(*) filter (where state = 'escalated')::int as escalated,
+              (select count(*)::int from memory_entry m join person p on p.id = m.person_id where m.state = 'objected' and p.component_id = any($1::uuid[])) as objections
+         from content_report where component_id = any($1::uuid[])`, [comps])).rows[0]!;
+    const counts = { open: n.open, objections: n.objections, handled: n.handled, escalated: n.escalated };
+    if (v !== 'open') {
+      const reports = (await this.queueFor(comps, v === 'handled' ? ['hidden', 'dismissed'] : ['escalated']));
+      return { view: v, counts, reports: v === 'handled' ? reports.slice(-100).reverse() : reports, objections: [] };
+    }
     const objections = await this.pool.query<{ id: string; body: string; reasons: string[] }>(
       `select m.id, left(m.body, 140) as body, array_agg(o.reason) as reasons from memory_entry m join person p on p.id = m.person_id
          join memory_objection o on o.entry_id = m.id where m.state = 'objected' and p.component_id = any($1::uuid[]) group by m.id, m.body`, [comps]);
-    return { reports: await this.queueFor(comps, ['open']), objections: objections.rows.map(x => ({ id: x.id, excerpt: x.body, reasons: x.reasons })) };
+    return { view: v, counts, reports: await this.queueFor(comps, ['open']), objections: objections.rows.map(x => ({ id: x.id, excerpt: x.body, reasons: x.reasons })) };
   }
 
   /** Hide (reversible), dismiss, or pass to the super admin. */

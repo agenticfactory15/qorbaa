@@ -7,6 +7,7 @@ import { TreeScreen } from './tree/TreeScreen';
 import { PrintTreePage } from './tree/PrintTree';
 import { Confirmations, ImportScreen } from './imports/ImportScreen';
 import { BulkInvite } from './tree/BulkInvite';
+import { MyEdits } from './tree/MyEdits';
 import { PrivacyScreen } from './privacy/PrivacyScreen';
 import { JoinFlow } from './join/JoinFlow';
 import { Consents, Home, Inbox, PostPage, Publish } from './feed/Feed';
@@ -46,6 +47,8 @@ export function Root({ path = window.location.pathname, search = window.location
   if (/^\/profile\/complete\/?$/.test(path)) return frame(null, <ProfileCompletion />);
   if (/^\/tree\/?$/.test(path)) return frame('tree', <TreeScreen />);
   // D-118 §3: print a tree to PDF.
+  // #86: «تعديلاتي», my changes to the tree.
+  if (/^\/tree\/edits\/?$/.test(path)) return frame('tree', <MyEdits />);
   if (/^\/tree\/print\/?$/.test(path)) return frame('tree', <PrintTreePage search={search} />);
   // /tree/<person>: opens on that person with «الطريق إليه» (the lineage card's QR code leads here).
   const treeAt = /^\/tree\/([0-9a-f-]{36})\/?$/.exec(path)?.[1];

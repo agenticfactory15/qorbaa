@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, Inject, Param, Post, Req } from '@nestjs/common';
+import { Body, Controller, Query, Get, HttpCode, Inject, Param, Post, Req } from '@nestjs/common';
 import type { Request } from 'express';
 import { SessionsService } from '../identity/sessions.service';
 import { RolesService } from '../roles/roles.service';
@@ -20,7 +20,7 @@ export class ModerationController {
   }
 
   // family moderator
-  @Get('moderation') async queue(@Req() req: Request) { return this.mod.queue(await this.acc(req)); }
+  @Get('moderation') async queue(@Req() req: Request, @Query('view') view?: string) { return this.mod.queue(await this.acc(req), view); }
   @Post('moderation/reports/:id') @HttpCode(200) async act(@Req() req: Request, @Param('id') id: string, @Body() b: B) { return this.mod.act(await this.acc(req), id, b?.action); }
   @Post('moderation/memories/:id') @HttpCode(200) async memory(@Req() req: Request, @Param('id') id: string, @Body() b: B) { return this.mod.memoryDecision(await this.acc(req), id, b?.decision); }
   @Post('moderation/handover') @HttpCode(200) async handover(@Req() req: Request, @Body() b: B) { return this.mod.handover(await this.acc(req), b?.personId); }

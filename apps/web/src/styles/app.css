@@ -790,3 +790,20 @@ button.nav-item { border: 0; font: inherit; font-size: 12px; font-weight: 600; c
 .push-card { display: grid; gap: var(--space-2); }
 .push-card .btn { justify-self: start; }
 .sheet.push-ask { inset: auto 0 0 0; max-height: 88vh; overflow-y: auto; border-radius: var(--radius-lg) var(--radius-lg) 0 0; padding-bottom: env(safe-area-inset-bottom, 0px); }
+
+/* #86: «تعديلاتي». */
+.edits { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); }
+.edit { border: 1px solid var(--line); border-radius: var(--radius-md); padding: var(--space-3); display: grid; gap: var(--space-1); background: var(--surface); }
+.edit-head { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-2); flex-wrap: wrap; }
+.edit .state { font-size: var(--fs-badge); padding: 2px var(--space-2); border-radius: var(--radius-pill); background: var(--sand); white-space: nowrap; }
+.edit .state.pending { background: var(--gold-soft); color: var(--gold-ink); }
+.edit .state.rejected { background: var(--sand); color: var(--danger); }
+.edit .state.applied { background: var(--primary-soft); color: var(--primary); }
+.edit details summary { min-height: var(--h-touch); display: inline-flex; align-items: center; color: var(--primary); cursor: pointer; }
+
+/* #88: the family moderator's numbers; each opens its list. */
+.mod-counts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); }
+.mod-count { display: grid; gap: 2px; text-align: start; padding: var(--space-2) var(--space-3); min-height: var(--h-control); border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--surface); color: var(--ink); font: inherit; cursor: pointer; }
+.mod-count b { font-size: var(--fs-title); }
+.mod-count small { color: var(--muted); font-size: var(--fs-help); }
+.mod-count.on { border-color: var(--primary); background: var(--primary-soft); }
