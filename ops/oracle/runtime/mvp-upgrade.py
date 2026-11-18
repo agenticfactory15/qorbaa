@@ -136,16 +136,22 @@ def write_posthog_files(values,secret_dir,run_dir):
     return api,web,'on-'+hashlib.sha256((values['POSTHOG_KEY']+'|'+values['POSTHOG_HOST']).encode()).hexdigest()[:16]
 def api_env_files(api,secret_dir,analytics_env=None):
     """Moves optional integrations (Google, Web Push, mail) out of the compose file into the private integrations file,
-    keeps them as they are, and adds the analytics file; PostHog values never stay inline in compose."""
+    keeps them as they are, and adds the analytics file; PostHog values never stay inline in compose. Every env_file
+    reference the service already has is kept, in its order and form; only the analytics file is managed here (added
+    when on, dropped when off), and nothing is listed twice."""
     env=api.setdefault('environment',{})
     optional={k:v for k,v in env.items() if k.startswith(('GOOGLE_','VAPID_')) or k=='MAIL_TRANSPORT'}
     for k in list(optional)+[k for k in POSTHOG_KEYS if k in env]:env.pop(k,None)
-    files=[]
+    existing=api.get('env_file') or []
+    if isinstance(existing,(str,dict)):existing=[existing]
+    path_of=lambda e:str(e.get('path','')) if isinstance(e,dict) else str(e)
+    analytics_path=str(pathlib.Path(secret_dir)/'analytics.env')
+    files=[e for e in existing if path_of(e)!=analytics_path]
     if optional:
         envfile=pathlib.Path(secret_dir)/'integrations.env'
         write(envfile,''.join(k+'='+json.dumps(v)+'\n' for k,v in optional.items()))
-        files.append(str(envfile))
-    if analytics_env:files.append(str(analytics_env))
+        if str(envfile) not in map(path_of,files):files.append(str(envfile))
+    if analytics_env and str(analytics_env) not in map(path_of,files):files.append(str(analytics_env))
     if files:api['env_file']=files
     else:api.pop('env_file',None)
     return api
@@ -164,7 +170,7 @@ def compose(api_image,web_image,subnet,analytics_env=None):
     # Keep all other services, existing project/network/volume names and port mapping.
     data=json.loads(out(P+['config','--format','json']))
     for s,image in [('api',api_image),('web',web_image)]:data['services'][s]['image']=image;data['services'][s].pop('build',None)
-    api=data['services']['api'];api.setdefault('environment',{}).update({'NODE_ENV':'production','APP_ORIGIN':ORIGIN,'HOST':'0.0.0.0','PORT':'3000','TRUST_PROXY':subnet,'MAINTENANCE_WORKER':'on','PUSH_WORKER':'off'})
+    api=data['services']['api'];api.setdefault('environment',{}).update({'NODE_ENV':'production','APP_ORIGIN':ORIGIN,'HOST':'0.0.0.0','PORT':'3000','TRUST_PROXY':subnet,'MAINTENANCE_WORKER':'on','PUSH_WORKER':'on'})
     api_env_files(api,ROOT/'.deploy/pilot-secrets',analytics_env)
     api['environment'].pop('NOTES_KEY',None)
     api['environment'].pop('DATABASE_URL',None)

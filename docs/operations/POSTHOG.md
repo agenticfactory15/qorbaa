@@ -25,7 +25,7 @@ Only these three settings are accepted. The deployment refuses the file (and nam
 | Web build | `VITE_POSTHOG_KEY` and `VITE_POSTHOG_HOST` reach `pnpm --filter @qurba/web build` as a BuildKit secret (`--secret id=posthog_web`), from a file in the protected run directory that is deleted after the build. The only build argument is `WEB_ANALYTICS` (`off`, or `on-` and a short hash, so a new key rebuilds the bundle). The project key ends up in the web bundle, as PostHog's browser key always does; it is a public key. |
 | API | `POSTHOG_KEY`, `POSTHOG_HOST` and `ANALYTICS_SALT` are written to `/opt/qurba/.deploy/pilot-secrets/analytics.env` (600) and given to the API as an `env_file`, next to the existing `integrations.env`. They are never written inline in the compose file. |
 | Host Caddy (CSP) | `connect-src 'self' https://us.i.posthog.com`. Scripts stay `'self'` only: PostHog loads no external scripts (`disable_external_dependency_loading`). The release smoke check verifies the header. |
-| Kept as they were | Google OAuth, Web Push (VAPID) and mail settings in `integrations.env`; the API's network and egress; existing environment files. |
+| Kept as they were | Google OAuth, Web Push (VAPID) and mail settings in `integrations.env`; `PUSH_WORKER=on` and `MAINTENANCE_WORKER=on`; the API's network and egress; every existing `env_file` reference, in its order and form (only `analytics.env` is added or dropped). |
 
 Without the store file the deployment prints `PostHog analytics: off`, builds the bundle without PostHog, and adds no analytics file.
 

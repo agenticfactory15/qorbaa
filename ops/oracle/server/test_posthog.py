@@ -64,4 +64,41 @@ class ComposeTests(unittest.TestCase):
   self.assertIn("connect-src 'self' https://us.i.posthog.com;",route)
   self.assertIn("script-src 'self';",route)
   self.assertEqual(route.count('posthog'),1)
+class PreservationTests(unittest.TestCase):
+ def test_existing_env_file_references_are_kept(self):
+  with tempfile.TemporaryDirectory() as d:
+   ops='/opt/qurba/.deploy/other.env';integ=str(pathlib.Path(d)/'integrations.env');analytics=pathlib.Path(d)/'analytics.env'
+   for existing in [[ops,integ],[{'path':ops,'required':True},{'path':integ,'required':True}],ops]:
+    with self.subTest(existing=existing):
+     api={'environment':{'GOOGLE_CLIENT_ID':'g','POSTHOG_KEY':KEY},'env_file':existing}
+     out=r.api_env_files(api,d,analytics)['env_file']
+     paths=[e['path'] if isinstance(e,dict) else e for e in out]
+     self.assertEqual(paths[0],ops)                      # kept first, in its own form
+     if isinstance(existing,list):self.assertEqual(out[:2],existing)
+     self.assertEqual(paths.count(integ),1 if isinstance(existing,list) else 1)
+     self.assertEqual(paths[-1],str(analytics));self.assertEqual(len(paths),len(set(paths)))
+ def test_turning_analytics_off_drops_only_its_file(self):
+  with tempfile.TemporaryDirectory() as d:
+   ops='/opt/qurba/.deploy/other.env';analytics=str(pathlib.Path(d)/'analytics.env')
+   out=r.api_env_files({'environment':{},'env_file':[ops,analytics]},d,None)
+   self.assertEqual(out['env_file'],[ops])
+ def test_production_compose_keeps_push_and_maintenance_workers_on(self):
+  src=(pathlib.Path(__file__).resolve().parents[1]/'runtime'/'mvp-upgrade.py').read_text()
+  self.assertIn("'MAINTENANCE_WORKER':'on','PUSH_WORKER':'on'})",src)
+  self.assertNotIn("'PUSH_WORKER':'off'})",src)  # the isolated test containers still pass -e PUSH_WORKER=off
+class ComposeGeneratorTests(unittest.TestCase):
+ def test_generated_compose_keeps_push_on_and_env_file_references(self):
+  from unittest.mock import patch
+  with tempfile.TemporaryDirectory() as d:
+   root=pathlib.Path(d);(root/'.deploy/pilot-secrets').mkdir(parents=True)
+   ops=str(root/'ops.env');analytics=root/'.deploy/pilot-secrets/analytics.env'
+   live={'services':{'api':{'image':'old','environment':{'PUSH_WORKER':'off','VAPID_PUBLIC_KEY':'vp','VAPID_PRIVATE_KEY':'vs','GOOGLE_CLIENT_ID':'g','POSTHOG_KEY':KEY},'env_file':[ops]},
+                     'web':{'image':'oldw','volumes':[]}},'secrets':{}}
+   with patch.object(r,'ROOT',root),patch.object(r,'MVP',root),patch.object(r,'out',return_value=json.dumps(live)):
+    data=json.loads(r.compose('api:new','web:new','172.20.0.0/16',analytics))
+   api=data['services']['api']
+   self.assertEqual(api['environment']['PUSH_WORKER'],'on')
+   self.assertEqual(api['env_file'],[ops,str(root/'.deploy/pilot-secrets/integrations.env'),str(analytics)])
+   self.assertNotIn('POSTHOG_KEY',api['environment']);self.assertNotIn(KEY,json.dumps(data))
+   self.assertIn('VAPID_PRIVATE_KEY=',(root/'.deploy/pilot-secrets/integrations.env').read_text())
 if __name__=='__main__':unittest.main()
