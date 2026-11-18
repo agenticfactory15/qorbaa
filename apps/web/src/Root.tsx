@@ -8,6 +8,7 @@ import { PrintTreePage } from './tree/PrintTree';
 import { Confirmations, ImportScreen } from './imports/ImportScreen';
 import { BulkInvite } from './tree/BulkInvite';
 import { MyEdits } from './tree/MyEdits';
+import { BookletPage } from './pages/Booklet';
 import { PrivacyScreen } from './privacy/PrivacyScreen';
 import { JoinFlow } from './join/JoinFlow';
 import { Consents, Home, Inbox, PostPage, Publish } from './feed/Feed';
@@ -66,6 +67,8 @@ export function Root({ path = window.location.pathname, search = window.location
   const notes = idOf('notes'); if (notes) return frame(null, <NotesPage id={notes} />);
   const wafa = idOf('wafa'); if (wafa) return frame(null, <WafaPage id={wafa} />);
   const card = idOf('card'); if (card) return frame(null, <CardPage id={card} />);
+  // #87: the family booklet, made in the browser.
+  const bk = /^\/family\/([0-9a-f-]{36})\/booklet\/?$/.exec(path)?.[1]; if (bk) return frame(null, <BookletPage id={bk} />);
   const fam = idOf('family'); if (fam) return frame(null, <FamilyPageView id={fam} />);
   if (/^\/family\/?$/.test(path)) return frame(null, <FamilyPageView />);
   if (/^\/elders\/?$/.test(path)) return frame(null, <EldersPage />);

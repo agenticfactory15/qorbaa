@@ -14,6 +14,7 @@ import { BranchView, type DrawnSpot } from './BranchView';
 import { markSeen, TopTabs, unseen, useHashTab } from '../frame/TopTabs';
 import { useBarHeight } from '../frame/useBarHeight';
 import { getFamily, type FamilyPage } from '../pages/api';
+import { BioCard } from '../pages/Bio';
 import { toArabicDigits as AR } from '@qurba/calendar';
 
 // Tree focus view for phones (FR-012, D-068), from the owner-approved trial (spikes/tree-render/focus): one person at a
@@ -252,6 +253,9 @@ export function TreeScreen({ start = 'me' }: { start?: string }) {
                 </p>
               )}
             </article>
+
+            {/* #84: his biography and its links, in its natural place: under his card. */}
+            <BioCard personId={p.id} name={p.name} his={his} />
 
             {view.siblings.length > 1 && (
               <section>

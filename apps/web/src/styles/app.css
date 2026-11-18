@@ -841,3 +841,35 @@ button.nav-item { border: 0; font: inherit; font-size: 12px; font-weight: 600; c
 .fs-gen-mini { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
 .fs-gen-mini li { display: flex; justify-content: space-between; border-bottom: 1px dashed var(--line); padding-block: 2px; }
 @media (max-width: 300px) { .fs-names-list { columns: 1; } }
+
+/* #84: a person's biography and its outside links. */
+.bio-text { white-space: pre-line; overflow-wrap: anywhere; margin: 0; }
+.bio-links { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-1); }
+.bio-link { display: grid; grid-template-columns: auto 1fr; gap: 0 var(--space-2); align-items: baseline; min-height: var(--h-touch); padding: var(--space-1) var(--space-2); border: 1px solid var(--line); border-radius: var(--radius-md); text-decoration: none; color: var(--ink); }
+.bio-link .k { font-size: var(--fs-badge); color: var(--primary); background: var(--primary-soft); border-radius: var(--radius-pill); padding: 0 var(--space-2); }
+.bio-link small { grid-column: 2; color: var(--muted); }
+.bio-link b { overflow-wrap: anywhere; }
+.bio-edit textarea { width: 100%; }
+.link-row { border: 1px solid var(--line); border-radius: var(--radius-md); padding: var(--space-2); display: grid; gap: var(--space-2); }
+.adv > summary { cursor: pointer; color: var(--primary); min-height: var(--h-touch); display: flex; align-items: center; }
+.hist { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-1); }
+.hist li { display: grid; }
+
+/* #87: «المزيد» on the family page (group links, booklet); the booklet itself. */
+.more-fam > summary { cursor: pointer; min-height: var(--h-touch); display: flex; align-items: center; }
+.chat-row { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; }
+.booklet-preview { border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--paper); padding: var(--space-4); margin-top: var(--space-3); }
+.booklet { display: block; color: var(--ink); }
+.bk-cover { text-align: center; padding-block: var(--space-6); border-bottom: 2px solid var(--gold); margin-bottom: var(--space-4); }
+.bk-cover h1 { font-size: var(--fs-title); margin: 0 0 var(--space-2); }
+.bk-sec { margin-block: var(--space-4); }
+.bk-sec h2 { font-size: var(--fs-sub); border-bottom: 1px solid var(--line); padding-bottom: var(--space-1); }
+.bk-text { white-space: pre-line; overflow-wrap: anywhere; }
+.bk-small { color: var(--muted); font-size: var(--fs-help); }
+.bk-events { padding-inline-start: 1.2em; }
+.bk-bio h3 { margin-bottom: 0; }
+@media print {
+  .booklet .bk-sec { break-before: page; }
+  .booklet .bk-cover { break-after: page; padding-top: 30vh; border: 0; }
+  .booklet .bk-bio { break-inside: avoid; }
+}

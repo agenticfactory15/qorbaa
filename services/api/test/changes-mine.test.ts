@@ -17,7 +17,7 @@ describe.skipIf(!testUrl)('my changes', () => {
     // A copy of خالد (registered) linked to him: waiting for خالد's own answer.
     const dup = (await http().post(`/api/persons/${P().saad}/relatives`).set('cookie', cf).send({ relation: 'son', name: { given: 'خالد' }, options: { sameNameOk: true } })).body.personId;
     expect((await http().post(`/api/persons/${dup}/same-as`).set('cookie', cf).send({ personId: P().khalid })).body).toEqual({ state: 'pending' });
-    await http().put('/api/me/privacy/phone').set('cookie', cf).send({ audience: 'close' }); // a setting, not a tree edit
+    expect((await http().put('/api/privacy').set('cookie', cf).send({ field: 'phone', audience: 'close' })).status).toBe(200); // a setting, not a tree edit
     const mine = (await http().get('/api/changes/mine').set('cookie', cf)).body;
     expect(mine[0]).toMatchObject({ kind: 'identity_link', state: 'pending', label: 'ربطت شخصًا مكررًا بأصله', confirmations: { yes: 0, need: 1 } });
     const facts = mine.find((x: { kind: string }) => x.kind === 'person.facts');
