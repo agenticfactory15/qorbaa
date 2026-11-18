@@ -60,6 +60,8 @@ export async function mergeOne(pool: Pool, copyShort: string, keepShort: string)
     if (copy.registered) throw new Error('copy_is_member');
     if (copy.gender !== keep.gender) throw new Error('gender_differs');
     if (g.parents.get(copy.id)?.has(keep.id) || g.parents.get(keep.id)?.has(copy.id)) throw new Error('parent_and_child');
+    // D-146: a grandfather and his grandson of one name are two people (the family names sons after grandfathers).
+    if (g.ancestors(copy.id).has(keep.id) || g.ancestors(keep.id).has(copy.id)) throw new Error('ancestor_and_descendant');
     const group: DupGroup = { keep: g.who(keep), copies: [g.who(copy)], why: 'اختيارك' };
     await mergeInto(c, copy.id, keep.id);
     await finish(c, [copy.id, keep.id], 1, 1);
@@ -87,6 +89,12 @@ class Graph {
       if (r.type === 'SPOUSE_OF') { add(g.spouses, r.a, r.b); add(g.spouses, r.b, r.a); } else { add(g.parents, r.b, r.a); add(g.kids, r.a, r.b); }
     }
     return g;
+  }
+  /** Everyone above a person, through fathers and mothers, at any depth. */
+  ancestors(id: string): Set<string> {
+    const out = new Set<string>(); const todo = [id];
+    while (todo.length) for (const p of this.parents.get(todo.pop()!) ?? []) if (!out.has(p)) { out.add(p); todo.push(p); }
+    return out;
   }
   byShort(s: string): P {
     const hits = [...this.people.values()].filter(p => p.id.startsWith(s.toLowerCase()));
@@ -122,6 +130,9 @@ async function run(c: PoolClient, apply: boolean): Promise<DupReport> {
     if (ra === rb) return false;
     if ([...members(ra), ...members(rb)].filter(id => P.get(id)!.registered).length > 1) return false;
     if (cls(g.parents.get(a.id)).has(rb) || cls(g.parents.get(b.id)).has(ra)) return false;
+    // D-146: nor an ancestor and his descendant, at any depth (a son named after his great-grandfather).
+    for (const x of members(ra)) if (cls(g.ancestors(x)).has(rb)) return false;
+    for (const x of members(rb)) if (cls(g.ancestors(x)).has(ra)) return false;
     const fa = cls(fatherOf(a.id)), fb = cls(fatherOf(b.id));
     if (fa.size && fb.size && ![...fa].some(x => fb.has(x))) return false; // two different fathers: two people
     return true;
@@ -228,4 +239,66 @@ async function mergeInto(c: PoolClient, dup: string, keep: string) {
   await c.query('delete from membership where person_id = $1', [dup]);
   for (const [t, col] of TABLES) await c.query(`update ${t} set ${col} = $2 where ${col} = $1`, [dup, keep]);
   await c.query('update person set removed_at = now() where id = $1', [dup]);
+}
+
+// ---- D-146: seeing one person's links, undoing a merge, and removing one wrong parent link -----------------------------
+
+export interface Inspected extends Who { removed: boolean; registered: boolean; fathers: { short: string; name: string }[]; mothers: { short: string; name: string }[]; line: string; merges: { copy: string; name: string; at: string; records: number }[]; problem: string | null }
+
+/** Everyone of that name (or that short id): their fathers, line up to the root, children, and copies merged into them. */
+export async function inspectPeople(pool: Pool, q: string): Promise<Inspected[]> {
+  const c = await pool.connect();
+  try {
+    const g = await Graph.load(c);
+    const key = normalizeName(q);
+    const hits = /^[0-9a-f]{6,}$/i.test(q) ? [...g.people.values()].filter(p => p.id.startsWith(q.toLowerCase())) : [...g.people.values()].filter(p => p.key === key);
+    const removed = (await c.query<{ id: string }>('select id from person where removed_at is not null and id = any($1::uuid[])', [hits.map(h => h.id)])).rows.map(r => r.id);
+    const out: Inspected[] = [];
+    for (const p of hits) {
+      const ps = [...(g.parents.get(p.id) ?? [])].map(x => g.people.get(x)).filter((x): x is P => !!x);
+      const line: string[] = []; let cur: P | undefined = p; const seen = new Set<string>();
+      while (cur && !seen.has(cur.id) && line.length < 12) { seen.add(cur.id); line.push(cur.given); cur = [...(g.parents.get(cur.id) ?? [])].map(x => g.people.get(x)).find(x => x?.gender === 'm'); }
+      const merges = (await c.query<{ from_person_id: string; given: string; at: Date; n: number }>(
+        `select l.from_person_id, pn.given, max(l.applied_at) as at, count(*)::int as n from identity_link l join person_name pn on pn.person_id = l.from_person_id
+          where l.to_person_id = $1 and l.reason = 'شخص مكرر' and l.state = 'applied' group by l.from_person_id, pn.given order by 3`, [p.id])).rows;
+      const fathers = ps.filter(x => x.gender === 'm'), mothers = ps.filter(x => x.gender !== 'm');
+      const problem = fathers.length > 1 ? 'له أكثر من أب' : g.ancestors(p.id).has(p.id) ? 'هو جدّ نفسه' : mothers.length > 1 ? 'له أكثر من أم' : null;
+      out.push({ ...g.who(p), removed: removed.includes(p.id), registered: p.registered, fathers: fathers.map(x => ({ short: x.id.slice(0, 8), name: g.label(x) })), mothers: mothers.map(x => ({ short: x.id.slice(0, 8), name: g.label(x) })), line: line.join(' بن '), merges: merges.map(m => ({ copy: m.from_person_id.slice(0, 8), name: m.given, at: m.at.toISOString().slice(0, 16), records: m.n })), problem });
+    }
+    return out;
+  } finally { c.release(); }
+}
+
+/** Undoes a merge: the copy's own records (and so its links) go back to it, and it is a person again. */
+export async function unmerge(pool: Pool, copyShort: string): Promise<{ copy: string; keep: string; records: number }> {
+  return inTx(pool, true, async c => {
+    const ids = (await c.query<{ id: string }>(`select distinct from_person_id as id from identity_link where reason = 'شخص مكرر' and state = 'applied' and from_person_id::text like $1`, [copyShort.toLowerCase() + '%'])).rows;
+    if (ids.length !== 1) throw new Error(ids.length ? 'short_id_ambiguous' : 'no_merge_found');
+    const copy = ids[0]!.id;
+    const links = (await c.query<{ id: string; record_id: string; to_person_id: string }>(`select id, record_id, to_person_id from identity_link where reason = 'شخص مكرر' and state = 'applied' and from_person_id = $1`, [copy])).rows;
+    const keep = links[0]!.to_person_id;
+    for (const l of links) {
+      await c.query('update person_record set person_id = $2 where id = $1 and person_id = $3', [l.record_id, copy, l.to_person_id]);
+      await c.query(`update identity_link set state = 'reverted', reverted_at = now() where id = $1`, [l.id]);
+    }
+    await c.query('update person set removed_at = null where id = $1', [copy]);
+    await c.query('insert into membership (person_id, group_id, basis, status) select $2, group_id, basis, status from membership where person_id = $1 on conflict do nothing', [keep, copy]);
+    await refreshComponents(c, [copy, keep]);
+    await c.query(`insert into change_set (kind, payload_json, reason) values ('unmerge_duplicate', $1, 'فصل شخصين دُمجا خطأً')`, [JSON.stringify({ records: links.length })]);
+    return { copy: copy.slice(0, 8), keep: keep.slice(0, 8), records: links.length };
+  }, () => undefined);
+}
+
+/** Removes one wrong «father/mother of» link, chosen by the operator from `inspect`; recorded with no names. */
+export async function detachParent(pool: Pool, childShort: string, parentShort: string): Promise<{ removed: number }> {
+  return inTx(pool, true, async c => {
+    const g = await Graph.load(c);
+    const child = g.byShort(childShort), parent = g.byShort(parentShort);
+    if (!g.parents.get(child.id)?.has(parent.id)) throw new Error('not_parent');
+    const r = await c.query(`delete from relation r using person_record fp, person_record tp
+      where r.type = 'PARENT_OF' and fp.id = r.from_record and tp.id = r.to_record and fp.person_id = $1 and tp.person_id = $2`, [parent.id, child.id]);
+    await refreshComponents(c, [child.id, parent.id]);
+    await c.query(`insert into change_set (kind, payload_json, reason) values ('detach_parent', $1, 'إزالة صلة نسب خاطئة بطلب المشغّل')`, [JSON.stringify({ removed: r.rowCount })]);
+    return { removed: r.rowCount ?? 0 };
+  }, () => undefined);
 }

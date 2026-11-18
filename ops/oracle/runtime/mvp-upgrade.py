@@ -110,7 +110,7 @@ def compose(api_image,web_image,subnet):
     # Keep all other services, existing project/network/volume names and port mapping.
     data=json.loads(out(P+['config','--format','json']))
     for s,image in [('api',api_image),('web',web_image)]:data['services'][s]['image']=image;data['services'][s].pop('build',None)
-    api=data['services']['api'];api.setdefault('environment',{}).update({'NODE_ENV':'production','APP_ORIGIN':ORIGIN,'HOST':'0.0.0.0','PORT':'3000','TRUST_PROXY':subnet,'MAINTENANCE_WORKER':'on','PUSH_WORKER':'off'})
+    api=data['services']['api'];api.setdefault('environment',{}).update({'NODE_ENV':'production','APP_ORIGIN':ORIGIN,'HOST':'0.0.0.0','PORT':'3000','TRUST_PROXY':subnet,'MAINTENANCE_WORKER':'on','PUSH_WORKER':'on'})
     optional={k:v for k,v in api['environment'].items() if k.startswith(('GOOGLE_','VAPID_')) or k=='MAIL_TRANSPORT'}
     for k in optional:api['environment'].pop(k,None)
     if optional:
