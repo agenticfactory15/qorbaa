@@ -89,6 +89,8 @@ button { font: inherit; color: inherit; }
 .src { display: flex; flex-direction: column; gap: 4px; padding: 0; margin: 0; list-style: none; }
 .src li { font-size: 13px; }
 .src a { color: var(--primary); }
+.kinship { margin: 0; padding: 8px 12px; background: var(--primary-soft); border-radius: var(--radius-md); font-size: 13px; }
+.kinship small { color: var(--muted); }
 .path { font-size: 13px; color: var(--muted); margin: 0; }
 .path b { color: var(--ink); }
 
@@ -129,38 +131,26 @@ button { font: inherit; color: inherit; }
       </div>
     </details>
     <details open>
-      <summary>ما الذي تغيّر</summary>
+      <summary>ما الذي تغيّر (بعد ملاحظاتك)</summary>
       <div class="body">
-        <h4>على البطاقة (يُرى فورًا)</h4>
+        <h4>على البطاقة</h4>
         <ul>
-          <li>الاسم والنسب وحالته (مسجّل أو لم ينضم).</li>
-          <li>سطر واحد: أبناؤه وبناته وذريته، و«ذريته كشجرة».</li>
-          <li>أمه وزوجته، لأنهما طريق التنقل في الشجرة.</li>
-          <li>زرّان فقط: <b>أضف قريبًا</b> و<b>ادعُه</b> (إن لم ينضم)، وزر <b>⋯ المزيد</b>.</li>
-        </ul>
-        <h4>تحت البطاقة (سطر لكل قسم، يُفتح بالضغط)</h4>
-        <ul>
-          <li><b>سيرته</b>: أول السيرة في السطر، وكاملها مع الروابط عند الفتح.</li>
-          <li><b>أقاربه</b>: الأعداد في السطر، والأسماء عند الفتح.</li>
-          <li><b>الطريق إليه</b>: كيف يتصل بك.</li>
+          <li>الاسم والنسب وحالته، وسطر الأبناء والذرية.</li>
+          <li>«سيرته» رابط في السطر نفسه، يظهر فقط إن كانت له سيرة.</li>
+          <li>أمه وزوجته.</li>
+          <li>«صلة القرابة» ملتصقة بالبطاقة.</li>
+          <li>زرّان: <b>أضف قريبًا</b> و<b>ادعُه</b>، ثم <b>⋯ المزيد</b>.</li>
         </ul>
         <h4>في «المزيد»</h4>
         <ul>
-          <li>عنه: عدّل البيانات، بطاقة النسب، صفحة وفائه، ملاحظاتي.</li>
+          <li>سيرته (قراءة أو تعديل، أو «اكتب سيرته»)، أقاربه، ذريته كشجرة، عدّل البيانات، بطاقة النسب، ملاحظاتي.</li>
           <li>تصحيح الشجرة: أمه من زوجات أبيه، هذا الشخص مكرر، احذفه من الشجرة.</li>
         </ul>
-        <p>الإخوة والأبناء يبقون تحت البطاقة كما هم، فهم الشجرة نفسها.</p>
       </div>
     </details>
     <details open>
-      <summary>سؤالان قبل التنفيذ</summary>
-      <div class="body">
-        <ol>
-          <li>هل تبقى <b>أمه وزوجته</b> على البطاقة (أقترح ذلك) أم تنتقلان إلى «أقاربه»؟</li>
-          <li>هل يُفتح قسم واحد فقط في كل مرة (كما هنا، أقل زحامًا) أم يُسمح بفتح أكثر من قسم؟</li>
-        </ol>
-        <p>ردّ بالموافقة أو بالتعديل، ولن أطبّقها قبل ردك.</p>
-      </div>
+      <summary>الحالة</summary>
+      <div class="body"><p>وافق المالك في ٢٠٢٦-١١-١٨ مع التعديلات أعلاه، وبُنيت في التطبيق (D-151).</p></div>
     </details>
   </aside>
 
@@ -210,18 +200,15 @@ const head = `<span class="rel">${P.rel}</span><div class="head"><span class="av
   <p class="full">${P.nasab} · عائلة ${P.family}</p><span class="state"><i></i>${P.state}</span>`;
 
 function after() {
-  const secs = [
-    ['bio', 'سيرته', P.bio.slice(0, 46) + '…', null, `<p style="margin:0">${P.bio}</p><ul class="src">${P.links.map(([k, n]) => `<li>${k}: <a href="#" onclick="return false">${n}</a></li>`).join('')}</ul><button type="button" class="btn small" style="align-self:flex-start">عدّل السيرة</button>`],
-    ['kin', 'أقاربه', 'إخوته ٣ · أعمامه ١ · أخواله ٣', 7, kinNames()],
-    ['path', 'الطريق إليه', 'عمّك: أخو أبيك', null, `<p class="path">${P.path.replace(/(محمد|عبدالله|سعد)/g, '<b>$1</b>')}</p>`],
-  ];
+  // Owner's answers (2026-11-18 22:53): mother and wife stay; «صلة القرابة» on the card; «سيرته» a link when he has one;
+  // «أقاربه», «ذريته كشجرة» and writing the biography in «المزيد». No sections under the card.
   return `${sibs}
   <article class="card">${head}
-    <div class="facts"><span><b>${ar(P.sons)}</b> أبناء</span><span><b>${ar(P.daughters)}</b> بنات</span><span><b>${ar(P.desc)}</b> من الذرية</span><button type="button" class="linkish">ذريته كشجرة</button></div>
+    <div class="facts"><span><b>${ar(P.sons)}</b> أبناء</span><span><b>${ar(P.daughters)}</b> بنات</span><span><b>${ar(P.desc)}</b> من الذرية</span><button type="button" class="linkish" id="bio">سيرته</button></div>
     ${linksHtml}
+    <p class="kinship"><b>صلة القرابة:</b> عمّك <small>· ${P.path}</small></p>
     <div class="row"><button type="button" class="btn primary grow">${svg('plus')}أضف قريبًا</button><button type="button" class="btn grow">${svg('inv')}ادعُه</button><button type="button" class="btn" id="more" aria-haspopup="dialog" aria-label="المزيد">${svg('more')}المزيد</button></div>
   </article>
-  <div class="sections">${secs.map(([k, t, s, n, body]) => `<div class="sec" ${open === k ? 'data-open' : ''}><button type="button" data-sec="${k}" aria-expanded="${open === k}"><span><b>${t}</b><small>${s}</small></span>${n ? `<span class="n">${ar(n)}</span>` : '<span></span>'}<span class="chev">${svg('chev')}</span></button>${open === k ? `<div class="in">${body}</div>` : ''}</div>`).join('')}</div>
   ${tail()}`;
 }
 function before() {
@@ -241,7 +228,7 @@ function sheet() {
   const el = document.createElement('div');
   el.className = 'scrim';
   el.innerHTML = `<div class="sheet" role="dialog" aria-modal="true" aria-label="المزيد عن سعد"><div class="grab"></div><h2>سعد</h2>
-    ${g('عنه', [['edit', 'عدّل البيانات', 'الحالة والسنوات والاسم والمدينة'], ['card', 'بطاقة النسب', 'تُرسل في واتساب'], ['note', 'ملاحظاتي', 'لا يراها غيرك']])}
+    ${g('عنه', [['note', 'سيرته: اقرأها أو عدّلها', 'أو «اكتب سيرته» إن لم تكن له'], ['mom', 'أقاربه', 'إخوته وأعمامه وأخواله'], ['card', 'ذريته كشجرة', 'من تحته فقط'], ['edit', 'عدّل البيانات', 'الحالة والسنوات والاسم والمدينة'], ['card', 'بطاقة النسب', 'تُرسل في واتساب'], ['note', 'ملاحظاتي', 'لا يراها غيرك']])}
     ${g('تصحيح الشجرة', [['mom', 'أمه من زوجات أبيه', 'إن لم تكن أمه مسجّلة'], ['dup', 'هذا الشخص مكرر', 'اربطه بالشخص الصحيح', 1], ['del', 'احذفه من الشجرة', 'لمن أُضيف خطأً', 1]])}
   </div>`;
   el.addEventListener('click', e => { if (e.target === el) el.remove(); else if (e.target.closest('.act')) { el.remove(); toast('في التطبيق يفتح هذا الإجراء نافذته المعتادة.'); } });
@@ -254,6 +241,7 @@ scr.addEventListener('click', e => {
   const s = e.target.closest('[data-sec]');
   if (s) { open = open === s.dataset.sec ? null : s.dataset.sec; render(); scr.querySelector(`[data-sec="${s.dataset.sec}"]`).focus(); return; }
   if (e.target.closest('#more')) sheet();
+  if (e.target.closest('#bio')) toast('تفتح سيرته كاملة مع روابطها.');
 });
 document.getElementById('mode').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;

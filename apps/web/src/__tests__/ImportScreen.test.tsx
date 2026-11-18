@@ -57,7 +57,7 @@ describe('GEDCOM import journey', () => {
     const plan = { matched: 3, newPeople: [{ xref: '@I3@', nasab: 'سعود بن فهد' }, { xref: '@I4@', nasab: 'نايف بن فهد' }], unconnected: [], skipped: [], ask: [], earlierPending: false,
       root: { xref: '@I9@', fileNasab: 'إبراهيم الاصطناعي', personId: 'ibr', name: 'إبراهيم', agree: true, on: true },
       matchedPeople: [{ xref: '@I1@', nasab: 'فهد بن عبدالله', personId: 'fahd', name: 'فهد', fills: [] }, { xref: '@I2@', nasab: 'عبدالله بن سعد', personId: 'abd', name: 'عبدالله', fills: ['سنة الميلاد'] }] };
-    const fetch = vi.fn((url: string) => route(url) ?? (String(url).endsWith('/plan') || String(url).endsWith('/commit') ? reply(String(url).endsWith('/plan') ? plan : preview({ state: 'committed' })) : reply(preview())));
+    const fetch = vi.fn((url: string) => route(url) ?? (String(url).endsWith('/plan') || String(url).endsWith('/commit') ? reply(String(url).endsWith('/plan') ? plan : preview({ state: 'committed', result: { persons: 1, relations: 1, pendingLinks: 1, skipped: 1, matched: 3 } })) : reply(preview())));
     vi.stubGlobal('fetch', fetch);
     render(<Root path="/import/11111111-1111-1111-1111-111111111111" search="" />);
     fireEvent.click(await screen.findByRole('radio', { name: /^فهد بن عبدالله بن سعد الاصطناعي/ }));

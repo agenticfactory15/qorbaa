@@ -30,6 +30,9 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); route.mockClear(); });
 describe('#83', () => {
   it('«أقاربك»: the counts in one line first, each group opens to its names; a hidden woman is only counted', async () => {
     render(<Root path="/tree" search="" />);
+    // D-151: «أقاربك» opens from the person's «المزيد».
+    fireEvent.click(await screen.findByRole('button', { name: '⋯ المزيد' }));
+    fireEvent.click(screen.getByRole('button', { name: 'أقاربك' }));
     expect(await screen.findByText('إخوتك ١ · أخواتك ١ · أعمامك ١ · أخوالك ١ · خالاتك ١')).toBeTruthy();
     const sisters = screen.getByText(/^أخواتك/, { selector: 'summary' });
     fireEvent.click(sisters);
@@ -41,7 +44,8 @@ describe('#83', () => {
   it('«عرض ذريته كشجرة» starts at him; a branch closes and opens, and stays closed while browsing', async () => {
     render(<Root path="/tree" search="" />);
     await screen.findByRole('heading', { name: 'فهد' });
-    await act(async () => { fireEvent.click(await screen.findByRole('button', { name: 'عرض ذريته كشجرة' })); });
+    fireEvent.click(await screen.findByRole('button', { name: '⋯ المزيد' }));
+    await act(async () => { fireEvent.click(await screen.findByRole('button', { name: 'ذريتك كشجرة' })); });
     expect(route.mock.calls.some(c => String(c[0]).includes('/branch/fahd?up=0'))).toBe(true);
     expect(await screen.findByText('ذرية فهد.', { exact: false })).toBeTruthy();
     expect(screen.getByRole('button', { name: /تركي/ })).toBeTruthy();
@@ -51,5 +55,22 @@ describe('#83', () => {
     expect(JSON.parse(sessionStorage.getItem('qurba.tree.closed') ?? '[]')).toEqual(['s1']);
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: /افتح فرع سعود/ })); });
     expect(screen.getByRole('button', { name: /تركي/ })).toBeTruthy();
+  });
+
+  it('D-151: «سيرتك» is a link on the card only when there is one; writing it is in «المزيد»', async () => {
+    let bio: unknown = { can: true, own: true, bio: null };
+    vi.stubGlobal('fetch', vi.fn((url: string) => String(url).endsWith('/bio') ? reply(bio) : route(url)));
+    const { unmount } = render(<Root path="/tree" search="" />);
+    await screen.findByRole('heading', { name: 'فهد' });
+    await act(async () => { await Promise.resolve(); });
+    expect(screen.queryByRole('button', { name: 'سيرتك' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: '⋯ المزيد' }));
+    expect(screen.getByRole('button', { name: 'اكتب سيرتك' })).toBeTruthy();
+    unmount();
+    bio = { can: true, own: true, bio: { body: 'وُلد في القرية.', refs: [], author: null, updatedAt: '2026-11-18', revisions: 1 } };
+    render(<Root path="/tree" search="" />);
+    fireEvent.click(await screen.findByRole('button', { name: 'سيرتك' }));
+    expect(await screen.findByRole('dialog', { name: 'سيرة فهد' })).toBeTruthy();
+    expect(screen.getByText('وُلد في القرية.')).toBeTruthy();
   });
 });

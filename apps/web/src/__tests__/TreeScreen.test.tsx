@@ -52,7 +52,8 @@ describe('tree focus view', () => {
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: /^سعد/ })); });
     expect(await screen.findByRole('heading', { name: 'خالد' })).toBeTruthy();
     expect(fetch.mock.calls[1]![0]).toBe('/api/tree/focus/saad');
-    expect(screen.getByText(/الطريق إليه/).textContent).toBe('الطريق إليه: أنت ← أبوك عبدالله ← جدك لأبيك إبراهيم ← عمك سعد ← ابن عمك خالد');
+    // D-151: «صلة القرابة» on the card itself, with the way to him.
+    expect(screen.getByText(/صلة القرابة/).closest('p')!.textContent).toBe('صلة القرابة: ابن عمك · أنت ← أبوك عبدالله ← جدك لأبيك إبراهيم ← عمك سعد ← ابن عمك خالد');
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'رجوع' })); });
     expect(await screen.findByRole('heading', { name: 'فهد' })).toBeTruthy();
   });
@@ -130,6 +131,8 @@ describe('owner, 2026-11-17: remove an unregistered person', () => {
     vi.stubGlobal('fetch', fetch);
     render(<Root path="/tree/11111111-2222-3333-4444-555555555555" search="" />);
    
+    // D-151: corrections are in the person's «المزيد».
+    fireEvent.click(await screen.findByRole('button', { name: '⋯ المزيد' }));
     const rm = await screen.findByRole('button', { name: 'احذفه من الشجرة' });
     await act(async () => { fireEvent.click(rm); });
     fireEvent.click(screen.getByLabelText('ليس من العائلة'));

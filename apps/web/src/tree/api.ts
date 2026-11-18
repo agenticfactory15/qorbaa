@@ -1,7 +1,7 @@
 // Client for the tree endpoints (services/api/src/tree, FR-012, D-068).
 import { ApiError } from '../auth/api';
 
-export interface TreeNode { id: string; name: string; gender: 'm' | 'f'; alive: boolean | null; registered: boolean; saved: boolean; title: string | null }
+export interface TreeNode { id: string; name: string; gender: 'm' | 'f'; alive: boolean | null; registered: boolean; saved: boolean; title: string | null; /** D-147: shown by her kunya only; no actions. */ veiled?: boolean }
 export interface FocusView {
   me: string;
   person: TreeNode & {

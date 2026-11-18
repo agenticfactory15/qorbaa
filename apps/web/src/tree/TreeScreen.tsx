@@ -247,13 +247,13 @@ export function TreeScreen({ start = 'me' }: { start?: string }) {
                     s ? <span key={s.id}> ← {s.title} {s.name}</span> : <span key={`gap${i}`}> ← …</span>)}</small>}
                 </p>
               )}
-              <div className="actions card-actions">
+              {p.veiled ? <p className="hint">تظهر بكنيتها فقط باختيارها.</p> : <div className="actions card-actions">
                 <button type="button" className="btn primary small" onClick={() => setAdding(true)}>أضف قريبًا</button>
                 {/* D-092: someone who joined but never saved his sign-in can be invited again */}
                 {!mine && (!p.registered || !p.saved) && p.alive !== false && <InviteButton key={p.id} personId={p.id} label={p.gender === 'f' ? 'ادعُها' : 'ادعُه'} />}
                 <button type="button" className="btn quiet small" aria-haspopup="dialog" onClick={() => setPersonMenu(true)}>⋯ المزيد</button>
                 {notice && <p className="note" role="status">{notice}</p>}
-              </div>
+              </div>}
             </article>
 
 
@@ -316,7 +316,7 @@ export function TreeScreen({ start = 'me' }: { start?: string }) {
         <div className="sheet" role="dialog" aria-modal="true" aria-label={`المزيد عن ${p.name}`} onKeyDown={e => e.key === 'Escape' && setPersonMenu(false)}>
           <div className="sheet-head"><h2 className="subtitle sheet-title">{p.name}</h2><button type="button" className="icon-btn sheet-close" aria-label="إغلاق" onClick={() => setPersonMenu(false)}><Icon name="close" /></button></div>
           <div className="res flow">
-            <p className="menu-h">{p.gender === 'f' ? 'عنها' : 'عنه'}</p>
+            <p className="menu-h">{mine ? 'عنك' : p.gender === 'f' ? 'عنها' : 'عنه'}</p>
             <ul className="menu-list">
               {(bio?.bio?.body || bio?.can) && <li><button type="button" onClick={() => { setPersonMenu(false); setSheet(bio?.bio?.body ? 'bio' : 'bio-edit'); }}>{bio?.bio?.body ? (bio.can ? `سيرت${his}: اقرأها أو عدّلها` : `سيرت${his}`) : mine ? 'اكتب سيرتك' : `اكتب سيرت${his}`}</button></li>}
               <li><button type="button" onClick={() => { setPersonMenu(false); setSheet('kin'); }}>أقارب{his}</button></li>
