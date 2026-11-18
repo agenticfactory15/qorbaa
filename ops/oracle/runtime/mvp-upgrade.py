@@ -134,27 +134,54 @@ def write_posthog_files(values,secret_dir,run_dir):
     web=pathlib.Path(run_dir)/'posthog-web.env'
     write(web,'VITE_POSTHOG_KEY='+values['POSTHOG_KEY']+'\nVITE_POSTHOG_HOST='+values['POSTHOG_HOST']+'\n')
     return api,web,'on-'+hashlib.sha256((values['POSTHOG_KEY']+'|'+values['POSTHOG_HOST']).encode()).hexdigest()[:16]
-def api_env_files(api,secret_dir,analytics_env=None):
-    """Moves optional integrations (Google, Web Push, mail) out of the compose file into the private integrations file,
-    keeps them as they are, and adds the analytics file; PostHog values never stay inline in compose. Every env_file
-    reference the service already has is kept, in its order and form; only the analytics file is managed here (added
-    when on, dropped when off), and nothing is listed twice."""
+OPTIONAL=lambda k:k.startswith(('GOOGLE_','VAPID_')) or k=='MAIL_TRANSPORT'
+FORCED_ENV={'NODE_ENV','APP_ORIGIN','HOST','PORT','TRUST_PROXY','MAINTENANCE_WORKER','PUSH_WORKER'}
+def raw_config(compose_cmd=None):
+    """The project as written: env_file references kept, nothing expanded (`config` alone inlines every env_file value
+    and drops the references). Fails closed rather than lose them."""
+    try:return json.loads(out((compose_cmd or P)+['config','--no-normalize','--no-interpolate','--format','json']))
+    except subprocess.CalledProcessError as e:raise RuntimeError('Cannot read the original env_file references (docker compose config --no-normalize); refusing to drop them') from e
+def inline_keys(raw_service):
+    env=(raw_service or {}).get('environment') or {}
+    return {str(e).split('=',1)[0] for e in env} if isinstance(env,list) else set(env)
+def env_file_list(value):
+    if not value:return []
+    return [value] if isinstance(value,(str,dict)) else list(value)
+def env_path(e):return str(e.get('path','')) if isinstance(e,dict) else str(e)
+def api_env_files(api,secret_dir,analytics_env=None,original=None):
+    """Carries the API's original env_file references (from `raw_config`, before Compose normalization) into the
+    generated service, in their order and form, and keeps out of the compose file every value that came from them.
+    Optional integrations (Google, Web Push, mail) written inline move to the private integrations file with their
+    effective values; PostHog values never stay inline. Only analytics.env is managed: added when on, dropped when off.
+    Without `original` (unit tests on already-raw input) the service's own env_file entries are used."""
     env=api.setdefault('environment',{})
-    optional={k:v for k,v in env.items() if k.startswith(('GOOGLE_','VAPID_')) or k=='MAIL_TRANSPORT'}
-    for k in list(optional)+[k for k in POSTHOG_KEYS if k in env]:env.pop(k,None)
-    existing=api.get('env_file') or []
-    if isinstance(existing,(str,dict)):existing=[existing]
-    path_of=lambda e:str(e.get('path','')) if isinstance(e,dict) else str(e)
+    if original is not None:
+        keep=inline_keys(original)|FORCED_ENV
+        from_files={k:env.pop(k) for k in list(env) if k not in keep}
+        existing=env_file_list(original.get('env_file'))
+    else:
+        from_files={};existing=env_file_list(api.get('env_file'))
+    inline_optional=[k for k in env if OPTIONAL(k)]
+    effective={k:v for k,v in {**from_files,**env}.items() if OPTIONAL(k)}
+    for k in inline_optional+[k for k in POSTHOG_KEYS if k in env]:env.pop(k,None)
     analytics_path=str(pathlib.Path(secret_dir)/'analytics.env')
-    files=[e for e in existing if path_of(e)!=analytics_path]
-    if optional:
+    files=[e for e in existing if env_path(e)!=analytics_path]
+    if inline_optional:
         envfile=pathlib.Path(secret_dir)/'integrations.env'
-        write(envfile,''.join(k+'='+json.dumps(v)+'\n' for k,v in optional.items()))
-        if str(envfile) not in map(path_of,files):files.append(str(envfile))
-    if analytics_env and str(analytics_env) not in map(path_of,files):files.append(str(analytics_env))
+        write(envfile,''.join(k+'='+json.dumps(v)+'\n' for k,v in effective.items()))
+        if str(envfile) not in map(env_path,files):files.append(str(envfile))
+    if analytics_env and str(analytics_env) not in map(env_path,files):files.append(str(analytics_env))
     if files:api['env_file']=files
     else:api.pop('env_file',None)
     return api
+def restore_env_files(service,raw_service):
+    """Rollback: the service's env_file references exactly as they were, and none of their values inline."""
+    keep=inline_keys(raw_service)
+    service['environment']={k:v for k,v in (service.get('environment') or {}).items() if k in keep}
+    refs=env_file_list((raw_service or {}).get('env_file'))
+    if refs:service['env_file']=refs
+    else:service.pop('env_file',None)
+    return service
 def secret_files(existing_env):
     secret=ROOT/'.deploy/pilot-secrets';secret.mkdir(mode=0o700,exist_ok=True)
     notes=secret/'notes_key'
@@ -166,12 +193,16 @@ def secret_files(existing_env):
     else:assert backup.read_text().strip()==notes.read_text().strip(),'NOTES_KEY backup conflicts; refusing key rotation'
     return secret
 
-def compose(api_image,web_image,subnet,analytics_env=None):
+def compose(api_image,web_image,subnet,analytics_env=None,raw=None):
     # Keep all other services, existing project/network/volume names and port mapping.
+    raw=raw if raw is not None else raw_config()
     data=json.loads(out(P+['config','--format','json']))
     for s,image in [('api',api_image),('web',web_image)]:data['services'][s]['image']=image;data['services'][s].pop('build',None)
     api=data['services']['api'];api.setdefault('environment',{}).update({'NODE_ENV':'production','APP_ORIGIN':ORIGIN,'HOST':'0.0.0.0','PORT':'3000','TRUST_PROXY':subnet,'MAINTENANCE_WORKER':'on','PUSH_WORKER':'on'})
-    api_env_files(api,ROOT/'.deploy/pilot-secrets',analytics_env)
+    api_env_files(api,ROOT/'.deploy/pilot-secrets',analytics_env,raw['services']['api'])
+    # The other services (database, web, ...) keep their env_file references too, and none of their values inline.
+    for name,svc in data['services'].items():
+        if name!='api':restore_env_files(svc,raw['services'].get(name,{}))
     api['environment'].pop('NOTES_KEY',None)
     api['environment'].pop('DATABASE_URL',None)
     api['secrets']=[{'source':'db_password'},{'source':'notes_key'}]
@@ -186,6 +217,9 @@ def rollback(state=None):
     old=json.loads(pathlib.Path(state['old_compose']).read_text())
     for s in ['api','web']:old['services'][s].pop('build',None);old['services'][s]['image']=state['images'][s]
     for s in ['api','web']:old['services'][s].pop('healthcheck',None)
+    if state.get('old_compose_raw'):
+        raw=json.loads(pathlib.Path(state['old_compose_raw']).read_text())
+        for s,svc in old['services'].items():restore_env_files(svc,raw['services'].get(s,{}))
     rollback_file=RUN/'rollback-compose.json';write(rollback_file,json.dumps(old))
     shutil.copyfile(rollback_file,KIT/'compose.yaml')
     # The private proxy can retain its health/ready routes; old API still has healthz.
@@ -227,9 +261,10 @@ def upgrade(check_only=False):
     print('PostHog analytics: '+('on' if web_secret else 'off (no private store)'),flush=True)
     imageids={c['Config']['Labels']['com.docker.compose.service']:c['Image'] for c in inspect(list(ids.values()))}
     oldcompose=RUN/'old-compose.json';write(oldcompose,out(P+['config','--format','json']))
+    oldraw=RUN/'old-compose.raw.json';write(oldraw,json.dumps(raw_config()))
     oldcaddy=RUN/'old.Caddyfile';write(oldcaddy,HOST.read_text())
     old_commit=inspect([ids['api']])[0]['Config'].get('Labels',{}).get('org.opencontainers.image.revision',old_commit)
-    state={'target':target,'previous_commit':old_commit,'images':imageids,'old_compose':str(oldcompose),'old_caddy':str(oldcaddy),'run':str(RUN),'phase':'preparing'}
+    state={'target':target,'previous_commit':old_commit,'images':imageids,'old_compose':str(oldcompose),'old_compose_raw':str(oldraw),'old_caddy':str(oldcaddy),'run':str(RUN),'phase':'preparing'}
     write(RUN/'state.json',json.dumps(state,indent=2))
     # Candidate host change touches only qorbaa.com; other virtual hosts are preserved.
     candidate=RUN/'candidate.Caddyfile';write(candidate,host_config(HOST.read_text(),route_text()))

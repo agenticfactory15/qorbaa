@@ -95,10 +95,78 @@ class ComposeGeneratorTests(unittest.TestCase):
    live={'services':{'api':{'image':'old','environment':{'PUSH_WORKER':'off','VAPID_PUBLIC_KEY':'vp','VAPID_PRIVATE_KEY':'vs','GOOGLE_CLIENT_ID':'g','POSTHOG_KEY':KEY},'env_file':[ops]},
                      'web':{'image':'oldw','volumes':[]}},'secrets':{}}
    with patch.object(r,'ROOT',root),patch.object(r,'MVP',root),patch.object(r,'out',return_value=json.dumps(live)):
-    data=json.loads(r.compose('api:new','web:new','172.20.0.0/16',analytics))
+    raw={'services':{'api':{'environment':{'PUSH_WORKER':'off','VAPID_PUBLIC_KEY':'vp','VAPID_PRIVATE_KEY':'vs','GOOGLE_CLIENT_ID':'g','POSTHOG_KEY':KEY},'env_file':[ops]},'web':{}}}
+    data=json.loads(r.compose('api:new','web:new','172.20.0.0/16',analytics,raw))
    api=data['services']['api']
    self.assertEqual(api['environment']['PUSH_WORKER'],'on')
    self.assertEqual(api['env_file'],[ops,str(root/'.deploy/pilot-secrets/integrations.env'),str(analytics)])
    self.assertNotIn('POSTHOG_KEY',api['environment']);self.assertNotIn(KEY,json.dumps(data))
    self.assertIn('VAPID_PRIVATE_KEY=',(root/'.deploy/pilot-secrets/integrations.env').read_text())
+import shutil,subprocess
+HAVE_COMPOSE=shutil.which('docker') and subprocess.run(['docker','compose','version'],capture_output=True).returncode==0
+@unittest.skipUnless(HAVE_COMPOSE,'docker compose is not installed')
+class RealComposeTests(unittest.TestCase):
+ """Regression (Codex, ea7aabc): `docker compose config` inlines env_file values and drops the references. The
+ generator must carry the original references from the unnormalized config. Uses the real docker compose CLI."""
+ def setUp(self):
+  self.tmp=tempfile.TemporaryDirectory();self.d=pathlib.Path(self.tmp.name)
+  (self.d/'.deploy/pilot-secrets').mkdir(parents=True)
+  (self.d/'ops.env').write_text('OPS_SETTING=ops-value\n')
+  self.integ=self.d/'.deploy/pilot-secrets/integrations.env'
+  self.integ.write_text('VAPID_PRIVATE_KEY="vapid-secret"\nGOOGLE_CLIENT_SECRET="google-secret"\n')
+  (self.d/'db.env').write_text('POSTGRES_DB=qorbaa_pilot\n')
+  self.file=self.d/'compose.yaml'
+  self.file.write_text('services:\n  api:\n    image: api:old\n    secrets: [db_password]\n    env_file:\n      - ./ops.env\n      - path: '+str(self.integ)+'\n        required: true\n    environment:\n      PUSH_WORKER: "off"\n      MAIL_TRANSPORT: dev-console\n  web:\n    image: web:old\n    volumes:\n      - ./site:/srv:ro\n  db:\n    image: postgres:16\n    env_file: ./db.env\nsecrets:\n  db_password:\n    file: ./db_password\n')
+  (self.d/'db_password').write_text('pw\n');(self.d/'.deploy/pilot-secrets/notes_key').write_text('nk\n')
+  self.cmd=['docker','compose','-p','qorbaa-regression','-f',str(self.file)]
+ def tearDown(self):self.tmp.cleanup()
+ def effective(self,path):
+  return json.loads(subprocess.run(['docker','compose','-p','qorbaa-regression','-f',str(path),'config','--format','json'],check=True,capture_output=True).stdout)['services']
+ def generate(self,analytics):
+  from unittest.mock import patch
+  with patch.object(r,'ROOT',self.d),patch.object(r,'MVP',self.d),patch.object(r,'P',self.cmd):
+   text=r.compose('api:new','web:new','172.20.0.0/16',analytics)
+  out=self.d/'generated.json';out.write_text(text);return text,out
+ def test_original_references_survive_normalization(self):
+  analytics=self.d/'.deploy/pilot-secrets/analytics.env'
+  analytics.write_text('POSTHOG_KEY='+KEY+'\nPOSTHOG_HOST=https://us.i.posthog.com\nANALYTICS_SALT='+SALT+'\n')
+  text,out=self.generate(analytics)
+  gen=json.loads(text)['services']
+  paths=[r.env_path(e) for e in gen['api']['env_file']]
+  self.assertEqual(paths,[str(self.d/'ops.env'),str(self.integ),str(analytics)])
+  self.assertEqual(gen['api']['environment']['PUSH_WORKER'],'on')
+  self.assertEqual([r.env_path(e) for e in r.env_file_list(gen['db']['env_file'])],[str(self.d/'db.env')])
+  for secret in ['ops-value','vapid-secret','google-secret',KEY,SALT,'qorbaa_pilot']:self.assertNotIn(secret,text)
+  # What the API actually gets from the generated file: everything, through the references.
+  eff=self.effective(out)
+  api=eff['api']['environment']
+  self.assertEqual(api['OPS_SETTING'],'ops-value');self.assertEqual(api['VAPID_PRIVATE_KEY'],'vapid-secret');self.assertEqual(api['GOOGLE_CLIENT_SECRET'],'google-secret')
+  self.assertEqual(api['MAIL_TRANSPORT'],'dev-console');self.assertEqual(api['PUSH_WORKER'],'on')
+  self.assertEqual(api['POSTHOG_KEY'],KEY);self.assertEqual(api['POSTHOG_HOST'],'https://us.i.posthog.com')
+  self.assertEqual(eff['db']['environment']['POSTGRES_DB'],'qorbaa_pilot')
+  # The inline mail setting moved to integrations.env with the values already there kept.
+  integ=self.integ.read_text()
+  for k in ['VAPID_PRIVATE_KEY','GOOGLE_CLIENT_SECRET','MAIL_TRANSPORT']:self.assertIn(k+'=',integ)
+ def test_regenerating_from_the_generated_file_is_stable_and_analytics_can_be_turned_off(self):
+  analytics=self.d/'.deploy/pilot-secrets/analytics.env'
+  analytics.write_text('POSTHOG_KEY='+KEY+'\nPOSTHOG_HOST=https://us.i.posthog.com\nANALYTICS_SALT='+SALT+'\n')
+  text,out=self.generate(analytics)
+  shutil.copyfile(out,self.file)                      # as the deployment installs it
+  text2,out2=self.generate(analytics)
+  self.assertEqual(json.loads(text2)['services']['api']['env_file'],json.loads(text)['services']['api']['env_file'])
+  shutil.copyfile(out2,self.file)
+  text3,out3=self.generate(None)                      # store removed: analytics off
+  self.assertNotIn('analytics.env',text3)
+  api=self.effective(out3)['api']['environment']
+  self.assertNotIn('POSTHOG_KEY',api);self.assertEqual(api['VAPID_PRIVATE_KEY'],'vapid-secret');self.assertEqual(api['OPS_SETTING'],'ops-value')
+ def test_rollback_restores_references_not_inline_values(self):
+  from unittest.mock import patch
+  normalized=json.loads(subprocess.run(self.cmd+['config','--format','json'],check=True,capture_output=True).stdout)
+  with patch.object(r,'P',self.cmd):raw=r.raw_config()
+  for name,svc in normalized['services'].items():r.restore_env_files(svc,raw['services'][name])
+  text=json.dumps(normalized)
+  for secret in ['ops-value','vapid-secret','google-secret']:self.assertNotIn(secret,text)
+  out=self.d/'rollback.json';out.write_text(text)
+  api=self.effective(out)['api']['environment']
+  self.assertEqual(api['OPS_SETTING'],'ops-value');self.assertEqual(api['PUSH_WORKER'],'off');self.assertEqual(api['VAPID_PRIVATE_KEY'],'vapid-secret')
 if __name__=='__main__':unittest.main()
