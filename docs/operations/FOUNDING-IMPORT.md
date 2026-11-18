@@ -61,3 +61,30 @@ Rollback removes the batch's people, names, links, marriages, family graphs and 
 | 100,000 individuals, 99,999 links, 10.1 MB (`big()` from `@qurba/gedcom`) | 10.3 s | 11.3 s | 28.0 s |
 
 The target is 5 minutes (G14). Measure again on the production server with the same synthetic file before the real one (`DEPLOYMENT-REQUIREMENTS.md` §10, item 7).
+
+## Prune before a corrected import (D-132)
+
+Use this when an imported tree turns out to be wrong, but members have already joined, so it can no longer be rolled back as a whole. Prune removes the batch's people **except**:
+- registered members;
+- people edited inside the app: a link a member added or changed, a correction or proposal about them, a merge;
+- people the app's own data points to: posts, memories, family events, help and need requests, gatherings, games, private notes, declarations, photos;
+- with `--keep-invited`, people who were sent an invitation that is still open (without it, their invitation links stop working);
+- the fathers of everyone kept, up to the root.
+
+Nobody added inside the app is touched. The links of the people kept, which came from the old file, stay as they are.
+
+```bash
+C="node dist/imports/founding-cli.js"
+$C batches                                      # 1. every committed import; pick the wrong one
+$C prune <batch> --out=/secure/kept.csv         # 2. plan: counts, the top of the kept lines (should be the root),
+                                                #    and every person kept with the reason. Nothing changes.
+                                                #    Read the list (Excel opens the .csv), then delete it.
+# 3. a verified backup (BACKUP-AND-RESTORE.md)
+$C prune <batch> --apply=<N>                    # 4. N = the number the plan said it would remove. If anything changed
+                                                #    since the plan, nothing is removed and the plan must be run again.
+```
+
+Then import the corrected file **from the app**, not with `commit`: «استيراد ملف» → choose yourself in the file → the plan. The people kept are matched by name (four agreeing names link without asking, D-129). The rest are asked or added as new, and you confirm once. `commit` would add everyone as new people a second time.
+
+The list of names is printed on the server and in the .csv file only. It is never pasted into an AI tool (D-057).
+

@@ -55,6 +55,12 @@ All MVP v3 features in `MVP-V3-SCOPE.md` now have a working first version (§1).
    - Distant kinship titles stay «قريبك من الدرجة n» (FR-017 deferred).
 4. Before real data: legal review of the unregistered-persons policy (D-050), backup and restore drill (`docs/operations/`), penetration test.
 
+## 2g. Pruning the imported tree (D-132), 2026-11-18, branch `work/tree-prune`
+
+- The owner's first imported file was full of wrong names and links, and members had joined, so rollback was refused. `founding-cli.js batches` and `prune <batch>` (plan, with `--out=kept.csv`) then `prune <batch> --apply=<N>`. Code: `services/api/src/imports/prune.ts`; tests: `services/api/test/prune.test.ts` (including the corrected re-import from the app matching the kept people).
+- **The owner runs it on the server** (D-090), after a verified backup, and reads the names there. The real file and names never come into AI tools (D-057).
+- After it: he imports the corrected file from the app («استيراد ملف»), not with `commit`.
+
 ## 2e. Games round 2 (#71), layout pass (#72), removal and import matches (2026-11-17 late night, branch `work/notes-1117b`)
 
 - Decisions D-128 (games round 2) and D-129 (removal, import matches, layout). Migrations 032–034 (`DATA-MODEL.md` §11).
