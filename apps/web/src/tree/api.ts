@@ -41,11 +41,11 @@ async function post<T>(path: string, body?: unknown): Promise<T> {
   let r: Response;
   try { r = await fetch(`/api/${path}`, { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body ?? {}) }); } catch { throw new ApiError(0, 'offline'); }
   const json = (await r.json().catch(() => null)) as { error?: string } | null;
-  if (!r.ok) throw new ApiError(r.status, json?.error ?? `http_${r.status}`);
+  if (!r.ok) throw new ApiError(r.status, json?.error ?? `http_${r.status}`, (json ?? {}) as Record<string, unknown>);
   return json as T;
 }
 /** Owner's notes 14 and 23: optional details, and the links asked about while adding. */
-export interface AddOptionsIn { spouseOfParent?: boolean; children?: string[]; siblingMother?: string; birth?: YearV | null; death?: YearV | null; kunya?: string; nickname?: string }
+export interface AddOptionsIn { sameNameOk?: boolean; spouseOfParent?: boolean; children?: string[]; siblingMother?: string; birth?: YearV | null; death?: YearV | null; kunya?: string; nickname?: string }
 export const addRelative = (nodeId: string, relation: RelationKind, name: { given: string; family?: string }, alive: boolean | null, otherParent: string | null = null, options: AddOptionsIn = {}) =>
   post<{ personId: string; name: string; alive: boolean | null; hiddenFromYou?: boolean }>(`persons/${nodeId}/relatives`, { relation, name, alive, ...(otherParent ? { otherParent } : {}), options });
 export interface AddChoices {

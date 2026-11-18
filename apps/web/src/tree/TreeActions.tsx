@@ -79,20 +79,28 @@ export function AddRelativeSheet({ node, onClose, onAdded, initial = null }: { n
   // Owner: a father may have two wives, so the child's mother is chosen, never assumed. A woman's only husband is offered first.
   const spouses = node.spouses ?? [];
   const [other, setOther] = useState<string | null>(node.gender === 'f' && spouses.length === 1 ? spouses[0]!.id : null);
-  async function submit(e: FormEvent) {
-    e.preventDefault();
+  // D-133: someone with the same name is already where this person would go (the father's wife, my child…): ask first.
+  const [same, setSame] = useState<{ personId: string; hidden: boolean } | null>(null);
+  const [notAdded, setNotAdded] = useState(false);
+  async function submit(e: FormEvent | null, sameNameOk = false) {
+    e?.preventDefault();
     if (!relation || !given.trim() || busy) return;
-    setBusy(true); setError(null);
+    setBusy(true); setError(null); setSame(null); setNotAdded(false);
     const yr = (y: string, c: YearV['calendar']): YearV | null => (y.trim() ? { calendar: c, year: Number(toLatin(y.trim())) } : null);
     const options = {
+      ...(sameNameOk ? { sameNameOk: true } : {}),
       ...((relation === 'mother' && ch?.father) || (relation === 'father' && ch?.mother) ? { spouseOfParent } : {}),
       ...(relation === 'wife' && kidsOf.length ? { children: kidsOf } : {}),
       ...((relation === 'brother' || relation === 'sister') && ch?.father ? { siblingMother: sibMother } : {}),
       ...(more.nickname.trim() ? { nickname: more.nickname.trim() } : {}), ...(more.kunya.trim() ? { kunya: more.kunya.trim() } : {}),
       ...(more.birth.trim() ? { birth: yr(more.birth, more.bCal) } : {}), ...(alive === false && more.death.trim() ? { death: yr(more.death, more.dCal) } : {}),
     };
-    try { setAdded(await addRelative(node.id, relation, { given, family: family || undefined }, alive, relation === 'son' || relation === 'daughter' ? other : null, options)); onAdded(); } catch (err) { setError(relativesErrorText(codeOf(err))); } finally { setBusy(false); }
+    try { setAdded(await addRelative(node.id, relation, { given, family: family || undefined }, alive, relation === 'son' || relation === 'daughter' ? other : null, options)); onAdded(); } catch (err) {
+      if (err instanceof ApiError && err.code === 'same_name' && typeof err.detail.personId === 'string') setSame({ personId: err.detail.personId, hidden: err.detail.hidden === true });
+      else setError(relativesErrorText(codeOf(err)));
+    } finally { setBusy(false); }
   }
+  const SAME_WHERE: Partial<Record<RelationKind, string>> = { mother: 'زوجة لأبيه', wife: 'زوجة له', husband: 'زوج لها', son: 'ابن له', daughter: 'بنت له', brother: 'أخ له', sister: 'أخت له' };
   const of = node.gender === 'f' ? 'لـ' : 'لـ';
   return (
     <div className="sheet" role="dialog" aria-modal="true" aria-label={`أضف قريبًا ${of}${node.name}`} onKeyDown={e => e.key === 'Escape' && onClose()}>
@@ -130,7 +138,20 @@ export function AddRelativeSheet({ node, onClose, onAdded, initial = null }: { n
                 <p className="hint">وإلا فاكتب الاسم أدناه لإضافة {relation === 'son' ? 'ابن' : 'بنت'} جديد{relation === 'son' ? '' : 'ة'}.</p>
               </div>
             )}
-            {linked && <p className="note" role="status">سُجّلت {node.name} أمًّا لـ{linked}.</p>}
+            {same && relation && (
+              <div className="card flow" role="alertdialog" aria-label="الاسم موجود">
+                <p className="lead">{(() => { const f = ['mother', 'wife', 'daughter', 'sister'].includes(relation); return `في الشجرة ${SAME_WHERE[relation] ?? ''} ${f ? 'اسمها' : 'اسمه'} «${given.trim()}»${same.hidden ? '، لا تظهر لك لأنها ليست من محارمك' : ''}. ${relation === 'mother' ? 'هل هي أمه؟' : f ? 'هل هي الشخص نفسه؟' : 'هل هو الشخص نفسه؟'}`; })()}</p>
+                {relation === 'mother'
+                  ? <button type="button" className="btn primary" disabled={busy} onClick={async () => {
+                      setBusy(true); setError(null);
+                      try { await setMother(node.id, same.personId); setSame(null); setLinked(node.name); onAdded(); } catch (err) { setError(relativesErrorText(codeOf(err))); } finally { setBusy(false); }
+                    }}>نعم، هي أمه</button>
+                  : <button type="button" className="btn primary" onClick={() => { setSame(null); setNotAdded(true); }}>{['wife', 'daughter', 'sister'].includes(relation) ? 'نعم، هي نفسها، لا تضفها' : 'نعم، هو نفسه، لا تضفه'}</button>}
+                <button type="button" className="btn quiet" disabled={busy} onClick={() => void submit(null, true)}>{relation === 'mother' ? 'لا، أمه امرأة أخرى بالاسم نفسه' : 'لا، شخص آخر بالاسم نفسه، أضفه'}</button>
+              </div>
+            )}
+            {notAdded && <p className="note" role="status">لم يُضف أحد، فهو مسجّل في الشجرة من قبل.</p>}
+            {linked && <p className="note" role="status">{linked === node.name ? `سُجّلت أمًّا لـ${node.name}.` : `سُجّلت ${node.name} أمًّا لـ${linked}.`}</p>}
             {relation === 'milk_mother' && <p className="hint">قرابة الرضاع تُحسب بعد تأكيدها هي، وحتى ذلك لا تمنح أحدًا اطّلاعًا على شيء.</p>}
             {(relation === 'son' || relation === 'daughter') && spouses.length > 0 && (
               <fieldset className="choice">

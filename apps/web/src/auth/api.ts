@@ -4,7 +4,7 @@ export interface Me { signedIn: true; password: { email: string; emailVerified: 
 
 /** The API's error code ({ error }) and HTTP status. */
 export class ApiError extends Error {
-  constructor(readonly status: number, readonly code: string) { super(code); }
+  constructor(readonly status: number, readonly code: string, readonly detail: Record<string, unknown> = {}) { super(code); }
 }
 
 async function call<T>(path: string, body?: unknown): Promise<T> {
