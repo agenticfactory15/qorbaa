@@ -203,7 +203,7 @@ export class ImportsService {
     await this.purgeExpired();
     let a: Staging;
     try {
-      // #82 (D-145): a table from Excel is checked, then read as the same GEDCOM model; everything after is the same.
+      // #82 (D-144): a table from Excel is checked, then read as the same GEDCOM model; everything after is the same.
       a = readGedcom(isTable(bytes, fileName) ? new TextEncoder().encode(tableToGedcom(readRows(bytes)).text) : bytes);
     } catch (e) {
       await this.limits.refund(IMPORTS_PER_DAY, accountId); // a refused file does not use up the day's imports

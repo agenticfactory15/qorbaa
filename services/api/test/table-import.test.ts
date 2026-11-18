@@ -3,7 +3,7 @@ import { readGedcom } from '@qurba/gedcom';
 import { readCsv, readRows, TableRefused, tableToGedcom, templateXlsx, isTable } from '../src/imports/table';
 import { resetDb, startApp, testUrl, verified, type Ctx } from './helpers';
 
-// #82 (D-145): a family kept in Excel goes through the same import as a .ged file. Synthetic people only (D-057).
+// #82 (D-144): a family kept in Excel goes through the same import as a .ged file. Synthetic people only (D-057).
 const H = 'المعرف,الاسم,اسم العائلة,الجنس,معرف الأب,معرف الأم,معرفات الأزواج,سنة الميلاد,متوفى,سنة الوفاة';
 const csv = (...rows: string[]) => [H, ...rows].join('\n');
 const problems = (s: string) => { try { tableToGedcom(readCsv(s)); return []; } catch (e) { if (e instanceof TableRefused) return e.problems.length ? e.problems.map(p => `${p.row}:${p.column}`) : [e.code]; throw e; } };

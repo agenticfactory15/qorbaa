@@ -1,7 +1,7 @@
 import { crc32, inflateRawSync } from 'node:zlib';
 
 /**
- * #82 (D-145): a family tree kept in Excel (.xlsx) or a CSV saved from it. Each row is a person with a stable id; the
+ * #82 (D-144): a family tree kept in Excel (.xlsx) or a CSV saved from it. Each row is a person with a stable id; the
  * father, mother and spouses are given by their ids. The table is checked here and, when it is sound, written as a
  * GEDCOM text so that it goes through the same import as a .ged file: the same preview, the same choice of «who you are
  * in the file», the same batch, the same undo. Nothing here touches the database.
