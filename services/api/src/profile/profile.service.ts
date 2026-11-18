@@ -114,7 +114,7 @@ export class ProfileService {
       birth,
       city: row.city,
       phone: row.phone_e164,
-      audiences: { phone: row.phone_audience ?? 'verified', city: row.city_audience ?? 'verified' },
+      audiences: { phone: row.phone_audience ?? (p.gender === 'f' ? 'mahrams_women' : 'verified'), city: row.city_audience ?? (p.gender === 'f' ? 'mahrams_women' : 'verified') }, // D-147
       audienceOptions: AUDIENCES.filter(a => a !== 'mahrams_women' || p.gender === 'f'),
       mother: mother ? k(mother) : null,
       spouses,

@@ -3,7 +3,7 @@ import { AudienceHelp } from './AudienceHelp';
 import { toArabicDigits } from '@qurba/calendar';
 import { Shell } from '../auth/AuthScreens';
 import { ApiError } from '../auth/api';
-import { AUDIENCE_LABEL, FIELD_LABEL, getPrivacy, setPresence, setPrivacy, unblock, type Audience, type PrivacyView, type SettingField } from './api';
+import { AUDIENCE_LABEL, FIELD_LABEL, getPrivacy, setKunya, setPresence, setPrivacy, unblock, type Audience, type PrivacyView, type SettingField } from './api';
 
 // «خصوصيتي» (UX-SPEC §9): one screen, the same for men and women. «المحارم والنساء فقط» is offered to women only (D-060).
 // Each option shows how many registered relatives it reaches now. The data-rights request row arrives with feedback.
@@ -36,6 +36,7 @@ export function PrivacyScreen() {
             ))}
           </fieldset>
         )}
+        {v?.kunya && v.presence !== 'verified' && <KunyaRow v={v} onSaved={(n, msg) => { setV(n); setSaved(msg); }} />}
         {/* #68-17: one line per setting with its current choice; open it to change. #68-11: each choice saves at once,
             and the result is said beside it; a second change waits for the first. #68-29: words that fit each setting. */}
         {v && <p className="hint">يُحفظ اختيارك فور الضغط عليه، ولا حاجة لزر حفظ.</p>}
@@ -79,5 +80,22 @@ export function PrivacyScreen() {
         <a className="btn quiet" href="/account">حسابي</a>
       </section>
     </Shell>
+  );
+}
+
+/** D-147: «اعرض كنيتي في الشجرة لمن لا يرى اسمي»: her place shown by her kunya alone; her name stays hidden. */
+function KunyaRow({ v, onSaved }: { v: PrivacyView; onSaved: (n: PrivacyView, msg: string) => void }) {
+  const k = v.kunya!;
+  const [value, setValue] = useState(k.value ?? '');
+  const [err, setErr] = useState<string | null>(null);
+  const save = (pub: boolean) => { setErr(null); setKunya(pub, value.trim()).then(n => onSaved(n, pub ? `حُفظ: تظهر كنيتكِ «${value.trim()}» في الشجرة لمن لا يرى اسمكِ` : 'حُفظ: لا تظهر كنيتكِ لمن لا يرى اسمكِ'), e => setErr(e instanceof ApiError && e.code === 'kunya_invalid' ? 'اكتبي الكنية بالحروف فقط، مثل «أم محمد».' : 'تعذّر الحفظ.')); };
+  return (
+    <fieldset className="choice flow">
+      <legend>الكنية في الشجرة</legend>
+      <label className="choice-item"><input type="checkbox" checked={k.public} disabled={!k.public && !value.trim()} onChange={e => save(e.target.checked)} /><span>اعرضي كنيتي في الشجرة لمن لا يرى اسمي</span></label>
+      <p className="hint">يرى غير المحارم مكانكِ في الشجرة باسم «{value.trim() || 'أم فلان'}» فقط، دون اسمكِ. ولا يجدونكِ في البحث باسمكِ.</p>
+      {(!k.public || !k.value) && <label className="field"><span>كنيتكِ</span><input value={value} maxLength={40} placeholder="أم محمد" onChange={e => setValue(e.target.value)} /></label>}
+      {err && <p className="alert" role="alert">{err}</p>}
+    </fieldset>
   );
 }
