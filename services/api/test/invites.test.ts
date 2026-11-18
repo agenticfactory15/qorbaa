@@ -110,4 +110,22 @@ describe.skipIf(!url)('personal invitation (UX-SPEC §8.1)', () => {
     const p = (await pool.query('select account_id from person where id = $1', [demo.persons.fahd])).rows[0].account_id;
     expect((await pool.query('select count(*)::int as n from person where account_id = $1', [p])).rows[0].n).toBe(1);
   });
+
+  it('D-148: a member with no e-mail keeps entering by his own link after it expires; once he saves a sign-in it is closed', async () => {
+    const t = await newInvite();
+    expect((await http().post(`/api/invites/${t}/verify`).send({ fatherName: 'عبدالله' })).body.verified).toBe(true);
+    await pool.query(`update invite set expires_at = now() - interval '1 day'`);
+    expect((await http().get(`/api/invites/${t}`)).body.state).toBe('open');
+    expect((await http().post(`/api/invites/${t}/verify`).send({ fatherName: 'سعد' })).body.verified).toBe(false); // still his father's name
+    const again = await http().post(`/api/invites/${t}/verify`).send({ fatherName: 'عبدالله' });
+    expect(again.body.verified).toBe(true);
+    // An unused link that expired stays expired.
+    const t2 = await invites.createPersonal(demo.inviterAccountId, demo.persons.noura!, 'نورة');
+    await pool.query(`update invite set expires_at = now() - interval '1 day' where used_at is null`);
+    expect((await http().get(`/api/invites/${t2}`)).body.state).toBe('expired');
+    // He saves a sign-in: the link no longer opens his account.
+    const acc = (await pool.query('select account_id from person where id = $1', [demo.persons.fahd])).rows[0].account_id;
+    await pool.query(`insert into credential (account_id, kind, email, password_hash) values ($1, 'password', 'f@example.test', 'x')`, [acc]);
+    expect((await http().get(`/api/invites/${t}`)).body.state).toBe('used');
+  });
 });
