@@ -225,9 +225,10 @@ export function FactsSheet({ node, onClose, onSaved }: { node: { id: string; nam
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
   const [names, setNames] = useState<Names | null>(null);
+  const [city, setCity] = useState('');
   useEffect(() => {
     getFacts(node.id).then(v => {
-      setF(v); setLife(v.life); setNames(v.names ?? null);
+      setF(v); setLife(v.life); setNames(v.names ?? null); setCity(v.city ?? '');
       if (v.birth) { setBCal(v.birth.calendar); setBYear(String(v.birth.year)); }
       if (v.death) { setDCal(v.death.calendar); setDYear(String(v.death.year)); }
     }, e => setError(relativesErrorText(codeOf(e))));
@@ -237,7 +238,7 @@ export function FactsSheet({ node, onClose, onSaved }: { node: { id: string; nam
   async function submit(e: FormEvent) {
     e.preventDefault(); setError(null);
     try {
-      await setFacts(node.id, { life, ...(f?.can === 'all' ? { birth: year(bCal, bYear) } : {}), death: life === 'deceased' ? year(dCal, dYear) : null,
+      await setFacts(node.id, { life, ...(f?.can === 'all' ? { birth: year(bCal, bYear), city: city.trim() } : {}), death: life === 'deceased' ? year(dCal, dYear) : null,
         ...(f?.can === 'all' && names ? { names: { given: names.given, family: names.family ?? '', kunya: names.kunya ?? '', nickname: names.nickname ?? '' } } : {}) });
       setSaved(true); onSaved();
     } catch (err) { setError(relativesErrorText(codeOf(err))); }
@@ -267,8 +268,14 @@ export function FactsSheet({ node, onClose, onSaved }: { node: { id: string; nam
               <div className="flow">
                 <label className="field"><span>الاسم الأول</span><input value={names.given} onChange={e => setNames({ ...names, given: e.target.value })} /></label>
                 <label className="field"><span>العائلة</span><input value={names.family ?? ''} onChange={e => setNames({ ...names, family: e.target.value })} /></label>
-                <label className="field"><span>اللقب أو الشهرة</span><input value={names.nickname ?? ''} onChange={e => setNames({ ...names, nickname: e.target.value })} /></label>
-                <label className="field"><span>الكنية</span><input value={names.kunya ?? ''} onChange={e => setNames({ ...names, kunya: e.target.value })} /></label>
+                <label className="field"><span>المدينة (اختياري)</span><input value={city} maxLength={60} autoComplete="off" onChange={e => setCity(e.target.value)} /></label>
+                <details className="more-fields" open={!!(names.nickname || names.kunya)}>
+                  <summary>اللقب والكنية</summary>
+                  <div className="flow">
+                    <label className="field"><span>اللقب أو الشهرة</span><input value={names.nickname ?? ''} onChange={e => setNames({ ...names, nickname: e.target.value })} /></label>
+                    <label className="field"><span>الكنية</span><input value={names.kunya ?? ''} onChange={e => setNames({ ...names, kunya: e.target.value })} /></label>
+                  </div>
+                </details>
               </div>
             )}
             {f.can === 'all' && (
