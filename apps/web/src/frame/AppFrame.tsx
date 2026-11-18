@@ -36,6 +36,18 @@ export const knownMember = () => hint();
 /** Tests only: forget the cached session answer. */
 export const resetSignedIn = () => { meCache = null; };
 
+/** The bottom bar's own pages: nothing above them to go back to. */
+const ROOTS = /^\/(tree|games|ihsan|family|bader)?\/?$/;
+const isRoot = () => typeof location === 'undefined' || ROOTS.test(location.pathname);
+/** Back to where the member came from inside Qurba; otherwise one level up (or home). */
+export function goBack() {
+  let inside = false;
+  try { inside = !!document.referrer && new URL(document.referrer).origin === location.origin && history.length > 1; } catch { /* no referrer */ }
+  if (inside) { history.back(); return; }
+  const up = location.pathname.replace(/\/+$/, '').replace(/\/[^/]*$/, '');
+  location.assign(up || '/');
+}
+
 export function AppFrame({ current, children }: { current: NavKey; children: ReactNode }) {
   const topRef = useRef<HTMLElement>(null);
   useBarHeight(topRef, '--app-top-h');
@@ -69,6 +81,8 @@ export function AppFrame({ current, children }: { current: NavKey; children: Rea
     <InFrame.Provider value={true}>
       <div className="app">
         <header className="appbar app-top" ref={topRef}>
+          {/* Owner's note (2026-11-18): every page below a main tab can go back, also where the page has no link of its own. */}
+          {!isRoot() && <button type="button" className="icon-btn app-back" aria-label="رجوع" onClick={goBack}><Icon name="back" /></button>}
           <a className="brand brand-sm" href="/" aria-label="قُربى: الرئيسية"><LogoMark size={30} /><span className="wordmark-sm">قُربى</span></a>
           <nav className="appbar-end" aria-label="الحساب">
             {/* Owner's note 4 (2026-11-17): always shown, also at 100٪, so it is never «gone». */}

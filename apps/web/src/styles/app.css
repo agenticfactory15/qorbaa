@@ -880,3 +880,7 @@ button.nav-item { border: 0; font: inherit; font-size: 12px; font-weight: 600; c
 .imp-table > summary, .imp-problems > summary { cursor: pointer; min-height: var(--target-min); display: flex; align-items: center; }
 .imp-problem-list { margin: 0; padding-inline-start: 1.2em; display: grid; gap: var(--space-2); max-height: 50vh; overflow-y: auto; overflow-wrap: anywhere; }
 .imp-problem-list b { display: block; font-size: .9em; color: var(--muted); }
+
+/* Owner's note (2026-11-18): a back button in the top bar below the main tabs; hidden where the page has its own link. */
+.app-back { margin-inline-end: calc(-1 * var(--space-1)); }
+.app:has(.app-body .back-link) .app-back { display: none; }
