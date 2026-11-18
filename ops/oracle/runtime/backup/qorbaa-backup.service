@@ -1,0 +1,6 @@
+[Unit]
+Description=Qorbaa daily database backup (#81)
+[Service]
+Type=oneshot
+EnvironmentFile=-/etc/qorbaa/backup.env
+ExecStart=/usr/local/lib/qorbaa-backup/qorbaa-backup.sh

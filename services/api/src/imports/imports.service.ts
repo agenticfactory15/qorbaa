@@ -510,14 +510,14 @@ export class ImportsService {
     return this.view(accountId, id);
   }
 
-  /** Undo the whole batch (§3.7). Dependent edits are counted first and removed only after the uploader confirms. */
+  /** Undo the whole batch (§3.7). #81: refused when anything was done to its people afterwards, even if confirmed. */
   async rollback(accountId: string, id: string, confirm: unknown): Promise<PreviewView> {
     await tx(this.pool, async c => {
       const b = await this.batch(accountId, id, c, true);
       if (b.state !== 'committed') throw new ConflictException({ error: 'not_committed' });
       try { await undoBatch(c, { id, changeSet: b.change_set_id! }, accountId, confirm === true); } catch (e) {
-        const x = e as { code409?: string; count?: number };
-        if (x.code409) throw new ConflictException({ error: x.code409, ...(x.count !== undefined ? { count: x.count } : {}) });
+        const x = e as { code409?: string; count?: number; detail?: unknown };
+        if (x.code409) throw new ConflictException({ error: x.code409, ...(x.count !== undefined ? { count: x.count } : {}), ...(x.detail ? { detail: x.detail } : {}) });
         throw e;
       }
     });

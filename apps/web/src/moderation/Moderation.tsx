@@ -3,7 +3,7 @@ import { toArabicDigits } from '@qurba/calendar';
 import { Shell } from '../auth/AuthScreens';
 import { ApiError } from '../auth/api';
 import {
-  aAct, aAnswer, aApproveDisclosure, aAudit, aClaims, aCreateFund, aDecideClaim, aDisclose, adminErrorText, aEnableFund, aFamilies, aFeedback, aFunds, aPush, aReports,
+  aAct, aAnswer, aApproveDisclosure, aAudit, aClaims, aCreateFund, aDecideClaim, aDisclose, adminErrorText, aEnableFund, aBackups, aFamilies, aFeedback, aFunds, aPush, aReports,
   aSetModerator, aSuspend, aSuspendFund, modAct, modMemory, modQueue, myFeedback, report, sendFeedback, stepUp, type ObjectType, type ReportRow,
   type ModView,
 } from './api';
@@ -120,10 +120,10 @@ export function AdminConsole() {
   const [ready, setReady] = useState(false);
   const [pw, setPw] = useState('');
   const [error, setError] = useState<string | null>(null);
-  const [tab, setTab] = useState<'reports' | 'families' | 'claims' | 'feedback' | 'funds' | 'push' | 'audit'>('reports');
+  const [tab, setTab] = useState<'reports' | 'families' | 'claims' | 'feedback' | 'funds' | 'push' | 'backups' | 'audit'>('reports');
   const [data, setData] = useState<unknown>(null);
   const [msg, setMsg] = useState<string | null>(null);
-  const loaders = { reports: aReports, families: aFamilies, claims: aClaims, feedback: aFeedback, funds: aFunds, push: aPush, audit: aAudit };
+  const loaders = { reports: aReports, families: aFamilies, claims: aClaims, feedback: aFeedback, funds: aFunds, push: aPush, backups: aBackups, audit: aAudit };
   const load = () => loaders[tab]().then(d => { setData(d); setReady(true); }, e => { setReady(false); setError(adminErrorText(codeOf(e))); });
   useEffect(() => { void load(); }, [tab]);
   const act = (p: Promise<unknown>, ok: string) => p.then(() => { setMsg(ok); void load(); }, e => setMsg(adminErrorText(codeOf(e))));
@@ -147,7 +147,7 @@ export function AdminConsole() {
       <section className="flow">
         <h1 className="title">لوحة مشرف المنصة</h1>
         <div className="tabs" role="tablist" aria-label="أقسام اللوحة">
-          {([['reports', 'البلاغات'], ['families', 'العائلات'], ['claims', 'طلبات التحقق'], ['feedback', 'الملاحظات والطلبات'], ['funds', 'الصناديق'], ['push', 'التنبيهات'], ['audit', 'السجل']] as const).map(([k, l]) =>
+          {([['reports', 'البلاغات'], ['families', 'العائلات'], ['claims', 'طلبات التحقق'], ['feedback', 'الملاحظات والطلبات'], ['funds', 'الصناديق'], ['push', 'التنبيهات'], ['backups', 'النسخ الاحتياطية'], ['audit', 'السجل']] as const).map(([k, l]) =>
             <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => { setMsg(null); setTab(k); }}>{l}</button>)}
         </div>
         {msg && <p className="note" role="status">{msg}</p>}
@@ -157,7 +157,22 @@ export function AdminConsole() {
             <p className="hint">منهم {toArabicDigits(p.installed)} أضافوا قُربى إلى الشاشة الرئيسية ({pc(p.installed)}).</p>
             <p className="hint">في آخر سبعة أيام: أُرسل {toArabicDigits(p.sent7)} تنبيهًا، وفات {toArabicDigits(p.noDevice7)} إشعارًا أصحابها لأن التنبيهات غير مفعّلة على أجهزتهم.</p>
           </section>); })()}
-        {tab !== 'push' && rows.length === 0 && tab !== 'funds' && <p className="hint">لا شيء هنا.</p>}
+        {tab === 'backups' && !!data && !Array.isArray(data) && (() => {
+          const b = data as Awaited<ReturnType<typeof aBackups>>;
+          const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString('ar-SA-u-nu-arab', { dateStyle: 'medium', timeStyle: 'short' }) : 'لم يُسجَّل');
+          const STATE = { ok: 'سليم', late: 'متأخر', failing: 'فشل آخر مرة', never: 'لم يُسجَّل أي نتيجة' } as const;
+          const row = (label: string, x: typeof b.backup, extra: string) => <li key={label} className={`bk-state ${x.state}`}><b>{label}: {STATE[x.state]}</b><small>آخر نجاح: {when(x.lastOk)}{x.lastFail ? ` · آخر فشل: ${when(x.lastFail)}` : ''}{extra}</small></li>;
+          return <section className="card flow" aria-label="النسخ الاحتياطية">
+            {b.warning && <p className="alert" role="alert">تنبيه: نسخة أو اختبار استعادة ناقص أو متأخر أو فاشل.</p>}
+            <ul className="edits">
+              {row('النسخة اليومية', b.backup, b.backup.bytes ? ` · ${toArabicDigits(Math.round(b.backup.bytes / 1048576))} م.ب، ${toArabicDigits(b.backup.tables ?? 0)} جدولًا` : '')}
+              {row('النسخة في موقع ثانٍ', b.offsite, '')}
+              {row('اختبار الاستعادة الشهري', b.restore_test, '')}
+            </ul>
+            <p className="hint">تسجّلها مهام الخادم نفسها بعد كل تشغيل؛ لا يظهر هنا إلا ما سُجّل فعلًا. الاستعادة على الإنتاج ليست من هنا: يقوم بها المالك وفق إجراءات التشغيل.</p>
+          </section>;
+        })()}
+        {tab !== 'push' && tab !== 'backups' && rows.length === 0 && tab !== 'funds' && <p className="hint">لا شيء هنا.</p>}
         {tab === 'reports' && rows.map(r => (
           <article key={r.id} className="card flow">
             <p className="post-body">«{r.excerpt}»</p><p className="hint">{r.reason} · {r.state === 'hidden' ? 'مُخفى' : r.state === 'escalated' ? 'أحاله المشرف' : 'لا مشرف للعائلة'}</p>

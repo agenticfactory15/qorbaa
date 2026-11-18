@@ -103,7 +103,7 @@ describe('GEDCOM import journey', () => {
     expect(screen.getByText('فهد الاصطناعي')).toBeTruthy();
   });
 
-  it('rollback after dependent edits asks again before removing them', async () => {
+  it('#81: rollback after later edits is refused and offers no «تراجع رغم ذلك»', async () => {
     const committed = preview({ state: 'committed', result: { persons: 6, relations: 7, pendingLinks: 1, skipped: 0 } });
     vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) => {
       if (route(url)) return route(url)!;
@@ -113,9 +113,9 @@ describe('GEDCOM import journey', () => {
     render(<Root path="/import/11111111-1111-1111-1111-111111111111" search="" />);
     const undo = await screen.findByRole('button', { name: 'تراجع عن هذا الاستيراد' });
     await act(async () => { fireEvent.click(undo); });
-    expect((await screen.findByRole('alert')).textContent).toContain('أضاف أقاربك 3 تعديلًا');
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'نعم، تراجع رغم ذلك' })); });
-    expect(await screen.findByRole('heading', { name: 'تراجعت عن الاستيراد' })).toBeTruthy();
+    expect((await screen.findByRole('alert')).textContent).toContain('أُجري 3 تعديلًا');
+    expect(screen.queryByRole('button', { name: 'نعم، تراجع رغم ذلك' })).toBeNull();
+    expect(screen.getByRole('link', { name: 'تعديلاتي' }).getAttribute('href')).toBe('/tree/edits');
   });
 });
 

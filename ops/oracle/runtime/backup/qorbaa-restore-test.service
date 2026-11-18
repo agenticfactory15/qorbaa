@@ -1,0 +1,6 @@
+[Unit]
+Description=Qorbaa monthly restore test (#81)
+[Service]
+Type=oneshot
+EnvironmentFile=-/etc/qorbaa/backup.env
+ExecStart=/usr/local/lib/qorbaa-backup/qorbaa-restore-test.sh

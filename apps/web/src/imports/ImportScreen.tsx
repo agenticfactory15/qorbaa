@@ -228,7 +228,8 @@ export function ImportScreen({ id: startId }: { id?: string }) {
               {askRollback ? (
                 <>
                   <p className="alert" role="alert">{askRollback}</p>
-                  <button type="button" className="btn quiet" disabled={busy} onClick={() => void run(() => rollbackImport(p.id, true), v => { setAskRollback(null); setP(v); })}>نعم، تراجع رغم ذلك</button>
+                  {/* #81: no «تراجع رغم ذلك»: undoing would delete what relatives did since; each change is undone on its own. */}
+                  <a className="btn quiet" href="/tree/edits">تعديلاتي</a>
                   <button type="button" className="btn quiet" disabled={busy} onClick={() => setAskRollback(null)}>رجوع</button>
                 </>
               ) : (

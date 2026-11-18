@@ -30,6 +30,9 @@ export const aClaims = () => call<{ id: string; claimed: string; target: string;
 export const aDecideClaim = (id: string, decision: 'verify' | 'reject') => call<{ state: string }>(`admin/claims/${id}`, 'POST', { decision });
 /** D-131: how many members push can reach, in counts only. */
 export const aPush = () => call<{ members: number; withPush: number; installed: number; sent7: number; noDevice7: number }>('admin/push');
+/** #81: backups and restore tests as the server's jobs recorded them. */
+export interface CheckState { lastOk: string | null; lastFail: string | null; bytes: number | null; tables: number | null; state: 'ok' | 'late' | 'failing' | 'never' }
+export const aBackups = () => call<{ backup: CheckState; offsite: CheckState; restore_test: CheckState; warning: boolean }>('admin/backups');
 export const aFeedback = () => call<{ id: string; kind: string; text: string; state: string; answer: string | null; from: string | null; createdAt: string }[]>('admin/feedback');
 export const aAnswer = (id: string, answer: string) => call<{ state: string }>(`admin/feedback/${id}`, 'POST', { answer });
 export const aFunds = () => call<{ id: string; legalName: string; licenceNo: string | null; status: string; family: string }[]>('admin/funds');
