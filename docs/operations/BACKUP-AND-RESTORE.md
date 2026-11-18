@@ -52,5 +52,5 @@ sudo systemctl daemon-reload && sudo systemctl enable --now qorbaa-backup.timer 
 sudo systemctl start qorbaa-backup.service qorbaa-restore-test.service      # a first run, then check /admin
 ```
 
-**Not yet proven:** the scripts were checked for syntax only; they have not run yet (there is no Docker here). The first real backup, the first offsite copy and the first restore test on the Oracle server are proven only when they appear in «النسخ الاحتياطية» with a success.
+**Not yet proven:** the scripts were checked for syntax only; they have not run yet (no Docker daemon in the development environment). The first real backup, the first offsite copy and the first restore test on the Oracle server are proven only when they appear in «النسخ الاحتياطية» with a success.
 
