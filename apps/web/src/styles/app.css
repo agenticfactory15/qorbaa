@@ -884,3 +884,9 @@ button.nav-item { border: 0; font: inherit; font-size: 12px; font-weight: 600; c
 /* Owner's note (2026-11-18): a back button in the top bar below the main tabs; hidden where the page has its own link. */
 .app-back { margin-inline-end: calc(-1 * var(--space-1)); }
 .app:has(.app-body .back-link) .app-back { display: none; }
+
+/* D-149: choosing, name by name, what an import does */
+.imp-pick { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); max-height: 60vh; overflow-y: auto; }
+.imp-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
+.imp-row .choice-item { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.imp-edit { display: grid; gap: var(--space-2); padding-inline-start: var(--space-6); }

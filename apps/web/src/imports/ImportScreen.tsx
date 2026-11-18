@@ -58,6 +58,25 @@ function NamesList({ n, label, people, hint }: { n: number; label: string; peopl
   );
 }
 
+/** D-149: one new person of the file: add him or not, and correct his name or birth year before he is added. */
+function NewPerson({ x, on, edit, setOn, setEdit }: { x: { xref: string; nasab: string }; on: boolean; edit?: { given?: string; birthYear?: number | null }; setOn: (v: boolean) => void; setEdit: (e: { given?: string; birthYear?: number | null }) => void }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <li className="flow">
+      <div className="imp-row">
+        <label className="choice-item"><input type="checkbox" checked={on} onChange={e => setOn(e.target.checked)} /><span>{edit?.given ? <><b>{edit.given}</b> <s className="hint">{x.nasab.split(' ')[0]}</s> {x.nasab.split(' ').slice(1).join(' ')}</> : x.nasab}{edit?.birthYear ? <small className="hint"> · {num(edit.birthYear)}</small> : null}</span></label>
+        {on && <button type="button" className="link-btn" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? 'تم' : 'عدّل'}</button>}
+      </div>
+      {open && on && (
+        <div className="imp-edit">
+          <label className="field"><span>الاسم</span><input value={edit?.given ?? x.nasab.split(' ')[0]} onChange={e => setEdit({ ...edit, given: e.target.value })} /></label>
+          <label className="field"><span>سنة الميلاد (اختياري)</span><input inputMode="numeric" value={edit?.birthYear ?? ''} onChange={e => { const v = e.target.value.replace(/[٠-٩]/g, d => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))).replace(/\D/g, ''); setEdit({ ...edit, birthYear: v ? Number(v) : null }); }} /></label>
+        </div>
+      )}
+    </li>
+  );
+}
+
 /** «هل فلان في الملف؟ وأين ذهب؟» (owner's report, D-106): his names in order, searched in the whole file. */
 function FindInFile({ id }: { id: string }) {
   const [q, setQ] = useState('');
@@ -106,6 +125,14 @@ export function ImportScreen({ id: startId }: { id?: string }) {
   const [askRollback, setAskRollback] = useState<string | null>(null);
   const [me, setMe] = useState<string | null>(null);
   const [plan, setPlan] = useState<Plan | null>(null);
+  // D-149: the root pairing (null: as the server suggests), found people (keep or complete), new people (all, none, or
+  // one by one with corrections). The new people's choice is applied at the commit, so the plan keeps listing them.
+  const [rootOn, setRootOn] = useState<boolean | null>(null);
+  const [fillMode, setFillMode] = useState<'none' | 'all' | 'pick'>('none');
+  const [fillPick, setFillPick] = useState<string[]>([]);
+  const [newMode, setNewMode] = useState<'all' | 'none' | 'pick'>('all');
+  const [leaveOut, setLeaveOut] = useState<string[]>([]);
+  const [edits, setEdits] = useState<Record<string, { given?: string; birthYear?: number | null }>>({});
 
   useEffect(() => { if (startId) getImport(startId).then(setP, e => setError(errOf(e))); }, [startId]);
   useEffect(() => { fetch('/api/tree/focus/me', { credentials: 'same-origin' }).then(r => r.ok ? r.json() : null).then(v => setMe(v?.me ?? null), () => setMe(null)); }, []);
@@ -130,12 +157,12 @@ export function ImportScreen({ id: startId }: { id?: string }) {
 
   // D-106: once the anchor and its match are chosen, the server says what the import will do.
   const planTarget = target === 'me' ? me : target.id;
-  const sameKey = JSON.stringify([same, skip]);
+  const sameKey = JSON.stringify([same, skip, rootOn]);
   useEffect(() => {
     if (!pid || !anchorXref || !planTarget) { setPlan(null); return; }
     let live = true;
     const t = setTimeout(() => {
-      planImport(pid, anchorXref, planTarget, Object.entries(same).map(([xref, personId]) => ({ xref, personId })), skip).then(v => { if (live) setPlan(v); }, () => { if (live) setPlan(null); });
+      planImport(pid, anchorXref, planTarget, Object.entries(same).map(([xref, personId]) => ({ xref, personId })), skip, rootOn === null ? {} : { root: rootOn }).then(v => { if (live) setPlan(v); }, () => { if (live) setPlan(null); });
     }, 150);
     return () => { live = false; clearTimeout(t); };
   }, [pid, anchorXref, planTarget, sameKey]);
@@ -279,6 +306,9 @@ export function ImportScreen({ id: startId }: { id?: string }) {
   const ready = !!anchorXref && !!targetId && !p.blocking;
   // The walk settles most people (D-106): only what it could not settle is asked, plus the answers already given.
   // Owner's report: the long list came before he chose who he is. It now waits for the plan (D-106).
+  const fillable = (plan?.matchedPeople ?? []).filter(m => m.fills.length > 0);
+  const allNew = plan ? [...plan.newPeople, ...plan.unconnected].map(x => x.xref) : [];
+  const newSkip = newMode === 'none' ? allNew : newMode === 'pick' ? leaveOut.filter(x => allNew.includes(x)) : [];
   const asked = plan ? [...plan.ask, ...p.candidates.filter(x => same[x.xref] === x.personId && !plan.ask.some(a => a.xref === x.xref && a.personId === x.personId))] : [];
   return (
     <Shell busy={busy}>
@@ -355,13 +385,47 @@ export function ImportScreen({ id: startId }: { id?: string }) {
         <section className="flow" aria-labelledby="plan-h">
           <h2 id="plan-h" className="subtitle">ما سيحدث عند الاستيراد</h2>
           {plan.earlierPending && <p className="alert" role="alert">استيرادك السابق ما زال ينتظر تأكيد ربطه بالشجرة، فمن فيه لا يُعدّون في الشجرة بعد وسيُضافون مكررين. أكّده أولًا من <a href="/confirmations">التأكيدات المنتظرة</a> ثم عُد.</p>}
+          {/* D-149: the file's root and the tree's root, as one person. */}
+          {plan.root && (
+            <label className="card choice-item">
+              <input type="checkbox" checked={plan.root.on} onChange={e => setRootOn(e.target.checked)} />
+              <span>جذر الملف <b>{plan.root.fileNasab}</b> هو جذر الشجرة <b>{plan.root.name}</b>
+                <small className="hint" style={{ display: 'block' }}>{plan.root.agree ? 'الاسمان متطابقان، فيُطابَق من تحته في الملف بمن تحته في الشجرة حيث تتفق الأسماء.' : 'الاسمان مختلفان. اختره فقط إن كانا شخصًا واحدًا.'}</small>
+              </span>
+            </label>
+          )}
           <div className="card count-grid">
-            <p><b>{num(plan.matched)}</b> موجودون في الشجرة: يُربطون بها ولا يُكرَّرون</p>
-            <p><b>{num(plan.newPeople.length)}</b> شخصًا جديدًا يُضاف</p>
+            <p><b>{num(plan.matched)}</b> موجودون في الشجرة</p>
+            <p><b>{num(plan.newPeople.length + plan.unconnected.length)}</b> غير موجودين فيها</p>
           </div>
           {(plan.auto ?? 0) > 0 && <p className="hint">منهم {num(plan.auto!)} رُبطوا دون سؤال: تطابق الاسم وثلاثة آباء على الأقل، ولا يقابلهم غيرهم.</p>}
           {(plan.left?.length ?? 0) > 0 && <NamesList n={plan.left!.length} label="اخترت ألا يُضافوا" people={plan.left!} />}
-          <NamesList n={plan.newPeople.length} label="جديد: اعرض الأسماء" people={plan.newPeople} />
+
+          <fieldset className="card choice flow">
+            <legend>الموجودون في الشجرة ({num(plan.matched)})</legend>
+            <label className="choice-item"><input type="radio" name="fill" checked={fillMode === 'none'} onChange={() => setFillMode('none')} /><span>أبقِ ما في الشجرة كما هو، وأهمل بياناتهم في الملف</span></label>
+            <label className="choice-item"><input type="radio" name="fill" checked={fillMode === 'all'} onChange={() => setFillMode('all')} /><span>أكمل من الملف ما ينقص الشجرة فقط <small className="hint">({num(fillable.length)} يُكمَل لهم شيء)</small></span></label>
+            <label className="choice-item"><input type="radio" name="fill" checked={fillMode === 'pick'} onChange={() => setFillMode('pick')} /><span>أختار لكل اسم</span></label>
+            {fillMode === 'pick' && (fillable.length ? (
+              <ul className="imp-pick">{fillable.map(m => (
+                <li key={m.xref}><label className="choice-item"><input type="checkbox" checked={fillPick.includes(m.xref)} onChange={e => setFillPick(l => e.target.checked ? [...l, m.xref] : l.filter(x => x !== m.xref))} />
+                  <span>{m.nasab}<small className="hint" style={{ display: 'block' }}>يُكمَل: {m.fills.join('، ')}</small></span></label></li>
+              ))}</ul>
+            ) : <p className="hint">لا ينقص الشجرةَ شيءٌ مما في الملف لهؤلاء.</p>)}
+            <p className="hint">لا يُغيَّر ما في الشجرة أبدًا، ولا بيانات من انضم إلى قُربى. ويُطبَّق بعد تأكيد الربط.</p>
+            <NamesList n={plan.matchedPeople?.length ?? 0} label="اعرض أسماءهم" people={plan.matchedPeople ?? []} />
+          </fieldset>
+
+          <fieldset className="card choice flow">
+            <legend>غير الموجودين في الشجرة ({num(plan.newPeople.length + plan.unconnected.length)})</legend>
+            <label className="choice-item"><input type="radio" name="new" checked={newMode === 'all'} onChange={() => setNewMode('all')} /><span>أضفهم جميعًا</span></label>
+            <label className="choice-item"><input type="radio" name="new" checked={newMode === 'none'} onChange={() => setNewMode('none')} /><span>لا تضف أحدًا منهم</span></label>
+            <label className="choice-item"><input type="radio" name="new" checked={newMode === 'pick'} onChange={() => setNewMode('pick')} /><span>أراجعهم اسمًا اسمًا</span></label>
+            {newMode === 'all' && <NamesList n={plan.newPeople.length} label="اعرض الأسماء" people={plan.newPeople} />}
+            {newMode === 'pick' && <ul className="imp-pick">{plan.newPeople.slice(0, 500).map(x => <NewPerson key={x.xref} x={x} on={!leaveOut.includes(x.xref)} edit={edits[x.xref]}
+              setOn={v => setLeaveOut(l => v ? l.filter(y => y !== x.xref) : [...l, x.xref])} setEdit={e => setEdits(m => ({ ...m, [x.xref]: e }))} />)}</ul>}
+            {newMode === 'pick' && plan.newPeople.length > 500 && <p className="hint">يظهر أول ٥٠٠ اسم. الباقون يُضافون.</p>}
+          </fieldset>
           <NamesList n={plan.unconnected.length} label="لا يتصلون بك في الملف" people={plan.unconnected}
             hint="لا يصل بينهم وبينك في الملف أب أو أم أو زواج، فيُضافون منفصلين لا يظهرون في الشجرة. صحّح الرابط في برنامج الشجرة ثم استورد الملف من جديد، أو اختر «هو نفسه» لأحدهم أدناه إن كان في الشجرة." />
           <NamesList n={plan.skipped.length} label="لن يُستوردوا (بلا اسم أو بلا جنس)" people={plan.skipped}
@@ -385,10 +449,12 @@ export function ImportScreen({ id: startId }: { id?: string }) {
       )}
 
       <section className="flow">
-        <p className="note">{plan ? `سيُضاف ${num(plan.newPeople.length + plan.unconnected.length)} شخصًا جديدًا، ويُربط ${num(plan.matched)} بمن في الشجرة.` : `في الملف ${num(c.individuals)} شخصًا.`} يتم كله دفعة واحدة، وإن تعذّر شيء لم يُستورد شيء.</p>
+        <p className="note">{plan ? `سيُضاف ${num(allNew.length - newSkip.length)} شخصًا جديدًا، ويُربط ${num(plan.matched)} بمن في الشجرة${fillMode === 'none' ? ' دون تغيير ما فيها' : ' مع إكمال ما ينقصها'}.` : `في الملف ${num(c.individuals)} شخصًا.`} يتم كله دفعة واحدة، وإن تعذّر شيء لم يُستورد شيء.</p>
         <FindInFile id={p.id} />
         {error && <p className="alert" role="alert">{error}</p>}
-        <button type="button" className="btn primary" disabled={busy || !ready} onClick={() => void run(() => commitImport(p.id, anchorXref, targetId!, Object.entries(same).map(([xref, personId]) => ({ xref, personId })), skip), setP)}>
+        <button type="button" className="btn primary" disabled={busy || !ready} onClick={() => void run(() => commitImport(p.id, anchorXref, targetId!, Object.entries(same).map(([xref, personId]) => ({ xref, personId })), [...skip, ...newSkip], {
+          ...(rootOn === null ? {} : { root: rootOn }), ...(fillMode === 'all' ? { fill: 'all' as const } : fillMode === 'pick' ? { fill: fillPick } : {}),
+          ...(newMode === 'pick' ? { edits } : {}) }), setP)}>
           {busy ? 'جارٍ الاستيراد…' : p.blocking ? 'صحّح الملف أولًا' : ready ? 'استورد' : 'اختر من أنت في الملف أولًا'}
         </button>
         <button type="button" className="btn quiet" disabled={busy} onClick={() => void run(() => discardImport(p.id), () => setP(null))}>ألغِ ولا تستورد</button>

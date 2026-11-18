@@ -44,13 +44,36 @@ describe('GEDCOM import journey', () => {
     vi.stubGlobal('fetch', fetch);
     render(<Root path="/import/11111111-1111-1111-1111-111111111111" search="" />);
     fireEvent.click(await screen.findByRole('radio', { name: /^فهد بن عبدالله بن سعد الاصطناعي/ }));
-    expect(await screen.findByText(/موجودون في الشجرة: يُربطون بها ولا يُكرَّرون/)).toBeTruthy();
+    expect(await screen.findByText('الموجودون في الشجرة (٤)')).toBeTruthy();
     const sent = fetch.mock.calls.find(c => String(c[0]).endsWith('/plan'))! as unknown[];
     expect(JSON.parse(String((sent[1] as RequestInit).body))).toEqual({ anchorXref: '@I1@', anchorPersonId: 'fahd', same: [], skip: [] });
     expect(screen.getByText('عبدالعزيز بن صالح')).toBeTruthy();
     expect(screen.getByText(/استيرادك السابق ما زال ينتظر تأكيد ربطه/)).toBeTruthy();
     expect(screen.queryAllByRole('radio', { name: 'هو نفسه' })).toHaveLength(0); // the walk settled them
-    expect(screen.getByText(/سيُضاف ٢ شخصًا جديدًا، ويُربط ٤ بمن في الشجرة/)).toBeTruthy();
+    expect(screen.getByText(/سيُضاف ٢ شخصًا جديدًا، ويُربط ٤ بمن في الشجرة دون تغيير ما فيها/)).toBeTruthy();
+  });
+
+  it('D-149: the root offered; found people kept or completed; new people all, none or one by one with a correction', async () => {
+    const plan = { matched: 3, newPeople: [{ xref: '@I3@', nasab: 'سعود بن فهد' }, { xref: '@I4@', nasab: 'نايف بن فهد' }], unconnected: [], skipped: [], ask: [], earlierPending: false,
+      root: { xref: '@I9@', fileNasab: 'إبراهيم الاصطناعي', personId: 'ibr', name: 'إبراهيم', agree: true, on: true },
+      matchedPeople: [{ xref: '@I1@', nasab: 'فهد بن عبدالله', personId: 'fahd', name: 'فهد', fills: [] }, { xref: '@I2@', nasab: 'عبدالله بن سعد', personId: 'abd', name: 'عبدالله', fills: ['سنة الميلاد'] }] };
+    const fetch = vi.fn((url: string) => route(url) ?? (String(url).endsWith('/plan') || String(url).endsWith('/commit') ? reply(String(url).endsWith('/plan') ? plan : preview({ state: 'committed' })) : reply(preview())));
+    vi.stubGlobal('fetch', fetch);
+    render(<Root path="/import/11111111-1111-1111-1111-111111111111" search="" />);
+    fireEvent.click(await screen.findByRole('radio', { name: /^فهد بن عبدالله بن سعد الاصطناعي/ }));
+    const root = await screen.findByRole('checkbox', { name: /جذر الملف إبراهيم الاصطناعي هو جذر الشجرة إبراهيم/ });
+    expect((root as HTMLInputElement).checked).toBe(true);
+    fireEvent.click(screen.getByRole('radio', { name: /أكمل من الملف ما ينقص الشجرة فقط/ }));
+    fireEvent.click(screen.getByRole('radio', { name: 'أراجعهم اسمًا اسمًا' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: /نايف بن فهد/ })); // leave him out
+    fireEvent.click(screen.getAllByRole('button', { name: 'عدّل' })[0]!);
+    fireEvent.change(screen.getByRole('textbox', { name: 'الاسم' }), { target: { value: 'سعد' } });
+    fireEvent.change(screen.getByRole('textbox', { name: 'سنة الميلاد (اختياري)' }), { target: { value: '١٤٢٠' } });
+    expect(screen.getByText(/سيُضاف ١ شخصًا جديدًا، ويُربط ٣ بمن في الشجرة مع إكمال ما ينقصها/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'استورد' }));
+    await screen.findAllByText(/./);
+    const sent = fetch.mock.calls.find(c => String(c[0]).endsWith('/commit'))! as unknown[];
+    expect(JSON.parse(String((sent[1] as RequestInit).body))).toEqual({ anchorXref: '@I1@', anchorPersonId: 'fahd', same: [], skip: ['@I4@'], fill: 'all', edits: { '@I3@': { given: 'سعد', birthYear: 1420 } } });
   });
 
   it('D-106: after the import, a person can be looked up in the file to see where he went', async () => {

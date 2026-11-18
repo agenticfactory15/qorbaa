@@ -50,13 +50,19 @@ export interface Plan {
   /** Owner, 2026-11-17: linked without a question (four or more agreeing names). */
   auto?: number;
   left?: { xref: string; nasab: string }[];
+  /** D-149: the file's root offered as the tree's root. */
+  root?: { xref: string; fileNasab: string; personId: string; name: string; agree: boolean; on: boolean } | null;
+  /** D-149: everyone found in the tree, with what the file would complete there. */
+  matchedPeople?: { xref: string; nasab: string; personId: string; name: string; fills: string[] }[];
 }
-export const planImport = (id: string, anchorXref: string, anchorPersonId: string, same: { xref: string; personId: string }[], skip: string[] = []) =>
-  post<Plan>(`imports/${id}/plan`, { anchorXref, anchorPersonId, same, skip });
+/** D-149: the member's choices beyond who he is: the root, completing found people, and corrections to new people. */
+export interface ImportExtras { root?: boolean; fill?: 'all' | string[]; edits?: Record<string, { given?: string; surname?: string; birthYear?: number | null }> }
+export const planImport = (id: string, anchorXref: string, anchorPersonId: string, same: { xref: string; personId: string }[], skip: string[] = [], extras: ImportExtras = {}) =>
+  post<Plan>(`imports/${id}/plan`, { anchorXref, anchorPersonId, same, skip, ...extras });
 export const searchFilePeople = (id: string, q: string) => call<FilePerson[]>(`imports/${id}/people?q=${encodeURIComponent(q)}`);
 export const confirmEncoding = (id: string, ok: boolean) => post<Preview>(`imports/${id}/encoding`, { ok });
-export const commitImport = (id: string, anchorXref: string, anchorPersonId: string, same: { xref: string; personId: string }[], skip: string[] = []) =>
-  post<Preview>(`imports/${id}/commit`, { anchorXref, anchorPersonId, same, skip });
+export const commitImport = (id: string, anchorXref: string, anchorPersonId: string, same: { xref: string; personId: string }[], skip: string[] = [], extras: ImportExtras = {}) =>
+  post<Preview>(`imports/${id}/commit`, { anchorXref, anchorPersonId, same, skip, ...extras });
 export const rollbackImport = (id: string, confirm: boolean) => post<Preview>(`imports/${id}/rollback`, { confirm });
 export const discardImport = (id: string) => call<{ state: string }>(`imports/${id}`, { method: 'DELETE' });
 export const listImports = () => call<{ id: string; state: string; fileName: string | null; individuals: number }[]>('imports');
@@ -66,6 +72,8 @@ export const answerPending = (id: string, answer: 'yes' | 'no') => post<{ state:
 export function importErrorText(code: string, body?: { message?: string; count?: number }): string {
   if (body?.message) return body.message;
   switch (code) {
+    case 'name_invalid': return 'أحد الأسماء التي عدّلتها فارغ أو فيه أرقام أو رموز. صحّحه ثم استورد.';
+    case 'year_invalid': return 'إحدى سنوات الميلاد التي كتبتها غير صحيحة. اكتبها بأربعة أرقام.';
     case 'import_running': return 'لديك استيراد لم يكتمل. أكمله أو ألغه أولًا.';
     case 'too_many': return 'بلغت حد الاستيراد اليوم (عشر مرات). حاول غدًا.';
     case 'gedcom_too_large': return 'الملف أكبر من ٥٠ ميغابايت. قسّمه حسب الفروع.';
