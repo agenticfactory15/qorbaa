@@ -137,4 +137,21 @@ describe('confirmations', () => {
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'نعم، هو نفسه' })); });
     expect((await screen.findByRole('status')).textContent).toBe('سُجّل تأكيدك، وننتظر تأكيد قريب آخر.');
   });
+
+  it('#82: the Excel way is folded under the file button; a table with problems lists them by row', async () => {
+    const problems = [{ row: 3, column: 'المعرف', message: 'المعرّف «1» مكرر (أول مرة في السطر 2).' }, { row: 4, column: 'معرف الأب', message: 'لا يوجد شخص بالمعرّف «9» في الملف.' }];
+    const fetch = vi.fn((url: string) => route(url) ?? reply({ error: 'table_invalid', message: 'في الملف 2 ملاحظة تمنع الاستيراد. صحّحها في الملف ثم ارفعه من جديد.', problems }, 400));
+    vi.stubGlobal('fetch', fetch);
+    render(<Root path="/import" search="" />);
+    const more = screen.getByText('ليست عندك إلا قائمة في Excel؟');
+    expect((more.closest('details') as HTMLDetailsElement).open).toBe(false);
+    expect(screen.getByRole('link', { name: 'نزّل قالب Excel' }).getAttribute('href')).toBe('/api/imports/template.xlsx');
+    const input = document.querySelector('input[type=file]') as HTMLInputElement;
+    expect(input.accept).toContain('.xlsx');
+    await act(async () => { fireEvent.change(input, { target: { files: [new File(['x'], 'عائلتي.xlsx')] } }); });
+    expect((await screen.findByRole('alert')).textContent).toContain('تمنع الاستيراد');
+    expect(screen.getByText('تفاصيل الأخطاء (٢)')).toBeTruthy();
+    expect(screen.getByText(/لا يوجد شخص بالمعرّف «9»/)).toBeTruthy();
+    expect(screen.getByText('السطر ٤ · معرف الأب')).toBeTruthy();
+  });
 });

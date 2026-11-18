@@ -28,6 +28,8 @@ async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
 }
 const post = <T>(path: string, body: unknown) => call<T>(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
 
+/** #82: a row of the Excel table that stops the import, and why. */
+export interface TableProblem { row: number; column: string | null; message: string }
 export const uploadGedcom = (file: Blob, name: string) =>
   call<Preview>(`imports?name=${encodeURIComponent(name)}`, { method: 'POST', headers: { 'content-type': 'application/octet-stream' }, body: file });
 export const getImport = (id: string) => call<Preview>(`imports/${id}`);

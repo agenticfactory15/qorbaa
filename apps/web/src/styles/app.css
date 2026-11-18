@@ -875,3 +875,8 @@ button.nav-item { border: 0; font: inherit; font-size: 12px; font-weight: 600; c
 }
 .bk-state.late b, .bk-state.failing b, .bk-state.never b { color: var(--danger); }
 .bk-state.ok b { color: var(--primary); }
+
+/* #82: the Excel table way, folded; the table's problems, row by row */
+.imp-table > summary, .imp-problems > summary { cursor: pointer; min-height: var(--target-min); display: flex; align-items: center; }
+.imp-problem-list { margin: 0; padding-inline-start: 1.2em; display: grid; gap: var(--space-2); max-height: 50vh; overflow-y: auto; overflow-wrap: anywhere; }
+.imp-problem-list b { display: block; font-size: .9em; color: var(--muted); }

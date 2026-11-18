@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto';
 import type { Pool, PoolClient } from 'pg';
 import { normalizeName, sameName } from '@qurba/arabic';
 import { GedcomRefused, ISSUE_TEXT, readGedcom, type Analysis } from '@qurba/gedcom';
+import { isTable, readRows, TableRefused, tableToGedcom } from './table';
 import { PG, tx } from '../db/db';
 import { ChangesService } from '../changes/changes.service';
 import { refreshComponents } from '../kinship/graph';
@@ -201,9 +202,13 @@ export class ImportsService {
     await this.limits.consume(IMPORTS_PER_DAY, accountId);
     await this.purgeExpired();
     let a: Staging;
-    try { a = readGedcom(bytes); } catch (e) {
+    try {
+      // #82 (D-145): a table from Excel is checked, then read as the same GEDCOM model; everything after is the same.
+      a = readGedcom(isTable(bytes, fileName) ? new TextEncoder().encode(tableToGedcom(readRows(bytes)).text) : bytes);
+    } catch (e) {
       await this.limits.refund(IMPORTS_PER_DAY, accountId); // a refused file does not use up the day's imports
       if (e instanceof GedcomRefused) throw new BadRequestException({ error: `gedcom_${e.code}`, message: e.message });
+      if (e instanceof TableRefused) throw new BadRequestException({ error: e.code, message: e.message, problems: e.problems });
       throw e;
     }
     const sha = createHash('sha256').update(bytes).digest('hex');

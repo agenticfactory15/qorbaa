@@ -5,6 +5,7 @@ import { ApiError } from '../auth/api';
 import { searchTree, type SearchHit } from '../tree/api';
 import { pendingClaims, voteClaim, type ClaimAsk } from '../join/api';
 import {
+  type TableProblem,
   answerPending, commitImport, confirmEncoding, discardImport, getImport, getPending, importErrorText, listImports, planImport, rollbackImport, searchFilePeople, uploadGedcom, type FilePerson,
   type Pending, type Plan, type Preview,
 } from './api';
@@ -14,6 +15,19 @@ import {
 
 const num = (n: number) => toArabicDigits(n);
 const formatDay = (iso: string) => new Intl.DateTimeFormat('ar-SA-u-ca-islamic-umalqura-nu-arab', { day: 'numeric', month: 'long', year: 'numeric' }).format(new Date(iso));
+const problemsOf = (e: unknown): TableProblem[] => (e instanceof ApiError ? ((e as ApiError & { body?: { problems?: TableProblem[] } }).body?.problems ?? []) : []);
+
+/** #82: what is wrong in the table, row by row, folded under the summary line. */
+function TableProblems({ list }: { list: TableProblem[] }) {
+  return (
+    <details className="card flow imp-problems" open={list.length <= 3}>
+      <summary className="subtitle">تفاصيل الأخطاء ({num(list.length)})</summary>
+      <ul className="imp-problem-list">
+        {list.map((x, i) => <li key={i}><b>السطر {num(x.row)}{x.column ? ` · ${x.column}` : ''}</b> {x.message}</li>)}
+      </ul>
+    </details>
+  );
+}
 const errOf = (e: unknown) => (e instanceof ApiError ? importErrorText(e.code, (e as ApiError & { body?: { message?: string; count?: number } }).body) : importErrorText('unknown'));
 const NOT_IMPORTED_LABEL: Record<string, string> = { PHON: 'أرقام هواتف', EMAIL: 'بريد إلكتروني', ADDR: 'عناوين', NOTE: 'ملاحظات', OBJE: 'صور وملفات', RESI: 'أماكن سكن', OCCU: 'مهن', RELI: 'ديانة', WWW: 'مواقع', FAX: 'فاكس', SUBM: 'بيانات المُرسِل', _custom: 'حقول خاصة ببرنامج الشجرة' };
 
@@ -75,6 +89,7 @@ export function ImportScreen({ id: startId }: { id?: string }) {
   const [p, setP] = useState<Preview | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [problems, setProblems] = useState<TableProblem[]>([]);
   const [anchorXref, setAnchorXref] = useState('');
   const [parts, setParts] = useState<string[]>(['', '', '']);
   const [found, setFound] = useState<{ q: string; list: FilePerson[] }>({ q: '', list: [] });
@@ -128,7 +143,8 @@ export function ImportScreen({ id: startId }: { id?: string }) {
   async function run<T>(fn: () => Promise<T>, then: (v: T) => void) {
     if (busy) return;
     setBusy(true); setError(null);
-    try { then(await fn()); } catch (e) { setError(errOf(e)); if (e instanceof ApiError && e.code === 'dependent_edits') setAskRollback(errOf(e)); } finally { setBusy(false); }
+    setProblems([]);
+    try { then(await fn()); } catch (e) { setError(errOf(e)); setProblems(problemsOf(e)); if (e instanceof ApiError && e.code === 'dependent_edits') setAskRollback(errOf(e)); } finally { setBusy(false); }
   }
 
   // Step 1: choose the file.
@@ -136,8 +152,8 @@ export function ImportScreen({ id: startId }: { id?: string }) {
     return (
       <Shell busy={busy}>
         <section className="flow">
-          <Title>استورد شجرتك من ملف GEDCOM</Title>
-          <p className="lead">الملف بامتداد ‎.ged‎ من برنامج شجرة العائلة.</p>
+          <Title>استورد شجرتك من ملف</Title>
+          <p className="lead">ملف ‎.ged‎ من برنامج شجرة العائلة، أو جدول Excel على قالب قُربى.</p>
           <div className="card flow">
             <p className="subtitle">ما يُستورد</p>
             <p className="hint">الأسماء، والآباء والأمهات، والزواج والطلاق، وتواريخ الميلاد والوفاة.</p>
@@ -147,13 +163,21 @@ export function ImportScreen({ id: startId }: { id?: string }) {
           <p className="note">نقرأ الملف ونفحصه، ولن يُضاف شيء إلى الشجرة قبل موافقتك.</p>
           <label className="btn primary file-btn">
             {busy ? 'جارٍ القراءة والفحص…' : 'اختر الملف'}
-            <input type="file" accept=".ged,.GED,text/plain" disabled={busy} onChange={e => {
+            <input type="file" accept=".ged,.GED,.xlsx,.csv,text/plain,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" disabled={busy} onChange={e => {
               const f = e.target.files?.[0];
               if (f) void run(() => uploadGedcom(f, f.name), v => setP(v));
               e.target.value = '';
             }} />
           </label>
+          {/* #82: the table way, folded: most families come with a .ged file. */}
+          <details className="card flow imp-table">
+            <summary className="subtitle">ليست عندك إلا قائمة في Excel؟</summary>
+            <p className="hint">نزّل القالب، واكتب سطرًا لكل شخص مع معرّف لا يتكرر، ثم اكتب معرّف أبيه وأمه وزوجه. احفظه وارفعه بزر «اختر الملف» أعلاه.</p>
+            <a className="btn quiet small" href="/api/imports/template.xlsx" download>نزّل قالب Excel</a>
+            <p className="hint">في القالب ورقة «طريقة التعبئة» وأمثلة مصطنعة تحذفها. يُقبل أيضًا ملف ‎.csv‎ محفوظ من Excel.</p>
+          </details>
           {error && <p className="alert" role="alert">{error}</p>}
+          {problems.length > 0 && <TableProblems list={problems} />}
           {past.length > 0 && (
             <div className="card flow">
               <p className="subtitle">استيراداتك السابقة</p>
