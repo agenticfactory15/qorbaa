@@ -42,7 +42,7 @@ describe('#71 B5: the round clock', () => {
     let T = 0; vi.spyOn(performance, 'now').mockImplementation(() => T);
     const ctl: Ctl = { paused: false, aborted: false, cleanups: [] };
     const arena = document.createElement('div'); document.body.append(arena);
-    const done = RUN.color(makeApi(arena, hud(), ctl, false, 5, true), ctl);
+    const done = RUN.color(makeApi(arena, hud(), ctl, false, 5, true, 45), ctl);
     await wait(5);
     T = 1000; arena.querySelector<HTMLElement>('[data-v="1"]')!.click();
     T = 1200; await wait(80);

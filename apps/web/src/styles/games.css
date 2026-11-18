@@ -131,6 +131,8 @@ svg .ink-red { fill: var(--game-red); } svg .ink-blue { fill: var(--game-blue); 
 .gm-prog { height: 6px; background: var(--sand); border-radius: var(--radius-pill); overflow: hidden; margin-top: 4px; }
 .gm-prog > i { display: block; height: 100%; background: var(--primary); border-radius: var(--radius-pill); transition: width .3s ease; }
 .gm-prog.time > i { background: var(--gold); }
+.gm-prog.low > i { background: var(--danger); }
+.gm-count { font-variant-numeric: tabular-nums; }
 .gm-count { font-variant-numeric: tabular-nums; font-weight: 700; font-size: 14px; color: var(--muted); min-width: 52px; text-align: center; }
 .gm-arena { flex: 1; display: flex; flex-direction: column; position: relative; }
 .gm-arena-in { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-4); padding: var(--space-4); }

@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { resetDb, startApp, testUrl, verified, type Ctx } from './helpers';
-import { abilityIndex, band, branchScore, gameIndex, priorIndex, validRound, weekStart } from '../src/games/scoring';
+import { abilityIndex, band, familyScore, fullIndex, gameIndex, priorIndex, validRound, weekStart } from '../src/games/scoring';
 import { BAND_NAME } from '../src/games/scoring';
 
 // Qurba Games R1 (D-113 to D-117). Synthetic family from seed-demo (D-057):
@@ -15,10 +15,19 @@ describe('games scoring (pure)', () => {
     expect(abilityIndex([{ index: 600, rounds: 2 }, { index: null, rounds: 0 }])).toBeNull();
     expect(abilityIndex([{ index: 600, rounds: 2 }, { index: 400, rounds: 1 }])).toBe(500);
   });
-  it('branch score: 0.7 × top-five strength + 0.3 × participation, from three players', () => {
-    expect(branchScore([800, 700], 2)).toBeNull();
-    expect(branchScore([800, 700, 600], 3)).toBe(Math.round(0.7 * 700 + 0.3 * 1000));
-    expect(branchScore([800, 700, 600], 6)).toBe(Math.round(0.7 * 700 + 0.3 * 500));
+  it('#76: the full score is the mean of all three abilities, or nothing', () => {
+    expect(fullIndex([900, 600, 300])).toBe(600); // not the best ability
+    expect(fullIndex([717, null, null])).toBeNull(); // أمل: memory only
+    expect(fullIndex([900, 600, null])).toBeNull(); // two abilities: not eligible
+  });
+  it('#76: family = 0.90 × strength (best three) + 0.10 × participation (N of 8), the owner\'s table', () => {
+    const at = (n: number) => familyScore([800, 800, 800, ...Array(n - 3).fill(500)]);
+    expect(familyScore([800, 800])).toBeNull(); // two eligible: not ranked (not zero)
+    expect(at(3)).toMatchObject({ strength: 800, participation: 375, score: 758 });
+    expect(at(5)).toMatchObject({ participation: 625, score: 783 });
+    expect(at(8)).toMatchObject({ participation: 1000, score: 820 });
+    expect(at(15)).toMatchObject({ participation: 1000, score: 820 }); // capped at 8
+    expect(familyScore([900, 800, 700, 100, 100])!.strength).toBe(800); // the best three, not five
   });
   it('the week starts on Friday 00:00 Riyadh time', () => {
     expect(weekStart(new Date('2026-11-15T10:00:00Z')).toISOString()).toBe('2026-11-12T21:00:00.000Z'); // Fri 13 Nov 00:00 +03
@@ -44,7 +53,9 @@ describe.skipIf(!testUrl)('games API', () => {
   const P = () => ctx.demo.persons;
   let n = 0;
   const play = (c: string, game: string, score: number, extra: Record<string, unknown> = {}) =>
-    http().post('/api/games/rounds').set('cookie', c).send({ game, score, seed: 77, clientId: `client-${++n}-xxxx`, ...extra });
+    http().post('/api/games/rounds').set('cookie', c).send({ rules: 2, game, score, seed: 77, clientId: `client-${++n}-xxxx`, ...extra });
+  /** Three rounds in each ability, the same scores for everyone (synthetic). */
+  const eligible = async (c: string, s = { matrix: 3200, eagle: 2600, pattern: 1300 }) => { for (const [g, v] of Object.entries(s)) for (let i = 0; i < 3; i++) await play(c, g, v); };
   const optIn = (c: string, extra: Record<string, unknown> = {}) => http().put('/api/games/settings').set('cookie', c).send({ championsOptIn: true, ...extra });
 
   it('a round is stored once per client id; abilities appear after three rounds; scores are bounded', async () => {
@@ -94,12 +105,15 @@ describe.skipIf(!testUrl)('games API', () => {
   it('branches: lines of the founder\'s children, from three players, with the formula explained', async () => {
     const cf = await verified(ctx, 'fahd'), cn = await verified(ctx, 'noura'), ca = await verified(ctx, 'abdullah', 'إبراهيم');
     const cs = await verified(ctx, 'salman', 'خالد');
-    for (const c of [cf, cn, ca, cs]) await play(c, 'pattern', 1300);
+    // #76: each eligible (three rounds in each ability) and active this week; their full indices make the family's.
+    for (const c of [cf, cn, ca, cs]) await eligible(c);
+    const full = (await http().get('/api/games').set('cookie', cf)).body.overall as number;
+    expect(full).toBeGreaterThan(0);
     const b = (await http().get('/api/games/champions').set('cookie', cs)).body.branches;
-    expect(b.formula).toMatch(/٠٫٧/);
+    expect(b.formula).toMatch(/٩٠٪ القوة \+ ١٠٪ المشاركة/);
     const byName = Object.fromEntries(b.list.map((x: { name: string }) => [x.name, x]));
-    expect(byName['أسرة عبدالله']).toMatchObject({ players: 3, joined: 3, score: Math.round(0.7 * 500 + 0.3 * 1000) });
-    expect(byName['أسرة سعد']).toMatchObject({ players: 1, score: null }); // خالد (the seed's inviter) has not played
+    expect(byName['أسرة عبدالله']).toMatchObject({ players: 3, joined: 3, strength: full, participation: 375, score: Math.round(0.9 * full + 37.5) });
+    expect(byName['أسرة سعد']).toMatchObject({ players: 1, score: null }); // one eligible player: not ranked
   });
 
   it('a challenge to a joined relative: one inbox item, same seed, played once, the challenger is told', async () => {
@@ -161,9 +175,9 @@ describe.skipIf(!testUrl)('games API', () => {
     expect(ch.text).toContain('عبدالله، لعبتُ «تحدي الألوان»');
     const token = ch.link.split('/g/')[1];
     expect((await http().get(`/api/games/guest/${token}`)).body).toMatchObject({ game: 'color', seed: 9, fromName: 'فهد', fromTitled: 'ابنك فهد', fromScore: 1400, guestScore: null });
-    expect((await http().post(`/api/games/guest/${token}/round`).send({ game: 'color', score: 1500, seed: 8 })).status).toBe(400);
-    expect((await http().post(`/api/games/guest/${token}/round`).send({ game: 'color', score: 1500, seed: 9 })).body).toMatchObject({ guestScore: 1500 });
-    expect((await http().post(`/api/games/guest/${token}/round`).send({ game: 'color', score: 1600, seed: 9 })).status).toBe(409);
+    expect((await http().post(`/api/games/guest/${token}/round`).send({ rules: 2, game: 'color', score: 1500, seed: 8 })).status).toBe(400);
+    expect((await http().post(`/api/games/guest/${token}/round`).send({ rules: 2, game: 'color', score: 1500, seed: 9 })).body).toMatchObject({ guestScore: 1500 });
+    expect((await http().post(`/api/games/guest/${token}/round`).send({ rules: 2, game: 'color', score: 1600, seed: 9 })).status).toBe(409);
     const inv = (await http().post(`/api/games/guest/${token}/invite`)).body;
     expect(inv.link).toMatch(/^\/i\//);
     expect((await http().post(`/api/games/guest/${token}/invite`)).status).toBe(409);
@@ -203,7 +217,9 @@ describe.skipIf(!testUrl)('games API', () => {
     await play(cf, 'matrix', 2000); await play(cn, 'seq', 300); await play(ca, 'matrix', 4500);
     const d = (await http().get('/api/games/champions').set('cookie', cf)).body;
     expect(d.perAbility.map((a: { ability: string }) => a.ability)).toEqual(['all', 'memory', 'attention', 'reasoning']);
-    expect(d.perAbility[0]).toMatchObject({ name: 'الدرجة الكاملة', week: { top: { name: 'عبدالله' } }, overall: { top: { name: 'عبدالله' } } });
+    // #76: nobody has measured all three abilities: no full champion, and I am told what to complete.
+    expect(d.perAbility[0]).toMatchObject({ name: 'الدرجة الكاملة', week: { top: null }, overall: { top: null }, me: { week: null, overall: null }, ranking: { of: 0 } });
+    expect(d.perAbility[0].eligibility.needed).toEqual(['memory', 'attention', 'reasoning']);
     const mem = d.perAbility.find((a: { ability: string }) => a.ability === 'memory');
     expect(mem.week.top).toMatchObject({ name: 'عبدالله', title: 'أبوك' });
     expect(mem.me.week).toBeLessThan(mem.week.top.value);
@@ -219,7 +235,7 @@ describe.skipIf(!testUrl)('games API', () => {
     // Note 8: after a round, this game's best this week, and my «أسرة» against the best.
     const r = (await play(cf, 'matrix', 2600)).body;
     expect(r.compare).toMatchObject({ game: 'matrix', name: 'ذاكرة المواقع', mine: 2600, best: { name: 'عبدالله', score: 4500 } });
-    expect(r.compare.branches[0]).toMatchObject({ level: 'الأسر', mine: { name: 'أسرة عبدالله' }, best: { name: 'أسرة عبدالله' } });
+    expect(r.compare.branches[0]).toMatchObject({ level: 'الأسر', mine: { name: 'أسرة عبدالله', score: null }, best: null }); // #76: nobody eligible
   });
 
   it('owner\'s note 5 (D-122): «الأسر» in three levels by generation from the grandfather', async () => {
@@ -239,12 +255,46 @@ describe.skipIf(!testUrl)('games API', () => {
     const r = await play(cf, 'color', 1400, { seed: 5 });
     const ch = (await http().post('/api/games/challenges').set('cookie', cf).send({ toPersonId: P().salman, roundId: r.body.roundId })).body;
     const token = ch.link.split('/g/')[1];
-    const v = (await http().post(`/api/games/guest/${token}/round`).send({ game: 'color', score: 1500, seed: 5 })).body;
-    expect(v).toMatchObject({ abilityName: 'التركيز', standing: { betterThan: 75, players: 4 }, family: { name: 'أسرة سعد', rank: null, of: 1 } }); // note 5: his «أسرة»
+    const v = (await http().post(`/api/games/guest/${token}/round`).send({ rules: 2, game: 'color', score: 1500, seed: 5 })).body;
+    expect(v).toMatchObject({ abilityName: 'التركيز', standing: { betterThan: 75, players: 4 }, family: { name: 'أسرة سعد', rank: null, of: 0 } }); // note 5: his «أسرة» (#76: no family has three eligible players yet)
     expect(JSON.stringify(v)).not.toMatch(/نورة|عبدالله/);
   });
 
   it('owner\'s note 16: the 40–59 band has a positive name', () => {
     expect(BAND_NAME.middle).toBe('أهل الخبرة');
+  });
+
+  it('#76: أمل\'s case — one ability at 717 is not the full champion; the full ranking is the mean of three, open to the ability boards', async () => {
+    const cf = await verified(ctx, 'fahd'), cn = await verified(ctx, 'noura'), ca = await verified(ctx, 'abdullah', 'إبراهيم');
+    for (const c of [cf, cn, ca]) await optIn(c);
+    for (let i = 0; i < 3; i++) await play(cn, 'matrix', 4800); // memory only, high
+    await eligible(cf, { matrix: 2500, eagle: 2200, pattern: 900 }); // all three, lower
+    await eligible(ca, { matrix: 3600, eagle: 3000, pattern: 1500 });
+    const d = (await http().get('/api/games/champions').set('cookie', cf)).body;
+    const all = d.perAbility[0], mem = d.perAbility.find((a: { ability: string }) => a.ability === 'memory');
+    expect(all.week.top).toMatchObject({ name: 'عبدالله' });
+    expect(all.ranking.of).toBe(2); // نورة is not in the full ranking
+    expect(all.ranking.top.map((x: { name?: string }) => x.name)).not.toContain('نورة');
+    expect(mem.week.top).toMatchObject({ name: 'نورة' }); // but leads memory
+    const sum = (await http().get('/api/games').set('cookie', cn)).body;
+    expect(sum.overall).toBeNull();
+    expect(sum.fullMissing).toEqual(['attention', 'reasoning']);
+    const mine = (await http().get('/api/games').set('cookie', cf)).body;
+    const ab = Object.fromEntries(mine.abilities.map((a: { ability: string; index: number }) => [a.ability, a.index]));
+    expect(mine.overall).toBe(Math.round((ab.memory + ab.attention + ab.reasoning) / 3));
+  });
+
+  it('#80: rounds before the fixed times are kept but never compared; an old app is asked to reload; an old challenge is not played', async () => {
+    const cf = await verified(ctx, 'fahd'), cs = await verified(ctx, 'salman', 'خالد');
+    expect((await http().post('/api/games/rounds').set('cookie', cf).send({ game: 'matrix', score: 3000, seed: 1, clientId: 'old-client-0001' })).body).toEqual({ error: 'app_outdated' });
+    const r = await play(cf, 'matrix', 3000, { seed: 4243 });
+    const ch = (await http().post('/api/games/challenges').set('cookie', cf).send({ toPersonId: P().salman, roundId: r.body.roundId })).body;
+    // Mark the challenger\'s round as one of the old ones (as migration 035 does to rounds before it).
+    await ctx.pool.query('update game_round set rules = 1 where id = $1', [r.body.roundId]);
+    expect((await http().post(`/api/games/challenges/${ch.id}/start`).set('cookie', cs)).body).toEqual({ error: 'challenge_outdated' });
+    const sum = (await http().get('/api/games').set('cookie', cf)).body;
+    expect(sum.games.find((g: { game: string }) => g.game === 'matrix').rounds).toBe(0); // not in the current indices
+    expect(sum.olderRounds).toBe(1);
+    expect(sum.achievements.find((a: { key: string }) => a.key === 'first').done).toBe(true); // what was done still counts
   });
 });

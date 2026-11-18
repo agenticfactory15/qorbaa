@@ -16,14 +16,18 @@ export const GAME_IDS: GameId[] = ['matrix', 'seq', 'eagle', 'color', 'pattern',
  */
 export type RoundMode = 'time_attack' | 'fixed_trials' | 'survival' | 'progressive_levels';
 export const MODE_NAME: Record<RoundMode, string> = { time_attack: 'سباق مع الوقت', fixed_trials: 'عدد ثابت من المحاولات', survival: 'حتى تنفد المحاولات', progressive_levels: 'مستويات تتصاعد' };
-export interface GameInfo { ability: Ability; name: string; len: string; goal: string; steps: string[]; timed: boolean; mode: RoundMode; rule: string }
+export interface GameInfo { ability: Ability; name: string; len: string; seconds: number; goal: string; steps: string[]; timed: boolean; mode: RoundMode; rule: string }
+/** #80: the version of the rules a round is played under; rounds of earlier rules are never compared with these. */
+export const RULES = 2;
+/** How a round ended (#80): all its trials played, the time ran out, or the attempts ran out. */
+export const END = { done: 0, time: 1, lives: 2 } as const;
 export const GAMES: Record<GameId, GameInfo> = {
-  matrix: { ability: 'memory', name: 'ذاكرة المواقع', len: 'نحو دقيقتين', goal: 'تضيء مربعات للحظة. تذكّر أماكنها، ثم المسها.', steps: ['انظر إلى المربعات التي تضيء.', 'بعد أن تنطفئ، المس الأماكن نفسها بأي ترتيب.', 'إن أصبت كلها زاد عدد المربعات، وإن أخطأت نقص واحدًا.'], timed: false, mode: 'fixed_trials', rule: '١٢ محاولة. يزيد عدد المربعات حين تصيب كلها، وينقص واحدًا حين تخطئ.' },
-  seq: { ability: 'memory', name: 'تسلسل الأشكال', len: 'نحو دقيقتين', goal: 'تضيء الأشكال واحدًا بعد الآخر. أعد الترتيب نفسه.', steps: ['شاهد الأشكال وهي تضيء بالترتيب.', 'المسها بالترتيب نفسه.', 'كل مرة تنجح يطول التسلسل شكلًا. لك محاولتان عند الخطأ.'], timed: false, mode: 'survival', rule: 'لك محاولتان. كل تسلسل تعيده يطول شكلًا، حتى ١٤ تسلسلًا.' },
-  eagle: { ability: 'attention', name: 'عين الصقر', len: 'نحو دقيقتين', goal: 'يظهر حرف في الوسط وطائر على الأطراف للحظة. تذكّر الاثنين.', steps: ['ثبّت نظرك على النقطة في الوسط.', 'يظهر حرف في الوسط وطائر في مكان ما حوله لجزء من الثانية.', 'اختر الحرف، ثم المس مكان الطائر. كلما أصبت قصرت مدة الظهور.'], timed: false, mode: 'fixed_trials', rule: '١٥ محاولة. يقصر وقت الظهور حين تصيب، ويطول قليلًا حين تخطئ.' },
-  color: { ability: 'attention', name: 'تحدي الألوان', len: '٤٥ ثانية', goal: 'هل معنى الكلمة العليا يطابق لون الكلمة السفلى؟', steps: ['اقرأ معنى الكلمة العليا، ولا تهتم بلونها.', 'انظر إلى لون الكلمة السفلى، ولا تهتم بمعناها.', 'اضغط «نعم» إن تطابقا، و«لا» إن اختلفا. أجب عن أكثر ما تستطيع في ٤٥ ثانية.'], timed: true, mode: 'time_attack', rule: '٤٥ ثانية. أجب عن أكثر ما تستطيع بدقة.' },
-  pattern: { ability: 'reasoning', name: 'اكتشف النمط', len: 'نحو دقيقتين', goal: 'سلسلة أشكال تتبع قاعدة. اختر الشكل الذي يأتي بعدها.', steps: ['تأمّل كيف يتغير الشكل من خانة إلى التي تليها.', 'قد يتغير العدد أو الاتجاه أو النوع أو الامتلاء.', 'اختر من الخيارات الأربعة ما يكمل السلسلة. عشرة أسئلة.'], timed: false, mode: 'progressive_levels', rule: 'عشرة أسئلة، كل سؤال أصعب من الذي قبله.' },
-  rotate: { ability: 'reasoning', name: 'تدوير الأشكال', len: 'نحو دقيقتين', goal: 'هل الشكل الثاني هو الأول بعد تدويره، أم صورته في المرآة؟', steps: ['الشكل الثاني هو الأول نفسه مُدارًا، أو صورته في المرآة.', 'دوّره في ذهنك، ولا يمكن قلبه.', 'اختر «نفس الشكل» أو «معكوس». ستة عشر سؤالًا.'], timed: false, mode: 'progressive_levels', rule: '١٦ سؤالًا. الزوايا تصعب بعد السؤال السادس، والسرعة تزيد النقاط.' },
+  matrix: { ability: 'memory', name: 'ذاكرة المواقع', len: '٩٠ ثانية', seconds: 90, goal: 'تضيء مربعات للحظة. تذكّر أماكنها، ثم المسها.', steps: ['انظر إلى المربعات التي تضيء.', 'بعد أن تنطفئ، المس الأماكن نفسها بأي ترتيب.', 'إن أصبت كلها زاد عدد المربعات، وإن أخطأت نقص واحدًا.'], timed: true, mode: 'fixed_trials', rule: 'حتى ١٢ محاولة في ٩٠ ثانية. يزيد عدد المربعات حين تصيب كلها، وينقص واحدًا حين تخطئ.' },
+  seq: { ability: 'memory', name: 'تسلسل الأشكال', len: '٩٠ ثانية', seconds: 90, goal: 'تضيء الأشكال واحدًا بعد الآخر. أعد الترتيب نفسه.', steps: ['شاهد الأشكال وهي تضيء بالترتيب.', 'المسها بالترتيب نفسه.', 'كل مرة تنجح يطول التسلسل شكلًا. لك محاولتان عند الخطأ.'], timed: true, mode: 'survival', rule: '٩٠ ثانية ومحاولتان. كل تسلسل تعيده يطول شكلًا، حتى ١٤ تسلسلًا.' },
+  eagle: { ability: 'attention', name: 'عين الصقر', len: '٩٠ ثانية', seconds: 90, goal: 'يظهر حرف في الوسط وطائر على الأطراف للحظة. تذكّر الاثنين.', steps: ['ثبّت نظرك على النقطة في الوسط.', 'يظهر حرف في الوسط وطائر في مكان ما حوله لجزء من الثانية.', 'اختر الحرف، ثم المس مكان الطائر. كلما أصبت قصرت مدة الظهور.'], timed: true, mode: 'fixed_trials', rule: 'حتى ١٥ محاولة في ٩٠ ثانية. يقصر وقت الظهور حين تصيب، ويطول قليلًا حين تخطئ.' },
+  color: { ability: 'attention', name: 'تحدي الألوان', len: '٤٥ ثانية', seconds: 45, goal: 'هل معنى الكلمة العليا يطابق لون الكلمة السفلى؟', steps: ['اقرأ معنى الكلمة العليا، ولا تهتم بلونها.', 'انظر إلى لون الكلمة السفلى، ولا تهتم بمعناها.', 'اضغط «نعم» إن تطابقا، و«لا» إن اختلفا. أجب عن أكثر ما تستطيع في ٤٥ ثانية.'], timed: true, mode: 'time_attack', rule: '٤٥ ثانية. أجب عن أكثر ما تستطيع بدقة.' },
+  pattern: { ability: 'reasoning', name: 'اكتشف النمط', len: '٦٠ ثانية', seconds: 60, goal: 'سلسلة أشكال تتبع قاعدة. اختر الشكل الذي يأتي بعدها.', steps: ['تأمّل كيف يتغير الشكل من خانة إلى التي تليها.', 'قد يتغير العدد أو الاتجاه أو النوع أو الامتلاء.', 'اختر من الخيارات الأربعة ما يكمل السلسلة. حتى عشرة أسئلة في ٦٠ ثانية.'], timed: true, mode: 'progressive_levels', rule: 'حتى عشرة أسئلة في ٦٠ ثانية، كل سؤال أصعب من الذي قبله.' },
+  rotate: { ability: 'reasoning', name: 'تدوير الأشكال', len: '٩٠ ثانية', seconds: 90, goal: 'هل الشكل الثاني هو الأول بعد تدويره، أم صورته في المرآة؟', steps: ['الشكل الثاني هو الأول نفسه مُدارًا، أو صورته في المرآة.', 'دوّره في ذهنك، ولا يمكن قلبه.', 'اختر «نفس الشكل» أو «معكوس». حتى ستة عشر سؤالًا في ٩٠ ثانية.'], timed: true, mode: 'progressive_levels', rule: 'حتى ١٦ سؤالًا في ٩٠ ثانية. الزوايا تصعب بعد السؤال السادس، والسرعة تزيد النقاط.' },
 };
 export const ABILITY_NAME: Record<Ability, string> = { memory: 'الذاكرة', attention: 'التركيز', reasoning: 'الاستدلال' };
 
@@ -31,6 +35,8 @@ export interface RoundResult { score: number; line: string; detail: Record<strin
 export interface Hud { progress(i: number, n: number): void; timer(left: number, total: number): void; feedback(ok: boolean, text?: string): void; announce(text: string): void; lives?(left: number, total: number): void; level?(n: number, best?: boolean): void; cue?(kind: 'tick' | 'level' | 'end'): void }
 
 export class Abort extends Error {}
+/** #80: the round's total time ran out (thrown by sleep and choose once the deadline has passed). */
+export class TimeUp extends Error {}
 /** mulberry32: the same seed gives the same round to both relatives of a challenge. */
 export function rng(seed: number): () => number {
   let a = seed >>> 0;
@@ -53,6 +59,8 @@ export function setPaused(ctl: Ctl, on: boolean, raw = performance.now()) {
 }
 export interface Api {
   tutorial: boolean; rand: () => number; arena: HTMLElement; hud: Hud;
+  /** #80: the round's end on its own clock (null in training): display, answers, feedback and transitions all count. */
+  deadline: number | null;
   sleep(ms: number): Promise<void>;
   choose(root: HTMLElement): Promise<string>;
   /** The answer and the round time it was given at (for a deadline: an answer after it does not count). */
@@ -62,29 +70,56 @@ export interface Api {
   now(): number;
 }
 
-export function makeApi(arena: HTMLElement, hud: Hud, ctl: Ctl, tutorial: boolean, seed: number, reduced: boolean): Api {
+export function makeApi(arena: HTMLElement, hud: Hud, ctl: Ctl, tutorial: boolean, seed: number, reduced: boolean, seconds: number | null = null): Api {
+  // #80: the total time starts now, when the round itself starts (after the countdown), and stops only while paused.
+  const total = !tutorial && seconds ? seconds * 1000 : null;
+  const deadline = total !== null ? activeNow(ctl) + total : null;
+  const over = () => deadline !== null && activeNow(ctl) >= deadline;
+  if (deadline !== null) {
+    // The visible countdown, on the same clock, with a soft tick in the last five seconds.
+    let last = -1;
+    const tick = () => {
+      if (ctl.aborted) return;
+      const left = Math.max(0, (deadline - activeNow(ctl)) / 1000);
+      hud.timer(left, total! / 1000);
+      const s = Math.ceil(left); if (s <= 5 && s > 0 && s !== last) { last = s; hud.cue?.('tick'); }
+      if (left > 0) { const t = setTimeout(tick, 100); ctl.cleanups.push(() => clearTimeout(t)); }
+    };
+    tick();
+  }
   return {
-    tutorial, rand: rng(seed), arena, hud,
+    tutorial, rand: rng(seed), arena, hud, deadline,
     now: () => activeNow(ctl),
     async sleep(ms) {
-      // Waits ms of round time: the deadline moves on while paused (B5).
-      const end = activeNow(ctl) + ms;
+      // Waits ms of round time: the deadline moves on while paused (B5); the round's end cuts it short (#80).
+      const want = activeNow(ctl) + ms, end = deadline !== null ? Math.min(want, deadline) : want;
       while (activeNow(ctl) < end) {
         if (ctl.aborted) throw new Abort();
         await new Promise(r => setTimeout(r, Math.max(4, Math.min(50, end - activeNow(ctl)))));
       }
       if (ctl.aborted) throw new Abort();
+      if (end < want && over()) throw new TimeUp();
     },
     choose(root) { return this.chooseAt(root).then(x => x.v); },
     chooseAt(root) {
       return new Promise((resolve, reject) => {
+        if (over()) { reject(new TimeUp()); return; }
+        let watch: ReturnType<typeof setTimeout> | undefined;
+        const stop = () => { root.removeEventListener('click', h); if (watch) clearTimeout(watch); };
         const h = (e: Event) => {
           const b = (e.target as HTMLElement).closest<HTMLElement>('[data-v]');
           if (!b || !root.contains(b) || (b as HTMLButtonElement).disabled || ctl.paused) return;
-          root.removeEventListener('click', h); resolve({ v: b.dataset.v!, t: activeNow(ctl) });
+          const t = activeNow(ctl);
+          stop();
+          // An answer that arrives after the deadline does not count, even if its tap beat the timer (#80, #71 B5).
+          if (deadline !== null && t > deadline) reject(new TimeUp()); else resolve({ v: b.dataset.v!, t });
         };
         root.addEventListener('click', h);
-        ctl.cleanups.push(() => { root.removeEventListener('click', h); reject(new Abort()); });
+        if (deadline !== null) {
+          const poll = () => { if (ctl.aborted) return; if (over()) { stop(); reject(new TimeUp()); return; } watch = setTimeout(poll, Math.max(4, Math.min(50, deadline - activeNow(ctl)))); };
+          poll();
+        }
+        ctl.cleanups.push(() => { stop(); reject(new Abort()); });
       });
     },
     coach(html) {
@@ -125,10 +160,11 @@ const el = (cls: string, tag = 'div') => { const d = document.createElement(tag)
 
 // ───────── 1. Memory Matrix ─────────
 async function matrix(api: Api): Promise<RoundResult> {
-  const trials = api.tutorial ? 3 : 12; let n = api.tutorial ? 2 : 3, score = 0, maxOk = 0, full = 0;
+  const trials = api.tutorial ? 3 : 12; let n = api.tutorial ? 2 : 3, score = 0, maxOk = 0, full = 0, played = 0, end: number = END.done;
   const p = el('gm-prompt', 'p'); api.arena.append(p);
   const grid = el('gm-grid'); api.arena.append(grid);
-  for (let t = 0; t < trials; t++) {
+  const t0 = api.now();
+  try { for (let t = 0; t < trials; t++) {
     api.hud.progress(t, trials);
     const size = n <= 4 ? 3 : n <= 7 ? 4 : n <= 10 ? 5 : 6;
     grid.style.gridTemplateColumns = `repeat(${size}, 1fr)`;
@@ -153,10 +189,11 @@ async function matrix(api: Api): Promise<RoundResult> {
     cells.forEach(c => { c.disabled = true; });
     if (wrong) { target.forEach(i => { if (!done.has(i)) cells[i]!.classList.add('reveal'); }); api.hud.feedback(false, `${AR(hit)} من ${AR(n)}`); if (api.tutorial) api.coach('لا بأس. المربعات المحددة بإطار هي التي فاتتك.'); n = Math.max(api.tutorial ? 2 : 3, n - 1); }
     else { api.hud.feedback(true, 'كلها صحيحة'); full++; if (n > maxOk) api.hud.cue?.('level'); maxOk = Math.max(maxOk, n); if (api.tutorial) api.coach('أحسنت. في الجولة الحقيقية يزيد العدد كلما أصبت.'); n = Math.min(14, n + 1); }
-    await api.sleep(1100);
-  }
-  api.hud.progress(trials, trials);
-  return { score, line: `أعلى مستوى أنهيته كاملًا: ${AR(maxOk)} مربعات`, detail: { maxLevel: maxOk, correct: full, total: trials } };
+    played++;
+    await api.sleep(900);
+  } } catch (e) { if (!(e instanceof TimeUp)) throw e; end = END.time; }
+  api.hud.progress(played, trials);
+  return { score, line: `أعلى مستوى أنهيته كاملًا: ${AR(maxOk)} مربعات`, detail: { maxLevel: maxOk, correct: full, total: played, of: trials, end, secs: Math.round((api.now() - t0) / 1000) } };
 }
 
 // ───────── 2. Sequence Recall ─────────
@@ -167,9 +204,10 @@ async function seq(api: Api): Promise<RoundResult> {
   const pads = el('gm-pads'); api.arena.append(pads);
   pads.innerHTML = KINDS.map((k, i) => `<button type="button" class="gm-pad" data-v="${i}" aria-label="${SHAPE_NAME[k]}" disabled><svg viewBox="0 0 60 60" aria-hidden="true"><g class="gm-shape">${shapePath(k, 30, 30, 22)}</g></svg><small>${SHAPE_NAME[k]}</small></button>`).join('');
   const padEls = [...pads.children] as HTMLButtonElement[];
-  let len = api.tutorial ? 2 : 3, life = 2, best = 0, rounds = 0, score = 0, okN = 0; const maxRounds = api.tutorial ? 2 : 14;
+  let len = api.tutorial ? 2 : 3, life = 2, best = 0, rounds = 0, done = 0, score = 0, okN = 0, end: number = END.done; const maxRounds = api.tutorial ? 2 : 14;
+  const t0 = api.now();
   const flash = async (i: number, on = 600) => { padEls[i]!.classList.add('on'); try { await api.sleep(on); } finally { padEls[i]!.classList.remove('on'); } };
-  while (life > 0 && rounds < maxRounds) {
+  try { while (life > 0 && rounds < maxRounds) {
     rounds++;
     lives.innerHTML = [0, 1].map(i => `<i class="${i < life ? '' : 'lost'}"></i>`).join(''); api.hud.lives?.(life, 2); api.hud.level?.(len);
     api.hud.progress(Math.min(len - 2, 8), 9);
@@ -188,15 +226,17 @@ async function seq(api: Api): Promise<RoundResult> {
     padEls.forEach(b => { b.disabled = true; });
     if (ok) { best = Math.max(best, len); score += len * 25; okN++; api.hud.feedback(true, `${AR(len)} أشكال صحيحة`); api.hud.cue?.('level'); len++; if (api.tutorial) api.coach('أحسنت. كل مرة يزيد شكل.'); }
     else { life--; api.hud.feedback(false, life ? 'خطأ. بقيت محاولة' : 'انتهت المحاولات'); api.shake(pads); if (api.tutorial) api.coach('لا بأس. لك محاولتان في الجولة الحقيقية.'); }
-    await api.sleep(900);
-  }
+    done++;
+    await api.sleep(700);
+  } if (life === 0) end = END.lives; } catch (e) { if (!(e instanceof TimeUp)) throw e; end = END.time; }
   api.hud.lives?.(life, 2);
-  return { score, line: `أطول تسلسل تذكّرته: ${AR(best)}`, detail: { span: best, correct: okN, total: rounds } };
+  return { score, line: `أطول تسلسل تذكّرته: ${AR(best)}`, detail: { span: best, correct: okN, total: done, of: maxRounds, end, secs: Math.round((api.now() - t0) / 1000) } };
 }
 
 // ───────── 3. Eagle Eye ─────────
 async function eagle(api: Api): Promise<RoundResult> {
-  const trials = api.tutorial ? 3 : 15; let dur = api.tutorial ? 900 : 450, ok = 0, fastest = 0, score = 0;
+  const trials = api.tutorial ? 3 : 15; let dur = api.tutorial ? 900 : 450, ok = 0, fastest = 0, score = 0, done = 0, end: number = END.done;
+  const t0 = api.now();
   const LET = ['ب', 'ت'];
   const p = el('gm-prompt', 'p'); api.arena.append(p);
   const eye = el('gm-eye'); api.arena.append(eye);
@@ -204,7 +244,7 @@ async function eagle(api: Api): Promise<RoundResult> {
   const pos = (i: number) => { const a = -Math.PI / 2 + i * Math.PI / 4; return { x: 50 + 38 * Math.cos(a), y: 50 + 38 * Math.sin(a) }; };
   const slot = (i: number, inner: string, btn = false) => { const { x, y } = pos(i); return btn ? `<button type="button" class="gm-slot" data-v="${i}" aria-label="الموضع ${AR(i + 1)}" style="right:${x}%;top:${y}%"></button>` : `<span class="gm-slot" style="right:${x}%;top:${y}%">${inner}</span>`; };
   const birdSvg = `<svg viewBox="0 0 40 40" width="100%" height="100%" aria-hidden="true">${bird(20, 20, 15)}</svg>`;
-  for (let t = 0; t < trials; t++) {
+  try { for (let t = 0; t < trials; t++) {
     api.hud.progress(t, trials); ans.innerHTML = '';
     const letter = Math.floor(api.rand() * 2), where = Math.floor(api.rand() * 8), nd = api.tutorial ? 0 : Math.min(5, Math.floor(t / 3));
     const dis = new Set<number>(); while (dis.size < nd) { const d = Math.floor(api.rand() * 8); if (d !== where) dis.add(d); }
@@ -229,9 +269,10 @@ async function eagle(api: Api): Promise<RoundResult> {
     if (right) { ok++; score += Math.round(45000 / dur); fastest = fastest ? Math.min(fastest, dur) : dur; api.hud.feedback(true, `صحيح في ${AR(dur)} م.ث`); dur = Math.max(100, dur - 40); }
     else { api.hud.feedback(false, gotL !== letter ? `كان الحرف «${LET[letter]}»` : 'الطائر كان هنا'); api.shake(eye); dur = Math.min(800, dur + 40); }
     if (api.tutorial) api.coach(right ? 'أحسنت. كلما أصبت قصرت مدة الظهور.' : 'لا بأس. ركّز على الوسط، ولاحظ الأطراف بطرف عينك.');
-    await api.sleep(1100);
-  }
-  return { score, line: `${AR(ok)} صحيحة من ${AR(trials)}${fastest ? ` · أسرع رؤية ${AR(fastest)} ملّي ثانية` : ''}`, detail: { correct: ok, total: trials, fastest } };
+    done++;
+    await api.sleep(api.tutorial ? 1100 : 800);
+  } } catch (e) { if (!(e instanceof TimeUp)) throw e; end = END.time; }
+  return { score, line: `${AR(ok)} صحيحة من ${AR(done)}${fastest ? ` · أسرع رؤية ${AR(fastest)} ملّي ثانية` : ''}`, detail: { correct: ok, total: done, of: trials, fastest, end, secs: Math.round((api.now() - t0) / 1000) } };
 }
 
 // ───────── 4. Color Challenge ─────────
@@ -241,43 +282,27 @@ async function color(api: Api, ctl: Ctl): Promise<RoundResult> {
   const cards = el('gm-ccards'); api.arena.append(cards);
   const ans = el('gm-answer'); api.arena.append(ans);
   ans.innerHTML = '<button type="button" class="gm-btn primary big" data-v="1">نعم</button><button type="button" class="gm-btn quiet big" data-v="0">لا</button>';
-  const total = 45; let right = 0, wrong = 0, items = 0, left = total;
+  let right = 0, wrong = 0, items = 0, end: number = END.done;
   const pick = () => Math.floor(api.rand() * 3);
   const keyH = (e: KeyboardEvent) => { if (e.key === 'ArrowRight') ans.querySelector<HTMLElement>('[data-v="1"]')?.click(); if (e.key === 'ArrowLeft') ans.querySelector<HTMLElement>('[data-v="0"]')?.click(); };
   document.addEventListener('keydown', keyH);
   ctl.cleanups.push(() => document.removeEventListener('keydown', keyH));
-  // #71 B5: the 45 seconds are round time (paused time is not counted); an answer given after the deadline does not
-  // count, even when its click and the timer's end race each other.
-  const start = api.now(), deadline = start + total * 1000;
-  let running = true, lastTick = -1;
-  const tick = (async () => {
-    if (api.tutorial) return;
-    while (running) {
-      left = Math.max(0, (deadline - api.now()) / 1000);
-      api.hud.timer(left, total);
-      const s = Math.ceil(left); if (s <= 5 && s > 0 && s !== lastTick) { lastTick = s; api.hud.cue?.('tick'); }
-      if (left <= 0) break;
-      await api.sleep(Math.min(100, left * 1000));
-    }
-    api.hud.timer(0, total);
-  })().catch(() => undefined);
-  const timeout = () => (async () => { if (api.tutorial) return new Promise<{ v: string; t: number }>(() => undefined); while (api.now() < deadline) await api.sleep(Math.min(100, deadline - api.now())); return { v: 'timeout', t: deadline }; })().catch(() => new Promise<{ v: string; t: number }>(() => undefined));
+  // #71 B5, #80: the 45 seconds are the round's own clock (makeApi), and an answer after them does not count.
+  const t0 = api.now();
   try {
-    while (api.tutorial ? items < 4 : api.now() < deadline) {
+    while (api.tutorial ? items < 4 : true) {
       const meaning = pick(), topInk = pick(), match = api.rand() < 0.5;
       const bottomInk = match ? meaning : (meaning + 1 + Math.floor(api.rand() * 2)) % 3, bottomWord = pick();
       cards.innerHTML = `<div class="gm-ccard"><small>المعنى</small><span class="ink-${C[topInk]!.c}">${C[meaning]!.n}</span></div><div class="gm-ccard"><small>اللون</small><span class="ink-${C[bottomInk]!.c}">${C[bottomWord]!.n}</span></div>`;
       if (api.tutorial) { api.coach(items === 0 ? `العليا معناها «${C[meaning]!.n}». السفلى لونها ${C[bottomInk]!.n}. ${match ? 'تطابقا، فالجواب «نعم».' : 'اختلفا، فالجواب «لا».'}` : 'تجاهل لون العليا ومعنى السفلى.'); api.hud.progress(items, 4); }
-      const winner = await Promise.race([api.chooseAt(ans), timeout()]);
-      if (winner.v === 'timeout' || (!api.tutorial && winner.t > deadline)) break;
+      const winner = await api.chooseAt(ans);
       items++;
       if ((winner.v === '1') === match) { right++; api.hud.feedback(true); } else { wrong++; api.hud.feedback(false, match ? 'كانا متطابقين' : 'كانا مختلفين'); api.shake(cards); }
       await api.sleep(api.tutorial ? 900 : 120);
     }
-  } finally { running = false; document.removeEventListener('keydown', keyH); }
-  await tick;
+  } catch (e) { if (!(e instanceof TimeUp)) throw e; end = END.time; } finally { document.removeEventListener('keydown', keyH); }
   const acc = items ? Math.round(100 * right / items) : 0;
-  return { score: right * 50, line: `${AR(right)} إجابة صحيحة · الدقة ${AR(acc)}٪`, detail: { correct: right, wrong, total: items }, tutorialNote: 'الجولة الحقيقية ٤٥ ثانية: أجب بسرعة ودقة.' };
+  return { score: right * 50, line: `${AR(right)} إجابة صحيحة · الدقة ${AR(acc)}٪`, detail: { correct: right, wrong, total: items, end, secs: Math.round((api.now() - t0) / 1000) }, tutorialNote: 'الجولة الحقيقية ٤٥ ثانية: أجب بسرعة ودقة.' };
 }
 
 // ───────── 5. Pattern Detective ─────────
@@ -309,8 +334,8 @@ async function pattern(api: Api): Promise<RoundResult> {
   const p = el('gm-prompt', 'p'); p.textContent = 'ما الذي يأتي بعد ذلك؟'; api.arena.append(p);
   const row = el('gm-seqrow'); api.arena.append(row);
   const opts = el('gm-opts'); api.arena.append(opts);
-  let right = 0, score = 0; const t0 = api.now();
-  for (let q = 0; q < order.length; q++) {
+  let right = 0, score = 0, done = 0, end: number = END.done; const t0 = api.now();
+  try { for (let q = 0; q < order.length; q++) {
     api.hud.progress(q, order.length);
     const f = PATTERNS[order[q]!]!, seqv = [0, 1, 2, 3].map(f), ans = f(4);
     row.innerHTML = seqv.map(e => `<span class="gm-cell" role="img" aria-label="${elDesc(e)}">${elSVG(e)}</span>`).join('') + '<span class="gm-cell q" role="img" aria-label="الخانة المطلوبة">؟</span>';
@@ -325,10 +350,11 @@ async function pattern(api: Api): Promise<RoundResult> {
     opts.children[ri]!.classList.add('right'); if (!good) { opts.children[v]!.classList.add('wrong'); api.shake(opts); }
     row.lastElementChild!.outerHTML = `<span class="gm-cell solved">${elSVG(ans)}</span>`;
     if (good) { right++; score += 100 + 20 * order[q]!; api.hud.feedback(true); } else api.hud.feedback(false, 'الصحيح محدد');
-    await api.sleep(good ? 800 : 1500);
-  }
+    done++;
+    await api.sleep(good ? 700 : 1100);
+  } } catch (e) { if (!(e instanceof TimeUp)) throw e; end = END.time; }
   const secs = Math.round((api.now() - t0) / 1000);
-  return { score, line: `${AR(right)} صحيحة من ${AR(order.length)} في ${AR(secs)} ثانية`, detail: { correct: right, total: order.length, secs } };
+  return { score, line: `${AR(right)} صحيحة من ${AR(done)} في ${AR(secs)} ثانية`, detail: { correct: right, total: done, of: order.length, secs, end } };
 }
 
 // ───────── 6. Shape Rotation ─────────
@@ -338,8 +364,8 @@ async function rotate(api: Api): Promise<RoundResult> {
   const pairs = el('gm-pairs'); api.arena.append(pairs);
   const ans = el('gm-answer'); api.arena.append(ans);
   ans.innerHTML = '<button type="button" class="gm-btn primary big" data-v="same">نفس الشكل</button><button type="button" class="gm-btn quiet big" data-v="mirror">معكوس</button>';
-  let right = 0, score = 0; const rts: number[] = [];
-  for (let t = 0; t < trials; t++) {
+  let right = 0, score = 0, done = 0, end: number = END.done; const rts: number[] = []; const t0 = api.now();
+  try { for (let t = 0; t < trials; t++) {
     api.hud.progress(t, trials);
     const k = keys[Math.floor(api.rand() * keys.length)]!, base = Math.floor(api.rand() * 4) * 90;
     const steps = api.tutorial ? [90, 180, 90][t]! : [90, 180, 270, 60, 120, 240][Math.floor(api.rand() * (t < 6 ? 3 : 6))]!;
@@ -349,10 +375,11 @@ async function rotate(api: Api): Promise<RoundResult> {
     const st = api.now(); const v = await api.choose(ans); const rt = api.now() - st; rts.push(rt);
     const good = (v === 'mirror') === mirror;
     if (good) { right++; score += 60 + clamp(Math.round((3000 - rt) / 50), 0, 60); api.hud.feedback(true); } else { api.hud.feedback(false, mirror ? 'كان معكوسًا' : 'كان نفس الشكل'); api.shake(pairs); }
+    done++;
     await api.sleep(api.tutorial ? 1200 : 600);
-  }
+  } } catch (e) { if (!(e instanceof TimeUp)) throw e; end = END.time; }
   const avg = rts.length ? Math.round(rts.reduce((a, b) => a + b, 0) / rts.length / 100) / 10 : 0;
-  return { score, line: `${AR(right)} صحيحة من ${AR(trials)} · متوسط ${AR(avg)} ثانية`, detail: { correct: right, total: trials, avgDeciSec: Math.round(avg * 10) } };
+  return { score, line: `${AR(right)} صحيحة من ${AR(done)} · متوسط ${AR(avg)} ثانية`, detail: { correct: right, total: done, of: trials, avgDeciSec: Math.round(avg * 10), end, secs: Math.round((api.now() - t0) / 1000) } };
 }
 
 export const RUN: Record<GameId, (api: Api, ctl: Ctl) => Promise<RoundResult>> = { matrix, seq, eagle, color, pattern, rotate };
