@@ -9,7 +9,12 @@ RUN npm install --global pnpm@10.28.0
 COPY . .
 RUN pnpm install --frozen-lockfile
 RUN for p in tokens arabic kinship gedcom; do pnpm --filter @qurba/$p build; done
-RUN pnpm --filter @qurba/api build && pnpm --filter @qurba/web build
+RUN pnpm --filter @qurba/api build
+# PostHog's project key for the web bundle (D-098) comes from the server's private store as a BuildKit secret: never an
+# ARG, a layer, the image history or Git. WEB_ANALYTICS is only "off" or a short hash, so a new key rebuilds the bundle.
+# Without the secret PostHog is not in the bundle at all.
+ARG WEB_ANALYTICS=off
+RUN --mount=type=secret,id=posthog_web,required=false sh -ec 'echo "web analytics: ${WEB_ANALYTICS%%-*}"; if [ -f /run/secrets/posthog_web ]; then VITE_POSTHOG_KEY="$(sed -n "s/^VITE_POSTHOG_KEY=\(phc_[A-Za-z0-9]*\)$/\1/p" /run/secrets/posthog_web)"; VITE_POSTHOG_HOST="$(sed -n "s#^VITE_POSTHOG_HOST=\(https://[a-z0-9.-]*\)\$#\1#p" /run/secrets/posthog_web)"; [ -n "$VITE_POSTHOG_KEY" ] && [ -n "$VITE_POSTHOG_HOST" ] || { echo "posthog_web secret is malformed" >&2; exit 1; }; export VITE_POSTHOG_KEY VITE_POSTHOG_HOST; fi; exec pnpm --filter @qurba/web build'
 RUN pnpm typecheck
 
 FROM check AS pack

@@ -14,3 +14,5 @@ coverage/
 *.tsbuildinfo
 spikes/**/data/
 spikes/**/pgdata/
+__pycache__/
+*.pyc
