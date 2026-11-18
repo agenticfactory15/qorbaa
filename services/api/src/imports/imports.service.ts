@@ -3,14 +3,14 @@ import { track } from '../analytics/analytics';
 import { createHash } from 'node:crypto';
 import type { Pool, PoolClient } from 'pg';
 import { normalizeName, sameName } from '@qurba/arabic';
-import { GedcomRefused, ISSUE_TEXT, readGedcom, type Analysis } from '@qurba/gedcom';
+import { GedcomRefused, ISSUE_TEXT, readGedcom, type Analysis, type Individual } from '@qurba/gedcom';
 import { isTable, readRows, TableRefused, tableToGedcom } from './table';
 import { PG, tx } from '../db/db';
 import { ChangesService } from '../changes/changes.service';
 import { refreshComponents } from '../kinship/graph';
 import { undoBatch, writeTree } from './write';
 import { KinshipService } from '../kinship/kinship.service';
-import { personOfAccount } from '../persons/persons';
+import { cleanName, personOfAccount } from '../persons/persons';
 import { RateLimiter } from '../identity/rate-limit';
 
 // GEDCOM branch import by a verified member (FR-093, D-079, GEDCOM-IMPORT.md §1 and §3).
@@ -45,7 +45,13 @@ export interface PlanView {
   left: { xref: string; nasab: string }[];
   /** An earlier import of his still waits for its link to be confirmed: its people do not count as in the tree yet. */
   earlierPending: boolean;
+  /** D-149: the file's top ancestor (on his own father line) and the tree's, offered as one person. */
+  root: { xref: string; fileNasab: string; personId: string; name: string; agree: boolean; on: boolean } | null;
+  /** D-149: everyone found in the tree, with what the file would complete in the tree (only what the tree lacks). */
+  matchedPeople: { xref: string; nasab: string; personId: string; name: string; fills: string[]; fill: boolean }[];
 }
+/** D-149: what a member may correct in a new person of the file before he is added. */
+export interface PersonEdit { given?: string; surname?: string; birthYear?: number | null; deceased?: boolean }
 export interface Candidate { xref: string; personId: string; name: string; nasab: string; fileNasab: string; title: string | null; agree?: number }
 /** Owner, 2026-11-17: four agreeing names (the person and three fathers, as far as both lines go) need no question. */
 export const AUTO_AGREE = 4;
@@ -73,6 +79,45 @@ export interface PreviewView {
 }
 
 const bad = (error: string) => new BadRequestException({ error });
+/** The member's choices for one import: who he is in the file, «هو نفسه», «لا تضفه», and D-149's root, fill and edits. */
+export interface ImportChoice { anchorXref?: unknown; anchorPersonId?: unknown; same?: unknown; skip?: unknown; root?: unknown; fill?: unknown; edits?: unknown }
+
+/** D-149: a new person's name and years as the member corrected them, before he is written. Checked like any name. */
+export function withEdits<T extends Analysis>(s: T, edits: Map<string, PersonEdit>): T {
+  if (!edits.size) return s;
+  return { ...s, individuals: s.individuals.map(i => {
+    const e = edits.get(i.xref);
+    if (!e) return i;
+    const out = { ...i };
+    if (e.given !== undefined) out.given = e.given;
+    if (e.surname !== undefined) out.surname = e.surname || null;
+    if (e.birthYear !== undefined) out.birth = e.birthYear ? { calendar: e.birthYear < 1600 ? 'hijri_umq' : 'greg', year: e.birthYear, precision: 'year' } : null;
+    if (e.deceased !== undefined) { out.deceased = e.deceased; if (!e.deceased) out.death = null; }
+    return out;
+  }) };
+}
+function editsOf(v: unknown, byX: Map<string, Individual>): Map<string, PersonEdit> {
+  const out = new Map<string, PersonEdit>();
+  if (!v || typeof v !== 'object') return out;
+  for (const [x, e0] of Object.entries(v as Record<string, unknown>).slice(0, 5000)) {
+    if (!byX.has(x) || !e0 || typeof e0 !== 'object') continue;
+    const e = e0 as Record<string, unknown>;
+    const r: PersonEdit = {};
+    if (e.given !== undefined || e.surname !== undefined) {
+      const n = cleanName({ given: e.given ?? byX.get(x)!.given, family: e.surname ?? byX.get(x)!.surname ?? '' });
+      if (!n) throw bad('name_invalid');
+      r.given = n.given; r.surname = n.family;
+    }
+    if (e.birthYear !== undefined) {
+      const y = e.birthYear === null || e.birthYear === '' ? null : Number(e.birthYear);
+      if (y !== null && !(Number.isInteger(y) && y >= 1000 && y <= 2100)) throw bad('year_invalid');
+      r.birthYear = y;
+    }
+    if (typeof e.deceased === 'boolean') r.deceased = e.deceased;
+    out.set(x, r);
+  }
+  return out;
+}
 
 /** A person's lineage in the file, up to eight names, with the family name: «عبدالعزيز بن صالح بن دخيل الدخيل». */
 function nasabOf(s: Analysis): (x: string) => string {
@@ -376,7 +421,7 @@ export class ImportsService {
    * The anchor and the «هو نفسه» answers, checked: the anchor is in the file and a relative he may see; each «هو نفسه»
    * is one of the suggestions made for this batch, once per person in the file and once per person in the tree.
    */
-  private resolve(s: Staging, kin: Engine | null, mePerson: string, allowed: Set<string>, body: { anchorXref?: unknown; anchorPersonId?: unknown; same?: unknown; skip?: unknown }, auto: { xref: string; personId: string }[] = []) {
+  private resolve(s: Staging, kin: Engine | null, mePerson: string, allowed: Set<string>, body: ImportChoice, auto: { xref: string; personId: string }[] = [], forced: { xref: string; personId: string }[] = []) {
     const byX = new Map(s.individuals.map(i => [i.xref, i]));
     const anchorXref = typeof body.anchorXref === 'string' ? body.anchorXref : '';
     const anchorPerson = typeof body.anchorPersonId === 'string' ? body.anchorPersonId : '';
@@ -385,12 +430,62 @@ export class ImportsService {
     const takenX = new Set([anchorXref]), takenP = new Set([anchorPerson]);
     const same: { xref: string; personId: string; auto?: boolean }[] = [];
     const skip = new Set((Array.isArray(body.skip) ? body.skip : []).filter((x): x is string => typeof x === 'string' && x !== anchorXref && byX.has(x)));
-    for (const x of [...(Array.isArray(body.same) ? body.same : []), ...auto.map(a => ({ ...a, auto: true }))]) {
-      if (!x || typeof x.xref !== 'string' || typeof x.personId !== 'string' || !allowed.has(`${x.xref}|${x.personId}`)) continue;
+    const isForced = (x: { xref: string; personId: string }) => forced.some(f => f.xref === x.xref && f.personId === x.personId);
+    for (const x of [...forced.map(a => ({ ...a, auto: true })), ...(Array.isArray(body.same) ? body.same : []), ...auto.map(a => ({ ...a, auto: true }))]) {
+      if (!x || typeof x.xref !== 'string' || typeof x.personId !== 'string' || (!allowed.has(`${x.xref}|${x.personId}`) && !isForced(x))) continue;
       if (skip.has(x.xref) || takenX.has(x.xref) || takenP.has(x.personId) || !byX.get(x.xref)?.sex || !byX.get(x.xref)?.given) continue;
       takenX.add(x.xref); takenP.add(x.personId); same.push({ xref: x.xref, personId: x.personId, ...(x.auto ? { auto: true } : {}) });
     }
     return { anchorXref, anchorPerson, same, kin, skip };
+  }
+
+  /**
+   * D-149: the file's root (the fatherless man with the most descendants) and the top of the anchor's father line in the
+   * tree, offered as one person (on by default when their names agree; the member may turn it off, or on when they differ).
+   */
+  private async rootPair(s: Analysis, kin: Engine, anchorXref: string, anchorPerson: string, choice: unknown, nasab: (x: string) => string): Promise<PlanView['root']> {
+    const byX = new Map(s.individuals.map(i => [i.xref, i]));
+    // The file's root: of the men with no father in the file, the one with the most descendants.
+    const kids = new Map<string, string[]>();
+    for (const l of s.parentLinks) kids.set(l.parent, [...(kids.get(l.parent) ?? []), l.child]);
+    const hasFather = new Set(s.parentLinks.filter(l => byX.get(l.parent)?.sex === 'm').map(l => l.child));
+    const size = (x: string) => { const seen = new Set<string>(); const st = [x]; while (st.length) for (const c of kids.get(st.pop()!) ?? []) if (!seen.has(c)) { seen.add(c); st.push(c); } return seen.size; };
+    let fx = anchorXref, best = -1;
+    for (const i of s.individuals) if (i.sex === 'm' && i.given && !hasFather.has(i.xref)) { const n = size(i.xref); if (n > best) { best = n; fx = i.xref; } }
+    let tp = anchorPerson; const seenP = new Set([tp]);
+    for (let f = kin.parents(tp).find(q => kin.male(q)); f && !seenP.has(f); f = kin.parents(tp).find(q => kin.male(q))) { seenP.add(f); tp = f; }
+    if (fx === anchorXref || tp === anchorPerson || !byX.get(fx)?.given || byX.get(fx)?.sex !== 'm') return null;
+    const name = (await this.pool.query<{ given: string }>('select given from person_name where person_id = $1', [tp])).rows[0]?.given ?? '';
+    const agree = sameName(byX.get(fx)!.given, name);
+    return { xref: fx, fileNasab: nasab(fx), personId: tp, name, agree, on: choice === true || (choice !== false && agree) };
+  }
+
+  /** D-149: for each person found in the tree, what the file would complete there (never a member's own facts). */
+  private async fillsOf(s: Analysis, matched: Map<string, string>): Promise<Map<string, { name: string; fills: string[] }>> {
+    const byX = new Map(s.individuals.map(i => [i.xref, i]));
+    const ids = [...new Set(matched.values())];
+    const r = await this.pool.query<{ id: string; given: string; registered: boolean; birth_year: number | null; life_status: string; death_year: number | null }>(
+      `select p.id, pn.given, p.account_id is not null as registered, p.birth_year, p.life_status, p.death_year from person p join person_name pn on pn.person_id = p.id where p.id = any($1::uuid[])`, [ids]);
+    const t = new Map(r.rows.map(x => [x.id, x]));
+    const out = new Map<string, { name: string; fills: string[] }>();
+    for (const [x, pid] of matched) {
+      const f = byX.get(x), p = t.get(pid);
+      if (!f || !p) continue;
+      const fills: string[] = [];
+      if (!p.registered) {
+        if (!p.birth_year && f.birth) fills.push('سنة الميلاد');
+        const dies = p.life_status === 'unknown' && f.deceased;
+        if (dies) fills.push('الوفاة');
+        if ((p.life_status === 'deceased' || dies) && !p.death_year && f.death) fills.push('سنة الوفاة');
+      }
+      out.set(x, { name: p.given, fills });
+    }
+    return out;
+  }
+  private static fillChoice(v: unknown): (x: string) => boolean {
+    if (v === 'all') return () => true;
+    if (Array.isArray(v)) { const set = new Set(v.filter((x): x is string => typeof x === 'string')); return x => set.has(x); }
+    return () => false;
   }
 
   /** Suggestions settled without asking: four or more agreeing names, and the only match on both sides. */
@@ -411,14 +506,17 @@ export class ImportsService {
    * the anchor (added apart, invisible to the family), and who is left out (no name or no sex). Only the suggestions the
    * walk could not settle are asked.
    */
-  async plan(accountId: string, id: string, body: { anchorXref?: unknown; anchorPersonId?: unknown; same?: unknown; skip?: unknown }): Promise<PlanView> {
+  async plan(accountId: string, id: string, body: ImportChoice): Promise<PlanView> {
     const me = await this.me(accountId);
     const b = await this.batch(accountId, id);
     if (b.state !== 'preview' || !b.staging) throw new ConflictException({ error: 'not_in_preview' });
     const s = b.staging;
     const kin = await this.kinship.engineFor(me.personId);
     const auto = await this.autoSame(this.pool, id);
-    const r0 = this.resolve(s, kin, me.personId, await this.allowedSame(this.pool, id), body, auto);
+    const allowed = await this.allowedSame(this.pool, id);
+    const first = this.resolve(s, kin, me.personId, allowed, body, auto);
+    const root = await this.rootPair(s, first.kin!, first.anchorXref, first.anchorPerson, body.root, nasabOf(s));
+    const r0 = root?.on ? this.resolve(s, kin, me.personId, allowed, body, auto, [{ xref: root.xref, personId: root.personId }]) : first;
     const r = { ...r0, s: withoutSkipped(s, r0.skip) };
     const c = await this.pool.connect();
     let names: Map<string, string>;
@@ -442,7 +540,11 @@ export class ImportsService {
       `select 1 from import_batch b join change_set cs on cs.payload_json->>'batch' = b.id::text and cs.kind = 'identity_link' and cs.state = 'pending'
         where b.uploaded_by = $1 and b.state = 'committed' and b.id <> $2 limit 1`, [accountId, id]);
     const list = (xs: string[]) => xs.slice(0, 3000).map(x => ({ xref: x, nasab: nasab(x) }));
+    const fills = await this.fillsOf(s, matched);
+    const fillOn = ImportsService.fillChoice(body.fill);
     return {
+      root,
+      matchedPeople: [...matched].slice(0, 3000).map(([x, pid]) => ({ xref: x, nasab: nasab(x), personId: pid, name: fills.get(x)?.name ?? '', fills: fills.get(x)?.fills ?? [], fill: fillOn(x) && !!fills.get(x)?.fills.length })),
       matched: matched.size,
       newPeople: list(written.filter(i => near.has(i.xref) && !matched.has(i.xref) && !r.skip.has(i.xref)).map(i => i.xref)),
       unconnected: list(written.filter(i => !near.has(i.xref) && !r.skip.has(i.xref)).map(i => i.xref)),
@@ -459,7 +561,7 @@ export class ImportsService {
    * PARENT_OF links (paternal and maternal), SPOUSE_OF with divorce events. Then pending identity links for the anchor and
    * for each «هو نفسه», each carrying the links its walk found (D-095, D-106). Any error rolls everything back (G10).
    */
-  async commit(accountId: string, id: string, body: { anchorXref?: unknown; anchorPersonId?: unknown; same?: unknown; skip?: unknown }): Promise<PreviewView> {
+  async commit(accountId: string, id: string, body: ImportChoice): Promise<PreviewView> {
     const me = await this.me(accountId);
     const kin = await this.kinship.engineFor(me.personId);
     const now = new Date();
@@ -471,11 +573,19 @@ export class ImportsService {
       if (s0.needsConfirmation && !b.encoding_confirmed) throw new ConflictException({ error: 'encoding_unconfirmed' });
       const twice = await c.query(`select 1 from import_batch where file_sha256 = $1 and component_id is not distinct from $2 and state = 'committed'`, [b.file_sha256, me.component]);
       if (twice.rowCount) throw new ConflictException({ error: 'already_imported' }); // G12
-      const { anchorXref, anchorPerson, same: asked, skip } = this.resolve(s0, kin, me.personId, await this.allowedSame(c, id), body, await this.autoSame(c, id));
-      const s = withoutSkipped(s0, skip);
+      const allowed = await this.allowedSame(c, id), autoL = await this.autoSame(c, id);
+      const first = this.resolve(s0, kin, me.personId, allowed, body, autoL);
+      const root = await this.rootPair(s0, first.kin!, first.anchorXref, first.anchorPerson, body.root, nasabOf(s0));
+      const { anchorXref, anchorPerson, same: asked, skip } = root?.on ? this.resolve(s0, kin, me.personId, allowed, body, autoL, [{ xref: root.xref, personId: root.personId }]) : first;
+      const s1 = withoutSkipped(s0, skip);
       // Owner's rule (D-095): once a person is matched, his father, grandfathers, mother, children and wives are matched
       // with him where the names agree. These links ride on that person's change: confirmed or rejected with it, never asked.
-      const { same, implied } = walk(s, [anchorXref, anchorPerson], asked, kin!, await this.givenNames(c, anchorPerson));
+      const { same, implied } = walk(s1, [anchorXref, anchorPerson], asked, kin!, await this.givenNames(c, anchorPerson));
+      // D-149: corrections the member made to new people (never to someone found in the tree).
+      const matchedX = new Set([anchorXref, ...same.map(x => x.xref), ...implied.map(l => l.xref)]);
+      const edits = editsOf(body.edits, new Map(s1.individuals.map(i => [i.xref, i])));
+      for (const x of matchedX) edits.delete(x);
+      const s = withEdits(s1, edits);
 
       const cs = (await c.query<{ id: string }>(
         `insert into change_set (author_account_id, kind, payload_json, reason) values ($1, 'gedcom_import', $2, $3) returning id`,
@@ -504,6 +614,10 @@ export class ImportsService {
         await c.query('insert into identity_link (record_id, from_person_id, to_person_id, change_set_id, actor, reason) values ($1, $2, $3, $4, $5, $6)',
           [rid.get(l.xref), pid.get(l.xref), l.personId, changeOf.get(l.seed), accountId, l.reason]);
       }
+      // D-149: complete the tree from the file where he chose it, applied with each link.
+      const fillOn = ImportsService.fillChoice(body.fill);
+      const fillR = [...matchedX].filter(fillOn).map(x => rid.get(x)).filter((x): x is string => !!x);
+      if (fillR.length) await c.query('update identity_link set fill_facts = true where record_id = any($1::uuid[])', [fillR]);
       const pending = new Set(changeOf.values()).size;
       const counts = { ...s.counts, writtenPersons: w.persons, writtenRelations: w.parentRows + w.spouseRows, pendingLinks: pending, impliedLinks: implied.length + same.length, skipped: w.skipped };
       await c.query(

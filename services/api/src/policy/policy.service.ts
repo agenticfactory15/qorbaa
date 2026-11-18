@@ -45,7 +45,8 @@ export class PolicyService {
          from person p left join privacy_setting s on s.person_id = p.id where p.id = $1`, [personId]);
     const x = r.rows[0];
     if (!x) return null;
-    const d = (a: Audience | null): Audience => a ?? 'verified';
+    // D-147: unchosen fields follow the default: a woman's are seen by her mahrams and the women of the family.
+    const d = (a: Audience | null): Audience => a ?? (x.gender === 'f' ? 'mahrams_women' : 'verified');
     return { personId, accountId: x.account_id, gender: x.gender, audiences: { profile: d(x.profile_audience), media: d(x.media_audience), messaging: d(x.messaging_audience), phone: d(x.phone_audience), city: d(x.city_audience) } };
   }
 

@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { KinshipService } from '../src/kinship/kinship.service';
-import { mergeDuplicates, mergeOne } from '../src/imports/duplicates';
+import { detachParent, inspectPeople, mergeDuplicates, mergeOne, unmerge } from '../src/imports/duplicates';
 import { addRelation, createPerson } from '../src/persons/persons';
 import { resetDb, startApp, testUrl, verified, type Ctx } from './helpers';
 
@@ -106,5 +106,52 @@ describe.skipIf(!testUrl)('copies of one person', () => {
     expect(plan.groups.flatMap(g => g.copies.map(x => x.personId))).not.toContain(lone);
     await expect(mergeOne(ctx.pool, lone.slice(0, 8), son.slice(0, 8))).rejects.toThrow('parent_and_child');
     await expect(mergeOne(ctx.pool, P().fahd!.slice(0, 8), son.slice(0, 8))).rejects.toThrow('copy_is_member');
+  });
+
+  it('D-146: a grandfather is never merged into his namesake great-grandson; a wrong merge is undone; a wrong father removed', async () => {
+    const c = await verified(ctx, 'fahd');
+    const acc = (await ctx.pool.query('select account_id from person where id = $1', [P().fahd])).rows[0].account_id as string;
+    // fahd's brother «دخيل» (added in the app) and, three generations up, a great-grandfather «دخيل».
+    const father = (await ctx.pool.query(`select fp.person_id as id from relation r join person_record fp on fp.id = r.from_record join person_record tp on tp.id = r.to_record join person f on f.id = fp.person_id where r.type = 'PARENT_OF' and tp.person_id = $1 and f.gender = 'm'`, [P().fahd])).rows[0].id as string;
+    const brother = (await add(c, father, 'son', 'دخيل', { sameNameOk: true })).body.personId as string;
+    let top = father;
+    for (let i = 0; i < 3; i++) {
+      const up = (await ctx.pool.query(`select fp.person_id as id from relation r join person_record fp on fp.id = r.from_record join person_record tp on tp.id = r.to_record join person f on f.id = fp.person_id where r.type = 'PARENT_OF' and tp.person_id = $1 and f.gender = 'm'`, [top])).rows[0]?.id as string | undefined;
+      if (!up) break; top = up;
+    }
+    const db = await ctx.pool.connect();
+    let great = '';
+    try {
+      const g = await createPerson(db, { name: { given: 'دخيل' }, gender: 'm', life: 'deceased', createdBy: acc });
+      const topRec = (await db.query('select id from person_record where person_id = $1', [top])).rows[0].id;
+      await addRelation(db, 'PARENT_OF', g.recordId, topRec, 'confirmed', acc, null);
+      great = g.personId;
+    } finally { db.release(); }
+    await expect(mergeOne(ctx.pool, great.slice(0, 8), brother.slice(0, 8))).rejects.toThrow('ancestor_and_descendant');
+    expect((await mergeDuplicates(ctx.pool, { apply: false })).groups.flatMap(g => [g.keep.personId, ...g.copies.map(x => x.personId)])).not.toContain(great);
+    // As it happened before the guard: the great-grandfather merged into the brother.
+    const db2 = await ctx.pool.connect();
+    try {
+      await db2.query('begin');
+      const recs = (await db2.query('select id from person_record where person_id = $1', [great])).rows;
+      for (const r of recs) await db2.query(`insert into identity_link (record_id, from_person_id, to_person_id, reason, state, applied_at) values ($1, $2, $3, 'شخص مكرر', 'applied', now())`, [r.id, great, brother]);
+      await db2.query('update person_record set person_id = $2 where person_id = $1', [great, brother]);
+      await db2.query('update person set removed_at = now() where id = $1', [great]);
+      await db2.query('commit');
+    } finally { db2.release(); }
+    const seen = await inspectPeople(ctx.pool, 'دخيل');
+    const b = seen.find(x => x.personId === brother)!;
+    expect(b.merges.map(m => m.copy)).toEqual([great.slice(0, 8)]);
+    expect(b.problem).toBe('هو جدّ نفسه');
+    expect(await unmerge(ctx.pool, great.slice(0, 8))).toMatchObject({ copy: great.slice(0, 8), keep: brother.slice(0, 8), records: 1 });
+    const after = await inspectPeople(ctx.pool, 'دخيل');
+    expect(after.find(x => x.personId === brother)!.problem).toBeNull();
+    expect(after.find(x => x.personId === great)).toMatchObject({ removed: false });
+    // A wrong father link, removed by the operator.
+    const db3 = await ctx.pool.connect();
+    try { await addRelation(db3, 'PARENT_OF', (await db3.query('select id from person_record where person_id = $1', [great])).rows[0].id, (await db3.query('select id from person_record where person_id = $1', [brother])).rows[0].id, 'confirmed', acc, null); } finally { db3.release(); }
+    expect((await inspectPeople(ctx.pool, brother.slice(0, 8)))[0]!.problem).toBe('له أكثر من أب');
+    expect(await detachParent(ctx.pool, brother.slice(0, 8), great.slice(0, 8))).toEqual({ removed: 1 });
+    expect((await inspectPeople(ctx.pool, brother.slice(0, 8)))[0]!.fathers).toHaveLength(1);
   });
 });

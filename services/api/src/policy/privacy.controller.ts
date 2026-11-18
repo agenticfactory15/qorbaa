@@ -44,6 +44,9 @@ export class PrivacyController {
       blocked: blocked.rows.map(b => ({ personId: b.person_id, name: b.given })),
       // D-101: a woman chooses who sees her name and place in the tree (default: her mahrams and the women).
       presence: me.gender === 'f' ? ((await this.pool.query<{ a: string | null }>('select presence_audience as a from privacy_setting where person_id = $1', [me.personId])).rows[0]?.a ?? PRESENCE_DEFAULT_WOMEN) : null,
+      // D-147: may those who do not see her name see her kunya in the tree instead (and what it is)?
+      kunya: me.gender === 'f' ? (await this.pool.query<{ kunya: string | null; on: boolean | null }>(
+        'select pn.kunya, s.kunya_public as on from person_name pn left join privacy_setting s on s.person_id = pn.person_id where pn.person_id = $1', [me.personId])).rows.map(r => ({ value: r.kunya, public: !!r.on }))[0] ?? null : null,
     };
   }
 
@@ -56,6 +59,25 @@ export class PrivacyController {
       await c.query('insert into privacy_setting (person_id) values ($1) on conflict do nothing', [me.personId]);
       await c.query('update privacy_setting set presence_audience = $2, updated_at = now() where person_id = $1', [me.personId, b.audience]);
       await changeSet(c, me.accountId, 'privacy.presence', { person: me.personId, audience: b.audience });
+    });
+    return this.get(req);
+  }
+
+  /** D-147: a woman shows her kunya in the tree to those who do not see her name; her name stays hidden from them. */
+  @Put('privacy/kunya')
+  async kunya(@Req() req: Request, @Body() b: { public?: unknown; value?: unknown }) {
+    const me = await this.me(req);
+    if (me.gender !== 'f') throw new BadRequestException({ error: 'women_only' });
+    if (typeof b?.public !== 'boolean') throw new BadRequestException({ error: 'value_invalid' });
+    const value = typeof b.value === 'string' ? b.value.replace(/\s+/g, ' ').trim() : undefined;
+    if (value !== undefined && (value.length > 40 || /[<>{}0-9]/.test(value))) throw new BadRequestException({ error: 'kunya_invalid' });
+    await tx(this.pool, async c => {
+      if (value !== undefined) await c.query('update person_name set kunya = $2 where person_id = $1', [me.personId, value || null]);
+      const k = (await c.query<{ kunya: string | null }>('select kunya from person_name where person_id = $1', [me.personId])).rows[0]?.kunya;
+      if (b.public && !k) throw new BadRequestException({ error: 'kunya_missing' });
+      await c.query('insert into privacy_setting (person_id) values ($1) on conflict do nothing', [me.personId]);
+      await c.query('update privacy_setting set kunya_public = $2, updated_at = now() where person_id = $1', [me.personId, b.public]);
+      await changeSet(c, me.accountId, 'privacy.kunya', { person: me.personId, public: b.public });
     });
     return this.get(req);
   }

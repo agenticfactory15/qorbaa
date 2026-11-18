@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Updated | 2026-11-18 (evening): release of tickets #68, #76, #80–#88 (D-135 to D-145, migrations 035–038, branch `work/release-1118`), merged with the push work (D-130, D-131) and deployed; see §2i. Before that: copies of one person and pruning (D-132 to D-134) |
+| Updated | 2026-11-18 (night): owner's notes of 20:36 (D-146 to D-150, migrations 039–040, branch `work/notes-1118b`, PR open, not merged): see §2j. Person card built per his answers (D-151). Before that: release of #68, #76, #80–#88 deployed (§2i) |
 | Owner | The product owner (Arabic speaker). **Reply to him in Arabic** unless he writes in English. He is not a programmer: explain choices in plain words, ask one question at a time, never ask for passwords. |
 | Division of work | D-090: the owner does the server, infrastructure and secrets; Claude does the application, tests and `docs/operations/DEPLOYMENT-REQUIREMENTS.md`. No server changes without coordination; no merge or public release before the owner's final approval. |
 | Rules | `AGENTS.md` (binding), `CLAUDE.md`. Decisions: `docs/product/DECISIONS.md` (highest authority). Scope: `docs/product/MVP-V3-SCOPE.md` + `SPEC.md` §11. |
@@ -54,6 +54,14 @@ All MVP v3 features in `MVP-V3-SCOPE.md` now have a working first version (§1).
    - Tribe-wide feed scope and the tribe tree page (FR-021) beyond the sub-family list.
    - Distant kinship titles stay «قريبك من الدرجة n» (FR-017 deferred).
 4. Before real data: legal review of the unregistered-persons policy (D-050), backup and restore drill (`docs/operations/`), penetration test.
+
+## 2j. Owner's notes of 2026-11-18 20:36 (D-146 to D-150), branch `work/notes-1118b`
+
+- Push: production never sent queued pushes (`PUSH_WORKER=off` in `ops/oracle/runtime/mvp-upgrade.py`); now `on`. **The owner must install the updated deploy kit** (`sudo python3 /opt/qurba/source/ops/oracle/server/install.py` after updating `/opt/qurba/source` to main) and deploy.
+- «دخيل» shown as brother and great-grandfather: guard against merging an ancestor into a namesake descendant; CLI `inspect`, `unmerge`, `detach` (D-146). The owner runs `F inspect دخيل` on the server after the deploy and sends the output.
+- Back button in the top bar; city in «عدّل البيانات»; women's defaults and kunya (D-147); invitation link as the way in without e-mail (D-148); import root pairing and choices (D-149).
+- Person card (D-151) built after the owner's answers; prototype updated.
+- **Waiting:** his approval to merge and deploy.
 
 ## 2i. Release of 2026-11-18 (D-135 to D-145), branch `work/release-1118`
 

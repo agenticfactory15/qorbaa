@@ -282,7 +282,7 @@ export class PagesService {
     // Cities only from people who share their city with all verified relatives (D-059 default), counted, never listed by person.
     const cities = (await this.pool.query<{ city: string; n: number }>(
       `select p.city, count(*)::int as n from membership m join person p on p.id = m.person_id left join privacy_setting s on s.person_id = p.id
-        where m.group_id = $1 and p.component_id = $2 and p.city is not null and p.account_id is not null and coalesce(s.city_audience, 'verified') = 'verified'
+        where m.group_id = $1 and p.component_id = $2 and p.city is not null and p.account_id is not null and coalesce(s.city_audience, case when p.gender = 'f' then 'mahrams_women' else 'verified' end) = 'verified'
         group by p.city order by n desc limit 10`, [groupId, comp])).rows;
     const members = (await this.pool.query<{ id: string }>(`select m.person_id as id from membership m join person p on p.id = m.person_id where m.group_id = $1 and m.basis = 'lineage' and p.component_id = $2`, [groupId, comp])).rows.map(x => x.id);
     // The furthest known ancestor: up each man's paternal line in the tree, whether or not every father carries the

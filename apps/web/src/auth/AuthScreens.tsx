@@ -238,6 +238,11 @@ export function SignIn({ search = '' }: { search?: string }) {
         <a className="btn quiet" href="/join">حساب جديد: أنشئ شجرة عائلتك أو انضم إليها</a>
         <p className="hint">وصلتك دعوة من قريب؟ افتح رابطها بدلًا من ذلك، فهو يضعك في مكانك الصحيح من شجرة عائلتك مباشرة.</p>
       </section>
+      {/* D-148: a member who never saved an e-mail comes back by his own invitation link. */}
+      <section className="card flow">
+        <b>دخلت من قبل برابط دعوة ولم تحفظ بريدًا؟</b>
+        <p className="hint">افتح رابط دعوتك نفسه من رسالة واتساب، واكتب اسم والدك، فتعود إلى حسابك. ولتدخل بلا رابط بعد ذلك احفظ بريدك من «حسابي».</p>
+      </section>
     </Shell>
   );
 }

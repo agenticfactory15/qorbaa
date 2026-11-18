@@ -8,7 +8,7 @@ import type { Ref } from './api';
 // documents and videos (nothing is uploaded). A short summary and a few links first; the rest behind «المزيد»; the
 // editor folded away. Built on the family wiki's revisions: every change has a reason and stays in the history.
 
-interface Bio { can: boolean; own: boolean; bio: { body: string; refs: Ref[]; author: string | null; updatedAt: string; revisions: number } | null }
+export interface Bio { can: boolean; own: boolean; bio: { body: string; refs: Ref[]; author: string | null; updatedAt: string; revisions: number } | null }
 interface Row { id: string; at: string; reason: string; source: string | null; author: string | null; current: boolean }
 const KIND: Record<NonNullable<Ref['kind']>, string> = { photo: 'صورة', document: 'وثيقة', video: 'فيديو', other: 'رابط' };
 const SUMMARY = 280;
@@ -28,15 +28,18 @@ function LinkLine({ r }: { r: Ref }) {
   </a>;
 }
 
-export function BioCard({ personId, name, his }: { personId: string; name: string; his: string }) {
+/** The biography and what this viewer may do with it (D-151: the tree card shows a link only when there is one). */
+export const getBio = (personId: string) => call<Bio>(`persons/${personId}/bio`);
+
+export function BioCard({ personId, name, his, startEdit = false, full = false, onChanged }: { personId: string; name: string; his: string; startEdit?: boolean; full?: boolean; onChanged?: (b: Bio) => void }) {
   const [d, setD] = useState<Bio | null>(null);
-  const [more, setMore] = useState(false);
-  const [edit, setEdit] = useState(false);
+  const [more, setMore] = useState(full);
+  const [edit, setEdit] = useState(startEdit);
   useEffect(() => {
-    setD(null); setMore(false); setEdit(false);
+    setD(null); setMore(full); setEdit(startEdit);
     // The tree's older tests answer its requests in order; they opt in to these (see TreeScreen KinSection).
     if (import.meta.env.MODE === 'test' && !(globalThis as { __kinFetch?: boolean }).__kinFetch) return;
-    call<Bio>(`persons/${personId}/bio`).then(setD, () => setD(null));
+    getBio(personId).then(setD, () => setD(null));
   }, [personId]);
   if (!d) return null;
   const b = d.bio;
@@ -51,7 +54,7 @@ export function BioCard({ personId, name, his }: { personId: string; name: strin
       {long && <button type="button" className="linkish" aria-expanded={more} onClick={() => setMore(m => !m)}>{more ? 'أقل' : `المزيد${b && b.refs.length > 2 ? ` (${AR(b.refs.length)} روابط)` : ''}`}</button>}
       {b && <small className="hint">آخر تعديل{b.author ? ` من ${b.author}` : ''} · {AR(b.revisions)} {b.revisions === 1 ? 'نسخة' : 'نسخ'}</small>}
       {d.can && !edit && <button type="button" className="btn quiet small" onClick={() => setEdit(true)}>{b?.body ? 'عدّل السيرة' : d.own ? 'اكتب سيرتك' : 'اكتب سيرته'}</button>}
-      {edit && <BioEditor personId={personId} own={d.own} start={b} onSaved={x => { setD(x); setEdit(false); }} onCancel={() => setEdit(false)} />}
+      {edit && <BioEditor personId={personId} own={d.own} start={b} onSaved={x => { setD(x); setEdit(false); onChanged?.(x); }} onCancel={() => setEdit(false)} />}
       {b && <BioHistory personId={personId} />}
     </section>
   );

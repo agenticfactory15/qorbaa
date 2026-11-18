@@ -12,12 +12,15 @@ describe.skipIf(!testUrl)('profile photo', () => {
   const P = () => ctx.demo.persons;
   const up = (c: string, b: Buffer, type = 'image/png') => http().put('/api/profile/photo').set('cookie', c).set('content-type', type).send(b);
 
-  it('a woman’s photo is shown to her verified relatives like anyone’s, never blurred; her own audience decides', async () => {
+  it('a woman’s photo is never blurred; by default (D-147) only her mahrams and the women see it; her own audience decides', async () => {
     const cn = await verified(ctx, 'noura');
     const cf = await verified(ctx, 'fahd');
     const cs = await verified(ctx, 'salman', 'خالد');
     expect((await up(cn, Buffer.from('not an image'), 'image/png')).body).toEqual({ error: 'photo_invalid' });
     expect((await up(cn, PNG)).status).toBe(200);
+    expect((await http().get(`/api/persons/${P().noura}/photo`).set('cookie', cs)).status).toBe(404); // not her mahram
+    expect((await http().get(`/api/persons/${P().noura}/photo`).set('cookie', cf)).status).toBe(200); // her brother
+    await http().put('/api/privacy').set('cookie', cn).send({ field: 'media', audience: 'verified' });
     const r = await http().get(`/api/persons/${P().noura}/photo`).set('cookie', cs);
     expect(r.status).toBe(200);
     expect(r.headers['content-type']).toBe('image/png');

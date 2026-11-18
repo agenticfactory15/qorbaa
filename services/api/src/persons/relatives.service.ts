@@ -59,8 +59,8 @@ export class RelativesService {
    */
   async getFacts(accountId: string, nodeId: string) {
     const { me, kin } = await this.access(accountId, nodeId);
-    const p = (await this.pool.query<{ life_status: string; account_id: string | null; birth_calendar: string | null; birth_year: number | null; death_calendar: string | null; death_year: number | null; given: string; family: string | null; kunya: string | null; nickname: string | null }>(
-      `select p.life_status, p.account_id, p.birth_calendar, p.birth_year, p.death_calendar, p.death_year, n.given, n.family, n.kunya, n.nickname
+    const p = (await this.pool.query<{ life_status: string; account_id: string | null; birth_calendar: string | null; birth_year: number | null; death_calendar: string | null; death_year: number | null; given: string; family: string | null; kunya: string | null; nickname: string | null; city: string | null }>(
+      `select p.life_status, p.account_id, p.birth_calendar, p.birth_year, p.death_calendar, p.death_year, n.given, n.family, n.kunya, n.nickname, p.city
          from person p join person_name n on n.person_id = p.id where p.id = $1`, [nodeId])).rows[0]!;
     const own = nodeId === me.personId;
     const registered = !!p.account_id && !own;
@@ -70,6 +70,8 @@ export class RelativesService {
       death: p.death_year && p.death_calendar ? { calendar: p.death_calendar, year: p.death_year } : null,
       // Owner's note 14: the name parts of someone who has not joined can be corrected too (a member keeps his own).
       names: !registered && !own ? { given: p.given, family: p.family, kunya: p.kunya, nickname: p.nickname } : null,
+      // Owner's note (2026-11-18): the city of someone who has not joined, as for a member's own profile.
+      city: !registered && !own ? p.city : null,
       // What this viewer may change.
       can: own ? 'own' : !registered ? 'all' : kin.close(nodeId, me.personId) ? 'death' : 'none',
     };
@@ -87,10 +89,16 @@ export class RelativesService {
     const given = n && n.given !== undefined ? cleanName({ given: n.given })?.given : undefined;
     if (n && n.given !== undefined && !given) throw bad('name_invalid');
     const family = n ? optPart(n.family) : undefined, kunya = n ? optPart(n.kunya) : undefined, nickname = n ? optPart(n.nickname) : undefined;
+    let city: string | null | undefined;
+    if (f.can === 'all' && b.city !== undefined) {
+      city = typeof b.city === 'string' ? b.city.replace(/\s+/g, ' ').trim() || null : null;
+      if (city && (city.length > 60 || /[<>{}]/.test(city))) throw bad('city_invalid');
+    }
     const born = birth === undefined ? f.birth : birth;
     if (born && death && greg(death) < greg(born)) throw bad('death_before_birth');
     await tx(this.pool, async c => {
-      const before = (await c.query('select life_status, birth_calendar, birth_year, death_calendar, death_year from person where id = $1 for update', [nodeId])).rows[0];
+      const before = (await c.query('select life_status, birth_calendar, birth_year, death_calendar, death_year, city from person where id = $1 for update', [nodeId])).rows[0];
+      if (city !== undefined) await c.query('update person set city = $2 where id = $1', [nodeId, city]);
       if (birth !== undefined) await c.query('update person set birth_calendar = $2, birth_year = $3, birth_precision = $4 where id = $1', [nodeId, birth?.calendar ?? null, birth?.year ?? null, birth ? 'year' : null]);
       await c.query('update person set life_status = $2, death_calendar = $3, death_year = $4, death_precision = $5 where id = $1',
         [nodeId, life, death?.calendar ?? null, death?.year ?? null, death ? 'year' : null]);
@@ -101,7 +109,7 @@ export class RelativesService {
                          nickname = case when $8::boolean then $9 else nickname end where person_id = $1`,
           [nodeId, given ?? null, given ? normalizeName(given) : null, family !== undefined, family ?? null, kunya !== undefined, kunya ?? null, nickname !== undefined, nickname ?? null]);
       }
-      const cs = await changeSet(c, accountId, 'person.facts', { person: nodeId, before: { ...before, names: namesBefore }, after: { life_status: life, birth, death, names: n ? { given, family, kunya, nickname } : undefined } });
+      const cs = await changeSet(c, accountId, 'person.facts', { person: nodeId, before: { ...before, names: namesBefore }, after: { life_status: life, birth, death, ...(city !== undefined ? { city } : {}), names: n ? { given, family, kunya, nickname } : undefined } });
       await c.query('update change_set set target_person_id = $2 where id = $1', [cs, nodeId]);
     });
     return this.getFacts(accountId, nodeId);

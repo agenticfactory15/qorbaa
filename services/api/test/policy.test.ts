@@ -81,13 +81,13 @@ describe.skipIf(!testUrl)('privacy through the API', () => {
     expect((await http().get(`/api/tree/focus/${D().noura}`).set('cookie', cf)).body.person.name).toBe('نورة');
   });
 
-  it('settings: same defaults for men and women; mahrams_women offered to women only; reach counts per option', async () => {
+  it('settings: D-147 a woman\'s fields default to her mahrams and the women; mahrams_women offered to women only; reach counts per option', async () => {
     const cn = await verified(ctx, 'noura');
     const cf = await verified(ctx, 'fahd');
     const n = (await http().get('/api/privacy').set('cookie', cn)).body;
     const f = (await http().get('/api/privacy').set('cookie', cf)).body;
-    expect(n.audiences).toEqual(f.audiences);
-    expect(n.audiences).toEqual({ profile: 'verified', media: 'verified', messaging: 'verified', phone: 'verified', city: 'verified' });
+    expect(f.audiences).toEqual({ profile: 'verified', media: 'verified', messaging: 'verified', phone: 'verified', city: 'verified' });
+    expect(n.audiences).toEqual({ profile: 'mahrams_women', media: 'mahrams_women', messaging: 'mahrams_women', phone: 'mahrams_women', city: 'mahrams_women' });
     expect(n.options).toEqual(['verified', 'close', 'mahrams_women', 'self']);
     expect(f.options).toEqual(['verified', 'close', 'self']);
     expect((await http().put('/api/privacy').set('cookie', cf).send({ field: 'phone', audience: 'mahrams_women' })).body).toEqual({ error: 'audience_invalid' });

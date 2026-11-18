@@ -24,6 +24,11 @@ describe.skipIf(!testUrl)('a relative’s facts (D-104)', () => {
     expect(log[0].payload_json.before.life_status).toBe('alive');
     // Back to alive clears the death.
     expect((await http().put(url).set('cookie', cf).send({ life: 'alive', birth: { calendar: 'hijri_umq', year: 1360 } })).body).toMatchObject({ life: 'alive', death: null });
+    // Owner's note (2026-11-18): the city too, for someone who has not joined; kept when not sent.
+    expect((await http().put(url).set('cookie', cf).send({ life: 'alive', city: '  الرياض ' })).body).toMatchObject({ city: 'الرياض' });
+    expect((await http().put(url).set('cookie', cf).send({ life: 'alive' })).body).toMatchObject({ city: 'الرياض' });
+    expect((await http().put(url).set('cookie', cf).send({ life: 'alive', city: '<x>' })).body).toEqual({ error: 'city_invalid' });
+    expect((await http().put(url).set('cookie', cf).send({ life: 'alive', city: '' })).body).toMatchObject({ city: null });
   });
 
   it('a joined member keeps his own facts; only a close relative may record his death; strangers see nothing', async () => {

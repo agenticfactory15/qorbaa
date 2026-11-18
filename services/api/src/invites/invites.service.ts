@@ -89,6 +89,9 @@ export class InvitesService {
     if (i.used_at && !i.person_account) return 'used'; // the account was detached from this person
     if (i.declined_at) return 'declined';
     if (i.attempts >= MAX_ATTEMPTS) return 'locked';
+    // D-148 (owner, 2026-11-18): a member who joined by this link and has no e-mail (no saved sign-in) keeps entering
+    // by it, with his father's name each time, also after it would have expired; it is his way in until he saves one.
+    if (i.used_at && i.person_account) return 'open';
     if (i.expires_at.getTime() <= Date.now()) return 'expired';
     return 'open';
   }

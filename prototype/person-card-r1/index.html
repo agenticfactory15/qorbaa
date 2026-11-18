@@ -1,0 +1,360 @@
+<title>بطاقة الفرد في الشجرة</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Reem+Kufi:wght@600;700&display=swap">
+<style>
+/* قُربى — generated from design-system/tokens.json. Do not edit. */
+:root {
+  --paper: #F7F2E9;
+  --surface: #FFFCF6;
+  --sand: #EDE5D6;
+  --line: #E4DACA;
+  --ink: #1E2622;
+  --muted: #5C6661;
+  --primary: #1C5953;
+  --primary-strong: #123E3A;
+  --on-primary: #FFFFFF;
+  --primary-soft: #E1ECE8;
+  --primary-line: #C9DAD4;
+  --kin: #2E7D73;
+  --gold: #C49A4A;
+  --gold-ink: #7A5A1E;
+  --gold-soft: #F4EBD8;
+  --milk: #8A6420;
+  --pending: #8A938E;
+  --danger: #9A3B1F;
+  --whatsapp-bubble: #DCF2D0;
+  --game-red: #B3261E;
+  --game-blue: #1F5FAD;
+  --game-amber: #8A6100;
+  --game-card: #FFFCF6;
+  --game-card-ink: #1E2622;
+  --shadow-sheet: 0 10px 30px rgba(30,38,34,0.12);
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --radius-sm: 10px;
+  --radius-md: 14px;
+  --radius-lg: 18px;
+  --radius-xl: 28px;
+  --radius-pill: 999px;
+  --target-min: 44px;
+  --target-floor: 24px;
+  --button-height: 50px;
+  --screen-width: 390px;
+  --font-sans: "IBM Plex Sans Arabic", "Segoe UI", Tahoma, sans-serif;
+  --font-display: "Reem Kufi", "IBM Plex Sans Arabic", sans-serif;
+  --font-quran: Amiri, "Traditional Arabic", serif;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+  --paper: #121A18;
+  --surface: #1A2522;
+  --sand: #24302C;
+  --line: #2E3B37;
+  --ink: #EEF2EE;
+  --muted: #A9B5AF;
+  --primary: #8FC2B8;
+  --primary-strong: #B5DCD3;
+  --on-primary: #0E1F1C;
+  --primary-soft: #1F3B36;
+  --primary-line: #33524C;
+  --kin: #6FAEA2;
+  --gold: #D9B26A;
+  --gold-ink: #D9B26A;
+  --gold-soft: #33291A;
+  --milk: #C9A35B;
+  --pending: #7F8B86;
+  --danger: #F08A6C;
+  --whatsapp-bubble: #1F3A2A;
+  --game-red: #B3261E;
+  --game-blue: #1F5FAD;
+  --game-amber: #8A6100;
+  --game-card: #FFFCF6;
+  --game-card-ink: #1E2622;
+  --shadow-sheet: 0 10px 30px rgba(0,0,0,0.45);
+  color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --paper: #121A18;
+  --surface: #1A2522;
+  --sand: #24302C;
+  --line: #2E3B37;
+  --ink: #EEF2EE;
+  --muted: #A9B5AF;
+  --primary: #8FC2B8;
+  --primary-strong: #B5DCD3;
+  --on-primary: #0E1F1C;
+  --primary-soft: #1F3B36;
+  --primary-line: #33524C;
+  --kin: #6FAEA2;
+  --gold: #D9B26A;
+  --gold-ink: #D9B26A;
+  --gold-soft: #33291A;
+  --milk: #C9A35B;
+  --pending: #7F8B86;
+  --danger: #F08A6C;
+  --whatsapp-bubble: #1F3A2A;
+  --game-red: #B3261E;
+  --game-blue: #1F5FAD;
+  --game-amber: #8A6100;
+  --game-card: #FFFCF6;
+  --game-card-ink: #1E2622;
+  --shadow-sheet: 0 10px 30px rgba(0,0,0,0.45);
+  color-scheme: dark;
+}
+
+</style>
+<style>
+/* Owner's note (2026-11-18): the person's card in the tree is too crowded. One phone-width screen with a review panel;
+   «قبل» shows today's card, «بعد» the proposal. Tokens only; synthetic people. */
+:root { direction: rtl; }
+html, body { min-height: 100%; }
+body { margin: 0; background: var(--paper); color: var(--ink); font-family: var(--font-sans); font-size: 14px; line-height: 1.55; -webkit-tap-highlight-color: transparent; }
+button { font: inherit; color: inherit; }
+:focus-visible { outline: 3px solid var(--primary); outline-offset: 2px; }
+
+.shell { display: flex; gap: var(--space-6); justify-content: center; align-items: flex-start; padding-block: var(--space-4); padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+.review { width: 320px; flex: none; position: sticky; top: var(--space-4); font-size: 13px; display: flex; flex-direction: column; gap: var(--space-3); }
+.review details { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-lg); }
+.review summary { cursor: pointer; padding: var(--space-3) var(--space-4); font-weight: 700; color: var(--gold-ink); }
+.review .body { padding: 0 var(--space-4) var(--space-4); display: flex; flex-direction: column; gap: var(--space-2); }
+.review h4 { margin: var(--space-2) 0 0; font-size: 12px; color: var(--muted); }
+.review p, .review li { margin: 0; }
+.review ul, .review ol { margin: 0; padding-inline-start: 18px; display: flex; flex-direction: column; gap: 4px; }
+.seg { display: flex; gap: 6px; flex-wrap: wrap; }
+.seg button { border: 1px solid var(--primary-line); background: var(--paper); color: var(--primary); border-radius: var(--radius-pill); padding: 4px 12px; font-size: 12px; cursor: pointer; min-height: 32px; }
+.seg button[aria-pressed="true"] { background: var(--primary); color: var(--on-primary); border-color: var(--primary); }
+.phone { width: 100%; max-width: 400px; height: 820px; background: var(--paper); border: 1px solid var(--line); border-radius: 28px; overflow: hidden; position: relative; box-shadow: var(--shadow-sheet); display: flex; flex-direction: column; }
+@media (max-width: 760px) {
+  .shell { flex-direction: column; align-items: stretch; padding-left: 0; padding-right: 0; padding-block: 0; gap: 0; }
+  .review { width: auto; position: static; padding: var(--space-2) max(16px, env(safe-area-inset-right, 0px)) var(--space-2) max(16px, env(safe-area-inset-left, 0px)); }
+  .phone { max-width: none; border-radius: 0; border: 0; box-shadow: none; height: calc(100dvh - 60px); }
+}
+
+/* App chrome */
+.bar { display: flex; align-items: center; gap: var(--space-2); padding: 6px var(--space-3); background: var(--surface); border-bottom: 1px solid var(--line); min-height: 52px; flex: none; }
+.bar .brand { font-family: var(--font-display); color: var(--primary); font-size: 20px; flex: 1; }
+.bar .ib { width: 40px; height: 40px; border: 0; background: none; border-radius: var(--radius-pill); display: grid; place-items: center; color: var(--ink); cursor: pointer; }
+.bar .ib svg { width: 22px; height: 22px; }
+.scroll { flex: 1; overflow-y: auto; padding: var(--space-3); display: flex; flex-direction: column; gap: var(--space-3); }
+.scroll > * { flex-shrink: 0; }
+.lbl { font-size: 12px; font-weight: 700; color: var(--gold-ink); margin: 0 0 6px; }
+.strip { display: flex; gap: 6px; overflow-x: auto; }
+.pill { border: 1px solid var(--line); background: var(--surface); border-radius: var(--radius-md); padding: 6px 12px; text-align: center; min-width: 76px; flex: none; }
+.pill b { display: block; font-size: 14px; }
+.pill small { font-size: 11px; color: var(--muted); }
+.pill.cur { border-color: var(--primary); background: var(--primary-soft); }
+
+/* The card */
+.card { background: var(--surface); border: 2px solid var(--primary); border-radius: var(--radius-lg); padding: var(--space-4); display: flex; flex-direction: column; gap: var(--space-2); }
+.rel { align-self: flex-start; background: var(--primary); color: var(--on-primary); font-size: 11px; font-weight: 700; padding: 2px 10px; border-radius: var(--radius-pill); }
+.head { display: flex; align-items: center; gap: var(--space-3); }
+.av { width: 52px; height: 52px; border-radius: 50%; background: var(--primary-soft); color: var(--primary); display: grid; place-items: center; font-family: var(--font-display); font-size: 22px; flex: none; }
+.head h1 { margin: 0; font-family: var(--font-display); font-size: 26px; line-height: 1.2; }
+.full { margin: 0; color: var(--muted); font-size: 13px; }
+.state { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+.state i { width: 8px; height: 8px; border-radius: 50%; background: var(--kin); }
+.facts { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 13px; }
+.facts b { color: var(--ink); }
+.linkish { border: 0; background: none; color: var(--primary); font-weight: 600; padding: 0; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+.links { display: flex; flex-direction: column; border-top: 1px solid var(--line); }
+.links button { display: grid; grid-template-columns: 54px 1fr auto; align-items: center; gap: var(--space-2); background: none; border: 0; border-bottom: 1px solid var(--line); padding: 8px 0; text-align: start; cursor: pointer; min-height: 44px; }
+.links .k { font-size: 12px; color: var(--muted); }
+.links .v small { display: block; font-size: 11px; color: var(--muted); }
+.go { color: var(--primary); }
+.row { display: flex; gap: var(--space-2); flex-wrap: wrap; }
+.btn { border-radius: var(--radius-md); min-height: 44px; padding: 8px 14px; font-weight: 600; cursor: pointer; border: 1px solid var(--primary-line); background: var(--surface); color: var(--primary); display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.btn.primary { background: var(--primary); color: var(--on-primary); border-color: var(--primary); }
+.btn.small { min-height: 36px; padding: 4px 12px; font-size: 13px; }
+.btn.grow { flex: 1; }
+.btn { white-space: nowrap; }
+.btn svg { width: 18px; height: 18px; }
+
+/* Sections under the card: one line each; one open at a time */
+.sections { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-lg); overflow: hidden; }
+.sec > button { width: 100%; display: grid; grid-template-columns: 1fr auto auto; align-items: center; gap: var(--space-2); background: none; border: 0; border-bottom: 1px solid var(--line); padding: 10px var(--space-4); min-height: 52px; text-align: start; cursor: pointer; }
+.sec:last-child > button { border-bottom: 0; }
+.sec > button b { font-size: 14px; }
+.sec > button small { display: block; font-size: 12px; color: var(--muted); font-weight: 400; }
+.sec .n { font-size: 11px; font-weight: 700; background: var(--gold-soft); color: var(--gold-ink); border-radius: var(--radius-pill); padding: 1px 8px; }
+.sec .chev { color: var(--muted); transition: transform .15s; }
+.sec[data-open] .chev { transform: rotate(-90deg); }
+.sec .in { padding: var(--space-3) var(--space-4) var(--space-4); border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: var(--space-2); background: var(--paper); }
+.sec:last-child .in { border-bottom: 0; }
+.kin-g { display: flex; flex-direction: column; gap: 4px; }
+.kin-g h3 { margin: 0; font-size: 12px; color: var(--muted); }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chips span { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-pill); padding: 2px 10px; font-size: 13px; }
+.chips span.hid { border-style: dashed; color: var(--muted); }
+.src { display: flex; flex-direction: column; gap: 4px; padding: 0; margin: 0; list-style: none; }
+.src li { font-size: 13px; }
+.src a { color: var(--primary); }
+.kinship { margin: 0; padding: 8px 12px; background: var(--primary-soft); border-radius: var(--radius-md); font-size: 13px; }
+.kinship small { color: var(--muted); }
+.path { font-size: 13px; color: var(--muted); margin: 0; }
+.path b { color: var(--ink); }
+
+/* Children list */
+.kids { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.kids button { width: 100%; display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: var(--space-2); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-md); padding: 8px var(--space-3); text-align: start; cursor: pointer; min-height: 48px; }
+.kids i { width: 8px; height: 8px; border-radius: 50%; background: var(--pending); }
+.kids small { display: block; font-size: 11px; color: var(--muted); }
+
+/* «المزيد» sheet */
+.scrim { position: absolute; inset: 0; background: color-mix(in srgb, var(--ink) 35%, transparent); display: flex; align-items: flex-end; z-index: 5; }
+.sheet { background: var(--surface); width: 100%; border-radius: var(--radius-lg) var(--radius-lg) 0 0; padding: var(--space-3) var(--space-4) var(--space-6); max-height: 80%; overflow-y: auto; box-shadow: var(--shadow-sheet); }
+.sheet .grab { width: 40px; height: 4px; border-radius: 2px; background: var(--line); margin: 0 auto var(--space-3); }
+.sheet h2 { margin: 0 0 var(--space-2); font-size: 16px; }
+.sheet h3 { margin: var(--space-3) 0 4px; font-size: 12px; color: var(--muted); }
+.act { width: 100%; display: grid; grid-template-columns: 36px 1fr; align-items: center; gap: var(--space-3); padding: 8px 4px; border: 0; background: none; text-align: start; cursor: pointer; border-radius: var(--radius-md); min-height: 48px; }
+.act:hover { background: var(--paper); }
+.act .ic { width: 36px; height: 36px; border-radius: var(--radius-md); background: var(--primary-soft); color: var(--primary); display: grid; place-items: center; }
+.act .ic svg { width: 20px; height: 20px; }
+.act small { display: block; font-size: 12px; color: var(--muted); }
+.act.warn .ic { background: var(--gold-soft); color: var(--danger); }
+.toast { position: absolute; inset-inline: var(--space-4); bottom: var(--space-4); background: var(--ink); color: var(--surface); border-radius: var(--radius-md); padding: 10px var(--space-3); font-size: 13px; z-index: 6; }
+
+/* «قبل»: today's card, crowded on purpose */
+.old .acts { display: flex; flex-wrap: wrap; gap: 6px; }
+.old .acts .btn { min-height: 34px; font-size: 12px; padding: 3px 10px; }
+.old .bio, .old .kinbox { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-lg); padding: var(--space-3); display: flex; flex-direction: column; gap: 6px; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+
+<div class="shell">
+  <aside class="review" aria-label="للمراجعة">
+    <details open>
+      <summary>بطاقة الفرد: قبل وبعد</summary>
+      <div class="body">
+        <p>تصوّر لبطاقة الشخص في الشجرة بعد تخفيف الزحام. الأسماء مصطنعة. جرّب الضغط على الأقسام و«المزيد».</p>
+        <div class="seg" id="mode"><button type="button" data-v="after" aria-pressed="true">بعد</button><button type="button" data-v="before" aria-pressed="false">قبل (الآن)</button></div>
+      </div>
+    </details>
+    <details open>
+      <summary>ما الذي تغيّر (بعد ملاحظاتك)</summary>
+      <div class="body">
+        <h4>على البطاقة</h4>
+        <ul>
+          <li>الاسم والنسب وحالته، وسطر الأبناء والذرية.</li>
+          <li>«سيرته» رابط في السطر نفسه، يظهر فقط إن كانت له سيرة.</li>
+          <li>أمه وزوجته.</li>
+          <li>«صلة القرابة» ملتصقة بالبطاقة.</li>
+          <li>زرّان: <b>أضف قريبًا</b> و<b>ادعُه</b>، ثم <b>⋯ المزيد</b>.</li>
+        </ul>
+        <h4>في «المزيد»</h4>
+        <ul>
+          <li>سيرته (قراءة أو تعديل، أو «اكتب سيرته»)، أقاربه، ذريته كشجرة، عدّل البيانات، بطاقة النسب، ملاحظاتي.</li>
+          <li>تصحيح الشجرة: أمه من زوجات أبيه، هذا الشخص مكرر، احذفه من الشجرة.</li>
+        </ul>
+      </div>
+    </details>
+    <details open>
+      <summary>الحالة</summary>
+      <div class="body"><p>وافق المالك في ٢٠٢٦-١١-١٨ مع التعديلات أعلاه، وبُنيت في التطبيق (D-151).</p></div>
+    </details>
+  </aside>
+
+  <div class="phone" id="phone">
+    <header class="bar">
+      <button type="button" class="ib" aria-label="رجوع"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
+      <span class="brand">قُربى</span>
+      <button type="button" class="ib" aria-label="الإشعارات"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg></button>
+    </header>
+    <div class="scroll" id="scr"></div>
+  </div>
+</div>
+
+<script>
+const P = {
+  name: 'سعد', rel: 'عمّك', nasab: 'سعد بن عبدالله بن إبراهيم بن ناصر', family: 'المثال', state: 'لم ينضم بعد',
+  sons: 3, daughters: 2, desc: 14,
+  /* shown with Arabic digits */
+  mother: { name: 'هيا', sub: 'جدتك · عائلة التجربة' }, wife: { name: 'منيرة', sub: 'زوجة عمك · عائلة النموذج' },
+  bio: 'وُلد في القصيم، وعمل في التعليم أربعين سنة، وكان يجمع أبناء الحي في المسجد بعد العصر لتحفيظ القرآن.',
+  links: [['صورة', 'مدرسة الحي عام ١٤٠٠هـ'], ['وثيقة', 'شهادة تقاعد']],
+  kin: [['إخوته وأخواته', ['محمد (أبوك)', 'فهد'], 1], ['أعمامه وعماته', ['عبدالرحمن'], 0], ['أخواله وخالاته', ['ناصر', 'سليمان'], 1]],
+  path: 'أنت ← أبوك محمد ← جدك عبدالله ← ابنه سعد',
+  sibs: [['عبدالرحمن', 'عمك'], ['محمد', 'أبوك'], ['سعد', 'هنا الآن'], ['فهد', 'عمك']],
+  kids: [['خالد', 'ابن عمك · ٤ من الأبناء والبنات'], ['عمر', 'ابن عمك'], ['نايف', 'ابن عمك · ٢ من الأبناء والبنات']],
+};
+const ic = {
+  plus: '<path d="M12 5v14M5 12h14"/>', inv: '<path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4z"/>', more: '<circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/>',
+  edit: '<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>', card: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 10h6M7 14h10"/>',
+  note: '<path d="M4 4h12l4 4v12H4z"/><path d="M8 12h8M8 16h5"/>', heart: '<path d="M19 14c1.5-1.5 3-3.3 3-5.5A5.5 5.5 0 0 0 12 5a5.5 5.5 0 0 0-10 3.5c0 2.2 1.5 4 3 5.5l7 7z"/>',
+  mom: '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-7 8-7s8 3 8 7"/>', dup: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>',
+  del: '<path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/>', chev: '<path d="M15 6l-6 6 6 6"/>',
+};
+const ar = n => String(n).replace(/[0-9]/g, d => '٠١٢٣٤٥٦٧٨٩'[d]);
+const svg = k => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ic[k]}</svg>`;
+let mode = 'after', open = null;
+const scr = document.getElementById('scr'), phone = document.getElementById('phone');
+const sibs = `<section><p class="lbl">أبوه وأعمامه</p><div class="strip"><div class="pill"><b>عبدالله</b><small>جدك</small></div></div></section>`;
+const tail = () => `
+  <section><p class="lbl">إخوته وأخواته</p><div class="strip">${P.sibs.map(([n, t]) => `<div class="pill${t === 'هنا الآن' ? ' cur' : ''}"><b>${n}</b><small>${t}</small></div>`).join('')}</div></section>
+  <section><p class="lbl">أبناؤه وبناته (${ar(P.sons + P.daughters)})</p><ul class="kids">${P.kids.map(([n, s]) => `<li><button type="button"><i></i><span>${n}<small>${s}</small></span><span class="go">←</span></button></li>`).join('')}</ul></section>`;
+const kinNames = () => P.kin.map(([t, l, h]) => `<div class="kin-g"><h3>${t} (${ar(l.length + h)})</h3><div class="chips">${l.map(n => `<span>${n}</span>`).join('')}${h ? `<span class="hid">و${h === 1 ? 'واحدة مخفية' : ar(h) + ' مخفيات'}</span>` : ''}</div></div>`).join('');
+const linksHtml = `<div class="links">
+  <button type="button"><span class="k">أمه</span><span class="v">${P.mother.name}<small>${P.mother.sub}</small></span><span class="go">←</span></button>
+  <button type="button"><span class="k">زوجته</span><span class="v">${P.wife.name}<small>${P.wife.sub}</small></span><span class="go">←</span></button></div>`;
+const head = `<span class="rel">${P.rel}</span><div class="head"><span class="av" aria-hidden="true">س</span><h1>${P.name}</h1></div>
+  <p class="full">${P.nasab} · عائلة ${P.family}</p><span class="state"><i></i>${P.state}</span>`;
+
+function after() {
+  // Owner's answers (2026-11-18 22:53): mother and wife stay; «صلة القرابة» on the card; «سيرته» a link when he has one;
+  // «أقاربه», «ذريته كشجرة» and writing the biography in «المزيد». No sections under the card.
+  return `${sibs}
+  <article class="card">${head}
+    <div class="facts"><span><b>${ar(P.sons)}</b> أبناء</span><span><b>${ar(P.daughters)}</b> بنات</span><span><b>${ar(P.desc)}</b> من الذرية</span><button type="button" class="linkish" id="bio">سيرته</button></div>
+    ${linksHtml}
+    <p class="kinship"><b>صلة القرابة:</b> عمّك <small>· ${P.path}</small></p>
+    <div class="row"><button type="button" class="btn primary grow">${svg('plus')}أضف قريبًا</button><button type="button" class="btn grow">${svg('inv')}ادعُه</button><button type="button" class="btn" id="more" aria-haspopup="dialog" aria-label="المزيد">${svg('more')}المزيد</button></div>
+  </article>
+  ${tail()}`;
+}
+function before() {
+  return `${sibs}
+  <article class="card old">${head}
+    <div class="facts"><span>${ar(P.sons)} أبناء</span><span>${ar(P.daughters)} بنات</span><span>${ar(P.desc)} من الذرية</span><button type="button" class="linkish">عرض ذريته كشجرة</button></div>
+    ${linksHtml}
+    <div class="acts">${['ملاحظاتي', 'بطاقة النسب', 'ادعُه', 'أضف قريبًا', 'عدّل البيانات', 'أم سعد من زوجات أبيه', 'هذا الشخص مكرر', 'احذفه من الشجرة'].map(t => `<button type="button" class="btn">${t}</button>`).join('')}</div>
+    <p class="path">الطريق إليه: ${P.path}</p>
+  </article>
+  <div class="old"><div class="bio"><b>سيرته</b><p style="margin:0">${P.bio}</p><ul class="src">${P.links.map(([k, n]) => `<li>${k}: <a href="#" onclick="return false">${n}</a></li>`).join('')}</ul><button type="button" class="btn small" style="align-self:flex-start">عدّل السيرة</button></div></div>
+  ${tail()}
+  <div class="old"><div class="kinbox"><b>أقاربه</b><p class="path" style="margin:0">إخوته ٣ · أعمامه ١ · أخواله ٣</p>${kinNames()}</div></div>`;
+}
+function sheet() {
+  const g = (t, items) => `<h3>${t}</h3>${items.map(([k, b, s, w]) => `<button type="button" class="act${w ? ' warn' : ''}"><span class="ic">${svg(k)}</span><span><b>${b}</b><small>${s}</small></span></button>`).join('')}`;
+  const el = document.createElement('div');
+  el.className = 'scrim';
+  el.innerHTML = `<div class="sheet" role="dialog" aria-modal="true" aria-label="المزيد عن سعد"><div class="grab"></div><h2>سعد</h2>
+    ${g('عنه', [['note', 'سيرته: اقرأها أو عدّلها', 'أو «اكتب سيرته» إن لم تكن له'], ['mom', 'أقاربه', 'إخوته وأعمامه وأخواله'], ['card', 'ذريته كشجرة', 'من تحته فقط'], ['edit', 'عدّل البيانات', 'الحالة والسنوات والاسم والمدينة'], ['card', 'بطاقة النسب', 'تُرسل في واتساب'], ['note', 'ملاحظاتي', 'لا يراها غيرك']])}
+    ${g('تصحيح الشجرة', [['mom', 'أمه من زوجات أبيه', 'إن لم تكن أمه مسجّلة'], ['dup', 'هذا الشخص مكرر', 'اربطه بالشخص الصحيح', 1], ['del', 'احذفه من الشجرة', 'لمن أُضيف خطأً', 1]])}
+  </div>`;
+  el.addEventListener('click', e => { if (e.target === el) el.remove(); else if (e.target.closest('.act')) { el.remove(); toast('في التطبيق يفتح هذا الإجراء نافذته المعتادة.'); } });
+  phone.appendChild(el);
+  el.querySelector('.act').focus();
+}
+function toast(t) { const d = document.createElement('div'); d.className = 'toast'; d.setAttribute('role', 'status'); d.textContent = t; phone.appendChild(d); setTimeout(() => d.remove(), 2200); }
+function render() { scr.innerHTML = mode === 'after' ? after() : before(); }
+scr.addEventListener('click', e => {
+  const s = e.target.closest('[data-sec]');
+  if (s) { open = open === s.dataset.sec ? null : s.dataset.sec; render(); scr.querySelector(`[data-sec="${s.dataset.sec}"]`).focus(); return; }
+  if (e.target.closest('#more')) sheet();
+  if (e.target.closest('#bio')) toast('تفتح سيرته كاملة مع روابطها.');
+});
+document.getElementById('mode').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  mode = b.dataset.v; open = null;
+  for (const x of e.currentTarget.children) x.setAttribute('aria-pressed', String(x === b));
+  render(); scr.scrollTop = 0;
+});
+document.addEventListener('keydown', e => { if (e.key === 'Escape') document.querySelector('.scrim')?.remove(); });
+render();
+</script>

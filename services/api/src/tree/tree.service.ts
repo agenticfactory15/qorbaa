@@ -1,5 +1,6 @@
 import { Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { hiddenFrom } from '../policy/presence';
+import type { Kinship } from '@qurba/kinship';
 import type { Pool } from 'pg';
 import { normalizeName } from '@qurba/arabic';
 
@@ -12,7 +13,7 @@ import { personOfAccount, signInSaved } from '../persons/persons';
 // Privacy (D-046, NFR-020): only the viewer's verified relatives (same component, confirmed edges) are returned, and only
 // lineage data: name, gender, living or deceased, joined or not. No phone, city or other personal data here.
 
-export interface TreeNode { id: string; name: string; gender: 'm' | 'f'; alive: boolean | null; registered: boolean; saved: boolean; title: string | null }
+export interface TreeNode { id: string; name: string; gender: 'm' | 'f'; alive: boolean | null; registered: boolean; saved: boolean; title: string | null; veiled?: boolean }
 export interface FocusView {
   me: string;
   person: TreeNode & {
@@ -51,7 +52,22 @@ export class TreeService {
     return { me: me.personId, kin };
   }
 
-  private async rows(ids: string[]) {
+  /**
+   * D-147: of the women hidden from this viewer (D-101), those who chose to show their kunya in the tree appear by it
+   * alone («أم محمد»): no name, no family name. Only in the tree views (not search).
+   */
+  private async hide(kin: Kinship, me: string, ids: Iterable<string>): Promise<{ hidden: Set<string>; veil: Map<string, string> }> {
+    const hidden = await hiddenFrom(this.pool, kin, me, ids);
+    const veil = new Map<string, string>();
+    if (!hidden.size) return { hidden, veil };
+    const r = await this.pool.query<{ id: string; kunya: string }>(
+      `select p.id, pn.kunya from person p join person_name pn on pn.person_id = p.id join privacy_setting s on s.person_id = p.id
+        where p.id = any($1::uuid[]) and s.kunya_public and coalesce(pn.kunya, '') <> ''`, [[...hidden]]);
+    for (const x of r.rows) { veil.set(x.id, x.kunya); hidden.delete(x.id); }
+    return { hidden, veil };
+  }
+
+  private async rows(ids: string[], veil?: Map<string, string>) {
     const r = await this.pool.query<{ id: string; given: string; gender: 'm' | 'f'; life_status: string; registered: boolean; saved: boolean; family: string | null; birth_year: number | null; created_at: Date }>(
       `select p.id, pn.given, p.gender, p.life_status, p.account_id is not null as registered, ${signInSaved('p.account_id')} as saved, p.birth_year, p.created_at,
               coalesce((select g.name from membership m join kin_group g on g.id = m.group_id
@@ -59,7 +75,8 @@ export class TreeService {
          from person p join person_name pn on pn.person_id = p.id where p.id = any($1::uuid[])`,
       [[...new Set(ids)]],
     );
-    return new Map(r.rows.map(x => [x.id, x]));
+    for (const x of r.rows) { const k = veil?.get(x.id); if (k) Object.assign(x, { given: k, family: null, birth_year: null, veiled: true }); }
+    return new Map(r.rows.map(x => [x.id, x as typeof x & { veiled?: boolean }]));
   }
 
   private async alone(accountId: string, me: string): Promise<boolean> {
@@ -80,7 +97,7 @@ export class TreeService {
     if (gfx) near.push(...kin.children(gfx));
     for (const c of kin.children(id)) near.push(...kin.parents(c));
     const pathIds = kin.path(me, id).map(s => s.id);
-    const hidden = await hiddenFrom(this.pool, kin, me, [...near, ...pathIds]);
+    const { hidden, veil } = await this.hide(kin, me, [...near, ...pathIds]);
     if (hidden.has(id)) throw new NotFoundException({ error: 'not_found' });
     const seen = (x: string) => !hidden.has(x);
     const mother = (x: string) => { const m = kin.parents(x).find(p => !kin.male(p)) ?? null; return m && seen(m) ? m : null; };
@@ -98,14 +115,14 @@ export class TreeService {
     const path = kin.path(me, id);
     const all = [...nasabIds, ...fatherGeneration, ...siblings, ...children, ...spouses, ...path.map(s => s.id), ...(gf ? [gf] : []), ...(m ? [m] : []),
       ...children.map(c => mother(c)).filter((x): x is string => !!x)];
-    const rows = await this.rows(all);
+    const rows = await this.rows(all, veil);
     const order = (ids: string[]) => [...ids].sort((a, b) => {
       const x = rows.get(a)!, y = rows.get(b)!;
       return (x.birth_year ?? 9999) - (y.birth_year ?? 9999) || x.created_at.getTime() - y.created_at.getTime();
     });
     const node = (x: string): TreeNode => {
       const r = rows.get(x)!;
-      return { id: x, name: r.given, gender: r.gender, alive: r.life_status === 'alive' ? true : r.life_status === 'deceased' ? false : null, registered: r.registered, saved: r.saved, title: x === me ? 'أنت' : kin.title(me, x) };
+      return { id: x, name: r.given, gender: r.gender, alive: r.life_status === 'alive' ? true : r.life_status === 'deceased' ? false : null, registered: r.registered, saved: r.saved, title: x === me ? 'أنت' : kin.title(me, x), ...(r.veiled ? { veiled: true } : {}) };
     };
     const withFamily = (x: string) => ({ ...node(x), family: rows.get(x)!.family });
     // Owner's review: the family page and the tribe page reachable from the tree.
@@ -160,16 +177,16 @@ export class TreeService {
       maternalUncles: m ? sibsOf(m).filter(x => kin.male(x)) : [], maternalAunts: m ? sibsOf(m).filter(x => !kin.male(x)) : [],
     };
     const all = [...new Set(Object.values(groups).flat())];
-    const hidden = await hiddenFrom(this.pool, kin, me, [id, ...all]);
+    const { hidden, veil } = await this.hide(kin, me, [id, ...all]);
     if (hidden.has(id)) throw new NotFoundException({ error: 'not_found' });
-    const rows = await this.rows(all.filter(x => !hidden.has(x)));
+    const rows = await this.rows(all.filter(x => !hidden.has(x)), veil);
     const half = (x: string, of: string) => { const sf = father(x) === father(of), sm = mother(x) === mother(of); return sf && sm ? null : sf ? 'لأب' : sm ? 'لأم' : null; };
     const out = (ids: string[], of: string) => {
       const vis = ids.filter(x => !hidden.has(x));
       vis.sort((a, b) => (rows.get(a)!.birth_year ?? 9999) - (rows.get(b)!.birth_year ?? 9999) || rows.get(a)!.created_at.getTime() - rows.get(b)!.created_at.getTime());
       return {
         count: vis.length, hidden: ids.length - vis.length,
-        list: vis.map(x => { const r = rows.get(x)!; return { id: x, name: r.given, gender: r.gender, alive: r.life_status === 'alive' ? true : r.life_status === 'deceased' ? false : null, registered: r.registered, saved: r.saved, title: x === me ? 'أنت' : kin.title(me, x), half: half(x, of) }; }),
+        list: vis.map(x => { const r = rows.get(x)!; return { id: x, name: r.given, gender: r.gender, alive: r.life_status === 'alive' ? true : r.life_status === 'deceased' ? false : null, registered: r.registered, saved: r.saved, title: x === me ? 'أنت' : kin.title(me, x), half: half(x, of), ...(r.veiled ? { veiled: true } : {}) }; }),
       };
     };
     return {
@@ -267,13 +284,13 @@ export class TreeService {
       }
       for (const c of cs) queue.push({ id: c, parent: n.id, depth: n.depth + 1 });
     }
-    const hidden = await hiddenFrom(this.pool, kin, me, order.map(o => o.id)); // D-101: daughters he may not see
+    const { hidden, veil } = await this.hide(kin, me, order.map(o => o.id)); // D-101: daughters he may not see
     if (hidden.has(id)) throw new NotFoundException({ error: 'not_found' });
     order.splice(0, order.length, ...order.filter(o => !hidden.has(o.id)));
-    const rows = await this.rows(order.map(o => o.id));
+    const rows = await this.rows(order.map(o => o.id), veil);
     const node = (x: string): TreeNode => {
       const r = rows.get(x)!;
-      return { id: x, name: r.given, gender: r.gender, alive: r.life_status === 'alive' ? true : r.life_status === 'deceased' ? false : null, registered: r.registered, saved: r.saved, title: x === me ? 'أنت' : kin.title(me, x) };
+      return { id: x, name: r.given, gender: r.gender, alive: r.life_status === 'alive' ? true : r.life_status === 'deceased' ? false : null, registered: r.registered, saved: r.saved, title: x === me ? 'أنت' : kin.title(me, x), ...(r.veiled ? { veiled: true } : {}) };
     };
     const byBirth = (a: { id: string }, b: { id: string }) => {
       const x = rows.get(a.id)!, y = rows.get(b.id)!;
@@ -305,10 +322,10 @@ export class TreeService {
       if (n.depth + 1 >= gens) { if (kidsOf(n.id).length) cut++; continue; }
       for (const c of kidsOf(n.id)) { if (order.length + queue.length >= PRINT_MAX) { cut++; break; } queue.push({ id: c, parent: n.id, depth: n.depth + 1 }); }
     }
-    const hidden = await hiddenFrom(this.pool, kin, me, order.map(o => o.id));
+    const { hidden, veil } = await this.hide(kin, me, order.map(o => o.id));
     if (hidden.has(root)) throw new NotFoundException({ error: 'not_found' });
     const shown = order.filter(o => !hidden.has(o.id) && (!o.parent || !hidden.has(o.parent)));
-    const rows = await this.rows(shown.map(o => o.id));
+    const rows = await this.rows(shown.map(o => o.id), veil);
     const byBirth = (a: { id: string }, b: { id: string }) => {
       const x = rows.get(a.id)!, y = rows.get(b.id)!;
       return (x.birth_year ?? 9999) - (y.birth_year ?? 9999) || x.created_at.getTime() - y.created_at.getTime();

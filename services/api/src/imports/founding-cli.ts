@@ -3,7 +3,7 @@ import { basename } from 'node:path';
 import { GedcomRefused } from '@qurba/gedcom';
 import { createPool } from '../db/db';
 import { importBatches, pruneBatch, type KeepReason } from './prune';
-import { mergeDuplicates, mergeOne, type DupReport, type Who } from './duplicates';
+import { detachParent, inspectPeople, mergeDuplicates, mergeOne, unmerge, type DupReport, type Who } from './duplicates';
 import { foundingCheck, foundingImport, foundingInvite, foundingList, foundingRollback, type FoundingReport } from './founding';
 
 // Operator only, on the server, with the owner's approval (D-090, docs/operations/FOUNDING-IMPORT.md). Never from the app.
@@ -37,6 +37,10 @@ const WHY: Record<string, string> = {
   copy_is_member: 'the copy is a registered member; a member is never merged away (swap the two ids)',
   gender_differs: 'one is a man and the other a woman',
   parent_and_child: 'one is the parent of the other',
+  ancestor_and_descendant: 'one is an ancestor of the other (a grandson named after his grandfather): two people',
+  no_merge_found: 'no merged copy starts with this id (use the id shown after «دُمج فيه» by inspect)',
+  not_parent: 'the second id is not a father or mother of the first',
+  person_not_found_short: 'no person starts with this id',
   short_id_ambiguous: 'more than one person starts with this id; give more characters',
   count_changed: 'the tree changed since the plan (the number to remove is different); nothing was removed: run the plan again and read it',
 };
@@ -74,7 +78,7 @@ function print(r: FoundingReport) {
 
 void (async () => {
   const [cmd, a1, a2] = pos;
-  const usage = () => { console.error('usage: founding-cli.js check|trial|commit <file.ged> [--encoding-ok] | list | invite <batch> <xref> | rollback <batch> [--confirm] | duplicates [--apply=<N>] | merge <copy> <keep> | batches | prune <batch> [--apply=<N>] [--keep-invited] [--out=file.csv]  [--json]'); process.exit(2); };
+  const usage = () => { console.error('usage: founding-cli.js check|trial|commit <file.ged> [--encoding-ok] | list | invite <batch> <xref> | rollback <batch> [--confirm] | duplicates [--apply=<N>] | merge <copy> <keep> | inspect <name|short-id> | unmerge <copy> | detach <child> <parent> | batches | prune <batch> [--apply=<N>] [--keep-invited] [--out=file.csv]  [--json]'); process.exit(2); };
   if (!cmd) usage();
   try {
     if (cmd === 'check' || cmd === 'trial' || cmd === 'commit') {
@@ -117,6 +121,24 @@ void (async () => {
         if (r.mode === 'plan') console.log(`\nto do it:  duplicates --apply=${r.merged}`);
         return;
       }
+      // D-146: one person's links, undoing a wrong merge, removing one wrong parent link.
+      if (cmd === 'inspect') {
+        if (!a1) usage();
+        const l = await inspectPeople(pool, args.filter(a => !a.startsWith('--')).slice(1).join(' '));
+        if (json) { console.log(JSON.stringify(l, null, 2)); return; }
+        if (!l.length) console.log('(nobody of this name)');
+        for (const x of l) {
+          console.log(`\n${x.short}  ${x.name}${x.registered ? '  [مسجّل]' : ''}${x.removed ? '  [محذوف]' : ''}${x.problem ? `   ⚠ ${x.problem}` : ''}`);
+          console.log(`  النسب: ${x.line}`);
+          console.log(`  الأب: ${x.fathers.map(f => `${f.short} ${f.name}`).join('  |  ') || '—'}    الأم: ${x.mothers.map(f => `${f.short} ${f.name}`).join('  |  ') || '—'}`);
+          console.log(`  أبناء: ${x.children}   ${x.spouses.length ? `زوج/زوجة: ${x.spouses.join('، ')}` : ''}`);
+          for (const m of x.merges) console.log(`  دُمج فيه: ${m.copy} «${m.name}» في ${m.at} (${m.records} سجل). للفصل:  unmerge ${m.copy}`);
+          if (x.fathers.length > 1) console.log(`  لإزالة أب خاطئ:  detach ${x.short} <معرّف الأب الخاطئ>`);
+        }
+        return;
+      }
+      if (cmd === 'unmerge') { if (!a1) usage(); const r = await unmerge(pool, a1!); console.log(json ? JSON.stringify(r) : `separated: ${r.copy} is its own person again (${r.records} records back from ${r.keep}). Check with: inspect ${r.copy}`); return; }
+      if (cmd === 'detach') { if (!a1 || !a2) usage(); const r = await detachParent(pool, a1!, a2!); console.log(json ? JSON.stringify(r) : `removed ${r.removed} parent link(s) between ${a1} and ${a2}`); return; }
       if (cmd === 'batches') { const l = await importBatches(pool); console.log(json ? JSON.stringify(l, null, 2) : l.map(b => `${b.id}  ${b.kind}  ${b.file ?? ''}  ${b.persons} people  ${b.members} joined  ${b.at}`).join('\n') || '(none)'); return; }
       if (cmd === 'prune') {
         if (!a1) usage();

@@ -880,3 +880,20 @@ button.nav-item { border: 0; font: inherit; font-size: 12px; font-weight: 600; c
 .imp-table > summary, .imp-problems > summary { cursor: pointer; min-height: var(--target-min); display: flex; align-items: center; }
 .imp-problem-list { margin: 0; padding-inline-start: 1.2em; display: grid; gap: var(--space-2); max-height: 50vh; overflow-y: auto; overflow-wrap: anywhere; }
 .imp-problem-list b { display: block; font-size: .9em; color: var(--muted); }
+
+/* Owner's note (2026-11-18): a back button in the top bar below the main tabs; hidden where the page has its own link. */
+.app-back { margin-inline-end: calc(-1 * var(--space-1)); }
+.app:has(.app-body .back-link) .app-back { display: none; }
+
+/* D-149: choosing, name by name, what an import does */
+.imp-pick { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); max-height: 60vh; overflow-y: auto; }
+.imp-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
+.imp-row .choice-item { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.imp-edit { display: grid; gap: var(--space-2); padding-inline-start: var(--space-6); }
+
+/* D-151: the person card keeps what is used most; how he is related sits on the card; the rest is in «المزيد». */
+.focus .kinship { margin: 0; padding: var(--space-2) var(--space-3); background: var(--primary-soft); border-radius: var(--radius-md); font-size: 14px; overflow-wrap: anywhere; }
+.focus .kinship small { color: var(--muted); }
+.card-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.card-actions .btn { white-space: nowrap; }
+.menu-h { margin: var(--space-2) 0 0; font-size: 12px; font-weight: 700; color: var(--muted); }

@@ -1,7 +1,7 @@
 // Client for the tree endpoints (services/api/src/tree, FR-012, D-068).
 import { ApiError } from '../auth/api';
 
-export interface TreeNode { id: string; name: string; gender: 'm' | 'f'; alive: boolean | null; registered: boolean; saved: boolean; title: string | null }
+export interface TreeNode { id: string; name: string; gender: 'm' | 'f'; alive: boolean | null; registered: boolean; saved: boolean; title: string | null; /** D-147: shown by her kunya only; no actions. */ veiled?: boolean }
 export interface FocusView {
   me: string;
   person: TreeNode & {
@@ -59,7 +59,7 @@ export interface AddChoices {
 // D-104: a relative's facts.
 export interface YearV { calendar: 'hijri_umq' | 'greg'; year: number }
 export interface Names { given: string; family: string | null; kunya: string | null; nickname: string | null }
-export interface Facts { life: 'alive' | 'deceased' | 'unknown'; birth: YearV | null; death: YearV | null; names?: Names | null; can: 'all' | 'death' | 'own' | 'none' }
+export interface Facts { life: 'alive' | 'deceased' | 'unknown'; birth: YearV | null; death: YearV | null; names?: Names | null; city?: string | null; can: 'all' | 'death' | 'own' | 'none' }
 async function call<T>(path: string, method: string, body?: unknown): Promise<T> {
   let r: Response;
   try { r = await fetch(`/api/${path}`, { method, credentials: 'same-origin', headers: { 'content-type': 'application/json' }, ...(body ? { body: JSON.stringify(body) } : {}) }); } catch { throw new ApiError(0, 'offline'); }
@@ -81,6 +81,7 @@ export function relativesErrorText(code: string): string {
   switch (code) {
     case 'name_invalid': return 'اكتب الاسم بالحروف فقط.';
     case 'death_before_birth': return 'سنة الوفاة قبل سنة الميلاد. راجع السنتين.';
+    case 'city_invalid': return 'اسم المدينة طويل أو فيه رموز.';
     case 'year_invalid': return 'السنة غير صحيحة. اكتبها بالأرقام، واختر هجري أو ميلادي.';
     case 'registered_member': return 'هذا القريب انضم إلى قُربى، فهو من يعدّل بياناته. ولقريبه المقرّب أن يسجّل وفاته فقط.';
     case 'edit_in_profile': return 'عدّل بياناتك من «أكمل بياناتك» في حسابك.';
