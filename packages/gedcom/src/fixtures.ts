@@ -1,5 +1,5 @@
 // Synthetic GEDCOM fixtures for tests (D-057: invented names only). G-numbers follow GEDCOM-IMPORT.md §6.
-export interface P { x: string; name: string; sur?: string; sex?: 'M' | 'F'; birt?: string; deat?: boolean; extra?: string[] }
+export interface P { x: string; name: string; sur?: string; sex?: 'M' | 'F'; birt?: string; deat?: boolean | string; extra?: string[] }
 export interface F { x: string; h?: string; w?: string; c: (string | { x: string; pedi: string })[]; div?: boolean }
 
 export function ged(ps: P[], fs: F[], o: { vers?: string; char?: string } = {}): string {
@@ -8,7 +8,7 @@ export function ged(ps: P[], fs: F[], o: { vers?: string; char?: string } = {}):
     L.push(`0 ${p.x} INDI`, `1 NAME ${p.name} /${p.sur ?? 'الاصطناعي'}/`);
     if (p.sex) L.push(`1 SEX ${p.sex}`);
     if (p.birt) L.push('1 BIRT', `2 DATE ${p.birt}`);
-    if (p.deat) L.push('1 DEAT Y');
+    if (typeof p.deat === 'string') L.push('1 DEAT', `2 DATE ${p.deat}`); else if (p.deat) L.push('1 DEAT Y');
     for (const f of fs) { if (f.c.some(c => (typeof c === 'string' ? c : c.x) === p.x)) L.push(`1 FAMC ${f.x}`); if (f.h === p.x || f.w === p.x) L.push(`1 FAMS ${f.x}`); }
     L.push(...(p.extra ?? []));
   }

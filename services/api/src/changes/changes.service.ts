@@ -203,10 +203,11 @@ export class ChangesService {
   private async apply(c: PoolClient, changeId: string): Promise<void> {
     const kind = (await c.query<{ kind: string; target_person_id: string; author_account_id: string | null }>('select kind, target_person_id, author_account_id from change_set where id = $1', [changeId])).rows[0]!;
     if (kind.kind === 'remove_person') { await removePerson(c, kind.target_person_id, kind.author_account_id); await c.query(`update change_set set state = 'applied' where id = $1`, [changeId]); return; }
-    const links = await c.query<{ id: string; record_id: string; from_person_id: string; to_person_id: string }>(
-      `select id, record_id, from_person_id, to_person_id from identity_link where change_set_id = $1 and state = 'pending'`, [changeId]);
+    const links = await c.query<{ id: string; record_id: string; from_person_id: string; to_person_id: string; fill_facts: boolean }>(
+      `select id, record_id, from_person_id, to_person_id, fill_facts from identity_link where change_set_id = $1 and state = 'pending'`, [changeId]);
     for (const l of links.rows) {
       await c.query('update person_record set person_id = $2 where id = $1', [l.record_id, l.to_person_id]);
+      if (l.fill_facts) await fillFacts(c, l.from_person_id, l.to_person_id);
       // The family membership goes with the record (owner's report: the family page missed linked people).
       await c.query(`insert into membership (person_id, group_id, basis, status) select $2, group_id, basis, status from membership where person_id = $1 on conflict do nothing`, [l.from_person_id, l.to_person_id]);
       await c.query(`update identity_link set state = 'applied', applied_at = now() where id = $1`, [l.id]);
@@ -214,6 +215,19 @@ export class ChangesService {
     }
     await c.query(`update change_set set state = 'applied' where id = $1`, [changeId]);
   }
+}
+
+/**
+ * D-149: what the tree lacks, completed from the imported person: birth year, «deceased» where the tree did not know,
+ * and the death year. Never over anything the tree has, and never for a member (he keeps his own facts).
+ */
+export async function fillFacts(c: Db, from: string, to: string): Promise<void> {
+  await c.query(`update person t set birth_calendar = f.birth_calendar, birth_year = f.birth_year, birth_precision = f.birth_precision
+                   from person f where t.id = $2 and f.id = $1 and t.account_id is null and t.birth_year is null and f.birth_year is not null`, [from, to]);
+  await c.query(`update person t set life_status = 'deceased' from person f
+                  where t.id = $2 and f.id = $1 and t.account_id is null and t.life_status = 'unknown' and f.life_status = 'deceased'`, [from, to]);
+  await c.query(`update person t set death_calendar = f.death_calendar, death_year = f.death_year, death_precision = f.death_precision
+                   from person f where t.id = $2 and f.id = $1 and t.account_id is null and t.life_status = 'deceased' and t.death_year is null and f.death_year is not null`, [from, to]);
 }
 
 /** Removes an unregistered person: his links go, he leaves the family, and his row stays marked for the history. */
