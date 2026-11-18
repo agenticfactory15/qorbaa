@@ -59,7 +59,7 @@ Set them in the API container only. The API **refuses to start** in production (
 | `MAINTENANCE_WORKER` | no | `off` | Stops the hourly retention job on this instance (help-request narratives 90 days after closure, import staging after 30 days, ended sessions, old sign-in and rate-limit rows). Leave it on in at least one instance; several instances are safe (advisory lock) |
 | `PUSH_EXTRA_HOSTS` | no | (unset) | Comma-separated extra push-service hosts. Push subscriptions are accepted only for https endpoints on known push services (FCM, Apple, Mozilla, Windows). **Leave unset in production**; only tests use it |
 | `POSTHOG_KEY` | optional | `phc_…` (project API key) | Usage analytics from the server (D-098). Without it nothing is sent |
-| `POSTHOG_HOST` | with the key | `https://eu.i.posthog.com` (default) | PostHog region or self-hosted address |
+| `POSTHOG_HOST` | with the key | `https://us.i.posthog.com` on Oracle (the code's default is EU) | PostHog region. The Oracle deploy accepts only the US host, which the CSP allows (`docs/operations/POSTHOG.md`) |
 | `ANALYTICS_SALT` | recommended with the key | 32+ random bytes, base64 | Key for the analytics id (HMAC of the account id). Defaults to `NOTES_KEY`; set its own so the two are independent. Changing it starts new analytics ids |
 | `MAIL_TRANSPORT` | no | (unset) | No mail provider exists yet. `dev-console` is **refused in production** |
 
@@ -159,7 +159,7 @@ Recommended response headers on the static site (the API sets its own):
 
 ```
 Strict-Transport-Security: max-age=31536000; includeSubDomains
-Content-Security-Policy: default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self'; connect-src 'self' https://eu.i.posthog.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self'
+Content-Security-Policy: default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self'; connect-src 'self' https://us.i.posthog.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self'
 X-Content-Type-Options: nosniff
 Referrer-Policy: same-origin
 Permissions-Policy: camera=(), microphone=(), geolocation=()

@@ -6,6 +6,10 @@ CURRENT_STAGE='initialization'
 EXPECTED_MIGRATIONS=16
 D=['docker','--host=unix:///var/run/docker.sock'];P=D+['compose','-p','qorbaa-pilot','-f',str(KIT/'compose.yaml')]
 for key in ['DOCKER_HOST','DOCKER_CONTEXT','DOCKER_TLS','DOCKER_TLS_VERIFY','DOCKER_CERT_PATH','COMPOSE_PROJECT_NAME','COMPOSE_FILE','COMPOSE_PROFILES']:os.environ.pop(key,None)
+# PostHog (D-098): settings live only in the server's private store, never in Git, compose files, image history or logs.
+POSTHOG_HOST='https://us.i.posthog.com'
+POSTHOG_STORE=ROOT/'.deploy/pilot-secrets/posthog.env'
+POSTHOG_KEYS=('POSTHOG_KEY','POSTHOG_HOST','ANALYTICS_SALT')
 def run(args,**kw):return subprocess.run([str(x) for x in args],check=True,**kw)
 def out(args):return run(args,stdout=subprocess.PIPE).stdout.decode().strip()
 def write(path,text,mode=0o600):path=pathlib.Path(path);path.write_text(text);path.chmod(mode)
@@ -52,7 +56,7 @@ def route_text():
   X-Content-Type-Options nosniff
   X-Frame-Options DENY
   Permissions-Policy "camera=(), microphone=(), geolocation=()"
-  Content-Security-Policy "default-src 'self'; script-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+  Content-Security-Policy "default-src 'self'; script-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self'; connect-src 'self' '''+POSTHOG_HOST+'''; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
  }
  # Trust Cloudflare's client header ONLY on actual Cloudflare connections.
  request_header X-Qorbaa-Client-IP {http.request.remote.host}
@@ -85,6 +89,7 @@ def health(host='qorbaa.com',path='/readyz',remote=False):
 def smoke():
     for remote in [False,True]:
         status,h,body=health(path='/',remote=remote);assert status==200 and 'www-authenticate' not in h and b'<div id="root"' in body,'Anonymous homepage failed'
+        assert "connect-src 'self' "+POSTHOG_HOST in h.get('content-security-policy',''),'CSP does not allow the PostHog host'
         status,_,body=health(remote=remote);assert status==200 and json.loads(body)=={'status':'ready','migrations':EXPECTED_MIGRATIONS},'Readiness migration count does not match requested release'
         for path in ['/api/auth/me','/api/tree/focus/me','/api/imports']:
             assert health(path=path,remote=remote)[0]==401,'Anonymous private API access: '+path
@@ -95,6 +100,55 @@ def git(args):
     owner=pwd.getpwuid(SOURCE.stat().st_uid).pw_name
     ssh='ssh -i /opt/qurba/.deploy/qorbaa_ed25519 -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=/opt/qurba/.deploy/known_hosts -o ConnectTimeout=15'
     return out(['runuser','-u',owner,'--','env','GIT_SSH_COMMAND='+ssh,'git','-C',SOURCE]+args)
+def posthog_settings(path=None,require_root=True):
+    """The private PostHog store (KEY=value lines; only POSTHOG_KEY, POSTHOG_HOST, ANALYTICS_SALT). Absent: analytics
+    stay off. Every check names the setting, never its value."""
+    path=pathlib.Path(path or POSTHOG_STORE)
+    if not path.exists():return {}
+    st=path.stat()
+    if require_root and st.st_uid!=0:raise PermissionError('PostHog store must be owned by root')
+    if st.st_mode & 0o077:raise PermissionError('PostHog store must be private (chmod 600)')
+    values={}
+    for n,line in enumerate(path.read_text().splitlines(),1):
+        line=line.strip()
+        if not line or line.startswith('#'):continue
+        k,sep,v=line.partition('=');k=k.strip();v=v.strip()
+        if len(v)>=2 and v[0]==v[-1] and v[0] in '"\'':v=v[1:-1]
+        if not sep or k not in POSTHOG_KEYS:raise ValueError('PostHog store line '+str(n)+': only '+', '.join(POSTHOG_KEYS)+' are allowed')
+        if k in values:raise ValueError('PostHog store: '+k+' is set twice')
+        values[k]=v
+    missing=[k for k in POSTHOG_KEYS if not values.get(k)]
+    if missing:raise ValueError('PostHog store is missing '+', '.join(missing))
+    if not re.fullmatch(r'phc_[A-Za-z0-9]{20,80}',values['POSTHOG_KEY']):raise ValueError('POSTHOG_KEY must be a PostHog project key (phc_...)')
+    if values['POSTHOG_HOST']!=POSTHOG_HOST:raise ValueError('POSTHOG_HOST must be '+POSTHOG_HOST+' (the address allowed by the CSP)')
+    try:salt=base64.b64decode(values['ANALYTICS_SALT'],validate=True)
+    except ValueError:salt=b''
+    if len(salt)<32:raise ValueError('ANALYTICS_SALT must be at least 32 random bytes, base64')
+    return values
+def write_posthog_files(values,secret_dir,run_dir):
+    """From the checked store: the API's env file (private store) and the web build's BuildKit secret (this run only).
+    Returns (api env file or None, web secret file or None, a cache tag that never contains the key)."""
+    if not values:return None,None,'off'
+    api=pathlib.Path(secret_dir)/'analytics.env'
+    write(api,''.join(k+'='+values[k]+'\n' for k in POSTHOG_KEYS))
+    web=pathlib.Path(run_dir)/'posthog-web.env'
+    write(web,'VITE_POSTHOG_KEY='+values['POSTHOG_KEY']+'\nVITE_POSTHOG_HOST='+values['POSTHOG_HOST']+'\n')
+    return api,web,'on-'+hashlib.sha256((values['POSTHOG_KEY']+'|'+values['POSTHOG_HOST']).encode()).hexdigest()[:16]
+def api_env_files(api,secret_dir,analytics_env=None):
+    """Moves optional integrations (Google, Web Push, mail) out of the compose file into the private integrations file,
+    keeps them as they are, and adds the analytics file; PostHog values never stay inline in compose."""
+    env=api.setdefault('environment',{})
+    optional={k:v for k,v in env.items() if k.startswith(('GOOGLE_','VAPID_')) or k=='MAIL_TRANSPORT'}
+    for k in list(optional)+[k for k in POSTHOG_KEYS if k in env]:env.pop(k,None)
+    files=[]
+    if optional:
+        envfile=pathlib.Path(secret_dir)/'integrations.env'
+        write(envfile,''.join(k+'='+json.dumps(v)+'\n' for k,v in optional.items()))
+        files.append(str(envfile))
+    if analytics_env:files.append(str(analytics_env))
+    if files:api['env_file']=files
+    else:api.pop('env_file',None)
+    return api
 def secret_files(existing_env):
     secret=ROOT/'.deploy/pilot-secrets';secret.mkdir(mode=0o700,exist_ok=True)
     notes=secret/'notes_key'
@@ -106,17 +160,12 @@ def secret_files(existing_env):
     else:assert backup.read_text().strip()==notes.read_text().strip(),'NOTES_KEY backup conflicts; refusing key rotation'
     return secret
 
-def compose(api_image,web_image,subnet):
+def compose(api_image,web_image,subnet,analytics_env=None):
     # Keep all other services, existing project/network/volume names and port mapping.
     data=json.loads(out(P+['config','--format','json']))
     for s,image in [('api',api_image),('web',web_image)]:data['services'][s]['image']=image;data['services'][s].pop('build',None)
     api=data['services']['api'];api.setdefault('environment',{}).update({'NODE_ENV':'production','APP_ORIGIN':ORIGIN,'HOST':'0.0.0.0','PORT':'3000','TRUST_PROXY':subnet,'MAINTENANCE_WORKER':'on','PUSH_WORKER':'off'})
-    optional={k:v for k,v in api['environment'].items() if k.startswith(('GOOGLE_','VAPID_')) or k=='MAIL_TRANSPORT'}
-    for k in optional:api['environment'].pop(k,None)
-    if optional:
-        envfile=ROOT/'.deploy/pilot-secrets/integrations.env'
-        write(envfile,''.join(k+'='+json.dumps(v)+'\n' for k,v in optional.items()))
-        api['env_file']=[str(envfile)]
+    api_env_files(api,ROOT/'.deploy/pilot-secrets',analytics_env)
     api['environment'].pop('NOTES_KEY',None)
     api['environment'].pop('DATABASE_URL',None)
     api['secrets']=[{'source':'db_password'},{'source':'notes_key'}]
@@ -168,6 +217,8 @@ def upgrade(check_only=False):
     assert live_count<=EXPECTED_MIGRATIONS,'Requested release cannot downgrade the database migration set'
     existing_env=dict(x.split('=',1) for x in inspect([ids['api']])[0]['Config']['Env'] if '=' in x)
     secret=secret_files(existing_env)
+    analytics_env,web_secret,web_analytics=write_posthog_files(posthog_settings(),secret,RUN)
+    print('PostHog analytics: '+('on' if web_secret else 'off (no private store)'),flush=True)
     imageids={c['Config']['Labels']['com.docker.compose.service']:c['Image'] for c in inspect(list(ids.values()))}
     oldcompose=RUN/'old-compose.json';write(oldcompose,out(P+['config','--format','json']))
     oldcaddy=RUN/'old.Caddyfile';write(oldcaddy,HOST.read_text())
@@ -181,8 +232,12 @@ def upgrade(check_only=False):
     with backup.open('wb') as stream:run(P+['exec','-T','db','pg_dump','-U','qorbaa_pilot','-d','qorbaa_pilot','-Fc'],stdout=stream)
     with backup.open('rb') as stream:run(P+['exec','-T','db','pg_restore','--list'],stdin=stream,stdout=subprocess.DEVNULL)
     tag=target[:12];images={x:'qorbaa-mvp-'+x+':'+tag for x in ['check','api','web','browser']}
-    for stage in ['check','api','web','browser']:
-        log_run('build-'+stage,D+['build','--platform','linux/arm64','--build-arg','REVISION='+target,'-f',MVP/'Dockerfile','--target',stage,'-t',images[stage],SOURCE])
+    analytics=['--build-arg','WEB_ANALYTICS='+web_analytics]+(['--secret','id=posthog_web,src='+str(web_secret)] if web_secret else [])
+    try:
+        for stage in ['check','api','web','browser']:
+            log_run('build-'+stage,D+['build','--platform','linux/arm64','--build-arg','REVISION='+target]+analytics+['-f',MVP/'Dockerfile','--target',stage,'-t',images[stage],SOURCE],env={**os.environ,'DOCKER_BUILDKIT':'1'})
+    finally:
+        if web_secret:web_secret.unlink(missing_ok=True)
     testnet='qorbaa-mvp-check-'+secrets.token_hex(4);containers=[]
     teststate=RUN/'browser-state';teststate.mkdir();teststate.chmod(0o755)
     testpass=RUN/'test-password';write(testpass,'disposable-mvp-test\n',0o644)
@@ -231,7 +286,7 @@ def upgrade(check_only=False):
     print('PASS: verified backup restore, migrations 16, full tests, browser/GEDCOM, 100k founding import, and old-image rollback readiness.',flush=True)
     if check_only:return
     subnet=json.loads(out(D+['network','inspect','qorbaa-pilot_backend']))[0]['IPAM']['Config'][0]['Subnet']
-    newcompose=compose(images['api'],images['web'],subnet)
+    newcompose=compose(images['api'],images['web'],subnet,analytics_env)
     newfile=RUN/'compose.new.json';write(newfile,newcompose)
     run(D+['compose','-p','qorbaa-pilot','-f',newfile,'config','-q'])
     state['phase']='switching';write(STATE/'current.json',json.dumps(state))
