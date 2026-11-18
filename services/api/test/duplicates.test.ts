@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { KinshipService } from '../src/kinship/kinship.service';
-import { mergeDuplicates } from '../src/imports/duplicates';
+import { mergeDuplicates, mergeOne } from '../src/imports/duplicates';
+import { addRelation, createPerson } from '../src/persons/persons';
 import { resetDb, startApp, testUrl, verified, type Ctx } from './helpers';
 
 // D-133: one wife added once for each son became several people. The app now asks before adding a namesake where the
@@ -63,6 +64,47 @@ describe.skipIf(!testUrl)('copies of one person', () => {
     await add(c, father!, 'son', 'فهد', { sameNameOk: true });
     const plan = await mergeDuplicates(ctx.pool, { apply: false });
     const g = plan.groups.find(x => x.keep.personId === P().fahd);
-    expect(g?.keep.registered).toBe(true);
+    expect(g?.keep.source).toBe('مسجّل');
+  });
+
+  it('the owner\'s case: a copied couple (a copy of the husband married to a copy of the wife, with a son) joins the real couple', async () => {
+    const c = await verified(ctx, 'fahd');
+    const wife = (await add(c, P().fahd!, 'wife', 'لولوة')).body.personId as string;
+    await add(c, P().fahd!, 'son', 'سعد', { sameNameOk: true });
+    // As the app allowed before: «علي» added with a new father «فهد» (no father of his own) and a new mother «لولوه».
+    const acc = (await ctx.pool.query('select account_id from person where id = $1', [P().fahd])).rows[0].account_id as string;
+    const db = await ctx.pool.connect();
+    let ali = '', copyF = '', copyW = '';
+    try {
+      const f = await createPerson(db, { name: { given: 'فهد' }, gender: 'm', life: 'alive', createdBy: acc });
+      const w = await createPerson(db, { name: { given: 'لولوه' }, gender: 'f', life: 'alive', createdBy: acc });
+      const a = await createPerson(db, { name: { given: 'علي' }, gender: 'm', life: 'alive', createdBy: acc });
+      await addRelation(db, 'SPOUSE_OF', f.recordId, w.recordId, 'confirmed', acc, null);
+      await addRelation(db, 'PARENT_OF', f.recordId, a.recordId, 'confirmed', acc, null);
+      await addRelation(db, 'PARENT_OF', w.recordId, a.recordId, 'confirmed', acc, null);
+      [ali, copyF, copyW] = [a.personId, f.personId, w.personId];
+    } finally { db.release(); }
+    const plan = await mergeDuplicates(ctx.pool, { apply: false });
+    expect(plan.merged).toBe(2);
+    expect(plan.groups.map(g => [g.keep.personId, g.copies.map(x => x.personId)]).sort()).toEqual([[P().fahd, [copyF]], [wife, [copyW]]].sort());
+    await mergeDuplicates(ctx.pool, { apply: true, expectMerged: 2 });
+    const kin = (await ctx.app.get(KinshipService).engineFor(P().fahd!))!;
+    expect(kin.parents(ali)).toEqual(expect.arrayContaining([P().fahd, wife]));
+    expect(kin.children(P().fahd!)).toContain(ali);
+  });
+
+  it('a namesake that could be two different people is not merged, but listed; «merge» joins the one chosen', async () => {
+    const c = await verified(ctx, 'fahd');
+    const acc = (await ctx.pool.query('select account_id from person where id = $1', [P().fahd])).rows[0].account_id as string;
+    // Two «سعد» of the family who are two people (one fahd's son, one his brother), and a third «سعد» added alone.
+    const son = (await add(c, P().fahd!, 'son', 'سعد', { sameNameOk: true })).body.personId as string;
+    const db = await ctx.pool.connect();
+    let lone = '';
+    try { lone = (await createPerson(db, { name: { given: 'سعد' }, gender: 'm', life: 'alive', createdBy: acc })).personId; await addRelation(db, 'PARENT_OF', (await db.query('select id from person_record where person_id = $1', [son])).rows[0].id, (await db.query('select id from person_record where person_id = $1', [lone])).rows[0].id, 'confirmed', acc, null); } finally { db.release(); }
+    // «سعد» the grandson is linked under «سعد» the son: a father and son of one name are never merged.
+    const plan = await mergeDuplicates(ctx.pool, { apply: false });
+    expect(plan.groups.flatMap(g => g.copies.map(x => x.personId))).not.toContain(lone);
+    await expect(mergeOne(ctx.pool, lone.slice(0, 8), son.slice(0, 8))).rejects.toThrow('parent_and_child');
+    await expect(mergeOne(ctx.pool, P().fahd!.slice(0, 8), son.slice(0, 8))).rejects.toThrow('copy_is_member');
   });
 });

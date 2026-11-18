@@ -3,7 +3,7 @@ import { basename } from 'node:path';
 import { GedcomRefused } from '@qurba/gedcom';
 import { createPool } from '../db/db';
 import { importBatches, pruneBatch, type KeepReason } from './prune';
-import { mergeDuplicates } from './duplicates';
+import { mergeDuplicates, mergeOne, type DupReport, type Who } from './duplicates';
 import { foundingCheck, foundingImport, foundingInvite, foundingList, foundingRollback, type FoundingReport } from './founding';
 
 // Operator only, on the server, with the owner's approval (D-090, docs/operations/FOUNDING-IMPORT.md). Never from the app.
@@ -14,6 +14,7 @@ import { foundingCheck, foundingImport, foundingInvite, foundingList, foundingRo
 //   node dist/imports/founding-cli.js invite   <batch-id> <xref>             first personal invitation (prints the link)
 //   node dist/imports/founding-cli.js rollback <batch-id> [--confirm]        undo the batch while nobody has joined it
 //   node dist/imports/founding-cli.js duplicates [--apply=<N>]                D-133: merge copies of one person (plan, then N)
+//   node dist/imports/founding-cli.js merge <copy-short-id> <keep-short-id>   D-133: merge one copy chosen from that list
 //   node dist/imports/founding-cli.js batches                                every committed import (founding and from the app)
 //   node dist/imports/founding-cli.js prune <batch-id> [--keep-invited] [--out=kept.csv]          plan: what stays, nothing kept
 //   node dist/imports/founding-cli.js prune <batch-id> --apply=<N> [--keep-invited] [--out=kept.csv]  D-132: remove the N the plan named
@@ -32,6 +33,11 @@ const WHY: Record<string, string> = {
   no_father: 'the file has no father for this person, and the invitation is opened with the father\'s name; invite someone whose father is in the file',
   claimed_by_member: 'someone has joined this tree; it can no longer be rolled back as a whole (fix it inside the app)',
   dependent_edits: 'members have edited this tree since the import',
+  same_person: 'the two ids are the same person',
+  copy_is_member: 'the copy is a registered member; a member is never merged away (swap the two ids)',
+  gender_differs: 'one is a man and the other a woman',
+  parent_and_child: 'one is the parent of the other',
+  short_id_ambiguous: 'more than one person starts with this id; give more characters',
   count_changed: 'the tree changed since the plan (the number to remove is different); nothing was removed: run the plan again and read it',
 };
 const REASON: Record<KeepReason, string> = {
@@ -68,7 +74,7 @@ function print(r: FoundingReport) {
 
 void (async () => {
   const [cmd, a1, a2] = pos;
-  const usage = () => { console.error('usage: founding-cli.js check|trial|commit <file.ged> [--encoding-ok] | list | invite <batch> <xref> | rollback <batch> [--confirm] | duplicates [--apply=<N>] | batches | prune <batch> [--apply=<N>] [--keep-invited] [--out=file.csv]  [--json]'); process.exit(2); };
+  const usage = () => { console.error('usage: founding-cli.js check|trial|commit <file.ged> [--encoding-ok] | list | invite <batch> <xref> | rollback <batch> [--confirm] | duplicates [--apply=<N>] | merge <copy> <keep> | batches | prune <batch> [--apply=<N>] [--keep-invited] [--out=file.csv]  [--json]'); process.exit(2); };
   if (!cmd) usage();
   try {
     if (cmd === 'check' || cmd === 'trial' || cmd === 'commit') {
@@ -93,14 +99,22 @@ void (async () => {
         console.log(json ? JSON.stringify(r, null, 2) : `invitation for ${r.name} (person ${r.personId}). Send it only to this person; it opens once, with the father's name.\n${r.link}\n\n${r.text}`);
         return;
       }
-      if (cmd === 'duplicates') {
-        const exp = args.find(a => a.startsWith('--apply='))?.slice('--apply='.length);
-        const r = await mergeDuplicates(pool, { apply: exp !== undefined, expectMerged: exp === undefined ? undefined : Number(exp) });
+      if (cmd === 'duplicates' || cmd === 'merge') {
+        let r: DupReport;
+        if (cmd === 'merge') { if (!a1 || !a2) usage(); r = await mergeOne(pool, a1!, a2!); }
+        else {
+          const exp = args.find(a => a.startsWith('--apply='))?.slice('--apply='.length);
+          r = await mergeDuplicates(pool, { apply: exp !== undefined, expectMerged: exp === undefined ? undefined : Number(exp) });
+        }
         if (json) { console.log(JSON.stringify(r, null, 2)); return; }
-        console.log(`${r.mode === 'apply' ? 'APPLIED' : 'PLAN ONLY (nothing changed)'}  copies merged: ${r.merged} in ${r.groups.length} groups  (${r.ms} ms)`);
-        for (const g of r.groups) console.log(`  ${g.keep.name}${g.keep.registered ? ' (مسجّل)' : ''}  ← ${g.copies.length} ${g.copies.length === 1 ? 'نسخة' : 'نسخ'}  (${g.why})`);
-        if (r.possible.length) { console.log('same name in the same family, not merged (check in the app, «هو نفسه»):'); for (const p of r.possible) console.log(`  ${p.name} ×${p.count}`); }
-        if (r.mode === 'plan') console.log(`to do it:  node dist/imports/founding-cli.js duplicates --apply=${r.merged}`);
+        const W = (w: Who) => `${w.short}  ${w.name}  [${w.source}]  أبوه: ${w.father ?? '—'}  ${w.spouses.length ? `زوج/زوجة: ${w.spouses.join('، ')}` : 'بلا زوج'}  أبناء: ${w.children}`;
+        console.log(`${r.mode === 'plan' ? 'PLAN ONLY (nothing changed)' : 'APPLIED'}  copies merged: ${r.merged} in ${r.groups.length} groups  (${r.ms} ms)`);
+        for (const g of r.groups) { console.log(`\n  يبقى:  ${W(g.keep)}   (${g.why})`); for (const x of g.copies) console.log(`  نسخة:  ${W(x)}`); }
+        if (r.possible.length) {
+          console.log('\nsame name, not merged automatically. If two lines are one person:  merge <short id of the copy> <short id of the one to keep>');
+          for (const l of r.possible) { console.log(''); for (const w of l) console.log(`  ${W(w)}`); }
+        }
+        if (r.mode === 'plan') console.log(`\nto do it:  duplicates --apply=${r.merged}`);
         return;
       }
       if (cmd === 'batches') { const l = await importBatches(pool); console.log(json ? JSON.stringify(l, null, 2) : l.map(b => `${b.id}  ${b.kind}  ${b.file ?? ''}  ${b.persons} people  ${b.members} joined  ${b.at}`).join('\n') || '(none)'); return; }

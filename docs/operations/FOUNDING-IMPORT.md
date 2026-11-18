@@ -91,8 +91,8 @@ The list of names is printed on the server and in the .csv file only. It is neve
 ## Merge copies of one person (D-133)
 
 ```bash
-$C duplicates                 # plan: each group (the person kept ← its copies, and why) and namesakes to check; nothing changes
+$C duplicates                 # plan: each group (who stays ← its copies, and why) and the namesakes left; nothing changes
 $C duplicates --apply=<N>     # merges exactly the N copies the plan named, or nothing
+$C merge <copy> <keep>        # one copy chosen from the list, by the short ids printed (8 characters)
 ```
-Certain copies only: same sex and name (ة/ه and shadda alike), no different family name, a shared husband/wife or parent, and at least one added in the app. A member is never merged away. The copy's records, links, family and app data go to the person kept, and repeated links become one.
-
+A copy is someone added in the app whose name and sex match exactly one person (or several who are one person). They must share a husband/wife, a father/mother or a child, or be a copied couple (each married to a copy of the other's spouse), repeated until nothing more is found. Fathers that differ, a parent and child, two members, and two of the imported file's own people are never merged. Each line shows the person's source, father, spouses and number of children, so the remaining namesakes can be judged and merged with `merge`.
