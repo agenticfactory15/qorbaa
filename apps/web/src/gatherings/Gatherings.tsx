@@ -148,6 +148,10 @@ export function NewGathering({ search }: { search: string }) {
               {opts.grandfathers.map(g => <option key={g.id} value={g.id}>{g.level === 1 ? `أبناء أبي ${g.name}` : `أحفاد جدي ${g.name}`}</option>)}
             </select>
           </label>
+          {/* #68-12: the short form first; narrowing by city, men or women and age is folded. */}
+          <details className="gt-more" open={t.city !== null || t.gender !== null || t.minors || t.ages.length < 3}>
+            <summary>تضييق الدعوة: المدينة والفئة والعمر</summary>
+            <div className="flow">
           {opts.cities.length > 0 && <label className="field"><span>المدينة</span>
             <select className="select" value={t.city ?? ''} onChange={e => setT({ ...t, city: e.target.value || null })}>
               <option value="">كل المدن</option>
@@ -166,6 +170,8 @@ export function NewGathering({ search }: { search: string }) {
             {(Object.keys(AGE_LABEL) as AgeBand[]).map(a => <label key={a} className="chip-item"><input type="checkbox" checked={t.ages.includes(a)} onChange={e => setT({ ...t, ages: e.target.checked ? [...t.ages, a] : t.ages.filter(x => x !== a) })} /><span>{AGE_LABEL[a]}</span></label>)}
           </fieldset>
           {t.ages.length > 0 && t.ages.length < 3 && <p className="hint">تحديد فئة عمرية يصل إلى من أظهر سنة ميلاده لك فقط.</p>}
+            </div>
+          </details>
           <p className="gt-reach" aria-live="polite">{reach === null ? 'نحسب من يصله…' : reach === 0 ? 'لا يصل إلى أحد من أقاربك المنضمين.' : `يصل إلى ${people(reach)} من أقاربك المنضمين.`}</p>
         </fieldset>
 

@@ -611,7 +611,7 @@ button.nav-item { border: 0; font: inherit; font-size: 12px; font-weight: 600; c
 .chips-row.wrap { flex-wrap: wrap; list-style: none; margin: 0; padding: 0; }
 .person-chip { display: inline-flex; align-items: center; gap: 4px; min-height: var(--target-min); padding: 0 var(--space-3); border: 1px solid var(--primary-line); border-radius: var(--radius-pill); background: var(--surface); color: var(--primary); font-weight: 600; text-decoration: none; }
 .person-chip small { color: var(--muted); font-weight: 400; }
-.gt-poll summary { cursor: pointer; font-weight: 600; color: var(--primary); min-height: var(--target-min); display: flex; align-items: center; }
+.gt-poll summary, .gt-more > summary { cursor: pointer; font-weight: 600; color: var(--primary); min-height: var(--target-min); display: flex; align-items: center; }
 /* #68-17: privacy, one line per setting with its current choice. */
 .priv-row { padding: var(--space-3) var(--space-4); }
 .priv-row summary { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); cursor: pointer; min-height: var(--target-min); font-weight: 600; }
