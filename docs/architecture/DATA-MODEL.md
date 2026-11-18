@@ -300,3 +300,11 @@ Indices (game, ability, overall), champions, branches and age bands are computed
 | `ops_check` | Each backup, off-site copy and restore test result (counts and sizes only) | Written by the server jobs through `ops-cli.js record`; late after 26 h (backups) or 35 days (restore test) (D-137) |
 
 The Excel import (D-144) adds no table: a checked table is converted to the GEDCOM model and stored in `import_batch` like a .ged file (its `file_name` keeps the .xlsx or .csv name).
+
+## 13. Owner's notes of 2026-11-18 evening (migrations 039–040, D-146 to D-149)
+
+| Change | Holds | Rule |
+|---|---|---|
+| `privacy_setting.*_audience` nullable, no default | null = the default for the person's sex: verified for men, mahrams and women for women | D-147; existing women's rows that only held the old default were reset to null |
+| `privacy_setting.kunya_public` | A woman shows her kunya in the tree to those who do not see her name | D-147; only in the tree views, never in search |
+| `identity_link.fill_facts` | Complete the tree person from the imported one when the link is applied | D-149; only what the tree lacks, never a member's facts |

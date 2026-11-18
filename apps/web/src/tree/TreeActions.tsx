@@ -238,7 +238,7 @@ export function FactsSheet({ node, onClose, onSaved }: { node: { id: string; nam
   async function submit(e: FormEvent) {
     e.preventDefault(); setError(null);
     try {
-      await setFacts(node.id, { life, ...(f?.can === 'all' ? { birth: year(bCal, bYear), city: city.trim() } : {}), death: life === 'deceased' ? year(dCal, dYear) : null,
+      await setFacts(node.id, { life, ...(f?.can === 'all' ? { birth: year(bCal, bYear), ...(city.trim() !== (f?.city ?? '') ? { city: city.trim() } : {}) } : {}), death: life === 'deceased' ? year(dCal, dYear) : null,
         ...(f?.can === 'all' && names ? { names: { given: names.given, family: names.family ?? '', kunya: names.kunya ?? '', nickname: names.nickname ?? '' } } : {}) });
       setSaved(true); onSaved();
     } catch (err) { setError(relativesErrorText(codeOf(err))); }
