@@ -141,6 +141,44 @@ export class TreeService {
     };
   }
 
+  /**
+   * #83 (owner, 2026-11-18): «أقاربه» on a person's page: his brothers and sisters (half ones marked), his father's
+   * brothers and sisters (أعمام، عمات) and his mother's (أخوال، خالات), from Qorbaa's own links. Each person once.
+   * D-101: women the viewer may not see are left out and only counted, as elsewhere in the tree.
+   */
+  async relativesOf(accountId: string, target: string) {
+    const { me, kin } = await this.viewer(accountId);
+    const id = target === 'me' ? me : target;
+    if (!/^[0-9a-f-]{36}$/.test(id) || !kin.has(id) || !kin.connected(me, id)) throw new NotFoundException({ error: 'not_found' });
+    const father = (x: string) => kin.parents(x).find(p => kin.male(p)) ?? null;
+    const mother = (x: string) => kin.parents(x).find(p => !kin.male(p)) ?? null;
+    const sibsOf = (x: string) => { const f = father(x), m = mother(x); return [...new Set([...(f ? kin.children(f) : []), ...(m ? kin.children(m) : [])])].filter(c => c !== x); };
+    const f = father(id), m = mother(id);
+    const groups = {
+      brothers: sibsOf(id).filter(x => kin.male(x)), sisters: sibsOf(id).filter(x => !kin.male(x)),
+      paternalUncles: f ? sibsOf(f).filter(x => kin.male(x)) : [], paternalAunts: f ? sibsOf(f).filter(x => !kin.male(x)) : [],
+      maternalUncles: m ? sibsOf(m).filter(x => kin.male(x)) : [], maternalAunts: m ? sibsOf(m).filter(x => !kin.male(x)) : [],
+    };
+    const all = [...new Set(Object.values(groups).flat())];
+    const hidden = await hiddenFrom(this.pool, kin, me, [id, ...all]);
+    if (hidden.has(id)) throw new NotFoundException({ error: 'not_found' });
+    const rows = await this.rows(all.filter(x => !hidden.has(x)));
+    const half = (x: string, of: string) => { const sf = father(x) === father(of), sm = mother(x) === mother(of); return sf && sm ? null : sf ? 'لأب' : sm ? 'لأم' : null; };
+    const out = (ids: string[], of: string) => {
+      const vis = ids.filter(x => !hidden.has(x));
+      vis.sort((a, b) => (rows.get(a)!.birth_year ?? 9999) - (rows.get(b)!.birth_year ?? 9999) || rows.get(a)!.created_at.getTime() - rows.get(b)!.created_at.getTime());
+      return {
+        count: vis.length, hidden: ids.length - vis.length,
+        list: vis.map(x => { const r = rows.get(x)!; return { id: x, name: r.given, gender: r.gender, alive: r.life_status === 'alive' ? true : r.life_status === 'deceased' ? false : null, registered: r.registered, saved: r.saved, title: x === me ? 'أنت' : kin.title(me, x), half: half(x, of) }; }),
+      };
+    };
+    return {
+      brothers: out(groups.brothers, id), sisters: out(groups.sisters, id),
+      paternalUncles: f ? out(groups.paternalUncles, f) : out([], id), paternalAunts: f ? out(groups.paternalAunts, f) : out([], id),
+      maternalUncles: m && !hidden.has(m) ? out(groups.maternalUncles, m) : out([], id), maternalAunts: m && !hidden.has(m) ? out(groups.maternalAunts, m) : out([], id),
+    };
+  }
+
   /** Search by name, or «فلان بن فلان» to narrow by the father; closest relatives first; only the viewer's verified relatives. */
   /**
    * D-126 «الجدد»: relatives who joined Qurba or were added to the tree in the last two weeks, newest first. Verified

@@ -611,7 +611,7 @@ button.nav-item { border: 0; font: inherit; font-size: 12px; font-weight: 600; c
 .chips-row.wrap { flex-wrap: wrap; list-style: none; margin: 0; padding: 0; }
 .person-chip { display: inline-flex; align-items: center; gap: 4px; min-height: var(--target-min); padding: 0 var(--space-3); border: 1px solid var(--primary-line); border-radius: var(--radius-pill); background: var(--surface); color: var(--primary); font-weight: 600; text-decoration: none; }
 .person-chip small { color: var(--muted); font-weight: 400; }
-.gt-poll summary { cursor: pointer; font-weight: 600; color: var(--primary); min-height: var(--target-min); display: flex; align-items: center; }
+.gt-poll summary, .gt-more > summary { cursor: pointer; font-weight: 600; color: var(--primary); min-height: var(--target-min); display: flex; align-items: center; }
 /* #68-17: privacy, one line per setting with its current choice. */
 .priv-row { padding: var(--space-3) var(--space-4); }
 .priv-row summary { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); cursor: pointer; min-height: var(--target-min); font-weight: 600; }
@@ -790,3 +790,93 @@ button.nav-item { border: 0; font: inherit; font-size: 12px; font-weight: 600; c
 .push-card { display: grid; gap: var(--space-2); }
 .push-card .btn { justify-self: start; }
 .sheet.push-ask { inset: auto 0 0 0; max-height: 88vh; overflow-y: auto; border-radius: var(--radius-lg) var(--radius-lg) 0 0; padding-bottom: env(safe-area-inset-bottom, 0px); }
+
+/* #86: «تعديلاتي». */
+.edits { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); }
+.edit { border: 1px solid var(--line); border-radius: var(--radius-md); padding: var(--space-3); display: grid; gap: var(--space-1); background: var(--surface); }
+.edit-head { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-2); flex-wrap: wrap; }
+.edit .state { font-size: var(--fs-badge); padding: 2px var(--space-2); border-radius: var(--radius-pill); background: var(--sand); white-space: nowrap; }
+.edit .state.pending { background: var(--gold-soft); color: var(--gold-ink); }
+.edit .state.rejected { background: var(--sand); color: var(--danger); }
+.edit .state.applied { background: var(--primary-soft); color: var(--primary); }
+.edit details summary { min-height: var(--h-touch); display: inline-flex; align-items: center; color: var(--primary); cursor: pointer; }
+
+/* #88: the family moderator's numbers; each opens its list. */
+.mod-counts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); }
+.mod-count { display: grid; gap: 2px; text-align: start; padding: var(--space-2) var(--space-3); min-height: var(--h-control); border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--surface); color: var(--ink); font: inherit; cursor: pointer; }
+.mod-count b { font-size: var(--fs-title); }
+.mod-count small { color: var(--muted); font-size: var(--fs-help); }
+.mod-count.on { border-color: var(--primary); background: var(--primary-soft); }
+
+/* #83: open and close a branch in the drawing; «أقاربه» on a person's page. */
+.drawn .fold { cursor: pointer; }
+.drawn .fold rect { fill: var(--surface); stroke: var(--primary-line); stroke-width: 1.5; }
+.drawn .fold text { fill: var(--primary); font-size: var(--fs-help); font-weight: 700; text-anchor: middle; }
+.drawn .fold.closed rect { fill: var(--primary-soft); stroke: var(--primary); }
+.drawn .fold:focus-visible rect { stroke: var(--primary); stroke-width: 3; }
+.kids li { display: flex; align-items: center; gap: var(--space-1); }
+.kids li > button:first-child { flex: 1; min-width: 0; }
+.kids .fold { flex: none; }
+.fold-all { position: relative; }
+.fold-all > div { position: absolute; inset-inline-end: 0; top: 100%; z-index: 5; display: grid; gap: var(--space-1); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-md); padding: var(--space-1); box-shadow: var(--shadow-sheet); }
+.fold-all summary { list-style: none; }
+.fold-all summary::-webkit-details-marker { display: none; }
+.linkish { background: none; border: 0; padding: 0; color: var(--primary); font: inherit; text-decoration: underline; cursor: pointer; min-height: var(--h-touch); }
+.kin { display: grid; gap: var(--space-2); }
+.kin-sum { margin: 0; color: var(--muted); font-size: var(--fs-help); }
+.kin-g { border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--surface); }
+.kin-g > summary { min-height: var(--h-touch); display: flex; align-items: center; gap: var(--space-1); padding-inline: var(--space-3); cursor: pointer; font-weight: 600; }
+.kin-g[open] > summary { border-bottom: 1px solid var(--line); }
+.kin-g > ul, .kin-g > p { margin: var(--space-2) var(--space-3); }
+.desc-note { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+
+/* #85: branch bars (same order as the list), first names, a person's descendants. */
+.fs-bar { display: block; height: 8px; background: var(--sand); border-radius: var(--radius-pill); overflow: hidden; margin-block: var(--space-1); }
+.fs-bar > i { display: block; height: 100%; background: var(--primary-line); border-radius: var(--radius-pill); }
+.fs-names > summary { cursor: pointer; min-height: var(--h-touch); display: flex; align-items: center; }
+.fs-h3 { font-size: var(--fs-ui); margin: 0; color: var(--muted); }
+.fs-names-list { margin: 0; padding-inline-start: 1.4em; columns: 2; column-gap: var(--space-4); }
+.fs-names-list small { color: var(--muted); }
+.fs-desc > summary { cursor: pointer; color: var(--primary); min-height: var(--h-touch); display: inline-flex; align-items: center; font-size: var(--fs-help); }
+.fs-gen-mini { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.fs-gen-mini li { display: flex; justify-content: space-between; border-bottom: 1px dashed var(--line); padding-block: 2px; }
+@media (max-width: 300px) { .fs-names-list { columns: 1; } }
+
+/* #84: a person's biography and its outside links. */
+.bio-text { white-space: pre-line; overflow-wrap: anywhere; margin: 0; }
+.bio-links { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-1); }
+.bio-link { display: grid; grid-template-columns: auto 1fr; gap: 0 var(--space-2); align-items: baseline; min-height: var(--h-touch); padding: var(--space-1) var(--space-2); border: 1px solid var(--line); border-radius: var(--radius-md); text-decoration: none; color: var(--ink); }
+.bio-link .k { font-size: var(--fs-badge); color: var(--primary); background: var(--primary-soft); border-radius: var(--radius-pill); padding: 0 var(--space-2); }
+.bio-link small { grid-column: 2; color: var(--muted); }
+.bio-link b { overflow-wrap: anywhere; }
+.bio-edit textarea { width: 100%; }
+.link-row { border: 1px solid var(--line); border-radius: var(--radius-md); padding: var(--space-2); display: grid; gap: var(--space-2); }
+.adv > summary { cursor: pointer; color: var(--primary); min-height: var(--h-touch); display: flex; align-items: center; }
+.hist { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-1); }
+.hist li { display: grid; }
+
+/* #87: «المزيد» on the family page (group links, booklet); the booklet itself. */
+.more-fam > summary { cursor: pointer; min-height: var(--h-touch); display: flex; align-items: center; }
+.chat-row { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; }
+.booklet-preview { border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--paper); padding: var(--space-4); margin-top: var(--space-3); }
+.booklet { display: block; color: var(--ink); }
+.bk-cover { text-align: center; padding-block: var(--space-6); border-bottom: 2px solid var(--gold); margin-bottom: var(--space-4); }
+.bk-cover h1 { font-size: var(--fs-title); margin: 0 0 var(--space-2); }
+.bk-sec { margin-block: var(--space-4); }
+.bk-sec h2 { font-size: var(--fs-sub); border-bottom: 1px solid var(--line); padding-bottom: var(--space-1); }
+.bk-text { white-space: pre-line; overflow-wrap: anywhere; }
+.bk-small { color: var(--muted); font-size: var(--fs-help); }
+.bk-events { padding-inline-start: 1.2em; }
+.bk-bio h3 { margin-bottom: 0; }
+@media print {
+  .booklet .bk-sec { break-before: page; }
+  .booklet .bk-cover { break-after: page; padding-top: 30vh; border: 0; }
+  .booklet .bk-bio { break-inside: avoid; }
+}
+.bk-state.late b, .bk-state.failing b, .bk-state.never b { color: var(--danger); }
+.bk-state.ok b { color: var(--primary); }
+
+/* #82: the Excel table way, folded; the table's problems, row by row */
+.imp-table > summary, .imp-problems > summary { cursor: pointer; min-height: var(--target-min); display: flex; align-items: center; }
+.imp-problem-list { margin: 0; padding-inline-start: 1.2em; display: grid; gap: var(--space-2); max-height: 50vh; overflow-y: auto; overflow-wrap: anywhere; }
+.imp-problem-list b { display: block; font-size: .9em; color: var(--muted); }

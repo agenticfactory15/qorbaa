@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Updated | 2026-11-17 (late night): inviting members to turn on push (D-131, branch `work/push-adoption`, not deployed: the owner asked to wait); Web Push quiet hours removed (D-130, branch `work/push-no-quiet-hours`); games round 2 (#71), layout pass (#72), removing a person and automatic import matches (§2e). Before that: tabs, Ihsan, conversations and app density (§2d). Before that: owner's notes and #68 (§2c), deployed. Before that: next release (D-118 to D-121) merged (PRs #54–#66) and **deployed**: commit `c51ee3c`, migrations 28 (deploy request `b0d16683fe84db159de0939c`, run 44002112164 failed first: see §2a) |
+| Updated | 2026-11-18 (evening): release of tickets #68, #76, #80–#88 (D-135 to D-145, migrations 035–038, branch `work/release-1118`), merged with the push work (D-130, D-131) and deployed; see §2i. Before that: copies of one person and pruning (D-132 to D-134) |
 | Owner | The product owner (Arabic speaker). **Reply to him in Arabic** unless he writes in English. He is not a programmer: explain choices in plain words, ask one question at a time, never ask for passwords. |
 | Division of work | D-090: the owner does the server, infrastructure and secrets; Claude does the application, tests and `docs/operations/DEPLOYMENT-REQUIREMENTS.md`. No server changes without coordination; no merge or public release before the owner's final approval. |
 | Rules | `AGENTS.md` (binding), `CLAUDE.md`. Decisions: `docs/product/DECISIONS.md` (highest authority). Scope: `docs/product/MVP-V3-SCOPE.md` + `SPEC.md` §11. |
@@ -54,6 +54,15 @@ All MVP v3 features in `MVP-V3-SCOPE.md` now have a working first version (§1).
    - Tribe-wide feed scope and the tribe tree page (FR-021) beyond the sub-family list.
    - Distant kinship titles stay «قريبك من الدرجة n» (FR-017 deferred).
 4. Before real data: legal review of the unregistered-persons policy (D-050), backup and restore drill (`docs/operations/`), penetration test.
+
+## 2i. Release of 2026-11-18 (D-135 to D-145), branch `work/release-1118`
+
+- Games: full score only with all three abilities; families ranked on their best three plus participation (#76, D-135). A fixed total time per game with a countdown; rounds stored with `rules = 2` (#80, D-136, migration 035).
+- Imports: undoing a whole import is refused once anything was done after it (#81, D-137); backup status for the admin (migration 038, `ops/oracle/runtime/backup/`: **not yet installed on the server**, the owner installs it per `BACKUP-AND-RESTORE.md` §3). Excel import with template and row-by-row problems (#82, D-144, `services/api/src/imports/table.ts`).
+- Tree: descendants as a tree, folding branches, «أقاربه» (#83, D-138); biography with source links (#84, D-139, migration 036); family numbers (#85, D-140); «تعديلاتي» `/tree/edits` (#86, D-141); WhatsApp links and the family booklet (#87, D-142, migration 037); moderator counts (#88, D-143).
+- UX gate #68: item-by-item record `docs/ux/UX-GATE-68.md` (D-145); gathering narrowing folded.
+- Tests: API 256, web 166, journeys 51/51, design check; phone widths 360/390 at 100% and 200% text on the new screens, no horizontal overflow (headless browser, synthetic data).
+- Still waiting on the owner: results of `F duplicates` / `merge` on the server, then re-importing the corrected file from «استيراد ملف»; real-phone checks; mail provider for email recovery.
 
 ## 2h. Copies of one person (D-133), 2026-11-18
 

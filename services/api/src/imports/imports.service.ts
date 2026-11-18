@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto';
 import type { Pool, PoolClient } from 'pg';
 import { normalizeName, sameName } from '@qurba/arabic';
 import { GedcomRefused, ISSUE_TEXT, readGedcom, type Analysis } from '@qurba/gedcom';
+import { isTable, readRows, TableRefused, tableToGedcom } from './table';
 import { PG, tx } from '../db/db';
 import { ChangesService } from '../changes/changes.service';
 import { refreshComponents } from '../kinship/graph';
@@ -201,9 +202,13 @@ export class ImportsService {
     await this.limits.consume(IMPORTS_PER_DAY, accountId);
     await this.purgeExpired();
     let a: Staging;
-    try { a = readGedcom(bytes); } catch (e) {
+    try {
+      // #82 (D-144): a table from Excel is checked, then read as the same GEDCOM model; everything after is the same.
+      a = readGedcom(isTable(bytes, fileName) ? new TextEncoder().encode(tableToGedcom(readRows(bytes)).text) : bytes);
+    } catch (e) {
       await this.limits.refund(IMPORTS_PER_DAY, accountId); // a refused file does not use up the day's imports
       if (e instanceof GedcomRefused) throw new BadRequestException({ error: `gedcom_${e.code}`, message: e.message });
+      if (e instanceof TableRefused) throw new BadRequestException({ error: e.code, message: e.message, problems: e.problems });
       throw e;
     }
     const sha = createHash('sha256').update(bytes).digest('hex');
@@ -510,14 +515,14 @@ export class ImportsService {
     return this.view(accountId, id);
   }
 
-  /** Undo the whole batch (§3.7). Dependent edits are counted first and removed only after the uploader confirms. */
+  /** Undo the whole batch (§3.7). #81: refused when anything was done to its people afterwards, even if confirmed. */
   async rollback(accountId: string, id: string, confirm: unknown): Promise<PreviewView> {
     await tx(this.pool, async c => {
       const b = await this.batch(accountId, id, c, true);
       if (b.state !== 'committed') throw new ConflictException({ error: 'not_committed' });
       try { await undoBatch(c, { id, changeSet: b.change_set_id! }, accountId, confirm === true); } catch (e) {
-        const x = e as { code409?: string; count?: number };
-        if (x.code409) throw new ConflictException({ error: x.code409, ...(x.count !== undefined ? { count: x.count } : {}) });
+        const x = e as { code409?: string; count?: number; detail?: unknown };
+        if (x.code409) throw new ConflictException({ error: x.code409, ...(x.count !== undefined ? { count: x.count } : {}), ...(x.detail ? { detail: x.detail } : {}) });
         throw e;
       }
     });

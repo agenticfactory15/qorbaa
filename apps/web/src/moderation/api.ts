@@ -12,7 +12,9 @@ export type ObjectType = 'post' | 'comment' | 'memory' | 'about' | 'account';
 export interface ReportRow { id: string; objectType: ObjectType; objectId: string; reason: string; state: string; excerpt: string; objectState: string; createdAt: string }
 export const report = (objectType: ObjectType, objectId: string, reason: string) => call<{ ok: true }>('reports', 'POST', { objectType, objectId, reason });
 export const myRoles = () => call<{ moderator: boolean; superAdmin: boolean }>('me/roles');
-export const modQueue = () => call<{ reports: ReportRow[]; objections: { id: string; excerpt: string; reasons: string[] }[] }>('moderation');
+export interface ModCounts { open: number; objections: number; handled: number; escalated: number }
+export type ModView = 'open' | 'handled' | 'escalated';
+export const modQueue = (view: ModView = 'open') => call<{ view?: ModView; counts?: ModCounts; reports: ReportRow[]; objections: { id: string; excerpt: string; reasons: string[] }[] }>(view === 'open' ? 'moderation' : `moderation?view=${view}`);
 export const modAct = (id: string, action: 'hide' | 'dismiss' | 'escalate') => call<{ state: string }>(`moderation/reports/${id}`, 'POST', { action });
 export const modMemory = (id: string, decision: 'restore' | 'hide') => call<{ state: string }>(`moderation/memories/${id}`, 'POST', { decision });
 export const sendFeedback = (kind: 'problem' | 'idea' | 'data_request', text: string) => call<{ id: string }>('feedback', 'POST', { kind, text });
@@ -28,6 +30,9 @@ export const aClaims = () => call<{ id: string; claimed: string; target: string;
 export const aDecideClaim = (id: string, decision: 'verify' | 'reject') => call<{ state: string }>(`admin/claims/${id}`, 'POST', { decision });
 /** D-131: how many members push can reach, in counts only. */
 export const aPush = () => call<{ members: number; withPush: number; installed: number; sent7: number; noDevice7: number }>('admin/push');
+/** #81: backups and restore tests as the server's jobs recorded them. */
+export interface CheckState { lastOk: string | null; lastFail: string | null; bytes: number | null; tables: number | null; state: 'ok' | 'late' | 'failing' | 'never' }
+export const aBackups = () => call<{ backup: CheckState; offsite: CheckState; restore_test: CheckState; warning: boolean }>('admin/backups');
 export const aFeedback = () => call<{ id: string; kind: string; text: string; state: string; answer: string | null; from: string | null; createdAt: string }[]>('admin/feedback');
 export const aAnswer = (id: string, answer: string) => call<{ state: string }>(`admin/feedback/${id}`, 'POST', { answer });
 export const aFunds = () => call<{ id: string; legalName: string; licenceNo: string | null; status: string; family: string }[]>('admin/funds');

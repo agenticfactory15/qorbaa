@@ -1,5 +1,6 @@
-import { Body, Controller, Delete, Get, HttpCode, Inject, Param, PayloadTooLargeException, Post, Query, Req } from '@nestjs/common';
-import type { Request } from 'express';
+import { Body, Controller, Delete, Get, HttpCode, Inject, Param, PayloadTooLargeException, Post, Query, Req, Res } from '@nestjs/common';
+import type { Request, Response } from 'express';
+import { templateXlsx } from './table';
 import { MAX_BYTES } from '@qurba/gedcom';
 import { SessionsService } from '../identity/sessions.service';
 import { ImportsService } from './imports.service';
@@ -20,6 +21,13 @@ export class ImportsController {
   constructor(@Inject(SessionsService) private readonly sessions: SessionsService, @Inject(ImportsService) private readonly imports: ImportsService) {}
   private async acc(req: Request) { return (await this.sessions.require(req)).accountId; }
 
+  /** #82: the Excel template, with synthetic examples and how to fill it. */
+  @Get('template.xlsx') async template(@Req() req: Request, @Res() res: Response) {
+    await this.acc(req);
+    res.setHeader('content-type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    res.setHeader('content-disposition', `attachment; filename="qurba-family.xlsx"; filename*=UTF-8''${encodeURIComponent('قالب-شجرة-قربى.xlsx')}`);
+    res.end(Buffer.from(templateXlsx()));
+  }
   @Get() async list(@Req() req: Request) { return this.imports.list(await this.acc(req)); }
   @Post() @HttpCode(200) async upload(@Req() req: Request) {
     const acc = await this.acc(req);

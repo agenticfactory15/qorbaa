@@ -323,6 +323,55 @@ export class PagesService {
    *   recorded (the grandfather excepted); members whose life status or birth year is unknown.
    * Counts only, no names but the grandfather's sons (lineage, visible to every verified relative).
    */
+  /**
+   * #85: the most frequent first names among some people, spellings counted together (ة/ه, hamzas, shadda…), each name
+   * shown in its most used spelling. A woman's name is listed only when at least three women carry it, a man's from
+   * two: a list of names, never a way to point at one person (D-101).
+   */
+  private async firstNames(ids: string[]): Promise<{ men: { name: string; n: number }[]; women: { name: string; n: number }[]; counted: number }> {
+    const r = await this.pool.query<{ given: string; gender: 'm' | 'f' }>(
+      `select pn.given, p.gender from person_name pn join person p on p.id = pn.person_id where pn.person_id = any($1::uuid[]) and p.removed_at is null`, [ids]);
+    const top = (g: 'm' | 'f', min: number) => {
+      const by = new Map<string, Map<string, number>>();
+      for (const x of r.rows) if (x.gender === g && x.given.trim()) { const k = normalizeName(x.given); const m = by.get(k) ?? new Map(); m.set(x.given.trim(), (m.get(x.given.trim()) ?? 0) + 1); by.set(k, m); }
+      return [...by.values()].map(m => ({ name: [...m.entries()].sort((a, b) => b[1] - a[1])[0]![0], n: [...m.values()].reduce((a, b) => a + b, 0) }))
+        .filter(x => x.n >= min).sort((a, b) => b.n - a.n || a.name.localeCompare(b.name, 'ar')).slice(0, 10);
+    };
+    return { men: top('m', 2), women: top('f', 3), counted: r.rows.length };
+  }
+
+  /**
+   * #85 (owner, 2026-11-18): a person's descendants through his sons AND his daughters, each person once however many
+   * ways he descends; by generation below him, with the most frequent first names. Counts only (no names of people).
+   * The family's own statistics (by the father line) are not changed by this.
+   */
+  async descendantStats(accountId: string, personId: string) {
+    const me = await this.relative(accountId, personId);
+    const kin = me.kin;
+    const depth = new Map<string, number>();
+    const q: string[] = [personId]; depth.set(personId, 0);
+    while (q.length) { const x = q.shift()!; for (const c of kin.children(x)) if (!depth.has(c)) { depth.set(c, depth.get(x)! + 1); q.push(c); } }
+    depth.delete(personId);
+    const ids = [...depth.keys()];
+    const rows = (await this.pool.query<{ id: string; gender: 'm' | 'f'; life_status: string; account_id: string | null }>(
+      'select id, gender, life_status, account_id from person where id = any($1::uuid[]) and removed_at is null', [ids])).rows;
+    type Cell = { total: number; alive: number; deceased: number; men: number; women: number; registered: number };
+    const cell = (): Cell => ({ total: 0, alive: 0, deceased: 0, men: 0, women: 0, registered: 0 });
+    const all = cell(), gens = new Map<number, Cell>();
+    const add = (c: Cell, m: (typeof rows)[number]) => { c.total++; if (m.life_status === 'alive') c.alive++; if (m.life_status === 'deceased') c.deceased++; if (m.gender === 'm') c.men++; else c.women++; if (m.account_id) c.registered++; };
+    for (const m of rows) { add(all, m); const d = depth.get(m.id)!; if (!gens.has(d)) gens.set(d, cell()); add(gens.get(d)!, m); }
+    // How many come through a daughter somewhere (not in his own father line), for the note under the numbers.
+    const line = new Set<string>(); const st = [personId];
+    while (st.length) { const x = st.pop()!; if (!kin.male(x)) continue; for (const c of kin.children(x)) if (!line.has(c)) { line.add(c); st.push(c); } }
+    const viaDaughters = ids.filter(x => !line.has(x)).length;
+    return {
+      person: { personId, name: (await this.names([personId])).get(personId) ?? '' },
+      total: all, generations: [...gens.entries()].sort((a, b) => a[0] - b[0]).map(([generation, c]) => ({ generation, ...c })),
+      viaDaughters, firstNames: await this.firstNames(ids),
+      definition: 'الذرية هنا أبناؤه وبناته وأبناؤهم وبناتهم مهما نزلوا، ويُعدّ كل شخص مرة واحدة ولو اتصل به من أكثر من طريق. الأرقام مما سُجّل في الشجرة فقط، وقد تكون ناقصة.',
+    };
+  }
+
   async familyStats(accountId: string, groupId: string) {
     const { me, g, comp } = await this.groupAccess(accountId, groupId);
     const kin = me.kin;
@@ -362,6 +411,8 @@ export class PagesService {
       generations: [...gens.entries()].sort((a, b) => a[0] - b[0]).map(([gen, c]) => ({ generation: gen, ...c })),
       apart,
       branches: [...branches.entries()].map(([id, c]) => ({ personId: id, name: names.get(id) ?? '', ...c })).sort((a, b) => a.name.localeCompare(b.name, 'ar')),
+      // #85: the most frequent first names in the family (the incomplete tree says so on the page).
+      firstNames: await this.firstNames(members.map(m => m.id)),
       quality: {
         members: members.length,
         links: { confirmed: n('confirmed'), unconfirmed: n('unconfirmed'), disputed: n('disputed') },
@@ -395,6 +446,119 @@ export class PagesService {
     return this.familyPage(accountId, groupId);
   }
 
+  // ---- #87: WhatsApp group links for the family and its branches; the family booklet's biographies ----
+  private async isModerator(accountId: string, groupId: string): Promise<boolean> {
+    return !!(await this.pool.query(`select 1 from role_assignment where account_id = $1 and role = 'family_moderator' and ends is null and scope_id = $2`, [accountId, groupId])).rowCount;
+  }
+  /** The heads of the branches I am in: my fathers up the line (each heads the branch of his descendants). */
+  private fathersOf(me: { personId: string; kin: { parents(x: string): string[]; male(x: string): boolean } }): string[] {
+    const out = [me.personId];
+    for (let f = me.kin.parents(me.personId).find(p => me.kin.male(p)); f && out.length < 40; f = me.kin.parents(f).find(p => me.kin.male(p))) out.push(f);
+    return out;
+  }
+  /**
+   * The family's link is seen by its verified members and set by its moderators. A branch's link is seen and set by
+   * the branch's own people (its head and his descendants through the sons) and by the family's moderators. Nothing
+   * else: no messages, no sending, no copies.
+   */
+  async chatLinks(accountId: string, groupId: string) {
+    const { me, g } = await this.groupAccess(accountId, groupId);
+    const mod = await this.isModerator(accountId, g.id);
+    const mine = new Set(this.fathersOf(me));
+    const r = await this.pool.query<{ head_person_id: string | null; url: string; updated_at: Date }>('select head_person_id, url, updated_at from chat_link where group_id = $1', [g.id]);
+    const fam = r.rows.find(x => !x.head_person_id);
+    const names = await this.names(r.rows.map(x => x.head_person_id).filter((x): x is string => !!x));
+    return {
+      family: { url: fam?.url ?? null, canEdit: mod },
+      branches: r.rows.filter(x => x.head_person_id && (mod || mine.has(x.head_person_id))).map(x => ({ headPersonId: x.head_person_id!, name: names.get(x.head_person_id!) ?? '', url: x.url, canEdit: true })),
+      // The branches he may give a link to: those headed by him (if a man) or his fathers up the line.
+      canAddFor: await (async () => { const ids = [...mine].filter(x => x !== me.personId || me.kin.male(x)); const nm = await this.names(ids); return ids.map(x => ({ headPersonId: x, name: nm.get(x) ?? '' })); })(),
+    };
+  }
+  async setChatLink(accountId: string, groupId: string, b: { head?: unknown; url?: unknown }) {
+    const { me, g } = await this.groupAccess(accountId, groupId);
+    const head = b.head === undefined || b.head === null || b.head === '' ? null : b.head;
+    if (head !== null && !isId(head)) throw bad('head_invalid');
+    const mod = await this.isModerator(accountId, g.id);
+    if (head === null ? !mod : !(mod || this.fathersOf(me).includes(head as string))) throw new ForbiddenException({ error: 'not_allowed' });
+    if (b.url === null || b.url === '') {
+      await this.pool.query('delete from chat_link where group_id = $1 and head_person_id is not distinct from $2', [g.id, head]);
+      return this.chatLinks(accountId, groupId);
+    }
+    const url = typeof b.url === 'string' ? b.url.trim() : '';
+    if (!/^https:\/\/chat\.whatsapp\.com\/[A-Za-z0-9]{10,40}$/.test(url)) throw bad('link_invalid');
+    await this.pool.query(`insert into chat_link (group_id, head_person_id, url, set_by) values ($1, $2, $3, $4)
+      on conflict (group_id, coalesce(head_person_id, '00000000-0000-0000-0000-000000000000'::uuid)) do update set url = excluded.url, set_by = excluded.set_by, updated_at = now()`, [g.id, head, url, accountId]);
+    return this.chatLinks(accountId, groupId);
+  }
+
+  /** #87: the biographies of the family's people that this member may read, for the family booklet (names and text). */
+  async familyBios(accountId: string, groupId: string) {
+    const { g, comp } = await this.groupAccess(accountId, groupId);
+    const ids = (await this.pool.query<{ person_id: string }>(
+      `select k.person_id from knowledge_page k join revision r on r.id = k.current_revision_id join membership m on m.person_id = k.person_id and m.basis = 'lineage'
+         join person p on p.id = k.person_id where m.group_id = $1 and p.component_id = $2 and length(r.body) > 0 limit 200`, [g.id, comp])).rows.map(x => x.person_id);
+    const out = [];
+    for (const id of ids) {
+      try { const b = await this.bio(accountId, id); if (b.bio?.body) out.push({ personId: id, name: (await this.names([id])).get(id) ?? '', body: b.bio.body, refs: b.bio.refs }); } catch { /* not his to read (D-046, D-101) */ }
+    }
+    return out;
+  }
+
+  // ---- #84: a person's biography (the family wiki, for one person) ----
+  /**
+   * Who may read and write it: a member's own biography is his to write, and his relatives read it by his profile's
+   * audience (D-046). Someone who has not joined (an ancestor, most often) is written by any verified relative who
+   * sees him, with a reason for every change and the full history, as on the family page. D-101 applies through
+   * relative(). Links lead out only; nothing is uploaded or copied.
+   */
+  private async bioAccess(accountId: string, personId: string) {
+    const me = await this.relative(accountId, personId);
+    const p = (await this.pool.query<{ account_id: string | null; gender: string }>('select account_id, gender from person where id = $1', [personId])).rows[0]!;
+    const own = p.account_id === accountId;
+    if (p.account_id && !own && !(await this.policy.visible(me.personId, personId, ['profile'])).has('profile')) throw new NotFoundException({ error: 'not_found' });
+    return { me, can: own || !p.account_id, own };
+  }
+
+  async bio(accountId: string, personId: string) {
+    const { can, own } = await this.bioAccess(accountId, personId);
+    const page = (await this.pool.query<{ body: string; refs: Ref[]; created_at: Date; author: string | null; revisions: number }>(
+      `select r.body, r.refs, r.created_at, (select pn.given from person p join person_name pn on pn.person_id = p.id where p.account_id = r.author_account_id) as author,
+              (select count(*)::int from revision x where x.page_id = k.id and x.hidden_by is null) as revisions
+         from knowledge_page k join revision r on r.id = k.current_revision_id where k.person_id = $1`, [personId])).rows[0];
+    return { can, own, bio: page ? { body: page.body, refs: page.refs ?? [], author: page.author, updatedAt: page.created_at.toISOString(), revisions: page.revisions } : null };
+  }
+
+  async editBio(accountId: string, personId: string, b: { body?: unknown; reason?: unknown; source?: unknown; refs?: unknown }) {
+    const { can, own } = await this.bioAccess(accountId, personId);
+    if (!can) throw new ForbiddenException({ error: 'bio_his_own' });
+    const body = typeof b.body === 'string' ? b.body.trim() : '';
+    const refs = await this.cleanRefs(b.refs);
+    if (refs.some(r => !r.url)) throw bad('link_required'); // #84: links only
+    for (const n of citedNumbers(body)) if (n < 1 || n > refs.length) throw bad('citation_invalid');
+    const reason = typeof b.reason === 'string' ? b.reason.trim() : own ? 'تعديل سيرتي' : '';
+    const source = typeof b.source === 'string' && b.source.trim() ? b.source.trim().slice(0, 300) : null;
+    if (body.length > 10000) throw bad('body_invalid');
+    if (reason.length < 3) throw bad('reason_required');
+    await tx(this.pool, async c => {
+      await c.query('insert into knowledge_page (person_id) values ($1) on conflict (person_id) do nothing', [personId]);
+      const page = (await c.query<{ id: string }>('select id from knowledge_page where person_id = $1 for update', [personId])).rows[0]!;
+      const rev = await c.query<{ id: string }>('insert into revision (page_id, author_account_id, reason, source, body, refs, narrations) values ($1, $2, $3, $4, $5, $6, $7) returning id',
+        [page.id, accountId, reason, source, body, JSON.stringify(refs), '[]']);
+      await c.query('update knowledge_page set current_revision_id = $2 where id = $1', [page.id, rev.rows[0]!.id]);
+    });
+    return this.bio(accountId, personId);
+  }
+
+  async bioHistory(accountId: string, personId: string) {
+    await this.bioAccess(accountId, personId);
+    const r = await this.pool.query<{ id: string; created_at: Date; reason: string; source: string | null; length: number; author: string | null; current: boolean }>(
+      `select r.id, r.created_at, r.reason, r.source, length(r.body)::int as length, r.id = k.current_revision_id as current,
+              (select pn.given from person p join person_name pn on pn.person_id = p.id where p.account_id = r.author_account_id) as author
+         from knowledge_page k join revision r on r.page_id = k.id where k.person_id = $1 and r.hidden_by is null order by r.created_at desc, r.id desc limit 200`, [personId]);
+    return r.rows.map(x => ({ id: x.id, at: x.created_at.toISOString(), reason: x.reason, source: x.source, length: x.length, author: x.author, current: x.current }));
+  }
+
   /** References of the lineage catalog a member may cite (D-118 §4: reuse the research sources). */
   private async cleanRefs(v: unknown): Promise<Ref[]> {
     if (v === undefined || v === null) return [];
@@ -403,6 +567,9 @@ export class PagesService {
     const out: Ref[] = [];
     for (const r of v as Record<string, unknown>[]) {
       const ref: Ref = { title: txt(r?.title, 200), author: txt(r?.author, 120) || null, page: txt(r?.page, 40) || null, url: txt(r?.url, 300) || null, sourceId: txt(r?.sourceId, 80) || null };
+      // #84: what the link leads to and a few words about it (optional).
+      const kind = txt(r?.kind, 12); if (kind) { if (!REF_KINDS.includes(kind as RefKind)) throw bad('refs_invalid'); ref.kind = kind as RefKind; }
+      const note = txt(r?.note, 300); if (note) ref.note = note;
       if (ref.sourceId) {
         const src = (await this.pool.query<{ title_ar: string; author_ar: string; url: string }>(`select title_ar, author_ar, url from reference_source where source_id = $1 and rights <> 'denied'`, [ref.sourceId])).rows[0];
         if (!src) throw bad('refs_invalid');
@@ -471,7 +638,9 @@ export class PagesService {
   }
 }
 
-export interface Ref { title: string; author: string | null; page: string | null; url: string | null; sourceId: string | null }
+export type RefKind = 'photo' | 'document' | 'video' | 'other';
+export const REF_KINDS: RefKind[] = ['photo', 'document', 'video', 'other'];
+export interface Ref { title: string; author: string | null; page: string | null; url: string | null; sourceId: string | null; kind?: RefKind; note?: string }
 export interface Narration { text: string; refs: number[] }
 /** Citation marks in the text: [1] or [١]. */
 export function citedNumbers(body: string): number[] {

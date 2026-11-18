@@ -3,8 +3,9 @@ import { toArabicDigits } from '@qurba/calendar';
 import { Shell } from '../auth/AuthScreens';
 import { ApiError } from '../auth/api';
 import {
-  aAct, aAnswer, aApproveDisclosure, aAudit, aClaims, aCreateFund, aDecideClaim, aDisclose, adminErrorText, aEnableFund, aFamilies, aFeedback, aFunds, aPush, aReports,
+  aAct, aAnswer, aApproveDisclosure, aAudit, aClaims, aCreateFund, aDecideClaim, aDisclose, adminErrorText, aEnableFund, aBackups, aFamilies, aFeedback, aFunds, aPush, aReports,
   aSetModerator, aSuspend, aSuspendFund, modAct, modMemory, modQueue, myFeedback, report, sendFeedback, stepUp, type ObjectType, type ReportRow,
+  type ModView,
 } from './api';
 
 // Reports (FR-025), the family moderator (FR-095, D-085), feedback and data requests (FR-096, FR-075), and the platform
@@ -34,8 +35,10 @@ export function ReportButton({ type, id, label = 'إبلاغ', doneText = 'وص�
 export function ModerationPage() {
   const [q, setQ] = useState<Awaited<ReturnType<typeof modQueue>> | null | 'x'>(null);
   const [msg, setMsg] = useState<string | null>(null);
-  const load = () => modQueue().then(setQ, () => setQ('x'));
-  useEffect(() => { void load(); }, []);
+  // #88: the numbers first; each opens its own list (open reports and objections are the default view).
+  const [view, setView] = useState<ModView>('open');
+  const load = (v: ModView = view) => modQueue(v).then(setQ, () => setQ('x'));
+  useEffect(() => { void load(view); }, [view]);
   if (q === 'x') return <Shell><section className="flow"><h1 className="title">الإشراف</h1><p className="lead">هذه الصفحة لمشرف محتوى العائلة.</p></section></Shell>;
   const act = (p: Promise<unknown>, ok: string) => p.then(() => { setMsg(ok); void load(); }, e => setMsg(adminErrorText(codeOf(e))));
   return (
@@ -43,20 +46,28 @@ export function ModerationPage() {
       <section className="flow">
         <h1 className="title">الإشراف على المحتوى</h1>
         <p className="hint">تخفي ما فيه طعن أو تفاخر أو إساءة. لا توافق مسبقًا على المنشورات ولا على تعديلات الشجرة. الإخفاء يمكن التراجع عنه، وكل إجراء يُسجَّل.</p>
+        {q?.counts && <div className="mod-counts" role="tablist" aria-label="مهام الإشراف">
+          {([['open', 'بلاغات مفتوحة', q.counts.open], ['objections', 'اعتراضات الذكريات', q.counts.objections], ['handled', 'عولجت (٩٠ يومًا)', q.counts.handled], ['escalated', 'أُحيلت للمنصة', q.counts.escalated]] as const).map(([k, l, n]) => {
+            const target: ModView = k === 'objections' ? 'open' : k;
+            return <button key={k} type="button" role="tab" aria-selected={view === target && (k !== 'objections' || view === 'open')} className={`mod-count${view === target ? ' on' : ''}`} onClick={() => { setMsg(null); setView(target); if (k === 'objections') setTimeout(() => document.getElementById('objections')?.scrollIntoView({ behavior: 'smooth' }), 50); }}><b>{toArabicDigits(n)}</b><small>{l}</small></button>;
+          })}
+        </div>}
         {msg && <p className="note" role="status">{msg}</p>}
-        {q && q.reports.length === 0 && q.objections.length === 0 && <p className="lead">لا شيء ينتظر نظرك.</p>}
+        {q && view === 'open' && q.reports.length === 0 && q.objections.length === 0 && <p className="lead">لا شيء ينتظر نظرك.</p>}
+        {q && view !== 'open' && q.reports.length === 0 && <p className="hint">لا شيء هنا.</p>}
         {q?.reports.map((r: ReportRow) => (
           <article key={r.id} className="card flow">
-            <p className="post-author">{TYPE_LABEL[r.objectType]}</p>
+            <p className="post-author">{TYPE_LABEL[r.objectType]}{view !== 'open' ? ` · ${r.state === 'hidden' ? 'أُخفي' : r.state === 'dismissed' ? 'لا مخالفة' : 'عند مشرف المنصة'}` : ''}</p>
             <p className="post-body">«{r.excerpt}»</p>
             <p className="hint">سبب البلاغ: {r.reason}</p>
-            <div className="actions">
+            {view === 'open' && <div className="actions">
               <button type="button" className="btn quiet small danger" onClick={() => act(modAct(r.id, 'hide'), 'أُخفي.')}>أخفِ</button>
               <button type="button" className="btn quiet small" onClick={() => act(modAct(r.id, 'dismiss'), 'أُبقي كما هو.')}>لا مخالفة</button>
               <button type="button" className="btn quiet small" onClick={() => act(modAct(r.id, 'escalate'), 'أُحيل إلى مشرف المنصة.')}>أحِل إلى مشرف المنصة</button>
-            </div>
+            </div>}
           </article>
         ))}
+        {q && view === 'open' && q.objections.length > 0 && <h2 id="objections" className="subtitle">اعتراضات الذكريات</h2>}
         {q?.objections.map(o => (
           <article key={o.id} className="card flow">
             <p className="post-author">ذكرى معترض عليها</p>
@@ -109,10 +120,10 @@ export function AdminConsole() {
   const [ready, setReady] = useState(false);
   const [pw, setPw] = useState('');
   const [error, setError] = useState<string | null>(null);
-  const [tab, setTab] = useState<'reports' | 'families' | 'claims' | 'feedback' | 'funds' | 'push' | 'audit'>('reports');
+  const [tab, setTab] = useState<'reports' | 'families' | 'claims' | 'feedback' | 'funds' | 'push' | 'backups' | 'audit'>('reports');
   const [data, setData] = useState<unknown>(null);
   const [msg, setMsg] = useState<string | null>(null);
-  const loaders = { reports: aReports, families: aFamilies, claims: aClaims, feedback: aFeedback, funds: aFunds, push: aPush, audit: aAudit };
+  const loaders = { reports: aReports, families: aFamilies, claims: aClaims, feedback: aFeedback, funds: aFunds, push: aPush, backups: aBackups, audit: aAudit };
   const load = () => loaders[tab]().then(d => { setData(d); setReady(true); }, e => { setReady(false); setError(adminErrorText(codeOf(e))); });
   useEffect(() => { void load(); }, [tab]);
   const act = (p: Promise<unknown>, ok: string) => p.then(() => { setMsg(ok); void load(); }, e => setMsg(adminErrorText(codeOf(e))));
@@ -136,7 +147,7 @@ export function AdminConsole() {
       <section className="flow">
         <h1 className="title">لوحة مشرف المنصة</h1>
         <div className="tabs" role="tablist" aria-label="أقسام اللوحة">
-          {([['reports', 'البلاغات'], ['families', 'العائلات'], ['claims', 'طلبات التحقق'], ['feedback', 'الملاحظات والطلبات'], ['funds', 'الصناديق'], ['push', 'التنبيهات'], ['audit', 'السجل']] as const).map(([k, l]) =>
+          {([['reports', 'البلاغات'], ['families', 'العائلات'], ['claims', 'طلبات التحقق'], ['feedback', 'الملاحظات والطلبات'], ['funds', 'الصناديق'], ['push', 'التنبيهات'], ['backups', 'النسخ الاحتياطية'], ['audit', 'السجل']] as const).map(([k, l]) =>
             <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => { setMsg(null); setTab(k); }}>{l}</button>)}
         </div>
         {msg && <p className="note" role="status">{msg}</p>}
@@ -146,7 +157,22 @@ export function AdminConsole() {
             <p className="hint">منهم {toArabicDigits(p.installed)} أضافوا قُربى إلى الشاشة الرئيسية ({pc(p.installed)}).</p>
             <p className="hint">في آخر سبعة أيام: أُرسل {toArabicDigits(p.sent7)} تنبيهًا، وفات {toArabicDigits(p.noDevice7)} إشعارًا أصحابها لأن التنبيهات غير مفعّلة على أجهزتهم.</p>
           </section>); })()}
-        {tab !== 'push' && rows.length === 0 && tab !== 'funds' && <p className="hint">لا شيء هنا.</p>}
+        {tab === 'backups' && !!data && !Array.isArray(data) && (() => {
+          const b = data as Awaited<ReturnType<typeof aBackups>>;
+          const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString('ar-SA-u-nu-arab', { dateStyle: 'medium', timeStyle: 'short' }) : 'لم يُسجَّل');
+          const STATE = { ok: 'سليم', late: 'متأخر', failing: 'فشل آخر مرة', never: 'لم يُسجَّل أي نتيجة' } as const;
+          const row = (label: string, x: typeof b.backup, extra: string) => <li key={label} className={`bk-state ${x.state}`}><b>{label}: {STATE[x.state]}</b><small>آخر نجاح: {when(x.lastOk)}{x.lastFail ? ` · آخر فشل: ${when(x.lastFail)}` : ''}{extra}</small></li>;
+          return <section className="card flow" aria-label="النسخ الاحتياطية">
+            {b.warning && <p className="alert" role="alert">تنبيه: نسخة أو اختبار استعادة ناقص أو متأخر أو فاشل.</p>}
+            <ul className="edits">
+              {row('النسخة اليومية', b.backup, b.backup.bytes ? ` · ${toArabicDigits(Math.round(b.backup.bytes / 1048576))} م.ب، ${toArabicDigits(b.backup.tables ?? 0)} جدولًا` : '')}
+              {row('النسخة في موقع ثانٍ', b.offsite, '')}
+              {row('اختبار الاستعادة الشهري', b.restore_test, '')}
+            </ul>
+            <p className="hint">تسجّلها مهام الخادم نفسها بعد كل تشغيل؛ لا يظهر هنا إلا ما سُجّل فعلًا. الاستعادة على الإنتاج ليست من هنا: يقوم بها المالك وفق إجراءات التشغيل.</p>
+          </section>;
+        })()}
+        {tab !== 'push' && tab !== 'backups' && rows.length === 0 && tab !== 'funds' && <p className="hint">لا شيء هنا.</p>}
         {tab === 'reports' && rows.map(r => (
           <article key={r.id} className="card flow">
             <p className="post-body">«{r.excerpt}»</p><p className="hint">{r.reason} · {r.state === 'hidden' ? 'مُخفى' : r.state === 'escalated' ? 'أحاله المشرف' : 'لا مشرف للعائلة'}</p>

@@ -289,3 +289,14 @@ Indices (game, ability, overall), champions, branches and age bands are computed
 | `import_candidate.agree` | How many names of the nasab agree with the tree person (1 + depth) | 4 or more, with one match on each side, links without asking |
 | `game_challenge.to_started_at`, `game_challenge.guest_started_at` | When the challenged relative (or the guest) started the round | A second start after 20 seconds is refused (`challenge_started`) |
 
+
+## 12. Release of 2026-11-18 (migrations 035–038, D-135 to D-144)
+
+| Change | Holds | Rule |
+|---|---|---|
+| `game_round.rules` | The rules version of a round (1 before the fixed times, 2 now) | Scores, champions, abilities and challenges read only `rules = 2`; older rounds are kept and still count for achievements (D-136) |
+| `knowledge_page.person_id` (and `group_id` nullable) | A person's biography as a knowledge page with revisions | A page belongs to a family or to a person, never both; one per person (D-139) |
+| `chat_link` | A family's or a branch's WhatsApp group link | Only `https://chat.whatsapp.com/…`; one per family and branch head; family link set by moderators, branch link by a member of that line (D-142) |
+| `ops_check` | Each backup, off-site copy and restore test result (counts and sizes only) | Written by the server jobs through `ops-cli.js record`; late after 26 h (backups) or 35 days (restore test) (D-137) |
+
+The Excel import (D-144) adds no table: a checked table is converted to the GEDCOM model and stored in `import_batch` like a .ged file (its `file_name` keeps the .xlsx or .csv name).

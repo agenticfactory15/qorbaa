@@ -1,3 +1,4 @@
+import { RULES } from './engines';
 // Client for Qurba Games (services/api/src/games, D-113 to D-117).
 import { ApiError } from '../auth/api';
 import type { Ability, GameId } from './engines';
@@ -10,7 +11,7 @@ export interface Person { personId: string; name: string; title: string }
 export interface ChallengeItem { id: string; game: GameId; dir: 'in' | 'out'; other: Person; myScore: number | null; theirScore: number | null; state: 'waiting_me' | 'waiting_them' | 'done' | 'expired'; viaWhatsApp: boolean }
 export interface Mastery { level: number; name: string; next: { name: string; at: number } | null }
 export interface Achievement { key: string; name: string; hint: string; done?: boolean }
-export interface Summary { games: GameStat[]; abilities: AbilityStat[]; overall: number | null; firstVisit: boolean; workout: { game: GameId; done: boolean }[]; challenges: ChallengeItem[]; settings: Settings;
+export interface Summary { games: GameStat[]; abilities: AbilityStat[]; overall: number | null; fullMissing?: Ability[]; firstVisit: boolean; workout: { game: GameId; done: boolean }[]; challenges: ChallengeItem[]; settings: Settings;
   mastery?: Partial<Record<GameId, Mastery | null>>; achievements?: Achievement[]; weakest?: Ability | null }
 /** #71 D9: each number for what it is (services/api/src/games/scoring.ts). */
 export interface Measure { mode: string; accuracy: { correct: number; total: number } | null; maxShare: number | null; index: number; basis: 'population' | 'starting'; percentile: number | null }
@@ -26,9 +27,9 @@ export interface RoundAnswer {
 export type AbilityChamp = (Person & { value?: number; rise?: number }) | { hidden: true } | null;
 export interface BranchRef { name: string; personId: string; score: number | null }
 export interface BranchCompare { level: string; mine: BranchRef | null; best: BranchRef | null }
-export interface Branch { personId?: string; name: string; mine?: boolean; players: number; joined: number; score: number | null }
+export interface Branch { personId?: string; name: string; mine?: boolean; players: number; joined: number; score: number | null; strength?: number | null; participation?: number | null }
 export interface Families { families: number; mine: { name: string | null; href?: string | null; players: number; score: number | null; rank: number | null } | null; best: { name: string; href?: string | null; score: number } | null }
-export interface PerAbility { ability: Ability | 'all'; name: string; week: { top: AbilityChamp; improved: AbilityChamp }; overall: { top: AbilityChamp }; me: { week: number | null; overall: number | null }; ranking?: { of: number; mine: number | null; top: ((Person & { value: number; me?: boolean }) | { hidden: true; value: number })[] } }
+export interface PerAbility { ability: Ability | 'all'; name: string; week: { top: AbilityChamp; improved: AbilityChamp }; overall: { top: AbilityChamp }; me: { week: number | null; overall: number | null }; ranking?: { of: number; mine: number | null; top: ((Person & { value: number; me?: boolean }) | { hidden: true; value: number })[] }; eligibility?: { needed: Ability[]; note: string } }
 export type Champ = (Person & { score?: number; rise?: number }) | { hidden: true } | null;
 export interface Champions {
   week: { start: string; end: string }; optIn: boolean | null; family: { rounds: number; players: number };
@@ -37,7 +38,7 @@ export interface Champions {
   branches: { family: string; formula: string; list: Branch[]; levels?: { key: string; name: string; about: string; generation: number; list: Branch[] }[] } | null;
   bands: { band: string; name: string; players: number; perGame: { game: GameId; top: (Person & { score: number }) | null }[] }[];
 }
-export interface Abilities { games: GameStat[]; abilities: AbilityStat[]; overall: number | null; band: string | null; compare: Record<Ability, number | null> | null; settings: Settings }
+export interface Abilities { games: GameStat[]; abilities: AbilityStat[]; overall: number | null; fullMissing?: Ability[]; band: string | null; compare: Record<Ability, number | null> | null; settings: Settings }
 export interface Relative extends Person { joined: boolean; generation: number }
 export interface ChallengeView extends ChallengeItem { seed: number; canCall: boolean }
 export interface GuestView {
@@ -54,12 +55,12 @@ async function call<T>(path: string, method = 'GET', body?: unknown): Promise<T>
   return json as T;
 }
 
-export interface RoundIn { game: GameId; score: number; seed: number; detail: Record<string, number>; clientId: string; challengeId?: string }
+export interface RoundIn { rules?: number; game: GameId; score: number; seed: number; detail: Record<string, number>; clientId: string; challengeId?: string }
 export const getSummary = () => call<Summary>('games');
 export const getAbilities = () => call<Abilities>('games/abilities');
 export const getChampions = () => call<Champions>('games/champions');
 export const getRelatives = () => call<Relative[]>('games/relatives');
-export const submitRound = (b: RoundIn) => call<RoundAnswer>('games/rounds', 'POST', b);
+export const submitRound = (b: RoundIn) => call<RoundAnswer>('games/rounds', 'POST', { rules: RULES, ...b });
 export const saveSettings = (b: Partial<Settings>) => call<Settings>('games/settings', 'PUT', b);
 export const sendChallenge = (toPersonId: string, roundId: string) => call<{ id: string; joined: boolean; link: string; text: string }>('games/challenges', 'POST', { toPersonId, roundId });
 // #71 B6: a challenge is played once; starting it is recorded, so it cannot be started again after seeing it.
@@ -68,7 +69,7 @@ export const startGuestChallenge = (t: string) => call<{ ok: true }>(`games/gues
 export const getChallenge = (id: string) => call<ChallengeView>(`games/challenges/${id}`);
 export const congratulate = (personId: string) => call<{ ok: true; already: boolean }>('games/congrats', 'POST', { personId });
 export const getGuest = (t: string) => call<GuestView>(`games/guest/${t}`);
-export const guestRound = (t: string, b: { game: GameId; score: number; seed: number; detail: Record<string, number> }) => call<GuestView>(`games/guest/${t}/round`, 'POST', b);
+export const guestRound = (t: string, b: { game: GameId; score: number; seed: number; detail: Record<string, number> }) => call<GuestView>(`games/guest/${t}/round`, 'POST', { rules: RULES, ...b });
 export const guestInvite = (t: string) => call<{ link: string }>(`games/guest/${t}/invite`, 'POST');
 
 // Rounds played offline wait on this device and are sent when the connection returns (same client id, stored once).

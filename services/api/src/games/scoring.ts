@@ -91,16 +91,29 @@ export function band(gregBirthYear: number | null, now = new Date()): Band | nul
 export const gregorianOf = (year: number, calendar: string | null): number => (calendar === 'hijri_umq' ? Math.round(year * 0.970229 + 621.5643) : year);
 
 /**
- * Branch weekly score (D-116): 0.7 × mean weekly index of its best five players + 0.3 × participation × 1000.
- * A branch is shown from three active players. One function, so the owner can replace the formula.
+ * #76 (owner, 2026-11-18): the full score is the plain mean of the three ability indices, and exists only when all
+ * three are valid (each with ABILITY_MIN_ROUNDS rounds). Never the mean of those present, never a missing one as zero.
+ */
+export function fullIndex(abilities: (number | null)[]): number | null {
+  if (abilities.length !== 3 || abilities.some(x => x === null)) return null;
+  return Math.round((abilities as number[]).reduce((a, b) => a + b, 0) / 3);
+}
+
+/**
+ * #76: a family's weekly score out of 1000 = 0.90 × strength + 0.10 × participation.
+ *   strength      = mean of the best three full indices among its members who are eligible (all three abilities) and
+ *                   played a valid round this week;
+ *   participation = min(N / 8, 1) × 1000, N = those members, each counted once (8 for every family size).
+ * Fewer than three such members: null (not ranked, not zero). Rounded once, at the end.
  */
 export const BRANCH_MIN_PLAYERS = 3;
-export function branchScore(weeklyIndices: number[], joinedMembers: number): number | null {
-  if (weeklyIndices.length < BRANCH_MIN_PLAYERS) return null;
-  const top = [...weeklyIndices].sort((a, b) => b - a).slice(0, 5);
-  const strength = top.reduce((a, b) => a + b, 0) / top.length;
-  const participation = Math.min(1, weeklyIndices.length / Math.max(joinedMembers, weeklyIndices.length));
-  return Math.round(0.7 * strength + 0.3 * participation * 1000);
+export const PARTICIPATION_FULL = 8;
+export function familyScore(fullIndices: number[]): { strength: number; participation: number; players: number; score: number } | null {
+  if (fullIndices.length < BRANCH_MIN_PLAYERS) return null;
+  const top = [...fullIndices].sort((a, b) => b - a).slice(0, 3);
+  const strength = top.reduce((a, b) => a + b, 0) / 3;
+  const participation = Math.min(fullIndices.length / PARTICIPATION_FULL, 1) * 1000;
+  return { strength: Math.round(strength), participation: Math.round(participation * 10) / 10, players: fullIndices.length, score: Math.round(0.9 * strength + 0.1 * participation) };
 }
 
 /** Checks a submitted round before it is stored (shape and plausible bounds). */
@@ -115,13 +128,15 @@ export function validRound(game: unknown, score: unknown): game is Game {
 // percentile    the same rank in words («أفضل من ٧٤٪ من الجولات»), only once the game has a reliable sample.
 
 export type RoundMode = 'time_attack' | 'fixed_trials' | 'survival' | 'progressive_levels';
-export const MODE: Record<Game, { mode: RoundMode; trials: number | null; seconds: number | null; max: number | null }> = {
-  matrix: { mode: 'fixed_trials', trials: 12, seconds: null, max: null },          // adaptive: no fixed maximum
-  seq: { mode: 'survival', trials: null, seconds: null, max: null },               // open: ends with the lives
-  eagle: { mode: 'fixed_trials', trials: 15, seconds: null, max: null },           // points depend on the adaptive display time
-  color: { mode: 'time_attack', trials: null, seconds: 45, max: null },            // open: as many as you answer
-  pattern: { mode: 'progressive_levels', trials: 10, seconds: null, max: 1900 },   // Σ (100 + 20 × level 0…9)
-  rotate: { mode: 'progressive_levels', trials: 16, seconds: null, max: 1920 },    // 16 × (60 + up to 60 for speed)
+/** #80 (owner, 2026-11-18): every round has a fixed total time (display, answers, feedback and transitions included). */
+export const RULES = 2;
+export const MODE: Record<Game, { mode: RoundMode; trials: number | null; seconds: number; max: number | null }> = {
+  matrix: { mode: 'fixed_trials', trials: 12, seconds: 90, max: null },           // up to 12 trials in 90 s; adaptive
+  seq: { mode: 'survival', trials: 14, seconds: 90, max: null },                  // two lives, up to 14 sequences, 90 s
+  eagle: { mode: 'fixed_trials', trials: 15, seconds: 90, max: null },            // up to 15 trials in 90 s
+  color: { mode: 'time_attack', trials: null, seconds: 45, max: null },           // as many as you answer in 45 s
+  pattern: { mode: 'progressive_levels', trials: 10, seconds: 60, max: 1900 },    // up to 10 questions in 60 s; Σ (100 + 20 × level)
+  rotate: { mode: 'progressive_levels', trials: 16, seconds: 90, max: 1920 },     // up to 16 questions in 90 s
 };
 
 export function accuracyOf(game: Game, detail: unknown): { correct: number; total: number } | null {

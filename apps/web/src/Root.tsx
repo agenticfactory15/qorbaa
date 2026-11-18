@@ -7,6 +7,8 @@ import { TreeScreen } from './tree/TreeScreen';
 import { PrintTreePage } from './tree/PrintTree';
 import { Confirmations, ImportScreen } from './imports/ImportScreen';
 import { BulkInvite } from './tree/BulkInvite';
+import { MyEdits } from './tree/MyEdits';
+import { BookletPage } from './pages/Booklet';
 import { PrivacyScreen } from './privacy/PrivacyScreen';
 import { JoinFlow } from './join/JoinFlow';
 import { Consents, Home, Inbox, PostPage, Publish } from './feed/Feed';
@@ -46,6 +48,8 @@ export function Root({ path = window.location.pathname, search = window.location
   if (/^\/profile\/complete\/?$/.test(path)) return frame(null, <ProfileCompletion />);
   if (/^\/tree\/?$/.test(path)) return frame('tree', <TreeScreen />);
   // D-118 §3: print a tree to PDF.
+  // #86: «تعديلاتي», my changes to the tree.
+  if (/^\/tree\/edits\/?$/.test(path)) return frame('tree', <MyEdits />);
   if (/^\/tree\/print\/?$/.test(path)) return frame('tree', <PrintTreePage search={search} />);
   // /tree/<person>: opens on that person with «الطريق إليه» (the lineage card's QR code leads here).
   const treeAt = /^\/tree\/([0-9a-f-]{36})\/?$/.exec(path)?.[1];
@@ -63,6 +67,8 @@ export function Root({ path = window.location.pathname, search = window.location
   const notes = idOf('notes'); if (notes) return frame(null, <NotesPage id={notes} />);
   const wafa = idOf('wafa'); if (wafa) return frame(null, <WafaPage id={wafa} />);
   const card = idOf('card'); if (card) return frame(null, <CardPage id={card} />);
+  // #87: the family booklet, made in the browser.
+  const bk = /^\/family\/([0-9a-f-]{36})\/booklet\/?$/.exec(path)?.[1]; if (bk) return frame(null, <BookletPage id={bk} />);
   const fam = idOf('family'); if (fam) return frame(null, <FamilyPageView id={fam} />);
   if (/^\/family\/?$/.test(path)) return frame(null, <FamilyPageView />);
   if (/^\/elders\/?$/.test(path)) return frame(null, <EldersPage />);

@@ -28,6 +28,8 @@ async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
 }
 const post = <T>(path: string, body: unknown) => call<T>(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
 
+/** #82: a row of the Excel table that stops the import, and why. */
+export interface TableProblem { row: number; column: string | null; message: string }
 export const uploadGedcom = (file: Blob, name: string) =>
   call<Preview>(`imports?name=${encodeURIComponent(name)}`, { method: 'POST', headers: { 'content-type': 'application/octet-stream' }, body: file });
 export const getImport = (id: string) => call<Preview>(`imports/${id}`);
@@ -71,7 +73,7 @@ export function importErrorText(code: string, body?: { message?: string; count?:
     case 'already_imported': return 'هذا الملف نفسه مستورد من قبل في شجرة عائلتك.';
     case 'blocking_issues': return 'في الملف حلقة في النسب تمنع الاستيراد. صحّحها في برنامج الشجرة ثم أعد الرفع.';
     case 'encoding_unconfirmed': return 'أكّد أولًا أن الأسماء تُقرأ صحيحة.';
-    case 'dependent_edits': return `بعد الاستيراد أضاف أقاربك ${body?.count ?? ''} تعديلًا على أشخاص من هذا الملف، وسيُحذف معه. هل تتراجع رغم ذلك؟`;
+    case 'dependent_edits': return `لا يمكن التراجع عن الاستيراد كله: بعده أُجري ${body?.count ?? ''} تعديلًا على أشخاص من هذا الملف (روابط أو بيانات أو مقترحات)، والتراجع كان سيحذفها. يُتراجع عن كل تعديل منفردًا، أو يراجعه مشرف المنصة.`;
     case 'claimed_by_member': return 'انضم إلى قُربى أحد الأشخاص المستوردين، فلا يمكن التراجع عن هذا الاستيراد كاملًا. لا حاجة للتراجع لتحديث الشجرة: استورد الملف المحدَّث، فيُربط من في الشجرة ويُضاف الجديد فقط.';
     case 'offline': return 'تعذّر الاتصال. تحقق من اتصالك ثم أعد المحاولة.';
     default: return 'لم يُستورد شيء، والشجرة كما كانت. أعد المحاولة.';

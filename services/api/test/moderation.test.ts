@@ -31,15 +31,29 @@ describe.skipIf(!testUrl)('moderation and admin console', () => {
     expect((await http().get('/api/moderation').set('cookie', cn)).body).toEqual({ error: 'not_moderator' });
     const q = (await http().get('/api/moderation').set('cookie', khalid)).body;
     expect(q.reports).toEqual([expect.objectContaining({ objectType: 'post', reason: 'فيه طعن في أحد الأقارب', excerpt: 'كلام فيه طعن في أحد الأقارب', objectState: 'published' })]);
+    expect(q.counts).toEqual({ open: 1, objections: 0, handled: 0, escalated: 0 }); // #88: the numbers match the lists
     expect((await http().post(`/api/moderation/reports/${q.reports[0].id}`).set('cookie', khalid).send({ action: 'hide' })).body).toEqual({ state: 'hidden' });
-    expect((await http().get('/api/feed').set('cookie', cn)).body).toEqual([]);
+    const h = (await http().get('/api/moderation?view=handled').set('cookie', khalid)).body;
+    expect(h.counts).toEqual({ open: 0, objections: 0, handled: 1, escalated: 0 });
+    expect(h.reports).toHaveLength(h.counts.handled);
+    expect(h.reports[0]).toMatchObject({ state: 'hidden', objectType: 'post' });
+    // A second report, passed to the super admin, appears under «محالة».
+    const post2 = (await http().post('/api/posts').set('cookie', cf).send({ kind: 'text', body: 'نص آخر للاختبار' })).body;
+    await http().post('/api/reports').set('cookie', cn).send({ objectType: 'post', objectId: post2.id, reason: 'سبب آخر للبلاغ' });
+    const q2 = (await http().get('/api/moderation').set('cookie', khalid)).body;
+    await http().post(`/api/moderation/reports/${q2.reports[0].id}`).set('cookie', khalid).send({ action: 'escalate' });
+    const e = (await http().get('/api/moderation?view=escalated').set('cookie', khalid)).body;
+    expect(e.counts).toMatchObject({ open: 0, escalated: 1 });
+    expect(e.reports.map((r: { state: string }) => r.state)).toEqual(['escalated']);
+    expect((await http().get('/api/feed').set('cookie', cn)).body.map((x: { id: string }) => x.id)).not.toContain(post.id);
     expect((await ctx.pool.query('select state from post where id = $1', [post.id])).rows[0].state).toBe('hidden'); // hidden, not deleted
     await makeAdmin(cf, 'fahd', 'fahd@example.test');
     const ar = (await http().get('/api/admin/reports').set('cookie', cf)).body;
-    expect(ar.map((r: { state: string }) => r.state)).toEqual(['hidden']);
-    expect((await http().post(`/api/admin/reports/${ar[0].id}`).set('cookie', cf).send({ action: 'restore' })).body.state).toBe('dismissed');
-    expect((await http().get('/api/feed').set('cookie', cn)).body).toHaveLength(1);
-    expect((await ctx.pool.query(`select action from audit_log where action like '%report%' order by id`)).rows.map(r => r.action)).toEqual(['moderator.report_hide', 'admin.report_restore']);
+    const hiddenOne = ar.find((r: { state: string }) => r.state === 'hidden');
+    expect(hiddenOne).toBeTruthy();
+    expect((await http().post(`/api/admin/reports/${hiddenOne.id}`).set('cookie', cf).send({ action: 'restore' })).body.state).toBe('dismissed');
+    expect((await http().get('/api/feed').set('cookie', cn)).body).toHaveLength(2);
+    expect((await ctx.pool.query(`select action from audit_log where action like '%report%' order by id`)).rows.map(r => r.action)).toEqual(['moderator.report_hide', 'moderator.report_escalate', 'admin.report_restore']);
   });
 
   it('objected memories reach the moderator, who restores or hides them; handover keeps exactly one moderator', async () => {

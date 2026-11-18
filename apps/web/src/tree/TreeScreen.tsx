@@ -4,7 +4,7 @@ import { useInFrame } from '../frame/AppFrame';
 import { toArabicDigits } from '@qurba/calendar';
 import { LogoMark } from '../Logo';
 import { ApiError } from '../auth/api';
-import { getFocus, searchTree, type FocusView, type SearchHit, type TreeNode } from './api';
+import { getFocus, getKin, searchTree, type FocusView, type KinOf, type SearchHit, type TreeNode } from './api';
 import { AddRelativeSheet, DuplicateSheet, RemoveSheet, FactsSheet, InviteButton, InviteSheet, MotherSheet } from './TreeActions';
 import { shareFamily } from '../join/api';
 import type { PreparedInvite } from './api';
@@ -14,6 +14,7 @@ import { BranchView, type DrawnSpot } from './BranchView';
 import { markSeen, TopTabs, unseen, useHashTab } from '../frame/TopTabs';
 import { useBarHeight } from '../frame/useBarHeight';
 import { getFamily, type FamilyPage } from '../pages/api';
+import { BioCard } from '../pages/Bio';
 import { toArabicDigits as AR } from '@qurba/calendar';
 
 // Tree focus view for phones (FR-012, D-068), from the owner-approved trial (spikes/tree-render/focus): one person at a
@@ -65,6 +66,8 @@ export function TreeScreen({ start = 'me' }: { start?: string }) {
   const [mode, setMode] = useState<'focus' | 'drawn' | 'list'>(() => (typeof window !== 'undefined' && window.innerWidth >= 900 ? 'drawn' : 'focus'));
   const [share, setShare] = useState<PreparedInvite | null>(null);
   const [spot, setSpot] = useState<DrawnSpot | null>(null);
+  // #83: «ذريته كشجرة»: the drawing starts at this person (no fathers above), until the view is changed.
+  const [descOf, setDescOf] = useState<string | null>(null);
   const dockRef = useRef<HTMLElement>(null);
   useBarHeight(dockRef, '--dock-h');
   // D-126: «الشجرة · الجدد · عائلتي».
@@ -104,7 +107,7 @@ export function TreeScreen({ start = 'me' }: { start?: string }) {
     // D-126: one person, the drawing and the list are three ways to see the same tree: a small switch, not tabs.
     <div className="seg" role="group" aria-label="طريقة العرض">
       {([['focus', 'شخص واحد'], ['drawn', 'رسم'], ['list', 'قائمة']] as const).map(([k, l]) =>
-        <button key={k} type="button" aria-pressed={mode === k} onClick={() => setMode(k)}>{l}</button>)}
+        <button key={k} type="button" aria-pressed={mode === k} onClick={() => { setDescOf(null); setMode(k); }}>{l}</button>)}
     </div>
   );
 
@@ -144,7 +147,8 @@ export function TreeScreen({ start = 'me' }: { start?: string }) {
         )}
         {view && <div className="st-row"><p className="st-key" aria-hidden="true"><span><i className="rg" />مسجّل</span><span><i className="ng" />لم ينضم بعد</span><span><i className="dd" />متوفى</span></p><label className="switch" title="للعرض عندك فقط، ولا يغيّر من يرى من"><input type="checkbox" role="switch" aria-describedby="women-note" checked={showWomen} onChange={e => toggleWomen(e.target.checked)} /> إظهار النساء</label><span id="women-note" className="sr">للعرض عندك فقط: لا يغيّر من يرى من؛ الخصوصية يحددها كل شخص.</span></div>}
         {view && p && mode !== 'focus' && <h1 className="sr">شجرة العائلة: فرع {p.name}</h1>}
-        {view && p && mode !== 'focus' && <BranchView focusId={p.id} mode={mode} showWomen={showWomen} restore={spot} onPick={(id, at) => { setSpot(at); setMode('focus'); go(id); }} />}
+        {view && p && mode !== 'focus' && descOf === p.id && <p className="note desc-note">ذرية {p.name}. <button type="button" className="btn quiet small" onClick={() => setDescOf(null)}>أظهر أجداده أيضًا</button></p>}
+        {view && p && mode !== 'focus' && <BranchView focusId={p.id} mode={mode} showWomen={showWomen} restore={spot} descendantsOnly={descOf === p.id} onPick={(id, at) => { setSpot(at); setDescOf(null); setMode('focus'); go(id); }} />}
         {/* #68-9: a person opened from the drawing keeps the way back to it, at the same place and zoom. */}
         {view && p && mode === 'focus' && spot && <button type="button" className="btn quiet small back-drawn" onClick={async () => { const s2 = spot; if (s2.focus !== p.id) { setBack(x => [...x, p.id]); await load(s2.focus); } setMode(s2.mode); }}>→ عُد إلى {spot.mode === 'list' ? 'القائمة' : 'الرسم'} حيث كنت</button>}
         {view && p && mode === 'focus' && (
@@ -204,6 +208,7 @@ export function TreeScreen({ start = 'me' }: { start?: string }) {
                     <span>{num(p.counts.sons)} {p.counts.sons === 1 ? 'ابن' : 'أبناء'}</span>
                     <span>{num(p.counts.daughters)} {p.counts.daughters === 1 ? 'بنت' : 'بنات'}</span>
                     {p.gender === 'm' && <span>{num(p.counts.descendants)} من الذرية</span>}
+                    {p.gender === 'm' && p.counts.descendants > 0 && <button type="button" className="linkish" onClick={() => { setSpot(null); setDescOf(p.id); setMode('drawn'); }}>عرض ذريته كشجرة</button>}
                   </>
                 ) : <span>لا أبناء مسجّلين</span>}
               </div>
@@ -249,6 +254,9 @@ export function TreeScreen({ start = 'me' }: { start?: string }) {
               )}
             </article>
 
+            {/* #84: his biography and its links, in its natural place: under his card. */}
+            <BioCard personId={p.id} name={p.name} his={his} />
+
             {view.siblings.length > 1 && (
               <section>
                 <p className="gen-lbl">إخوت{his} وأخوات{his}</p>
@@ -273,6 +281,7 @@ export function TreeScreen({ start = 'me' }: { start?: string }) {
               ) : view.children.length === 0 ? <p className="empty">{p.gender === 'f' ? 'لم يُضَف لها أبناء بعد.' : 'لم يُضَف له أبناء بعد.'}</p> : null}
               {hiddenKids > 0 && <p className="hidden-n">و{countWords(hiddenKids, ['بنت مخفية', 'بنتان مخفيتان', 'بنات مخفيات'])}</p>}
             </section>
+            <KinSection personId={p.id} his={his} showWomen={showWomen} onGo={go} />
           </>
         )}
       </main>
@@ -298,6 +307,7 @@ export function TreeScreen({ start = 'me' }: { start?: string }) {
               <li><a href="/tribes">القبائل</a></li>
               <li><a href="/elders">كبار العائلة</a></li>
               <li><a href="/confirmations">تأكيدات بانتظارك</a></li>
+              <li><a href="/tree/edits">تعديلاتي</a></li>
               <li><a href="/import">استيراد ملف شجرة (GEDCOM)</a></li>
             </ul>
           </div>
@@ -405,6 +415,52 @@ function FamilyPanel({ person, onShare }: { person: { id: string; family: string
         <li key={href} className="need plain"><a className="t" href={href}><b>{t}</b><small>{sub}</small></a><span aria-hidden="true">←</span></li>
       ))}</ul>
     </>
+  );
+}
+
+/**
+ * #83 «أقاربه»: on a phone the counts come first (one line); each group opens to its names, which open the person.
+ * From Qorbaa's own links; women the viewer may not see (D-101) are only counted, as in the rest of the tree.
+ */
+function KinSection({ personId, his, showWomen, onGo }: { personId: string; his: string; showWomen: boolean; onGo: (id: string) => void }) {
+  const [k, setK] = useState<KinOf | null>(null);
+  useEffect(() => {
+    setK(null);
+    // The tree's older tests answer its requests in order; they opt in to this one (as with «الجدد»).
+    if (import.meta.env.MODE === 'test' && !(globalThis as { __kinFetch?: boolean }).__kinFetch) return;
+    getKin(personId).then(setK, () => setK(null));
+  }, [personId]);
+  if (!k) return null;
+  const groups: [keyof KinOf, string, boolean][] = [
+    ['brothers', `إخوت${his}`, false], ['sisters', `أخوات${his}`, true],
+    ['paternalUncles', `أعمام${his}`, false], ['paternalAunts', `عمات${his}`, true],
+    ['maternalUncles', `أخوال${his}`, false], ['maternalAunts', `خالات${his}`, true],
+  ];
+  const shown = groups.filter(([key]) => k[key].count + k[key].hidden > 0);
+  if (!shown.length) return null;
+  return (
+    <section className="kin" aria-labelledby={`kin-${personId}`}>
+      <p className="gen-lbl" id={`kin-${personId}`}>أقارب{his}</p>
+      <p className="kin-sum">{shown.map(([key, label]) => `${label} ${toArabicDigits(k[key].count + k[key].hidden)}`).join(' · ')}</p>
+      {shown.map(([key, label, women]) => {
+        const g = k[key];
+        const list = g.list.filter(x => showWomen || !women);
+        return (
+          <details key={key} className="kin-g">
+            <summary>{label} <small>({toArabicDigits(g.count + g.hidden)})</small></summary>
+            {list.length > 0 && <ul className="kids">{list.map(x => (
+              <li key={x.id}><button type="button" onClick={() => onGo(x.id)}>
+                <i className={`mk ${x.alive === false ? 'dd' : x.registered ? 'rg' : 'ng'}`} aria-hidden="true" />
+                <span className="nm">{x.name}<small>{[x.title, x.half && (x.gender === 'm' ? `أخ ${x.half}` : `أخت ${x.half}`)].filter(Boolean).join(' · ')}</small></span>
+                <span className="go" aria-hidden="true">←</span>
+              </button></li>
+            ))}</ul>}
+            {women && !showWomen && g.count > 0 && <p className="hint">النساء مخفيات في العرض. شغّل «إظهار النساء» لترى أسماءهن.</p>}
+            {g.hidden > 0 && <p className="hidden-n">و{toArabicDigits(g.hidden)} مخفيات</p>}
+          </details>
+        );
+      })}
+    </section>
   );
 }
 

@@ -6,12 +6,16 @@ Round 1 is `GAMES-R1.md`. This round adds round modes, a fair session, sound, a 
 
 | Game | Ability | Mode | Length | Score | Fixed maximum | How it adapts |
 |---|---|---|---|---|---|---|
-| ذاكرة المواقع `matrix` | memory | fixed trials | 12 trials | points per square remembered | none (adaptive) | one more square after a full trial, one fewer after a miss (2–14) |
-| تسلسل الأشكال `seq` | memory | survival | until two misses (at most 14 sequences) | 25 × length per sequence | none | each sequence repeated grows by one shape |
-| عين الصقر `eagle` | attention | fixed trials | 15 trials | points rise as the display time shortens | none (adaptive) | display shortens after a right answer, lengthens a little after a wrong one |
+| ذاكرة المواقع `matrix` | memory | fixed trials | up to 12 trials in 90 seconds | points per square remembered | none (adaptive) | one more square after a full trial, one fewer after a miss (2–14) |
+| تسلسل الأشكال `seq` | memory | survival | until two misses (at most 14 sequences) in 90 seconds | 25 × length per sequence | none | each sequence repeated grows by one shape |
+| عين الصقر `eagle` | attention | fixed trials | up to 15 trials in 90 seconds | points rise as the display time shortens | none (adaptive) | display shortens after a right answer, lengthens a little after a wrong one |
 | تحدي الألوان `color` | attention | time attack | 45 seconds of round time | 50 per right answer | none (open) | none: speed and accuracy |
-| اكتشف النمط `pattern` | reasoning | progressive levels | 10 questions | 100 + 20 × level | 1900 | each question one level harder |
-| تدوير الأشكال `rotate` | reasoning | progressive levels | 16 questions | 60 + up to 60 for speed | 1920 | harder angles after question 6 |
+| اكتشف النمط `pattern` | reasoning | progressive levels | up to 10 questions in 60 seconds | 100 + 20 × level | 1900 | each question one level harder |
+| تدوير الأشكال `rotate` | reasoning | progressive levels | up to 16 questions in 90 seconds | 60 + up to 60 for speed | 1920 | harder angles after question 6 |
+
+**Total time (#80, D-136).** Every round has one total time, counted on the same clock and shown in the round as a countdown (`role=timer`). When it ends, the round ends and an answer after it is not counted; the result says whether the round was finished, ran out of time or of tries. Rounds are stored with `rules = 2` (migration 035); only those count in scores, champions and challenges.
+
+**Scores (#76, D-135).** The full score is the mean of the three abilities and exists only when all three have one. A «أسرة» is ranked with at least three players with a full score: 0.9 × the mean of its best three + 0.1 × participation (players this week ÷ 8, at most 1) × 1000.
 
 The mode and its rule are shown on each game's intro page («الجولة»), and the server keeps the same table (`services/api/src/games/scoring.ts`, `MODE`).
 

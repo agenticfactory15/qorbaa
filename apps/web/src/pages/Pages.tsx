@@ -10,6 +10,7 @@ import { InviteFriendButton } from '../join/InviteFriend';
 import { ShareChoice, ShareStatus, type ShareAudience } from '../timeline/Share';
 import { addMemory, addNote, deleteNote, editAbout, getCard, getElders, getFamily, getNotes, getWafa, myGroups, objectMemory, setTribe, type Card, type Elder, type FamilyPage, type Narration, type Note, type Ref, type Wafa } from './api';
 import { FamilyHistory } from './FamilyHistory';
+import { ChatLinks } from './ChatLinks';
 import { CitedText, Narrations, RefsEditor, RefsList, WikiHistory } from './Wiki';
 import { useLeaveGuard } from '../frame/useLeaveGuard';
 
@@ -174,6 +175,7 @@ const WIKI_ERR: Record<string, string> = {
 
 export function FamilyPageView({ id }: { id?: string }) {
   const [f, setF] = useState<FamilyPage | null | 'x'>(null);
+  const [more, setMore] = useState(false); // #87: «المزيد» loads its contents when opened
   const [editing, setEditing] = useState(false);
   const [body, setBody] = useState(''); const [reason, setReason] = useState(''); const [source, setSource] = useState('');
   useLeaveGuard(editing && (reason.trim().length > 0 || source.trim().length > 0));
@@ -217,6 +219,11 @@ export function FamilyPageView({ id }: { id?: string }) {
         {f.founder && <p className="lead">أبعد جدّ معروف: <a href={`/tree/${f.founder.personId}`}>{f.founder.name}</a></p>}
         {/* D-118 §7: generations, branches and the quality of the tree. */}
         {f.kind !== 'tribe' && <FamilyStats groupId={f.id} />}
+        {/* #87: secondary, behind «المزيد»: the WhatsApp group links and the family booklet. */}
+        {f.kind !== 'tribe' && <details className="card more-fam" onToggle={e => setMore((e.target as HTMLDetailsElement).open)}><summary className="subtitle">المزيد</summary>
+          {more && <ChatLinks groupId={f.id} />}
+          <a className="btn quiet small" href={`/family/${f.id}/booklet`}>كتيّب العائلة (PDF)</a>
+        </details>}
         <ul className="menu-list">
           {/* D-107: the references for this tribe or family, and the other tribes. */}
           {f.catalogId && <li><a href={`/lineage/${f.catalogId}`}>{f.kind === 'tribe' ? 'البطون والأفخاذ والعوائل في المراجع' : 'العائلة في كتب الأنساب'}</a></li>}

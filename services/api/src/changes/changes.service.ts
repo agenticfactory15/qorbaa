@@ -70,6 +70,57 @@ export class ChangesService {
     return id;
   }
 
+  /**
+   * #86 (owner, 2026-11-18): «تعديلاتي», the changes this account made to the tree, newest first, with their state
+   * (applied, waiting, refused, undone) and, while waiting, how many of the needed confirmations came. Read only: it
+   * changes nothing in how changes are confirmed. Who answered is not shown, only that a confirmer refused.
+   * Settings (privacy, presence) are not tree edits and are left out.
+   */
+  async mine(accountId: string): Promise<MyChange[]> {
+    const r = await this.pool.query<{ id: string; kind: string; state: string; created_at: Date; reason: string | null; target_person_id: string | null; payload_json: Record<string, unknown> | null; yes: number; no: number }>(
+      `select cs.id, cs.kind, cs.state, cs.created_at, cs.reason, cs.target_person_id, cs.payload_json,
+              (select count(*) filter (where answer = 'yes') from change_confirmation c where c.change_set_id = cs.id)::int as yes,
+              (select count(*) filter (where answer = 'no') from change_confirmation c where c.change_set_id = cs.id)::int as no
+         from change_set cs
+        where cs.author_account_id = $1 and cs.kind not like 'privacy.%'
+        order by cs.created_at desc limit 200`, [accountId]);
+    const ids = new Set<string>();
+    const subject = (x: (typeof r.rows)[number]) => {
+      const p = x.payload_json ?? {};
+      const id = x.target_person_id ?? (typeof p.node === 'string' ? p.node : typeof p.person === 'string' ? p.person : null);
+      if (id) ids.add(id);
+      return id;
+    };
+    const rows = r.rows.map(x => ({ x, who: subject(x) }));
+    const names = new Map((await this.pool.query<{ person_id: string; given: string; family: string | null; removed: boolean }>(
+      'select pn.person_id, pn.given, pn.family, p.removed_at is not null as removed from person_name pn join person p on p.id = pn.person_id where pn.person_id = any($1::uuid[])', [[...ids]])).rows.map(n => [n.person_id, n]));
+    const out: MyChange[] = [];
+    for (const { x, who } of rows) {
+      const n = who ? names.get(who) : undefined;
+      let need: number | null = null;
+      if (x.state === 'pending' && x.target_person_id) need = (await this.confirmers(x.target_person_id, accountId)).required;
+      const p = x.payload_json ?? {};
+      const diff = x.kind === 'person.facts' && p.before && p.after ? factsDiff(p.before as Record<string, unknown>, p.after as Record<string, unknown>) : [];
+      // For an added relative, the person added (the subject above is the one he was added to).
+      let added: MyChange['added'] = null;
+      if (x.kind.startsWith('relative.add_') || x.kind.startsWith('profile.add_')) {
+        const a = (await this.pool.query<{ person_id: string; given: string; family: string | null }>(
+          `select distinct pr.person_id, pn.given, pn.family from relation r join person_record pr on pr.id in (r.from_record, r.to_record)
+             join person_name pn on pn.person_id = pr.person_id where r.change_set_id = $1 and pr.person_id is distinct from $2 limit 1`, [x.id, who])).rows[0];
+        if (a) added = { personId: a.person_id, name: [a.given, a.family ?? ''].filter(Boolean).join(' ') };
+      }
+      out.push({
+        id: x.id, kind: x.kind, added, label: CHANGE_LABEL[x.kind] ?? CHANGE_LABEL[x.kind.split('.')[0] + '.*'] ?? 'تعديل في الشجرة',
+        at: x.created_at.toISOString(), state: x.state as MyChange['state'],
+        person: who && n ? { personId: who, name: [n.given, n.family ?? ''].filter(Boolean).join(' '), removed: n.removed } : null,
+        reason: x.reason, confirmations: x.state === 'pending' ? { yes: x.yes, need: need ?? 1 } : null,
+        refused: x.state === 'rejected' ? (x.no > 0 ? 'رفضه أحد من يحق لهم التأكيد.' : 'لم يُعتمد.') : null,
+        diff,
+      });
+    }
+    return out;
+  }
+
   /** Pending changes this account may answer. */
   async pendingFor(accountId: string): Promise<PendingView[]> {
     const r = await this.pool.query<{ id: string; kind: string; target_person_id: string; author_account_id: string | null; reason: string | null; given: string; author_name: string | null }>(
@@ -175,5 +226,33 @@ export async function removePerson(c: Db, personId: string, actor: string | null
   await c.query('delete from membership where person_id = $1', [personId]);
   await c.query('update person set removed_at = now(), removed_by = $2 where id = $1', [personId, actor]);
   await refreshComponents(c, [personId, ...near.rows.map(x => x.id)]);
+}
+
+export interface MyChange {
+  id: string; kind: string; label: string; at: string; added: { personId: string; name: string } | null; state: 'applied' | 'pending' | 'rejected' | 'reverted';
+  person: { personId: string; name: string; removed: boolean } | null; reason: string | null;
+  confirmations: { yes: number; need: number } | null; refused: string | null; diff: { field: string; before: string; after: string }[];
+}
+
+const CHANGE_LABEL: Record<string, string> = {
+  'relative.add_father': 'أضفت أبًا', 'relative.add_mother': 'أضفت أمًّا', 'relative.add_son': 'أضفت ابنًا', 'relative.add_daughter': 'أضفت بنتًا',
+  'relative.add_brother': 'أضفت أخًا', 'relative.add_sister': 'أضفت أختًا', 'relative.add_wife': 'أضفت زوجة', 'relative.add_husband': 'أضفت زوجًا',
+  'relative.add_milk_mother': 'أضفت أمًّا من الرضاع', 'relative.*': 'أضفت قريبًا', 'relative.set_mother': 'حدّدت الأم',
+  'person.facts': 'عدّلت بيانات شخص', 'person.remove': 'حذفت شخصًا من الشجرة', remove_person: 'اقترحت حذف شخص',
+  identity_link: 'ربطت شخصًا مكررًا بأصله', gedcom_import: 'استوردت ملف شجرة', gedcom_rollback: 'تراجعت عن استيراد',
+  founding_import: 'الاستيراد التأسيسي', tree_prune: 'نظّفت شجرة مستوردة', 'profile.add_*': 'أضفت قريبًا من صفحتي', 'profile.*': 'عدّلت صفحتي',
+  'join.start_tree': 'بدأت شجرة', 'claim.*': 'تحقق من الانتماء',
+};
+
+const FIELD: Record<string, string> = { life_status: 'الحالة', birth: 'الميلاد', death: 'الوفاة', names: 'الاسم' };
+function show(v: unknown): string {
+  if (v === null || v === undefined || v === '') return '—';
+  if (typeof v === 'object') return Object.values(v as Record<string, unknown>).filter(x => x !== null && x !== undefined && x !== '').map(x => (typeof x === 'object' ? show(x) : String(x))).join(' ');
+  return v === 'alive' ? 'حي' : v === 'deceased' ? 'متوفى' : v === 'unknown' ? 'غير معروف' : String(v);
+}
+/** «الفرق بين الحقول»: only the fields that changed, in words. */
+function factsDiff(before: Record<string, unknown>, after: Record<string, unknown>) {
+  return Object.keys(after).filter(k => JSON.stringify(before[k] ?? null) !== JSON.stringify(after[k] ?? null))
+    .map(k => ({ field: FIELD[k] ?? k, before: show(before[k]), after: show(after[k]) }));
 }
 

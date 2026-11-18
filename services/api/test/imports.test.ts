@@ -99,7 +99,8 @@ describe.skipIf(!testUrl)('GEDCOM import', () => {
     const fam = (await ctx.pool.query(`select id from kin_group where kind = 'family' and name = 'الاصطناعي'`)).rows[0].id;
     expect((await http().get(`/api/groups/${fam}`).set('cookie', c)).body).toMatchObject({ founder: { name: 'زيد' }, generations: 5 });
     // Undo restores the tree exactly.
-    expect((await http().post(`/api/imports/${id}/rollback`).set('cookie', c).send({ confirm: true })).body.state).toBe('rolled_back');
+    const rb = (await http().post(`/api/imports/${id}/rollback`).set('cookie', c).send({ confirm: true })).body;
+    expect(rb.state).toBe('rolled_back');
     const e2 = (await kin.engineFor(P().fahd!))!;
     expect(e2.parents(P().founder!)).toEqual([]);
     expect(e2.children(P().fahd!)).toEqual([]);
@@ -276,8 +277,20 @@ describe.skipIf(!testUrl)('GEDCOM import', () => {
     await tx(ctx.pool, async t => { await addRelation(t, 'PARENT_OF', saudRec, kid.recordId, 'confirmed', ctx.demo.inviterAccountId, null); });
     const ask = await http().post(`/api/imports/${id}/rollback`).set('cookie', c).send({});
     expect(ask.status).toBe(409);
-    expect(ask.body).toEqual({ error: 'dependent_edits', count: 1 });
-    const done = await http().post(`/api/imports/${id}/rollback`).set('cookie', c).send({ confirm: true });
+    expect(ask.body).toMatchObject({ error: 'dependent_edits', count: 1, detail: { links: 1, changes: 0, data: 0 } });
+    // #81: confirming does not make it safe: still refused, nothing deleted.
+    expect((await http().post(`/api/imports/${id}/rollback`).set('cookie', c).send({ confirm: true })).body).toMatchObject({ error: 'dependent_edits' });
+    expect((await ctx.pool.query('select count(*)::int as n from relation where to_record = $1', [kid.recordId])).rows[0].n).toBe(1);
+    // A later edit of a fact, or a biography, counts too.
+    const saud = (await ctx.pool.query('select person_id from person_record where id = $1', [saudRec])).rows[0].person_id;
+    await http().put(`/api/persons/${saud}/bio`).set('cookie', c).send({ body: 'سيرة', reason: 'أول سيرة' });
+    expect((await http().post(`/api/imports/${id}/rollback`).set('cookie', c).send({})).body).toMatchObject({ detail: { links: 1, data: 1 } });
+    // Once those are gone (each undone on its own), the undo is safe again and restores the tree exactly.
+    await ctx.pool.query('delete from relation where to_record = $1', [kid.recordId]);
+    await ctx.pool.query(`update knowledge_page set current_revision_id = null where person_id = $1`, [saud]);
+    await ctx.pool.query(`delete from revision where page_id in (select id from knowledge_page where person_id = $1)`, [saud]);
+    await ctx.pool.query(`delete from knowledge_page where person_id = $1`, [saud]);
+    const done = await http().post(`/api/imports/${id}/rollback`).set('cookie', c).send({});
     expect(done.body.state).toBe('rolled_back');
     for (const t of ['person_name', 'membership', 'person_record']) await ctx.pool.query(`delete from ${t} where person_id = $1`, [kid.personId]);
     await ctx.pool.query('delete from person where id = $1', [kid.personId]);

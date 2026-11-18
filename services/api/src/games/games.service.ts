@@ -12,7 +12,7 @@ import { appOrigin } from '../identity/mail';
 import { hashToken, looksLikeToken, newToken } from '../invites/tokens';
 import { RateLimiter, type Limit } from '../identity/rate-limit';
 import {
-  ABILITIES, ABILITY_NAME, ABILITY_OF, BAND_MIN_PLAYERS, BAND_NAME, GAMES, GAME_NAME, POPULATION_MIN, abilityIndex, band, branchScore, gameIndex,
+  ABILITIES, ABILITY_NAME, ABILITY_OF, BAND_MIN_PLAYERS, BAND_NAME, GAMES, GAME_NAME, POPULATION_MIN, abilityIndex, band, familyScore, fullIndex, PARTICIPATION_FULL, gameIndex,
   gregorianOf, MASTERY_MIN_ROUNDS, MODE, accuracyOf, achievements, mastery, maxShare, trend, populationIndex, priorIndex, validRound, weekAbilityIndex, weekStart, type Ability, type Band, type Game,
 } from './scoring';
 
@@ -112,14 +112,14 @@ export class GamesService {
   async scoreIndex(game: Game, score: number): Promise<number> {
     const r = await this.pool.query<{ below: number; equal: number; total: number }>(
       `select count(*) filter (where score < $2)::int as below, count(*) filter (where score = $2)::int as equal, count(*)::int as total
-         from game_round where game = $1 and played_at > now() - interval '365 days'`, [game, score]);
+         from game_round where game = $1 and rules = 2 and played_at > now() - interval '365 days'`, [game, score]);
     const x = r.rows[0]!;
     return x.total >= POPULATION_MIN ? populationIndex(x.below, x.equal, x.total) : priorIndex(game, score);
   }
 
   /** #71 D9: on what the index rests: the Qorbaa rounds (a real rank) or the starting table (an estimate). */
   async indexBasis(game: Game): Promise<{ basis: 'population' | 'starting'; sample: number }> {
-    const n = (await this.pool.query<{ n: number }>(`select count(*)::int as n from game_round where game = $1 and played_at > now() - interval '365 days'`, [game])).rows[0]!.n;
+    const n = (await this.pool.query<{ n: number }>(`select count(*)::int as n from game_round where game = $1 and rules = 2 and played_at > now() - interval '365 days'`, [game])).rows[0]!.n;
     return { basis: n >= POPULATION_MIN ? 'population' : 'starting', sample: n };
   }
 
@@ -147,7 +147,7 @@ export class GamesService {
   }
 
   private async myRounds(personId: string): Promise<RoundRow[]> {
-    return (await this.pool.query<RoundRow>('select person_id, game, score, score_pi, played_at, mode from game_round where person_id = $1 order by played_at', [personId])).rows;
+    return (await this.pool.query<RoundRow>('select person_id, game, score, score_pi, played_at, mode from game_round where person_id = $1 and rules = 2 order by played_at', [personId])).rows;
   }
 
   private profileOf(rounds: RoundRow[]) {
@@ -160,9 +160,10 @@ export class GamesService {
       const rounds = gs.reduce((n, g) => n + g.rounds, 0);
       return { ability: a, index: abilityIndex(gs), rounds, roundsNeeded: Math.max(0, 3 - rounds) };
     });
-    const known = abilities.filter(a => a.index !== null);
-    const overall = known.length ? Math.round(known.reduce((s, a) => s + a.index!, 0) / known.length) : null;
-    return { games, abilities, overall };
+    // #76: the full score only when all three abilities are measured; the abilities still missing are named.
+    const overall = fullIndex(abilities.map(a => a.index));
+    const missing = abilities.filter(a => a.index === null).map(a => a.ability);
+    return { games, abilities, overall, fullMissing: missing };
   }
 
   /**
@@ -184,7 +185,9 @@ export class GamesService {
       ...prof, firstVisit: rounds.length === 0,
       // #71 D11: mastery of each game and the achievements, from the games only.
       mastery: Object.fromEntries(prof.games.map(g => [g.game, g.rounds >= MASTERY_MIN_ROUNDS ? mastery(g.index) : null])),
-      achievements: achievements(rounds, wins),
+      // Achievements are about what was done, so rounds played before the fixed times (#80) still count.
+      achievements: achievements((await this.pool.query<RoundRow>('select person_id, game, score, score_pi, played_at, mode from game_round where person_id = $1 order by played_at', [me.personId])).rows, wins),
+      olderRounds: (await this.pool.query<{ n: number }>('select count(*)::int as n from game_round where person_id = $1 and rules <> 2', [me.personId])).rows[0]!.n,
       weakest: prof.abilities.every(a => a.index === null) ? null : [...prof.abilities].filter(a => a.index !== null).sort((a, b) => a.index! - b.index!)[0]!.ability,
       workout: this.workout(prof).map(g => ({ game: g, done: rounds.some(r => r.game === g && r.played_at >= new Date(Date.now() - 18 * 3600_000)) })),
       challenges: await this.challengeList(me),
@@ -197,10 +200,15 @@ export class GamesService {
     const me = await this.me(accountId);
     const game = b.game, score = b.score, seed = Number(b.seed);
     if (!validRound(game, score) || !Number.isInteger(seed)) throw bad('round_invalid');
+    // #80: a round from an app that predates the fixed times is not stored as a timed one; the page must be reloaded.
+    if (b.rules !== 2) throw new ConflictException({ error: 'app_outdated' });
     const clientId = typeof b.clientId === 'string' && /^[A-Za-z0-9_-]{8,64}$/.test(b.clientId) ? b.clientId : null;
     const detail = b.detail && typeof b.detail === 'object' && JSON.stringify(b.detail).length < 2000 ? b.detail : {};
     const challengeId = typeof b.challengeId === 'string' && /^[0-9a-f-]{36}$/.test(b.challengeId) ? b.challengeId : null;
     const beforeRounds = await this.myRounds(me.personId);
+    // Achievements count every round, also those before the fixed times (#80).
+    const allRounds = async () => (await this.pool.query<RoundRow>('select person_id, game, score, score_pi, played_at, mode from game_round where person_id = $1 order by played_at', [me.personId])).rows;
+    const allBefore = await allRounds();
     const before = this.profileOf(beforeRounds);
     const pi = await this.scoreIndex(game, score as number);
     const id = await tx(this.pool, async c => {
@@ -227,7 +235,7 @@ export class GamesService {
     const afterRounds = await this.myRounds(me.personId);
     const after = this.profileOf(afterRounds);
     const wins = await this.challengeWins(me.personId);
-    const achBefore = new Set(achievements(beforeRounds, wins).filter(a => a.done).map(a => a.key));
+    const achBefore = new Set(achievements(allBefore, wins).filter(a => a.done).map(a => a.key));
     const basis = await this.indexBasis(game);
     const g = after.games.find(x => x.game === game)!, gb = before.games.find(x => x.game === game)!;
     const ab = after.abilities.find(a => a.ability === ABILITY_OF[game])!;
@@ -250,7 +258,7 @@ export class GamesService {
       },
       previousBest: gb.best, trend: trend(g.history),
       mastery: g.rounds >= MASTERY_MIN_ROUNDS ? mastery(g.index) : null, masteryBefore: gb.rounds >= MASTERY_MIN_ROUNDS ? mastery(gb.index) : null,
-      newAchievements: achievements(afterRounds, wins).filter(a => a.done && !achBefore.has(a.key)).map(a => ({ key: a.key, name: a.name, hint: a.hint })),
+      newAchievements: achievements(await allRounds(), wins).filter(a => a.done && !achBefore.has(a.key)).map(a => ({ key: a.key, name: a.name, hint: a.hint })),
     };
   }
 
@@ -262,7 +270,7 @@ export class GamesService {
     const rounds = (await this.pool.query<RoundRow & { opt: boolean | null }>(
       `select r.person_id, r.game, r.score, r.score_pi, r.played_at, r.mode, s.champions_opt_in as opt
          from game_round r join person p on p.id = r.person_id left join game_setting s on s.person_id = r.person_id
-        where p.component_id = $1 and r.mode <> 'guest'`, [comp])).rows;
+        where p.component_id = $1 and r.mode <> 'guest' and r.rules = 2`, [comp])).rows;
     const optIn = new Set(rounds.filter(r => r.opt).map(r => r.person_id));
     const visible = await this.visibleResults(me, [...optIn]);
     const names = await this.names([...optIn]);
@@ -291,10 +299,14 @@ export class GamesService {
     // ability; this week and overall; and where I stand against the best. Every index counts from the first round
     // («عمومًا» used to wait for three rounds per ability and showed nobody).
     const abilityOf = (rs: RoundRow[], a: Ability) => weekAbilityIndex(GAMES.filter(g => ABILITY_OF[g] === a).map(g => { const x = rs.filter(r => r.game === g); return { index: gameIndex(x.map(r => r.score_pi)), rounds: x.length }; }));
+    // #76: the full score is cumulative and needs all three abilities measured (profileOf); this week's full ranking
+    // takes it for those who played at least one valid round this week. The ability boards stay as they were, open to
+    // anyone who played in that ability.
+    const fullOf = new Map<string, number | null>();
+    const fullFor = (id: string) => { if (!fullOf.has(id)) fullOf.set(id, this.profileOf(rounds.filter(r => r.person_id === id)).overall); return fullOf.get(id)!; };
     const scoreOf = (rs: RoundRow[], key: Ability | 'all'): number | null => {
       if (key !== 'all') return abilityOf(rs, key);
-      const xs = ABILITIES.map(a => abilityOf(rs, a)).filter((x): x is number => x !== null);
-      return xs.length ? Math.round(xs.reduce((a, b) => a + b, 0) / xs.length) : null;
+      return this.profileOf(rs).overall;
     };
     const inGroup = (r: RoundRow, key: Ability | 'all') => key === 'all' || ABILITY_OF[r.game] === key;
     const people = [...new Set(rounds.map(r => r.person_id))];
@@ -312,6 +324,11 @@ export class GamesService {
     const perAbility = (['all', ...ABILITIES] as const).map(a => {
       const val = (id: string, which: 'week' | 'overall' | 'before') => {
         const mine = rounds.filter(r => r.person_id === id);
+        if (a === 'all') {
+          if (which === 'overall') return fullFor(id);
+          if (which === 'week') return mine.some(r => r.played_at >= since) ? fullFor(id) : null;
+          return scoreOf(mine.filter(r => r.played_at < since), 'all');
+        }
         return scoreOf(which === 'week' ? mine.filter(r => r.played_at >= since) : which === 'before' ? mine.filter(r => r.played_at < since) : mine, a);
       };
       const pick = (which: 'week' | 'overall') => {
@@ -333,6 +350,7 @@ export class GamesService {
         overall: { top: pick('overall') },
         me: { week: val(me.personId, 'week'), overall: val(me.personId, 'overall') },
         ranking: rank(val),
+        ...(a === 'all' ? { eligibility: { needed: this.profileOf(rounds.filter(r => r.person_id === me.personId)).fullMissing, note: 'يدخل الترتيب الكامل من أكمل تقييم القدرات الثلاث (ثلاث جولات على الأقل في كل قدرة)، وفي ترتيب الأسبوع من لعب منهم جولة واحدة على الأقل هذا الأسبوع.' } } : {}),
       };
     });
     return { since, perGame, perAbility, weekRounds, comp };
@@ -357,7 +375,7 @@ export class GamesService {
    * - الأسر الوسطى: headed by men of generation (deepest − 3);
    * - الأسر الصغرى: headed by men of generation (deepest − 2), a man, his children and grandchildren.
    * Generations are counted from the grandfather (1). A level that falls on or above the first is dropped, so a short
-   * tree shows one or two levels. Each scored by branchScore (D-116).
+   * tree shows one or two levels. Each scored by familyScore (#76).
    */
   private async branches(me: Me, weekRounds: RoundRow[]) {
     const fam = (await this.pool.query<{ group_id: string; name: string }>(
@@ -380,8 +398,11 @@ export class GamesService {
     const deepest = Math.max(...members.map(m => gen(m.person_id)));
     const heads = [...new Set([2, deepest - 3, deepest - 2].filter(h => h >= 2))].sort((a, b) => a - b);
     const LEVEL = ['الأسر الكبرى', 'الأسر الوسطى', 'الأسر الصغرى'];
-    const byPlayer = new Map<string, number[]>();
-    for (const r of weekRounds) if (inFam.has(r.person_id)) byPlayer.set(r.person_id, [...(byPlayer.get(r.person_id) ?? []), r.score_pi]);
+    // #76: each member counts once, with his cumulative full index, if he is eligible and played this week.
+    const activeIds = [...new Set(weekRounds.filter(r => inFam.has(r.person_id)).map(r => r.person_id))];
+    const allRounds = activeIds.length ? (await this.pool.query<RoundRow>(`select person_id, game, score, score_pi, played_at, mode from game_round where person_id = any($1::uuid[]) and mode <> 'guest' and rules = 2 order by played_at`, [activeIds])).rows : [];
+    const byPlayer = new Map<string, number>();
+    for (const id of activeIds) { const f = this.profileOf(allRounds.filter(r => r.person_id === id)).overall; if (f !== null) byPlayer.set(id, f); }
     const names = await this.names([founder]);
     const levels = [];
     for (const [i, h] of heads.entries()) {
@@ -389,18 +410,18 @@ export class GamesService {
       const headOf = (x: string): string | null => { const g = gen(x); return g >= h ? chain(x)[g - h]! : null; };
       const joined = new Map<string, number>(), weekly = new Map<string, number[]>();
       for (const m of members) if (m.joined) { const b = headOf(m.person_id); if (b) joined.set(b, (joined.get(b) ?? 0) + 1); }
-      for (const [pid, xs] of byPlayer) { const b = headOf(pid); if (b) weekly.set(b, [...(weekly.get(b) ?? []), Math.round(xs.reduce((a, c) => a + c, 0) / xs.length)]); }
+      for (const [pid, f] of byPlayer) { const b = headOf(pid); if (b) weekly.set(b, [...(weekly.get(b) ?? []), f]); }
       const ids = [...new Set([...joined.keys(), ...weekly.keys()])];
       const nm = await this.names(ids);
       const myHead = headOf(me.personId);
-      const list = ids.map(x => ({ personId: x, name: `أسرة ${nm.get(x) ?? ''}`, mine: x === myHead, players: weekly.get(x)?.length ?? 0, joined: joined.get(x) ?? 0, score: branchScore(weekly.get(x) ?? [], joined.get(x) ?? 0) }))
+      const list = ids.map(x => { const f = familyScore(weekly.get(x) ?? []); return { personId: x, name: `أسرة ${nm.get(x) ?? ''}`, mine: x === myHead, players: weekly.get(x)?.length ?? 0, joined: joined.get(x) ?? 0, score: f?.score ?? null, strength: f?.strength ?? null, participation: f?.participation ?? null }; })
         .filter(b => b.joined > 0 || b.players > 0)
         .sort((a, b) => (b.score ?? -1) - (a.score ?? -1) || b.players - a.players);
       const name = heads.length === 1 ? 'الأسر' : i === 0 ? LEVEL[0]! : i === heads.length - 1 ? LEVEL[2]! : LEVEL[1]!;
       const about = h === 2 ? `أسر أبناء الجد ${names.get(founder) ?? ''}` : `رأس كل أسرة من الجيل ${toAr(h)} من الجد ${names.get(founder) ?? ''}`;
       levels.push({ key: `g${h}`, name, about, generation: h, list });
     }
-    return { family: fam.name, levels, list: levels[0]?.list ?? [], formula: 'نتيجة الأسرة = ٠٫٧ × متوسط مؤشر أفضل خمسة لاعبين فيها هذا الأسبوع + ٠٫٣ × نسبة من لعب من أفرادها المنضمين × ١٠٠٠. تظهر الأسرة حين يلعب منها ثلاثة على الأقل. الأسرة رجل وذريته عبر أبنائه؛ الكبرى لأبناء الجد، والصغرى لرجل وأبنائه وأحفاده.' };
+    return { family: fam.name, levels, list: levels[0]?.list ?? [], participationFull: PARTICIPATION_FULL, formula: 'درجة الأسرة من ١٠٠٠ = ٩٠٪ القوة + ١٠٪ المشاركة. القوة: متوسط أعلى ثلاث درجات كاملة لأفرادها المؤهلين الذين لعبوا هذا الأسبوع. المشاركة: عدد هؤلاء من ٨ (ولا تزيد بعد ٨، أيًّا كان حجم الأسرة). المؤهل من أكمل تقييم القدرات الثلاث. تدخل الأسرة الترتيب حين يكون فيها ثلاثة مؤهلون لعبوا هذا الأسبوع. الأسرة رجل وذريته عبر أبنائه؛ الكبرى لأبناء الجد، والصغرى لرجل وأبنائه وأحفاده.' };
   }
 
   /** Champions by age band (D-116): only people whose birth year the viewer may see, by its profile audience. */
@@ -436,7 +457,7 @@ export class GamesService {
     if (myBand) {
       const all = (await this.pool.query<{ person_id: string; game: Game; score_pi: number; birth_year: number; birth_calendar: string | null }>(
         `select r.person_id, r.game, r.score_pi, p.birth_year, p.birth_calendar from game_round r join person p on p.id = r.person_id
-          where p.birth_year is not null and r.played_at > now() - interval '180 days' order by r.played_at`)).rows
+          where p.birth_year is not null and r.rules = 2 and r.played_at > now() - interval '180 days' order by r.played_at`)).rows
         .filter(r => band(gregorianOf(r.birth_year, r.birth_calendar)) === myBand);
       const people = new Map<string, RoundRow[]>();
       for (const r of all) people.set(r.person_id, [...(people.get(r.person_id) ?? []), { ...r, score: 0, played_at: new Date(), mode: 'solo' }]);
@@ -489,7 +510,7 @@ export class GamesService {
     const to = typeof b.toPersonId === 'string' ? b.toPersonId : '', roundId = typeof b.roundId === 'string' ? b.roundId : '';
     if (!/^[0-9a-f-]{36}$/.test(to) || !/^[0-9a-f-]{36}$/.test(roundId) || to === me.personId) throw bad('challenge_invalid');
     const round = (await this.pool.query<{ game: Game; seed: number; score: number }>(
-      `select game, seed, score from game_round where id = $1 and person_id = $2 and played_at > now() - interval '1 day'`, [roundId, me.personId])).rows[0];
+      `select game, seed, score from game_round where id = $1 and person_id = $2 and rules = 2 and played_at > now() - interval '1 day'`, [roundId, me.personId])).rows[0];
     if (!round) throw bad('round_invalid');
     const allowedTo = (await this.relatives(accountId)).find(r => r.personId === to);
     if (!allowedTo) throw new ForbiddenException({ error: 'not_challengeable' });
@@ -559,11 +580,11 @@ export class GamesService {
     // Owner's note 4: where his score stands among all Qurba players of this game, and his family among the families
     // this week. Counts and ranks only: no other person's name or score reaches a guest.
     const st = (await this.pool.query<{ below: number; total: number }>(
-      `select count(*) filter (where score < $2)::int as below, count(*)::int as total from game_round where game = $1 and mode <> 'guest'`, [x.game, x.guest_score])).rows[0]!;
+      `select count(*) filter (where score < $2)::int as below, count(*)::int as total from game_round where game = $1 and mode <> 'guest' and rules = 2`, [x.game, x.guest_score])).rows[0]!;
     // Owner's note 5 (2026-11-17): his «أسرة» (the widest level) among the family's branches, not the big family.
     const week = (await this.pool.query<RoundRow>(
       `select r.person_id, r.game, r.score, r.score_pi, r.played_at, r.mode from game_round r join person p on p.id = r.person_id
-        where p.component_id = (select component_id from person where id = $1) and r.mode <> 'guest' and r.played_at >= $2`, [x.to_person_id, weekStart()])).rows;
+        where p.component_id = (select component_id from person where id = $1) and r.mode <> 'guest' and r.rules = 2 and r.played_at >= $2`, [x.to_person_id, weekStart()])).rows;
     const br = kin ? await this.branches({ accountId: '', personId: x.to_person_id, gender: 'm', kin }, week) : null;
     const lvl = br?.levels[0], scored = lvl?.list.filter(b => b.score !== null) ?? [], mine = lvl?.list.find(b => b.mine);
     return {
@@ -579,6 +600,7 @@ export class GamesService {
     if (x.expires_at < new Date()) throw new ConflictException({ error: 'challenge_expired' });
     if (x.guest_score !== null || x.joined) throw new ConflictException({ error: 'challenge_played' });
     if (b.game !== x.game || !validRound(b.game, b.score) || Number(b.seed) !== x.seed) throw bad('round_invalid');
+    if (b.rules !== 2) throw new ConflictException({ error: 'app_outdated' }); // #80
     const detail = b.detail && typeof b.detail === 'object' && JSON.stringify(b.detail).length < 2000 ? b.detail : {};
     const u = await this.pool.query('update game_challenge set guest_score = $2, guest_detail = $3, guest_played_at = now() where id = $1 and guest_score is null', [x.id, b.score, detail]);
     if (!u.rowCount) throw new ConflictException({ error: 'challenge_played' });
@@ -594,8 +616,9 @@ export class GamesService {
   async startChallenge(accountId: string, id: string) {
     const me = await this.me(accountId);
     if (!/^[0-9a-f-]{36}$/.test(id)) throw new NotFoundException();
-    const x = (await this.pool.query<{ to_round_id: string | null; expires_at: Date; to_started_at: Date | null }>('select to_round_id, expires_at, to_started_at from game_challenge where id = $1 and to_person_id = $2', [id, me.personId])).rows[0];
+    const x = (await this.pool.query<{ to_round_id: string | null; expires_at: Date; to_started_at: Date | null; rules: number }>('select c.to_round_id, c.expires_at, c.to_started_at, f.rules from game_challenge c join game_round f on f.id = c.from_round_id where c.id = $1 and c.to_person_id = $2', [id, me.personId])).rows[0];
     if (!x) throw new NotFoundException();
+    if (x.rules !== 2) throw new ConflictException({ error: 'challenge_outdated' }); // #80: played before the fixed times
     if (x.to_round_id) throw new ConflictException({ error: 'challenge_played' });
     if (x.expires_at < new Date()) throw new ConflictException({ error: 'challenge_expired' });
     if (x.to_started_at && Date.now() - x.to_started_at.getTime() > START_GRACE_MS) throw new ConflictException({ error: 'challenge_started' });
@@ -607,6 +630,7 @@ export class GamesService {
     const x = await this.guestRow(token);
     if (x.expires_at < new Date()) throw new ConflictException({ error: 'challenge_expired' });
     if (x.guest_score !== null || x.joined) throw new ConflictException({ error: 'challenge_played' });
+    if ((await this.pool.query<{ rules: number }>('select f.rules from game_challenge c join game_round f on f.id = c.from_round_id where c.id = $1', [x.id])).rows[0]?.rules !== 2) throw new ConflictException({ error: 'challenge_outdated' });
     const st = (await this.pool.query<{ guest_started_at: Date | null }>('select guest_started_at from game_challenge where id = $1', [x.id])).rows[0]!.guest_started_at;
     if (st && Date.now() - st.getTime() > START_GRACE_MS) throw new ConflictException({ error: 'challenge_started' });
     await this.pool.query('update game_challenge set guest_started_at = coalesce(guest_started_at, now()) where id = $1', [x.id]);

@@ -23,6 +23,13 @@ export class PagesController {
 
   @Get('groups/mine') async mine(@Req() req: Request) { return this.pages.myGroups(await this.acc(req)); }
   @Get('relatives/close') async close(@Req() req: Request) { return this.pages.closeRelatives(await this.acc(req)); }
+  @Get('persons/:id/bio') async bio(@Req() req: Request, @Param('id') id: string) { return this.pages.bio(await this.acc(req), id); }
+  @Put('persons/:id/bio') async editBio(@Req() req: Request, @Param('id') id: string, @Body() b: Record<string, unknown>) { return this.pages.editBio(await this.acc(req), id, b ?? {}); }
+  @Get('persons/:id/bio/history') async bioHistory(@Req() req: Request, @Param('id') id: string) { return this.pages.bioHistory(await this.acc(req), id); }
+  @Get('persons/:id/descendants') async desc(@Req() req: Request, @Param('id') id: string) { return this.pages.descendantStats(await this.acc(req), id); }
+  @Get('groups/:id/chat') async chat(@Req() req: Request, @Param('id') id: string) { return this.pages.chatLinks(await this.acc(req), id); }
+  @Put('groups/:id/chat') async setChat(@Req() req: Request, @Param('id') id: string, @Body() b: Record<string, unknown>) { return this.pages.setChatLink(await this.acc(req), id, b ?? {}); }
+  @Get('groups/:id/bios') async bios(@Req() req: Request, @Param('id') id: string) { return this.pages.familyBios(await this.acc(req), id); }
   @Get('groups/:id/stats') async stats(@Req() req: Request, @Param('id') id: string) { return this.pages.familyStats(await this.acc(req), id); }
   @Get('groups/:id') async group(@Req() req: Request, @Param('id') id: string) { return this.pages.familyPage(await this.acc(req), id); }
   @Put('groups/:id/tribe') async tribe(@Req() req: Request, @Param('id') id: string, @Body() b: { name?: unknown }) { return this.pages.setTribe(await this.acc(req), id, b?.name); }

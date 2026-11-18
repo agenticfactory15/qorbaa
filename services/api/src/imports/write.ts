@@ -110,24 +110,50 @@ export async function writeTree(c: PoolClient, s: Analysis, o: { batchId: string
 }
 
 /** Edits by anyone after the import that touch imported records (they must be confirmed before a rollback). */
-export async function dependents(c: Pool | PoolClient, id: string, cs: string): Promise<number> {
-  const r = await c.query<{ n: number }>(
+/**
+ * #81 (owner, 2026-11-18): what was done to the batch's people after the import, by anyone: links added or changed
+ * (not written by the import), changes and proposals about them (facts, mother, removal, merges), and the app's own
+ * data about them (posts, memories, events, biographies, requests, games, notes). Any of these makes a whole-batch undo
+ * unsafe: it would delete or change them. The undo is then refused, even when confirmed; each change is undone on its
+ * own instead.
+ */
+export async function laterEdits(c: Pool | PoolClient, id: string, cs: string): Promise<{ links: number; changes: number; data: number; total: number }> {
+  // The people the undo would delete: those whose every record came from this batch (a person merged into someone
+  // already in the tree keeps that person, so what was done to him is not lost).
+  const persons = `select distinct pr.person_id from person_record pr where pr.import_batch_id = $1
+                     and not exists (select 1 from person_record o where o.person_id = pr.person_id and o.import_batch_id is distinct from $1)`;
+  const links = (await c.query<{ n: number }>(
     `select count(*)::int as n from relation r
       where (r.from_record in (select id from person_record where import_batch_id = $1) or r.to_record in (select id from person_record where import_batch_id = $1))
-        and r.change_set_id is distinct from $2`, [id, cs]);
-  return r.rows[0]!.n;
+        and r.change_set_id is distinct from $2`, [id, cs])).rows[0]!.n;
+  const changes = (await c.query<{ n: number }>(
+    `select count(*)::int as n from change_set x
+      where x.id is distinct from $2 and x.kind not in ('gedcom_import', 'founding_import', 'gedcom_rollback') and (x.payload_json->>'batch') is distinct from ($1::uuid)::text
+        and (x.target_person_id in (${persons}) or (x.payload_json->>'node') in (select person_id::text from (${persons}) p)
+             or (x.payload_json->>'person') in (select person_id::text from (${persons}) p))`, [id, cs])).rows[0]!.n;
+  const refs: [string, string][] = [['post', 'about_person_id'], ['memory_entry', 'person_id'], ['family_event', 'person_id'], ['help_request', 'subject_person_id'],
+    ['fund_nomination', 'nominee_person_id'], ['private_note', 'person_id'], ['relative_declaration', 'person_id'], ['knowledge_page', 'person_id'], ['person_photo', 'person_id']];
+  let data = 0;
+  for (const [t, col] of refs) data += (await c.query<{ n: number }>(`select count(*)::int as n from ${t} where ${col} in (${persons})`, [id])).rows[0]!.n;
+  return { links, changes, data, total: links + changes + data };
+}
+/** Links added by others to the batch's people (kept for callers that count only these). */
+export async function dependents(c: Pool | PoolClient, id: string, cs: string): Promise<number> {
+  return (await laterEdits(c, id, cs)).links;
 }
 
 /**
  * Undo a whole committed batch (§3.7) inside the caller's transaction (the batch row locked by the caller). Refused when a
- * member has claimed a person the batch created; dependent edits are removed only when `confirm` is true.
+ * member has claimed a person the batch created, and (#81) whenever anything was done to its people afterwards: the
+ * undo would delete or change it, and confirming does not change that (the last argument is kept for callers).
  */
-export async function undoBatch(c: PoolClient, b: { id: string; changeSet: string }, accountId: string, confirm: boolean): Promise<void> {
+export async function undoBatch(c: PoolClient, b: { id: string; changeSet: string }, accountId: string, _confirm = false): Promise<void> {
   const { id, changeSet: cs } = b;
-  const dep = await dependents(c, id, cs);
+  const later = await laterEdits(c, id, cs);
+  const dep = later.links;
   const claimed = await c.query(`select 1 from person where account_id is not null and id in (${CREATED_BY_BATCH})`, [id]);
   if (claimed.rowCount) throw Object.assign(new Error('claimed_by_member'), { code409: 'claimed_by_member' });
-  if (dep > 0 && !confirm) throw Object.assign(new Error('dependent_edits'), { code409: 'dependent_edits', count: dep });
+  if (later.total > 0) throw Object.assign(new Error('dependent_edits'), { code409: 'dependent_edits', count: later.total, detail: later });
   const recs = (await c.query<{ id: string; person_id: string }>('select id, person_id from person_record where import_batch_id = $1', [id])).rows;
   const recIds = recs.map(r => r.id);
   // Undo identity links first: each record goes back to the person it was created with.
