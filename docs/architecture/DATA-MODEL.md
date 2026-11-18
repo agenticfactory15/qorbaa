@@ -150,7 +150,7 @@ Both parents are imported (`PARENT_OF` from father and mother). Contact details,
 
 | Table | Key columns | Notes |
 |---|---|---|
-| `privacy_setting` | person_id, profile_audience, media_audience, messaging_audience, phone_audience, city_audience, lockscreen_hide, quiet_from, quiet_to (server defaults; the settings screen is deferred), weekly_digest (deferred) | Audiences: `verified`/`close`/`mahrams_women`/`self`. Defaults (D-046, D-059), equal for men and women: all five `verified`. `mahrams_women` is valid only when the person is a woman (D-060). |
+| `privacy_setting` | person_id, profile_audience, media_audience, messaging_audience, phone_audience, city_audience, lockscreen_hide, quiet_from, quiet_to (unused since D-130: pushes go out at any hour), weekly_digest (deferred) | Audiences: `verified`/`close`/`mahrams_women`/`self`. Defaults (D-046, D-059), equal for men and women: all five `verified`. `mahrams_women` is valid only when the person is a woman (D-060). |
 | `mahram_entry` | person_id, other_person_id, basis (`nasab`/`radaa`/`musahara`), rule_id, rule_table_version, state (`computed`/`needs_confirmation`/`confirmed`/`disputed`) | Used for the `mahrams_women` audience of women (D-060). Recomputed when relations or the rule table change. |
 | `audit_event` | id, actor, action, object_ref, at, ip_hash | Append-only. Retention to be confirmed with legal. |
 

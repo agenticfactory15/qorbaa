@@ -239,7 +239,7 @@ When an ADR is accepted, record it as a decision in `docs/product/DECISIONS.md`.
 ## ADR-0020 — In-app inbox first, Web Push second
 **Status:** Accepted (D-055)
 
-**Decision:** every notification is an inbox item; Web Push delivers a content-free alert that opens the inbox item after a permission check. Quiet hours, time zones, caps and dedupe are enforced in workers.
+**Decision:** every notification is an inbox item; Web Push delivers a content-free alert that opens the inbox item after a permission check. Caps and dedupe are enforced in workers. (Quiet hours were removed by D-130.)
 
 ## ADR-0021 — Sign-in with Google or email after family verification (Apple later)
 **Status:** Accepted (D-069, D-080, D-084, D-088); the in-app-browser behaviour is measured in Spike C

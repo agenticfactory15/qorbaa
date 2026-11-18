@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { Icon } from '../frame/Icon';
 import { ApiError } from '../auth/api';
 import { addChoices, addRelative, getFacts, type AddChoices, type Names, prepareInvite, relativesErrorText, setFacts, waLink, type Facts, type PreparedInvite, type RelationKind, type YearV, childOptions, fatherCheck, motherOptions, sameAs, removePerson, searchTree, setMother, type SearchHit } from './api';
+import { askPush } from '../notifications/push';
 
 // «ادعُه» and «أضف قريبًا» from any person in the tree (FR-094, FR-013). WhatsApp is a wa.me link only; the shared text is
 // exactly what the member sees and edits (UX-SPEC §4). The personal link must stay in the text.
@@ -22,7 +23,7 @@ export function InviteSheet({ invite, onClose }: { invite: PreparedInvite; onClo
         <label className="field"><span>نص الرسالة (يمكنك تعديله)</span><textarea className="textarea" value={text} onChange={e => setText(e.target.value)} rows={6} aria-invalid={!hasLink} aria-describedby="inv-hint" /></label>
         <p id="inv-hint" className={hasLink ? 'hint' : 'alert'} role={hasLink ? undefined : 'alert'}>{hasLink ? 'الرابط خاص به، لمرة واحدة، صالح ١٤ يومًا.' : 'أبقِ الرابط الخاص في النص حتى يصل إليه.'}</p>
         {hasLink
-          ? <a className="btn primary" href={waLink(text)} target="_blank" rel="noopener">أرسل عبر واتساب</a>
+          ? <a className="btn primary" href={waLink(text)} target="_blank" rel="noopener" onClick={() => askPush(`نُخبرك حين ينضم ${invite.name}`)}>أرسل عبر واتساب</a>
           : <button type="button" className="btn primary" aria-disabled="true" disabled>أعد الرابط إلى النص أولًا</button>}
         <button type="button" className="btn quiet" onClick={() => void copy()}>انسخ الرابط</button>
         {copied && <p className="note" role="status">{copied}</p>}

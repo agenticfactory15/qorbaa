@@ -3,6 +3,7 @@ import { toArabicDigits } from '@qurba/calendar';
 import { Shell } from '../auth/AuthScreens';
 import { ApiError } from '../auth/api';
 import { getInvitable, prepareInvites, relativesErrorText, waLink, type Invitable, type PreparedInvite } from './api';
+import { askPush } from '../notifications/push';
 
 // Bulk invitations (FR-094): choose up to 20 unjoined relatives, then send each personal message through WhatsApp one by
 // one. The app never sends messages itself. Closest relatives first; no counts or rankings of people (D-026).
@@ -30,7 +31,7 @@ export function BulkInvite() {
             {prepared.map(p => (
               <li key={p.personId} className="invite-row">
                 <span className="nm">{p.name}<small>{sent.has(p.personId) ? 'فُتح واتساب' : 'لم تُرسل بعد'}</small></span>
-                <a className="btn quiet small" href={waLink(p.text)} target="_blank" rel="noopener" onClick={() => setSent(s => new Set(s).add(p.personId))}>أرسل إلى {p.name}</a>
+                <a className="btn quiet small" href={waLink(p.text)} target="_blank" rel="noopener" onClick={() => { setSent(s => new Set(s).add(p.personId)); askPush('نُخبرك حين ينضم من دعوتهم'); }}>أرسل إلى {p.name}</a>
               </li>
             ))}
           </ul>

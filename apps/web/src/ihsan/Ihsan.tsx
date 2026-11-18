@@ -13,6 +13,7 @@ import { useLeaveGuard } from '../frame/useLeaveGuard';
 import { markSeen, TopTabs, unseen, useHashTab } from '../frame/TopTabs';
 import { closeNeed, createNeed, needs as getNeeds, openThread, threads, type Need, type NeedKind, type ThreadRow } from '../messages/api';
 import { MessagesList } from '../messages/Messages';
+import { askPush } from '../notifications/push';
 
 // Ihsan (FR-060–064): the needs board of anonymised cases, contributing by external bank transfer to the family fund
 // (the app never moves money, D-022), confidential help requests and referrals (D-024), confidential messages (FR-062),
@@ -167,7 +168,7 @@ function NeedForm({ onDone }: { onDone: () => void }) {
       if (!kind) { setErr('اختر نوع الحاجة.'); return; }
       if (title.trim().length < 3) { setErr('اكتب الحاجة في سطر قصير.'); return; }
       setBusy(true); setErr(null);
-      try { await createNeed({ kind, title: title.trim(), note: note.trim(), audience, showName }); setTitle(''); setNote(''); onDone(); }
+      try { await createNeed({ kind, title: title.trim(), note: note.trim(), audience, showName }); setTitle(''); setNote(''); onDone(); askPush('نُخبرك حين يعرض قريب مساعدته'); }
       catch (x) { setErr(x instanceof ApiError && x.code === 'too_many_open' ? 'لك خمس حاجات مفتوحة. أغلق ما قُضي منها أولًا.' : 'تعذّر الحفظ. أعد المحاولة.'); }
       finally { setBusy(false); }
     }}>
@@ -283,7 +284,7 @@ export function RequestPage() {
           e.preventDefault(); if (!ready) return; setError(null);
           try {
             const r = await requestHelp({ category: category!, text: text.trim(), consent: true, ...(forWho !== 'me' ? { forPersonId: forWho.id } : {}) });
-            setMsg(r.consent === 'pending' ? 'أُرسل. لن يطّلع عليه أمين الصندوق حتى يوافق قريبك.' : 'وصل طلبك إلى أمين الصندوق.'); setText(''); setCategory(null); setConsent(false); void load();
+            setMsg(r.consent === 'pending' ? 'أُرسل. لن يطّلع عليه أمين الصندوق حتى يوافق قريبك.' : 'وصل طلبك إلى أمين الصندوق.'); setText(''); setCategory(null); setConsent(false); void load(); askPush('نُخبرك حين يتغيّر حال طلبك');
           } catch (err) { setError(ihsanErrorText(codeOf(err))); }
         }}>
           <fieldset className="choice"><legend>لمن؟</legend>

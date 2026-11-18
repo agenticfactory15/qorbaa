@@ -5,6 +5,7 @@ import { LogoMark } from '../Logo';
 import { Avatar, PhotoPicker } from '../photo/Photo';
 import { replayTour } from '../frame/Tour';
 import { toArabicDigits } from '@qurba/calendar';
+import { PushCard } from '../notifications/PushPrompts';
 import {
   addPassword, ApiError, changePassword, deviceName, endSession, errorText, forgot, getMe, getMethods, getSessions, googleHref, googleText,
   isInAppBrowser, login, logout, resendVerify, resetPassword, verifyEmail, type Me, type Methods, type SessionRow,
@@ -437,6 +438,7 @@ export function Account({ search = '' }: { search?: string }) {
       </section>
       <MyPhoto />
       <PendingConfirmations />
+      <PushCard lead="التنبيهات غير مفعّلة على هذا الجهاز" />
       <a className="btn primary" href="/invite">ادعُ أقاربك إلى قُربى</a>
       <section className="flow">
         <h2 className="subtitle">طرق دخولك</h2>

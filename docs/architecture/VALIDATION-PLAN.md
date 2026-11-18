@@ -68,7 +68,7 @@ All spikes use **synthetic data** generated to the shape of real family trees (D
 | C5 | The installed app is signed in (Google sign-in, shared session or the hand-off code) | 10/10 of those who installed |
 | C6 | Enable notifications and receive a test push | Delivered within 60 s for ≥ 95 % of 50 sends per device |
 | C7 | Tapping a notification opens the right screen, with a permission re-check | 100 % |
-| C8 | Quiet hours respected; nothing personal visible on the lock screen | 100 % |
+| C8 | Nothing personal visible on the lock screen (no quiet hours since D-130) | 100 % |
 | C9 | Recovery: new phone or cleared Safari data, back into the account | Works by each sign-in method, by password reset, and, for a member who never saved a sign-in, by a new personal invitation from a relative plus the father's-name check (D-084, D-092); time recorded |
 
 **Output:** `SPIKE-C-RESULTS.md` (observations, failures, screenshots), confirmation or adjustment of ADR-0021, and any change to the onboarding copy.

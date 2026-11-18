@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { ApiError } from '../auth/api';
 import { ago } from '../feed/Feed';
 import { reveal, sendMessage, thread, threads, type ThreadRow, type ThreadView } from './api';
+import { askPush } from '../notifications/push';
 
 // D-124 «رسائلي»: every conversation is about one thing (a bill, a need, a gathering) and is filed under it. No mailbox
 // between members: WhatsApp stays the chat (D-009). Each side sees the other's name only if he chose to show it.
@@ -56,7 +57,7 @@ export function ThreadPage({ id }: { id: string }) {
   const send = async (e: FormEvent) => {
     e.preventDefault(); if (!text.trim() || busy) return;
     setBusy(true); setErr(null);
-    try { await sendMessage(id, text.trim()); setText(''); await load(); }
+    try { await sendMessage(id, text.trim()); setText(''); await load(); askPush('نُخبرك حين يصلك الرد'); }
     catch (x) { setErr(x instanceof ApiError && x.code === 'too_many' ? 'أرسلت رسائل كثيرة في ساعة. انتظر قليلًا.' : 'لم تُرسل. تحقق من الاتصال وأعد المحاولة.'); }
     finally { setBusy(false); }
   };
