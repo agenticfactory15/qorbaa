@@ -31,6 +31,10 @@ async function get<T>(path: string): Promise<T> {
   return json as T;
 }
 export const getFocus = (id: string) => get<FocusView>(`focus/${encodeURIComponent(id)}`);
+/** #83: «أقاربه»: brothers and sisters, his father's and his mother's brothers and sisters. */
+export interface KinGroup { count: number; hidden: number; list: (TreeNode & { half: 'لأب' | 'لأم' | null })[] }
+export interface KinOf { brothers: KinGroup; sisters: KinGroup; paternalUncles: KinGroup; paternalAunts: KinGroup; maternalUncles: KinGroup; maternalAunts: KinGroup }
+export const getKin = (id: string) => get<KinOf>(`kin/${encodeURIComponent(id)}`);
 export const searchTree = (q: string) => get<SearchHit[]>(`search?q=${encodeURIComponent(q)}`);
 
 // Adding relatives (FR-013) and invitations (FR-094).

@@ -323,6 +323,55 @@ export class PagesService {
    *   recorded (the grandfather excepted); members whose life status or birth year is unknown.
    * Counts only, no names but the grandfather's sons (lineage, visible to every verified relative).
    */
+  /**
+   * #85: the most frequent first names among some people, spellings counted together (ة/ه, hamzas, shadda…), each name
+   * shown in its most used spelling. A woman's name is listed only when at least three women carry it, a man's from
+   * two: a list of names, never a way to point at one person (D-101).
+   */
+  private async firstNames(ids: string[]): Promise<{ men: { name: string; n: number }[]; women: { name: string; n: number }[]; counted: number }> {
+    const r = await this.pool.query<{ given: string; gender: 'm' | 'f' }>(
+      `select pn.given, p.gender from person_name pn join person p on p.id = pn.person_id where pn.person_id = any($1::uuid[]) and p.removed_at is null`, [ids]);
+    const top = (g: 'm' | 'f', min: number) => {
+      const by = new Map<string, Map<string, number>>();
+      for (const x of r.rows) if (x.gender === g && x.given.trim()) { const k = normalizeName(x.given); const m = by.get(k) ?? new Map(); m.set(x.given.trim(), (m.get(x.given.trim()) ?? 0) + 1); by.set(k, m); }
+      return [...by.values()].map(m => ({ name: [...m.entries()].sort((a, b) => b[1] - a[1])[0]![0], n: [...m.values()].reduce((a, b) => a + b, 0) }))
+        .filter(x => x.n >= min).sort((a, b) => b.n - a.n || a.name.localeCompare(b.name, 'ar')).slice(0, 10);
+    };
+    return { men: top('m', 2), women: top('f', 3), counted: r.rows.length };
+  }
+
+  /**
+   * #85 (owner, 2026-11-18): a person's descendants through his sons AND his daughters, each person once however many
+   * ways he descends; by generation below him, with the most frequent first names. Counts only (no names of people).
+   * The family's own statistics (by the father line) are not changed by this.
+   */
+  async descendantStats(accountId: string, personId: string) {
+    const me = await this.relative(accountId, personId);
+    const kin = me.kin;
+    const depth = new Map<string, number>();
+    const q: string[] = [personId]; depth.set(personId, 0);
+    while (q.length) { const x = q.shift()!; for (const c of kin.children(x)) if (!depth.has(c)) { depth.set(c, depth.get(x)! + 1); q.push(c); } }
+    depth.delete(personId);
+    const ids = [...depth.keys()];
+    const rows = (await this.pool.query<{ id: string; gender: 'm' | 'f'; life_status: string; account_id: string | null }>(
+      'select id, gender, life_status, account_id from person where id = any($1::uuid[]) and removed_at is null', [ids])).rows;
+    type Cell = { total: number; alive: number; deceased: number; men: number; women: number; registered: number };
+    const cell = (): Cell => ({ total: 0, alive: 0, deceased: 0, men: 0, women: 0, registered: 0 });
+    const all = cell(), gens = new Map<number, Cell>();
+    const add = (c: Cell, m: (typeof rows)[number]) => { c.total++; if (m.life_status === 'alive') c.alive++; if (m.life_status === 'deceased') c.deceased++; if (m.gender === 'm') c.men++; else c.women++; if (m.account_id) c.registered++; };
+    for (const m of rows) { add(all, m); const d = depth.get(m.id)!; if (!gens.has(d)) gens.set(d, cell()); add(gens.get(d)!, m); }
+    // How many come through a daughter somewhere (not in his own father line), for the note under the numbers.
+    const line = new Set<string>(); const st = [personId];
+    while (st.length) { const x = st.pop()!; if (!kin.male(x)) continue; for (const c of kin.children(x)) if (!line.has(c)) { line.add(c); st.push(c); } }
+    const viaDaughters = ids.filter(x => !line.has(x)).length;
+    return {
+      person: { personId, name: (await this.names([personId])).get(personId) ?? '' },
+      total: all, generations: [...gens.entries()].sort((a, b) => a[0] - b[0]).map(([generation, c]) => ({ generation, ...c })),
+      viaDaughters, firstNames: await this.firstNames(ids),
+      definition: 'الذرية هنا أبناؤه وبناته وأبناؤهم وبناتهم مهما نزلوا، ويُعدّ كل شخص مرة واحدة ولو اتصل به من أكثر من طريق. الأرقام مما سُجّل في الشجرة فقط، وقد تكون ناقصة.',
+    };
+  }
+
   async familyStats(accountId: string, groupId: string) {
     const { me, g, comp } = await this.groupAccess(accountId, groupId);
     const kin = me.kin;
@@ -362,6 +411,8 @@ export class PagesService {
       generations: [...gens.entries()].sort((a, b) => a[0] - b[0]).map(([gen, c]) => ({ generation: gen, ...c })),
       apart,
       branches: [...branches.entries()].map(([id, c]) => ({ personId: id, name: names.get(id) ?? '', ...c })).sort((a, b) => a.name.localeCompare(b.name, 'ar')),
+      // #85: the most frequent first names in the family (the incomplete tree says so on the page).
+      firstNames: await this.firstNames(members.map(m => m.id)),
       quality: {
         members: members.length,
         links: { confirmed: n('confirmed'), unconfirmed: n('unconfirmed'), disputed: n('disputed') },

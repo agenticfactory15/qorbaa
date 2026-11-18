@@ -99,6 +99,28 @@ describe.skipIf(!testUrl)('relatives pages', () => {
     expect(s.quality).toEqual({ members: 8, links: { confirmed: 5, unconfirmed: 0, disputed: 1 }, noFather: 1, unknownStatus: 1, noBirthYear: 8 });
     expect(s.definitions.branches).toContain('لا بالعدد');
     expect(JSON.stringify(s)).not.toContain('نورة'); // counts, not names
+    // #85: the old numbers are unchanged, and first names are added (a woman's name only from three women).
+    expect(s.firstNames.women).toEqual([]);
+    expect(s.firstNames.counted).toBe(8);
+  });
+
+  it('#85: a person\'s descendants through his sons and daughters, each once; first names spelled alike counted together', async () => {
+    const cf = await verified(ctx, 'fahd');
+    const add = async (parent: string, relation: string, given: string, extra: Record<string, unknown> = {}) =>
+      (await http().post(`/api/persons/${parent}/relatives`).set('cookie', cf).send({ relation, name: { given }, alive: true, options: { sameNameOk: true }, ...extra })).body.personId as string;
+    // فهد's children: سعود and مريم; مريم's son «عبدالله»; سعود's son «عبد الله»; a grandson of both lines once.
+    const s1 = await add(P().fahd!, 'son', 'سعود'), d1 = await add(P().fahd!, 'daughter', 'مريم');
+    await add(d1, 'son', 'عبدالله'); await add(s1, 'son', 'عبدالله');
+    const r = (await http().get(`/api/persons/${P().fahd}/descendants`).set('cookie', cf)).body;
+    expect(r.total).toMatchObject({ total: 4, men: 3, women: 1 });
+    expect(r.generations.map((g: { generation: number; total: number }) => [g.generation, g.total])).toEqual([[1, 2], [2, 2]]);
+    expect(r.viaDaughters).toBe(1); // مريم's son
+    expect(r.firstNames.men).toEqual([{ name: 'عبدالله', n: 2 }]);
+    expect(JSON.stringify(r)).not.toContain('مريم'); // counts, not people
+    // The family's own numbers (father line) do not change their definition.
+    const g = (await http().get('/api/groups/mine').set('cookie', cf)).body.find((x: { kind: string }) => x.kind === 'family').id;
+    const fs = (await http().get(`/api/groups/${g}/stats`).set('cookie', cf)).body;
+    expect(fs.definitions.branches).toContain('عبر الآباء');
   });
 
   it('family page: computed statistics, founder, about text that needs a reason', async () => {

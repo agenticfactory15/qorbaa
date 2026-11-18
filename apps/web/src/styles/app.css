@@ -807,3 +807,37 @@ button.nav-item { border: 0; font: inherit; font-size: 12px; font-weight: 600; c
 .mod-count b { font-size: var(--fs-title); }
 .mod-count small { color: var(--muted); font-size: var(--fs-help); }
 .mod-count.on { border-color: var(--primary); background: var(--primary-soft); }
+
+/* #83: open and close a branch in the drawing; «أقاربه» on a person's page. */
+.drawn .fold { cursor: pointer; }
+.drawn .fold rect { fill: var(--surface); stroke: var(--primary-line); stroke-width: 1.5; }
+.drawn .fold text { fill: var(--primary); font-size: var(--fs-help); font-weight: 700; text-anchor: middle; }
+.drawn .fold.closed rect { fill: var(--primary-soft); stroke: var(--primary); }
+.drawn .fold:focus-visible rect { stroke: var(--primary); stroke-width: 3; }
+.kids li { display: flex; align-items: center; gap: var(--space-1); }
+.kids li > button:first-child { flex: 1; min-width: 0; }
+.kids .fold { flex: none; }
+.fold-all { position: relative; }
+.fold-all > div { position: absolute; inset-inline-end: 0; top: 100%; z-index: 5; display: grid; gap: var(--space-1); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-md); padding: var(--space-1); box-shadow: var(--shadow-sheet); }
+.fold-all summary { list-style: none; }
+.fold-all summary::-webkit-details-marker { display: none; }
+.linkish { background: none; border: 0; padding: 0; color: var(--primary); font: inherit; text-decoration: underline; cursor: pointer; min-height: var(--h-touch); }
+.kin { display: grid; gap: var(--space-2); }
+.kin-sum { margin: 0; color: var(--muted); font-size: var(--fs-help); }
+.kin-g { border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--surface); }
+.kin-g > summary { min-height: var(--h-touch); display: flex; align-items: center; gap: var(--space-1); padding-inline: var(--space-3); cursor: pointer; font-weight: 600; }
+.kin-g[open] > summary { border-bottom: 1px solid var(--line); }
+.kin-g > ul, .kin-g > p { margin: var(--space-2) var(--space-3); }
+.desc-note { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+
+/* #85: branch bars (same order as the list), first names, a person's descendants. */
+.fs-bar { display: block; height: 8px; background: var(--sand); border-radius: var(--radius-pill); overflow: hidden; margin-block: var(--space-1); }
+.fs-bar > i { display: block; height: 100%; background: var(--primary-line); border-radius: var(--radius-pill); }
+.fs-names > summary { cursor: pointer; min-height: var(--h-touch); display: flex; align-items: center; }
+.fs-h3 { font-size: var(--fs-ui); margin: 0; color: var(--muted); }
+.fs-names-list { margin: 0; padding-inline-start: 1.4em; columns: 2; column-gap: var(--space-4); }
+.fs-names-list small { color: var(--muted); }
+.fs-desc > summary { cursor: pointer; color: var(--primary); min-height: var(--h-touch); display: inline-flex; align-items: center; font-size: var(--fs-help); }
+.fs-gen-mini { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.fs-gen-mini li { display: flex; justify-content: space-between; border-bottom: 1px dashed var(--line); padding-block: 2px; }
+@media (max-width: 300px) { .fs-names-list { columns: 1; } }

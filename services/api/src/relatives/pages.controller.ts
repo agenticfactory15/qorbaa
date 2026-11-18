@@ -23,6 +23,7 @@ export class PagesController {
 
   @Get('groups/mine') async mine(@Req() req: Request) { return this.pages.myGroups(await this.acc(req)); }
   @Get('relatives/close') async close(@Req() req: Request) { return this.pages.closeRelatives(await this.acc(req)); }
+  @Get('persons/:id/descendants') async desc(@Req() req: Request, @Param('id') id: string) { return this.pages.descendantStats(await this.acc(req), id); }
   @Get('groups/:id/stats') async stats(@Req() req: Request, @Param('id') id: string) { return this.pages.familyStats(await this.acc(req), id); }
   @Get('groups/:id') async group(@Req() req: Request, @Param('id') id: string) { return this.pages.familyPage(await this.acc(req), id); }
   @Put('groups/:id/tribe') async tribe(@Req() req: Request, @Param('id') id: string, @Body() b: { name?: unknown }) { return this.pages.setTribe(await this.acc(req), id, b?.name); }
