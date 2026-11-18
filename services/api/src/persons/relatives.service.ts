@@ -143,6 +143,26 @@ export class RelativesService {
     const death = life === 'deceased' ? parseYear(opts.death) : null;
     if (birth && death && greg(death) < greg(birth)) throw bad('death_before_birth');
     const kunya = optPart(opts.kunya) ?? null, nickname = optPart(opts.nickname) ?? null;
+    // D-133 (owner, 2026-11-18): the same wife was added four times, once as the mother of each son, so each son had his
+    // own copy of her. Before adding, look among the people this one could be (the father's wives for a mother, my
+    // wives, my children, my siblings) for the same name; if found, ask instead of adding a copy.
+    if (opts.sameNameOk !== true) {
+      const pool = kind === 'mother' ? (father ? kin.marriages(father).map(m => m.spouse) : [])
+        : kind === 'wife' || kind === 'husband' ? kin.marriages(nodeId).map(m => m.spouse)
+        : kind === 'son' || kind === 'daughter' ? kin.children(nodeId)
+        : kind === 'brother' || kind === 'sister' ? [...new Set([father, mother].filter((x): x is string => !!x).flatMap(par => kin.children(par)))].filter(x => x !== nodeId)
+        : [];
+      const same = pool.filter(x => kin.male(x) === (gender === 'm'));
+      if (same.length) {
+        const hit = (await this.pool.query<{ person_id: string }>(
+          `select pn.person_id from person_name pn join person p on p.id = pn.person_id where pn.person_id = any($1::uuid[]) and pn.search_key = $2 and p.removed_at is null limit 1`,
+          [same, normalizeName(name.given)])).rows[0];
+        if (hit) {
+          const hidden = (await hiddenFrom(this.pool, kin, (await personOfAccount(this.pool, accountId))!.personId, [hit.person_id])).size > 0;
+          throw new ConflictException({ error: 'same_name', personId: hit.person_id, hidden });
+        }
+      }
+    }
     return tx(this.pool, async c => {
       const rec = async (personId: string) => (await c.query<{ id: string }>('select id from person_record where person_id = $1 order by created_at limit 1', [personId])).rows[0]!.id;
       const node = await rec(nodeId);

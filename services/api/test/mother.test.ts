@@ -29,7 +29,7 @@ describe.skipIf(!testUrl)('mother from the father’s wives; a duplicate merged 
     const wife = (await http().post(`/api/persons/${P().abdullah}/relatives`).set('cookie', c).send({ relation: 'wife', name: { given: 'منيرة' }, alive: true })).body.personId;
     expect((await http().get(`/api/persons/${wife}/child-options`).set('cookie', c)).body.map((x: { name: string }) => x.name).sort()).toEqual(['فهد', 'نورة'].sort());
     // What happened to the owner: a new «فهد» under her, who becomes his brother.
-    const dup = (await http().post(`/api/persons/${wife}/relatives`).set('cookie', c).send({ relation: 'son', name: { given: 'فهد' }, alive: true, otherParent: P().abdullah })).body.personId;
+    const dup = (await http().post(`/api/persons/${wife}/relatives`).set('cookie', c).send({ relation: 'son', name: { given: 'فهد' }, alive: true, otherParent: P().abdullah, options: { sameNameOk: true } })).body.personId;
     const kin = ctx.app.get(KinshipService);
     expect((await kin.engineFor(P().fahd!))!.children(P().abdullah!)).toContain(dup);
     // «هذا الشخص مكرر»: he says the copy is himself; applied at once, and she becomes his mother.
@@ -44,7 +44,8 @@ describe.skipIf(!testUrl)('mother from the father’s wives; a duplicate merged 
     // A registered member is never merged away; a copy of someone else waits for confirmation.
     const salman = await verified(ctx, 'salman');
     expect((await http().post(`/api/persons/${P().salman}/same-as`).set('cookie', c).send({ personId: P().fahd })).body).toEqual({ error: 'registered' });
-    const dup2 = (await http().post(`/api/persons/${P().saad}/relatives`).set('cookie', c).send({ relation: 'son', name: { given: 'خالد' } })).body.personId;
+    // (The app asks before adding a namesake now, D-133; this copy is made as before, on purpose.)
+    const dup2 = (await http().post(`/api/persons/${P().saad}/relatives`).set('cookie', c).send({ relation: 'son', name: { given: 'خالد' }, options: { sameNameOk: true } })).body.personId;
     expect((await http().post(`/api/persons/${dup2}/same-as`).set('cookie', c).send({ personId: P().khalid })).body).toEqual({ state: 'pending' });
     expect(salman).toBeTruthy();
   });
@@ -52,7 +53,7 @@ describe.skipIf(!testUrl)('mother from the father’s wives; a duplicate merged 
   it('owner, 2026-11-17: a son whose recorded father is a copy of the member: the sheet says so (the copy has no wives)', async () => {
     const c = await verified(ctx, 'fahd');
     await http().post(`/api/persons/${P().fahd}/relatives`).set('cookie', c).send({ relation: 'wife', name: { given: 'منيرة' }, alive: true });
-    const copy = (await http().post(`/api/persons/${P().abdullah}/relatives`).set('cookie', c).send({ relation: 'son', name: { given: 'فهد' } })).body.personId;
+    const copy = (await http().post(`/api/persons/${P().abdullah}/relatives`).set('cookie', c).send({ relation: 'son', name: { given: 'فهد' }, options: { sameNameOk: true } })).body.personId;
     const ali = (await http().post(`/api/persons/${copy}/relatives`).set('cookie', c).send({ relation: 'son', name: { given: 'علي' } })).body.personId;
     const own = (await http().post(`/api/persons/${P().fahd}/relatives`).set('cookie', c).send({ relation: 'son', name: { given: 'سعد' } })).body.personId;
     expect((await http().get(`/api/persons/${ali}/mother-options`).set('cookie', c)).body).toEqual([]);

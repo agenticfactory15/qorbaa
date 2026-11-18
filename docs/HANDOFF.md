@@ -55,6 +55,12 @@ All MVP v3 features in `MVP-V3-SCOPE.md` now have a working first version (§1).
    - Distant kinship titles stay «قريبك من الدرجة n» (FR-017 deferred).
 4. Before real data: legal review of the unregistered-persons policy (D-050), backup and restore drill (`docs/operations/`), penetration test.
 
+## 2h. Copies of one person (D-133), 2026-11-18
+
+- Run on the server: the prune kept 24 of 1,667 people of the import (`aldakheel_tree.ged`) and 21 added in the app; its list showed one wife several times (once per son), the cause of the owner's «wives» report.
+- The app now asks before adding a namesake where the person would go (`same_name`, 409; the sheet offers «نعم، هي أمه» / «هو نفسه» / «شخص آخر بالاسم نفسه»).
+- `founding-cli.js duplicates` (plan) then `--apply=<N>` merges the certain copies. Code `services/api/src/imports/duplicates.ts`, tests `test/duplicates.test.ts`.
+
 ## 2g. Pruning the imported tree (D-132), 2026-11-18, branch `work/tree-prune`
 
 - The owner's first imported file was full of wrong names and links, and members had joined, so rollback was refused. `founding-cli.js batches` and `prune <batch>` (plan, with `--out=kept.csv`) then `prune <batch> --apply=<N>`. Code: `services/api/src/imports/prune.ts`; tests: `services/api/test/prune.test.ts` (including the corrected re-import from the app matching the kept people).
