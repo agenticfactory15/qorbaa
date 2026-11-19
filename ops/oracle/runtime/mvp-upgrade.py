@@ -416,8 +416,8 @@ def upgrade(check_only=False):
     images=candidate_tags(target,RUN.name)
     analytics=['--build-arg','WEB_ANALYTICS='+web_analytics]+(['--secret','id=posthog_web,src='+str(web_secret)] if web_secret else [])
     try:
-        for stage in ['check','api','web','browser']:
-            log_run('build-'+stage,D+['build','--platform','linux/arm64','--build-arg','REVISION='+target]+analytics+['-f',MVP/'Dockerfile','--target',stage,'-t',images[stage],SOURCE],env={**os.environ,'DOCKER_BUILDKIT':'1'})
+        for part in BUILD_STAGES:
+            log_run('build-'+part,D+['build','--platform','linux/arm64','--build-arg','REVISION='+target]+analytics+['-f',MVP/'Dockerfile','--target',part,'-t',images[part],SOURCE],env={**os.environ,'DOCKER_BUILDKIT':'1'})
     finally:
         if web_secret:web_secret.unlink(missing_ok=True)
     built=check_candidates(images,previous,target)

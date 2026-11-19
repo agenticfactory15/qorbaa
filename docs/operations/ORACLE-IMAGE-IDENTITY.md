@@ -21,6 +21,13 @@ The site runs images whose IDs are no longer present on the server, so the next 
 
 1. Install the updated deploy kit (the approved runtime is root-owned). Update `/opt/qurba/source` to `main`, then run:
    `sudo python3 /opt/qurba/source/ops/oracle/server/install.py`
+
+   The installer carries **the configuration the site actually runs**: the Compose files named on the running containers' `com.docker.compose.project.config_files` label, or the installed runtime's file. It never uses `/opt/qurba/deploy-kit/compose.yaml`, which holds an old `fdeac3d` API image, `PUSH_WORKER=off` and only the backend network.
+   - The configuration is copied as written: `env_file` references kept, never their values, and paths made absolute.
+   - It is then proven equivalent: the copy must resolve to exactly the active configuration.
+   - Only then does the `runtime` link move, in one step.
+   - If the copy differs, or the file uses `${…}` interpolation, the installer stops and nothing is switched.
+   - It also notes, read-only, any service whose running image differs from what its configuration names.
 2. List what is there. This is read-only:
    ```sh
    sudo QORBAA_DEPLOY_KIT=/usr/local/lib/qorbaa-deploy/runtime python3 -I /usr/local/lib/qorbaa-deploy/runtime/public-release.py review-rollback
