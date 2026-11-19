@@ -78,7 +78,7 @@ function print(r: FoundingReport) {
 
 void (async () => {
   const [cmd, a1, a2] = pos;
-  const usage = () => { console.error('usage: founding-cli.js check|trial|commit <file.ged> [--encoding-ok] | list | invite <batch> <xref> | rollback <batch> [--confirm] | duplicates [--apply=<N>] | merge <copy> <keep> | inspect <name|short-id> | unmerge <copy> | detach <child> <parent> | batches | prune <batch> [--apply=<N>] [--keep-invited] [--out=file.csv]  [--json]'); process.exit(2); };
+  const usage = () => { console.error('usage: founding-cli.js check|trial|commit <file.ged> [--encoding-ok] | list | invite <batch> <xref> | rollback <batch> [--confirm] | duplicates [--apply=<N>] | merge <copy> <keep> | show (or inspect) <name|short-id> | unmerge <copy> | detach <child> <parent> | batches | prune <batch> [--apply=<N>] [--keep-invited] [--out=file.csv]  [--json]'); process.exit(2); };
   if (!cmd) usage();
   try {
     if (cmd === 'check' || cmd === 'trial' || cmd === 'commit') {
@@ -122,7 +122,9 @@ void (async () => {
         return;
       }
       // D-146: one person's links, undoing a wrong merge, removing one wrong parent link.
-      if (cmd === 'inspect') {
+      // «show» is the same as «inspect»: Node takes a first argument «inspect» as its debugger, so wrappers that pass
+      // the command straight to node (node -e … inspect) start the debugger instead.
+      if (cmd === 'inspect' || cmd === 'show') {
         if (!a1) usage();
         const l = await inspectPeople(pool, args.filter(a => !a.startsWith('--')).slice(1).join(' '));
         if (json) { console.log(JSON.stringify(l, null, 2)); return; }
