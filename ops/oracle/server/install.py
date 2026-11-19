@@ -12,11 +12,13 @@ def out(args):return run(args,stdout=subprocess.PIPE).stdout.decode()
 def active_compose_files():
     """The Compose files the running stack was started from, as Docker Compose labels every container. The deploy kit's
     original /opt/qurba/deploy-kit/compose.yaml is never assumed: it can hold an old image, old settings and networks."""
-    seen=set()
+    seen=set();running=[]
     for c in out(D+['ps','-q','--filter','label=com.docker.compose.project='+PROJECT]).split():
-        labels=json.loads(out(D+['inspect',c]))[0]['Config'].get('Labels') or {}
+        info=json.loads(out(D+['inspect',c]))[0]
+        labels=info['Config'].get('Labels') or {}
         if labels.get('com.docker.compose.project.config_files'):seen.add(labels['com.docker.compose.project.config_files'])
-    if len(seen)>1:raise SystemExit('Running services were started from different Compose files; refusing to choose one.')
+        running.append(info)
+    if len(seen)>1:return equivalent_historical_sources(running)
     if seen:paths=[pathlib.Path(p) for p in seen.pop().split(',')]
     else:
         current=LIB/'runtime'/'compose.yaml'
@@ -25,6 +27,71 @@ def active_compose_files():
     for p in paths:
         if not p.is_file():raise SystemExit('Active Compose file is missing: '+str(p))
     return paths
+def resolved_compose(files):
+    args=D+['compose','-p',PROJECT]+[x for p in files for x in ('-f',str(p))]
+    return json.loads(out(args+['config','--format','json']))
+def equivalent_historical_sources(running):
+    """API/web may have been recreated while DB retains its old label. Accept only a proven equivalent DB;
+    no container, label, network, environment or data is changed by this selection."""
+    refuse='Running services were started from different Compose files'
+    by_service={}
+    for info in running:
+        labels=info.get('Config',{}).get('Labels') or {}
+        name=labels.get('com.docker.compose.service');files=labels.get('com.docker.compose.project.config_files','')
+        if name not in ('api','web','db') or not files or name in by_service:
+            raise SystemExit(refuse+'; cannot identify one api, web and database safely.')
+        paths=tuple(pathlib.Path(p) for p in files.split(','))
+        if any(not p.is_absolute() or not p.is_file() for p in paths):raise SystemExit(refuse+'; a recorded file is unavailable.')
+        by_service[name]=(info,paths)
+    if set(by_service)!={'api','web','db'} or by_service['api'][1]!=by_service['web'][1]:
+        raise SystemExit(refuse+'; API/web do not agree on a complete source.')
+    files=by_service['api'][1];primary=resolved_compose(files)
+    original=resolved_compose(by_service['db'][1]);candidate=primary.get('services',{}).get('db')
+    if not candidate or candidate!=original.get('services',{}).get('db'):
+        raise SystemExit(refuse+'; database service settings differ (values withheld).')
+    # Same service aliases are insufficient when their backing resource definitions differ.
+    resources={'networks':set(candidate.get('networks',{})),'volumes':set(),'secrets':set(),'configs':set()}
+    for mount in candidate.get('volumes',[]):
+        if mount.get('type')=='volume':resources['volumes'].add(mount['source'])
+    for kind in ('secrets','configs'):
+        for item in candidate.get(kind,[]):resources[kind].add(item['source'] if isinstance(item,dict) else item)
+    for kind,names in resources.items():
+        for name in names:
+            if primary.get(kind,{}).get(name)!=original.get(kind,{}).get(name):
+                raise SystemExit(refuse+'; database '+kind+' definitions differ (values withheld).')
+    # Reconcile with the actual running DB as well; two edited files are not proof of live equivalence.
+    db=by_service['db'][0];config=db.get('Config',{})
+    env=dict(value.split('=',1) for value in config.get('Env',[]) if '=' in value)
+    if config.get('Image')!=candidate.get('image') or any(env.get(k)!=str(v) for k,v in candidate.get('environment',{}).items()):
+        raise SystemExit(refuse+'; running database image reference or environment differs (values withheld).')
+    if candidate.get('ports') or db.get('HostConfig',{}).get('PortBindings'):
+        raise SystemExit(refuse+'; automatic historical reconciliation requires an unpublished database.')
+    expected_networks={primary['networks'][n].get('name',PROJECT+'_'+n) for n in candidate.get('networks',{})}
+    if set(db.get('NetworkSettings',{}).get('Networks',{}))!=expected_networks:
+        raise SystemExit(refuse+'; running database networks differ.')
+    expected_mounts=list(candidate.get('volumes',[]))
+    for kind in ('secrets','configs'):
+        for item in candidate.get(kind,[]):
+            entry=item if isinstance(item,dict) else {'source':item}
+            definition=primary.get(kind,{}).get(entry['source'],{})
+            if not definition.get('file'):
+                raise SystemExit(refuse+'; cannot verify a non-file database secret/config mount.')
+            target=entry.get('target') or ('/run/secrets/' if kind=='secrets' else '/')+entry['source']
+            if not target.startswith('/'):target=('/run/secrets/' if kind=='secrets' else '/')+target
+            expected_mounts.append({'type':'bind','source':definition['file'],'target':target,'read_only':True})
+    mounts={m['Destination']:m for m in db.get('Mounts',[])}
+    if set(mounts)!={m['target'] for m in expected_mounts}:
+        raise SystemExit(refuse+'; running database mount targets differ.')
+    for mount in expected_mounts:
+        actual=mounts[mount['target']]
+        if mount['type']=='volume':
+            expected=primary['volumes'][mount['source']].get('name',PROJECT+'_'+mount['source'])
+            same=actual.get('Type')=='volume' and actual.get('Name')==expected
+        elif mount['type']=='bind':same=actual.get('Type')=='bind' and actual.get('Source')==mount['source']
+        else:same=False
+        if not same or bool(actual.get('RW'))==bool(mount.get('read_only',False)):
+            raise SystemExit(refuse+'; running database mount identity or access differs.')
+    return list(files)
 def carry_compose(sources,dest):
     """Copies the active configuration as written: env_file references kept (never their values), paths made
     absolute. Then proves it equivalent: the same fully resolved configuration as the active files. Nothing is
