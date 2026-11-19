@@ -21,6 +21,94 @@ def log_run(name,args,**kwargs):
     print('RUN: '+name,flush=True)
     with (RUN/(name+'.log')).open('wb') as log:run(args,stdout=log,stderr=log,**kwargs)
     print('PASS: '+name,flush=True)
+def stage(name):
+    """Names the step a failure is reported under (LAST-REPORT.json, PROGRAMMER-REPORT.md)."""
+    global CURRENT_STAGE
+    CURRENT_STAGE=name
+    print('STAGE: '+name,flush=True)
+
+# ---- Image identity ------------------------------------------------------------------------------------------------
+# A tag is only a name: a rebuild of the same commit moved `qorbaa-mvp-api:<sha12>` to the new image and left the live
+# one untagged, where a cleanup could remove it. Candidates now get a tag of their own run; the images the site runs
+# are validated and pinned under rollback tags before anything is built, and every use checks the exact image ID.
+BUILD_STAGES=('check','api','web','browser')
+REVIEWED_PAIR=STATE/'reviewed-rollback.json'
+def image_info(ref):
+    """`docker image inspect` of one reference, or None when no such image is present locally."""
+    r=subprocess.run([str(x) for x in D+['image','inspect',ref]],stdout=subprocess.PIPE,stderr=subprocess.DEVNULL)
+    if r.returncode!=0:return None
+    data=json.loads(r.stdout.decode() or '[]')
+    return data[0] if data else None
+def revision_of(info):return ((info or {}).get('Config') or {}).get('Labels',{}).get('org.opencontainers.image.revision') or None
+def candidate_tags(target,run_id):
+    """One tag per run: rebuilding a commit never moves a tag the site or a rollback relies on."""
+    assert re.fullmatch(r'[0-9a-f]{40}',target),'Invalid target commit'
+    assert re.fullmatch(r'[A-Za-z0-9_.-]{1,80}',run_id),'Invalid run id'
+    return {x:'qorbaa-mvp-'+x+':'+target[:12]+'-'+run_id for x in BUILD_STAGES}
+def pin_image(image_id,service,label):
+    """Tags an exact image ID under a rollback name and proves the tag resolves to it."""
+    tag='qorbaa-mvp-rollback-'+service+':'+label
+    run(D+['tag',image_id,tag])
+    info=image_info(tag)
+    if not info or info.get('Id')!=image_id:raise RuntimeError('Rollback pin '+tag+' does not resolve to '+image_id)
+    return tag
+def check_pair(images,expect_commit=None):
+    """Both rollback images present with exactly these IDs, built for ARM64, from one commit. Returns that commit."""
+    revs={}
+    for service in ('api','web'):
+        iid=images.get(service)
+        if not (isinstance(iid,str) and re.fullmatch(r'sha256:[0-9a-f]{64}',iid)):raise RuntimeError('Rollback '+service+' image must be a full sha256 image ID')
+        info=image_info(iid)
+        if not info:raise RuntimeError('Rollback '+service+' image '+iid[:19]+' is not present on this server')
+        if info.get('Id')!=iid:raise RuntimeError('Rollback '+service+' image resolves to a different ID')
+        if info.get('Architecture') not in ('arm64','aarch64'):raise RuntimeError('Rollback '+service+' image is not ARM64')
+        revs[service]=revision_of(info)
+    if not revs['api'] or revs['api']!=revs['web']:raise RuntimeError('Rollback api and web images must carry one commit revision')
+    if expect_commit and not revs['api'].startswith(expect_commit):raise RuntimeError('Rollback images are from '+revs['api'][:12]+', not '+expect_commit)
+    return revs['api']
+def rollback_images(live,run_id,reviewed_path=None):
+    """Before building: the images the live api and web containers run, validated and pinned. When they are no longer
+    present, only an operator-reviewed pair recorded for exactly these live IDs (`review-rollback`) may stand in;
+    a candidate is never used. Returns {'source', 'commit', 'images': {service: id}, 'pins': {service: tag}}."""
+    reviewed_path=pathlib.Path(reviewed_path or REVIEWED_PAIR)
+    missing=[s for s in ('api','web') if not image_info(live[s])]
+    if not missing:
+        commit=check_pair(live);source='live';images={s:live[s] for s in ('api','web')}
+    else:
+        if not reviewed_path.exists():
+            raise RuntimeError('The live '+'/'.join(missing)+' image is not present, so the site has no rollback image. Nothing was built. Review a rollback pair first: public-release.py review-rollback')
+        rec=json.loads(reviewed_path.read_text())
+        if rec.get('for_live')!={s:live[s] for s in ('api','web')}:
+            raise RuntimeError('The reviewed rollback pair was recorded for other live images; review it again: public-release.py review-rollback')
+        images={s:rec['images'][s] for s in ('api','web')}
+        commit=check_pair(images,rec.get('commit'));source='reviewed'
+    pins={s:pin_image(images[s],s,run_id) for s in ('api','web')}
+    return {'source':source,'commit':commit,'images':images,'pins':pins}
+def check_candidates(tags,previous,target):
+    """Right after the build: each candidate exists under its run's tag, carries the target revision, and is not one
+    of the rollback images. Returns the candidate image IDs."""
+    built={}
+    for x in BUILD_STAGES:
+        info=image_info(tags[x])
+        if not info:raise RuntimeError('Candidate '+x+' image is missing right after its build')
+        if revision_of(info)!=target:raise RuntimeError('Candidate '+x+' image does not carry the target revision')
+        built[x]=info['Id']
+    if {built['api'],built['web']}&set(previous['images'].values()):raise RuntimeError('A candidate is the same image as the rollback pair')
+    return built
+def compatibility_check(previous,start_api,ready,remove):
+    """Its own failure stage: the pinned rollback API image (never a candidate) starts on the upgraded schema."""
+    stage('old-image-compatibility')
+    old=start_api(previous['pins']['api'])
+    try:
+        if inspect([old])[0]['Image']!=previous['images']['api']:raise RuntimeError('Compatibility check did not run the rollback image')
+        ready(old,'/healthz')
+    finally:remove(old)
+def verify_running(expected):
+    """After `up`: the api and web containers run exactly the expected image IDs."""
+    for service in ('api','web'):
+        got=inspect([cid(service)])[0]['Image']
+        if got!=expected[service]:raise RuntimeError('The running '+service+' container is not the expected image')
+
 def closing_brace(text,opening):
     depth=0;quote=None;comment=False;escaped=False
     for i in range(opening,len(text)):
@@ -215,7 +303,13 @@ def rollback(state=None):
     state=state or json.loads((STATE/'current.json').read_text())
     # Restore images/previous runtime config, but NEVER re-enable Basic Authentication.
     old=json.loads(pathlib.Path(state['old_compose']).read_text())
-    for s in ['api','web']:old['services'][s].pop('build',None);old['services'][s]['image']=state['images'][s]
+    # The exact previous images: by their pinned tags when this run pinned them, and each must still resolve to the
+    # recorded image ID. Never a tag that a later build could have moved, never the candidate.
+    ids=state['images'];refs=state.get('rollback_pins') or ids
+    for s in ['api','web']:
+        info=image_info(refs[s])
+        if not info or info.get('Id')!=ids[s]:raise RuntimeError('Rollback image for '+s+' is missing or no longer '+ids[s][:19]+'; nothing was switched. Operator review required (public-release.py review-rollback).')
+    for s in ['api','web']:old['services'][s].pop('build',None);old['services'][s]['image']=refs[s]
     for s in ['api','web']:old['services'][s].pop('healthcheck',None)
     if state.get('old_compose_raw'):
         raw=json.loads(pathlib.Path(state['old_compose_raw']).read_text())
@@ -223,7 +317,8 @@ def rollback(state=None):
     rollback_file=RUN/'rollback-compose.json';write(rollback_file,json.dumps(old))
     shutil.copyfile(rollback_file,KIT/'compose.yaml')
     # The private proxy can retain its health/ready routes; old API still has healthz.
-    run(P+['up','-d','--no-build','--no-deps','api','web'])
+    run(P+['up','-d','--no-build','--no-deps','--pull','never','api','web'])
+    verify_running(ids)
     write(HOST,host_config(pathlib.Path(state['old_caddy']).read_text(),route_text()),0o644)
     run(['caddy','validate','--config',HOST,'--adapter','caddyfile'])
     run(['systemctl','reload','caddy'])
@@ -237,6 +332,49 @@ def rollback(state=None):
     write(STATE/'current.json',json.dumps(state,indent=2))
     write(MVP/'LAST-REPORT.json',json.dumps({'status':'rolled_back','commit':state.get('previous_commit'),'basic_auth':False}),0o644)
     print('ROLLED BACK to prior images; additive schema/data retained; Basic Authentication remains removed. Backup retained; no volume deletion.',flush=True)
+
+def service_of(info):
+    """'api' or 'web' from the image's own tags (qorbaa-mvp-api / qorbaa-mvp-rollback-api, ...), else None."""
+    kinds={t.split(':',1)[0].replace('qorbaa-mvp-rollback-','').replace('qorbaa-mvp-','') for t in (info.get('RepoTags') or []) if t.startswith('qorbaa-mvp-')}
+    kinds&={'api','web'}
+    return kinds.pop() if len(kinds)==1 else None
+def review_rollback(args):
+    """Operator recovery when the live images are gone. Without arguments: what the site runs and every complete
+    api/web pair still on the server, by commit (read-only). With `<commit> <api-image> <web-image>`: checks that
+    pair (present, exact IDs, ARM64, one commit, an api and a web image) and records it, pinned, as the rollback pair
+    for exactly the current live images. Builds, switches and deletes nothing."""
+    live={s:inspect([cid(s)])[0]['Image'] for s in ('api','web')}
+    if not args:
+        print('Live images:')
+        for s in ('api','web'):
+            info=image_info(live[s]);print('  '+s+': '+live[s]+('  present, revision '+str(revision_of(info))[:12] if info else '  MISSING'))
+        pairs={}
+        for line in sorted(set(out(D+['image','ls','--no-trunc','--format','{{.ID}}']).split())):
+            info=image_info(line)
+            if not info:continue
+            kind,rev=service_of(info),revision_of(info)
+            if kind and rev:pairs.setdefault(rev,{}).setdefault(kind,[]).append((info['Id'],info.get('Created','')[:19],info.get('Architecture')))
+        print('Complete pairs on this server (newest first):')
+        for rev,k in sorted(pairs.items(),key=lambda x:max(i[1] for v in x[1].values() for i in v),reverse=True):
+            if 'api' in k and 'web' in k:
+                a=sorted(k['api'],key=lambda i:i[1])[-1];w=sorted(k['web'],key=lambda i:i[1])[-1]
+                print('  '+rev[:12]+'  api '+a[0]+' ('+a[1]+', '+str(a[2])+')\n                web '+w[0]+' ('+w[1]+', '+str(w[2])+')')
+                print('    record: public-release.py review-rollback '+rev[:12]+' '+a[0]+' '+w[0])
+        return
+    if len(args)!=3:raise RuntimeError('Use: review-rollback <commit> <api-image-id> <web-image-id>')
+    commit,a,w=args
+    if not re.fullmatch(r'[0-9a-f]{7,40}',commit):raise RuntimeError('Invalid commit')
+    full={}
+    for service,ref in (('api',a),('web',w)):
+        if not re.fullmatch(r'(sha256:)?[0-9a-f]{12,64}',ref):raise RuntimeError('Give the '+service+' image by its ID')
+        info=image_info(ref)
+        if not info:raise RuntimeError('No '+service+' image '+ref[:19]+' on this server')
+        if service_of(info)!=service:raise RuntimeError('Image '+ref[:19]+' is not a Qurba '+service+' image')
+        full[service]=info['Id']
+    rev=check_pair(full,commit)
+    pins={s:pin_image(full[s],s,'reviewed-'+rev[:12]) for s in ('api','web')}
+    write(REVIEWED_PAIR,json.dumps({'commit':rev,'images':full,'pins':pins,'for_live':live,'reviewed_at':datetime.datetime.now(datetime.timezone.utc).isoformat()},indent=2))
+    print('Recorded rollback pair '+rev[:12]+': api '+full['api'][:19]+', web '+full['web'][:19]+'; pinned as '+', '.join(pins.values())+'. It applies only while the site runs the current (missing) images.',flush=True)
 
 def upgrade(check_only=False):
     global EXPECTED_MIGRATIONS
@@ -259,12 +397,15 @@ def upgrade(check_only=False):
     secret=secret_files(existing_env)
     analytics_env,web_secret,web_analytics=write_posthog_files(posthog_settings(),secret,RUN)
     print('PostHog analytics: '+('on' if web_secret else 'off (no private store)'),flush=True)
-    imageids={c['Config']['Labels']['com.docker.compose.service']:c['Image'] for c in inspect(list(ids.values()))}
+    live={c['Config']['Labels']['com.docker.compose.service']:c['Image'] for c in inspect(list(ids.values()))}
+    stage('rollback-images')
+    previous=rollback_images(live,RUN.name)
+    print('Rollback pair: '+previous['source']+' images of '+previous['commit'][:12]+' pinned as '+', '.join(previous['pins'].values()),flush=True)
     oldcompose=RUN/'old-compose.json';write(oldcompose,out(P+['config','--format','json']))
     oldraw=RUN/'old-compose.raw.json';write(oldraw,json.dumps(raw_config()))
     oldcaddy=RUN/'old.Caddyfile';write(oldcaddy,HOST.read_text())
-    old_commit=inspect([ids['api']])[0]['Config'].get('Labels',{}).get('org.opencontainers.image.revision',old_commit)
-    state={'target':target,'previous_commit':old_commit,'images':imageids,'old_compose':str(oldcompose),'old_compose_raw':str(oldraw),'old_caddy':str(oldcaddy),'run':str(RUN),'phase':'preparing'}
+    old_commit=previous['commit']
+    state={'target':target,'previous_commit':old_commit,'images':previous['images'],'rollback_pins':previous['pins'],'rollback_source':previous['source'],'live_images':{s:live[s] for s in ('api','web')},'old_compose':str(oldcompose),'old_compose_raw':str(oldraw),'old_caddy':str(oldcaddy),'run':str(RUN),'phase':'preparing'}
     write(RUN/'state.json',json.dumps(state,indent=2))
     # Candidate host change touches only qorbaa.com; other virtual hosts are preserved.
     candidate=RUN/'candidate.Caddyfile';write(candidate,host_config(HOST.read_text(),route_text()))
@@ -272,13 +413,16 @@ def upgrade(check_only=False):
     backup=RUN/'before-upgrade.dump'
     with backup.open('wb') as stream:run(P+['exec','-T','db','pg_dump','-U','qorbaa_pilot','-d','qorbaa_pilot','-Fc'],stdout=stream)
     with backup.open('rb') as stream:run(P+['exec','-T','db','pg_restore','--list'],stdin=stream,stdout=subprocess.DEVNULL)
-    tag=target[:12];images={x:'qorbaa-mvp-'+x+':'+tag for x in ['check','api','web','browser']}
+    images=candidate_tags(target,RUN.name)
     analytics=['--build-arg','WEB_ANALYTICS='+web_analytics]+(['--secret','id=posthog_web,src='+str(web_secret)] if web_secret else [])
     try:
-        for stage in ['check','api','web','browser']:
-            log_run('build-'+stage,D+['build','--platform','linux/arm64','--build-arg','REVISION='+target]+analytics+['-f',MVP/'Dockerfile','--target',stage,'-t',images[stage],SOURCE],env={**os.environ,'DOCKER_BUILDKIT':'1'})
+        for part in BUILD_STAGES:
+            log_run('build-'+part,D+['build','--platform','linux/arm64','--build-arg','REVISION='+target]+analytics+['-f',MVP/'Dockerfile','--target',part,'-t',images[part],SOURCE],env={**os.environ,'DOCKER_BUILDKIT':'1'})
     finally:
         if web_secret:web_secret.unlink(missing_ok=True)
+    built=check_candidates(images,previous,target)
+    state['candidate_images']={x:built[x] for x in ('api','web')};state['candidate_tags']={x:images[x] for x in ('api','web')}
+    write(RUN/'state.json',json.dumps(state,indent=2))
     testnet='qorbaa-mvp-check-'+secrets.token_hex(4);containers=[]
     teststate=RUN/'browser-state';teststate.mkdir();teststate.chmod(0o755)
     testpass=RUN/'test-password';write(testpass,'disposable-mvp-test\n',0o644)
@@ -299,6 +443,7 @@ def upgrade(check_only=False):
     common=['--rm','--network',testnet,'--mount',f'type=bind,src={MVP},dst=/checks,readonly']
     wrapper=['--mount',f'type=bind,src={testpass},dst=/run/secrets/db_password,readonly','--mount',f'type=bind,src={testnotes},dst=/run/secrets/notes_key,readonly','-e','APP_ORIGIN=https://web:8443','-e','MAINTENANCE_WORKER=off','-e','PUSH_WORKER=off']
     try:
+        stage('isolated-database')
         pg=start(['--network',testnet,'--network-alias','db','--tmpfs','/var/lib/postgresql/data','-e','POSTGRES_USER=qorbaa_pilot','-e','POSTGRES_PASSWORD=disposable-mvp-test','-e','POSTGRES_DB=qorbaa_pilot','postgres:16-bookworm'])
         for _ in range(60):
             if subprocess.run(D+['exec',pg,'pg_isready','-U','qorbaa_pilot'],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL).returncode==0:break
@@ -310,9 +455,13 @@ def upgrade(check_only=False):
         for name in ['qorbaa_ci_test','qorbaa_browser_test']:run(D+['exec',pg,'createdb','-U','qorbaa_pilot',name])
         log_run('all-workspace-tests',D+['run']+common+['--entrypoint','node',images['check'],'/checks/check-all.cjs'])
         log_run('founding-100000',D+['run']+common+['--entrypoint','node',images['check'],'/checks/founding-check.cjs'])
-        # Prove previous image still starts against the upgraded additive schema.
-        old=testapi(imageids['api'],testnet+'-old',old=True);ready(old,'/healthz');run(D+['rm','-f',old],stdout=subprocess.DEVNULL);containers.remove(old)
+        # Prove the pinned previous image (never a candidate) still starts against the upgraded additive schema.
+        def remove(c):
+            run(D+['rm','-f',c],stdout=subprocess.DEVNULL)
+            if c in containers:containers.remove(c)
+        compatibility_check(previous,lambda image:testapi(image,testnet+'-old',old=True),ready,remove)
         log_run('browser-migrate',D+['run']+common+wrapper+['-e','DB_NAME=qorbaa_browser_test',images['api'],'dist/db/migrate-cli.js'])
+        stage('browser-api')
         browserapi=testapi(images['api'],testnet+'-api',dbname='qorbaa_browser_test')
         ready(browserapi)
         seed=out(D+['run']+common+wrapper+['-e','DB_NAME=qorbaa_browser_test','-e','WEB_ORIGIN=https://web:8443',images['api'],'dist/dev/seed-demo.js'])
@@ -336,11 +485,14 @@ def upgrade(check_only=False):
         run(P+['stop','api'])
         shutil.copyfile(newfile,KIT/'compose.yaml')
         log_run('live-migrations',P+['run','--rm','--no-deps','api','dist/db/migrate-cli.js'])
-        run(P+['up','-d','--no-build','--no-deps','--wait','--wait-timeout','180','api','web'])
+        stage('switch')
+        run(P+['up','-d','--no-build','--no-deps','--pull','never','--wait','--wait-timeout','180','api','web'])
+        verify_running(state['candidate_images'])
         # Install only the reviewed domain block; preserve IP/www/other host services.
         run(['caddy','validate','--config',candidate,'--adapter','caddyfile'])
         shutil.copyfile(candidate,HOST);HOST.chmod(0o644)
         run(['systemctl','reload','caddy'])
+        stage('smoke')
         for attempt in range(30):
             try:smoke();break
             except (AssertionError,OSError,ValueError):
@@ -363,9 +515,13 @@ if __name__=='__main__':
         fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
         try:
             if mode=='rollback':rollback()
+            elif mode=='review-rollback':stage('review-rollback');review_rollback(sys.argv[2:])
             elif mode in ['upgrade','prepare']:upgrade(mode=='prepare')
             else:raise RuntimeError('Unknown mode')
         except Exception as error:
+            if mode=='review-rollback':
+                # A review never touches the deployment reports.
+                print('REVIEW STOPPED: '+(str(error) if isinstance(error,(AssertionError,RuntimeError)) else type(error).__name__),file=sys.stderr);sys.exit(1)
             failure='# Upgrade incomplete\n\nNo application code modified.\nStage: '+CURRENT_STAGE+'\nException: '+type(error).__name__+'\nProtected evidence directory: '+str(RUN)+'\nReview the named test/build log locally and redact any credentials/tokens before sharing. No production data is included in this summary.\n'
             write(RUN/'PROGRAMMER-REPORT.md',failure)
             write(MVP/'PROGRAMMER-REPORT.md',failure,0o644)
