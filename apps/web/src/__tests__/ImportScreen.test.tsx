@@ -68,7 +68,7 @@ describe('GEDCOM import journey', () => {
     expect(root.value).toBe('');
     expect([...root.options].map(o => o.textContent)).toEqual(['لا أحدد', 'إبراهيم (الاسم نفسه)', 'عبدالله']);
     fireEvent.change(root, { target: { value: 'ibr' } });
-    await waitFor(() => expect(JSON.parse(String((fetch.mock.calls.filter(c => String(c[0]).endsWith('/plan')).pop()![1] as RequestInit).body)).rootPersonId).toBe('ibr'));
+    await waitFor(() => expect(JSON.parse(String(((fetch.mock.calls as unknown[][]).filter(c => String(c[0]).endsWith('/plan')).pop()![1] as RequestInit).body)).rootPersonId).toBe('ibr'));
     fireEvent.click(screen.getByRole('radio', { name: /أكمل من الملف ما ينقص الشجرة فقط/ }));
     fireEvent.click(screen.getByRole('radio', { name: 'أراجعهم اسمًا اسمًا' }));
     fireEvent.click(screen.getByRole('checkbox', { name: /نايف بن فهد/ })); // leave him out
@@ -148,7 +148,7 @@ describe('GEDCOM import journey', () => {
     expect(text).toContain('ويبقى 2 من المسجّلين في قُربى وآبائهم');
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'تراجع رغم ذلك' })); });
     expect(await screen.findByText('عادت الشجرة كما كانت قبل الاستيراد.')).toBeTruthy();
-    expect(JSON.parse(String((fetch.mock.calls.filter(c => String(c[0]).endsWith('/rollback')).pop()![1] as RequestInit).body))).toEqual({ confirm: true });
+    expect(JSON.parse(String(((fetch.mock.calls as unknown[][]).filter(c => String(c[0]).endsWith('/rollback')).pop()![1] as RequestInit).body))).toEqual({ confirm: true });
   });
 });
 
