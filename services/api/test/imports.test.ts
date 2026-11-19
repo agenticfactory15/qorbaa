@@ -49,7 +49,7 @@ describe.skipIf(!testUrl)('GEDCOM import', () => {
     const r = await http().post(`/api/imports/${id}/commit`).set('cookie', c).send({ anchorXref: '@I1@', anchorPersonId: P().fahd, same: [{ xref: '@I6@', personId: P().noura }] });
     expect(r.status).toBe(200);
     expect(r.body.state).toBe('committed');
-    expect(r.body.result).toEqual({ persons: 6, relations: 7, pendingLinks: 1, skipped: 1, matched: 2 }); // his father عبدالله and sister نورة are matched with him
+    expect(r.body.result).toEqual({ persons: 6, relations: 7, pendingLinks: 1, skipped: 1, matched: 2, excluded: 0 }); // his father عبدالله and sister نورة are matched with him
     expect((await ctx.pool.query(`select count(*)::int as n from person_name where given = 'مجهول'`)).rows[0].n).toBe(0);
     const recs = await ctx.pool.query(`select legacy_id, source from person_record where import_batch_id = $1 order by legacy_id`, [id]);
     expect(recs.rows.map(x => x.legacy_id)).toEqual(['@I1@', '@I2@', '@I3@', '@I4@', '@I5@', '@I6@']);
@@ -191,7 +191,7 @@ describe.skipIf(!testUrl)('GEDCOM import', () => {
     await http().post(`/api/imports/${id2}/commit`).set('cookie', c).send({ anchorXref: '@X1@', anchorPersonId: P().fahd });
     const where = async (q: string) => (await http().get(`/api/imports/${id2}/people?q=${encodeURIComponent(q)}`).set('cookie', c)).body.map((x: { nasab: string; status: string }) => [x.nasab.replace(' الاصطناعي', ''), x.status]);
     expect(await where('لمى')).toEqual([['لمى بنت فهد بن عبدالله', 'pending']]);
-    expect(await where('عبدالعزيز صالح')).toEqual([['عبدالعزيز بن صالح', 'apart']]);
+    expect(await where('عبدالعزيز صالح')).toEqual([['عبدالعزيز بن صالح', 'excluded']]); // D-152: no tie to the family, not imported
     expect(await where('مجهول')).toEqual([['مجهول', 'skipped']]);
     const p2 = (await http().get('/api/changes/pending').set('cookie', c)).body[0];
     await http().post(`/api/changes/${p2.id}/answer`).set('cookie', c).send({ answer: 'yes' });
@@ -263,7 +263,7 @@ describe.skipIf(!testUrl)('GEDCOM import', () => {
     } finally { await ctx.pool.query('drop trigger boom on person_record; drop function boom();'); }
   });
 
-  it('G11: rollback restores the tree exactly; after a dependent edit it asks first', async () => {
+  it('G11 / D-152: rollback restores the tree exactly; after later edits it asks first, then removes them too', async () => {
     const c = await verified(ctx, 'fahd');
     const snapshot = async () => (await ctx.pool.query(`select (select count(*) from person) p, (select count(*) from relation) r, (select count(*) from person_record) pr, (select string_agg(id::text || coalesce(component_id::text,''), ',' order by id) from person where id = any($1::uuid[])) comp`, [Object.values(P())])).rows[0];
     const before = await snapshot();
@@ -275,23 +275,19 @@ describe.skipIf(!testUrl)('GEDCOM import', () => {
     const saudRec = (await ctx.pool.query(`select id from person_record where import_batch_id = $1 and legacy_id = '@I3@'`, [id])).rows[0].id;
     const kid = await createPerson(ctx.pool, { name: { given: 'حفيد' }, gender: 'm', life: 'alive', createdBy: null });
     await tx(ctx.pool, async t => { await addRelation(t, 'PARENT_OF', saudRec, kid.recordId, 'confirmed', ctx.demo.inviterAccountId, null); });
-    const ask = await http().post(`/api/imports/${id}/rollback`).set('cookie', c).send({});
-    expect(ask.status).toBe(409);
-    expect(ask.body).toMatchObject({ error: 'dependent_edits', count: 1, detail: { links: 1, changes: 0, data: 0 } });
-    // #81: confirming does not make it safe: still refused, nothing deleted.
-    expect((await http().post(`/api/imports/${id}/rollback`).set('cookie', c).send({ confirm: true })).body).toMatchObject({ error: 'dependent_edits' });
-    expect((await ctx.pool.query('select count(*)::int as n from relation where to_record = $1', [kid.recordId])).rows[0].n).toBe(1);
     // A later edit of a fact, or a biography, counts too.
     const saud = (await ctx.pool.query('select person_id from person_record where id = $1', [saudRec])).rows[0].person_id;
     await http().put(`/api/persons/${saud}/bio`).set('cookie', c).send({ body: 'سيرة', reason: 'أول سيرة' });
-    expect((await http().post(`/api/imports/${id}/rollback`).set('cookie', c).send({})).body).toMatchObject({ detail: { links: 1, data: 1 } });
-    // Once those are gone (each undone on its own), the undo is safe again and restores the tree exactly.
-    await ctx.pool.query('delete from relation where to_record = $1', [kid.recordId]);
-    await ctx.pool.query(`update knowledge_page set current_revision_id = null where person_id = $1`, [saud]);
-    await ctx.pool.query(`delete from revision where page_id in (select id from knowledge_page where person_id = $1)`, [saud]);
-    await ctx.pool.query(`delete from knowledge_page where person_id = $1`, [saud]);
-    const done = await http().post(`/api/imports/${id}/rollback`).set('cookie', c).send({});
+    // D-152: always possible; it asks first, with what will go.
+    const ask = await http().post(`/api/imports/${id}/rollback`).set('cookie', c).send({});
+    expect(ask.status).toBe(409);
+    expect(ask.body).toMatchObject({ error: 'confirm_needed', count: 2, detail: { links: 1, data: 1, kept: 0 } });
+    expect((await ctx.pool.query('select count(*)::int as n from relation where to_record = $1', [kid.recordId])).rows[0].n).toBe(1);
+    // Confirmed: everything the file brought goes, with the edits on its people; the tree is as before.
+    const done = await http().post(`/api/imports/${id}/rollback`).set('cookie', c).send({ confirm: true });
     expect(done.body.state).toBe('rolled_back');
+    expect((await ctx.pool.query('select count(*)::int as n from relation where to_record = $1', [kid.recordId])).rows[0].n).toBe(0);
+    expect((await ctx.pool.query('select count(*)::int as n from knowledge_page where person_id = $1', [saud])).rows[0].n).toBe(0);
     for (const t of ['person_name', 'membership', 'person_record']) await ctx.pool.query(`delete from ${t} where person_id = $1`, [kid.personId]);
     await ctx.pool.query('delete from person where id = $1', [kid.personId]);
     const after = await snapshot();

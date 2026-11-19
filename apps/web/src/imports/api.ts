@@ -37,7 +37,7 @@ export const getImport = (id: string) => call<Preview>(`imports/${id}`);
 export interface FilePerson {
   xref: string; nasab: string; sex: 'm' | 'f' | null; birthYear: number | null; deceased: boolean; sameName: number; line: string[]; mother: string | null;
   /** After the commit (D-106): where this person ended up. */
-  status?: 'added' | 'linked' | 'pending' | 'apart' | 'skipped';
+  status?: 'added' | 'linked' | 'pending' | 'apart' | 'skipped' | 'excluded';
 }
 /** D-106: what the import will do, before it is done. */
 export interface Plan {
@@ -51,12 +51,12 @@ export interface Plan {
   auto?: number;
   left?: { xref: string; nasab: string }[];
   /** D-149: the file's root offered as the tree's root. */
-  root?: { xref: string; fileNasab: string; personId: string; name: string; agree: boolean; on: boolean } | null;
+  root?: { xref: string; fileNasab: string; personId: string | null; name: string | null; on: boolean; choices: { personId: string; name: string; agree: boolean }[] } | null;
   /** D-149: everyone found in the tree, with what the file would complete there. */
   matchedPeople?: { xref: string; nasab: string; personId: string; name: string; fills: string[] }[];
 }
 /** D-149: the member's choices beyond who he is: the root, completing found people, and corrections to new people. */
-export interface ImportExtras { root?: boolean; fill?: 'all' | string[]; edits?: Record<string, { given?: string; surname?: string; birthYear?: number | null }> }
+export interface ImportExtras { rootPersonId?: string; fill?: 'all' | string[]; edits?: Record<string, { given?: string; surname?: string; birthYear?: number | null }> }
 export const planImport = (id: string, anchorXref: string, anchorPersonId: string, same: { xref: string; personId: string }[], skip: string[] = [], extras: ImportExtras = {}) =>
   post<Plan>(`imports/${id}/plan`, { anchorXref, anchorPersonId, same, skip, ...extras });
 export const searchFilePeople = (id: string, q: string) => call<FilePerson[]>(`imports/${id}/people?q=${encodeURIComponent(q)}`);
@@ -81,8 +81,12 @@ export function importErrorText(code: string, body?: { message?: string; count?:
     case 'already_imported': return 'هذا الملف نفسه مستورد من قبل في شجرة عائلتك.';
     case 'blocking_issues': return 'في الملف حلقة في النسب تمنع الاستيراد. صحّحها في برنامج الشجرة ثم أعد الرفع.';
     case 'encoding_unconfirmed': return 'أكّد أولًا أن الأسماء تُقرأ صحيحة.';
-    case 'dependent_edits': return `لا يمكن التراجع عن الاستيراد كله: بعده أُجري ${body?.count ?? ''} تعديلًا على أشخاص من هذا الملف (روابط أو بيانات أو مقترحات)، والتراجع كان سيحذفها. يُتراجع عن كل تعديل منفردًا، أو يراجعه مشرف المنصة.`;
-    case 'claimed_by_member': return 'انضم إلى قُربى أحد الأشخاص المستوردين، فلا يمكن التراجع عن هذا الاستيراد كاملًا. لا حاجة للتراجع لتحديث الشجرة: استورد الملف المحدَّث، فيُربط من في الشجرة ويُضاف الجديد فقط.';
+    case 'confirm_needed': {
+      // D-152: always possible; confirmed, the file's people go with what was done to them, members and their fathers stay.
+      const d = (body as { detail?: { kept?: number } } | undefined)?.detail;
+      const kept = d?.kept ?? 0, n = Number(body?.count ?? 0);
+      return `التراجع سيحذف كل من أضافه هذا الملف${n ? `، ومعهم ${n} تعديلًا أُجري عليهم بعد الاستيراد` : ''}.${kept ? ` ويبقى ${kept} من المسجّلين في قُربى وآبائهم حتى الجذر.` : ''} لا يمكن الرجوع عن ذلك.`;
+    }
     case 'offline': return 'تعذّر الاتصال. تحقق من اتصالك ثم أعد المحاولة.';
     default: return 'لم يُستورد شيء، والشجرة كما كانت. أعد المحاولة.';
   }
