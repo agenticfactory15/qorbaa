@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Root } from '../Root';
 
@@ -50,19 +50,25 @@ describe('GEDCOM import journey', () => {
     expect(screen.getByText('عبدالعزيز بن صالح')).toBeTruthy();
     expect(screen.getByText(/استيرادك السابق ما زال ينتظر تأكيد ربطه/)).toBeTruthy();
     expect(screen.queryAllByRole('radio', { name: 'هو نفسه' })).toHaveLength(0); // the walk settled them
-    expect(screen.getByText(/سيُضاف ٢ شخصًا جديدًا، ويُربط ٤ بمن في الشجرة دون تغيير ما فيها/)).toBeTruthy();
+    expect(screen.getByText(/سيُضاف ١ شخصًا جديدًا، ويُربط ٤ بمن في الشجرة دون تغيير ما فيها/)).toBeTruthy();
+    // D-152: people with no tie to the family are excluded, and said so.
+    expect(screen.getByText('مستبعدون: لا يرتبطون بالعائلة')).toBeTruthy();
   });
 
-  it('D-149: the root offered; found people kept or completed; new people all, none or one by one with a correction', async () => {
+  it('D-149/D-152: the root chosen (optional); found people kept or completed; new people all, none or one by one with a correction', async () => {
     const plan = { matched: 3, newPeople: [{ xref: '@I3@', nasab: 'سعود بن فهد' }, { xref: '@I4@', nasab: 'نايف بن فهد' }], unconnected: [], skipped: [], ask: [], earlierPending: false,
-      root: { xref: '@I9@', fileNasab: 'إبراهيم الاصطناعي', personId: 'ibr', name: 'إبراهيم', agree: true, on: true },
+      root: { xref: '@I9@', fileNasab: 'إبراهيم الاصطناعي', personId: null, name: null, on: false, choices: [{ personId: 'ibr', name: 'إبراهيم', agree: true }, { personId: 'abd', name: 'عبدالله', agree: false }] },
       matchedPeople: [{ xref: '@I1@', nasab: 'فهد بن عبدالله', personId: 'fahd', name: 'فهد', fills: [] }, { xref: '@I2@', nasab: 'عبدالله بن سعد', personId: 'abd', name: 'عبدالله', fills: ['سنة الميلاد'] }] };
     const fetch = vi.fn((url: string) => route(url) ?? (String(url).endsWith('/plan') || String(url).endsWith('/commit') ? reply(String(url).endsWith('/plan') ? plan : preview({ state: 'committed', result: { persons: 1, relations: 1, pendingLinks: 1, skipped: 1, matched: 3 } })) : reply(preview())));
     vi.stubGlobal('fetch', fetch);
     render(<Root path="/import/11111111-1111-1111-1111-111111111111" search="" />);
     fireEvent.click(await screen.findByRole('radio', { name: /^فهد بن عبدالله بن سعد الاصطناعي/ }));
-    const root = await screen.findByRole('checkbox', { name: /جذر الملف إبراهيم الاصطناعي هو جذر الشجرة إبراهيم/ });
-    expect((root as HTMLInputElement).checked).toBe(true);
+    // D-152: optional; nothing chosen until he chooses.
+    const root = await screen.findByRole('combobox', { name: /جذر الملف إبراهيم الاصطناعي هو في الشجرة/ }) as HTMLSelectElement;
+    expect(root.value).toBe('');
+    expect([...root.options].map(o => o.textContent)).toEqual(['لا أحدد', 'إبراهيم (الاسم نفسه)', 'عبدالله']);
+    fireEvent.change(root, { target: { value: 'ibr' } });
+    await waitFor(() => expect(JSON.parse(String(((fetch.mock.calls as unknown[][]).filter(c => String(c[0]).endsWith('/plan')).pop()![1] as RequestInit).body)).rootPersonId).toBe('ibr'));
     fireEvent.click(screen.getByRole('radio', { name: /أكمل من الملف ما ينقص الشجرة فقط/ }));
     fireEvent.click(screen.getByRole('radio', { name: 'أراجعهم اسمًا اسمًا' }));
     fireEvent.click(screen.getByRole('checkbox', { name: /نايف بن فهد/ })); // leave him out
@@ -73,7 +79,7 @@ describe('GEDCOM import journey', () => {
     fireEvent.click(screen.getByRole('button', { name: 'استورد' }));
     await screen.findAllByText(/./);
     const sent = fetch.mock.calls.find(c => String(c[0]).endsWith('/commit'))! as unknown[];
-    expect(JSON.parse(String((sent[1] as RequestInit).body))).toEqual({ anchorXref: '@I1@', anchorPersonId: 'fahd', same: [], skip: ['@I4@'], fill: 'all', edits: { '@I3@': { given: 'سعد', birthYear: 1420 } } });
+    expect(JSON.parse(String((sent[1] as RequestInit).body))).toEqual({ anchorXref: '@I1@', anchorPersonId: 'fahd', same: [], skip: ['@I4@'], rootPersonId: 'ibr', fill: 'all', edits: { '@I3@': { given: 'سعد', birthYear: 1420 } } });
   });
 
   it('D-106: after the import, a person can be looked up in the file to see where he went', async () => {
@@ -126,19 +132,23 @@ describe('GEDCOM import journey', () => {
     expect(screen.getByText('فهد الاصطناعي')).toBeTruthy();
   });
 
-  it('#81: rollback after later edits is refused and offers no «تراجع رغم ذلك»', async () => {
+  it('D-152: rollback after later edits asks first, then goes ahead', async () => {
     const committed = preview({ state: 'committed', result: { persons: 6, relations: 7, pendingLinks: 1, skipped: 0 } });
-    vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) => {
+    const fetch = vi.fn((url: string, init?: RequestInit) => {
       if (route(url)) return route(url)!;
-      if (String(url).endsWith('/rollback')) return JSON.parse(String(init?.body)).confirm ? reply({ ...committed, state: 'rolled_back' }) : reply({ error: 'dependent_edits', count: 3 }, 409);
+      if (String(url).endsWith('/rollback')) return JSON.parse(String(init?.body)).confirm ? reply({ ...committed, state: 'rolled_back' }) : reply({ error: 'confirm_needed', count: 3, detail: { kept: 2 } }, 409);
       return reply(committed);
-    }));
+    });
+    vi.stubGlobal('fetch', fetch);
     render(<Root path="/import/11111111-1111-1111-1111-111111111111" search="" />);
     const undo = await screen.findByRole('button', { name: 'تراجع عن هذا الاستيراد' });
     await act(async () => { fireEvent.click(undo); });
-    expect((await screen.findByRole('alert')).textContent).toContain('أُجري 3 تعديلًا');
-    expect(screen.queryByRole('button', { name: 'نعم، تراجع رغم ذلك' })).toBeNull();
-    expect(screen.getByRole('link', { name: 'تعديلاتي' }).getAttribute('href')).toBe('/tree/edits');
+    const text = (await screen.findByRole('alert')).textContent!;
+    expect(text).toContain('ومعهم 3 تعديلًا');
+    expect(text).toContain('ويبقى 2 من المسجّلين في قُربى وآبائهم');
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'تراجع رغم ذلك' })); });
+    expect(await screen.findByText('عادت الشجرة كما كانت قبل الاستيراد.')).toBeTruthy();
+    expect(JSON.parse(String(((fetch.mock.calls as unknown[][]).filter(c => String(c[0]).endsWith('/rollback')).pop()![1] as RequestInit).body))).toEqual({ confirm: true });
   });
 });
 

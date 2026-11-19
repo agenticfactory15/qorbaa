@@ -89,7 +89,7 @@ describe.skipIf(!testUrl)('founding import', () => {
     expect((await foundingImport(ctx.pool, ansi, { fileName: null, mode: 'commit', encodingConfirmed: true })).state).toBe('committed');
   });
 
-  it('the first invitation opens with the father’s name; then the batch can no longer be rolled back', async () => {
+  it('the first invitation opens with the father’s name; then an undo asks first and keeps him and his fathers', async () => {
     const id = (await foundingImport(ctx.pool, file, { fileName: 'family.ged', mode: 'commit', encodingConfirmed: false })).batchId!;
     await expect(foundingInvite(ctx.pool, id, '@I1@')).rejects.toThrow('deceased');
     await expect(foundingInvite(ctx.pool, id, '@I9@')).rejects.toThrow('no_father');
@@ -109,8 +109,15 @@ describe.skipIf(!testUrl)('founding import', () => {
     expect(tree.status).toBe(200);
     expect(JSON.stringify(tree.body)).toContain('محمد');
     await expect(foundingInvite(ctx.pool, id, '@I6@')).rejects.toThrow('already_member');
-    await expect(foundingRollback(ctx.pool, id, true)).rejects.toThrow('claimed_by_member');
+    // D-152: the undo stays possible; it asks first, then keeps the member and his fathers up to the root.
+    await expect(foundingRollback(ctx.pool, id, false)).rejects.toThrow('confirm_needed');
     expect(await foundingList(ctx.pool)).toMatchObject([{ id, members: 1 }]);
+    expect(await foundingRollback(ctx.pool, id, true)).toEqual({ state: 'rolled_back' });
+    const left = (await ctx.pool.query('select n.given from person p join person_name n on n.person_id = p.id order by n.given')).rows.map(r => r.given);
+    const again = await ctx.http().get(`/api/tree/focus/${inv.personId}`).set('cookie', cookie);
+    expect(again.status).toBe(200);
+    expect(JSON.stringify(again.body)).toContain('محمد');
+    expect(left).toContain('خالد');
   });
 
   it('rollback before anyone joins removes the whole tree, its graphs and its unused invitations', async () => {
