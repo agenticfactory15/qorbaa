@@ -79,4 +79,57 @@ class ActiveFiles(unittest.TestCase):
             self.assertEqual(os.readlink(pathlib.Path(d)/'runtime'),'runtime-b');self.assertFalse((pathlib.Path(d)/'runtime.new').exists())
             (pathlib.Path(d)/'runtime').unlink();(pathlib.Path(d)/'runtime').mkdir()
             with self.assertRaises(SystemExit):i.switch_runtime('runtime-a')
+
+@unittest.skipUnless(HAVE_COMPOSE,'docker compose is not installed')
+class HistoricalLabels(unittest.TestCase):
+    def tearDown(self):CarryCompose.tearDown(self)
+    def setUp(self):
+        CarryCompose.setUp(self)
+        primary=json.loads((self.active/'compose.yaml').read_text())
+        primary['services']['db']['volumes']=[{'type':'volume','source':'db_data','target':'/var/lib/postgresql/data'}]
+        primary['services']['db']['secrets']=['db_password']
+        primary['volumes']={'db_data':{'name':'qorbaa-pilot_db_data'}}
+        (self.active/'compose.yaml').write_text(json.dumps(primary))
+        history=json.loads(json.dumps(primary));history['services']['api']['image']='qorbaa-mvp-api:stale';history['services']['api']['environment']['PUSH_WORKER']='off';history['services']['api']['networks']={'backend':None}
+        history['services']['db']['env_file']=str(self.active/'db.env')
+        history['services']['web']['volumes'][0]['source']=str(self.active/'Caddyfile')
+        self.history=self.d/'deploy-kit/compose.yaml';self.history.write_text(json.dumps(history))
+        self.running=[]
+        for service in ('api','web','db'):
+            cfg={'Labels':{'com.docker.compose.service':service,'com.docker.compose.project.config_files':str(self.history if service=='db' else self.active/'compose.yaml')}}
+            if service=='db':cfg.update(Image='postgres:16',Env=['POSTGRES_DB=qorbaa_pilot'])
+            self.running.append({'Config':cfg,'HostConfig':{'PortBindings':{}},'NetworkSettings':{'Networks':{'qorbaa-pilot_backend':{}}},'Mounts':[{'Type':'volume','Name':'qorbaa-pilot_db_data','Destination':'/var/lib/postgresql/data','RW':True},{'Type':'bind','Source':str(self.d/'pilot-secrets/db_password'),'Destination':'/run/secrets/db_password','RW':False}] if service=='db' else []})
+        self.original_out=i.out
+    def mixed_out(self,args):
+        a=[str(x) for x in args]
+        if 'ps' in a:return '0\n1\n2\n'
+        if 'inspect' in a:return json.dumps([self.running[int(a[-1])]])
+        return self.original_out(args)
+    def select(self):
+        with mock.patch.object(i,'out',side_effect=self.mixed_out):return i.active_compose_files()
+    def test_equivalent_historical_db_source_keeps_current_api_web_config(self):
+        files=self.select();self.assertEqual(files,[self.active/'compose.yaml'])
+        i.carry_compose(files,self.new/'compose.yaml')
+        text=(self.new/'compose.yaml').read_text();cfg=json.loads(text)
+        self.assertEqual(cfg['services']['api']['environment']['PUSH_WORKER'],'on');self.assertEqual(set(cfg['services']['api']['networks']),{'backend','edge'})
+        self.assertNotIn('google-secret',text);self.assertNotIn('stale',text)
+    def test_changed_database_settings_are_refused_without_secret_values(self):
+        old=json.loads(self.history.read_text());old['services']['db']['environment']={'POSTGRES_DB':'different-private-value'};self.history.write_text(json.dumps(old))
+        with self.assertRaises(SystemExit) as error:self.select()
+        self.assertNotIn('different-private-value',str(error.exception));self.assertFalse((self.new/'compose.yaml').exists())
+    def test_same_service_alias_with_different_network_resource_is_refused(self):
+        old=json.loads(self.history.read_text());old['networks']['backend']['internal']=False;self.history.write_text(json.dumps(old))
+        with self.assertRaises(SystemExit):self.select()
+    def test_live_db_environment_image_network_and_storage_mismatches_refused(self):
+        import copy
+        original=copy.deepcopy(self.running[2])
+        mutations=[lambda db:db['Config'].update(Env=['POSTGRES_DB=other']),lambda db:db['Config'].update(Image='postgres:17'),lambda db:db['NetworkSettings'].update(Networks={'wrong':{}}),lambda db:db['Mounts'][0].update(Name='wrong_data'),lambda db:db['Mounts'][1].update(RW=True),lambda db:db['HostConfig'].update(PortBindings={'5432/tcp':[{'HostPort':'5432'}]})]
+        for change in mutations:
+            self.running[2]=copy.deepcopy(original);change(self.running[2])
+            with self.subTest(change=change),self.assertRaises(SystemExit):self.select()
+        self.running[2]=original
+    def test_api_web_must_agree(self):
+        self.running[1]['Config']['Labels']['com.docker.compose.project.config_files']=str(self.history)
+        with self.assertRaises(SystemExit):self.select()
+
 if __name__=='__main__':unittest.main()

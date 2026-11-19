@@ -28,6 +28,7 @@ The site runs images whose IDs are no longer present on the server, so the next 
    - Only then does the `runtime` link move, in one step.
    - If the copy differs, or the file uses `${…}` interpolation, the installer stops and nothing is switched.
    - It also notes, read-only, any service whose running image differs from what its configuration names.
+   - Historical database labels may name the original Compose file after API/web-only updates. The installer accepts the shared API/web source only when both database service configurations and referenced resources agree, and the live database image reference, environment, mount identities/access and networks match. The database must have no published ports. Any ambiguity or mismatch stops installation; no database restart or label change is performed.
 2. List what is there. This is read-only:
    ```sh
    sudo QORBAA_DEPLOY_KIT=/usr/local/lib/qorbaa-deploy/runtime python3 -I /usr/local/lib/qorbaa-deploy/runtime/public-release.py review-rollback
