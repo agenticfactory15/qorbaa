@@ -27,7 +27,8 @@ function loadCatalog() {
     byId.set(id, row);
     if (/[،,(]/.test(label)) byLabel.set(label, row);
   }
-  return { countries, byId, byCountry, byLabel, regions: data.regions };
+  const regionKeys = new Map(Object.entries(data.regions).map(([region, label]) => [region, placeKey(label)]));
+  return { countries, byId, byCountry, byLabel, regions: data.regions, regionKeys };
 }
 
 let catalog: ReturnType<typeof loadCatalog> | undefined;
@@ -41,15 +42,18 @@ export const listCountries = () => data().countries;
 
 export function searchCities(country: unknown, input: unknown): CitySelection[] {
   if (typeof country !== 'string' || !/^[A-Z]{2}$/.test(country)) return [];
-  const list = data().byCountry.get(country) ?? [];
+  const { byCountry, regionKeys } = data();
+  const list = byCountry.get(country) ?? [];
   const query = typeof input === 'string' ? placeKey(input.slice(0, 100)) : '';
   if (!query) return list.slice(0, 6).map(selection);
   const exact: Row[] = [], starts: Row[] = [], contains: Row[] = [];
   for (const row of list) {
     const keys = row[5];
-    if (keys.includes(query)) exact.push(row);
-    else if (keys.some(key => key.startsWith(query))) starts.push(row);
-    else if (keys.some(key => key.includes(query))) contains.push(row);
+    const region = regionKeys.get(row[2]);
+    if (keys.includes(query) || (region && keys.some(key => `${key} ${region}` === query))) exact.push(row);
+    else if (starts.length < 12 && keys.some(key => key.startsWith(query) ||
+      (region && query.startsWith(`${key} `) && region.startsWith(query.slice(key.length + 1))))) starts.push(row);
+    else if (contains.length < 12 && keys.some(key => key.includes(query))) contains.push(row);
     if (exact.length === 12) break;
   }
   return [...exact, ...starts, ...contains].slice(0, 12).map(selection);

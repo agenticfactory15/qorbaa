@@ -22,6 +22,7 @@ describe.skipIf(!testUrl)('relatives by city (D-118 §6)', () => {
     for (const result of variants) expect(result.body[0]).toMatchObject({ id: 108410, country: 'SA', name: 'الرياض' });
     expect((await search('EG', 'Cairo')).body[0]).toMatchObject({ id: 360630, country: 'EG' });
     expect((await search('EG', 'Riyadh')).body.every((row: { country: string }) => row.country === 'EG')).toBe(true);
+    expect((await search('US', 'Springfield Colorado')).body[0]).toMatchObject({ id: 5440032, country: 'US', region: 'Colorado' });
     const store = (body: object) => http().put('/api/profile/city').set('cookie', cf).send(body);
     expect((await store({ city: 'مدينة غير موجودة في القائمة' })).body).toEqual({ error: 'city_invalid' });
     expect((await store({ cityId: 999999999 })).body).toEqual({ error: 'city_invalid' });

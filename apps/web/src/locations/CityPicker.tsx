@@ -45,7 +45,7 @@ export function CityPicker({ value, legacyCity, onSelect, onClear }: {
       </label>
       <label className="field">
         <span>ابحث عن مدينة</span>
-        <input type="search" value={query} onChange={e => setQuery(e.target.value)} maxLength={100} autoComplete="off"
+        <input type="search" value={query} onChange={e => setQuery(e.target.value)} maxLength={100} autoComplete="off" placeholder="اسم المدينة والمنطقة عند الحاجة"
           onKeyDown={e => { if (e.key === 'Enter') e.preventDefault(); }} />
       </label>
       {(countriesError || citiesError) && <div className="flow">
