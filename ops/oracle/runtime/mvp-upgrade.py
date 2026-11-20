@@ -27,6 +27,12 @@ def stage(name):
     CURRENT_STAGE=name
     print('STAGE: '+name,flush=True)
 
+def storage_maintenance(keep=(),minimum_free=0):
+    """upgrade() owns STATE/lock throughout; standalone maintenance acquires that same lock."""
+    spec=importlib.util.spec_from_file_location('qorbaa_storage',pathlib.Path(__file__).with_name('image-maintenance.py'))
+    module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
+    return module.cleanup(apply=True,state_dir=STATE,keep=keep,minimum_free=minimum_free)
+
 # ---- Image identity ------------------------------------------------------------------------------------------------
 # A tag is only a name: a rebuild of the same commit moved `qorbaa-mvp-api:<sha12>` to the new image and left the live
 # one untagged, where a cleanup could remove it. Candidates now get a tag of their own run; the images the site runs
@@ -407,6 +413,8 @@ def upgrade(check_only=False):
     old_commit=previous['commit']
     state={'target':target,'previous_commit':old_commit,'images':previous['images'],'rollback_pins':previous['pins'],'rollback_source':previous['source'],'live_images':{s:live[s] for s in ('api','web')},'old_compose':str(oldcompose),'old_compose_raw':str(oldraw),'old_caddy':str(oldcaddy),'run':str(RUN),'phase':'preparing'}
     write(RUN/'state.json',json.dumps(state,indent=2))
+    stage('storage-preflight')
+    storage_maintenance(keep=list(previous['pins'].values()),minimum_free=8*1024**3)
     # Candidate host change touches only qorbaa.com; other virtual hosts are preserved.
     candidate=RUN/'candidate.Caddyfile';write(candidate,host_config(HOST.read_text(),route_text()))
     run(['caddy','adapt','--config',candidate,'--adapter','caddyfile'],stdout=subprocess.DEVNULL)
@@ -506,6 +514,12 @@ def upgrade(check_only=False):
         print('MVP V3 READY: '+ORIGIN+' — commit '+target+' — migrations '+str(EXPECTED_MIGRATIONS)+' — no Basic Authentication. Report: '+str(RUN/'report.json'),flush=True)
     except Exception:
         rollback(state);raise
+    # A maintenance failure after a healthy deployment is a warning, never a reason to roll it back.
+    stage('storage-after-deploy')
+    try:storage_maintenance(keep=list(images.values()))
+    except Exception as error:
+        write(RUN/'storage-warning.json',json.dumps({'status':'maintenance_failed','exception':type(error).__name__}))
+        print('WARNING: storage maintenance incomplete; review protected storage-warning.json',flush=True)
 if __name__=='__main__':
     if os.geteuid()!=0:sys.exit('Run with sudo from the Ubuntu terminal.')
     os.umask(0o077);STATE.mkdir(parents=True,mode=0o700,exist_ok=True)
