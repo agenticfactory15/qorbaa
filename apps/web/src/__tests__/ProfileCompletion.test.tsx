@@ -128,7 +128,7 @@ describe('profile completion', () => {
   it('offers to add a milk mother outside the tree after explaining how to add a blood relative', async () => {
     const profile = base({ birth: { calendar: 'greg', year: 1990 }, city: 'جدة', phone: '+966551234567' });
     const fetch = vi.fn((url: string, _init?: RequestInit) => url.endsWith('/profile/kin')
-      ? reply({ ...profile, milkMothers: [{ given: 'لطيفة', alive: null, confirmed: false }] }) : reply(profile));
+      ? reply({ ...profile, milkMothers: [{ given: 'لطيفة', alive: null, confirmed: true }] }) : reply(profile));
     vi.stubGlobal('fetch', fetch);
     render(<Root path="/profile/complete" search="" />);
     fireEvent.click(await screen.findByRole('button', { name: 'أضف أمك من الرضاع' }));
@@ -137,7 +137,7 @@ describe('profile completion', () => {
     fireEvent.click(screen.getByRole('button', { name: 'أضف امرأة غير موجودة في الشجرة' }));
     fireEvent.change(screen.getByLabelText('اسم أمك من الرضاع'), { target: { value: 'لطيفة' } });
     fireEvent.click(screen.getByRole('button', { name: 'أضف أمك من الرضاع' }));
-    expect(await screen.findByText('سُجّلت صلة الرضاع وبانتظار التأكيد.')).toBeTruthy();
+    expect(await screen.findByText('سُجّلت صلة الرضاع.')).toBeTruthy();
     expect(JSON.parse(String(fetch.mock.calls.find(([url]) => url.endsWith('/profile/kin'))?.[1]?.body))).toEqual({
       kind: 'milk_mother', name: { given: 'لطيفة' }, alive: null,
     });

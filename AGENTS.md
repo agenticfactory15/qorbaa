@@ -40,7 +40,7 @@ If you change product behaviour, update the relevant document **in the same chan
 | The fund is named after a living person's triple name, never a family or tribe. | D-023 |
 | Ihsan categories exclude tuition. | D-021 |
 | Lineage: sources per link. Disputed links are shown as narrations and are never shared or auto-resolved. Generations are never skipped. | D-017, D-030 |
-| Mahram guidance is labelled «للاسترشاد» and milk kinship counts only after her confirmation. The approved mahram definition is used only for women's privacy: «المحارم والنساء فقط» is offered to women and never shown to men. | D-031, D-060 |
+| Mahram guidance is labelled «للاسترشاد» and an added milk mother is recorded immediately under D-158. The approved mahram definition is used only for women's privacy: «المحارم والنساء فقط» is offered to women and never shown to men. | D-031, D-060, D-158 |
 | Sensitive notes (health, finance) are never put into shared or exported text. | D-032 |
 | Illustrative data is labelled as such. | D-033 |
 | WhatsApp integration is `wa.me` links only. The shared text equals the preview. No placeholders in shared text. | D-009, UX-SPEC §4 |

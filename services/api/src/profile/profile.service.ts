@@ -261,9 +261,8 @@ export class ProfileService {
 
   /**
    * «لتزداد صلتك بأخوالك وأنسابك» (D-064): his mother, his spouse, or his milk mother, each a NEW person attached only to him.
-   * Mother and spouse links are his own statement about a new record, so they are confirmed; a milk link stays
-   * unconfirmed until she (or her mother) confirms (D-031, FR-014) and grants nothing until then (D-045).
-   * Existing milk mothers are linked separately through the tree service and remain unconfirmed.
+   * Mother, spouse and milk-mother links are recorded on addition. Existing milk mothers are linked separately
+   * through the tree service (D-158).
    */
   async addKin(accountId: string, kind: unknown, nameIn: unknown, aliveIn: unknown): Promise<ProfileView> {
     if (kind === 'maternal_uncle') return this.addMaternalUncle(accountId, nameIn, aliveIn);

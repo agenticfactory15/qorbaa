@@ -1,4 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { migrate, tx } from '../src/db/db';
+import { KinshipService } from '../src/kinship/kinship.service';
+import { addRelation, changeSet, createPerson } from '../src/persons/persons';
 import { resetDb, startApp, testUrl, verified, type Ctx } from './helpers';
 
 // Profile completion after verification (FR-007, UX-SPEC §8.1 step 4, D-046, D-059, D-060, D-063, D-064).
@@ -71,27 +74,82 @@ describe.skipIf(!testUrl)('profile completion (FR-007)', () => {
     expect(g.rows[0].gender).toBe('f');
   });
 
-  it('a milk mother stays unconfirmed until she confirms (D-031, FR-014)', async () => {
+  it('records a new milk mother immediately and includes the member’s children in the kinship', async () => {
     const c = await verified(ctx, 'fahd');
+    const son = await http().post(`/api/persons/${P().fahd}/relatives`).set('cookie', c)
+      .send({ relation: 'son', name: { given: 'سعود' } });
+    const engine = ctx.app.get(KinshipService);
+    await engine.engineFor(P().fahd!); // An immediate read must also invalidate a warmed cache.
     const r = await http().post('/api/profile/kin').set('cookie', c).send({ kind: 'milk_mother', name: { given: 'لطيفة' } });
-    expect(r.body.milkMothers).toEqual([{ given: 'لطيفة', alive: null, confirmed: false }]);
-    expect((await ctx.pool.query('select conditions_state from nursing')).rows).toEqual([{ conditions_state: 'unknown' }]);
+    expect(r.body.milkMothers).toEqual([{ given: 'لطيفة', alive: null, confirmed: true }]);
+    expect((await ctx.pool.query('select conditions_state, confirmed_at from nursing')).rows).toEqual([{ conditions_state: 'recorded', confirmed_at: null }]);
+    const focus = await http().get('/api/tree/focus/me').set('cookie', c);
+    expect(focus.body.person.mother).toBeNull(); // Blood lineage is still distinct.
+    const mother = focus.body.person.milkMothers[0];
+    expect(mother).toMatchObject({ name: 'لطيفة' });
+    const kin = (await engine.engineFor(P().fahd!))!;
+    expect(kin.title(son.body.personId, mother.id)).toBe('جدتك لأبيك من الرضاعة');
+    expect(kin.mahram(mother.id, son.body.personId)).toBe('mahram');
+    expect(kin.mahram(mother.id, P().abdullah!)).toBe('not_mahram');
+    const cousin = await verified(ctx, 'salman');
+    const masked = await http().get(`/api/tree/focus/${P().fahd}`).set('cookie', cousin);
+    expect(masked.body.person.milkMothers).toMatchObject([{ id: mother.id, name: 'كريمة', veiled: true }]);
   });
 
-  it('links a visible existing woman once without creating a person or confirming nursing', async () => {
+  it('links a visible existing woman once without creating a person', async () => {
     const c = await verified(ctx, 'fahd');
     const count = async () => (await ctx.pool.query('select count(*)::int as n from person')).rows[0].n;
     const before = await count();
     const link = (personId: string) => http().put(`/api/persons/${P().fahd}/milk-mother`).set('cookie', c).send({ personId });
     expect((await link(P().salman!)).status).toBe(404);
     const replies = await Promise.all([link(P().noura!), link(P().noura!)]);
-    for (const response of replies) expect(response.body).toEqual({ state: 'pending' });
+    for (const response of replies) expect(response.body).toEqual({ state: 'confirmed' });
     expect(await count()).toBe(before);
     const relation = await ctx.pool.query(`select a.person_id as child, b.person_id as mother, r.status, n.conditions_state
       from nursing n join relation r on r.id = n.relation_id
       join person_record a on a.id = r.from_record join person_record b on b.id = r.to_record`);
-    expect(relation.rows).toEqual([{ child: P().fahd, mother: P().noura, status: 'unconfirmed', conditions_state: 'unknown' }]);
-    expect((await http().get('/api/profile').set('cookie', c)).body.milkMothers).toEqual([{ given: 'نورة', alive: true, confirmed: false }]);
+    expect(relation.rows).toEqual([{ child: P().fahd, mother: P().noura, status: 'confirmed', conditions_state: 'recorded' }]);
+    expect((await http().get('/api/profile').set('cookie', c)).body.milkMothers).toEqual([{ given: 'نورة', alive: true, confirmed: true }]);
+  });
+
+  it('resets old pending links and removes only a standalone record created for the old flow', async () => {
+    const c = await verified(ctx, 'fahd');
+    const fixture = await tx(ctx.pool, async db => {
+      const records = (await db.query<{ id: string; person_id: string }>(
+        'select id, person_id from person_record where person_id = any($1)', [[P().fahd, P().noura, P().salman]])).rows;
+      const rec = (key: string) => records.find(r => r.person_id === P()[key])!.id;
+      const actor = ctx.demo.inviterAccountId;
+      const cs = await changeSet(db, actor, 'profile.add_milk_mother', { person: P().fahd });
+      const onlyMilk = await createPerson(db, { name: { given: 'لطيفة' }, gender: 'f', life: 'alive', createdBy: actor });
+      const old = await addRelation(db, 'NURSED_BY', rec('fahd'), onlyMilk.recordId, 'unconfirmed', actor, cs);
+      const withOther = await createPerson(db, { name: { given: 'هيا' }, gender: 'f', life: 'alive', createdBy: actor });
+      const oldWithOther = await addRelation(db, 'NURSED_BY', rec('fahd'), withOther.recordId, 'unconfirmed', actor, cs);
+      const blood = await addRelation(db, 'PARENT_OF', withOther.recordId, rec('salman'), 'confirmed', actor, null);
+      const linkCs = await changeSet(db, actor, 'relative.link_milk_mother', { person: P().fahd, mother: P().noura });
+      const linked = await addRelation(db, 'NURSED_BY', rec('fahd'), rec('noura'), 'unconfirmed', actor, linkCs);
+      await db.query('insert into nursing (relation_id) select unnest($1::uuid[])', [[old, oldWithOther, linked]]);
+      const historical = await addRelation(db, 'NURSED_BY', rec('salman'), rec('noura'), 'confirmed', actor, null);
+      await db.query("insert into nursing (relation_id, conditions_state) values ($1, 'confirmed_by_her')", [historical]);
+      return { onlyMilk, withOther, old, oldWithOther, linked, blood, historical, cs, linkCs };
+    });
+    // Run the new migration through the app's migration runner on a disposable schema with legacy rows.
+    const migration = '043_record_milk_mothers.sql';
+    await ctx.pool.query('delete from schema_migration where name = $1', [migration]);
+    expect(await migrate(ctx.pool)).toEqual([migration]);
+    expect(await migrate(ctx.pool)).toEqual([]);
+    const removed = async (id: string) => (await ctx.pool.query('select removed_at is not null as removed from person where id = $1', [id])).rows[0].removed;
+    expect(await removed(fixture.onlyMilk.personId)).toBe(true);
+    expect(await removed(fixture.withOther.personId)).toBe(false);
+    expect(await removed(P().noura!)).toBe(false);
+    for (const id of [fixture.old, fixture.oldWithOther, fixture.linked]) {
+      expect((await ctx.pool.query('select id from relation where id = $1', [id])).rowCount).toBe(0);
+    }
+    for (const id of [fixture.blood, fixture.historical]) {
+      expect((await ctx.pool.query('select id from relation where id = $1', [id])).rowCount).toBe(1);
+    }
+    expect((await ctx.pool.query("select count(*)::int as n from change_set where id = any($1) and state = 'reverted'", [[fixture.cs, fixture.linkCs]])).rows[0].n).toBe(2);
+    const again = await http().put(`/api/persons/${P().fahd}/milk-mother`).set('cookie', c).send({ personId: P().noura });
+    expect(again.body).toEqual({ state: 'confirmed' });
   });
 
   it('enforces the name audience in both the milk-mother search and the link endpoint', async () => {
