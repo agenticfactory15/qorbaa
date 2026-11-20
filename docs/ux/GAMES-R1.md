@@ -18,6 +18,8 @@
 | 5. Ability method | Reverse-engineer Peak / Lumosity | D-114 | Round score → index 0–1000 (population percentile after 200 rounds of a game, a normal starting table before); game index = mean of the best 3 of the last 5; ability = mean of its games after 3 rounds; age-band comparison when the band has ≥ 20 players |
 | 6–12 | As recommended; no special treatment for elders or children | D-117 | Results: men verified relatives, women mahrams and women; champions opt-in asked once; guest link 7 days, one round, imported on joining; one inbox item per challenge or congratulation (once a week per pair); category «الألعاب»; game tokens approved |
 
+For a registered recipient, save the challenge and deliver one Qurba inbox notification. Show confirmation and a primary action back to «التحديات». Offer WhatsApp as an optional extra with a preview of the exact message. For a recipient who has not joined, show the guest WhatsApp link as the primary way to share (D-117).
+
 ## 1. Conflicts that need an owner decision first (original proposal, settled by D-113)
 
 | Decision | What it says | Where the games conflict | What this design does to limit it |

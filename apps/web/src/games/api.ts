@@ -62,7 +62,8 @@ export const getChampions = () => call<Champions>('games/champions');
 export const getRelatives = () => call<Relative[]>('games/relatives');
 export const submitRound = (b: RoundIn) => call<RoundAnswer>('games/rounds', 'POST', { rules: RULES, ...b });
 export const saveSettings = (b: Partial<Settings>) => call<Settings>('games/settings', 'PUT', b);
-export const sendChallenge = (toPersonId: string, roundId: string) => call<{ id: string; joined: boolean; link: string; text: string }>('games/challenges', 'POST', { toPersonId, roundId });
+export interface SentChallenge { id: string; joined: boolean; link: string; text: string }
+export const sendChallenge = (toPersonId: string, roundId: string) => call<SentChallenge>('games/challenges', 'POST', { toPersonId, roundId });
 // #71 B6: a challenge is played once; starting it is recorded, so it cannot be started again after seeing it.
 export const startChallenge = (id: string) => call<{ ok: true }>(`games/challenges/${id}/start`, 'POST');
 export const startGuestChallenge = (t: string) => call<{ ok: true }>(`games/guest/${t}/start`, 'POST');
