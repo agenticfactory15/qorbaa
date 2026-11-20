@@ -36,7 +36,7 @@ export const getFocus = (id: string) => get<FocusView>(`focus/${encodeURICompone
 export interface KinGroup { count: number; hidden: number; list: (TreeNode & { half: 'لأب' | 'لأم' | null })[] }
 export interface KinOf { brothers: KinGroup; sisters: KinGroup; paternalUncles: KinGroup; paternalAunts: KinGroup; maternalUncles: KinGroup; maternalAunts: KinGroup }
 export const getKin = (id: string) => get<KinOf>(`kin/${encodeURIComponent(id)}`);
-export const searchTree = (q: string) => get<SearchHit[]>(`search?q=${encodeURIComponent(q)}`);
+export const searchTree = (q: string, gender?: 'f') => get<SearchHit[]>(`search?q=${encodeURIComponent(q)}${gender ? '&gender=f' : ''}`);
 
 // Adding relatives (FR-013) and invitations (FR-094).
 export type RelationKind = 'father' | 'mother' | 'brother' | 'sister' | 'son' | 'daughter' | 'husband' | 'wife' | 'milk_mother';
@@ -68,6 +68,7 @@ async function call<T>(path: string, method: string, body?: unknown): Promise<T>
   if (!r.ok) throw new ApiError(r.status, json?.error ?? `http_${r.status}`);
   return json as T;
 }
+export const linkMilkMother = (id: string, personId: string) => call<{ state: 'pending' | 'confirmed' }>(`persons/${id}/milk-mother`, 'PUT', { personId });
 export const getFacts = (id: string) => call<Facts>(`persons/${id}/facts`, 'GET');
 export const setFacts = (id: string, f: { life: Facts['life']; birth?: YearV | null; death?: YearV | null; names?: Partial<Names>; cityId?: number | null }) => call<Facts>(`persons/${id}/facts`, 'PUT', f);
 export const prepareInvite = (personId: string) => post<PreparedInvite>(`persons/${personId}/invite`);
@@ -85,7 +86,9 @@ export function relativesErrorText(code: string): string {
     case 'city_invalid': return 'اختر مدينة من القائمة.';
     case 'year_invalid': return 'السنة غير صحيحة. اكتبها بالأرقام، واختر هجري أو ميلادي.';
     case 'registered_member': return 'هذا القريب انضم إلى قُربى، فهو من يعدّل بياناته. ولقريبه المقرّب أن يسجّل وفاته فقط.';
-    case 'edit_in_profile': return 'عدّل بياناتك من «أكمل بياناتك» في حسابك.';
+    case 'edit_in_profile': return 'افتح «عدّل بياناتك» في ملفك أو من بطاقتك في الشجرة.';
+    case 'milk_mother_unavailable': return 'تعذّر اختيار هذه المرأة. ابحث مجددًا واختر من الأسماء التي تظهر لك في الشجرة.';
+    case 'milk_mother_disputed': return 'صلة الرضاع هذه محل خلاف في الشجرة. راجع مشرف العائلة.';
     case 'father_exists': return 'له أب في الشجرة. لتصحيح النسب اطلب تصحيحًا من المشرف.';
     case 'mother_exists': return 'الأم مسجّلة في الشجرة من قبل، وقد لا تظهر لك إن لم تكن من محارمك. لتصحيحها اطلب تصحيحًا من مشرف العائلة.';
     case 'child_invalid': return 'اختر من أبنائه الذين لم تُسجّل أمهم.';

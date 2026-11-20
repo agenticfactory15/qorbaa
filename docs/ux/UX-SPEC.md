@@ -263,6 +263,10 @@ The inviter picks a person in the tree (or adds one) and taps «ادعُه». Wh
 
 **Country and city (D-155).** Profile completion and «عدّل البيانات» use a country selector followed by city search. Start with «السعودية» for a new selection. Show the city and its region in each result. Save a result only when selected from the list. Show previously saved city text until it can be matched or the member chooses a replacement.
 
+After joining, the profile summary and the member’s own tree card both show «عدّل بياناتك». Fields open with their saved values. The member edits birth year, city, phone, nickname and kunya. The city catalog and the current phone and city audiences are reused (D-156).
+
+When adding a milk mother in the profile or tree, offer «اختر من الشجرة» and «أضف امرأة غير موجودة في الشجرة». Search uses the same name visibility as the tree. Explain that a missing blood relative is first added by her blood relationship and then selected. Show the nursing link as pending until it is confirmed (D-157).
+
 ### 8.2 Public invitation: a friend or visitor (FR-006)
 
 | Step | What happens |

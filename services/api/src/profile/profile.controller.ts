@@ -13,6 +13,7 @@ export class ProfileController {
   private async acc(req: Request) { return (await this.sessions.require(req)).accountId; }
 
   @Get() async get(@Req() req: Request) { return this.profile.view(await this.acc(req)); }
+  @Put('name-details') async nameDetails(@Req() req: Request, @Body() b: B) { return this.profile.setNameDetails(await this.acc(req), b?.nickname, b?.kunya); }
   @Put('birth') async birth(@Req() req: Request, @Body() b: B) { return this.profile.setBirth(await this.acc(req), b?.calendar, b?.year); }
   @Put('city') async city(@Req() req: Request, @Body() b: B) { return this.profile.setCity(await this.acc(req), b?.cityId, b?.city, b?.audience); }
   @Get('locations/countries') async countries(@Req() req: Request) {

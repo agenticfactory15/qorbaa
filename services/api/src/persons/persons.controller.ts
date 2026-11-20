@@ -22,6 +22,9 @@ export class PersonsController {
   @Get(':id/father-check') async fatherCheck(@Req() req: Request, @Param('id') id: string) { return this.relatives.fatherCheck(await this.acc(req), id); }
   @Get(':id/add-options') async addOptions(@Req() req: Request, @Param('id') id: string) { return this.relatives.addOptions(await this.acc(req), id); }
   @Get(':id/child-options') async childOptions(@Req() req: Request, @Param('id') id: string) { return this.relatives.childOptions(await this.acc(req), id); }
+  @Put(':id/milk-mother') async linkMilkMother(@Req() req: Request, @Param('id') id: string, @Body() b: { personId?: unknown }) {
+    return this.relatives.linkMilkMother(await this.acc(req), id, b?.personId);
+  }
   @Put(':id/mother') async setMother(@Req() req: Request, @Param('id') id: string, @Body() b: { personId?: unknown }) { return this.relatives.setMother(await this.acc(req), id, b?.personId); }
   @Post(':id/remove') @HttpCode(200) async remove(@Req() req: Request, @Param('id') id: string, @Body() b: { reason?: unknown }) { return this.relatives.remove(await this.acc(req), id, b?.reason); }
   @Post(':id/same-as') @HttpCode(200) async sameAs(@Req() req: Request, @Param('id') id: string, @Body() b: { personId?: unknown }) { return this.relatives.sameAs(await this.acc(req), id, b?.personId); }

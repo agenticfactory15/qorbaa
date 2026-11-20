@@ -1,3 +1,4 @@
+import { BadRequestException } from '@nestjs/common';
 import type { Pool, PoolClient } from 'pg';
 import { normalizeName } from '@qurba/arabic';
 import { refreshComponents, relationPersons } from '../kinship/graph';
@@ -30,6 +31,17 @@ export function cleanName(n: Partial<Record<keyof NameInput, unknown>> | undefin
   const out = { given: part(n?.given), father: part(n?.father), grandfather: part(n?.grandfather), family: part(n?.family) };
   if (!out.given || !Object.values(out).every(ok)) return null;
   return out;
+}
+
+/** An optional short name part (kunya, nickname): letters only, at most 40 characters. */
+export function optionalNamePart(v: unknown): string | null | undefined {
+  if (v === undefined) return undefined;
+  if (v === null) return null;
+  if (typeof v !== 'string') throw new BadRequestException({ error: 'name_invalid' });
+  const t = v.replace(/\s+/g, ' ').trim();
+  if (!t) return null;
+  if (t.length > 40 || /[0-9٠-٩<>{}@#$%^*=+\\|/]/.test(t)) throw new BadRequestException({ error: 'name_invalid' });
+  return t;
 }
 
 export async function changeSet(c: Db, author: string | null, kind: string, payload: unknown, sensitivity: 'normal' | 'sensitive' = 'normal', state: 'applied' | 'pending' = 'applied'): Promise<string> {
@@ -66,6 +78,12 @@ export async function addRelation(c: Db, type: RelationType, fromRecord: string,
   const id = r.rows[0]!.id;
   await refreshComponents(c, await relationPersons(c, id)); // same transaction: no stale kinship (D-045)
   return id;
+}
+
+/** An unconfirmed nursing record cannot affect kinship or privacy. */
+export async function addNursingRelation(c: Db, child: string, mother: string, accountId: string, changeSetId: string) {
+  const relation = await addRelation(c, 'NURSED_BY', child, mother, 'unconfirmed', accountId, changeSetId);
+  await c.query('insert into nursing (relation_id) values ($1)', [relation]);
 }
 
 /** The person (and his first record) attached to a signed-in account. */

@@ -5,7 +5,7 @@ import type { Pool } from 'pg';
 import { PG, tx } from '../db/db';
 import { KinshipService } from '../kinship/kinship.service';
 import { ChangesService, removePerson } from '../changes/changes.service';
-import { addRelation, changeSet, cleanName, createPerson, lineageGroup, personOfAccount, type Gender } from './persons';
+import { addNursingRelation, addRelation, changeSet, cleanName, createPerson, lineageGroup, optionalNamePart, personOfAccount, type Gender } from './persons';
 import { normalizeName } from '@qurba/arabic';
 
 // Add a relative from any node (FR-013): father, mother, brother, sister, son, daughter, husband, wife; milk mother as the
@@ -28,17 +28,6 @@ export function parseYear(v: unknown): YearIn | null {
   throw bad('year_invalid');
 }
 const greg = (d: { calendar: string; year: number }) => (d.calendar === 'greg' ? d.year : Math.round(d.year * 32 / 33 + 622));
-/** An optional short name part (kunya, nickname): letters only, at most 40 characters. */
-function optPart(v: unknown): string | null | undefined {
-  if (v === undefined) return undefined;
-  if (v === null) return null;
-  if (typeof v !== 'string') throw bad('name_invalid');
-  const t = v.replace(/\s+/g, ' ').trim();
-  if (!t) return null;
-  if (t.length > 40 || /[0-9٠-٩<>{}@#$%^*=+\\|/]/.test(t)) throw bad('name_invalid');
-  return t;
-}
-
 @Injectable()
 export class RelativesService {
   constructor(@Inject(PG) private readonly pool: Pool, @Inject(KinshipService) private readonly kinship: KinshipService, @Inject(ChangesService) private readonly changes: ChangesService) {}
@@ -90,7 +79,7 @@ export class RelativesService {
     const n = f.can === 'all' && b.names && typeof b.names === 'object' ? b.names as Record<string, unknown> : null;
     const given = n && n.given !== undefined ? cleanName({ given: n.given })?.given : undefined;
     if (n && n.given !== undefined && !given) throw bad('name_invalid');
-    const family = n ? optPart(n.family) : undefined, kunya = n ? optPart(n.kunya) : undefined, nickname = n ? optPart(n.nickname) : undefined;
+    const family = n ? optionalNamePart(n.family) : undefined, kunya = n ? optionalNamePart(n.kunya) : undefined, nickname = n ? optionalNamePart(n.nickname) : undefined;
     let city: { id: number; label: string } | null | undefined;
     if (f.can === 'all' && (b.cityId !== undefined || b.city !== undefined)) {
       const clear = b.cityId === null || (b.cityId === undefined && (b.city === null || (typeof b.city === 'string' && !b.city.trim())));
@@ -152,7 +141,7 @@ export class RelativesService {
     const birth = parseYear(opts.birth);
     const death = life === 'deceased' ? parseYear(opts.death) : null;
     if (birth && death && greg(death) < greg(birth)) throw bad('death_before_birth');
-    const kunya = optPart(opts.kunya) ?? null, nickname = optPart(opts.nickname) ?? null;
+    const kunya = optionalNamePart(opts.kunya) ?? null, nickname = optionalNamePart(opts.nickname) ?? null;
     // D-133 (owner, 2026-11-18): the same wife was added four times, once as the mother of each son, so each son had his
     // own copy of her. Before adding, look among the people this one could be (the father's wives for a mother, my
     // wives, my children, my siblings) for the same name; if found, ask instead of adding a copy.
@@ -205,16 +194,45 @@ export class RelativesService {
         await addRelation(c, 'SPOUSE_OF', node, p.recordId, 'confirmed', accountId, cs);
         for (const k of kids) await addRelation(c, 'PARENT_OF', p.recordId, await rec(k), 'confirmed', accountId, cs);
       }
-      if (kind === 'milk_mother') {
-        const rel = await addRelation(c, 'NURSED_BY', node, p.recordId, 'unconfirmed', accountId, cs);
-        await c.query('insert into nursing (relation_id) values ($1)', [rel]);
-      }
+      if (kind === 'milk_mother') await addNursingRelation(c, node, p.recordId, accountId, cs);
       return { personId: p.personId, name: name.given, alive: life === 'alive' ? true : life === 'deceased' ? false : null };
     }).then(async r => {
       // D-101 still applies: say so when the new person is not shown to this member, instead of seeming to vanish.
       const k2 = (await this.kinship.engineFor((await personOfAccount(this.pool, accountId))!.personId))!;
       const me = (await personOfAccount(this.pool, accountId))!.personId;
       return { ...r, hiddenFromYou: (await hiddenFrom(this.pool, k2, me, [r.personId])).size > 0 };
+    });
+  }
+
+  /** Link an existing woman in the visible tree without creating a person or confirming milk kinship. */
+  async linkMilkMother(accountId: string, nodeId: string, motherId: unknown) {
+    const { me, kin } = await this.access(accountId, nodeId);
+    if (!isId(motherId) || motherId === nodeId || !kin.has(motherId) || kin.male(motherId)
+      || !kin.connected(me.personId, motherId) || (await hiddenFrom(this.pool, kin, me.personId, [motherId])).size) {
+      throw new NotFoundException({ error: 'milk_mother_unavailable' });
+    }
+    return tx(this.pool, async c => {
+      // Lock both people in a consistent order and recheck their current components.
+      const people = (await c.query<{ id: string; component_id: string | null; record_id: string | null }>(
+        `select p.id, p.component_id,
+                (select r.id from person_record r where r.person_id = p.id order by r.created_at, r.id limit 1) as record_id
+           from person p where p.id = any($1::uuid[]) order by p.id for update`, [[nodeId, motherId]])).rows;
+      const child = people.find(p => p.id === nodeId);
+      const mother = people.find(p => p.id === motherId);
+      if (!child?.record_id || !mother?.record_id || !child.component_id || child.component_id !== mother.component_id) {
+        throw new NotFoundException({ error: 'milk_mother_unavailable' });
+      }
+      const existing = (await c.query<{ status: string; confirmed: boolean | null }>(
+        `select r.status, n.conditions_state <> 'unknown' as confirmed from relation r
+          join person_record a on a.id = r.from_record join person_record b on b.id = r.to_record
+          left join nursing n on n.relation_id = r.id
+          where r.type = 'NURSED_BY' and a.person_id = $1 and b.person_id = $2`, [nodeId, motherId])).rows;
+      if (existing.some(r => r.status === 'disputed')) throw new ConflictException({ error: 'milk_mother_disputed' });
+      if (existing.some(r => r.status === 'confirmed' && r.confirmed)) return { state: 'confirmed' as const };
+      if (existing.length) return { state: 'pending' as const };
+      const cs = await changeSet(c, accountId, 'relative.link_milk_mother', { person: nodeId, mother: motherId });
+      await addNursingRelation(c, child.record_id, mother.record_id, accountId, cs);
+      return { state: 'pending' as const };
     });
   }
 
