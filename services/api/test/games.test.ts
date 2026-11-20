@@ -123,7 +123,12 @@ describe.skipIf(!testUrl)('games API', () => {
     expect(ch.body).toMatchObject({ joined: true });
     expect(ch.body.link).toMatch(/\/games\/challenge\//);
     const inbox = (await http().get('/api/inbox').set('cookie', cs)).body.items;
-    expect(inbox[0]).toMatchObject({ kind: 'game_challenge', text: 'تحدّاك ابن عمك فهد في «ذاكرة المواقع». العب الجولة نفسها متى شئت.' }); // D-121
+    expect(inbox.filter((item: { kind: string }) => item.kind === 'game_challenge')).toEqual([
+      expect.objectContaining({ text: 'تحدّاك ابن عمك فهد في «ذاكرة المواقع». العب الجولة نفسها متى شئت.', href: `/games/challenge/${ch.body.id}` }),
+    ]); // D-121
+    const push = await ctx.pool.query(`select out.state from push_outbox out join person p on p.account_id = out.account_id
+      where p.id = $1 and out.kind = 'game_challenge'`, [P().salman]);
+    expect(push.rows).toEqual([{ state: 'queued' }]);
     const v = (await http().get(`/api/games/challenges/${ch.body.id}`).set('cookie', cs)).body;
     expect(v).toMatchObject({ dir: 'in', seed: 4242, state: 'waiting_me', theirScore: 3000 });
     expect((await play(cs, 'matrix', 3100, { seed: 1, challengeId: ch.body.id })).status).toBe(400);

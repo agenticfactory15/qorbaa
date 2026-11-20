@@ -14,6 +14,7 @@ export interface FocusView {
     path: { id: string; name: string; title: string }[];
     counts: { sons: number; daughters: number; descendants: number };
     mother: (TreeNode & { family: string | null }) | null;
+    milkMothers?: TreeNode[];
     spouses: (TreeNode & { family: string | null })[];
   };
   grandfather: TreeNode | null;
@@ -68,7 +69,7 @@ async function call<T>(path: string, method: string, body?: unknown): Promise<T>
   if (!r.ok) throw new ApiError(r.status, json?.error ?? `http_${r.status}`);
   return json as T;
 }
-export const linkMilkMother = (id: string, personId: string) => call<{ state: 'pending' | 'confirmed' }>(`persons/${id}/milk-mother`, 'PUT', { personId });
+export const linkMilkMother = (id: string, personId: string) => call<{ state: 'confirmed' }>(`persons/${id}/milk-mother`, 'PUT', { personId });
 export const getFacts = (id: string) => call<Facts>(`persons/${id}/facts`, 'GET');
 export const setFacts = (id: string, f: { life: Facts['life']; birth?: YearV | null; death?: YearV | null; names?: Partial<Names>; cityId?: number | null }) => call<Facts>(`persons/${id}/facts`, 'PUT', f);
 export const prepareInvite = (personId: string) => post<PreparedInvite>(`persons/${personId}/invite`);

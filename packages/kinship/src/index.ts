@@ -48,6 +48,9 @@ export class Kinship {
   parents(x: string): string[] { return this.parentsOf.get(x) ?? []; }
   children(x: string): string[] { return this.childrenOf.get(x) ?? []; }
   marriages(x: string): Marriage[] { return this.marriagesOf.get(x) ?? []; }
+  milkMothers(x: string): string[] {
+    return (this.milkMothersOf.get(x) ?? []).filter(m => m.confirmed).map(m => m.mother);
+  }
 
   /** Milk parents: the nursing mother and her husbands (the milk father), for the nursed child only. */
   private milkParents(x: string, mode: Milk): string[] {

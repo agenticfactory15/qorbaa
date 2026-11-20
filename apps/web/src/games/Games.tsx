@@ -6,7 +6,7 @@ import { LogoMark } from '../Logo';
 import {
   congratulate, flushRounds, getAbilities, getChallenge, getChampions, getGuest, getIncomplete, getRelatives, getSummary, guestInvite, guestRound,
   markIncomplete, newClientId, queueRound, saveSettings, sendChallenge, startChallenge, startGuestChallenge, submitRound,
-  type Abilities, type Achievement, type AbilityChamp, type AbilityStat, type Branch, type BranchCompare, type Audience, type ChallengeItem, type ChallengeView, type Champ, type Champions, type GuestView, type Relative, type RoundAnswer, type Settings, type Summary,
+  type Abilities, type Achievement, type AbilityChamp, type AbilityStat, type Branch, type BranchCompare, type Audience, type ChallengeItem, type ChallengeView, type Champ, type Champions, type GuestView, type Relative, type RoundAnswer, type SentChallenge, type Settings, type Summary,
 } from './api';
 import { ABILITY_NAME, Abort, END, GAMES, GAME_IDS, MODE_NAME, RUN, gameArt, makeApi, setPaused, type Ability, type Ctl, type GameId, type RoundResult } from './engines';
 import '../styles/games.css';
@@ -394,22 +394,59 @@ export function ProgressCard({ r }: { r: RoundAnswer }) {
   );
 }
 
-function Results({ r, local, to }: { r: RoundAnswer; local: RoundResult; to?: string }) {
+function ChallengeDelivery({ sent, standalone = false }: { sent: SentChallenge; standalone?: boolean }) {
+  const [preview, setPreview] = useState(false);
+  const Heading = standalone ? 'h1' : 'h2';
+  return (
+    <>
+      <Heading className={standalone ? 'gm-h1' : undefined}>{sent.joined ? 'أُرسل التحدي في قُربى' : 'أرسل التحدي عبر واتساب'}</Heading>
+      {sent.joined ? <>
+        <p className="gm-muted">أرسلنا لقريبك إشعارًا بالتحدي. يمكنه فتحه من «التحديات» في الألعاب.</p>
+        <a className="gm-btn primary" href="/games#challenges">العودة إلى التحديات</a>
+        <button type="button" className="gm-btn quiet" aria-expanded={preview} onClick={() => setPreview(!preview)}>
+          {preview ? 'أخفِ رسالة واتساب' : 'مشاركة إضافية عبر واتساب'}
+        </button>
+      </> : <p className="gm-muted">يلعب جولته دون حساب. يظهر له اسمك الأول ونتيجتك، ثم تُعرض عليه دعوتك الشخصية.</p>}
+      {(!sent.joined || preview) && <>
+        <p className="gm-wa">{sent.text}</p>
+        <a className={`gm-btn ${sent.joined ? 'quiet' : 'primary'}`} href={wa(sent.text)} target="_blank" rel="noopener">أرسل عبر واتساب</a>
+      </>}
+      {standalone && !sent.joined && <a className="gm-btn soft" href="/games">العودة إلى الألعاب</a>}
+    </>
+  );
+}
+
+export function Results({ r, local, to }: { r: RoundAnswer; local: RoundResult; to?: string }) {
   const G = GAMES[r.game];
   const [ask, setAsk] = useState(r.askOptIn);
   const [share, setShare] = useState(false);
   const [shared, setShared] = useState(false);
-  const [sent, setSent] = useState<{ joined: boolean; text: string; link: string } | null>(null);
+  const [sent, setSent] = useState<SentChallenge | null>(null);
+  const sending = useRef<{ recipient: string; round: string; request: Promise<SentChallenge> }>();
   const [sendErr, setSendErr] = useState<string | null>(null);
   const [aud, setAud] = useState<'verified' | 'close'>('verified');
-  useEffect(() => { if (to) sendChallenge(to, r.roundId).then(x => { setSent(x); askPush('نُخبرك حين يلعب قريبك التحدي'); }, e => setSendErr(e instanceof ApiError ? e.code : 'error')); }, [to, r.roundId]);
+  useEffect(() => {
+    if (!to) return;
+    let active = true;
+    // The results screen can mount its effects twice in StrictMode. Reuse the send for this round and recipient.
+    if (sending.current?.recipient !== to || sending.current.round !== r.roundId) {
+      sending.current = { recipient: to, round: r.roundId, request: sendChallenge(to, r.roundId) };
+    }
+    void sending.current.request.then(x => {
+      if (active) { setSent(x); askPush('نُخبرك حين يلعب قريبك التحدي'); }
+    }, e => { if (active) setSendErr(e instanceof ApiError ? e.code : 'error'); });
+    return () => { active = false; };
+  }, [to, r.roundId]);
   const shareText = `${r.newBest ? 'أفضل نتيجة لي' : 'نتيجتي'} في «${G.name}»: ${AR(r.score)} نقطة. من يتحداني؟`;
   return (
     <main className="gm-page">
       <section className="gm-card center">{r.newBest && <span className="gm-chip new">أفضل نتيجة لك</span>}<span className="gm-big">{AR(r.score)}</span><b>نقطة في «{G.name}»</b><p className="gm-muted">{local.line}</p><EndLine d={local.detail} seconds={G.seconds} /></section>
+      {to && <section className="gm-card soft" aria-live="polite">
+        {sendErr ? <p role="alert">{sendErr === 'too_many' ? 'وصلت حد التحديات اليوم.' : 'تعذّر إرسال التحدي.'}</p>
+          : sent ? <ChallengeDelivery sent={sent} /> : <p className="gm-muted">نرسل التحدي…</p>}
+      </section>}
       <MeasureCard r={r} />
       <ProgressCard r={r} />
-      {to && <section className="gm-card soft" aria-live="polite">{sendErr ? <p role="alert">{sendErr === 'too_many' ? 'وصلت حد التحديات اليوم.' : 'تعذّر إرسال التحدي.'}</p> : !sent ? <p className="gm-muted">نرسل التحدي…</p> : sent.joined ? <><h2>أُرسل التحدي</h2><p className="gm-muted">وصله إشعار واحد في قُربى، دون تذكير.</p><a className="gm-btn quiet" href={wa(sent.text)} target="_blank" rel="noopener">أرسله عبر واتساب أيضًا</a></> : <><h2>أرسل التحدي عبر واتساب</h2><p className="gm-muted">يلعب جولته دون حساب، ولا يرى عنك إلا اسمك الأول ونتيجتك، ثم تُعرض عليه دعوتك الشخصية.</p><p className="gm-wa">{sent.text}</p><a className="gm-btn primary" href={wa(sent.text)} target="_blank" rel="noopener">أرسل عبر واتساب</a></>}</section>}
       {r.history.length > 1 && <section className="gm-card"><h2>جولاتك الأخيرة</h2><Bars values={r.history} label={`مؤشر آخر ${AR(r.history.length)} جولات، آخرها ${AR(r.history.at(-1)!)}`} /><p className="gm-muted">الأخيرة إلى اليسار. مؤشر اللعبة الآن {AR(r.gameIndex ?? 0)} من ١٠٠٠.</p></section>}
       <section className="gm-card"><div className="gm-l"><AbilityDot a={r.ability.ability} /><b>{ABILITY_NAME[r.ability.ability]}</b><span className="v">{r.ability.index == null ? <small>تُحسب بعد {AR(r.ability.roundsNeeded)} {r.ability.roundsNeeded === 1 ? 'جولة' : 'جولات'}</small> : <>{AR(r.ability.index)}{r.ability.before != null && r.ability.index !== r.ability.before && <small> ({r.ability.index > r.ability.before ? '+' : '−'}{AR(Math.abs(r.ability.index - r.ability.before))})</small>}</>}</span></div></section>
       {/* Owner's note 18: always against the best of the family, and the family against the best family. */}
@@ -423,7 +460,7 @@ function Results({ r, local, to }: { r: RoundAnswer; local: RoundResult; to?: st
       {ask && <OptIn onDone={() => setAsk(false)} />}
       {!to && <a className="gm-btn primary" href={`/games/challenge?round=${r.roundId}`}>تحدَّ قريبًا بهذه الجولة</a>}
       <div className="gm-btns"><a className="gm-btn quiet" href={`/games/${r.game}/play?mode=play`}>العب مجددًا</a>{!shared && <button type="button" className="gm-btn quiet" onClick={() => setShare(true)}>شارك في الأخبار</button>}</div>
-      <a className="gm-btn soft" href="/games">العودة إلى الألعاب</a>
+      {!sent?.joined && <a className="gm-btn soft" href="/games">العودة إلى الألعاب</a>}
       {share && <><div className="gm-scrim" onClick={() => setShare(false)} /><div className="gm-sheet" role="dialog" aria-modal="true" aria-labelledby="shT"><h2 id="shT">شارك في أخبار العائلة</h2><p className="gm-card">{shareText}</p><label className="gm-muted" htmlFor="shAud">من يراه؟</label><select id="shAud" className="gm-select" value={aud} onChange={e => setAud(e.target.value as 'verified' | 'close')}><option value="verified">أقاربي الموثقون</option><option value="close">أقاربي المقرّبون</option></select><p className="gm-muted">لا يُنشر شيء تلقائيًا.</p><div className="gm-btns"><button type="button" className="gm-btn primary" onClick={() => { void createPost({ kind: 'text', body: shareText, audience: aud }).then(() => { setShared(true); setShare(false); }, () => setShare(false)); }}>انشر</button><button type="button" className="gm-btn quiet" onClick={() => setShare(false)}>إلغاء</button></div></div></>}
       {shared && <p className="gm-banner" role="status">نُشر في أخبار العائلة.</p>}
     </main>
@@ -669,22 +706,28 @@ export function ChallengePick({ search }: { search: string }) {
   const [rel, setRel] = useState<Relative[] | null>(null);
   const [term, setTerm] = useState('');
   const [to, setTo] = useState<Relative | null>(null);
-  const [sent, setSent] = useState<{ joined: boolean; text: string } | null>(null);
+  const [sent, setSent] = useState<SentChallenge | null>(null);
+  const [sending, setSending] = useState(false);
+  const [sendErr, setSendErr] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
   useEffect(() => { getRelatives().then(r => { setRel(r); if (presetTo) setTo(r.find(x => x.personId === presetTo) ?? null); }, () => setErr('error')); }, []);
   useEffect(() => { if (presetTo && presetGame && isGame(presetGame)) location.replace(`/games/${presetGame}/play?mode=play&to=${presetTo}`); }, []);
   if (err) return <main className="gm-page"><p role="alert">تعذّر التحميل.</p><a className="gm-btn quiet" href="/games">الألعاب</a></main>;
   if (!rel) return <main className="gm-page" aria-busy="true"><div className="gm-skel" style={{ height: 200 }} /></main>;
   const pickRelative = async (r: Relative) => {
-    if (round) { try { setSent(await sendChallenge(r.personId, round)); askPush('نُخبرك حين يلعب قريبك التحدي'); } catch (e) { setErr(e instanceof ApiError ? e.code : 'error'); } return; }
-    setTo(r);
+    if (!round) { setTo(r); return; }
+    if (sending) return;
+    setSending(true); setSendErr(null);
+    try { setSent(await sendChallenge(r.personId, round)); askPush('نُخبرك حين يلعب قريبك التحدي'); }
+    catch (e) { setSendErr(e instanceof ApiError ? e.code : 'error'); }
+    finally { setSending(false); }
   };
-  if (sent) return <main className="gm-page"><section className="gm-card center"><h1 className="gm-h1">{sent.joined ? 'أُرسل التحدي' : 'أرسل التحدي عبر واتساب'}</h1><p className="gm-muted">{sent.joined ? 'وصله إشعار واحد في قُربى، دون تذكير.' : 'يلعب جولته دون حساب، ثم تُعرض عليه دعوتك الشخصية.'}</p><p className="gm-wa">{sent.text}</p><a className={`gm-btn ${sent.joined ? 'quiet' : 'primary'}`} href={wa(sent.text)} target="_blank" rel="noopener">{sent.joined ? 'أرسله عبر واتساب أيضًا' : 'أرسل عبر واتساب'}</a><a className="gm-btn soft" href="/games">العودة إلى الألعاب</a></section></main>;
+  if (sent) return <main className="gm-page"><section className="gm-card center"><ChallengeDelivery sent={sent} standalone /></section></main>;
   if (to) return (
     <main className="gm-page">
       <button type="button" className="gm-back" onClick={() => setTo(null)}>رجوع</button>
       <h1 className="gm-h1">تحدَّ <Who p={to} bold={false} /></h1>
-      <p className="gm-muted">اختر لعبة. تلعب جولتك أولًا، ثم يلعب {to.name} الجولة نفسها متى شاء خلال ٧ أيام.</p>
+      <p className="gm-muted">اختر لعبة والعب جولتك أولًا. {to.joined ? 'بعدها يصله إشعار بالتحدي في قُربى.' : 'بعدها يظهر لك رابط التحدي لمشاركته عبر واتساب.'} يمكنه لعب الجولة نفسها خلال ٧ أيام.</p>
       <div className="gm-games">{GAME_IDS.map(g => <a key={g} className="gm-card game" href={`/games/${g}/play?mode=play&to=${to.personId}`}><Art game={g} /><b>{GAMES[g].name}</b><small>{ABILITY_NAME[GAMES[g].ability]}</small></a>)}</div>
     </main>
   );
@@ -696,7 +739,23 @@ export function ChallengePick({ search }: { search: string }) {
       <h1 className="gm-h1">{round ? 'تحدَّ قريبًا بهذه الجولة' : 'تحدَّ قريبًا'}</h1>
       <label className="sr" htmlFor="relSearch">ابحث عن قريب</label>
       <input id="relSearch" className="gm-input" type="search" placeholder="ابحث باسم قريب" value={term} onChange={e => setTerm(e.target.value)} />
-      {groups.map(([label, xs]) => xs.length > 0 && <section key={label} className="gm-card"><span className="gm-eyebrow">{label}</span><ul className="gm-list">{xs.slice(0, 40).map(r => <li key={r.personId}><div className="gm-row plain">{/* Owner's note 9: the name opens him in the tree; «اختر» picks him. */}<span className={`gm-avatar ${r.joined ? '' : 'pending'}`} aria-hidden="true">{r.name.slice(0, 1)}</span><span className="grow"><a className="gm-who" href={`/tree/${r.personId}`}>{whoLabel(r)}</a></span><button type="button" className="gm-btn quiet small" aria-label={`اختر ${whoLabel(r)}`} onClick={() => void pickRelative(r)}>اختر</button></div></li>)}</ul></section>)}
+      {sending && <p className="gm-muted" role="status">نرسل التحدي…</p>}
+      {sendErr && <p role="alert">{sendErr === 'too_many' ? 'وصلت حد التحديات اليوم.' : 'تعذّر إرسال التحدي. حاول مرة أخرى.'}</p>}
+      {groups.map(([label, xs]) => xs.length > 0 && <section key={label} className="gm-card">
+        <span className="gm-eyebrow">{label}</span>
+        <ul className="gm-list">{xs.slice(0, 40).map(r => (
+          <li key={r.personId}>
+            <div className="gm-row plain">
+              {/* Owner's note 9: the name opens him in the tree. The button selects him. */}
+              <span className={`gm-avatar ${r.joined ? '' : 'pending'}`} aria-hidden="true">{r.name.slice(0, 1)}</span>
+              <span className="grow"><a className="gm-who" href={`/tree/${r.personId}`}>{whoLabel(r)}</a></span>
+              <button type="button" className="gm-btn quiet small" disabled={sending}
+                aria-label={round && r.joined ? `أرسل التحدي إلى ${whoLabel(r)}` : `اختر ${whoLabel(r)}`}
+                onClick={() => void pickRelative(r)}>{round && r.joined ? 'أرسل التحدي' : 'اختر'}</button>
+            </div>
+          </li>
+        ))}</ul>
+      </section>)}
       {groups.every(([, xs]) => !xs.length) && <p className="gm-muted">لا يوجد قريب بهذا الاسم.</p>}
       <p className="gm-muted">تظهر هنا الأسماء التي تسمح لك الخصوصية برؤيتها فقط.</p>
     </main>

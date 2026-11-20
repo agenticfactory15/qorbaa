@@ -3,7 +3,7 @@ import { ApiError } from '../auth/api';
 import { linkMilkMother, relativesErrorText, searchTree, type SearchHit } from './api';
 
 export function MilkMotherChoice({ childId, addingNew, onNew, onLinked }: {
-  childId?: string; addingNew: boolean; onNew: () => void; onLinked: (state: 'pending' | 'confirmed') => void;
+  childId?: string; addingNew: boolean; onNew: () => void; onLinked: () => void;
 }) {
   const [existing, setExisting] = useState(false);
   const [query, setQuery] = useState('');
@@ -25,7 +25,7 @@ export function MilkMotherChoice({ childId, addingNew, onNew, onLinked }: {
   async function link() {
     if (!childId || !selected || busy) return;
     setBusy(true); setError(null);
-    try { onLinked((await linkMilkMother(childId, selected.id)).state); }
+    try { await linkMilkMother(childId, selected.id); onLinked(); }
     catch (e) { setError(relativesErrorText(e instanceof ApiError ? e.code : 'unknown')); }
     finally { setBusy(false); }
   }
@@ -33,7 +33,6 @@ export function MilkMotherChoice({ childId, addingNew, onNew, onLinked }: {
   return (
     <div className="flow">
       <p className="hint">إذا كانت من أقاربك من النسب ولم تُضف إلى الشجرة بعد، أضفها أولًا بصلة النسب، ثم اخترها من الشجرة واربطها كأم من الرضاع.</p>
-      <p className="hint">تُحسب قرابة الرضاع بعد تأكيدها هي أو والدتها، وحتى ذلك الحين لا تغيّر صلاحيات الاطّلاع.</p>
       {!addingNew && <>
         {childId && <button type="button" className="btn quiet" aria-expanded={existing} onClick={() => setExisting(!existing)} disabled={busy}>اختر من الشجرة</button>}
         {existing && <>

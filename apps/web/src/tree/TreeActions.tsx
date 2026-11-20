@@ -61,7 +61,7 @@ const OPTIONS = (gender: 'm' | 'f', has: { father: boolean; mother: boolean }): 
 export function AddRelativeSheet({ node, onClose, onAdded, initial = null }: { node: { id: string; name: string; gender: 'm' | 'f'; hasFather?: boolean; hasMother?: boolean; spouses?: { id: string; name: string }[] }; onClose: () => void; onAdded: () => void; initial?: RelationKind | null }) {
   const [relation, setRelation] = useState<RelationKind | null>(initial);
   const [newMilkMother, setNewMilkMother] = useState(false);
-  const [milkLinked, setMilkLinked] = useState<'pending' | 'confirmed' | null>(null);
+  const [milkLinked, setMilkLinked] = useState(false);
   const [given, setGiven] = useState('');
   const [family, setFamily] = useState('');
   const [alive, setAlive] = useState<boolean | null>(true);
@@ -113,14 +113,14 @@ export function AddRelativeSheet({ node, onClose, onAdded, initial = null }: { n
       <div className="res">
         {milkLinked ? (
           <div className="flow">
-            <p className="note" role="status">{milkLinked === 'pending' ? 'سُجّلت صلة الرضاع وبانتظار التأكيد.' : 'صلة الرضاع مؤكدة من قبل.'}</p>
+            <p className="note" role="status">سُجّلت صلة الرضاع.</p>
             <button type="button" className="btn primary" onClick={onClose}>تم</button>
           </div>
         ) : added ? (
           <div className="flow">
-            <p className="note" role="status">{relation === 'milk_mother' ? 'سُجّلت صلة الرضاع وبانتظار التأكيد.' : `أُضيف ${added.name} إلى الشجرة.`}</p>
+            <p className="note" role="status">{relation === 'milk_mother' ? 'سُجّلت صلة الرضاع.' : `أُضيف ${added.name} إلى الشجرة.`}</p>
             {added.hiddenFromYou && <p className="hint">تظهر في الشجرة باسم «كريمة» حسب إعداد الخصوصية.</p>}
-            {relation !== 'milk_mother' && !added.hiddenFromYou && added.alive !== false && <InviteButton personId={added.personId} label={`ادعُ ${added.name} الآن`} />}
+            {!added.hiddenFromYou && added.alive !== false && <InviteButton personId={added.personId} label={`ادعُ ${added.name} الآن`} />}
             {added.alive === false && <p className="hint">رحمه الله. لا تُرسل دعوة لمن توفي.</p>}
             <button type="button" className="btn quiet" onClick={() => { setAdded(null); setGiven(''); setRelation(null); setNewMilkMother(false); }}>أضف قريبًا آخر</button>
           </div>
@@ -163,7 +163,7 @@ export function AddRelativeSheet({ node, onClose, onAdded, initial = null }: { n
             {notAdded && <p className="note" role="status">لم يُضف أحد، فهو مسجّل في الشجرة من قبل.</p>}
             {linked && <p className="note" role="status">{linked === node.name ? `سُجّلت أمًّا لـ${node.name}.` : `سُجّلت ${node.name} أمًّا لـ${linked}.`}</p>}
             {relation === 'milk_mother' && <MilkMotherChoice childId={node.id} addingNew={newMilkMother} onNew={() => setNewMilkMother(true)}
-              onLinked={state => { setMilkLinked(state); onAdded(); }} />}
+              onLinked={() => { setMilkLinked(true); onAdded(); }} />}
             {relation === 'milk_mother' && newMilkMother && <button type="button" className="link-btn" disabled={busy}
               onClick={() => { setNewMilkMother(false); setError(null); }}>رجوع إلى خيارات أم الرضاع</button>}
             {(relation === 'son' || relation === 'daughter') && spouses.length > 0 && (

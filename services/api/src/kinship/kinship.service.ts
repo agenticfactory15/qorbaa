@@ -55,7 +55,7 @@ export class KinshipService {
       genders.set(e.a, e.ga); genders.set(e.b, e.gb);
       if (e.type === 'PARENT_OF') list.push({ kind: 'P', from: e.a, to: e.b, status: e.status });
       else if (e.type === 'SPOUSE_OF') list.push({ kind: 'S', from: e.a, to: e.b, status: e.status, ended: e.ended });
-      // NURSED_BY is stored child → nursing mother; the engine's milk edge is mother → child, confirmed only after her confirmation (D-031).
+      // NURSED_BY is stored child → nursing mother; the engine's milk edge is mother → child, active once the nursing record is recorded or attested (D-158).
       else if (e.type === 'NURSED_BY') list.push({ kind: 'M', from: e.b, to: e.a, status: e.status === 'confirmed' && e.milk_ok ? 'confirmed' : e.status === 'disputed' ? 'disputed' : 'unconfirmed' });
     }
     // The same parent (or milk) link can exist twice between the same two persons after an identity link moves a record

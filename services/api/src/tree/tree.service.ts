@@ -25,6 +25,7 @@ export interface FocusView {
     path: { id: string; name: string; title: string }[];
     counts: { sons: number; daughters: number; descendants: number };
     mother: (TreeNode & { family: string | null }) | null;
+    milkMothers: TreeNode[];
     spouses: (TreeNode & { family: string | null })[];
   };
   grandfather: TreeNode | null;
@@ -86,10 +87,11 @@ export class TreeService {
     const siblings = f ? sons(f) : [id];
     const children = sons(id);
     const spouses = kin.marriages(id).filter(s => !s.ended).map(s => s.spouse);
+    const milkMothers = kin.milkMothers(id);
     let descendants = 0; const st = [...children];
     while (st.length) { const k = st.pop()!; descendants++; if (kin.male(k)) st.push(...sons(k)); }
     const path = kin.path(me, id);
-    const all = [...nasabIds, ...fatherGeneration, ...siblings, ...children, ...spouses, ...path.map(s => s.id), ...(gf ? [gf] : []), ...(m ? [m] : []),
+    const all = [...nasabIds, ...fatherGeneration, ...siblings, ...children, ...spouses, ...milkMothers, ...path.map(s => s.id), ...(gf ? [gf] : []), ...(m ? [m] : []),
       ...children.map(c => mother(c)).filter((x): x is string => !!x)];
     const rows = await this.rows(all, await hiddenFrom(this.pool, kin, me, all));
     const order = (ids: string[]) => [...ids].sort((a, b) => {
@@ -121,6 +123,7 @@ export class TreeService {
         path: path.map(s => ({ id: s.id, name: rows.get(s.id)!.given, title: s.title })),
         counts: { sons: children.filter(c => kin.male(c)).length, daughters: children.filter(c => !kin.male(c)).length, descendants },
         mother: m ? withFamily(m) : null,
+        milkMothers: milkMothers.map(node),
         spouses: spouses.map(withFamily),
       },
       grandfather: gf ? node(gf) : null,

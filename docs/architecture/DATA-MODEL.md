@@ -77,7 +77,7 @@ The design separates **what a source asserted** (records) from **who someone is*
 | `relation` | id, type (`PARENT_OF` · `SPOUSE_OF` · `NURSED_BY`), from_record, to_record, status (`confirmed`/`unconfirmed`/`disputed`), created_by, change_set_id | Stored edges only. Milk father, siblings and in-laws are **derived**. Two persons may be connected by several paths at once (D-045). |
 | `relation_source` | relation_id, kind (`member`/`document`/`oral`/`import`), citation, added_by | Every edge keeps its sources. |
 | `marriage_event` | relation_id, kind (`contract`/`end`), date (date model), end_reason (`divorce`/`khul`/`death`/`annulment`/`unknown`) | **Consummation is never stored.** Ending a marriage never removes permanent in-law mahram status (D-044). |
-| `nursing` | relation_id, nursing_mother_record, child_record, period (date model), conditions_state (`unknown`/`confirmed_by_her`/`confirmed_by_mother`), confirmed_at | Milk kinship counts only after her (or her mother's) confirmation (D-031). |
+| `nursing` | relation_id, nursing_mother_record, child_record, period (date model), conditions_state (`unknown`/`confirmed_by_her`/`confirmed_by_mother`/`recorded`), confirmed_at | A member's milk-mother entry is effective immediately and uses `recorded` (D-158). Historical states retain their meaning (D-031). |
 | `kin_group` | id, kind (`tribe`/`fakhdh`/`family`), name, parent_group_id, about_page_id | Classification, separate from biological edges (D-042). |
 | `membership` | person_id, group_id, basis (`lineage`/`marriage`/`other`), status, source | A woman can belong to her father's family and, by marriage, her husband's. |
 | `date model` (composite) | calendar (`hijri_umq`/`greg`), y, m, d, precision (`exact`/`year`/`approx`/`range`), y_to, source_id | Never fabricate exact dates (E-18). |
@@ -204,7 +204,7 @@ Mahram (محرم) here means a person one may never marry, permanently, by linea
 | M3 | Marriage | Her daughter's husband, and her granddaughter's husband | The contract with the daughter (even after divorce or death) | mahram |
 | M4 | Marriage | Her mother's husband (stepfather) and her grandmother's husband | Only if he consummated the marriage with her mother. **A child he has with her mother (or grandmother) establishes it** (D-078). Otherwise the app never asks or stores this | **mahram** with a shared child; otherwise **needs her confirmation** |
 | M5 | Marriage | Her sister's husband, her aunt's husband, her husband's brother, nephew or cousin | — | **not** mahram |
-| R1 | Nursing | The milk equivalent of every N rule (milk father, milk brothers, milk uncles, milk nephews, milk sons) and the milk equivalent of M1–M4 | **Five separate, complete nursings within the first two years** (the position followed in Saudi Arabia), confirmed by her or her mother | mahram |
+| R1 | Nursing | The milk equivalent of every N rule (milk father, milk brothers, milk uncles, milk nephews, milk sons) and the milk equivalent of M1–M4 | **Five separate, complete nursings within the first two years** (the position followed in Saudi Arabia), an active link attested by her or her mother or recorded through the milk-mother flow (D-158) | mahram |
 | R2 | Nursing | The same, not yet confirmed by her | — | **needs her confirmation** |
 
 Rules applied to every row:

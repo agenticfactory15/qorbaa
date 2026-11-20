@@ -98,8 +98,12 @@ describe('tree focus view', () => {
 
   it('links an existing woman as a milk mother from the tree without creating a record', async () => {
     const aunt = { ...n('aunt', 'لطيفة', 'f', 'عمتك'), nasab: 'لطيفة بنت إبراهيم' };
-    const fetch = vi.fn((url: string, _init?: RequestInit) => url.includes('/tree/focus/') ? reply(me)
-      : url.includes('/tree/search?') ? reply([aunt]) : url.endsWith('/milk-mother') ? reply({ state: 'pending' }) : reply({}));
+    let saved = false;
+    const fetch = vi.fn((url: string, _init?: RequestInit) => {
+      if (url.endsWith('/milk-mother')) { saved = true; return reply({ state: 'confirmed' }); }
+      if (url.includes('/tree/focus/')) return reply(saved ? { ...me, person: { ...me.person, milkMothers: [aunt] } } : me);
+      return url.includes('/tree/search?') ? reply([aunt]) : reply({});
+    });
     vi.stubGlobal('fetch', fetch);
     render(<Root path="/tree" search="" />);
     fireEvent.click(await screen.findByRole('button', { name: 'أضف قريبًا' }));
@@ -110,7 +114,9 @@ describe('tree focus view', () => {
     fireEvent.change(screen.getByLabelText('ابحث عن اسمها في الشجرة'), { target: { value: 'لطيفة' } });
     fireEvent.click(await screen.findByRole('button', { name: 'لطيفة بنت إبراهيم · عمتك' }));
     fireEvent.click(screen.getByRole('button', { name: 'اربطها كأم من الرضاع' }));
-    expect(await screen.findByText('سُجّلت صلة الرضاع وبانتظار التأكيد.')).toBeTruthy();
+    expect(await screen.findByText('سُجّلت صلة الرضاع.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'تم' }));
+    expect(await screen.findByRole('button', { name: /أمك من الرضاع.*لطيفة/ })).toBeTruthy();
     expect(fetch.mock.calls.some(([url]) => url.includes('&gender=f'))).toBe(true);
     expect(JSON.parse(String(fetch.mock.calls.find(([url]) => url.endsWith('/persons/fahd/milk-mother'))?.[1]?.body))).toEqual({ personId: 'aunt' });
     expect(fetch.mock.calls.some(([url]) => url.endsWith('/relatives'))).toBe(false);

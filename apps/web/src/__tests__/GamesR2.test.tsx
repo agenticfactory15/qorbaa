@@ -1,6 +1,7 @@
+import { StrictMode } from 'react';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { GamePlay, MeasureCard, ProgressCard } from '../games/Games';
+import { GamePlay, MeasureCard, ProgressCard, Results } from '../games/Games';
 import { activeNow, makeApi, RUN, setPaused, type Ctl, type Hud } from '../games/engines';
 import type { RoundAnswer } from '../games/api';
 
@@ -10,6 +11,20 @@ const reply = (body: unknown, status = 200) => Promise.resolve(new Response(JSON
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); localStorage.clear(); });
 const wait = (ms: number) => new Promise(r => setTimeout(r, ms));
 const hud = (): Hud => ({ progress: () => undefined, timer: () => undefined, feedback: () => undefined, announce: () => undefined });
+
+it('sends the challenge once from round results and leaves WhatsApp optional', async () => {
+  const fetch = vi.fn(() => reply({ id: 'c1', joined: true, link: '/games/challenge/c1', text: 'رسالة التحدي' }));
+  vi.stubGlobal('fetch', fetch);
+  const round: RoundAnswer = {
+    roundId: 'r1', game: 'pattern', score: 1500, scoreIndex: 740, newBest: false, firstRound: true, history: [],
+    gameIndex: null, ability: { ability: 'reasoning', index: null, roundsNeeded: 1, before: null }, familyBest: null, askOptIn: false,
+  };
+  render(<StrictMode><Results r={round} local={{ score: 1500, line: '', detail: {} }} to="p2" /></StrictMode>);
+  expect(await screen.findByRole('heading', { name: 'أُرسل التحدي في قُربى' })).toBeTruthy();
+  expect(fetch).toHaveBeenCalledTimes(1);
+  expect(screen.queryByRole('link', { name: 'أرسل عبر واتساب' })).toBeNull();
+  expect(screen.getByRole('button', { name: 'مشاركة إضافية عبر واتساب' })).toBeTruthy();
+});
 
 describe('#71 B5: the round clock', () => {
   it('time spent paused is not round time', () => {
