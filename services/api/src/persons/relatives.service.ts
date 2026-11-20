@@ -9,7 +9,7 @@ import { addNursingRelation, addRelation, changeSet, cleanName, createPerson, li
 import { normalizeName } from '@qurba/arabic';
 
 // Add a relative from any node (FR-013): father, mother, brother, sister, son, daughter, husband, wife; milk mother as the
-// milk option (unconfirmed until she confirms, D-031, FR-014). Each added person is NEW and attached only to that node,
+// milk option (recorded on addition, D-158). Each added person is NEW and attached only to that node,
 // so nobody gains access by it (D-045). Changing an existing parent link is a correction (sensitive, FR-026), not done here.
 
 export const RELATIONS = ['father', 'mother', 'brother', 'sister', 'son', 'daughter', 'husband', 'wife', 'milk_mother'] as const;
@@ -204,7 +204,7 @@ export class RelativesService {
     });
   }
 
-  /** Link an existing woman in the visible tree without creating a person or confirming milk kinship. */
+  /** Link an existing woman in the visible tree without creating a second person record. */
   async linkMilkMother(accountId: string, nodeId: string, motherId: unknown) {
     const { me, kin } = await this.access(accountId, nodeId);
     if (!isId(motherId) || motherId === nodeId || !kin.has(motherId) || kin.male(motherId)
@@ -222,17 +222,21 @@ export class RelativesService {
       if (!child?.record_id || !mother?.record_id || !child.component_id || child.component_id !== mother.component_id) {
         throw new NotFoundException({ error: 'milk_mother_unavailable' });
       }
-      const existing = (await c.query<{ status: string; confirmed: boolean | null }>(
-        `select r.status, n.conditions_state <> 'unknown' as confirmed from relation r
+      const existing = (await c.query<{ id: string; status: string; confirmed: boolean | null }>(
+        `select r.id, r.status, n.conditions_state <> 'unknown' as confirmed from relation r
           join person_record a on a.id = r.from_record join person_record b on b.id = r.to_record
           left join nursing n on n.relation_id = r.id
           where r.type = 'NURSED_BY' and a.person_id = $1 and b.person_id = $2`, [nodeId, motherId])).rows;
       if (existing.some(r => r.status === 'disputed')) throw new ConflictException({ error: 'milk_mother_disputed' });
       if (existing.some(r => r.status === 'confirmed' && r.confirmed)) return { state: 'confirmed' as const };
-      if (existing.length) return { state: 'pending' as const };
+      // A previous app version used during a rollback may have left a pending link.
+      // Replace it only when the member chooses this person again.
+      const pending = existing.filter(r => r.status === 'unconfirmed' && !r.confirmed).map(r => r.id);
+      if (pending.length !== existing.length) throw new ConflictException({ error: 'milk_mother_disputed' });
+      if (pending.length) await c.query('delete from relation where id = any($1::uuid[])', [pending]);
       const cs = await changeSet(c, accountId, 'relative.link_milk_mother', { person: nodeId, mother: motherId });
       await addNursingRelation(c, child.record_id, mother.record_id, accountId, cs);
-      return { state: 'pending' as const };
+      return { state: 'confirmed' as const };
     });
   }
 

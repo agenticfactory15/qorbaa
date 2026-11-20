@@ -85,8 +85,8 @@ export function ProfileCompletion() {
   const [step, setStep] = useState<Step>('birth');
   const [kinForm, setKinForm] = useState<KinKind | null>(null);
   const [newMilkMother, setNewMilkMother] = useState(false);
-  const [milkLinked, setMilkLinked] = useState<'pending' | 'confirmed' | null>(null);
-  const startMilkMother = () => { setNewMilkMother(false); setMilkLinked(null); setKinForm('milk_mother'); };
+  const [milkLinked, setMilkLinked] = useState(false);
+  const startMilkMother = () => { setNewMilkMother(false); setMilkLinked(false); setKinForm('milk_mother'); };
 
   // From the profile ring in the top bar: start on the summary with its checklist.
   const summary = typeof location !== 'undefined' && new URLSearchParams(location.search).has('summary');
@@ -99,6 +99,7 @@ export function ProfileCompletion() {
   if (p === 'offline') return <Shell><Card title="تعذّر الاتصال"><p className="lead">{profileErrorText('offline')}</p></Card></Shell>;
   if (p === 'out') return <Shell><Card title="لست داخلًا"><a className="btn primary" href="/sign-in">الدخول</a></Card></Shell>;
 
+  const milkMothers = p.milkMothers.filter(m => m.confirmed);
   const progress = <p className="hint" aria-live="polite">سؤال {toArabicDigits(ORDER.indexOf(step) + 1)} من {toArabicDigits(4)}</p>;
 
   return (
@@ -114,23 +115,23 @@ export function ProfileCompletion() {
         <Card title="لتزداد صلتك بأخوالك وأنسابك">
           {progress}
           <p className="lead">هل تريد إضافة والدتك و{p.gender === 'm' ? 'زوجتك' : 'زوجك'}؟</p>
-          {(p.mother || p.spouses.length > 0 || p.milkMothers.length > 0 || p.maternalUncles.length > 0) && (
+          {(p.mother || p.spouses.length > 0 || milkMothers.length > 0 || p.maternalUncles.length > 0) && (
             <ul className="benefits" aria-label="من أضفت">
               {p.mother && <li><span className="dot-mk" aria-hidden="true" />والدتك: {p.mother.given}</li>}
               {p.maternalUncles.map((u, i) => <li key={`u${i}`}><span className="dot-mk" aria-hidden="true" />خالك: {u.given}</li>)}
               {p.spouses.map((s, i) => <li key={`s${i}`}><span className="dot-mk" aria-hidden="true" />{p.gender === 'm' ? 'زوجتك' : 'زوجك'}: {s.given}</li>)}
-              {p.milkMothers.map((m, i) => <li key={`m${i}`}><span className="dot-mk" aria-hidden="true" />أمك من الرضاع: {m.given}{m.confirmed ? '' : ' (بانتظار التأكيد)'}</li>)}
+              {milkMothers.map((m, i) => <li key={`m${i}`}><span className="dot-mk" aria-hidden="true" />أمك من الرضاع: {m.given}</li>)}
             </ul>
           )}
-          {milkLinked && <p className="note" role="status">{milkLinked === 'pending' ? 'سُجّلت صلة الرضاع وبانتظار التأكيد.' : 'صلة الرضاع مؤكدة من قبل.'}</p>}
+          {milkLinked && <p className="note" role="status">سُجّلت صلة الرضاع.</p>}
           {kinForm === 'milk_mother' ? (
             <>
-              <MilkMotherChoice childId={p.personId} addingNew={newMilkMother} onNew={() => setNewMilkMother(true)} onLinked={state => {
-                setMilkLinked(state); setKinForm(null); void getProfile().then(setP, () => undefined);
+              <MilkMotherChoice childId={p.personId} addingNew={newMilkMother} onNew={() => setNewMilkMother(true)} onLinked={() => {
+                setMilkLinked(true); setKinForm(null); void getProfile().then(setP, () => undefined);
               }} />
               {newMilkMother
                 ? <KinForm kind={kinForm} gender={p.gender} onCancel={() => setNewMilkMother(false)} onSave={async (n, a) => {
-                    setP(await addKin(kinForm, n, a)); setMilkLinked('pending'); setKinForm(null);
+                    setP(await addKin(kinForm, n, a)); setMilkLinked(true); setKinForm(null);
                   }} />
                 : <button type="button" className="link-btn" onClick={() => setKinForm(null)}>رجوع</button>}
             </>
@@ -149,7 +150,7 @@ export function ProfileCompletion() {
                 </>
               )}
               <button type="button" className="btn quiet" onClick={() => setKinForm('spouse')}>أضف {p.gender === 'm' ? 'زوجتك' : 'زوجك'}</button>
-              <p className="hint">إخوتك من الرضاع: أضف أمك من الرضاع ليظهروا في شجرتك بعد تأكيدها.</p>
+              <p className="hint">أضف أمك من الرضاع لتسجيل صلة الرضاع في شجرتك.</p>
               <button type="button" className="btn quiet" onClick={startMilkMother}>أضف أمك من الرضاع</button>
               <button type="button" className="btn primary" onClick={next}>التالي</button>
             </>

@@ -70,20 +70,25 @@ export async function createPerson(c: Db, p: { name: NameInput; gender: Gender; 
   return { personId, recordId: rec.rows[0]!.id };
 }
 
-export async function addRelation(c: Db, type: RelationType, fromRecord: string, toRecord: string, status: RelationStatus, createdBy: string | null, changeSetId: string | null): Promise<string> {
+async function insertRelation(c: Db, type: RelationType, fromRecord: string, toRecord: string, status: RelationStatus, createdBy: string | null, changeSetId: string | null): Promise<string> {
   const r = await c.query<{ id: string }>(
     'insert into relation (type, from_record, to_record, status, created_by, change_set_id) values ($1, $2, $3, $4, $5, $6) returning id',
     [type, fromRecord, toRecord, status, createdBy, changeSetId],
   );
-  const id = r.rows[0]!.id;
+  return r.rows[0]!.id;
+}
+
+export async function addRelation(c: Db, type: RelationType, fromRecord: string, toRecord: string, status: RelationStatus, createdBy: string | null, changeSetId: string | null): Promise<string> {
+  const id = await insertRelation(c, type, fromRecord, toRecord, status, createdBy, changeSetId);
   await refreshComponents(c, await relationPersons(c, id)); // same transaction: no stale kinship (D-045)
   return id;
 }
 
-/** An unconfirmed nursing record cannot affect kinship or privacy. */
+/** D-158: record the member's entry and refresh the graph only once the link is complete. */
 export async function addNursingRelation(c: Db, child: string, mother: string, accountId: string, changeSetId: string) {
-  const relation = await addRelation(c, 'NURSED_BY', child, mother, 'unconfirmed', accountId, changeSetId);
-  await c.query('insert into nursing (relation_id) values ($1)', [relation]);
+  const id = await insertRelation(c, 'NURSED_BY', child, mother, 'confirmed', accountId, changeSetId);
+  await c.query("insert into nursing (relation_id, conditions_state) values ($1, 'recorded')", [id]);
+  await refreshComponents(c, await relationPersons(c, id));
 }
 
 /** The person (and his first record) attached to a signed-in account. */

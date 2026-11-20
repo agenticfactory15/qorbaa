@@ -209,7 +209,7 @@ export function TreeScreen({ start = 'me' }: { start?: string }) {
                 ) : <span>لا أبناء مسجّلين</span>}
                 {!p.veiled && bio?.bio?.body && <button type="button" className="linkish" onClick={() => setSheet('bio')}>سيرت{his}</button>}
               </div>
-              {(p.mother || p.spouses.length > 0) && (
+              {(p.mother || p.milkMothers?.length || p.spouses.length > 0) ? (
                 <div className="links">
                   {p.mother && (
                     <button type="button" onClick={() => go(p.mother!.id)}>
@@ -218,6 +218,13 @@ export function TreeScreen({ start = 'me' }: { start?: string }) {
                       <span className="go" aria-hidden="true">←</span>
                     </button>
                   )}
+                  {p.milkMothers?.map(m => (
+                    <button key={m.id} type="button" onClick={() => go(m.id)}>
+                      <span className="k">أم{his} من الرضاع</span>
+                      <span className="v">{m.name}</span>
+                      <span className="go" aria-hidden="true">←</span>
+                    </button>
+                  ))}
                   {p.spouses.map(s => (
                     <button key={s.id} type="button" onClick={() => go(s.id)}>
                       <span className="k">{p.gender === 'm' ? `زوجت${his}` : 'زوجها'}</span>
@@ -226,7 +233,7 @@ export function TreeScreen({ start = 'me' }: { start?: string }) {
                     </button>
                   ))}
                 </div>
-              )}
+              ) : null}
               {/* D-151: how he is related to the viewer, on the card itself. */}
               {!mine && (
                 <p className="kinship"><b>صلة القرابة:</b> {p.title ?? 'قريب في شجرتك'}

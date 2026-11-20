@@ -265,7 +265,7 @@ The inviter picks a person in the tree (or adds one) and taps «ادعُه». Wh
 
 After joining, the profile summary and the member’s own tree card both show «عدّل بياناتك». Fields open with their saved values. The member edits birth year, city, phone, nickname and kunya. The city catalog and the current phone and city audiences are reused (D-156).
 
-When adding a milk mother in the profile or tree, offer «اختر من الشجرة» and «أضف امرأة غير موجودة في الشجرة». Search uses the same name visibility as the tree. Explain that a missing blood relative is first added by her blood relationship and then selected. Show the nursing link as pending until it is confirmed (D-157).
+When adding a milk mother in the profile or tree, offer «اختر من الشجرة» and «أضف امرأة غير موجودة في الشجرة». Search uses the same name visibility as the tree. Explain that a missing blood relative is first added by her blood relationship and then selected. Save the milk-mother link immediately and display her in the tree card with the name permitted by her privacy setting (D-157, D-158).
 
 ### 8.2 Public invitation: a friend or visitor (FR-006)
 
