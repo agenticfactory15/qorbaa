@@ -8,11 +8,13 @@ const TOKEN = 'b'.repeat(43);
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 describe('public journey', () => {
-  it('family link → name in separate fields → found → claim → «أكّد ٠ من ٢» and sign-in', async () => {
+  it('family link → match → ask for a relative’s name → retry → verified sign-in', async () => {
     const fetch = vi.fn((url: string, init?: RequestInit) => {
       if (url.includes('join/link/')) return reply({ family: 'الاصطناعي', count: 7 });
       if (url.endsWith('join/match')) return reply({ match: 'one' });
-      if (url.endsWith('join/claim')) return reply({ state: 'open', name: 'سلمان بن خالد بن سعد', yes: 0, required: 2, asked: true, canRetry: false, hasPerson: false });
+      const question = { state: 'question', token: TOKEN, question: 1, total: 3, prompt: 'ما الاسم الأول لوالدتك؟' };
+      if (url.endsWith('join/claim')) return reply({ ...question, attempt: 0 });
+      if (url.endsWith('join/answer')) return reply(JSON.parse(String(init?.body)).answer === 'هدى' ? { state: 'verified' } : { ...question, attempt: 1 });
       if (url.endsWith('auth/methods')) return reply({ google: false, password: true, mail: false });
       return reply({}, 404);
     });
@@ -30,9 +32,34 @@ describe('public journey', () => {
     expect(JSON.parse(String((m[1] as RequestInit).body))).toEqual({ token: TOKEN, name: { given: 'سلمان', father: 'خالد', grandfather: 'سعد', family: 'الاصطناعي' } });
     expect(await screen.findByRole('heading', { name: 'وجدنا مكانًا محتملًا لك' })).toBeTruthy();
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'اطلب التحقق' })); });
-    expect(await screen.findByRole('heading', { name: 'بانتظار تأكيد أقاربك' })).toBeTruthy();
-    expect(screen.getByText('أكّد ٠ من ٢')).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'التحقق من مكانك في الشجرة' })).toBeTruthy();
+    expect(screen.getByText('السؤال ١ من ٣')).toBeTruthy();
+    const input = screen.getByLabelText('ما الاسم الأول لوالدتك؟');
+    fireEvent.change(input, { target: { value: 'خالد' } });
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'تحقّق' })); });
+    expect(screen.getByRole('status').textContent).toBe('لم يتطابق الاسم. جرّب مرة أخرى.');
+    fireEvent.change(input, { target: { value: 'هدى' } });
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'تحقّق' })); });
+    expect(await screen.findByRole('heading', { name: 'تم التحقق' })).toBeTruthy();
     expect(await screen.findByRole('heading', { name: 'احفظ دخولك' })).toBeTruthy();
+  });
+
+  it('shows the registered relative’s first name and relation when an invitation is needed', async () => {
+    vi.stubGlobal('fetch', vi.fn((url: string) => {
+      if (url.includes('join/link/')) return reply({ family: 'الاصطناعي', count: 7 });
+      if (url.endsWith('join/match')) return reply({ match: 'parent' });
+      if (url.endsWith('join/claim-child')) return reply({ state: 'invite', guide: { name: 'محمد', relation: 'ابن عمك' } });
+      return reply({}, 404);
+    }));
+    render(<Root path={`/join/${TOKEN}`} search="" />);
+    await screen.findByRole('heading', { name: 'شجرة آل الاصطناعي' });
+    fireEvent.change(screen.getByLabelText(/^اسمك الأول/), { target: { value: 'ريم' } });
+    fireEvent.change(screen.getByLabelText(/^اسم أبيك/), { target: { value: 'فهد' } });
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'ابحث عن مكاني' })); });
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'نعم، أنا ابنته' })); });
+    expect(await screen.findByRole('heading', { name: 'اطلب دعوة شخصية' })).toBeTruthy();
+    expect(screen.getByText('ابن عمك محمد')).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: 'احفظ دخولك' })).toBeNull();
   });
 
   it('D-094: several people share the names → it asks for the 4th name, then the 5th, and sends them in order', async () => {

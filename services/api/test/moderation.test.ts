@@ -90,11 +90,16 @@ describe.skipIf(!testUrl)('moderation and admin console', () => {
     expect(fams).toEqual([expect.objectContaining({ name: 'الاصطناعي', moderator: null })]);
     await http().post('/api/admin/moderators').set('cookie', cf).send({ groupId: fams[0].id, personId: P().noura });
     expect((await http().get('/api/admin/families').set('cookie', cf)).body[0].moderator).toBe('نورة');
-    // a paused claim (one «ليس هو»)
-    const claim = await http().post('/api/join/claim').send({ family: 'الاصطناعي', name: { given: 'سلمان', father: 'خالد' } });
-    const visitor = String(claim.headers['set-cookie']).split(';')[0]!;
-    const ask = (await http().get('/api/claims/pending').set('cookie', cf)).body[0];
-    await http().post(`/api/claims/${ask.id}/vote`).set('cookie', cf).send({ answer: 'not_him' });
+    // A case opened before family questions replaced inbox verification.
+    const account = (await ctx.pool.query('insert into account default values returning id')).rows[0].id;
+    const legacy = (await ctx.pool.query(
+      `insert into verification_case (subject_account_id, method, target_person_id, state, claimed_name, expires_at)
+       values ($1, 'public_match', $2, 'open', $3, now() + interval '1 day') returning id`,
+      [account, P().salman, JSON.stringify({ given: 'سلمان', father: 'خالد' })])).rows[0].id;
+    await ctx.pool.query('insert into verification_ask (case_id, account_id) select $1, account_id from person where id = $2', [legacy, P().fahd]);
+    const { SessionsService } = await import('../src/identity/sessions.service');
+    const visitor = `qurba_session=${await ctx.app.get(SessionsService).create(account, 'test')}`;
+    await http().post(`/api/claims/${legacy}/vote`).set('cookie', cf).send({ answer: 'not_him' });
     const paused = (await http().get('/api/admin/claims').set('cookie', cf)).body;
     expect(paused).toEqual([expect.objectContaining({ claimed: 'سلمان بن خالد', target: 'سلمان', reason: 'not_him' })]);
     expect((await http().post(`/api/admin/claims/${paused[0].id}`).set('cookie', cf).send({ decision: 'verify' })).body).toEqual({ state: 'verified' });

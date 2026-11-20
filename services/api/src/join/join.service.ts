@@ -10,25 +10,40 @@ import { hashToken, looksLikeToken, newToken } from '../invites/tokens';
 import { KinshipService } from '../kinship/kinship.service';
 import { refreshComponents } from '../kinship/graph';
 import { addRelation, changeSet, cleanName, createPerson, lineageGroup, personOfAccount } from '../persons/persons';
+import { inviteGuide, prompts, questionRelatives, type JoinChallenge, type Question } from './relatives';
 
-// Public invitation and «هذا أنا» (FR-006, FR-008, D-071, UX-SPEC §8.2).
-// The visitor types his name in separate fields (D-061). If it matches exactly one unregistered person, his closest
-// registered relatives (up to ten) are asked «هل تعرف فلانًا؟». Two «نعم» verify him and attach his account to that
-// record only (never a merge of trees). One «ليس هو» pauses it for the super admin. He never sees who was asked.
-// Nothing private is shown before verification. With no match he starts his own tree.
+// Public invitation and «هذا أنا» (FR-006, FR-008). New claims use family questions.
+// Existing cases can still be answered from the inbox.
 
-export const ASK_MAX = 10;
 export const REQUIRED_YES = 2;
-export const CASE_DAYS = 14;
 export const PUBLIC_LINK_DAYS = 30;
 const MATCH_LIMIT: Limit = { bucket: 'join:match:ip', max: 20, windowMinutes: 60 };
 const CLAIM_LIMIT: Limit = { bucket: 'join:claim:ip', max: 5, windowMinutes: 24 * 60 };
+const ANSWER_LIMIT: Limit = { bucket: 'join:answer:person', max: 12, windowMinutes: 24 * 60 };
+const ANSWER_IP_LIMIT: Limit = { bucket: 'join:answer:ip', max: 30, windowMinutes: 24 * 60 };
+const ATTEMPTS_PER_QUESTION = 2;
+const MAX_QUESTIONS = 3;
 const bad = (error: string) => new BadRequestException({ error });
 
 export interface ClaimName { given: string; father: string; grandfather?: string; family?: string; ancestors?: string[] }
 /** The 4th, 5th… names (above the grandfather) a visitor may be asked for, one at a time (owner's rule, D-094). */
 export const MAX_ANCESTORS = 8;
 export interface JoinStatus { state: 'none' | 'open' | 'verified' | 'paused' | 'expired' | 'rejected'; name: string | null; yes: number; required: number; asked: boolean; canRetry: boolean; hasPerson: boolean }
+
+interface ClaimBody { token?: unknown; family?: unknown; tribe?: unknown; name?: unknown; gender?: unknown }
+type ClaimedName = ClaimName & { gender?: 'm' | 'f' };
+interface ChallengeRow {
+  target_person_id: string;
+  subject_account_id: string | null;
+  claimed_name: ClaimedName;
+  questions: Question[];
+  attempts: number;
+}
+
+function questionView(token: string, questions: Question[], attempts: number): JoinChallenge {
+  const index = Math.floor(attempts / ATTEMPTS_PER_QUESTION);
+  return { state: 'question', token, attempt: attempts, question: index + 1, total: questions.length, prompt: prompts[questions[index]!] };
+}
 
 function readName(n: unknown): ClaimName {
   const c = cleanName(n as Record<string, unknown>);
@@ -151,7 +166,7 @@ export class JoinService {
     if (!components.length) return [];
     const r = await this.pool.query<{ id: string }>(
       `select p.id from person p join person_name pn on pn.person_id = p.id
-        where p.component_id = any($1::uuid[]) and (${any ? 'true' : "p.account_id is null and p.life_status <> 'deceased'"}) and pn.search_key = $2 limit 200`,
+        where p.component_id = any($1::uuid[]) and p.removed_at is null and (${any ? 'true' : "p.account_id is null and p.life_status <> 'deceased'"}) and pn.search_key = $2 limit 200`,
       [components, normalizeName(n.given)]);
     const typed = [n.father, n.grandfather, ...(n.ancestors ?? [])].filter((x): x is string => !!x);
     const out: string[] = [];
@@ -205,66 +220,142 @@ export class JoinService {
     return { match: 'many', ask: deeper >= 2 ? typed + 1 : null };
   }
 
-  /** Accounts asked about a claim: up to ten registered relatives of the record, closest first. */
-  private async askers(c: PoolClient, target: string, claimant: string): Promise<string[]> {
+  async beginClaim(accountId: string | null, ip: string, body: ClaimBody, asChild: boolean): Promise<JoinChallenge> {
+    const n = readName(body?.name);
+    const scope = this.scopeOf(body);
+    const gender = body?.gender === 'f' || body?.gender === 'm' ? body.gender : undefined;
+    if (asChild && !gender) throw bad('gender_required');
+    await this.limits.consume(CLAIM_LIMIT, ip);
+    const matches = asChild ? await this.parents(scope, n) : await this.candidates(scope, n);
+    if (matches.length !== 1) throw new ConflictException({ error: matches.length ? 'many_matches' : 'no_match' });
+    const target = matches[0]!;
+    const mine = accountId ? await personOfAccount(this.pool, accountId) : null;
+    if (mine && (!asChild || !(await this.ownIsland(accountId!)))) throw new ConflictException({ error: 'already_member' });
     const kin = await this.kinship.engineFor(target);
-    if (!kin) return [];
-    const r = await c.query<{ id: string; account_id: string }>(
-      `select p.id, p.account_id from person p join account a on a.id = p.account_id and a.status = 'active'
-        where p.component_id = (select component_id from person where id = $1) and p.id <> $1 and p.account_id <> $2`, [target, claimant]);
-    return r.rows.map(x => ({ ...x, d: kin.degree(target, x.id) ?? (kin.close(target, x.id) ? 5 : 50) }))
-      .sort((a, b) => a.d - b.d).slice(0, ASK_MAX).map(x => x.account_id);
+    if (!kin) return { state: 'invite', guide: null };
+    const relatives = questionRelatives(kin, target, asChild);
+    const named = await this.relativeNames(this.pool, Object.values(relatives).flat(), n);
+    const questions = (Object.keys(relatives) as Question[]).filter(q => relatives[q].some(id => named.has(id))).slice(0, MAX_QUESTIONS);
+    if (!questions.length) return { state: 'invite', guide: await inviteGuide(this.pool, kin, target, asChild, mine?.personId) };
+
+    const token = newToken();
+    const claimantKey = hashToken(JSON.stringify([target, accountId ?? ip, asChild ? normalizeName(n.given) : null]));
+    const row = (await this.pool.query<Pick<ChallengeRow, 'questions' | 'attempts'>>(
+      `insert into join_challenge (token_hash, claimant_key, target_person_id, subject_account_id, claimed_name, questions)
+       values ($1, $2, $3, $4, $5, $6)
+       on conflict (claimant_key) do update set token_hash = excluded.token_hash,
+         claimed_name = excluded.claimed_name,
+         questions = case when join_challenge.expires_at <= now() then excluded.questions else join_challenge.questions end,
+         attempts = case when join_challenge.expires_at <= now() then 0 else join_challenge.attempts end,
+         expires_at = greatest(join_challenge.expires_at, excluded.expires_at)
+       returning questions, attempts`,
+      [hashToken(token), claimantKey, target, accountId, JSON.stringify(asChild ? { ...n, gender } : n), questions])).rows[0]!;
+    return row.attempts >= row.questions.length * ATTEMPTS_PER_QUESTION
+      ? { state: 'invite', guide: await inviteGuide(this.pool, kin, target, asChild, mine?.personId) }
+      : questionView(token, row.questions, row.attempts);
   }
 
-  /**
-   * Step 3: the claim. Creates his account and session if he has none (sign-in comes next, D-080), opens the case and asks
-   * his relatives in their inbox. A record that already has an account is refused and paused for the super admin.
-   */
-  async claim(currentAccount: string | null, ip: string, label: string | null, body: { token?: unknown; family?: unknown; tribe?: unknown; name?: unknown }): Promise<{ status: JoinStatus; sessionToken: string | null }> {
-    const n = readName(body?.name);
-    await this.limits.check(CLAIM_LIMIT, ip);
-    const c0 = await this.candidates({ token: typeof body?.token === 'string' ? body.token : undefined, family: typeof body?.family === 'string' ? body.family : undefined, tribe: typeof body?.tribe === 'string' ? body.tribe : undefined }, n);
-    if (c0.length !== 1) throw new ConflictException({ error: c0.length ? 'many_matches' : 'no_match' });
-    const target = c0[0]!;
-    if (currentAccount && (await personOfAccount(this.pool, currentAccount))) throw new ConflictException({ error: 'already_member' });
-    await this.limits.consume(CLAIM_LIMIT, ip); // atomic: parallel claims cannot pass the limit
-    let sessionToken: string | null = null;
-    await tx(this.pool, async c => {
-      const t = await c.query<{ account_id: string | null }>('select account_id from person where id = $1 for update', [target]);
-      if (t.rows[0]!.account_id) throw new ConflictException({ error: 'already_claimed' });
-      let accountId = currentAccount;
-      if (accountId) {
-        const prev = await c.query<{ n: number }>(`select count(*)::int as n from verification_case where subject_account_id = $1 and target_person_id = $2`, [accountId, target]);
-        if (prev.rows[0]!.n >= 2) throw new ConflictException({ error: 'no_more_retries' }); // he can retry once (FR-006)
-        const open = await c.query(`select 1 from verification_case where subject_account_id = $1 and state = 'open'`, [accountId]);
-        if (open.rowCount) throw new ConflictException({ error: 'claim_open' });
-      } else {
+  private async relativeNames(db: Pool | PoolClient, ids: string[], claimed: ClaimName): Promise<Map<string, string>> {
+    if (!ids.length) return new Map();
+    const { rows } = await db.query<{ id: string; given: string }>(
+      `select p.id, n.given from person p join person_name n on n.person_id = p.id
+        where p.id = any($1::uuid[]) and p.removed_at is null and btrim(n.given) <> ''`, [ids]);
+    const supplied = [claimed.given, claimed.father, claimed.grandfather, ...(claimed.ancestors ?? [])].filter((name): name is string => !!name);
+    return new Map(rows.filter(row => !supplied.some(name => sameName(row.given, name))).map(row => [row.id, row.given]));
+  }
+
+  async answerClaim(accountId: string | null, ip: string, label: string | null, body: { token?: unknown; attempt?: unknown; answer?: unknown }): Promise<{ result: JoinChallenge; sessionToken: string | null }> {
+    const { token, attempt, answer } = body;
+    if (typeof token !== 'string' || !looksLikeToken(token) || typeof attempt !== 'number' || !Number.isInteger(attempt) || attempt < 0 || attempt > 5) throw bad('question_expired');
+    const name = typeof answer === 'string' ? cleanName({ given: answer })?.given : null;
+    if (!name) throw bad('relative_name_invalid');
+
+    await this.limits.consume(ANSWER_IP_LIMIT, ip);
+    const key = hashToken(token);
+    const lookup = await this.pool.query<{ target_person_id: string }>(
+      `select target_person_id from join_challenge where token_hash = $1 and expires_at > now()
+        and subject_account_id is not distinct from $2`, [key, accountId]);
+    const target = lookup.rows[0]?.target_person_id;
+    if (!target) throw bad('question_expired');
+    await this.limits.consume(ANSWER_LIMIT, target);
+    const kin = await this.kinship.engineFor(target);
+    if (!kin) throw bad('question_expired');
+
+    return tx(this.pool, async c => {
+      const row = (await c.query<ChallengeRow>(
+        `select * from join_challenge where token_hash = $1 and expires_at > now()
+          and subject_account_id is not distinct from $2 for update`, [key, accountId])).rows[0];
+      if (!row) throw bad('question_expired');
+      const n = row.claimed_name;
+      const asChild = !!n.gender;
+      const index = Math.floor(row.attempts / ATTEMPTS_PER_QUESTION);
+      const question = row.questions[index];
+      if (!question) {
+        const mine = accountId ? await personOfAccount(c, accountId) : null;
+        return { result: { state: 'invite', guide: await inviteGuide(c, kin, target, asChild, mine?.personId) }, sessionToken: null };
+      }
+      if (attempt !== row.attempts) return { result: questionView(token, row.questions, row.attempts), sessionToken: null };
+      const relatives = questionRelatives(kin, target, asChild);
+      const names = await this.relativeNames(c, relatives[question], n);
+      if (![...names.values()].some(given => sameName(given, name))) {
+        const attempts = row.attempts + 1;
+        await c.query(`update join_challenge set attempts = $2,
+          expires_at = case when $2 = cardinality(questions) * $3 then now() + interval '1 day' else expires_at end
+          where token_hash = $1`, [key, attempts, ATTEMPTS_PER_QUESTION]);
+        if (attempts < row.questions.length * ATTEMPTS_PER_QUESTION) {
+          return { result: questionView(token, row.questions, attempts), sessionToken: null };
+        }
+        const mine = accountId ? await personOfAccount(c, accountId) : null;
+        return { result: { state: 'invite', guide: await inviteGuide(c, kin, target, asChild, mine?.personId) }, sessionToken: null };
+      }
+
+      if (accountId) await c.query('select id from account where id = $1 for update', [accountId]);
+      const mine = accountId ? await personOfAccount(c, accountId) : null;
+      if (mine && (!asChild || !(await this.ownIsland(accountId!, c)))) throw new ConflictException({ error: 'already_member' });
+      const person = (await c.query<{ account_id: string | null; life_status: string; gender: string }>(
+        'select account_id, life_status, gender from person where id = $1 and removed_at is null for update', [target])).rows[0];
+      if (!person) throw bad('question_expired');
+      if (asChild) {
+        if (person.gender !== 'm' || mine?.personId === target) throw new ConflictException({ error: 'no_match' });
+        await this.checkChildAvailable(c, target, n, mine?.personId);
+      } else if (person.account_id || person.life_status === 'deceased') {
+        throw new ConflictException({ error: 'already_claimed' });
+      }
+
+      let sessionToken: string | null = null;
+      if (!accountId) {
         accountId = (await c.query<{ id: string }>('insert into account default values returning id')).rows[0]!.id;
         sessionToken = await this.sessions.create(accountId, label, c);
       }
-      const others = await c.query(`select 1 from verification_case where target_person_id = $1 and state = 'open'`, [target]);
-      if (others.rowCount) throw new ConflictException({ error: 'claim_pending_by_other' });
-      const prev = await c.query<{ n: number }>(`select count(*)::int as n from verification_case where subject_account_id = $1 and target_person_id = $2`, [accountId, target]);
-      const cs = await c.query<{ id: string }>(
-        `insert into verification_case (subject_account_id, method, target_person_id, required_yes, state, claimed_name, expires_at, attempt)
-         values ($1, 'public_match', $2, $3, 'open', $4, now() + make_interval(days => $5), $6) returning id`,
-        [accountId, target, REQUIRED_YES, JSON.stringify(n), CASE_DAYS, prev.rows[0]!.n + 1]);
-      for (const a of await this.askers(c, target, accountId)) {
-        await c.query('insert into verification_ask (case_id, account_id) values ($1, $2)', [cs.rows[0]!.id, a]);
-        await c.query(`insert into inbox_item (account_id, kind, object_ref, dedupe_key) values ($1, 'verify_claim', $2, $3) on conflict do nothing`,
-          [a, `case:${cs.rows[0]!.id}`, `ask:${cs.rows[0]!.id}`]);
+      const { id: caseId } = (await c.query<{ id: string }>(
+        `insert into verification_case (subject_account_id, method, target_person_id, required_yes, state, claimed_name, closed_at)
+         values ($1, $2, $3, 0, 'verified', $4, now()) returning id`,
+        [accountId, asChild ? 'child_of' : 'public_match', target, JSON.stringify(n)])).rows[0]!;
+      if (asChild) await this.attachChild(c, caseId, accountId, target, n);
+      else {
+        await c.query(`update person set account_id = $1, life_status = 'alive' where id = $2`, [accountId, target]);
+        await changeSet(c, null, 'claim.verified', { case: caseId, person: target });
       }
-      currentAccount = accountId;
+      await c.query('delete from join_challenge where token_hash = $1', [key]);
+      track(accountId, 'member_joined', { via: asChild ? 'child_claim' : 'claim' });
+      return { result: { state: 'verified' }, sessionToken };
     });
-    track(currentAccount, 'claim_started');
-    return { status: await this.status(currentAccount!), sessionToken };
+  }
+
+  private async checkChildAvailable(c: PoolClient, parent: string, n: ClaimName, ownPerson?: string): Promise<void> {
+    const { rows } = await c.query<{ given: string }>(
+      `select name.given from relation r join person_record f on f.id = r.from_record
+         join person_record ch on ch.id = r.to_record join person p on p.id = ch.person_id join person_name name on name.person_id = p.id
+        where f.person_id = $1 and p.id is distinct from $2 and p.removed_at is null and r.type = 'PARENT_OF'`,
+      [parent, ownPerson ?? null]);
+    if (rows.some(row => sameName(row.given, n.given))) throw new ConflictException({ error: 'already_claimed' });
   }
 
   /** Her own small tree: every person in her family component was added by her account, and nobody else has joined it. */
-  private async ownIsland(accountId: string): Promise<{ personId: string; component: string } | null> {
-    const me = await personOfAccount(this.pool, accountId);
+  private async ownIsland(accountId: string, db: Pool | PoolClient = this.pool): Promise<{ personId: string; component: string } | null> {
+    const me = await personOfAccount(db, accountId);
     if (!me) return null;
-    const r = await this.pool.query<{ component_id: string; others: number }>(
+    const r = await db.query<{ component_id: string; others: number }>(
       `select p.component_id, (select count(*)::int from person o where o.component_id = p.component_id and o.id <> p.id
                 and (o.account_id is not null or not exists (select 1 from person_record pr where pr.person_id = o.id and pr.created_by = $1))) as others
          from person p where p.id = $2`, [accountId, me.personId]);
@@ -285,47 +376,6 @@ export class JoinService {
         where g.kind = 'family' and g.id <> $1 and p.component_id is distinct from $2 and p.account_id is not null`, [g, island.component])).rows;
     if (!other.some(o => normalizeName(o.name) === normalizeName(r.name) && (!r.tribe || !o.tribe || normalizeName(o.tribe) === normalizeName(r.tribe)))) return null;
     return { family: r.name, tribe: r.tribe };
-  }
-
-  /**
-   * «أنا ابن/ابنة فلان»: a case on her father. His own «نعم» verifies her, or two of the relatives asked. On verification
-   * she is added under him; if she had started a small tree of her own, her person is moved under him instead.
-   */
-  async claimChild(currentAccount: string | null, ip: string, label: string | null, body: { token?: unknown; family?: unknown; tribe?: unknown; name?: unknown; gender?: unknown }): Promise<{ status: JoinStatus; sessionToken: string | null }> {
-    const n = readName(body?.name);
-    const gender = body?.gender === 'f' ? 'f' : body?.gender === 'm' ? 'm' : null;
-    if (!gender) throw bad('gender_required');
-    await this.limits.check(CLAIM_LIMIT, ip);
-    const ps = await this.parents(this.scopeOf(body), n);
-    if (ps.length !== 1) throw new ConflictException({ error: ps.length ? 'many_matches' : 'no_match' });
-    const parent = ps[0]!;
-    if (currentAccount && (await personOfAccount(this.pool, currentAccount)) && !(await this.ownIsland(currentAccount))) throw new ConflictException({ error: 'already_member' });
-    await this.limits.consume(CLAIM_LIMIT, ip);
-    let sessionToken: string | null = null;
-    await tx(this.pool, async c => {
-      let accountId = currentAccount;
-      if (accountId) {
-        const open = await c.query(`select 1 from verification_case where subject_account_id = $1 and state = 'open'`, [accountId]);
-        if (open.rowCount) throw new ConflictException({ error: 'claim_open' });
-      } else {
-        accountId = (await c.query<{ id: string }>('insert into account default values returning id')).rows[0]!.id;
-        sessionToken = await this.sessions.create(accountId, label, c);
-      }
-      const cs = await c.query<{ id: string }>(
-        `insert into verification_case (subject_account_id, method, target_person_id, required_yes, state, claimed_name, expires_at)
-         values ($1, 'child_of', $2, $3, 'open', $4, now() + make_interval(days => $5)) returning id`,
-        [accountId, parent, REQUIRED_YES, JSON.stringify({ ...n, gender }), CASE_DAYS]);
-      // Her father first when he has joined, then his closest registered relatives.
-      const p = (await c.query<{ account_id: string | null }>('select account_id from person where id = $1', [parent])).rows[0]!;
-      const asked = [...new Set([...(p.account_id && p.account_id !== accountId ? [p.account_id] : []), ...(await this.askers(c, parent, accountId))])].slice(0, ASK_MAX);
-      for (const a of asked) {
-        await c.query('insert into verification_ask (case_id, account_id) values ($1, $2)', [cs.rows[0]!.id, a]);
-        await c.query(`insert into inbox_item (account_id, kind, object_ref, dedupe_key) values ($1, 'verify_claim', $2, $3) on conflict do nothing`, [a, `case:${cs.rows[0]!.id}`, `ask:${cs.rows[0]!.id}`]);
-      }
-      currentAccount = accountId;
-    });
-    track(currentAccount, 'claim_started', { as: 'child' });
-    return { status: await this.status(currentAccount!), sessionToken };
   }
 
   /** Verified: add her under her father, or move her own small tree's person under him. */
@@ -397,8 +447,8 @@ export class JoinService {
 
   async status(accountId: string): Promise<JoinStatus> {
     const hasPerson = !!(await personOfAccount(this.pool, accountId));
-    const r = await this.pool.query<{ id: string; state: string; claimed_name: ClaimName | null; expires_at: Date | null; attempt: number }>(
-      `select id, state, claimed_name, expires_at, attempt from verification_case where subject_account_id = $1 and method in ('public_match', 'child_of') order by opened_at desc limit 1`, [accountId]);
+    const r = await this.pool.query<{ id: string; state: string; claimed_name: ClaimName | null; expires_at: Date | null; attempt: number; required_yes: number }>(
+      `select id, state, claimed_name, expires_at, attempt, required_yes from verification_case where subject_account_id = $1 and method in ('public_match', 'child_of') order by opened_at desc limit 1`, [accountId]);
     const v = r.rows[0];
     if (!v) return { state: 'none', name: null, yes: 0, required: REQUIRED_YES, asked: false, canRetry: false, hasPerson };
     let state = v.state as JoinStatus['state'];
@@ -408,7 +458,7 @@ export class JoinService {
     }
     const yes = (await this.pool.query<{ n: number }>(`select count(*)::int as n from verification_vote where case_id = $1 and answer = 'yes'`, [v.id])).rows[0]!.n;
     const asked = !!(await this.pool.query('select 1 from verification_ask where case_id = $1 limit 1', [v.id])).rowCount;
-    return { state, name: v.claimed_name ? nasabOf(v.claimed_name) : null, yes, required: REQUIRED_YES, asked, canRetry: state === 'expired' && v.attempt < 2, hasPerson };
+    return { state, name: v.claimed_name ? nasabOf(v.claimed_name) : null, yes, required: v.required_yes, asked, canRetry: state === 'expired' && v.attempt < 2, hasPerson };
   }
 
   /** Requests waiting for this member's answer. Shows what the claimant typed, never other data about him. */
@@ -443,6 +493,9 @@ export class JoinService {
         // Her father's own «نعم» is enough; otherwise two of the relatives asked.
         const father = (await c.query<{ account_id: string | null }>('select account_id from person where id = $1', [v.target_person_id])).rows[0]!.account_id;
         if (yes < REQUIRED_YES && !(answer === 'yes' && father === accountId)) return { state: 'open' };
+        await c.query('select id from person where id = $1 for update', [v.target_person_id]);
+        const mine = await personOfAccount(c, v.subject_account_id);
+        await this.checkChildAvailable(c, v.target_person_id, v.claimed_name, mine?.personId);
         const person = await this.attachChild(c, caseId, v.subject_account_id, v.target_person_id, v.claimed_name);
         await c.query(`update verification_case set state = 'verified', closed_at = now() where id = $1`, [caseId]);
         await c.query(`insert into inbox_item (account_id, kind, object_ref, dedupe_key) values ($1, 'claim_verified', $2, $3) on conflict do nothing`, [v.subject_account_id, `case:${caseId}`, `verified:${caseId}`]);
