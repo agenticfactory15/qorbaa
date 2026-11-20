@@ -109,8 +109,8 @@ export function AddRelativeSheet({ node, onClose, onAdded, initial = null }: { n
         {added ? (
           <div className="flow">
             <p className="note" role="status">أُضيف {added.name} إلى الشجرة.</p>
-            {added.hiddenFromYou && <p className="hint">لن تظهر لك في الشجرة لأنها ليست من محارمك؛ يراها محارمها ونساء العائلة (القرار D-101). لا تُضِفها مرة أخرى.</p>}
-            {added.alive !== false && <InviteButton personId={added.personId} label={`ادعُ ${added.name} الآن`} />}
+            {added.hiddenFromYou && <p className="hint">تظهر في الشجرة باسم «كريمة» حسب إعداد الخصوصية.</p>}
+            {!added.hiddenFromYou && added.alive !== false && <InviteButton personId={added.personId} label={`ادعُ ${added.name} الآن`} />}
             {added.alive === false && <p className="hint">رحمه الله. لا تُرسل دعوة لمن توفي.</p>}
             <button type="button" className="btn quiet" onClick={() => { setAdded(null); setGiven(''); setRelation(null); }}>أضف قريبًا آخر</button>
           </div>
@@ -183,7 +183,7 @@ export function AddRelativeSheet({ node, onClose, onAdded, initial = null }: { n
                 <label className="choice-item"><input type="radio" name="sibm" checked={sibMother === 'unknown' || (!ch.mother && sibMother === 'same')} onChange={() => setSibMother('unknown')} /><span>{ch.mother ? 'أم أخرى، أو لا أعرف' : 'لا أعرف'}</span></label>
               </fieldset>
             )}
-            {ch && ch.hidden > 0 && relation && ['mother', 'wife', 'brother', 'sister'].includes(relation) && <p className="hint">بعض نساء العائلة لا يظهرن لك (محارمهن ونساء العائلة فقط)، فلا تظهر أسماؤهن هنا.</p>}
+            {ch && ch.hidden > 0 && relation && ['mother', 'wife', 'brother', 'sister'].includes(relation) && <p className="hint">بعض الأسماء مخفية حسب إعدادات الخصوصية.</p>}
             <label className="field"><span>الاسم الأول</span><input value={given} onChange={e => { setGiven(e.target.value); setError(null); }} autoComplete="off" /></label>
             <label className="field"><span>العائلة (اختياري)</span><input value={family} onChange={e => setFamily(e.target.value)} autoComplete="off" /></label>
             <fieldset className="choice">

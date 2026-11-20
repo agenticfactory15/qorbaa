@@ -165,6 +165,12 @@ Status values: **Active** · **Superseded by D-xxx** · **Proposed** (not yet co
 
 **MVP v3.0 (D-069 to D-088).** `MVP-V3-SCOPE.md` is the binding scope. Where an earlier entry conflicts with it, the later entry governs and the earlier entry's status says so; no earlier entry has been deleted or rewritten.
 
+## Later amendments
+
+| ID | Date | Decision | Why | Source | Status |
+|---|---|---|---|---|---|
+| D-154 | 2026-11-20 | **Keep each woman’s place in the tree.** The chosen name audience sees her name. Other verified relatives see «كريمة» in the same place with the usual tree data, including when the audience is close relatives. Search by the actual name and access to personal fields still follow privacy rules. The substitute applies to the focus view, drawing, list, relatives, kinship path and included nodes when printing. It replaces the optional public kunya in D-147. The tree no longer has a separate women visibility switch. Amends D-101 and D-151. | Owner, 2026-11-20 | Active |
+
 ## Superseded or deferred items from the original SILA specification
 
 The original specification is kept for traceability at `assets/reference/SILA-original-spec-SUPERSEDED.md`. Where it disagrees with this log, this log wins.

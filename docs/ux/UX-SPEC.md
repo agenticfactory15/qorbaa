@@ -128,7 +128,7 @@ The prototype has no broken links. Every screen is reachable from الترحيب
 | ٧ | بعد التواصل (`ContactNote`) | Log a contact (bottom sheet) | Kind; private note; "remind me to ask"; publish good news after permission | FR-041 | Deferred |
 | ٨ | نشر جديد (`NewNews`) | Publish tweet / news / event | Type; subject; audience with reach count; consent checkbox; edited text shared to WhatsApp; group preview | FR-031/032/034 | Changed: no images; event = occasion post (FR-097) |
 | ٩ | خطوة نحو الوصل (`Reconnect`) | Reconnect gently | Message templates → WhatsApp; call → log; visit with brother → WhatsApp to him; mediator; stop suggesting + undo | FR-043 | Deferred |
-| ١٠ | الشجرة (`Tree`) | One-person focus view on phones (D-068); full drawn tree on tablets and computers | Nasab line; grandfather; father among his siblings; the person (relation, marker, counts, mother and wife links to their families, «الطريق إليه»); siblings strip; children list; bar رجوع · إليّ · ابحث; «النساء» switch; markers and legend (D-065); + add; invite; «ما الذي ينقص فرعك؟» | FR-012, 028 | MVP (D-068) |
+| ١٠ | الشجرة (`Tree`) | One-person focus view on phones (D-068); full drawn tree on tablets and computers | Nasab line; grandfather; father among his siblings; the person (relation, marker, counts, mother and wife links to their families, «الطريق إليه»); siblings strip; children list; bar رجوع · إليّ · ابحث; «كريمة» for masked names (D-154); markers and legend (D-065); + add; invite; «ما الذي ينقص فرعك؟» | FR-012, 028 | MVP (D-068) |
 | ١١ | إضافة قريب (`AddPerson`) | Add and invite | Relation grid; milk toggle (not for spouses); typed name → full name, preview and invitation; living/deceased | FR-013 | MVP |
 | ١٢ | العائلة والقبيلة (`Clan`) | Knowledge page | Family/tribe tabs; statistics (labelled illustrative); cities; lineage with source badges; lineage card link | FR-020/021 | MVP (FR-020/021) |
 | ١٢أ | بطاقة نسبك (`LineageCard`) | Shareable lineage | To grandfather / 5 generations / founder; fakhdh & tribe toggle; disputed link (founder only) blocks sharing; copy with failure message | FR-024 | MVP (D-075) |
@@ -323,10 +323,13 @@ Built at `/import` (entry: the tree's «⋯»), with `/confirmations` for the re
 
 ## 9. Privacy settings (D-046, D-047)
 
+**Women’s names in the tree (D-154).** «من يرى اسمي في الشجرة؟» changes the name shown to each viewer. Verified relatives can browse the same tree card, relationships and counts. Relatives outside the chosen name audience see «كريمة», including in the drawn tree, list and kinship path. Personal fields follow their access rules. The reference prototype predates this decision and still has its former viewer-controlled switch.
+
 One screen, «خصوصيتي», the same for men and women:
 
 | Setting | Options | Default |
 |---|---|---|
+| من يرى اسمي في الشجرة؟ (للنساء) | المحارم والنساء · أقاربي المقرّبون · جميع أقاربي الموثّقين | المحارم والنساء |
 | من يرى ملفي الشخصي؟ | جميع أقاربي الموثقين · أقاربي المقرّبون · المحارم والنساء فقط (**women only**, D-060) · أنا فقط | جميع أقاربي الموثقين |
 | من يرى صوري وأخباري؟ | the same four | جميع أقاربي الموثقين |
 | من يراسلني؟ | the same four | جميع أقاربي الموثقين |

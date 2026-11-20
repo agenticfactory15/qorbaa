@@ -12,7 +12,7 @@ describe.skipIf(!testUrl)('a person\'s relatives', () => {
   const P = () => ctx.demo.persons;
   const names = (g: { list: { name: string }[] }) => g.list.map(x => x.name);
 
-  it('brothers and sisters, paternal and maternal uncles and aunts, each once; women hidden by D-101 only counted', async () => {
+  it('brothers and sisters, paternal and maternal uncles and aunts, each once; names masked by D-154 where appropriate', async () => {
     const cf = await verified(ctx, 'fahd');
     // His mother, her brother and sister (added in the app): أخوال وخالات.
     const mom = (await http().post(`/api/persons/${P().fahd}/relatives`).set('cookie', cf).send({ relation: 'mother', name: { given: 'هيا', family: 'المثال' }, alive: true })).body.personId;
@@ -28,10 +28,10 @@ describe.skipIf(!testUrl)('a person\'s relatives', () => {
     expect(k.paternalAunts.count).toBe(0);
     expect(names(k.maternalUncles)).toEqual(['ناصر']);
     expect(names(k.maternalAunts)).toEqual(['منى']);
-    // سلمان is not نورة's mahram: she is counted, not named (D-101).
+    // سلمان sees her tree record with the substitute name.
     const cs = await verified(ctx, 'salman', 'خالد');
     const k2 = (await http().get(`/api/tree/kin/${P().fahd}`).set('cookie', cs)).body;
-    expect(k2.sisters).toMatchObject({ count: 0, hidden: 1, list: [] });
+    expect(k2.sisters).toMatchObject({ count: 1, hidden: 0, list: [expect.objectContaining({ id: P().noura, name: 'كريمة', veiled: true })] });
     expect(JSON.stringify(k2)).not.toMatch(/نورة|هيا|منى/);
     expect((await http().get(`/api/tree/kin/00000000-0000-0000-0000-000000000000`).set('cookie', cf)).status).toBe(404);
   });

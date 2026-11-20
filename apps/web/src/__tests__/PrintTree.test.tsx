@@ -8,7 +8,7 @@ import { artLabel, artLayout } from '../tree/artLayout';
 const reply = (body: unknown, status = 200) => Promise.resolve(new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } }));
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 const many = (n: number) => ({
-  root: 'r', rootName: 'سلمان', nasab: ['خالد', 'سعد'], family: 'الاصطناعي', generations: 2, cut: 0, hiddenWomen: 1, max: 3000,
+  root: 'r', rootName: 'سلمان', nasab: ['خالد', 'سعد'], family: 'الاصطناعي', generations: 2, cut: 0, hiddenWomen: 0, max: 3000,
   nodes: [{ id: 'r', name: 'سلمان', gender: 'm', alive: true, parent: null, depth: 0 }, ...Array.from({ length: n }, (_, i) => ({ id: `k${i}`, name: `ابن${i}`, gender: 'm', alive: true, parent: 'r', depth: 1 }))],
 });
 
@@ -30,7 +30,6 @@ describe('tree printing', () => {
     fireEvent.click(screen.getByLabelText('قائمة الأجيال'));
     expect(screen.queryByRole('alert')).toBeNull();
     expect(screen.getByText('الجيل الثاني (٣٠٠)')).toBeTruthy();
-    expect(screen.getByText(/لا تظهر النساء اللواتي لسن من محارمك/)).toBeTruthy();
     expect(screen.getByRole('button', { name: 'اطبع أو احفظ PDF' })).toBeTruthy();
   });
 

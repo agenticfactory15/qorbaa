@@ -2,27 +2,25 @@ import type { Pool } from 'pg';
 import type { Kinship } from '@qurba/kinship';
 import type { Audience } from './policy.service';
 
-// D-101 (owner): who sees a woman's name and place in the tree. By default only her mahrams and the women of the
-// family; she may widen it to all verified relatives or her close relatives after she joins. Men are seen by every
-// verified relative, as before. The viewer always sees himself, and a woman sees every woman.
+// D-154: this audience controls a woman's name. The tree displays her record with a substitute
+// label when the audience excludes the viewer. Name search and protected endpoints use the same rule.
 
 export type Presence = Exclude<Audience, 'self'>;
 export const PRESENCE_DEFAULT_WOMEN: Presence = 'mahrams_women';
 
-/** The pure rule (unit-tested): may this viewer see that woman's name and place? */
+/** The pure rule (unit-tested): may this viewer see that woman's name? */
 export function seesWoman(kin: Kinship, viewer: string, woman: string, presence: Presence): boolean {
   if (viewer === woman) return true;
-  if (!kin.male(viewer)) return true;
   if (presence === 'verified') return kin.connected(viewer, woman);
   if (presence === 'close') return kin.close(woman, viewer);
+  if (!kin.male(viewer)) return true;
   const m = kin.mahram(woman, viewer);
   return m === 'mahram' || m === 'spouse';
 }
 
-/** Of these people, the women this viewer may not see (their names and places are left out). */
+/** Of these people, the women whose names this viewer may not see. */
 export async function hiddenFrom(pool: Pool, kin: Kinship, viewer: string, ids: Iterable<string>): Promise<Set<string>> {
   const out = new Set<string>();
-  if (!kin.male(viewer)) return out; // a woman sees every woman of the family
   const women = [...new Set(ids)].filter(x => x !== viewer && kin.has(x) && !kin.male(x));
   if (!women.length) return out;
   const r = await pool.query<{ id: string; a: Presence | null }>(

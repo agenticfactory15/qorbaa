@@ -51,11 +51,13 @@ describe.skipIf(!testUrl)('tree printing (D-118 §3)', () => {
     expect(all.nasab).toEqual(['خالد', 'سعد', 'إبراهيم']);
     const ten = await print(c, P().khalid!, '?gens=2');
     expect(ten.body.nodes.map((n: { name: string }) => n.name)).toEqual(['خالد', 'سلمان']);
-    // A cousin printing the same line does not get the daughters D-101 hides from him.
+    // A cousin printing the same line sees their nodes under the substitute name.
     const cf = await verified(ctx, 'fahd');
     const his = (await print(cf, P().salman!, '?gens=15')).body;
-    expect(his.nodes.every((n: { gender: string }) => n.gender === 'm')).toBe(true);
-    expect(his.hiddenWomen).toBe(200);
+    const women = his.nodes.filter((n: { gender: string }) => n.gender === 'f');
+    expect(women).toHaveLength(200);
+    expect(women.every((n: { name: string }) => n.name === 'كريمة')).toBe(true);
+    expect(his.hiddenWomen).toBe(0);
   }, 60000);
 
   it('long Arabic names are kept whole', async () => {
@@ -65,12 +67,12 @@ describe.skipIf(!testUrl)('tree printing (D-118 §3)', () => {
     expect((await print(c, P().fahd!)).body.nodes.slice(1).map((n: { name: string }) => n.name)).toEqual([long, long, long]);
   });
 
-  it('privacy on the server: a daughter hidden by D-101 is not in the file, and no one outside the family is printable', async () => {
+  it('printing keeps a daughter under the substitute name and requires a verified relative', async () => {
     const cs = await verified(ctx, 'salman', 'خالد');
-    // Noura is his father's cousin's daughter: not his mahram, so she is not in his printout of her father's line.
+    // Noura’s place remains in his printout of her father’s line.
     const r = (await print(cs, P().abdullah!)).body;
-    expect(r.nodes.map((n: { name: string }) => n.name)).toEqual(['عبدالله', 'فهد']);
-    expect(r.hiddenWomen).toBe(1);
+    expect(r.nodes.map((n: { name: string }) => n.name)).toEqual(['عبدالله', 'فهد', 'كريمة']);
+    expect(r.hiddenWomen).toBe(0);
     expect(JSON.stringify(r)).not.toContain('نورة');
     // Her brother sees her.
     const cf = await verified(ctx, 'fahd');
