@@ -38,7 +38,7 @@ export interface Written {
  * SPOUSE_OF with divorce events, then the family (component) ids. Family groups by surname: a group of the same name is
  * reused only inside `component` (security review #3); with no component (founding import) every group is new.
  */
-export async function writeTree(c: PoolClient, s: Analysis, o: { batchId: string; accountId: string; changeSet: string; component: string | null; now: Date }): Promise<Written> {
+export async function writeTree(c: PoolClient, s: Analysis, o: { batchId: string; accountId: string; changeSet: string; component: string | null; familyGroupId?: string; now: Date }): Promise<Written> {
   // The family of each person: his own surname, or else the nearest father up his line who has one (owner's review:
   // people without a surname were left out of the family page).
   const byX = new Map(s.individuals.map(i => [i.xref, i]));
@@ -51,12 +51,12 @@ export async function writeTree(c: PoolClient, s: Analysis, o: { batchId: string
     if (sur) familyOf.set(i.xref, sur);
   }
   // A family group of the same name, compared normalised («الدخيّل» = «الدخيل»), is reused only inside `component`.
-  const existing = o.component ? (await c.query<{ id: string; name: string }>(
+  const existing = o.component && !o.familyGroupId ? (await c.query<{ id: string; name: string }>(
     `select g.id, g.name from kin_group g where g.kind = 'family' and g.merged_into is null
         and exists (select 1 from membership m join person p on p.id = m.person_id where m.group_id = g.id and p.component_id = $1)
       order by g.id`, [o.component])).rows : [];
   const groups = new Map<string, string>();
-  for (const sur of new Set(familyOf.values())) {
+  for (const sur of o.familyGroupId ? [] : new Set(familyOf.values())) {
     const g = existing.find(e => familyKey(e.name) === familyKey(sur)); // owner's note 21: «آل دخيل» = «الدخيل»
     groups.set(sur, g?.id ?? (await c.query<{ id: string }>(`insert into kin_group (kind, name) values ('family', $1) returning id`, [sur])).rows[0]!.id);
   }
@@ -79,9 +79,9 @@ export async function writeTree(c: PoolClient, s: Analysis, o: { batchId: string
        select unnest($1::uuid[]), 'gedcom', $2, unnest($3::text[]), $4 returning id, legacy_id`,
       [ch.map(x => pid.get(x.xref)), o.batchId, ch.map(x => x.xref), o.accountId])).rows;
     for (const r of recs) rid.set(r.legacy_id, r.id);
-    const withGroup = ch.filter(x => familyOf.has(x.xref));
+    const withGroup = o.familyGroupId ? ch : ch.filter(x => familyOf.has(x.xref));
     if (withGroup.length) await c.query(`insert into membership (person_id, group_id, basis) select unnest($1::uuid[]), unnest($2::uuid[]), 'lineage' on conflict do nothing`,
-      [withGroup.map(x => pid.get(x.xref)), withGroup.map(x => groups.get(familyOf.get(x.xref)!))]);
+      [withGroup.map(x => pid.get(x.xref)), withGroup.map(x => o.familyGroupId ?? groups.get(familyOf.get(x.xref)!))]);
   }
   const parentRows = s.parentLinks.filter(l => rid.has(l.parent) && rid.has(l.child));
   for (let i = 0; i < parentRows.length; i += 2000) {

@@ -1,14 +1,15 @@
 import { createHash } from 'node:crypto';
-import { normalizeName } from '@qurba/arabic';
 import type { Pool, PoolClient } from 'pg';
-import { ISSUE_TEXT, readGedcom, type Analysis } from '@qurba/gedcom';
+import { ISSUE_TEXT, type Analysis } from '@qurba/gedcom';
 import { InvitesService } from '../invites/invites.service';
 import { appOrigin } from '../identity/mail';
 import { inviteText } from '../persons/invite-send.service';
+import { createFamilyGroup, createPublicFamilyInvite, findOrCreateTribe } from '../join/family';
+import { readTreeFile } from './table';
 import { undoBatch, writeTree } from './write';
 
 // Founding import (FR-016, GEDCOM-IMPORT.md §1, SOLUTION-ARCHITECTURE.md §5.10, D-090): the operator imports a family's
-// whole tree from a GEDCOM file as a NEW tree with no anchor. Run on the server only (`founding-cli`), with the owner's
+// whole tree as a NEW tree with no anchor. Run by a server operator or a stepped-up super admin, with the owner's
 // approval. The same file is checked, then trial-imported (written and rolled back) with a reconciliation report, and
 // committed only when the report matches the file 100 %. Rollback deletes by batch while nobody has claimed a person.
 
@@ -24,6 +25,7 @@ export interface FoundingReport {
   /** Present after a trial or a commit. */
   reconciliation: Reconciliation | null;
   batchId: string | null;
+  invitation?: { link: string; expiresInDays: number };
   state: 'checked' | 'trial' | 'committed' | 'refused';
   refused: string | null;
   ms: number;
@@ -40,7 +42,7 @@ export interface Reconciliation {
   ok: boolean;
 }
 
-function summarise(a: ReturnType<typeof readGedcom>, sha: string, fileName: string | null): FoundingReport {
+function summarise(a: ReturnType<typeof readTreeFile>, sha: string, fileName: string | null): FoundingReport {
   const by = new Map<string, { count: number; examples: string[] }>();
   for (const i of a.issues) {
     const e = by.get(i.code) ?? { count: 0, examples: [] };
@@ -62,7 +64,7 @@ function summarise(a: ReturnType<typeof readGedcom>, sha: string, fileName: stri
 /** Step 1: read and analyse the file. Nothing touches the database. */
 export function foundingCheck(bytes: Uint8Array, fileName: string | null): FoundingReport {
   const t0 = Date.now();
-  const a = readGedcom(bytes);
+  const a = readTreeFile(bytes, fileName);
   const r = summarise(a, createHash('sha256').update(bytes).digest('hex'), fileName);
   r.ms = Date.now() - t0;
   return r;
@@ -136,12 +138,14 @@ async function reconcile(c: PoolClient, batchId: string, a: Analysis, ok: Set<st
  * Step 2 (`trial`) and step 3 (`commit`): writes the whole file in ONE transaction as ONE change set, reconciles it with the
  * file, then rolls back (trial, or any mismatch) or commits. A trial leaves nothing behind.
  */
-export async function foundingImport(pool: Pool, bytes: Uint8Array, o: { fileName: string | null; mode: 'trial' | 'commit'; encodingConfirmed: boolean; now?: Date; tribe?: string | null }): Promise<FoundingReport> {
+export async function foundingImport(pool: Pool, bytes: Uint8Array, o: { fileName: string | null; mode: 'trial' | 'commit'; encodingConfirmed: boolean; now?: Date; tribe?: string | null; family?: { name: string; adminId: string }; expectedHash?: string; }): Promise<FoundingReport> {
   const t0 = Date.now();
-  const a = readGedcom(bytes, o.now);
+  const a = readTreeFile(bytes, o.fileName, o.now);
   const sha = createHash('sha256').update(bytes).digest('hex');
   const report = summarise(a, sha, o.fileName);
   const refuse = (why: string) => { report.state = 'refused'; report.refused = why; report.ms = Date.now() - t0; return report; };
+  if (o.expectedHash && sha !== o.expectedHash) return refuse('file_changed');
+  if (o.family && !a.individuals.some(i => i.sex && i.given)) return refuse('empty_import');
   if (a.blocking) return refuse('blocking_issues');
   if (a.needsConfirmation && !o.encodingConfirmed) return refuse('encoding_unconfirmed');
   const c = await pool.connect();
@@ -151,23 +155,23 @@ export async function foundingImport(pool: Pool, bytes: Uint8Array, o: { fileNam
     await c.query(`select pg_advisory_xact_lock(hashtext('founding_import'))`);
     const twice = await c.query<{ id: string }>(`select id from import_batch where kind = 'founding' and file_sha256 = $1 and state = 'committed'`, [sha]);
     if (twice.rowCount) { await c.query('rollback'); report.batchId = twice.rows[0]!.id; return refuse('already_imported'); }
-    const operator = await operatorAccount(c);
+    const operator = o.family?.adminId ?? await operatorAccount(c);
+    const familyGroupId = o.family ? await createFamilyGroup(c, o.family.name, o.tribe ?? null, true) : undefined;
     const batchId = (await c.query<{ id: string }>(
       `insert into import_batch (kind, uploaded_by, component_id, file_sha256, file_name, gedcom_version, encoding, encoding_confirmed, counts_json)
        values ('founding', $1, null, $2, $3, $4, $5, $6, $7) returning id`,
       [operator, sha, o.fileName?.slice(0, 120) ?? null, a.version, a.encoding, a.needsConfirmation && o.encodingConfirmed, JSON.stringify(a.counts)])).rows[0]!.id;
     const cs = (await c.query<{ id: string }>(
       `insert into change_set (author_account_id, kind, payload_json, reason) values ($1, 'founding_import', $2, 'الاستيراد التأسيسي لشجرة العائلة') returning id`,
-      [operator, JSON.stringify({ batch: batchId, file: o.fileName })])).rows[0]!.id;
+      [operator, JSON.stringify({ batch: batchId, file: o.fileName, ...(familyGroupId ? { familyGroupId } : {}) })])).rows[0]!.id;
     report.phases.read = (Date.now() - t0) / 1000;
     let t = Date.now();
-    const w = await writeTree(c, a, { batchId, accountId: operator, changeSet: cs, component: null, now: o.now ?? new Date() });
+    const w = await writeTree(c, a, { batchId, accountId: operator, changeSet: cs, component: null, familyGroupId, now: o.now ?? new Date() });
     report.phases.write = (Date.now() - t) / 1000;
     // D-102: the founded families belong to the tribe given on the command line (reused when saved, compared normalised).
-    if (o.tribe?.trim()) {
+    if (!familyGroupId && o.tribe?.trim()) {
       const name = o.tribe.replace(/\s+/g, ' ').trim().slice(0, 40);
-      const all = (await c.query<{ id: string; name: string }>(`select id, name from kin_group where kind = 'tribe'`)).rows;
-      const tid = all.find(x => normalizeName(x.name) === normalizeName(name))?.id ?? (await c.query<{ id: string }>(`insert into kin_group (kind, name) values ('tribe', $1) returning id`, [name])).rows[0]!.id;
+      const tid = await findOrCreateTribe(c, name);
       await c.query(`update kin_group set parent_group_id = $2 where kind = 'family' and parent_group_id is null
                        and id in (select m.group_id from membership m join person_record pr on pr.person_id = m.person_id where pr.import_batch_id = $1)`, [batchId, tid]);
     }
@@ -189,6 +193,7 @@ export async function foundingImport(pool: Pool, bytes: Uint8Array, o: { fileNam
         [batchId, cs, JSON.stringify({ ...a.counts, writtenPersons: w.persons, writtenRelations: w.parentRows + w.spouseRows, skipped: w.skipped, trees: rec.trees })]);
       await c.query('insert into audit_log (actor_account_id, action, object_ref, detail) values ($1, $2, $3, $4)',
         [operator, 'founding.import', `import_batch:${batchId}`, JSON.stringify({ sha256: sha, persons: w.persons, relations: w.parentRows + w.spouseRows })]);
+      if (familyGroupId) report.invitation = await createPublicFamilyInvite(c, operator, familyGroupId, null);
       await c.query('commit');
       report.state = 'committed';
     }
@@ -218,6 +223,8 @@ export async function foundingRollback(pool: Pool, batchId: string, confirm: boo
     const b = await foundingBatch(c, batchId, true);
     if (b.state !== 'committed') throw new Error('not_committed');
     await undoBatch(c, { id: b.id, changeSet: b.change_set_id! }, b.uploaded_by, confirm);
+    const group = (await c.query<{ id: string | null }>("select payload_json->>'familyGroupId' as id from change_set where id = $1", [b.change_set_id])).rows[0]?.id;
+    if (group) await c.query("delete from invite where group_id = $1 and kind = 'public' and component_id is null", [group]);
     await c.query('insert into audit_log (actor_account_id, action, object_ref) values ($1, $2, $3)', [b.uploaded_by, 'founding.rollback', `import_batch:${b.id}`]);
     await c.query('commit');
     return { state: 'rolled_back' };

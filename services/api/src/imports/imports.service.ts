@@ -3,8 +3,8 @@ import { track } from '../analytics/analytics';
 import { createHash } from 'node:crypto';
 import type { Pool, PoolClient } from 'pg';
 import { normalizeName, sameName } from '@qurba/arabic';
-import { GedcomRefused, ISSUE_TEXT, readGedcom, type Analysis, type Individual } from '@qurba/gedcom';
-import { isTable, readRows, TableRefused, tableToGedcom } from './table';
+import { GedcomRefused, ISSUE_TEXT, type Analysis, type Individual } from '@qurba/gedcom';
+import { readTreeFile, TableRefused } from './table';
 import { PG, tx } from '../db/db';
 import { ChangesService } from '../changes/changes.service';
 import { refreshComponents } from '../kinship/graph';
@@ -213,7 +213,7 @@ export class ImportsService {
   private async batch(accountId: string, id: string, c: Pool | PoolClient = this.pool, lock = false) {
     if (!/^[0-9a-f-]{36}$/.test(id)) throw new NotFoundException({ error: 'not_found' });
     const r = await c.query<{ id: string; uploaded_by: string; state: string; staging: Staging | null; file_sha256: string; component_id: string | null; encoding: string; encoding_confirmed: boolean; anchor_xref: string | null; anchor_person_id: string | null; file_name: string | null; gedcom_version: string | null; counts_json: Record<string, unknown>; change_set_id: string | null }>(
-      `select * from import_batch where id = $1 ${lock ? 'for update' : ''}`, [id]);
+      `select * from import_batch where id = $1 and kind = 'gedcom' ${lock ? 'for update' : ''}`, [id]);
     const b = r.rows[0];
     if (!b || b.uploaded_by !== accountId) throw new NotFoundException({ error: 'not_found' }); // only the uploader sees his batch
     return b;
@@ -250,7 +250,7 @@ export class ImportsService {
     let a: Staging;
     try {
       // #82 (D-144): a table from Excel is checked, then read as the same GEDCOM model; everything after is the same.
-      a = readGedcom(isTable(bytes, fileName) ? new TextEncoder().encode(tableToGedcom(readRows(bytes)).text) : bytes);
+      a = readTreeFile(bytes, fileName);
     } catch (e) {
       await this.limits.refund(IMPORTS_PER_DAY, accountId); // a refused file does not use up the day's imports
       if (e instanceof GedcomRefused) throw new BadRequestException({ error: `gedcom_${e.code}`, message: e.message });
@@ -661,7 +661,7 @@ export class ImportsService {
 
   async list(accountId: string) {
     const r = await this.pool.query<{ id: string; state: string; file_name: string | null; created_at: Date; counts_json: Record<string, unknown> }>(
-      `select id, state, file_name, created_at, counts_json from import_batch where uploaded_by = $1 and state <> 'discarded' order by created_at desc limit 20`, [accountId]);
+      `select id, state, file_name, created_at, counts_json from import_batch where uploaded_by = $1 and kind = 'gedcom' and state <> 'discarded' order by created_at desc limit 20`, [accountId]);
     return r.rows.map(x => ({ id: x.id, state: x.state, fileName: x.file_name, createdAt: x.created_at, individuals: Number(x.counts_json.individuals ?? 0) }));
   }
 }

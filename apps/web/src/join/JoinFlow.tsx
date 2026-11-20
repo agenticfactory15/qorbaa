@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { toArabicDigits } from '@qurba/calendar';
 import { ChooseSignIn, Shell } from '../auth/AuthScreens';
+import { TribePicker } from './TribePicker';
 import { ApiError } from '../auth/api';
-import { answerClaim, claim, claimChild, getFamilies, getTribes, joinErrorText, joinStatus, linkInfo, match, startTree, type ClaimName, type JoinChallenge, type JoinStatus } from './api';
+import { answerClaim, claim, claimChild, getFamilies, joinErrorText, joinStatus, linkInfo, match, startTree, type ClaimName, type JoinChallenge, type JoinStatus } from './api';
 
 // Public journey (UX-SPEC §8.2, FR-006, FR-008): a friend or visitor without a personal link. Names in separate fields
 // (D-061). A possible place leads to family questions. No place leads to starting a tree.
@@ -64,10 +65,8 @@ export function JoinFlow({ token, preset }: { token?: string; preset?: { family?
   // #68-23: «I don't know the tribe» and «the family has no tribe» are different answers (both start without one).
   const [tribeAnswer, setTribeAnswer] = useState<'named' | 'unknown' | 'none'>('named');
   // Owner's note (2026-11-17): the families of this name in Qurba, each with its tribe, to pick from.
-  const [found, setFound] = useState<{ tribe: string | null; trees: number }[] | null>(null);
-  const [another, setAnother] = useState(false);
-  const [tribes, setTribes] = useState<string[]>([]);
-  useEffect(() => { if (token) return; const t = setTimeout(() => { void getTribes(tribe.trim()).then(setTribes); }, 250); return () => clearTimeout(t); }, [tribe, token]);
+  const [found, setFound] = useState<Awaited<ReturnType<typeof getFamilies>> | null>(null);
+  const [newFamily, setNewFamily] = useState(false);
   const [name, setName] = useState<ClaimName>({ given: '', father: '' });
   const [more, setMore] = useState<string[]>([]);
   const [gender, setGender] = useState<'m' | 'f' | null>(null);
@@ -82,7 +81,7 @@ export function JoinFlow({ token, preset }: { token?: string; preset?: { family?
     else joinStatus().then(s => { if (s.state !== 'none' && !(s.state === 'expired' && s.canRetry)) { setStatus(s); setStep('status'); } }, () => undefined);
   }, [token]);
   // D-102: a family is its name and its tribe.
-  const scope = token ? { token } : { family, ...(tribe.trim() ? { tribe: tribe.trim() } : {}) };
+  const scope = token ? { token } : { family, ...(tribe.trim() ? { tribe: tribe.trim() } : {}), exactTribe: !!found && !newFamily };
   // Names above the grandfather, in order, up to the first empty one (D-094).
   const filled = more.slice(0, (more.findIndex(m => !m.trim()) + 1 || more.length + 1) - 1).map(m => m.trim());
   const full: ClaimName = { ...name, family: family || undefined, ...(name.grandfather && filled.length ? { ancestors: filled } : {}) };
@@ -125,7 +124,7 @@ export function JoinFlow({ token, preset }: { token?: string; preset?: { family?
       {step === 'family' && (
         <form className="flow" onSubmit={(e: FormEvent) => {
           e.preventDefault(); if (!family.trim()) return;
-          void run(async () => getFamilies(family.trim()), r => { setFound(r ?? []); setAnother(false); setStep(r && r.length ? 'families' : 'tribe'); });
+          void run(() => getFamilies(family.trim()), r => { setFound(r); setNewFamily(false); setStep('families'); });
         }} noValidate>
           <Steps at={1} />
           <Title>ما اسم عائلتك؟</Title>
@@ -142,33 +141,30 @@ export function JoinFlow({ token, preset }: { token?: string; preset?: { family?
         <section className="flow">
           <Steps at={1} />
           <button type="button" className="back-link" onClick={() => setStep('family')}>السابق</button>
-          <Title>{found.length === 1 ? `وجدنا عائلة ${family} في قُربى` : `في قُربى أكثر من عائلة باسم ${family}`}</Title>
-          <p className="lead">{found.length === 1 ? 'هل هي عائلتك؟' : 'اختر عائلتك بقبيلتها. العوائل قد تتشابه أسماؤها وتختلف أنسابها.'}</p>
+          <Title>{!found.length ? 'لم نجد عائلة بهذا الاسم' : found.length === 1 ? `وجدنا عائلة ${family} في قُربى` : `في قُربى أكثر من عائلة باسم ${family}`}</Title>
+          <p className="lead">{!found.length ? 'تحقق من كتابة اسم العائلة، أو ابدأ إنشاء عائلة جديدة.' : found.length === 1 ? 'هل هي عائلتك؟' : 'اختر عائلتك بقبيلتها. العوائل قد تتشابه أسماؤها وتختلف أنسابها.'}</p>
           <ul className="fam-pick">
             {found.map(f => (
-              <li key={f.tribe ?? '-'}><button type="button" className="fam-opt" onClick={() => { setTribe(f.tribe ?? ''); setNoTribe(!f.tribe); setAnother(false); setStep('name'); }}>
-                <b>عائلة {family}</b><span>{f.tribe ? `من قبيلة ${f.tribe}` : 'لم تُحدَّد قبيلتها بعد'}{f.trees > 1 ? ` · ${toArabicDigits(f.trees)} أشجار` : ''}</span>
+              <li key={f.tribe ?? '-'}><button type="button" className="fam-opt" onClick={() => { setTribe(f.tribe ?? ''); setNoTribe(!f.tribe); setNewFamily(false); setStep('name'); }}>
+                <b>عائلة {f.name ?? family}</b><span>{f.tribe ? `من قبيلة ${f.tribe}` : 'لم تُحدَّد قبيلتها بعد'}{f.trees > 1 ? ` · ${toArabicDigits(f.trees)} أشجار` : ''}</span>
               </button></li>
             ))}
           </ul>
-          <button type="button" className="btn quiet" onClick={() => { setAnother(true); setTribe(''); setNoTribe(false); setStep('tribe'); }}>ليست منها: عائلتي من قبيلة أخرى</button>
-          <p className="hint">إن اخترت عائلة وكان في الشجرة أكثر من شخص باسمك، نطلب اسم جدك ثم من فوقه حتى يتضح مكانك.</p>
+          <button type="button" className="btn quiet" onClick={() => { setNewFamily(true); setTribe(''); setTribeAnswer('named'); setNoTribe(false); setStep('tribe'); }}>إنشاء عائلة جديدة</button>
+          {found.length > 0 && <p className="hint">إذا تشابهت الأسماء في شجرتك، نطلب اسم جدك للتمييز بينها.</p>}
         </section>
       )}
 
       {step === 'tribe' && (
         <form className="flow" onSubmit={(e: FormEvent) => { e.preventDefault(); setNoTribe(tribeAnswer !== 'named'); if (tribeAnswer !== 'named') setTribe(''); setStep('name'); }} noValidate>
           <Steps at={1} />
-          <button type="button" className="back-link" onClick={() => setStep(found && found.length ? 'families' : 'family')}>السابق</button>
+          <button type="button" className="back-link" onClick={() => setStep(found ? 'families' : 'family')}>السابق</button>
           <Title>قبيلة عائلة {family}</Title>
-          <p className="lead">{another ? 'اكتب قبيلة عائلتك. ستبدأ عائلة مستقلة باسمها وقبيلتها إن لم نجدك.' : `لم نجد عائلة ${family} في قُربى بعد. اكتب قبيلتها لتُعرف بها.`}</p>
+          <p className="lead">ابحث عن قبيلة عائلتك واخترها من النتائج. يمكنك إدخال قبيلة جديدة إذا لم تجدها.</p>
           <fieldset className="choice">
             <legend className="sr">القبيلة</legend>
             <label className="choice-item"><input type="radio" name="ta" checked={tribeAnswer === 'named'} onChange={() => setTribeAnswer('named')} /><span>أعرف قبيلتها</span></label>
-            {tribeAnswer === 'named' && <>
-              <label className="field"><span>القبيلة</span><input value={tribe} onChange={e => setTribe(e.target.value)} list="tribes" autoComplete="off" placeholder="مثل: بني خالد" /></label>
-              <datalist id="tribes">{tribes.map(t => <option key={t} value={t} />)}</datalist>
-            </>}
+            {tribeAnswer === 'named' && <TribePicker value={tribe} onChange={setTribe} />}
             <label className="choice-item"><input type="radio" name="ta" checked={tribeAnswer === 'unknown'} onChange={() => setTribeAnswer('unknown')} /><span>لا أعرف قبيلتها</span></label>
             <label className="choice-item"><input type="radio" name="ta" checked={tribeAnswer === 'none'} onChange={() => setTribeAnswer('none')} /><span>ليست لها قبيلة</span></label>
           </fieldset>
@@ -179,9 +175,9 @@ export function JoinFlow({ token, preset }: { token?: string; preset?: { family?
       )}
 
       {step === 'name' && (
-        <form className="flow" onSubmit={(e: FormEvent) => { e.preventDefault(); void run(() => match(scope, full), onMatch); }} noValidate>
+        <form className="flow" onSubmit={(e: FormEvent) => { e.preventDefault(); if (newFamily) setStep('none'); else void run(() => match(scope, full), onMatch); }} noValidate>
           {!token && <Steps at={2} />}
-          {!token && <button type="button" className="back-link" onClick={() => setStep(found && found.length && !another ? 'families' : found ? 'tribe' : 'family')}>السابق</button>}
+          {!token && <button type="button" className="back-link" onClick={() => setStep(newFamily ? 'tribe' : found ? 'families' : 'family')}>السابق</button>}
           <Title>{info?.family ? `شجرة آل ${info.family}` : 'اكتب اسمك'}</Title>
           {info && <p className="lead">فيها {toArabicDigits(info.count)} اسمًا. اكتب اسمك لنبحث عن مكانك.</p>}
           {!info && <p className="lead">في عائلة <b>{family}</b>{tribe ? ` من ${tribe}` : ''}. اكتب اسمك كما في النسب لنبحث عن مكانك.</p>}
@@ -196,7 +192,7 @@ export function JoinFlow({ token, preset }: { token?: string; preset?: { family?
           {ask && <p className="note" role="status">{ask}</p>}
           {token && <label className="field"><span>العائلة</span><input value={family} onChange={e => setFamily(e.target.value)} readOnly={!!info?.family} /></label>}
           {err}
-          <button type="submit" className="btn primary" disabled={busy || !name.given.trim() || !name.father.trim() || !family.trim()}>ابحث عن مكاني</button>
+          <button type="submit" className="btn primary" disabled={busy || !name.given.trim() || !name.father.trim() || !family.trim()}>{newFamily ? 'تابع إنشاء العائلة' : 'ابحث عن مكاني'}</button>
           {(!name.given.trim() || !name.father.trim()) && <p className="hint">اكتب اسمك واسم أبيك للبحث.</p>}
         </form>
       )}
@@ -233,16 +229,17 @@ export function JoinFlow({ token, preset }: { token?: string; preset?: { family?
       )}
 
       {step === 'none' && (
-        <form className="flow" onSubmit={(e: FormEvent) => { e.preventDefault(); if (gender) void run(() => startTree({ family, tribe: tribe.trim() || undefined, noTribe: noTribe || undefined, gender, name: full, ancestors: more.filter(Boolean) }), () => setStep('started')); }} noValidate>
-          <Title>لم نجد مكانك</Title>
+        <form className="flow" onSubmit={(e: FormEvent) => { e.preventDefault(); if (gender) void run(() => startTree({ family, tribe: tribe.trim() || undefined, noTribe: noTribe || undefined, gender, newFamily, name: full, ancestors: more.filter(Boolean) }), () => setStep('started')); }} noValidate>
+          <Title>{newFamily ? 'أنشئ عائلتك' : 'لم نجد مكانك'}</Title>
+          {newFamily && <button type="button" className="back-link" onClick={() => setStep('name')}>السابق</button>}
           {/* #68-4 and #68-5: change the search or ask for an invitation before a separate tree; what «separate» means. */}
-          <div className="card flow">
+          {!newFamily && <div className="card flow">
             <b>قبل أن تبدأ شجرة جديدة</b>
             <button type="button" className="btn quiet" onClick={() => setStep('name')}>عدّل الأسماء وابحث مجددًا</button>
             {!token && found && found.length > 0 && <button type="button" className="btn quiet" onClick={() => setStep('families')}>اختر عائلة أو قبيلة أخرى</button>}
             <p className="hint">إن كان أحد أقاربك في قُربى، فاطلب منه رابط دعوة شخصيًا: يضعك في مكانك الصحيح من شجرة عائلتك.</p>
-          </div>
-          <p className="lead">أو ابدأ شجرتك أنت وأبوك {name.grandfather ? 'وجدك ' : ''}في عائلة <b>{family}</b>{tribe ? ` من ${tribe}` : ''}، ثم تضيف أقاربك وتدعوهم.</p>
+          </div>}
+          <p className="lead">{newFamily ? 'ابدأ' : 'أو ابدأ'} شجرتك أنت وأبوك {name.grandfather ? 'وجدك ' : ''}في عائلة <b>{family}</b>{tribe ? ` من ${tribe}` : ''}، ثم تضيف أقاربك وتدعوهم.</p>
           <p className="hint">تكون شجرة مستقلة. إن كانت لعائلتك شجرة أخرى في قُربى، فلا تُدمجان تلقائيًا: يربطهما مشرف العائلة لاحقًا بعد التحقق.</p>
           <fieldset className="choice">
             <legend>أنت</legend>
@@ -297,8 +294,10 @@ export function JoinFlow({ token, preset }: { token?: string; preset?: { family?
       {step === 'started' && (
         <section className="flow">
           <Title>بدأت شجرتك</Title>
+          <a className="btn primary" href="/import">استورد ملف العائلة من Excel أو GEDCOM</a>
+          <a className="btn quiet" href="/tree">افتح شجرتك لإضافة الأقارب يدويًا</a>
+          <a className="btn quiet" href="/feedback?subject=family_import">اطلب مساعدة المشرف العام</a>
           <ChooseSignIn />
-          <a className="btn quiet" href="/tree">شجرتي</a>
         </section>
       )}
     </Shell>

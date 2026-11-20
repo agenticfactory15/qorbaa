@@ -6,7 +6,7 @@ import { SessionsService } from '../identity/sessions.service';
 import { ImportsService } from './imports.service';
 
 /** Reads the raw upload (application/octet-stream) up to 50 MB without keeping it anywhere. */
-async function readBody(req: Request): Promise<Uint8Array> {
+export async function readBody(req: Request): Promise<Uint8Array> {
   const chunks: Buffer[] = []; let n = 0;
   for await (const chunk of req as AsyncIterable<Buffer>) {
     n += chunk.length;

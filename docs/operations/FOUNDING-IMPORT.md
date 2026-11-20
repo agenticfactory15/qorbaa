@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Purpose | Import the family's whole tree from the owner's GEDCOM (.ged) file into Qurba as a new tree, once, before members are invited. |
-| Who | The **operator**, on the **server**, with the **owner's approval** for each step that writes (D-090). Never from the app, never from a laptop. |
+| Who | The server operator or a stepped-up super admin. The tree owner's approval is obtained outside the app (D-090, D-159). |
 | Rules | `GEDCOM-IMPORT.md` (what is read and how), `SOLUTION-ARCHITECTURE.md` §5.10 (trial, reconciliation, rollback), D-057 (the real file never goes into AI tools), D-091. |
 | Tool | `services/api/dist/imports/founding-cli.js` (built with the API). Code: `services/api/src/imports/founding.ts`, tests `services/api/test/founding.test.ts`. |
 
@@ -13,9 +13,15 @@
 - Writes everyone as **new people in a new tree, with no anchor**: nothing is linked to anyone already in Qurba. Each record keeps the file's xref (`person_record.legacy_id`) and the batch id. People without a name or sex are skipped and listed, never guessed. Possible duplicates inside the file are listed and imported as separate people, never merged.
 - Writes in **one transaction, as one change set**, then **reconciles** the database with the file, person by person and link by link (names, sex, both parents' links, marriages, divorces). It commits only when the result is **MATCH 100 %**; otherwise nothing is kept.
 - Can be **rolled back as a whole** until the first person in the tree joins. After that, fix mistakes inside the app (corrections, «ليس هو», reports).
-- The batch belongs to a technical **operator account** with no person in the tree. Invitations from it show «إدارة قُربى» as the inviter.
+- For the CLI, the batch belongs to a technical **operator account** with no person in the tree. Invitations from it show «إدارة قُربى» as the inviter.
 
-## Steps
+## Import a new family from the admin console (D-159)
+
+In «العائلات», open «استورد عائلة جديدة». Enter the family name, pick a saved tribe or enter a new one, and select the GEDCOM or Excel file. Preview runs a trial transaction and rolls back. Confirm the Arabic sample if needed, then review the person, link and separate-tree counts. Commit checks the same file and reconciles it again. After commit, copy the 30-day family invitation.
+
+This path records the admin as the actor. The family invitation covers its group memberships across the separate tree components. It neither adds relationships between the components nor bypasses individual verification. A family with the same name and tribe is refused. A new group, imported records, audit entry and invitation are committed together. The raw upload is read on the application server for each operation, with no saved upload file.
+
+## Steps on the server
 
 Run from the API folder on the server (the same image and `DATABASE_URL` as the API; `APP_ORIGIN` set). Take a verified backup before `commit` (`BACKUP-AND-RESTORE.md`).
 
