@@ -251,7 +251,7 @@ export interface MyChange {
 const CHANGE_LABEL: Record<string, string> = {
   'relative.add_father': 'أضفت أبًا', 'relative.add_mother': 'أضفت أمًّا', 'relative.add_son': 'أضفت ابنًا', 'relative.add_daughter': 'أضفت بنتًا',
   'relative.add_brother': 'أضفت أخًا', 'relative.add_sister': 'أضفت أختًا', 'relative.add_wife': 'أضفت زوجة', 'relative.add_husband': 'أضفت زوجًا',
-  'relative.add_milk_mother': 'أضفت أمًّا من الرضاع', 'relative.*': 'أضفت قريبًا', 'relative.set_mother': 'حدّدت الأم',
+  'relative.add_milk_mother': 'أضفت أمًّا من الرضاع', 'relative.link_milk_mother': 'ربطت أمًّا من الرضاع', 'relative.*': 'أضفت قريبًا', 'relative.set_mother': 'حدّدت الأم',
   'person.facts': 'عدّلت بيانات شخص', 'person.remove': 'حذفت شخصًا من الشجرة', remove_person: 'اقترحت حذف شخص',
   identity_link: 'ربطت شخصًا مكررًا بأصله', gedcom_import: 'استوردت ملف شجرة', gedcom_rollback: 'تراجعت عن استيراد',
   founding_import: 'الاستيراد التأسيسي', tree_prune: 'نظّفت شجرة مستوردة', 'profile.add_*': 'أضفت قريبًا من صفحتي', 'profile.*': 'عدّلت صفحتي',

@@ -197,7 +197,7 @@ export class TreeService {
     });
   }
 
-  async search(accountId: string, qIn: unknown): Promise<SearchHit[]> {
+  async search(accountId: string, qIn: unknown, gender?: string): Promise<SearchHit[]> {
     const { me, kin } = await this.viewer(accountId);
     const q = typeof qIn === 'string' ? qIn.slice(0, 80) : '';
     const parts = q.trim().split(/\s+(?:بن|بنت|ابن)\s+/).map(s => normalizeName(s)).filter(Boolean);
@@ -205,8 +205,9 @@ export class TreeService {
     const like = (s: string) => `${s.replace(/[\\%_]/g, c => `\\${c}`)}%`;
     const r = await this.pool.query<{ id: string }>(
       `select p.id from person p join person_name pn on pn.person_id = p.id
-        where p.component_id = (select component_id from person where id = $1) and pn.search_key like $2 limit 500`,
-      [me, like(parts[0]!)],
+        where p.component_id = (select component_id from person where id = $1) and pn.search_key like $2
+          and ($3::text is null or p.gender = $3) limit 500`,
+      [me, like(parts[0]!), gender === 'f' ? gender : null],
     );
     const father = (x: string) => kin.parents(x).find(p => kin.male(p)) ?? null;
     let ids = r.rows.map(x => x.id).filter(x => kin.has(x));
