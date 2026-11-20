@@ -13,7 +13,7 @@ const byArabicName = new Intl.Collator('ar');
 const placeKey = (s: string) => normalizeName(s.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase())
   .replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 function loadCatalog() {
-  const data = JSON.parse(gunzipSync(readFileSync(join(__dirname, '../../data/locations.json.gz'))).toString('utf8')) as Snapshot;
+  const data = JSON.parse(gunzipSync(readFileSync(join(__dirname, '../../location-catalog/locations.json.gz'))).toString('utf8')) as Snapshot;
   const countries = Object.entries(data.countries).map(([code, name]) => ({ code, name }));
   countries.sort((a, b) => Number(b.code === 'SA') - Number(a.code === 'SA') || byArabicName.compare(a.name, b.name));
   const byId = new Map<number, Row>();
