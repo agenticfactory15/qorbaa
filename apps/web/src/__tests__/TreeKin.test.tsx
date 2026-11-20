@@ -13,7 +13,7 @@ const focus = {
 };
 const g = (list: unknown[], hidden = 0) => ({ count: list.length, hidden, list });
 const kin = {
-  brothers: g([{ ...n('b1', 'بدر', 'm', 'أخوك'), half: 'لأب' }]), sisters: g([], 1),
+  brothers: g([{ ...n('b1', 'بدر', 'm', 'أخوك'), half: 'لأب' }]), sisters: g([{ ...n('sis1', 'كريمة', 'f', 'أختك', { veiled: true }), half: null }]),
   paternalUncles: g([{ ...n('u1', 'سعد', 'm', 'عمك'), half: null }]), paternalAunts: g([]),
   maternalUncles: g([{ ...n('m1', 'ناصر', 'm', 'خالك'), half: null }]), maternalAunts: g([{ ...n('m2', 'منى', 'f', 'خالتك'), half: null }]),
 };
@@ -28,7 +28,7 @@ beforeEach(() => { Object.defineProperty(window, 'innerWidth', { configurable: t
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); route.mockClear(); });
 
 describe('#83', () => {
-  it('«أقاربك»: the counts in one line first, each group opens to its names; a hidden woman is only counted', async () => {
+  it('«أقاربك»: the counts in one line first, each group opens to its names; shows a woman’s tree record under the substitute name', async () => {
     render(<Root path="/tree" search="" />);
     // D-151: «أقاربك» opens from the person's «المزيد».
     fireEvent.click(await screen.findByRole('button', { name: '⋯ المزيد' }));
@@ -36,7 +36,7 @@ describe('#83', () => {
     expect(await screen.findByText('إخوتك ١ · أخواتك ١ · أعمامك ١ · أخوالك ١ · خالاتك ١')).toBeTruthy();
     const sisters = screen.getByText(/^أخواتك/, { selector: 'summary' });
     fireEvent.click(sisters);
-    expect(screen.getByText('و١ مخفيات')).toBeTruthy();
+    expect(screen.getByRole('button', { name: /كريمة/ })).toBeTruthy();
     fireEvent.click(screen.getByText(/^إخوتك/, { selector: 'summary' }));
     expect(screen.getByText(/أخ لأب/)).toBeTruthy();
   });

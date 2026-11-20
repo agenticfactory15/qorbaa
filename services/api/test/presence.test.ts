@@ -1,8 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { resetDb, startApp, testUrl, verified, type Ctx } from './helpers';
 
-// D-101 (owner): a woman's name and place in the tree are seen by default only by her mahrams and the women of the
-// family. Demo: نورة بنت عبدالله; فهد is her brother (mahram); سلمان بن خالد بن سعد is her father's cousin's grandson.
+// D-154: the name is private while the tree record remains visible. Synthetic family: فهد is نورة’s brother.
 describe.skipIf(!testUrl)('women are seen by their mahrams and the women by default (D-101)', () => {
   const ctx = {} as Ctx;
   beforeAll(async () => { Object.assign(ctx, await startApp()); });
@@ -12,12 +11,16 @@ describe.skipIf(!testUrl)('women are seen by their mahrams and the women by defa
   const P = () => ctx.demo.persons;
   const kids = async (c: string, of: string) => (await http().get(`/api/tree/focus/${of}`).set('cookie', c)).body.children.map((k: { name: string }) => k.name);
 
-  it('her brother sees her; a man who is not her mahram finds no trace of her', async () => {
+  it('her brother sees her name and other viewers see her tree record as «كريمة»', async () => {
     const cf = await verified(ctx, 'fahd');
     const cs = await verified(ctx, 'salman', 'خالد');
     expect(await kids(cf, P().abdullah!)).toEqual(['فهد', 'نورة']);
-    expect(await kids(cs, P().abdullah!)).toEqual(['فهد']);
-    expect((await http().get(`/api/tree/focus/${P().noura}`).set('cookie', cs)).status).toBe(404);
+    expect(await kids(cs, P().abdullah!)).toEqual(['فهد', 'كريمة']);
+    const focus = await http().get(`/api/tree/focus/${P().noura}`).set('cookie', cs);
+    expect(focus.status).toBe(200);
+    expect(focus.body.person).toMatchObject({ id: P().noura, name: 'كريمة', veiled: true, gender: 'f', alive: true, family: 'الاصطناعي', nasab: [expect.objectContaining({ name: 'كريمة' }), expect.objectContaining({ name: 'عبدالله' }), expect.objectContaining({ name: 'إبراهيم' })] });
+    expect(focus.body.fatherId).toBe(P().abdullah);
+    expect(JSON.stringify(focus.body)).not.toContain('نورة');
     expect((await http().get('/api/tree/search').query({ q: 'نورة' }).set('cookie', cs)).body).toEqual([]);
     expect((await http().get('/api/tree/search').query({ q: 'نورة' }).set('cookie', cf)).body.map((h: { name: string }) => h.name)).toEqual(['نورة']);
     expect((await http().get(`/api/persons/${P().noura}/profile`).set('cookie', cs)).status).toBe(404);
@@ -27,6 +30,7 @@ describe.skipIf(!testUrl)('women are seen by their mahrams and the women by defa
     expect((await http().post(`/api/persons/${P().noura}/invite`).set('cookie', cs)).status).toBe(404);
     const branch = (await http().get(`/api/tree/branch/${P().fahd}`).set('cookie', cs)).body.nodes.map((n: { name: string }) => n.name);
     expect(branch).toContain('فهد');
+    expect(branch).toContain('كريمة');
     expect(branch).not.toContain('نورة');
   });
 
@@ -41,7 +45,23 @@ describe.skipIf(!testUrl)('women are seen by their mahrams and the women by defa
     expect(await kids(cs, P().abdullah!)).toEqual(['فهد', 'نورة']);
   });
 
-  it('D-147: every field of hers defaults to her mahrams and the women; she may show her kunya in the tree to everyone', async () => {
+  it('an explicitly close audience masks the name for distant relatives of both genders', async () => {
+    const cn = await verified(ctx, 'noura');
+    const cf = await verified(ctx, 'fahd');
+    const cs = await verified(ctx, 'salman', 'خالد');
+    const added = await http().post(`/api/persons/${P().khalid}/relatives`).set('cookie', cs).send({ relation: 'daughter', name: { given: 'أمل' }, alive: true });
+    expect(added.status).toBe(200);
+    P().distant = added.body.personId;
+    const distantWoman = await verified(ctx, 'distant', 'خالد');
+    expect(await kids(distantWoman, P().abdullah!)).toEqual(['فهد', 'نورة']);
+    expect((await http().put('/api/privacy/presence').set('cookie', cn).send({ audience: 'close' })).body.presence).toBe('close');
+    expect(await kids(cf, P().abdullah!)).toEqual(['فهد', 'نورة']);
+    expect(await kids(cs, P().abdullah!)).toEqual(['فهد', 'كريمة']);
+    expect(await kids(distantWoman, P().abdullah!)).toEqual(['فهد', 'كريمة']);
+    expect((await http().get('/api/tree/search').query({ q: 'نورة' }).set('cookie', distantWoman)).body).toEqual([]);
+  });
+
+  it('personal settings remain private and a legacy public kunya does not replace «كريمة»', async () => {
     const cn = await verified(ctx, 'noura');
     const cs = await verified(ctx, 'salman', 'خالد');
     const priv = (await http().get('/api/privacy').set('cookie', cn)).body;
@@ -51,16 +71,16 @@ describe.skipIf(!testUrl)('women are seen by their mahrams and the women by defa
     expect((await http().put('/api/privacy/kunya').set('cookie', cn).send({ public: true })).body).toEqual({ error: 'kunya_missing' });
     expect((await http().put('/api/privacy/kunya').set('cookie', cs).send({ public: true, value: 'أبو خالد' })).body).toEqual({ error: 'women_only' });
     expect((await http().put('/api/privacy/kunya').set('cookie', cn).send({ public: true, value: 'أم سعد' })).body.kunya).toEqual({ value: 'أم سعد', public: true });
-    // The man who is not her mahram sees her place by her kunya only; her name nowhere, and search does not find her.
+    // D-154 uses the same label even for an account with the previous kunya preference.
     const f = (await http().get(`/api/tree/focus/${P().abdullah}`).set('cookie', cs)).body;
-    expect(f.children.map((k: { name: string }) => k.name)).toEqual(['فهد', 'أم سعد']);
-    expect(f.children.find((k: { name: string }) => k.name === 'أم سعد').veiled).toBe(true);
-    expect(JSON.stringify(f)).not.toContain('نورة');
+    expect(f.children.map((k: { name: string }) => k.name)).toEqual(['فهد', 'كريمة']);
+    expect(f.children.find((k: { name: string }) => k.name === 'كريمة').veiled).toBe(true);
+    expect(JSON.stringify(f)).not.toMatch(/نورة|أم سعد/);
     expect((await http().get('/api/tree/search').query({ q: 'نورة' }).set('cookie', cs)).body).toEqual([]);
     expect((await http().get(`/api/persons/${P().noura}/profile`).set('cookie', cs)).status).toBe(404);
-    // Her brother still sees her name; and she can turn it off.
+    // The name audience decides whether viewers see the name or the substitute.
     expect(await kids(await verified(ctx, 'fahd'), P().abdullah!)).toEqual(['فهد', 'نورة']);
     await http().put('/api/privacy/kunya').set('cookie', cn).send({ public: false });
-    expect(await kids(cs, P().abdullah!)).toEqual(['فهد']);
+    expect(await kids(cs, P().abdullah!)).toEqual(['فهد', 'كريمة']);
   });
 });

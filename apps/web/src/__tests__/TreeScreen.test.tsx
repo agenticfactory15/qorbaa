@@ -34,14 +34,22 @@ describe('tree focus view', () => {
     expect(screen.getByRole('button', { name: 'رجوع' }).hasAttribute('disabled')).toBe(true);
   });
 
-  it('«النساء» hides women and still counts them', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockReturnValueOnce(reply(me)));
-    render(<Root path="/tree" search="" />);
-    await screen.findByRole('heading', { name: 'فهد' });
-    fireEvent.click(screen.getByRole('switch'));
-    expect(screen.queryByRole('button', { name: /^لطيفة/ })).toBeNull();
-    expect(screen.queryByRole('button', { name: /^سارة/ })).toBeNull();
-    expect(screen.getAllByText(/مخفية/).map(e => e.textContent)).toEqual(['وامرأة مخفية', 'وامرأة مخفية', 'وبنت مخفية']);
+  it('keeps a masked daughter and opens her lineage card despite the old local display preference', async () => {
+    localStorage.setItem('qurba-women', '0');
+    const daughter = { ...me.children[0]!, id: 'masked', name: 'كريمة', gender: 'f' as const, title: 'ابنة عمك', veiled: true };
+    const parent = { ...me, children: [daughter] };
+    const masked = { ...me, person: { ...me.person, ...daughter, nasab: [daughter, me.person.nasab[0]!] } };
+    try {
+      vi.stubGlobal('fetch', vi.fn().mockReturnValueOnce(reply(parent)).mockReturnValueOnce(reply(masked)));
+      render(<Root path="/tree" search="" />);
+      const row = await screen.findByRole('button', { name: /^كريمة/ });
+      await act(async () => { fireEvent.click(row); });
+      expect(await screen.findByRole('heading', { name: 'كريمة' })).toBeTruthy();
+      expect(screen.getByRole('navigation', { name: 'النسب' }).textContent).toContain('كريمة بنت فهد');
+      expect(screen.queryByRole('button', { name: '⋯ المزيد' })).toBeNull();
+    } finally {
+      localStorage.removeItem('qurba-women');
+    }
   });
 
   it('tapping a relative shows the path to him, and «رجوع» and «أنا» come back', async () => {
@@ -84,21 +92,21 @@ describe('larger screens (FR-012)', () => {
     Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1280 });
     const branch = { focus: 'fahd', me: 'fahd', top: 'ibr', collapsed: {}, nodes: [
       { ...n('ibr', 'إبراهيم', 'm', 'جدك لأبيك'), parent: null, depth: 0 }, { ...n('abd', 'عبدالله', 'm', 'أبوك'), parent: 'ibr', depth: 1 },
-      { ...n('fahd', 'فهد', 'm', 'أنت'), parent: 'abd', depth: 2 }, { ...n('noura', 'نورة', 'f', 'أختك'), parent: 'abd', depth: 2 } ] };
+      { ...n('fahd', 'فهد', 'm', 'أنت'), parent: 'abd', depth: 2 }, { ...n('noura', 'كريمة', 'f', 'أختك'), veiled: true, parent: 'abd', depth: 2 } ] };
     vi.stubGlobal('fetch', vi.fn((url: string) => url.includes('/branch/') ? reply(branch) : reply(me)));
     render(<Root path="/tree" search="" />);
     expect((await screen.findByRole('button', { name: 'رسم' })).getAttribute('aria-pressed')).toBe('true');
     expect(await screen.findByRole('button', { name: 'فهد بن عبدالله، أنت' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /^كريمة بنت عبدالله/ })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'قائمة' }));
     expect(await screen.findByRole('heading', { name: 'الجيل الثالث (٢)' })).toBeTruthy();
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: /^نورة بنت عبدالله/ })); });
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: /^كريمة بنت عبدالله/ })); });
     expect(screen.getByRole('button', { name: 'شخص واحد' }).getAttribute('aria-pressed')).toBe('true');
     // #68-9: the way back to where he was
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: '→ عُد إلى القائمة حيث كنت' })); });
     expect(screen.getByRole('button', { name: 'قائمة' }).getAttribute('aria-pressed')).toBe('true');
     expect(await screen.findByRole('heading', { name: 'الجيل الثالث (٢)' })).toBeTruthy();
-    // #68-26: the women switch says it only changes this view
-    expect(screen.getByRole('switch', { name: 'إظهار النساء' }).getAttribute('aria-describedby')).toBe('women-note');
+    expect(screen.queryByRole('switch', { name: 'إظهار النساء' })).toBeNull();
   });
 });
 

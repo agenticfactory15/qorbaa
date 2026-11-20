@@ -33,7 +33,7 @@ describe.skipIf(!testUrl)('owner’s notes: tree and relatives', () => {
     expect((await kin())!.marriages(P().fahd!).map(x => x.spouse)).not.toContain(m2.body.personId);
   });
 
-  it('22: a wife I added to a cousin is offered as his son’s mother even though D-101 hides her from me', async () => {
+  it('22: a wife I added to a cousin is offered as his son’s mother even when her tree name is masked', async () => {
     const k = await khalid();
     const w = await add(k, P().fahd!, { relation: 'wife', name: { given: 'ريم' }, alive: true });
     expect(w.body.hiddenFromYou).toBe(true); // a cousin's wife is not his mahram
@@ -46,6 +46,9 @@ describe.skipIf(!testUrl)('owner’s notes: tree and relatives', () => {
     const w2 = await add(c, P().fahd!, { relation: 'wife', name: { given: 'لمى' } });
     const son2 = (await add(c, P().fahd!, { relation: 'son', name: { given: 'سعد' } })).body.personId;
     expect((await http().get(`/api/persons/${son2}/mother-options`).set('cookie', k)).body.map((x: { personId: string }) => x.personId)).not.toContain(w2.body.personId);
+    const focus = (await http().get(`/api/tree/focus/${son}`).set('cookie', k)).body;
+    expect(focus.person.mother).toMatchObject({ id: w.body.personId, name: 'كريمة', veiled: true });
+    expect(JSON.stringify(focus)).not.toContain('"ريم"');
     const ch = await http().get(`/api/persons/${son2}/add-options`).set('cookie', k);
     expect(ch.body.hidden).toBeGreaterThan(0);
     expect(JSON.stringify(ch.body)).not.toContain('لمى');

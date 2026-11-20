@@ -109,7 +109,7 @@ export function PrintTreePage({ search }: { search: string }) {
         <label className="choice-item"><input type="checkbox" checked={women} onChange={e => setWomen(e.target.checked)} /><span>أظهر البنات</span></label>
         <label className="choice-item"><input type="checkbox" checked={qr} onChange={e => setQr(e.target.checked)} /><span>رمز QR يفتح هذا الشخص في قُربى (بعد الدخول)</span></label>
         {isArt && <label className="choice-item"><input type="checkbox" checked={verse} onChange={e => setVerse(e.target.checked)} /><span>آية التعارف في أسفل الرسمة</span></label>}
-        {d && <p className="hint">{AR(d.nodes.length)} اسمًا في {AR(d.generations)} {d.generations === 1 ? 'جيل' : 'أجيال'}.{d.cut ? ` بعض الفروع أعمق من ${AR(gens)} أجيال أو تجاوزت ${AR(d.max)} اسم، فلم تُطبع.` : ''}{d.hiddenWomen ? ' لا تظهر النساء اللواتي لسن من محارمك.' : ''}</p>}
+        {d && <p className="hint">{AR(d.nodes.length)} اسمًا في {AR(d.generations)} {d.generations === 1 ? 'جيل' : 'أجيال'}.{d.cut ? ` بعض الفروع أعمق من ${AR(gens)} أجيال أو تجاوزت ${AR(d.max)} اسم، فلم تُطبع.` : ''}</p>}
         {tooSmall && <p className="alert" role="alert">الأسماء ستكون صغيرة جدًا للقراءة على {paper} (نحو {AR(Math.round(nameMm * 10) / 10)} مم). {bigger ? `اختر ${bigger} أو أكبر، ` : ''}أو قلّل الأجيال، أو اطبع «قائمة الأجيال».</p>}
         <p className="hint">تُطبع الأسماء فقط، بحسب ما يحق لك رؤيته؛ لا أرقام ولا مدن ولا صور.</p>
         <button type="button" className="btn primary" disabled={!d} onClick={() => window.print()}>اطبع أو احفظ PDF</button>

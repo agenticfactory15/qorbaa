@@ -19,35 +19,25 @@ import { toArabicDigits as AR } from '@qurba/calendar';
 
 // Tree focus view for phones (FR-012, D-068), from the owner-approved trial (spikes/tree-render/focus): one person at a
 // time, read top to bottom like a nasab. No pan, no zoom: vertical scroll and tap. Bottom bar: رجوع · أنا · ابحث.
-// «النساء» shows or hides women for this viewer only, and hidden people are still counted.
 
 const num = (n: number) => toArabicDigits(n);
-const WOMEN_KEY = 'qurba-women';
-const readWomen = () => { try { return localStorage.getItem(WOMEN_KEY) !== '0'; } catch { return true; } };
 
 function state(p: TreeNode): [string, string] {
   if (p.alive === false) return ['dd', p.gender === 'f' ? 'متوفاة، رحمها الله' : 'متوفى، رحمه الله'];
   if (p.registered) return ['rg', p.gender === 'f' ? 'مسجّلة في قُربى' : 'مسجّل في قُربى'];
   return ['ng', p.gender === 'f' ? 'لم تنضم بعد' : 'لم ينضم بعد'];
 }
-const countWords = (n: number, [one, two, many]: [string, string, string]) => (n === 1 ? one : n === 2 ? two : `${num(n)} ${many}`);
-
-function Strip({ people, current, currentLabel, onGo, showWomen, line }: { people: TreeNode[]; current: string; currentLabel: string; onGo: (id: string) => void; showWomen: boolean; line?: Set<string> }) {
-  const shown = people.filter(p => showWomen || p.gender === 'm' || p.id === current);
-  const hidden = people.length - shown.length;
+function Strip({ people, current, currentLabel, onGo, line }: { people: TreeNode[]; current: string; currentLabel: string; onGo: (id: string) => void; line?: Set<string> }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => { ref.current?.querySelector('[aria-current]')?.scrollIntoView?.({ inline: 'center', block: 'nearest' }); }, [current]);
   return (
-    <>
-      <div className="strip" ref={ref}>
-        {shown.map(p => (
-          <button key={p.id} type="button" className={[line?.has(p.id) ? 'line' : '', `st-${state(p)[0]}`].filter(Boolean).join(' ')} aria-current={p.id === current ? 'true' : undefined} onClick={() => onGo(p.id)}>
-            <span>{p.name}</span><small>{p.id === current ? currentLabel : p.title ?? ' '}</small>
-          </button>
-        ))}
-      </div>
-      {hidden > 0 && <p className="hidden-n">و{countWords(hidden, ['امرأة مخفية', 'امرأتان مخفيتان', 'نساء مخفيات'])}</p>}
-    </>
+    <div className="strip" ref={ref}>
+      {people.map(p => (
+        <button key={p.id} type="button" className={[line?.has(p.id) ? 'line' : '', `st-${state(p)[0]}`].filter(Boolean).join(' ')} aria-current={p.id === current ? 'true' : undefined} onClick={() => onGo(p.id)}>
+          <span>{p.name}</span><small>{p.id === current ? currentLabel : p.title ?? ' '}</small>
+        </button>
+      ))}
+    </div>
   );
 }
 
@@ -56,7 +46,6 @@ export function TreeScreen({ start = 'me' }: { start?: string }) {
   const [view, setView] = useState<FocusView | null>(null);
   const [error, setError] = useState<'out' | 'offline' | 'not_found' | null>(null);
   const [back, setBack] = useState<string[]>([]);
-  const [showWomen, setShowWomen] = useState(readWomen);
   const [searching, setSearching] = useState(false);
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState(false);
@@ -77,7 +66,7 @@ export function TreeScreen({ start = 'me' }: { start?: string }) {
   // D-126: «الشجرة · الجدد · عائلتي».
   const [ttab, setTtab] = useHashTab(['tree', 'new', 'family']);
   const [recent, setRecent] = useState<Recent[] | null>(null);
-  const pidNow = view?.person.id;
+  const pidNow = view?.person.veiled ? undefined : view?.person.id;
   useEffect(() => {
     setBio(null);
     if (!pidNow || (import.meta.env.MODE === 'test' && !(globalThis as { __kinFetch?: boolean }).__kinFetch)) return;
@@ -100,7 +89,6 @@ export function TreeScreen({ start = 'me' }: { start?: string }) {
 
   const go = (id: string) => { if (view && id !== view.person.id) { setBack(b => [...b, view.person.id]); void load(id); } };
   const goBack = () => { const prev = back.at(-1); if (prev) { setBack(b => b.slice(0, -1)); void load(prev); } };
-  const toggleWomen = (v: boolean) => { setShowWomen(v); try { localStorage.setItem(WOMEN_KEY, v ? '1' : '0'); } catch { /* private mode */ } };
 
   if (error === 'out') return <main className="screen"><h1 className="title">لست داخلًا</h1><a className="btn primary" href="/sign-in">الدخول</a></main>;
   if (error === 'offline') return <main className="screen"><h1 className="title">تعذّر الاتصال</h1><p className="lead">تحقق من اتصالك بالإنترنت ثم أعد المحاولة.</p><button type="button" className="btn primary" onClick={() => void load(view?.person.id ?? start)}>أعد المحاولة</button></main>;
@@ -110,8 +98,6 @@ export function TreeScreen({ start = 'me' }: { start?: string }) {
   const his = mine ? 'ك' : p?.gender === 'f' ? 'ها' : 'ه';
   const fatherWord = mine ? 'أبوك' : p?.gender === 'f' ? 'أبوها' : 'أبوه';
   const myLine = new Set<string>(view && mine ? p!.nasab.map(n => n.id) : []);
-  const shownKids = view ? view.children.filter(k => showWomen || k.gender === 'm') : [];
-  const hiddenKids = view ? view.children.length - shownKids.length : 0;
   const [st, stLabel] = p ? state(p) : ['', ''];
   const tabs = (
     // D-126: one person, the drawing and the list are three ways to see the same tree: a small switch, not tabs.
@@ -155,10 +141,10 @@ export function TreeScreen({ start = 'me' }: { start?: string }) {
             <a className="btn primary" href={`/join?family=${encodeURIComponent(view.person.family)}${view.person.tribe ? `&tribe=${encodeURIComponent(view.person.tribe.name)}` : ''}`}>ابحث عن أبي في شجرة العائلة</a>
           </div>
         )}
-        {view && <div className="st-row"><p className="st-key" aria-hidden="true"><span><i className="rg" />مسجّل</span><span><i className="ng" />لم ينضم بعد</span><span><i className="dd" />متوفى</span></p><label className="switch" title="للعرض عندك فقط، ولا يغيّر من يرى من"><input type="checkbox" role="switch" aria-describedby="women-note" checked={showWomen} onChange={e => toggleWomen(e.target.checked)} /> إظهار النساء</label><span id="women-note" className="sr">للعرض عندك فقط: لا يغيّر من يرى من؛ الخصوصية يحددها كل شخص.</span></div>}
+        {view && <div className="st-row"><p className="st-key" aria-hidden="true"><span><i className="rg" />مسجّل</span><span><i className="ng" />لم ينضم بعد</span><span><i className="dd" />متوفى</span></p></div>}
         {view && p && mode !== 'focus' && <h1 className="sr">شجرة العائلة: فرع {p.name}</h1>}
         {view && p && mode !== 'focus' && descOf === p.id && <p className="note desc-note">ذرية {p.name}. <button type="button" className="btn quiet small" onClick={() => setDescOf(null)}>أظهر أجداده أيضًا</button></p>}
-        {view && p && mode !== 'focus' && <BranchView focusId={p.id} mode={mode} showWomen={showWomen} restore={spot} descendantsOnly={descOf === p.id} onPick={(id, at) => { setSpot(at); setDescOf(null); setMode('focus'); go(id); }} />}
+        {view && p && mode !== 'focus' && <BranchView focusId={p.id} mode={mode} restore={spot} descendantsOnly={descOf === p.id} onPick={(id, at) => { setSpot(at); setDescOf(null); setMode('focus'); go(id); }} />}
         {/* #68-9: a person opened from the drawing keeps the way back to it, at the same place and zoom. */}
         {view && p && mode === 'focus' && spot && <button type="button" className="btn quiet small back-drawn" onClick={async () => { const s2 = spot; if (s2.focus !== p.id) { setBack(x => [...x, p.id]); await load(s2.focus); } setMode(s2.mode); }}>→ عُد إلى {spot.mode === 'list' ? 'القائمة' : 'الرسم'} حيث كنت</button>}
         {view && p && mode === 'focus' && (
@@ -197,7 +183,7 @@ export function TreeScreen({ start = 'me' }: { start?: string }) {
               <>
                 <section>
                   <p className="gen-lbl">{view.fatherGeneration.length > 1 ? `${fatherWord} وأعمام${his} وعمات${his}` : fatherWord}</p>
-                  <Strip people={view.fatherGeneration} current={view.fatherId} currentLabel={fatherWord} onGo={go} showWomen={showWomen} line={myLine} />
+                  <Strip people={view.fatherGeneration} current={view.fatherId} currentLabel={fatherWord} onGo={go} line={myLine} />
                 </section>
                 <div className="stem" aria-hidden="true" />
               </>
@@ -211,7 +197,7 @@ export function TreeScreen({ start = 'me' }: { start?: string }) {
               </div>
               <p className="full">{p.nasab.slice(0, 4).map((n, i) => (i ? `${p.nasab[i - 1]!.gender === 'f' ? 'بنت' : 'بن'} ` : '') + n.name).join(' ')}{p.family ? ` · عائلة ${p.family}` : ''}</p>
               <span className="state"><i className={`mk ${st}`} aria-hidden="true" />{stLabel}</span>
-              {p.registered && !mine && <PersonDetails personId={p.id} mine={false} />}
+              {p.registered && !mine && !p.veiled && <PersonDetails personId={p.id} mine={false} />}
               <div className="stats">
                 {p.counts.sons + p.counts.daughters > 0 ? (
                   <>
@@ -220,7 +206,7 @@ export function TreeScreen({ start = 'me' }: { start?: string }) {
                     {p.gender === 'm' && <span>{num(p.counts.descendants)} من الذرية</span>}
                   </>
                 ) : <span>لا أبناء مسجّلين</span>}
-                {bio?.bio?.body && <button type="button" className="linkish" onClick={() => setSheet('bio')}>سيرت{his}</button>}
+                {!p.veiled && bio?.bio?.body && <button type="button" className="linkish" onClick={() => setSheet('bio')}>سيرت{his}</button>}
               </div>
               {(p.mother || p.spouses.length > 0) && (
                 <div className="links">
@@ -247,7 +233,7 @@ export function TreeScreen({ start = 'me' }: { start?: string }) {
                     s ? <span key={s.id}> ← {s.title} {s.name}</span> : <span key={`gap${i}`}> ← …</span>)}</small>}
                 </p>
               )}
-              {p.veiled ? <p className="hint">تظهر بكنيتها فقط باختيارها.</p> : <div className="actions card-actions">
+              {p.veiled ? <p className="hint">يظهر الاسم حسب إعداد الخصوصية.</p> : <div className="actions card-actions">
                 <button type="button" className="btn primary small" onClick={() => setAdding(true)}>أضف قريبًا</button>
                 {/* D-092: someone who joined but never saved his sign-in can be invited again */}
                 {!mine && (!p.registered || !p.saved) && p.alive !== false && <InviteButton key={p.id} personId={p.id} label={p.gender === 'f' ? 'ادعُها' : 'ادعُه'} />}
@@ -260,15 +246,15 @@ export function TreeScreen({ start = 'me' }: { start?: string }) {
             {view.siblings.length > 1 && (
               <section>
                 <p className="gen-lbl">إخوت{his} وأخوات{his}</p>
-                <Strip people={view.siblings} current={p.id} currentLabel="هنا الآن" onGo={go} showWomen={showWomen} />
+                <Strip people={view.siblings} current={p.id} currentLabel="هنا الآن" onGo={go} />
               </section>
             )}
 
             <section>
               <p className="gen-lbl">أبناؤ{his} وبنات{his}{view.children.length ? ` (${num(view.children.length)})` : ''}</p>
-              {shownKids.length > 0 ? (
+              {view.children.length > 0 ? (
                 <ul className="kids">
-                  {shownKids.map(k => (
+                  {view.children.map(k => (
                     <li key={k.id}>
                       <button type="button" className={`st-${state(k)[0]}`} onClick={() => go(k.id)}>
                         <i className={`mk ${state(k)[0]}`} aria-hidden="true" />
@@ -278,8 +264,7 @@ export function TreeScreen({ start = 'me' }: { start?: string }) {
                     </li>
                   ))}
                 </ul>
-              ) : view.children.length === 0 ? <p className="empty">{p.gender === 'f' ? 'لم يُضَف لها أبناء بعد.' : 'لم يُضَف له أبناء بعد.'}</p> : null}
-              {hiddenKids > 0 && <p className="hidden-n">و{countWords(hiddenKids, ['بنت مخفية', 'بنتان مخفيتان', 'بنات مخفيات'])}</p>}
+              ) : <p className="empty">{p.gender === 'f' ? 'لم يُضَف لها أبناء بعد.' : 'لم يُضَف له أبناء بعد.'}</p>}
             </section>
           </>
         )}
@@ -312,7 +297,7 @@ export function TreeScreen({ start = 'me' }: { start?: string }) {
           </div>
         </div>
       )}
-      {personMenu && p && (
+      {personMenu && p && !p.veiled && (
         <div className="sheet" role="dialog" aria-modal="true" aria-label={`المزيد عن ${p.name}`} onKeyDown={e => e.key === 'Escape' && setPersonMenu(false)}>
           <div className="sheet-head"><h2 className="subtitle sheet-title">{p.name}</h2><button type="button" className="icon-btn sheet-close" aria-label="إغلاق" onClick={() => setPersonMenu(false)}><Icon name="close" /></button></div>
           <div className="res flow">
@@ -339,7 +324,7 @@ export function TreeScreen({ start = 'me' }: { start?: string }) {
           </div>
         </div>
       )}
-      {(sheet === 'bio' || sheet === 'bio-edit') && p && (
+      {(sheet === 'bio' || sheet === 'bio-edit') && p && !p.veiled && (
         <div className="sheet" role="dialog" aria-modal="true" aria-label={`سيرة ${p.name}`} onKeyDown={e => e.key === 'Escape' && setSheet(null)}>
           <div className="sheet-head"><h2 className="subtitle sheet-title">سيرة {p.name}</h2><button type="button" className="icon-btn sheet-close" aria-label="إغلاق" onClick={() => setSheet(null)}><Icon name="close" /></button></div>
           <div className="res flow"><BioCard personId={p.id} name={p.name} his={his} full startEdit={sheet === 'bio-edit'} onChanged={setBio} /></div>
@@ -348,7 +333,7 @@ export function TreeScreen({ start = 'me' }: { start?: string }) {
       {sheet === 'kin' && p && (
         <div className="sheet" role="dialog" aria-modal="true" aria-label={`أقارب ${p.name}`} onKeyDown={e => e.key === 'Escape' && setSheet(null)}>
           <div className="sheet-head"><h2 className="subtitle sheet-title">أقارب {p.name}</h2><button type="button" className="icon-btn sheet-close" aria-label="إغلاق" onClick={() => setSheet(null)}><Icon name="close" /></button></div>
-          <div className="res flow"><KinSection personId={p.id} his={his} showWomen={showWomen} onGo={id => { setSheet(null); go(id); }} empty /></div>
+          <div className="res flow"><KinSection personId={p.id} his={his} onGo={id => { setSheet(null); go(id); }} empty /></div>
         </div>
       )}
       {pick === 'mother' && p && <MotherSheet node={{ id: p.id, name: p.name }} onClose={() => setPick(null)} onSaved={() => void load(p.id)} />}
@@ -356,12 +341,12 @@ export function TreeScreen({ start = 'me' }: { start?: string }) {
       {pick === 'dup' && p && <DuplicateSheet node={{ id: p.id, name: p.name }} onClose={() => setPick(null)} onDone={st => { setPick(null); setNotice(st === 'applied' ? 'دُمج المكرر في الشخص الحقيقي.' : 'أُرسل للتأكيد. يُدمج بعد تأكيد صاحب الشأن أو قريبين منه.'); void load(view?.me ?? p.id); }} />}
       {editing && p && <FactsSheet node={{ id: p.id, name: p.name, gender: p.gender }} onClose={() => setEditing(false)} onSaved={() => void load(p.id)} />}
       {adding && p && <AddRelativeSheet node={{ id: p.id, name: p.name, gender: p.gender, hasFather: !!view?.fatherId, hasMother: !!p.mother, spouses: p.spouses.map(x => ({ id: x.id, name: x.name })) }} onClose={() => setAdding(false)} onAdded={() => void load(p.id)} />}
-      {searching && <SearchSheet showWomen={showWomen} onClose={() => setSearching(false)} onPick={id => { setSearching(false); go(id); }} />}
+      {searching && <SearchSheet onClose={() => setSearching(false)} onPick={id => { setSearching(false); go(id); }} />}
     </div>
   );
 }
 
-function SearchSheet({ onClose, onPick, showWomen }: { onClose: () => void; onPick: (id: string) => void; showWomen: boolean }) {
+function SearchSheet({ onClose, onPick }: { onClose: () => void; onPick: (id: string) => void }) {
   const [q, setQ] = useState('');
   const [hits, setHits] = useState<SearchHit[] | null>(null);
   const [failed, setFailed] = useState(false);
@@ -373,7 +358,7 @@ function SearchSheet({ onClose, onPick, showWomen }: { onClose: () => void; onPi
     const t = setTimeout(() => { searchTree(q).then(h => { if (live) { setHits(h); setFailed(false); } }, () => live && setFailed(true)); }, 200);
     return () => { live = false; clearTimeout(t); };
   }, [q]);
-  const shown = hits?.filter(h => showWomen || h.gender === 'm') ?? [];
+  const shown = hits ?? [];
   return (
     <div className="sheet" role="dialog" aria-modal="true" aria-label="البحث عن قريب" onKeyDown={e => e.key === 'Escape' && onClose()}>
       <div className="sheet-head">
@@ -458,9 +443,9 @@ function FamilyPanel({ person, onShare }: { person: { id: string; family: string
 
 /**
  * #83 «أقاربه»: on a phone the counts come first (one line); each group opens to its names, which open the person.
- * From Qorbaa's own links; women the viewer may not see (D-101) are only counted, as in the rest of the tree.
+ * The server supplies the name or «كريمة» according to the person’s privacy setting.
  */
-function KinSection({ personId, his, showWomen, onGo, empty = false }: { personId: string; his: string; showWomen: boolean; onGo: (id: string) => void; empty?: boolean }) {
+function KinSection({ personId, his, onGo, empty = false }: { personId: string; his: string; onGo: (id: string) => void; empty?: boolean }) {
   const [k, setK] = useState<KinOf | null>(null);
   useEffect(() => {
     setK(null);
@@ -469,10 +454,10 @@ function KinSection({ personId, his, showWomen, onGo, empty = false }: { personI
     getKin(personId).then(setK, () => setK(null));
   }, [personId]);
   if (!k) return empty ? <p className="hint" aria-busy="true">لحظة…</p> : null;
-  const groups: [keyof KinOf, string, boolean][] = [
-    ['brothers', `إخوت${his}`, false], ['sisters', `أخوات${his}`, true],
-    ['paternalUncles', `أعمام${his}`, false], ['paternalAunts', `عمات${his}`, true],
-    ['maternalUncles', `أخوال${his}`, false], ['maternalAunts', `خالات${his}`, true],
+  const groups: [keyof KinOf, string][] = [
+    ['brothers', `إخوت${his}`], ['sisters', `أخوات${his}`],
+    ['paternalUncles', `أعمام${his}`], ['paternalAunts', `عمات${his}`],
+    ['maternalUncles', `أخوال${his}`], ['maternalAunts', `خالات${his}`],
   ];
   const shown = groups.filter(([key]) => k[key].count + k[key].hidden > 0);
   if (!shown.length) return empty ? <p className="hint">لا إخوة ولا أعمام ولا أخوال مسجّلون له بعد.</p> : null;
@@ -480,9 +465,9 @@ function KinSection({ personId, his, showWomen, onGo, empty = false }: { personI
     <section className="kin" aria-labelledby={`kin-${personId}`}>
       <p className="gen-lbl" id={`kin-${personId}`}>أقارب{his}</p>
       <p className="kin-sum">{shown.map(([key, label]) => `${label} ${toArabicDigits(k[key].count + k[key].hidden)}`).join(' · ')}</p>
-      {shown.map(([key, label, women]) => {
+      {shown.map(([key, label]) => {
         const g = k[key];
-        const list = g.list.filter(x => showWomen || !women);
+        const list = g.list;
         return (
           <details key={key} className="kin-g">
             <summary>{label} <small>({toArabicDigits(g.count + g.hidden)})</small></summary>
@@ -493,7 +478,6 @@ function KinSection({ personId, his, showWomen, onGo, empty = false }: { personI
                 <span className="go" aria-hidden="true">←</span>
               </button></li>
             ))}</ul>}
-            {women && !showWomen && g.count > 0 && <p className="hint">النساء مخفيات في العرض. شغّل «إظهار النساء» لترى أسماءهن.</p>}
             {g.hidden > 0 && <p className="hidden-n">و{toArabicDigits(g.hidden)} مخفيات</p>}
           </details>
         );

@@ -42,9 +42,9 @@ export class PrivacyController {
       options: AUDIENCES.filter(a => a !== 'mahrams_women' || me.gender === 'f'),
       reach: await this.policy.reach(me.personId),
       blocked: blocked.rows.map(b => ({ personId: b.person_id, name: b.given })),
-      // D-101: a woman chooses who sees her name and place in the tree (default: her mahrams and the women).
+      // D-154: a woman chooses who sees her name in the tree.
       presence: me.gender === 'f' ? ((await this.pool.query<{ a: string | null }>('select presence_audience as a from privacy_setting where person_id = $1', [me.personId])).rows[0]?.a ?? PRESENCE_DEFAULT_WOMEN) : null,
-      // D-147: may those who do not see her name see her kunya in the tree instead (and what it is)?
+      // Legacy preference retained for existing clients and stored data.
       kunya: me.gender === 'f' ? (await this.pool.query<{ kunya: string | null; on: boolean | null }>(
         'select pn.kunya, s.kunya_public as on from person_name pn left join privacy_setting s on s.person_id = pn.person_id where pn.person_id = $1', [me.personId])).rows.map(r => ({ value: r.kunya, public: !!r.on }))[0] ?? null : null,
     };
@@ -63,7 +63,7 @@ export class PrivacyController {
     return this.get(req);
   }
 
-  /** D-147: a woman shows her kunya in the tree to those who do not see her name; her name stays hidden from them. */
+  /** Legacy D-147 setting. Tree labels follow D-154. */
   @Put('privacy/kunya')
   async kunya(@Req() req: Request, @Body() b: { public?: unknown; value?: unknown }) {
     const me = await this.me(req);

@@ -27,7 +27,7 @@ const CLOSED_KEY = 'qurba.tree.closed';
 function readClosed(): Set<string> { try { return new Set(JSON.parse(sessionStorage.getItem(CLOSED_KEY) ?? '[]') as string[]); } catch { return new Set(); } }
 function saveClosed(s: Set<string>) { try { sessionStorage.setItem(CLOSED_KEY, JSON.stringify([...s].slice(-2000))); } catch { /* private mode: this page only */ } }
 
-export function BranchView({ focusId, mode, showWomen, onPick, restore, descendantsOnly = false }: { focusId: string; mode: 'drawn' | 'list'; showWomen: boolean; onPick: (id: string, spot: DrawnSpot) => void; restore?: DrawnSpot | null; descendantsOnly?: boolean }) {
+export function BranchView({ focusId, mode, onPick, restore, descendantsOnly = false }: { focusId: string; mode: 'drawn' | 'list'; onPick: (id: string, spot: DrawnSpot) => void; restore?: DrawnSpot | null; descendantsOnly?: boolean }) {
   const [b, setB] = useState<Branch | null | 'x'>(null);
   const box = useRef<HTMLDivElement>(null);
   // Owner's note 6: zoom the drawing, and climb to older grandfathers.
@@ -72,8 +72,8 @@ export function BranchView({ focusId, mode, showWomen, onPick, restore, descenda
     if (!b || b === 'x') return [];
     const byId = new Map(b.nodes.map(n => [n.id, n]));
     const under = (n: BNode) => { for (let p = n.parent; p; p = byId.get(p)?.parent ?? null) if (closed.has(p)) return true; return false; };
-    return b.nodes.filter(n => (showWomen || n.gender === 'm' || n.id === b.focus) && !under(n));
-  }, [b, showWomen, closed]);
+    return b.nodes.filter(n => !under(n));
+  }, [b, closed]);
   const openAll = () => { const n = new Set(closed); for (const id of kidsOf.keys()) n.delete(id); saveClosed(n); setClosed(n); };
   const closeAll = () => { if (!b || b === 'x') return; const n = new Set(closed); for (const id of kidsOf.keys()) if (id !== b.top) n.add(id); saveClosed(n); setClosed(n); };
   const lay = useMemo(() => layout(nodes), [nodes]);
@@ -87,7 +87,6 @@ export function BranchView({ focusId, mode, showWomen, onPick, restore, descenda
   }, [lay, mode, b]);
   if (b === 'x') return <p className="alert" role="alert">تعذّر تحميل الفرع.</p>;
   if (!b) return <p className="muted" role="status">لحظة…</p>;
-  const hidden = b.nodes.filter(n => !(showWomen || n.gender === 'm' || n.id === b.focus)).length;
   const byId = new Map(b.nodes.map(n => [n.id, n]));
   if (mode === 'list') {
     const gens = new Map<number, BNode[]>();
@@ -110,7 +109,6 @@ export function BranchView({ focusId, mode, showWomen, onPick, restore, descenda
             </ul>
           </section>
         ))}
-        {hidden > 0 && <p className="hidden-n">و{toArabicDigits(hidden)} من النساء مخفيات</p>}
       </div>
     );
   }
@@ -158,7 +156,6 @@ export function BranchView({ focusId, mode, showWomen, onPick, restore, descenda
           })}
         </svg>
       </div>
-      {hidden > 0 && <p className="hidden-n">و{toArabicDigits(hidden)} من النساء مخفيات</p>}
       <p className="hint">من {byId.get(b.top)?.name} إلى أحفاده. اضغط أي اسم لتفتح صفحته، والزر تحته ليطوي فرعه أو يفتحه.</p>
     </div>
   );
