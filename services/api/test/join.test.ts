@@ -1,5 +1,8 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import request from 'supertest';
+import { tx } from '../src/db/db';
+import { refreshAll } from '../src/kinship/graph';
+import { addRelation, changeSet, createPerson } from '../src/persons/persons';
 import { resetDb, startApp, testUrl, verified, type Ctx } from './helpers';
 
 // Public invitation and «هذا أنا» (FR-006, FR-008, UX-SPEC §8.2). Demo: سلمان بن خالد بن سعد is in the tree, unregistered;
@@ -12,12 +15,25 @@ describe.skipIf(!testUrl)('public invitation and «هذا أنا»', () => {
   const http = () => ctx.http();
   const P = () => ctx.demo.persons;
   const salman = { given: 'سلمان', father: 'خالد', grandfather: 'سعد' };
-  const khalidCookie = async () => {
-    // the seeded inviter خالد gets a session for the test
-    const { SessionsService } = await import('../src/identity/sessions.service');
-    const t = await ctx.app.get(SessionsService).create(ctx.demo.inviterAccountId, 'test');
-    return `qurba_session=${t}`;
-  };
+  const openClaim = () => http().post('/api/join/claim').send({ family: 'الاصطناعي', name: salman });
+  const answer = (q: { token: string; attempt: number }, given: string) =>
+    http().post('/api/join/answer').send({ token: q.token, attempt: q.attempt, answer: given });
+
+  async function addSalmanRelatives() {
+    await tx(ctx.pool, async c => {
+      const rec = async (id: string) => (await c.query<{ id: string }>('select id from person_record where person_id = $1', [id])).rows[0]!.id;
+      const father = await rec(P().khalid!);
+      const salmanPerson = await rec(P().salman!);
+      const cs = await changeSet(c, null, 'test.relatives', {});
+      const mother = await createPerson(c, { name: { given: 'هدى' }, gender: 'f', life: 'alive', createdBy: null });
+      const brother = await createPerson(c, { name: { given: 'مروان' }, gender: 'm', life: 'alive', createdBy: null });
+      const sister = await createPerson(c, { name: { given: 'أمل' }, gender: 'f', life: 'alive', createdBy: null });
+      await addRelation(c, 'PARENT_OF', mother.recordId, salmanPerson, 'confirmed', null, cs);
+      await addRelation(c, 'PARENT_OF', father, brother.recordId, 'confirmed', null, cs);
+      await addRelation(c, 'PARENT_OF', father, sister.recordId, 'confirmed', null, cs);
+      await refreshAll(c);
+    });
+  }
 
   it('share: a family link and a text with the family name and count, no personal data', async () => {
     const c = await verified(ctx, 'fahd');
@@ -50,49 +66,52 @@ describe.skipIf(!testUrl)('public invitation and «هذا أنا»', () => {
     expect((await http().post('/api/join/match').send({ ...fam, name: { given: 'سلمان' } })).body).toEqual({ error: 'name_invalid' });
   });
 
-  it('claim → relatives asked (closest first, never shown to him) → two «نعم» attach his account to that record only', async () => {
-    const cf = await verified(ctx, 'fahd');
-    const ck = await khalidCookie();
-    const r = await http().post('/api/join/claim').send({ family: 'الاصطناعي', name: salman });
-    expect(r.status).toBe(200);
-    const visitor = String(r.headers['set-cookie']).match(/qurba_session=[^;]+/)![0];
-    expect(r.body).toEqual({ state: 'open', name: 'سلمان بن خالد بن سعد', yes: 0, required: 2, asked: true, canRetry: false, hasPerson: false });
-    expect(JSON.stringify(r.body)).not.toMatch(/فهد|account/);
-    // nothing private before verification
-    expect((await http().get('/api/tree/focus/me').set('cookie', visitor)).status).toBe(404);
-    expect((await http().get('/api/claims/pending').set('cookie', ck)).body).toEqual([expect.objectContaining({ nasab: 'سلمان بن خالد بن سعد', targetId: ctx.demo.persons.salman })]);
-    const id = (await http().get('/api/claims/pending').set('cookie', cf)).body[0].id;
-    expect((await http().post(`/api/claims/${id}/vote`).set('cookie', ck).send({ answer: 'yes' })).body).toEqual({ state: 'open' });
-    expect((await http().get('/api/join/status').set('cookie', visitor)).body.yes).toBe(1);
-    expect((await http().post(`/api/claims/${id}/vote`).set('cookie', cf).send({ answer: 'yes' })).body).toEqual({ state: 'verified' });
-    const st = (await http().get('/api/join/status').set('cookie', visitor)).body;
-    expect(st).toMatchObject({ state: 'verified', hasPerson: true });
-    const tree = (await http().get('/api/tree/focus/me').set('cookie', visitor)).body;
-    expect(tree.person).toMatchObject({ id: P().salman, name: 'سلمان', registered: true });
-    expect((await ctx.pool.query('select count(*)::int as n from person')).rows[0].n).toBe(7); // no new person: the record was claimed
+  it('verifies against a person in the tree without a Qurba account and attaches only the matched record', async () => {
+    await addSalmanRelatives();
+    const claim = await openClaim();
+    expect(claim.status).toBe(200);
+    expect(claim.headers['set-cookie']).toBeUndefined();
+    expect(claim.body).toEqual({ state: 'question', token: expect.any(String), attempt: 0, question: 1, total: 3, prompt: 'ما الاسم الأول لوالدتك؟' });
+    expect(JSON.stringify(claim.body)).not.toMatch(/هدى|مروان|أمل/);
+    const wrong = await answer(claim.body, 'خالد');
+    expect(wrong.body).toMatchObject({ state: 'question', attempt: 1, question: 1 });
+    expect(wrong.headers['set-cookie']).toBeUndefined();
+    const correct = await answer(wrong.body, 'هُدى');
+    expect(correct.body).toEqual({ state: 'verified' });
+    const visitor = String(correct.headers['set-cookie']).match(/qurba_session=[^;]+/)![0];
+    expect((await http().get('/api/join/status').set('cookie', visitor)).body).toMatchObject({ state: 'verified', required: 0, asked: false, hasPerson: true });
+    expect((await http().get('/api/tree/focus/me').set('cookie', visitor)).body.person)
+      .toMatchObject({ id: P().salman, name: 'سلمان', registered: true });
+    expect((await answer(wrong.body, 'هدى')).body).toEqual({ error: 'question_expired' });
   });
 
-  it('one «ليس هو» pauses the claim; a stranger who was not asked cannot vote', async () => {
-    const ck = await khalidCookie();
-    const cn = await verified(ctx, 'noura');
-    await http().post('/api/join/claim').send({ family: 'الاصطناعي', name: salman });
-    const id = (await http().get('/api/claims/pending').set('cookie', ck)).body[0].id;
-    const visitor2 = String((await http().post('/api/join/start').send({ family: 'أخرى', noTribe: true, gender: 'm', name: { given: 'زيد', father: 'عمرو' } })).headers['set-cookie']).split(';')[0]!;
-    expect((await http().post(`/api/claims/${id}/vote`).set('cookie', visitor2).send({ answer: 'yes' })).status).toBe(403);
-    expect((await http().post(`/api/claims/${id}/vote`).set('cookie', ck).send({ answer: 'not_him' })).body).toEqual({ state: 'paused' });
-    expect((await http().post(`/api/claims/${id}/vote`).set('cookie', cn).send({ answer: 'yes' })).body).toEqual({ state: 'paused' });
+  it('offers two attempts per question and shows only the name and relation of a registered inviter after three', async () => {
+    await addSalmanRelatives();
+    let q = (await openClaim()).body;
+    for (let i = 0; i < 6; i++) {
+      expect(q).toMatchObject({ state: 'question', attempt: i, question: Math.floor(i / 2) + 1, total: 3 });
+      const r = await answer(q, 'اسم مختلف');
+      expect(r.headers['set-cookie']).toBeUndefined();
+      q = r.body;
+    }
+    expect(q).toEqual({ state: 'invite', guide: { name: 'خالد', relation: 'أبوك' } });
+    expect((await openClaim()).body).toEqual(q);
+    expect((await ctx.pool.query('select account_id from person where id = $1', [P().salman])).rows[0].account_id).toBeNull();
   });
 
-  it('a second claim on the same record waits; an expired claim can be retried once', async () => {
-    const a = await http().post('/api/join/claim').send({ family: 'الاصطناعي', name: salman });
-    const visitor = String(a.headers['set-cookie']).match(/qurba_session=[^;]+/)![0];
-    expect((await http().post('/api/join/claim').send({ family: 'الاصطناعي', name: salman })).body).toEqual({ error: 'claim_pending_by_other' });
-    await ctx.pool.query(`update verification_case set expires_at = now() - interval '1 minute'`);
-    expect((await http().get('/api/join/status').set('cookie', visitor)).body).toMatchObject({ state: 'expired', canRetry: true });
-    expect((await http().post('/api/join/claim').set('cookie', visitor).send({ family: 'الاصطناعي', name: salman })).body).toMatchObject({ state: 'open' });
-    await ctx.pool.query(`update verification_case set expires_at = now() - interval '1 minute'`);
-    expect((await http().get('/api/join/status').set('cookie', visitor)).body).toMatchObject({ state: 'expired', canRetry: false });
-    expect((await http().post('/api/join/claim').set('cookie', visitor).send({ family: 'الاصطناعي', name: salman })).body).toEqual({ error: 'no_more_retries' });
+  it('offers the invitation immediately if father and grandfather are the only usable recorded names', async () => {
+    expect((await openClaim()).body).toEqual({ state: 'invite', guide: { name: 'خالد', relation: 'أبوك' } });
+    await ctx.pool.query('update person set account_id = null where id = $1', [P().khalid]);
+    expect((await openClaim()).body).toEqual({ state: 'invite', guide: null });
+  });
+
+  it('does not spend a second attempt when the first request is delivered twice, and expires old questions', async () => {
+    await addSalmanRelatives();
+    const q = (await openClaim()).body;
+    const results = await Promise.all([answer(q, 'خطأ'), answer(q, 'خطأ')]);
+    for (const r of results) expect(r.body).toMatchObject({ state: 'question', attempt: 1, question: 1 });
+    await ctx.pool.query(`update join_challenge set expires_at = now() - interval '1 second'`);
+    expect((await answer(results[0]!.body, 'هدى')).body).toEqual({ error: 'question_expired' });
   });
 
   it('no match: he starts his own tree with his father and grandfather; it never joins another family on its own', async () => {
@@ -138,12 +157,10 @@ describe.skipIf(!testUrl)('«هذا أنا» asks for one more name until one pe
     expect(await m({ ...three, ancestors: ['سعد', 'خالد'] })).toEqual({ match: 'one' });
     expect(await m({ ...three, ancestors: ['سعد', 'سلمان'] })).toEqual({ match: 'none' });
     expect(await m({ given: 'بدر', father: 'محمد', ancestors: ['سعد'] })).toEqual({ error: 'name_invalid' }); // in order only
-    // The claim takes the same names and lands on that one person.
+    // A valid match with no eligible relative offers a personal invitation.
     const r = await ctx.http().post('/api/join/claim').send({ family: 'التجربة', name: { ...three, ancestors: ['سعد', 'خالد'] } });
     expect(r.status).toBe(200);
-    expect(r.body.name).toBe('بدر بن محمد بن عبدالله بن سعد بن خالد');
-    const target = (await ctx.pool.query(`select pr.legacy_id from verification_case v join person_record pr on pr.person_id = v.target_person_id order by v.opened_at desc limit 1`)).rows[0].legacy_id;
-    expect(target).toBe('@C0@');
+    expect(r.body).toEqual({ state: 'invite', guide: null });
   });
 
   it('two people whose recorded lineage ends at the same names cannot be told apart: no further name is asked', async () => {

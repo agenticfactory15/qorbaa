@@ -267,10 +267,11 @@ The inviter picks a person in the tree (or adds one) and taps «ادعُه». Wh
 |---|---|
 | 1 | «أنشئ عائلتك»: he types the family and the tribe (optional fakhdh). |
 | 2 | If a matching family exists: «قد تكون عائلة **{العائلة}** موجودة في قُربى. اكتب اسمك لنبحث عن مكانك.» **Separate fields** (D-061): الاسم الأول · اسم الأب · اسم الجد · «أضف جدّاً أعلى» · العائلة (prefilled). |
-| 3 | **Match found:** «وجدنا مكانًا محتملًا لك. سنسأل بعض أقاربك إن كانوا يعرفونك.» Qurba sends up to **ten** verified relatives closest to that position an inbox request: «هل تعرف **محمد بن عبدالله بن سعد**؟ يقول إنه ابن عبدالله.» with «نعم، أعرفه» · «لا أعرفه» · «ليس هو». **Two "نعم" verify him.** One «ليس هو» pauses the claim for the super admin. He sees only progress («أكّد ١ من ٢»), never who was asked. |
-| 4 | **No match, or not yet verified:** «ابدأ شجرتك الآن.» He builds his own tree, and can import a GEDCOM file into it (§8.4). Linking it to another family's tree later is **deferred** (FR-015, D-071); a claim on an existing record is «هذا أنا» (FR-008). |
+| 3 | **A match or the applicant’s father is found.** Ask for a first name, e.g. «ما الاسم الأول لإحدى أخواتك؟». Names come from confirmed relations in the tree and may belong to people without a Qurba account. Give two attempts, then change the relation, up to three questions total. A correct answer opens the tree and the sign-in setup. |
+| 4 | **Questions exhausted or unavailable.** «اطلب دعوة شخصية». Include the first name and relationship of an eligible active member when available, e.g. «تواصل مع ابن عمك محمد واطلب منه إرسال دعوة شخصية لك على قُربى». |
+| 5 | **No match.** Let the applicant correct the search, request a personal invitation, or start a separate tree. |
 
-Built at `/join` (gap: while waiting he has no tree of his own yet; he sees the status and saves his sign-in). While waiting, he can already use his own tree and invite his own relatives. Nothing from the matched family's private data is shown until he is verified.
+The prompts and validation reuse the existing form and RTL feedback components. The correct names stay on the server. The reference prototype predates D-153 and still demonstrates the former inbox-confirmation flow.
 
 ### 8.3 Growing the tree: guidance (FR-009)
 

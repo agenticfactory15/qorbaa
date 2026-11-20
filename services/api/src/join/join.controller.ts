@@ -17,19 +17,23 @@ export class JoinController {
   @Post('join/match') @HttpCode(200) async match(@Req() req: Request, @Body() b: Record<string, unknown>) { return this.join.match(ip(req), b ?? {}); }
 
   @Post('join/claim') @HttpCode(200)
-  async claim(@Req() req: Request, @Body() b: Record<string, unknown>, @Res({ passthrough: true }) res: Response) {
+  async claim(@Req() req: Request, @Body() b: Record<string, unknown>) {
     const s = await this.sessions.current(req);
-    const r = await this.join.claim(s?.accountId ?? null, ip(req), deviceLabel(req), b ?? {});
-    if (r.sessionToken) setSessionCookie(res, r.sessionToken);
-    return r.status;
+    return this.join.beginClaim(s?.accountId ?? null, ip(req), b ?? {}, false);
   }
 
   @Post('join/claim-child') @HttpCode(200)
-  async claimChild(@Req() req: Request, @Body() b: Record<string, unknown>, @Res({ passthrough: true }) res: Response) {
+  async claimChild(@Req() req: Request, @Body() b: Record<string, unknown>) {
     const s = await this.sessions.current(req);
-    const r = await this.join.claimChild(s?.accountId ?? null, ip(req), deviceLabel(req), b ?? {});
+    return this.join.beginClaim(s?.accountId ?? null, ip(req), b ?? {}, true);
+  }
+
+  @Post('join/answer') @HttpCode(200)
+  async answer(@Req() req: Request, @Body() b: Record<string, unknown>, @Res({ passthrough: true }) res: Response) {
+    const s = await this.sessions.current(req);
+    const r = await this.join.answerClaim(s?.accountId ?? null, ip(req), deviceLabel(req), b ?? {});
     if (r.sessionToken) setSessionCookie(res, r.sessionToken);
-    return r.status;
+    return r.result;
   }
 
   @Post('join/start') @HttpCode(200)

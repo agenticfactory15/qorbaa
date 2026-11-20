@@ -2,16 +2,16 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'rea
 import { toArabicDigits } from '@qurba/calendar';
 import { ChooseSignIn, Shell } from '../auth/AuthScreens';
 import { ApiError } from '../auth/api';
-import { claim, claimChild, getFamilies, getTribes, joinErrorText, joinStatus, linkInfo, match, startTree, type ClaimName, type JoinStatus } from './api';
+import { answerClaim, claim, claimChild, getFamilies, getTribes, joinErrorText, joinStatus, linkInfo, match, startTree, type ClaimName, type JoinChallenge, type JoinStatus } from './api';
 
 // Public journey (UX-SPEC §8.2, FR-006, FR-008): a friend or visitor without a personal link. Names in separate fields
-// (D-061). A possible place → his relatives are asked; he sees only «أكّد ١ من ٢», never who. No place → his own tree.
+// (D-061). A possible place leads to family questions. No place leads to starting a tree.
 
 /** «الاسم الرابع (والد جدك)», «الاسم الخامس (جد جدك)», «الاسم السادس»… for the names above the grandfather. */
 const ORD = ['الرابع', 'الخامس', 'السادس', 'السابع', 'الثامن', 'التاسع', 'العاشر', 'الحادي عشر'];
 const partLabel = (i: number) => `الاسم ${ORD[i] ?? toArabicDigits(i + 4)}${i === 0 ? ' (والد جدك)' : i === 1 ? ' (جد جدك)' : ''}`;
 
-type Step = 'family' | 'families' | 'tribe' | 'name' | 'found' | 'child' | 'many' | 'none' | 'status' | 'started';
+type Step = 'family' | 'families' | 'tribe' | 'name' | 'found' | 'child' | 'many' | 'none' | 'status' | 'challenge' | 'started';
 const codeOf = (e: unknown) => (e instanceof ApiError ? e.code : 'unknown');
 
 function Title({ children }: { children: ReactNode }) {
@@ -32,7 +32,7 @@ export function JoinStatusView({ s }: { s: JoinStatus }) {
       </>}
       {s.state === 'verified' && <>
         <Title>تم التحقق</Title>
-        <p className="lead">أكّد أقاربك أنك <b>{s.name}</b>. مرحبًا بك في شجرتك.</p>
+        <p className="lead">مرحبًا بك في شجرتك، <b>{s.name}</b>.</p>
         <a className="btn primary" href="/tree">شجرتي</a>
       </>}
       {s.state === 'paused' && <>
@@ -72,6 +72,9 @@ export function JoinFlow({ token, preset }: { token?: string; preset?: { family?
   const [more, setMore] = useState<string[]>([]);
   const [gender, setGender] = useState<'m' | 'f' | null>(null);
   const [status, setStatus] = useState<JoinStatus | null>(null);
+  const [challenge, setChallenge] = useState<JoinChallenge | null>(null);
+  const [answer, setAnswer] = useState('');
+  const [feedback, setFeedback] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
@@ -98,6 +101,23 @@ export function JoinFlow({ token, preset }: { token?: string; preset?: { family?
     setBusy(true); setError(null);
     try { then(await fn()); } catch (e) { setError(joinErrorText(codeOf(e))); } finally { setBusy(false); }
   }
+  const beginChallenge = (result: JoinChallenge) => {
+    setChallenge(result);
+    setAnswer('');
+    setFeedback('');
+    setStep('challenge');
+  };
+  const submitAnswer = (e: FormEvent) => {
+    e.preventDefault();
+    if (challenge?.state !== 'question' || !answer.trim()) return;
+    const previous = challenge;
+    void run(() => answerClaim(previous, answer), result => {
+      setChallenge(result);
+      setAnswer('');
+      setFeedback(result.state !== 'question' ? '' : result.question === previous.question
+        ? 'لم يتطابق الاسم. جرّب مرة أخرى.' : 'لم يتطابق الاسم. جرّب السؤال التالي.');
+    });
+  };
   const err = error && <p className="alert" role="alert">{error}</p>;
 
   return (
@@ -184,9 +204,9 @@ export function JoinFlow({ token, preset }: { token?: string; preset?: { family?
       {step === 'found' && (
         <section className="flow">
           <Title>وجدنا مكانًا محتملًا لك</Title>
-          <p className="lead">سنسأل بعض أقاربك إن كانوا يعرفونك. إذا أكّد اثنان منهم أنك <b>{[name.given, name.father, name.grandfather, ...(full.ancestors ?? [])].filter(Boolean).join(' بن ')}</b> صار هذا المكان لك.</p>
+          <p className="lead">للتأكد من أنك <b>{[name.given, name.father, name.grandfather, ...(full.ancestors ?? [])].filter(Boolean).join(' بن ')}</b>، سنسألك عن اسم قريب في الشجرة.</p>
           {err}
-          <button type="button" className="btn primary" disabled={busy} onClick={() => void run(() => claim(scope, full), s => { setStatus(s); setStep('status'); })}>{busy ? 'لحظة…' : 'اطلب التحقق'}</button>
+          <button type="button" className="btn primary" disabled={busy} onClick={() => void run(() => claim(scope, full), beginChallenge)}>{busy ? 'لحظة…' : 'اطلب التحقق'}</button>
           <button type="button" className="btn quiet" onClick={() => setStep('none')}>ليس أنا، ابدأ شجرتي</button>
         </section>
       )}
@@ -196,10 +216,10 @@ export function JoinFlow({ token, preset }: { token?: string; preset?: { family?
           {/* Owner's report: she is not in the tree, but her father is. Only the names she typed are shown back. */}
           <Title>وجدنا أباك في الشجرة</Title>
           <p className="lead"><b>{[name.father, name.grandfather, ...(full.ancestors ?? [])].filter(Boolean).join(' بن ')}</b>{family ? ` من عائلة ${family}` : ''}. هل أنت من أبنائه؟</p>
-          <p className="hint">نسأل أباك إن كان في قُربى، أو اثنين من أقاربه. إذا أكّد أبوك، أو اثنان منهم، أُضفت تحته في الشجرة.</p>
+          <p className="hint">سنسألك عن اسم قريب في الشجرة لنتحقق قبل إضافتك تحت أبيك.</p>
           {err}
-          <button type="button" className="btn primary" disabled={busy} onClick={() => void run(() => claimChild(scope, full, 'f'), s => { setStatus(s); setStep('status'); })}>نعم، أنا ابنته</button>
-          <button type="button" className="btn primary" disabled={busy} onClick={() => void run(() => claimChild(scope, full, 'm'), s => { setStatus(s); setStep('status'); })}>نعم، أنا ابنه</button>
+          <button type="button" className="btn primary" disabled={busy} onClick={() => void run(() => claimChild(scope, full, 'f'), beginChallenge)}>نعم، أنا ابنته</button>
+          <button type="button" className="btn primary" disabled={busy} onClick={() => void run(() => claimChild(scope, full, 'm'), beginChallenge)}>نعم، أنا ابنه</button>
           <button type="button" className="btn quiet" onClick={() => setStep('none')}>ليس أبي، ابدأ شجرتي</button>
         </section>
       )}
@@ -233,6 +253,38 @@ export function JoinFlow({ token, preset }: { token?: string; preset?: { family?
           <button type="submit" className="btn primary" disabled={busy || !gender}>ابدأ شجرتي</button>
           {!gender && <p className="hint">اختر «ذكر» أو «أنثى» أولًا.</p>}
         </form>
+      )}
+
+      {step === 'challenge' && challenge?.state === 'question' && (
+        <form className="flow" onSubmit={submitAnswer} noValidate>
+          <Steps at={3} />
+          <button type="button" className="back-link" disabled={busy} onClick={() => setStep('name')}>العودة إلى البحث</button>
+          <Title>التحقق من مكانك في الشجرة</Title>
+          <p className="hint">السؤال {toArabicDigits(challenge.question)} من {toArabicDigits(challenge.total)}</p>
+          <label className="field"><span>{challenge.prompt}</span><input value={answer} onChange={e => setAnswer(e.target.value)} autoComplete="off" /></label>
+          {feedback && <p className="alert" role="status">{feedback}</p>}
+          {err}
+          <button type="submit" className="btn primary" disabled={busy || !answer.trim()}>تحقّق</button>
+        </form>
+      )}
+
+      {step === 'challenge' && challenge?.state === 'invite' && (
+        <section className="flow">
+          <Steps at={3} />
+          <Title>اطلب دعوة شخصية</Title>
+          <p className="lead">{challenge.guide
+            ? <>تواصل مع <b>{challenge.guide.relation} {challenge.guide.name}</b> واطلب منه إرسال دعوة شخصية لك على قُربى.</>
+            : 'إذا كنت تعرف قريبًا لديه حساب في قُربى، تواصل معه واطلب منه إرسال دعوة شخصية لك.'}</p>
+          <button type="button" className="btn quiet" onClick={() => setStep('name')}>العودة إلى البحث</button>
+        </section>
+      )}
+
+      {step === 'challenge' && challenge?.state === 'verified' && (
+        <section className="flow">
+          <Title>تم التحقق</Title>
+          <p className="lead">مرحبًا بك في شجرتك.</p>
+          <ChooseSignIn later />
+        </section>
       )}
 
       {step === 'status' && status && (

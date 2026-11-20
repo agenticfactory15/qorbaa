@@ -43,7 +43,8 @@ export class MaintenanceService implements OnModuleInit, OnModuleDestroy {
           sessions: await n(`delete from session where (revoked_at is not null and revoked_at < now() - interval '30 days')
                                 or last_seen < now() - interval '120 days'`),
           signInRows: await n(`delete from oauth_flow where expires_at < now() - interval '1 day'`)
-            + await n(`delete from email_token where expires_at < now() - interval '30 days'`),
+            + await n(`delete from email_token where expires_at < now() - interval '30 days'`)
+            + await n(`delete from join_challenge where expires_at < now()`),
           // The longest rate-limit window is one day.
           rateEvents: await n(`delete from rate_event where at < now() - interval '7 days'`),
           // Owner's report: links confirmed before the fix left the family membership on the imported copy, so the family
