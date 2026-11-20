@@ -4,7 +4,8 @@ import type { Pool } from 'pg';
 import { toE164 } from '@qurba/arabic';
 import { PG, tx } from '../db/db';
 import { KinshipService } from '../kinship/kinship.service';
-import { addRelation, changeSet, cleanName, createPerson, personOfAccount, type Gender } from '../persons/persons';
+import { hiddenFrom } from '../policy/presence';
+import { addNursingRelation, addRelation, changeSet, cleanName, createPerson, optionalNamePart, personOfAccount, type Gender } from '../persons/persons';
 
 // Profile completion after verification (FR-007, UX-SPEC §8.1 step 4–5, D-064). Every question is optional.
 // Audiences follow D-046 and D-059 (default: all verified relatives) and D-060 (mahrams_women for women only).
@@ -17,6 +18,8 @@ export interface Kin { given: string; alive: boolean | null; confirmed: boolean 
 export interface ProfileView {
   gender: Gender;
   givenName: string;
+  nickname: string | null;
+  kunya: string | null;
   birth: { calendar: BirthCalendar; year: number } | null;
   city: string | null;
   citySelection: CitySelection | null;
@@ -75,25 +78,37 @@ export class ProfileService {
 
   async view(accountId: string): Promise<ProfileView> {
     const p = await this.me(accountId);
-    const r = await this.pool.query<{ given: string; birth_calendar: BirthCalendar | null; birth_year: number | null; city: string | null; city_id: number | null; phone_e164: string | null; phone_audience: Audience | null; city_audience: Audience | null }>(
-      `select pn.given, p.birth_calendar, p.birth_year, p.city, p.city_id, p.phone_e164, ps.phone_audience, ps.city_audience
+    const r = await this.pool.query<{ given: string; nickname: string | null; kunya: string | null; birth_calendar: BirthCalendar | null; birth_year: number | null; city: string | null; city_id: number | null; phone_e164: string | null; phone_audience: Audience | null; city_audience: Audience | null }>(
+      `select pn.given, pn.nickname, pn.kunya, p.birth_calendar, p.birth_year, p.city, p.city_id, p.phone_e164, ps.phone_audience, ps.city_audience
          from person p join person_name pn on pn.person_id = p.id left join privacy_setting ps on ps.person_id = p.id where p.id = $1`,
       [p.personId],
     );
     const row = r.rows[0]!;
-    const kin = await this.pool.query<{ type: string; gender: Gender; given: string; life_status: string; status: string; dir: 'in' | 'out' }>(
-      `select r.type, o.gender, opn.given, o.life_status, r.status, case when r.to_record = mine.id then 'in' else 'out' end as dir
+    const kin = await this.pool.query<{ type: string; person_id: string; gender: Gender; given: string; life_status: string; status: string; dir: 'in' | 'out'; reused: boolean | null; created_by: string | null; milk_confirmed: boolean | null }>(
+      `select r.type, o.id as person_id, o.gender, opn.given, o.life_status, r.status, r.created_by, cs.kind = 'relative.link_milk_mother' as reused,
+              n.conditions_state <> 'unknown' as milk_confirmed, case when r.to_record = mine.id then 'in' else 'out' end as dir
          from person_record mine
          join relation r on (r.to_record = mine.id or r.from_record = mine.id) and r.status <> 'disputed'
          join person_record orec on orec.id = case when r.to_record = mine.id then r.from_record else r.to_record end
          join person o on o.id = orec.person_id join person_name opn on opn.person_id = o.id
+         left join change_set cs on cs.id = r.change_set_id left join nursing n on n.relation_id = r.id
         where mine.person_id = $1`,
       [p.personId],
     );
     const k = (x: (typeof kin.rows)[number]): Kin => ({ given: x.given, alive: x.life_status === 'alive' ? true : x.life_status === 'deceased' ? false : null, confirmed: x.status === 'confirmed' });
     const mother = kin.rows.find(x => x.type === 'PARENT_OF' && x.dir === 'in' && x.gender === 'f');
     const spouses = kin.rows.filter(x => x.type === 'SPOUSE_OF').map(k);
-    const milkMothers = kin.rows.filter(x => x.type === 'NURSED_BY' && x.dir === 'out').map(k);
+    const milk = kin.rows.filter(x => x.type === 'NURSED_BY' && x.dir === 'out');
+    const engine = milk.length ? await this.kinship.engineFor(p.personId) : null;
+    const hidden = engine ? await hiddenFrom(this.pool, engine, p.personId, milk.map(x => x.person_id)) : new Set<string>();
+    const milkMothers = milk.map(x => {
+      const connected = engine?.connected(p.personId, x.person_id);
+      // Before a new record connects to the tree, the member may still see the name he entered.
+      const showName = connected ? !hidden.has(x.person_id) : !x.reused && x.created_by === accountId;
+      const entry = k(x);
+      return { given: showName ? entry.given : 'كريمة', alive: connected || showName ? entry.alive : null,
+        confirmed: entry.confirmed && x.milk_confirmed === true };
+    });
     const uncles = await this.pool.query<{ given: string; life_status: string }>(
       `select upn.given, u.life_status
          from person_record mine
@@ -113,6 +128,8 @@ export class ProfileService {
       personId: p.personId,
       gender: p.gender,
       givenName: row.given,
+      nickname: row.nickname,
+      kunya: row.kunya,
       birth,
       city: cityLabel(row.city, row.city_id),
       citySelection: storedCity(row.city, row.city_id),
@@ -183,6 +200,19 @@ export class ProfileService {
     return this.view(accountId);
   }
 
+  async setNameDetails(accountId: string, nicknameIn: unknown, kunyaIn: unknown): Promise<ProfileView> {
+    const p = await this.me(accountId);
+    const nickname = optionalNamePart(nicknameIn);
+    const kunya = optionalNamePart(kunyaIn);
+    if (nickname === undefined || kunya === undefined) throw bad('name_invalid');
+    await tx(this.pool, async c => {
+      const before = (await c.query('select nickname, kunya from person_name where person_id = $1 for update', [p.personId])).rows[0];
+      await c.query('update person_name set nickname = $2, kunya = $3 where person_id = $1', [p.personId, nickname, kunya]);
+      await changeSet(c, accountId, 'profile.name_details', { person: p.personId, before, after: { nickname, kunya } });
+    });
+    return this.view(accountId);
+  }
+
   async setBirth(accountId: string, calendar: unknown, year: unknown): Promise<ProfileView> {
     const p = await this.me(accountId);
     const b = checkBirthYear(calendar, year);
@@ -233,7 +263,7 @@ export class ProfileService {
    * «لتزداد صلتك بأخوالك وأنسابك» (D-064): his mother, his spouse, or his milk mother, each a NEW person attached only to him.
    * Mother and spouse links are his own statement about a new record, so they are confirmed; a milk link stays
    * unconfirmed until she (or her mother) confirms (D-031, FR-014) and grants nothing until then (D-045).
-   * Linking to a person already in the tree is a sensitive edit (FR-026) and is not done here.
+   * Existing milk mothers are linked separately through the tree service and remain unconfirmed.
    */
   async addKin(accountId: string, kind: unknown, nameIn: unknown, aliveIn: unknown): Promise<ProfileView> {
     if (kind === 'maternal_uncle') return this.addMaternalUncle(accountId, nameIn, aliveIn);
@@ -260,10 +290,7 @@ export class ProfileService {
         const [h, w] = p.gender === 'm' ? [p.recordId, other.recordId] : [other.recordId, p.recordId];
         await addRelation(c, 'SPOUSE_OF', h, w, 'confirmed', accountId, cs);
       }
-      if (kind === 'milk_mother') {
-        const rel = await addRelation(c, 'NURSED_BY', p.recordId, other.recordId, 'unconfirmed', accountId, cs);
-        await c.query('insert into nursing (relation_id) values ($1)', [rel]);
-      }
+      if (kind === 'milk_mother') await addNursingRelation(c, p.recordId, other.recordId, accountId, cs);
     });
     return this.view(accountId);
   }

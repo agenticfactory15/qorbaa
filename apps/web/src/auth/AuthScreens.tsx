@@ -485,7 +485,7 @@ export function Account({ search = '' }: { search?: string }) {
       <nav className="flow" aria-labelledby="acc-settings">
         <h2 id="acc-settings" className="subtitle">الإعدادات</h2>
         <ul className="menu-list">
-          <li><a href="/profile/complete">أكمل بياناتك</a></li>
+          <li><a href="/profile/complete?summary=1">عدّل بياناتك</a></li>
           <li><a href="/privacy">خصوصيتي</a></li>
           <li><a href="/notifications">التنبيهات</a></li>
         </ul>

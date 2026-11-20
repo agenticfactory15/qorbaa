@@ -78,6 +78,44 @@ describe.skipIf(!testUrl)('profile completion (FR-007)', () => {
     expect((await ctx.pool.query('select conditions_state from nursing')).rows).toEqual([{ conditions_state: 'unknown' }]);
   });
 
+  it('links a visible existing woman once without creating a person or confirming nursing', async () => {
+    const c = await verified(ctx, 'fahd');
+    const count = async () => (await ctx.pool.query('select count(*)::int as n from person')).rows[0].n;
+    const before = await count();
+    const link = (personId: string) => http().put(`/api/persons/${P().fahd}/milk-mother`).set('cookie', c).send({ personId });
+    expect((await link(P().salman!)).status).toBe(404);
+    const replies = await Promise.all([link(P().noura!), link(P().noura!)]);
+    for (const response of replies) expect(response.body).toEqual({ state: 'pending' });
+    expect(await count()).toBe(before);
+    const relation = await ctx.pool.query(`select a.person_id as child, b.person_id as mother, r.status, n.conditions_state
+      from nursing n join relation r on r.id = n.relation_id
+      join person_record a on a.id = r.from_record join person_record b on b.id = r.to_record`);
+    expect(relation.rows).toEqual([{ child: P().fahd, mother: P().noura, status: 'unconfirmed', conditions_state: 'unknown' }]);
+    expect((await http().get('/api/profile').set('cookie', c)).body.milkMothers).toEqual([{ given: 'نورة', alive: true, confirmed: false }]);
+  });
+
+  it('enforces the name audience in both the milk-mother search and the link endpoint', async () => {
+    const c = await verified(ctx, 'fahd');
+    const hidden = await http().post(`/api/persons/${P().khalid}/relatives`).set('cookie', c)
+      .send({ relation: 'wife', name: { given: 'لطيفة' }, alive: true });
+    expect(hidden.body.hiddenFromYou).toBe(true);
+    const matches = await http().get('/api/tree/search').set('cookie', c).query({ q: 'لطيفة', gender: 'f' });
+    expect(matches.body).toEqual([]);
+    const refused = await http().put(`/api/persons/${P().fahd}/milk-mother`).set('cookie', c).send({ personId: hidden.body.personId });
+    expect(refused.status).toBe(404);
+    expect((await ctx.pool.query('select relation_id from nursing')).rowCount).toBe(0);
+  });
+
+  it('edits only the signed-in member’s optional nickname and kunya', async () => {
+    const c = await verified(ctx, 'fahd');
+    const put = (body: unknown) => http().put('/api/profile/name-details').set('cookie', c).send(body as object);
+    expect((await put({ nickname: 'نجم1', kunya: '' })).body).toEqual({ error: 'name_invalid' });
+    expect((await put({ nickname: 'النجم', kunya: 'أبو محمد', personId: P().noura })).body).toMatchObject({
+      personId: P().fahd, nickname: 'النجم', kunya: 'أبو محمد', givenName: 'فهد',
+    });
+    expect((await put({ nickname: '', kunya: '' })).body).toMatchObject({ nickname: null, kunya: null });
+  });
+
   it('if his mother is deceased he can add a maternal uncle; her father is created once from her stored father name (D-064)', async () => {
     const c = await verified(ctx, 'fahd');
     expect((await http().post('/api/profile/kin').set('cookie', c).send({ kind: 'maternal_uncle', name: { given: 'ناصر' } })).body).toEqual({ error: 'mother_missing' });

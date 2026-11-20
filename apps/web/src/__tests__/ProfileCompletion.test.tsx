@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Root } from '../Root';
 
@@ -100,6 +100,47 @@ describe('profile completion', () => {
     const body = fetch.mock.calls.find(([url]) => url.endsWith('/profile/city'))?.[1]?.body;
     expect(JSON.parse(String(body))).toEqual({ cityId: cairo.id, audience: 'verified' });
     expect(screen.getByRole('heading', { name: 'رقم جوالك' })).toBeTruthy();
+  });
+
+  it('edits a saved birth year and phone from the profile summary', async () => {
+    const profile = base({ birth: { calendar: 'greg', year: 1990 }, phone: '+966551234567', audiences: { city: 'verified', phone: 'self' } });
+    const fetch = vi.fn((url: string, _init?: RequestInit) => url.endsWith('/profile/birth')
+      ? reply({ ...profile, birth: { calendar: 'greg', year: 1991 } }) : reply(profile));
+    vi.stubGlobal('fetch', fetch);
+    history.replaceState(null, '', '/profile/complete?summary=1');
+    try {
+      render(<Root path="/profile/complete" search="?summary=1" />);
+      const editor = within(await screen.findByRole('region', { name: 'عدّل بياناتك' }));
+      fireEvent.click(editor.getByRole('button', { name: /سنة ميلادك/ }));
+      expect((editor.getByLabelText('السنة') as HTMLInputElement).value).toBe('١٩٩٠');
+      expect((editor.getByLabelText('ميلادي') as HTMLInputElement).checked).toBe(true);
+      fireEvent.change(editor.getByLabelText('السنة'), { target: { value: '١٩٩١' } });
+      fireEvent.click(editor.getByRole('button', { name: 'احفظ التعديل' }));
+      expect(await editor.findByText('حُفظ تعديل بياناتك.')).toBeTruthy();
+      expect(editor.getByRole('button', { name: /سنة ميلادك.*١٩٩١/ })).toBeTruthy();
+      fireEvent.click(editor.getByRole('button', { name: /رقم جوالك/ }));
+      expect((editor.getByLabelText('رقم الجوال') as HTMLInputElement).value).toBe('+966551234567');
+      expect((editor.getByLabelText('أنا فقط') as HTMLInputElement).checked).toBe(true);
+      expect(JSON.parse(String(fetch.mock.calls.find(([url]) => url.endsWith('/birth'))?.[1]?.body))).toEqual({ calendar: 'greg', year: 1991 });
+    } finally { history.replaceState(null, '', '/'); }
+  });
+
+  it('offers to add a milk mother outside the tree after explaining how to add a blood relative', async () => {
+    const profile = base({ birth: { calendar: 'greg', year: 1990 }, city: 'جدة', phone: '+966551234567' });
+    const fetch = vi.fn((url: string, _init?: RequestInit) => url.endsWith('/profile/kin')
+      ? reply({ ...profile, milkMothers: [{ given: 'لطيفة', alive: null, confirmed: false }] }) : reply(profile));
+    vi.stubGlobal('fetch', fetch);
+    render(<Root path="/profile/complete" search="" />);
+    fireEvent.click(await screen.findByRole('button', { name: 'أضف أمك من الرضاع' }));
+    expect(screen.getByText(/أضفها أولًا بصلة النسب/)).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'اختر من الشجرة' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'أضف امرأة غير موجودة في الشجرة' }));
+    fireEvent.change(screen.getByLabelText('اسم أمك من الرضاع'), { target: { value: 'لطيفة' } });
+    fireEvent.click(screen.getByRole('button', { name: 'أضف أمك من الرضاع' }));
+    expect(await screen.findByText('سُجّلت صلة الرضاع وبانتظار التأكيد.')).toBeTruthy();
+    expect(JSON.parse(String(fetch.mock.calls.find(([url]) => url.endsWith('/profile/kin'))?.[1]?.body))).toEqual({
+      kind: 'milk_mother', name: { given: 'لطيفة' }, alive: null,
+    });
   });
 
   it('adding a deceased mother offers a maternal uncle (D-064)', async () => {

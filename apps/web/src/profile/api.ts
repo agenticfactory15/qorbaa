@@ -7,6 +7,8 @@ export interface CitySelection { id: number; country: string; name: string; regi
 export interface Profile {
   gender: 'm' | 'f';
   givenName: string;
+  nickname?: string | null;
+  kunya?: string | null;
   birth: { calendar: 'hijri_umq' | 'greg'; year: number } | null;
   city: string | null;
   citySelection?: CitySelection | null;
@@ -41,6 +43,7 @@ export interface Completion {
 }
 export const declare = (category: string, state: 'none' | 'unknown' | null) => call<Profile>('/declarations', 'PUT', { category, state });
 export const getProfile = () => call<Profile>('');
+export const setNameDetails = (nickname: string, kunya: string) => call<Profile>('/name-details', 'PUT', { nickname, kunya });
 export const setBirth = (calendar: 'hijri_umq' | 'greg', year: number) => call<Profile>('/birth', 'PUT', { calendar, year });
 async function locationChoices<T>(path: string): Promise<T[]> {
   const choices = await call<T[]>(path);
