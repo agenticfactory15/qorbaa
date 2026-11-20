@@ -13,7 +13,7 @@ type Db = Pool | PoolClient;
 export const REQUIRED_YES = 2;
 
 export interface PendingView {
-  id: string; kind: string; author: string | null; targetName: string; detail: string; yes: number; required: number; mine: 'yes' | 'no' | null;
+  id: string; kind: string; author: string | null; targetName: string; detail: string; yes: number; required: number; mine: 'yes' | 'no' | null; createdAt: string;
   /** Owner's review: who asked, from which file, and each pair being linked, all with full lineages. */
   authorNasab: string | null;
   targetNasab: string;
@@ -123,8 +123,8 @@ export class ChangesService {
 
   /** Pending changes this account may answer. */
   async pendingFor(accountId: string): Promise<PendingView[]> {
-    const r = await this.pool.query<{ id: string; kind: string; target_person_id: string; author_account_id: string | null; reason: string | null; given: string; author_name: string | null }>(
-      `select cs.id, cs.kind, cs.target_person_id, cs.author_account_id, cs.reason, tpn.given,
+    const r = await this.pool.query<{ id: string; kind: string; target_person_id: string; author_account_id: string | null; reason: string | null; given: string; author_name: string | null; created_at: Date }>(
+      `select cs.id, cs.kind, cs.target_person_id, cs.author_account_id, cs.reason, tpn.given, cs.created_at,
               (select apn.given from person ap join person_name apn on apn.person_id = ap.id where ap.account_id = cs.author_account_id) as author_name
          from change_set cs join person_name tpn on tpn.person_id = cs.target_person_id
          join person t on t.id = cs.target_person_id
@@ -145,7 +145,7 @@ export class ChangesService {
       const links = await this.pool.query<{ from_person_id: string; to_person_id: string; reason: string | null }>(
         `select from_person_id, to_person_id, reason from identity_link where change_set_id = $1 and state = 'pending' order by at, id`, [x.id]);
       out.push({
-        id: x.id, kind: x.kind, author: x.author_name, targetName: x.given, detail: x.reason ?? '', yes: a.rows[0]!.yes, required, mine: a.rows[0]!.mine,
+        id: x.id, kind: x.kind, author: x.author_name, targetName: x.given, detail: x.reason ?? '', yes: a.rows[0]!.yes, required, mine: a.rows[0]!.mine, createdAt: x.created_at.toISOString(),
         authorNasab: author ? await this.nasab(author) : null,
         targetNasab: await this.nasab(x.target_person_id),
         source: batch.rows[0] ? { file: batch.rows[0].file_name, at: batch.rows[0].created_at.toISOString() } : null,

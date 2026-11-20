@@ -15,7 +15,7 @@ export interface Preview {
   result: { persons: number; relations: number; pendingLinks: number; skipped: number; matched?: number } | null;
 }
 export interface Pending {
-  id: string; kind: string; author: string | null; targetName: string; detail: string; yes: number; required: number; mine: 'yes' | 'no' | null;
+  id: string; kind: string; author: string | null; targetName: string; detail: string; yes: number; required: number; mine: 'yes' | 'no' | null; createdAt: string;
   authorNasab?: string | null; targetNasab?: string; source?: { file: string | null; at: string } | null; links?: { file: string; tree: string; reason: string | null }[];
 }
 

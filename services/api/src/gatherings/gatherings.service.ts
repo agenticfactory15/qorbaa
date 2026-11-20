@@ -179,7 +179,7 @@ export class GatheringsService {
     const rows = (await this.pool.query<Row>(`select *, meet_date::text as meet_date from gathering where component_id = $1 and (organizer_account_id = $2 or $2 = any(invited)) order by created_at desc limit 50`, [me.comp, accountId])).rows;
     const answered = new Set((await this.pool.query<{ gathering_id: string }>('select gathering_id from gathering_response where account_id = $1', [accountId])).rows.map(x => x.gathering_id));
     const out = [];
-    for (const r of rows) out.push({ id: r.id, kind: r.kind, kindName: KIND_NAME[r.kind], title: r.title, state: r.state, date: r.meet_date, organizer: await this.organizer(r, me), mine: r.organizer_account_id === accountId, answered: answered.has(r.id), invited: r.invited.length });
+    for (const r of rows) out.push({ id: r.id, kind: r.kind, kindName: KIND_NAME[r.kind], title: r.title, state: r.state, date: r.meet_date, createdAt: r.created_at.toISOString(), organizer: await this.organizer(r, me), mine: r.organizer_account_id === accountId, answered: answered.has(r.id), invited: r.invited.length });
     return out;
   }
 

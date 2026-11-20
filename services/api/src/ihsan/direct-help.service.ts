@@ -103,11 +103,11 @@ export class DirectHelpService {
       const myPays = pays.filter(p => p.help_id === x.id && (mine || p.helper_account_id === accountId));
       return {
       id: x.id, requester: mine ? 'أنت' : named ? x.given : (x.audience === 'close' ? 'أحد أقاربك المقرّبين' : 'أحد أقاربك'), title: mine || !named ? null : me.kin.title(me.personId, x.requester_person_id),
-      showName: x.show_name, note: x.note, household: x.household, orphans: x.orphans,
+      showName: x.show_name, note: x.note, createdAt: x.created_at.toISOString(), household: x.household, orphans: x.orphans,
       received: Number(x.received_sar), remaining: Math.max(0, Math.round((Number(x.amount_sar) - Number(x.received_sar)) * 100) / 100),
       // Owner's note 22: the helper is «فاعل خير من أقاربك» unless he chose to show his name to the person he helped.
       payments: myPays.map(p => ({ id: p.id, declared: Number(p.declared_sar), answer: p.answer, received: p.received_sar === null ? null : Number(p.received_sar), mine: p.helper_account_id === accountId,
-        showName: p.show_name, helper: p.helper_account_id === accountId ? 'أنت' : p.show_name && p.helper_person ? titled(me.kin, me.personId, p.helper_person, p.helper_given ?? '') : 'فاعل خير من أقاربك' })),
+        showName: p.show_name, declaredAt: p.declared_at.toISOString(), helper: p.helper_account_id === accountId ? 'أنت' : p.show_name && p.helper_person ? titled(me.kin, me.personId, p.helper_person, p.helper_given ?? '') : 'فاعل خير من أقاربك' })),
       biller: x.biller, amount: Number(x.amount_sar), state: x.state, stateText: STATE_TEXT[x.state],
       // The bill number only while it can still be paid, and only to the requester and the one who took it on.
       reference: x.state === 'pledged' && x.helper_account_id === accountId || x.requester_account_id === accountId ? open({ ciphertext: x.ref_ct, iv: x.ref_iv, tag: x.ref_tag }) : null,

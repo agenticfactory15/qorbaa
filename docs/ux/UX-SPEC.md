@@ -223,6 +223,8 @@ Minimum sizes are 12 px for body text, 11 px for metadata and 14 px for primary 
 6. **Illustrative data.** Label sample statistics as "أرقام توضيحية" (D-033).
 7. **Rulings are guidance.** The mahram list and zakat eligibility say «للاسترشاد» and point to a qualified person (D-031).
 
+8. **Activity times.** «يحتاجك», the tree’s «الجدد», games’ «التحديات» and «الإشعارات» use the same time wording as «مجلس العائلة», with the full date and time available on hover. Show the time of the listed activity, and leave untimed reminders such as saving sign-in without a timestamp.
+
 ## 6. Accessibility checklist (every screen)
 
 - [ ] axe-core WCAG 2.1 A/AA reports 0 violations (`npm run test:a11y`).

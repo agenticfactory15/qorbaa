@@ -463,13 +463,13 @@ export class JoinService {
 
   /** Requests waiting for this member's answer. Shows what the claimant typed, never other data about him. */
   async pending(accountId: string) {
-    const r = await this.pool.query<{ id: string; claimed_name: ClaimName & { gender?: string }; target: string; method: string }>(
-      `select c.id, c.claimed_name, c.target_person_id as target, c.method from verification_case c join verification_ask a on a.case_id = c.id
+    const r = await this.pool.query<{ id: string; claimed_name: ClaimName & { gender?: string }; target: string; method: string; asked_at: Date }>(
+      `select c.id, c.claimed_name, c.target_person_id as target, c.method, a.asked_at from verification_case c join verification_ask a on a.case_id = c.id
         where a.account_id = $1 and c.state = 'open' and c.expires_at > now()
           and not exists (select 1 from verification_vote v where v.case_id = c.id and v.voter_account_id = $1)
         order by c.opened_at`, [accountId]);
     // Owner's note 27 (2026-11-17): the person asked about opens in the tree (for «ابن فلان», his father).
-    return r.rows.map(x => ({ id: x.id, nasab: nasabOf(x.claimed_name), father: x.claimed_name.father, given: x.claimed_name.given, targetId: x.target,
+    return r.rows.map(x => ({ id: x.id, nasab: nasabOf(x.claimed_name), father: x.claimed_name.father, given: x.claimed_name.given, targetId: x.target, askedAt: x.asked_at.toISOString(),
       ...(x.method === 'child_of' ? { asChild: true, gender: x.claimed_name.gender === 'f' ? 'f' : 'm' } : {}) }));
   }
 

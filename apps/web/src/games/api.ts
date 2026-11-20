@@ -8,7 +8,7 @@ export interface Settings { resultsAudience: Audience; championsOptIn: boolean |
 export interface GameStat { game: GameId; rounds: number; index: number | null; best: number | null; history: number[] }
 export interface AbilityStat { ability: Ability; index: number | null; rounds: number; roundsNeeded: number }
 export interface Person { personId: string; name: string; title: string }
-export interface ChallengeItem { id: string; game: GameId; dir: 'in' | 'out'; other: Person; myScore: number | null; theirScore: number | null; state: 'waiting_me' | 'waiting_them' | 'done' | 'expired'; viaWhatsApp: boolean }
+export interface ChallengeItem { id: string; game: GameId; dir: 'in' | 'out'; other: Person; myScore: number | null; theirScore: number | null; state: 'waiting_me' | 'waiting_them' | 'done' | 'expired'; viaWhatsApp: boolean; createdAt: string }
 export interface Mastery { level: number; name: string; next: { name: string; at: number } | null }
 export interface Achievement { key: string; name: string; hint: string; done?: boolean }
 export interface Summary { games: GameStat[]; abilities: AbilityStat[]; overall: number | null; fullMissing?: Ability[]; firstVisit: boolean; workout: { game: GameId; done: boolean }[]; challenges: ChallengeItem[]; settings: Settings;

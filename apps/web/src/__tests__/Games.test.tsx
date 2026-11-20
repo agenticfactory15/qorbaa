@@ -14,7 +14,10 @@ const summary = {
   abilities: [{ ability: 'memory', index: null, rounds: 2, roundsNeeded: 1 }, { ability: 'attention', index: null, rounds: 0, roundsNeeded: 3 }, { ability: 'reasoning', index: null, rounds: 0, roundsNeeded: 3 }],
   overall: null, firstVisit: false,
   workout: [{ game: 'matrix', done: true }, { game: 'eagle', done: false }, { game: 'pattern', done: false }],
-  challenges: [{ id: 'c1', game: 'color', dir: 'in', other: { personId: 'p2', name: 'سعد', title: 'عمك' }, myScore: null, theirScore: 1800, state: 'waiting_me', viaWhatsApp: false }],
+  challenges: [
+    { id: 'c1', game: 'color', dir: 'in', other: { personId: 'p2', name: 'سعد', title: 'عمك' }, myScore: null, theirScore: 1800, state: 'waiting_me', viaWhatsApp: false, createdAt: new Date(Date.now() - 5 * 60_000).toISOString() },
+    { id: 'c2', game: 'color', dir: 'out', other: { personId: 'p3', name: 'فهد', title: 'أخوك' }, myScore: 1600, theirScore: null, state: 'waiting_them', viaWhatsApp: false, createdAt: new Date(Date.now() - 25 * 60 * 60_000).toISOString() },
+  ],
   settings,
 };
 const champions = { week: { start: '', end: '' }, optIn: null, family: { rounds: 4, players: 2 }, perGame: GAMES.map(g => ({ game: g, name: g, top: g === 'matrix' ? { hidden: true } : null, improved: null })), branches: null, bands: [] };
@@ -51,6 +54,8 @@ describe('games', () => {
     expect(who[0]!.getAttribute('href')).toBe('/tree/p2');
     expect(who[0]!.closest('b')!.textContent).toBe('عمك سعد تحدّاك في «تحدي الألوان»');
     expect(screen.getByRole('link', { name: 'العب' }).getAttribute('href')).toBe('/games/challenge/c1');
+    expect(screen.getByText('قبل ٥ دقائق').closest('li')?.querySelector('a[href="/games/challenge/c1"]')).toBeTruthy();
+    expect(screen.getByText('أمس').closest('li')?.querySelector('a[href="/games/challenge/c2"]')).toBeTruthy();
     history.replaceState(null, '', '/');
   });
 

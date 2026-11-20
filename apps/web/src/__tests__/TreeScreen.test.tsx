@@ -114,7 +114,7 @@ describe('D-126: tree tabs', () => {
   it('«الشجرة · الجدد · عائلتي»: new relatives with a count, and the family tools together', async () => {
     (globalThis as { __frameFetch?: boolean }).__frameFetch = true;
     try { localStorage.clear(); } catch { /* */ }
-    const recent = [{ id: 'sal', name: 'سلمان', gender: 'm', title: 'حفيد عمك', nasab: 'سلمان بن خالد بن سعد', joined: true, at: new Date().toISOString() }];
+    const recent = [{ id: 'sal', name: 'سلمان', gender: 'm', title: 'حفيد عمك', nasab: 'سلمان بن خالد بن سعد', joined: true, at: new Date(Date.now() - 5 * 60_000).toISOString() }];
     vi.stubGlobal('fetch', vi.fn((url: string) => url.includes('/api/tree/recent') ? reply(recent) : url.includes('/api/tree/focus') ? reply({ ...me, person: { ...me.person, familyId: 'fam', tribe: null } })
       : url.includes('/api/groups/fam') ? reply({ id: 'fam', kind: 'family', name: 'الاصطناعي', generations: 3, founder: { personId: 'ibr', name: 'إبراهيم' }, stats: { total: 12, alive: 9, deceased: 3, men: 7, women: 5, registered: 4, cities: [] }, about: null, parent: null, subgroups: [] })
       : url.includes('/api/me') ? reply({ password: 'x' }) : reply({ items: [], unread: 0 })));
@@ -122,7 +122,8 @@ describe('D-126: tree tabs', () => {
     const tab = await screen.findByRole('tab', { name: 'الجدد، ١ جديد' });
     await act(async () => { fireEvent.click(tab); });
     expect(screen.getByText('سلمان بن خالد بن سعد')).toBeTruthy();
-    expect(screen.getByText(/حفيد عمك · انضم اليوم/)).toBeTruthy();
+    expect(screen.getByText('حفيد عمك · انضم')).toBeTruthy();
+    expect(screen.getByText('قبل ٥ دقائق').getAttribute('datetime')).toBe(recent[0]!.at);
     await act(async () => { fireEvent.click(screen.getByRole('tab', { name: 'عائلتي' })); });
     expect(await screen.findByText('١٢ اسمًا في ٣ أجيال')).toBeTruthy();
     expect(screen.getByRole('link', { name: /اطبع الشجرة/ }).getAttribute('href')).toBe('/tree/print?root=fahd');

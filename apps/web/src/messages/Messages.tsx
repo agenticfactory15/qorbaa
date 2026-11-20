@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { ApiError } from '../auth/api';
-import { ago } from '../feed/Feed';
+import { ago } from '../frame/RelativeTime';
 import { reveal, sendMessage, thread, threads, type ThreadRow, type ThreadView } from './api';
 import { askPush } from '../notifications/push';
 

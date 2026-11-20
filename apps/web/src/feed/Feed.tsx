@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { AudienceHelp } from '../privacy/AudienceHelp';
 import { Icon } from '../frame/Icon';
+import { RelativeTime } from '../frame/RelativeTime';
 import { toArabicDigits } from '@qurba/calendar';
 import { App } from '../App';
 import { ApiError } from '../auth/api';
@@ -28,20 +29,6 @@ const waLink = (text: string) => `https://wa.me/?text=${encodeURIComponent(text)
 /** #68-16: the text shared to WhatsApp is the same everywhere, and carries the post's link; relatives open it after signing in. */
 export const shareMessage = (p: Parameters<typeof shareText>[0] & { id: string }) => `${shareText(p)}\n${typeof location !== 'undefined' ? location.origin : ''}/post/${p.id}`;
 
-/** #68-15: when a post was shared, in words («قبل ٣ ساعات») with the full date and time on hover and for screen readers. */
-export function ago(iso: string, now = Date.now()): string {
-  const t = Date.parse(iso); if (!Number.isFinite(t)) return '';
-  const m = Math.max(0, Math.round((now - t) / 60000));
-  if (m < 1) return 'الآن';
-  if (m < 60) return m === 1 ? 'قبل دقيقة' : m === 2 ? 'قبل دقيقتين' : `قبل ${num(m)} ${m <= 10 ? 'دقائق' : 'دقيقة'}`;
-  const h = Math.round(m / 60);
-  if (h < 24) return h === 1 ? 'قبل ساعة' : h === 2 ? 'قبل ساعتين' : `قبل ${num(h)} ${h <= 10 ? 'ساعات' : 'ساعة'}`;
-  const d = Math.round(h / 24);
-  if (d === 1) return 'أمس';
-  if (d < 7) return d === 2 ? 'قبل يومين' : `قبل ${num(d)} أيام`;
-  return new Date(t).toLocaleDateString('ar-SA-u-ca-islamic-umalqura-nu-arab', { day: 'numeric', month: 'long', year: 'numeric' });
-}
-const fullDate = (iso: string) => { const t = Date.parse(iso); return Number.isFinite(t) ? new Date(t).toLocaleString('ar-SA-u-ca-islamic-umalqura-nu-arab', { dateStyle: 'full', timeStyle: 'short' }) : ''; };
 const AUDIENCE_LABEL: Record<Audience, string> = { verified: 'جميع أقاربي الموثَّقين', close: 'أقاربي المقرّبون', mahrams_women: 'المحارم والنساء فقط' };
 
 function PostCard({ p, onChange, onRemoved, full = false, fresh = false }: { p: Post; onChange: (p: Post) => void; onRemoved: () => void; full?: boolean; fresh?: boolean }) {
@@ -64,7 +51,7 @@ function PostCard({ p, onChange, onRemoved, full = false, fresh = false }: { p: 
         {p.author.title && <span className="rel-chip">{p.author.title}</span>}
         {p.kind === 'news' && p.subtype && <span className="kind-chip">{SUBTYPE_LABEL[p.subtype]}</span>}
         {p.kind === 'occasion' && <span className="kind-chip">مناسبة</span>}
-        {p.createdAt && <time className="post-time" dateTime={p.createdAt} title={fullDate(p.createdAt)} aria-label={`نُشر ${fullDate(p.createdAt)}`}>{ago(p.createdAt)}</time>}
+        <RelativeTime at={p.createdAt} className="post-time" label="نُشر" />
         {(p.mine || p.state === 'published') && (
           <span className="post-menu">
             <button type="button" className="icon-btn small" aria-label="خيارات الخبر" aria-haspopup="menu" aria-expanded={menu} onClick={() => { setMenu(!menu); setConfirmDel(false); }}>⋯</button>
@@ -202,7 +189,12 @@ function NeedsPanel({ needs }: { needs: Need[] | null }) {
   return (
     <ul className="needs">{needs.map((n, i) => (
       <li key={n.id} className="need" data-k={n.k}>
-        <span className="t"><span className="kind">{n.kind}</span><b>{n.text}</b>{n.sub && <small>{n.sub}</small>}</span>
+        <span className="t">
+          <span className="kind">{n.kind}</span>
+          <b>{n.text}</b>
+          {n.sub && <small>{n.sub}</small>}
+          {n.at && <small><RelativeTime at={n.at} /></small>}
+        </span>
         <a className={`btn small ${i === 0 ? 'primary' : 'quiet'}`} href={n.href}>{n.act}</a>
       </li>
     ))}</ul>
@@ -406,7 +398,7 @@ export function Inbox() {
       <a className="link-btn" href="/notifications">إعدادات التنبيهات</a>
       <ul className="kids">
         {box?.items.map(i => (
-          <li key={i.id}><a className="inbox-item" href={i.href}>{!i.read && <span className="dot-new" aria-label="جديد" />}<span className="nm">{i.text}<small>{new Date(i.createdAt).toLocaleDateString('ar-SA-u-ca-islamic-umalqura')}</small></span></a></li>
+          <li key={i.id}><a className="inbox-item" href={i.href}>{!i.read && <span className="dot-new" aria-label="جديد" />}<span className="nm">{i.text}<small><RelativeTime at={i.createdAt} /></small></span></a></li>
         ))}
       </ul>
     </Page>

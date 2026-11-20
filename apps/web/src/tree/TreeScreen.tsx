@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Icon } from '../frame/Icon';
+import { RelativeTime } from '../frame/RelativeTime';
 import { useInFrame } from '../frame/AppFrame';
 import { toArabicDigits } from '@qurba/calendar';
 import { LogoMark } from '../Logo';
@@ -393,7 +394,6 @@ function SearchSheet({ onClose, onPick }: { onClose: () => void; onPick: (id: st
 }
 
 interface Recent { id: string; name: string; gender: 'm' | 'f'; title: string | null; nasab: string; joined: boolean; at: string }
-const ago = (iso: string) => { const d = Math.round((Date.now() - Date.parse(iso)) / 86400_000); return d <= 0 ? 'اليوم' : d === 1 ? 'أمس' : d === 2 ? 'قبل يومين' : `قبل ${AR(d)} ${d <= 10 ? 'أيام' : 'يومًا'}`; };
 
 /** D-126 «الجدد»: who joined Qurba or was added to the tree in the last two weeks, with a welcome through WhatsApp. */
 function RecentPanel({ list }: { list: Recent[] | null }) {
@@ -405,7 +405,7 @@ function RecentPanel({ list }: { list: Recent[] | null }) {
         <ul className="needs">{list.map(r => (
           <li key={r.id} className="sila-row">
             <span className="avatar" aria-hidden="true">{r.name[0]}</span>
-            <a className="t" href={`/tree/${r.id}`}><b>{r.nasab}</b><small>{r.title ? `${r.title} · ` : ''}{r.joined ? 'انضم' : r.gender === 'f' ? 'أُضيفت' : 'أُضيف'} {ago(r.at)}</small></a>
+            <a className="t" href={`/tree/${r.id}`}><b>{r.nasab}</b><small>{r.title ? `${r.title} · ` : ''}{r.joined ? 'انضم' : r.gender === 'f' ? 'أُضيفت' : 'أُضيف'} <RelativeTime at={r.at} /></small></a>
             <a className="btn quiet small" href={`/tree/${r.id}`}>{r.joined ? 'رحّب به' : 'صفحته'}</a>
           </li>
         ))}</ul>

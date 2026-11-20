@@ -13,6 +13,7 @@ import '../styles/games.css';
 import { markSeen, TopTabs, unseen, useHashTab } from '../frame/TopTabs';
 import { play, setSound, soundOn, unlockSound } from './sound';
 import { askPush } from '../notifications/push';
+import { RelativeTime } from '../frame/RelativeTime';
 
 // Qurba Games R1 screens (docs/ux/GAMES-R1.md §4, D-113 to D-117). Navigation is by plain links, like the rest of the app.
 
@@ -66,7 +67,7 @@ function ChallengeRow({ c }: { c: ChallengeItem }) {
   return (
     <li><div className="gm-row plain">
       <span className="gm-avatar" aria-hidden="true">{c.other.name.slice(0, 1)}</span>
-      <span className="grow"><span><Who p={c.other} /> · {g.name}</span><small>{sub}</small></span>
+      <span className="grow"><span><Who p={c.other} /> · {g.name}</span><small>{sub}</small>{c.createdAt && <small><RelativeTime at={c.createdAt} /></small>}</span>
       <a className={`gm-btn small ${c.state === 'waiting_me' ? 'primary' : 'quiet'}`} href={`/games/challenge/${c.id}`}>{c.state === 'waiting_me' ? 'العب' : c.state === 'done' ? 'النتيجة' : c.state === 'expired' ? 'انتهى' : 'بانتظاره'}</a>
     </div></li>
   );
@@ -131,7 +132,17 @@ export function GamesHub() {
           <Why />
         </>}
         {tab === 'challenges' && <>
-          {waiting.length > 0 && <ul className="needs">{waiting.map(c => <li key={c.id} className="need" data-k="game"><span className="t"><span className="kind">ينتظرك</span><b><Who p={c.other} bold={false} /> تحدّاك في «{GAMES[c.game].name}»</b><small>نتيجته {AR(c.theirScore ?? 0)}</small></span><a className="btn small primary" href={`/games/challenge/${c.id}`}>العب</a></li>)}</ul>}
+          {waiting.length > 0 && <ul className="needs">{waiting.map(c => (
+            <li key={c.id} className="need" data-k="game">
+              <span className="t">
+                <span className="kind">ينتظرك</span>
+                <b><Who p={c.other} bold={false} /> تحدّاك في «{GAMES[c.game].name}»</b>
+                <small>نتيجته {AR(c.theirScore ?? 0)}</small>
+                {c.createdAt && <small><RelativeTime at={c.createdAt} /></small>}
+              </span>
+              <a className="btn small primary" href={`/games/challenge/${c.id}`}>العب</a>
+            </li>
+          ))}</ul>}
           <a className="gm-btn primary" href="/games/challenge">تحدَّ قريبًا</a>
           <section className="gm-card">
             <h2>تحدياتك</h2>

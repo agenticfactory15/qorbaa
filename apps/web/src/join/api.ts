@@ -7,7 +7,7 @@ export type JoinChallenge =
   | { state: 'question'; token: string; attempt: number; question: number; total: number; prompt: string }
   | { state: 'invite'; guide: { name: string; relation: string } | null }
   | { state: 'verified' };
-export interface ClaimAsk { id: string; nasab: string; father: string; given: string; targetId?: string; asChild?: boolean; gender?: 'm' | 'f' }
+export interface ClaimAsk { id: string; nasab: string; father: string; given: string; askedAt: string; targetId?: string; asChild?: boolean; gender?: 'm' | 'f' }
 
 async function call<T>(path: string, body?: unknown): Promise<T> {
   let r: Response;

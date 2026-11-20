@@ -544,7 +544,7 @@ export class GamesService {
       const mineFrom = x.from_person_id === me.personId, other = mineFrom ? x.to_person_id : x.from_person_id;
       const toScore = x.to_score ?? x.guest_score;
       const state = toScore !== null ? 'done' : x.expires_at < new Date() ? 'expired' : mineFrom ? 'waiting_them' : 'waiting_me';
-      return { id: x.id, game: x.game, dir: mineFrom ? 'out' : 'in', other: { personId: other, name: names.get(other) ?? '', title: me.kin.title(me.personId, other) ?? 'قريبك' }, myScore: mineFrom ? x.from_score : toScore, theirScore: mineFrom ? toScore : x.from_score, state, viaWhatsApp: !!x.guest_token_hash };
+      return { id: x.id, game: x.game, dir: mineFrom ? 'out' : 'in', other: { personId: other, name: names.get(other) ?? '', title: me.kin.title(me.personId, other) ?? 'قريبك' }, myScore: mineFrom ? x.from_score : toScore, theirScore: mineFrom ? toScore : x.from_score, state, viaWhatsApp: !!x.guest_token_hash, createdAt: x.created_at.toISOString() };
     });
   }
 
