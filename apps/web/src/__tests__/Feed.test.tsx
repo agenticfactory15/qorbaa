@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Root } from '../Root';
-import { ago } from '../feed/Feed';
+import { ago } from '../frame/RelativeTime';
 
 // Home = news feed (FR-030–035, FR-097). The server filters what is shown; the client never decides visibility.
 const reply = (body: unknown, status = 200) => Promise.resolve(new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } }));
@@ -91,12 +91,25 @@ describe('post page and comments', () => {
   });
 });
 
+it('shows the notification time in the same style as the family feed', async () => {
+  const createdAt = new Date(Date.now() - 25 * 60 * 60_000).toISOString();
+  vi.stubGlobal('fetch', vi.fn((url: string) => url.endsWith('/api/inbox')
+    ? reply({ items: [{ id: 'i1', text: 'خبر جديد', href: '/post/1', createdAt, read: true }], unread: 0 })
+    : reply({})));
+  render(<Root path="/inbox" search="" />);
+  const time = await screen.findByText('أمس');
+  expect(time.closest('a')?.getAttribute('href')).toBe('/post/1');
+  expect(time.getAttribute('datetime')).toBe(createdAt);
+  expect(time.getAttribute('title')).toBeTruthy();
+});
+
 describe('D-125: home tabs', () => {
   it('«مجلس العائلة» · «يحتاجك» · «صِل رحمك», with counts of what is new; «يحتاجك» gathers what waits for me', async () => {
     localStorage.clear(); localStorage.setItem('qurba.seen.feed', '[]');
+    const fiveMinutesAgo = new Date(Date.now() - 5 * 60_000).toISOString();
     const fetch = vi.fn((url: string) => {
       if (url.includes('/api/feed')) return reply([post()]);
-      if (url.includes('/api/claims/pending')) return reply([{ id: 'c1', nasab: 'ماجد بن سلمان', father: 'سلمان', given: 'ماجد' }]);
+      if (url.includes('/api/claims/pending')) return reply([{ id: 'c1', askedAt: fiveMinutesAgo, nasab: 'ماجد بن سلمان', father: 'سلمان', given: 'ماجد' }]);
       if (url.includes('/api/ihsan/direct')) return reply([{ id: 'd1', requester: 'أحد أقاربك', title: null, biller: 'الكهرباء', amount: 640, remaining: 400, state: 'open', mine: false, helping: false, household: 6, orphans: 2 }]);
       if (url.includes('/api/me')) return reply({ password: null, google: null });
       return reply([]);
@@ -110,7 +123,10 @@ describe('D-125: home tabs', () => {
     expect(screen.getByText('احفظ دخولك ببريدك أو حساب Google')).toBeTruthy();
     expect(screen.getByText('فاتورة الكهرباء · بقي ٤٠٠ ر.س')).toBeTruthy();
     expect(screen.getByText('أحد أقاربك · أسرة من ٦ فيها يتيمان')).toBeTruthy();
-    expect(screen.getByText('هل تعرف ماجد بن سلمان؟')).toBeTruthy();
+    const claim = screen.getByText('هل تعرف ماجد بن سلمان؟').closest('li');
+    expect(claim?.querySelector('time')?.textContent).toBe('قبل ٥ دقائق');
+    expect(claim?.querySelector('time')?.dateTime).toBe(fiveMinutesAgo);
+    expect(screen.getByText('احفظ دخولك ببريدك أو حساب Google').closest('li')?.querySelector('time')).toBeNull();
     expect(location.hash).toBe('#need');
     await act(async () => { fireEvent.click(screen.getByRole('tab', { name: 'مجلس العائلة' })); });
     expect(screen.getByRole('tab', { name: 'يحتاجك' })).toBeTruthy(); // seen: the count is gone
