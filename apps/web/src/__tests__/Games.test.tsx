@@ -59,6 +59,24 @@ describe('games', () => {
     history.replaceState(null, '', '/');
   });
 
+  it('selects a relative found by first and father name outside the initial list', async () => {
+    const fetch = vi.fn((url: string, _init?: RequestInit) => url.endsWith('/games/relatives/search')
+      ? reply([{ personId: 'p2', name: 'فهد', title: 'ابن عمك', joined: true, generation: 0 }])
+      : reply([]));
+    vi.stubGlobal('fetch', fetch);
+    render(<Root path="/games/challenge" search="" />);
+    await screen.findByText('لا يوجد قريب بهذا الاسم.');
+    const input = screen.getByRole('searchbox', { name: 'ابحث عن قريب' });
+    fireEvent.change(input, { target: { value: 'فهد عبدالله' } });
+    const choose = await screen.findByRole('button', { name: 'اختر ابن عمك فهد' });
+    expect(fetch).toHaveBeenCalledWith('/api/games/relatives/search', expect.objectContaining({
+      method: 'POST', body: JSON.stringify({ query: 'فهد عبدالله' }),
+    }));
+    fireEvent.change(input, { target: { value: 'فهد عبدالله ' } });
+    fireEvent.click(choose);
+    expect(await screen.findByRole('heading', { name: /تحدَّ ابن عمك فهد/ })).toBeTruthy();
+  });
+
   it('sends an in-app challenge first and only opens the WhatsApp preview on request', async () => {
     const text = 'يا سعد، العب الجولة من https://qorbaa.test/games/challenge/c1';
     const fetch = vi.fn((url: string, _init?: RequestInit) => url.endsWith('/games/relatives')
