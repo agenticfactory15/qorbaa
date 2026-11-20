@@ -77,16 +77,20 @@ class UpgradeEntrypoint(unittest.TestCase):
         import shutil;shutil.copytree(HERE.parent/'public',d/'kit/public');shutil.copyfile(HERE.parent/'mvp/Caddyfile',d/'kit/mvp/Caddyfile')
         self.d=d
     def tearDown(self):self.tmp.cleanup()
-    def run_upgrade(self,host,run_id,check_only=False):
+    def run_upgrade(self,host,run_id,check_only=False,maintenance_effect=None):
         r=self.r;d=self.d;run=d/'state'/run_id;run.mkdir()
         host.candidate={}
         orig_check=r.check_candidates
         def capture(tags,previous,target):
             built=orig_check(tags,previous,target);host.candidate.update({k:built[k] for k in ('api','web')});return built
+        def maintenance(**kwargs):
+            host.calls.append(['storage-maintenance',kwargs])
+            if maintenance_effect:maintenance_effect(kwargs)
         patches=[mock.patch('subprocess.run',host),mock.patch.object(r,'ROOT',d/'root'),mock.patch.object(r,'SOURCE',d/'source'),mock.patch.object(r,'STATE',d/'state'),
                  mock.patch.object(r,'KIT',d/'kit'),mock.patch.object(r,'MVP',d/'kit/mvp'),mock.patch.object(r,'HOST',d/'Caddyfile'),mock.patch.object(r,'RUN',run,create=True),
                  mock.patch.object(r,'REVIEWED_PAIR',d/'state/reviewed-rollback.json'),mock.patch.object(r,'POSTHOG_STORE',d/'none.env'),mock.patch.object(r,'smoke',lambda:None),
                  mock.patch.object(r,'check_candidates',capture),mock.patch('os.uname',lambda:mock.Mock(machine='aarch64')),mock.patch('time.sleep',lambda s:None),
+                 mock.patch.object(r,'storage_maintenance',side_effect=maintenance),
                  mock.patch('pwd.getpwuid',lambda uid:mock.Mock(pw_name='ubuntu'))]
         for p in patches:p.start()
         try:r.upgrade(check_only)
@@ -104,6 +108,11 @@ class UpgradeEntrypoint(unittest.TestCase):
         host=Host();run=self.run_upgrade(host,'20261119T081900Z-ab12')
         first_tag=next(i for i,c in enumerate(host.calls) if 'tag' in c);first_build=next(i for i,c in enumerate(host.calls) if 'build' in c)
         self.assertLess(first_tag,first_build)                                   # pinned before any build
+        maintenance=[(n,c[1]) for n,c in enumerate(host.calls) if c[0]=='storage-maintenance']
+        self.assertEqual(len(maintenance),2)
+        self.assertLess(first_tag,maintenance[0][0]);self.assertLess(maintenance[0][0],first_build)
+        self.assertEqual(maintenance[0][1]['minimum_free'],8*1024**3)
+        self.assertGreater(maintenance[1][0],max(n for n,c in enumerate(host.calls) if 'up' in c))
         builds=[c[c.index('-t')+1] for c in host.calls if 'build' in c]
         self.assertEqual(builds,['qorbaa-mvp-'+x+':'+TARGET[:12]+'-20261119T081900Z-ab12' for x in ('check','api','web','browser')])
         self.assertEqual(host.tags['qorbaa-mvp-rollback-api:20261119T081900Z-ab12'],host.live['api'])
@@ -121,6 +130,21 @@ class UpgradeEntrypoint(unittest.TestCase):
         self.run_upgrade(host,'run-two',check_only=True)
         for t,i in first.items():self.assertEqual(host.tags[t],i)                  # nothing moved
         self.assertEqual(len([t for t in host.tags if t.startswith('qorbaa-mvp-api:'+TARGET[:12])]),2)
+    def test_low_space_stops_before_any_build_or_database_backup(self):
+        host=Host()
+        def low_space(kwargs):raise RuntimeError('Insufficient space')
+        with self.assertRaisesRegex(RuntimeError,'Insufficient space'):
+            self.run_upgrade(host,'low-space',maintenance_effect=low_space)
+        self.assertEqual(self.r.CURRENT_STAGE,'storage-preflight')
+        self.assertFalse([c for c in host.calls if 'build' in c or 'pg_dump' in c or 'stop' in c])
+    def test_post_deploy_cleanup_failure_does_not_roll_back_healthy_release(self):
+        host=Host();calls=[]
+        def fail_after_deploy(kwargs):
+            calls.append(kwargs)
+            if len(calls)==2:raise RuntimeError('maintenance failed')
+        run=self.run_upgrade(host,'post-warning',maintenance_effect=fail_after_deploy)
+        self.assertEqual(json.loads((self.d/'state/current.json').read_text())['phase'],'complete')
+        self.assertTrue((run/'storage-warning.json').is_file())
     def test_missing_live_images_stop_in_the_rollback_images_stage_before_any_build(self):
         host=Host(missing_live=True)
         with self.assertRaises(RuntimeError) as e:self.run_upgrade(host,'run-x')
