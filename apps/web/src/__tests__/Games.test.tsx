@@ -54,6 +54,37 @@ describe('games', () => {
     history.replaceState(null, '', '/');
   });
 
+  it('sends an in-app challenge first and only opens the WhatsApp preview on request', async () => {
+    const text = 'يا سعد، العب الجولة من https://qorbaa.test/games/challenge/c1';
+    const fetch = vi.fn((url: string, _init?: RequestInit) => url.endsWith('/games/relatives')
+      ? reply([{ personId: 'p2', name: 'سعد', title: 'عمك', joined: true, generation: 1 }])
+      : reply({ id: 'c1', joined: true, link: 'https://qorbaa.test/games/challenge/c1', text }));
+    vi.stubGlobal('fetch', fetch);
+    render(<Root path="/games/challenge" search="?round=r1" />);
+    fireEvent.click(await screen.findByRole('button', { name: 'أرسل التحدي إلى عمك سعد' }));
+    expect(await screen.findByRole('heading', { name: 'أُرسل التحدي في قُربى' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'العودة إلى التحديات' }).getAttribute('href')).toBe('/games#challenges');
+    expect(screen.queryByRole('link', { name: 'أرسل عبر واتساب' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'مشاركة إضافية عبر واتساب' }));
+    expect(screen.getByText(text)).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'أرسل عبر واتساب' }).getAttribute('href')).toBe(`https://wa.me/?text=${encodeURIComponent(text)}`);
+    expect(fetch.mock.calls.filter(([url]) => url.endsWith('/games/challenges'))).toHaveLength(1);
+  });
+
+  it('keeps WhatsApp as the primary delivery route for a relative without an account', async () => {
+    const text = 'تحدٍّ من قريبك https://qorbaa.test/g/guest';
+    vi.stubGlobal('fetch', vi.fn((url: string) => url.endsWith('/games/relatives')
+      ? reply([{ personId: 'p2', name: 'سعد', title: 'عمك', joined: false, generation: 1 }])
+      : reply({ id: 'c1', joined: false, link: 'https://qorbaa.test/g/guest', text })));
+    render(<Root path="/games/challenge" search="?round=r1" />);
+    fireEvent.click(await screen.findByRole('button', { name: 'اختر عمك سعد' }));
+    expect(await screen.findByRole('heading', { name: 'أرسل التحدي عبر واتساب' })).toBeTruthy();
+    const share = screen.getByRole('link', { name: 'أرسل عبر واتساب' });
+    expect(share.classList.contains('primary')).toBe(true);
+    expect(share.getAttribute('href')).toBe(`https://wa.me/?text=${encodeURIComponent(text)}`);
+    expect(screen.queryByText(/أرسلنا لقريبك إشعارًا/)).toBeNull();
+  });
+
   it('privacy: a man is not offered «المحارم والنساء»; a change is saved', async () => {
     const fetch = vi.fn((url: string, init?: RequestInit) => init?.method === 'PUT' ? reply({ ...settings, resultsAudience: 'close' }) : reply(summary));
     vi.stubGlobal('fetch', fetch);
