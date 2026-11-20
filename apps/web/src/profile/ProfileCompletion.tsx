@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { CityPicker } from '../locations/CityPicker';
 import { AudienceHelp } from '../privacy/AudienceHelp';
 import { toAsciiDigits } from '@qurba/arabic';
 import { toArabicDigits } from '@qurba/calendar';
@@ -6,7 +7,7 @@ import { Shell } from '../auth/AuthScreens';
 import { ApiError } from '../auth/api';
 import { AddRelativeSheet } from '../tree/TreeActions';
 import type { RelationKind } from '../tree/api';
-import { addKin, declare, AUDIENCE_LABEL, type CompletionItem, getProfile, profileErrorText, setBirth, setCity, setPhone, type Audience, type NameParts, type Profile } from './api';
+import { addKin, declare, AUDIENCE_LABEL, type CompletionItem, getProfile, profileErrorText, setBirth, setCity, setPhone, type Audience, type CitySelection, type NameParts, type Profile } from './api';
 
 // Profile completion after verification (UX-SPEC §8.1 steps 4–5, FR-007, D-063, D-064).
 // One question per card, each with «تخطَّ»; each shows its audience and lets him change it. Then the private indicator.
@@ -114,7 +115,7 @@ export function ProfileCompletion() {
   const [error, setError] = useState<string | null>(null);
   const [calendar, setCalendar] = useState<'hijri_umq' | 'greg'>('hijri_umq');
   const [year, setYear] = useState('');
-  const [city, setCityText] = useState('');
+  const [city, setCitySelection] = useState<CitySelection | null>(null);
   const [phone, setPhoneText] = useState('');
   const [aud, setAud] = useState<Audience>('verified');
   const [kinForm, setKinForm] = useState<KinKind | null>(null);
@@ -140,6 +141,7 @@ export function ProfileCompletion() {
   if (p === 'offline') return <Shell><Card title="تعذّر الاتصال"><p className="lead">{profileErrorText('offline')}</p></Card></Shell>;
   if (p === 'out') return <Shell><Card title="لست داخلًا"><a className="btn primary" href="/sign-in">الدخول</a></Card></Shell>;
 
+  const selectedCity = city ?? p.citySelection ?? null;
   const progress = <p className="hint" aria-live="polite">سؤال {toArabicDigits(ORDER.indexOf(step) + 1)} من {toArabicDigits(4)}</p>;
 
   return (
@@ -165,16 +167,13 @@ export function ProfileCompletion() {
       )}
 
       {step === 'city' && (
-        <form onSubmit={e => { e.preventDefault(); void save(() => setCity(city, aud)); }} noValidate>
+        <form onSubmit={e => { e.preventDefault(); if (selectedCity) void save(() => setCity(selectedCity.id, aud)); }} noValidate>
           <Card title="مدينتك">
             {progress}
-            <label className="field">
-              <span>المدينة التي تسكنها</span>
-              <input value={city} onChange={e => { setCityText(e.target.value); setError(null); }} autoComplete="address-level2" aria-invalid={!!error} />
-            </label>
+            <CityPicker value={selectedCity} legacyCity={p.city} onSelect={v => { setCitySelection(v); setError(null); }} />
             <AudiencePicker value={aud} options={p.audienceOptions} onChange={setAud} />
             {error && <p className="alert" role="alert">{error}</p>}
-            <Actions busy={busy} ready={!!city.trim()} label="اكتب المدينة أولًا" onSkip={next} />
+            <Actions busy={busy} ready={!!selectedCity} label="اختر مدينة أولًا" onSkip={next} />
           </Card>
         </form>
       )}

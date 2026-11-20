@@ -55,16 +55,18 @@ describe('profile completion', () => {
   });
 
   it('saves the birth year with Arabic digits and the phone with its audience', async () => {
-    const fetch = vi.fn()
-      .mockReturnValueOnce(reply(base({ city: 'الرياض' })))
-      .mockReturnValueOnce(reply(base({ city: 'الرياض', birth: { calendar: 'hijri_umq', year: 1410 } })))
-      .mockReturnValueOnce(reply({ error: 'phone_invalid' }, 400))
-      .mockReturnValueOnce(reply(base({ city: 'الرياض', birth: { calendar: 'hijri_umq', year: 1410 }, phone: '+966551234567', audiences: { phone: 'self', city: 'verified' } })));
+    const responses = [
+      () => reply(base({ city: 'الرياض' })),
+      () => reply(base({ city: 'الرياض', birth: { calendar: 'hijri_umq', year: 1410 } })),
+      () => reply({ error: 'phone_invalid' }, 400),
+      () => reply(base({ city: 'الرياض', birth: { calendar: 'hijri_umq', year: 1410 }, phone: '+966551234567', audiences: { phone: 'self', city: 'verified' } })),
+    ];
+    const fetch = vi.fn((url: string, _init?: RequestInit) => url.includes('/locations/') ? reply([]) : responses.shift()!());
     vi.stubGlobal('fetch', fetch);
     render(<Root path="/profile/complete" search="" />);
     fireEvent.change(await screen.findByLabelText('السنة'), { target: { value: '١٤١٠' } });
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'احفظ وتابع' })); });
-    expect(JSON.parse(fetch.mock.calls[1]![1].body)).toEqual({ calendar: 'hijri_umq', year: 1410 });
+    expect(JSON.parse(String(fetch.mock.calls.find(([url]) => url.endsWith('/birth'))?.[1]?.body))).toEqual({ calendar: 'hijri_umq', year: 1410 });
     expect(screen.getByRole('heading', { name: 'مدينتك' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'تخطَّ' }));
     fireEvent.change(screen.getByLabelText('رقم الجوال'), { target: { value: '12' } });
@@ -73,8 +75,31 @@ describe('profile completion', () => {
     expect((await screen.findByRole('alert')).textContent).toContain('رقم جوال صحيحًا');
     fireEvent.change(screen.getByLabelText('رقم الجوال'), { target: { value: '0551234567' } });
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'احفظ وتابع' })); });
-    expect(JSON.parse(fetch.mock.calls[3]![1].body)).toEqual({ phone: '0551234567', audience: 'self' });
+    expect(JSON.parse(String(fetch.mock.calls.filter(([url]) => url.endsWith('/phone')).at(-1)?.[1]?.body))).toEqual({ phone: '0551234567', audience: 'self' });
     expect(screen.getByRole('heading', { name: 'لتزداد صلتك بأخوالك وأنسابك' })).toBeTruthy();
+  });
+
+  it('defaults to Saudi Arabia and saves only the selected city ID from the chosen country', async () => {
+    const cairo = { id: 360630, country: 'EG', name: 'القاهرة', region: 'محافظة القاهرة' };
+    const fetch = vi.fn((url: string, _init?: RequestInit) => {
+      if (url.endsWith('/locations/countries')) return reply([{ code: 'SA', name: 'السعودية' }, { code: 'EG', name: 'مصر' }]);
+      if (url.includes('/locations/cities')) return reply(url.includes('country=EG') ? [cairo] : []);
+      if (url.endsWith('/profile/city')) return reply(base({ city: 'القاهرة، مصر', citySelection: cairo }));
+      return reply(base({ birth: { calendar: 'greg', year: 1990 } }));
+    });
+    vi.stubGlobal('fetch', fetch);
+    render(<Root path="/profile/complete" search="" />);
+    const country = await screen.findByRole('combobox', { name: 'الدولة' }) as HTMLSelectElement;
+    expect(country.value).toBe('SA');
+    await screen.findByRole('option', { name: 'مصر' });
+    fireEvent.change(country, { target: { value: 'EG' } });
+    fireEvent.change(screen.getByRole('searchbox', { name: 'ابحث عن مدينة' }), { target: { value: 'قاهره' } });
+    expect((screen.getByRole('button', { name: 'اختر مدينة أولًا' }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(await screen.findByRole('button', { name: /^القاهرة/ }));
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'احفظ وتابع' })); });
+    const body = fetch.mock.calls.find(([url]) => url.endsWith('/profile/city'))?.[1]?.body;
+    expect(JSON.parse(String(body))).toEqual({ cityId: cairo.id, audience: 'verified' });
+    expect(screen.getByRole('heading', { name: 'رقم جوالك' })).toBeTruthy();
   });
 
   it('adding a deceased mother offers a maternal uncle (D-064)', async () => {
