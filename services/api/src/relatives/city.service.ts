@@ -1,4 +1,5 @@
 import { Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { cityLabel } from '../locations/catalog';
 import type { Pool } from 'pg';
 import { normalizeName } from '@qurba/arabic';
 import { PG } from '../db/db';
@@ -23,8 +24,8 @@ export class CityService {
     if (!me) throw new NotFoundException({ error: 'no_person' });
     const kin = await this.kinship.engineFor(me.personId);
     if (!kin) throw new NotFoundException({ error: 'no_person' });
-    const rows = (await this.pool.query<{ id: string; city: string; phone: string | null; account_id: string | null }>(
-      `select p.id, p.city, p.phone_e164 as phone, p.account_id from person p
+    const rows = (await this.pool.query<{ id: string; city: string; city_id: number | null; phone: string | null; account_id: string | null }>(
+      `select p.id, p.city, p.city_id, p.phone_e164 as phone, p.account_id from person p
         where p.component_id = (select component_id from person where id = $1) and p.id <> $1 and p.city is not null and p.life_status <> 'deceased'`, [me.personId])).rows
       .filter(r => kin.has(r.id) && kin.connected(me.personId, r.id));
     const hidden = await hiddenFrom(this.pool, kin, me.personId, rows.map(r => r.id));
@@ -32,7 +33,8 @@ export class CityService {
     for (const r of rows) {
       if (hidden.has(r.id)) continue;
       const v = await this.policy.visible(me.personId, r.id, ['city', 'phone']);
-      if (v.has('city')) out.push({ id: r.id, city: r.city.trim(), phone: v.has('phone') ? r.phone : null, registered: !!r.account_id });
+      const label = v.has('city') ? cityLabel(r.city, r.city_id) : null;
+      if (label) out.push({ id: r.id, city: label, phone: v.has('phone') ? r.phone : null, registered: !!r.account_id });
     }
     return { me: me.personId, kin, list: out };
   }
@@ -45,7 +47,7 @@ export class CityService {
   }
 
   async inCity(accountId: string, cityIn: unknown): Promise<CityRelative[]> {
-    const city = typeof cityIn === 'string' ? normalizeName(cityIn.slice(0, 60)) : '';
+    const city = typeof cityIn === 'string' ? normalizeName(cityLabel(cityIn.slice(0, 200)) ?? '') : '';
     if (!city) return [];
     const { me, kin, list } = await this.visibleCities(accountId);
     const hits = list.filter(r => normalizeName(r.city) === city);

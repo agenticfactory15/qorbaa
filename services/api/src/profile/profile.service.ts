@@ -1,4 +1,5 @@
 import { BadRequestException, ConflictException, Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { cityLabel, requireCity, storedCity, type CitySelection } from '../locations/catalog';
 import type { Pool } from 'pg';
 import { toE164 } from '@qurba/arabic';
 import { PG, tx } from '../db/db';
@@ -18,6 +19,7 @@ export interface ProfileView {
   givenName: string;
   birth: { calendar: BirthCalendar; year: number } | null;
   city: string | null;
+  citySelection: CitySelection | null;
   phone: string | null;
   audiences: { phone: Audience; city: Audience };
   audienceOptions: Audience[];
@@ -73,8 +75,8 @@ export class ProfileService {
 
   async view(accountId: string): Promise<ProfileView> {
     const p = await this.me(accountId);
-    const r = await this.pool.query<{ given: string; birth_calendar: BirthCalendar | null; birth_year: number | null; city: string | null; phone_e164: string | null; phone_audience: Audience | null; city_audience: Audience | null }>(
-      `select pn.given, p.birth_calendar, p.birth_year, p.city, p.phone_e164, ps.phone_audience, ps.city_audience
+    const r = await this.pool.query<{ given: string; birth_calendar: BirthCalendar | null; birth_year: number | null; city: string | null; city_id: number | null; phone_e164: string | null; phone_audience: Audience | null; city_audience: Audience | null }>(
+      `select pn.given, p.birth_calendar, p.birth_year, p.city, p.city_id, p.phone_e164, ps.phone_audience, ps.city_audience
          from person p join person_name pn on pn.person_id = p.id left join privacy_setting ps on ps.person_id = p.id where p.id = $1`,
       [p.personId],
     );
@@ -112,7 +114,8 @@ export class ProfileService {
       gender: p.gender,
       givenName: row.given,
       birth,
-      city: row.city,
+      city: cityLabel(row.city, row.city_id),
+      citySelection: storedCity(row.city, row.city_id),
       phone: row.phone_e164,
       audiences: { phone: row.phone_audience ?? (p.gender === 'f' ? 'mahrams_women' : 'verified'), city: row.city_audience ?? (p.gender === 'f' ? 'mahrams_women' : 'verified') }, // D-147
       audienceOptions: AUDIENCES.filter(a => a !== 'mahrams_women' || p.gender === 'f'),
@@ -190,11 +193,12 @@ export class ProfileService {
     return this.view(accountId);
   }
 
-  private async setWithAudience(accountId: string, field: 'city' | 'phone', value: string, audienceIn: unknown): Promise<ProfileView> {
+  private async setWithAudience(accountId: string, field: 'city' | 'phone', value: string, audienceIn: unknown, cityId?: number): Promise<ProfileView> {
     const p = await this.me(accountId);
     const audience = audienceIn === undefined ? undefined : checkAudience(audienceIn, p.gender);
     await tx(this.pool, async c => {
-      await c.query(`update person set ${field === 'city' ? 'city' : 'phone_e164'} = $2 where id = $1`, [p.personId, value]);
+      if (field === 'city') await c.query('update person set city = $2, city_id = $3 where id = $1', [p.personId, value, cityId]);
+      else await c.query('update person set phone_e164 = $2 where id = $1', [p.personId, value]);
       await c.query('insert into privacy_setting (person_id) values ($1) on conflict do nothing', [p.personId]);
       if (audience) await c.query(`update privacy_setting set ${field}_audience = $2, updated_at = now() where person_id = $1`, [p.personId, audience]);
       await changeSet(c, accountId, `profile.${field}`, { person: p.personId, audience: audience ?? null }); // the value itself stays out of the log
@@ -202,10 +206,9 @@ export class ProfileService {
     return this.view(accountId);
   }
 
-  async setCity(accountId: string, city: unknown, audience: unknown): Promise<ProfileView> {
-    const v = typeof city === 'string' ? city.replace(/\s+/g, ' ').trim() : '';
-    if (!v || v.length > 60 || /[<>{}]/.test(v)) throw bad('city_invalid');
-    return this.setWithAudience(accountId, 'city', v, audience);
+  async setCity(accountId: string, cityId: unknown, legacy: unknown, audience: unknown): Promise<ProfileView> {
+    const city = requireCity(cityId, legacy);
+    return this.setWithAudience(accountId, 'city', city.label, audience, city.id);
   }
 
   async setPhone(accountId: string, phone: unknown, audience: unknown): Promise<ProfileView> {

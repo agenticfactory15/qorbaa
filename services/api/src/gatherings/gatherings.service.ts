@@ -1,4 +1,5 @@
 import { BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { cityLabel } from '../locations/catalog';
 import type { Pool } from 'pg';
 import type { Kinship } from '@qurba/kinship';
 import { normalizeName } from '@qurba/arabic';
@@ -68,15 +69,15 @@ export class GatheringsService {
     const gender = o.gender === 'm' || o.gender === 'f' ? o.gender : null;
     // Women's gatherings are organised by women (privacy of women, D-101).
     if (gender === 'f' && me.gender !== 'f') throw bad('women_only_by_women');
-    const city = txt(o.city).slice(0, 60) || null;
+    const city = cityLabel(txt(o.city).slice(0, 200));
     const ages = Array.isArray(o.ages) ? [...new Set(o.ages.filter((x): x is AgeBand => AGE_BANDS.includes(x as AgeBand)))] : [];
     return { ancestorId: ancestorId as string | null, city, gender, minors: o.minors === true, ages: ages.length && ages.length < AGE_BANDS.length ? ages : null };
   }
 
   /** The members a target reaches: joined, living, confirmed relatives of the organiser, not blocked either way. */
   async targetMembers(me: { personId: string; accountId: string; kin: Kinship }, t: Target): Promise<string[]> {
-    const rows = (await this.pool.query<{ id: string; account_id: string; gender: 'm' | 'f'; birth_year: number | null; birth_calendar: string | null; city: string | null }>(
-      `select p.id, p.account_id, p.gender, p.birth_year, p.birth_calendar, p.city from person p
+    const rows = (await this.pool.query<{ id: string; account_id: string; gender: 'm' | 'f'; birth_year: number | null; birth_calendar: string | null; city: string | null; city_id: number | null }>(
+      `select p.id, p.account_id, p.gender, p.birth_year, p.birth_calendar, p.city, p.city_id from person p
         where p.component_id = (select component_id from person where id = $1) and p.account_id is not null and p.life_status <> 'deceased' and p.id <> $1
           and not exists (select 1 from block b where (b.blocker_account_id = $2 and b.blocked_account_id = p.account_id) or (b.blocked_account_id = $2 and b.blocker_account_id = p.account_id))`,
       [me.personId, me.accountId])).rows;
@@ -95,7 +96,10 @@ export class GatheringsService {
         if (!t.ages.includes(b)) continue;
       }
       // A city only as the organiser may see it: a hidden city is never matched (nothing about it can be inferred).
-      if (t.city) { if (!r.city || normalizeName(r.city) !== normalizeName(t.city) || !(await this.policy.visible(me.personId, r.id, ['city'])).has('city')) continue; }
+      if (t.city) {
+        if (!(await this.policy.visible(me.personId, r.id, ['city'])).has('city')) continue;
+        if (normalizeName(cityLabel(r.city, r.city_id) ?? '') !== normalizeName(t.city)) continue;
+      }
       out.push(r.account_id);
     }
     return out;
@@ -106,10 +110,14 @@ export class GatheringsService {
     const me = await this.me(accountId);
     const anc = this.nasab(me.kin, me.personId);
     const names = new Map((await this.pool.query<{ person_id: string; given: string }>('select person_id, given from person_name where person_id = any($1::uuid[])', [anc])).rows.map(x => [x.person_id, x.given]));
-    const cityRows = (await this.pool.query<{ id: string; city: string }>(
-      `select p.id, p.city from person p where p.component_id = $1 and p.account_id is not null and p.city is not null and p.id <> $2`, [me.comp, me.personId])).rows;
-    const cities = new Map<string, number>();
-    for (const r of cityRows) if ((await this.policy.visible(me.personId, r.id, ['city'])).has('city')) cities.set(r.city, (cities.get(r.city) ?? 0) + 1);
+    const cityRows = (await this.pool.query<{ id: string; city: string; city_id: number | null }>(
+      `select p.id, p.city, p.city_id from person p where p.component_id = $1 and p.account_id is not null and p.city is not null and p.id <> $2`, [me.comp, me.personId])).rows;
+    const cities = new Set<string>();
+    for (const r of cityRows) {
+      if (!(await this.policy.visible(me.personId, r.id, ['city'])).has('city')) continue;
+      const label = cityLabel(r.city, r.city_id);
+      if (label) cities.add(label);
+    }
     const target = b.target ? this.cleanTarget(b.target, me) : { ancestorId: null, city: null, gender: null, minors: false };
     return {
       grandfathers: anc.map((id, i) => ({ id, name: names.get(id) ?? '', level: i + 1 })),

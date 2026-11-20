@@ -3,11 +3,13 @@ import { ApiError } from '../auth/api';
 
 export type Audience = 'verified' | 'close' | 'mahrams_women' | 'self';
 export interface Kin { given: string; alive: boolean | null; confirmed: boolean }
+export interface CitySelection { id: number; country: string; name: string; region: string | null }
 export interface Profile {
   gender: 'm' | 'f';
   givenName: string;
   birth: { calendar: 'hijri_umq' | 'greg'; year: number } | null;
   city: string | null;
+  citySelection?: CitySelection | null;
   phone: string | null;
   audiences: { phone: Audience; city: Audience };
   audienceOptions: Audience[];
@@ -40,7 +42,14 @@ export interface Completion {
 export const declare = (category: string, state: 'none' | 'unknown' | null) => call<Profile>('/declarations', 'PUT', { category, state });
 export const getProfile = () => call<Profile>('');
 export const setBirth = (calendar: 'hijri_umq' | 'greg', year: number) => call<Profile>('/birth', 'PUT', { calendar, year });
-export const setCity = (city: string, audience: Audience) => call<Profile>('/city', 'PUT', { city, audience });
+async function locationChoices<T>(path: string): Promise<T[]> {
+  const choices = await call<T[]>(path);
+  if (!Array.isArray(choices)) throw new ApiError(0, 'locations_unavailable');
+  return choices;
+}
+export const getCountries = () => locationChoices<{ code: string; name: string }>('/locations/countries');
+export const getCities = (country: string, q: string) => locationChoices<CitySelection>(`/locations/cities?${new URLSearchParams({ country, q })}`);
+export const setCity = (cityId: number, audience: Audience) => call<Profile>('/city', 'PUT', { cityId, audience });
 export const setPhone = (phone: string, audience: Audience) => call<Profile>('/phone', 'PUT', { phone, audience });
 export const addKin = (kind: 'mother' | 'spouse' | 'milk_mother' | 'maternal_uncle', name: NameParts, alive: boolean | null) =>
   call<Profile>('/kin', 'POST', { kind, name, alive });
@@ -56,7 +65,7 @@ export function profileErrorText(code: string): string {
   switch (code) {
     case 'year_invalid': return 'اكتب سنة صحيحة.';
     case 'phone_invalid': return 'اكتب رقم جوال صحيحًا، مثل ٠٥٥١٢٣٤٥٦٧ أو رقمًا دوليًا يبدأ بـ +.';
-    case 'city_invalid': return 'اكتب اسم المدينة.';
+    case 'city_invalid': return 'اختر مدينة من القائمة.';
     case 'name_invalid': return 'اكتب الاسم بالحروف فقط.';
     case 'mother_exists': return 'والدتك مضافة من قبل.';
     case 'grandfather_name_missing': return 'اكتب اسم والد أمك أولًا.';

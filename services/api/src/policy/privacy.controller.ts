@@ -1,4 +1,5 @@
 import { BadRequestException, Body, Controller, Delete, Get, HttpCode, Inject, NotFoundException, Param, Post, Put, Req } from '@nestjs/common';
+import { cityLabel } from '../locations/catalog';
 import { hiddenFrom, PRESENCE_DEFAULT_WOMEN } from './presence';
 import type { Request } from 'express';
 import type { Pool } from 'pg';
@@ -104,8 +105,8 @@ export class PrivacyController {
     const kin = await this.kinship.engineFor(me.personId);
     if (kin && (await hiddenFrom(this.pool, kin, me.personId, [id])).size) throw new NotFoundException({ error: 'not_found' }); // D-101
     const vis = await this.policy.visible(me.personId, id, ['profile', 'phone', 'city', 'messaging']);
-    const r = (await this.pool.query<{ given: string; account_id: string | null; birth_calendar: string | null; birth_year: number | null; city: string | null; phone_e164: string | null; life_status: string }>(
-      `select pn.given, p.account_id, p.birth_calendar, p.birth_year, p.city, p.phone_e164, p.life_status from person p join person_name pn on pn.person_id = p.id where p.id = $1`, [id])).rows[0]!;
+    const r = (await this.pool.query<{ given: string; account_id: string | null; birth_calendar: string | null; birth_year: number | null; city: string | null; city_id: number | null; phone_e164: string | null; life_status: string }>(
+      `select pn.given, p.account_id, p.birth_calendar, p.birth_year, p.city, p.city_id, p.phone_e164, p.life_status from person p join person_name pn on pn.person_id = p.id where p.id = $1`, [id])).rows[0]!;
     const mine = id === me.personId;
     const blockedByMe = !!r.account_id && !!(await this.pool.query('select 1 from block where blocker_account_id = $1 and blocked_account_id = $2', [me.accountId, r.account_id])).rowCount;
     return {
@@ -113,7 +114,7 @@ export class PrivacyController {
       name: r.given,
       registered: !!r.account_id,
       birth: vis.has('profile') && r.birth_year ? { calendar: r.birth_calendar, year: r.birth_year } : null,
-      city: vis.has('city') ? r.city : null,
+      city: vis.has('city') ? cityLabel(r.city, r.city_id) : null,
       phone: vis.has('phone') && r.life_status !== 'deceased' ? r.phone_e164 : null,
       canBlock: !mine && !!r.account_id,
       blockedByMe,

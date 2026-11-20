@@ -1,4 +1,5 @@
 import { BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { cityLabel } from '../locations/catalog';
 import { hiddenFrom } from '../policy/presence';
 import type { Pool } from 'pg';
 import { PG, tx } from '../db/db';
@@ -143,7 +144,8 @@ export class PagesService {
       // A registered person's birth year (so his age) follows his profile audience; an unregistered person shows lineage only.
       const vis = x.account_id ? await this.policy.visible(me.personId, x.id, ['profile', 'city']) : new Set();
       if (!vis.has('profile')) continue;
-      const city = vis.has('city') ? (await this.pool.query<{ city: string | null }>('select city from person where id = $1', [x.id])).rows[0]?.city ?? null : null;
+      const residence = vis.has('city') ? (await this.pool.query<{ city: string | null; city_id: number | null }>('select city, city_id from person where id = $1', [x.id])).rows[0] : undefined;
+      const city = residence ? cityLabel(residence.city, residence.city_id) : null;
       out.push({ personId: x.id, name: x.given, title: me.kin.title(me.personId, x.id), age, city });
     }
     return out.sort((a, b) => b.age - a.age);
@@ -280,10 +282,16 @@ export class PagesService {
               count(*) filter (where p.gender = 'm')::int as men, count(*) filter (where p.gender = 'f')::int as women, count(*) filter (where p.account_id is not null)::int as registered
          from membership m join person p on p.id = m.person_id where m.group_id = $1 and m.basis = 'lineage' and p.component_id = $2`, [groupId, comp])).rows[0]!;
     // Cities only from people who share their city with all verified relatives (D-059 default), counted, never listed by person.
-    const cities = (await this.pool.query<{ city: string; n: number }>(
-      `select p.city, count(*)::int as n from membership m join person p on p.id = m.person_id left join privacy_setting s on s.person_id = p.id
+    const cityRows = (await this.pool.query<{ city: string; city_id: number | null; n: number }>(
+      `select p.city, p.city_id, count(*)::int as n from membership m join person p on p.id = m.person_id left join privacy_setting s on s.person_id = p.id
         where m.group_id = $1 and p.component_id = $2 and p.city is not null and p.account_id is not null and coalesce(s.city_audience, case when p.gender = 'f' then 'mahrams_women' else 'verified' end) = 'verified'
-        group by p.city order by n desc limit 10`, [groupId, comp])).rows;
+        group by p.city, p.city_id`, [groupId, comp])).rows;
+    const byCity = new Map<string, number>();
+    for (const r of cityRows) {
+      const label = cityLabel(r.city, r.city_id);
+      if (label) byCity.set(label, (byCity.get(label) ?? 0) + r.n);
+    }
+    const cities = [...byCity].map(([city, n]) => ({ city, n })).sort((a, b) => b.n - a.n || a.city.localeCompare(b.city, 'ar')).slice(0, 10);
     const members = (await this.pool.query<{ id: string }>(`select m.person_id as id from membership m join person p on p.id = m.person_id where m.group_id = $1 and m.basis = 'lineage' and p.component_id = $2`, [groupId, comp])).rows.map(x => x.id);
     // The furthest known ancestor: up each man's paternal line in the tree, whether or not every father carries the
     // family's membership (owner's report: the line was cut at a linked person and a nearer grandfather was shown).
