@@ -21,6 +21,10 @@ const identity=(table,row)=>table==='reference_source'?{source_id:row.source_id}
  ['lineage_entity_match_candidate','lineage_assertion_conflict'].includes(table)?{a:row.a,b:row.b}:
  table==='lineage_profile_paragraph'?{revision_id:row.revision_id,ordinal:row.ordinal}:
  table==='lineage_profile_citation'?{revision_id:row.revision_id,ordinal:row.ordinal,evidence_id:row.evidence_id}:{id:row.id};
+function cohortPredicate(table){
+ const keys=Object.keys(identity(table,{}));
+ return `exists(select 1 from jsonb_populate_recordset(null::${table},$1::jsonb) r where ${keys.map(k=>`t."${k}"=r."${k}"`).join(' and ')})`;
+}
 
 export function sourceCompatible(incoming,existing){
  need(normalize(incoming.title_ar)===normalize(existing.title_ar)&&normalize(incoming.author_ar)===normalize(existing.author_ar),'source bibliographic identity differs');
@@ -93,13 +97,13 @@ async function safetySnapshot(c,state,phase){
    const where=t==='lineage_profile_revision'?'where not (t.entity_id=any($1::uuid[]))':
     'where not exists(select 1 from lineage_profile_revision p where p.id=t.revision_id and p.entity_id=any($1::uuid[]))';
    result[t]=await fingerprint(c,t,where,[entityIds]);
-  }else result[t]=await fingerprint(c,t,'where not exists(select 1 from jsonb_array_elements($1::jsonb) r where to_jsonb(t) @> r)',[JSON.stringify(state[t].map(r=>identity(t,r)))]);
+  }else result[t]=await fingerprint(c,t,'where not '+cohortPredicate(t),[JSON.stringify(state[t].map(r=>identity(t,r)))]);
  }
  result.prior_review_events=await fingerprint(c,'lineage_review_event','where assertion_id is null or not(assertion_id=any($1::uuid[]))',[state.lineage_assertion.map(a=>a.id)]);
  return result;
 }
 async function cohortCounts(c,state){
- const counts={};for(const t of tables)counts[t]=Number((await c.query(`select count(*) n from ${t} t where exists(select 1 from jsonb_array_elements($1::jsonb) r where to_jsonb(t) @> r)`,[JSON.stringify(state[t].map(r=>identity(t,r)))])).rows[0].n);return counts;
+ const counts={};for(const t of tables)counts[t]=Number((await c.query(`select count(*) n from ${t} t where ${cohortPredicate(t)}`,[JSON.stringify(state[t].map(r=>identity(t,r)))])).rows[0].n);return counts;
 }
 function sameClaim(actual,original){
  return ['id','run_id','subject_entity_id','predicate','object_entity_id','object_text','summary_ar'].every(k=>isDeepStrictEqual(actual[k]??null,original[k]??null));
@@ -122,16 +126,17 @@ export async function executeCohort(pool,original,{phase='import',commit=false,d
   }
   const before=await safetySnapshot(c,state,phase);
   // Snapshot the shared sources/places as well; they are excluded from unrelated-cohort hashes.
-  const sharedBefore={};for(const t of ['reference_source','lineage_place'])sharedBefore[t]=(await c.query(`select to_jsonb(t) row from ${t} t where exists(select 1 from jsonb_array_elements($1::jsonb) r where to_jsonb(t) @> r) order by to_jsonb(t)::text`,[JSON.stringify(state[t].map(r=>identity(t,r)))])).rows.map(r=>r.row);
+  const sharedBefore={};for(const t of ['reference_source','lineage_place'])sharedBefore[t]=(await c.query(`select to_jsonb(t) row from ${t} t where ${cohortPredicate(t)} order by to_jsonb(t)::text`,[JSON.stringify(state[t].map(r=>identity(t,r)))])).rows.map(r=>r.row);
+  const preservedClaims=[];
   if(phase==='import'){
    const prior=(await c.query('select * from lineage_assertion where id=any($1::uuid[])',[ids])).rows;
    if(prior.length){
     const runs=(await c.query('select id,detail from lineage_ingest_run where id=any($1::uuid[])',[runIds])).rows;
     need(runs.every(r=>r.detail?.anazah_round3_load?.release_sha256===SHA),'prior cohort provenance missing');
-    for(const old of prior){const a=state.lineage_assertion.find(x=>x.id===old.id);need(sameClaim(old,a),'existing claim differs from immutable artifact');
-     for(const key of ['status','reviewer','decision_reason','reviewed_at'])if(old[key]!=null)a[key]=old[key] instanceof Date?old[key].toISOString():old[key];}
+    for(const old of prior){const a=state.lineage_assertion.find(x=>x.id===old.id);need(sameClaim(old,a),'existing claim differs from immutable artifact');preservedClaims.push(old);}
    }
-   await insertRows(c,state);
+   const existingIds=new Set(prior.map(a=>a.id));
+   await insertRows(c,{...state,lineage_assertion:state.lineage_assertion.filter(a=>!existingIds.has(a.id))});
   }else{
    need(isDeepStrictEqual(await cohortCounts(c,state),Object.fromEntries(tables.map(t=>[t,state[t].length]))),'complete imported cohort required');
    const runs=(await c.query('select id,detail from lineage_ingest_run where id=any($1::uuid[])',[runIds])).rows;
@@ -140,8 +145,8 @@ export async function executeCohort(pool,original,{phase='import',commit=false,d
    let changed=0,preserved=0;
    for(const a of loaded){
     const source=original.lineage_assertion.find(x=>x.id===a.id);need(source&&sameClaim(a,source),'loaded historical claim changed');
-    if(a.reviewer&&a.reviewer!==POLICY||!['needs_review','extracted','disputed'].includes(a.status)){preserved++;continue;}
-    const status=approvalFor(source);if(status===a.status&&a.reviewer===POLICY)continue;
+    if(a.reviewer&&a.reviewer!==POLICY||!['needs_review','extracted','disputed'].includes(a.status)){preserved++;preservedClaims.push(a);continue;}
+    const status=approvalFor(source);if(status===a.status&&a.reviewer===POLICY){preservedClaims.push(a);continue;}
     const supported=(await c.query(`select 1 from lineage_evidence e join reference_source_unit u on u.id=e.source_unit_id join reference_source s on s.source_id=u.source_id join lineage_ingest_run r on r.id=$2
       where e.assertion_id=$1 and e.stance='supports' and u.state='processed' and r.state='completed' and s.rights<>'denied'
       and (s.processing_basis='factual_research' or s.rights='permitted') and s.source_id not in ('S05','S06')
@@ -152,8 +157,8 @@ export async function executeCohort(pool,original,{phase='import',commit=false,d
    }
    // Append only original claim summaries with their own approved supporting citations.
    for(const entity of state.lineage_entity){
-    const facts=(await c.query(`select a.id,a.summary_ar,min(e.id::text)::uuid evidence_id from lineage_assertion a join lineage_evidence e on e.assertion_id=a.id and e.stance='supports'
-      where a.subject_entity_id=$1 and a.id=any($2::uuid[]) and a.status='approved' group by a.id order by a.id`,[entity.id,ids])).rows;
+    const facts=(await c.query(`select min(a.id::text)::uuid id,a.summary_ar,min(e.id::text)::uuid evidence_id from lineage_assertion a join lineage_evidence e on e.assertion_id=a.id and e.stance='supports'
+      where a.subject_entity_id=$1 and a.id=any($2::uuid[]) and a.status='approved' group by a.predicate,a.summary_ar order by a.predicate,a.summary_ar`,[entity.id,ids])).rows;
     if(!facts.length)continue;
     const id=uuid([POLICY,'profile',entity.id,hash(facts)]);
     if((await c.query('select 1 from lineage_profile_revision where id=$1',[id])).rowCount)continue;
@@ -165,6 +170,10 @@ export async function executeCohort(pool,original,{phase='import',commit=false,d
    }
   }
   await c.query('set constraints all immediate');
+  if(preservedClaims.length){
+   const actual=(await c.query('select * from lineage_assertion where id=any($1::uuid[]) order by id',[preservedClaims.map(a=>a.id)])).rows;
+   need(isDeepStrictEqual(actual,preservedClaims.sort((a,b)=>a.id.localeCompare(b.id))),'preexisting cohort decisions changed');
+  }
   need(isDeepStrictEqual(before,await safetySnapshot(c,state,phase)),'protected member data or preexisting historical rows changed');
   for(const t of ['reference_source','lineage_place'])for(const old of sharedBefore[t]){
    const row=(await c.query(`select to_jsonb(t) row from ${t} t where to_jsonb(t) @> $1::jsonb`,[JSON.stringify(identity(t,old))])).rows[0]?.row;

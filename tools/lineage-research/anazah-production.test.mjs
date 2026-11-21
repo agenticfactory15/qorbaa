@@ -27,7 +27,7 @@ test('projection is immutable, retains disputes/provenance and manufactures no h
  assert.equal(p.reference_source_unit[0].state,'processed');
  assert.equal(p.lineage_ingest_run[0].detail.anazah_round3_load.release_sha256,SHA);
  assert.equal(p.lineage_evidence.every(e=>e.short_excerpt===null&&!e.human_checked_at),true);
- s.reference_source_unit[0].state='blocked';assert.throws(()=>project(s),/blocked/);
+ s.reference_source_unit[0].state='blocked';s.reference_source_unit[0].reason='synthetic blocked page';assert.throws(()=>project(s),/blocked/);
 });
 test('automatic policy preserves disputes and the specifically unresolved structural path',()=>{
  assert.equal(approvalFor({status:'disputed'}),'disputed');
