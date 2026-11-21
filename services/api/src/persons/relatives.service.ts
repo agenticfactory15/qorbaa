@@ -6,6 +6,7 @@ import { PG, tx } from '../db/db';
 import { KinshipService } from '../kinship/kinship.service';
 import { ChangesService, removePerson } from '../changes/changes.service';
 import { addNursingRelation, addRelation, changeSet, cleanName, createPerson, lineageGroup, optionalNamePart, personOfAccount, type Db, type Gender } from './persons';
+import { RolesService } from '../roles/roles.service';
 import { requireAdminFamilyPerson } from './admin-scope';
 import { normalizeName, toE164 } from '@qurba/arabic';
 
@@ -31,7 +32,8 @@ export function parseYear(v: unknown): YearIn | null {
 const greg = (d: { calendar: string; year: number }) => (d.calendar === 'greg' ? d.year : Math.round(d.year * 32 / 33 + 622));
 @Injectable()
 export class RelativesService {
-  constructor(@Inject(PG) private readonly pool: Pool, @Inject(KinshipService) private readonly kinship: KinshipService, @Inject(ChangesService) private readonly changes: ChangesService) {}
+  constructor(@Inject(PG) private readonly pool: Pool, @Inject(KinshipService) private readonly kinship: KinshipService, @Inject(ChangesService) private readonly changes: ChangesService,
+    @Inject(RolesService) private readonly roles: RolesService) {}
 
   /** The viewer and the node; the node must be one of his verified relatives (or himself). */
   async access(accountId: string, nodeId: string) {
@@ -116,9 +118,8 @@ export class RelativesService {
       }
       const cs = await changeSet(c, accountId, 'person.facts', { person: nodeId, before: { ...before, names: namesBefore }, after: { life_status: life, birth, death, ...(city !== undefined ? { city: city?.label ?? null, city_id: city?.id ?? null } : {}), names: n ? { given, family, kunya, nickname } : undefined } });
       await c.query('update change_set set target_person_id = $2 where id = $1', [cs, nodeId]);
-      if (adminFamilyId !== undefined) await c.query(
-        'insert into audit_log (actor_account_id, action, object_ref, detail) values ($1, $2, $3, $4)',
-        [accountId, 'admin.person_facts', `person:${nodeId}`, JSON.stringify({ family: adminFamilyId, reason: b.reason, phoneChanged: phone !== undefined })]);
+      if (adminFamilyId !== undefined) await this.roles.audit(c, accountId, 'admin.person_facts', `person:${nodeId}`,
+        { family: adminFamilyId, reason: b.reason, phoneChanged: phone !== undefined });
     });
     return this.getFacts(accountId, nodeId, adminFamilyId);
   }

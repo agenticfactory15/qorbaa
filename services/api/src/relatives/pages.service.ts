@@ -5,6 +5,7 @@ import type { Pool } from 'pg';
 import { PG, tx } from '../db/db';
 import { KinshipService } from '../kinship/kinship.service';
 import { personOfAccount, type Db } from '../persons/persons';
+import { RolesService } from '../roles/roles.service';
 import { requireAdminFamily } from '../persons/admin-scope';
 import { normalizeName } from '@qurba/arabic';
 import { PolicyService } from '../policy/policy.service';
@@ -21,7 +22,7 @@ const hijriNow = () => Math.floor((new Date().getUTCFullYear() - 622) * 33 / 32)
 @Injectable()
 export class PagesService {
   constructor(@Inject(PG) private readonly pool: Pool, @Inject(KinshipService) private readonly kinship: KinshipService, @Inject(PolicyService) private readonly policy: PolicyService,
-    @Inject(TimelineService) private readonly timeline: TimelineService) {}
+    @Inject(TimelineService) private readonly timeline: TimelineService, @Inject(RolesService) private readonly roles: RolesService) {}
 
   private async me(accountId: string) {
     const p = await personOfAccount(this.pool, accountId);
@@ -468,9 +469,7 @@ export class PagesService {
         [page.id, accountId, reason, asAdmin ? current?.source ?? null : source, body, JSON.stringify(refs), JSON.stringify(narrations)]);
       await c.query('update knowledge_page set current_revision_id = $2 where id = $1', [page.id, rev.rows[0]!.id]);
       if (audience && body) await this.timeline.share(c, 'group_about', groupId, accountId, audience);
-      if (asAdmin) await c.query(
-        'insert into audit_log (actor_account_id, action, object_ref, detail) values ($1, $2, $3, $4)',
-        [accountId, 'admin.family_about', `family:${groupId}`, JSON.stringify({ revision: rev.rows[0]!.id, reason })]);
+      if (asAdmin) await this.roles.audit(c, accountId, 'admin.family_about', `family:${groupId}`, { revision: rev.rows[0]!.id, reason });
       return { body, revisionId: rev.rows[0]!.id };
     });
     return asAdmin ? result : this.familyPage(accountId, groupId);
