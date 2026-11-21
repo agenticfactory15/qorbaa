@@ -1,0 +1,123 @@
+{
+  "date": "2026-11-21",
+  "scope": "anazah",
+  "source_specific_sa_family_entities": 522,
+  "source_reported_paths": 524,
+  "distinct_normalized_family_names": 375,
+  "distinct_names_are_not_unique_families": true,
+  "entity_kinds": {
+    "family": 523,
+    "tribe": 1,
+    "unknown": 421,
+    "branch": 72,
+    "fakhdh": 14
+  },
+  "s01_curated_family_entries": 30,
+  "s01_curated_source_units": 32,
+  "s08_ocr_sa_family_candidates": 435,
+  "root_only_paths": 44,
+  "paths_with_named_intermediates": 480,
+  "disputed_paths": 5,
+  "disputed_assertions": 24,
+  "approved_assertions": 0,
+  "publishable_entities": 0,
+  "human_checked_evidence": 0,
+  "unsupported_assertions": 0,
+  "schema_errors": [],
+  "scanned_source_pages": 2806,
+  "page_scan_details": {
+    "S01": {
+      "source_id": "S01",
+      "pages_scanned": 924,
+      "tribe_mention_pages": 199,
+      "related_branch_only_pages": 36,
+      "approved": 0,
+      "exhaustive_census": false
+    },
+    "S02": {
+      "source_id": "S02",
+      "pages_scanned": 953,
+      "tribe_mention_pages": 360,
+      "related_branch_only_pages": 22,
+      "approved": 0,
+      "exhaustive_census": false
+    },
+    "S03": {
+      "source_id": "S03",
+      "pages_scanned": 319,
+      "tribe_mention_pages": 6,
+      "related_branch_only_pages": 2,
+      "approved": 0,
+      "exhaustive_census": false
+    },
+    "S08": {
+      "source_id": "S08",
+      "pages_scanned": 610,
+      "tribe_mention_pages": 443,
+      "related_branch_only_pages": 73,
+      "approved": 0,
+      "exhaustive_census": false
+    }
+  },
+  "manual_dictionary_boundary_queue": 0,
+  "author_errata_digital_pages": [
+    607,
+    608,
+    609,
+    610
+  ],
+  "author_errata_fully_adjudicated": false,
+  "physical_images_verified": false,
+  "all_families_enumerated": false,
+  "production_ready": false,
+  "production_executed": false,
+  "row_counts": {
+    "reference_source": 5,
+    "lineage_ingest_run": 530,
+    "reference_source_unit": 3337,
+    "lineage_entity": 1031,
+    "lineage_name": 1,
+    "lineage_assertion": 4166,
+    "lineage_evidence": 4170,
+    "lineage_place": 160,
+    "lineage_entity_place": 525,
+    "lineage_entity_match_candidate": 1086,
+    "lineage_assertion_conflict": 2,
+    "lineage_profile_revision": 530,
+    "lineage_profile_paragraph": 530,
+    "lineage_profile_citation": 532
+  },
+  "round": 2,
+  "previous_active_family_records": 465,
+  "new_sa_boundary_candidates": 57,
+  "superseded_family_records": 1,
+  "total_archived_and_active_family_records": 523,
+  "boundary_entries_examined": 132,
+  "boundary_entries_without_explicit_anazah": 38,
+  "boundary_entries_unlocated_or_foreign": 37,
+  "sa_boundary_paths_abridged": 53,
+  "numbered_author_errata": 46,
+  "exact_context_corrections_applied": 2,
+  "pending_author_errata": 44,
+  "import_mode": "complete candidate into empty isolated staging database; not incremental over round1",
+  "engine_active_family_counts_exclude_superseded": true,
+  "boundary_classification_complete": true,
+  "boundary_ancestry_endpoint_unresolved": 38,
+  "boundary_sa_geography_unresolved": 37,
+  "image_calibration_family_entries": 22,
+  "image_calibration_pages": [
+    250,
+    251,
+    269,
+    274,
+    275,
+    397,
+    419
+  ],
+  "research_tests": {
+    "pass": 36,
+    "fail": 0,
+    "skip": 0,
+    "postgres": true
+  }
+}

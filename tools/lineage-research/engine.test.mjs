@@ -30,3 +30,13 @@ test('legacy four-tribe entity/run/evidence/profile IDs retain their historical 
  const s=empty([source]);ingestUnit(s,'SYN',fixture(1,{lineage_chain:[{name_ar:'فرع تركيبي',kind:'branch'}],historical_origin:'موطن تركيبي'}));
  const ids=Object.fromEntries(tables.map(t=>[t,s[t].map(r=>r.id).filter(Boolean)]));assert.equal(hash(ids),'8564917d8b8bccebb3337a5494d8a9fd15b51a6bb05ac7a75d8b132c502c2dab');
 });
+
+test('superseded family headings stay auditable without inflating active family counts',()=>{
+ const s=empty([source]);ingestUnit(s,'SYN',fixture(1));ingestUnit(s,'SYN',fixture(2));
+ const first=s.lineage_entity.find(e=>e.kind==='family');first.verification_status='rejected';
+ assert.equal(report(s).tribes[0].sa_families,1);
+ assert.equal(report(s).tribes[0].transcribed_family_records,1);
+ assert.equal(s.lineage_entity.filter(e=>e.kind==='family').length,2);
+ assert.equal(s.lineage_assertion.length,2);assert.equal(s.lineage_evidence.length,2);
+ assert.deepEqual(validate(s),[]);
+});
