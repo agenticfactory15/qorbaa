@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { toArabicDigits } from '@qurba/calendar';
 import { Shell } from '../auth/AuthScreens';
+import { FamilyPrivacyEditor } from './FamilyPrivacy';
 import { FoundingImport } from './FoundingImport';
 import { ApiError } from '../auth/api';
 import {
@@ -195,6 +196,7 @@ export function AdminConsole() {
         {tab === 'families' && rows.map(f => (
           <article key={f.id} className="card flow">
             <p className="post-author">عائلة {f.name}</p><p className="hint">{f.members} اسمًا · المشرف: {f.moderator ?? 'لا أحد'}</p>
+            <FamilyPrivacyEditor groupId={String(f.id)} />
             <form className="comment-form" onSubmit={e => { e.preventDefault(); const v = (e.currentTarget.elements.namedItem('p') as HTMLInputElement).value.trim(); void act(aSetModerator(String(f.id), v), 'عُيّن المشرف.'); }}>
               <label className="sr" htmlFor={`m-${f.id}`}>معرّف الشخص</label><input id={`m-${f.id}`} name="p" placeholder="معرّف الشخص (uuid)" dir="ltr" />
               <button type="submit" className="btn quiet small">عيّن مشرفًا</button>

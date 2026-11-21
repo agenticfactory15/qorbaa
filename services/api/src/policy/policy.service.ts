@@ -40,14 +40,14 @@ export class PolicyService {
   constructor(@Inject(PG) private readonly pool: Pool, @Inject(KinshipService) private readonly kinship: KinshipService) {}
 
   async subject(personId: string): Promise<Subject | null> {
-    const r = await this.pool.query<{ account_id: string | null; gender: 'm' | 'f'; profile_audience: Audience | null; media_audience: Audience | null; messaging_audience: Audience | null; phone_audience: Audience | null; city_audience: Audience | null }>(
+    const r = await this.pool.query<{ account_id: string | null; gender: 'm' | 'f'; profile_audience: Audience; media_audience: Audience; messaging_audience: Audience; phone_audience: Audience; city_audience: Audience }>(
       `select p.account_id, p.gender, s.profile_audience, s.media_audience, s.messaging_audience, s.phone_audience, s.city_audience
-         from person p left join privacy_setting s on s.person_id = p.id where p.id = $1`, [personId]);
+         from person p join effective_person_privacy s on s.person_id = p.id where p.id = $1`, [personId]);
     const x = r.rows[0];
     if (!x) return null;
-    // D-147: unchosen fields follow the default: a woman's are seen by her mahrams and the women of the family.
-    const d = (a: Audience | null): Audience => a ?? (x.gender === 'f' ? 'mahrams_women' : 'verified');
-    return { personId, accountId: x.account_id, gender: x.gender, audiences: { profile: d(x.profile_audience), media: d(x.media_audience), messaging: d(x.messaging_audience), phone: d(x.phone_audience), city: d(x.city_audience) } };
+    return { personId, accountId: x.account_id, gender: x.gender, audiences: {
+      profile: x.profile_audience, media: x.media_audience, messaging: x.messaging_audience, phone: x.phone_audience, city: x.city_audience,
+    } };
   }
 
   async blockedEither(a: string | null, b: string | null): Promise<boolean> {

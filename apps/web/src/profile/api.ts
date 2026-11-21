@@ -52,8 +52,8 @@ async function locationChoices<T>(path: string): Promise<T[]> {
 }
 export const getCountries = () => locationChoices<{ code: string; name: string }>('/locations/countries');
 export const getCities = (country: string, q: string) => locationChoices<CitySelection>(`/locations/cities?${new URLSearchParams({ country, q })}`);
-export const setCity = (cityId: number, audience: Audience) => call<Profile>('/city', 'PUT', { cityId, audience });
-export const setPhone = (phone: string, audience: Audience) => call<Profile>('/phone', 'PUT', { phone, audience });
+export const setCity = (cityId: number, audience?: Audience) => call<Profile>('/city', 'PUT', { cityId, audience });
+export const setPhone = (phone: string, audience?: Audience) => call<Profile>('/phone', 'PUT', { phone, audience });
 export const addKin = (kind: 'mother' | 'spouse' | 'milk_mother' | 'maternal_uncle', name: NameParts, alive: boolean | null) =>
   call<Profile>('/kin', 'POST', { kind, name, alive });
 

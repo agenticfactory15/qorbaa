@@ -15,6 +15,11 @@ const { chromium } = require('playwright');
     const trial = { state: 'trial', file: { sha256: hash, sample: [] }, counts: { individuals: 2, parentLinks: 1, spouseLinks: 0 },
       issues: [], reconciliation: { ok: true, trees: 1, written: { persons: 2 }, expected: { skipped: 0 } } };
     const link = 'https://qorbaa.test/join/synthetic';
+    const group = '11111111-1111-4111-a111-111111111111';
+    const allFields = audience => Object.fromEntries(['profile', 'media', 'messaging', 'phone', 'city'].map(key => [key, audience]));
+    let defaults = { men: allFields('verified'), women: { ...allFields('mahrams_women'), presence: 'mahrams_women' } };
+    let individualPhone = null;
+
     page.on('pageerror', error => errors.push(error.message));
     await page.route('**/api/**', route => {
       const request = route.request();
@@ -27,7 +32,21 @@ const { chromium } = require('playwright');
         return route.fulfill({ json: { ok: true } });
       }
       if (path === '/api/auth/methods') return route.fulfill({ json: { google: false, password: true, mail: false } });
-      if (path === '/api/admin/reports' || path === '/api/admin/families') return route.fulfill({ json: [] });
+      if (path === '/api/admin/reports') return route.fulfill({ json: [] });
+      if (path === '/api/admin/families') return route.fulfill({ json: [{ id: group, name: 'آل المثال', members: 2 }] });
+      if (path === `/api/admin/families/${group}/privacy-defaults`) {
+        if (request.method() === 'PUT') defaults = request.postDataJSON();
+        return route.fulfill({ json: defaults });
+      }
+      if (path === '/api/privacy') {
+        if (request.method() === 'PUT') individualPhone = request.postDataJSON().audience;
+        return route.fulfill({ json: {
+          audiences: { ...defaults.women, phone: individualPhone ?? defaults.women.phone },
+          presence: defaults.women.presence, options: ['verified', 'close', 'mahrams_women', 'self'],
+          reach: { verified: 8, close: 4, mahrams_women: 2, self: 0 }, blocked: [],
+          inherited: { profile: true, media: true, messaging: true, phone: individualPhone === null, city: true, presence: true },
+        } });
+      }
       if (path.startsWith('/api/imports/founding/family/')) {
         uploads.push(JSON.parse(decodeURIComponent(request.headers()['x-qorbaa-import'])));
         return route.fulfill({ json: path.endsWith('/preview') ? trial : { ...trial, state: 'committed', invitation: { link, expiresInDays: 30 } } });
@@ -56,6 +75,8 @@ const { chromium } = require('playwright');
     await page.getByRole('tab', { name: 'العائلات' }).click();
     await page.getByLabel('اسم العائلة').fill('آل المثال');
     await page.getByLabel('اسم القبيلة').fill('قبيلة المثال');
+    await page.getByLabel('خصّص افتراضيات الخصوصية للعائلة').check();
+    await page.getByRole('group', { name: 'افتراضيات النساء' }).getByLabel('من يرى اسمي في الشجرة؟').selectOption('verified');
     await page.getByLabel('ملف العائلة (Excel أو GEDCOM)').setInputFiles({ name: 'synthetic.ged', mimeType: 'application/octet-stream', buffer: Buffer.from('0 HEAD') });
     await page.getByRole('button', { name: 'عاين الاستيراد' }).click();
     await page.getByRole('button', { name: 'اعتمد الاستيراد وأنشئ رابط الدعوة' }).click();
@@ -63,8 +84,26 @@ const { chromium } = require('playwright');
     assert.equal(await page.getByLabel('رابط دعوة العائلة').inputValue(), link);
     assert.equal(uploads[0].family, 'آل المثال');
     assert.equal(uploads[1].sha256, hash);
+    assert.equal(uploads[1].privacy.women.presence, 'verified');
+    await page.getByRole('button', { name: 'افتراضيات الخصوصية', exact: true }).click();
+    await page.getByRole('group', { name: 'افتراضيات النساء' }).getByLabel('من يرى رقم جوالي؟').selectOption('close');
+    await page.getByRole('button', { name: 'احفظ افتراضيات الخصوصية' }).click();
+    await page.getByText('حُفظت افتراضيات العائلة.').waitFor();
+    assert.equal(defaults.women.phone, 'close');
+
+    await page.goto(`${origin}/privacy`);
+    const phone = page.locator('details').filter({ hasText: 'من يرى رقم جوالي؟' });
+    await phone.locator('summary').click();
+    await phone.getByRole('radio', { name: /افتراضي العائلة/ }).waitFor();
+    assert.equal(await phone.getByRole('radio', { name: /افتراضي العائلة/ }).isChecked(), true);
+    await phone.getByRole('radio', { name: 'أنا فقط' }).click();
+    await phone.getByText('حُفظ: أنا فقط.').waitFor();
+    assert.equal(individualPhone, 'self');
+    await phone.getByRole('radio', { name: /افتراضي العائلة/ }).click();
+    await phone.getByText('حُفظ: أقاربي المقرّبون.').waitFor();
+    assert.equal(individualPhone, null);
     assert.deepEqual(errors, []);
-    console.log('PASS D-159: public family setup and admin preview, import, invitation.');
+    console.log('PASS D-159: family registration, founding import, family privacy default and member override.');
   } finally {
     await browser.close();
   }

@@ -78,9 +78,9 @@ export class ProfileService {
 
   async view(accountId: string): Promise<ProfileView> {
     const p = await this.me(accountId);
-    const r = await this.pool.query<{ given: string; nickname: string | null; kunya: string | null; birth_calendar: BirthCalendar | null; birth_year: number | null; city: string | null; city_id: number | null; phone_e164: string | null; phone_audience: Audience | null; city_audience: Audience | null }>(
+    const r = await this.pool.query<{ given: string; nickname: string | null; kunya: string | null; birth_calendar: BirthCalendar | null; birth_year: number | null; city: string | null; city_id: number | null; phone_e164: string | null; phone_audience: Audience; city_audience: Audience }>(
       `select pn.given, pn.nickname, pn.kunya, p.birth_calendar, p.birth_year, p.city, p.city_id, p.phone_e164, ps.phone_audience, ps.city_audience
-         from person p join person_name pn on pn.person_id = p.id left join privacy_setting ps on ps.person_id = p.id where p.id = $1`,
+         from person p join person_name pn on pn.person_id = p.id join effective_person_privacy ps on ps.person_id = p.id where p.id = $1`,
       [p.personId],
     );
     const row = r.rows[0]!;
@@ -134,7 +134,7 @@ export class ProfileService {
       city: cityLabel(row.city, row.city_id),
       citySelection: storedCity(row.city, row.city_id),
       phone: row.phone_e164,
-      audiences: { phone: row.phone_audience ?? (p.gender === 'f' ? 'mahrams_women' : 'verified'), city: row.city_audience ?? (p.gender === 'f' ? 'mahrams_women' : 'verified') }, // D-147
+      audiences: { phone: row.phone_audience, city: row.city_audience },
       audienceOptions: AUDIENCES.filter(a => a !== 'mahrams_women' || p.gender === 'f'),
       mother: mother ? k(mother) : null,
       spouses,

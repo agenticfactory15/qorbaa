@@ -1,4 +1,5 @@
 // Client for reports, moderation, feedback and the admin console (services/api/src/moderation, src/ihsan admin routes).
+import type { Audience, SettingField } from '../privacy/api';
 import { ApiError } from '../auth/api';
 
 async function call<T>(path: string, method = 'GET', body?: unknown): Promise<T> {
@@ -71,7 +72,7 @@ export interface FoundingPreview {
 }
 
 export async function uploadFounding(operation: 'preview' | 'commit', file: File, details: {
-  family: string; tribe: string; noTribe: boolean; encodingConfirmed: boolean; sha256?: string;
+  family: string; tribe: string; noTribe: boolean; encodingConfirmed: boolean; sha256?: string; privacy?: FamilyPrivacyDefaults;
 }): Promise<FoundingPreview> {
   let response: Response;
   try {
@@ -88,3 +89,11 @@ export async function uploadFounding(operation: 'preview' | 'commit', file: File
   if (!response.ok) throw new ApiError(response.status, body?.error ?? `http_${response.status}`, body ?? {});
   return body as FoundingPreview;
 }
+
+export type FamilyPrivacyDefaults = {
+  men: Record<SettingField, Audience>;
+  women: Record<SettingField, Audience> & { presence: Exclude<Audience, 'self'> };
+};
+export const getFamilyPrivacyDefaults = (groupId: string) => call<FamilyPrivacyDefaults>(`admin/families/${groupId}/privacy-defaults`);
+export const saveFamilyPrivacyDefaults = (groupId: string, defaults: FamilyPrivacyDefaults) =>
+  call<FamilyPrivacyDefaults>(`admin/families/${groupId}/privacy-defaults`, 'PUT', defaults);

@@ -24,7 +24,7 @@ export async function hiddenFrom(pool: Pool, kin: Kinship, viewer: string, ids: 
   const women = [...new Set(ids)].filter(x => x !== viewer && kin.has(x) && !kin.male(x));
   if (!women.length) return out;
   const r = await pool.query<{ id: string; a: Presence | null }>(
-    'select p.id, s.presence_audience as a from person p left join privacy_setting s on s.person_id = p.id where p.id = any($1::uuid[])', [women]);
+    'select person_id as id, presence_audience as a from effective_person_privacy where person_id = any($1::uuid[])', [women]);
   for (const w of r.rows) if (!seesWoman(kin, viewer, w.id, w.a ?? PRESENCE_DEFAULT_WOMEN)) out.add(w.id);
   return out;
 }

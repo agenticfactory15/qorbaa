@@ -5,6 +5,7 @@ import { InvitesService } from '../invites/invites.service';
 import { appOrigin } from '../identity/mail';
 import { inviteText } from '../persons/invite-send.service';
 import { createFamilyGroup, createPublicFamilyInvite, findOrCreateTribe } from '../join/family';
+import { saveFamilyPrivacy, type FamilyPrivacy } from '../policy/family-privacy';
 import { readTreeFile } from './table';
 import { undoBatch, writeTree } from './write';
 
@@ -138,7 +139,7 @@ async function reconcile(c: PoolClient, batchId: string, a: Analysis, ok: Set<st
  * Step 2 (`trial`) and step 3 (`commit`): writes the whole file in ONE transaction as ONE change set, reconciles it with the
  * file, then rolls back (trial, or any mismatch) or commits. A trial leaves nothing behind.
  */
-export async function foundingImport(pool: Pool, bytes: Uint8Array, o: { fileName: string | null; mode: 'trial' | 'commit'; encodingConfirmed: boolean; now?: Date; tribe?: string | null; family?: { name: string; adminId: string }; expectedHash?: string; }): Promise<FoundingReport> {
+export async function foundingImport(pool: Pool, bytes: Uint8Array, o: { fileName: string | null; mode: 'trial' | 'commit'; encodingConfirmed: boolean; now?: Date; tribe?: string | null; family?: { name: string; adminId: string; privacy?: FamilyPrivacy }; expectedHash?: string; }): Promise<FoundingReport> {
   const t0 = Date.now();
   const a = readTreeFile(bytes, o.fileName, o.now);
   const sha = createHash('sha256').update(bytes).digest('hex');
@@ -193,7 +194,10 @@ export async function foundingImport(pool: Pool, bytes: Uint8Array, o: { fileNam
         [batchId, cs, JSON.stringify({ ...a.counts, writtenPersons: w.persons, writtenRelations: w.parentRows + w.spouseRows, skipped: w.skipped, trees: rec.trees })]);
       await c.query('insert into audit_log (actor_account_id, action, object_ref, detail) values ($1, $2, $3, $4)',
         [operator, 'founding.import', `import_batch:${batchId}`, JSON.stringify({ sha256: sha, persons: w.persons, relations: w.parentRows + w.spouseRows })]);
-      if (familyGroupId) report.invitation = await createPublicFamilyInvite(c, operator, familyGroupId, null);
+      if (familyGroupId) {
+        if (o.family?.privacy) await saveFamilyPrivacy(c, familyGroupId, o.family.privacy, operator);
+        report.invitation = await createPublicFamilyInvite(c, operator, familyGroupId, null);
+      }
       await c.query('commit');
       report.state = 'committed';
     }

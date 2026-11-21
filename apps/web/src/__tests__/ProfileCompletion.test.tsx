@@ -79,7 +79,7 @@ describe('profile completion', () => {
     expect(screen.getByRole('heading', { name: 'لتزداد صلتك بأخوالك وأنسابك' })).toBeTruthy();
   });
 
-  it('defaults to Saudi Arabia and saves only the selected city ID from the chosen country', async () => {
+  it('defaults to Saudi Arabia and saves the selected city without setting a privacy override', async () => {
     const cairo = { id: 360630, country: 'EG', name: 'القاهرة', region: 'محافظة القاهرة' };
     const fetch = vi.fn((url: string, _init?: RequestInit) => {
       if (url.endsWith('/locations/countries')) return reply([{ code: 'SA', name: 'السعودية' }, { code: 'EG', name: 'مصر' }]);
@@ -98,7 +98,7 @@ describe('profile completion', () => {
     fireEvent.click(await screen.findByRole('button', { name: /^القاهرة/ }));
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'احفظ وتابع' })); });
     const body = fetch.mock.calls.find(([url]) => url.endsWith('/profile/city'))?.[1]?.body;
-    expect(JSON.parse(String(body))).toEqual({ cityId: cairo.id, audience: 'verified' });
+    expect(JSON.parse(String(body))).toEqual({ cityId: cairo.id });
     expect(screen.getByRole('heading', { name: 'رقم جوالك' })).toBeTruthy();
   });
 
