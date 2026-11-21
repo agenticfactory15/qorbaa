@@ -93,14 +93,21 @@ describe.skipIf(!testUrl)('founding import', () => {
     expect((await ctx.http().post('/api/admin/step-up').set('cookie', cookie).send({ password: 'admin password' })).status).toBe(200);
     await ctx.pool.query("insert into kin_group (kind, name) values ('tribe', 'بني مثال')");
     const before = await snapshot();
-    const preview = await request('preview');
+    const privacy = {
+      men: { profile: 'self', media: 'verified', messaging: 'close', phone: 'verified', city: 'verified' },
+      women: { profile: 'verified', media: 'verified', messaging: 'close', phone: 'verified', city: 'verified', presence: 'verified' },
+    };
+    const preview = await request('preview', file, { privacy });
     expect(preview.body).toMatchObject({ state: 'trial', reconciliation: { ok: true, trees: 3 } });
     expect(await snapshot()).toEqual(before);
+    expect(await count('family_privacy_default')).toBe(0);
     expect((await request('commit', file, { sha256: '0'.repeat(64) })).body.refused).toBe('file_changed');
     expect(await snapshot()).toEqual(before);
-    const result = await request('commit', file, { sha256: preview.body.file.sha256 });
+    const result = await request('commit', file, { privacy, sha256: preview.body.file.sha256 });
     expect(result.body).toMatchObject({ state: 'committed', invitation: { expiresInDays: 30 } });
     const token = result.body.invitation.link.split('/').pop();
+    const importedGroup = (await ctx.pool.query("select id from kin_group where name = 'العائلة الجديدة'")).rows[0].id;
+    expect((await ctx.http().get(`/api/admin/families/${importedGroup}/privacy-defaults`).set('cookie', cookie)).body).toEqual(privacy);
     expect((await ctx.http().get(`/api/join/link/${token}`)).body).toEqual({ family: 'العائلة الجديدة', count: 9 });
     const match = (given: string, father: string) => ctx.http().post('/api/join/match').send({ token, name: { given, father } });
     expect((await match('خالد', 'محمد')).body.match).toBe('one');

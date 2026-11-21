@@ -283,8 +283,8 @@ export class PagesService {
          from membership m join person p on p.id = m.person_id where m.group_id = $1 and m.basis = 'lineage' and p.component_id = $2`, [groupId, comp])).rows[0]!;
     // Cities only from people who share their city with all verified relatives (D-059 default), counted, never listed by person.
     const cityRows = (await this.pool.query<{ city: string; city_id: number | null; n: number }>(
-      `select p.city, p.city_id, count(*)::int as n from membership m join person p on p.id = m.person_id left join privacy_setting s on s.person_id = p.id
-        where m.group_id = $1 and p.component_id = $2 and p.city is not null and p.account_id is not null and coalesce(s.city_audience, case when p.gender = 'f' then 'mahrams_women' else 'verified' end) = 'verified'
+      `select p.city, p.city_id, count(*)::int as n from membership m join person p on p.id = m.person_id join effective_person_privacy s on s.person_id = p.id
+        where m.group_id = $1 and p.component_id = $2 and p.city is not null and p.account_id is not null and s.city_audience = 'verified'
         group by p.city, p.city_id`, [groupId, comp])).rows;
     const byCity = new Map<string, number>();
     for (const r of cityRows) {

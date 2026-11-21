@@ -3,12 +3,14 @@ import { toArabicDigits } from '@qurba/calendar';
 import { ApiError } from '../auth/api';
 import { TribePicker } from '../join/TribePicker';
 import { importErrorText } from '../imports/api';
-import { uploadFounding, type FoundingPreview } from './api';
+import { FamilyPrivacyFields, platformPrivacyDefaults } from './FamilyPrivacy';
+import { uploadFounding, type FamilyPrivacyDefaults, type FoundingPreview } from './api';
 
 export function FoundingImport({ onImported }: { onImported: () => void }) {
   const [family, setFamily] = useState('');
   const [tribe, setTribe] = useState('');
   const [noTribe, setNoTribe] = useState(false);
+  const [privacy, setPrivacy] = useState<FamilyPrivacyDefaults>();
   const [file, setFile] = useState<File>();
   const [report, setReport] = useState<FoundingPreview>();
   const [encodingConfirmed, setEncodingConfirmed] = useState(false);
@@ -29,7 +31,7 @@ export function FoundingImport({ onImported }: { onImported: () => void }) {
     setError('');
     try {
       const next = await uploadFounding(canCommit ? 'commit' : 'preview', file, {
-        family, tribe: noTribe ? '' : tribe, noTribe, encodingConfirmed,
+        family, tribe: noTribe ? '' : tribe, noTribe, encodingConfirmed, privacy,
         ...(canCommit ? { sha256: report.file.sha256 } : {}),
       });
       setReport(next);
@@ -59,7 +61,7 @@ export function FoundingImport({ onImported }: { onImported: () => void }) {
       {error && <p className="alert" role="alert">{error}</p>}
       <button type="button" className="btn quiet" onClick={() => {
         resetReport();
-        setFamily(''); setTribe(''); setNoTribe(false); setFile(undefined); setEncodingConfirmed(false); setCopied(false);
+        setFamily(''); setTribe(''); setPrivacy(undefined); setNoTribe(false); setFile(undefined); setEncodingConfirmed(false); setCopied(false);
       }}>استورد عائلة أخرى</button>
     </div>;
   }
@@ -74,6 +76,10 @@ export function FoundingImport({ onImported }: { onImported: () => void }) {
       setNoTribe(e.target.checked); resetReport();
     }} />لم تُحدَّد قبيلة العائلة</label>
     {!noTribe && <TribePicker value={tribe} disabled={busy} onChange={name => { setTribe(name); resetReport(); }} />}
+    <label className="choice-item"><input type="checkbox" disabled={busy} checked={!!privacy} onChange={e => {
+      setPrivacy(e.target.checked ? platformPrivacyDefaults() : undefined); resetReport();
+    }} />خصّص افتراضيات الخصوصية للعائلة</label>
+    {privacy && <FamilyPrivacyFields value={privacy} disabled={busy} onChange={value => { setPrivacy(value); resetReport(); }} />}
     <label className="field"><span>ملف العائلة (Excel أو GEDCOM)</span>
       <input type="file" accept=".xlsx,.ged,.csv" disabled={busy} onChange={e => {
         setFile(e.target.files?.[0]); setEncodingConfirmed(false); resetReport();

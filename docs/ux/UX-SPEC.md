@@ -287,6 +287,8 @@ Without an invitation, search by family name and show matching family names, tri
 
 The admin's «العائلات» tab can preview and import a new named family using the same Excel and GEDCOM validation. A successful commit shows a family invitation covering the file's separate branches. The tree owner gives approval outside the application.
 
+The platform admin can configure privacy defaults while importing a new family or from «افتراضيات الخصوصية» in the families list (D-160). The form separates men's and women's fields and explains that changes also reach existing records that inherit. In «خصوصيتي», the member can select «افتراضي العائلة» or save an individual audience. Existing privacy and consent gates apply.
+
 ### 8.3 Growing the tree: guidance (FR-009)
 
 The goal is that every member, every week, does one small thing that makes the tree richer: an invitation, a name, a date, a memory. Guidance is **specific, kind and one at a time**. There are **no points, badges, streaks or leaderboards** (D-026) and no blame; suggestions count toward the notification limits (D-025). A **completion percentage** exists only privately for the user (D-063): his profile, then invitations of the 1st, 2nd and 3rd degree, counted when the invitee joins.

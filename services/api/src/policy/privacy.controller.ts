@@ -1,6 +1,7 @@
 import { BadRequestException, Body, Controller, Delete, Get, HttpCode, Inject, NotFoundException, Param, Post, Put, Req } from '@nestjs/common';
 import { cityLabel } from '../locations/catalog';
-import { hiddenFrom, PRESENCE_DEFAULT_WOMEN } from './presence';
+import { hiddenFrom, type Presence } from './presence';
+import { PRIVACY_AUDIENCES as AUDIENCES, PRIVACY_FIELDS as FIELDS, type PrivacyField as SettingField } from './family-privacy';
 import type { Request } from 'express';
 import type { Pool } from 'pg';
 import { PG, tx } from '../db/db';
@@ -8,10 +9,6 @@ import { SessionsService } from '../identity/sessions.service';
 import { KinshipService } from '../kinship/kinship.service';
 import { changeSet, personOfAccount } from '../persons/persons';
 import { PolicyService, type Audience } from './policy.service';
-
-const FIELDS = ['profile', 'media', 'messaging', 'phone', 'city'] as const;
-type SettingField = (typeof FIELDS)[number];
-const AUDIENCES: Audience[] = ['verified', 'close', 'mahrams_women', 'self'];
 
 // «خصوصيتي» (UX-SPEC §9), a relative's personal fields through the policy (NFR-020), silent block (FR-076),
 // and the aggregate «اتصل»/«واتساب» counter (D-081).
@@ -34,17 +31,22 @@ export class PrivacyController {
   @Get('privacy')
   async get(@Req() req: Request) {
     const me = await this.me(req);
-    const s = (await this.policy.subject(me.personId))!;
     const blocked = await this.pool.query<{ person_id: string; given: string }>(
       `select p.id as person_id, pn.given from block b join person p on p.account_id = b.blocked_account_id join person_name pn on pn.person_id = p.id
         where b.blocker_account_id = $1 order by b.created_at`, [me.accountId]);
+    const preference = (await this.pool.query<Record<`${SettingField}_audience`, Audience> & { own: Record<`${SettingField}_audience`, Audience | null> | null; presence: Presence | null; own_presence: Presence | null }>(
+      `select e.profile_audience, e.media_audience, e.messaging_audience, e.phone_audience, e.city_audience,
+              e.presence_audience as presence, s.presence_audience as own_presence, to_jsonb(s) as own
+         from effective_person_privacy e left join privacy_setting s on s.person_id = e.person_id where e.person_id = $1`, [me.personId],
+    )).rows[0]!;
     return {
-      audiences: s.audiences,
+      audiences: Object.fromEntries(FIELDS.map(field => [field, preference[`${field}_audience`]])),
       options: AUDIENCES.filter(a => a !== 'mahrams_women' || me.gender === 'f'),
       reach: await this.policy.reach(me.personId),
       blocked: blocked.rows.map(b => ({ personId: b.person_id, name: b.given })),
       // D-154: a woman chooses who sees her name in the tree.
-      presence: me.gender === 'f' ? ((await this.pool.query<{ a: string | null }>('select presence_audience as a from privacy_setting where person_id = $1', [me.personId])).rows[0]?.a ?? PRESENCE_DEFAULT_WOMEN) : null,
+      presence: preference.presence,
+      inherited: { ...Object.fromEntries(FIELDS.map(field => [field, preference.own?.[`${field}_audience`] == null])), presence: preference.own_presence === null },
       // Legacy preference retained for existing clients and stored data.
       kunya: me.gender === 'f' ? (await this.pool.query<{ kunya: string | null; on: boolean | null }>(
         'select pn.kunya, s.kunya_public as on from person_name pn left join privacy_setting s on s.person_id = pn.person_id where pn.person_id = $1', [me.personId])).rows.map(r => ({ value: r.kunya, public: !!r.on }))[0] ?? null : null,
@@ -55,7 +57,7 @@ export class PrivacyController {
   async presence(@Req() req: Request, @Body() b: { audience?: unknown }) {
     const me = await this.me(req);
     if (me.gender !== 'f') throw new BadRequestException({ error: 'women_only' });
-    if (!['verified', 'close', 'mahrams_women'].includes(b?.audience as string)) throw new BadRequestException({ error: 'audience_invalid' });
+    if (b?.audience !== null && !['verified', 'close', 'mahrams_women'].includes(b?.audience as string)) throw new BadRequestException({ error: 'audience_invalid' });
     await tx(this.pool, async c => {
       await c.query('insert into privacy_setting (person_id) values ($1) on conflict do nothing', [me.personId]);
       await c.query('update privacy_setting set presence_audience = $2, updated_at = now() where person_id = $1', [me.personId, b.audience]);
@@ -87,7 +89,7 @@ export class PrivacyController {
   async set(@Req() req: Request, @Body() b: { field?: unknown; audience?: unknown }) {
     const me = await this.me(req);
     if (!FIELDS.includes(b?.field as SettingField)) throw new BadRequestException({ error: 'field_invalid' });
-    if (!AUDIENCES.includes(b?.audience as Audience) || (b.audience === 'mahrams_women' && me.gender !== 'f')) throw new BadRequestException({ error: 'audience_invalid' });
+    if ((b?.audience !== null && !AUDIENCES.includes(b?.audience as Audience)) || (b.audience === 'mahrams_women' && me.gender !== 'f')) throw new BadRequestException({ error: 'audience_invalid' });
     const field = b.field as SettingField;
     await tx(this.pool, async c => {
       await c.query('insert into privacy_setting (person_id) values ($1) on conflict do nothing', [me.personId]);

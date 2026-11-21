@@ -17,7 +17,7 @@
 
 ## Import a new family from the admin console (D-159)
 
-In «العائلات», open «استورد عائلة جديدة». Enter the family name, pick a saved tribe or enter a new one, and select the GEDCOM or Excel file. Preview runs a trial transaction and rolls back. Confirm the Arabic sample if needed, then review the person, link and separate-tree counts. Commit checks the same file and reconciles it again. After commit, copy the 30-day family invitation.
+In «العائلات», open «استورد عائلة جديدة». Enter the family name, pick a saved tribe or enter a new one, and select the GEDCOM or Excel file. Optionally configure the family privacy defaults (D-160). Preview runs a trial transaction and rolls back. Confirm the Arabic sample if needed, then review the person, link and separate-tree counts. Commit checks the same file and reconciles it again. After commit, copy the 30-day family invitation.
 
 This path records the admin as the actor. The family invitation covers its group memberships across the separate tree components. It neither adds relationships between the components nor bypasses individual verification. A family with the same name and tribe is refused. A new group, imported records, audit entry and invitation are committed together. The raw upload is read on the application server for each operation, with no saved upload file.
 

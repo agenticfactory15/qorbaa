@@ -3,19 +3,36 @@ import { AudienceHelp } from './AudienceHelp';
 import { toArabicDigits } from '@qurba/calendar';
 import { Shell } from '../auth/AuthScreens';
 import { ApiError } from '../auth/api';
-import { AUDIENCE_LABEL, getPrivacy, setPresence, setPrivacy, unblock, type Audience, type PrivacyView, type SettingField } from './api';
+import { AUDIENCE_LABEL, PRIVACY_QUESTION, getPrivacy, setPresence, setPrivacy, unblock, type Audience, type PrivacyView, type SettingField } from './api';
 
 // «خصوصيتي» (UX-SPEC §9): one screen, the same for men and women. «المحارم والنساء فقط» is offered to women only (D-060).
 // Each option shows how many registered relatives it reaches now. The data-rights request row arrives with feedback.
 
 const FIELDS: SettingField[] = ['profile', 'media', 'messaging', 'phone', 'city'];
-const QUESTION: Record<SettingField, string> = { profile: 'من يرى ملفي الشخصي؟', media: 'من يرى صوري وأخباري؟', messaging: 'من يستطيع مراسلتي؟', phone: 'من يرى رقم جوالي؟', city: 'من يرى مدينتي؟' };
+
 
 export function PrivacyScreen() {
   const [v, setV] = useState<PrivacyView | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState<string | null>(null);
+  const [savingPresence, setSavingPresence] = useState(false);
   const [state, setState] = useState<Partial<Record<SettingField, 'saving' | 'saved' | 'failed'>>>({});
+  const saving = savingPresence || Object.values(state).includes('saving');
+  const choosePresence = async (audience: Audience | null) => {
+    setSavingPresence(true);
+    try {
+      setV(await setPresence(audience));
+      setSaved(audience ? `حُفظ: اسمي في الشجرة ${AUDIENCE_LABEL[audience]}` : 'تتبعين الآن افتراضي العائلة.');
+    } catch { setSaved('تعذّر الحفظ.'); }
+    finally { setSavingPresence(false); }
+  };
+  const chooseField = async (field: SettingField, audience: Audience | null) => {
+    setState(x => ({ ...x, [field]: 'saving' }));
+    try {
+      setV(await setPrivacy(field, audience));
+      setState(x => ({ ...x, [field]: 'saved' }));
+    } catch { setState(x => ({ ...x, [field]: 'failed' })); }
+  };
   useEffect(() => { getPrivacy().then(setV, e => setError(e instanceof ApiError && e.status === 401 ? 'out' : 'offline')); }, []);
   if (error === 'out') return <Shell><section className="flow"><h1 className="title">لست داخلًا</h1><a className="btn primary" href="/sign-in">الدخول</a></section></Shell>;
   return (
@@ -25,12 +42,16 @@ export function PrivacyScreen() {
         <AudienceHelp women={!!v?.options.includes('mahrams_women')} />
         {error === 'offline' && <p className="alert" role="alert">تعذّر الاتصال.</p>}
         {v?.presence && (
-          <fieldset className="choice">
+          <fieldset className="choice" disabled={saving}>
             <legend>من يرى اسمي في الشجرة؟</legend>
             <p className="hint">يظهر صندوقكِ في الشجرة لجميع أقاربكِ الموثّقين. من هم خارج الفئة التي تختارينها يرونه باسم «كريمة».</p>
+            {v.inherited && <label className="choice-item">
+              <input type="radio" name="presence" checked={v.inherited.presence} onChange={() => void choosePresence(null)} />
+              <span>افتراضي العائلة{v.inherited.presence ? ` · ${AUDIENCE_LABEL[v.presence]}` : ''}</span>
+            </label>}
             {(['mahrams_women', 'close', 'verified'] as const).map(o => (
               <label key={o} className="choice-item">
-                <input type="radio" name="presence" checked={v.presence === o} onChange={() => setPresence(o).then(n => { setV(n); setSaved(`حُفظ: اسمي في الشجرة ${AUDIENCE_LABEL[o]}`); }, () => setSaved('تعذّر الحفظ.'))} />
+                <input type="radio" name="presence" checked={!v.inherited?.presence && v.presence === o} onChange={() => void choosePresence(o)} />
                 <span>{AUDIENCE_LABEL[o]}</span>
               </label>
             ))}
@@ -45,16 +66,17 @@ export function PrivacyScreen() {
           const st = state[f];
           return (
             <details key={f} className="card priv-row">
-              <summary><span className="priv-q">{QUESTION[f]}</span><span className="priv-now"><b>{label(v.audiences[f])}</b><small aria-hidden="true">غيّر ⌄</small></span></summary>
-              <fieldset className="choice" disabled={st === 'saving'}>
-                <legend className="sr">{QUESTION[f]}</legend>
+              <summary><span className="priv-q">{PRIVACY_QUESTION[f]}</span><span className="priv-now"><b>{label(v.audiences[f])}</b><small aria-hidden="true">غيّر ⌄</small></span></summary>
+              <fieldset className="choice" disabled={saving}>
+                <legend className="sr">{PRIVACY_QUESTION[f]}</legend>
                 {f === 'profile' && !v.presence && <p className="hint">اسمك وموضعك في شجرة النسب يظهران لأقاربك الموثقين دائمًا، فالشجرة لا تنقطع.</p>}
+                {v.inherited && <label className="choice-item">
+                  <input type="radio" name={f} checked={v.inherited[f]} onChange={() => void chooseField(f, null)} />
+                  <span>افتراضي العائلة{v.inherited[f] ? ` · ${label(v.audiences[f])}` : ''}</span>
+                </label>}
                 {v.options.map(o => (
                   <label key={o} className="choice-item">
-                    <input type="radio" name={f} checked={v.audiences[f] === o} onChange={() => {
-                      setState(x => ({ ...x, [f]: 'saving' }));
-                      setPrivacy(f, o).then(n => { setV(n); setState(x => ({ ...x, [f]: 'saved' })); }, () => setState(x => ({ ...x, [f]: 'failed' })));
-                    }} />
+                    <input type="radio" name={f} checked={!v.inherited?.[f] && v.audiences[f] === o} onChange={() => void chooseField(f, o)} />
                     <span>{label(o)}<span className="hint">{o === 'self' ? '' : ` · ${word} الآن ${toArabicDigits(v.reach[o])} ${v.reach[o] === 1 ? 'قريب' : 'قريبًا'}`}</span></span>
                   </label>
                 ))}

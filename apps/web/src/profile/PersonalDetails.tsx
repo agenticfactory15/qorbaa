@@ -37,6 +37,7 @@ export function PersonalDetailsForm({ field, profile, onSaved, onCancel, wizard 
   const [nickname, setNickname] = useState(profile.nickname ?? '');
   const [kunya, setKunya] = useState(profile.kunya ?? '');
   const [audience, setAudience] = useState(field === 'city' || field === 'phone' ? profile.audiences[field] : 'verified');
+  const [audienceChanged, setAudienceChanged] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const missing = field === 'birth' && !year.trim() ? 'اكتب السنة أولًا'
@@ -48,8 +49,8 @@ export function PersonalDetailsForm({ field, profile, onSaved, onCancel, wizard 
     setBusy(true); setError(null);
     try {
       const updated = field === 'birth' ? await setBirth(calendar, Number(toAsciiDigits(year.trim())))
-        : field === 'city' && city ? await setCity(city.id, audience)
-        : field === 'phone' ? await setPhone(phone, audience)
+        : field === 'city' && city ? await setCity(city.id, audienceChanged ? audience : undefined)
+        : field === 'phone' ? await setPhone(phone, audienceChanged ? audience : undefined)
         : await setNameDetails(nickname, kunya);
       onSaved(updated);
     } catch (e) {
@@ -76,7 +77,7 @@ export function PersonalDetailsForm({ field, profile, onSaved, onCancel, wizard 
         <label className="field"><span>اللقب أو الشهرة</span><input value={nickname} onChange={e => setNickname(e.target.value)} /></label>
         <label className="field"><span>الكنية</span><input value={kunya} onChange={e => setKunya(e.target.value)} /></label>
       </>}
-      {(field === 'city' || field === 'phone') && <AudiencePicker value={audience} options={profile.audienceOptions} onChange={setAudience} />}
+      {(field === 'city' || field === 'phone') && <AudiencePicker value={audience} options={profile.audienceOptions} onChange={choice => { setAudience(choice); setAudienceChanged(true); }} />}
       {error && <p className="alert" role="alert">{error}</p>}
       <button type="submit" className="btn primary" disabled={busy || !!missing}>{busy ? 'جارٍ الحفظ…' : missing ?? (wizard ? 'احفظ وتابع' : 'احفظ التعديل')}</button>
       <button type="button" className="btn quiet" onClick={onCancel} disabled={busy}>{wizard ? 'تخطَّ' : 'رجوع'}</button>

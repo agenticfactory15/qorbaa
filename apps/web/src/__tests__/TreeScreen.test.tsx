@@ -80,7 +80,7 @@ describe('tree focus view', () => {
     expect(await screen.findByRole('heading', { name: 'خالد' })).toBeTruthy();
   });
 
-  it('edits the current member’s own phone from the tree card', async () => {
+  it('edits the current member’s own phone without rewriting its privacy', async () => {
     const profile = { birth: null, city: null, phone: '+966551234567', audiences: { phone: 'self', city: 'verified' }, audienceOptions: ['verified', 'self'] };
     const fetch = vi.fn((url: string, _init?: RequestInit) => url.endsWith('/profile/phone') ? reply({ ...profile, phone: '+966552345678' })
       : url.endsWith('/api/profile') ? reply(profile) : url.includes('/tree/focus/') ? reply(me) : reply({}));
@@ -93,7 +93,7 @@ describe('tree focus view', () => {
     fireEvent.change(dialog.getByLabelText('رقم الجوال'), { target: { value: '0552345678' } });
     fireEvent.click(dialog.getByRole('button', { name: 'احفظ التعديل' }));
     expect(await dialog.findByText('حُفظ تعديل بياناتك.')).toBeTruthy();
-    expect(JSON.parse(String(fetch.mock.calls.find(([url]) => url.endsWith('/profile/phone'))?.[1]?.body))).toEqual({ phone: '0552345678', audience: 'self' });
+    expect(JSON.parse(String(fetch.mock.calls.find(([url]) => url.endsWith('/profile/phone'))?.[1]?.body))).toEqual({ phone: '0552345678' });
   });
 
   it('links an existing woman as a milk mother from the tree without creating a record', async () => {
