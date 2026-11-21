@@ -1,6 +1,6 @@
 # Anazah round 3: production import and automated historical review
 
-Status: **implementation required; no production import or approval executed**.
+Status: **implementation prepared for D-165; CI/rehearsal pending; no production import or approval executed**.
 
 ## Owner authorization and immutable input
 
@@ -94,3 +94,14 @@ Local proof: three synthetic SQLite recursive-query tests passed (parallel narra
 - Actual screenshots and browser test outcomes; any missing test stated explicitly.
 
 Current status: verification/staging/preflight **done**; source identity resolution, scalable PostgreSQL cycle validation, dedicated importer/review implementation, production backup/restore, production import/approval and final UI checks **not done**.
+
+
+## Implementation prepared after owner instruction
+
+`047_lineage_cycle_reachability.sql` replaces only the cycle predicate in the existing integrity function. `anazah-production.mjs` is a dedicated two-phase importer/reviewer, pinned to the immutable Anazah digest. Neither D-108 nor D-111 is changed.
+
+The CLI requires `--production --owner-approval D-165 --phase import|review --release <candidate> --sha256 <approved-sha> --backup-receipt <root-private-file> --verification-receipt <root-private-file>`, with `--commit` only after each successful dry-run. It checks the exact production database, fresh receipts, completed original verification, migration 047, compatible shared-source identity, all 14 cohort counts, member/catalog-link fingerprints and unrelated historical rows. Unknown work/edition identities stop without overwriting.
+
+The automated policy keeps the 24 originally disputed claims disputed, withholds the six structural claims of the unresolved scoped path, and permits supported non-disputed historical claims to be approved as source-attributed narrations. It never sets a human-check timestamp or an entity publication/verification approval. Existing member review decisions are preserved. Original source summaries are appended with their own approved evidence rather than editing profile history.
+
+Tests added: source compatibility refusal/preservation, immutable projection, dispute/hold policy, unchanged non-cycle integrity function, and a real PostgreSQL rehearsal with 150 synthetic families sharing a six-edge chain. That rehearsal covers prior approved rows/shared metadata, dry-runs, commits, repetition, changed-row rejection and actual cycle rejection. CI results must be recorded before production use.
