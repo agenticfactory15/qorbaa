@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { InvitesService } from '../src/invites/invites.service';
 import { SessionsService } from '../src/identity/sessions.service';
 import { resetDb, startApp, testUrl, verified, type Ctx } from './helpers';
 
@@ -18,6 +19,85 @@ describe.skipIf(!testUrl)('moderation and admin console', () => {
     await http().post('/api/admin/step-up').set('cookie', cookie).send({ password: 'admin password' });
   }
   const group = async (c: string) => (await http().get('/api/groups/mine').set('cookie', c)).body.find((x: { kind: string }) => x.kind === 'family').id as string;
+
+  it('allows only a stepped-up platform admin to update a family biography and keeps its revisions', async () => {
+    const member = await verified(ctx, 'fahd');
+    const g = await group(member);
+    const path = `/api/admin/families/${g}/about`;
+    const values = { body: 'نبذة للعائلة الاصطناعية', reason: 'إضافة النبذة', revisionId: null };
+    expect((await http().get(path).set('cookie', member)).status).toBe(403);
+    expect((await http().put(path).set('cookie', member).send(values)).status).toBe(403);
+    await ctx.pool.query(`insert into role_assignment (account_id, role, scope_type, scope_id) values ($1, 'family_moderator', 'group', $2)`, [await accOf('fahd'), g]);
+    expect((await http().put(path).set('cookie', member).send(values)).body.error).toBe('not_admin');
+
+    const admin = await verified(ctx, 'salman');
+    await ctx.pool.query(`insert into role_assignment (account_id, role, scope_type) values ($1, 'super_admin', 'global')`, [await accOf('salman')]);
+    expect((await http().get(path).set('cookie', admin)).body.error).toBe('step_up_required');
+    await http().post('/api/auth/password').set('cookie', admin).send({ email: 'admin@example.test', password: 'admin password' }).expect(200);
+    await http().post('/api/admin/step-up').set('cookie', admin).send({ password: 'admin password' }).expect(200);
+    await http().get(path).set('cookie', admin).expect(200, { body: '', revisionId: null });
+    const first = await http().put(path).set('cookie', admin).send(values).expect(200);
+    const update = { ...values, body: 'نبذة محدثة للعائلة الاصطناعية' };
+    expect((await http().put(path).set('cookie', admin).send(update)).body.error).toBe('revision_changed');
+    await http().put(path).set('cookie', admin).send({ ...update, revisionId: first.body.revisionId }).expect(200);
+    expect((await ctx.pool.query('select body from revision order by created_at')).rows.map(r => r.body)).toEqual([values.body, update.body]);
+    expect((await ctx.pool.query("select count(*)::int as n from audit_log where action = 'admin.family_about'")).rows[0].n).toBe(2);
+  });
+
+  it('searches and corrects only the selected family, and protects parents and linked records from deletion', async () => {
+    const member = await verified(ctx, 'noura');
+    const admin = await verified(ctx, 'fahd');
+    await makeAdmin(admin, 'fahd', 'admin@example.test');
+    const g = await group(member);
+    const base = `/api/admin/families/${g}/people`;
+    const other = (await ctx.pool.query("insert into kin_group (kind, name) values ('family', 'اختبار آخر') returning id")).rows[0].id;
+    const wrong = `/api/admin/families/${other}/people/${P().noura}`;
+    const facts = { life: 'alive', birth: { calendar: 'greg', year: 2000 }, names: { given: 'نور' }, phone: '+12025550123', reason: 'تصحيح بيانات الاختبار' };
+    await http().get(base).query({ q: 'نورة عبدالله' }).set('cookie', member).expect(403);
+    await http().put(`${base}/${P().noura}`).set('cookie', member).send(facts).expect(403);
+    await http().post(`${base}/${P().noura}`).set('cookie', member).send({ action: 'reset_account', reason: facts.reason }).expect(403);
+    const { body: found } = await http().get(base).query({ q: 'نُورة عبد الله' }).set('cookie', admin).expect(200);
+    expect(found).toEqual([{ id: P().noura, name: 'نورة', father: 'عبدالله', gender: 'f', accountId: await accOf('noura') }]);
+    await http().get(wrong).set('cookie', admin).expect(404);
+    await http().put(wrong).set('cookie', admin).send(facts).expect(404);
+    await http().post(wrong).set('cookie', admin).send({ action: 'remove', reason: facts.reason }).expect(404);
+    const { body: saved } = await http().put(`${base}/${P().noura}`).set('cookie', admin).send(facts).expect(200);
+    expect(saved).toMatchObject({ birth: facts.birth, names: { given: 'نور' }, phone: facts.phone });
+    const removal = { action: 'remove', reason: 'سجل اختباري مكرر' };
+    await http().post(`${base}/${P().noura}`).set('cookie', admin).send(removal).expect(409, { error: 'registered' });
+    await http().post(`${base}/${P().abdullah}`).set('cookie', admin).send(removal).expect(409, { error: 'has_children' });
+    await http().post(`${base}/${P().salman}`).set('cookie', admin).send(removal).expect(200, { state: 'removed' });
+    const { body: gone } = await http().get(base).query({ q: 'سلمان' }).set('cookie', admin).expect(200);
+    expect(gone).toEqual([]);
+    expect((await ctx.pool.query('select removed_at from person where id = $1', [P().salman])).rows[0].removed_at).not.toBeNull();
+  });
+
+  it('revokes an old account while keeping the same person, with a fresh invitation and reusable sign-in', async () => {
+    const admin = await verified(ctx, 'fahd');
+    await makeAdmin(admin, 'fahd', 'admin@example.test');
+    const old = await verified(ctx, 'noura');
+    const oldAccount = await accOf('noura');
+    const previous = await ctx.app.get(InvitesService).createPersonal(ctx.demo.inviterAccountId, P().noura!, 'نورة');
+    const password = { email: 'reset@example.test', password: 'synthetic password' };
+    await http().post('/api/auth/password').set('cookie', old).send(password).expect(200);
+    await ctx.pool.query("insert into credential (account_id, kind, provider_subject, verified_at) values ($1, 'google', 'synthetic-subject', now())", [oldAccount]);
+    const g = await group(admin);
+    const base = `/api/admin/families/${g}/people`;
+    const reset = { action: 'reset_account', reason: 'إعادة تسجيل تجريبية', accountId: oldAccount };
+    await http().post(`${base}/${P().fahd}`).set('cookie', admin).send({ ...reset, accountId: await accOf('fahd') }).expect(403, { error: 'protected_account' });
+    await http().post(`${base}/${P().noura}`).set('cookie', admin).send(reset).expect(200, { state: 'account_reset' });
+    expect(await accOf('noura')).toBeNull();
+    expect((await ctx.pool.query("select count(*)::int as n from credential where account_id = $1 and revoked_at is null", [oldAccount])).rows[0].n).toBe(0);
+    await http().get('/api/auth/me').set('cookie', old).expect(401);
+    const fresh = await verified(ctx, 'noura');
+    const newAccount = await accOf('noura');
+    expect(newAccount).not.toBe(oldAccount);
+    expect(await group(fresh)).toBe(g);
+    await http().get(`/api/invites/${previous}`).expect(200).expect(r => expect(r.body.state).toBe('declined'));
+    await http().post('/api/auth/password').set('cookie', fresh).send(password).expect(200);
+    await ctx.pool.query("insert into credential (account_id, kind, provider_subject, verified_at) values ($1, 'google', 'synthetic-subject', now())", [newAccount]);
+    await http().post(`${base}/${P().noura}`).set('cookie', admin).send(reset).expect(409, { error: 'account_changed' });
+  });
 
   it('a report goes to the family moderator, who hides the post (reversibly, audited); the admin can restore it', async () => {
     const cf = await verified(ctx, 'fahd');

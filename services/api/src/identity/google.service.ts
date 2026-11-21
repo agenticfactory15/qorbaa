@@ -109,6 +109,8 @@ export class GoogleService {
 
   private async link(accountId: string, sub: string): Promise<GoogleOutcome> {
     return tx(this.pool, async c => {
+      const active = await c.query("select 1 from account where id = $1 and status = 'active' for update", [accountId]);
+      if (!active.rowCount) return { kind: 'error', reason: 'failed' };
       const other = await c.query<{ account_id: string }>(
         `select account_id from credential where kind = 'google' and provider_subject = $1 and revoked_at is null`, [sub],
       );

@@ -1,5 +1,6 @@
 // Client for reports, moderation, feedback and the admin console (services/api/src/moderation, src/ihsan admin routes).
 import type { Audience, SettingField } from '../privacy/api';
+import type { Facts } from '../tree/api';
 import { ApiError } from '../auth/api';
 
 async function call<T>(path: string, method = 'GET', body?: unknown): Promise<T> {
@@ -25,6 +26,20 @@ export const stepUp = (password: string) => call<{ ok: true }>('admin/step-up', 
 export const aReports = () => call<ReportRow[]>('admin/reports');
 export const aAct = (id: string, action: 'hide' | 'dismiss' | 'restore' | 'detach') => call<{ state: string }>(`admin/reports/${id}`, 'POST', { action });
 export const aFamilies = () => call<{ id: string; name: string; members: number; moderator: string | null }[]>('admin/families');
+export interface AdminAbout { body: string; revisionId: string | null }
+export interface AdminFamilyPerson { id: string; name: string; gender: 'm' | 'f'; father: string | null; accountId: string | null }
+export type AdminPersonAction = 'reset_account' | 'remove';
+const adminFamily = (family: string) => `admin/families/${family}`;
+export const adminAbout = (family: string) => call<AdminAbout>(`${adminFamily(family)}/about`);
+export const editAdminAbout = (family: string, about: AdminAbout, reason: string) =>
+  call<AdminAbout>(`${adminFamily(family)}/about`, 'PUT', { ...about, reason });
+export const adminFamilyPeople = (family: string, q: string) =>
+  call<AdminFamilyPerson[]>(`${adminFamily(family)}/people?q=${encodeURIComponent(q)}`);
+export const adminPersonFacts = (family: string, id: string) => call<Facts>(`${adminFamily(family)}/people/${id}`);
+export const editAdminPersonFacts = (family: string, id: string, values: unknown) =>
+  call<Facts>(`${adminFamily(family)}/people/${id}`, 'PUT', values);
+export const manageAdminPerson = (family: string, person: AdminFamilyPerson, action: AdminPersonAction, reason: string) =>
+  call<{ state: 'removed' | 'account_reset' }>(`${adminFamily(family)}/people/${person.id}`, 'POST', { action, reason, accountId: person.accountId });
 export const aSetModerator = (groupId: string, personId: string) => call<{ ok: true }>('admin/moderators', 'POST', { groupId, personId });
 export const aSuspend = (personId: string, suspend: boolean, reason: string) => call<{ status: string }>('admin/suspend', 'POST', { personId, suspend, reason });
 export const aClaims = () => call<{ id: string; claimed: string; target: string; reason: string | null; openedAt: string }[]>('admin/claims');
@@ -56,6 +71,17 @@ export function adminErrorText(code: string): string {
     case 'sadaqa_account_required': return 'حساب الصدقات مطلوب.';
     case 'treasurer_invalid': return 'أمين الصندوق يجب أن يكون عضوًا مسجّلًا.';
     case 'second_person_required': return 'يفتح الطلبَ مشرفٌ ثانٍ غير من طلبه.';
+    case 'revision_changed': return 'تغيّرت النبذة أثناء التعديل. انسخ نصك ثم افتح أحدث نسخة.';
+    case 'reason_required': return 'اكتب سبب التعديل.';
+    case 'body_invalid': return 'الحد الأقصى للنبذة عشرة آلاف حرف.';
+    case 'citation_invalid': return 'تأكّد أن أرقام المراجع المذكورة في النص موجودة في النبذة.';
+    case 'search_invalid': return 'اكتب حرفين على الأقل من اسم الشخص.';
+    case 'not_found': return 'السجل غير موجود في هذه العائلة.';
+    case 'registered': return 'ألغِ الحساب أولًا إذا أردت حذف السجل من الشجرة.';
+    case 'has_children': return 'يتعذّر حذف السجل لأن له أبناء مرتبطين به في الشجرة.';
+    case 'account_changed': return 'تغيّر الحساب المرتبط بهذا السجل. ابحث عن الشخص مرة أخرى.';
+    case 'protected_account': return 'حسابات مشرفي المنصة محمية.';
+    case 'phone_invalid': return 'اكتب رقم جوال صحيحًا مع رمز الدولة.';
     case 'reason_invalid': return 'اكتب السبب.';
     default: return 'حدث خطأ.';
   }

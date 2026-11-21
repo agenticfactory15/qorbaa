@@ -234,7 +234,7 @@ export function AddRelativeSheet({ node, onClose, onAdded, initial = null }: { n
 }
 
 /** D-104: «عدّل البيانات»: alive or deceased, birth and death years; only what this viewer may change. */
-export function FactsSheet({ node, onClose, onSaved }: { node: { id: string; name: string; gender: 'm' | 'f' }; onClose: () => void; onSaved: () => void }) {
+export function FactsSheet({ node, onClose, onSaved, admin }: { node: { id: string; name: string; gender: 'm' | 'f' }; onClose: () => void; onSaved: () => void; admin?: { load: (id: string) => Promise<Facts>; save: (id: string, values: Record<string, unknown>) => Promise<unknown>; errorText: (code: string) => string } }) {
   const [f, setF] = useState<Facts | null>(null);
   const [life, setLife] = useState<Facts['life']>('unknown');
   const [bCal, setBCal] = useState<YearV['calendar']>('hijri_umq');
@@ -243,24 +243,44 @@ export function FactsSheet({ node, onClose, onSaved }: { node: { id: string; nam
   const [dYear, setDYear] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [reason, setReason] = useState('');
+  const [phone, setPhone] = useState('');
   const [names, setNames] = useState<Names | null>(null);
   const [city, setCity] = useState<CitySelection | null | undefined>(undefined);
   useEffect(() => {
-    getFacts(node.id).then(v => {
+    let active = true;
+    (admin?.load ?? getFacts)(node.id).then(v => {
+      if (!active) return;
+      setPhone(v.phone ?? '');
       setF(v); setLife(v.life); setNames(v.names ?? null); setCity(undefined);
       if (v.birth) { setBCal(v.birth.calendar); setBYear(String(v.birth.year)); }
       if (v.death) { setDCal(v.death.calendar); setDYear(String(v.death.year)); }
-    }, e => setError(relativesErrorText(codeOf(e))));
-  }, [node.id]);
+    }, e => { if (active) setError((admin?.errorText ?? relativesErrorText)(codeOf(e))); });
+    return () => { active = false; };
+  }, [node.id, admin]);
   const year = (cal: YearV['calendar'], y: string): YearV | null => (y.trim() ? { calendar: cal, year: Number(toLatin(y.trim())) } : null);
   const she = node.gender === 'f';
   async function submit(e: FormEvent) {
     e.preventDefault(); setError(null);
+    const birth = year(bCal, bYear);
+    const death = life === 'deceased' ? year(dCal, dYear) : null;
+    const sameYear = (a: YearV | null | undefined, b: YearV | null) => a?.year === b?.year && a?.calendar === b?.calendar;
+    const payload = {
+      life,
+      ...(f?.can === 'all' && (!admin || !sameYear(f.birth, birth)) ? { birth } : {}),
+      ...(f?.can === 'all' && city !== undefined ? { cityId: city?.id ?? null } : {}),
+      ...(!admin || !sameYear(f?.death, death) ? { death } : {}),
+      ...(f?.can === 'all' && names ? { names: { given: names.given, family: names.family ?? '', kunya: names.kunya ?? '', nickname: names.nickname ?? '' } } : {}),
+      ...(admin ? { reason, ...(phone.trim() !== (f?.phone ?? '') ? { phone: phone.trim() } : {}) } : {}),
+    };
+    setBusy(true);
     try {
-      await setFacts(node.id, { life, ...(f?.can === 'all' ? { birth: year(bCal, bYear), ...(city !== undefined ? { cityId: city?.id ?? null } : {}) } : {}), death: life === 'deceased' ? year(dCal, dYear) : null,
-        ...(f?.can === 'all' && names ? { names: { given: names.given, family: names.family ?? '', kunya: names.kunya ?? '', nickname: names.nickname ?? '' } } : {}) });
+      if (admin) await admin.save(node.id, payload);
+      else await setFacts(node.id, payload);
       setSaved(true); onSaved();
-    } catch (err) { setError(relativesErrorText(codeOf(err))); }
+    } catch (err) { setError((admin?.errorText ?? relativesErrorText)(codeOf(err))); }
+    finally { setBusy(false); }
   }
   const calPick = (v: YearV['calendar'], set: (c: YearV['calendar']) => void, name: string) => (
     <span className="chips-row">{(['hijri_umq', 'greg'] as const).map(c => <label key={c} className="chip-item"><input type="radio" name={name} checked={v === c} onChange={() => set(c)} />{c === 'greg' ? 'ميلادي' : 'هجري'}</label>)}</span>
@@ -310,9 +330,13 @@ export function FactsSheet({ node, onClose, onSaved }: { node: { id: string; nam
                 {calPick(dCal, setDCal, 'dcal')}
               </div>
             )}
-            <p className="hint">يُحفظ كل تعديل باسمك مع ما كان قبله، ويمكن مراجعته.</p>
+            {admin && <>
+              <label className="field"><span>رقم الجوال</span><input type="tel" dir="ltr" value={phone} onChange={e => setPhone(e.target.value)} /></label>
+              <label className="field"><span>سبب التعديل</span><input required maxLength={300} value={reason} onChange={e => setReason(e.target.value)} /></label>
+            </>}
+            <p className="hint">{admin ? 'يُسجَّل هذا التعديل في سجل المشرف العام.' : 'يُحفظ كل تعديل باسمك مع ما كان قبله، ويمكن مراجعته.'}</p>
             {error && <p className="alert" role="alert">{error}</p>}
-            <button type="submit" className="btn primary">احفظ</button>
+            <button type="submit" className="btn primary" disabled={busy || (!!admin && reason.trim().length < 3)}>احفظ</button>
           </form>
         )}
         {error && !f && <p className="alert" role="alert">{error}</p>}

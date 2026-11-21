@@ -73,7 +73,7 @@ export class InvitesService {
     const r = await c.query<InviteRow>(
       `select i.id, i.kind, pr.person_id, p.account_id as person_account, ${signInSaved('p.account_id')} as person_saved, i.inviter_account_id, i.invitee_display_name,
               i.expires_at, i.used_at, i.declined_at, i.attempts
-         from invite i join person_record pr on pr.id = i.person_record_id join person p on p.id = pr.person_id
+         from invite i join person_record pr on pr.id = i.person_record_id join person p on p.id = pr.person_id and p.removed_at is null
         where i.token_hash = $1 and i.kind in ('personal', 'recovery') ${lock ? 'for update of i' : ''}`,
       [hashToken(token)],
     );
@@ -143,8 +143,12 @@ export class InvitesService {
   /** Step 2 → 3a/3b. On success: account, session, verified case and an inbox note for the inviter, in one transaction. */
   async verify(token: string, fatherName: string, deviceLabel: string | null): Promise<VerifyResult | null> {
     return tx(this.pool, async c => {
+      const target = await this.load(c, token);
+      if (!target) return null;
+      // Both account reset and invitation verification lock the person before touching their invitation.
+      await c.query('select id from person where id = $1 for update', [target.person_id]);
       const i = await this.load(c, token, true);
-      if (!i) return null;
+      if (!i || i.person_id !== target.person_id) return null;
       if (this.state(i) !== 'open') return { verified: false, view: await this.view(c, i) };
       const names = await this.fatherNames(c, i.person_id);
       if (!names.some(n => sameName(n, fatherName))) {

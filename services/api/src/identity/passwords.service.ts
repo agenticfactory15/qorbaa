@@ -71,6 +71,8 @@ export class PasswordsService {
     await this.limits.consume(LIMITS.mailPerIp, ip);
     const passwordHash = await hash(password, ARGON);
     const id = await tx(this.pool, async c => {
+      const active = await c.query("select 1 from account where id = $1 and status = 'active' for update", [accountId]);
+      if (!active.rowCount) throw new ConflictException({ error: 'account_changed' });
       const mine = await c.query(`select 1 from credential where account_id = $1 and kind = 'password' and revoked_at is null`, [accountId]);
       if (mine.rowCount) throw new ConflictException({ error: 'already_set' });
       const taken = await c.query(`select 1 from credential where kind = 'password' and lower(email) = $1 and revoked_at is null`, [email]);

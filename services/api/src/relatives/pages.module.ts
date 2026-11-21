@@ -8,5 +8,5 @@ import { FamilyHistoryService } from './history.service';
 import { CityController } from './city.controller';
 import { CityService } from './city.service';
 
-@Module({ imports: [IdentityModule, TimelineModule], controllers: [PagesController, CityController], providers: [PagesService, FamilyHistoryService, CityService] })
+@Module({ imports: [IdentityModule, TimelineModule], controllers: [PagesController, CityController], providers: [PagesService, FamilyHistoryService, CityService], exports: [PagesService] })
 export class PagesModule {}
