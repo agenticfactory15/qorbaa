@@ -5,8 +5,9 @@ import type { Pool } from 'pg';
 import { PG, tx } from '../db/db';
 import { KinshipService } from '../kinship/kinship.service';
 import { ChangesService, removePerson } from '../changes/changes.service';
-import { addNursingRelation, addRelation, changeSet, cleanName, createPerson, lineageGroup, optionalNamePart, personOfAccount, type Gender } from './persons';
-import { normalizeName } from '@qurba/arabic';
+import { addNursingRelation, addRelation, changeSet, cleanName, createPerson, lineageGroup, optionalNamePart, personOfAccount, type Db, type Gender } from './persons';
+import { requireAdminFamilyPerson } from './admin-scope';
+import { normalizeName, toE164 } from '@qurba/arabic';
 
 // Add a relative from any node (FR-013): father, mother, brother, sister, son, daughter, husband, wife; milk mother as the
 // milk option (recorded on addition, D-158). Each added person is NEW and attached only to that node,
@@ -47,13 +48,15 @@ export class RelativesService {
    * changes them while the person has not joined; a joined member keeps his own (he edits them in his profile), except
    * that a close relative may record his death. Every change is logged with what it replaced.
    */
-  async getFacts(accountId: string, nodeId: string) {
-    const { me, kin } = await this.access(accountId, nodeId);
-    const p = (await this.pool.query<{ life_status: string; account_id: string | null; birth_calendar: string | null; birth_year: number | null; death_calendar: string | null; death_year: number | null; given: string; family: string | null; kunya: string | null; nickname: string | null; city: string | null; city_id: number | null }>(
-      `select p.life_status, p.account_id, p.birth_calendar, p.birth_year, p.death_calendar, p.death_year, n.given, n.family, n.kunya, n.nickname, p.city, p.city_id
+  async getFacts(accountId: string, nodeId: string, adminFamilyId?: string, c: Db = this.pool) {
+    const access = adminFamilyId === undefined ? await this.access(accountId, nodeId) : null;
+    if (adminFamilyId !== undefined) await requireAdminFamilyPerson(c, adminFamilyId, nodeId);
+    const own = nodeId === access?.me.personId;
+    const p = (await c.query<{ life_status: string; account_id: string | null; birth_calendar: string | null; birth_year: number | null; death_calendar: string | null; death_year: number | null; given: string; family: string | null; kunya: string | null; nickname: string | null; city: string | null; city_id: number | null; phone_e164: string | null }>(
+      `select p.life_status, p.account_id, p.birth_calendar, p.birth_year, p.death_calendar, p.death_year, n.given, n.family, n.kunya, n.nickname, p.city, p.city_id, p.phone_e164
          from person p join person_name n on n.person_id = p.id where p.id = $1`, [nodeId])).rows[0]!;
-    const own = nodeId === me.personId;
-    const registered = !!p.account_id && !own;
+    if (!p) throw new NotFoundException({ error: 'not_found' });
+    const registered = !!p.account_id && !!access && !own;
     return {
       life: p.life_status,
       birth: p.birth_year && p.birth_calendar && !registered ? { calendar: p.birth_calendar, year: p.birth_year } : null,
@@ -64,34 +67,45 @@ export class RelativesService {
       city: !registered && !own ? cityLabel(p.city, p.city_id) : null,
       citySelection: !registered && !own ? storedCity(p.city, p.city_id) : null,
       // What this viewer may change.
-      can: own ? 'own' : !registered ? 'all' : kin.close(nodeId, me.personId) ? 'death' : 'none',
+      ...(access ? {} : { phone: p.phone_e164 }),
+      can: own ? 'own' : !registered ? 'all' : access?.kin.close(nodeId, access.me.personId) ? 'death' : 'none',
     };
   }
 
-  async setFacts(accountId: string, nodeId: string, b: Record<string, unknown>) {
-    const f = await this.getFacts(accountId, nodeId);
-    if (f.can === 'none' || f.can === 'own') throw new ConflictException({ error: f.can === 'own' ? 'edit_in_profile' : 'registered_member' });
-    const life = b.life;
-    if (!['alive', 'deceased', 'unknown'].includes(life as string)) throw bad('life_invalid');
-    if (f.can === 'death' && life !== 'deceased') throw new ConflictException({ error: 'registered_member' });
-    const birth = f.can === 'all' ? parseYear(b.birth) : undefined;
-    const death = life === 'deceased' ? parseYear(b.death) : null;
-    const n = f.can === 'all' && b.names && typeof b.names === 'object' ? b.names as Record<string, unknown> : null;
-    const given = n && n.given !== undefined ? cleanName({ given: n.given })?.given : undefined;
-    if (n && n.given !== undefined && !given) throw bad('name_invalid');
-    const family = n ? optionalNamePart(n.family) : undefined, kunya = n ? optionalNamePart(n.kunya) : undefined, nickname = n ? optionalNamePart(n.nickname) : undefined;
-    let city: { id: number; label: string } | null | undefined;
-    if (f.can === 'all' && (b.cityId !== undefined || b.city !== undefined)) {
-      const clear = b.cityId === null || (b.cityId === undefined && (b.city === null || (typeof b.city === 'string' && !b.city.trim())));
-      city = clear ? null : requireCity(b.cityId, b.city);
-    }
-    const born = birth === undefined ? f.birth : birth;
-    if (born && death && greg(death) < greg(born)) throw bad('death_before_birth');
+  async setFacts(accountId: string, nodeId: string, b: Record<string, unknown>, adminFamilyId?: string) {
+    const memberFacts = adminFamilyId === undefined ? await this.getFacts(accountId, nodeId) : null;
     await tx(this.pool, async c => {
+      if (adminFamilyId !== undefined) await requireAdminFamilyPerson(c, adminFamilyId, nodeId, true);
+      const f = memberFacts ?? await this.getFacts(accountId, nodeId, adminFamilyId, c);
+      if (f.can === 'none' || f.can === 'own') throw new ConflictException({ error: f.can === 'own' ? 'edit_in_profile' : 'registered_member' });
+      const life = b.life;
+      if (!['alive', 'deceased', 'unknown'].includes(life as string)) throw bad('life_invalid');
+      if (f.can === 'death' && life !== 'deceased') throw new ConflictException({ error: 'registered_member' });
+      const birth = f.can === 'all' && (adminFamilyId === undefined || 'birth' in b) ? parseYear(b.birth) : undefined;
+      const death = life !== 'deceased' ? null : (adminFamilyId === undefined || 'death' in b) ? parseYear(b.death) : undefined;
+      const n = f.can === 'all' && b.names && typeof b.names === 'object' ? b.names as Record<string, unknown> : null;
+      const given = n && n.given !== undefined ? cleanName({ given: n.given })?.given : undefined;
+      if (n && n.given !== undefined && !given) throw bad('name_invalid');
+      const family = n ? optionalNamePart(n.family) : undefined, kunya = n ? optionalNamePart(n.kunya) : undefined, nickname = n ? optionalNamePart(n.nickname) : undefined;
+      let city: { id: number; label: string } | null | undefined;
+      if (f.can === 'all' && (b.cityId !== undefined || b.city !== undefined)) {
+        const clear = b.cityId === null || (b.cityId === undefined && (b.city === null || (typeof b.city === 'string' && !b.city.trim())));
+        city = clear ? null : requireCity(b.cityId, b.city);
+      }
+      const born = birth === undefined ? f.birth : birth;
+      const died = death === undefined ? f.death : death;
+      if (born && died && greg(died) < greg(born)) throw bad('death_before_birth');
+      let phone: string | null | undefined;
+      if (adminFamilyId !== undefined && 'phone' in b) {
+        phone = b.phone === null || b.phone === '' ? null : typeof b.phone === 'string' ? toE164(b.phone) : null;
+        if (!phone && b.phone !== null && b.phone !== '') throw bad('phone_invalid');
+      }
       const before = (await c.query('select life_status, birth_calendar, birth_year, death_calendar, death_year, city, city_id from person where id = $1 for update', [nodeId])).rows[0];
       if (city !== undefined) await c.query('update person set city = $2, city_id = $3 where id = $1', [nodeId, city?.label ?? null, city?.id ?? null]);
       if (birth !== undefined) await c.query('update person set birth_calendar = $2, birth_year = $3, birth_precision = $4 where id = $1', [nodeId, birth?.calendar ?? null, birth?.year ?? null, birth ? 'year' : null]);
-      await c.query('update person set life_status = $2, death_calendar = $3, death_year = $4, death_precision = $5 where id = $1',
+      if (phone !== undefined) await c.query('update person set phone_e164 = $2 where id = $1', [nodeId, phone]);
+      if (death === undefined) await c.query('update person set life_status = $2 where id = $1', [nodeId, life]);
+      else await c.query('update person set life_status = $2, death_calendar = $3, death_year = $4, death_precision = $5 where id = $1',
         [nodeId, life, death?.calendar ?? null, death?.year ?? null, death ? 'year' : null]);
       const namesBefore = n ? (await c.query('select given, family, kunya, nickname from person_name where person_id = $1', [nodeId])).rows[0] : undefined;
       if (n) {
@@ -102,8 +116,11 @@ export class RelativesService {
       }
       const cs = await changeSet(c, accountId, 'person.facts', { person: nodeId, before: { ...before, names: namesBefore }, after: { life_status: life, birth, death, ...(city !== undefined ? { city: city?.label ?? null, city_id: city?.id ?? null } : {}), names: n ? { given, family, kunya, nickname } : undefined } });
       await c.query('update change_set set target_person_id = $2 where id = $1', [cs, nodeId]);
+      if (adminFamilyId !== undefined) await c.query(
+        'insert into audit_log (actor_account_id, action, object_ref, detail) values ($1, $2, $3, $4)',
+        [accountId, 'admin.person_facts', `person:${nodeId}`, JSON.stringify({ family: adminFamilyId, reason: b.reason, phoneChanged: phone !== undefined })]);
     });
-    return this.getFacts(accountId, nodeId);
+    return this.getFacts(accountId, nodeId, adminFamilyId);
   }
 
   /**

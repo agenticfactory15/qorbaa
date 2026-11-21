@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Root } from '../Root';
+import { FamilyMaintenance } from '../moderation/FamilyMaintenance';
 import { ReportButton } from '../moderation/Moderation';
 
 // Reports, moderator queue, feedback and data requests, admin step-up (FR-025, FR-095, FR-096, FR-075, FR-090).
@@ -41,4 +42,41 @@ describe('moderation screens', () => {
     expect(await screen.findByText('أكّد كلمة مرورك للمتابعة.')).toBeTruthy();
     expect(screen.getByLabelText('كلمة المرور')).toBeTruthy();
   });
+  it('saves a family biography revision and keeps account reset distinct from deleting a tree record', async () => {
+    const request = vi.fn((url: string, init?: RequestInit) => {
+      if (url.endsWith('/about')) {
+        return reply(init?.method === 'PUT' ? { body: 'نبذة تجريبية', revisionId: 'r1' } : { body: '', revisionId: null });
+      }
+      if (url.includes('/people?q=')) return reply([
+        { id: 'p1', name: 'نورة', father: 'عبدالله', gender: 'f', accountId: 'account-old' },
+      ]);
+      return reply({ state: 'account_reset' });
+    });
+    vi.stubGlobal('fetch', request);
+    render(<FamilyMaintenance groupId="family" />);
+    fireEvent.click(screen.getByRole('button', { name: 'عدّل نبذة العائلة' }));
+    fireEvent.change(await screen.findByLabelText('نبذة العائلة'), { target: { value: 'نبذة تجريبية' } });
+    fireEvent.change(screen.getByLabelText('سبب التعديل'), { target: { value: 'إضافة النبذة' } });
+    fireEvent.click(screen.getByRole('button', { name: 'احفظ النبذة' }));
+    expect(await screen.findByText('حُفظت نبذة العائلة.')).toBeTruthy();
+    const bio = request.mock.calls.find(([, init]) => init?.method === 'PUT');
+    expect(JSON.parse(String(bio?.[1]?.body))).toEqual({ body: 'نبذة تجريبية', revisionId: null, reason: 'إضافة النبذة' });
+    fireEvent.click(screen.getByText('إدارة أفراد العائلة'));
+    fireEvent.change(screen.getByLabelText('اسم الشخص أو اسمه واسم أبيه'), { target: { value: 'نورة' } });
+    fireEvent.click(screen.getByRole('button', { name: 'ابحث في العائلة' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'ألغِ حساب قُربى' }));
+    const confirm = screen.getByRole('button', { name: 'أكّد إلغاء الحساب' }) as HTMLButtonElement;
+    expect(confirm.disabled).toBe(true);
+    expect(request.mock.calls.some(([, init]) => init?.method === 'POST')).toBe(false);
+    fireEvent.change(screen.getByLabelText('السبب'), { target: { value: 'إعادة تسجيل تجريبية' } });
+    fireEvent.click(confirm);
+    expect(await screen.findByText(/أُلغي الحساب وبقي الشخص في الشجرة/)).toBeTruthy();
+    expect(screen.getByText('نورة عبدالله', { exact: false })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'احذف من الشجرة' })).toBeTruthy();
+    const reset = request.mock.calls.find(([, init]) => init?.method === 'POST');
+    expect(JSON.parse(String(reset?.[1]?.body))).toEqual({
+      action: 'reset_account', reason: 'إعادة تسجيل تجريبية', accountId: 'account-old',
+    });
+  });
+
 });

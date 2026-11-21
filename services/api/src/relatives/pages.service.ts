@@ -4,7 +4,8 @@ import { hiddenFrom } from '../policy/presence';
 import type { Pool } from 'pg';
 import { PG, tx } from '../db/db';
 import { KinshipService } from '../kinship/kinship.service';
-import { personOfAccount } from '../persons/persons';
+import { personOfAccount, type Db } from '../persons/persons';
+import { requireAdminFamily } from '../persons/admin-scope';
 import { normalizeName } from '@qurba/arabic';
 import { PolicyService } from '../policy/policy.service';
 import { open, seal } from './notes.crypto';
@@ -431,27 +432,48 @@ export class PagesService {
     };
   }
 
-  async editAbout(accountId: string, groupId: string, b: { body?: unknown; reason?: unknown; source?: unknown; share?: unknown; refs?: unknown; narrations?: unknown }) {
-    groupId = (await this.groupAccess(accountId, groupId)).g.id;
+  async adminAbout(groupId: string) {
+    await requireAdminFamily(this.pool, groupId);
+    const revision = await this.aboutRevision(this.pool, groupId);
+    return { body: revision?.body ?? '', revisionId: revision?.id ?? null };
+  }
+
+  private async aboutRevision(c: Db, groupId: string) {
+    return (await c.query<{ id: string; body: string; source: string | null; refs: Ref[]; narrations: Narration[] }>(
+      `select r.id, r.body, r.source, r.refs, r.narrations
+         from knowledge_page p join revision r on r.id = p.current_revision_id and r.hidden_by is null
+        where p.group_id = $1`, [groupId])).rows[0];
+  }
+
+  async editAbout(accountId: string, groupId: string, b: { body?: unknown; reason?: unknown; source?: unknown; share?: unknown; refs?: unknown; narrations?: unknown; revisionId?: unknown }, asAdmin = false) {
+    if (!asAdmin) groupId = (await this.groupAccess(accountId, groupId)).g.id;
     const body = typeof b.body === 'string' ? b.body.trim() : '';
-    // D-118 §4: numbered references cited in the text, and differing narrations with their references.
-    const refs = await this.cleanRefs(b.refs);
-    const narrations = cleanNarrations(b.narrations, refs.length);
-    for (const n of citedNumbers(body)) if (n < 1 || n > refs.length) throw bad('citation_invalid');
     const reason = typeof b.reason === 'string' ? b.reason.trim() : '';
     const source = typeof b.source === 'string' && b.source.trim() ? b.source.trim().slice(0, 300) : null;
-    if (body.length > 10000) throw bad('body_invalid');
-    if (reason.length < 3) throw bad('reason_required'); // every edit has a reason (D-017)
-    const audience = shareAudience(b.share); // #32: on the page only unless the author chose to share
-    await tx(this.pool, async c => {
+    if (body.length > 10000 || (asAdmin && typeof b.body !== 'string')) throw bad('body_invalid');
+    if (reason.length < 3 || (asAdmin && reason.length > 300)) throw bad('reason_required');
+    const audience = asAdmin ? null : shareAudience(b.share);
+    const memberRefs = asAdmin ? null : await this.cleanRefs(b.refs);
+    const result = await tx(this.pool, async c => {
+      if (asAdmin) await requireAdminFamily(c, groupId, true);
       await c.query('insert into knowledge_page (group_id) values ($1) on conflict (group_id) do nothing', [groupId]);
       const page = (await c.query<{ id: string }>('select id from knowledge_page where group_id = $1 for update', [groupId])).rows[0]!;
+      const current = asAdmin ? await this.aboutRevision(c, groupId) : null;
+      if (asAdmin && b.revisionId !== (current?.id ?? null)) throw new ConflictException({ error: 'revision_changed' });
+      // D-118: numbered references and differing narrations survive a text-only administrative edit.
+      const refs = memberRefs ?? current?.refs ?? [];
+      const narrations = asAdmin ? current?.narrations ?? [] : cleanNarrations(b.narrations, refs.length);
+      for (const n of citedNumbers(body)) if (n < 1 || n > refs.length) throw bad('citation_invalid');
       const rev = await c.query<{ id: string }>('insert into revision (page_id, author_account_id, reason, source, body, refs, narrations) values ($1, $2, $3, $4, $5, $6, $7) returning id',
-        [page.id, accountId, reason, source, body, JSON.stringify(refs), JSON.stringify(narrations)]);
+        [page.id, accountId, reason, asAdmin ? current?.source ?? null : source, body, JSON.stringify(refs), JSON.stringify(narrations)]);
       await c.query('update knowledge_page set current_revision_id = $2 where id = $1', [page.id, rev.rows[0]!.id]);
       if (audience && body) await this.timeline.share(c, 'group_about', groupId, accountId, audience);
+      if (asAdmin) await c.query(
+        'insert into audit_log (actor_account_id, action, object_ref, detail) values ($1, $2, $3, $4)',
+        [accountId, 'admin.family_about', `family:${groupId}`, JSON.stringify({ revision: rev.rows[0]!.id, reason })]);
+      return { body, revisionId: rev.rows[0]!.id };
     });
-    return this.familyPage(accountId, groupId);
+    return asAdmin ? result : this.familyPage(accountId, groupId);
   }
 
   // ---- #87: WhatsApp group links for the family and its branches; the family booklet's biographies ----

@@ -2,7 +2,10 @@ import { BadRequestException, ConflictException, ForbiddenException, Inject, Inj
 import type { Pool, PoolClient } from 'pg';
 import { PG, tx } from '../db/db';
 import { KinshipService } from '../kinship/kinship.service';
-import { personOfAccount } from '../persons/persons';
+import { normalizeName } from '@qurba/arabic';
+import { requireAdminFamily, requireAdminFamilyPerson } from '../persons/admin-scope';
+import { removePerson } from '../changes/changes.service';
+import { changeSet, personOfAccount } from '../persons/persons';
 import { open } from '../relatives/notes.crypto';
 import { RolesService } from '../roles/roles.service';
 
@@ -16,9 +19,73 @@ const TYPES: ObjectType[] = ['post', 'comment', 'memory', 'about', 'account'];
 const bad = (error: string) => new BadRequestException({ error });
 const isId = (x: unknown): x is string => typeof x === 'string' && /^[0-9a-f-]{36}$/.test(x);
 
+export function requirePersonEditReason(value: unknown): string {
+  const reason = typeof value === 'string' ? value.trim() : '';
+  if (reason.length < 3 || reason.length > 300) throw bad('reason_invalid');
+  return reason;
+}
+
 @Injectable()
 export class ModerationService {
   constructor(@Inject(PG) private readonly pool: Pool, @Inject(KinshipService) private readonly kinship: KinshipService, @Inject(RolesService) private readonly roles: RolesService) {}
+
+  async adminSearchFamily(familyId: string, query: unknown) {
+    const raw = typeof query === 'string' ? query.trim() : '';
+    if (raw.length > 120) throw bad('search_invalid');
+    const name = normalizeName(raw);
+    if (name.length < 2) throw bad('search_invalid');
+    await requireAdminFamily(this.pool, familyId);
+    return (await this.pool.query<{ id: string; name: string; gender: 'm' | 'f'; father: string | null; accountId: string | null }>(
+      `select p.id, n.given as name, p.gender, coalesce(father.given, n.ancestor_names[1]) as father, p.account_id as "accountId"
+         from membership m
+         join person p on p.id = m.person_id and p.removed_at is null
+         join person_name n on n.person_id = p.id
+         left join lateral (
+           select fn.given, fn.search_key
+             from person_record child join relation r on r.to_record = child.id and r.type = 'PARENT_OF' and r.status = 'confirmed'
+             join person_record parent on parent.id = r.from_record
+             join person fp on fp.id = parent.person_id and fp.gender = 'm' and fp.removed_at is null
+             join person_name fn on fn.person_id = fp.id
+            where child.person_id = p.id order by r.created_at, r.id limit 1
+         ) father on true
+        where m.group_id = $1 and m.basis = 'lineage' and m.status = 'active'
+          and position($2 in concat_ws(' ', n.search_key, coalesce(father.search_key, n.ancestor_names[1]), n.family)) > 0
+        order by (n.search_key = $2) desc, n.given, father.given, p.id limit 40`, [familyId, name])).rows;
+  }
+
+  async adminManagePerson(actor: string, familyId: string, personId: string, b: Record<string, unknown>) {
+    const reason = requirePersonEditReason(b.reason);
+    if (b.action !== 'remove' && b.action !== 'reset_account') throw bad('action_invalid');
+    return tx(this.pool, async c => {
+      const person = await requireAdminFamilyPerson(c, familyId, personId, true);
+      if (b.action === 'remove') {
+        if (person.account_id) throw new ConflictException({ error: 'registered' });
+        if ((await c.query(`select 1 from person_record pr join relation r on r.from_record = pr.id and r.type = 'PARENT_OF'
+                             where pr.person_id = $1 limit 1`, [personId])).rowCount) throw new ConflictException({ error: 'has_children' });
+        const change = await changeSet(c, actor, 'person.remove', { node: personId, reason });
+        await c.query('update change_set set target_person_id = $2 where id = $1', [change, personId]);
+        await removePerson(c, personId, actor);
+        await this.roles.audit(c, actor, 'admin.person_remove', `person:${personId}`, { family: familyId, reason });
+        return { state: 'removed' };
+      }
+      const account = person.account_id;
+      if (!account || b.accountId !== account) throw new ConflictException({ error: 'account_changed' });
+      const protectedRole = await c.query(
+        "select 1 from role_assignment where account_id = $1 and role = 'super_admin' and ends is null", [account]);
+      if (account === actor || protectedRole.rowCount) throw new ForbiddenException({ error: 'protected_account' });
+      await c.query('update person set account_id = null where id = $1', [personId]);
+      await c.query(`update account set status = 'suspended', suspended_reason = 'reset by platform admin' where id = $1`, [account]);
+      await c.query('update session set revoked_at = now() where account_id = $1 and revoked_at is null', [account]);
+      await c.query('update credential set revoked_at = now() where account_id = $1 and revoked_at is null', [account]);
+      await c.query('delete from oauth_flow where account_id = $1', [account]);
+      await c.query('update role_assignment set ends = now() where account_id = $1 and ends is null', [account]);
+      // Close previous personal links, including used invitation-only links that could otherwise reopen a new account.
+      await c.query(`update invite i set declined_at = now() from person_record pr
+                       where pr.id = i.person_record_id and pr.person_id = $1 and i.kind = 'personal' and i.declined_at is null`, [personId]);
+      await this.roles.audit(c, actor, 'admin.account_reset', `person:${personId}`, { family: familyId, account, reason });
+      return { state: 'account_reset' };
+    });
+  }
 
   /** Component and a short excerpt of a reported object; null when it does not exist. */
   private async object(c: Pool | PoolClient, type: ObjectType, id: string): Promise<{ component: string | null; excerpt: string; state: string } | null> {
@@ -224,7 +291,7 @@ export class ModerationService {
     const why = typeof reason === 'string' ? reason.trim().slice(0, 300) : '';
     if (suspend && why.length < 3) throw bad('reason_invalid');
     return tx(this.pool, async c => {
-      const a = (await c.query<{ account_id: string | null }>('select account_id from person where id = $1', [personId])).rows[0];
+      const a = (await c.query<{ account_id: string | null }>('select account_id from person where id = $1 for update', [personId])).rows[0];
       if (!a?.account_id || a.account_id === admin) throw bad('person_invalid');
       await c.query(`update account set status = $2, suspended_reason = $3 where id = $1`, [a.account_id, suspend ? 'suspended' : 'active', suspend ? why : null]);
       if (suspend) await c.query('update session set revoked_at = now() where account_id = $1 and revoked_at is null', [a.account_id]);
@@ -268,7 +335,11 @@ export class ModerationService {
       const v = (await c.query<{ subject_account_id: string; target_person_id: string; state: string }>('select * from verification_case where id = $1 for update', [caseId])).rows[0];
       if (!v || v.state !== 'paused') throw new NotFoundException({ error: 'not_found' });
       if (decision === 'verify') {
-        const t = (await c.query<{ account_id: string | null }>('select account_id from person where id = $1 for update', [v.target_person_id])).rows[0]!;
+        const t = (await c.query<{ account_id: string | null }>(
+          'select account_id from person where id = $1 and removed_at is null for update', [v.target_person_id])).rows[0];
+        if (!t) throw new NotFoundException({ error: 'not_found' });
+        const active = await c.query("select 1 from account where id = $1 and status = 'active'", [v.subject_account_id]);
+        if (!active.rowCount) throw new ConflictException({ error: 'account_changed' });
         if (t.account_id) throw new ConflictException({ error: 'record_has_account' });
         await c.query(`update person set account_id = $1, life_status = 'alive' where id = $2`, [v.subject_account_id, v.target_person_id]);
         await c.query(`insert into inbox_item (account_id, kind, object_ref, dedupe_key) values ($1, 'claim_verified', $2, $3) on conflict do nothing`, [v.subject_account_id, `case:${caseId}`, `verified:${caseId}`]);
