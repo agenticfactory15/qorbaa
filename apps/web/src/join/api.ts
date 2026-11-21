@@ -19,16 +19,16 @@ async function call<T>(path: string, body?: unknown): Promise<T> {
   return json as T;
 }
 export const linkInfo = (token: string) => call<{ family: string | null; count: number }>(`join/link/${token}`);
-export const match = (scope: { token?: string; family?: string; tribe?: string }, name: ClaimName) => call<{ match: 'one' | 'many' | 'none' | 'parent'; ask?: number | null }>('join/match', { ...scope, name });
-export const claimChild = (scope: { token?: string; family?: string; tribe?: string }, name: ClaimName, gender: 'm' | 'f') => call<JoinChallenge>('join/claim-child', { ...scope, name, gender });
+export const match = (scope: { token?: string; family?: string; tribe?: string; exactTribe?: boolean }, name: ClaimName) => call<{ match: 'one' | 'many' | 'none' | 'parent'; ask?: number | null }>('join/match', { ...scope, name });
+export const claimChild = (scope: { token?: string; family?: string; tribe?: string; exactTribe?: boolean }, name: ClaimName, gender: 'm' | 'f') => call<JoinChallenge>('join/claim-child', { ...scope, name, gender });
 export const mergeHint = (): Promise<{ family: string; tribe: string | null } | null> => fetch('/api/join/merge-hint', { credentials: 'same-origin' })
   .then(r => (r.ok ? r.text() : '')).then(t => { const v = t ? JSON.parse(t) as { family?: string; tribe?: string | null } : null; return v?.family ? { family: v.family, tribe: v.tribe ?? null } : null; }).catch(() => null);
-export const claim = (scope: { token?: string; family?: string; tribe?: string }, name: ClaimName) => call<JoinChallenge>('join/claim', { ...scope, name });
+export const claim = (scope: { token?: string; family?: string; tribe?: string; exactTribe?: boolean }, name: ClaimName) => call<JoinChallenge>('join/claim', { ...scope, name });
 export const answerClaim = (challenge: Extract<JoinChallenge, { state: 'question' }>, answer: string) =>
   call<JoinChallenge>('join/answer', { token: challenge.token, attempt: challenge.attempt, answer });
-export const getTribes = (q: string) => fetch(`/api/join/tribes?q=${encodeURIComponent(q)}`, { credentials: 'same-origin' }).then(r => (r.ok ? r.json() as Promise<string[]> : []), () => [] as string[]);
-export const getFamilies = (name: string) => fetch(`/api/join/families?name=${encodeURIComponent(name)}`, { credentials: 'same-origin' }).then(r => (r.ok ? r.json() as Promise<{ tribe: string | null; trees: number }[]> : null), () => null);
-export const startTree = (b: { family: string; tribe?: string; noTribe?: boolean; gender: 'm' | 'f'; name: ClaimName; ancestors: string[] }) => call<{ ok: true }>('join/start', b);
+export const getTribes = (q: string) => call<string[]>(`join/tribes?q=${encodeURIComponent(q)}`);
+export const getFamilies = (name: string) => call<{ name?: string; tribe: string | null; trees: number }[]>(`join/families?name=${encodeURIComponent(name)}`);
+export const startTree = (b: { family: string; tribe?: string; noTribe?: boolean; newFamily?: boolean; gender: 'm' | 'f'; name: ClaimName; ancestors: string[] }) => call<{ ok: true }>('join/start', b);
 export const joinStatus = () => call<JoinStatus>('join/status');
 export const pendingClaims = () => call<ClaimAsk[]>('claims/pending');
 export const voteClaim = (id: string, answer: 'yes' | 'dont_know' | 'not_him') => call<{ state: string }>(`claims/${id}/vote`, { answer });
@@ -39,6 +39,7 @@ export function joinErrorText(code: string): string {
     case 'name_invalid': return 'اكتب اسمك واسم أبيك بالحروف.';
     case 'relative_name_invalid': return 'اكتب الاسم الأول بالحروف.';
     case 'question_expired': return 'انتهت صلاحية السؤال. ارجع إلى البحث عن مكانك وابدأ من جديد.';
+    case 'family_exists': return 'هذه العائلة موجودة بالفعل بالاسم والقبيلة نفسيهما. ارجع إلى البحث واخترها.';
     case 'family_required': return 'اكتب اسم العائلة.';
     case 'tribe_required': return 'اكتب قبيلة العائلة، أو اختر «لا أعرف قبيلة عائلتي».';
     case 'gender_required': return 'اختر: ذكر أم أنثى.';

@@ -1,3 +1,5 @@
+// Production onboarding journey (D-159), with a local web app and synthetic responses.
+if (process.argv[2] === '--family-onboarding-app') { process.exit(require('node:child_process').spawnSync(process.execPath, [require('node:path').join(__dirname, 'family-onboarding-app-journey.cjs')], { stdio: 'inherit', env: process.env }).status ?? 1); }
 // Production catalog journey (D-111); explicit loopback app, synthetic API only.
 if (process.argv[2] === '--catalog-app') { process.exit(require('node:child_process').spawnSync(process.execPath, [require('node:path').join(__dirname,'catalog-app-journey.cjs')], {stdio:'inherit',env:process.env}).status ?? 1); }
 // FR-101 production picker. Run against a local web dev server with synthetic API responses.

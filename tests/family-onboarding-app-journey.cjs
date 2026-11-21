@@ -1,0 +1,71 @@
+// Real production UI with synthetic data. The browser makes no requests to production.
+const assert = require('node:assert/strict');
+const { chromium } = require('playwright');
+
+(async () => {
+  const origin = process.env.QORBAA_TEST_ORIGIN || 'http://127.0.0.1:5173';
+  assert.match(origin, /^http:\/\/(127\.0\.0\.1|localhost):\d+$/);
+  const browser = await chromium.launch({ executablePath: process.env.CHROME || undefined, args: ['--no-sandbox'] });
+  try {
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    const errors = [];
+    const uploads = [];
+    let registration;
+    const hash = 'a'.repeat(64);
+    const trial = { state: 'trial', file: { sha256: hash, sample: [] }, counts: { individuals: 2, parentLinks: 1, spouseLinks: 0 },
+      issues: [], reconciliation: { ok: true, trees: 1, written: { persons: 2 }, expected: { skipped: 0 } } };
+    const link = 'https://qorbaa.test/join/synthetic';
+    page.on('pageerror', error => errors.push(error.message));
+    await page.route('**/api/**', route => {
+      const request = route.request();
+      const path = new URL(request.url()).pathname;
+      if (path === '/api/join/status') return route.fulfill({ json: { state: 'none' } });
+      if (path === '/api/join/families') return route.fulfill({ json: [{ name: 'آل المثال', tribe: 'قبيلة أخرى', trees: 2 }] });
+      if (path === '/api/join/tribes') return route.fulfill({ json: ['قبيلة المثال'] });
+      if (path === '/api/join/start') {
+        registration = request.postDataJSON();
+        return route.fulfill({ json: { ok: true } });
+      }
+      if (path === '/api/auth/methods') return route.fulfill({ json: { google: false, password: true, mail: false } });
+      if (path === '/api/admin/reports' || path === '/api/admin/families') return route.fulfill({ json: [] });
+      if (path.startsWith('/api/imports/founding/family/')) {
+        uploads.push(JSON.parse(decodeURIComponent(request.headers()['x-qorbaa-import'])));
+        return route.fulfill({ json: path.endsWith('/preview') ? trial : { ...trial, state: 'committed', invitation: { link, expiresInDays: 30 } } });
+      }
+      return route.fulfill({ status: 404, json: { error: 'not_found' } });
+    });
+
+    await page.goto(`${origin}/join`);
+    await page.getByLabel(/^اسم العائلة/).fill('المثال');
+    await page.getByRole('button', { name: 'التالي' }).click();
+    await page.getByRole('button', { name: /قبيلة أخرى.*٢ أشجار/ }).waitFor();
+    await page.getByRole('button', { name: 'إنشاء عائلة جديدة' }).click();
+    await page.getByLabel('اسم القبيلة').fill('قبيلة المث');
+    await page.getByRole('button', { name: 'قبيلة المثال' }).click();
+    await page.getByRole('button', { name: 'التالي' }).click();
+    await page.getByLabel(/^اسمك الأول/).fill('زيد');
+    await page.getByLabel(/^اسم أبيك/).fill('عمرو');
+    await page.getByRole('button', { name: 'تابع إنشاء العائلة' }).click();
+    await page.getByLabel('ذكر').check();
+    await page.getByRole('button', { name: 'ابدأ شجرتي' }).click();
+    assert.equal(await page.getByRole('link', { name: 'استورد ملف العائلة من Excel أو GEDCOM' }).getAttribute('href'), '/import');
+    assert.equal(await page.getByRole('link', { name: 'اطلب مساعدة المشرف العام' }).getAttribute('href'), '/feedback?subject=family_import');
+    assert.equal(registration.tribe, 'قبيلة المثال');
+
+    await page.goto(`${origin}/admin`);
+    await page.getByRole('tab', { name: 'العائلات' }).click();
+    await page.getByLabel('اسم العائلة').fill('آل المثال');
+    await page.getByLabel('اسم القبيلة').fill('قبيلة المثال');
+    await page.getByLabel('ملف العائلة (Excel أو GEDCOM)').setInputFiles({ name: 'synthetic.ged', mimeType: 'application/octet-stream', buffer: Buffer.from('0 HEAD') });
+    await page.getByRole('button', { name: 'عاين الاستيراد' }).click();
+    await page.getByRole('button', { name: 'اعتمد الاستيراد وأنشئ رابط الدعوة' }).click();
+    await page.getByRole('heading', { name: 'تم استيراد عائلة آل المثال' }).waitFor();
+    assert.equal(await page.getByLabel('رابط دعوة العائلة').inputValue(), link);
+    assert.equal(uploads[0].family, 'آل المثال');
+    assert.equal(uploads[1].sha256, hash);
+    assert.deepEqual(errors, []);
+    console.log('PASS D-159: public family setup and admin preview, import, invitation.');
+  } finally {
+    await browser.close();
+  }
+})().catch(error => { console.error(error); process.exitCode = 1; });

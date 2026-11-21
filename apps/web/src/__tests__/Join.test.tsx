@@ -87,7 +87,7 @@ describe('public journey', () => {
     expect(screen.getByText('بدر بن محمد بن عبدالله بن سعد بن خالد')).toBeTruthy();
   });
 
-  it('owner\'s note (2026-11-17): the families of this name are shown with their tribes; «another tribe» starts a separate family; no place → change the search first', async () => {
+  it('owner\'s note (2026-11-17): matches show the tribes and a new family offers import and help', async () => {
     const fetch = vi.fn((url: string) => url.includes('join/families') ? reply([{ tribe: 'بني خالد', trees: 1 }, { tribe: 'تميم', trees: 2 }])
       : url.endsWith('join/status') ? reply({ state: 'none' }) : url.endsWith('join/match') ? reply({ match: 'none' }) : url.endsWith('join/start') ? reply({ ok: true }) : url.includes('join/tribes') ? reply([]) : reply({ google: false, password: true, mail: false }));
     vi.stubGlobal('fetch', fetch);
@@ -98,22 +98,23 @@ describe('public journey', () => {
     expect(await screen.findByRole('heading', { name: 'في قُربى أكثر من عائلة باسم الدخيل' })).toBeTruthy();
     expect(screen.getByRole('button', { name: /من قبيلة تميم · ٢ أشجار/ })).toBeTruthy();
     // Not his: another tribe → a separate family with that tribe.
-    fireEvent.click(screen.getByRole('button', { name: 'ليست منها: عائلتي من قبيلة أخرى' }));
+    fireEvent.click(screen.getByRole('button', { name: 'إنشاء عائلة جديدة' }));
     expect((screen.getByRole('button', { name: 'التالي' }) as HTMLButtonElement).disabled).toBe(true);
-    fireEvent.change(screen.getByLabelText('القبيلة'), { target: { value: 'عنزة' } });
+    fireEvent.change(screen.getByLabelText('اسم القبيلة'), { target: { value: 'عنزة' } });
     fireEvent.click(screen.getByRole('button', { name: 'التالي' }));
     expect(screen.getByText(/في عائلة/).textContent).toContain('من عنزة');
     fireEvent.change(screen.getByLabelText(/^اسمك الأول/), { target: { value: 'زيد' } });
     fireEvent.change(screen.getByLabelText(/^اسم أبيك/), { target: { value: 'عمرو' } });
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'ابحث عن مكاني' })); });
-    expect(await screen.findByRole('heading', { name: 'لم نجد مكانك' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'عدّل الأسماء وابحث مجددًا' })).toBeTruthy(); // #68-4
+    fireEvent.click(screen.getByRole('button', { name: 'تابع إنشاء العائلة' }));
+    expect(await screen.findByRole('heading', { name: 'أنشئ عائلتك' })).toBeTruthy();
     expect((screen.getByRole('button', { name: 'ابدأ شجرتي' }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(screen.getByLabelText('ذكر'));
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'ابدأ شجرتي' })); });
     expect(await screen.findByRole('heading', { name: 'بدأت شجرتك' })).toBeTruthy();
     const st = fetch.mock.calls.find(c => String(c[0]).endsWith('join/start'))! as unknown[];
-    expect(JSON.parse(String((st[1] as RequestInit).body))).toMatchObject({ family: 'الدخيل', tribe: 'عنزة' });
+    expect(JSON.parse(String((st[1] as RequestInit).body))).toMatchObject({ family: 'الدخيل', tribe: 'عنزة', newFamily: true });
+    expect(screen.getByRole('link', { name: 'استورد ملف العائلة من Excel أو GEDCOM' }).getAttribute('href')).toBe('/import');
+    expect(screen.getByRole('link', { name: 'اطلب مساعدة المشرف العام' }).getAttribute('href')).toBe('/feedback?subject=family_import');
   });
 
   it('picking a family with its tribe searches within that tribe', async () => {

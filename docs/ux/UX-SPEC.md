@@ -281,6 +281,12 @@ When adding a milk mother in the profile or tree, offer «اختر من الشج
 
 The prompts and validation reuse the existing form and RTL feedback components. The correct names stay on the server. The reference prototype predates D-153 and still demonstrates the former inbox-confirmation flow.
 
+#### Starting and importing a new family (D-159)
+
+Without an invitation, search by family name and show matching family names, tribes and tree counts without personal data. An existing match goes to the existing name and relationship checks. «إنشاء عائلة جديدة» offers tribe suggestions, a new tribe name, or no known tribe. After creating the seed tree, offer Excel or GEDCOM member import, manual addition, and an import assistance request routed to the platform admin. Member import keeps the existing anchor and confirmation rules.
+
+The admin's «العائلات» tab can preview and import a new named family using the same Excel and GEDCOM validation. A successful commit shows a family invitation covering the file's separate branches. The tree owner gives approval outside the application.
+
 ### 8.3 Growing the tree: guidance (FR-009)
 
 The goal is that every member, every week, does one small thing that makes the tree richer: an invitation, a name, a date, a memory. Guidance is **specific, kind and one at a time**. There are **no points, badges, streaks or leaderboards** (D-026) and no blame; suggestions count toward the notification limits (D-025). A **completion percentage** exists only privately for the user (D-063): his profile, then invitations of the 1st, 2nd and 3rd degree, counted when the invitee joins.

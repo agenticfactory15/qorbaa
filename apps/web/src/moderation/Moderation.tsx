@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { toArabicDigits } from '@qurba/calendar';
 import { Shell } from '../auth/AuthScreens';
+import { FoundingImport } from './FoundingImport';
 import { ApiError } from '../auth/api';
 import {
   aAct, aAnswer, aApproveDisclosure, aAudit, aClaims, aCreateFund, aDecideClaim, aDisclose, adminErrorText, aEnableFund, aBackups, aFamilies, aFeedback, aFunds, aPush, aReports,
@@ -85,7 +86,9 @@ export function ModerationPage() {
 }
 
 export function FeedbackPage({ search = '' }: { search?: string }) {
-  const initial = new URLSearchParams(search).get('kind') === 'data_request' ? 'data_request' : 'problem';
+  const query = new URLSearchParams(search);
+  const importing = query.get('subject') === 'family_import';
+  const initial = query.get('kind') === 'data_request' ? 'data_request' : 'problem';
   const [kind, setKind] = useState<'problem' | 'idea' | 'data_request'>(initial);
   const [text, setText] = useState('');
   const [msg, setMsg] = useState<string | null>(null);
@@ -95,11 +98,11 @@ export function FeedbackPage({ search = '' }: { search?: string }) {
   return (
     <Shell>
       <section className="flow">
-        <h1 className="title">ملاحظة أو طلب</h1>
+        <h1 className="title">{importing ? 'مساعدة في استيراد العائلة' : 'ملاحظة أو طلب'}</h1>
         {/* Owner's review: say where it goes and what to expect. */}
         <p className="lead">تصل رسالتك إلى فريق قُربى مباشرة، لا إلى أحد من عائلتك. نقرؤها كلها، ونرد عليك هنا وفي تنبيهاتك.</p>
         <p className="hint">للمشكلات في أخبار العائلة أو صفحاتها (كلام مسيء مثلًا) استخدم «إبلاغ» تحت الخبر نفسه، فيصل إلى مشرف عائلتك ويُعالَج أسرع.</p>
-        <form className="flow" onSubmit={async e => { e.preventDefault(); try { await sendFeedback(kind, text.trim()); setText(''); setMsg('وصلت. سيصلك الرد في الإشعارات.'); void load(); } catch { setMsg('اكتب خمسة أحرف على الأقل.'); } }} noValidate>
+        <form className="flow" onSubmit={async e => { e.preventDefault(); try { await sendFeedback(kind, importing ? `مساعدة في استيراد العائلة\n${text.trim()}` : text.trim()); setText(''); setMsg('وصلت. سيصلك الرد في الإشعارات.'); void load(); } catch { setMsg('اكتب خمسة أحرف على الأقل.'); } }} noValidate>
           <fieldset className="choice chips"><legend>النوع</legend>
             {([['problem', 'مشكلة'], ['idea', 'اقتراح'], ['data_request', 'طلب يتعلق ببياناتي']] as const).map(([k, l]) => <label key={k} className="chip-item"><input type="radio" name="k" checked={kind === k} onChange={() => setKind(k)} /><span>{l}</span></label>)}
           </fieldset>
@@ -188,6 +191,7 @@ export function AdminConsole() {
             </div>
           </article>
         ))}
+        {tab === 'families' && <FoundingImport onImported={() => void load()} />}
         {tab === 'families' && rows.map(f => (
           <article key={f.id} className="card flow">
             <p className="post-author">عائلة {f.name}</p><p className="hint">{f.members} اسمًا · المشرف: {f.moderator ?? 'لا أحد'}</p>

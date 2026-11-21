@@ -47,13 +47,35 @@ describe.skipIf(!testUrl)('public invitation and «هذا أنا»', () => {
     const http = () => ctx.http();
     const fam = (await ctx.pool.query(`select g.id, g.name from kin_group g where g.kind = 'family' limit 1`)).rows[0];
     let r = (await http().get('/api/join/families').query({ name: `آل ${fam.name.replace(/^ال/, '')}` })).body;
-    expect(r).toEqual([{ tribe: null, trees: 1 }]);
+    expect(r).toEqual([{ name: fam.name, tribe: null, trees: 1 }]);
     const t = (await ctx.pool.query(`insert into kin_group (kind, name) values ('tribe', 'بني مثال') returning id`)).rows[0].id;
     await ctx.pool.query('update kin_group set parent_group_id = $2 where id = $1', [fam.id, t]);
     r = (await http().get('/api/join/families').query({ name: fam.name })).body;
-    expect(r).toEqual([{ tribe: 'بني مثال', trees: 1 }]);
+    expect(r).toEqual([{ name: fam.name, tribe: 'بني مثال', trees: 1 }]);
     expect(JSON.stringify(r)).not.toMatch(/فهد|خالد|سعد/);
     expect((await http().get('/api/join/families').query({ name: 'غير موجودة' })).body).toEqual([]);
+  });
+
+  it('an explicit family match does not search other memberships in the same tree', async () => {
+    await ctx.pool.query('delete from membership where person_id = $1', [P().salman]);
+    const body = { family: 'الاصطناعي', name: { given: 'سلمان', father: 'خالد' } };
+    expect((await http().post('/api/join/match').send(body)).body.match).toBe('one');
+    expect((await http().post('/api/join/match').send({ ...body, exactTribe: true })).body.match).toBe('none');
+  });
+
+  it('new-family registration reuses an existing tribe, creates a missing one and refuses a duplicate family', async () => {
+    const create = (family: string, tribe: string) => http().post('/api/join/start').send({
+      family, tribe, newFamily: true, name: { given: 'زيد', father: 'عمرو' }, gender: 'm',
+    });
+    await ctx.pool.query("insert into kin_group (kind, name) values ('tribe', 'بني مثال')");
+    expect((await create('آل اختبار', 'بني مثال')).status).toBe(200);
+    expect((await create('الاختبار', 'بني مثال')).body.error).toBe('family_exists');
+    expect((await create('العائلة الثانية', 'قبيلة أخرى')).status).toBe(200);
+    expect((await ctx.pool.query(`select g.name as family, t.name as tribe from kin_group g join kin_group t on t.id = g.parent_group_id
+      where g.name in ('آل اختبار', 'العائلة الثانية') order by g.name`)).rows).toEqual(expect.arrayContaining([
+      { family: 'آل اختبار', tribe: 'بني مثال' }, { family: 'العائلة الثانية', tribe: 'قبيلة أخرى' },
+    ]));
+    expect((await ctx.pool.query("select count(*)::int as n from kin_group where kind = 'tribe' and name = 'بني مثال'")).rows[0].n).toBe(1);
   });
 
   it('match says only one / many / none; deceased and registered people are never matched', async () => {

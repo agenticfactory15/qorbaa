@@ -1,7 +1,8 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { ged } from '@qurba/gedcom';
 import { foundingCheck, foundingImport, foundingInvite, foundingList, foundingRollback } from '../src/imports/founding';
-import { resetDb, startApp, testUrl, type Ctx } from './helpers';
+import { templateXlsx } from '../src/imports/table';
+import { resetDb, startApp, testUrl, verified, type Ctx } from './helpers';
 
 // Founding import by the operator (FR-016, GEDCOM-IMPORT.md §1, SOLUTION-ARCHITECTURE.md §5.10). Synthetic file only (D-057).
 describe.skipIf(!testUrl)('founding import', () => {
@@ -76,6 +77,42 @@ describe.skipIf(!testUrl)('founding import', () => {
     const again = await foundingImport(ctx.pool, file, { fileName: 'copy.ged', mode: 'commit', encodingConfirmed: false });
     expect([again.state, again.refused, again.batchId]).toEqual(['refused', 'already_imported', id]);
     expect(await count(`audit_log where action = 'founding.import'`)).toBe(1);
+  });
+
+  it('a stepped-up admin imports a new named family and its link reaches all branches only', async () => {
+    const cookie = await verified(ctx, 'fahd');
+    const adminId = (await ctx.pool.query('select account_id from person where id = $1', [ctx.demo.persons.fahd])).rows[0].account_id;
+    const request = (operation: string, bytes = file, extra = {}, name = 'family.ged') => ctx.http()
+      .post(`/api/imports/founding/family/${operation}`).set('cookie', cookie).set('content-type', 'application/octet-stream')
+      .set('x-qorbaa-import', encodeURIComponent(JSON.stringify({ family: 'العائلة الجديدة', tribe: 'بني مثال', fileName: name, ...extra })))
+      .send(Buffer.from(bytes));
+    expect((await request('preview')).body.error).toBe('not_admin');
+    await ctx.pool.query("insert into role_assignment (account_id, role, scope_type) values ($1, 'super_admin', 'global')", [adminId]);
+    expect((await request('preview')).body.error).toBe('step_up_required');
+    await ctx.http().post('/api/auth/password').set('cookie', cookie).send({ email: 'admin@example.test', password: 'admin password' });
+    expect((await ctx.http().post('/api/admin/step-up').set('cookie', cookie).send({ password: 'admin password' })).status).toBe(200);
+    await ctx.pool.query("insert into kin_group (kind, name) values ('tribe', 'بني مثال')");
+    const before = await snapshot();
+    const preview = await request('preview');
+    expect(preview.body).toMatchObject({ state: 'trial', reconciliation: { ok: true, trees: 3 } });
+    expect(await snapshot()).toEqual(before);
+    expect((await request('commit', file, { sha256: '0'.repeat(64) })).body.refused).toBe('file_changed');
+    expect(await snapshot()).toEqual(before);
+    const result = await request('commit', file, { sha256: preview.body.file.sha256 });
+    expect(result.body).toMatchObject({ state: 'committed', invitation: { expiresInDays: 30 } });
+    const token = result.body.invitation.link.split('/').pop();
+    expect((await ctx.http().get(`/api/join/link/${token}`)).body).toEqual({ family: 'العائلة الجديدة', count: 9 });
+    const match = (given: string, father: string) => ctx.http().post('/api/join/match').send({ token, name: { given, father } });
+    expect((await match('خالد', 'محمد')).body.match).toBe('one');
+    expect((await match('بدر', 'ناصر')).body.match).toBe('one');
+    expect((await match('سلمان', 'خالد')).body.match).toBe('none');
+    expect((await ctx.http().get(`/api/imports/${result.body.batchId}`).set('cookie', cookie)).status).toBe(404);
+    expect((await ctx.pool.query("select count(*)::int as n from kin_group where kind = 'tribe' and name = 'بني مثال'")).rows[0].n).toBe(1);
+    const xlsx = templateXlsx();
+    const excelPreview = await request('preview', xlsx, { family: 'عائلة الجدول', tribe: 'قبيلة الجدول' }, 'template.xlsx');
+    expect(excelPreview.body).toMatchObject({ state: 'trial', reconciliation: { ok: true } });
+    const excel = await request('commit', xlsx, { family: 'عائلة الجدول', tribe: 'قبيلة الجدول', sha256: excelPreview.body.file.sha256 }, 'template.xlsx');
+    expect(excel.body).toMatchObject({ state: 'committed', invitation: { expiresInDays: 30 } });
   });
 
   it('a blocking file and an unconfirmed ANSI file are refused before anything is written', async () => {

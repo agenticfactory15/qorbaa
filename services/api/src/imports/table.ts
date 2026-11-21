@@ -1,3 +1,4 @@
+import { readGedcom } from '@qurba/gedcom';
 import { crc32, inflateRawSync } from 'node:zlib';
 
 /**
@@ -310,4 +311,9 @@ function zipStore(files: [string, Uint8Array][]): Uint8Array {
   const e = new DataView(new ArrayBuffer(22));
   e.setUint32(0, 0x06054b50, true); e.setUint16(8, files.length, true); e.setUint16(10, files.length, true); e.setUint32(12, cs, true); e.setUint32(16, off, true);
   return new Uint8Array(Buffer.concat([...parts, ...central, new Uint8Array(e.buffer)]));
+}
+
+/** Both kinds of tree imports validate spreadsheet rows and then use the GEDCOM model. */
+export function readTreeFile(bytes: Uint8Array, fileName: string | null, now?: Date) {
+  return readGedcom(isTable(bytes, fileName) ? new TextEncoder().encode(tableToGedcom(readRows(bytes)).text) : bytes, now);
 }

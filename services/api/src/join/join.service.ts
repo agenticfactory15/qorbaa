@@ -1,22 +1,22 @@
 import { BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { track } from '../analytics/analytics';
 import type { Pool, PoolClient } from 'pg';
-import { familyKey, normalizeName, sameName } from '@qurba/arabic';
+import { normalizeName, sameName } from '@qurba/arabic';
 import { PG, tx } from '../db/db';
-import { appOrigin } from '../identity/mail';
 import { RateLimiter, type Limit } from '../identity/rate-limit';
 import { SessionsService } from '../identity/sessions.service';
 import { hashToken, looksLikeToken, newToken } from '../invites/tokens';
 import { KinshipService } from '../kinship/kinship.service';
 import { refreshComponents } from '../kinship/graph';
 import { addRelation, changeSet, cleanName, createPerson, lineageGroup, personOfAccount } from '../persons/persons';
+import { createFamilyGroup, createPublicFamilyInvite } from './family';
 import { inviteGuide, prompts, questionRelatives, type JoinChallenge, type Question } from './relatives';
 
 // Public invitation and «هذا أنا» (FR-006, FR-008). New claims use family questions.
 // Existing cases can still be answered from the inbox.
 
 export const REQUIRED_YES = 2;
-export const PUBLIC_LINK_DAYS = 30;
+export { PUBLIC_LINK_DAYS } from './family';
 const MATCH_LIMIT: Limit = { bucket: 'join:match:ip', max: 20, windowMinutes: 60 };
 const CLAIM_LIMIT: Limit = { bucket: 'join:claim:ip', max: 5, windowMinutes: 24 * 60 };
 const ANSWER_LIMIT: Limit = { bucket: 'join:answer:person', max: 12, windowMinutes: 24 * 60 };
@@ -30,7 +30,8 @@ export interface ClaimName { given: string; father: string; grandfather?: string
 export const MAX_ANCESTORS = 8;
 export interface JoinStatus { state: 'none' | 'open' | 'verified' | 'paused' | 'expired' | 'rejected'; name: string | null; yes: number; required: number; asked: boolean; canRetry: boolean; hasPerson: boolean }
 
-interface ClaimBody { token?: unknown; family?: unknown; tribe?: unknown; name?: unknown; gender?: unknown }
+interface ClaimBody { token?: unknown; family?: unknown; tribe?: unknown; exactTribe?: unknown; name?: unknown; gender?: unknown }
+interface MatchScope { token?: string; family?: string; tribe?: string; exactTribe?: boolean }
 type ClaimedName = ClaimName & { gender?: 'm' | 'f' };
 interface ChallengeRow {
   target_person_id: string;
@@ -79,12 +80,8 @@ export class JoinService {
     const comp = await this.kinship.componentOf(me.personId);
     const group = await lineageGroup(this.pool, me.personId);
     const family = group ? (await this.pool.query<{ name: string }>('select name from kin_group where id = $1', [group])).rows[0]!.name : null;
-    const token = newToken();
-    await this.pool.query(
-      `insert into invite (kind, inviter_account_id, invitee_display_name, token_hash, expires_at, group_id, component_id)
-       values ('public', $1, '', $2, now() + make_interval(days => $3), $4, $5)`, [accountId, hashToken(token), PUBLIC_LINK_DAYS, group, comp.component]);
+    const { link } = await createPublicFamilyInvite(this.pool, accountId, group, comp.component);
     const count = (await this.pool.query<{ n: number }>('select count(*)::int as n from person where component_id = $1', [comp.component])).rows[0]!.n;
-    const link = `${appOrigin()}/join/${token}`;
     const names = count.toLocaleString('ar-SA');
     return { link, family, count, text: `شجرة ${family ? `آل ${family}` : 'عائلتنا'} في قُربى فيها ${names} اسمًا. ابحث عن اسمك وأكمل فرعك: ${link}` };
   }
@@ -102,7 +99,11 @@ export class JoinService {
     const i = await this.publicLink(token);
     if (!i) throw new NotFoundException({ error: 'link_invalid' });
     const family = i.group_id ? (await this.pool.query<{ name: string }>('select name from kin_group where id = $1', [i.group_id])).rows[0]?.name ?? null : null;
-    const count = (await this.pool.query<{ n: number }>('select count(*)::int as n from person where component_id = $1', [i.component_id])).rows[0]!.n;
+    const count = (await this.pool.query<{ n: number }>(`
+      select count(*)::int as n from person p where p.removed_at is null and
+        (p.component_id = $1 or ($1::uuid is null and exists (
+          select 1 from membership m where m.person_id = p.id and m.group_id = $2 and m.status = 'active'
+        )))`, [i.component_id, i.group_id])).rows[0]!.n;
     return { family, count };
   }
 
@@ -111,7 +112,7 @@ export class JoinService {
    * that a newcomer picks the right one (the same name can be different families) or says his family is another one.
    * Names, tribes and the number of separate trees only; no members. Rate-limited like the search.
    */
-  async families(ip: string, q: unknown): Promise<{ tribe: string | null; trees: number }[]> {
+  async families(ip: string, q: unknown): Promise<{ name: string; tribe: string | null; trees: number }[]> {
     await this.limits.consume(MATCH_LIMIT, ip);
     const name = typeof q === 'string' ? q.replace(/\s+/g, ' ').trim().slice(0, 40) : '';
     if (name.length < 2) return [];
@@ -119,12 +120,12 @@ export class JoinService {
       `select distinct p.component_id, g.name, t.name as tribe from kin_group g left join kin_group t on t.id = g.parent_group_id
          join membership m on m.group_id = g.id join person p on p.id = m.person_id
         where g.kind = 'family' and g.merged_into is null and p.component_id is not null and family_key(g.name) = family_key($1)`, [name]);
-    const by = new Map<string, { tribe: string | null; trees: Set<string> }>();
+    const by = new Map<string, { name: string; tribe: string | null; trees: Set<string> }>();
     for (const x of r.rows) {
       const k = x.tribe ? normalizeName(x.tribe) : '';
-      const e = by.get(k) ?? { tribe: x.tribe, trees: new Set<string>() }; e.trees.add(x.component_id); by.set(k, e);
+      const e = by.get(k) ?? { name: x.name, tribe: x.tribe, trees: new Set<string>() }; e.trees.add(x.component_id); by.set(k, e);
     }
-    return [...by.values()].map(e => ({ tribe: e.tribe, trees: e.trees.size })).sort((a, b) => (a.tribe === null ? 1 : 0) - (b.tribe === null ? 1 : 0) || b.trees - a.trees);
+    return [...by.values()].map(e => ({ name: e.name, tribe: e.tribe, trees: e.trees.size })).sort((a, b) => (a.tribe === null ? 1 : 0) - (b.tribe === null ? 1 : 0) || b.trees - a.trees);
   }
 
   /** Unregistered living persons whose name, father's name (and grandfather's, when typed) match. */
@@ -135,39 +136,40 @@ export class JoinService {
   async tribes(ip: string, q: unknown): Promise<string[]> {
     await this.limits.consume(MATCH_LIMIT, ip);
     const k = normalizeName(typeof q === 'string' ? q : '');
-    const r = await this.pool.query<{ name: string }>(`select distinct name from kin_group where kind = 'tribe' order by name limit 500`);
+    const r = await this.pool.query<{ name: string }>(`select distinct name from kin_group where kind = 'tribe' and merged_into is null order by name`);
     return r.rows.map(x => x.name).filter(n => !k || normalizeName(n).includes(k)).slice(0, 20);
   }
 
-  /** The tribe group for a name, reused when it exists (compared normalised), created otherwise. */
-  private async tribeId(c: PoolClient, name: string): Promise<string> {
-    const all = (await c.query<{ id: string; name: string }>(`select id, name from kin_group where kind = 'tribe'`)).rows;
-    return all.find(t => normalizeName(t.name) === normalizeName(name))?.id
-      ?? (await c.query<{ id: string }>(`insert into kin_group (kind, name) values ('tribe', $1) returning id`, [name])).rows[0]!.id;
-  }
-
-  private async candidates(scope: { token?: string; family?: string; tribe?: string }, n: ClaimName, any = false): Promise<string[]> {
+  private async candidates(scope: MatchScope, n: ClaimName, any = false): Promise<string[]> {
     let components: string[] = [];
+    let groups: string[] = [];
     if (scope.token) {
       const i = await this.publicLink(scope.token);
-      if (!i?.component_id) throw new NotFoundException({ error: 'link_invalid' });
-      components = [i.component_id];
+      if (!i || (!i.component_id && !i.group_id)) throw new NotFoundException({ error: 'link_invalid' });
+      if (i.component_id) components = [i.component_id];
+      else groups = [i.group_id!];
     } else {
       const fam = (scope.family ?? n.family ?? '').trim();
       if (!fam) throw bad('family_required');
       // Families of this name (compared normalised); with a tribe, only the families of that tribe (D-102).
-      const r = await this.pool.query<{ component_id: string; name: string; tribe: string | null }>(
-        `select distinct p.component_id, g.name, t.name as tribe from kin_group g left join kin_group t on t.id = g.parent_group_id
+      const r = await this.pool.query<{ component_id: string; group_id: string; tribe: string | null }>(
+        `select distinct p.component_id, g.id as group_id, t.name as tribe from kin_group g left join kin_group t on t.id = g.parent_group_id
            join membership m on m.group_id = g.id join person p on p.id = m.person_id
-          where g.kind = 'family' and p.component_id is not null`);
+          where g.kind = 'family' and g.merged_into is null and p.component_id is not null and family_key(g.name) = family_key($1)`, [fam]);
       const tribe = (scope.tribe ?? '').trim();
-      components = [...new Set(r.rows.filter(x => familyKey(x.name) === familyKey(fam) && (!tribe || !x.tribe || normalizeName(x.tribe) === normalizeName(tribe))).map(x => x.component_id))];
+      if (scope.exactTribe) {
+        groups = [...new Set(r.rows.filter(x => normalizeName(x.tribe ?? '') === normalizeName(tribe)).map(x => x.group_id))];
+      } else {
+        components = [...new Set(r.rows.filter(x => !tribe || !x.tribe || normalizeName(x.tribe) === normalizeName(tribe)).map(x => x.component_id))];
+      }
     }
-    if (!components.length) return [];
+    if (!components.length && !groups.length) return [];
     const r = await this.pool.query<{ id: string }>(
       `select p.id from person p join person_name pn on pn.person_id = p.id
-        where p.component_id = any($1::uuid[]) and p.removed_at is null and (${any ? 'true' : "p.account_id is null and p.life_status <> 'deceased'"}) and pn.search_key = $2 limit 200`,
-      [components, normalizeName(n.given)]);
+        where (p.component_id = any($1::uuid[]) or exists (
+          select 1 from membership m where m.person_id = p.id and m.group_id = any($3::uuid[]) and m.status = 'active'
+        )) and p.removed_at is null and (${any ? 'true' : "p.account_id is null and p.life_status <> 'deceased'"}) and pn.search_key = $2 limit 200`,
+      [components, normalizeName(n.given), groups]);
     const typed = [n.father, n.grandfather, ...(n.ancestors ?? [])].filter((x): x is string => !!x);
     const out: string[] = [];
     for (const { id } of r.rows) {
@@ -189,23 +191,29 @@ export class JoinService {
    * Owner's report: she is not in the tree (the family file listed men only), but her father is. Her father is the person
    * named by her typed father, grandfather and the names above, registered or not, living or not.
    */
-  private async parents(scope: { token?: string; family?: string; tribe?: string }, n: ClaimName): Promise<string[]> {
+  private async parents(scope: MatchScope, n: ClaimName): Promise<string[]> {
     if (!n.grandfather) return []; // at least the father and grandfather, to find him
     const [gf, ...up] = [n.grandfather, ...(n.ancestors ?? [])];
     return this.candidates(scope, { given: n.father, father: gf!, grandfather: up[0], ancestors: up.length > 1 ? up.slice(1) : undefined, family: n.family }, true);
   }
-  private scopeOf(body: { token?: unknown; family?: unknown; tribe?: unknown }) {
-    return { token: typeof body?.token === 'string' ? body.token : undefined, family: typeof body?.family === 'string' ? body.family : undefined, tribe: typeof body?.tribe === 'string' ? body.tribe : undefined };
+  private scopeOf(body: ClaimBody): MatchScope {
+    return {
+      token: typeof body?.token === 'string' ? body.token : undefined,
+      family: typeof body?.family === 'string' ? body.family : undefined,
+      tribe: typeof body?.tribe === 'string' ? body.tribe : undefined,
+      exactTribe: body?.exactTribe === true,
+    };
   }
 
   /** Step 2: «وجدنا مكانًا محتملًا لك» or not. Says only whether his own typed name matches one place. */
-  async match(ip: string, body: { token?: unknown; family?: unknown; tribe?: unknown; name?: unknown }): Promise<{ match: 'one' | 'many' | 'none' | 'parent'; ask?: number | null }> {
+  async match(ip: string, body: ClaimBody): Promise<{ match: 'one' | 'many' | 'none' | 'parent'; ask?: number | null }> {
     await this.limits.consume(MATCH_LIMIT, ip);
     const n = readName(body?.name);
-    const c = await this.candidates({ token: typeof body?.token === 'string' ? body.token : undefined, family: typeof body?.family === 'string' ? body.family : undefined, tribe: typeof body?.tribe === 'string' ? body.tribe : undefined }, n);
+    const scope = this.scopeOf(body);
+    const c = await this.candidates(scope, n);
     if (c.length === 1) return { match: 'one' };
     // Not in the tree himself, but his father is: «هل أنت ابن/ابنة فلان؟» (only the names he typed are echoed back).
-    if (c.length === 0) return { match: (await this.parents(this.scopeOf(body), n)).length === 1 ? 'parent' : 'none' };
+    if (c.length === 0) return { match: (await this.parents(scope, n)).length === 1 ? 'parent' : 'none' };
     // D-094: several people share the names he typed. Ask for the next name up (3 = grandfather, 4 = the fourth name…),
     // as long as at least two of them have that ancestor recorded; otherwise the names cannot tell them apart.
     const typed = 2 + (n.grandfather ? 1 : 0) + (n.ancestors?.length ?? 0);
@@ -406,7 +414,7 @@ export class JoinService {
   }
 
   /** No match: «ابدأ شجرتك الآن». He, his father and grandfather (and more ancestors) become a new tree he can grow. */
-  async start(currentAccount: string | null, ip: string, label: string | null, body: { name?: unknown; family?: unknown; tribe?: unknown; gender?: unknown; ancestors?: unknown }): Promise<{ sessionToken: string | null }> {
+  async start(currentAccount: string | null, ip: string, label: string | null, body: { name?: unknown; family?: unknown; tribe?: unknown; gender?: unknown; ancestors?: unknown; newFamily?: unknown }): Promise<{ sessionToken: string | null }> {
     const n = readName(body?.name);
     const family = typeof body?.family === 'string' ? body.family.replace(/\s+/g, ' ').trim().slice(0, 40) : '';
     if (!family) throw bad('family_required');
@@ -427,8 +435,7 @@ export class JoinService {
         sessionToken = await this.sessions.create(accountId, label, c);
       }
       const tribe = typeof body?.tribe === 'string' ? body.tribe.replace(/\s+/g, ' ').trim().slice(0, 40) : '';
-      const tribeId = tribe ? await this.tribeId(c, tribe) : null; // a saved tribe is reused, never duplicated
-      const group = (await c.query<{ id: string }>(`insert into kin_group (kind, name, parent_group_id) values ('family', $1, $2) returning id`, [family, tribeId])).rows[0]!.id;
+      const group = await createFamilyGroup(c, family, tribe || null, body.newFamily === true);
       // D-085: the member who creates the family in Qurba is its first content moderator.
       await c.query(`insert into role_assignment (account_id, role, scope_type, scope_id) values ($1, 'family_moderator', 'group', $2)`, [accountId, group]);
       const cs = await changeSet(c, accountId, 'join.start_tree', { family });

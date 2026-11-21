@@ -59,3 +59,32 @@ export function adminErrorText(code: string): string {
     default: return 'حدث خطأ.';
   }
 }
+
+export interface FoundingPreview {
+  file: { sha256: string; sample: string[] };
+  counts: { individuals: number; parentLinks: number; spouseLinks: number };
+  issues: { code: string; text: string; count: number }[];
+  reconciliation: { ok: boolean; trees: number; written: { persons: number }; expected: { skipped: number } } | null;
+  state: 'trial' | 'refused' | 'committed';
+  refused: string | null;
+  invitation?: { link: string; expiresInDays: number };
+}
+
+export async function uploadFounding(operation: 'preview' | 'commit', file: File, details: {
+  family: string; tribe: string; noTribe: boolean; encodingConfirmed: boolean; sha256?: string;
+}): Promise<FoundingPreview> {
+  let response: Response;
+  try {
+    response = await fetch(`/api/imports/founding/family/${operation}`, {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'content-type': 'application/octet-stream', 'x-qorbaa-import': encodeURIComponent(JSON.stringify({ ...details, fileName: file.name })) },
+      body: file,
+    });
+  } catch {
+    throw new ApiError(0, 'offline');
+  }
+  const body = await response.json().catch(() => null);
+  if (!response.ok) throw new ApiError(response.status, body?.error ?? `http_${response.status}`, body ?? {});
+  return body as FoundingPreview;
+}

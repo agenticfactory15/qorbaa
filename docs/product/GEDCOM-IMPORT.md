@@ -10,7 +10,7 @@
 
 | Case | Who | Result |
 |---|---|---|
-| **Founding import** of a family (the father's app, FR-016) | The super admin, on the KSA server, with the owner's approval | A new family tree. Runs the trial-import and reconciliation steps of `SOLUTION-ARCHITECTURE.md` §5.10 first. |
+| **Founding import** of a family (the father's app, FR-016) | The server operator or a stepped-up super admin in «العائلات», with the tree owner's approval outside the app (D-159) | A new family tree. Runs the trial-import and reconciliation steps of `SOLUTION-ARCHITECTURE.md` §5.10 first. |
 | **Branch import** by a member | A verified member, from the tree's «استيراد ملف GEDCOM» | The file's people are added as new records. The member chooses **one anchor**: the person in the file who is already in Qurba (usually himself or his father). The anchor is mapped to that existing person; the mapping is a sensitive edit (`FR-026`) and stays pending until confirmed. Until then the imported branch is visible only to the uploader and the confirmers. |
 
 The family content moderator (D-070) does not approve imports; he handles reports about them.
@@ -86,6 +86,6 @@ The family content moderator (D-070) does not approve imports; he handles report
 - **People without a name or sex are skipped and reported**, never guessed. A cycle blocks the commit.
 - **Life status:** deceased when the file says so (`DEAT`, `BURI`); living when born within 100 years; otherwise unknown.
 - **Sources** (`SOUR`, `PAGE`) are read into the staging model but not yet written to `relation_source` (that table is not built).
-- **Founding import (2026-11-13, D-091):** built as an operator command on the server (`docs/operations/FOUNDING-IMPORT.md`): check → trial with a reconciliation report → commit only on a 100 % match → first invitation → rollback while nobody has joined. 100,000 individuals commit in about 11 s in the container (G14 target 5 min); measure again on the production server. Family ids of imported people are computed in memory (they link only to each other until an anchor is confirmed).
+- **Founding import (2026-11-13, D-091):** built as an operator command on the server (`docs/operations/FOUNDING-IMPORT.md`) and extended to the admin console by D-159: check → trial with a reconciliation report → commit only on a 100 % match → first invitation → rollback while nobody has joined. 100,000 individuals commit in about 11 s in the container (G14 target 5 min); measure again on the production server. Family ids of imported people are computed in memory (they link only to each other until an anchor is confirmed).
 - **Not built yet:** the father's legacy app (FR-016) in its own format, if it cannot export GEDCOM.
 - **Confirmations (FR-026):** the anchor and every «هو نفسه» are pending identity links; the affected person confirms if registered, otherwise two close verified relatives (not the author); one «لا» rejects. Until then the imported branch is its own island and nobody in the family sees it. `/confirmations` lists what waits for the member, including changes opened before he joined.
