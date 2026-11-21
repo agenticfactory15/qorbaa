@@ -20,6 +20,8 @@
 
 For a registered recipient, save the challenge and deliver one Qurba inbox notification. Show confirmation and a primary action back to «التحديات». Offer WhatsApp as an optional extra with a preview of the exact message. For a recipient who has not joined, show the guest WhatsApp link as the primary way to share (D-117).
 
+The challenge picker searches eligible relatives by first name, first and father's names, or kinship title. The server matches before applying the result limit, so searching can find relatives outside the initial list. Name visibility, blocks and the recipient's challenge setting still apply.
+
 ## 1. Conflicts that need an owner decision first (original proposal, settled by D-113)
 
 | Decision | What it says | Where the games conflict | What this design does to limit it |

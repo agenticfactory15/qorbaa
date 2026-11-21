@@ -12,6 +12,9 @@ export class GamesController {
   @Get('abilities') async abilities(@Req() req: Request) { return this.games.abilities(await this.acc(req)); }
   @Get('champions') async champions(@Req() req: Request) { return this.games.champions(await this.acc(req)); }
   @Get('relatives') async relatives(@Req() req: Request) { return this.games.relatives(await this.acc(req)); }
+  @Post('relatives/search') @HttpCode(200) async searchRelatives(@Req() req: Request, @Body() b: { query?: unknown }) {
+    return this.games.relatives(await this.acc(req), b?.query);
+  }
   @Post('rounds') @HttpCode(200) async submit(@Req() req: Request, @Body() b: Record<string, unknown>) { return this.games.submit(await this.acc(req), b ?? {}); }
   @Put('settings') async settings(@Req() req: Request, @Body() b: Record<string, unknown>) { return this.games.updateSettings(await this.acc(req), b ?? {}); }
   @Post('challenges') @HttpCode(200) async challenge(@Req() req: Request, @Body() b: Record<string, unknown>) { return this.games.challenge(await this.acc(req), b ?? {}); }

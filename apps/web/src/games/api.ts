@@ -59,7 +59,9 @@ export interface RoundIn { rules?: number; game: GameId; score: number; seed: nu
 export const getSummary = () => call<Summary>('games');
 export const getAbilities = () => call<Abilities>('games/abilities');
 export const getChampions = () => call<Champions>('games/champions');
-export const getRelatives = () => call<Relative[]>('games/relatives');
+export const getRelatives = (query = '') => query
+  ? call<Relative[]>('games/relatives/search', 'POST', { query })
+  : call<Relative[]>('games/relatives');
 export const submitRound = (b: RoundIn) => call<RoundAnswer>('games/rounds', 'POST', { rules: RULES, ...b });
 export const saveSettings = (b: Partial<Settings>) => call<Settings>('games/settings', 'PUT', b);
 export interface SentChallenge { id: string; joined: boolean; link: string; text: string }

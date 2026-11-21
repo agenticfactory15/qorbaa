@@ -2,6 +2,40 @@
 if (process.argv[2] === '--family-onboarding-app') { process.exit(require('node:child_process').spawnSync(process.execPath, [require('node:path').join(__dirname, 'family-onboarding-app-journey.cjs')], { stdio: 'inherit', env: process.env }).status ?? 1); }
 // Production catalog journey (D-111); explicit loopback app, synthetic API only.
 if (process.argv[2] === '--catalog-app') { process.exit(require('node:child_process').spawnSync(process.execPath, [require('node:path').join(__dirname,'catalog-app-journey.cjs')], {stdio:'inherit',env:process.env}).status ?? 1); }
+// FR-101 production picker. Run against a local web dev server with synthetic API responses.
+if (process.argv[2] === '--challenge-search-app') {
+  const assert = require('node:assert/strict');
+  const { chromium } = require('playwright');
+  (async () => {
+    const origin = process.env.QORBAA_TEST_ORIGIN || 'http://127.0.0.1:5173';
+    assert.match(origin, /^http:\/\/(127\.0\.0\.1|localhost):\d+$/);
+    const browser = await chromium.launch({ executablePath: process.env.CHROME || undefined, args: ['--no-sandbox'] });
+    try {
+      const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+      const errors = [];
+      page.on('pageerror', error => errors.push(error.message));
+      await page.route('**/api/**', async route => {
+        const request = route.request();
+        const path = new URL(request.url()).pathname;
+        if (path === '/api/games/relatives') return route.fulfill({ json: [] });
+        if (path === '/api/games/relatives/search' && request.method() === 'POST' && request.postDataJSON()?.query === 'فهد عبدالله') {
+          return route.fulfill({ json: [{ personId: 'p2', name: 'فهد', title: 'ابن عمك', joined: true, generation: 0 }] });
+        }
+        return route.fulfill({ status: 404, json: { error: 'not_found' } });
+      });
+      await page.goto(`${origin}/games/challenge`);
+      await page.getByText('لا يوجد قريب بهذا الاسم.').waitFor();
+      await page.getByRole('searchbox', { name: 'ابحث عن قريب' }).fill('فهد عبدالله');
+      await page.getByRole('button', { name: 'اختر ابن عمك فهد' }).click();
+      await page.getByRole('heading', { name: /تحدَّ ابن عمك فهد/ }).waitFor();
+      assert.deepEqual(errors, []);
+      console.log('PASS FR-101: search by first and father name, select a relative outside the initial list.');
+    } finally {
+      await browser.close();
+    }
+  })().catch(error => { console.error(error); process.exitCode = 1; });
+  return;
+}
 // End-to-end user journeys in a real browser: type, click, and check what the user would see.
 const { chromium } = require('playwright'); const fs = require('fs'), path = require('path');
 const PROJ = process.argv[2];
