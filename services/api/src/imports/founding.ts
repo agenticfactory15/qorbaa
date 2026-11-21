@@ -4,7 +4,7 @@ import { ISSUE_TEXT, type Analysis } from '@qurba/gedcom';
 import { InvitesService } from '../invites/invites.service';
 import { appOrigin } from '../identity/mail';
 import { inviteText } from '../persons/invite-send.service';
-import { createFamilyGroup, createPublicFamilyInvite, findOrCreateTribe } from '../join/family';
+import { createFamilyGroup, defaultFamilySlug, familyInviteUrl, findOrCreateTribe, reserveFamilySlug } from '../join/family';
 import { saveFamilyPrivacy, type FamilyPrivacy } from '../policy/family-privacy';
 import { readTreeFile } from './table';
 import { undoBatch, writeTree } from './write';
@@ -26,7 +26,7 @@ export interface FoundingReport {
   /** Present after a trial or a commit. */
   reconciliation: Reconciliation | null;
   batchId: string | null;
-  invitation?: { link: string; expiresInDays: number };
+  invitation?: { link: string; slug: string };
   state: 'checked' | 'trial' | 'committed' | 'refused';
   refused: string | null;
   ms: number;
@@ -139,7 +139,7 @@ async function reconcile(c: PoolClient, batchId: string, a: Analysis, ok: Set<st
  * Step 2 (`trial`) and step 3 (`commit`): writes the whole file in ONE transaction as ONE change set, reconciles it with the
  * file, then rolls back (trial, or any mismatch) or commits. A trial leaves nothing behind.
  */
-export async function foundingImport(pool: Pool, bytes: Uint8Array, o: { fileName: string | null; mode: 'trial' | 'commit'; encodingConfirmed: boolean; now?: Date; tribe?: string | null; family?: { name: string; adminId: string; privacy?: FamilyPrivacy }; expectedHash?: string; }): Promise<FoundingReport> {
+export async function foundingImport(pool: Pool, bytes: Uint8Array, o: { fileName: string | null; mode: 'trial' | 'commit'; encodingConfirmed: boolean; now?: Date; tribe?: string | null; family?: { name: string; adminId: string; privacy?: FamilyPrivacy; inviteSlug?: string }; expectedHash?: string; }): Promise<FoundingReport> {
   const t0 = Date.now();
   const a = readTreeFile(bytes, o.fileName, o.now);
   const sha = createHash('sha256').update(bytes).digest('hex');
@@ -158,6 +158,8 @@ export async function foundingImport(pool: Pool, bytes: Uint8Array, o: { fileNam
     if (twice.rowCount) { await c.query('rollback'); report.batchId = twice.rows[0]!.id; return refuse('already_imported'); }
     const operator = o.family?.adminId ?? await operatorAccount(c);
     const familyGroupId = o.family ? await createFamilyGroup(c, o.family.name, o.tribe ?? null, true) : undefined;
+    const inviteSlug = familyGroupId && o.family && (o.family.inviteSlug || o.mode === 'commit')
+      ? await reserveFamilySlug(c, familyGroupId, operator, o.family.inviteSlug ?? defaultFamilySlug(o.family.name, familyGroupId)) : undefined;
     const batchId = (await c.query<{ id: string }>(
       `insert into import_batch (kind, uploaded_by, component_id, file_sha256, file_name, gedcom_version, encoding, encoding_confirmed, counts_json)
        values ('founding', $1, null, $2, $3, $4, $5, $6, $7) returning id`,
@@ -196,7 +198,7 @@ export async function foundingImport(pool: Pool, bytes: Uint8Array, o: { fileNam
         [operator, 'founding.import', `import_batch:${batchId}`, JSON.stringify({ sha256: sha, persons: w.persons, relations: w.parentRows + w.spouseRows })]);
       if (familyGroupId) {
         if (o.family?.privacy) await saveFamilyPrivacy(c, familyGroupId, o.family.privacy, operator);
-        report.invitation = await createPublicFamilyInvite(c, operator, familyGroupId, null);
+        if (inviteSlug) report.invitation = { slug: inviteSlug, link: familyInviteUrl(inviteSlug) };
       }
       await c.query('commit');
       report.state = 'committed';

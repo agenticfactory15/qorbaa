@@ -1,13 +1,17 @@
 import { useState, type FormEvent } from 'react';
 import { toArabicDigits } from '@qurba/calendar';
+import { suggestFamilySlug, validFamilySlug } from '@qurba/arabic';
 import { ApiError } from '../auth/api';
 import { TribePicker } from '../join/TribePicker';
+import { checkNewFamilyInvite, joinErrorText } from '../join/api';
 import { importErrorText } from '../imports/api';
 import { FamilyPrivacyFields, platformPrivacyDefaults } from './FamilyPrivacy';
 import { uploadFounding, type FamilyPrivacyDefaults, type FoundingPreview } from './api';
 
 export function FoundingImport({ onImported }: { onImported: () => void }) {
   const [family, setFamily] = useState('');
+  const [customSlug, setCustomSlug] = useState<string>();
+  const [slugCheck, setSlugCheck] = useState<{ slug: string; available: boolean }>();
   const [tribe, setTribe] = useState('');
   const [noTribe, setNoTribe] = useState(false);
   const [privacy, setPrivacy] = useState<FamilyPrivacyDefaults>();
@@ -18,6 +22,16 @@ export function FoundingImport({ onImported }: { onImported: () => void }) {
   const [error, setError] = useState('');
   const [copied, setCopied] = useState(false);
   const canCommit = report?.state === 'trial' && report.reconciliation?.ok === true;
+  const inviteSlug = (customSlug ?? (family.trim() ? suggestFamilySlug(family) : '')).trim();
+  const slugTaken = slugCheck?.slug === inviteSlug && !slugCheck.available;
+
+  async function checkSlug() {
+    setBusy(true);
+    setError('');
+    try { setSlugCheck({ slug: inviteSlug, available: (await checkNewFamilyInvite(inviteSlug)).available }); }
+    catch (e) { setError(joinErrorText(e instanceof ApiError ? e.code : 'unknown')); }
+    finally { setBusy(false); }
+  }
 
   function resetReport() {
     setReport(undefined);
@@ -26,12 +40,12 @@ export function FoundingImport({ onImported }: { onImported: () => void }) {
 
   async function submit(e: FormEvent) {
     e.preventDefault();
-    if (busy || !file || !family.trim() || (!noTribe && !tribe.trim())) return;
+    if (busy || !file || !family.trim() || (!noTribe && !tribe.trim()) || !validFamilySlug(inviteSlug) || slugTaken) return;
     setBusy(true);
     setError('');
     try {
       const next = await uploadFounding(canCommit ? 'commit' : 'preview', file, {
-        family, tribe: noTribe ? '' : tribe, noTribe, encodingConfirmed, privacy,
+        family, tribe: noTribe ? '' : tribe, noTribe, encodingConfirmed, privacy, inviteSlug,
         ...(canCommit ? { sha256: report.file.sha256 } : {}),
       });
       setReport(next);
@@ -40,6 +54,8 @@ export function FoundingImport({ onImported }: { onImported: () => void }) {
       const code = e instanceof ApiError ? e.code : '';
       const messages: Record<string, string> = {
         family_exists: 'هذه العائلة موجودة بالاسم والقبيلة نفسيهما.',
+        family_slug_invalid: joinErrorText('family_slug_invalid'),
+        family_slug_taken: joinErrorText('family_slug_taken'),
         step_up_required: 'انتهت مدة تأكيد دخول المشرف. افتح لوحة المشرف مجددًا ثم أعد المحاولة.',
         too_many: 'بلغت حد محاولات الاستيراد لهذه الساعة. حاول لاحقًا.',
       };
@@ -53,7 +69,7 @@ export function FoundingImport({ onImported }: { onImported: () => void }) {
     const { link, expiresInDays } = report.invitation;
     return <div className="card flow">
       <h2 className="subtitle">تم استيراد عائلة {family}</h2>
-      <p className="hint">رابط دعوة العائلة صالح لمدة {toArabicDigits(expiresInDays)} يومًا.</p>
+      <p className="hint">{expiresInDays ? 'رابط دعوة العائلة صالح لمدة ' + toArabicDigits(expiresInDays) + ' يومًا.' : 'رابط دعوة العائلة دائم.'}</p>
       <label className="field"><span>رابط دعوة العائلة</span><input dir="ltr" value={link} readOnly /></label>
       <button type="button" className="btn primary" onClick={() => void navigator.clipboard.writeText(link)
         .then(() => setCopied(true), () => setError('تعذّر النسخ. يمكنك تحديد الرابط ونسخه من الحقل.'))}>انسخ الرابط</button>
@@ -61,7 +77,7 @@ export function FoundingImport({ onImported }: { onImported: () => void }) {
       {error && <p className="alert" role="alert">{error}</p>}
       <button type="button" className="btn quiet" onClick={() => {
         resetReport();
-        setFamily(''); setTribe(''); setPrivacy(undefined); setNoTribe(false); setFile(undefined); setEncodingConfirmed(false); setCopied(false);
+        setFamily(''); setCustomSlug(undefined); setSlugCheck(undefined); setTribe(''); setPrivacy(undefined); setNoTribe(false); setFile(undefined); setEncodingConfirmed(false); setCopied(false);
       }}>استورد عائلة أخرى</button>
     </div>;
   }
@@ -72,6 +88,12 @@ export function FoundingImport({ onImported }: { onImported: () => void }) {
     <label className="field"><span>اسم العائلة</span>
       <input required value={family} maxLength={40} disabled={busy} onChange={e => { setFamily(e.target.value); resetReport(); }} />
     </label>
+    <label className="field"><span>اسم رابط العائلة</span>
+      <input dir="ltr" value={customSlug ?? inviteSlug} maxLength={32} autoComplete="off" spellCheck={false} disabled={busy} onChange={e => { setCustomSlug(e.target.value); setError(''); }} />
+    </label>
+    <p className="hint">اختر اسمًا من ٣ إلى ٣٢ حرفًا إنجليزيًا أو رقمًا.</p>
+    <button type="button" className="btn quiet" disabled={busy || !validFamilySlug(inviteSlug)} onClick={() => void checkSlug()}>تحقق من توفر الاسم</button>
+    {slugCheck?.slug === inviteSlug && <p role="status" className={slugCheck.available ? 'note' : 'alert'}>{slugCheck.available ? 'اسم الرابط متاح.' : 'اسم الرابط مستخدم. اختر اسمًا آخر.'}</p>}
     <label className="choice-item"><input type="checkbox" checked={noTribe} disabled={busy} onChange={e => {
       setNoTribe(e.target.checked); resetReport();
     }} />لم تُحدَّد قبيلة العائلة</label>
@@ -102,7 +124,7 @@ export function FoundingImport({ onImported }: { onImported: () => void }) {
       </p>}
     </>}
     {error && <p className="alert" role="alert">{error}</p>}
-    <button type="submit" className="btn primary" disabled={busy || !file || !family.trim() || (!noTribe && !tribe.trim()) || (report?.refused === 'encoding_unconfirmed' && !encodingConfirmed)}>
+    <button type="submit" className="btn primary" disabled={busy || !file || !family.trim() || !validFamilySlug(inviteSlug) || slugTaken || (!noTribe && !tribe.trim()) || (report?.refused === 'encoding_unconfirmed' && !encodingConfirmed)}>
       {busy ? 'جارٍ فحص الملف…' : canCommit ? 'اعتمد الاستيراد وأنشئ رابط الدعوة' : 'عاين الاستيراد'}
     </button>
   </form>;

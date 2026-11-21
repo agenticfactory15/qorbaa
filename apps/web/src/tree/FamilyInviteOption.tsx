@@ -1,0 +1,103 @@
+import { useState } from 'react';
+import { validFamilySlug } from '@qurba/arabic';
+import { ApiError } from '../auth/api';
+import { checkFamilyInvite, familyInvite, joinErrorText, saveFamilyInvite, type FamilyInviteSettings } from '../join/api';
+import { Icon } from '../frame/Icon';
+import { waLink } from './api';
+
+export function FamilyInviteOption({ groupId }: { groupId?: string }) {
+  const [settings, setSettings] = useState<FamilyInviteSettings | null>(null);
+  const [editing, setEditing] = useState(false);
+  const [slug, setSlug] = useState('');
+  const [available, setAvailable] = useState<boolean | null>(null);
+  const [aboutRevision, setAboutRevision] = useState<string | null>();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
+  const candidate = slug.trim();
+  const invite = settings?.invite;
+
+  function edit(current: FamilyInviteSettings) {
+    setSlug(current.invite?.slug ?? current.suggestedSlug);
+    setAvailable(null);
+    setAboutRevision(undefined);
+    setError(null);
+    setEditing(true);
+  }
+
+  async function run(action: () => Promise<void>) {
+    setBusy(true);
+    setError(null);
+    try { await action(); }
+    catch (e) { setError(joinErrorText(e instanceof ApiError ? e.code : 'unknown')); }
+    finally { setBusy(false); }
+  }
+
+  async function open() {
+    const current = await familyInvite(groupId);
+    setSettings(current);
+    if (!current.invite) edit(current);
+  }
+
+  async function save() {
+    const saved = await saveFamilyInvite(candidate, aboutRevision, groupId);
+    setSettings(current => current && ({
+      ...current, invite: saved,
+      publishedAbout: aboutRevision === undefined ? current.publishedAbout : aboutRevision !== null,
+      aboutUpToDate: aboutRevision === undefined ? current.aboutUpToDate : aboutRevision !== null && aboutRevision === current.about?.id,
+    }));
+    setCopied(false);
+    setEditing(false);
+  }
+
+  async function copy(link: string) {
+    setError(null);
+    try { await navigator.clipboard.writeText(link); setCopied(true); }
+    catch { setError('تعذّر النسخ. يمكنك نسخ الرابط من نص دعوة العائلة.'); }
+  }
+
+  return <div className="card flow">
+    {!groupId && <p className="hint">تستطيع أيضًا دعوة أفراد العائلة كلهم برابط واحد.</p>}
+    {settings && editing ? <>
+      <label className="field"><span>اسم رابط العائلة</span><input dir="ltr" value={slug} maxLength={32} autoComplete="off" spellCheck={false} onChange={e => { setSlug(e.target.value); setAvailable(null); setError(null); }} disabled={busy} /></label>
+      <p className="hint">اختر ٣ إلى ٣٢ حرفًا إنجليزيًا أو رقمًا. يمكنك استخدام شرطة بين الكلمات.</p>
+      <p dir="ltr" className="hint">{window.location.host}/f/{candidate}</p>
+      <button type="button" className="btn quiet" disabled={busy || !validFamilySlug(candidate)} onClick={() => void run(async () => setAvailable((await checkFamilyInvite(candidate, groupId)).available))}>تحقق من توفر الاسم</button>
+      {available !== null && <p className={available ? 'note' : 'alert'} role="status">{available ? 'اسم الرابط متاح.' : 'اسم الرابط مستخدم. اختر اسمًا آخر.'}</p>}
+      {settings.about && <>
+        <p className="post-body">{settings.about.body}</p>
+        <label className="choice-item">
+          <input type="checkbox" disabled={busy} checked={aboutRevision === undefined ? settings.aboutUpToDate : aboutRevision === settings.about.id}
+            onChange={e => setAboutRevision(e.target.checked ? settings.about!.id : null)} />
+          اعرض هذه النبذة في صفحة الدعوة العامة
+        </label>
+        <p className="hint">يمكن لأي شخص يفتح الرابط قراءة النص الذي تختار عرضه.</p>
+      </>}
+      {settings.publishedAbout && !settings.aboutUpToDate && aboutRevision === undefined && <>
+        <p className="hint">تظهر للزوار النبذة التي اعتمدتها سابقًا.</p>
+        <button type="button" className="btn quiet" disabled={busy} onClick={() => setAboutRevision(null)}>أخفِ النبذة المنشورة</button>
+      </>}
+      <button type="button" className="btn primary" disabled={busy || !validFamilySlug(candidate) || (candidate !== invite?.slug && available !== true)} onClick={() => void run(save)}>احفظ رابط العائلة</button>
+      <button type="button" className="btn quiet" disabled={busy} onClick={() => {
+        if (!invite) setSettings(null);
+        setEditing(false);
+        setError(null);
+      }}>إلغاء</button>
+    </> : invite ? <>
+      <p className="hint">هذا الرابط دائم ويمكن مشاركته مع جميع أفراد العائلة.</p>
+      <label className="field"><span>نص دعوة العائلة</span><textarea className="textarea" value={invite.text} readOnly rows={4} /></label>
+      <button type="button" className="btn quiet" onClick={() => void copy(invite.link)}>انسخ رابط دعوة العائلة</button>
+      <a className="btn quiet" href={waLink(invite.text)} target="_blank" rel="noopener">شارك دعوة العائلة عبر واتساب</a>
+      {settings?.canEdit && <button type="button" className="btn quiet" disabled={busy} onClick={() => void run(async () => { const result = await familyInvite(groupId); setSettings(result); if (result.canEdit) edit(result); })}>عدّل رابط الدعوة والنبذة</button>}
+      {copied && <p role="status">نُسخ رابط دعوة العائلة.</p>}
+    </> : <button type="button" className="btn quiet" disabled={busy} onClick={() => void run(open)}>{busy ? 'نجهّز الرابط…' : groupId ? 'رابط دعوة العائلة' : 'ادعُ العائلة برابط واحد'}</button>}
+    {error && <p className="alert" role="alert">{error}</p>}
+  </div>;
+}
+
+export function FamilyInviteSheet({ onClose }: { onClose: () => void }) {
+  return <div className="sheet" role="dialog" aria-modal="true" aria-label="رابط دعوة العائلة" onKeyDown={e => e.key === 'Escape' && onClose()}>
+    <div className="sheet-head"><h2 className="subtitle sheet-title">رابط دعوة العائلة</h2><button type="button" className="icon-btn sheet-close" aria-label="إغلاق" onClick={onClose}><Icon name="close" /></button></div>
+    <div className="res"><FamilyInviteOption /></div>
+  </div>;
+}

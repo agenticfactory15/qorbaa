@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import request from 'supertest';
 import { tx } from '../src/db/db';
+import { hashToken, newToken } from '../src/invites/tokens';
 import { refreshAll } from '../src/kinship/graph';
 import { addRelation, changeSet, createPerson } from '../src/persons/persons';
 import { resetDb, startApp, testUrl, verified, type Ctx } from './helpers';
@@ -35,12 +36,70 @@ describe.skipIf(!testUrl)('public invitation and «هذا أنا»', () => {
     });
   }
 
-  it('share: a family link and a text with the family name and count, no personal data', async () => {
+  it('still opens a previously issued family token until its original expiry', async () => {
     const c = await verified(ctx, 'fahd');
-    const r = await http().post('/api/family/share').set('cookie', c);
-    expect(r.body.text).toBe(`شجرة آل الاصطناعي في قُربى فيها ٧ اسمًا. ابحث عن اسمك وأكمل فرعك: ${r.body.link}`);
-    const token = r.body.link.split('/').pop();
+    const token = newToken();
+    await ctx.pool.query(`insert into invite (kind, inviter_account_id, invitee_display_name, token_hash, expires_at, group_id, component_id)
+      select 'public', p.account_id, '', $2, now() + interval '1 day', m.group_id, p.component_id
+        from person p join membership m on m.person_id = p.id where p.id = $1`, [P().fahd, hashToken(token)]);
     expect((await http().get(`/api/join/link/${token}`)).body).toEqual({ family: 'الاصطناعي', count: 7 });
+    expect((await http().get('/api/family/share').set('cookie', c).expect(200)).body).toMatchObject({ suggestedSlug: expect.stringMatching(/^[A-Za-z]+$/), invite: null });
+    await ctx.pool.query("update invite set expires_at = now() where token_hash = $1", [hashToken(token)]);
+    await http().get(`/api/join/link/${token}`).expect(404);
+  });
+
+  it('shares all active branches of the signed-in member’s family without reaching another group', async () => {
+    const c = await verified(ctx, 'fahd');
+    const { rows: [own] } = await ctx.pool.query("select group_id from membership where person_id = $1 and basis = 'lineage'", [P().fahd]);
+    let other = '';
+    for (const [family, given] of [['فرع تجريبي', 'زيد'], ['عائلة أخرى', 'عمرو']] as const) {
+      const result = await http().post('/api/join/start').send({ family, noTribe: true, newFamily: true, gender: 'm', name: { given, father: 'بكر', grandfather: 'سعيد' } }).expect(200);
+      other = String(result.headers['set-cookie']).split(';')[0]!;
+    }
+    await ctx.pool.query(`insert into membership (person_id, group_id, basis)
+      select m.person_id, $1, 'lineage' from membership m join kin_group g on g.id = m.group_id where g.name = 'فرع تجريبي'`, [own.group_id]);
+    await http().post('/api/family/share').set('cookie', c).send({ slug: 'bad name' }).expect(400);
+    await http().post('/api/family/share/availability').set('cookie', c).send({ slug: 'ExampleFamily' }).expect(200, { available: true });
+    const { body: shared } = await http().post('/api/family/share').set('cookie', c).send({ slug: 'ExampleFamily' }).expect(200);
+    expect(shared).toMatchObject({ slug: 'ExampleFamily', link: 'https://qurba.test/f/ExampleFamily' });
+    const updated = await http().post('/api/family/share').set('cookie', c).send({ slug: 'Admin' }).expect(200);
+    expect(updated.body.link).toBe('https://qurba.test/f/Admin');
+    expect((await http().get('/api/family/share').set('cookie', c).expect(200)).body.invite).toEqual(updated.body);
+    const relative = await verified(ctx, 'noura');
+    await http().post('/api/family/share').set('cookie', relative).send({ slug: 'AnotherName' }).expect(403, { error: 'family_link_edit_forbidden' });
+    await http().post('/api/family/share/availability').set('cookie', other).send({ slug: 'examplefamily' }).expect(200, { available: false });
+    await http().post('/api/family/share').set('cookie', other).send({ slug: 'examplefamily' }).expect(409, { error: 'family_slug_taken' });
+    const token = 'family:examplefamily';
+    const match = (father: string) => http().post('/api/join/match').send({ token, name: { given: father, father: 'سعيد' } }).expect(200);
+    const old = (await http().get(`/api/join/link/${token}`).expect(200)).body;
+    expect(old).toMatchObject({ family: 'الاصطناعي', count: 10, overview: { about: null, stats: { total: 10 } } });
+    expect((await http().get('/api/join/link/family:admin').expect(200)).body).toEqual(old);
+    expect((await match('بكر')).body).toEqual({ match: 'one' });
+    await ctx.pool.query("update membership set status = 'inactive' where person_id = $1 and group_id = $2", [P().fahd, own.group_id]);
+    await http().post('/api/family/share').set('cookie', c).send({ slug: 'ExampleFamily' }).expect(403, { error: 'family_share_unavailable' });
+  });
+
+  it('exposes only the approved biography text and aggregate family data on the invitation', async () => {
+    const c = await verified(ctx, 'fahd');
+    const { rows: [own] } = await ctx.pool.query("select group_id from membership where person_id = $1 and basis = 'lineage'", [P().fahd]);
+    const { rows: [tribe] } = await ctx.pool.query("insert into kin_group (kind, name) values ('tribe', 'قبيلة المثال') returning id");
+    await ctx.pool.query('update kin_group set parent_group_id = $2 where id = $1', [own.group_id, tribe.id]);
+    const write = (body: string) => http().put(`/api/groups/${own.group_id}/about`).set('cookie', c).send({ body, reason: 'تعديل تجريبي' }).expect(200);
+    const first = await write('نبذة تجريبية عن العائلة.');
+    await http().post('/api/family/share').set('cookie', c).send({ slug: 'ExampleAbout' }).expect(200);
+    const page = () => http().get('/api/join/link/family:ExampleAbout').expect(200);
+    const initial = (await page()).body.overview;
+    expect(initial).toEqual({ tribe: 'قبيلة المثال', about: null, stats: {
+      total: 7, men: expect.any(Number), women: expect.any(Number), alive: expect.any(Number), deceased: expect.any(Number), registered: expect.any(Number),
+    } });
+    expect(initial.stats.men + initial.stats.women).toBe(7);
+    await http().post('/api/family/share').set('cookie', c).send({ aboutRevision: first.body.about.revisionId }).expect(200);
+    expect((await page()).body.overview.about).toBe('نبذة تجريبية عن العائلة.');
+    await write('نص تجريبي للأعضاء فقط.');
+    await http().post('/api/family/share').set('cookie', c).send({ aboutRevision: first.body.about.revisionId }).expect(409);
+    expect((await page()).body.overview.about).toBe('نبذة تجريبية عن العائلة.');
+    await http().post('/api/family/share').set('cookie', c).send({ aboutRevision: null }).expect(200);
+    expect((await page()).body.overview.about).toBeNull();
   });
 
   it('owner\'s note (2026-11-17): a family name lists the families in Qurba with their tribes, however «آل» is written; names only', async () => {

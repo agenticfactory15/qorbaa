@@ -68,11 +68,11 @@ export interface FoundingPreview {
   reconciliation: { ok: boolean; trees: number; written: { persons: number }; expected: { skipped: number } } | null;
   state: 'trial' | 'refused' | 'committed';
   refused: string | null;
-  invitation?: { link: string; expiresInDays: number };
+  invitation?: { link: string; slug: string; expiresInDays?: number };
 }
 
 export async function uploadFounding(operation: 'preview' | 'commit', file: File, details: {
-  family: string; tribe: string; noTribe: boolean; encodingConfirmed: boolean; sha256?: string; privacy?: FamilyPrivacyDefaults;
+  family: string; tribe: string; noTribe: boolean; encodingConfirmed: boolean; sha256?: string; privacy?: FamilyPrivacyDefaults; inviteSlug?: string;
 }): Promise<FoundingPreview> {
   let response: Response;
   try {

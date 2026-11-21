@@ -285,7 +285,11 @@ The prompts and validation reuse the existing form and RTL feedback components. 
 
 Without an invitation, search by family name and show matching family names, tribes and tree counts without personal data. An existing match goes to the existing name and relationship checks. «إنشاء عائلة جديدة» offers tribe suggestions, a new tribe name, or no known tribe. After creating the seed tree, offer Excel or GEDCOM member import, manual addition, and an import assistance request routed to the platform admin. Member import keeps the existing anchor and confirmation rules.
 
-The admin's «العائلات» tab can preview and import a new named family using the same Excel and GEDCOM validation. A successful commit shows a family invitation covering the file's separate branches. The tree owner gives approval outside the application.
+When there is no matching tree, show family and tribe names from approved lineage paths as suggestions (D-161). Selecting a suggestion proceeds to the applicant's name and then the new-tree confirmation with the chosen tribe. «إدخال بيانات العائلة يدويًا» opens the tribe step with the normal options.
+
+Below personal invitations, offer «ادعُ العائلة برابط واحد» (D-162, D-163, D-164). Show an editable suggestion and «تحقق من توفر الاسم» before saving `/f/<name>`. The creator or platform admin can change the name later. Preserve earlier links and use the latest name for new shares. Show the family name, tribe and aggregate counts across its branches on the public page, followed by the existing family-link verification. The link editor can preview and publish the current family biography revision or hide the published biography. Later edits to the members' biography are reviewed independently before display on the invitation.
+
+The admin's «العائلات» tab can preview and import a new named family using the same Excel and GEDCOM validation. An editable suggestion supplies the permanent short address. A successful commit shows the invitation covering the file's separate branches. The tree owner gives approval outside the application.
 
 The platform admin can configure privacy defaults while importing a new family or from «افتراضيات الخصوصية» in the families list (D-160). The form separates men's and women's fields and explains that changes also reach existing records that inherit. In «خصوصيتي», the member can select «افتراضي العائلة» or save an individual audience. Existing privacy and consent gates apply.
 
@@ -316,7 +320,7 @@ The goal is that every member, every week, does one small thing that makes the t
 | A verification request waiting for the user | «{الاسم} ينتظر تأكيدك أنه ابن {الأب}.» | Confirm in place |
 | A new member joined through the user | «انضم {الاسم} بدعوتك. شكرًا لك على الصلة.» | Open his page |
 
-**Shareable invitations into family WhatsApp groups.** «شارك شجرة العائلة»: a WhatsApp text with the family name, the number of names already in the tree and a **public invitation link** («شجرة آل {العائلة} في قُربى فيها {عدد} اسمًا. ابحث عن اسمك وأكمل فرعك.»). It contains no personal data.
+**Shareable invitations into family WhatsApp groups.** «شارك شجرة العائلة» opens the permanent family invitation controls (D-163). The WhatsApp message contains the family name, its address and a prompt to look for the recipient's place in the tree.
 
 Shared pages supply the generic Qurba preview image at an absolute HTTPS URL in the built HTML. Web Push supplies the Qurba app icon as PNG and a transparent monochrome logo for systems that render a notification badge.
 

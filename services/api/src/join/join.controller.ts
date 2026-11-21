@@ -3,15 +3,43 @@ import type { Request, Response } from 'express';
 import { deviceLabel, setSessionCookie } from '../identity/session';
 import { SessionsService } from '../identity/sessions.service';
 import { JoinService } from './join.service';
+import { RolesService } from '../roles/roles.service';
 
 const ip = (req: Request) => req.ip ?? 'unknown';
 
 @Controller()
 export class JoinController {
-  constructor(@Inject(SessionsService) private readonly sessions: SessionsService, @Inject(JoinService) private readonly join: JoinService) {}
+  constructor(@Inject(SessionsService) private readonly sessions: SessionsService, @Inject(JoinService) private readonly join: JoinService, @Inject(RolesService) private readonly roles: RolesService) {}
 
-  @Post('family/share') @HttpCode(200) async share(@Req() req: Request) { return this.join.share((await this.sessions.require(req)).accountId); }
-  @Get('join/families') async families(@Req() req: Request, @Query('name') name: string) { return this.join.families(ip(req), name); }
+  @Post('family/share') @HttpCode(200)
+  async share(@Req() req: Request, @Body() body?: { slug?: unknown; aboutRevision?: unknown }) {
+    const { accountId } = await this.sessions.require(req);
+    return this.join.saveFamilyInvite(accountId, body?.slug, body?.aboutRevision);
+  }
+  @Get('family/share') async familyInvite(@Req() req: Request) { return this.join.familyInvite((await this.sessions.require(req)).accountId); }
+  @Post('family/share/availability') @HttpCode(200)
+  async availability(@Req() req: Request, @Body() body?: { slug?: unknown }) {
+    return this.join.familyInviteAvailability((await this.sessions.require(req)).accountId, body?.slug);
+  }
+  @Get('admin/families/:id/invite') async adminInvite(@Req() req: Request, @Param('id') id: string) {
+    return this.join.familyInvite(await this.roles.requireAdmin(req), id);
+  }
+  @Post('admin/families/:id/invite') @HttpCode(200)
+  async adminSaveInvite(@Req() req: Request, @Param('id') id: string, @Body() body?: { slug?: unknown; aboutRevision?: unknown }) {
+    return this.join.saveFamilyInvite(await this.roles.requireAdmin(req), body?.slug, body?.aboutRevision, id);
+  }
+  @Post('admin/families/:id/invite/availability') @HttpCode(200)
+  async adminAvailability(@Req() req: Request, @Param('id') id: string, @Body() body?: { slug?: unknown }) {
+    return this.join.familyInviteAvailability(await this.roles.requireAdmin(req), body?.slug, id);
+  }
+  @Post('admin/families/invite-availability') @HttpCode(200)
+  async newAvailability(@Req() req: Request, @Body() body?: { slug?: unknown }) {
+    await this.roles.requireAdmin(req);
+    return this.join.newFamilyInviteAvailability(body?.slug);
+  }
+  @Get('join/families') async families(@Req() req: Request, @Query('name') name: string, @Query('suggestTribe') suggestTribe?: string) {
+    return this.join.families(ip(req), name, suggestTribe === '1');
+  }
   @Get('join/tribes') async tribes(@Req() req: Request, @Query('q') q: string) { return this.join.tribes(ip(req), q); }
   @Get('join/link/:token') async link(@Param('token') token: string) { return this.join.linkInfo(token); }
   @Post('join/match') @HttpCode(200) async match(@Req() req: Request, @Body() b: Record<string, unknown>) { return this.join.match(ip(req), b ?? {}); }

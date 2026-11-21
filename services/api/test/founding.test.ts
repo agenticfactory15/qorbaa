@@ -91,6 +91,7 @@ describe.skipIf(!testUrl)('founding import', () => {
     expect((await request('preview')).body.error).toBe('step_up_required');
     await ctx.http().post('/api/auth/password').set('cookie', cookie).send({ email: 'admin@example.test', password: 'admin password' });
     expect((await ctx.http().post('/api/admin/step-up').set('cookie', cookie).send({ password: 'admin password' })).status).toBe(200);
+    await ctx.http().post('/api/admin/families/invite-availability').set('cookie', cookie).send({ slug: 'ExampleImport' }).expect(200, { available: true });
     await ctx.pool.query("insert into kin_group (kind, name) values ('tribe', 'بني مثال')");
     const before = await snapshot();
     const privacy = {
@@ -103,12 +104,15 @@ describe.skipIf(!testUrl)('founding import', () => {
     expect(await count('family_privacy_default')).toBe(0);
     expect((await request('commit', file, { sha256: '0'.repeat(64) })).body.refused).toBe('file_changed');
     expect(await snapshot()).toEqual(before);
-    const result = await request('commit', file, { privacy, sha256: preview.body.file.sha256 });
-    expect(result.body).toMatchObject({ state: 'committed', invitation: { expiresInDays: 30 } });
-    const token = result.body.invitation.link.split('/').pop();
+    const result = await request('commit', file, { privacy, inviteSlug: 'ExampleImport', sha256: preview.body.file.sha256 });
+    expect(result.body).toMatchObject({ state: 'committed', invitation: { slug: 'ExampleImport', link: expect.stringMatching(/\/f\/ExampleImport$/) } });
+    const token = 'family:ExampleImport';
     const importedGroup = (await ctx.pool.query("select id from kin_group where name = 'العائلة الجديدة'")).rows[0].id;
     expect((await ctx.http().get(`/api/admin/families/${importedGroup}/privacy-defaults`).set('cookie', cookie)).body).toEqual(privacy);
-    expect((await ctx.http().get(`/api/join/link/${token}`)).body).toEqual({ family: 'العائلة الجديدة', count: 9 });
+    expect((await ctx.http().get(`/api/join/link/${token}`)).body).toMatchObject({ family: 'العائلة الجديدة', count: 9, overview: { tribe: 'بني مثال' } });
+    const renamed = await ctx.http().post(`/api/admin/families/${importedGroup}/invite`).set('cookie', cookie).send({ slug: 'NewExampleImport' }).expect(200);
+    expect(renamed.body.link).toMatch(/\/f\/NewExampleImport$/);
+    await ctx.http().post('/api/admin/families/invite-availability').set('cookie', cookie).send({ slug: 'exampleimport' }).expect(200, { available: false });
     const match = (given: string, father: string) => ctx.http().post('/api/join/match').send({ token, name: { given, father } });
     expect((await match('خالد', 'محمد')).body.match).toBe('one');
     expect((await match('بدر', 'ناصر')).body.match).toBe('one');
@@ -119,7 +123,7 @@ describe.skipIf(!testUrl)('founding import', () => {
     const excelPreview = await request('preview', xlsx, { family: 'عائلة الجدول', tribe: 'قبيلة الجدول' }, 'template.xlsx');
     expect(excelPreview.body).toMatchObject({ state: 'trial', reconciliation: { ok: true } });
     const excel = await request('commit', xlsx, { family: 'عائلة الجدول', tribe: 'قبيلة الجدول', sha256: excelPreview.body.file.sha256 }, 'template.xlsx');
-    expect(excel.body).toMatchObject({ state: 'committed', invitation: { expiresInDays: 30 } });
+    expect(excel.body).toMatchObject({ state: 'committed', invitation: { slug: expect.any(String) } });
   });
 
   it('a blocking file and an unconfirmed ANSI file are refused before anything is written', async () => {

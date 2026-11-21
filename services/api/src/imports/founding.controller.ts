@@ -4,6 +4,7 @@ import type { Request } from 'express';
 import type { Pool } from 'pg';
 import { PG } from '../db/db';
 import { RateLimiter, type Limit } from '../identity/rate-limit';
+import { readFamilySlug } from '../join/family';
 import { readFamilyPrivacy } from '../policy/family-privacy';
 import { RolesService } from '../roles/roles.service';
 import { foundingImport } from './founding';
@@ -13,7 +14,7 @@ import { TableRefused } from './table';
 const LIMIT: Limit = { bucket: 'imports:founding', max: 12, windowMinutes: 60 };
 
 function metadata(value: string | undefined, commit: boolean) {
-  let data: { family?: unknown; tribe?: unknown; noTribe?: unknown; fileName?: unknown; encodingConfirmed?: unknown; sha256?: unknown; privacy?: unknown };
+  let data: { family?: unknown; tribe?: unknown; noTribe?: unknown; fileName?: unknown; encodingConfirmed?: unknown; sha256?: unknown; privacy?: unknown; inviteSlug?: unknown };
   try {
     data = JSON.parse(decodeURIComponent(value ?? ''));
     if (!data || typeof data !== 'object') throw new Error();
@@ -26,7 +27,7 @@ function metadata(value: string | undefined, commit: boolean) {
   if (commit && (typeof data.sha256 !== 'string' || !/^[a-f0-9]{64}$/.test(data.sha256))) {
     throw new BadRequestException({ error: 'preview_required' });
   }
-  return { family, tribe: tribe || null, privacy: data.privacy === undefined ? undefined : readFamilyPrivacy(data.privacy), fileName: typeof data.fileName === 'string' ? data.fileName.slice(0, 120) : null,
+  return { family, tribe: tribe || null, inviteSlug: data.inviteSlug === undefined ? undefined : readFamilySlug(data.inviteSlug), privacy: data.privacy === undefined ? undefined : readFamilyPrivacy(data.privacy), fileName: typeof data.fileName === 'string' ? data.fileName.slice(0, 120) : null,
     encodingConfirmed: data.encodingConfirmed === true, expectedHash: commit ? data.sha256 as string : undefined };
 }
 
@@ -43,11 +44,11 @@ export class FoundingController {
     const adminId = await this.roles.requireAdmin(req);
     if (operation !== 'preview' && operation !== 'commit') throw new BadRequestException({ error: 'import_operation_invalid' });
     const commit = operation === 'commit';
-    const { family, privacy, ...options } = metadata(req.get('x-qorbaa-import'), commit);
+    const { family, privacy, inviteSlug, ...options } = metadata(req.get('x-qorbaa-import'), commit);
     await this.limits.consume(LIMIT, adminId);
     try {
       return await foundingImport(this.pool, await readBody(req), {
-        ...options, family: { name: family, adminId, privacy }, mode: commit ? 'commit' : 'trial',
+        ...options, family: { name: family, adminId, privacy, inviteSlug }, mode: commit ? 'commit' : 'trial',
       });
     } catch (e) {
       if (e instanceof GedcomRefused) throw new BadRequestException({ error: `gedcom_${e.code}`, message: e.message });

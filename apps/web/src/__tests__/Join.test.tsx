@@ -87,6 +87,28 @@ describe('public journey', () => {
     expect(screen.getByText('بدر بن محمد بن عبدالله بن سعد بن خالد')).toBeTruthy();
   });
 
+  it('offers a catalog tribe after a tree search misses and starts a family under the chosen tribe', async () => {
+    const fetch = vi.fn((url: string) => url.includes('join/families') ? reply([{ name: 'آل البعيد', tribe: 'قبيلة المثال', trees: 0, suggested: true }])
+      : url.endsWith('join/status') ? reply({ state: 'none' }) : url.endsWith('join/start') ? reply({ ok: true }) : reply([]));
+    vi.stubGlobal('fetch', fetch);
+    render(<Root path="/join" search="" />);
+    fireEvent.change(screen.getByLabelText(/^اسم العائلة/), { target: { value: 'البعيد' } });
+    fireEvent.click(screen.getByRole('button', { name: 'التالي' }));
+    expect(await screen.findByRole('heading', { name: 'لم نجد شجرة لعائلة البعيد' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'إدخال بيانات العائلة يدويًا' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /عائلة آل البعيد.*من قبيلة المثال/ }));
+    expect(screen.getByRole('heading', { name: 'اكتب اسمك' })).toBeTruthy();
+    fireEvent.change(screen.getByLabelText(/^اسمك الأول/), { target: { value: 'زيد' } });
+    fireEvent.change(screen.getByLabelText(/^اسم أبيك/), { target: { value: 'عمرو' } });
+    fireEvent.click(screen.getByRole('button', { name: 'تابع إنشاء العائلة' }));
+    fireEvent.click(screen.getByLabelText('ذكر'));
+    fireEvent.click(screen.getByRole('button', { name: 'ابدأ شجرتي' }));
+    expect(await screen.findByRole('heading', { name: 'بدأت شجرتك' })).toBeTruthy();
+    const start = fetch.mock.calls.find(([url]) => url.endsWith('join/start'));
+    expect(JSON.parse(String((start as unknown as [string, RequestInit])[1].body))).toMatchObject({ family: 'البعيد', tribe: 'قبيلة المثال', newFamily: true });
+    expect(fetch.mock.calls.some(([url]) => url.endsWith('join/match'))).toBe(false);
+  });
+
   it('owner\'s note (2026-11-17): matches show the tribes and a new family offers import and help', async () => {
     const fetch = vi.fn((url: string) => url.includes('join/families') ? reply([{ tribe: 'بني خالد', trees: 1 }, { tribe: 'تميم', trees: 2 }])
       : url.endsWith('join/status') ? reply({ state: 'none' }) : url.endsWith('join/match') ? reply({ match: 'none' }) : url.endsWith('join/start') ? reply({ ok: true }) : url.includes('join/tribes') ? reply([]) : reply({ google: false, password: true, mail: false }));

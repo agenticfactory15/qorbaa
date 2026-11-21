@@ -18,7 +18,12 @@ async function call<T>(path: string, body?: unknown): Promise<T> {
   if (!r.ok) throw new ApiError(r.status, json?.error ?? `http_${r.status}`);
   return json as T;
 }
-export const linkInfo = (token: string) => call<{ family: string | null; count: number }>(`join/link/${token}`);
+export interface FamilyInviteOverview {
+  tribe: string | null;
+  about: string | null;
+  stats: { total: number; men: number; women: number; alive: number; deceased: number; registered: number };
+}
+export const linkInfo = (token: string) => call<{ family: string | null; count: number; overview?: FamilyInviteOverview }>(`join/link/${encodeURIComponent(token)}`);
 export const match = (scope: { token?: string; family?: string; tribe?: string; exactTribe?: boolean }, name: ClaimName) => call<{ match: 'one' | 'many' | 'none' | 'parent'; ask?: number | null }>('join/match', { ...scope, name });
 export const claimChild = (scope: { token?: string; family?: string; tribe?: string; exactTribe?: boolean }, name: ClaimName, gender: 'm' | 'f') => call<JoinChallenge>('join/claim-child', { ...scope, name, gender });
 export const mergeHint = (): Promise<{ family: string; tribe: string | null } | null> => fetch('/api/join/merge-hint', { credentials: 'same-origin' })
@@ -27,15 +32,33 @@ export const claim = (scope: { token?: string; family?: string; tribe?: string; 
 export const answerClaim = (challenge: Extract<JoinChallenge, { state: 'question' }>, answer: string) =>
   call<JoinChallenge>('join/answer', { token: challenge.token, attempt: challenge.attempt, answer });
 export const getTribes = (q: string) => call<string[]>(`join/tribes?q=${encodeURIComponent(q)}`);
-export const getFamilies = (name: string) => call<{ name?: string; tribe: string | null; trees: number }[]>(`join/families?name=${encodeURIComponent(name)}`);
+export const getFamilies = (name: string) => call<{ name?: string; tribe: string | null; trees: number; suggested?: true }[]>(`join/families?name=${encodeURIComponent(name)}&suggestTribe=1`);
 export const startTree = (b: { family: string; tribe?: string; noTribe?: boolean; newFamily?: boolean; gender: 'm' | 'f'; name: ClaimName; ancestors: string[] }) => call<{ ok: true }>('join/start', b);
 export const joinStatus = () => call<JoinStatus>('join/status');
 export const pendingClaims = () => call<ClaimAsk[]>('claims/pending');
 export const voteClaim = (id: string, answer: 'yes' | 'dont_know' | 'not_him') => call<{ state: string }>(`claims/${id}/vote`, { answer });
-export const shareFamily = () => call<{ link: string; text: string; family: string | null; count: number }>('family/share', {});
+export interface FamilyInvite { slug: string; link: string; text: string }
+export interface FamilyInviteSettings {
+  suggestedSlug: string;
+  invite: FamilyInvite | null;
+  canEdit: boolean;
+  about: { id: string; body: string } | null;
+  publishedAbout: boolean;
+  aboutUpToDate: boolean;
+}
+const familyInvitePath = (groupId?: string) => groupId ? `admin/families/${encodeURIComponent(groupId)}/invite` : 'family/share';
+export const familyInvite = (groupId?: string) => call<FamilyInviteSettings>(familyInvitePath(groupId));
+export const saveFamilyInvite = (slug: string, aboutRevision?: string | null, groupId?: string) => call<FamilyInvite>(familyInvitePath(groupId), { slug, aboutRevision });
+export const checkFamilyInvite = (slug: string, groupId?: string) => call<{ available: boolean }>(`${familyInvitePath(groupId)}/availability`, { slug });
+export const checkNewFamilyInvite = (slug: string) => call<{ available: boolean }>('admin/families/invite-availability', { slug });
 
 export function joinErrorText(code: string): string {
   switch (code) {
+    case 'family_share_unavailable': return 'يتوفر الرابط عندما يكون حسابك مرتبطًا بعائلة واحدة في الشجرة.';
+    case 'family_slug_invalid': return 'اختر اسمًا من ٣ إلى ٣٢ حرفًا إنجليزيًا أو رقمًا. يمكنك استخدام شرطة بين الكلمات.';
+    case 'family_slug_taken': return 'اسم الرابط مستخدم. اختر اسمًا آخر.';
+    case 'family_link_edit_forbidden': return 'يمكن لمن أنشأ الرابط أو المشرف العام تعديل صفحة الدعوة.';
+    case 'family_about_changed': return 'تغيّرت نبذة العائلة. افتح إعدادات الرابط من جديد وراجع النص قبل عرضه.';
     case 'name_invalid': return 'اكتب اسمك واسم أبيك بالحروف.';
     case 'relative_name_invalid': return 'اكتب الاسم الأول بالحروف.';
     case 'question_expired': return 'انتهت صلاحية السؤال. ارجع إلى البحث عن مكانك وابدأ من جديد.';

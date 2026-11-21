@@ -78,6 +78,22 @@ describe('bulk invitations', () => {
     expect(JSON.parse(fetch.mock.calls[1]![1].body)).toEqual({ personIds: ['n'] });
     const send = await screen.findByRole('link', { name: 'أرسل إلى نورة' });
     expect(send.getAttribute('href')).toBe(`https://wa.me/?text=${encodeURIComponent(TEXT)}`);
+    const familyLink = 'https://qurba.test/f/ExampleFamily';
+    const familyText = `ندعوك للانضمام إلى عائلة المثال في قُربى. ${familyLink}`;
+    fetch.mockReturnValueOnce(reply({ suggestedSlug: 'SuggestedFamily', invite: null, canEdit: true, about: null, publishedAbout: false, aboutUpToDate: false }))
+      .mockReturnValueOnce(reply({ available: true }))
+      .mockReturnValueOnce(reply({ slug: 'ExampleFamily', link: familyLink, text: familyText }));
+    fireEvent.click(screen.getByRole('button', { name: 'ادعُ العائلة برابط واحد' }));
+    const slug = await screen.findByLabelText('اسم رابط العائلة');
+    expect((slug as HTMLInputElement).value).toBe('SuggestedFamily');
+    fireEvent.change(slug, { target: { value: 'ExampleFamily' } });
+    fireEvent.click(screen.getByRole('button', { name: 'تحقق من توفر الاسم' }));
+    expect(await screen.findByText('اسم الرابط متاح.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'احفظ رابط العائلة' }));
+    expect((await screen.findByRole('link', { name: 'شارك دعوة العائلة عبر واتساب' })).getAttribute('href')).toBe(`https://wa.me/?text=${encodeURIComponent(familyText)}`);
+    expect(fetch.mock.calls[2]![0]).toBe('/api/family/share');
+    expect(JSON.parse(fetch.mock.calls[4]![1].body)).toEqual({ slug: 'ExampleFamily' });
+    expect(screen.getByText(/هذا الرابط دائم/)).toBeTruthy();
   });
 });
 

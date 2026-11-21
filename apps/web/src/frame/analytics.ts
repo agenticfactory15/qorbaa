@@ -13,6 +13,7 @@ let ready: Promise<PostHog | null> | null = null;
 /** /i/<token>, /join/<token>, /reset/<token>, /verify-email/<token>, and any uuid → placeholders. */
 export function route(path: string): string {
   return path
+    .replace(/^\/f\/[^/?]+/, '/f/:family')
     .replace(/^\/(i|join|reset|verify-email)\/[A-Za-z0-9_-]+/, '/$1/:token')
     .replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g, ':id')
     .replace(/\?.*$/, '');
