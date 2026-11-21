@@ -15,6 +15,22 @@ describe.skipIf(!testUrl)('tribe catalog (D-107)', () => {
     expect((await http().get('/api/catalog/tribes')).status).toBe(401);
   });
 
+  it('suggests a tribe for an unregistered family only along an approved path, and reuses the selected tribe', async () => {
+    const search = (name: string) => http().get('/api/join/families').query({ name, suggestTribe: '1' }).expect(200);
+    expect((await search('الاصطناعي')).body).toEqual([{ name: 'الاصطناعي', tribe: null, trees: 1 }]);
+    expect((await search('النموذجي')).body).toEqual([]);
+    expect((await search('البعيد')).body).toEqual([{ name: 'آل البعيد', tribe: 'قبيلة المثال', trees: 0, suggested: true }]);
+    expect((await http().get('/api/join/families').query({ name: 'البعيد' }).expect(200)).body).toEqual([]);
+    await ctx.pool.query("update lineage_assertion set status = 'disputed' where subject_entity_id = $1 and object_entity_id = $2", [cat.batn, cat.tribe]);
+    expect((await search('البعيد')).body).toEqual([]);
+
+    const { rows: [tribe] } = await ctx.pool.query("insert into kin_group (kind, name) values ('tribe', 'قبيلة المثال') returning id");
+    await http().post('/api/join/start').send({ family: 'البعيد', tribe: 'قبيلة المثال', newFamily: true, gender: 'm', name: { given: 'زيد', father: 'عمرو' } }).expect(200);
+    const { rows: [family] } = await ctx.pool.query("select parent_group_id from kin_group where kind = 'family' and name = 'البعيد'");
+    expect(family.parent_group_id).toBe(tribe.id);
+    expect((await search('البعيد')).body).toEqual([{ name: 'البعيد', tribe: 'قبيلة المثال', trees: 1 }]);
+  });
+
   it('lists tribes, and a tribe page shows only approved groups and families with their sources', async () => {
     const c = await verified(ctx, 'fahd');
     const tribes = (await http().get('/api/catalog/tribes').set('cookie', c)).body;

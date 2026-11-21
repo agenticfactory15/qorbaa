@@ -11,6 +11,7 @@ import { MyEdits } from './tree/MyEdits';
 import { BookletPage } from './pages/Booklet';
 import { PrivacyScreen } from './privacy/PrivacyScreen';
 import { JoinFlow } from './join/JoinFlow';
+import { validFamilySlug } from '@qurba/arabic';
 import { Consents, Home, Inbox, PostPage, Publish } from './feed/Feed';
 import { CardPage, EldersPage, FamilyPageView, NotesPage, WafaPage } from './pages/Pages';
 import { CasePage, FundConsole, IhsanHomePage, ReferralsPage, RequestPage } from './ihsan/Ihsan';
@@ -35,6 +36,8 @@ export function Root({ path = window.location.pathname, search = window.location
   if (invite) return <InviteFlow token={invite} />;
   const jt = token('join');
   if (jt) return <JoinFlow token={jt} />;
+  const familySlug = token('f');
+  if (familySlug && validFamilySlug(familySlug)) return <JoinFlow token={`family:${familySlug}`} />;
   if (/^\/join\/?$/.test(path)) { const q = new URLSearchParams(search); return <JoinFlow preset={{ family: q.get('family') ?? undefined, tribe: q.get('tribe') ?? undefined }} />; }
   // /g/<token>: a relative's challenge from WhatsApp, played without an account (D-117).
   const guest = token('g');

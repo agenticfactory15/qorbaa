@@ -1,7 +1,7 @@
 import { BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { track } from '../analytics/analytics';
 import type { Pool, PoolClient } from 'pg';
-import { normalizeName, sameName } from '@qurba/arabic';
+import { normalizeName, sameName, suggestFamilySlug, validFamilySlug } from '@qurba/arabic';
 import { PG, tx } from '../db/db';
 import { RateLimiter, type Limit } from '../identity/rate-limit';
 import { SessionsService } from '../identity/sessions.service';
@@ -9,14 +9,13 @@ import { hashToken, looksLikeToken, newToken } from '../invites/tokens';
 import { KinshipService } from '../kinship/kinship.service';
 import { refreshComponents } from '../kinship/graph';
 import { addRelation, changeSet, cleanName, createPerson, lineageGroup, personOfAccount } from '../persons/persons';
-import { createFamilyGroup, createPublicFamilyInvite } from './family';
+import { createFamilyGroup, familyInviteUrl, familySlugAvailable, readFamilySlug, reserveFamilySlug } from './family';
 import { inviteGuide, prompts, questionRelatives, type JoinChallenge, type Question } from './relatives';
 
 // Public invitation and «هذا أنا» (FR-006, FR-008). New claims use family questions.
 // Existing cases can still be answered from the inbox.
 
 export const REQUIRED_YES = 2;
-export { PUBLIC_LINK_DAYS } from './family';
 const MATCH_LIMIT: Limit = { bucket: 'join:match:ip', max: 20, windowMinutes: 60 };
 const CLAIM_LIMIT: Limit = { bucket: 'join:claim:ip', max: 5, windowMinutes: 24 * 60 };
 const ANSWER_LIMIT: Limit = { bucket: 'join:answer:person', max: 12, windowMinutes: 24 * 60 };
@@ -29,6 +28,20 @@ export interface ClaimName { given: string; father: string; grandfather?: string
 /** The 4th, 5th… names (above the grandfather) a visitor may be asked for, one at a time (owner's rule, D-094). */
 export const MAX_ANCESTORS = 8;
 export interface JoinStatus { state: 'none' | 'open' | 'verified' | 'paused' | 'expired' | 'rejected'; name: string | null; yes: number; required: number; asked: boolean; canRetry: boolean; hasPerson: boolean }
+type FamilyResult = { name: string; tribe: string | null; trees: number; suggested?: true };
+interface InviteFamily {
+  id: string;
+  name: string;
+  invite_slug: string | null;
+  invite_created_by: string | null;
+  invite_about_revision_id: string | null;
+}
+interface FamilyInviteOverview {
+  tribe: string | null;
+  about: string | null;
+  stats: { total: number; men: number; women: number; alive: number; deceased: number; registered: number };
+}
+const inviteColumns = 'g.id, g.name, g.invite_slug, g.invite_created_by, g.invite_about_revision_id';
 
 interface ClaimBody { token?: unknown; family?: unknown; tribe?: unknown; exactTribe?: unknown; name?: unknown; gender?: unknown }
 interface MatchScope { token?: string; family?: string; tribe?: string; exactTribe?: boolean }
@@ -73,20 +86,77 @@ export class JoinService {
     @Inject(RateLimiter) private readonly limits: RateLimiter,
   ) {}
 
-  /** «شارك شجرة العائلة»: a reusable family link (30 days) and a share text with no personal data. */
-  async share(accountId: string): Promise<{ link: string; text: string; family: string | null; count: number }> {
-    const me = await personOfAccount(this.pool, accountId);
-    if (!me) throw new NotFoundException({ error: 'no_person' });
-    const comp = await this.kinship.componentOf(me.personId);
-    const group = await lineageGroup(this.pool, me.personId);
-    const family = group ? (await this.pool.query<{ name: string }>('select name from kin_group where id = $1', [group])).rows[0]!.name : null;
-    const { link } = await createPublicFamilyInvite(this.pool, accountId, group, comp.component);
-    const count = (await this.pool.query<{ n: number }>('select count(*)::int as n from person where component_id = $1', [comp.component])).rows[0]!.n;
-    const names = count.toLocaleString('ar-SA');
-    return { link, family, count, text: `شجرة ${family ? `آل ${family}` : 'عائلتنا'} في قُربى فيها ${names} اسمًا. ابحث عن اسمك وأكمل فرعك: ${link}` };
+  private async inviteFamily(c: Pool | PoolClient, accountId: string, adminGroup?: string) {
+    if (adminGroup !== undefined && !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(adminGroup)) throw new NotFoundException({ error: 'family_share_unavailable' });
+    const { rows } = adminGroup
+      ? await c.query<InviteFamily>(`select ${inviteColumns} from kin_group g where g.id = $1 and g.kind = 'family' and g.merged_into is null`, [adminGroup])
+      : await c.query<InviteFamily>(
+      `select distinct ${inviteColumns} from person p join membership m on m.person_id = p.id
+         join kin_group g on g.id = m.group_id
+        where p.account_id = $1 and p.removed_at is null and m.basis = 'lineage' and m.status = 'active'
+          and g.kind = 'family' and g.merged_into is null limit 2`, [accountId]);
+    if (rows.length !== 1) throw new ForbiddenException({ error: 'family_share_unavailable' });
+    return rows[0]!;
   }
 
-  private async publicLink(token: string) {
+  private familyMessage(name: string, slug: string) {
+    const link = familyInviteUrl(slug);
+    return { slug, link, text: `ندعوك للانضمام إلى عائلة ${name} في قُربى. افتح الرابط وابحث عن اسمك في الشجرة: ${link}` };
+  }
+
+  async familyInvite(accountId: string, adminGroup?: string) {
+    const family = await this.inviteFamily(this.pool, accountId, adminGroup);
+    const canEdit = !!adminGroup || !family.invite_slug || family.invite_created_by === accountId;
+    const about = canEdit ? (await this.pool.query<{ id: string; body: string }>(
+      `select r.id, r.body from knowledge_page k join revision r on r.id = k.current_revision_id
+        where k.group_id = $1 and r.hidden_by is null and btrim(r.body) <> ''`, [family.id])).rows[0] ?? null : null;
+    return { suggestedSlug: suggestFamilySlug(family.name), invite: family.invite_slug ? this.familyMessage(family.name, family.invite_slug) : null,
+      canEdit, about, publishedAbout: family.invite_about_revision_id !== null,
+      aboutUpToDate: !!about && about.id === family.invite_about_revision_id };
+  }
+
+  async familyInviteAvailability(accountId: string, value: unknown, adminGroup?: string) {
+    const family = await this.inviteFamily(this.pool, accountId, adminGroup);
+    return { available: await familySlugAvailable(this.pool, readFamilySlug(value), family.id) };
+  }
+
+  async newFamilyInviteAvailability(value: unknown) {
+    return { available: await familySlugAvailable(this.pool, readFamilySlug(value)) };
+  }
+
+  async saveFamilyInvite(accountId: string, value: unknown, aboutRevision?: unknown, adminGroup?: string) {
+    return tx(this.pool, async c => {
+      const family = await this.inviteFamily(c, accountId, adminGroup);
+      const slug = value === undefined && family.invite_slug ? family.invite_slug : readFamilySlug(value);
+      const saved = await reserveFamilySlug(c, family.id, accountId, slug, !!adminGroup);
+      if (aboutRevision !== undefined) {
+        const { rows: [owner] } = await c.query<{ invite_created_by: string | null }>('select invite_created_by from kin_group where id = $1', [family.id]);
+        if (!adminGroup && owner?.invite_created_by !== accountId) throw new ForbiddenException({ error: 'family_link_edit_forbidden' });
+        if (aboutRevision !== null) {
+          const choice = await c.query(
+            `select 1 from knowledge_page k join revision r on r.id = k.current_revision_id
+              where k.group_id = $1 and r.id::text = $2 and r.hidden_by is null and btrim(r.body) <> ''`, [family.id, typeof aboutRevision === 'string' ? aboutRevision : '']);
+          if (!choice.rowCount) throw new ConflictException({ error: 'family_about_changed' });
+        }
+        await c.query('update kin_group set invite_about_revision_id = $2 where id = $1', [family.id, aboutRevision]);
+        await c.query("insert into audit_log(actor_account_id, action, object_ref) values ($1, 'family.invite_about_set', $2)", [accountId, `family:${family.id}`]);
+      }
+      return this.familyMessage(family.name, saved);
+    });
+  }
+
+  private async publicLink(token: string): Promise<{ group_id: string | null; component_id: string | null } | null> {
+    if (token.startsWith('family:')) {
+      const slug = token.slice('family:'.length);
+      if (!validFamilySlug(slug)) return null;
+      const { rows } = await this.pool.query<{ group_id: string }>(
+        `with recursive groups(id, merged_into) as (
+           select g.id, g.merged_into from family_invite_name n join kin_group g on g.id = n.group_id where n.slug = lower($1)
+           union
+           select g.id, g.merged_into from groups p join kin_group g on g.id = p.merged_into
+         ) select id as group_id from groups where merged_into is null`, [slug]);
+      return rows[0] ? { group_id: rows[0].group_id, component_id: null } : null;
+    }
     if (!looksLikeToken(token)) return null;
     const r = await this.pool.query<{ group_id: string | null; component_id: string | null; expires_at: Date }>(
       `select group_id, component_id, expires_at from invite where token_hash = $1 and kind = 'public'`, [hashToken(token)]);
@@ -95,16 +165,40 @@ export class JoinService {
   }
 
   /** What a public link shows before anything else: the family's name and size. Nothing personal. */
-  async linkInfo(token: string): Promise<{ family: string | null; count: number }> {
+  async linkInfo(token: string): Promise<{ family: string | null; count: number; overview?: FamilyInviteOverview }> {
     const i = await this.publicLink(token);
     if (!i) throw new NotFoundException({ error: 'link_invalid' });
     const family = i.group_id ? (await this.pool.query<{ name: string }>('select name from kin_group where id = $1', [i.group_id])).rows[0]?.name ?? null : null;
-    const count = (await this.pool.query<{ n: number }>(`
+    if (token.startsWith('family:') && i.group_id) {
+      const overview = await this.familyInviteOverview(i.group_id);
+      return { family, count: overview.stats.total, overview };
+    }
+    return { family, count: await this.inviteCount(i.component_id, i.group_id) };
+  }
+
+  private async familyInviteOverview(group: string): Promise<FamilyInviteOverview> {
+    const { rows: [details] } = await this.pool.query<{ tribe: string | null; about: string | null }>(
+      `with recursive parents as (
+         select id, name, kind, parent_group_id from kin_group where id = $1
+         union select g.id, g.name, g.kind, g.parent_group_id from parents p join kin_group g on g.id = p.parent_group_id
+          where p.kind <> 'tribe'
+       ) select (select name from parents where kind = 'tribe' limit 1) as tribe, r.body as about
+           from kin_group g left join revision r on r.id = g.invite_about_revision_id and r.hidden_by is null where g.id = $1`, [group]);
+    const { rows: [stats] } = await this.pool.query<FamilyInviteOverview['stats']>(
+      `select count(*)::int as total, count(*) filter (where p.gender = 'm')::int as men,
+              count(*) filter (where p.gender = 'f')::int as women, count(*) filter (where p.life_status = 'alive')::int as alive,
+              count(*) filter (where p.life_status = 'deceased')::int as deceased, count(*) filter (where p.account_id is not null)::int as registered
+         from membership m join person p on p.id = m.person_id
+        where m.group_id = $1 and m.status = 'active' and m.basis = 'lineage' and p.removed_at is null`, [group]);
+    return { ...details!, stats: stats! };
+  }
+
+  private async inviteCount(component: string | null, group: string | null): Promise<number> {
+    return (await this.pool.query<{ n: number }>(`
       select count(*)::int as n from person p where p.removed_at is null and
         (p.component_id = $1 or ($1::uuid is null and exists (
           select 1 from membership m where m.person_id = p.id and m.group_id = $2 and m.status = 'active'
-        )))`, [i.component_id, i.group_id])).rows[0]!.n;
-    return { family, count };
+        )))`, [component, group])).rows[0]!.n;
   }
 
   /**
@@ -112,7 +206,7 @@ export class JoinService {
    * that a newcomer picks the right one (the same name can be different families) or says his family is another one.
    * Names, tribes and the number of separate trees only; no members. Rate-limited like the search.
    */
-  async families(ip: string, q: unknown): Promise<{ name: string; tribe: string | null; trees: number }[]> {
+  async families(ip: string, q: unknown, suggestTribe = false): Promise<FamilyResult[]> {
     await this.limits.consume(MATCH_LIMIT, ip);
     const name = typeof q === 'string' ? q.replace(/\s+/g, ' ').trim().slice(0, 40) : '';
     if (name.length < 2) return [];
@@ -125,10 +219,33 @@ export class JoinService {
       const k = x.tribe ? normalizeName(x.tribe) : '';
       const e = by.get(k) ?? { name: x.name, tribe: x.tribe, trees: new Set<string>() }; e.trees.add(x.component_id); by.set(k, e);
     }
+    if (!by.size && suggestTribe) return this.familyTribeSuggestions(name);
     return [...by.values()].map(e => ({ name: e.name, tribe: e.tribe, trees: e.trees.size })).sort((a, b) => (a.tribe === null ? 1 : 0) - (b.tribe === null ? 1 : 0) || b.trees - a.trees);
   }
 
-  /** Unregistered living persons whose name, father's name (and grandfather's, when typed) match. */
+  /** D-161: expose only the two names, through approved descent links all the way to a tribe. */
+  private async familyTribeSuggestions(name: string): Promise<FamilyResult[]> {
+    const { rows } = await this.pool.query<{ name: string; tribe: string }>(
+      `with recursive ancestry(family, id, kind, name) as (
+         select e.name_ar, e.id, e.kind, e.name_ar
+           from lineage_entity e
+          where e.kind = 'family'
+            and family_key(regexp_replace(e.name_ar, '^[[:space:]]*(آل|ال)[[:space:]]+', ''))
+              = family_key(regexp_replace($1, '^[[:space:]]*(آل|ال)[[:space:]]+', ''))
+            and e.visibility <> 'withdrawn' and e.verification_status not in ('rejected', 'disputed')
+         union
+         select a.family, p.id, p.kind, p.name_ar
+           from ancestry a join lineage_assertion l on l.subject_entity_id = a.id
+           join lineage_entity p on p.id = l.object_entity_id
+          where a.kind <> 'tribe' and l.status = 'approved' and l.predicate in ('subgroup_of', 'family_branch_of')
+            and p.visibility <> 'withdrawn' and p.verification_status not in ('rejected', 'disputed')
+       )
+       select distinct family as name, name as tribe from ancestry
+        where kind = 'tribe' and char_length(family) <= 40 and char_length(name) <= 40
+        order by 1, 2 limit 20`, [name]);
+    return rows.map(row => ({ ...row, trees: 0, suggested: true }));
+  }
+
   /**
    * Saved tribes for «القبيلة» when a family is named (owner's review, D-102): a family is defined by its name AND its
    * tribe (الدخيل من بني خالد ≠ الدخيل من تميم). Names only, no members, so it is safe before sign-in.

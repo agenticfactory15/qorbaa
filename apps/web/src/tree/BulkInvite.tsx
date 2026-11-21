@@ -4,6 +4,7 @@ import { Shell } from '../auth/AuthScreens';
 import { ApiError } from '../auth/api';
 import { getInvitable, prepareInvites, relativesErrorText, waLink, type Invitable, type PreparedInvite } from './api';
 import { askPush } from '../notifications/push';
+import { FamilyInviteOption } from './FamilyInviteOption';
 
 // Bulk invitations (FR-094): choose up to 20 unjoined relatives, then send each personal message through WhatsApp one by
 // one. The app never sends messages itself. Closest relatives first; no counts or rankings of people (D-026).
@@ -36,6 +37,7 @@ export function BulkInvite() {
             ))}
           </ul>
           <a className="btn quiet" href="/tree">الشجرة</a>
+          <FamilyInviteOption />
         </section>
       </Shell>
     );
@@ -64,6 +66,7 @@ export function BulkInvite() {
             try { setPrepared(await prepareInvites([...picked])); } catch (e) { setError(relativesErrorText(e instanceof ApiError ? e.code : 'unknown')); } finally { setBusy(false); }
           }}>{busy ? 'لحظة…' : picked.size ? `جهّز ${toArabicDigits(picked.size)} ${picked.size === 1 ? 'رسالة' : 'رسائل'}` : 'اختر أقاربك أولًا'}</button>
         )}
+        {list && <FamilyInviteOption />}
       </section>
     </Shell>
   );

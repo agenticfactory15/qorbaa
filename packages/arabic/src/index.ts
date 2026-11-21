@@ -5,6 +5,20 @@ export function toAsciiDigits(s: string): string {
   return s.replace(/[٠-٩]/g, d => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))).replace(/[۰-۹]/g, d => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)));
 }
 
+export function validFamilySlug(value: string): boolean {
+  return /^[A-Za-z0-9][A-Za-z0-9-]{1,30}[A-Za-z0-9]$/.test(value);
+}
+
+const latinLetters: Record<string, string> = {
+  ا: 'a', ب: 'b', ت: 't', ث: 'th', ج: 'j', ح: 'h', خ: 'kh', د: 'd', ذ: 'dh', ر: 'r', ز: 'z', س: 's', ش: 'sh',
+  ص: 's', ض: 'd', ط: 't', ظ: 'z', ع: 'a', غ: 'gh', ف: 'f', ق: 'q', ك: 'k', ل: 'l', م: 'm', ن: 'n', ه: 'h', و: 'w', ي: 'i',
+};
+export function suggestFamilySlug(name: string): string {
+  const latin = [...normalizeName(name)].map(letter => latinLetters[letter] ?? letter).join('');
+  const slug = latin.replace(/[^a-z0-9]+/gi, '-').replace(/^-+|-+$/g, '').slice(0, 32).replace(/-+$/g, '');
+  return validFamilySlug(slug) ? slug[0]!.toUpperCase() + slug.slice(1) : 'Family-link';
+}
+
 /** Normalise an Arabic name part for comparison: diacritics and tatweel removed, alef/ya/ta-marbuta unified, «عبد ال» joined. */
 export function normalizeName(s: string): string {
   return toAsciiDigits(s)

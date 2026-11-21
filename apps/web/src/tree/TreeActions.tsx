@@ -6,6 +6,7 @@ import { ApiError } from '../auth/api';
 import { addChoices, addRelative, getFacts, type AddChoices, type Names, prepareInvite, relativesErrorText, setFacts, waLink, type Facts, type PreparedInvite, type RelationKind, type YearV, childOptions, fatherCheck, motherOptions, sameAs, removePerson, searchTree, setMother, type SearchHit } from './api';
 import { askPush } from '../notifications/push';
 import { MilkMotherChoice } from './MilkMotherChoice';
+import { FamilyInviteOption } from './FamilyInviteOption';
 
 // «ادعُه» and «أضف قريبًا» from any person in the tree (FR-094, FR-013). WhatsApp is a wa.me link only; the shared text is
 // exactly what the member sees and edits (UX-SPEC §4). The personal link must stay in the text.
@@ -16,6 +17,8 @@ export function InviteSheet({ invite, onClose }: { invite: PreparedInvite; onClo
   const [text, setText] = useState(invite.text);
   const [copied, setCopied] = useState<string | null>(null);
   const hasLink = text.includes(invite.link);
+  const personal = !!invite.personId;
+  const validity = personal ? 'الرابط خاص به، لمرة واحدة، صالح ١٤ يومًا.' : 'يمكن لأكثر من قريب استخدام رابط الشجرة.';
   async function copy() {
     try { await navigator.clipboard.writeText(invite.link); setCopied('✓ نُسخ الرابط'); } catch { setCopied('تعذّر النسخ. انسخ الرابط من النص.'); }
   }
@@ -24,12 +27,13 @@ export function InviteSheet({ invite, onClose }: { invite: PreparedInvite; onClo
       <div className="sheet-head"><h2 className="subtitle sheet-title">رسالة إلى {invite.name}</h2><button type="button" className="icon-btn sheet-close" aria-label="إغلاق" onClick={onClose}><Icon name="close" /></button></div>
       <div className="res flow">
         <label className="field"><span>نص الرسالة (يمكنك تعديله)</span><textarea className="textarea" value={text} onChange={e => setText(e.target.value)} rows={6} aria-invalid={!hasLink} aria-describedby="inv-hint" /></label>
-        <p id="inv-hint" className={hasLink ? 'hint' : 'alert'} role={hasLink ? undefined : 'alert'}>{hasLink ? 'الرابط خاص به، لمرة واحدة، صالح ١٤ يومًا.' : 'أبقِ الرابط الخاص في النص حتى يصل إليه.'}</p>
+        <p id="inv-hint" className={hasLink ? 'hint' : 'alert'} role={hasLink ? undefined : 'alert'}>{hasLink ? validity : 'أبقِ رابط الدعوة في النص.'}</p>
         {hasLink
           ? <a className="btn primary" href={waLink(text)} target="_blank" rel="noopener" onClick={() => askPush(`نُخبرك حين ينضم ${invite.name}`)}>أرسل عبر واتساب</a>
           : <button type="button" className="btn primary" aria-disabled="true" disabled>أعد الرابط إلى النص أولًا</button>}
         <button type="button" className="btn quiet" onClick={() => void copy()}>انسخ الرابط</button>
         {copied && <p className="note" role="status">{copied}</p>}
+        {personal && <FamilyInviteOption />}
       </div>
     </div>
   );

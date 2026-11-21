@@ -7,9 +7,8 @@ import { toArabicDigits } from '@qurba/calendar';
 import { LogoMark } from '../Logo';
 import { ApiError } from '../auth/api';
 import { getFocus, getKin, searchTree, type FocusView, type KinOf, type SearchHit, type TreeNode } from './api';
-import { AddRelativeSheet, DuplicateSheet, RemoveSheet, FactsSheet, InviteButton, InviteSheet, MotherSheet } from './TreeActions';
-import { shareFamily } from '../join/api';
-import type { PreparedInvite } from './api';
+import { AddRelativeSheet, DuplicateSheet, RemoveSheet, FactsSheet, InviteButton, MotherSheet } from './TreeActions';
+import { FamilyInviteSheet } from './FamilyInviteOption';
 import { PersonDetails } from '../privacy/PersonDetails';
 import { Avatar } from '../photo/Photo';
 import { BranchView, type DrawnSpot } from './BranchView';
@@ -59,7 +58,7 @@ export function TreeScreen({ start = 'me' }: { start?: string }) {
   const [sheet, setSheet] = useState<null | 'bio' | 'bio-edit' | 'kin'>(null);
   const [bio, setBio] = useState<Bio | null>(null);
   const [mode, setMode] = useState<'focus' | 'drawn' | 'list'>(() => (typeof window !== 'undefined' && window.innerWidth >= 900 ? 'drawn' : 'focus'));
-  const [share, setShare] = useState<PreparedInvite | null>(null);
+  const [share, setShare] = useState(false);
   const [spot, setSpot] = useState<DrawnSpot | null>(null);
   // #83: «ذريته كشجرة»: the drawing starts at this person (no fathers above), until the view is changed.
   const [descOf, setDescOf] = useState<string | null>(null);
@@ -116,9 +115,9 @@ export function TreeScreen({ start = 'me' }: { start?: string }) {
     <div className="tree">
       {tops}
       <main className="tree-wrap" id={`panel-${ttab}`} role="tabpanel" aria-labelledby={`tab-${ttab}`}>
-        {ttab === 'new' ? <RecentPanel list={recent} /> : <FamilyPanel person={view!.person} onShare={() => shareFamily().then(x => setShare({ personId: '', name: x.family ? `آل ${x.family}` : 'العائلة', link: x.link, text: x.text }), () => undefined)} />}
+        {ttab === 'new' ? <RecentPanel list={recent} /> : <FamilyPanel person={view!.person} onShare={() => setShare(true)} />}
       </main>
-      {share && <InviteSheet invite={share} onClose={() => setShare(null)} />}
+      {share && <FamilyInviteSheet onClose={() => setShare(false)} />}
     </div>
   );
 
@@ -286,7 +285,7 @@ export function TreeScreen({ start = 'me' }: { start?: string }) {
           <button type="button" onClick={() => setSearching(true)} disabled={!view}>ابحث</button>
         </div>
       </nav>
-      {share && <InviteSheet invite={share} onClose={() => setShare(null)} />}
+      {share && <FamilyInviteSheet onClose={() => setShare(false)} />}
       {menu && (
         // Owner's review: the old drop-down was cut off at the screen's edge; tree tools now open as a full sheet.
         <div className="sheet" role="dialog" aria-modal="true" aria-label="أدوات الشجرة" onKeyDown={e => e.key === 'Escape' && setMenu(false)}>
@@ -294,7 +293,7 @@ export function TreeScreen({ start = 'me' }: { start?: string }) {
           <div className="res flow">
             <ul className="menu-list">
               <li><a href="/invite">ادعُ أقاربك</a></li>
-              <li><button type="button" onClick={() => { setMenu(false); shareFamily().then(x => setShare({ personId: '', name: x.family ? `آل ${x.family}` : 'العائلة', link: x.link, text: x.text }), () => undefined); }}>شارك شجرة العائلة</button></li>
+              <li><button type="button" onClick={() => { setMenu(false); setShare(true); }}>شارك شجرة العائلة</button></li>
               <li><a href={`/tree/print?root=${p?.id ?? 'me'}`}>اطبع الشجرة أو احفظها PDF</a></li>
               <li><a href="/relatives/city">أقاربي في مدينة</a></li>
               <li><a href="/family">صفحة العائلة</a></li>
