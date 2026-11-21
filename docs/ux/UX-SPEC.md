@@ -318,6 +318,8 @@ The goal is that every member, every week, does one small thing that makes the t
 
 **Shareable invitations into family WhatsApp groups.** «شارك شجرة العائلة»: a WhatsApp text with the family name, the number of names already in the tree and a **public invitation link** («شجرة آل {العائلة} في قُربى فيها {عدد} اسمًا. ابحث عن اسمك وأكمل فرعك.»). It contains no personal data.
 
+Shared pages supply the generic Qurba preview image at an absolute HTTPS URL in the built HTML. Web Push supplies the Qurba app icon as PNG and a transparent monochrome logo for systems that render a notification badge.
+
 **Weekly «جديد شجرتك».** *Deferred in MVP v3* (digests are deferred); joins and waiting verifications arrive as inbox items.
 
 **Internal measurement only** (never shown to users): invitations sent and accepted, verified members, persons added per week, the share of suggestions acted on, and taps on «اتصل» and «واتساب» (D-081). Aggregate only.

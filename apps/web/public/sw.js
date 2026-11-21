@@ -13,7 +13,7 @@ self.addEventListener('push', e => {
   try { data = { ...data, ...(e.data ? e.data.json() : {}) }; } catch { /* keep the default text */ }
   // D-131: a dot on the installed app's icon until the inbox is opened (no number: the payload carries none).
   const badge = self.navigator && self.navigator.setAppBadge ? self.navigator.setAppBadge().catch(() => undefined) : Promise.resolve();
-  e.waitUntil(Promise.all([badge, self.registration.showNotification(data.title, { body: data.body, lang: 'ar', dir: 'rtl', icon: '/icons/qurba-app-icon.svg', badge: '/icons/qurba-app-icon.svg', tag: 'qurba-inbox', renotify: true, data: { url: data.url } })]));
+  e.waitUntil(Promise.all([badge, self.registration.showNotification(data.title, { body: data.body, lang: 'ar', dir: 'rtl', icon: '/icons/qurba-192.png', badge: '/icons/qurba-notification-badge.png', tag: 'qurba-inbox', renotify: true, data: { url: data.url } })]));
 });
 // D-131: the browser renewed or dropped the subscription; register the new one so the member does not go silent.
 self.addEventListener('pushsubscriptionchange', e => {
