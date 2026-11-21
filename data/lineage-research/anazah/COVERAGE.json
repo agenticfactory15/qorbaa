@@ -86,5 +86,19 @@
     "lineage_profile_revision": 472,
     "lineage_profile_paragraph": 472,
     "lineage_profile_citation": 472
-  }
+  },
+  "image_calibration_family_entries": 20,
+  "image_calibration_pages": [
+    250,
+    251,
+    275,
+    397,
+    419
+  ],
+  "errata_images_read": [
+    607,
+    608,
+    609,
+    610
+  ]
 }
