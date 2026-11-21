@@ -22,12 +22,14 @@ describe.skipIf(!testUrl)('family privacy defaults', () => {
     const path = `/api/admin/families/${group}/privacy-defaults`;
     const policy = ctx.app.get(PolicyService);
     const search = (q: string) => http().get('/api/tree/search').query({ q }).set('cookie', cousin);
+    const focus = () => http().get(`/api/tree/focus/${persons.noura}`).set('cookie', cousin);
     const print = () => http().get(`/api/tree/print/${persons.abdullah}`).set('cookie', cousin);
     const audience = (v: 'verified' | 'close' | 'self' | 'mahrams_women') => ({
       profile: v, media: v, messaging: v, phone: v, city: v,
     });
 
     expect((await search('نورة')).body).toEqual([]);
+    expect((await focus()).body.person).toMatchObject({ id: persons.noura, name: 'كريمة' });
     expect((await print()).body.nodes).toContainEqual(expect.objectContaining({ id: persons.noura, name: 'كريمة' }));
     expect((await http().get(path).set('cookie', admin)).body.error).toBe('not_admin');
     await ctx.pool.query("insert into role_assignment (account_id, role, scope_type) values ((select account_id from person where id = $1), 'super_admin', 'global')", [persons.fahd]);
@@ -43,6 +45,7 @@ describe.skipIf(!testUrl)('family privacy defaults', () => {
     expect(await policy.visible(persons.salman!, persons.noura!, ['phone', 'city', 'messaging', 'media', 'profile'])).toEqual(new Set());
     expect((await search('نورة')).body).toContainEqual(expect.objectContaining({ id: persons.noura }));
     expect((await search('سارة')).body).toEqual([]);
+    expect((await focus()).body.person).toMatchObject({ id: persons.noura, name: 'نورة' });
     expect((await print()).body.nodes).toEqual(expect.arrayContaining([
       expect.objectContaining({ id: persons.noura, name: 'نورة' }),
       expect.objectContaining({ id: extra.personId, name: 'كريمة' }),
