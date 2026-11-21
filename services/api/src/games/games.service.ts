@@ -1,6 +1,7 @@
 import { BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import type { Pool } from 'pg';
 import type { Kinship } from '@qurba/kinship';
+import { normalizeName, splitLineageName } from '@qurba/arabic';
 import { PG, tx } from '../db/db';
 import { KinshipService } from '../kinship/kinship.service';
 import { calledBy, titled } from '../kinship/address';
@@ -477,8 +478,35 @@ export class GamesService {
   // ───────────── Challenges (asynchronous, D-117) ─────────────
 
   /** Relatives to challenge: other generations first; women only where D-101 lets the viewer see them. */
-  async relatives(accountId: string) {
+  async relatives(accountId: string, query?: unknown) {
     const me = await this.me(accountId);
+    const relatives = await this.challengeable(me);
+    const term = normalizeName(typeof query === 'string' ? query.slice(0, 80) : '');
+    if (!term) return relatives.slice(0, 300);
+
+    const lineage = splitLineageName(term).join(' ');
+    const fathers = new Map<string, string>();
+    // Only look up fathers after the candidate list has passed the visibility checks.
+    for (const r of relatives) {
+      const father = me.kin.parents(r.personId).find(id => me.kin.male(id));
+      if (father && lineage.startsWith(`${normalizeName(r.name)} `)) fathers.set(r.personId, father);
+    }
+    const visibleNames = fathers.size ? (await this.pool.query<{ id: string; given: string }>(
+      `select p.id, n.given from person p join person_name n on n.person_id = p.id
+        where p.id = any($1::uuid[]) and p.removed_at is null
+          and not exists (select 1 from block b
+            where (b.blocker_account_id = p.account_id and b.blocked_account_id = $2)
+               or (b.blocker_account_id = $2 and b.blocked_account_id = p.account_id))`,
+      [[...new Set(fathers.values())], accountId])).rows : [];
+    const names = new Map(visibleNames.map(r => [r.id, normalizeName(r.given)]));
+    return relatives.filter(r => {
+      if (normalizeName(r.name).includes(term) || normalizeName(r.title).includes(term)) return true;
+      const father = names.get(fathers.get(r.personId) ?? '');
+      return !!father && `${normalizeName(r.name)} ${father}`.startsWith(lineage);
+    }).slice(0, 300);
+  }
+
+  private async challengeable(me: Me, recipient?: string) {
     const gen = new Map<string, number>([[me.personId, 0]]);
     const q = [me.personId];
     while (q.length && gen.size < 4000) {
@@ -489,20 +517,19 @@ export class GamesService {
       for (const m of me.kin.marriages(x)) if (!m.ended && !gen.has(m.spouse)) { gen.set(m.spouse, g); q.push(m.spouse); }
     }
     gen.delete(me.personId);
-    const ids = [...gen.keys()];
+    const ids = recipient ? (gen.has(recipient) ? [recipient] : []) : [...gen.keys()];
     const hidden = await hiddenFrom(this.pool, me.kin, me.personId, ids);
     const r = await this.pool.query<{ id: string; given: string; joined: boolean; life_status: string; birth_year: number | null; birth_calendar: string | null; accept: boolean | null }>(
       `select p.id, pn.given, p.account_id is not null as joined, p.life_status, p.birth_year, p.birth_calendar, s.accept_challenges as accept
          from person p join person_name pn on pn.person_id = p.id left join game_setting s on s.person_id = p.id
-        where p.id = any($1::uuid[]) and p.life_status <> 'deceased'
+        where p.id = any($1::uuid[]) and p.removed_at is null and p.life_status <> 'deceased'
           and not exists (select 1 from block b where p.account_id is not null and ((b.blocker_account_id = p.account_id and b.blocked_account_id = $2) or (b.blocker_account_id = $2 and b.blocked_account_id = p.account_id)))`,
-      [ids.filter(i => !hidden.has(i)), accountId]);
+      [ids.filter(i => !hidden.has(i)), me.accountId]);
     const minor = (y: number | null, c: string | null) => !!y && new Date().getUTCFullYear() - gregorianOf(y, c) < 18;
     return r.rows
       .filter(x => x.joined ? x.accept !== false : !minor(x.birth_year, x.birth_calendar))
       .map(x => ({ personId: x.id, name: x.given, title: me.kin.title(me.personId, x.id) ?? 'قريبك', joined: x.joined, generation: gen.get(x.id)! }))
-      .sort((a, b) => Number(b.generation !== 0) - Number(a.generation !== 0) || Math.abs(a.generation) - Math.abs(b.generation) || Number(b.joined) - Number(a.joined))
-      .slice(0, 300);
+      .sort((a, b) => Number(b.generation !== 0) - Number(a.generation !== 0) || Math.abs(a.generation) - Math.abs(b.generation) || Number(b.joined) - Number(a.joined));
   }
 
   async challenge(accountId: string, b: Record<string, unknown>) {
@@ -512,7 +539,7 @@ export class GamesService {
     const round = (await this.pool.query<{ game: Game; seed: number; score: number }>(
       `select game, seed, score from game_round where id = $1 and person_id = $2 and rules = 2 and played_at > now() - interval '1 day'`, [roundId, me.personId])).rows[0];
     if (!round) throw bad('round_invalid');
-    const allowedTo = (await this.relatives(accountId)).find(r => r.personId === to);
+    const [allowedTo] = await this.challengeable(me, to);
     if (!allowedTo) throw new ForbiddenException({ error: 'not_challengeable' });
     await this.limiter.consume(LIMIT_CHALLENGES, me.personId);
     const token = allowedTo.joined ? null : newToken();

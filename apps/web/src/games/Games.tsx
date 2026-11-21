@@ -703,17 +703,25 @@ export function ChampionsPage() {
 export function ChallengePick({ search }: { search: string }) {
   const q = new URLSearchParams(search);
   const round = q.get('round'), presetGame = q.get('game'), presetTo = q.get('to');
-  const [rel, setRel] = useState<Relative[] | null>(null);
   const [term, setTerm] = useState('');
+  const query = term.trim();
+  const [lookup, setLookup] = useState<{ query: string; relatives: Relative[] | null }>();
+  const [retry, setRetry] = useState(0);
   const [to, setTo] = useState<Relative | null>(null);
   const [sent, setSent] = useState<SentChallenge | null>(null);
   const [sending, setSending] = useState(false);
   const [sendErr, setSendErr] = useState<string | null>(null);
-  const [err, setErr] = useState<string | null>(null);
-  useEffect(() => { getRelatives().then(r => { setRel(r); if (presetTo) setTo(r.find(x => x.personId === presetTo) ?? null); }, () => setErr('error')); }, []);
+  useEffect(() => {
+    let active = true;
+    const search = () => void getRelatives(query).then(relatives => {
+      if (!active) return;
+      setLookup({ query, relatives });
+      if (presetTo && !query) setTo(relatives.find(x => x.personId === presetTo) ?? null);
+    }, () => { if (active) setLookup({ query, relatives: null }); });
+    const timer = window.setTimeout(search, query ? 250 : 0);
+    return () => { active = false; window.clearTimeout(timer); };
+  }, [query, presetTo, retry]);
   useEffect(() => { if (presetTo && presetGame && isGame(presetGame)) location.replace(`/games/${presetGame}/play?mode=play&to=${presetTo}`); }, []);
-  if (err) return <main className="gm-page"><p role="alert">تعذّر التحميل.</p><a className="gm-btn quiet" href="/games">الألعاب</a></main>;
-  if (!rel) return <main className="gm-page" aria-busy="true"><div className="gm-skel" style={{ height: 200 }} /></main>;
   const pickRelative = async (r: Relative) => {
     if (!round) { setTo(r); return; }
     if (sending) return;
@@ -731,19 +739,28 @@ export function ChallengePick({ search }: { search: string }) {
       <div className="gm-games">{GAME_IDS.map(g => <a key={g} className="gm-card game" href={`/games/${g}/play?mode=play&to=${to.personId}`}><Art game={g} /><b>{GAMES[g].name}</b><small>{ABILITY_NAME[GAMES[g].ability]}</small></a>)}</div>
     </main>
   );
-  const fit = (r: Relative) => !term || r.name.includes(term) || r.title.includes(term);
-  const groups: [string, Relative[]][] = [['من جيل غير جيلك', rel.filter(r => r.joined && r.generation !== 0 && fit(r))], ['من جيلك', rel.filter(r => r.joined && r.generation === 0 && fit(r))], ['لم ينضموا بعد (يصلهم عبر واتساب)', rel.filter(r => !r.joined && fit(r))]];
+  const pending = lookup?.query !== query;
+  const rel = (!pending && lookup?.relatives) || [];
+  const groups: [string, Relative[]][] = [['من جيل غير جيلك', rel.filter(r => r.joined && r.generation !== 0)], ['من جيلك', rel.filter(r => r.joined && r.generation === 0)], ['لم ينضموا بعد (يصلهم عبر واتساب)', rel.filter(r => !r.joined)]];
   return (
     <main className="gm-page">
       <a className="gm-back" href="/games">الألعاب</a>
       <h1 className="gm-h1">{round ? 'تحدَّ قريبًا بهذه الجولة' : 'تحدَّ قريبًا'}</h1>
       <label className="sr" htmlFor="relSearch">ابحث عن قريب</label>
-      <input id="relSearch" className="gm-input" type="search" placeholder="ابحث باسم قريب" value={term} onChange={e => setTerm(e.target.value)} />
+      <input id="relSearch" className="gm-input" type="search" placeholder="الاسم أو الاسم واسم الأب" value={term} maxLength={80} onChange={e => {
+        if (e.target.value.trim() !== query) setLookup(undefined);
+        setTerm(e.target.value);
+      }} />
+      {pending && <p className="gm-muted" role="status">نبحث عن الأقارب…</p>}
+      {!pending && lookup?.relatives === null && <>
+        <p role="alert">تعذّر البحث عن الأقارب.</p>
+        <button type="button" className="gm-btn quiet" onClick={() => { setLookup(undefined); setRetry(n => n + 1); }}>حاول مرة أخرى</button>
+      </>}
       {sending && <p className="gm-muted" role="status">نرسل التحدي…</p>}
       {sendErr && <p role="alert">{sendErr === 'too_many' ? 'وصلت حد التحديات اليوم.' : 'تعذّر إرسال التحدي. حاول مرة أخرى.'}</p>}
       {groups.map(([label, xs]) => xs.length > 0 && <section key={label} className="gm-card">
         <span className="gm-eyebrow">{label}</span>
-        <ul className="gm-list">{xs.slice(0, 40).map(r => (
+        <ul className="gm-list">{(query ? xs : xs.slice(0, 40)).map(r => (
           <li key={r.personId}>
             <div className="gm-row plain">
               {/* Owner's note 9: the name opens him in the tree. The button selects him. */}
@@ -756,7 +773,7 @@ export function ChallengePick({ search }: { search: string }) {
           </li>
         ))}</ul>
       </section>)}
-      {groups.every(([, xs]) => !xs.length) && <p className="gm-muted">لا يوجد قريب بهذا الاسم.</p>}
+      {!pending && lookup?.relatives?.length === 0 && <p className="gm-muted">لا يوجد قريب بهذا الاسم.</p>}
       <p className="gm-muted">تظهر هنا الأسماء التي تسمح لك الخصوصية برؤيتها فقط.</p>
     </main>
   );

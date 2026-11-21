@@ -2,6 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { resetDb, startApp, testUrl, verified, type Ctx } from './helpers';
 import { abilityIndex, band, familyScore, fullIndex, gameIndex, priorIndex, validRound, weekStart } from '../src/games/scoring';
 import { BAND_NAME } from '../src/games/scoring';
+import { refreshComponents } from '../src/kinship/graph';
 
 // Qurba Games R1 (D-113 to D-117). Synthetic family from seed-demo (D-057):
 // إبراهيم (founder) → سعد → خالد → سلمان ; إبراهيم → عبدالله → فهد, نورة.
@@ -192,6 +193,32 @@ describe.skipIf(!testUrl)('games API', () => {
     const s = (await http().get('/api/games').set('cookie', ca)).body;
     expect(s.games.find((g: { game: string }) => g.game === 'color')).toMatchObject({ rounds: 1, best: 1500 });
     expect(s.challenges[0]).toMatchObject({ dir: 'in', state: 'done', myScore: 1500, theirScore: 1400 });
+  });
+
+  it('searches by first and father name beyond the initial list, and can send to the result', async () => {
+    const cf = await verified(ctx, 'fahd'), cn = await verified(ctx, 'noura'), cs = await verified(ctx, 'salman');
+    await ctx.pool.query(`with children as (
+      insert into person (gender, life_status) select 'm', 'alive' from generate_series(1, 300) returning id
+    ), names as (
+      insert into person_name (person_id, given, search_key) select id, 'مثال', 'مثال' from children
+    ), records as (
+      insert into person_record (person_id, source) select id, 'user' from children returning id
+    ) insert into relation (type, from_record, to_record, status)
+      select 'PARENT_OF', (select id from person_record where person_id = $1 limit 1), records.id, 'confirmed' from records`, [P().fahd]);
+    await refreshComponents(ctx.pool, [P().fahd!]);
+    const list = await http().get('/api/games/relatives').set('cookie', cf);
+    expect(list.body).toHaveLength(300);
+    expect(list.body).not.toContainEqual(expect.objectContaining({ personId: P().noura }));
+    const search = (query: string, cookie = cf) => http().post('/api/games/relatives/search').set('cookie', cookie).send({ query });
+    for (const query of ['نورة عبدالله', 'نورة بنت عبد الله']) {
+      expect((await search(query)).body).toEqual([expect.objectContaining({ personId: P().noura, joined: true })]);
+    }
+    expect((await search('نورة خالد')).body).toEqual([]);
+    expect((await search('نورة عبدالله', cs)).body).toEqual([]);
+    const round = await play(cf, 'seq', 400);
+    expect((await http().post('/api/games/challenges').set('cookie', cf).send({ toPersonId: P().noura, roundId: round.body.roundId })).body).toMatchObject({ joined: true });
+    await http().put('/api/games/settings').set('cookie', cn).send({ acceptChallenges: false });
+    expect((await search('نورة عبدالله')).body).toEqual([]);
   });
 
   it('no guest challenge for a minor or the deceased; relatives list hides what D-101 hides', async () => {
