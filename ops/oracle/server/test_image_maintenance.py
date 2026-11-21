@@ -19,7 +19,7 @@ def load():
 class Engine:
     def __init__(self, root):
         self.rows = {}; self.tags = {}; self.calls = []; self.root = root
-        self.container = None; self.refuse = False
+        self.container = None; self.refuse = False; self.dangling = set()
     def add(self, n, tags, created='2026-11-10T00:00:00Z'):
         iid = 'sha256:'+format(n, '064x')
         self.rows[iid] = {'Id': iid, 'RepoTags': tags, 'Created': created}
@@ -31,7 +31,7 @@ class Engine:
         if a[:2] == ['info', '--format']: data = self.root
         elif a == ['ps', '-aq']: data = 'c1' if self.container else ''
         elif a[0] == 'inspect': data = json.dumps([self.container])
-        elif a[:2] == ['image', 'ls']: data = '\n'.join(self.rows)
+        elif a[:2] == ['image', 'ls']: data = '\n'.join(self.dangling if '--filter' in a else self.rows)
         elif a[:2] == ['image', 'inspect']:
             refs = [self.tags.get(x, x) for x in a[2:]]
             if any(x not in self.rows for x in refs): code = 1
@@ -39,10 +39,11 @@ class Engine:
         elif a[:2] == ['image', 'rm']:
             code = int(self.refuse)
             if not code:
-                ids = {self.tags[t] for t in a[3:]}
+                ids = {self.tags.get(t, t) for t in a[3:]}
                 for iid in ids:
                     for tag in self.rows[iid]['RepoTags']: self.tags.pop(tag)
                     del self.rows[iid]
+                    self.dangling.discard(iid)
         elif a[:2] != ['builder', 'prune']: raise AssertionError(a)
         return subprocess.CompletedProcess(args, code, data, '')
 
@@ -50,6 +51,9 @@ class Maintenance(unittest.TestCase):
     def setUp(self):
         self.m = load(); self.tmp = tempfile.TemporaryDirectory(); self.d = pathlib.Path(self.tmp.name)
         self.engine = Engine(str(self.d))
+        control = mock.patch.object(self.m, 'CONTROL', self.d)
+        control.start()
+        self.addCleanup(control.stop)
         self.api = self.engine.add(1, ['qorbaa-mvp-api:live'])
         self.web = self.engine.add(2, ['qorbaa-mvp-web:live'])
         self.engine.container = {'Id': 'c1', 'Image': self.api, 'State': {'Running': True}}
@@ -83,6 +87,53 @@ class Maintenance(unittest.TestCase):
         other = self.engine.add(8, ['other:old']); mixed = self.engine.add(9, ['qorbaa-mvp-browser:mixed', 'other:keep'])
         untagged = self.engine.add(10, [])
         self.assertFalse({other, mixed, untagged} & self.selected())
+    def tracked_image(self, n, created='2026-11-10T00:00:00Z'):
+        iid = self.engine.add(n, [], created)
+        run = '20261110T000000Z-a123'
+        path = self.d / run
+        path.mkdir(exist_ok=True)
+        (path / self.m.LEDGER).write_text(json.dumps({'browser': iid}))
+        self.engine.rows[iid]['Config'] = {'Labels': {self.m.RUN_LABEL: run, self.m.STAGE_LABEL: 'browser'}}
+        self.engine.dangling.add(iid)
+        return iid
+    def test_tracked_dangling_is_previewed_then_only_deleted_after_opt_in(self):
+        tracked = self.tracked_image(11)
+        unknown = self.engine.add(12, [])
+        self.engine.dangling.add(unknown)
+        preview = self.m.cleanup(state_dir=self.d)
+        self.assertEqual(preview['dangling_image_ids'], [tracked])
+        self.assertEqual(self.m.cleanup(apply=True, state_dir=self.d)['removed_dangling_images'], 0)
+        (self.d / self.m.OPT_IN).touch()
+        result = self.m.cleanup(apply=True, state_dir=self.d)
+        self.assertEqual(result['removed_dangling_images'], 1)
+        self.assertNotIn(tracked, self.engine.rows)
+        self.assertIn(unknown, self.engine.rows)
+        self.assertIn(self.m.D + ['image', 'rm', '--no-prune', tracked], self.engine.calls)
+    def test_dangling_requires_age_engine_classification_and_a_valid_record(self):
+        tracked = self.tracked_image(11, '2026-11-18T00:00:00Z')
+        _, protected, rows = self.m.inventory(self.d)
+        find = lambda dangling: {r['Id'] for r in self.m.candidates(rows, protected, NOW, dangling, self.d)}
+        self.assertNotIn(tracked, find({tracked}))  # 48 hours
+        self.assertNotIn(tracked, find(set()))
+        self.engine.rows[tracked]['Created'] = '2026-11-15T00:00:00Z'
+        _, protected, rows = self.m.inventory(self.d)
+        self.assertIn(tracked, find({tracked}))
+        self.assertNotIn(tracked, find(set()))
+        (self.d / '20261110T000000Z-a123' / self.m.LEDGER).write_text('{}')
+        self.assertNotIn(tracked, find({tracked}))
+    def test_tracked_dangling_rollback_stays_protected(self):
+        tracked = self.tracked_image(11)
+        (self.d/'reviewed-rollback.json').write_text(json.dumps({'images': {'api': tracked}}))
+        (self.d / self.m.OPT_IN).touch()
+        self.assertNotIn(tracked, self.m.cleanup(state_dir=self.d)['dangling_image_ids'])
+        self.assertEqual(self.m.cleanup(apply=True, state_dir=self.d)['removed_dangling_images'], 0)
+    def test_low_space_warning_uses_the_more_constrained_filesystem(self):
+        def usage(path):
+            return mock.Mock(free=(11 if path == self.d else 15)*self.m.GIB)
+        with mock.patch.object(self.m.shutil, 'disk_usage', side_effect=usage):
+            result = self.m.cleanup(apply=True, state_dir=self.d, minimum_free=8*self.m.GIB)
+        self.assertTrue(result['low_space'])
+        self.assertEqual(json.loads((self.d/'storage-status.json').read_text())['free_bytes_after'],11*self.m.GIB)
     def test_missing_live_manifest_stops_before_any_deletion_or_cache_prune(self):
         self.engine.container['Image'] = 'sha256:'+'f'*64
         with self.assertRaises(self.m.Unsafe): self.m.cleanup(apply=True, state_dir=self.d)
@@ -120,6 +171,13 @@ class Maintenance(unittest.TestCase):
         with mock.patch.object(self.m.os, 'geteuid', return_value=0), mock.patch.object(self.m, 'STATE', self.d), \
              mock.patch.object(self.m.pathlib.Path, 'open', mock.mock_open()), \
              mock.patch.object(self.m.fcntl, 'flock', side_effect=BlockingIOError), \
+             mock.patch.object(self.m, 'cleanup') as clean, mock.patch('sys.argv', ['maintenance']):
+            with self.assertRaises(BlockingIOError): self.m.main()
+            clean.assert_not_called()
+    def test_active_job_defers_before_the_worker_gets_its_lock(self):
+        (self.d/'active').write_text('a'*24)
+        with mock.patch.object(self.m.os, 'geteuid', return_value=0), mock.patch.object(self.m, 'STATE', self.d), \
+             mock.patch('subprocess.run', return_value=mock.Mock(stdout='activating\n')), \
              mock.patch.object(self.m, 'cleanup') as clean, mock.patch('sys.argv', ['maintenance']):
             with self.assertRaises(BlockingIOError): self.m.main()
             clean.assert_not_called()
