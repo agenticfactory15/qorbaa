@@ -1,0 +1,19 @@
+{
+  "url": "https://huggingface.co/datasets/ieasybooks-org/prophet-mosque-library/resolve/main/txt/6%D9%80%20929.0%20%D8%A7%D9%84%D8%A3%D9%86%D8%B3%D8%A7%D8%A8/00205%D9%80%20%D8%A7%D9%84%D9%86%D8%A8%D8%B0%D8%A9%20%D8%A7%D9%84%D9%88%D8%AC%D9%8A%D8%B2%D8%A9%20%D9%81%D9%8A%20%D8%A3%D9%86%D8%B3%D8%A7%D8%A8%20%D8%A3%D8%B3%D8%B1%D8%A9%20%D8%B9%D9%86%D9%8A%D8%B2%D8%A9%20-%20%D8%A7%D9%84%D8%B5%D9%8A%D8%AE%D8%A7%D9%86%20---%20%D8%B9%D9%84%D9%8A%20%D8%A8%D9%86%20%D8%B3%D8%A7%D9%84%D9%85%20%D8%A7%D9%84%D8%B5%D9%8A%D8%AD%D8%A7%D9%86.PDF/KTB_0114958.txt",
+  "bytes": 192656,
+  "sha256": "c83bc8b7446d21c4edeaa31c90583989240a02c8868731a57db006cf9bf2e0ea",
+  "digital_pages": 205,
+  "source_title_candidate": "النبذة الوجيزة في أنساب أسر عنيزة",
+  "status": "edition cover and chapter inspected;47 entries transcribed from OCR;7 compared with images",
+  "rights": "unknown",
+  "processing_basis": "factual_research",
+  "excerpts_exported": false,
+  "edition": "الأولى1432هـ/2011م؛ حقوق1431هـ",
+  "author_ar": "علي بن سالم بن محمد الصيخان",
+  "pdf": {
+    "url": "https://huggingface.co/datasets/ieasybooks-org/prophet-mosque-library/resolve/main/pdf/6%D9%80%20929.0%20%D8%A7%D9%84%D8%A3%D9%86%D8%B3%D8%A7%D8%A8/00205%D9%80%20%D8%A7%D9%84%D9%86%D8%A8%D8%B0%D8%A9%20%D8%A7%D9%84%D9%88%D8%AC%D9%8A%D8%B2%D8%A9%20%D9%81%D9%8A%20%D8%A3%D9%86%D8%B3%D8%A7%D8%A8%20%D8%A3%D8%B3%D8%B1%D8%A9%20%D8%B9%D9%86%D9%8A%D8%B2%D8%A9%20-%20%D8%A7%D9%84%D8%B5%D9%8A%D8%AE%D8%A7%D9%86%20---%20%D8%B9%D9%84%D9%8A%20%D8%A8%D9%86%20%D8%B3%D8%A7%D9%84%D9%85%20%D8%A7%D9%84%D8%B5%D9%8A%D8%AD%D8%A7%D9%86.PDF/KTB_0114958.pdf",
+    "sha256": "d70f9abfaa2a7f1d2696584dc66697d60ed4e7ec64b62d6ee63da2b9c7e43d1f",
+    "bytes": 5862362
+  },
+  "raw_book_exported": false
+}
