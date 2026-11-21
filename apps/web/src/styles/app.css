@@ -817,10 +817,6 @@ button.nav-item { border: 0; font: inherit; font-size: 12px; font-weight: 600; c
 .kids li { display: flex; align-items: center; gap: var(--space-1); }
 .kids li > button:first-child { flex: 1; min-width: 0; }
 .kids .fold { flex: none; }
-.fold-all { position: relative; }
-.fold-all > div { position: absolute; inset-inline-end: 0; top: 100%; z-index: 5; display: grid; gap: var(--space-1); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-md); padding: var(--space-1); box-shadow: var(--shadow-sheet); }
-.fold-all summary { list-style: none; }
-.fold-all summary::-webkit-details-marker { display: none; }
 .linkish { background: none; border: 0; padding: 0; color: var(--primary); font: inherit; text-decoration: underline; cursor: pointer; min-height: var(--h-touch); }
 .kin { display: grid; gap: var(--space-2); }
 .kin-sum { margin: 0; color: var(--muted); font-size: var(--fs-help); }

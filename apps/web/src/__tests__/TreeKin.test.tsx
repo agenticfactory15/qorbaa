@@ -57,6 +57,19 @@ describe('#83', () => {
     expect(screen.getByRole('button', { name: /تركي/ })).toBeTruthy();
   });
 
+  it('shows fold and open directly in الرسم even when only the root has children', async () => {
+    const shallow = { ...branch, nodes: branch.nodes.slice(0, 3) };
+    vi.stubGlobal('fetch', vi.fn((url: string) => String(url).includes('/branch/') ? reply(shallow) : route(url)));
+    render(<Root path="/tree" search="" />);
+    fireEvent.click(await screen.findByRole('button', { name: 'رسم' }));
+    const fold = await screen.findByRole('button', { name: 'اطوِ الفروع' });
+    expect(screen.getByRole('button', { name: /سعود بن فهد/ })).toBeTruthy();
+    fireEvent.click(fold);
+    expect(screen.queryByRole('button', { name: /سعود بن فهد/ })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'افتح الفروع' }));
+    expect(screen.getByRole('button', { name: /سعود بن فهد/ })).toBeTruthy();
+  });
+
   it('D-151: «سيرتك» is a link on the card only when there is one; writing it is in «المزيد»', async () => {
     let bio: unknown = { can: true, own: true, bio: null };
     vi.stubGlobal('fetch', vi.fn((url: string) => String(url).endsWith('/bio') ? reply(bio) : route(url)));

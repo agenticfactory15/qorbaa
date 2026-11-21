@@ -75,15 +75,25 @@ export function BranchView({ focusId, mode, onPick, restore, descendantsOnly = f
     return b.nodes.filter(n => !under(n));
   }, [b, closed]);
   const openAll = () => { const n = new Set(closed); for (const id of kidsOf.keys()) n.delete(id); saveClosed(n); setClosed(n); };
-  const closeAll = () => { if (!b || b === 'x') return; const n = new Set(closed); for (const id of kidsOf.keys()) if (id !== b.top) n.add(id); saveClosed(n); setClosed(n); };
+  const closeAll = () => {
+    if (!b || b === 'x') return;
+    const n = new Set(closed);
+    for (const id of kidsOf.keys()) if (id !== b.top || kidsOf.size === 1) n.add(id);
+    saveClosed(n);
+    setClosed(n);
+  };
   const lay = useMemo(() => layout(nodes), [nodes]);
   useEffect(() => {
     // bring the focus person into view in the drawing
     if (mode !== 'drawn' || !b || b === 'x' || !box.current) return;
     const r = restoring.current;
     if (r) { restoring.current = null; box.current.scrollLeft = r.left; try { window.scrollTo({ top: r.top }); } catch { /* not in every environment */ } return; }
-    // scrollIntoView handles right-to-left scroll offsets, which are negative in some browsers
-    box.current.querySelector('.node.hl')?.scrollIntoView?.({ block: 'center', inline: 'center' });
+    const focus = box.current.querySelector('.node.hl');
+    if (!focus) return;
+    // Center inside the drawing so the page does not scroll past its controls.
+    const frame = box.current.getBoundingClientRect();
+    const node = focus.getBoundingClientRect();
+    box.current.scrollBy?.({ left: node.left + node.width / 2 - frame.left - frame.width / 2, top: node.top + node.height / 2 - frame.top - frame.height / 2 });
   }, [lay, mode, b]);
   if (b === 'x') return <p className="alert" role="alert">تعذّر تحميل الفرع.</p>;
   if (!b) return <p className="muted" role="status">لحظة…</p>;
@@ -122,7 +132,10 @@ export function BranchView({ focusId, mode, onPick, restore, descendantsOnly = f
         <span className="hint" aria-live="polite">{toArabicDigits(Math.round(zoom * 100))}٪</span>
         <button type="button" className="btn quiet small" onClick={() => setZoom(z => Math.min(2.5, Math.round((z + 0.25) * 100) / 100))} disabled={zoom >= 2.5} aria-label="كبّر">+</button>
         {canClimb && !descendantsOnly && <button type="button" className="btn quiet small" onClick={() => setUp(u => Math.min(12, u + 2))}>↑ أجداد أعلى</button>}
-        {kidsOf.size > 1 && <details className="fold-all"><summary className="btn quiet small">الفروع</summary><div><button type="button" className="btn quiet small" onClick={openAll}>افتح الكل</button><button type="button" className="btn quiet small" onClick={closeAll}>اطوِ الكل</button></div></details>}
+        {kidsOf.size > 0 && <>
+          <button type="button" className="btn quiet small" onClick={closeAll}>اطوِ الفروع</button>
+          <button type="button" className="btn quiet small" onClick={openAll}>افتح الفروع</button>
+        </>}
       </div>
       <div className="drawn" ref={box} tabIndex={0} aria-label="الشجرة المرسومة؛ حرّكها بالتمرير، وكبّرها أو صغّرها بإصبعين أو بالأزرار. القائمة تعرض الأشخاص أنفسهم نصًا.">
         <svg width={lay.width * zoom} height={(lay.height + 24) * zoom} viewBox={`0 0 ${lay.width} ${lay.height + 24}`} role="group" aria-label={`فرع ${byId.get(b.top)?.name ?? ''}`}>
@@ -143,7 +156,7 @@ export function BranchView({ focusId, mode, onPick, restore, descendantsOnly = f
             );
           })}
           {/* #83: open or close each branch; the number is his sons in this drawing. */}
-          {nodes.filter(n => kidsOf.get(n.id) && n.id !== b.top).map(n => {
+          {nodes.filter(n => kidsOf.get(n.id)).map(n => {
             const p = lay.pos.get(n.id)!, isClosed = closed.has(n.id);
             return (
               <g key={`f-${n.id}`} className={`fold${isClosed ? ' closed' : ''}`} transform={`translate(${p.x} ${p.y + h / 2 + 10})`} role="button" tabIndex={0}
