@@ -46,8 +46,10 @@ class Host:
         if 'tag' in a:
             i=a.index('tag');self.tags[a[i+2]]=self.resolve(a[i+1]);return res()
         if 'build' in a:
-            self.n+=1;iid=H(format(self.n+4,'x'));tag=a[a.index('-t')+1]
-            rev=[x for x in a if x.startswith('REVISION=')][0][9:];self.add(iid,rev,[tag]);return res()
+            self.n+=1;iid='sha256:'+format(self.n+4,'064x');tag=a[a.index('-t')+1]
+            rev=[x for x in a if x.startswith('REVISION=')][0][9:];self.add(iid,rev,[tag])
+            self.images[iid]['Config']['Labels'].update(a[i+1].split('=',1) for i,v in enumerate(a) if v=='--label')
+            return res()
         if 'network' in a:
             return res(json.dumps([{'IPAM':{'Config':[{'Subnet':'172.20.0.0/16'}]}}]).encode() if 'inspect' in a else b'')
         if 'inspect' in a:
@@ -115,6 +117,7 @@ class UpgradeEntrypoint(unittest.TestCase):
         self.assertGreater(maintenance[1][0],max(n for n,c in enumerate(host.calls) if 'up' in c))
         builds=[c[c.index('-t')+1] for c in host.calls if 'build' in c]
         self.assertEqual(builds,['qorbaa-mvp-'+x+':'+TARGET[:12]+'-20261119T081900Z-ab12' for x in ('check','api','web','browser')])
+        self.assertEqual(json.loads((run/'built-images.json').read_text()),dict(zip(self.r.BUILD_STAGES,map(host.tags.__getitem__,builds))))
         self.assertEqual(host.tags['qorbaa-mvp-rollback-api:20261119T081900Z-ab12'],host.live['api'])
         compat=[c for c in host.calls if 'run' in c and '-d' in c and any('-old' in x for x in c)]
         self.assertEqual(compat[0][-1],'qorbaa-mvp-rollback-api:20261119T081900Z-ab12')   # the pinned image, not a candidate

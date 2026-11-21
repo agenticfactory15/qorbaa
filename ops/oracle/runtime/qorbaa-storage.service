@@ -1,0 +1,8 @@
+[Unit]
+Description=Qorbaa storage cleanup and free-space report
+After=docker.service
+
+[Service]
+Type=oneshot
+UMask=0077
+ExecStart=/usr/bin/python3 -IB /usr/local/lib/qorbaa-deploy/runtime/image-maintenance.py --apply

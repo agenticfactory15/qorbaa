@@ -422,10 +422,20 @@ def upgrade(check_only=False):
     with backup.open('wb') as stream:run(P+['exec','-T','db','pg_dump','-U','qorbaa_pilot','-d','qorbaa_pilot','-Fc'],stdout=stream)
     with backup.open('rb') as stream:run(P+['exec','-T','db','pg_restore','--list'],stdin=stream,stdout=subprocess.DEVNULL)
     images=candidate_tags(target,RUN.name)
+    recorded={}
     analytics=['--build-arg','WEB_ANALYTICS='+web_analytics]+(['--secret','id=posthog_web,src='+str(web_secret)] if web_secret else [])
     try:
         for part in BUILD_STAGES:
-            log_run('build-'+part,D+['build','--platform','linux/arm64','--build-arg','REVISION='+target]+analytics+['-f',MVP/'Dockerfile','--target',part,'-t',images[part],SOURCE],env={**os.environ,'DOCKER_BUILDKIT':'1'})
+            labels={'io.qorbaa.deploy.run':RUN.name,'io.qorbaa.deploy.stage':part}
+            args=[a for k,v in labels.items() for a in ('--label',k+'='+v)]
+            log_run('build-'+part,D+['build','--platform','linux/arm64','--build-arg','REVISION='+target]+args+analytics+['-f',MVP/'Dockerfile','--target',part,'-t',images[part],SOURCE],env={**os.environ,'DOCKER_BUILDKIT':'1'})
+            info=image_info(images[part])
+            if not info or not re.fullmatch(r'sha256:[a-f0-9]{64}', info.get('Id','')) or not all(
+                (info.get('Config',{}).get('Labels') or {}).get(k)==v for k,v in labels.items()
+            ):raise RuntimeError('Built image identity or provenance could not be recorded')
+            recorded[part]=info['Id']
+            write(RUN/'built-images.tmp', json.dumps(recorded))
+            (RUN/'built-images.tmp').replace(RUN/'built-images.json')
     finally:
         if web_secret:web_secret.unlink(missing_ok=True)
     built=check_candidates(images,previous,target)

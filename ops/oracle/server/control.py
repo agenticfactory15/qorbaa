@@ -9,12 +9,14 @@ def valid(value,pattern):return isinstance(value,str) and pattern.fullmatch(valu
 
 def parse_command(command):
     parts=shlex.split(command)
+    if parts==['storage-status']:return {'action':'storage-status'}
     if len(parts)==2 and parts[0]=='status' and valid(parts[1],HEX24):return {'action':'status','id':parts[1]}
     if len(parts)==3 and parts[0] in ('deploy','rollback') and valid(parts[1],HEX40) and valid(parts[2],HEX24):
         return {'action':parts[0],'sha':parts[1],'id':parts[2]}
-    raise ValueError('Only deploy/rollback <main-sha> <request-id> or status <request-id> is allowed')
+    raise ValueError('Only the approved deployment and status commands are allowed')
 def validate_request(req):
     if not isinstance(req,dict):raise ValueError('Invalid request')
+    if req=={'action':'storage-status'}:return req
     if req.get('action')=='status' and set(req)=={'action','id'} and valid(req['id'],HEX24):return req
     if req.get('action') in ('deploy','rollback') and set(req)=={'action','id','sha'} and valid(req['id'],HEX24) and valid(req['sha'],HEX40):return req
     raise ValueError('Invalid request')
@@ -25,9 +27,20 @@ def public(data):return {k:data[k] for k in ['id','action','sha','status','start
 def unit_active(job):
     result=subprocess.run(['/usr/bin/systemctl','is-active','qorbaa-release-'+job+'.service'],env=SAFE_ENV,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,text=True)
     return result.stdout.strip() in ('active','activating','reloading')
+def storage_status():
+    try:
+        data=json.loads((BASE/'storage-status.json').read_text())
+        fields=('timestamp','free_bytes_before','free_bytes_after','removed_images','removed_dangling_images')
+        if any(type(data.get(k)) is not int or data[k]<0 for k in fields):raise ValueError()
+        age=time.time()-data['timestamp']
+        if age < 0 or age > 14*3600:return {'status':'stale'}
+    except (OSError, ValueError, AttributeError):
+        return {'status':'unavailable'}
+    return {**{k:data[k] for k in fields},'status':'low' if data['free_bytes_after'] < 12*1024**3 else 'ok'}
 def control(req):
     if os.geteuid()!=0:raise PermissionError('Root control must be invoked via the exact sudo rule')
-    validate_request(req);job=req['id'];path=JOBS/(job+'.json')
+    if validate_request(req)['action']=='storage-status':return storage_status()
+    job=req['id'];path=JOBS/(job+'.json')
     if req['action']=='status':
         if not path.exists():return {'id':job,'status':'unknown'}
         data=read(job)

@@ -1,7 +1,7 @@
 # Oracle deployment disk retention
 
-Scope: Oracle operations only (D-034 change safety, D-057 synthetic tests). No application, database, SSH,
-firewall, Caddy or Docker daemon configuration changes. This addresses repeated disk exhaustion on the
+Scope: Oracle operations only (D-034 change safety, D-057 synthetic tests). The storage monitor adds a read-only
+report to the existing restricted SSH command. This addresses repeated disk exhaustion on the
 45 GB host while retaining the image identity protections from PRs #94 and #96.
 
 ## Policy
@@ -18,13 +18,17 @@ Maintenance retains:
 - The images and pins named in `current.json`, including candidate images and the recorded old Compose images.
 - The operator-reviewed rollback record and all images explicitly retained for the current run.
 - The two newest tagged images of each stage (`api`, `web`, `check`, `browser`).
-- Any image less than 24 hours old, any untagged image and any image with a non-Qorbaa tag.
+- Tagged images less than 24 hours old and images with a non-Qorbaa tag.
+- Untagged images without a matching Qorbaa build record, or less than 72 hours old.
 
-Only images whose **every** tag matches the Qorbaa deployment/rollback naming convention can expire.
+Every tag on an expiring tagged image must match the Qorbaa deployment/rollback naming convention.
+Each new build records the exact image ID for each completed stage in its protected run directory.
+An untagged image can expire after 72 hours only when Docker marks it dangling and the immutable
+run and stage labels match that exact ID. An operator enables this cleanup after a preview.
 Historical rollback pins that are no longer in a retained record can expire; retaining every historical
 pin forever would recreate the disk leak. The current and reviewed rollback records always win over age.
 Missing/unresolvable live or rollback images, malformed state or changed containers stop maintenance.
-Before each removal it re-reads the protected state and verifies that the tags still name the selected ID.
+Before each removal it re-reads the protected state and verifies the image's current tags or dangling status.
 Removal uses `docker image rm --no-prune`, without forcing Docker to remove a referenced image.
 
 Unused build cache is pruned with `docker builder prune --all --force --keep-storage 2GB`.
@@ -37,33 +41,46 @@ stopping the API or migrating. It measures actual available disk space rather th
 with shared layers. Maintenance summaries contain counts and disk usage, never environment values.
 A post-deploy maintenance error records a private warning and does **not** roll back a healthy deployment.
 
-## Install and initial cleanup
+## Preview, activate and monitor
 
-Merge the reviewed PR first. With no release running, update the clean source checkout to the approved
-main commit and install the kit using `sudo python3 /opt/qurba/source/ops/oracle/server/install.py`.
-The installer includes and fingerprints `image-maintenance.py` with the rest of the root-owned runtime;
-it preserves the current Compose configuration and starts/restarts no application service.
+Merge the reviewed PR first. With the deployment lock free, update the clean source checkout to the
+approved main commit. Install the kit with `sudo python3 /opt/qurba/source/ops/oracle/server/install.py`.
+The installer fingerprints the new runtime and preserves the active Compose configuration.
 
-Preview (read-only; short JSON output):
-
-```sh
-sudo python3 -I /usr/local/lib/qorbaa-deploy/runtime/image-maintenance.py
-```
-
-Apply the reviewed retention policy when the deployment lock is free:
+Preview under both locks:
 
 ```sh
-sudo python3 -I /usr/local/lib/qorbaa-deploy/runtime/image-maintenance.py --apply
+sudo python3 -IB /usr/local/lib/qorbaa-deploy/runtime/image-maintenance.py
 ```
 
-Subsequent deployments run this automatically. This does not require a cron job or a Docker daemon restart.
-Do not use the legacy `deploy-kit/posthog-setup/cleanup-images.py` alongside this managed tool.
-No production maintenance has been performed merely by merging/installing this code.
+Review `dangling_image_ids` and `protected_images`. The tracked candidate list can be empty until
+the new runtime has recorded its first build and an eligible image has aged 72 hours. Activate the
+reviewed policy and start the storage service:
+
+```sh
+sudo python3 -IB /usr/local/lib/qorbaa-deploy/runtime/image-maintenance.py --enable-dangling
+sudo install -m 0644 /usr/local/lib/qorbaa-deploy/runtime/qorbaa-storage.service /etc/systemd/system/
+sudo install -m 0644 /usr/local/lib/qorbaa-deploy/runtime/qorbaa-storage.timer /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now qorbaa-storage.timer
+sudo systemctl start qorbaa-storage.service
+```
+
+The timer runs every six hours and defers whenever a deployment is active or holds the deployment
+lock. Deployments run the same maintenance before and after release. The private
+`/var/lib/qorbaa-deploy/storage-status.json` records the lower of the two filesystem free-space
+measurements before and after maintenance, plus the number of images removed.
+
+After the first storage service run, run **Qorbaa storage health** manually in GitHub Actions.
+Then set the repository Actions variable `ORACLE_STORAGE_MONITORING` to `enabled` and enable Actions
+failure notifications for the operator account. The scheduled monitor uses only the exact read-only
+`storage-status` command. A check fails below **12 GiB** after cleanup or when the report is
+unavailable or older than 14 hours. The deployment stop remains at **8 GiB**.
 
 ## Limits and validation
 
 The first cleanup may still leave less than 8 GiB free: reviewed/live images, unrelated resources,
-untagged images and backups are deliberately retained. Stop and review capacity rather than weakening
+legacy untracked images and backups are retained. Stop and review capacity rather than weakening
 the guards; growing the disk or moving builds off-host remains an option requiring separate setup.
 This policy is a bounded deployment retention window, not a guarantee that a 45 GB disk fits all workloads.
 
