@@ -69,7 +69,7 @@ export async function relationPersons(c: Db, relationId: string): Promise<string
 
 /** Every person, e.g. after a seed or an import. */
 export async function refreshAll(c: Db): Promise<void> {
-  const r = await c.query<{ id: string }>('select id from person where removed_at is null');
+  const r = await c.query<{ id: string }>('select id from person');
   await refreshComponents(c, r.rows.map(x => x.id));
 }
 
