@@ -19,12 +19,13 @@ Maintenance retains:
 - The operator-reviewed rollback record and all images explicitly retained for the current run.
 - The two newest tagged images of each stage (`api`, `web`, `check`, `browser`).
 - Tagged images less than 24 hours old and images with a non-Qorbaa tag.
-- Untagged images without a matching Qorbaa build record, or less than 72 hours old.
+- Untagged images without a matching Qorbaa build record or explicit legacy review, or less than 72 hours old.
 
 Every tag on an expiring tagged image must match the Qorbaa deployment/rollback naming convention.
 Each new build records the exact image ID for each completed stage in its protected run directory.
 An untagged image can expire after 72 hours only when Docker marks it dangling and the immutable
-run and stage labels match that exact ID. An operator enables this cleanup after a preview.
+run and stage labels match that exact ID, or the operator explicitly reviewed its full immutable ID.
+An operator enables this cleanup after a preview.
 Historical rollback pins that are no longer in a retained record can expire; retaining every historical
 pin forever would recreate the disk leak. The current and reviewed rollback records always win over age.
 Missing/unresolvable live or rollback images, malformed state or changed containers stop maintenance.
@@ -77,6 +78,36 @@ failure notifications for the operator account. The scheduled monitor uses only 
 `storage-status` command. A check fails below **12 GiB** after cleanup or when the report is
 unavailable or older than 14 hours. The deployment stop remains at **8 GiB**.
 
+## Legacy images created before build tracking
+
+Preview now includes `unreviewed_dangling_image_ids`: unprotected dangling images without a matching
+build record or a previous legacy review. This is an inspection list, **not proof of project ownership
+or permission to delete**; young images may also appear. Inspect the exact IDs against deployment
+history and local image metadata. Do not approve the whole list automatically.
+
+After identifying obsolete images, approve only their full `sha256:` IDs (replace the placeholders):
+
+```sh
+sudo python3 -IB /usr/local/lib/qorbaa-deploy/runtime/image-maintenance.py --review-legacy-dangling sha256:FULL_64_HEX_ID
+sudo python3 -IB /usr/local/lib/qorbaa-deploy/runtime/image-maintenance.py
+sudo python3 -IB /usr/local/lib/qorbaa-deploy/runtime/image-maintenance.py --enable-dangling
+sudo python3 -IB /usr/local/lib/qorbaa-deploy/runtime/image-maintenance.py --apply
+df -h /
+sudo docker ps --format 'table {{.Names}}\t{{.Status}}'
+```
+
+Review takes both deployment locks, refuses an active release and performs no deletion. It atomically
+stores approved IDs in root-private `/var/lib/qorbaa-deploy/reviewed-legacy-dangling.json`. All requested
+IDs must exist, be untagged, dangling, unprotected and at least 72 hours old, or the whole review fails.
+Preview reports `reviewed_legacy_candidate_images`. Every removal rechecks the review, age, tags,
+dangling status and protected identities. This does not fabricate build provenance or weaken rollback
+protection. Future unknown images remain excluded. A malformed review stops cleanup before cache pruning.
+
+This completes the image cleanup paths for tracked builds and individually reviewed legacy images;
+it does not classify application files, backups or database data as expendable. The timer and release
+hooks use the same policy after installation. Logs, uploads, backups and temporary restore directories
+need their own documented retention policy rather than a blanket deletion rule in this image tool.
+
 ## Limits and validation
 
 The first cleanup may still leave less than 8 GiB free: reviewed/live images, unrelated resources,
@@ -93,3 +124,4 @@ actual production free-space recovery must be verified by the operator after ins
 
 References: [Docker cache pruning](https://docs.docker.com/reference/cli/docker/builder/prune/),
 [image removal](https://docs.docker.com/reference/cli/docker/image/rm/).
+
