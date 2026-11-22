@@ -528,7 +528,7 @@ def upgrade(check_only=False):
         rollback(state);raise
     # A maintenance failure after a healthy deployment is a warning, never a reason to roll it back.
     stage('storage-after-deploy')
-    try:storage_maintenance(keep=list(images.values()))
+    try:storage_maintenance(keep=[images[s] for s in ('api','web')])
     except Exception as error:
         write(RUN/'storage-warning.json',json.dumps({'status':'maintenance_failed','exception':type(error).__name__}))
         print('WARNING: storage maintenance incomplete; review protected storage-warning.json',flush=True)

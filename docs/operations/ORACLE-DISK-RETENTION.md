@@ -17,12 +17,19 @@ Maintenance retains:
 - Images referenced by **every existing container**, including stopped and temporary containers.
 - The images and pins named in `current.json`, including candidate images and the recorded old Compose images.
 - The operator-reviewed rollback record and all images explicitly retained for the current run.
-- The two newest tagged images of each stage (`api`, `web`, `check`, `browser`).
-- Tagged images less than 24 hours old and images with a non-Qorbaa tag.
+- The two newest tagged images of each production stage (`api`, `web`) and the newest browser image.
+- Tagged images less than 24 hours old, except recorded test images eligible below, and images
+  with a non-Qorbaa tag.
 - Untagged images without a matching Qorbaa build record, or less than 72 hours old.
 
 Every tag on an expiring tagged image must match the Qorbaa deployment/rollback naming convention.
 Each new build records the exact image ID for each completed stage in its protected run directory.
+The workspace check image and superseded browser images can expire at the next maintenance pass,
+including immediately after a successful release, when their exact IDs match the build record and
+their only tag matches the build's stage, revision and run. The active release holds the deployment lock while tests run.
+The Chromium/Playwright image is built independently of source and production dependencies, with
+the release identity applied after its installation layers. Successive releases can share those
+layers. The newest browser image retains access to the shared tooling.
 An untagged image can expire after 72 hours only when Docker marks it dangling and the immutable
 run and stage labels match that exact ID. An operator enables this cleanup after a preview.
 Historical rollback pins that are no longer in a retained record can expire; retaining every historical
@@ -53,7 +60,10 @@ Preview under both locks:
 sudo python3 -IB /usr/local/lib/qorbaa-deploy/runtime/image-maintenance.py
 ```
 
-Review `dangling_image_ids` and `protected_images`. The tracked candidate list can be empty until
+Review `dangling_image_ids`, `protected_images` and `untracked_dangling_images`. The last field counts
+unprotected dangling images without a matching deployment record. It is a count, not a measure of
+space that can be reclaimed. An operator can review these historical images by full ID and confirm
+their ownership before removing individually reviewed IDs under the deployment locks. The tracked candidate list can be empty until
 the new runtime has recorded its first build and an eligible image has aged 72 hours. Activate the
 reviewed policy and start the storage service:
 

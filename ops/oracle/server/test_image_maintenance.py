@@ -58,14 +58,14 @@ class Maintenance(unittest.TestCase):
         self.web = self.engine.add(2, ['qorbaa-mvp-web:live'])
         self.engine.container = {'Id': 'c1', 'Image': self.api, 'State': {'Running': True}}
         (self.d/'current.json').write_text(json.dumps({'images': {'api': self.api, 'web': self.web}}))
-        # Enough newer images that the old test candidate is outside the two-image retention window.
-        for n in (4, 5): self.engine.add(n, ['qorbaa-mvp-browser:new'+str(n)], '2026-11-19T00:00:00Z')
+        # The old browser is outside the one-image retention window.
+        self.engine.add(5, ['qorbaa-mvp-browser:new'], '2026-11-19T00:00:00Z')
         self.old = self.engine.add(6, ['qorbaa-mvp-browser:old'])
         self.patch = mock.patch('subprocess.run', self.engine); self.patch.start()
     def tearDown(self): self.patch.stop(); self.tmp.cleanup()
     def selected(self):
         _, protected, rows = self.m.inventory(self.d)
-        return {r['Id'] for r in self.m.candidates(rows, protected, NOW)}
+        return {r['Id'] for r in self.m.candidates(rows, protected, NOW, state_dir=self.d)}
     def test_live_and_recorded_rollback_survive(self):
         self.assertNotIn(self.api, self.selected()); self.assertNotIn(self.web, self.selected())
         self.assertIn(self.old, self.selected())
@@ -78,11 +78,29 @@ class Maintenance(unittest.TestCase):
     def test_current_run_keep_references_are_protected(self):
         _, protected, rows = self.m.inventory(self.d, ['qorbaa-mvp-browser:old'])
         self.assertNotIn(self.old, {r['Id'] for r in self.m.candidates(rows, protected, NOW)})
-    def test_last_two_builds_and_younger_than_24_hours_are_retained(self):
+    def test_latest_browser_and_unrecorded_images_younger_than_24_hours_are_retained(self):
         young = self.engine.add(7, ['qorbaa-mvp-browser:young'], '2026-11-19T23:00:00Z')
+        legacy_check = self.engine.add(8, ['qorbaa-mvp-check:young'], '2026-11-19T23:00:00Z')
         _, protected, rows = self.m.inventory(self.d)
-        self.assertNotIn(young, {r['Id'] for r in self.m.candidates(rows, protected, NOW)})
-        self.assertEqual(sum(r['Id'] in protected for r in rows if any('browser:' in t for t in r['RepoTags'])), 2)
+        self.assertFalse({young, legacy_check} & self.selected())
+        self.assertEqual([r['Id'] for r in rows if r['Id'] in protected and any('browser:' in t for t in r['RepoTags'])], [young])
+    def test_recorded_test_images_expire_immediately_outside_the_browser_window(self):
+        run = '20261119T230000Z-a123'
+        revision = 'a'*40
+        record = {}
+        for n, stage in enumerate(('check', 'browser'), 20):
+            iid = self.engine.add(n, [f'qorbaa-mvp-{stage}:{revision[:12]}-{run}'], '2026-11-19T23:00:00Z')
+            record[stage] = iid
+            self.engine.rows[iid]['Config'] = {'Labels': {
+                self.m.RUN_LABEL: run, self.m.STAGE_LABEL: stage, 'org.opencontainers.image.revision': revision}}
+        (self.d/run).mkdir()
+        (self.d/run/self.m.LEDGER).write_text(json.dumps(record))
+        self.assertIn(record['check'], self.selected())
+        self.assertNotIn(record['browser'], self.selected())
+        self.engine.add(22, ['qorbaa-mvp-browser:newest'], '2026-11-19T23:30:00Z')
+        self.assertIn(record['browser'], self.selected())
+        self.engine.rows[record['check']]['RepoTags'].append('operator:keep')
+        self.assertNotIn(record['check'], self.selected())
     def test_unrelated_mixed_tags_and_untagged_images_are_not_removed(self):
         other = self.engine.add(8, ['other:old']); mixed = self.engine.add(9, ['qorbaa-mvp-browser:mixed', 'other:keep'])
         untagged = self.engine.add(10, [])
@@ -102,6 +120,7 @@ class Maintenance(unittest.TestCase):
         self.engine.dangling.add(unknown)
         preview = self.m.cleanup(state_dir=self.d)
         self.assertEqual(preview['dangling_image_ids'], [tracked])
+        self.assertEqual(preview['untracked_dangling_images'], 1)
         self.assertEqual(self.m.cleanup(apply=True, state_dir=self.d)['removed_dangling_images'], 0)
         (self.d / self.m.OPT_IN).touch()
         result = self.m.cleanup(apply=True, state_dir=self.d)

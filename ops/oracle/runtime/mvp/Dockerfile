@@ -1,7 +1,5 @@
 # syntax=docker/dockerfile:1
-FROM node:22-bookworm-slim AS check
-ARG REVISION
-LABEL org.opencontainers.image.revision=$REVISION
+FROM node:22-bookworm-slim AS workspace
 WORKDIR /app
 # Offline source-adapter tests run in check; Python is not copied into the API runtime.
 RUN apt-get update && apt-get install -y --no-install-recommends python3 && rm -rf /var/lib/apt/lists/*
@@ -17,7 +15,11 @@ ARG WEB_ANALYTICS=off
 RUN --mount=type=secret,id=posthog_web,required=false sh -ec 'echo "web analytics: ${WEB_ANALYTICS%%-*}"; if [ -f /run/secrets/posthog_web ]; then VITE_POSTHOG_KEY="$(sed -n "s/^VITE_POSTHOG_KEY=\(phc_[A-Za-z0-9]*\)$/\1/p" /run/secrets/posthog_web)"; VITE_POSTHOG_HOST="$(sed -n "s#^VITE_POSTHOG_HOST=\(https://[a-z0-9.-]*\)\$#\1#p" /run/secrets/posthog_web)"; [ -n "$VITE_POSTHOG_KEY" ] && [ -n "$VITE_POSTHOG_HOST" ] || { echo "posthog_web secret is malformed" >&2; exit 1; }; export VITE_POSTHOG_KEY VITE_POSTHOG_HOST; fi; exec pnpm --filter @qurba/web build'
 RUN pnpm typecheck
 
-FROM check AS pack
+FROM workspace AS check
+ARG REVISION
+LABEL org.opencontainers.image.revision=$REVISION
+
+FROM workspace AS pack
 RUN pnpm --filter @qurba/api deploy --prod --legacy /out/qurba-api
 FROM node:22-bookworm-slim AS api
 ARG REVISION
@@ -30,8 +32,12 @@ CMD ["dist/main.js"]
 FROM caddy:2.11.9-alpine AS web
 ARG REVISION
 LABEL org.opencontainers.image.revision=$REVISION
-COPY --from=check /app/apps/web/dist /srv
-FROM check AS browser
-USER root
+COPY --from=workspace /app/apps/web/dist /srv
+
+# The browser checks mount their scripts and talk to the isolated web/API containers.
+# Chromium and Playwright layers can be shared across application revisions.
+FROM node:22-bookworm-slim AS browser
 RUN apt-get update && apt-get install -y --no-install-recommends chromium ca-certificates && rm -rf /var/lib/apt/lists/*
 RUN npm install --prefix /browser playwright-core@1.63.0
+ARG REVISION
+LABEL org.opencontainers.image.revision=$REVISION
