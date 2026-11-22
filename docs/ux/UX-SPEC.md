@@ -281,7 +281,7 @@ When adding a milk mother in the profile or tree, offer «اختر من الشج
 
 The prompts and validation reuse the existing form and RTL feedback components. The correct names stay on the server. The reference prototype predates D-153 and still demonstrates the former inbox-confirmation flow.
 
-If the browser's signed-in account blocks verification, explain that the current session is linked to a person in the tree. Offer to open the signed-in user's tree or sign out explicitly to continue for someone else. Preserve the entered names and family link. Restart the search if a question was already open.
+If the browser's signed-in account blocks a request to start verification, sign out that browser session and retry once with the same names and family link. For a session conflict after a question has opened, explain which session is involved and offer to sign out and restart the search with the original names.
 
 #### Starting and importing a new family (D-159)
 

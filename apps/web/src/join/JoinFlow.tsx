@@ -139,6 +139,15 @@ export function JoinFlow({ token, preset }: { token?: string; preset?: { family?
     setFeedback('');
     setStep('challenge');
   };
+  const requestVerification = (request: () => Promise<JoinChallenge>) => run(async () => {
+    try {
+      return await request();
+    } catch (e) {
+      if (codeOf(e) !== 'already_member') throw e;
+      await logout();
+      return request();
+    }
+  }, beginChallenge);
   const submitAnswer = (e: FormEvent) => {
     e.preventDefault();
     if (challenge?.state !== 'question' || !answer.trim()) return;
@@ -275,7 +284,7 @@ export function JoinFlow({ token, preset }: { token?: string; preset?: { family?
           <Title>وجدنا مكانًا محتملًا لك</Title>
           <p className="lead">للتأكد من أنك <b>{[name.given, name.father, name.grandfather, ...(full.ancestors ?? [])].filter(Boolean).join(' بن ')}</b>، سنسألك عن اسم قريب في الشجرة.</p>
           {err}
-          <button type="button" className="btn primary" disabled={busy} onClick={() => void run(() => claim(scope, full), beginChallenge)}>{busy ? 'لحظة…' : 'اطلب التحقق'}</button>
+          <button type="button" className="btn primary" disabled={busy} onClick={() => void requestVerification(() => claim(scope, full))}>{busy ? 'لحظة…' : 'اطلب التحقق'}</button>
           <button type="button" className="btn quiet" onClick={() => setStep('none')}>ليس أنا، ابدأ شجرتي</button>
         </section>
       )}
@@ -287,8 +296,8 @@ export function JoinFlow({ token, preset }: { token?: string; preset?: { family?
           <p className="lead"><b>{[name.father, name.grandfather, ...(full.ancestors ?? [])].filter(Boolean).join(' بن ')}</b>{family ? ` من عائلة ${family}` : ''}. هل أنت من أبنائه؟</p>
           <p className="hint">سنسألك عن اسم قريب في الشجرة لنتحقق قبل إضافتك تحت أبيك.</p>
           {err}
-          <button type="button" className="btn primary" disabled={busy} onClick={() => void run(() => claimChild(scope, full, 'f'), beginChallenge)}>نعم، أنا ابنته</button>
-          <button type="button" className="btn primary" disabled={busy} onClick={() => void run(() => claimChild(scope, full, 'm'), beginChallenge)}>نعم، أنا ابنه</button>
+          <button type="button" className="btn primary" disabled={busy} onClick={() => void requestVerification(() => claimChild(scope, full, 'f'))}>نعم، أنا ابنته</button>
+          <button type="button" className="btn primary" disabled={busy} onClick={() => void requestVerification(() => claimChild(scope, full, 'm'))}>نعم، أنا ابنه</button>
           <button type="button" className="btn quiet" onClick={() => setStep('none')}>ليس أبي، ابدأ شجرتي</button>
         </section>
       )}

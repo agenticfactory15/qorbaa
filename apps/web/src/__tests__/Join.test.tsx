@@ -42,6 +42,7 @@ describe('public journey', () => {
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'تحقّق' })); });
     expect(await screen.findByRole('heading', { name: 'تم التحقق' })).toBeTruthy();
     expect(await screen.findByRole('heading', { name: 'احفظ دخولك' })).toBeTruthy();
+    expect(fetch.mock.calls.some(([url]) => url.endsWith('auth/logout'))).toBe(false);
   });
 
   it('shows recorded deaths in the family invitation statistics', async () => {
@@ -55,7 +56,7 @@ describe('public journey', () => {
     expect(screen.queryByText('الأحياء')).toBeNull();
   });
 
-  it('lets a visitor switch away from the browser account and verify the same family match', async () => {
+  it('signs out a conflicting browser session and retries the same family match automatically', async () => {
     let signedIn = true;
     const fetch = vi.fn((url: string, _init?: RequestInit) => {
       if (url.includes('join/link/')) return reply({ family: 'الاصطناعي', count: 7 });
@@ -75,15 +76,12 @@ describe('public journey', () => {
     fireEvent.change(await screen.findByLabelText(/^اسمك الأول/), { target: { value: 'سلمان' } });
     fireEvent.change(screen.getByLabelText(/^اسم أبيك/), { target: { value: 'خالد' } });
     fireEvent.click(screen.getByRole('button', { name: 'ابحث عن مكاني' }));
-    fireEvent.click(await screen.findByRole('button', { name: 'اطلب التحقق' }));
-    expect((await screen.findByRole('alert')).textContent).toBe('هذا المتصفح مفتوح بحساب مرتبط بشخص في الشجرة.');
-    expect(screen.getByRole('link', { name: 'افتح شجرتك بالحساب الحالي' }).getAttribute('href')).toBe('/tree');
+    const verify = await screen.findByRole('button', { name: 'اطلب التحقق' });
     expect(signedIn).toBe(true);
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'سجّل الخروج للمتابعة لشخص آخر' })); });
-    expect(signedIn).toBe(false);
-    expect(screen.getByText('سلمان بن خالد')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'اطلب التحقق' }));
+    fireEvent.click(verify);
     expect(await screen.findByLabelText('ما الاسم الأول لوالدتك؟')).toBeTruthy();
+    expect(signedIn).toBe(false);
+    expect(fetch.mock.calls.map(([url]) => url.split('/').slice(-2).join('/')).slice(-3)).toEqual(['join/claim', 'auth/logout', 'join/claim']);
     const requests = fetch.mock.calls.filter(([url]) => url.endsWith('join/claim'));
     expect(requests).toHaveLength(2);
     expect(requests[1]?.[1]?.body).toBe(requests[0]?.[1]?.body);
