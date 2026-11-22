@@ -25,6 +25,12 @@ describe.skipIf(!testUrl)('relatives and invitations', () => {
     const brother = await createPerson(ctx.pool, { name: { given: 'عمرو' }, gender: 'm', life: 'alive', createdBy: null, groupId: group!.id });
     await addRelation(ctx.pool, 'PARENT_OF', father.recordId, wife.recordId, 'confirmed', null, null);
     await addRelation(ctx.pool, 'PARENT_OF', father.recordId, brother.recordId, 'confirmed', null, null);
+    await http().post('/api/family/share').set('cookie', c).send({ slug: 'ExampleLineage' }).expect(200);
+    await ctx.pool.query(`insert into membership (person_id, group_id, basis)
+       select $1, group_id, 'marriage' from membership where person_id = $2 and basis = 'lineage' limit 1`, [wife.personId, P().fahd]);
+    await http().post('/api/join/match').send({
+      token: 'family:ExampleLineage', name: { given: 'ريم', father: 'زيد' },
+    }).expect(200, { match: 'none' });
     const choices = await http().post(`/api/persons/${P().fahd}/relative-families`).set('cookie', c).send({ name: 'عائلة المثال' }).expect(200);
     expect(choices.body).toEqual([{ id: group!.id, name: 'عائلة المثال', tribe: null, about: null, home: false }]);
     const body = { relation: 'wife', name: { given: 'ريم', family: 'عائلة المثال', father: 'زيد' }, options: { familyId: group!.id, match: 'search' } };
