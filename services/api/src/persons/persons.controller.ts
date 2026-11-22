@@ -14,6 +14,13 @@ export class PersonsController {
   private async acc(req: Request) { return (await this.sessions.require(req)).accountId; }
 
   @Get('invitable') async invitable(@Req() req: Request) { return this.send.invitable(await this.acc(req)); }
+  @Get('limited-relatives') async connections(@Req() req: Request) { return this.relatives.connections(await this.acc(req)); }
+  @Post('limited-relatives/:id/undo') @HttpCode(200) async undoConnection(@Req() req: Request, @Param('id') id: string) {
+    return this.relatives.undoConnection(await this.acc(req), id);
+  }
+  @Post('limited-relatives/:id/resolve') @HttpCode(200) async resolveConnection(@Req() req: Request, @Param('id') id: string, @Body() b: Record<string, unknown>) {
+    return this.relatives.resolveConnection(await this.acc(req), id, b ?? {});
+  }
   @Post('invite') @HttpCode(200) async inviteMany(@Req() req: Request, @Body() b: { personIds?: unknown }) { return this.send.prepare(await this.acc(req), b?.personIds); }
   @Get(':id/facts') async facts(@Req() req: Request, @Param('id') id: string) { return this.relatives.getFacts(await this.acc(req), id); }
   @Put(':id/facts') async setFacts(@Req() req: Request, @Param('id') id: string, @Body() b: Record<string, unknown>) { return this.relatives.setFacts(await this.acc(req), id, b ?? {}); }
@@ -21,6 +28,9 @@ export class PersonsController {
   @Get(':id/mother-options') async motherOptions(@Req() req: Request, @Param('id') id: string) { return this.relatives.motherOptions(await this.acc(req), id); }
   @Get(':id/father-check') async fatherCheck(@Req() req: Request, @Param('id') id: string) { return this.relatives.fatherCheck(await this.acc(req), id); }
   @Get(':id/add-options') async addOptions(@Req() req: Request, @Param('id') id: string) { return this.relatives.addOptions(await this.acc(req), id); }
+  @Post(':id/relative-families') @HttpCode(200) async relativeFamilies(@Req() req: Request, @Param('id') id: string, @Body() b: { name?: unknown }) {
+    return this.relatives.familyOptions(await this.acc(req), id, b?.name);
+  }
   @Get(':id/child-options') async childOptions(@Req() req: Request, @Param('id') id: string) { return this.relatives.childOptions(await this.acc(req), id); }
   @Put(':id/milk-mother') async linkMilkMother(@Req() req: Request, @Param('id') id: string, @Body() b: { personId?: unknown }) {
     return this.relatives.linkMilkMother(await this.acc(req), id, b?.personId);

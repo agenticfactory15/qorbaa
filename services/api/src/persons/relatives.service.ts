@@ -4,15 +4,18 @@ import { hiddenFrom } from '../policy/presence';
 import type { Pool } from 'pg';
 import { PG, tx } from '../db/db';
 import { KinshipService } from '../kinship/kinship.service';
+import { refreshComponents } from '../kinship/graph';
 import { ChangesService, removePerson } from '../changes/changes.service';
 import { addNursingRelation, addRelation, changeSet, cleanName, createPerson, lineageGroup, optionalNamePart, personOfAccount, type Db, type Gender } from './persons';
 import { RolesService } from '../roles/roles.service';
 import { requireAdminFamilyPerson } from './admin-scope';
 import { normalizeName, toE164 } from '@qurba/arabic';
+import { RateLimiter } from '../identity/rate-limit';
+import { matchRelative, relativeFamilies } from './relative-match';
+import { limitedRelatives } from './limited-relatives';
 
 // Add a relative from any node (FR-013): father, mother, brother, sister, son, daughter, husband, wife; milk mother as the
-// milk option (recorded on addition, D-158). Each added person is NEW and attached only to that node,
-// so nobody gains access by it (D-045). Changing an existing parent link is a correction (sensitive, FR-026), not done here.
+// milk option (recorded on addition, D-158). Changes to an existing parent are handled separately (FR-026).
 
 export const RELATIONS = ['father', 'mother', 'brother', 'sister', 'son', 'daughter', 'husband', 'wife', 'milk_mother'] as const;
 export type RelationKind = (typeof RELATIONS)[number];
@@ -33,7 +36,125 @@ const greg = (d: { calendar: string; year: number }) => (d.calendar === 'greg' ?
 @Injectable()
 export class RelativesService {
   constructor(@Inject(PG) private readonly pool: Pool, @Inject(KinshipService) private readonly kinship: KinshipService, @Inject(ChangesService) private readonly changes: ChangesService,
-    @Inject(RolesService) private readonly roles: RolesService) {}
+    @Inject(RolesService) private readonly roles: RolesService, @Inject(RateLimiter) private readonly limits: RateLimiter) {}
+
+  async familyOptions(accountId: string, nodeId: string, name: unknown) {
+    await this.access(accountId, nodeId);
+    const typed = optionalNamePart(name);
+    if (!typed) return [];
+    await this.limits.consume({ bucket: 'relative:family', max: 60, windowMinutes: 60 }, accountId);
+    return relativeFamilies(this.pool, typed, await lineageGroup(this.pool, nodeId));
+  }
+
+  async connections(accountId: string) {
+    const me = await personOfAccount(this.pool, accountId);
+    if (!me) return { relatives: [], changes: [], pending: [] };
+    const [view, pending, authored] = await Promise.all([
+      limitedRelatives(this.pool, me.personId, accountId), this.pendingLinks(accountId),
+      this.pool.query<{ id: string }>(
+        `select id from change_set where author_account_id = $1 and state = 'applied'
+          and payload_json->>'limited' = 'true' order by created_at desc limit 40`, [accountId]),
+    ]);
+    const seen = new Set(view.changes.map(change => change.id));
+    const changes = [...view.changes, ...authored.rows.filter(change => !seen.has(change.id)).map(change => ({ ...change, relation: 'صلة بين عائلتين' }))];
+    return { relatives: view.relatives, changes, pending };
+  }
+
+  private async pendingLinks(account: string) {
+    return (await this.pool.query<{ id: string; node: string; name: string; family: string; ancestors: string[] }>(
+      `select cs.id, cs.payload_json->>'node' as node, n.given as name, n.family, n.ancestor_names as ancestors
+         from change_set cs join person p on p.id::text = cs.payload_json->>'placeholder'
+         join person_name n on n.person_id = p.id
+        where cs.author_account_id = $1 and cs.state = 'applied' and p.removed_at is null and p.account_id is null
+          and not (cs.payload_json ? 'matched')
+        order by cs.created_at desc limit 40`, [account])).rows;
+  }
+
+  async resolveConnection(account: string, id: string, b: Record<string, unknown>) {
+    if (!/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(id)) throw bad('person_invalid');
+    const input = Array.isArray(b.ancestors) ? b.ancestors.slice(0, 10).map(x => optionalNamePart(x)) : [];
+    const typed: string[] = [];
+    for (const name of input) { if (!name) break; typed.push(name); }
+    if (!typed.length) throw new ConflictException({ error: 'relative_ask_name', ask: 2 });
+    await this.limits.consume({ bucket: 'relative:match', max: 60, windowMinutes: 60 }, account);
+    return tx(this.pool, async c => {
+      const { rows: [pending] } = await c.query<{ person: string; node: string; name: string; family: string; gender: Gender; record: string }>(
+        `select p.id as person, cs.payload_json->>'node' as node, n.given as name, n.family, p.gender, pr.id as record
+           from change_set cs join person p on p.id::text = cs.payload_json->>'placeholder'
+           join person_name n on n.person_id = p.id join person_record pr on pr.person_id = p.id
+          where cs.id = $1 and cs.author_account_id = $2 and cs.state = 'applied'
+            and not (cs.payload_json ? 'matched') and p.removed_at is null and p.account_id is null
+          order by pr.id limit 1 for update of cs, p`, [id, account]);
+      if (!pending) throw new NotFoundException({ error: 'not_found' });
+      await this.access(account, pending.node);
+      const families = await relativeFamilies(c, pending.family, await lineageGroup(c, pending.node));
+      const family = families.find(f => f.id === b.familyId);
+      if (!family) throw bad('family_invalid');
+      const match = await matchRelative(c, pending.person, family.id, pending.gender, pending.name, typed);
+      if (match.kind === 'ambiguous') throw new ConflictException({ error: 'relative_ask_name', ask: match.next });
+      if (match.kind === 'none') throw new ConflictException({ error: 'relative_match_missing' });
+      if (b.link !== true) return { matched: true };
+      // The original local relative can be replaced only while its original links are the only links using it.
+      const { rows: [state] } = await c.query<{ safe: boolean }>(
+        `select (select count(*) from person_record where person_id = $1) = 1
+           and not exists (select from membership where person_id = $1)
+           and not exists (select from relation where (from_record = $2 or to_record = $2) and change_set_id is distinct from $3)
+           and exists (select from person where id = $4 and removed_at is null) as safe`, [pending.person, pending.record, id, match.person.id]);
+      if (!state?.safe) throw new ConflictException({ error: 'relative_relink_changed' });
+      const { rows: [target] } = await c.query<{ record: string }>(
+        `select pr.id as record from person p join person_record pr on pr.person_id = p.id
+          where p.id = $1 and p.removed_at is null order by pr.id limit 1 for update of p`, [match.person.id]);
+      if (!target) throw new ConflictException({ error: 'relative_match_missing' });
+      const { rows: links } = await c.query<{ type: 'PARENT_OF' | 'SPOUSE_OF' | 'NURSED_BY'; from: string; to: string; neighbor: string }>(
+        `select r.type, r.from_record as "from", r.to_record as "to", pr.person_id as neighbor
+          from relation r join person_record pr on pr.id = case when r.from_record = $1 then r.to_record else r.from_record end
+         where r.change_set_id = $2`, [pending.record, id]);
+      for (const link of links) {
+        if (link.neighbor === match.person.id) throw new ConflictException({ error: 'relative_relink_changed' });
+        if (link.type === 'NURSED_BY') continue;
+        await this.checkExistingLink(c, link.type, link.from === pending.record ? target.record : link.from,
+          link.to === pending.record ? target.record : link.to);
+      }
+      await c.query(`insert into identity_link (record_id, from_person_id, to_person_id, change_set_id, actor, reason, state, applied_at)
+                      values ($1, $2, $3, $4, $5, 'relative matched after addition', 'applied', now())`,
+        [pending.record, pending.person, match.person.id, id, account]);
+      await c.query('update relation set limited_family_link = true where change_set_id = $1', [id]);
+      await c.query('update person_record set person_id = $2 where id = $1', [pending.record, match.person.id]);
+      await c.query('update person set removed_at = now(), removed_by = $2, component_id = null where id = $1', [pending.person, account]);
+      await c.query("update change_set set payload_json = payload_json || jsonb_build_object('matched', $2::text, 'limited', true) where id = $1", [id, match.person.id]);
+      await refreshComponents(c, links.map(link => link.neighbor));
+      return { matched: true };
+    });
+  }
+
+  async undoConnection(accountId: string, id: string) {
+    if (!isId(id)) throw bad('person_invalid');
+    return tx(this.pool, async c => {
+      const change = await c.query(
+        `select id from change_set where id = $1 and author_account_id = $2
+          and state = 'applied' and payload_json->>'limited' = 'true' for update`, [id, accountId]);
+      if (!change.rowCount) throw new NotFoundException({ error: 'not_found' });
+      const { rows: [previous] } = await c.query<{ record_id: string; from_person_id: string }>(
+        `select record_id, from_person_id from identity_link where change_set_id = $1 and state = 'applied'
+          and reason = 'relative matched after addition'`, [id]);
+      if (previous) {
+        const current = await c.query(
+          `select 1 from relation where (from_record = $1 or to_record = $1) and change_set_id is distinct from $2 limit 1`,
+          [previous.record_id, id]);
+        if (current.rowCount) throw new ConflictException({ error: 'relative_relink_changed' });
+        await c.query('update person_record set person_id = $2 where id = $1', [previous.record_id, previous.from_person_id]);
+        await c.query('update person set removed_at = null, removed_by = null where id = $1', [previous.from_person_id]);
+        await c.query("update identity_link set state = 'reverted', reverted_at = now(), reverted_by = $2 where change_set_id = $1 and state = 'applied'", [id, accountId]);
+        await c.query('update relation set limited_family_link = false where change_set_id = $1', [id]);
+        await refreshComponents(c, [previous.from_person_id]);
+        await c.query("update change_set set payload_json = payload_json - 'matched' - 'limited' where id = $1", [id]);
+        return { ok: true };
+      }
+      await c.query('delete from relation where change_set_id = $1 and limited_family_link', [id]);
+      await c.query("update change_set set state = 'reverted' where id = $1", [id]);
+      return { ok: true };
+    });
+  }
 
   /** The viewer and the node; the node must be one of his verified relatives (or himself). */
   async access(accountId: string, nodeId: string) {
@@ -129,8 +250,9 @@ export class RelativesService {
    * recorded is (by default) that father's wife; a wife added to a man with children is asked which of them are hers; a
    * brother is asked whether he has the same mother. Optional details (nickname, kunya, birth and death years, note 14).
    */
-  async add(accountId: string, nodeId: string, kindIn: unknown, nameIn: unknown, aliveIn: unknown, otherParentIn?: unknown, optsIn?: unknown): Promise<{ personId: string; name: string; alive: boolean | null; hiddenFromYou: boolean }> {
+  async add(accountId: string, nodeId: string, kindIn: unknown, nameIn: unknown, aliveIn: unknown, otherParentIn?: unknown, optsIn?: unknown) {
     const opts = (optsIn && typeof optsIn === 'object' ? optsIn : {}) as Record<string, unknown>;
+    const smart = opts.match === 'search' || opts.match === 'link' || opts.match === 'new';
     if (!RELATIONS.includes(kindIn as RelationKind)) throw bad('relation_invalid');
     const kind = kindIn as RelationKind;
     const name = cleanName(nameIn as Record<string, unknown>);
@@ -149,7 +271,7 @@ export class RelativesService {
     const otherParent = typeof otherParentIn === 'string' && otherParentIn ? otherParentIn : null;
     if (otherParent && (!['son', 'daughter'].includes(kind) || !kin.marriages(nodeId).some(m => m.spouse === otherParent))) throw bad('other_parent_invalid');
     // A mother added while the father is known is his wife unless the member says otherwise (and a father, her husband).
-    const linkParents = opts.spouseOfParent !== false;
+    const linkParents = smart && kind === 'mother' ? opts.spouseOfParent === true : opts.spouseOfParent !== false;
     // A wife's children among her husband's children who have no mother recorded.
     const kids = kind === 'wife' && Array.isArray(opts.children) ? [...new Set(opts.children.filter(isId))] : [];
     for (const k of kids) if (!kin.children(nodeId).includes(k) || kin.parents(k).some(p => !kin.male(p))) throw bad('child_invalid');
@@ -163,7 +285,7 @@ export class RelativesService {
     // D-133 (owner, 2026-11-18): the same wife was added four times, once as the mother of each son, so each son had his
     // own copy of her. Before adding, look among the people this one could be (the father's wives for a mother, my
     // wives, my children, my siblings) for the same name; if found, ask instead of adding a copy.
-    if (opts.sameNameOk !== true) {
+    if (!smart && opts.sameNameOk !== true) {
       const pool = kind === 'mother' ? (father ? kin.marriages(father).map(m => m.spouse) : [])
         : kind === 'wife' || kind === 'husband' ? kin.marriages(nodeId).map(m => m.spouse)
         : kind === 'son' || kind === 'daughter' ? kin.children(nodeId)
@@ -180,46 +302,118 @@ export class RelativesService {
         }
       }
     }
+    if (smart && opts.match !== 'new') await this.limits.consume({ bucket: 'relative:match', max: 60, windowMinutes: 60 }, accountId);
     return tx(this.pool, async c => {
+      if (smart) await c.query('select id from person where id = $1 and removed_at is null for update', [nodeId]);
       const rec = async (personId: string) => (await c.query<{ id: string }>('select id from person_record where person_id = $1 order by created_at limit 1', [personId])).rows[0]!.id;
       const node = await rec(nodeId);
-      // The family name follows the father's line for sons and daughters, and the node's family for siblings.
       const nodeGroup = await lineageGroup(c, nodeId);
-      const groupId = ['son', 'daughter'].includes(kind) && nodeGender === 'm' ? nodeGroup : ['brother', 'sister', 'father'].includes(kind) ? nodeGroup : null;
-      if (!name.family && groupId) name.family = (await c.query<{ name: string }>('select name from kin_group where id = $1', [groupId])).rows[0]!.name;
-      const cs = await changeSet(c, accountId, `relative.add_${kind}`, { node: nodeId });
-      const p = await createPerson(c, { name, gender, life, createdBy: accountId, groupId });
-      if (birth || death) await c.query(`update person set birth_calendar = $2, birth_year = $3, birth_precision = $4, death_calendar = $5, death_year = $6, death_precision = $7 where id = $1`,
+      const sibling = kind === 'brother' || kind === 'sister';
+      const sharedFather = sibling && (!smart || opts.shareFather !== false) ? father : undefined;
+      const child = kind === 'son' || kind === 'daughter';
+      const paternal = kind === 'father' || (child && nodeGender === 'm') || !!sharedFather || (child && nodeGender === 'f' && !!otherParent);
+      const inherited = sharedFather ?? (child && nodeGender === 'f' ? otherParent : null);
+      let groupId = smart
+        ? paternal ? (inherited ? await lineageGroup(c, inherited) ?? (child ? null : nodeGroup) : nodeGroup) : null
+        : (child && nodeGender === 'm') || sibling || kind === 'father' ? nodeGroup : null;
+      const inferred = paternal && groupId !== null;
+      if (smart && sibling && !sharedFather && (!mother || sibMother === 'unknown')) throw bad('parent_missing');
+      let matchGroup = groupId;
+      if (smart && !inferred && isId(opts.familyId) && name.family) {
+        const selected = (await relativeFamilies(c, name.family, nodeGroup)).find(f => f.id === opts.familyId);
+        if (!selected) throw bad('family_invalid');
+        matchGroup = selected.id;
+        // A new entry for another tree is local until someone adds it there.
+        if (selected.home) groupId = selected.id;
+        name.family = selected.name;
+      }
+      if (groupId && (smart || !name.family)) name.family = (await c.query<{ name: string }>('select name from kin_group where id = $1', [groupId])).rows[0]!.name;
+      const ancestors = [name.father, name.grandfather, ...(Array.isArray(opts.ancestors) ? opts.ancestors.slice(0, 8).map(value => optionalNamePart(value) ?? '') : [])]
+        .slice(0, 10);
+      const incomplete = ancestors.findIndex(value => !value);
+      const typed = ancestors.slice(0, incomplete < 0 ? ancestors.length : incomplete) as string[];
+      let existing: { id: string; component: string } | null = null;
+      let limited = false;
+      if (smart && opts.match !== 'new') {
+        const { rows: [owner] } = await c.query<{ component_id: string; member: boolean }>(
+          `select p.component_id, exists (select from membership m where m.person_id = p.id and m.group_id = $2) as member
+             from person p where p.id = $1`, [nodeId, matchGroup]);
+        if (matchGroup && !owner?.member && !inferred && !typed.length) throw new ConflictException({ error: 'relative_ask_name', ask: 2 });
+        const result = await matchRelative(c, nodeId, matchGroup, gender, name.given, typed);
+        if (result.kind === 'ambiguous') throw new ConflictException({ error: 'relative_ask_name', ask: result.next });
+        if (result.kind === 'one') {
+          limited = result.person.component !== owner?.component_id;
+          if (limited && !typed.length) throw new ConflictException({ error: 'relative_ask_name', ask: 2 });
+          if (opts.match !== 'link') throw new ConflictException({ error: 'relative_match_found' });
+          existing = result.person;
+        } else if (opts.match === 'link' || (matchGroup && !owner?.member && !inferred)) {
+          throw new ConflictException({ error: 'relative_match_missing' });
+        }
+      }
+      if (existing) {
+        const { rows: [target] } = await c.query<{ component_id: string }>(
+          'select component_id from person where id = $1 and removed_at is null for update', [existing.id]);
+        if (!target || target.component_id !== existing.component) throw new ConflictException({ error: 'relative_match_missing' });
+      }
+      const cs = await changeSet(c, accountId, `relative.add_${kind}`, { node: nodeId, matched: existing?.id, limited });
+      const p = existing ? { personId: existing.id, recordId: await rec(existing.id) } : await createPerson(c, { name, gender, life, createdBy: accountId, groupId });
+      if (smart && !existing && !inferred && !groupId && name.family) {
+        await c.query("update change_set set payload_json = payload_json || jsonb_build_object('placeholder', $2::text) where id = $1", [cs, p.personId]);
+      }
+      if (!existing && typed.length > 2) await c.query('update person_name set ancestor_names = $2 where person_id = $1', [p.personId, typed]);
+      if (!existing && (birth || death)) await c.query(`update person set birth_calendar = $2, birth_year = $3, birth_precision = $4, death_calendar = $5, death_year = $6, death_precision = $7 where id = $1`,
         [p.personId, birth?.calendar ?? null, birth?.year ?? null, birth ? 'year' : null, death?.calendar ?? null, death?.year ?? null, death ? 'year' : null]);
-      if (kunya || nickname) await c.query('update person_name set kunya = $2, nickname = $3 where person_id = $1', [p.personId, kunya, nickname]);
+      if (!existing && (kunya || nickname)) await c.query('update person_name set kunya = $2, nickname = $3 where person_id = $1', [p.personId, kunya, nickname]);
+      const link = async (type: 'PARENT_OF' | 'SPOUSE_OF', from: string, to: string) => {
+        if (smart && await this.checkExistingLink(c, type, from, to)) return;
+        await addRelation(c, type, from, to, 'confirmed', accountId, cs, limited);
+      };
       if (kind === 'father' || kind === 'mother') {
-        await addRelation(c, 'PARENT_OF', p.recordId, node, 'confirmed', accountId, cs);
+        await link('PARENT_OF', p.recordId, node);
         // Owner's note 20: «أم ابني» is my wife; without this link she was hidden from me (D-101) and could not be added again.
-        if (linkParents && kind === 'mother' && father) await addRelation(c, 'SPOUSE_OF', await rec(father), p.recordId, 'confirmed', accountId, cs);
-        if (linkParents && kind === 'father' && mother) await addRelation(c, 'SPOUSE_OF', p.recordId, await rec(mother), 'confirmed', accountId, cs);
+        if (linkParents && kind === 'mother' && father) await link('SPOUSE_OF', await rec(father), p.recordId);
+        if (linkParents && kind === 'father' && mother) await link('SPOUSE_OF', p.recordId, await rec(mother));
       }
       if (kind === 'son' || kind === 'daughter') {
-        await addRelation(c, 'PARENT_OF', node, p.recordId, 'confirmed', accountId, cs);
+        await link('PARENT_OF', node, p.recordId);
         // The other parent only as chosen (owner: a father may have two wives, so a wife is never assumed to be the mother).
-        if (otherParent) await addRelation(c, 'PARENT_OF', await rec(otherParent), p.recordId, 'confirmed', accountId, cs);
+        if (otherParent) await link('PARENT_OF', await rec(otherParent), p.recordId);
       }
       if (kind === 'brother' || kind === 'sister') {
         const mom = sibMother === 'unknown' ? null : isId(sibMother) ? sibMother : mother;
-        for (const par of [father, mom]) if (par) await addRelation(c, 'PARENT_OF', await rec(par), p.recordId, 'confirmed', accountId, cs);
+        for (const par of [sharedFather, mom]) if (par) await link('PARENT_OF', await rec(par), p.recordId);
       }
-      if (kind === 'husband') await addRelation(c, 'SPOUSE_OF', p.recordId, node, 'confirmed', accountId, cs);
+      if (kind === 'husband') await link('SPOUSE_OF', p.recordId, node);
       if (kind === 'wife') {
-        await addRelation(c, 'SPOUSE_OF', node, p.recordId, 'confirmed', accountId, cs);
-        for (const k of kids) await addRelation(c, 'PARENT_OF', p.recordId, await rec(k), 'confirmed', accountId, cs);
+        await link('SPOUSE_OF', node, p.recordId);
+        for (const k of kids) await link('PARENT_OF', p.recordId, await rec(k));
       }
-      if (kind === 'milk_mother') await addNursingRelation(c, node, p.recordId, accountId, cs);
-      return { personId: p.personId, name: name.given, alive: life === 'alive' ? true : life === 'deceased' ? false : null };
+      if (kind === 'milk_mother') {
+        if (existing && !limited && kin.relations(nodeId, p.personId).some(r => r.type === 'milk')) throw new ConflictException({ error: 'relative_already_linked' });
+        await addNursingRelation(c, node, p.recordId, accountId, cs, limited);
+      }
+      return { personId: p.personId, name: name.given, alive: life === 'alive' ? true : life === 'deceased' ? false : null, matched: !!existing, limited };
     }).then(async r => {
       // D-101 still applies: say so when the new person is not shown to this member, instead of seeming to vanish.
+      if (r.limited) return { ...r, personId: null, hiddenFromYou: false };
       const k2 = (await this.kinship.engineFor((await personOfAccount(this.pool, accountId))!.personId))!;
       const me = (await personOfAccount(this.pool, accountId))!.personId;
       return { ...r, hiddenFromYou: (await hiddenFrom(this.pool, k2, me, [r.personId])).size > 0 };
     });
+  }
+
+  private async checkExistingLink(c: Db, type: 'PARENT_OF' | 'SPOUSE_OF', from: string, to: string) {
+    const { rows } = await c.query<{ same: boolean }>(
+      `select x.person_id = src.person_id as same from relation r
+        join person_record x on x.id = r.from_record join person_record y on y.id = r.to_record
+        join person_record src on src.id = $1 join person_record dst on dst.id = $2
+        join person a on a.id = x.person_id and a.removed_at is null join person b on b.id = src.person_id
+       where r.type = $3 and r.status <> 'disputed'
+         and ((r.type = 'PARENT_OF' and y.person_id = dst.person_id and a.gender = b.gender)
+          or (r.type = 'SPOUSE_OF' and x.person_id = src.person_id and y.person_id = dst.person_id
+            and not exists (select from marriage_event e where e.relation_id = r.id and e.kind = 'end')))`, [from, to, type]);
+    if (rows.some(r => !r.same)) throw new ConflictException({ error: 'relative_parent_exists' });
+    return rows.length > 0;
   }
 
   /** Link an existing woman in the visible tree without creating a second person record. */
@@ -270,7 +464,13 @@ export class RelativesService {
     const created = await this.createdBy(accountId, ids);
     const nm = await this.names(ids);
     const show = (x: string) => !hidden.has(x) || created.has(x);
+    const group = await lineageGroup(this.pool, nodeId);
+    const family = group ? (await this.pool.query<{ name: string }>('select name from kin_group where id = $1', [group])).rows[0]?.name ?? null : null;
+    const fathers = kin.male(nodeId) ? [] : kin.marriages(nodeId).map(m => m.spouse).filter(id => kin.male(id));
+    const spouseFamilyKnown = Object.fromEntries(await Promise.all(fathers.map(async id => [id, !!await lineageGroup(this.pool, id)] as const)));
     return {
+      family,
+      spouseFamilyKnown,
       father: father && show(father) ? { personId: father, name: nm.get(father) ?? '' } : father ? { personId: father, name: null } : null,
       mother: mother && show(mother) ? { personId: mother, name: nm.get(mother) ?? '' } : mother ? { personId: mother, name: null } : null,
       motherlessChildren: motherless.filter(show).map(x => ({ personId: x, name: nm.get(x) ?? '', gender: kin.male(x) ? 'm' : 'f' })),

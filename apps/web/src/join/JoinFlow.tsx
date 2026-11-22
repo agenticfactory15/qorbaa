@@ -86,7 +86,7 @@ function Steps({ at }: { at: 1 | 2 | 3 }) {
   return <ol className="join-steps" aria-label={`الخطوة ${toArabicDigits(at)} من ٣`}>{['عائلتك', 'اسمك', 'التحقق'].map((l, i) => <li key={l} aria-current={i + 1 === at ? 'step' : undefined} className={i + 1 < at ? 'done' : ''}>{l}</li>)}</ol>;
 }
 
-export function JoinFlow({ token, preset }: { token?: string; preset?: { family?: string; tribe?: string } }) {
+export function JoinFlow({ token, preset, ownFamily = false }: { token?: string; preset?: { family?: string; tribe?: string }; ownFamily?: boolean }) {
   // #34: a friend's invitation already names the family and its tribe, so it opens on his name (still changeable).
   const [step, setStep] = useState<Step>(token || (preset?.family && preset?.tribe) ? 'name' : 'family');
   const [info, setInfo] = useState<Awaited<ReturnType<typeof linkInfo>> | null>(null);
@@ -111,10 +111,10 @@ export function JoinFlow({ token, preset }: { token?: string; preset?: { family?
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
     if (token) linkInfo(token).then(i => { setInfo(i); if (i.family) setFamily(i.family); }, e => setError(codeOf(e)));
-    else joinStatus().then(s => { if (s.state !== 'none' && !(s.state === 'expired' && s.canRetry)) { setStatus(s); setStep('status'); } }, () => undefined);
-  }, [token]);
+    else if (!ownFamily) joinStatus().then(s => { if (s.state !== 'none' && !(s.state === 'expired' && s.canRetry)) { setStatus(s); setStep('status'); } }, () => undefined);
+  }, [token, ownFamily]);
   // D-102: a family is its name and its tribe.
-  const scope = token ? { token } : { family, ...(tribe.trim() ? { tribe: tribe.trim() } : {}), exactTribe: !!found && !newFamily };
+  const scope = token ? { token } : { family, ...(tribe.trim() ? { tribe: tribe.trim() } : {}), exactTribe: !!found && !newFamily, ...(ownFamily ? { ownFamily: true } : {}) };
   // Names above the grandfather, in order, up to the first empty one (D-094).
   const filled = more.slice(0, (more.findIndex(m => !m.trim()) + 1 || more.length + 1) - 1).map(m => m.trim());
   const full: ClaimName = { ...name, family: family || undefined, ...(name.grandfather && filled.length ? { ancestors: filled } : {}) };
@@ -312,7 +312,7 @@ export function JoinFlow({ token, preset }: { token?: string; preset?: { family?
       )}
 
       {step === 'none' && (
-        <form className="flow" onSubmit={(e: FormEvent) => { e.preventDefault(); if (gender) void run(() => startTree({ family, tribe: tribe.trim() || undefined, noTribe: noTribe || undefined, gender, newFamily: !!newFamily, name: full, ancestors: more.filter(Boolean) }), () => setStep('started')); }} noValidate>
+        <form className="flow" onSubmit={(e: FormEvent) => { e.preventDefault(); if (gender) void run(() => startTree({ family, tribe: tribe.trim() || undefined, noTribe: noTribe || undefined, gender, newFamily: !!newFamily, name: full, ancestors: more.filter(Boolean), ...(ownFamily ? { ownFamily: true } : {}) }), () => setStep('started')); }} noValidate>
           <Title>{newFamily ? 'أنشئ عائلتك' : 'لم نجد مكانك'}</Title>
           {newFamily && <button type="button" className="back-link" onClick={() => setStep('name')}>السابق</button>}
           {/* #68-4 and #68-5: change the search or ask for an invitation before a separate tree; what «separate» means. */}
@@ -382,7 +382,7 @@ export function JoinFlow({ token, preset }: { token?: string; preset?: { family?
         <section className="flow">
           <Title>تم التحقق</Title>
           <p className="lead">مرحبًا بك في شجرتك.</p>
-          <ChooseSignIn later />
+          {ownFamily ? <a className="btn primary" href="/tree">افتح شجرتك</a> : <ChooseSignIn later />}
         </section>
       )}
 
@@ -399,7 +399,7 @@ export function JoinFlow({ token, preset }: { token?: string; preset?: { family?
           <a className="btn primary" href="/import">استورد ملف العائلة من Excel أو GEDCOM</a>
           <a className="btn quiet" href="/tree">افتح شجرتك لإضافة الأقارب يدويًا</a>
           <a className="btn quiet" href="/feedback?subject=family_import">اطلب مساعدة المشرف العام</a>
-          <ChooseSignIn />
+          {!ownFamily && <ChooseSignIn />}
         </section>
       )}
     </Shell>

@@ -35,7 +35,7 @@ export const answerClaim = (challenge: Extract<JoinChallenge, { state: 'question
   call<JoinChallenge>('join/answer', { token: challenge.token, attempt: challenge.attempt, answer });
 export const getTribes = (q: string) => call<string[]>(`join/tribes?q=${encodeURIComponent(q)}`);
 export const getFamilies = (name: string) => call<{ name?: string; tribe: string | null; trees: number; suggested?: true }[]>(`join/families?name=${encodeURIComponent(name)}&suggestTribe=1`);
-export const startTree = (b: { family: string; tribe?: string; noTribe?: boolean; newFamily?: boolean; gender: 'm' | 'f'; name: ClaimName; ancestors: string[] }) => call<{ ok: true }>('join/start', b);
+export const startTree = (b: { family: string; tribe?: string; noTribe?: boolean; newFamily?: boolean; gender: 'm' | 'f'; name: ClaimName; ancestors: string[]; ownFamily?: boolean }) => call<{ ok: true }>('join/start', b);
 export const joinStatus = () => call<JoinStatus>('join/status');
 export const pendingClaims = () => call<ClaimAsk[]>('claims/pending');
 export const voteClaim = (id: string, answer: 'yes' | 'dont_know' | 'not_him') => call<{ state: string }>(`claims/${id}/vote`, { answer });
@@ -73,6 +73,7 @@ export function joinErrorText(code: string): string {
     case 'claim_pending_by_other': return 'هناك طلب آخر على هذا المكان ينتظر التأكيد. حاول بعد أيام.';
     case 'no_more_retries': return 'استنفدت محاولات التحقق. اطلب من أحد أقاربك رابط دعوة خاصًا.';
     case 'already_member': return 'هذا المتصفح مفتوح بحساب مرتبط بشخص في الشجرة.';
+    case 'own_family_unavailable': return 'افتح المسار من حسابك الذي سجّلت به عبر الدعوة الخاصة، وتأكد من كتابة اسمك المسجّل.';
     case 'too_many': return 'محاولات كثيرة. حاول لاحقًا.';
     case 'offline': return 'تعذّر الاتصال. تحقق من اتصالك ثم أعد المحاولة.';
     default: return 'حدث خطأ. أعد المحاولة.';
