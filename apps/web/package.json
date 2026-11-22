@@ -13,6 +13,8 @@
     "typecheck": "tsc --noEmit -p ."
   },
   "dependencies": {
+    "@capacitor/app": "8.1.2",
+    "@capacitor/core": "8.6.2",
     "@fontsource/amiri": "5.2.6",
     "@fontsource/ibm-plex-sans-arabic": "5.2.6",
     "@fontsource/reem-kufi": "5.2.6",

@@ -1,3 +1,5 @@
+import { isStoreBuild } from '../platform/buildTarget';
+
 // Client for the sign-in endpoints (services/api/src/identity, D-084, D-088). Same-origin; the session is an httpOnly cookie.
 export interface Methods { google: boolean; password: boolean; mail: boolean }
 export interface Me { signedIn: true; password: { email: string; emailVerified: boolean } | null; google: boolean; analytics?: string | null }
@@ -22,7 +24,10 @@ async function call<T>(path: string, body?: unknown): Promise<T> {
   return json as T;
 }
 
-export const getMethods = () => call<Methods>('methods');
+export const getMethods = async () => {
+  const methods = await call<Methods>('methods');
+  return isStoreBuild ? { ...methods, google: false } : methods;
+};
 export const getMe = () => call<Me>('me');
 export const addPassword = (email: string, password: string) => call<{ email: string; emailSent: boolean }>('password', { email, password });
 export const resendVerify = () => call<{ emailSent: boolean }>('email/resend', {});

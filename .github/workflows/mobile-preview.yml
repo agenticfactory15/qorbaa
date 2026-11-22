@@ -13,6 +13,9 @@ on:
 permissions:
   contents: read
 
+env:
+  QURBA_MOBILE_STAGING_ORIGIN: ${{ vars.QURBA_MOBILE_STAGING_ORIGIN }}
+
 jobs:
   android:
     runs-on: ubuntu-latest
@@ -56,7 +59,9 @@ jobs:
       - run: pnpm --filter @qurba/mobile sync:ios
       - name: Build for the iOS simulator
         working-directory: apps/mobile/ios/App
-        run: xcodebuild -project App.xcodeproj -scheme App -configuration Debug -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/qorbaa-ios" CODE_SIGNING_ALLOWED=NO build
+        run: |
+          link_host=$(node -p 'process.env.QURBA_MOBILE_STAGING_ORIGIN?.trim() ? new URL(process.env.QURBA_MOBILE_STAGING_ORIGIN).hostname : "mobile-preview.invalid"')
+          xcodebuild -project App.xcodeproj -scheme App -configuration Debug -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/qorbaa-ios" CODE_SIGNING_ALLOWED=NO QURBA_MOBILE_LINK_HOST="$link_host" build
       - run: ditto -c -k --keepParent "$RUNNER_TEMP/qorbaa-ios/Build/Products/Debug-iphonesimulator/App.app" "$RUNNER_TEMP/qorbaa-ios-preview.zip"
       - uses: actions/upload-artifact@v4
         with:

@@ -1,5 +1,8 @@
 apply plugin: 'com.android.application'
 
+def previewOrigin = System.getenv('QURBA_MOBILE_STAGING_ORIGIN')?.trim()
+def previewHost = previewOrigin ? new URI(previewOrigin).host : 'mobile-preview.invalid'
+
 android {
     namespace = "com.qorbaa.members.preview"
     compileSdk = rootProject.ext.compileSdkVersion
@@ -9,6 +12,7 @@ android {
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode 1
         versionName "1.0"
+        manifestPlaceholders = [qurbaPreviewHost: previewHost]
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.

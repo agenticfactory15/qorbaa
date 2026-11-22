@@ -23,6 +23,21 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
 
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="${qurbaPreviewHost}" />
+                <data android:pathPrefix="/i/" />
+                <data android:pathPrefix="/f/" />
+                <data android:path="/join" />
+                <data android:pathPrefix="/join/" />
+                <data android:pathPrefix="/reset/" />
+                <data android:pathPrefix="/verify-email/" />
+                <data android:pathPrefix="/post/" />
+                <data android:pathPrefix="/tree/" />
+            </intent-filter>
+
         </activity>
 
         <provider

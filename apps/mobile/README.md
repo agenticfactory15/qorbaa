@@ -12,9 +12,16 @@ pnpm --filter @qurba/mobile sync:ios
 
 Open the Android project in Android Studio and `ios/App/App.xcodeproj` in Xcode. The preview identifier `com.qorbaa.members.preview` is temporary. The Android debug APK and iOS simulator app are for shell checks with synthetic data. Review the title, bundled assets, Arabic layout, and navigation in each WebView.
 
+## Synthetic staging
+
+Set `QURBA_MOBILE_STAGING_ORIGIN` to the dedicated HTTPS origin of a Qurba test deployment with synthetic data, then run the sync commands again with that environment value. Set the deployment's `APP_ORIGIN` to the same URL so invitations, recovery email and link previews point to staging. The production domain is rejected by the preview config. A preview built without an origin shows its setup state.
+
+Keep the origin set when building Android. For a signed iOS preview, set `QURBA_MOBILE_LINK_HOST` in Xcode to the hostname of that origin. Keep standard Android and Apple domain verification in place. Serve `/.well-known/assetlinks.json` with the preview package and the testing certificate fingerprint. Serve `/.well-known/apple-app-site-association` with the signed preview's Team ID and bundle ID. Limit the iOS association to `/i/*`, `/f/*`, `/join`, `/join/*`, `/reset/*`, `/verify-email/*`, `/post/*` and `/tree/*`. GitHub Actions reads the optional repository variable `QURBA_MOBILE_STAGING_ORIGIN` for both builds.
+
+The preview sends same-app API requests through the platform HTTPS connection. The system cookie store receives the existing session cookie. The JavaScript bridge carries the request and response bodies and response media type, with redirects disabled. Browser sign-in, cookies, PWA behaviour and API origin checks follow the existing web path.
+
 ## Before a member pilot
 
-- Prove the client-to-API session contract on both platforms against a test instance. Check email, external Google OAuth, recovery, expiry, logout and account switching, including an inbound link through sign-in.
-- Verify Android App Links and iOS Universal Links using the approved application identifiers, signing fingerprints and domains. Cover WhatsApp, news links and QR codes with and without the app.
-- Verify native notifications, preference handling and registration cleanup, and use the web and PWA regressions as a release gate. Test downloads, sharing, keyboard, navigation and the large tree on real phones.
+- On both platforms, verify email sign-in, recovery, logout and restart with a synthetic account. Try a personal and a public family invitation from WhatsApp and return to a protected news or tree link after signing in. Try the same links with the app absent. The deployment owner administers the association files and signing identities.
+- Verify the Google browser OAuth handoff, native notifications and registration cleanup, and device handling for downloads, sharing, keyboard, navigation and the large tree. Google sign-in in the packaged preview uses the fallback website for members whose only credential is Google. The existing web push channel stays available on the PWA.
 - Complete account deletion and privacy disclosures, agree on final package IDs and store accounts, and keep release signing and submission separate from preview builds.

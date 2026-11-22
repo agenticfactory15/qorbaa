@@ -18,11 +18,28 @@ import { identify, pageview } from './frame/analytics';
 
 applyTheme();
 
-// D-098: identify before the first event, then one page view by route.
-void session().then(me => { if (me) identify(me.analytics ?? null); pageview(location.pathname); });
+const root = createRoot(document.getElementById('root')!);
 
-createRoot(document.getElementById('root')!).render(<StrictMode><Root /></StrictMode>);
+function renderApp() {
+  // D-098: identify before the first event, then one page view by route.
+  void session().then(me => { if (me) identify(me.analytics ?? null); pageview(location.pathname); });
+  root.render(<StrictMode><Root /></StrictMode>);
+}
 
-if (!isStoreBuild && 'serviceWorker' in navigator && import.meta.env.PROD) {
-  navigator.serviceWorker.register('/sw.js').catch(() => { /* offline shell is optional */ });
+if (isStoreBuild) {
+  function showUnconfiguredPreview() {
+    root.render(<main className="screen invite">
+      <h1 className="title">قُربى التجريبي</h1>
+      <p className="lead">هذه النسخة تحتاج إلى إعداد بيئة الاختبار قبل تسجيل الدخول.</p>
+    </main>);
+  }
+  void import('./platform/startPreview').then(({ startPreview }) => startPreview()).then(
+    ready => { if (ready) renderApp(); else showUnconfiguredPreview(); },
+    showUnconfiguredPreview,
+  );
+} else {
+  renderApp();
+  if ('serviceWorker' in navigator && import.meta.env.PROD) {
+    navigator.serviceWorker.register('/sw.js').catch(() => { /* offline shell is optional */ });
+  }
 }

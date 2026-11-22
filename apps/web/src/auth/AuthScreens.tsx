@@ -1,4 +1,5 @@
 import { isStoreBuild } from '../platform/buildTarget';
+import { afterPreviewSignIn } from '../platform/previewLinks';
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { getTheme, setTheme, type Theme } from '../frame/theme';
 import { useInFrame } from '../frame/AppFrame';
@@ -174,7 +175,7 @@ export function SignIn({ search = '' }: { search?: string }) {
     e.preventDefault();
     if (busy) return;
     setBusy(true); setError(null);
-    try { await login(email, password); window.location.assign('/account'); } catch (err) { setError(errorText(codeOf(err))); setPassword(''); } finally { setBusy(false); }
+    try { await login(email, password); window.location.assign(isStoreBuild ? afterPreviewSignIn(search) : '/account'); } catch (err) { setError(errorText(codeOf(err))); setPassword(''); } finally { setBusy(false); }
   }
   async function sendReset(e: FormEvent) {
     e.preventDefault();
@@ -415,7 +416,7 @@ export function Account({ search = '' }: { search?: string }) {
 
   async function onLogout() {
     setBusy(true);
-    try { await logout(); setMe('out'); } catch (e) { setResent(errorText(codeOf(e))); } finally { setBusy(false); }
+    try { await logout(); if (isStoreBuild) window.location.replace('/sign-in'); else setMe('out'); } catch (e) { setResent(errorText(codeOf(e))); } finally { setBusy(false); }
   }
   async function onResend() {
     setBusy(true);
@@ -429,7 +430,7 @@ export function Account({ search = '' }: { search?: string }) {
       <Shell>
         <section className="flow">
           <Heading>لست داخلًا</Heading>
-          <p className="lead">ادخل ببريدك وكلمة المرور أو بحساب Google المرتبط بك.</p>
+          <p className="lead">{isStoreBuild ? 'ادخل ببريدك وكلمة المرور.' : 'ادخل ببريدك وكلمة المرور أو بحساب Google المرتبط بك.'}</p>
           <a className="btn primary" href="/sign-in">الدخول</a>
         </section>
       </Shell>

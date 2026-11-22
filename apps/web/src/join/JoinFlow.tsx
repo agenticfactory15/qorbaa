@@ -1,3 +1,4 @@
+import { isStoreBuild, publicOrigin } from '../platform/buildTarget';
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { toArabicDigits } from '@qurba/calendar';
 import { ChooseSignIn, Shell } from '../auth/AuthScreens';
@@ -339,8 +340,9 @@ export function JoinFlow({ token, preset }: { token?: string; preset?: { family?
         <section className="flow">
           <Title>لديك حساب في قُربى</Title>
           <p className="lead">تم التحقق. سجّل الدخول بالوسيلة التي حفظتها في حسابك.</p>
-          {challenge.google && <a className="btn primary" href={googleHref('signin')}>المتابعة مع Google</a>}
+          {!isStoreBuild && challenge.google && <a className="btn primary" href={googleHref('signin')}>المتابعة مع Google</a>}
           {challenge.password && <a className="btn quiet" href="/sign-in">ادخل بالبريد الإلكتروني وكلمة المرور</a>}
+          {isStoreBuild && challenge.google && !challenge.password && <a className="btn quiet" href={`${publicOrigin()}/sign-in`} target="_blank" rel="noopener">افتح موقع قُربى للدخول بحساب Google</a>}
           {!challenge.google && !challenge.password && <a className="btn primary" href="/sign-in">سجّل الدخول</a>}
         </section>
       )}
