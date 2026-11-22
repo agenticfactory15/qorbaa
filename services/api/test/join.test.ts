@@ -137,12 +137,12 @@ describe.skipIf(!testUrl)('public invitation and «هذا أنا»', () => {
     expect((await ctx.pool.query("select count(*)::int as n from kin_group where kind = 'tribe' and name = 'بني مثال'")).rows[0].n).toBe(1);
   });
 
-  it('match says only one / many / none; deceased and registered people are never matched', async () => {
+  it('match says only one / many / none without exposing registration; deceased people are never matched', async () => {
     const fam = { family: 'الاصطناعي' };
     expect((await http().post('/api/join/match').send({ ...fam, name: salman })).body).toEqual({ match: 'one' });
     expect((await http().post('/api/join/match').send({ ...fam, name: { given: 'سلمان', father: 'فهد' } })).body).toEqual({ match: 'none' });
     expect((await http().post('/api/join/match').send({ ...fam, name: { given: 'سعد', father: 'إبراهيم' } })).body).toEqual({ match: 'none' }); // deceased
-    expect((await http().post('/api/join/match').send({ ...fam, name: { given: 'خالد', father: 'سعد' } })).body).toEqual({ match: 'none' }); // registered
+    expect((await http().post('/api/join/match').send({ ...fam, name: { given: 'خالد', father: 'سعد' } })).body).toEqual({ match: 'one' }); // registered; methods remain private until verification
     expect((await http().post('/api/join/match').send({ family: 'غير موجودة', name: salman })).body).toEqual({ match: 'none' });
     expect((await http().post('/api/join/match').send({ ...fam, name: { given: 'سلمان' } })).body).toEqual({ error: 'name_invalid' });
   });
@@ -166,9 +166,9 @@ describe.skipIf(!testUrl)('public invitation and «هذا أنا»', () => {
     expect((await answer(wrong.body, 'هدى')).body).toEqual({ error: 'question_expired' });
   });
 
-  it.each([{ google: false, password: false }, { google: true, password: false },
-    { google: false, password: true }, { google: true, password: true }])(
-    'handles the same member after family verification (Google $google, password $password)', async ({ google, password }) => {
+  it.each([false, true].flatMap(search => [{ google: false, password: false }, { google: true, password: false },
+    { google: false, password: true }, { google: true, password: true }].map(methods => ({ ...methods, search }))))(
+    'handles a returning member (search $search, Google $google, password $password)', async ({ google, password, search }) => {
       await addSalmanRelatives();
       const old = await verified(ctx, 'salman');
       const member = (await ctx.pool.query('select account_id from person where id = $1', [P().salman])).rows[0].account_id;
@@ -181,12 +181,14 @@ describe.skipIf(!testUrl)('public invitation and «هذا أنا»', () => {
       }
       const owner = await verified(ctx, 'fahd');
       await http().post('/api/family/share').set('cookie', owner).send({ slug: 'ExampleFamily' }).expect(200);
-      const claimBody = { name: salman, token: 'family:ExampleFamily' };
+      const claimBody = { name: salman, ...(search ? { family: 'الاصطناعي' } : { token: 'family:ExampleFamily' }) };
       await http().post('/api/join/match').send(claimBody).expect(200, { match: 'one' });
       const accountCount = () => ctx.pool.query('select count(*)::int as n from account').then(r => r.rows[0].n);
       const previousCount = await accountCount();
       const q = await http().post('/api/join/claim').send(claimBody).expect(200);
       expect(q.body.state).toBe('question');
+      expect(q.body.google).toBeUndefined();
+      expect(q.body.password).toBeUndefined();
       const wrong = await answer(q.body, 'اسم مختلف').expect(200);
       expect(wrong.body.state).toBe('question');
       expect(wrong.headers['set-cookie']).toBeUndefined();
@@ -194,6 +196,10 @@ describe.skipIf(!testUrl)('public invitation and «هذا أنا»', () => {
       expect(await accountCount()).toBe(previousCount);
       if (google || password) {
         expect(result.body).toEqual({ state: 'sign_in', google, password });
+        expect(result.headers['set-cookie']).toBeUndefined();
+        await http().get('/api/auth/me').set('cookie', old).expect(200);
+      } else if (search) {
+        expect(result.body.state).toBe('invite');
         expect(result.headers['set-cookie']).toBeUndefined();
         await http().get('/api/auth/me').set('cookie', old).expect(200);
       } else {
@@ -207,6 +213,20 @@ describe.skipIf(!testUrl)('public invitation and «هذا أنا»', () => {
       expect((await answer(wrong.body, 'هدى')).body.error).toBe('question_expired');
     },
   );
+
+  it('does not redirect a verified search challenge to an account attached after it began', async () => {
+    await addSalmanRelatives();
+    const old = await verified(ctx, 'salman');
+    await http().post('/api/auth/password').set('cookie', old)
+      .send({ email: 'original@example.test', password: 'synthetic long password' }).expect(200);
+    const q = await openClaim().expect(200);
+    const other = (await ctx.pool.query('select account_id from person where id = $1', [P().fahd])).rows[0].account_id;
+    await ctx.pool.query('update person set account_id = null where id = $1', [P().fahd]);
+    await ctx.pool.query('update person set account_id = $1 where id = $2', [other, P().salman]);
+    const result = await answer(q.body, 'هدى').expect(400);
+    expect(result.body.error).toBe('question_expired');
+    expect(result.headers['set-cookie']).toBeUndefined();
+  });
 
   it('lets an account reset rejoin the same record through public registration', async () => {
     await addSalmanRelatives();
@@ -359,3 +379,4 @@ describe.skipIf(!testUrl)('«هذا أنا» asks for one more name until one pe
     expect((await m('تميم')).body).toEqual({ match: 'none' });
   });
 });
+
