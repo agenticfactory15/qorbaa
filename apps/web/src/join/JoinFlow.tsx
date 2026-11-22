@@ -232,7 +232,6 @@ export function JoinFlow({ token, preset }: { token?: string; preset?: { family?
               <dt>الإجمالي</dt><dd>{toArabicDigits(info.overview.stats.total)}</dd>
               <dt>الذكور</dt><dd>{toArabicDigits(info.overview.stats.men)}</dd>
               <dt>الإناث</dt><dd>{toArabicDigits(info.overview.stats.women)}</dd>
-              <dt>الأحياء</dt><dd>{toArabicDigits(info.overview.stats.alive)}</dd>
               <dt>المتوفون</dt><dd>{toArabicDigits(info.overview.stats.deceased)}</dd>
               <dt>المسجّلون في قُربى</dt><dd>{toArabicDigits(info.overview.stats.registered)}</dd>
             </dl>

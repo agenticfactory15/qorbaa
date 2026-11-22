@@ -44,6 +44,17 @@ describe('public journey', () => {
     expect(await screen.findByRole('heading', { name: 'احفظ دخولك' })).toBeTruthy();
   });
 
+  it('shows recorded deaths in the family invitation statistics', async () => {
+    vi.stubGlobal('fetch', vi.fn(() => reply({
+      family: 'الاصطناعي', count: 7,
+      overview: { tribe: null, about: null, stats: { total: 7, men: 4, women: 3, alive: 1, deceased: 2, registered: 1 } },
+    })));
+    render(<Root path="/f/ExampleFamily" search="" />);
+    const deaths = await screen.findByText('المتوفون');
+    expect(deaths.nextElementSibling?.textContent).toBe('٢');
+    expect(screen.queryByText('الأحياء')).toBeNull();
+  });
+
   it.each([{ google: true, password: false }, { google: false, password: true }, { google: false, password: false }])(
     'guides verified returning members on the family page (Google $google, password $password)', async ({ google, password }) => {
       vi.stubGlobal('fetch', vi.fn((url: string) => {
