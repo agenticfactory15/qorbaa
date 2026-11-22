@@ -19,7 +19,9 @@ export type InviteGuide = { name: string; relation: string };
 export type JoinChallenge =
   | { state: 'question'; token: string; attempt: number; question: number; total: number; prompt: string }
   | { state: 'invite'; guide: InviteGuide | null }
-  | { state: 'verified' };
+  | { state: 'verified' }
+  | { state: 'sign_in'; google: boolean; password: boolean }
+  | { state: 'reopened' };
 
 export function questionRelatives(kin: Kinship, target: string, asChild: boolean): Record<Question, string[]> {
   const parents = asChild ? [target] : kin.parents(target);

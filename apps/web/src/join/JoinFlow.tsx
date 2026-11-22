@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'rea
 import { toArabicDigits } from '@qurba/calendar';
 import { ChooseSignIn, Shell } from '../auth/AuthScreens';
 import { TribePicker } from './TribePicker';
-import { ApiError } from '../auth/api';
+import { ApiError, googleHref } from '../auth/api';
 import { answerClaim, claim, claimChild, getFamilies, joinErrorText, joinStatus, linkInfo, match, startTree, type ClaimName, type JoinChallenge, type JoinStatus } from './api';
 
 // Public journey (UX-SPEC §8.2, FR-006, FR-008): a friend or visitor without a personal link. Names in separate fields
@@ -219,6 +219,7 @@ export function JoinFlow({ token, preset }: { token?: string; preset?: { family?
           {token && <label className="field"><span>العائلة</span><input value={family} onChange={e => setFamily(e.target.value)} readOnly={!!info?.family} /></label>}
           {err}
           <button type="submit" className="btn primary" disabled={busy || !name.given.trim() || !name.father.trim() || !family.trim()}>{newFamily ? 'تابع إنشاء العائلة' : 'ابحث عن مكاني'}</button>
+          {token && <a className="btn quiet" href="/sign-in">لديك حساب في قُربى؟ سجّل الدخول</a>}
           {(!name.given.trim() || !name.father.trim()) && <p className="hint">اكتب اسمك واسم أبيك للبحث.</p>}
         </form>
       )}
@@ -299,6 +300,25 @@ export function JoinFlow({ token, preset }: { token?: string; preset?: { family?
             ? <>تواصل مع <b>{challenge.guide.relation} {challenge.guide.name}</b> واطلب منه إرسال دعوة شخصية لك على قُربى.</>
             : 'إذا كنت تعرف قريبًا لديه حساب في قُربى، تواصل معه واطلب منه إرسال دعوة شخصية لك.'}</p>
           <button type="button" className="btn quiet" onClick={() => setStep('name')}>العودة إلى البحث</button>
+        </section>
+      )}
+
+      {step === 'challenge' && challenge?.state === 'sign_in' && (
+        <section className="flow">
+          <Title>لديك حساب في قُربى</Title>
+          <p className="lead">تم التحقق. سجّل الدخول بالوسيلة التي حفظتها في حسابك.</p>
+          {challenge.google && <a className="btn primary" href={googleHref('signin')}>المتابعة مع Google</a>}
+          {challenge.password && <a className="btn quiet" href="/sign-in">ادخل بالبريد الإلكتروني وكلمة المرور</a>}
+          {!challenge.google && !challenge.password && <a className="btn primary" href="/sign-in">سجّل الدخول</a>}
+        </section>
+      )}
+
+      {step === 'challenge' && challenge?.state === 'reopened' && (
+        <section className="flow">
+          <Title>أهلًا بعودتك إلى قُربى</Title>
+          <p className="lead">تم التحقق ودخلت إلى حسابك السابق.</p>
+          <a className="btn primary" href="/">تابع إلى قُربى</a>
+          <a className="btn quiet" href="/account">احفظ وسيلة دخولك</a>
         </section>
       )}
 
