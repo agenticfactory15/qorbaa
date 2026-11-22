@@ -50,6 +50,9 @@ describe('moderation screens', () => {
       if (url.includes('/people?q=')) return reply([
         { id: 'p1', name: 'نورة', father: 'عبدالله', gender: 'f', accountId: 'account-old' },
       ]);
+      if (url.endsWith('/people/p1') && init?.method === 'GET') {
+        return reply({ life: 'alive', birth: null, death: null, can: 'all', names: { given: 'نورة' } });
+      }
       return reply({ state: 'account_reset' });
     });
     vi.stubGlobal('fetch', request);
@@ -61,10 +64,16 @@ describe('moderation screens', () => {
     expect(await screen.findByText('حُفظت نبذة العائلة.')).toBeTruthy();
     const bio = request.mock.calls.find(([, init]) => init?.method === 'PUT');
     expect(JSON.parse(String(bio?.[1]?.body))).toEqual({ body: 'نبذة تجريبية', revisionId: null, reason: 'إضافة النبذة' });
-    fireEvent.click(screen.getByText('إدارة أفراد العائلة'));
+    const search = screen.getByText('ابحث عن فرد في العائلة', { selector: 'summary' });
+    expect(search.closest('details')?.open).toBe(false);
+    fireEvent.click(search);
+    expect(search.closest('details')?.open).toBe(true);
     fireEvent.change(screen.getByLabelText('اسم الشخص أو اسمه واسم أبيه'), { target: { value: 'نورة' } });
     fireEvent.click(screen.getByRole('button', { name: 'ابحث في العائلة' }));
-    fireEvent.click(await screen.findByRole('button', { name: 'ألغِ حساب قُربى' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'عدّل البيانات' }));
+    expect((await screen.findByRole('textbox', { name: 'الاسم الأول' }) as HTMLInputElement).value).toBe('نورة');
+    fireEvent.click(screen.getByRole('button', { name: 'إغلاق' }));
+    fireEvent.click(screen.getByRole('button', { name: 'ألغِ حساب قُربى' }));
     const confirm = screen.getByRole('button', { name: 'أكّد إلغاء الحساب' }) as HTMLButtonElement;
     expect(confirm.disabled).toBe(true);
     expect(request.mock.calls.some(([, init]) => init?.method === 'POST')).toBe(false);

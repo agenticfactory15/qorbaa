@@ -106,8 +106,8 @@ function FamilyPeopleEditor({ groupId }: { groupId: string }) {
   }
 
   return (
-    <details className="more-fields">
-      <summary>إدارة أفراد العائلة</summary>
+    <details>
+      <summary className="btn quiet">ابحث عن فرد في العائلة</summary>
       <div className="flow">
         <form className="flow" onSubmit={search}>
           <label className="field"><span>اسم الشخص أو اسمه واسم أبيه</span><input type="search" value={query} maxLength={120} disabled={busy} onChange={e => setQuery(e.target.value)} /></label>
