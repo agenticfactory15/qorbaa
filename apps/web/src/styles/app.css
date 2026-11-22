@@ -204,6 +204,10 @@ details.card summary { cursor: pointer; font-weight: 700; min-height: var(--targ
 .rel-chip { background: var(--primary-soft); color: var(--primary-strong); }
 .kind-chip { background: var(--gold-soft); color: var(--gold-ink); }
 .post-body { margin: 0; font-size: 16px; line-height: 1.8; white-space: pre-wrap; overflow-wrap: anywhere; }
+.family-invite-about-preview { overflow: hidden; max-block-size: 5lh; }
+@supports not (max-block-size: 5lh) {
+  .family-invite-about-preview { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 5; }
+}
 .post-meta { margin: 0; font-size: 14px; color: var(--muted); }
 .post-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); border-top: 1px solid var(--line); padding-top: var(--space-2); }
 .post-actions button, .post-actions a { min-height: var(--target-min); padding: 0 var(--space-3); border: 0; background: none; color: var(--primary); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; text-decoration: none; border-radius: var(--radius-sm); }

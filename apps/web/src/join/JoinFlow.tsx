@@ -1,8 +1,8 @@
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { toArabicDigits } from '@qurba/calendar';
 import { ChooseSignIn, Shell } from '../auth/AuthScreens';
 import { TribePicker } from './TribePicker';
-import { ApiError } from '../auth/api';
+import { ApiError, googleHref } from '../auth/api';
 import { answerClaim, claim, claimChild, getFamilies, joinErrorText, joinStatus, linkInfo, match, startTree, type ClaimName, type JoinChallenge, type JoinStatus } from './api';
 
 // Public journey (UX-SPEC §8.2, FR-006, FR-008): a friend or visitor without a personal link. Names in separate fields
@@ -19,6 +19,38 @@ function Title({ children }: { children: ReactNode }) {
   const h = useRef<HTMLHeadingElement>(null);
   useEffect(() => { h.current?.focus(); }, [children]);
   return <h1 ref={h} tabIndex={-1} className="title">{children}</h1>;
+}
+
+function FamilyInviteAbout({ about }: { about: string }) {
+  const id = useId();
+  const text = useRef<HTMLParagraphElement>(null);
+  const [expanded, setExpanded] = useState(false);
+  const [hasMore, setHasMore] = useState(false);
+
+  useEffect(() => {
+    const body = text.current!;
+    let cancelled = false;
+    const measure = () => {
+      if (cancelled) return;
+      const lineHeight = Number.parseFloat(getComputedStyle(body).lineHeight);
+      setHasMore(body.scrollHeight > lineHeight * 5 + 1);
+    };
+    measure();
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
+    observer?.observe(body);
+    void document.fonts?.ready.then(measure);
+    return () => { cancelled = true; observer?.disconnect(); };
+  }, [about]);
+
+  return <>
+    <h2 className="subtitle">نبذة عن العائلة</h2>
+    <p id={id} ref={text} className={expanded ? 'post-body' : 'post-body family-invite-about-preview'}>{about}</p>
+    {hasMore && (
+      <button type="button" className="link-btn" aria-expanded={expanded} aria-controls={id} onClick={() => setExpanded(!expanded)}>
+        {expanded ? 'عرض أقل' : 'المزيد'}
+      </button>
+    )}
+  </>;
 }
 
 export function JoinStatusView({ s }: { s: JoinStatus }) {
@@ -194,7 +226,7 @@ export function JoinFlow({ token, preset }: { token?: string; preset?: { family?
           <Title>{info?.family ? familyPage ? `عائلة ${info.family}` : `شجرة آل ${info.family}` : 'اكتب اسمك'}</Title>
           {info?.overview && <section className="card flow" aria-label="عن العائلة">
             {info.overview.tribe && <p className="lead">القبيلة <b>{info.overview.tribe}</b></p>}
-            {info.overview.about && <><h2 className="subtitle">نبذة عن العائلة</h2><p className="post-body">{info.overview.about}</p></>}
+            {info.overview.about && <FamilyInviteAbout key={token} about={info.overview.about} />}
             <h2 className="subtitle">أفراد العائلة في الشجرة</h2>
             <dl className="readout">
               <dt>الإجمالي</dt><dd>{toArabicDigits(info.overview.stats.total)}</dd>
@@ -219,6 +251,7 @@ export function JoinFlow({ token, preset }: { token?: string; preset?: { family?
           {token && <label className="field"><span>العائلة</span><input value={family} onChange={e => setFamily(e.target.value)} readOnly={!!info?.family} /></label>}
           {err}
           <button type="submit" className="btn primary" disabled={busy || !name.given.trim() || !name.father.trim() || !family.trim()}>{newFamily ? 'تابع إنشاء العائلة' : 'ابحث عن مكاني'}</button>
+          {token && <a className="btn quiet" href="/sign-in">لديك حساب في قُربى؟ سجّل الدخول</a>}
           {(!name.given.trim() || !name.father.trim()) && <p className="hint">اكتب اسمك واسم أبيك للبحث.</p>}
         </form>
       )}
@@ -299,6 +332,25 @@ export function JoinFlow({ token, preset }: { token?: string; preset?: { family?
             ? <>تواصل مع <b>{challenge.guide.relation} {challenge.guide.name}</b> واطلب منه إرسال دعوة شخصية لك على قُربى.</>
             : 'إذا كنت تعرف قريبًا لديه حساب في قُربى، تواصل معه واطلب منه إرسال دعوة شخصية لك.'}</p>
           <button type="button" className="btn quiet" onClick={() => setStep('name')}>العودة إلى البحث</button>
+        </section>
+      )}
+
+      {step === 'challenge' && challenge?.state === 'sign_in' && (
+        <section className="flow">
+          <Title>لديك حساب في قُربى</Title>
+          <p className="lead">تم التحقق. سجّل الدخول بالوسيلة التي حفظتها في حسابك.</p>
+          {challenge.google && <a className="btn primary" href={googleHref('signin')}>المتابعة مع Google</a>}
+          {challenge.password && <a className="btn quiet" href="/sign-in">ادخل بالبريد الإلكتروني وكلمة المرور</a>}
+          {!challenge.google && !challenge.password && <a className="btn primary" href="/sign-in">سجّل الدخول</a>}
+        </section>
+      )}
+
+      {step === 'challenge' && challenge?.state === 'reopened' && (
+        <section className="flow">
+          <Title>أهلًا بعودتك إلى قُربى</Title>
+          <p className="lead">تم التحقق ودخلت إلى حسابك السابق.</p>
+          <a className="btn primary" href="/">تابع إلى قُربى</a>
+          <a className="btn quiet" href="/account">احفظ وسيلة دخولك</a>
         </section>
       )}
 

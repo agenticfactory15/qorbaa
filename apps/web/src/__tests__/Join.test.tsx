@@ -44,6 +44,35 @@ describe('public journey', () => {
     expect(await screen.findByRole('heading', { name: 'احفظ دخولك' })).toBeTruthy();
   });
 
+  it.each([{ google: true, password: false }, { google: false, password: true }, { google: false, password: false }])(
+    'guides verified returning members on the family page (Google $google, password $password)', async ({ google, password }) => {
+      vi.stubGlobal('fetch', vi.fn((url: string) => {
+        if (url.includes('join/link/')) return reply({ family: 'الاصطناعي', count: 7 });
+        if (url.endsWith('join/match')) return reply({ match: 'one' });
+        if (url.endsWith('join/claim')) return reply({ state: 'question', token: TOKEN, attempt: 0, question: 1, total: 1, prompt: 'ما الاسم الأول لوالدتك؟' });
+        if (url.endsWith('join/answer')) return reply(google || password ? { state: 'sign_in', google, password } : { state: 'reopened' });
+        return reply({}, 404);
+      }));
+      render(<Root path="/f/ExampleFamily" search="" />);
+      expect((await screen.findByRole('link', { name: /لديك حساب في قُربى/ })).getAttribute('href')).toBe('/sign-in');
+      fireEvent.change(screen.getByLabelText(/^اسمك الأول/), { target: { value: 'سلمان' } });
+      fireEvent.change(screen.getByLabelText(/^اسم أبيك/), { target: { value: 'خالد' } });
+      fireEvent.click(screen.getByRole('button', { name: 'ابحث عن مكاني' }));
+      fireEvent.click(await screen.findByRole('button', { name: 'اطلب التحقق' }));
+      fireEvent.change(await screen.findByLabelText('ما الاسم الأول لوالدتك؟'), { target: { value: 'هدى' } });
+      fireEvent.click(screen.getByRole('button', { name: 'تحقّق' }));
+      if (google || password) {
+        expect(await screen.findByRole('heading', { name: 'لديك حساب في قُربى' })).toBeTruthy();
+        expect(screen.queryByRole('link', { name: 'المتابعة مع Google' })?.getAttribute('href') ?? null)
+          .toBe(google ? '/api/auth/google/start?mode=signin' : null);
+        expect(screen.queryByRole('link', { name: 'ادخل بالبريد الإلكتروني وكلمة المرور' })?.getAttribute('href') ?? null)
+          .toBe(password ? '/sign-in' : null);
+      } else {
+        expect(await screen.findByText('تم التحقق ودخلت إلى حسابك السابق.')).toBeTruthy();
+      }
+    },
+  );
+
   it('shows the registered relative’s first name and relation when an invitation is needed', async () => {
     vi.stubGlobal('fetch', vi.fn((url: string) => {
       if (url.includes('join/link/')) return reply({ family: 'الاصطناعي', count: 7 });
