@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Root } from '../Root';
+import { queueRound } from '../games/api';
 import { RUN, makeApi, rng, type Ctl } from '../games/engines';
 
 // Qurba Games R1 (D-113 to D-117): seeded rounds, the hub, challenges, privacy and the guest round from WhatsApp.
@@ -57,6 +58,36 @@ describe('games', () => {
     expect(screen.getByText('قبل ٥ دقائق').closest('li')?.querySelector('a[href="/games/challenge/c1"]')).toBeTruthy();
     expect(screen.getByText('أمس').closest('li')?.querySelector('a[href="/games/challenge/c2"]')).toBeTruthy();
     history.replaceState(null, '', '/');
+  });
+
+  it('opens playable games while the member summary is waiting', async () => {
+    const pending = new Promise<Response>(() => {});
+    vi.stubGlobal('fetch', vi.fn(() => pending));
+    render(<Root path="/games" search="" />);
+
+    expect(screen.getByRole('link', { name: 'ذاكرة المواقع' }).getAttribute('href')).toBe('/games/matrix');
+    expect(screen.getByRole('status').textContent).toContain('جارٍ تحميل');
+  });
+
+  it('loads and displays the games hub while queued round uploads and champions are waiting', async () => {
+    localStorage.setItem('qurba.games.pending', JSON.stringify([
+      { game: 'matrix', score: 2400, seed: 42, detail: {}, clientId: 'synthetic-round' },
+    ]));
+    const pending = new Promise<Response>(() => {});
+    let finishRound: (response: Response) => void = () => {};
+    const upload = new Promise<Response>(done => { finishRound = done; });
+    const fetch = vi.fn((url: string) => url.endsWith('/api/games') ? reply(summary) : url.endsWith('/rounds') ? upload : pending);
+    vi.stubGlobal('fetch', fetch);
+    render(<Root path="/games" search="" />);
+
+    expect(await screen.findByRole('link', { name: 'تابع التمرين' })).toBeTruthy();
+    expect(fetch.mock.calls[0]?.[0]).toBe('/api/games');
+    const recent = { game: 'seq' as const, score: 300, seed: 2, detail: {}, clientId: 'more-recent-round' };
+    queueRound(recent);
+    await act(async () => {
+      finishRound(await reply({ ok: true }));
+    });
+    expect(JSON.parse(localStorage.getItem('qurba.games.pending') ?? '[]')).toEqual([recent]);
   });
 
   it('selects a relative found by first and father name outside the initial list', async () => {

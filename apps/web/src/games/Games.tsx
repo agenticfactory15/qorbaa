@@ -74,9 +74,18 @@ function ChallengeRow({ c }: { c: ChallengeItem }) {
 }
 
 // ───────────── Hub ─────────────
+const SUMMARY_WAIT_MS = 8000;
+
+function GamesCatalog() {
+  return <div className="gm-games">{GAME_IDS.map(g => (
+    <a key={g} className="gm-card game" href={`/games/${g}`}><Art game={g} /><b>{GAMES[g].name}</b></a>
+  ))}</div>;
+}
+
 export function GamesHub() {
   const [s, setS] = useState<Summary | null>(null);
-  const [err, setErr] = useState<string | null>(null);
+  const [err, setErr] = useState<'slow' | 'signed_out' | 'offline' | 'error' | null>(null);
+  const [attempt, setAttempt] = useState(0);
   const [champ, setChamp] = useState<Champions | null>(null);
   const [inc, setInc] = useState<GameId | null>(getIncomplete());
   const [tab, setTab] = useHashTab(['play', 'challenges', 'champions', 'me']);
@@ -85,12 +94,48 @@ export function GamesHub() {
     if (tab === 'champions' && champ?.perAbility) markSeen('g-champs', [[champ.week.start, ...champ.perAbility.map(a => { const t = a.week.top; return t && !('hidden' in t) ? t.personId : '-'; })].join(':')]);
   }, [tab, s, champ]);
   useEffect(() => {
-    void flushRounds().finally(() => getSummary().then(setS, e => setErr(e instanceof ApiError && e.status === 401 ? 'signed_out' : e instanceof ApiError && e.status === 0 ? 'offline' : 'error')));
-    getChampions().then(setChamp, () => undefined);
-  }, []);
+    let active = true;
+    const timer = setTimeout(() => { if (active) setErr('slow'); }, SUMMARY_WAIT_MS);
+
+    async function load() {
+      try {
+        const summary = await getSummary();
+        if (!active) return;
+        setS(summary);
+        setErr(null);
+      } catch (error) {
+        if (active) {
+          const status = error instanceof ApiError ? error.status : null;
+          setErr(status === 401 ? 'signed_out' : status === 0 ? 'offline' : 'error');
+        }
+        return;
+      } finally {
+        clearTimeout(timer);
+      }
+
+      void getChampions().then(data => { if (active) setChamp(data); }, () => undefined);
+      void flushRounds().then(async count => {
+        if (!active || !count) return;
+        const summary = await getSummary();
+        if (active) setS(summary);
+      }).catch(() => undefined);
+    }
+
+    void load();
+    return () => { active = false; clearTimeout(timer); };
+  }, [attempt]);
   if (err === 'signed_out') return <main className="gm-page"><h1 className="gm-h1">ألعاب قُربى</h1><p>سجّل دخولك لتلعب مع أقاربك.</p><a className="gm-btn primary" href="/sign-in">تسجيل الدخول</a></main>;
-  if (err) return <main className="gm-page"><h1 className="gm-h1">ألعاب قُربى</h1><Offline /><p className="gm-muted" role="alert">{err === 'offline' ? 'لا يوجد اتصال الآن.' : 'تعذّر التحميل.'}</p><div className="gm-games">{GAME_IDS.map(g => <a key={g} className="gm-card game" href={`/games/${g}`}><Art game={g} /><b>{GAMES[g].name}</b></a>)}</div><button type="button" className="gm-btn quiet" onClick={() => location.reload()}>حاول مجددًا</button></main>;
-  if (!s) return <main className="gm-page" aria-busy="true"><h1 className="gm-h1">ألعاب قُربى</h1><div className="gm-skel" style={{ height: 120 }} /><div className="gm-skel" style={{ height: 90 }} /><p className="sr">جارٍ التحميل</p></main>;
+  if (!s) return (
+    <main className="gm-page">
+      <h1 className="gm-h1">ألعاب قُربى</h1>
+      <Offline />
+      {err ? (
+        <p className="gm-muted" role="alert">{err === 'slow' ? 'تأخر تحميل نتائجك. يمكنك بدء اللعب الآن.' : err === 'offline' ? 'لا يوجد اتصال الآن.' : 'تعذّر التحميل.'}</p>
+      ) : <p className="gm-muted" role="status">جارٍ تحميل نتائجك…</p>}
+      <GamesCatalog />
+      {err && <button type="button" className="gm-btn quiet" onClick={() => { setErr(null); setAttempt(n => n + 1); }}>حاول مجددًا</button>}
+    </main>
+  );
   const waiting = s.challenges.filter(c => c.state === 'waiting_me');
   const next = s.workout.find(w => !w.done);
   // D-126: «العب · التحديات · الأبطال · قدراتي». A count on «التحديات» (challenges waiting for me) and on «الأبطال»
@@ -126,7 +171,7 @@ export function GamesHub() {
       {ABILITIES.map(a => (
         <section key={a} aria-label={ABILITY_NAME[a]}>
           <h2 className="gm-abhead"><AbilityDot a={a} />{ABILITY_NAME[a]}</h2>
-          <div className="gm-games">{GAME_IDS.filter(g => GAMES[g].ability === a).map(g => { const st = s.games.find(x => x.game === g)!; return <a key={g} className="gm-card game" href={`/games/${g}`}><Art game={g} /><b>{GAMES[g].name}</b><small>{st.best != null ? `أفضل نتيجة: ${AR(st.best)}` : 'لم تلعبها بعد'}</small></a>; })}</div>
+          <div className="gm-games">{GAME_IDS.filter(g => GAMES[g].ability === a).map(g => { const st = s.games.find(x => x.game === g); return <a key={g} className="gm-card game" href={`/games/${g}`}><Art game={g} /><b>{GAMES[g].name}</b><small>{st?.best != null ? `أفضل نتيجة: ${AR(st.best)}` : 'لم تلعبها بعد'}</small></a>; })}</div>
         </section>
       ))}
           <Why />

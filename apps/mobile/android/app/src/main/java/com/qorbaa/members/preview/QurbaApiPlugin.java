@@ -13,12 +13,28 @@ import java.net.HttpURLConnection;
 import java.net.URI;
 import java.util.Arrays;
 import java.util.List;
+import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
 
 @CapacitorPlugin(name = "QurbaApi")
 public class QurbaApiPlugin extends Plugin {
     private static final int MAX_BODY = 8 * 1024 * 1024;
     private static final int MAX_RESPONSE = 16 * 1024 * 1024;
     private static final List<String> METHODS = Arrays.asList("GET", "HEAD", "POST", "PUT", "PATCH", "DELETE");
+
+    // Capacitor's bridge handler also delivers navigation and configuration calls.
+    // Keep blocking HTTPS I/O off that handler so a slow request cannot delay them.
+    private final ThreadPoolExecutor requests = new ThreadPoolExecutor(
+        4, 4, 0, TimeUnit.MILLISECONDS, new ArrayBlockingQueue<>(32)
+    );
+
+    @Override
+    protected void handleOnDestroy() {
+        requests.shutdownNow();
+        super.handleOnDestroy();
+    }
 
     @PluginMethod
     public void configuration(PluginCall call) {
@@ -27,7 +43,11 @@ public class QurbaApiPlugin extends Plugin {
 
     @PluginMethod
     public void request(PluginCall call) {
-        execute(() -> send(call));
+        try {
+            requests.execute(() -> send(call));
+        } catch (RejectedExecutionException ignored) {
+            call.reject("Preview API request queue is unavailable");
+        }
     }
 
     private void send(PluginCall call) {
