@@ -42,6 +42,7 @@ describe('public journey', () => {
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'تحقّق' })); });
     expect(await screen.findByRole('heading', { name: 'تم التحقق' })).toBeTruthy();
     expect(await screen.findByRole('heading', { name: 'احفظ دخولك' })).toBeTruthy();
+    expect(fetch.mock.calls.some(([url]) => url.endsWith('auth/logout'))).toBe(false);
   });
 
   it('shows recorded deaths in the family invitation statistics', async () => {
@@ -53,6 +54,37 @@ describe('public journey', () => {
     const deaths = await screen.findByText('المتوفون');
     expect(deaths.nextElementSibling?.textContent).toBe('٢');
     expect(screen.queryByText('الأحياء')).toBeNull();
+  });
+
+  it('signs out a conflicting browser session and retries the same family match automatically', async () => {
+    let signedIn = true;
+    const fetch = vi.fn((url: string, _init?: RequestInit) => {
+      if (url.includes('join/link/')) return reply({ family: 'الاصطناعي', count: 7 });
+      if (url.endsWith('join/match')) return reply({ match: 'one' });
+      if (url.endsWith('auth/logout')) {
+        signedIn = false;
+        return reply({ ok: true });
+      }
+      if (url.endsWith('join/claim')) {
+        if (signedIn) return reply({ error: 'already_member' }, 409);
+        return reply({ state: 'question', token: TOKEN, attempt: 0, question: 1, total: 1, prompt: 'ما الاسم الأول لوالدتك؟' });
+      }
+      return reply({}, 404);
+    });
+    vi.stubGlobal('fetch', fetch);
+    render(<Root path="/f/ExampleFamily" search="" />);
+    fireEvent.change(await screen.findByLabelText(/^اسمك الأول/), { target: { value: 'سلمان' } });
+    fireEvent.change(screen.getByLabelText(/^اسم أبيك/), { target: { value: 'خالد' } });
+    fireEvent.click(screen.getByRole('button', { name: 'ابحث عن مكاني' }));
+    const verify = await screen.findByRole('button', { name: 'اطلب التحقق' });
+    expect(signedIn).toBe(true);
+    fireEvent.click(verify);
+    expect(await screen.findByLabelText('ما الاسم الأول لوالدتك؟')).toBeTruthy();
+    expect(signedIn).toBe(false);
+    expect(fetch.mock.calls.map(([url]) => url.split('/').slice(-2).join('/')).slice(-3)).toEqual(['join/claim', 'auth/logout', 'join/claim']);
+    const requests = fetch.mock.calls.filter(([url]) => url.endsWith('join/claim'));
+    expect(requests).toHaveLength(2);
+    expect(requests[1]?.[1]?.body).toBe(requests[0]?.[1]?.body);
   });
 
   it.each([{ google: true, password: false }, { google: false, password: true }, { google: false, password: false }])(

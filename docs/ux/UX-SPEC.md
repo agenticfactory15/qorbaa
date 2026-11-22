@@ -281,6 +281,8 @@ When adding a milk mother in the profile or tree, offer «اختر من الشج
 
 The prompts and validation reuse the existing form and RTL feedback components. The correct names stay on the server. The reference prototype predates D-153 and still demonstrates the former inbox-confirmation flow.
 
+If the browser's signed-in account blocks a request to start verification, sign out that browser session and retry once with the same names and family link. For a session conflict after a question has opened, explain which session is involved and offer to sign out and restart the search with the original names.
+
 #### Starting and importing a new family (D-159)
 
 Without an invitation, search by family name and show matching family names, tribes and tree counts without personal data. An existing match goes to the existing name and relationship checks. «إنشاء عائلة جديدة» offers tribe suggestions, a new tribe name, or no known tribe. After creating the seed tree, offer Excel or GEDCOM member import, manual addition, and an import assistance request routed to the platform admin. Member import keeps the existing anchor and confirmation rules.

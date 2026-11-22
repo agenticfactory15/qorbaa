@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } fr
 import { toArabicDigits } from '@qurba/calendar';
 import { ChooseSignIn, Shell } from '../auth/AuthScreens';
 import { TribePicker } from './TribePicker';
-import { ApiError, googleHref } from '../auth/api';
+import { ApiError, googleHref, logout } from '../auth/api';
 import { answerClaim, claim, claimChild, getFamilies, joinErrorText, joinStatus, linkInfo, match, startTree, type ClaimName, type JoinChallenge, type JoinStatus } from './api';
 
 // Public journey (UX-SPEC §8.2, FR-006, FR-008): a friend or visitor without a personal link. Names in separate fields
@@ -110,7 +110,7 @@ export function JoinFlow({ token, preset }: { token?: string; preset?: { family?
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
-    if (token) linkInfo(token).then(i => { setInfo(i); if (i.family) setFamily(i.family); }, e => setError(joinErrorText(codeOf(e))));
+    if (token) linkInfo(token).then(i => { setInfo(i); if (i.family) setFamily(i.family); }, e => setError(codeOf(e)));
     else joinStatus().then(s => { if (s.state !== 'none' && !(s.state === 'expired' && s.canRetry)) { setStatus(s); setStep('status'); } }, () => undefined);
   }, [token]);
   // D-102: a family is its name and its tribe.
@@ -131,7 +131,7 @@ export function JoinFlow({ token, preset }: { token?: string; preset?: { family?
   async function run<T>(fn: () => Promise<T>, then: (v: T) => void) {
     if (busy) return;
     setBusy(true); setError(null);
-    try { then(await fn()); } catch (e) { setError(joinErrorText(codeOf(e))); } finally { setBusy(false); }
+    try { then(await fn()); } catch (e) { setError(codeOf(e)); } finally { setBusy(false); }
   }
   const beginChallenge = (result: JoinChallenge) => {
     setChallenge(result);
@@ -139,6 +139,15 @@ export function JoinFlow({ token, preset }: { token?: string; preset?: { family?
     setFeedback('');
     setStep('challenge');
   };
+  const requestVerification = (request: () => Promise<JoinChallenge>) => run(async () => {
+    try {
+      return await request();
+    } catch (e) {
+      if (codeOf(e) !== 'already_member') throw e;
+      await logout();
+      return request();
+    }
+  }, beginChallenge);
   const submitAnswer = (e: FormEvent) => {
     e.preventDefault();
     if (challenge?.state !== 'question' || !answer.trim()) return;
@@ -150,7 +159,22 @@ export function JoinFlow({ token, preset }: { token?: string; preset?: { family?
         ? 'لم يتطابق الاسم. جرّب مرة أخرى.' : 'لم يتطابق الاسم. جرّب السؤال التالي.');
     });
   };
-  const err = error && <p className="alert" role="alert">{error}</p>;
+  const err = error && (
+    <>
+      <p className="alert" role="alert">{joinErrorText(error)}</p>
+      {error === 'already_member' && (
+        <>
+          <a className="btn quiet" href="/tree">افتح شجرتك بالحساب الحالي</a>
+          <button type="button" className="btn quiet" disabled={busy} onClick={() => void run(logout, () => {
+            if (step === 'challenge') {
+              setChallenge(null);
+              setStep('name');
+            }
+          })}>سجّل الخروج للمتابعة لشخص آخر</button>
+        </>
+      )}
+    </>
+  );
   const familyPage = token?.startsWith('family:');
   if (familyPage && !info) return <Shell busy={!error}><section className="flow">
     <Title>{error ? 'تعذّر فتح رابط العائلة' : 'لحظة…'}</Title>
@@ -260,7 +284,7 @@ export function JoinFlow({ token, preset }: { token?: string; preset?: { family?
           <Title>وجدنا مكانًا محتملًا لك</Title>
           <p className="lead">للتأكد من أنك <b>{[name.given, name.father, name.grandfather, ...(full.ancestors ?? [])].filter(Boolean).join(' بن ')}</b>، سنسألك عن اسم قريب في الشجرة.</p>
           {err}
-          <button type="button" className="btn primary" disabled={busy} onClick={() => void run(() => claim(scope, full), beginChallenge)}>{busy ? 'لحظة…' : 'اطلب التحقق'}</button>
+          <button type="button" className="btn primary" disabled={busy} onClick={() => void requestVerification(() => claim(scope, full))}>{busy ? 'لحظة…' : 'اطلب التحقق'}</button>
           <button type="button" className="btn quiet" onClick={() => setStep('none')}>ليس أنا، ابدأ شجرتي</button>
         </section>
       )}
@@ -272,8 +296,8 @@ export function JoinFlow({ token, preset }: { token?: string; preset?: { family?
           <p className="lead"><b>{[name.father, name.grandfather, ...(full.ancestors ?? [])].filter(Boolean).join(' بن ')}</b>{family ? ` من عائلة ${family}` : ''}. هل أنت من أبنائه؟</p>
           <p className="hint">سنسألك عن اسم قريب في الشجرة لنتحقق قبل إضافتك تحت أبيك.</p>
           {err}
-          <button type="button" className="btn primary" disabled={busy} onClick={() => void run(() => claimChild(scope, full, 'f'), beginChallenge)}>نعم، أنا ابنته</button>
-          <button type="button" className="btn primary" disabled={busy} onClick={() => void run(() => claimChild(scope, full, 'm'), beginChallenge)}>نعم، أنا ابنه</button>
+          <button type="button" className="btn primary" disabled={busy} onClick={() => void requestVerification(() => claimChild(scope, full, 'f'))}>نعم، أنا ابنته</button>
+          <button type="button" className="btn primary" disabled={busy} onClick={() => void requestVerification(() => claimChild(scope, full, 'm'))}>نعم، أنا ابنه</button>
           <button type="button" className="btn quiet" onClick={() => setStep('none')}>ليس أبي، ابدأ شجرتي</button>
         </section>
       )}
