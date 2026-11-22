@@ -45,7 +45,7 @@ const inviteColumns = 'g.id, g.name, g.invite_slug, g.invite_created_by, g.invit
 
 interface ClaimBody { token?: unknown; family?: unknown; tribe?: unknown; exactTribe?: unknown; name?: unknown; gender?: unknown }
 interface MatchScope { token?: string; family?: string; tribe?: string; exactTribe?: boolean }
-type ClaimedName = ClaimName & { gender?: 'm' | 'f'; returningAccount?: string };
+type ClaimedName = ClaimName & { gender?: 'm' | 'f'; returningAccount?: string; returningViaSearch?: boolean };
 interface ChallengeRow {
   target_person_id: string;
   subject_account_id: string | null;
@@ -288,8 +288,8 @@ export class JoinService {
         where (p.component_id = any($1::uuid[]) or exists (
           select 1 from membership m where m.person_id = p.id and m.group_id = any($3::uuid[]) and m.status = 'active'
         )) and p.removed_at is null and ($4 or p.life_status <> 'deceased')
-          and ($5 or p.account_id is null) and pn.search_key = $2 limit 200`,
-      [components, normalizeName(n.given), groups, asParent, asParent || !!scope.token]);
+          and pn.search_key = $2 limit 200`,
+      [components, normalizeName(n.given), groups, asParent]);
     const typed = [n.father, n.grandfather, ...(n.ancestors ?? [])].filter((x): x is string => !!x);
     const out: string[] = [];
     for (const { id } of r.rows) {
@@ -365,11 +365,13 @@ export class JoinService {
     const questions = (Object.keys(relatives) as Question[]).filter(q => relatives[q].some(id => named.has(id))).slice(0, MAX_QUESTIONS);
     if (!questions.length) return { state: 'invite', guide: await inviteGuide(this.pool, kin, target, asChild, mine?.personId) };
 
-    // Bind a returning challenge to the existing account observed under this validated family link.
-    const returningAccount = scope.token && !asChild
+    // Bind both search and family-link challenges to the account observed before verification.
+    // Neither matching nor opening a challenge discloses saved sign-in methods.
+    const returningAccount = !asChild
       ? (await this.pool.query<{ account_id: string | null }>('select account_id from person where id = $1', [target])).rows[0]?.account_id
       : null;
-    const claimed: ClaimedName = { ...n, ...(asChild ? { gender } : {}), ...(returningAccount ? { returningAccount } : {}) };
+    const claimed: ClaimedName = { ...n, ...(asChild ? { gender } : {}),
+      ...(returningAccount ? { returningAccount, ...(!scope.token ? { returningViaSearch: true } : {}) } : {}) };
     const token = newToken();
     const claimantKey = hashToken(JSON.stringify([target, accountId ?? ip, asChild ? normalizeName(n.given) : null]));
     const row = (await this.pool.query<Pick<ChallengeRow, 'questions' | 'attempts'>>(
@@ -464,6 +466,10 @@ export class JoinService {
           await c.query('delete from join_challenge where token_hash = $1', [key]);
           if (credentials.length) {
             return { result: { state: 'sign_in', google: credentials.some(x => x.kind === 'google'), password: credentials.some(x => x.kind === 'password') }, sessionToken: null };
+          }
+          // D-092: public name search alone must not move an unsaved account to another device.
+          if (n.returningViaSearch) {
+            return { result: { state: 'invite', guide: await inviteGuide(c, kin, target, false, mine?.personId) }, sessionToken: null };
           }
           await this.sessions.revokeAll(n.returningAccount, c);
           const sessionToken = await this.sessions.create(n.returningAccount, label, c);
@@ -673,3 +679,4 @@ export class JoinService {
     });
   }
 }
+
