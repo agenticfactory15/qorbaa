@@ -55,6 +55,40 @@ describe('public journey', () => {
     expect(screen.queryByText('الأحياء')).toBeNull();
   });
 
+  it('lets a visitor switch away from the browser account and verify the same family match', async () => {
+    let signedIn = true;
+    const fetch = vi.fn((url: string, _init?: RequestInit) => {
+      if (url.includes('join/link/')) return reply({ family: 'الاصطناعي', count: 7 });
+      if (url.endsWith('join/match')) return reply({ match: 'one' });
+      if (url.endsWith('auth/logout')) {
+        signedIn = false;
+        return reply({ ok: true });
+      }
+      if (url.endsWith('join/claim')) {
+        if (signedIn) return reply({ error: 'already_member' }, 409);
+        return reply({ state: 'question', token: TOKEN, attempt: 0, question: 1, total: 1, prompt: 'ما الاسم الأول لوالدتك؟' });
+      }
+      return reply({}, 404);
+    });
+    vi.stubGlobal('fetch', fetch);
+    render(<Root path="/f/ExampleFamily" search="" />);
+    fireEvent.change(await screen.findByLabelText(/^اسمك الأول/), { target: { value: 'سلمان' } });
+    fireEvent.change(screen.getByLabelText(/^اسم أبيك/), { target: { value: 'خالد' } });
+    fireEvent.click(screen.getByRole('button', { name: 'ابحث عن مكاني' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'اطلب التحقق' }));
+    expect((await screen.findByRole('alert')).textContent).toBe('هذا المتصفح مفتوح بحساب مرتبط بشخص في الشجرة.');
+    expect(screen.getByRole('link', { name: 'افتح شجرتك بالحساب الحالي' }).getAttribute('href')).toBe('/tree');
+    expect(signedIn).toBe(true);
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'سجّل الخروج للمتابعة لشخص آخر' })); });
+    expect(signedIn).toBe(false);
+    expect(screen.getByText('سلمان بن خالد')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'اطلب التحقق' }));
+    expect(await screen.findByLabelText('ما الاسم الأول لوالدتك؟')).toBeTruthy();
+    const requests = fetch.mock.calls.filter(([url]) => url.endsWith('join/claim'));
+    expect(requests).toHaveLength(2);
+    expect(requests[1]?.[1]?.body).toBe(requests[0]?.[1]?.body);
+  });
+
   it.each([{ google: true, password: false }, { google: false, password: true }, { google: false, password: false }])(
     'guides verified returning members on the family page (Google $google, password $password)', async ({ google, password }) => {
       vi.stubGlobal('fetch', vi.fn((url: string) => {
