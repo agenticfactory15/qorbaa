@@ -10,7 +10,7 @@ TARGET='b'*40;PREV='ca05157'+'0'*33;NOTES=base64.b64encode(b'\x01'*32).decode()
 class Host:
     """A fake Oracle host: images by ID and tag (a build or `docker tag` moves a tag), containers, Compose state."""
     def __init__(self,missing_live=False):
-        self.images={};self.tags={};self.calls=[];self.n=0;self.containers={};self.switched=False
+        self.images={};self.tags={};self.calls=[];self.n=0;self.containers={};self.switched=False;self.tcp_probe_count=0
         self.live={'api':H('1'),'web':H('2'),'db':H('3')}
         for s,i in self.live.items():
             if not (missing_live and s in ('api','web')):self.add(i,PREV,['qorbaa-mvp-'+s+':'+PREV[:12]] if s!='db' else ['postgres:16'])
@@ -66,6 +66,9 @@ class Host:
             if any('seed-demo' in x for x in a):return res(b'invite https://web:8443/i/'+b'A'*43)
             return res()
         if 'exec' in a:
+            if 'pg_isready' in a and '127.0.0.1' in a:
+                self.tcp_probe_count+=1
+                return res(code=1 if self.tcp_probe_count<3 else 0)
             if 'psql' in a:return res(b'17')
             return res()
         return res()
@@ -127,6 +130,15 @@ class UpgradeEntrypoint(unittest.TestCase):
         state=json.loads((self.d/'state/current.json').read_text())
         self.assertEqual((state['phase'],state['images']['api'],state['rollback_source']),('complete',host.live['api'],'live'))
         self.assertEqual(json.loads((self.d/'kit/mvp/LAST-REPORT.json').read_text())['commit'],TARGET)
+    def test_restore_waits_for_the_final_tcp_server(self):
+        host=Host()
+        run=self.run_upgrade(host,'isolated-tcp',check_only=True)
+        probes=[i for i,c in enumerate(host.calls) if 'pg_isready' in c]
+        self.assertEqual(len(probes),3)
+        self.assertTrue(all('127.0.0.1' in host.calls[i] for i in probes))
+        restore=next(i for i,c in enumerate(host.calls) if 'pg_restore' in c and '--exit-on-error' in c)
+        self.assertLess(probes[-1],restore)
+        self.assertTrue((run/'isolated-restore.log').is_file())
     def test_rebuilding_the_same_commit_keeps_the_first_runs_images_and_tags(self):
         host=Host();self.run_upgrade(host,'run-one',check_only=True)
         first={t:i for t,i in host.tags.items() if t.endswith('-run-one')}
