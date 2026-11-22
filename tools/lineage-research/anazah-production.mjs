@@ -190,6 +190,12 @@ export async function executeCohort(pool,original,{phase='import',commit=false,d
  }catch(error){await c.query('rollback');throw error;}finally{c.release();}
 }
 
+export function sanitizedFailure(error){
+ const codes=new Set(['EACCES','EPERM','ENOENT','ENOTDIR','EROFS','ELOOP','ECONNREFUSED','ETIMEDOUT','ENOTFOUND','EAI_AGAIN',
+  '08001','08006','28P01','28000','23502','23503','23505','23514','22001','22003','22P02','25P02','40P01','40001',
+  '42703','42P01','42883','42501','42601','42704','53300','53100','53200','53400','57014','57P01','55P03','P0001']);
+ return {status:'failed',code:codes.has(error?.code)?error.code:'withheld',reason:error?.safeMessage??'Historical operation failed; private details withheld'};
+}
 function receipt(path){const st=lstatSync(path);need(st.isFile()&&!st.isSymbolicLink()&&st.uid===0&&(st.mode&0o077)===0,'root-private receipt required');return JSON.parse(readFileSync(path,'utf8'));}
 if(process.argv[1]&&import.meta.url===pathToFileURL(resolve(process.argv[1])).href){
  let pool;try{
@@ -201,5 +207,5 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(resolve(process.argv[1])).hr
   const u=new URL(process.env.DATABASE_URL??'');need(['postgres:','postgresql:'].includes(u.protocol)&&u.hostname==='db'&&u.pathname==='/qorbaa_pilot'&&u.username==='qorbaa_pilot','unexpected production target');
   const {Pool}=require('pg');pool=new Pool({connectionString:u.href,max:1,options:'-c search_path=public'});
   console.log(JSON.stringify(await executeCohort(pool,state,{phase:v.phase,commit:!!v.commit})));
- }catch(error){console.error(JSON.stringify({status:'failed',reason:error.safeMessage??'Historical operation failed; private details withheld'}));process.exitCode=1;}finally{await pool?.end();}
+ }catch(error){console.error(JSON.stringify(sanitizedFailure(error)));process.exitCode=1;}finally{await pool?.end();}
 }

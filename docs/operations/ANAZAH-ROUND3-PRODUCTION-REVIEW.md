@@ -105,3 +105,10 @@ The CLI requires `--production --owner-approval D-166 --phase import|review --re
 The automated policy keeps the 24 originally disputed claims disputed, withholds the six structural claims of the unresolved scoped path, and permits supported non-disputed historical claims to be approved as source-attributed narrations. It never sets a human-check timestamp or an entity publication/verification approval. Existing member review decisions are preserved. Original source summaries are appended with their own approved evidence rather than editing profile history.
 
 Tests added: source compatibility refusal/preservation, immutable projection, dispute/hold policy, unchanged non-cycle integrity function, and a real PostgreSQL rehearsal with 150 synthetic families sharing a six-edge chain. That rehearsal covers prior approved rows/shared metadata, dry-runs, commits, repetition, changed-row rejection and actual cycle rejection. CI results must be recorded before production use.
+
+
+## Hardened-container input permissions
+
+The private original package is owned by the staging user with mode 0600. UID 0 inside a container with all capabilities dropped cannot bypass another UID's file permissions. Preserve both the original package and the container's dropped-capability policy. The host runner now copies only the 31 authenticated original files to its own root-private run directory, verifies every byte against the immutable manifest, and mounts that copy read-only. It rejects symlinks and traversal, keeps the original bytes/ownership/modes unchanged, and probes readability under the same hardened-container flags before proceeding.
+
+The loader emits only allowlisted filesystem/connection/PostgreSQL error codes together with its static safe messages; raw exception text, details and records remain withheld. This permits distinguishing input permission failures from database failures without publishing private data.

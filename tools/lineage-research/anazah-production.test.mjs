@@ -4,7 +4,14 @@ import {readFileSync,readdirSync} from 'node:fs';
 import {empty,ingestUnit,uuid,hash} from './engine.mjs';
 import {source,fixture} from './fixtures.mjs';
 import {connect,testDatabase} from './database.mjs';
-import {sourceCompatible,project,approvalFor,approvedPackage,executeCohort,SHA,POLICY} from './anazah-production.mjs';
+import {sourceCompatible,project,approvalFor,approvedPackage,executeCohort,sanitizedFailure,SHA,POLICY} from './anazah-production.mjs';
+
+test('failure diagnostics expose only allowlisted error codes and static safe messages',()=>{
+ const error=Object.assign(new Error('private-diagnostic-fixture'),{code:'EACCES',detail:'private-row-fixture'});
+ const failure=sanitizedFailure(error);assert.equal(failure.code,'EACCES');assert.doesNotMatch(JSON.stringify(failure),/private-diagnostic-fixture|private-row-fixture/);
+ assert.equal(sanitizedFailure({...error,code:'private-code-fixture'}).code,'withheld');
+ assert.equal(sanitizedFailure({...error,code:'23505'}).code,'23505');
+});
 
 function data(n=2){
  const s=empty([{...source,rights:'unknown',permission_locator:null,processing_basis:'factual_research',status:'partial'}]);
