@@ -271,6 +271,16 @@ When adding a milk mother in the profile or tree, offer «اختر من الشج
 
 ### 8.2 Public invitation: a friend or visitor (FR-006)
 
+Returning members are included in name matching through both public family search and family links.
+Matching never reveals whether a place is registered or which sign-in methods it has. After a correct
+family verification answer, show «لديك حساب في قُربى» and only the saved, non-revoked methods:
+«المتابعة مع Google» for a linked Google credential and «ادخل بالبريد الإلكتروني وكلمة المرور» for
+a password credential; show both when both are linked. This does not create another account or issue
+a session for an account with saved credentials. Public name search without saved credentials asks
+for a personal invitation rather than reopening the account (D-092). Preserve the existing family-link
+reopening flow. Clear feedback from previous answers before submitting the next attempt so a conflict
+is not shown alongside a stale «لم يتطابق الاسم» message.
+
 | Step | What happens |
 |---|---|
 | 1 | «أنشئ عائلتك»: he types the family and the tribe (optional fakhdh). |
@@ -413,3 +423,4 @@ The prototype stays the UX reference for layout, tone and interaction. In the pl
 ولا يغيّر شجرة أحد. الاعتماد الجماعي D-111 مسجل باسم المالك، وليس مراجعة بشرية
 يدعيها المحرك. تبقى مراجعة العضو واعتراضه ورفضه متاحة، وتختفي الفقرة المعتمدة
 إذا تغيرت حالة أي دليل تعتمد عليه. طلب الاعتماد لا يحسم الخلاف التاريخي.
+

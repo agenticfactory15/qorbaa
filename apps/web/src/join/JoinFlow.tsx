@@ -152,6 +152,7 @@ export function JoinFlow({ token, preset }: { token?: string; preset?: { family?
     e.preventDefault();
     if (challenge?.state !== 'question' || !answer.trim()) return;
     const previous = challenge;
+    setFeedback('');
     void run(() => answerClaim(previous, answer), result => {
       setChallenge(result);
       setAnswer('');
@@ -404,3 +405,4 @@ export function JoinFlow({ token, preset }: { token?: string; preset?: { family?
     </Shell>
   );
 }
+

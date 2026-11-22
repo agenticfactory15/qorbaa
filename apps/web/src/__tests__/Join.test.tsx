@@ -87,17 +87,27 @@ describe('public journey', () => {
     expect(requests[1]?.[1]?.body).toBe(requests[0]?.[1]?.body);
   });
 
-  it.each([{ google: true, password: false }, { google: false, password: true }, { google: false, password: false }])(
-    'guides verified returning members on the family page (Google $google, password $password)', async ({ google, password }) => {
+  it.each([false, true].flatMap(search => [{ google: true, password: false }, { google: false, password: true },
+    { google: true, password: true }, { google: false, password: false }].map(methods => ({ ...methods, search }))))(
+    'guides verified returning members (search $search, Google $google, password $password)', async ({ google, password, search }) => {
       vi.stubGlobal('fetch', vi.fn((url: string) => {
+        if (url.endsWith('join/status')) return reply({ state: 'none' });
+        if (url.includes('join/families')) return reply([{ name: 'الاصطناعي', tribe: 'قبيلة المثال', trees: 1 }]);
         if (url.includes('join/link/')) return reply({ family: 'الاصطناعي', count: 7 });
         if (url.endsWith('join/match')) return reply({ match: 'one' });
         if (url.endsWith('join/claim')) return reply({ state: 'question', token: TOKEN, attempt: 0, question: 1, total: 1, prompt: 'ما الاسم الأول لوالدتك؟' });
-        if (url.endsWith('join/answer')) return reply(google || password ? { state: 'sign_in', google, password } : { state: 'reopened' });
+        if (url.endsWith('join/answer')) return reply(google || password ? { state: 'sign_in', google, password }
+          : search ? { state: 'invite', guide: null } : { state: 'reopened' });
         return reply({}, 404);
       }));
-      render(<Root path="/f/ExampleFamily" search="" />);
-      expect((await screen.findByRole('link', { name: /لديك حساب في قُربى/ })).getAttribute('href')).toBe('/sign-in');
+      render(<Root path={search ? '/join' : '/f/ExampleFamily'} search="" />);
+      if (search) {
+        fireEvent.change(screen.getByLabelText(/^اسم العائلة/), { target: { value: 'الاصطناعي' } });
+        fireEvent.click(screen.getByRole('button', { name: 'التالي' }));
+        fireEvent.click(await screen.findByRole('button', { name: /من قبيلة المثال/ }));
+      } else {
+        expect((await screen.findByRole('link', { name: /لديك حساب في قُربى/ })).getAttribute('href')).toBe('/sign-in');
+      }
       fireEvent.change(screen.getByLabelText(/^اسمك الأول/), { target: { value: 'سلمان' } });
       fireEvent.change(screen.getByLabelText(/^اسم أبيك/), { target: { value: 'خالد' } });
       fireEvent.click(screen.getByRole('button', { name: 'ابحث عن مكاني' }));
@@ -110,11 +120,37 @@ describe('public journey', () => {
           .toBe(google ? '/api/auth/google/start?mode=signin' : null);
         expect(screen.queryByRole('link', { name: 'ادخل بالبريد الإلكتروني وكلمة المرور' })?.getAttribute('href') ?? null)
           .toBe(password ? '/sign-in' : null);
+      } else if (search) {
+        expect(await screen.findByRole('heading', { name: 'اطلب دعوة شخصية' })).toBeTruthy();
       } else {
         expect(await screen.findByText('تم التحقق ودخلت إلى حسابك السابق.')).toBeTruthy();
       }
     },
   );
+
+  it('clears an earlier wrong-answer message when a later attempt returns a conflict', async () => {
+    let attempts = 0;
+    const question = { state: 'question', token: TOKEN, attempt: 0, question: 1, total: 3, prompt: 'ما الاسم الأول لوالدتك؟' };
+    vi.stubGlobal('fetch', vi.fn((url: string) => {
+      if (url.includes('join/link/')) return reply({ family: 'الاصطناعي', count: 7 });
+      if (url.endsWith('join/match')) return reply({ match: 'one' });
+      if (url.endsWith('join/claim')) return reply(question);
+      if (url.endsWith('join/answer')) return ++attempts === 1 ? reply({ ...question, attempt: 1 }) : reply({ error: 'already_claimed' }, 409);
+      return reply({}, 404);
+    }));
+    render(<Root path="/f/ExampleFamily" search="" />);
+    fireEvent.change(await screen.findByLabelText(/^اسمك الأول/), { target: { value: 'سلمان' } });
+    fireEvent.change(screen.getByLabelText(/^اسم أبيك/), { target: { value: 'خالد' } });
+    fireEvent.click(screen.getByRole('button', { name: 'ابحث عن مكاني' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'اطلب التحقق' }));
+    fireEvent.change(await screen.findByLabelText(question.prompt), { target: { value: 'اسم مختلف' } });
+    fireEvent.click(screen.getByRole('button', { name: 'تحقّق' }));
+    expect(await screen.findByRole('status')).toBeTruthy();
+    fireEvent.change(screen.getByLabelText(question.prompt), { target: { value: 'هدى' } });
+    fireEvent.click(screen.getByRole('button', { name: 'تحقّق' }));
+    expect(await screen.findByRole('alert')).toBeTruthy();
+    expect(screen.queryByText('لم يتطابق الاسم. جرّب مرة أخرى.')).toBeNull();
+  });
 
   it('shows the registered relative’s first name and relation when an invitation is needed', async () => {
     vi.stubGlobal('fetch', vi.fn((url: string) => {
@@ -238,3 +274,4 @@ describe('relatives answer «هل تعرف فلانًا؟»', () => {
     expect((await screen.findByRole('status')).textContent).toBe('سُجّل جوابك. شكرًا لك.');
   });
 });
+
