@@ -5,7 +5,7 @@ import Foundation
 class QurbaApiPlugin: CAPPlugin, CAPBridgedPlugin, URLSessionTaskDelegate {
     let identifier = "QurbaApiPlugin"
     let jsName = "QurbaApi"
-    let pluginMethods = [
+    let pluginMethods: [CAPPluginMethod] = [
         CAPPluginMethod(name: "configuration", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "request", returnType: CAPPluginReturnPromise)
     ]
