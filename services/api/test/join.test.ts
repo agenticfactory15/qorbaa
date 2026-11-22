@@ -272,7 +272,32 @@ describe.skipIf(!testUrl)('public invitation and «هذا أنا»', () => {
     expect((await http().post('/api/join/start').set('cookie', c).send({ family: 'x', noTribe: true, gender: 'm', name: { given: 'a', father: 'b' } })).body).toEqual({ error: 'already_member' });
   });
 
-  it('claims are rate-limited per device', async () => {
+  it('reopens a challenge without a request quota and preserves its answer attempts and lifetime', async () => {
+    await addSalmanRelatives();
+    const starting = await openClaim().expect(200);
+    const wrong = await answer(starting.body, 'اسم مختلف').expect(200);
+    const { rows: [original] } = await ctx.pool.query('select expires_at from join_challenge');
+    for (let i = 0; i < 22; i++) {
+      const retry = await openClaim().expect(200);
+      expect(retry.body).toMatchObject({ state: 'question', attempt: wrong.body.attempt });
+    }
+    const { rows: [current] } = await ctx.pool.query('select expires_at from join_challenge');
+    expect(current.expires_at).toEqual(original.expires_at);
+  });
+
+  it('opens new verification requests even after the address exhausts its tree creation limit', async () => {
+    await addSalmanRelatives();
+    for (let i = 0; i < 5; i++) {
+      await http().post('/api/join/start').send({ family: `عائلة ${i}`, noTribe: true, gender: 'm', name: { given: 'زيد', father: 'عمرو' } }).expect(200);
+    }
+    for (let i = 0; i < 7; i++) {
+      const response = await openClaim().expect(200);
+      expect(response.body).toMatchObject({ state: 'question', attempt: 0 });
+      await ctx.pool.query('update join_challenge set expires_at = now()');
+    }
+  });
+
+  it('creating a new tree is rate-limited per address', async () => {
     for (let i = 0; i < 5; i++) await http().post('/api/join/start').send({ family: `ع${i}`, noTribe: true, gender: 'm', name: { given: 'زيد', father: 'عمرو' } });
     expect((await http().post('/api/join/start').send({ family: 'ع9', noTribe: true, gender: 'm', name: { given: 'زيد', father: 'عمرو' } })).status).toBe(429);
     void request;

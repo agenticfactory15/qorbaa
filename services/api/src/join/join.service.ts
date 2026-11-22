@@ -17,7 +17,7 @@ import { inviteGuide, prompts, questionRelatives, type JoinChallenge, type Quest
 
 export const REQUIRED_YES = 2;
 const MATCH_LIMIT: Limit = { bucket: 'join:match:ip', max: 20, windowMinutes: 60 };
-const CLAIM_LIMIT: Limit = { bucket: 'join:claim:ip', max: 5, windowMinutes: 24 * 60 };
+const START_TREE_LIMIT: Limit = { bucket: 'join:claim:ip', max: 5, windowMinutes: 24 * 60 };
 const ANSWER_LIMIT: Limit = { bucket: 'join:answer:person', max: 12, windowMinutes: 24 * 60 };
 const ANSWER_IP_LIMIT: Limit = { bucket: 'join:answer:ip', max: 30, windowMinutes: 24 * 60 };
 const ATTEMPTS_PER_QUESTION = 2;
@@ -351,7 +351,6 @@ export class JoinService {
     const scope = this.scopeOf(body);
     const gender = body?.gender === 'f' || body?.gender === 'm' ? body.gender : undefined;
     if (asChild && !gender) throw bad('gender_required');
-    await this.limits.consume(CLAIM_LIMIT, ip);
     const matches = asChild ? await this.parents(scope, n) : await this.candidates(scope, n);
     if (matches.length !== 1) throw new ConflictException({ error: matches.length ? 'many_matches' : 'no_match' });
     const target = matches[0]!;
@@ -378,7 +377,7 @@ export class JoinService {
          claimed_name = excluded.claimed_name,
          questions = case when join_challenge.expires_at <= now() then excluded.questions else join_challenge.questions end,
          attempts = case when join_challenge.expires_at <= now() then 0 else join_challenge.attempts end,
-         expires_at = greatest(join_challenge.expires_at, excluded.expires_at)
+         expires_at = case when join_challenge.expires_at <= now() then excluded.expires_at else join_challenge.expires_at end
        returning questions, attempts`,
       [hashToken(token), claimantKey, target, accountId, JSON.stringify(claimed), questions])).rows[0]!;
     return row.attempts >= row.questions.length * ATTEMPTS_PER_QUESTION
@@ -568,7 +567,7 @@ export class JoinService {
     const tribeIn = typeof body?.tribe === 'string' ? body.tribe.replace(/\s+/g, ' ').trim() : '';
     if (!tribeIn && (body as { noTribe?: unknown })?.noTribe !== true) throw bad('tribe_required');
     if (currentAccount && (await personOfAccount(this.pool, currentAccount))) throw new ConflictException({ error: 'already_member' });
-    await this.limits.consume(CLAIM_LIMIT, ip);
+    await this.limits.consume(START_TREE_LIMIT, ip);
     let sessionToken: string | null = null;
     await tx(this.pool, async c => {
       let accountId = currentAccount;
