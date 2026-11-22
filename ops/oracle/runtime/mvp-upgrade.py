@@ -463,11 +463,13 @@ def upgrade(check_only=False):
     try:
         stage('isolated-database')
         pg=start(['--network',testnet,'--network-alias','db','--tmpfs','/var/lib/postgresql/data','-e','POSTGRES_USER=qorbaa_pilot','-e','POSTGRES_PASSWORD=disposable-mvp-test','-e','POSTGRES_DB=qorbaa_pilot','postgres:16-bookworm'])
+        # The image's initialization server listens only on a Unix socket and shuts down before the final server starts.
         for _ in range(60):
-            if subprocess.run(D+['exec',pg,'pg_isready','-U','qorbaa_pilot'],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL).returncode==0:break
+            if subprocess.run(D+['exec',pg,'pg_isready','-h','127.0.0.1','-U','qorbaa_pilot','-d','qorbaa_pilot','-t','1'],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL).returncode==0:break
             time.sleep(1)
-        else:raise RuntimeError('Isolated PostgreSQL failed')
-        with backup.open('rb') as stream:run(D+['exec','-i',pg,'pg_restore','-U','qorbaa_pilot','-d','qorbaa_pilot','--exit-on-error'],stdin=stream)
+        else:raise RuntimeError('Isolated PostgreSQL did not become ready over TCP')
+        with backup.open('rb') as stream:
+            log_run('isolated-restore',D+['exec','-i',pg,'pg_restore','-U','qorbaa_pilot','-d','qorbaa_pilot','--exit-on-error'],stdin=stream)
         log_run('restore-migrate-to-016',D+['run']+common+wrapper+[images['api'],'dist/db/migrate-cli.js'])
         assert out(D+['exec',pg,'psql','-U','qorbaa_pilot','-d','qorbaa_pilot','-Atc','select count(*) from schema_migration'])==str(EXPECTED_MIGRATIONS)
         for name in ['qorbaa_ci_test','qorbaa_browser_test']:run(D+['exec',pg,'createdb','-U','qorbaa_pilot',name])
