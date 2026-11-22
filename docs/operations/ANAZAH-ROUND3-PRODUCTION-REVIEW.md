@@ -1,6 +1,6 @@
 # Anazah round 3: production import and automated historical review
 
-Status: **implementation prepared for D-165; CI/rehearsal pending; no production import or approval executed**.
+Status: **implementation prepared for D-166; CI/rehearsal pending; no production import or approval executed**.
 
 ## Owner authorization and immutable input
 
@@ -100,7 +100,7 @@ Current status: verification/staging/preflight **done**; source identity resolut
 
 `047_lineage_cycle_reachability.sql` replaces only the cycle predicate in the existing integrity function. `anazah-production.mjs` is a dedicated two-phase importer/reviewer, pinned to the immutable Anazah digest. Neither D-108 nor D-111 is changed.
 
-The CLI requires `--production --owner-approval D-165 --phase import|review --release <candidate> --sha256 <approved-sha> --backup-receipt <root-private-file> --verification-receipt <root-private-file>`, with `--commit` only after each successful dry-run. It checks the exact production database, fresh receipts, completed original verification, migration 047, compatible shared-source identity, all 14 cohort counts, member/catalog-link fingerprints and unrelated historical rows. Unknown work/edition identities stop without overwriting.
+The CLI requires `--production --owner-approval D-166 --phase import|review --release <candidate> --sha256 <approved-sha> --backup-receipt <root-private-file> --verification-receipt <root-private-file>`, with `--commit` only after each successful dry-run. It checks the exact production database, fresh receipts, completed original verification, migration 047, compatible shared-source identity, all 14 cohort counts, member/catalog-link fingerprints and unrelated historical rows. Unknown work/edition identities stop without overwriting.
 
 The automated policy keeps the 24 originally disputed claims disputed, withholds the six structural claims of the unresolved scoped path, and permits supported non-disputed historical claims to be approved as source-attributed narrations. It never sets a human-check timestamp or an entity publication/verification approval. Existing member review decisions are preserved. Original source summaries are appended with their own approved evidence rather than editing profile history.
 

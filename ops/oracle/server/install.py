@@ -4,7 +4,7 @@ import hashlib,json,os,pathlib,pwd,shutil,subprocess,sys,fcntl,re
 HERE=pathlib.Path(__file__).resolve().parent;KIT=pathlib.Path('/opt/qurba/deploy-kit');TEMPLATES=HERE.parent/'runtime'
 LIB=pathlib.Path('/usr/local/lib/qorbaa-deploy');BASE=pathlib.Path('/var/lib/qorbaa-deploy')
 USER='qorbaa-deploy';HOME=BASE/'ssh';PRIVATE=pathlib.Path('/opt/qurba/.deploy/github-actions')
-RUNTIME_FILES=['public-release.py','mvp-upgrade.py','image-maintenance.py','public/cloudflare-networks.txt','public/dns_check.py',
+RUNTIME_FILES=['public-release.py','mvp-upgrade.py','image-maintenance.py','qorbaa-storage.service','qorbaa-storage.timer','public/cloudflare-networks.txt','public/dns_check.py',
 'mvp/Dockerfile','mvp/Dockerfile.dockerignore','mvp/Caddyfile','mvp/check-all.cjs','mvp/load-lineage.cjs','mvp/founding-check.cjs','mvp/browser.mjs']
 D=['docker','--host=unix:///var/run/docker.sock'];PROJECT='qorbaa-pilot'
 def run(args,**kwargs):return subprocess.run([str(x) for x in args],check=True,**kwargs)

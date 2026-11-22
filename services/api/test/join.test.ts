@@ -166,6 +166,30 @@ describe.skipIf(!testUrl)('public invitation and «هذا أنا»', () => {
     expect((await answer(wrong.body, 'هدى')).body).toEqual({ error: 'question_expired' });
   });
 
+  it('lets an account reset rejoin the same record through public registration', async () => {
+    await addSalmanRelatives();
+    const previous = await verified(ctx, 'salman');
+    const admin = await verified(ctx, 'fahd');
+    const family = (await ctx.pool.query('select group_id from membership where person_id = $1', [P().salman])).rows[0].group_id;
+    const previousAccount = (await ctx.pool.query('select account_id from person where id = $1', [P().salman])).rows[0].account_id;
+    await ctx.pool.query(`insert into role_assignment (account_id, role, scope_type)
+      select account_id, 'super_admin', 'global' from person where id = $1`, [P().fahd]);
+    await http().post('/api/auth/password').set('cookie', admin)
+      .send({ email: 'admin@example.test', password: 'synthetic admin password' }).expect(200);
+    await http().post('/api/admin/step-up').set('cookie', admin).send({ password: 'synthetic admin password' }).expect(200);
+    await http().post(`/api/admin/families/${family}/people/${P().salman}`).set('cookie', admin)
+      .send({ action: 'reset_account', reason: 'إعادة تسجيل تجريبية', accountId: previousAccount }).expect(200);
+    await http().get('/api/auth/me').set('cookie', previous).expect(401);
+
+    const claim = await openClaim().expect(200);
+    const correct = await answer(claim.body, 'هدى').expect(200, { state: 'verified' });
+    const current = String(correct.headers['set-cookie']).match(/qurba_session=[^;]+/)![0];
+    const focus = await http().get('/api/tree/focus/me').set('cookie', current).expect(200);
+    expect(focus.body.person).toMatchObject({ id: P().salman, registered: true });
+    const account = (await ctx.pool.query('select account_id from person where id = $1', [P().salman])).rows[0].account_id;
+    expect(account).not.toBe(previousAccount);
+  });
+
   it('offers two attempts per question and shows only the name and relation of a registered inviter after three', async () => {
     await addSalmanRelatives();
     let q = (await openClaim()).body;

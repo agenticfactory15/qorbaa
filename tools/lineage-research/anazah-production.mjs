@@ -10,7 +10,7 @@ import {verifyFiles,backupReceipt} from './production.mjs';
 
 export const SHA='045cd85380f891b0947a57272d9ce178440fbd448971f1fd47980cfabab4a3f8';
 export const ORIGIN='bc9789aeb847bc218e5d15e63728a2ef8ac3ddf4';
-export const POLICY='owner:D-165/automated-historical-v1';
+export const POLICY='owner:D-166/automated-historical-v1';
 const HOLD_RUN='cdb08e0a-edce-54d7-a934-166a35fe1737';
 const PROTECTED=['person','person_name','relation','membership','privacy_setting','kin_group','kin_graph','account','lineage_catalog_link'];
 const require=createRequire(new URL('../../services/api/package.json',import.meta.url));
@@ -153,7 +153,7 @@ export async function executeCohort(pool,original,{phase='import',commit=false,d
       and (nullif(trim(u.printed_page),'') is not null or nullif(trim(u.digital_page),'') is not null) limit 1`,[a.id,a.run_id])).rowCount;
     need(supported===1,'supporting evidence is no longer eligible');
     await c.query('update lineage_assertion set status=$2,reviewer=$3,decision_reason=$4,reviewed_at=now() where id=$1',
-     [a.id,status,POLICY,status==='approved'?'اعتماد آلي لعرض رواية تاريخية مسندة بتفويض المالك D-165؛ لا يثبت نسب عضو ولا يعني فحصًا بشريًا للصفحة':status==='disputed'?'حفظ الخلاف الموثق؛ لا يحسمه اعتماد العرض التاريخي':'تعليق المسار إلى حين كفاية الدليل على نطاقه التاريخي']);changed++;
+     [a.id,status,POLICY,status==='approved'?'اعتماد آلي لعرض رواية تاريخية مسندة بتفويض المالك D-166؛ لا يثبت نسب عضو ولا يعني فحصًا بشريًا للصفحة':status==='disputed'?'حفظ الخلاف الموثق؛ لا يحسمه اعتماد العرض التاريخي':'تعليق المسار إلى حين كفاية الدليل على نطاقه التاريخي']);changed++;
    }
    // Append only original claim summaries with their own approved supporting citations.
    for(const entity of state.lineage_entity){
@@ -186,7 +186,7 @@ export async function executeCohort(pool,original,{phase='import',commit=false,d
   const unsupported=Number((await c.query(`select count(*) n from lineage_assertion a where a.id=any($1::uuid[]) and not exists(select 1 from lineage_evidence e join reference_source_unit u on u.id=e.source_unit_id join reference_source s on s.source_id=u.source_id where e.assertion_id=a.id and e.stance='supports' and u.state='processed' and s.rights<>'denied' and (s.processing_basis='factual_research' or s.rights='permitted') and (nullif(trim(u.printed_page),'') is not null or nullif(trim(u.digital_page),'') is not null))`,[ids])).rows[0].n);
   need(unsupported===0,'unsupported historical claims');
   await c.query(commit?'commit':'rollback');
-  return {phase,committed:commit,decision:'D-165',release_sha256:SHA,policy:POLICY,cohort_counts:counts,reused_sources:reusedSources,status_counts:statuses,unsupported_claims:unsupported,publishable_entities:publishable,protected_tables_unchanged:true,prior_historical_rows_unchanged:true};
+  return {phase,committed:commit,decision:'D-166',release_sha256:SHA,policy:POLICY,cohort_counts:counts,reused_sources:reusedSources,status_counts:statuses,unsupported_claims:unsupported,publishable_entities:publishable,protected_tables_unchanged:true,prior_historical_rows_unchanged:true};
  }catch(error){await c.query('rollback');throw error;}finally{c.release();}
 }
 
@@ -194,7 +194,7 @@ function receipt(path){const st=lstatSync(path);need(st.isFile()&&!st.isSymbolic
 if(process.argv[1]&&import.meta.url===pathToFileURL(resolve(process.argv[1])).href){
  let pool;try{
   const {values:v}=parseArgs({options:{production:{type:'boolean'},commit:{type:'boolean'},phase:{type:'string'},release:{type:'string'},sha256:{type:'string'},'backup-receipt':{type:'string'},'verification-receipt':{type:'string'},'owner-approval':{type:'string'}}});
-  need(v.production&&v['owner-approval']==='D-165'&&v.phase&&v.release&&v.sha256&&v['backup-receipt']&&v['verification-receipt'],'explicit production phase, owner approval, artifact and receipts required');
+  need(v.production&&v['owner-approval']==='D-166'&&v.phase&&v.release&&v.sha256&&v['backup-receipt']&&v['verification-receipt'],'explicit production phase, owner approval, artifact and receipts required');
   const {state}=approvedPackage(v.release,v.sha256);backupReceipt(receipt(v['backup-receipt']));
   const checked=receipt(v['verification-receipt']),time=Date.parse(checked.verified_at);
   need(checked.original_verifier_passed===true&&checked.release_sha256===SHA&&checked.code_commit===ORIGIN&&checked.files_verified===31&&Number.isFinite(time)&&time<=Date.now()&&Date.now()-time<=86400000,'fresh original-verifier receipt required');

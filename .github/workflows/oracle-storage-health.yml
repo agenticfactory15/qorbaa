@@ -1,0 +1,46 @@
+name: Qorbaa storage health
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '27 */6 * * *'
+permissions: {}
+jobs:
+  check:
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || vars.ORACLE_STORAGE_MONITORING == 'enabled')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - name: Check Oracle storage report
+        env:
+          ORACLE_DEPLOY_KEY: ${{ secrets.ORACLE_DEPLOY_KEY }}
+          ORACLE_KNOWN_HOSTS: ${{ vars.ORACLE_KNOWN_HOSTS }}
+        run: |
+          python3 - <<'PY'
+          import json, os, pathlib, subprocess, tempfile
+          key = os.environ.pop('ORACLE_DEPLOY_KEY', '')
+          known = os.environ.pop('ORACLE_KNOWN_HOSTS', '')
+          if not key or not known:
+              raise SystemExit('Oracle storage monitor is missing SSH configuration')
+          with tempfile.TemporaryDirectory() as folder:
+              root = pathlib.Path(folder)
+              identity, hosts = root / 'identity', root / 'known_hosts'
+              identity.write_text(key.rstrip() + '\n')
+              identity.chmod(0o600)
+              hosts.write_text(known.rstrip() + '\n')
+              result = subprocess.run([
+                  'ssh', '-T', '-i', str(identity), '-o', 'BatchMode=yes',
+                  '-o', 'IdentitiesOnly=yes', '-o', 'StrictHostKeyChecking=yes',
+                  '-o', 'UserKnownHostsFile=' + str(hosts), '-o', 'ClearAllForwardings=yes',
+                  '-o', 'ConnectTimeout=15', 'qorbaa-deploy@84.13.138.215', 'storage-status',
+              ], capture_output=True, text=True, timeout=30)
+          if result.returncode != 0:
+              raise SystemExit('Oracle storage report could not be retrieved')
+          status = json.loads(result.stdout)
+          if status.get('status') not in ('ok', 'low'):
+              raise SystemExit('Oracle has no recent storage report')
+          gib = 1024**3
+          print(f"Oracle free space before and after cleanup: {status['free_bytes_before']/gib:.2f} GiB -> {status['free_bytes_after']/gib:.2f} GiB")
+          print(f"Deleted images: {status['removed_images']}; tracked dangling: {status['removed_dangling_images']}")
+          if status['status'] == 'low':
+              raise SystemExit('Oracle storage is below 12 GiB')
+          PY

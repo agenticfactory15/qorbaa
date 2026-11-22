@@ -1,14 +1,17 @@
-import { Body, Controller, Query, Get, HttpCode, Inject, Param, Post, Req } from '@nestjs/common';
+import { Body, Controller, Query, Get, HttpCode, Inject, Param, Post, Put, Req } from '@nestjs/common';
 import type { Request } from 'express';
 import { SessionsService } from '../identity/sessions.service';
 import { RolesService } from '../roles/roles.service';
-import { ModerationService } from './moderation.service';
+import { PagesService } from '../relatives/pages.service';
+import { RelativesService } from '../persons/relatives.service';
+import { ModerationService, requirePersonEditReason } from './moderation.service';
 
 type B = Record<string, unknown>;
 
 @Controller()
 export class ModerationController {
-  constructor(@Inject(SessionsService) private readonly sessions: SessionsService, @Inject(ModerationService) private readonly mod: ModerationService, @Inject(RolesService) private readonly roles: RolesService) {}
+  constructor(@Inject(SessionsService) private readonly sessions: SessionsService, @Inject(ModerationService) private readonly mod: ModerationService, @Inject(RolesService) private readonly roles: RolesService,
+    @Inject(PagesService) private readonly pages: PagesService, @Inject(RelativesService) private readonly relatives: RelativesService) {}
   private async acc(req: Request) { return (await this.sessions.require(req)).accountId; }
 
   @Post('reports') @HttpCode(200) async report(@Req() req: Request, @Body() b: B) { return this.mod.report(await this.acc(req), b ?? {}); }
@@ -30,6 +33,28 @@ export class ModerationController {
   @Post('admin/reports/:id') @HttpCode(200) async aAct(@Req() req: Request, @Param('id') id: string, @Body() b: B) { return this.mod.act(await this.roles.requireAdmin(req), id, b?.action, true); }
   @Post('admin/suspend') @HttpCode(200) async aSuspend(@Req() req: Request, @Body() b: B) { return this.mod.adminSuspend(await this.roles.requireAdmin(req), b?.personId, b?.suspend !== false, b?.reason); }
   @Get('admin/families') async aFamilies(@Req() req: Request) { await this.roles.requireAdmin(req); return this.mod.adminFamilies(); }
+  @Get('admin/families/:family/about') async adminAbout(@Req() req: Request, @Param('family') family: string) {
+    await this.roles.requireAdmin(req);
+    return this.pages.adminAbout(family);
+  }
+  @Put('admin/families/:family/about') async editAdminAbout(@Req() req: Request, @Param('family') family: string, @Body() b: B) {
+    return this.pages.editAbout(await this.roles.requireAdmin(req), family, b ?? {}, true);
+  }
+  @Get('admin/families/:family/people') async searchFamily(@Req() req: Request, @Param('family') family: string, @Query('q') query: string) {
+    await this.roles.requireAdmin(req);
+    return this.mod.adminSearchFamily(family, query);
+  }
+  @Get('admin/families/:family/people/:person') async personFacts(@Req() req: Request, @Param('family') family: string, @Param('person') person: string) {
+    return this.relatives.getFacts(await this.roles.requireAdmin(req), person, family);
+  }
+  @Put('admin/families/:family/people/:person') async editPerson(@Req() req: Request, @Param('family') family: string, @Param('person') person: string, @Body() b: B) {
+    const actor = await this.roles.requireAdmin(req);
+    return this.relatives.setFacts(actor, person, { ...b, reason: requirePersonEditReason(b?.reason) }, family);
+  }
+  @Post('admin/families/:family/people/:person') @HttpCode(200)
+  async managePerson(@Req() req: Request, @Param('family') family: string, @Param('person') person: string, @Body() b: B) {
+    return this.mod.adminManagePerson(await this.roles.requireAdmin(req), family, person, b ?? {});
+  }
   @Post('admin/moderators') @HttpCode(200) async aMod(@Req() req: Request, @Body() b: B) { return this.mod.adminSetModerator(await this.roles.requireAdmin(req), b?.groupId, b?.personId); }
   @Get('admin/claims') async aClaims(@Req() req: Request) { await this.roles.requireAdmin(req); return this.mod.adminPausedClaims(); }
   @Post('admin/claims/:id') @HttpCode(200) async aClaim(@Req() req: Request, @Param('id') id: string, @Body() b: B) { return this.mod.adminDecideClaim(await this.roles.requireAdmin(req), id, b?.decision); }

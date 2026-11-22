@@ -434,7 +434,10 @@ export class JoinService {
         return { result: { state: 'invite', guide: await inviteGuide(c, kin, target, asChild, mine?.personId) }, sessionToken: null };
       }
 
-      if (accountId) await c.query('select id from account where id = $1 for update', [accountId]);
+      if (accountId) {
+        const active = await c.query("select 1 from account where id = $1 and status = 'active' for update", [accountId]);
+        if (!active.rowCount) throw new ForbiddenException({ error: 'signed_out' });
+      }
       const mine = accountId ? await personOfAccount(c, accountId) : null;
       if (mine && (!asChild || !(await this.ownIsland(accountId!, c)))) throw new ConflictException({ error: 'already_member' });
       const person = (await c.query<{ account_id: string | null; life_status: string; gender: string }>(
@@ -606,6 +609,13 @@ export class JoinService {
       const v = (await c.query<{ state: string; subject_account_id: string; target_person_id: string; expires_at: Date; method: string; claimed_name: ClaimName & { gender?: 'm' | 'f' } }>(
         'select state, subject_account_id, target_person_id, expires_at, method, claimed_name from verification_case where id = $1 for update', [caseId])).rows[0]!;
       if (v.state !== 'open' || v.expires_at.getTime() < Date.now()) return { state: v.state === 'open' ? 'expired' : v.state };
+      const target = (await c.query<{ account_id: string | null }>(
+        'select account_id from person where id = $1 and removed_at is null for update', [v.target_person_id])).rows[0];
+      const active = await c.query("select 1 from account where id = $1 and status = 'active'", [v.subject_account_id]);
+      if (!target || !active.rowCount) {
+        await c.query("update verification_case set state = 'expired', closed_at = now() where id = $1", [caseId]);
+        return { state: 'expired' };
+      }
       await c.query(`insert into verification_vote (case_id, voter_account_id, answer) values ($1, $2, $3)
                      on conflict (case_id, voter_account_id) do update set answer = excluded.answer, at = now()`, [caseId, accountId, answer]);
       if (answer === 'not_him') {
@@ -615,9 +625,7 @@ export class JoinService {
       const yes = (await c.query<{ n: number }>(`select count(*)::int as n from verification_vote where case_id = $1 and answer = 'yes'`, [caseId])).rows[0]!.n;
       if (v.method === 'child_of') {
         // Her father's own «نعم» is enough; otherwise two of the relatives asked.
-        const father = (await c.query<{ account_id: string | null }>('select account_id from person where id = $1', [v.target_person_id])).rows[0]!.account_id;
-        if (yes < REQUIRED_YES && !(answer === 'yes' && father === accountId)) return { state: 'open' };
-        await c.query('select id from person where id = $1 for update', [v.target_person_id]);
+        if (yes < REQUIRED_YES && !(answer === 'yes' && target.account_id === accountId)) return { state: 'open' };
         const mine = await personOfAccount(c, v.subject_account_id);
         await this.checkChildAvailable(c, v.target_person_id, v.claimed_name, mine?.personId);
         const person = await this.attachChild(c, caseId, v.subject_account_id, v.target_person_id, v.claimed_name);
@@ -627,8 +635,7 @@ export class JoinService {
         return { state: 'verified', person } as { state: string };
       }
       if (yes < REQUIRED_YES) return { state: 'open' };
-      const t = await c.query<{ account_id: string | null }>('select account_id from person where id = $1 for update', [v.target_person_id]);
-      if (t.rows[0]!.account_id) { await c.query(`update verification_case set state = 'paused', paused_reason = 'record_has_account' where id = $1`, [caseId]); return { state: 'paused' }; }
+      if (target.account_id) { await c.query(`update verification_case set state = 'paused', paused_reason = 'record_has_account' where id = $1`, [caseId]); return { state: 'paused' }; }
       // Attach the account to this one record (D-071): never a merge.
       await c.query(`update person set account_id = $1, life_status = 'alive' where id = $2`, [v.subject_account_id, v.target_person_id]);
       await c.query(`update verification_case set state = 'verified', closed_at = now() where id = $1`, [caseId]);
