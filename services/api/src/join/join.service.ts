@@ -17,9 +17,7 @@ import { inviteGuide, prompts, questionRelatives, type JoinChallenge, type Quest
 
 export const REQUIRED_YES = 2;
 const MATCH_LIMIT: Limit = { bucket: 'join:match:ip', max: 20, windowMinutes: 60 };
-const CLAIM_REQUEST_LIMIT: Limit = { bucket: 'join:claim:request:ip', max: 20, windowMinutes: 60 };
-const NEW_CLAIM_LIMIT: Limit = { bucket: 'join:claim:new:ip:target', max: 5, windowMinutes: 24 * 60 };
-const START_TREE_LIMIT: Limit = { bucket: 'join:start:ip', max: 5, windowMinutes: 24 * 60 };
+const START_TREE_LIMIT: Limit = { bucket: 'join:claim:ip', max: 5, windowMinutes: 24 * 60 };
 const ANSWER_LIMIT: Limit = { bucket: 'join:answer:person', max: 12, windowMinutes: 24 * 60 };
 const ANSWER_IP_LIMIT: Limit = { bucket: 'join:answer:ip', max: 30, windowMinutes: 24 * 60 };
 const ATTEMPTS_PER_QUESTION = 2;
@@ -353,7 +351,6 @@ export class JoinService {
     const scope = this.scopeOf(body);
     const gender = body?.gender === 'f' || body?.gender === 'm' ? body.gender : undefined;
     if (asChild && !gender) throw bad('gender_required');
-    await this.limits.consume(CLAIM_REQUEST_LIMIT, ip);
     const matches = asChild ? await this.parents(scope, n) : await this.candidates(scope, n);
     if (matches.length !== 1) throw new ConflictException({ error: matches.length ? 'many_matches' : 'no_match' });
     const target = matches[0]!;
@@ -373,22 +370,16 @@ export class JoinService {
     const claimed: ClaimedName = { ...n, ...(asChild ? { gender } : {}), ...(returningAccount ? { returningAccount } : {}) };
     const token = newToken();
     const claimantKey = hashToken(JSON.stringify([target, accountId ?? ip, asChild ? normalizeName(n.given) : null]));
-    const row = await tx(this.pool, async c => {
-      // Serialize opening the same challenge so retries reuse its remaining attempts and count once.
-      await c.query('select pg_advisory_xact_lock(hashtext($1))', [`join:challenge:${claimantKey}`]);
-      const active = await c.query('select 1 from join_challenge where claimant_key = $1 and expires_at > now() for update', [claimantKey]);
-      if (!active.rowCount) await this.limits.consume(NEW_CLAIM_LIMIT, JSON.stringify([ip, target]), c);
-      return (await c.query<Pick<ChallengeRow, 'questions' | 'attempts'>>(
-        `insert into join_challenge (token_hash, claimant_key, target_person_id, subject_account_id, claimed_name, questions)
-         values ($1, $2, $3, $4, $5, $6)
-         on conflict (claimant_key) do update set token_hash = excluded.token_hash,
-           claimed_name = excluded.claimed_name,
-           questions = case when join_challenge.expires_at <= now() then excluded.questions else join_challenge.questions end,
-           attempts = case when join_challenge.expires_at <= now() then 0 else join_challenge.attempts end,
-           expires_at = case when join_challenge.expires_at <= now() then excluded.expires_at else join_challenge.expires_at end
-         returning questions, attempts`,
-        [hashToken(token), claimantKey, target, accountId, JSON.stringify(claimed), questions])).rows[0]!;
-    });
+    const row = (await this.pool.query<Pick<ChallengeRow, 'questions' | 'attempts'>>(
+      `insert into join_challenge (token_hash, claimant_key, target_person_id, subject_account_id, claimed_name, questions)
+       values ($1, $2, $3, $4, $5, $6)
+       on conflict (claimant_key) do update set token_hash = excluded.token_hash,
+         claimed_name = excluded.claimed_name,
+         questions = case when join_challenge.expires_at <= now() then excluded.questions else join_challenge.questions end,
+         attempts = case when join_challenge.expires_at <= now() then 0 else join_challenge.attempts end,
+         expires_at = case when join_challenge.expires_at <= now() then excluded.expires_at else join_challenge.expires_at end
+       returning questions, attempts`,
+      [hashToken(token), claimantKey, target, accountId, JSON.stringify(claimed), questions])).rows[0]!;
     return row.attempts >= row.questions.length * ATTEMPTS_PER_QUESTION
       ? { state: 'invite', guide: await inviteGuide(this.pool, kin, target, asChild, mine?.personId) }
       : questionView(token, row.questions, row.attempts);

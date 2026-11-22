@@ -272,30 +272,29 @@ describe.skipIf(!testUrl)('public invitation and «هذا أنا»', () => {
     expect((await http().post('/api/join/start').set('cookie', c).send({ family: 'x', noTribe: true, gender: 'm', name: { given: 'a', father: 'b' } })).body).toEqual({ error: 'already_member' });
   });
 
-  it('reopens a challenge from the same address without consuming new requests or restoring attempts', async () => {
+  it('reopens a challenge without a request quota and preserves its answer attempts and lifetime', async () => {
     await addSalmanRelatives();
     const starting = await openClaim().expect(200);
     const wrong = await answer(starting.body, 'اسم مختلف').expect(200);
     const { rows: [original] } = await ctx.pool.query('select expires_at from join_challenge');
-    const retries = await Promise.all(Array.from({ length: 6 }, () => openClaim().expect(200)));
-    for (const retry of retries) expect(retry.body).toMatchObject({ state: 'question', attempt: wrong.body.attempt });
+    for (let i = 0; i < 22; i++) {
+      const retry = await openClaim().expect(200);
+      expect(retry.body).toMatchObject({ state: 'question', attempt: wrong.body.attempt });
+    }
     const { rows: [current] } = await ctx.pool.query('select expires_at from join_challenge');
     expect(current.expires_at).toEqual(original.expires_at);
-    const { rows: [events] } = await ctx.pool.query("select count(*)::int as n from rate_event where bucket = 'join:claim:new:ip:target'");
-    expect(events.n).toBe(1);
   });
 
-  it('limits new challenges for one record, without blocking other records on the same address', async () => {
+  it('opens new verification requests even after the address exhausts its tree creation limit', async () => {
     await addSalmanRelatives();
     for (let i = 0; i < 5; i++) {
-      await openClaim().expect(200);
+      await http().post('/api/join/start').send({ family: `عائلة ${i}`, noTribe: true, gender: 'm', name: { given: 'زيد', father: 'عمرو' } }).expect(200);
+    }
+    for (let i = 0; i < 7; i++) {
+      const response = await openClaim().expect(200);
+      expect(response.body).toMatchObject({ state: 'question', attempt: 0 });
       await ctx.pool.query('update join_challenge set expires_at = now()');
     }
-    await openClaim().expect(429, { error: 'too_many' });
-    const different = await http().post('/api/join/claim').send({
-      family: 'الاصطناعي', name: { given: 'نورة', father: 'عبدالله' },
-    }).expect(200);
-    expect(different.body.state).toBe('question');
   });
 
   it('creating a new tree is rate-limited per address', async () => {
