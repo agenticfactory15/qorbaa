@@ -35,7 +35,17 @@ export async function startPreview(): Promise<boolean> {
   }
 
   await App.addListener('appUrlOpen', ({ url }) => void route(url));
-  const launch = await App.getLaunchUrl();
-  if (launch?.url && latest === 0) void route(launch.url);
+  // The native launch URL stays available after full-page navigations in the same WebView.
+  // Consume it once so opening another screen cannot replay the original invitation.
+  let firstPage = location.pathname === '/' && !location.search;
+  try {
+    const launchMarker = 'qurba.preview.launch-handled';
+    firstPage = sessionStorage.getItem(launchMarker) === null;
+    sessionStorage.setItem(launchMarker, '1');
+  } catch { /* the initial local page remains the fallback */ }
+  if (firstPage) {
+    const launch = await App.getLaunchUrl();
+    if (launch?.url && latest === 0) void route(launch.url);
+  }
   return true;
 }
