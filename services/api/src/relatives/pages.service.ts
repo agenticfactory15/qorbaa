@@ -212,7 +212,7 @@ export class PagesService {
     if (!isId(groupId)) throw new NotFoundException({ error: 'not_found' });
     // Owner's note 21: a family merged into another (023) opens as the one it was merged into.
     const g = (await this.pool.query<{ id: string; kind: string; name: string; parent_group_id: string | null }>(
-      'select k.id, k.kind, k.name, k.parent_group_id from kin_group g join kin_group k on k.id = coalesce(g.merged_into, g.id) where g.id = $1', [groupId])).rows[0];
+      'select k.id, k.kind, k.name, k.parent_group_id from kin_group g join kin_group k on k.id = coalesce(g.merged_into, g.id) where g.id = $1 and k.archived_at is null', [groupId])).rows[0];
     if (!g) throw new NotFoundException({ error: 'not_found' });
     groupId = g.id;
     const comp = await this.kinship.componentOf(me.personId);
@@ -265,7 +265,7 @@ export class PagesService {
       `select f.id, f.kind, f.name, family_key(f.name) as key,
               (select count(*)::int from membership m where m.group_id = f.id and m.basis = 'lineage') as members,
               exists (select 1 from membership m join person p on p.id = m.person_id where m.group_id = f.id and p.component_id = $2) as mine
-         from kin_group f where f.parent_group_id = $1 and f.merged_into is null`, [groupId, comp])).rows;
+         from kin_group f where f.parent_group_id = $1 and f.merged_into is null and f.archived_at is null`, [groupId, comp])).rows;
     const byKey = new Map<string, typeof rows>();
     for (const r of rows) byKey.set(`${r.kind}:${r.key}`, [...(byKey.get(`${r.kind}:${r.key}`) ?? []), r]);
     const subgroups = [...byKey.values()].map(xs => {
@@ -308,8 +308,8 @@ export class PagesService {
       `select r.id, r.body, r.created_at, r.refs, r.narrations, (select pn.given from person p join person_name pn on pn.person_id = p.id where p.account_id = r.author_account_id) as author,
               (select count(*)::int from revision x where x.page_id = k.id and x.hidden_by is null) as revisions
          from knowledge_page k join revision r on r.id = k.current_revision_id where k.group_id = $1`, [groupId])).rows[0];
-    const subgroups = (await this.pool.query<{ id: string; kind: string; name: string }>('select id, kind, name from kin_group where parent_group_id = $1 and merged_into is null order by name', [groupId])).rows;
-    const parent = g.parent_group_id ? (await this.pool.query<{ id: string; kind: string; name: string }>('select id, kind, name from kin_group where id = $1', [g.parent_group_id])).rows[0] ?? null : null;
+    const subgroups = (await this.pool.query<{ id: string; kind: string; name: string }>('select id, kind, name from kin_group where parent_group_id = $1 and merged_into is null and archived_at is null order by name', [groupId])).rows;
+    const parent = g.parent_group_id ? (await this.pool.query<{ id: string; kind: string; name: string }>('select id, kind, name from kin_group where id = $1 and archived_at is null', [g.parent_group_id])).rows[0] ?? null : null;
     return {
       id: g.id, kind: g.kind, name: g.name, stats: tribe ? tribe.stats : { ...st, cities }, generations: tribe ? 0 : gens, families: tribe?.families ?? null,
       founder: founder ? { personId: founder, name: (await this.names([founder])).get(founder) } : null,

@@ -4,20 +4,88 @@ import { FactsSheet } from '../tree/TreeActions';
 import { relativesErrorText } from '../tree/api';
 import {
   adminAbout, adminErrorText, adminFamilyPeople, adminPersonFacts, editAdminAbout,
-  editAdminPersonFacts, manageAdminPerson, type AdminAbout, type AdminFamilyPerson, type AdminPersonAction,
+  aSetModerator, deleteAdminFamily, editAdminFamily, editAdminPersonFacts, manageAdminPerson,
+  type AdminAbout, type AdminFamily, type AdminFamilyPerson, type AdminPersonAction,
 } from './api';
+import { toArabicDigits } from '@qurba/calendar';
 
 const errorCode = (error: unknown) => error instanceof ApiError ? error.code : 'unknown';
 const printName = (person: AdminFamilyPerson) => [person.name, person.father].filter(Boolean).join(' ');
 const factsErrorText = (code: string) => ['not_found', 'not_admin', 'step_up_required', 'phone_invalid', 'reason_invalid'].includes(code)
   ? adminErrorText(code) : relativesErrorText(code);
 
-export function FamilyMaintenance({ groupId }: { groupId: string }) {
+export function FamilyMaintenance({ family, onChange }: { family: AdminFamily; onChange: (message: string) => void }) {
   return (
     <>
-      <FamilyAboutEditor groupId={groupId} />
-      <FamilyPeopleEditor groupId={groupId} />
+      <FamilyIdentityEditor family={family} onChange={onChange} />
+      <FamilyAboutEditor groupId={family.id} />
+      <FamilyPeopleEditor groupId={family.id} onChange={onChange} />
     </>
+  );
+}
+
+function FamilyIdentityEditor({ family, onChange }: { family: AdminFamily; onChange: (message: string) => void }) {
+  const [mode, setMode] = useState<'edit' | 'delete' | null>(null);
+  const [name, setName] = useState('');
+  const [tribe, setTribe] = useState('');
+  const [editTribe, setEditTribe] = useState(false);
+  const [reason, setReason] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  function open(next: 'edit' | 'delete') {
+    setName(next === 'edit' ? family.name : ''); setTribe(family.tribe ?? ''); setEditTribe(false);
+    setReason(''); setError(''); setMode(next);
+  }
+
+  async function save(event: FormEvent) {
+    event.preventDefault();
+    if (!mode || busy) return;
+    setBusy(true); setError('');
+    try {
+      if (mode === 'edit') {
+        await editAdminFamily(family, { name, ...(editTribe ? { tribe: tribe.trim() || null } : {}), reason });
+        onChange('حُفظت بيانات العائلة.');
+      } else {
+        const { removedPeople } = await deleteAdminFamily(family, name, reason);
+        onChange(`حُذفت العائلة. أُزيل ${toArabicDigits(removedPeople)} من سجلات الأفراد من الشجرة النشطة.`);
+      }
+      setMode(null);
+    } catch (err) { setError(adminErrorText(errorCode(err))); }
+    finally { setBusy(false); }
+  }
+
+  return mode ? (
+    <form className="flow" onSubmit={save}>
+      {mode === 'delete' && (
+        <p className="note">سيختفي سجل العائلة وتتوقف روابط دعوتها. تُزال سجلات أفرادها من الشجرة، ويظل من ينتمي أيضًا إلى عائلة أخرى في تلك العائلة. يستطيع أصحاب الحسابات الدخول بحساباتهم ولا تبقى مرتبطة بالسجلات المحذوفة.</p>
+      )}
+      <label className="field">
+        <span>{mode === 'edit' ? 'اسم العائلة' : `اكتب «${family.name}» لتأكيد الحذف`}</span>
+        <input value={name} onChange={e => setName(e.target.value)} required maxLength={Math.max(40, family.name.length)} disabled={busy} />
+      </label>
+      {mode === 'edit' && <>
+        <label className="choice-item"><input type="checkbox" checked={editTribe} onChange={e => setEditTribe(e.target.checked)} disabled={busy} /><span>تغيير القبيلة</span></label>
+        {editTribe && <>
+          <label className="field"><span>اسم القبيلة</span><input value={tribe} onChange={e => setTribe(e.target.value)} maxLength={40} disabled={busy} /></label>
+          <p className="hint">اترك اسم القبيلة فارغًا لإزالة ارتباط العائلة بها.</p>
+        </>}
+      </>}
+      <label className="field"><span>السبب</span><input required minLength={3} maxLength={300} value={reason} onChange={e => setReason(e.target.value)} disabled={busy} /></label>
+      <div className="chips-row">
+        <button type="submit" className={mode === 'edit' ? 'btn primary' : 'btn quiet danger'}
+          disabled={busy || reason.trim().length < 3 || (mode === 'edit' ? name.trim().length < 2 : name !== family.name)}>
+          {mode === 'edit' ? 'احفظ بيانات العائلة' : 'أكّد حذف العائلة'}
+        </button>
+        <button type="button" className="btn quiet" disabled={busy} onClick={() => setMode(null)}>تراجع</button>
+      </div>
+      {error && <p className="alert" role="alert">{error}</p>}
+    </form>
+  ) : (
+    <div className="chips-row">
+      <button type="button" className="btn quiet" onClick={() => open('edit')}>عدّل الاسم أو القبيلة</button>
+      <button type="button" className="btn quiet danger" onClick={() => open('delete')}>احذف العائلة</button>
+    </div>
   );
 }
 
@@ -66,11 +134,11 @@ function FamilyAboutEditor({ groupId }: { groupId: string }) {
   );
 }
 
-function FamilyPeopleEditor({ groupId }: { groupId: string }) {
+function FamilyPeopleEditor({ groupId, onChange }: { groupId: string; onChange: (message: string) => void }) {
   const [query, setQuery] = useState('');
   const [matches, setMatches] = useState<AdminFamilyPerson[] | null>(null);
   const [editing, setEditing] = useState<AdminFamilyPerson | null>(null);
-  const [confirm, setConfirm] = useState<{ person: AdminFamilyPerson; action: AdminPersonAction } | null>(null);
+  const [confirm, setConfirm] = useState<{ person: AdminFamilyPerson; action: AdminPersonAction | 'assign_moderator' } | null>(null);
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -93,6 +161,12 @@ function FamilyPeopleEditor({ groupId }: { groupId: string }) {
     if (!confirm) return;
     setBusy(true); setError(''); setMessage('');
     try {
+      if (confirm.action === 'assign_moderator') {
+        await aSetModerator(groupId, confirm.person.id);
+        setConfirm(null);
+        onChange('عُيّن مشرف العائلة.');
+        return;
+      }
       const { state } = await manageAdminPerson(groupId, confirm.person, confirm.action, reason);
       setMatches(rows => rows?.flatMap(p => p.id !== confirm.person.id ? [p] : state === 'removed' ? [] : [{ ...p, accountId: null }]) ?? null);
       setMessage(state === 'removed' ? 'أُزيل السجل من الشجرة.' : 'أُلغي الحساب وبقي الشخص في الشجرة. يمكنه التسجيل من جديد أو استخدام دعوة شخصية جديدة.');
@@ -101,7 +175,7 @@ function FamilyPeopleEditor({ groupId }: { groupId: string }) {
     finally { setBusy(false); }
   }
 
-  function choose(person: AdminFamilyPerson, action: AdminPersonAction) {
+  function choose(person: AdminFamilyPerson, action: AdminPersonAction | 'assign_moderator') {
     setConfirm({ person, action }); setReason(''); setError(''); setMessage('');
   }
 
@@ -120,7 +194,10 @@ function FamilyPeopleEditor({ groupId }: { groupId: string }) {
             <div className="chips-row">
               <button type="button" className="btn quiet" disabled={busy} onClick={() => { setEditing(person); setConfirm(null); }}>عدّل البيانات</button>
               {person.accountId ? (
-                <button type="button" className="btn quiet danger" disabled={busy} onClick={() => choose(person, 'reset_account')}>ألغِ حساب قُربى</button>
+                <>
+                  <button type="button" className="btn quiet" disabled={busy} onClick={() => choose(person, 'assign_moderator')}>عيّنه مشرفًا</button>
+                  <button type="button" className="btn quiet danger" disabled={busy} onClick={() => choose(person, 'reset_account')}>ألغِ حساب قُربى</button>
+                </>
               ) : (
                 <button type="button" className="btn quiet danger" disabled={busy} onClick={() => choose(person, 'remove')}>احذف من الشجرة</button>
               )}
@@ -129,12 +206,17 @@ function FamilyPeopleEditor({ groupId }: { groupId: string }) {
         ))}
         {confirm && (
           <form className="flow" onSubmit={apply}>
-            <p className="note">{confirm.action === 'reset_account'
+            <p className="note">{confirm.action === 'assign_moderator'
+              ? `سيصبح ${printName(confirm.person)} مشرف العائلة مكان المشرف الحالي إن وُجد.`
+              : confirm.action === 'reset_account'
               ? `إلغاء حساب ${printName(confirm.person)} ينهي جلساته ووسائل دخوله الحالية. يبقى سجله في الشجرة ويمكنه التسجيل من جديد. تبقى منشوراته السابقة مرتبطة بالحساب القديم.`
               : `حذف ${printName(confirm.person)} يزيل الشخص وروابطه من الشجرة.`}</p>
-            <label className="field"><span>السبب</span><input required minLength={3} maxLength={300} value={reason} onChange={e => setReason(e.target.value)} /></label>
+            {confirm.action !== 'assign_moderator' && <label className="field"><span>السبب</span><input required minLength={3} maxLength={300} value={reason} onChange={e => setReason(e.target.value)} /></label>}
             <div className="chips-row">
-              <button type="submit" className="btn quiet danger" disabled={busy || reason.trim().length < 3}>{confirm.action === 'reset_account' ? 'أكّد إلغاء الحساب' : 'أكّد الحذف من الشجرة'}</button>
+              <button type="submit" className={confirm.action === 'assign_moderator' ? 'btn primary' : 'btn quiet danger'}
+                disabled={busy || (confirm.action !== 'assign_moderator' && reason.trim().length < 3)}>
+                {confirm.action === 'assign_moderator' ? 'أكّد تعيين المشرف' : confirm.action === 'reset_account' ? 'أكّد إلغاء الحساب' : 'أكّد الحذف من الشجرة'}
+              </button>
               <button type="button" className="btn quiet" disabled={busy} onClick={() => { setConfirm(null); setError(''); }}>تراجع</button>
             </div>
           </form>

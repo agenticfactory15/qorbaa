@@ -46,7 +46,7 @@ export class KinshipService {
               pa.gender as ga, pb.gender as gb
          from relation r join person_record fp on fp.id = r.from_record join person_record tp on tp.id = r.to_record
          join person pa on pa.id = fp.person_id join person pb on pb.id = tp.person_id
-        where pa.component_id = $1 or pb.component_id = $1`,
+        where (pa.component_id = $1 or pb.component_id = $1) and pa.removed_at is null and pb.removed_at is null`,
       [component],
     );
     const genders = new Map<string, Gender>(persons.rows.map(p => [p.id, p.gender]));

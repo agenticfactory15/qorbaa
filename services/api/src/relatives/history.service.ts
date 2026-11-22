@@ -23,7 +23,8 @@ export class FamilyHistoryService {
   private async access(accountId: string, groupIn: string) {
     const me = await personOfAccount(this.pool, accountId);
     if (!me || !isId(groupIn)) throw new NotFoundException({ error: 'not_found' });
-    const g = (await this.pool.query<{ id: string }>('select coalesce(merged_into, id) as id from kin_group where id = $1', [groupIn])).rows[0];
+    const g = (await this.pool.query<{ id: string }>(
+      'select k.id from kin_group g join kin_group k on k.id = coalesce(g.merged_into, g.id) where g.id = $1 and k.archived_at is null', [groupIn])).rows[0];
     const comp = (await this.kinship.componentOf(me.personId)).component;
     if (!g || !comp) throw new NotFoundException({ error: 'not_found' });
     const ok = await this.pool.query(`select 1 from membership m join person p on p.id = m.person_id join kin_group k on k.id = m.group_id

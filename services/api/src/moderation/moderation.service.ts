@@ -2,10 +2,12 @@ import { BadRequestException, ConflictException, ForbiddenException, Inject, Inj
 import type { Pool, PoolClient } from 'pg';
 import { PG, tx } from '../db/db';
 import { KinshipService } from '../kinship/kinship.service';
-import { normalizeName } from '@qurba/arabic';
+import { refreshComponents } from '../kinship/graph';
+import { familyKey, normalizeName } from '@qurba/arabic';
+import { findOrCreateTribe, lockFamilyIdentity } from '../join/family';
 import { requireAdminFamily, requireAdminFamilyPerson } from '../persons/admin-scope';
 import { removePerson } from '../changes/changes.service';
-import { changeSet, personOfAccount } from '../persons/persons';
+import { changeSet, optionalNamePart, personOfAccount } from '../persons/persons';
 import { open } from '../relatives/notes.crypto';
 import { RolesService } from '../roles/roles.service';
 
@@ -302,10 +304,10 @@ export class ModerationService {
 
   /** Exactly one active moderator per family (D-070); the super admin can change it (D-085). */
   async adminSetModerator(admin: string, groupId: unknown, personId: unknown) {
-    if (!isId(groupId) || !isId(personId)) throw bad('invalid');
+    if (typeof groupId !== 'string' || typeof personId !== 'string') throw bad('invalid');
     return tx(this.pool, async c => {
-      const t = (await c.query<{ account_id: string | null }>(`select p.account_id from person p join membership m on m.person_id = p.id where p.id = $1 and m.group_id = $2`, [personId, groupId])).rows[0];
-      if (!t?.account_id) throw bad('person_invalid');
+      const t = await requireAdminFamilyPerson(c, groupId, personId, true);
+      if (!t.account_id) throw bad('person_invalid');
       await c.query(`update role_assignment set ends = now() where role = 'family_moderator' and scope_id = $1 and ends is null`, [groupId]);
       await c.query(`insert into role_assignment (account_id, role, scope_type, scope_id, granted_by) values ($1, 'family_moderator', 'group', $2, $3)`, [t.account_id, groupId, admin]);
       await this.roles.audit(c, admin, 'admin.set_moderator', `group:${groupId}`, { to: t.account_id });
@@ -314,18 +316,100 @@ export class ModerationService {
   }
 
   async adminFamilies() {
-    const r = await this.pool.query<{ id: string; name: string; members: number; moderator: string | null }>(
-      `select g.id, g.name, count(m.person_id)::int as members,
+    const r = await this.pool.query<{ id: string; name: string; parentId: string | null; tribe: string | null; members: number; moderator: string | null }>(
+      `select g.id, g.name, g.parent_group_id as "parentId", tribe.name as tribe, count(m.person_id)::int as members,
               (select pn.given from role_assignment ra join person p on p.account_id = ra.account_id join person_name pn on pn.person_id = p.id
                 where ra.role = 'family_moderator' and ra.scope_id = g.id and ra.ends is null limit 1) as moderator
-         from kin_group g left join membership m on m.group_id = g.id where g.kind = 'family' group by g.id order by g.name`);
+         from kin_group g left join membership m on m.group_id = g.id
+         left join lateral (
+           with recursive parents(id, kind, name, parent_group_id) as (
+             select id, kind, name, parent_group_id from kin_group where id = g.parent_group_id
+             union
+             select k.id, k.kind, k.name, k.parent_group_id from kin_group k join parents p on p.parent_group_id = k.id
+           )
+           select name from parents where kind = 'tribe' order by id limit 1
+         ) tribe on true
+        where g.kind = 'family' and g.merged_into is null and g.archived_at is null group by g.id, tribe.name order by g.name, g.id`);
     return r.rows;
+  }
+
+  private async lockFamily(c: PoolClient, id: string, expectedName: unknown, expectedParentId: unknown) {
+    // Validate the UUID before querying it and serialize edits and deletion of the same group.
+    await requireAdminFamily(c, id);
+    const { rows: [family] } = await c.query<{ name: string; parentId: string | null }>(
+      `select name, parent_group_id as "parentId" from kin_group
+        where id = $1 and kind = 'family' and merged_into is null and archived_at is null for update`, [id]);
+    if (!family) throw new NotFoundException({ error: 'not_found' });
+    if (family.name !== expectedName || family.parentId !== expectedParentId) throw new ConflictException({ error: 'family_changed' });
+    return family;
+  }
+
+  async adminEditFamily(actor: string, id: string, b: Record<string, unknown>) {
+    const name = optionalNamePart(b.name);
+    const tribe = optionalNamePart(b.tribe);
+    const reason = requirePersonEditReason(b.reason);
+    if (!name || familyKey(name).length < 2 || (tribe !== undefined && tribe !== null && normalizeName(tribe).length < 2)) throw bad('name_invalid');
+    return tx(this.pool, async c => {
+      const before = await this.lockFamily(c, id, b.expectedName, b.expectedParentId);
+      const parentId = tribe === undefined ? before.parentId : tribe === null ? null : await findOrCreateTribe(c, tribe);
+      if (parentId !== before.parentId || familyKey(name) !== familyKey(before.name)) await lockFamilyIdentity(c, name, parentId, true, id);
+      if (name !== before.name || parentId !== before.parentId) {
+        await c.query('update kin_group set name = $2, parent_group_id = $3 where id = $1', [id, name, parentId]);
+        await this.roles.audit(c, actor, 'admin.family_edit', `group:${id}`, { reason, before, after: { name, parentId } });
+      }
+      return { ok: true };
+    });
+  }
+
+  async adminDeleteFamily(actor: string, id: string, b: Record<string, unknown>) {
+    const reason = requirePersonEditReason(b.reason);
+    return tx(this.pool, async c => {
+      const family = await this.lockFamily(c, id, b.expectedName, b.expectedParentId);
+      if (b.confirmName !== family.name) throw bad('family_confirmation');
+      // Lock the people before deciding whether they still belong to another active family.
+      await c.query(`select p.id from person p join membership m on m.person_id = p.id
+                      where m.group_id = $1 order by p.id for update of p`, [id]);
+      const { rows: exclusive } = await c.query<{ id: string }>(
+        `select p.id from membership m join person p on p.id = m.person_id and p.removed_at is null
+          where m.group_id = $1 and not exists (
+            select from membership other join kin_group g on g.id = other.group_id
+             where other.person_id = p.id and other.group_id <> $1 and other.status = 'active'
+               and g.kind = 'family' and g.archived_at is null and g.merged_into is null
+          )`, [id]);
+      const people = exclusive.map(p => p.id);
+      const neighbors = people.length ? (await c.query<{ id: string }>(
+        `with removed as (select unnest($1::uuid[]) as id)
+         select distinct case when a.id is null then l.a else l.b end as id from person_link l
+          left join removed a on a.id = l.a left join removed b on b.id = l.b
+         where (a.id is null) <> (b.id is null)`, [people])).rows : [];
+
+      await c.query(`insert into archived_family_membership
+                        (archive_group_id, group_id, person_id, basis, status, previous_account_id, previous_component_id)
+                      select $1, m.group_id, m.person_id, m.basis, m.status,
+                             case when p.id = any($2::uuid[]) then p.account_id end,
+                             case when p.id = any($2::uuid[]) then p.component_id end
+                        from membership m join person p on p.id = m.person_id
+                       where m.group_id = $1 or m.person_id = any($2::uuid[])`, [id, people]);
+      const removed = await c.query('delete from membership where group_id = $1 or person_id = any($2::uuid[])', [id, people]);
+      await c.query(`update person set removed_at = now(), removed_by = $2, account_id = null, component_id = null
+                      where id = any($1::uuid[])`, [people, actor]);
+      await c.query(`update role_assignment set ends = now()
+                      where scope_type = 'group' and scope_id = $1 and ends is null`, [id]);
+      await c.query('update kin_group set archived_at = now() where id = $1', [id]);
+      await refreshComponents(c, neighbors.map(p => p.id));
+      await this.roles.audit(c, actor, 'admin.family_archive', `group:${id}`, {
+        reason, ...family, removedPeople: people.length, removedMemberships: removed.rowCount,
+      });
+      return { ok: true, removedPeople: people.length };
+    });
   }
 
   /** Claims paused by «ليس هو» or a record that already had an account (FR-006). */
   async adminPausedClaims() {
     const r = await this.pool.query<{ id: string; claimed_name: { given: string; father: string; grandfather?: string }; paused_reason: string | null; target: string; opened_at: Date }>(
-      `select c.id, c.claimed_name, c.paused_reason, pn.given as target, c.opened_at from verification_case c join person_name pn on pn.person_id = c.target_person_id where c.state = 'paused' order by c.opened_at`);
+      `select c.id, c.claimed_name, c.paused_reason, pn.given as target, c.opened_at from verification_case c
+        join person p on p.id = c.target_person_id and p.removed_at is null join person_name pn on pn.person_id = p.id
+        where c.state = 'paused' order by c.opened_at`);
     return r.rows.map(x => ({ id: x.id, claimed: [x.claimed_name?.given, x.claimed_name?.father, x.claimed_name?.grandfather].filter(Boolean).join(' بن '), target: x.target, reason: x.paused_reason, openedAt: x.opened_at.toISOString() }));
   }
   async adminDecideClaim(admin: string, caseId: string, decision: unknown) {

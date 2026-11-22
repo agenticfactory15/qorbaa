@@ -89,12 +89,12 @@ export class JoinService {
   private async inviteFamily(c: Pool | PoolClient, accountId: string, adminGroup?: string) {
     if (adminGroup !== undefined && !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(adminGroup)) throw new NotFoundException({ error: 'family_share_unavailable' });
     const { rows } = adminGroup
-      ? await c.query<InviteFamily>(`select ${inviteColumns} from kin_group g where g.id = $1 and g.kind = 'family' and g.merged_into is null`, [adminGroup])
+      ? await c.query<InviteFamily>(`select ${inviteColumns} from kin_group g where g.id = $1 and g.kind = 'family' and g.merged_into is null and g.archived_at is null`, [adminGroup])
       : await c.query<InviteFamily>(
       `select distinct ${inviteColumns} from person p join membership m on m.person_id = p.id
          join kin_group g on g.id = m.group_id
         where p.account_id = $1 and p.removed_at is null and m.basis = 'lineage' and m.status = 'active'
-          and g.kind = 'family' and g.merged_into is null limit 2`, [accountId]);
+          and g.kind = 'family' and g.merged_into is null and g.archived_at is null limit 2`, [accountId]);
     if (rows.length !== 1) throw new ForbiddenException({ error: 'family_share_unavailable' });
     return rows[0]!;
   }
@@ -150,16 +150,18 @@ export class JoinService {
       const slug = token.slice('family:'.length);
       if (!validFamilySlug(slug)) return null;
       const { rows } = await this.pool.query<{ group_id: string }>(
-        `with recursive groups(id, merged_into) as (
-           select g.id, g.merged_into from family_invite_name n join kin_group g on g.id = n.group_id where n.slug = lower($1)
+        `with recursive groups(id, merged_into, archived_at) as (
+           select g.id, g.merged_into, g.archived_at from family_invite_name n join kin_group g on g.id = n.group_id where n.slug = lower($1)
            union
-           select g.id, g.merged_into from groups p join kin_group g on g.id = p.merged_into
-         ) select id as group_id from groups where merged_into is null`, [slug]);
+           select g.id, g.merged_into, g.archived_at from groups p join kin_group g on g.id = p.merged_into
+         ) select id as group_id from groups where merged_into is null and archived_at is null`, [slug]);
       return rows[0] ? { group_id: rows[0].group_id, component_id: null } : null;
     }
     if (!looksLikeToken(token)) return null;
     const r = await this.pool.query<{ group_id: string | null; component_id: string | null; expires_at: Date }>(
-      `select group_id, component_id, expires_at from invite where token_hash = $1 and kind = 'public'`, [hashToken(token)]);
+      `select i.group_id, i.component_id, i.expires_at from invite i left join kin_group g on g.id = i.group_id
+        where i.token_hash = $1 and i.kind = 'public' and i.declined_at is null and g.archived_at is null
+          and (i.group_id is not null or exists (select from person p where p.component_id = i.component_id and p.removed_at is null))`, [hashToken(token)]);
     const i = r.rows[0];
     return i && i.expires_at.getTime() > Date.now() ? i : null;
   }
@@ -213,7 +215,7 @@ export class JoinService {
     const r = await this.pool.query<{ component_id: string; name: string; tribe: string | null }>(
       `select distinct p.component_id, g.name, t.name as tribe from kin_group g left join kin_group t on t.id = g.parent_group_id
          join membership m on m.group_id = g.id join person p on p.id = m.person_id
-        where g.kind = 'family' and g.merged_into is null and p.component_id is not null and family_key(g.name) = family_key($1)`, [name]);
+        where g.kind = 'family' and g.merged_into is null and g.archived_at is null and p.component_id is not null and family_key(g.name) = family_key($1)`, [name]);
     const by = new Map<string, { name: string; tribe: string | null; trees: Set<string> }>();
     for (const x of r.rows) {
       const k = x.tribe ? normalizeName(x.tribe) : '';
@@ -272,7 +274,7 @@ export class JoinService {
       const r = await this.pool.query<{ component_id: string; group_id: string; tribe: string | null }>(
         `select distinct p.component_id, g.id as group_id, t.name as tribe from kin_group g left join kin_group t on t.id = g.parent_group_id
            join membership m on m.group_id = g.id join person p on p.id = m.person_id
-          where g.kind = 'family' and g.merged_into is null and p.component_id is not null and family_key(g.name) = family_key($1)`, [fam]);
+          where g.kind = 'family' and g.merged_into is null and g.archived_at is null and p.component_id is not null and family_key(g.name) = family_key($1)`, [fam]);
       const tribe = (scope.tribe ?? '').trim();
       if (scope.exactTribe) {
         groups = [...new Set(r.rows.filter(x => normalizeName(x.tribe ?? '') === normalizeName(tribe)).map(x => x.group_id))];
@@ -596,7 +598,9 @@ export class JoinService {
   async status(accountId: string): Promise<JoinStatus> {
     const hasPerson = !!(await personOfAccount(this.pool, accountId));
     const r = await this.pool.query<{ id: string; state: string; claimed_name: ClaimName | null; expires_at: Date | null; attempt: number; required_yes: number }>(
-      `select id, state, claimed_name, expires_at, attempt, required_yes from verification_case where subject_account_id = $1 and method in ('public_match', 'child_of') order by opened_at desc limit 1`, [accountId]);
+      `select c.id, c.state, c.claimed_name, c.expires_at, c.attempt, c.required_yes from verification_case c
+        join person p on p.id = c.target_person_id and p.removed_at is null
+        where c.subject_account_id = $1 and c.method in ('public_match', 'child_of') order by c.opened_at desc limit 1`, [accountId]);
     const v = r.rows[0];
     if (!v) return { state: 'none', name: null, yes: 0, required: REQUIRED_YES, asked: false, canRetry: false, hasPerson };
     let state = v.state as JoinStatus['state'];
@@ -613,6 +617,7 @@ export class JoinService {
   async pending(accountId: string) {
     const r = await this.pool.query<{ id: string; claimed_name: ClaimName & { gender?: string }; target: string; method: string; asked_at: Date }>(
       `select c.id, c.claimed_name, c.target_person_id as target, c.method, a.asked_at from verification_case c join verification_ask a on a.case_id = c.id
+        join person p on p.id = c.target_person_id and p.removed_at is null
         where a.account_id = $1 and c.state = 'open' and c.expires_at > now()
           and not exists (select 1 from verification_vote v where v.case_id = c.id and v.voter_account_id = $1)
         order by c.opened_at`, [accountId]);

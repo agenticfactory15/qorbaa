@@ -23,7 +23,11 @@ export async function refreshComponents(c: Db, personIds: string[]): Promise<voi
       `with recursive comp(id) as (
          select $1::uuid
          union
-         select case when l.a = comp.id then l.b else l.a end from person_link l join comp on l.a = comp.id or l.b = comp.id
+         select adjacent.id from comp cross join lateral (
+           select b as id from person_link where a = comp.id
+           union
+           select a as id from person_link where b = comp.id
+         ) adjacent
        )
        select p.id, p.component_id as old from comp join person p on p.id = comp.id`,
       [seed],
