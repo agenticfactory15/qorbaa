@@ -21,7 +21,7 @@ export async function familySlugAvailable(c: Pool | PoolClient, slug: string, gr
 /** Serializes edits per family. The registry reserves each public address across all families. */
 export async function reserveFamilySlug(c: PoolClient, group: string, actor: string, slug: string, admin = false): Promise<string> {
   const { rows: [family] } = await c.query<{ invite_slug: string | null; invite_created_by: string | null }>(
-    "select invite_slug, invite_created_by from kin_group where id = $1 and kind = 'family' and merged_into is null for update", [group]);
+    "select invite_slug, invite_created_by from kin_group where id = $1 and kind = 'family' and merged_into is null and archived_at is null for update", [group]);
   if (!family) throw new NotFoundException({ error: 'family_share_unavailable' });
   if (family.invite_slug === slug) return slug;
   if (family.invite_slug && family.invite_created_by !== actor && !admin) throw new ForbiddenException({ error: 'family_link_edit_forbidden' });
@@ -47,13 +47,18 @@ export async function findOrCreateTribe(c: PoolClient, name: string): Promise<st
     ?? (await c.query<{ id: string }>("insert into kin_group (kind, name) values ('tribe', $1) returning id", [name])).rows[0]!.id;
 }
 
-export async function createFamilyGroup(c: PoolClient, family: string, tribe: string | null, requireNew: boolean): Promise<string> {
-  const tribeId = tribe ? await findOrCreateTribe(c, tribe) : null;
+export async function lockFamilyIdentity(c: PoolClient, family: string, tribeId: string | null, requireNew: boolean, except: string | null = null) {
   await c.query("select pg_advisory_xact_lock(hashtextextended('family:' || $1, 0))", [JSON.stringify([familyKey(family), tribeId])]);
   if (requireNew && (await c.query(`
-    select 1 from kin_group where kind = 'family' and merged_into is null
+    select 1 from kin_group where kind = 'family' and merged_into is null and archived_at is null
       and family_key(name) = family_key($1) and parent_group_id is not distinct from $2::uuid
-  `, [family, tribeId])).rowCount) throw new ConflictException({ error: 'family_exists' });
+      and id is distinct from $3::uuid
+  `, [family, tribeId, except])).rowCount) throw new ConflictException({ error: 'family_exists' });
+}
+
+export async function createFamilyGroup(c: PoolClient, family: string, tribe: string | null, requireNew: boolean): Promise<string> {
+  const tribeId = tribe ? await findOrCreateTribe(c, tribe) : null;
+  await lockFamilyIdentity(c, family, tribeId, requireNew);
   return (await c.query<{ id: string }>(
     "insert into kin_group (kind, name, parent_group_id) values ('family', $1, $2) returning id", [family, tribeId],
   )).rows[0]!.id;

@@ -6,6 +6,7 @@ import { ReportButton } from '../moderation/Moderation';
 
 // Reports, moderator queue, feedback and data requests, admin step-up (FR-025, FR-095, FR-096, FR-075, FR-090).
 const reply = (body: unknown, status = 200) => Promise.resolve(new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } }));
+const family = { id: 'family', name: 'الاصطناعية', parentId: 'tribe', tribe: 'قبيلة تجريبية', members: 12, moderator: null };
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 describe('moderation screens', () => {
@@ -56,7 +57,7 @@ describe('moderation screens', () => {
       return reply({ state: 'account_reset' });
     });
     vi.stubGlobal('fetch', request);
-    render(<FamilyMaintenance groupId="family" />);
+    render(<FamilyMaintenance family={family} onChange={vi.fn()} />);
     fireEvent.click(screen.getByRole('button', { name: 'عدّل نبذة العائلة' }));
     fireEvent.change(await screen.findByLabelText('نبذة العائلة'), { target: { value: 'نبذة تجريبية' } });
     fireEvent.change(screen.getByLabelText('سبب التعديل'), { target: { value: 'إضافة النبذة' } });
@@ -86,6 +87,30 @@ describe('moderation screens', () => {
     expect(JSON.parse(String(reset?.[1]?.body))).toEqual({
       action: 'reset_account', reason: 'إعادة تسجيل تجريبية', accountId: 'account-old',
     });
+  });
+
+  it('edits the same family and explicitly confirms removing a populated family', async () => {
+    const fetch = vi.fn((_url: string, _init?: RequestInit) => reply({ ok: true, removedPeople: 12 }));
+    const onChange = vi.fn();
+    vi.stubGlobal('fetch', fetch);
+    render(<FamilyMaintenance family={family} onChange={onChange} />);
+    fireEvent.click(screen.getByRole('button', { name: 'عدّل الاسم أو القبيلة' }));
+    fireEvent.change(screen.getByLabelText('اسم العائلة'), { target: { value: 'تجربة جديدة' } });
+    fireEvent.click(screen.getByLabelText('تغيير القبيلة'));
+    fireEvent.change(screen.getByLabelText('اسم القبيلة'), { target: { value: 'قبيلة أخرى' } });
+    fireEvent.change(screen.getByLabelText('السبب'), { target: { value: 'تصحيح الاسم والقبيلة' } });
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'احفظ بيانات العائلة' })); });
+    expect(fetch.mock.calls[0]?.[0]).toBe('/api/admin/families/family');
+    expect(JSON.parse(String(fetch.mock.calls[0]?.[1]?.body))).toMatchObject({ name: 'تجربة جديدة', tribe: 'قبيلة أخرى', expectedName: family.name, expectedParentId: family.parentId });
+    fireEvent.click(screen.getByRole('button', { name: 'احذف العائلة' }));
+    const confirm = screen.getByRole('button', { name: 'أكّد حذف العائلة' });
+    fireEvent.change(screen.getByLabelText('السبب'), { target: { value: 'بيانات استيراد تجريبية' } });
+    expect(confirm.hasAttribute('disabled')).toBe(true);
+    fireEvent.change(screen.getByLabelText(/لتأكيد الحذف/), { target: { value: family.name } });
+    await act(async () => { fireEvent.click(confirm); });
+    expect(fetch.mock.calls[1]?.[0]).toBe('/api/admin/families/family/delete');
+    expect(JSON.parse(String(fetch.mock.calls[1]?.[1]?.body))).toMatchObject({ confirmName: family.name });
+    expect(onChange).toHaveBeenCalledTimes(2);
   });
 
 });

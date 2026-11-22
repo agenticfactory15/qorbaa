@@ -43,7 +43,7 @@ export async function familyPrivacyGroup(c: Pool | PoolClient, id: string, lock 
   }
   const r = await c.query<{ id: string }>(
     `select canonical.id from kin_group alias join kin_group canonical on canonical.id = coalesce(alias.merged_into, alias.id)
-      where alias.id = $1 and canonical.kind = 'family' and canonical.merged_into is null ${lock ? 'for update of canonical' : ''}`, [id],
+      where alias.id = $1 and canonical.kind = 'family' and canonical.merged_into is null and canonical.archived_at is null ${lock ? 'for update of canonical' : ''}`, [id],
   );
   if (!r.rows[0]) throw new NotFoundException({ error: 'family_not_found' });
   return r.rows[0].id;

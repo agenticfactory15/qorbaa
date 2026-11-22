@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { toArabicDigits } from '@qurba/calendar';
+import { familyKey, normalizeName } from '@qurba/arabic';
 import { Shell } from '../auth/AuthScreens';
 import { FamilyMaintenance } from './FamilyMaintenance';
 import { FamilyPrivacyEditor } from './FamilyPrivacy';
@@ -8,7 +9,7 @@ import { FamilyInviteOption } from '../tree/FamilyInviteOption';
 import { ApiError } from '../auth/api';
 import {
   aAct, aAnswer, aApproveDisclosure, aAudit, aClaims, aCreateFund, aDecideClaim, aDisclose, adminErrorText, aEnableFund, aBackups, aFamilies, aFeedback, aFunds, aPush, aReports,
-  aSetModerator, aSuspend, aSuspendFund, modAct, modMemory, modQueue, myFeedback, report, sendFeedback, stepUp, type ObjectType, type ReportRow,
+  aSuspend, aSuspendFund, modAct, modMemory, modQueue, myFeedback, report, sendFeedback, stepUp, type AdminFamily, type ObjectType, type ReportRow,
   type ModView,
 } from './api';
 
@@ -129,6 +130,7 @@ export function AdminConsole() {
   const [tab, setTab] = useState<'reports' | 'families' | 'claims' | 'feedback' | 'funds' | 'push' | 'backups' | 'audit'>('reports');
   const [data, setData] = useState<unknown>(null);
   const [msg, setMsg] = useState<string | null>(null);
+  const [familySearch, setFamilySearch] = useState('');
   const loaders = { reports: aReports, families: aFamilies, claims: aClaims, feedback: aFeedback, funds: aFunds, push: aPush, backups: aBackups, audit: aAudit };
   const load = () => loaders[tab]().then(d => { setData(d); setReady(true); }, e => { setReady(false); setError(adminErrorText(codeOf(e))); });
   useEffect(() => { void load(); }, [tab]);
@@ -148,6 +150,9 @@ export function AdminConsole() {
   }
   type Any = Record<string, string | number | null>;
   const rows = (data as Any[]) ?? [];
+  const query = familyKey(familySearch);
+  const families = tab === 'families' && Array.isArray(data) ? (data as AdminFamily[]).filter(f => typeof f.name === 'string' &&
+    (!query || familyKey(f.name).includes(query) || normalizeName(f.tribe ?? '').includes(normalizeName(familySearch.trim())))) : [];
   return (
     <Shell>
       <section className="flow">
@@ -195,16 +200,17 @@ export function AdminConsole() {
           </article>
         ))}
         {tab === 'families' && <FoundingImport onImported={() => void load()} />}
-        {tab === 'families' && rows.map(f => (
+        {tab === 'families' && (
+          <label className="field"><span>ابحث باسم العائلة أو القبيلة</span><input type="search" value={familySearch} onChange={e => setFamilySearch(e.target.value)} /></label>
+        )}
+        {tab === 'families' && query && families.length === 0 && <p className="hint">لا توجد عائلة تطابق البحث.</p>}
+        {families.map(f => (
           <article key={f.id} className="card flow">
-            <p className="post-author">عائلة {f.name}</p><p className="hint">{f.members} اسمًا · المشرف: {f.moderator ?? 'لا أحد'}</p>
-            <FamilyPrivacyEditor groupId={String(f.id)} />
-            <FamilyInviteOption groupId={String(f.id)} />
-            <FamilyMaintenance groupId={String(f.id)} />
-            <form className="comment-form" onSubmit={e => { e.preventDefault(); const v = (e.currentTarget.elements.namedItem('p') as HTMLInputElement).value.trim(); void act(aSetModerator(String(f.id), v), 'عُيّن المشرف.'); }}>
-              <label className="sr" htmlFor={`m-${f.id}`}>معرّف الشخص</label><input id={`m-${f.id}`} name="p" placeholder="معرّف الشخص (uuid)" dir="ltr" />
-              <button type="submit" className="btn quiet small">عيّن مشرفًا</button>
-            </form>
+            <p className="post-author">عائلة {f.name}</p>
+            <p className="hint">{toArabicDigits(f.members)} اسمًا · المشرف {f.moderator ?? 'لا أحد'}{f.tribe && <> · القبيلة {f.tribe}</>}</p>
+            <FamilyPrivacyEditor groupId={f.id} />
+            <FamilyInviteOption groupId={f.id} />
+            <FamilyMaintenance family={f} onChange={message => { setMsg(message); void load(); }} />
           </article>
         ))}
         {tab === 'families' && (

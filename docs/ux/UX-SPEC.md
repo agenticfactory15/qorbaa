@@ -295,6 +295,8 @@ The admin's «العائلات» tab can preview and import a new named family u
 
 The platform admin can configure privacy defaults while importing a new family or from «افتراضيات الخصوصية» in the families list (D-160). The form separates men's and women's fields and explains that changes also reach existing records that inherit. In «خصوصيتي», the member can select «افتراضي العائلة» or save an individual audience. Existing privacy and consent gates apply.
 
+In the stepped-up platform console (FR-090), search families by name or tribe. Edit a family's display name or change its tribe with a reason. Keep the group identifier and the existing invitation addresses when editing. Assign a moderator by selecting a registered person from the family search. To delete a family with or without members, enter its exact name and the reason. The action archives the family, stops its invitation links and removes its exclusive people from the live tree. People with another active family membership remain there. Accounts attached exclusively to archived people keep their credentials for use with the correct tree. Historical records and the previous memberships stay in the archive.
+
 ### 8.3 Growing the tree: guidance (FR-009)
 
 The goal is that every member, every week, does one small thing that makes the tree richer: an invitation, a name, a date, a memory. Guidance is **specific, kind and one at a time**. There are **no points, badges, streaks or leaderboards** (D-026) and no blame; suggestions count toward the notification limits (D-025). A **completion percentage** exists only privately for the user (D-063): his profile, then invitations of the 1st, 2nd and 3rd degree, counted when the invitee joins.

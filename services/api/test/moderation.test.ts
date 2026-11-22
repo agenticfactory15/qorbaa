@@ -20,6 +20,48 @@ describe.skipIf(!testUrl)('moderation and admin console', () => {
   }
   const group = async (c: string) => (await http().get('/api/groups/mine').set('cookie', c)).body.find((x: { kind: string }) => x.kind === 'family').id as string;
 
+  it('renames, reassigns the tribe and archives a populated family from the stepped-up console', async () => {
+    const member = await verified(ctx, 'noura');
+    const admin = await verified(ctx, 'fahd');
+    await makeAdmin(admin, 'fahd', 'family-admin@example.test');
+    const account = await accOf('fahd');
+    const id = await group(admin);
+    const path = `/api/admin/families/${id}`;
+    const list = () => http().get('/api/admin/families').set('cookie', admin).expect(200);
+    const before = (await list()).body.find((f: { id: string }) => f.id === id);
+    const values = { expectedName: before.name, expectedParentId: before.parentId, name: 'عائلة تجريبية جديدة', tribe: 'قبيلة تجريبية', reason: 'تصحيح بيانات الاختبار' };
+    await http().put(path).set('cookie', member).send(values).expect(403);
+    await http().post(`${path}/invite`).set('cookie', admin).send({ slug: 'TemporaryExample' }).expect(200);
+    await http().put(path).set('cookie', admin).send(values).expect(200);
+    await http().put(path).set('cookie', admin).send(values).expect(409, { error: 'family_changed' });
+    const after = (await list()).body.find((f: { id: string }) => f.id === id);
+    expect(after).toMatchObject({ name: values.name, tribe: values.tribe, members: before.members });
+    const link = '/api/join/link/family:TemporaryExample';
+    await http().get(link).expect(200);
+    const other = (await ctx.pool.query("insert into kin_group(kind, name) values ('family', 'عائلة تجريبية أخرى') returning id")).rows[0].id;
+    await ctx.pool.query("insert into membership(person_id, group_id, basis) values ($1, $2, 'lineage')", [P().noura, other]);
+    const removal = { expectedName: after.name, expectedParentId: after.parentId, confirmName: after.name, reason: 'إزالة شجرة تجريبية غير صحيحة' };
+    await http().post(`${path}/delete`).set('cookie', member).send(removal).expect(403);
+    await http().post(`${path}/delete`).set('cookie', admin).send({ ...removal, confirmName: before.name }).expect(400, { error: 'family_confirmation' });
+    await http().post(`${path}/delete`).set('cookie', admin).send(removal).expect(200, { ok: true, removedPeople: before.members - 1 });
+    await http().get(link).expect(404);
+    await http().get('/api/join/families').query({ name: after.name }).expect(200, []);
+    expect((await list()).body.some((f: { id: string }) => f.id === id)).toBe(false);
+    expect((await ctx.pool.query('select removed_at, account_id from person where id = $1', [P().fahd])).rows[0])
+      .toMatchObject({ removed_at: expect.any(Date), account_id: null });
+    expect((await ctx.pool.query('select removed_at from person where id = $1', [P().noura])).rows[0].removed_at).toBeNull();
+    expect((await ctx.pool.query("select count(*)::int as n from credential where account_id = $1 and revoked_at is null", [account])).rows[0].n).toBe(1);
+    await http().post('/api/auth/login').send({ email: 'family-admin@example.test', password: 'admin password' }).expect(200);
+    expect((await ctx.pool.query('select previous_account_id from archived_family_membership where archive_group_id = $1 and group_id = $1 and person_id = $2', [id, P().fahd])).rows[0].previous_account_id).toBe(account);
+    await expect(ctx.pool.query("insert into membership(person_id, group_id, basis) values ($1, $2, 'lineage')", [P().noura, id])).rejects.toMatchObject({ code: '23503' });
+    await expect(ctx.pool.query("insert into membership(person_id, group_id, basis) values ($1, $2, 'lineage')", [P().fahd, other])).rejects.toMatchObject({ code: '23503' });
+    await http().post('/api/join/start').send({
+      family: after.name, tribe: after.tribe, newFamily: true, name: { given: 'زيد', father: 'عمرو' }, gender: 'm',
+    }).expect(200);
+    expect((await ctx.pool.query("select action from audit_log where object_ref = $1 and action in ('admin.family_edit', 'admin.family_archive') order by id", [`group:${id}`])).rows)
+      .toEqual([{ action: 'admin.family_edit' }, { action: 'admin.family_archive' }]);
+  });
+
   it('allows only a stepped-up platform admin to update a family biography and keeps its revisions', async () => {
     const member = await verified(ctx, 'fahd');
     const g = await group(member);
