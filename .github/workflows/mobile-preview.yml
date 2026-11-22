@@ -14,9 +14,20 @@ permissions:
   contents: read
 
 env:
-  QURBA_MOBILE_STAGING_ORIGIN: ${{ vars.QURBA_MOBILE_STAGING_ORIGIN }}
+  QURBA_MOBILE_STAGING_ORIGIN: ${{ vars.QURBA_MOBILE_STAGING_ORIGIN || 'https://mobile-test.qorbaa.com' }}
 
 jobs:
+  staging-connectivity:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Verify the external HTTPS endpoints
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --max-time 15 "$QURBA_MOBILE_STAGING_ORIGIN/healthz"
+          curl --fail --silent --show-error --max-time 15 "$QURBA_MOBILE_STAGING_ORIGIN/readyz" |
+            jq -e '{status, migrations} | select(.status == "ready")'
+
   android:
     runs-on: ubuntu-latest
     timeout-minutes: 25
