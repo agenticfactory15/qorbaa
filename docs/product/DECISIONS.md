@@ -184,6 +184,8 @@ Status values: **Active** · **Superseded by D-xxx** · **Proposed** (not yet co
 
 | D-166 | 2026-11-21 | **Automated review of the immutable Anazah round-3 historical cohort.** The owner authorizes a dedicated production import and automated assessment for source-attributed historical catalog records only. Preserve documented disputes and hold paths whose scope lacks sufficient evidence; do not manufacture human attestations. Preserve existing historical decisions, sources and places, all current member data and catalog links. No person merging, member ancestry changes or publishable entities. Use verified local Saudi backup/restore and unchanged original-package verification. This does not relax D-017/D-030 conflict handling or the ordinary test-only importer. | Owner clarification: historical records only after automated assessment, then instruction to implement | Owner | Active |
 
+| D-167 | 2026-11-22 | **Member store expansion, Android first.** Develop and verify Android and iOS on a shared Capacitor foundation from the member interface. Make Google Play the first public store release and continue with the App Store after it. Keep the web and PWA delivery, existing API and data, and the platform-admin interface on the web. The store work is a separate expansion from MVP v3. Internal builds use test data and distinct identifiers. Store submission and fees follow #110 and the owner's approval. Extends D-040. | Owner's rollout order | Owner | Active |
+
 ## Superseded or deferred items from the original SILA specification
 
 The original specification is kept for traceability at `assets/reference/SILA-original-spec-SUPERSEDED.md`. Where it disagrees with this log, this log wins.

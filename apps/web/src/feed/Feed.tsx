@@ -1,3 +1,4 @@
+import { publicOrigin } from '../platform/buildTarget';
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { AudienceHelp } from '../privacy/AudienceHelp';
 import { Icon } from '../frame/Icon';
@@ -27,7 +28,7 @@ const codeOf = (e: unknown) => (e instanceof ApiError ? e.code : 'unknown');
 const num = (n: number) => toArabicDigits(n);
 const waLink = (text: string) => `https://wa.me/?text=${encodeURIComponent(text)}`;
 /** #68-16: the text shared to WhatsApp is the same everywhere, and carries the post's link; relatives open it after signing in. */
-export const shareMessage = (p: Parameters<typeof shareText>[0] & { id: string }) => `${shareText(p)}\n${typeof location !== 'undefined' ? location.origin : ''}/post/${p.id}`;
+export const shareMessage = (p: Parameters<typeof shareText>[0] & { id: string }) => `${shareText(p)}\n${publicOrigin()}/post/${p.id}`;
 
 const AUDIENCE_LABEL: Record<Audience, string> = { verified: 'جميع أقاربي الموثَّقين', close: 'أقاربي المقرّبون', mahrams_women: 'المحارم والنساء فقط' };
 

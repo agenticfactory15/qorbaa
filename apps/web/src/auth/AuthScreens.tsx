@@ -1,3 +1,4 @@
+import { isStoreBuild } from '../platform/buildTarget';
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { getTheme, setTheme, type Theme } from '../frame/theme';
 import { useInFrame } from '../frame/AppFrame';
@@ -379,8 +380,8 @@ function RoleLinks() {
   const [r, setR] = useState<{ moderator: boolean; superAdmin: boolean } | null>(null);
   useEffect(() => { fetch('/api/me/roles', { credentials: 'same-origin' }).then(x => (x.ok ? x.json() : null)).then(setR, () => setR(null)); }, []);
   if (!r) return null;
-  if (!r.moderator && !r.superAdmin) return null;
-  return <ul className="menu-list">{r.moderator && <li><a href="/moderation">الإشراف على محتوى العائلة</a></li>}{r.superAdmin && <li><a href="/admin">لوحة مشرف المنصة</a></li>}</ul>;
+  if (!r.moderator && (isStoreBuild || !r.superAdmin)) return null;
+  return <ul className="menu-list">{r.moderator && <li><a href="/moderation">الإشراف على محتوى العائلة</a></li>}{!isStoreBuild && r.superAdmin && <li><a href="/admin">لوحة مشرف المنصة</a></li>}</ul>;
 }
 
 /** FR-004: sessions listed with «إنهاء». */

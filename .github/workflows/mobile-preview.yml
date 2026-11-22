@@ -1,0 +1,62 @@
+name: Mobile preview
+
+on:
+  pull_request:
+    paths:
+      - 'apps/mobile/**'
+      - 'apps/web/**'
+      - 'packages/**'
+      - 'pnpm-lock.yaml'
+      - '.github/workflows/mobile-preview.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: pnpm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - run: sdkmanager 'platforms;android-36' 'build-tools;36.0.0'
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @qurba/mobile sync:android
+      - run: ./gradlew :app:assembleDebug
+        working-directory: apps/mobile/android
+      - uses: actions/upload-artifact@v4
+        with:
+          name: qorbaa-android-preview
+          path: apps/mobile/android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+
+  ios:
+    runs-on: macos-26
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @qurba/mobile sync:ios
+      - name: Build for the iOS simulator
+        working-directory: apps/mobile/ios/App
+        run: xcodebuild -project App.xcodeproj -scheme App -configuration Debug -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/qorbaa-ios" CODE_SIGNING_ALLOWED=NO build
+      - run: ditto -c -k --keepParent "$RUNNER_TEMP/qorbaa-ios/Build/Products/Debug-iphonesimulator/App.app" "$RUNNER_TEMP/qorbaa-ios-preview.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: qorbaa-ios-preview
+          path: ${{ runner.temp }}/qorbaa-ios-preview.zip
+          if-no-files-found: error

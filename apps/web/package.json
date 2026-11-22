@@ -7,6 +7,7 @@
   "scripts": {
     "dev": "pnpm --filter @qurba/tokens build && vite",
     "build": "pnpm --filter @qurba/tokens build && tsc --noEmit -p . && vite build",
+    "build:mobile": "pnpm --filter @qurba/arabic build && pnpm --filter @qurba/tokens build && tsc --noEmit -p . && vite build --mode mobile",
     "preview": "vite preview",
     "test": "node scripts/check-design-system.mjs && vitest run",
     "typecheck": "tsc --noEmit -p ."

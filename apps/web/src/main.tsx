@@ -1,3 +1,4 @@
+import { isStoreBuild } from './platform/buildTarget';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 // Fonts are served with the app (no request to Google Fonts: visitors' addresses stay with us, D-041; works offline).
@@ -22,6 +23,6 @@ void session().then(me => { if (me) identify(me.analytics ?? null); pageview(loc
 
 createRoot(document.getElementById('root')!).render(<StrictMode><Root /></StrictMode>);
 
-if ('serviceWorker' in navigator && import.meta.env.PROD) {
+if (!isStoreBuild && 'serviceWorker' in navigator && import.meta.env.PROD) {
   navigator.serviceWorker.register('/sw.js').catch(() => { /* offline shell is optional */ });
 }

@@ -1,3 +1,4 @@
+import { publicOrigin } from '../platform/buildTarget';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import QRCode from 'qrcode';
 import { toArabicDigits } from '@qurba/calendar';
@@ -62,7 +63,7 @@ export function PrintTreePage({ search }: { search: string }) {
   useEffect(() => {
     if (!qr || !d || d === 'x') { setQrSvg(''); return; }
     // A link to this person in the tree: it opens only after signing in, for the relatives the rules allow.
-    QRCode.toString(`${location.origin}/tree/${d.root}`, { type: 'svg', margin: 0, errorCorrectionLevel: 'M' }).then(setQrSvg, () => setQrSvg(''));
+    QRCode.toString(`${publicOrigin()}/tree/${d.root}`, { type: 'svg', margin: 0, errorCorrectionLevel: 'M' }).then(setQrSvg, () => setQrSvg(''));
   }, [qr, d]);
   const lay = useMemo(() => (d && d !== 'x' ? layout(d.nodes, true, PRINT_NODE) : null), [d]);
   const art = useMemo(() => (d && d !== 'x' ? artLayout(d.nodes) : null), [d]);

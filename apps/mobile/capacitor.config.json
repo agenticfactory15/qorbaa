@@ -1,0 +1,8 @@
+{
+  "appId": "com.qorbaa.members.preview",
+  "appName": "قُربى التجريبي",
+  "webDir": "../web/mobile-dist",
+  "android": {
+    "allowMixedContent": false
+  }
+}

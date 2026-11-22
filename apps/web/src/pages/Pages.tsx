@@ -1,3 +1,4 @@
+import { publicOrigin } from '../platform/buildTarget';
 import { FamilyStats } from './FamilyStats';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { GroupReferenceContent } from '../catalog/CatalogScreens';
@@ -131,7 +132,7 @@ export function CardPage({ id }: { id: string }) {
   if (c === 'x') return <NotFound />;
   if (!c) return <Shell busy><p className="muted" role="status">لحظة…</p></Shell>;
   // The QR code and the shared link open the tree on this person with «الطريق إليه» for a relative who scans it.
-  const meetLink = `${location.origin}/tree/${id}`;
+  const meetLink = `${publicOrigin()}/tree/${id}`;
   return (
     <Shell>
       <section className="flow">

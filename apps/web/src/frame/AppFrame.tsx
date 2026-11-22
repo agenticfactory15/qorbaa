@@ -1,3 +1,4 @@
+import { isStoreBuild } from '../platform/buildTarget';
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { toArabicDigits } from '@qurba/calendar';
 import { LogoMark } from '../Logo';
@@ -98,7 +99,7 @@ export function AppFrame({ current, children }: { current: NavKey; children: Rea
           {/* One reminder at a time, on the home page only (D-092, owner's review): first «احفظ دخولك», then, once the
               sign-in is saved, «احفظ قُربى على شاشتك». */}
           {/* D-125: on the home page «احفظ دخولك» is the first line of «يحتاجك», not a banner above the tabs. */}
-          {ok && current === 'home' && saved === true && <InstallNudge />}
+          {!isStoreBuild && ok && current === 'home' && saved === true && <InstallNudge />}
           {children}
         </div>
         <BottomNav current={current} />
