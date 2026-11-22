@@ -166,6 +166,48 @@ describe.skipIf(!testUrl)('public invitation and «هذا أنا»', () => {
     expect((await answer(wrong.body, 'هدى')).body).toEqual({ error: 'question_expired' });
   });
 
+  it.each([{ google: false, password: false }, { google: true, password: false },
+    { google: false, password: true }, { google: true, password: true }])(
+    'handles the same member after family verification (Google $google, password $password)', async ({ google, password }) => {
+      await addSalmanRelatives();
+      const old = await verified(ctx, 'salman');
+      const member = (await ctx.pool.query('select account_id from person where id = $1', [P().salman])).rows[0].account_id;
+      if (password) {
+        await http().post('/api/auth/password').set('cookie', old)
+          .send({ email: 'returning@example.test', password: 'test password long' }).expect(200);
+      }
+      if (google) {
+        await ctx.pool.query("insert into credential (account_id, kind, provider_subject) values ($1, 'google', 'test-subject')", [member]);
+      }
+      const owner = await verified(ctx, 'fahd');
+      await http().post('/api/family/share').set('cookie', owner).send({ slug: 'ExampleFamily' }).expect(200);
+      const claimBody = { name: salman, token: 'family:ExampleFamily' };
+      await http().post('/api/join/match').send(claimBody).expect(200, { match: 'one' });
+      const accountCount = () => ctx.pool.query('select count(*)::int as n from account').then(r => r.rows[0].n);
+      const previousCount = await accountCount();
+      const q = await http().post('/api/join/claim').send(claimBody).expect(200);
+      expect(q.body.state).toBe('question');
+      const wrong = await answer(q.body, 'اسم مختلف').expect(200);
+      expect(wrong.body.state).toBe('question');
+      expect(wrong.headers['set-cookie']).toBeUndefined();
+      const result = await answer(wrong.body, 'هدى').expect(200);
+      expect(await accountCount()).toBe(previousCount);
+      if (google || password) {
+        expect(result.body).toEqual({ state: 'sign_in', google, password });
+        expect(result.headers['set-cookie']).toBeUndefined();
+        await http().get('/api/auth/me').set('cookie', old).expect(200);
+      } else {
+        expect(result.body).toEqual({ state: 'reopened' });
+        const fresh = String(result.headers['set-cookie']).split(';')[0]!;
+        await http().get('/api/auth/me').set('cookie', old).expect(401);
+        const focus = await http().get('/api/tree/focus/me').set('cookie', fresh).expect(200);
+        expect(focus.body.person.id).toBe(P().salman);
+        expect((await ctx.pool.query('select account_id from person where id = $1', [P().salman])).rows[0].account_id).toBe(member);
+      }
+      expect((await answer(wrong.body, 'هدى')).body.error).toBe('question_expired');
+    },
+  );
+
   it('lets an account reset rejoin the same record through public registration', async () => {
     await addSalmanRelatives();
     const previous = await verified(ctx, 'salman');

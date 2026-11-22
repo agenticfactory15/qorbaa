@@ -45,7 +45,7 @@ const inviteColumns = 'g.id, g.name, g.invite_slug, g.invite_created_by, g.invit
 
 interface ClaimBody { token?: unknown; family?: unknown; tribe?: unknown; exactTribe?: unknown; name?: unknown; gender?: unknown }
 interface MatchScope { token?: string; family?: string; tribe?: string; exactTribe?: boolean }
-type ClaimedName = ClaimName & { gender?: 'm' | 'f' };
+type ClaimedName = ClaimName & { gender?: 'm' | 'f'; returningAccount?: string };
 interface ChallengeRow {
   target_person_id: string;
   subject_account_id: string | null;
@@ -257,7 +257,7 @@ export class JoinService {
     return r.rows.map(x => x.name).filter(n => !k || normalizeName(n).includes(k)).slice(0, 20);
   }
 
-  private async candidates(scope: MatchScope, n: ClaimName, any = false): Promise<string[]> {
+  private async candidates(scope: MatchScope, n: ClaimName, asParent = false): Promise<string[]> {
     let components: string[] = [];
     let groups: string[] = [];
     if (scope.token) {
@@ -285,8 +285,9 @@ export class JoinService {
       `select p.id from person p join person_name pn on pn.person_id = p.id
         where (p.component_id = any($1::uuid[]) or exists (
           select 1 from membership m where m.person_id = p.id and m.group_id = any($3::uuid[]) and m.status = 'active'
-        )) and p.removed_at is null and (${any ? 'true' : "p.account_id is null and p.life_status <> 'deceased'"}) and pn.search_key = $2 limit 200`,
-      [components, normalizeName(n.given), groups]);
+        )) and p.removed_at is null and ($4 or p.life_status <> 'deceased')
+          and ($5 or p.account_id is null) and pn.search_key = $2 limit 200`,
+      [components, normalizeName(n.given), groups, asParent, asParent || !!scope.token]);
     const typed = [n.father, n.grandfather, ...(n.ancestors ?? [])].filter((x): x is string => !!x);
     const out: string[] = [];
     for (const { id } of r.rows) {
@@ -363,6 +364,11 @@ export class JoinService {
     const questions = (Object.keys(relatives) as Question[]).filter(q => relatives[q].some(id => named.has(id))).slice(0, MAX_QUESTIONS);
     if (!questions.length) return { state: 'invite', guide: await inviteGuide(this.pool, kin, target, asChild, mine?.personId) };
 
+    // Bind a returning challenge to the existing account observed under this validated family link.
+    const returningAccount = scope.token && !asChild
+      ? (await this.pool.query<{ account_id: string | null }>('select account_id from person where id = $1', [target])).rows[0]?.account_id
+      : null;
+    const claimed: ClaimedName = { ...n, ...(asChild ? { gender } : {}), ...(returningAccount ? { returningAccount } : {}) };
     const token = newToken();
     const claimantKey = hashToken(JSON.stringify([target, accountId ?? ip, asChild ? normalizeName(n.given) : null]));
     const row = (await this.pool.query<Pick<ChallengeRow, 'questions' | 'attempts'>>(
@@ -374,7 +380,7 @@ export class JoinService {
          attempts = case when join_challenge.expires_at <= now() then 0 else join_challenge.attempts end,
          expires_at = greatest(join_challenge.expires_at, excluded.expires_at)
        returning questions, attempts`,
-      [hashToken(token), claimantKey, target, accountId, JSON.stringify(asChild ? { ...n, gender } : n), questions])).rows[0]!;
+      [hashToken(token), claimantKey, target, accountId, JSON.stringify(claimed), questions])).rows[0]!;
     return row.attempts >= row.questions.length * ATTEMPTS_PER_QUESTION
       ? { state: 'invite', guide: await inviteGuide(this.pool, kin, target, asChild, mine?.personId) }
       : questionView(token, row.questions, row.attempts);
@@ -446,8 +452,24 @@ export class JoinService {
       if (asChild) {
         if (person.gender !== 'm' || mine?.personId === target) throw new ConflictException({ error: 'no_match' });
         await this.checkChildAvailable(c, target, n, mine?.personId);
-      } else if (person.account_id || person.life_status === 'deceased') {
-        throw new ConflictException({ error: 'already_claimed' });
+      } else {
+        if (person.life_status === 'deceased') throw new ConflictException({ error: 'already_claimed' });
+        if (n.returningAccount) {
+          if (person.account_id !== n.returningAccount) throw bad('question_expired');
+          const active = await c.query("select 1 from account where id = $1 and status = 'active' for update", [n.returningAccount]);
+          if (!active.rowCount) throw bad('question_expired');
+          const { rows: credentials } = await c.query<{ kind: string }>(
+            'select kind from credential where account_id = $1 and revoked_at is null', [n.returningAccount]);
+          await c.query('delete from join_challenge where token_hash = $1', [key]);
+          if (credentials.length) {
+            return { result: { state: 'sign_in', google: credentials.some(x => x.kind === 'google'), password: credentials.some(x => x.kind === 'password') }, sessionToken: null };
+          }
+          await this.sessions.revokeAll(n.returningAccount, c);
+          const sessionToken = await this.sessions.create(n.returningAccount, label, c);
+          track(n.returningAccount, 'account_reopened');
+          return { result: { state: 'reopened' }, sessionToken };
+        }
+        if (person.account_id) throw new ConflictException({ error: 'already_claimed' });
       }
 
       let sessionToken: string | null = null;
