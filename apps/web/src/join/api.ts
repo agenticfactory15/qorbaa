@@ -73,7 +73,7 @@ export function joinErrorText(code: string): string {
     case 'claim_pending_by_other': return 'هناك طلب آخر على هذا المكان ينتظر التأكيد. حاول بعد أيام.';
     case 'no_more_retries': return 'استنفدت محاولات التحقق. اطلب من أحد أقاربك رابط دعوة خاصًا.';
     case 'already_member': return 'أنت عضو في قُربى من قبل.';
-    case 'too_many': return 'محاولات كثيرة. حاول لاحقًا.';
+    case 'too_many': return 'تعذّرت متابعة الطلب بسبب حدّ الاستخدام المؤقت. حاول لاحقًا.';
     case 'offline': return 'تعذّر الاتصال. تحقق من اتصالك ثم أعد المحاولة.';
     default: return 'حدث خطأ. أعد المحاولة.';
   }
