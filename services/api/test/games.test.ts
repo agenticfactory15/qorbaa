@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { resetDb, startApp, testUrl, verified, type Ctx } from './helpers';
-import { abilityIndex, band, familyScore, fullIndex, gameIndex, priorIndex, validRound, weekStart } from '../src/games/scoring';
+import { abilityIndex, band, championsMonth, familyScore, fullIndex, gameIndex, priorIndex, validRound, weekStart } from '../src/games/scoring';
 import { BAND_NAME } from '../src/games/scoring';
 import { refreshComponents } from '../src/kinship/graph';
 
@@ -30,6 +30,16 @@ describe('games scoring (pure)', () => {
     expect(at(15)).toMatchObject({ participation: 1000, score: 820 }); // capped at 8
     expect(familyScore([900, 800, 700, 100, 100])!.strength).toBe(800); // the best three, not five
   });
+  it('the champions roll over at Riyadh midnight in both 29- and 30-day Hijri months', () => {
+    const range = (now: string) => {
+      const { start, end } = championsMonth(new Date(now));
+      return [start.toISOString(), end.toISOString()];
+    };
+    expect(range('2026-11-10T20:59:59Z')).toEqual(['2026-10-11T21:00:00.000Z', '2026-11-10T21:00:00.000Z']);
+    expect(range('2026-11-10T21:00:00Z')).toEqual(['2026-11-10T21:00:00.000Z', '2026-12-09T21:00:00.000Z']);
+    expect(range('2026-12-09T21:00:00Z')).toEqual(['2026-12-09T21:00:00.000Z', '2027-01-08T21:00:00.000Z']);
+  });
+
   it('the week starts on Friday 00:00 Riyadh time', () => {
     expect(weekStart(new Date('2026-11-15T10:00:00Z')).toISOString()).toBe('2026-11-12T21:00:00.000Z'); // Fri 13 Nov 00:00 +03
     expect(weekStart(new Date('2026-11-12T20:59:00Z')).toISOString()).toBe('2026-11-05T21:00:00.000Z');
@@ -92,11 +102,27 @@ describe.skipIf(!testUrl)('games API', () => {
     expect((await http().put('/api/games/settings').set('cookie', cf).send({ resultsAudience: 'mahrams_women' })).body).toEqual({ error: 'audience_invalid' });
   });
 
-  it('most improved needs three earlier rounds and compares this week with before', async () => {
+  it('counts only rounds from the start of this month up to the next month', async () => {
+    const cf = await verified(ctx, 'fahd');
+    await optIn(cf);
+    const { start, end } = championsMonth();
+    for (const [score, played] of [[4900, new Date(start.getTime() - 1)], [3100, start], [5200, end]] as const) {
+      const result = await play(cf, 'matrix', score).expect(200);
+      await ctx.pool.query('update game_round set played_at = $2 where id = $1', [result.body.roundId, played]);
+    }
+    const { body } = await http().get('/api/games/champions').set('cookie', cf).expect(200);
+    expect(body.month).toEqual({ start: start.toISOString(), end: end.toISOString() });
+    expect(body.week).toEqual(body.month); // Existing payload readers retain their keys.
+    expect(body.family).toEqual({ rounds: 1, players: 1 });
+    expect(body.perGame.find((g: { game: string }) => g.game === 'matrix').top.score).toBe(3100);
+  });
+
+  it('most improved needs three earlier rounds and compares this month with before', async () => {
     const cf = await verified(ctx, 'fahd');
     await optIn(cf);
     for (let i = 0; i < 3; i++) await play(cf, 'rotate', 600);
-    await ctx.pool.query(`update game_round set played_at = now() - interval '9 days'`);
+    const { start } = championsMonth();
+    await ctx.pool.query('update game_round set played_at = $1', [new Date(start.getTime() - 1000)]);
     await play(cf, 'rotate', 1900);
     const g = (await http().get('/api/games/champions').set('cookie', cf)).body.perGame.find((x: { game: string }) => x.game === 'rotate');
     expect(g.improved).toMatchObject({ name: 'فهد', title: 'أنت' });
@@ -106,7 +132,7 @@ describe.skipIf(!testUrl)('games API', () => {
   it('branches: lines of the founder\'s children, from three players, with the formula explained', async () => {
     const cf = await verified(ctx, 'fahd'), cn = await verified(ctx, 'noura'), ca = await verified(ctx, 'abdullah', 'إبراهيم');
     const cs = await verified(ctx, 'salman', 'خالد');
-    // #76: each eligible (three rounds in each ability) and active this week; their full indices make the family's.
+    // #76: each eligible (three rounds in each ability) and active this month; their full indices make the family's.
     for (const c of [cf, cn, ca, cs]) await eligible(c);
     const full = (await http().get('/api/games').set('cookie', cf)).body.overall as number;
     expect(full).toBeGreaterThan(0);
@@ -250,13 +276,13 @@ describe.skipIf(!testUrl)('games API', () => {
     const d = (await http().get('/api/games/champions').set('cookie', cf)).body;
     expect(d.perAbility.map((a: { ability: string }) => a.ability)).toEqual(['all', 'memory', 'attention', 'reasoning']);
     // #76: nobody has measured all three abilities: no full champion, and I am told what to complete.
-    expect(d.perAbility[0]).toMatchObject({ name: 'الدرجة الكاملة', week: { top: null }, overall: { top: null }, me: { week: null, overall: null }, ranking: { of: 0 } });
+    expect(d.perAbility[0]).toMatchObject({ name: 'الدرجة الكاملة', month: { top: null }, overall: { top: null }, me: { month: null, overall: null }, ranking: { of: 0 } });
     expect(d.perAbility[0].eligibility.needed).toEqual(['memory', 'attention', 'reasoning']);
     const mem = d.perAbility.find((a: { ability: string }) => a.ability === 'memory');
-    expect(mem.week.top).toMatchObject({ name: 'عبدالله', title: 'أبوك' });
-    expect(mem.me.week).toBeLessThan(mem.week.top.value);
+    expect(mem.month.top).toMatchObject({ name: 'عبدالله', title: 'أبوك' });
+    expect(mem.me.month).toBeLessThan(mem.month.top.value);
     expect(mem.overall.top).toMatchObject({ name: 'عبدالله' }); // note 6: no longer empty
-    // D-127: the best beside me: the ranking this week and my place in it.
+    // D-127: the best beside me: the ranking this month and my place in it.
     expect(mem.ranking.of).toBe(3);
     expect(mem.ranking.top[0]).toMatchObject({ name: 'عبدالله', title: 'أبوك' });
     expect(mem.ranking.top.find((x: { me?: boolean }) => x.me)).toMatchObject({ title: 'أنت' });
@@ -264,7 +290,7 @@ describe.skipIf(!testUrl)('games API', () => {
     expect(d.families).toBeUndefined(); // note 5: branches, not the big family
     expect(d.branches.levels).toHaveLength(1); // a four-generation tree has one level
     expect(d.branches.list.find((b: { name: string }) => b.name === 'أسرة عبدالله').mine).toBe(true);
-    // Note 8: after a round, this game's best this week, and my «أسرة» against the best.
+    // Note 8: after a round, this game's best this month, and my «أسرة» against the best.
     const r = (await play(cf, 'matrix', 2600)).body;
     expect(r.compare).toMatchObject({ game: 'matrix', name: 'ذاكرة المواقع', mine: 2600, best: { name: 'عبدالله', score: 4500 } });
     expect(r.compare.branches[0]).toMatchObject({ level: 'الأسر', mine: { name: 'أسرة عبدالله', score: null }, best: null }); // #76: nobody eligible
@@ -304,10 +330,10 @@ describe.skipIf(!testUrl)('games API', () => {
     await eligible(ca, { matrix: 3600, eagle: 3000, pattern: 1500 });
     const d = (await http().get('/api/games/champions').set('cookie', cf)).body;
     const all = d.perAbility[0], mem = d.perAbility.find((a: { ability: string }) => a.ability === 'memory');
-    expect(all.week.top).toMatchObject({ name: 'عبدالله' });
+    expect(all.month.top).toMatchObject({ name: 'عبدالله' });
     expect(all.ranking.of).toBe(2); // نورة is not in the full ranking
     expect(all.ranking.top.map((x: { name?: string }) => x.name)).not.toContain('نورة');
-    expect(mem.week.top).toMatchObject({ name: 'نورة' }); // but leads memory
+    expect(mem.month.top).toMatchObject({ name: 'نورة' }); // but leads memory
     const sum = (await http().get('/api/games').set('cookie', cn)).body;
     expect(sum.overall).toBeNull();
     expect(sum.fullMissing).toEqual(['attention', 'reasoning']);

@@ -57,8 +57,8 @@ export function gameIndex(roundIndices: number[]): number | null {
 }
 
 /** Ability index = mean of the game indices played in it, once the ability has ABILITY_MIN_ROUNDS rounds. */
-/** A week's ability index (owner's note 17): the mean of the game indices of the games played in it this week, from one round. */
-export function weekAbilityIndex(games: { index: number | null; rounds: number }[]): number | null {
+/** Ability index for the champions, from one round. */
+export function championsAbilityIndex(games: { index: number | null; rounds: number }[]): number | null {
   const xs = games.filter(g => g.rounds > 0 && g.index !== null).map(g => g.index!);
   return xs.length ? Math.round(xs.reduce((a, b) => a + b, 0) / xs.length) : null;
 }
@@ -70,7 +70,22 @@ export function abilityIndex(games: { index: number | null; rounds: number }[]):
   return Math.round(xs.reduce((a, b) => a + b, 0) / xs.length);
 }
 
-/** Week of the champions: from Friday 00:00 Riyadh time (UTC+3) to the next Friday (D-116). */
+const DAY_MS = 86_400_000;
+const RIYADH_OFFSET_MS = 3 * 3600_000;
+const hijriDay = new Intl.DateTimeFormat('en-u-ca-islamic-umalqura-nu-latn', { timeZone: 'Asia/Riyadh', day: 'numeric' });
+
+/** The Umm al-Qura month, bounded by midnight in Riyadh (D-167). */
+export function championsMonth(now = new Date()): { start: Date; end: Date } {
+  const riyadh = new Date(now.getTime() + RIYADH_OFFSET_MS);
+  const start = new Date(Date.UTC(riyadh.getUTCFullYear(), riyadh.getUTCMonth(),
+    riyadh.getUTCDate() - Number(hijriDay.format(now)) + 1) - RIYADH_OFFSET_MS);
+  // Umm al-Qura months have either 29 or 30 days.
+  const after29 = new Date(start.getTime() + 29 * DAY_MS);
+  const end = Number(hijriDay.format(after29)) === 1 ? after29 : new Date(after29.getTime() + DAY_MS);
+  return { start, end };
+}
+
+/** Friday 00:00 Riyadh time (UTC+3) for the weekly congratulations limit (D-117). */
 export function weekStart(now = new Date()): Date {
   const riyadh = new Date(now.getTime() + 3 * 3600_000);
   const day = riyadh.getUTCDay(); // 5 = Friday
@@ -100,9 +115,9 @@ export function fullIndex(abilities: (number | null)[]): number | null {
 }
 
 /**
- * #76: a family's weekly score out of 1000 = 0.90 × strength + 0.10 × participation.
+ * #76: a family's monthly score out of 1000 = 0.90 × strength + 0.10 × participation.
  *   strength      = mean of the best three full indices among its members who are eligible (all three abilities) and
- *                   played a valid round this week;
+ *                   played a valid round this month;
  *   participation = min(N / 8, 1) × 1000, N = those members, each counted once (8 for every family size).
  * Fewer than three such members: null (not ranked, not zero). Rounded once, at the end.
  */

@@ -20,7 +20,7 @@ const summary = {
   ],
   settings,
 };
-const champions = { week: { start: '', end: '' }, optIn: null, family: { rounds: 4, players: 2 }, perGame: GAMES.map(g => ({ game: g, name: g, top: g === 'matrix' ? { hidden: true } : null, improved: null })), branches: null, bands: [] };
+const champions = { month: { start: '', end: '' }, optIn: null, family: { rounds: 4, players: 2 }, perGame: GAMES.map(g => ({ game: g, name: g, top: g === 'matrix' ? { hidden: true } : null, improved: null })), branches: null, bands: [] };
 
 describe('games', () => {
   it('the same seed gives the same round to both relatives', async () => {
@@ -46,7 +46,7 @@ describe('games', () => {
     expect(screen.getByText(/تقرّبك من أقاربك/)).toBeTruthy(); // note 10: the purpose
     expect(screen.getByRole('link', { name: 'تابع التمرين' }).getAttribute('href')).toBe('/games/eagle');
     expect(screen.getByText('أفضل نتيجة: ٢٤٠٠')).toBeTruthy();
-    expect(await screen.findByText(/لا بطل بعد هذا الأسبوع/)).toBeTruthy();
+    expect(await screen.findByText(/لا بطل بعد هذا الشهر/)).toBeTruthy();
     expect(screen.queryByText(/يوم متتالي|سلسلة/)).toBeNull();
     await act(async () => { fireEvent.click(chTab); });
     // D-121: the challenger is named by his kinship and opens in the tree.
@@ -130,7 +130,7 @@ describe('games', () => {
     // Owner's note 4: where he stands, his family's rank, other games need joining.
     expect(screen.getByText('نتيجتك أفضل من ٧٢٪ من لاعبي قُربى في «اكتشف النمط»')).toBeTruthy();
     expect(screen.getByText(/هذا ترتيب في قوة الاستدلال/)).toBeTruthy();
-    expect(screen.getByText('أسرة سعد في المرتبة ٣ من ١٢ أسر هذا الأسبوع')).toBeTruthy(); // note 5: the «أسرة»
+    expect(screen.getByText('أسرة سعد في المرتبة ٣ من ١٢ أسر هذا الشهر')).toBeTruthy(); // note 5: the «أسرة»
     expect(screen.getAllByRole('button', { name: 'سجّل لتلعبها' })).toHaveLength(5);
     fireEvent.click(screen.getByRole('button', { name: 'قبول الدعوة والتسجيل' }));
     await waitFor(() => expect(assign).toHaveBeenCalledWith('/i/abc'));
@@ -158,9 +158,9 @@ describe('games', () => {
 
 describe('D-126/D-127: champions first, the best beside me', () => {
   it('«العب» opens with the champions strip; «الأبطال» sets the best beside me and the best أسرة beside mine', async () => {
-    const pa = (ability: string, name: string, top: object | null, me: number | null, ranking: object) => ({ ability, name, week: { top, improved: null }, overall: { top }, me: { week: me, overall: me }, ranking });
+    const pa = (ability: string, name: string, top: object | null, me: number | null, ranking: object) => ({ ability, name, month: { top, improved: null }, overall: { top }, me: { month: me, overall: me }, ranking });
     const fahd = { personId: 'f', name: 'فهد', title: 'ابن عمك', value: 912 };
-    const champs = { ...champions, week: { start: 'w1', end: '' }, optIn: true,
+    const champs = { ...champions, month: { start: 'm1', end: '' }, optIn: true,
       perAbility: [
         pa('all', 'الدرجة الكاملة', fahd, 744, { of: 23, mine: 4, top: [fahd, { personId: 'h', name: 'هيلة', title: 'عمتك', value: 860 }, { hidden: true, value: 801 }, { personId: 'me', name: 'خالد', title: 'أنت', value: 744, me: true }] }),
         pa('memory', 'الذاكرة', { ...fahd, value: 948 }, 690, { of: 21, mine: 6, top: [{ ...fahd, value: 948 }] }),
@@ -175,6 +175,7 @@ describe('D-126/D-127: champions first, the best beside me', () => {
     expect(screen.getAllByText('ابن عمك فهد')).toHaveLength(2); // champion of the full score and of memory
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'المزيد' })); });
     expect(screen.getByRole('tab', { name: 'الأبطال' }).getAttribute('aria-selected')).toBe('true');
+    expect(screen.getByText('ترتيب هذا الشهر الهجري')).toBeTruthy();
     expect(screen.getByText('أنت · المرتبة ٤ من ٢٣')).toBeTruthy();
     expect(screen.getByText('يفصلك عن البطل ١٦٨ نقطة.')).toBeTruthy();
     expect(screen.getByText('🔒 قريب أخفى اسمه')).toBeTruthy();

@@ -19,7 +19,7 @@ export interface RoundAnswer {
   roundId: string; game: GameId; score: number; scoreIndex: number; newBest: boolean; firstRound: boolean; history: number[]; gameIndex: number | null;
   ability: { ability: Ability; index: number | null; roundsNeeded: number; before: number | null };
   familyBest: (Person & { score: number }) | null; askOptIn: boolean;
-  /** Owner's note 8 (2026-11-17): this game's best this week, and my «أسرة» against the best at each level. */
+  /** Owner's note 8 (2026-11-17): this game's best this month, and my «أسرة» against the best at each level. */
   compare?: { game: GameId; name: string; mine: number | null; best: Champ; branches: BranchCompare[] };
   measure?: Measure; previousBest?: number | null; trend?: 'up' | 'down' | 'steady' | null; mastery?: Mastery | null; masteryBefore?: Mastery | null; newAchievements?: Achievement[];
 }
@@ -29,10 +29,10 @@ export interface BranchRef { name: string; personId: string; score: number | nul
 export interface BranchCompare { level: string; mine: BranchRef | null; best: BranchRef | null }
 export interface Branch { personId?: string; name: string; mine?: boolean; players: number; joined: number; score: number | null; strength?: number | null; participation?: number | null }
 export interface Families { families: number; mine: { name: string | null; href?: string | null; players: number; score: number | null; rank: number | null } | null; best: { name: string; href?: string | null; score: number } | null }
-export interface PerAbility { ability: Ability | 'all'; name: string; week: { top: AbilityChamp; improved: AbilityChamp }; overall: { top: AbilityChamp }; me: { week: number | null; overall: number | null }; ranking?: { of: number; mine: number | null; top: ((Person & { value: number; me?: boolean }) | { hidden: true; value: number })[] }; eligibility?: { needed: Ability[]; note: string } }
+export interface PerAbility { ability: Ability | 'all'; name: string; month: { top: AbilityChamp; improved: AbilityChamp }; overall: { top: AbilityChamp }; me: { month: number | null; overall: number | null }; ranking?: { of: number; mine: number | null; top: ((Person & { value: number; me?: boolean }) | { hidden: true; value: number })[] }; eligibility?: { needed: Ability[]; note: string } }
 export type Champ = (Person & { score?: number; rise?: number }) | { hidden: true } | null;
 export interface Champions {
-  week: { start: string; end: string }; optIn: boolean | null; family: { rounds: number; players: number };
+  month: { start: string; end: string }; optIn: boolean | null; family: { rounds: number; players: number };
   perGame: { game: GameId; name: string; top: Champ; improved: Champ }[];
   perAbility?: PerAbility[];
   branches: { family: string; formula: string; list: Branch[]; levels?: { key: string; name: string; about: string; generation: number; list: Branch[] }[] } | null;

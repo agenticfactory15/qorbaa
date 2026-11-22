@@ -15,7 +15,7 @@ Round 1 is `GAMES-R1.md`. This round adds round modes, a fair session, sound, a 
 
 **Total time (#80, D-136).** Every round has one total time, counted on the same clock and shown in the round as a countdown (`role=timer`). When it ends, the round ends and an answer after it is not counted; the result says whether the round was finished, ran out of time or of tries. Rounds are stored with `rules = 2` (migration 035); only those count in scores, champions and challenges.
 
-**Scores (#76, D-135).** The full score is the mean of the three abilities and exists only when all three have one. A «أسرة» is ranked with at least three players with a full score: 0.9 × the mean of its best three + 0.1 × participation (players this week ÷ 8, at most 1) × 1000.
+**Scores (#76, D-135).** The full score is the mean of the three abilities and exists only when all three have one. A «أسرة» is ranked with at least three players with a full score: 0.9 × the mean of its best three + 0.1 × participation (players this Umm al-Qura month ÷ 8 (D-167), at most 1) × 1000.
 
 The mode and its rule are shown on each game's intro page («الجولة»), and the server keeps the same table (`services/api/src/games/scoring.ts`, `MODE`).
 
