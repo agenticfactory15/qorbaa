@@ -20,7 +20,7 @@ describe('packaged preview API', () => {
       }, body: JSON.stringify(expected),
     });
 
-    const [request] = bridge.mock.calls[0];
+    const request = bridge.mock.calls[0]?.[0];
     expect(request).toEqual({
       path: '/api/invites/synthetic/verify', method: 'POST', contentType: 'application/json',
       body: Buffer.from(JSON.stringify(expected)).toString('base64'),
