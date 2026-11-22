@@ -1,0 +1,62 @@
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { AddRelativeSheet } from '../tree/TreeActions';
+import type { RelationKind } from '../tree/api';
+
+const json = (body: unknown, status = 200) => Promise.resolve(new Response(JSON.stringify(body), { status }));
+const base = { id: 'node', name: 'اسم تجريبي', gender: 'm' as const, hasFather: false, hasMother: false };
+const familyInput = /اسم عائلة القريب/;
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+
+describe('smart relative entry (D-169)', () => {
+  it.each<{ relation: RelationKind; gender: 'm' | 'f'; ask: boolean }>([
+    { relation: 'father', gender: 'm', ask: false },
+    { relation: 'son', gender: 'm', ask: false },
+    { relation: 'daughter', gender: 'm', ask: false },
+    { relation: 'mother', gender: 'm', ask: true },
+    { relation: 'wife', gender: 'm', ask: true },
+    { relation: 'husband', gender: 'f', ask: true },
+    { relation: 'milk_mother', gender: 'm', ask: true },
+    { relation: 'daughter', gender: 'f', ask: true },
+  ])('uses the correct family scope for $relation from $gender', ({ relation, gender, ask }) => {
+    vi.stubGlobal('fetch', vi.fn(() => json([])));
+    render(<AddRelativeSheet node={{ ...base, gender }} initial={relation} onClose={() => {}} onAdded={() => {}} />);
+    expect(!!screen.queryByLabelText(familyInput)).toBe(ask);
+  });
+
+  it('infers a sibling’s family until the user selects a maternal-only sibling', () => {
+    vi.stubGlobal('fetch', vi.fn(() => json([])));
+    render(<AddRelativeSheet node={{ ...base, hasFather: true, hasMother: true }} initial="sister" onClose={() => {}} onAdded={() => {}} />);
+    expect(screen.queryByLabelText(familyInput)).toBeNull();
+    fireEvent.click(screen.getByLabelText('يشتركان في الأب'));
+    expect(screen.getByLabelText(familyInput)).toBeTruthy();
+  });
+
+  it('uses the selected father for a child added from the mother, then offers a family when he is unknown', () => {
+    vi.stubGlobal('fetch', vi.fn(() => json([])));
+    render(<AddRelativeSheet node={{ ...base, gender: 'f', spouses: [{ id: 'known-father', name: 'زيد' }] }}
+      initial="daughter" onClose={() => {}} onAdded={() => {}} />);
+    expect(screen.queryByLabelText(familyInput)).toBeNull();
+    fireEvent.click(within(screen.getByRole('group', { name: 'من أبوه؟' })).getByLabelText('لا أعرف'));
+    expect(screen.getByLabelText(familyInput)).toBeTruthy();
+  });
+
+  it('asks for the next name and offers an explicit link to the unique match', async () => {
+    const request = vi.fn((url: string, init?: RequestInit) => {
+      if (url.endsWith('/add-options')) return json({ father: null, mother: null, otherWivesOfFather: [], motherlessChildren: [], hidden: 0 });
+      const payload = JSON.parse(String(init?.body));
+      if (payload.options.match === 'link') return json({ name: 'ريم', matched: true, personId: 'existing', alive: true });
+      if (payload.name.grandfather) return json({ error: 'relative_match_found' }, 409);
+      return json({ error: 'relative_ask_name', ask: 3 }, 409);
+    });
+    vi.stubGlobal('fetch', request);
+    render(<AddRelativeSheet node={base} initial="wife" onClose={() => {}} onAdded={() => {}} />);
+    fireEvent.change(screen.getByLabelText('الاسم الأول'), { target: { value: 'ريم' } });
+    fireEvent.change(screen.getByLabelText('اسم أب القريب'), { target: { value: 'زيد' } });
+    fireEvent.click(screen.getByRole('button', { name: 'ابحث عن القريب' }));
+    fireEvent.change(await screen.findByLabelText('اسم جد القريب'), { target: { value: 'عمرو' } });
+    fireEvent.click(screen.getByRole('button', { name: 'ابحث عن القريب' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'اربط بالسجل الموجود' }));
+    expect(await screen.findByText('رُبطت الصلة بالسجل الموجود.')).toBeTruthy();
+  });
+});

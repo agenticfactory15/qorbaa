@@ -1,9 +1,10 @@
 import { useEffect, useState, type FormEvent } from 'react';
+import { toArabicDigits } from '@qurba/calendar';
 import { CityPicker } from '../locations/CityPicker';
 import type { CitySelection } from '../profile/api';
 import { Icon } from '../frame/Icon';
 import { ApiError } from '../auth/api';
-import { addChoices, addRelative, getFacts, type AddChoices, type Names, prepareInvite, relativesErrorText, setFacts, waLink, type Facts, type PreparedInvite, type RelationKind, type YearV, childOptions, fatherCheck, motherOptions, sameAs, removePerson, searchTree, setMother, type SearchHit } from './api';
+import { addChoices, addRelative, getFacts, type AddChoices, type Names, prepareInvite, relativesErrorText, setFacts, waLink, type Facts, type PreparedInvite, type RelationKind, type YearV, childOptions, fatherCheck, motherOptions, sameAs, removePerson, searchTree, setMother, type SearchHit, relativeFamilies, type RelativeFamily } from './api';
 import { askPush } from '../notifications/push';
 import { MilkMotherChoice } from './MilkMotherChoice';
 import { FamilyInviteOption } from './FamilyInviteOption';
@@ -64,18 +65,18 @@ const OPTIONS = (gender: 'm' | 'f', has: { father: boolean; mother: boolean }): 
 
 export function AddRelativeSheet({ node, onClose, onAdded, initial = null }: { node: { id: string; name: string; gender: 'm' | 'f'; hasFather?: boolean; hasMother?: boolean; spouses?: { id: string; name: string }[] }; onClose: () => void; onAdded: () => void; initial?: RelationKind | null }) {
   const [relation, setRelation] = useState<RelationKind | null>(initial);
-  const [newMilkMother, setNewMilkMother] = useState(false);
   const [milkLinked, setMilkLinked] = useState(false);
   const [given, setGiven] = useState('');
   const [family, setFamily] = useState('');
   const [alive, setAlive] = useState<boolean | null>(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [added, setAdded] = useState<{ personId: string; name: string; alive: boolean | null; hiddenFromYou?: boolean } | null>(null);
+  const [added, setAdded] = useState<Awaited<ReturnType<typeof addRelative>> | null>(null);
   // Owner's note 23: what the sheet asks about (the father's wives, the husband's children, the parents' marriage).
   const [ch, setCh] = useState<AddChoices | null>(null);
   useEffect(() => { addChoices(node.id).then(setCh, () => setCh(null)); }, [node.id]);
-  const [spouseOfParent, setSpouseOfParent] = useState(true);
+  const [spouseOfParent, setSpouseOfParent] = useState(false);
+  const [shareFather, setShareFather] = useState(true);
   const [kidsOf, setKidsOf] = useState<string[]>([]);
   const [sibMother, setSibMother] = useState<string>('same');
   // Owner's note 14: optional details at once.
@@ -88,28 +89,54 @@ export function AddRelativeSheet({ node, onClose, onAdded, initial = null }: { n
   // Owner: a father may have two wives, so the child's mother is chosen, never assumed. A woman's only husband is offered first.
   const spouses = node.spouses ?? [];
   const [other, setOther] = useState<string | null>(node.gender === 'f' && spouses.length === 1 ? spouses[0]!.id : null);
-  // D-133: someone with the same name is already where this person would go (the father's wife, my child…): ask first.
-  const [same, setSame] = useState<{ personId: string; hidden: boolean } | null>(null);
-  const [notAdded, setNotAdded] = useState(false);
-  async function submit(e: FormEvent | null, sameNameOk = false) {
+  const [familyResults, setFamilyResults] = useState<RelativeFamily[] | null>(null);
+  const [selectedFamily, setSelectedFamily] = useState<string | null>(null);
+  const [ancestors, setAncestors] = useState<string[]>(['']);
+  const [matchPrompt, setMatchPrompt] = useState<'found' | 'missing' | 'ambiguous' | null>(null);
+  const sibling = relation === 'brother' || relation === 'sister';
+  const child = relation === 'son' || relation === 'daughter';
+  const inherited = (relation === 'father' || (sibling && !!node.hasFather && shareFather) || (child && node.gender === 'm'))
+    ? ch?.family !== null : child && node.gender === 'f' && !!other && ch?.spouseFamilyKnown?.[other] !== false;
+  function clearMatch() { setMatchPrompt(null); setError(null); }
+  async function submit(e: FormEvent | null, mode: 'search' | 'link' | 'new' = 'search') {
     e?.preventDefault();
-    if (!relation || (relation === 'milk_mother' && !newMilkMother) || !given.trim() || busy) return;
-    setBusy(true); setError(null); setSame(null); setNotAdded(false);
+    if (!relation || !given.trim() || busy) return;
+    setBusy(true); clearMatch();
     const yr = (y: string, c: YearV['calendar']): YearV | null => (y.trim() ? { calendar: c, year: Number(toLatin(y.trim())) } : null);
     const options = {
-      ...(sameNameOk ? { sameNameOk: true } : {}),
+      match: mode, shareFather, ancestors: ancestors.slice(2),
+      ...(selectedFamily && !inherited ? { familyId: selectedFamily } : {}),
       ...((relation === 'mother' && ch?.father) || (relation === 'father' && ch?.mother) ? { spouseOfParent } : {}),
       ...(relation === 'wife' && kidsOf.length ? { children: kidsOf } : {}),
       ...((relation === 'brother' || relation === 'sister') && ch?.father ? { siblingMother: sibMother } : {}),
       ...(more.nickname.trim() ? { nickname: more.nickname.trim() } : {}), ...(more.kunya.trim() ? { kunya: more.kunya.trim() } : {}),
       ...(more.birth.trim() ? { birth: yr(more.birth, more.bCal) } : {}), ...(alive === false && more.death.trim() ? { death: yr(more.death, more.dCal) } : {}),
     };
-    try { setAdded(await addRelative(node.id, relation, { given, family: family || undefined }, alive, relation === 'son' || relation === 'daughter' ? other : null, options)); onAdded(); } catch (err) {
-      if (err instanceof ApiError && err.code === 'same_name' && typeof err.detail.personId === 'string') setSame({ personId: err.detail.personId, hidden: err.detail.hidden === true });
+    try {
+      if (!inherited && family.trim() && selectedFamily === null) {
+        const choices = await relativeFamilies(node.id, family);
+        setFamilyResults(choices);
+        if (choices.length) return;
+        setSelectedFamily('');
+        setMatchPrompt('missing');
+        return;
+      }
+      setAdded(await addRelative(node.id, relation, { given, family: inherited ? undefined : family || undefined,
+        father: ancestors[0], grandfather: ancestors[1] }, alive, child ? other : null, options)); onAdded();
+    } catch (err) {
+      if (err instanceof ApiError && err.code === 'relative_match_found') setMatchPrompt('found');
+      else if (err instanceof ApiError && err.code === 'relative_match_missing') setMatchPrompt('missing');
+      else if (err instanceof ApiError && err.code === 'relative_ask_name') {
+        const index = typeof err.detail.ask === 'number' ? err.detail.ask - 2 : null;
+        if (index === null) setMatchPrompt('ambiguous');
+        else {
+          setAncestors(current => current.length > index ? current : [...current, ...Array<string>(index + 1 - current.length).fill('')]);
+          setError('أكمل اسمًا آخر للتمييز بين السجلات.');
+        }
+      }
       else setError(relativesErrorText(codeOf(err)));
     } finally { setBusy(false); }
   }
-  const SAME_WHERE: Partial<Record<RelationKind, string>> = { mother: 'زوجة لأبيه', wife: 'زوجة له', husband: 'زوج لها', son: 'ابن له', daughter: 'بنت له', brother: 'أخ له', sister: 'أخت له' };
   const of = node.gender === 'f' ? 'لـ' : 'لـ';
   return (
     <div className="sheet" role="dialog" aria-modal="true" aria-label={`أضف قريبًا ${of}${node.name}`} onKeyDown={e => e.key === 'Escape' && onClose()}>
@@ -122,22 +149,23 @@ export function AddRelativeSheet({ node, onClose, onAdded, initial = null }: { n
           </div>
         ) : added ? (
           <div className="flow">
-            <p className="note" role="status">{relation === 'milk_mother' ? 'سُجّلت صلة الرضاع.' : `أُضيف ${added.name} إلى الشجرة.`}</p>
+            <p className="note" role="status">{relation === 'milk_mother' ? 'سُجّلت صلة الرضاع.' : added.matched ? 'رُبطت الصلة بالسجل الموجود.' : `أُضيف ${added.name} إلى الشجرة.`}</p>
             {added.hiddenFromYou && <p className="hint">تظهر في الشجرة باسم «كريمة» حسب إعداد الخصوصية.</p>}
-            {!added.hiddenFromYou && added.alive !== false && <InviteButton personId={added.personId} label={`ادعُ ${added.name} الآن`} />}
+            {added.limited && <a className="btn quiet" href="/tree/family-connections">عرض الأقارب المقرّبين عبر العائلات</a>}
+            {added.personId && !added.hiddenFromYou && added.alive !== false && <InviteButton personId={added.personId} label={`ادعُ ${added.name} الآن`} />}
             {added.alive === false && <p className="hint">رحمه الله. لا تُرسل دعوة لمن توفي.</p>}
-            <button type="button" className="btn quiet" onClick={() => { setAdded(null); setGiven(''); setRelation(null); setNewMilkMother(false); }}>أضف قريبًا آخر</button>
+            <button type="button" className="btn quiet" onClick={() => { setAdded(null); setGiven(''); setFamily(''); setFamilyResults(null); setSelectedFamily(null); setAncestors(['']); setRelation(null); }}>أضف قريبًا آخر</button>
           </div>
         ) : (
           <form className="flow" onSubmit={submit} noValidate>
             <fieldset className="choice chips">
               <legend>صلته بـ{node.name}</legend>
               {OPTIONS(node.gender, { father: !!node.hasFather, mother: !!node.hasMother }).map(([k, l]) => (
-                <label key={k} className="chip-item"><input type="radio" name="rel" checked={relation === k} onChange={() => { setRelation(k); setNewMilkMother(false); setError(null); }} /><span>{l}</span></label>
+                <label key={k} className="chip-item"><input type="radio" name="rel" checked={relation === k} onChange={() => { setRelation(k); setSpouseOfParent(k === 'father'); clearMatch(); }} /><span>{l}</span></label>
               ))}
             </fieldset>
             {!node.hasFather && !node.hasMother && <p className="hint">لإضافة إخوة {node.name} أضف أباه أو أمه أولًا.</p>}
-            {relation && (['mother', 'sister', 'daughter', 'wife'].includes(relation) || (relation === 'milk_mother' && newMilkMother)) && (
+            {relation && ['mother', 'sister', 'daughter', 'wife', 'milk_mother'].includes(relation) && (
               <p className="note">يظهر اسمها في الشجرة لمن تسمح لهم إعدادات خصوصيتها. ويظهر سجلها باسم «كريمة» لبقية أقاربها الموثّقين.</p>
             )}
             {offer.length > 0 && (
@@ -152,32 +180,29 @@ export function AddRelativeSheet({ node, onClose, onAdded, initial = null }: { n
                 <p className="hint">وإلا فاكتب الاسم أدناه لإضافة {relation === 'son' ? 'ابن' : 'بنت'} جديد{relation === 'son' ? '' : 'ة'}.</p>
               </div>
             )}
-            {same && relation && (
-              <div className="card flow" role="alertdialog" aria-label="الاسم موجود">
-                <p className="lead">{(() => { const f = ['mother', 'wife', 'daughter', 'sister'].includes(relation); return `في الشجرة ${SAME_WHERE[relation] ?? ''} ${f ? 'اسمها' : 'اسمه'} «${given.trim()}»${same.hidden ? '، لا تظهر لك لأنها ليست من محارمك' : ''}. ${relation === 'mother' ? 'هل هي أمه؟' : f ? 'هل هي الشخص نفسه؟' : 'هل هو الشخص نفسه؟'}`; })()}</p>
-                {relation === 'mother'
-                  ? <button type="button" className="btn primary" disabled={busy} onClick={async () => {
-                      setBusy(true); setError(null);
-                      try { await setMother(node.id, same.personId); setSame(null); setLinked(node.name); onAdded(); } catch (err) { setError(relativesErrorText(codeOf(err))); } finally { setBusy(false); }
-                    }}>نعم، هي أمه</button>
-                  : <button type="button" className="btn primary" onClick={() => { setSame(null); setNotAdded(true); }}>{['wife', 'daughter', 'sister'].includes(relation) ? 'نعم، هي نفسها، لا تضفها' : 'نعم، هو نفسه، لا تضفه'}</button>}
-                <button type="button" className="btn quiet" disabled={busy} onClick={() => void submit(null, true)}>{relation === 'mother' ? 'لا، أمه امرأة أخرى بالاسم نفسه' : 'لا، شخص آخر بالاسم نفسه، أضفه'}</button>
+            {matchPrompt && (
+              <div className="card flow" role="status">
+                <p>{matchPrompt === 'found' ? 'وجدنا سجلًا واحدًا يطابق الأسماء التي أدخلتها.'
+                  : matchPrompt === 'ambiguous' ? 'الأسماء المتاحة لا تكفي لاختيار سجل واحد.'
+                  : 'لم نجد سجلًا مطابقًا. يمكنك إضافة القريب هنا وربطه لاحقًا إذا أُضيف سجله أو استُكمل في عائلته.'}</p>
+                {matchPrompt === 'found'
+                  ? <>
+                    <button type="button" className="btn primary" disabled={busy} onClick={() => void submit(null, 'link')}>اربط بالسجل الموجود</button>
+                    <button type="button" className="btn quiet" disabled={busy} onClick={() => void submit(null, 'new')}>أضف شخصًا آخر بهذا الاسم</button>
+                  </>
+                  : <button type="button" className="btn primary" disabled={busy} onClick={() => void submit(null, 'new')}>أضف القريب الآن</button>}
               </div>
             )}
-            {notAdded && <p className="note" role="status">لم يُضف أحد، فهو مسجّل في الشجرة من قبل.</p>}
             {linked && <p className="note" role="status">{linked === node.name ? `سُجّلت أمًّا لـ${node.name}.` : `سُجّلت ${node.name} أمًّا لـ${linked}.`}</p>}
-            {relation === 'milk_mother' && <MilkMotherChoice childId={node.id} addingNew={newMilkMother} onNew={() => setNewMilkMother(true)}
+            {relation === 'milk_mother' && <MilkMotherChoice childId={node.id} addingNew={false}
               onLinked={() => { setMilkLinked(true); onAdded(); }} />}
-            {relation === 'milk_mother' && newMilkMother && <button type="button" className="link-btn" disabled={busy}
-              onClick={() => { setNewMilkMother(false); setError(null); }}>رجوع إلى خيارات أم الرضاع</button>}
             {(relation === 'son' || relation === 'daughter') && spouses.length > 0 && (
               <fieldset className="choice">
                 <legend>{node.gender === 'm' ? `من أمه؟` : 'من أبوه؟'}</legend>
-                {spouses.map(sp => <label key={sp.id} className="choice-item"><input type="radio" name="other" checked={other === sp.id} onChange={() => setOther(sp.id)} /><span>{sp.name}</span></label>)}
-                <label className="choice-item"><input type="radio" name="other" checked={other === null} onChange={() => setOther(null)} /><span>{node.gender === 'm' ? 'زوجة أخرى غير مسجّلة، أو لا أعرف' : 'لا أعرف'}</span></label>
+                {spouses.map(sp => <label key={sp.id} className="choice-item"><input type="radio" name="other" checked={other === sp.id} onChange={() => { setOther(sp.id); clearMatch(); }} /><span>{sp.name}</span></label>)}
+                <label className="choice-item"><input type="radio" name="other" checked={other === null} onChange={() => { setOther(null); clearMatch(); }} /><span>{node.gender === 'm' ? 'زوجة أخرى غير مسجّلة، أو لا أعرف' : 'لا أعرف'}</span></label>
               </fieldset>
             )}
-            {/* Owner's note 20: «أم ابني» is my wife; the link is asked, checked by default. */}
             {relation === 'mother' && ch?.father && (
               <label className="choice-item"><input type="checkbox" checked={spouseOfParent} onChange={e => setSpouseOfParent(e.target.checked)} /><span>هي زوجة {ch.father.name ?? 'أبيه'}</span></label>
             )}
@@ -192,7 +217,12 @@ export function AddRelativeSheet({ node, onClose, onAdded, initial = null }: { n
                 ))}
               </fieldset>
             )}
-            {(relation === 'brother' || relation === 'sister') && ch?.father && (
+            {sibling && node.hasFather && node.hasMother && (
+              <label className="choice-item"><input type="checkbox" checked={shareFather}
+                onChange={e => { setShareFather(e.target.checked); setSibMother('same'); clearMatch(); }} />
+                <span>يشتركان في الأب</span></label>
+            )}
+            {sibling && shareFather && ch?.father && (
               <fieldset className="choice">
                 <legend>{relation === 'brother' ? 'أمه' : 'أمها'}</legend>
                 {ch.mother && <label className="choice-item"><input type="radio" name="sibm" checked={sibMother === 'same'} onChange={() => setSibMother('same')} /><span>نفس أم {node.name}{ch.mother.name ? ` (${ch.mother.name})` : ''}</span></label>}
@@ -201,9 +231,37 @@ export function AddRelativeSheet({ node, onClose, onAdded, initial = null }: { n
               </fieldset>
             )}
             {ch && ch.hidden > 0 && relation && ['mother', 'wife', 'brother', 'sister'].includes(relation) && <p className="hint">بعض الأسماء مخفية حسب إعدادات الخصوصية.</p>}
-            {(relation !== 'milk_mother' || newMilkMother) && <>
-              <label className="field"><span>الاسم الأول</span><input value={given} onChange={e => { setGiven(e.target.value); setError(null); }} autoComplete="off" /></label>
-              <label className="field"><span>العائلة (اختياري)</span><input value={family} onChange={e => setFamily(e.target.value)} autoComplete="off" /></label>
+            {<>
+              <label className="field"><span>الاسم الأول</span><input value={given} onChange={e => { setGiven(e.target.value); clearMatch(); }} autoComplete="off" /></label>
+              {inherited ? (ch?.family && <p className="hint">يبحث قربى في العائلة المسجّلة على خط الأب.</p>) : (
+                <>
+                  <label className="field"><span>اسم عائلة القريب (إن كنت تعرفها)</span>
+                    <input value={family} maxLength={40} onChange={e => {
+                      setFamily(e.target.value); setFamilyResults(null); setSelectedFamily(null); clearMatch();
+                    }} autoComplete="off" /></label>
+                  {familyResults && familyResults.length > 0 && (
+                    <fieldset className="choice">
+                      <legend>أي عائلة تقصد؟</legend>
+                      {familyResults.map(f => <div key={f.id} className="flow">
+                        <label className="choice-item"><input type="radio" name="relative-family" checked={selectedFamily === f.id}
+                          onChange={() => { setSelectedFamily(f.id); clearMatch(); }} />
+                          <span>{f.home ? 'نعم، أقصد عائلتي' : f.name}{f.tribe ? ` من قبيلة ${f.tribe}` : ''}</span></label>
+                        {f.about && <details><summary>نبذة عن العائلة</summary><p>{f.about}</p></details>}
+                      </div>)}
+                      <label className="choice-item"><input type="radio" name="relative-family" checked={selectedFamily === ''}
+                        onChange={() => { setSelectedFamily(''); setMatchPrompt('missing'); }} /><span>أقصد عائلة أخرى</span></label>
+                    </fieldset>
+                  )}
+                </>
+              )}
+              {ancestors.map((value, index) => (
+                <label key={index} className="field">
+                  <span>{index === 0 ? 'اسم أب القريب' : index === 1 ? 'اسم جد القريب' : `الاسم ${toArabicDigits(index + 2)} من نسب القريب`}</span>
+                  <input value={value} maxLength={40} onChange={e => {
+                    setAncestors(current => current.map((old, i) => i === index ? e.target.value : old)); clearMatch();
+                  }} autoComplete="off" />
+                </label>
+              ))}
               <fieldset className="choice">
                 <legend>الحالة</legend>
                 {([[true, 'على قيد الحياة'], [false, 'متوفى، رحمه الله'], [null, 'لا أعرف']] as const).map(([v, l]) => (
@@ -222,8 +280,8 @@ export function AddRelativeSheet({ node, onClose, onAdded, initial = null }: { n
                 </div>
               </details>
               {error && <p className="alert" role="alert">{error}</p>}
-              <button type="submit" className="btn primary" disabled={busy || !relation || !given.trim()}>
-                {busy ? 'جارٍ الإضافة…' : !relation ? 'اختر صلته أولًا' : !given.trim() ? 'اكتب الاسم أولًا' : 'أضف'}
+              <button type="submit" className="btn primary" disabled={busy || !relation || !given.trim() || !!matchPrompt || (!!familyResults?.length && !inherited && selectedFamily === null)}>
+                {busy ? 'جارٍ الإضافة…' : !relation ? 'اختر صلته أولًا' : !given.trim() ? 'اكتب الاسم أولًا' : 'ابحث عن القريب'}
               </button>
             </>}
           </form>

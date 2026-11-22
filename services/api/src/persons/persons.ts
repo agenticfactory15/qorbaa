@@ -78,17 +78,19 @@ async function insertRelation(c: Db, type: RelationType, fromRecord: string, toR
   return r.rows[0]!.id;
 }
 
-export async function addRelation(c: Db, type: RelationType, fromRecord: string, toRecord: string, status: RelationStatus, createdBy: string | null, changeSetId: string | null): Promise<string> {
+export async function addRelation(c: Db, type: RelationType, fromRecord: string, toRecord: string, status: RelationStatus, createdBy: string | null, changeSetId: string | null, limited = false): Promise<string> {
   const id = await insertRelation(c, type, fromRecord, toRecord, status, createdBy, changeSetId);
-  await refreshComponents(c, await relationPersons(c, id)); // same transaction: no stale kinship (D-045)
+  if (limited) await c.query('update relation set limited_family_link = true where id = $1', [id]);
+  else await refreshComponents(c, await relationPersons(c, id)); // same transaction: no stale kinship (D-045)
   return id;
 }
 
 /** D-158: record the member's entry and refresh the graph only once the link is complete. */
-export async function addNursingRelation(c: Db, child: string, mother: string, accountId: string, changeSetId: string) {
+export async function addNursingRelation(c: Db, child: string, mother: string, accountId: string, changeSetId: string, limited = false) {
   const id = await insertRelation(c, 'NURSED_BY', child, mother, 'confirmed', accountId, changeSetId);
   await c.query("insert into nursing (relation_id, conditions_state) values ($1, 'recorded')", [id]);
-  await refreshComponents(c, await relationPersons(c, id));
+  if (limited) await c.query('update relation set limited_family_link = true where id = $1', [id]);
+  else await refreshComponents(c, await relationPersons(c, id));
 }
 
 /** The person (and his first record) attached to a signed-in account. */

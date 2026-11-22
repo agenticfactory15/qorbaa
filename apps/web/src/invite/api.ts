@@ -7,6 +7,7 @@ export interface InviteView {
   inviterName: string;
   givenName: string;
   familyName: string | null;
+  canStartFamily?: boolean;
   attemptsLeft: number;
   returning?: boolean;
 }

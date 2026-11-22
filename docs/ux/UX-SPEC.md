@@ -359,6 +359,25 @@ The rules are in [GEDCOM-IMPORT.md](../product/GEDCOM-IMPORT.md). Entry: the tre
 
 Built at `/import` (entry: the tree's «⋯»), with `/confirmations` for the relatives who confirm (FR-026).
 
+### Adding a relative and continuing after a private invitation (D-169)
+
+The add-relative form searches from the name entered by the user. For a father, a child with a recorded father selected, or a sibling who shares the father, derive the lineage group and go directly to the match. A child added from the mother's card with no known father, a maternal-only sibling, a mother, a spouse and a milk mother can specify a family. Offer the matching family, tribe and its published biography when available. Ask for the father, grandfather and later names as required. Only echo typed name parts in the matching prompt.
+
+An explicit match saves the relationship without another person's approval. If the record cannot be found or distinguished, keep the local record so it can be matched later. The separate close-relatives view is limited to D-047, applies name privacy and block settings, excludes other private fields, and offers undo to the creator. A confirmed link across family components preserves the existing scopes for browsing a tree, news, messages and other member services. Ask independently whether a newly added mother is also the father's spouse.
+
+Family URLs match active lineage members. From the private invitation success screen, a verified member without a lineage family can open «ابحث عن عائلتك أو ابدأ شجرتها». A verified match or a new tree keeps this account, its person record and its existing relationships. A new tree offers manual entry and the existing Excel/GEDCOM import.
+
+| Regression scenario | Expected outcome |
+|---|---|
+| Add a father, a man's son or daughter, or a sibling who shares the recorded father | Inherit the paternal family when available and go directly to person matching. |
+| Add a child from the mother's card | Inherit the selected father's known family. With no known paternal family, allow a family choice or leave it unknown. |
+| Add a maternal-only sibling, mother, spouse or milk mother | Offer family lookup by typed name. Keep the mother/spouse choice independent and save recorded milk without an extra approval. |
+| The typed name matches the current family or more than one other family | Ask whether the current family is intended and offer the other matches by name, tribe and published overview if available. |
+| Two records match the same typed name parts | Ask for the next available name in order. A unique match offers the existing record. An unresolved match can save a local record. |
+| The family or relative is missing | Keep the local relationship. Retry matching the existing addition after the family and person's record become available. |
+| Link across different verified components | The close-relatives view includes D-047 relationships only and applies name masking and blocks. Ordinary tree browsing, phone and other private fields remain under their existing gates. Undo restores the previous link state. |
+| Use a spouse's family URL or a private invitation | The family URL matches active lineage memberships. The private link verifies the invited record and allows a verified person without lineage membership to create or verify into a family on the same account. |
+
 ## 9. Privacy settings (D-046, D-047)
 
 **Women’s names in the tree (D-154).** «من يرى اسمي في الشجرة؟» changes the name shown to each viewer. Verified relatives can browse the same tree card, relationships and counts. Relatives outside the chosen name audience see «كريمة», including in the drawn tree, list and kinship path. Personal fields follow their access rules. The reference prototype predates this decision and still has its former viewer-controlled switch.

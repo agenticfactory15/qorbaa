@@ -39,9 +39,9 @@ describe('add a relative', () => {
     fireEvent.click(screen.getByLabelText('ابن'));
     expect(screen.getByRole('button', { name: 'اكتب الاسم أولًا' })).toBeTruthy();
     fireEvent.change(screen.getByLabelText('الاسم الأول'), { target: { value: 'مازن' } });
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'أضف' })); });
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'ابحث عن القريب' })); });
     const call = fetch.mock.calls.find(c => c[0] === '/api/persons/k/relatives')! as unknown as [string, RequestInit];
-    expect(JSON.parse(String(call[1].body))).toEqual({ relation: 'son', name: { given: 'مازن' }, alive: true, options: {} });
+    expect(JSON.parse(String(call[1].body))).toEqual({ relation: 'son', name: { given: 'مازن', father: '' }, alive: true, options: { match: 'search', shareFather: true, ancestors: [] } });
     expect(added).toHaveBeenCalled();
     await act(async () => { fireEvent.click(await screen.findByRole('button', { name: 'ادعُ مازن الآن' })); });
     expect(await screen.findByRole('dialog', { name: 'رسالة إلى مازن' })).toBeTruthy();

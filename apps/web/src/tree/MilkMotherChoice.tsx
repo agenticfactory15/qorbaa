@@ -3,7 +3,7 @@ import { ApiError } from '../auth/api';
 import { linkMilkMother, relativesErrorText, searchTree, type SearchHit } from './api';
 
 export function MilkMotherChoice({ childId, addingNew, onNew, onLinked }: {
-  childId?: string; addingNew: boolean; onNew: () => void; onLinked: () => void;
+  childId?: string; addingNew: boolean; onNew?: () => void; onLinked: () => void;
 }) {
   const [existing, setExisting] = useState(false);
   const [query, setQuery] = useState('');
@@ -53,7 +53,7 @@ export function MilkMotherChoice({ childId, addingNew, onNew, onLinked }: {
           </>}
           {error && <p className="alert" role="alert">{error}</p>}
         </>}
-        <button type="button" className="btn quiet" disabled={busy} onClick={onNew}>أضف امرأة غير موجودة في الشجرة</button>
+        {onNew && <button type="button" className="btn quiet" disabled={busy} onClick={onNew}>أضف امرأة غير موجودة في الشجرة</button>}
       </>}
     </div>
   );

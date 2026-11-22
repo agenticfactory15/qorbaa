@@ -22,6 +22,7 @@ export interface InviteView {
   inviterName: string;
   givenName: string;
   familyName: string | null;
+  canStartFamily?: boolean;
   attemptsLeft: number;
   /** He opened this person's place before and has not saved a sign-in yet: the link brings him back. */
   returning: boolean;
@@ -113,6 +114,7 @@ export class InvitesService {
       inviterName: n?.inviter ?? 'إدارة قُربى', // only the operator's founding invitations come from an account with no person
       givenName: n?.given ?? i.invitee_display_name,
       familyName: n?.group_name ?? n?.family ?? null,
+      ...(i.kind === 'personal' && i.used_at && !n?.group_name ? { canStartFamily: true } : {}),
       attemptsLeft: Math.max(0, MAX_ATTEMPTS - i.attempts),
       returning: !!i.person_account && !i.person_saved,
     };
@@ -128,7 +130,7 @@ export class InvitesService {
     const r = await c.query<{ given: string }>(
       `select fpn.given
          from person_record cr
-         join relation r on r.to_record = cr.id and r.type = 'PARENT_OF' and r.status = 'confirmed'
+         join relation r on r.to_record = cr.id and r.type = 'PARENT_OF' and r.status = 'confirmed' and not r.limited_family_link
          join person_record fr on fr.id = r.from_record
          join person f on f.id = fr.person_id and f.gender = 'm'
          join person_name fpn on fpn.person_id = f.id

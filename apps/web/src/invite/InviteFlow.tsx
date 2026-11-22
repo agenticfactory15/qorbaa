@@ -89,6 +89,7 @@ export function InviteFlow({ token }: { token: string }) {
         <section className="flow">
           <h1 ref={heading} tabIndex={-1} className="title">تم التحقق بنجاح</h1>
           <p className="lead">مرحبًا بك في شجرة {v.familyName ? <b>{v.familyName}</b> : 'عائلتك'}. أبلغنا <b>{v.inviterName}</b> بانضمامك.</p>
+          {v.canStartFamily && <a className="btn quiet" href="/join?ownFamily=1">ابحث عن عائلتك أو ابدأ شجرتها</a>}
           <ChooseSignIn later />
         </section>
       )}
