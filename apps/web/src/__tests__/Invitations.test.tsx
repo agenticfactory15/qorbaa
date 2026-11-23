@@ -129,6 +129,28 @@ describe('a relative’s facts (D-104)', () => {
     expect(url).toBe('/api/persons/wife/family-connection');
     expect(JSON.parse(String(init?.body))).toEqual({ familyName: 'آل المثال', familyId: 'family', ancestors: ['زيد', 'سعد'], link: true });
   });
+  it('links a relative to a chosen family without entering ancestor names', async () => {
+    const fetch = vi.fn((url: string, _init?: RequestInit) => {
+      if (url.endsWith('/facts')) return reply({ life: 'alive', birth: null, death: null, can: 'all',
+        familyConnection: { node: 'grandmother', family: null, ancestors: [], linkedFamily: null } });
+      if (url.endsWith('/relative-families')) return reply([{ id: 'family', name: 'آل المثال', tribe: null, home: false }]);
+      return reply({ matched: false });
+    });
+    vi.stubGlobal('fetch', fetch);
+    const linked = vi.fn();
+    render(<FactsSheet node={{ id: 'grandmother', name: 'ريم', gender: 'f' }} onClose={() => {}}
+      onSaved={() => {}} onLinked={linked} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'اربط بشجرة العائلة' }));
+    fireEvent.change(screen.getByLabelText('اسم عائلته'), { target: { value: 'آل المثال' } });
+    fireEvent.click(screen.getByRole('button', { name: 'ابحث عن عائلته' }));
+    const save = await screen.findByRole('button', { name: 'اربط بالعائلة' });
+    await act(async () => { fireEvent.click(save); });
+    const [url, init] = fetch.mock.lastCall!;
+    expect(url).toBe('/api/persons/grandmother/family-connection');
+    expect(JSON.parse(String(init?.body))).toEqual({ familyName: 'آل المثال', familyId: 'family', ancestors: [''], link: true, familyOnly: true });
+    expect(linked).toHaveBeenCalledOnce();
+  });
+
   it('records a death with its year (Arabic digits accepted); a joined member offers only the death', async () => {
     const fetch = vi.fn((url: string, init?: RequestInit) => init?.method === 'PUT'
       ? reply({ life: 'deceased', birth: null, death: { calendar: 'hijri_umq', year: 1440 }, can: 'all' })

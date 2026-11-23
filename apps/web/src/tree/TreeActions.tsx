@@ -320,7 +320,6 @@ export function FactsSheet({ node, onClose, onSaved, onLinked, onAddRelative, on
     return () => { active = false; };
   }, [node.id, admin]);
   const year = (cal: YearV['calendar'], y: string): YearV | null => (y.trim() ? { calendar: cal, year: Number(toLatin(y.trim())) } : null);
-  const givenChanged = names?.given !== f?.names?.given;
   const she = node.gender === 'f';
   async function submit(e: FormEvent) {
     e.preventDefault(); setError(null);
@@ -405,13 +404,12 @@ export function FactsSheet({ node, onClose, onSaved, onLinked, onAddRelative, on
             <h3 className="subtitle">العلاقات العائلية</h3>
             {onAddRelative && <button type="button" className="btn quiet" onClick={onAddRelative}>أضف صلة قرابة</button>}
             {onChooseMother && <button type="button" className="btn quiet" onClick={onChooseMother}>حدّد الأم من زوجات الأب</button>}
-            {onLinked && f.familyConnection && (givenChanged
-              ? <p className="hint">احفظ الاسم الأول قبل مطابقة السجل.</p>
-              : linking
-              ? <RelativeFamilyMatch nodeId={f.familyConnection.node} family={names?.family ?? f.familyConnection.family}
-                  initialAncestors={f.familyConnection.ancestors} otherFamilyOnly onLinked={onLinked}
-                  resolve={(familyName, familyId, ancestors, link) => resolveEditedConnection(node.id, familyName, familyId, ancestors, link)} />
-              : <button type="button" className="btn quiet" onClick={() => setLinking(true)}>اربط بشجرة العائلة</button>)}
+            {f.familyConnection?.linkedFamily && <p className="hint">العائلة المرتبطة · {f.familyConnection.linkedFamily}</p>}
+            {onLinked && f.familyConnection && (linking
+              ? <RelativeFamilyMatch nodeId={f.familyConnection.node} family={f.familyConnection.linkedFamily ?? names?.family ?? f.familyConnection.family}
+                  initialAncestors={f.familyConnection.ancestors} edit matchDisabled={names?.given !== f.names?.given} onLinked={onLinked}
+                  resolve={(familyName, familyId, ancestors, link, familyOnly) => resolveEditedConnection(node.id, familyName, familyId, ancestors, link, familyOnly)} />
+              : <button type="button" className="btn quiet" onClick={() => setLinking(true)}>{f.familyConnection.linkedFamily ? 'غيّر العائلة المرتبطة' : 'اربط بشجرة العائلة'}</button>)}
           </section>
         )}
         {error && !f && <p className="alert" role="alert">{error}</p>}
