@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { createPerson } from '../src/persons/persons';
+import { addRelation, createPerson } from '../src/persons/persons';
 import { resetDb, startApp, testUrl, verified, type Ctx } from './helpers';
 
 // Tree focus view and search (FR-012, D-068, D-046, NFR-020). Demo family: إبراهيم → سعد (†), عبدالله; سعد → خالد → سلمان;
@@ -54,9 +54,34 @@ describe.skipIf(!testUrl)('tree focus view (FR-012)', () => {
     const c = await verified(ctx, 'fahd');
     const v = (await http().get(`/api/tree/focus/${P().khalid}`).set('cookie', c)).body;
     expect(v.person.title).toBe('ابن عمك');
+    expect(v.person.commonAncestor).toBeNull();
     expect(v.person.path.map((s: { name: string; title: string }) => `${s.title} ${s.name}`)).toEqual(['أبوك عبدالله', 'جدك لأبيك إبراهيم', 'عمك سعد', 'ابن عمك خالد']);
     expect(v.children.map((n: { name: string }) => n.name)).toEqual(['سلمان']);
     expect(v.person.counts).toEqual({ sons: 1, daughters: 0, descendants: 1 });
+  });
+
+  it('returns a laterally shared fifth ancestor and applies the tree-name audience to her identity', async () => {
+    const cookie = await verified(ctx, 'fahd');
+    const add = (given: string, gender: 'm' | 'f' = 'm') => createPerson(ctx.pool, { name: { given }, gender, life: 'alive', createdBy: null });
+    const link = (from: string, to: string) => addRelation(ctx.pool, 'PARENT_OF', from, to, 'confirmed', null, null);
+    const founder = (await ctx.pool.query<{ id: string }>('select id from person_record where person_id = $1', [P().founder])).rows[0]!;
+    const ancestor = await add('هند', 'f');
+    const fourth = await add('زيد');
+    const third = await add('عمرو');
+    const otherBranch = await add('مثال');
+    await link(ancestor.recordId, fourth.recordId);
+    await link(fourth.recordId, third.recordId);
+    await link(third.recordId, founder.id);
+    await link(ancestor.recordId, otherBranch.recordId);
+    const focus = () => http().get(`/api/tree/focus/${otherBranch.personId}`).set('cookie', cookie).expect(200);
+    expect((await focus()).body.person.commonAncestor).toEqual({
+      gender: 'f', generations: 5, person: { id: ancestor.personId, name: 'هند' },
+    });
+    await ctx.pool.query(`insert into privacy_setting (person_id, presence_audience) values ($1, 'close')
+      on conflict (person_id) do update set presence_audience = excluded.presence_audience`, [ancestor.personId]);
+    const masked = (await focus()).body.person;
+    expect(masked.commonAncestor).toEqual({ gender: 'f', generations: 5, person: null });
+    expect(masked.path.find((step: { id: string }) => step.id === ancestor.personId)?.name).toBe('كريمة');
   });
 
   it('shows his mother and wife added during profile completion, with their families', async () => {

@@ -42,6 +42,19 @@ describe('path in names (FR-011)', () => {
       ['عبدالله', 'أبوك'], ['محمد', 'جدك لأبيك'], ['خالد', 'عمك'], ['تركي', 'ابن عمك'],
     ]);
   });
+  it('chooses the closest confirmed common ancestor and counts the viewer’s side', () => {
+    const people = ['older', 'g', 'a', 'b', 'c', 'd', 'me', 's', 'other'].map(id => [id, 'm'] as [string, Gender]);
+    const pairs = [['older', 'g'], ['g', 'a'], ['a', 'b'], ['b', 'c'], ['c', 'd'], ['d', 'me'], ['g', 's'], ['s', 'other']];
+    const edges = pairs.map(([from, to]) => ({ kind: 'P', from: from!, to: to!, status: 'confirmed' } as Edge));
+    edges.push({ kind: 'P', from: 'a', to: 's', status: 'disputed' });
+    const graph = new Kinship(people, edges);
+    expect(graph.distantCommonAncestor('me', 'other')).toEqual({ id: 'g', generations: 5 });
+    expect(graph.distantCommonAncestor('other', 'me')).toBeNull();
+    expect(graph.distantCommonAncestor('me', 'g')).toBeNull();
+    const spouses = new Kinship(people, [...edges, { kind: 'S', from: 'me', to: 'other', status: 'confirmed' }]);
+    expect(spouses.distantCommonAncestor('me', 'other')).toBeNull();
+  });
+
   it('is empty when there is no confirmed path', () => {
     expect(k.path('20', '47')).toEqual([]); // unconfirmed son
     expect(k.path('20', '20')).toEqual([]);

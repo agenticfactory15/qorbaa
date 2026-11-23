@@ -60,10 +60,40 @@ describe('tree focus view', () => {
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: /^سعد/ })); });
     expect(await screen.findByRole('heading', { name: 'خالد' })).toBeTruthy();
     expect(fetch.mock.calls[1]![0]).toBe('/api/tree/focus/saad');
-    // D-151: «صلة القرابة» on the card itself, with the way to him.
-    expect(screen.getByText(/صلة القرابة/).closest('p')!.textContent).toBe('صلة القرابة: ابن عمك · أنت ← أبوك عبدالله ← جدك لأبيك إبراهيم ← عمك سعد ← ابن عمك خالد');
+    const card = screen.getByRole('heading', { name: 'خالد' }).closest('article')!;
+    expect(within(card).getAllByText('ابن عمك')).toHaveLength(1);
+    expect(within(card).queryByText('أبوك عبدالله')).toBeNull();
+    fireEvent.click(within(card).getByRole('button', { name: '⋯ المزيد' }));
+    fireEvent.click(screen.getByRole('button', { name: 'الطريق إليه' }));
+    const path = screen.getByRole('dialog', { name: 'الطريق إليه' });
+    expect(within(path).getAllByRole('listitem').map(step => step.textContent)).toEqual(['أنت', 'أبوك عبدالله', 'جدك لأبيك إبراهيم', 'عمك سعد', 'ابن عمك خالد']);
+    fireEvent.click(within(path).getByRole('button', { name: 'إغلاق' }));
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'رجوع' })); });
     expect(await screen.findByRole('heading', { name: 'فهد' })).toBeTruthy();
+  });
+
+  it('shows the fifth common ancestor in one line and opens his place in the tree', async () => {
+    const relative = { ...khalid, person: { ...khalid.person, title: 'من ذرية أجدادك قبل ٥ أجيال',
+      commonAncestor: { gender: 'm', generations: 5, person: { id: 'ancestor', name: 'ناصر' } } } };
+    const ancestor = { ...me, person: { ...me.person, id: 'ancestor', name: 'ناصر' } };
+    const fetch = vi.fn().mockReturnValueOnce(reply(relative)).mockReturnValueOnce(reply(ancestor));
+    vi.stubGlobal('fetch', fetch);
+    render(<Root path="/tree/00000000-0000-4000-8000-000000000001" search="" />);
+    const button = await screen.findByRole('button', { name: 'ناصر' });
+    expect(button.closest('p')?.textContent?.replace(/\s+/g, ' ').trim()).toBe('تلتقيان عند جدّك الخامس، ناصر.');
+    expect(screen.queryByText('من ذرية أجدادك قبل ٥ أجيال')).toBeNull();
+    await act(async () => { fireEvent.click(button); });
+    expect(await screen.findByRole('heading', { name: 'ناصر' })).toBeTruthy();
+    expect(fetch.mock.calls[1]![0]).toBe('/api/tree/focus/ancestor');
+  });
+
+  it('does not offer an ancestor name link when her name is masked', async () => {
+    const relative = { ...khalid, person: { ...khalid.person,
+      commonAncestor: { gender: 'f', generations: 5, person: null } } };
+    vi.stubGlobal('fetch', vi.fn().mockReturnValueOnce(reply(relative)));
+    render(<Root path="/tree/00000000-0000-4000-8000-000000000001" search="" />);
+    const line = await screen.findByText('تلتقيان عند جدّتك الخامسة.');
+    expect(within(line).queryByRole('button')).toBeNull();
   });
 
   it('search shows nasab and relation, and opens the person', async () => {
