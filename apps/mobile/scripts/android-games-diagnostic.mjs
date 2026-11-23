@@ -5,6 +5,12 @@ const apk = process.argv[2];
 const app = 'com.qorbaa.members.preview';
 const devtools = 'http://127.0.0.1:39222';
 const fixture = 'أسرة اختبار تطبيق الألعاب ' + process.env.GITHUB_RUN_ID;
+const email = process.env.QURBA_MOBILE_TEST_EMAIL;
+const password = process.env.QURBA_MOBILE_TEST_PASSWORD;
+
+if (Boolean(email) !== Boolean(password)) {
+  throw new Error('Set both credentials for the synthetic staging account');
+}
 
 function adb(...args) {
   return execFileSync('adb', args, { encoding: 'utf8', timeout: 20_000 }).trim();
@@ -86,14 +92,21 @@ try {
   await eventually(() => evaluate("document.querySelector('a[href=\"/sign-in\"]') !== null"), 'Welcome screen did not open');
   const config = await evaluate("Capacitor.nativePromise('QurbaApi', 'configuration', {})");
   if (config.origin !== 'https://mobile-test.qorbaa.com') throw new Error('Unexpected staging origin');
+  const authPath = email ? '/api/auth/login' : '/api/join/start';
+  const authBody = email ? { email, password } : {
+    name: { given: 'مختبر', father: 'تجريبي' }, family: fixture, gender: 'm', newFamily: true, noTribe: true,
+  };
   const account = await evaluate(`(async () => {
-    const response = await fetch('/api/join/start', {
+    const response = await fetch(${JSON.stringify(authPath)}, {
       method: 'POST', headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ name: { given: 'مختبر', father: 'تجريبي' }, family: ${JSON.stringify(fixture)}, gender: 'm', newFamily: true, noTribe: true })
+      body: ${JSON.stringify(JSON.stringify(authBody))}
     });
     return { status: response.status, error: (await response.json()).error };
   })()`, 65_000);
-  if (account.status !== 200) throw new Error('Synthetic staging account could not be created: ' + JSON.stringify(account));
+  if (account.status === 429 && !email) {
+    throw new Error('Staging account creation was rate limited. Set QURBA_MOBILE_TEST_EMAIL and QURBA_MOBILE_TEST_PASSWORD for an existing synthetic member.');
+  }
+  if (account.status !== 200) throw new Error('Synthetic staging authentication failed: ' + JSON.stringify(account));
   await command('Page.navigate', { url: new URL('/account', target.url).href });
   await eventually(() => evaluate("!!document.querySelector('.bottom-nav a[href=\"/games\"]')"), 'Signed-in accounts did not display the games link');
   await tap('.bottom-nav a[href="/games"]');

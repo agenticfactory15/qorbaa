@@ -22,6 +22,8 @@ The preview sends same-app API requests through the platform HTTPS connection. T
 
 Test Games with a signed-in synthetic member and wait for the champions request before opening a game. A staging API that still returns weekly rankings leaves the games and workout playable and shows a message in the monthly champions section. To test the monthly standings, deploy a staging version that returns the matching monthly rankings.
 
+For the Android emulator smoke test, set the repository Actions secrets `QURBA_MOBILE_TEST_EMAIL` and `QURBA_MOBILE_TEST_PASSWORD` to a dedicated synthetic member's staging credentials. With both secrets empty, the test tries to register a synthetic member, which uses the staging signup quota.
+
 ## Before a member pilot
 
 - On both platforms, verify email sign-in, recovery, logout and restart with a synthetic account. Try a personal and a public family invitation from WhatsApp and return to a protected news or tree link after signing in. Try the same links with the app absent. The deployment owner administers the association files and signing identities.
