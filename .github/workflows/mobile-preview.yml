@@ -70,6 +70,10 @@ jobs:
         with:
           name: qorbaa-android-preview
           path: diagnostic-apk
+      - name: Free disk space on the Android test runner
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost
+          df -h "$HOME" "$ANDROID_HOME"
       - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407
         with:
           packages: 'platform-tools'
@@ -84,9 +88,8 @@ jobs:
           target: google_apis
           arch: x86_64
           profile: pixel_6
-          disk-size: 2048M
           emulator-boot-timeout: 300
-          emulator-options: '-no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim'
+          emulator-options: '-no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -partition-size 2048'
           script: node apps/mobile/scripts/android-games-diagnostic.mjs diagnostic-apk/app-debug.apk
 
   ios:
