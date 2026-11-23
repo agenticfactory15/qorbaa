@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { addRelation, createPerson } from '../src/persons/persons';
 import { resetDb, startApp, testUrl, verified, type Ctx } from './helpers';
 
 // #83: «أقاربه» on a person's page, from Qorbaa's links; D-101 applied. Synthetic family from seed-demo (D-057):
@@ -22,6 +23,11 @@ describe.skipIf(!testUrl)('a person\'s relatives', () => {
     // A half brother through the father.
     await http().post(`/api/persons/${P().abdullah}/relatives`).set('cookie', cf).send({ relation: 'son', name: { given: 'بدر' }, alive: true, options: { sameNameOk: true } });
     const k = (await http().get(`/api/tree/kin/${P().fahd}`).set('cookie', cf)).body;
+    expect(names(k.parents)).toEqual(expect.arrayContaining(['عبدالله', 'هيا']));
+    expect(names(k.grandparents)).toEqual(expect.arrayContaining(['إبراهيم', 'سالم']));
+    const saa = (await http().get(`/api/tree/kin/${P().saad}`).set('cookie', cf).expect(200)).body;
+    expect(names(saa.sons)).toContain('خالد');
+    expect(names(saa.grandchildren)).toContain('سلمان');
     expect(names(k.sisters)).toEqual(['نورة']);
     expect(k.brothers.list).toEqual([expect.objectContaining({ name: 'بدر' })]);
     expect(names(k.paternalUncles)).toEqual(['سعد']);
@@ -34,5 +40,52 @@ describe.skipIf(!testUrl)('a person\'s relatives', () => {
     expect(k2.sisters).toMatchObject({ count: 1, hidden: 0, list: [expect.objectContaining({ id: P().noura, name: 'كريمة', veiled: true })] });
     expect(JSON.stringify(k2)).not.toMatch(/نورة|هيا|منى/);
     expect((await http().get(`/api/tree/kin/00000000-0000-0000-0000-000000000000`).set('cookie', cf)).status).toBe(404);
+  });
+
+  it('includes a maternal uncle across a matched family without duplicating the mother or opening a distant card', async () => {
+    const c = await verified(ctx, 'fahd');
+    const add = (id: string, body: object) => http().post(`/api/persons/${id}/relatives`).set('cookie', c).send(body);
+    const mother = await add(P().fahd!, { relation: 'mother', name: { given: 'هيا', father: 'سالم' } }).expect(200);
+    const localMother = mother.body.personId as string;
+    const { rows: [group] } = await ctx.pool.query<{ id: string }>("insert into kin_group(kind,name) values ('family','عائلة المثال') returning id");
+    const member = (given: string, gender: 'm' | 'f', father?: string) => createPerson(ctx.pool, {
+      name: { given, father }, gender, life: 'alive', createdBy: null, groupId: group!.id,
+    });
+    const remoteMother = await member('هيا', 'f', 'سالم');
+    const grandfather = await member('سالم', 'm');
+    const uncle = await member('ناصر', 'm');
+    const aunt = await member('منى', 'f');
+    const cousin = await member('يحيى', 'm');
+    const distant = await member('عيسى', 'm');
+    for (const child of [remoteMother, uncle, aunt]) {
+      await addRelation(ctx.pool, 'PARENT_OF', grandfather.recordId, child.recordId, 'confirmed', null, null);
+    }
+    await addRelation(ctx.pool, 'PARENT_OF', uncle.recordId, cousin.recordId, 'confirmed', null, null);
+    await addRelation(ctx.pool, 'PARENT_OF', cousin.recordId, distant.recordId, 'confirmed', null, null);
+    await http().post(`/api/persons/${localMother}/family-connection`).set('cookie', c)
+      .send({ familyName: 'عائلة المثال', familyId: group!.id, ancestors: ['سالم'], link: true }).expect(200);
+
+    const k = (await http().get('/api/tree/kin/me').set('cookie', c).expect(200)).body;
+    expect(k.parents.list).toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: P().abdullah }),
+      expect.objectContaining({ id: remoteMother.personId, title: 'أمك', restricted: true }),
+    ]));
+    expect(k.parents.list).not.toContainEqual(expect.objectContaining({ id: localMother }));
+    expect(k.maternalUncles.list).toEqual([expect.objectContaining({ id: uncle.personId, name: 'ناصر', title: 'خالك', restricted: true })]);
+    expect(k.maternalAunts.list).toEqual([expect.objectContaining({ id: aunt.personId, title: 'خالتك', restricted: true })]);
+    expect(k.cousins.list).toContainEqual(expect.objectContaining({ id: cousin.personId, restricted: true }));
+    expect(JSON.stringify(k)).not.toContain(distant.personId);
+    const remoteKin = (await http().get(`/api/tree/kin/${uncle.personId}`).set('cookie', c).expect(200)).body;
+    expect(remoteKin.niecesNephews.list).toContainEqual(expect.objectContaining({ id: P().fahd, title: 'ابن أختك' }));
+    expect(remoteKin.grandchildren.count).toBe(0);
+    await http().get(`/api/tree/kin/${distant.personId}`).set('cookie', c).expect(404);
+    await http().get(`/api/tree/branch/${uncle.personId}`).set('cookie', c).expect(404);
+    const { rows: [account] } = await ctx.pool.query<{ id: string }>('insert into account default values returning id');
+    await ctx.pool.query('update person set account_id = $1 where id = $2', [account!.id, uncle.personId]);
+    await ctx.pool.query('insert into block (blocker_account_id, blocked_account_id) select $1, account_id from person where id = $2',
+      [account!.id, P().fahd]);
+    const blocked = await http().get('/api/tree/kin/me').set('cookie', c).expect(200);
+    expect(blocked.body.maternalUncles.count).toBe(0);
+    await http().get(`/api/tree/kin/${uncle.personId}`).set('cookie', c).expect(404);
   });
 });

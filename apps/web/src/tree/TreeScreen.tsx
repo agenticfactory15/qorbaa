@@ -197,6 +197,7 @@ export function TreeScreen({ start = 'me' }: { start?: string }) {
             <div className="focus-head"><h1 ref={top} tabIndex={-1}>{p.name}</h1></div>
             <p className="kinship">{p.title}</p>
             {p.veiled && <p className="hint">يظهر الاسم حسب إعداد الخصوصية.</p>}
+            <button type="button" className="linkish" onClick={() => setSheet('kin')}>أقارب{his}</button>
             <LinkedFamilyRows relatives={view.linkedRelatives} gender={p.gender} onGo={id => go(id, true)} />
           </article>
         )}
@@ -397,7 +398,7 @@ export function TreeScreen({ start = 'me' }: { start?: string }) {
       {sheet === 'kin' && p && (
         <div className="sheet" role="dialog" aria-modal="true" aria-label={`أقارب ${p.name}`} onKeyDown={e => e.key === 'Escape' && setSheet(null)}>
           <div className="sheet-head"><h2 className="subtitle sheet-title">أقارب {p.name}</h2><button type="button" className="icon-btn sheet-close" aria-label="إغلاق" onClick={() => setSheet(null)}><Icon name="close" /></button></div>
-          <div className="res flow"><KinSection personId={p.id} his={his} onGo={id => { setSheet(null); go(id); }} empty /></div>
+          <div className="res flow"><KinSection personId={p.id} his={his} onGo={(id, restricted) => { setSheet(null); go(id, restricted); }} /></div>
         </div>
       )}
       {sheet === 'path' && p && (
@@ -522,35 +523,45 @@ function FamilyPanel({ person, onShare }: { person: { id: string; family: string
  * #83 «أقاربه»: on a phone the counts come first (one line); each group opens to its names, which open the person.
  * The server supplies the name or «كريمة» according to the person’s privacy setting.
  */
-function KinSection({ personId, his, onGo, empty = false }: { personId: string; his: string; onGo: (id: string) => void; empty?: boolean }) {
+function KinSection({ personId, his, onGo }: { personId: string; his: string; onGo: (id: string, restricted?: true) => void }) {
   const [k, setK] = useState<KinOf | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
+    let current = true;
     setK(null);
-    // The tree's older tests answer its requests in order; they opt in to this one (as with «الجدد»).
-    if (import.meta.env.MODE === 'test' && !(globalThis as { __kinFetch?: boolean }).__kinFetch) return;
-    getKin(personId).then(setK, () => setK(null));
-  }, [personId]);
-  if (!k) return empty ? <p className="hint" aria-busy="true">لحظة…</p> : null;
+    setFailed(false);
+    getKin(personId).then(result => { if (current) setK(result); }, () => { if (current) setFailed(true); });
+    return () => { current = false; };
+  }, [personId, attempt]);
+  if (failed) return <><p className="hint" role="alert">تعذّر عرض الأقارب.</p><button type="button" className="btn quiet" onClick={() => setAttempt(n => n + 1)}>أعد المحاولة</button></>;
+  if (!k) return <p className="hint" aria-busy="true">لحظة…</p>;
   const groups: [keyof KinOf, string][] = [
-    ['brothers', `إخوت${his}`], ['sisters', `أخوات${his}`],
+    ['parents', 'الوالدان'], ['spouses', 'الأزواج'], ['sons', 'الأبناء'], ['daughters', 'البنات'],
+    ['brothers', `إخوت${his}`], ['sisters', `أخوات${his}`], ['grandparents', 'الأجداد والجدات'],
     ['paternalUncles', `أعمام${his}`], ['paternalAunts', `عمات${his}`],
     ['maternalUncles', `أخوال${his}`], ['maternalAunts', `خالات${his}`],
+    ['grandchildren', 'الأحفاد'], ['niecesNephews', 'أبناء وبنات الإخوة والأخوات'],
+    ['cousins', 'أبناء وبنات الأعمام والعمات والأخوال والخالات'],
+    ['inLaws', 'الأصهار'], ['milkRelatives', 'القرابة من الرضاع'], ['otherRelatives', 'أقارب آخرون'],
   ];
-  const shown = groups.filter(([key]) => k[key].count + k[key].hidden > 0);
-  if (!shown.length) return empty ? <p className="hint">لا إخوة ولا أعمام ولا أخوال مسجّلون له بعد.</p> : null;
+  const shown = groups.flatMap(([key, label]) => {
+    const group = k[key];
+    return group && group.count + group.hidden > 0 ? [{ key, label, group }] : [];
+  });
+  if (!shown.length) return <p className="hint">لا يوجد أقارب لعرضهم.</p>;
   return (
     <section className="kin" aria-labelledby={`kin-${personId}`}>
       <p className="gen-lbl" id={`kin-${personId}`}>أقارب{his}</p>
-      <p className="kin-sum">{shown.map(([key, label]) => `${label} ${toArabicDigits(k[key].count + k[key].hidden)}`).join(' · ')}</p>
-      {shown.map(([key, label]) => {
-        const g = k[key];
+      <p className="kin-sum">{shown.map(({ label, group }) => `${label} ${toArabicDigits(group.count + group.hidden)}`).join(' · ')}</p>
+      {shown.map(({ key, label, group: g }) => {
         const list = g.list;
         return (
           <details key={key} className="kin-g">
             <summary>{label} <small>({toArabicDigits(g.count + g.hidden)})</small></summary>
             {list.length > 0 && <ul className="kids">{list.map(x => (
-              <li key={x.id}><button type="button" onClick={() => onGo(x.id)}>
-                <i className={`mk ${x.alive === false ? 'dd' : x.registered ? 'rg' : 'ng'}`} aria-hidden="true" />
+              <li key={x.id}><button type="button" onClick={() => onGo(x.id, x.restricted)}>
+                {!x.restricted && <i className={`mk ${x.alive === false ? 'dd' : x.registered ? 'rg' : 'ng'}`} aria-hidden="true" />}
                 <span className="nm">{x.name}<small>{[x.title, x.half && (x.gender === 'm' ? `أخ ${x.half}` : `أخت ${x.half}`)].filter(Boolean).join(' · ')}</small></span>
                 <span className="go" aria-hidden="true">←</span>
               </button></li>
