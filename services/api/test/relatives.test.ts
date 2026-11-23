@@ -70,6 +70,38 @@ describe.skipIf(!testUrl)('relatives and invitations', () => {
     expect((await view()).body.pending).toHaveLength(1);
   });
 
+  it('links a legacy wife from her edit card and preserves her recorded marriage and children', async () => {
+    const c = await verified(ctx, 'fahd');
+    const child = await http().post(`/api/persons/${P().fahd}/relatives`).set('cookie', c)
+      .send({ relation: 'son', name: { given: 'طارق' } }).expect(200);
+    const saved = await http().post(`/api/persons/${P().fahd}/relatives`).set('cookie', c)
+      .send({ relation: 'wife', name: { given: 'ريم' }, options: { children: [child.body.personId] } }).expect(200);
+    const person = saved.body.personId as string;
+    const facts = `/api/persons/${person}/facts`;
+    const connection = `/api/persons/${person}/family-connection`;
+    const before = await http().get(facts).set('cookie', c).expect(200);
+    expect(before.body.familyConnection).toMatchObject({ node: P().fahd, family: null, ancestors: [] });
+    const { rows: [g] } = await ctx.pool.query<{ id: string }>("insert into kin_group(kind,name) values ('family','عائلة المثال') returning id");
+    const wife = await createPerson(ctx.pool, { name: { given: 'ريم', father: 'زيد' }, gender: 'f', life: 'alive', createdBy: null, groupId: g!.id });
+    const input = { familyName: 'عائلة المثال', familyId: g!.id, ancestors: ['زيد'] };
+    const other = await verified(ctx, 'salman');
+    await http().post(connection).set('cookie', other).send({ ...input, link: true }).expect(404);
+    await http().post(connection).set('cookie', c).send({ ...input, ancestors: ['بكر'], link: true }).expect(409);
+    await http().post(connection).set('cookie', c).send({ ...input, link: false }).expect(200);
+    await http().get(facts).set('cookie', c).expect(200);
+    await http().post(connection).set('cookie', c).send({ ...input, link: true }).expect(200);
+    expect(await ctx.app.get(KinshipService).connected(P().fahd!, wife.personId)).toBe(false);
+    expect((await ctx.pool.query(`select r.type, r.limited_family_link from relation r
+      join person_record a on a.id = r.from_record join person_record b on b.id = r.to_record
+      where (a.person_id = $1 and b.person_id = $2) or (a.person_id = $2 and b.person_id = $3)
+      order by r.type`, [P().fahd, wife.personId, child.body.personId])).rows).toEqual([
+      { type: 'PARENT_OF', limited_family_link: true }, { type: 'SPOUSE_OF', limited_family_link: true },
+    ]);
+    await http().post(`/api/persons/limited-relatives/${before.body.familyConnection.id}/undo`).set('cookie', c).send({}).expect(200);
+    await http().get(facts).set('cookie', c).expect(200);
+    expect(await ctx.app.get(KinshipService).connected(P().fahd!, person)).toBe(true);
+  });
+
   it('keeps a wife on her existing account and person when she starts her own family after a private invitation', async () => {
     const inviter = await verified(ctx, 'fahd');
     const added = await http().post(`/api/persons/${P().fahd}/relatives`).set('cookie', inviter).send({

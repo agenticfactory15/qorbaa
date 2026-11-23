@@ -98,6 +98,37 @@ describe('bulk invitations', () => {
 });
 
 describe('a relative’s facts (D-104)', () => {
+  it('links an existing relative without a saved family from the relationships section', async () => {
+    const fetch = vi.fn((url: string, init?: RequestInit) => {
+      if (url.endsWith('/facts')) return reply({ life: 'alive', birth: null, death: null, can: 'all',
+        familyConnection: { node: 'husband', family: null, ancestors: [] } });
+      if (url.endsWith('/relative-families')) return reply([{ id: 'family', name: 'آل المثال', tribe: null, home: false }]);
+      const body = JSON.parse(String(init?.body));
+      if (body.ancestors.length === 1) return reply({ error: 'relative_ask_name', ask: 3 }, 409);
+      return reply({ matched: true });
+    });
+    vi.stubGlobal('fetch', fetch);
+    const linked = vi.fn();
+    const addRelative = vi.fn();
+    render(<FactsSheet node={{ id: 'wife', name: 'ريم', gender: 'f' }} onClose={() => {}} onSaved={() => {}}
+      onLinked={linked} onAddRelative={addRelative} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'أضف صلة قرابة' }));
+    expect(addRelative).toHaveBeenCalledOnce();
+    fireEvent.click(screen.getByRole('button', { name: 'اربط بشجرة العائلة' }));
+    fireEvent.change(screen.getByLabelText('اسم عائلته'), { target: { value: 'آل المثال' } });
+    fireEvent.click(screen.getByRole('button', { name: 'ابحث عن عائلته' }));
+    fireEvent.change(await screen.findByLabelText('اسم الأب'), { target: { value: 'زيد' } });
+    fireEvent.click(screen.getByRole('button', { name: 'ابحث عن السجل' }));
+    fireEvent.change(await screen.findByLabelText('اسم الجد'), { target: { value: 'سعد' } });
+    fireEvent.click(screen.getByRole('button', { name: 'ابحث عن السجل' }));
+    expect(linked).not.toHaveBeenCalled();
+    const link = await screen.findByRole('button', { name: 'اربط بالسجل الموجود' });
+    await act(async () => { fireEvent.click(link); });
+    expect(linked).toHaveBeenCalledOnce();
+    const [url, init] = fetch.mock.lastCall!;
+    expect(url).toBe('/api/persons/wife/family-connection');
+    expect(JSON.parse(String(init?.body))).toEqual({ familyName: 'آل المثال', familyId: 'family', ancestors: ['زيد', 'سعد'], link: true });
+  });
   it('records a death with its year (Arabic digits accepted); a joined member offers only the death', async () => {
     const fetch = vi.fn((url: string, init?: RequestInit) => init?.method === 'PUT'
       ? reply({ life: 'deceased', birth: null, death: { calendar: 'hijri_umq', year: 1440 }, can: 'all' })

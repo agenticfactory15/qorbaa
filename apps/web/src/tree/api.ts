@@ -62,6 +62,8 @@ export const limitedRelatives = () => get<{ relatives: { id: string; name: strin
 export const undoLimitedLink = (id: string) => post<{ ok: true }>(`persons/limited-relatives/${id}/undo`);
 export const resolveLimitedLink = (id: string, familyId: string, ancestors: string[], link: boolean) =>
   post<{ matched: true }>(`persons/limited-relatives/${id}/resolve`, { familyId, ancestors, link });
+export const resolveEditedConnection = (id: string, familyName: string, familyId: string, ancestors: string[], link: boolean) =>
+  post<{ matched: true }>(`persons/${id}/family-connection`, { familyName, familyId, ancestors, link });
 export interface AddChoices {
   family?: string | null;
   spouseFamilyKnown?: Record<string, boolean>;
@@ -71,7 +73,7 @@ export interface AddChoices {
 // D-104: a relative's facts.
 export interface YearV { calendar: 'hijri_umq' | 'greg'; year: number }
 export interface Names { given: string; family: string | null; kunya: string | null; nickname: string | null }
-export interface Facts { life: 'alive' | 'deceased' | 'unknown'; birth: YearV | null; death: YearV | null; names?: Names | null; city?: string | null; citySelection?: CitySelection | null; phone?: string | null; can: 'all' | 'death' | 'own' | 'none' }
+export interface Facts { life: 'alive' | 'deceased' | 'unknown'; birth: YearV | null; death: YearV | null; names?: Names | null; city?: string | null; citySelection?: CitySelection | null; phone?: string | null; familyConnection?: { node: string; family: string | null; ancestors: string[] } | null; can: 'all' | 'death' | 'own' | 'none' }
 async function call<T>(path: string, method: string, body?: unknown): Promise<T> {
   let r: Response;
   try { r = await fetch(`/api/${path}`, { method, credentials: 'same-origin', headers: { 'content-type': 'application/json' }, ...(body ? { body: JSON.stringify(body) } : {}) }); } catch { throw new ApiError(0, 'offline'); }

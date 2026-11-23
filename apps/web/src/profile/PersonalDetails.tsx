@@ -111,7 +111,7 @@ export function PersonalDetails({ profile, onSaved }: { profile: Profile; onSave
   </>;
 }
 
-export function PersonalDetailsSheet({ onClose, onSaved }: { onClose: () => void; onSaved: () => void }) {
+export function PersonalDetailsSheet({ onClose, onSaved, onAddRelative, onChooseMother }: { onClose: () => void; onSaved: () => void; onAddRelative?: () => void; onChooseMother?: () => void }) {
   const [profile, setProfile] = useState<Profile | null>(null);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
@@ -125,6 +125,11 @@ export function PersonalDetailsSheet({ onClose, onSaved }: { onClose: () => void
       <div className="res flow">
         {profile ? <PersonalDetails profile={profile} onSaved={p => { setProfile(p); onSaved(); }} />
           : error ? <p className="alert" role="alert">{error}</p> : <p className="muted" role="status">لحظة…</p>}
+        {profile && onAddRelative && <section className="flow">
+          <h3 className="subtitle">العلاقات العائلية</h3>
+          <button type="button" className="btn quiet" onClick={onAddRelative}>أضف صلة قرابة</button>
+          {onChooseMother && <button type="button" className="btn quiet" onClick={onChooseMother}>حدّد الأم من زوجات الأب</button>}
+        </section>}
       </div>
     </div>
   );

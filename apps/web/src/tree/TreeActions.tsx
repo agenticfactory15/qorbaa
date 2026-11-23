@@ -4,9 +4,10 @@ import { CityPicker } from '../locations/CityPicker';
 import type { CitySelection } from '../profile/api';
 import { Icon } from '../frame/Icon';
 import { ApiError } from '../auth/api';
-import { addChoices, addRelative, getFacts, type AddChoices, type Names, prepareInvite, relativesErrorText, setFacts, waLink, type Facts, type PreparedInvite, type RelationKind, type YearV, childOptions, fatherCheck, motherOptions, sameAs, removePerson, searchTree, setMother, type SearchHit, relativeFamilies, type RelativeFamily } from './api';
+import { addChoices, addRelative, getFacts, type AddChoices, type Names, prepareInvite, relativesErrorText, setFacts, waLink, type Facts, type PreparedInvite, type RelationKind, type YearV, childOptions, fatherCheck, motherOptions, sameAs, removePerson, searchTree, setMother, type SearchHit, relativeFamilies, resolveEditedConnection, type RelativeFamily } from './api';
 import { askPush } from '../notifications/push';
 import { MilkMotherChoice } from './MilkMotherChoice';
+import { RelativeFamilyMatch } from './RelativeFamilyMatch';
 import { FamilyInviteOption } from './FamilyInviteOption';
 
 // «ادعُه» and «أضف قريبًا» from any person in the tree (FR-094, FR-013). WhatsApp is a wa.me link only; the shared text is
@@ -292,7 +293,8 @@ export function AddRelativeSheet({ node, onClose, onAdded, initial = null }: { n
 }
 
 /** D-104: «عدّل البيانات»: alive or deceased, birth and death years; only what this viewer may change. */
-export function FactsSheet({ node, onClose, onSaved, admin }: { node: { id: string; name: string; gender: 'm' | 'f' }; onClose: () => void; onSaved: () => void; admin?: { load: (id: string) => Promise<Facts>; save: (id: string, values: Record<string, unknown>) => Promise<unknown>; errorText: (code: string) => string } }) {
+export function FactsSheet({ node, onClose, onSaved, onLinked, onAddRelative, onChooseMother, admin }: { node: { id: string; name: string; gender: 'm' | 'f' }; onClose: () => void; onSaved: () => void; onLinked?: () => void; onAddRelative?: () => void; onChooseMother?: () => void; admin?: { load: (id: string) => Promise<Facts>; save: (id: string, values: Record<string, unknown>) => Promise<unknown>; errorText: (code: string) => string } }) {
+  const [linking, setLinking] = useState(false);
   const [f, setF] = useState<Facts | null>(null);
   const [life, setLife] = useState<Facts['life']>('unknown');
   const [bCal, setBCal] = useState<YearV['calendar']>('hijri_umq');
@@ -318,6 +320,7 @@ export function FactsSheet({ node, onClose, onSaved, admin }: { node: { id: stri
     return () => { active = false; };
   }, [node.id, admin]);
   const year = (cal: YearV['calendar'], y: string): YearV | null => (y.trim() ? { calendar: cal, year: Number(toLatin(y.trim())) } : null);
+  const givenChanged = names?.given !== f?.names?.given;
   const she = node.gender === 'f';
   async function submit(e: FormEvent) {
     e.preventDefault(); setError(null);
@@ -396,6 +399,20 @@ export function FactsSheet({ node, onClose, onSaved, admin }: { node: { id: stri
             {error && <p className="alert" role="alert">{error}</p>}
             <button type="submit" className="btn primary" disabled={busy || (!!admin && reason.trim().length < 3)}>احفظ</button>
           </form>
+        )}
+        {!admin && !saved && f && (onAddRelative || onChooseMother || (onLinked && f.familyConnection)) && (
+          <section className="flow">
+            <h3 className="subtitle">العلاقات العائلية</h3>
+            {onAddRelative && <button type="button" className="btn quiet" onClick={onAddRelative}>أضف صلة قرابة</button>}
+            {onChooseMother && <button type="button" className="btn quiet" onClick={onChooseMother}>حدّد الأم من زوجات الأب</button>}
+            {onLinked && f.familyConnection && (givenChanged
+              ? <p className="hint">احفظ الاسم الأول قبل مطابقة السجل.</p>
+              : linking
+              ? <RelativeFamilyMatch nodeId={f.familyConnection.node} family={names?.family ?? f.familyConnection.family}
+                  initialAncestors={f.familyConnection.ancestors} otherFamilyOnly onLinked={onLinked}
+                  resolve={(familyName, familyId, ancestors, link) => resolveEditedConnection(node.id, familyName, familyId, ancestors, link)} />
+              : <button type="button" className="btn quiet" onClick={() => setLinking(true)}>اربط بشجرة العائلة</button>)}
+          </section>
         )}
         {error && !f && <p className="alert" role="alert">{error}</p>}
       </div>
