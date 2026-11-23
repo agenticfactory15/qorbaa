@@ -7,6 +7,7 @@ import { normalizeName } from '@qurba/arabic';
 import { PG } from '../db/db';
 import { KinshipService } from '../kinship/kinship.service';
 import { limitedRelatives, type FamilyFocusRelative } from '../persons/limited-relatives';
+import { relativeCircle, relativeGroups, type CircleEntry, type RelativeGroup } from '../persons/relative-circle';
 import { personOfAccount, signInSaved } from '../persons/persons';
 
 // Tree focus view (FR-012, D-068): one person at a time — nasab line, grandfather, the father's generation, the person
@@ -168,39 +169,48 @@ export class TreeService {
     };
   }
 
-  /**
-   * #83 (owner, 2026-11-18): «أقاربه» on a person's page: his brothers and sisters (half ones marked), his father's
-   * brothers and sisters (أعمام، عمات) and his mother's (أخوال، خالات), from Qorbaa's own links. Each person once.
-   * D-154: lists show «كريمة» where the viewer may not see a woman's name.
-   */
+  /** «أقاربه» (D-173): group by the viewed person and authorize against the signed-in viewer. */
   async relativesOf(accountId: string, target: string) {
     const { me, kin } = await this.viewer(accountId);
     const id = target === 'me' ? me : target;
-    if (!/^[0-9a-f-]{36}$/.test(id) || !kin.has(id) || !kin.connected(me, id)) throw new NotFoundException({ error: 'not_found' });
-    const father = (x: string) => kin.parents(x).find(p => kin.male(p)) ?? null;
-    const mother = (x: string) => kin.parents(x).find(p => !kin.male(p)) ?? null;
-    const sibsOf = (x: string) => { const f = father(x), m = mother(x); return [...new Set([...(f ? kin.children(f) : []), ...(m ? kin.children(m) : [])])].filter(c => c !== x); };
-    const f = father(id), m = mother(id);
-    const groups = {
-      brothers: sibsOf(id).filter(x => kin.male(x)), sisters: sibsOf(id).filter(x => !kin.male(x)),
-      paternalUncles: f ? sibsOf(f).filter(x => kin.male(x)) : [], paternalAunts: f ? sibsOf(f).filter(x => !kin.male(x)) : [],
-      maternalUncles: m ? sibsOf(m).filter(x => kin.male(x)) : [], maternalAunts: m ? sibsOf(m).filter(x => !kin.male(x)) : [],
-    };
-    const all = [...new Set(Object.values(groups).flat())];
-    const rows = await this.rows(all, await hiddenFrom(this.pool, kin, me, all));
-    const half = (x: string, of: string) => { const sf = father(x) === father(of), sm = mother(x) === mother(of); return sf && sm ? null : sf ? 'لأب' : sm ? 'لأم' : null; };
-    const out = (ids: string[], of: string) => {
-      const ordered = [...ids].sort((a, b) => (rows.get(a)!.birth_year ?? 9999) - (rows.get(b)!.birth_year ?? 9999) || rows.get(a)!.created_at.getTime() - rows.get(b)!.created_at.getTime());
-      return {
-        count: ordered.length, hidden: 0,
-        list: ordered.map(x => { const r = rows.get(x)!; return { id: x, name: r.given, gender: r.gender, alive: r.life_status === 'alive' ? true : r.life_status === 'deceased' ? false : null, registered: r.registered, saved: r.saved, title: x === me ? 'أنت' : kin.title(me, x), half: half(x, of), ...(r.veiled ? { veiled: true } : {}) }; }),
-      };
-    };
-    return {
-      brothers: out(groups.brothers, id), sisters: out(groups.sisters, id),
-      paternalUncles: f ? out(groups.paternalUncles, f) : out([], id), paternalAunts: f ? out(groups.paternalAunts, f) : out([], id),
-      maternalUncles: m ? out(groups.maternalUncles, m) : out([], id), maternalAunts: m ? out(groups.maternalAunts, m) : out([], id),
-    };
+    if (!/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(id)) throw new NotFoundException({ error: 'not_found' });
+    const local = kin.has(id) && kin.connected(me, id);
+    const { focusedPerson, circleContacts, visibleAliases } = await limitedRelatives(this.pool, me, accountId, { id, local, circle: true });
+    if (!local && !focusedPerson) throw new NotFoundException({ error: 'not_found' });
+    const entries = local ? relativeCircle(kin, id) : new Map<string, CircleEntry>();
+    if (!local) {
+      const reachable = kin.componentOf(me);
+      for (const contact of circleContacts) {
+        if (!contact.restricted && reachable.has(contact.id)) entries.set(contact.id, contact);
+      }
+    }
+    const ids = [...entries.keys()].filter(person => !visibleAliases.has(person));
+    if (local) ids.push(id);
+    const allowed = (await this.pool.query<{ id: string }>(
+      `select p.id from person p where p.id = any($1::uuid[]) and not exists (
+         select from block b where (b.blocker_account_id = $2 and b.blocked_account_id = p.account_id)
+           or (b.blocked_account_id = $2 and b.blocker_account_id = p.account_id))`, [ids, accountId],
+    )).rows.map(row => row.id);
+    if (local && !allowed.includes(id)) throw new NotFoundException({ error: 'not_found' });
+    const contacts = allowed.filter(person => person !== id);
+    const rows = await this.rows(contacts, await hiddenFrom(this.pool, kin, me, contacts));
+    const byGroup = new Map<RelativeGroup, (TreeNode & { half: CircleEntry['half']; restricted?: true })[]>(
+      relativeGroups.map(group => [group, []]),
+    );
+    const ordered = [...rows.values()].sort((a, b) => (a.birth_year ?? 9999) - (b.birth_year ?? 9999) || a.created_at.getTime() - b.created_at.getTime());
+    for (const row of ordered) {
+      const { group, title, half } = entries.get(row.id)!;
+      byGroup.get(group)!.push({
+        id: row.id, name: row.given, gender: row.gender, alive: row.life_status === 'alive' ? true : row.life_status === 'deceased' ? false : null,
+        registered: row.registered, saved: row.saved, title, half, ...(row.veiled ? { veiled: true } : {}),
+      });
+    }
+    for (const { group, title, half, restricted } of circleContacts) {
+      if (!restricted) continue;
+      const { id, name, gender, veiled } = restricted;
+      byGroup.get(group)!.push({ id, name, gender, title, half, veiled, alive: null, registered: false, saved: false, restricted: true });
+    }
+    return Object.fromEntries([...byGroup].map(([group, list]) => [group, { count: list.length, hidden: 0, list }]));
   }
 
   /** Search by name, or «فلان بن فلان» to narrow by the father; closest relatives first; only the viewer's verified relatives. */

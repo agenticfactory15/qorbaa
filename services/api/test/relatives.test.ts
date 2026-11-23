@@ -44,6 +44,12 @@ describe.skipIf(!testUrl)('relatives and invitations', () => {
     expect(restrictedWife.body.linkedRelatives).toEqual(expect.arrayContaining([
       expect.objectContaining({ id: father.personId, parent: 'father', relation: 'والد زوجتك' }),
     ]));
+    const hisKin = (await http().get('/api/tree/kin/me').set('cookie', c).expect(200)).body;
+    expect(hisKin.spouses.list).toContainEqual(expect.objectContaining({ id: wife.personId, restricted: true }));
+    expect(hisKin.inLaws.list).toContainEqual(expect.objectContaining({ id: father.personId, title: 'والد زوجتك', restricted: true }));
+    const herKin = (await http().get(`/api/tree/kin/${wife.personId}`).set('cookie', c).expect(200)).body;
+    expect(herKin.parents.list).toContainEqual(expect.objectContaining({ id: father.personId, title: 'أبوك', restricted: true }));
+    expect(herKin.brothers.count).toBe(0); // Her brother is outside the viewer's D-047 scope.
     const scope = () => http().get('/api/persons/limited-relatives').set('cookie', c).expect(200);
     const projected = (await scope()).body;
     expect(projected.relatives.map((p: { name: string }) => p.name).sort()).toEqual(['ريم', 'زيد'].sort());

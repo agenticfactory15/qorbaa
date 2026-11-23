@@ -40,9 +40,15 @@ async function get<T>(path: string): Promise<T> {
 }
 export const getFocus = (id: string) => get<FocusView>(`focus/${encodeURIComponent(id)}`);
 export const getLinkedFocus = (id: string) => get<FocusView>(`family-focus/${encodeURIComponent(id)}`);
-/** #83: «أقاربه»: brothers and sisters, his father's and his mother's brothers and sisters. */
-export interface KinGroup { count: number; hidden: number; list: (TreeNode & { half: 'لأب' | 'لأم' | null })[] }
-export interface KinOf { brothers: KinGroup; sisters: KinGroup; paternalUncles: KinGroup; paternalAunts: KinGroup; maternalUncles: KinGroup; maternalAunts: KinGroup }
+export interface KinGroup {
+  count: number;
+  hidden: number;
+  list: (TreeNode & { half: 'لأب' | 'لأم' | null; restricted?: true })[];
+}
+export type KinOf = Partial<Record<
+  'parents' | 'spouses' | 'sons' | 'daughters' | 'brothers' | 'sisters' | 'grandparents' |
+  'paternalUncles' | 'paternalAunts' | 'maternalUncles' | 'maternalAunts' |
+  'grandchildren' | 'niecesNephews' | 'cousins' | 'inLaws' | 'milkRelatives' | 'otherRelatives', KinGroup>>;
 export const getKin = (id: string) => get<KinOf>(`kin/${encodeURIComponent(id)}`);
 export const searchTree = (q: string, gender?: 'f') => get<SearchHit[]>(`search?q=${encodeURIComponent(q)}${gender ? '&gender=f' : ''}`);
 
