@@ -67,7 +67,7 @@ export function TreeScreen({ start = 'me' }: { start?: string }) {
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState(false);
   const [pick, setPick] = useState<null | 'mother' | 'dup' | 'remove'>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | { text: string; showFamilyConnections: boolean } | null>(null);
   const [menu, setMenu] = useState(false);
   // D-151 (owner, 2026-11-18): the card keeps only what is used most; the rest is in the person's «المزيد».
   const [personMenu, setPersonMenu] = useState(false);
@@ -265,7 +265,9 @@ export function TreeScreen({ start = 'me' }: { start?: string }) {
                 {/* D-092: someone who joined but never saved his sign-in can be invited again */}
                 {!mine && (!p.registered || !p.saved) && p.alive !== false && <InviteButton key={p.id} personId={p.id} label={p.gender === 'f' ? 'ادعُها' : 'ادعُه'} />}
                 <button type="button" className="btn quiet small" aria-haspopup="dialog" onClick={() => setPersonMenu(true)}>⋯ المزيد</button>
-                {notice && <p className="note" role="status">{notice}</p>}
+                {notice && <p className="note" role="status">{typeof notice === 'string' ? notice : <>
+                  {notice.text}{notice.showFamilyConnections && <> <a href="/tree/family-connections">أقاربي عبر العائلات</a></>}
+                </>}</p>}
               </div>}
             </article>
 
@@ -376,7 +378,10 @@ export function TreeScreen({ start = 'me' }: { start?: string }) {
       {editing && p && (mine ? <PersonalDetailsSheet onClose={() => setEditing(false)} onSaved={() => void load(p.id)}
         onAddRelative={editAddRelative} onChooseMother={editChooseMother} /> : <FactsSheet node={{ id: p.id, name: p.name, gender: p.gender }} onClose={() => setEditing(false)} onSaved={() => void load(p.id)}
         onAddRelative={editAddRelative} onChooseMother={editChooseMother}
-        onLinked={() => { setEditing(false); setNotice('رُبط سجل القريب بشجرة عائلته.'); void load(p.id); }} />)}
+        onLinked={matched => { setEditing(false); setNotice({
+          text: matched ? 'طُوبق سجل القريب في شجرة عائلته. اعرض الأقارب المقرّبين من' : 'حُفظ ارتباط القريب بالعائلة. يمكنك مطابقة سجله لعرض الأقارب المقرّبين.',
+          showFamilyConnections: matched,
+        }); void load(p.id); }} />)}
       {adding && p && <AddRelativeSheet node={{ id: p.id, name: p.name, gender: p.gender, hasFather: !!view?.fatherId, hasMother: !!p.mother, spouses: p.spouses.map(x => ({ id: x.id, name: x.name })) }} onClose={() => setAdding(false)} onAdded={() => void load(p.id)} />}
       {searching && <SearchSheet onClose={() => setSearching(false)} onPick={id => { setSearching(false); go(id); }} />}
     </div>

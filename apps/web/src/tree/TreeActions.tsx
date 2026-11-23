@@ -293,7 +293,7 @@ export function AddRelativeSheet({ node, onClose, onAdded, initial = null }: { n
 }
 
 /** D-104: «عدّل البيانات»: alive or deceased, birth and death years; only what this viewer may change. */
-export function FactsSheet({ node, onClose, onSaved, onLinked, onAddRelative, onChooseMother, admin }: { node: { id: string; name: string; gender: 'm' | 'f' }; onClose: () => void; onSaved: () => void; onLinked?: () => void; onAddRelative?: () => void; onChooseMother?: () => void; admin?: { load: (id: string) => Promise<Facts>; save: (id: string, values: Record<string, unknown>) => Promise<unknown>; errorText: (code: string) => string } }) {
+export function FactsSheet({ node, onClose, onSaved, onLinked, onAddRelative, onChooseMother, admin }: { node: { id: string; name: string; gender: 'm' | 'f' }; onClose: () => void; onSaved: () => void; onLinked?: (matched: boolean) => void; onAddRelative?: () => void; onChooseMother?: () => void; admin?: { load: (id: string) => Promise<Facts>; save: (id: string, values: Record<string, unknown>) => Promise<unknown>; errorText: (code: string) => string } }) {
   const [linking, setLinking] = useState(false);
   const [f, setF] = useState<Facts | null>(null);
   const [life, setLife] = useState<Facts['life']>('unknown');
@@ -404,7 +404,12 @@ export function FactsSheet({ node, onClose, onSaved, onLinked, onAddRelative, on
             <h3 className="subtitle">العلاقات العائلية</h3>
             {onAddRelative && <button type="button" className="btn quiet" onClick={onAddRelative}>أضف صلة قرابة</button>}
             {onChooseMother && <button type="button" className="btn quiet" onClick={onChooseMother}>حدّد الأم من زوجات الأب</button>}
-            {f.familyConnection?.linkedFamily && <p className="hint">العائلة المرتبطة · {f.familyConnection.linkedFamily}</p>}
+            {f.familyConnection?.linkedFamily && <>
+              <p className="hint">العائلة المرتبطة · {f.familyConnection.linkedFamily}</p>
+              {f.familyConnection.matchedRecord
+                ? <a className="btn quiet small" href="/tree/family-connections">أقاربي عبر العائلات</a>
+                : <p className="hint">حُفظت العائلة. يمكنك مطابقة السجل لعرض الأقارب المقرّبين.</p>}
+            </>}
             {onLinked && f.familyConnection && (linking
               ? <RelativeFamilyMatch nodeId={f.familyConnection.node} family={f.familyConnection.linkedFamily ?? names?.family ?? f.familyConnection.family}
                   initialAncestors={f.familyConnection.ancestors} edit matchDisabled={names?.given !== f.names?.given} onLinked={onLinked}

@@ -124,7 +124,7 @@ describe('a relative’s facts (D-104)', () => {
     expect(linked).not.toHaveBeenCalled();
     const link = await screen.findByRole('button', { name: 'اربط بالسجل الموجود' });
     await act(async () => { fireEvent.click(link); });
-    expect(linked).toHaveBeenCalledOnce();
+    expect(linked).toHaveBeenCalledExactlyOnceWith(true);
     const [url, init] = fetch.mock.lastCall!;
     expect(url).toBe('/api/persons/wife/family-connection');
     expect(JSON.parse(String(init?.body))).toEqual({ familyName: 'آل المثال', familyId: 'family', ancestors: ['زيد', 'سعد'], link: true });
@@ -148,7 +148,15 @@ describe('a relative’s facts (D-104)', () => {
     const [url, init] = fetch.mock.lastCall!;
     expect(url).toBe('/api/persons/grandmother/family-connection');
     expect(JSON.parse(String(init?.body))).toEqual({ familyName: 'آل المثال', familyId: 'family', ancestors: [''], link: true, familyOnly: true });
-    expect(linked).toHaveBeenCalledOnce();
+    expect(linked).toHaveBeenCalledExactlyOnceWith(false);
+  });
+
+  it('shows the relatives shortcut for a saved person match', async () => {
+    vi.stubGlobal('fetch', vi.fn(() => reply({ life: 'alive', birth: null, death: null, can: 'all',
+      familyConnection: { node: 'n', family: null, ancestors: [], linkedFamily: 'آل المثال', matchedRecord: true } })));
+    render(<FactsSheet node={{ id: 'n', name: 'ريم', gender: 'f' }} onClose={() => {}} onSaved={() => {}} onLinked={() => {}} />);
+    expect((await screen.findByRole('link', { name: 'أقاربي عبر العائلات' })).getAttribute('href')).toBe('/tree/family-connections');
+    expect(screen.queryByText(/حُفظت العائلة/)).toBeNull();
   });
 
   it('records a death with its year (Arabic digits accepted); a joined member offers only the death', async () => {
