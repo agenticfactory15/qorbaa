@@ -134,26 +134,32 @@ export class RelativesService {
       // same household through the recorded father. Leave other edits for review.
       const { rows: links } = await c.query<{
         id: string; type: 'PARENT_OF' | 'SPOUSE_OF' | 'NURSED_BY'; from: string; to: string;
-        neighbor: string; transferable: boolean | null;
+        neighbor: string; problem: 'relative_relink_changed' | 'relative_relink_child_needs_father' | null;
       }>(
         `select r.id, r.type, r.from_record as "from", r.to_record as "to", pr.person_id as neighbor,
-                case when r.limited_family_link then false
-                     when r.change_set_id = $2 then true
-                     else $3 = 'relative.add_wife' and r.type = 'PARENT_OF'
-                       and r.from_record = $1 and r.status = 'confirmed'
-                       and exists (
-                         select from relation father_link join person_record father on father.id = father_link.from_record
-                          where father_link.to_record = r.to_record and father.person_id = $4
-                            and father_link.type = 'PARENT_OF' and father_link.status = 'confirmed'
-                            and not father_link.limited_family_link
+                case when r.limited_family_link then 'relative_relink_changed'
+                     when r.change_set_id = $2 then null
+                     when $3 = 'relative.add_wife' and r.type = 'PARENT_OF'
+                       and r.from_record = $1 and r.status = 'confirmed' then (
+                         select case when count(*) filter (where father_link.status = 'confirmed') > 0
+                                           and count(*) filter (where father_link.status = 'disputed') = 0
+                                     then null else 'relative_relink_child_needs_father' end
+                           from person_record child_record
+                           join relation father_link on father_link.to_record = child_record.id
+                           join person_record father on father.id = father_link.from_record
+                          where child_record.person_id = pr.person_id and father.person_id = $4
+                            and father_link.type = 'PARENT_OF' and not father_link.limited_family_link
                        )
-                end as transferable
+                     else 'relative_relink_changed'
+                end as problem
            from relation r join person_record pr on pr.id = case when r.from_record = $1 then r.to_record else r.from_record end
           where r.from_record = $1 or r.to_record = $1
           order by r.id for update of r`, [pending.record, changeId, pending.kind, pending.node]);
-      if (!links.length || links.some(link => !link.transferable || link.neighbor === match.person.id)) {
+      const problem = links.find(link => link.problem)?.problem;
+      if (!links.length || links.some(link => link.neighbor === match.person.id)) {
         throw new ConflictException({ error: 'relative_relink_changed' });
       }
+      if (problem) throw new ConflictException({ error: problem });
       const { rows: [target] } = await c.query<{ record: string }>(
         'select id as record from person_record where person_id = $1 order by id limit 1', [match.person.id]);
       if (!target) throw new ConflictException({ error: 'relative_match_missing' });
