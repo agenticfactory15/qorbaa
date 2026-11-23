@@ -61,10 +61,10 @@ export interface PendingRelative { id: string; node: string; name: string; famil
 export const relativeFamilies = (id: string, name: string) => post<RelativeFamily[]>(`persons/${id}/relative-families`, { name });
 export const limitedRelatives = () => get<{ relatives: { id: string; name: string; relation: string; invitable: boolean }[]; changes: { id: string; relation: string }[]; pending: PendingRelative[] }>('persons/limited-relatives');
 export const undoLimitedLink = (id: string) => post<{ ok: true }>(`persons/limited-relatives/${id}/undo`);
-export const resolveLimitedLink = (id: string, familyId: string, ancestors: string[], link: boolean) =>
-  post<{ matched: true }>(`persons/limited-relatives/${id}/resolve`, { familyId, ancestors, link });
-export const resolveEditedConnection = (id: string, familyName: string, familyId: string, ancestors: string[], link: boolean) =>
-  post<{ matched: true }>(`persons/${id}/family-connection`, { familyName, familyId, ancestors, link });
+export const resolveLimitedLink = (id: string, familyId: string, ancestors: string[], link: boolean, familyOnly?: boolean) =>
+  post<{ matched: boolean }>(`persons/limited-relatives/${id}/resolve`, { familyId, ancestors, link, ...(familyOnly ? { familyOnly } : {}) });
+export const resolveEditedConnection = (id: string, familyName: string, familyId: string, ancestors: string[], link: boolean, familyOnly?: boolean) =>
+  post<{ matched: boolean }>(`persons/${id}/family-connection`, { familyName, familyId, ancestors, link, ...(familyOnly ? { familyOnly } : {}) });
 export interface AddChoices {
   family?: string | null;
   spouseFamilyKnown?: Record<string, boolean>;
@@ -74,7 +74,7 @@ export interface AddChoices {
 // D-104: a relative's facts.
 export interface YearV { calendar: 'hijri_umq' | 'greg'; year: number }
 export interface Names { given: string; family: string | null; kunya: string | null; nickname: string | null }
-export interface Facts { life: 'alive' | 'deceased' | 'unknown'; birth: YearV | null; death: YearV | null; names?: Names | null; city?: string | null; citySelection?: CitySelection | null; phone?: string | null; familyConnection?: { node: string; family: string | null; ancestors: string[] } | null; can: 'all' | 'death' | 'own' | 'none' }
+export interface Facts { life: 'alive' | 'deceased' | 'unknown'; birth: YearV | null; death: YearV | null; names?: Names | null; city?: string | null; citySelection?: CitySelection | null; phone?: string | null; familyConnection?: { node: string; family: string | null; ancestors: string[]; linkedFamily?: string | null } | null; can: 'all' | 'death' | 'own' | 'none' }
 async function call<T>(path: string, method: string, body?: unknown): Promise<T> {
   let r: Response;
   try { r = await fetch(`/api/${path}`, { method, credentials: 'same-origin', headers: { 'content-type': 'application/json' }, ...(body ? { body: JSON.stringify(body) } : {}) }); } catch { throw new ApiError(0, 'offline'); }
@@ -121,6 +121,7 @@ export function relativesErrorText(code: string): string {
     case 'family_invalid': return 'ابحث عن العائلة واخترها مرة أخرى.';
     case 'relative_parent_exists': return 'له والد أو والدة مسجّلة في هذه الصلة. راجع السجل أولًا.';
     case 'relative_already_linked': return 'هذه الصلة مسجّلة من قبل.';
+    case 'relative_family_unavailable': return 'هذا السجل مرتبط بعضوية عائلة أو بحساب في قربى.';
     case 'relative_relink_changed': return 'وجدنا سجلًا مطابقًا، لكن بعض العلاقات المسجّلة تحتاج إلى مراجعة قبل الربط.';
     case 'relative_relink_same_tree': return 'السجل المطابق متصل بهذه الشجرة بالفعل. يمكنك مراجعة السجلين من خيار «هذا الشخص مكرر».';
     default: return 'حدث خطأ. أعد المحاولة.';

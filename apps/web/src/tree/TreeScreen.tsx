@@ -376,7 +376,7 @@ export function TreeScreen({ start = 'me' }: { start?: string }) {
       {editing && p && (mine ? <PersonalDetailsSheet onClose={() => setEditing(false)} onSaved={() => void load(p.id)}
         onAddRelative={editAddRelative} onChooseMother={editChooseMother} /> : <FactsSheet node={{ id: p.id, name: p.name, gender: p.gender }} onClose={() => setEditing(false)} onSaved={() => void load(p.id)}
         onAddRelative={editAddRelative} onChooseMother={editChooseMother}
-        onLinked={() => { setEditing(false); setNotice('رُبط سجل القريب بشجرة عائلته.'); void load(view?.me ?? p.id); }} />)}
+        onLinked={() => { setEditing(false); setNotice('رُبط سجل القريب بشجرة عائلته.'); void load(p.id); }} />)}
       {adding && p && <AddRelativeSheet node={{ id: p.id, name: p.name, gender: p.gender, hasFather: !!view?.fatherId, hasMother: !!p.mother, spouses: p.spouses.map(x => ({ id: x.id, name: x.name })) }} onClose={() => setAdding(false)} onAdded={() => void load(p.id)} />}
       {searching && <SearchSheet onClose={() => setSearching(false)} onPick={id => { setSearching(false); go(id); }} />}
     </div>

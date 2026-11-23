@@ -41,7 +41,7 @@ export function FamilyConnections() {
     </div>)}
     {view && view.pending.length > 0 && <h2 className="subtitle">أقارب أضفتهم بانتظار المطابقة</h2>}
     {view?.pending.map(entry => <RelativeFamilyMatch key={entry.id} nodeId={entry.node} family={entry.family} initialAncestors={entry.ancestors} label={entry.name}
-      resolve={(_, familyId, ancestors, link) => resolveLimitedLink(entry.id, familyId, ancestors, link)}
+      allowFamilyOnly resolve={(_, familyId, ancestors, link, familyOnly) => resolveLimitedLink(entry.id, familyId, ancestors, link, familyOnly)}
       onLinked={() => limitedRelatives().then(setView, () => setError(true))} />)}
   </section>;
 }

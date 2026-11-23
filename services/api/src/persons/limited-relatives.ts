@@ -14,17 +14,55 @@ const edge = (r: LinkRow): Edge => r.type === 'NURSED_BY'
 /** A separate, live view for one family boundary. Ordinary graph, search and account APIs stay component-scoped. */
 export async function limitedRelatives(c: Db, viewer: string, account: string) {
   const links = (await c.query<LinkRow & { home: string; remote: string; changeId: string | null; createdBy: string | null; direct: boolean }>(
-    `select a.id as a, b.id as b, r.type, r.status, false as ended,
+    `with projected as (
+         select case when r.from_record = source_record.id then target.id else neighbor.person_id end as a,
+                case when r.to_record = source_record.id then target.id else neighbor.person_id end as b,
+                r.type, r.id, l.change_set_id, r.created_at
+           from person_family_link l
+           join person source on source.id = l.person_id and source.removed_at is null
+           join person target on target.id = l.matched_person_id and target.removed_at is null
+           join kin_group family on family.id = l.family_id and family.archived_at is null and family.merged_into is null
+           join person viewer on viewer.id = $1 and viewer.removed_at is null
+           join person_record source_record on source_record.person_id = source.id
+           join relation r on r.from_record = source_record.id or r.to_record = source_record.id
+           join person_record neighbor on neighbor.id = case when r.from_record = source_record.id then r.to_record else r.from_record end
+          where source.component_id <> target.component_id
+            and (source.component_id = viewer.component_id or target.component_id = viewer.component_id)
+            and r.status = 'confirmed' and not r.limited_family_link
+            and exists (
+              select from membership m where m.person_id = target.id and m.group_id = family.id and m.status = 'active' and m.basis = 'lineage'
+            )
+            and not exists (
+              select from relation disputed
+                join person_record da on da.id = disputed.from_record join person_record db on db.id = disputed.to_record
+               where disputed.type = r.type and disputed.status = 'disputed' and not disputed.limited_family_link
+                 and ((da.person_id = source.id and db.person_id = neighbor.person_id)
+                   or (db.person_id = source.id and da.person_id = neighbor.person_id))
+            )
+       )
+       select * from (
+       select a.id as a, b.id as b, r.type, r.status, false as ended,
             exists (select from nursing n where n.relation_id = r.id and n.conditions_state <> 'unknown') as milk,
             v.component_id as home, case when a.component_id = v.component_id then b.component_id else a.component_id end as remote,
-            r.change_set_id as "changeId", r.created_by as "createdBy", (a.id = v.id or b.id = v.id) as direct
+            r.change_set_id as "changeId", r.created_by as "createdBy", (a.id = v.id or b.id = v.id) as direct, r.created_at, r.id
        from relation r join person_record ar on ar.id = r.from_record join person_record br on br.id = r.to_record
        join person a on a.id = ar.person_id and a.removed_at is null
        join person b on b.id = br.person_id and b.removed_at is null join person v on v.id = $1 and v.removed_at is null
       where r.limited_family_link and r.status = 'confirmed' and a.component_id <> b.component_id
         and (a.component_id = v.component_id or b.component_id = v.component_id)
         and not exists (select from marriage_event m where m.relation_id = r.id and m.kind = 'end')
-      order by r.created_at desc, r.id`, [viewer])).rows;
+      union all
+      select a.id, b.id, p.type, 'confirmed', false,
+             exists (select from nursing n where n.relation_id = p.id and n.conditions_state <> 'unknown'),
+             v.component_id, case when a.component_id = v.component_id then b.component_id else a.component_id end,
+             p.change_set_id, cs.author_account_id, false, p.created_at, p.id
+        from projected p join change_set cs on cs.id = p.change_set_id and cs.state = 'applied'
+        join person a on a.id = p.a and a.removed_at is null
+        join person b on b.id = p.b and b.removed_at is null
+        join person v on v.id = $1
+       where a.component_id <> b.component_id and (a.component_id = v.component_id or b.component_id = v.component_id)
+         and not exists (select from marriage_event m where m.relation_id = p.id and m.kind = 'end')
+       ) bridges order by created_at desc, id`, [viewer])).rows;
   if (!links.length) return { relatives: [], changes: [] };
 
   const relatives = new Map<string, { id: string; name: string; relation: string; invitable: boolean }>();

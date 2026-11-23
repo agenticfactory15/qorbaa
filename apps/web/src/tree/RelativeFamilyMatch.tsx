@@ -3,9 +3,9 @@ import { toArabicDigits } from '@qurba/calendar';
 import { ApiError } from '../auth/api';
 import { relativeFamilies, relativesErrorText, type RelativeFamily } from './api';
 
-export function RelativeFamilyMatch({ nodeId, family, initialAncestors, label, otherFamilyOnly = false, resolve, onLinked }: {
-  nodeId: string; family: string | null; initialAncestors: string[]; label?: string; otherFamilyOnly?: boolean;
-  resolve: (familyName: string, familyId: string, ancestors: string[], link: boolean) => Promise<unknown>; onLinked: () => void;
+export function RelativeFamilyMatch({ nodeId, family, initialAncestors, label, edit = false, allowFamilyOnly = edit, matchDisabled = false, resolve, onLinked }: {
+  nodeId: string; family: string | null; initialAncestors: string[]; label?: string; edit?: boolean; allowFamilyOnly?: boolean; matchDisabled?: boolean;
+  resolve: (familyName: string, familyId: string, ancestors: string[], link: boolean, familyOnly?: boolean) => Promise<unknown>; onLinked: () => void;
 }) {
   const [familyName, setFamilyName] = useState(family ?? '');
   const [families, setFamilies] = useState<RelativeFamily[] | null>(null);
@@ -14,18 +14,18 @@ export function RelativeFamilyMatch({ nodeId, family, initialAncestors, label, o
   const [matched, setMatched] = useState(false);
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
-  async function search(event: FormEvent) {
-    event.preventDefault();
+  async function search(event: FormEvent | null, familyOnly = false) {
+    event?.preventDefault();
     setBusy(true); setNotice('');
     try {
       if (!families?.length) {
-        const values = (await relativeFamilies(nodeId, familyName)).filter(value => !otherFamilyOnly || !value.home);
+        const values = await relativeFamilies(nodeId, familyName);
         setFamilies(values);
         setFamilyId(values.length === 1 ? values[0]!.id : '');
         if (!values.length) setNotice('لم نجد عائلته بعد.');
       } else {
-        await resolve(familyName, familyId, ancestors, matched);
-        if (matched) onLinked();
+        await resolve(familyName, familyId, ancestors, matched || familyOnly, familyOnly);
+        if (matched || familyOnly) onLinked();
         else setMatched(true);
       }
     } catch (error) {
@@ -35,13 +35,13 @@ export function RelativeFamilyMatch({ nodeId, family, initialAncestors, label, o
         setAncestors(values => values.length >= count ? values : [...values, ...Array<string>(count - values.length).fill('')]);
         setNotice('أكمل اسمًا آخر للتمييز بين السجلات.');
       } else setNotice(code === 'relative_match_missing' || code === 'relative_ask_name'
-        ? 'لم نجد سجلًا واحدًا مطابقًا. يبقى القريب في شجرتك.' : relativesErrorText(code));
+        ? (allowFamilyOnly ? 'لم نجد سجلًا واحدًا مطابقًا. يمكنك ربطه بالعائلة مباشرة.' : 'لم نجد سجلًا واحدًا مطابقًا. يبقى القريب في شجرتك.') : relativesErrorText(code));
     } finally { setBusy(false); }
   }
   const selectedFamily = families?.find(f => f.id === familyId);
   return <form className="card flow" onSubmit={search}>
     {label && <p>{label} · {family}</p>}
-    {otherFamilyOnly && <label className="field"><span>اسم عائلته</span>
+    {edit && <label className="field"><span>اسم عائلته</span>
       <input value={familyName} maxLength={40} disabled={busy} onChange={e => { setFamilyName(e.target.value); setFamilies(null); setFamilyId(''); setMatched(false); setNotice(''); }} />
     </label>}
     {!!families?.length && <>
@@ -49,13 +49,16 @@ export function RelativeFamilyMatch({ nodeId, family, initialAncestors, label, o
         <option value="">اختر العائلة</option>{families.map(f => <option key={f.id} value={f.id}>{f.name}{f.tribe ? ` · ${f.tribe}` : ''}</option>)}
       </select></label>
       {selectedFamily?.about && <p className="hint">{selectedFamily.about}</p>}
+      {allowFamilyOnly && <p className="hint">يمكنك ربطه بالعائلة مباشرة. مطابقة سجل موجود فيها اختيارية.</p>}
       {ancestors.map((value, index) => <label className="field" key={index}>
         <span>{index === 0 ? 'اسم الأب' : index === 1 ? 'اسم الجد' : `الاسم ${toArabicDigits(index + 2)}`}</span>
-        <input value={value} maxLength={40} disabled={busy} onChange={e => { setAncestors(old => old.map((v, i) => i === index ? e.target.value : v)); setMatched(false); }} />
+        <input value={value} maxLength={40} disabled={busy || matchDisabled} onChange={e => { setAncestors(old => old.map((v, i) => i === index ? e.target.value : v)); setMatched(false); }} />
       </label>)}
     </>}
+    {allowFamilyOnly && selectedFamily && <button type="button" className="btn quiet" disabled={busy} onClick={() => void search(null, true)}>اربط بالعائلة</button>}
+    {matchDisabled && families?.length ? <p className="hint">احفظ الاسم الأول قبل مطابقة السجل.</p> : null}
     {notice && <p className="hint" role="status">{notice}</p>}
-    <button type="submit" className="btn quiet" disabled={busy || !familyName.trim() || (!!families?.length && (!familyId || !ancestors[0]?.trim()))}>
+    <button type="submit" className="btn quiet" disabled={busy || !familyName.trim() || (!!families?.length && (!familyId || matchDisabled || !ancestors[0]?.trim()))}>
       {matched ? 'اربط بالسجل الموجود' : families?.length ? 'ابحث عن السجل' : 'ابحث عن عائلته'}
     </button>
   </form>;
