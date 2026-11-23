@@ -94,6 +94,8 @@ describe('tree focus view', () => {
     fireEvent.click(dialog.getByRole('button', { name: 'احفظ التعديل' }));
     expect(await dialog.findByText('حُفظ تعديل بياناتك.')).toBeTruthy();
     expect(JSON.parse(String(fetch.mock.calls.find(([url]) => url.endsWith('/profile/phone'))?.[1]?.body))).toEqual({ phone: '0552345678' });
+    fireEvent.click(dialog.getByRole('button', { name: 'أضف صلة قرابة' }));
+    expect(await screen.findByRole('radio', { name: 'أم من الرضاع' })).toBeTruthy();
   });
 
   it('links an existing woman as a milk mother from the tree without creating a record', async () => {
