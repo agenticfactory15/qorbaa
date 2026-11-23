@@ -3,8 +3,13 @@ import { ApiError } from '../auth/api';
 import type { CitySelection } from '../profile/api';
 
 export interface TreeNode { id: string; name: string; gender: 'm' | 'f'; alive: boolean | null; registered: boolean; saved: boolean; title: string | null; /** D-154: name is masked in the tree. */ veiled?: boolean }
+export interface FamilyFocusRelative {
+  id: string; name: string; gender: 'm' | 'f'; relation: string; veiled: boolean; parent?: 'father' | 'mother';
+}
 export interface FocusView {
   me: string;
+  restricted?: true;
+  linkedRelatives?: FamilyFocusRelative[];
   person: TreeNode & {
     family: string | null;
     familyId?: string | null;
@@ -34,9 +39,16 @@ async function get<T>(path: string): Promise<T> {
   return json as T;
 }
 export const getFocus = (id: string) => get<FocusView>(`focus/${encodeURIComponent(id)}`);
-/** #83: «أقاربه»: brothers and sisters, his father's and his mother's brothers and sisters. */
-export interface KinGroup { count: number; hidden: number; list: (TreeNode & { half: 'لأب' | 'لأم' | null })[] }
-export interface KinOf { brothers: KinGroup; sisters: KinGroup; paternalUncles: KinGroup; paternalAunts: KinGroup; maternalUncles: KinGroup; maternalAunts: KinGroup }
+export const getLinkedFocus = (id: string) => get<FocusView>(`family-focus/${encodeURIComponent(id)}`);
+export interface KinGroup {
+  count: number;
+  hidden: number;
+  list: (TreeNode & { half: 'لأب' | 'لأم' | null; restricted?: true })[];
+}
+export type KinOf = Partial<Record<
+  'parents' | 'spouses' | 'sons' | 'daughters' | 'brothers' | 'sisters' | 'grandparents' |
+  'paternalUncles' | 'paternalAunts' | 'maternalUncles' | 'maternalAunts' |
+  'grandchildren' | 'niecesNephews' | 'cousins' | 'inLaws' | 'milkRelatives' | 'otherRelatives', KinGroup>>;
 export const getKin = (id: string) => get<KinOf>(`kin/${encodeURIComponent(id)}`);
 export const searchTree = (q: string, gender?: 'f') => get<SearchHit[]>(`search?q=${encodeURIComponent(q)}${gender ? '&gender=f' : ''}`);
 
@@ -59,7 +71,7 @@ export const addRelative = (nodeId: string, relation: RelationKind, name: { give
 export interface RelativeFamily { id: string; name: string; tribe: string | null; about: string | null; home: boolean }
 export interface PendingRelative { id: string; node: string; name: string; family: string; ancestors: string[] }
 export const relativeFamilies = (id: string, name: string) => post<RelativeFamily[]>(`persons/${id}/relative-families`, { name });
-export const limitedRelatives = () => get<{ relatives: { id: string; name: string; relation: string; invitable: boolean }[]; changes: { id: string; relation: string }[]; pending: PendingRelative[] }>('persons/limited-relatives');
+export const limitedRelatives = () => call<{ relatives: { id: string; name: string; relation: string; invitable: boolean }[]; changes: { id: string; relation: string }[]; pending: PendingRelative[] }>('persons/limited-relatives', 'GET');
 export const undoLimitedLink = (id: string) => post<{ ok: true }>(`persons/limited-relatives/${id}/undo`);
 export const resolveLimitedLink = (id: string, familyId: string, ancestors: string[], link: boolean, familyOnly?: boolean) =>
   post<{ matched: boolean }>(`persons/limited-relatives/${id}/resolve`, { familyId, ancestors, link, ...(familyOnly ? { familyOnly } : {}) });
@@ -74,7 +86,7 @@ export interface AddChoices {
 // D-104: a relative's facts.
 export interface YearV { calendar: 'hijri_umq' | 'greg'; year: number }
 export interface Names { given: string; family: string | null; kunya: string | null; nickname: string | null }
-export interface Facts { life: 'alive' | 'deceased' | 'unknown'; birth: YearV | null; death: YearV | null; names?: Names | null; city?: string | null; citySelection?: CitySelection | null; phone?: string | null; familyConnection?: { node: string; family: string | null; ancestors: string[]; linkedFamily?: string | null } | null; can: 'all' | 'death' | 'own' | 'none' }
+export interface Facts { life: 'alive' | 'deceased' | 'unknown'; birth: YearV | null; death: YearV | null; names?: Names | null; city?: string | null; citySelection?: CitySelection | null; phone?: string | null; familyConnection?: { node: string; family: string | null; ancestors: string[]; linkedFamily?: string | null; matchedRecord?: boolean } | null; can: 'all' | 'death' | 'own' | 'none' }
 async function call<T>(path: string, method: string, body?: unknown): Promise<T> {
   let r: Response;
   try { r = await fetch(`/api/${path}`, { method, credentials: 'same-origin', headers: { 'content-type': 'application/json' }, ...(body ? { body: JSON.stringify(body) } : {}) }); } catch { throw new ApiError(0, 'offline'); }

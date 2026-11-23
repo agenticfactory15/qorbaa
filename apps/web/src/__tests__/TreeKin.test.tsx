@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Root } from '../Root';
 
@@ -39,6 +39,31 @@ describe('#83', () => {
     expect(screen.getByRole('button', { name: /كريمة/ })).toBeTruthy();
     fireEvent.click(screen.getByText(/^إخوتك/, { selector: 'summary' }));
     expect(screen.getByText(/أخ لأب/)).toBeTruthy();
+  });
+
+  it('opens an uncle from another family in restricted one-person view and loads his relatives', async () => {
+    const uncle = n('m1', 'ناصر', 'm', 'خالك', { restricted: true, half: null });
+    const remote = { ...focus, restricted: true, person: { ...focus.person, ...uncle } };
+    const fetch = vi.fn((url: string) => {
+      if (url.endsWith('/family-focus/m1')) return reply(remote);
+      if (url.endsWith('/kin/m1')) return reply({ parents: g([n('g1', 'سالم', 'm', 'أبوك')]) });
+      if (url.endsWith('/kin/fahd')) return reply({ ...kin, maternalUncles: g([uncle]), parents: g([n('abd', 'عبدالله', 'm', 'أبوك')]) });
+      return route(url);
+    });
+    vi.stubGlobal('fetch', fetch);
+    render(<Root path="/tree" search="" />);
+    fireEvent.click(await screen.findByRole('button', { name: '⋯ المزيد' }));
+    fireEvent.click(screen.getByRole('button', { name: 'أقاربك' }));
+    const dialog = await screen.findByRole('dialog', { name: 'أقارب فهد' });
+    expect(await within(dialog).findByText(/^الوالدان/, { selector: 'summary' })).toBeTruthy();
+    fireEvent.click(within(dialog).getByText(/^أخوالك/, { selector: 'summary' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: /ناصر/ }));
+    await screen.findByRole('heading', { name: 'ناصر' });
+    expect(fetch).toHaveBeenCalledWith('/api/tree/family-focus/m1', expect.anything());
+    fireEvent.click(screen.getByRole('button', { name: 'أقاربه' }));
+    const remoteDialog = await screen.findByRole('dialog', { name: 'أقارب ناصر' });
+    expect(await within(remoteDialog).findByText(/^الوالدان/, { selector: 'summary' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'رسم' })).toBeNull();
   });
 
   it('«عرض ذريته كشجرة» starts at him; a branch closes and opens, and stays closed while browsing', async () => {

@@ -96,6 +96,23 @@ describe('tree focus view', () => {
     expect(within(line).queryByRole('button')).toBeNull();
   });
 
+  it('opens a linked father from a local spouse’s one-person view with restricted navigation', async () => {
+    const father = { id: 'remote-father', name: 'زيد', gender: 'm', relation: 'والد زوجتك', veiled: false, parent: 'father' };
+    const spouse = { ...me, person: { ...me.person, ...n('wife', 'ريم', 'f', 'زوجتك') }, linkedRelatives: [father] };
+    const remote = { ...me, restricted: true, person: { ...me.person, ...n(father.id, father.name, 'm', father.relation) }, linkedRelatives: [] };
+    const fetch = vi.fn().mockReturnValueOnce(reply(spouse)).mockReturnValueOnce(reply(remote)).mockReturnValueOnce(reply(spouse));
+    vi.stubGlobal('fetch', fetch);
+    render(<Root path="/tree" search="" />);
+    const link = await screen.findByRole('button', { name: /والدها زيد/ });
+    fireEvent.click(link);
+    expect(await screen.findByRole('heading', { name: 'زيد' })).toBeTruthy();
+    expect(fetch.mock.calls[1]![0]).toBe('/api/tree/family-focus/remote-father');
+    expect(screen.queryByRole('button', { name: '⋯ المزيد' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'رسم' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'رجوع' }));
+    expect(await screen.findByRole('heading', { name: 'ريم' })).toBeTruthy();
+  });
+
   it('search shows nasab and relation, and opens the person', async () => {
     const hit = { ...n('khalid', 'خالد', 'm', 'ابن عمك'), nasab: 'خالد بن سعد بن إبراهيم', family: 'الاصطناعي', degree: 4 };
     const fetch = vi.fn().mockReturnValueOnce(reply(me)).mockReturnValueOnce(reply([hit])).mockReturnValueOnce(reply(khalid));

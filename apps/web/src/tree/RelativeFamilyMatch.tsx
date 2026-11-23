@@ -5,7 +5,7 @@ import { relativeFamilies, relativesErrorText, type RelativeFamily } from './api
 
 export function RelativeFamilyMatch({ nodeId, family, initialAncestors, label, edit = false, allowFamilyOnly = edit, matchDisabled = false, resolve, onLinked }: {
   nodeId: string; family: string | null; initialAncestors: string[]; label?: string; edit?: boolean; allowFamilyOnly?: boolean; matchDisabled?: boolean;
-  resolve: (familyName: string, familyId: string, ancestors: string[], link: boolean, familyOnly?: boolean) => Promise<unknown>; onLinked: () => void;
+  resolve: (familyName: string, familyId: string, ancestors: string[], link: boolean, familyOnly?: boolean) => Promise<{ matched: boolean }>; onLinked: (matched: boolean) => void;
 }) {
   const [familyName, setFamilyName] = useState(family ?? '');
   const [families, setFamilies] = useState<RelativeFamily[] | null>(null);
@@ -24,8 +24,8 @@ export function RelativeFamilyMatch({ nodeId, family, initialAncestors, label, e
         setFamilyId(values.length === 1 ? values[0]!.id : '');
         if (!values.length) setNotice('لم نجد عائلته بعد.');
       } else {
-        await resolve(familyName, familyId, ancestors, matched || familyOnly, familyOnly);
-        if (matched || familyOnly) onLinked();
+        const result = await resolve(familyName, familyId, ancestors, matched || familyOnly, familyOnly);
+        if (matched || familyOnly) onLinked(result.matched);
         else setMatched(true);
       }
     } catch (error) {
@@ -49,7 +49,7 @@ export function RelativeFamilyMatch({ nodeId, family, initialAncestors, label, e
         <option value="">اختر العائلة</option>{families.map(f => <option key={f.id} value={f.id}>{f.name}{f.tribe ? ` · ${f.tribe}` : ''}</option>)}
       </select></label>
       {selectedFamily?.about && <p className="hint">{selectedFamily.about}</p>}
-      {allowFamilyOnly && <p className="hint">يمكنك ربطه بالعائلة مباشرة. مطابقة سجل موجود فيها اختيارية.</p>}
+      {allowFamilyOnly && <p className="hint">ربط العائلة يحفظ اسمها. لعرض الأقارب المقرّبين، طابق سجل القريب الموجود في شجرتها.</p>}
       {ancestors.map((value, index) => <label className="field" key={index}>
         <span>{index === 0 ? 'اسم الأب' : index === 1 ? 'اسم الجد' : `الاسم ${toArabicDigits(index + 2)}`}</span>
         <input value={value} maxLength={40} disabled={busy || matchDisabled} onChange={e => { setAncestors(old => old.map((v, i) => i === index ? e.target.value : v)); setMatched(false); }} />

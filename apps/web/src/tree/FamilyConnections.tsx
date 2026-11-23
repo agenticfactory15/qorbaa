@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { ApiError } from '../auth/api';
 import { InviteButton } from './TreeActions';
 import { limitedRelatives, resolveLimitedLink, undoLimitedLink } from './api';
 
@@ -8,23 +9,43 @@ export function FamilyConnections() {
   const [view, setView] = useState<Awaited<ReturnType<typeof limitedRelatives>> | null>(null);
   const [pending, setPending] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState(false);
-  useEffect(() => { limitedRelatives().then(setView, () => setError(true)); }, []);
+  const [error, setError] = useState<'session' | 'offline' | 'load' | 'undo' | null>(null);
+
+  async function refresh() {
+    setError(null);
+    try { setView(await limitedRelatives()); }
+    catch (failure) {
+      if (failure instanceof ApiError && failure.status === 401) {
+        setView(null);
+        setError('session');
+      } else {
+        setError(failure instanceof ApiError && failure.status === 0 ? 'offline' : 'load');
+      }
+    }
+  }
+  useEffect(() => { void refresh(); }, []);
 
   async function undo(id: string) {
-    setBusy(true); setError(false);
+    setBusy(true); setError(null);
     try {
       await undoLimitedLink(id);
       setPending(null);
-      setView(await limitedRelatives());
-    } catch { setError(true); }
+      await refresh();
+    } catch { setError('undo'); }
     finally { setBusy(false); }
   }
 
   return <section className="flow">
     <a className="back-link" href="/tree">العودة إلى الشجرة</a>
     <h1 className="title">الأقارب المقرّبون عبر العائلات</h1>
-    {error && <p className="alert" role="alert">تعذّر إكمال الطلب. أعد فتح الصفحة للمحاولة.</p>}
+    {error && <div className="flow">
+      <p className="alert" role="alert">{error === 'session' ? 'انتهت جلستك. سجّل الدخول لعرض الأقارب.'
+        : error === 'offline' ? 'تعذّر الاتصال. تحقّق من اتصالك بالإنترنت.'
+        : error === 'undo' ? 'تعذّر التراجع عن الربط. يمكنك المحاولة مرة أخرى.'
+        : 'تعذّر تحميل قائمة الأقارب عبر العائلات.'}</p>
+      {error === 'session' && <a className="btn quiet" href="/sign-in">سجّل الدخول</a>}
+      {(error === 'load' || error === 'offline') && <button type="button" className="btn quiet" onClick={() => void refresh()}>أعد تحميل القائمة</button>}
+    </div>}
     {!view && !error && <p role="status">لحظة…</p>}
     {view?.relatives.length === 0 && <p className="hint">لا توجد صلات بعائلات أخرى تظهر لك الآن.</p>}
     {view?.relatives.map(p => <article key={p.id} className="card flow">
@@ -42,6 +63,6 @@ export function FamilyConnections() {
     {view && view.pending.length > 0 && <h2 className="subtitle">أقارب أضفتهم بانتظار المطابقة</h2>}
     {view?.pending.map(entry => <RelativeFamilyMatch key={entry.id} nodeId={entry.node} family={entry.family} initialAncestors={entry.ancestors} label={entry.name}
       allowFamilyOnly resolve={(_, familyId, ancestors, link, familyOnly) => resolveLimitedLink(entry.id, familyId, ancestors, link, familyOnly)}
-      onLinked={() => limitedRelatives().then(setView, () => setError(true))} />)}
+      onLinked={() => void refresh()} />)}
   </section>;
 }

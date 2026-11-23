@@ -73,9 +73,12 @@ export class RelativesService {
 
   private async editableConnection(c: Db, person: string) {
     return (await c.query<{
-      node: string; family: string | null; ancestors: string[]; linkedFamily: string | null;
+      node: string; family: string | null; ancestors: string[]; linkedFamily: string | null; matchedRecord: boolean;
     }>(
-      `select p.id as node, n.family, n.ancestor_names as ancestors, g.name as "linkedFamily"
+      `select p.id as node, n.family, n.ancestor_names as ancestors, g.name as "linkedFamily",
+              exists (select from person target join membership m on m.person_id = target.id
+                       where target.id = l.matched_person_id and target.removed_at is null
+                         and m.group_id = g.id and m.status = 'active' and m.basis = 'lineage') as "matchedRecord"
          from person p join person_name n on n.person_id = p.id
          left join person_family_link l on l.person_id = p.id
          left join kin_group g on g.id = l.family_id and g.archived_at is null and g.merged_into is null
