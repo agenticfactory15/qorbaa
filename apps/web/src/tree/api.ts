@@ -122,6 +122,7 @@ export function relativesErrorText(code: string): string {
     case 'relative_parent_exists': return 'له والد أو والدة مسجّلة في هذه الصلة. راجع السجل أولًا.';
     case 'relative_already_linked': return 'هذه الصلة مسجّلة من قبل.';
     case 'relative_relink_changed': return 'وجدنا سجلًا مطابقًا، لكن بعض العلاقات المسجّلة تحتاج إلى مراجعة قبل الربط.';
+    case 'relative_relink_child_needs_father': return 'تعذّر حفظ صلة الأمومة لأحد الأبناء أثناء الربط. راجع صلة الأب المسجّلة له في هذه الشجرة.';
     case 'relative_relink_same_tree': return 'السجل المطابق متصل بهذه الشجرة بالفعل. يمكنك مراجعة السجلين من خيار «هذا الشخص مكرر».';
     default: return 'حدث خطأ. أعد المحاولة.';
   }

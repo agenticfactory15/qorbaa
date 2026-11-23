@@ -102,13 +102,20 @@ describe.skipIf(!testUrl)('relatives and invitations', () => {
     expect(await ctx.app.get(KinshipService).connected(P().fahd!, person)).toBe(true);
   });
 
-  it('keeps later motherhood links for the husband’s children, and restores those same links on undo', async () => {
+  it.each([false, true])('keeps later motherhood links through undo (separate child records: %s)', async separateRecords => {
     const c = await verified(ctx, 'fahd');
     const endpoint = `/api/persons/${P().fahd}/relatives`;
     const local = await http().post(endpoint).set('cookie', c)
       .send({ relation: 'wife', name: { given: 'ريم' } }).expect(200);
     const child = await http().post(endpoint).set('cookie', c)
       .send({ relation: 'son', name: { given: 'طارق' }, otherParent: local.body.personId }).expect(200);
+    if (separateRecords) {
+      const { rows: [additional] } = await ctx.pool.query<{ id: string }>(
+        "insert into person_record (person_id, source) values ($1, 'import') returning id", [child.body.personId]);
+      await ctx.pool.query(`update relation r set to_record = $3 from person_record m, person_record child
+         where r.from_record = m.id and r.to_record = child.id and r.type = 'PARENT_OF'
+           and m.person_id = $1 and child.person_id = $2`, [local.body.personId, child.body.personId, additional!.id]);
+    }
     const { rows: [g] } = await ctx.pool.query<{ id: string }>("insert into kin_group(kind,name) values ('family','عائلة المثال') returning id");
     const target = await createPerson(ctx.pool, { name: { given: 'ريم', father: 'زيد' }, gender: 'f', life: 'alive', createdBy: null, groupId: g!.id });
     const resolve = (link: boolean) => http().post(`/api/persons/${local.body.personId}/family-connection`)
@@ -136,19 +143,26 @@ describe.skipIf(!testUrl)('relatives and invitations', () => {
     expect(await kin.connected(child.body.personId, local.body.personId)).toBe(true);
   });
 
-  it('keeps a child in place when linking the wife would remove the child’s only tie to this tree', async () => {
+  it.each([false, true])('requires an undisputed father anchor (disputed father link: %s)', async disputed => {
     const c = await verified(ctx, 'fahd');
     const local = await http().post(`/api/persons/${P().fahd}/relatives`).set('cookie', c)
       .send({ relation: 'wife', name: { given: 'ريم' } }).expect(200);
     const child = await createPerson(ctx.pool, { name: { given: 'طارق' }, gender: 'm', life: 'alive', createdBy: null });
     const mother = (await ctx.pool.query<{ id: string }>('select id from person_record where person_id = $1', [local.body.personId])).rows[0]!;
     await addRelation(ctx.pool, 'PARENT_OF', mother.id, child.recordId, 'confirmed', null, null);
+    if (disputed) {
+      const father = (await ctx.pool.query<{ id: string }>('select id from person_record where person_id = $1', [P().fahd])).rows[0]!;
+      const otherRecord = (await ctx.pool.query<{ id: string }>(
+        "insert into person_record (person_id, source) values ($1, 'import') returning id", [child.personId])).rows[0]!;
+      await addRelation(ctx.pool, 'PARENT_OF', father.id, child.recordId, 'confirmed', null, null);
+      await addRelation(ctx.pool, 'PARENT_OF', father.id, otherRecord.id, 'disputed', null, null);
+    }
     const { rows: [g] } = await ctx.pool.query<{ id: string }>("insert into kin_group(kind,name) values ('family','عائلة المثال') returning id");
     const target = await createPerson(ctx.pool, { name: { given: 'ريم', father: 'زيد' }, gender: 'f', life: 'alive', createdBy: null, groupId: g!.id });
 
     await http().post(`/api/persons/${local.body.personId}/family-connection`).set('cookie', c)
       .send({ familyName: 'عائلة المثال', familyId: g!.id, ancestors: ['زيد'], link: true })
-      .expect(409, { error: 'relative_relink_changed' });
+      .expect(409, { error: 'relative_relink_child_needs_father' });
     const kin = ctx.app.get(KinshipService);
     expect(await kin.connected(P().fahd!, child.personId)).toBe(true);
     expect(await kin.connected(child.personId, target.personId)).toBe(false);
