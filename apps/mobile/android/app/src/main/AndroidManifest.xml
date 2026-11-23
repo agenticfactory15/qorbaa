@@ -27,7 +27,7 @@
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="https" android:host="${qurbaPreviewHost}" />
+                <data android:scheme="https" android:host="${qurbaLinkHost}" />
                 <data android:pathPrefix="/i/" />
                 <data android:pathPrefix="/f/" />
                 <data android:path="/join" />

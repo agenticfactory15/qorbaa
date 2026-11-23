@@ -24,6 +24,19 @@ Test Games with a signed-in synthetic member and wait for the champions request 
 
 For the Android emulator smoke test, set the repository Actions secrets `QURBA_MOBILE_TEST_EMAIL` and `QURBA_MOBILE_TEST_PASSWORD` to a dedicated synthetic member's staging credentials. With both secrets empty, the test tries to register a synthetic member, which uses the staging signup quota.
 
+## Android for Google Play
+
+The first Play internal test uses the production Android bundle and the existing API at `https://qorbaa.com`. Its package ID is `com.qorbaa.members`. Run from the repository root with JDK 21, Android SDK 36, and the workspace dependencies installed.
+
+```sh
+unset QURBA_MOBILE_STAGING_ORIGIN
+export QURBA_ANDROID_PRODUCTION=1
+pnpm --filter @qurba/mobile sync:android
+(cd apps/mobile/android && ./gradlew :app:bundleRelease)
+```
+
+The CI artifact `qorbaa-android-production-unsigned` contains the verified unsigned bundle. The Play Console owner signs it with the registered upload key and distributes it to internal testers. For the production Android App Links association on `qorbaa.com`, use the Play app signing certificate fingerprint with `com.qorbaa.members`. Verify account access, games and WhatsApp links on an enrolled device before promotion.
+
 ## Before a member pilot
 
 - On both platforms, verify email sign-in, recovery, logout and restart with a synthetic account. Try a personal and a public family invitation from WhatsApp and return to a protected news or tree link after signing in. Try the same links with the app absent. The deployment owner administers the association files and signing identities.

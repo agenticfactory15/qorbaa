@@ -95,6 +95,57 @@ jobs:
           emulator-options: '-no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -partition-size 2048'
           script: node apps/mobile/scripts/android-games-diagnostic.mjs diagnostic-apk/app-debug.apk
 
+  android-production-bundle:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      QURBA_ANDROID_PRODUCTION: '1'
+      QURBA_MOBILE_STAGING_ORIGIN: ''
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: pnpm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407
+        with:
+          cmdline-tools-version: '13114758'
+          packages: 'platform-tools platforms;android-36 build-tools;36.0.0'
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @qurba/mobile sync:android
+      - run: ./gradlew :app:bundleRelease
+        working-directory: apps/mobile/android
+      - name: Verify production bundle
+        run: |
+          set -euo pipefail
+          bundle=apps/mobile/android/app/build/outputs/bundle/release/app-release.aab
+          jar="$RUNNER_TEMP/bundletool.jar"
+          curl --fail --silent --show-error --location --max-time 60 https://github.com/google/bundletool/releases/download/1.18.3/bundletool-all-1.18.3.jar -o "$jar"
+          printf '%s  %s\n' a099cfa1543f55593bc2ed16a70a7c67fe54b1747bb7301f37fdfd6d91028e29 "$jar" | sha256sum --check
+          java -jar "$jar" validate --bundle="$bundle"
+          java -jar "$jar" dump manifest --bundle="$bundle" > "$RUNNER_TEMP/qurba-manifest.xml"
+          python3 -c '
+          import sys
+          from xml.etree import ElementTree as ET
+          manifest = ET.parse(sys.argv[1]).getroot()
+          android = "{http://schemas.android.com/apk/res/android}"
+          assert manifest.attrib["package"] == "com.qorbaa.members"
+          assert {element.get(android + "host") for element in manifest.iter("data") if element.get(android + "host")} == {"qorbaa.com"}
+          assert manifest.find("application").get(android + "debuggable") != "true"
+          ' "$RUNNER_TEMP/qurba-manifest.xml"
+          unzip -p "$bundle" base/assets/capacitor.config.json |
+            jq -e '.appId == "com.qorbaa.members" and .plugins.QurbaApi.origin == "https://qorbaa.com"'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: qorbaa-android-production-unsigned
+          path: apps/mobile/android/app/build/outputs/bundle/release/app-release.aab
+          if-no-files-found: error
+
   ios:
     runs-on: macos-26
     timeout-minutes: 25
