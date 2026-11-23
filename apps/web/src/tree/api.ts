@@ -11,6 +11,7 @@ export interface FocusView {
     tribe?: { id: string; name: string } | null;
     alone?: boolean;
     nasab: TreeNode[];
+    commonAncestor?: { gender: 'm' | 'f'; generations: number; person: { id: string; name: string } | null } | null;
     path: { id: string; name: string; title: string }[];
     counts: { sons: number; daughters: number; descendants: number };
     mother: (TreeNode & { family: string | null }) | null;

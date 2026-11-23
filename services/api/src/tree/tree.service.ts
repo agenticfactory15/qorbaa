@@ -22,6 +22,7 @@ export interface FocusView {
     tribe: { id: string; name: string } | null;
     alone: boolean;
     nasab: TreeNode[];
+    commonAncestor: { gender: 'm' | 'f'; generations: number; person: { id: string; name: string } | null } | null;
     path: { id: string; name: string; title: string }[];
     counts: { sons: number; daughters: number; descendants: number };
     mother: (TreeNode & { family: string | null }) | null;
@@ -94,6 +95,12 @@ export class TreeService {
     const all = [...nasabIds, ...fatherGeneration, ...siblings, ...children, ...spouses, ...milkMothers, ...path.map(s => s.id), ...(gf ? [gf] : []), ...(m ? [m] : []),
       ...children.map(c => mother(c)).filter((x): x is string => !!x)];
     const rows = await this.rows(all, await hiddenFrom(this.pool, kin, me, all));
+    const common = kin.distantCommonAncestor(me, id);
+    const ancestor = common ? rows.get(common.id) : undefined;
+    const commonAncestor = common && ancestor ? {
+      gender: ancestor.gender, generations: common.generations,
+      person: ancestor.veiled ? null : { id: ancestor.id, name: ancestor.given },
+    } : null;
     const order = (ids: string[]) => [...ids].sort((a, b) => {
       const x = rows.get(a)!, y = rows.get(b)!;
       return (x.birth_year ?? 9999) - (y.birth_year ?? 9999) || x.created_at.getTime() - y.created_at.getTime();
@@ -120,6 +127,7 @@ export class TreeService {
         // Owner's report: alone in a small tree he started himself (nobody else joined it, every person added by him).
         alone: id === me ? await this.alone(accountId, me) : false,
         nasab: nasabIds.map(node),
+        commonAncestor,
         path: path.map(s => ({ id: s.id, name: rows.get(s.id)!.given, title: s.title })),
         counts: { sons: children.filter(c => kin.male(c)).length, daughters: children.filter(c => !kin.male(c)).length, descendants },
         mother: m ? withFamily(m) : null,

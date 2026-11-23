@@ -359,6 +359,10 @@ The rules are in [GEDCOM-IMPORT.md](../product/GEDCOM-IMPORT.md). Entry: the tre
 
 Built at `/import` (entry: the tree's «⋯»), with `/confirmations` for the relatives who confirm (FR-026).
 
+### Kinship on the tree card (FR-011, D-170)
+
+Show one short relation line, such as «ابن عمك». Replace the generic distant blood title with «تلتقيان عند جدّك الخامس، [الاسم]» or the corresponding feminine form. The ordinal counts links from the viewer. From eleven links onward use «جدّك المشترك» or «جدّتك المشتركة» with the generation count. Only show a named shortcut when the ancestor's name is visible. «الطريق إليه/إليها» shows the complete path on demand, with the same privacy masking.
+
 ### Adding a relative and continuing after a private invitation (D-169)
 
 The add-relative form searches from the name entered by the user. For a father, a child with a recorded father selected, or a sibling who shares the father, derive the lineage group and go directly to the match. A child added from the mother's card with no known father, a maternal-only sibling, a mother, a spouse and a milk mother can specify a family. Offer the matching family, tribe and its published biography when available. Ask for the father, grandfather and later names as required. Only echo typed name parts in the matching prompt.
