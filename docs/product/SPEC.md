@@ -123,6 +123,10 @@ Bottom navigation in MVP v3: **الرئيسية** (family news) · **الشجر�
 
 In the tree’s person editor, «العلاقات العائلية» opens the add-relative and mother-selection flows when applicable. Under D-171, any member with full edit access may link a relative without active lineage membership to an existing family, including records added by someone else or imported. Selecting the family is sufficient. Matching an existing person is optional and affects the restricted close-relatives view only. Record and allow undo of the family reference under D-042.
 
+The one-person tree view shows eligible close relatives for a linked record (D-172). A remote person’s focused card uses the same restricted authorization and displays only visible relatives. Branch, print and search keep their existing scopes.
+
+The «أقارب» sheet in the one-person view groups relatives by their connection to the person shown (D-173). Test a linked maternal uncle and aunt, a duplicate mother record, a blocked or out-of-scope relative, and restricted navigation when selecting an eligible person from another tree.
+
 ### 5.3 Family and tribe knowledge
 
 | ID | Requirement | Acceptance (summary) | Prototype | Phase |

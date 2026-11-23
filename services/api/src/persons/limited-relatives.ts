@@ -1,6 +1,7 @@
 import { Kinship, type Edge, type Gender } from '@qurba/kinship';
 import { seesWoman } from '../policy/presence';
 import type { Db } from './persons';
+import { relativeCircle, type CircleEntry } from './relative-circle';
 
 interface LinkRow { a: string; b: string; type: string; status: Edge['status']; ended: boolean; milk: boolean }
 interface Member {
@@ -12,12 +13,15 @@ const edge = (r: LinkRow): Edge => r.type === 'NURSED_BY'
   : { kind: r.type === 'PARENT_OF' ? 'P' : 'S', from: r.a, to: r.b, status: r.status, ended: r.ended };
 
 /** A separate, live view for one family boundary. Ordinary graph, search and account APIs stay component-scoped. */
-export async function limitedRelatives(c: Db, viewer: string, account: string) {
-  const links = (await c.query<LinkRow & { home: string; remote: string; changeId: string | null; createdBy: string | null; direct: boolean }>(
+export interface FamilyFocusContact { id: string; name: string; gender: Gender; relation: string; veiled: boolean }
+export interface FamilyFocusRelative extends FamilyFocusContact { parent?: 'father' | 'mother' }
+
+export async function limitedRelatives(c: Db, viewer: string, account: string, focus?: { id: string; local: boolean; circle?: true }) {
+  const links = (await c.query<LinkRow & { home: string; remote: string; changeId: string | null; createdBy: string | null; direct: boolean; source: string | null; matched: string | null }>(
     `with projected as (
          select case when r.from_record = source_record.id then target.id else neighbor.person_id end as a,
                 case when r.to_record = source_record.id then target.id else neighbor.person_id end as b,
-                r.type, r.id, l.change_set_id, r.created_at
+                r.type, r.id, l.change_set_id, r.created_at, source.id as source, target.id as matched
            from person_family_link l
            join person source on source.id = l.person_id and source.removed_at is null
            join person target on target.id = l.matched_person_id and target.removed_at is null
@@ -28,6 +32,7 @@ export async function limitedRelatives(c: Db, viewer: string, account: string) {
            join person_record neighbor on neighbor.id = case when r.from_record = source_record.id then r.to_record else r.from_record end
           where source.component_id <> target.component_id
             and (source.component_id = viewer.component_id or target.component_id = viewer.component_id)
+            and ($2::uuid is null or $2 = viewer.id or $2 = source.id or $2 = neighbor.person_id)
             and r.status = 'confirmed' and not r.limited_family_link
             and exists (
               select from membership m where m.person_id = target.id and m.group_id = family.id and m.status = 'active' and m.basis = 'lineage'
@@ -44,26 +49,31 @@ export async function limitedRelatives(c: Db, viewer: string, account: string) {
        select a.id as a, b.id as b, r.type, r.status, false as ended,
             exists (select from nursing n where n.relation_id = r.id and n.conditions_state <> 'unknown') as milk,
             v.component_id as home, case when a.component_id = v.component_id then b.component_id else a.component_id end as remote,
-            r.change_set_id as "changeId", r.created_by as "createdBy", (a.id = v.id or b.id = v.id) as direct, r.created_at, r.id
+            r.change_set_id as "changeId", r.created_by as "createdBy", (a.id = v.id or b.id = v.id) as direct, r.created_at, r.id, null::uuid as source, null::uuid as matched
        from relation r join person_record ar on ar.id = r.from_record join person_record br on br.id = r.to_record
        join person a on a.id = ar.person_id and a.removed_at is null
        join person b on b.id = br.person_id and b.removed_at is null join person v on v.id = $1 and v.removed_at is null
       where r.limited_family_link and r.status = 'confirmed' and a.component_id <> b.component_id
         and (a.component_id = v.component_id or b.component_id = v.component_id)
+        and ($2::uuid is null or $2 = v.id or $2 = a.id or $2 = b.id)
         and not exists (select from marriage_event m where m.relation_id = r.id and m.kind = 'end')
       union all
       select a.id, b.id, p.type, 'confirmed', false,
              exists (select from nursing n where n.relation_id = p.id and n.conditions_state <> 'unknown'),
              v.component_id, case when a.component_id = v.component_id then b.component_id else a.component_id end,
-             p.change_set_id, cs.author_account_id, false, p.created_at, p.id
+             p.change_set_id, cs.author_account_id, false, p.created_at, p.id, p.source, p.matched
         from projected p join change_set cs on cs.id = p.change_set_id and cs.state = 'applied'
         join person a on a.id = p.a and a.removed_at is null
         join person b on b.id = p.b and b.removed_at is null
         join person v on v.id = $1
        where a.component_id <> b.component_id and (a.component_id = v.component_id or b.component_id = v.component_id)
          and not exists (select from marriage_event m where m.relation_id = p.id and m.kind = 'end')
-       ) bridges order by created_at desc, id`, [viewer])).rows;
-  if (!links.length) return { relatives: [], changes: [] };
+       ) bridges where ($3::uuid is null or remote = (select component_id from person where id = $3))
+       order by created_at desc, id`, [viewer, focus?.local && !focus.circle ? focus.id : null, focus && !focus.local ? focus.id : null])).rows;
+  const focusedRelatives = new Map<string, FamilyFocusRelative>();
+  const circleContacts = new Map<string, CircleEntry & { id: string; restricted?: FamilyFocusContact }>();
+  const visibleAliases = new Set<string>();
+  let focusedPerson: FamilyFocusContact | null = null;
 
   const relatives = new Map<string, { id: string; name: string; relation: string; invitable: boolean }>();
   const changes = new Map<string, { id: string; relation: string }>();
@@ -86,13 +96,50 @@ export async function limitedRelatives(c: Db, viewer: string, account: string) {
         where not r.limited_family_link and r.status = 'confirmed'
           and a.component_id = b.component_id and a.component_id = any($1::uuid[])`, [[bridge[0]!.home, scope]])).rows;
     const kin = new Kinship(members.map(p => [p.id, p.gender]), [...localEdges, ...bridge].map(edge));
+    const focusPeople = new Map<string, FamilyFocusContact>();
     for (const p of members) {
       if (p.component !== scope || p.blocked || !kin.close(viewer, p.id)) continue;
       const relation = kin.title(viewer, p.id);
       if (!relation) continue;
       const show = p.gender === 'm' || seesWoman(kin, viewer, p.id, p.presence ?? 'mahrams_women');
       const direct = bridge.some(r => r.direct && (r.a === p.id || r.b === p.id));
-      relatives.set(p.id, { id: p.id, name: show ? p.given : 'كريمة', relation, invitable: show && direct && p.invitable });
+      const name = show ? p.given : 'كريمة';
+      relatives.set(p.id, { id: p.id, name, relation, invitable: show && direct && p.invitable });
+      if (focus) focusPeople.set(p.id, { id: p.id, name, gender: p.gender, relation, veiled: !show });
+    }
+    if (focus && (focus.local || focusPeople.has(focus.id))) {
+      if (!focus.local) focusedPerson = focusPeople.get(focus.id)!;
+      const subjects = [...new Set([focus.id, ...bridge.filter(link => link.source === focus.id && link.matched).map(link => link.matched!)])];
+      if (focus.circle) {
+        const membersById = new Map(members.map(person => [person.id, person]));
+        for (const subject of subjects) {
+          for (const [id, entry] of relativeCircle(kin, subject)) {
+            if (subjects.includes(id) || circleContacts.has(id)) continue;
+            const remote = focusPeople.get(id);
+            if (remote) {
+              circleContacts.set(id, { id, ...entry, restricted: remote });
+              continue;
+            }
+            const local = membersById.get(id);
+            if (focus.local || !local || local.component !== bridge[0]!.home || local.blocked) continue;
+            circleContacts.set(id, { id, ...entry });
+          }
+        }
+        for (const link of bridge) {
+          if (link.source && link.matched && circleContacts.get(link.matched)?.restricted) visibleAliases.add(link.source);
+        }
+      } else {
+        const originals = focus.local ? new Set(bridge.map(link => link.matched)) : new Set();
+        for (const contact of focusPeople.values()) {
+          if (contact.id === focus.id || originals.has(contact.id)) continue;
+          const parent = subjects.some(id => kin.parents(id).includes(contact.id));
+          if (!parent && !subjects.some(id => kin.close(id, contact.id))) continue;
+          focusedRelatives.set(contact.id, {
+            ...contact,
+            ...(parent ? { parent: contact.gender === 'm' ? 'father' : 'mother' } : {}),
+          });
+        }
+      }
     }
     for (const link of bridge) {
       if (!link.changeId || link.createdBy !== account) continue;
@@ -100,5 +147,12 @@ export async function limitedRelatives(c: Db, viewer: string, account: string) {
       changes.set(link.changeId, { id: link.changeId, relation: (link.direct && kin.title(viewer, other)) || 'صلة بين عائلتين' });
     }
   }
-  return { relatives: [...relatives.values()].sort((a, b) => a.name.localeCompare(b.name, 'ar')), changes: [...changes.values()] };
+  return {
+    relatives: [...relatives.values()].sort((a, b) => a.name.localeCompare(b.name, 'ar')),
+    changes: [...changes.values()],
+    focusedPerson,
+    circleContacts: [...circleContacts.values()],
+    visibleAliases,
+    focusedRelatives: [...focusedRelatives.values()].sort((a, b) => a.name.localeCompare(b.name, 'ar')),
+  };
 }
