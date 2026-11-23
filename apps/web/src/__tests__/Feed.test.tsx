@@ -104,7 +104,7 @@ it('shows the notification time in the same style as the family feed', async () 
 });
 
 describe('D-125: home tabs', () => {
-  it('«مجلس العائلة» · «يحتاجك» · «صِل رحمك», with counts of what is new; «يحتاجك» gathers what waits for me', async () => {
+  it('«أخبار أقاربي» · «يحتاجك» · «صِل رحمك», with counts of what is new; «يحتاجك» gathers what waits for me', async () => {
     localStorage.clear(); localStorage.setItem('qurba.seen.feed', '[]');
     const fiveMinutesAgo = new Date(Date.now() - 5 * 60_000).toISOString();
     const fetch = vi.fn((url: string) => {
@@ -117,7 +117,7 @@ describe('D-125: home tabs', () => {
     vi.stubGlobal('fetch', fetch);
     render(<Root path="/" search="" />);
     expect(await screen.findByText('عشاء العائلة')).toBeTruthy();
-    expect(screen.getByRole('tab', { name: 'مجلس العائلة' }).getAttribute('aria-selected')).toBe('true');
+    expect(screen.getByRole('tab', { name: 'أخبار أقاربي' }).getAttribute('aria-selected')).toBe('true');
         const need = await screen.findByRole('tab', { name: 'يحتاجك، ٣ جديد' });
     await act(async () => { fireEvent.click(need); });
     expect(screen.getByText('احفظ دخولك ببريدك أو حساب Google')).toBeTruthy();
@@ -128,7 +128,7 @@ describe('D-125: home tabs', () => {
     expect(claim?.querySelector('time')?.dateTime).toBe(fiveMinutesAgo);
     expect(screen.getByText('احفظ دخولك ببريدك أو حساب Google').closest('li')?.querySelector('time')).toBeNull();
     expect(location.hash).toBe('#need');
-    await act(async () => { fireEvent.click(screen.getByRole('tab', { name: 'مجلس العائلة' })); });
+    await act(async () => { fireEvent.click(screen.getByRole('tab', { name: 'أخبار أقاربي' })); });
     expect(screen.getByRole('tab', { name: 'يحتاجك' })).toBeTruthy(); // seen: the count is gone
     history.replaceState(null, '', '/');
   });

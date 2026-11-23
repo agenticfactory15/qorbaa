@@ -90,7 +90,7 @@ const SCOPE_LABEL: Record<string, string> = { all: 'كل الأقارب', close:
 const HOME_TABS = ['feed', 'need', 'sila'];
 
 /**
- * «/»: the welcome screen for visitors; for members three tabs (D-125): «مجلس العائلة» (the family's posts, memories,
+ * «/»: the welcome screen for visitors; for members three tabs (D-125): «أخبار أقاربي» (the family's posts, memories,
  * gatherings and help, newest first), «يحتاجك» (what waits for my answer) and «صِل رحمك» (five relatives a day). Each
  * tab shows one thing only, and its count of what is new.
  */
@@ -126,7 +126,7 @@ export function Home() {
     <div className="home">
       <h1 className="sr">الرئيسية</h1>
       <TopTabs label="الرئيسية" current={tab} onChange={setTab} items={[
-        { key: 'feed', label: 'مجلس العائلة', count: count('feed', posts?.map(p => p.id) ?? null) },
+        { key: 'feed', label: 'أخبار أقاربي', count: count('feed', posts?.map(p => p.id) ?? null) },
         { key: 'need', label: 'يحتاجك', count: count('need', needs?.map(n => n.id) ?? null) },
         { key: 'sila', label: 'صِل رحمك', count: count('sila', silaIds) },
       ]} />

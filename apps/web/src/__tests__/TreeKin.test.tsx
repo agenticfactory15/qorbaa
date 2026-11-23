@@ -13,6 +13,7 @@ const focus = {
 };
 const g = (list: unknown[], hidden = 0) => ({ count: list.length, hidden, list });
 const kin = {
+  sons: g([n('child', 'سعود', 'm', 'ابنك')]), daughters: g([n('daughter', 'سارة', 'f', 'ابنتك')]),
   brothers: g([{ ...n('b1', 'بدر', 'm', 'أخوك'), half: 'لأب' }]), sisters: g([{ ...n('sis1', 'كريمة', 'f', 'أختك', { veiled: true }), half: null }]),
   paternalUncles: g([{ ...n('u1', 'سعد', 'm', 'عمك'), half: null }]), paternalAunts: g([]),
   maternalUncles: g([{ ...n('m1', 'ناصر', 'm', 'خالك'), half: null }]), maternalAunts: g([{ ...n('m2', 'منى', 'f', 'خالتك'), half: null }]),
@@ -33,11 +34,10 @@ describe('#83', () => {
     // D-151: «أقاربك» opens from the person's «المزيد».
     fireEvent.click(await screen.findByRole('button', { name: '⋯ المزيد' }));
     fireEvent.click(screen.getByRole('button', { name: 'أقاربك' }));
-    expect(await screen.findByText('إخوتك ١ · أخواتك ١ · أعمامك ١ · أخوالك ١ · خالاتك ١')).toBeTruthy();
-    const sisters = screen.getByText(/^أخواتك/, { selector: 'summary' });
-    fireEvent.click(sisters);
+    expect(await screen.findByText('الأبناء والبنات ٢ · إخوتك وأخواتك ٢ · أعمامك وعماتك ١ · أخوالك وخالاتك ٢')).toBeTruthy();
+    const siblings = screen.getByText(/^إخوتك وأخواتك/, { selector: 'summary' });
+    fireEvent.click(siblings);
     expect(screen.getByRole('button', { name: /كريمة/ })).toBeTruthy();
-    fireEvent.click(screen.getByText(/^إخوتك/, { selector: 'summary' }));
     expect(screen.getByText(/أخ لأب/)).toBeTruthy();
   });
 
