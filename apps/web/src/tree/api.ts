@@ -2,14 +2,10 @@
 import { ApiError } from '../auth/api';
 import type { CitySelection } from '../profile/api';
 
-export interface TreeNode { id: string; name: string; gender: 'm' | 'f'; alive: boolean | null; registered: boolean; saved: boolean; title: string | null; /** D-154: name is masked in the tree. */ veiled?: boolean }
-export interface FamilyFocusRelative {
-  id: string; name: string; gender: 'm' | 'f'; relation: string; veiled: boolean; parent?: 'father' | 'mother';
-}
+export interface TreeNode { id: string; name: string; gender: 'm' | 'f'; alive: boolean | null; registered: boolean; saved: boolean; title: string | null; /** D-154: name is masked in the tree. */ veiled?: boolean; restricted?: true; relationshipTitle?: string | null }
 export interface FocusView {
   me: string;
   restricted?: true;
-  linkedRelatives?: FamilyFocusRelative[];
   person: TreeNode & {
     family: string | null;
     familyId?: string | null;
@@ -26,6 +22,7 @@ export interface FocusView {
   grandfather: TreeNode | null;
   fatherId: string | null;
   fatherGeneration: TreeNode[];
+  maternalGeneration?: TreeNode[];
   siblings: TreeNode[];
   children: (TreeNode & { motherName: string | null; kids: number })[];
 }
@@ -43,12 +40,12 @@ export const getLinkedFocus = (id: string) => get<FocusView>(`family-focus/${enc
 export interface KinGroup {
   count: number;
   hidden: number;
-  list: (TreeNode & { half: 'لأب' | 'لأم' | null; restricted?: true })[];
+  list: (TreeNode & { half: 'لأب' | 'لأم' | null })[];
 }
 export type KinOf = Partial<Record<
   'parents' | 'spouses' | 'sons' | 'daughters' | 'brothers' | 'sisters' | 'grandparents' |
   'paternalUncles' | 'paternalAunts' | 'maternalUncles' | 'maternalAunts' |
-  'grandchildren' | 'niecesNephews' | 'cousins' | 'inLaws' | 'milkRelatives' | 'otherRelatives', KinGroup>>;
+  'grandchildren' | 'niecesNephews' | 'cousins' | 'inLaws' | 'milkRelatives', KinGroup>>;
 export const getKin = (id: string) => get<KinOf>(`kin/${encodeURIComponent(id)}`);
 export const searchTree = (q: string, gender?: 'f') => get<SearchHit[]>(`search?q=${encodeURIComponent(q)}${gender ? '&gender=f' : ''}`);
 

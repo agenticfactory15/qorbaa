@@ -97,13 +97,27 @@ describe('tree focus view', () => {
   });
 
   it('opens a linked father from a local spouse’s one-person view with restricted navigation', async () => {
-    const father = { id: 'remote-father', name: 'زيد', gender: 'm', relation: 'والد زوجتك', veiled: false, parent: 'father' };
-    const spouse = { ...me, person: { ...me.person, ...n('wife', 'ريم', 'f', 'زوجتك') }, linkedRelatives: [father] };
-    const remote = { ...me, restricted: true, person: { ...me.person, ...n(father.id, father.name, 'm', father.relation) }, linkedRelatives: [] };
+    const father = { ...n('remote-father', 'زيد', 'm', 'أبوك'), restricted: true };
+    const mother = { ...n('remote-mother', 'هند', 'f', 'أمك'), restricted: true, family: null };
+    const brother = { ...n('remote-brother', 'ناصر', 'm', 'أخوك'), restricted: true };
+    const daughter = { ...n('remote-daughter', 'سارة', 'f', 'ابنتك'), restricted: true, motherName: null, kids: 0 };
+    const wife = { ...me.person, ...n('wife', 'ريم', 'f', 'زوجتك'), mother };
+    const spouse = { ...me, person: wife, fatherId: father.id, fatherGeneration: [father],
+      siblings: [wife, brother], children: [daughter] };
+    const remote = { ...me, restricted: true, person: { ...me.person, ...father, mother: null }, fatherId: null, fatherGeneration: [], children: [] };
     const fetch = vi.fn().mockReturnValueOnce(reply(spouse)).mockReturnValueOnce(reply(remote)).mockReturnValueOnce(reply(spouse));
     vi.stubGlobal('fetch', fetch);
     render(<Root path="/tree" search="" />);
-    const link = await screen.findByRole('button', { name: /والدها زيد/ });
+    const link = await screen.findByRole('button', { name: /زيد أبوها/ });
+    const card = screen.getByRole('heading', { name: 'ريم' }).closest('article')!;
+    const motherLink = within(card).getByRole('button', { name: /أمها هند/ });
+    const sibling = screen.getByRole('button', { name: /ناصر أخوها/ });
+    const child = screen.getByRole('button', { name: /سارة ابنتها/ });
+    expect(link.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(card.compareDocumentPosition(sibling) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(card.compareDocumentPosition(child) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(motherLink).toBeTruthy();
+    expect(screen.queryByText('الأقارب المقرّبون عبر العائلات')).toBeNull();
     fireEvent.click(link);
     expect(await screen.findByRole('heading', { name: 'زيد' })).toBeTruthy();
     expect(fetch.mock.calls[1]![0]).toBe('/api/tree/family-focus/remote-father');

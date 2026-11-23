@@ -123,9 +123,9 @@ Bottom navigation in MVP v3: **الرئيسية** (family news) · **الشجر�
 
 In the tree’s person editor, «العلاقات العائلية» opens the add-relative and mother-selection flows when applicable. Under D-171, any member with full edit access may link a relative without active lineage membership to an existing family, including records added by someone else or imported. Selecting the family is sufficient. Matching an existing person is optional and affects the restricted close-relatives view only. Record and allow undo of the family reference under D-042.
 
-The one-person tree view shows eligible close relatives for a linked record (D-172). A remote person’s focused card uses the same restricted authorization and displays only visible relatives. Branch, print and search keep their existing scopes.
+The one-person tree view places eligible close relatives from linked families into the usual positions around the person (D-174). The mother and spouses appear inside the card, father and both sides of uncles and aunts above, and siblings and children below. A remote person uses the same layout with viewer-authorized entries. Branch, print and search keep their existing scopes.
 
-The «أقارب» sheet in the one-person view groups relatives by their connection to the person shown (D-173). Test a linked maternal uncle and aunt, a duplicate mother record, a blocked or out-of-scope relative, and restricted navigation when selecting an eligible person from another tree.
+The «أقارب» sheet combines children, siblings, paternal uncles and aunts, and maternal uncles and aunts into four corresponding groups. In-laws include the spouse's parents and siblings and spouses of one's siblings and children. Test a woman’s own children, the Arabic title for a husband’s daughter from another marriage, deduplication of linked records, and a blocked or out-of-scope relative.
 
 ### 5.3 Family and tribe knowledge
 
@@ -143,7 +143,7 @@ The «أقارب» sheet in the one-person view groups relatives by their connec
 
 | ID | Requirement | Acceptance (summary) | Prototype | Phase |
 |---|---|---|---|---|
-| FR-030 | **Family news feed** (text): tabs all · news · occasions · ihsan (when enabled) · general; scope by degree, family, tribe, and «المحارم والنساء» for women. Likes/reactions and saves keyed by post. | Likes and saves are keyed to the post, not its position. No silah tab (D-076). | ✅ Circle (older tabs) | MVP |
+| FR-030 | **Relatives’ news feed** «أخبار أقاربي» (D-175): verified relatives may appear in the default view subject to post privacy, including eligible relatives outside the viewer’s lineage family. Filters: tabs all · news · occasions · ihsan (when enabled) · general; scope by degree, family, tribe, and «المحارم والنساء» for women. Likes/reactions and saves keyed by post. | Likes and saves are keyed to the post, not its position. No silah tab (D-076). | ✅ Circle (older tabs) | MVP |
 | FR-031 | **Post types:** text post, news about a relative (graduation, birth, marriage, new job, illness and recovery, death) and family occasion (FR-097). News about someone needs **their or their guardian's permission**; illness and death need family confirmation. **Images in posts are deferred.** | A consent step is required for news about a person. | ◐ checkbox only | MVP |
 | FR-032 | Audience picker with **reach count**. The default is the author's photos-and-news audience (default: all verified relatives, D-046), the same for men and women. | The count updates with the audience. Blocked people are never counted or reached. | ✅ NewNews | MVP |
 | FR-033 | Congratulations under the news item, with quick-reply suggestions. The empty send button is disabled. | — | ✅ News | MVP |

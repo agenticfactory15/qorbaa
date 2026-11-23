@@ -65,6 +65,12 @@ describe.skipIf(!testUrl)('a person\'s relatives', () => {
     await http().post(`/api/persons/${localMother}/family-connection`).set('cookie', c)
       .send({ familyName: 'عائلة المثال', familyId: group!.id, ancestors: ['سالم'], link: true }).expect(200);
 
+    const focus = (await http().get('/api/tree/focus/me').set('cookie', c).expect(200)).body;
+    expect(focus.person.mother.id).toBe(localMother);
+    expect(focus.maternalGeneration).toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: uncle.personId, title: 'خالك', restricted: true }),
+      expect.objectContaining({ id: aunt.personId, title: 'خالتك', restricted: true }),
+    ]));
     const k = (await http().get('/api/tree/kin/me').set('cookie', c).expect(200)).body;
     expect(k.parents.list).toEqual(expect.arrayContaining([
       expect.objectContaining({ id: P().abdullah }),
@@ -87,5 +93,54 @@ describe.skipIf(!testUrl)('a person\'s relatives', () => {
     const blocked = await http().get('/api/tree/kin/me').set('cookie', c).expect(200);
     expect(blocked.body.maternalUncles.count).toBe(0);
     await http().get(`/api/tree/kin/${uncle.personId}`).set('cookie', c).expect(404);
+  });
+
+  it('keeps a woman’s own children under descendants and only includes the agreed in-laws', async () => {
+    const c = await verified(ctx, 'noura');
+    const { rows: [noura] } = await ctx.pool.query<{ id: string }>('select id from person_record where person_id = $1', [P().noura]);
+    const { rows: [brother] } = await ctx.pool.query<{ id: string }>('select id from person_record where person_id = $1', [P().fahd]);
+    const member = (given: string, gender: 'm' | 'f') => createPerson(ctx.pool, {
+      name: { given }, gender, life: 'alive', createdBy: null,
+    });
+    const husband = await member('معاذ', 'm');
+    const husbandFather = await member('مروان', 'm');
+    const husbandSister = await member('هند', 'f');
+    const daughter = await member('خولة', 'f');
+    const son = await member('باسل', 'm');
+    const stepdaughter = await member('غادة', 'f');
+    const brotherWife = await member('سعاد', 'f');
+    const daughterHusband = await member('جواد', 'm');
+    const fatherSister = await member('وفاء', 'f');
+    const auntHusband = await member('رائد', 'm');
+    const { rows: [grandfather] } = await ctx.pool.query<{ id: string }>('select id from person_record where person_id = $1', [P().founder]);
+
+    const parent = (parentId: string, childId: string) => addRelation(ctx.pool, 'PARENT_OF', parentId, childId, 'confirmed', null, null);
+    const marry = (husbandId: string, wifeId: string) => addRelation(ctx.pool, 'SPOUSE_OF', husbandId, wifeId, 'confirmed', null, null);
+    await marry(husband.recordId, noura!.id);
+    await parent(husbandFather.recordId, husband.recordId);
+    await parent(husbandFather.recordId, husbandSister.recordId);
+    await parent(husband.recordId, daughter.recordId);
+    await parent(husband.recordId, son.recordId);
+    await parent(noura!.id, daughter.recordId);
+    await parent(noura!.id, son.recordId);
+    await parent(husband.recordId, stepdaughter.recordId);
+    await marry(brother!.id, brotherWife.recordId);
+    await marry(daughterHusband.recordId, daughter.recordId);
+    await parent(grandfather!.id, fatherSister.recordId);
+    await marry(auntHusband.recordId, fatherSister.recordId);
+
+    const kin = (await http().get('/api/tree/kin/me').set('cookie', c).expect(200)).body;
+    expect(kin.daughters.list).toEqual([expect.objectContaining({ id: daughter.personId, title: 'ابنتك' })]);
+    expect(kin.sons.list).toEqual([expect.objectContaining({ id: son.personId, title: 'ابنك' })]);
+    const expected = new Map([
+      [husbandFather.personId, 'والد زوجك'],
+      [husbandSister.personId, 'أخت زوجك'],
+      [brotherWife.personId, 'زوجة أخيك'],
+      [daughterHusband.personId, 'زوج ابنتك'],
+    ]);
+    expect(new Map(kin.inLaws.list.map((person: { id: string; title: string }) => [person.id, person.title]))).toEqual(expected);
+    expect(kin).not.toHaveProperty('otherRelatives');
+    const step = (await http().get(`/api/tree/focus/${stepdaughter.personId}`).set('cookie', c).expect(200)).body;
+    expect(step.person.title).toBe('بنت زوجك');
   });
 });

@@ -41,9 +41,13 @@ describe.skipIf(!testUrl)('relatives and invitations', () => {
     expect(await ctx.app.get(KinshipService).connected(P().fahd!, wife.personId)).toBe(false);
     await http().get(`/api/tree/focus/${wife.personId}`).set('cookie', c).expect(404);
     const restrictedWife = await http().get(`/api/tree/family-focus/${wife.personId}`).set('cookie', c).expect(200);
-    expect(restrictedWife.body.linkedRelatives).toEqual(expect.arrayContaining([
-      expect.objectContaining({ id: father.personId, parent: 'father', relation: 'والد زوجتك' }),
-    ]));
+    expect(restrictedWife.body).toMatchObject({
+      fatherId: father.personId,
+      fatherGeneration: [{ id: father.personId, title: 'أبوك', restricted: true }],
+      person: { spouses: [{ id: P().fahd, title: 'زوجك' }] },
+    });
+    const hisFocus = await http().get('/api/tree/focus/me').set('cookie', c).expect(200);
+    expect(hisFocus.body.person.spouses).toEqual([expect.objectContaining({ id: wife.personId, restricted: true })]);
     const hisKin = (await http().get('/api/tree/kin/me').set('cookie', c).expect(200)).body;
     expect(hisKin.spouses.list).toContainEqual(expect.objectContaining({ id: wife.personId, restricted: true }));
     expect(hisKin.inLaws.list).toContainEqual(expect.objectContaining({ id: father.personId, title: 'والد زوجتك', restricted: true }));
@@ -118,10 +122,14 @@ describe.skipIf(!testUrl)('relatives and invitations', () => {
       expect.objectContaining({ id: remoteFather.personId, name: 'زيد' }),
     ]));
     const current = await http().get(`/api/tree/focus/${person}`).set('cookie', grandson).expect(200);
-    expect(current.body.linkedRelatives).toEqual(expect.arrayContaining([expect.objectContaining({ id: remoteFather.personId, parent: 'father' })]));
-    expect(current.body.linkedRelatives.map((row: { id: string }) => row.id)).not.toContain(distant.personId);
+    expect(current.body).toMatchObject({
+      fatherId: remoteFather.personId,
+      fatherGeneration: [expect.objectContaining({ id: remoteFather.personId, restricted: true })],
+    });
+    expect(JSON.stringify(current.body)).not.toContain(distant.personId);
     const remoteFocus = await http().get(`/api/tree/family-focus/${remoteFather.personId}`).set('cookie', grandson).expect(200);
-    expect(remoteFocus.body).toMatchObject({ restricted: true, person: { id: remoteFather.personId, familyId: null }, children: [], siblings: [] });
+    expect(remoteFocus.body).toMatchObject({ restricted: true, person: { id: remoteFather.personId, familyId: null } });
+    expect(remoteFocus.body.children).toContainEqual(expect.objectContaining({ id: remote.personId, title: 'ابنتك' }));
     expect(JSON.stringify(remoteFocus.body)).not.toContain(distant.personId);
     await http().get(`/api/tree/family-focus/${distant.personId}`).set('cookie', grandson).expect(404);
     await http().get(`/api/tree/branch/${remoteFather.personId}`).set('cookie', grandson).expect(404);
@@ -131,7 +139,7 @@ describe.skipIf(!testUrl)('relatives and invitations', () => {
       [blockedBy.id, P().fahd]);
     await http().get(`/api/tree/family-focus/${remoteFather.personId}`).set('cookie', grandson).expect(404);
     const afterBlock = await http().get(`/api/tree/focus/${person}`).set('cookie', grandson).expect(200);
-    expect(afterBlock.body.linkedRelatives.map((row: { id: string }) => row.id)).not.toContain(remoteFather.personId);
+    expect(afterBlock.body.fatherGeneration).toEqual([]);
     await ctx.pool.query('delete from block where blocker_account_id = $1', [blockedBy.id]);
     await http().get(`/api/tree/focus/${remote.personId}`).set('cookie', grandson).expect(404);
     await http().post(`/api/persons/limited-relatives/${view.changes[0].id}/undo`).set('cookie', grandson).send({}).expect(200);
