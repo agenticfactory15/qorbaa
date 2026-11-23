@@ -181,3 +181,23 @@ describe('a relative’s facts (D-104)', () => {
     expect(screen.queryByLabelText('سنة الميلاد (اختياري)')).toBeNull();
   });
 });
+
+describe('the family connections list', () => {
+  it('offers a read-only retry for a failed list request', async () => {
+    const fetch = vi.fn()
+      .mockReturnValueOnce(reply({ error: 'internal_error' }, 500))
+      .mockReturnValueOnce(reply({ relatives: [{ id: 'father', name: 'زيد', relation: 'والد زوجتك', invitable: false }], changes: [], pending: [] }));
+    vi.stubGlobal('fetch', fetch);
+    render(<Root path="/tree/family-connections" search="" />);
+    expect((await screen.findByRole('alert')).textContent).toBe('تعذّر تحميل قائمة الأقارب عبر العائلات.');
+    fireEvent.click(screen.getByRole('button', { name: 'أعد تحميل القائمة' }));
+    expect(await screen.findByText('والد زوجتك')).toBeTruthy();
+    expect(fetch.mock.calls.map(([url]) => url)).toEqual(['/api/persons/limited-relatives', '/api/persons/limited-relatives']);
+  });
+
+  it('asks for sign-in when the current session has ended', async () => {
+    vi.stubGlobal('fetch', vi.fn(() => reply({ error: 'signed_out' }, 401)));
+    render(<Root path="/tree/family-connections" search="" />);
+    expect((await screen.findByRole('link', { name: 'سجّل الدخول' })).getAttribute('href')).toBe('/sign-in');
+  });
+});
