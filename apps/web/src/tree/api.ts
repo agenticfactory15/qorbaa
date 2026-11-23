@@ -3,8 +3,13 @@ import { ApiError } from '../auth/api';
 import type { CitySelection } from '../profile/api';
 
 export interface TreeNode { id: string; name: string; gender: 'm' | 'f'; alive: boolean | null; registered: boolean; saved: boolean; title: string | null; /** D-154: name is masked in the tree. */ veiled?: boolean }
+export interface FamilyFocusRelative {
+  id: string; name: string; gender: 'm' | 'f'; relation: string; veiled: boolean; parent?: 'father' | 'mother';
+}
 export interface FocusView {
   me: string;
+  restricted?: true;
+  linkedRelatives?: FamilyFocusRelative[];
   person: TreeNode & {
     family: string | null;
     familyId?: string | null;
@@ -34,6 +39,7 @@ async function get<T>(path: string): Promise<T> {
   return json as T;
 }
 export const getFocus = (id: string) => get<FocusView>(`focus/${encodeURIComponent(id)}`);
+export const getLinkedFocus = (id: string) => get<FocusView>(`family-focus/${encodeURIComponent(id)}`);
 /** #83: «أقاربه»: brothers and sisters, his father's and his mother's brothers and sisters. */
 export interface KinGroup { count: number; hidden: number; list: (TreeNode & { half: 'لأب' | 'لأم' | null })[] }
 export interface KinOf { brothers: KinGroup; sisters: KinGroup; paternalUncles: KinGroup; paternalAunts: KinGroup; maternalUncles: KinGroup; maternalAunts: KinGroup }

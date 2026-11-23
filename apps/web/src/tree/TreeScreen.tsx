@@ -6,7 +6,7 @@ import { useInFrame } from '../frame/AppFrame';
 import { toArabicDigits } from '@qurba/calendar';
 import { LogoMark } from '../Logo';
 import { ApiError } from '../auth/api';
-import { getFocus, getKin, searchTree, type FocusView, type KinOf, type SearchHit, type TreeNode } from './api';
+import { getFocus, getLinkedFocus, getKin, searchTree, type FamilyFocusRelative, type FocusView, type KinOf, type SearchHit, type TreeNode } from './api';
 import { AddRelativeSheet, DuplicateSheet, RemoveSheet, FactsSheet, InviteButton, MotherSheet } from './TreeActions';
 import { FamilyInviteSheet } from './FamilyInviteOption';
 import { PersonDetails } from '../privacy/PersonDetails';
@@ -58,11 +58,28 @@ function Strip({ people, current, currentLabel, onGo, line }: { people: TreeNode
   );
 }
 
+function LinkedFamilyRows({ relatives, gender, mine = false, onGo }: {
+  relatives?: FamilyFocusRelative[]; gender: 'm' | 'f'; mine?: boolean; onGo: (id: string) => void;
+}) {
+  if (!relatives?.length) return null;
+  const suffix = mine ? 'ك' : gender === 'f' ? 'ها' : 'ه';
+  return <section aria-label="الأقارب المقرّبون عبر العائلات">
+    <p className="gen-lbl">الأقارب المقرّبون عبر العائلات</p>
+    <div className="links">
+      {relatives.map(p => <button key={p.id} type="button" onClick={() => onGo(p.id)}>
+        <span className="k">{p.parent === 'father' ? `والد${suffix}` : p.parent === 'mother' ? `والدت${suffix}` : p.relation}</span>
+        <span className="v">{p.name}{p.parent && <small>{p.relation}</small>}</span>
+        <span className="go" aria-hidden="true">←</span>
+      </button>)}
+    </div>
+  </section>;
+}
+
 export function TreeScreen({ start = 'me' }: { start?: string }) {
   const framed = useInFrame();
   const [view, setView] = useState<FocusView | null>(null);
   const [error, setError] = useState<'out' | 'offline' | 'not_found' | null>(null);
-  const [back, setBack] = useState<string[]>([]);
+  const [back, setBack] = useState<{ id: string; restricted?: true }[]>([]);
   const [searching, setSearching] = useState(false);
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState(false);
@@ -83,7 +100,7 @@ export function TreeScreen({ start = 'me' }: { start?: string }) {
   // D-126: «الشجرة · الجدد · عائلتي».
   const [ttab, setTtab] = useHashTab(['tree', 'new', 'family']);
   const [recent, setRecent] = useState<Recent[] | null>(null);
-  const pidNow = view?.person.veiled ? undefined : view?.person.id;
+  const pidNow = view?.restricted || view?.person.veiled ? undefined : view?.person.id;
   useEffect(() => {
     setBio(null);
     if (!pidNow || (import.meta.env.MODE === 'test' && !(globalThis as { __kinFetch?: boolean }).__kinFetch)) return;
@@ -94,9 +111,9 @@ export function TreeScreen({ start = 'me' }: { start?: string }) {
   useEffect(() => { if (ttab === 'new' && recent) markSeen('tree-new', recent.map(r => r.id)); }, [ttab, recent]);
   const top = useRef<HTMLHeadingElement>(null);
 
-  async function load(id: string) {
+  async function load(id: string, restricted?: true) {
     try {
-      setView(await getFocus(id)); setError(null);
+      setView(await (restricted ? getLinkedFocus(id) : getFocus(id))); setError(null);
       // Owner's note 27: open from the top (family, tribe and nasab visible); focusing the name must not scroll past them.
       top.current?.focus({ preventScroll: true }); try { window.scrollTo({ top: 0 }); } catch { /* not in every environment */ }
     }
@@ -104,11 +121,19 @@ export function TreeScreen({ start = 'me' }: { start?: string }) {
   }
   useEffect(() => { void load(start); }, [start]);
 
-  const go = (id: string) => { if (view && id !== view.person.id) { setBack(b => [...b, view.person.id]); void load(id); } };
-  const goBack = () => { const prev = back.at(-1); if (prev) { setBack(b => b.slice(0, -1)); void load(prev); } };
+  const go = (id: string, restricted?: true) => {
+    if (!view || id === view.person.id) return;
+    setBack(b => [...b, { id: view.person.id, restricted: view.restricted }]);
+    if (restricted) setMode('focus');
+    void load(id, restricted);
+  };
+  const goBack = () => {
+    const prev = back.at(-1);
+    if (prev) { setBack(b => b.slice(0, -1)); void load(prev.id, prev.restricted); }
+  };
 
   if (error === 'out') return <main className="screen"><h1 className="title">لست داخلًا</h1><a className="btn primary" href="/sign-in">الدخول</a></main>;
-  if (error === 'offline') return <main className="screen"><h1 className="title">تعذّر الاتصال</h1><p className="lead">تحقق من اتصالك بالإنترنت ثم أعد المحاولة.</p><button type="button" className="btn primary" onClick={() => void load(view?.person.id ?? start)}>أعد المحاولة</button></main>;
+  if (error === 'offline') return <main className="screen"><h1 className="title">تعذّر الاتصال</h1><p className="lead">تحقق من اتصالك بالإنترنت ثم أعد المحاولة.</p><button type="button" className="btn primary" onClick={() => void load(view?.person.id ?? start, view?.restricted)}>أعد المحاولة</button></main>;
 
   const p = view?.person;
   const mine = view && p && p.id === view.me;
@@ -145,15 +170,15 @@ export function TreeScreen({ start = 'me' }: { start?: string }) {
       {tops}
       <nav className="appbar" aria-label="أدوات الشجرة">
         {/* #68-34: inside the app the view tabs share the tree's own bar, so one bar less sits above the relatives. */}
-        {framed ? (view ? tabs : <span className="sr">الشجرة</span>) : <a className="brand brand-sm" href="/account" aria-label="قُربى: حسابي"><LogoMark size={32} /><span className="wordmark-sm">قُربى</span></a>}
+        {framed ? (view && !view.restricted ? tabs : <span className="sr">الشجرة</span>) : <a className="brand brand-sm" href="/account" aria-label="قُربى: حسابي"><LogoMark size={32} /><span className="wordmark-sm">قُربى</span></a>}
         <div className="appbar-end">
-          <button type="button" className="icon-btn more-btn" aria-label="المزيد من أدوات الشجرة" aria-haspopup="dialog" onClick={() => setMenu(true)}>⋯</button>
+          {!view?.restricted && <button type="button" className="icon-btn more-btn" aria-label="المزيد من أدوات الشجرة" aria-haspopup="dialog" onClick={() => setMenu(true)}>⋯</button>}
         </div>
       </nav>
       <main className="tree-wrap" aria-busy={!view}>
         {error === 'not_found' && <p className="alert" role="alert">لم نجد هذا الشخص بين أقاربك.</p>}
         {!view && !error && <p className="muted" role="status">لحظة…</p>}
-        {view && !framed && tabs}
+        {view && !view.restricted && !framed && tabs}
         {/* Owner's report: alone in a small tree he started: offer to find his father in the family's tree. */}
         {view?.person.alone && view.person.id === view.me && view.person.family && (
           <div className="card flow">
@@ -161,13 +186,21 @@ export function TreeScreen({ start = 'me' }: { start?: string }) {
             <a className="btn primary" href={`/join?family=${encodeURIComponent(view.person.family)}${view.person.tribe ? `&tribe=${encodeURIComponent(view.person.tribe.name)}` : ''}`}>ابحث عن أبي في شجرة العائلة</a>
           </div>
         )}
-        {view && <div className="st-row"><p className="st-key" aria-hidden="true"><span><i className="rg" />مسجّل</span><span><i className="ng" />لم ينضم بعد</span><span><i className="dd" />متوفى</span></p></div>}
-        {view && p && mode !== 'focus' && <h1 className="sr">شجرة العائلة: فرع {p.name}</h1>}
-        {view && p && mode !== 'focus' && descOf === p.id && <p className="note desc-note">ذرية {p.name}. <button type="button" className="btn quiet small" onClick={() => setDescOf(null)}>أظهر أجداده أيضًا</button></p>}
-        {view && p && mode !== 'focus' && <BranchView focusId={p.id} mode={mode} restore={spot} descendantsOnly={descOf === p.id} onPick={(id, at) => { setSpot(at); setDescOf(null); setMode('focus'); go(id); }} />}
+        {view && !view.restricted && <div className="st-row"><p className="st-key" aria-hidden="true"><span><i className="rg" />مسجّل</span><span><i className="ng" />لم ينضم بعد</span><span><i className="dd" />متوفى</span></p></div>}
+        {view && !view.restricted && p && mode !== 'focus' && <h1 className="sr">شجرة العائلة: فرع {p.name}</h1>}
+        {view && !view.restricted && p && mode !== 'focus' && descOf === p.id && <p className="note desc-note">ذرية {p.name}. <button type="button" className="btn quiet small" onClick={() => setDescOf(null)}>أظهر أجداده أيضًا</button></p>}
+        {view && !view.restricted && p && mode !== 'focus' && <BranchView focusId={p.id} mode={mode} restore={spot} descendantsOnly={descOf === p.id} onPick={(id, at) => { setSpot(at); setDescOf(null); setMode('focus'); go(id); }} />}
         {/* #68-9: a person opened from the drawing keeps the way back to it, at the same place and zoom. */}
-        {view && p && mode === 'focus' && spot && <button type="button" className="btn quiet small back-drawn" onClick={async () => { const s2 = spot; if (s2.focus !== p.id) { setBack(x => [...x, p.id]); await load(s2.focus); } setMode(s2.mode); }}>→ عُد إلى {spot.mode === 'list' ? 'القائمة' : 'الرسم'} حيث كنت</button>}
-        {view && p && mode === 'focus' && (
+        {view && !view.restricted && p && mode === 'focus' && spot && <button type="button" className="btn quiet small back-drawn" onClick={async () => { const s2 = spot; if (s2.focus !== p.id) { setBack(x => [...x, { id: p.id }]); await load(s2.focus); } setMode(s2.mode); }}>→ عُد إلى {spot.mode === 'list' ? 'القائمة' : 'الرسم'} حيث كنت</button>}
+        {view?.restricted && p && (
+          <article className="focus">
+            <div className="focus-head"><h1 ref={top} tabIndex={-1}>{p.name}</h1></div>
+            <p className="kinship">{p.title}</p>
+            {p.veiled && <p className="hint">يظهر الاسم حسب إعداد الخصوصية.</p>}
+            <LinkedFamilyRows relatives={view.linkedRelatives} gender={p.gender} onGo={id => go(id, true)} />
+          </article>
+        )}
+        {view && !view.restricted && p && mode === 'focus' && (
           <>
             <nav className="nasab" aria-label="النسب">
               {p.family && (
@@ -253,6 +286,7 @@ export function TreeScreen({ start = 'me' }: { start?: string }) {
                   ))}
                 </div>
               ) : null}
+              <LinkedFamilyRows relatives={view.linkedRelatives} gender={p.gender} mine={mine === true} onGo={id => go(id, true)} />
               {!mine && (p.commonAncestor
                 ? <CommonAncestorLine ancestor={p.commonAncestor} onGo={go} />
                 : <p className="kinship">{p.title ?? 'قريب في شجرتك'}</p>)}

@@ -6,6 +6,7 @@ import { normalizeName } from '@qurba/arabic';
 
 import { PG } from '../db/db';
 import { KinshipService } from '../kinship/kinship.service';
+import { limitedRelatives, type FamilyFocusRelative } from '../persons/limited-relatives';
 import { personOfAccount, signInSaved } from '../persons/persons';
 
 // Tree focus view (FR-012, D-068): one person at a time — nasab line, grandfather, the father's generation, the person
@@ -16,6 +17,8 @@ import { personOfAccount, signInSaved } from '../persons/persons';
 export interface TreeNode { id: string; name: string; gender: 'm' | 'f'; alive: boolean | null; registered: boolean; saved: boolean; title: string | null; veiled?: boolean }
 export interface FocusView {
   me: string;
+  restricted?: true;
+  linkedRelatives?: FamilyFocusRelative[];
   person: TreeNode & {
     family: string | null;
     familyId: string | null;
@@ -74,6 +77,24 @@ export class TreeService {
     return r.rows[0]!.others === 0;
   }
 
+  async linkedFocus(accountId: string, id: string): Promise<FocusView> {
+    const viewer = await personOfAccount(this.pool, accountId);
+    if (!viewer || !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(id)) throw new NotFoundException({ error: 'not_found' });
+    const { focusedPerson, focusedRelatives } = await limitedRelatives(this.pool, viewer.personId, accountId, { id, local: false });
+    if (!focusedPerson) throw new NotFoundException({ error: 'not_found' });
+    const { relation, ...contact } = focusedPerson;
+    const node: TreeNode = { ...contact, alive: null, registered: false, saved: false, title: relation };
+    return {
+      me: viewer.personId, restricted: true, linkedRelatives: focusedRelatives,
+      person: {
+        ...node, family: null, familyId: null, tribe: null, alone: false,
+        nasab: [node], commonAncestor: null, path: [], counts: { sons: 0, daughters: 0, descendants: 0 },
+        mother: null, milkMothers: [], spouses: [],
+      },
+      grandfather: null, fatherId: null, fatherGeneration: [], siblings: [], children: [],
+    };
+  }
+
   async focus(accountId: string, target: string): Promise<FocusView> {
     const { me, kin } = await this.viewer(accountId);
     const id = target === 'me' ? me : target;
@@ -92,6 +113,7 @@ export class TreeService {
     let descendants = 0; const st = [...children];
     while (st.length) { const k = st.pop()!; descendants++; if (kin.male(k)) st.push(...sons(k)); }
     const path = kin.path(me, id);
+    const { focusedRelatives } = await limitedRelatives(this.pool, me, accountId, { id, local: true });
     const all = [...nasabIds, ...fatherGeneration, ...siblings, ...children, ...spouses, ...milkMothers, ...path.map(s => s.id), ...(gf ? [gf] : []), ...(m ? [m] : []),
       ...children.map(c => mother(c)).filter((x): x is string => !!x)];
     const rows = await this.rows(all, await hiddenFrom(this.pool, kin, me, all));
@@ -121,6 +143,7 @@ export class TreeService {
     const multiMothers = new Set(children.map(c => mother(c))).size > 1;
     return {
       me,
+      linkedRelatives: focusedRelatives,
       person: {
         ...node(id), family: rows.get(nasabIds.at(-1)!)?.family ?? rows.get(id)!.family,
         familyId: grp?.id ?? null, tribe: grp?.tribe_id ? { id: grp.tribe_id, name: grp.tribe! } : null,
