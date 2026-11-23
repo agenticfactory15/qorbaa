@@ -20,6 +20,8 @@ Keep the origin set when building Android. For a signed iOS preview, set `QURBA_
 
 The preview sends same-app API requests through the platform HTTPS connection. The system cookie store receives the existing session cookie. The JavaScript bridge carries the request and response bodies and response media type, with redirects disabled. Browser sign-in, cookies, PWA behaviour and API origin checks follow the existing web path.
 
+Test Games with a signed-in synthetic member and wait for the champions request before opening a game. A staging API that still returns weekly rankings leaves the games and workout playable and shows a message in the monthly champions section. To test the monthly standings, deploy a staging version that returns the matching monthly rankings.
+
 ## Before a member pilot
 
 - On both platforms, verify email sign-in, recovery, logout and restart with a synthetic account. Try a personal and a public family invitation from WhatsApp and return to a protected news or tree link after signing in. Try the same links with the app absent. The deployment owner administers the association files and signing identities.

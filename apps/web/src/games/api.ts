@@ -65,7 +65,16 @@ export async function getSummary(): Promise<Summary> {
   return summary;
 }
 export const getAbilities = () => call<Abilities>('games/abilities');
-export const getChampions = () => call<Champions>('games/champions');
+export async function getChampions(): Promise<Champions> {
+  const champions = await call<Champions>('games/champions');
+  // An installed client and its API may be on different versions during an upgrade.
+  if (typeof champions?.month?.start !== 'string' || typeof champions.month.end !== 'string'
+    || (champions.perAbility != null && (!Array.isArray(champions.perAbility)
+      || champions.perAbility.some(ability => !ability?.month || !ability.overall || !ability.me)))) {
+    throw new ApiError(502, 'games_champions_unavailable');
+  }
+  return champions;
+}
 export const getRelatives = (query = '') => query
   ? call<Relative[]>('games/relatives/search', 'POST', { query })
   : call<Relative[]>('games/relatives');

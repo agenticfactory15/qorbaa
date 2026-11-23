@@ -75,6 +75,7 @@ function ChallengeRow({ c }: { c: ChallengeItem }) {
 
 // ───────────── Hub ─────────────
 const SUMMARY_WAIT_MS = 8000;
+const CHAMPIONS_UNAVAILABLE = 'تعذّر عرض ترتيب الأبطال الآن.';
 
 function GamesCatalog() {
   return <div className="gm-games">{GAME_IDS.map(g => (
@@ -87,6 +88,7 @@ export function GamesHub() {
   const [err, setErr] = useState<'slow' | 'signed_out' | 'offline' | 'error' | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [champ, setChamp] = useState<Champions | null>(null);
+  const [champUnavailable, setChampUnavailable] = useState(false);
   const [inc, setInc] = useState<GameId | null>(getIncomplete());
   const [tab, setTab] = useHashTab(['play', 'challenges', 'champions', 'me']);
   useEffect(() => {
@@ -113,7 +115,11 @@ export function GamesHub() {
         clearTimeout(timer);
       }
 
-      void getChampions().then(data => { if (active) setChamp(data); }, () => undefined);
+      setChampUnavailable(false);
+      void getChampions().then(
+        data => { if (active) setChamp(data); },
+        () => { if (active) { setChamp(null); setChampUnavailable(true); } },
+      );
       void flushRounds().then(async count => {
         if (!active || !count) return;
         const summary = await getSummary();
@@ -153,7 +159,7 @@ export function GamesHub() {
         <Offline />
         {tab === 'play' && <>
           {/* Owner (2026-11-17 14:53): the champions are what draw people to play, so a slice of them opens the page. */}
-          <ChampStrip champ={champ} onMore={() => setTab('champions')} />
+          <ChampStrip champ={champ} unavailable={champUnavailable} onMore={() => setTab('champions')} />
           {/* Owner's note 10: why these games, in one line; the full answer at the end of the page. */}
           <p className="gm-purpose">دقائق تنشّط ذاكرتك وتركيزك، وتقرّبك من أقاربك في منافسة ودّية. <a href="#gm-why">لماذا هذه الألعاب؟</a></p>
           {inc && <section className="gm-card gold" role="status"><h2>لم تكتمل جولتك في «{GAMES[inc].name}»</h2><p className="gm-muted">خرجت قبل النهاية، فلم تُحسب.</p><div className="gm-btns"><a className="gm-btn primary small" href={`/games/${inc}/play?mode=play`} onClick={() => markIncomplete(null)}>العب من جديد</a><button type="button" className="gm-btn quiet small" onClick={() => { markIncomplete(null); setInc(null); }}>تجاهل</button></div></section>}
@@ -194,7 +200,9 @@ export function GamesHub() {
             {s.challenges.filter(c => c.state !== 'waiting_me').length ? <ul className="gm-list">{s.challenges.filter(c => c.state !== 'waiting_me').slice(0, 20).map(c => <ChallengeRow key={c.id} c={c} />)}</ul> : <p className="gm-muted">لا تحديات بعد. العب جولة ثم تحدَّ بها جدك أو ابن عمك.</p>}
           </section>
         </>}
-        {tab === 'champions' && <ChampionsPanel champ={champ} />}
+        {tab === 'champions' && (champUnavailable
+          ? <p className="gm-muted" role="status">{CHAMPIONS_UNAVAILABLE}</p>
+          : <ChampionsPanel champ={champ} />)}
         {tab === 'me' && <>
       <section className="gm-card">
         <div className="gm-headrow"><h2>قدراتي</h2><a className="gm-btn quiet small" href="/games/abilities">التفاصيل</a></div>
@@ -546,7 +554,13 @@ const SHORT: Record<string, string> = { all: 'الكاملة', memory: 'الذا
 const initial = (c: AbilityChamp) => (c && !('hidden' in c) ? c.name[0] : '؟');
 
 /** The top of «العب»: this month's champion of each ability, my own place, and my أسرة; «المزيد» opens «الأبطال». */
-function ChampStrip({ champ, onMore }: { champ: Champions | null; onMore: () => void }) {
+function ChampStrip({ champ, unavailable, onMore }: { champ: Champions | null; unavailable: boolean; onMore: () => void }) {
+  if (unavailable) return (
+    <section className="gm-card gold gm-strip">
+      <h2>أبطال العائلة هذا الشهر</h2>
+      <p className="gm-muted" role="status">{CHAMPIONS_UNAVAILABLE}</p>
+    </section>
+  );
   const all = champ?.perAbility?.[0];
   const lvl = champ?.branches?.levels?.[0]; const mine = lvl?.list.find(b => b.mine); const scored = lvl?.list.filter(b => b.score !== null) ?? [];
   return (

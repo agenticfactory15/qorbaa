@@ -69,6 +69,24 @@ describe('games', () => {
     expect(screen.getByRole('status').textContent).toContain('جارٍ تحميل');
   });
 
+  it('keeps the workout and game links available when an older API returns weekly champions', async () => {
+    const weeklyChampions = {
+      week: champions.month,
+      perAbility: [{ ability: 'all', week: { top: null, improved: null }, overall: { top: null }, me: { week: null, overall: null } }],
+    };
+    const fetch = vi.fn((url: string) => url.endsWith('/api/games') ? reply(summary) : reply(weeklyChampions));
+    vi.stubGlobal('fetch', fetch);
+    render(<Root path="/games" search="" />);
+
+    const status = await screen.findByText('تعذّر عرض ترتيب الأبطال الآن.');
+    expect(status.getAttribute('role')).toBe('status');
+    expect(screen.getByRole('link', { name: 'تابع التمرين' }).getAttribute('href')).toBe('/games/eagle');
+    expect(screen.getByRole('link', { name: /ذاكرة المواقع.*أفضل نتيجة/ }).getAttribute('href')).toBe('/games/matrix');
+    fireEvent.click(screen.getByRole('tab', { name: 'الأبطال' }));
+    expect(screen.getByText('تعذّر عرض ترتيب الأبطال الآن.')).toBeTruthy();
+    history.replaceState(null, '', '/');
+  });
+
   it('loads and displays the games hub while queued round uploads and champions are waiting', async () => {
     localStorage.setItem('qurba.games.pending', JSON.stringify([
       { game: 'matrix', score: 2400, seed: 42, detail: {}, clientId: 'synthetic-round' },

@@ -98,9 +98,8 @@ try {
   await eventually(() => evaluate("!!document.querySelector('.bottom-nav a[href=\"/games\"]')"), 'Signed-in accounts did not display the games link');
   await tap('.bottom-nav a[href="/games"]');
   await eventually(() => evaluate('location.pathname === "/games"'), 'Games did not open on tap');
-  await eventually(() => evaluate("!!document.querySelector('a[href=\"/games/matrix\"]')"), 'Games did not expose a playable card');
-  await wait(2500);
-  await tap('a[href="/games/matrix"]');
+  await eventually(() => evaluate(`!!document.querySelector('.gm-strip .gm-champrow, .gm-strip [role="status"]')`), 'The games screen did not stay open through the champions response');
+  await tap('.gm-games a[href="/games/matrix"]');
   await eventually(() => evaluate('location.pathname === "/games/matrix"'), 'The first game did not open on touch');
   await tap('a[href="/games/matrix/play?mode=tutorial"]');
   await eventually(() => evaluate('!!document.querySelector(".gm-arena")'), 'The first game tutorial did not render');
