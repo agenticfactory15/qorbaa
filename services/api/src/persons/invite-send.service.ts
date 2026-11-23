@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, HttpException, HttpStatus, Inject, Injectable } from '@nestjs/common';
+import { BadRequestException, ConflictException, HttpException, HttpStatus, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { hiddenFrom } from '../policy/presence';
 import { track } from '../analytics/analytics';
 import type { Pool } from 'pg';
@@ -8,6 +8,7 @@ import { BULK_MAX, INVITES_PER_DAY, InvitesService } from '../invites/invites.se
 import { KinshipService } from '../kinship/kinship.service';
 import { personOfAccount, signInSaved } from './persons';
 import { RelativesService } from './relatives.service';
+import { limitedRelatives } from './limited-relatives';
 
 // Invite from any person in the tree, and in bulk (FR-094, UX-SPEC §8.1). The app never sends messages: it prepares each
 // personal WhatsApp text (D-009, wa.me) and the member sends them one by one. The shared text equals the preview.
@@ -72,7 +73,16 @@ export class InviteSendService {
     const myName = (await this.pool.query<{ given: string }>('select given from person_name where person_id = $1', [me?.personId])).rows[0]?.given ?? '';
     const out: PreparedInvite[] = [];
     for (const id of ids) {
-      await this.relatives.access(accountId, id); // only his verified relatives
+      let crossRelation: string | null = null;
+      try {
+        await this.relatives.access(accountId, id);
+      } catch (error) {
+        if (!(error instanceof NotFoundException) || !me) throw error;
+        const { relatives } = await limitedRelatives(this.pool, me.personId, accountId);
+        const linked = relatives.find(person => person.id === id && person.invitable);
+        if (!linked) throw error;
+        crossRelation = linked.relation;
+      }
       if (id === me?.personId) throw new BadRequestException({ error: 'not_for_self' });
       const p = (await this.pool.query<{ given: string; saved: boolean; life_status: string }>(
         `select pn.given, ${signInSaved('p.account_id')} as saved, p.life_status from person p join person_name pn on pn.person_id = p.id where p.id = $1`, [id])).rows[0]!;
@@ -82,7 +92,7 @@ export class InviteSendService {
       const token = await this.invites.createPersonal(accountId, id, p.given);
       const link = `${appOrigin()}/i/${token}`;
       const kin = me ? await this.kinship.engineFor(me.personId) : null;
-      out.push({ personId: id, name: p.given, link, text: inviteText(p.given, myName, link, kin && me ? relationWord(kin, me.personId, id) : null) });
+      out.push({ personId: id, name: p.given, link, text: inviteText(p.given, myName, link, crossRelation ?? (kin && me ? relationWord(kin, me.personId, id) : null)) });
     }
     track(accountId, 'invites_prepared', { count: out.length });
     return out;

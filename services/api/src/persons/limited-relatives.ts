@@ -1,0 +1,66 @@
+import { Kinship, type Edge, type Gender } from '@qurba/kinship';
+import { seesWoman } from '../policy/presence';
+import type { Db } from './persons';
+
+interface LinkRow { a: string; b: string; type: string; status: Edge['status']; ended: boolean; milk: boolean }
+interface Member {
+  id: string; given: string; gender: Gender; component: string; presence: 'verified' | 'close' | 'mahrams_women'; blocked: boolean; invitable: boolean;
+}
+
+const edge = (r: LinkRow): Edge => r.type === 'NURSED_BY'
+  ? { kind: 'M', from: r.b, to: r.a, status: r.status === 'confirmed' && r.milk ? 'confirmed' : 'unconfirmed' }
+  : { kind: r.type === 'PARENT_OF' ? 'P' : 'S', from: r.a, to: r.b, status: r.status, ended: r.ended };
+
+/** A separate, live view for one family boundary. Ordinary graph, search and account APIs stay component-scoped. */
+export async function limitedRelatives(c: Db, viewer: string, account: string) {
+  const links = (await c.query<LinkRow & { home: string; remote: string; changeId: string | null; createdBy: string | null; direct: boolean }>(
+    `select a.id as a, b.id as b, r.type, r.status, false as ended,
+            exists (select from nursing n where n.relation_id = r.id and n.conditions_state <> 'unknown') as milk,
+            v.component_id as home, case when a.component_id = v.component_id then b.component_id else a.component_id end as remote,
+            r.change_set_id as "changeId", r.created_by as "createdBy", (a.id = v.id or b.id = v.id) as direct
+       from relation r join person_record ar on ar.id = r.from_record join person_record br on br.id = r.to_record
+       join person a on a.id = ar.person_id and a.removed_at is null
+       join person b on b.id = br.person_id and b.removed_at is null join person v on v.id = $1 and v.removed_at is null
+      where r.limited_family_link and r.status = 'confirmed' and a.component_id <> b.component_id
+        and (a.component_id = v.component_id or b.component_id = v.component_id)
+        and not exists (select from marriage_event m where m.relation_id = r.id and m.kind = 'end')
+      order by r.created_at desc, r.id`, [viewer])).rows;
+  if (!links.length) return { relatives: [], changes: [] };
+
+  const relatives = new Map<string, { id: string; name: string; relation: string; invitable: boolean }>();
+  const changes = new Map<string, { id: string; relation: string }>();
+  const scopes = new Set(links.map(link => link.remote));
+  for (const scope of scopes) {
+    const bridge = links.filter(link => link.remote === scope);
+    const members = (await c.query<Member>(
+       `select p.id, pn.given, p.gender, p.component_id as component, ep.presence_audience as presence,
+              (p.life_status <> 'deceased' and not exists (select from credential cr where cr.account_id = p.account_id and cr.revoked_at is null)) as invitable,
+              exists (select from block b where (b.blocker_account_id = $2 and b.blocked_account_id = p.account_id)
+                   or (b.blocked_account_id = $2 and b.blocker_account_id = p.account_id)) as blocked
+        from person p join person_name pn on pn.person_id = p.id join effective_person_privacy ep on ep.person_id = p.id
+       where p.component_id = any($1::uuid[]) and p.removed_at is null`, [[bridge[0]!.home, scope], account])).rows;
+    const localEdges = (await c.query<LinkRow>(
+      `select a.id as a, b.id as b, r.type, r.status,
+              exists (select from marriage_event m where m.relation_id = r.id and m.kind = 'end') as ended,
+              exists (select from nursing n where n.relation_id = r.id and n.conditions_state <> 'unknown') as milk
+         from relation r join person_record ar on ar.id = r.from_record join person_record br on br.id = r.to_record
+         join person a on a.id = ar.person_id and a.removed_at is null join person b on b.id = br.person_id and b.removed_at is null
+        where not r.limited_family_link and r.status = 'confirmed'
+          and a.component_id = b.component_id and a.component_id = any($1::uuid[])`, [[bridge[0]!.home, scope]])).rows;
+    const kin = new Kinship(members.map(p => [p.id, p.gender]), [...localEdges, ...bridge].map(edge));
+    for (const p of members) {
+      if (p.component !== scope || p.blocked || !kin.close(viewer, p.id)) continue;
+      const relation = kin.title(viewer, p.id);
+      if (!relation) continue;
+      const show = p.gender === 'm' || seesWoman(kin, viewer, p.id, p.presence ?? 'mahrams_women');
+      const direct = bridge.some(r => r.direct && (r.a === p.id || r.b === p.id));
+      relatives.set(p.id, { id: p.id, name: show ? p.given : 'كريمة', relation, invitable: show && direct && p.invitable });
+    }
+    for (const link of bridge) {
+      if (!link.changeId || link.createdBy !== account) continue;
+      const other = link.a === viewer ? link.b : link.a;
+      changes.set(link.changeId, { id: link.changeId, relation: (link.direct && kin.title(viewer, other)) || 'صلة بين عائلتين' });
+    }
+  }
+  return { relatives: [...relatives.values()].sort((a, b) => a.name.localeCompare(b.name, 'ar')), changes: [...changes.values()] };
+}

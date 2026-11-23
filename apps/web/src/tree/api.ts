@@ -51,10 +51,20 @@ async function post<T>(path: string, body?: unknown): Promise<T> {
   return json as T;
 }
 /** Owner's notes 14 and 23: optional details, and the links asked about while adding. */
-export interface AddOptionsIn { sameNameOk?: boolean; spouseOfParent?: boolean; children?: string[]; siblingMother?: string; birth?: YearV | null; death?: YearV | null; kunya?: string; nickname?: string }
-export const addRelative = (nodeId: string, relation: RelationKind, name: { given: string; family?: string }, alive: boolean | null, otherParent: string | null = null, options: AddOptionsIn = {}) =>
-  post<{ personId: string; name: string; alive: boolean | null; hiddenFromYou?: boolean }>(`persons/${nodeId}/relatives`, { relation, name, alive, ...(otherParent ? { otherParent } : {}), options });
+export interface AddOptionsIn { sameNameOk?: boolean; spouseOfParent?: boolean; children?: string[]; siblingMother?: string; birth?: YearV | null; death?: YearV | null; kunya?: string; nickname?: string; match?: 'search' | 'link' | 'new'; familyId?: string; shareFather?: boolean; ancestors?: string[] }
+type AddedRelative = { personId: string | null; name: string; alive: boolean | null; hiddenFromYou?: boolean; matched?: boolean; limited?: boolean };
+export const addRelative = (nodeId: string, relation: RelationKind, name: { given: string; family?: string; father?: string; grandfather?: string }, alive: boolean | null, otherParent: string | null = null, options: AddOptionsIn = {}) =>
+  post<AddedRelative>(`persons/${nodeId}/relatives`, { relation, name, alive, ...(otherParent ? { otherParent } : {}), options });
+export interface RelativeFamily { id: string; name: string; tribe: string | null; about: string | null; home: boolean }
+export interface PendingRelative { id: string; node: string; name: string; family: string; ancestors: string[] }
+export const relativeFamilies = (id: string, name: string) => post<RelativeFamily[]>(`persons/${id}/relative-families`, { name });
+export const limitedRelatives = () => get<{ relatives: { id: string; name: string; relation: string; invitable: boolean }[]; changes: { id: string; relation: string }[]; pending: PendingRelative[] }>('persons/limited-relatives');
+export const undoLimitedLink = (id: string) => post<{ ok: true }>(`persons/limited-relatives/${id}/undo`);
+export const resolveLimitedLink = (id: string, familyId: string, ancestors: string[], link: boolean) =>
+  post<{ matched: true }>(`persons/limited-relatives/${id}/resolve`, { familyId, ancestors, link });
 export interface AddChoices {
+  family?: string | null;
+  spouseFamilyKnown?: Record<string, boolean>;
   father: { personId: string; name: string | null } | null; mother: { personId: string; name: string | null } | null;
   motherlessChildren: { personId: string; name: string; gender: 'm' | 'f' }[]; otherWivesOfFather: { personId: string; name: string }[]; hidden: number;
 }
@@ -105,6 +115,10 @@ export function relativesErrorText(code: string): string {
     case 'daily_limit': return 'بلغت حد الدعوات اليوم (٥٠ دعوة). أكمل غدًا.';
     case 'too_many_selected': return 'اختر ٢٠ قريبًا على الأكثر في المرة الواحدة.';
     case 'offline': return 'تعذّر الاتصال. تحقق من اتصالك ثم أعد المحاولة.';
+    case 'family_invalid': return 'ابحث عن العائلة واخترها مرة أخرى.';
+    case 'relative_parent_exists': return 'له والد أو والدة مسجّلة في هذه الصلة. راجع السجل أولًا.';
+    case 'relative_already_linked': return 'هذه الصلة مسجّلة من قبل.';
+    case 'relative_relink_changed': return 'تغيّر سجل القريب منذ إضافته. راجع العلاقات المسجّلة له أولًا.';
     default: return 'حدث خطأ. أعد المحاولة.';
   }
 }

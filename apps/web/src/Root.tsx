@@ -5,6 +5,7 @@ import { Account, ResetPassword, SignIn, VerifyEmail } from './auth/AuthScreens'
 import { InviteFlow } from './invite/InviteFlow';
 import { ProfileCompletion } from './profile/ProfileCompletion';
 import { TreeScreen } from './tree/TreeScreen';
+import { FamilyConnections } from './tree/FamilyConnections';
 import { PrintTreePage } from './tree/PrintTree';
 import { Confirmations, ImportScreen } from './imports/ImportScreen';
 import { BulkInvite } from './tree/BulkInvite';
@@ -39,7 +40,7 @@ export function Root({ path = window.location.pathname, search = window.location
   if (jt) return <JoinFlow token={jt} />;
   const familySlug = token('f');
   if (familySlug && validFamilySlug(familySlug)) return <JoinFlow token={`family:${familySlug}`} />;
-  if (/^\/join\/?$/.test(path)) { const q = new URLSearchParams(search); return <JoinFlow preset={{ family: q.get('family') ?? undefined, tribe: q.get('tribe') ?? undefined }} />; }
+  if (/^\/join\/?$/.test(path)) { const q = new URLSearchParams(search); return <JoinFlow ownFamily={q.get('ownFamily') === '1'} preset={{ family: q.get('family') ?? undefined, tribe: q.get('tribe') ?? undefined }} />; }
   // /g/<token>: a relative's challenge from WhatsApp, played without an account (D-117).
   const guest = token('g');
   if (guest) return <GuestPage token={guest} />;
@@ -51,6 +52,7 @@ export function Root({ path = window.location.pathname, search = window.location
   if (/^\/account\/?$/.test(path)) return frame('account', <Account search={search} />);
   if (/^\/profile\/complete\/?$/.test(path)) return frame(null, <ProfileCompletion />);
   if (/^\/tree\/?$/.test(path)) return frame('tree', <TreeScreen />);
+  if (/^\/tree\/family-connections\/?$/.test(path)) return frame('tree', <FamilyConnections />);
   // D-118 §3: print a tree to PDF.
   // #86: «تعديلاتي», my changes to the tree.
   if (/^\/tree\/edits\/?$/.test(path)) return frame('tree', <MyEdits />);

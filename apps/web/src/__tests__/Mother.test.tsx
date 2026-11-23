@@ -67,36 +67,33 @@ describe('a child’s mother is chosen, never assumed (owner: a father may have 
     expect(body(fetch.mock.calls.filter(c => String(c[0]).endsWith('/relatives')).at(-1)! as unknown[])).toMatchObject({ otherParent: 'w1' });
   });
 
-  it('D-133: a mother whose name is the father\'s wife\'s is asked about, and «نعم، هي أمه» links that wife, adding no one', async () => {
+  it('D-169: reuses an existing matching record for the mother', async () => {
     const fetch = vi.fn((url: string, init?: RequestInit) => String(url).includes('/relatives') && init?.method === 'POST'
-      ? reply({ error: 'same_name', personId: 'w1', hidden: false }, 409)
-      : init?.method === 'PUT' ? reply({ ok: true }) : reply({ father: { personId: 'f1', name: 'خالد' }, mother: null, fatherWives: [], hiddenFatherWives: 0, motherless: [] }));
+      ? (body([url, init]).options.match === 'link' ? reply({ personId: 'w1', name: 'لولوه', matched: true }) : reply({ error: 'relative_match_found' }, 409))
+      : reply({ father: { personId: 'f1', name: 'خالد' }, mother: null, otherWivesOfFather: [], motherlessChildren: [], hidden: 0 }));
     vi.stubGlobal('fetch', fetch);
     const added = vi.fn();
     render(<AddRelativeSheet node={{ id: 's1', name: 'سعد', gender: 'm', hasFather: true }} onClose={() => undefined} onAdded={added} initial="mother" />);
-    fireEvent.change(await screen.findByLabelText(/الاسم/), { target: { value: 'لولوه' } });
-    await act(async () => { fireEvent.submit(screen.getByLabelText(/الاسم/).closest('form')!); });
-    expect(await screen.findByText(/في الشجرة زوجة لأبيه اسمها «لولوه»\. هل هي أمه؟/)).toBeTruthy();
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'نعم، هي أمه' })); });
-    const put = fetch.mock.calls.find(c => (c[1] as RequestInit)?.method === 'PUT')! as unknown[];
-    expect([String(put[0]), body(put)]).toEqual(['/api/persons/s1/mother', { personId: 'w1' }]);
-    expect(fetch.mock.calls.filter(c => (c[1] as RequestInit)?.method === 'POST')).toHaveLength(1);
-    expect(added).toHaveBeenCalled();
+    fireEvent.change(screen.getByLabelText('الاسم الأول'), { target: { value: 'لولوه' } });
+    fireEvent.click(screen.getByRole('button', { name: 'ابحث عن القريب' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'اربط بالسجل الموجود' }));
+    expect(await screen.findByText('رُبطت الصلة بالسجل الموجود.')).toBeTruthy();
+    const posts = fetch.mock.calls.filter(c => c[1]?.method === 'POST');
+    expect(posts.map(item => body(item).options.match)).toEqual(['search', 'link']);
+    expect(added).toHaveBeenCalledOnce();
   });
 
-  it('D-133: «شخص آخر بالاسم نفسه» adds after all, saying so to the server', async () => {
-    let n = 0;
+  it('D-169: explicitly adds a different relative with the same name', async () => {
     const fetch = vi.fn((url: string, init?: RequestInit) => String(url).includes('/relatives') && init?.method === 'POST'
-      ? (n++ === 0 ? reply({ error: 'same_name', personId: 'k1', hidden: false }, 409) : reply({ personId: 'k2', name: 'سعد', alive: true }))
-      : reply({ father: null, mother: null, fatherWives: [], hiddenFatherWives: 0, motherless: [] }));
+      ? (body([url, init]).options.match === 'new' ? reply({ personId: 'k2', name: 'سعد', alive: true }) : reply({ error: 'relative_match_found' }, 409))
+      : reply({ father: null, mother: null, otherWivesOfFather: [], motherlessChildren: [], hidden: 0 }));
     vi.stubGlobal('fetch', fetch);
     render(<AddRelativeSheet node={{ id: 'f1', name: 'خالد', gender: 'm' }} onClose={() => undefined} onAdded={() => undefined} initial="son" />);
-    fireEvent.change(await screen.findByLabelText(/الاسم/), { target: { value: 'سعد' } });
-    await act(async () => { fireEvent.submit(screen.getByLabelText(/الاسم/).closest('form')!); });
-    expect(await screen.findByText(/في الشجرة ابن له اسمه «سعد»/)).toBeTruthy();
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'لا، شخص آخر بالاسم نفسه، أضفه' })); });
-    const posts = fetch.mock.calls.filter(c => (c[1] as RequestInit)?.method === 'POST') as unknown[][];
-    expect(body(posts[1]!).options).toMatchObject({ sameNameOk: true });
+    fireEvent.change(screen.getByLabelText('الاسم الأول'), { target: { value: 'سعد' } });
+    fireEvent.click(screen.getByRole('button', { name: 'ابحث عن القريب' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'أضف شخصًا آخر بهذا الاسم' }));
+    const posts = fetch.mock.calls.filter(c => c[1]?.method === 'POST');
+    expect(posts.map(item => body(item).options.match)).toEqual(['search', 'new']);
     expect(await screen.findByText('أُضيف سعد إلى الشجرة.')).toBeTruthy();
   });
 });

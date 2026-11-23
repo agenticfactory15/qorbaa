@@ -271,6 +271,16 @@ When adding a milk mother in the profile or tree, offer «اختر من الشج
 
 ### 8.2 Public invitation: a friend or visitor (FR-006)
 
+Returning members are included in name matching through both public family search and family links.
+Matching never reveals whether a place is registered or which sign-in methods it has. After a correct
+family verification answer, show «لديك حساب في قُربى» and only the saved, non-revoked methods:
+«المتابعة مع Google» for a linked Google credential and «ادخل بالبريد الإلكتروني وكلمة المرور» for
+a password credential; show both when both are linked. This does not create another account or issue
+a session for an account with saved credentials. Public name search without saved credentials asks
+for a personal invitation rather than reopening the account (D-092). Preserve the existing family-link
+reopening flow. Clear feedback from previous answers before submitting the next attempt so a conflict
+is not shown alongside a stale «لم يتطابق الاسم» message.
+
 | Step | What happens |
 |---|---|
 | 1 | «أنشئ عائلتك»: he types the family and the tribe (optional fakhdh). |
@@ -281,17 +291,21 @@ When adding a milk mother in the profile or tree, offer «اختر من الشج
 
 The prompts and validation reuse the existing form and RTL feedback components. The correct names stay on the server. The reference prototype predates D-153 and still demonstrates the former inbox-confirmation flow.
 
+If the browser's signed-in account blocks a request to start verification, sign out that browser session and retry once with the same names and family link. For a session conflict after a question has opened, explain which session is involved and offer to sign out and restart the search with the original names.
+
 #### Starting and importing a new family (D-159)
 
 Without an invitation, search by family name and show matching family names, tribes and tree counts without personal data. An existing match goes to the existing name and relationship checks. «إنشاء عائلة جديدة» offers tribe suggestions, a new tribe name, or no known tribe. After creating the seed tree, offer Excel or GEDCOM member import, manual addition, and an import assistance request routed to the platform admin. Member import keeps the existing anchor and confirmation rules.
 
 When there is no matching tree, show family and tribe names from approved lineage paths as suggestions (D-161). Selecting a suggestion proceeds to the applicant's name and then the new-tree confirmation with the chosen tribe. «إدخال بيانات العائلة يدويًا» opens the tribe step with the normal options.
 
-Below personal invitations, offer «ادعُ العائلة برابط واحد» (D-162, D-163, D-164). Show an editable suggestion and «تحقق من توفر الاسم» before saving `/f/<name>`. The creator or platform admin can change the name later. Preserve earlier links and use the latest name for new shares. Show the family name, tribe and aggregate counts across its branches on the public page, followed by the existing family-link verification. The link editor can preview and publish the current family biography revision or hide the published biography. Later edits to the members' biography are reviewed independently before display on the invitation. Show the first five rendered lines of the published biography and offer «المزيد» only if there is more text. «عرض أقل» collapses it again.
+Below personal invitations, offer «ادعُ العائلة برابط واحد» (D-162, D-163, D-164). Show an editable suggestion and «تحقق من توفر الاسم» before saving `/f/<name>`. The creator or platform admin can change the name later. Preserve earlier links and use the latest name for new shares. Show the family name, tribe and aggregate counts across its branches on the public page: total, men, women, recorded deaths and registered members. Follow this with the existing family-link verification. The link editor can preview and publish the current family biography revision or hide the published biography. Later edits to the members' biography are reviewed independently before display on the invitation. Show the first five rendered lines of the published biography and offer «المزيد» only if there is more text. «عرض أقل» collapses it again.
 
 The admin's «العائلات» tab can preview and import a new named family using the same Excel and GEDCOM validation. An editable suggestion supplies the permanent short address. A successful commit shows the invitation covering the file's separate branches. The tree owner gives approval outside the application.
 
 The platform admin can configure privacy defaults while importing a new family or from «افتراضيات الخصوصية» in the families list (D-160). The form separates men's and women's fields and explains that changes also reach existing records that inherit. In «خصوصيتي», the member can select «افتراضي العائلة» or save an individual audience. Existing privacy and consent gates apply.
+
+In the stepped-up platform console (FR-090), search families by name or tribe. Edit a family's display name or change its tribe with a reason. Keep the group identifier and the existing invitation addresses when editing. Assign a moderator by selecting a registered person from the family search. To delete a family with or without members, enter its exact name and the reason. The action archives the family, stops its invitation links and removes its exclusive people from the live tree. People with another active family membership remain there. Accounts attached exclusively to archived people keep their credentials for use with the correct tree. Historical records and the previous memberships stay in the archive.
 
 ### 8.3 Growing the tree: guidance (FR-009)
 
@@ -344,6 +358,25 @@ The rules are in [GEDCOM-IMPORT.md](../product/GEDCOM-IMPORT.md). Entry: the tre
 | 6 | Result: added, waiting for confirmation, skipped. «تراجع عن هذا الاستيراد» with what it will undo. |
 
 Built at `/import` (entry: the tree's «⋯»), with `/confirmations` for the relatives who confirm (FR-026).
+
+### Adding a relative and continuing after a private invitation (D-169)
+
+The add-relative form searches from the name entered by the user. For a father, a child with a recorded father selected, or a sibling who shares the father, derive the lineage group and go directly to the match. A child added from the mother's card with no known father, a maternal-only sibling, a mother, a spouse and a milk mother can specify a family. Offer the matching family, tribe and its published biography when available. Ask for the father, grandfather and later names as required. Only echo typed name parts in the matching prompt.
+
+An explicit match saves the relationship without another person's approval. If the record cannot be found or distinguished, keep the local record so it can be matched later. The separate close-relatives view is limited to D-047, applies name privacy and block settings, excludes other private fields, and offers undo to the creator. A confirmed link across family components preserves the existing scopes for browsing a tree, news, messages and other member services. Ask independently whether a newly added mother is also the father's spouse.
+
+Family URLs match active lineage members. From the private invitation success screen, a verified member without a lineage family can open «ابحث عن عائلتك أو ابدأ شجرتها». A verified match or a new tree keeps this account, its person record and its existing relationships. A new tree offers manual entry and the existing Excel/GEDCOM import.
+
+| Regression scenario | Expected outcome |
+|---|---|
+| Add a father, a man's son or daughter, or a sibling who shares the recorded father | Inherit the paternal family when available and go directly to person matching. |
+| Add a child from the mother's card | Inherit the selected father's known family. With no known paternal family, allow a family choice or leave it unknown. |
+| Add a maternal-only sibling, mother, spouse or milk mother | Offer family lookup by typed name. Keep the mother/spouse choice independent and save recorded milk without an extra approval. |
+| The typed name matches the current family or more than one other family | Ask whether the current family is intended and offer the other matches by name, tribe and published overview if available. |
+| Two records match the same typed name parts | Ask for the next available name in order. A unique match offers the existing record. An unresolved match can save a local record. |
+| The family or relative is missing | Keep the local relationship. Retry matching the existing addition after the family and person's record become available. |
+| Link across different verified components | The close-relatives view includes D-047 relationships only and applies name masking and blocks. Ordinary tree browsing, phone and other private fields remain under their existing gates. Undo restores the previous link state. |
+| Use a spouse's family URL or a private invitation | The family URL matches active lineage memberships. The private link verifies the invited record and allows a verified person without lineage membership to create or verify into a family on the same account. |
 
 ## 9. Privacy settings (D-046, D-047)
 
@@ -409,3 +442,4 @@ The prototype stays the UX reference for layout, tone and interaction. In the pl
 ولا يغيّر شجرة أحد. الاعتماد الجماعي D-111 مسجل باسم المالك، وليس مراجعة بشرية
 يدعيها المحرك. تبقى مراجعة العضو واعتراضه ورفضه متاحة، وتختفي الفقرة المعتمدة
 إذا تغيرت حالة أي دليل تعتمد عليه. طلب الاعتماد لا يحسم الخلاف التاريخي.
+

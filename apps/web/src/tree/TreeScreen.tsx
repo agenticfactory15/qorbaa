@@ -432,6 +432,8 @@ function FamilyPanel({ person, onShare }: { person: { id: string; family: string
     ['/relatives/city', 'أقاربي في مدينة', 'من يسكن مدينتك أو مدينة تزورها'],
     [`/tree/print?root=${person.id}`, 'اطبع الشجرة', 'رسمة أو قائمة، من A4 إلى A0'],
     ['/invite', 'ادعُ أقاربك', 'الأقرب إليك أولًا'],
+    ['/tree/family-connections', 'أقاربي عبر العائلات', 'المقرّبون الذين تربطك بهم صلة'],
+    ...(!person.familyId ? [['/join?ownFamily=1', 'ابحث عن عائلتك أو ابدأ شجرتها', 'تابع من حسابك الحالي'] as [string, string, string]] : []),
     ...(person.tribe ? [[`/family/${person.tribe.id}`, `قبيلة ${person.tribe.name}`, 'عوائلها في قُربى'] as [string, string, string]] : [['/tribes', 'القبائل', 'روايات الأنساب بمصادرها'] as [string, string, string]]),
     ['/import', 'استيراد ملف شجرة', 'GEDCOM'],
   ];

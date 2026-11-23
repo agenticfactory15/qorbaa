@@ -81,6 +81,7 @@ export function importErrorText(code: string, body?: { message?: string; count?:
     case 'already_imported': return 'هذا الملف نفسه مستورد من قبل في شجرة عائلتك.';
     case 'blocking_issues': return 'في الملف حلقة في النسب تمنع الاستيراد. صحّحها في برنامج الشجرة ثم أعد الرفع.';
     case 'encoding_unconfirmed': return 'أكّد أولًا أن الأسماء تُقرأ صحيحة.';
+    case 'family_archived': return 'حُذفت عائلة هذا الاستيراد من الشجرة وبقيت سجلاتها في الأرشيف.';
     case 'confirm_needed': {
       // D-152: always possible; confirmed, the file's people go with what was done to them, members and their fathers stay.
       const d = (body as { detail?: { kept?: number } } | undefined)?.detail;

@@ -33,6 +33,13 @@ export class ModerationController {
   @Post('admin/reports/:id') @HttpCode(200) async aAct(@Req() req: Request, @Param('id') id: string, @Body() b: B) { return this.mod.act(await this.roles.requireAdmin(req), id, b?.action, true); }
   @Post('admin/suspend') @HttpCode(200) async aSuspend(@Req() req: Request, @Body() b: B) { return this.mod.adminSuspend(await this.roles.requireAdmin(req), b?.personId, b?.suspend !== false, b?.reason); }
   @Get('admin/families') async aFamilies(@Req() req: Request) { await this.roles.requireAdmin(req); return this.mod.adminFamilies(); }
+  @Put('admin/families/:family') async editFamily(@Req() req: Request, @Param('family') family: string, @Body() b: B) {
+    return this.mod.adminEditFamily(await this.roles.requireAdmin(req), family, b ?? {});
+  }
+  @Post('admin/families/:family/delete') @HttpCode(200)
+  async deleteFamily(@Req() req: Request, @Param('family') family: string, @Body() b: B) {
+    return this.mod.adminDeleteFamily(await this.roles.requireAdmin(req), family, b ?? {});
+  }
   @Get('admin/families/:family/about') async adminAbout(@Req() req: Request, @Param('family') family: string) {
     await this.roles.requireAdmin(req);
     return this.pages.adminAbout(family);

@@ -17,7 +17,7 @@ import { inviteGuide, prompts, questionRelatives, type JoinChallenge, type Quest
 
 export const REQUIRED_YES = 2;
 const MATCH_LIMIT: Limit = { bucket: 'join:match:ip', max: 20, windowMinutes: 60 };
-const CLAIM_LIMIT: Limit = { bucket: 'join:claim:ip', max: 5, windowMinutes: 24 * 60 };
+const START_TREE_LIMIT: Limit = { bucket: 'join:claim:ip', max: 5, windowMinutes: 24 * 60 };
 const ANSWER_LIMIT: Limit = { bucket: 'join:answer:person', max: 12, windowMinutes: 24 * 60 };
 const ANSWER_IP_LIMIT: Limit = { bucket: 'join:answer:ip', max: 30, windowMinutes: 24 * 60 };
 const ATTEMPTS_PER_QUESTION = 2;
@@ -43,9 +43,9 @@ interface FamilyInviteOverview {
 }
 const inviteColumns = 'g.id, g.name, g.invite_slug, g.invite_created_by, g.invite_about_revision_id';
 
-interface ClaimBody { token?: unknown; family?: unknown; tribe?: unknown; exactTribe?: unknown; name?: unknown; gender?: unknown }
+interface ClaimBody { token?: unknown; family?: unknown; tribe?: unknown; exactTribe?: unknown; name?: unknown; gender?: unknown; ownFamily?: unknown }
 interface MatchScope { token?: string; family?: string; tribe?: string; exactTribe?: boolean }
-type ClaimedName = ClaimName & { gender?: 'm' | 'f'; returningAccount?: string };
+type ClaimedName = ClaimName & { gender?: 'm' | 'f'; returningAccount?: string; returningViaSearch?: boolean; ownFamily?: boolean };
 interface ChallengeRow {
   target_person_id: string;
   subject_account_id: string | null;
@@ -89,12 +89,12 @@ export class JoinService {
   private async inviteFamily(c: Pool | PoolClient, accountId: string, adminGroup?: string) {
     if (adminGroup !== undefined && !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(adminGroup)) throw new NotFoundException({ error: 'family_share_unavailable' });
     const { rows } = adminGroup
-      ? await c.query<InviteFamily>(`select ${inviteColumns} from kin_group g where g.id = $1 and g.kind = 'family' and g.merged_into is null`, [adminGroup])
+      ? await c.query<InviteFamily>(`select ${inviteColumns} from kin_group g where g.id = $1 and g.kind = 'family' and g.merged_into is null and g.archived_at is null`, [adminGroup])
       : await c.query<InviteFamily>(
       `select distinct ${inviteColumns} from person p join membership m on m.person_id = p.id
          join kin_group g on g.id = m.group_id
         where p.account_id = $1 and p.removed_at is null and m.basis = 'lineage' and m.status = 'active'
-          and g.kind = 'family' and g.merged_into is null limit 2`, [accountId]);
+          and g.kind = 'family' and g.merged_into is null and g.archived_at is null limit 2`, [accountId]);
     if (rows.length !== 1) throw new ForbiddenException({ error: 'family_share_unavailable' });
     return rows[0]!;
   }
@@ -150,16 +150,18 @@ export class JoinService {
       const slug = token.slice('family:'.length);
       if (!validFamilySlug(slug)) return null;
       const { rows } = await this.pool.query<{ group_id: string }>(
-        `with recursive groups(id, merged_into) as (
-           select g.id, g.merged_into from family_invite_name n join kin_group g on g.id = n.group_id where n.slug = lower($1)
+        `with recursive groups(id, merged_into, archived_at) as (
+           select g.id, g.merged_into, g.archived_at from family_invite_name n join kin_group g on g.id = n.group_id where n.slug = lower($1)
            union
-           select g.id, g.merged_into from groups p join kin_group g on g.id = p.merged_into
-         ) select id as group_id from groups where merged_into is null`, [slug]);
+           select g.id, g.merged_into, g.archived_at from groups p join kin_group g on g.id = p.merged_into
+         ) select id as group_id from groups where merged_into is null and archived_at is null`, [slug]);
       return rows[0] ? { group_id: rows[0].group_id, component_id: null } : null;
     }
     if (!looksLikeToken(token)) return null;
     const r = await this.pool.query<{ group_id: string | null; component_id: string | null; expires_at: Date }>(
-      `select group_id, component_id, expires_at from invite where token_hash = $1 and kind = 'public'`, [hashToken(token)]);
+      `select i.group_id, i.component_id, i.expires_at from invite i left join kin_group g on g.id = i.group_id
+        where i.token_hash = $1 and i.kind = 'public' and i.declined_at is null and g.archived_at is null
+          and (i.group_id is not null or exists (select from person p where p.component_id = i.component_id and p.removed_at is null))`, [hashToken(token)]);
     const i = r.rows[0];
     return i && i.expires_at.getTime() > Date.now() ? i : null;
   }
@@ -197,7 +199,7 @@ export class JoinService {
     return (await this.pool.query<{ n: number }>(`
       select count(*)::int as n from person p where p.removed_at is null and
         (p.component_id = $1 or ($1::uuid is null and exists (
-          select 1 from membership m where m.person_id = p.id and m.group_id = $2 and m.status = 'active'
+          select 1 from membership m where m.person_id = p.id and m.group_id = $2 and m.status = 'active' and m.basis = 'lineage'
         )))`, [component, group])).rows[0]!.n;
   }
 
@@ -213,7 +215,7 @@ export class JoinService {
     const r = await this.pool.query<{ component_id: string; name: string; tribe: string | null }>(
       `select distinct p.component_id, g.name, t.name as tribe from kin_group g left join kin_group t on t.id = g.parent_group_id
          join membership m on m.group_id = g.id join person p on p.id = m.person_id
-        where g.kind = 'family' and g.merged_into is null and p.component_id is not null and family_key(g.name) = family_key($1)`, [name]);
+        where g.kind = 'family' and g.merged_into is null and g.archived_at is null and p.component_id is not null and family_key(g.name) = family_key($1)`, [name]);
     const by = new Map<string, { name: string; tribe: string | null; trees: Set<string> }>();
     for (const x of r.rows) {
       const k = x.tribe ? normalizeName(x.tribe) : '';
@@ -272,7 +274,7 @@ export class JoinService {
       const r = await this.pool.query<{ component_id: string; group_id: string; tribe: string | null }>(
         `select distinct p.component_id, g.id as group_id, t.name as tribe from kin_group g left join kin_group t on t.id = g.parent_group_id
            join membership m on m.group_id = g.id join person p on p.id = m.person_id
-          where g.kind = 'family' and g.merged_into is null and p.component_id is not null and family_key(g.name) = family_key($1)`, [fam]);
+          where g.kind = 'family' and g.merged_into is null and g.archived_at is null and p.component_id is not null and family_key(g.name) = family_key($1)`, [fam]);
       const tribe = (scope.tribe ?? '').trim();
       if (scope.exactTribe) {
         groups = [...new Set(r.rows.filter(x => normalizeName(x.tribe ?? '') === normalizeName(tribe)).map(x => x.group_id))];
@@ -284,10 +286,10 @@ export class JoinService {
     const r = await this.pool.query<{ id: string }>(
       `select p.id from person p join person_name pn on pn.person_id = p.id
         where (p.component_id = any($1::uuid[]) or exists (
-          select 1 from membership m where m.person_id = p.id and m.group_id = any($3::uuid[]) and m.status = 'active'
+          select 1 from membership m where m.person_id = p.id and m.group_id = any($3::uuid[]) and m.status = 'active' and m.basis = 'lineage'
         )) and p.removed_at is null and ($4 or p.life_status <> 'deceased')
-          and ($5 or p.account_id is null) and pn.search_key = $2 limit 200`,
-      [components, normalizeName(n.given), groups, asParent, asParent || !!scope.token]);
+          and pn.search_key = $2 limit 200`,
+      [components, normalizeName(n.given), groups, asParent]);
     const typed = [n.father, n.grandfather, ...(n.ancestors ?? [])].filter((x): x is string => !!x);
     const out: string[] = [];
     for (const { id } of r.rows) {
@@ -319,7 +321,7 @@ export class JoinService {
       token: typeof body?.token === 'string' ? body.token : undefined,
       family: typeof body?.family === 'string' ? body.family : undefined,
       tribe: typeof body?.tribe === 'string' ? body.tribe : undefined,
-      exactTribe: body?.exactTribe === true,
+      exactTribe: body?.exactTribe === true || body?.ownFamily === true,
     };
   }
 
@@ -351,12 +353,14 @@ export class JoinService {
     const scope = this.scopeOf(body);
     const gender = body?.gender === 'f' || body?.gender === 'm' ? body.gender : undefined;
     if (asChild && !gender) throw bad('gender_required');
-    await this.limits.consume(CLAIM_LIMIT, ip);
     const matches = asChild ? await this.parents(scope, n) : await this.candidates(scope, n);
     if (matches.length !== 1) throw new ConflictException({ error: matches.length ? 'many_matches' : 'no_match' });
     const target = matches[0]!;
     const mine = accountId ? await personOfAccount(this.pool, accountId) : null;
-    if (mine && (!asChild || !(await this.ownIsland(accountId!)))) throw new ConflictException({ error: 'already_member' });
+    const ownFamily = body.ownFamily === true && !scope.token;
+    if (ownFamily ? !(accountId && await this.invitedWithoutFamily(this.pool, accountId)) : mine && (!asChild || !(await this.ownIsland(accountId!)))) {
+      throw new ConflictException({ error: ownFamily ? 'own_family_unavailable' : 'already_member' });
+    }
     const kin = await this.kinship.engineFor(target);
     if (!kin) return { state: 'invite', guide: null };
     const relatives = questionRelatives(kin, target, asChild);
@@ -364,11 +368,13 @@ export class JoinService {
     const questions = (Object.keys(relatives) as Question[]).filter(q => relatives[q].some(id => named.has(id))).slice(0, MAX_QUESTIONS);
     if (!questions.length) return { state: 'invite', guide: await inviteGuide(this.pool, kin, target, asChild, mine?.personId) };
 
-    // Bind a returning challenge to the existing account observed under this validated family link.
-    const returningAccount = scope.token && !asChild
+    // Bind both search and family-link challenges to the account observed before verification.
+    // Neither matching nor opening a challenge discloses saved sign-in methods.
+    const returningAccount = !asChild
       ? (await this.pool.query<{ account_id: string | null }>('select account_id from person where id = $1', [target])).rows[0]?.account_id
       : null;
-    const claimed: ClaimedName = { ...n, ...(asChild ? { gender } : {}), ...(returningAccount ? { returningAccount } : {}) };
+    const claimed: ClaimedName = { ...n, ...(asChild ? { gender } : {}), ...(ownFamily ? { ownFamily } : {}),
+      ...(returningAccount ? { returningAccount, ...(!scope.token ? { returningViaSearch: true } : {}) } : {}) };
     const token = newToken();
     const claimantKey = hashToken(JSON.stringify([target, accountId ?? ip, asChild ? normalizeName(n.given) : null]));
     const row = (await this.pool.query<Pick<ChallengeRow, 'questions' | 'attempts'>>(
@@ -378,7 +384,7 @@ export class JoinService {
          claimed_name = excluded.claimed_name,
          questions = case when join_challenge.expires_at <= now() then excluded.questions else join_challenge.questions end,
          attempts = case when join_challenge.expires_at <= now() then 0 else join_challenge.attempts end,
-         expires_at = greatest(join_challenge.expires_at, excluded.expires_at)
+         expires_at = case when join_challenge.expires_at <= now() then excluded.expires_at else join_challenge.expires_at end
        returning questions, attempts`,
       [hashToken(token), claimantKey, target, accountId, JSON.stringify(claimed), questions])).rows[0]!;
     return row.attempts >= row.questions.length * ATTEMPTS_PER_QUESTION
@@ -445,7 +451,9 @@ export class JoinService {
         if (!active.rowCount) throw new ForbiddenException({ error: 'signed_out' });
       }
       const mine = accountId ? await personOfAccount(c, accountId) : null;
-      if (mine && (!asChild || !(await this.ownIsland(accountId!, c)))) throw new ConflictException({ error: 'already_member' });
+      if (n.ownFamily ? !(accountId && await this.invitedWithoutFamily(c, accountId, true)) : mine && (!asChild || !(await this.ownIsland(accountId!, c)))) {
+        throw new ConflictException({ error: n.ownFamily ? 'own_family_unavailable' : 'already_member' });
+      }
       const person = (await c.query<{ account_id: string | null; life_status: string; gender: string }>(
         'select account_id, life_status, gender from person where id = $1 and removed_at is null for update', [target])).rows[0];
       if (!person) throw bad('question_expired');
@@ -464,6 +472,10 @@ export class JoinService {
           if (credentials.length) {
             return { result: { state: 'sign_in', google: credentials.some(x => x.kind === 'google'), password: credentials.some(x => x.kind === 'password') }, sessionToken: null };
           }
+          // D-092: public name search alone must not move an unsaved account to another device.
+          if (n.returningViaSearch) {
+            return { result: { state: 'invite', guide: await inviteGuide(c, kin, target, false, mine?.personId) }, sessionToken: null };
+          }
           await this.sessions.revokeAll(n.returningAccount, c);
           const sessionToken = await this.sessions.create(n.returningAccount, label, c);
           track(n.returningAccount, 'account_reopened');
@@ -481,7 +493,8 @@ export class JoinService {
         `insert into verification_case (subject_account_id, method, target_person_id, required_yes, state, claimed_name, closed_at)
          values ($1, $2, $3, 0, 'verified', $4, now()) returning id`,
         [accountId, asChild ? 'child_of' : 'public_match', target, JSON.stringify(n)])).rows[0]!;
-      if (asChild) await this.attachChild(c, caseId, accountId, target, n);
+      if (n.ownFamily && mine) await this.attachInvitedMember(c, accountId, mine, target, n, asChild, caseId);
+      else if (asChild) await this.attachChild(c, caseId, accountId, target, n);
       else {
         await c.query(`update person set account_id = $1, life_status = 'alive' where id = $2`, [accountId, target]);
         await changeSet(c, null, 'claim.verified', { case: caseId, person: target });
@@ -499,6 +512,70 @@ export class JoinService {
         where f.person_id = $1 and p.id is distinct from $2 and p.removed_at is null and r.type = 'PARENT_OF'`,
       [parent, ownPerson ?? null]);
     if (rows.some(row => sameName(row.given, n.given))) throw new ConflictException({ error: 'already_claimed' });
+  }
+
+  private async invitedWithoutFamily(c: Pool | PoolClient, account: string, lock = false) {
+    if (lock) await c.query('select id from person where account_id = $1 for update', [account]);
+    return (await c.query<{ personId: string; recordId: string; gender: 'm' | 'f'; given: string }>(
+      `select p.id as "personId", pr.id as "recordId", p.gender, pn.given
+         from person p join person_name pn on pn.person_id = p.id
+         join lateral (select id from person_record r where r.person_id = p.id order by r.created_at, r.id limit 1) pr on true
+        where p.account_id = $1 and p.removed_at is null
+          and exists (select from verification_case v where v.subject_account_id = $1 and v.target_person_id = p.id
+                      and v.method = 'personal_invite' and v.state = 'verified')
+          and not exists (select from membership m join kin_group g on g.id = m.group_id
+                      where m.person_id = p.id and m.basis = 'lineage' and m.status = 'active'
+                        and g.kind = 'family' and g.archived_at is null)`, [account])).rows[0] ?? null;
+  }
+
+  private async limitPreviousFamily(c: PoolClient, person: string, retainedFather: string | null = null) {
+    const { rows } = await c.query<{ a: string; b: string }>(
+      `update relation r set limited_family_link = true from person_record a, person_record b
+        where a.id = r.from_record and b.id = r.to_record and not r.limited_family_link
+          and (a.person_id = $1 or b.person_id = $1)
+          and not (r.type = 'PARENT_OF' and a.person_id is not distinct from $2::uuid and b.person_id = $1)
+        returning a.person_id as a, b.person_id as b`, [person, retainedFather]);
+    await refreshComponents(c, [person, ...rows.flatMap(r => [r.a, r.b])]);
+  }
+
+  private async recordedFather(c: PoolClient, child: string) {
+    return (await c.query<{ personId: string; recordId: string; given: string }>(
+      `select p.id as "personId", a.id as "recordId", n.given
+         from relation r join person_record a on a.id = r.from_record join person_record b on b.id = r.to_record
+         join person p on p.id = a.person_id and p.gender = 'm' and p.removed_at is null
+         join person_name n on n.person_id = p.id
+        where b.person_id = $1 and r.type = 'PARENT_OF' and r.status = 'confirmed' and not r.limited_family_link
+        order by r.created_at, r.id limit 1`, [child])).rows[0] ?? null;
+  }
+
+  private async attachInvitedMember(c: PoolClient, account: string, own: { personId: string; recordId: string; gender: 'm' | 'f' },
+    target: string, claimed: ClaimedName, asChild: boolean, caseId: string) {
+    const group = await lineageGroup(c, target);
+    const { rows: [from] } = await c.query<{ gender: string; family: string | null }>(
+      'select p.gender, n.family from person p join person_name n on n.person_id = p.id where p.id = $1', [target]);
+    const { rows: [self] } = await c.query<{ given: string }>('select given from person_name where person_id = $1', [own.personId]);
+    if (!group || !from || !self || !sameName(self.given, claimed.given) || (!asChild && from.gender !== own.gender) ||
+        (asChild && claimed.gender !== own.gender)) throw bad('no_match');
+    const cs = await changeSet(c, account, 'join.attach_own_family', { case: caseId, person: own.personId, target });
+    await this.limitPreviousFamily(c, own.personId);
+    await c.query("insert into membership (person_id, group_id, basis) values ($1, $2, 'lineage') on conflict do nothing", [own.personId, group]);
+    const family = (await c.query<{ name: string }>('select name from kin_group where id = $1', [group])).rows[0]!.name;
+    await c.query('update person_name set family = $2 where person_id = $1', [own.personId, family]);
+    if (asChild) {
+      const fatherRecord = (await c.query<{ id: string }>('select id from person_record where person_id = $1 order by created_at, id limit 1', [target])).rows[0]!.id;
+      await addRelation(c, 'PARENT_OF', fatherRecord, own.recordId, 'confirmed', account, cs);
+      return;
+    }
+    // The account retains its person, privacy settings and prior records. Keep the verified tree's source records and links.
+    await c.query(`insert into identity_link (record_id, from_person_id, to_person_id, change_set_id, actor, reason, state, applied_at)
+                    select id, $1, $2, $3, $4, 'verified family registration', 'applied', now() from person_record where person_id = $1`,
+      [target, own.personId, cs, account]);
+    await c.query('update person_record set person_id = $2 where person_id = $1', [target, own.personId]);
+    await c.query(`insert into membership (person_id, group_id, basis, status)
+                    select $2, group_id, basis, status from membership where person_id = $1 on conflict do nothing`, [target, own.personId]);
+    await c.query('delete from membership where person_id = $1', [target]);
+    await c.query('update person set removed_at = now(), removed_by = $2, component_id = null where id = $1', [target, account]);
+    await refreshComponents(c, [own.personId]);
   }
 
   /** Her own small tree: every person in her family component was added by her account, and nobody else has joined it. */
@@ -556,7 +633,7 @@ export class JoinService {
   }
 
   /** No match: «ابدأ شجرتك الآن». He, his father and grandfather (and more ancestors) become a new tree he can grow. */
-  async start(currentAccount: string | null, ip: string, label: string | null, body: { name?: unknown; family?: unknown; tribe?: unknown; gender?: unknown; ancestors?: unknown; newFamily?: unknown }): Promise<{ sessionToken: string | null }> {
+  async start(currentAccount: string | null, ip: string, label: string | null, body: { name?: unknown; family?: unknown; tribe?: unknown; gender?: unknown; ancestors?: unknown; newFamily?: unknown; ownFamily?: unknown }): Promise<{ sessionToken: string | null }> {
     const n = readName(body?.name);
     const family = typeof body?.family === 'string' ? body.family.replace(/\s+/g, ' ').trim().slice(0, 40) : '';
     if (!family) throw bad('family_required');
@@ -567,23 +644,43 @@ export class JoinService {
     // D-102: a family is named with its tribe; «لا قبيلة» must be said, not left empty.
     const tribeIn = typeof body?.tribe === 'string' ? body.tribe.replace(/\s+/g, ' ').trim() : '';
     if (!tribeIn && (body as { noTribe?: unknown })?.noTribe !== true) throw bad('tribe_required');
-    if (currentAccount && (await personOfAccount(this.pool, currentAccount))) throw new ConflictException({ error: 'already_member' });
-    await this.limits.consume(CLAIM_LIMIT, ip);
+    const continueOwnFamily = body.ownFamily === true;
+    if (continueOwnFamily && !currentAccount) throw new ForbiddenException({ error: 'own_family_unavailable' });
+    if (!continueOwnFamily && currentAccount && (await personOfAccount(this.pool, currentAccount))) throw new ConflictException({ error: 'already_member' });
+    await this.limits.consume(START_TREE_LIMIT, ip);
     let sessionToken: string | null = null;
     await tx(this.pool, async c => {
       let accountId = currentAccount;
+      const own = continueOwnFamily && accountId ? await this.invitedWithoutFamily(c, accountId, true) : null;
+      if (continueOwnFamily && (!own || own.gender !== gender || !sameName(own.given, n.given))) throw new ConflictException({ error: 'own_family_unavailable' });
       if (!accountId) {
         accountId = (await c.query<{ id: string }>('insert into account default values returning id')).rows[0]!.id;
         sessionToken = await this.sessions.create(accountId, label, c);
       }
       const tribe = typeof body?.tribe === 'string' ? body.tribe.replace(/\s+/g, ' ').trim().slice(0, 40) : '';
-      const group = await createFamilyGroup(c, family, tribe || null, body.newFamily === true);
+      const group = await createFamilyGroup(c, family, tribe || null, continueOwnFamily || body.newFamily === true);
       // D-085: the member who creates the family in Qurba is its first content moderator.
       await c.query(`insert into role_assignment (account_id, role, scope_type, scope_id) values ($1, 'family_moderator', 'group', $2)`, [accountId, group]);
       const cs = await changeSet(c, accountId, 'join.start_tree', { family });
       const chain = [n.given, n.father, n.grandfather, ...more].filter((x): x is string => !!x);
-      let child: { personId: string; recordId: string } | null = null;
-      for (let i = 0; i < chain.length; i++) {
+      let child: { personId: string; recordId: string } | null = own;
+      if (own) {
+        const father = await this.recordedFather(c, own.personId);
+        if (father && !sameName(father.given, n.father)) throw bad('own_family_unavailable');
+        await this.limitPreviousFamily(c, own.personId, father?.personId);
+        await c.query("insert into membership (person_id, group_id, basis) values ($1, $2, 'lineage')", [own.personId, group]);
+        await c.query('update person_name set family = $2 where person_id = $1', [own.personId, family]);
+      }
+      for (let i = own ? 1 : 0; i < chain.length; i++) {
+        const father = own && child ? await this.recordedFather(c, child.personId) : null;
+        if (father) {
+          if (!sameName(father.given, chain[i]!)) throw bad('own_family_unavailable');
+          const existingGroup = await lineageGroup(c, father.personId);
+          if (existingGroup && existingGroup !== group) throw new ConflictException({ error: 'family_exists' });
+          await c.query("insert into membership (person_id, group_id, basis) values ($1, $2, 'lineage') on conflict do nothing", [father.personId, group]);
+          child = father;
+          continue;
+        }
         const p = await createPerson(c, { name: { given: chain[i]!, family }, gender: i === 0 ? gender : 'm', life: i === 0 ? 'alive' : 'unknown', createdBy: accountId, groupId: group });
         if (i === 0) await c.query('update person set account_id = $1 where id = $2', [accountId, p.personId]);
         if (child) await addRelation(c, 'PARENT_OF', p.recordId, child.recordId, 'confirmed', accountId, cs);
@@ -597,7 +694,9 @@ export class JoinService {
   async status(accountId: string): Promise<JoinStatus> {
     const hasPerson = !!(await personOfAccount(this.pool, accountId));
     const r = await this.pool.query<{ id: string; state: string; claimed_name: ClaimName | null; expires_at: Date | null; attempt: number; required_yes: number }>(
-      `select id, state, claimed_name, expires_at, attempt, required_yes from verification_case where subject_account_id = $1 and method in ('public_match', 'child_of') order by opened_at desc limit 1`, [accountId]);
+      `select c.id, c.state, c.claimed_name, c.expires_at, c.attempt, c.required_yes from verification_case c
+        join person p on p.id = c.target_person_id and p.removed_at is null
+        where c.subject_account_id = $1 and c.method in ('public_match', 'child_of') order by c.opened_at desc limit 1`, [accountId]);
     const v = r.rows[0];
     if (!v) return { state: 'none', name: null, yes: 0, required: REQUIRED_YES, asked: false, canRetry: false, hasPerson };
     let state = v.state as JoinStatus['state'];
@@ -614,6 +713,7 @@ export class JoinService {
   async pending(accountId: string) {
     const r = await this.pool.query<{ id: string; claimed_name: ClaimName & { gender?: string }; target: string; method: string; asked_at: Date }>(
       `select c.id, c.claimed_name, c.target_person_id as target, c.method, a.asked_at from verification_case c join verification_ask a on a.case_id = c.id
+        join person p on p.id = c.target_person_id and p.removed_at is null
         where a.account_id = $1 and c.state = 'open' and c.expires_at > now()
           and not exists (select 1 from verification_vote v where v.case_id = c.id and v.voter_account_id = $1)
         order by c.opened_at`, [accountId]);
@@ -669,3 +769,4 @@ export class JoinService {
     });
   }
 }
+

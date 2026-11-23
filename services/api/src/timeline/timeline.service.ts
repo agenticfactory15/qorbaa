@@ -184,6 +184,7 @@ export class TimelineService {
     if (!comp) return false;
     return !!(await this.pool.query(
       `select 1 from membership m join person p on p.id = m.person_id join kin_group g on g.id = m.group_id
+        join kin_group source on source.id = $1 and source.archived_at is null
         where (g.id = $1 or g.parent_group_id = $1) and p.component_id = $2 limit 1`, [groupId, comp])).rowCount;
   }
 }

@@ -25,11 +25,17 @@ export const myFeedback = () => call<{ id: string; kind: string; text: string; s
 export const stepUp = (password: string) => call<{ ok: true }>('admin/step-up', 'POST', { password });
 export const aReports = () => call<ReportRow[]>('admin/reports');
 export const aAct = (id: string, action: 'hide' | 'dismiss' | 'restore' | 'detach') => call<{ state: string }>(`admin/reports/${id}`, 'POST', { action });
-export const aFamilies = () => call<{ id: string; name: string; members: number; moderator: string | null }[]>('admin/families');
+export interface AdminFamily { id: string; name: string; parentId: string | null; tribe: string | null; members: number; moderator: string | null }
+export const aFamilies = () => call<AdminFamily[]>('admin/families');
 export interface AdminAbout { body: string; revisionId: string | null }
 export interface AdminFamilyPerson { id: string; name: string; gender: 'm' | 'f'; father: string | null; accountId: string | null }
 export type AdminPersonAction = 'reset_account' | 'remove';
 const adminFamily = (family: string) => `admin/families/${family}`;
+export const editAdminFamily = (family: AdminFamily, values: { name: string; tribe?: string | null; reason: string }) =>
+  call<{ ok: true }>(adminFamily(family.id), 'PUT', { ...values, expectedName: family.name, expectedParentId: family.parentId });
+export const deleteAdminFamily = (family: AdminFamily, confirmName: string, reason: string) =>
+  call<{ ok: true; removedPeople: number }>(`${adminFamily(family.id)}/delete`, 'POST',
+    { confirmName, reason, expectedName: family.name, expectedParentId: family.parentId });
 export const adminAbout = (family: string) => call<AdminAbout>(`${adminFamily(family)}/about`);
 export const editAdminAbout = (family: string, about: AdminAbout, reason: string) =>
   call<AdminAbout>(`${adminFamily(family)}/about`, 'PUT', { ...about, reason });
@@ -76,6 +82,11 @@ export function adminErrorText(code: string): string {
     case 'body_invalid': return 'الحد الأقصى للنبذة عشرة آلاف حرف.';
     case 'citation_invalid': return 'تأكّد أن أرقام المراجع المذكورة في النص موجودة في النبذة.';
     case 'search_invalid': return 'اكتب حرفين على الأقل من اسم الشخص.';
+    case 'name_invalid': return 'اكتب اسمًا صحيحًا من حرفين إلى ٤٠ حرفًا.';
+    case 'family_exists': return 'توجد عائلة بهذا الاسم ضمن القبيلة المحددة.';
+    case 'family_changed': return 'تغيّرت بيانات العائلة. حدّث القائمة وافتح العائلة مرة أخرى.';
+    case 'family_confirmation': return 'اكتب اسم العائلة كما يظهر لتأكيد الحذف.';
+    case 'person_invalid': return 'اختر شخصًا له حساب في هذه العائلة.';
     case 'not_found': return 'السجل غير موجود في هذه العائلة.';
     case 'registered': return 'ألغِ الحساب أولًا إذا أردت حذف السجل من الشجرة.';
     case 'has_children': return 'يتعذّر حذف السجل لأن له أبناء مرتبطين به في الشجرة.';

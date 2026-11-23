@@ -52,7 +52,7 @@ export async function writeTree(c: PoolClient, s: Analysis, o: { batchId: string
   }
   // A family group of the same name, compared normalised («الدخيّل» = «الدخيل»), is reused only inside `component`.
   const existing = o.component && !o.familyGroupId ? (await c.query<{ id: string; name: string }>(
-    `select g.id, g.name from kin_group g where g.kind = 'family' and g.merged_into is null
+    `select g.id, g.name from kin_group g where g.kind = 'family' and g.merged_into is null and g.archived_at is null
         and exists (select 1 from membership m join person p on p.id = m.person_id where m.group_id = g.id and p.component_id = $1)
       order by g.id`, [o.component])).rows : [];
   const groups = new Map<string, string>();
@@ -150,6 +150,10 @@ export async function dependents(c: Pool | PoolClient, id: string, cs: string): 
  */
 export async function undoBatch(c: PoolClient, b: { id: string; changeSet: string }, accountId: string, confirm = false): Promise<{ kept: number; editsRemoved: number }> {
   const { id, changeSet: cs } = b;
+  if ((await c.query(`select 1 from person_record pr join archived_family_membership a on a.person_id = pr.person_id
+                       where pr.import_batch_id = $1 limit 1`, [id])).rowCount) {
+    throw Object.assign(new Error('family_archived'), { code409: 'family_archived' });
+  }
   const later = await laterEdits(c, id, cs);
   const dep = later.total;
   // The batch's own people (created by it) and, of them, the members and their fathers up to the batch's root.

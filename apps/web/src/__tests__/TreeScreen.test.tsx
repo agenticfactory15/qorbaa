@@ -109,7 +109,7 @@ describe('tree focus view', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'أضف قريبًا' }));
     fireEvent.click(screen.getByRole('radio', { name: 'أم من الرضاع' }));
     expect(screen.getByText(/أضفها أولًا بصلة النسب/)).toBeTruthy();
-    expect(screen.queryByLabelText('الاسم الأول')).toBeNull();
+    expect(screen.getByLabelText('الاسم الأول')).toBeTruthy(); // smart name search is available before choosing the existing-tree shortcut
     fireEvent.click(screen.getByRole('button', { name: 'اختر من الشجرة' }));
     fireEvent.change(screen.getByLabelText('ابحث عن اسمها في الشجرة'), { target: { value: 'لطيفة' } });
     fireEvent.click(await screen.findByRole('button', { name: 'لطيفة بنت إبراهيم · عمتك' }));
