@@ -121,7 +121,7 @@ Bottom navigation in MVP v3: **الرئيسية** (family news) · **الشجر�
 | FR-029 | **Separate name fields** (D-061): first name, father, grandfather, «أضف جدّاً أعلى», family name. | — | ✅ Visitor, Invite | MVP |
 | FR-019 | **Global person graph** (D-042): one logical person, several family memberships; tribe, fakhdh and family are a classification separate from biological edges; imported records stay separate until explicitly linked. | A person can appear in his father's and his mother's family without duplication. | — | MVP |
 
-In the tree's person editor, «العلاقات العائلية» opens the existing add-relative and mother-selection flows when applicable. The creator of an eligible local record can link it to an existing family record even if the original addition predates matching or omitted the family name. Reuse D-169 matching and privacy, preserve the original relationships, and record the link with undo under D-042. A registered local account or a record with independent links requires its existing reconciliation flow.
+In the tree's person editor, «العلاقات العائلية» opens the existing add-relative and mother-selection flows when applicable. The creator of an eligible local record can link it to an existing family record even if the original addition predates matching or omitted the family name. Reuse D-169 matching and privacy, preserve the original relationships, and record the link with undo under D-042. When the wife’s confirmed parent links were recorded later, retain them if the children are also attached through their confirmed father in the original tree. A registered local account or any other independent links require the existing reconciliation flow.
 
 ### 5.3 Family and tribe knowledge
 

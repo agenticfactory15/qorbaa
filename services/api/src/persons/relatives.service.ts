@@ -107,13 +107,13 @@ export class RelativesService {
       const edited = editedFamily ? await this.editableConnection(c, account, id) : undefined;
       if (editedFamily && !edited) throw new NotFoundException({ error: 'not_found' });
       const changeId = edited?.id ?? id;
-      const { rows: [pending] } = await c.query<{ person: string; node: string; name: string; family: string; gender: Gender; record: string }>(
-        `select p.id as person, cs.payload_json->>'node' as node, n.given as name, n.family, p.gender, pr.id as record
+      const { rows: [pending] } = await c.query<{ person: string; node: string; name: string; family: string; gender: Gender; record: string; kind: string }>(
+        `select p.id as person, cs.payload_json->>'node' as node, n.given as name, n.family, p.gender, pr.id as record, cs.kind
            from change_set cs join person p on p.id = coalesce($3::uuid, (cs.payload_json->>'placeholder')::uuid)
            join person_name n on n.person_id = p.id join person_record pr on pr.person_id = p.id
           where cs.id = $1 and cs.author_account_id = $2 and cs.state = 'applied'
             and not (cs.payload_json ? 'matched') and p.removed_at is null and p.account_id is null
-          order by pr.id limit 1 for update of cs, p`, [changeId, account, edited ? id : null]);
+          order by pr.id limit 1 for update of cs, p, pr`, [changeId, account, edited ? id : null]);
       if (!pending) throw new NotFoundException({ error: 'not_found' });
       await this.access(account, pending.node);
       const families = await relativeFamilies(c, editedFamily ?? pending.family, await lineageGroup(c, pending.node));
@@ -122,37 +122,55 @@ export class RelativesService {
       const match = await matchRelative(c, pending.person, family.id, pending.gender, pending.name, typed);
       if (match.kind === 'ambiguous') throw new ConflictException({ error: 'relative_ask_name', ask: match.next });
       if (match.kind === 'none') throw new ConflictException({ error: 'relative_match_missing' });
-      // The original local relative can be replaced only while its original links are the only links using it.
-      const { rows: [state] } = await c.query<{ safe: boolean }>(
+      const { rows: [state] } = await c.query<{ safe: boolean; separate: boolean }>(
         `select (select count(*) from person_record where person_id = $1) = 1
-           and not exists (select from membership where person_id = $1)
-           and not exists (select from relation where (from_record = $2 or to_record = $2) and change_set_id is distinct from $3)
-           and exists (select from person target join person source on source.id = $1
-             where target.id = $4 and target.removed_at is null and target.component_id <> source.component_id) as safe`,
-        [pending.person, pending.record, changeId, match.person.id]);
+           and not exists (select from membership where person_id = $1) as safe,
+           target.component_id <> source.component_id as separate
+         from person source join person target on target.id = $2 and target.removed_at is null
+         where source.id = $1 for update of target`, [pending.person, match.person.id]);
       if (!state?.safe) throw new ConflictException({ error: 'relative_relink_changed' });
-      if (b.link !== true) return { matched: true };
+      if (!state.separate) throw new ConflictException({ error: 'relative_relink_same_tree' });
+      // Preserve later motherhood links if the child stays attached to the
+      // same household through the recorded father. Leave other edits for review.
+      const { rows: links } = await c.query<{
+        id: string; type: 'PARENT_OF' | 'SPOUSE_OF' | 'NURSED_BY'; from: string; to: string;
+        neighbor: string; transferable: boolean | null;
+      }>(
+        `select r.id, r.type, r.from_record as "from", r.to_record as "to", pr.person_id as neighbor,
+                case when r.limited_family_link then false
+                     when r.change_set_id = $2 then true
+                     else $3 = 'relative.add_wife' and r.type = 'PARENT_OF'
+                       and r.from_record = $1 and r.status = 'confirmed'
+                       and exists (
+                         select from relation father_link join person_record father on father.id = father_link.from_record
+                          where father_link.to_record = r.to_record and father.person_id = $4
+                            and father_link.type = 'PARENT_OF' and father_link.status = 'confirmed'
+                            and not father_link.limited_family_link
+                       )
+                end as transferable
+           from relation r join person_record pr on pr.id = case when r.from_record = $1 then r.to_record else r.from_record end
+          where r.from_record = $1 or r.to_record = $1
+          order by r.id for update of r`, [pending.record, changeId, pending.kind, pending.node]);
+      if (!links.length || links.some(link => !link.transferable || link.neighbor === match.person.id)) {
+        throw new ConflictException({ error: 'relative_relink_changed' });
+      }
       const { rows: [target] } = await c.query<{ record: string }>(
-        `select pr.id as record from person p join person_record pr on pr.person_id = p.id
-          where p.id = $1 and p.removed_at is null order by pr.id limit 1 for update of p`, [match.person.id]);
+        'select id as record from person_record where person_id = $1 order by id limit 1', [match.person.id]);
       if (!target) throw new ConflictException({ error: 'relative_match_missing' });
-      const { rows: links } = await c.query<{ type: 'PARENT_OF' | 'SPOUSE_OF' | 'NURSED_BY'; from: string; to: string; neighbor: string }>(
-        `select r.type, r.from_record as "from", r.to_record as "to", pr.person_id as neighbor
-          from relation r join person_record pr on pr.id = case when r.from_record = $1 then r.to_record else r.from_record end
-         where r.change_set_id = $2`, [pending.record, changeId]);
+      const linkIds = links.map(link => link.id);
       for (const link of links) {
-        if (link.neighbor === match.person.id) throw new ConflictException({ error: 'relative_relink_changed' });
         if (link.type === 'NURSED_BY') continue;
         await this.checkExistingLink(c, link.type, link.from === pending.record ? target.record : link.from,
-          link.to === pending.record ? target.record : link.to, changeId);
+          link.to === pending.record ? target.record : link.to, linkIds);
       }
+      if (b.link !== true) return { matched: true };
       await c.query(`insert into identity_link (record_id, from_person_id, to_person_id, change_set_id, actor, reason, state, applied_at)
                       values ($1, $2, $3, $4, $5, 'relative matched after addition', 'applied', now())`,
         [pending.record, pending.person, match.person.id, changeId, account]);
-      await c.query('update relation set limited_family_link = true where change_set_id = $1', [changeId]);
+      await c.query('update relation set limited_family_link = true where id = any($1::uuid[])', [linkIds]);
       await c.query('update person_record set person_id = $2 where id = $1', [pending.record, match.person.id]);
       await c.query('update person set removed_at = now(), removed_by = $2, component_id = null where id = $1', [pending.person, account]);
-      await c.query("update change_set set payload_json = payload_json || jsonb_build_object('matched', $2::text, 'limited', true) where id = $1", [changeId, match.person.id]);
+      await c.query("update change_set set payload_json = payload_json || jsonb_build_object('matched', $2::text, 'limited', true, 'relinkedRelations', $3::uuid[]) where id = $1", [changeId, match.person.id, linkIds]);
       await refreshComponents(c, links.map(link => link.neighbor));
       return { matched: true };
     });
@@ -161,24 +179,31 @@ export class RelativesService {
   async undoConnection(accountId: string, id: string) {
     if (!isId(id)) throw bad('person_invalid');
     return tx(this.pool, async c => {
-      const change = await c.query(
-        `select id from change_set where id = $1 and author_account_id = $2
+      const change = await c.query<{ relinked: string[] | null }>(
+        `select payload_json->'relinkedRelations' as relinked from change_set where id = $1 and author_account_id = $2
           and state = 'applied' and payload_json->>'limited' = 'true' for update`, [id, accountId]);
       if (!change.rowCount) throw new NotFoundException({ error: 'not_found' });
       const { rows: [previous] } = await c.query<{ record_id: string; from_person_id: string }>(
-        `select record_id, from_person_id from identity_link where change_set_id = $1 and state = 'applied'
-          and reason = 'relative matched after addition'`, [id]);
+        `select il.record_id, il.from_person_id from identity_link il join person_record pr on pr.id = il.record_id
+          where il.change_set_id = $1 and il.state = 'applied' and il.reason = 'relative matched after addition'
+          for update of il, pr`, [id]);
       if (previous) {
-        const current = await c.query(
-          `select 1 from relation where (from_record = $1 or to_record = $1) and change_set_id is distinct from $2 limit 1`,
+        const relinked = change.rows[0]!.relinked;
+        const current = await c.query<{ id: string; original: boolean; limited_family_link: boolean }>(
+          `select id, change_set_id is not distinct from $2 as original, limited_family_link
+             from relation where from_record = $1 or to_record = $1 for update`,
           [previous.record_id, id]);
-        if (current.rowCount) throw new ConflictException({ error: 'relative_relink_changed' });
+        if (relinked ? current.rows.length !== relinked.length
+          || current.rows.some(link => !link.limited_family_link || !relinked.includes(link.id))
+          : current.rows.some(link => !link.original)) throw new ConflictException({ error: 'relative_relink_changed' });
         await c.query('update person_record set person_id = $2 where id = $1', [previous.record_id, previous.from_person_id]);
         await c.query('update person set removed_at = null, removed_by = null where id = $1', [previous.from_person_id]);
         await c.query("update identity_link set state = 'reverted', reverted_at = now(), reverted_by = $2 where change_set_id = $1 and state = 'applied'", [id, accountId]);
-        await c.query('update relation set limited_family_link = false where change_set_id = $1', [id]);
+        await c.query(`update relation set limited_family_link = false
+                        where case when $2::uuid[] is null then change_set_id = $1 else id = any($2) end`,
+          [id, relinked]);
         await refreshComponents(c, [previous.from_person_id]);
-        await c.query("update change_set set payload_json = payload_json - 'matched' - 'limited' where id = $1", [id]);
+        await c.query("update change_set set payload_json = payload_json - 'matched' - 'limited' - 'relinkedRelations' where id = $1", [id]);
         return { ok: true };
       }
       await c.query('delete from relation where change_set_id = $1 and limited_family_link', [id]);
@@ -434,17 +459,17 @@ export class RelativesService {
     });
   }
 
-  private async checkExistingLink(c: Db, type: 'PARENT_OF' | 'SPOUSE_OF', from: string, to: string, replacingChange?: string) {
+  private async checkExistingLink(c: Db, type: 'PARENT_OF' | 'SPOUSE_OF', from: string, to: string, replacingLinks?: string[]) {
     const { rows } = await c.query<{ same: boolean }>(
       `select x.person_id = src.person_id as same from relation r
         join person_record x on x.id = r.from_record join person_record y on y.id = r.to_record
         join person_record src on src.id = $1 join person_record dst on dst.id = $2
         join person a on a.id = x.person_id and a.removed_at is null join person b on b.id = src.person_id
        where r.type = $3 and r.status <> 'disputed'
-         and ($4::uuid is null or r.change_set_id is distinct from $4)
+         and not (r.id = any($4::uuid[]))
          and ((r.type = 'PARENT_OF' and y.person_id = dst.person_id and a.gender = b.gender)
           or (r.type = 'SPOUSE_OF' and x.person_id = src.person_id and y.person_id = dst.person_id
-            and not exists (select from marriage_event e where e.relation_id = r.id and e.kind = 'end')))`, [from, to, type, replacingChange ?? null]);
+            and not exists (select from marriage_event e where e.relation_id = r.id and e.kind = 'end')))`, [from, to, type, replacingLinks ?? []]);
     if (rows.some(r => !r.same)) throw new ConflictException({ error: 'relative_parent_exists' });
     return rows.length > 0;
   }
