@@ -3,6 +3,7 @@ import { toArabicDigits } from '@qurba/calendar';
 import { ChooseSignIn, Shell } from '../auth/AuthScreens';
 import { TribePicker } from './TribePicker';
 import { ApiError, googleHref, logout } from '../auth/api';
+import { GoogleButton } from '../auth/GoogleButton';
 import { answerClaim, claim, claimChild, getFamilies, joinErrorText, joinStatus, linkInfo, match, startTree, type ClaimName, type JoinChallenge, type JoinStatus } from './api';
 
 // Public journey (UX-SPEC §8.2, FR-006, FR-008): a friend or visitor without a personal link. Names in separate fields
@@ -363,7 +364,7 @@ export function JoinFlow({ token, preset, ownFamily = false }: { token?: string;
         <section className="flow">
           <Title>لديك حساب في قُربى</Title>
           <p className="lead">تم التحقق. سجّل الدخول بالوسيلة التي حفظتها في حسابك.</p>
-          {challenge.google && <a className="btn primary" href={googleHref('signin')}>المتابعة مع Google</a>}
+          {challenge.google && <GoogleButton href={googleHref('signin')} kind="signin" />}
           {challenge.password && <a className="btn quiet" href="/sign-in">ادخل بالبريد الإلكتروني وكلمة المرور</a>}
           {!challenge.google && !challenge.password && <a className="btn primary" href="/sign-in">سجّل الدخول</a>}
         </section>

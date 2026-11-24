@@ -19,7 +19,7 @@ describe('step 3d «احفظ دخولك»', () => {
       .mockReturnValueOnce(reply({ email: 'fahd@example.test', emailSent: false }));
     vi.stubGlobal('fetch', fetch);
     render(<ChooseSignIn />);
-    const google = await screen.findByRole('link', { name: 'المتابعة مع Google' });
+    const google = await screen.findByRole('link', { name: 'المتابعة باستخدام Google' });
     expect(google.getAttribute('href')).toBe('/api/auth/google/start?mode=link');
     fireEvent.click(screen.getByRole('button', { name: 'البريد الإلكتروني وكلمة المرور' }));
     const save = screen.getByRole('button', { name: 'اكتب البريد وكلمة المرور أولًا' });
@@ -64,7 +64,7 @@ describe('/sign-in', () => {
     expect(await screen.findByRole('heading', { name: 'الدخول إلى قُربى' })).toBeTruthy();
     await act(async () => {});
     expect(screen.queryByRole('button', { name: 'نسيت كلمة المرور' })).toBeNull();
-    expect(screen.queryByRole('link', { name: 'المتابعة مع Google' })).toBeNull();
+    expect(screen.queryByRole('link', { name: /Google/ })).toBeNull();
     fireEvent.change(screen.getByLabelText('بريدك الإلكتروني'), { target: { value: 'fahd@example.test' } });
     fireEvent.change(screen.getByLabelText('كلمة المرور'), { target: { value: 'wrong one' } });
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'ادخل' })); });
@@ -119,7 +119,7 @@ describe('/reset, /verify-email and /account', () => {
     await act(async () => {});
     expect(screen.getByText(/غير مؤكَّد/)).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'أرسل رابط التأكيد من جديد' })).toBeNull(); // no mail provider
-    expect(screen.getByRole('link', { name: 'اربط حساب Google' }).getAttribute('href')).toBe('/api/auth/google/start?mode=link');
+    expect(screen.getByRole('link', { name: 'المتابعة باستخدام Google' }).getAttribute('href')).toBe('/api/auth/google/start?mode=link');
     expect(screen.getByRole('button', { name: 'خروج من هذا الجهاز' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'غيّر كلمة المرور' })).toBeTruthy();
     expect(await screen.findByText('هذا الجهاز')).toBeTruthy();

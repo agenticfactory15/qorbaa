@@ -116,7 +116,7 @@ describe('public journey', () => {
       fireEvent.click(screen.getByRole('button', { name: 'تحقّق' }));
       if (google || password) {
         expect(await screen.findByRole('heading', { name: 'لديك حساب في قُربى' })).toBeTruthy();
-        expect(screen.queryByRole('link', { name: 'المتابعة مع Google' })?.getAttribute('href') ?? null)
+        expect(screen.queryByRole('link', { name: 'تسجيل الدخول باستخدام Google' })?.getAttribute('href') ?? null)
           .toBe(google ? '/api/auth/google/start?mode=signin' : null);
         expect(screen.queryByRole('link', { name: 'ادخل بالبريد الإلكتروني وكلمة المرور' })?.getAttribute('href') ?? null)
           .toBe(password ? '/sign-in' : null);

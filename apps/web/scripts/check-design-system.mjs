@@ -6,9 +6,16 @@ const tokens = JSON.parse(readFileSync(join(root, '../../design-system/tokens.js
 const light = Object.fromEntries(tokens.color.tokens.map(t => [t.name, t.value.light.toUpperCase()]));
 const problems = [];
 const walk = d => readdirSync(d).flatMap(f => { const p = join(d, f); return statSync(p).isDirectory() ? (f === '__tests__' ? [] : walk(p)) : [p]; });
+// Third-party brand marks whose colours their owner fixes (owner, 2026-11-24: Google's sign-in button must follow
+// Google's branding guidelines). Only these exact colours, only in these exact files; everything else stays tokens.
+const BRAND_EXCEPTIONS = {
+  'src/auth/GoogleButton.tsx': ['#EA4335', '#4285F4', '#FBBC05', '#34A853'],
+  'src/auth/google-button.css': ['#747775', '#FFFFFF', '#1F1F1F', '#F2F2F2', '#131314', '#8E918F', '#E3E3E3'],
+};
 for (const file of walk(join(root, 'src')).filter(f => ['.css', '.tsx', '.ts'].includes(extname(f)))) {
   const text = readFileSync(file, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
-  for (const m of text.matchAll(/#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(/g)) problems.push(`${file}: literal colour ${m[0]} (use var(--token))`);
+  const allowed = BRAND_EXCEPTIONS[file.slice(root.length).replace(/\\/g, '/')] ?? [];
+  for (const m of text.matchAll(/#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(/g)) if (!allowed.includes(m[0].toUpperCase())) problems.push(`${file}: literal colour ${m[0]} (use var(--token))`);
   for (const m of text.matchAll(/font-family:\s*(?![\s]|var\()([^;]+)/g)) problems.push(`${file}: font-family "${m[1]}" (use var(--font-*))`);
   for (const m of text.matchAll(/border-radius:\s*(\d+px)/g)) problems.push(`${file}: border-radius ${m[1]} (use var(--radius-*))`);
 }

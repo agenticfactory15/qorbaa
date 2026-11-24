@@ -26,7 +26,7 @@ describe('personal invitation flow (UX-SPEC §8.1)', () => {
     expect(JSON.parse(fetch.mock.calls[1]![1].body)).toEqual({ fatherName: 'عبدالله' });
     // step 3d: only the methods this server supports (no Google button without an OAuth client)
     expect(await screen.findByRole('heading', { name: 'احفظ دخولك' })).toBeTruthy();
-    expect(screen.queryByRole('link', { name: 'المتابعة مع Google' })).toBeNull();
+    expect(screen.queryByRole('link', { name: /Google/ })).toBeNull();
     expect([...document.querySelectorAll('main button, main a')].map(b => b.textContent)).toEqual(['البريد الإلكتروني وكلمة المرور', 'لاحقًا، ادخل إلى قُربى الآن']);
     expect(screen.getByRole('link', { name: 'لاحقًا، ادخل إلى قُربى الآن' }).getAttribute('href')).toBe('/'); // the home screen keeps reminding him
   });

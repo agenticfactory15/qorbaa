@@ -212,6 +212,9 @@ Minimum sizes are 12 px for body text, 11 px for metadata and 14 px for primary 
 | Forms | Validate before success: phone in E.164 with a country picker (Saudi Arabia preselected; a local `05…` number is converted to `+9665…`; Arabic digits accepted), OTP digits, free text ≥ 5–10 chars. Errors use `role=alert`. Every optional step has a visible «تخطَّ». |
 | Overlays | Decorative gradients and shapes have `pointer-events: none` and `aria-hidden`. They must not block taps. |
 | Lists vs canvas | Any visual-only structure (tree) has a list alternative. |
+| Labels and words (owner, 2026-11-24) | A word in a label never breaks in the middle and never runs into its neighbour. No `overflow-wrap: anywhere`, `word-break: break-all`, letter spacing or text-transform (they cut Arabic words and their joins). When the bottom bar's names do not fit (large system text), the icons stay and the names are read aloud only. Checked at 360/390 px at normal and doubled text (`TextIntegrity.test.ts`). |
+| Launch and motion (owner, 2026-11-24) | The installed app opens on a launch screen made from the logo (iPhone launch images; a short ring animation on the first open of a session, none in a browser tab). Pages change with the browser's view transition (fade, 8 px rise; the top and bottom bars stay still); pressed controls sink slightly. With reduced motion nothing moves. Review: `docs/ux/APP-STORE-READINESS.md`. |
+| Google sign-in | Google's own button (branding guidelines): white with a grey border, dark on the dark theme, the full-colour «G», and Google's Arabic label «تسجيل الدخول باستخدام Google» (sign-in page) or «المتابعة باستخدام Google» (saving a sign-in, linking). Its colours are Google's, the only exception to the token rule (`src/auth/GoogleButton.tsx`, `google-button.css`). |
 
 ## 5. Content and copy rules
 

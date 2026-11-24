@@ -14,6 +14,7 @@ import { Root } from './Root';
 import { applyTheme } from './frame/theme';
 import { session } from './frame/AppFrame';
 import { identify, pageview } from './frame/analytics';
+import { endLaunch } from './frame/launch';
 
 applyTheme();
 
@@ -21,6 +22,8 @@ applyTheme();
 void session().then(me => { if (me) identify(me.analytics ?? null); pageview(location.pathname); });
 
 createRoot(document.getElementById('root')!).render(<StrictMode><Root /></StrictMode>);
+// The launch screen (installed app, cold start only) leaves once the first page is drawn.
+requestAnimationFrame(() => endLaunch());
 
 if ('serviceWorker' in navigator && import.meta.env.PROD) {
   navigator.serviceWorker.register('/sw.js').catch(() => { /* offline shell is optional */ });

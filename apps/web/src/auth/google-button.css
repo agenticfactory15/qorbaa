@@ -1,0 +1,18 @@
+/* Google's sign-in button (branding guidelines: developers.google.com/identity/branding-guidelines).
+   Brand exception to the token rule: these exact colours are Google's and are allowed only in this file
+   (scripts/check-design-system.mjs, BRAND_EXCEPTIONS). Light: white fill, #747775 border, #1F1F1F text.
+   Dark: #131314 fill, #8E918F border, #E3E3E3 text. Shape, font and spacing use the app's tokens. */
+.gsi-btn {
+  display: flex; align-items: center; justify-content: center; gap: 12px;
+  min-height: var(--h-touch, 44px); padding: 0 12px;
+  border: 1px solid #747775; border-radius: var(--radius-pill);
+  background: #FFFFFF; color: #1F1F1F;
+  font-family: var(--font-sans); font-size: 15px; font-weight: 600; line-height: 20px;
+  text-decoration: none; cursor: pointer;
+}
+.gsi-btn .gsi-logo { flex: none; display: block; }
+.gsi-btn .gsi-label { min-width: 0; text-align: center; }
+.gsi-btn:hover { box-shadow: var(--shadow-sheet); }
+.gsi-btn:active { background: #F2F2F2; }
+:root[data-theme="dark"] .gsi-btn { background: #131314; border-color: #8E918F; color: #E3E3E3; }
+:root[data-theme="dark"] .gsi-btn:active { background: #1F1F1F; }
