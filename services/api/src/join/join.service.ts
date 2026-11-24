@@ -9,6 +9,7 @@ import { hashToken, looksLikeToken, newToken } from '../invites/tokens';
 import { KinshipService } from '../kinship/kinship.service';
 import { refreshComponents } from '../kinship/graph';
 import { addRelation, changeSet, cleanName, createPerson, lineageGroup, personOfAccount } from '../persons/persons';
+import { announceJoin } from '../persons/cross-family-join';
 import { createFamilyGroup, familyInviteUrl, familySlugAvailable, readFamilySlug, reserveFamilySlug } from './family';
 import { inviteGuide, prompts, questionRelatives, type JoinChallenge, type Question } from './relatives';
 
@@ -499,6 +500,8 @@ export class JoinService {
         await c.query(`update person set account_id = $1, life_status = 'alive' where id = $2`, [accountId, target]);
         await changeSet(c, null, 'claim.verified', { case: caseId, person: target });
       }
+      const joined = await personOfAccount(c, accountId);
+      if (joined) await announceJoin(c, joined.personId);
       await c.query('delete from join_challenge where token_hash = $1', [key]);
       track(accountId, 'member_joined', { via: asChild ? 'child_claim' : 'claim' });
       return { result: { state: 'verified' }, sessionToken };
@@ -686,6 +689,8 @@ export class JoinService {
         if (child) await addRelation(c, 'PARENT_OF', p.recordId, child.recordId, 'confirmed', accountId, cs);
         child = p;
       }
+      const joined = await personOfAccount(c, accountId);
+      if (joined) await announceJoin(c, joined.personId);
       track(accountId, 'tree_started', { names: chain.length });
     });
     return { sessionToken };
@@ -751,6 +756,7 @@ export class JoinService {
         const mine = await personOfAccount(c, v.subject_account_id);
         await this.checkChildAvailable(c, v.target_person_id, v.claimed_name, mine?.personId);
         const person = await this.attachChild(c, caseId, v.subject_account_id, v.target_person_id, v.claimed_name);
+        await announceJoin(c, person);
         await c.query(`update verification_case set state = 'verified', closed_at = now() where id = $1`, [caseId]);
         await c.query(`insert into inbox_item (account_id, kind, object_ref, dedupe_key) values ($1, 'claim_verified', $2, $3) on conflict do nothing`, [v.subject_account_id, `case:${caseId}`, `verified:${caseId}`]);
         track(v.subject_account_id, 'member_joined', { via: 'child_claim' });
@@ -764,6 +770,7 @@ export class JoinService {
       await c.query(`insert into inbox_item (account_id, kind, object_ref, dedupe_key) values ($1, 'claim_verified', $2, $3) on conflict do nothing`,
         [v.subject_account_id, `case:${caseId}`, `verified:${caseId}`]);
       await changeSet(c, null, 'claim.verified', { case: caseId, person: v.target_person_id });
+      await announceJoin(c, v.target_person_id);
       track(v.subject_account_id, 'member_joined', { via: 'claim' });
       return { state: 'verified' };
     });

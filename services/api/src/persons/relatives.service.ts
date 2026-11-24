@@ -13,6 +13,7 @@ import { normalizeName, toE164 } from '@qurba/arabic';
 import { RateLimiter } from '../identity/rate-limit';
 import { matchRelative, relativeFamilies } from './relative-match';
 import { limitedRelatives } from './limited-relatives';
+import { suggestLinks } from './cross-family-join';
 
 // Add a relative from any node (FR-013): father, mother, brother, sister, son, daughter, husband, wife; milk mother as the
 // milk option (recorded on addition, D-158). Changes to an existing parent are handled separately (FR-026).
@@ -48,16 +49,70 @@ export class RelativesService {
 
   async connections(accountId: string) {
     const me = await personOfAccount(this.pool, accountId);
-    if (!me) return { relatives: [], changes: [], pending: [] };
-    const [view, pending, authored] = await Promise.all([
+    if (!me) return { relatives: [], changes: [], pending: [], suggestions: [] };
+    const [view, pending, authored, suggestions] = await Promise.all([
       limitedRelatives(this.pool, me.personId, accountId), this.pendingLinks(accountId),
-      this.pool.query<{ id: string }>(
-        `select id from change_set where author_account_id = $1 and state = 'applied'
-          and payload_json->>'limited' = 'true' order by created_at desc limit 40`, [accountId]),
+      this.pool.query<{ id: string; kind: string }>(
+        `select id, kind from change_set where author_account_id = $1 and state = 'applied'
+          and (payload_json->>'limited' = 'true' or kind = 'relative.family_leave') order by created_at desc limit 40`, [accountId]),
+      this.openSuggestions(accountId, me.personId),
     ]);
     const seen = new Set(view.changes.map(change => change.id));
-    const changes = [...view.changes, ...authored.rows.filter(change => !seen.has(change.id)).map(change => ({ ...change, relation: 'صلة بين عائلتين' }))];
-    return { relatives: view.relatives, changes, pending };
+    const changes = [...view.changes, ...authored.rows.filter(change => !seen.has(change.id))
+      .map(({ id, kind }) => ({ id, relation: kind === 'relative.family_leave' ? 'إخراج قريب من عائلة ليست عائلته' : 'صلة بين عائلتين' }))];
+    return { relatives: view.relatives, changes, pending, suggestions };
+  }
+
+  /** Owner's report (2026-11-24): «هل هي …؟» after a relative recorded in this tree joined through her own family. */
+  private async openSuggestions(account: string, me: string, only?: string) {
+    const rows = (await this.pool.query<{ id: string; node: string; name: string; family: string; gender: Gender }>(
+      `select s.id, s.person_id as node, n.given as name, g.name as family, p.gender
+         from family_link_suggestion s join person p on p.id = s.person_id and p.removed_at is null and p.account_id is null
+         join person_name n on n.person_id = p.id
+         join person m on m.id = s.candidate_id and m.removed_at is null and m.account_id is not null
+         join kin_group g on g.id = s.family_id and g.archived_at is null and g.merged_into is null
+         join membership ms on ms.person_id = m.id and ms.group_id = g.id and ms.status = 'active' and ms.basis = 'lineage'
+        where s.account_id = $1 and s.answer is null and ($2::uuid is null or s.id = $2)
+          and not exists (select from person_family_link l where l.person_id = s.person_id)
+        order by s.created_at desc limit 20`, [account, only ?? null])).rows;
+    if (!rows.length) return [];
+    const kin = await this.kinship.engineFor(me);
+    const hidden = kin ? await hiddenFrom(this.pool, kin, me, rows.map(row => row.node)) : new Set<string>();
+    return rows.filter(row => kin?.connected(me, row.node) && !hidden.has(row.node))
+      .map(row => ({ id: row.id, node: row.node, name: row.name, family: row.family, gender: row.gender, title: kin!.title(me, row.node) }));
+  }
+
+  /** «نعم، هي» adds the family reference of D-171 (reversible from the same page); «لا» closes the question. */
+  async answerSuggestion(account: string, id: string, answer: unknown) {
+    if (!isId(id)) throw new NotFoundException({ error: 'not_found' });
+    if (answer !== 'yes' && answer !== 'no') throw bad('answer_invalid');
+    const me = await personOfAccount(this.pool, account);
+    if (!me || !(await this.openSuggestions(account, me.personId, id)).length) throw new NotFoundException({ error: 'not_found' });
+    return tx(this.pool, async c => {
+      const { rows: [row] } = await c.query<{ person_id: string; candidate_id: string; family_id: string }>(
+        `select person_id, candidate_id, family_id from family_link_suggestion
+          where id = $1 and account_id = $2 and answer is null for update`, [id, account]);
+      if (!row) throw new NotFoundException({ error: 'not_found' });
+      await c.query('update family_link_suggestion set answer = $2, answered_at = now() where id = $1', [id, answer]);
+      if (answer === 'no') return { linked: false };
+      await c.query('select id from person where id = $1 for update', [row.person_id]);
+      if (!await this.editableConnection(c, row.person_id)) throw new ConflictException({ error: 'relative_family_unavailable' });
+      await this.saveFamilyReference(c, account, row.person_id, row.family_id, row.candidate_id, { suggestion: id });
+      return { linked: true };
+    });
+  }
+
+  private async saveFamilyReference(c: Db, account: string, person: string, family: string, matched: string | null, extra: Record<string, unknown> = {}) {
+    const previous = (await c.query<{ change_set_id: string; family_id: string; matched_person_id: string | null }>(
+      'select change_set_id, family_id, matched_person_id from person_family_link where person_id = $1', [person])).rows[0];
+    if (previous?.family_id === family && previous.matched_person_id === matched) return;
+    if (previous) await c.query("update change_set set state = 'reverted' where id = $1", [previous.change_set_id]);
+    const changeId = await changeSet(c, account, 'relative.family_reference',
+      { person, family, matched, limited: true, previous: previous?.change_set_id, ...extra });
+    await c.query(
+      `insert into person_family_link (person_id, family_id, matched_person_id, change_set_id) values ($1, $2, $3, $4)
+       on conflict (person_id) do update set family_id = excluded.family_id,
+         matched_person_id = excluded.matched_person_id, change_set_id = excluded.change_set_id`, [person, family, matched, changeId]);
   }
 
   private async pendingLinks(account: string) {
@@ -113,17 +168,42 @@ export class RelativesService {
         matchedPerson = match.person.id;
       }
       if (b.link !== true) return { matched: !!matchedPerson };
-      const previous = (await c.query<{ change_set_id: string; family_id: string; matched_person_id: string | null }>(
-        'select change_set_id, family_id, matched_person_id from person_family_link where person_id = $1', [person])).rows[0];
-      if (previous?.family_id === family.id && previous.matched_person_id === matchedPerson) return { matched: !!matchedPerson };
-      if (previous) await c.query("update change_set set state = 'reverted' where id = $1", [previous.change_set_id]);
-      const changeId = await changeSet(c, account, 'relative.family_reference',
-        { person, family: family.id, matched: matchedPerson, limited: true, previous: previous?.change_set_id });
-      await c.query(
-        `insert into person_family_link (person_id, family_id, matched_person_id, change_set_id) values ($1, $2, $3, $4)
-         on conflict (person_id) do update set family_id = excluded.family_id,
-           matched_person_id = excluded.matched_person_id, change_set_id = excluded.change_set_id`, [person, family.id, matchedPerson, changeId]);
+      await this.saveFamilyReference(c, account, person, family.id, matchedPerson);
       return { matched: !!matchedPerson };
+    });
+  }
+
+  /**
+   * Owner's note of 2026-11-24: an import saved wives, husbands and others from outside the family inside it. The lineage
+   * family of an unclaimed relative who has no father in that family can be ended, so his or her own family is then
+   * linked from the same editor (D-171). His record, relations and rights stay; the change is logged and can be undone.
+   */
+  private async leavableFamily(c: Db, person: string) {
+    return (await c.query<{ group_id: string; name: string }>(
+      `select g.id as group_id, g.name from membership m join kin_group g on g.id = m.group_id
+         join person p on p.id = m.person_id
+        where m.person_id = $1 and m.basis = 'lineage' and m.status = 'active' and g.kind = 'family'
+          and g.archived_at is null and g.merged_into is null and p.account_id is null and p.removed_at is null
+          and not exists (
+            select from relation r join person_record fr on fr.id = r.from_record join person_record cr on cr.id = r.to_record
+              join person f on f.id = fr.person_id join membership fm on fm.person_id = f.id and fm.group_id = g.id and fm.basis = 'lineage'
+             where r.type = 'PARENT_OF' and r.status in ('confirmed', 'unconfirmed') and cr.person_id = $1 and f.gender = 'm' and f.removed_at is null)
+        order by g.id limit 1`, [person])).rows[0] ?? null;
+  }
+
+  async leaveFamily(account: string, person: string) {
+    if (!isId(person)) throw bad('person_invalid');
+    const { me } = await this.access(account, person);
+    if (me.personId === person) throw new ForbiddenException({ error: 'edit_in_profile' });
+    return tx(this.pool, async c => {
+      const { rows: [row] } = await c.query('select id from person where id = $1 and account_id is null and removed_at is null for update', [person]);
+      if (!row) throw new ConflictException({ error: 'registered_member' });
+      const family = await this.leavableFamily(c, person);
+      if (!family) throw new ConflictException({ error: 'family_by_lineage' });
+      await c.query(`delete from membership where person_id = $1 and group_id = $2 and basis = 'lineage'`, [person, family.group_id]);
+      const id = await changeSet(c, account, 'relative.family_leave', { person, group: family.group_id, family: family.name });
+      await c.query('update change_set set target_person_id = $2 where id = $1', [id, person]);
+      return { id, family: family.name };
     });
   }
 
@@ -150,6 +230,16 @@ export class RelativesService {
   async undoConnection(accountId: string, id: string) {
     if (!isId(id)) throw bad('person_invalid');
     return tx(this.pool, async c => {
+      const { rows: [left] } = await c.query<{ person: string; group: string }>(
+        `select payload_json->>'person' as person, payload_json->>'group' as group from change_set
+          where id = $1 and author_account_id = $2 and kind = 'relative.family_leave' and state = 'applied' for update`, [id, accountId]);
+      if (left) {
+        // Her own family linked since then is undone first (it is its own change, listed with the others).
+        if ((await c.query('select from person_family_link where person_id = $1', [left.person])).rowCount) throw new ConflictException({ error: 'relative_relink_changed' });
+        await c.query(`insert into membership (person_id, group_id, basis) values ($1, $2, 'lineage') on conflict do nothing`, [left.person, left.group]);
+        await c.query("update change_set set state = 'reverted' where id = $1", [id]);
+        return { ok: true };
+      }
       const { rows: [reference] } = await c.query<{ person_id: string; previous: string | null }>(
         `select f.person_id, cs.payload_json->>'previous' as previous
            from person_family_link f join change_set cs on cs.id = f.change_set_id
@@ -241,6 +331,8 @@ export class RelativesService {
       // What this viewer may change.
       ...(access ? {} : { phone: p.phone_e164 }),
       ...(!registered && !own && access ? { familyConnection: await this.editableConnection(c, nodeId) ?? null } : {}),
+      // Owner's note of 2026-11-24: saved in a family that is not his by lineage (no father there): it can be changed.
+      ...(!registered && !own && access ? { familyLeave: (await this.leavableFamily(c, nodeId))?.name ?? null } : {}),
       can: own ? 'own' : !registered ? 'all' : access?.kin.close(nodeId, access.me.personId) ? 'death' : 'none',
     };
   }
@@ -342,7 +434,8 @@ export class RelativesService {
     // D-133 (owner, 2026-11-18): the same wife was added four times, once as the mother of each son, so each son had his
     // own copy of her. Before adding, look among the people this one could be (the father's wives for a mother, my
     // wives, my children, my siblings) for the same name; if found, ask instead of adding a copy.
-    if (!smart && opts.sameNameOk !== true) {
+    // Review 2026-11-24: the matching flow (D-169) had dropped this check, so the same wife could be added twice again.
+    if (opts.match !== 'link' && opts.sameNameOk !== true) {
       const pool = kind === 'mother' ? (father ? kin.marriages(father).map(m => m.spouse) : [])
         : kind === 'wife' || kind === 'husband' ? kin.marriages(nodeId).map(m => m.spouse)
         : kind === 'son' || kind === 'daughter' ? kin.children(nodeId)
@@ -358,6 +451,19 @@ export class RelativesService {
           throw new ConflictException({ error: 'same_name', personId: hit.person_id, hidden });
         }
       }
+    }
+    // A relative with this name already linked to this person from another family is not added again as a copy.
+    if (opts.match !== 'link' && kind !== 'brother' && kind !== 'sister') {
+      const { rowCount } = await this.pool.query(
+        `select from relation r join person_record a on a.id = r.from_record join person_record b on b.id = r.to_record
+           join person other on other.id = case when a.person_id = $1 then b.person_id else a.person_id end
+           join person_name n on n.person_id = other.id
+          where r.limited_family_link and r.status = 'confirmed' and (a.person_id = $1 or b.person_id = $1)
+            and other.removed_at is null and other.gender = $2 and n.search_key = $3
+            and r.type = $4 and (r.type = 'SPOUSE_OF' or (case when $5 then b.person_id else a.person_id end) = $1)`,
+        [nodeId, gender, normalizeName(name.given), kind === 'wife' || kind === 'husband' ? 'SPOUSE_OF' : kind === 'milk_mother' ? 'NURSED_BY' : 'PARENT_OF',
+          kind === 'father' || kind === 'mother']);
+      if (rowCount) throw new ConflictException({ error: 'relative_already_linked' });
     }
     if (smart && opts.match !== 'new') await this.limits.consume({ bucket: 'relative:match', max: 60, windowMinutes: 60 }, accountId);
     return tx(this.pool, async c => {
@@ -421,9 +527,11 @@ export class RelativesService {
       if (!existing && (birth || death)) await c.query(`update person set birth_calendar = $2, birth_year = $3, birth_precision = $4, death_calendar = $5, death_year = $6, death_precision = $7 where id = $1`,
         [p.personId, birth?.calendar ?? null, birth?.year ?? null, birth ? 'year' : null, death?.calendar ?? null, death?.year ?? null, death ? 'year' : null]);
       if (!existing && (kunya || nickname)) await c.query('update person_name set kunya = $2, nickname = $3 where person_id = $1', [p.personId, kunya, nickname]);
+      let inserted = 0;
       const link = async (type: 'PARENT_OF' | 'SPOUSE_OF', from: string, to: string) => {
         if (smart && await this.checkExistingLink(c, type, from, to)) return;
         await addRelation(c, type, from, to, 'confirmed', accountId, cs, limited);
+        inserted++;
       };
       if (kind === 'father' || kind === 'mother') {
         await link('PARENT_OF', p.recordId, node);
@@ -459,6 +567,10 @@ export class RelativesService {
         if (existing && !limited && kin.relations(nodeId, p.personId).some(r => r.type === 'milk')) throw new ConflictException({ error: 'relative_already_linked' });
         await addNursingRelation(c, node, p.recordId, accountId, cs, limited);
       }
+      // Linking the same record again changes nothing: say so instead of listing an empty «صلة» to undo (review 2026-11-24).
+      if (existing && kind !== 'milk_mother' && !inserted) throw new ConflictException({ error: 'relative_already_linked' });
+      // A member who links a relative in another tree may be recorded there already (owner's report, 2026-11-24).
+      if (limited) await suggestLinks(c, nodeId);
       return { personId: p.personId, name: name.given, alive: life === 'alive' ? true : life === 'deceased' ? false : null, matched: !!existing, limited };
     }).then(async r => {
       // D-101 still applies: say so when the new person is not shown to this member, instead of seeming to vanish.

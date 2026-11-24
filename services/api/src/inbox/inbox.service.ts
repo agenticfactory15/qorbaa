@@ -32,6 +32,23 @@ export class InboxService {
     const [type, id] = (ref ?? ':').split(':');
     switch (kind) {
       case 'invitee_joined': return { text: `انضم ${await this.name(v, id!)} بدعوتك. شكرًا لك على الصلة.`, href: `/tree` };
+      // Owner's report (2026-11-24): a relative recorded in this tree joined through another family.
+      case 'linked_relative_joined': {
+        const p = (await this.pool.query<{ gender: 'm' | 'f'; given: string }>(
+          'select p.gender, n.given from person p join person_name n on n.person_id = p.id where p.id = $1 and p.removed_at is null', [id])).rows[0];
+        if (!p) return null;
+        const local = !!v.kin?.has(id!);
+        return { text: `${p.gender === 'f' ? 'انضمّت' : 'انضمّ'} ${local ? await this.name(v, id!) : p.given} إلى قُربى.`, href: local ? `/tree/${id}` : '/tree/family-connections' };
+      }
+      case 'family_link_suggestion': {
+        const s = (await this.pool.query<{ person_id: string; family: string; gender: 'm' | 'f'; given: string }>(
+          `select s.person_id, g.name as family, p.gender, n.given from family_link_suggestion s join kin_group g on g.id = s.family_id
+             join person p on p.id = s.person_id join person_name n on n.person_id = s.candidate_id
+            where s.id = $1 and s.answer is null and not exists (select from person_family_link l where l.person_id = s.person_id)`, [id])).rows[0];
+        if (!s) return null;
+        const f = s.gender === 'f';
+        return { text: `${f ? 'انضمّت' : 'انضمّ'} ${s.given} من عائلة ${s.family} إلى قُربى. هل ${f ? 'هي' : 'هو'} ${await this.name(v, s.person_id)} في شجرتك؟`, href: '/tree/family-connections' };
+      }
       case 'invite_not_him': return { text: `وصل رابط دعوة ${await this.name(v, id!)} إلى غير صاحبه، فأُغلق. تأكد من الرقم وأرسل رابطًا جديدًا.`, href: '/invite' };
       case 'recovered_by_relative': return { text: `استعاد ${await this.name(v, id!)} دخوله إلى قُربى برابطك.`, href: '/tree' };
       case 'account_reopened': {
@@ -52,6 +69,16 @@ export class InboxService {
       }
       case 'post_declined': return { text: 'لم يُوافَق على نشر خبرك، فلم يُنشر.', href: '/feed' };
       case 'comment': return type === 'post' ? { text: 'علّق أحد أقاربك على خبرك.', href: `/post/${id}` } : null;
+      // #31: an invitation to be the fund's treasurer (named by the family, or added by a treasurer), and the grant.
+      // Shown while it waits for his answer; the link opens Ihsan, where he accepts or declines.
+      case 'fund_nomination': {
+        const n = (await this.pool.query<{ via: string; nominated_by: string; state: string; nominee_answer: string }>('select via, nominated_by, state, nominee_answer from fund_nomination where id = $1', [id])).rows[0];
+        if (!n || n.state !== 'open' || n.nominee_answer !== 'pending') return null;
+        return n.via === 'treasurer'
+          ? { text: `دعاك ${await this.nameOfAccount(v, n.nominated_by, 'أمين الصندوق')} لتكون أمينًا لصندوق العائلة معه. افتحها لتقبل أو تعتذر.`, href: '/ihsan#treasurer-invite' }
+          : { text: 'رشّحك أفراد عائلتك أمينًا لصندوق العائلة. افتحها لتقبل أو تعتذر.', href: '/ihsan#treasurer-invite' };
+      }
+      case 'fund_granted': return { text: 'أصبحت أمينًا لصندوق العائلة في قُربى.', href: '/ihsan' };
       case 'help_request': return { text: 'طلب مساعدة جديد في الصندوق ينتظر مراجعتك.', href: '/fund' };
       case 'contribution_declared': return { text: 'أُعلن عن تحويل جديد للصندوق ينتظر المطابقة.', href: '/fund' };
       case 'referral_consent': return { text: 'أحالك أحد أقاربك إلى صندوق العائلة، وينتظر الطلب موافقتك.', href: '/ihsan/referrals' };
@@ -83,7 +110,8 @@ export class InboxService {
 
   async list(accountId: string): Promise<{ items: InboxEntry[]; unread: number }> {
     const r = await this.pool.query<{ id: string; kind: string; object_ref: string | null; created_at: Date; read_at: Date | null }>(
-      'select id, kind, object_ref, created_at, read_at from inbox_item where account_id = $1 order by created_at desc limit 100', [accountId]);
+      // Messages have their own tab (owner, 2026-11-24): earlier «رسالة جديدة» items are not repeated here.
+      `select id, kind, object_ref, created_at, read_at from inbox_item where account_id = $1 and kind <> 'message' order by created_at desc limit 100`, [accountId]);
     const items: InboxEntry[] = [];
     const me = (await this.pool.query<{ id: string }>('select id from person where account_id = $1', [accountId])).rows[0]?.id ?? null;
     const v: Viewer = { personId: me, kin: me ? await this.kinship.engineFor(me) : null };

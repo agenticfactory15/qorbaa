@@ -247,7 +247,7 @@ describe.skipIf(!testUrl)('moderation and admin console', () => {
     await makeAdmin(cn, 'noura', 'noura@example.test');
     const f = await http().post('/api/admin/funds').set('cookie', cf).send({ groupId: await group(cf), legalName: 'صندوق عبدالله بن إبراهيم الاصطناعي', licenceNo: 'NCNP-TEST-9', treasurerPersonId: P().noura, accounts: [{ purpose: 'sadaqa', bank: 'بنك تجريبي', iban: 'SA0000000000000000000001' }] });
     await http().post(`/api/admin/funds/${f.body.id}/enable`).set('cookie', cf).send({});
-    const req = (await http().post('/api/ihsan/requests').set('cookie', cn).send({ category: 'bills', text: 'فاتورة كهرباء متأخرة جدًا', consent: true })).body;
+    const req = (await http().post('/api/ihsan/requests').set('cookie', cn).send({ category: 'bills', amount: 1000, text: 'فاتورة كهرباء متأخرة جدًا', consent: true })).body;
     await http().post(`/api/fund/requests/${req.id}/state`).set('cookie', cn).send({ state: 'approved' });
     const caseId = (await http().post(`/api/fund/requests/${req.id}/case`).set('cookie', cn).send({ publicTitle: 'سداد فواتير', target: 1000 })).body.id;
     const code = (await http().post(`/api/ihsan/cases/${caseId}/contribute`).set('cookie', cf).send({ amount: 100, transferReference: 'TX-9', purpose: 'sadaqa', visibility: 'hidden' })).body.code;

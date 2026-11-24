@@ -2,7 +2,9 @@
 import { ApiError } from '../auth/api';
 import type { CitySelection } from '../profile/api';
 
-export interface TreeNode { id: string; name: string; gender: 'm' | 'f'; alive: boolean | null; registered: boolean; saved: boolean; title: string | null; /** D-154: name is masked in the tree. */ veiled?: boolean; restricted?: true; relationshipTitle?: string | null }
+export interface TreeNode { id: string; name: string; gender: 'm' | 'f'; alive: boolean | null; registered: boolean; saved: boolean; title: string | null; /** D-154: name is masked in the tree. */ veiled?: boolean; restricted?: true; relationshipTitle?: string | null;
+  /** A record here matched to a member who joined in another family: that member's id (owner's report, 2026-11-24). */
+  linked?: string }
 export interface FocusView {
   me: string;
   restricted?: true;
@@ -71,7 +73,10 @@ export const addRelative = (nodeId: string, relation: RelationKind, name: { give
 export interface RelativeFamily { id: string; name: string; tribe: string | null; about: string | null; home: boolean }
 export interface PendingRelative { id: string; node: string; name: string; family: string; ancestors: string[] }
 export const relativeFamilies = (id: string, name: string) => post<RelativeFamily[]>(`persons/${id}/relative-families`, { name });
-export const limitedRelatives = () => call<{ relatives: { id: string; name: string; relation: string; invitable: boolean }[]; changes: { id: string; relation: string }[]; pending: PendingRelative[] }>('persons/limited-relatives', 'GET');
+/** «هل هي …؟»: a relative recorded here may be the member who joined through another family. */
+export interface LinkSuggestion { id: string; node: string; name: string; family: string; gender: 'm' | 'f'; title: string | null }
+export const limitedRelatives = () => call<{ relatives: { id: string; name: string; relation: string; invitable: boolean }[]; changes: { id: string; relation: string; name?: string }[]; pending: PendingRelative[]; suggestions?: LinkSuggestion[] }>('persons/limited-relatives', 'GET');
+export const answerLinkSuggestion = (id: string, answer: 'yes' | 'no') => post<{ linked: boolean }>(`persons/link-suggestions/${id}`, { answer });
 export const undoLimitedLink = (id: string) => post<{ ok: true }>(`persons/limited-relatives/${id}/undo`);
 export const resolveLimitedLink = (id: string, familyId: string, ancestors: string[], link: boolean, familyOnly?: boolean) =>
   post<{ matched: boolean }>(`persons/limited-relatives/${id}/resolve`, { familyId, ancestors, link, ...(familyOnly ? { familyOnly } : {}) });
@@ -90,7 +95,7 @@ export interface AddChoices {
 // D-104: a relative's facts.
 export interface YearV { calendar: 'hijri_umq' | 'greg'; year: number }
 export interface Names { given: string; family: string | null; kunya: string | null; nickname: string | null }
-export interface Facts { life: 'alive' | 'deceased' | 'unknown'; birth: YearV | null; death: YearV | null; names?: Names | null; city?: string | null; citySelection?: CitySelection | null; phone?: string | null; familyConnection?: { node: string; family: string | null; ancestors: string[]; linkedFamily?: string | null; matchedRecord?: boolean } | null; can: 'all' | 'death' | 'own' | 'none' }
+export interface Facts { life: 'alive' | 'deceased' | 'unknown'; birth: YearV | null; death: YearV | null; names?: Names | null; city?: string | null; citySelection?: CitySelection | null; phone?: string | null; familyConnection?: { node: string; family: string | null; ancestors: string[]; linkedFamily?: string | null; matchedRecord?: boolean } | null; familyLeave?: string | null; can: 'all' | 'death' | 'own' | 'none' }
 async function call<T>(path: string, method: string, body?: unknown): Promise<T> {
   let r: Response;
   try { r = await fetch(`/api/${path}`, { method, credentials: 'same-origin', headers: { 'content-type': 'application/json' }, ...(body ? { body: JSON.stringify(body) } : {}) }); } catch { throw new ApiError(0, 'offline'); }
@@ -99,6 +104,12 @@ async function call<T>(path: string, method: string, body?: unknown): Promise<T>
   return json as T;
 }
 export const linkMilkMother = (id: string, personId: string) => call<{ state: 'confirmed' }>(`persons/${id}/milk-mother`, 'PUT', { personId });
+/** Owner's note of 2026-11-24: saved in a family that is not his by lineage; then his own family is linked (D-171). */
+export const leaveFamily = (id: string) => call<{ id: string; family: string }>(`persons/${id}/leave-family`, 'POST');
+export type QualityCode = 'birth_future' | 'maybe_hijri' | 'too_old' | 'death_before_birth' | 'born_after_child' | 'parent_too_young' | 'born_after_father_death'
+  | 'no_father' | 'spouse_in_family' | 'duplicate' | 'not_connected';
+export interface QualityIssue { code: QualityCode; personId: string; name: string; nasab: string; detail: string | null; fix: 'facts' | 'father' | 'dup' | 'family' | 'import' | null; href: string | null; own: boolean }
+export const getQuality = () => get<{ issues: QualityIssue[]; counts: Partial<Record<QualityCode, number>>; people: number }>('quality');
 export const getFacts = (id: string) => call<Facts>(`persons/${id}/facts`, 'GET');
 export const setFacts = (id: string, f: { life: Facts['life']; birth?: YearV | null; death?: YearV | null; names?: Partial<Names>; cityId?: number | null }) => call<Facts>(`persons/${id}/facts`, 'PUT', f);
 export const prepareInvite = (personId: string) => post<PreparedInvite>(`persons/${personId}/invite`);
@@ -138,6 +149,7 @@ export function relativesErrorText(code: string): string {
     case 'relative_parent_exists': return 'له والد أو والدة مسجّلة في هذه الصلة. راجع السجل أولًا.';
     case 'relative_already_linked': return 'هذه الصلة مسجّلة من قبل.';
     case 'relative_family_unavailable': return 'هذا السجل مرتبط بعضوية عائلة أو بحساب في قربى.';
+    case 'family_by_lineage': return 'أبوه مسجّل في هذه العائلة، فهي عائلته بالنسب.';
     case 'relative_relink_changed': return 'وجدنا سجلًا مطابقًا، لكن بعض العلاقات المسجّلة تحتاج إلى مراجعة قبل الربط.';
     case 'relative_relink_same_tree': return 'السجل المطابق متصل بهذه الشجرة بالفعل. يمكنك مراجعة السجلين من خيار «هذا الشخص مكرر».';
     default: return 'حدث خطأ. أعد المحاولة.';

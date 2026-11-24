@@ -6,6 +6,7 @@ import { Avatar, PhotoPicker } from '../photo/Photo';
 import { replayTour } from '../frame/Tour';
 import { toArabicDigits } from '@qurba/calendar';
 import { PushCard } from '../notifications/PushPrompts';
+import { GoogleButton } from './GoogleButton';
 import {
   addPassword, ApiError, changePassword, deviceName, endSession, errorText, forgot, getMe, getMethods, getSessions, googleHref, googleText,
   isInAppBrowser, login, logout, resendVerify, resetPassword, verifyEmail, type Me, type Methods, type SessionRow,
@@ -142,7 +143,7 @@ export function ChooseSignIn({ later = false }: { later?: boolean } = {}) {
       <p className="lead">اختر طريقة دخولك لتفتح قُربى من أي جهاز.</p>
       {mode === 'choose' && (
         <>
-          {methods.google && <a className="btn primary" href={googleHref('link')}>المتابعة مع Google</a>}
+          {methods.google && <GoogleButton href={googleHref('link')} />}
           <button type="button" className={methods.google ? 'btn quiet' : 'btn primary'} onClick={() => setMode('email')}>البريد الإلكتروني وكلمة المرور</button>
           <InAppNote google={methods.google} />
         </>
@@ -218,7 +219,7 @@ export function SignIn({ search = '' }: { search?: string }) {
         <Heading>الدخول إلى قُربى</Heading>
         {g && <p className={g.ok ? 'note' : 'alert'} role={g.ok ? 'status' : 'alert'}>{g.text}</p>}
         {methods === 'offline' && <p className="alert" role="alert">{errorText('offline')}</p>}
-        {m?.google && <a className="btn quiet" href={googleHref('signin')}>المتابعة مع Google</a>}
+        {m?.google && <GoogleButton href={googleHref('signin')} kind="signin" />}
         {m && <InAppNote google={m.google} />}
       </section>
       <form className="flow" onSubmit={submit} noValidate>
@@ -460,7 +461,7 @@ export function Account({ search = '' }: { search?: string }) {
         </ul>
         {pw && !pw.emailVerified && m?.mail && <button type="button" className="btn quiet" onClick={onResend} disabled={busy}>أرسل رابط التأكيد من جديد</button>}
         {resent && <p className="note" role="status">{resent}</p>}
-        {!me.google && m?.google && <a className="btn quiet" href={googleHref('link')}>اربط حساب Google</a>}
+        {!me.google && m?.google && <GoogleButton href={googleHref('link')} />}
       </section>
       {!pw && !added && (
         <section className="flow" aria-labelledby="acc-pw">
@@ -476,7 +477,7 @@ export function Account({ search = '' }: { search?: string }) {
           <li><a href="/family">صفحة العائلة</a></li>
           <li><a href="/relatives/city">أقاربي في مدينة</a></li>
           <li><a href="/gatherings">لقاءات العائلة</a></li>
-          <li><a href="/messages">رسائلي</a></li>
+          <li><a href="/inbox#messages">الرسائل</a></li>
           <li><a href="/elders">كبار العائلة</a></li>
           <li><a href="/confirmations">تأكيدات بانتظارك</a></li>
           <li><a href="/import">استيراد ملف شجرة (GEDCOM)</a></li>

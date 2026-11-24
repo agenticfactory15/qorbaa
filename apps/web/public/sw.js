@@ -1,10 +1,29 @@
 // Minimal offline shell (NFR-004). Caches the app shell only; data caching comes with the API.
-const CACHE = 'qurba-shell-v1';
-self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(['/', '/manifest.webmanifest']))); self.skipWaiting(); });
-self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k))))); self.clients.claim(); });
+const CACHE = 'qurba-shell-v2';
+// v2: the launch script and icons too, so the installed app opens offline without a script error.
+self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(['/', '/manifest.webmanifest', '/launch.js', '/icons/qurba-192.png', '/icons/qurba-favicon.svg']))); self.skipWaiting(); });
+// The built scripts, styles and fonts (/assets/, names carry a content hash, so they never change): kept after their
+// first use, so the installed app also opens without a connection. Family data (/api/) is never cached here.
+const ASSETS = 'qurba-assets-v1';
+const ASSETS_MAX = 80;
+self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k !== CACHE && k !== ASSETS).map(k => caches.delete(k))))); self.clients.claim(); });
+const trim = c => c.keys().then(keys => Promise.all(keys.slice(0, Math.max(0, keys.length - ASSETS_MAX)).map(k => c.delete(k))));
 self.addEventListener('fetch', e => {
-  if (e.request.method !== 'GET' || new URL(e.request.url).origin !== self.location.origin) return;
-  e.respondWith(fetch(e.request).catch(() => caches.match(e.request).then(r => r || caches.match('/'))));
+  const url = new URL(e.request.url);
+  if (e.request.method !== 'GET' || url.origin !== self.location.origin) return;
+  if (url.pathname.startsWith('/assets/')) {
+    e.respondWith(caches.open(ASSETS).then(c => c.match(e.request).then(hit => hit || fetch(e.request).then(r => {
+      if (r.ok) c.put(e.request, r.clone()).then(() => trim(c));
+      return r;
+    }))));
+    return;
+  }
+  if (url.pathname.startsWith('/api/')) return; // always the network: the server decides what each person may see
+  // Pages: the network first; without it, the saved page (or the app's start page for a page never opened).
+  e.respondWith(fetch(e.request).then(r => {
+    if (r.ok && e.request.mode === 'navigate' && url.pathname === '/') { const copy = r.clone(); caches.open(CACHE).then(c => c.put('/', copy)); }
+    return r;
+  }).catch(() => caches.match(e.request).then(r => r || (e.request.mode === 'navigate' ? caches.match('/') : Response.error()))));
 });
 
 // Web Push (FR-036, D-055): the payload is always content-free; the inbox shows the details after a permission check.

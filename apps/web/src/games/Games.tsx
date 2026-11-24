@@ -104,7 +104,7 @@ export function GamesHub() {
         { key: 'champions', label: 'الأبطال', count: champKey ? unseen('g-champs', [champKey]) : 0 },
         { key: 'me', label: 'قدراتي' },
       ]} />
-      <main className="gm-page" id={`panel-${tab}`} role="tabpanel" aria-labelledby={`tab-${tab}`}>
+      <main className="gm-page" id={`panel-${tab}`}>
         <Offline />
         {tab === 'play' && <>
           {/* Owner (2026-11-17 14:53): the champions are what draw people to play, so a slice of them opens the page. */}

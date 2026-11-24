@@ -29,7 +29,7 @@ export class ModerationController {
   @Post('moderation/handover') @HttpCode(200) async handover(@Req() req: Request, @Body() b: B) { return this.mod.handover(await this.acc(req), b?.personId); }
 
   // super admin (step-up)
-  @Get('admin/reports') async aReports(@Req() req: Request) { await this.roles.requireAdmin(req); return this.mod.adminReports(); }
+  @Get('admin/reports') async aReports(@Req() req: Request) { return this.mod.adminReports(await this.roles.requireAdmin(req)); }
   @Post('admin/reports/:id') @HttpCode(200) async aAct(@Req() req: Request, @Param('id') id: string, @Body() b: B) { return this.mod.act(await this.roles.requireAdmin(req), id, b?.action, true); }
   @Post('admin/suspend') @HttpCode(200) async aSuspend(@Req() req: Request, @Body() b: B) { return this.mod.adminSuspend(await this.roles.requireAdmin(req), b?.personId, b?.suspend !== false, b?.reason); }
   @Get('admin/families') async aFamilies(@Req() req: Request) { await this.roles.requireAdmin(req); return this.mod.adminFamilies(); }

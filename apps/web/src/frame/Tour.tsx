@@ -13,7 +13,7 @@ export const TOUR_STEPS: TourStep[] = [
   { target: '.bottom-nav a[href="/games"]', title: 'الألعاب', text: 'ألعاب قصيرة للذاكرة والتركيز والاستدلال، تتحدى بها أقاربك.' },
   { target: '.bottom-nav a[href="/ihsan"]', title: 'الإحسان', text: 'تعاون العائلة في سداد الفواتير والحاجات، دون أن يمر مال عبر قُربى.' },
   // #68-27: the three top-bar buttons are one stop, so the tour is six short steps; each screen explains the rest.
-  { target: '.app-top .appbar-end', title: 'في الأعلى', text: 'دائرة اكتمال ملفك وعائلتك، والإشعارات، وحسابي وفيه خصوصيتك.' },
+  { target: '.app-top .appbar-end', title: 'في الأعلى', text: 'دائرة اكتمال ملفك وعائلتك، والتنبيهات والرسائل في أيقونة واحدة، وحسابي في الزاوية وفيه خصوصيتك.' },
 ];
 const KEY = 'qurba.tour';
 export const tourState = (): 'done' | 'never' | 'later' | null => {

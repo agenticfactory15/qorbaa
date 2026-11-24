@@ -8,6 +8,7 @@ import { findOrCreateTribe, lockFamilyIdentity } from '../join/family';
 import { requireAdminFamily, requireAdminFamilyPerson } from '../persons/admin-scope';
 import { removePerson } from '../changes/changes.service';
 import { changeSet, optionalNamePart, personOfAccount } from '../persons/persons';
+import { announceJoin } from '../persons/cross-family-join';
 import { open } from '../relatives/notes.crypto';
 import { RolesService } from '../roles/roles.service';
 
@@ -16,8 +17,8 @@ import { RolesService } from '../roles/roles.service';
 // The family moderator handles content only: he never approves posts or ordinary tree edits. Hidden content is hidden,
 // never deleted, every action is audited, and the super admin can reverse it.
 
-type ObjectType = 'post' | 'comment' | 'memory' | 'about' | 'account';
-const TYPES: ObjectType[] = ['post', 'comment', 'memory', 'about', 'account'];
+type ObjectType = 'post' | 'comment' | 'memory' | 'about' | 'account' | 'message';
+const TYPES: ObjectType[] = ['post', 'comment', 'memory', 'about', 'account', 'message'];
 const bad = (error: string) => new BadRequestException({ error });
 const isId = (x: unknown): x is string => typeof x === 'string' && /^[0-9a-f-]{36}$/.test(x);
 
@@ -101,6 +102,13 @@ export class ModerationService {
       // D-092 «هذا الحساب ليس له»: the person (object id) and whether an account is attached.
       account: `select p.component_id as component, 'حساب: ' || pn.given as excerpt, case when p.account_id is null then 'detached' else 'registered' end as state
                   from person p join person_name pn on pn.person_id = p.id where p.id = $1`,
+      // A private message (owner, 2026-11-24): the moderator sees who sent it, also when he hid his name from the
+      // recipient. Only the moderator's queue shows this excerpt, and each showing is audited (queueFor).
+      message: `select p.component_id as component,
+                       'من ' || pn.given || case when t.context = 'kin' and t.sender_anonymous and m.from_account_id = t.other_account_id then ' (أرسلها دون اسمه)' else '' end || ': ' || left(m.body, 120) as excerpt,
+                       case when m.hidden then 'hidden' else 'published' end as state
+                  from thread_message m join message_thread t on t.id = m.thread_id
+                  join person p on p.account_id = m.from_account_id join person_name pn on pn.person_id = p.id where m.id = $1`,
     }[type];
     return (await c.query<{ component: string | null; excerpt: string; state: string }>(q, [id])).rows[0] ?? null;
   }
@@ -116,6 +124,11 @@ export class ModerationService {
     if (!o || o.component !== mine.component) throw new NotFoundException({ error: 'not_found' }); // only what he can see in his family
     const account = b.objectType === 'account';
     if (account && (o.state !== 'registered' || b.objectId === me.personId)) throw bad('object_invalid');
+    if (b.objectType === 'message') {
+      // Only its recipient reports a message, and only one he was shown.
+      const m = (await this.pool.query('select 1 from thread_message m join message_thread t on t.id = m.thread_id where m.id = $1 and m.from_account_id <> $2 and not m.withheld and $2 in (t.owner_account_id, t.other_account_id)', [b.objectId, accountId])).rowCount;
+      if (!m) throw new NotFoundException({ error: 'not_found' });
+    }
     // An account report goes straight to the super admin: only he can detach an account (D-092).
     await this.pool.query(
       `insert into content_report (reporter_account_id, object_type, object_id, component_id, reason, state) values ($1, $2, $3, $4, $5, $6) on conflict do nothing`,
@@ -144,13 +157,14 @@ export class ModerationService {
 
   async isModerator(accountId: string) { return (await this.moderated(accountId)).length > 0; }
 
-  private async queueFor(components: string[] | null, states: string[]) {
+  private async queueFor(components: string[] | null, states: string[], viewer?: string) {
     const r = await this.pool.query<{ id: string; object_type: ObjectType; object_id: string; reason: string; state: string; created_at: Date; component_id: string | null }>(
       `select id, object_type, object_id, reason, state, created_at, component_id from content_report
         where state = any($2::text[]) and ($1::uuid[] is null or component_id = any($1::uuid[])) order by created_at`, [components, states]);
     const out = [];
     for (const x of r.rows) {
       const o = await this.object(this.pool, x.object_type, x.object_id);
+      if (x.object_type === 'message' && viewer && o) await this.roles.audit(this.pool, viewer, 'moderation.message_sender_seen', `message:${x.object_id}`, { report: x.id });
       out.push({ id: x.id, objectType: x.object_type, objectId: x.object_id, reason: x.reason, state: x.state, excerpt: o?.excerpt ?? '', objectState: o?.state ?? 'missing', createdAt: x.created_at.toISOString() });
     }
     return out;
@@ -173,19 +187,20 @@ export class ModerationService {
          from content_report where component_id = any($1::uuid[])`, [comps])).rows[0]!;
     const counts = { open: n.open, objections: n.objections, handled: n.handled, escalated: n.escalated };
     if (v !== 'open') {
-      const reports = (await this.queueFor(comps, v === 'handled' ? ['hidden', 'dismissed'] : ['escalated']));
+      const reports = (await this.queueFor(comps, v === 'handled' ? ['hidden', 'dismissed'] : ['escalated'], accountId));
       return { view: v, counts, reports: v === 'handled' ? reports.slice(-100).reverse() : reports, objections: [] };
     }
     const objections = await this.pool.query<{ id: string; body: string; reasons: string[] }>(
       `select m.id, left(m.body, 140) as body, array_agg(o.reason) as reasons from memory_entry m join person p on p.id = m.person_id
          join memory_objection o on o.entry_id = m.id where m.state = 'objected' and p.component_id = any($1::uuid[]) group by m.id, m.body`, [comps]);
-    return { view: v, counts, reports: await this.queueFor(comps, ['open']), objections: objections.rows.map(x => ({ id: x.id, excerpt: x.body, reasons: x.reasons })) };
+    return { view: v, counts, reports: await this.queueFor(comps, ['open'], accountId), objections: objections.rows.map(x => ({ id: x.id, excerpt: x.body, reasons: x.reasons })) };
   }
 
   /** Hide (reversible), dismiss, or pass to the super admin. */
   private async apply(c: PoolClient, actor: string, type: ObjectType, id: string, hide: boolean) {
     if (type === 'post') await c.query(`update post set state = $2, hidden_by = case when $2 = 'hidden' then $3::uuid else null end where id = $1 and state in ('published', 'hidden')`, [id, hide ? 'hidden' : 'published', actor]);
     if (type === 'comment') await c.query(`update comment set state = $2 where id = $1 and state in ('published', 'hidden')`, [id, hide ? 'hidden' : 'published']);
+    if (type === 'message') await c.query('update thread_message set hidden = $2 where id = $1', [id, hide]);
     if (type === 'memory') await c.query(`update memory_entry set state = $2 where id = $1 and state in ('published', 'objected', 'hidden')`, [id, hide ? 'hidden' : 'published']);
     if (type === 'about') {
       const k = (await c.query<{ id: string; current_revision_id: string }>('select id, current_revision_id from knowledge_page where group_id = $1 for update', [id])).rows[0];
@@ -278,13 +293,13 @@ export class ModerationService {
   }
 
   // ---------- super admin console (FR-090): callers pass the account from requireAdmin ----------
-  async adminReports() {
+  async adminReports(admin?: string) {
     const noMod = await this.pool.query<{ component_id: string }>(
       `select distinct r.component_id from content_report r where r.state = 'open' and not exists (
          select 1 from role_assignment ra join membership m on m.group_id = ra.scope_id join person p on p.id = m.person_id
           where ra.role = 'family_moderator' and ra.ends is null and p.component_id = r.component_id)`);
-    const escalated = await this.queueFor(null, ['escalated', 'hidden']);
-    const orphan = noMod.rows.length ? await this.queueFor(noMod.rows.map(x => x.component_id), ['open']) : [];
+    const escalated = await this.queueFor(null, ['escalated', 'hidden'], admin);
+    const orphan = noMod.rows.length ? await this.queueFor(noMod.rows.map(x => x.component_id), ['open'], admin) : [];
     return [...escalated, ...orphan];
   }
 
@@ -427,6 +442,7 @@ export class ModerationService {
         if (t.account_id) throw new ConflictException({ error: 'record_has_account' });
         await c.query(`update person set account_id = $1, life_status = 'alive' where id = $2`, [v.subject_account_id, v.target_person_id]);
         await c.query(`insert into inbox_item (account_id, kind, object_ref, dedupe_key) values ($1, 'claim_verified', $2, $3) on conflict do nothing`, [v.subject_account_id, `case:${caseId}`, `verified:${caseId}`]);
+        await announceJoin(c, v.target_person_id);
       }
       await c.query(`update verification_case set state = $2, closed_at = now() where id = $1`, [caseId, decision === 'verify' ? 'verified' : 'rejected']);
       await this.roles.audit(c, admin, `admin.claim_${decision}`, `case:${caseId}`);

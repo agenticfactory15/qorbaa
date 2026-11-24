@@ -356,7 +356,11 @@ describe.skipIf(!testUrl)('import groups stay inside one family (security review
     const id = (await ctx.http().post('/api/imports?name=f.ged').set('cookie', c).set('content-type', 'application/octet-stream').send(Buffer.from(file))).body.id;
     await ctx.http().post(`/api/imports/${id}/commit`).set('cookie', c).send({ anchorXref: '@I1@', anchorPersonId: ctx.demo.persons.fahd });
     const groups = await ctx.pool.query(`select g.id, count(m.person_id)::int as n from kin_group g join membership m on m.group_id = g.id where g.name = 'النموذجي' group by g.id`);
-    expect(groups.rows.map(r => r.n).sort()).toEqual([1, 2]); // two separate groups: the outsider's (he and his father) and the imported wife's
+    // Only the outsider's group (he and his father). Owner's note of 2026-11-24: the imported wife married in, so she joins
+    // no family group by the import; her family is linked later from her editor (D-171). Never the outsider's group.
+    expect(groups.rows.map(r => r.n).sort()).toEqual([2]);
+    const wife = await ctx.pool.query(`select n.family, (select count(*)::int from membership m where m.person_id = p.id) as groups from person p join person_name n on n.person_id = p.id join person_record pr on pr.person_id = p.id where pr.import_batch_id = $1 and pr.legacy_id = '@I2@'`, [id]);
+    expect(wife.rows[0]).toEqual({ family: 'النموذجي', groups: 0 });
   });
 });
 

@@ -1,54 +1,114 @@
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Root } from '../Root';
+import { ComposeSheet } from '../messages/Messages';
 
-// D-124: general needs and conversations about one subject. services/api/test/messages.test.ts covers the rules.
+// Owner, 2026-11-24: messages between relatives come back, in one page with the notifications («التنبيهات» ·
+// «الرسائل»). A relative may write without his name; with his name it is a separate conversation.
 const reply = (body: unknown, status = 200) => Promise.resolve(new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } }));
+const at = new Date(Date.now() - 5 * 60_000).toISOString();
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); history.replaceState(null, '', '/'); });
-const need = { id: 'n1', kind: 'loan', kindName: 'قرض حسن', title: 'قرض حسن لإصلاح السيارة', note: null, state: 'open', audience: 'close', showName: false, mine: false, requester: 'أحد أقاربك المقرّبين', createdAt: '' };
 
-describe('Ihsan tabs and messages (D-124)', () => {
-  it('«أساعد» lists a relative’s need; «أستطيع المساعدة» opens a conversation, without the name unless chosen', async () => {
-    const fetch = vi.fn((url: string, init?: RequestInit) => url.endsWith('/api/needs') ? reply([need]) : url.endsWith('/api/threads') && init?.method === 'POST' ? reply({ id: 't1' })
-      : url.endsWith('/api/threads') ? reply([]) : url.includes('fund-status') ? reply({ family: 'الاصطناعي', state: 'not_activated', isTreasurer: false, needed: 3, nominations: [], invitations: [] }) : url.endsWith('/api/ihsan') ? reply({ error: 'not_available' }, 404) : reply([]));
-    vi.stubGlobal('fetch', fetch);
-    const assign = vi.fn(); vi.stubGlobal('location', { ...location, assign, pathname: '/ihsan', search: '', hash: '' });
-    render(<Root path="/ihsan" search="" />);
-    expect(await screen.findByText('قرض حسن لإصلاح السيارة')).toBeTruthy();
-    expect(screen.getByText(/لا تسجّل قُربى مبلغه ولا سداده/)).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'أستطيع المساعدة' }));
-    expect(screen.getByText(/يراك «فاعل خير من أقاربك»/)).toBeTruthy();
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'ابدأ المحادثة' })); });
-    expect(JSON.parse(fetch.mock.calls.find(c => String(c[0]).endsWith('/api/threads') && c[1]?.method === 'POST')![1]!.body as string)).toEqual({ context: 'need', id: 'n1', named: false });
-    expect(assign).toHaveBeenCalledWith('/messages/t1');
+const row = (o: Record<string, unknown>) => ({ context: 'kin', contextId: null, title: 'رسالة خاصة', personId: null, withNamed: true, meNamed: true, unread: false, last: { body: 'السلام عليكم', mine: false, at }, ...o });
+
+describe('the inbox: two tabs', () => {
+  it('«التنبيهات» and «الرسائل» with their own counts; the messages tab lists relatives, a hidden sender without a name or link', async () => {
+    vi.stubGlobal('fetch', vi.fn((url: string) => {
+      if (url.endsWith('/api/inbox')) return reply({ items: [{ id: 'i1', kind: 'comment', text: 'علّق أحد أقاربك على خبرك.', href: '/post/1', createdAt: at, read: false }], unread: 1 });
+      if (url.endsWith('/api/inbox/read')) return reply({ ok: true });
+      if (url.endsWith('/api/threads/unread')) return reply({ unread: 2 });
+      if (url.endsWith('/api/threads')) return reply([
+        row({ id: 't1', with: 'قريب لم يذكر اسمه', withNamed: false, unread: true }),
+        row({ id: 't2', with: 'ابن عمك فهد', personId: 'p-fahd', unread: true }),
+        row({ id: 't3', context: 'need', contextId: 'n1', title: 'قرض حسن', with: 'صاحب الحاجة', meNamed: false, last: null }),
+      ]);
+      return reply({});
+    }));
+    render(<Root path="/inbox" search="" />);
+    const tabs = await screen.findByRole('tablist', { name: 'التنبيهات والرسائل' });
+    expect([...tabs.querySelectorAll('[role="tab"] > span:first-child')].map(x => x.textContent)).toEqual(['التنبيهات', 'الرسائل']);
+    expect(await screen.findByText('علّق أحد أقاربك على خبرك.')).toBeTruthy();
+    expect(await screen.findByRole('tab', { name: 'الرسائل، ٢ جديد' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('tab', { name: 'الرسائل، ٢ جديد' }));
+    expect(location.hash).toBe('#messages');
+    const kin = await screen.findByRole('region', { name: 'أقاربك' });
+    expect([...kin.querySelectorAll('b')].map(b => b.textContent)).toEqual(['قريب لم يذكر اسمه', 'ابن عمك فهد']);
+    expect(screen.getByRole('region', { name: 'طلبات الإحسان' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'رسالة جديدة' })).toBeTruthy();
   });
 
-  it('«أحتاج»: a general need is posted with its kind, audience and name choice', async () => {
-    const fetch = vi.fn((url: string, init?: RequestInit) => url.endsWith('/api/needs') && init?.method === 'POST' ? reply({ id: 'n9' }) : url.endsWith('/api/ihsan') ? reply({ error: 'not_available' }, 404) : url.includes('fund-status') ? reply({ family: 'x', state: 'not_activated', isTreasurer: false, needed: 3, nominations: [], invitations: [] }) : reply([]));
-    vi.stubGlobal('fetch', fetch);
-    render(<Root path="/ihsan" search="" />);
-    await new Promise(r => setTimeout(r, 30));
-    await act(async () => { fireEvent.click(await screen.findByRole('tab', { name: /أحتاج/ })); });
-    expect(screen.getByText(/تحتاج صندوقًا مفعّلًا للعائلة/)).toBeTruthy(); // financial help only with a fund (D-100)
-    fireEvent.click(screen.getByRole('button', { name: /حاجة عامة/ }));
-    fireEvent.click(screen.getByLabelText('وظيفة'));
-    fireEvent.change(screen.getByLabelText('الحاجة في سطر'), { target: { value: 'أبحث عن وظيفة محاسب' } });
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'انشر الحاجة' })); });
-    expect(JSON.parse(fetch.mock.calls.find(c => String(c[0]).endsWith('/api/needs') && c[1]?.method === 'POST')![1]!.body as string)).toEqual({ kind: 'job', title: 'أبحث عن وظيفة محاسب', note: '', audience: 'close', showName: false });
+  it('/messages opens the inbox on its «الرسائل» tab', async () => {
+    vi.stubGlobal('fetch', vi.fn((url: string) => url.endsWith('/api/threads') ? reply([]) : url.endsWith('/api/threads/unread') ? reply({ unread: 0 }) : reply({ items: [], unread: 0 })));
+    render(<Root path="/messages" search="" />);
+    expect((await screen.findByRole('tab', { name: 'الرسائل' })).getAttribute('aria-selected')).toBe('true');
+    expect(await screen.findByText('لا رسائل بعد.')).toBeTruthy();
+  });
+});
+
+describe('a new message', () => {
+  const setup = () => {
+    const calls: { url: string; body: unknown }[] = [];
+    vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) => {
+      calls.push({ url, body: init?.body ? JSON.parse(String(init.body)) : undefined });
+      if (url.includes('/api/threads/recipients')) return reply([{ personId: 'p-salman', name: 'ابن ابن عمك سلمان' }]);
+      if (url.endsWith('/api/threads')) return reply({ id: 't9' });
+      if (url.endsWith('/api/threads/t9/messages')) return reply({ id: 'm1' });
+      return reply({});
+    }));
+    const assign = vi.fn();
+    vi.stubGlobal('location', { ...location, assign });
+    render(<ComposeSheet onClose={() => undefined} />);
+    return { calls, assign };
+  };
+
+  it('without my name: says it stays a separate conversation, and opens it as unnamed', async () => {
+    const { calls, assign } = setup();
+    fireEvent.change(screen.getByLabelText('إلى من؟'), { target: { value: 'سلمان' } });
+    fireEvent.click(await screen.findByRole('button', { name: 'ابن ابن عمك سلمان' }));
+    const send = screen.getByRole('button', { name: 'اختر كيف يراك' });
+    expect(send.getAttribute('aria-disabled')).toBe('true');
+    fireEvent.click(screen.getByRole('radio', { name: 'دون اسمي' }));
+    expect(screen.getByText(/لا تُربط بأي محادثة باسمك/)).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('رسالتك'), { target: { value: 'السلام عليكم' } });
+    fireEvent.click(screen.getByRole('button', { name: 'أرسل' }));
+    await waitFor(() => expect(assign).toHaveBeenCalledWith('/messages/t9'));
+    expect(calls.find(c => c.url.endsWith('/api/threads'))!.body).toEqual({ context: 'kin', personId: 'p-salman', named: false });
+    expect(calls.find(c => c.url.endsWith('/messages'))!.body).toEqual({ body: 'السلام عليكم' });
   });
 
-  it('a conversation: the other side as he chose to appear, sending, and showing my name', async () => {
-    let named = false;
-    const fetch = vi.fn((url: string, init?: RequestInit) => url.endsWith('/reveal') ? (named = true, reply({ named: true })) : url.endsWith('/messages') ? reply({ id: 'm2' })
-      : reply({ id: 't1', context: 'need', contextId: 'n1', title: 'قرض حسن لإصلاح السيارة', with: 'صاحب الحاجة', meNamed: named, messages: [{ id: 'm1', mine: true, body: 'أستطيع إقراضك', at: new Date().toISOString() }] }));
-    vi.stubGlobal('fetch', fetch);
-    render(<Root path="/messages/11111111-1111-1111-1111-111111111111" search="" />);
-    expect(await screen.findByRole('heading', { name: 'صاحب الحاجة' })).toBeTruthy();
-    expect(screen.getByText(/تظهر له دون اسمك/)).toBeTruthy();
-    fireEvent.change(screen.getByLabelText('رسالتك'), { target: { value: 'متى يناسبك؟' } });
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'أرسل' })); });
-    expect(JSON.parse(fetch.mock.calls.find(c => String(c[0]).endsWith('/messages'))![1]!.body as string)).toEqual({ body: 'متى يناسبك؟' });
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'أظهر اسمي له' })); });
-    expect(await screen.findByText('يعرف أنك أنت.')).toBeTruthy();
+  it('with my name: opens the named conversation', async () => {
+    const { calls, assign } = setup();
+    fireEvent.change(screen.getByLabelText('إلى من؟'), { target: { value: 'سلمان' } });
+    fireEvent.click(await screen.findByRole('button', { name: 'ابن ابن عمك سلمان' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'باسمي' }));
+    expect(screen.getByText(/سيعرف أنك أنت/)).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('رسالتك'), { target: { value: 'كيف حالك؟' } });
+    fireEvent.click(screen.getByRole('button', { name: 'أرسل' }));
+    await waitFor(() => expect(assign).toHaveBeenCalledWith('/messages/t9'));
+    expect(calls.find(c => c.url.endsWith('/api/threads'))!.body).toEqual({ context: 'kin', personId: 'p-salman', named: true });
+  });
+});
+
+describe('a conversation from a relative who hid his name', () => {
+  it('no name, no link, no «reveal»; report and block are offered, the block after a confirmation', async () => {
+    const posts: string[] = [];
+    vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) => {
+      if (init?.method === 'POST') posts.push(url);
+      if (url.endsWith('/api/threads/00000000-0000-4000-8000-000000000001')) return reply({ id: '00000000-0000-4000-8000-000000000001', context: 'kin', contextId: null, title: 'رسالة خاصة', with: 'قريب لم يذكر اسمه', withNamed: false, personId: null, meNamed: true, messages: [{ id: 'm1', mine: false, body: 'مرحبًا', at }] });
+      return reply({ blocked: true });
+    }));
+    const assign = vi.fn();
+    vi.stubGlobal('location', { ...location, assign });
+    render(<Root path="/messages/00000000-0000-4000-8000-000000000001" search="" />);
+    const h = await screen.findByRole('heading', { name: 'قريب لم يذكر اسمه' });
+    expect(h.querySelector('a')).toBeNull();
+    expect(screen.getByText(/لم يذكر اسمه، ولا تكشفه قُربى/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'أظهر اسمي له' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'إبلاغ' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'حظر هذه المحادثة' }));
+    expect(screen.getByText(/ويبقى اسمه مخفيًا/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'نعم، احظر' }));
+    await waitFor(() => expect(assign).toHaveBeenCalledWith('/inbox#messages'));
+    expect(posts).toEqual(['/api/threads/00000000-0000-4000-8000-000000000001/block']);
   });
 });

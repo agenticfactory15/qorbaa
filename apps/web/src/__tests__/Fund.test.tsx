@@ -47,6 +47,11 @@ describe('family fund treasurer (#31)', () => {
     render(<Root path="/ihsan" search="" />);
     expect(await screen.findByText('فعّل صندوق العائلة في قُربى')).toBeTruthy();
     expect(screen.getByText('اعتُمد أمين صندوق العائلة، وينتظر تفعيله في قُربى')).toBeTruthy();
+    // Owner 2026-11-24: any name, with the hint «أدخل الاسم النظامي الفعلي للصندوق»; no licence number field.
+    expect(screen.getByLabelText('الاسم النظامي للصندوق').getAttribute('aria-describedby')).toBe('fund-name-hint');
+    expect(screen.getByText('أدخل الاسم النظامي الفعلي للصندوق')).toBeTruthy();
+    expect(screen.queryByLabelText(/الترخيص/)).toBeNull();
+    expect(document.body.textContent).not.toMatch(/الترخيص|ثلاثي/);
   });
 
   it('the summary is shown to members, marked as entered by hand with its date and source', async () => {
@@ -67,5 +72,55 @@ describe('family fund treasurer (#31)', () => {
     expect(await screen.findByText(/عبر «سداد» أو «دفع الفواتير»/)).toBeTruthy(); // owner's note 26
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'سأسددها' })); });
     expect(sent(fetch, '/ihsan/direct/d1/pledge')).toBeTruthy();
+  });
+});
+
+// Owner 2026-11-24: adding another treasurer names the person in full before and after, lists who has not answered,
+// and the invitee can accept from Ihsan even once the fund is enabled.
+describe('adding another treasurer', () => {
+  const home = { fund: { legalName: 'صندوق اصطناعي', accounts: [] }, cases: [], isTreasurer: true, hasZakat: false };
+  const hit = { id: 'p-s', name: 'سلمان', nasab: 'سلمان بن خالد بن إبراهيم الاصطناعي', title: 'ابن أخيك', gender: 'm', alive: true, registered: true, saved: false, family: 'الاصطناعي', degree: 2 };
+
+  it('shows the full name before sending and after, and the invitations still waiting', async () => {
+    let added = false;
+    const f = vi.fn((url: string, init?: RequestInit) => {
+      const u = String(url);
+      if (u.includes('fund-status')) return reply(status({ state: 'enabled', isTreasurer: true, pendingTreasurers: added ? [{ id: 'n2', name: hit.nasab, invitedBy: 'خالد بن سعد الاصطناعي' }] : [] }));
+      if (u.includes('/api/tree/search')) return reply([hit]);
+      if (u.endsWith('fund/treasurers')) { added = true; return reply({ id: 'n2', name: hit.nasab, already: false }); }
+      if (u.includes('ihsan/direct') || u.includes('needs') || u.includes('threads')) return reply([]);
+      if (u.endsWith('/api/ihsan')) return reply(home);
+      return reply([]);
+    });
+    vi.stubGlobal('fetch', f);
+    render(<Root path="/ihsan" search="" />);
+    expect(await screen.findByText('أضف أمينًا آخر')).toBeTruthy();
+    fireEvent.change(screen.getAllByLabelText('ابحث عنه في الشجرة').at(-1)!, { target: { value: 'سلمان' } });
+    fireEvent.click(await screen.findByRole('button', { name: /سلمان بن خالد بن إبراهيم الاصطناعي/ }));
+    // Nothing is sent on the tap: the full name is shown first.
+    expect(sent(f, 'fund/treasurers')).toBeUndefined();
+    expect(screen.getByRole('group', { name: 'تأكيد الدعوة' }).textContent).toContain('ادعُ سلمان بن خالد بن إبراهيم الاصطناعي (ابن أخيك) ليكون أمينًا لصندوق العائلة معك؟');
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'أرسل الدعوة' })); });
+    expect(JSON.parse(String((sent(f, 'fund/treasurers')![1] as RequestInit).body))).toEqual({ personId: 'p-s' });
+    expect((await screen.findByText(/أُرسلت الدعوة إلى/)).textContent).toBe('أُرسلت الدعوة إلى سلمان بن خالد بن إبراهيم الاصطناعي، وتصله في تنبيهاته.');
+    expect(await screen.findByText('دعوات لم يُجب عنها بعد:')).toBeTruthy();
+    expect(screen.getByText('سلمان بن خالد بن إبراهيم الاصطناعي', { selector: 'b' })).toBeTruthy();
+  });
+
+  it('the invitee sees the invitation on the enabled fund’s page, with who sent it, and accepts', async () => {
+    const f = vi.fn((url: string) => {
+      const u = String(url);
+      if (u.includes('fund-status')) return reply(status({ state: 'enabled', invitations: [{ id: 'n2', via: 'treasurer', invitedBy: 'خالد بن سعد الاصطناعي' }] }));
+      if (u.endsWith('/answer')) return reply({ state: 'granted' });
+      if (u.endsWith('/api/ihsan')) return reply({ ...home, isTreasurer: false });
+      return reply([]);
+    });
+    vi.stubGlobal('fetch', f);
+    render(<Root path="/ihsan" search="" />);
+    const card = await screen.findByRole('region', { name: 'دعوة لأمانة الصندوق' });
+    expect(card.id).toBe('treasurer-invite'); // the inbox link's target
+    expect(card.textContent).toContain('دعاك خالد بن سعد الاصطناعي لتكون أمينًا لصندوق العائلة معه.');
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'أقبل المهمة' })); });
+    expect(JSON.parse(String((sent(f, '/answer')![1] as RequestInit).body))).toEqual({ accept: true });
   });
 });

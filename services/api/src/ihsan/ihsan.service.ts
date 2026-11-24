@@ -10,7 +10,7 @@ import { fundSummary } from './fund-summary';
 
 // Ihsan and the family fund (FR-060–065, D-021–D-024, D-082, D-089, D-100: a private family fund, no licence needed).
 // - Money never moves through the app: donors transfer at their bank and declare it; the treasurer matches it (D-022).
-// - Nothing is visible to members until the super admin enables the fund (D-100: a licence number is optional).
+// - Nothing is visible to members until the fund is enabled. No licence number is entered or shown (owner, 2026-11-24).
 // - Help requests are confidential and treasurer-only; a referral is unreadable until its subject consents (D-024).
 // - The needs board shows anonymised cases only. Donors choose who sees their name, down to nobody (D-082).
 // - Zakat only where the fund has a separate zakat account (D-023). No tuition category (D-021).
@@ -23,13 +23,16 @@ const isId = (x: unknown): x is string => typeof x === 'string' && /^[0-9a-f-]{3
 const money = (x: unknown): number | null => { const n = typeof x === 'number' ? x : Number(String(x ?? '').replace(/[٠-٩]/g, d => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)))); return Number.isFinite(n) && n > 0 && n <= 10_000_000 ? Math.round(n * 100) / 100 : null; };
 const PURGE_DAYS = 90; // narrative purged 90 days after closure (E-08); financial records are kept
 
-/** D-023: a living person's triple name, never a family or tribe name. */
-export function checkLegalName(name: string, familyNames: string[]): string | null {
+/**
+ * The fund's registered name, as whoever sets it up writes it. The owner lifted D-023's naming rule (a living person's
+ * triple name, never a family or tribe) for family funds on 2026-11-24: any name is accepted, with only a sanity check
+ * on its length and characters (letters, digits, spaces and common punctuation; at least one letter).
+ */
+export const LEGAL_NAME_MAX = 120;
+export function checkLegalName(name: string): string | null {
   const n = name.replace(/\s+/g, ' ').trim();
-  const words = n.split(' ').filter(w => !['صندوق', 'العائلي', 'الأسري', 'العائلة', 'بن', 'بنت'].includes(w));
-  // Named after a family or tribe: «آل/عائلة/أسرة + family», or any tribe wording.
-  if (/(^|\s)قبيلة(\s|$)/.test(n) || familyNames.some(f => n === f || new RegExp(`(^|\\s)(آل|عائلة|أسرة)\\s+${f.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(\\s|$)`).test(n))) return 'legal_name_family';
-  if (words.length < 3) return 'legal_name_triple';
+  if (n.length < 2 || n.length > LEGAL_NAME_MAX) return 'legal_name_invalid';
+  if (!/^[\p{L}\p{M}\p{N} .,'"()\-_&/،ـ]+$/u.test(n) || !/\p{L}/u.test(n)) return 'legal_name_invalid';
   return null;
 }
 export const normalizeIban = (x: unknown): string | null => { const s = String(x ?? '').replace(/\s+/g, '').toUpperCase(); return /^SA\d{22}$/.test(s) ? s : null; };
@@ -44,7 +47,7 @@ export class IhsanService {
     const g = (await this.pool.query<{ name: string; kind: string }>('select name, kind from kin_group where id = $1', [b.groupId])).rows[0];
     if (!g || g.kind !== 'family') throw bad('group_invalid');
     const legalName = typeof b.legalName === 'string' ? b.legalName.replace(/\s+/g, ' ').trim() : '';
-    const err = checkLegalName(legalName, [g.name]);
+    const err = checkLegalName(legalName);
     if (err) throw bad(err);
     const accounts = Array.isArray(b.accounts) ? b.accounts as { purpose?: unknown; bank?: unknown; iban?: unknown }[] : [];
     const sadaqa = accounts.find(a => a.purpose === 'sadaqa');
@@ -59,26 +62,25 @@ export class IhsanService {
     if (!isId(b.treasurerPersonId)) throw bad('treasurer_invalid');
     const tr = (await this.pool.query<{ account_id: string | null; component_id: string | null }>('select account_id, component_id from person where id = $1', [b.treasurerPersonId])).rows[0];
     if (!tr?.account_id) throw bad('treasurer_invalid');
-    const licence = typeof b.licenceNo === 'string' && b.licenceNo.trim() ? b.licenceNo.trim().slice(0, 40) : null;
     return tx(this.pool, async c => {
-      const f = await c.query<{ id: string }>(`insert into fund (group_id, component_id, legal_name, ncnp_licence_no) values ($1, $2, $3, $4) returning id`, [b.groupId, tr.component_id, legalName, licence]);
+      // No licence number (owner, 2026-11-24): fund.ncnp_licence_no stays in the schema, never written or shown.
+      const f = await c.query<{ id: string }>(`insert into fund (group_id, component_id, legal_name) values ($1, $2, $3) returning id`, [b.groupId, tr.component_id, legalName]);
       const id = f.rows[0]!.id;
       for (const a of clean) { const s = seal(a.iban); await c.query('insert into fund_account (fund_id, purpose, bank, iban_ct, iban_iv, iban_tag) values ($1, $2, $3, $4, $5, $6)', [id, a.purpose, a.bank, s.ciphertext, s.iv, s.tag]); }
       await c.query(`insert into role_assignment (account_id, role, scope_type, scope_id, granted_by) values ($1, 'fund_treasurer', 'fund', $2, $3)`, [tr.account_id, id, admin]);
-      await this.roles.audit(c, admin, 'fund.create', `fund:${id}`, { legalName, licence: !!licence, accounts: clean.map(a => a.purpose) });
+      await this.roles.audit(c, admin, 'fund.create', `fund:${id}`, { legalName, accounts: clean.map(a => a.purpose) });
       return { id, status: 'draft' };
     });
   }
 
-  async adminSetStatus(admin: string, fundId: string, status: 'enabled' | 'suspended', licenceNo?: unknown) {
+  async adminSetStatus(admin: string, fundId: string, status: 'enabled' | 'suspended') {
     if (!isId(fundId)) throw new NotFoundException({ error: 'not_found' });
     return tx(this.pool, async c => {
-      const f = (await c.query<{ ncnp_licence_no: string | null }>('select ncnp_licence_no from fund where id = $1 for update', [fundId])).rows[0];
+      const f = (await c.query<{ id: string }>('select id from fund where id = $1 for update', [fundId])).rows[0];
       if (!f) throw new NotFoundException({ error: 'not_found' });
       if (status === 'enabled') {
-        // D-100: a private family fund; the licence number is optional and kept when given.
-        const lic = (typeof licenceNo === 'string' && licenceNo.trim()) ? licenceNo.trim().slice(0, 40) : f.ncnp_licence_no;
-        await c.query(`update fund set status = 'enabled', ncnp_licence_no = $2, licence_verified_at = now(), verified_by = $3 where id = $1`, [fundId, lic, admin]);
+        // D-100: a private family fund, enabled without a licence number (none is entered any more).
+        await c.query(`update fund set status = 'enabled', licence_verified_at = now(), verified_by = $2 where id = $1`, [fundId, admin]);
       } else await c.query(`update fund set status = 'suspended' where id = $1`, [fundId]);
       await this.roles.audit(c, admin, `fund.${status}`, `fund:${fundId}`);
       return { status };
@@ -86,19 +88,19 @@ export class IhsanService {
   }
 
   async adminList() {
-    const r = await this.pool.query<{ id: string; legal_name: string; ncnp_licence_no: string | null; status: string; family: string }>(
-      'select f.id, f.legal_name, f.ncnp_licence_no, f.status, g.name as family from fund f join kin_group g on g.id = f.group_id order by f.created_at');
-    return r.rows.map(x => ({ id: x.id, legalName: x.legal_name, licenceNo: x.ncnp_licence_no, status: x.status, family: x.family }));
+    const r = await this.pool.query<{ id: string; legal_name: string; status: string; family: string }>(
+      'select f.id, f.legal_name, f.status, g.name as family from fund f join kin_group g on g.id = f.group_id order by f.created_at');
+    return r.rows.map(x => ({ id: x.id, legalName: x.legal_name, status: x.status, family: x.family }));
   }
 
   // ---------- members ----------
   /** The enabled fund of the member's family, or null: Ihsan stays invisible without it. */
-  private async fundOf(accountId: string): Promise<{ fund: { id: string; legal_name: string; ncnp_licence_no: string | null }; me: { personId: string; gender: 'm' | 'f' } } | null> {
+  private async fundOf(accountId: string): Promise<{ fund: { id: string; legal_name: string }; me: { personId: string; gender: 'm' | 'f' } } | null> {
     const me = await personOfAccount(this.pool, accountId);
     if (!me) return null;
     const comp = await this.kinship.componentOf(me.personId);
-    const r = await this.pool.query<{ id: string; legal_name: string; ncnp_licence_no: string | null }>(
-      `select f.id, f.legal_name, f.ncnp_licence_no from fund f
+    const r = await this.pool.query<{ id: string; legal_name: string }>(
+      `select f.id, f.legal_name from fund f
         where f.status = 'enabled' and f.component_id = $1
           and f.group_id in (select m.group_id from membership m join person p on p.id = m.person_id where p.component_id = $1) limit 1`, [comp.component]);
     return r.rows[0] ? { fund: r.rows[0], me } : null;
@@ -124,7 +126,7 @@ export class IhsanService {
               coalesce((select sum(amount_sar) from contribution k where k.case_id = c.id and k.state = 'matched'), 0) as raised
          from fund_case c where c.fund_id = $1 and c.state <> 'closed' order by c.created_at desc`, [fund.id]);
     return {
-      fund: { legalName: fund.legal_name, licenceNo: fund.ncnp_licence_no, accounts: acc.rows.map(a => ({ purpose: a.purpose, bank: a.bank, iban: open({ ciphertext: a.iban_ct, iv: a.iban_iv, tag: a.iban_tag }) })) },
+      fund: { legalName: fund.legal_name, accounts: acc.rows.map(a => ({ purpose: a.purpose, bank: a.bank, iban: open({ ciphertext: a.iban_ct, iv: a.iban_iv, tag: a.iban_tag }) })) },
       cases: cases.rows.map(c => ({ id: c.id, title: c.public_title, category: c.category, target: Number(c.target_sar), raised: Number(c.raised), state: c.state })),
       isTreasurer: await this.roles.has(accountId, 'fund_treasurer', fund.id),
       hasZakat: acc.rows.some(a => a.purpose === 'zakat'),
@@ -132,10 +134,16 @@ export class IhsanService {
     };
   }
 
-  /** Request help for oneself, or refer a relative (FR-063). Category, description and consent are required. */
+  /**
+   * Request help for oneself, or refer a relative (FR-063). Category, the amount needed, description and consent are
+   * required: the person asking knows the amount, the treasurer does not (owner, 2026-11-24). The amount stays with the
+   * confidential request (treasurer and requester); the needs board shows only the anonymised case's target.
+   */
   async request(accountId: string, b: Record<string, unknown>) {
     const { fund, me } = await this.requireFund(accountId);
     if (!CATEGORIES.includes(b.category as Category)) throw bad('category_invalid');
+    const needed = money(b.amount);
+    if (!needed || needed > 1_000_000) throw bad('amount_invalid');
     const text = typeof b.text === 'string' ? b.text.trim() : '';
     if (text.length < 10 || text.length > 3000) throw bad('text_invalid');
     if (b.consent !== true) throw bad('consent_required');
@@ -152,8 +160,8 @@ export class IhsanService {
     const s = seal(text);
     return tx(this.pool, async c => {
       const r = await c.query<{ id: string }>(
-        `insert into help_request (fund_id, requester_account_id, subject_person_id, category, text_ct, text_iv, text_tag, consent_by_subject) values ($1, $2, $3, $4, $5, $6, $7, $8) returning id`,
-        [fund.id, accountId, subject, b.category, s.ciphertext, s.iv, s.tag, consent]);
+        `insert into help_request (fund_id, requester_account_id, subject_person_id, category, text_ct, text_iv, text_tag, consent_by_subject, amount_sar) values ($1, $2, $3, $4, $5, $6, $7, $8, $9) returning id`,
+        [fund.id, accountId, subject, b.category, s.ciphertext, s.iv, s.tag, consent, needed]);
       const id = r.rows[0]!.id;
       await c.query(`insert into help_request_event (request_id, state) values ($1, 'received')`, [id]);
       if (consent === 'pending') await this.notify(c, [subjectAccount!], 'referral_consent', `help:${id}`, `ref:${id}`);
@@ -163,8 +171,11 @@ export class IhsanService {
   }
 
   async myRequests(accountId: string) {
-    const r = await this.pool.query<{ id: string; category: Category; state: string; consent_by_subject: string; created_at: Date; subject_person_id: string; requester_account_id: string }>(
-      `select id, category, state, consent_by_subject, created_at, subject_person_id, requester_account_id from help_request where requester_account_id = $1 order by created_at desc`, [accountId]);
+    const r = await this.pool.query<{ id: string; category: Category; state: string; consent_by_subject: string; created_at: Date; subject_person_id: string; requester_account_id: string; amount_sar: string | null; case_target: string | null; target_note_ct: Buffer | null; target_note_iv: Buffer | null; target_note_tag: Buffer | null }>(
+      `select h.id, h.category, h.state, h.consent_by_subject, h.created_at, h.subject_person_id, h.requester_account_id, h.amount_sar,
+              h.target_note_ct, h.target_note_iv, h.target_note_tag,
+              (select c.target_sar from fund_case c where c.request_id = h.id order by c.created_at limit 1) as case_target
+         from help_request h where h.requester_account_id = $1 order by h.created_at desc`, [accountId]);
     const me = await personOfAccount(this.pool, accountId);
     const out = [];
     for (const x of r.rows) {
@@ -173,7 +184,14 @@ export class IhsanService {
       // handled another person's need (D-024, security review #10).
       const referral = !!me && x.subject_person_id !== me.personId;
       const timeline = ev.rows.filter(e => !referral || ['received', 'withdrawn'].includes(e.state)).map(e => ({ state: e.state, at: e.at.toISOString() }));
-      out.push({ id: x.id, category: x.category, state: referral && x.state !== 'withdrawn' ? 'received' : x.state, consent: x.consent_by_subject, createdAt: x.created_at.toISOString(), timeline, referral });
+      // The amount he asked for is his own entry; the case's target and the treasurer's reason for changing it are
+      // shown only to someone asking for himself (a referrer never learns how the fund handled the need).
+      const note = !referral && x.target_note_ct ? open({ ciphertext: x.target_note_ct, iv: x.target_note_iv!, tag: x.target_note_tag! }) : null;
+      out.push({
+        id: x.id, category: x.category, state: referral && x.state !== 'withdrawn' ? 'received' : x.state, consent: x.consent_by_subject, createdAt: x.created_at.toISOString(), timeline, referral,
+        amount: x.amount_sar === null ? null : Number(x.amount_sar),
+        ...(!referral && x.case_target !== null ? { caseTarget: Number(x.case_target), targetNote: note } : {}),
+      });
     }
     return out;
   }
@@ -182,9 +200,9 @@ export class IhsanService {
   async referralsForMe(accountId: string) {
     const me = await personOfAccount(this.pool, accountId);
     if (!me) return [];
-    const r = await this.pool.query<{ id: string; category: Category; text_ct: Buffer; text_iv: Buffer; text_tag: Buffer }>(
-      `select id, category, text_ct, text_iv, text_tag from help_request where subject_person_id = $1 and consent_by_subject = 'pending' and state = 'received'`, [me.personId]);
-    return r.rows.map(x => ({ id: x.id, category: x.category, text: open({ ciphertext: x.text_ct, iv: x.text_iv, tag: x.text_tag }) }));
+    const r = await this.pool.query<{ id: string; category: Category; text_ct: Buffer; text_iv: Buffer; text_tag: Buffer; amount_sar: string | null }>(
+      `select id, category, text_ct, text_iv, text_tag, amount_sar from help_request where subject_person_id = $1 and consent_by_subject = 'pending' and state = 'received'`, [me.personId]);
+    return r.rows.map(x => ({ id: x.id, category: x.category, text: open({ ciphertext: x.text_ct, iv: x.text_iv, tag: x.text_tag }), amount: x.amount_sar === null ? null : Number(x.amount_sar) }));
   }
 
   async answerReferral(accountId: string, id: string, answer: unknown) {
@@ -196,7 +214,7 @@ export class IhsanService {
       if (!h || h.consent_by_subject !== 'pending') throw new NotFoundException({ error: 'not_found' });
       if (answer === 'no') {
         // Refused: the narrative is deleted at once; only that a request existed remains.
-        await c.query(`update help_request set consent_by_subject = 'refused', state = 'withdrawn', text_ct = null, text_iv = null, text_tag = null, updated_at = now() where id = $1`, [id]);
+        await c.query(`update help_request set consent_by_subject = 'refused', state = 'withdrawn', text_ct = null, text_iv = null, text_tag = null, amount_sar = null, updated_at = now() where id = $1`, [id]);
         await c.query(`insert into help_request_event (request_id, state) values ($1, 'withdrawn')`, [id]);
         return { state: 'withdrawn' };
       }
@@ -210,7 +228,7 @@ export class IhsanService {
   async withdraw(accountId: string, id: string) {
     if (!isId(id)) throw new NotFoundException({ error: 'not_found' });
     const r = await this.pool.query(
-      `update help_request set state = 'withdrawn', text_ct = null, text_iv = null, text_tag = null, updated_at = now()
+      `update help_request set state = 'withdrawn', text_ct = null, text_iv = null, text_tag = null, amount_sar = null, updated_at = now()
         where id = $1 and requester_account_id = $2 and state in ('received', 'reviewing')`, [id, accountId]);
     if (!r.rowCount) throw new ConflictException({ error: 'cannot_withdraw' });
     await this.pool.query(`insert into help_request_event (request_id, state) values ($1, 'withdrawn')`, [id]);
@@ -321,8 +339,10 @@ export class IhsanService {
 
   async tRequests(accountId: string) {
     const fund = await this.treasurerFund(accountId);
-    const r = await this.pool.query<{ id: string; category: Category; state: string; consent_by_subject: string; text_ct: Buffer | null; text_iv: Buffer; text_tag: Buffer; created_at: Date; requester: string; subject: string; referral: boolean }>(
-      `select h.id, h.category, h.state, h.consent_by_subject, h.text_ct, h.text_iv, h.text_tag, h.created_at,
+    const r = await this.pool.query<{ id: string; category: Category; state: string; consent_by_subject: string; text_ct: Buffer | null; text_iv: Buffer; text_tag: Buffer; created_at: Date; requester: string; subject: string; referral: boolean; amount_sar: string | null; case_id: string | null; case_target: string | null }>(
+      `select h.id, h.category, h.state, h.consent_by_subject, h.text_ct, h.text_iv, h.text_tag, h.created_at, h.amount_sar,
+              (select c.id from fund_case c where c.request_id = h.id order by c.created_at limit 1) as case_id,
+              (select c.target_sar from fund_case c where c.request_id = h.id order by c.created_at limit 1) as case_target,
               (select pn.given from person p join person_name pn on pn.person_id = p.id where p.account_id = h.requester_account_id) as requester,
               (select given from person_name where person_id = h.subject_person_id) as subject,
               h.subject_person_id <> coalesce((select id from person where account_id = h.requester_account_id), h.subject_person_id) as referral
@@ -331,6 +351,8 @@ export class IhsanService {
     return r.rows.map(x => ({
       id: x.id, category: x.category, state: x.state, createdAt: x.created_at.toISOString(), requester: x.requester, subject: x.subject, referral: x.referral,
       text: x.text_ct ? open({ ciphertext: x.text_ct, iv: x.text_iv, tag: x.text_tag }) : null,
+      amount: x.amount_sar === null ? null : Number(x.amount_sar), // what the requester said he needs (owner, 2026-11-24)
+      caseId: x.case_id, caseTarget: x.case_target === null ? null : Number(x.case_target),
     }));
   }
 
@@ -350,18 +372,37 @@ export class IhsanService {
     });
   }
 
+  /**
+   * Opens the anonymised case for an approved request. Its target is the amount the requester asked for; the treasurer
+   * does not invent one (owner, 2026-11-24). He may set another target only with a reason, which is kept sealed with
+   * the request and shown to the requester. Older requests without an amount still need a target from him.
+   * One case per request: opening it twice returns the same case.
+   */
   async tOpenCase(accountId: string, requestId: string, b: Record<string, unknown>) {
     const fund = await this.treasurerFund(accountId);
     const title = typeof b.publicTitle === 'string' ? b.publicTitle.trim() : '';
     if (title.length < 3 || title.length > 120) throw bad('title_invalid');
-    const target = money(b.target);
-    if (!target) throw bad('amount_invalid');
+    const given = b.target === undefined || b.target === null || b.target === '' ? null : money(b.target);
+    if (given === null && b.target !== undefined && b.target !== null && b.target !== '') throw bad('amount_invalid');
     if (!isId(requestId)) throw new NotFoundException({ error: 'not_found' });
-    const h = (await this.pool.query<{ category: Category; state: string }>(`select category, state from help_request where id = $1 and fund_id = $2 and consent_by_subject <> 'pending'`, [requestId, fund.id])).rows[0];
-    if (!h || !['reviewing', 'approved'].includes(h.state)) throw new ConflictException({ error: 'request_not_approved' });
     return tx(this.pool, async c => {
+      const h = (await c.query<{ category: Category; state: string; amount_sar: string | null }>(
+        `select category, state, amount_sar from help_request where id = $1 and fund_id = $2 and consent_by_subject <> 'pending' for update`, [requestId, fund.id])).rows[0];
+      if (!h || !['reviewing', 'approved'].includes(h.state)) throw new ConflictException({ error: 'request_not_approved' });
+      const existing = (await c.query<{ id: string }>(`select id from fund_case where request_id = $1 and state <> 'closed' order by created_at limit 1`, [requestId])).rows[0];
+      if (existing) return { id: existing.id };
+      const asked = h.amount_sar === null ? null : Number(h.amount_sar);
+      const target = given ?? asked;
+      if (!target) throw bad('amount_invalid'); // an older request without an amount: the treasurer enters one
+      const changed = asked !== null && target !== asked;
+      const reason = typeof b.reason === 'string' ? b.reason.replace(/\s+/g, ' ').trim() : '';
+      if (changed && (reason.length < 3 || reason.length > 300)) throw bad('target_reason_required');
+      if (changed) {
+        const n = seal(reason);
+        await c.query('update help_request set target_note_ct = $2, target_note_iv = $3, target_note_tag = $4, updated_at = now() where id = $1', [requestId, n.ciphertext, n.iv, n.tag]);
+      }
       const r = await c.query<{ id: string }>('insert into fund_case (fund_id, request_id, public_title, category, target_sar, created_by) values ($1, $2, $3, $4, $5, $6) returning id', [fund.id, requestId, title, h.category, target, accountId]);
-      await this.roles.audit(c, accountId, 'fund.open_case', `case:${r.rows[0]!.id}`, { request: requestId });
+      await this.roles.audit(c, accountId, 'fund.open_case', `case:${r.rows[0]!.id}`, { request: requestId, ...(changed ? { targetChanged: true } : {}) });
       return { id: r.rows[0]!.id };
     });
   }

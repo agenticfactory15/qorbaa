@@ -48,13 +48,16 @@ function Strip({ people, current, currentLabel, onGo, line }: {
   );
 }
 
-export function TreeScreen({ start = 'me' }: { start?: string }) {
+export function TreeScreen({ start = 'me', fix }: { start?: string; fix?: string }) {
   const framed = useInFrame();
   const [view, setView] = useState<FocusView | null>(null);
   const [error, setError] = useState<'out' | 'offline' | 'not_found' | null>(null);
   const [back, setBack] = useState<{ id: string; restricted?: true }[]>([]);
   const [searching, setSearching] = useState(false);
   const [adding, setAdding] = useState(false);
+  const [addInitial, setAddInitial] = useState<'father' | null>(null);
+  // «جودة البيانات» opens a person with the editor that fixes the problem (?fix=facts|father|dup), once.
+  const fixed = useRef(false);
   const [editing, setEditing] = useState(false);
   const [pick, setPick] = useState<null | 'mother' | 'dup' | 'remove'>(null);
   const [notice, setNotice] = useState<string | { text: string; showFamilyConnections: boolean } | null>(null);
@@ -93,6 +96,13 @@ export function TreeScreen({ start = 'me' }: { start?: string }) {
     catch (e) { setError(e instanceof ApiError ? (e.status === 401 ? 'out' : e.status === 404 ? 'not_found' : 'offline') : 'offline'); }
   }
   useEffect(() => { void load(start); }, [start]);
+  useEffect(() => {
+    if (!fix || fixed.current || !view || view.restricted || view.person.id !== start || view.person.veiled) return;
+    fixed.current = true;
+    if (fix === 'facts') setEditing(true);
+    else if (fix === 'father') { setAddInitial('father'); setAdding(true); }
+    else if (fix === 'dup' && !view.person.registered && view.person.id !== view.me) setPick('dup');
+  }, [fix, view, start]);
 
   const go = (id: string, restricted?: true) => {
     if (!view || id === view.person.id) return;
@@ -128,7 +138,7 @@ export function TreeScreen({ start = 'me' }: { start?: string }) {
   if (tops && ttab !== 'tree') return (
     <div className="tree">
       {tops}
-      <main className="tree-wrap" id={`panel-${ttab}`} role="tabpanel" aria-labelledby={`tab-${ttab}`}>
+      <main className="tree-wrap" id={`panel-${ttab}`}>
         {ttab === 'new' ? <RecentPanel list={recent} /> : <FamilyPanel person={view!.person} onShare={() => setShare(true)} />}
       </main>
       {share && <FamilyInviteSheet onClose={() => setShare(false)} />}
@@ -213,13 +223,14 @@ export function TreeScreen({ start = 'me' }: { start?: string }) {
             <article className={view.restricted ? 'focus' : `focus st-${st}`}>
               {mine && <span className="rel me">أنت</span>}
               <div className="focus-head">
-                {!view.restricted && p.registered && <Avatar personId={p.id} name={p.name} />}
+                {!view.restricted && p.registered && !p.linked && <Avatar personId={p.id} name={p.name} />}
                 <h1 ref={top} tabIndex={-1}>{p.name}</h1>
               </div>
               {!view.restricted && <>
                 <p className="full">{p.nasab.slice(0, 4).map((n, i) => (i ? `${p.nasab[i - 1]!.gender === 'f' ? 'بنت' : 'بن'} ` : '') + n.name).join(' ')}{p.family ? ` · عائلة ${p.family}` : ''}</p>
                 <span className="state"><i className={`mk ${st}`} aria-hidden="true" />{stLabel}</span>
-                {p.registered && !mine && !p.veiled && <PersonDetails personId={p.id} mine={false} />}
+                {p.registered && !p.linked && !mine && !p.veiled && <PersonDetails personId={p.id} mine={false} />}
+                {p.linked && <button type="button" className="linkish" onClick={() => go(p.linked!, true)}>{p.gender === 'f' ? 'بطاقتها في عائلتها' : 'بطاقته في عائلته'}</button>}
                 <div className="stats">
                   {p.counts.sons + p.counts.daughters > 0 ? (
                     <>
@@ -233,6 +244,7 @@ export function TreeScreen({ start = 'me' }: { start?: string }) {
               </>}
               {view.restricted && <>
                 <p className="kinship">{p.title}</p>
+                <span className="state"><i className={`mk ${st}`} aria-hidden="true" />{stLabel}</span>
                 {p.veiled && <p className="hint">يظهر الاسم حسب إعداد الخصوصية.</p>}
               </>}
               {(p.mother || p.milkMothers?.length || p.spouses.length > 0) ? (
@@ -269,7 +281,7 @@ export function TreeScreen({ start = 'me' }: { start?: string }) {
                   <button type="button" className="btn primary small" onClick={() => setAdding(true)}>أضف قريبًا</button>
                   {mine && <button type="button" className="btn quiet small" onClick={() => setEditing(true)}>عدّل بياناتك</button>}
                   {/* D-092: someone who joined but never saved his sign-in can be invited again */}
-                  {!mine && (!p.registered || !p.saved) && p.alive !== false && <InviteButton key={p.id} personId={p.id} label={p.gender === 'f' ? 'ادعُها' : 'ادعُه'} />}
+                  {!mine && !p.linked && (!p.registered || !p.saved) && p.alive !== false && <InviteButton key={p.id} personId={p.id} label={p.gender === 'f' ? 'ادعُها' : 'ادعُه'} />}
                   <button type="button" className="btn quiet small" aria-haspopup="dialog" onClick={() => setPersonMenu(true)}>⋯ المزيد</button>
                   {notice && <p className="note" role="status">{typeof notice === 'string' ? notice : <>
                     {notice.text}{notice.showFamilyConnections && <> <a href="/tree/family-connections">أقاربي عبر العائلات</a></>}
@@ -329,6 +341,10 @@ export function TreeScreen({ start = 'me' }: { start?: string }) {
               <li><a href="/confirmations">تأكيدات بانتظارك</a></li>
               <li><a href="/tree/edits">تعديلاتي</a></li>
               <li><a href="/import">استيراد ملف شجرة (GEDCOM)</a></li>
+              <li><a href="/tree/quality">جودة البيانات</a></li>
+              {/* Owner's note of 2026-11-24: only what he may see; women hidden from him are «كريمة» (D-154). */}
+              <li><a href="/api/tree/export.xlsx" download>صدّر الشجرة ملف Excel</a></li>
+              <li><a href="/api/tree/export.ged" download>صدّر الشجرة ملف GEDCOM</a></li>
             </ul>
           </div>
         </div>
@@ -389,7 +405,7 @@ export function TreeScreen({ start = 'me' }: { start?: string }) {
           text: matched ? 'طُوبق سجل القريب في شجرة عائلته. اعرض الأقارب المقرّبين من' : 'حُفظ ارتباط القريب بالعائلة. يمكنك مطابقة سجله لعرض الأقارب المقرّبين.',
           showFamilyConnections: matched,
         }); void load(p.id); }} />)}
-      {adding && p && <AddRelativeSheet node={{ id: p.id, name: p.name, gender: p.gender, hasFather: !!localFatherId, hasMother: !!p.mother && !p.mother.restricted, spouses: p.spouses.filter(x => !x.restricted).map(x => ({ id: x.id, name: x.name })) }} onClose={() => setAdding(false)} onAdded={() => void load(p.id)} />}
+      {adding && p && <AddRelativeSheet node={{ id: p.id, name: p.name, gender: p.gender, hasFather: !!localFatherId, hasMother: !!p.mother && !p.mother.restricted, spouses: p.spouses.filter(x => !x.restricted).map(x => ({ id: x.id, name: x.name })) }} onClose={() => { setAdding(false); setAddInitial(null); }} onAdded={() => void load(p.id)} initial={addInitial} />}
       {searching && <SearchSheet onClose={() => setSearching(false)} onPick={id => { setSearching(false); go(id); }} />}
     </div>
   );
