@@ -72,7 +72,7 @@ export function FamilyConnections() {
     </article>)}
     {view && view.changes.length > 0 && <h2 className="subtitle">الصلات التي أضفتها</h2>}
     {view?.changes.map(change => <div key={change.id} className="card flow">
-      <p>{change.relation}</p>
+      <p>{change.name ? `${change.relation} ${change.name}` : change.relation}</p>
       {pending === change.id ? <div className="chips-row">
         <button type="button" className="btn quiet danger" disabled={busy} onClick={() => void undo(change.id)}>أكّد فك الصلة</button>
         <button type="button" className="btn quiet" disabled={busy} onClick={() => setPending(null)}>إلغاء</button>

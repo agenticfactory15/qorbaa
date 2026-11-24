@@ -201,4 +201,30 @@ describe.skipIf(!testUrl)('a wife who joins through her own family', () => {
     await http().post(`/api/persons/limited-relatives/${change}/undo`).set('cookie', fahd).send({}).expect(200);
     expect(await bodies(fahd)).toEqual([]);
   });
+
+  // Review of the cross-family linking work (D-169–D-175), 2026-11-24.
+  it('linking the same record twice is refused, not listed as a second «صلة» to undo', async () => {
+    const fahd = await verified(ctx, 'fahd');
+    const her = await herFamily();
+    const body = { relation: 'wife', name: { given: 'ريم', family: 'المثال', father: 'زيد' }, options: { familyId: her.group, match: 'link' } };
+    await http().post(`/api/persons/${P().fahd}/relatives`).set('cookie', fahd).send(body).expect(200);
+    await http().post(`/api/persons/${P().fahd}/relatives`).set('cookie', fahd).send(body).expect(409, { error: 'relative_already_linked' });
+    expect((await connections(fahd)).changes).toEqual([expect.objectContaining({ relation: 'زوجتك', name: 'ريم' })]);
+    // Nor is a local copy of her added under «أضف شخصًا آخر بهذا الاسم».
+    await http().post(`/api/persons/${P().fahd}/relatives`).set('cookie', fahd)
+      .send({ ...body, options: { ...body.options, match: 'new' } }).expect(409, { error: 'relative_already_linked' });
+    expect((await ctx.pool.query("select count(*)::int as n from person_name where given = 'ريم'")).rows[0].n).toBe(1);
+  });
+
+  it('the matching flow asks before adding a second wife with the same name (D-133), and adds on «شخص آخر»', async () => {
+    const fahd = await verified(ctx, 'fahd');
+    const add = (options: object) => http().post(`/api/persons/${P().fahd}/relatives`).set('cookie', fahd)
+      .send({ relation: 'wife', name: { given: 'هند' }, alive: true, options });
+    const first = await add({ match: 'search' }).expect(200);
+    const again = await add({ match: 'search' }).expect(409);
+    expect(again.body).toMatchObject({ error: 'same_name', personId: first.body.personId });
+    await add({ match: 'new' }).expect(409);
+    await add({ match: 'new', sameNameOk: true }).expect(200);
+    expect((await ctx.pool.query("select count(*)::int as n from person_name where given = 'هند'")).rows[0].n).toBe(2);
+  });
 });

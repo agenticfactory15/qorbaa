@@ -387,7 +387,8 @@ export class RelativesService {
     // D-133 (owner, 2026-11-18): the same wife was added four times, once as the mother of each son, so each son had his
     // own copy of her. Before adding, look among the people this one could be (the father's wives for a mother, my
     // wives, my children, my siblings) for the same name; if found, ask instead of adding a copy.
-    if (!smart && opts.sameNameOk !== true) {
+    // Review 2026-11-24: the matching flow (D-169) had dropped this check, so the same wife could be added twice again.
+    if (opts.match !== 'link' && opts.sameNameOk !== true) {
       const pool = kind === 'mother' ? (father ? kin.marriages(father).map(m => m.spouse) : [])
         : kind === 'wife' || kind === 'husband' ? kin.marriages(nodeId).map(m => m.spouse)
         : kind === 'son' || kind === 'daughter' ? kin.children(nodeId)
@@ -403,6 +404,19 @@ export class RelativesService {
           throw new ConflictException({ error: 'same_name', personId: hit.person_id, hidden });
         }
       }
+    }
+    // A relative with this name already linked to this person from another family is not added again as a copy.
+    if (opts.match !== 'link' && kind !== 'brother' && kind !== 'sister') {
+      const { rowCount } = await this.pool.query(
+        `select from relation r join person_record a on a.id = r.from_record join person_record b on b.id = r.to_record
+           join person other on other.id = case when a.person_id = $1 then b.person_id else a.person_id end
+           join person_name n on n.person_id = other.id
+          where r.limited_family_link and r.status = 'confirmed' and (a.person_id = $1 or b.person_id = $1)
+            and other.removed_at is null and other.gender = $2 and n.search_key = $3
+            and r.type = $4 and (r.type = 'SPOUSE_OF' or (case when $5 then b.person_id else a.person_id end) = $1)`,
+        [nodeId, gender, normalizeName(name.given), kind === 'wife' || kind === 'husband' ? 'SPOUSE_OF' : kind === 'milk_mother' ? 'NURSED_BY' : 'PARENT_OF',
+          kind === 'father' || kind === 'mother']);
+      if (rowCount) throw new ConflictException({ error: 'relative_already_linked' });
     }
     if (smart && opts.match !== 'new') await this.limits.consume({ bucket: 'relative:match', max: 60, windowMinutes: 60 }, accountId);
     return tx(this.pool, async c => {
@@ -466,9 +480,11 @@ export class RelativesService {
       if (!existing && (birth || death)) await c.query(`update person set birth_calendar = $2, birth_year = $3, birth_precision = $4, death_calendar = $5, death_year = $6, death_precision = $7 where id = $1`,
         [p.personId, birth?.calendar ?? null, birth?.year ?? null, birth ? 'year' : null, death?.calendar ?? null, death?.year ?? null, death ? 'year' : null]);
       if (!existing && (kunya || nickname)) await c.query('update person_name set kunya = $2, nickname = $3 where person_id = $1', [p.personId, kunya, nickname]);
+      let inserted = 0;
       const link = async (type: 'PARENT_OF' | 'SPOUSE_OF', from: string, to: string) => {
         if (smart && await this.checkExistingLink(c, type, from, to)) return;
         await addRelation(c, type, from, to, 'confirmed', accountId, cs, limited);
+        inserted++;
       };
       if (kind === 'father' || kind === 'mother') {
         await link('PARENT_OF', p.recordId, node);
@@ -504,6 +520,8 @@ export class RelativesService {
         if (existing && !limited && kin.relations(nodeId, p.personId).some(r => r.type === 'milk')) throw new ConflictException({ error: 'relative_already_linked' });
         await addNursingRelation(c, node, p.recordId, accountId, cs, limited);
       }
+      // Linking the same record again changes nothing: say so instead of listing an empty «صلة» to undo (review 2026-11-24).
+      if (existing && kind !== 'milk_mother' && !inserted) throw new ConflictException({ error: 'relative_already_linked' });
       // A member who links a relative in another tree may be recorded there already (owner's report, 2026-11-24).
       if (limited) await suggestLinks(c, nodeId);
       return { personId: p.personId, name: name.given, alive: life === 'alive' ? true : life === 'deceased' ? false : null, matched: !!existing, limited };

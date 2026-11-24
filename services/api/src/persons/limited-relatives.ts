@@ -77,7 +77,7 @@ export async function limitedRelatives(c: Db, viewer: string, account: string, f
   let focusedPerson: FamilyFocusContact | null = null;
 
   const relatives = new Map<string, { id: string; name: string; relation: string; invitable: boolean }>();
-  const changes = new Map<string, { id: string; relation: string }>();
+  const changes = new Map<string, { id: string; relation: string; name?: string }>();
   // The engine that authorized each linked relative (feed audience checks) and, for a local record matched to a
   // member in another family, that member as the viewer may see him or her (joined state on the local card).
   const engines = new Map<string, Kinship>();
@@ -144,7 +144,7 @@ export async function limitedRelatives(c: Db, viewer: string, account: string, f
     for (const link of bridge) {
       if (!link.changeId || link.createdBy !== account) continue;
       const other = link.a === viewer ? link.b : link.a;
-      changes.set(link.changeId, { id: link.changeId, relation: (link.direct && kin.title(viewer, other)) || 'صلة بين عائلتين' });
+      changes.set(link.changeId, { id: link.changeId, relation: (link.direct && kin.title(viewer, other)) || 'صلة بين عائلتين', ...(link.direct && relatives.has(other) ? { name: relatives.get(other)!.name } : {}) });
     }
   }
   return {

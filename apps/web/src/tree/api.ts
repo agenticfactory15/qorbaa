@@ -75,7 +75,7 @@ export interface PendingRelative { id: string; node: string; name: string; famil
 export const relativeFamilies = (id: string, name: string) => post<RelativeFamily[]>(`persons/${id}/relative-families`, { name });
 /** «هل هي …؟»: a relative recorded here may be the member who joined through another family. */
 export interface LinkSuggestion { id: string; node: string; name: string; family: string; gender: 'm' | 'f'; title: string | null }
-export const limitedRelatives = () => call<{ relatives: { id: string; name: string; relation: string; invitable: boolean }[]; changes: { id: string; relation: string }[]; pending: PendingRelative[]; suggestions?: LinkSuggestion[] }>('persons/limited-relatives', 'GET');
+export const limitedRelatives = () => call<{ relatives: { id: string; name: string; relation: string; invitable: boolean }[]; changes: { id: string; relation: string; name?: string }[]; pending: PendingRelative[]; suggestions?: LinkSuggestion[] }>('persons/limited-relatives', 'GET');
 export const answerLinkSuggestion = (id: string, answer: 'yes' | 'no') => post<{ linked: boolean }>(`persons/link-suggestions/${id}`, { answer });
 export const undoLimitedLink = (id: string) => post<{ ok: true }>(`persons/limited-relatives/${id}/undo`);
 export const resolveLimitedLink = (id: string, familyId: string, ancestors: string[], link: boolean, familyOnly?: boolean) =>
