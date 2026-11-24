@@ -5,7 +5,9 @@ export interface Note { id: string; text: string; sensitive: boolean; updatedAt:
 export interface Memory { id: string; body: string; state: string; author: string; authorTitle: string | null; mine: boolean; createdAt: string; share?: { id: string; audience: string } | null }
 export interface Wafa { personId: string; name: string; nasab: string; title: string | null; gender: 'm' | 'f'; birth: { calendar: string; year: number } | null; death: { calendar: string; year: number } | null; memories: Memory[] }
 export interface Elder { personId: string; name: string; title: string | null; age: number; city: string | null }
-export interface Card { personId: string; names: string[]; family: string | null; tribe: string | null; text: string; shareable: boolean; blockedReason: string | null }
+export interface Card { personId: string; gender?: 'm' | 'f'; names: string[]; family: string | null; tribe: string | null; text: string; shareable: boolean; blockedReason: string | null }
+/** The public, read-only card behind the QR code (no sign-in): only what the card itself shows. */
+export type PublicCard = Pick<Card, 'personId' | 'gender' | 'names' | 'family' | 'tribe' | 'text'>;
 export interface FamilyPage {
   id: string; kind: string; name: string; generations: number; founder: { personId: string; name: string } | null;
   stats: { total: number; alive: number; deceased: number; men: number; women: number; registered: number; cities: { city: string; n: number }[] };
@@ -28,6 +30,8 @@ export const addMemory = (id: string, body: string, share: 'verified' | 'close' 
 export const objectMemory = (id: string, reason: string) => call<{ state: string }>(`memories/${id}/objection`, 'POST', { reason });
 export const getElders = (min: number) => call<Elder[]>(`elders?min=${min}`);
 export const getCard = (id: string) => call<Card>(`persons/${id}/lineage-card`);
+export const shareCard = (id: string) => call<{ token: string }>(`persons/${id}/lineage-card/link`, 'POST');
+export const getPublicCard = (token: string) => call<PublicCard>(`public/cards/${encodeURIComponent(token)}`);
 export const myGroups = () => call<{ id: string; kind: string; name: string }[]>('groups/mine');
 export const getFamily = (id: string) => call<FamilyPage>(`groups/${id}`);
 export const setTribe = (groupId: string, name: string) => call<{ tribeId: string }>(`groups/${groupId}/tribe`, 'PUT', { name });

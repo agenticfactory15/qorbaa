@@ -82,6 +82,16 @@ describe('#83', () => {
     expect(screen.getByRole('button', { name: /تركي/ })).toBeTruthy();
   });
 
+  it('owner’s note 2026-11-24: «القائمة» has no fold option and lists branches closed in the drawing', async () => {
+    sessionStorage.setItem('qurba.tree.closed', JSON.stringify(['s1']));
+    render(<Root path="/tree" search="" />);
+    fireEvent.click(await screen.findByRole('button', { name: 'قائمة' }));
+    expect(await screen.findByRole('button', { name: /تركي/ })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /^اطوِ/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^افتح/ })).toBeNull();
+    expect(screen.queryByText(/اطوِ/)).toBeNull();
+  });
+
   it('shows fold and open directly in الرسم even when only the root has children', async () => {
     const shallow = { ...branch, nodes: branch.nodes.slice(0, 3) };
     vi.stubGlobal('fetch', vi.fn((url: string) => String(url).includes('/branch/') ? reply(shallow) : route(url)));

@@ -8,6 +8,7 @@ import { personOfAccount, type Db } from '../persons/persons';
 import { RolesService } from '../roles/roles.service';
 import { requireAdminFamily } from '../persons/admin-scope';
 import { normalizeName } from '@qurba/arabic';
+import { randomBytes } from 'node:crypto';
 import { PolicyService } from '../policy/policy.service';
 import { open, seal } from './notes.crypto';
 import { shareAudience, TimelineService } from '../timeline/timeline.service';
@@ -181,10 +182,14 @@ export class PagesService {
   // ---- Lineage card (FR-024, D-030, D-075) ----
   async lineageCard(accountId: string, personId: string) {
     const me = await this.relative(accountId, personId);
+    return this.cardOf(me.kin, personId);
+  }
+
+  private async cardOf(kin: { parents(x: string): string[]; male(x: string): boolean }, personId: string, maskFirst = false) {
     const chain: string[] = [personId];
     let blocked: { at: string; reason: 'unconfirmed' | 'disputed' } | null = null;
     for (let c = personId; chain.length < 40;) {
-      const f = me.kin.parents(c).find(x => me.kin.male(x));
+      const f = kin.parents(c).find(x => kin.male(x));
       // Is there a pending or disputed father link here? Then the card stops and cannot be shared (no skipped generation).
       const other = await this.pool.query<{ status: 'unconfirmed' | 'disputed' }>(
         `select r.status from relation r join person_record cr on cr.id = r.to_record join person_record fr on fr.id = r.from_record join person f on f.id = fr.person_id and f.gender = 'm'
@@ -194,16 +199,56 @@ export class PagesService {
       chain.push(f); c = f;
     }
     const nm = await this.names(chain);
+    // Public view: a woman's name stays with her audience (D-101, D-154); only she can share it herself.
+    if (maskFirst && !kin.male(personId)) nm.set(personId, 'كريمة');
     const group = (await this.pool.query<{ family: string | null; parent: string | null; tribe: string | null }>(
       `select g.name as family, pg.kind as parent, pg.name as tribe from membership m join kin_group g on g.id = m.group_id and g.kind = 'family'
          left join kin_group pg on pg.id = g.parent_group_id where m.person_id = $1 and m.basis = 'lineage' limit 1`, [chain.at(-1)])).rows[0];
     const names = chain.map(c => nm.get(c)!);
-    const text = names.map((n, i) => (i ? `${me.kin.male(chain[i - 1]!) ? 'بن' : 'بنت'} ` : '') + n).join(' ') + (group?.family ? ` آل ${group.family}` : '') + (group?.tribe ? `، من ${group.tribe}` : '');
+    const text = names.map((n, i) => (i ? `${kin.male(chain[i - 1]!) ? 'بن' : 'بنت'} ` : '') + n).join(' ') + (group?.family ? ` آل ${group.family}` : '') + (group?.tribe ? `، من ${group.tribe}` : '');
     return {
-      personId, names, family: group?.family ?? null, tribe: group?.tribe ?? null, text,
+      personId, gender: kin.male(personId) ? 'm' as const : 'f' as const, names, family: group?.family ?? null, tribe: group?.tribe ?? null, text,
       shareable: !blocked,
       blockedReason: blocked ? (blocked.reason === 'disputed' ? `في نسب ${nm.get(blocked.at)} رواية مختلَف فيها` : `في نسب ${nm.get(blocked.at)} رابط لم يُؤكَّد بعد`) : null,
     };
+  }
+
+  /**
+   * The card's QR code and shared link open without sign-in (owner's note 2026-11-24). A verified relative who may see the
+   * card gets one random token per person (the same one again on every visit). Refused while the card cannot be shared.
+   */
+  async shareCard(accountId: string, personId: string) {
+    const card = await this.lineageCard(accountId, personId);
+    if (!card.shareable) throw new ConflictException({ error: 'not_shareable' });
+    const token = randomBytes(16).toString('base64url');
+    const r = await this.pool.query<{ token: string }>(
+      `with ins as (insert into lineage_card_link (token, person_id, created_by) values ($1, $2, $3) on conflict (person_id, created_by) do nothing returning token)
+       select token from ins union all select token from lineage_card_link where person_id = $2 and created_by = $3 limit 1`, [token, personId, accountId]);
+    return { token: r.rows[0]!.token };
+  }
+
+  /**
+   * The public, read-only card: only what the card shows (the names of the father line, the family and the tribe). It is
+   * recomputed on every read with the sharer's rights: a card that became unconfirmed or disputed, a relation that is no
+   * longer verified, a block either way or a suspended sharer all close it. A woman's own name shows only when she shared it.
+   */
+  async publicCard(token: string) {
+    const gone = () => new NotFoundException({ error: 'not_found' });
+    if (typeof token !== 'string' || !/^[A-Za-z0-9_-]{22}$/.test(token)) throw gone();
+    const link = (await this.pool.query<{ person_id: string; created_by: string; subject_account: string | null }>(
+      `select l.person_id, l.created_by, p.account_id as subject_account from lineage_card_link l
+         join person p on p.id = l.person_id and p.removed_at is null
+         join account a on a.id = l.created_by and a.status = 'active'
+        where l.token = $1`, [token])).rows[0];
+    if (!link) throw gone();
+    if (link.subject_account && link.subject_account !== link.created_by && (await this.pool.query(
+      `select 1 from block where (blocker_account_id = $1 and blocked_account_id = $2) or (blocker_account_id = $2 and blocked_account_id = $1)`,
+      [link.created_by, link.subject_account])).rowCount) throw gone();
+    let me: Awaited<ReturnType<PagesService['relative']>>;
+    try { me = await this.relative(link.created_by, link.person_id); } catch { throw gone(); }
+    const card = await this.cardOf(me.kin, link.person_id, link.subject_account !== link.created_by);
+    if (!card.shareable) throw new NotFoundException({ error: 'not_shareable' });
+    return { personId: card.personId, gender: card.gender, names: card.names, family: card.family, tribe: card.tribe, text: card.text };
   }
 
   // ---- Family page (FR-020) and tribe page (FR-021) ----

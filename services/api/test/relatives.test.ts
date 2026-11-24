@@ -43,8 +43,8 @@ describe.skipIf(!testUrl)('relatives and invitations', () => {
     const restrictedWife = await http().get(`/api/tree/family-focus/${wife.personId}`).set('cookie', c).expect(200);
     expect(restrictedWife.body).toMatchObject({
       fatherId: father.personId,
-      fatherGeneration: [{ id: father.personId, title: 'أبوك', restricted: true }],
-      person: { spouses: [{ id: P().fahd, title: 'زوجك' }] },
+      fatherGeneration: [{ id: father.personId, title: 'والد زوجتك', relationshipTitle: 'أبوك', restricted: true }],
+      person: { spouses: [{ id: P().fahd, title: 'أنت', relationshipTitle: 'زوجك' }] },
     });
     const hisFocus = await http().get('/api/tree/focus/me').set('cookie', c).expect(200);
     expect(hisFocus.body.person.spouses).toEqual([expect.objectContaining({ id: wife.personId, restricted: true })]);
@@ -129,7 +129,8 @@ describe.skipIf(!testUrl)('relatives and invitations', () => {
     expect(JSON.stringify(current.body)).not.toContain(distant.personId);
     const remoteFocus = await http().get(`/api/tree/family-focus/${remoteFather.personId}`).set('cookie', grandson).expect(200);
     expect(remoteFocus.body).toMatchObject({ restricted: true, person: { id: remoteFather.personId, familyId: null } });
-    expect(remoteFocus.body.children).toContainEqual(expect.objectContaining({ id: remote.personId, title: 'ابنتك' }));
+    // Owner's note 2026-11-24: the one-person view titles are the viewer's; the focused person's relation is relationshipTitle.
+    expect(remoteFocus.body.children).toContainEqual(expect.objectContaining({ id: remote.personId, title: 'جدتك لأبيك', relationshipTitle: 'ابنتك' }));
     expect(JSON.stringify(remoteFocus.body)).not.toContain(distant.personId);
     await http().get(`/api/tree/family-focus/${distant.personId}`).set('cookie', grandson).expect(404);
     await http().get(`/api/tree/branch/${remoteFather.personId}`).set('cookie', grandson).expect(404);

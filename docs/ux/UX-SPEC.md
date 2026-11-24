@@ -338,7 +338,7 @@ The goal is that every member, every week, does one small thing that makes the t
 
 Shared pages supply the generic Qurba preview image at an absolute HTTPS URL in the built HTML. Web Push supplies the Qurba app icon as PNG and a transparent monochrome logo for systems that render a notification badge.
 
-In the drawn tree, «اطوِ الفروع» and «افتح الفروع» are visible alongside the zoom controls whenever the loaded tree has at least one branch. A branch can also be toggled from the control under its name.
+In the drawn tree, «اطوِ الفروع» and «افتح الفروع» are visible alongside the zoom controls whenever the loaded tree has at least one branch. A branch can also be toggled from the control under its name. «القائمة» has no folding: it always lists everyone in the window (owner's note 2026-11-24).
 
 **Weekly «جديد شجرتك».** *Deferred in MVP v3* (digests are deferred); joins and waiting verifications arrive as inbox items.
 
@@ -361,7 +361,7 @@ Built at `/import` (entry: the tree's «⋯»), with `/confirmations` for the re
 
 ### Kinship on the tree card (FR-011, D-170)
 
-Show one short relation line, such as «ابن عمك». Replace the generic distant blood title with «تلتقيان عند جدّك الخامس، [الاسم]» or the corresponding feminine form. The ordinal counts links from the viewer. From eleven links onward use «جدّك المشترك» or «جدّتك المشتركة» with the generation count. Only show a named shortcut when the ancestor's name is visible. «الطريق إليه/إليها» shows the complete path on demand, with the same privacy masking.
+Show one short relation line, such as «ابن عمك». Replace the generic distant blood title with «تلتقيان عند جدّك الخامس، [الاسم]» or the corresponding feminine form. The ordinal counts links from the viewer. From eleven links onward use «جدّك المشترك» or «جدّتك المشتركة» with the generation count. The ancestor's name is shown only when visible, and it is plain text: the whole box is one button that opens «صلة القرابة» (owner's note 2026-11-24). «صلة القرابة» (formerly «الطريق إليه/إليها») opens with the relation in large type and one sentence («تلتقيان عند إبراهيم، جدك لأبيك. بينك وبينه جيلان، وبين خالد وبينه جيلان.»), then the shared ancestor on top and the two lines below it side by side, one row per generation, the viewer and the person highlighted. A path through a marriage is listed step by step. Every title is the viewer's; masking as everywhere else.
 
 ### Adding a relative and continuing after a private invitation (D-169)
 

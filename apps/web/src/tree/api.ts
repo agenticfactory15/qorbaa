@@ -14,6 +14,8 @@ export interface FocusView {
     nasab: TreeNode[];
     commonAncestor?: { gender: 'm' | 'f'; generations: number; person: { id: string; name: string } | null } | null;
     path: { id: string; name: string; title: string }[];
+    /** «صلة القرابة»: the two blood lines below the shared ancestor; null when the way runs through a marriage. */
+    meeting?: Meeting | null;
     counts: { sons: number; daughters: number; descendants: number };
     mother: (TreeNode & { family: string | null }) | null;
     milkMothers?: TreeNode[];
@@ -22,10 +24,11 @@ export interface FocusView {
   grandfather: TreeNode | null;
   fatherId: string | null;
   fatherGeneration: TreeNode[];
-  maternalGeneration?: TreeNode[];
   siblings: TreeNode[];
   children: (TreeNode & { motherName: string | null; kids: number })[];
 }
+export interface MeetingStep { id: string; name: string; gender: 'm' | 'f'; title: string | null }
+export interface Meeting { up: number; down: number; ancestor: MeetingStep; mine: MeetingStep[]; theirs: MeetingStep[] }
 export interface SearchHit extends TreeNode { nasab: string; family: string | null; degree: number | null }
 
 async function get<T>(path: string): Promise<T> {

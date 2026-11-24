@@ -19,6 +19,9 @@ export class PagesController {
   @Delete('memories/:id') async delMemory(@Req() req: Request, @Param('id') id: string) { await this.pages.removeMemory(await this.acc(req), id); return { ok: true }; }
 
   @Get('elders') async elders(@Req() req: Request, @Query('min') min?: string) { return this.pages.elders(await this.acc(req), min); }
+  @Post('persons/:id/lineage-card/link') @HttpCode(200) async shareCard(@Req() req: Request, @Param('id') id: string) { return this.pages.shareCard(await this.acc(req), id); }
+  // Public, no sign-in: the card's QR code and shared link (owner's note 2026-11-24).
+  @Get('public/cards/:token') async publicCard(@Param('token') token: string) { return this.pages.publicCard(token); }
   @Get('persons/:id/lineage-card') async card(@Req() req: Request, @Param('id') id: string) { return this.pages.lineageCard(await this.acc(req), id); }
 
   @Get('groups/mine') async mine(@Req() req: Request) { return this.pages.myGroups(await this.acc(req)); }

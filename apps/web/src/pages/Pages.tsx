@@ -1,5 +1,5 @@
 import { FamilyStats } from './FamilyStats';
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { GroupReferenceContent } from '../catalog/CatalogScreens';
 import { getPersonProfile } from '../privacy/api';
 import { toArabicDigits } from '@qurba/calendar';
@@ -8,7 +8,7 @@ import { ApiError } from '../auth/api';
 import { ReportButton } from '../moderation/Moderation';
 import { InviteFriendButton } from '../join/InviteFriend';
 import { ShareChoice, ShareStatus, type ShareAudience } from '../timeline/Share';
-import { addMemory, addNote, deleteNote, editAbout, getCard, getElders, getFamily, getNotes, getWafa, myGroups, objectMemory, setTribe, type Card, type Elder, type FamilyPage, type Narration, type Note, type Ref, type Wafa } from './api';
+import { addMemory, addNote, deleteNote, editAbout, getCard, getElders, getFamily, getNotes, getPublicCard, getWafa, myGroups, objectMemory, setTribe, shareCard, type Card, type PublicCard, type Elder, type FamilyPage, type Narration, type Note, type Ref, type Wafa } from './api';
 import { FamilyHistory } from './FamilyHistory';
 import { ChatLinks } from './ChatLinks';
 import { CitedText, Narrations, RefsEditor, RefsList, WikiHistory } from './Wiki';
@@ -124,31 +124,81 @@ function QrCode({ value, label }: { value: string; label: string }) {
   return svg ? <div className="qr" role="img" aria-label={label} dangerouslySetInnerHTML={{ __html: svg }} /> : null;
 }
 
+/**
+ * The card's face (owner's note 2026-11-24): the family and the tribe stand out, then the person's name and his fathers.
+ * The same face is shown to the member and, read-only, behind the QR code.
+ */
+function CardFace({ card, children }: { card: PublicCard; children?: ReactNode }) {
+  const [first, ...fathers] = card.names;
+  return (
+    <article className="card lineage-card" aria-label={`بطاقة نسب ${first ?? ''}`}>
+      <p className="lc-eyebrow">بطاقة النسب</p>
+      {card.family && <p className="lc-family">آل {card.family}</p>}
+      {card.tribe && <p className="lc-tribe"><span className="lc-tribe-lbl">من</span> {card.tribe}</p>}
+      <div className="lc-rule" aria-hidden="true" />
+      <p className="lc-name">{first}</p>
+      {fathers.length > 0 && (
+        <ol className="lc-chain" aria-label="سلسلة الآباء">
+          {fathers.map((n, i) => <li key={`${i}-${n}`}><span className="bin">{i === 0 && card.gender === 'f' ? 'بنت' : 'بن'}</span> {n}</li>)}
+        </ol>
+      )}
+      <p className="lc-gens">{card.names.length > 1 ? `${num(card.names.length)} أجيال من روابط مؤكَّدة` : 'من روابط مؤكَّدة'}</p>
+      {children}
+    </article>
+  );
+}
+
 export function CardPage({ id }: { id: string }) {
   const [c, setC] = useState<Card | null | 'x'>(null);
   const [copied, setCopied] = useState<string | null>(null);
+  const [link, setLink] = useState<string | null>(null);
+  const [linkFailed, setLinkFailed] = useState(false);
   useEffect(() => { getCard(id).then(setC, () => setC('x')); }, [id]);
+  // The QR code and the shared link open a public, read-only card: no sign-in needed (owner's note 2026-11-24).
+  useEffect(() => {
+    if (!c || c === 'x' || !c.shareable) return;
+    shareCard(id).then(r => setLink(`${location.origin}/c/${r.token}`), () => setLinkFailed(true));
+  }, [c, id]);
   if (c === 'x') return <NotFound />;
   if (!c) return <Shell busy><p className="muted" role="status">لحظة…</p></Shell>;
-  // The QR code and the shared link open the tree on this person with «الطريق إليه» for a relative who scans it.
-  const meetLink = `${location.origin}/tree/${id}`;
   return (
     <Shell>
       <section className="flow">
         <h1 className="title">بطاقة النسب</h1>
-        <div className="card lineage-card">
-          <p className="lineage-text">{c.text}</p>
-          {c.shareable && <QrCode value={meetLink} label="رمز يفتح الشجرة على صاحب البطاقة" />}
-        </div>
+        <CardFace card={c}>
+          {c.shareable && link && <QrCode value={link} label="رمز يفتح بطاقة النسب دون تسجيل دخول" />}
+        </CardFace>
         <p className="hint">من روابط مؤكَّدة في الشجرة فقط، دون تخطّي جيل. ليست وثيقة رسمية.</p>
-        {c.shareable && <p className="hint">يمسح قريبك الرمز بكاميرا جواله فتفتح له الشجرة على صاحب البطاقة، ويرى أين يلتقيان.</p>}
+        {c.shareable && <p className="hint">من يمسح الرمز بكاميرا جواله يرى هذه البطاقة دون تسجيل، ولا يرى غيرها. ومن كان من أقاربه في قُربى يفتح منها صلة القرابة بينهما.</p>}
         {c.shareable ? (
           <>
-            <a className="btn primary" href={`https://wa.me/?text=${encodeURIComponent(`${c.text}\n${meetLink}`)}`} target="_blank" rel="noopener">شارك عبر واتساب</a>
+            {linkFailed && <p className="alert" role="alert">تعذّر تجهيز رابط البطاقة. أعد فتح الصفحة.</p>}
+            {link
+              ? <a className="btn primary" href={`https://wa.me/?text=${encodeURIComponent(`${c.text}\n${link}`)}`} target="_blank" rel="noopener">شارك عبر واتساب</a>
+              : <button type="button" className="btn primary" aria-disabled="true" disabled>شارك عبر واتساب</button>}
             <button type="button" className="btn quiet" onClick={async () => { try { await navigator.clipboard.writeText(c.text); setCopied('✓ نُسخ'); } catch { setCopied('تعذّر النسخ.'); } }}>انسخ</button>
             {copied && <p className="note" role="status">{copied}</p>}
           </>
         ) : <p className="alert" role="alert">لا يمكن نسخها أو مشاركتها الآن: {c.blockedReason}.</p>}
+      </section>
+    </Shell>
+  );
+}
+
+/** /c/<token>: the card behind the QR code, for anyone, without sign-in. Only the names, the family and the tribe. */
+export function PublicCardPage({ token }: { token: string }) {
+  const [c, setC] = useState<PublicCard | null | 'x'>(null);
+  useEffect(() => { getPublicCard(token).then(setC, () => setC('x')); }, [token]);
+  if (c === 'x') return <Shell><section className="flow"><h1 className="title">البطاقة غير متاحة</h1><p className="lead">ربما تغيّر شيء في النسب فأُوقفت مشاركتها، أو الرابط غير كامل.</p><a className="btn quiet" href="/">قُربى</a></section></Shell>;
+  if (!c) return <Shell busy><p className="muted" role="status">لحظة…</p></Shell>;
+  return (
+    <Shell>
+      <section className="flow">
+        <h1 className="sr">بطاقة النسب</h1>
+        <CardFace card={c} />
+        <p className="hint">من روابط مؤكَّدة في شجرة العائلة على قُربى. ليست وثيقة رسمية.</p>
+        <a className="btn primary" href={`/tree/${c.personId}`}>صلة القرابة بينكما في قُربى</a>
+        <p className="hint">تظهر لك الصلة إن كنت من أقاربه المسجّلين في قُربى.</p>
       </section>
     </Shell>
   );
