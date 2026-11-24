@@ -194,7 +194,9 @@ export function BranchView({ focusId, mode, onPick, restore, descendantsOnly = f
     // Center inside the drawing so the page does not scroll past its controls.
     const frame = box.current.getBoundingClientRect();
     const node = focus.getBoundingClientRect();
-    box.current.scrollBy?.({ left: node.left + node.width / 2 - frame.left - frame.width / 2, top: node.top + node.height / 2 - frame.top - frame.height / 2 });
+    // On a phone the frame runs under the fixed bars at the bottom: centre in the part of it that shows.
+    const shown = Math.max(node.height * 2, Math.min(frame.bottom, (window.innerHeight || frame.bottom) - 140) - frame.top);
+    box.current.scrollBy?.({ left: node.left + node.width / 2 - frame.left - frame.width / 2, top: node.top + node.height / 2 - frame.top - Math.min(frame.height, shown) / 2 });
   }, [lay, mode, b]);
   useEffect(() => { setSel(null); }, [b, orient]);
   if (b === 'x') return <p className="alert" role="alert">تعذّر تحميل الفرع.</p>;

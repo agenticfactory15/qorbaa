@@ -99,6 +99,13 @@ describe.each<[Orient, Dims]>([['v', NODE], ['h', NODE_H]])('tree layout, %s', (
     const end = d.split(' ').slice(-2).map(Number);
     if (orient === 'v') { expect([x1, y1]).toEqual([a.x, a.y + dims.h / 2]); expect(end).toEqual([c.x, c.y - dims.h / 2]); }
     else { expect([x1, y1]).toEqual([a.x - dims.w / 2, a.y]); expect(end).toEqual([c.x + dims.w / 2, c.y]); }
+    // a far son (wide window): rounded elbows along the gap between generations, ending at the son's edge
+    const wide = layout(family([8, 4]), true, dims, orient);
+    const fa = wide.pos.get('r')!, fc = wide.pos.get('r.0')!;
+    const far = edgePath(fa, fc, wide);
+    expect(far).toContain('Q');
+    expect(far.endsWith(orient === 'v' ? `V${fc.y - dims.h / 2}` : `H${fc.x + dims.w / 2}`)).toBe(true);
+    expect(far.startsWith(orient === 'v' ? `M${fa.x} ${fa.y + dims.h / 2}` : `M${fa.x - dims.w / 2} ${fa.y}`)).toBe(true);
   });
 
   it('lays out a 600-person window quickly (Spike B budget)', () => {

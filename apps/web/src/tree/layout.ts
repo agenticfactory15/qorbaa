@@ -75,12 +75,19 @@ export function bands(l: Layout, rtl = true): { depth: number; x: number; y: num
 /** A branch as a smooth curve from the father's edge that faces his children to the child's edge that faces him. */
 export function edgePath(a: Pos, z: Pos, l: Pick<Layout, 'orient' | 'dims'>, rtl = true): string {
   const { w, h } = l.dims;
+  // A near son gets one S-curve; a far one (a wide window of 600) a line with rounded elbows, so long branches
+  // run along the gap between generations instead of slanting across the cards.
+  const f = (n: number) => Math.round(n * 10) / 10;
   if (l.orient === 'v') {
-    const y1 = a.y + h / 2, y2 = z.y - h / 2, m = (y1 + y2) / 2;
-    return `M${a.x} ${y1}C${a.x} ${m} ${z.x} ${m} ${z.x} ${y2}`;
+    const y1 = a.y + h / 2, y2 = z.y - h / 2, m = (y1 + y2) / 2, dx = z.x - a.x;
+    if (Math.abs(dx) <= 2 * (y2 - y1)) return `M${a.x} ${y1}C${a.x} ${m} ${z.x} ${m} ${z.x} ${y2}`;
+    const r = Math.min(14, (y2 - y1) / 2), s = Math.sign(dx);
+    return `M${a.x} ${y1}V${f(m - r)}Q${a.x} ${f(m)} ${f(a.x + s * r)} ${f(m)}H${f(z.x - s * r)}Q${z.x} ${f(m)} ${z.x} ${f(m + r)}V${y2}`;
   }
-  const s = rtl ? -1 : 1, x1 = a.x + (s * w) / 2, x2 = z.x - (s * w) / 2, m = (x1 + x2) / 2;
-  return `M${x1} ${a.y}C${m} ${a.y} ${m} ${z.y} ${x2} ${z.y}`;
+  const s = rtl ? -1 : 1, x1 = a.x + (s * w) / 2, x2 = z.x - (s * w) / 2, m = (x1 + x2) / 2, dy = z.y - a.y;
+  if (Math.abs(dy) <= 2 * Math.abs(x2 - x1)) return `M${x1} ${a.y}C${m} ${a.y} ${m} ${z.y} ${x2} ${z.y}`;
+  const r = Math.min(14, Math.abs(x2 - x1) / 2), t = Math.sign(dy);
+  return `M${x1} ${a.y}H${f(m - s * r)}Q${f(m)} ${a.y} ${f(m)} ${f(a.y + t * r)}V${f(z.y - t * r)}Q${f(m)} ${z.y} ${f(m + s * r)} ${z.y}H${x2}`;
 }
 
 // Readable names (no clipped or broken words): the box grows to the longest name in the window, up to a limit,
