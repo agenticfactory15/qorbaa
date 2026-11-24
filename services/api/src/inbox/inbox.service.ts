@@ -32,6 +32,23 @@ export class InboxService {
     const [type, id] = (ref ?? ':').split(':');
     switch (kind) {
       case 'invitee_joined': return { text: `انضم ${await this.name(v, id!)} بدعوتك. شكرًا لك على الصلة.`, href: `/tree` };
+      // Owner's report (2026-11-24): a relative recorded in this tree joined through another family.
+      case 'linked_relative_joined': {
+        const p = (await this.pool.query<{ gender: 'm' | 'f'; given: string }>(
+          'select p.gender, n.given from person p join person_name n on n.person_id = p.id where p.id = $1 and p.removed_at is null', [id])).rows[0];
+        if (!p) return null;
+        const local = !!v.kin?.has(id!);
+        return { text: `${p.gender === 'f' ? 'انضمّت' : 'انضمّ'} ${local ? await this.name(v, id!) : p.given} إلى قُربى.`, href: local ? `/tree/${id}` : '/tree/family-connections' };
+      }
+      case 'family_link_suggestion': {
+        const s = (await this.pool.query<{ person_id: string; family: string; gender: 'm' | 'f'; given: string }>(
+          `select s.person_id, g.name as family, p.gender, n.given from family_link_suggestion s join kin_group g on g.id = s.family_id
+             join person p on p.id = s.person_id join person_name n on n.person_id = s.candidate_id
+            where s.id = $1 and s.answer is null and not exists (select from person_family_link l where l.person_id = s.person_id)`, [id])).rows[0];
+        if (!s) return null;
+        const f = s.gender === 'f';
+        return { text: `${f ? 'انضمّت' : 'انضمّ'} ${s.given} من عائلة ${s.family} إلى قُربى. هل ${f ? 'هي' : 'هو'} ${await this.name(v, s.person_id)} في شجرتك؟`, href: '/tree/family-connections' };
+      }
       case 'invite_not_him': return { text: `وصل رابط دعوة ${await this.name(v, id!)} إلى غير صاحبه، فأُغلق. تأكد من الرقم وأرسل رابطًا جديدًا.`, href: '/invite' };
       case 'recovered_by_relative': return { text: `استعاد ${await this.name(v, id!)} دخوله إلى قُربى برابطك.`, href: '/tree' };
       case 'account_reopened': {

@@ -21,6 +21,9 @@ export class PersonsController {
   @Post('limited-relatives/:id/resolve') @HttpCode(200) async resolveConnection(@Req() req: Request, @Param('id') id: string, @Body() b: Record<string, unknown>) {
     return this.relatives.resolveConnection(await this.acc(req), id, b ?? {});
   }
+  @Post('link-suggestions/:id') @HttpCode(200) async answerSuggestion(@Req() req: Request, @Param('id') id: string, @Body() b: { answer?: unknown }) {
+    return this.relatives.answerSuggestion(await this.acc(req), id, b?.answer);
+  }
   @Post('invite') @HttpCode(200) async inviteMany(@Req() req: Request, @Body() b: { personIds?: unknown }) { return this.send.prepare(await this.acc(req), b?.personIds); }
   @Get(':id/facts') async facts(@Req() req: Request, @Param('id') id: string) { return this.relatives.getFacts(await this.acc(req), id); }
   @Put(':id/facts') async setFacts(@Req() req: Request, @Param('id') id: string, @Body() b: Record<string, unknown>) { return this.relatives.setFacts(await this.acc(req), id, b ?? {}); }

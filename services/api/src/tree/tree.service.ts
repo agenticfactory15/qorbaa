@@ -15,7 +15,11 @@ import { personOfAccount, signInSaved } from '../persons/persons';
 // Privacy (D-046, NFR-020): only the viewer's verified relatives (same component, confirmed edges) are returned, and only
 // lineage data: name, gender, living or deceased, joined or not. No phone, city or other personal data here.
 
-export interface TreeNode { id: string; name: string; gender: 'm' | 'f'; alive: boolean | null; registered: boolean; saved: boolean; title: string | null; veiled?: boolean; restricted?: true; relationshipTitle?: string | null }
+export interface TreeNode {
+  id: string; name: string; gender: 'm' | 'f'; alive: boolean | null; registered: boolean; saved: boolean; title: string | null; veiled?: boolean; restricted?: true; relationshipTitle?: string | null;
+  /** A local record matched to a member in another family: that member's id (opened as a restricted card). */
+  linked?: string;
+}
 export interface FocusView {
   me: string;
   restricted?: true;
@@ -47,8 +51,15 @@ export interface SearchHit extends TreeNode { nasab: string; family: string | nu
 type LinkedScope = Awaited<ReturnType<typeof limitedRelatives>>;
 type LinkedNode = CircleEntry & { node: TreeNode };
 
-function restrictedNode({ id, name, gender, veiled }: FamilyFocusContact, title: string | null, relationshipTitle?: string | null): TreeNode {
-  return { id, name, gender, title, veiled, restricted: true, alive: null, registered: false, saved: false, ...(relationshipTitle === undefined ? {} : { relationshipTitle }) };
+function restrictedNode({ id, name, gender, veiled, registered, saved, alive }: FamilyFocusContact, title: string | null, relationshipTitle?: string | null): TreeNode {
+  return { id, name, gender, title, veiled, restricted: true, alive, registered, saved, ...(relationshipTitle === undefined ? {} : { relationshipTitle }) };
+}
+
+/** A local record matched to a member of another family shows that member's joined state (owner's report, 2026-11-24). */
+function withLinked<T extends TreeNode>(node: T, linked: LinkedScope['linkedRecords']): T {
+  const other = linked.get(node.id);
+  if (!other || node.registered) return node;
+  return { ...node, registered: other.registered, saved: other.saved, linked: other.id };
 }
 
 function placeLinked(view: FocusView, links: LinkedNode[], aliases: LinkedScope['visibleAliases']): FocusView {
@@ -151,11 +162,11 @@ export class TreeService {
       // Owner's note 2026-11-24: titles in the one-person view are the viewer's relation; the focused person's relation stays in relationshipTitle.
       if (entry.restricted) return [{ ...entry, node: restrictedNode(entry.restricted, entry.restricted.relation, entry.title) }];
       const row = rows.get(entry.id);
-      return row ? [{ ...entry, node: {
+      return row ? [{ ...entry, node: withLinked({
         id: row.id, name: row.given, gender: row.gender, title: row.id === me ? 'أنت' : kin.title(me, row.id), relationshipTitle: entry.title, veiled: row.veiled,
         alive: row.life_status === 'alive' ? true : row.life_status === 'deceased' ? false : null,
         registered: row.registered, saved: row.saved,
-      } }] : [];
+      }, scope.linkedRecords) }] : [];
     });
     return placeLinked({
       me, restricted: true,
@@ -202,7 +213,7 @@ export class TreeService {
     });
     const node = (x: string): TreeNode => {
       const r = rows.get(x)!;
-      return { id: x, name: r.given, gender: r.gender, alive: r.life_status === 'alive' ? true : r.life_status === 'deceased' ? false : null, registered: r.registered, saved: r.saved, title: x === me ? 'أنت' : kin.title(me, x), ...(r.veiled ? { veiled: true } : {}) };
+      return withLinked({ id: x, name: r.given, gender: r.gender, alive: r.life_status === 'alive' ? true : r.life_status === 'deceased' ? false : null, registered: r.registered, saved: r.saved, title: x === me ? 'أنت' : kin.title(me, x), ...(r.veiled ? { veiled: true } : {}) }, scope.linkedRecords);
     };
     const relativeNode = (x: string) => ({ ...node(x), relationshipTitle: kin.title(id, x) });
     const withFamily = (x: string) => ({ ...relativeNode(x), family: rows.get(x)!.family });
@@ -261,7 +272,7 @@ export class TreeService {
     const id = target === 'me' ? me : target;
     if (!/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(id)) throw new NotFoundException({ error: 'not_found' });
     const local = kin.has(id) && kin.connected(me, id);
-    const { focusedPerson, circleContacts, visibleAliases } = await limitedRelatives(this.pool, me, accountId, { id, local });
+    const { focusedPerson, circleContacts, visibleAliases, linkedRecords } = await limitedRelatives(this.pool, me, accountId, { id, local });
     if (!local && !focusedPerson) throw new NotFoundException({ error: 'not_found' });
     const entries = local ? relativeCircle(kin, id) : new Map<string, CircleEntry>();
     if (!local) {
@@ -282,10 +293,10 @@ export class TreeService {
     const ordered = [...rows.values()].sort((a, b) => (a.birth_year ?? 9999) - (b.birth_year ?? 9999) || a.created_at.getTime() - b.created_at.getTime());
     for (const row of ordered) {
       const { group, title, half } = entries.get(row.id)!;
-      byGroup.get(group)!.push({
+      byGroup.get(group)!.push(withLinked({
         id: row.id, name: row.given, gender: row.gender, alive: row.life_status === 'alive' ? true : row.life_status === 'deceased' ? false : null,
         registered: row.registered, saved: row.saved, title, half, ...(row.veiled ? { veiled: true } : {}),
-      });
+      }, linkedRecords));
     }
     for (const { group, title, half, restricted } of circleContacts) {
       if (!restricted) continue;

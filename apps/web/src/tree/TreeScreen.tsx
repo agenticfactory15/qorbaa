@@ -213,13 +213,14 @@ export function TreeScreen({ start = 'me' }: { start?: string }) {
             <article className={view.restricted ? 'focus' : `focus st-${st}`}>
               {mine && <span className="rel me">أنت</span>}
               <div className="focus-head">
-                {!view.restricted && p.registered && <Avatar personId={p.id} name={p.name} />}
+                {!view.restricted && p.registered && !p.linked && <Avatar personId={p.id} name={p.name} />}
                 <h1 ref={top} tabIndex={-1}>{p.name}</h1>
               </div>
               {!view.restricted && <>
                 <p className="full">{p.nasab.slice(0, 4).map((n, i) => (i ? `${p.nasab[i - 1]!.gender === 'f' ? 'بنت' : 'بن'} ` : '') + n.name).join(' ')}{p.family ? ` · عائلة ${p.family}` : ''}</p>
                 <span className="state"><i className={`mk ${st}`} aria-hidden="true" />{stLabel}</span>
-                {p.registered && !mine && !p.veiled && <PersonDetails personId={p.id} mine={false} />}
+                {p.registered && !p.linked && !mine && !p.veiled && <PersonDetails personId={p.id} mine={false} />}
+                {p.linked && <button type="button" className="linkish" onClick={() => go(p.linked!, true)}>{p.gender === 'f' ? 'بطاقتها في عائلتها' : 'بطاقته في عائلته'}</button>}
                 <div className="stats">
                   {p.counts.sons + p.counts.daughters > 0 ? (
                     <>
@@ -233,6 +234,7 @@ export function TreeScreen({ start = 'me' }: { start?: string }) {
               </>}
               {view.restricted && <>
                 <p className="kinship">{p.title}</p>
+                <span className="state"><i className={`mk ${st}`} aria-hidden="true" />{stLabel}</span>
                 {p.veiled && <p className="hint">يظهر الاسم حسب إعداد الخصوصية.</p>}
               </>}
               {(p.mother || p.milkMothers?.length || p.spouses.length > 0) ? (
@@ -269,7 +271,7 @@ export function TreeScreen({ start = 'me' }: { start?: string }) {
                   <button type="button" className="btn primary small" onClick={() => setAdding(true)}>أضف قريبًا</button>
                   {mine && <button type="button" className="btn quiet small" onClick={() => setEditing(true)}>عدّل بياناتك</button>}
                   {/* D-092: someone who joined but never saved his sign-in can be invited again */}
-                  {!mine && (!p.registered || !p.saved) && p.alive !== false && <InviteButton key={p.id} personId={p.id} label={p.gender === 'f' ? 'ادعُها' : 'ادعُه'} />}
+                  {!mine && !p.linked && (!p.registered || !p.saved) && p.alive !== false && <InviteButton key={p.id} personId={p.id} label={p.gender === 'f' ? 'ادعُها' : 'ادعُه'} />}
                   <button type="button" className="btn quiet small" aria-haspopup="dialog" onClick={() => setPersonMenu(true)}>⋯ المزيد</button>
                   {notice && <p className="note" role="status">{typeof notice === 'string' ? notice : <>
                     {notice.text}{notice.showFamilyConnections && <> <a href="/tree/family-connections">أقاربي عبر العائلات</a></>}

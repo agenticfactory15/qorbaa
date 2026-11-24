@@ -5,6 +5,7 @@ import { sameName } from '@qurba/arabic';
 import { PG, tx } from '../db/db';
 import { hashToken, looksLikeToken, newToken } from './tokens';
 import { signInSaved } from '../persons/persons';
+import { announceJoin } from '../persons/cross-family-join';
 
 export const MAX_ATTEMPTS = 3;
 export const INVITE_DAYS = 14;
@@ -178,6 +179,7 @@ export class InvitesService {
       const acc = await c.query<{ id: string }>('insert into account default values returning id');
       const accountId = acc.rows[0]!.id;
       await c.query('update person set account_id = $1, life_status = $3 where id = $2', [accountId, i.person_id, 'alive']);
+      await announceJoin(c, i.person_id);
       await c.query('update invite set used_at = now() where id = $1', [i.id]);
       await c.query(
         `insert into verification_case (subject_account_id, method, target_person_id, required_yes, state, closed_at)

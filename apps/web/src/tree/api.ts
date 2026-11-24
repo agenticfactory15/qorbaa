@@ -2,7 +2,9 @@
 import { ApiError } from '../auth/api';
 import type { CitySelection } from '../profile/api';
 
-export interface TreeNode { id: string; name: string; gender: 'm' | 'f'; alive: boolean | null; registered: boolean; saved: boolean; title: string | null; /** D-154: name is masked in the tree. */ veiled?: boolean; restricted?: true; relationshipTitle?: string | null }
+export interface TreeNode { id: string; name: string; gender: 'm' | 'f'; alive: boolean | null; registered: boolean; saved: boolean; title: string | null; /** D-154: name is masked in the tree. */ veiled?: boolean; restricted?: true; relationshipTitle?: string | null;
+  /** A record here matched to a member who joined in another family: that member's id (owner's report, 2026-11-24). */
+  linked?: string }
 export interface FocusView {
   me: string;
   restricted?: true;
@@ -71,7 +73,10 @@ export const addRelative = (nodeId: string, relation: RelationKind, name: { give
 export interface RelativeFamily { id: string; name: string; tribe: string | null; about: string | null; home: boolean }
 export interface PendingRelative { id: string; node: string; name: string; family: string; ancestors: string[] }
 export const relativeFamilies = (id: string, name: string) => post<RelativeFamily[]>(`persons/${id}/relative-families`, { name });
-export const limitedRelatives = () => call<{ relatives: { id: string; name: string; relation: string; invitable: boolean }[]; changes: { id: string; relation: string }[]; pending: PendingRelative[] }>('persons/limited-relatives', 'GET');
+/** «هل هي …؟»: a relative recorded here may be the member who joined through another family. */
+export interface LinkSuggestion { id: string; node: string; name: string; family: string; gender: 'm' | 'f'; title: string | null }
+export const limitedRelatives = () => call<{ relatives: { id: string; name: string; relation: string; invitable: boolean }[]; changes: { id: string; relation: string }[]; pending: PendingRelative[]; suggestions?: LinkSuggestion[] }>('persons/limited-relatives', 'GET');
+export const answerLinkSuggestion = (id: string, answer: 'yes' | 'no') => post<{ linked: boolean }>(`persons/link-suggestions/${id}`, { answer });
 export const undoLimitedLink = (id: string) => post<{ ok: true }>(`persons/limited-relatives/${id}/undo`);
 export const resolveLimitedLink = (id: string, familyId: string, ancestors: string[], link: boolean, familyOnly?: boolean) =>
   post<{ matched: boolean }>(`persons/limited-relatives/${id}/resolve`, { familyId, ancestors, link, ...(familyOnly ? { familyOnly } : {}) });

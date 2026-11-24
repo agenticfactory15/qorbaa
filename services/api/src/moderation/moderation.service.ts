@@ -8,6 +8,7 @@ import { findOrCreateTribe, lockFamilyIdentity } from '../join/family';
 import { requireAdminFamily, requireAdminFamilyPerson } from '../persons/admin-scope';
 import { removePerson } from '../changes/changes.service';
 import { changeSet, optionalNamePart, personOfAccount } from '../persons/persons';
+import { announceJoin } from '../persons/cross-family-join';
 import { open } from '../relatives/notes.crypto';
 import { RolesService } from '../roles/roles.service';
 
@@ -427,6 +428,7 @@ export class ModerationService {
         if (t.account_id) throw new ConflictException({ error: 'record_has_account' });
         await c.query(`update person set account_id = $1, life_status = 'alive' where id = $2`, [v.subject_account_id, v.target_person_id]);
         await c.query(`insert into inbox_item (account_id, kind, object_ref, dedupe_key) values ($1, 'claim_verified', $2, $3) on conflict do nothing`, [v.subject_account_id, `case:${caseId}`, `verified:${caseId}`]);
+        await announceJoin(c, v.target_person_id);
       }
       await c.query(`update verification_case set state = $2, closed_at = now() where id = $1`, [caseId, decision === 'verify' ? 'verified' : 'rejected']);
       await this.roles.audit(c, admin, `admin.claim_${decision}`, `case:${caseId}`);

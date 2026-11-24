@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ApiError } from '../auth/api';
 import { InviteButton } from './TreeActions';
-import { limitedRelatives, resolveLimitedLink, undoLimitedLink } from './api';
+import { answerLinkSuggestion, limitedRelatives, resolveLimitedLink, undoLimitedLink } from './api';
 
 import { RelativeFamilyMatch } from './RelativeFamilyMatch';
 
@@ -9,7 +9,7 @@ export function FamilyConnections() {
   const [view, setView] = useState<Awaited<ReturnType<typeof limitedRelatives>> | null>(null);
   const [pending, setPending] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<'session' | 'offline' | 'load' | 'undo' | null>(null);
+  const [error, setError] = useState<'session' | 'offline' | 'load' | 'undo' | 'answer' | null>(null);
 
   async function refresh() {
     setError(null);
@@ -35,6 +35,15 @@ export function FamilyConnections() {
     finally { setBusy(false); }
   }
 
+  async function answer(id: string, value: 'yes' | 'no') {
+    setBusy(true); setError(null);
+    try {
+      await answerLinkSuggestion(id, value);
+      await refresh();
+    } catch { setError('answer'); }
+    finally { setBusy(false); }
+  }
+
   return <section className="flow">
     <a className="back-link" href="/tree">العودة إلى الشجرة</a>
     <h1 className="title">الأقارب المقرّبون عبر العائلات</h1>
@@ -42,11 +51,20 @@ export function FamilyConnections() {
       <p className="alert" role="alert">{error === 'session' ? 'انتهت جلستك. سجّل الدخول لعرض الأقارب.'
         : error === 'offline' ? 'تعذّر الاتصال. تحقّق من اتصالك بالإنترنت.'
         : error === 'undo' ? 'تعذّر التراجع عن الربط. يمكنك المحاولة مرة أخرى.'
+        : error === 'answer' ? 'تعذّر حفظ إجابتك. أعد المحاولة.'
         : 'تعذّر تحميل قائمة الأقارب عبر العائلات.'}</p>
       {error === 'session' && <a className="btn quiet" href="/sign-in">سجّل الدخول</a>}
       {(error === 'load' || error === 'offline') && <button type="button" className="btn quiet" onClick={() => void refresh()}>أعد تحميل القائمة</button>}
     </div>}
     {!view && !error && <p role="status">لحظة…</p>}
+    {view?.suggestions?.map(s => <article key={s.id} className="card flow">
+      <p>{s.gender === 'f' ? 'انضمّت' : 'انضمّ'} {s.name} من عائلة {s.family} إلى قُربى. هل {s.gender === 'f' ? 'هي' : 'هو'} {s.title ? `${s.title} ` : ''}{s.name} في شجرتك؟</p>
+      <p className="hint">إن أجبت بنعم ظهر {s.gender === 'f' ? 'انضمامها' : 'انضمامه'} في شجرتك، ويمكنك التراجع لاحقًا.</p>
+      <div className="chips-row">
+        <button type="button" className="btn primary small" disabled={busy} onClick={() => void answer(s.id, 'yes')}>نعم، {s.gender === 'f' ? 'هي' : 'هو'}</button>
+        <button type="button" className="btn quiet small" disabled={busy} onClick={() => void answer(s.id, 'no')}>لا</button>
+      </div>
+    </article>)}
     {view?.relatives.length === 0 && <p className="hint">لا توجد صلات بعائلات أخرى تظهر لك الآن.</p>}
     {view?.relatives.map(p => <article key={p.id} className="card flow">
       <b>{p.name}</b><p className="hint">{p.relation}</p>

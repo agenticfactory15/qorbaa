@@ -26,7 +26,7 @@ export function pushSenderFromEnv(env = process.env): PushSender {
 export const CATEGORIES = ['joins', 'news', 'comments', 'corrections', 'aid', 'games'] as const;
 export type Category = (typeof CATEGORIES)[number];
 export const CATEGORY_OF: Record<string, Category | 'account'> = {
-  invitee_joined: 'joins', invite_not_him: 'joins', recovered_by_relative: 'joins', claim_verified: 'joins',
+  invitee_joined: 'joins', invite_not_him: 'joins', recovered_by_relative: 'joins', claim_verified: 'joins', linked_relative_joined: 'joins', family_link_suggestion: 'joins',
   post_consent: 'news', post_declined: 'news', gathering: 'news',
   comment: 'comments', message: 'comments',
   confirm_change: 'corrections', verify_claim: 'corrections', report: 'corrections',
