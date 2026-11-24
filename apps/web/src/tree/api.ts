@@ -79,6 +79,10 @@ export interface AddChoices {
   spouseFamilyKnown?: Record<string, boolean>;
   father: { personId: string; name: string | null } | null; mother: { personId: string; name: string | null } | null;
   motherlessChildren: { personId: string; name: string; gender: 'm' | 'f' }[]; otherWivesOfFather: { personId: string; name: string }[]; hidden: number;
+  /** Owner, 2026-11-24: her children with no father recorded, asked about when a husband is added. */
+  fatherlessChildren?: { personId: string; name: string; gender: 'm' | 'f' }[];
+  childrenWithOtherParent?: number;
+  spouses?: { personId: string; name: string }[];
 }
 // D-104: a relative's facts.
 export interface YearV { calendar: 'hijri_umq' | 'greg'; year: number }
@@ -145,4 +149,6 @@ export const addChoices = (id: string) => call<AddChoices>(`persons/${id}/add-op
 export const childOptions = (id: string) => call<{ personId: string; name: string; gender: 'm' | 'f' }[]>(`persons/${id}/child-options`, 'GET');
 export const setMother = (id: string, personId: string) => call<{ ok: true }>(`persons/${id}/mother`, 'PUT', { personId });
 export const removePerson = (id: string, reason: string) => call<{ state: 'applied' | 'pending' }>(`persons/${id}/remove`, 'POST', { reason });
+/** Owner, 2026-11-24: how a removal goes for this member: at once (he added him, or he moderates the family) or after confirmations. */
+export const removalMode = (id: string) => call<{ mode: 'direct' | 'moderator' | 'confirm'; blocked: 'registered' | 'has_children' | null }>(`persons/${id}/removal`, 'GET');
 export const sameAs = (id: string, personId: string) => call<{ state: string }>(`persons/${id}/same-as`, 'POST', { personId });

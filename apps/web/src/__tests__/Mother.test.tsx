@@ -75,11 +75,15 @@ describe('a child’s mother is chosen, never assumed (owner: a father may have 
     const added = vi.fn();
     render(<AddRelativeSheet node={{ id: 's1', name: 'سعد', gender: 'm', hasFather: true }} onClose={() => undefined} onAdded={added} initial="mother" />);
     fireEvent.change(screen.getByLabelText('الاسم الأول'), { target: { value: 'لولوه' } });
+    // Owner, 2026-11-24: the father is recorded, so whether she is his wife is asked first, never assumed.
+    expect((await screen.findByRole('button', { name: 'أجب عن السؤال أعلاه أولًا' }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByRole('radio', { name: 'نعم، زوجته' }));
     fireEvent.click(screen.getByRole('button', { name: 'ابحث عن القريب' }));
     fireEvent.click(await screen.findByRole('button', { name: 'اربط بالسجل الموجود' }));
     expect(await screen.findByText('رُبطت الصلة بالسجل الموجود.')).toBeTruthy();
     const posts = fetch.mock.calls.filter(c => c[1]?.method === 'POST');
     expect(posts.map(item => body(item).options.match)).toEqual(['search', 'link']);
+    expect(posts.map(item => body(item).options.spouseOfParent)).toEqual([true, true]);
     expect(added).toHaveBeenCalledOnce();
   });
 

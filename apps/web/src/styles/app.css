@@ -896,3 +896,12 @@ button.nav-item { border: 0; font: inherit; font-size: 12px; font-weight: 600; c
 .card-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .card-actions .btn { white-space: nowrap; }
 .menu-h { margin: var(--space-2) 0 0; font-size: 12px; font-weight: 700; color: var(--muted); }
+
+/* Owner, 2026-11-24: «عدّل البيانات» in clear sections with the save button always in view (phones first). */
+.edit-section { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-lg); padding: var(--space-4); margin-top: var(--space-3); }
+.edit-section-title { margin: 0; font-size: 16px; font-weight: 700; color: var(--ink); }
+.edit-form { padding-top: var(--space-2); }
+.year-field .cal-pick { flex-direction: row; flex-wrap: wrap; gap: var(--space-2); }
+.year-field .cal-pick legend { margin: 0; }
+.sheet .sheet-actions { display: flex; flex-direction: column; gap: var(--space-2); background: var(--surface); border-top: 1px solid var(--line); padding: var(--space-3) max(16px, env(safe-area-inset-right, 0px)) calc(var(--space-3) + env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px)); }
+.sheet .sheet-actions .btn { width: 100%; }
