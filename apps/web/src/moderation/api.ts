@@ -11,7 +11,7 @@ async function call<T>(path: string, method = 'GET', body?: unknown): Promise<T>
   if (!r.ok) throw new ApiError(r.status, json?.error ?? `http_${r.status}`);
   return json as T;
 }
-export type ObjectType = 'post' | 'comment' | 'memory' | 'about' | 'account';
+export type ObjectType = 'post' | 'comment' | 'memory' | 'about' | 'account' | 'message';
 export interface ReportRow { id: string; objectType: ObjectType; objectId: string; reason: string; state: string; excerpt: string; objectState: string; createdAt: string }
 export const report = (objectType: ObjectType, objectId: string, reason: string) => call<{ ok: true }>('reports', 'POST', { objectType, objectId, reason });
 export const myRoles = () => call<{ moderator: boolean; superAdmin: boolean }>('me/roles');

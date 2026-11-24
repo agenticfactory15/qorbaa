@@ -17,7 +17,7 @@ import {
 // admin console (FR-090). Server-side roles decide everything; these screens only show what the server allows.
 
 const codeOf = (e: unknown) => (e instanceof ApiError ? e.code : 'unknown');
-const TYPE_LABEL: Record<ObjectType, string> = { post: 'خبر', comment: 'تعليق', memory: 'ذكرى', about: 'نبذة العائلة', account: 'حساب ليس لصاحبه' };
+const TYPE_LABEL: Record<ObjectType, string> = { post: 'خبر', comment: 'تعليق', memory: 'ذكرى', about: 'نبذة العائلة', account: 'حساب ليس لصاحبه', message: 'رسالة خاصة' };
 
 /** «إبلاغ» under any post, comment, memory or family text. */
 export function ReportButton({ type, id, label = 'إبلاغ', doneText = 'وصل بلاغك إلى مشرف العائلة. شكرًا لك.' }: { type: ObjectType; id: string; label?: string; doneText?: string }) {
@@ -65,6 +65,7 @@ export function ModerationPage() {
             <p className="post-author">{TYPE_LABEL[r.objectType]}{view !== 'open' ? ` · ${r.state === 'hidden' ? 'أُخفي' : r.state === 'dismissed' ? 'لا مخالفة' : 'عند مشرف المنصة'}` : ''}</p>
             <p className="post-body">«{r.excerpt}»</p>
             <p className="hint">سبب البلاغ: {r.reason}</p>
+            {r.objectType === 'message' && <p className="hint">اسم المرسل يظهر لك وحدك ليُنظر في البلاغ، ويُسجَّل اطلاعك عليه. لا تُخبر به أحدًا.</p>}
             {view === 'open' && <div className="actions">
               <button type="button" className="btn quiet small danger" onClick={() => act(modAct(r.id, 'hide'), 'أُخفي.')}>أخفِ</button>
               <button type="button" className="btn quiet small" onClick={() => act(modAct(r.id, 'dismiss'), 'أُبقي كما هو.')}>لا مخالفة</button>

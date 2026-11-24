@@ -7,8 +7,8 @@ import { EnableButton, PUSH_GAINS, PushSteps } from './PushPrompts';
 // On iPhone, Web Push works only from Qurba added to the home screen; the condition is explained here, in context.
 // D-131: the page says where this device stands, the way there from each state, and offers a test notification.
 
-type Category = 'joins' | 'news' | 'comments' | 'corrections' | 'aid' | 'games';
-const LABEL: Record<Category, string> = { joins: 'الدعوات والانضمام', news: 'أخبار العائلة', comments: 'التعليقات والتفاعل', corrections: 'التأكيدات والتصحيحات', aid: 'طلبات المساعدة', games: 'الألعاب والتحديات' };
+type Category = 'joins' | 'news' | 'comments' | 'corrections' | 'aid' | 'games' | 'messages';
+const LABEL: Record<Category, string> = { joins: 'الدعوات والانضمام', news: 'أخبار العائلة', comments: 'التعليقات والتفاعل', corrections: 'التأكيدات والتصحيحات', aid: 'طلبات المساعدة', games: 'الألعاب والتحديات', messages: 'الرسائل' };
 
 export function NotificationsPage() {
   const [cfg, setCfg] = useState<PushConfig | null>(null);
@@ -32,7 +32,7 @@ export function NotificationsPage() {
     <Shell busy={!cfg}>
       <section className="flow">
         <h1 className="title">التنبيهات</h1>
-        <p className="lead">كل إشعار يصل إلى صفحة الإشعارات في قُربى دائمًا. التنبيه على الجهاز يخبرك به حين يحدث، ويقول فقط «لديك إشعار جديد»، دون أسماء أو تفاصيل.</p>
+        <p className="lead">كل إشعار ورسالة يصلان إلى قُربى دائمًا. التنبيه على الجهاز يخبرك به حين يحدث، ويقول فقط «لديك إشعار جديد»، دون أسماء أو تفاصيل.</p>
         {cfg && !cfg.enabled && <p className="note">التنبيهات على الأجهزة غير مفعّلة في قُربى بعد. تصلك الإشعارات داخل التطبيق.</p>}
         {state !== 'loading' && state !== 'server_off' && (
           <section className={`push-status ${state === 'on' ? 'on' : 'off'}`} aria-live="polite">
@@ -48,7 +48,6 @@ export function NotificationsPage() {
             </>}
           </section>
         )}
-        <p className="hint">لا يصل أكثر من تنبيه واحد كل عشر دقائق، وما زاد تجده في الإشعارات.</p>
         {prefs && (
           <fieldset className="choice">
             <legend>التنبيه على الجهاز لكل نوع</legend>

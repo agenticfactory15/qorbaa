@@ -386,13 +386,17 @@ export function Consents() {
   );
 }
 
-export function Inbox() {
+/**
+ * The notifications list: since the owner's request of 2026-11-24 the first tab of the inbox, which notifications and
+ * messages share behind one icon (`messages/Inbox.tsx`). Opening it marks them read.
+ */
+export function Notices({ onRead }: { onRead?: () => void }) {
   const [box, setBox] = useState<{ items: InboxEntry[]; unread: number } | null>(null);
-  useEffect(() => { getInbox().then(b => { setBox(b); if (b.unread) void markInboxRead(); }, () => setBox({ items: [], unread: 0 })); }, []);
+  useEffect(() => { getInbox().then(b => { setBox(b); if (b.unread) void markInboxRead().then(() => onRead?.(), () => undefined); }, () => setBox({ items: [], unread: 0 })); }, []);
   // D-131: the dot on the installed app's icon goes once the inbox is open.
   useEffect(() => { try { void (navigator as Navigator & { clearAppBadge?: () => Promise<void> }).clearAppBadge?.().catch(() => undefined); } catch { /* ignore */ } }, []);
   return (
-    <Page title="الإشعارات">
+    <>
       <PushCard lead="اعرف الجديد حين يصل، لا حين تفتح قُربى" />
       {box && box.items.length === 0 && <p className="lead">لا إشعارات.</p>}
       <a className="link-btn" href="/notifications">إعدادات التنبيهات</a>
@@ -401,6 +405,6 @@ export function Inbox() {
           <li key={i.id}><a className="inbox-item" href={i.href}>{!i.read && <span className="dot-new" aria-label="جديد" />}<span className="nm">{i.text}<small><RelativeTime at={i.createdAt} /></small></span></a></li>
         ))}
       </ul>
-    </Page>
+    </>
   );
 }

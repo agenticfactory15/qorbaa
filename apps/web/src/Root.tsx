@@ -14,7 +14,7 @@ import { BookletPage } from './pages/Booklet';
 import { PrivacyScreen } from './privacy/PrivacyScreen';
 import { JoinFlow } from './join/JoinFlow';
 import { validFamilySlug } from '@qurba/arabic';
-import { Consents, Home, Inbox, PostPage, Publish } from './feed/Feed';
+import { Consents, Home, PostPage, Publish } from './feed/Feed';
 import { CardPage, EldersPage, FamilyPageView, NotesPage, PublicCardPage, WafaPage } from './pages/Pages';
 import { CasePage, FundConsole, IhsanHomePage, ReferralsPage, RequestPage } from './ihsan/Ihsan';
 import { AdminConsole, FeedbackPage, ModerationPage } from './moderation/Moderation';
@@ -22,7 +22,8 @@ import { NotificationsPage } from './notifications/Notifications';
 import { AppFrame, type NavKey } from './frame/AppFrame';
 import { CityRelatives } from './pages/CityRelatives';
 import { SilaPage } from './pages/Sila';
-import { MessagesPage, ThreadPage } from './messages/Messages';
+import { ThreadPage } from './messages/Messages';
+import { InboxPage } from './messages/Inbox';
 import { GatheringView, GatheringsPage, NewGathering } from './gatherings/Gatherings';
 import { AbilitiesPage, ChallengePage, ChallengePick, ChampionsPage, GameIntro, GamePlay, GamesHub, GamesPrivacy, GuestPage } from './games/Games';
 
@@ -98,8 +99,9 @@ export function Root({ path = window.location.pathname, search = window.location
   if (/^\/gatherings\/?$/.test(path)) return frame(null, <GatheringsPage />);
   if (/^\/gatherings\/new\/?$/.test(path)) return frame(null, <NewGathering search={search} />);
   const gat = idOf('gatherings'); if (gat) return frame(null, <GatheringView id={gat} />);
-  // D-124: conversations about one subject.
-  if (/^\/messages\/?$/.test(path)) return frame(null, <MessagesPage />);
+  // D-124 conversations about one subject, and private messages between relatives (owner, 2026-11-24): the list is the
+  // inbox's «الرسائل» tab.
+  if (/^\/messages\/?$/.test(path)) return frame('inbox', <InboxPage initial="messages" />);
   const thr = idOf('messages'); if (thr) return frame(null, <ThreadPage id={thr} />);
   if (/^\/games\/?$/.test(path)) return frame('games', <GamesHub />);
   if (/^\/games\/abilities\/?$/.test(path)) return frame('games', <AbilitiesPage />);
@@ -116,7 +118,7 @@ export function Root({ path = window.location.pathname, search = window.location
   if (/^\/admin\/?$/.test(path)) return frame(null, <AdminConsole />);
   if (/^\/notifications\/?$/.test(path)) return frame(null, <NotificationsPage />);
   if (/^\/consents\/?$/.test(path)) return frame(null, <Consents />);
-  if (/^\/inbox\/?$/.test(path)) return frame(null, <Inbox />);
+  if (/^\/inbox\/?$/.test(path)) return frame('inbox', <InboxPage />);
   if (/^\/(feed)?\/?$/.test(path)) return frame('home', <Home />);
   return <App />;
 }

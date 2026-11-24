@@ -110,7 +110,8 @@ export class InboxService {
 
   async list(accountId: string): Promise<{ items: InboxEntry[]; unread: number }> {
     const r = await this.pool.query<{ id: string; kind: string; object_ref: string | null; created_at: Date; read_at: Date | null }>(
-      'select id, kind, object_ref, created_at, read_at from inbox_item where account_id = $1 order by created_at desc limit 100', [accountId]);
+      // Messages have their own tab (owner, 2026-11-24): earlier «رسالة جديدة» items are not repeated here.
+      `select id, kind, object_ref, created_at, read_at from inbox_item where account_id = $1 and kind <> 'message' order by created_at desc limit 100`, [accountId]);
     const items: InboxEntry[] = [];
     const me = (await this.pool.query<{ id: string }>('select id from person where account_id = $1', [accountId])).rows[0]?.id ?? null;
     const v: Viewer = { personId: me, kin: me ? await this.kinship.engineFor(me) : null };

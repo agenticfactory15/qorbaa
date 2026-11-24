@@ -3,6 +3,7 @@ import { toArabicDigits } from '@qurba/calendar';
 import { LogoMark } from '../Logo';
 import { getMe, type Me } from '../auth/api';
 import { getInbox } from '../feed/api';
+import { unreadThreads } from '../messages/api';
 import { getProfile } from '../profile/api';
 import { Icon } from './Icon';
 import { InstallNudge } from './InstallNudge';
@@ -16,7 +17,7 @@ import { askPush, syncPush } from '../notifications/push';
 // One frame for every signed-in page (owner's review 2026-11-13): the same top bar (logo, profile ring, notifications)
 // and the same bottom navigation everywhere, as in a phone app. Public pages (invitation, joining, sign-in) stay plain.
 
-export type NavKey = 'home' | 'tree' | 'publish' | 'games' | 'ihsan' | 'account' | null;
+export type NavKey = 'home' | 'tree' | 'publish' | 'games' | 'ihsan' | 'account' | 'inbox' | null;
 const InFrame = createContext(false);
 /** True inside the app frame: page components then skip their own logo header. */
 export const useInFrame = () => useContext(InFrame);
@@ -53,6 +54,7 @@ export function AppFrame({ current, children }: { current: NavKey; children: Rea
   useBarHeight(topRef, '--app-top-h');
   const [ok, setOk] = useState<boolean | null>(null);
   const [unread, setUnread] = useState(0);
+  const [unreadMsgs, setUnreadMsgs] = useState(0);
   const [percent, setPercent] = useState<number | null>(null);
   const [saved, setSaved] = useState<boolean | null>(null);
   // Owner's notes 5 and 12: the first visit to the home page offers the tour (or «?tour=1» from «حسابي»).
@@ -69,6 +71,7 @@ export function AppFrame({ current, children }: { current: NavKey; children: Rea
       // offer notifications with that very reason (the sheet decides whether it may ask now).
       void syncPush();
       getInbox().then(i => { setUnread(i.unread); if (current === 'home' && i.unread > 0 && tourState() !== null) setTimeout(() => askPush(`${i.unread === 1 ? 'لديك إشعار لم تعرف به' : i.unread === 2 ? 'لديك إشعاران لم تعرف بهما' : `لديك ${toArabicDigits(i.unread)} ${i.unread <= 10 ? 'إشعارات' : 'إشعارًا'} لم تعرف بها`} حين وصل`), 1500); }, () => undefined);
+      unreadThreads().then(r => setUnreadMsgs(r?.unread ?? 0), () => undefined);
       getProfile().then(p => setPercent(p?.completion?.percent ?? null), () => undefined);
       const asked = typeof location !== 'undefined' && new URLSearchParams(location.search).has('tour');
       if (current === 'home' && (asked || tourState() === null)) setTimeout(() => setTour(true), 400);
@@ -87,11 +90,11 @@ export function AppFrame({ current, children }: { current: NavKey; children: Rea
           <nav className="appbar-end" aria-label="الحساب">
             {/* Owner's note 4 (2026-11-17): always shown, also at 100٪, so it is never «gone». */}
             {percent !== null && <CompletionRing percent={percent} />}
-            {/* «حسابي» moved here from the bottom bar to make room for «الألعاب» (D-115). */}
-            <a className="icon-btn" href="/account" aria-label="حسابي" aria-current={current === 'account' ? 'page' : undefined}><Icon name="user" /></a>
-            <a className="icon-btn" href="/inbox" aria-label={unread ? `الإشعارات، ${toArabicDigits(unread)} غير مقروءة` : 'الإشعارات'}>
-              <Icon name="bell" />{unread > 0 && <span className="badge" aria-hidden="true">{toArabicDigits(unread)}</span>}
-            </a>
+            {/* Owner, 2026-11-24: one icon for notifications and messages, opening a page with a tab for each; its badge
+                counts both, and it opens on messages when only messages wait. */}
+            <InboxLink notes={unread} msgs={unreadMsgs} current={current === 'inbox'} />
+            {/* «حسابي» (moved here from the bottom bar, D-115) sits in the corner, where apps keep the profile. */}
+            <a className="icon-btn app-profile" href="/account" aria-label="حسابي" aria-current={current === 'account' ? 'page' : undefined}><Icon name="user" /></a>
           </nav>
         </header>
         <div className="app-body">
@@ -106,6 +109,16 @@ export function AppFrame({ current, children }: { current: NavKey; children: Rea
         <PushAskSheet />
       </div>
     </InFrame.Provider>
+  );
+}
+
+function InboxLink({ notes, msgs, current }: { notes: number; msgs: number; current: boolean }) {
+  const n = notes + msgs;
+  const label = n ? `التنبيهات والرسائل، ${toArabicDigits(n)} ${n === 1 ? 'جديد' : 'جديدة'}` : 'التنبيهات والرسائل';
+  return (
+    <a className="icon-btn" href={!notes && msgs ? '/inbox#messages' : '/inbox'} aria-label={label} aria-current={current ? 'page' : undefined}>
+      <Icon name="inbox" />{n > 0 && <span className="badge" aria-hidden="true">{toArabicDigits(n > 99 ? 99 : n)}</span>}
+    </a>
   );
 }
 

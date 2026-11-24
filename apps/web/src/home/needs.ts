@@ -31,7 +31,7 @@ export async function loadNeeds(): Promise<Need[]> {
   if (me && !me.password && !me.google) out.push({ id: 'save-sign-in', k: 'confirm', kind: 'حسابك', text: 'احفظ دخولك ببريدك أو حساب Google', sub: 'حتى لا يدخل غيرك باسمك، وتعود إليه من أي جهاز', act: 'احفظه', href: '/account' });
   // D-131: notifications on this device, right after the sign-in; it stays here until they are on.
   const ps = await safe(pushState(), 'server_off' as const);
-  if (ps === 'off' || ps === 'denied' || ps === 'ios_install' || ps === 'in_app') out.push({ id: 'push', k: 'confirm', kind: 'التنبيهات', text: 'فعّل التنبيهات لتعرف أخبار عائلتك أول بأول', sub: ps === 'ios_install' ? 'على الآيفون: أضف قُربى إلى الشاشة الرئيسية أولًا' : ps === 'denied' ? 'منعتها من قبل؛ نريك كيف تسمح بها' : 'تنبيه بلا أسماء ولا تفاصيل، ولا أكثر من واحد كل عشر دقائق', act: 'فعّلها', href: '/notifications' });
+  if (ps === 'off' || ps === 'denied' || ps === 'ios_install' || ps === 'in_app') out.push({ id: 'push', k: 'confirm', kind: 'التنبيهات', text: 'فعّل التنبيهات لتعرف أخبار عائلتك أول بأول', sub: ps === 'ios_install' ? 'على الآيفون: أضف قُربى إلى الشاشة الرئيسية أولًا' : ps === 'denied' ? 'منعتها من قبل؛ نريك كيف تسمح بها' : 'تنبيه بلا أسماء ولا تفاصيل', act: 'فعّلها', href: '/notifications' });
   // Help: a payment declared for my own request waits for my answer; then relatives' open needs.
   for (const d of arr(direct)) {
     if (d.mine) for (const p of d.payments ?? []) if (p.answer === 'pending') out.push({ id: `pay:${p.id}`, k: 'need', kind: 'إحسان', text: `أُعلن سداد ${AR(p.declared)} ر.س من «${d.title || d.biller}». هل وصل؟`, at: p.declaredAt, act: 'أجب', href: '/ihsan#need' });

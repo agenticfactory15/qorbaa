@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { PAYLOAD, PUSH_SENDER, TEST_PAYLOAD, PushService, type PushSender } from '../src/push/push.service';
+import { MESSAGE_PAYLOAD, PAYLOAD, PUSH_SENDER, TEST_PAYLOAD, PushService, type PushSender } from '../src/push/push.service';
 import { resetDb, startApp, testUrl, verified, type Ctx } from './helpers';
 
 // Web Push (FR-036, D-055) and preferences (FR-100). A capturing sender stands in for the push services; real delivery to
@@ -46,7 +46,7 @@ describe.skipIf(!testUrl)('push worker', () => {
     expect((await http().get('/api/inbox').set('cookie', cf)).body.items).toHaveLength(1);
   });
 
-  it('D-130: no quiet hours, a push goes out at midnight; still no more than one push per ten minutes', async () => {
+  it('D-130 and the owner (2026-11-24): no quiet hours and no ten-minute window; every new item and every message is pushed at once', async () => {
     const cf = await verified(ctx, 'fahd');
     await sub(cf);
     const cn = await verified(ctx, 'noura');
@@ -54,10 +54,22 @@ describe.skipIf(!testUrl)('push worker', () => {
     await http().post(`/api/posts/${post.id}/comments`).set('cookie', cn).send({ body: 'وعليكم السلام' });
     expect(await push.drain(NIGHT_RIYADH)).toMatchObject({ sent: 1 }); // 00:00 in Riyadh: sent, not held
     expect(cap.sent).toHaveLength(1);
+    // a minute later: a new inbox item is pushed too (it used to wait ten minutes)
     const inv = (await http().post(`/api/persons/${P().salman}/invite`).set('cookie', cf)).body;
     await http().post(`/api/invites/${inv.link.split('/').pop()}/verify`).send({ fatherName: 'خالد' });
-    expect(await push.drain(new Date(NIGHT_RIYADH.getTime() + 60_000))).toMatchObject({ sent: 0, skipped: 1 }); // the inbox has it; no nagging
-    expect((await ctx.pool.query(`select count(*)::int as n from push_outbox where state = 'queued'`)).rows[0].n).toBe(0);
+    expect(await push.drain(new Date(NIGHT_RIYADH.getTime() + 60_000))).toMatchObject({ sent: 1, skipped: 0 });
+    // three messages in a row: three pushes, each content-free, opening the messages tab
+    const t = (await http().post('/api/threads').set('cookie', cn).send({ context: 'kin', personId: P().fahd, named: true })).body.id;
+    for (const body of ['السلام عليكم', 'كيف حالك؟', 'أين أنت؟']) await http().post(`/api/threads/${t}/messages`).set('cookie', cn).send({ body });
+    expect(await push.drain(new Date(NIGHT_RIYADH.getTime() + 120_000))).toMatchObject({ sent: 3, skipped: 0 });
+    expect(cap.sent.slice(-3).map(x => x.payload)).toEqual([MESSAGE_PAYLOAD, MESSAGE_PAYLOAD, MESSAGE_PAYLOAD]);
+    expect(JSON.parse(MESSAGE_PAYLOAD)).toEqual({ title: 'قُربى', body: 'لديك إشعار جديد', url: '/inbox#messages' });
+    expect(MESSAGE_PAYLOAD).not.toMatch(/نورة|فهد|السلام/);
+    expect((await ctx.pool.query(`select count(*)::int as n from push_outbox where state = 'queued' or reason = 'rate'`)).rows[0].n).toBe(0);
+    // messages have their own switch
+    await http().put('/api/notifications/prefs').set('cookie', cf).send({ category: 'messages', push: false });
+    await http().post(`/api/threads/${t}/messages`).set('cookie', cn).send({ body: 'رسالة رابعة' });
+    expect(await push.drain(new Date(NIGHT_RIYADH.getTime() + 180_000))).toMatchObject({ sent: 0, skipped: 1 });
   });
 
   it('D-131: a member\'s test notification is content-free, to his own devices only, once a minute', async () => {
@@ -95,7 +107,7 @@ describe.skipIf(!testUrl)('push worker', () => {
     await http().post(`/api/invites/${inv.link.split('/').pop()}/verify`).send({ fatherName: 'خالد' });
     await push.drain(NOON_RIYADH);
     expect((await ctx.pool.query('select endpoint from device')).rows).toEqual([{ endpoint: 'https://push.example.test/1' }]);
-    expect((await http().get('/api/push/config')).body).toEqual({ enabled: true, publicKey: 'test-key', categories: ['joins', 'news', 'comments', 'corrections', 'aid', 'games'] });
+    expect((await http().get('/api/push/config')).body).toEqual({ enabled: true, publicKey: 'test-key', categories: ['joins', 'news', 'comments', 'corrections', 'aid', 'games', 'messages'] });
     expect((await http().post('/api/push/subscribe').set('cookie', cf).send({ endpoint: 'http://insecure', keys: { p256dh: 'k', auth: 'a' } })).body).toEqual({ error: 'subscription_invalid' });
     // security review #6: no other host (no server-side request to internal addresses), no takeover of another member's device
     expect((await http().post('/api/push/subscribe').set('cookie', cf).send({ endpoint: 'https://169.254.169.254/latest', keys: { p256dh: 'k', auth: 'a' } })).body).toEqual({ error: 'subscription_invalid' });

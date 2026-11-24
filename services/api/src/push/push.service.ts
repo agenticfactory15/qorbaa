@@ -5,7 +5,8 @@ import { PG } from '../db/db';
 
 // Web Push (FR-036, D-055) with preferences by category (FR-100). Push only says «لديك إشعار جديد» and opens the inbox:
 // no names, no text (D-055, D-041: push services are outside the Kingdom). Sent at any hour: the quiet hours 22:00–07:00
-// were removed (D-130). The member's category preferences and at most one push per 10 minutes stay as they were.
+// were removed (D-130). The ten-minute window was removed too (owner, 2026-11-24): every new inbox item and every
+// message queues its push at once. The member's category preferences stay.
 
 export const PUSH_SENDER = Symbol('PUSH_SENDER');
 export interface PushSender { readonly enabled: boolean; readonly publicKey: string | null; send(sub: { endpoint: string; p256dh: string; auth: string }, payload: string): Promise<'ok' | 'gone' | 'error'> }
@@ -23,12 +24,12 @@ export function pushSenderFromEnv(env = process.env): PushSender {
   return env.VAPID_PUBLIC_KEY && env.VAPID_PRIVATE_KEY ? new VapidPushSender(env.VAPID_PUBLIC_KEY, env.VAPID_PRIVATE_KEY, env.VAPID_SUBJECT ?? 'mailto:operator@invalid') : new NoPushSender();
 }
 
-export const CATEGORIES = ['joins', 'news', 'comments', 'corrections', 'aid', 'games'] as const;
+export const CATEGORIES = ['joins', 'news', 'comments', 'corrections', 'aid', 'games', 'messages'] as const;
 export type Category = (typeof CATEGORIES)[number];
 export const CATEGORY_OF: Record<string, Category | 'account'> = {
   invitee_joined: 'joins', invite_not_him: 'joins', recovered_by_relative: 'joins', claim_verified: 'joins', linked_relative_joined: 'joins', family_link_suggestion: 'joins',
   post_consent: 'news', post_declined: 'news', gathering: 'news',
-  comment: 'comments', message: 'comments',
+  comment: 'comments', message: 'messages',
   confirm_change: 'corrections', verify_claim: 'corrections', report: 'corrections',
   referral_consent: 'aid', help_request: 'aid', fund_nomination: 'aid', fund_granted: 'aid', contribution_declared: 'aid', help_request_state: 'aid', direct_help: 'aid',
   feedback_answered: 'account',
@@ -36,6 +37,8 @@ export const CATEGORY_OF: Record<string, Category | 'account'> = {
 };
 /** The only payload ever sent: nothing about anyone. */
 export const PAYLOAD = JSON.stringify({ title: 'قُربى', body: 'لديك إشعار جديد', url: '/inbox' });
+/** A message opens the messages tab; the text is the same content-free line. */
+export const MESSAGE_PAYLOAD = JSON.stringify({ title: 'قُربى', body: 'لديك إشعار جديد', url: '/inbox#messages' });
 /** D-131: the member's own test, from «التنبيهات»; as content-free as every push. */
 export const TEST_PAYLOAD = JSON.stringify({ title: 'قُربى', body: 'هكذا تصلك تنبيهات قُربى', url: '/notifications' });
 const TEST_GAP_MS = 60_000;
@@ -47,7 +50,6 @@ export function pushHostAllowed(endpoint: string, extra = process.env.PUSH_EXTRA
   try { const u = new URL(endpoint); if (u.protocol !== 'https:' || u.port) return false; host = u.hostname; } catch { return false; }
   return PUSH_HOSTS.some(r => r.test(host)) || extra.split(',').map(x => x.trim()).filter(Boolean).includes(host);
 }
-export const MIN_GAP_MINUTES = 10;
 
 @Injectable()
 export class PushService implements OnModuleInit, OnModuleDestroy {
@@ -139,11 +141,9 @@ export class PushService implements OnModuleInit, OnModuleDestroy {
       if (cat !== 'account' && !(await this.prefs(o.account_id))[cat]) { await done(o.id, 'skipped', 'pref_off'); skipped++; continue; }
       const devices = await this.pool.query<{ endpoint: string; p256dh: string; auth: string }>('select endpoint, p256dh, auth from device where account_id = $1', [o.account_id]);
       if (!devices.rowCount) { await done(o.id, 'skipped', 'no_device'); skipped++; continue; }
-      const recent = await this.pool.query(`select 1 from push_outbox where account_id = $1 and state = 'sent' and done_at > least(now(), $2::timestamptz) - make_interval(mins => $3)`, [o.account_id, now, MIN_GAP_MINUTES]);
-      if (recent.rowCount) { await done(o.id, 'skipped', 'rate'); skipped++; continue; } // the inbox already has it; no nagging
       let ok = false;
       for (const d of devices.rows) {
-        const r = await this.sender.send(d, PAYLOAD);
+        const r = await this.sender.send(d, o.kind === 'message' ? MESSAGE_PAYLOAD : PAYLOAD);
         if (r === 'ok') ok = true;
         if (r === 'gone') await this.pool.query('delete from device where endpoint = $1', [d.endpoint]);
       }

@@ -57,7 +57,7 @@ export function IhsanHomePage() {
     getIhsan().then(setH, () => setH('none'));
     fetch('/api/ihsan/direct', { credentials: 'same-origin' }).then(r => (r.ok ? r.json() : []), () => []).then(x => setDirect(Array.isArray(x) ? x : []));
     getNeeds().then(x => setNds(Array.isArray(x) ? x : []), () => setNds([]));
-    threads().then(x => setThr(Array.isArray(x) ? x : []), () => setThr([]));
+    threads('subjects').then(x => setThr(Array.isArray(x) ? x : []), () => setThr([]));
   };
   useEffect(load, []);
   const fund = h && h !== 'none' ? h : null;
@@ -122,7 +122,7 @@ export function IhsanHomePage() {
           {fund && <a className="link-btn" href="/ihsan/request">طلباتي من صندوق العائلة</a>}
           {fund && <a className="link-btn" href="/ihsan/referrals">إحالات تنتظر موافقتك</a>}
         </>}
-        {tab === 'messages' && <MessagesList />}
+        {tab === 'messages' && <MessagesList scope="subjects" />}
       </main>
     </div>
   );
