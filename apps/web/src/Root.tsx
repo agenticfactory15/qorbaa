@@ -9,6 +9,7 @@ import { PrintTreePage } from './tree/PrintTree';
 import { Confirmations, ImportScreen } from './imports/ImportScreen';
 import { BulkInvite } from './tree/BulkInvite';
 import { MyEdits } from './tree/MyEdits';
+import { DataQuality } from './tree/DataQuality';
 import { BookletPage } from './pages/Booklet';
 import { PrivacyScreen } from './privacy/PrivacyScreen';
 import { JoinFlow } from './join/JoinFlow';
@@ -58,10 +59,12 @@ export function Root({ path = window.location.pathname, search = window.location
   // D-118 §3: print a tree to PDF.
   // #86: «تعديلاتي», my changes to the tree.
   if (/^\/tree\/edits\/?$/.test(path)) return frame('tree', <MyEdits />);
+  // Owner's note of 2026-11-24: «جودة البيانات».
+  if (/^\/tree\/quality\/?$/.test(path)) return frame('tree', <DataQuality />);
   if (/^\/tree\/print\/?$/.test(path)) return frame('tree', <PrintTreePage search={search} />);
   // /tree/<person>: opens on that person, his card showing «صلة القرابة» (the public lineage card links here).
   const treeAt = /^\/tree\/([0-9a-f-]{36})\/?$/.exec(path)?.[1];
-  if (treeAt) return frame('tree', <TreeScreen start={treeAt} />);
+  if (treeAt) return frame('tree', <TreeScreen start={treeAt} fix={new URLSearchParams(search).get('fix') ?? undefined} />);
   if (/^\/import\/?$/.test(path)) return frame(null, <ImportScreen />);
   const imp = /^\/import\/([0-9a-f-]{36})\/?$/.exec(path)?.[1];
   if (imp) return frame(null, <ImportScreen id={imp} />);

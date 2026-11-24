@@ -30,6 +30,9 @@ export class PersonsController {
   @Post(':id/family-connection') @HttpCode(200) async resolveEditedConnection(@Req() req: Request, @Param('id') id: string, @Body() b: Record<string, unknown>) {
     return this.relatives.resolveEditedConnection(await this.acc(req), id, b ?? {});
   }
+  @Post(':id/leave-family') @HttpCode(200) async leaveFamily(@Req() req: Request, @Param('id') id: string) {
+    return this.relatives.leaveFamily(await this.acc(req), id);
+  }
   @Post(':id/invite') @HttpCode(200) async invite(@Req() req: Request, @Param('id') id: string) { return (await this.send.prepare(await this.acc(req), [id]))[0]; }
   @Get(':id/mother-options') async motherOptions(@Req() req: Request, @Param('id') id: string) { return this.relatives.motherOptions(await this.acc(req), id); }
   @Get(':id/father-check') async fatherCheck(@Req() req: Request, @Param('id') id: string) { return this.relatives.fatherCheck(await this.acc(req), id); }

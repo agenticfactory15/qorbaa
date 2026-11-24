@@ -4,7 +4,7 @@ import { CityPicker } from '../locations/CityPicker';
 import type { CitySelection } from '../profile/api';
 import { Icon } from '../frame/Icon';
 import { ApiError } from '../auth/api';
-import { addChoices, addRelative, getFacts, type AddChoices, type Names, prepareInvite, relativesErrorText, setFacts, waLink, type Facts, type PreparedInvite, type RelationKind, type YearV, childOptions, fatherCheck, motherOptions, sameAs, removePerson, removalMode, searchTree, setMother, type SearchHit, relativeFamilies, resolveEditedConnection, type RelativeFamily } from './api';
+import { addChoices, addRelative, getFacts, type AddChoices, type Names, prepareInvite, relativesErrorText, setFacts, waLink, type Facts, type PreparedInvite, type RelationKind, type YearV, childOptions, fatherCheck, motherOptions, sameAs, removePerson, removalMode, searchTree, setMother, type SearchHit, relativeFamilies, resolveEditedConnection, type RelativeFamily, leaveFamily } from './api';
 import { askPush } from '../notifications/push';
 import { MilkMotherChoice } from './MilkMotherChoice';
 import { RelativeFamilyMatch } from './RelativeFamilyMatch';
@@ -374,6 +374,9 @@ export function FactsSheet({ node, onClose, onSaved, onLinked, onAddRelative, on
   const [names, setNames] = useState<Names | null>(null);
   const [city, setCity] = useState<CitySelection | null | undefined>(undefined);
   const [initial, setInitial] = useState('');
+  // Owner's note of 2026-11-24: saved in a family that is not his; asked once before it is changed.
+  const [leaving, setLeaving] = useState<'ask' | 'busy' | null>(null);
+  const [reload, setReload] = useState(0);
   useEffect(() => {
     let active = true;
     (admin?.load ?? getFacts)(node.id).then(v => {
@@ -385,7 +388,12 @@ export function FactsSheet({ node, onClose, onSaved, onLinked, onAddRelative, on
       setInitial(JSON.stringify([v.life, v.birth ? String(v.birth.year) : '', v.birth?.calendar ?? 'hijri_umq', v.death ? String(v.death.year) : '', v.death?.calendar ?? 'hijri_umq', v.names ?? null, v.phone ?? '']));
     }, e => { if (active) setError((admin?.errorText ?? relativesErrorText)(codeOf(e))); });
     return () => { active = false; };
-  }, [node.id, admin]);
+  }, [node.id, admin, reload]);
+  async function leave() {
+    setLeaving('busy'); setError(null);
+    try { await leaveFamily(node.id); setLeaving(null); setLinking(true); setReload(n => n + 1); }
+    catch (e) { setLeaving(null); setError(relativesErrorText(codeOf(e))); }
+  }
   const year = (cal: YearV['calendar'], y: string): YearV | null => (y.trim() ? { calendar: cal, year: Number(toLatin(y.trim())) } : null);
   const she = node.gender === 'f';
   const changed = city !== undefined || JSON.stringify([life, bYear.trim(), bCal, dYear.trim(), dCal, names, phone.trim()]) !== initial;
@@ -509,7 +517,7 @@ export function FactsSheet({ node, onClose, onSaved, onLinked, onAddRelative, on
             )}
           </form>
         )}
-        {!admin && !saved && f && (onAddRelative || onChooseMother || (onLinked && f.familyConnection)) && (
+        {!admin && !saved && f && (onAddRelative || onChooseMother || (onLinked && (f.familyConnection || f.familyLeave))) && (
           <section className="edit-section flow" aria-labelledby="facts-h-rel">
             <h3 id="facts-h-rel" className="edit-section-title">العلاقات العائلية</h3>
             {onAddRelative && <button type="button" className="btn quiet" onClick={onAddRelative}>أضف صلة قرابة</button>}
@@ -520,6 +528,14 @@ export function FactsSheet({ node, onClose, onSaved, onLinked, onAddRelative, on
                 ? <a className="btn quiet small" href="/tree/family-connections">أقاربي عبر العائلات</a>
                 : <p className="hint">حُفظت العائلة. يمكنك مطابقة السجل لعرض الأقارب المقرّبين.</p>}
             </>}
+            {onLinked && f.familyLeave && (leaving ? <div className="card flow">
+                <p>{she ? 'ستخرج' : 'سيخرج'} من عائلة {f.familyLeave} في الشجرة، {she ? 'وتبقى صلاتها كما هي، ثم تختار عائلتها.' : 'وتبقى صلاته كما هي، ثم تختار عائلته.'} يمكنك التراجع من «أقاربي عبر العائلات».</p>
+                <button type="button" className="btn primary" disabled={leaving === 'busy'} onClick={() => void leave()}>نعم، {she ? 'ليست' : 'ليس'} من عائلة {f.familyLeave}</button>
+                <button type="button" className="btn quiet" disabled={leaving === 'busy'} onClick={() => setLeaving(null)}>رجوع</button>
+              </div> : <>
+                <p className="hint">{she ? 'محفوظة' : 'محفوظ'} في عائلة {f.familyLeave}.</p>
+                <button type="button" className="btn quiet" onClick={() => setLeaving('ask')}>{she ? 'ليست' : 'ليس'} من هذه العائلة؟ غيّر العائلة</button>
+              </>)}
             {onLinked && f.familyConnection && (linking
               ? <RelativeFamilyMatch nodeId={f.familyConnection.node} family={f.familyConnection.linkedFamily ?? names?.family ?? f.familyConnection.family}
                   initialAncestors={f.familyConnection.ancestors} edit matchDisabled={names?.given !== f.names?.given} onLinked={onLinked}

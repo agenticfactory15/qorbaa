@@ -109,7 +109,8 @@ describe.skipIf(!testUrl)('founding import', () => {
     const token = 'family:ExampleImport';
     const importedGroup = (await ctx.pool.query("select id from kin_group where name = 'العائلة الجديدة'")).rows[0].id;
     expect((await ctx.http().get(`/api/admin/families/${importedGroup}/privacy-defaults`).set('cookie', cookie)).body).toEqual(privacy);
-    expect((await ctx.http().get(`/api/join/link/${token}`)).body).toMatchObject({ family: 'العائلة الجديدة', count: 9, overview: { tribe: 'بني مثال' } });
+    // Owner's note of 2026-11-24: the two wives who married in (منيرة السابق, سارة الثانية) are not put in the new family.
+    expect((await ctx.http().get(`/api/join/link/${token}`)).body).toMatchObject({ family: 'العائلة الجديدة', count: 7, overview: { tribe: 'بني مثال' } });
     const renamed = await ctx.http().post(`/api/admin/families/${importedGroup}/invite`).set('cookie', cookie).send({ slug: 'NewExampleImport' }).expect(200);
     expect(renamed.body.link).toMatch(/\/f\/NewExampleImport$/);
     await ctx.http().post('/api/admin/families/invite-availability').set('cookie', cookie).send({ slug: 'exampleimport' }).expect(200, { available: false });

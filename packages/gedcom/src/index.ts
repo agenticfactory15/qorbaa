@@ -296,5 +296,61 @@ export const ISSUE_TEXT: Record<string, string> = {
   many_duplicates: 'تشابهات كثيرة في الأسماء: يظهر أول ٥٠٠ منها فقط',
 };
 
+/** A person to write (export). Years only, Hijri or Gregorian, as the app keeps them. */
+export interface OutPerson { id: string; given: string; surname: string | null; sex: 'm' | 'f'; birth: { calendar: 'greg' | 'hijri_umq'; year: number } | null; death: { calendar: 'greg' | 'hijri_umq'; year: number } | null; deceased: boolean }
+export interface OutModel { people: OutPerson[]; parentLinks: { parent: string; child: string }[]; spouseLinks: { husb: string; wife: string; divorced: boolean }[]; note: string[]; source?: string; now?: Date }
+
+/**
+ * Export (D-077 deferred it; the owner asked for it in 2026-11): GEDCOM 5.5.1, UTF-8, LINEAGE-LINKED. One FAM for each father
+ * and mother together and one for each couple without children, as the Excel import makes them, so a file written here
+ * reads back through {@link readGedcom} to the same people and links. Hijri years use the same «@#DHIJRI@» escape the
+ * import reads. Only what is given is written: the caller decides what the viewer may see.
+ */
+export function writeGedcom(m: OutModel): string {
+  const clean = (s: string) => s.replace(/[\r\n@/]/g, ' ').replace(/\s+/g, ' ').trim();
+  const x = new Map(m.people.map((p, i) => [p.id, `@I${i + 1}@`]));
+  const sex = new Map(m.people.map(p => [p.id, p.sex]));
+  const fams = new Map<string, { h: string | null; w: string | null; c: string[]; div: boolean }>();
+  const famOf = (h: string | null, w: string | null) => { const k = `${h ?? ''}|${w ?? ''}`; let f = fams.get(k); if (!f) fams.set(k, f = { h, w, c: [], div: false }); return f; };
+  const parents = new Map<string, { f: string | null; m: string | null }>();
+  for (const l of m.parentLinks) {
+    if (!x.has(l.parent) || !x.has(l.child)) continue;
+    const e = parents.get(l.child) ?? { f: null, m: null };
+    if (sex.get(l.parent) === 'm') e.f ??= l.parent; else e.m ??= l.parent;
+    parents.set(l.child, e);
+  }
+  for (const [child, e] of parents) famOf(e.f, e.m).c.push(child);
+  for (const s of m.spouseLinks) if (x.has(s.husb) && x.has(s.wife)) { const f = famOf(s.husb, s.wife); f.div = f.div || s.divorced; }
+  const famX = new Map([...fams.keys()].map((k, i) => [k, `@F${i + 1}@`]));
+  const date = (d: { calendar: string; year: number }) => (d.calendar === 'hijri_umq' ? `@#DHIJRI@ ${d.year}` : String(d.year));
+  const now = m.now ?? new Date();
+  const MON = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
+  const L: string[] = ['0 HEAD', `1 SOUR ${m.source ?? 'QURBA'}`, '2 NAME Qurba', '1 GEDC', '2 VERS 5.5.1', '2 FORM LINEAGE-LINKED', '1 CHAR UTF-8',
+    `1 DATE ${now.getUTCDate()} ${MON[now.getUTCMonth()]} ${now.getUTCFullYear()}`];
+  m.note.forEach((n, i) => L.push(`${i ? '2 CONT' : '1 NOTE'} ${clean(n)}`));
+  const famc = new Map<string, string[]>(), famsOf = new Map<string, string[]>();
+  const push = (mp: Map<string, string[]>, k: string, v: string) => { const a = mp.get(k); if (a) a.push(v); else mp.set(k, [v]); };
+  for (const [k, f] of fams) {
+    for (const c of f.c) push(famc, c, famX.get(k)!);
+    for (const s of [f.h, f.w]) if (s) push(famsOf, s, famX.get(k)!);
+  }
+  for (const p of m.people) {
+    L.push(`0 ${x.get(p.id)} INDI`, `1 NAME ${clean(p.given) || '؟'} /${clean(p.surname ?? '')}/`, `1 SEX ${p.sex === 'm' ? 'M' : 'F'}`);
+    if (p.birth) L.push('1 BIRT', `2 DATE ${date(p.birth)}`);
+    if (p.deceased || p.death) L.push(p.death ? '1 DEAT' : '1 DEAT Y', ...(p.death ? [`2 DATE ${date(p.death)}`] : []));
+    for (const f of famc.get(p.id) ?? []) L.push(`1 FAMC ${f}`);
+    for (const f of famsOf.get(p.id) ?? []) L.push(`1 FAMS ${f}`);
+  }
+  for (const [k, f] of fams) {
+    L.push(`0 ${famX.get(k)} FAM`);
+    if (f.h) L.push(`1 HUSB ${x.get(f.h)}`);
+    if (f.w) L.push(`1 WIFE ${x.get(f.w)}`);
+    for (const c of f.c) L.push(`1 CHIL ${x.get(c)}`);
+    if (f.div) L.push('1 DIV Y');
+  }
+  L.push('0 TRLR');
+  return L.join('\n');
+}
+
 /** Synthetic test fixtures (invented names, D-057). */
 export { ged, g1, big } from './fixtures';

@@ -52,13 +52,14 @@ export class RelativesService {
     if (!me) return { relatives: [], changes: [], pending: [], suggestions: [] };
     const [view, pending, authored, suggestions] = await Promise.all([
       limitedRelatives(this.pool, me.personId, accountId), this.pendingLinks(accountId),
-      this.pool.query<{ id: string }>(
-        `select id from change_set where author_account_id = $1 and state = 'applied'
-          and payload_json->>'limited' = 'true' order by created_at desc limit 40`, [accountId]),
+      this.pool.query<{ id: string; kind: string }>(
+        `select id, kind from change_set where author_account_id = $1 and state = 'applied'
+          and (payload_json->>'limited' = 'true' or kind = 'relative.family_leave') order by created_at desc limit 40`, [accountId]),
       this.openSuggestions(accountId, me.personId),
     ]);
     const seen = new Set(view.changes.map(change => change.id));
-    const changes = [...view.changes, ...authored.rows.filter(change => !seen.has(change.id)).map(change => ({ ...change, relation: 'صلة بين عائلتين' }))];
+    const changes = [...view.changes, ...authored.rows.filter(change => !seen.has(change.id))
+      .map(({ id, kind }) => ({ id, relation: kind === 'relative.family_leave' ? 'إخراج قريب من عائلة ليست عائلته' : 'صلة بين عائلتين' }))];
     return { relatives: view.relatives, changes, pending, suggestions };
   }
 
@@ -172,6 +173,40 @@ export class RelativesService {
     });
   }
 
+  /**
+   * Owner's note of 2026-11-24: an import saved wives, husbands and others from outside the family inside it. The lineage
+   * family of an unclaimed relative who has no father in that family can be ended, so his or her own family is then
+   * linked from the same editor (D-171). His record, relations and rights stay; the change is logged and can be undone.
+   */
+  private async leavableFamily(c: Db, person: string) {
+    return (await c.query<{ group_id: string; name: string }>(
+      `select g.id as group_id, g.name from membership m join kin_group g on g.id = m.group_id
+         join person p on p.id = m.person_id
+        where m.person_id = $1 and m.basis = 'lineage' and m.status = 'active' and g.kind = 'family'
+          and g.archived_at is null and g.merged_into is null and p.account_id is null and p.removed_at is null
+          and not exists (
+            select from relation r join person_record fr on fr.id = r.from_record join person_record cr on cr.id = r.to_record
+              join person f on f.id = fr.person_id join membership fm on fm.person_id = f.id and fm.group_id = g.id and fm.basis = 'lineage'
+             where r.type = 'PARENT_OF' and r.status in ('confirmed', 'unconfirmed') and cr.person_id = $1 and f.gender = 'm' and f.removed_at is null)
+        order by g.id limit 1`, [person])).rows[0] ?? null;
+  }
+
+  async leaveFamily(account: string, person: string) {
+    if (!isId(person)) throw bad('person_invalid');
+    const { me } = await this.access(account, person);
+    if (me.personId === person) throw new ForbiddenException({ error: 'edit_in_profile' });
+    return tx(this.pool, async c => {
+      const { rows: [row] } = await c.query('select id from person where id = $1 and account_id is null and removed_at is null for update', [person]);
+      if (!row) throw new ConflictException({ error: 'registered_member' });
+      const family = await this.leavableFamily(c, person);
+      if (!family) throw new ConflictException({ error: 'family_by_lineage' });
+      await c.query(`delete from membership where person_id = $1 and group_id = $2 and basis = 'lineage'`, [person, family.group_id]);
+      const id = await changeSet(c, account, 'relative.family_leave', { person, group: family.group_id, family: family.name });
+      await c.query('update change_set set target_person_id = $2 where id = $1', [id, person]);
+      return { id, family: family.name };
+    });
+  }
+
   private connectionAncestors(value: unknown) {
     const input = Array.isArray(value) ? value.slice(0, 10).map(optionalNamePart) : [];
     const typed: string[] = [];
@@ -195,6 +230,16 @@ export class RelativesService {
   async undoConnection(accountId: string, id: string) {
     if (!isId(id)) throw bad('person_invalid');
     return tx(this.pool, async c => {
+      const { rows: [left] } = await c.query<{ person: string; group: string }>(
+        `select payload_json->>'person' as person, payload_json->>'group' as group from change_set
+          where id = $1 and author_account_id = $2 and kind = 'relative.family_leave' and state = 'applied' for update`, [id, accountId]);
+      if (left) {
+        // Her own family linked since then is undone first (it is its own change, listed with the others).
+        if ((await c.query('select from person_family_link where person_id = $1', [left.person])).rowCount) throw new ConflictException({ error: 'relative_relink_changed' });
+        await c.query(`insert into membership (person_id, group_id, basis) values ($1, $2, 'lineage') on conflict do nothing`, [left.person, left.group]);
+        await c.query("update change_set set state = 'reverted' where id = $1", [id]);
+        return { ok: true };
+      }
       const { rows: [reference] } = await c.query<{ person_id: string; previous: string | null }>(
         `select f.person_id, cs.payload_json->>'previous' as previous
            from person_family_link f join change_set cs on cs.id = f.change_set_id
@@ -286,6 +331,8 @@ export class RelativesService {
       // What this viewer may change.
       ...(access ? {} : { phone: p.phone_e164 }),
       ...(!registered && !own && access ? { familyConnection: await this.editableConnection(c, nodeId) ?? null } : {}),
+      // Owner's note of 2026-11-24: saved in a family that is not his by lineage (no father there): it can be changed.
+      ...(!registered && !own && access ? { familyLeave: (await this.leavableFamily(c, nodeId))?.name ?? null } : {}),
       can: own ? 'own' : !registered ? 'all' : access?.kin.close(nodeId, access.me.personId) ? 'death' : 'none',
     };
   }

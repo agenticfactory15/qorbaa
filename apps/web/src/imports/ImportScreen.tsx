@@ -7,7 +7,7 @@ import { pendingClaims, voteClaim, type ClaimAsk } from '../join/api';
 import {
   type TableProblem,
   answerPending, commitImport, confirmEncoding, discardImport, getImport, getPending, importErrorText, listImports, planImport, rollbackImport, searchFilePeople, uploadGedcom, type FilePerson,
-  type Pending, type Plan, type Preview,
+  type Pending, type Plan, type Preview, type FamilyChoice,
 } from './api';
 
 // GEDCOM import journey (UX-SPEC §8.4, FR-093, GEDCOM-IMPORT.md §3). Nothing is added before the member confirms;
@@ -47,7 +47,7 @@ const STATUS_LABEL: Record<NonNullable<FilePerson['status']>, string> = {
 };
 
 /** A count with the names behind it, folded (D-106). */
-function NamesList({ n, label, people, hint }: { n: number; label: string; people: { xref: string; nasab: string }[]; hint?: string }) {
+export function NamesList({ n, label, people, hint }: { n: number; label: string; people: { xref: string; nasab: string }[]; hint?: string }) {
   if (n === 0) return null;
   return (
     <details className="card">
@@ -79,14 +79,14 @@ function NewPerson({ x, on, edit, setOn, setEdit }: { x: { xref: string; nasab: 
 }
 
 /** «هل فلان في الملف؟ وأين ذهب؟» (owner's report, D-106): his names in order, searched in the whole file. */
-function FindInFile({ id }: { id: string }) {
+export function FindInFile({ id, search = searchFilePeople }: { id: string; search?: (id: string, q: string) => Promise<FilePerson[]> }) {
   const [q, setQ] = useState('');
   const [list, setList] = useState<FilePerson[] | 'error' | null>(null);
   useEffect(() => {
     if (!q.trim()) { setList(null); return; }
-    const t = setTimeout(() => { searchFilePeople(id, q.trim()).then(setList, () => setList('error')); }, 250);
+    const t = setTimeout(() => { search(id, q.trim()).then(setList, () => setList('error')); }, 250);
     return () => clearTimeout(t);
-  }, [id, q]);
+  }, [id, q, search]);
   return (
     <div className="card flow">
       <label className="field"><span>ابحث عن شخص في الملف</span><input value={q} onChange={e => setQ(e.target.value)} placeholder="اسمه ثم اسم أبيه ثم جده" /></label>
@@ -97,6 +97,51 @@ function FindInFile({ id }: { id: string }) {
           {list.map(x => <li key={x.xref}><b>{x.nasab}</b>{x.status ? <><br /><span className="hint">{STATUS_LABEL[x.status]}</span></> : null}</li>)}
         </ul>
       )}
+    </div>
+  );
+}
+
+/**
+ * Owner's note of 2026-11-24: who joins which family. Those who married into the family keep their own family by default
+ * (linked later from their editor); he may say otherwise for anyone. Shared with the platform admin's import.
+ */
+export function FamilyChoices({ people, family, choices, setChoices, spousesOwn, setSpousesOwn }: {
+  people: { xref: string; nasab: string; family?: string | null; marriedIn?: boolean }[]; family: string | null;
+  choices: Record<string, FamilyChoice>; setChoices: (c: Record<string, FamilyChoice>) => void; spousesOwn: boolean; setSpousesOwn: (v: boolean) => void;
+}) {
+  if (!family) return null;
+  const list = people.filter(x => x.marriedIn || x.family !== family || choices[x.xref]);
+  return (
+    <fieldset className="card choice flow">
+      <legend>عائلة كل شخص</legend>
+      <label className="choice-item"><input type="checkbox" checked={spousesOwn} onChange={e => setSpousesOwn(e.target.checked)} />
+        <span>الأزواج والزوجات من خارج العائلة يبقون في عائلاتهم <small className="hint">(تُربط عائلة كل منهم بعدُ من صفحته)</small></span></label>
+      {list.length === 0 ? <p className="hint">كلهم من عائلة {family}.</p> : (
+        <ul className="imp-pick">{list.slice(0, 500).map(x => (
+          <li key={x.xref}><label className="choice-item"><input type="checkbox" checked={x.family === family}
+            onChange={e => setChoices({ ...choices, [x.xref]: e.target.checked ? 'family' : 'none' })} />
+            <span>{x.nasab}<small className="hint" style={{ display: 'block' }}>{x.family === family ? `من عائلة ${family}` : x.family ? `عائلة ${x.family}` : 'بلا عائلة الآن'}{x.marriedIn ? ' · تزوّج من العائلة' : ''}</small></span></label></li>
+        ))}</ul>
+      )}
+    </fieldset>
+  );
+}
+
+/** «هو نفسه» for two people the file lists twice with the same full lineage (D-097); never automatic (D-042). */
+export function InFileSame({ pairs, same, setSame }: { pairs: { a: { xref: string; name: string }; b: { xref: string; name: string } }[]; same: { a: string; b: string }[]; setSame: (v: { a: string; b: string }[]) => void }) {
+  if (!pairs.length) return null;
+  const on = (a: string, b: string) => same.some(x => x.a === a && x.b === b);
+  return (
+    <div className="card flow">
+      <p className="subtitle">أسماء متشابهة داخل الملف</p>
+      <p className="hint">لهما النسب نفسه. «هو نفسه» يجعلهما شخصًا واحدًا قبل الاستيراد، وتنتقل روابط الثاني إلى الأول.</p>
+      {pairs.slice(0, 50).map(d => (
+        <fieldset key={`${d.a.xref}${d.b.xref}`} className="choice">
+          <legend>{d.a.name} ({d.a.xref}) و{d.b.name} ({d.b.xref})</legend>
+          <label className="choice-item"><input type="radio" name={`s${d.a.xref}${d.b.xref}`} checked={on(d.a.xref, d.b.xref)} onChange={() => setSame([...same, { a: d.a.xref, b: d.b.xref }])} /><span>هو نفسه</span></label>
+          <label className="choice-item"><input type="radio" name={`s${d.a.xref}${d.b.xref}`} checked={!on(d.a.xref, d.b.xref)} onChange={() => setSame(same.filter(x => !(x.a === d.a.xref && x.b === d.b.xref)))} /><span>شخصان مختلفان</span></label>
+        </fieldset>
+      ))}
     </div>
   );
 }
@@ -134,6 +179,10 @@ export function ImportScreen({ id: startId }: { id?: string }) {
   const [newMode, setNewMode] = useState<'all' | 'none' | 'pick'>('all');
   const [leaveOut, setLeaveOut] = useState<string[]>([]);
   const [edits, setEdits] = useState<Record<string, { given?: string; birthYear?: number | null }>>({});
+  // Owner's note of 2026-11-24: each person's family, and «هو نفسه» inside the file.
+  const [families, setFamilies] = useState<Record<string, FamilyChoice>>({});
+  const [spousesOwn, setSpousesOwn] = useState(true);
+  const [sameInFile, setSameInFile] = useState<{ a: string; b: string }[]>([]);
 
   useEffect(() => { if (startId) getImport(startId).then(setP, e => setError(errOf(e))); }, [startId]);
   useEffect(() => { fetch('/api/tree/focus/me', { credentials: 'same-origin' }).then(r => r.ok ? r.json() : null).then(v => setMe(v?.me ?? null), () => setMe(null)); }, []);
@@ -158,12 +207,13 @@ export function ImportScreen({ id: startId }: { id?: string }) {
 
   // D-106: once the anchor and its match are chosen, the server says what the import will do.
   const planTarget = target === 'me' ? me : target.id;
-  const sameKey = JSON.stringify([same, skip, rootPick]);
+  const sameKey = JSON.stringify([same, skip, rootPick, families, spousesOwn, sameInFile]);
+  const familyExtras = { families, spousesOwn, sameInFile };
   useEffect(() => {
     if (!pid || !anchorXref || !planTarget) { setPlan(null); return; }
     let live = true;
     const t = setTimeout(() => {
-      planImport(pid, anchorXref, planTarget, Object.entries(same).map(([xref, personId]) => ({ xref, personId })), skip, rootPick ? { rootPersonId: rootPick } : {}).then(v => { if (live) setPlan(v); }, () => { if (live) setPlan(null); });
+      planImport(pid, anchorXref, planTarget, Object.entries(same).map(([xref, personId]) => ({ xref, personId })), skip, { ...(rootPick ? { rootPersonId: rootPick } : {}), ...familyExtras }).then(v => { if (live) setPlan(v); }, () => { if (live) setPlan(null); });
     }, 150);
     return () => { live = false; clearTimeout(t); };
   }, [pid, anchorXref, planTarget, sameKey]);
@@ -329,13 +379,7 @@ export function ImportScreen({ id: startId }: { id?: string }) {
             <p className="hint">{notImported.map(([k, n]) => `${NOT_IMPORTED_LABEL[k] ?? k} (${num(n)})`).join('، ')}</p>
           </div>
         )}
-        {p.inFileDuplicates.length > 0 && (
-          <div className="card">
-            <p className="subtitle">أسماء متشابهة داخل الملف</p>
-            <p className="hint">تُستورد كلها أشخاصًا منفصلين، ويمكن تصحيحها بعدُ في الشجرة.</p>
-            <ul className="issue-list">{p.inFileDuplicates.slice(0, 20).map((d, k) => <li key={k}>{d.a.name} ({d.a.xref}) و{d.b.name} ({d.b.xref})</li>)}</ul>
-          </div>
-        )}
+        <InFileSame pairs={p.inFileDuplicates} same={sameInFile} setSame={setSameInFile} />
       </section>
 
       <section className="flow" aria-labelledby="anchor-h">
@@ -430,6 +474,7 @@ export function ImportScreen({ id: startId }: { id?: string }) {
               setOn={v => setLeaveOut(l => v ? l.filter(y => y !== x.xref) : [...l, x.xref])} setEdit={e => setEdits(m => ({ ...m, [x.xref]: e }))} />)}</ul>}
             {newMode === 'pick' && plan.newPeople.length > 500 && <p className="hint">يظهر أول ٥٠٠ اسم. الباقون يُضافون.</p>}
           </fieldset>
+          <FamilyChoices people={plan.newPeople.filter(x => !newSkip.includes(x.xref))} family={plan.family ?? null} choices={families} setChoices={setFamilies} spousesOwn={spousesOwn} setSpousesOwn={setSpousesOwn} />
           <NamesList n={plan.unconnected.length} label="مستبعدون لعدم ارتباطهم بالعائلة" people={plan.unconnected}
             hint="لا يصل بينهم وبين أحد من العائلة في الملف أب أو أم أو زواج، فلا يُستوردون. حدّد جذر الملف في الشجرة أعلاه، أو صحّح الرابط في برنامج الشجرة ثم استورد الملف من جديد." />
           <NamesList n={plan.skipped.length} label="لن يُستوردوا (بلا اسم أو بلا جنس)" people={plan.skipped}
@@ -458,7 +503,7 @@ export function ImportScreen({ id: startId }: { id?: string }) {
         {error && <p className="alert" role="alert">{error}</p>}
         <button type="button" className="btn primary" disabled={busy || !ready} onClick={() => void run(() => commitImport(p.id, anchorXref, targetId!, Object.entries(same).map(([xref, personId]) => ({ xref, personId })), [...skip, ...newSkip], {
           ...(rootPick ? { rootPersonId: rootPick } : {}), ...(fillMode === 'all' ? { fill: 'all' as const } : fillMode === 'pick' ? { fill: fillPick } : {}),
-          ...(newMode === 'pick' ? { edits } : {}) }), setP)}>
+          ...(newMode === 'pick' ? { edits } : {}), ...familyExtras }), setP)}>
           {busy ? 'جارٍ الاستيراد…' : p.blocking ? 'صحّح الملف أولًا' : ready ? 'استورد' : 'اختر من أنت في الملف أولًا'}
         </button>
         <button type="button" className="btn quiet" disabled={busy} onClick={() => void run(() => discardImport(p.id), () => setP(null))}>ألغِ ولا تستورد</button>

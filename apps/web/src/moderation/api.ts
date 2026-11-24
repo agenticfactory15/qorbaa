@@ -2,6 +2,7 @@
 import type { Audience, SettingField } from '../privacy/api';
 import type { Facts } from '../tree/api';
 import { ApiError } from '../auth/api';
+import type { FilePerson } from '../imports/api';
 
 async function call<T>(path: string, method = 'GET', body?: unknown): Promise<T> {
   let r: Response;
@@ -125,6 +126,34 @@ export async function uploadFounding(operation: 'preview' | 'commit', file: File
   if (!response.ok) throw new ApiError(response.status, body?.error ?? `http_${response.status}`, body ?? {});
   return body as FoundingPreview;
 }
+
+/** Owner's note of 2026-11-24: the admin's import keeps the file while he decides, like a member's import. */
+export interface FoundingStage {
+  id: string; fileName: string | null; sha256: string; needsConfirmation: boolean; sample: string[]; blocking: boolean;
+  counts: { individuals: number; parentLinks: number; spouseLinks: number };
+  issues: { code: string; text: string; count: number }[];
+  inFileDuplicates: { a: { xref: string; name: string }; b: { xref: string; name: string } }[];
+}
+type PlanRow = { xref: string; nasab: string; family: string | null; marriedIn: boolean };
+export interface FoundingPlan {
+  newPeople: PlanRow[]; unconnected: PlanRow[]; skipped: { xref: string; nasab: string }[]; left: { xref: string; nasab: string }[];
+  sameInFile: [string, string][]; ask: FoundingStage['inFileDuplicates']; family: string;
+}
+export interface FoundingChoices { skip: string[]; sameInFile: { a: string; b: string }[]; families: Record<string, 'family' | 'none'>; spousesOwn: boolean }
+async function stageCall<T>(path: string, init: RequestInit): Promise<T> {
+  let response: Response;
+  try { response = await fetch(`/api/imports/founding/stage${path}`, { credentials: 'same-origin', ...init }); } catch { throw new ApiError(0, 'offline'); }
+  const body = await response.json().catch(() => null);
+  if (!response.ok) throw new ApiError(response.status, body?.error ?? `http_${response.status}`, body ?? {});
+  return body as T;
+}
+const stageJson = <T,>(path: string, body: unknown) => stageCall<T>(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+export const stageFounding = (file: File) => stageCall<FoundingStage>(`?name=${encodeURIComponent(file.name)}`, { method: 'POST', headers: { 'content-type': 'application/octet-stream' }, body: file });
+export const planFounding = (id: string, body: FoundingChoices & { family: string }) => stageJson<FoundingPlan>(`/${id}/plan`, body);
+export const searchFoundingPeople = (id: string, q: string) => stageCall<FilePerson[]>(`/${id}/people?q=${encodeURIComponent(q)}`, {});
+export const runFounding = (id: string, operation: 'trial' | 'commit', body: FoundingChoices & { family: string; tribe: string; noTribe: boolean; encodingConfirmed: boolean; privacy?: FamilyPrivacyDefaults; inviteSlug?: string }) =>
+  stageJson<FoundingPreview>(`/${id}/${operation}`, body);
+export const discardFounding = (id: string) => stageCall<{ state: string }>(`/${id}`, { method: 'DELETE' });
 
 export type FamilyPrivacyDefaults = {
   men: Record<SettingField, Audience>;

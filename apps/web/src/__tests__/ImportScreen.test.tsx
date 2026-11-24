@@ -46,7 +46,7 @@ describe('GEDCOM import journey', () => {
     fireEvent.click(await screen.findByRole('radio', { name: /^فهد بن عبدالله بن سعد الاصطناعي/ }));
     expect(await screen.findByText('الموجودون في الشجرة (٤)')).toBeTruthy();
     const sent = fetch.mock.calls.find(c => String(c[0]).endsWith('/plan'))! as unknown[];
-    expect(JSON.parse(String((sent[1] as RequestInit).body))).toEqual({ anchorXref: '@I1@', anchorPersonId: 'fahd', same: [], skip: [] });
+    expect(JSON.parse(String((sent[1] as RequestInit).body))).toEqual({ anchorXref: '@I1@', anchorPersonId: 'fahd', same: [], skip: [], families: {}, spousesOwn: true, sameInFile: [] });
     expect(screen.getByText('عبدالعزيز بن صالح')).toBeTruthy();
     expect(screen.getByText(/استيرادك السابق ما زال ينتظر تأكيد ربطه/)).toBeTruthy();
     expect(screen.queryAllByRole('radio', { name: 'هو نفسه' })).toHaveLength(0); // the walk settled them
@@ -79,7 +79,7 @@ describe('GEDCOM import journey', () => {
     fireEvent.click(screen.getByRole('button', { name: 'استورد' }));
     await screen.findAllByText(/./);
     const sent = fetch.mock.calls.find(c => String(c[0]).endsWith('/commit'))! as unknown[];
-    expect(JSON.parse(String((sent[1] as RequestInit).body))).toEqual({ anchorXref: '@I1@', anchorPersonId: 'fahd', same: [], skip: ['@I4@'], rootPersonId: 'ibr', fill: 'all', edits: { '@I3@': { given: 'سعد', birthYear: 1420 } } });
+    expect(JSON.parse(String((sent[1] as RequestInit).body))).toEqual({ anchorXref: '@I1@', anchorPersonId: 'fahd', same: [], skip: ['@I4@'], rootPersonId: 'ibr', fill: 'all', edits: { '@I3@': { given: 'سعد', birthYear: 1420 } }, families: {}, spousesOwn: true, sameInFile: [] });
   });
 
   it('D-106: after the import, a person can be looked up in the file to see where he went', async () => {
@@ -119,7 +119,7 @@ describe('GEDCOM import journey', () => {
     fireEvent.click(screen.getByRole('radio', { name: 'هو نفسه' }));
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'استورد' })); });
     const commit = fetch.mock.calls.find(c => String(c[0]).endsWith('/commit'))! as unknown[];
-    expect(JSON.parse(String((commit[1] as RequestInit).body))).toEqual({ anchorXref: '@I1@', anchorPersonId: 'fahd', same: [{ xref: '@I6@', personId: 'noura' }], skip: [] });
+    expect(JSON.parse(String((commit[1] as RequestInit).body))).toEqual({ anchorXref: '@I1@', anchorPersonId: 'fahd', same: [{ xref: '@I6@', personId: 'noura' }], skip: [], families: {}, spousesOwn: true, sameInFile: [] });
     expect(await screen.findByRole('heading', { name: 'تم الاستيراد' })).toBeTruthy();
     expect(screen.getByText(/ربطًا بانتظار تأكيد/).textContent).toContain('٢');
     expect(screen.getByRole('button', { name: 'تراجع عن هذا الاستيراد' })).toBeTruthy();

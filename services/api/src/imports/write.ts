@@ -2,6 +2,7 @@ import type { Pool, PoolClient } from 'pg';
 import { familyKey, normalizeName } from '@qurba/arabic';
 import type { Analysis, GDate, Individual } from '@qurba/gedcom';
 import { assignNewComponents, refreshComponents } from '../kinship/graph';
+import { familiesOf, type FamilyOf } from './choices';
 
 // The parts of an import shared by a member's branch import and the operator's founding import: writing the file's
 // people and links in the caller's transaction, and undoing a whole batch.
@@ -38,28 +39,24 @@ export interface Written {
  * SPOUSE_OF with divorce events, then the family (component) ids. Family groups by surname: a group of the same name is
  * reused only inside `component` (security review #3); with no component (founding import) every group is new.
  */
-export async function writeTree(c: PoolClient, s: Analysis, o: { batchId: string; accountId: string; changeSet: string; component: string | null; familyGroupId?: string; now: Date }): Promise<Written> {
-  // The family of each person: his own surname, or else the nearest father up his line who has one (owner's review:
-  // people without a surname were left out of the family page).
-  const byX = new Map(s.individuals.map(i => [i.xref, i]));
-  const fatherOf = new Map<string, string>();
-  for (const l of s.parentLinks) if (byX.get(l.parent)?.sex === 'm') fatherOf.set(l.child, l.parent);
-  const familyOf = new Map<string, string>();
-  for (const i of s.individuals) {
-    let sur: string | null = null;
-    for (let cur: string | undefined = i.xref, n = 0; cur && n < 60 && !sur; cur = fatherOf.get(cur), n++) sur = byX.get(cur)?.surname ?? null;
-    if (sur) familyOf.set(i.xref, sur);
-  }
+export async function writeTree(c: PoolClient, s: Analysis, o: { batchId: string; accountId: string; changeSet: string; component: string | null; familyGroupId?: string; familyGroupName?: string; families?: Map<string, FamilyOf>; now: Date }): Promise<Written> {
+  // The family of each person (choices.ts): his own surname, or else the nearest father up his line who has one (owner's
+  // review: people without a surname were left out of the family page). Owner's note of 2026-11-24: someone who married
+  // into the family joins it only when the file gives the family's own name; a wife of another family is linked to it
+  // later from her editor (D-171). With a family group (the admin's import of a new family, D-159), the file joins it.
+  const famOf = o.families ?? familiesOf(s, o.familyGroupId ? { mode: 'family', group: { id: o.familyGroupId, name: o.familyGroupName ?? '' } } : {});
   // A family group of the same name, compared normalised («الدخيّل» = «الدخيل»), is reused only inside `component`.
-  const existing = o.component && !o.familyGroupId ? (await c.query<{ id: string; name: string }>(
+  const existing = o.component ? (await c.query<{ id: string; name: string }>(
     `select g.id, g.name from kin_group g where g.kind = 'family' and g.merged_into is null and g.archived_at is null
         and exists (select 1 from membership m join person p on p.id = m.person_id where m.group_id = g.id and p.component_id = $1)
       order by g.id`, [o.component])).rows : [];
   const groups = new Map<string, string>();
-  for (const sur of o.familyGroupId ? [] : new Set(familyOf.values())) {
-    const g = existing.find(e => familyKey(e.name) === familyKey(sur)); // owner's note 21: «آل دخيل» = «الدخيل»
-    groups.set(sur, g?.id ?? (await c.query<{ id: string }>(`insert into kin_group (kind, name) values ('family', $1) returning id`, [sur])).rows[0]!.id);
+  for (const f of famOf.values()) {
+    if (!f || !('name' in f) || groups.has(f.name)) continue;
+    const g = existing.find(e => familyKey(e.name) === familyKey(f.name)); // owner's note 21: «آل دخيل» = «الدخيل»
+    groups.set(f.name, g?.id ?? (await c.query<{ id: string }>(`insert into kin_group (kind, name) values ('family', $1) returning id`, [f.name])).rows[0]!.id);
   }
+  const groupOf = (x: string) => { const f = famOf.get(x); return !f ? null : 'id' in f ? f.id : groups.get(f.name)!; };
   const pid = new Map<string, string>(), rid = new Map<string, string>();
   // Only the valid part is written (§6 G6): people without a name or without sex are reported and skipped, never guessed.
   const list = s.individuals.filter(x => x.sex && x.given);
@@ -79,9 +76,9 @@ export async function writeTree(c: PoolClient, s: Analysis, o: { batchId: string
        select unnest($1::uuid[]), 'gedcom', $2, unnest($3::text[]), $4 returning id, legacy_id`,
       [ch.map(x => pid.get(x.xref)), o.batchId, ch.map(x => x.xref), o.accountId])).rows;
     for (const r of recs) rid.set(r.legacy_id, r.id);
-    const withGroup = o.familyGroupId ? ch : ch.filter(x => familyOf.has(x.xref));
+    const withGroup = ch.filter(x => groupOf(x.xref));
     if (withGroup.length) await c.query(`insert into membership (person_id, group_id, basis) select unnest($1::uuid[]), unnest($2::uuid[]), 'lineage' on conflict do nothing`,
-      [withGroup.map(x => pid.get(x.xref)), withGroup.map(x => o.familyGroupId ?? groups.get(familyOf.get(x.xref)!))]);
+      [withGroup.map(x => pid.get(x.xref)), withGroup.map(x => groupOf(x.xref))]);
   }
   const parentRows = s.parentLinks.filter(l => rid.has(l.parent) && rid.has(l.child));
   for (let i = 0; i < parentRows.length; i += 2000) {
