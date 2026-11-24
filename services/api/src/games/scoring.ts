@@ -63,6 +63,25 @@ export function championsAbilityIndex(games: { index: number | null; rounds: num
   return xs.length ? Math.round(xs.reduce((a, b) => a + b, 0) / xs.length) : null;
 }
 
+/** The champions' three ability indices from a player's current-rules rounds, each from its first round (D-122). */
+export function championsAbilities(rounds: { game: Game; score_pi: number }[]): Record<Ability, number | null> {
+  const of = (a: Ability) => championsAbilityIndex(GAMES.filter(g => ABILITY_OF[g] === a).map(g => {
+    const xs = rounds.filter(r => r.game === g);
+    return { index: gameIndex(xs.map(r => r.score_pi)), rounds: xs.length };
+  }));
+  return { memory: of('memory'), attention: of('attention'), reasoning: of('reasoning') };
+}
+
+/**
+ * Owner's report of 2026-11-24 («تم تقييمي في كل الثلاث قدرات ومع ذلك لم تظهر درجات في الكل»): on the champions page the
+ * full score is the mean of the three ability scores that the same page shows, so it exists as soon as each ability
+ * board shows one (D-135 (1): only with all three, never the mean of those present).
+ */
+export function championsFullIndex(rounds: { game: Game; score_pi: number }[]): number | null {
+  const a = championsAbilities(rounds);
+  return fullIndex(ABILITIES.map(x => a[x]));
+}
+
 export function abilityIndex(games: { index: number | null; rounds: number }[]): number | null {
   const rounds = games.reduce((n, g) => n + g.rounds, 0);
   const xs = games.filter(g => g.index !== null).map(g => g.index!);
