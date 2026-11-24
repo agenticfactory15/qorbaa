@@ -57,7 +57,7 @@ export const Center: React.FC<{ screen?: string; me?: typeof ME_IN_SCREEN }> = (
   const count = Math.round(interpolate(t, [12.1, 13.4], [0, TIPS.length], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' }));
   const treeOut = p(t, 13.6, 14.2);
   const orbits = p(t, 13.9, 14.9);
-  const meIn = popIn(t, 14.72, 0.55);
+  const meIn = popIn(t, 14.95, 0.55);
   const all = p(t, 20.1, 21.0);
   const spin = Math.max(0, t - 13.9) * 1.6;
 
@@ -70,7 +70,7 @@ export const Center: React.FC<{ screen?: string; me?: typeof ME_IN_SCREEN }> = (
   const orbitOpacity = 1 - p(t, 23.0, 23.5);
   const hi = p(t, 25.25, 25.7);
 
-  const pulse = 1 + 0.06 * Math.sin(Math.max(0, t - 15.3) * 3.2) * p(t, 15.3, 15.9);
+  const pulse = 1 + 0.06 * Math.sin(Math.max(0, t - 15.5) * 3.2) * p(t, 15.5, 16.1);
 
   return (
     <AbsoluteFill style={{ opacity: enter, background: `radial-gradient(ellipse at 50% 45%, ${C.paperDark} 0%, ${C.night} 72%)` }}>
