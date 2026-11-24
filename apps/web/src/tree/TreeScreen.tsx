@@ -17,27 +17,12 @@ import { useBarHeight } from '../frame/useBarHeight';
 import { getFamily, type FamilyPage } from '../pages/api';
 import { BioCard, getBio, type Bio } from '../pages/Bio';
 import { toArabicDigits as AR } from '@qurba/calendar';
+import { KinshipBox, KinshipDetail } from './KinshipView';
 
 // Tree focus view for phones (FR-012, D-068), from the owner-approved trial (spikes/tree-render/focus): one person at a
 // time, read top to bottom like a nasab. No pan, no zoom: vertical scroll and tap. Bottom bar: رجوع · أنا · ابحث.
 
 const num = (n: number) => toArabicDigits(n);
-
-const ancestorOrdinals = {
-  m: ['الرابع', 'الخامس', 'السادس', 'السابع', 'الثامن', 'التاسع', 'العاشر'],
-  f: ['الرابعة', 'الخامسة', 'السادسة', 'السابعة', 'الثامنة', 'التاسعة', 'العاشرة'],
-};
-
-function CommonAncestorLine({ ancestor, onGo }: { ancestor: NonNullable<FocusView['person']['commonAncestor']>; onGo: (id: string) => void }) {
-  const { gender, generations, person } = ancestor;
-  const ordinal = ancestorOrdinals[gender][generations - 4];
-  const noun = gender === 'm' ? 'جدّك' : 'جدّتك';
-  return <p className="kinship">
-    تلتقيان عند {noun} {ordinal ?? (gender === 'm' ? 'المشترك' : 'المشتركة')}
-    {person && <>، <button className="linkish" type="button" onClick={() => onGo(person.id)}>{person.name}</button></>}
-    {!ordinal && <>، على بُعد {num(generations)} جيلًا منك</>}.
-  </p>;
-}
 
 function state(p: TreeNode): [string, string] {
   if (p.alive === false) return ['dd', p.gender === 'f' ? 'متوفاة، رحمها الله' : 'متوفى، رحمه الله'];
@@ -46,8 +31,9 @@ function state(p: TreeNode): [string, string] {
 }
 const relativeLabel = (title: string | null | undefined, suffix: string) => title?.replace(/ك(?=\s|[،.()]|$)/g, suffix);
 
-function Strip({ people, current, currentLabel, onGo, line, suffix }: {
-  people: TreeNode[]; current?: string; currentLabel?: string; onGo: (id: string, restricted?: true) => void; line?: Set<string>; suffix: string;
+// Owner's note 2026-11-24: in the one-person view every relation title is the viewer's («عمك»، «ابن عمك»), whoever is in focus.
+function Strip({ people, current, currentLabel, onGo, line }: {
+  people: TreeNode[]; current?: string; currentLabel?: string; onGo: (id: string, restricted?: true) => void; line?: Set<string>;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => { ref.current?.querySelector('[aria-current]')?.scrollIntoView?.({ inline: 'center', block: 'nearest' }); }, [current]);
@@ -55,7 +41,7 @@ function Strip({ people, current, currentLabel, onGo, line, suffix }: {
     <div className="strip" ref={ref}>
       {people.map(p => (
         <button key={p.id} type="button" className={[line?.has(p.id) ? 'line' : '', p.restricted ? '' : `st-${state(p)[0]}`].filter(Boolean).join(' ')} aria-current={p.id === current ? 'true' : undefined} onClick={() => onGo(p.id, p.restricted)}>
-          <span>{p.name}</span><small>{p.id === current ? currentLabel : relativeLabel(p.relationshipTitle ?? p.title, suffix) ?? ' '}</small>
+          <span>{p.name}</span><small>{p.id === current ? currentLabel : p.title ?? ' '}</small>
         </button>
       ))}
     </div>
@@ -164,7 +150,7 @@ export function TreeScreen({ start = 'me' }: { start?: string }) {
           {!view?.restricted && <button type="button" className="icon-btn more-btn" aria-label="المزيد من أدوات الشجرة" aria-haspopup="dialog" onClick={() => setMenu(true)}>⋯</button>}
         </div>
       </nav>
-      <main className="tree-wrap" aria-busy={!view}>
+      <main className="tree-wrap" aria-busy={!view} {...(tops ? { id: 'panel-tree', role: 'tabpanel', 'aria-labelledby': 'tab-tree' } : {})}>
         {error === 'not_found' && <p className="alert" role="alert">لم نجد هذا الشخص بين أقاربك.</p>}
         {!view && !error && <p className="muted" role="status">لحظة…</p>}
         {view && !view.restricted && !framed && tabs}
@@ -207,7 +193,7 @@ export function TreeScreen({ start = 'me' }: { start?: string }) {
               <>
                 <button type="button" className="up" onClick={() => go(view.grandfather!.id, view.grandfather!.restricted)}>
                   <span className="arrow" aria-hidden="true">↑</span>
-                  <span>{view.grandfather.name}<small>{relativeLabel(view.grandfather.relationshipTitle ?? view.grandfather.title, his) ?? `جد${his}`}</small></span>
+                  <span>{view.grandfather.name}<small>{mine ? view.grandfather.title ?? 'جدك' : `جد${his}${view.grandfather.title ? `، ${view.grandfather.title}` : ''}`}</small></span>
                 </button>
                 <div className="stem" aria-hidden="true" />
               </>
@@ -217,18 +203,13 @@ export function TreeScreen({ start = 'me' }: { start?: string }) {
               <>
                 <section>
                   <p className="gen-lbl">{view.fatherId && view.fatherGeneration.length === 1 ? fatherWord : `${view.fatherId ? `${fatherWord} و` : ''}أعمام${his} وعمات${his}`}</p>
-                  <Strip people={view.fatherGeneration} current={view.fatherId ?? undefined} currentLabel={fatherWord} onGo={go} line={myLine} suffix={his} />
+                  <Strip people={view.fatherGeneration} current={view.fatherId ?? undefined} currentLabel={fatherWord} onGo={go} line={myLine} />
                 </section>
                 <div className="stem" aria-hidden="true" />
               </>
             )}
 
-            {!!view.maternalGeneration?.length && (
-              <section>
-                <p className="gen-lbl">أخوال{his} وخالات{his}</p>
-                <Strip people={view.maternalGeneration} onGo={go} suffix={his} />
-              </section>
-            )}
+            {/* Owner's note 2026-11-24: maternal uncles and aunts are not under the paternal ones here; they stay in «أقاربه». */}
             <article className={view.restricted ? 'focus' : `focus st-${st}`}>
               {mine && <span className="rel me">أنت</span>}
               <div className="focus-head">
@@ -259,7 +240,7 @@ export function TreeScreen({ start = 'me' }: { start?: string }) {
                   {p.mother && (
                     <button type="button" onClick={() => go(p.mother!.id, p.mother!.restricted)}>
                       <span className="k">أم{his}</span>
-                      <span className="v">{p.mother.name}{p.mother.family && <small>عائلة {p.mother.family}</small>}</span>
+                      <span className="v">{p.mother.name}{(p.mother.family || (!mine && p.mother.title)) && <small>{[!mine && p.mother.title, p.mother.family && `عائلة ${p.mother.family}`].filter(Boolean).join(' · ')}</small>}</span>
                       <span className="go" aria-hidden="true">←</span>
                     </button>
                   )}
@@ -273,7 +254,7 @@ export function TreeScreen({ start = 'me' }: { start?: string }) {
                   {p.spouses.map(s => (
                     <button key={s.id} type="button" onClick={() => go(s.id, s.restricted)}>
                       <span className="k">{p.gender === 'm' ? `زوجت${his}` : `زوج${his}`}</span>
-                      <span className="v">{s.name}{s.family && <small>عائلة {s.family}</small>}</span>
+                      <span className="v">{s.name}{(s.family || (!mine && s.title)) && <small>{[!mine && s.title, s.family && `عائلة ${s.family}`].filter(Boolean).join(' · ')}</small>}</span>
                       <span className="go" aria-hidden="true">←</span>
                     </button>
                   ))}
@@ -281,12 +262,9 @@ export function TreeScreen({ start = 'me' }: { start?: string }) {
               ) : null}
               {view.restricted && <button type="button" className="linkish" onClick={() => setSheet('kin')}>أقارب{his}</button>}
               {!view.restricted && <>
-                {!mine && (p.commonAncestor
-                  ? <CommonAncestorLine ancestor={p.commonAncestor} onGo={go} />
-                  : <p className="kinship">{p.title ?? 'قريب في شجرتك'}</p>)}
+                {!mine && <KinshipBox person={p} onOpen={() => setSheet('path')} />}
                 {p.veiled ? <div className="flow">
                   <p className="hint">يظهر الاسم حسب إعداد الخصوصية.</p>
-                  {!mine && p.path.length > 0 && <button type="button" className="linkish" onClick={() => setSheet('path')}>الطريق إليها</button>}
                 </div> : <div className="actions card-actions">
                   <button type="button" className="btn primary small" onClick={() => setAdding(true)}>أضف قريبًا</button>
                   {mine && <button type="button" className="btn quiet small" onClick={() => setEditing(true)}>عدّل بياناتك</button>}
@@ -304,7 +282,7 @@ export function TreeScreen({ start = 'me' }: { start?: string }) {
             {view.siblings.length > 1 && (
               <section>
                 <p className="gen-lbl">إخوت{his} وأخوات{his}</p>
-                <Strip people={view.siblings} current={p.id} currentLabel="هنا الآن" onGo={go} suffix={his} />
+                <Strip people={view.siblings} current={p.id} currentLabel="هنا الآن" onGo={go} />
               </section>
             )}
 
@@ -316,7 +294,7 @@ export function TreeScreen({ start = 'me' }: { start?: string }) {
                     <li key={k.id}>
                       <button type="button" className={k.restricted ? undefined : `st-${state(k)[0]}`} onClick={() => go(k.id, k.restricted)}>
                         {!k.restricted && <i className={`mk ${state(k)[0]}`} aria-hidden="true" />}
-                        <span className="nm">{k.name}<small>{[relativeLabel(k.relationshipTitle ?? k.title, his), k.motherName && `${k.gender === 'f' ? 'أمها' : 'أمه'} ${k.motherName}`, k.kids ? `${num(k.kids)} من الأبناء والبنات` : ''].filter(Boolean).join(' · ')}</small></span>
+                        <span className="nm">{k.name}<small>{[k.title, k.motherName && `${k.gender === 'f' ? 'أمها' : 'أمه'} ${k.motherName}`, k.kids ? `${num(k.kids)} من الأبناء والبنات` : ''].filter(Boolean).join(' · ')}</small></span>
                         <span className="go" aria-hidden="true">←</span>
                       </button>
                     </li>
@@ -363,7 +341,7 @@ export function TreeScreen({ start = 'me' }: { start?: string }) {
             <ul className="menu-list">
               {(bio?.bio?.body || bio?.can) && <li><button type="button" onClick={() => { setPersonMenu(false); setSheet(bio?.bio?.body ? 'bio' : 'bio-edit'); }}>{bio?.bio?.body ? (bio.can ? `سيرت${his}: اقرأها أو عدّلها` : `سيرت${his}`) : mine ? 'اكتب سيرتك' : `اكتب سيرت${his}`}</button></li>}
               <li><button type="button" onClick={() => { setPersonMenu(false); setSheet('kin'); }}>أقارب{his}</button></li>
-              {!mine && p.path.length > 0 && <li><button type="button" onClick={() => { setPersonMenu(false); setSheet('path'); }}>{p.gender === 'f' ? 'الطريق إليها' : 'الطريق إليه'}</button></li>}
+              {!mine && p.path.length > 0 && <li><button type="button" onClick={() => { setPersonMenu(false); setSheet('path'); }}>صلة القرابة</button></li>}
               {p.gender === 'm' && p.counts.descendants > 0 && <li><button type="button" onClick={() => { setPersonMenu(false); setSpot(null); setDescOf(p.id); setMode('drawn'); }}>ذريت{his} كشجرة</button></li>}
               {!mine && <li><button type="button" onClick={() => { setPersonMenu(false); setEditing(true); }}>عدّل البيانات</button></li>}
               {p.alive === false && <li><a href={`/wafa/${p.id}`}>صفحة {p.gender === 'f' ? 'وفائها' : 'وفائه'}</a></li>}
@@ -396,9 +374,9 @@ export function TreeScreen({ start = 'me' }: { start?: string }) {
         </div>
       )}
       {sheet === 'path' && p && (
-        <div className="sheet" role="dialog" aria-modal="true" aria-label={p.gender === 'f' ? 'الطريق إليها' : 'الطريق إليه'} onKeyDown={e => e.key === 'Escape' && setSheet(null)}>
-          <div className="sheet-head"><h2 className="subtitle sheet-title">{p.gender === 'f' ? 'الطريق إليها' : 'الطريق إليه'}</h2><button type="button" className="icon-btn sheet-close" aria-label="إغلاق" onClick={() => setSheet(null)}><Icon name="close" /></button></div>
-          <div className="res"><ol className="flow"><li>أنت</li>{p.path.map(s => <li key={s.id}>{s.title} {s.name}</li>)}</ol></div>
+        <div className="sheet" role="dialog" aria-modal="true" aria-label="صلة القرابة" onKeyDown={e => e.key === 'Escape' && setSheet(null)}>
+          <div className="sheet-head"><h2 className="subtitle sheet-title">صلة القرابة</h2><button type="button" className="icon-btn sheet-close" aria-label="إغلاق" onClick={() => setSheet(null)}><Icon name="close" /></button></div>
+          <div className="res"><KinshipDetail person={p} /></div>
         </div>
       )}
       {pick === 'mother' && p && <MotherSheet node={{ id: p.id, name: p.name }} onClose={() => setPick(null)} onSaved={() => void load(p.id)} />}

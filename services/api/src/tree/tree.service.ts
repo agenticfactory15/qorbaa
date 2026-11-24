@@ -27,6 +27,8 @@ export interface FocusView {
     nasab: TreeNode[];
     commonAncestor: { gender: 'm' | 'f'; generations: number; person: { id: string; name: string } | null } | null;
     path: { id: string; name: string; title: string }[];
+    /** «صلة القرابة»: the two blood lines from the shared ancestor down to the viewer and to this person (null when the path runs through a marriage). */
+    meeting?: Meeting | null;
     counts: { sons: number; daughters: number; descendants: number };
     mother: (TreeNode & { family: string | null }) | null;
     milkMothers: TreeNode[];
@@ -35,17 +37,18 @@ export interface FocusView {
   grandfather: TreeNode | null;
   fatherId: string | null;
   fatherGeneration: TreeNode[];
-  maternalGeneration?: TreeNode[];
   siblings: TreeNode[];
   children: (TreeNode & { motherName: string | null; kids: number })[];
 }
+export interface MeetingStep { id: string; name: string; gender: 'm' | 'f'; title: string | null }
+export interface Meeting { up: number; down: number; ancestor: MeetingStep; mine: MeetingStep[]; theirs: MeetingStep[] }
 export interface SearchHit extends TreeNode { nasab: string; family: string | null; degree: number | null }
 
 type LinkedScope = Awaited<ReturnType<typeof limitedRelatives>>;
 type LinkedNode = CircleEntry & { node: TreeNode };
 
-function restrictedNode({ id, name, gender, veiled }: FamilyFocusContact, title: string | null): TreeNode {
-  return { id, name, gender, title, veiled, restricted: true, alive: null, registered: false, saved: false };
+function restrictedNode({ id, name, gender, veiled }: FamilyFocusContact, title: string | null, relationshipTitle?: string | null): TreeNode {
+  return { id, name, gender, title, veiled, restricted: true, alive: null, registered: false, saved: false, ...(relationshipTitle === undefined ? {} : { relationshipTitle }) };
 }
 
 function placeLinked(view: FocusView, links: LinkedNode[], aliases: LinkedScope['visibleAliases']): FocusView {
@@ -69,10 +72,10 @@ function placeLinked(view: FocusView, links: LinkedNode[], aliases: LinkedScope[
   return {
     ...view,
     grandfather, fatherId,
+    // Owner's note 2026-11-24: maternal uncles and aunts are not placed in the one-person view; they stay in «أقاربه».
     fatherGeneration: merge(view.fatherGeneration, [
       ...(father && father.id === fatherId ? [father] : []), ...pick('paternalUncles', 'paternalAunts'),
     ]),
-    maternalGeneration: merge(view.maternalGeneration ?? [], pick('maternalUncles', 'maternalAunts')),
     siblings, children,
     person: {
       ...person,
@@ -145,10 +148,11 @@ export class TreeService {
     const allowed = localIds.filter(person => reachable.has(person) && !scope.visibleAliases.has(person));
     const rows = await this.rows(allowed, await hiddenFrom(this.pool, kin, me, allowed));
     const relatives = scope.circleContacts.flatMap(entry => {
-      if (entry.restricted) return [{ ...entry, node: restrictedNode(entry.restricted, entry.title) }];
+      // Owner's note 2026-11-24: titles in the one-person view are the viewer's relation; the focused person's relation stays in relationshipTitle.
+      if (entry.restricted) return [{ ...entry, node: restrictedNode(entry.restricted, entry.restricted.relation, entry.title) }];
       const row = rows.get(entry.id);
       return row ? [{ ...entry, node: {
-        id: row.id, name: row.given, gender: row.gender, title: entry.title, veiled: row.veiled,
+        id: row.id, name: row.given, gender: row.gender, title: row.id === me ? 'أنت' : kin.title(me, row.id), relationshipTitle: entry.title, veiled: row.veiled,
         alive: row.life_status === 'alive' ? true : row.life_status === 'deceased' ? false : null,
         registered: row.registered, saved: row.saved,
       } }] : [];
@@ -175,8 +179,6 @@ export class TreeService {
     const f = father(id), gf = f ? father(f) : null, m = mother(id);
     const sons = (x: string) => kin.children(x).filter(c => (kin.male(x) ? father(c) === x : true));
     const fatherGeneration = gf ? sons(gf) : f ? [f] : [];
-    const maternalSiblings = m ? [...new Set(kin.parents(m).flatMap(parent => kin.children(parent)))].filter(person => person !== m) : [];
-    const maternalGeneration = await this.withoutBlocked(accountId, maternalSiblings);
     const siblings = [...new Set([id, ...kin.parents(id).flatMap(parent => kin.children(parent))])];
     const children = sons(id);
     const spouses = kin.marriages(id).filter(s => !s.ended).map(s => s.spouse);
@@ -185,7 +187,7 @@ export class TreeService {
     while (st.length) { const k = st.pop()!; descendants++; if (kin.male(k)) st.push(...sons(k)); }
     const path = kin.path(me, id);
     const scope = await limitedRelatives(this.pool, me, accountId, { id, local: true });
-    const all = [...nasabIds, ...fatherGeneration, ...maternalGeneration, ...siblings, ...children, ...spouses, ...milkMothers, ...path.map(s => s.id), ...(gf ? [gf] : []), ...(m ? [m] : []),
+    const all = [me, ...nasabIds, ...fatherGeneration, ...siblings, ...children, ...spouses, ...milkMothers, ...path.map(s => s.id), ...(gf ? [gf] : []), ...(m ? [m] : []),
       ...children.map(c => mother(c)).filter((x): x is string => !!x)];
     const rows = await this.rows(all, await hiddenFrom(this.pool, kin, me, all));
     const common = kin.distantCommonAncestor(me, id);
@@ -213,8 +215,19 @@ export class TreeService {
     // Owner's note 24: the whole father line is searched (closest first), so the tribe shows on every relative's page,
     // not only on the member's own.
     const multiMothers = new Set(children.map(c => mother(c))).size > 1;
+    // Owner's note 2026-11-24 «صلة القرابة»: split the blood path where it turns from going up (fathers and mothers) to going down.
+    const chain = [me, ...path.map(s => s.id)];
+    let top = 0;
+    while (top + 1 < chain.length && kin.parents(chain[top]!).includes(chain[top + 1]!)) top++;
+    const blood = chain.length > 1 && chain.slice(top + 1).every((x, i) => kin.parents(x).includes(chain[top + i]!));
+    const stepTitle = new Map(path.map(s => [s.id, s.title]));
+    const step = (x: string): MeetingStep => ({ id: x, name: x === me ? 'أنت' : rows.get(x)!.given, gender: rows.get(x)!.gender, title: x === me ? 'أنت' : stepTitle.get(x) ?? kin.title(me, x) });
+    const meeting: Meeting | null = blood ? {
+      up: top, down: chain.length - 1 - top, ancestor: step(chain[top]!),
+      mine: chain.slice(1, top).reverse().map(step), theirs: chain.slice(top + 1).map(step),
+    } : null;
     const links = scope.circleContacts.flatMap(entry => entry.restricted
-      ? [{ ...entry, node: restrictedNode(entry.restricted, entry.title) }] : []);
+      ? [{ ...entry, node: restrictedNode(entry.restricted, entry.restricted.relation, entry.title) }] : []);
     return placeLinked({
       me,
       person: {
@@ -225,6 +238,7 @@ export class TreeService {
         nasab: nasabIds.map(node),
         commonAncestor,
         path: path.map(s => ({ id: s.id, name: rows.get(s.id)!.given, title: s.title })),
+        meeting,
         counts: { sons: children.filter(c => kin.male(c)).length, daughters: children.filter(c => !kin.male(c)).length, descendants },
         mother: m ? withFamily(m) : null,
         milkMothers: milkMothers.map(relativeNode),
@@ -233,7 +247,6 @@ export class TreeService {
       grandfather: gf ? relativeNode(gf) : null,
       fatherId: f,
       fatherGeneration: order(fatherGeneration).map(relativeNode),
-      maternalGeneration: order(maternalGeneration).map(relativeNode),
       siblings: order(siblings).map(relativeNode),
       children: order(children).map(c => {
         const cm = mother(c);

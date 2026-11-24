@@ -896,3 +896,53 @@ button.nav-item { border: 0; font: inherit; font-size: 12px; font-weight: 600; c
 .card-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .card-actions .btn { white-space: nowrap; }
 .menu-h { margin: var(--space-2) 0 0; font-size: 12px; font-weight: 700; color: var(--muted); }
+
+/* Owner, 2026-11-24: «عدّل البيانات» in clear sections with the save button always in view (phones first). */
+.edit-section { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-lg); padding: var(--space-4); margin-top: var(--space-3); }
+.edit-section-title { margin: 0; font-size: 16px; font-weight: 700; color: var(--ink); }
+.edit-form { padding-top: var(--space-2); }
+.year-field .cal-pick { flex-direction: row; flex-wrap: wrap; gap: var(--space-2); }
+.year-field .cal-pick legend { margin: 0; }
+.sheet .sheet-actions { display: flex; flex-direction: column; gap: var(--space-2); background: var(--surface); border-top: 1px solid var(--line); padding: var(--space-3) max(16px, env(safe-area-inset-right, 0px)) calc(var(--space-3) + env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px)); }
+.sheet .sheet-actions .btn { width: 100%; }
+/* Lineage card (owner's note 2026-11-24): the family and the tribe stand out; the same face behind the QR code. */
+.lineage-card { position: relative; display: flex; flex-direction: column; align-items: center; gap: var(--space-2); padding: var(--space-5) var(--space-4); text-align: center; border: 1px solid var(--gold); background: linear-gradient(180deg, var(--gold-soft), var(--surface) 45%); overflow-wrap: anywhere; }
+.lineage-card > p { margin: 0; }
+.lc-eyebrow { font-size: 12px; font-weight: 700; letter-spacing: .02em; color: var(--gold-ink); }
+.lc-family { font-family: var(--font-display); font-weight: 700; font-size: 34px; line-height: 1.3; color: var(--primary); }
+.lc-tribe { display: inline-flex; align-items: baseline; gap: var(--space-1); padding: var(--space-1) var(--space-3); border-radius: var(--radius-pill); background: var(--primary-soft); color: var(--primary-strong); font-size: 16px; font-weight: 700; }
+.lc-tribe-lbl { font-size: 12px; font-weight: 400; color: var(--muted); }
+.lc-rule { width: 64px; height: 2px; margin: var(--space-1) 0; border-radius: var(--radius-pill); background: var(--gold); }
+.lc-name { font-family: var(--font-display); font-size: 26px; line-height: 1.4; color: var(--ink); }
+.lc-chain { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 0 var(--space-2); font-size: 17px; line-height: 1.9; color: var(--ink); }
+.lc-chain .bin { color: var(--muted); font-size: 14px; }
+.lc-gens { font-size: 12px; color: var(--muted); }
+
+/* «صلة القرابة» (owner's note 2026-11-24): the card's box opens the page; the page shows both lines under the shared ancestor. */
+.focus .kin-box { display: flex; flex-direction: column; align-items: stretch; gap: var(--space-1); width: 100%; min-height: var(--target-min); border: 1px solid var(--primary-line); color: var(--ink); font: inherit; font-size: 14px; text-align: start; cursor: pointer; }
+.focus .kin-box:hover { border-color: var(--primary); }
+.kin-box-more { align-self: flex-end; font-size: 12px; font-weight: 700; color: var(--primary); }
+.kin-detail { padding-block-end: var(--space-6); }
+.kin-hero { display: grid; gap: var(--space-1); padding: var(--space-4); border-radius: var(--radius-lg); background: var(--primary-soft); text-align: center; overflow-wrap: anywhere; }
+.kin-hero p { margin: 0; }
+.kin-hero-name { font-size: 16px; color: var(--muted); }
+.kin-hero-title { font-family: var(--font-display); font-weight: 700; font-size: 30px; line-height: 1.3; color: var(--primary); }
+.kin-hero-say { font-size: 15px; line-height: 1.8; color: var(--ink); }
+.kin-tree { display: grid; gap: var(--space-3); }
+.kin-top { justify-self: center; display: grid; gap: 2px; min-width: 60%; padding: var(--space-3) var(--space-4); border: 1px solid var(--gold); border-radius: var(--radius-md); background: var(--gold-soft); text-align: center; overflow-wrap: anywhere; }
+.kin-top-lbl { font-size: 12px; color: var(--gold-ink); }
+.kin-top b { font-size: 18px; }
+.kin-top small, .kin-rung small, .kin-steps small { color: var(--muted); font-size: 12px; }
+.kin-lines { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); }
+.kin-lines.single { grid-template-columns: minmax(0, 1fr); max-width: 320px; width: 100%; justify-self: center; }
+.kin-line { min-width: 0; }
+.kin-line-h { margin: 0 0 var(--space-2); font-size: 13px; font-weight: 700; text-align: center; color: var(--muted); overflow-wrap: anywhere; }
+.kin-line ol { list-style: none; margin: 0; padding: 0; display: grid; grid-auto-rows: minmax(56px, auto); gap: var(--space-2); }
+.kin-rung { position: relative; display: grid; align-content: center; gap: 2px; padding: var(--space-2); border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--surface); text-align: center; overflow-wrap: anywhere; }
+.kin-rung::before { content: ''; position: absolute; inset-block-start: calc(-1 * var(--space-2)); inset-inline-start: 50%; width: 2px; height: var(--space-2); background: var(--primary-line); pointer-events: none; }
+.kin-rung.empty { border: 0; background: none; }
+.kin-rung.empty::before { display: none; }
+.kin-rung.me, .kin-rung.them { border-color: var(--primary); background: var(--primary-soft); }
+.kin-rung.me b, .kin-rung.them b { color: var(--primary-strong); }
+.kin-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); }
+.kin-steps li { display: grid; gap: 2px; padding: var(--space-2) var(--space-3); border-inline-start: 3px solid var(--primary-line); background: var(--surface); border-radius: var(--radius-sm); }

@@ -4,7 +4,7 @@ import { CityPicker } from '../locations/CityPicker';
 import type { CitySelection } from '../profile/api';
 import { Icon } from '../frame/Icon';
 import { ApiError } from '../auth/api';
-import { addChoices, addRelative, getFacts, type AddChoices, type Names, prepareInvite, relativesErrorText, setFacts, waLink, type Facts, type PreparedInvite, type RelationKind, type YearV, childOptions, fatherCheck, motherOptions, sameAs, removePerson, searchTree, setMother, type SearchHit, relativeFamilies, resolveEditedConnection, type RelativeFamily } from './api';
+import { addChoices, addRelative, getFacts, type AddChoices, type Names, prepareInvite, relativesErrorText, setFacts, waLink, type Facts, type PreparedInvite, type RelationKind, type YearV, childOptions, fatherCheck, motherOptions, sameAs, removePerson, removalMode, searchTree, setMother, type SearchHit, relativeFamilies, resolveEditedConnection, type RelativeFamily } from './api';
 import { askPush } from '../notifications/push';
 import { MilkMotherChoice } from './MilkMotherChoice';
 import { RelativeFamilyMatch } from './RelativeFamilyMatch';
@@ -76,7 +76,9 @@ export function AddRelativeSheet({ node, onClose, onAdded, initial = null }: { n
   // Owner's note 23: what the sheet asks about (the father's wives, the husband's children, the parents' marriage).
   const [ch, setCh] = useState<AddChoices | null>(null);
   useEffect(() => { addChoices(node.id).then(setCh, () => setCh(null)); }, [node.id]);
-  const [spouseOfParent, setSpouseOfParent] = useState(false);
+  // Owner, 2026-11-24: «اذا اضفت أم يسألني عن الاب واذا اب يسألني عن الام». Asked each time, never assumed.
+  const [pair, setPair] = useState<boolean | null>(null);
+  const [motherPick, setMotherPick] = useState<string | null>(null);
   const [shareFather, setShareFather] = useState(true);
   const [kidsOf, setKidsOf] = useState<string[]>([]);
   const [sibMother, setSibMother] = useState<string>('same');
@@ -88,27 +90,36 @@ export function AddRelativeSheet({ node, onClose, onAdded, initial = null }: { n
   useEffect(() => { if (node.gender === 'f') childOptions(node.id).then(v => setExisting(Array.isArray(v) ? v : []), () => setExisting([])); }, [node.id, node.gender]);
   const offer = relation === 'son' || relation === 'daughter' ? existing.filter(x => x.gender === (relation === 'son' ? 'm' : 'f')) : [];
   // Owner: a father may have two wives, so the child's mother is chosen, never assumed. A woman's only husband is offered first.
-  const spouses = node.spouses ?? [];
+  const spouses = node.spouses ?? (Array.isArray(ch?.spouses) ? ch.spouses.map(x => ({ id: x.personId, name: x.name })) : []);
   const [other, setOther] = useState<string | null>(node.gender === 'f' && spouses.length === 1 ? spouses[0]!.id : null);
+  // Opened without the tree's spouse list (the profile): her only husband is offered first once the options arrive.
+  useEffect(() => {
+    if (!node.spouses && node.gender === 'f' && ch?.spouses?.length === 1) setOther(current => current ?? ch.spouses![0]!.personId);
+  }, [ch, node.spouses, node.gender]);
   const [familyResults, setFamilyResults] = useState<RelativeFamily[] | null>(null);
   const [selectedFamily, setSelectedFamily] = useState<string | null>(null);
   const [ancestors, setAncestors] = useState<string[]>(['']);
   const [matchPrompt, setMatchPrompt] = useState<'found' | 'missing' | 'ambiguous' | null>(null);
   const sibling = relation === 'brother' || relation === 'sister';
   const child = relation === 'son' || relation === 'daughter';
+  const fatherWives = relation === 'mother' && ch?.father && Array.isArray(ch.otherWivesOfFather) ? ch.otherWivesOfFather : [];
+  const pickedWife = fatherWives.find(w => w.personId === motherPick) ?? null;
+  const pairAsked = !pickedWife && ((relation === 'mother' && !!ch?.father) || (relation === 'father' && !!ch?.mother));
+  const ownKids = relation === 'wife' ? ch?.motherlessChildren ?? [] : relation === 'husband' ? ch?.fatherlessChildren ?? [] : [];
+  const unanswered = (fatherWives.length > 0 && motherPick === null) || (pairAsked && pair === null);
   const inherited = (relation === 'father' || (sibling && !!node.hasFather && shareFather) || (child && node.gender === 'm'))
     ? ch?.family !== null : child && node.gender === 'f' && !!other && ch?.spouseFamilyKnown?.[other] !== false;
   function clearMatch() { setMatchPrompt(null); setError(null); }
   async function submit(e: FormEvent | null, mode: 'search' | 'link' | 'new' = 'search') {
     e?.preventDefault();
-    if (!relation || !given.trim() || busy) return;
+    if (!relation || !given.trim() || busy || unanswered) return;
     setBusy(true); clearMatch();
     const yr = (y: string, c: YearV['calendar']): YearV | null => (y.trim() ? { calendar: c, year: Number(toLatin(y.trim())) } : null);
     const options = {
       match: mode, shareFather, ancestors: ancestors.slice(2),
       ...(selectedFamily && !inherited ? { familyId: selectedFamily } : {}),
-      ...((relation === 'mother' && ch?.father) || (relation === 'father' && ch?.mother) ? { spouseOfParent } : {}),
-      ...(relation === 'wife' && kidsOf.length ? { children: kidsOf } : {}),
+      ...(pairAsked ? { spouseOfParent: pair === true } : {}),
+      ...((relation === 'wife' || relation === 'husband') && kidsOf.length ? { children: kidsOf } : {}),
       ...((relation === 'brother' || relation === 'sister') && ch?.father ? { siblingMother: sibMother } : {}),
       ...(more.nickname.trim() ? { nickname: more.nickname.trim() } : {}), ...(more.kunya.trim() ? { kunya: more.kunya.trim() } : {}),
       ...(more.birth.trim() ? { birth: yr(more.birth, more.bCal) } : {}), ...(alive === false && more.death.trim() ? { death: yr(more.death, more.dCal) } : {}),
@@ -138,6 +149,12 @@ export function AddRelativeSheet({ node, onClose, onAdded, initial = null }: { n
       else setError(relativesErrorText(codeOf(err)));
     } finally { setBusy(false); }
   }
+  async function chooseFathersWife(w: { personId: string; name: string }) {
+    if (busy) return;
+    setBusy(true); setError(null);
+    try { await setMother(node.id, w.personId); setAdded({ personId: w.personId, name: w.name, alive: null, matched: true }); onAdded(); }
+    catch (err) { setError(relativesErrorText(codeOf(err))); } finally { setBusy(false); }
+  }
   const of = node.gender === 'f' ? 'لـ' : 'لـ';
   return (
     <div className="sheet" role="dialog" aria-modal="true" aria-label={`أضف قريبًا ${of}${node.name}`} onKeyDown={e => e.key === 'Escape' && onClose()}>
@@ -155,14 +172,14 @@ export function AddRelativeSheet({ node, onClose, onAdded, initial = null }: { n
             {added.limited && <a className="btn quiet" href="/tree/family-connections">عرض الأقارب المقرّبين عبر العائلات</a>}
             {added.personId && !added.hiddenFromYou && added.alive !== false && <InviteButton personId={added.personId} label={`ادعُ ${added.name} الآن`} />}
             {added.alive === false && <p className="hint">رحمه الله. لا تُرسل دعوة لمن توفي.</p>}
-            <button type="button" className="btn quiet" onClick={() => { setAdded(null); setGiven(''); setFamily(''); setFamilyResults(null); setSelectedFamily(null); setAncestors(['']); setRelation(null); }}>أضف قريبًا آخر</button>
+            <button type="button" className="btn quiet" onClick={() => { setAdded(null); setGiven(''); setFamily(''); setFamilyResults(null); setSelectedFamily(null); setAncestors(['']); setRelation(null); setPair(null); setMotherPick(null); setKidsOf([]); }}>أضف قريبًا آخر</button>
           </div>
         ) : (
           <form className="flow" onSubmit={submit} noValidate>
             <fieldset className="choice chips">
               <legend>صلته بـ{node.name}</legend>
               {OPTIONS(node.gender, { father: !!node.hasFather, mother: !!node.hasMother }).map(([k, l]) => (
-                <label key={k} className="chip-item"><input type="radio" name="rel" checked={relation === k} onChange={() => { setRelation(k); setSpouseOfParent(k === 'father'); clearMatch(); }} /><span>{l}</span></label>
+                <label key={k} className="chip-item"><input type="radio" name="rel" checked={relation === k} onChange={() => { setRelation(k); setPair(null); setMotherPick(null); setKidsOf([]); clearMatch(); }} /><span>{l}</span></label>
               ))}
             </fieldset>
             {!node.hasFather && !node.hasMother && <p className="hint">لإضافة إخوة {node.name} أضف أباه أو أمه أولًا.</p>}
@@ -204,19 +221,39 @@ export function AddRelativeSheet({ node, onClose, onAdded, initial = null }: { n
                 <label className="choice-item"><input type="radio" name="other" checked={other === null} onChange={() => { setOther(null); clearMatch(); }} /><span>{node.gender === 'm' ? 'زوجة أخرى غير مسجّلة، أو لا أعرف' : 'لا أعرف'}</span></label>
               </fieldset>
             )}
-            {relation === 'mother' && ch?.father && (
-              <label className="choice-item"><input type="checkbox" checked={spouseOfParent} onChange={e => setSpouseOfParent(e.target.checked)} /><span>هي زوجة {ch.father.name ?? 'أبيه'}</span></label>
-            )}
-            {relation === 'father' && ch?.mother && (
-              <label className="choice-item"><input type="checkbox" checked={spouseOfParent} onChange={e => setSpouseOfParent(e.target.checked)} /><span>هو زوج {ch.mother.name ?? 'أمه'}</span></label>
-            )}
-            {relation === 'wife' && ch && ch.motherlessChildren.length > 0 && (
+            {fatherWives.length > 0 && (
               <fieldset className="choice">
-                <legend>مَن مِن أبناء {node.name} أمهم هي؟ (اختياري)</legend>
-                {ch.motherlessChildren.map(k => (
+                <legend>هل أمه إحدى زوجات أبيه المسجّلات؟</legend>
+                {fatherWives.map(w => <label key={w.personId} className="choice-item"><input type="radio" name="mother-pick" checked={motherPick === w.personId}
+                  onChange={() => { setMotherPick(w.personId); clearMatch(); }} /><span>نعم، {w.name}</span></label>)}
+                <label className="choice-item"><input type="radio" name="mother-pick" checked={motherPick === ''} onChange={() => { setMotherPick(''); clearMatch(); }} /><span>لا، امرأة أخرى</span></label>
+              </fieldset>
+            )}
+            {pickedWife && (
+              <div className="flow">
+                <p className="hint">تُسجَّل {pickedWife.name} أمًّا لـ{node.name} دون إضافة سجل جديد.</p>
+                {error && <p className="alert" role="alert">{error}</p>}
+                <button type="button" className="btn primary" disabled={busy} onClick={() => void chooseFathersWife(pickedWife)}>{busy ? 'لحظة…' : `سجّل ${pickedWife.name} أمًّا لـ${node.name}`}</button>
+              </div>
+            )}
+            {pairAsked && (
+              <fieldset className="choice">
+                <legend>{relation === 'mother' ? `هل هي زوجة أبيه${ch?.father?.name ? ` ${ch.father.name}` : ''}؟` : `هل هو زوج أمه${ch?.mother?.name ? ` ${ch.mother.name}` : ''}؟`}</legend>
+                <label className="choice-item"><input type="radio" name="pair" checked={pair === true} onChange={() => { setPair(true); clearMatch(); }} /><span>{relation === 'mother' ? 'نعم، زوجته' : 'نعم، زوجها'}</span></label>
+                <label className="choice-item"><input type="radio" name="pair" checked={pair === false} onChange={() => { setPair(false); clearMatch(); }} /><span>لا، أو لا أعرف</span></label>
+              </fieldset>
+            )}
+            {(relation === 'wife' || relation === 'husband') && ownKids.length > 0 && (
+              <fieldset className="choice">
+                <legend>{relation === 'wife' ? `أيٌّ من أبناء ${node.name} أمهم هي؟` : `أيٌّ من أبناء ${node.name} أبوهم هو؟`}</legend>
+                <p className="hint">اختر من تعرف، أو اتركها كلها فارغة.</p>
+                {ownKids.map(k => (
                   <label key={k.personId} className="choice-item"><input type="checkbox" checked={kidsOf.includes(k.personId)} onChange={e => setKidsOf(e.target.checked ? [...kidsOf, k.personId] : kidsOf.filter(x => x !== k.personId))} /><span>{k.name}</span></label>
                 ))}
               </fieldset>
+            )}
+            {(relation === 'wife' || relation === 'husband') && (ch?.childrenWithOtherParent ?? 0) > 0 && (
+              <p className="hint">{relation === 'wife' ? 'الأبناء الذين سُجّلت أمهاتهم لا يظهرون هنا.' : 'الأبناء الذين سُجّل آباؤهم لا يظهرون هنا.'}</p>
             )}
             {sibling && node.hasFather && node.hasMother && (
               <label className="choice-item"><input type="checkbox" checked={shareFather}
@@ -232,7 +269,7 @@ export function AddRelativeSheet({ node, onClose, onAdded, initial = null }: { n
               </fieldset>
             )}
             {ch && ch.hidden > 0 && relation && ['mother', 'wife', 'brother', 'sister'].includes(relation) && <p className="hint">بعض الأسماء مخفية حسب إعدادات الخصوصية.</p>}
-            {<>
+            {!pickedWife && <>
               <label className="field"><span>الاسم الأول</span><input value={given} onChange={e => { setGiven(e.target.value); clearMatch(); }} autoComplete="off" /></label>
               {inherited ? (ch?.family && <p className="hint">يبحث قربى في العائلة المسجّلة على خط الأب.</p>) : (
                 <>
@@ -281,8 +318,8 @@ export function AddRelativeSheet({ node, onClose, onAdded, initial = null }: { n
                 </div>
               </details>
               {error && <p className="alert" role="alert">{error}</p>}
-              <button type="submit" className="btn primary" disabled={busy || !relation || !given.trim() || !!matchPrompt || (!!familyResults?.length && !inherited && selectedFamily === null)}>
-                {busy ? 'جارٍ الإضافة…' : !relation ? 'اختر صلته أولًا' : !given.trim() ? 'اكتب الاسم أولًا' : 'ابحث عن القريب'}
+              <button type="submit" className="btn primary" disabled={busy || !relation || !given.trim() || unanswered || !!matchPrompt || (!!familyResults?.length && !inherited && selectedFamily === null)}>
+                {busy ? 'جارٍ الإضافة…' : !relation ? 'اختر صلته أولًا' : unanswered ? 'أجب عن السؤال أعلاه أولًا' : !given.trim() ? 'اكتب الاسم أولًا' : 'ابحث عن القريب'}
               </button>
             </>}
           </form>
@@ -292,7 +329,14 @@ export function AddRelativeSheet({ node, onClose, onAdded, initial = null }: { n
   );
 }
 
-/** D-104: «عدّل البيانات»: alive or deceased, birth and death years; only what this viewer may change. */
+/**
+ * D-104: «عدّل البيانات»: alive or deceased, birth and death years; only what this viewer may change.
+ * Owner, 2026-11-24 («راجع وطور صفحة تعديل البيانات فقد اصبحت صعبة الاستخدام»): one screen in clear sections (name, life
+ * and years, residence, relations), each year beside its calendar, errors shown under the field they concern, and the
+ * save button always visible at the bottom; it says when nothing has changed yet.
+ */
+type FactsField = 'given' | 'birth' | 'death' | 'city' | 'phone' | 'reason';
+const FIELD_OF: Record<string, FactsField> = { name_invalid: 'given', year_invalid: 'birth', death_before_birth: 'death', city_invalid: 'city', phone_invalid: 'phone' };
 export function FactsSheet({ node, onClose, onSaved, onLinked, onAddRelative, onChooseMother, admin }: { node: { id: string; name: string; gender: 'm' | 'f' }; onClose: () => void; onSaved: () => void; onLinked?: (matched: boolean) => void; onAddRelative?: () => void; onChooseMother?: () => void; admin?: { load: (id: string) => Promise<Facts>; save: (id: string, values: Record<string, unknown>) => Promise<unknown>; errorText: (code: string) => string } }) {
   const [linking, setLinking] = useState(false);
   const [f, setF] = useState<Facts | null>(null);
@@ -302,12 +346,14 @@ export function FactsSheet({ node, onClose, onSaved, onLinked, onAddRelative, on
   const [dCal, setDCal] = useState<YearV['calendar']>('hijri_umq');
   const [dYear, setDYear] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<Partial<Record<FactsField, string>>>({});
   const [saved, setSaved] = useState(false);
   const [busy, setBusy] = useState(false);
   const [reason, setReason] = useState('');
   const [phone, setPhone] = useState('');
   const [names, setNames] = useState<Names | null>(null);
   const [city, setCity] = useState<CitySelection | null | undefined>(undefined);
+  const [initial, setInitial] = useState('');
   useEffect(() => {
     let active = true;
     (admin?.load ?? getFacts)(node.id).then(v => {
@@ -316,13 +362,36 @@ export function FactsSheet({ node, onClose, onSaved, onLinked, onAddRelative, on
       setF(v); setLife(v.life); setNames(v.names ?? null); setCity(undefined);
       if (v.birth) { setBCal(v.birth.calendar); setBYear(String(v.birth.year)); }
       if (v.death) { setDCal(v.death.calendar); setDYear(String(v.death.year)); }
+      setInitial(JSON.stringify([v.life, v.birth ? String(v.birth.year) : '', v.birth?.calendar ?? 'hijri_umq', v.death ? String(v.death.year) : '', v.death?.calendar ?? 'hijri_umq', v.names ?? null, v.phone ?? '']));
     }, e => { if (active) setError((admin?.errorText ?? relativesErrorText)(codeOf(e))); });
     return () => { active = false; };
   }, [node.id, admin]);
   const year = (cal: YearV['calendar'], y: string): YearV | null => (y.trim() ? { calendar: cal, year: Number(toLatin(y.trim())) } : null);
   const she = node.gender === 'f';
+  const changed = city !== undefined || JSON.stringify([life, bYear.trim(), bCal, dYear.trim(), dCal, names, phone.trim()]) !== initial;
+  const errText = admin?.errorText ?? relativesErrorText;
+  const clearField = (k: FactsField) => { setError(null); setFieldErrors(cur => { const next = { ...cur }; delete next[k]; return next; }); };
+  function focusField(k: FactsField) {
+    if (typeof document === 'undefined') return;
+    const el = document.getElementById(`facts-${k}`);
+    el?.focus?.();
+    el?.scrollIntoView?.({ block: 'center' });
+  }
+  function check(): Partial<Record<FactsField, string>> {
+    const out: Partial<Record<FactsField, string>> = {};
+    const digits = /^[0-9٠-٩]{1,4}$/;
+    if (f?.can === 'all' && names && !names.given.trim()) out.given = 'اكتب الاسم الأول.';
+    if (f?.can === 'all' && bYear.trim() && !digits.test(bYear.trim())) out.birth = 'اكتب سنة الميلاد بالأرقام فقط.';
+    if (life === 'deceased' && dYear.trim() && !digits.test(dYear.trim())) out.death = 'اكتب سنة الوفاة بالأرقام فقط.';
+    if (admin && reason.trim().length < 3) out.reason = 'اكتب سبب التعديل (٣ أحرف على الأقل).';
+    return out;
+  }
   async function submit(e: FormEvent) {
     e.preventDefault(); setError(null);
+    const local = check();
+    setFieldErrors(local);
+    const first = (Object.keys(local) as FactsField[])[0];
+    if (first) { focusField(first); return; }
     const birth = year(bCal, bYear);
     const death = life === 'deceased' ? year(dCal, dYear) : null;
     const sameYear = (a: YearV | null | undefined, b: YearV | null) => a?.year === b?.year && a?.calendar === b?.calendar;
@@ -339,14 +408,28 @@ export function FactsSheet({ node, onClose, onSaved, onLinked, onAddRelative, on
       if (admin) await admin.save(node.id, payload);
       else await setFacts(node.id, payload);
       setSaved(true); onSaved();
-    } catch (err) { setError((admin?.errorText ?? relativesErrorText)(codeOf(err))); }
-    finally { setBusy(false); }
+    } catch (err) {
+      const code = codeOf(err);
+      const field = FIELD_OF[code] === 'birth' && life === 'deceased' && dYear.trim() && !bYear.trim() ? 'death' : FIELD_OF[code];
+      if (field) { setFieldErrors({ [field]: errText(code) }); focusField(field); } else setError(errText(code));
+    } finally { setBusy(false); }
   }
-  const calPick = (v: YearV['calendar'], set: (c: YearV['calendar']) => void, name: string) => (
-    <span className="chips-row">{(['hijri_umq', 'greg'] as const).map(c => <label key={c} className="chip-item"><input type="radio" name={name} checked={v === c} onChange={() => set(c)} />{c === 'greg' ? 'ميلادي' : 'هجري'}</label>)}</span>
+  const fieldError = (k: FactsField) => fieldErrors[k] ? <p id={`facts-${k}-error`} className="alert" role="alert">{fieldErrors[k]}</p> : null;
+  const invalid = (k: FactsField) => ({ id: `facts-${k}`, 'aria-invalid': fieldErrors[k] ? true : undefined, 'aria-describedby': fieldErrors[k] ? `facts-${k}-error` : undefined });
+  const yearField = (k: 'birth' | 'death', label: string, value: string, set: (v: string) => void, cal: YearV['calendar'], setCal: (c: YearV['calendar']) => void) => (
+    <div className="flow year-field">
+      <label className="field"><span>{label} <small className="muted">(اختياري)</small></span>
+        <input {...invalid(k)} inputMode="numeric" placeholder={cal === 'greg' ? 'مثل ١٩٨٥' : 'مثل ١٤٠٥'} value={value} maxLength={4}
+          onChange={e => { set(e.target.value); clearField(k); }} /></label>
+      <fieldset className="choice chips cal-pick"><legend className="sr">تقويم {label}</legend>
+        {(['hijri_umq', 'greg'] as const).map(c => <label key={c} className="chip-item"><input type="radio" name={`${k}-cal`} checked={cal === c} onChange={() => { setCal(c); clearField(k); }} /><span>{c === 'greg' ? 'ميلادي' : 'هجري'}</span></label>)}
+      </fieldset>
+      {fieldError(k)}
+    </div>
   );
+  const editable = !saved && f && (f.can === 'all' || f.can === 'death');
   return (
-    <div className="sheet" role="dialog" aria-modal="true" aria-label={`بيانات ${node.name}`} onKeyDown={e => e.key === 'Escape' && onClose()}>
+    <div className="sheet edit-sheet" role="dialog" aria-modal="true" aria-label={`بيانات ${node.name}`} onKeyDown={e => e.key === 'Escape' && onClose()}>
       <div className="sheet-head"><h2 className="subtitle sheet-title">بيانات {node.name}</h2><button type="button" className="icon-btn sheet-close" aria-label="إغلاق" onClick={onClose}><Icon name="close" /></button></div>
       <div className="res">
         {!f && !error && <p className="muted" role="status">لحظة…</p>}
@@ -354,54 +437,61 @@ export function FactsSheet({ node, onClose, onSaved, onLinked, onAddRelative, on
         {f?.can === 'none' && <p className="lead">{she ? 'انضمت' : 'انضم'} {node.name} إلى قُربى، {she ? 'فهي' : 'فهو'} من {she ? 'تعدّل بياناتها' : 'يعدّل بياناته'}.</p>}
         {saved ? (
           <div className="flow"><p className="note" role="status">حُفظت بيانات {node.name}. شكرًا لك.</p><button type="button" className="btn primary" onClick={onClose}>تم</button></div>
-        ) : f && (f.can === 'all' || f.can === 'death') && (
-          <form className="flow" onSubmit={submit} noValidate>
+        ) : editable && (
+          <form id="facts-form" className="flow edit-form" onSubmit={submit} noValidate>
             {f.can === 'death' && <p className="hint">{she ? 'انضمت' : 'انضم'} {node.name} إلى قُربى، فلك أن تسجّل {she ? 'وفاتها' : 'وفاته'} فقط، بصفتك من أقاربه المقرّبين.</p>}
-            <fieldset className="choice">
-              <legend>الحالة</legend>
-              {(f.can === 'all' ? [['alive', 'على قيد الحياة'], ['deceased', she ? 'متوفاة، رحمها الله' : 'متوفى، رحمه الله'], ['unknown', 'لا أعرف']] as const : [['deceased', she ? 'متوفاة، رحمها الله' : 'متوفى، رحمه الله']] as const).map(([k, l]) => (
-                <label key={k} className="choice-item"><input type="radio" name="life" checked={life === k} onChange={() => setLife(k)} /><span>{l}</span></label>
-              ))}
-            </fieldset>
             {f.can === 'all' && names && (
-              <div className="flow">
-                <label className="field"><span>الاسم الأول</span><input value={names.given} onChange={e => setNames({ ...names, given: e.target.value })} /></label>
-                <label className="field"><span>العائلة</span><input value={names.family ?? ''} onChange={e => setNames({ ...names, family: e.target.value })} /></label>
-                <CityPicker value={city === undefined ? f.citySelection ?? null : city} legacyCity={city === undefined ? f.city : null}
-                  onSelect={setCity} onClear={() => setCity(null)} />
+              <section className="edit-section flow" aria-labelledby="facts-h-name">
+                <h3 id="facts-h-name" className="edit-section-title">الاسم</h3>
+                <label className="field"><span>الاسم الأول</span><input {...invalid('given')} value={names.given} maxLength={40} autoComplete="off"
+                  onChange={e => { setNames({ ...names, given: e.target.value }); clearField('given'); }} /></label>
+                {fieldError('given')}
+                <label className="field"><span>العائلة <small className="muted">(اختياري)</small></span><input value={names.family ?? ''} maxLength={40} autoComplete="off"
+                  onChange={e => { setNames({ ...names, family: e.target.value }); clearField('given'); }} /></label>
                 <details className="more-fields" open={!!(names.nickname || names.kunya)}>
                   <summary>اللقب والكنية</summary>
                   <div className="flow">
-                    <label className="field"><span>اللقب أو الشهرة</span><input value={names.nickname ?? ''} onChange={e => setNames({ ...names, nickname: e.target.value })} /></label>
-                    <label className="field"><span>الكنية</span><input value={names.kunya ?? ''} onChange={e => setNames({ ...names, kunya: e.target.value })} /></label>
+                    <label className="field"><span>اللقب أو الشهرة</span><input value={names.nickname ?? ''} maxLength={40} autoComplete="off" onChange={e => { setNames({ ...names, nickname: e.target.value }); clearField('given'); }} /></label>
+                    <label className="field"><span>الكنية (مثل أبو محمد)</span><input value={names.kunya ?? ''} maxLength={40} autoComplete="off" onChange={e => { setNames({ ...names, kunya: e.target.value }); clearField('given'); }} /></label>
                   </div>
                 </details>
-              </div>
+              </section>
             )}
-            {f.can === 'all' && (
-              <div className="flow">
-                <label className="field"><span>سنة الميلاد (اختياري)</span><input inputMode="numeric" value={bYear} onChange={e => setBYear(e.target.value)} /></label>
-                {calPick(bCal, setBCal, 'bcal')}
-              </div>
+            <section className="edit-section flow" aria-labelledby="facts-h-life">
+              <h3 id="facts-h-life" className="edit-section-title">{f.can === 'all' ? 'الحالة والتواريخ' : 'تسجيل الوفاة'}</h3>
+              <fieldset className="choice">
+                <legend>الحالة</legend>
+                {(f.can === 'all' ? [['alive', 'على قيد الحياة'], ['deceased', she ? 'متوفاة، رحمها الله' : 'متوفى، رحمه الله'], ['unknown', 'لا أعرف']] as const : [['deceased', she ? 'متوفاة، رحمها الله' : 'متوفى، رحمه الله']] as const).map(([k, l]) => (
+                  <label key={k} className="choice-item"><input type="radio" name="life" checked={life === k} onChange={() => { setLife(k); clearField('death'); }} /><span>{l}</span></label>
+                ))}
+              </fieldset>
+              {f.can === 'all' && yearField('birth', 'سنة الميلاد', bYear, setBYear, bCal, setBCal)}
+              {life === 'deceased' && yearField('death', 'سنة الوفاة', dYear, setDYear, dCal, setDCal)}
+            </section>
+            {f.can === 'all' && names && (
+              <section className="edit-section flow" aria-labelledby="facts-h-city">
+                <h3 id="facts-h-city" className="edit-section-title">مكان السكن</h3>
+                <div id="facts-city" tabIndex={-1}>
+                  <CityPicker value={city === undefined ? f.citySelection ?? null : city} legacyCity={city === undefined ? f.city : null}
+                    onSelect={v => { setCity(v); clearField('city'); }} onClear={() => { setCity(null); clearField('city'); }} />
+                </div>
+                {fieldError('city')}
+              </section>
             )}
-            {life === 'deceased' && (
-              <div className="flow">
-                <label className="field"><span>سنة الوفاة (اختياري)</span><input inputMode="numeric" value={dYear} onChange={e => setDYear(e.target.value)} /></label>
-                {calPick(dCal, setDCal, 'dcal')}
-              </div>
+            {admin && (
+              <section className="edit-section flow" aria-labelledby="facts-h-admin">
+                <h3 id="facts-h-admin" className="edit-section-title">للمشرف العام</h3>
+                <label className="field"><span>رقم الجوال</span><input {...invalid('phone')} type="tel" dir="ltr" value={phone} onChange={e => { setPhone(e.target.value); clearField('phone'); }} /></label>
+                {fieldError('phone')}
+                <label className="field"><span>سبب التعديل</span><input {...invalid('reason')} required maxLength={300} value={reason} onChange={e => { setReason(e.target.value); clearField('reason'); }} /></label>
+                {fieldError('reason')}
+              </section>
             )}
-            {admin && <>
-              <label className="field"><span>رقم الجوال</span><input type="tel" dir="ltr" value={phone} onChange={e => setPhone(e.target.value)} /></label>
-              <label className="field"><span>سبب التعديل</span><input required maxLength={300} value={reason} onChange={e => setReason(e.target.value)} /></label>
-            </>}
-            <p className="hint">{admin ? 'يُسجَّل هذا التعديل في سجل المشرف العام.' : 'يُحفظ كل تعديل باسمك مع ما كان قبله، ويمكن مراجعته.'}</p>
-            {error && <p className="alert" role="alert">{error}</p>}
-            <button type="submit" className="btn primary" disabled={busy || (!!admin && reason.trim().length < 3)}>احفظ</button>
           </form>
         )}
         {!admin && !saved && f && (onAddRelative || onChooseMother || (onLinked && f.familyConnection)) && (
-          <section className="flow">
-            <h3 className="subtitle">العلاقات العائلية</h3>
+          <section className="edit-section flow" aria-labelledby="facts-h-rel">
+            <h3 id="facts-h-rel" className="edit-section-title">العلاقات العائلية</h3>
             {onAddRelative && <button type="button" className="btn quiet" onClick={onAddRelative}>أضف صلة قرابة</button>}
             {onChooseMother && <button type="button" className="btn quiet" onClick={onChooseMother}>حدّد الأم من زوجات الأب</button>}
             {f.familyConnection?.linkedFamily && <>
@@ -419,6 +509,13 @@ export function FactsSheet({ node, onClose, onSaved, onLinked, onAddRelative, on
         )}
         {error && !f && <p className="alert" role="alert">{error}</p>}
       </div>
+      {editable && (
+        <div className="sheet-actions">
+          {error && <p className="alert" role="alert">{error}</p>}
+          <p className="hint">{admin ? 'يُسجَّل هذا التعديل في سجل المشرف العام.' : 'يُحفظ كل تعديل باسمك مع ما كان قبله، ويمكن مراجعته.'}</p>
+          <button type="submit" form="facts-form" className="btn primary" disabled={busy || !changed}>{busy ? 'جارٍ الحفظ…' : changed ? 'احفظ' : 'لا تغييرات للحفظ'}</button>
+        </div>
+      )}
     </div>
   );
 }
@@ -487,12 +584,18 @@ export function RemoveSheet({ node, onClose, onDone }: { node: { id: string; nam
   const [reason, setReason] = useState('أُضيف بالخطأ');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // Owner, 2026-11-24: the family moderator removes at once, without waiting for confirmations.
+  const [mode, setMode] = useState<Awaited<ReturnType<typeof removalMode>>['mode'] | null>(null);
+  useEffect(() => { removalMode(node.id).then(r => setMode(r.mode), () => setMode(null)); }, [node.id]);
   return (
     <div className="sheet" role="dialog" aria-modal="true" aria-label={`حذف ${node.name}`} onKeyDown={e => e.key === 'Escape' && onClose()}>
       <div className="sheet-head"><h2 className="subtitle sheet-title">حذف {node.name} من الشجرة</h2><button type="button" className="icon-btn sheet-close" aria-label="إغلاق" onClick={onClose}><Icon name="close" /></button></div>
       <div className="res flow">
         {node.kids > 0 ? <p className="alert" role="alert">له أبناء في الشجرة، فلا يُحذف حتى لا ينقطع نسبهم. إن كان مكررًا فاستخدم «هذا الشخص مكرر».</p> : <>
-          <p className="hint">يُحذف هو وصلاته (أبوه وأمه وزوجه). إن كنت أنت من أضافه يُحذف الآن، وإلا يُحذف بعد تأكيد قريبين منه.</p>
+          <p className="hint">{mode === 'moderator'
+            ? 'يُحذف هو وصلاته (أبوه وأمه وزوجه) الآن، بصفتك مشرف العائلة، دون انتظار تأكيد. ويُسجَّل الحذف في سجل الإشراف.'
+            : mode === 'direct' ? 'يُحذف هو وصلاته (أبوه وأمه وزوجه) الآن، لأنك من أضافه.'
+            : 'يُحذف هو وصلاته (أبوه وأمه وزوجه). إن كنت أنت من أضافه يُحذف الآن، وإلا يُحذف بعد تأكيد قريبين منه.'}</p>
           <fieldset className="choice"><legend>السبب</legend>
             {['أُضيف بالخطأ', 'ليس من العائلة', 'مكرر بلا أبناء'].map(r => <label key={r} className="choice-item"><input type="radio" name="rm" checked={reason === r} onChange={() => setReason(r)} /><span>{r}</span></label>)}
           </fieldset>

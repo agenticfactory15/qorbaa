@@ -67,10 +67,10 @@ describe.skipIf(!testUrl)('a person\'s relatives', () => {
 
     const focus = (await http().get('/api/tree/focus/me').set('cookie', c).expect(200)).body;
     expect(focus.person.mother.id).toBe(localMother);
-    expect(focus.maternalGeneration).toEqual(expect.arrayContaining([
-      expect.objectContaining({ id: uncle.personId, title: 'خالك', restricted: true }),
-      expect.objectContaining({ id: aunt.personId, title: 'خالتك', restricted: true }),
-    ]));
+    // Owner's note 2026-11-24: maternal uncles and aunts are not placed in the one-person view; «أقاربه» keeps them (below).
+    expect(focus).not.toHaveProperty('maternalGeneration');
+    expect(JSON.stringify(focus)).not.toContain(uncle.personId);
+    expect(JSON.stringify(focus)).not.toContain(aunt.personId);
     const k = (await http().get('/api/tree/kin/me').set('cookie', c).expect(200)).body;
     expect(k.parents.list).toEqual(expect.arrayContaining([
       expect.objectContaining({ id: P().abdullah }),

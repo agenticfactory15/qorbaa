@@ -19,12 +19,11 @@ export function PersonDetails({ personId, mine }: { personId: string; mine: bool
       {(p.city || p.birth) && (
         <p className="full">{[p.city && `يسكن ${p.city}`, p.birth && `مولود ${toArabicDigits(p.birth.year)}${p.birth.calendar === 'greg' ? 'م' : 'هـ'}`].filter(Boolean).join(' · ')}</p>
       )}
-      {(p.phone || (p.registered && !p.blockedByMe)) && (
+      {/* Owner's note 2026-11-24: «ادعُه إلى لقاء» is no longer on the person card (it stays in «أقاربي في مدينة»). */}
+      {p.phone && (
         <div className="actions">
-          {p.phone && <a className="btn primary small" href={`tel:${p.phone}`} onClick={() => tap('call')}>اتصل</a>}
-          {p.phone && <a className="btn quiet small" href={`https://wa.me/${digits}`} target="_blank" rel="noopener" onClick={() => tap('whatsapp')}>واتساب</a>}
-          {/* D-118 §6: a gathering aimed at the grandfather you share; only members who joined can be asked. */}
-          {p.registered && !p.blockedByMe && <a className="btn quiet small" href={`/gatherings/new?with=${personId}`}>ادعُه إلى لقاء</a>}
+          <a className="btn primary small" href={`tel:${p.phone}`} onClick={() => tap('call')}>اتصل</a>
+          <a className="btn quiet small" href={`https://wa.me/${digits}`} target="_blank" rel="noopener" onClick={() => tap('whatsapp')}>واتساب</a>
         </div>
       )}
       {p.canBlock && (

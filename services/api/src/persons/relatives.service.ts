@@ -320,11 +320,18 @@ export class RelativesService {
     if ((kind === 'brother' || kind === 'sister') && !father && !mother) throw new ConflictException({ error: 'parent_missing' });
     const otherParent = typeof otherParentIn === 'string' && otherParentIn ? otherParentIn : null;
     if (otherParent && (!['son', 'daughter'].includes(kind) || !kin.marriages(nodeId).some(m => m.spouse === otherParent))) throw bad('other_parent_invalid');
-    // A mother added while the father is known is his wife unless the member says otherwise (and a father, her husband).
-    const linkParents = smart && kind === 'mother' ? opts.spouseOfParent === true : opts.spouseOfParent !== false;
-    // A wife's children among her husband's children who have no mother recorded.
-    const kids = kind === 'wife' && Array.isArray(opts.children) ? [...new Set(opts.children.filter(isId))] : [];
-    for (const k of kids) if (!kin.children(nodeId).includes(k) || kin.parents(k).some(p => !kin.male(p))) throw bad('child_invalid');
+    // A mother added while the father is known (or a father while the mother is known): the older flow assumed the pair
+    // unless told otherwise. The current sheet (owner, 2026-11-24: «اذا اضفت أم يسألني عن الاب واذا اب يسألني عن الام»)
+    // asks every time and sends the answer; nothing is assumed, so the question must be answered.
+    const pairAsked = smart && ((kind === 'mother' && !!father) || (kind === 'father' && !!mother));
+    if (pairAsked && typeof opts.spouseOfParent !== 'boolean') throw bad('pair_unanswered');
+    const linkParents = smart && (kind === 'mother' || kind === 'father') ? opts.spouseOfParent === true : opts.spouseOfParent !== false;
+    // A wife's children among her husband's children who have no mother recorded; a husband's among her children who
+    // have no father recorded (owner, 2026-11-24). Only the ones ticked: none is assumed (D-112).
+    const kids = (kind === 'wife' || kind === 'husband') && Array.isArray(opts.children) ? [...new Set(opts.children.filter(isId))] : [];
+    for (const k of kids) {
+      if (!kin.children(nodeId).includes(k) || kin.parents(k).some(p => kind === 'wife' ? !kin.male(p) : kin.male(p))) throw bad('child_invalid');
+    }
     // A brother or sister: the same mother (default), another wife of the father, or the mother unknown.
     const sibMother = opts.siblingMother;
     if (sibMother !== undefined && sibMother !== 'same' && sibMother !== 'unknown' && !(isId(sibMother) && father && kin.marriages(father).some(m => m.spouse === sibMother))) throw bad('mother_invalid');
@@ -433,7 +440,17 @@ export class RelativesService {
         const mom = sibMother === 'unknown' ? null : isId(sibMother) ? sibMother : mother;
         for (const par of [sharedFather, mom]) if (par) await link('PARENT_OF', await rec(par), p.recordId);
       }
-      if (kind === 'husband') await link('SPOUSE_OF', p.recordId, node);
+      if (kind === 'husband') {
+        await link('SPOUSE_OF', p.recordId, node);
+        const fatherGroup = existing ? await lineageGroup(c, p.personId) : groupId;
+        for (const k of kids) {
+          await link('PARENT_OF', p.recordId, await rec(k));
+          // A child's family follows the father's line, when he has one and the child has none yet.
+          if (fatherGroup && !await lineageGroup(c, k)) {
+            await c.query(`insert into membership (person_id, group_id, basis) values ($1, $2, 'lineage') on conflict do nothing`, [k, fatherGroup]);
+          }
+        }
+      }
       if (kind === 'wife') {
         await link('SPOUSE_OF', node, p.recordId);
         for (const k of kids) await link('PARENT_OF', p.recordId, await rec(k));
@@ -507,13 +524,18 @@ export class RelativesService {
     const { me, kin } = await this.access(accountId, nodeId);
     const father = kin.parents(nodeId).find(p => kin.male(p)) ?? null;
     const mother = kin.parents(nodeId).find(p => !kin.male(p)) ?? null;
-    const motherless = kin.male(nodeId) ? kin.children(nodeId).filter(ch => !kin.parents(ch).some(p => !kin.male(p))) : [];
+    const male = kin.male(nodeId);
+    const motherless = male ? kin.children(nodeId).filter(ch => !kin.parents(ch).some(p => !kin.male(p))) : [];
+    const fatherless = male ? [] : kin.children(nodeId).filter(ch => !kin.parents(ch).some(p => kin.male(p)));
     const fatherWives = father ? [...new Set(kin.marriages(father).map(m => m.spouse))].filter(w => w !== mother) : [];
-    const ids = [...motherless, ...fatherWives, ...(father ? [father] : []), ...(mother ? [mother] : [])];
+    const spouses = [...new Set(kin.marriages(nodeId).map(m => m.spouse))];
+    const ids = [...motherless, ...fatherless, ...fatherWives, ...(father ? [father] : []), ...(mother ? [mother] : [])];
     const hidden = await hiddenFrom(this.pool, kin, me.personId, ids);
     const created = await this.createdBy(accountId, ids);
-    const nm = await this.names(ids);
+    const nm = await this.names([...ids, ...spouses]);
     const show = (x: string) => !hidden.has(x) || created.has(x);
+    const hiddenSpouses = await hiddenFrom(this.pool, kin, me.personId, spouses);
+    const spouseCreated = await this.createdBy(accountId, spouses);
     const group = await lineageGroup(this.pool, nodeId);
     const family = group ? (await this.pool.query<{ name: string }>('select name from kin_group where id = $1', [group])).rows[0]?.name ?? null : null;
     const fathers = kin.male(nodeId) ? [] : kin.marriages(nodeId).map(m => m.spouse).filter(id => kin.male(id));
@@ -524,6 +546,12 @@ export class RelativesService {
       father: father && show(father) ? { personId: father, name: nm.get(father) ?? '' } : father ? { personId: father, name: null } : null,
       mother: mother && show(mother) ? { personId: mother, name: nm.get(mother) ?? '' } : mother ? { personId: mother, name: null } : null,
       motherlessChildren: motherless.filter(show).map(x => ({ personId: x, name: nm.get(x) ?? '', gender: kin.male(x) ? 'm' : 'f' })),
+      // Her children with no father recorded, asked about when a husband is added (owner, 2026-11-24).
+      fatherlessChildren: fatherless.filter(show).map(x => ({ personId: x, name: nm.get(x) ?? '', gender: kin.male(x) ? 'm' : 'f' })),
+      // Children whose other parent is already recorded: not offered (changing a parent is a correction), only counted.
+      childrenWithOtherParent: kin.children(nodeId).length - (male ? motherless.length : fatherless.length),
+      // The node's spouses, for «من أمه؟ / من أبوه؟» wherever the sheet opens; a hidden wife shows as «كريمة» (D-154).
+      spouses: spouses.map(x => ({ personId: x, name: hiddenSpouses.has(x) && !spouseCreated.has(x) ? 'كريمة' : nm.get(x) ?? '' })),
       otherWivesOfFather: fatherWives.filter(show).map(x => ({ personId: x, name: nm.get(x) ?? '' })),
       hidden: ids.filter(x => !show(x)).length,
     };
@@ -631,18 +659,74 @@ export class RelativesService {
    * Owner, 2026-11-17: remove a person from the tree. Never a member and never one with children recorded (the line
    * below him would lose its father). Removed at once when this member added him; otherwise it waits for the person's
    * close relatives, like other sensitive edits (D-043).
+   * Owner, 2026-11-24 («اجعل المشرف على العائلة يحذف بدون موافقات او تأكيد»): the family's moderator removes a person of
+   * his own family at once, with no confirmations. The same two guards hold (no member, no one with children); the removed
+   * links are kept in the change and the audit log so the removal can be reviewed and restored.
    */
-  async remove(accountId: string, nodeId: string, reasonIn: unknown) {
+  async removal(accountId: string, nodeId: string) {
     const { me, kin } = await this.access(accountId, nodeId);
     if (nodeId === me.personId) throw bad('person_invalid');
     const row = (await this.pool.query<{ account_id: string | null }>('select account_id from person where id = $1', [nodeId])).rows[0]!;
-    if (row.account_id) throw new ForbiddenException({ error: 'registered' });
-    if (kin.children(nodeId).length) throw new ConflictException({ error: 'has_children' });
     const others = (await this.pool.query<{ n: number }>('select count(*)::int as n from person_record where person_id = $1 and (created_by is distinct from $2)', [nodeId, accountId])).rows[0]!.n;
+    const moderatorOf = others ? await this.moderatedFamilyOf(this.pool, accountId, nodeId) : null;
+    const blocked = row.account_id ? 'registered' as const : kin.children(nodeId).length ? 'has_children' as const : null;
+    const mode = !others ? 'direct' as const : moderatorOf ? 'moderator' as const : 'confirm' as const;
+    return { mode, blocked };
+  }
+
+  /** The family this account moderates that the person belongs to: by lineage, or (with no family of his own) married or born into it. */
+  private async moderatedFamilyOf(c: Db, accountId: string, personId: string): Promise<string | null> {
+    const { rows: [hit] } = await c.query<{ id: string }>(
+      `select g.id from role_assignment ra
+         join kin_group g on g.id = ra.scope_id and g.kind = 'family' and g.archived_at is null and g.merged_into is null
+        where ra.account_id = $1 and ra.role = 'family_moderator' and ra.ends is null and ra.starts <= now()
+          and (exists (select from membership m where m.person_id = $2 and m.group_id = g.id and m.status = 'active' and m.basis = 'lineage')
+            or (not exists (select from membership m join kin_group f on f.id = m.group_id
+                             where m.person_id = $2 and m.status = 'active' and m.basis = 'lineage' and f.kind = 'family'
+                               and f.archived_at is null and f.merged_into is null)
+                and exists (select from relation r join person_record a on a.id = r.from_record join person_record b on b.id = r.to_record
+                             join membership m on m.person_id = case when a.person_id = $2 then b.person_id else a.person_id end
+                            where (a.person_id = $2 or b.person_id = $2) and a.person_id <> b.person_id
+                              and r.type in ('PARENT_OF', 'SPOUSE_OF') and r.status = 'confirmed' and not r.limited_family_link
+                              and m.group_id = g.id and m.status = 'active' and m.basis = 'lineage')))
+        limit 1`, [accountId, personId]);
+    return hit?.id ?? null;
+  }
+
+  async remove(accountId: string, nodeId: string, reasonIn: unknown) {
+    const { mode, blocked } = await this.removal(accountId, nodeId);
+    if (blocked === 'registered') throw new ForbiddenException({ error: 'registered' });
+    if (blocked === 'has_children') throw new ConflictException({ error: 'has_children' });
     const reason = typeof reasonIn === 'string' && reasonIn.trim() ? reasonIn.trim().slice(0, 200) : 'أُضيف بالخطأ';
-    if (!others) {
+    if (mode === 'direct') {
       await tx(this.pool, async c => { await changeSet(c, accountId, 'person.remove', { node: nodeId, reason }); await removePerson(c, nodeId, accountId); });
       return { state: 'applied' };
+    }
+    if (mode === 'moderator') {
+      await tx(this.pool, async c => {
+        // Checked again under lock: still in his family, still not a member, still without children.
+        await c.query('select id from person where id = $1 and removed_at is null for update', [nodeId]);
+        const family = await this.moderatedFamilyOf(c, accountId, nodeId);
+        const { rows: [now] } = await c.query<{ account_id: string | null; kids: number }>(
+          `select p.account_id, (select count(*)::int from relation r join person_record a on a.id = r.from_record
+                                   join person_record b on b.id = r.to_record join person k on k.id = b.person_id and k.removed_at is null
+                                  where a.person_id = p.id and r.type = 'PARENT_OF' and r.status <> 'disputed') as kids
+             from person p where p.id = $1 and p.removed_at is null`, [nodeId]);
+        if (!now || !family) throw new NotFoundException({ error: 'not_found' });
+        if (now.account_id) throw new ForbiddenException({ error: 'registered' });
+        if (now.kids) throw new ConflictException({ error: 'has_children' });
+        const links = (await c.query(
+          `select r.id, r.type, r.from_record, r.to_record, r.status, r.created_by, r.change_set_id from relation r
+            where r.from_record in (select id from person_record where person_id = $1) or r.to_record in (select id from person_record where person_id = $1)`,
+          [nodeId])).rows;
+        const cs = await changeSet(c, accountId, 'person.remove', { node: nodeId, reason, moderator: true, family, relations: links });
+        await c.query('update change_set set target_person_id = $2 where id = $1', [cs, nodeId]);
+        await removePerson(c, nodeId, accountId);
+        // A proposal still waiting for the same person is settled by this removal.
+        await c.query(`update change_set set state = 'applied' where kind = 'remove_person' and target_person_id = $1 and state = 'pending'`, [nodeId]);
+        await this.roles.audit(c, accountId, 'moderator.person_remove', `person:${nodeId}`, { family, reason, change: cs, relations: links.length });
+      });
+      return { state: 'applied', moderator: true };
     }
     const pending = (await this.pool.query(`select 1 from change_set where kind = 'remove_person' and target_person_id = $1 and state = 'pending'`, [nodeId])).rowCount;
     if (pending) return { state: 'pending' };

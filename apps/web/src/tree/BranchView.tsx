@@ -99,8 +99,9 @@ export function BranchView({ focusId, mode, onPick, restore, descendantsOnly = f
   if (!b) return <p className="muted" role="status">لحظة…</p>;
   const byId = new Map(b.nodes.map(n => [n.id, n]));
   if (mode === 'list') {
+    // Owner's note 2026-11-24: the list has no folding; it always shows everyone in the window, even branches closed in the drawing.
     const gens = new Map<number, BNode[]>();
-    for (const n of nodes) { const a = gens.get(n.depth); if (a) a.push(n); else gens.set(n.depth, [n]); }
+    for (const n of b.nodes) { const a = gens.get(n.depth); if (a) a.push(n); else gens.set(n.depth, [n]); }
     return (
       <div className="flow">
         {[...gens.entries()].map(([d, list]) => (
@@ -113,7 +114,7 @@ export function BranchView({ focusId, mode, onPick, restore, descendantsOnly = f
                   <li key={n.id}><button type="button" onClick={() => pick(n.id)} aria-current={n.id === b.focus ? 'true' : undefined}>
                     <i className={`mk ${mark(n)}`} aria-hidden="true" />
                     <span className="nm">{n.name}{f ? ` ${n.gender === 'f' ? 'بنت' : 'بن'} ${f.name}` : ''}<small>{[n.title, b.collapsed[n.id] ? `و${toArabicDigits(b.collapsed[n.id]!)} من ذريته في فرع أعمق` : ''].filter(Boolean).join(' · ')}</small></span>
-                  </button>{kidsOf.get(n.id) ? <button type="button" className="btn quiet small fold" aria-expanded={!closed.has(n.id)} onClick={() => toggle(n.id)}>{closed.has(n.id) ? `افتح (${toArabicDigits(kidsOf.get(n.id)!)})` : 'اطوِ'}</button> : null}</li>
+                  </button></li>
                 );
               })}
             </ul>

@@ -14,7 +14,7 @@ import { PrivacyScreen } from './privacy/PrivacyScreen';
 import { JoinFlow } from './join/JoinFlow';
 import { validFamilySlug } from '@qurba/arabic';
 import { Consents, Home, Inbox, PostPage, Publish } from './feed/Feed';
-import { CardPage, EldersPage, FamilyPageView, NotesPage, WafaPage } from './pages/Pages';
+import { CardPage, EldersPage, FamilyPageView, NotesPage, PublicCardPage, WafaPage } from './pages/Pages';
 import { CasePage, FundConsole, IhsanHomePage, ReferralsPage, RequestPage } from './ihsan/Ihsan';
 import { AdminConsole, FeedbackPage, ModerationPage } from './moderation/Moderation';
 import { NotificationsPage } from './notifications/Notifications';
@@ -43,6 +43,9 @@ export function Root({ path = window.location.pathname, search = window.location
   // /g/<token>: a relative's challenge from WhatsApp, played without an account (D-117).
   const guest = token('g');
   if (guest) return <GuestPage token={guest} />;
+  // /c/<token>: the lineage card's QR code, read-only and without sign-in (owner's note 2026-11-24).
+  const publicCard = token('c');
+  if (publicCard) return <PublicCardPage token={publicCard} />;
   const reset = token('reset');
   if (reset) return <ResetPassword token={reset} />;
   const verify = token('verify-email');
@@ -56,7 +59,7 @@ export function Root({ path = window.location.pathname, search = window.location
   // #86: «تعديلاتي», my changes to the tree.
   if (/^\/tree\/edits\/?$/.test(path)) return frame('tree', <MyEdits />);
   if (/^\/tree\/print\/?$/.test(path)) return frame('tree', <PrintTreePage search={search} />);
-  // /tree/<person>: opens on that person with «الطريق إليه» (the lineage card's QR code leads here).
+  // /tree/<person>: opens on that person, his card showing «صلة القرابة» (the public lineage card links here).
   const treeAt = /^\/tree\/([0-9a-f-]{36})\/?$/.exec(path)?.[1];
   if (treeAt) return frame('tree', <TreeScreen start={treeAt} />);
   if (/^\/import\/?$/.test(path)) return frame(null, <ImportScreen />);
