@@ -75,7 +75,7 @@ export function IhsanHomePage() {
         { key: 'need', label: 'أحتاج', count: unseen('ih-need', answerIds) },
         { key: 'messages', label: 'رسائلي', count: thr.filter(t => t.unread).length },
       ]} />
-      <main className="screen flow" id={`panel-${tab}`} role="tabpanel" aria-labelledby={`tab-${tab}`}>
+      <main className="screen flow" id={`panel-${tab}`}>
         {tab === 'help' && <>
           {fund && <TreasurerInvitations onAccepted={load} />}
           <p className="hint">كل ما تقدّمه يصل مباشرة إلى صاحبه أو إلى حساب صندوق العائلة، ولا يمر أي مال عبر قُربى.</p>

@@ -130,7 +130,7 @@ export function Home() {
         { key: 'need', label: 'يحتاجك', count: count('need', needs?.map(n => n.id) ?? null) },
         { key: 'sila', label: 'صِل رحمك', count: count('sila', silaIds) },
       ]} />
-      <main className="feed-wrap" id={`panel-${tab}`} role="tabpanel" aria-labelledby={`tab-${tab}`} aria-busy={tab === 'feed' ? posts === null : tab === 'need' ? needs === null : false}>
+      <main className="feed-wrap" id={`panel-${tab}`} aria-busy={tab === 'feed' ? posts === null : tab === 'need' ? needs === null : false}>
         {tab === 'feed' && <FeedPanel posts={posts} setPosts={setPosts} fresh={fresh} />}
         {tab === 'need' && <NeedsPanel needs={needs} />}
         <div hidden={tab !== 'sila'}><SilaFive onIds={setSilaIds} /></div>

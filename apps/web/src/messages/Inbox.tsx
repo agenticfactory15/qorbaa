@@ -23,7 +23,7 @@ export function InboxPage({ initial = 'notifications' }: { initial?: 'notificati
         { key: 'notifications', label: 'التنبيهات', count: notes },
         { key: 'messages', label: 'الرسائل', count: msgs },
       ]} />
-      <main className="screen flow" id={`panel-${tab}`} role="tabpanel" aria-labelledby={`tab-${tab}`}>
+      <main className="screen flow" id={`panel-${tab}`}>
         {tab === 'notifications' ? <Notices onRead={() => setNotes(0)} /> : <MessagesList />}
       </main>
     </div>

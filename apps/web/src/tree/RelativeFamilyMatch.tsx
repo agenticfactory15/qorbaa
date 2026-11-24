@@ -22,7 +22,7 @@ export function RelativeFamilyMatch({ nodeId, family, initialAncestors, label, e
         const values = await relativeFamilies(nodeId, familyName);
         setFamilies(values);
         setFamilyId(values.length === 1 ? values[0]!.id : '');
-        if (!values.length) setNotice('لم نجد عائلته بعد.');
+        if (!values.length) setNotice('لم نجد العائلة بعد.');
       } else {
         const result = await resolve(familyName, familyId, ancestors, matched || familyOnly, familyOnly);
         if (matched || familyOnly) onLinked(result.matched);

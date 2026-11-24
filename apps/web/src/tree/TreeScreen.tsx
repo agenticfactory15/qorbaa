@@ -138,7 +138,7 @@ export function TreeScreen({ start = 'me', fix }: { start?: string; fix?: string
   if (tops && ttab !== 'tree') return (
     <div className="tree">
       {tops}
-      <main className="tree-wrap" id={`panel-${ttab}`} role="tabpanel" aria-labelledby={`tab-${ttab}`}>
+      <main className="tree-wrap" id={`panel-${ttab}`}>
         {ttab === 'new' ? <RecentPanel list={recent} /> : <FamilyPanel person={view!.person} onShare={() => setShare(true)} />}
       </main>
       {share && <FamilyInviteSheet onClose={() => setShare(false)} />}
