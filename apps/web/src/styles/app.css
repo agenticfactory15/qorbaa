@@ -249,18 +249,35 @@ details.card summary { cursor: pointer; font-weight: 700; min-height: var(--targ
 .focus-head { display: flex; align-items: center; gap: var(--space-3); }
 
 /* Larger-screen tree (FR-012): drawn tree and list by generation. Tokens only. */
-.drawn { overflow: auto; max-height: 70dvh; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-lg); touch-action: pan-x pan-y; overscroll-behavior: contain; }
+.drawn { overflow: auto; max-height: 70dvh; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-lg); touch-action: pan-x pan-y; overscroll-behavior: contain; cursor: grab; }
+.drawn.dragging { cursor: grabbing; user-select: none; }
+.drawn.h { max-height: 74dvh; }
 .drawn svg { display: block; margin-inline: auto; } /* #68-33: a small family sits in the middle */
-.drawn .edges path { fill: none; stroke: var(--primary-line); stroke-width: 2; }
+/* Owner's note 2026-11-24: a band per generation, curved branches, the line to the person in view. Tokens only. */
+.drawn .band.b0 { fill: var(--sand); opacity: .55; }
+.drawn .band.b1 { fill: var(--surface); }
+.drawn .gen { font-family: var(--font-sans); font-size: 12px; font-weight: 700; fill: var(--gold-ink); text-anchor: middle; }
+.drawn .edges path { fill: none; stroke: var(--primary-line); stroke-width: 1.75; stroke-linecap: round; }
+.drawn .trail path { fill: none; stroke: var(--primary); stroke-width: 3; stroke-linecap: round; }
+.drawn .trail-rings rect { fill: none; stroke: var(--primary); stroke-width: 1.5; opacity: .45; pointer-events: none; }
+.drawn .trail-rings rect.end { opacity: 1; stroke-width: 2.5; }
+.drawn .trail, .drawn .trail-rings, .drawn .bands, .drawn .edges { pointer-events: none; }
 .drawn .node { cursor: pointer; }
-.drawn .node .card { fill: var(--paper); stroke: var(--line); stroke-width: 1; rx: 10; }
-.drawn .node.hl .card { fill: var(--primary-soft); stroke: var(--primary); stroke-width: 2; }
+.drawn .node .card { fill: var(--surface); stroke: var(--primary-line); stroke-width: 2; }
+.drawn .node .tab { fill: var(--primary); }
+.drawn .node.ng .card { stroke: var(--pending); stroke-width: 1.5; stroke-dasharray: 5 4; }
+.drawn .node.ng .tab { fill: var(--pending); }
+.drawn .node.dd .card { fill: var(--sand); stroke: var(--gold); stroke-width: 1.5; }
+.drawn .node.dd .tab { fill: var(--gold); }
+.drawn .node.hl .card { fill: var(--primary-soft); stroke: var(--primary); stroke-width: 2.5; stroke-dasharray: none; }
+.drawn .node:hover .card { stroke: var(--primary); }
 .drawn .node:focus { outline: none; }
-.drawn .node:focus .card { stroke: var(--primary); stroke-width: 3; }
-.drawn .node.dd .card { stroke: var(--gold); }
+.drawn .node:focus-visible .card { stroke: var(--primary); stroke-width: 3.5; }
 .drawn .node .name { font-family: var(--font-sans); font-size: 15px; font-weight: 700; fill: var(--ink); text-anchor: middle; }
 .drawn .node .sub { font-family: var(--font-sans); font-size: 11px; fill: var(--muted); text-anchor: middle; }
-.drawn .node .more { font-family: var(--font-sans); font-size: 11px; fill: var(--primary); text-anchor: middle; }
+.drawn .node .more { font-family: var(--font-sans); font-size: 11px; font-weight: 700; fill: var(--primary); text-anchor: middle; }
+.zoom-bar .seg.orient button { min-height: 40px; }
+@media (prefers-reduced-motion: no-preference) { .drawn .node .card, .drawn .fold rect { transition: stroke .15s ease, fill .15s ease; } }
 @media (min-width: 900px) { .tree-wrap { max-width: 1100px; } }
 .chip-btn[aria-pressed="true"] { background: var(--primary-soft); font-weight: 700; }
 
