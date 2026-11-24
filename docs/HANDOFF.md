@@ -55,6 +55,12 @@ All MVP v3 features in `MVP-V3-SCOPE.md` now have a working first version (§1).
    - Distant kinship titles stay «قريبك من الدرجة n» (FR-017 deferred).
 4. Before real data: legal review of the unregistered-persons policy (D-050), backup and restore drill (`docs/operations/`), penetration test.
 
+## 2l. Marketing film «الدم يجمعنا... وقُربى تقرّبنا» (2026-11-24)
+
+An editable Remotion project is in `marketing/video` (README there). It is a 108 s vertical film narrated by ElevenLabs (voice «Mansour»), with no music. The phone shows real app screens, captured from `apps/web/dist` with invented data (`capture/cast.mjs`, D-057). Renders go to `out/` and `deliver/` and are not committed. `REPORT.md` lists what was shown and the gaps:
+- No «اكتملت المساهمات» state in the app.
+- Games rank branches inside one family, not family against family.
+
 ## 2k. Owner's list of 2026-11-24 (D-176 to D-198), migrations 051–054
 
 Built by eight parallel parts plus the messages return, reviewed and integrated by the senior agent. Batch 1 (PR #141): games (F, D-176), editing and the other-parent questions (C, D-177/178), person card, public QR card, viewer-relative titles, «صلة القرابة» (A, D-179–182, migration 051). Batch 2: drawn tree horizontal/vertical (B), linked posts and cross-family join plus the two-family linking review (E, migration 052), Ihsan: fund name and no licence, requester's amount, treasurer addition shows the name and notifies (G, D-185–188, migration 053), imports keep married-in people in their own family, «جودة البيانات», GEDCOM/Excel export, admin import parity (D, D-193–196), messages with anonymous conversations kept separate from named ones, one inbox icon with tabs, no push throttle (J, D-189–192, migration 054), launch screen, transitions, labels that never break, Google's own button (H, D-197–198).
