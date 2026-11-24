@@ -8,7 +8,7 @@ import {
   requestHelp, STATE_LABEL, tContributions, tDisburse, tLedger, tMatch, tOpenCase, tRequests, tSetState, VIS_LABEL, withdrawRequest,
   type CaseView, type Category, type IhsanHome, type MyRequest, type TContribution, type TRequest, type Visibility,
 } from './api';
-import { AddTreasurer, DirectHelpSection, FundStatusSection, SummaryCard, type Summary } from './Fund';
+import { AddTreasurer, DirectHelpSection, FundStatusSection, SummaryCard, TreasurerInvitations, type Summary } from './Fund';
 import { useLeaveGuard } from '../frame/useLeaveGuard';
 import { markSeen, TopTabs, unseen, useHashTab } from '../frame/TopTabs';
 import { closeNeed, createNeed, needs as getNeeds, openThread, threads, type Need, type NeedKind, type ThreadRow } from '../messages/api';
@@ -77,6 +77,7 @@ export function IhsanHomePage() {
       ]} />
       <main className="screen flow" id={`panel-${tab}`} role="tabpanel" aria-labelledby={`tab-${tab}`}>
         {tab === 'help' && <>
+          {fund && <TreasurerInvitations onAccepted={load} />}
           <p className="hint">كل ما تقدّمه يصل مباشرة إلى صاحبه أو إلى حساب صندوق العائلة، ولا يمر أي مال عبر قُربى.</p>
           <DirectHelpSection show="others" />
           {othersNeeds.map(n => <NeedCard key={n.id} n={n} />)}
@@ -90,7 +91,7 @@ export function IhsanHomePage() {
           {fund ? (
             <section className="card flow" id="fund" aria-labelledby="fund-h">
               <div className="top-line"><span className="type-chip fund">الصندوق</span><h2 id="fund-h" className="subtitle small">تبرّع لصندوق العائلة</h2></div>
-              <p className="hint">{fund.fund.legalName}{fund.fund.licenceNo ? <> · رقم الترخيص <bdi dir="ltr">{fund.fund.licenceNo}</bdi></> : null}</p>
+              <p className="hint">{fund.fund.legalName}</p>
               {fund.fund.accounts.map(a => (
                 <div key={a.purpose} className="acct-row">
                   <span><b>{a.purpose === 'zakat' ? 'الزكاة' : 'الصدقات'}</b> · {a.bank}<small dir="ltr">{a.iban}</small></span>
@@ -267,6 +268,7 @@ export function RequestPage() {
   const [q, setQ] = useState(''); const [hits, setHits] = useState<SearchHit[]>([]);
   const [category, setCategory] = useState<Category | null>(null);
   const [text, setText] = useState(''); const [consent, setConsent] = useState(false);
+  const [amount, setAmount] = useState('');
   useLeaveGuard(text.trim().length > 0);
   const [error, setError] = useState<string | null>(null); const [msg, setMsg] = useState<string | null>(null);
   const [mine, setMine] = useState<MyRequest[]>([]);
@@ -274,7 +276,8 @@ export function RequestPage() {
   const load = () => myRequests().then(setMine, () => setMine([]));
   useEffect(() => { void load(); }, []);
   useEffect(() => { if (!q.trim()) { setHits([]); return; } const t = setTimeout(() => searchTree(q).then(setHits, () => setHits([])), 200); return () => clearTimeout(t); }, [q]);
-  const ready = !!category && text.trim().length >= 10 && consent;
+  const amountOk = Number(amount.replace(/[٠-٩]/g, d => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)))) > 0;
+  const ready = !!category && amountOk && text.trim().length >= 10 && consent;
   return (
     <Shell>
       <section className="flow">
@@ -283,8 +286,8 @@ export function RequestPage() {
         <form className="flow" noValidate onSubmit={async e => {
           e.preventDefault(); if (!ready) return; setError(null);
           try {
-            const r = await requestHelp({ category: category!, text: text.trim(), consent: true, ...(forWho !== 'me' ? { forPersonId: forWho.id } : {}) });
-            setMsg(r.consent === 'pending' ? 'أُرسل. لن يطّلع عليه أمين الصندوق حتى يوافق قريبك.' : 'وصل طلبك إلى أمين الصندوق.'); setText(''); setCategory(null); setConsent(false); void load(); askPush('نُخبرك حين يتغيّر حال طلبك');
+            const r = await requestHelp({ category: category!, amount: amount.trim(), text: text.trim(), consent: true, ...(forWho !== 'me' ? { forPersonId: forWho.id } : {}) });
+            setMsg(r.consent === 'pending' ? 'أُرسل. لن يطّلع عليه أمين الصندوق حتى يوافق قريبك.' : 'وصل طلبك إلى أمين الصندوق.'); setText(''); setAmount(''); setCategory(null); setConsent(false); void load(); askPush('نُخبرك حين يتغيّر حال طلبك');
           } catch (err) { setError(ihsanErrorText(codeOf(err))); }
         }}>
           <fieldset className="choice"><legend>لمن؟</legend>
@@ -297,6 +300,8 @@ export function RequestPage() {
           <fieldset className="choice chips"><legend>نوع الحاجة</legend>
             {(Object.keys(CATEGORY_LABEL) as Category[]).map(k => <label key={k} className="chip-item"><input type="radio" name="cat" checked={category === k} onChange={() => setCategory(k)} /><span>{CATEGORY_LABEL[k]}</span></label>)}
           </fieldset>
+          <label className="field"><span>المبلغ المطلوب (ريال)</span><input inputMode="decimal" value={amount} onChange={e => setAmount(e.target.value)} aria-describedby="amount-hint" /></label>
+          <p className="hint" id="amount-hint">يراه أمين الصندوق وحده. إن فُتحت حالة على لوحة الحاجات ظهر المبلغ دون أي اسم.</p>
           <label className="field"><span>اشرح الحاجة</span><textarea className="textarea" rows={4} value={text} onChange={e => setText(e.target.value)} maxLength={3000} /></label>
           <label className="choice-item"><input type="checkbox" checked={consent} onChange={e => setConsent(e.target.checked)} /><span>أوافق على أن يطّلع أمين الصندوق على هذا الطلب</span></label>
           {error && <p className="alert" role="alert">{error}</p>}
@@ -307,6 +312,8 @@ export function RequestPage() {
         {mine.map(r => (
           <article key={r.id} className="card flow">
             <p className="post-author">{CATEGORY_LABEL[r.category]} · {STATE_LABEL[r.state] ?? r.state}</p>
+            {typeof r.amount === 'number' && <p className="hint">المبلغ المطلوب: {sar(r.amount)}</p>}
+            {typeof r.caseTarget === 'number' && r.caseTarget !== r.amount && <p className="note">فُتحت الحالة بمبلغ {sar(r.caseTarget)}{r.targetNote ? `، والسبب: ${r.targetNote}` : ''}</p>}
             <ol className="timeline">{r.timeline.map((t, i) => <li key={i}>{STATE_LABEL[t.state] ?? t.state} · {new Date(t.at).toLocaleDateString('ar-SA-u-ca-islamic-umalqura')}</li>)}</ol>
             {r.consent === 'pending' && <p className="hint">بانتظار موافقة قريبك.</p>}
             {['received', 'reviewing'].includes(r.state) && (confirmW === r.id ? (
@@ -320,7 +327,7 @@ export function RequestPage() {
 }
 
 export function ReferralsPage() {
-  const [list, setList] = useState<{ id: string; category: Category; text: string }[] | null>(null);
+  const [list, setList] = useState<{ id: string; category: Category; text: string; amount: number | null }[] | null>(null);
   const [done, setDone] = useState<Record<string, string>>({});
   useEffect(() => { referrals().then(setList, () => setList([])); }, []);
   return (
@@ -332,6 +339,7 @@ export function ReferralsPage() {
           <article key={r.id} className="card flow">
             <p className="lead">أحالك أحد أقاربك بطلب مساعدة في «{CATEGORY_LABEL[r.category]}»:</p>
             <p className="post-body">{r.text}</p>
+            {r.amount !== null && <p className="hint">المبلغ المطلوب: {sar(r.amount)}</p>}
             {done[r.id] ? <p className="note" role="status">{done[r.id]}</p> : <>
               <button type="button" className="btn primary" onClick={() => answerReferral(r.id, 'yes').then(() => setDone(d => ({ ...d, [r.id]: 'وصل الطلب إلى أمين الصندوق.' })), () => undefined)}>أوافق على أن يطّلع عليه أمين الصندوق</button>
               <button type="button" className="btn quiet" onClick={() => answerReferral(r.id, 'no').then(() => setDone(d => ({ ...d, [r.id]: 'حُذف الطلب وتفاصيله.' })), () => undefined)}>لا أوافق، احذفه</button>
@@ -340,6 +348,32 @@ export function ReferralsPage() {
         ))}
       </section>
     </Shell>
+  );
+}
+
+/**
+ * Opening the anonymised case for a request. The target is the amount the requester asked for: the treasurer does not
+ * guess it (owner, 2026-11-24). He may change it, with a reason the requester sees. Older requests carry no amount.
+ */
+function OpenCaseForm({ r, onOpen }: { r: TRequest; onOpen: (title: string, change?: { target: string; reason: string }) => unknown }) {
+  const [title, setTitle] = useState('');
+  const [edit, setEdit] = useState(r.amount === null);
+  const [target, setTarget] = useState(''); const [reason, setReason] = useState('');
+  return (
+    <form className="flow" onSubmit={e => {
+      e.preventDefault();
+      if (!edit) { onOpen(title); return; }
+      onOpen(title, { target, reason: r.amount === null ? '' : reason });
+    }}>
+      <label className="field"><span>عنوان الحالة (دون أي اسم أو تفصيل يعرّف بصاحبها)</span><input value={title} onChange={e => setTitle(e.target.value)} maxLength={120} /></label>
+      {r.amount !== null && !edit && <p className="hint">تُفتح الحالة بالمبلغ الذي طلبه: {sar(r.amount)}. <button type="button" className="link-btn" onClick={() => setEdit(true)}>تعديل المبلغ</button></p>}
+      {edit && <>
+        <label className="field"><span>{r.amount === null ? 'المبلغ المستهدف (ريال)' : 'المبلغ بعد التعديل (ريال)'}</span><input inputMode="decimal" value={target} onChange={e => setTarget(e.target.value)} /></label>
+        {r.amount !== null && <label className="field"><span>سبب التعديل (يراه صاحب الطلب)</span><input value={reason} onChange={e => setReason(e.target.value)} maxLength={300} /></label>}
+        {r.amount !== null && <button type="button" className="link-btn muted-link" onClick={() => { setEdit(false); setTarget(''); setReason(''); }}>أبقِ المبلغ الذي طلبه</button>}
+      </>}
+      <button type="submit" className="btn quiet small">افتح حالة</button>
+    </form>
   );
 }
 
@@ -369,6 +403,8 @@ export function FundConsole() {
             <p className="post-author">{CATEGORY_LABEL[r.category]} · {STATE_LABEL[r.state] ?? r.state}</p>
             <p className="hint">{r.referral ? `أحاله ${r.requester} عن ${r.subject}` : `من ${r.requester}`}</p>
             {r.text && <p className="post-body">{r.text}</p>}
+            {r.amount !== null && <p className="hint">المبلغ الذي طلبه: <b>{sar(r.amount)}</b></p>}
+            {r.caseTarget !== null && <p className="note">فُتحت حالة على لوحة الحاجات بمبلغ {sar(r.caseTarget)}.</p>}
             <div className="actions">
               {r.state === 'received' && <button type="button" className="btn quiet small" onClick={() => act(tSetState(r.id, 'reviewing'), 'قيد المراجعة.')}>ابدأ المراجعة</button>}
               {['received', 'reviewing'].includes(r.state) && <button type="button" className="btn quiet small" onClick={() => act(tSetState(r.id, 'approved'), 'اعتُمد.')}>اعتمد</button>}
@@ -376,13 +412,7 @@ export function FundConsole() {
               {r.state === 'approved' && <button type="button" className="btn quiet small" onClick={() => act(tSetState(r.id, 'helped'), 'تمت المساعدة.')}>تمت المساعدة</button>}
               {['helped', 'approved'].includes(r.state) && <button type="button" className="btn quiet small" onClick={() => act(tSetState(r.id, 'closed'), 'أُغلق.')}>أغلق</button>}
             </div>
-            {['reviewing', 'approved'].includes(r.state) && (
-              <form className="flow" onSubmit={e => { e.preventDefault(); const f = e.currentTarget; const t = (f.elements.namedItem('t') as HTMLInputElement).value; const g = (f.elements.namedItem('g') as HTMLInputElement).value; void act(tOpenCase(r.id, t, g), 'فُتحت حالة على لوحة الحاجات.'); }}>
-                <label className="field"><span>عنوان الحالة (دون أي اسم أو تفصيل يعرّف بصاحبها)</span><input name="t" /></label>
-                <label className="field"><span>المبلغ المستهدف (ريال)</span><input name="g" inputMode="decimal" /></label>
-                <button type="submit" className="btn quiet small">افتح حالة</button>
-              </form>
-            )}
+            {['reviewing', 'approved'].includes(r.state) && r.caseTarget === null && <OpenCaseForm r={r} onOpen={(t, change) => act(tOpenCase(r.id, t, change), 'فُتحت حالة على لوحة الحاجات.')} />}
           </article>
         ))}
         {tab === 'contributions' && contribs.map(k => (

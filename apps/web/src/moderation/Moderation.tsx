@@ -246,24 +246,20 @@ export function AdminConsole() {
           <>
             {rows.map(f => (
               <article key={f.id} className="card flow">
-                <p className="post-author">{f.legalName}</p><p className="hint">عائلة {f.family} · {f.status === 'enabled' ? 'مفعّل' : f.status === 'suspended' ? 'موقوف' : 'مسودة'}{f.licenceNo ? ` · الترخيص: ${f.licenceNo}` : ''}</p>
+                <p className="post-author">{f.legalName}</p><p className="hint">عائلة {f.family} · {f.status === 'enabled' ? 'مفعّل' : f.status === 'suspended' ? 'موقوف' : 'مسودة'}</p>
                 {f.status !== 'enabled' ? (
-                  <form className="comment-form" onSubmit={e => { e.preventDefault(); const v = (e.currentTarget.elements.namedItem('l') as HTMLInputElement).value.trim(); void act(aEnableFund(String(f.id), v), 'فُعّل الصندوق.'); }}>
-                    <label className="sr" htmlFor={`l-${f.id}`}>رقم الترخيص (اختياري)</label><input id={`l-${f.id}`} name="l" placeholder="رقم الترخيص (اختياري)" defaultValue={f.licenceNo ?? ''} dir="ltr" />
-                    <button type="submit" className="btn quiet small">فعّل</button>
-                  </form>
+                  <button type="button" className="btn quiet small" onClick={() => act(aEnableFund(String(f.id)), 'فُعّل الصندوق.')}>فعّل</button>
                 ) : <button type="button" className="btn quiet small danger" onClick={() => act(aSuspendFund(String(f.id)), 'أُوقف الصندوق.')}>أوقف الصندوق</button>}
               </article>
             ))}
             <form className="card flow" onSubmit={e => {
               e.preventDefault(); const g = (n: string) => (e.currentTarget.elements.namedItem(n) as HTMLInputElement).value.trim();
               const accounts = [{ purpose: 'sadaqa', bank: g('bank'), iban: g('iban') }, ...(g('ziban') ? [{ purpose: 'zakat', bank: g('bank'), iban: g('ziban') }] : [])];
-              void act(aCreateFund({ groupId: g('group'), legalName: g('name'), licenceNo: g('lic') || undefined, treasurerPersonId: g('tr'), accounts }), 'أُنشئ الصندوق مسودة. راجع بياناته ثم فعّله.');
+              void act(aCreateFund({ groupId: g('group'), legalName: g('name'), treasurerPersonId: g('tr'), accounts }), 'أُنشئ الصندوق مسودة. راجع بياناته ثم فعّله.');
             }}>
               <p className="subtitle">صندوق جديد</p>
               <label className="field"><span>معرّف العائلة</span><input name="group" dir="ltr" /></label>
-              <label className="field"><span>اسم الصندوق (باسم شخص حيّ ثلاثيًا)</span><input name="name" /></label>
-              <label className="field"><span>رقم الترخيص (اختياري)</span><input name="lic" dir="ltr" /></label>
+              <label className="field"><span>الاسم النظامي للصندوق</span><input name="name" maxLength={120} placeholder="أدخل الاسم النظامي الفعلي للصندوق" /></label>
               <label className="field"><span>البنك</span><input name="bank" /></label>
               <label className="field"><span>آيبان الصدقات</span><input name="iban" dir="ltr" /></label>
               <label className="field"><span>آيبان الزكاة (حساب مستقل، اختياري)</span><input name="ziban" dir="ltr" /></label>

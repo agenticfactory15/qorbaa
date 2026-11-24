@@ -15,8 +15,8 @@ describe.skipIf(!testUrl)('maintenance', () => {
     const group = (await q(`insert into kin_group (kind, name) values ('family', 'اختبار') returning id`)).rows[0].id;
     const fund = (await q(`insert into fund (group_id, legal_name) values ($1, 'صندوق') returning id`, [group])).rows[0].id;
     const help = async (purge: string | null) => (await q(
-      `insert into help_request (fund_id, requester_account_id, subject_person_id, category, text_ct, text_iv, text_tag, state, purge_after)
-       values ($1, $2, $3, 'bills', '\\x01', '\\x02', '\\x03', 'closed', ${purge ?? 'null'}) returning id`, [fund, acc, ctx.demo.persons.fahd])).rows[0].id;
+      `insert into help_request (fund_id, requester_account_id, subject_person_id, category, text_ct, text_iv, text_tag, target_note_ct, target_note_iv, target_note_tag, amount_sar, state, purge_after)
+       values ($1, $2, $3, 'bills', '\\x01', '\\x02', '\\x03', '\\x04', '\\x05', '\\x06', 500, 'closed', ${purge ?? 'null'}) returning id`, [fund, acc, ctx.demo.persons.fahd])).rows[0].id;
     const old = await help(`now() - interval '1 day'`), soon = await help(`now() + interval '1 day'`), open = await help(null);
     await q(`insert into import_batch (kind, uploaded_by, file_sha256, encoding, staging, state, purge_after) values
              ('gedcom', $1, 'a', 'utf-8', '{}', 'committed', now() - interval '1 day'),
@@ -35,8 +35,9 @@ describe.skipIf(!testUrl)('maintenance', () => {
     other.release();
 
     expect(await m.run()).toEqual({ helpNarratives: 1, importStaging: 2, sessions: 2, signInRows: 0, rateEvents: 1, memberships: 0 });
-    const texts = (await q('select id, text_ct is null as gone, state from help_request')).rows;
-    expect(texts.find(r => r.id === old)).toMatchObject({ gone: true, state: 'closed' }); // the request and its state stay
+    const texts = (await q('select id, text_ct is null as gone, target_note_ct is null as note_gone, amount_sar, state from help_request')).rows;
+    // The request, its state and the amount (a money record) stay; the narrative and the treasurer's note go.
+    expect(texts.find(r => r.id === old)).toMatchObject({ gone: true, note_gone: true, amount_sar: '500.00', state: 'closed' });
     expect(texts.filter(r => r.id === soon || r.id === open).every(r => !r.gone)).toBe(true);
     expect((await q(`select file_sha256, state, staging is null as gone from import_batch order by file_sha256`)).rows)
       .toEqual([{ file_sha256: 'a', state: 'committed', gone: true }, { file_sha256: 'b', state: 'committed', gone: false }, { file_sha256: 'c', state: 'discarded', gone: true }]);

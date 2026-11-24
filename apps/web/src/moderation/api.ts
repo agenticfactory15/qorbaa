@@ -57,9 +57,9 @@ export interface CheckState { lastOk: string | null; lastFail: string | null; by
 export const aBackups = () => call<{ backup: CheckState; offsite: CheckState; restore_test: CheckState; warning: boolean }>('admin/backups');
 export const aFeedback = () => call<{ id: string; kind: string; text: string; state: string; answer: string | null; from: string | null; createdAt: string }[]>('admin/feedback');
 export const aAnswer = (id: string, answer: string) => call<{ state: string }>(`admin/feedback/${id}`, 'POST', { answer });
-export const aFunds = () => call<{ id: string; legalName: string; licenceNo: string | null; status: string; family: string }[]>('admin/funds');
+export const aFunds = () => call<{ id: string; legalName: string; status: string; family: string }[]>('admin/funds');
 export const aCreateFund = (b: unknown) => call<{ id: string; status: string }>('admin/funds', 'POST', b);
-export const aEnableFund = (id: string, licenceNo: string) => call<{ status: string }>(`admin/funds/${id}/enable`, 'POST', { licenceNo });
+export const aEnableFund = (id: string) => call<{ status: string }>(`admin/funds/${id}/enable`, 'POST', {});
 export const aSuspendFund = (id: string) => call<{ status: string }>(`admin/funds/${id}/suspend`, 'POST', {});
 export const aDisclose = (code: string, reason: string) => call<{ id: string; state: string }>('admin/disclosures', 'POST', { code, reason });
 export const aApproveDisclosure = (id: string) => call<{ donor: string | null }>(`admin/disclosures/${id}/approve`, 'POST', {});
@@ -70,8 +70,7 @@ export function adminErrorText(code: string): string {
     case 'not_admin': return 'هذه اللوحة لمشرف المنصة فقط.';
     case 'step_up_required': return 'أكّد كلمة مرورك للمتابعة.';
     case 'step_up_failed': return 'كلمة المرور غير صحيحة.';
-    case 'legal_name_triple': return 'اسم الصندوق يكون باسم شخص حيّ ثلاثيًا.';
-    case 'legal_name_family': return 'لا يُسمّى الصندوق باسم عائلة أو قبيلة.';
+    case 'legal_name_invalid': return 'اكتب الاسم النظامي الفعلي للصندوق (حرفان إلى ١٢٠ حرفًا، دون رموز).';
     case 'zakat_needs_own_account': return 'الزكاة تحتاج حسابًا مستقلًا.';
     case 'account_invalid': return 'اكتب اسم البنك والآيبان السعودي (SA و٢٢ رقمًا).';
     case 'sadaqa_account_required': return 'حساب الصدقات مطلوب.';

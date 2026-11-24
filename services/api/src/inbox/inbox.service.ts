@@ -69,6 +69,16 @@ export class InboxService {
       }
       case 'post_declined': return { text: 'لم يُوافَق على نشر خبرك، فلم يُنشر.', href: '/feed' };
       case 'comment': return type === 'post' ? { text: 'علّق أحد أقاربك على خبرك.', href: `/post/${id}` } : null;
+      // #31: an invitation to be the fund's treasurer (named by the family, or added by a treasurer), and the grant.
+      // Shown while it waits for his answer; the link opens Ihsan, where he accepts or declines.
+      case 'fund_nomination': {
+        const n = (await this.pool.query<{ via: string; nominated_by: string; state: string; nominee_answer: string }>('select via, nominated_by, state, nominee_answer from fund_nomination where id = $1', [id])).rows[0];
+        if (!n || n.state !== 'open' || n.nominee_answer !== 'pending') return null;
+        return n.via === 'treasurer'
+          ? { text: `دعاك ${await this.nameOfAccount(v, n.nominated_by, 'أمين الصندوق')} لتكون أمينًا لصندوق العائلة معه. افتحها لتقبل أو تعتذر.`, href: '/ihsan#treasurer-invite' }
+          : { text: 'رشّحك أفراد عائلتك أمينًا لصندوق العائلة. افتحها لتقبل أو تعتذر.', href: '/ihsan#treasurer-invite' };
+      }
+      case 'fund_granted': return { text: 'أصبحت أمينًا لصندوق العائلة في قُربى.', href: '/ihsan' };
       case 'help_request': return { text: 'طلب مساعدة جديد في الصندوق ينتظر مراجعتك.', href: '/fund' };
       case 'contribution_declared': return { text: 'أُعلن عن تحويل جديد للصندوق ينتظر المطابقة.', href: '/fund' };
       case 'referral_consent': return { text: 'أحالك أحد أقاربك إلى صندوق العائلة، وينتظر الطلب موافقتك.', href: '/ihsan/referrals' };

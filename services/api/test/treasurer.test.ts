@@ -82,19 +82,47 @@ describe.skipIf(!testUrl)('family fund treasurer (#31)', () => {
     for (const c of [salman, noura]) await http().post(`/api/ihsan/nominations/${id}/vote`).set('cookie', c).send({ answer: 'confirm' });
     await http().post(`/api/ihsan/nominations/${id}/answer`).set('cookie', khalid).send({ accept: true });
     expect((await http().post('/api/fund/activate').set('cookie', fahd).send({})).status).toBe(403); // treasurer only
-    expect((await http().post('/api/fund/activate').set('cookie', khalid).send({ legalName: 'صندوق خالد بن سعد الاصطناعي', accounts: [{ purpose: 'sadaqa', bank: 'بنك اصطناعي', iban: 'SA0000000000000000000001' }] })).body).toEqual({ status: 'enabled' });
+    // Owner 2026-11-24: any name (here the family's own), only empty or overlong names are refused; no licence number.
+    const sadaqa = [{ purpose: 'sadaqa', bank: 'بنك اصطناعي', iban: 'SA0000000000000000000001' }];
+    expect((await http().post('/api/fund/activate').set('cookie', khalid).send({ legalName: ' ', accounts: sadaqa })).body).toEqual({ error: 'legal_name_invalid' });
+    expect((await http().post('/api/fund/activate').set('cookie', khalid).send({ legalName: 'ص'.repeat(121), accounts: sadaqa })).body).toEqual({ error: 'legal_name_invalid' });
+    expect((await http().post('/api/fund/activate').set('cookie', khalid).send({ legalName: 'صندوق الاصطناعي', licenceNo: 'NCNP-TEST-7', accounts: sadaqa })).body).toEqual({ status: 'enabled' });
+    expect((await ctx.pool.query('select legal_name, ncnp_licence_no from fund')).rows).toEqual([{ legal_name: 'صندوق الاصطناعي', ncnp_licence_no: null }]);
     expect((await http().post('/api/fund/figures').set('cookie', khalid).send({ balance: 'x', asOf: '2026-11-01', source: 'كشف حساب' })).body).toEqual({ error: 'amount_invalid' });
     await http().post('/api/fund/figures').set('cookie', khalid).send({ balance: 12500, contributions: 40000, disbursements: 27500, asOf: '2026-11-01', source: 'كشف حساب الصندوق' });
     const home = (await http().get('/api/ihsan').set('cookie', noura)).body;
     expect(home.summary).toEqual({ entered: { balance: 12500, contributions: 40000, disbursements: 27500, asOf: '2026-11-01', source: 'كشف حساب الصندوق', updatedAt: expect.any(String), manual: true }, recorded: { contributions: 0, disbursements: 0 } });
     expect(JSON.stringify(home.summary)).not.toMatch(/SA0000|requester|subject/);
     expect((await status(noura)).state).toBe('enabled');
-    // A second treasurer: an invitation and acceptance, no new confirmations.
-    const n2 = (await http().post('/api/fund/treasurers').set('cookie', khalid).send({ personId: P().salman })).body.id;
-    expect((await status(salman)).invitations).toEqual([{ id: n2, via: 'treasurer' }]);
+    // A second treasurer: an invitation and acceptance, no new confirmations (owner 2026-11-24: named in full, and it reaches him).
+    const salmanAcc = (await ctx.pool.query('select account_id from person where id = $1', [P().salman])).rows[0].account_id;
+    await ctx.pool.query('delete from push_outbox');
+    const added = (await http().post('/api/fund/treasurers').set('cookie', khalid).send({ personId: P().salman })).body;
+    expect(added).toEqual({ id: expect.any(String), name: expect.stringMatching(/^سلمان بن \S/), already: false });
+    const n2 = added.id;
+    // A repeated tap names the same person and sends nothing new.
+    expect((await http().post('/api/fund/treasurers').set('cookie', khalid).send({ personId: P().salman })).body).toEqual({ id: n2, name: added.name, already: true });
+    // The treasurers see the waiting invitation by full name; members who are not treasurers do not.
+    const khalidName = (await status(khalid)).pendingTreasurers;
+    expect(khalidName).toEqual([{ id: n2, name: added.name, invitedBy: expect.stringMatching(/^خالد بن \S/) }]);
+    expect(await status(fahd)).not.toHaveProperty('pendingTreasurers');
+    expect((await status(salman)).invitations).toEqual([{ id: n2, via: 'treasurer', invitedBy: khalidName[0].invitedBy }]);
     expect((await status(fahd)).nominations).toEqual([]); // not a family vote
+    // He gets it: one inbox item naming who invited him, with a link to Ihsan where he answers, and one push queued.
+    const box = (await http().get('/api/inbox').set('cookie', salman)).body;
+    const item = box.items.find((i: { kind: string }) => i.kind === 'fund_nomination');
+    expect(item).toMatchObject({ text: expect.stringContaining('لتكون أمينًا لصندوق العائلة معه. افتحها لتقبل أو تعتذر.'), href: '/ihsan#treasurer-invite', read: false });
+    expect(item.text).toContain('خالد');
+    expect(box.items.filter((i: { kind: string }) => i.kind === 'fund_nomination')).toHaveLength(1);
+    expect((await ctx.pool.query(`select kind from push_outbox where account_id = $1`, [salmanAcc])).rows).toEqual([{ kind: 'fund_nomination' }]);
     expect((await http().post(`/api/ihsan/nominations/${n2}/answer`).set('cookie', salman).send({ accept: true })).body).toEqual({ state: 'granted' });
     expect((await status(salman)).isTreasurer).toBe(true);
+    expect((await status(khalid)).pendingTreasurers).toEqual([]);
+    // Answered: the invitation leaves his inbox and «أصبحت أمينًا» takes its place.
+    const after = (await http().get('/api/inbox').set('cookie', salman)).body.items.map((i: { kind: string; href: string }) => [i.kind, i.href]);
+    expect(after).toContainEqual(['fund_granted', '/ihsan']);
+    expect(after.map((x: string[]) => x[0])).not.toContain('fund_nomination');
+    expect((await http().post('/api/fund/treasurers').set('cookie', khalid).send({ personId: P().salman })).body).toEqual({ error: 'already_treasurer' });
     expect((await http().post('/api/fund/treasurers').set('cookie', fahd).send({ personId: P().noura })).status).toBe(403);
   });
 });

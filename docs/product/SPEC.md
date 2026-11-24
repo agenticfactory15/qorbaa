@@ -186,9 +186,9 @@ Ihsan is **in MVP v3 but gated** (D-069, D-073): the tab and every contribution 
 | FR-060 | **Family needs board** of anonymised cases (debt and hardship, bills, orphan sponsorship, services, empowerment; no tuition) with status. | No identifying details in cases. Impact reports are deferred. | ✅ Ihsan | MVP (gated) |
 | FR-061 | **Contribute by external transfer** to the licensed fund's account (sadaqa; zakat only where the fund holds a separate zakat account as required). The contributor records amount and transfer reference. **Donor name visibility** (D-082): «يظهر اسمي» / «للمستفيد فقط» / «لأمين الصندوق فقط» / «لا يظهر لأحد، ولا لأمين الصندوق» (the treasurer then sees only an anonymous reference code). The screen says that the bank transfer itself shows the sender's name to the fund's bank. | No in-app payment. The hidden link is opened only on a formal legal request, by two people, audited. Receipt upload and a zakat/sadaqah explainer screen are deferred. | ✅ IhsanGive (older visibility levels) | MVP (gated) |
 | FR-062 | **Confidential messages** between the case owner and a helper, relayed without names or numbers. | Identities never shown to the other side; the treasurer can read for safety, audited. | ✅ IhsanGive | MVP (gated) |
-| FR-063 | **Request help** for oneself, or **refer** a relative, confidentially. Requires category, description and consent. Withdrawal needs a confirmation step and deletes the details. Status timeline. | An empty request is blocked. Withdrawal is confirmed. | ✅ RequestHelp | MVP (gated) |
+| FR-063 | **Request help** for oneself, or **refer** a relative, confidentially. Requires category, the amount needed (the requester states it; the treasurer opens the anonymised case with it and may change it only with a reason the requester sees; owner 2026-11-24), description and consent. Withdrawal needs a confirmation step and deletes the details. Status timeline. | An empty request is blocked. Withdrawal is confirmed. | ✅ RequestHelp | MVP (gated) |
 | FR-064 | **Minimal treasurer console** (D-073): verify a case, record and match external transfers, update request status, keep the legally required records (separate zakat ledger where applicable, approvals, audit). Dual-approval screens, advanced and impact reports are deferred, but any approval the law or the fund's rules require is still recorded. | Every read of a case is audited. | — | MVP (gated) |
-| FR-065 | Fund naming and licensing per NCNP rules (D-023). The fund's licence number is shown. | — | ◐ placeholders | MVP (gate: licence verified before any contribution is enabled) |
+| FR-065 | The fund's registered name, entered as the fund's actual name («أدخل الاسم النظامي الفعلي للصندوق»); any name is accepted (owner 2026-11-24 lifts D-023's triple-name rule for family funds). No licence number is entered or shown (owner 2026-11-24; D-100). | — | ✅ | MVP |
 
 ### 5.8 Privacy and settings
 
@@ -239,7 +239,7 @@ Ihsan is **in MVP v3 but gated** (D-069, D-073): the tab and every contribution 
 
 | ID | Rule |
 |---|---|
-| CR-001 | Family fund: licensed; named after a living person's triple name; zakat in a separate account; audited annual report. Verify against the official NCNP text (D-023). |
+| CR-001 | Family fund: a private family fund (D-100); any registered name, no licence number (owner 2026-11-24); zakat in a separate account; audited annual report (D-023). |
 | CR-002 | No money handled by the app. Transfers go directly to the fund's bank account (avoids payment-service licensing). |
 | CR-003 | PDPL: tribal origin, health and location may be sensitive data. Core data stays in KSA (D-041). A DPO may be required if sensitive-data processing is a core activity; confirm with legal review. |
 | CR-004 | SMS is not used in MVP v3 (D-080). If added later: a sender ID registered through a licensed KSA provider; service sender IDs are not used for promotion. |
