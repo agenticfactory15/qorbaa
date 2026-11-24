@@ -17,11 +17,11 @@ const SHOTS: Shot[] = [
   { src: 'screens/feed.png', at: 42.35 },
   { src: 'screens/feed2.png', at: 44.6 },
   { src: 'screens/cousin.png', at: 46.3 },
-  { src: 'screens/kinship.png', at: 49.15 },
+  { src: 'screens/kinship.png', at: 49.35 },
   { src: 'screens/games.png', at: 55.1 },
   { src: 'screens/play.png', at: 58.3 },
-  { src: 'screens/challenge.png', at: 59.65 },
-  { src: 'screens/teams.png', at: 61.0 },
+  { src: 'screens/champions.png', at: 59.6 },
+  { src: 'screens/teams.png', at: 62.0 },
   { src: 'screens/challenge.png', at: 63.8 },
   { src: 'screens/gathering.png', at: 69.4 },
   { src: 'screens/gatheringOk.png', at: 71.6 },
@@ -35,9 +35,10 @@ const SHOTS: Shot[] = [
 ];
 
 const MARKS = [
-  { at: 49.7, until: 53.0, x: 0.2, y: 0.33, w: 0.6, h: 0.135 }, // «يلتقي الخطان عند مبارك، جدك السادس»
+  { at: 49.9, until: 53.0, x: 0.2, y: 0.33, w: 0.6, h: 0.135 }, // «يلتقي الخطان عند مبارك، جدك السادس»
   { at: 52.3, until: 54.9, x: 0.03, y: 0.905, w: 0.46, h: 0.085, color: C.primary }, // ماجد at the end of his line
-  { at: 61.25, until: 63.6, x: 0.03, y: 0.37, w: 0.94, h: 0.45, color: C.primary }, // «الأسر»
+  { at: 59.9, until: 61.85, x: 0.03, y: 0.185, w: 0.94, h: 0.545, color: C.primary }, // «الأفراد» on فردًا لفرد
+  { at: 62.25, until: 63.6, x: 0.03, y: 0.37, w: 0.94, h: 0.45, color: C.primary }, // «الأسر» on أسرة لأسرة
   { at: 64.3, until: 67.3, x: 0.03, y: 0.58, w: 0.94, h: 0.2 }, // «ماذا بعد؟ اتصل به»
   { at: 71.9, until: 74.2, x: 0.03, y: 0.42, w: 0.94, h: 0.085 }, // date and place
   { at: 80.7, until: 87.6, x: 0.03, y: 0.075, w: 0.94, h: 0.17 }, // the case and its bar
@@ -213,11 +214,11 @@ export const Story: React.FC = () => {
 
       {/* film labels: what the narrator points at, outside the app */}
       <Chip at={42.5} until={46.0} y={86} tone="green">كل أخبار أقاربك في مكان واحد</Chip>
-      <Chip at={49.35} until={54.8} y={86}>ابن عمك من جدك السادس</Chip>
+      <Chip at={49.68} until={54.8} y={86}>ابن عمك من جدك السادس</Chip>
       <Chip at={56.1} until={58.2} y={86} tone="plain">ألعاب منتقاة بعناية</Chip>
-      <Chip at={58.35} until={59.6} y={86} tone="green">تمرين للعقل</Chip>
-      <Chip at={59.7} until={61.0} y={86}>تحدٍّ فردي: أنت وابن عمك</Chip>
-      <Chip at={61.05} until={63.7} y={86} tone="green">تنافس الأسر</Chip>
+      <Chip at={58.35} until={59.5} y={86} tone="green">تمرين للعقل</Chip>
+      <Chip at={59.65} until={61.9} y={86}>تنافس فردي: فرد لفرد</Chip>
+      <Chip at={62.05} until={63.7} y={86} tone="green">تنافس الأسر: أسرة لأسرة</Chip>
       <Chip at={64.2} until={67.4} y={86}>بعد اللعب... «اتصل به»</Chip>
       <Chip at={67.8} until={69.3} y={86} tone="plain">ودّك تشوفهم على الواقع؟</Chip>
       <Chip at={69.6} until={71.5} y={86} tone="green">بادر بلقاء واستطلع الأيام</Chip>
