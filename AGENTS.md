@@ -36,8 +36,8 @@ If you change product behaviour, update the relevant document **in the same chan
 | Growth nudges (invite, add, complete, remember the deceased) never use points, streaks or rankings between people, never blame, and respect notification limits. A completion percentage is allowed only privately for the user (D-063). | D-053, D-063, D-026, D-025 |
 | Names are entered in separate fields (first, father, grandfather, more ancestors, family). | D-061 |
 | Visibility is enforced **on the server** (production). The client never receives data the viewer may not see. | NFR-020 |
-| Money never flows through the app. Contributions go to the family fund's bank account (sadaqa and zakat are separate accounts); a licence number is optional (D-100). | D-022, D-023, D-100, CR-002 |
-| The fund is named after a living person's triple name, never a family or tribe. | D-023 |
+| Money never flows through the app. Contributions go to the family fund's bank account (sadaqa and zakat are separate accounts); no licence number is asked for (D-186). | D-022, D-023, D-100, D-186, CR-002 |
+| A family fund carries its actual name as given by its treasurer (2–120 characters); the old triple-name rule no longer applies. | D-186 (amends D-023) |
 | Ihsan categories exclude tuition. | D-021 |
 | Lineage: sources per link. Disputed links are shown as narrations and are never shared or auto-resolved. Generations are never skipped. | D-017, D-030 |
 | Mahram guidance is labelled «للاسترشاد» and an added milk mother is recorded immediately under D-158. The approved mahram definition is used only for women's privacy: «المحارم والنساء فقط» is offered to women and never shown to men. | D-031, D-060, D-158 |
