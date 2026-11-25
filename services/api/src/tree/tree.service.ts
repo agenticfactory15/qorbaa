@@ -1,5 +1,6 @@
 import { Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { hiddenFrom } from '../policy/presence';
+import { PolicyService } from '../policy/policy.service';
 import type { Kinship } from '@qurba/kinship';
 import type { Pool } from 'pg';
 import { normalizeName } from '@qurba/arabic';
@@ -34,6 +35,8 @@ export interface FocusView {
     /** «صلة القرابة»: the two blood lines from the shared ancestor down to the viewer and to this person (null when the path runs through a marriage). */
     meeting?: Meeting | null;
     counts: { sons: number; daughters: number; descendants: number };
+    /** The server's answer: may the viewer write to this person (messaging audience, blocks, D-154)? Drives «راسله». */
+    canMessage?: boolean;
     mother: (TreeNode & { family: string | null }) | null;
     milkMothers: TreeNode[];
     spouses: (TreeNode & { family: string | null })[];
@@ -115,7 +118,7 @@ export const PRINT_MAX = 3000;
 
 @Injectable()
 export class TreeService {
-  constructor(@Inject(PG) private readonly pool: Pool, @Inject(KinshipService) private readonly kinship: KinshipService) {}
+  constructor(@Inject(PG) private readonly pool: Pool, @Inject(KinshipService) private readonly kinship: KinshipService, @Inject(PolicyService) private readonly policy: PolicyService) {}
 
   private async viewer(accountId: string) {
     const me = await personOfAccount(this.pool, accountId);
@@ -252,6 +255,7 @@ export class TreeService {
         familyId: grp?.id ?? null, tribe: grp?.tribe_id ? { id: grp.tribe_id, name: grp.tribe! } : null,
         // Owner's report: alone in a small tree he started himself (nobody else joined it, every person added by him).
         alone: id === me ? await this.alone(accountId, me) : false,
+        canMessage: id !== me && (await this.policy.messageable(me, [id])).has(id),
         nasab: nasabIds.map(node),
         commonAncestor,
         path: path.map(s => ({ id: s.id, name: rows.get(s.id)!.given, title: s.title })),

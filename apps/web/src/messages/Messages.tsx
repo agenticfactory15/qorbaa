@@ -121,7 +121,8 @@ export function ComposeSheet({ onClose }: { onClose: () => void }) {
 
 export function ThreadPage({ id }: { id: string }) {
   const [t, setT] = useState<ThreadView | null | 'x'>(null);
-  const [text, setText] = useState('');
+  // A draft in the address (the «رحّب به» notice) is only put in the box; nothing is sent until the sender presses «أرسل».
+  const [text, setText] = useState(() => { try { return (new URLSearchParams(location.search).get('draft') ?? '').slice(0, 300); } catch { return ''; } });
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [blocking, setBlocking] = useState(false);

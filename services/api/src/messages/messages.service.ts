@@ -134,13 +134,7 @@ export class MessagesService {
    * see (D-154) cannot be chosen. Every refusal is the same 404, so a block stays silent.
    */
   private async mayWrite(me: Me, personId: string): Promise<string | null> {
-    if (personId === me.personId || !me.kin.has(personId)) return null;
-    const a = (await this.pool.query<{ account_id: string | null; status: string | null }>(
-      'select p.account_id, a.status from person p left join account a on a.id = p.account_id where p.id = $1', [personId])).rows[0];
-    if (!a?.account_id || a.status !== 'active') return null;
-    if ((await hiddenFrom(this.pool, me.kin, me.personId, [personId])).size) return null;
-    if (!(await this.policy.visible(me.personId, personId, ['messaging'])).has('messaging')) return null;
-    return a.account_id;
+    return (await this.policy.messageable(me.personId, [personId])).get(personId) ?? null;
   }
 
   /**

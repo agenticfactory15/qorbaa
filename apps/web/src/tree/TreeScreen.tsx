@@ -10,6 +10,7 @@ import { getFocus, getLinkedFocus, getKin, searchTree, type FocusView, type KinO
 import { AddRelativeSheet, DuplicateSheet, RemoveSheet, FactsSheet, InviteButton, MotherSheet } from './TreeActions';
 import { FamilyInviteSheet } from './FamilyInviteOption';
 import { PersonDetails } from '../privacy/PersonDetails';
+import { WriteTo } from '../messages/WriteTo';
 import { Avatar } from '../photo/Photo';
 import { BranchView, type DrawnSpot } from './BranchView';
 import { markSeen, TopTabs, unseen, useHashTab } from '../frame/TopTabs';
@@ -282,6 +283,7 @@ export function TreeScreen({ start = 'me', fix }: { start?: string; fix?: string
                   <button type="button" className="btn primary small" onClick={() => setAdding(true)}>أضف قريبًا</button>
                   {mine && <button type="button" className="btn quiet small" onClick={() => setEditing(true)}>عدّل بياناتك</button>}
                   {/* D-092: someone who joined but never saved his sign-in can be invited again */}
+                  {!mine && !p.veiled && p.canMessage && <WriteTo personId={p.id} gender={p.gender} />}
                   {!mine && !p.linked && (!p.registered || !p.saved) && p.alive !== false && <InviteButton key={p.id} personId={p.id} label={p.gender === 'f' ? 'ادعُها' : 'ادعُه'} />}
                   <button type="button" className="btn quiet small" aria-haspopup="dialog" onClick={() => setPersonMenu(true)}>⋯ المزيد</button>
                   {notice && <p className="note" role="status">{typeof notice === 'string' ? notice : <>

@@ -32,7 +32,8 @@ const kinOf = (v: Viewer, person: string) => v.linked.get(person) ?? v.kin;
 
 export interface PostView {
   id: string; kind: PostKind; subtype: Subtype | null; body: string;
-  author: { personId: string; name: string; title: string | null };
+  /** canMessage: the server's answer to «may I write to the author?» (messaging audience, blocks); never true for my own post. */
+  author: { personId: string; name: string; title: string | null; gender: 'm' | 'f'; canMessage: boolean };
   about: { personId: string; name: string; title: string | null } | null;
   occurs: { calendar: 'hijri_umq' | 'greg'; y: number; m: number | null; d: number | null } | null;
   place: string | null; audience: Audience; state: string; createdAt: string;
@@ -103,10 +104,11 @@ export class FeedService {
     for (const about of new Set(rows.map(r => r.about_person_id).filter((x): x is string => !!x))) {
       for (const x of await hiddenFrom(this.pool, kinOf(me, about), me.personId, [about])) hidden.add(x);
     }
+    const writable = await this.policy.messageable(me.personId, rows.filter(r => r.author_account_id !== me.accountId).map(r => r.author_person_id));
     const shownAbout = (id: string) => kinOf(me, id).connected(me.personId, id) && !hidden.has(id);
     return rows.map(r => ({
       id: r.id, kind: r.kind, subtype: r.subtype, body: r.body,
-      author: { personId: r.author_person_id, name: nm.get(r.author_person_id) ?? '', title: title(r.author_person_id) },
+      author: { personId: r.author_person_id, name: nm.get(r.author_person_id) ?? '', title: title(r.author_person_id), gender: r.author_gender, canMessage: writable.has(r.author_person_id) },
       about: r.about_person_id && shownAbout(r.about_person_id) ? { personId: r.about_person_id, name: nm.get(r.about_person_id) ?? '', title: title(r.about_person_id) } : null,
       occurs: r.occurs_calendar && r.occurs_y ? { calendar: r.occurs_calendar, y: r.occurs_y, m: r.occurs_m, d: r.occurs_d } : null,
       place: r.place_text, audience: r.audience, state: r.state, createdAt: (r.published_at ?? r.created_at).toISOString(),

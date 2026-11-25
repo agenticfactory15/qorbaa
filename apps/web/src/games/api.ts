@@ -40,7 +40,7 @@ export interface Champions {
 }
 export interface Abilities { games: GameStat[]; abilities: AbilityStat[]; overall: number | null; fullMissing?: Ability[]; band: string | null; compare: Record<Ability, number | null> | null; settings: Settings }
 export interface Relative extends Person { joined: boolean; generation: number }
-export interface ChallengeView extends ChallengeItem { seed: number; canCall: boolean }
+export interface ChallengeView extends ChallengeItem { seed: number; canCall: boolean; canMessage?: boolean; otherGender?: 'm' | 'f' }
 export interface GuestView {
   game: GameId; seed: number; fromName: string; fromTitled?: string; toName: string; fromScore: number; guestScore: number | null; expired: boolean; joined: boolean;
   ability?: Ability; abilityName?: string;

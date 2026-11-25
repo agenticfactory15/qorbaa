@@ -14,6 +14,7 @@ import { markSeen, TopTabs, unseen, useHashTab } from '../frame/TopTabs';
 import { play, setSound, soundOn, unlockSound } from './sound';
 import { askPush } from '../notifications/push';
 import { RelativeTime } from '../frame/RelativeTime';
+import { WriteTo } from '../messages/WriteTo';
 
 // Qurba Games R1 screens (docs/ux/GAMES-R1.md §4, D-113 to D-117). Navigation is by plain links, like the rest of the app.
 
@@ -820,7 +821,7 @@ export function ChallengePage({ id }: { id: string }) {
       <h1 className="gm-h1">نتيجة التحدي</h1>
       <section className="gm-card"><p className="gm-eyebrow center">«{G.name}» · الجولة نفسها</p><div className="gm-vs"><div><b>أنت</b><span className="n">{c.myScore == null ? '—' : AR(mine)}</span></div><span className="gm-muted">مقابل</span><div><Who p={c.other} /><span className="n">{c.theirScore == null ? '—' : AR(theirs)}</span></div></div>
         <p className="gm-lead center">{c.state === 'waiting_them' ? `بانتظار ${c.other.name}. يصله إشعار واحد ولا نذكّره.` : c.state === 'expired' ? 'انتهت مدة التحدي (٧ أيام).' : mine === theirs ? 'تعادلتما. جولة أخرى؟' : mine > theirs ? 'تفوّقت في هذه الجولة.' : `تفوّق ${c.other.name} في هذه الجولة.`}</p></section>
-      {c.state === 'done' && <section className="gm-card"><h2>ماذا بعد؟</h2><div className="gm-btns">{mine < theirs && <button type="button" className={`gm-btn small ${done ? 'soft' : 'quiet'}`} disabled={done} onClick={() => { void congratulate(c.other.personId).then(() => setDone(true), () => setDone(true)); }}>{done ? 'هنّأته' : 'هنّئه'}</button>}<a className="gm-btn quiet small" href={`/games/challenge?game=${c.game}&to=${c.other.personId}`}>ردّ بتحدٍّ جديد</a>{c.canCall && <a className="gm-btn quiet small" href={`/tree/${c.other.personId}`}>اتصل به</a>}</div><p className="gm-muted">التحدي فرصة لتكلّمه: هنّئه أو اتصل به.</p></section>}
+      {c.state === 'done' && <section className="gm-card"><h2>ماذا بعد؟</h2><div className="gm-btns">{mine < theirs && <button type="button" className={`gm-btn small ${done ? 'soft' : 'quiet'}`} disabled={done} onClick={() => { void congratulate(c.other.personId).then(() => setDone(true), () => setDone(true)); }}>{done ? 'هنّأته' : 'هنّئه'}</button>}<a className="gm-btn quiet small" href={`/games/challenge?game=${c.game}&to=${c.other.personId}`}>ردّ بتحدٍّ جديد</a>{c.canCall && <a className="gm-btn quiet small" href={`/tree/${c.other.personId}`}>اتصل به</a>}{c.canMessage && <WriteTo personId={c.other.personId} gender={c.otherGender ?? 'm'} className="gm-btn quiet small" />}</div><p className="gm-muted">التحدي فرصة لتكلّمه: هنّئه أو اتصل به.</p></section>}
     </main>
   );
 }
