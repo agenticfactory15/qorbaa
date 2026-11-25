@@ -39,6 +39,17 @@ describe('personal invitation flow (UX-SPEC §8.1)', () => {
     expect(screen.getByRole('link', { name: 'لاحقًا، ادخل إلى قُربى الآن' }).getAttribute('href')).toBe('/'); // the home screen keeps reminding him
   });
 
+  it('a wife whose father is not in the tree is asked her husband\'s first name (owner, 2026-11-25)', async () => {
+    const fetch = scripted(reply(view({ givenName: 'منيرة', inviteeName: 'منيرة', checkWith: 'husband' })), reply({ ...view({ state: 'used', checkWith: 'husband' }), verified: true }), reply({ google: false, password: true, mail: false }));
+    vi.stubGlobal('fetch', fetch);
+    render(<Root path={`/i/${TOKEN}`} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'لنبدأ' }));
+    expect(screen.queryByLabelText(/اسم والدك/)).toBeNull();
+    fireEvent.change(screen.getByLabelText('اكتب اسم زوجك للتحقق (الاسم الأول فقط)'), { target: { value: 'فهد' } });
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'تحقّق' })); });
+    expect((await screen.findAllByRole('heading', { name: 'تم التحقق بنجاح' })).length).toBeGreaterThan(0);
+  });
+
   it('a wrong name shows the remaining tries, then the review link after the last', async () => {
     vi.stubGlobal('fetch', scripted(
       reply(view()),

@@ -62,7 +62,7 @@ export function InviteFlow({ token }: { token: string }) {
         <section className="flow">
           <h1 ref={heading} tabIndex={-1} className="title">{v.returning ? `أهلًا بعودتك يا ${v.inviteeName}` : `أهلًا ${v.inviteeName}`}</h1>
           {v.returning
-            ? <p className="lead">لم تحفظ دخولك في المرة السابقة. تحقّق بالاسم الأول لوالدك لتعود إلى حسابك.</p>
+            ? <p className="lead">لم تحفظ دخولك في المرة السابقة. {v.checkWith === 'husband' ? 'تحقّق بالاسم الأول لزوجك لتعودي إلى حسابك.' : 'تحقّق بالاسم الأول لوالدك لتعود إلى حسابك.'}</p>
             : <p className="lead">دعاك <b>{v.inviterName}</b> إلى قُربى، لتصل أهلك وتتابع أخبار العائلة.</p>}
           {/* The server's deployment check still walks «لنبدأ» (ops/oracle/runtime/mvp/browser.mjs, refreshed by operations). */}
           <button type="button" className="btn primary" onClick={() => setScreen('check')}>لنبدأ</button>
@@ -74,7 +74,7 @@ export function InviteFlow({ token }: { token: string }) {
           <h1 ref={heading} tabIndex={-1} className="title">هذا أنت؟</h1>
           <p className="lead"><b>{v.givenName}</b>{v.familyName ? <> من عائلة <b>{v.familyName}</b></> : null}</p>
           <label className="field">
-            <span>اكتب اسم والدك للتحقق (الاسم الأول فقط)</span>
+            <span>{v.checkWith === 'husband' ? 'اكتب اسم زوجك للتحقق (الاسم الأول فقط)' : 'اكتب اسم والدك للتحقق (الاسم الأول فقط)'}</span>
             <input value={father} onChange={e => { setFather(e.target.value); setMismatch(false); }} autoComplete="off" autoCapitalize="off" enterKeyHint="done" aria-invalid={mismatch} aria-describedby={mismatch ? 'mismatch' : undefined} />
           </label>
           {mismatch && (
