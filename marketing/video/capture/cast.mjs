@@ -157,3 +157,24 @@ export const BILL = (state, received) => [{
   showName: false, note: null, household: 5, orphans: null, received, remaining: 860 - received,
   payments: received ? [{ id: 'pay1', declared: received, answer: 'received', received, mine: true }] : [],
 }];
+
+// A synthetic family for the print mockup: 4 generations under one root.
+export function printTree() {
+  const names = ['محمد', 'عبدالله', 'سعد', 'خالد', 'فهد', 'سليمان', 'إبراهيم', 'ناصر', 'عبدالعزيز', 'تركي', 'سلطان', 'فيصل', 'ماجد', 'عمر', 'علي', 'حمد', 'راشد', 'بندر', 'نايف', 'مشعل', 'يوسف', 'صالح', 'أحمد', 'عبدالرحمن'];
+  const women = ['نورة', 'سارة', 'لولوة', 'حصة', 'منيرة', 'الجوهرة', 'هيا', 'ريم'];
+  const nodes = [{ id: 'r', name: 'مبارك', gender: 'm', alive: false, parent: null, depth: 0 }];
+  let k = 0;
+  const kids = [4, 3, 2];
+  (function add(parent, depth) {
+    if (depth > 3) return;
+    const n = depth === 1 ? 4 : 2 + ((k * 7) % 3);
+    for (let i = 0; i < n; i++) {
+      const f = (k % 5) === 4;
+      const id = `n${k}`;
+      nodes.push({ id, name: f ? women[k % women.length] : names[k % names.length], gender: f ? 'f' : 'm', alive: depth > 1, parent, depth });
+      k++;
+      if (!f) add(id, depth + 1);
+    }
+  })('r', 1);
+  return { root: 'r', rootName: 'مبارك', nasab: ['صالح', 'عثمان'], family: 'آل الوادي', generations: 4, cut: 0, hiddenWomen: 0, max: 600, nodes };
+}
