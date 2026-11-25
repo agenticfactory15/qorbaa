@@ -12,11 +12,11 @@ export class StatsService {
 
   constructor(@Inject(PG) private readonly pool: Pool) {}
 
-  /** Every person row across all trees, cached in memory for ten minutes per API process. */
+  /** Every person not removed, across all trees, cached in memory for ten minutes per API process. */
   async people(): Promise<{ people: number }> {
     const now = Date.now();
     if (this.cache && now - this.cache.at < PEOPLE_TTL_MS) return { people: this.cache.value };
-    const r = await this.pool.query<{ n: number }>('select count(*)::int as n from person');
+    const r = await this.pool.query<{ n: number }>('select count(*)::int as n from person where removed_at is null');
     const value = r.rows[0]!.n;
     this.cache = { value, at: now };
     return { people: value };
