@@ -259,7 +259,6 @@ export function JoinFlow({ token, preset, ownFamily = false }: { token?: string;
               <dt>الذكور</dt><dd>{toArabicDigits(info.overview.stats.men)}</dd>
               <dt>الإناث</dt><dd>{toArabicDigits(info.overview.stats.women)}</dd>
               <dt>المتوفون</dt><dd>{toArabicDigits(info.overview.stats.deceased)}</dd>
-              <dt>المسجّلون في قُربى</dt><dd>{toArabicDigits(info.overview.stats.registered)}</dd>
             </dl>
           </section>}
           {info && <p className="lead">{!info.overview && `فيها ${toArabicDigits(info.count)} اسمًا. `}اكتب اسمك لنبحث عن مكانك.</p>}
