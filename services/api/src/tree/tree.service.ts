@@ -59,10 +59,11 @@ function restrictedNode({ id, name, gender, veiled, registered, saved, alive }: 
 function withLinked<T extends TreeNode>(node: T, linked: LinkedScope['linkedRecords']): T {
   const other = linked.get(node.id);
   if (!other || node.registered) return node;
-  return { ...node, registered: other.registered, saved: other.saved, linked: other.id };
+  // One card per person: her own record decides whether her name is shown to this viewer (D-154), whichever family opens it.
+  return { ...node, ...(other.veiled ? { name: 'كريمة', veiled: true } : {}), registered: other.registered, saved: other.saved, linked: other.id };
 }
 
-function placeLinked(view: FocusView, links: LinkedNode[], aliases: LinkedScope['visibleAliases']): FocusView {
+function placeLinked(view: FocusView, links: LinkedNode[], aliases: LinkedScope['visibleAliases'], own?: { family: string | null }): FocusView {
   const { person } = view;
   const pick = (...groups: RelativeGroup[]) => links.filter(link => groups.includes(link.group)).map(link => link.node);
   const merge = <T extends TreeNode>(existing: T[], added: T[]) => {
@@ -80,6 +81,10 @@ function placeLinked(view: FocusView, links: LinkedNode[], aliases: LinkedScope[
   const children = merge(view.children, pick('sons', 'daughters').map(node => ({ ...node, motherName: null, kids: 0 })));
   const siblings = merge(view.siblings, pick('brothers', 'sisters'));
   const withFamily = (node: TreeNode) => ({ ...node, family: null });
+  // One card per person: a woman recorded here and linked to her own record shows her own family and her father's line
+  // from her family's records, as far as this viewer's relation to them lets him see (restricted contacts only).
+  const ownLine = person.linked && !person.veiled && own;
+  const nasab = ownLine && person.nasab.length <= 1 && father ? [person.nasab[0]!, father, ...(linkedGrandfather ? [linkedGrandfather] : [])] : person.nasab;
   return {
     ...view,
     grandfather, fatherId,
@@ -90,6 +95,7 @@ function placeLinked(view: FocusView, links: LinkedNode[], aliases: LinkedScope[
     siblings, children,
     person: {
       ...person,
+      ...(ownLine ? { family: own.family ?? person.family, nasab } : {}),
       counts: {
         ...person.counts,
         sons: children.filter(node => node.gender === 'm').length,
@@ -263,7 +269,17 @@ export class TreeService {
         const cm = mother(c);
         return { ...relativeNode(c), motherName: multiMothers && cm ? rows.get(cm)!.given : null, kids: kin.children(c).length };
       }),
-    }, links, scope.visibleAliases);
+    }, links, scope.visibleAliases, await this.ownFamily(scope.linkedRecords.get(id)?.id));
+  }
+
+  /** The family a linked record belongs to in its own tree (null when the record is not linked). */
+  private async ownFamily(linkedId: string | undefined): Promise<{ family: string | null } | undefined> {
+    if (!linkedId) return undefined;
+    const r = await this.pool.query<{ family: string | null }>(
+      `select coalesce((select g.name from membership m join kin_group g on g.id = m.group_id
+                         where m.person_id = p.id and m.basis = 'lineage' and g.kind = 'family' limit 1), pn.family) as family
+         from person p join person_name pn on pn.person_id = p.id where p.id = $1`, [linkedId]);
+    return { family: r.rows[0]?.family ?? null };
   }
 
   /** «أقاربه» (D-173): group by the viewed person and authorize against the signed-in viewer. */

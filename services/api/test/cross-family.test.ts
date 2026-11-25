@@ -97,6 +97,22 @@ describe.skipIf(!testUrl)('a wife who joins through her own family', () => {
     expect((await http().get(`/api/tree/focus/${local}`).set('cookie', fahd).expect(200)).body.person.registered).toBe(false);
   });
 
+  it('one card per person: the linked wife\'s card gathers her own family, her father\'s line and her details, with no second card', async () => {
+    const { fahd, local, herId } = await linkedCouple();
+    const card = (await http().get(`/api/tree/focus/${local}`).set('cookie', fahd).expect(200)).body;
+    expect(card.restricted).toBeUndefined();
+    expect(card.person).toMatchObject({ id: local, name: 'ريم', title: 'زوجتك', family: 'المثال', registered: true, linked: herId });
+    expect(card.person.nasab.map((n: { name: string }) => n.name)).toEqual(['ريم', 'زيد']); // only the line this viewer is allowed to see: her grandfather is not offered to him
+    // her phone is hers to share: «verified» by default reaches her husband through the same card's profile
+    await ctx.pool.query("update person set phone_e164 = '+966500000001' where id = $1", [herId]);
+    const profile = (await http().get(`/api/persons/${local}/profile`).set('cookie', fahd).expect(200)).body;
+    expect(profile).toMatchObject({ personId: local, registered: true, phone: '+966500000001', canBlock: false });
+    // «self» on the phone hides it, server-side
+    await ctx.pool.query('insert into privacy_setting (person_id) values ($1) on conflict do nothing', [herId]);
+    await ctx.pool.query("update privacy_setting set phone_audience = 'self' where person_id = $1", [herId]);
+    expect((await http().get(`/api/persons/${local}/profile`).set('cookie', fahd).expect(200)).body.phone).toBeNull();
+  });
+
   it('«لا» closes the question without linking, and a different name is never suggested', async () => {
     const fahd = await verified(ctx, 'fahd');
     await http().post(`/api/persons/${P().fahd}/relatives`).set('cookie', fahd)
