@@ -71,6 +71,23 @@ export class ChangesService {
   }
 
   /**
+   * Owner, 2026-11-25: a family moderator merges a duplicate at once. The change is recorded and applied in the same
+   * transaction; nobody is asked to confirm and no inbox item is made.
+   */
+  async applyIdentityLinksNow(c: PoolClient, p: { records: string[]; fromPerson: string; toPerson: string; author: string; reason: string; family: string }): Promise<string> {
+    const cs = await c.query<{ id: string }>(
+      `insert into change_set (author_account_id, kind, payload_json, reason, sensitivity, state, target_person_id)
+       values ($1, 'identity_link', $2, $3, 'sensitive', 'pending', $4) returning id`,
+      [p.author, JSON.stringify({ record: p.records[0], moderator: true, family: p.family }), p.reason, p.toPerson]);
+    const id = cs.rows[0]!.id;
+    for (const r of p.records) {
+      await c.query('insert into identity_link (record_id, from_person_id, to_person_id, change_set_id, actor, reason) values ($1, $2, $3, $4, $5, $6)', [r, p.fromPerson, p.toPerson, id, p.author, p.reason]);
+    }
+    await this.apply(c, id);
+    return id;
+  }
+
+  /**
    * #86 (owner, 2026-11-18): «تعديلاتي», the changes this account made to the tree, newest first, with their state
    * (applied, waiting, refused, undone) and, while waiting, how many of the needed confirmations came. Read only: it
    * changes nothing in how changes are confirmed. Who answered is not shown, only that a confirmer refused.

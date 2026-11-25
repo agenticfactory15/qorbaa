@@ -4,7 +4,7 @@ import { CityPicker } from '../locations/CityPicker';
 import type { CitySelection } from '../profile/api';
 import { Icon } from '../frame/Icon';
 import { ApiError } from '../auth/api';
-import { addChoices, addRelative, getFacts, type AddChoices, type Names, prepareInvite, relativesErrorText, setFacts, waLink, type Facts, type PreparedInvite, type RelationKind, type YearV, childOptions, fatherCheck, motherOptions, sameAs, removePerson, removalMode, searchTree, setMother, type SearchHit, relativeFamilies, resolveEditedConnection, type RelativeFamily, leaveFamily } from './api';
+import { addChoices, addRelative, getFacts, type AddChoices, type Names, prepareInvite, relativesErrorText, setFacts, waLink, type Facts, type PreparedInvite, type RelationKind, type YearV, childOptions, fatherCheck, motherOptions, sameAs, mergeMode, removePerson, removalMode, searchTree, setMother, type SearchHit, relativeFamilies, resolveEditedConnection, type RelativeFamily, leaveFamily } from './api';
 import { askPush } from '../notifications/push';
 import { MilkMotherChoice } from './MilkMotherChoice';
 import { RelativeFamilyMatch } from './RelativeFamilyMatch';
@@ -604,7 +604,17 @@ export function DuplicateSheet({ node, onClose, onDone }: { node: { id: string; 
   const [q, setQ] = useState(node.name);
   const [hits, setHits] = useState<SearchHit[]>([]);
   const [error, setError] = useState<string | null>(null);
+  // Owner, 2026-11-25: the family moderator's merge completes at once, so he confirms it here instead of waiting for relatives.
+  const [moderator, setModerator] = useState(false);
+  const [target, setTarget] = useState<SearchHit | null>(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { mergeMode(node.id).then(r => setModerator(r?.moderator === true), () => setModerator(false)); }, [node.id]);
   useEffect(() => { if (!q.trim()) { setHits([]); return; } const t = setTimeout(() => { searchTree(q).then(h => setHits(h.filter(x => x.id !== node.id)), () => setHits([])); }, 200); return () => clearTimeout(t); }, [q, node.id]);
+  async function merge(h: SearchHit) {
+    if (busy) return;
+    setError(null); setBusy(true);
+    try { onDone((await sameAs(node.id, h.id)).state); } catch (err) { setError(relativesErrorText(codeOf(err))); setTarget(null); } finally { setBusy(false); }
+  }
   return (
     <div className="sheet" role="dialog" aria-modal="true" aria-label="هذا الشخص مكرر" onKeyDown={e => e.key === 'Escape' && onClose()}>
       <div className="sheet-head"><h2 className="subtitle sheet-title">{node.name} مكرر؟</h2><button type="button" className="icon-btn sheet-close" aria-label="إغلاق" onClick={onClose}><Icon name="close" /></button></div>
@@ -612,9 +622,17 @@ export function DuplicateSheet({ node, onClose, onDone }: { node: { id: string; 
         <p className="lead">اختر الشخص الحقيقي الموجود في الشجرة. يُدمج فيه المكرر مع روابطه، فلا يتكرر.</p>
         <label className="field"><span>ابحث عنه</span><input value={q} onChange={e => setQ(e.target.value)} /></label>
         <ul className="kids">{hits.slice(0, 6).map(h => (
-          <li key={h.id}><button type="button" onClick={async () => { setError(null); try { onDone((await sameAs(node.id, h.id)).state); } catch (err) { setError(relativesErrorText(codeOf(err))); } }}><span className="nm">{h.nasab}<small>{h.title} · هو نفسه</small></span></button></li>
+          <li key={h.id}><button type="button" onClick={() => { if (moderator) { setError(null); setTarget(h); } else void merge(h); }}><span className="nm">{h.nasab}<small>{`${h.title} · ${moderator ? 'دمج' : 'هو نفسه'}`}</small></span></button></li>
         ))}</ul>
-        <p className="hint">إن كنت أنت الشخص الحقيقي يُدمج فورًا، وإلا يؤكده صاحب الشأن أو قريبان منه.</p>
+        {target && (
+          <div className="card flow" role="alertdialog" aria-label="تأكيد الدمج">
+            <p className="lead">{`سيُدمج السجلان الآن: ${node.name} في ${target.nasab}.`}</p>
+            <p className="hint">يُسجَّل الدمج في سجل الإشراف، ولا يُطلب تأكيد من الأقارب.</p>
+            <button type="button" className="btn primary" disabled={busy} onClick={() => void merge(target)}>{busy ? 'لحظة…' : 'دمج'}</button>
+            <button type="button" className="btn quiet" disabled={busy} onClick={() => setTarget(null)}>رجوع</button>
+          </div>
+        )}
+        <p className="hint">{moderator ? 'بصفتك مشرف العائلة يُدمج الآن دون انتظار تأكيد.' : 'إن كنت أنت الشخص الحقيقي يُدمج فورًا، وإلا يؤكده صاحب الشأن أو قريبان منه.'}</p>
         {error && <p className="alert" role="alert">{error}</p>}
       </div>
     </div>

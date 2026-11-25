@@ -47,6 +47,26 @@ describe('mother and duplicates (owner’s report)', () => {
   });
 });
 
+describe('«دمج» for the family moderator (owner, 2026-11-25)', () => {
+  it('asks to confirm «سيُدمج السجلان الآن», then merges at once; no request to relatives is promised', async () => {
+    const fetch = vi.fn((url: string) => String(url).includes('/same-as') ? reply({ state: 'applied', moderator: true }) : String(url).includes('/merge-mode') ? reply({ moderator: true })
+      : reply([{ id: 'real', name: 'بدر', nasab: 'بدر بن علي', title: 'أخوك', gender: 'm', alive: true, registered: false, saved: false, family: null, degree: 1 }]));
+    vi.stubGlobal('fetch', fetch);
+    const done = vi.fn();
+    render(<DuplicateSheet node={{ id: 'dup', name: 'بدر' }} onClose={() => undefined} onDone={done} />);
+    const hit = await screen.findByText('بدر بن علي', {}, { timeout: 2000 });
+    expect(await screen.findByText('أخوك · دمج')).toBeTruthy();
+    await act(async () => { fireEvent.click(hit.closest('button')!); });
+    expect(fetch.mock.calls.some(c => String(c[0]).includes('/same-as'))).toBe(false); // not before he confirms
+    expect(screen.getByText(/سيُدمج السجلان الآن/)).toBeTruthy();
+    expect(screen.queryByText(/سنطلب التأكيد/)).toBeNull();
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'دمج' })); });
+    const post = fetch.mock.calls.find(c => String(c[0]).includes('/same-as'))! as unknown[];
+    expect([String(post[0]), body(post)]).toEqual(['/api/persons/dup/same-as', { personId: 'real' }]);
+    expect(done).toHaveBeenCalledWith('applied');
+  });
+});
+
 describe('a child’s mother is chosen, never assumed (owner: a father may have two wives)', () => {
   it('adding a son to a man with one wife recorded: no wife preselected; the choice is sent', async () => {
     const fetch = vi.fn((url: string) => String(url).includes('child-options') ? reply([]) : reply({ personId: 'n1', name: 'سعود', alive: true }));
