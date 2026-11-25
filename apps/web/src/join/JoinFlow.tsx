@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } fr
 import { toArabicDigits } from '@qurba/calendar';
 import { ChooseSignIn, Shell } from '../auth/AuthScreens';
 import { TribePicker } from './TribePicker';
+import { PeopleCount } from '../frame/PeopleCount';
 import { ApiError, googleHref, logout } from '../auth/api';
 import { GoogleButton } from '../auth/GoogleButton';
 import { answerClaim, claim, claimChild, getFamilies, joinErrorText, joinStatus, linkInfo, match, startTree, type ClaimName, type JoinChallenge, type JoinStatus } from './api';
@@ -186,6 +187,7 @@ export function JoinFlow({ token, preset, ownFamily = false }: { token?: string;
 
   return (
     <Shell busy={busy}>
+      <PeopleCount />
       {step === 'family' && (
         <form className="flow" onSubmit={(e: FormEvent) => {
           e.preventDefault(); if (!family.trim()) return;

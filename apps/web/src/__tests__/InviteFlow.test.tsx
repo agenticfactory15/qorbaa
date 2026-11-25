@@ -8,12 +8,19 @@ const reply = (body: unknown, status = 200) => Promise.resolve(new Response(JSON
 
 afterEach(() => vi.unstubAllGlobals());
 
+// The landing count (PeopleCount) asks /api/public/stats on this page too; it is answered here and does not use up the
+// scripted replies, which stay in the order of the invitation's own calls.
+const scripted = (...replies: Promise<Response>[]) => {
+  const queue = [...replies];
+  return vi.fn((url: string, _init?: RequestInit) => (String(url).endsWith("/api/public/stats") ? reply({}) : queue.shift()));
+};
+
 describe('personal invitation flow (UX-SPEC §8.1)', () => {
   it('welcome → check → verified → «احفظ دخولك» or go in now (owner’s review)', async () => {
-    const fetch = vi.fn()
-      .mockReturnValueOnce(reply(view()))
-      .mockReturnValueOnce(reply({ ...view({ state: 'used' }), verified: true }))
-      .mockReturnValueOnce(reply({ google: false, password: true, mail: false }));
+    const fetch = scripted(
+      reply(view()),
+      reply({ ...view({ state: 'used' }), verified: true }),
+      reply({ google: false, password: true, mail: false }));
     vi.stubGlobal('fetch', fetch);
     render(<Root path={`/i/${TOKEN}`} />);
     expect(await screen.findByRole('heading', { name: 'أهلًا فهد' })).toBeTruthy();
@@ -22,8 +29,9 @@ describe('personal invitation flow (UX-SPEC §8.1)', () => {
     fireEvent.change(input, { target: { value: 'عبدالله' } });
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'تحقّق' })); });
     expect(await screen.findByRole('heading', { name: 'تم التحقق بنجاح' })).toBeTruthy();
-    expect(fetch.mock.calls[1]![0]).toBe(`/api/invites/${TOKEN}/verify`);
-    expect(JSON.parse(fetch.mock.calls[1]![1].body)).toEqual({ fatherName: 'عبدالله' });
+    const verify = fetch.mock.calls.find(([url]) => String(url).endsWith('/verify'))!;
+    expect(verify[0]).toBe(`/api/invites/${TOKEN}/verify`);
+    expect(JSON.parse(String(verify[1]?.body))).toEqual({ fatherName: 'عبدالله' });
     // step 3d: only the methods this server supports (no Google button without an OAuth client)
     expect(await screen.findByRole('heading', { name: 'احفظ دخولك' })).toBeTruthy();
     expect(screen.queryByRole('link', { name: /Google/ })).toBeNull();
@@ -32,10 +40,10 @@ describe('personal invitation flow (UX-SPEC §8.1)', () => {
   });
 
   it('a wrong name shows the remaining tries, then the review link after the last', async () => {
-    vi.stubGlobal('fetch', vi.fn()
-      .mockReturnValueOnce(reply(view()))
-      .mockReturnValueOnce(reply({ ...view({ attemptsLeft: 2 }), verified: false }))
-      .mockReturnValueOnce(reply({ ...view({ state: 'locked', attemptsLeft: 0 }), verified: false })));
+    vi.stubGlobal('fetch', scripted(
+      reply(view()),
+      reply({ ...view({ attemptsLeft: 2 }), verified: false }),
+      reply({ ...view({ state: 'locked', attemptsLeft: 0 }), verified: false })));
     render(<Root path={`/i/${TOKEN}`} />);
     fireEvent.click(await screen.findByRole('button', { name: 'لنبدأ' }));
     const input = await screen.findByLabelText('اكتب اسم والدك للتحقق (الاسم الأول فقط)');
@@ -49,7 +57,7 @@ describe('personal invitation flow (UX-SPEC §8.1)', () => {
   });
 
   it('«لست فهد» thanks the visitor', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockReturnValueOnce(reply(view())).mockReturnValueOnce(reply(view({ state: 'declined' }))));
+    vi.stubGlobal('fetch', scripted(reply(view()), reply(view({ state: 'declined' }))));
     render(<Root path={`/i/${TOKEN}`} />);
     fireEvent.click(await screen.findByRole('button', { name: 'لنبدأ' }));
     const notMe = await screen.findByRole('button', { name: 'لست فهد' });
@@ -58,11 +66,11 @@ describe('personal invitation flow (UX-SPEC §8.1)', () => {
   });
 
   it('unknown link and network failure have their own screens', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockReturnValueOnce(reply({}, 404)));
+    vi.stubGlobal('fetch', scripted(reply({}, 404)));
     const { unmount } = render(<Root path={`/i/${TOKEN}`} />);
     expect(await screen.findByRole('heading', { name: 'الرابط غير صحيح' })).toBeTruthy();
     unmount();
-    vi.stubGlobal('fetch', vi.fn().mockRejectedValueOnce(new TypeError('offline')));
+    vi.stubGlobal('fetch', scripted(Promise.reject(new TypeError('offline'))));
     render(<Root path={`/i/${TOKEN}`} />);
     await waitFor(() => expect(screen.getByRole('heading', { name: 'تعذّر الاتصال' })).toBeTruthy());
   });

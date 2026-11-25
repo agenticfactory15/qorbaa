@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { LogoMark } from '../Logo';
+import { PeopleCount } from '../frame/PeopleCount';
 import { ChooseSignIn } from '../auth/AuthScreens';
 import { getInvite, notMe, NotFound, verifyFather, type InviteView } from './api';
 
@@ -53,6 +54,7 @@ export function InviteFlow({ token }: { token: string }) {
         <LogoMark size={40} />
         <span className="wordmark-sm">قُربى</span>
       </header>
+      <PeopleCount />
 
       {screen === 'loading' && <p className="muted" role="status">لحظة…</p>}
 
