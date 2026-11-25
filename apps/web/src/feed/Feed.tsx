@@ -8,7 +8,7 @@ import { ApiError } from '../auth/api';
 import { searchTree, type SearchHit } from '../tree/api';
 import {
   addComment, answerConsent, createPost, feedErrorText, formatOccurs, getConsents, getFeed, getScopes, getInbox, getPost, getReach, markInboxRead,
-  QUICK_REPLIES, removePost, setLike, setSave, shareText, SUBTYPE_LABEL, type Audience, type InboxEntry, type Post, type PostDetail, type PostKind, type Subtype,
+  QUICK_REPLIES, removePost, setLike, shareText, SUBTYPE_LABEL, type Audience, type InboxEntry, type Post, type PostDetail, type PostKind, type Subtype,
 } from './api';
 import { ReportButton } from '../moderation/Moderation';
 import { getShares, ShareCardView, type ShareCard } from '../timeline/Share';
@@ -21,7 +21,7 @@ import { askPush } from '../notifications/push';
 import { PushCard } from '../notifications/PushPrompts';
 
 // Home is the family news feed in MVP v3 (MVP-V3-SCOPE «Product UX impact»): الرئيسية · الشجرة · انشر.
-// Every post shown is already filtered by the server (NFR-020). Likes and saves are keyed by post id (FR-030).
+// Every post shown is already filtered by the server (NFR-020). Likes are keyed by post id (FR-030). Saving a post was removed (owner's list).
 
 const codeOf = (e: unknown) => (e instanceof ApiError ? e.code : 'unknown');
 const num = (n: number) => toArabicDigits(n);
@@ -77,7 +77,6 @@ function PostCard({ p, onChange, onRemoved, full = false, fresh = false }: { p: 
             <Icon name="like" filled={p.liked} /><span className={p.likes > 0 ? 'act-l' : 'act-l word'} aria-hidden="true">{p.likes > 0 ? num(p.likes) : 'أعجبني'}</span>
           </button>
           {!full && <a className="act" href={`/post/${p.id}`} aria-label={`تعليق${p.comments ? ` · ${num(p.comments)}` : ''}`}><Icon name="comment" /><span className={p.comments > 0 ? 'act-l' : 'act-l word'} aria-hidden="true">{p.comments > 0 ? num(p.comments) : 'علّق'}</span></a>}
-          <button type="button" className={p.saved ? 'act on' : 'act'} aria-pressed={p.saved} aria-busy={busy} aria-label={p.saved ? 'محفوظ' : 'احفظ'} onClick={() => act(() => setSave(p.id, !p.saved), () => onChange({ ...p, saved: !p.saved }), 'الحفظ')}><Icon name="save" filled={p.saved} /><span className="act-l word" aria-hidden="true">{p.saved ? 'محفوظ' : 'احفظ'}</span></button>
           {p.mine && <a className="act" href={waLink(share)} target="_blank" rel="noopener" aria-label="شارك في واتساب"><Icon name="share" /><span className="act-l word" aria-hidden="true">شارك</span></a>}
         </div>
       )}

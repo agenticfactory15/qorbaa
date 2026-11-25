@@ -28,7 +28,6 @@ export const getPost = (id: string) => call<PostDetail>(`posts/${id}`);
 export const createPost = (b: { kind: PostKind; body: string; subtype?: Subtype; aboutPersonId?: string; occurs?: Occurs; place?: string; audience: Audience }) => call<Post>('posts', 'POST', b);
 export const removePost = (id: string) => call<{ ok: true }>(`posts/${id}`, 'DELETE');
 export const setLike = (id: string, on: boolean) => call<{ on: boolean }>(`posts/${id}/like`, on ? 'POST' : 'DELETE');
-export const setSave = (id: string, on: boolean) => call<{ on: boolean }>(`posts/${id}/save`, on ? 'POST' : 'DELETE');
 export const addComment = (id: string, body: string) => call<{ id: string }>(`posts/${id}/comments`, 'POST', { body });
 export const getReach = () => call<Record<Audience | 'self', number>>('posts/reach');
 export const getConsents = () => call<Post[]>('posts/consents');
