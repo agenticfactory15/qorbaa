@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<style>
+@font-face { font-family: Plex; src: url(ibm-plex-sans-arabic-arabic-400-normal.woff2); font-weight: 400; }
+@font-face { font-family: Plex; src: url(ibm-plex-sans-arabic-arabic-600-normal.woff2); font-weight: 600; }
+@font-face { font-family: Plex; src: url(ibm-plex-sans-arabic-arabic-700-normal.woff2); font-weight: 700; }
+@font-face { font-family: Plex; src: url(ibm-plex-sans-arabic-latin-400-normal.woff2); font-weight: 400; }
+@font-face { font-family: Kufi; src: url(reem-kufi-arabic-700-normal.woff2); font-weight: 700; }
+html, body { margin: 0; background: #d9d2c4; }
+.sheet { width: 1587px; height: 1123px; background: #FBF7EF; position: relative; margin: 0; overflow: hidden; font-family: Plex; color: #1E2622; }
+.frame { position: absolute; inset: 22px; border: 2px solid #C49A4A; border-radius: 6px; }
+.frame::after { content: ''; position: absolute; inset: 6px; border: 1px solid #E4DACA; border-radius: 3px; }
+header { position: absolute; top: 46px; left: 0; right: 0; text-align: center; }
+header h1 { font-family: Kufi; font-weight: 700; font-size: 54px; margin: 0; color: #1C5953; line-height: 1.15; }
+header p { margin: 4px 0 0; font-size: 19px; color: #7A5A1E; font-weight: 600; }
+.brand { position: absolute; top: 48px; right: 60px; display: flex; align-items: center; gap: 10px; color: #1C5953; font-family: Kufi; font-size: 30px; }
+.brand img { width: 46px; height: 46px; }
+svg.tree { position: absolute; left: 0; top: 0; }
+footer { position: absolute; bottom: 40px; left: 60px; right: 60px; display: flex; justify-content: space-between; align-items: flex-end; font-size: 15px; color: #5C6661; }
+.legend { display: flex; gap: 18px; flex-wrap: wrap; max-width: 560px; }
+.legend span { display: inline-flex; align-items: center; gap: 7px; font-weight: 600; color: #1E2622; }
+.legend i { width: 16px; height: 16px; border-radius: 50%; display: inline-block; }
+.verse { text-align: center; font-size: 17px; color: #7A5A1E; max-width: 520px; line-height: 1.7; }
+.meta { text-align: left; line-height: 1.6; }
+.meta b { color: #1E2622; font-size: 17px; }
+.keys { display: flex; gap: 14px; margin-top: 6px; font-size: 13.5px; }
+.keys span { display: inline-flex; align-items: center; gap: 5px; }
+</style>
+</head>
+<body>
+<div class="sheet">
+  <div class="frame"></div>
+  <div class="brand"><img src="qurba-mark.svg" alt=""><span>قُربى</span></div>
+  <header><h1 id="title"></h1><p id="sub"></p></header>
+  <svg class="tree" id="tree" width="1587" height="1123" viewBox="0 0 1587 1123"></svg>
+  <footer>
+    <div class="legend" id="legend"></div>
+    <div class="verse">﴿يَا أَيُّهَا النَّاسُ إِنَّا خَلَقْنَاكُم مِّن ذَكَرٍ وَأُنثَىٰ وَجَعَلْنَاكُمْ شُعُوبًا وَقَبَائِلَ لِتَعَارَفُوا﴾<br><small>الحجرات: ١٣</small></div>
+    <div class="meta"><b id="count"></b><br>طُبعت من قُربى في ٤ جمادى الآخرة ١٤٤٨هـ
+      <div class="keys"><span><svg width="14" height="14"><circle cx="7" cy="7" r="5" fill="none" stroke="#C49A4A" stroke-width="2" stroke-dasharray="2 2"/></svg>متوفى</span><span><svg width="14" height="14"><rect x="2" y="2" width="10" height="10" rx="3" fill="#EDE5D6"/></svg>بنت</span></div>
+    </div>
+  </footer>
+</div>
+<script>
+const AR = n => String(n).replace(/[0-9]/g, d => '٠١٢٣٤٥٦٧٨٩'[d]);
+const d = window.DATA, STYLE = window.STYLE || 'leaf';
+const NS = 'http://www.w3.org/2000/svg';
+const svg = document.getElementById('tree');
+const el = (tag, attrs, parent = svg) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); parent.appendChild(e); return e; };
+document.getElementById('title').textContent = `شجرة عائلة ${d.family}`;
+document.getElementById('sub').textContent = `ذرية ${d.rootName} بن ${d.nasab.join(' بن ')}`;
+const kids = new Map(); d.nodes.forEach(n => { if (n.parent) { if (!kids.has(n.parent)) kids.set(n.parent, []); kids.get(n.parent).push(n); } });
+const byId = new Map(d.nodes.map(n => [n.id, n]));
+const sons = kids.get(d.root) || [];
+const branchOf = new Map();
+sons.forEach((s, i) => { (function mark(id) { branchOf.set(id, i); (kids.get(id) || []).forEach(c => mark(c.id)); })(s.id); });
+const LEAF = [['#2E7D73', '#5FA295'], ['#B98D45', '#D9B26A'], ['#1C5953', '#3E8A7E'], ['#8A6420', '#C49A4A']];
+const BARK = '#6B4E1F';
+
+// Layout: the root at the foot of the trunk; generations rise; the outermost names sit on a dome like a crown.
+const W = 1587, left = 150, right = W - 150, cx = W / 2, groundY = 985;
+const order = []; (function walk(id) { const k = kids.get(id) || []; if (!k.length && id !== d.root) order.push(id); k.forEach(c => walk(c.id)); })(d.root);
+const pos = new Map();
+const step = (right - left) / (order.length - 1);
+order.forEach((id, i) => pos.set(id, { x: right - i * step }));   // right to left, as Arabic reads
+(function fix(id) { const k = kids.get(id) || []; if (!k.length) return pos.get(id).x; const xs = k.map(c => fix(c.id)); const x = (Math.min(...xs) + Math.max(...xs)) / 2; pos.set(id, { x }); return x; })(d.root);
+const maxDepth = Math.max(...d.nodes.map(n => n.depth));
+const LEVEL = [groundY - 120, 700, 540, 400, 300];
+for (const n of d.nodes) {
+  const p = pos.get(n.id);
+  const leaf = !(kids.get(n.id) || []).length && n.id !== d.root;
+  const dx = (p.x - cx) / ((right - left) / 2);
+  if (n.id === d.root) { p.y = LEVEL[0]; p.x = cx; continue; }
+  p.leaf = leaf;
+  p.y = leaf ? 250 + 330 * dx * dx + (n.depth < maxDepth ? 40 : 0) : LEVEL[n.depth] + 160 * dx * dx;
+}
+
+// canopy
+const canopy = el('g', { opacity: 0.55 });
+for (const id of order) { const p = pos.get(id); el('circle', { cx: p.x, cy: p.y + 10, r: 78, fill: '#E1ECE8' }, canopy); }
+for (const n of d.nodes) if (n.depth === 2 || n.depth === 3) { const p = pos.get(n.id); el('circle', { cx: p.x, cy: p.y, r: 95, fill: '#E1ECE8' }, canopy); }
+
+// ground, roots, trunk
+el('path', { d: `M${cx - 360} ${groundY + 12} Q${cx} ${groundY - 10} ${cx + 360} ${groundY + 12}`, fill: 'none', stroke: '#C9B892', 'stroke-width': 3, 'stroke-linecap': 'round' });
+for (const s of [-1, 1]) for (const k of [0.5, 1]) el('path', { d: `M${cx + s * 20} ${groundY} Q${cx + s * 70 * k} ${groundY + 6} ${cx + s * 140 * k} ${groundY + 16 * k}`, fill: 'none', stroke: BARK, 'stroke-width': 9 * k, 'stroke-linecap': 'round' });
+const root = pos.get(d.root);
+el('path', { d: `M${cx - 70} ${groundY + 4} C${cx - 40} ${groundY - 70} ${cx - 34} ${root.y + 10} ${cx - 44} ${root.y - 40} L${cx + 44} ${root.y - 40} C${cx + 34} ${root.y + 10} ${cx + 40} ${groundY - 70} ${cx + 70} ${groundY + 4} Z`, fill: BARK });
+
+// branches: tapered curves from each parent to child
+const width = dep => [0, 30, 17, 9, 5][dep] || 4;
+const gB = el('g', {});
+for (const n of d.nodes) {
+  if (!n.parent) continue;
+  const a = pos.get(n.parent), b = pos.get(n.id);
+  const ay = n.parent === d.root ? a.y - 40 : a.y;
+  const w = width(n.depth);
+  el('path', { d: `M${a.x} ${ay} C${a.x} ${ay - (ay - b.y) * 0.55} ${b.x} ${b.y + (ay - b.y) * 0.45} ${b.x} ${b.y}`, fill: 'none', stroke: BARK, 'stroke-width': w, 'stroke-linecap': 'round' }, gB);
+}
+
+// names
+const gN = el('g', {});
+for (const n of d.nodes) {
+  if (n.id === d.root) continue;
+  const p = pos.get(n.id), b = branchOf.get(n.id), pal = LEAF[b % LEAF.length];
+  const f = n.gender === 'f';
+  if (p.leaf) {
+    // a leaf (or a round fruit) carrying the name along its length, leaning out from the trunk
+    const lean = Math.max(-38, Math.min(38, (p.x - cx) / 14));
+    const g = el('g', { transform: `translate(${p.x} ${p.y}) rotate(${lean})` }, gN);
+    if (STYLE === 'leaf') {
+      el('path', { d: 'M0 34 C-19 18 -19 -22 0 -50 C19 -22 19 18 0 34 Z', fill: f ? '#EDE5D6' : pal[1], stroke: n.alive === false ? '#C49A4A' : pal[0], 'stroke-width': n.alive === false ? 2.4 : 1.2, 'stroke-dasharray': n.alive === false ? '4 3' : '' }, g);
+      el('path', { d: 'M0 34 L0 -44', stroke: f ? '#C9B892' : pal[0], 'stroke-width': 1, opacity: 0.6 }, g);
+      const t = el('text', { x: 0, y: 0, transform: lean < 0 ? 'rotate(90) translate(-8 0)' : 'rotate(-90) translate(8 0)', 'text-anchor': 'middle', 'dominant-baseline': 'central', 'font-family': 'Plex', 'font-weight': 700, 'font-size': 15, fill: f ? '#5C6661' : '#FFFCF6' }, g);
+      t.textContent = n.name;
+    } else {
+      el('circle', { r: 27, fill: f ? '#EDE5D6' : pal[1], stroke: n.alive === false ? '#C49A4A' : '#FFFCF6', 'stroke-width': n.alive === false ? 2.4 : 2, 'stroke-dasharray': n.alive === false ? '4 3' : '' }, g);
+      const t = el('text', { x: 0, y: 0, transform: `rotate(${-lean})`, 'text-anchor': 'middle', 'dominant-baseline': 'central', 'font-family': 'Plex', 'font-weight': 700, 'font-size': n.name.length > 6 ? 11 : 14, fill: f ? '#5C6661' : '#FFFCF6' }, g);
+      t.textContent = n.name;
+    }
+  } else {
+    // a name on the branch itself, on a small cream plaque
+    const fs = n.depth === 1 ? 22 : 18;
+    const wpx = n.name.length * fs * 0.62 + 26;
+    el('rect', { x: p.x - wpx / 2, y: p.y - fs * 0.95, width: wpx, height: fs * 1.9, rx: fs * 0.95, fill: '#FBF7EF', stroke: n.alive === false ? '#C49A4A' : LEAF[b % LEAF.length][0], 'stroke-width': 2, 'stroke-dasharray': n.alive === false ? '4 3' : '' }, gN);
+    const t = el('text', { x: p.x, y: p.y + 1, 'text-anchor': 'middle', 'dominant-baseline': 'central', 'font-family': 'Plex', 'font-weight': 700, 'font-size': fs, fill: '#1E2622' }, gN);
+    t.textContent = n.name;
+  }
+}
+// the root's name runs up the trunk
+const rt = el('text', { x: 0, y: 0, transform: `translate(${cx} ${(groundY + root.y) / 2 - 10}) rotate(-90)`, 'text-anchor': 'middle', 'dominant-baseline': 'central', 'font-family': 'Kufi', 'font-size': 34, fill: '#FBF7EF' });
+rt.textContent = d.rootName;
+
+function countUnder(id) { return 1 + (kids.get(id) || []).reduce((s, c) => s + countUnder(c.id), 0); }
+document.getElementById('legend').innerHTML = sons.map((s, i) => `<span><i style="background:${LEAF[i % LEAF.length][1]}"></i>فرع ${s.name} (${AR(countUnder(s.id))})</span>`).join('');
+document.getElementById('count').textContent = `${AR(d.nodes.length)} اسمًا في ${AR(d.generations)} أجيال`;
+</script>
+</body>
+</html>
