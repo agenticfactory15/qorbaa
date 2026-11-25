@@ -195,7 +195,7 @@ export function AddRelativeSheet({ node, onClose, onAdded, initial = null }: { n
             </fieldset>
             {!node.hasFather && !node.hasMother && <p className="hint">لإضافة إخوة {node.name} أضف أباه أو أمه أولًا.</p>}
             {relation && ['mother', 'sister', 'daughter', 'wife', 'milk_mother'].includes(relation) && (
-              <p className="note">يظهر اسمها في الشجرة لمن تسمح لهم إعدادات خصوصيتها. ويظهر سجلها باسم «كريمة» لبقية أقاربها الموثّقين.</p>
+              <p className="note">يظهر اسمها في الشجرة لمن تسمح لهم إعدادات خصوصيتها. ويظهر سجلها باسم «كريمة» لبقية أقاربها الموثّقين ما دامت حية، وبعد وفاتها يظهر اسمها لهم جميعًا.</p>
             )}
             {offer.length > 0 && (
               <div className="card flow" role="region" aria-label="من أبناء زوجها">

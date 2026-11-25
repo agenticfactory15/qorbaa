@@ -72,7 +72,7 @@ function KinForm({ kind, gender, onSave, onCancel }: { kind: KinKind; gender: 'm
     <form className="flow card" onSubmit={submit} noValidate aria-label={`إضافة ${who}`}>
       <NameFields value={name} onChange={v => { setName(v); setError(null); }} labels={{ given: `اسم ${who}`, father: female ? 'اسم أبيها' : 'اسم أبيه', family: 'العائلة' }} />
       <LifeChoice value={alive} onChange={setAlive} female={female} />
-      {female && <p className="note">يظهر اسم {who} لمن تسمح لهم إعدادات خصوصيتها. ويظهر سجلها باسم «كريمة» لبقية أقاربها الموثّقين.</p>}
+      {female && <p className="note">يظهر اسم {who} لمن تسمح لهم إعدادات خصوصيتها. ويظهر سجلها باسم «كريمة» لبقية أقاربها الموثّقين ما دامت حية، وبعد وفاتها يظهر اسمها لهم جميعًا.</p>}
       {error && <p className="alert" role="alert">{error}</p>}
       <button type="submit" className="btn primary" disabled={busy || !name.given.trim()}>{busy ? 'جارٍ الحفظ…' : name.given.trim() ? `أضف ${who}` : 'اكتب الاسم أولًا'}</button>
       <button type="button" className="btn quiet" onClick={onCancel} disabled={busy}>رجوع</button>
