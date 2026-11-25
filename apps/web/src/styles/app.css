@@ -242,6 +242,13 @@ details.card summary { cursor: pointer; font-weight: 700; min-height: var(--targ
 .timeline { margin: 0; padding-inline-start: var(--space-5); font-size: 14px; color: var(--muted); display: flex; flex-direction: column; gap: var(--space-1); }
 .select { height: var(--button-height); border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--surface); color: var(--ink); font: inherit; padding: 0 var(--space-3); width: 100%; }
 .invite-row .nm small { display: block; color: var(--muted); font-size: 12px; }
+.city-search { display: flex; align-items: flex-end; gap: var(--space-2); }
+.city-search .field { flex: 1; min-width: 0; }
+.city-suggest { list-style: none; margin: 0; padding: 0; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-lg); overflow: hidden; }
+.city-suggest > li + li { border-top: 1px solid var(--line); }
+.city-suggest > li { min-height: var(--target-min); display: flex; align-items: center; padding: var(--space-2) var(--space-3); cursor: pointer; color: var(--ink); }
+.city-suggest > li.on, .city-suggest > li:hover { background: var(--primary-soft); }
+.city-suggest .nm small { display: block; color: var(--muted); font-size: 12px; }
 .switch-row { justify-content: space-between; }
 /* Profile photo (D-087) */
 .avatar { width: 56px; height: 56px; border-radius: var(--radius-pill); object-fit: cover; flex: none; background: var(--primary-soft); }
