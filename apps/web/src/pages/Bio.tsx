@@ -47,7 +47,7 @@ export function BioCard({ personId, name, his, startEdit = false, full = false, 
   const long = (b?.body.length ?? 0) > SUMMARY || (b?.refs.length ?? 0) > 2;
   return (
     <section className="card flow bio" aria-labelledby={`bio-${personId}`}>
-      <h2 id={`bio-${personId}`} className="subtitle">سيرت{his}</h2>
+      <h2 id={`bio-${personId}`} className="subtitle">{`سيرت${his}`}</h2>
       {b?.body ? (more ? <p className="bio-text"><CitedText body={b.body} refs={b.refs} prefix={`bio-${personId}`} /></p> : <p className="bio-text">{b.body.length > SUMMARY ? `${b.body.slice(0, SUMMARY).trim()}…` : b.body}</p>)
         : <p className="hint">{d.own ? 'لم تكتب سيرتك بعد.' : `لم تُكتب سيرة ${name} بعد.`}</p>}
       {b && b.refs.length > 0 && <ol className="bio-links">{(more ? b.refs : b.refs.slice(0, 2)).map((r, i) => <li key={i} id={`bio-${personId}-${i + 1}`}><LinkLine r={r} /></li>)}</ol>}

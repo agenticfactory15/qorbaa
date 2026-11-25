@@ -4,7 +4,7 @@ import { CityPicker } from '../locations/CityPicker';
 import type { CitySelection } from '../profile/api';
 import { Icon } from '../frame/Icon';
 import { ApiError } from '../auth/api';
-import { addChoices, addRelative, getFacts, type AddChoices, type Names, prepareInvite, relativesErrorText, setFacts, waLink, type Facts, type PreparedInvite, type RelationKind, type YearV, childOptions, fatherCheck, motherOptions, sameAs, removePerson, removalMode, searchTree, setMother, type SearchHit, relativeFamilies, resolveEditedConnection, type RelativeFamily, leaveFamily } from './api';
+import { addChoices, addRelative, getFacts, type AddChoices, type Names, prepareInvite, relativesErrorText, setFacts, waLink, type Facts, type PreparedInvite, type RelationKind, type YearV, childOptions, fatherCheck, motherOptions, sameAs, mergeMode, removePerson, removalMode, searchTree, setMother, type SearchHit, relativeFamilies, resolveEditedConnection, type RelativeFamily, leaveFamily } from './api';
 import { askPush } from '../notifications/push';
 import { MilkMotherChoice } from './MilkMotherChoice';
 import { RelativeFamilyMatch } from './RelativeFamilyMatch';
@@ -103,6 +103,8 @@ export function AddRelativeSheet({ node, onClose, onAdded, initial = null }: { n
   // D-133: the same name is already where this person would go (my wife, my child…): ask before adding a copy.
   const [same, setSame] = useState<{ personId: string; hidden: boolean; mode: 'search' | 'new' } | null>(null);
   const [notAdded, setNotAdded] = useState(false);
+  // Owner, 2026-11-25: when the father is already known (a son of a man; a child of a wife whose husband is chosen) he is shown, never asked.
+  const [askFather, setAskFather] = useState(false);
   const sibling = relation === 'brother' || relation === 'sister';
   const child = relation === 'son' || relation === 'daughter';
   const fatherWives = relation === 'mother' && ch?.father && Array.isArray(ch.otherWivesOfFather) ? ch.otherWivesOfFather : [];
@@ -112,6 +114,8 @@ export function AddRelativeSheet({ node, onClose, onAdded, initial = null }: { n
   const unanswered = (fatherWives.length > 0 && motherPick === null) || (pairAsked && pair === null);
   const inherited = (relation === 'father' || (sibling && !!node.hasFather && shareFather) || (child && node.gender === 'm'))
     ? ch?.family !== null : child && node.gender === 'f' && !!other && ch?.spouseFamilyKnown?.[other] !== false;
+  const fatherName = relation === 'son' || relation === 'daughter' ? (node.gender === 'm' ? node.name : other ? spouses.find(sp => sp.id === other)?.name ?? null : null) : null;
+  const fatherKnown = !!fatherName && !askFather;
   function clearMatch() { setMatchPrompt(null); setError(null); setSame(null); setNotAdded(false); }
   async function submit(e: FormEvent | null, mode: 'search' | 'link' | 'new' = 'search', sameNameOk = false) {
     e?.preventDefault();
@@ -137,7 +141,7 @@ export function AddRelativeSheet({ node, onClose, onAdded, initial = null }: { n
         return;
       }
       setAdded(await addRelative(node.id, relation, { given, family: inherited ? undefined : family || undefined,
-        father: ancestors[0], grandfather: ancestors[1] }, alive, child ? other : null, options)); onAdded();
+        father: fatherKnown && ancestors.length > 1 ? fatherName : ancestors[0], grandfather: ancestors[1] }, alive, child ? other : null, options)); onAdded();
     } catch (err) {
       if (err instanceof ApiError && err.code === 'same_name' && typeof err.detail.personId === 'string' && mode !== 'link') {
         setSame({ personId: err.detail.personId, hidden: err.detail.hidden === true, mode });
@@ -145,6 +149,7 @@ export function AddRelativeSheet({ node, onClose, onAdded, initial = null }: { n
       else if (err instanceof ApiError && err.code === 'relative_match_missing') setMatchPrompt('missing');
       else if (err instanceof ApiError && err.code === 'relative_ask_name') {
         const index = typeof err.detail.ask === 'number' ? err.detail.ask - 2 : null;
+        if (index === 0) setAskFather(true); // the server could not tell the line from what is known: only then ask
         if (index === null) setMatchPrompt('ambiguous');
         else {
           setAncestors(current => current.length > index ? current : [...current, ...Array<string>(index + 1 - current.length).fill('')]);
@@ -178,7 +183,7 @@ export function AddRelativeSheet({ node, onClose, onAdded, initial = null }: { n
             {added.limited && <a className="btn quiet" href="/tree/family-connections">عرض الأقارب المقرّبين عبر العائلات</a>}
             {added.personId && !added.hiddenFromYou && added.alive !== false && <InviteButton personId={added.personId} label={`ادعُ ${added.name} الآن`} />}
             {added.alive === false && <p className="hint">رحمه الله. لا تُرسل دعوة لمن توفي.</p>}
-            <button type="button" className="btn quiet" onClick={() => { setAdded(null); setGiven(''); setFamily(''); setFamilyResults(null); setSelectedFamily(null); setAncestors(['']); setRelation(null); setPair(null); setMotherPick(null); setKidsOf([]); }}>أضف قريبًا آخر</button>
+            <button type="button" className="btn quiet" onClick={() => { setAdded(null); setGiven(''); setFamily(''); setFamilyResults(null); setSelectedFamily(null); setAncestors(['']); setAskFather(false); setRelation(null); setPair(null); setMotherPick(null); setKidsOf([]); }}>أضف قريبًا آخر</button>
           </div>
         ) : (
           <form className="flow" onSubmit={submit} noValidate>
@@ -190,7 +195,7 @@ export function AddRelativeSheet({ node, onClose, onAdded, initial = null }: { n
             </fieldset>
             {!node.hasFather && !node.hasMother && <p className="hint">لإضافة إخوة {node.name} أضف أباه أو أمه أولًا.</p>}
             {relation && ['mother', 'sister', 'daughter', 'wife', 'milk_mother'].includes(relation) && (
-              <p className="note">يظهر اسمها في الشجرة لمن تسمح لهم إعدادات خصوصيتها. ويظهر سجلها باسم «كريمة» لبقية أقاربها الموثّقين.</p>
+              <p className="note">يظهر اسمها في الشجرة لمن تسمح لهم إعدادات خصوصيتها. ويظهر سجلها باسم «كريمة» لبقية أقاربها الموثّقين ما دامت حية، وبعد وفاتها يظهر اسمها لهم جميعًا.</p>
             )}
             {offer.length > 0 && (
               <div className="card flow" role="region" aria-label="من أبناء زوجها">
@@ -201,7 +206,7 @@ export function AddRelativeSheet({ node, onClose, onAdded, initial = null }: { n
                     try { await setMother(x.personId, node.id); setLinked(x.name); onAdded(); } catch (err) { setError(relativesErrorText(codeOf(err))); } finally { setBusy(false); }
                   }}>نعم، {relation === 'son' ? 'هو' : 'هي'} {x.name}</button>
                 ))}
-                <p className="hint">وإلا فاكتب الاسم أدناه لإضافة {relation === 'son' ? 'ابن' : 'بنت'} جديد{relation === 'son' ? '' : 'ة'}.</p>
+                <p className="hint">وإلا فاكتب الاسم أدناه لإضافة {relation === 'son' ? 'ابن' : 'بنت'} {`جديد${relation === 'son' ? '' : 'ة'}.`}</p>
               </div>
             )}
             {matchPrompt && (
@@ -312,14 +317,15 @@ export function AddRelativeSheet({ node, onClose, onAdded, initial = null }: { n
                   )}
                 </>
               )}
-              {ancestors.map((value, index) => (
+              {fatherKnown && <p className="hint" data-testid="known-father">{`الأب: ${fatherName}`}</p>}
+              {ancestors.map((value, index) => (index === 0 && fatherKnown ? null : (
                 <label key={index} className="field">
                   <span>{index === 0 ? 'اسم أب القريب' : index === 1 ? 'اسم جد القريب' : `الاسم ${toArabicDigits(index + 2)} من نسب القريب`}</span>
                   <input value={value} maxLength={40} onChange={e => {
                     setAncestors(current => current.map((old, i) => i === index ? e.target.value : old)); clearMatch();
                   }} autoComplete="off" />
                 </label>
-              ))}
+              )))}
               <fieldset className="choice">
                 <legend>الحالة</legend>
                 {([[true, 'على قيد الحياة'], [false, 'متوفى، رحمه الله'], [null, 'لا أعرف']] as const).map(([v, l]) => (
@@ -598,7 +604,17 @@ export function DuplicateSheet({ node, onClose, onDone }: { node: { id: string; 
   const [q, setQ] = useState(node.name);
   const [hits, setHits] = useState<SearchHit[]>([]);
   const [error, setError] = useState<string | null>(null);
+  // Owner, 2026-11-25: the family moderator's merge completes at once, so he confirms it here instead of waiting for relatives.
+  const [moderator, setModerator] = useState(false);
+  const [target, setTarget] = useState<SearchHit | null>(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { mergeMode(node.id).then(r => setModerator(r?.moderator === true), () => setModerator(false)); }, [node.id]);
   useEffect(() => { if (!q.trim()) { setHits([]); return; } const t = setTimeout(() => { searchTree(q).then(h => setHits(h.filter(x => x.id !== node.id)), () => setHits([])); }, 200); return () => clearTimeout(t); }, [q, node.id]);
+  async function merge(h: SearchHit) {
+    if (busy) return;
+    setError(null); setBusy(true);
+    try { onDone((await sameAs(node.id, h.id)).state); } catch (err) { setError(relativesErrorText(codeOf(err))); setTarget(null); } finally { setBusy(false); }
+  }
   return (
     <div className="sheet" role="dialog" aria-modal="true" aria-label="هذا الشخص مكرر" onKeyDown={e => e.key === 'Escape' && onClose()}>
       <div className="sheet-head"><h2 className="subtitle sheet-title">{node.name} مكرر؟</h2><button type="button" className="icon-btn sheet-close" aria-label="إغلاق" onClick={onClose}><Icon name="close" /></button></div>
@@ -606,9 +622,17 @@ export function DuplicateSheet({ node, onClose, onDone }: { node: { id: string; 
         <p className="lead">اختر الشخص الحقيقي الموجود في الشجرة. يُدمج فيه المكرر مع روابطه، فلا يتكرر.</p>
         <label className="field"><span>ابحث عنه</span><input value={q} onChange={e => setQ(e.target.value)} /></label>
         <ul className="kids">{hits.slice(0, 6).map(h => (
-          <li key={h.id}><button type="button" onClick={async () => { setError(null); try { onDone((await sameAs(node.id, h.id)).state); } catch (err) { setError(relativesErrorText(codeOf(err))); } }}><span className="nm">{h.nasab}<small>{h.title} · هو نفسه</small></span></button></li>
+          <li key={h.id}><button type="button" onClick={() => { if (moderator) { setError(null); setTarget(h); } else void merge(h); }}><span className="nm">{h.nasab}<small>{`${h.title} · ${moderator ? 'دمج' : 'هو نفسه'}`}</small></span></button></li>
         ))}</ul>
-        <p className="hint">إن كنت أنت الشخص الحقيقي يُدمج فورًا، وإلا يؤكده صاحب الشأن أو قريبان منه.</p>
+        {target && (
+          <div className="card flow" role="alertdialog" aria-label="تأكيد الدمج">
+            <p className="lead">{`سيُدمج السجلان الآن: ${node.name} في ${target.nasab}.`}</p>
+            <p className="hint">يُسجَّل الدمج في سجل الإشراف، ولا يُطلب تأكيد من الأقارب.</p>
+            <button type="button" className="btn primary" disabled={busy} onClick={() => void merge(target)}>{busy ? 'لحظة…' : 'دمج'}</button>
+            <button type="button" className="btn quiet" disabled={busy} onClick={() => setTarget(null)}>رجوع</button>
+          </div>
+        )}
+        <p className="hint">{moderator ? 'بصفتك مشرف العائلة يُدمج الآن دون انتظار تأكيد.' : 'إن كنت أنت الشخص الحقيقي يُدمج فورًا، وإلا يؤكده صاحب الشأن أو قريبان منه.'}</p>
         {error && <p className="alert" role="alert">{error}</p>}
       </div>
     </div>

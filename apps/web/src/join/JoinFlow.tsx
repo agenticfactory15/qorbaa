@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } fr
 import { toArabicDigits } from '@qurba/calendar';
 import { ChooseSignIn, Shell } from '../auth/AuthScreens';
 import { TribePicker } from './TribePicker';
+import { PeopleCount } from '../frame/PeopleCount';
 import { ApiError, googleHref, logout } from '../auth/api';
 import { GoogleButton } from '../auth/GoogleButton';
 import { answerClaim, claim, claimChild, getFamilies, joinErrorText, joinStatus, linkInfo, match, startTree, type ClaimName, type JoinChallenge, type JoinStatus } from './api';
@@ -186,6 +187,7 @@ export function JoinFlow({ token, preset, ownFamily = false }: { token?: string;
 
   return (
     <Shell busy={busy}>
+      <PeopleCount />
       {step === 'family' && (
         <form className="flow" onSubmit={(e: FormEvent) => {
           e.preventDefault(); if (!family.trim()) return;
@@ -259,7 +261,6 @@ export function JoinFlow({ token, preset, ownFamily = false }: { token?: string;
               <dt>الذكور</dt><dd>{toArabicDigits(info.overview.stats.men)}</dd>
               <dt>الإناث</dt><dd>{toArabicDigits(info.overview.stats.women)}</dd>
               <dt>المتوفون</dt><dd>{toArabicDigits(info.overview.stats.deceased)}</dd>
-              <dt>المسجّلون في قُربى</dt><dd>{toArabicDigits(info.overview.stats.registered)}</dd>
             </dl>
           </section>}
           {info && <p className="lead">{!info.overview && `فيها ${toArabicDigits(info.count)} اسمًا. `}اكتب اسمك لنبحث عن مكانك.</p>}

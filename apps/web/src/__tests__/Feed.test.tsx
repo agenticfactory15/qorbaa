@@ -40,6 +40,23 @@ describe('home feed', () => {
   });
 });
 
+describe('posts have no save option', () => {
+  it('the feed and the post page show like, comment and share only; no «احفظ» and no save call', async () => {
+    const fetch = vi.fn((url: string) => url.includes('/api/feed') ? reply([post({ mine: true, saved: true })]) : url.includes(`/api/posts/${P1}`) ? reply({ ...post({ mine: true }), commentList: [] }) : reply({ items: [], unread: 0 }));
+    vi.stubGlobal('fetch', fetch);
+    const { unmount } = render(<Root path="/" search="" />);
+    expect(await screen.findByText('عشاء العائلة')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /احفظ|محفوظ/ })).toBeNull();
+    expect(screen.getByRole('button', { name: 'أعجبني · ٢' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'شارك في واتساب' })).toBeTruthy();
+    unmount();
+    render(<Root path={`/post/${P1}`} search="" />);
+    expect(await screen.findByText('عشاء العائلة')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /احفظ|محفوظ/ })).toBeNull();
+    expect(fetch.mock.calls.some(c => String(c[0]).includes('/save'))).toBe(false);
+  });
+});
+
 describe('publish', () => {
   it('news about a relative needs a subtype and a person; the button explains itself; reach per audience', async () => {
     const fetch = vi.fn((url: string) => url.endsWith('posts/reach') ? reply({ verified: 12, close: 5, mahrams_women: 0, self: 0 })

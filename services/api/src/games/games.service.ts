@@ -551,7 +551,8 @@ export class GamesService {
     const q = [me.personId];
     while (q.length && gen.size < 4000) {
       const x = q.shift()!, g = gen.get(x)!;
-      if (Math.abs(g) > 4) continue;
+      // Owner, 2026-11-25: no generation limit. It stopped the walk at the 5th grandfather, so a cousin who meets the user
+      // at the 6th was never reached. The walk goes closest first and stops at 4000 people.
       for (const p of me.kin.parents(x)) if (!gen.has(p)) { gen.set(p, g - 1); q.push(p); }
       for (const c of me.kin.children(x)) if (!gen.has(c)) { gen.set(c, g + 1); q.push(c); }
       for (const m of me.kin.marriages(x)) if (!m.ended && !gen.has(m.spouse)) { gen.set(m.spouse, g); q.push(m.spouse); }
@@ -569,7 +570,8 @@ export class GamesService {
     return r.rows
       .filter(x => x.joined ? x.accept !== false : !minor(x.birth_year, x.birth_calendar))
       .map(x => ({ personId: x.id, name: x.given, title: me.kin.title(me.personId, x.id) ?? 'قريبك', joined: x.joined, generation: gen.get(x.id)! }))
-      .sort((a, b) => Number(b.generation !== 0) - Number(a.generation !== 0) || Math.abs(a.generation) - Math.abs(b.generation) || Number(b.joined) - Number(a.joined));
+      .sort((a, b) => Number(b.generation !== 0) - Number(a.generation !== 0) || Math.abs(a.generation) - Math.abs(b.generation) || Number(b.joined) - Number(a.joined)
+        || (me.kin.degree(me.personId, a.personId) ?? 99) - (me.kin.degree(me.personId, b.personId) ?? 99));
   }
 
   async challenge(accountId: string, b: Record<string, unknown>) {

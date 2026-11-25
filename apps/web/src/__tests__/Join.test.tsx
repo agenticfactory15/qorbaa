@@ -56,6 +56,18 @@ describe('public journey', () => {
     expect(screen.queryByText('الأحياء')).toBeNull();
   });
 
+  it('family invitation statistics leave out the registered-members row; the other rows stay', async () => {
+    vi.stubGlobal('fetch', vi.fn(() => reply({
+      family: 'الاصطناعي', count: 7,
+      overview: { tribe: null, about: null, stats: { total: 7, men: 4, women: 3, alive: 1, deceased: 2, registered: 1 } },
+    })));
+    render(<Root path="/f/ExampleFamily" search="" />);
+    expect(await screen.findByText('الإجمالي')).toBeTruthy();
+    expect(screen.getByText('الذكور').nextElementSibling?.textContent).toBe('٤');
+    expect(screen.getByText('الإناث').nextElementSibling?.textContent).toBe('٣');
+    expect(screen.queryByText('المسجّلون في قُربى')).toBeNull();
+  });
+
   it('signs out a conflicting browser session and retries the same family match automatically', async () => {
     let signedIn = true;
     const fetch = vi.fn((url: string, _init?: RequestInit) => {

@@ -1,5 +1,6 @@
 import { formatHijriArabic } from '@qurba/calendar';
 import { LogoMark } from './Logo';
+import { PeopleCount } from './frame/PeopleCount';
 
 // The public welcome screen. Only working features are described (D-027).
 export function App() {
@@ -13,6 +14,7 @@ export function App() {
           <p className="tagline">صِل رحمك يصلك ربك</p>
         </div>
       </header>
+      <PeopleCount />
 
       {/* Owner's note 28 and #68-37 (2026-11-17): what Qurba does today, short; two ways in, and the invitation as a note. */}
       <section className="pitch flow" aria-labelledby="pitch-h">

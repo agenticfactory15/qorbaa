@@ -16,6 +16,7 @@ body { direction: rtl; }
 .brand { display: flex; align-items: center; gap: var(--space-4); }
 .wordmark { margin: 0; font-family: var(--font-display); font-weight: 700; font-size: 60px; line-height: 66px; color: var(--primary); }
 .tagline { margin: 0; font-size: 16px; line-height: 26px; font-weight: 700; color: var(--gold-ink); }
+.people-count { margin: 0; font-size: 14px; line-height: 22px; color: var(--muted); text-align: center; }
 
 .logo-mark circle { fill: none; stroke-width: 8; stroke-linecap: round; }
 .logo-mark .ring-outer { stroke: var(--gold); }
@@ -242,6 +243,13 @@ details.card summary { cursor: pointer; font-weight: 700; min-height: var(--targ
 .timeline { margin: 0; padding-inline-start: var(--space-5); font-size: 14px; color: var(--muted); display: flex; flex-direction: column; gap: var(--space-1); }
 .select { height: var(--button-height); border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--surface); color: var(--ink); font: inherit; padding: 0 var(--space-3); width: 100%; }
 .invite-row .nm small { display: block; color: var(--muted); font-size: 12px; }
+.city-search { display: flex; align-items: flex-end; gap: var(--space-2); }
+.city-search .field { flex: 1; min-width: 0; }
+.city-suggest { list-style: none; margin: 0; padding: 0; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-lg); overflow: hidden; }
+.city-suggest > li + li { border-top: 1px solid var(--line); }
+.city-suggest > li { min-height: var(--target-min); display: flex; align-items: center; padding: var(--space-2) var(--space-3); cursor: pointer; color: var(--ink); }
+.city-suggest > li.on, .city-suggest > li:hover { background: var(--primary-soft); }
+.city-suggest .nm small { display: block; color: var(--muted); font-size: 12px; }
 .switch-row { justify-content: space-between; }
 /* Profile photo (D-087) */
 .avatar { width: 56px; height: 56px; border-radius: var(--radius-pill); object-fit: cover; flex: none; background: var(--primary-soft); }
@@ -694,8 +702,8 @@ button.nav-item { border: 0; font: inherit; font-size: 12px; font-weight: 600; c
 .thread { display: flex; flex-direction: column; gap: 6px; }
 .msg { max-width: 82%; margin: 0; padding: 8px 12px; border-radius: var(--radius-lg); font-size: 15px; white-space: pre-wrap; overflow-wrap: break-word; }
 .msg small { display: block; font-size: var(--fs-badge); color: var(--muted); }
-.msg.them { background: var(--surface); border: 1px solid var(--line); align-self: flex-start; }
-.msg.me { background: var(--primary-soft); align-self: flex-end; }
+.msg.them { background: var(--surface); border: 1px solid var(--line); align-self: flex-end; }
+.msg.me { background: var(--primary-soft); align-self: flex-start; text-align: start; }
 .composer { display: flex; gap: var(--space-2); position: sticky; bottom: calc(72px + env(safe-area-inset-bottom, 0px)); background: var(--paper); padding-block: var(--space-2); }
 .composer input { flex: 1; min-width: 0; min-height: 44px; border: 1px solid var(--line); border-radius: var(--radius-pill); padding: 0 var(--space-4); background: var(--surface); color: var(--ink); font: inherit; font-size: 16px; }
 .composer .btn.small { width: auto; }
@@ -973,8 +981,8 @@ button.nav-item { border: 0; font: inherit; font-size: 12px; font-weight: 600; c
 .msg-pick button:hover, .msg-pick button:focus-visible { background: var(--primary-soft); }
 .msg-to { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); margin: 0; }
 .msg-row { display: flex; flex-direction: column; gap: 2px; }
-.msg-row.me { align-items: flex-end; }
-.msg-row.them { align-items: flex-start; }
+.msg-row.me { align-items: flex-start; }
+.msg-row.them { align-items: flex-end; }
 .msg-row .msg { max-width: 82%; }
 .msg-block { padding-bottom: var(--space-4); }
 /* ───────── Owner, 2026-11-24: the installed app (stores) and words that must never break ───────── */

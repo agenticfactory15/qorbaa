@@ -82,4 +82,25 @@ describe('smart relative entry (D-169)', () => {
     expect(await screen.findByText('أُضيف ريم إلى الشجرة.')).toBeTruthy();
     expect(bodies.at(-1)).toMatchObject({ options: { match: 'search', sameNameOk: true } });
   });
+
+  // Owner, 2026-11-25: the father is never asked when he is already known.
+  it('shows the known father as text and asks no father name: a son of a man, a child of a wife with her husband chosen', () => {
+    vi.stubGlobal('fetch', vi.fn(() => json([])));
+    const { unmount } = render(<AddRelativeSheet node={{ ...base, name: 'خالد' }} initial="son" onClose={() => {}} onAdded={() => {}} />);
+    expect(screen.queryByLabelText('اسم أب القريب')).toBeNull();
+    expect(screen.getByText('الأب: خالد')).toBeTruthy();
+    unmount();
+    render(<AddRelativeSheet node={{ ...base, gender: 'f', spouses: [{ id: 'h', name: 'زيد' }] }} initial="daughter" onClose={() => {}} onAdded={() => {}} />);
+    expect(screen.queryByLabelText('اسم أب القريب')).toBeNull();
+    expect(screen.getByText('الأب: زيد')).toBeTruthy();
+    fireEvent.click(within(screen.getByRole('group', { name: 'من أبوه؟' })).getByLabelText('لا أعرف'));
+    expect(screen.queryByText('الأب: زيد')).toBeNull();
+    expect(screen.getByLabelText('اسم أب القريب')).toBeTruthy();
+  });
+
+  it('still asks for the father of a wife, who has none here', () => {
+    vi.stubGlobal('fetch', vi.fn(() => json([])));
+    render(<AddRelativeSheet node={base} initial="wife" onClose={() => {}} onAdded={() => {}} />);
+    expect(screen.getByLabelText('اسم أب القريب')).toBeTruthy();
+  });
 });

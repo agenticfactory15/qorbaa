@@ -10,6 +10,8 @@ export interface InviteView {
   canStartFamily?: boolean;
   attemptsLeft: number;
   returning?: boolean;
+  /** «husband»: her father is not in the tree, so she is asked her husband's first name. */
+  checkWith?: 'husband';
 }
 export type VerifyAnswer = InviteView & { verified: boolean };
 

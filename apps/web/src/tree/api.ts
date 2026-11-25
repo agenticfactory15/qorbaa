@@ -166,4 +166,6 @@ export const setMother = (id: string, personId: string) => call<{ ok: true }>(`p
 export const removePerson = (id: string, reason: string) => call<{ state: 'applied' | 'pending' }>(`persons/${id}/remove`, 'POST', { reason });
 /** Owner, 2026-11-24: how a removal goes for this member: at once (he added him, or he moderates the family) or after confirmations. */
 export const removalMode = (id: string) => call<{ mode: 'direct' | 'moderator' | 'confirm'; blocked: 'registered' | 'has_children' | null }>(`persons/${id}/removal`, 'GET');
+/** Owner, 2026-11-25: the family's moderator merges a duplicate at once; everyone else waits for confirmations. */
+export const mergeMode = (id: string) => call<{ moderator: boolean }>(`persons/${id}/merge-mode`, 'GET');
 export const sameAs = (id: string, personId: string) => call<{ state: string }>(`persons/${id}/same-as`, 'POST', { personId });

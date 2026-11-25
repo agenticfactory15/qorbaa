@@ -757,6 +757,16 @@ export class RelativesService {
     const dup = (await this.pool.query<{ account_id: string | null }>('select account_id from person where id = $1', [dupId])).rows[0]!;
     if (dup.account_id) throw new ForbiddenException({ error: 'registered' }); // a member is never merged away
     const recs = (await this.pool.query<{ id: string }>('select id from person_record where person_id = $1 order by created_at', [dupId])).rows;
+    // Owner, 2026-11-25: the moderator of the family the duplicate belongs to merges at once, with no confirmation requests; audited.
+    const family = await this.mergeFamilyOf(accountId, dupId, realId);
+    if (family) {
+      await tx(this.pool, async c => {
+        await c.query('select id from person where id = any($1) and removed_at is null order by id for update', [[dupId, realId]]);
+        const change = await this.changes.applyIdentityLinksNow(c, { records: recs.map(r => r.id), fromPerson: dupId, toPerson: realId, author: accountId, reason: 'شخص مكرر', family });
+        await this.roles.audit(c, accountId, 'moderator.person_merge', `person:${dupId}`, { family, into: realId, change, records: recs.length });
+      });
+      return { state: 'applied', moderator: true };
+    }
     const change = await tx(this.pool, async c => {
       const id = await this.changes.proposeIdentityLink(c, { recordId: recs[0]!.id, fromPerson: dupId, toPerson: realId, author: accountId, reason: 'شخص مكرر' });
       for (const r of recs.slice(1)) await c.query('insert into identity_link (record_id, from_person_id, to_person_id, change_set_id, actor, reason) values ($1, $2, $3, $4, $5, $6)', [r.id, dupId, realId, id, accountId, 'شخص مكرر']);
@@ -765,6 +775,18 @@ export class RelativesService {
     // He confirms about himself: nothing to wait for.
     if (realId === me.personId) return this.changes.answer(accountId, change, 'yes');
     return { state: 'pending' };
+  }
+
+  /** The family this account moderates when both the duplicate and the real person belong to it; otherwise null (the confirmation flow). */
+  private async mergeFamilyOf(accountId: string, dupId: string, realId: string): Promise<string | null> {
+    const dup = await this.moderatedFamilyOf(this.pool, accountId, dupId);
+    return dup && dup === await this.moderatedFamilyOf(this.pool, accountId, realId) ? dup : null;
+  }
+
+  /** Whether «دمج» completes at once for this member (he moderates the duplicate's family). The real person is checked on merging. */
+  async mergeMode(accountId: string, dupId: string) {
+    await this.access(accountId, dupId);
+    return { moderator: (await this.moderatedFamilyOf(this.pool, accountId, dupId)) !== null };
   }
 
   /**

@@ -109,7 +109,7 @@ export async function limitedRelatives(c: Db, viewer: string, account: string, f
       if (p.component !== scope || p.blocked || !kin.close(viewer, p.id)) continue;
       const relation = kin.title(viewer, p.id);
       if (!relation) continue;
-      const show = p.gender === 'm' || seesWoman(kin, viewer, p.id, p.presence ?? 'mahrams_women');
+      const show = p.gender === 'm' || seesWoman(kin, viewer, p.id, p.presence ?? 'mahrams_women', p.alive === false);
       const direct = bridge.some(r => r.direct && (r.a === p.id || r.b === p.id));
       const name = show ? p.given : 'كريمة';
       relatives.set(p.id, { id: p.id, name, relation, invitable: show && direct && p.invitable });

@@ -34,6 +34,23 @@ describe.skipIf(!testUrl)('women are seen by their mahrams and the women by defa
     expect(branch).not.toContain('نورة');
   });
 
+  // Owner, 2026-11-25: a deceased woman's name is shown to every verified relative; the living keep D-101.
+  it('a deceased woman’s name is shown to all verified relatives instead of «كريمة»; a living one stays under her setting', async () => {
+    const cs = await verified(ctx, 'salman', 'خالد');
+    expect(await kids(cs, P().abdullah!)).toEqual(['فهد', 'كريمة']); // alive: as before
+    await ctx.pool.query(`update person set life_status = 'deceased' where id = $1`, [P().noura]);
+    expect(await kids(cs, P().abdullah!)).toEqual(['فهد', 'نورة']);
+    const focus = (await http().get(`/api/tree/focus/${P().noura}`).set('cookie', cs)).body;
+    expect(focus.person).toMatchObject({ name: 'نورة', alive: false });
+    expect(focus.person.veiled).toBeFalsy();
+    expect((await http().get('/api/tree/search').query({ q: 'نورة' }).set('cookie', cs)).body.map((h: { name: string }) => h.name)).toEqual(['نورة']);
+    expect((await http().get(`/api/tree/branch/${P().fahd}`).set('cookie', cs)).body.nodes.map((n: { name: string }) => n.name)).toContain('نورة');
+    expect((await http().get(`/api/persons/${P().noura}/lineage-card`).set('cookie', cs)).status).toBe(200);
+    // Marked alive again: hidden again.
+    await ctx.pool.query(`update person set life_status = 'alive' where id = $1`, [P().noura]);
+    expect(await kids(cs, P().abdullah!)).toEqual(['فهد', 'كريمة']);
+  });
+
   it('she may widen it after she joins; men cannot use the setting', async () => {
     const cn = await verified(ctx, 'noura');
     const cs = await verified(ctx, 'salman', 'خالد');

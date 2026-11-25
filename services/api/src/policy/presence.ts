@@ -8,9 +8,13 @@ import type { Audience } from './policy.service';
 export type Presence = Exclude<Audience, 'self'>;
 export const PRESENCE_DEFAULT_WOMEN: Presence = 'mahrams_women';
 
-/** The pure rule (unit-tested): may this viewer see that woman's name? */
-export function seesWoman(kin: Kinship, viewer: string, woman: string, presence: Presence): boolean {
+/**
+ * The pure rule (unit-tested): may this viewer see that woman's name?
+ * Owner, 2026-11-25: once she has died her name is shown to every verified relative; her audience setting covers the living.
+ */
+export function seesWoman(kin: Kinship, viewer: string, woman: string, presence: Presence, deceased = false): boolean {
   if (viewer === woman) return true;
+  if (deceased) return kin.connected(viewer, woman);
   if (presence === 'verified') return kin.connected(viewer, woman);
   if (presence === 'close') return kin.close(woman, viewer);
   if (!kin.male(viewer)) return true;
@@ -23,8 +27,9 @@ export async function hiddenFrom(pool: Pool, kin: Kinship, viewer: string, ids: 
   const out = new Set<string>();
   const women = [...new Set(ids)].filter(x => x !== viewer && kin.has(x) && !kin.male(x));
   if (!women.length) return out;
-  const r = await pool.query<{ id: string; a: Presence | null }>(
-    'select person_id as id, presence_audience as a from effective_person_privacy where person_id = any($1::uuid[])', [women]);
-  for (const w of r.rows) if (!seesWoman(kin, viewer, w.id, w.a ?? PRESENCE_DEFAULT_WOMEN)) out.add(w.id);
+  const r = await pool.query<{ id: string; a: Presence | null; deceased: boolean }>(
+    `select s.person_id as id, s.presence_audience as a, p.life_status = 'deceased' as deceased
+       from effective_person_privacy s join person p on p.id = s.person_id where s.person_id = any($1::uuid[])`, [women]);
+  for (const w of r.rows) if (!seesWoman(kin, viewer, w.id, w.a ?? PRESENCE_DEFAULT_WOMEN, w.deceased)) out.add(w.id);
   return out;
 }
