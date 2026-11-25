@@ -5,7 +5,7 @@ import { createRequire } from 'node:module';
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_PATH ?? 'playwright');
 import { readFile } from 'node:fs/promises';
 import { extname, join } from 'node:path';
-import { focusMe, focusMajid, FEED, ID, GAMES_SUMMARY, CHAMPIONS, CHALLENGE, GATHERING, GATHERING_CONFIRMED, IHSAN_HOME, CASE, BILL } from './cast.mjs';
+import { printTree, focusMe, focusMajid, FEED, ID, GAMES_SUMMARY, CHAMPIONS, CHALLENGE, GATHERING, GATHERING_CONFIRMED, IHSAN_HOME, CASE, BILL } from './cast.mjs';
 
 const DIST = new URL('../../../apps/web/dist/', import.meta.url).pathname;
 const OUT = new URL('../public/screens/', import.meta.url).pathname;
@@ -25,6 +25,7 @@ const ihsan = raised => ({ 'GET /api/ihsan': IHSAN_HOME(raised), 'GET /api/ihsan
 const caseShot = (raised, donors) => ({ path: `/ihsan/case/${ID.fundCase}`, api: { ...ihsan(raised), [`GET /api/ihsan/cases/${ID.fundCase}`]: CASE(raised, donors), [`GET /api/ihsan/cases/${ID.fundCase}/messages`]: [] } });
 
 export const SHOTS = {
+  printNow: { wide: true, path: '/tree/print?root=r', api: { 'GET /api/tree/print/r': printTree() }, act: async page => { await page.waitForTimeout(1500); } },
   tree: { path: '/tree', api: { 'GET /api/tree/focus/me': focusMe, 'GET /api/tree/recent': [] } },
   feed2: { path: '/', api: { 'GET /api/feed?tab=all&scope=all': FEED, 'GET /api/feed/scopes': ['all', 'close', 'family'], 'GET /api/timeline/shares': [] },
     act: async page => { await page.mouse.move(195, 400); await page.mouse.wheel(0, 640); await page.waitForTimeout(600); } },
@@ -52,7 +53,7 @@ async function run(names) {
   const browser = await chromium.launch();
   for (const name of names) {
     const shot = SHOTS[name];
-    const ctx = await browser.newContext({ viewport: { width: 390, height: 796 }, deviceScaleFactor: 3, locale: 'ar-SA', serviceWorkers: 'block' });
+    const ctx = await browser.newContext({ viewport: shot.wide ? { width: 1200, height: 1500 } : { width: 390, height: 796 }, deviceScaleFactor: shot.wide ? 1 : 3, locale: 'ar-SA', serviceWorkers: 'block' });
     await ctx.addInitScript(() => {
       localStorage.setItem('qurba.signed', '1');
       localStorage.setItem('qurba.tour', 'done');
