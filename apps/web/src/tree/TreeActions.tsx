@@ -103,6 +103,8 @@ export function AddRelativeSheet({ node, onClose, onAdded, initial = null }: { n
   // D-133: the same name is already where this person would go (my wife, my child…): ask before adding a copy.
   const [same, setSame] = useState<{ personId: string; hidden: boolean; mode: 'search' | 'new' } | null>(null);
   const [notAdded, setNotAdded] = useState(false);
+  // Owner, 2026-11-25: when the father is already known (a son of a man; a child of a wife whose husband is chosen) he is shown, never asked.
+  const [askFather, setAskFather] = useState(false);
   const sibling = relation === 'brother' || relation === 'sister';
   const child = relation === 'son' || relation === 'daughter';
   const fatherWives = relation === 'mother' && ch?.father && Array.isArray(ch.otherWivesOfFather) ? ch.otherWivesOfFather : [];
@@ -112,6 +114,8 @@ export function AddRelativeSheet({ node, onClose, onAdded, initial = null }: { n
   const unanswered = (fatherWives.length > 0 && motherPick === null) || (pairAsked && pair === null);
   const inherited = (relation === 'father' || (sibling && !!node.hasFather && shareFather) || (child && node.gender === 'm'))
     ? ch?.family !== null : child && node.gender === 'f' && !!other && ch?.spouseFamilyKnown?.[other] !== false;
+  const fatherName = relation === 'son' || relation === 'daughter' ? (node.gender === 'm' ? node.name : other ? spouses.find(sp => sp.id === other)?.name ?? null : null) : null;
+  const fatherKnown = !!fatherName && !askFather;
   function clearMatch() { setMatchPrompt(null); setError(null); setSame(null); setNotAdded(false); }
   async function submit(e: FormEvent | null, mode: 'search' | 'link' | 'new' = 'search', sameNameOk = false) {
     e?.preventDefault();
@@ -137,7 +141,7 @@ export function AddRelativeSheet({ node, onClose, onAdded, initial = null }: { n
         return;
       }
       setAdded(await addRelative(node.id, relation, { given, family: inherited ? undefined : family || undefined,
-        father: ancestors[0], grandfather: ancestors[1] }, alive, child ? other : null, options)); onAdded();
+        father: fatherKnown && ancestors.length > 1 ? fatherName : ancestors[0], grandfather: ancestors[1] }, alive, child ? other : null, options)); onAdded();
     } catch (err) {
       if (err instanceof ApiError && err.code === 'same_name' && typeof err.detail.personId === 'string' && mode !== 'link') {
         setSame({ personId: err.detail.personId, hidden: err.detail.hidden === true, mode });
@@ -145,6 +149,7 @@ export function AddRelativeSheet({ node, onClose, onAdded, initial = null }: { n
       else if (err instanceof ApiError && err.code === 'relative_match_missing') setMatchPrompt('missing');
       else if (err instanceof ApiError && err.code === 'relative_ask_name') {
         const index = typeof err.detail.ask === 'number' ? err.detail.ask - 2 : null;
+        if (index === 0) setAskFather(true); // the server could not tell the line from what is known: only then ask
         if (index === null) setMatchPrompt('ambiguous');
         else {
           setAncestors(current => current.length > index ? current : [...current, ...Array<string>(index + 1 - current.length).fill('')]);
@@ -178,7 +183,7 @@ export function AddRelativeSheet({ node, onClose, onAdded, initial = null }: { n
             {added.limited && <a className="btn quiet" href="/tree/family-connections">عرض الأقارب المقرّبين عبر العائلات</a>}
             {added.personId && !added.hiddenFromYou && added.alive !== false && <InviteButton personId={added.personId} label={`ادعُ ${added.name} الآن`} />}
             {added.alive === false && <p className="hint">رحمه الله. لا تُرسل دعوة لمن توفي.</p>}
-            <button type="button" className="btn quiet" onClick={() => { setAdded(null); setGiven(''); setFamily(''); setFamilyResults(null); setSelectedFamily(null); setAncestors(['']); setRelation(null); setPair(null); setMotherPick(null); setKidsOf([]); }}>أضف قريبًا آخر</button>
+            <button type="button" className="btn quiet" onClick={() => { setAdded(null); setGiven(''); setFamily(''); setFamilyResults(null); setSelectedFamily(null); setAncestors(['']); setAskFather(false); setRelation(null); setPair(null); setMotherPick(null); setKidsOf([]); }}>أضف قريبًا آخر</button>
           </div>
         ) : (
           <form className="flow" onSubmit={submit} noValidate>
@@ -312,14 +317,15 @@ export function AddRelativeSheet({ node, onClose, onAdded, initial = null }: { n
                   )}
                 </>
               )}
-              {ancestors.map((value, index) => (
+              {fatherKnown && <p className="hint" data-testid="known-father">{`الأب: ${fatherName}`}</p>}
+              {ancestors.map((value, index) => (index === 0 && fatherKnown ? null : (
                 <label key={index} className="field">
                   <span>{index === 0 ? 'اسم أب القريب' : index === 1 ? 'اسم جد القريب' : `الاسم ${toArabicDigits(index + 2)} من نسب القريب`}</span>
                   <input value={value} maxLength={40} onChange={e => {
                     setAncestors(current => current.map((old, i) => i === index ? e.target.value : old)); clearMatch();
                   }} autoComplete="off" />
                 </label>
-              ))}
+              )))}
               <fieldset className="choice">
                 <legend>الحالة</legend>
                 {([[true, 'على قيد الحياة'], [false, 'متوفى، رحمه الله'], [null, 'لا أعرف']] as const).map(([v, l]) => (
