@@ -201,7 +201,7 @@ export function AddRelativeSheet({ node, onClose, onAdded, initial = null }: { n
                     try { await setMother(x.personId, node.id); setLinked(x.name); onAdded(); } catch (err) { setError(relativesErrorText(codeOf(err))); } finally { setBusy(false); }
                   }}>نعم، {relation === 'son' ? 'هو' : 'هي'} {x.name}</button>
                 ))}
-                <p className="hint">وإلا فاكتب الاسم أدناه لإضافة {relation === 'son' ? 'ابن' : 'بنت'} جديد{relation === 'son' ? '' : 'ة'}.</p>
+                <p className="hint">وإلا فاكتب الاسم أدناه لإضافة {relation === 'son' ? 'ابن' : 'بنت'} {`جديد${relation === 'son' ? '' : 'ة'}.`}</p>
               </div>
             )}
             {matchPrompt && (
