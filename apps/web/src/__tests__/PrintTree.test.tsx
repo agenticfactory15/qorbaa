@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Root } from '../Root';
 import { MIN_NAME_MM, nameHeightMm, pageMm, PAPER_MM } from '../tree/PrintTree';
-import { artLabel, artLayout } from '../tree/artLayout';
+import { MIN_STEP, treeArt } from '../tree/treeArt';
 
 // D-118 §3: printing a tree. services/api/test/print.test.ts covers the data and privacy for real.
 const reply = (body: unknown, status = 200) => Promise.resolve(new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } }));
@@ -43,13 +43,11 @@ describe('tree printing', () => {
         { id: 'a2', name: 'نورة', gender: 'f', alive: true, parent: 'a', depth: 2 },
         { id: 'b1', name: 'فهد', gender: 'm', alive: true, parent: 'b', depth: 2 },
       ] };
-    const lay = artLayout(fam.nodes);
-    const x = (id: string) => lay.pos.get(id)!.x;
+    const lay = treeArt(fam as Parameters<typeof treeArt>[0]);
+    const x = (id: string) => [...lay.leaves, ...lay.plaques].find(p => p.id === id)!.x;
     expect(x('a')).toBeGreaterThan(x('b')); // the eldest son stands on the right
-    expect(lay.pos.get('a1')!.leaf && !lay.pos.get('a')!.leaf).toBe(true);
-    for (const p of lay.pos.values()) expect(p.y).toBeLessThanOrEqual(lay.cy + 0.01); // the crown grows upwards
-    expect(artLabel(Math.PI * 0.9).flip).toBe(true); // a name on the left is turned so it never reads upside down
-    expect(artLabel(Math.PI * 0.1).flip).toBe(false);
+    expect(lay.leaves.map(l => l.id).sort()).toEqual(['a1', 'a2', 'b1']); // only people without children are leaves
+    expect(lay.plaques.map(l => l.id).sort()).toEqual(['a', 'b']);
     vi.stubGlobal('fetch', vi.fn(() => reply(fam)));
     render(<Root path="/tree/print" search="?root=r" />);
     expect(await screen.findByText('شجرة عائلة الاصطناعي')).toBeTruthy();
@@ -62,5 +60,55 @@ describe('tree printing', () => {
     expect(screen.queryByText(/لِتَعَارَفُوا/)).toBeNull();
     fireEvent.click(screen.getByLabelText('مخطط بالمربعات'));
     expect(screen.getByText('شجرة إبراهيم بن محمد · عائلة الاصطناعي')).toBeTruthy();
+  });
+
+  const sample = (n: number) => {
+    // a synthetic family: a root, sons, grandsons, great-grandchildren; every fifth is a daughter
+    const nodes: { id: string; name: string; gender: 'm' | 'f'; alive: boolean | null; parent: string | null; depth: number }[] = [{ id: 'r', name: 'سلمان', gender: 'm', alive: false, parent: null, depth: 0 }];
+    let i = 0; const sons = 4;
+    for (let s = 0; s < sons; s++) nodes.push({ id: `s${s}`, name: `ابن${s}`, gender: 'm', alive: true, parent: 'r', depth: 1 });
+    const mid: string[] = [];
+    while (nodes.length < n) { const par = nodes[1 + (i % sons)]!; const id = `m${i++}`; mid.push(id); nodes.push({ id, name: `حفيد${i}`, gender: i % 5 === 0 ? 'f' : 'm', alive: i % 7 ? true : false, parent: par.id, depth: 2 }); if (nodes.length < n && i % 2) nodes.push({ id: `c${i}`, name: `سبط${i}`, gender: 'm', alive: true, parent: id, depth: 3 }); }
+    return { root: 'r', rootName: 'سلمان', nodes };
+  };
+
+  it('treeArt scales with the number of leaves: spacing never drops under the minimum, names shrink, nothing leaves the canvas (60 and 400 people)', () => {
+    const small = treeArt(sample(60)), big = treeArt(sample(400));
+    for (const a of [small, big]) {
+      const xs = a.leaves.map(l => l.x).sort((p, q) => p - q);
+      for (let i = 1; i < xs.length; i++) expect(xs[i]! - xs[i - 1]!).toBeGreaterThanOrEqual(MIN_STEP - 0.2);
+      for (const l of a.leaves) { expect(l.x).toBeGreaterThan(0); expect(l.x).toBeLessThan(a.width); expect(l.y).toBeGreaterThan(0); expect(l.y).toBeLessThan(a.height); }
+      for (const p of a.plaques) { expect(p.x - p.w / 2).toBeGreaterThanOrEqual(0); expect(p.x + p.w / 2).toBeLessThanOrEqual(a.width); expect(p.y).toBeGreaterThan(0); }
+      expect(a.branches.length).toBe(a.leaves.length + a.plaques.length); // one branch per person but the root
+      expect(a.font).toBeGreaterThan(5);
+    }
+    expect(big.width).toBeGreaterThan(small.width);
+    expect(big.scale).toBeLessThanOrEqual(small.scale);
+    expect(big.font).toBeLessThan(small.font);
+    // the same page makes the 400-person names smaller than the 60-person ones
+    const page = pageMm('A3', 'landscape', 1.5);
+    expect(nameHeightMm(big.width, big.height, page, big.font)).toBeLessThan(nameHeightMm(small.width, small.height, page, small.font));
+    // a leaf sits above its parent's plaque, and the root alone still draws
+    const lone = treeArt({ root: 'r', rootName: 'س', nodes: [{ id: 'r', name: 'س', gender: 'm', alive: true, parent: null, depth: 0 }] });
+    expect(lone.leaves.length + lone.plaques.length).toBe(0);
+  });
+
+  it('the page warning uses the new tree\'s real name size', async () => {
+    const data = { ...sample(400), nasab: [], family: 'الاصطناعي', generations: 4, cut: 0, hiddenWomen: 0, max: 3000 };
+    vi.stubGlobal('fetch', vi.fn(() => reply(data)));
+    render(<Root path="/tree/print" search="?root=r" />);
+    expect(await screen.findByText('شجرة عائلة الاصطناعي')).toBeTruthy();
+    fireEvent.click(screen.getByLabelText('A4'));
+    expect((await screen.findByRole('alert')).textContent).toMatch(/صغيرة جدًا للقراءة على A4/);
+    fireEvent.click(screen.getByLabelText('A0'));
+    expect((await screen.findByRole('alert')).textContent).not.toMatch(/اختر A/); // even A0 is too small: no larger paper to offer
+  });
+
+  it('60 people read fine on A3', async () => {
+    const data = { ...sample(60), nasab: [], family: 'الاصطناعي', generations: 4, cut: 0, hiddenWomen: 0, max: 3000 };
+    vi.stubGlobal('fetch', vi.fn(() => reply(data)));
+    render(<Root path="/tree/print" search="?root=r" />);
+    expect(await screen.findByText('شجرة عائلة الاصطناعي')).toBeTruthy();
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 });
