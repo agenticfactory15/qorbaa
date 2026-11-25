@@ -9,6 +9,8 @@ export interface FocusView {
   me: string;
   restricted?: true;
   person: TreeNode & {
+    /** The server's answer: may the viewer write to this person? Drives «راسله». */
+    canMessage?: boolean;
     family: string | null;
     familyId?: string | null;
     tribe?: { id: string; name: string } | null;

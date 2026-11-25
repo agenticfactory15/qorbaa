@@ -495,24 +495,29 @@ button.nav-item { border: 0; font: inherit; font-size: 12px; font-weight: 600; c
 .ps-art-head { text-align: center; border-bottom: 0.6mm solid var(--gold); padding-bottom: 2mm; }
 .ps-art-head h2 { margin: 0; font-family: var(--font-display); font-size: calc(var(--pw) * 0.034); color: var(--primary); line-height: 1.2; }
 .ps-art-head p { margin: 1mm 0 0; font-size: calc(var(--pw) * 0.014); color: var(--gold-ink); }
-.ps-art { --br: var(--primary-line); }
-.ps-art .br-a { --br: var(--primary); } .ps-art .br-b { --br: var(--kin); } .ps-art .br-c { --br: var(--gold); } .ps-art .br-d { --br: var(--gold-ink); } .ps-art .br-e { --br: var(--primary-strong); }
-.ps-ground { fill: none; stroke: var(--gold-soft); stroke-width: 6; stroke-linecap: round; }
-.ps-roots path { fill: none; stroke: var(--gold-ink); stroke-width: 5; stroke-linecap: round; }
+.ps-art { --br: var(--primary-line); --br-d: var(--primary); }
+.ps-art .br-a, .ps-legend .br-a { --br: var(--kin); --br-d: var(--primary); } .ps-art .br-b, .ps-legend .br-b { --br: var(--gold); --br-d: var(--milk); }
+.ps-art .br-c, .ps-legend .br-c { --br: var(--primary); --br-d: var(--primary-strong); } .ps-art .br-d, .ps-legend .br-d { --br: var(--gold); --br-d: var(--gold-ink); }
+.ps-art .br-e, .ps-legend .br-e { --br: var(--kin); --br-d: var(--primary-strong); }
+.ps-canopy circle { fill: var(--primary-soft); opacity: 0.55; }
+.ps-ground { fill: none; stroke: var(--gold); stroke-width: 3; stroke-linecap: round; opacity: 0.6; }
+.ps-roots path { fill: none; stroke: var(--gold-ink); stroke-linecap: round; }
 .ps-trunk { fill: var(--gold-ink); }
-.ps-trunk-name { font-family: var(--font-display); font-size: 16px; font-weight: 700; fill: var(--surface); text-anchor: middle; }
-.ps-branches path { fill: none; stroke: var(--br); stroke-linecap: round; }
-.ps-leaf ellipse, .ps-leaf circle { fill: var(--br); }
-.ps-leaf.inner circle { stroke: var(--surface); stroke-width: 2; }
-.ps-leaf text { font-family: var(--font-sans); font-size: 13px; font-weight: 700; fill: var(--ink); direction: ltr; }
-.ps-leaf.inner text { paint-order: stroke; stroke: var(--surface); stroke-width: 4px; stroke-linejoin: round; }
-.ps-leaf.dd text { fill: var(--muted); }
-.ps-leaf.dd ellipse, .ps-leaf.dd circle { fill: var(--surface); stroke: var(--br); stroke-width: 1.5; }
+.ps-trunk-name { font-family: var(--font-display); font-weight: 700; fill: var(--paper); text-anchor: middle; dominant-baseline: central; }
+.ps-branches path { fill: none; stroke: var(--gold-ink); stroke-linecap: round; }
+.ps-plaque rect { fill: var(--paper); stroke: var(--br-d); stroke-width: 2; }
+.ps-plaque.dd rect { stroke: var(--gold); stroke-dasharray: 4 3; }
+.ps-plaque text { font-family: var(--font-sans); font-weight: 700; fill: var(--ink); text-anchor: middle; dominant-baseline: central; }
+.ps-leaf .lf { fill: var(--br); stroke: var(--br-d); stroke-width: 1.2; }
+.ps-leaf .vein { stroke: var(--br-d); stroke-width: 1; opacity: 0.6; }
+.ps-leaf text { font-family: var(--font-sans); font-weight: 700; fill: var(--surface); text-anchor: middle; dominant-baseline: central; }
+.ps-leaf.fem .lf { fill: var(--sand); stroke: var(--line); } .ps-leaf.fem .vein { stroke: var(--line); } .ps-leaf.fem text { fill: var(--muted); }
+.ps-leaf.dd .lf { stroke: var(--gold); stroke-width: 2.4; stroke-dasharray: 4 3; }
 .ps-art-foot { display: grid; grid-template-columns: 1fr 1.3fr 1fr; align-items: center; gap: 4mm; border-top: 0.3mm solid var(--line); padding-top: 2mm; min-height: 30mm; }
 .ps-legend { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 1mm; font-size: 3mm; }
 .ps-legend li { display: flex; align-items: center; gap: 1.5mm; }
-.ps-legend i { width: 4mm; height: 2mm; border-radius: var(--radius-pill); background: var(--primary-line); flex: none; }
-.ps-legend .br-a i { background: var(--primary); } .ps-legend .br-b i { background: var(--kin); } .ps-legend .br-c i { background: var(--gold); } .ps-legend .br-d i { background: var(--gold-ink); } .ps-legend .br-e i { background: var(--primary-strong); }
+.ps-legend i { width: 3mm; height: 3mm; border-radius: var(--radius-pill); background: var(--br, var(--primary-line)); flex: none; }
+.ps-legend .key-dd i { background: none; border: 0.4mm dotted var(--gold); box-sizing: border-box; } .ps-legend .key-f i { background: var(--sand); border-radius: 0.8mm; }
 .ps-verse { margin: 0; text-align: center; border: 0.5mm solid var(--gold); border-radius: var(--radius-lg); padding: 2mm 4mm; background: var(--gold-soft); }
 .ps-verse blockquote { margin: 0; font-family: var(--font-quran); font-size: 3.6mm; line-height: 1.7; color: var(--primary); }
 .ps-verse figcaption { font-size: 2.4mm; color: var(--muted); }

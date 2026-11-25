@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Updated | 2026-11-24: owner's list of 2026-11-24 and the messages return (D-176 to D-198, migrations 051–054): see §2k. Earlier: 2026-11-18 (night): owner's notes of 20:36 (D-146 to D-150, migrations 039–040, branch `work/notes-1118b`, PR open, not merged): see §2j. Person card built per his answers (D-151). Before that: release of #68, #76, #80–#88 deployed (§2i) |
+| Updated | 2026-11-25: owner's list of 2026-11-25 (D-199 to D-209), see §2m. Earlier, 2026-11-24: owner's list of 2026-11-24 and the messages return (D-176 to D-198, migrations 051–054): see §2k. Earlier: 2026-11-18 (night): owner's notes of 20:36 (D-146 to D-150, migrations 039–040, branch `work/notes-1118b`, PR open, not merged): see §2j. Person card built per his answers (D-151). Before that: release of #68, #76, #80–#88 deployed (§2i) |
 | Owner | The product owner (Arabic speaker). **Reply to him in Arabic** unless he writes in English. He is not a programmer: explain choices in plain words, ask one question at a time, never ask for passwords. |
 | Division of work | D-090: the owner does the server, infrastructure and secrets; Claude does the application, tests and `docs/operations/DEPLOYMENT-REQUIREMENTS.md`. No server changes without coordination; no merge or public release before the owner's final approval. |
 | Rules | `AGENTS.md` (binding), `CLAUDE.md`. Decisions: `docs/product/DECISIONS.md` (highest authority). Scope: `docs/product/MVP-V3-SCOPE.md` + `SPEC.md` §11. |
@@ -54,6 +54,30 @@ All MVP v3 features in `MVP-V3-SCOPE.md` now have a working first version (§1).
    - Tribe-wide feed scope and the tribe tree page (FR-021) beyond the sub-family list.
    - Distant kinship titles stay «قريبك من الدرجة n» (FR-017 deferred).
 4. Before real data: legal review of the unregistered-persons policy (D-050), backup and restore drill (`docs/operations/`), penetration test.
+
+## 2m. Owner's list of 2026-11-25 (D-199 to D-209)
+
+Done and deployed in two pull requests: #143 (tiers 1–2) and the tier 3 pull request.
+- Small fixes:
+  - messages read right to left;
+  - the city field is a type-then-pick combobox;
+  - no bookmarks on posts;
+  - public pages show the total number of people;
+  - no registered count on the family invitation;
+  - words such as «أقاربك» are no longer split.
+- Adding a relative: a father who is already known is not asked for.
+- Moderator merge of duplicates.
+- Invitations: when the father is not in the tree, the check asks for the husband's name.
+- Deceased women are named to verified relatives.
+- Far relatives appear in games and messages.
+- The tree print is drawn as a tree (`docs/ux/print-tree/`).
+- One card per person across families.
+- «راسله» entry points.
+
+Open:
+- Messaging a cross-family (linked) relative.
+- «رحّب به» for a relative who joined through another family.
+- Showing a linked woman's grandfather-in-law in her nasab.
 
 ## 2l. Marketing film «الدم يجمعنا... وقُربى تقرّبنا» (2026-11-24)
 

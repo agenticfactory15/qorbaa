@@ -28,7 +28,7 @@ describe('a relative who joined through another family', () => {
     expect(call[1]).toMatchObject({ method: 'POST', body: JSON.stringify({ answer: 'yes' }) });
   });
 
-  it('shows the wife he recorded as joined, without inviting her again, and opens her card in her family', async () => {
+  it('shows the wife he recorded as joined, without inviting her again, and keeps one card for her with only a link to her family tree', async () => {
     const wife = {
       me: 'fahd',
       person: { ...n('11111111-2222-3333-4444-555555555555', 'ريم', 'f', 'زوجتك', { registered: true, saved: true, linked: '99999999-2222-3333-4444-555555555555' }), family: 'المثال', familyId: null, tribe: null, alone: false,
@@ -43,7 +43,8 @@ describe('a relative who joined through another family', () => {
     expect(await screen.findByRole('heading', { name: 'ريم' })).toBeTruthy();
     expect(screen.getByText('مسجّلة في قُربى')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'ادعُها' })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'بطاقتها في عائلتها' }));
+    expect(screen.queryByRole('button', { name: 'بطاقتها في عائلتها' })).toBeNull(); // no second card offered
+    fireEvent.click(screen.getByRole('button', { name: 'شجرة عائلتها' }));
     await screen.findByText((_, el) => el?.tagName === 'SPAN' && el.className === 'state' && !!el.textContent?.includes('مسجّلة في قُربى') && !!document.querySelector('.focus:not([class*="st-"])'));
     expect(fetch.mock.calls.some(([url]) => url.includes('/family-focus/99999999-2222-3333-4444-555555555555'))).toBe(true);
   });

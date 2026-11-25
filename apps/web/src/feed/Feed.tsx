@@ -25,6 +25,7 @@ import { PushCard } from '../notifications/PushPrompts';
 
 const codeOf = (e: unknown) => (e instanceof ApiError ? e.code : 'unknown');
 const num = (n: number) => toArabicDigits(n);
+import { WriteTo } from '../messages/WriteTo';
 const waLink = (text: string) => `https://wa.me/?text=${encodeURIComponent(text)}`;
 /** #68-16: the text shared to WhatsApp is the same everywhere, and carries the post's link; relatives open it after signing in. */
 export const shareMessage = (p: Parameters<typeof shareText>[0] & { id: string }) => `${shareText(p)}\n${typeof location !== 'undefined' ? location.origin : ''}/post/${p.id}`;
@@ -59,6 +60,7 @@ function PostCard({ p, onChange, onRemoved, full = false, fresh = false }: { p: 
               <span className="menu-pop" role="menu">
                 {p.mine && !confirmDel && <button type="button" role="menuitem" className="danger" onClick={() => setConfirmDel(true)}>حذف الخبر</button>}
                 {p.mine && confirmDel && <><span className="hint">يُحذف لدى الجميع.</span><button type="button" role="menuitem" className="danger" disabled={busy} onClick={() => act(() => removePost(p.id), onRemoved, 'حذف الخبر')}>نعم، احذفه</button><button type="button" role="menuitem" onClick={() => { setConfirmDel(false); setMenu(false); }}>تراجع</button></>}
+                {!p.mine && p.state === 'published' && p.author.canMessage && <WriteTo personId={p.author.personId} gender={p.author.gender ?? 'm'} menu className="" />}
                 {!p.mine && p.state === 'published' && <ReportButton type="post" id={p.id} />}
               </span>
             )}
@@ -401,7 +403,11 @@ export function Notices({ onRead }: { onRead?: () => void }) {
       <a className="link-btn" href="/notifications">إعدادات التنبيهات</a>
       <ul className="kids">
         {box?.items.map(i => (
-          <li key={i.id}><a className="inbox-item" href={i.href}>{!i.read && <span className="dot-new" aria-label="جديد" />}<span className="nm">{i.text}<small><RelativeTime at={i.createdAt} /></small></span></a></li>
+          <li key={i.id}>
+            <a className="inbox-item" href={i.href}>{!i.read && <span className="dot-new" aria-label="جديد" />}<span className="nm">{i.text}<small><RelativeTime at={i.createdAt} /></small></span></a>
+            {/* A draft greeting, editable, never sent automatically; shown only when the server says he may be written to. */}
+            {i.welcome && <WriteTo personId={i.welcome.personId} gender={i.welcome.gender} label={i.welcome.gender === 'f' ? 'رحّبي بها' : 'رحّب به'} draft={`حيّاك الله في قُربى يا ${i.welcome.name}`} />}
+          </li>
         ))}
       </ul>
     </>

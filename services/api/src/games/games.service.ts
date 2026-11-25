@@ -625,7 +625,9 @@ export class GamesService {
     const item = (await this.challengeList(me)).find(x => x.id === id);
     if (!item) throw new NotFoundException();
     const phone = (await this.policy.visible(me.personId, item.other.personId, ['phone'])).has('phone');
-    return { ...item, seed: c.seed, canCall: phone };
+    const canMessage = (await this.policy.messageable(me.personId, [item.other.personId])).has(item.other.personId);
+    const gender = (await this.pool.query<{ gender: 'm' | 'f' }>('select gender from person where id = $1', [item.other.personId])).rows[0]?.gender ?? 'm';
+    return { ...item, seed: c.seed, canCall: phone, canMessage, otherGender: gender };
   }
 
   // ───────────── Guest play from WhatsApp (D-117) ─────────────

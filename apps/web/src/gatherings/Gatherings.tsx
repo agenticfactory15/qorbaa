@@ -3,6 +3,7 @@ import { toArabicDigits } from '@qurba/calendar';
 import { ApiError } from '../auth/api';
 import { ShareChoice, ShareStatus, type ShareAudience } from '../timeline/Share';
 import { openThread } from '../messages/api';
+import { WriteTo } from '../messages/WriteTo';
 import { askPush } from '../notifications/push';
 
 // Family gatherings, first version (#30, D-118 §2): an idea and a poll before any date, aimed at confirmed relatives
@@ -17,12 +18,14 @@ type AgeBand = 'youth' | 'middle' | 'elders';
 const AGE_LABEL: Record<AgeBand, string> = { youth: 'الشباب (١٨–٣٩)', middle: 'أهل الخبرة (٤٠–٥٩)', elders: 'الأجداد (٦٠ فأكثر)' };
 interface Target { ancestorId: string | null; city: string | null; gender: 'm' | 'f' | null; minors: boolean; ages: AgeBand[] }
 interface Options { grandfathers: { id: string; name: string; level: number }[]; cities: string[]; reach: number; myGender: 'm' | 'f' }
-interface Item { id: string; kindName: string; title: string; state: State; date: string | null; organizer: { name: string; title: string | null }; mine: boolean; answered: boolean; invited: number }
+interface Item { id: string; kindName: string; title: string; state: State; date: string | null; organizer: Organizer; mine: boolean; answered: boolean; invited: number }
+/** personId, gender and canMessage only when he did not hide his name; canMessage is the server's answer. */
+interface Organizer { name: string; title: string | null; personId?: string; gender?: 'm' | 'f'; canMessage?: boolean }
 type State = 'idea' | 'confirmed' | 'done' | 'cancelled';
 interface Question { id: string; text: string; multi: boolean; options: string[]; counts: number[]; mine: number[] | null }
 export interface Gathering {
   id: string; kindName: string; title: string; idea: string | null; state: State; mine: boolean; hideOrganizer: boolean;
-  organizer: { name: string; title: string | null };
+  organizer: Organizer;
   target: { ancestor: string | null; city: string | null; gender: 'm' | 'f' | null; minors: boolean; ages?: AgeBand[] | null; invited: number };
   when: { date: string | null; time: string | null; place: string | null; details: string | null } | null;
   cancelReason: string | null; attended: number | null; questions: Question[]; responses: number; help: number; helpers: string[];
@@ -231,6 +234,7 @@ export function GatheringView({ id }: { id: string }) {
         <span className={`gt-state s-${g.state}`}>{STATE[g.state]}</span>
         <h1 className="title">{g.title}</h1>
         <p className="hint">{g.kindName} · {g.mine ? `اقترحته أنت${g.hideOrganizer ? ' (اسمك مخفي عن المدعوين)' : ''}` : `اقترحه ${g.organizer.title ? `${g.organizer.title} ` : ''}${g.organizer.name}`}</p>
+        {!g.mine && !g.hideOrganizer && g.organizer.canMessage && g.organizer.personId && <WriteTo personId={g.organizer.personId} gender={g.organizer.gender ?? 'm'} />}
         {g.idea && <p>{g.idea}</p>}
         <p className="hint">المدعوون: {who} ({people(t.invited)})</p>
         {g.when && g.state !== 'cancelled' && <dl className="gt-when">

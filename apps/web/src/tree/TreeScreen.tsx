@@ -10,6 +10,7 @@ import { getFocus, getLinkedFocus, getKin, searchTree, type FocusView, type KinO
 import { AddRelativeSheet, DuplicateSheet, RemoveSheet, FactsSheet, InviteButton, MotherSheet } from './TreeActions';
 import { FamilyInviteSheet } from './FamilyInviteOption';
 import { PersonDetails } from '../privacy/PersonDetails';
+import { WriteTo } from '../messages/WriteTo';
 import { Avatar } from '../photo/Photo';
 import { BranchView, type DrawnSpot } from './BranchView';
 import { markSeen, TopTabs, unseen, useHashTab } from '../frame/TopTabs';
@@ -191,7 +192,7 @@ export function TreeScreen({ start = 'me', fix }: { start?: string; fix?: string
                 {p.nasab.map((n, i) => (
                   <span key={n.id}>
                     {i > 0 && <span className="bin"> {p.nasab[i - 1]!.gender === 'f' ? 'بنت' : 'بن'} </span>}
-                    <button type="button" aria-current={i === 0 ? 'true' : undefined} onClick={() => go(n.id)}>{n.name}</button>
+                    <button type="button" aria-current={i === 0 ? 'true' : undefined} onClick={() => go(n.id, n.restricted)}>{n.name}</button>
                     {n.id === view.me && <span className="you">أنت</span>}
                   </span>
                 ))}
@@ -229,8 +230,9 @@ export function TreeScreen({ start = 'me', fix }: { start?: string; fix?: string
               {!view.restricted && <>
                 <p className="full">{p.nasab.slice(0, 4).map((n, i) => (i ? `${p.nasab[i - 1]!.gender === 'f' ? 'بنت' : 'بن'} ` : '') + n.name).join(' ')}{p.family ? ` · عائلة ${p.family}` : ''}</p>
                 <span className="state"><i className={`mk ${st}`} aria-hidden="true" />{stLabel}</span>
-                {p.registered && !p.linked && !mine && !p.veiled && <PersonDetails personId={p.id} mine={false} />}
-                {p.linked && <button type="button" className="linkish" onClick={() => go(p.linked!, true)}>{p.gender === 'f' ? 'بطاقتها في عائلتها' : 'بطاقته في عائلته'}</button>}
+                {p.registered && !mine && !p.veiled && <PersonDetails personId={p.id} mine={false} />}
+                {/* One card per person: her data is gathered here; this only opens her family's own tree. */}
+                {p.linked && !p.veiled && <button type="button" className="linkish" onClick={() => go(p.linked!, true)}>{p.gender === 'f' ? 'شجرة عائلتها' : 'شجرة عائلته'}</button>}
                 <div className="stats">
                   {p.counts.sons + p.counts.daughters > 0 ? (
                     <>
@@ -281,6 +283,7 @@ export function TreeScreen({ start = 'me', fix }: { start?: string; fix?: string
                   <button type="button" className="btn primary small" onClick={() => setAdding(true)}>أضف قريبًا</button>
                   {mine && <button type="button" className="btn quiet small" onClick={() => setEditing(true)}>عدّل بياناتك</button>}
                   {/* D-092: someone who joined but never saved his sign-in can be invited again */}
+                  {!mine && !p.veiled && p.canMessage && <WriteTo personId={p.id} gender={p.gender} />}
                   {!mine && !p.linked && (!p.registered || !p.saved) && p.alive !== false && <InviteButton key={p.id} personId={p.id} label={p.gender === 'f' ? 'ادعُها' : 'ادعُه'} />}
                   <button type="button" className="btn quiet small" aria-haspopup="dialog" onClick={() => setPersonMenu(true)}>⋯ المزيد</button>
                   {notice && <p className="note" role="status">{typeof notice === 'string' ? notice : <>

@@ -167,11 +167,14 @@ export class GatheringsService {
   private canSee(r: Row, accountId: string) { return r.organizer_account_id === accountId || r.invited.includes(accountId); }
 
   /** Organiser's name for the participants, unless he hid it. */
-  private async organizer(r: Row, me: { personId: string; kin: Kinship; accountId: string }) {
+  private async organizer(r: Row, me: { personId: string; kin: Kinship; accountId: string }): Promise<{ name: string; title: string | null; personId?: string; gender?: 'm' | 'f'; canMessage?: boolean }> {
     if (r.organizer_account_id === me.accountId) return { name: 'أنت', title: null };
     if (r.hide_organizer) return { name: 'أحد أقاربك', title: null };
-    const n = (await this.pool.query<{ given: string }>('select given from person_name where person_id = $1', [r.organizer_person_id])).rows[0]?.given ?? '';
-    return { name: n, title: me.kin.title(me.personId, r.organizer_person_id) };
+    const row = (await this.pool.query<{ given: string; gender: 'm' | 'f' }>('select pn.given, p.gender from person_name pn join person p on p.id = pn.person_id where pn.person_id = $1', [r.organizer_person_id])).rows[0];
+    const n = row?.given ?? '';
+    // «راسله» (named): only when he did not hide his name, and only when the server says this viewer may write to him.
+    const canMessage = (await this.policy.messageable(me.personId, [r.organizer_person_id])).has(r.organizer_person_id);
+    return { name: n, title: me.kin.title(me.personId, r.organizer_person_id), personId: r.organizer_person_id, gender: row?.gender, canMessage };
   }
 
   async list(accountId: string) {

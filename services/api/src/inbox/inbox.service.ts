@@ -2,6 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import type { Pool } from 'pg';
 import { PG } from '../db/db';
 import type { Kinship } from '@qurba/kinship';
+import { PolicyService } from '../policy/policy.service';
 import { KinshipService } from '../kinship/kinship.service';
 import { titled } from '../kinship/address';
 
@@ -11,11 +12,14 @@ import { titled } from '../kinship/address';
 const GAME_NAMES: Record<string, string> = { matrix: 'ذاكرة المواقع', seq: 'تسلسل الأشكال', eagle: 'عين الصقر', color: 'تحدي الألوان', pattern: 'اكتشف النمط', rotate: 'تدوير الأشكال' };
 
 interface Viewer { personId: string | null; kin: Kinship | null }
-export interface InboxEntry { id: string; kind: string; text: string; href: string; createdAt: string; read: boolean }
+/** welcome: a relative who just joined and whom this reader may write to (the server's answer, never guessed): «رحّب به». */
+export interface InboxEntry { id: string; kind: string; text: string; href: string; createdAt: string; read: boolean; welcome?: { personId: string; name: string; gender: 'm' | 'f' } }
+/** The notices that say a relative joined. */
+const JOINED = new Set(['invitee_joined', 'linked_relative_joined']);
 
 @Injectable()
 export class InboxService {
-  constructor(@Inject(PG) private readonly pool: Pool, @Inject(KinshipService) private readonly kinship: KinshipService) {}
+  constructor(@Inject(PG) private readonly pool: Pool, @Inject(KinshipService) private readonly kinship: KinshipService, @Inject(PolicyService) private readonly policy: PolicyService) {}
 
   /** D-121: a relative is named by his kinship to the reader, «والدك سعد», «ابن عمك فهد». */
   private async name(v: Viewer, personId: string | null): Promise<string> {
@@ -117,7 +121,14 @@ export class InboxService {
     const v: Viewer = { personId: me, kin: me ? await this.kinship.engineFor(me) : null };
     for (const x of r.rows) {
       const t = await this.render(v, x.kind, x.object_ref);
-      if (t) items.push({ id: x.id, kind: x.kind, ...t, createdAt: x.created_at.toISOString(), read: !!x.read_at });
+      if (!t) continue;
+      const entry: InboxEntry = { id: x.id, kind: x.kind, ...t, createdAt: x.created_at.toISOString(), read: !!x.read_at };
+      const who = JOINED.has(x.kind) ? (x.object_ref ?? ':').split(':')[1] : null;
+      if (who && me && (await this.policy.messageable(me, [who])).has(who)) {
+        const p = (await this.pool.query<{ gender: 'm' | 'f'; given: string }>('select p.gender, n.given from person p join person_name n on n.person_id = p.id where p.id = $1', [who])).rows[0];
+        if (p) entry.welcome = { personId: who, name: p.given, gender: p.gender };
+      }
+      items.push(entry);
     }
     return { items, unread: items.filter(i => !i.read).length };
   }
