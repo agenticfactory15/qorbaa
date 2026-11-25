@@ -143,16 +143,20 @@ export class MessagesService {
     return a.account_id;
   }
 
-  /** Relatives I may write to: a name search, or my close relatives when nothing is typed. Named by kinship (D-121). */
+  /**
+   * Relatives I may write to: a name search (closest first, at most 20), or the closest ones when nothing is typed.
+   * Owner, 2026-11-25: it listed only the close circle and read an arbitrary 300 rows, so a relative who meets me at the
+   * 6th grandfather was missing. Every registered relative of the family is a candidate now, ranked by kinship, and each
+   * is checked against the policy (presence, messaging audience, blocks) before it is listed. Named by kinship (D-121).
+   */
   async recipients(accountId: string, qIn: unknown) {
     const me = await this.me(accountId);
     const q = normalizeName(typeof qIn === 'string' ? qIn.slice(0, 40) : '');
     const r = await this.pool.query<{ id: string; given: string }>(
       `select p.id, pn.given from person p join person_name pn on pn.person_id = p.id join account a on a.id = p.account_id and a.status = 'active'
-        where p.component_id = $1 and p.id <> $2 and ($3 = '' or pn.search_key like $3 || '%') limit 300`,
+        where p.component_id = $1 and p.id <> $2 and p.removed_at is null and ($3 = '' or pn.search_key like $3 || '%') limit 5000`,
       [me.comp, me.personId, q.replace(/[\\%_]/g, c => `\\${c}`)]);
-    let rows = r.rows.filter(x => me.kin.has(x.id));
-    if (!q) rows = rows.filter(x => me.kin.close(me.personId, x.id));
+    const rows = r.rows.filter(x => me.kin.has(x.id));
     rows.sort((a, b) => (me.kin.degree(me.personId, a.id) ?? 99) - (me.kin.degree(me.personId, b.id) ?? 99));
     const out: { personId: string; name: string }[] = [];
     for (const x of rows) {
