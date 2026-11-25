@@ -694,8 +694,8 @@ button.nav-item { border: 0; font: inherit; font-size: 12px; font-weight: 600; c
 .thread { display: flex; flex-direction: column; gap: 6px; }
 .msg { max-width: 82%; margin: 0; padding: 8px 12px; border-radius: var(--radius-lg); font-size: 15px; white-space: pre-wrap; overflow-wrap: break-word; }
 .msg small { display: block; font-size: var(--fs-badge); color: var(--muted); }
-.msg.them { background: var(--surface); border: 1px solid var(--line); align-self: flex-start; }
-.msg.me { background: var(--primary-soft); align-self: flex-end; }
+.msg.them { background: var(--surface); border: 1px solid var(--line); align-self: flex-end; }
+.msg.me { background: var(--primary-soft); align-self: flex-start; text-align: start; }
 .composer { display: flex; gap: var(--space-2); position: sticky; bottom: calc(72px + env(safe-area-inset-bottom, 0px)); background: var(--paper); padding-block: var(--space-2); }
 .composer input { flex: 1; min-width: 0; min-height: 44px; border: 1px solid var(--line); border-radius: var(--radius-pill); padding: 0 var(--space-4); background: var(--surface); color: var(--ink); font: inherit; font-size: 16px; }
 .composer .btn.small { width: auto; }
@@ -973,8 +973,8 @@ button.nav-item { border: 0; font: inherit; font-size: 12px; font-weight: 600; c
 .msg-pick button:hover, .msg-pick button:focus-visible { background: var(--primary-soft); }
 .msg-to { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); margin: 0; }
 .msg-row { display: flex; flex-direction: column; gap: 2px; }
-.msg-row.me { align-items: flex-end; }
-.msg-row.them { align-items: flex-start; }
+.msg-row.me { align-items: flex-start; }
+.msg-row.them { align-items: flex-end; }
 .msg-row .msg { max-width: 82%; }
 .msg-block { padding-bottom: var(--space-4); }
 /* ───────── Owner, 2026-11-24: the installed app (stores) and words that must never break ───────── */
