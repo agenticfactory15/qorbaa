@@ -266,7 +266,7 @@ export function JoinFlow({ token, preset, ownFamily = false }: { token?: string;
           {info && <p className="lead">{!info.overview && `فيها ${toArabicDigits(info.count)} اسمًا. `}اكتب اسمك لنبحث عن مكانك.</p>}
           {!info && <p className="lead">في عائلة <b>{family}</b>{tribe ? ` من ${tribe}` : ''}. {newFamily ? 'اكتب اسمك لتبدأ شجرة العائلة.' : 'اكتب اسمك كما في النسب لنبحث عن مكانك.'}</p>}
           {!newFamily && <p className="hint">{familyPage ? 'تظهر تفاصيل الأفراد بعد التحقق من صلتك بالعائلة.' : 'نقارن الأسماء بالشجرة فقط، ولا يظهر لك شيء من بياناتها.'}</p>}
-          <label className="field"><span>اسمك الأول <small className="hint">(مطلوب)</small></span><input value={name.given} onChange={e => setName({ ...name, given: e.target.value })} placeholder="مثل: خالد" /></label>
+          <label className="field"><span>اسمك الأول <small className="hint">(مطلوب)</small></span><input value={name.given} onChange={e => setName({ ...name, given: e.target.value })} placeholder="مثل: محمد" /></label>
           <label className="field"><span>اسم أبيك <small className="hint">(مطلوب)</small></span><input value={name.father} onChange={e => setName({ ...name, father: e.target.value })} placeholder="مثل: سعد" /></label>
           <label className="field"><span>اسم جدك <small className="hint">(اختياري، ويُطلب إن تشابهت الأسماء)</small></span><input value={name.grandfather ?? ''} onChange={e => setName({ ...name, grandfather: e.target.value || undefined })} /></label>
           {more.map((m, i) => (
