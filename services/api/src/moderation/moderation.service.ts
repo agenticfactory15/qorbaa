@@ -5,7 +5,7 @@ import { KinshipService } from '../kinship/kinship.service';
 import { refreshComponents } from '../kinship/graph';
 import { familyKey, normalizeName } from '@qurba/arabic';
 import { findOrCreateTribe, lockFamilyIdentity } from '../join/family';
-import { requireAdminFamily, requireAdminFamilyPerson } from '../persons/admin-scope';
+import { FAMILY_COMPONENTS_SQL, NO_FAMILY_SQL, requireAdminFamily, requireAdminFamilyPerson } from '../persons/admin-scope';
 import { removePerson } from '../changes/changes.service';
 import { changeSet, optionalNamePart, personOfAccount } from '../persons/persons';
 import { announceJoin } from '../persons/cross-family-join';
@@ -38,10 +38,17 @@ export class ModerationService {
     const name = normalizeName(raw);
     if (name.length < 2) throw bad('search_invalid');
     await requireAdminFamily(this.pool, familyId);
-    return (await this.pool.query<{ id: string; name: string; gender: 'm' | 'f'; father: string | null; accountId: string | null }>(
-      `select p.id, n.given as name, p.gender, coalesce(father.given, n.ancestor_names[1]) as father, p.account_id as "accountId"
-         from membership m
-         join person p on p.id = m.person_id and p.removed_at is null
+    const rows = (await this.pool.query<{ id: string; name: string; gender: 'm' | 'f'; father: string | null; accountId: string | null; outside: boolean }>(
+      `with scope as (
+         select m.person_id as id, false as outside from membership m
+          where m.group_id = $1 and m.basis = 'lineage' and m.status = 'active'
+         union all
+         select p.id, true as outside from person p
+          where p.removed_at is null and ${NO_FAMILY_SQL('p')} and p.component_id in (${FAMILY_COMPONENTS_SQL})
+       )
+       select p.id, n.given as name, p.gender, coalesce(father.given, n.ancestor_names[1]) as father, p.account_id as "accountId", s.outside
+         from scope s
+         join person p on p.id = s.id and p.removed_at is null
          join person_name n on n.person_id = p.id
          left join lateral (
            select fn.given, fn.search_key
@@ -51,9 +58,10 @@ export class ModerationService {
              join person_name fn on fn.person_id = fp.id
             where child.person_id = p.id order by r.created_at, r.id limit 1
          ) father on true
-        where m.group_id = $1 and m.basis = 'lineage' and m.status = 'active'
-          and position($2 in concat_ws(' ', n.search_key, coalesce(father.search_key, n.ancestor_names[1]), n.family)) > 0
+        where position($2 in concat_ws(' ', n.search_key, coalesce(father.search_key, n.ancestor_names[1]), n.family)) > 0
         order by (n.search_key = $2) desc, n.given, father.given, p.id limit 40`, [familyId, name])).rows;
+    // Members keep the shape they always had; only people attached to the family carry `outside: true`.
+    return rows.map(({ outside, ...row }) => (outside ? { ...row, outside: true as const } : row));
   }
 
   async adminManagePerson(actor: string, familyId: string, personId: string, b: Record<string, unknown>) {

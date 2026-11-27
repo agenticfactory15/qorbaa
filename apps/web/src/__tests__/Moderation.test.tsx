@@ -89,6 +89,26 @@ describe('moderation screens', () => {
     });
   });
 
+  it('marks a person attached to the family who belongs to no family with «بلا عائلة»', async () => {
+    vi.stubGlobal('fetch', vi.fn((url: string) => {
+      if (url.endsWith('/about')) return reply({ body: '', revisionId: null });
+      if (url.includes('/people?q=')) return reply([
+        { id: 'p1', name: 'نورة', father: 'عبدالله', gender: 'f', accountId: null },
+        { id: 'p2', name: 'ريم', father: 'مازن', gender: 'f', accountId: null, outside: true },
+      ]);
+      return reply({ state: 'account_reset' });
+    }));
+    render(<FamilyMaintenance family={family} onChange={vi.fn()} />);
+    fireEvent.click(screen.getByText('ابحث عن فرد في العائلة', { selector: 'summary' }));
+    fireEvent.change(screen.getByLabelText('اسم الشخص أو اسمه واسم أبيه'), { target: { value: 'ري' } });
+    fireEvent.click(screen.getByRole('button', { name: 'ابحث في العائلة' }));
+    expect(await screen.findByText('بلا عائلة')).toBeTruthy();
+    expect(screen.getAllByText('بلا عائلة')).toHaveLength(1);
+    expect(screen.getByText('ريم مازن', { exact: false }).textContent).toContain('بلا عائلة');
+    expect(screen.getByText('نورة عبدالله', { exact: false }).textContent).not.toContain('بلا عائلة');
+    expect(screen.getAllByRole('button', { name: 'احذف من الشجرة' })).toHaveLength(2);
+  });
+
   it('edits the same family and explicitly confirms removing a populated family', async () => {
     const fetch = vi.fn((_url: string, _init?: RequestInit) => reply({ ok: true, removedPeople: 12 }));
     const onChange = vi.fn();
