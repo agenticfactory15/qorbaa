@@ -55,6 +55,10 @@ All MVP v3 features in `MVP-V3-SCOPE.md` now have a working first version (§1).
    - Distant kinship titles stay «قريبك من الدرجة n» (FR-017 deferred).
 4. Before real data: legal review of the unregistered-persons policy (D-050), backup and restore drill (`docs/operations/`), penetration test.
 
+## 2n. «التعديلات» in «عائلتي» (branch `work/changelog`, not merged; waits for the owner's review)
+
+A read-only family timeline on top of `change_set`. Migration **055** adds `executed_at` and `family_id` (status alone does not prove execution: an import cancel marks a never-applied proposal «reverted», a moderator removal marks earlier removal requests «applied»). Every tree-UI write path records both in its own transaction (`changeSet()` for immediate edits, `apply()` for confirmed identity links and removals, the import, rollback, founding and prune paths for batches, `recordRevert()` for undo). Old rows are backfilled only with explicit evidence and one provable family (applied, normal sensitivity, single active family, or a moderator removal that names its family); identity links, imports, reverted and pending rows are never reconstructed. Read path: `GET /api/changes/family?family=&cursor=` (`services/api/src/changes/family-log.service.ts`): the family comes from the viewer's own membership, cursor on `(executed_at, id)`, the target, the editor, each value, the reason and the kinship are checked separately for the viewer at read time. Kinship is «صلة القرابة الحالية», computed now (four scopes, «صلة غير محددة» when unknown). UI: `apps/web/src/tree/FamilyChanges.tsx`, inside `FamilyPanel`. Not covered: the joining flows (`join.*`, `claim.*`) and `profile.declaration` are not tree edits; `imports/duplicates.ts` operator tools do not record a family. Screenshot: `docs/ux/changelog/family-changes.png`. Tests: `services/api/test/changes-family.test.ts`, `apps/web/src/__tests__/FamilyChanges.test.tsx`.
+
 ## 2m. Owner's list of 2026-11-25 (D-199 to D-209)
 
 Done and deployed in two pull requests: #143 (tiers 1–2) and the tier 3 pull request.
