@@ -65,7 +65,7 @@ export class ModerationService {
         if (person.account_id) throw new ConflictException({ error: 'registered' });
         if ((await c.query(`select 1 from person_record pr join relation r on r.from_record = pr.id and r.type = 'PARENT_OF'
                              where pr.person_id = $1 limit 1`, [personId])).rowCount) throw new ConflictException({ error: 'has_children' });
-        const change = await changeSet(c, actor, 'person.remove', { node: personId, reason });
+        const change = await changeSet(c, actor, 'person.remove', { node: personId, reason }, 'normal', 'applied', familyId);
         await c.query('update change_set set target_person_id = $2 where id = $1', [change, personId]);
         await removePerson(c, personId, actor);
         await this.roles.audit(c, actor, 'admin.person_remove', `person:${personId}`, { family: familyId, reason });

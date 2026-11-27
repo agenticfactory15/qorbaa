@@ -1,3 +1,4 @@
+import { markExecuted } from '../changes/executed';
 import { BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { track } from '../analytics/analytics';
 import { createHash } from 'node:crypto';
@@ -601,6 +602,7 @@ export class ImportsService {
         `update import_batch set state = 'committed', committed_at = now(), change_set_id = $2, anchor_xref = $3, anchor_person_id = $4,
                 counts_json = $5, purge_after = now() + make_interval(days => $6) where id = $1`,
         [id, cs, anchorXref, anchorPerson, JSON.stringify(counts), PURGE_DAYS]);
+      await markExecuted(c, cs, { person: anchorPerson }); // one summarised event for the batch, in the family it was attached to
       track(accountId, 'import_committed', { persons: w.persons, matched: implied.length + same.length });
     });
     return this.view(accountId, id);

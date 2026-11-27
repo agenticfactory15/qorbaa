@@ -2,6 +2,7 @@ import { BadRequestException } from '@nestjs/common';
 import type { Pool, PoolClient } from 'pg';
 import { normalizeName } from '@qurba/arabic';
 import { refreshComponents, relationPersons } from '../kinship/graph';
+import { appliesAtOnce, markExecuted } from '../changes/executed';
 
 // Creating persons and relations, shared by profile completion, adding relatives and imports.
 // Names are stored in separate fields (D-061); every relation points at records, never at persons (D-042).
@@ -44,12 +45,18 @@ export function optionalNamePart(v: unknown): string | null | undefined {
   return t;
 }
 
-export async function changeSet(c: Db, author: string | null, kind: string, payload: unknown, sensitivity: 'normal' | 'sensitive' = 'normal', state: 'applied' | 'pending' = 'applied'): Promise<string> {
+export async function changeSet(c: Db, author: string | null, kind: string, payload: unknown, sensitivity: 'normal' | 'sensitive' = 'normal', state: 'applied' | 'pending' = 'applied', executedIn?: string | null): Promise<string> {
   const r = await c.query<{ id: string }>(
     'insert into change_set (author_account_id, kind, payload_json, sensitivity, state) values ($1, $2, $3, $4, $5) returning id',
     [author, kind, JSON.stringify(payload ?? {}), sensitivity, state],
   );
-  return r.rows[0]!.id;
+  const id = r.rows[0]!.id;
+  // «التعديلات»: a change written as applied from the tree UI is executed in this transaction; record when and where.
+  if (state === 'applied' && appliesAtOnce(kind)) {
+    const p = (payload ?? {}) as Record<string, unknown>;
+    await markExecuted(c, id, { family: executedIn, person: String(p.node ?? p.person ?? '') });
+  }
+  return id;
 }
 
 /** A new person with one user-entered record. Returns both ids. */

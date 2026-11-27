@@ -284,6 +284,7 @@ export class ProfileService {
       const gender: Gender = kind === 'spouse' ? (p.gender === 'm' ? 'f' : 'm') : 'f';
       const cs = await changeSet(c, accountId, `profile.add_${kind}`, { person: p.personId });
       const other = await createPerson(c, { name, gender, life, createdBy: accountId });
+      await c.query("update change_set set payload_json = payload_json || jsonb_build_object('added', $2::text) where id = $1", [cs, other.personId]);
       if (kind === 'mother') await addRelation(c, 'PARENT_OF', other.recordId, p.recordId, 'confirmed', accountId, cs);
       if (kind === 'spouse') {
         const [h, w] = p.gender === 'm' ? [p.recordId, other.recordId] : [other.recordId, p.recordId];
