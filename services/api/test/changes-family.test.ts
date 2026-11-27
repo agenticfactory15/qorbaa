@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { ged } from '@qurba/gedcom';
 import { createPerson, addRelation } from '../src/persons/persons';
 import { refreshComponents } from '../src/kinship/graph';
@@ -247,7 +248,7 @@ describe.skipIf(!testUrl)('family changes log', () => {
     const other = (await ctx.pool.query<{ id: string }>(`insert into kin_group (kind, name) values ('family', 'أخرى') returning id`)).rows[0]!.id;
     await ctx.pool.query(`insert into membership (person_id, group_id, basis) values ($1, $2, 'marriage')`, [P().noura, other]);
     await ctx.pool.query('delete from membership where person_id = $1', [P().salman]);
-    const sql = readFileSync(new URL('../migrations/055_change_log_family.sql', import.meta.url), 'utf8');
+    const sql = readFileSync(resolve(__dirname, '../migrations/055_change_log_family.sql'), 'utf8');
     await ctx.pool.query(sql.slice(sql.indexOf('with ev as')));
     const row = async (id: string) => (await ctx.pool.query<{ executed_at: Date | null; family_id: string | null }>('select executed_at, family_id from change_set where id = $1', [id])).rows[0]!;
     expect(await row(ok)).toMatchObject({ family_id: fam, executed_at: new Date('2026-02-01T10:00:00Z') });
