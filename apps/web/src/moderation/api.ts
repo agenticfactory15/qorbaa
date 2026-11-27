@@ -29,7 +29,8 @@ export const aAct = (id: string, action: 'hide' | 'dismiss' | 'restore' | 'detac
 export interface AdminFamily { id: string; name: string; parentId: string | null; tribe: string | null; members: number; moderator: string | null }
 export const aFamilies = () => call<AdminFamily[]>('admin/families');
 export interface AdminAbout { body: string; revisionId: string | null }
-export interface AdminFamilyPerson { id: string; name: string; gender: 'm' | 'f'; father: string | null; accountId: string | null }
+/** `outside` is true for a person attached to the family who belongs to no family (absent for members). */
+export interface AdminFamilyPerson { id: string; name: string; gender: 'm' | 'f'; father: string | null; accountId: string | null; outside?: true }
 export type AdminPersonAction = 'reset_account' | 'remove';
 const adminFamily = (family: string) => `admin/families/${family}`;
 export const editAdminFamily = (family: AdminFamily, values: { name: string; tribe?: string | null; reason: string }) =>
