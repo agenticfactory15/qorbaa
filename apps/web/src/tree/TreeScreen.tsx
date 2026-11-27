@@ -19,6 +19,7 @@ import { getFamily, type FamilyPage } from '../pages/api';
 import { BioCard, getBio, type Bio } from '../pages/Bio';
 import { toArabicDigits as AR } from '@qurba/calendar';
 import { KinshipBox, KinshipDetail } from './KinshipView';
+import { FamilyChangesSection } from './FamilyChanges';
 
 // Tree focus view for phones (FR-012, D-068), from the owner-approved trial (spikes/tree-render/focus): one person at a
 // time, read top to bottom like a nasab. No pan, no zoom: vertical scroll and tap. Bottom bar: رجوع · أنا · ابحث.
@@ -506,6 +507,7 @@ function FamilyPanel({ person, onShare }: { person: { id: string; family: string
       <ul className="needs">{links.map(([href, t, sub]) => (
         <li key={href} className="need plain"><a className="t" href={href}><b>{t}</b><small>{sub}</small></a><span aria-hidden="true">←</span></li>
       ))}</ul>
+      {person.familyId && <FamilyChangesSection familyId={person.familyId} />}
     </>
   );
 }
