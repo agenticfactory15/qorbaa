@@ -1,7 +1,8 @@
 import { isStoreBuild } from '../platform/buildTarget';
+import { Capacitor } from '@capacitor/core';
 
 // Client for the sign-in endpoints (services/api/src/identity, D-084, D-088). Same-origin; the session is an httpOnly cookie.
-export interface Methods { google: boolean; password: boolean; mail: boolean }
+export interface Methods { google: boolean; password: boolean; mail: boolean; googleAndroid?: boolean }
 export interface Me { signedIn: true; password: { email: string; emailVerified: boolean } | null; google: boolean; analytics?: string | null }
 
 /** The API's error code ({ error }) and HTTP status. */
@@ -25,9 +26,12 @@ async function call<T>(path: string, body?: unknown): Promise<T> {
 }
 
 export const getMethods = async () => {
-  const methods = await call<Methods>('methods');
-  return isStoreBuild ? { ...methods, google: false } : methods;
+  const android = isStoreBuild && Capacitor.getPlatform() === 'android';
+  const methods = await call<Methods>(android ? 'methods?client=android' : 'methods');
+  return isStoreBuild ? { ...methods, google: android && methods.googleAndroid === true } : methods;
 };
+export const startAndroidGoogle = (mode: 'link' | 'signin', challenge: string) => call<{ state: string }>('google/android/start', { mode, challenge });
+export const redeemAndroidGoogle = (ticket: string, proof: string) => call<{ mode: 'link' | 'signin' }>('google/android/redeem', { ticket, proof });
 export const getMe = () => call<Me>('me');
 export const addPassword = (email: string, password: string) => call<{ email: string; emailSent: boolean }>('password', { email, password });
 export const resendVerify = () => call<{ emailSent: boolean }>('email/resend', {});

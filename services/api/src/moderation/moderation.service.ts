@@ -93,6 +93,7 @@ export class ModerationService {
       await c.query('update session set revoked_at = now() where account_id = $1 and revoked_at is null', [account]);
       await c.query('update credential set revoked_at = now() where account_id = $1 and revoked_at is null', [account]);
       await c.query('delete from oauth_flow where account_id = $1', [account]);
+      await c.query('delete from oauth_android_result where account_id = $1', [account]);
       await c.query('update role_assignment set ends = now() where account_id = $1 and ends is null', [account]);
       // Close previous personal links, including used invitation-only links that could otherwise reopen a new account.
       await c.query(`update invite i set declined_at = now() from person_record pr

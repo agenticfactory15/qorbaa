@@ -1,5 +1,8 @@
 package com.qorbaa.members.preview;
 
+import android.content.ActivityNotFoundException;
+import android.content.Intent;
+import android.net.Uri;
 import android.util.Base64;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
@@ -39,6 +42,25 @@ public class QurbaApiPlugin extends Plugin {
     @PluginMethod
     public void configuration(PluginCall call) {
         call.resolve(new JSObject().put("origin", getConfig().getString("origin", "")));
+    }
+
+    @PluginMethod
+    public void openGoogle(PluginCall call) {
+        String state = call.getString("state", "");
+        Uri origin = Uri.parse(getConfig().getString("origin", ""));
+        if (!state.matches("[A-Za-z0-9_-]{43}") || !"https".equals(origin.getScheme()) || origin.getHost() == null) {
+            call.reject("Invalid Google sign-in request");
+            return;
+        }
+        Uri url = origin.buildUpon().path("/api/auth/google/android/open").appendQueryParameter("state", state).build();
+        getActivity().runOnUiThread(() -> {
+            try {
+                getActivity().startActivity(new Intent(Intent.ACTION_VIEW, url).addCategory(Intent.CATEGORY_BROWSABLE));
+                call.resolve();
+            } catch (ActivityNotFoundException error) {
+                call.reject("No browser is available");
+            }
+        });
     }
 
     @PluginMethod

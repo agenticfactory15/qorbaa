@@ -5,6 +5,7 @@ type NativeResponse = { status: number; contentType: string; body: string };
 
 export const previewApi = registerPlugin<{
   configuration(): Promise<{ origin: string }>;
+  openGoogle(options: { state: string }): Promise<void>;
   request(options: NativeRequest): Promise<NativeResponse>;
 }>('QurbaApi');
 

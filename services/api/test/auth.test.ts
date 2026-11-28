@@ -1,4 +1,5 @@
 import 'reflect-metadata';
+import { createHash, randomBytes } from 'node:crypto';
 import { Test } from '@nestjs/testing';
 import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
@@ -75,6 +76,42 @@ describe.skipIf(!url)('sign-in after verification (D-084, D-088)', () => {
 
   it('reports which methods work on this server', async () => {
     expect((await http().get('/api/auth/methods')).body).toEqual({ google: true, password: true, mail: true });
+    expect((await http().get('/api/auth/methods?client=android')).body.googleAndroid).toBe(true);
+  });
+
+  it('links and signs in on Android through a one-time browser handoff tied to the app proof', async () => {
+    const memberCookie = await verifiedFahd();
+    const proof = randomBytes(32).toString('base64url');
+    const challenge = createHash('sha256').update(proof).digest('base64url');
+
+    async function openInBrowser(mode: 'link' | 'signin', cookie?: string) {
+      const begin = http().post('/api/auth/google/android/start');
+      if (cookie) begin.set('Cookie', cookie);
+      const { body: { state } } = await begin.send({ mode, challenge }).expect(200);
+      const redirect = await http().get('/api/auth/google/android/open').query({ state }).expect(302);
+      google.nonce = new URL(redirect.headers.location!).searchParams.get('nonce')!;
+      const browserCookie = String(redirect.headers['set-cookie']).split(';')[0]!;
+      const callback = await http().get('/api/auth/google/callback').set('Cookie', browserCookie).query({ state, code: 'mock-code' }).expect(200);
+      expect(callback.headers['cache-control']).toBe('no-store');
+      expect(cookieOf(callback)).toBeUndefined();
+      expect(callback.text).toContain('#Intent;scheme=qorbaa-preview;package=com.qorbaa.members.preview;end');
+      return callback.text.match(/ticket=([A-Za-z0-9_-]{43})/)![1]!;
+    }
+
+    await http().post('/api/auth/google/android/start').send({ mode: 'link', challenge }).expect(401);
+    const linkTicket = await openInBrowser('link', memberCookie);
+    expect((await http().get('/api/auth/me').set('Cookie', memberCookie)).body.google).toBe(false);
+    await http().post('/api/auth/google/android/redeem').send({ ticket: linkTicket, proof }).expect(400);
+    await http().post('/api/auth/google/android/redeem').set('Cookie', memberCookie).send({ ticket: linkTicket, proof }).expect(200, { mode: 'link' });
+    expect((await http().get('/api/auth/me').set('Cookie', memberCookie)).body.google).toBe(true);
+
+    const signInTicket = await openInBrowser('signin');
+    await http().post('/api/auth/google/android/redeem').send({ ticket: signInTicket, proof: randomBytes(32).toString('base64url') }).expect(400);
+    const signIn = await http().post('/api/auth/google/android/redeem').send({ ticket: signInTicket, proof }).expect(200, { mode: 'signin' });
+    const appCookie = cookieOf(signIn);
+    expect(appCookie).toBeTruthy();
+    expect((await http().get('/api/auth/me').set('Cookie', appCookie!)).body).toMatchObject({ signedIn: true, google: true });
+    await http().post('/api/auth/google/android/redeem').send({ ticket: signInTicket, proof }).expect(400);
   });
 
   it('me needs a session', async () => {

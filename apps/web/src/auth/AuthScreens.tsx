@@ -147,7 +147,7 @@ export function ChooseSignIn({ later = false }: { later?: boolean } = {}) {
         <>
           {methods.google && <GoogleButton href={googleHref('link')} />}
           <button type="button" className={methods.google ? 'btn quiet' : 'btn primary'} onClick={() => setMode('email')}>البريد الإلكتروني وكلمة المرور</button>
-          <InAppNote google={methods.google} />
+          {!isStoreBuild && <InAppNote google={methods.google} />}
         </>
       )}
       {mode === 'email' && (
@@ -222,7 +222,7 @@ export function SignIn({ search = '' }: { search?: string }) {
         {g && <p className={g.ok ? 'note' : 'alert'} role={g.ok ? 'status' : 'alert'}>{g.text}</p>}
         {methods === 'offline' && <p className="alert" role="alert">{errorText('offline')}</p>}
         {m?.google && <GoogleButton href={googleHref('signin')} kind="signin" />}
-        {m && <InAppNote google={m.google} />}
+        {!isStoreBuild && m && <InAppNote google={m.google} />}
       </section>
       <form className="flow" onSubmit={submit} noValidate>
         <label className="field">
@@ -424,6 +424,7 @@ export function Account({ search = '' }: { search?: string }) {
     try { const r = await resendVerify(); setResent(r.emailSent ? 'أرسلنا رابط تأكيد جديدًا.' : 'لم يُرسل البريد.'); } catch (e) { setResent(errorText(codeOf(e))); } finally { setBusy(false); }
   }
 
+  const m = methods && methods !== 'offline' ? methods : null;
   if (me === null) return <Shell busy><p className="muted" role="status">لحظة…</p></Shell>;
   if (me === 'offline') return <Shell><section className="flow"><Heading>تعذّر الاتصال</Heading><p className="lead">{errorText('offline')}</p></section></Shell>;
   if (me === 'out') {
@@ -431,13 +432,12 @@ export function Account({ search = '' }: { search?: string }) {
       <Shell>
         <section className="flow">
           <Heading>لست داخلًا</Heading>
-          <p className="lead">{isStoreBuild ? 'ادخل ببريدك وكلمة المرور.' : 'ادخل ببريدك وكلمة المرور أو بحساب Google المرتبط بك.'}</p>
+          <p className="lead">{!isStoreBuild || m?.google ? 'ادخل ببريدك وكلمة المرور أو بحساب Google المرتبط بك.' : 'ادخل ببريدك وكلمة المرور.'}</p>
           <a className="btn primary" href="/sign-in">الدخول</a>
         </section>
       </Shell>
     );
   }
-  const m = methods && methods !== 'offline' ? methods : null;
   const pw = me.password;
   return (
     <Shell>

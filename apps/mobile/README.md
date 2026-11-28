@@ -37,8 +37,10 @@ pnpm --filter @qurba/mobile sync:android
 
 The CI artifact `qorbaa-android-production-unsigned` contains the verified unsigned bundle. The Play Console owner signs it with the registered upload key and distributes it to internal testers. For the production Android App Links association on `qorbaa.com`, use the Play app signing certificate fingerprint with `com.qorbaa`. Verify account access, games and WhatsApp links on an enrolled device before promotion.
 
+Android Google sign-in and linking use the existing Google web client and registered HTTPS callback. The member completes Google in the browser, then taps «افتح تطبيق قُربى». The browser gets a short-lived, single-use ticket, and only the app that started the flow can redeem it for its session. Deploy API migration 057 before expecting the Android Google button to appear. Verify both account linking and a fresh sign-in on an Android device.
+
 ## Before a member pilot
 
 - On both platforms, verify email sign-in, recovery, logout and restart with a synthetic account. Try a personal and a public family invitation from WhatsApp and return to a protected news or tree link after signing in. Try the same links with the app absent. The deployment owner administers the association files and signing identities.
-- Verify the Google browser OAuth handoff, native notifications and registration cleanup, and device handling for downloads, sharing, keyboard, navigation and the large tree. Google sign-in in the packaged preview uses the fallback website for members whose only credential is Google. The existing web push channel stays available on the PWA.
+- Verify the Google browser OAuth handoff on Android, native notifications and registration cleanup, and device handling for downloads, sharing, keyboard, navigation and the large tree. The iOS preview directs members who use only Google to the website. The existing web push channel stays available on the PWA.
 - Complete account deletion and privacy disclosures, agree on final package IDs and store accounts, and keep release signing and submission separate from preview builds.

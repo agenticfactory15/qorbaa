@@ -137,7 +137,8 @@ jobs:
           assert manifest.attrib["package"] == "com.qorbaa"
           assert any(element.get(android + "name") == "com.qorbaa.members.preview.MainActivity" for element in manifest.iter("activity"))
           assert any(element.get(android + "authorities") == "com.qorbaa.fileprovider" for element in manifest.iter("provider"))
-          assert {element.get(android + "host") for element in manifest.iter("data") if element.get(android + "host")} == {"qorbaa.com"}
+          assert {element.get(android + "host") for element in manifest.iter("data") if element.get(android + "scheme") == "https"} == {"qorbaa.com"}
+          assert any(element.get(android + "scheme") == "qorbaa" and element.get(android + "host") == "auth" and element.get(android + "path") == "/google" for element in manifest.iter("data"))
           assert manifest.find("application").get(android + "debuggable") != "true"
           ' "$RUNNER_TEMP/qurba-manifest.xml"
           unzip -p "$bundle" base/assets/capacitor.config.json |
