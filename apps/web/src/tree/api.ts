@@ -7,10 +7,14 @@ export interface TreeNode { id: string; name: string; gender: 'm' | 'f'; alive: 
   linked?: string }
 export interface FocusView {
   me: string;
+  /** The server's answer: offer the import page? */
+  canImport?: boolean;
   restricted?: true;
   person: TreeNode & {
     /** The server's answer: may the viewer write to this person? Drives «راسله». */
     canMessage?: boolean;
+    /** The server's answer: 'full' (edit, add, remove, merge, link), 'own' (own facts only) or 'none'. Absent = full. */
+    edit?: 'full' | 'own' | 'none';
     family: string | null;
     familyId?: string | null;
     tribe?: { id: string; name: string } | null;

@@ -11,9 +11,15 @@ async function call<T>(path: string, method = 'GET', body?: unknown): Promise<T>
   if (!r.ok) throw new ApiError(r.status, json?.error ?? `http_${r.status}`);
   return json as T;
 }
-export type ObjectType = 'post' | 'comment' | 'memory' | 'about' | 'account' | 'message';
-export interface ReportRow { id: string; objectType: ObjectType; objectId: string; reason: string; state: string; excerpt: string; objectState: string; createdAt: string }
-export const report = (objectType: ObjectType, objectId: string, reason: string) => call<{ ok: true }>('reports', 'POST', { objectType, objectId, reason });
+export type ObjectType = 'post' | 'comment' | 'memory' | 'about' | 'account' | 'message' | 'change';
+/** `change` and `reportKind` only for a report on an edit (ticket #147): the event as this moderator may read it. */
+export interface ReportRow { id: string; objectType: ObjectType; objectId: string; reason: string; state: string; excerpt: string; objectState: string; createdAt: string; reportKind?: 'correction' | 'abuse' | null;
+  change?: { label: string; person: { personId: string | null; name: string } | null; actor: { personId: string | null; name: string } | null; details: { diff: { field: string; before: string; after: string }[] } } | null }
+export const report = (objectType: ObjectType, objectId: string, reason: string, kind?: 'correction' | 'abuse') => call<{ ok: true }>('reports', 'POST', { objectType, objectId, reason, ...(kind ? { kind } : {}) });
+export interface EditRestriction { id: string; familyId: string; level: 'family' | 'self'; reason: string; at: string; person: { personId: string | null; name: string } }
+export const getRestrictions = () => call<{ restrictions: EditRestriction[] }>('moderation/restrictions');
+export const imposeRestriction = (accountPersonId: string, level: 'family' | 'self', reason: string) => call<{ id: string }>('moderation/restrictions', 'POST', { accountPersonId, level, reason });
+export const liftRestriction = (id: string) => call<{ ok: true }>(`moderation/restrictions/${id}/lift`, 'POST', {});
 export const myRoles = () => call<{ moderator: boolean; superAdmin: boolean }>('me/roles');
 export interface ModCounts { open: number; objections: number; handled: number; escalated: number }
 export type ModView = 'open' | 'handled' | 'escalated';

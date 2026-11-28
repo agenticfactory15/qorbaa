@@ -141,15 +141,18 @@ export function TreeScreen({ start = 'me', fix }: { start?: string; fix?: string
     <div className="tree">
       {tops}
       <main className="tree-wrap" id={`panel-${ttab}`}>
-        {ttab === 'new' ? <RecentPanel list={recent} /> : <FamilyPanel person={view!.person} onShare={() => setShare(true)} />}
+        {ttab === 'new' ? <RecentPanel list={recent} /> : <FamilyPanel person={view!.person} canImport={view!.canImport !== false} onShare={() => setShare(true)} />}
       </main>
       {share && <FamilyInviteSheet onClose={() => setShare(false)} />}
     </div>
   );
 
-  const editAddRelative = () => { setEditing(false); setAdding(true); };
+  // Ticket #147: the server decides what this card offers (never a message or an explanation): 'full', 'own' (own facts only) or 'none'.
+  const canAdd = (p?.edit ?? 'full') === 'full';
+  const canFacts = (p?.edit ?? 'full') !== 'none';
+  const editAddRelative = canAdd ? () => { setEditing(false); setAdding(true); } : undefined;
   const localFatherId = view?.fatherGeneration.find(node => node.id === view.fatherId && !node.restricted)?.id;
-  const canChooseMother = !p?.mother && !!localFatherId;
+  const canChooseMother = canAdd && !p?.mother && !!localFatherId;
   const editChooseMother = canChooseMother ? () => { setEditing(false); setPick('mother'); } : undefined;
 
   return (
@@ -281,8 +284,8 @@ export function TreeScreen({ start = 'me', fix }: { start?: string; fix?: string
                 {p.veiled ? <div className="flow">
                   <p className="hint">يظهر الاسم حسب إعداد الخصوصية.</p>
                 </div> : <div className="actions card-actions">
-                  <button type="button" className="btn primary small" onClick={() => setAdding(true)}>أضف قريبًا</button>
-                  {mine && <button type="button" className="btn quiet small" onClick={() => setEditing(true)}>عدّل بياناتك</button>}
+                  {canAdd && <button type="button" className="btn primary small" onClick={() => setAdding(true)}>أضف قريبًا</button>}
+                  {mine && canFacts && <button type="button" className="btn quiet small" onClick={() => setEditing(true)}>عدّل بياناتك</button>}
                   {/* D-092: someone who joined but never saved his sign-in can be invited again */}
                   {!mine && !p.veiled && p.canMessage && <WriteTo personId={p.id} gender={p.gender} />}
                   {!mine && !p.linked && (!p.registered || !p.saved) && p.alive !== false && <InviteButton key={p.id} personId={p.id} label={p.gender === 'f' ? 'ادعُها' : 'ادعُه'} />}
@@ -344,7 +347,7 @@ export function TreeScreen({ start = 'me', fix }: { start?: string; fix?: string
               <li><a href="/elders">كبار العائلة</a></li>
               <li><a href="/confirmations">تأكيدات بانتظارك</a></li>
               <li><a href="/tree/edits">تعديلاتي</a></li>
-              <li><a href="/import">استيراد ملف شجرة (GEDCOM)</a></li>
+              {view?.canImport !== false && <li><a href="/import">استيراد ملف شجرة (GEDCOM)</a></li>}
               <li><a href="/tree/quality">جودة البيانات</a></li>
               {/* Owner's note of 2026-11-24: only what he may see; women hidden from him are «كريمة» (D-154). */}
               <li><a href="/api/tree/export.xlsx" download>صدّر الشجرة ملف Excel</a></li>
@@ -363,19 +366,19 @@ export function TreeScreen({ start = 'me', fix }: { start?: string; fix?: string
               <li><button type="button" onClick={() => { setPersonMenu(false); setSheet('kin'); }}>{`أقارب${his}`}</button></li>
               {!mine && p.path.length > 0 && <li><button type="button" onClick={() => { setPersonMenu(false); setSheet('path'); }}>صلة القرابة</button></li>}
               {p.gender === 'm' && p.counts.descendants > 0 && <li><button type="button" onClick={() => { setPersonMenu(false); setSpot(null); setDescOf(p.id); setMode('drawn'); }}>{`ذريت${his} كشجرة`}</button></li>}
-              {!mine && <li><button type="button" onClick={() => { setPersonMenu(false); setEditing(true); }}>عدّل البيانات</button></li>}
+              {!mine && canFacts && <li><button type="button" onClick={() => { setPersonMenu(false); setEditing(true); }}>عدّل البيانات</button></li>}
               {p.alive === false && <li><a href={`/wafa/${p.id}`}>صفحة {p.gender === 'f' ? 'وفائها' : 'وفائه'}</a></li>}
               <li><a href={`/card/${p.id}`}>بطاقة النسب</a></li>
               {!mine && <li><a href={`/notes/${p.id}`}>ملاحظاتي</a></li>}
             </ul>
-            {(canChooseMother || (!mine && !p.registered)) && <>
+            {(canChooseMother || (canAdd && !mine && !p.registered)) && <>
               <p className="menu-h">تصحيح الشجرة</p>
               <ul className="menu-list">
                 {/* Owner's report: his mother among his father's wives; a person added twice by mistake. */}
                 {canChooseMother && <li><button type="button" onClick={() => { setPersonMenu(false); setPick('mother'); }}>{mine ? 'أمي' : `أم ${p.name}`} من زوجات {mine ? 'أبي' : 'أبيه'}</button></li>}
-                {!mine && !p.registered && <li><button type="button" onClick={() => { setPersonMenu(false); setPick('dup'); }}>هذا الشخص مكرر</button></li>}
+                {canAdd && !mine && !p.registered && <li><button type="button" onClick={() => { setPersonMenu(false); setPick('dup'); }}>هذا الشخص مكرر</button></li>}
                 {/* Owner, 2026-11-17: an unregistered person may be removed (not one with children recorded). */}
-                {!mine && !p.registered && <li><button type="button" onClick={() => { setPersonMenu(false); setPick('remove'); }}>احذفه من الشجرة</button></li>}
+                {canAdd && !mine && !p.registered && <li><button type="button" onClick={() => { setPersonMenu(false); setPick('remove'); }}>احذفه من الشجرة</button></li>}
               </ul>
             </>}
           </div>
@@ -405,10 +408,10 @@ export function TreeScreen({ start = 'me', fix }: { start?: string; fix?: string
       {editing && p && (mine ? <PersonalDetailsSheet onClose={() => setEditing(false)} onSaved={() => void load(p.id)}
         onAddRelative={editAddRelative} onChooseMother={editChooseMother} /> : <FactsSheet node={{ id: p.id, name: p.name, gender: p.gender }} onClose={() => setEditing(false)} onSaved={() => void load(p.id)}
         onAddRelative={editAddRelative} onChooseMother={editChooseMother}
-        onLinked={matched => { setEditing(false); setNotice({
+        onLinked={canAdd ? matched => { setEditing(false); setNotice({
           text: matched ? 'طُوبق سجل القريب في شجرة عائلته. اعرض الأقارب المقرّبين من' : 'حُفظ ارتباط القريب بالعائلة. يمكنك مطابقة سجله لعرض الأقارب المقرّبين.',
           showFamilyConnections: matched,
-        }); void load(p.id); }} />)}
+        }); void load(p.id); } : undefined} />)}
       {adding && p && <AddRelativeSheet node={{ id: p.id, name: p.name, gender: p.gender, hasFather: !!localFatherId, hasMother: !!p.mother && !p.mother.restricted, spouses: p.spouses.filter(x => !x.restricted).map(x => ({ id: x.id, name: x.name })) }} onClose={() => { setAdding(false); setAddInitial(null); }} onAdded={() => void load(p.id)} initial={addInitial} />}
       {searching && <SearchSheet onClose={() => setSearching(false)} onPick={id => { setSearching(false); go(id); }} />}
     </div>
@@ -483,7 +486,7 @@ function RecentPanel({ list }: { list: Recent[] | null }) {
 }
 
 /** D-126 «عائلتي»: the family at a glance and everything about the family as a whole, gathered from the «⋯» menu. */
-function FamilyPanel({ person, onShare }: { person: { id: string; family: string | null; familyId?: string | null; tribe?: { id: string; name: string } | null }; onShare: () => void }) {
+function FamilyPanel({ person, canImport, onShare }: { canImport: boolean; person: { id: string; family: string | null; familyId?: string | null; tribe?: { id: string; name: string } | null }; onShare: () => void }) {
   const [f, setF] = useState<FamilyPage | null>(null);
   useEffect(() => { if (person.familyId) getFamily(person.familyId).then(setF, () => setF(null)); }, [person.familyId]);
   const links: [string, string, string][] = [
@@ -495,7 +498,7 @@ function FamilyPanel({ person, onShare }: { person: { id: string; family: string
     ['/tree/family-connections', 'أقاربي عبر العائلات', 'المقرّبون الذين تربطك بهم صلة'],
     ...(!person.familyId ? [['/join?ownFamily=1', 'ابحث عن عائلتك أو ابدأ شجرتها', 'تابع من حسابك الحالي'] as [string, string, string]] : []),
     ...(person.tribe ? [[`/family/${person.tribe.id}`, `قبيلة ${person.tribe.name}`, 'عوائلها في قُربى'] as [string, string, string]] : [['/tribes', 'القبائل', 'روايات الأنساب بمصادرها'] as [string, string, string]]),
-    ['/import', 'استيراد ملف شجرة', 'GEDCOM'],
+    ...(canImport ? [['/import', 'استيراد ملف شجرة', 'GEDCOM'] as [string, string, string]] : []),
   ];
   return (
     <>

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { toArabicDigits as AR } from '@qurba/calendar';
 import { ApiError } from '../auth/api';
+import { report } from '../moderation/api';
 
 // «التعديلات» in «عائلتي»: what was changed in the family, read only. Everything shown (who, whom, values, kinship) is
 // decided by the server for this viewer; this component only displays it and never decides what may be seen.
@@ -24,6 +25,30 @@ export async function getFamilyChanges(family: string, cursor?: string | null): 
 }
 
 const stamp = (iso: string) => new Date(iso).toLocaleString('ar-SA-u-ca-islamic-umalqura-nu-arab', { day: 'numeric', month: 'long', year: 'numeric', hour: 'numeric', minute: '2-digit' });
+
+/** «اعتراض على التعديل» (ticket #147): goes to the moderators of this family. It changes nothing by itself. */
+function Objection({ id }: { id: string }) {
+  const [open, setOpen] = useState(false);
+  const [kind, setKind] = useState<'correction' | 'abuse'>('correction');
+  const [reason, setReason] = useState('');
+  const [done, setDone] = useState<string | null>(null);
+  if (done) return <p className="hint" role="status">{done}</p>;
+  if (!open) return <button type="button" className="link-btn muted-link" onClick={() => setOpen(true)}>اعتراض على التعديل</button>;
+  const ok = reason.trim().length >= 3;
+  return (
+    <form className="flow" onSubmit={async e => { e.preventDefault(); try { await report('change', id, reason.trim(), kind); setDone('وصل اعتراضك إلى مشرف العائلة. شكرًا لك.'); } catch { setDone('تعذّر إرسال الاعتراض.'); } }}>
+      <fieldset className="choice chips"><legend>سبب الاعتراض</legend>
+        <label className="chip-item"><input type="radio" name={`obj-${id}`} checked={kind === 'correction'} onChange={() => setKind('correction')} /> المعلومة غير صحيحة</label>
+        <label className="chip-item"><input type="radio" name={`obj-${id}`} checked={kind === 'abuse'} onChange={() => setKind('abuse')} /> إساءة متعمدة</label>
+      </fieldset>
+      <label className="field"><span>اكتب السبب باختصار</span><input value={reason} onChange={e => setReason(e.target.value)} maxLength={500} /></label>
+      <div className="actions">
+        <button type="submit" className="btn quiet small" disabled={!ok}>{ok ? 'أرسل' : 'اكتب السبب أولًا'}</button>
+        <button type="button" className="btn quiet small" onClick={() => setOpen(false)}>تراجع</button>
+      </div>
+    </form>
+  );
+}
 
 export function FamilyChangesSection({ familyId }: { familyId: string }) {
   const [items, setItems] = useState<FamilyChange[] | null>(null);
@@ -62,6 +87,7 @@ export function FamilyChangesSection({ familyId }: { familyId: string }) {
             {x.details.diff.length > 0 && <dl className="readout">{x.details.diff.map(d => <div key={d.field}><dt>{d.field}</dt><dd>{d.before} ← {d.after}</dd></div>)}</dl>}
             {x.details.revertedAt && <p className="hint">تم التراجع عنه في {stamp(x.details.revertedAt)}.</p>}
           </details>}
+          <Objection id={x.id} />
         </li>
       ))}</ul>}
       {items && next && <button type="button" className="btn quiet" disabled={busy} onClick={() => load(next)}>المزيد</button>}
