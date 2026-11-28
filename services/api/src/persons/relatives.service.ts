@@ -10,6 +10,7 @@ import { recordRevert } from '../changes/executed';
 import { addNursingRelation, addRelation, changeSet, cleanName, createPerson, lineageGroup, optionalNamePart, personOfAccount, type Db, type Gender } from './persons';
 import { RolesService } from '../roles/roles.service';
 import { requireAdminFamilyPerson } from './admin-scope';
+import { assertEditAllowed } from '../moderation/edit-restriction';
 import { normalizeName, toE164 } from '@qurba/arabic';
 import { RateLimiter } from '../identity/rate-limit';
 import { matchRelative, relativeFamilies } from './relative-match';
@@ -767,6 +768,7 @@ export class RelativesService {
     const family = await this.mergeFamilyOf(accountId, dupId, realId);
     if (family) {
       await tx(this.pool, async c => {
+        await assertEditAllowed(c, accountId, [{ personId: dupId }, { personId: realId }], { relational: true });
         await c.query('select id from person where id = any($1) and removed_at is null order by id for update', [[dupId, realId]]);
         const change = await this.changes.applyIdentityLinksNow(c, { records: recs.map(r => r.id), fromPerson: dupId, toPerson: realId, author: accountId, reason: 'شخص مكرر', family });
         await this.roles.audit(c, accountId, 'moderator.person_merge', `person:${dupId}`, { family, into: realId, change, records: recs.length });
@@ -774,6 +776,7 @@ export class RelativesService {
       return { state: 'applied', moderator: true };
     }
     const change = await tx(this.pool, async c => {
+      await assertEditAllowed(c, accountId, [{ personId: dupId }, { personId: realId }], { relational: true });
       const id = await this.changes.proposeIdentityLink(c, { recordId: recs[0]!.id, fromPerson: dupId, toPerson: realId, author: accountId, reason: 'شخص مكرر' });
       for (const r of recs.slice(1)) await c.query('insert into identity_link (record_id, from_person_id, to_person_id, change_set_id, actor, reason) values ($1, $2, $3, $4, $5, $6)', [r.id, dupId, realId, id, accountId, 'شخص مكرر']);
       return id;
@@ -870,7 +873,7 @@ export class RelativesService {
     }
     const pending = (await this.pool.query(`select 1 from change_set where kind = 'remove_person' and target_person_id = $1 and state = 'pending'`, [nodeId])).rowCount;
     if (pending) return { state: 'pending' };
-    await tx(this.pool, c => this.changes.proposeRemoval(c, { person: nodeId, author: accountId, reason: `حذف من الشجرة: ${reason}` }));
+    await tx(this.pool, async c => { await assertEditAllowed(c, accountId, [{ personId: nodeId }], { relational: true }); return this.changes.proposeRemoval(c, { person: nodeId, author: accountId, reason: `حذف من الشجرة: ${reason}` }); });
     return { state: 'pending' };
   }
 }

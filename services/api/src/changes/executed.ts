@@ -1,4 +1,5 @@
 import type { Pool, PoolClient } from 'pg';
+import { assertChangeAllowed } from '../moderation/edit-restriction';
 
 // «التعديلات» in «عائلتي»: a change is shown only when it was really executed, recorded explicitly in
 // change_set.executed_at and change_set.family_id (migration 055). Status alone is never evidence.
@@ -31,6 +32,9 @@ export async function markExecuted(c: Db, changeId: string, o: { family?: string
 
 /** The undo of an executed change: the original is marked reverted by the caller; the undo itself is an event of the same family. */
 export async function recordRevert(c: Db, originalId: string, author: string | null): Promise<void> {
+  // Ticket #147: undoing a change is an edit of the people and families it touched.
+  const o = (await c.query<{ payload_json: Record<string, unknown> | null; target_person_id: string | null }>('select payload_json, target_person_id from change_set where id = $1', [originalId])).rows[0];
+  if (o) await assertChangeAllowed(c, author, 'change.revert', { ...(o.payload_json ?? {}), node: o.payload_json?.node ?? o.payload_json?.person ?? o.target_person_id });
   await c.query(
     `insert into change_set (author_account_id, kind, payload_json, reason, state, reverts_change_set_id, target_person_id, executed_at, family_id)
      select $2, 'change.revert', jsonb_build_object('of', kind, 'person', coalesce(payload_json->>'person', payload_json->>'node', target_person_id::text)),

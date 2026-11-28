@@ -3,6 +3,7 @@ import type { Pool, PoolClient } from 'pg';
 import { normalizeName } from '@qurba/arabic';
 import { refreshComponents, relationPersons } from '../kinship/graph';
 import { appliesAtOnce, markExecuted } from '../changes/executed';
+import { assertChangeAllowed } from '../moderation/edit-restriction';
 
 // Creating persons and relations, shared by profile completion, adding relatives and imports.
 // Names are stored in separate fields (D-061); every relation points at records, never at persons (D-042).
@@ -46,6 +47,8 @@ export function optionalNamePart(v: unknown): string | null | undefined {
 }
 
 export async function changeSet(c: Db, author: string | null, kind: string, payload: unknown, sensitivity: 'normal' | 'sensitive' = 'normal', state: 'applied' | 'pending' = 'applied', executedIn?: string | null): Promise<string> {
+  // Ticket #147: the central edit-restriction check, in the transaction of the write and before anything is recorded.
+  if (author && state === 'applied' && appliesAtOnce(kind)) await assertChangeAllowed(c, author, kind, (payload ?? {}) as Record<string, unknown>);
   const r = await c.query<{ id: string }>(
     'insert into change_set (author_account_id, kind, payload_json, sensitivity, state) values ($1, $2, $3, $4, $5) returning id',
     [author, kind, JSON.stringify(payload ?? {}), sensitivity, state],

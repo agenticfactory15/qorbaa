@@ -1,4 +1,5 @@
 import { markExecuted } from '../changes/executed';
+import { assertEditAllowed } from '../moderation/edit-restriction';
 import { BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { track } from '../analytics/analytics';
 import { createHash } from 'node:crypto';
@@ -540,6 +541,7 @@ export class ImportsService {
     const kin = await this.kinship.engineFor(me.personId);
     const now = new Date();
     await tx(this.pool, async c => {
+      await assertEditAllowed(c, accountId, [{ personId: me.personId }], { bulk: true }); // ticket #147: no import into an affected family
       const b = await this.batch(accountId, id, c, true);
       if (b.state !== 'preview') throw new ConflictException({ error: 'not_in_preview' });
       const s0 = mergeSame(b.staging!, body.sameInFile).s;
@@ -613,6 +615,8 @@ export class ImportsService {
     await tx(this.pool, async c => {
       const b = await this.batch(accountId, id, c, true);
       if (b.state !== 'committed') throw new ConflictException({ error: 'not_committed' });
+      const fam = (await c.query<{ family_id: string | null }>('select family_id from change_set where id = $1', [b.change_set_id])).rows[0]?.family_id;
+      await assertEditAllowed(c, accountId, [{ personId: (await personOfAccount(c, accountId))?.personId, familyIds: fam ? [fam] : [] }], { bulk: true });
       try { await undoBatch(c, { id, changeSet: b.change_set_id! }, accountId, confirm === true); } catch (e) {
         const x = e as { code409?: string; count?: number; detail?: unknown };
         if (x.code409) throw new ConflictException({ error: x.code409, ...(x.count !== undefined ? { count: x.count } : {}), ...(x.detail ? { detail: x.detail } : {}) });
