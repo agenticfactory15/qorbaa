@@ -134,12 +134,14 @@ jobs:
           from xml.etree import ElementTree as ET
           manifest = ET.parse(sys.argv[1]).getroot()
           android = "{http://schemas.android.com/apk/res/android}"
-          assert manifest.attrib["package"] == "com.qorbaa.members"
+          assert manifest.attrib["package"] == "com.qorbaa"
+          assert any(element.get(android + "name") == "com.qorbaa.members.preview.MainActivity" for element in manifest.iter("activity"))
+          assert any(element.get(android + "authorities") == "com.qorbaa.fileprovider" for element in manifest.iter("provider"))
           assert {element.get(android + "host") for element in manifest.iter("data") if element.get(android + "host")} == {"qorbaa.com"}
           assert manifest.find("application").get(android + "debuggable") != "true"
           ' "$RUNNER_TEMP/qurba-manifest.xml"
           unzip -p "$bundle" base/assets/capacitor.config.json |
-            jq -e '.appId == "com.qorbaa.members" and .plugins.QurbaApi.origin == "https://qorbaa.com"'
+            jq -e '.appId == "com.qorbaa" and .plugins.QurbaApi.origin == "https://qorbaa.com"'
       - uses: actions/upload-artifact@v4
         with:
           name: qorbaa-android-production-unsigned

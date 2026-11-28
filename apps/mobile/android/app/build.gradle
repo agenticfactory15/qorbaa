@@ -6,7 +6,7 @@ if (production && stagingOrigin) {
     throw new GradleException('Unset QURBA_MOBILE_STAGING_ORIGIN for an Android production bundle')
 }
 def appOrigin = production ? 'https://qorbaa.com' : (stagingOrigin ? stagingOrigin.replaceFirst('/$', '').toLowerCase(Locale.ROOT) : '')
-def packageId = production ? 'com.qorbaa.members' : 'com.qorbaa.members.preview'
+def packageId = production ? 'com.qorbaa' : 'com.qorbaa.members.preview'
 def appLabel = production ? 'قُربى' : 'قُربى التجريبي'
 def capacitorConfig = file('src/main/assets/capacitor.config.json')
 

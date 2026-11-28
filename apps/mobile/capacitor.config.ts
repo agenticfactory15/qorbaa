@@ -19,7 +19,7 @@ if (configured) {
 if (androidProduction) origin = 'https://qorbaa.com';
 
 const config: CapacitorConfig = {
-  appId: androidProduction ? 'com.qorbaa.members' : 'com.qorbaa.members.preview',
+  appId: androidProduction ? 'com.qorbaa' : 'com.qorbaa.members.preview',
   appName: androidProduction ? 'قُربى' : 'قُربى التجريبي',
   webDir: '../web/mobile-dist',
   loggingBehavior: 'none',

@@ -26,7 +26,7 @@ For the Android emulator smoke test, set the repository Actions secrets `QURBA_M
 
 ## Android for Google Play
 
-The first Play internal test uses the production Android bundle and the existing API at `https://qorbaa.com`. Its package ID is `com.qorbaa.members`. Run from the repository root with JDK 21, Android SDK 36, and the workspace dependencies installed.
+The first Play internal test uses the production Android bundle and the existing API at `https://qorbaa.com`. Its package ID is `com.qorbaa`, as registered in Play Console. Run from the repository root with JDK 21, Android SDK 36, and the workspace dependencies installed.
 
 ```sh
 unset QURBA_MOBILE_STAGING_ORIGIN
@@ -35,7 +35,7 @@ pnpm --filter @qurba/mobile sync:android
 (cd apps/mobile/android && ./gradlew :app:bundleRelease)
 ```
 
-The CI artifact `qorbaa-android-production-unsigned` contains the verified unsigned bundle. The Play Console owner signs it with the registered upload key and distributes it to internal testers. For the production Android App Links association on `qorbaa.com`, use the Play app signing certificate fingerprint with `com.qorbaa.members`. Verify account access, games and WhatsApp links on an enrolled device before promotion.
+The CI artifact `qorbaa-android-production-unsigned` contains the verified unsigned bundle. The Play Console owner signs it with the registered upload key and distributes it to internal testers. For the production Android App Links association on `qorbaa.com`, use the Play app signing certificate fingerprint with `com.qorbaa`. Verify account access, games and WhatsApp links on an enrolled device before promotion.
 
 ## Before a member pilot
 
