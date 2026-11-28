@@ -1,3 +1,4 @@
+import { canImport, editLevelOf, type EditLevel } from '../moderation/edit-restriction';
 import { Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { hiddenFrom } from '../policy/presence';
 import { PolicyService } from '../policy/policy.service';
@@ -23,6 +24,8 @@ export interface TreeNode {
 }
 export interface FocusView {
   me: string;
+  /** Ticket #147: whether the viewer's own import page is offered (the server decides; no reason is ever given). */
+  canImport?: boolean;
   restricted?: true;
   person: TreeNode & {
     family: string | null;
@@ -37,6 +40,8 @@ export interface FocusView {
     counts: { sons: number; daughters: number; descendants: number };
     /** The server's answer: may the viewer write to this person (messaging audience, blocks, D-154)? Drives «راسله». */
     canMessage?: boolean;
+    /** Ticket #147: what the viewer may do to this person: 'full' (edit, add, remove, merge, link), 'own' (own facts only) or 'none'. */
+    edit?: EditLevel;
     mother: (TreeNode & { family: string | null }) | null;
     milkMothers: TreeNode[];
     spouses: (TreeNode & { family: string | null })[];
@@ -250,12 +255,14 @@ export class TreeService {
       ? [{ ...entry, node: restrictedNode(entry.restricted, entry.restricted.relation, entry.title) }] : []);
     return placeLinked({
       me,
+      canImport: await canImport(this.pool, accountId),
       person: {
         ...node(id), family: rows.get(nasabIds.at(-1)!)?.family ?? rows.get(id)!.family,
         familyId: grp?.id ?? null, tribe: grp?.tribe_id ? { id: grp.tribe_id, name: grp.tribe! } : null,
         // Owner's report: alone in a small tree he started himself (nobody else joined it, every person added by him).
         alone: id === me ? await this.alone(accountId, me) : false,
         canMessage: id !== me && (await this.policy.messageable(me, [id])).has(id),
+        edit: await editLevelOf(this.pool, accountId, id),
         nasab: nasabIds.map(node),
         commonAncestor,
         path: path.map(s => ({ id: s.id, name: rows.get(s.id)!.given, title: s.title })),

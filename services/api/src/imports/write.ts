@@ -1,3 +1,4 @@
+import { markExecuted } from '../changes/executed';
 import type { Pool, PoolClient } from 'pg';
 import { familyKey, normalizeName } from '@qurba/arabic';
 import type { Analysis, GDate, Individual } from '@qurba/gedcom';
@@ -176,6 +177,7 @@ export async function undoBatch(c: PoolClient, b: { id: string; changeSet: strin
   if ((keep.size || dep) && !confirm) throw Object.assign(new Error('confirm_needed'), { code409: 'confirm_needed', count: dep, detail: { ...later, kept: keep.size } });
   // The people who stay leave the batch: their records (and the father links among them) are no longer the file's.
   if (keep.size) await c.query('update person_record set import_batch_id = null where import_batch_id = $1 and person_id = any($2::uuid[])', [id, [...keep]]);
+  const importFamily = (await c.query<{ family_id: string | null }>('select family_id from change_set where id = $1', [cs])).rows[0]?.family_id ?? null;
   const recs = (await c.query<{ id: string; person_id: string }>('select id, person_id from person_record where import_batch_id = $1', [id])).rows;
   const recIds = recs.map(r => r.id);
   // Undo identity links first: each record goes back to the person it was created with.
@@ -226,8 +228,10 @@ export async function undoBatch(c: PoolClient, b: { id: string; changeSet: strin
   // Family graphs that no longer have anyone in them.
   await c.query('delete from kin_graph k where k.component_id = any($1::uuid[]) and not exists (select 1 from person p where p.component_id = k.component_id)', [comps]);
   await c.query(`update change_set set state = 'reverted' where id = $1`, [cs]);
-  await c.query(`insert into change_set (author_account_id, kind, payload_json, reason, reverts_change_set_id) values ($1, 'gedcom_rollback', $2, 'تراجع عن استيراد', $3)`,
+  const rb = await c.query<{ id: string }>(`insert into change_set (author_account_id, kind, payload_json, reason, reverts_change_set_id) values ($1, 'gedcom_rollback', $2, 'تراجع عن استيراد', $3) returning id`,
     [accountId, JSON.stringify({ batch: id, dependentEditsRemoved: dep, keptMembersAndFathers: keep.size }), cs]);
+  // The rollback is one event too, in the family the import was recorded in (null when that was not known).
+  await markExecuted(c, rb.rows[0]!.id, { family: importFamily });
   await c.query(`update import_batch set state = 'rolled_back', rolled_back_at = now(), purge_after = now() + make_interval(days => $2) where id = $1`, [id, PURGE_DAYS]);
   const left = [...new Set([...touched, ...keep])].filter(p => !persons.includes(p));
   if (left.length) await refreshComponents(c, left);

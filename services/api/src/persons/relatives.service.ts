@@ -6,9 +6,11 @@ import { PG, tx } from '../db/db';
 import { KinshipService } from '../kinship/kinship.service';
 import { refreshComponents } from '../kinship/graph';
 import { ChangesService, removePerson } from '../changes/changes.service';
+import { recordRevert } from '../changes/executed';
 import { addNursingRelation, addRelation, changeSet, cleanName, createPerson, lineageGroup, optionalNamePart, personOfAccount, type Db, type Gender } from './persons';
 import { RolesService } from '../roles/roles.service';
 import { requireAdminFamilyPerson } from './admin-scope';
+import { assertEditAllowed } from '../moderation/edit-restriction';
 import { normalizeName, toE164 } from '@qurba/arabic';
 import { RateLimiter } from '../identity/rate-limit';
 import { matchRelative, relativeFamilies } from './relative-match';
@@ -201,7 +203,7 @@ export class RelativesService {
       const family = await this.leavableFamily(c, person);
       if (!family) throw new ConflictException({ error: 'family_by_lineage' });
       await c.query(`delete from membership where person_id = $1 and group_id = $2 and basis = 'lineage'`, [person, family.group_id]);
-      const id = await changeSet(c, account, 'relative.family_leave', { person, group: family.group_id, family: family.name });
+      const id = await changeSet(c, account, 'relative.family_leave', { person, group: family.group_id, family: family.name }, 'normal', 'applied', family.group_id);
       await c.query('update change_set set target_person_id = $2 where id = $1', [id, person]);
       return { id, family: family.name };
     });
@@ -238,6 +240,7 @@ export class RelativesService {
         if ((await c.query('select from person_family_link where person_id = $1', [left.person])).rowCount) throw new ConflictException({ error: 'relative_relink_changed' });
         await c.query(`insert into membership (person_id, group_id, basis) values ($1, $2, 'lineage') on conflict do nothing`, [left.person, left.group]);
         await c.query("update change_set set state = 'reverted' where id = $1", [id]);
+        await recordRevert(c, id, accountId);
         return { ok: true };
       }
       const { rows: [reference] } = await c.query<{ person_id: string; previous: string | null }>(
@@ -250,6 +253,7 @@ export class RelativesService {
         const removed = await c.query('delete from person_family_link where change_set_id = $1', [id]);
         if (!removed.rowCount) throw new NotFoundException({ error: 'not_found' });
         await c.query("update change_set set state = 'reverted' where id = $1", [id]);
+        await recordRevert(c, id, accountId);
         if (reference.previous) {
           const restored = await c.query(
             `insert into person_family_link (person_id, family_id, matched_person_id, change_set_id)
@@ -287,10 +291,12 @@ export class RelativesService {
           [id, relinked]);
         await refreshComponents(c, [previous.from_person_id]);
         await c.query("update change_set set payload_json = payload_json - 'matched' - 'limited' - 'relinkedRelations' where id = $1", [id]);
+        await recordRevert(c, id, accountId);
         return { ok: true };
       }
       await c.query('delete from relation where change_set_id = $1 and limited_family_link', [id]);
       await c.query("update change_set set state = 'reverted' where id = $1", [id]);
+      await recordRevert(c, id, accountId);
       return { ok: true };
     });
   }
@@ -520,6 +526,7 @@ export class RelativesService {
       }
       const cs = await changeSet(c, accountId, `relative.add_${kind}`, { node: nodeId, matched: existing?.id, limited });
       const p = existing ? { personId: existing.id, recordId: await rec(existing.id) } : await createPerson(c, { name, gender, life, createdBy: accountId, groupId });
+      await c.query("update change_set set payload_json = payload_json || jsonb_build_object('added', $2::text) where id = $1", [cs, p.personId]); // «التعديلات»: who was added
       if (smart && !existing && !inferred && !groupId && name.family) {
         await c.query("update change_set set payload_json = payload_json || jsonb_build_object('placeholder', $2::text) where id = $1", [cs, p.personId]);
       }
@@ -761,6 +768,7 @@ export class RelativesService {
     const family = await this.mergeFamilyOf(accountId, dupId, realId);
     if (family) {
       await tx(this.pool, async c => {
+        await assertEditAllowed(c, accountId, [{ personId: dupId }, { personId: realId }], { relational: true });
         await c.query('select id from person where id = any($1) and removed_at is null order by id for update', [[dupId, realId]]);
         const change = await this.changes.applyIdentityLinksNow(c, { records: recs.map(r => r.id), fromPerson: dupId, toPerson: realId, author: accountId, reason: 'شخص مكرر', family });
         await this.roles.audit(c, accountId, 'moderator.person_merge', `person:${dupId}`, { family, into: realId, change, records: recs.length });
@@ -768,6 +776,7 @@ export class RelativesService {
       return { state: 'applied', moderator: true };
     }
     const change = await tx(this.pool, async c => {
+      await assertEditAllowed(c, accountId, [{ personId: dupId }, { personId: realId }], { relational: true });
       const id = await this.changes.proposeIdentityLink(c, { recordId: recs[0]!.id, fromPerson: dupId, toPerson: realId, author: accountId, reason: 'شخص مكرر' });
       for (const r of recs.slice(1)) await c.query('insert into identity_link (record_id, from_person_id, to_person_id, change_set_id, actor, reason) values ($1, $2, $3, $4, $5, $6)', [r.id, dupId, realId, id, accountId, 'شخص مكرر']);
       return id;
@@ -853,7 +862,7 @@ export class RelativesService {
           `select r.id, r.type, r.from_record, r.to_record, r.status, r.created_by, r.change_set_id from relation r
             where r.from_record in (select id from person_record where person_id = $1) or r.to_record in (select id from person_record where person_id = $1)`,
           [nodeId])).rows;
-        const cs = await changeSet(c, accountId, 'person.remove', { node: nodeId, reason, moderator: true, family, relations: links });
+        const cs = await changeSet(c, accountId, 'person.remove', { node: nodeId, reason, moderator: true, family, relations: links }, 'normal', 'applied', family);
         await c.query('update change_set set target_person_id = $2 where id = $1', [cs, nodeId]);
         await removePerson(c, nodeId, accountId);
         // A proposal still waiting for the same person is settled by this removal.
@@ -864,7 +873,7 @@ export class RelativesService {
     }
     const pending = (await this.pool.query(`select 1 from change_set where kind = 'remove_person' and target_person_id = $1 and state = 'pending'`, [nodeId])).rowCount;
     if (pending) return { state: 'pending' };
-    await tx(this.pool, c => this.changes.proposeRemoval(c, { person: nodeId, author: accountId, reason: `حذف من الشجرة: ${reason}` }));
+    await tx(this.pool, async c => { await assertEditAllowed(c, accountId, [{ personId: nodeId }], { relational: true }); return this.changes.proposeRemoval(c, { person: nodeId, author: accountId, reason: `حذف من الشجرة: ${reason}` }); });
     return { state: 'pending' };
   }
 }

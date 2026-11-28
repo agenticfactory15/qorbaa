@@ -1,3 +1,4 @@
+import { markExecuted } from '../changes/executed';
 import { createHash } from 'node:crypto';
 import type { Pool, PoolClient } from 'pg';
 import { ISSUE_TEXT, type Analysis } from '@qurba/gedcom';
@@ -204,6 +205,8 @@ export async function foundingImport(pool: Pool, bytes: Uint8Array | null, o: { 
       await c.query(
         `update import_batch set state = 'committed', committed_at = now(), change_set_id = $2, counts_json = $3, staging = null where id = $1`,
         [batchId, cs, JSON.stringify({ ...a.counts, writtenPersons: w.persons, writtenRelations: w.parentRows + w.spouseRows, skipped: w.skipped, trees: rec.trees })]);
+      // One summarised event, only when the batch founded exactly one family (otherwise the scope is not reliable).
+      await markExecuted(c, cs, { family: familyGroupId ?? null });
       await c.query('insert into audit_log (actor_account_id, action, object_ref, detail) values ($1, $2, $3, $4)',
         [operator, 'founding.import', `import_batch:${batchId}`, JSON.stringify({ sha256: sha, persons: w.persons, relations: w.parentRows + w.spouseRows })]);
       if (familyGroupId) {

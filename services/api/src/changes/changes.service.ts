@@ -4,6 +4,7 @@ import type { Pool, PoolClient } from 'pg';
 import { PG, tx } from '../db/db';
 import { KinshipService } from '../kinship/kinship.service';
 import { refreshComponents } from '../kinship/graph';
+import { familyOfPerson, markExecuted } from './executed';
 
 // Sensitive edits (FR-026, D-043): applied as pending, they grant nothing until confirmed by the affected person if he is
 // registered, otherwise by two close verified relatives of the affected person (not the author). One «لا» rejects.
@@ -83,7 +84,7 @@ export class ChangesService {
     for (const r of p.records) {
       await c.query('insert into identity_link (record_id, from_person_id, to_person_id, change_set_id, actor, reason) values ($1, $2, $3, $4, $5, $6)', [r, p.fromPerson, p.toPerson, id, p.author, p.reason]);
     }
-    await this.apply(c, id);
+    await this.apply(c, id, p.family);
     return id;
   }
 
@@ -217,9 +218,16 @@ export class ChangesService {
     });
   }
 
-  private async apply(c: PoolClient, changeId: string): Promise<void> {
+  private async apply(c: PoolClient, changeId: string, family?: string): Promise<void> {
     const kind = (await c.query<{ kind: string; target_person_id: string; author_account_id: string | null }>('select kind, target_person_id, author_account_id from change_set where id = $1', [changeId])).rows[0]!;
-    if (kind.kind === 'remove_person') { await removePerson(c, kind.target_person_id, kind.author_account_id); await c.query(`update change_set set state = 'applied' where id = $1`, [changeId]); return; }
+    // «التعديلات»: the family is read before the work (a removal takes the person out of it); executed_at is set only here.
+    const where = family ?? await familyOfPerson(c, kind.target_person_id);
+    if (kind.kind === 'remove_person') {
+      await removePerson(c, kind.target_person_id, kind.author_account_id);
+      await c.query(`update change_set set state = 'applied' where id = $1`, [changeId]);
+      await markExecuted(c, changeId, { family: where });
+      return;
+    }
     const links = await c.query<{ id: string; record_id: string; from_person_id: string; to_person_id: string; fill_facts: boolean }>(
       `select id, record_id, from_person_id, to_person_id, fill_facts from identity_link where change_set_id = $1 and state = 'pending'`, [changeId]);
     for (const l of links.rows) {
@@ -231,6 +239,7 @@ export class ChangesService {
       await refreshComponents(c, [l.from_person_id, l.to_person_id]); // the imported branch joins the family now, not before
     }
     await c.query(`update change_set set state = 'applied' where id = $1`, [changeId]);
+    await markExecuted(c, changeId, { family: where });
   }
 }
 
