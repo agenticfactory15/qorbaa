@@ -15,8 +15,8 @@ export type EditLevel = 'full' | 'own' | 'none';
 export interface EditTarget { personId: string | null | undefined; familyIds?: string[] }
 const ID = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/;
 
-/** The families each person's data belongs to (lineage; else attached; plus the family a linked record is held by). */
-async function familyScopes(c: Db, persons: string[]): Promise<Set<string>> {
+/** The families each person's data belongs to (lineage; else attached; with `links`, also the family a linked record points to). */
+async function familyScopes(c: Db, persons: string[], links: boolean): Promise<Set<string>> {
   if (!persons.length) return new Set();
   const r = await c.query<{ fam: string }>(
     `select m.group_id as fam from membership m join kin_group g on g.id = m.group_id and g.kind = 'family'
@@ -27,8 +27,7 @@ async function familyScopes(c: Db, persons: string[]): Promise<Set<string>> {
        join membership fm on fm.person_id = mp.id and fm.basis = 'lineage' and fm.status = 'active'
        join kin_group fg on fg.id = fm.group_id and fg.kind = 'family' and fg.merged_into is null and fg.archived_at is null
       where p.id = any($1::uuid[]) and p.component_id is not null and ${NO_FAMILY_SQL('p')}
-     union
-     select family_id from person_family_link where person_id = any($1::uuid[])`, [persons]);
+     ${links ? 'union select family_id from person_family_link where person_id = any($1::uuid[])' : ''}`, [persons]);
   return new Set(r.rows.map(x => x.fam));
 }
 
@@ -52,7 +51,9 @@ export async function editAllowed(c: Db, account: string | null | undefined, tar
   const rs = (await c.query<{ family_id: string; level: 'family' | 'self' }>('select family_id, level from edit_restriction where account_id = $1 and lifted_at is null', [account])).rows;
   if (!rs.length) return true;
   const persons = [...new Set(targets.map(t => t.personId).filter((x): x is string => typeof x === 'string' && ID.test(x)))];
-  const touched = await familyScopes(c, persons);
+  // A linked record's other family counts only when the write changes links (owner's note 1: a restriction in G does not
+  // reach F's own record of her for a plain facts edit).
+  const touched = await familyScopes(c, persons, !!o.relational);
   for (const t of targets) for (const f of t.familyIds ?? []) touched.add(f);
   const active = rs.filter(r => touched.has(r.family_id));
   if (!active.length) return true; // a restriction in F does not reach independent data of another family

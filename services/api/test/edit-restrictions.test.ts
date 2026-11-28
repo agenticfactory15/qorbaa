@@ -3,6 +3,7 @@ import { ged } from '@qurba/gedcom';
 import { addRelation, createPerson } from '../src/persons/persons';
 import { refreshComponents } from '../src/kinship/graph';
 import { resetDb, startApp, testUrl, verified, type Ctx } from './helpers';
+import { editAllowed } from '../src/moderation/edit-restriction';
 
 // Ticket #147: edit restrictions (migration 056), central enforcement, hidden buttons and reports on edits. Synthetic family (D-057).
 // Tree: إبراهيم → سعد → خالد → سلمان; إبراهيم → عبدالله → فهد, نورة. Direct family of فهد: عبدالله and نورة.
@@ -197,10 +198,12 @@ describe.skipIf(!testUrl)('edit restrictions', () => {
     refused(await facts(cf, h, { life: 'alive' }));
     await ctx.pool.query('delete from membership where person_id = $1 and group_id = $2', [h, await family()]);
     allowed(await facts(cf, h, { life: 'alive' }));
-    // a record of G held (linked) by F: F's rule applies to it
+    // a record of G whose link points to F: a plain facts edit is G's data only (owner's note 1), but a write that changes
+    // its links touches F too, so F's rule applies to that one (the most restrictive wins)
     const cs = (await q(`insert into change_set (kind, state) values ('relative.family_reference', 'applied') returning id`))[0]!.id;
     await ctx.pool.query('insert into person_family_link (person_id, family_id, change_set_id) values ($1, $2, $3)', [h, await family(), cs]);
-    refused(await facts(cf, h, { life: 'alive' }));
+    allowed(await facts(cf, h, { life: 'alive' }));
+    expect(await editAllowed(ctx.pool, await accountOf(P().fahd!), [{ personId: h }], { relational: true })).toBe(false);
     void g;
   });
 
