@@ -5,5 +5,5 @@ import { ChangesService } from './changes.service';
 import { FamilyLogService } from './family-log.service';
 
 @Global()
-@Module({ imports: [IdentityModule], controllers: [ChangesController], providers: [ChangesService, FamilyLogService], exports: [ChangesService] })
+@Module({ imports: [IdentityModule], controllers: [ChangesController], providers: [ChangesService, FamilyLogService], exports: [ChangesService, FamilyLogService] })
 export class ChangesModule {}

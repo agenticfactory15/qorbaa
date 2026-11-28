@@ -137,15 +137,34 @@ export class FamilyLogService {
     return { familyId: family, items, next: more && last ? Buffer.from(JSON.stringify([last.ts, last.id])).toString('base64url') : null };
   }
 
+  private static toRow(x: { id: string; kind: string; state: 'applied' | 'reverted'; reason: string | null; payload_json: Record<string, unknown> | null; author_account_id: string | null; target_person_id: string | null; ts: string; executed_at: Date }): Row {
+    return { id: x.id, kind: x.kind, state: x.state, reason: x.reason, payload: x.payload_json ?? {}, author: x.author_account_id, target: x.target_person_id, ts: x.ts, at: x.executed_at };
+  }
+
   /** Executed changes of the family, newest first, strictly after the cursor on (executed_at, id): no repeats, no gaps. */
   private async rows(family: string, after: { ts: string; id: string } | null, n: number): Promise<Row[]> {
-    const r = await this.pool.query<{ id: string; kind: string; state: 'applied' | 'reverted'; reason: string | null; payload_json: Record<string, unknown> | null; author_account_id: string | null; target_person_id: string | null; ts: string; executed_at: Date }>(
+    const r = await this.pool.query(
       `select id, kind, state, reason, payload_json, author_account_id, target_person_id, executed_at::text as ts, executed_at
          from change_set
         where family_id = $1 and executed_at is not null and state in ('applied', 'reverted') and kind not like 'privacy.%'
           and ($2::timestamptz is null or (executed_at, id) < ($2::timestamptz, $3::uuid))
         order by executed_at desc, id desc limit $4`, [family, after?.ts ?? null, after?.id ?? null, n]);
-    return r.rows.map(x => ({ id: x.id, kind: x.kind, state: x.state, reason: x.reason, payload: x.payload_json ?? {}, author: x.author_account_id, target: x.target_person_id, ts: x.ts, at: x.executed_at }));
+    return r.rows.map(FamilyLogService.toRow);
+  }
+
+  /** One event exactly as this viewer may read it (ticket #147, reports on edits): null when it is not in his family or nothing of it may be shown to him. */
+  async find(accountId: string, changeId: unknown): Promise<(FamilyChange & { familyId: string }) | null> {
+    if (typeof changeId !== 'string' || !ID.test(changeId)) return null;
+    const me = await personOfAccount(this.pool, accountId);
+    const kin = me ? await this.kinship.engineFor(me.personId) : null;
+    if (!me || !kin) return null;
+    const r = await this.pool.query(
+      `select id, kind, state, reason, payload_json, author_account_id, target_person_id, executed_at::text as ts, executed_at, family_id
+         from change_set where id = $1 and executed_at is not null and state in ('applied', 'reverted') and kind not like 'privacy.%' and family_id is not null`, [changeId]);
+    const x = r.rows[0];
+    if (!x || !(await this.familiesOf(me.personId)).includes(x.family_id)) return null;
+    const item = (await this.build(me.personId, kin, [FamilyLogService.toRow(x)])).get(x.id);
+    return item ? { ...item, familyId: x.family_id as string } : null;
   }
 
   private async build(viewer: string, kin: Kinship, rows: Row[]): Promise<Map<string, FamilyChange>> {

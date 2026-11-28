@@ -11,14 +11,18 @@ import { changeSet, optionalNamePart, personOfAccount } from '../persons/persons
 import { announceJoin } from '../persons/cross-family-join';
 import { open } from '../relatives/notes.crypto';
 import { RolesService } from '../roles/roles.service';
+import { FamilyLogService } from '../changes/family-log.service';
+import { hiddenFrom } from '../policy/presence';
 
 // Reports and moderation (FR-025, FR-095, D-070, D-085), the platform admin console (FR-090), feedback and data-rights
 // requests (FR-096, FR-075), and the legal opening of a hidden donor by two people (D-082).
 // The family moderator handles content only: he never approves posts or ordinary tree edits. Hidden content is hidden,
 // never deleted, every action is audited, and the super admin can reverse it.
 
-type ObjectType = 'post' | 'comment' | 'memory' | 'about' | 'account' | 'message';
-const TYPES: ObjectType[] = ['post', 'comment', 'memory', 'about', 'account', 'message'];
+type ObjectType = 'post' | 'comment' | 'memory' | 'about' | 'account' | 'message' | 'change';
+const TYPES: ObjectType[] = ['post', 'comment', 'memory', 'about', 'account', 'message', 'change'];
+// A report on an edit belongs to the moderators of the change's family; one escalated because its editor is a moderator is theirs no more.
+const inScope = (comps: string, fams: string) => `(component_id = any(${comps}::uuid[]) or (family_id = any(${fams}::uuid[]) and (state <> 'escalated' or handled_by is not null)))`;
 const bad = (error: string) => new BadRequestException({ error });
 const isId = (x: unknown): x is string => typeof x === 'string' && /^[0-9a-f-]{36}$/.test(x);
 
@@ -30,7 +34,7 @@ export function requirePersonEditReason(value: unknown): string {
 
 @Injectable()
 export class ModerationService {
-  constructor(@Inject(PG) private readonly pool: Pool, @Inject(KinshipService) private readonly kinship: KinshipService, @Inject(RolesService) private readonly roles: RolesService) {}
+  constructor(@Inject(PG) private readonly pool: Pool, @Inject(KinshipService) private readonly kinship: KinshipService, @Inject(RolesService) private readonly roles: RolesService, @Inject(FamilyLogService) private readonly log: FamilyLogService) {}
 
   async adminSearchFamily(familyId: string, query: unknown) {
     const raw = typeof query === 'string' ? query.trim() : '';
@@ -117,6 +121,7 @@ export class ModerationService {
                        case when m.hidden then 'hidden' else 'published' end as state
                   from thread_message m join message_thread t on t.id = m.thread_id
                   join person p on p.account_id = m.from_account_id join person_name pn on pn.person_id = p.id where m.id = $1`,
+      change: `select null::uuid as component, ''::text as excerpt, state from change_set where id = $1`,
     }[type];
     return (await c.query<{ component: string | null; excerpt: string; state: string }>(q, [id])).rows[0] ?? null;
   }
@@ -125,6 +130,7 @@ export class ModerationService {
     if (!TYPES.includes(b.objectType as ObjectType) || !isId(b.objectId)) throw bad('object_invalid');
     const reason = typeof b.reason === 'string' ? b.reason.trim() : '';
     if (reason.length < 3 || reason.length > 500) throw bad('reason_invalid');
+    if (b.objectType === 'change') return this.reportChange(accountId, b.objectId, reason, (b as { kind?: unknown }).kind);
     const me = await personOfAccount(this.pool, accountId);
     if (!me) throw new NotFoundException({ error: 'no_person' });
     const o = await this.object(this.pool, b.objectType as ObjectType, b.objectId);
@@ -148,6 +154,36 @@ export class ModerationService {
     return { ok: true };
   }
 
+  /**
+   * «اعتراض على التعديل» (ticket #147): the reporter must be able to read that event in the family log (else 404). It goes to the
+   * moderators of the event's family; when the editor is himself a moderator of that family it goes straight to the platform
+   * admin and is not shown to the family's moderators. A report never reverts, deletes or punishes anything.
+   */
+  private async reportChange(accountId: string, changeId: string, reason: string, kind: unknown) {
+    if (kind !== 'correction' && kind !== 'abuse') throw bad('kind_invalid');
+    const item = await this.log.find(accountId, changeId);
+    if (!item) throw new NotFoundException({ error: 'not_found' });
+    const editor = (await this.pool.query<{ author_account_id: string | null }>('select author_account_id from change_set where id = $1', [changeId])).rows[0]?.author_account_id ?? null;
+    const mods = await this.moderatorsOfFamily(item.familyId);
+    const escalate = !!editor && mods.includes(editor);
+    await this.pool.query(
+      `insert into content_report (reporter_account_id, object_type, object_id, component_id, reason, state, report_kind, family_id) values ($1, 'change', $2, null, $3, $4, $5, $6) on conflict do nothing`,
+      [accountId, changeId, reason, escalate ? 'escalated' : 'open', kind, item.familyId]);
+    if (!escalate) for (const m of mods) await this.pool.query(`insert into inbox_item (account_id, kind, object_ref, dedupe_key) values ($1, 'report', 'moderation', $2) on conflict do nothing`, [m, `report:change:${changeId}`]);
+    return { ok: true };
+  }
+
+  private async moderatorsOfFamily(family: string): Promise<string[]> {
+    return (await this.pool.query<{ account_id: string }>(
+      `select distinct account_id from role_assignment where role = 'family_moderator' and scope_type = 'group' and scope_id = $1 and ends is null`, [family])).rows.map(x => x.account_id);
+  }
+  /** The families this account moderates (role scope = the family). */
+  private async moderatedFamilies(accountId: string, c: Pool | PoolClient = this.pool): Promise<string[]> {
+    return (await c.query<{ id: string }>(
+      `select g.id from role_assignment ra join kin_group g on g.id = ra.scope_id and g.kind = 'family'
+        where ra.account_id = $1 and ra.role = 'family_moderator' and ra.scope_type = 'group' and ra.ends is null order by g.id`, [accountId])).rows.map(x => x.id);
+  }
+
   private async moderatorsOf(component: string | null): Promise<string[]> {
     if (!component) return [];
     const r = await this.pool.query<{ account_id: string }>(
@@ -165,15 +201,19 @@ export class ModerationService {
 
   async isModerator(accountId: string) { return (await this.moderated(accountId)).length > 0; }
 
-  private async queueFor(components: string[] | null, states: string[], viewer?: string) {
-    const r = await this.pool.query<{ id: string; object_type: ObjectType; object_id: string; reason: string; state: string; created_at: Date; component_id: string | null }>(
-      `select id, object_type, object_id, reason, state, created_at, component_id from content_report
-        where state = any($2::text[]) and ($1::uuid[] is null or component_id = any($1::uuid[])) order by created_at`, [components, states]);
+  private async queueFor(components: string[] | null, states: string[], viewer?: string, families: string[] = []) {
+    const r = await this.pool.query<{ id: string; object_type: ObjectType; object_id: string; reason: string; state: string; created_at: Date; component_id: string | null; report_kind: string | null }>(
+      `select id, object_type, object_id, reason, state, created_at, component_id, report_kind from content_report
+        where state = any($2::text[]) and ($1::uuid[] is null or ${inScope('$1', '$3')}) order by created_at`, [components, states, families]);
     const out = [];
     for (const x of r.rows) {
       const o = await this.object(this.pool, x.object_type, x.object_id);
       if (x.object_type === 'message' && viewer && o) await this.roles.audit(this.pool, viewer, 'moderation.message_sender_seen', `message:${x.object_id}`, { report: x.id });
-      out.push({ id: x.id, objectType: x.object_type, objectId: x.object_id, reason: x.reason, state: x.state, excerpt: o?.excerpt ?? '', objectState: o?.state ?? 'missing', createdAt: x.created_at.toISOString() });
+      // An edit report is shown through the family-log read service, as the viewer may read that event: nothing hidden leaks.
+      const change = x.object_type === 'change' && viewer ? await this.log.find(viewer, x.object_id) : null;
+      const excerpt = x.object_type === 'change' ? change ? `${change.label}${change.person ? ` — ${change.person.name}` : ''}` : 'تعديل في الشجرة' : o?.excerpt ?? '';
+      out.push({ id: x.id, objectType: x.object_type, objectId: x.object_id, reason: x.reason, state: x.state, excerpt, objectState: o?.state ?? 'missing', createdAt: x.created_at.toISOString(),
+        ...(x.object_type === 'change' ? { reportKind: x.report_kind, change } : {}) });
     }
     return out;
   }
@@ -185,23 +225,24 @@ export class ModerationService {
    */
   async queue(accountId: string, view: unknown = 'open') {
     const comps = await this.moderated(accountId);
-    if (!comps.length) throw new ForbiddenException({ error: 'not_moderator' });
+    const fams = await this.moderatedFamilies(accountId);
+    if (!comps.length && !fams.length) throw new ForbiddenException({ error: 'not_moderator' });
     const v = view === 'handled' || view === 'escalated' ? view : 'open';
     const n = (await this.pool.query<{ open: number; handled: number; escalated: number; objections: number }>(
       `select count(*) filter (where state = 'open')::int as open,
               count(*) filter (where state in ('hidden', 'dismissed') and handled_at > now() - interval '90 days')::int as handled,
               count(*) filter (where state = 'escalated')::int as escalated,
               (select count(*)::int from memory_entry m join person p on p.id = m.person_id where m.state = 'objected' and p.component_id = any($1::uuid[])) as objections
-         from content_report where component_id = any($1::uuid[])`, [comps])).rows[0]!;
+         from content_report where ${inScope('$1', '$2')}`, [comps, fams])).rows[0]!;
     const counts = { open: n.open, objections: n.objections, handled: n.handled, escalated: n.escalated };
     if (v !== 'open') {
-      const reports = (await this.queueFor(comps, v === 'handled' ? ['hidden', 'dismissed'] : ['escalated'], accountId));
+      const reports = (await this.queueFor(comps, v === 'handled' ? ['hidden', 'dismissed'] : ['escalated'], accountId, fams));
       return { view: v, counts, reports: v === 'handled' ? reports.slice(-100).reverse() : reports, objections: [] };
     }
     const objections = await this.pool.query<{ id: string; body: string; reasons: string[] }>(
       `select m.id, left(m.body, 140) as body, array_agg(o.reason) as reasons from memory_entry m join person p on p.id = m.person_id
          join memory_objection o on o.entry_id = m.id where m.state = 'objected' and p.component_id = any($1::uuid[]) group by m.id, m.body`, [comps]);
-    return { view: v, counts, reports: await this.queueFor(comps, ['open'], accountId), objections: objections.rows.map(x => ({ id: x.id, excerpt: x.body, reasons: x.reasons })) };
+    return { view: v, counts, reports: await this.queueFor(comps, ['open'], accountId, fams), objections: objections.rows.map(x => ({ id: x.id, excerpt: x.body, reasons: x.reasons })) };
   }
 
   /** Hide (reversible), dismiss, or pass to the super admin. */
@@ -229,9 +270,13 @@ export class ModerationService {
     if (!['hide', 'dismiss', 'escalate', 'restore', 'detach'].includes(action as string)) throw bad('action_invalid');
     if (!isId(reportId)) throw new NotFoundException({ error: 'not_found' });
     const comps = asAdmin ? null : await this.moderated(accountId);
+    const fams = asAdmin ? [] : await this.moderatedFamilies(accountId);
     return tx(this.pool, async c => {
-      const r = (await c.query<{ object_type: ObjectType; object_id: string; component_id: string; state: string }>('select * from content_report where id = $1 for update', [reportId])).rows[0];
-      if (!r || (comps && !comps.includes(r.component_id))) throw new NotFoundException({ error: 'not_found' });
+      const r = (await c.query<{ object_type: ObjectType; object_id: string; component_id: string; state: string; family_id: string | null; handled_by: string | null }>('select * from content_report where id = $1 for update', [reportId])).rows[0];
+      const mine = !!r && (r.object_type === 'change' ? !!r.family_id && fams.includes(r.family_id) && (r.state !== 'escalated' || !!r.handled_by) : (comps ?? []).includes(r.component_id));
+      if (!r || (comps && !mine)) throw new NotFoundException({ error: 'not_found' });
+      // A report on an edit is dismissed or passed to the admin; it never hides, reverts or punishes (the restriction is its own, explicit act).
+      if (r.object_type === 'change' && action !== 'dismiss' && action !== 'escalate') throw bad('action_invalid');
       if ((action === 'restore' || action === 'detach') && !asAdmin) throw new ForbiddenException({ error: 'admin_only' });
       // An account report is only detached or dismissed; detaching applies only to account reports.
       if (r.object_type === 'account' ? action !== 'detach' && action !== 'dismiss' : action === 'detach') throw bad('action_invalid');
@@ -300,10 +345,74 @@ export class ModerationService {
     return r.rows.map(x => ({ id: x.id, kind: x.kind, text: x.text, state: x.state, answer: x.answer, createdAt: x.created_at.toISOString() }));
   }
 
+  // ---------- edit restrictions (ticket #147): only an active moderator of family F, for F's data, never shown to the member ----------
+  private async restrictionFamily(accountId: string, familyIn: unknown, c: Pool | PoolClient = this.pool): Promise<string> {
+    const fams = await this.moderatedFamilies(accountId, c);
+    if (!fams.length) throw new ForbiddenException({ error: 'not_moderator' });
+    if (familyIn === undefined || familyIn === null || familyIn === '') { if (fams.length > 1) throw bad('family_required'); return fams[0]!; }
+    if (!isId(familyIn) || !fams.includes(familyIn)) throw new ForbiddenException({ error: 'not_moderator' });
+    return familyIn;
+  }
+
+  async restrictions(accountId: string) {
+    const fams = await this.moderatedFamilies(accountId);
+    if (!fams.length) throw new ForbiddenException({ error: 'not_moderator' });
+    const rows = (await this.pool.query<{ id: string; family_id: string; level: string; reason: string; imposed_at: Date; person_id: string | null }>(
+      `select r.id, r.family_id, r.level, r.reason, r.imposed_at, p.id as person_id from edit_restriction r left join person p on p.account_id = r.account_id
+        where r.family_id = any($1::uuid[]) and r.lifted_at is null order by r.imposed_at desc, r.id`, [fams])).rows;
+    const names = await this.namesFor(accountId, rows.map(x => x.person_id).filter((x): x is string => !!x));
+    return { restrictions: rows.map(x => ({ id: x.id, familyId: x.family_id, level: x.level, reason: x.reason, at: x.imposed_at.toISOString(), person: { personId: x.person_id, name: (x.person_id && names.get(x.person_id)) || 'عضو' } })) };
+  }
+
+  /** Names as the moderator may see them (women's names and anyone outside his tree stay hidden, D-101, D-154). */
+  private async namesFor(viewerAccount: string, ids: string[]): Promise<Map<string, string>> {
+    const out = new Map<string, string>();
+    const me = await personOfAccount(this.pool, viewerAccount);
+    const kin = me ? await this.kinship.engineFor(me.personId) : null;
+    if (!me || !kin || !ids.length) return out;
+    const hidden = await hiddenFrom(this.pool, kin, me.personId, ids);
+    const r = await this.pool.query<{ person_id: string; given: string | null; family: string | null }>('select person_id, given, family from person_name where person_id = any($1::uuid[])', [ids]);
+    for (const x of r.rows) if ((x.person_id === me.personId || (kin.has(x.person_id) && kin.connected(me.personId, x.person_id))) && !hidden.has(x.person_id)) out.set(x.person_id, [x.given, x.family].filter(Boolean).join(' '));
+    return out;
+  }
+
+  async imposeRestriction(accountId: string, b: Record<string, unknown>) {
+    const level = b.level;
+    if (level !== 'family' && level !== 'self') throw bad('level_invalid');
+    const reason = typeof b.reason === 'string' ? b.reason.trim() : '';
+    if (reason.length < 3 || reason.length > 500) throw bad('reason_invalid');
+    return tx(this.pool, async c => {
+      const family = await this.restrictionFamily(accountId, b.familyId, c);
+      let target: string | null = null;
+      if (isId(b.accountPersonId)) target = (await c.query<{ account_id: string | null }>('select account_id from person where id = $1 and removed_at is null', [b.accountPersonId])).rows[0]?.account_id ?? null;
+      else if (isId(b.accountId)) target = (await c.query<{ id: string }>('select id from account where id = $1', [b.accountId])).rows[0]?.id ?? null;
+      if (!target) throw new NotFoundException({ error: 'not_found' });
+      if (target === accountId) throw bad('object_invalid');
+      const current = (await c.query<{ id: string; level: string }>('select id, level from edit_restriction where account_id = $1 and family_id = $2 and lifted_at is null for update', [target, family])).rows[0];
+      if (current?.level === level) return { id: current.id, level };
+      if (current) await c.query('update edit_restriction set lifted_by = $2, lifted_at = now() where id = $1', [current.id, accountId]); // a new level = lift the old, insert the new
+      const id = (await c.query<{ id: string }>('insert into edit_restriction (account_id, family_id, level, reason, imposed_by) values ($1, $2, $3, $4, $5) returning id', [target, family, level, reason, accountId])).rows[0]!.id;
+      await this.roles.audit(c, accountId, 'moderator.edit_restrict', `account:${target}`, { family, level, restriction: id, replaced: current?.id ?? null });
+      return { id, level };
+    });
+  }
+
+  async liftRestriction(accountId: string, id: string) {
+    if (!isId(id)) throw new NotFoundException({ error: 'not_found' });
+    return tx(this.pool, async c => {
+      const fams = await this.moderatedFamilies(accountId, c);
+      const r = (await c.query<{ account_id: string; family_id: string }>('select account_id, family_id from edit_restriction where id = $1 and lifted_at is null for update', [id])).rows[0];
+      if (!r || !fams.includes(r.family_id)) throw new NotFoundException({ error: 'not_found' });
+      await c.query('update edit_restriction set lifted_by = $2, lifted_at = now() where id = $1', [id, accountId]);
+      await this.roles.audit(c, accountId, 'moderator.edit_restriction_lift', `account:${r.account_id}`, { family: r.family_id, restriction: id });
+      return { ok: true };
+    });
+  }
+
   // ---------- super admin console (FR-090): callers pass the account from requireAdmin ----------
   async adminReports(admin?: string) {
     const noMod = await this.pool.query<{ component_id: string }>(
-      `select distinct r.component_id from content_report r where r.state = 'open' and not exists (
+      `select distinct r.component_id from content_report r where r.state = 'open' and r.object_type <> 'change' and not exists (
          select 1 from role_assignment ra join membership m on m.group_id = ra.scope_id join person p on p.id = m.person_id
           where ra.role = 'family_moderator' and ra.ends is null and p.component_id = r.component_id)`);
     const escalated = await this.queueFor(null, ['escalated', 'hidden'], admin);
