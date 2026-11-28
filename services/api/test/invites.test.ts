@@ -42,6 +42,40 @@ describe.skipIf(!url)('personal invitation (UX-SPEC §8.1)', () => {
     expect(JSON.stringify(r.body)).not.toContain('عبدالله');
   });
 
+  // Owner, 2026-11-25: a wife's father was never entered, so she is asked her husband's first name.
+  describe('a wife with no father in the tree', () => {
+    const wife = async (withHusband: boolean) => {
+      const p = (await pool.query<{ id: string }>(`insert into person (gender, life_status) values ('f', 'alive') returning id`)).rows[0]!.id;
+      await pool.query('insert into person_name (person_id, given, family, search_key) values ($1, $2, $3, $4)', [p, 'منيرة', demo.family, 'منيره']);
+      const rec = (await pool.query<{ id: string }>(`insert into person_record (person_id, source) values ($1, 'user') returning id`, [p])).rows[0]!.id;
+      if (withHusband) {
+        const husband = (await pool.query<{ id: string }>('select id from person_record where person_id = $1', [demo.persons.fahd])).rows[0]!.id;
+        await pool.query(`insert into relation (type, from_record, to_record) values ('SPOUSE_OF', $1, $2)`, [husband, rec]);
+      }
+      return invites.createPersonal(demo.inviterAccountId, p, 'منيرة');
+    };
+
+    it('asks for the husband and accepts his normalised first name; the father\'s name does not work', async () => {
+      const t = await wife(true);
+      expect((await http().get(`/api/invites/${t}`)).body.checkWith).toBe('husband');
+      expect((await http().post(`/api/invites/${t}/verify`).send({ fatherName: 'عبدالله' })).body.verified).toBe(false);
+      const ok = await http().post(`/api/invites/${t}/verify`).send({ fatherName: ' فَهْد ' });
+      expect(ok.body.verified).toBe(true);
+    });
+
+    it('a woman whose father is in the tree is still asked the father, never the husband', async () => {
+      const t = await invites.createPersonal(demo.inviterAccountId, demo.persons.noura!, 'نورة');
+      expect((await http().get(`/api/invites/${t}`)).body.checkWith).toBeUndefined();
+      expect((await http().post(`/api/invites/${t}/verify`).send({ fatherName: 'عبد الله' })).body.verified).toBe(true);
+    });
+
+    it('with neither father nor husband known the question stays the father\'s and nothing matches', async () => {
+      const t = await wife(false);
+      expect((await http().get(`/api/invites/${t}`)).body.checkWith).toBeUndefined();
+      expect((await http().post(`/api/invites/${t}/verify`).send({ fatherName: 'فهد' })).body.verified).toBe(false);
+    });
+  });
+
   it('unknown or malformed tokens are 404', async () => {
     expect((await http().get('/api/invites/nope')).status).toBe(404);
     expect((await http().get(`/api/invites/${'a'.repeat(43)}`)).status).toBe(404);

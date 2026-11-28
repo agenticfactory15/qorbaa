@@ -3,7 +3,9 @@ import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } fr
 import { toArabicDigits } from '@qurba/calendar';
 import { ChooseSignIn, Shell } from '../auth/AuthScreens';
 import { TribePicker } from './TribePicker';
+import { PeopleCount } from '../frame/PeopleCount';
 import { ApiError, googleHref, logout } from '../auth/api';
+import { GoogleButton } from '../auth/GoogleButton';
 import { answerClaim, claim, claimChild, getFamilies, joinErrorText, joinStatus, linkInfo, match, startTree, type ClaimName, type JoinChallenge, type JoinStatus } from './api';
 
 // Public journey (UX-SPEC §8.2, FR-006, FR-008): a friend or visitor without a personal link. Names in separate fields
@@ -186,6 +188,7 @@ export function JoinFlow({ token, preset, ownFamily = false }: { token?: string;
 
   return (
     <Shell busy={busy}>
+      <PeopleCount />
       {step === 'family' && (
         <form className="flow" onSubmit={(e: FormEvent) => {
           e.preventDefault(); if (!family.trim()) return;
@@ -259,13 +262,12 @@ export function JoinFlow({ token, preset, ownFamily = false }: { token?: string;
               <dt>الذكور</dt><dd>{toArabicDigits(info.overview.stats.men)}</dd>
               <dt>الإناث</dt><dd>{toArabicDigits(info.overview.stats.women)}</dd>
               <dt>المتوفون</dt><dd>{toArabicDigits(info.overview.stats.deceased)}</dd>
-              <dt>المسجّلون في قُربى</dt><dd>{toArabicDigits(info.overview.stats.registered)}</dd>
             </dl>
           </section>}
           {info && <p className="lead">{!info.overview && `فيها ${toArabicDigits(info.count)} اسمًا. `}اكتب اسمك لنبحث عن مكانك.</p>}
           {!info && <p className="lead">في عائلة <b>{family}</b>{tribe ? ` من ${tribe}` : ''}. {newFamily ? 'اكتب اسمك لتبدأ شجرة العائلة.' : 'اكتب اسمك كما في النسب لنبحث عن مكانك.'}</p>}
           {!newFamily && <p className="hint">{familyPage ? 'تظهر تفاصيل الأفراد بعد التحقق من صلتك بالعائلة.' : 'نقارن الأسماء بالشجرة فقط، ولا يظهر لك شيء من بياناتها.'}</p>}
-          <label className="field"><span>اسمك الأول <small className="hint">(مطلوب)</small></span><input value={name.given} onChange={e => setName({ ...name, given: e.target.value })} placeholder="مثل: خالد" /></label>
+          <label className="field"><span>اسمك الأول <small className="hint">(مطلوب)</small></span><input value={name.given} onChange={e => setName({ ...name, given: e.target.value })} placeholder="مثل: محمد" /></label>
           <label className="field"><span>اسم أبيك <small className="hint">(مطلوب)</small></span><input value={name.father} onChange={e => setName({ ...name, father: e.target.value })} placeholder="مثل: سعد" /></label>
           <label className="field"><span>اسم جدك <small className="hint">(اختياري، ويُطلب إن تشابهت الأسماء)</small></span><input value={name.grandfather ?? ''} onChange={e => setName({ ...name, grandfather: e.target.value || undefined })} /></label>
           {more.map((m, i) => (
@@ -364,7 +366,7 @@ export function JoinFlow({ token, preset, ownFamily = false }: { token?: string;
         <section className="flow">
           <Title>لديك حساب في قُربى</Title>
           <p className="lead">تم التحقق. سجّل الدخول بالوسيلة التي حفظتها في حسابك.</p>
-          {!isStoreBuild && challenge.google && <a className="btn primary" href={googleHref('signin')}>المتابعة مع Google</a>}
+          {!isStoreBuild && challenge.google && <GoogleButton href={googleHref('signin')} kind="signin" />}
           {challenge.password && <a className="btn quiet" href="/sign-in">ادخل بالبريد الإلكتروني وكلمة المرور</a>}
           {isStoreBuild && challenge.google && !challenge.password && <a className="btn quiet" href={`${publicOrigin()}/sign-in`} target="_blank" rel="noopener">افتح موقع قُربى للدخول بحساب Google</a>}
           {!challenge.google && !challenge.password && <a className="btn primary" href="/sign-in">سجّل الدخول</a>}

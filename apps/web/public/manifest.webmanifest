@@ -1,16 +1,26 @@
 {
+  "id": "/",
   "name": "قُربى",
   "short_name": "قُربى",
   "description": "صِل رحمك يصلك ربك",
   "lang": "ar",
   "dir": "rtl",
   "start_url": "/",
+  "scope": "/",
   "display": "standalone",
   "background_color": "#F7F2E9",
   "theme_color": "#1C5953",
+  "categories": ["social", "lifestyle"],
+  "prefer_related_applications": false,
   "icons": [
     { "src": "/icons/qurba-app-icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" },
     { "src": "/icons/qurba-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
-    { "src": "/icons/qurba-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+    { "src": "/icons/qurba-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/qurba-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "الشجرة", "url": "/tree", "icons": [{ "src": "/icons/qurba-192.png", "sizes": "192x192", "type": "image/png" }] },
+    { "name": "الإشعارات", "url": "/inbox", "icons": [{ "src": "/icons/qurba-192.png", "sizes": "192x192", "type": "image/png" }] },
+    { "name": "الإحسان", "url": "/ihsan", "icons": [{ "src": "/icons/qurba-192.png", "sizes": "192x192", "type": "image/png" }] }
   ]
 }

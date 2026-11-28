@@ -42,7 +42,8 @@ export interface FilePerson {
 /** D-106: what the import will do, before it is done. */
 export interface Plan {
   matched: number;
-  newPeople: { xref: string; nasab: string }[];
+  /** Owner's note of 2026-11-24: the family each new person joins (null: none for now) and whether he married in. */
+  newPeople: { xref: string; nasab: string; family?: string | null; marriedIn?: boolean }[];
   unconnected: { xref: string; nasab: string }[];
   skipped: { xref: string; nasab: string }[];
   ask: Preview['candidates'];
@@ -54,9 +55,15 @@ export interface Plan {
   root?: { xref: string; fileNasab: string; personId: string | null; name: string | null; on: boolean; choices: { personId: string; name: string; agree: boolean }[] } | null;
   /** D-149: everyone found in the tree, with what the file would complete there. */
   matchedPeople?: { xref: string; nasab: string; personId: string; name: string; fills: string[] }[];
+  /** His own family («من عائلتي»), and the pairs of the file he said are one person. */
+  family?: string | null;
+  sameInFile?: [string, string][];
 }
 /** D-149: the member's choices beyond who he is: the root, completing found people, and corrections to new people. */
-export interface ImportExtras { rootPersonId?: string; fill?: 'all' | string[]; edits?: Record<string, { given?: string; surname?: string; birthYear?: number | null }> }
+export interface ImportExtras { rootPersonId?: string; fill?: 'all' | string[]; edits?: Record<string, { given?: string; surname?: string; birthYear?: number | null }>;
+  /** Owner's note of 2026-11-24: per person «من العائلة» or not; spouses who married in keep their own family by default. */
+  families?: Record<string, FamilyChoice>; spousesOwn?: boolean; sameInFile?: { a: string; b: string }[] }
+export type FamilyChoice = 'family' | 'none';
 export const planImport = (id: string, anchorXref: string, anchorPersonId: string, same: { xref: string; personId: string }[], skip: string[] = [], extras: ImportExtras = {}) =>
   post<Plan>(`imports/${id}/plan`, { anchorXref, anchorPersonId, same, skip, ...extras });
 export const searchFilePeople = (id: string, q: string) => call<FilePerson[]>(`imports/${id}/people?q=${encodeURIComponent(q)}`);

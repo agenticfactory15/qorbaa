@@ -3,6 +3,7 @@ import type { Pool } from 'pg';
 import type { Kinship } from '@qurba/kinship';
 import { PG } from '../db/db';
 import { KinshipService } from '../kinship/kinship.service';
+import { hiddenFrom } from './presence';
 
 // Layer 4 of the kinship engine (D-045): may viewer V see field F of person O? Enforced on the server (NFR-020).
 // - Lineage (name, father, position) is visible to every verified relative, at any depth, block or not (D-046).
@@ -65,6 +66,31 @@ export class PolicyService {
     if (!kin || !owner || !viewer) return out;
     const blocked = await this.blockedEither(viewer.accountId, owner.accountId);
     for (const f of fields) if (allowed(kin, viewerPersonId, viewer.gender, owner, f, blocked)) out.add(f);
+    return out;
+  }
+
+  /**
+   * Of these relatives, those the viewer may write to, with each one's account. One rule for «الرسائل» and for every
+   * «راسله» button (owner, 2026-11-25): a registered, active relative in the viewer's family; a woman whose name the
+   * viewer may not see (D-154) is never offered; her or his messaging audience decides (FR-077, D-147); a block either way
+   * refuses, silently. Nothing is decided on the client.
+   */
+  async messageable(viewerPersonId: string, ids: Iterable<string>): Promise<Map<string, string>> {
+    const out = new Map<string, string>();
+    const kin = await this.kinship.engineFor(viewerPersonId);
+    const viewer = await this.subject(viewerPersonId);
+    if (!kin || !viewer) return out;
+    const cand = [...new Set(ids)].filter(x => x !== viewerPersonId && kin.has(x));
+    if (!cand.length) return out;
+    const rows = (await this.pool.query<{ id: string; account_id: string }>(
+      `select p.id, p.account_id from person p join account a on a.id = p.account_id and a.status = 'active' where p.id = any($1::uuid[]) and p.removed_at is null`, [cand])).rows;
+    const hidden = await hiddenFrom(this.pool, kin, viewerPersonId, rows.map(r => r.id));
+    for (const r of rows) {
+      if (hidden.has(r.id)) continue;
+      const owner = await this.subject(r.id);
+      if (!owner || !allowed(kin, viewerPersonId, viewer.gender, owner, 'messaging', await this.blockedEither(viewer.accountId, owner.accountId))) continue;
+      out.set(r.id, r.account_id);
+    }
     return out;
   }
 

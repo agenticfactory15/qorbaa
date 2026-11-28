@@ -9,7 +9,7 @@ import { ApiError } from '../auth/api';
 import { searchTree, type SearchHit } from '../tree/api';
 import {
   addComment, answerConsent, createPost, feedErrorText, formatOccurs, getConsents, getFeed, getScopes, getInbox, getPost, getReach, markInboxRead,
-  QUICK_REPLIES, removePost, setLike, setSave, shareText, SUBTYPE_LABEL, type Audience, type InboxEntry, type Post, type PostDetail, type PostKind, type Subtype,
+  QUICK_REPLIES, removePost, setLike, shareText, SUBTYPE_LABEL, type Audience, type InboxEntry, type Post, type PostDetail, type PostKind, type Subtype,
 } from './api';
 import { ReportButton } from '../moderation/Moderation';
 import { getShares, ShareCardView, type ShareCard } from '../timeline/Share';
@@ -22,10 +22,11 @@ import { askPush } from '../notifications/push';
 import { PushCard } from '../notifications/PushPrompts';
 
 // Home is the family news feed in MVP v3 (MVP-V3-SCOPE «Product UX impact»): الرئيسية · الشجرة · انشر.
-// Every post shown is already filtered by the server (NFR-020). Likes and saves are keyed by post id (FR-030).
+// Every post shown is already filtered by the server (NFR-020). Likes are keyed by post id (FR-030). Saving a post was removed (owner's list).
 
 const codeOf = (e: unknown) => (e instanceof ApiError ? e.code : 'unknown');
 const num = (n: number) => toArabicDigits(n);
+import { WriteTo } from '../messages/WriteTo';
 const waLink = (text: string) => `https://wa.me/?text=${encodeURIComponent(text)}`;
 /** #68-16: the text shared to WhatsApp is the same everywhere, and carries the post's link; relatives open it after signing in. */
 export const shareMessage = (p: Parameters<typeof shareText>[0] & { id: string }) => `${shareText(p)}\n${publicOrigin()}/post/${p.id}`;
@@ -60,6 +61,7 @@ function PostCard({ p, onChange, onRemoved, full = false, fresh = false }: { p: 
               <span className="menu-pop" role="menu">
                 {p.mine && !confirmDel && <button type="button" role="menuitem" className="danger" onClick={() => setConfirmDel(true)}>حذف الخبر</button>}
                 {p.mine && confirmDel && <><span className="hint">يُحذف لدى الجميع.</span><button type="button" role="menuitem" className="danger" disabled={busy} onClick={() => act(() => removePost(p.id), onRemoved, 'حذف الخبر')}>نعم، احذفه</button><button type="button" role="menuitem" onClick={() => { setConfirmDel(false); setMenu(false); }}>تراجع</button></>}
+                {!p.mine && p.state === 'published' && p.author.canMessage && <WriteTo personId={p.author.personId} gender={p.author.gender ?? 'm'} menu className="" />}
                 {!p.mine && p.state === 'published' && <ReportButton type="post" id={p.id} />}
               </span>
             )}
@@ -78,7 +80,6 @@ function PostCard({ p, onChange, onRemoved, full = false, fresh = false }: { p: 
             <Icon name="like" filled={p.liked} /><span className={p.likes > 0 ? 'act-l' : 'act-l word'} aria-hidden="true">{p.likes > 0 ? num(p.likes) : 'أعجبني'}</span>
           </button>
           {!full && <a className="act" href={`/post/${p.id}`} aria-label={`تعليق${p.comments ? ` · ${num(p.comments)}` : ''}`}><Icon name="comment" /><span className={p.comments > 0 ? 'act-l' : 'act-l word'} aria-hidden="true">{p.comments > 0 ? num(p.comments) : 'علّق'}</span></a>}
-          <button type="button" className={p.saved ? 'act on' : 'act'} aria-pressed={p.saved} aria-busy={busy} aria-label={p.saved ? 'محفوظ' : 'احفظ'} onClick={() => act(() => setSave(p.id, !p.saved), () => onChange({ ...p, saved: !p.saved }), 'الحفظ')}><Icon name="save" filled={p.saved} /><span className="act-l word" aria-hidden="true">{p.saved ? 'محفوظ' : 'احفظ'}</span></button>
           {p.mine && <a className="act" href={waLink(share)} target="_blank" rel="noopener" aria-label="شارك في واتساب"><Icon name="share" /><span className="act-l word" aria-hidden="true">شارك</span></a>}
         </div>
       )}
@@ -91,7 +92,7 @@ const SCOPE_LABEL: Record<string, string> = { all: 'كل الأقارب', close:
 const HOME_TABS = ['feed', 'need', 'sila'];
 
 /**
- * «/»: the welcome screen for visitors; for members three tabs (D-125): «مجلس العائلة» (the family's posts, memories,
+ * «/»: the welcome screen for visitors; for members three tabs (D-125): «أخبار أقاربي» (the family's posts, memories,
  * gatherings and help, newest first), «يحتاجك» (what waits for my answer) and «صِل رحمك» (five relatives a day). Each
  * tab shows one thing only, and its count of what is new.
  */
@@ -127,11 +128,11 @@ export function Home() {
     <div className="home">
       <h1 className="sr">الرئيسية</h1>
       <TopTabs label="الرئيسية" current={tab} onChange={setTab} items={[
-        { key: 'feed', label: 'مجلس العائلة', count: count('feed', posts?.map(p => p.id) ?? null) },
+        { key: 'feed', label: 'أخبار أقاربي', count: count('feed', posts?.map(p => p.id) ?? null) },
         { key: 'need', label: 'يحتاجك', count: count('need', needs?.map(n => n.id) ?? null) },
         { key: 'sila', label: 'صِل رحمك', count: count('sila', silaIds) },
       ]} />
-      <main className="feed-wrap" id={`panel-${tab}`} role="tabpanel" aria-labelledby={`tab-${tab}`} aria-busy={tab === 'feed' ? posts === null : tab === 'need' ? needs === null : false}>
+      <main className="feed-wrap" id={`panel-${tab}`} aria-busy={tab === 'feed' ? posts === null : tab === 'need' ? needs === null : false}>
         {tab === 'feed' && <FeedPanel posts={posts} setPosts={setPosts} fresh={fresh} />}
         {tab === 'need' && <NeedsPanel needs={needs} />}
         <div hidden={tab !== 'sila'}><SilaFive onIds={setSilaIds} /></div>
@@ -387,21 +388,29 @@ export function Consents() {
   );
 }
 
-export function Inbox() {
+/**
+ * The notifications list: since the owner's request of 2026-11-24 the first tab of the inbox, which notifications and
+ * messages share behind one icon (`messages/Inbox.tsx`). Opening it marks them read.
+ */
+export function Notices({ onRead }: { onRead?: () => void }) {
   const [box, setBox] = useState<{ items: InboxEntry[]; unread: number } | null>(null);
-  useEffect(() => { getInbox().then(b => { setBox(b); if (b.unread) void markInboxRead(); }, () => setBox({ items: [], unread: 0 })); }, []);
+  useEffect(() => { getInbox().then(b => { setBox(b); if (b.unread) void markInboxRead().then(() => onRead?.(), () => undefined); }, () => setBox({ items: [], unread: 0 })); }, []);
   // D-131: the dot on the installed app's icon goes once the inbox is open.
   useEffect(() => { try { void (navigator as Navigator & { clearAppBadge?: () => Promise<void> }).clearAppBadge?.().catch(() => undefined); } catch { /* ignore */ } }, []);
   return (
-    <Page title="الإشعارات">
+    <>
       <PushCard lead="اعرف الجديد حين يصل، لا حين تفتح قُربى" />
       {box && box.items.length === 0 && <p className="lead">لا إشعارات.</p>}
       <a className="link-btn" href="/notifications">إعدادات التنبيهات</a>
       <ul className="kids">
         {box?.items.map(i => (
-          <li key={i.id}><a className="inbox-item" href={i.href}>{!i.read && <span className="dot-new" aria-label="جديد" />}<span className="nm">{i.text}<small><RelativeTime at={i.createdAt} /></small></span></a></li>
+          <li key={i.id}>
+            <a className="inbox-item" href={i.href}>{!i.read && <span className="dot-new" aria-label="جديد" />}<span className="nm">{i.text}<small><RelativeTime at={i.createdAt} /></small></span></a>
+            {/* A draft greeting, editable, never sent automatically; shown only when the server says he may be written to. */}
+            {i.welcome && <WriteTo personId={i.welcome.personId} gender={i.welcome.gender} label={i.welcome.gender === 'f' ? 'رحّبي بها' : 'رحّب به'} draft={`حيّاك الله في قُربى يا ${i.welcome.name}`} />}
+          </li>
         ))}
       </ul>
-    </Page>
+    </>
   );
 }

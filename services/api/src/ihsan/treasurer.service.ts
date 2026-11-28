@@ -45,6 +45,21 @@ export class TreasurerService {
   private async treasurers(c: Pool | PoolClient, fundId: string): Promise<string[]> {
     return (await c.query<{ account_id: string }>(`select account_id from role_assignment where role = 'fund_treasurer' and scope_id = $1 and ends is null`, [fundId])).rows.map(r => r.account_id);
   }
+  /** «خالد بن سعد بن ... الاصطناعي»: the father line (up to six names), then the family, so the right person is named. */
+  private async nasab(personId: string): Promise<string> {
+    const kin = await this.kinship.engineFor(personId);
+    const ids = [personId];
+    for (let cur = kin?.parents(personId).find(p => kin.male(p)); cur && kin && ids.length < 6; cur = kin.parents(cur).find(p => kin.male(p))) ids.push(cur);
+    const r = await this.pool.query<{ person_id: string; given: string; family: string | null }>('select person_id, given, family from person_name where person_id = any($1::uuid[])', [ids]);
+    const by = new Map(r.rows.map(x => [x.person_id, x]));
+    const names = ids.map(i => by.get(i)?.given ?? '؟');
+    const family = by.get(personId)?.family;
+    return names[0] + (names.length > 1 ? (kin && !kin.male(personId) ? ' بنت ' : ' بن ') + names.slice(1).join(' بن ') : '') + (family ? ` ${family}` : '');
+  }
+  private async nameOfAccount(accountId: string): Promise<string | null> {
+    const p = (await this.pool.query<{ id: string }>('select id from person where account_id = $1', [accountId])).rows[0];
+    return p ? this.nasab(p.id) : null;
+  }
   private async notify(c: Pool | PoolClient, account: string, kind: string, ref: string) {
     await c.query(`insert into inbox_item (account_id, kind, object_ref, dedupe_key) values ($1, $2, $3, $4) on conflict do nothing`, [account, kind, ref, `${kind}:${ref}`]);
   }
@@ -63,11 +78,17 @@ export class TreasurerService {
         where n.group_id = $1 and n.state = 'open' order by n.created_at`, [me.group, accountId]);
     const kin = (await this.kinship.engineFor(me.personId))!;
     const family = (await this.pool.query<{ name: string }>('select name from kin_group where id = $1', [me.group])).rows[0]!.name;
+    const isTreasurer = tr.includes(accountId);
+    const mineInv = r.rows.filter(n => n.nominee_account_id === accountId && n.nominee_answer === 'pending');
+    // A treasurer sees, by full name, whom the treasurers invited and who has not answered yet (owner, 2026-11-24).
+    const pendingTreasurers = isTreasurer
+      ? await Promise.all(r.rows.filter(n => n.via === 'treasurer' && n.nominee_answer === 'pending').map(async n => ({ id: n.id, name: await this.nasab(n.nominee_person_id), invitedBy: await this.nameOfAccount(n.nominated_by) })))
+      : [];
     return {
       family,
       // «صندوق الأسرة لم يُفعّل في قُربى بعد»: not a claim that the fund does not exist.
       state: fund?.status === 'enabled' ? 'enabled' : tr.length ? 'awaiting_activation' : 'not_activated',
-      isTreasurer: tr.includes(accountId),
+      isTreasurer,
       needed: CONFIRMATIONS_NEEDED,
       nominations: r.rows.filter(n => n.via === 'family').map(n => ({
         id: n.id, name: n.given, title: n.nominee_person_id === me.personId ? 'أنت' : kin.title(me.personId, n.nominee_person_id),
@@ -75,7 +96,9 @@ export class TreasurerService {
         isNominee: n.nominee_account_id === accountId,
       })),
       // Invitations to this member to become a treasurer (named by the family, or added by a treasurer).
-      invitations: r.rows.filter(n => n.nominee_account_id === accountId && n.nominee_answer === 'pending').map(n => ({ id: n.id, via: n.via })),
+      // An invitation from a treasurer names him, so the invitee knows who asked.
+      invitations: await Promise.all(mineInv.map(async n => ({ id: n.id, via: n.via, ...(n.via === 'treasurer' ? { invitedBy: await this.nameOfAccount(n.nominated_by) } : {}) }))),
+      ...(isTreasurer ? { pendingTreasurers } : {}),
     };
   }
 
@@ -189,12 +212,14 @@ export class TreasurerService {
     return { me, fund };
   }
 
-  /** The treasurer enables the existing fund in Qurba: its name and its accounts (the same checks as before, D-023). */
+  /**
+   * The treasurer enables the existing fund in Qurba: its registered name (any name, owner 2026-11-24) and its accounts
+   * (zakat in its own account, D-023). No licence number is asked for or kept.
+   */
   async activate(accountId: string, b: Record<string, unknown>) {
-    const { me, fund } = await this.treasurerFund(accountId);
-    const family = (await this.pool.query<{ name: string }>('select name from kin_group where id = $1', [me.group])).rows[0]!.name;
+    const { fund } = await this.treasurerFund(accountId);
     const legalName = typeof b.legalName === 'string' ? b.legalName.replace(/\s+/g, ' ').trim() : '';
-    const err = checkLegalName(legalName, [family]);
+    const err = checkLegalName(legalName);
     if (err) throw bad(err);
     const accounts = Array.isArray(b.accounts) ? b.accounts as { purpose?: unknown; bank?: unknown; iban?: unknown }[] : [];
     if (!accounts.some(a => a.purpose === 'sadaqa')) throw bad('sadaqa_account_required');
@@ -205,13 +230,12 @@ export class TreasurerService {
     });
     if (new Set(clean.map(a => a.purpose)).size !== clean.length) throw bad('account_invalid');
     if (new Set(clean.map(a => a.iban)).size !== clean.length) throw bad('zakat_needs_own_account');
-    const licence = typeof b.licenceNo === 'string' && b.licenceNo.trim() ? b.licenceNo.trim().slice(0, 40) : null;
     return tx(this.pool, async c => {
       await c.query('delete from fund_account where fund_id = $1', [fund.id]);
       for (const a of clean) { const s = seal(a.iban); await c.query('insert into fund_account (fund_id, purpose, bank, iban_ct, iban_iv, iban_tag) values ($1, $2, $3, $4, $5, $6)', [fund.id, a.purpose, a.bank, s.ciphertext, s.iv, s.tag]); }
-      // D-100: a private family fund; enabled by its confirmed treasurer, a licence number only when given.
-      await c.query(`update fund set legal_name = $2, ncnp_licence_no = $3, status = 'enabled', licence_verified_at = now(), verified_by = $4 where id = $1`, [fund.id, legalName, licence, accountId]);
-      await this.roles.audit(c, accountId, 'fund.activate', `fund:${fund.id}`, { accounts: clean.map(a => a.purpose), licence: !!licence });
+      // D-100: a private family fund, enabled by its confirmed treasurer; no licence number (fund.ncnp_licence_no unused).
+      await c.query(`update fund set legal_name = $2, status = 'enabled', licence_verified_at = now(), verified_by = $3 where id = $1`, [fund.id, legalName, accountId]);
+      await this.roles.audit(c, accountId, 'fund.activate', `fund:${fund.id}`, { accounts: clean.map(a => a.purpose) });
       return { status: 'enabled' };
     });
   }
@@ -243,14 +267,17 @@ export class TreasurerService {
     if (!p.account_id) throw bad('not_registered');
     if ((await this.treasurers(this.pool, fund.id)).includes(p.account_id)) throw new ConflictException({ error: 'already_treasurer' });
     return tx(this.pool, async c => {
+      // The full name goes back to the treasurer, so he sees exactly whom he invited (owner, 2026-11-24).
+      const name = await this.nasab(personId);
       const open = (await c.query<{ id: string }>(`select id from fund_nomination where group_id = $1 and nominee_person_id = $2 and state = 'open'`, [me.group, personId])).rows[0];
-      if (open) return { id: open.id };
+      if (open) return { id: open.id, name, already: true };
       const id = (await c.query<{ id: string }>(
         `insert into fund_nomination (group_id, fund_id, nominee_person_id, nominee_account_id, nominated_by, via) values ($1, $2, $3, $4, $5, 'treasurer') returning id`,
         [me.group, fund.id, personId, p.account_id, accountId])).rows[0]!.id;
+      // An inbox item («يحتاجك»/التنبيهات, with a link to accept) and, through its trigger, a push (013_push.sql).
       await this.notify(c, p.account_id!, 'fund_nomination', `nomination:${id}`);
       await this.roles.audit(c, accountId, 'fund.add_treasurer', `nomination:${id}`, { person: personId });
-      return { id };
+      return { id, name, already: false };
     });
   }
 }

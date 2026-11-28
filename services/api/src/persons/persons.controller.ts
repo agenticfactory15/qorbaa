@@ -21,9 +21,18 @@ export class PersonsController {
   @Post('limited-relatives/:id/resolve') @HttpCode(200) async resolveConnection(@Req() req: Request, @Param('id') id: string, @Body() b: Record<string, unknown>) {
     return this.relatives.resolveConnection(await this.acc(req), id, b ?? {});
   }
+  @Post('link-suggestions/:id') @HttpCode(200) async answerSuggestion(@Req() req: Request, @Param('id') id: string, @Body() b: { answer?: unknown }) {
+    return this.relatives.answerSuggestion(await this.acc(req), id, b?.answer);
+  }
   @Post('invite') @HttpCode(200) async inviteMany(@Req() req: Request, @Body() b: { personIds?: unknown }) { return this.send.prepare(await this.acc(req), b?.personIds); }
   @Get(':id/facts') async facts(@Req() req: Request, @Param('id') id: string) { return this.relatives.getFacts(await this.acc(req), id); }
   @Put(':id/facts') async setFacts(@Req() req: Request, @Param('id') id: string, @Body() b: Record<string, unknown>) { return this.relatives.setFacts(await this.acc(req), id, b ?? {}); }
+  @Post(':id/family-connection') @HttpCode(200) async resolveEditedConnection(@Req() req: Request, @Param('id') id: string, @Body() b: Record<string, unknown>) {
+    return this.relatives.resolveEditedConnection(await this.acc(req), id, b ?? {});
+  }
+  @Post(':id/leave-family') @HttpCode(200) async leaveFamily(@Req() req: Request, @Param('id') id: string) {
+    return this.relatives.leaveFamily(await this.acc(req), id);
+  }
   @Post(':id/invite') @HttpCode(200) async invite(@Req() req: Request, @Param('id') id: string) { return (await this.send.prepare(await this.acc(req), [id]))[0]; }
   @Get(':id/mother-options') async motherOptions(@Req() req: Request, @Param('id') id: string) { return this.relatives.motherOptions(await this.acc(req), id); }
   @Get(':id/father-check') async fatherCheck(@Req() req: Request, @Param('id') id: string) { return this.relatives.fatherCheck(await this.acc(req), id); }
@@ -36,7 +45,12 @@ export class PersonsController {
     return this.relatives.linkMilkMother(await this.acc(req), id, b?.personId);
   }
   @Put(':id/mother') async setMother(@Req() req: Request, @Param('id') id: string, @Body() b: { personId?: unknown }) { return this.relatives.setMother(await this.acc(req), id, b?.personId); }
+  @Get(':id/removal') async removal(@Req() req: Request, @Param('id') id: string) {
+    const { mode, blocked } = await this.relatives.removal(await this.acc(req), id);
+    return { mode, blocked };
+  }
   @Post(':id/remove') @HttpCode(200) async remove(@Req() req: Request, @Param('id') id: string, @Body() b: { reason?: unknown }) { return this.relatives.remove(await this.acc(req), id, b?.reason); }
+  @Get(':id/merge-mode') async mergeMode(@Req() req: Request, @Param('id') id: string) { return this.relatives.mergeMode(await this.acc(req), id); }
   @Post(':id/same-as') @HttpCode(200) async sameAs(@Req() req: Request, @Param('id') id: string, @Body() b: { personId?: unknown }) { return this.relatives.sameAs(await this.acc(req), id, b?.personId); }
   @Post(':id/relatives') @HttpCode(200) async add(@Req() req: Request, @Param('id') id: string, @Body() b: Record<string, unknown>) {
     return this.relatives.add(await this.acc(req), id, b?.relation, b?.name, b?.alive, b?.otherParent, b?.options);

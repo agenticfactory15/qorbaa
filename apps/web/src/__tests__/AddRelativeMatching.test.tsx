@@ -59,4 +59,48 @@ describe('smart relative entry (D-169)', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'اربط بالسجل الموجود' }));
     expect(await screen.findByText('رُبطت الصلة بالسجل الموجود.')).toBeTruthy();
   });
+
+  it('asks before adding a second wife with the same name (D-133), and adds only on «شخص آخر»', async () => {
+    const bodies: Record<string, unknown>[] = [];
+    vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) => {
+      if (url.endsWith('/add-options')) return json({ father: null, mother: null, otherWivesOfFather: [], motherlessChildren: [], hidden: 0 });
+      const payload = JSON.parse(String(init?.body));
+      bodies.push(payload);
+      if (!payload.options.sameNameOk) return json({ error: 'same_name', personId: 'old-wife', hidden: false }, 409);
+      return json({ name: 'ريم', matched: false, personId: 'new-wife', alive: true });
+    }));
+    render(<AddRelativeSheet node={base} initial="wife" onClose={() => {}} onAdded={() => {}} />);
+    fireEvent.change(screen.getByLabelText('الاسم الأول'), { target: { value: 'ريم' } });
+    fireEvent.click(screen.getByRole('button', { name: 'ابحث عن القريب' }));
+    const ask = await screen.findByRole('alertdialog', { name: 'الاسم موجود' });
+    expect(ask.textContent).toContain('في الشجرة زوجة له اسمها «ريم». هل هي الشخص نفسه؟');
+    fireEvent.click(within(ask).getByRole('button', { name: 'نعم، هي نفسها، لا تضفها' }));
+    expect(await screen.findByText('لم نُضف أحدًا، فهو مسجّل في الشجرة من قبل.')).toBeTruthy();
+    expect(bodies).toHaveLength(1);
+    fireEvent.click(screen.getByRole('button', { name: 'ابحث عن القريب' }));
+    fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'لا، شخص آخر بالاسم نفسه، أضفه' }));
+    expect(await screen.findByText('أُضيف ريم إلى الشجرة.')).toBeTruthy();
+    expect(bodies.at(-1)).toMatchObject({ options: { match: 'search', sameNameOk: true } });
+  });
+
+  // Owner, 2026-11-25: the father is never asked when he is already known.
+  it('shows the known father as text and asks no father name: a son of a man, a child of a wife with her husband chosen', () => {
+    vi.stubGlobal('fetch', vi.fn(() => json([])));
+    const { unmount } = render(<AddRelativeSheet node={{ ...base, name: 'خالد' }} initial="son" onClose={() => {}} onAdded={() => {}} />);
+    expect(screen.queryByLabelText('اسم أب القريب')).toBeNull();
+    expect(screen.getByText('الأب: خالد')).toBeTruthy();
+    unmount();
+    render(<AddRelativeSheet node={{ ...base, gender: 'f', spouses: [{ id: 'h', name: 'زيد' }] }} initial="daughter" onClose={() => {}} onAdded={() => {}} />);
+    expect(screen.queryByLabelText('اسم أب القريب')).toBeNull();
+    expect(screen.getByText('الأب: زيد')).toBeTruthy();
+    fireEvent.click(within(screen.getByRole('group', { name: 'من أبوه؟' })).getByLabelText('لا أعرف'));
+    expect(screen.queryByText('الأب: زيد')).toBeNull();
+    expect(screen.getByLabelText('اسم أب القريب')).toBeTruthy();
+  });
+
+  it('still asks for the father of a wife, who has none here', () => {
+    vi.stubGlobal('fetch', vi.fn(() => json([])));
+    render(<AddRelativeSheet node={base} initial="wife" onClose={() => {}} onAdded={() => {}} />);
+    expect(screen.getByLabelText('اسم أب القريب')).toBeTruthy();
+  });
 });

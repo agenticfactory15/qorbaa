@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Updated | 2026-11-18 (night): owner's notes of 20:36 (D-146 to D-150, migrations 039–040, branch `work/notes-1118b`, PR open, not merged): see §2j. Person card built per his answers (D-151). Before that: release of #68, #76, #80–#88 deployed (§2i) |
+| Updated | 2026-11-25: owner's list of 2026-11-25 (D-199 to D-209), see §2m. Earlier, 2026-11-24: owner's list of 2026-11-24 and the messages return (D-176 to D-198, migrations 051–054): see §2k. Earlier: 2026-11-18 (night): owner's notes of 20:36 (D-146 to D-150, migrations 039–040, branch `work/notes-1118b`, PR open, not merged): see §2j. Person card built per his answers (D-151). Before that: release of #68, #76, #80–#88 deployed (§2i) |
 | Owner | The product owner (Arabic speaker). **Reply to him in Arabic** unless he writes in English. He is not a programmer: explain choices in plain words, ask one question at a time, never ask for passwords. |
 | Division of work | D-090: the owner does the server, infrastructure and secrets; Claude does the application, tests and `docs/operations/DEPLOYMENT-REQUIREMENTS.md`. No server changes without coordination; no merge or public release before the owner's final approval. |
 | Rules | `AGENTS.md` (binding), `CLAUDE.md`. Decisions: `docs/product/DECISIONS.md` (highest authority). Scope: `docs/product/MVP-V3-SCOPE.md` + `SPEC.md` §11. |
@@ -20,7 +20,7 @@ A new session has **no memory of earlier conversations**. Everything that matter
 | Spike B (tree) | SVG measured in emulation; **phones use the one-person focus view** (D-068); trial page `spikes/tree-render/focus/` | `SPIKE-B-RESULTS.md` |
 | Personal invitation, steps 1–3 | Built on PostgreSQL: welcome, father's-name check (3 tries, normalised), verified → account + session cookie + inbox note, «لست أنا», expiry, single use | `services/api/src/invites`, `apps/web/src/invite`, PR #16 |
 | Profile photo (D-087) | Built: one photo up to 1 MB (JPEG/PNG/WebP checked by content, resized to 800 px in the browser), served only through the policy (photos-and-news audience, blocks; unregistered persons have none); same rules for men and women. Account page «صورتك»; shown on the tree card | `services/api/src/profile/photo.controller.ts`, `migrations/014_photo.sql`, `apps/web/src/photo` |
-| Web Push and preferences (FR-036, FR-100, D-055) | Built: every inbox item queues a push (database trigger); the worker sends only «لديك إشعار جديد» (no names, nothing personal: push services are outside KSA), skips categories the member turned off (the inbox always receives), sends at any hour (quiet hours removed, D-130), at most one per 10 minutes, drops expired subscriptions. `/notifications`: enable on this device (the iPhone home-screen condition explained), switches per category. Not live until VAPID keys are set (`VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`); delivery on real phones is Spike C | `services/api/src/push`, `migrations/013_push.sql`, `apps/web/public/sw.js`, `apps/web/src/notifications` |
+| Web Push and preferences (FR-036, FR-100, D-055) | Built: every inbox item queues a push (database trigger); the worker sends only «لديك إشعار جديد» (no names, nothing personal: push services are outside KSA), skips categories the member turned off (the inbox always receives), sends at any hour (quiet hours removed, D-130) with no rate window (D-191), drops expired subscriptions. `/notifications`: enable on this device (the iPhone home-screen condition explained), switches per category. Not live until VAPID keys are set (`VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`); delivery on real phones is Spike C | `services/api/src/push`, `migrations/013_push.sql`, `apps/web/public/sw.js`, `apps/web/src/notifications` |
 | Moderation, admin console, feedback (FR-025, FR-090, FR-095, FR-096, FR-075) | Built: «إبلاغ» on posts, comments and the family text; the family moderator (first the family's creator, D-085; handover keeps exactly one) hides, dismisses or escalates reports and decides objected memories at `/moderation`; hidden content is never deleted and every action is audited. `/admin` (super admin, password step-up 15 min): escalated reports and families without a moderator (restore possible), families and moderators, suspend/restore accounts (ends sessions), paused claims (verify/reject), feedback and data-rights requests with answers in the inbox, funds (create, enable with licence, suspend), the two-person legal opening of a hidden donor (D-082), the audit log. `/feedback` with «طلب يتعلق ببياناتي» (also from «خصوصيتي»). Gap: the console lives in the member app (server-protected); a separate admin app is a later step | `services/api/src/moderation`, `migrations/012_moderation.sql`, `apps/web/src/moderation` |
 | Ihsan and the family fund (FR-060–065, D-089) | Built after the owner's legal sign-off (D-089): roles as data (`role_assignment`), audit log, super admin with password step-up (15 min); the super admin creates a fund (triple name of a living person checked, never a family or tribe name; IBANs encrypted; zakat only in its own account; treasurer role) and enables it only with its NCNP licence number. Members: `/ihsan` (licence, accounts, anonymised needs board), help requests and referrals (`/ihsan/request`, `/ihsan/referrals`; encrypted; a registered relative consents before anyone reads; «لا» or withdrawal deletes the details; status timeline), contributions declared after the bank transfer with four name choices (D-082; hidden donors encrypted, the treasurer sees only a code), confidential messages without names or numbers. Treasurer `/fund`: requests (audited reads), open anonymised cases, match transfers, separate sadaqa/zakat ledgers, disbursements with an optional second approver. Narratives purged 90 days after closure by the hourly maintenance job | `services/api/src/ihsan`, `src/roles`, `migrations/011_roles_fund.sql`, `apps/web/src/ihsan`, `scripts/grant-super-admin.mjs` |
 | Relatives pages (FR-040, FR-051, FR-098, FR-020, FR-024) | Built: «ملاحظاتي» private notes encrypted at field level (AES-256-GCM, `NOTES_KEY` required in production; author only, never shared); «وفاء» page for the deceased with attributed memories, an objection hides an entry until reviewed; «كبار العائلة» 70/80/90+ with age only through the person's profile audience (no generation estimate yet); «بطاقة النسب» from confirmed father links only, blocked with the reason when a link is unconfirmed or disputed; family page with computed statistics, founder, generations, about text whose every edit needs a reason (revisions kept). Not yet: moderator review of objections and revert (comes with moderation), the tribe tree view beyond the sub-family list | `services/api/src/relatives`, `migrations/010_relatives_pages.sql`, `apps/web/src/pages` |
@@ -54,6 +54,57 @@ All MVP v3 features in `MVP-V3-SCOPE.md` now have a working first version (§1).
    - Tribe-wide feed scope and the tribe tree page (FR-021) beyond the sub-family list.
    - Distant kinship titles stay «قريبك من الدرجة n» (FR-017 deferred).
 4. Before real data: legal review of the unregistered-persons policy (D-050), backup and restore drill (`docs/operations/`), penetration test.
+
+## 2o. Edit restrictions and reports on edits (ticket #147, branch `work/reports`, not merged; owner-approved design)
+
+Migration **056**. (A) `edit_restriction`: append-only (a trigger forbids DELETE and any UPDATE except lifting once), one active row per member and family, written to `audit_log`; only an active `family_moderator` of family F imposes or lifts (`GET/POST /api/moderation/restrictions`, `POST .../:id/lift`); never exposed to the member, no notification. (B) One central check, `assertEditAllowed` in `services/api/src/moderation/edit-restriction.ts`: called in `changeSet()` for every change that takes effect at once (facts, profile birth and names, add relative, set and milk mother, family reference and leave, removal), in `recordRevert` (undo), in `sameAs` (both records, both branches), in the removal proposal, and for imports (commit, rollback, prune) as a bulk refusal. The families a write touches come from the data touched (lineage, else attached, plus the family holding a linked record); the strictest active restriction wins for an indivisible operation. Refusal is a generic 403 `{error:'not_allowed'}`. (C) The tree focus response carries `person.edit` (`full|own|none`) and `canImport`; the screens hide the buttons silently. (D) `content_report` accepts `object_type 'change'`, `report_kind` and `family_id`; routed to the event's family moderators; an event by one of them goes to the admin queue; shown to the moderator through `FamilyLogService.find`. Not covered: founding import (platform operator), admin console person edits (platform admin), the account-page «استيراد» link (no tree data there; the server still refuses).
+
+## 2n. «التعديلات» in «عائلتي» (branch `work/changelog`, not merged; waits for the owner's review)
+
+A read-only family timeline on top of `change_set`. Migration **055** adds `executed_at` and `family_id` (status alone does not prove execution: an import cancel marks a never-applied proposal «reverted», a moderator removal marks earlier removal requests «applied»). Every tree-UI write path records both in its own transaction (`changeSet()` for immediate edits, `apply()` for confirmed identity links and removals, the import, rollback, founding and prune paths for batches, `recordRevert()` for undo). Old rows are backfilled only with explicit evidence and one provable family (applied, normal sensitivity, single active family, or a moderator removal that names its family); identity links, imports, reverted and pending rows are never reconstructed. Read path: `GET /api/changes/family?family=&cursor=` (`services/api/src/changes/family-log.service.ts`): the family comes from the viewer's own membership, cursor on `(executed_at, id)`, the target, the editor, each value, the reason and the kinship are checked separately for the viewer at read time. Kinship is «صلة القرابة الحالية», computed now (four scopes, «صلة غير محددة» when unknown). UI: `apps/web/src/tree/FamilyChanges.tsx`, inside `FamilyPanel`. Not covered: the joining flows (`join.*`, `claim.*`) and `profile.declaration` are not tree edits; `imports/duplicates.ts` operator tools do not record a family. Screenshot: `docs/ux/changelog/family-changes.png`. Tests: `services/api/test/changes-family.test.ts`, `apps/web/src/__tests__/FamilyChanges.test.tsx`.
+
+## 2m. Owner's list of 2026-11-25 (D-199 to D-209)
+
+Done and deployed in two pull requests: #143 (tiers 1–2) and the tier 3 pull request.
+- Small fixes:
+  - messages read right to left;
+  - the city field is a type-then-pick combobox;
+  - no bookmarks on posts;
+  - public pages show the total number of people;
+  - no registered count on the family invitation;
+  - words such as «أقاربك» are no longer split.
+- Adding a relative: a father who is already known is not asked for.
+- Moderator merge of duplicates.
+- Invitations: when the father is not in the tree, the check asks for the husband's name.
+- Deceased women are named to verified relatives.
+- Far relatives appear in games and messages.
+- The tree print is drawn as a tree (`docs/ux/print-tree/`).
+- One card per person across families.
+- «راسله» entry points.
+
+Open:
+- Messaging a cross-family (linked) relative.
+- «رحّب به» for a relative who joined through another family.
+- Showing a linked woman's grandfather-in-law in her nasab.
+
+## 2l. Marketing film «الدم يجمعنا... وقُربى تقرّبنا» (2026-11-24)
+
+An editable Remotion project is in `marketing/video` (README there). It is a 108 s vertical film narrated by ElevenLabs (voice «Mansour»), with no music. The phone shows real app screens, captured from `apps/web/dist` with invented data (`capture/cast.mjs`, D-057). Renders go to `out/` and `deliver/` and are not committed. `REPORT.md` lists what was shown and the gaps:
+- No «اكتملت المساهمات» state in the app.
+- Games rank branches inside one family, not family against family.
+
+## 2k. Owner's list of 2026-11-24 (D-176 to D-198), migrations 051–054
+
+Built by eight parallel parts plus the messages return, reviewed and integrated by the senior agent. Batch 1 (PR #141): games (F, D-176), editing and the other-parent questions (C, D-177/178), person card, public QR card, viewer-relative titles, «صلة القرابة» (A, D-179–182, migration 051). Batch 2: drawn tree horizontal/vertical (B), linked posts and cross-family join plus the two-family linking review (E, migration 052), Ihsan: fund name and no licence, requester's amount, treasurer addition shows the name and notifies (G, D-185–188, migration 053), imports keep married-in people in their own family, «جودة البيانات», GEDCOM/Excel export, admin import parity (D, D-193–196), messages with anonymous conversations kept separate from named ones, one inbox icon with tabs, no push throttle (J, D-189–192, migration 054), launch screen, transitions, labels that never break, Google's own button (H, D-197–198).
+
+Open questions for the owner:
+- Champions: a full score now counts one round per ability (F).
+- «جميع الأقارب» posts reach linked in-laws; the server does not yet block an invitation to a linked record, and reach counts leave linked relatives out (E).
+- Export shows hidden women as «كريمة»; is an admin import into an existing family wanted (D)?
+- Anonymous conversations use the named audience; no «راسله» on the tree card yet; an anonymous block cannot be undone (J).
+- Store release: personal or organisation developer account, lawyer review of privacy policy and terms, account deletion scope, Google Play or App Store first (Sign in with Apple, native push). Next polish: code splitting and in-app navigation (H).
+- The profile wizard does not yet ask the other-parent questions (C); after sign-in from the public card there is no return to it (A).
+- The server deploy kit's `browser.mjs` should be refreshed (Codex/owner) to the repository copy, which accepts the one-screen invitation.
 
 ## 2j. Owner's notes of 2026-11-18 20:36 (D-146 to D-150), branch `work/notes-1118b`
 

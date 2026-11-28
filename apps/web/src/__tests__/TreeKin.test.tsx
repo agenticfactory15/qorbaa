@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Root } from '../Root';
 
@@ -13,6 +13,7 @@ const focus = {
 };
 const g = (list: unknown[], hidden = 0) => ({ count: list.length, hidden, list });
 const kin = {
+  sons: g([n('child', 'سعود', 'm', 'ابنك')]), daughters: g([n('daughter', 'سارة', 'f', 'ابنتك')]),
   brothers: g([{ ...n('b1', 'بدر', 'm', 'أخوك'), half: 'لأب' }]), sisters: g([{ ...n('sis1', 'كريمة', 'f', 'أختك', { veiled: true }), half: null }]),
   paternalUncles: g([{ ...n('u1', 'سعد', 'm', 'عمك'), half: null }]), paternalAunts: g([]),
   maternalUncles: g([{ ...n('m1', 'ناصر', 'm', 'خالك'), half: null }]), maternalAunts: g([{ ...n('m2', 'منى', 'f', 'خالتك'), half: null }]),
@@ -33,12 +34,36 @@ describe('#83', () => {
     // D-151: «أقاربك» opens from the person's «المزيد».
     fireEvent.click(await screen.findByRole('button', { name: '⋯ المزيد' }));
     fireEvent.click(screen.getByRole('button', { name: 'أقاربك' }));
-    expect(await screen.findByText('إخوتك ١ · أخواتك ١ · أعمامك ١ · أخوالك ١ · خالاتك ١')).toBeTruthy();
-    const sisters = screen.getByText(/^أخواتك/, { selector: 'summary' });
-    fireEvent.click(sisters);
+    expect(await screen.findByText('الأبناء والبنات ٢ · إخوتك وأخواتك ٢ · أعمامك وعماتك ١ · أخوالك وخالاتك ٢')).toBeTruthy();
+    const siblings = screen.getByText(/^إخوتك وأخواتك/, { selector: 'summary' });
+    fireEvent.click(siblings);
     expect(screen.getByRole('button', { name: /كريمة/ })).toBeTruthy();
-    fireEvent.click(screen.getByText(/^إخوتك/, { selector: 'summary' }));
     expect(screen.getByText(/أخ لأب/)).toBeTruthy();
+  });
+
+  it('opens an uncle from another family in restricted one-person view and loads his relatives', async () => {
+    const uncle = n('m1', 'ناصر', 'm', 'خالك', { restricted: true, half: null });
+    const remote = { ...focus, restricted: true, person: { ...focus.person, ...uncle } };
+    const fetch = vi.fn((url: string) => {
+      if (url.endsWith('/family-focus/m1')) return reply(remote);
+      if (url.endsWith('/kin/m1')) return reply({ parents: g([n('g1', 'سالم', 'm', 'أبوك')]) });
+      if (url.endsWith('/kin/fahd')) return reply({ ...kin, maternalUncles: g([uncle]), parents: g([n('abd', 'عبدالله', 'm', 'أبوك')]) });
+      return route(url);
+    });
+    vi.stubGlobal('fetch', fetch);
+    render(<Root path="/tree" search="" />);
+    fireEvent.click(await screen.findByRole('button', { name: '⋯ المزيد' }));
+    fireEvent.click(screen.getByRole('button', { name: 'أقاربك' }));
+    const dialog = await screen.findByRole('dialog', { name: 'أقارب فهد' });
+    expect(await within(dialog).findByText(/^الوالدان/, { selector: 'summary' })).toBeTruthy();
+    fireEvent.click(within(dialog).getByText(/^أخوالك/, { selector: 'summary' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: /ناصر/ }));
+    await screen.findByRole('heading', { name: 'ناصر' });
+    expect(fetch).toHaveBeenCalledWith('/api/tree/family-focus/m1', expect.anything());
+    fireEvent.click(screen.getByRole('button', { name: 'أقاربه' }));
+    const remoteDialog = await screen.findByRole('dialog', { name: 'أقارب ناصر' });
+    expect(await within(remoteDialog).findByText(/^الوالدان/, { selector: 'summary' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'رسم' })).toBeNull();
   });
 
   it('«عرض ذريته كشجرة» starts at him; a branch closes and opens, and stays closed while browsing', async () => {
@@ -55,6 +80,16 @@ describe('#83', () => {
     expect(JSON.parse(sessionStorage.getItem('qurba.tree.closed') ?? '[]')).toEqual(['s1']);
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: /افتح فرع سعود/ })); });
     expect(screen.getByRole('button', { name: /تركي/ })).toBeTruthy();
+  });
+
+  it('owner’s note 2026-11-24: «القائمة» has no fold option and lists branches closed in the drawing', async () => {
+    sessionStorage.setItem('qurba.tree.closed', JSON.stringify(['s1']));
+    render(<Root path="/tree" search="" />);
+    fireEvent.click(await screen.findByRole('button', { name: 'قائمة' }));
+    expect(await screen.findByRole('button', { name: /تركي/ })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /^اطوِ/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^افتح/ })).toBeNull();
+    expect(screen.queryByText(/اطوِ/)).toBeNull();
   });
 
   it('shows fold and open directly in الرسم even when only the root has children', async () => {

@@ -8,7 +8,8 @@ import { PG, tx } from '../db/db';
 import { SessionsService } from '../identity/sessions.service';
 import { KinshipService } from '../kinship/kinship.service';
 import { changeSet, personOfAccount } from '../persons/persons';
-import { PolicyService, type Audience } from './policy.service';
+import { allowed, PolicyService, type Audience, type Field } from './policy.service';
+import { limitedRelatives } from '../persons/limited-relatives';
 
 // «خصوصيتي» (UX-SPEC §9), a relative's personal fields through the policy (NFR-020), silent block (FR-076),
 // and the aggregate «اتصل»/«واتساب» counter (D-081).
@@ -106,11 +107,30 @@ export class PrivacyController {
     if (!/^[0-9a-f-]{36}$/.test(id) || !(await this.kinship.connected(me.personId, id))) throw new NotFoundException({ error: 'not_found' });
     const kin = await this.kinship.engineFor(me.personId);
     if (kin && (await hiddenFrom(this.pool, kin, me.personId, [id])).size) throw new NotFoundException({ error: 'not_found' }); // D-101
-    const vis = await this.policy.visible(me.personId, id, ['profile', 'phone', 'city', 'messaging']);
-    const r = (await this.pool.query<{ given: string; account_id: string | null; birth_calendar: string | null; birth_year: number | null; city: string | null; city_id: number | null; phone_e164: string | null; life_status: string }>(
-      `select pn.given, p.account_id, p.birth_calendar, p.birth_year, p.city, p.city_id, p.phone_e164, p.life_status from person p join person_name pn on pn.person_id = p.id where p.id = $1`, [id])).rows[0]!;
+    const FIELDS_SHOWN: Field[] = ['profile', 'phone', 'city', 'messaging'];
+    let vis = await this.policy.visible(me.personId, id, FIELDS_SHOWN);
+    type Row = { given: string; account_id: string | null; birth_calendar: string | null; birth_year: number | null; city: string | null; city_id: number | null; phone_e164: string | null; life_status: string };
+    const load = async (pid: string) => (await this.pool.query<Row>(
+      `select pn.given, p.account_id, p.birth_calendar, p.birth_year, p.city, p.city_id, p.phone_e164, p.life_status from person p join person_name pn on pn.person_id = p.id where p.id = $1`, [pid])).rows[0]!;
+    let r = await load(id);
+    let linked = false;
+    // One card per person: a record linked to her own record in her family shows that record's details, by that owner's
+    // audiences, judged on the engine that joins the two families. A veiled woman gives nothing (D-154, same as the tree).
+    if (!r.account_id && id !== me.personId) {
+      const scope = await limitedRelatives(this.pool, me.personId, me.accountId);
+      const other = scope.linkedRecords.get(id), engine = other && scope.engines.get(other.id);
+      if (other && engine && other.registered) {
+        if (other.veiled) throw new NotFoundException({ error: 'not_found' });
+        const subject = await this.policy.subject(other.id);
+        if (subject) {
+          const blocked = await this.policy.blockedEither(me.accountId, subject.accountId);
+          vis = new Set(FIELDS_SHOWN.filter(f => allowed(engine, me.personId, me.gender, subject, f, blocked)));
+          r = await load(other.id); linked = true;
+        }
+      }
+    }
     const mine = id === me.personId;
-    const blockedByMe = !!r.account_id && !!(await this.pool.query('select 1 from block where blocker_account_id = $1 and blocked_account_id = $2', [me.accountId, r.account_id])).rowCount;
+    const blockedByMe = !linked && !!r.account_id && !!(await this.pool.query('select 1 from block where blocker_account_id = $1 and blocked_account_id = $2', [me.accountId, r.account_id])).rowCount;
     return {
       personId: id,
       name: r.given,
@@ -118,7 +138,7 @@ export class PrivacyController {
       birth: vis.has('profile') && r.birth_year ? { calendar: r.birth_calendar, year: r.birth_year } : null,
       city: vis.has('city') ? cityLabel(r.city, r.city_id) : null,
       phone: vis.has('phone') && r.life_status !== 'deceased' ? r.phone_e164 : null,
-      canBlock: !mine && !!r.account_id,
+      canBlock: !mine && !linked && !!r.account_id,
       blockedByMe,
     };
   }

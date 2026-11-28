@@ -8,7 +8,46 @@
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="icon" type="image/svg+xml" href="/icons/qurba-favicon.svg">
   <link rel="apple-touch-icon" href="/icons/qurba-180.png">
-  <!-- Link previews (WhatsApp, X…): the Qurba logo and name with every shared link (owner's review). -->
+  <!-- The installed app (owner, 2026-11-24): its own name and status bar, and a launch screen made from the logo
+       (scripts/make-launch-images.mjs) for each common iPhone size. -->
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="قُربى">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="format-detection" content="telephone=no">
+  <link rel="apple-touch-startup-image" href="/splash/iphone-1320x2868.png" media="(device-width: 440px) and (device-height: 956px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
+  <link rel="apple-touch-startup-image" href="/splash/iphone-1206x2622.png" media="(device-width: 402px) and (device-height: 874px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
+  <link rel="apple-touch-startup-image" href="/splash/iphone-1290x2796.png" media="(device-width: 430px) and (device-height: 932px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
+  <link rel="apple-touch-startup-image" href="/splash/iphone-1179x2556.png" media="(device-width: 393px) and (device-height: 852px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
+  <link rel="apple-touch-startup-image" href="/splash/iphone-1284x2778.png" media="(device-width: 428px) and (device-height: 926px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
+  <link rel="apple-touch-startup-image" href="/splash/iphone-1170x2532.png" media="(device-width: 390px) and (device-height: 844px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
+  <link rel="apple-touch-startup-image" href="/splash/iphone-1125x2436.png" media="(device-width: 375px) and (device-height: 812px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
+  <link rel="apple-touch-startup-image" href="/splash/iphone-1242x2688.png" media="(device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
+  <link rel="apple-touch-startup-image" href="/splash/iphone-828x1792.png" media="(device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)">
+  <link rel="apple-touch-startup-image" href="/splash/iphone-750x1334.png" media="(device-width: 375px) and (device-height: 667px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)">
+  <!-- Decides before the first paint whether this is a cold start of the installed app (no inline scripts: CSP). -->
+  <script src="/launch.js"></script>
+  <style>
+    /* The in-app launch screen: shown only on the installed app's first open in a session (launch.js), over the page
+       until it is ready (main.tsx). Token colours; the rings draw themselves unless motion is reduced. */
+    #launch { display: none; }
+    .launching #launch { position: fixed; inset: 0; z-index: 100; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; background: var(--paper); transition: opacity .28s ease; }
+    #launch.out { opacity: 0; pointer-events: none; }
+    #launch svg { width: 112px; height: 112px; }
+    #launch circle { fill: none; stroke-width: 8; stroke-linecap: round; }
+    #launch .r1 { stroke: var(--gold); } #launch .r2 { stroke: var(--kin); } #launch .r3 { stroke: var(--primary); }
+    #launch .dot { fill: var(--primary); stroke: none; }
+    #launch p { margin: 0; font-family: var(--font-display); font-weight: 700; font-size: 44px; line-height: 1; color: var(--primary); }
+    @media (prefers-reduced-motion: no-preference) {
+      #launch .r1, #launch .r2, #launch .r3 { animation: launch-ring .7s cubic-bezier(.3,.7,.3,1) both; }
+      #launch .r2 { animation-delay: .08s; } #launch .r1 { animation-delay: .16s; }
+      #launch .dot { animation: launch-dot .45s ease-out both; transform-origin: 50px 50px; }
+      #launch p { animation: launch-word .5s .25s ease-out both; }
+    }
+    @keyframes launch-ring { from { stroke-dashoffset: 264; opacity: 0; } to { opacity: 1; } }
+    @keyframes launch-dot { from { transform: scale(0); } to { transform: scale(1); } }
+    @keyframes launch-word { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+  </style>  <!-- Link previews (WhatsApp, X…): the Qurba logo and name with every shared link (owner's review). -->
   <meta property="og:site_name" content="قُربى">
   <meta property="og:type" content="website">
   <meta property="og:title" content="قُربى: صِل رحمك">
@@ -23,6 +62,10 @@
   <meta name="theme-color" content="#1C5953">
 </head>
 <body>
+  <div id="launch" aria-hidden="true">
+    <svg viewBox="0 0 100 100"><circle class="r1" cx="50" cy="50" r="42" stroke-dasharray="214 50" transform="rotate(-62 50 50)"/><circle class="r2" cx="50" cy="50" r="30" stroke-dasharray="150 38.5" transform="rotate(-22 50 50)"/><circle class="r3" cx="50" cy="50" r="18" stroke-dasharray="88 25" transform="rotate(18 50 50)"/><circle class="dot" cx="50" cy="50" r="7.5"/></svg>
+    <p>قُربى</p>
+  </div>
   <div id="root"></div>
   <script type="module" src="/src/main.tsx"></script>
 </body>

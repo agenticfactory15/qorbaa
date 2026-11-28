@@ -21,8 +21,8 @@ android {
         resValue 'string', 'custom_url_scheme', packageId
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 1
-        versionName "1.0"
+        versionCode production ? 2 : 1
+        versionName production ? '1.1' : '1.0'
         manifestPlaceholders = [qurbaLinkHost: appOrigin ? new URI(appOrigin).host : 'mobile-preview.invalid']
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {

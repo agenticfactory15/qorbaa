@@ -1,4 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { normalizeName } from '@qurba/arabic';
+import { refreshAll } from '../src/kinship/graph';
 import { InvitesService } from '../src/invites/invites.service';
 import { SessionsService } from '../src/identity/sessions.service';
 import { resetDb, startApp, testUrl, verified, type Ctx } from './helpers';
@@ -112,6 +114,56 @@ describe.skipIf(!testUrl)('moderation and admin console', () => {
     const { body: gone } = await http().get(base).query({ q: 'سلمان' }).set('cookie', admin).expect(200);
     expect(gone).toEqual([]);
     expect((await ctx.pool.query('select removed_at from person where id = $1', [P().salman])).rows[0].removed_at).not.toBeNull();
+  });
+
+  it('finds, corrects and removes people attached to a family although they belong to no family (outside=true)', async () => {
+    const admin = await verified(ctx, 'fahd');
+    await makeAdmin(admin, 'fahd', 'admin@example.test');
+    const g = await group(admin);
+    const base = `/api/admin/families/${g}/people`;
+    // Synthetic outsiders: Noura's daughter Hessa is married to Mazen (no family); their daughter Reem belongs to no family.
+    const newPerson = async (given: string, gender: 'm' | 'f') => {
+      const id = (await ctx.pool.query("insert into person (gender, life_status) values ($1, 'alive') returning id", [gender])).rows[0].id as string;
+      await ctx.pool.query('insert into person_name (person_id, given, family, search_key) values ($1, $2, $3, $4)', [id, given, 'آل مازن', normalizeName(given)]);
+      const record = (await ctx.pool.query("insert into person_record (person_id, source) values ($1, 'user') returning id", [id])).rows[0].id as string;
+      return { id, record };
+    };
+    const parentOf = (from: string, to: string) => ctx.pool.query("insert into relation (type, from_record, to_record) values ('PARENT_OF', $1, $2)", [from, to]);
+    const nouraRecord = (await ctx.pool.query('select id from person_record where person_id = $1', [P().noura])).rows[0].id as string;
+    const hessa = await newPerson('حصة', 'f');
+    const mazen = await newPerson('مازن', 'm');
+    const reem = await newPerson('ريم', 'f');
+    const ghada = await newPerson('غادة', 'f'); // no relation: another component
+    const haifa = await newPerson('هيفاء', 'f'); // a lineage member of another family
+    await parentOf(nouraRecord, hessa.record);
+    await parentOf(hessa.record, reem.record);
+    await parentOf(mazen.record, reem.record);
+    await parentOf(nouraRecord, haifa.record);
+    const other = (await ctx.pool.query("insert into kin_group (kind, name) values ('family', 'عائلة أخرى') returning id")).rows[0].id as string;
+    await ctx.pool.query("insert into membership (person_id, group_id, basis) values ($1, $2, 'lineage')", [haifa.id, other]);
+    await refreshAll(ctx.pool);
+
+    const { body: found } = await http().get(base).query({ q: 'ريم' }).set('cookie', admin).expect(200);
+    expect(found).toEqual([{ id: reem.id, name: 'ريم', gender: 'f', father: 'مازن', accountId: null, outside: true }]);
+    expect((await http().get(base).query({ q: 'حصة' }).set('cookie', admin)).body).toEqual([expect.objectContaining({ id: hessa.id, outside: true })]);
+    expect((await http().get(base).query({ q: 'غادة' }).set('cookie', admin)).body).toEqual([]);
+    expect((await http().get(base).query({ q: 'هيفاء' }).set('cookie', admin)).body).toEqual([]);
+    const { body: member } = await http().get(base).query({ q: 'نورة' }).set('cookie', admin).expect(200);
+    expect(member).toEqual([{ id: P().noura, name: 'نورة', father: 'عبدالله', gender: 'f', accountId: await accOf('noura') }]);
+
+    await http().get(`${base}/${reem.id}`).set('cookie', admin).expect(200);
+    await http().get(`${base}/${ghada.id}`).set('cookie', admin).expect(404);
+    await http().get(`${base}/${haifa.id}`).set('cookie', admin).expect(404);
+    await http().post(`${base}/${hessa.id}`).set('cookie', admin).send({ action: 'remove', reason: 'سجل اختباري' }).expect(409, { error: 'has_children' });
+
+    const account = (await ctx.pool.query("insert into account default values returning id")).rows[0].id as string;
+    await ctx.pool.query('update person set account_id = $1 where id = $2', [account, hessa.id]);
+    await http().post(`${base}/${hessa.id}`).set('cookie', admin).send({ action: 'reset_account', reason: 'إعادة تسجيل تجريبية', accountId: account }).expect(200, { state: 'account_reset' });
+    expect((await ctx.pool.query('select account_id from person where id = $1', [hessa.id])).rows[0].account_id).toBeNull();
+
+    await http().post(`${base}/${reem.id}`).set('cookie', admin).send({ action: 'remove', reason: 'سجل اختباري مكرر' }).expect(200, { state: 'removed' });
+    expect((await http().get(base).query({ q: 'ريم' }).set('cookie', admin)).body).toEqual([]);
+    await http().get(`${base}/${reem.id}`).set('cookie', admin).expect(404);
   });
 
   it('revokes an old account while keeping the same person, with a fresh invitation and reusable sign-in', async () => {
@@ -247,7 +299,7 @@ describe.skipIf(!testUrl)('moderation and admin console', () => {
     await makeAdmin(cn, 'noura', 'noura@example.test');
     const f = await http().post('/api/admin/funds').set('cookie', cf).send({ groupId: await group(cf), legalName: 'صندوق عبدالله بن إبراهيم الاصطناعي', licenceNo: 'NCNP-TEST-9', treasurerPersonId: P().noura, accounts: [{ purpose: 'sadaqa', bank: 'بنك تجريبي', iban: 'SA0000000000000000000001' }] });
     await http().post(`/api/admin/funds/${f.body.id}/enable`).set('cookie', cf).send({});
-    const req = (await http().post('/api/ihsan/requests').set('cookie', cn).send({ category: 'bills', text: 'فاتورة كهرباء متأخرة جدًا', consent: true })).body;
+    const req = (await http().post('/api/ihsan/requests').set('cookie', cn).send({ category: 'bills', amount: 1000, text: 'فاتورة كهرباء متأخرة جدًا', consent: true })).body;
     await http().post(`/api/fund/requests/${req.id}/state`).set('cookie', cn).send({ state: 'approved' });
     const caseId = (await http().post(`/api/fund/requests/${req.id}/case`).set('cookie', cn).send({ publicTitle: 'سداد فواتير', target: 1000 })).body.id;
     const code = (await http().post(`/api/ihsan/cases/${caseId}/contribute`).set('cookie', cf).send({ amount: 100, transferReference: 'TX-9', purpose: 'sadaqa', visibility: 'hidden' })).body.code;

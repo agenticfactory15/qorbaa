@@ -6,6 +6,7 @@ import type { Kinship } from '@qurba/kinship';
 import { PG, tx } from '../db/db';
 import { KinshipService } from '../kinship/kinship.service';
 import { personOfAccount } from '../persons/persons';
+import { limitedRelatives } from '../persons/limited-relatives';
 import { allowed, PolicyService, type Audience } from '../policy/policy.service';
 
 // Family news feed (FR-030–034, FR-097, D-074). Text posts, news about a relative, and occasions (a dated, located post
@@ -19,9 +20,20 @@ const POST_AUDIENCES: Audience[] = ['verified', 'close', 'mahrams_women'];
 const PAGE = 30;
 const bad = (error: string) => new BadRequestException({ error });
 
+/**
+ * The viewer, his family's kinship engine and, for relatives in another family linked to him by a confirmed
+ * cross-family link (a spouse who joined through her own family, her parents…), the engine that joins both families.
+ * Owner's report (2026-11-24): «نشرت زوجتي ومع ذلك لم يظهر لدي في الخط الزمني». A linked relative's post reaches the
+ * viewer only when he is in her restricted circle (D-047 close relatives across the link, blocks excluded) and her
+ * post's audience admits him under the same policy rule as in one family.
+ */
+interface Viewer { personId: string; gender: 'm' | 'f'; accountId: string; kin: Kinship; linked: Map<string, Kinship> }
+const kinOf = (v: Viewer, person: string) => v.linked.get(person) ?? v.kin;
+
 export interface PostView {
   id: string; kind: PostKind; subtype: Subtype | null; body: string;
-  author: { personId: string; name: string; title: string | null };
+  /** canMessage: the server's answer to «may I write to the author?» (messaging audience, blocks); never true for my own post. */
+  author: { personId: string; name: string; title: string | null; gender: 'm' | 'f'; canMessage: boolean };
   about: { personId: string; name: string; title: string | null } | null;
   occurs: { calendar: 'hijri_umq' | 'greg'; y: number; m: number | null; d: number | null } | null;
   place: string | null; audience: Audience; state: string; createdAt: string;
@@ -45,6 +57,13 @@ export class FeedService {
     return { ...p, accountId, kin };
   }
 
+  /** The viewer with his linked relatives in other families (reading posts only; posting stays in his family). */
+  private async viewer(accountId: string): Promise<Viewer> {
+    const me = await this.me(accountId);
+    const { engines } = await limitedRelatives(this.pool, me.personId, accountId);
+    return { ...me, linked: engines };
+  }
+
   private async blockedWith(accountId: string): Promise<Set<string>> {
     const r = await this.pool.query<{ other: string }>(
       `select case when blocker_account_id = $1 then blocked_account_id else blocker_account_id end as other from block where blocker_account_id = $1 or blocked_account_id = $1`, [accountId]);
@@ -52,8 +71,9 @@ export class FeedService {
   }
 
   /** May this viewer see this post? The author's audience for this post, blocks both ways, consent state. */
-  private visible(kin: Kinship, me: { personId: string; gender: 'm' | 'f'; accountId: string }, row: Row, blocked: Set<string>): boolean {
+  private visible(me: Viewer, row: Row, blocked: Set<string>): boolean {
     if (row.author_account_id === me.accountId) return row.state !== 'removed';
+    const kin = kinOf(me, row.author_person_id);
     if (row.state !== 'published') return false;
     // News about a person is hidden from viewers who blocked him or whom he blocked (FR-076, security review #9).
     if (row.about_account_id && blocked.has(row.about_account_id)) return false;
@@ -63,7 +83,7 @@ export class FeedService {
     }, 'media', blocked.has(row.author_account_id));
   }
 
-  private async views(rows: Row[], me: { personId: string; accountId: string; kin: Kinship }): Promise<PostView[]> {
+  private async views(rows: Row[], me: Viewer): Promise<PostView[]> {
     if (!rows.length) return [];
     const ids = rows.map(r => r.id);
     const names = await this.pool.query<{ person_id: string; given: string }>('select person_id, given from person_name where person_id = any($1::uuid[])',
@@ -78,13 +98,18 @@ export class FeedService {
                  and not exists (select 1 from block b where (b.blocker_account_id = $2 and b.blocked_account_id = c.author_account_id) or (b.blocked_account_id = $2 and b.blocker_account_id = c.author_account_id))) as comments
          from post p where p.id = any($1::uuid[])`, [ids, me.accountId]);
     const st = new Map(stats.rows.map(x => [x.id, x]));
-    const title = (id: string) => (id === me.personId ? 'أنت' : me.kin.title(me.personId, id));
+    const title = (id: string) => (id === me.personId ? 'أنت' : kinOf(me, id).title(me.personId, id));
     // D-101: a woman this viewer may not see is not named as the subject of the news.
-    const hidden = await hiddenFrom(this.pool, me.kin, me.personId, rows.map(r => r.about_person_id).filter((x): x is string => !!x));
+    const hidden = new Set<string>();
+    for (const about of new Set(rows.map(r => r.about_person_id).filter((x): x is string => !!x))) {
+      for (const x of await hiddenFrom(this.pool, kinOf(me, about), me.personId, [about])) hidden.add(x);
+    }
+    const writable = await this.policy.messageable(me.personId, rows.filter(r => r.author_account_id !== me.accountId).map(r => r.author_person_id));
+    const shownAbout = (id: string) => kinOf(me, id).connected(me.personId, id) && !hidden.has(id);
     return rows.map(r => ({
       id: r.id, kind: r.kind, subtype: r.subtype, body: r.body,
-      author: { personId: r.author_person_id, name: nm.get(r.author_person_id) ?? '', title: title(r.author_person_id) },
-      about: r.about_person_id && me.kin.connected(me.personId, r.about_person_id) && !hidden.has(r.about_person_id) ? { personId: r.about_person_id, name: nm.get(r.about_person_id) ?? '', title: title(r.about_person_id) } : null,
+      author: { personId: r.author_person_id, name: nm.get(r.author_person_id) ?? '', title: title(r.author_person_id), gender: r.author_gender, canMessage: writable.has(r.author_person_id) },
+      about: r.about_person_id && shownAbout(r.about_person_id) ? { personId: r.about_person_id, name: nm.get(r.about_person_id) ?? '', title: title(r.about_person_id) } : null,
       occurs: r.occurs_calendar && r.occurs_y ? { calendar: r.occurs_calendar, y: r.occurs_y, m: r.occurs_m, d: r.occurs_d } : null,
       place: r.place_text, audience: r.audience, state: r.state, createdAt: (r.published_at ?? r.created_at).toISOString(),
       likes: st.get(r.id)?.likes ?? 0, liked: !!st.get(r.id)?.liked, saved: !!st.get(r.id)?.saved, comments: st.get(r.id)?.comments ?? 0,
@@ -101,14 +126,15 @@ export class FeedService {
   }
 
   async feed(accountId: string, tab: unknown, before: unknown, scopeIn: unknown = 'all'): Promise<PostView[]> {
-    const me = await this.me(accountId);
+    const me = await this.viewer(accountId);
     const scope = scopeIn === 'close' || scopeIn === 'family' || (scopeIn === 'women' && me.gender === 'f') ? scopeIn : 'all';
     const myGroups = scope === 'family' ? new Set((await this.pool.query<{ group_id: string }>(`select group_id from membership where person_id = $1 and basis = 'lineage'`, [me.personId])).rows.map(r => r.group_id)) : null;
     const familyOf = new Map<string, boolean>();
     const inScope = async (author: string): Promise<boolean> => {
       if (scope === 'all' || author === me.personId) return true;
-      if (scope === 'close') return me.kin.close(me.personId, author);
-      if (scope === 'women') { if (!me.kin.male(author)) return true; const m = me.kin.mahram(me.personId, author); return m === 'mahram' || m === 'spouse'; }
+      const kin = kinOf(me, author);
+      if (scope === 'close') return kin.close(me.personId, author);
+      if (scope === 'women') { if (!kin.male(author)) return true; const m = kin.mahram(me.personId, author); return m === 'mahram' || m === 'spouse'; }
       if (!familyOf.has(author)) familyOf.set(author, (await this.pool.query<{ group_id: string }>(`select group_id from membership where person_id = $1 and basis = 'lineage'`, [author])).rows.some(r => myGroups!.has(r.group_id)));
       return familyOf.get(author)!;
     };
@@ -121,11 +147,11 @@ export class FeedService {
     // Read in pages and filter by policy until a page is full (posts the viewer may not see are skipped, never shown).
     for (let round = 0; round < 10 && out.length < PAGE; round++) {
       const r = await this.pool.query<Row>(
-        `${this.SELECT} where p.component_id = $1 and p.kind = any($2::text[]) and coalesce(p.published_at, p.created_at) < $3
+        `${this.SELECT} where (p.component_id = $1 or p.author_person_id = any($5::uuid[])) and p.kind = any($2::text[]) and coalesce(p.published_at, p.created_at) < $3
             and (p.state = 'published' or (p.author_account_id = $4 and p.state <> 'removed'))
-          order by coalesce(p.published_at, p.created_at) desc limit 100`, [comp.component, kinds, until, accountId]);
+          order by coalesce(p.published_at, p.created_at) desc limit 100`, [comp.component, kinds, until, accountId, [...me.linked.keys()]]);
       if (!r.rows.length) break;
-      for (const row of r.rows) if (this.visible(me.kin, me, row, blocked) && out.length < PAGE && (await inScope(row.author_person_id))) out.push(row);
+      for (const row of r.rows) if (this.visible(me, row, blocked) && out.length < PAGE && (await inScope(row.author_person_id))) out.push(row);
       until = r.rows.at(-1)!.published_at ?? r.rows.at(-1)!.created_at;
       if (r.rows.length < 100) break;
     }
@@ -133,9 +159,9 @@ export class FeedService {
   }
 
   async get(accountId: string, id: string): Promise<PostView & { commentList: { id: string; author: string; authorTitle: string | null; body: string; mine: boolean; createdAt: string }[] }> {
-    const me = await this.me(accountId);
+    const me = await this.viewer(accountId);
     const row = await this.row(id);
-    if (!row || !this.visible(me.kin, me, row, await this.blockedWith(accountId))) throw new NotFoundException({ error: 'not_found' });
+    if (!row || !this.visible(me, row, await this.blockedWith(accountId))) throw new NotFoundException({ error: 'not_found' });
     const [view] = await this.views([row], me);
     const blocked = await this.blockedWith(accountId);
     const cs = await this.pool.query<{ id: string; author_account_id: string; body: string; created_at: Date; person_id: string; given: string }>(
@@ -143,8 +169,9 @@ export class FeedService {
          join person_name pn on pn.person_id = p.id where c.post_id = $1 and c.state = 'published' order by c.created_at`, [id]);
     return {
       ...view!,
-      commentList: cs.rows.filter(c => !blocked.has(c.author_account_id)).map(c => ({
-        id: c.id, author: c.given, authorTitle: c.person_id === me.personId ? 'أنت' : me.kin.title(me.personId, c.person_id), body: c.body, mine: c.author_account_id === accountId, createdAt: c.created_at.toISOString(),
+      // Across linked families, a comment shows only to readers who are the commenter's relatives.
+      commentList: cs.rows.filter(c => !blocked.has(c.author_account_id) && (me.kin.has(c.person_id) || me.linked.has(c.person_id))).map(c => ({
+        id: c.id, author: c.given, authorTitle: c.person_id === me.personId ? 'أنت' : kinOf(me, c.person_id).title(me.personId, c.person_id), body: c.body, mine: c.author_account_id === accountId, createdAt: c.created_at.toISOString(),
       })),
     };
   }
@@ -208,7 +235,7 @@ export class FeedService {
       return pid;
     });
     track(accountId, 'post_published', { kind });
-    return (await this.views([(await this.row(id))!], me))[0]!;
+    return (await this.views([(await this.row(id))!], { ...me, linked: new Map() }))[0]!;
   }
 
   /** Posts waiting for this member's consent: he sees the text to decide. */
@@ -216,7 +243,7 @@ export class FeedService {
     const me = await this.me(accountId);
     const r = await this.pool.query<Row>(
       `${this.SELECT} join post_consent pc on pc.post_id = p.id and pc.account_id = $1 and pc.answer is null where p.state = 'pending_subject_consent' order by p.created_at`, [accountId]);
-    return this.views(r.rows, me);
+    return this.views(r.rows, { ...me, linked: new Map() });
   }
 
   async consent(accountId: string, id: string, answer: unknown): Promise<{ state: string }> {
@@ -240,9 +267,9 @@ export class FeedService {
   async comment(accountId: string, id: string, bodyIn: unknown): Promise<{ id: string }> {
     const body = typeof bodyIn === 'string' ? bodyIn.trim() : '';
     if (!body || body.length > 500) throw bad('body_invalid');
-    const me = await this.me(accountId);
+    const me = await this.viewer(accountId);
     const row = await this.row(id);
-    if (!row || row.state !== 'published' || !this.visible(me.kin, me, row, await this.blockedWith(accountId))) throw new NotFoundException({ error: 'not_found' });
+    if (!row || row.state !== 'published' || !this.visible(me, row, await this.blockedWith(accountId))) throw new NotFoundException({ error: 'not_found' });
     const r = await this.pool.query<{ id: string }>('insert into comment (post_id, author_account_id, body) values ($1, $2, $3) returning id', [id, accountId, body]);
     if (row.author_account_id !== accountId) {
       // Few by design: at most one comment notice per post per day for its author (D-025, FR-035).
@@ -259,9 +286,9 @@ export class FeedService {
   }
 
   async toggle(accountId: string, id: string, what: 'like' | 'save', on: boolean): Promise<{ on: boolean }> {
-    const me = await this.me(accountId);
+    const me = await this.viewer(accountId);
     const row = await this.row(id);
-    if (!row || row.state !== 'published' || !this.visible(me.kin, me, row, await this.blockedWith(accountId))) throw new NotFoundException({ error: 'not_found' });
+    if (!row || row.state !== 'published' || !this.visible(me, row, await this.blockedWith(accountId))) throw new NotFoundException({ error: 'not_found' });
     const table = what === 'like' ? 'reaction' : 'saved_post';
     if (on) await this.pool.query(`insert into ${table} (post_id, account_id) values ($1, $2) on conflict do nothing`, [id, accountId]);
     else await this.pool.query(`delete from ${table} where post_id = $1 and account_id = $2`, [id, accountId]);

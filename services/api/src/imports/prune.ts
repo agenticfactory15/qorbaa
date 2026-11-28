@@ -1,3 +1,5 @@
+import { markExecuted } from '../changes/executed';
+import { assertEditAllowed } from '../moderation/edit-restriction';
 import type { Pool, PoolClient } from 'pg';
 import { refreshComponents } from '../kinship/graph';
 
@@ -181,8 +183,11 @@ async function prune(c: PoolClient, batchId: string, o: { apply: boolean; keepIn
 
   const counts = { inBatch: scope.size, kept: keep.size, removed: remove.length, relationsRemoved: relIds.length, invitesVoided: invites, marriagesRemoved: marriages };
   // Counts only in the record (no names), as for every change.
-  await c.query(`insert into change_set (author_account_id, kind, payload_json, reason) values ($1, 'tree_prune', $2, 'تنظيف شجرة مستوردة قبل إعادة استيرادها')`,
-    [b.uploaded_by, JSON.stringify({ batch: batchId, ...counts, byReason, keepInvited: !!o.keepInvited })]);
+  const prunedId = (await c.query<{ id: string }>(`insert into change_set (author_account_id, kind, payload_json, reason) values ($1, 'tree_prune', $2, 'تنظيف شجرة مستوردة قبل إعادة استيرادها') returning id`,
+    [b.uploaded_by, JSON.stringify({ batch: batchId, ...counts, byReason, keepInvited: !!o.keepInvited })])).rows[0]!.id;
+  const pruneFamily = cs ? (await c.query<{ family_id: string | null }>('select family_id from change_set where id = $1', [cs])).rows[0]?.family_id ?? null : null;
+  await assertEditAllowed(c, b.uploaded_by, [{ personId: (await c.query<{ id: string }>('select id from person where account_id = $1', [b.uploaded_by])).rows[0]?.id, familyIds: pruneFamily ? [pruneFamily] : [] }], { bulk: true });
+  await markExecuted(c, prunedId, { family: pruneFamily }); // one summarised event, in the family of the import it cleans
   await c.query('insert into audit_log (actor_account_id, action, object_ref) values ($1, $2, $3)', [b.uploaded_by, 'import.prune', `import_batch:${batchId}`]);
 
   return { batchId, mode: o.apply ? 'apply' : 'plan', ...counts, byReason, roots: rootsOut, keptPeople, ms: 0 };

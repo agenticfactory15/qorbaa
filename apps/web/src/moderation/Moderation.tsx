@@ -3,6 +3,7 @@ import { toArabicDigits } from '@qurba/calendar';
 import { familyKey, normalizeName } from '@qurba/arabic';
 import { Shell } from '../auth/AuthScreens';
 import { FamilyMaintenance } from './FamilyMaintenance';
+import { EditRestrictions } from './EditRestrictions';
 import { FamilyPrivacyEditor } from './FamilyPrivacy';
 import { FoundingImport } from './FoundingImport';
 import { FamilyInviteOption } from '../tree/FamilyInviteOption';
@@ -17,7 +18,7 @@ import {
 // admin console (FR-090). Server-side roles decide everything; these screens only show what the server allows.
 
 const codeOf = (e: unknown) => (e instanceof ApiError ? e.code : 'unknown');
-const TYPE_LABEL: Record<ObjectType, string> = { post: 'خبر', comment: 'تعليق', memory: 'ذكرى', about: 'نبذة العائلة', account: 'حساب ليس لصاحبه' };
+const TYPE_LABEL: Record<ObjectType, string> = { post: 'خبر', comment: 'تعليق', memory: 'ذكرى', about: 'نبذة العائلة', account: 'حساب ليس لصاحبه', message: 'رسالة خاصة', change: 'اعتراض على تعديل' };
 
 /** «إبلاغ» under any post, comment, memory or family text. */
 export function ReportButton({ type, id, label = 'إبلاغ', doneText = 'وصل بلاغك إلى مشرف العائلة. شكرًا لك.' }: { type: ObjectType; id: string; label?: string; doneText?: string }) {
@@ -40,6 +41,7 @@ export function ReportButton({ type, id, label = 'إبلاغ', doneText = 'وص�
 export function ModerationPage() {
   const [q, setQ] = useState<Awaited<ReturnType<typeof modQueue>> | null | 'x'>(null);
   const [msg, setMsg] = useState<string | null>(null);
+  const [restrictFor, setRestrictFor] = useState<{ personId: string; name: string } | null>(null);
   // #88: the numbers first; each opens its own list (open reports and objections are the default view).
   const [view, setView] = useState<ModView>('open');
   const load = (v: ModView = view) => modQueue(v).then(setQ, () => setQ('x'));
@@ -65,7 +67,15 @@ export function ModerationPage() {
             <p className="post-author">{TYPE_LABEL[r.objectType]}{view !== 'open' ? ` · ${r.state === 'hidden' ? 'أُخفي' : r.state === 'dismissed' ? 'لا مخالفة' : 'عند مشرف المنصة'}` : ''}</p>
             <p className="post-body">«{r.excerpt}»</p>
             <p className="hint">سبب البلاغ: {r.reason}</p>
-            {view === 'open' && <div className="actions">
+            {r.objectType === 'message' && <p className="hint">اسم المرسل يظهر لك وحدك ليُنظر في البلاغ، ويُسجَّل اطلاعك عليه. لا تُخبر به أحدًا.</p>}
+            {r.objectType === 'change' && <p className="hint">{r.reportKind === 'abuse' ? 'إساءة متعمدة' : 'المعلومة غير صحيحة'}{r.change?.actor ? ` · بواسطة ${r.change.actor.name}` : ''}</p>}
+            {r.objectType === 'change' && r.change && r.change.details.diff.length > 0 && <dl className="readout">{r.change.details.diff.map(d => <div key={d.field}><dt>{d.field}</dt><dd>{d.before} ← {d.after}</dd></div>)}</dl>}
+            {view === 'open' && r.objectType === 'change' && <div className="actions">
+              {r.reportKind === 'abuse' && r.change?.actor?.personId && <button type="button" className="btn quiet small" onClick={() => { setRestrictFor({ personId: r.change!.actor!.personId!, name: r.change!.actor!.name }); document.getElementById('edit-restrictions')?.scrollIntoView?.(); }}>قيّد تعديله</button>}
+              {r.reportKind !== 'abuse' && r.change?.person?.personId && <a className="btn quiet small" href={`/tree/${r.change.person.personId}`}>افتح بطاقته للتصحيح</a>}
+              <button type="button" className="btn quiet small" onClick={() => act(modAct(r.id, 'dismiss'), 'أُغلق البلاغ.')}>لا مخالفة</button>
+            </div>}
+            {view === 'open' && r.objectType !== 'change' && <div className="actions">
               <button type="button" className="btn quiet small danger" onClick={() => act(modAct(r.id, 'hide'), 'أُخفي.')}>أخفِ</button>
               <button type="button" className="btn quiet small" onClick={() => act(modAct(r.id, 'dismiss'), 'أُبقي كما هو.')}>لا مخالفة</button>
               <button type="button" className="btn quiet small" onClick={() => act(modAct(r.id, 'escalate'), 'أُحيل إلى مشرف المنصة.')}>أحِل إلى مشرف المنصة</button>
@@ -84,6 +94,7 @@ export function ModerationPage() {
             </div>
           </article>
         ))}
+        {q && view === 'open' && <EditRestrictions prefill={restrictFor} />}
       </section>
     </Shell>
   );
@@ -192,7 +203,7 @@ export function AdminConsole() {
                 <button type="button" className="btn quiet small danger" onClick={() => act(aAct(String(r.id), 'detach'), 'فُكّ الحساب عن الاسم، ويمكن دعوة صاحبه الحقيقي.')}>فكّ الحساب عن الاسم</button>
                 <button type="button" className="btn quiet small" onClick={() => act(aAct(String(r.id), 'dismiss'), 'أُغلق.')}>الحساب لصاحبه</button>
               </>) : <>
-              {r.state !== 'hidden' && <button type="button" className="btn quiet small danger" onClick={() => act(aAct(String(r.id), 'hide'), 'أُخفي.')}>أخفِ</button>}
+              {r.state !== 'hidden' && r.objectType !== 'change' && <button type="button" className="btn quiet small danger" onClick={() => act(aAct(String(r.id), 'hide'), 'أُخفي.')}>أخفِ</button>}
               {r.state === 'hidden' && <button type="button" className="btn quiet small" onClick={() => act(aAct(String(r.id), 'restore'), 'أُعيد.')}>تراجع عن الإخفاء</button>}
               {r.state !== 'hidden' && <button type="button" className="btn quiet small" onClick={() => act(aAct(String(r.id), 'dismiss'), 'أُغلق.')}>لا مخالفة</button>}
               </>}
@@ -246,24 +257,20 @@ export function AdminConsole() {
           <>
             {rows.map(f => (
               <article key={f.id} className="card flow">
-                <p className="post-author">{f.legalName}</p><p className="hint">عائلة {f.family} · {f.status === 'enabled' ? 'مفعّل' : f.status === 'suspended' ? 'موقوف' : 'مسودة'}{f.licenceNo ? ` · الترخيص: ${f.licenceNo}` : ''}</p>
+                <p className="post-author">{f.legalName}</p><p className="hint">عائلة {f.family} · {f.status === 'enabled' ? 'مفعّل' : f.status === 'suspended' ? 'موقوف' : 'مسودة'}</p>
                 {f.status !== 'enabled' ? (
-                  <form className="comment-form" onSubmit={e => { e.preventDefault(); const v = (e.currentTarget.elements.namedItem('l') as HTMLInputElement).value.trim(); void act(aEnableFund(String(f.id), v), 'فُعّل الصندوق.'); }}>
-                    <label className="sr" htmlFor={`l-${f.id}`}>رقم الترخيص (اختياري)</label><input id={`l-${f.id}`} name="l" placeholder="رقم الترخيص (اختياري)" defaultValue={f.licenceNo ?? ''} dir="ltr" />
-                    <button type="submit" className="btn quiet small">فعّل</button>
-                  </form>
+                  <button type="button" className="btn quiet small" onClick={() => act(aEnableFund(String(f.id)), 'فُعّل الصندوق.')}>فعّل</button>
                 ) : <button type="button" className="btn quiet small danger" onClick={() => act(aSuspendFund(String(f.id)), 'أُوقف الصندوق.')}>أوقف الصندوق</button>}
               </article>
             ))}
             <form className="card flow" onSubmit={e => {
               e.preventDefault(); const g = (n: string) => (e.currentTarget.elements.namedItem(n) as HTMLInputElement).value.trim();
               const accounts = [{ purpose: 'sadaqa', bank: g('bank'), iban: g('iban') }, ...(g('ziban') ? [{ purpose: 'zakat', bank: g('bank'), iban: g('ziban') }] : [])];
-              void act(aCreateFund({ groupId: g('group'), legalName: g('name'), licenceNo: g('lic') || undefined, treasurerPersonId: g('tr'), accounts }), 'أُنشئ الصندوق مسودة. راجع بياناته ثم فعّله.');
+              void act(aCreateFund({ groupId: g('group'), legalName: g('name'), treasurerPersonId: g('tr'), accounts }), 'أُنشئ الصندوق مسودة. راجع بياناته ثم فعّله.');
             }}>
               <p className="subtitle">صندوق جديد</p>
               <label className="field"><span>معرّف العائلة</span><input name="group" dir="ltr" /></label>
-              <label className="field"><span>اسم الصندوق (باسم شخص حيّ ثلاثيًا)</span><input name="name" /></label>
-              <label className="field"><span>رقم الترخيص (اختياري)</span><input name="lic" dir="ltr" /></label>
+              <label className="field"><span>الاسم النظامي للصندوق</span><input name="name" maxLength={120} placeholder="أدخل الاسم النظامي الفعلي للصندوق" /></label>
               <label className="field"><span>البنك</span><input name="bank" /></label>
               <label className="field"><span>آيبان الصدقات</span><input name="iban" dir="ltr" /></label>
               <label className="field"><span>آيبان الزكاة (حساب مستقل، اختياري)</span><input name="ziban" dir="ltr" /></label>

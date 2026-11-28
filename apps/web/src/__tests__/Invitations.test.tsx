@@ -98,6 +98,67 @@ describe('bulk invitations', () => {
 });
 
 describe('a relative’s facts (D-104)', () => {
+  it('links an existing relative without a saved family from the relationships section', async () => {
+    const fetch = vi.fn((url: string, init?: RequestInit) => {
+      if (url.endsWith('/facts')) return reply({ life: 'alive', birth: null, death: null, can: 'all',
+        familyConnection: { node: 'husband', family: null, ancestors: [] } });
+      if (url.endsWith('/relative-families')) return reply([{ id: 'family', name: 'آل المثال', tribe: null, home: false }]);
+      const body = JSON.parse(String(init?.body));
+      if (body.ancestors.length === 1) return reply({ error: 'relative_ask_name', ask: 3 }, 409);
+      return reply({ matched: true });
+    });
+    vi.stubGlobal('fetch', fetch);
+    const linked = vi.fn();
+    const addRelative = vi.fn();
+    render(<FactsSheet node={{ id: 'wife', name: 'ريم', gender: 'f' }} onClose={() => {}} onSaved={() => {}}
+      onLinked={linked} onAddRelative={addRelative} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'أضف صلة قرابة' }));
+    expect(addRelative).toHaveBeenCalledOnce();
+    fireEvent.click(screen.getByRole('button', { name: 'اربط بشجرة العائلة' }));
+    fireEvent.change(screen.getByLabelText('اسم عائلته'), { target: { value: 'آل المثال' } });
+    fireEvent.click(screen.getByRole('button', { name: 'ابحث عن عائلته' }));
+    fireEvent.change(await screen.findByLabelText('اسم الأب'), { target: { value: 'زيد' } });
+    fireEvent.click(screen.getByRole('button', { name: 'ابحث عن السجل' }));
+    fireEvent.change(await screen.findByLabelText('اسم الجد'), { target: { value: 'سعد' } });
+    fireEvent.click(screen.getByRole('button', { name: 'ابحث عن السجل' }));
+    expect(linked).not.toHaveBeenCalled();
+    const link = await screen.findByRole('button', { name: 'اربط بالسجل الموجود' });
+    await act(async () => { fireEvent.click(link); });
+    expect(linked).toHaveBeenCalledExactlyOnceWith(true);
+    const [url, init] = fetch.mock.lastCall!;
+    expect(url).toBe('/api/persons/wife/family-connection');
+    expect(JSON.parse(String(init?.body))).toEqual({ familyName: 'آل المثال', familyId: 'family', ancestors: ['زيد', 'سعد'], link: true });
+  });
+  it('links a relative to a chosen family without entering ancestor names', async () => {
+    const fetch = vi.fn((url: string, _init?: RequestInit) => {
+      if (url.endsWith('/facts')) return reply({ life: 'alive', birth: null, death: null, can: 'all',
+        familyConnection: { node: 'grandmother', family: null, ancestors: [], linkedFamily: null } });
+      if (url.endsWith('/relative-families')) return reply([{ id: 'family', name: 'آل المثال', tribe: null, home: false }]);
+      return reply({ matched: false });
+    });
+    vi.stubGlobal('fetch', fetch);
+    const linked = vi.fn();
+    render(<FactsSheet node={{ id: 'grandmother', name: 'ريم', gender: 'f' }} onClose={() => {}}
+      onSaved={() => {}} onLinked={linked} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'اربط بشجرة العائلة' }));
+    fireEvent.change(screen.getByLabelText('اسم عائلته'), { target: { value: 'آل المثال' } });
+    fireEvent.click(screen.getByRole('button', { name: 'ابحث عن عائلته' }));
+    const save = await screen.findByRole('button', { name: 'اربط بالعائلة' });
+    await act(async () => { fireEvent.click(save); });
+    const [url, init] = fetch.mock.lastCall!;
+    expect(url).toBe('/api/persons/grandmother/family-connection');
+    expect(JSON.parse(String(init?.body))).toEqual({ familyName: 'آل المثال', familyId: 'family', ancestors: [''], link: true, familyOnly: true });
+    expect(linked).toHaveBeenCalledExactlyOnceWith(false);
+  });
+
+  it('shows the relatives shortcut for a saved person match', async () => {
+    vi.stubGlobal('fetch', vi.fn(() => reply({ life: 'alive', birth: null, death: null, can: 'all',
+      familyConnection: { node: 'n', family: null, ancestors: [], linkedFamily: 'آل المثال', matchedRecord: true } })));
+    render(<FactsSheet node={{ id: 'n', name: 'ريم', gender: 'f' }} onClose={() => {}} onSaved={() => {}} onLinked={() => {}} />);
+    expect((await screen.findByRole('link', { name: 'أقاربي عبر العائلات' })).getAttribute('href')).toBe('/tree/family-connections');
+    expect(screen.queryByText(/حُفظت العائلة/)).toBeNull();
+  });
+
   it('records a death with its year (Arabic digits accepted); a joined member offers only the death', async () => {
     const fetch = vi.fn((url: string, init?: RequestInit) => init?.method === 'PUT'
       ? reply({ life: 'deceased', birth: null, death: { calendar: 'hijri_umq', year: 1440 }, can: 'all' })
@@ -118,5 +179,25 @@ describe('a relative’s facts (D-104)', () => {
     expect(await screen.findByLabelText('متوفاة، رحمها الله')).toBeTruthy();
     expect(screen.queryByLabelText('على قيد الحياة')).toBeNull();
     expect(screen.queryByLabelText('سنة الميلاد (اختياري)')).toBeNull();
+  });
+});
+
+describe('the family connections list', () => {
+  it('offers a read-only retry for a failed list request', async () => {
+    const fetch = vi.fn()
+      .mockReturnValueOnce(reply({ error: 'internal_error' }, 500))
+      .mockReturnValueOnce(reply({ relatives: [{ id: 'father', name: 'زيد', relation: 'والد زوجتك', invitable: false }], changes: [], pending: [] }));
+    vi.stubGlobal('fetch', fetch);
+    render(<Root path="/tree/family-connections" search="" />);
+    expect((await screen.findByRole('alert')).textContent).toBe('تعذّر تحميل قائمة الأقارب عبر العائلات.');
+    fireEvent.click(screen.getByRole('button', { name: 'أعد تحميل القائمة' }));
+    expect(await screen.findByText('والد زوجتك')).toBeTruthy();
+    expect(fetch.mock.calls.map(([url]) => url)).toEqual(['/api/persons/limited-relatives', '/api/persons/limited-relatives']);
+  });
+
+  it('asks for sign-in when the current session has ended', async () => {
+    vi.stubGlobal('fetch', vi.fn(() => reply({ error: 'signed_out' }, 401)));
+    render(<Root path="/tree/family-connections" search="" />);
+    expect((await screen.findByRole('link', { name: 'سجّل الدخول' })).getAttribute('href')).toBe('/sign-in');
   });
 });

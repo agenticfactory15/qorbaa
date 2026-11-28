@@ -15,6 +15,7 @@ import { Root } from './Root';
 import { applyTheme } from './frame/theme';
 import { session } from './frame/AppFrame';
 import { identify, pageview } from './frame/analytics';
+import { endLaunch } from './frame/launch';
 
 applyTheme();
 
@@ -24,6 +25,7 @@ function renderApp() {
   // D-098: identify before the first event, then one page view by route.
   void session().then(me => { if (me) identify(me.analytics ?? null); pageview(location.pathname); });
   root.render(<StrictMode><Root /></StrictMode>);
+  requestAnimationFrame(() => endLaunch());
 }
 
 if (isStoreBuild) {
@@ -32,6 +34,7 @@ if (isStoreBuild) {
       <h1 className="title">قُربى التجريبي</h1>
       <p className="lead">هذه النسخة تحتاج إلى إعداد بيئة الاختبار قبل تسجيل الدخول.</p>
     </main>);
+    requestAnimationFrame(() => endLaunch());
   }
   void import('./platform/startPreview').then(({ startPreview }) => startPreview()).then(
     ready => { if (ready) renderApp(); else showUnconfiguredPreview(); },

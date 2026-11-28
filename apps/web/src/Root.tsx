@@ -10,19 +10,21 @@ import { PrintTreePage } from './tree/PrintTree';
 import { Confirmations, ImportScreen } from './imports/ImportScreen';
 import { BulkInvite } from './tree/BulkInvite';
 import { MyEdits } from './tree/MyEdits';
+import { DataQuality } from './tree/DataQuality';
 import { BookletPage } from './pages/Booklet';
 import { PrivacyScreen } from './privacy/PrivacyScreen';
 import { JoinFlow } from './join/JoinFlow';
 import { validFamilySlug } from '@qurba/arabic';
-import { Consents, Home, Inbox, PostPage, Publish } from './feed/Feed';
-import { CardPage, EldersPage, FamilyPageView, NotesPage, WafaPage } from './pages/Pages';
+import { Consents, Home, PostPage, Publish } from './feed/Feed';
+import { CardPage, EldersPage, FamilyPageView, NotesPage, PublicCardPage, WafaPage } from './pages/Pages';
 import { CasePage, FundConsole, IhsanHomePage, ReferralsPage, RequestPage } from './ihsan/Ihsan';
 import { AdminConsole, FeedbackPage, ModerationPage } from './moderation/Moderation';
 import { NotificationsPage } from './notifications/Notifications';
 import { AppFrame, type NavKey } from './frame/AppFrame';
 import { CityRelatives } from './pages/CityRelatives';
 import { SilaPage } from './pages/Sila';
-import { MessagesPage, ThreadPage } from './messages/Messages';
+import { ThreadPage } from './messages/Messages';
+import { InboxPage } from './messages/Inbox';
 import { GatheringView, GatheringsPage, NewGathering } from './gatherings/Gatherings';
 import { AbilitiesPage, ChallengePage, ChallengePick, ChampionsPage, GameIntro, GamePlay, GamesHub, GamesPrivacy, GuestPage } from './games/Games';
 
@@ -44,6 +46,9 @@ export function Root({ path = window.location.pathname, search = window.location
   // /g/<token>: a relative's challenge from WhatsApp, played without an account (D-117).
   const guest = token('g');
   if (guest) return <GuestPage token={guest} />;
+  // /c/<token>: the lineage card's QR code, read-only and without sign-in (owner's note 2026-11-24).
+  const publicCard = token('c');
+  if (publicCard) return <PublicCardPage token={publicCard} />;
   const reset = token('reset');
   if (reset) return <ResetPassword token={reset} />;
   const verify = token('verify-email');
@@ -56,10 +61,12 @@ export function Root({ path = window.location.pathname, search = window.location
   // D-118 §3: print a tree to PDF.
   // #86: «تعديلاتي», my changes to the tree.
   if (/^\/tree\/edits\/?$/.test(path)) return frame('tree', <MyEdits />);
+  // Owner's note of 2026-11-24: «جودة البيانات».
+  if (/^\/tree\/quality\/?$/.test(path)) return frame('tree', <DataQuality />);
   if (/^\/tree\/print\/?$/.test(path)) return frame('tree', <PrintTreePage search={search} />);
-  // /tree/<person>: opens on that person with «الطريق إليه» (the lineage card's QR code leads here).
+  // /tree/<person>: opens on that person, his card showing «صلة القرابة» (the public lineage card links here).
   const treeAt = /^\/tree\/([0-9a-f-]{36})\/?$/.exec(path)?.[1];
-  if (treeAt) return frame('tree', <TreeScreen start={treeAt} />);
+  if (treeAt) return frame('tree', <TreeScreen start={treeAt} fix={new URLSearchParams(search).get('fix') ?? undefined} />);
   if (/^\/import\/?$/.test(path)) return frame(null, <ImportScreen />);
   const imp = /^\/import\/([0-9a-f-]{36})\/?$/.exec(path)?.[1];
   if (imp) return frame(null, <ImportScreen id={imp} />);
@@ -93,8 +100,9 @@ export function Root({ path = window.location.pathname, search = window.location
   if (/^\/gatherings\/?$/.test(path)) return frame(null, <GatheringsPage />);
   if (/^\/gatherings\/new\/?$/.test(path)) return frame(null, <NewGathering search={search} />);
   const gat = idOf('gatherings'); if (gat) return frame(null, <GatheringView id={gat} />);
-  // D-124: conversations about one subject.
-  if (/^\/messages\/?$/.test(path)) return frame(null, <MessagesPage />);
+  // D-124 conversations about one subject, and private messages between relatives (owner, 2026-11-24): the list is the
+  // inbox's «الرسائل» tab.
+  if (/^\/messages\/?$/.test(path)) return frame('inbox', <InboxPage initial="messages" />);
   const thr = idOf('messages'); if (thr) return frame(null, <ThreadPage id={thr} />);
   if (/^\/games\/?$/.test(path)) return frame('games', <GamesHub />);
   if (/^\/games\/abilities\/?$/.test(path)) return frame('games', <AbilitiesPage />);
@@ -111,7 +119,7 @@ export function Root({ path = window.location.pathname, search = window.location
   if (!isStoreBuild && /^\/admin\/?$/.test(path)) return frame(null, <AdminConsole />);
   if (/^\/notifications\/?$/.test(path)) return frame(null, <NotificationsPage />);
   if (/^\/consents\/?$/.test(path)) return frame(null, <Consents />);
-  if (/^\/inbox\/?$/.test(path)) return frame(null, <Inbox />);
+  if (/^\/inbox\/?$/.test(path)) return frame('inbox', <InboxPage />);
   if (/^\/(feed)?\/?$/.test(path)) return frame('home', <Home />);
   return <App />;
 }

@@ -175,6 +175,13 @@ export class Kinship {
 
   title(o: string, v: string): string | null { return this.relations(o, v)[0]?.title ?? null; }
 
+  /** Where a distant blood relative's branch meets the viewer's branch. */
+  distantCommonAncestor(o: string, v: string): { id: string; generations: number } | null {
+    const blood = this.link(o, v);
+    if (!blood || blood.u < 4 || !blood.d || this.marriages(o).some(m => m.spouse === v)) return null;
+    return { id: blood.a, generations: blood.u };
+  }
+
   /** Number of parent/child steps on the blood path (E-03): brother 2, uncle 3, first cousin 4. */
   degree(o: string, v: string): number | null { const b = this.link(o, v, Milk.None); return b ? b.u + b.d : null; }
 

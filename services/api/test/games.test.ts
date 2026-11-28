@@ -275,9 +275,10 @@ describe.skipIf(!testUrl)('games API', () => {
     await play(cf, 'matrix', 2000); await play(cn, 'seq', 300); await play(ca, 'matrix', 4500);
     const d = (await http().get('/api/games/champions').set('cookie', cf)).body;
     expect(d.perAbility.map((a: { ability: string }) => a.ability)).toEqual(['all', 'memory', 'attention', 'reasoning']);
-    // #76: nobody has measured all three abilities: no full champion, and I am told what to complete.
+    // #76: nobody has played all three abilities: no full champion, and I am told what to complete.
     expect(d.perAbility[0]).toMatchObject({ name: 'الدرجة الكاملة', month: { top: null }, overall: { top: null }, me: { month: null, overall: null }, ranking: { of: 0 } });
-    expect(d.perAbility[0].eligibility.needed).toEqual(['memory', 'attention', 'reasoning']);
+    // Owner's report of 2026-11-24: memory already shows a score on its board, so two abilities remain.
+    expect(d.perAbility[0].eligibility.needed).toEqual(['attention', 'reasoning']);
     const mem = d.perAbility.find((a: { ability: string }) => a.ability === 'memory');
     expect(mem.month.top).toMatchObject({ name: 'عبدالله', title: 'أبوك' });
     expect(mem.me.month).toBeLessThan(mem.month.top.value);

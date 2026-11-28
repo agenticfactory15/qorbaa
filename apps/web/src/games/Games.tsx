@@ -14,6 +14,7 @@ import { markSeen, TopTabs, unseen, useHashTab } from '../frame/TopTabs';
 import { play, setSound, soundOn, unlockSound } from './sound';
 import { askPush } from '../notifications/push';
 import { RelativeTime } from '../frame/RelativeTime';
+import { WriteTo } from '../messages/WriteTo';
 
 // Qurba Games R1 screens (docs/ux/GAMES-R1.md §4, D-113 to D-117). Navigation is by plain links, like the rest of the app.
 
@@ -155,7 +156,7 @@ export function GamesHub() {
         { key: 'champions', label: 'الأبطال', count: champKey ? unseen('g-champs', [champKey]) : 0 },
         { key: 'me', label: 'قدراتي' },
       ]} />
-      <main className="gm-page" id={`panel-${tab}`} role="tabpanel" aria-labelledby={`tab-${tab}`}>
+      <main className="gm-page" id={`panel-${tab}`}>
         <Offline />
         {tab === 'play' && <>
           {/* Owner (2026-11-17 14:53): the champions are what draw people to play, so a slice of them opens the page. */}
@@ -571,7 +572,7 @@ function ChampStrip({ champ, unavailable, onMore }: { champ: Champions | null; u
         return <span key={a.ability} className="ch"><span className="av" aria-hidden="true">{initial(t)}</span><b>{!t ? 'لا أحد' : 'hidden' in t ? '🔒' : t.title === 'أنت' ? 'أنت' : `${t.title} ${t.name}`}</b><small>{SHORT[a.ability]}</small></span>;
       })}</div> : <p className="gm-muted">لا بطل بعد هذا الشهر. قد تكون أنت.</p>}
       <p className="gm-muted">
-        {all?.ranking?.mine ? `أنت ${all.ranking.mine === 1 ? 'الأول' : `في المرتبة ${AR(all.ranking.mine)} من ${AR(all.ranking.of)}`} في الدرجة الكاملة.` : all?.eligibility?.needed.length ? fullNeed(all.eligibility.needed) : 'العب جولة هذا الشهر لتدخل ترتيبه.'}
+        {all?.ranking?.mine ? `أنت ${all.ranking.mine === 1 ? 'الأول' : `في المرتبة ${AR(all.ranking.mine)} من ${AR(all.ranking.of)}`} في الدرجة الكاملة.` : all?.eligibility?.needed.length ? champNeed(all.eligibility.needed) : 'العب جولة هذا الشهر لتدخل ترتيبه.'}
         {mine && lvl ? ` ${mine.name} ${mine.score !== null ? `في المرتبة ${AR(scored.indexOf(mine) + 1)} من ${AR(scored.length)} ${lvl.name === 'الأسر' ? 'أسر' : `في ${lvl.name}`}` : 'تدخل الترتيب حين يكون فيها ثلاثة مؤهلون'}.` : ''}
       </p>
     </section>
@@ -590,6 +591,22 @@ function EndLine({ d, seconds }: { d: RoundResult['detail']; seconds: number }) 
 function fullNeed(missing?: Ability[]): string {
   if (!missing?.length) return 'أكمل تقييم القدرات الثلاث لتدخل الترتيب الكامل.';
   return `أكمل تقييم القدرات الثلاث لتدخل الترتيب الكامل: بقي ${missing.map(a => ABILITY_NAME[a]).join(' و')} (ثلاث جولات في كل قدرة).`;
+}
+
+/** Owner's report of 2026-11-24: on the champions page the full score needs one round in each ability (what its boards show). */
+function champNeed(missing?: Ability[]): string {
+  if (!missing?.length) return 'العب جولة هذا الشهر لتدخل ترتيب الدرجة الكاملة.';
+  return `لتظهر درجتك الكاملة العب جولة في ${missing.map(a => ABILITY_NAME[a]).join(' و')}.`;
+}
+
+/** Owner's report of 2026-11-24: when no أسرة has a result, say why and invite (the existing challenge and invitation flows). */
+function FamiliesEmpty({ mine }: { mine?: Branch }) {
+  return (
+    <>
+      <p className="gm-muted">لا تظهر نتيجة الأسر حتى يلعب ثلاثة من أسرتك على الأقل هذا الشهر، كلٌّ منهم جولة في الذاكرة والتركيز والاستدلال.{mine && mine.players > 0 ? ` أكمل ذلك منها ${AR(Math.min(mine.players, 2))} من ٣.` : ''} ادعُهم.</p>
+      <div className="gm-btns"><a className="gm-btn primary" href="/games/challenge">تحدَّ أحدًا من أسرتك</a><a className="gm-btn quiet" href="/invite">ادعُ أقاربك إلى قُربى</a></div>
+    </>
+  );
 }
 
 function Vs({ best, mine, bestLabel, mineLabel }: { best: { name: string; score: number | null; sub?: string }; mine: { name: string; score: number | null; sub?: string }; bestLabel: string; mineLabel: string }) {
@@ -629,7 +646,7 @@ function ChampionsPanel({ champ }: { champ: Champions | null }) {
         <h2>الأفراد</h2>
         <div className="seg" role="group" aria-label="القدرة">{(champ.perAbility ?? []).map((x, k) => <button key={x.ability} type="button" aria-pressed={k === ab} onClick={() => setAb(k)}>{SHORT[x.ability]}</button>)}</div>
         <Vs bestLabel={`بطل ${a.name}`} best={{ name: !t ? 'لا أحد بعد' : 'hidden' in t ? '🔒 مخفي' : t.title === 'أنت' ? 'أنت' : `${t.title} ${t.name}`, score: champValue(t) }}
-          mineLabel={meBest ? 'أنت البطل 🎉' : r?.mine ? `أنت · المرتبة ${AR(r.mine)} من ${AR(r.of)}` : 'أنت'} mine={{ name: 'أنت', score: a.me.month, sub: a.me.month == null ? 'لم تلعب هذا الشهر' : undefined }} />
+          mineLabel={meBest ? 'أنت البطل 🎉' : r?.mine ? `أنت · المرتبة ${AR(r.mine)} من ${AR(r.of)}` : 'أنت'} mine={{ name: 'أنت', score: a.me.month, sub: a.me.month == null ? (a.eligibility?.needed.length ? `بقي ${a.eligibility.needed.map(x => ABILITY_NAME[x]).join(' و')}` : 'لم تلعب هذا الشهر') : undefined }} />
         {a.me.month != null && champValue(t) != null && !meBest && <p className="gm-muted">يفصلك عن البطل {AR(champValue(t)! - a.me.month)} نقطة.{gameFor ? ` جولة في «${GAMES[gameFor].name}» تقرّبك.` : ''}</p>}
         {meBest && rows[1] && rows[1].score != null && a.me.month != null && <p className="gm-muted">يليك بفارق {AR(a.me.month - rows[1].score)} نقطة.</p>}
         {rows.length > 0 && <Ranks rows={rows} />}
@@ -643,9 +660,9 @@ function ChampionsPanel({ champ }: { champ: Champions | null }) {
           <Vs bestLabel="الأفضل" best={{ name: best.name, score: best.score, sub: `${AR(best.players)} لاعبين` }}
             mineLabel={mine === best ? 'أسرتك هي الأولى 🎉' : mine.score !== null ? `أسرتك · المرتبة ${AR(scored.indexOf(mine) + 1)} من ${AR(scored.length)}` : 'أسرتك'} mine={{ name: mine.name, score: mine.score, sub: mine.score === null ? 'تحتاج ثلاثة مؤهلين' : `${AR(mine.players)} لاعبين` }} />
           {mine !== best && mine.score !== null && best.score !== null && <p className="gm-muted">تفصلكم {AR(best.score - mine.score)} نقطة. كل جولة يلعبها أحد من أسرتك ترفع نتيجتها.</p>}
-        </> : <p className="gm-muted">{L.about || 'لم تلعب الأسر هذا الشهر بعد.'}</p>}
+        </> : !best ? <FamiliesEmpty mine={mine} /> : <p className="gm-muted">{L.about || 'لم تلعب الأسر هذا الشهر بعد.'}</p>}
         {scored.length > 0 && <Ranks rows={scored.map(b => ({ key: b.name + (b.personId ?? ''), name: <BranchLink b={b} />, score: b.score, me: !!b.mine }))} />}
-        <a className="gm-btn quiet" href="/games/challenge">ادعُ أحدًا من أسرتك للعب</a>
+        {best && <a className="gm-btn quiet" href="/games/challenge">ادعُ أحدًا من أسرتك للعب</a>}
       </section>}
       <a className="gm-link" href="/games/champions">عمومًا، ولكل لعبة، والأجيال</a>
     </>
@@ -730,7 +747,7 @@ export function ChampionsPage() {
             <div className="gm-pair"><small className="gm-k">الأعلى</small><ChampName c={tab === 'month' ? a.month.top : a.overall.top} field="value" /></div>
             {tab === 'month' && <div className="gm-pair"><small className="gm-k">الأكثر تحسّنًا</small><ChampName c={a.month.improved} field="rise" /></div>}
             <div className="gm-pair"><small className="gm-k">أنت</small><Gap mine={tab === 'month' ? a.me.month : a.me.overall} best={champValue(tab === 'month' ? a.month.top : a.overall.top)} /></div>
-            {a.ability === 'all' && a.eligibility && (a.eligibility.needed.length ? <p className="gm-muted">{fullNeed(a.eligibility.needed)}</p> : <details><summary className="gm-link">من يدخل هذا الترتيب؟</summary><p className="gm-muted">{a.eligibility.note}</p></details>)}
+            {a.ability === 'all' && a.eligibility && (a.eligibility.needed.length ? <p className="gm-muted">{champNeed(a.eligibility.needed)}</p> : <details><summary className="gm-link">من يدخل هذا الترتيب؟</summary><p className="gm-muted">{a.eligibility.note}</p></details>)}
             {a.ability !== 'all' && <a className="gm-link" href={`/games/${GAME_IDS.find(g => GAMES[g].ability === a.ability)}`}>العب في {a.name}</a>}
           </section>
         ))}
@@ -742,10 +759,11 @@ export function ChampionsPage() {
       </>}
       {d && tab === 'branches' && (d.branches ? <>
         <p className="gm-muted">الأسرة رجل وذريته عبر أبنائه. نتائج هذا الشهر في عائلة {d.branches.family}.</p>
+        {!(d.branches.levels ?? [{ list: d.branches.list }]).some(l => l.list.some(b => b.score != null)) && <section className="gm-card"><FamiliesEmpty mine={(d.branches.levels?.[0]?.list ?? d.branches.list).find(b => b.mine)} /></section>}
         {(d.branches.levels ?? [{ key: 'all', name: 'الأسر', about: '', generation: 2, list: d.branches.list }]).map(l => (
           <section key={l.key} className="gm-card">
             <h2>{l.name}</h2>{l.about && <small className="gm-muted">{l.about}</small>}
-            <ul className="gm-list">{l.list.map(b => <li key={b.name + (b.personId ?? '')}><div className={`gm-row plain col${b.mine ? ' gm-mine' : ''}`}><div className="gm-headrow"><b><BranchLink b={b} />{b.mine ? ' (أسرتك)' : ''}</b><small className="gm-muted">المشاركة {AR(Math.min(b.players, 8))} من ٨</small></div>{b.score != null ? <><div className="gm-hbar" role="img" aria-label={`${b.name}: ${AR(b.score)}`}><i style={{ width: `${b.score / 10}%` }} /></div><small>{AR(b.score)} من ١٠٠٠{b.strength != null ? ` · القوة ${AR(b.strength)}` : ''}</small></> : <small className="gm-muted">تدخل الترتيب حين يكون فيها ثلاثة أكملوا القدرات الثلاث ولعبوا هذا الشهر.</small>}</div></li>)}</ul>
+            <ul className="gm-list">{l.list.map(b => <li key={b.name + (b.personId ?? '')}><div className={`gm-row plain col${b.mine ? ' gm-mine' : ''}`}><div className="gm-headrow"><b><BranchLink b={b} />{b.mine ? ' (أسرتك)' : ''}</b><small className="gm-muted">المشاركة {AR(Math.min(b.players, 8))} من ٨</small></div>{b.score != null ? <><div className="gm-hbar" role="img" aria-label={`${b.name}: ${AR(b.score)}`}><i style={{ width: `${b.score / 10}%` }} /></div><small>{AR(b.score)} من ١٠٠٠{b.strength != null ? ` · القوة ${AR(b.strength)}` : ''}</small></> : <small className="gm-muted">تدخل الترتيب حين يلعب منها ثلاثة هذا الشهر، كلٌّ منهم في القدرات الثلاث.</small>}</div></li>)}</ul>
             {(() => { const mine = l.list.find(b => b.mine), top = l.list[0]; return mine && top && mine !== top && mine.score != null && top.score != null ? <p className="gm-lead">يفصل أسرتك عن {top.name} {AR(top.score - mine.score)} نقطة.</p> : null; })()}
           </section>
         ))}
@@ -862,7 +880,7 @@ export function ChallengePage({ id }: { id: string }) {
       <h1 className="gm-h1">نتيجة التحدي</h1>
       <section className="gm-card"><p className="gm-eyebrow center">«{G.name}» · الجولة نفسها</p><div className="gm-vs"><div><b>أنت</b><span className="n">{c.myScore == null ? '—' : AR(mine)}</span></div><span className="gm-muted">مقابل</span><div><Who p={c.other} /><span className="n">{c.theirScore == null ? '—' : AR(theirs)}</span></div></div>
         <p className="gm-lead center">{c.state === 'waiting_them' ? `بانتظار ${c.other.name}. يصله إشعار واحد ولا نذكّره.` : c.state === 'expired' ? 'انتهت مدة التحدي (٧ أيام).' : mine === theirs ? 'تعادلتما. جولة أخرى؟' : mine > theirs ? 'تفوّقت في هذه الجولة.' : `تفوّق ${c.other.name} في هذه الجولة.`}</p></section>
-      {c.state === 'done' && <section className="gm-card"><h2>ماذا بعد؟</h2><div className="gm-btns">{mine < theirs && <button type="button" className={`gm-btn small ${done ? 'soft' : 'quiet'}`} disabled={done} onClick={() => { void congratulate(c.other.personId).then(() => setDone(true), () => setDone(true)); }}>{done ? 'هنّأته' : 'هنّئه'}</button>}<a className="gm-btn quiet small" href={`/games/challenge?game=${c.game}&to=${c.other.personId}`}>ردّ بتحدٍّ جديد</a>{c.canCall && <a className="gm-btn quiet small" href={`/tree/${c.other.personId}`}>اتصل به</a>}</div><p className="gm-muted">التحدي فرصة لتكلّمه: هنّئه أو اتصل به.</p></section>}
+      {c.state === 'done' && <section className="gm-card"><h2>ماذا بعد؟</h2><div className="gm-btns">{mine < theirs && <button type="button" className={`gm-btn small ${done ? 'soft' : 'quiet'}`} disabled={done} onClick={() => { void congratulate(c.other.personId).then(() => setDone(true), () => setDone(true)); }}>{done ? 'هنّأته' : 'هنّئه'}</button>}<a className="gm-btn quiet small" href={`/games/challenge?game=${c.game}&to=${c.other.personId}`}>ردّ بتحدٍّ جديد</a>{c.canCall && <a className="gm-btn quiet small" href={`/tree/${c.other.personId}`}>اتصل به</a>}{c.canMessage && <WriteTo personId={c.other.personId} gender={c.otherGender ?? 'm'} className="gm-btn quiet small" />}</div><p className="gm-muted">التحدي فرصة لتكلّمه: هنّئه أو اتصل به.</p></section>}
     </main>
   );
 }

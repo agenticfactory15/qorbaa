@@ -93,9 +93,10 @@ describe('profile completion', () => {
     expect(country.value).toBe('SA');
     await screen.findByRole('option', { name: 'مصر' });
     fireEvent.change(country, { target: { value: 'EG' } });
-    fireEvent.change(screen.getByRole('searchbox', { name: 'ابحث عن مدينة' }), { target: { value: 'قاهره' } });
+    const search = screen.getByRole('combobox', { name: 'ابحث عن مدينة' });
     expect((screen.getByRole('button', { name: 'اختر مدينة أولًا' }) as HTMLButtonElement).disabled).toBe(true);
-    fireEvent.click(await screen.findByRole('button', { name: /^القاهرة/ }));
+    fireEvent.change(search, { target: { value: 'قاهره' } });
+    fireEvent.click(await screen.findByRole('option', { name: /^القاهرة/ }));
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'احفظ وتابع' })); });
     const body = fetch.mock.calls.find(([url]) => url.endsWith('/profile/city'))?.[1]?.body;
     expect(JSON.parse(String(body))).toEqual({ cityId: cairo.id });

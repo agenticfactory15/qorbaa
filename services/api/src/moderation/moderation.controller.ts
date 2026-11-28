@@ -28,8 +28,12 @@ export class ModerationController {
   @Post('moderation/memories/:id') @HttpCode(200) async memory(@Req() req: Request, @Param('id') id: string, @Body() b: B) { return this.mod.memoryDecision(await this.acc(req), id, b?.decision); }
   @Post('moderation/handover') @HttpCode(200) async handover(@Req() req: Request, @Body() b: B) { return this.mod.handover(await this.acc(req), b?.personId); }
 
+  @Get('moderation/restrictions') async restrictions(@Req() req: Request) { return this.mod.restrictions(await this.acc(req)); }
+  @Post('moderation/restrictions') @HttpCode(200) async restrict(@Req() req: Request, @Body() b: B) { return this.mod.imposeRestriction(await this.acc(req), b ?? {}); }
+  @Post('moderation/restrictions/:id/lift') @HttpCode(200) async lift(@Req() req: Request, @Param('id') id: string) { return this.mod.liftRestriction(await this.acc(req), id); }
+
   // super admin (step-up)
-  @Get('admin/reports') async aReports(@Req() req: Request) { await this.roles.requireAdmin(req); return this.mod.adminReports(); }
+  @Get('admin/reports') async aReports(@Req() req: Request) { return this.mod.adminReports(await this.roles.requireAdmin(req)); }
   @Post('admin/reports/:id') @HttpCode(200) async aAct(@Req() req: Request, @Param('id') id: string, @Body() b: B) { return this.mod.act(await this.roles.requireAdmin(req), id, b?.action, true); }
   @Post('admin/suspend') @HttpCode(200) async aSuspend(@Req() req: Request, @Body() b: B) { return this.mod.adminSuspend(await this.roles.requireAdmin(req), b?.personId, b?.suspend !== false, b?.reason); }
   @Get('admin/families') async aFamilies(@Req() req: Request) { await this.roles.requireAdmin(req); return this.mod.adminFamilies(); }

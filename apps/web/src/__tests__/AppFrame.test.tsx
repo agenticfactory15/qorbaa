@@ -9,16 +9,24 @@ const reply = (body: unknown, status = 200) => Promise.resolve(new Response(JSON
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); delete (globalThis as { __frameFetch?: boolean }).__frameFetch; resetSignedIn(); localStorage.clear(); });
 
 describe('app frame', () => {
-  it('a signed-in page has the bell with unread count, the completion ring and the five-item navigation with «الألعاب» (D-115)', async () => {
+  it('a signed-in page has one inbox icon counting notifications and messages, the ring, the profile in the corner, and the five-item navigation (D-115)', async () => {
     (globalThis as { __frameFetch?: boolean }).__frameFetch = true;
     vi.stubGlobal('fetch', vi.fn((url: string) => {
       if (url.endsWith('/api/auth/me')) return reply({ signedIn: true, password: null, google: false });
       if (url.endsWith('/api/inbox')) return reply({ items: [], unread: 2 });
+      if (url.endsWith('/api/threads/unread')) return reply({ unread: 1 });
       if (url.endsWith('/api/profile')) return reply({ completion: { percent: 43, done: [], missing: [], relatives: { joined: 0, total: 0 } } });
       return reply({ error: 'not_found' }, 404);
     }));
     render(<Root path="/elders" search="" />);
-    expect(await screen.findByRole('link', { name: 'الإشعارات، ٢ غير مقروءة' })).toBeTruthy();
+    // owner, 2026-11-24: notifications and messages merged behind one icon; the badge counts both
+    const inbox = await screen.findByRole('link', { name: 'التنبيهات والرسائل، ٣ جديدة' });
+    expect(inbox.getAttribute('href')).toBe('/inbox');
+    expect(inbox.querySelector('.badge')?.textContent).toBe('٣');
+    expect(screen.queryByRole('link', { name: /^الإشعارات/ })).toBeNull();
+    // the profile sits in the corner: the last item of the top bar's end group
+    const bar = screen.getByRole('navigation', { name: 'الحساب' });
+    expect([...bar.querySelectorAll('a')].map(a => a.getAttribute('aria-label'))).toEqual(['اكتمال ملفك وعائلتك ٤٣٪، أكمله', 'التنبيهات والرسائل، ٣ جديدة', 'حسابي']);
     expect(screen.getByRole('link', { name: 'اكتمال ملفك وعائلتك ٤٣٪، أكمله' }).getAttribute('href')).toBe('/profile/complete?summary=1');
     const nav = screen.getByRole('navigation', { name: 'التنقل الرئيسي' });
     expect([...nav.querySelectorAll('a, button')].map(a => a.textContent)).toEqual(['الرئيسية', 'الشجرة', 'بادر', 'الألعاب', 'الإحسان']);

@@ -24,8 +24,10 @@ describe.skipIf(!testUrl)('messages and general needs (D-124)', () => {
     // fahd sees an anonymous helper and one notice without a name
     const mine = (await http().get('/api/threads').set('cookie', cf)).body;
     expect(mine).toEqual([expect.objectContaining({ id: t, title: 'قرض حسن لإصلاح السيارة', with: 'فاعل خير من أقاربك', unread: true })]);
-    const inbox = (await http().get('/api/inbox').set('cookie', cf)).body.items.find((i: { kind: string }) => i.kind === 'message');
-    expect(inbox).toMatchObject({ text: 'رسالة جديدة عن طلب مساعدة.', href: `/messages/${t}` });
+    // owner, 2026-11-24: messages are counted in their own tab (and pushed at once), not repeated in the notifications
+    expect((await http().get('/api/inbox').set('cookie', cf)).body.items.filter((i: { kind: string }) => i.kind === 'message')).toEqual([]);
+    expect((await http().get('/api/threads/unread').set('cookie', cf)).body).toEqual({ unread: 1 });
+    expect((await ctx.pool.query(`select count(*)::int as n from push_outbox where kind = 'message' and account_id = (select account_id from person where id = $1)`, [ctx.demo.persons.fahd])).rows[0].n).toBe(1);
     expect((await http().get('/api/needs').set('cookie', cf)).body[0]).toMatchObject({ mine: true, offers: 1 });
     const view = (await http().get(`/api/threads/${t}`).set('cookie', cf)).body;
     expect(view.messages).toEqual([expect.objectContaining({ mine: false, body: 'أستطيع إقراضك، كم تحتاج؟' })]);

@@ -14,7 +14,7 @@ import { hashToken, looksLikeToken, newToken } from '../invites/tokens';
 import { RateLimiter, type Limit } from '../identity/rate-limit';
 import {
   ABILITIES, ABILITY_NAME, ABILITY_OF, BAND_MIN_PLAYERS, BAND_NAME, GAMES, GAME_NAME, POPULATION_MIN, abilityIndex, band, familyScore, fullIndex, PARTICIPATION_FULL, gameIndex,
-  gregorianOf, MASTERY_MIN_ROUNDS, MODE, accuracyOf, achievements, mastery, maxShare, trend, populationIndex, priorIndex, validRound, championsAbilityIndex, championsMonth, weekStart, type Ability, type Band, type Game,
+  gregorianOf, MASTERY_MIN_ROUNDS, MODE, accuracyOf, achievements, mastery, maxShare, trend, populationIndex, priorIndex, validRound, championsAbilityIndex, championsAbilities, championsFullIndex, championsMonth, weekStart, type Ability, type Band, type Game,
 } from './scoring';
 
 // Qurba Games R1 (D-113 to D-117, docs/ux/GAMES-R1.md). Everything the games show about another person passes through
@@ -301,14 +301,14 @@ export class GamesService {
     // ability; this month and overall; and where I stand against the best. Every index counts from the first round
     // («عمومًا» used to wait for three rounds per ability and showed nobody).
     const abilityOf = (rs: RoundRow[], a: Ability) => championsAbilityIndex(GAMES.filter(g => ABILITY_OF[g] === a).map(g => { const x = rs.filter(r => r.game === g); return { index: gameIndex(x.map(r => r.score_pi)), rounds: x.length }; }));
-    // #76: the full score is cumulative and needs all three abilities measured (profileOf); this month's full ranking
-    // takes it for those who played at least one valid round this month. The ability boards stay as they were, open to
-    // anyone who played in that ability.
+    // #76: the full score is cumulative and needs all three abilities; this month's full ranking takes it for those who
+    // played at least one valid round this month. Owner's report of 2026-11-24: the three abilities are the ones the
+    // ability boards of this page show (from the first round), so a player shown in all three has a full score here.
     const fullOf = new Map<string, number | null>();
-    const fullFor = (id: string) => { if (!fullOf.has(id)) fullOf.set(id, this.profileOf(rounds.filter(r => r.person_id === id)).overall); return fullOf.get(id)!; };
+    const fullFor = (id: string) => { if (!fullOf.has(id)) fullOf.set(id, championsFullIndex(rounds.filter(r => r.person_id === id))); return fullOf.get(id)!; };
     const scoreOf = (rs: RoundRow[], key: Ability | 'all'): number | null => {
       if (key !== 'all') return abilityOf(rs, key);
-      return this.profileOf(rs).overall;
+      return championsFullIndex(rs);
     };
     const inGroup = (r: RoundRow, key: Ability | 'all') => key === 'all' || ABILITY_OF[r.game] === key;
     const people = [...new Set(rounds.map(r => r.person_id))];
@@ -323,6 +323,8 @@ export class GamesService {
         top: ranked.slice(0, 5).map(x => (x.id === me.personId ? { ...who(x.id), value: x.v, me: true } : visible.has(x.id) ? { ...who(x.id), value: x.v } : { hidden: true as const, value: x.v })),
       };
     };
+    const myAbilities = championsAbilities(rounds.filter(r => r.person_id === me.personId));
+    const myMissing = ABILITIES.filter(a => myAbilities[a] === null);
     const perAbility = (['all', ...ABILITIES] as const).map(a => {
       const val = (id: string, which: 'month' | 'overall' | 'before') => {
         const mine = rounds.filter(r => r.person_id === id);
@@ -354,7 +356,7 @@ export class GamesService {
         overall: { top: pick('overall') },
         me: { month: myMonth, week: myMonth, overall: val(me.personId, 'overall') },
         ranking: rank(val),
-        ...(a === 'all' ? { eligibility: { needed: this.profileOf(rounds.filter(r => r.person_id === me.personId)).fullMissing, note: 'يدخل الترتيب الكامل من أكمل تقييم القدرات الثلاث (ثلاث جولات على الأقل في كل قدرة)، وفي ترتيب الشهر من لعب منهم جولة واحدة على الأقل هذا الشهر.' } } : {}),
+        ...(a === 'all' ? { eligibility: { needed: myMissing, note: 'يدخل ترتيب الدرجة الكاملة من له درجة في القدرات الثلاث (جولة واحدة على الأقل في كل قدرة)، وفي ترتيب الشهر من لعب منهم جولة واحدة على الأقل هذا الشهر.' } } : {}),
       };
     });
     return { since, end, perGame, perAbility, monthRounds, comp };
@@ -383,16 +385,50 @@ export class GamesService {
    * tree shows one or two levels. Each scored by familyScore (#76).
    */
   private async branches(me: Me, monthRounds: RoundRow[]) {
-    const fam = (await this.pool.query<{ group_id: string; name: string }>(
-      `select coalesce(g.merged_into, g.id) as group_id, coalesce(c.name, g.name) as name from membership m join kin_group g on g.id = m.group_id
-         left join kin_group c on c.id = g.merged_into
-        where m.person_id = $1 and m.basis = 'lineage' and g.kind = 'family' limit 1`, [me.personId])).rows[0];
-    if (!fam) return null;
-    const members = (await this.pool.query<{ person_id: string; joined: boolean }>(
-      `select distinct m.person_id, p.account_id is not null as joined from membership m join person p on p.id = m.person_id
-         join kin_group g on g.id = m.group_id where coalesce(g.merged_into, g.id) = $1 and m.basis = 'lineage'`, [fam.group_id])).rows.filter(m => me.kin.has(m.person_id));
+    // Owner's report of 2026-11-24 («ثلاثة لعبوا من أسرة واحدة ومع ذلك لم تظهر الأسرة»): who belongs to the family is
+    // read from the whole tree, not only from one membership row. Every lineage family of each person in my tree, an
+    // archived family left out and a merged one read as the family it was merged into.
+    const comp = (await this.pool.query<{ component_id: string | null }>('select component_id from person where id = $1', [me.personId])).rows[0]?.component_id;
+    if (!comp) return null;
+    const people = (await this.pool.query<{ id: string; joined: boolean }>(
+      'select id, account_id is not null as joined from person where component_id = $1 and removed_at is null', [comp])).rows.filter(p => me.kin.has(p.id));
+    const groupRows = (await this.pool.query<{ person_id: string; group_id: string; name: string }>(
+      `select m.person_id, coalesce(g.merged_into, g.id) as group_id, coalesce(c.name, g.name) as name
+         from membership m join person p on p.id = m.person_id join kin_group g on g.id = m.group_id left join kin_group c on c.id = g.merged_into
+        where p.component_id = $1 and p.removed_at is null and m.basis = 'lineage' and g.kind = 'family'
+          and g.archived_at is null and c.archived_at is null`, [comp])).rows;
+    const groupsOf = new Map<string, Set<string>>(), groupName = new Map<string, string>(), groupSize = new Map<string, number>();
+    for (const r of groupRows) {
+      if (!me.kin.has(r.person_id)) continue;
+      const set = groupsOf.get(r.person_id) ?? new Set<string>();
+      if (!set.has(r.group_id)) groupSize.set(r.group_id, (groupSize.get(r.group_id) ?? 0) + 1);
+      set.add(r.group_id); groupsOf.set(r.person_id, set); groupName.set(r.group_id, r.name);
+    }
+    const maleFather = (x: string) => me.kin.parents(x).find(p => me.kin.male(p));
+    // My family: my own lineage family (the one with most people in my tree if a former own tree left me two), or, when
+    // the membership stayed on a linked copy, the family of my nearest forefather who has one.
+    let famId: string | null = null;
+    for (let x: string | undefined = me.personId, n = 0; x && n < 60 && !famId; x = maleFather(x), n++) {
+      const gs = [...(groupsOf.get(x) ?? [])];
+      if (gs.length) famId = gs.sort((a, b) => (groupSize.get(b) ?? 0) - (groupSize.get(a) ?? 0) || a.localeCompare(b))[0]!;
+    }
+    if (!famId) return null;
+    const fam = { group_id: famId, name: groupName.get(famId)! };
+    // In this family: its members, and a man or woman with no lineage family at all whose father is in it (a linked
+    // person whose membership stayed on the copy, or a forefather recorded without one). A person of another family
+    // never counts.
+    const memo = new Map<string, boolean>();
+    const inFamily = (x: string, depth = 0): boolean => {
+      const known = memo.get(x); if (known !== undefined) return known;
+      const gs = groupsOf.get(x);
+      let v = false;
+      if (gs) v = gs.has(famId!);
+      else if (depth < 60) { const f = maleFather(x); v = !!f && inFamily(f, depth + 1); }
+      memo.set(x, v); return v;
+    };
+    const members = people.filter(p => inFamily(p.id)).map(p => ({ person_id: p.id, joined: p.joined }));
     const inFam = new Set(members.map(m => m.person_id));
-    const fatherOf = (x: string) => me.kin.parents(x).find(p => me.kin.male(p) && inFam.has(p));
+    const fatherOf = (x: string) => { const f = maleFather(x); return f && inFam.has(f) ? f : undefined; };
     const chainOf = new Map<string, string[]>();
     const chain = (x: string) => { let c = chainOf.get(x); if (!c) { c = [x]; for (let f = fatherOf(x), n = 0; f && n < 60; f = fatherOf(f), n++) c.push(f); chainOf.set(x, c); } return c; };
     const tops = new Map<string, number>();
@@ -407,7 +443,7 @@ export class GamesService {
     const activeIds = [...new Set(monthRounds.filter(r => inFam.has(r.person_id)).map(r => r.person_id))];
     const allRounds = activeIds.length ? (await this.pool.query<RoundRow>(`select person_id, game, score, score_pi, played_at, mode from game_round where person_id = any($1::uuid[]) and mode <> 'guest' and rules = 2 order by played_at`, [activeIds])).rows : [];
     const byPlayer = new Map<string, number>();
-    for (const id of activeIds) { const f = this.profileOf(allRounds.filter(r => r.person_id === id)).overall; if (f !== null) byPlayer.set(id, f); }
+    for (const id of activeIds) { const f = championsFullIndex(allRounds.filter(r => r.person_id === id)); if (f !== null) byPlayer.set(id, f); }
     const names = await this.names([founder]);
     const levels = [];
     for (const [i, h] of heads.entries()) {
@@ -426,7 +462,7 @@ export class GamesService {
       const about = h === 2 ? `أسر أبناء الجد ${names.get(founder) ?? ''}` : `رأس كل أسرة من الجيل ${toAr(h)} من الجد ${names.get(founder) ?? ''}`;
       levels.push({ key: `g${h}`, name, about, generation: h, list });
     }
-    return { family: fam.name, levels, list: levels[0]?.list ?? [], participationFull: PARTICIPATION_FULL, formula: 'درجة الأسرة من ١٠٠٠ = ٩٠٪ القوة + ١٠٪ المشاركة. القوة: متوسط أعلى ثلاث درجات كاملة لأفرادها المؤهلين الذين لعبوا هذا الشهر. المشاركة: عدد هؤلاء من ٨ (ولا تزيد بعد ٨، أيًّا كان حجم الأسرة). المؤهل من أكمل تقييم القدرات الثلاث. تدخل الأسرة الترتيب حين يكون فيها ثلاثة مؤهلون لعبوا هذا الشهر. الأسرة رجل وذريته عبر أبنائه؛ الكبرى لأبناء الجد، والصغرى لرجل وأبنائه وأحفاده.' };
+    return { family: fam.name, levels, list: levels[0]?.list ?? [], participationFull: PARTICIPATION_FULL, formula: 'درجة الأسرة من ١٠٠٠ = ٩٠٪ القوة + ١٠٪ المشاركة. القوة: متوسط أعلى ثلاث درجات كاملة لأفرادها المؤهلين الذين لعبوا هذا الشهر. المشاركة: عدد هؤلاء من ٨ (ولا تزيد بعد ٨، أيًّا كان حجم الأسرة). المؤهل من له درجة في القدرات الثلاث (جولة واحدة على الأقل في كل قدرة). تدخل الأسرة الترتيب حين يكون فيها ثلاثة مؤهلون لعبوا هذا الشهر. الأسرة رجل وذريته عبر أبنائه؛ الكبرى لأبناء الجد، والصغرى لرجل وأبنائه وأحفاده.' };
   }
 
   /** Champions by age band (D-116): only people whose birth year the viewer may see, by its profile audience. */
@@ -515,7 +551,8 @@ export class GamesService {
     const q = [me.personId];
     while (q.length && gen.size < 4000) {
       const x = q.shift()!, g = gen.get(x)!;
-      if (Math.abs(g) > 4) continue;
+      // Owner, 2026-11-25: no generation limit. It stopped the walk at the 5th grandfather, so a cousin who meets the user
+      // at the 6th was never reached. The walk goes closest first and stops at 4000 people.
       for (const p of me.kin.parents(x)) if (!gen.has(p)) { gen.set(p, g - 1); q.push(p); }
       for (const c of me.kin.children(x)) if (!gen.has(c)) { gen.set(c, g + 1); q.push(c); }
       for (const m of me.kin.marriages(x)) if (!m.ended && !gen.has(m.spouse)) { gen.set(m.spouse, g); q.push(m.spouse); }
@@ -533,7 +570,8 @@ export class GamesService {
     return r.rows
       .filter(x => x.joined ? x.accept !== false : !minor(x.birth_year, x.birth_calendar))
       .map(x => ({ personId: x.id, name: x.given, title: me.kin.title(me.personId, x.id) ?? 'قريبك', joined: x.joined, generation: gen.get(x.id)! }))
-      .sort((a, b) => Number(b.generation !== 0) - Number(a.generation !== 0) || Math.abs(a.generation) - Math.abs(b.generation) || Number(b.joined) - Number(a.joined));
+      .sort((a, b) => Number(b.generation !== 0) - Number(a.generation !== 0) || Math.abs(a.generation) - Math.abs(b.generation) || Number(b.joined) - Number(a.joined)
+        || (me.kin.degree(me.personId, a.personId) ?? 99) - (me.kin.degree(me.personId, b.personId) ?? 99));
   }
 
   async challenge(accountId: string, b: Record<string, unknown>) {
@@ -587,7 +625,9 @@ export class GamesService {
     const item = (await this.challengeList(me)).find(x => x.id === id);
     if (!item) throw new NotFoundException();
     const phone = (await this.policy.visible(me.personId, item.other.personId, ['phone'])).has('phone');
-    return { ...item, seed: c.seed, canCall: phone };
+    const canMessage = (await this.policy.messageable(me.personId, [item.other.personId])).has(item.other.personId);
+    const gender = (await this.pool.query<{ gender: 'm' | 'f' }>('select gender from person where id = $1', [item.other.personId])).rows[0]?.gender ?? 'm';
+    return { ...item, seed: c.seed, canCall: phone, canMessage, otherGender: gender };
   }
 
   // ───────────── Guest play from WhatsApp (D-117) ─────────────

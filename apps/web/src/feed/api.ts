@@ -7,13 +7,13 @@ export type Audience = 'verified' | 'close' | 'mahrams_women';
 export interface Occurs { calendar: 'hijri_umq' | 'greg'; y: number; m: number | null; d: number | null }
 export interface Post {
   id: string; kind: PostKind; subtype: Subtype | null; body: string;
-  author: { personId: string; name: string; title: string | null };
+  author: { personId: string; name: string; title: string | null; gender?: 'm' | 'f'; canMessage?: boolean };
   about: { personId: string; name: string; title: string | null } | null;
   occurs: Occurs | null; place: string | null; audience: Audience; state: string; createdAt: string;
   likes: number; liked: boolean; saved: boolean; comments: number; mine: boolean;
 }
 export interface PostDetail extends Post { commentList: { id: string; author: string; authorTitle: string | null; body: string; mine: boolean; createdAt: string }[] }
-export interface InboxEntry { id: string; kind: string; text: string; href: string; createdAt: string; read: boolean }
+export interface InboxEntry { id: string; kind: string; text: string; href: string; createdAt: string; read: boolean; welcome?: { personId: string; name: string; gender: 'm' | 'f' } }
 
 async function call<T>(path: string, method = 'GET', body?: unknown): Promise<T> {
   let r: Response;
@@ -28,7 +28,6 @@ export const getPost = (id: string) => call<PostDetail>(`posts/${id}`);
 export const createPost = (b: { kind: PostKind; body: string; subtype?: Subtype; aboutPersonId?: string; occurs?: Occurs; place?: string; audience: Audience }) => call<Post>('posts', 'POST', b);
 export const removePost = (id: string) => call<{ ok: true }>(`posts/${id}`, 'DELETE');
 export const setLike = (id: string, on: boolean) => call<{ on: boolean }>(`posts/${id}/like`, on ? 'POST' : 'DELETE');
-export const setSave = (id: string, on: boolean) => call<{ on: boolean }>(`posts/${id}/save`, on ? 'POST' : 'DELETE');
 export const addComment = (id: string, body: string) => call<{ id: string }>(`posts/${id}/comments`, 'POST', { body });
 export const getReach = () => call<Record<Audience | 'self', number>>('posts/reach');
 export const getConsents = () => call<Post[]>('posts/consents');

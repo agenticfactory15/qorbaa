@@ -58,6 +58,6 @@ export class IhsanController {
   @Post('admin/step-up') @HttpCode(200) async stepUp(@Req() req: Request, @Body() b: B) { await this.roles.stepUp(req, b?.password); return { ok: true }; }
   @Get('admin/funds') async aList(@Req() req: Request) { await this.roles.requireAdmin(req); return this.ihsan.adminList(); }
   @Post('admin/funds') @HttpCode(200) async aCreate(@Req() req: Request, @Body() b: B) { return this.ihsan.adminCreateFund(await this.roles.requireAdmin(req), b ?? {}); }
-  @Post('admin/funds/:id/enable') @HttpCode(200) async aEnable(@Req() req: Request, @Param('id') id: string, @Body() b: B) { return this.ihsan.adminSetStatus(await this.roles.requireAdmin(req), id, 'enabled', b?.licenceNo); }
+  @Post('admin/funds/:id/enable') @HttpCode(200) async aEnable(@Req() req: Request, @Param('id') id: string) { return this.ihsan.adminSetStatus(await this.roles.requireAdmin(req), id, 'enabled'); }
   @Post('admin/funds/:id/suspend') @HttpCode(200) async aSuspend(@Req() req: Request, @Param('id') id: string) { return this.ihsan.adminSetStatus(await this.roles.requireAdmin(req), id, 'suspended'); }
 }

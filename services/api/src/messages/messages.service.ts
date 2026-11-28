@@ -5,6 +5,9 @@ import { KinshipService } from '../kinship/kinship.service';
 import { titled } from '../kinship/address';
 import { personOfAccount } from '../persons/persons';
 import { hiddenFrom } from '../policy/presence';
+import { PolicyService } from '../policy/policy.service';
+import { RolesService } from '../roles/roles.service';
+import { normalizeName } from '@qurba/arabic';
 
 // D-124 (owner, 2026-11-17): messages only where two sides need to talk about one thing, never a mailbox between
 // members (WhatsApp stays the chat, D-009):
@@ -13,10 +16,13 @@ import { hiddenFrom } from '../policy/presence';
 // Each side chooses whether the other sees his name; until then he is «فاعل خير من أقاربك», «صاحب الحاجة»,
 // «أحد المدعوين» or «منظّم اللقاء». General needs (a job, a qard hasan, a lift…) connect the two sides only: Qurba
 // records no amounts and no repayments.
+// Owner, 2026-11-24: private messages between relatives come back («الرسائل», context 'kin'), within each person's
+// messaging audience, blocks and D-101/D-154 for women. A sender may hide his name; a conversation with his name is a
+// separate conversation, and nothing the recipient receives ties the two together.
 
 const bad = (error: string) => new BadRequestException({ error });
 const isId = (x: unknown): x is string => typeof x === 'string' && /^[0-9a-f-]{36}$/.test(x);
-type Context = 'direct' | 'need' | 'gathering';
+type Context = 'direct' | 'need' | 'gathering' | 'kin';
 const KINDS = ['job', 'loan', 'transport', 'other'] as const;
 export const NEED_KIND: Record<(typeof KINDS)[number], string> = { job: 'وظيفة', loan: 'قرض حسن', transport: 'توصيل', other: 'حاجة' };
 const clean = (v: unknown, max: number) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, max) : '');
@@ -26,7 +32,8 @@ interface Subject { owner: string; ownerPerson: string; title: string; ownerName
 
 @Injectable()
 export class MessagesService {
-  constructor(@Inject(PG) private readonly pool: Pool, @Inject(KinshipService) private readonly kinship: KinshipService) {}
+  constructor(@Inject(PG) private readonly pool: Pool, @Inject(KinshipService) private readonly kinship: KinshipService,
+    @Inject(PolicyService) private readonly policy: PolicyService, @Inject(RolesService) private readonly roles: RolesService) {}
 
   private async me(accountId: string): Promise<Me> {
     const p = await personOfAccount(this.pool, accountId);
@@ -80,7 +87,7 @@ export class MessagesService {
 
   // ───────── threads ─────────
   /** Who owns the subject, how it is called, and whether this viewer may write about it. */
-  private async subject(me: Me, accountId: string, context: Context, id: string): Promise<Subject | null> {
+  private async subject(me: Me, accountId: string, context: Exclude<Context, 'kin'>, id: string): Promise<Subject | null> {
     if (context === 'need') {
       const x = (await this.pool.query<{ requester_account_id: string; requester_person_id: string; title: string; audience: string; show_name: boolean; state: string; component_id: string }>(
         'select requester_account_id, requester_person_id, title, audience, show_name, state, component_id from need_request where id = $1', [id])).rows[0];
@@ -104,8 +111,9 @@ export class MessagesService {
     return { owner: g.organizer_account_id, ownerPerson: g.organizer_person_id, title: g.title, ownerNamed: !g.hide_organizer, sees: g.organizer_account_id === accountId || g.invited.includes(accountId) };
   }
 
-  /** Opens (or returns) my conversation about a subject. Only the side that does not own it starts one. */
+  /** Opens (or returns) my conversation about a subject, or with a relative. Only the side that does not own a subject starts one. */
   async open(accountId: string, b: Record<string, unknown>) {
+    if (b.context === 'kin') return this.openKin(accountId, b.personId, b.named === true);
     const context = (['direct', 'need', 'gathering'] as const).find(c => c === b.context);
     if (!context || !isId(b.id)) throw bad('invalid');
     const me = await this.me(accountId);
@@ -119,39 +127,122 @@ export class MessagesService {
     return { id: r.rows[0]!.id };
   }
 
+  // ───────── private messages between relatives (owner, 2026-11-24) ─────────
+  /**
+   * May I write to this relative? His (or her) messaging audience decides on the server (FR-077, D-147: a woman's
+   * default is her mahrams and the women of the family), a block either way refuses, and a woman whose name I may not
+   * see (D-154) cannot be chosen. Every refusal is the same 404, so a block stays silent.
+   */
+  private async mayWrite(me: Me, personId: string): Promise<string | null> {
+    return (await this.policy.messageable(me.personId, [personId])).get(personId) ?? null;
+  }
+
+  /**
+   * Relatives I may write to: a name search (closest first, at most 20), or the closest ones when nothing is typed.
+   * Owner, 2026-11-25: it listed only the close circle and read an arbitrary 300 rows, so a relative who meets me at the
+   * 6th grandfather was missing. Every registered relative of the family is a candidate now, ranked by kinship, and each
+   * is checked against the policy (presence, messaging audience, blocks) before it is listed. Named by kinship (D-121).
+   */
+  async recipients(accountId: string, qIn: unknown) {
+    const me = await this.me(accountId);
+    const q = normalizeName(typeof qIn === 'string' ? qIn.slice(0, 40) : '');
+    const r = await this.pool.query<{ id: string; given: string }>(
+      `select p.id, pn.given from person p join person_name pn on pn.person_id = p.id join account a on a.id = p.account_id and a.status = 'active'
+        where p.component_id = $1 and p.id <> $2 and p.removed_at is null and ($3 = '' or pn.search_key like $3 || '%') limit 5000`,
+      [me.comp, me.personId, q.replace(/[\\%_]/g, c => `\\${c}`)]);
+    const rows = r.rows.filter(x => me.kin.has(x.id));
+    rows.sort((a, b) => (me.kin.degree(me.personId, a.id) ?? 99) - (me.kin.degree(me.personId, b.id) ?? 99));
+    const out: { personId: string; name: string }[] = [];
+    for (const x of rows) {
+      if (out.length >= 20) break;
+      if (await this.mayWrite(me, x.id)) out.push({ personId: x.id, name: titled(me.kin, me.personId, x.id, x.given) });
+    }
+    return out;
+  }
+
+  /**
+   * A conversation with a relative, with my name or without it. The two are separate conversations: the one without a
+   * name is never joined to, grouped with, or revealed by the one with it (owner, 2026-11-24). Writing again without a
+   * name to the same relative continues the same unnamed conversation; with the name, the one named conversation of the
+   * pair, whoever started it.
+   */
+  private async openKin(accountId: string, personId: unknown, named: boolean) {
+    if (!isId(personId)) throw bad('invalid');
+    const me = await this.me(accountId);
+    const to = await this.mayWrite(me, personId);
+    if (!to || to === accountId) throw new NotFoundException({ error: 'not_found' });
+    const existing = async () => (await this.pool.query<{ id: string }>(named
+      ? `select id from message_thread where context = 'kin' and sender_anonymous = false
+           and least(owner_account_id, other_account_id) = least($1::uuid, $2::uuid) and greatest(owner_account_id, other_account_id) = greatest($1::uuid, $2::uuid)`
+      : `select id from message_thread where context = 'kin' and sender_anonymous = true and other_account_id = $1 and owner_account_id = $2`, [accountId, to])).rows[0];
+    const found = await existing();
+    if (found) return { id: found.id };
+    const today = (await this.pool.query<{ n: number }>(
+      `select count(*)::int as n from message_thread where context = 'kin' and other_account_id = $1 and created_at > now() - interval '1 day'`, [accountId])).rows[0]!.n;
+    if (today >= 20) throw bad('too_many');
+    await this.pool.query(
+      `insert into message_thread (context, context_id, owner_account_id, other_account_id, owner_named, other_named, sender_anonymous)
+       values ('kin', gen_random_uuid(), $1, $2, true, $3, $4) on conflict do nothing`, [to, accountId, named, !named]);
+    return { id: (await existing())!.id };
+  }
+
   private async thread(accountId: string, id: string) {
     if (!isId(id)) throw new NotFoundException({ error: 'not_found' });
-    const t = (await this.pool.query<{ id: string; context: Context; context_id: string; owner_account_id: string; other_account_id: string; owner_named: boolean; other_named: boolean }>(
-      'select * from message_thread where id = $1', [id])).rows[0];
+    const t = (await this.pool.query<Thread>('select * from message_thread where id = $1', [id])).rows[0];
     if (!t || (t.owner_account_id !== accountId && t.other_account_id !== accountId)) throw new NotFoundException({ error: 'not_found' });
+    if (await this.refuses(accountId, t)) throw new NotFoundException({ error: 'not_found' });
     return t;
   }
 
-  private async label(me: Me, t: { context: Context; owner_account_id: string; other_account_id: string; owner_named: boolean; other_named: boolean }, accountId: string) {
-    const iOwn = t.owner_account_id === accountId;
-    const them = iOwn ? t.other_account_id : t.owner_account_id;
-    const named = iOwn ? t.other_named : t.owner_named;
-    const anon = iOwn ? (t.context === 'gathering' ? 'أحد المدعوين' : 'فاعل خير من أقاربك') : t.context === 'gathering' ? 'منظّم اللقاء' : 'صاحب الحاجة';
-    if (!named) return anon;
-    const p = (await this.pool.query<{ id: string; given: string }>('select p.id, pn.given from person p join person_name pn on pn.person_id = p.id where p.account_id = $1', [them])).rows[0];
-    return p ? titled(me.kin, me.personId, p.id, p.given) : anon;
+  /** The other side of a conversation. */
+  private them(t: Thread, accountId: string) { return t.owner_account_id === accountId ? t.other_account_id : t.owner_account_id; }
+  /** Whether the other side is named to me in this conversation. */
+  private named(t: Thread, accountId: string) { return t.owner_account_id === accountId ? t.other_named : t.owner_named; }
+
+  /**
+   * This reader blocked the conversation, or the other side's account. Then the conversation leaves his list, and what
+   * the other side sends is kept but withheld from him; the sender is not told (FR-076).
+   */
+  private async refuses(reader: string, t: Thread): Promise<boolean> {
+    if (t.owner_account_id === reader ? t.owner_blocked : t.other_blocked) return true;
+    return !!(await this.pool.query('select 1 from block where blocker_account_id = $1 and blocked_account_id = $2', [reader, this.them(t, reader)])).rowCount;
   }
 
-  async list(accountId: string) {
+  private async label(me: Me, t: Thread, accountId: string): Promise<{ with: string; personId: string | null }> {
+    const iOwn = t.owner_account_id === accountId;
+    if (!this.named(t, accountId)) {
+      // A hidden side gets the same words in every conversation: nothing tells two of them apart.
+      const anon = t.context === 'kin' ? 'قريب لم يذكر اسمه' : iOwn ? (t.context === 'gathering' ? 'أحد المدعوين' : 'فاعل خير من أقاربك') : t.context === 'gathering' ? 'منظّم اللقاء' : 'صاحب الحاجة';
+      return { with: anon, personId: null };
+    }
+    const p = (await this.pool.query<{ id: string; given: string }>('select p.id, pn.given from person p join person_name pn on pn.person_id = p.id where p.account_id = $1', [this.them(t, accountId)])).rows[0];
+    if (!p) return { with: 'قريبك', personId: null };
+    const masked = (await hiddenFrom(this.pool, me.kin, me.personId, [p.id])).has(p.id); // D-154: her name only to her audience
+    return { with: titled(me.kin, me.personId, p.id, masked ? '' : p.given), personId: t.context === 'kin' && !masked ? p.id : null };
+  }
+
+  /** Messages this reader may see ($1): never one hidden by a moderator, never one withheld from him by his own block. */
+  private static readonly VISIBLE = `not m.hidden and (not m.withheld or m.from_account_id = $1)`;
+
+  /** scope: 'kin' (relatives), 'subjects' (bills, needs, gatherings) or everything. */
+  async list(accountId: string, scope?: unknown) {
     const me = await this.me(accountId);
-    const r = await this.pool.query<{ id: string; context: Context; context_id: string; owner_account_id: string; other_account_id: string; owner_named: boolean; other_named: boolean; last_body: string | null; last_at: Date | null; last_from: string | null; read_at: Date | null }>(
+    const r = await this.pool.query<Thread & { last_body: string | null; last_at: Date | null; last_from: string | null; read_at: Date | null }>(
       `select t.*, m.body as last_body, m.created_at as last_at, m.from_account_id as last_from, r.read_at
          from message_thread t
-         left join lateral (select body, created_at, from_account_id from thread_message where thread_id = t.id order by created_at desc limit 1) m on true
+         left join lateral (select body, created_at, from_account_id from thread_message m where m.thread_id = t.id and ${MessagesService.VISIBLE} order by created_at desc limit 1) m on true
          left join thread_read r on r.thread_id = t.id and r.account_id = $1
-        where t.owner_account_id = $1 or t.other_account_id = $1
-        order by coalesce(m.created_at, t.created_at) desc limit 100`, [accountId]);
+        where (t.owner_account_id = $1 or t.other_account_id = $1) and ($2::text is null or ($2 = 'kin') = (t.context = 'kin'))
+          and not (case when t.owner_account_id = $1 then t.owner_blocked else t.other_blocked end)
+          and not exists (select 1 from block b where b.blocker_account_id = $1 and b.blocked_account_id = case when t.owner_account_id = $1 then t.other_account_id else t.owner_account_id end)
+        order by coalesce(m.created_at, t.created_at) desc limit 100`, [accountId, scope === 'kin' || scope === 'subjects' ? scope : null]);
     const out = [];
     for (const t of r.rows) {
-      const s = await this.subject(me, accountId, t.context, t.context_id);
+      // A conversation with a relative is listed once it has a message the reader may see.
+      if (t.context === 'kin' && !t.last_at) continue;
+      const s = t.context === 'kin' ? null : await this.subject(me, accountId, t.context, t.context_id);
       out.push({
-        id: t.id, context: t.context, contextId: t.context_id, title: s?.title ?? 'طلب أُغلق', with: await this.label(me, t, accountId),
-        meNamed: t.owner_account_id === accountId ? t.owner_named : t.other_named,
+        id: t.id, ...this.shape(t, accountId, s?.title), ...(await this.label(me, t, accountId)),
         last: t.last_body ? { body: t.last_body, mine: t.last_from === accountId, at: t.last_at!.toISOString() } : null,
         unread: !!t.last_at && t.last_from !== accountId && (!t.read_at || t.read_at < t.last_at),
       });
@@ -159,16 +250,25 @@ export class MessagesService {
     return out;
   }
 
+  /** Fields every reader gets. A conversation with a relative carries no subject id: nothing ties two of them. */
+  private shape(t: Thread, accountId: string, title?: string) {
+    const kin = t.context === 'kin';
+    return {
+      context: t.context, contextId: kin ? null : t.context_id, title: kin ? 'رسالة خاصة' : title ?? 'طلب أُغلق',
+      meNamed: t.owner_account_id === accountId ? t.owner_named : t.other_named,
+      withNamed: this.named(t, accountId),
+    };
+  }
+
   async messages(accountId: string, id: string) {
     const t = await this.thread(accountId, id);
     const me = await this.me(accountId);
-    const s = await this.subject(me, accountId, t.context, t.context_id);
+    const s = t.context === 'kin' ? null : await this.subject(me, accountId, t.context, t.context_id);
     const m = await this.pool.query<{ id: string; from_account_id: string; body: string; created_at: Date }>(
-      'select id, from_account_id, body, created_at from thread_message where thread_id = $1 order by created_at limit 500', [id]);
+      `select id, from_account_id, body, created_at from thread_message m where thread_id = $2 and ${MessagesService.VISIBLE} order by created_at limit 500`, [accountId, id]);
     await this.pool.query('insert into thread_read (thread_id, account_id) values ($1, $2) on conflict (thread_id, account_id) do update set read_at = now()', [id, accountId]);
     return {
-      id, context: t.context, contextId: t.context_id, title: s?.title ?? 'طلب أُغلق', with: await this.label(me, t, accountId),
-      meNamed: t.owner_account_id === accountId ? t.owner_named : t.other_named,
+      id, ...this.shape(t, accountId, s?.title), ...(await this.label(me, t, accountId)),
       messages: m.rows.map(x => ({ id: x.id, mine: x.from_account_id === accountId, body: x.body, at: x.created_at.toISOString() })),
     };
   }
@@ -179,23 +279,46 @@ export class MessagesService {
     if (!body) throw bad('body_invalid');
     const recent = (await this.pool.query<{ n: number }>(`select count(*)::int as n from thread_message where from_account_id = $1 and created_at > now() - interval '1 hour'`, [accountId])).rows[0]!.n;
     if (recent >= 60) throw bad('too_many');
-    const m = await this.pool.query<{ id: string }>('insert into thread_message (thread_id, from_account_id, body) values ($1, $2, $3) returning id', [id, accountId, body]);
+    const to = this.them(t, accountId);
+    const withheld = await this.refuses(to, t);
+    const m = await this.pool.query<{ id: string }>('insert into thread_message (thread_id, from_account_id, body, withheld) values ($1, $2, $3, $4) returning id', [id, accountId, body, withheld]);
     await this.pool.query('insert into thread_read (thread_id, account_id) values ($1, $2) on conflict (thread_id, account_id) do update set read_at = now()', [id, accountId]);
-    // One notice a day per conversation, without names (the other side may not have chosen to show his).
-    const to = t.owner_account_id === accountId ? t.other_account_id : t.owner_account_id;
-    await this.pool.query(`insert into inbox_item (account_id, kind, object_ref, dedupe_key) values ($1, 'message', $2, $3) on conflict do nothing`,
-      [to, `thread:${id}`, `thread:${id}:${new Date().toISOString().slice(0, 10)}`]);
+    // Every message queues a content-free push at once (owner, 2026-11-24: no ten-minute window). Messages are counted
+    // in their own tab, so they no longer add an item to the notifications list.
+    if (!withheld) await this.pool.query(`insert into push_outbox (account_id, kind) values ($1, 'message')`, [to]);
     return { id: m.rows[0]!.id };
   }
 
-  /** Either side may choose, later, to show his name to the other. */
+  /** Either side of a subject conversation may choose, later, to show his name. A conversation with a relative keeps
+   *  the choice it began with: to be known, he writes in a separate conversation with his name. */
   async reveal(accountId: string, id: string) {
     const t = await this.thread(accountId, id);
+    if (t.context === 'kin') throw bad('kin_fixed');
     await this.pool.query(`update message_thread set ${t.owner_account_id === accountId ? 'owner_named' : 'other_named'} = true where id = $1`, [id]);
     return { named: true };
+  }
+
+  /**
+   * «حظر» from a conversation, silent like every block (FR-076). When the other side is named to me it is the usual
+   * account block. When his name is hidden it blocks this conversation only (his name stays hidden, also from me); his
+   * later messages here are kept but never reach me. Audited either way.
+   */
+  async block(accountId: string, id: string) {
+    const t = await this.thread(accountId, id);
+    const them = this.them(t, accountId);
+    if (this.named(t, accountId)) {
+      const ins = await this.pool.query('insert into block (blocker_account_id, blocked_account_id) values ($1, $2) on conflict do nothing', [accountId, them]);
+      if (ins.rowCount) await this.pool.query(`insert into block_audit (blocker_account_id, blocked_account_id, action) values ($1, $2, 'block')`, [accountId, them]);
+    } else {
+      await this.pool.query(`update message_thread set ${t.owner_account_id === accountId ? 'owner_blocked' : 'other_blocked'} = true where id = $1`, [id]);
+      await this.roles.audit(this.pool, accountId, 'member.thread_block', `thread:${id}`);
+    }
+    return { blocked: true };
   }
 
   async unread(accountId: string) {
     return { unread: (await this.list(accountId)).filter(t => t.unread).length };
   }
 }
+
+interface Thread { id: string; context: Context; context_id: string; owner_account_id: string; other_account_id: string; owner_named: boolean; other_named: boolean; sender_anonymous: boolean | null; owner_blocked: boolean; other_blocked: boolean; created_at: Date }

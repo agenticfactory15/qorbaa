@@ -236,3 +236,32 @@ describe('D-126/D-127: champions first, the best beside me', () => {
     history.replaceState(null, '', '/');
   });
 });
+
+describe('owner\'s reports of 2026-11-24', () => {
+  it('an empty families result explains that three of my أسرة must play, and invites them', async () => {
+    const pa = (ability: string, name: string, me: number | null, extra: object = {}) => ({ ability, name, month: { top: null, improved: null }, overall: { top: null }, me: { month: me, overall: me }, ranking: { of: 0, mine: null, top: [] }, ...extra });
+    const champs = { ...champions, month: { start: 'm2', end: '' }, optIn: true,
+      perAbility: [pa('all', 'الدرجة الكاملة', null, { eligibility: { needed: ['reasoning'], note: '' } }), pa('memory', 'الذاكرة', 610), pa('attention', 'التركيز', 580), pa('reasoning', 'الاستدلال', null)],
+      branches: { family: 'الاصطناعي', formula: 'f', list: [], levels: [{ key: 'g2', name: 'الأسر', about: 'أسر أبناء الجد إبراهيم', generation: 2, list: [
+        { personId: 'a', name: 'أسرة عبدالله', mine: true, players: 2, joined: 3, score: null }, { personId: 's', name: 'أسرة سعد', players: 1, joined: 2, score: null }] }] } };
+    vi.stubGlobal('fetch', vi.fn((url: string) => url.endsWith('/api/games') ? reply(summary) : url.endsWith('/api/games/champions') ? reply(champs) : reply({ error: 'not_found' }, 404)));
+    render(<Root path="/games" search="" />);
+    expect(await screen.findByText(/لتظهر درجتك الكاملة العب جولة في الاستدلال\./)).toBeTruthy();
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'المزيد' })); });
+    expect(screen.getByText('بقي الاستدلال')).toBeTruthy(); // not «لم تلعب هذا الشهر»: he did play
+    expect(screen.getByText(/لا تظهر نتيجة الأسر حتى يلعب ثلاثة من أسرتك على الأقل هذا الشهر.*أكمل ذلك منها ٢ من ٣\. ادعُهم\./)).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'تحدَّ أحدًا من أسرتك' }).getAttribute('href')).toBe('/games/challenge');
+    expect(screen.getByRole('link', { name: 'ادعُ أقاربك إلى قُربى' }).getAttribute('href')).toBe('/invite');
+    expect(screen.queryByText('أسر أبناء الجد إبراهيم')).toBeNull();
+    history.replaceState(null, '', '/');
+  });
+
+  it('the champions page says the same on «الأسر» when no أسرة has a result', async () => {
+    const champs = { ...champions, branches: { family: 'الاصطناعي', formula: 'f', list: [], levels: [{ key: 'g2', name: 'الأسر', about: '', generation: 2, list: [{ personId: 'a', name: 'أسرة عبدالله', mine: true, players: 0, joined: 3, score: null }] }] } };
+    vi.stubGlobal('fetch', vi.fn((url: string) => url.endsWith('/api/games/champions') ? reply(champs) : reply({ error: 'not_found' }, 404)));
+    render(<Root path="/games/champions" search="" />);
+    fireEvent.click(await screen.findByRole('tab', { name: 'الأسر' }));
+    expect(screen.getByText('لا تظهر نتيجة الأسر حتى يلعب ثلاثة من أسرتك على الأقل هذا الشهر، كلٌّ منهم جولة في الذاكرة والتركيز والاستدلال. ادعُهم.')).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'ادعُ أقاربك إلى قُربى' })).toBeTruthy();
+  });
+});

@@ -82,7 +82,7 @@ export function PushAskSheet() {
         <div className="res flow">
           <p>فعّل التنبيهات على جهازك لتعرف ذلك حين يحدث، دون أن تفتح قُربى لتبحث.</p>
           <ul className="push-gains">{PUSH_GAINS.map(g => <li key={g}>{g}</li>)}</ul>
-          <p className="hint">يقول التنبيه «لديك إشعار جديد» فقط، دون أسماء أو تفاصيل، ولا يصل أكثر من تنبيه كل عشر دقائق. تختار أنواعه من «التنبيهات».</p>
+          <p className="hint">يقول التنبيه «لديك إشعار جديد» فقط، دون أسماء أو تفاصيل، ويصل حين يحدث الجديد. تختار أنواعه من «التنبيهات».</p>
           {state === 'off' ? <EnableButton onDone={s => { if (s === 'on') setTimeout(() => setReason(null), 1200); }} /> : <PushSteps state={state} />}
           <button type="button" className="btn quiet" onClick={later}>لاحقًا</button>
         </div>

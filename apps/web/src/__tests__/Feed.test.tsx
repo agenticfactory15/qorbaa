@@ -40,6 +40,23 @@ describe('home feed', () => {
   });
 });
 
+describe('posts have no save option', () => {
+  it('the feed and the post page show like, comment and share only; no «احفظ» and no save call', async () => {
+    const fetch = vi.fn((url: string) => url.includes('/api/feed') ? reply([post({ mine: true, saved: true })]) : url.includes(`/api/posts/${P1}`) ? reply({ ...post({ mine: true }), commentList: [] }) : reply({ items: [], unread: 0 }));
+    vi.stubGlobal('fetch', fetch);
+    const { unmount } = render(<Root path="/" search="" />);
+    expect(await screen.findByText('عشاء العائلة')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /احفظ|محفوظ/ })).toBeNull();
+    expect(screen.getByRole('button', { name: 'أعجبني · ٢' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'شارك في واتساب' })).toBeTruthy();
+    unmount();
+    render(<Root path={`/post/${P1}`} search="" />);
+    expect(await screen.findByText('عشاء العائلة')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /احفظ|محفوظ/ })).toBeNull();
+    expect(fetch.mock.calls.some(c => String(c[0]).includes('/save'))).toBe(false);
+  });
+});
+
 describe('publish', () => {
   it('news about a relative needs a subtype and a person; the button explains itself; reach per audience', async () => {
     const fetch = vi.fn((url: string) => url.endsWith('posts/reach') ? reply({ verified: 12, close: 5, mahrams_women: 0, self: 0 })
@@ -104,7 +121,7 @@ it('shows the notification time in the same style as the family feed', async () 
 });
 
 describe('D-125: home tabs', () => {
-  it('«مجلس العائلة» · «يحتاجك» · «صِل رحمك», with counts of what is new; «يحتاجك» gathers what waits for me', async () => {
+  it('«أخبار أقاربي» · «يحتاجك» · «صِل رحمك», with counts of what is new; «يحتاجك» gathers what waits for me', async () => {
     localStorage.clear(); localStorage.setItem('qurba.seen.feed', '[]');
     const fiveMinutesAgo = new Date(Date.now() - 5 * 60_000).toISOString();
     const fetch = vi.fn((url: string) => {
@@ -117,7 +134,7 @@ describe('D-125: home tabs', () => {
     vi.stubGlobal('fetch', fetch);
     render(<Root path="/" search="" />);
     expect(await screen.findByText('عشاء العائلة')).toBeTruthy();
-    expect(screen.getByRole('tab', { name: 'مجلس العائلة' }).getAttribute('aria-selected')).toBe('true');
+    expect(screen.getByRole('tab', { name: 'أخبار أقاربي' }).getAttribute('aria-selected')).toBe('true');
         const need = await screen.findByRole('tab', { name: 'يحتاجك، ٣ جديد' });
     await act(async () => { fireEvent.click(need); });
     expect(screen.getByText('احفظ دخولك ببريدك أو حساب Google')).toBeTruthy();
@@ -128,7 +145,7 @@ describe('D-125: home tabs', () => {
     expect(claim?.querySelector('time')?.dateTime).toBe(fiveMinutesAgo);
     expect(screen.getByText('احفظ دخولك ببريدك أو حساب Google').closest('li')?.querySelector('time')).toBeNull();
     expect(location.hash).toBe('#need');
-    await act(async () => { fireEvent.click(screen.getByRole('tab', { name: 'مجلس العائلة' })); });
+    await act(async () => { fireEvent.click(screen.getByRole('tab', { name: 'أخبار أقاربي' })); });
     expect(screen.getByRole('tab', { name: 'يحتاجك' })).toBeTruthy(); // seen: the count is gone
     history.replaceState(null, '', '/');
   });

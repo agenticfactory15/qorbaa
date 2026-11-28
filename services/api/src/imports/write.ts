@@ -1,7 +1,9 @@
+import { markExecuted } from '../changes/executed';
 import type { Pool, PoolClient } from 'pg';
 import { familyKey, normalizeName } from '@qurba/arabic';
 import type { Analysis, GDate, Individual } from '@qurba/gedcom';
 import { assignNewComponents, refreshComponents } from '../kinship/graph';
+import { familiesOf, type FamilyOf } from './choices';
 
 // The parts of an import shared by a member's branch import and the operator's founding import: writing the file's
 // people and links in the caller's transaction, and undoing a whole batch.
@@ -38,28 +40,24 @@ export interface Written {
  * SPOUSE_OF with divorce events, then the family (component) ids. Family groups by surname: a group of the same name is
  * reused only inside `component` (security review #3); with no component (founding import) every group is new.
  */
-export async function writeTree(c: PoolClient, s: Analysis, o: { batchId: string; accountId: string; changeSet: string; component: string | null; familyGroupId?: string; now: Date }): Promise<Written> {
-  // The family of each person: his own surname, or else the nearest father up his line who has one (owner's review:
-  // people without a surname were left out of the family page).
-  const byX = new Map(s.individuals.map(i => [i.xref, i]));
-  const fatherOf = new Map<string, string>();
-  for (const l of s.parentLinks) if (byX.get(l.parent)?.sex === 'm') fatherOf.set(l.child, l.parent);
-  const familyOf = new Map<string, string>();
-  for (const i of s.individuals) {
-    let sur: string | null = null;
-    for (let cur: string | undefined = i.xref, n = 0; cur && n < 60 && !sur; cur = fatherOf.get(cur), n++) sur = byX.get(cur)?.surname ?? null;
-    if (sur) familyOf.set(i.xref, sur);
-  }
+export async function writeTree(c: PoolClient, s: Analysis, o: { batchId: string; accountId: string; changeSet: string; component: string | null; familyGroupId?: string; familyGroupName?: string; families?: Map<string, FamilyOf>; now: Date }): Promise<Written> {
+  // The family of each person (choices.ts): his own surname, or else the nearest father up his line who has one (owner's
+  // review: people without a surname were left out of the family page). Owner's note of 2026-11-24: someone who married
+  // into the family joins it only when the file gives the family's own name; a wife of another family is linked to it
+  // later from her editor (D-171). With a family group (the admin's import of a new family, D-159), the file joins it.
+  const famOf = o.families ?? familiesOf(s, o.familyGroupId ? { mode: 'family', group: { id: o.familyGroupId, name: o.familyGroupName ?? '' } } : {});
   // A family group of the same name, compared normalised («الدخيّل» = «الدخيل»), is reused only inside `component`.
-  const existing = o.component && !o.familyGroupId ? (await c.query<{ id: string; name: string }>(
+  const existing = o.component ? (await c.query<{ id: string; name: string }>(
     `select g.id, g.name from kin_group g where g.kind = 'family' and g.merged_into is null and g.archived_at is null
         and exists (select 1 from membership m join person p on p.id = m.person_id where m.group_id = g.id and p.component_id = $1)
       order by g.id`, [o.component])).rows : [];
   const groups = new Map<string, string>();
-  for (const sur of o.familyGroupId ? [] : new Set(familyOf.values())) {
-    const g = existing.find(e => familyKey(e.name) === familyKey(sur)); // owner's note 21: «آل دخيل» = «الدخيل»
-    groups.set(sur, g?.id ?? (await c.query<{ id: string }>(`insert into kin_group (kind, name) values ('family', $1) returning id`, [sur])).rows[0]!.id);
+  for (const f of famOf.values()) {
+    if (!f || !('name' in f) || groups.has(f.name)) continue;
+    const g = existing.find(e => familyKey(e.name) === familyKey(f.name)); // owner's note 21: «آل دخيل» = «الدخيل»
+    groups.set(f.name, g?.id ?? (await c.query<{ id: string }>(`insert into kin_group (kind, name) values ('family', $1) returning id`, [f.name])).rows[0]!.id);
   }
+  const groupOf = (x: string) => { const f = famOf.get(x); return !f ? null : 'id' in f ? f.id : groups.get(f.name)!; };
   const pid = new Map<string, string>(), rid = new Map<string, string>();
   // Only the valid part is written (§6 G6): people without a name or without sex are reported and skipped, never guessed.
   const list = s.individuals.filter(x => x.sex && x.given);
@@ -79,9 +77,9 @@ export async function writeTree(c: PoolClient, s: Analysis, o: { batchId: string
        select unnest($1::uuid[]), 'gedcom', $2, unnest($3::text[]), $4 returning id, legacy_id`,
       [ch.map(x => pid.get(x.xref)), o.batchId, ch.map(x => x.xref), o.accountId])).rows;
     for (const r of recs) rid.set(r.legacy_id, r.id);
-    const withGroup = o.familyGroupId ? ch : ch.filter(x => familyOf.has(x.xref));
+    const withGroup = ch.filter(x => groupOf(x.xref));
     if (withGroup.length) await c.query(`insert into membership (person_id, group_id, basis) select unnest($1::uuid[]), unnest($2::uuid[]), 'lineage' on conflict do nothing`,
-      [withGroup.map(x => pid.get(x.xref)), withGroup.map(x => o.familyGroupId ?? groups.get(familyOf.get(x.xref)!))]);
+      [withGroup.map(x => pid.get(x.xref)), withGroup.map(x => groupOf(x.xref))]);
   }
   const parentRows = s.parentLinks.filter(l => rid.has(l.parent) && rid.has(l.child));
   for (let i = 0; i < parentRows.length; i += 2000) {
@@ -179,6 +177,7 @@ export async function undoBatch(c: PoolClient, b: { id: string; changeSet: strin
   if ((keep.size || dep) && !confirm) throw Object.assign(new Error('confirm_needed'), { code409: 'confirm_needed', count: dep, detail: { ...later, kept: keep.size } });
   // The people who stay leave the batch: their records (and the father links among them) are no longer the file's.
   if (keep.size) await c.query('update person_record set import_batch_id = null where import_batch_id = $1 and person_id = any($2::uuid[])', [id, [...keep]]);
+  const importFamily = (await c.query<{ family_id: string | null }>('select family_id from change_set where id = $1', [cs])).rows[0]?.family_id ?? null;
   const recs = (await c.query<{ id: string; person_id: string }>('select id, person_id from person_record where import_batch_id = $1', [id])).rows;
   const recIds = recs.map(r => r.id);
   // Undo identity links first: each record goes back to the person it was created with.
@@ -229,8 +228,10 @@ export async function undoBatch(c: PoolClient, b: { id: string; changeSet: strin
   // Family graphs that no longer have anyone in them.
   await c.query('delete from kin_graph k where k.component_id = any($1::uuid[]) and not exists (select 1 from person p where p.component_id = k.component_id)', [comps]);
   await c.query(`update change_set set state = 'reverted' where id = $1`, [cs]);
-  await c.query(`insert into change_set (author_account_id, kind, payload_json, reason, reverts_change_set_id) values ($1, 'gedcom_rollback', $2, 'تراجع عن استيراد', $3)`,
+  const rb = await c.query<{ id: string }>(`insert into change_set (author_account_id, kind, payload_json, reason, reverts_change_set_id) values ($1, 'gedcom_rollback', $2, 'تراجع عن استيراد', $3) returning id`,
     [accountId, JSON.stringify({ batch: id, dependentEditsRemoved: dep, keptMembersAndFathers: keep.size }), cs]);
+  // The rollback is one event too, in the family the import was recorded in (null when that was not known).
+  await markExecuted(c, rb.rows[0]!.id, { family: importFamily });
   await c.query(`update import_batch set state = 'rolled_back', rolled_back_at = now(), purge_after = now() + make_interval(days => $2) where id = $1`, [id, PURGE_DAYS]);
   const left = [...new Set([...touched, ...keep])].filter(p => !persons.includes(p));
   if (left.length) await refreshComponents(c, left);

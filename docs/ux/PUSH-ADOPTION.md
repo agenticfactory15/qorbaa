@@ -41,7 +41,7 @@ The browser's own permission question is asked only after the member taps «فع
 - Once notifications are on, the sheet never appears again.
 - The sheet appears only where it can help: in the `off` state (one tap) or the `ios_install` state (the steps).
 - The cards and the «يحتاجك» line are quiet and stay until push is on.
-- Every invitation says what the notification contains (no names or details) and that there is at most one every ten minutes.
+- Every invitation says what the notification contains (no names or details); alerts arrive as they happen (D-191).
 
 ## 4. Keeping it on
 

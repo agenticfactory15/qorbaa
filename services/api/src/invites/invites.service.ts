@@ -5,6 +5,7 @@ import { sameName } from '@qurba/arabic';
 import { PG, tx } from '../db/db';
 import { hashToken, looksLikeToken, newToken } from './tokens';
 import { signInSaved } from '../persons/persons';
+import { announceJoin } from '../persons/cross-family-join';
 
 export const MAX_ATTEMPTS = 3;
 export const INVITE_DAYS = 14;
@@ -26,6 +27,8 @@ export interface InviteView {
   attemptsLeft: number;
   /** He opened this person's place before and has not saved a sign-in yet: the link brings him back. */
   returning: boolean;
+  /** Owner, 2026-11-25: «husband» when her father is not in the tree: she is asked her husband's first name instead. Left out when it is the father. */
+  checkWith?: 'husband';
 }
 
 interface InviteRow {
@@ -107,6 +110,7 @@ export class InvitesService {
       [i.person_id, i.inviter_account_id],
     );
     const n = r.rows[0];
+    const check = this.state(i) === 'open' ? await this.checkNames(c, i.person_id) : null;
     return {
       kind: i.kind,
       state: this.state(i),
@@ -117,6 +121,7 @@ export class InvitesService {
       ...(i.kind === 'personal' && i.used_at && !n?.group_name ? { canStartFamily: true } : {}),
       attemptsLeft: Math.max(0, MAX_ATTEMPTS - i.attempts),
       returning: !!i.person_account && !i.person_saved,
+      ...(check?.about === 'husband' ? { checkWith: 'husband' as const } : {}),
     };
   }
 
@@ -142,6 +147,28 @@ export class InvitesService {
     return a.rows[0]?.first ? [a.rows[0].first] : [];
   }
 
+  /** A woman's husband's given names, from confirmed marriages in the tree (the check when her father was never entered). */
+  private async husbandNames(c: Pool | PoolClient, personId: string): Promise<string[]> {
+    const r = await c.query<{ given: string }>(
+      `select distinct hpn.given
+         from person me
+         join person_record mr on mr.person_id = me.id
+         join relation r on r.type = 'SPOUSE_OF' and r.status = 'confirmed' and not r.limited_family_link and (r.from_record = mr.id or r.to_record = mr.id)
+         join person_record hr on hr.id = case when r.from_record = mr.id then r.to_record else r.from_record end
+         join person h on h.id = hr.person_id and h.gender = 'm' and h.removed_at is null and h.id <> me.id
+         join person_name hpn on hpn.person_id = h.id
+        where me.id = $1 and me.gender = 'f'`, [personId]);
+    return r.rows.map(x => x.given);
+  }
+
+  /** What the check asks for and what answers it: the father's first name; for a woman whose father is not in the tree, her husband's. */
+  private async checkNames(c: Pool | PoolClient, personId: string): Promise<{ about: 'father' | 'husband'; names: string[] }> {
+    const father = await this.fatherNames(c as PoolClient, personId);
+    if (father.length) return { about: 'father', names: father };
+    const husband = await this.husbandNames(c, personId);
+    return husband.length ? { about: 'husband', names: husband } : { about: 'father', names: [] };
+  }
+
   /** Step 2 → 3a/3b. On success: account, session, verified case and an inbox note for the inviter, in one transaction. */
   async verify(token: string, fatherName: string, deviceLabel: string | null): Promise<VerifyResult | null> {
     return tx(this.pool, async c => {
@@ -152,7 +179,7 @@ export class InvitesService {
       const i = await this.load(c, token, true);
       if (!i || i.person_id !== target.person_id) return null;
       if (this.state(i) !== 'open') return { verified: false, view: await this.view(c, i) };
-      const names = await this.fatherNames(c, i.person_id);
+      const { names } = await this.checkNames(c, i.person_id);
       if (!names.some(n => sameName(n, fatherName))) {
         await c.query('update invite set attempts = attempts + 1 where id = $1', [i.id]);
         i.attempts += 1;
@@ -178,6 +205,7 @@ export class InvitesService {
       const acc = await c.query<{ id: string }>('insert into account default values returning id');
       const accountId = acc.rows[0]!.id;
       await c.query('update person set account_id = $1, life_status = $3 where id = $2', [accountId, i.person_id, 'alive']);
+      await announceJoin(c, i.person_id);
       await c.query('update invite set used_at = now() where id = $1', [i.id]);
       await c.query(
         `insert into verification_case (subject_account_id, method, target_person_id, required_yes, state, closed_at)
