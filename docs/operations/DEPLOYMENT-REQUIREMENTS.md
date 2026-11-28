@@ -65,6 +65,8 @@ Set them in the API container only. The API **refuses to start** in production (
 
 Google OAuth client settings: type "Web application", **authorized redirect URI** `https://<your-domain>/api/auth/google/callback`, scope `openid` only.
 
+Android uses that same Google OAuth client and HTTPS callback. Apply migration 057 with the API deployment before enabling it on a device. Verify that `GET /api/auth/methods?client=android` reports `googleAndroid: true` and test linking and sign-in through the browser return screen and the installed Android app.
+
 Not used by the API: `WEB_ORIGIN` (development seed only), `TEST_DATABASE_URL` (tests only).
 
 ## 4. Build

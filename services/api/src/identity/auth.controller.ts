@@ -1,13 +1,22 @@
-import { Body, Controller, Delete, Get, HttpCode, Inject, NotFoundException, Param, Post, Query, Req, Res, UnauthorizedException } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Delete, Get, HttpCode, Inject, NotFoundException, Param, Post, Query, Req, Res, UnauthorizedException } from '@nestjs/common';
 import { analyticsId } from '../analytics/analytics';
 import type { Request, Response } from 'express';
 import { GoogleService, type GoogleMode } from './google.service';
+import { appOrigin } from './mail';
+import { RateLimiter } from './rate-limit';
 import { PasswordsService } from './passwords.service';
 import { clearSessionCookie, deviceLabel, readCookie, setSessionCookie } from './session';
 import { SessionsService } from './sessions.service';
 
 const OAUTH_COOKIE = 'qurba_oauth';
 const ip = (req: Request) => req.ip ?? 'unknown';
+const androidGoogleStart = { bucket: 'google:android:start', max: 60, windowMinutes: 15 };
+
+function setOAuthCookie(res: Response, state: string) {
+  res.cookie(OAUTH_COOKIE, state, {
+    httpOnly: true, sameSite: 'lax', secure: process.env.NODE_ENV === 'production', path: '/api/auth/google', maxAge: 10 * 60 * 1000,
+  });
+}
 
 // Sign-in after family verification (D-080, D-084, D-088, ADR-0021). Errors are { error: code }; the app words them in Arabic.
 @Controller('auth')
@@ -16,12 +25,14 @@ export class AuthController {
     @Inject(SessionsService) private readonly sessions: SessionsService,
     @Inject(PasswordsService) private readonly passwords: PasswordsService,
     @Inject(GoogleService) private readonly google: GoogleService,
+    @Inject(RateLimiter) private readonly limits: RateLimiter,
   ) {}
 
   /** Which methods actually work on this server, so the app shows only working controls (D-027). */
   @Get('methods')
-  methods() {
-    return { google: this.google.enabled, password: true, mail: this.passwords.mailEnabled };
+  methods(@Query('client') client?: string) {
+    return { google: this.google.enabled, password: true, mail: this.passwords.mailEnabled,
+      ...(client === 'android' ? { googleAndroid: this.google.enabled } : {}) };
   }
 
   @Get('me')
@@ -120,10 +131,45 @@ export class AuthController {
       accountId = s.accountId;
     }
     const { url, state } = await this.google.start(mode, accountId);
-    res.cookie(OAUTH_COOKIE, state, {
-      httpOnly: true, sameSite: 'lax', secure: process.env.NODE_ENV === 'production', path: '/api/auth/google', maxAge: 10 * 60 * 1000,
-    });
+    setOAuthCookie(res, state);
     return res.redirect(302, url);
+  }
+
+  @Post('google/android/start')
+  @HttpCode(200)
+  async googleAndroidStart(@Req() req: Request, @Body() body: { mode?: unknown; challenge?: unknown }) {
+    if (!this.google.enabled) throw new NotFoundException({ error: 'off' });
+    const { mode, challenge } = body ?? {};
+    if ((mode !== 'signin' && mode !== 'link') || typeof challenge !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(challenge)) {
+      throw new BadRequestException({ error: 'failed' });
+    }
+    await this.limits.consume(androidGoogleStart, ip(req));
+    const accountId = mode === 'link' ? (await this.sessions.require(req)).accountId : null;
+    const { state } = await this.google.start(mode, accountId, challenge);
+    return { state };
+  }
+
+  @Get('google/android/open')
+  async googleAndroidOpen(@Res() res: Response, @Query('state') state?: string) {
+    const url = this.google.enabled && typeof state === 'string' ? await this.google.openAndroid(state) : null;
+    if (!url || !state) throw new NotFoundException({ error: 'expired' });
+    setOAuthCookie(res, state);
+    return res.set('Cache-Control', 'no-store').redirect(302, url);
+  }
+
+  @Post('google/android/redeem')
+  @HttpCode(200)
+  async googleAndroidRedeem(@Req() req: Request, @Body() body: { ticket?: unknown; proof?: unknown }, @Res({ passthrough: true }) res: Response) {
+    const { ticket, proof } = body ?? {};
+    if (typeof ticket !== 'string' || typeof proof !== 'string') throw new BadRequestException({ error: 'expired' });
+    const session = await this.sessions.current(req);
+    const outcome = await this.google.redeemAndroid(ticket, proof, session?.accountId ?? null, deviceLabel(req));
+    if (outcome.kind === 'signed_in') {
+      setSessionCookie(res, outcome.sessionToken);
+      return { mode: 'signin' };
+    }
+    if (outcome.kind === 'linked') return { mode: 'link' };
+    throw new BadRequestException({ error: outcome.kind === 'error' ? outcome.reason : 'failed' });
   }
 
   @Get('google/callback')
@@ -132,6 +178,15 @@ export class AuthController {
     res.clearCookie(OAUTH_COOKIE, { path: '/api/auth/google' });
     if (outcome.kind === 'signed_in') { setSessionCookie(res, outcome.sessionToken); return res.redirect(302, '/account'); }
     if (outcome.kind === 'linked') return res.redirect(302, '/account?google=linked');
+    if (outcome.kind === 'android') {
+      const production = appOrigin() === 'https://qorbaa.com';
+      const scheme = production ? 'qorbaa' : 'qorbaa-preview';
+      const packageName = production ? 'com.qorbaa' : 'com.qorbaa.members.preview';
+      const link = `intent://auth/google?ticket=${outcome.ticket}#Intent;scheme=${scheme};package=${packageName};end`;
+      return res.set({ 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' }).type('html').send(
+        `<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>العودة إلى قُربى</title><main><h1>تابع في قُربى</h1><a href="${link}">افتح تطبيق قُربى</a></main></html>`,
+      );
+    }
     return res.redirect(302, `${mode === 'link' ? '/account' : '/sign-in'}?google=${outcome.reason}`);
   }
 }
