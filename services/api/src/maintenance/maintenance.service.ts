@@ -43,6 +43,7 @@ export class MaintenanceService implements OnModuleInit, OnModuleDestroy {
           sessions: await n(`delete from session where (revoked_at is not null and revoked_at < now() - interval '30 days')
                                 or last_seen < now() - interval '120 days'`),
           signInRows: await n(`delete from oauth_flow where expires_at < now() - interval '1 day'`)
+            + await n(`delete from oauth_android_result where expires_at < now()`)
             + await n(`delete from email_token where expires_at < now() - interval '30 days'`)
             + await n(`delete from join_challenge where expires_at < now()`),
           // The longest rate-limit window is one day.

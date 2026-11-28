@@ -29,8 +29,11 @@ export type GoogleMode = 'link' | 'signin';
 export type GoogleOutcome =
   | { kind: 'linked'; accountId: string }
   | { kind: 'signed_in'; sessionToken: string }
+  | { kind: 'android'; ticket: string }
   | { kind: 'error'; reason: 'not_linked' | 'taken' | 'already_set' | 'failed' | 'expired' | 'cancelled' };
 
+type GoogleFailure = Extract<GoogleOutcome, { kind: 'error' }>['reason'];
+type AndroidResult = { mode: GoogleMode; account_id: string | null; google_subject: string | null; error: GoogleFailure | null };
 const b64url = (b: Buffer) => b.toString('base64url');
 
 export function decodeJwtPayload(jwt: string): Record<string, unknown> | null {
@@ -53,43 +56,84 @@ export class GoogleService {
   get redirectUri(): string { return `${appOrigin()}/api/auth/google/callback`; }
 
   /** Starts a flow. Returns the Google URL and the state, which the controller also binds to this browser in a cookie. */
-  async start(mode: GoogleMode, accountId: string | null): Promise<{ url: string; state: string }> {
+  async start(mode: GoogleMode, accountId: string | null, androidChallenge: string | null = null): Promise<{ url: string; state: string }> {
     const state = b64url(randomBytes(32));
     const nonce = b64url(randomBytes(16));
     const verifier = b64url(randomBytes(32));
-    const challenge = b64url(createHash('sha256').update(verifier).digest());
     await this.pool.query(`delete from oauth_flow where expires_at < now()`);
     await this.pool.query(
-      `insert into oauth_flow (state_hash, provider, mode, account_id, nonce, code_verifier, expires_at)
-       values ($1, 'google', $2, $3, $4, $5, now() + make_interval(mins => $6))`,
-      [hashToken(state), mode, accountId, nonce, verifier, FLOW_MINUTES],
+      `insert into oauth_flow (state_hash, provider, mode, account_id, nonce, code_verifier, expires_at, android_challenge)
+       values ($1, 'google', $2, $3, $4, $5, now() + make_interval(mins => $6), $7)`,
+      [hashToken(state), mode, accountId, nonce, verifier, FLOW_MINUTES, androidChallenge],
     );
+    return { url: this.authorizationUrl(state, nonce, verifier), state };
+  }
+
+  private authorizationUrl(state: string, nonce: string, verifier: string): string {
+    const challenge = b64url(createHash('sha256').update(verifier).digest());
     const q = new URLSearchParams({
       client_id: this.clientId, redirect_uri: this.redirectUri, response_type: 'code', scope: 'openid',
       state, nonce, code_challenge: challenge, code_challenge_method: 'S256', prompt: 'select_account',
     });
-    return { url: `${AUTH_URL}?${q}`, state };
+    return `${AUTH_URL}?${q}`;
+  }
+
+  async openAndroid(state: string): Promise<string | null> {
+    if (!looksLikeToken(state)) return null;
+    const r = await this.pool.query<{ nonce: string; code_verifier: string }>(
+      'select nonce, code_verifier from oauth_flow where state_hash = $1 and android_challenge is not null and expires_at > now()',
+      [hashToken(state)],
+    );
+    const flow = r.rows[0];
+    return flow ? this.authorizationUrl(state, flow.nonce, flow.code_verifier) : null;
   }
 
   /** Finishes a flow. `cookieState` must equal `state` (the flow belongs to this browser). */
   async finish(q: { state?: unknown; code?: unknown; error?: unknown }, cookieState: string | null, label: string | null): Promise<{ mode: GoogleMode | null; outcome: GoogleOutcome }> {
     const state = typeof q.state === 'string' ? q.state : '';
     if (!looksLikeToken(state) || cookieState !== state) return { mode: null, outcome: { kind: 'error', reason: 'expired' } };
-    const f = await this.pool.query<{ mode: GoogleMode; account_id: string | null; nonce: string; code_verifier: string; expired: boolean }>(
-      `delete from oauth_flow where state_hash = $1 returning mode, account_id, nonce, code_verifier, expires_at < now() as expired`,
+    const f = await this.pool.query<{ mode: GoogleMode; account_id: string | null; nonce: string; code_verifier: string; android_challenge: string | null; expired: boolean }>(
+      `delete from oauth_flow where state_hash = $1 returning mode, account_id, nonce, code_verifier, android_challenge, expires_at < now() as expired`,
       [hashToken(state)],
     );
     const flow = f.rows[0];
     if (!flow || flow.expired) return { mode: flow?.mode ?? null, outcome: { kind: 'error', reason: 'expired' } };
     const mode = flow.mode;
-    if (typeof q.error === 'string' || typeof q.code !== 'string') return { mode, outcome: { kind: 'error', reason: 'cancelled' } };
+    const cancelled = typeof q.error === 'string' || typeof q.code !== 'string';
+    const sub = !cancelled && typeof q.code === 'string' ? await this.exchange(q.code, flow.code_verifier, flow.nonce) : null;
+    const error = sub ? null : cancelled ? 'cancelled' : 'failed';
+    if (flow.android_challenge) {
+      const ticket = b64url(randomBytes(32));
+      await this.pool.query('delete from oauth_android_result where expires_at <= now()');
+      await this.pool.query(
+        `insert into oauth_android_result (ticket_hash, challenge, mode, account_id, google_subject, error, expires_at)
+         values ($1, $2, $3, $4, $5, $6, now() + interval '5 minutes')`,
+        [hashToken(ticket), flow.android_challenge, mode, flow.account_id, sub, error],
+      );
+      return { mode, outcome: { kind: 'android', ticket } };
+    }
+    if (!sub) return { mode, outcome: { kind: 'error', reason: error ?? 'failed' } };
+    return { mode, outcome: await this.useSubject(mode, flow.account_id, sub, label) };
+  }
 
-    const sub = await this.exchange(q.code, flow.code_verifier, flow.nonce);
-    if (!sub) return { mode, outcome: { kind: 'error', reason: 'failed' } };
+  async redeemAndroid(ticket: string, proof: string, accountId: string | null, label: string | null): Promise<GoogleOutcome> {
+    if (!looksLikeToken(ticket) || !looksLikeToken(proof)) return { kind: 'error', reason: 'expired' };
+    const challenge = b64url(createHash('sha256').update(proof).digest());
+    const r = await this.pool.query<AndroidResult>(
+      `delete from oauth_android_result
+       where ticket_hash = $1 and challenge = $2 and expires_at > now() and (mode = 'signin' or account_id = $3)
+       returning mode, account_id, google_subject, error`,
+      [hashToken(ticket), challenge, accountId],
+    );
+    const result = r.rows[0];
+    if (!result?.google_subject) return { kind: 'error', reason: result?.error ?? 'expired' };
+    return this.useSubject(result.mode, result.account_id, result.google_subject, label);
+  }
 
+  private async useSubject(mode: GoogleMode, accountId: string | null, sub: string, label: string | null): Promise<GoogleOutcome> {
     if (mode === 'link') {
-      if (!flow.account_id) return { mode, outcome: { kind: 'error', reason: 'failed' } };
-      return { mode, outcome: await this.link(flow.account_id, sub) };
+      if (!accountId) return { kind: 'error', reason: 'failed' };
+      return this.link(accountId, sub);
     }
     const r = await this.pool.query<{ id: string; account_id: string }>(
       `select c.id, c.account_id from credential c join account a on a.id = c.account_id
@@ -97,9 +141,9 @@ export class GoogleService {
       [sub],
     );
     const c = r.rows[0];
-    if (!c) return { mode, outcome: { kind: 'error', reason: 'not_linked' } };
+    if (!c) return { kind: 'error', reason: 'not_linked' };
     await this.pool.query('update credential set last_used_at = now() where id = $1', [c.id]);
-    return { mode, outcome: { kind: 'signed_in', sessionToken: await this.sessions.create(c.account_id, label) } };
+    return { kind: 'signed_in', sessionToken: await this.sessions.create(c.account_id, label) };
   }
 
   async isLinked(accountId: string): Promise<boolean> {
