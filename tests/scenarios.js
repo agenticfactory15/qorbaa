@@ -1,3 +1,7 @@
+// Android's packaged notifications screen, with a simulated native permission and synthetic API.
+if (process.argv[2] === '--android-push-app') {
+  process.exit(require('node:child_process').spawnSync(process.execPath, [require('node:path').join(__dirname, 'android-push-app-journey.cjs')], { stdio: 'inherit', env: process.env }).status ?? 1);
+}
 // Production onboarding journey (D-159), with a local web app and synthetic responses.
 if (process.argv[2] === '--family-onboarding-app') { process.exit(require('node:child_process').spawnSync(process.execPath, [require('node:path').join(__dirname, 'family-onboarding-app-journey.cjs')], { stdio: 'inherit', env: process.env }).status ?? 1); }
 // Production catalog journey (D-111); explicit loopback app, synthetic API only.

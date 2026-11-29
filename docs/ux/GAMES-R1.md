@@ -58,7 +58,7 @@ The challenge picker searches eligible relatives by first name, first and father
 
 | # | Screen | Purpose | States shown in the prototype |
 |---|---|---|---|
-| G1 | **Games Hub** (`hub`) | Start a short session, see challenges, abilities, the six games and the week's champions | First visit (how it works, first game suggested); returning; **incomplete round**; **offline**; **loading** skeleton |
+| G1 | **Games Hub** (`hub`) | Start a short session, see challenges, abilities, the six games and the week's champions | First visit (how it works, first game suggested); returning; **incomplete round**; **offline**; the six games remain playable while member results load. A slow or failed load offers retry. |
 | G2 | **Game introduction** (`intro`) | Goal, ability, duration, three-step how-to, timed or not | First time: «تدرّب أولًا» is primary; returning: «ابدأ» is primary; from a challenge: the challenger's score |
 | G3 | **Tutorial** (`play`, mode tutorial) | Two or three easy guided trials with coach notes; never scored | Pause, quit back to the intro, «تدرّب مرة أخرى» |
 | G4 | **Gameplay** ×6 (`play`) | The games (§5) with one shared pattern (§6) | Countdown, pause sheet, quit = incomplete, feedback right/wrong |

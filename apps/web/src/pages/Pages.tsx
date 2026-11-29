@@ -1,3 +1,4 @@
+import { publicOrigin } from '../platform/buildTarget';
 import { FamilyStats } from './FamilyStats';
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { GroupReferenceContent } from '../catalog/CatalogScreens';
@@ -157,7 +158,7 @@ export function CardPage({ id }: { id: string }) {
   // The QR code and the shared link open a public, read-only card: no sign-in needed (owner's note 2026-11-24).
   useEffect(() => {
     if (!c || c === 'x' || !c.shareable) return;
-    shareCard(id).then(r => setLink(`${location.origin}/c/${r.token}`), () => setLinkFailed(true));
+    shareCard(id).then(r => setLink(`${publicOrigin()}/c/${r.token}`), () => setLinkFailed(true));
   }, [c, id]);
   if (c === 'x') return <NotFound />;
   if (!c) return <Shell busy><p className="muted" role="status">لحظة…</p></Shell>;

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Icon } from '../frame/Icon';
+import { isStoreBuild } from '../platform/buildTarget';
 import { askPush, enablePush, isAndroid, isIos, markAsked, mayAsk, pushState, takePending, type PushState } from './push';
 
 // D-131: the places that invite a member to turn on notifications. Each one says what he gains, in the words of the
@@ -27,7 +28,8 @@ export function PushSteps({ state }: { state: PushState }) {
   if (state === 'in_app') return <p className="hint">أنت داخل واتساب أو تطبيق آخر. افتح الرابط في المتصفح (من القائمة ⋮ أو زر المشاركة: «افتح في المتصفح»)، ثم فعّل التنبيهات.</p>;
   if (state === 'denied') return (
     <ol className="push-steps">
-      {isIos() ? <><li>افتح «الإعدادات» في الآيفون، ثم «الإشعارات».</li><li>اختر «قُربى» وفعّل «السماح بالإشعارات».</li></>
+      {isStoreBuild ? <><li>افتح «الإعدادات»، ثم «التطبيقات»، واختر «قُربى».</li><li>فعّل «الإشعارات»، ثم عد إلى قُربى.</li></>
+        : isIos() ? <><li>افتح «الإعدادات» في الآيفون، ثم «الإشعارات».</li><li>اختر «قُربى» وفعّل «السماح بالإشعارات».</li></>
         : isAndroid() ? <><li>اضغط القفل 🔒 أو ⓘ بجانب العنوان في أعلى المتصفح، أو افتح «الإعدادات» ثم «التطبيقات» ثم «قُربى» إن كان مثبّتًا.</li><li>اختر «الإشعارات» أو «الأذونات» واجعلها «السماح».</li></>
         : <><li>اضغط القفل 🔒 بجانب عنوان الموقع في أعلى المتصفح.</li><li>اجعل «الإشعارات» «السماح».</li></>}
       <li>عد إلى هذه الصفحة وحدّثها.</li>

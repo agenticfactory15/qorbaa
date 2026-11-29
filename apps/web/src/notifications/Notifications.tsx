@@ -18,6 +18,9 @@ export function NotificationsPage() {
   useEffect(() => {
     void pushConfig().then(c => { setCfg(c); return pushState(c); }).then(setState);
     fetch('/api/notifications/prefs', { credentials: 'same-origin' }).then(r => (r.ok ? r.json() : null)).then(setPrefs, () => setPrefs(null));
+    const update = () => { void pushState().then(setState); };
+    window.addEventListener('qurba:push', update);
+    return () => window.removeEventListener('qurba:push', update);
   }, []);
   async function sendTest() {
     setTest(null);
@@ -33,8 +36,9 @@ export function NotificationsPage() {
       <section className="flow">
         <h1 className="title">التنبيهات</h1>
         <p className="lead">كل إشعار ورسالة يصلان إلى قُربى دائمًا. التنبيه على الجهاز يخبرك به حين يحدث، ويقول فقط «لديك إشعار جديد»، دون أسماء أو تفاصيل.</p>
-        {cfg && !cfg.enabled && <p className="note">التنبيهات على الأجهزة غير مفعّلة في قُربى بعد. تصلك الإشعارات داخل التطبيق.</p>}
-        {state !== 'loading' && state !== 'server_off' && (
+        {state === 'server_off' && <p className="note">التنبيهات على الأجهزة غير مفعّلة في قُربى بعد. تصلك الإشعارات داخل التطبيق.</p>}
+        {state === 'native_unavailable' && <p className="note">تجد إشعاراتك في صندوق الوارد. تنبيهات النظام غير متاحة في هذه النسخة من التطبيق.</p>}
+        {state !== 'loading' && state !== 'server_off' && state !== 'native_unavailable' && (
           <section className={`push-status ${state === 'on' ? 'on' : 'off'}`} aria-live="polite">
             <p><b>{state === 'on' ? 'التنبيهات مفعّلة على هذا الجهاز' : 'التنبيهات غير مفعّلة على هذا الجهاز'}</b></p>
             {state === 'on' ? <>

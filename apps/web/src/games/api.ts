@@ -56,9 +56,25 @@ async function call<T>(path: string, method = 'GET', body?: unknown): Promise<T>
 }
 
 export interface RoundIn { rules?: number; game: GameId; score: number; seed: number; detail: Record<string, number>; clientId: string; challengeId?: string }
-export const getSummary = () => call<Summary>('games');
+export async function getSummary(): Promise<Summary> {
+  const summary = await call<Summary>('games');
+  if (!summary || !Array.isArray(summary.games) || !Array.isArray(summary.abilities)
+    || !Array.isArray(summary.workout) || !Array.isArray(summary.challenges) || !summary.settings) {
+    throw new ApiError(502, 'games_summary_unavailable');
+  }
+  return summary;
+}
 export const getAbilities = () => call<Abilities>('games/abilities');
-export const getChampions = () => call<Champions>('games/champions');
+export async function getChampions(): Promise<Champions> {
+  const champions = await call<Champions>('games/champions');
+  // An installed client and its API may be on different versions during an upgrade.
+  if (typeof champions?.month?.start !== 'string' || typeof champions.month.end !== 'string'
+    || (champions.perAbility != null && (!Array.isArray(champions.perAbility)
+      || champions.perAbility.some(ability => !ability?.month || !ability.overall || !ability.me)))) {
+    throw new ApiError(502, 'games_champions_unavailable');
+  }
+  return champions;
+}
 export const getRelatives = (query = '') => query
   ? call<Relative[]>('games/relatives/search', 'POST', { query })
   : call<Relative[]>('games/relatives');
@@ -78,12 +94,31 @@ export const guestInvite = (t: string) => call<{ link: string }>(`games/guest/${
 // Rounds played offline wait on this device and are sent when the connection returns (same client id, stored once).
 const PENDING = 'qurba.games.pending';
 export function queueRound(r: RoundIn): void { try { const xs = JSON.parse(localStorage.getItem(PENDING) ?? '[]') as RoundIn[]; xs.push(r); localStorage.setItem(PENDING, JSON.stringify(xs.slice(-20))); } catch { /* storage unavailable */ } }
-export async function flushRounds(): Promise<number> {
-  let xs: RoundIn[] = [];
-  try { xs = JSON.parse(localStorage.getItem(PENDING) ?? '[]') as RoundIn[]; } catch { return 0; }
-  let sent = 0; const left: RoundIn[] = [];
-  for (const r of xs) { try { await submitRound(r); sent++; } catch (e) { if (e instanceof ApiError && e.status === 0) left.push(r); } }
-  try { localStorage.setItem(PENDING, JSON.stringify(left)); } catch { /* ignore */ }
+let flushing: Promise<number> | null = null;
+export function flushRounds(): Promise<number> {
+  return flushing ??= sendQueuedRounds().finally(() => { flushing = null; });
+}
+
+async function sendQueuedRounds(): Promise<number> {
+  let pending: RoundIn[];
+  try { pending = JSON.parse(localStorage.getItem(PENDING) ?? '[]') as RoundIn[]; } catch { return 0; }
+  if (!Array.isArray(pending) || !pending.length) return 0;
+  const finished = new Set<string>();
+  let sent = 0;
+  for (const round of pending) {
+    try {
+      await submitRound(round);
+      sent++;
+    } catch (error) {
+      // Preserve this round and all later rounds when the connection or session is unavailable.
+      if (!(error instanceof ApiError) || error.status === 0 || error.status === 401 || error.status === 429 || error.status >= 500) break;
+    }
+    finished.add(round.clientId);
+  }
+  try {
+    const current: RoundIn[] = JSON.parse(localStorage.getItem(PENDING) ?? '[]');
+    localStorage.setItem(PENDING, JSON.stringify(current.filter(round => !finished.has(round.clientId))));
+  } catch { /* storage unavailable */ }
   return sent;
 }
 const INCOMPLETE = 'qurba.games.incomplete';

@@ -75,10 +75,21 @@ function ChallengeRow({ c }: { c: ChallengeItem }) {
 }
 
 // ───────────── Hub ─────────────
+const SUMMARY_WAIT_MS = 8000;
+const CHAMPIONS_UNAVAILABLE = 'تعذّر عرض ترتيب الأبطال الآن.';
+
+function GamesCatalog() {
+  return <div className="gm-games">{GAME_IDS.map(g => (
+    <a key={g} className="gm-card game" href={`/games/${g}`}><Art game={g} /><b>{GAMES[g].name}</b></a>
+  ))}</div>;
+}
+
 export function GamesHub() {
   const [s, setS] = useState<Summary | null>(null);
-  const [err, setErr] = useState<string | null>(null);
+  const [err, setErr] = useState<'slow' | 'signed_out' | 'offline' | 'error' | null>(null);
+  const [attempt, setAttempt] = useState(0);
   const [champ, setChamp] = useState<Champions | null>(null);
+  const [champUnavailable, setChampUnavailable] = useState(false);
   const [inc, setInc] = useState<GameId | null>(getIncomplete());
   const [tab, setTab] = useHashTab(['play', 'challenges', 'champions', 'me']);
   useEffect(() => {
@@ -86,12 +97,52 @@ export function GamesHub() {
     if (tab === 'champions' && champ?.perAbility) markSeen('g-champs', [[champ.month.start, ...champ.perAbility.map(a => { const t = a.month.top; return t && !('hidden' in t) ? t.personId : '-'; })].join(':')]);
   }, [tab, s, champ]);
   useEffect(() => {
-    void flushRounds().finally(() => getSummary().then(setS, e => setErr(e instanceof ApiError && e.status === 401 ? 'signed_out' : e instanceof ApiError && e.status === 0 ? 'offline' : 'error')));
-    getChampions().then(setChamp, () => undefined);
-  }, []);
+    let active = true;
+    const timer = setTimeout(() => { if (active) setErr('slow'); }, SUMMARY_WAIT_MS);
+
+    async function load() {
+      try {
+        const summary = await getSummary();
+        if (!active) return;
+        setS(summary);
+        setErr(null);
+      } catch (error) {
+        if (active) {
+          const status = error instanceof ApiError ? error.status : null;
+          setErr(status === 401 ? 'signed_out' : status === 0 ? 'offline' : 'error');
+        }
+        return;
+      } finally {
+        clearTimeout(timer);
+      }
+
+      setChampUnavailable(false);
+      void getChampions().then(
+        data => { if (active) setChamp(data); },
+        () => { if (active) { setChamp(null); setChampUnavailable(true); } },
+      );
+      void flushRounds().then(async count => {
+        if (!active || !count) return;
+        const summary = await getSummary();
+        if (active) setS(summary);
+      }).catch(() => undefined);
+    }
+
+    void load();
+    return () => { active = false; clearTimeout(timer); };
+  }, [attempt]);
   if (err === 'signed_out') return <main className="gm-page"><h1 className="gm-h1">ألعاب قُربى</h1><p>سجّل دخولك لتلعب مع أقاربك.</p><a className="gm-btn primary" href="/sign-in">تسجيل الدخول</a></main>;
-  if (err) return <main className="gm-page"><h1 className="gm-h1">ألعاب قُربى</h1><Offline /><p className="gm-muted" role="alert">{err === 'offline' ? 'لا يوجد اتصال الآن.' : 'تعذّر التحميل.'}</p><div className="gm-games">{GAME_IDS.map(g => <a key={g} className="gm-card game" href={`/games/${g}`}><Art game={g} /><b>{GAMES[g].name}</b></a>)}</div><button type="button" className="gm-btn quiet" onClick={() => location.reload()}>حاول مجددًا</button></main>;
-  if (!s) return <main className="gm-page" aria-busy="true"><h1 className="gm-h1">ألعاب قُربى</h1><div className="gm-skel" style={{ height: 120 }} /><div className="gm-skel" style={{ height: 90 }} /><p className="sr">جارٍ التحميل</p></main>;
+  if (!s) return (
+    <main className="gm-page">
+      <h1 className="gm-h1">ألعاب قُربى</h1>
+      <Offline />
+      {err ? (
+        <p className="gm-muted" role="alert">{err === 'slow' ? 'تأخر تحميل نتائجك. يمكنك بدء اللعب الآن.' : err === 'offline' ? 'لا يوجد اتصال الآن.' : 'تعذّر التحميل.'}</p>
+      ) : <p className="gm-muted" role="status">جارٍ تحميل نتائجك…</p>}
+      <GamesCatalog />
+      {err && <button type="button" className="gm-btn quiet" onClick={() => { setErr(null); setAttempt(n => n + 1); }}>حاول مجددًا</button>}
+    </main>
+  );
   const waiting = s.challenges.filter(c => c.state === 'waiting_me');
   const next = s.workout.find(w => !w.done);
   // D-126: «العب · التحديات · الأبطال · قدراتي». A count on «التحديات» (challenges waiting for me) and on «الأبطال»
@@ -109,7 +160,7 @@ export function GamesHub() {
         <Offline />
         {tab === 'play' && <>
           {/* Owner (2026-11-17 14:53): the champions are what draw people to play, so a slice of them opens the page. */}
-          <ChampStrip champ={champ} onMore={() => setTab('champions')} />
+          <ChampStrip champ={champ} unavailable={champUnavailable} onMore={() => setTab('champions')} />
           {/* Owner's note 10: why these games, in one line; the full answer at the end of the page. */}
           <p className="gm-purpose">دقائق تنشّط ذاكرتك وتركيزك، وتقرّبك من أقاربك في منافسة ودّية. <a href="#gm-why">لماذا هذه الألعاب؟</a></p>
           {inc && <section className="gm-card gold" role="status"><h2>لم تكتمل جولتك في «{GAMES[inc].name}»</h2><p className="gm-muted">خرجت قبل النهاية، فلم تُحسب.</p><div className="gm-btns"><a className="gm-btn primary small" href={`/games/${inc}/play?mode=play`} onClick={() => markIncomplete(null)}>العب من جديد</a><button type="button" className="gm-btn quiet small" onClick={() => { markIncomplete(null); setInc(null); }}>تجاهل</button></div></section>}
@@ -127,7 +178,7 @@ export function GamesHub() {
       {ABILITIES.map(a => (
         <section key={a} aria-label={ABILITY_NAME[a]}>
           <h2 className="gm-abhead"><AbilityDot a={a} />{ABILITY_NAME[a]}</h2>
-          <div className="gm-games">{GAME_IDS.filter(g => GAMES[g].ability === a).map(g => { const st = s.games.find(x => x.game === g)!; return <a key={g} className="gm-card game" href={`/games/${g}`}><Art game={g} /><b>{GAMES[g].name}</b><small>{st.best != null ? `أفضل نتيجة: ${AR(st.best)}` : 'لم تلعبها بعد'}</small></a>; })}</div>
+          <div className="gm-games">{GAME_IDS.filter(g => GAMES[g].ability === a).map(g => { const st = s.games.find(x => x.game === g); return <a key={g} className="gm-card game" href={`/games/${g}`}><Art game={g} /><b>{GAMES[g].name}</b><small>{st?.best != null ? `أفضل نتيجة: ${AR(st.best)}` : 'لم تلعبها بعد'}</small></a>; })}</div>
         </section>
       ))}
           <Why />
@@ -150,7 +201,9 @@ export function GamesHub() {
             {s.challenges.filter(c => c.state !== 'waiting_me').length ? <ul className="gm-list">{s.challenges.filter(c => c.state !== 'waiting_me').slice(0, 20).map(c => <ChallengeRow key={c.id} c={c} />)}</ul> : <p className="gm-muted">لا تحديات بعد. العب جولة ثم تحدَّ بها جدك أو ابن عمك.</p>}
           </section>
         </>}
-        {tab === 'champions' && <ChampionsPanel champ={champ} />}
+        {tab === 'champions' && (champUnavailable
+          ? <p className="gm-muted" role="status">{CHAMPIONS_UNAVAILABLE}</p>
+          : <ChampionsPanel champ={champ} />)}
         {tab === 'me' && <>
       <section className="gm-card">
         <div className="gm-headrow"><h2>قدراتي</h2><a className="gm-btn quiet small" href="/games/abilities">التفاصيل</a></div>
@@ -502,7 +555,13 @@ const SHORT: Record<string, string> = { all: 'الكاملة', memory: 'الذا
 const initial = (c: AbilityChamp) => (c && !('hidden' in c) ? c.name[0] : '؟');
 
 /** The top of «العب»: this month's champion of each ability, my own place, and my أسرة; «المزيد» opens «الأبطال». */
-function ChampStrip({ champ, onMore }: { champ: Champions | null; onMore: () => void }) {
+function ChampStrip({ champ, unavailable, onMore }: { champ: Champions | null; unavailable: boolean; onMore: () => void }) {
+  if (unavailable) return (
+    <section className="gm-card gold gm-strip">
+      <h2>أبطال العائلة هذا الشهر</h2>
+      <p className="gm-muted" role="status">{CHAMPIONS_UNAVAILABLE}</p>
+    </section>
+  );
   const all = champ?.perAbility?.[0];
   const lvl = champ?.branches?.levels?.[0]; const mine = lvl?.list.find(b => b.mine); const scored = lvl?.list.filter(b => b.score !== null) ?? [];
   return (

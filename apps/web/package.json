@@ -7,11 +7,14 @@
   "scripts": {
     "dev": "pnpm --filter @qurba/tokens build && vite",
     "build": "pnpm --filter @qurba/tokens build && tsc --noEmit -p . && vite build",
+    "build:mobile": "pnpm --filter @qurba/arabic build && pnpm --filter @qurba/tokens build && tsc --noEmit -p . && vite build --mode mobile",
     "preview": "vite preview",
     "test": "node scripts/check-design-system.mjs && vitest run",
     "typecheck": "tsc --noEmit -p ."
   },
   "dependencies": {
+    "@capacitor/app": "8.1.2",
+    "@capacitor/core": "8.6.2",
     "@fontsource/amiri": "5.2.6",
     "@fontsource/ibm-plex-sans-arabic": "5.2.6",
     "@fontsource/reem-kufi": "5.2.6",
