@@ -1,5 +1,6 @@
 import { isInAppBrowser } from '../auth/api';
 import { isStoreBuild } from '../platform/buildTarget';
+import { androidPush, hasAndroidPushBridge } from '../platform/androidPush';
 
 // D-131: bringing members to turn on notifications on their device, without nagging. Everything the screens need about
 // push on this device lives here: where the device stands, turning it on (only ever from the member's own tap, never on
@@ -16,7 +17,7 @@ export type PushState =
   | 'off'             // can be turned on with one tap
   | 'on';
 
-export interface PushConfig { enabled: boolean; publicKey: string | null }
+export interface PushConfig { enabled: boolean; publicKey: string | null; androidEnabled?: boolean }
 
 const ua = () => (typeof navigator !== 'undefined' ? navigator.userAgent : '');
 export const isIos = () => /iPhone|iPad|iPod/.test(ua());
@@ -36,7 +37,7 @@ async function currentSub(): Promise<PushSubscription | null> {
 
 /** Where push stands on this device. Never asks the browser for permission. */
 export async function pushState(cfg?: PushConfig): Promise<PushState> {
-  if (isStoreBuild) return 'native_unavailable';
+  if (isStoreBuild) return androidState(cfg);
   const c = cfg ?? (await pushConfig());
   if (!c.enabled || !c.publicKey) return 'server_off';
   if (isInAppBrowser(ua())) return 'in_app';
@@ -47,13 +48,47 @@ export async function pushState(cfg?: PushConfig): Promise<PushState> {
   return 'off';
 }
 
+async function androidRegistration(): Promise<string | null> {
+  const r = await fetch('/api/push/android', { credentials: 'same-origin' });
+  if (!r.ok) return null;
+  return (await r.json() as { binding: string | null }).binding;
+}
+
+async function androidState(cfg?: PushConfig): Promise<PushState> {
+  try {
+    if (!hasAndroidPushBridge() || !(cfg ?? await pushConfig()).androidEnabled) return 'native_unavailable';
+    const status = await androidPush.status();
+    if (!status.configured) return 'native_unavailable';
+    if (status.permission === 'denied') return 'denied';
+    if (status.permission === 'granted' && status.binding && await androidRegistration() === status.binding) return 'on';
+    return 'off';
+  } catch { return 'native_unavailable'; }
+}
+
+const registerAndroid = (token: string, binding: string) => fetch('/api/push/android', {
+  method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ token, binding }),
+});
+
+function enabledOnDevice(): 'on' {
+  markAsked('on');
+  try { window.dispatchEvent(new Event('qurba:push')); } catch { /* ignore */ }
+  return 'on';
+}
+
 const post = (sub: PushSubscription) => fetch('/api/push/subscribe', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...sub.toJSON(), standalone: isStandalone() }) });
 
 /** Turns push on. Call only from the member's tap: the browser shows its own question once, and a refusal is final. */
 export async function enablePush(): Promise<'on' | 'denied' | 'error'> {
-  if (isStoreBuild) return 'error';
   try {
     const c = await pushConfig();
+    if (isStoreBuild) {
+      if (!hasAndroidPushBridge() || !c.androidEnabled) return 'error';
+      const result = await androidPush.enable();
+      if (result.permission !== 'granted') return 'denied';
+      if (!(await registerAndroid(result.token, result.binding)).ok) return 'error';
+      await androidPush.activate({ binding: result.binding });
+      return enabledOnDevice();
+    }
     if (!c.publicKey || !supported()) return 'error';
     const perm = await Notification.requestPermission();
     if (perm !== 'granted') return perm === 'denied' ? 'denied' : 'error';
@@ -61,9 +96,7 @@ export async function enablePush(): Promise<'on' | 'denied' | 'error'> {
     const sub = (await reg.pushManager.getSubscription()) ?? (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToBytes(c.publicKey) }));
     const r = await post(sub);
     if (!r.ok) return 'error';
-    markAsked('on');
-    try { window.dispatchEvent(new Event('qurba:push')); } catch { /* ignore */ }
-    return 'on';
+    return enabledOnDevice();
   } catch { return 'error'; }
 }
 
@@ -72,8 +105,13 @@ export async function enablePush(): Promise<'on' | 'denied' | 'error'> {
  * (a new phone, a reinstalled browser or a renewed subscription would otherwise go silent). Never asks anything.
  */
 export async function syncPush(): Promise<void> {
-  if (isStoreBuild) return;
   try {
+    if (isStoreBuild) {
+      if (await androidState() !== 'on') return;
+      const device = await androidPush.refresh();
+      if (device.permission === 'granted') await registerAndroid(device.token, device.binding);
+      return;
+    }
     if (!supported() || Notification.permission !== 'granted') return;
     const c = await pushConfig(); if (!c.enabled || !c.publicKey) return;
     const reg = await navigator.serviceWorker.ready;
@@ -83,7 +121,7 @@ export async function syncPush(): Promise<void> {
 }
 
 /** Sends one test notification to this member's devices. */
-export const testPush = () => fetch('/api/push/test', { method: 'POST', credentials: 'same-origin' }).then(r => (r.ok ? r.json() as Promise<{ sent: number }> : { sent: 0 }), () => ({ sent: 0 }));
+export const testPush = () => fetch(isStoreBuild ? '/api/push/android/test' : '/api/push/test', { method: 'POST', credentials: 'same-origin' }).then(r => (r.ok ? r.json() as Promise<{ sent: number }> : { sent: 0 }), () => ({ sent: 0 }));
 
 // ── When to ask (D-131): never on page load, never twice in a day, and less often after each «لاحقًا» ──
 const KEY = 'qurba.push.ask';

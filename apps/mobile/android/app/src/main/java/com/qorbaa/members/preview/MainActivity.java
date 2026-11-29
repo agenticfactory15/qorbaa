@@ -7,6 +7,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(QurbaApiPlugin.class);
+        registerPlugin(QurbaPushPlugin.class);
         super.onCreate(savedInstanceState);
     }
 }

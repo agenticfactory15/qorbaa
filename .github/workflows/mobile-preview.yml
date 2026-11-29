@@ -48,6 +48,14 @@ jobs:
           packages: 'platform-tools platforms;android-36 build-tools;36.0.0'
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter @qurba/mobile sync:android
+      - name: Set up preview Firebase client, when provided
+        env:
+          QURBA_FIREBASE_JSON: ${{ secrets.QURBA_ANDROID_STAGING_FCM_CLIENT_JSON }}
+        run: |
+          if [ -n "$QURBA_FIREBASE_JSON" ]; then
+            printf '%s' "$QURBA_FIREBASE_JSON" | jq -e 'any(.client[]; .client_info.android_client_info.package_name == "com.qorbaa.members.preview")' >/dev/null
+            printf '%s' "$QURBA_FIREBASE_JSON" > apps/mobile/android/app/google-services.json
+          fi
       - run: ./gradlew :app:assembleDebug
         working-directory: apps/mobile/android
       - uses: actions/upload-artifact@v4
@@ -118,6 +126,16 @@ jobs:
           packages: 'platform-tools platforms;android-36 build-tools;36.0.0'
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter @qurba/mobile sync:android
+      - name: Set up production Firebase client, when provided
+        env:
+          QURBA_FIREBASE_JSON: ${{ secrets.QURBA_ANDROID_FCM_CLIENT_JSON }}
+        run: |
+          if [ -n "$QURBA_FIREBASE_JSON" ]; then
+            printf '%s' "$QURBA_FIREBASE_JSON" | jq -e 'any(.client[]; .client_info.android_client_info.package_name == "com.qorbaa")' >/dev/null
+            printf '%s' "$QURBA_FIREBASE_JSON" > apps/mobile/android/app/google-services.json
+          else
+            echo 'Android push is unavailable in this bundle until its Firebase client is configured.' >> "$GITHUB_STEP_SUMMARY"
+          fi
       - run: ./gradlew :app:bundleRelease
         working-directory: apps/mobile/android
       - name: Verify production bundle

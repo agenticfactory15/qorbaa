@@ -1,12 +1,21 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { MESSAGE_PAYLOAD, PAYLOAD, PUSH_SENDER, TEST_PAYLOAD, PushService, type PushSender } from '../src/push/push.service';
 import { resetDb, startApp, testUrl, verified, type Ctx } from './helpers';
+import { ANDROID_PUSH_SENDER, type AndroidPushDevice, type AndroidPushRoute, type AndroidPushSender } from '../src/push/fcm.sender';
 
 // Web Push (FR-036, D-055) and preferences (FR-100). A capturing sender stands in for the push services; real delivery to
 // Apple and Google is not exercised here (needs VAPID keys and a device; Spike C).
 class Capture implements PushSender {
   enabled = true; publicKey = 'test-key'; sent: { endpoint: string; payload: string }[] = []; gone = new Set<string>();
   async send(s: { endpoint: string }, payload: string) { if (this.gone.has(s.endpoint)) return 'gone' as const; this.sent.push({ endpoint: s.endpoint, payload }); return 'ok' as const; }
+}
+class AndroidCapture implements AndroidPushSender {
+  enabled = false;
+  sent: { device: AndroidPushDevice; route: AndroidPushRoute }[] = [];
+  async send(device: AndroidPushDevice, route: AndroidPushRoute) {
+    this.sent.push({ device, route });
+    return 'ok' as const;
+  }
 }
 const NOON_RIYADH = new Date('2026-11-13T09:00:00Z'); // 12:00 in Riyadh
 const NIGHT_RIYADH = new Date('2026-11-13T21:00:00Z'); // 00:00 in Riyadh
@@ -15,13 +24,42 @@ const NIGHT_RIYADH = new Date('2026-11-13T21:00:00Z'); // 00:00 in Riyadh
 describe.skipIf(!testUrl)('push worker', () => {
   const ctx = {} as Ctx;
   const cap = new Capture();
+  const android = new AndroidCapture();
   let push: PushService;
-  beforeAll(async () => { process.env.PUSH_EXTRA_HOSTS = 'push.example.test'; Object.assign(ctx, await startApp([[PUSH_SENDER, cap]])); push = ctx.app.get(PushService); });
+  beforeAll(async () => {
+    process.env.PUSH_EXTRA_HOSTS = 'push.example.test';
+    Object.assign(ctx, await startApp([[PUSH_SENDER, cap], [ANDROID_PUSH_SENDER, android]]));
+    push = ctx.app.get(PushService);
+  });
   afterAll(async () => { await ctx.app?.close(); });
-  beforeEach(async () => { ctx.demo = await resetDb(ctx.pool); cap.sent = []; cap.gone.clear(); });
+  beforeEach(async () => { ctx.demo = await resetDb(ctx.pool); cap.sent = []; cap.gone.clear(); android.sent = []; android.enabled = false; cap.enabled = true; });
   const http = () => ctx.http();
   const P = () => ctx.demo.persons;
   const sub = (c: string, n = 1) => http().post('/api/push/subscribe').set('cookie', c).send({ endpoint: `https://push.example.test/${n}`, keys: { p256dh: 'k', auth: 'a' }, standalone: true });
+
+  it('sends Android test and inbox alerts only while the opted-in session is active, independently of Web Push', async () => {
+    android.enabled = true;
+    cap.enabled = false;
+    const member = await verified(ctx, 'fahd');
+    const device = { token: 'synthetic_android_device_token', binding: 'f854aac2-868e-466a-9480-9003448936d1' };
+    expect((await http().get('/api/push/config')).body).toMatchObject({ enabled: false, androidEnabled: true });
+    await http().post('/api/push/android').send(device).expect(401);
+    await http().post('/api/push/android').set('Cookie', member).send(device).expect(200);
+    await http().get('/api/push/android').set('Cookie', member).expect(200, { binding: device.binding });
+    await http().post('/api/push/android/test').set('Cookie', member).expect(200, { sent: 1 });
+    expect(android.sent).toEqual([{ device, route: 'test' }]);
+    const queue = () => ctx.pool.query(
+      "insert into push_outbox (account_id, kind) select account_id, 'comment' from person where id = $1",
+      [P().fahd],
+    );
+    await queue();
+    expect(await push.drain()).toMatchObject({ sent: 1 });
+    expect(android.sent.at(-1)).toEqual({ device, route: 'inbox' });
+    await http().post('/api/auth/logout').set('Cookie', member).expect(200);
+    await queue();
+    expect(await push.drain()).toMatchObject({ sent: 0, skipped: 1 });
+    expect(android.sent).toHaveLength(2);
+  });
 
   it('an inbox item becomes one content-free push; nothing about anyone is sent', async () => {
     const cf = await verified(ctx, 'fahd');

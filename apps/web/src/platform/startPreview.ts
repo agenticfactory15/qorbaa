@@ -5,6 +5,7 @@ import { setPreviewOrigin } from './buildTarget';
 import { previewApi, withPreviewApi } from './previewApi';
 import { isMemberDestination, previewLinkPath } from './previewLinks';
 import { androidGoogleTicket, finishAndroidGoogle } from './androidGoogle';
+import { androidPushDestination } from './androidPush';
 
 export async function startPreview(): Promise<boolean> {
   if (!Capacitor.isNativePlatform()) return false;
@@ -15,6 +16,12 @@ export async function startPreview(): Promise<boolean> {
 
   let latest = 0;
   async function route(url: string) {
+    const pushDestination = Capacitor.getPlatform() === 'android' ? androidPushDestination(url, origin) : null;
+    if (pushDestination) {
+      latest++;
+      if (location.pathname !== pushDestination) location.replace(pushDestination);
+      return;
+    }
     const googleTicket = Capacitor.getPlatform() === 'android' ? androidGoogleTicket(url, origin) : null;
     if (googleTicket) {
       latest++;
