@@ -18,6 +18,9 @@ export function NotificationsPage() {
   useEffect(() => {
     void pushConfig().then(c => { setCfg(c); return pushState(c); }).then(setState);
     fetch('/api/notifications/prefs', { credentials: 'same-origin' }).then(r => (r.ok ? r.json() : null)).then(setPrefs, () => setPrefs(null));
+    const update = () => { void pushState().then(setState); };
+    window.addEventListener('qurba:push', update);
+    return () => window.removeEventListener('qurba:push', update);
   }, []);
   async function sendTest() {
     setTest(null);

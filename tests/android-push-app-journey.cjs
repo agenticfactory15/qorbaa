@@ -22,9 +22,8 @@ const calls = [];
       const methods = {
         App: ['addListener', 'getLaunchUrl'],
         QurbaApi: ['configuration', 'request'],
-        QurbaPush: ['status', 'enable', 'activate', 'refresh'],
+        QurbaPush: ['status', 'requestOnFirstOpen', 'enable', 'activate', 'refresh'],
       };
-      let binding = '';
       window.androidBridge = {};
       window.Capacitor = {
         PluginHeaders: Object.entries(methods).map(([name, list]) => ({
@@ -35,34 +34,52 @@ const calls = [];
           if (plugin === 'App') return {};
           if (plugin === 'QurbaPush') {
             await window.recordNativeCall(method);
-            if (method === 'status') return { configured: true, permission: binding ? 'granted' : 'prompt', binding };
-            if (method === 'activate') { binding = options.binding; return {}; }
+            if (method === 'requestOnFirstOpen') {
+              if (localStorage.getItem('synthetic-prompted')) return { granted: false };
+              await window.recordNativeCall('android-system-prompt');
+              localStorage.setItem('synthetic-pending', 'synthetic-binding');
+              localStorage.setItem('synthetic-prompted', 'yes');
+              return { granted: true };
+            }
+            if (method === 'status') return {
+              configured: true,
+              permission: localStorage.getItem('synthetic-prompted') ? 'granted' : 'prompt',
+              binding: localStorage.getItem('synthetic-binding') ?? '',
+              pendingBinding: localStorage.getItem('synthetic-pending') ?? '',
+            };
+            if (method === 'activate') {
+              localStorage.setItem('synthetic-binding', options.binding);
+              localStorage.removeItem('synthetic-pending');
+              return {};
+            }
             return { permission: 'granted', token: 'synthetic_android_token', binding: 'synthetic-binding' };
           }
           if (method === 'configuration') return { origin: 'https://staging.example.test' };
           await window.recordNativeCall(options.path);
           const replies = {
-            '/api/auth/me': { signedIn: true, password: null, google: true },
+            '/api/auth/me': localStorage.getItem('synthetic-signed-in') ? { signedIn: true, password: null, google: true } : null,
             '/api/push/config': { enabled: false, publicKey: null, androidEnabled: true },
-            '/api/push/android': { ok: true, binding },
+            '/api/push/android': { ok: true, binding: localStorage.getItem('synthetic-binding') },
             '/api/push/android/test': { sent: 1 },
           };
           const data = replies[options.path];
           const bytes = new TextEncoder().encode(JSON.stringify(data ?? { error: 'not_found' }));
-          return { status: data ? 200 : 404, contentType: 'application/json', body: btoa(String.fromCharCode(...bytes)) };
+          return { status: data ? 200 : options.path === '/api/auth/me' ? 401 : 404, contentType: 'application/json', body: btoa(String.fromCharCode(...bytes)) };
         },
       };
     });
+    await page.goto(origin);
+    await page.waitForFunction(() => localStorage.getItem('synthetic-prompted') === 'yes');
+    assert(!calls.includes('refresh'), 'A signed-out device must not obtain an FCM token');
+    assert(!calls.includes('/api/push/android'), 'A signed-out device must not register with the member API');
+    await page.evaluate(() => localStorage.setItem('synthetic-signed-in', 'yes'));
     await page.goto(origin + '/notifications');
-    const enable = page.getByRole('button', { name: 'فعّل التنبيهات' });
-    await enable.waitFor();
-    assert(!calls.includes('enable'), 'Android permission must wait for the member’s tap');
-    await enable.tap();
     await page.getByRole('button', { name: 'أرسل تنبيهًا تجريبيًا' }).tap();
     await page.getByText(/أُرسل تنبيه تجريبي/).waitFor();
     assert(calls.includes('/api/push/android/test'));
     assert(!calls.includes('/api/push/subscribe'));
+    assert.equal(calls.filter(call => call === 'android-system-prompt').length, 1);
     assert.deepEqual(errors, []);
-    console.log('PASS Android FCM journey: enable on tap, then send a test to the registered device.');
+    console.log('PASS Android FCM journey: first-open permission, register after sign-in, and send a test alert.');
   } finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

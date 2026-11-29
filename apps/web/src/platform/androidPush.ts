@@ -5,7 +5,8 @@ type Permission = 'granted' | 'prompt' | 'denied';
 type Registration = { permission: 'granted'; token: string; binding: string } | { permission: 'denied' };
 
 export const androidPush = registerPlugin<{
-  status(): Promise<{ configured: boolean; permission: Permission; binding: string }>;
+  status(): Promise<{ configured: boolean; permission: Permission; binding: string; pendingBinding?: string }>;
+  requestOnFirstOpen(): Promise<{ granted: boolean }>;
   enable(): Promise<Registration>;
   refresh(): Promise<Registration>;
   activate(options: { binding: string }): Promise<void>;

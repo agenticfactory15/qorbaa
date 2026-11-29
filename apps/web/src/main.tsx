@@ -16,6 +16,7 @@ import { applyTheme } from './frame/theme';
 import { session } from './frame/AppFrame';
 import { identify, pageview } from './frame/analytics';
 import { endLaunch } from './frame/launch';
+import { requestAndroidPushOnFirstOpen, syncPush } from './notifications/push';
 
 applyTheme();
 
@@ -23,9 +24,17 @@ const root = createRoot(document.getElementById('root')!);
 
 function renderApp() {
   // D-098: identify before the first event, then one page view by route.
-  void session().then(me => { if (me) identify(me.analytics ?? null); pageview(location.pathname); });
+  const currentMember = session();
+  void currentMember.then(me => { if (me) identify(me.analytics ?? null); pageview(location.pathname); });
   root.render(<StrictMode><Root /></StrictMode>);
-  requestAnimationFrame(() => endLaunch());
+  requestAnimationFrame(() => {
+    endLaunch();
+    if (isStoreBuild) {
+      void requestAndroidPushOnFirstOpen().then(async granted => {
+        if (granted && await currentMember) await syncPush();
+      });
+    }
+  });
 }
 
 if (isStoreBuild) {

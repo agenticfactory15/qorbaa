@@ -3,6 +3,7 @@ package com.qorbaa.members.preview;
 import android.Manifest;
 import android.app.NotificationManager;
 import android.content.Context;
+import android.content.SharedPreferences;
 import android.os.Build;
 import androidx.core.app.NotificationManagerCompat;
 import com.getcapacitor.JSObject;
@@ -21,12 +22,20 @@ import java.util.UUID;
     @Permission(alias = "notifications", strings = { Manifest.permission.POST_NOTIFICATIONS })
 })
 public class QurbaPushPlugin extends Plugin {
+    private static SharedPreferences preferences(Context context) {
+        return context.getSharedPreferences("qurba.android.push", Context.MODE_PRIVATE);
+    }
+
+    private SharedPreferences preferences() {
+        return preferences(getContext());
+    }
+
     private boolean configured() {
         return !FirebaseApp.getApps(getContext()).isEmpty();
     }
 
     static String binding(Context context) {
-        return context.getSharedPreferences("qurba.android.push", Context.MODE_PRIVATE).getString("binding", "");
+        return preferences(context).getString("binding", "");
     }
 
     private String permission() {
@@ -41,7 +50,30 @@ public class QurbaPushPlugin extends Plugin {
 
     @PluginMethod
     public void status(PluginCall call) {
-        call.resolve(new JSObject().put("configured", configured()).put("permission", permission()).put("binding", binding(getContext())));
+        call.resolve(new JSObject().put("configured", configured()).put("permission", permission())
+            .put("binding", binding(getContext())).put("pendingBinding", preferences().getString("pending_binding", "")));
+    }
+
+    @PluginMethod
+    public void requestOnFirstOpen(PluginCall call) {
+        SharedPreferences prefs = preferences();
+        if (!configured() || Build.VERSION.SDK_INT < 33 || prefs.getBoolean("first_permission_requested", false)
+            || !permission().equals("prompt")) {
+            call.resolve(new JSObject().put("granted", false));
+            return;
+        }
+        prefs.edit().putBoolean("first_permission_requested", true).apply();
+        requestPermissionForAlias("notifications", call, "afterFirstOpen");
+    }
+
+    @PermissionCallback
+    private void afterFirstOpen(PluginCall call) {
+        boolean granted = permission().equals("granted");
+        if (granted) {
+            preferences().edit().putString("pending_binding", UUID.randomUUID().toString()).apply();
+            QurbaMessagingService.createChannel(getContext());
+        }
+        call.resolve(new JSObject().put("granted", granted));
     }
 
     @PluginMethod
@@ -51,6 +83,7 @@ public class QurbaPushPlugin extends Plugin {
             return;
         }
         if (Build.VERSION.SDK_INT >= 33 && permission().equals("prompt")) {
+            preferences().edit().putBoolean("first_permission_requested", true).apply();
             requestPermissionForAlias("notifications", call, "afterPermission");
         } else {
             afterPermission(call);
@@ -69,7 +102,8 @@ public class QurbaPushPlugin extends Plugin {
 
     @PluginMethod
     public void refresh(PluginCall call) {
-        String active = binding(getContext());
+        String pending = preferences().getString("pending_binding", "");
+        String active = pending.isEmpty() ? binding(getContext()) : pending;
         if (configured() && permission().equals("granted") && !active.isEmpty()) {
             token(call, active);
         } else {
@@ -94,13 +128,13 @@ public class QurbaPushPlugin extends Plugin {
             call.reject("Invalid device registration");
             return;
         }
-        getContext().getSharedPreferences("qurba.android.push", Context.MODE_PRIVATE).edit().putString("binding", binding).apply();
+        preferences().edit().putString("binding", binding).remove("pending_binding").apply();
         call.resolve();
     }
 
     @PluginMethod
     public void clear(PluginCall call) {
-        getContext().getSharedPreferences("qurba.android.push", Context.MODE_PRIVATE).edit().remove("binding").apply();
+        preferences().edit().remove("binding").remove("pending_binding").apply();
         getContext().getSystemService(NotificationManager.class).cancelAll();
         call.resolve();
     }

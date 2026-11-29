@@ -31,6 +31,16 @@ export const pushConfig = () => (cfgCache ??= fetch('/api/push/config').then(r =
 /** Tests only. */
 export const resetPushConfig = () => { cfgCache = null; };
 
+/** Android 13+: request permission on the first eligible open, without registering a device before sign-in. */
+export async function requestAndroidPushOnFirstOpen(): Promise<boolean> {
+  try {
+    if (!hasAndroidPushBridge() || !(await pushConfig()).androidEnabled) return false;
+    const { granted } = await androidPush.requestOnFirstOpen();
+    if (granted) window.dispatchEvent(new Event('qurba:push'));
+    return granted;
+  } catch { return false; }
+}
+
 async function currentSub(): Promise<PushSubscription | null> {
   try { const reg = await navigator.serviceWorker.getRegistration(); return (await reg?.pushManager.getSubscription()) ?? null; } catch { return null; }
 }
@@ -77,7 +87,7 @@ function enabledOnDevice(): 'on' {
 
 const post = (sub: PushSubscription) => fetch('/api/push/subscribe', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...sub.toJSON(), standalone: isStandalone() }) });
 
-/** Turns push on. Call only from the member's tap: the browser shows its own question once, and a refusal is final. */
+/** Turns push on from the member's tap. */
 export async function enablePush(): Promise<'on' | 'denied' | 'error'> {
   try {
     const c = await pushConfig();
@@ -100,6 +110,21 @@ export async function enablePush(): Promise<'on' | 'denied' | 'error'> {
   } catch { return 'error'; }
 }
 
+let androidSync: Promise<void> | null = null;
+
+async function syncAndroidPush(): Promise<void> {
+  if (!hasAndroidPushBridge() || !(await pushConfig()).androidEnabled) return;
+  const status = await androidPush.status();
+  if (!status.configured || status.permission !== 'granted') return;
+  if (!status.pendingBinding && (!status.binding || await androidRegistration() !== status.binding)) return;
+  const device = await androidPush.refresh();
+  if (device.permission !== 'granted' || !(await registerAndroid(device.token, device.binding)).ok) return;
+  if (status.pendingBinding) {
+    await androidPush.activate({ binding: device.binding });
+    enabledOnDevice();
+  }
+}
+
 /**
  * On each app start: if this device already allowed notifications, make sure the server still has its subscription
  * (a new phone, a reinstalled browser or a renewed subscription would otherwise go silent). Never asks anything.
@@ -107,9 +132,7 @@ export async function enablePush(): Promise<'on' | 'denied' | 'error'> {
 export async function syncPush(): Promise<void> {
   try {
     if (isStoreBuild) {
-      if (await androidState() !== 'on') return;
-      const device = await androidPush.refresh();
-      if (device.permission === 'granted') await registerAndroid(device.token, device.binding);
+      await (androidSync ??= syncAndroidPush().finally(() => { androidSync = null; }));
       return;
     }
     if (!supported() || Notification.permission !== 'granted') return;

@@ -1,6 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { askPush, markAsked, mayAsk, pushState, resetPushConfig } from '../notifications/push';
+import { askPush, markAsked, mayAsk, pushState, requestAndroidPushOnFirstOpen, resetPushConfig, syncPush } from '../notifications/push';
 import { PushAskSheet } from '../notifications/PushPrompts';
 import { NotificationsPage } from '../notifications/Notifications';
 import { androidPush } from '../platform/androidPush';
@@ -12,7 +12,7 @@ vi.mock('../platform/buildTarget', async importOriginal => ({
 }));
 vi.mock('../platform/androidPush', () => ({
   hasAndroidPushBridge: () => target.hasAndroid,
-  androidPush: { status: vi.fn(), enable: vi.fn(), activate: vi.fn(), refresh: vi.fn() },
+  androidPush: { status: vi.fn(), requestOnFirstOpen: vi.fn(), enable: vi.fn(), activate: vi.fn(), refresh: vi.fn() },
 }));
 
 // D-131: inviting members to turn on notifications, without nagging. Browser push is stubbed (jsdom has none).
@@ -102,16 +102,40 @@ describe('D-131: the ask after an action', () => {
 });
 
 describe('D-131: «التنبيهات»', () => {
+  it('requests Android permission on first open and registers only when signed-in sync runs', async () => {
+    target.isStoreBuild = true;
+    target.hasAndroid = true;
+    vi.mocked(androidPush.requestOnFirstOpen).mockResolvedValue({ granted: true });
+    vi.mocked(androidPush.status).mockResolvedValue({ configured: true, permission: 'granted', binding: '', pendingBinding: 'first-binding' });
+    vi.mocked(androidPush.refresh).mockResolvedValue({ permission: 'granted', token: 'synthetic-token', binding: 'first-binding' });
+    const fetch = vi.fn((url: string) => url.endsWith('/api/push/config')
+      ? reply({ enabled: false, publicKey: null, androidEnabled: true })
+      : reply({ ok: true }));
+    vi.stubGlobal('fetch', fetch);
+
+    expect(await requestAndroidPushOnFirstOpen()).toBe(true);
+    expect(androidPush.requestOnFirstOpen).toHaveBeenCalledTimes(1);
+    expect(androidPush.refresh).not.toHaveBeenCalled();
+    expect(fetch.mock.calls.map(call => call[0])).toEqual(['/api/push/config']);
+    await Promise.all([syncPush(), syncPush()]);
+    expect(androidPush.refresh).toHaveBeenCalledTimes(1);
+    expect(androidPush.activate).toHaveBeenCalledWith({ binding: 'first-binding' });
+    expect(fetch.mock.calls.map(call => call[0])).toEqual(['/api/push/config', '/api/push/android']);
+  });
+
   it('asks for Android permission only after a tap and registers the phone without Web Push', async () => {
     target.isStoreBuild = true;
     target.hasAndroid = true;
     vi.mocked(androidPush.status).mockResolvedValue({ configured: true, permission: 'prompt', binding: '' });
+    vi.mocked(androidPush.activate).mockImplementation(async ({ binding }) => {
+      vi.mocked(androidPush.status).mockResolvedValue({ configured: true, permission: 'granted', binding });
+    });
     vi.mocked(androidPush.enable).mockResolvedValue({
       permission: 'granted', token: 'synthetic-android-token', binding: 'synthetic-binding',
     });
     const fetch = vi.fn((url: string, _init?: RequestInit) => url.endsWith('/api/push/config')
       ? reply({ enabled: false, publicKey: null, androidEnabled: true })
-      : url.endsWith('/test') ? reply({ sent: 1 }) : reply({ ok: true }));
+      : url.endsWith('/test') ? reply({ sent: 1 }) : reply({ ok: true, binding: 'synthetic-binding' }));
     vi.stubGlobal('fetch', fetch);
     render(<NotificationsPage />);
     const enable = await screen.findByRole('button', { name: 'فعّل التنبيهات' });
