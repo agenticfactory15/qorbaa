@@ -41,6 +41,8 @@ Android Google sign-in and linking use the existing Google web client and regist
 
 ## Before a member pilot
 
+System notifications require a native push transport in the store apps. The current builds display notifications in the in-app inbox. The web app can request Web Push permission separately after the member taps the enable button.
+
 - On both platforms, verify email sign-in, recovery, logout and restart with a synthetic account. Try a personal and a public family invitation from WhatsApp and return to a protected news or tree link after signing in. Try the same links with the app absent. The deployment owner administers the association files and signing identities.
 - Verify the Google browser OAuth handoff on Android, native notifications and registration cleanup, and device handling for downloads, sharing, keyboard, navigation and the large tree. The iOS preview directs members who use only Google to the website. The existing web push channel stays available on the PWA.
 - Complete account deletion and privacy disclosures, agree on final package IDs and store accounts, and keep release signing and submission separate from preview builds.

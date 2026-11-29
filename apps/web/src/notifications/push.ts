@@ -1,4 +1,5 @@
 import { isInAppBrowser } from '../auth/api';
+import { isStoreBuild } from '../platform/buildTarget';
 
 // D-131: bringing members to turn on notifications on their device, without nagging. Everything the screens need about
 // push on this device lives here: where the device stands, turning it on (only ever from the member's own tap, never on
@@ -7,6 +8,7 @@ import { isInAppBrowser } from '../auth/api';
 export type PushState =
   | 'loading'
   | 'server_off'      // Qurba has no push keys yet
+  | 'native_unavailable' // this store build has no system push transport
   | 'unsupported'     // this browser has no Web Push
   | 'in_app'          // opened inside WhatsApp or another app's browser
   | 'ios_install'     // iPhone: works only from Qurba added to the home screen
@@ -34,6 +36,7 @@ async function currentSub(): Promise<PushSubscription | null> {
 
 /** Where push stands on this device. Never asks the browser for permission. */
 export async function pushState(cfg?: PushConfig): Promise<PushState> {
+  if (isStoreBuild) return 'native_unavailable';
   const c = cfg ?? (await pushConfig());
   if (!c.enabled || !c.publicKey) return 'server_off';
   if (isInAppBrowser(ua())) return 'in_app';
@@ -48,6 +51,7 @@ const post = (sub: PushSubscription) => fetch('/api/push/subscribe', { method: '
 
 /** Turns push on. Call only from the member's tap: the browser shows its own question once, and a refusal is final. */
 export async function enablePush(): Promise<'on' | 'denied' | 'error'> {
+  if (isStoreBuild) return 'error';
   try {
     const c = await pushConfig();
     if (!c.publicKey || !supported()) return 'error';
@@ -68,6 +72,7 @@ export async function enablePush(): Promise<'on' | 'denied' | 'error'> {
  * (a new phone, a reinstalled browser or a renewed subscription would otherwise go silent). Never asks anything.
  */
 export async function syncPush(): Promise<void> {
+  if (isStoreBuild) return;
   try {
     if (!supported() || Notification.permission !== 'granted') return;
     const c = await pushConfig(); if (!c.enabled || !c.publicKey) return;

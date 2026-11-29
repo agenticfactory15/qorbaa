@@ -4,6 +4,12 @@ import { askPush, markAsked, mayAsk, pushState, resetPushConfig } from '../notif
 import { PushAskSheet } from '../notifications/PushPrompts';
 import { NotificationsPage } from '../notifications/Notifications';
 
+const target = vi.hoisted(() => ({ isStoreBuild: false }));
+vi.mock('../platform/buildTarget', async importOriginal => ({
+  ...await importOriginal<typeof import('../platform/buildTarget')>(),
+  get isStoreBuild() { return target.isStoreBuild; },
+}));
+
 // D-131: inviting members to turn on notifications, without nagging. Browser push is stubbed (jsdom has none).
 const reply = (body: unknown, status = 200) => Promise.resolve(new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } }));
 const sub = { toJSON: () => ({ endpoint: 'https://fcm.googleapis.com/x', keys: { p256dh: 'k', auth: 'a' } }) };
@@ -15,7 +21,7 @@ function device(permission: NotificationPermission, ua = 'Mozilla/5.0 (Linux; An
   Object.defineProperty(navigator, 'serviceWorker', { configurable: true, value: { ready: Promise.resolve({ pushManager: pm }), getRegistration: async () => ({ pushManager: pm }) } });
   Object.defineProperty(navigator, 'userAgent', { configurable: true, get: () => ua });
 }
-beforeEach(() => { resetPushConfig(); current = null; localStorage.clear(); sessionStorage.clear(); });
+beforeEach(() => { resetPushConfig(); target.isStoreBuild = false; current = null; localStorage.clear(); sessionStorage.clear(); });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
 describe('D-131: where push stands on this device', () => {
@@ -91,6 +97,16 @@ describe('D-131: the ask after an action', () => {
 });
 
 describe('D-131: «التنبيهات»', () => {
+  it('explains the inbox in the store app even when browser push is enabled', async () => {
+    target.isStoreBuild = true;
+    vi.stubGlobal('fetch', vi.fn((url: string) => url.endsWith('/api/push/config') ? reply({ enabled: true, publicKey: 'BAAA' }) : reply(null, 401)));
+    device('default');
+    render(<NotificationsPage />);
+    expect(await screen.findByText(/تنبيهات النظام غير متاحة في هذه النسخة/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'فعّل التنبيهات' })).toBeNull();
+    expect(Notification.requestPermission).not.toHaveBeenCalled();
+  });
+
   it('when on: says so and sends a test notification', async () => {
     current = sub;
     const fetch = vi.fn((url: string) => url.endsWith('/api/push/config') ? reply({ enabled: true, publicKey: 'BAAA' }) : url.endsWith('/api/push/test') ? reply({ sent: 1 }) : reply({ joins: true, news: true, comments: true, corrections: true, aid: true, games: true }));
