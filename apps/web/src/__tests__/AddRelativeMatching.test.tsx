@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AddRelativeSheet } from '../tree/TreeActions';
 import type { RelationKind } from '../tree/api';
@@ -22,6 +22,15 @@ describe('smart relative entry (D-169)', () => {
     vi.stubGlobal('fetch', vi.fn(() => json([])));
     render(<AddRelativeSheet node={{ ...base, gender }} initial={relation} onClose={() => {}} onAdded={() => {}} />);
     expect(!!screen.queryByLabelText(familyInput)).toBe(ask);
+  });
+
+  it('owner, 2026-12-01: a son of a man is never asked his family name, even when the family is not recorded', async () => {
+    const f = vi.fn(() => json({ family: null, father: null, mother: null }));
+    vi.stubGlobal('fetch', f);
+    render(<AddRelativeSheet node={base} initial="son" onClose={() => {}} onAdded={() => {}} />);
+    await act(async () => { await new Promise(r => setTimeout(r, 0)); });
+    expect(f).toHaveBeenCalled();
+    expect(screen.queryByLabelText(familyInput)).toBeNull();
   });
 
   it('infers a sibling’s family until the user selects a maternal-only sibling', () => {
