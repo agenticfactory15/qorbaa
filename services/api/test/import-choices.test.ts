@@ -78,10 +78,7 @@ describe.skipIf(!testUrl)('import: root, found and new people', () => {
     const body = { anchorXref: '@A4@', anchorPersonId: khalid, rootPersonId: root, fill: ['@A3@'], edits: { '@A6@': { given: 'طلال', birthYear: 1982 } } };
     expect((await ctx.http().post(`/api/imports/${up}/commit`).set('cookie', cookie).send({ ...body, edits: { '@A6@': { given: 'x1' } } })).body).toEqual({ error: 'name_invalid' });
     expect((await ctx.http().post(`/api/imports/${up}/commit`).set('cookie', cookie).send(body)).status).toBe(200);
-    const before = (await ctx.pool.query('select birth_year, life_status from person where id = $1', [saad])).rows[0];
-    expect(before).toEqual({ birth_year: null, life_status: 'unknown' }); // nothing before the confirmation
-    const pending = (await ctx.http().get('/api/changes/pending').set('cookie', cookie)).body;
-    expect((await ctx.http().post(`/api/changes/${pending[0].id}/answer`).set('cookie', cookie).send({ answer: 'yes' })).body).toMatchObject({ state: 'applied' });
+    expect((await ctx.http().get('/api/changes/pending').set('cookie', cookie)).body).toEqual([]); // his own choice is the confirmation (2026-11-26)
     expect((await ctx.pool.query('select birth_year, life_status, death_year from person where id = $1', [saad])).rows[0]).toEqual({ birth_year: 1925, life_status: 'deceased', death_year: 1990 });
     // The new son, as he corrected him; nobody twice.
     const t = await ctx.http().get(`/api/tree/focus/${saad}`).set('cookie', cookie);

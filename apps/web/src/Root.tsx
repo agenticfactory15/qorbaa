@@ -6,6 +6,7 @@ import { ProfileCompletion } from './profile/ProfileCompletion';
 import { TreeScreen } from './tree/TreeScreen';
 import { FamilyConnections } from './tree/FamilyConnections';
 import { PrintTreePage } from './tree/PrintTree';
+import { FamilyChangesPage } from './tree/FamilyChanges';
 import { Confirmations, ImportScreen } from './imports/ImportScreen';
 import { BulkInvite } from './tree/BulkInvite';
 import { MyEdits } from './tree/MyEdits';
@@ -63,6 +64,7 @@ export function Root({ path = window.location.pathname, search = window.location
   // Owner's note of 2026-11-24: «جودة البيانات».
   if (/^\/tree\/quality\/?$/.test(path)) return frame('tree', <DataQuality />);
   if (/^\/tree\/print\/?$/.test(path)) return frame('tree', <PrintTreePage search={search} />);
+  if (/^\/tree\/changes\/?$/.test(path)) return frame('tree', <FamilyChangesPage search={search} />);
   // /tree/<person>: opens on that person, his card showing «صلة القرابة» (the public lineage card links here).
   const treeAt = /^\/tree\/([0-9a-f-]{36})\/?$/.exec(path)?.[1];
   if (treeAt) return frame('tree', <TreeScreen start={treeAt} fix={new URLSearchParams(search).get('fix') ?? undefined} />);

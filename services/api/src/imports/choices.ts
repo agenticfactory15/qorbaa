@@ -100,7 +100,7 @@ export type FamilyChoice = 'family' | 'none';
  *    to her own family later from her editor (D-171). With `spousesOwn` false, he or she joins the
  *    spouse's family. `choices` (the member's per-person answers) win over both.
  */
-export function familiesOf(s: Analysis, o: { mode?: 'member' | 'family'; group?: { id: string; name: string } | null; spousesOwn?: boolean; choices?: Map<string, FamilyChoice> } = {}): Map<string, FamilyOf> {
+export function familiesOf(s: Analysis, o: { mode?: 'member' | 'family'; group?: { id: string; name: string } | null; spousesOwn?: boolean; choices?: Map<string, FamilyChoice>; anchor?: string | null } = {}): Map<string, FamilyOf> {
   const { byX, fatherOf } = fathers(s);
   const married = marriedIn(s);
   const spousesOwn = o.spousesOwn ?? true;
@@ -112,7 +112,13 @@ export function familiesOf(s: Analysis, o: { mode?: 'member' | 'family'; group?:
   const lineHasGroup = (x: string) => { for (let cur: string | undefined = x, n = 0; cur && n < 200; cur = fatherOf.get(cur), n++) if (isGroup(byX.get(cur)?.surname ?? null)) return true; return false; };
   const byName = (name: string | null): FamilyOf => (!name ? null : isGroup(name) ? { id: g!.id } : { name });
   const out = new Map<string, FamilyOf>();
+  // D-193: an import puts in the importer's family the people of his lineage. The anchor is the importer himself, so
+  // everyone on his father line (his ancestors, uncles, cousins, brothers, children by sons and daughters) is of his
+  // family whatever surname the file gives them, or none (owner's report: the family page counted two names after he
+  // imported his whole line, because the file's names carried no surname).
+  const lineOf = o.anchor && byX.has(o.anchor) && !married.has(o.anchor) ? top(o.anchor) : null;
   const base = (x: string): FamilyOf => {
+    if (o.mode !== 'family' && g && lineOf && top(x) === lineOf) return { id: g.id };
     if (o.mode !== 'family' || !g) return byName(lineSur(x));
     // The admin's new family: a line that starts with someone who married in belongs to his own family.
     if (married.has(top(x))) return byName(lineSur(x));

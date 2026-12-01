@@ -155,10 +155,13 @@ export class TreeService {
     )).rows.map(row => row.id);
   }
 
+  /** Owner's report: after importing his own file he was still «alone», since the import's people carry his account as creator. A person from an import is a relative like any other (a rolled-back import removes them again). */
   private async alone(accountId: string, me: string): Promise<boolean> {
     const r = await this.pool.query<{ others: number }>(
       `select count(*)::int as others from person o where o.component_id = (select component_id from person where id = $2) and o.id <> $2
-          and (o.account_id is not null or not exists (select 1 from person_record pr where pr.person_id = o.id and pr.created_by = $1))`, [accountId, me]);
+          and (o.account_id is not null
+               or not exists (select 1 from person_record pr where pr.person_id = o.id and pr.created_by = $1)
+               or exists (select 1 from person_record pr where pr.person_id = o.id and pr.import_batch_id is not null))`, [accountId, me]);
     return r.rows[0]!.others === 0;
   }
 

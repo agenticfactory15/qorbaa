@@ -206,8 +206,8 @@ export class ImportsService {
   }
 
   /** The family each person joins: owner's note of 2026-11-24, with his answers. */
-  private static families(s: Analysis, own: { id: string; name: string } | null, body: ImportChoice): Map<string, FamilyOf> {
-    return familiesOf(s, { mode: 'member', group: own, spousesOwn: body.spousesOwn !== false, choices: familyChoices(body.families, new Set(s.individuals.map(i => i.xref))) });
+  private static families(s: Analysis, own: { id: string; name: string } | null, body: ImportChoice, anchor: string | null = null): Map<string, FamilyOf> {
+    return familiesOf(s, { mode: 'member', group: own, anchor, spousesOwn: body.spousesOwn !== false, choices: familyChoices(body.families, new Set(s.individuals.map(i => i.xref))) });
   }
 
   private async batch(accountId: string, id: string, c: Pool | PoolClient = this.pool, lock = false) {
@@ -510,7 +510,7 @@ export class ImportsService {
         where b.uploaded_by = $1 and b.state = 'committed' and b.id <> $2 limit 1`, [accountId, id]);
     const list = (xs: string[]) => xs.slice(0, 3000).map(x => ({ xref: x, nasab: nasab(x) }));
     const own = await this.ownFamily(this.pool, me.personId);
-    const fams = ImportsService.families(r.s, own, body);
+    const fams = ImportsService.families(r.s, own, body, r.anchorXref);
     const married = marriedIn(r.s);
     const fills = await this.fillsOf(s, matched);
     const fillOn = ImportsService.fillChoice(body.fill);
@@ -571,7 +571,7 @@ export class ImportsService {
         [accountId, JSON.stringify({ batch: id, file: b.file_name }), 'استيراد ملف GEDCOM'])).rows[0]!.id;
 
       const own = await this.ownFamily(c, me.personId);
-      const w = await writeTree(c, s, { batchId: id, accountId, changeSet: cs, component: me.component, families: ImportsService.families(s, own, body), now });
+      const w = await writeTree(c, s, { batchId: id, accountId, changeSet: cs, component: me.component, families: ImportsService.families(s, own, body, anchorXref), now });
       const { pid, rid } = w;
       if (!w.ok.has(anchorXref)) throw bad('anchor_invalid');
       // The branch is its own island until the anchor is confirmed (writeTree gave it its own family ids).
@@ -598,7 +598,9 @@ export class ImportsService {
       const fillOn = ImportsService.fillChoice(body.fill);
       const fillR = [...matchedX].filter(fillOn).map(x => rid.get(x)).filter((x): x is string => !!x);
       if (fillR.length) await c.query('update identity_link set fill_facts = true where record_id = any($1::uuid[])', [fillR]);
-      const pending = new Set(changeOf.values()).size;
+      // Owner, 2026-11-26: the anchor is himself and he chose it, so the links that need only his confirmation apply now.
+      let pending = 0;
+      for (const ch of new Set(changeOf.values())) if (!(await this.changes.applyImportOwnLinks(c, ch, accountId))) pending++;
       const counts = { ...s.counts, writtenPersons: w.persons, writtenRelations: w.parentRows + w.spouseRows, pendingLinks: pending, impliedLinks: implied.length + same.length, skipped: w.skipped, excluded: far.size };
       await c.query(
         `update import_batch set state = 'committed', committed_at = now(), change_set_id = $2, anchor_xref = $3, anchor_person_id = $4,

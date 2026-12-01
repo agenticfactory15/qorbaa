@@ -112,8 +112,10 @@ export function AddRelativeSheet({ node, onClose, onAdded, initial = null }: { n
   const pairAsked = !pickedWife && ((relation === 'mother' && !!ch?.father) || (relation === 'father' && !!ch?.mother));
   const ownKids = relation === 'wife' ? ch?.motherlessChildren ?? [] : relation === 'husband' ? ch?.fatherlessChildren ?? [] : [];
   const unanswered = (fatherWives.length > 0 && motherPick === null) || (pairAsked && pair === null);
-  const inherited = (relation === 'father' || (sibling && !!node.hasFather && shareFather) || (child && node.gender === 'm'))
-    ? ch?.family !== null : child && node.gender === 'f' && !!other && ch?.spouseFamilyKnown?.[other] !== false;
+  // Owner, 2026-12-01: a relative on the father's line (his father, his son or daughter, a brother or sister through the
+  // father) belongs to the same family, so his family name is never asked; it is asked for a wife, a husband, a mother.
+  const inherited = relation === 'father' || (sibling && !!node.hasFather && shareFather) || (child && node.gender === 'm')
+    || (child && node.gender === 'f' && !!other && ch?.spouseFamilyKnown?.[other] !== false);
   const fatherName = relation === 'son' || relation === 'daughter' ? (node.gender === 'm' ? node.name : other ? spouses.find(sp => sp.id === other)?.name ?? null : null) : null;
   const fatherKnown = !!fatherName && !askFather;
   function clearMatch() { setMatchPrompt(null); setError(null); setSame(null); setNotAdded(false); }

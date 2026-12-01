@@ -11,3 +11,4 @@ Quick reminders:
 - No fake features. Privacy is each person's choice (D-046); women are seen by their mahrams and the women of the family by default (D-101). Money goes only through the family fund's bank accounts (D-100). Lineage disputes are shown, never resolved by the app. No personal data in AI tools; use synthetic data.
 - For prototype changes, keep `prototype/project/` identical to the published Design artifact, and rebuild `prototype/viewer.html`.
 - Replies to the product owner are in Arabic unless he writes in English.
+- **Save credit (owner's standing rule, 2026-12-01): never spawn subagents or parallel workers; do the work directly, read only the lines you need, run the narrowest tests while iterating and the full suites once before a PR, and avoid repeated polling.**

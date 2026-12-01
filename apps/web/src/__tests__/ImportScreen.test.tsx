@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Root } from '../Root';
+import { importFileProblem } from '../imports/importFile';
 
 // GEDCOM import journey (UX-SPEC §8.4) and confirmations (FR-026). services/api/test/imports.test.ts covers the server for real.
 const reply = (body: unknown, status = 200) => Promise.resolve(new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } }));
@@ -17,7 +18,8 @@ const filePeople = [
   { xref: '@I1@', nasab: 'فهد بن عبدالله بن سعد الاصطناعي', sex: 'm', birthYear: 1990, deceased: false, sameName: 1, line: ['@I5@'], mother: null },
   { xref: '@I9@', nasab: 'فهد بن عبدالله بن سعد بن ناصر الاصطناعي', sex: 'm', birthYear: 2001, deceased: false, sameName: 1, line: [], mother: null },
 ];
-const route = (url: string) => url.includes('/api/tree/focus/me') ? reply({ me: 'fahd' }) : url.includes('/people?q=') ? reply(filePeople) : url === '/api/imports' ? reply([{ id: '22222222-2222-2222-2222-222222222222', state: 'committed', fileName: 'old.ged', individuals: 12 }]) : null;
+const share = { suggestedSlug: 'alwadi', invite: { slug: 'alwadi', link: 'https://qorbaa.com/f/alwadi', text: 'شجرة عائلة الاصطناعي في قُربى https://qorbaa.com/f/alwadi' }, canEdit: false, about: null, publishedAbout: false, aboutUpToDate: true };
+const route = (url: string) => url.includes('/api/tree/focus/me') ? reply({ me: 'fahd' }) : url.includes('/api/family/share') ? reply(share) : url.includes('/people?q=') ? reply(filePeople) : url === '/api/imports' ? reply([{ id: '22222222-2222-2222-2222-222222222222', state: 'committed', fileName: 'old.ged', individuals: 12 }]) : null;
 
 describe('GEDCOM import journey', () => {
   it('says what is and is not imported before upload, then previews counts, skipped data and problems', async () => {
@@ -36,6 +38,23 @@ describe('GEDCOM import journey', () => {
     expect(screen.getByText(/أرقام هواتف \(٢\)، ملاحظات \(١\)/)).toBeTruthy();
     expect(screen.getByText(/لم يُحدَّد هل هو ذكر أم أنثى: مجهول/)).toBeTruthy();
     expect(screen.queryByText(/ادمج/)).toBeNull(); // no «ادمج الكل»
+  });
+
+  it('owner’s report: the file input does not filter by type (phones grey out «.ged»); an unsupported file is refused with a clear message', async () => {
+    const fetch = vi.fn((url: string) => route(url) ?? reply(preview()));
+    vi.stubGlobal('fetch', fetch);
+    render(<Root path="/import" search="" />);
+    const input = document.querySelector('input[type=file]') as HTMLInputElement;
+    expect(input.hasAttribute('accept')).toBe(false);
+    await act(async () => { fireEvent.change(input, { target: { files: [new File(['x'], 'photo.jpg')] } }); });
+    expect((await screen.findByRole('alert')).textContent).toMatch(/غير مدعوم/);
+    expect(fetch.mock.calls.some(c => String(c[0]).startsWith('/api/imports?name='))).toBe(false);
+  });
+
+  it('checks the chosen file by extension: .ged in any case, .txt, .xlsx and .csv pass; others and empty files do not', () => {
+    for (const name of ['family.ged', 'FAMILY.GED', 'family.Ged', 'family.txt', 'a.xlsx', 'a.csv', 'شجرة العائلة.ged']) expect(importFileProblem({ name, size: 10 })).toBeNull();
+    for (const name of ['photo.jpg', 'family', 'family.ged.pdf', '.hidden', 'doc.docx']) expect(importFileProblem({ name, size: 10 })).toMatch(/غير مدعوم/);
+    expect(importFileProblem({ name: 'family.ged', size: 0 })).toMatch(/فارغ/);
   });
 
   it('D-106: once the anchor is chosen, says who is already in the tree, who is new and who stays apart; only unsettled people are asked', async () => {
@@ -120,8 +139,12 @@ describe('GEDCOM import journey', () => {
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'استورد' })); });
     const commit = fetch.mock.calls.find(c => String(c[0]).endsWith('/commit'))! as unknown[];
     expect(JSON.parse(String((commit[1] as RequestInit).body))).toEqual({ anchorXref: '@I1@', anchorPersonId: 'fahd', same: [{ xref: '@I6@', personId: 'noura' }], skip: [], families: {}, spousesOwn: true, sameInFile: [] });
-    expect(await screen.findByRole('heading', { name: 'تم الاستيراد' })).toBeTruthy();
+    // Owner, 2026-12-01: a congratulation, the summary, and the family invitation with WhatsApp and copy.
+    expect(await screen.findByRole('heading', { name: 'مبارك! أنشأت شجرة العائلة' })).toBeTruthy();
     expect(screen.getByText(/ربطًا بانتظار تأكيد/).textContent).toContain('٢');
+    expect((await screen.findByRole('link', { name: 'شارك دعوة العائلة عبر واتساب' })).getAttribute('href')).toContain('wa.me');
+    expect(screen.getByRole('button', { name: 'انسخ رابط دعوة العائلة' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'اذهب إلى الشجرة' }).getAttribute('href')).toBe('/tree');
     expect(screen.getByRole('button', { name: 'تراجع عن هذا الاستيراد' })).toBeTruthy();
   });
 
@@ -180,7 +203,7 @@ describe('confirmations', () => {
     expect((more.closest('details') as HTMLDetailsElement).open).toBe(false);
     expect(screen.getByRole('link', { name: 'نزّل قالب Excel' }).getAttribute('href')).toBe('/api/imports/template.xlsx');
     const input = document.querySelector('input[type=file]') as HTMLInputElement;
-    expect(input.accept).toContain('.xlsx');
+    expect(input.accept).toBe(''); // no type filter: phones grey out .ged; .xlsx and .csv pass the check after the choice
     await act(async () => { fireEvent.change(input, { target: { files: [new File(['x'], 'عائلتي.xlsx')] } }); });
     expect((await screen.findByRole('alert')).textContent).toContain('تمنع الاستيراد');
     expect(screen.getByText('تفاصيل الأخطاء (٢)')).toBeTruthy();
