@@ -65,7 +65,7 @@ export function FamilyChangesSection({ familyId }: { familyId: string }) {
   useEffect(() => { setItems(null); setNext(null); load(); }, [familyId]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <section className="card flow" aria-labelledby="family-changes">
-      <h2 className="gen-lbl" id="family-changes">التعديلات</h2>
+      <h1 className="title" id="family-changes">تعديلات الشجرة</h1>
       <p className="hint">ما تغيّر في شجرة العائلة. للاطلاع فقط.</p>
       {failed && <p className="note" role="alert">تعذّر التحميل. <button type="button" className="btn quiet small" onClick={() => load(next)}>أعد المحاولة</button></p>}
       {!items && !failed && <p className="hint" aria-busy="true">لحظة…</p>}
@@ -92,6 +92,17 @@ export function FamilyChangesSection({ familyId }: { familyId: string }) {
       ))}</ul>}
       {items && next && <button type="button" className="btn quiet" disabled={busy} onClick={() => load(next)}>المزيد</button>}
       {items && items.length > 0 && <p className="hint" aria-live="polite">{AR(items.length)} {items.length === 1 ? 'تعديل معروض' : 'تعديلات معروضة'}{next ? '' : '، وهذا كل ما هنالك'}.</p>}
+    </section>
+  );
+}
+
+/** Owner, 2026-12-01: «التعديلات» is its own page, reached by a link in «عائلتي» (not listed inside «عائلتي»). */
+export function FamilyChangesPage({ search }: { search: string }) {
+  const familyId = new URLSearchParams(search).get('family');
+  return (
+    <section className="flow">
+      {familyId ? <FamilyChangesSection familyId={familyId} /> : <p className="alert" role="alert">لم نجد العائلة.</p>}
+      <a className="btn quiet" href="/tree">رجوع إلى الشجرة</a>
     </section>
   );
 }

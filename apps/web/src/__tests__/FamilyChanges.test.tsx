@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { FamilyChangesSection } from '../tree/FamilyChanges';
+import { FamilyChangesPage, FamilyChangesSection } from '../tree/FamilyChanges';
 
 const reply = (body: unknown, status = 200) => Promise.resolve(new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } }));
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
@@ -13,6 +13,15 @@ const item = (id: string, over: Record<string, unknown> = {}) => ({
 });
 
 describe('«التعديلات» in «عائلتي»', () => {
+  it('owner, 2026-12-01: a page of its own for the family in the link, with its title and a way back', async () => {
+    const f = vi.fn((_url: string) => reply({ familyId: 'f9', items: [item('1')], next: null }));
+    vi.stubGlobal('fetch', f);
+    render(<FamilyChangesPage search="?family=f9" />);
+    expect(await screen.findByRole('heading', { name: 'تعديلات الشجرة' })).toBeTruthy();
+    expect(String(f.mock.calls[0]![0])).toContain('family=f9');
+    expect(screen.getByRole('link', { name: 'رجوع إلى الشجرة' }).getAttribute('href')).toBe('/tree');
+  });
+
   it('shows who, whom, when, the current kinship and the values behind «التفاصيل»; no filters and no undo', async () => {
     const f = vi.fn((_url: string) => reply({ familyId: 'f1', items: [item('1'), item('2', { state: 'reverted', person: { personId: null, name: 'قريب' }, actor: { personId: null, name: 'أحد الأعضاء' }, kinship: null, details: { diff: [], reason: null, revertedAt: '2026-11-18T10:00:00Z' } })], next: null }));
     vi.stubGlobal('fetch', f);
