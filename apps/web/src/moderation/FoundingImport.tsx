@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
+import { importFileProblem } from '../imports/importFile';
 import { toArabicDigits } from '@qurba/calendar';
 import { suggestFamilySlug, validFamilySlug } from '@qurba/arabic';
 import { ApiError } from '../auth/api';
@@ -129,9 +130,13 @@ export function FoundingImport({ onImported }: { onImported: () => void }) {
     }} />خصّص افتراضيات الخصوصية للعائلة</label>
     {privacy && <FamilyPrivacyFields value={privacy} disabled={busy} onChange={value => { setPrivacy(value); setReport(undefined); }} />}
     <label className="field"><span>ملف العائلة (Excel أو GEDCOM)</span>
-      <input type="file" accept=".xlsx,.ged,.csv" disabled={busy} onChange={e => {
+      <input type="file" disabled={busy} onChange={e => {
         if (stage) void discardFounding(stage.id).catch(() => undefined);
-        setFile(e.target.files?.[0]); setEncodingConfirmed(false); resetAll();
+        const chosen = e.target.files?.[0];
+        // No `accept`: phones grey out «.ged». The choice is checked here instead.
+        const problem = chosen ? importFileProblem(chosen) : null;
+        setFile(problem ? undefined : chosen); setEncodingConfirmed(false); resetAll();
+        if (problem) { setError(problem); e.target.value = ''; }
       }} />
     </label>
     <a className="btn quiet small" href="/api/imports/template.xlsx" download>نزّل قالب Excel</a>

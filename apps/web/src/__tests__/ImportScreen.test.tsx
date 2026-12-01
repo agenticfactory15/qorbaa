@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Root } from '../Root';
+import { importFileProblem } from '../imports/importFile';
 
 // GEDCOM import journey (UX-SPEC §8.4) and confirmations (FR-026). services/api/test/imports.test.ts covers the server for real.
 const reply = (body: unknown, status = 200) => Promise.resolve(new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } }));
@@ -36,6 +37,23 @@ describe('GEDCOM import journey', () => {
     expect(screen.getByText(/أرقام هواتف \(٢\)، ملاحظات \(١\)/)).toBeTruthy();
     expect(screen.getByText(/لم يُحدَّد هل هو ذكر أم أنثى: مجهول/)).toBeTruthy();
     expect(screen.queryByText(/ادمج/)).toBeNull(); // no «ادمج الكل»
+  });
+
+  it('owner’s report: the file input does not filter by type (phones grey out «.ged»); an unsupported file is refused with a clear message', async () => {
+    const fetch = vi.fn((url: string) => route(url) ?? reply(preview()));
+    vi.stubGlobal('fetch', fetch);
+    render(<Root path="/import" search="" />);
+    const input = document.querySelector('input[type=file]') as HTMLInputElement;
+    expect(input.hasAttribute('accept')).toBe(false);
+    await act(async () => { fireEvent.change(input, { target: { files: [new File(['x'], 'photo.jpg')] } }); });
+    expect((await screen.findByRole('alert')).textContent).toMatch(/غير مدعوم/);
+    expect(fetch.mock.calls.some(c => String(c[0]).startsWith('/api/imports?name='))).toBe(false);
+  });
+
+  it('checks the chosen file by extension: .ged in any case, .txt, .xlsx and .csv pass; others and empty files do not', () => {
+    for (const name of ['family.ged', 'FAMILY.GED', 'family.Ged', 'family.txt', 'a.xlsx', 'a.csv', 'شجرة العائلة.ged']) expect(importFileProblem({ name, size: 10 })).toBeNull();
+    for (const name of ['photo.jpg', 'family', 'family.ged.pdf', '.hidden', 'doc.docx']) expect(importFileProblem({ name, size: 10 })).toMatch(/غير مدعوم/);
+    expect(importFileProblem({ name: 'family.ged', size: 0 })).toMatch(/فارغ/);
   });
 
   it('D-106: once the anchor is chosen, says who is already in the tree, who is new and who stays apart; only unsettled people are asked', async () => {
@@ -180,7 +198,7 @@ describe('confirmations', () => {
     expect((more.closest('details') as HTMLDetailsElement).open).toBe(false);
     expect(screen.getByRole('link', { name: 'نزّل قالب Excel' }).getAttribute('href')).toBe('/api/imports/template.xlsx');
     const input = document.querySelector('input[type=file]') as HTMLInputElement;
-    expect(input.accept).toContain('.xlsx');
+    expect(input.accept).toBe(''); // no type filter: phones grey out .ged; .xlsx and .csv pass the check after the choice
     await act(async () => { fireEvent.change(input, { target: { files: [new File(['x'], 'عائلتي.xlsx')] } }); });
     expect((await screen.findByRole('alert')).textContent).toContain('تمنع الاستيراد');
     expect(screen.getByText('تفاصيل الأخطاء (٢)')).toBeTruthy();

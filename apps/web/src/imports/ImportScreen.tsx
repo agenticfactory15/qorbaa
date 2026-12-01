@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { toArabicDigits } from '@qurba/calendar';
 import { Shell } from '../auth/AuthScreens';
 import { ApiError } from '../auth/api';
+import { importFileProblem } from './importFile';
 import { searchTree, type SearchHit } from '../tree/api';
 import { pendingClaims, voteClaim, type ClaimAsk } from '../join/api';
 import {
@@ -241,9 +242,11 @@ export function ImportScreen({ id: startId }: { id?: string }) {
           <p className="note">نقرأ الملف ونفحصه، ولن يُضاف شيء إلى الشجرة قبل موافقتك.</p>
           <label className="btn primary file-btn">
             {busy ? 'جارٍ القراءة والفحص…' : 'اختر الملف'}
-            <input type="file" accept=".ged,.GED,.xlsx,.csv,text/plain,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" disabled={busy} onChange={e => {
+            <input type="file" disabled={busy} onChange={e => {
               const f = e.target.files?.[0];
-              if (f) void run(() => uploadGedcom(f, f.name), v => setP(v));
+              // No `accept`: phones grey out «.ged» (no known MIME type), so the file is checked after it is chosen.
+              const problem = f ? importFileProblem(f) : null;
+              if (f && problem) { setError(problem); setProblems([]); } else if (f) void run(() => uploadGedcom(f, f.name), v => setP(v));
               e.target.value = '';
             }} />
           </label>
