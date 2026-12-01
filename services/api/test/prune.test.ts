@@ -138,9 +138,6 @@ describe.skipIf(!testUrl)('prune an imported tree', () => {
     const plan = (await ctx.http().post(`/api/imports/${up.body.id}/plan`).set('cookie', cookie).send(body)).body;
     expect(plan.newPeople.map((x: { xref: string }) => x.xref).sort()).toEqual(['@A11@', '@A5@', '@A7@']);
     await ctx.http().post(`/api/imports/${up.body.id}/commit`).set('cookie', cookie).send(body);
-    const pending = (await ctx.http().get('/api/changes/pending').set('cookie', cookie)).body;
-    const ans = await ctx.http().post(`/api/changes/${pending[0].id}/answer`).set('cookie', cookie).send({ answer: 'yes' });
-    expect(ans.body).toMatchObject({ state: 'applied' });
     expect(await family()).toBe(people + 3); // هيا، لمى، تركي; nobody twice
   });
 });

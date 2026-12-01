@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { toArabicDigits } from '@qurba/calendar';
 import { Shell } from '../auth/AuthScreens';
+import { FamilyInviteOption } from '../tree/FamilyInviteOption';
 import { ApiError } from '../auth/api';
 import { importFileProblem } from './importFile';
 import { searchTree, type SearchHit } from '../tree/api';
@@ -317,19 +318,26 @@ export function ImportScreen({ id: startId }: { id?: string }) {
     return (
       <Shell busy={busy}>
         <section className="flow">
-          <Title>{p.state === 'committed' ? 'تم الاستيراد' : 'تراجعت عن الاستيراد'}</Title>
+          <Title>{p.state === 'committed' ? ((r.matched ?? 0) > 0 ? 'مبارك! حدّثت شجرة العائلة' : 'مبارك! أنشأت شجرة العائلة') : 'تراجعت عن الاستيراد'}</Title>
           {p.state === 'committed' ? (
             <>
               <div className="card count-grid">
                 {/* Owner's review: an import updates what exists; people already in the tree are linked, not added. */}
                 <p><b>{num(r.persons - (r.matched ?? 0) - 1)}</b> شخصًا جديدًا</p>
-                <p><b>{num((r.matched ?? 0) + 1)}</b> موجودون في الشجرة، يُربطون بها بعد التأكيد</p>
+                <p><b>{num((r.matched ?? 0) + 1)}</b> {r.pendingLinks ? 'موجودون في الشجرة، يُربطون بها بعد التأكيد' : 'موجودون في الشجرة ورُبطوا بها'}</p>
+                {p.counts.generations > 0 && <p><b>{num(p.counts.generations)}</b> {p.counts.generations === 1 ? 'جيل' : 'أجيال'}</p>}
                 <p><b>{num(r.relations)}</b> رابطًا</p>
-                <p><b>{num(r.pendingLinks)}</b> ربطًا بانتظار تأكيد</p>
-                <p><b>{num(r.skipped)}</b> تُركوا لنقص الاسم أو الجنس</p>
+                {r.pendingLinks > 0 && <p><b>{num(r.pendingLinks)}</b> ربطًا بانتظار تأكيد</p>}
+                {r.skipped > 0 && <p><b>{num(r.skipped)}</b> تُركوا لنقص الاسم أو الجنس</p>}
               </div>
-              <p className="note">يبقى الفرع المستورد منفصلًا لا يراه أقاربك حتى يُؤكَّد ربطه بالشجرة: يؤكده صاحب الشأن إن كان مسجّلًا، أو قريبان مقرّبان منه.</p>
-              <a className="btn primary" href="/confirmations">التأكيدات المنتظرة</a>
+              {/* Owner, 2026-12-01: his choice of «من أنت» confirmed his own links; only links others must confirm wait. */}
+              {r.pendingLinks > 0 && <>
+                <p className="note">بعض الروابط تخص أقارب مسجّلين، فتبقى حتى يؤكدوها.</p>
+                <a className="btn quiet" href="/confirmations">التأكيدات المنتظرة</a>
+              </>}
+              <h2 className="subtitle">ادعُ أقاربك إليها بهذا الرابط</h2>
+              <FamilyInviteOption autoOpen />
+              <a className="btn primary" href="/tree">اذهب إلى الشجرة</a>
               {askRollback ? (
                 <>
                   <p className="alert" role="alert">{askRollback}</p>
@@ -347,7 +355,7 @@ export function ImportScreen({ id: startId }: { id?: string }) {
           ) : <p className="lead">عادت الشجرة كما كانت قبل الاستيراد.</p>}
           {p.state === 'committed' && <FindInFile id={p.id} />}
           {error && !askRollback && <p className="alert" role="alert">{error}</p>}
-          <a className="btn quiet" href="/tree">الشجرة</a>
+          {p.state !== 'committed' && <a className="btn quiet" href="/tree">الشجرة</a>}
         </section>
       </Shell>
     );

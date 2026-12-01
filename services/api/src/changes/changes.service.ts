@@ -218,6 +218,24 @@ export class ChangesService {
     });
   }
 
+  /**
+   * Owner, 2026-11-26: choosing «من أنت في هذا الملف» is the importer's own confirmation. An identity-link change whose
+   * only confirmer is the importer himself (the target is him, and no link of it points at another member) is applied
+   * in the import's transaction and recorded as executed. Anything another person must confirm stays pending.
+   * Returns true when it was applied.
+   */
+  async applyImportOwnLinks(c: PoolClient, changeId: string, importer: string): Promise<boolean> {
+    const cs = (await c.query<{ target_person_id: string; account_id: string | null }>(
+      `select cs.target_person_id, p.account_id from change_set cs join person p on p.id = cs.target_person_id where cs.id = $1 and cs.state = 'pending' and cs.kind = 'identity_link'`, [changeId])).rows[0];
+    if (!cs || cs.account_id !== importer) return false;
+    const others = await c.query(
+      `select 1 from identity_link l join person t on t.id = l.to_person_id where l.change_set_id = $1 and t.account_id is not null and t.account_id <> $2 limit 1`, [changeId, importer]);
+    if (others.rowCount) return false;
+    await this.apply(c, changeId);
+    await c.query(`delete from inbox_item where dedupe_key = $1`, [`confirm:${changeId}`]);
+    return true;
+  }
+
   private async apply(c: PoolClient, changeId: string, family?: string): Promise<void> {
     const kind = (await c.query<{ kind: string; target_person_id: string; author_account_id: string | null }>('select kind, target_person_id, author_account_id from change_set where id = $1', [changeId])).rows[0]!;
     // «التعديلات»: the family is read before the work (a removal takes the person out of it); executed_at is set only here.

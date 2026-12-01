@@ -598,7 +598,9 @@ export class ImportsService {
       const fillOn = ImportsService.fillChoice(body.fill);
       const fillR = [...matchedX].filter(fillOn).map(x => rid.get(x)).filter((x): x is string => !!x);
       if (fillR.length) await c.query('update identity_link set fill_facts = true where record_id = any($1::uuid[])', [fillR]);
-      const pending = new Set(changeOf.values()).size;
+      // Owner, 2026-11-26: the anchor is himself and he chose it, so the links that need only his confirmation apply now.
+      let pending = 0;
+      for (const ch of new Set(changeOf.values())) if (!(await this.changes.applyImportOwnLinks(c, ch, accountId))) pending++;
       const counts = { ...s.counts, writtenPersons: w.persons, writtenRelations: w.parentRows + w.spouseRows, pendingLinks: pending, impliedLinks: implied.length + same.length, skipped: w.skipped, excluded: far.size };
       await c.query(
         `update import_batch set state = 'committed', committed_at = now(), change_set_id = $2, anchor_xref = $3, anchor_person_id = $4,

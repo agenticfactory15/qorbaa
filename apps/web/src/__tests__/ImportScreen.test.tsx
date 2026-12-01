@@ -18,7 +18,8 @@ const filePeople = [
   { xref: '@I1@', nasab: 'فهد بن عبدالله بن سعد الاصطناعي', sex: 'm', birthYear: 1990, deceased: false, sameName: 1, line: ['@I5@'], mother: null },
   { xref: '@I9@', nasab: 'فهد بن عبدالله بن سعد بن ناصر الاصطناعي', sex: 'm', birthYear: 2001, deceased: false, sameName: 1, line: [], mother: null },
 ];
-const route = (url: string) => url.includes('/api/tree/focus/me') ? reply({ me: 'fahd' }) : url.includes('/people?q=') ? reply(filePeople) : url === '/api/imports' ? reply([{ id: '22222222-2222-2222-2222-222222222222', state: 'committed', fileName: 'old.ged', individuals: 12 }]) : null;
+const share = { suggestedSlug: 'alwadi', invite: { slug: 'alwadi', link: 'https://qorbaa.com/f/alwadi', text: 'شجرة عائلة الاصطناعي في قُربى https://qorbaa.com/f/alwadi' }, canEdit: false, about: null, publishedAbout: false, aboutUpToDate: true };
+const route = (url: string) => url.includes('/api/tree/focus/me') ? reply({ me: 'fahd' }) : url.includes('/api/family/share') ? reply(share) : url.includes('/people?q=') ? reply(filePeople) : url === '/api/imports' ? reply([{ id: '22222222-2222-2222-2222-222222222222', state: 'committed', fileName: 'old.ged', individuals: 12 }]) : null;
 
 describe('GEDCOM import journey', () => {
   it('says what is and is not imported before upload, then previews counts, skipped data and problems', async () => {
@@ -138,8 +139,12 @@ describe('GEDCOM import journey', () => {
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'استورد' })); });
     const commit = fetch.mock.calls.find(c => String(c[0]).endsWith('/commit'))! as unknown[];
     expect(JSON.parse(String((commit[1] as RequestInit).body))).toEqual({ anchorXref: '@I1@', anchorPersonId: 'fahd', same: [{ xref: '@I6@', personId: 'noura' }], skip: [], families: {}, spousesOwn: true, sameInFile: [] });
-    expect(await screen.findByRole('heading', { name: 'تم الاستيراد' })).toBeTruthy();
+    // Owner, 2026-12-01: a congratulation, the summary, and the family invitation with WhatsApp and copy.
+    expect(await screen.findByRole('heading', { name: 'مبارك! أنشأت شجرة العائلة' })).toBeTruthy();
     expect(screen.getByText(/ربطًا بانتظار تأكيد/).textContent).toContain('٢');
+    expect((await screen.findByRole('link', { name: 'شارك دعوة العائلة عبر واتساب' })).getAttribute('href')).toContain('wa.me');
+    expect(screen.getByRole('button', { name: 'انسخ رابط دعوة العائلة' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'اذهب إلى الشجرة' }).getAttribute('href')).toBe('/tree');
     expect(screen.getByRole('button', { name: 'تراجع عن هذا الاستيراد' })).toBeTruthy();
   });
 

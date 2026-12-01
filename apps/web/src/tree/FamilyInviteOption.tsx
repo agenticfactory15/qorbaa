@@ -1,11 +1,12 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { validFamilySlug } from '@qurba/arabic';
 import { ApiError } from '../auth/api';
 import { checkFamilyInvite, familyInvite, joinErrorText, saveFamilyInvite, type FamilyInviteSettings } from '../join/api';
 import { Icon } from '../frame/Icon';
 import { waLink } from './api';
 
-export function FamilyInviteOption({ groupId }: { groupId?: string }) {
+/** `autoOpen`: show the link at once (after an import) instead of a button first. */
+export function FamilyInviteOption({ groupId, autoOpen = false }: { groupId?: string; autoOpen?: boolean }) {
   const [settings, setSettings] = useState<FamilyInviteSettings | null>(null);
   const [editing, setEditing] = useState(false);
   const [slug, setSlug] = useState('');
@@ -38,6 +39,9 @@ export function FamilyInviteOption({ groupId }: { groupId?: string }) {
     setSettings(current);
     if (!current.invite) edit(current);
   }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { if (autoOpen) void run(open); }, [autoOpen]);
+
 
   async function save() {
     const saved = await saveFamilyInvite(candidate, aboutRevision, groupId);
