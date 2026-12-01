@@ -9,6 +9,11 @@
 
 A new session has **no memory of earlier conversations**. Everything that matters is in this repository: decisions in the log, requirements in the spec, and this page for the state of the work. Keep this page current at the end of every work session.
 
+
+## #152 — Implementation handoff for Claude (2026-12-01)
+
+The owner approved the technical study and final functional decisions for configurable family governance. Start with the [approved specification](product/FAMILY-GOVERNANCE-152.md), [impact study and Implementation Handoff](architecture/FAMILY-GOVERNANCE-152-DESIGN.md) and [mobile concept](ux/FAMILY-GOVERNANCE-152-UX.md). Decisions D-216–D-225 are in the product log. This delivery is documentation only. Present the phone journey concept for approval before implementing interfaces, report each phase in Arabic, and obtain release approval after integrated acceptance. Codex will review Claude’s implementation independently later.
+
 ## 1. Done
 
 | Area | State | Where |
