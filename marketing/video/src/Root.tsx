@@ -8,6 +8,8 @@ import { Question } from './scenes/Question';
 import { Story } from './scenes/Story';
 import { FPS, H, W } from './theme';
 import { FILM_END, PREVIEW_END, SFX, VOICE } from './timeline';
+import { Episode1 } from './series/Ep1';
+import { EP1_END } from './series/ep1';
 
 loadFonts();
 
@@ -81,5 +83,6 @@ export const RemotionRoot: React.FC = () => (
   <>
     <Composition id="QurbaAd" component={Film} durationInFrames={Math.round(FILM_END * FPS)} fps={FPS} width={W} height={H} />
     <Composition id="QurbaPreview" component={Preview} durationInFrames={Math.round(PREVIEW_END * FPS)} fps={FPS} width={W} height={H} />
+    <Composition id="Series1" component={Episode1} durationInFrames={Math.round(EP1_END * FPS)} fps={FPS} width={W} height={H} />
   </>
 );

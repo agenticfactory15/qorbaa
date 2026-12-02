@@ -39,7 +39,11 @@ export function TreePhotoPage() {
       <div className="card flow">
         <h1 className="title">لدي صورة للشجرة</h1>
         <p className="hint">أرسل صورة واضحة لشجرة العائلة، ويُدخلها فريق قُربى في شجرتك. لا يراها غيرك وغير الفريق، وتُحذف بعد إنجاز الطلب أو سحبه.</p>
-        <label className="field"><span>الصورة</span><input type="file" accept="image/jpeg,image/png,image/webp" onChange={e => { setFile(e.target.files?.[0] ?? null); setMsg(null); }} /></label>
+        {/* An Arabic button instead of the browser's own file control (which speaks the browser's language). */}
+        <label className="field"><span>الصورة</span>
+          <input className="sr" aria-label="الصورة" type="file" accept="image/jpeg,image/png,image/webp" onChange={e => { setFile(e.target.files?.[0] ?? null); setMsg(null); }} />
+          <span className="btn quiet" aria-hidden="true">{file ? `✓ ${file.name}` : 'اختر صورة الشجرة'}</span>
+        </label>
         <label className="field"><span>ملاحظة <small className="hint">(اختياري)</small></span><textarea className="textarea" rows={3} maxLength={1000} value={note} onChange={e => setNote(e.target.value)} placeholder="مثل: من أين تبدأ الشجرة، أو أسماء غير واضحة في الصورة" /></label>
         {msg && <p className={msg.ok ? 'note' : 'alert'} role={msg.ok ? 'status' : 'alert'}>{msg.text}</p>}
         <button type="button" className="btn primary" disabled={!file || busy} onClick={() => void send()}>{busy ? 'نرسل…' : 'أرسل الصورة'}</button>
