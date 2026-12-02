@@ -26,8 +26,12 @@ Owner's instruction: merge, do not deploy; deployment only after he approves rea
   in one step), `imports/ImportScreen.tsx` (plan as tiles).
 - **Owner's points (report §4) approved 2026-12-02:** D-226 (alive → unknown is sensitive), D-227 (moderator may
   approve any pending request in his family), D-228 (family affiliation is a completion edit).
-- **Next:** phase 2 (founding state, content D-219, direct help, import «ملتبس/مؤجل» categories in the plan, photo help
-  with secure upload), then fund (phase 3) and acceptance (phase 4).
+- **Phase 2, part 1 (merged, not deployed):** content through `gov.gateContent` (posts, memories, family page, events,
+  chat links, gatherings, unregistered biographies; D-219/D-220); direct help publishing approved by the fund treasurer,
+  else the moderator (category `direct_help`, the bill reference sealed in the request); import commit refused to a
+  member when his family has an active moderator (`importRole` in `moderation/edit-restriction.ts`).
+- **Next:** rest of phase 2 (import plan «ملتبس / ينتظر تأكيدًا» with «أجّل» by default; photo help with secure upload;
+  dedicated tests for the name rows), then fund (phase 3) and acceptance (phase 4).
 
 ## #152 — Implementation handoff for Claude (2026-12-01)
 
