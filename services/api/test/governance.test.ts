@@ -1,0 +1,197 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { addRelation, createPerson } from '../src/persons/persons';
+import { refreshComponents } from '../src/kinship/graph';
+import { buildRules, modeOf, TEMPLATES } from '../src/governance/policy';
+import { resetDb, startApp, testUrl, verified, type Ctx } from './helpers';
+
+// #152 phase 1: the decision engine and the tree. Synthetic family (D-057):
+// إبراهيم → سعد → خالد → سلمان; إبراهيم → عبدالله → فهد, نورة.
+
+describe('governance policy (pure)', () => {
+  it('templates follow the approved matrix, custom is detected, fixed and unworkable rules are refused', () => {
+    expect(TEMPLATES.flexible.add_paternal).toEqual({ scope: 'ALL', approval: 'DIRECT' });
+    expect(TEMPLATES.balanced.add_paternal).toEqual({ scope: 'ALL', approval: 'TWO_RELATIVES' });
+    expect(TEMPLATES.conservative.add_paternal).toEqual({ scope: 'CLOSE', approval: 'MODERATOR_APPROVAL' });
+    expect(TEMPLATES.conservative.add_completion).toEqual({ scope: 'DEGREE_1', approval: 'DIRECT' });
+    expect(TEMPLATES.flexible.status_sensitive).toEqual({ scope: 'CLOSE', approval: 'TWO_RELATIVES' });
+    for (const m of ['flexible', 'balanced', 'conservative'] as const) {
+      expect(TEMPLATES[m].family_name).toEqual({ scope: 'MODERATOR', approval: 'DIRECT' });
+      expect(TEMPLATES[m].import).toEqual({ scope: 'MODERATOR', approval: 'DIRECT' });
+      expect(modeOf(TEMPLATES[m])).toBe(m);
+    }
+    const custom = buildRules('balanced', { merge: { scope: 'ALL', approval: 'MODERATOR_APPROVAL' } });
+    expect('error' in custom).toBe(false);
+    expect(modeOf(custom as never)).toBe('custom');
+    expect((custom as typeof TEMPLATES.balanced).add_paternal).toEqual(TEMPLATES.balanced.add_paternal); // the other rules stay
+    expect(buildRules('flexible', { import: { scope: 'ALL', approval: 'DIRECT' } })).toEqual({ error: 'fixed_category' });
+    expect(buildRules('flexible', { remove: { scope: 'MODERATOR', approval: 'TWO_RELATIVES' } })).toEqual({ error: 'unworkable' });
+    expect(buildRules('flexible', { content: { scope: 'ALL', approval: 'TWO_RELATIVES' } })).toEqual({ error: 'unworkable' });
+    expect(buildRules('flexible', { add_paternal: { scope: 'ANY', approval: 'DIRECT' } })).toEqual({ error: 'rules_invalid' });
+    expect(buildRules('nope', null)).toEqual({ error: 'mode_invalid' });
+  });
+});
+
+describe.skipIf(!testUrl)('governance: engine and tree', () => {
+  const ctx = {} as Ctx;
+  beforeAll(async () => { Object.assign(ctx, await startApp()); });
+  afterAll(async () => { await ctx.app?.close(); });
+  beforeEach(async () => { ctx.demo = await resetDb(ctx.pool); });
+  const http = () => ctx.http();
+  const P = () => ctx.demo.persons;
+  const q = async <T = { id: string }>(sql: string, args: unknown[] = []) => (await ctx.pool.query(sql, args)).rows as T[];
+  const accountOf = async (person: string) => (await q<{ account_id: string }>('select account_id from person where id = $1', [person]))[0]!.account_id;
+  const family = async () => (await q('select id from kin_group where name = \'الاصطناعي\''))[0]!.id;
+  const moderator = async (person: string) => ctx.pool.query(`insert into role_assignment (account_id, role, scope_type, scope_id) values ($1, 'family_moderator', 'group', $2)`, [await accountOf(person), await family()]);
+  const add = (c: string, to: string, relation: string, given: string) => http().post(`/api/persons/${to}/relatives`).set('cookie', c).send({ relation, name: { given }, alive: true, options: { sameNameOk: true } });
+  const facts = (c: string, person: string, body: object) => http().put(`/api/persons/${person}/facts`).set('cookie', c).send(body);
+  const setMode = (c: string, mode: string, rules?: object) => http().put(`/api/governance/families/${fam}`).set('cookie', c).send({ mode, rules });
+  const vote = (c: string, id: string, answer: 'yes' | 'no') => http().post(`/api/governance/requests/${id}/vote`).set('cookie', c).send({ answer });
+  const named = async (given: string) => (await q('select person_id as id from person_name where given = $1', [given])).length;
+  /** An unregistered brother of فهد and نورة in family F. */
+  const brother = async (given: string) => {
+    const b = await createPerson(ctx.pool, { name: { given }, gender: 'm', life: 'alive', createdBy: null, groupId: await family() });
+    await addRelation(ctx.pool, 'PARENT_OF', (await q('select id from person_record where person_id = $1', [P().abdullah]))[0]!.id, b.recordId, 'confirmed', null, null);
+    await refreshComponents(ctx.pool, [b.personId, P().abdullah!]);
+    return b.personId;
+  };
+  let fam = '';
+  beforeEach(async () => { fam = await family(); });
+
+  it('a family with no saved policy is «مرنة»: additions are direct, settings are for the moderator only', async () => {
+    const cf = await verified(ctx, 'fahd');
+    const cs = await verified(ctx, 'salman', 'خالد');
+    await moderator(P().salman!);
+    const s = (await http().get(`/api/governance/families/${fam}`).set('cookie', cf)).body;
+    expect(s).toMatchObject({ mode: 'flexible', modeLabel: 'مرنة', version: 0, canEdit: false });
+    expect((await add(cf, P().fahd!, 'son', 'ماجد')).status).toBe(200);
+    expect(await named('ماجد')).toBe(1);
+    expect((await setMode(cf, 'balanced')).status).toBe(403);
+    const saved = await setMode(cs, 'balanced');
+    expect(saved.status).toBe(200);
+    expect(saved.body).toMatchObject({ mode: 'balanced', version: 1, canEdit: true });
+    expect((await setMode(cs, 'balanced', { merge: { scope: 'ALL', approval: 'MODERATOR_APPROVAL' } })).body).toMatchObject({ mode: 'custom', version: 2 });
+    expect((await setMode(cs, 'flexible', { import: { scope: 'ALL', approval: 'DIRECT' } })).status).toBe(400);
+    // versions are append-only
+    await expect(ctx.pool.query(`update family_policy set mode = 'flexible'`)).rejects.toThrow(/append-only/);
+    expect((await q<{ version: number }>('select version from family_policy order by version')).map(r => r.version)).toEqual([1, 2]);
+  });
+
+  it('balanced: a lineage addition waits for two relatives; a resend is the same request; no self-approval; applied once', async () => {
+    const cf = await verified(ctx, 'fahd');
+    const cn = await verified(ctx, 'noura');
+    const cs = await verified(ctx, 'salman', 'خالد');
+    await moderator(P().salman!);
+    await setMode(cs, 'balanced');
+    await ctx.pool.query(`update role_assignment set ends = now() where role = 'family_moderator'`); // no moderator: relatives decide
+    const r = await add(cf, P().fahd!, 'son', 'ماجد');
+    expect(r.status).toBe(200);
+    expect(r.body.pending).toMatchObject({ approval: 'TWO_RELATIVES', category: 'add_paternal' });
+    expect(await named('ماجد')).toBe(0); // nothing written
+    expect((await q(`select id from change_set where kind = 'relative.add_son'`)).length).toBe(0);
+    const again = await add(cf, P().fahd!, 'son', 'ماجد');
+    expect(again.body.pending.id).toBe(r.body.pending.id);
+    const id = r.body.pending.id as string;
+    expect((await vote(cf, id, 'yes')).status).toBe(403); // the author never approves his own request
+    const mine = (await http().get('/api/governance/requests/mine').set('cookie', cf)).body;
+    expect(mine[0]).toMatchObject({ id, state: 'pending', progress: { yes: 0, need: 2 } });
+    expect(mine[0].summary).toMatchObject({ action: 'add', relation: 'son', name: 'ماجد' });
+    const waiting = (await http().get('/api/governance/requests/approvals').set('cookie', cn)).body;
+    expect(waiting.map((x: { id: string }) => x.id)).toEqual([id]);
+    expect((await vote(cn, id, 'yes')).body).toEqual({ state: 'pending' });
+    expect((await vote(cn, id, 'yes')).body).toEqual({ state: 'pending' }); // the same voter again is still one approval
+    expect((await vote(cs, id, 'yes')).body).toEqual({ state: 'applied' });
+    expect(await named('ماجد')).toBe(1);
+    const cs1 = await q<{ executed_at: Date | null; family_id: string }>(`select executed_at, family_id from change_set where kind = 'relative.add_son'`);
+    expect(cs1).toHaveLength(1);
+    expect(cs1[0]!.executed_at).not.toBeNull(); // #145 records the execution only
+    expect((await vote(cs, id, 'yes')).body).toEqual({ state: 'applied' }); // never twice
+    expect(await named('ماجد')).toBe(1);
+    expect((await q(`select kind from inbox_item where account_id = $1 and kind = 'gov_result'`, [await accountOf(P().fahd!)])).length).toBe(1);
+  });
+
+  it('balanced: the moderator acts directly; a «لا» rejects; the author may withdraw', async () => {
+    const cf = await verified(ctx, 'fahd');
+    const cn = await verified(ctx, 'noura');
+    const cs = await verified(ctx, 'salman', 'خالد');
+    await moderator(P().salman!);
+    await setMode(cs, 'balanced');
+    const direct = await add(cs, P().fahd!, 'son', 'بدر');
+    expect(direct.body.pending).toBeUndefined();
+    expect(await named('بدر')).toBe(1);
+    const a = (await add(cf, P().fahd!, 'son', 'ماجد')).body.pending.id;
+    expect((await vote(cn, a, 'no')).body).toEqual({ state: 'rejected' });
+    expect(await named('ماجد')).toBe(0);
+    const b = (await add(cf, P().fahd!, 'son', 'سامي')).body.pending.id;
+    expect((await http().post(`/api/governance/requests/${b}/withdraw`).set('cookie', cn)).status).toBe(404);
+    expect((await http().post(`/api/governance/requests/${b}/withdraw`).set('cookie', cf)).body).toEqual({ state: 'withdrawn' });
+    expect((await vote(cs, b, 'yes')).body).toEqual({ state: 'withdrawn' });
+    expect(await named('سامي')).toBe(0);
+  });
+
+  it('conservative: out of scope is refused, the moderator approves, a relative cannot', async () => {
+    const cf = await verified(ctx, 'fahd');
+    const cn = await verified(ctx, 'noura');
+    const cs = await verified(ctx, 'salman', 'خالد');
+    await moderator(P().salman!);
+    await setMode(cs, 'conservative');
+    const far = await add(cf, P().salman!, 'son', 'ماجد'); // سلمان is beyond فهد's close relatives
+    expect(far.status).toBe(403);
+    expect(far.body).toMatchObject({ error: 'governance_scope' });
+    const id = (await add(cf, P().fahd!, 'son', 'ماجد')).body.pending.id;
+    expect((await vote(cn, id, 'yes')).status).toBe(403);
+    expect((await vote(cs, id, 'yes')).body).toEqual({ state: 'applied' });
+    expect(await named('ماجد')).toBe(1);
+  });
+
+  it('facts: the strictest part governs the whole save; an approved request is checked again when executed (#147)', async () => {
+    const cf = await verified(ctx, 'fahd');
+    const cn = await verified(ctx, 'noura');
+    const cs = await verified(ctx, 'salman', 'خالد');
+    await moderator(P().salman!);
+    const sami = await brother('سامي');
+    // flexible: the city and birth are ordinary (direct), alive → deceased is sensitive (two relatives, escalated here)
+    const ok = await facts(cf, sami, { life: 'alive', birth: { calendar: 'hijri_umq', year: 1400 } });
+    expect(ok.body.pending).toBeUndefined();
+    const r = await facts(cf, sami, { life: 'deceased', birth: { calendar: 'hijri_umq', year: 1401 } });
+    expect(r.body.pending).toMatchObject({ category: 'status_sensitive', approval: 'TWO_RELATIVES' });
+    const row = async () => (await q<{ life_status: string; birth_year: number }>('select life_status, birth_year from person where id = $1', [sami]))[0]!;
+    expect(await row()).toEqual({ life_status: 'alive', birth_year: 1400 }); // no part of the save was applied
+    const id = r.body.pending.id;
+    const listed = (await http().get('/api/governance/requests/approvals').set('cookie', cn)).body[0];
+    expect(listed.summary.changes.map((c: { field: string }) => c.field)).toEqual(['الحالة', 'الميلاد']);
+    expect(listed.progress).toEqual({ yes: 0, need: 2, escalated: false }); // نورة and خالد (degree 4) are his close relatives
+    // the author is restricted before the approval: the execution is refused and nothing changes
+    await ctx.pool.query('insert into edit_restriction (account_id, family_id, level, reason, imposed_by) values ($1, $2, $3, $4, $5)',
+      [await accountOf(P().fahd!), fam, 'self', 'سبب', await accountOf(P().salman!)]);
+    expect((await vote(cs, id, 'yes')).body).toEqual({ state: 'failed' });
+    expect(await row()).toEqual({ life_status: 'alive', birth_year: 1400 });
+    expect((await http().get('/api/governance/requests/mine').set('cookie', cf)).body[0]).toMatchObject({ state: 'failed', failure: 'not_allowed' });
+  });
+
+  it('removal and merge follow the family rule; the creator still removes his own mistake directly', async () => {
+    const cf = await verified(ctx, 'fahd');
+    await verified(ctx, 'noura');
+    const cs = await verified(ctx, 'salman', 'خالد');
+    await moderator(P().salman!);
+    const mine = (await add(cf, P().fahd!, 'son', 'خطأ')).body.personId;
+    expect((await http().post(`/api/persons/${mine}/remove`).set('cookie', cf).send({})).body).toEqual({ state: 'applied' });
+    const sami = await brother('سامي');
+    const rm = await http().post(`/api/persons/${sami}/remove`).set('cookie', cf).send({ reason: 'مكرر' });
+    expect(rm.body).toMatchObject({ state: 'pending', pending: { category: 'remove', approval: 'TWO_RELATIVES' } });
+    expect((await vote(cs, rm.body.pending.id, 'yes')).body).toEqual({ state: 'applied' });
+    expect((await q('select id from person where id = $1 and removed_at is not null', [sami])).length).toBe(1);
+    const a = await brother('سعود'), b = await brother('سعود');
+    const merge = await http().post(`/api/persons/${b}/same-as`).set('cookie', cf).send({ personId: a });
+    expect(merge.body).toMatchObject({ state: 'pending', pending: { category: 'merge' } });
+    expect((await vote(cs, merge.body.pending.id, 'yes')).body).toEqual({ state: 'applied' });
+    expect((await q(`select id from person_record where person_id = $1`, [b])).length).toBe(0);
+  });
+
+  it('a member\'s death is recorded by a first-degree relative, not a sibling (D-218)', async () => {
+    const cf = await verified(ctx, 'fahd');
+    await verified(ctx, 'noura');
+    expect((await http().get(`/api/persons/${P().noura}/facts`).set('cookie', cf)).body.can).toBe('none');
+    const ca = await verified(ctx, 'abdullah', 'إبراهيم');
+    expect((await http().get(`/api/persons/${P().noura}/facts`).set('cookie', ca)).body.can).toBe('death');
+  });
+});

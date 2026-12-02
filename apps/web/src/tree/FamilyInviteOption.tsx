@@ -19,8 +19,11 @@ export function FamilyInviteOption({ groupId, autoOpen = false }: { groupId?: st
   const invite = settings?.invite;
 
   function edit(current: FamilyInviteSettings) {
-    setSlug(current.invite?.slug ?? current.suggestedSlug);
+    const proposed = current.invite?.slug ?? current.suggestedSlug;
+    setSlug(proposed);
     setAvailable(null);
+    // #154 §4: the proposed name is checked at once, so creating the link is one tap (checked again on saving).
+    if (!current.invite && validFamilySlug(proposed)) void checkFamilyInvite(proposed, groupId).then(r => setAvailable(r.available), () => undefined);
     setAboutRevision(undefined);
     setError(null);
     setEditing(true);
@@ -81,17 +84,17 @@ export function FamilyInviteOption({ groupId, autoOpen = false }: { groupId?: st
         <p className="hint">تظهر للزوار النبذة التي اعتمدتها سابقًا.</p>
         <button type="button" className="btn quiet" disabled={busy} onClick={() => setAboutRevision(null)}>أخفِ النبذة المنشورة</button>
       </>}
-      <button type="button" className="btn primary" disabled={busy || !validFamilySlug(candidate) || (candidate !== invite?.slug && available !== true)} onClick={() => void run(save)}>احفظ رابط العائلة</button>
+      <button type="button" className="btn primary" disabled={busy || !validFamilySlug(candidate) || (candidate !== invite?.slug && available !== true)} onClick={() => void run(save)}>{invite ? 'احفظ رابط العائلة' : 'أنشئ رابط دعوة العائلة'}</button>
       <button type="button" className="btn quiet" disabled={busy} onClick={() => {
         if (!invite) setSettings(null);
         setEditing(false);
         setError(null);
       }}>إلغاء</button>
     </> : invite ? <>
-      <p className="hint">هذا الرابط دائم ويمكن مشاركته مع جميع أفراد العائلة.</p>
+      <p className="hint">ادعُ أفراد عائلتك برابط واحد ليجد كل شخص مكانه في الشجرة. الرابط دائم.</p>
       <label className="field"><span>نص دعوة العائلة</span><textarea className="textarea" value={invite.text} readOnly rows={4} /></label>
+      <a className="btn primary" href={waLink(invite.text)} target="_blank" rel="noopener">شارك دعوة العائلة عبر واتساب</a>
       <button type="button" className="btn quiet" onClick={() => void copy(invite.link)}>انسخ رابط دعوة العائلة</button>
-      <a className="btn quiet" href={waLink(invite.text)} target="_blank" rel="noopener">شارك دعوة العائلة عبر واتساب</a>
       {settings?.canEdit && <button type="button" className="btn quiet" disabled={busy} onClick={() => void run(async () => { const result = await familyInvite(groupId); setSettings(result); if (result.canEdit) edit(result); })}>عدّل رابط الدعوة والنبذة</button>}
       {copied && <p role="status">نُسخ رابط دعوة العائلة.</p>}
     </> : <button type="button" className="btn quiet" disabled={busy} onClick={() => void run(open)}>{busy ? 'نجهّز الرابط…' : groupId ? 'رابط دعوة العائلة' : 'ادعُ العائلة برابط واحد'}</button>}

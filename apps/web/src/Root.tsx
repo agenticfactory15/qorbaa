@@ -7,6 +7,8 @@ import { TreeScreen } from './tree/TreeScreen';
 import { FamilyConnections } from './tree/FamilyConnections';
 import { PrintTreePage } from './tree/PrintTree';
 import { FamilyChangesPage } from './tree/FamilyChanges';
+import { ApprovalsPage, FamilySettingsPage, RequestsPage } from './governance/Governance';
+import { FamilySetupPage } from './governance/FamilySetup';
 import { Confirmations, ImportScreen } from './imports/ImportScreen';
 import { BulkInvite } from './tree/BulkInvite';
 import { MyEdits } from './tree/MyEdits';
@@ -65,6 +67,11 @@ export function Root({ path = window.location.pathname, search = window.location
   if (/^\/tree\/quality\/?$/.test(path)) return frame('tree', <DataQuality />);
   if (/^\/tree\/print\/?$/.test(path)) return frame('tree', <PrintTreePage search={search} />);
   if (/^\/tree\/changes\/?$/.test(path)) return frame('tree', <FamilyChangesPage search={search} />);
+  // #152: the family's rules, my requests, and what waits for my approval.
+  if (/^\/family-settings\/?$/.test(path)) return frame('tree', <FamilySettingsPage search={search} />);
+  if (/^\/requests\/?$/.test(path)) return frame('tree', <RequestsPage />);
+  if (/^\/approvals\/?$/.test(path)) return frame('tree', <ApprovalsPage />);
+  if (/^\/family-setup\/?$/.test(path)) return frame('tree', <FamilySetupPage />);
   // /tree/<person>: opens on that person, his card showing «صلة القرابة» (the public lineage card links here).
   const treeAt = /^\/tree\/([0-9a-f-]{36})\/?$/.exec(path)?.[1];
   if (treeAt) return frame('tree', <TreeScreen start={treeAt} fix={new URLSearchParams(search).get('fix') ?? undefined} />);

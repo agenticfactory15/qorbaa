@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { TEMPLATES } from '../src/governance/policy';
 import { resetDb, startApp, testUrl, verified, type Ctx } from './helpers';
 
 // #86: «تعديلاتي»: my own changes to the tree, read only, with their state. Synthetic family (D-057).
@@ -12,6 +13,9 @@ describe.skipIf(!testUrl)('my changes', () => {
 
   it('lists what I did, newest first, with the state, the person and the fields that changed; never another\'s', async () => {
     const cf = await verified(ctx, 'fahd'), cs = await verified(ctx, 'salman', 'خالد');
+    // This test is about the list: the family lets status changes and merges go directly (#152 is tested in governance.test.ts).
+    await ctx.pool.query(`insert into family_policy (family_id, version, mode, rules) select id, 1, 'custom', $1 from kin_group where name = 'الاصطناعي'`,
+      [JSON.stringify({ ...TEMPLATES.flexible, status_sensitive: { scope: 'ALL', approval: 'DIRECT' }, merge: { scope: 'ALL', approval: 'DIRECT' } })]);
     const son = (await http().post(`/api/persons/${P().fahd}/relatives`).set('cookie', cf).send({ relation: 'son', name: { given: 'ماجد' }, alive: true })).body.personId;
     await http().put(`/api/persons/${P().abdullah}/facts`).set('cookie', cf).send({ life: 'deceased', birth: { calendar: 'hijri_umq', year: 1360 }, death: { calendar: 'hijri_umq', year: 1440 } });
     // A copy of خالد (registered) linked to him: waiting for خالد's own answer.

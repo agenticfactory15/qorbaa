@@ -282,10 +282,11 @@ describe.skipIf(!testUrl)('relatives and invitations', () => {
     // someone else's addition waits for confirmation
     const added = (await http().post(`/api/persons/${P().fahd}/relatives`).set('cookie', cf).send({ relation: 'son', name: { given: 'ماجد' } })).body.personId;
     const cn = await verified(ctx, 'noura');
-    expect((await http().post(`/api/persons/${added}/remove`).set('cookie', cn)).body).toEqual({ state: 'pending' });
+    // #152: under the family's rule («مرنة»: two relatives), as a governance request
+    expect((await http().post(`/api/persons/${added}/remove`).set('cookie', cn)).body).toMatchObject({ state: 'pending', pending: { category: 'remove', approval: 'TWO_RELATIVES' } });
     expect((await http().get(`/api/tree/focus/${added}`).set('cookie', cf)).status).toBe(200);
-    const pend = (await http().get('/api/changes/pending').set('cookie', cf)).body;
-    expect(pend).toEqual([expect.objectContaining({ kind: 'remove_person', detail: 'حذف من الشجرة: أُضيف بالخطأ' })]);
+    const pend = (await http().get('/api/governance/requests/approvals').set('cookie', cf)).body;
+    expect(pend).toEqual([expect.objectContaining({ category: 'remove', summary: expect.objectContaining({ action: 'remove', reason: 'أُضيف بالخطأ' }) })]);
   });
 
   it('nobody can add to a person outside his verified family', async () => {

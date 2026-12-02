@@ -24,7 +24,13 @@ describe.skipIf(!testUrl)('«هو نفسه» for the family moderator', () => {
     const c = await verified(ctx, 'fahd');
     const dup = await copy(c);
     expect((await http().get(`/api/persons/${dup}/merge-mode`).set('cookie', c).expect(200)).body).toEqual({ moderator: false });
-    expect((await http().post(`/api/persons/${dup}/same-as`).set('cookie', c).send({ personId: P().khalid })).body).toEqual({ state: 'pending' });
+    // #152: first the family's rule (a governance request), then خالد's own confirmation of his identity (kept separate, D-216)
+    const asked = (await http().post(`/api/persons/${dup}/same-as`).set('cookie', c).send({ personId: P().khalid })).body;
+    expect(asked).toMatchObject({ state: 'pending', pending: { category: 'merge', approval: 'TWO_RELATIVES' } });
+    expect((await ctx.pool.query(`select 1 from change_set where kind = 'identity_link'`)).rowCount).toBe(0);
+    const cs = await verified(ctx, 'salman');
+    await makeModerator(P().salman!);
+    expect((await http().post(`/api/governance/requests/${asked.pending.id}/vote`).set('cookie', cs).send({ answer: 'yes' })).body).toEqual({ state: 'applied' });
     expect((await ctx.pool.query(`select 1 from change_set where kind = 'identity_link' and state = 'pending' and target_person_id = $1`, [P().khalid])).rowCount).toBe(1);
   });
 

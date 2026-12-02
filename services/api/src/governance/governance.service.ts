@@ -1,0 +1,353 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
+import { createHash } from 'node:crypto';
+import { BadRequestException, ConflictException, ForbiddenException, HttpException, Inject, Injectable, NotFoundException } from '@nestjs/common';
+import type { Pool, PoolClient } from 'pg';
+import { PG, tx } from '../db/db';
+import { KinshipService } from '../kinship/kinship.service';
+import type { Kinship } from '@qurba/kinship';
+import { hiddenFrom } from '../policy/presence';
+import { assertEditAllowed } from '../moderation/edit-restriction';
+import { APPROVAL_RANK, buildRules, CATEGORIES, modeOf, TEMPLATES, type Approval, type Category, type Mode, type Rules, type Scope } from './policy';
+
+// The one decision point of family governance (#152, FAMILY-GOVERNANCE-152-DESIGN §3). A tree write asks gate() with
+// the effects it computed on the server; the answer is «go ahead», «out of your scope», or a request that waits for
+// approval. Approved requests run through the same service method again, as their author, under the policy version
+// they were filed with: every other check (access, privacy D-101, #147 restrictions, the data's current state) runs
+// again at that moment, and the method's own transaction makes the work all or nothing.
+
+type Db = Pool | PoolClient;
+export interface Effect { category: Category; target: string }
+export interface Pending { pending: { id: string; approval: Approval; category: Category } }
+type Executor = (author: string, args: unknown[]) => Promise<unknown>;
+interface FamilyNeed { family: string; version: number; approval: Approval; category: Category; scope: Scope }
+interface Running { requestId: string; op: string; families: FamilyNeed[] }
+
+const ID = /^[0-9a-f-]{36}$/;
+const running = new AsyncLocalStorage<Running>();
+
+export const MODE_LABEL: Record<Mode, string> = { flexible: 'مرنة', balanced: 'متوازنة', conservative: 'محافظة', custom: 'مخصص' };
+
+@Injectable()
+export class GovernanceService {
+  private readonly executors = new Map<string, Executor>();
+  constructor(@Inject(PG) private readonly pool: Pool, @Inject(KinshipService) private readonly kinship: KinshipService) {}
+
+  /** A service registers how one of its operations is run again once approved. */
+  register(op: string, fn: Executor): void { this.executors.set(op, fn); }
+
+  // ── Policy ────────────────────────────────────────────────────────────────────────────────────────────────────
+
+  async policy(c: Db, family: string): Promise<{ version: number; mode: Mode; rules: Rules }> {
+    const r = (await c.query<{ version: number; mode: Mode; rules: Rules }>(
+      'select version, mode, rules from family_policy where family_id = $1 order by version desc limit 1', [family])).rows[0];
+    return r ?? { version: 0, mode: 'flexible', rules: TEMPLATES.flexible };
+  }
+
+  private async rulesAt(c: Db, family: string, version: number): Promise<Rules> {
+    if (version === 0) return TEMPLATES.flexible;
+    const r = (await c.query<{ rules: Rules }>('select rules from family_policy where family_id = $1 and version = $2', [family, version])).rows[0];
+    if (!r) throw new ConflictException({ error: 'policy_missing' });
+    return r.rules;
+  }
+
+  /** The implicit «مرنة» of a family with no saved policy is written as version 1 before a request refers to it. */
+  private async pinVersion(c: PoolClient, family: string): Promise<number> {
+    const p = await this.policy(c, family);
+    if (p.version > 0) return p.version;
+    await c.query(`insert into family_policy (family_id, version, mode, rules) values ($1, 1, 'flexible', $2) on conflict do nothing`, [family, JSON.stringify(TEMPLATES.flexible)]);
+    return 1;
+  }
+
+  async isModerator(c: Db, account: string, family: string): Promise<boolean> {
+    return !!(await c.query(
+      `select 1 from role_assignment where account_id = $1 and ends is null and starts <= now()
+          and (role = 'super_admin' or (role = 'family_moderator' and scope_id = $2)) limit 1`, [account, family])).rowCount;
+  }
+
+  /** «إعدادات العائلة»: the moderator of this family or the super admin. */
+  async settings(account: string, family: string) {
+    if (!ID.test(family)) throw new NotFoundException({ error: 'not_found' });
+    const g = (await this.pool.query<{ name: string }>(`select name from kin_group where id = $1 and kind = 'family'`, [family])).rows[0];
+    if (!g) throw new NotFoundException({ error: 'not_found' });
+    const can = await this.isModerator(this.pool, account, family);
+    const member = can || !!(await this.pool.query(
+      `select 1 from membership m join person p on p.id = m.person_id where p.account_id = $1 and m.group_id = $2 and m.status = 'active'`, [account, family])).rowCount;
+    if (!member) throw new NotFoundException({ error: 'not_found' });
+    const p = await this.policy(this.pool, family);
+    return { family, name: g.name, mode: p.mode, modeLabel: MODE_LABEL[p.mode], version: p.version, rules: p.rules, canEdit: can, templates: TEMPLATES };
+  }
+
+  async saveSettings(account: string, family: string, b: Record<string, unknown>) {
+    if (!ID.test(family)) throw new NotFoundException({ error: 'not_found' });
+    const built = buildRules(b.mode ?? b.base, b.rules);
+    if ('error' in built) throw new BadRequestException({ error: built.error });
+    await tx(this.pool, async c => {
+      if (!(await this.isModerator(c, account, family))) throw new ForbiddenException({ error: 'not_moderator' });
+      await c.query('select pg_advisory_xact_lock(hashtext($1))', [`policy:${family}`]);
+      const cur = await this.policy(c, family);
+      const mode = modeOf(built);
+      if (cur.version > 0 && JSON.stringify(cur.rules) === JSON.stringify(built)) return;
+      await c.query('insert into family_policy (family_id, version, mode, rules, author_account_id) values ($1, $2, $3, $4, $5)',
+        [family, cur.version + 1, mode, JSON.stringify(built), account]);
+      await c.query('insert into audit_log (actor_account_id, action, object_ref, detail) values ($1, $2, $3, $4)',
+        [account, 'governance.policy', `group:${family}`, JSON.stringify({ from: cur.mode, to: mode, version: cur.version + 1 })]);
+    });
+    return this.settings(account, family);
+  }
+
+  // ── The decision ──────────────────────────────────────────────────────────────────────────────────────────────
+
+  /** The families an effect reaches: every active family of the person, else the families he is attached to. */
+  async familiesOf(c: Db, person: string): Promise<string[]> {
+    const r = await c.query<{ id: string }>(
+      `select g.id from membership m join kin_group g on g.id = m.group_id and g.kind = 'family' and g.merged_into is null
+        where m.person_id = $1 and m.status = 'active'
+       union select family_id from person_family_link where person_id = $1`, [person]);
+    return [...new Set(r.rows.map(x => x.id))];
+  }
+
+  private inScope(kin: Kinship | null, me: string, target: string, scope: Scope): boolean {
+    if (me === target) return true;
+    if (!kin) return false;
+    const d = kin.degree(me, target);
+    switch (scope) {
+      case 'SELF': return false;
+      case 'DEGREE_1': return d !== null && d <= 1;
+      case 'DEGREE_2': return d !== null && d <= 2;
+      case 'CLOSE': return kin.close(me, target);
+      // «الجميع» are the family's eligible members; the calling service has already required that the actor may see
+      // and edit this person (a verified relative, D-101), which is that boundary.
+      case 'ALL': return true;
+      case 'MODERATOR': return false;
+    }
+  }
+
+  /**
+   * Called by a tree write before it does anything. Returns null to go ahead, or the request it filed. Throws when the
+   * actor is outside the scope of any rule involved. A moderator (or the super admin) acts directly in his family.
+   */
+  async gate(actor: string, op: string, args: unknown[], effects: Effect[], summary: Record<string, unknown>, inTx?: PoolClient): Promise<Pending | null> {
+    if (!effects.length) return null;
+    const ctx = running.getStore();
+    const me = (await this.pool.query<{ id: string }>('select id from person where account_id = $1', [actor])).rows[0]?.id;
+    if (!me) throw new NotFoundException({ error: 'no_person' });
+    const kin = await this.kinship.engineFor(me);
+    if (ctx && ctx.op === op) {
+      // Running an approved request: the author must still be within the scope of the version it was filed under.
+      for (const f of ctx.families) {
+        const rules = await this.rulesAt(this.pool, f.family, f.version);
+        for (const e of effects) {
+          const fams = await this.familiesOf(this.pool, e.target);
+          if (fams.length && !fams.includes(f.family)) continue;
+          if (!(await this.isModerator(this.pool, actor, f.family)) && !this.inScope(kin, me, e.target, rules[e.category].scope)) throw new ForbiddenException({ error: 'governance_scope' });
+        }
+      }
+      return null;
+    }
+    // #147 at submission too: a restricted member gets the same generic refusal, never a request (§1 order of rules).
+    const ownData = effects.every(e => ['facts', 'status_first', 'status_sensitive', 'name_paternal', 'name_completion'].includes(e.category));
+    await assertEditAllowed(inTx ?? this.pool, actor, [...new Set(effects.map(e => e.target))].map(personId => ({ personId })), { relational: !ownData });
+    const needs: FamilyNeed[] = [];
+    for (const e of effects) {
+      let fams = await this.familiesOf(this.pool, e.target);
+      if (!fams.length) fams = await this.familiesOf(this.pool, me);
+      for (const family of fams) {
+        if (await this.isModerator(this.pool, actor, family)) continue; // D-216: the moderator acts directly in his scope
+        const p = await this.policy(this.pool, family);
+        const rule = p.rules[e.category];
+        if (!this.inScope(kin, me, e.target, rule.scope)) throw new ForbiddenException({ error: 'governance_scope', category: e.category });
+        if (rule.approval === 'DIRECT') continue;
+        const prev = needs.find(n => n.family === family);
+        if (!prev) needs.push({ family, version: p.version, approval: rule.approval, category: e.category, scope: rule.scope });
+        else if (APPROVAL_RANK[rule.approval] > APPROVAL_RANK[prev.approval]) Object.assign(prev, { approval: rule.approval, category: e.category, scope: rule.scope });
+      }
+    }
+    if (!needs.length) return null;
+    const strictest = needs.reduce((a, b) => (APPROVAL_RANK[b.approval] > APPROVAL_RANK[a.approval] ? b : a));
+    const key = createHash('sha256').update(JSON.stringify([op, args])).digest('hex');
+    const target = effects[0]!.target;
+    // Inside the caller's transaction when it has one (it may hold locks on these people), so the request and the
+    // checks before it are one unit and nothing is written when the request is filed.
+    const within = <T>(fn: (c: PoolClient) => Promise<T>) => (inTx ? fn(inTx) : tx(this.pool, fn));
+    const id = await within(async c => {
+      for (const n of needs) n.version = n.version || await this.pinVersion(c, n.family);
+      const same = (await c.query<{ id: string }>(
+        `select id from gov_request where author_account_id = $1 and idempotency_key = $2 and state in ('pending', 'executing')`, [actor, key])).rows[0];
+      if (same) return same.id;
+      const r = await c.query<{ id: string }>(
+        `insert into gov_request (family_id, policy_version, families, category, approval, op, args, target_person_id, summary, author_account_id, idempotency_key)
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) returning id`,
+        [strictest.family, strictest.version, JSON.stringify(needs), strictest.category, strictest.approval, op, JSON.stringify(args), target, JSON.stringify(summary), actor, key]);
+      const rid = r.rows[0]!.id;
+      for (const a of await this.notifyList(c, needs, target, actor, kin)) {
+        await c.query(`insert into inbox_item (account_id, kind, object_ref, dedupe_key) values ($1, 'gov_request', $2, $3) on conflict do nothing`, [a, `gov:${rid}`, `gov:${rid}`]);
+      }
+      return rid;
+    });
+    return { pending: { id, approval: strictest.approval, category: strictest.category } };
+  }
+
+  /** Who is told: the moderators, and for «قريبان» the close relatives of the person who may approve (not everyone). */
+  private async notifyList(c: Db, needs: FamilyNeed[], target: string, author: string, kin: Kinship | null): Promise<string[]> {
+    const out = new Set<string>();
+    for (const n of needs) {
+      const mods = await c.query<{ account_id: string }>(`select account_id from role_assignment where role = 'family_moderator' and scope_id = $1 and ends is null`, [n.family]);
+      mods.rows.forEach(x => out.add(x.account_id));
+      if (n.approval === 'TWO_RELATIVES') {
+        for (const v of await this.memberVoters(c, n, target, author, kin)) if (kin?.close(target, v.person) || v.person === target) out.add(v.account);
+      }
+    }
+    out.delete(author);
+    return [...out];
+  }
+
+  /** The members of this family who may approve under «قريبان»: within the rule's scope of the person, not the author. */
+  private async memberVoters(c: Db, n: FamilyNeed, target: string, author: string, kin: Kinship | null): Promise<{ account: string; person: string }[]> {
+    const r = await c.query<{ account_id: string; person_id: string }>(
+      `select p.account_id, p.id as person_id from membership m join person p on p.id = m.person_id join account a on a.id = p.account_id and a.status = 'active'
+        where m.group_id = $1 and m.status = 'active' and p.account_id <> $2`, [n.family, author]);
+    return r.rows.filter(x => x.person_id === target || (kin ? this.inScope(kin, x.person_id, target, n.scope === 'ALL' ? 'ALL' : n.scope) : false))
+      .map(x => ({ account: x.account_id, person: x.person_id }));
+  }
+
+  // ── Requests: mine, to approve, vote, withdraw ────────────────────────────────────────────────────────────────
+
+  private async need(c: Db, id: string) {
+    const r = (await c.query<{ id: string; families: FamilyNeed[]; target_person_id: string; author_account_id: string; state: string; op: string; args: unknown[] }>(
+      'select id, families, target_person_id, author_account_id, state, op, args from gov_request where id = $1', [id])).rows[0];
+    if (!r) throw new NotFoundException({ error: 'not_found' });
+    return r;
+  }
+
+  /** Where each family stands: approved by its moderator, or by enough eligible relatives who still qualify now. */
+  private async progress(c: Db, req: { id: string; families: FamilyNeed[]; target_person_id: string; author_account_id: string }) {
+    const votes = (await c.query<{ account_id: string; answer: string }>('select account_id, answer from gov_vote where request_id = $1', [req.id])).rows;
+    const kin = await this.kinship.engineFor(req.target_person_id);
+    const out: { family: string; approval: Approval; yes: number; need: number; done: boolean; escalated: boolean }[] = [];
+    for (const n of req.families) {
+      let mod = false;
+      for (const v of votes) if (v.answer === 'yes' && v.account_id !== req.author_account_id && await this.isModerator(c, v.account_id, n.family)) mod = true;
+      if (n.approval === 'MODERATOR_APPROVAL') { out.push({ family: n.family, approval: n.approval, yes: mod ? 1 : 0, need: 1, done: mod, escalated: false }); continue; }
+      const eligible = new Set((await this.memberVoters(c, n, req.target_person_id, req.author_account_id, kin)).map(x => x.account));
+      const yes = votes.filter(v => v.answer === 'yes' && eligible.has(v.account_id)).length;
+      const escalated = eligible.size < 2; // too few relatives: the moderator approves (§1 «TWO_RELATIVES»)
+      out.push({ family: n.family, approval: n.approval, yes: mod ? 2 : yes, need: 2, done: mod || (!escalated && yes >= 2), escalated });
+    }
+    return out;
+  }
+
+  private async mayVote(c: Db, account: string, req: { families: FamilyNeed[]; target_person_id: string; author_account_id: string }): Promise<boolean> {
+    if (account === req.author_account_id) return false; // no self-approval (D-216)
+    const kin = await this.kinship.engineFor(req.target_person_id);
+    for (const n of req.families) {
+      if (await this.isModerator(c, account, n.family)) return true;
+      if (n.approval === 'TWO_RELATIVES' && (await this.memberVoters(c, n, req.target_person_id, req.author_account_id, kin)).some(v => v.account === account)) return true;
+    }
+    return false;
+  }
+
+  async vote(account: string, id: string, answer: unknown): Promise<{ state: string }> {
+    if (answer !== 'yes' && answer !== 'no') throw new BadRequestException({ error: 'answer_invalid' });
+    if (!ID.test(id)) throw new NotFoundException({ error: 'not_found' });
+    const outcome = await tx(this.pool, async c => {
+      await c.query('select 1 from gov_request where id = $1 for update', [id]);
+      const req = await this.need(c, id);
+      if (!(await this.mayVote(c, account, req))) throw new ForbiddenException({ error: 'not_an_approver' });
+      if (req.state !== 'pending') return { state: req.state, run: false };
+      const asMod = await (async () => { for (const n of req.families) if (await this.isModerator(c, account, n.family)) return true; return false; })();
+      await c.query(`insert into gov_vote (request_id, account_id, answer, as_moderator) values ($1, $2, $3, $4)
+                     on conflict (request_id, account_id) do update set answer = excluded.answer, at = now()`, [id, account, answer, asMod]);
+      if (answer === 'no') {
+        await c.query(`update gov_request set state = 'rejected', decided_at = now() where id = $1`, [id]);
+        await this.tellAuthor(c, req.author_account_id, id);
+        return { state: 'rejected', run: false };
+      }
+      const prog = await this.progress(c, req);
+      if (!prog.every(p => p.done)) return { state: 'pending', run: false };
+      await c.query(`update gov_request set state = 'executing' where id = $1`, [id]);
+      return { state: 'executing', run: true };
+    });
+    if (!outcome.run) return { state: outcome.state };
+    return { state: await this.execute(id) };
+  }
+
+  /** Runs an approved request as its author, once. Its failure (the data changed, a rule now refuses it) is recorded, never retried silently. */
+  private async execute(id: string): Promise<string> {
+    const req = await this.need(this.pool, id);
+    const fn = this.executors.get(req.op);
+    let failure: string | null = fn ? null : 'op_unknown';
+    if (fn) {
+      try {
+        await running.run({ requestId: id, op: req.op, families: req.families }, () => fn(req.author_account_id, req.args));
+      } catch (e) {
+        const body = e instanceof HttpException ? e.getResponse() as { error?: string } : null;
+        failure = body?.error ?? 'failed';
+        if (!(e instanceof HttpException)) console.error('gov_request execute', id, e);
+      }
+    }
+    await this.pool.query(`update gov_request set state = $2, failure = $3, decided_at = now() where id = $1`, [id, failure ? 'failed' : 'applied', failure]);
+    await this.tellAuthor(this.pool, req.author_account_id, id);
+    return failure ? 'failed' : 'applied';
+  }
+
+  private async tellAuthor(c: Db, author: string, id: string) {
+    await c.query(`delete from inbox_item where kind = 'gov_request' and object_ref = $1`, [`gov:${id}`]);
+    await c.query(`insert into inbox_item (account_id, kind, object_ref, dedupe_key) values ($1, 'gov_result', $2, $3) on conflict do nothing`, [author, `gov:${id}`, `gov_result:${id}`]);
+  }
+
+  async withdraw(account: string, id: string): Promise<{ state: string }> {
+    if (!ID.test(id)) throw new NotFoundException({ error: 'not_found' });
+    return tx(this.pool, async c => {
+      const r = await c.query<{ state: string; author_account_id: string }>('select state, author_account_id from gov_request where id = $1 for update', [id]);
+      const req = r.rows[0];
+      if (!req || req.author_account_id !== account) throw new NotFoundException({ error: 'not_found' });
+      if (req.state !== 'pending') return { state: req.state };
+      await c.query(`update gov_request set state = 'withdrawn', decided_at = now() where id = $1`, [id]);
+      await c.query(`delete from inbox_item where kind = 'gov_request' and object_ref = $1`, [`gov:${id}`]);
+      return { state: 'withdrawn' };
+    });
+  }
+
+  /** «طلباتي»: what I asked for, where each stands. */
+  async mine(account: string) {
+    const r = await this.pool.query<{ id: string; category: Category; approval: Approval; state: string; failure: string | null; summary: Record<string, unknown>; created_at: string; decided_at: string | null; families: FamilyNeed[]; target_person_id: string; author_account_id: string }>(
+      `select id, category, approval, state, failure, summary, created_at, decided_at, families, target_person_id, author_account_id
+         from gov_request where author_account_id = $1 order by created_at desc limit 100`, [account]);
+    const out = [];
+    for (const x of r.rows) {
+      const prog = x.state === 'pending' ? await this.progress(this.pool, x) : [];
+      out.push({ id: x.id, category: x.category, approval: x.approval, state: x.state, failure: x.failure, summary: x.summary, at: x.created_at, decidedAt: x.decided_at,
+        progress: prog.length ? { yes: Math.min(...prog.map(p => p.yes)), need: Math.max(...prog.map(p => p.need)), escalated: prog.some(p => p.escalated) } : null });
+    }
+    return out;
+  }
+
+  /** «الموافقات»: requests waiting for me, as a moderator or as an eligible relative. Never one whose person is hidden from me. */
+  async toApprove(account: string) {
+    const me = (await this.pool.query<{ id: string }>('select id from person where account_id = $1', [account])).rows[0]?.id;
+    if (!me) return [];
+    const r = await this.pool.query<{ id: string; category: Category; approval: Approval; summary: Record<string, unknown>; created_at: string; families: FamilyNeed[]; target_person_id: string; author_account_id: string; mine: string | null; author: string }>(
+      `select q.id, q.category, q.approval, q.summary, q.created_at, q.families, q.target_person_id, q.author_account_id,
+              (select answer from gov_vote v where v.request_id = q.id and v.account_id = $1) as mine,
+              (select n.given from person ap join person_name n on n.person_id = ap.id where ap.account_id = q.author_account_id) as author
+         from gov_request q
+        where q.state = 'pending' and q.author_account_id <> $1
+          and exists (select 1 from jsonb_array_elements(q.families) f
+                       where exists (select 1 from membership m where m.person_id = $2 and m.group_id = (f->>'family')::uuid and m.status = 'active')
+                          or exists (select 1 from role_assignment ra where ra.account_id = $1 and ra.ends is null
+                                       and (ra.role = 'super_admin' or (ra.role = 'family_moderator' and ra.scope_id = (f->>'family')::uuid))))
+        order by q.created_at limit 100`, [account, me]);
+    const kin = await this.kinship.engineFor(me);
+    const out = [];
+    for (const x of r.rows) {
+      if (!(await this.mayVote(this.pool, account, x))) continue;
+      if (kin && (await hiddenFrom(this.pool, kin, me, [x.target_person_id])).size) continue; // D-101
+      const prog = await this.progress(this.pool, x);
+      out.push({ id: x.id, category: x.category, approval: x.approval, summary: x.summary, at: x.created_at, author: x.author, mine: x.mine,
+        progress: { yes: Math.min(...prog.map(p => p.yes)), need: Math.max(...prog.map(p => p.need)), escalated: prog.some(p => p.escalated) } });
+    }
+    return out;
+  }
+}
+
+export { CATEGORIES };

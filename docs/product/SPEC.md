@@ -215,6 +215,11 @@ Ihsan is **in MVP v3 but gated** (D-069, D-073): the tab and every contribution 
 | FR-095 | **Family content moderator** (D-070, D-085): at first the member who created the family in Qurba; he can hand the role to another verified member of the family, and the super admin can change it (a family vote is deferred). He handles reports, hides violating posts, comments and knowledge text, reviews reported sensitive lineage corrections with the confirmers, and asks the super admin to suspend abusive accounts. He does not pre-approve posts or ordinary tree edits. | Every action audited and reversible by the super admin; exactly one active moderator per family. | — | MVP |
 | FR-096 | **Feedback and problem report** from inside the app, with optional screenshot, to the platform admin console. | No personal data of others is attached automatically. | — | MVP |
 
+
+### 5.10 Configurable family and fund governance (#152)
+
+The [approved implementation specification](FAMILY-GOVERNANCE-152.md) defines the policy matrices, exceptions, privacy and release gates across FR-012/013/026, FR-030/031, FR-060–065 and the governance and moderation requirements. See D-216–D-225, [technical handoff and acceptance](../architecture/FAMILY-GOVERNANCE-152-DESIGN.md) and the [mobile journey concept](../ux/FAMILY-GOVERNANCE-152-UX.md). The approved scope is a phased extension, with owner acceptance before production release.
+
 ## 6. Non-functional requirements
 
 | ID | Requirement |

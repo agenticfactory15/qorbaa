@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>تصور الحوكمة ورحلة البداية</title>
+<style>
+@font-face { font-family: Plex; src: url(../../../marketing/video/public/fonts/ibm-plex-sans-arabic-arabic-400-normal.woff2); font-weight: 400; }
+@font-face { font-family: Plex; src: url(../../../marketing/video/public/fonts/ibm-plex-sans-arabic-arabic-600-normal.woff2); font-weight: 600; }
+@font-face { font-family: Plex; src: url(../../../marketing/video/public/fonts/ibm-plex-sans-arabic-arabic-700-normal.woff2); font-weight: 700; }
+@font-face { font-family: Plex; src: url(../../../marketing/video/public/fonts/ibm-plex-sans-arabic-latin-400-normal.woff2); font-weight: 400; }
+@font-face { font-family: Kufi; src: url(../../../marketing/video/public/fonts/reem-kufi-arabic-700-normal.woff2); font-weight: 700; }
+:root { --paper:#F7F2E9; --surface:#FFFCF6; --sand:#EDE5D6; --line:#E4DACA; --ink:#1E2622; --muted:#5C6661; --primary:#1C5953; --psoft:#E1ECE8; --pline:#C9DAD4; --kin:#2E7D73; --gold:#C49A4A; --goldink:#7A5A1E; --goldsoft:#F4EBD8; --danger:#9A3B1F; }
+* { box-sizing: border-box; }
+body { margin: 0; background: #D8D2C6; font-family: Plex; color: var(--ink); }
+.sheet { padding: 28px 24px 34px; }
+.sheet > h1 { font-family: Kufi; color: var(--primary); font-size: 30px; margin: 0 0 4px; }
+.sheet > p { margin: 0 0 18px; color: var(--muted); font-size: 15px; }
+.row { display: flex; gap: 22px; flex-wrap: wrap; align-items: flex-start; }
+.shot { width: 330px; }
+.cap { font-size: 13.5px; font-weight: 700; color: var(--goldink); margin: 0 4px 6px; min-height: 38px; line-height: 1.4; }
+.phone { width: 330px; height: 690px; background: var(--paper); border-radius: 30px; border: 9px solid #12191A; overflow: hidden; position: relative; box-shadow: 0 10px 30px rgba(0,0,0,.18); }
+.top { height: 46px; display: flex; align-items: center; justify-content: space-between; padding: 0 14px; background: var(--surface); border-bottom: 1px solid var(--line); }
+.brand { font-family: Kufi; color: var(--primary); font-size: 19px; }
+.ttl { font-weight: 700; font-size: 15px; }
+.back { color: var(--primary); font-size: 18px; }
+.body { padding: 12px 12px 70px; display: grid; gap: 9px; font-size: 13px; line-height: 1.6; }
+.nav { position: absolute; bottom: 0; left: 0; right: 0; height: 52px; background: var(--surface); border-top: 1px solid var(--line); display: flex; justify-content: space-around; align-items: center; font-size: 10.5px; color: var(--muted); }
+.nav b { color: var(--primary); }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px; display: grid; gap: 6px; }
+.card.sel { border: 2px solid var(--primary); background: var(--psoft); }
+.card.gold { background: var(--goldsoft); border-color: #E8D6AE; }
+.h { font-weight: 700; font-size: 14px; }
+.sub { color: var(--muted); font-size: 12px; }
+.btn { display: block; text-align: center; border-radius: 12px; padding: 9px 10px; font-weight: 700; font-size: 13px; border: 1.5px solid var(--pline); color: var(--primary); background: var(--surface); }
+.btn.p { background: var(--primary); color: #fff; border-color: var(--primary); }
+.btn.d { color: var(--danger); border-color: #E6C5B8; }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
+.chip { display: inline-block; padding: 1px 9px; border-radius: 99px; font-size: 11px; font-weight: 700; background: var(--sand); color: var(--ink); }
+.chip.ok { background: var(--psoft); color: var(--primary); }
+.chip.wait { background: var(--goldsoft); color: var(--goldink); }
+.chip.no { background: #F3DED6; color: var(--danger); }
+.radio { display: flex; gap: 8px; align-items: flex-start; }
+.radio i { width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--pline); flex: none; margin-top: 3px; }
+.radio i.on { border: 5px solid var(--primary); }
+.rule { display: grid; grid-template-columns: 1fr auto auto; gap: 6px; align-items: center; border-top: 1px dashed var(--line); padding-top: 6px; font-size: 12px; }
+.sel-box { border: 1px solid var(--pline); border-radius: 8px; padding: 1px 7px; font-size: 11px; background: #fff; white-space: nowrap; }
+.sel-box.ch { border-color: var(--gold); background: var(--goldsoft); }
+.steps { display: flex; gap: 4px; align-items: center; font-size: 11px; color: var(--muted); }
+.steps span { flex: 1; height: 5px; border-radius: 3px; background: var(--sand); }
+.steps span.on { background: var(--primary); }
+.field { border: 1.5px solid var(--pline); border-radius: 10px; padding: 7px 10px; background: #fff; color: var(--muted); }
+.tabs { display: flex; gap: 14px; border-bottom: 1px solid var(--line); font-size: 12.5px; padding: 0 2px; }
+.tabs b { color: var(--primary); border-bottom: 3px solid var(--primary); padding-bottom: 4px; }
+.tabs span { color: var(--muted); padding-bottom: 4px; }
+.sheetbox { position: absolute; left: 0; right: 0; bottom: 0; background: var(--surface); border-radius: 20px 20px 0 0; padding: 14px; box-shadow: 0 -8px 30px rgba(0,0,0,.18); display: grid; gap: 8px; font-size: 13px; }
+.dim { position: absolute; inset: 0; background: rgba(18,25,26,.35); }
+.note { font-size: 11.5px; color: var(--muted); border-right: 3px solid var(--gold); padding-right: 8px; }
+.check { display: flex; gap: 8px; align-items: center; }
+.check i { width: 18px; height: 18px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-style: normal; font-size: 11px; color: #fff; background: var(--primary); flex: none; }
+.check i.todo { background: none; border: 2px solid var(--pline); }
+.badge { background: var(--danger); color: #fff; border-radius: 99px; font-size: 10px; padding: 0 6px; }
+.money { font-weight: 700; color: var(--primary); }
+.legend { margin-top: 14px; font-size: 13px; color: var(--muted); max-width: 1500px; line-height: 1.8; }
+</style>
+</head>
+<body>
+<script>
+const NAV = (on) => `<div class="nav">${[['الرئيسية','home'],['الشجرة','tree'],['بادر','plus'],['الألعاب','games'],['الإحسان','ihsan']].map(([t,k])=>k===on?`<b>${t}</b>`:`<span>${t}</span>`).join('')}</div>`;
+const phone = (cap, title, body, nav = 'tree', extra = '') => `<div class="shot"><div class="cap">${cap}</div><div class="phone"><div class="top">${title ? `<span class="back">→</span><span class="ttl">${title}</span><span></span>` : `<span class="brand">قُربى</span><span class="sub">✉ ١</span>`}</div><div class="body">${body}</div>${nav ? NAV(nav) : ''}${extra}</div></div>`;
+const sheet = (h, p, shots, legend = '') => `<section class="sheet"><h1>${h}</h1><p>${p}</p><div class="row">${shots.join('')}</div>${legend ? `<div class="legend">${legend}</div>` : ''}</section>`;
+const mode = (on, name, ex) => `<div class="card ${on ? 'sel' : ''}"><div class="radio"><i class="${on ? 'on' : ''}"></i><div><div class="h">${name}</div><div class="sub">${ex}</div></div></div></div>`;
+const rule = (t, who, how, ch) => `<div class="rule"><span>${t}</span><span class="sel-box ${ch ? 'ch' : ''}">${who} ▾</span><span class="sel-box ${ch ? 'ch' : ''}">${how} ▾</span></div>`;
+const S = (n, of, name) => `<div class="steps">${Array.from({length: of}, (_, i) => `<span class="${i < n ? 'on' : ''}"></span>`).join('')}</div><div class="sub">الخطوة ${'١٢٣٤٥'[n-1]} من ${'١٢٣٤٥'[of-1]} · ${name}</div>`;
+const W = s => document.write(s);
+
+// ---------------- Sheet 1: family governance ----------------
+W(sheet('١ · حوكمة العائلة', 'المشرف يختار نمطًا بأمثلة من الشجرة، والعضو يرى زر التنفيذ أو «اقترح» حسب النمط، ومكان واحد لمتابعة الطلبات والموافقات.', [
+  phone('إعدادات العائلة: ثلاثة أنماط بأمثلة ملموسة، و«مرنة» افتراضية', 'إعدادات العائلة', `
+    <div class="tabs"><b>الحوكمة</b><span>الخصوصية الافتراضية</span><span>رابط الدعوة</span></div>
+    ${mode(true, 'مرنة <span class="chip ok">الحالية</span>', 'يضيف الأعضاء الأب والابن والأخ مباشرة، وتُنشر الأخبار فورًا. التغييرات الحساسة يؤكدها قريبان.')}
+    ${mode(false, 'متوازنة', 'إضافة أب أو ابن أو أخ يؤكدها قريبان. الأم والزوجة يضيفها المقرّبون. المنشورات بعد موافقة المشرف.')}
+    ${mode(false, 'محافظة', 'إضافات النسب يقترحها المقرّبون ويعتمدها المشرف. الحذف والدمج بموافقة المشرف.')}
+    <div class="card"><div class="h">▸ تخصيص متقدم</div><div class="sub">عدّل قاعدة واحدة وتبقى البقية كما هي.</div></div>
+    <div class="note">لا تتغير حوكمة صندوق الأسرة من هنا، ولا يكتسب المشرف صلاحية مالية.</div>
+    <span class="btn p">احفظ الإعدادات</span>`),
+  phone('«تخصيص متقدم» مفتوح: تعديل قاعدة يحوّل الاسم إلى «مخصص» ويحفظ الباقي', 'إعدادات العائلة', `
+    <div class="card gold"><div class="h">مخصص <span class="sub">(بدأ من «مرنة»، عُدّلت قاعدة واحدة)</span></div></div>
+    <div class="card"><div class="h">الشجرة</div>
+      ${rule('إضافة أب أو ابن أو أخ', 'الجميع', 'مباشر')}
+      ${rule('إضافة أم أو بنت أو زوجة', 'الجميع', 'مباشر')}
+      ${rule('الاسم والبيانات العادية', 'الجميع', 'مباشر')}
+      ${rule('حي ↔ متوفى', 'المقرّبون', 'قريبان')}
+      ${rule('تغيير علاقة، حذف، دمج', 'المقرّبون', 'المشرف', true)}
+      ${rule('الاستيراد', 'المشرف', 'مباشر')}</div>
+    <div class="card"><div class="h">المحتوى</div>${rule('النبذة والمنشورات والذكريات والروابط', 'الجميع', 'مباشر')}</div>
+    <div class="card"><div class="h">المساعدة المباشرة</div>${rule('نشر طلب مساعدة أو فاتورة', 'العضو', 'مباشر')}</div>
+    <span class="btn p">احفظ (إصدار جديد يسري الآن)</span>`),
+  phone('العضو في «متوازنة»: نفس الزر المعتاد، والنتيجة تقول ماذا يحدث', 'إضافة قريب', `
+    <div class="card"><div class="h">إضافة ابن لـ خالد</div><div class="field">الاسم الأول: سلمان</div><div class="sub">الأب: خالد بن سعد</div></div>
+    <div class="note">هذه الإضافة يؤكدها قريبان من العائلة قبل أن تظهر في الشجرة.</div>
+    <span class="btn p">اقترح الإضافة</span><span class="btn">إلغاء</span>`, 'tree',
+    `<div class="dim"></div><div class="sheetbox"><div class="h">أُرسل اقتراحك ✓</div><div class="sub">بانتظار تأكيد قريبين. تتابعه من «عائلتي ← طلباتي». لا يظهر في الشجرة قبل التأكيد.</div><span class="btn p">طلباتي</span><span class="btn">تم</span></div>`),
+  phone('«طلباتي»: وجهة واحدة لكل ما قدّمه العضو وحالته', 'طلباتي', `
+    <div class="card"><div class="h">إضافة ابن: سلمان بن خالد</div><div><span class="chip wait">بانتظار قريبين · ١ من ٢</span></div><div class="sub">قبل ساعة</div></div>
+    <div class="card"><div class="h">منشور: تهنئة بتخرج عبدالعزيز</div><div><span class="chip wait">بانتظار موافقة المشرف</span></div><div class="sub">لا يراه غيرك حتى يُعتمد</div></div>
+    <div class="card"><div class="h">تغيير حالة: صالح إلى متوفى</div><div><span class="chip ok">نُفّذ</span></div><div class="sub">يظهر أيضًا في «التعديلات»</div></div>
+    <div class="card"><div class="h">حذف تكرار: فهد</div><div><span class="chip no">لم يُعتمد</span></div><div class="sub">السبب: الشخصان مختلفان (أخوان)</div></div>
+    <span class="btn">اسحب طلبًا معلّقًا</span>`),
+  phone('القريب المؤهل يؤكد من التنبيهات (مسار التأكيدات الحالي)', 'التأكيدات', `
+    <div class="card"><div class="h">هل تؤكد إضافة ابن؟</div><div>سلمان بن خالد بن سعد بن إبراهيم</div><div class="sub">اقترحه: فيصل بن عبدالرحمن (ابن عمه)</div>
+      <div class="two"><span class="btn p">نعم، أؤكد</span><span class="btn">لا أعرف</span></div><span class="btn d">ليس صحيحًا</span></div>
+    <div class="note">مقدّم الطلب لا يُحتسب. إن لم يوجد قريبان مؤهلان يُصعَّد الطلب للمشرف.</div>`),
+  phone('المشرف: «الموافقات» تبويب أول في أدوات المشرف', 'أدوات المشرف', `
+    <div class="tabs"><b>الموافقات <span class="badge">٣</span></b><span>البلاغات</span><span>تقييد التعديل</span></div>
+    <div class="card"><div class="h">دمج سجلين: محمد بن ناصر</div><div class="sub">الأثر: يُدمج سجلان، تنتقل ٣ علاقات. محافظة: يعتمدها المشرف.</div><div class="two"><span class="btn p">اعتمد</span><span class="btn">ارفض</span></div></div>
+    <div class="card"><div class="h">منشور جديد · أخبار</div><div class="sub">تهنئة بتخرج عبدالعزيز. موافقة صاحب الخبر: ✓</div><div class="two"><span class="btn p">انشر</span><span class="btn">ارفض</span></div></div>
+    <div class="card"><div class="h">طلب صعّده قريبان غير متوفرين</div><div class="sub">إضافة أخ: تركي بن عبدالله</div><div class="two"><span class="btn p">اعتمد</span><span class="btn">ارفض</span></div></div>
+    <div class="sub">لا تظهر هنا طلبات خارج عائلتك أو ما لا يحق لك رؤيته.</div>`),
+], 'المواضع: «إعدادات العائلة» و«طلباتي» روابط في «عائلتي» بجانب «التعديلات». «الموافقات» تبويب في أدوات المشرف الحالية مع شارة عدد، وتنبيه عام بلا تفاصيل. العضو لا يرى زرًا لا يملكه: إمّا «أضف» أو «اقترح». قيود #147 تبقى خفية.'));
+
+// ---------------- Sheet 2: content, help, onboarding (#154) ----------------
+W(sheet('٢ · المحتوى والمساعدة ورحلة البداية (#154)', 'البحث عن العائلة أولًا، ومؤشر تقدّم، والدعوة العائلية هي الإجراء الرئيسي بعد الاستيراد، وقائمة تجهيز اختيارية للمشرف.', [
+  phone('بداية واحدة بلا دعوة: «ما اسم عائلتك؟»', '', `
+    ${S(1, 4, 'ابحث عن عائلتك')}
+    <div class="h" style="font-size:17px">ما اسم عائلتك؟</div><div class="field">الوادي</div><span class="btn p">ابحث عن العائلة</span>
+    <div class="card"><div class="h">آل الوادي <span class="chip">قبيلة بني تميم</span></div><div class="sub">١٬٢٤٠ اسمًا · ٨ أجيال · «من نجد، أصلهم من الوشم…»</div><span class="btn">هذه عائلتي</span></div>
+    <div class="card"><div class="h">آل الوادي <span class="chip">قبيلة عنزة</span></div><div class="sub">٣١٠ أسماء · ٥ أجيال</div><span class="btn">هذه عائلتي</span></div>
+    <div class="sub">لم تجدها؟ <b>عدّل البحث</b> أو <b>ابدأ شجرة لعائلتي</b></div><div class="sub">لدي حساب في قربى ←</div>`, ''),
+  phone('بعد اختيار العائلة: الاسم والأب، والجد عند الالتباس فقط', '', `
+    ${S(2, 4, 'جد مكانك')}
+    <div class="h">عائلة آل الوادي</div><div class="field">اسمك الأول: محمد</div><div class="field">اسم أبيك: عبدالرحمن</div>
+    <div class="card gold"><div class="sub">وجدنا شخصين بهذا الاسم. ما اسم جدك؟</div><div class="field">سليمان</div></div>
+    <span class="btn p">تابع</span><div class="note">لست في الشجرة؟ اطلب دعوة شخصية من قريب، أو اطلب إضافتك ويؤكدك أقاربك.</div>`, ''),
+  phone('الدعوة العائلية /f/slug: العائلة أولًا ثم «ابحث عن مكاني»', '', `
+    <div class="h" style="font-size:18px">شجرة عائلة آل الوادي</div><div class="sub">قبيلة بني تميم · ١٬٢٤٠ اسمًا · ٨ أجيال · ٩٥ مسجّلًا</div>
+    <div class="card"><div class="sub">«من نجد، استقر جدهم مبارك في الوشم…» <b>المزيد</b></div></div>
+    <span class="btn p">ابحث عن مكاني</span>
+    <div class="note">الرابط لأبناء العائلة ولا يفتح الشجرة بمجرد فتحه. الزوجة أو القريب من عائلة أخرى يحتاج دعوة شخصية.</div>
+    <div class="sub">لدي حساب في قربى ←</div>`, ''),
+  phone('بعد فتح الشجرة: حفظ الدخول بلا عائق', 'الشجرة', `
+    <div class="card sel"><div class="h">احفظ طريقة دخولك</div><div class="sub">للعودة إلى شجرتك من أي جهاز.</div><span class="btn">المتابعة باستخدام Google</span><span class="btn">بالبريد الإلكتروني</span><span class="sub" style="text-align:center">لاحقًا</span></div>
+    <div class="card"><div class="h">محمد بن عبدالرحمن <span class="chip ok">أنت</span></div><div class="sub">أبوك: عبدالرحمن · جدك: سليمان</div></div>`),
+  phone('نجاح الاستيراد: الدعوة أولًا، والملخص بعدها', 'الاستيراد', `
+    ${S(4, 4, 'اكتمل')}
+    <div class="h" style="font-size:17px">مبارك! أنشأت شجرة عائلة آل الوادي</div>
+    <div class="card sel"><div class="h">ادعُ أفراد عائلتك برابط واحد</div><div class="sub">ليجد كل شخص مكانه في الشجرة.</div><span class="btn p">شارك دعوة العائلة</span><span class="btn">نسخ الرابط</span><span class="sub" style="text-align:center">لاحقًا</span></div>
+    <div class="card"><div class="sub"><b>٢١٤</b> أُضيفوا · <b>٣</b> موجودون ورُبطوا · <b>٦</b> أجيال · <b>٢</b> استُبعدوا</div><div class="sub">ربطان ينتظران تأكيد قريب مسجّل · <b>التأكيدات المنتظرة</b></div></div>
+    <span class="btn">اذهب إلى الشجرة</span>`),
+  phone('المشرف المؤسس: «تجهيز العائلة» قائمة اختيارية لا تحجب شيئًا', 'تجهيز العائلة', `
+    <div class="sub">يمكنك البدء الآن، وإكمال هذه لاحقًا.</div>
+    <div class="card"><div class="check"><i>✓</i>أنشأت الشجرة واستوردت ٢١٤ اسمًا</div></div>
+    <div class="card"><div class="check"><i class="todo"></i>راجع التأكيدات المنتظرة (٢)</div></div>
+    <div class="card"><div class="check"><i>✓</i>الحوكمة: مرنة <span class="sub">· غيّرها</span></div></div>
+    <div class="card"><div class="check"><i class="todo"></i>افتراضات الخصوصية</div></div>
+    <div class="card"><div class="check"><i>✓</i>رابط دعوة العائلة: /f/alwadi</div></div>
+    <div class="card"><div class="check"><i class="todo"></i>عندي صورة للشجرة: <b>اطلب المساعدة</b></div></div>`),
+  phone('منشور في «متوازنة»: يُرسل للمراجعة ولا يظهر لغيرك', 'انشر', `
+    <div class="field" style="min-height:70px">الحمد لله تخرج عبدالعزيز من كلية الطب 🎓</div><div class="sub">لمن يظهر: كل الأقارب ▾</div>
+    <div class="note">في عائلتك تُنشر الأخبار بعد موافقة المشرف. تستطيع سحبها قبل ذلك.</div><span class="btn p">أرسل للمراجعة</span>
+    <div class="card gold"><div class="h">بانتظار موافقة المشرف</div><div class="sub">لا يظهر في الأخبار ولا يُشارك قبل الاعتماد.</div><span class="btn d">اسحب المنشور</span></div>`, 'home'),
+  phone('مساعدة مباشرة في «متوازنة»: مراجعة النشر فقط', 'أحتاج', `
+    <div class="card"><div class="h">فاتورة كهرباء · ٨٦٠ ر.س</div><div class="sub">يظهر: «قريب لك» · لكل الأقارب</div><div><span class="chip wait">بانتظار مراجعة النشر</span></div></div>
+    <div class="note">يراجع أمين الصندوق النشر، وعند غيابه المشرف، ويقتصر ذلك على النشر. لا يُحوَّل مال عبر قربى.</div>
+    <div class="card"><div class="h">طلب عبر الصندوق</div><div class="sub">يبقى تحت قواعد الصندوق المالية كما هي.</div></div>`, 'ihsan'),
+], 'المحتوى المعلّق لا يظهر في الأخبار أو المشاركات أو التنبيهات العامة. صاحب المنشور أو الذكرى يسحبه مباشرة في كل الأنماط. طلب «عندي صورة للشجرة» يُرسل إلى المشرف العام داخل قربى بمرفق محمي، ويعتمد مشرف العائلة الملف قبل الاستيراد.'));
+
+// ---------------- Sheet 3: family fund ----------------
+W(sheet('٣ · صندوق الأسرة', 'إعداد مستقل عن حوكمة العائلة، وأعمال مالية للأمناء المخوّلين فقط: طلب صرف ← اعتماد ثانٍ ← تسجيل الصرف الذي تم خارج قربى.', [
+  phone('إعدادات الصندوق (للمشرف): ملخص صادق بلا فروق وهمية', 'إعدادات الصندوق', `
+    ${mode(true, 'مرن <span class="chip ok">الحالي</span>', 'ترشّح العائلة الأمين الأول بثلاثة تأكيدات، ثم يقبل المرشح بنفسه. المصروف باعتماد مزدوج.')}
+    ${mode(false, 'متوازن أو محافظ', 'يحدد المشرف المرشح، ويقبل بنفسه. المصروف باعتماد مزدوج. النمطان متطابقان في الصندوق.')}
+    <div class="card"><div class="h">▸ تخصيص متقدم</div><div class="sub">آلية الأمين الأول · اعتماد المصروف: مزدوج<br>«منفرد» غير متاح حتى تُستوفى الضوابط النظامية.</div></div>
+    <div class="note">لا يمنح هذا الإعداد المشرف أي صلاحية مالية.</div><span class="btn p">احفظ إعدادات الصندوق</span>`, 'ihsan'),
+  phone('أعمال الأمين: للمخوّلين فقط', 'صندوق أسرة آل الوادي', `
+    <div class="tabs"><b>طلبات الصرف</b><span>الحسابات</span><span>الأمناء</span></div>
+    <span class="btn p">قدّم طلب صرف</span>
+    <div class="card"><div class="h">سداد إيجار · <span class="money">٥٬٠٠٠ ر.س</span> · صدقات</div><div><span class="chip wait">بانتظار اعتماد ثانٍ</span></div><div class="sub">قدّمه: أنت · يعتمده أمين آخر</div></div>
+    <div class="card"><div class="h">علاج · <span class="money">٢٬٤٠٠ ر.س</span> · زكاة</div><div><span class="chip ok">معتمد</span></div><span class="btn">سجّل الصرف الذي تم خارج قربى</span></div>
+    <div class="card"><div class="h">فاتورة · ٨٦٠ ر.س</div><div><span class="chip">مُسجّل في الدفتر</span></div></div>`, 'ihsan'),
+  phone('الاعتماد الثاني: من حساب أمين آخر، ثم التسجيل بعد التحويل', 'طلب صرف', `
+    <div class="card"><div class="h">سداد إيجار متأخر لأسرة من العائلة</div><div class="sub">المبلغ <span class="money">٥٬٠٠٠ ر.س</span> · الغرض: صدقات · الرصيد المتاح ١٢٬٣٠٠</div><div class="sub">قدّمه: الأمين فهد</div></div>
+    <div class="two"><span class="btn p">اعتمد</span><span class="btn d">ارفض</span></div>
+    <div class="note">لا تعتمد طلبًا قدّمته. الدفتر لا يتغير قبل «سجّل الصرف». تغيير المبلغ أو الغرض يعيد الاعتماد.</div>
+    <div class="card gold"><div class="sub">بعد الاعتماد: حوّل من البنك، ثم «سجّل الصرف» مع المرجع.</div></div>`, 'ihsan'),
+  phone('تغيير الحساب البنكي: تأكيد الهوية واعتماد مستقل', 'الحسابات', `
+    <div class="card"><div class="h">حساب الصدقات</div><div class="sub">المعتمد الآن: ••••0001</div><div><span class="chip wait">تغيير بانتظار اعتماد أمين آخر</span></div></div>
+    <div class="card sel"><div class="h">أكّد هويتك لإتمام الطلب</div><div class="field">كلمة المرور</div><span class="btn p">أكّد</span></div>
+    <div class="note">يبقى الحساب الحالي ظاهرًا حتى يكتمل الاعتماد، ثم يُبلَّغ المعنيون بلا أرقام. الزكاة والصدقات منفصلان.</div>`, 'ihsan'),
+  phone('استبدال الأمين: يبدأه المشرف، ويقبل البديل بنفسه', 'الأمناء', `
+    <div class="card"><div class="h">الأمين: عبدالله</div><div class="sub">سبب الاستبدال: اعتذر</div><div><span class="chip wait">بانتظار قبول البديل: سعد</span></div></div>
+    <div class="note">تنتهي صلاحيات السابق، وتُراجع طلباته ودعواته. تبقى السجلات المالية منسوبة لأصحابها. لا يرث المشرف صلاحية مالية.</div>
+    <div class="card gold"><div class="h">لدى سعد:</div><div class="sub">«رُشّحت أمينًا لصندوق أسرة آل الوادي»</div><div class="two"><span class="btn p">أقبل</span><span class="btn">أعتذر</span></div></div>`, 'ihsan'),
+], 'المكان: «الإحسان ← الصندوق». الأعضاء يرون ملخص الصندوق وحساباته المعتمدة فقط. «أعمال الأمين» لا تظهر إلا للأمين المخوّل أو المراجع المالي، و«إعدادات الصندوق» للمشرف المختص أو العام. المشرف العام يعلّق الصندوق رقابيًا فقط.'));
+</script>
+</body>
+</html>

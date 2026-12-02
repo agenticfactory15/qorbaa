@@ -24,7 +24,7 @@ describe('personal invitation flow (UX-SPEC §8.1)', () => {
     vi.stubGlobal('fetch', fetch);
     render(<Root path={`/i/${TOKEN}`} />);
     expect(await screen.findByRole('heading', { name: 'أهلًا فهد' })).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'لنبدأ' }));
+    // #154 §2: the question is on the welcome page itself (no «لنبدأ»)
     const input = screen.getByLabelText('اكتب اسم والدك للتحقق (الاسم الأول فقط)');
     fireEvent.change(input, { target: { value: 'عبدالله' } });
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'تحقّق' })); });
@@ -43,7 +43,7 @@ describe('personal invitation flow (UX-SPEC §8.1)', () => {
     const fetch = scripted(reply(view({ givenName: 'منيرة', inviteeName: 'منيرة', checkWith: 'husband' })), reply({ ...view({ state: 'used', checkWith: 'husband' }), verified: true }), reply({ google: false, password: true, mail: false }));
     vi.stubGlobal('fetch', fetch);
     render(<Root path={`/i/${TOKEN}`} />);
-    fireEvent.click(await screen.findByRole('button', { name: 'لنبدأ' }));
+    await screen.findByRole('button', { name: 'تحقّق' }); // #154 §2: the question is on the welcome page
     expect(screen.queryByLabelText(/اسم والدك/)).toBeNull();
     fireEvent.change(screen.getByLabelText('اكتب اسم زوجك للتحقق (الاسم الأول فقط)'), { target: { value: 'فهد' } });
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'تحقّق' })); });
@@ -56,7 +56,7 @@ describe('personal invitation flow (UX-SPEC §8.1)', () => {
       reply({ ...view({ attemptsLeft: 2 }), verified: false }),
       reply({ ...view({ state: 'locked', attemptsLeft: 0 }), verified: false })));
     render(<Root path={`/i/${TOKEN}`} />);
-    fireEvent.click(await screen.findByRole('button', { name: 'لنبدأ' }));
+    await screen.findByRole('button', { name: 'تحقّق' }); // #154 §2: the question is on the welcome page
     const input = await screen.findByLabelText('اكتب اسم والدك للتحقق (الاسم الأول فقط)');
     fireEvent.change(input, { target: { value: 'سعد' } });
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'تحقّق' })); });
@@ -67,11 +67,11 @@ describe('personal invitation flow (UX-SPEC §8.1)', () => {
     expect(link.getAttribute('href')).toMatch(/^https:\/\/wa\.me\/\?text=/);
   });
 
-  it('«لست فهد» thanks the visitor', async () => {
+  it('«هذه الدعوة ليست لي» thanks the visitor', async () => {
     vi.stubGlobal('fetch', scripted(reply(view()), reply(view({ state: 'declined' }))));
     render(<Root path={`/i/${TOKEN}`} />);
-    fireEvent.click(await screen.findByRole('button', { name: 'لنبدأ' }));
-    const notMe = await screen.findByRole('button', { name: 'لست فهد' });
+    await screen.findByRole('button', { name: 'تحقّق' }); // #154 §2: the question is on the welcome page
+    const notMe = await screen.findByRole('button', { name: 'هذه الدعوة ليست لي' });
     await act(async () => { fireEvent.click(notMe); });
     expect(await screen.findByRole('heading', { name: 'شكرًا لك' })).toBeTruthy();
   });

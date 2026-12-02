@@ -58,21 +58,15 @@ export function InviteFlow({ token }: { token: string }) {
 
       {screen === 'loading' && <p className="muted" role="status">لحظة…</p>}
 
-      {screen === 'welcome' && v && (
-        <section className="flow">
+      {/* #154 §2: the question is on the welcome page itself; «هذه الدعوة ليست لي» stays. The deployment check
+          (ops/oracle/runtime/mvp/browser.mjs) fills the father's-name field on this screen and taps «لنبدأ» only if shown. */}
+      {(screen === 'welcome' || screen === 'check') && v && (
+        <form className="flow" onSubmit={onVerify} noValidate>
           <h1 ref={heading} tabIndex={-1} className="title">{v.returning ? `أهلًا بعودتك يا ${v.inviteeName}` : `أهلًا ${v.inviteeName}`}</h1>
           {v.returning
-            ? <p className="lead">لم تحفظ دخولك في المرة السابقة. {v.checkWith === 'husband' ? 'تحقّق بالاسم الأول لزوجك لتعودي إلى حسابك.' : 'تحقّق بالاسم الأول لوالدك لتعود إلى حسابك.'}</p>
+            ? <p className="lead">لم تحفظ دخولك في المرة السابقة. {v.checkWith === 'husband' ? 'تحقّقي بالاسم الأول لزوجك لتعودي إلى حسابك.' : 'تحقّق بالاسم الأول لوالدك لتعود إلى حسابك.'}</p>
             : <p className="lead">دعاك <b>{v.inviterName}</b> إلى قُربى، لتصل أهلك وتتابع أخبار العائلة.</p>}
-          {/* The server's deployment check still walks «لنبدأ» (ops/oracle/runtime/mvp/browser.mjs, refreshed by operations). */}
-          <button type="button" className="btn primary" onClick={() => setScreen('check')}>لنبدأ</button>
-        </section>
-      )}
-
-      {screen === 'check' && v && (
-        <form className="flow" onSubmit={onVerify} noValidate>
-          <h1 ref={heading} tabIndex={-1} className="title">هذا أنت؟</h1>
-          <p className="lead"><b>{v.givenName}</b>{v.familyName ? <> من عائلة <b>{v.familyName}</b></> : null}</p>
+          <p>هذه الدعوة لـ<b>{v.givenName}</b>{v.familyName ? <> من عائلة <b>{v.familyName}</b></> : null}.</p>
           <label className="field">
             <span>{v.checkWith === 'husband' ? 'اكتب اسم زوجك للتحقق (الاسم الأول فقط)' : 'اكتب اسم والدك للتحقق (الاسم الأول فقط)'}</span>
             <input value={father} onChange={e => { setFather(e.target.value); setMismatch(false); }} autoComplete="off" autoCapitalize="off" enterKeyHint="done" aria-invalid={mismatch} aria-describedby={mismatch ? 'mismatch' : undefined} />
@@ -83,7 +77,7 @@ export function InviteFlow({ token }: { token: string }) {
             </p>
           )}
           <button type="submit" className="btn primary" disabled={busy || !father.trim()}>{busy ? 'جارٍ التحقق…' : 'تحقّق'}</button>
-          <button type="button" className="btn quiet" onClick={onNotMe} disabled={busy}>لست {v.givenName}</button>
+          <button type="button" className="btn quiet" onClick={onNotMe} disabled={busy}>هذه الدعوة ليست لي</button>
         </form>
       )}
 

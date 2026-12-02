@@ -452,11 +452,13 @@ export function ImportScreen({ id: startId }: { id?: string }) {
               <small className="hint">إن حدّدته لم يُطابَق أحد إلا إذا اتفق اسمه واسم آبائه كاملًا حتى الجذر، فتزيد الدقة.</small>
             </label>
           )}
-          <div className="card count-grid">
-            <p><b>{num(plan.matched)}</b> موجودون في الشجرة</p>
-            <p><b>{num(plan.newPeople.length)}</b> غير موجودين فيها</p>
-            {plan.unconnected.length > 0 && <p><b>{num(plan.unconnected.length)}</b> مستبعدون: لا يرتبطون بالعائلة</p>}
-          </div>
+          {/* #154 §3: the plan at a glance, as tiles; each section below has its own review. */}
+          <ul className="stat-tiles" aria-label="خلاصة الملف">
+            <li><span>جدد</span><b>{num(plan.newPeople.length)}</b></li>
+            <li><span>في الشجرة</span><b>{num(plan.matched)}</b></li>
+            {plan.unconnected.length > 0 && <li><span>بلا صلة بالعائلة</span><b>{num(plan.unconnected.length)}</b></li>}
+            {plan.skipped.length > 0 && <li><span>لن يُستوردوا</span><b>{num(plan.skipped.length)}</b></li>}
+          </ul>
           {(plan.auto ?? 0) > 0 && <p className="hint">منهم {num(plan.auto!)} رُبطوا دون سؤال: تطابق الاسم وثلاثة آباء على الأقل، ولا يقابلهم غيرهم.</p>}
           {(plan.left?.length ?? 0) > 0 && <NamesList n={plan.left!.length} label="اخترت ألا يُضافوا" people={plan.left!} />}
 

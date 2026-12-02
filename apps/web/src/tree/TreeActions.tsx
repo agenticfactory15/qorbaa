@@ -158,6 +158,7 @@ export function AddRelativeSheet({ node, onClose, onAdded, initial = null }: { n
           setError('أكمل اسمًا آخر للتمييز بين السجلات.');
         }
       }
+      else if (codeOf(err) === 'gov_pending') onClose(); // #152: sent for approval; the frame says so
       else setError(relativesErrorText(codeOf(err)));
     } finally { setBusy(false); }
   }
@@ -446,6 +447,7 @@ export function FactsSheet({ node, onClose, onSaved, onLinked, onAddRelative, on
       setSaved(true); onSaved();
     } catch (err) {
       const code = codeOf(err);
+      if (code === 'gov_pending') { onClose(); return; } // #152: sent for approval; the frame says so
       const field = FIELD_OF[code] === 'birth' && life === 'deceased' && dYear.trim() && !bYear.trim() ? 'death' : FIELD_OF[code];
       if (field) { setFieldErrors({ [field]: errText(code) }); focusField(field); } else setError(errText(code));
     } finally { setBusy(false); }

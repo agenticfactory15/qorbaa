@@ -62,7 +62,7 @@ describe('public journey', () => {
       overview: { tribe: null, about: null, stats: { total: 7, men: 4, women: 3, alive: 1, deceased: 2, registered: 1 } },
     })));
     render(<Root path="/f/ExampleFamily" search="" />);
-    expect(await screen.findByText('الإجمالي')).toBeTruthy();
+    expect(await screen.findByText('أفراد الشجرة')).toBeTruthy(); // #154: shown as tiles
     expect(screen.getByText('الذكور').nextElementSibling?.textContent).toBe('٤');
     expect(screen.getByText('الإناث').nextElementSibling?.textContent).toBe('٣');
     expect(screen.queryByText('المسجّلون في قُربى')).toBeNull();
@@ -223,7 +223,7 @@ describe('public journey', () => {
     fireEvent.click(screen.getByRole('button', { name: 'تابع إنشاء العائلة' }));
     fireEvent.click(screen.getByLabelText('ذكر'));
     fireEvent.click(screen.getByRole('button', { name: 'ابدأ شجرتي' }));
-    expect(await screen.findByRole('heading', { name: 'بدأت شجرتك' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'أُنشئت شجرة عائلتك' })).toBeTruthy();
     const start = fetch.mock.calls.find(([url]) => url.endsWith('join/start'));
     expect(JSON.parse(String((start as unknown as [string, RequestInit])[1].body))).toMatchObject({ family: 'البعيد', tribe: 'قبيلة المثال', newFamily: true });
     expect(fetch.mock.calls.some(([url]) => url.endsWith('join/match'))).toBe(false);
@@ -234,7 +234,7 @@ describe('public journey', () => {
       : url.endsWith('join/status') ? reply({ state: 'none' }) : url.endsWith('join/match') ? reply({ match: 'none' }) : url.endsWith('join/start') ? reply({ ok: true }) : url.includes('join/tribes') ? reply([]) : reply({ google: false, password: true, mail: false }));
     vi.stubGlobal('fetch', fetch);
     render(<Root path="/join" search="" />);
-    expect(screen.getByRole('list', { name: 'الخطوة ١ من ٣' })).toBeTruthy(); // #68-20
+    expect(screen.getByRole('list', { name: 'الخطوة ١ من ٤: العائلة' })).toBeTruthy(); // #68-20, #154 §6
     fireEvent.change(screen.getByLabelText(/^اسم العائلة/), { target: { value: 'الدخيل' } });
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'التالي' })); });
     expect(await screen.findByRole('heading', { name: 'في قُربى أكثر من عائلة باسم الدخيل' })).toBeTruthy();
@@ -252,11 +252,15 @@ describe('public journey', () => {
     expect((screen.getByRole('button', { name: 'ابدأ شجرتي' }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(screen.getByLabelText('ذكر'));
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'ابدأ شجرتي' })); });
-    expect(await screen.findByRole('heading', { name: 'بدأت شجرتك' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'أُنشئت شجرة عائلتك' })).toBeTruthy();
     const st = fetch.mock.calls.find(c => String(c[0]).endsWith('join/start'))! as unknown[];
     expect(JSON.parse(String((st[1] as RequestInit).body))).toMatchObject({ family: 'الدخيل', tribe: 'عنزة', newFamily: true });
-    expect(screen.getByRole('link', { name: 'استورد ملف العائلة من Excel أو GEDCOM' }).getAttribute('href')).toBe('/import');
-    expect(screen.getByRole('link', { name: 'اطلب مساعدة المشرف العام' }).getAttribute('href')).toBe('/feedback?subject=family_import');
+    // #154 §1: the founder sees his tree first, then chooses where the people come from.
+    expect(screen.getByRole('link', { name: 'افتح الشجرة' }).getAttribute('href')).toBe('/tree');
+    fireEvent.click(screen.getByRole('button', { name: 'أضف أفراد العائلة' }));
+    expect(screen.getByRole('link', { name: /ملف GEDCOM/ }).getAttribute('href')).toBe('/import');
+    expect(screen.getByRole('link', { name: /ملف Excel/ }).getAttribute('href')).toBe('/import');
+    expect(screen.getByRole('link', { name: /لدي صورة للشجرة/ }).getAttribute('href')).toBe('/feedback?subject=family_import');
   });
 
   it('picking a family with its tribe searches within that tribe', async () => {

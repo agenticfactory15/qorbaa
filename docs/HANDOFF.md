@@ -2,12 +2,36 @@
 
 | | |
 |---|---|
-| Updated | 2026-11-25: owner's list of 2026-11-25 (D-199 to D-209), see §2m. Earlier, 2026-11-24: owner's list of 2026-11-24 and the messages return (D-176 to D-198, migrations 051–054): see §2k. Earlier: 2026-11-18 (night): owner's notes of 20:36 (D-146 to D-150, migrations 039–040, branch `work/notes-1118b`, PR open, not merged): see §2j. Person card built per his answers (D-151). Before that: release of #68, #76, #80–#88 deployed (§2i) |
+| Updated | 2026-12-02: #152 phase 1 and #154 first priority merged, not deployed (see the first section). Earlier, 2026-11-25: owner's list of 2026-11-25 (D-199 to D-209), see §2m. Earlier, 2026-11-24: owner's list of 2026-11-24 and the messages return (D-176 to D-198, migrations 051–054): see §2k. Earlier: 2026-11-18 (night): owner's notes of 20:36 (D-146 to D-150, migrations 039–040, branch `work/notes-1118b`, PR open, not merged): see §2j. Person card built per his answers (D-151). Before that: release of #68, #76, #80–#88 deployed (§2i) |
 | Owner | The product owner (Arabic speaker). **Reply to him in Arabic** unless he writes in English. He is not a programmer: explain choices in plain words, ask one question at a time, never ask for passwords. |
 | Division of work | D-090: the owner does the server, infrastructure and secrets; Claude does the application, tests and `docs/operations/DEPLOYMENT-REQUIREMENTS.md`. No server changes without coordination; no merge or public release before the owner's final approval. |
 | Rules | `AGENTS.md` (binding), `CLAUDE.md`. Decisions: `docs/product/DECISIONS.md` (highest authority). Scope: `docs/product/MVP-V3-SCOPE.md` + `SPEC.md` §11. |
 
 A new session has **no memory of earlier conversations**. Everything that matters is in this repository: decisions in the log, requirements in the spec, and this page for the state of the work. Keep this page current at the end of every work session.
+
+
+## #152 phase 1 and #154 first priority (2026-12-02, branch `work/gov152`, merged, NOT deployed)
+
+Owner's instruction: merge, do not deploy; deployment only after he approves readiness (D-225). Phase report in Arabic:
+[`docs/reports/152-154-phase1.md`](reports/152-154-phase1.md) (what was built, matrix coverage, real test results, risks).
+
+- **Engine:** `services/api/src/governance/` (`policy.ts` templates and validation, `governance.service.ts` gate, requests,
+  votes, execution). Migration 058 (`family_policy` append-only, `gov_request`, `gov_vote`). Tree writes call
+  `gov.gate(...)` in `persons/relatives.service.ts` and `profile/profile.service.ts`; approved requests re-run the same
+  method as the author inside an AsyncLocalStorage context (registered executors).
+- **Web:** `apps/web/src/governance/` (`/family-settings`, `/requests`, `/approvals`, `/family-setup`, the
+  «أُرسل للمراجعة» sheet in `AppFrame`). Tree client throws `gov_pending` when a save was sent for approval.
+- **#154:** `join/JoinFlow.tsx` (named steps per path, founder start and source choice, invite tiles, «لست من هذه
+  العائلة»), `invite/InviteFlow.tsx` (question on the welcome page), `tree/FamilyInviteOption.tsx` (share first; create
+  in one step), `imports/ImportScreen.tsx` (plan as tiles).
+- **Open points for the owner:** report §4 (alive → unknown treated as sensitive; moderator may approve any pending
+  request; family-connection edits classified as completion).
+- **Next:** phase 2 (founding state, content D-219, direct help, import «ملتبس/مؤجل» categories in the plan, photo help
+  with secure upload), then fund (phase 3) and acceptance (phase 4).
+
+## #152 — Implementation handoff for Claude (2026-12-01)
+
+The owner approved the technical study and final functional decisions for configurable family governance. Start with the [approved specification](product/FAMILY-GOVERNANCE-152.md), [impact study and Implementation Handoff](architecture/FAMILY-GOVERNANCE-152-DESIGN.md) and [mobile concept](ux/FAMILY-GOVERNANCE-152-UX.md). Decisions D-216–D-225 are in the product log. This delivery is documentation only. Present the phone journey concept for approval before implementing interfaces, report each phase in Arabic, and obtain release approval after integrated acceptance. Codex will review Claude’s implementation independently later.
 
 ## 1. Done
 

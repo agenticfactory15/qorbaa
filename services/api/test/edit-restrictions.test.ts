@@ -243,6 +243,7 @@ describe.skipIf(!testUrl)('edit restrictions', () => {
       const cn = await verified(ctx, 'noura');
       const cs = await verified(ctx, 'salman', 'خالد');
       await moderator(P().salman!);
+      await q(`update person set life_status = 'unknown' where id = $1`, [P().abdullah]); // #152: a first known status is ordinary (direct)
       allowed(await facts(cf, P().abdullah!, { life: 'deceased' }));
       const ev = (await edits(await family())).find(e => e.kind === 'person.facts')!.id;
       expect((await report(cn, ev, 'wrong')).status).toBe(400);

@@ -64,6 +64,18 @@ export class InboxService {
         return { text: `فُتح حسابك برابط استعادة أرسله ${who}. إن لم تكن أنت فأنهِ الأجهزة الغريبة من حسابك وأبلغنا.`, href: '/account' };
       }
       case 'confirm_change': return { text: 'طلب ربط في الشجرة ينتظر تأكيدك.', href: '/confirmations' };
+      // #152: a tree change waiting for approval, and its outcome for the one who asked.
+      case 'gov_request': {
+        const q = (await this.pool.query<{ state: string }>('select state from gov_request where id = $1', [id])).rows[0];
+        return q?.state === 'pending' ? { text: 'تعديل في شجرة العائلة ينتظر موافقتك.', href: '/approvals' } : null;
+      }
+      case 'gov_result': {
+        const q = (await this.pool.query<{ state: string }>('select state from gov_request where id = $1', [id])).rows[0];
+        if (!q) return null;
+        const text = q.state === 'applied' ? 'اعتُمد طلبك ونُفّذ التعديل في الشجرة.' : q.state === 'rejected' ? 'لم يُعتمد طلبك في الشجرة.'
+          : q.state === 'failed' ? 'اعتُمد طلبك لكن تعذّر تنفيذه لتغيّر البيانات. راجعه في طلباتي.' : null;
+        return text ? { text, href: '/requests' } : null;
+      }
       case 'verify_claim': return { text: 'أحد أقاربك ينتظر أن تؤكد أنك تعرفه.', href: '/confirmations' };
       case 'claim_verified': return { text: 'أكّد أقاربك مكانك في الشجرة. مرحبًا بك.', href: '/tree' };
       case 'post_consent': {

@@ -64,12 +64,27 @@ export const searchTree = (q: string, gender?: 'f') => get<SearchHit[]>(`search?
 export type RelationKind = 'father' | 'mother' | 'brother' | 'sister' | 'son' | 'daughter' | 'husband' | 'wife' | 'milk_mother';
 export interface PreparedInvite { personId: string; name: string; link: string; text: string }
 export interface Invitable { personId: string; name: string; father: string | null; title: string | null; degree: number | null; invitedBefore: boolean }
+/** #152: a tree change the family's rules send for approval. */
+export interface GovPending { id: string; approval: 'TWO_RELATIVES' | 'MODERATOR_APPROVAL'; category: string }
+export const GOV_PENDING_EVENT = 'qurba:gov-pending';
+/**
+ * A save that the family's rules sent for approval: the app shows «أُرسل للمراجعة» once (AppFrame), and a caller that
+ * expected the saved data gets the code 'gov_pending' instead (answers that carry their own state keep it).
+ */
+function governed<T>(json: unknown): T {
+  const p = (json as { pending?: GovPending } | null)?.pending;
+  if (p && typeof p.id === 'string') {
+    if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent(GOV_PENDING_EVENT, { detail: p }));
+    if (!('state' in (json as object))) throw new ApiError(202, 'gov_pending', p as unknown as Record<string, unknown>);
+  }
+  return json as T;
+}
 async function post<T>(path: string, body?: unknown): Promise<T> {
   let r: Response;
   try { r = await fetch(`/api/${path}`, { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body ?? {}) }); } catch { throw new ApiError(0, 'offline'); }
   const json = (await r.json().catch(() => null)) as { error?: string } | null;
   if (!r.ok) throw new ApiError(r.status, json?.error ?? `http_${r.status}`, (json ?? {}) as Record<string, unknown>);
-  return json as T;
+  return governed<T>(json);
 }
 /** Owner's notes 14 and 23: optional details, and the links asked about while adding. */
 export interface AddOptionsIn { sameNameOk?: boolean; spouseOfParent?: boolean; children?: string[]; siblingMother?: string; birth?: YearV | null; death?: YearV | null; kunya?: string; nickname?: string; match?: 'search' | 'link' | 'new'; familyId?: string; shareFather?: boolean; ancestors?: string[] }
@@ -107,7 +122,7 @@ async function call<T>(path: string, method: string, body?: unknown): Promise<T>
   try { r = await fetch(`/api/${path}`, { method, credentials: 'same-origin', headers: { 'content-type': 'application/json' }, ...(body ? { body: JSON.stringify(body) } : {}) }); } catch { throw new ApiError(0, 'offline'); }
   const json = (await r.json().catch(() => null)) as { error?: string } | null;
   if (!r.ok) throw new ApiError(r.status, json?.error ?? `http_${r.status}`);
-  return json as T;
+  return governed<T>(json);
 }
 export const linkMilkMother = (id: string, personId: string) => call<{ state: 'confirmed' }>(`persons/${id}/milk-mother`, 'PUT', { personId });
 /** Owner's note of 2026-11-24: saved in a family that is not his by lineage; then his own family is linked (D-171). */
@@ -128,6 +143,8 @@ export async function getInvitable(): Promise<Invitable[]> {
 }
 export function relativesErrorText(code: string): string {
   switch (code) {
+    case 'gov_pending': return 'أُرسل التعديل للمراجعة حسب إعدادات العائلة، ولن يظهر قبل اعتماده. تابعه في «طلباتي».';
+    case 'governance_scope': return 'إعدادات العائلة لا تتيح لك هذا التعديل لهذا الشخص. يستطيعه أحد أقاربه الأقرب أو مشرف العائلة.';
     case 'name_invalid': return 'اكتب الاسم بالحروف فقط.';
     case 'death_before_birth': return 'سنة الوفاة قبل سنة الميلاد. راجع السنتين.';
     case 'city_invalid': return 'اختر مدينة من القائمة.';

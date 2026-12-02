@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { GovPendingSheet } from '../governance/Governance';
 import { toArabicDigits } from '@qurba/calendar';
 import { LogoMark } from '../Logo';
 import { getMe, type Me } from '../auth/api';
@@ -107,6 +108,7 @@ export function AppFrame({ current, children }: { current: NavKey; children: Rea
         <BottomNav current={current} />
         {tour && <Tour onEnd={() => { setTour(false); askPush('آخر خطوة: لا يفوتك شيء من عائلتك'); }} />}
         <PushAskSheet />
+        <GovPendingSheet />
       </div>
     </InFrame.Provider>
   );
