@@ -7,7 +7,7 @@ import { KinshipService } from '../kinship/kinship.service';
 import type { Kinship } from '@qurba/kinship';
 import { hiddenFrom } from '../policy/presence';
 import { assertEditAllowed } from '../moderation/edit-restriction';
-import { APPROVAL_RANK, buildRules, CATEGORIES, modeOf, TEMPLATES, type Approval, type Category, type Mode, type Rules, type Scope } from './policy';
+import { APPROVAL_RANK, buildRules, CATEGORIES, complete, modeOf, TEMPLATES, type Approval, type Category, type Mode, type Rules, type Scope } from './policy';
 
 // The one decision point of family governance (#152, FAMILY-GOVERNANCE-152-DESIGN §3). A tree write asks gate() with
 // the effects it computed on the server; the answer is «go ahead», «out of your scope», or a request that waits for
@@ -41,14 +41,14 @@ export class GovernanceService {
   async policy(c: Db, family: string): Promise<{ version: number; mode: Mode; rules: Rules }> {
     const r = (await c.query<{ version: number; mode: Mode; rules: Rules }>(
       'select version, mode, rules from family_policy where family_id = $1 order by version desc limit 1', [family])).rows[0];
-    return r ?? { version: 0, mode: 'flexible', rules: TEMPLATES.flexible };
+    return r ? { ...r, rules: complete(r.mode, r.rules) } : { version: 0, mode: 'flexible', rules: TEMPLATES.flexible };
   }
 
   private async rulesAt(c: Db, family: string, version: number): Promise<Rules> {
     if (version === 0) return TEMPLATES.flexible;
-    const r = (await c.query<{ rules: Rules }>('select rules from family_policy where family_id = $1 and version = $2', [family, version])).rows[0];
+    const r = (await c.query<{ rules: Rules; mode: string }>('select rules, mode from family_policy where family_id = $1 and version = $2', [family, version])).rows[0];
     if (!r) throw new ConflictException({ error: 'policy_missing' });
-    return r.rules;
+    return complete(r.mode, r.rules);
   }
 
   /** The implicit «مرنة» of a family with no saved policy is written as version 1 before a request refers to it. */
@@ -63,6 +63,20 @@ export class GovernanceService {
     return !!(await c.query(
       `select 1 from role_assignment where account_id = $1 and ends is null and starts <= now()
           and (role = 'super_admin' or (role = 'family_moderator' and scope_id = $2)) limit 1`, [account, family])).rowCount;
+  }
+
+  /**
+   * Who approves for this family and category. Direct help (D-219, #152 §4): the fund's authorized treasurer approves
+   * publishing; only when the family has no active treasurer does the moderator review it, for publishing only.
+   */
+  async approves(c: Db, account: string, family: string, category: Category): Promise<boolean> {
+    if (category === 'direct_help') {
+      const tr = (await c.query<{ account_id: string }>(
+        `select ra.account_id from fund f join role_assignment ra on ra.scope_id = f.id and ra.role = 'fund_treasurer' and ra.ends is null and ra.starts <= now()
+          where f.group_id = $1 and f.status = 'enabled'`, [family])).rows.map(x => x.account_id);
+      if (tr.length) return tr.includes(account);
+    }
+    return this.isModerator(c, account, family);
   }
 
   /** «إعدادات العائلة»: the moderator of this family or the super admin. */
@@ -154,7 +168,7 @@ export class GovernanceService {
       let fams = e.family ? [e.family] : await this.familiesOf(this.pool, e.target);
       if (!fams.length) fams = await this.familiesOf(this.pool, me);
       for (const family of fams) {
-        if (await this.isModerator(this.pool, actor, family)) continue; // D-216: the moderator acts directly in his scope
+        if (await this.approves(this.pool, actor, family, e.category)) continue; // D-216: who can approve acts directly in his scope
         const p = await this.policy(this.pool, family);
         const rule = p.rules[e.category];
         if (!this.inScope(kin, me, e.target, rule.scope)) throw new ForbiddenException({ error: 'governance_scope', category: e.category });
@@ -166,7 +180,8 @@ export class GovernanceService {
     }
     if (!needs.length) return null;
     const strictest = needs.reduce((a, b) => (APPROVAL_RANK[b.approval] > APPROVAL_RANK[a.approval] ? b : a));
-    const key = createHash('sha256').update(JSON.stringify([op, args])).digest('hex');
+    // A sealed secret changes with every encryption, so it never takes part in the key (its keyed hash does).
+    const key = createHash('sha256').update(JSON.stringify([op, args], (k, v) => (k === 'sealedRef' ? undefined : v))).digest('hex');
     const target = effects[0]!.target;
     // Inside the caller's transaction when it has one (it may hold locks on these people), so the request and the
     // checks before it are one unit and nothing is written when the request is filed.
@@ -209,8 +224,11 @@ export class GovernanceService {
   private async notifyList(c: Db, needs: FamilyNeed[], target: string, author: string, kin: Kinship | null): Promise<string[]> {
     const out = new Set<string>();
     for (const n of needs) {
-      const mods = await c.query<{ account_id: string }>(`select account_id from role_assignment where role = 'family_moderator' and scope_id = $1 and ends is null`, [n.family]);
-      mods.rows.forEach(x => out.add(x.account_id));
+      const tr = n.category === 'direct_help' ? (await c.query<{ account_id: string }>(
+        `select ra.account_id from fund f join role_assignment ra on ra.scope_id = f.id and ra.role = 'fund_treasurer' and ra.ends is null
+          where f.group_id = $1 and f.status = 'enabled'`, [n.family])).rows : [];
+      const mods = tr.length ? tr : (await c.query<{ account_id: string }>(`select account_id from role_assignment where role = 'family_moderator' and scope_id = $1 and ends is null`, [n.family])).rows;
+      mods.forEach(x => out.add(x.account_id));
       if (n.approval === 'TWO_RELATIVES') {
         for (const v of await this.memberVoters(c, n, target, author, kin)) if (kin?.close(target, v.person) || v.person === target) out.add(v.account);
       }
@@ -244,7 +262,7 @@ export class GovernanceService {
     const out: { family: string; approval: Approval; yes: number; need: number; done: boolean; escalated: boolean }[] = [];
     for (const n of req.families) {
       let mod = false;
-      for (const v of votes) if (v.answer === 'yes' && v.account_id !== req.author_account_id && await this.isModerator(c, v.account_id, n.family)) mod = true;
+      for (const v of votes) if (v.answer === 'yes' && v.account_id !== req.author_account_id && await this.approves(c, v.account_id, n.family, n.category)) mod = true;
       if (n.approval === 'MODERATOR_APPROVAL') { out.push({ family: n.family, approval: n.approval, yes: mod ? 1 : 0, need: 1, done: mod, escalated: false }); continue; }
       const eligible = new Set((await this.memberVoters(c, n, req.target_person_id, req.author_account_id, kin)).map(x => x.account));
       const yes = votes.filter(v => v.answer === 'yes' && eligible.has(v.account_id)).length;
@@ -258,7 +276,7 @@ export class GovernanceService {
     if (account === req.author_account_id) return false; // no self-approval (D-216)
     const kin = await this.kinship.engineFor(req.target_person_id);
     for (const n of req.families) {
-      if (await this.isModerator(c, account, n.family)) return true;
+      if (await this.approves(c, account, n.family, n.category)) return true;
       if (n.approval === 'TWO_RELATIVES' && (await this.memberVoters(c, n, req.target_person_id, req.author_account_id, kin)).some(v => v.account === account)) return true;
     }
     return false;
@@ -272,7 +290,7 @@ export class GovernanceService {
       const req = await this.need(c, id);
       if (!(await this.mayVote(c, account, req))) throw new ForbiddenException({ error: 'not_an_approver' });
       if (req.state !== 'pending') return { state: req.state, run: false };
-      const asMod = await (async () => { for (const n of req.families) if (await this.isModerator(c, account, n.family)) return true; return false; })();
+      const asMod = await (async () => { for (const n of req.families) if (await this.approves(c, account, n.family, n.category)) return true; return false; })();
       await c.query(`insert into gov_vote (request_id, account_id, answer, as_moderator) values ($1, $2, $3, $4)
                      on conflict (request_id, account_id) do update set answer = excluded.answer, at = now()`, [id, account, answer, asMod]);
       if (answer === 'no') {

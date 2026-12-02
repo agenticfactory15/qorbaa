@@ -6,8 +6,10 @@ import type { Kinship } from '@qurba/kinship';
 import { titled } from '../kinship/address';
 import { personOfAccount } from '../persons/persons';
 import { hiddenFrom } from '../policy/presence';
-import { open, seal } from '../relatives/notes.crypto';
+import { createHmac } from 'node:crypto';
+import { notesKey, open, seal } from '../relatives/notes.crypto';
 import { RolesService } from '../roles/roles.service';
+import { GovernanceService } from '../governance/governance.service';
 
 // Direct help without the fund (#31): a bill shared with the relatives the requester chooses; one relative says he will
 // pay it outside Qurba; the requester confirms. One helper at a time (no double payment), and nothing is shown as paid
@@ -35,7 +37,15 @@ const intOrNull = (v: unknown, min: number, max: number) => {
 
 @Injectable()
 export class DirectHelpService {
-  constructor(@Inject(PG) private readonly pool: Pool, @Inject(KinshipService) private readonly kinship: KinshipService, @Inject(RolesService) private readonly roles: RolesService) {}
+  constructor(@Inject(PG) private readonly pool: Pool, @Inject(KinshipService) private readonly kinship: KinshipService, @Inject(RolesService) private readonly roles: RolesService,
+    @Inject(GovernanceService) private readonly gov: GovernanceService) {
+    // #152: approved for publishing, the request runs again as its author; the bill reference travels sealed, never in clear.
+    gov.register('direct.create', (a, x) => {
+      const { sealedRef, refKey: _k, ...rest } = x[0] as Record<string, unknown> & { sealedRef: { ciphertext: string; iv: string; tag: string } };
+      const reference = open({ ciphertext: Buffer.from(sealedRef.ciphertext, 'base64'), iv: Buffer.from(sealedRef.iv, 'base64'), tag: Buffer.from(sealedRef.tag, 'base64') });
+      return this.create(a, { ...rest, reference });
+    });
+  }
 
   private async me(accountId: string) {
     const p = await personOfAccount(this.pool, accountId);
@@ -59,6 +69,11 @@ export class DirectHelpService {
     // Owner's note 19 (2026-11-17): the household comes from his tree, not typed: himself, his living spouses, and his
     // living children who are not married; orphans: those children whose father has died. Typed numbers are ignored.
     const { household, orphans } = this.householdOf(me.kin, me.personId, await this.alive(me.kin, me.personId));
+    // #152 (§4): in «متوازنة» and «محافظة» the fund's treasurer approves publishing (the moderator only when there is none).
+    const sealedRef = (() => { const x = seal(ref); return { ciphertext: x.ciphertext.toString('base64'), iv: x.iv.toString('base64'), tag: x.tag.toString('base64') }; })();
+    const gated = await this.gov.gate(accountId, 'direct.create', [{ ...b, reference: undefined, sealedRef, refKey: createHmac('sha256', notesKey()).update(ref).digest('hex') }], [{ category: 'direct_help', target: me.personId }],
+      { action: 'direct_help', biller, amount: Math.round(amount * 100) / 100 });
+    if (gated) return gated as never;
     const s = seal(ref);
     const r = await this.pool.query<{ id: string }>(
       `insert into direct_help (component_id, requester_account_id, requester_person_id, biller, ref_ct, ref_iv, ref_tag, amount_sar, audience, show_name, note, household, orphans)

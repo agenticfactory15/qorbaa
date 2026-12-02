@@ -219,4 +219,27 @@ describe.skipIf(!testUrl)('governance: engine and tree', () => {
     expect((await vote(cs, e.body.pending.id, 'yes')).body).toEqual({ state: 'applied' });
     expect((await http().get(`/api/groups/${fam}`).set('cookie', cf)).body.about.body).toBe('النبذة المقترحة');
   });
+
+  it('direct help (§4): in «متوازنة» the treasurer approves publishing, the moderator only without one; the bill reference never stored in clear', async () => {
+    const cf = await verified(ctx, 'fahd');
+    const cn = await verified(ctx, 'noura');
+    const cs = await verified(ctx, 'salman', 'خالد');
+    await moderator(P().salman!);
+    await setMode(cs, 'balanced');
+    const bill = (ref: string) => http().post('/api/ihsan/direct').set('cookie', cf).send({ biller: 'الكهرباء', reference: ref, amount: 350, audience: 'close' });
+    const a = await bill('REF-7788');
+    expect(a.body.pending).toMatchObject({ category: 'direct_help', approval: 'MODERATOR_APPROVAL' });
+    expect(JSON.stringify((await q('select args from gov_request')))).not.toContain('REF-7788');
+    expect((await bill('REF-7788')).body.pending.id).toBe(a.body.pending.id); // the same request sent again
+    expect((await q('select id from direct_help')).length).toBe(0);
+    expect((await vote(cs, a.body.pending.id, 'yes')).body).toEqual({ state: 'applied' }); // no treasurer: the moderator
+    expect((await q('select id from direct_help')).length).toBe(1);
+    // with an authorized treasurer, publishing is his; the moderator no longer approves it
+    const fund = (await q(`insert into fund (group_id, legal_name, status) values ($1, 'صندوق اصطناعي', 'enabled') returning id`, [fam]))[0]!.id;
+    await ctx.pool.query(`insert into role_assignment (account_id, role, scope_type, scope_id) values ($1, 'fund_treasurer', 'fund', $2)`, [await accountOf(P().noura!), fund]);
+    const b = await bill('REF-9900');
+    expect((await vote(cs, b.body.pending.id, 'yes')).status).toBe(403);
+    expect((await vote(cn, b.body.pending.id, 'yes')).body).toEqual({ state: 'applied' });
+    expect((await q('select id from direct_help')).length).toBe(2);
+  });
 });

@@ -13,9 +13,9 @@ const r = (scope: string, approval: string) => ({ scope, approval });
 const flexible = {
   family_name: r('MODERATOR', 'DIRECT'), add_paternal: r('ALL', 'DIRECT'), add_completion: r('ALL', 'DIRECT'), name_paternal: r('ALL', 'DIRECT'), name_completion: r('ALL', 'DIRECT'),
   facts: r('ALL', 'DIRECT'), status_first: r('ALL', 'DIRECT'), status_sensitive: r('CLOSE', 'TWO_RELATIVES'), relation_change: r('ALL', 'TWO_RELATIVES'), remove: r('ALL', 'TWO_RELATIVES'),
-  merge: r('ALL', 'TWO_RELATIVES'), import: r('MODERATOR', 'DIRECT'), content: r('ALL', 'DIRECT'),
+  merge: r('ALL', 'TWO_RELATIVES'), import: r('MODERATOR', 'DIRECT'), content: r('ALL', 'DIRECT'), direct_help: r('ALL', 'DIRECT'),
 };
-const balanced = { ...flexible, add_paternal: r('ALL', 'TWO_RELATIVES'), add_completion: r('CLOSE', 'DIRECT'), content: r('ALL', 'MODERATOR_APPROVAL') };
+const balanced = { ...flexible, add_paternal: r('ALL', 'TWO_RELATIVES'), add_completion: r('CLOSE', 'DIRECT'), content: r('ALL', 'MODERATOR_APPROVAL'), direct_help: r('ALL', 'MODERATOR_APPROVAL') };
 const conservative = { ...flexible, add_paternal: r('CLOSE', 'MODERATOR_APPROVAL') };
 const settings = (over: object = {}) => ({ family: 'f1', name: 'الاصطناعي', mode: 'flexible', modeLabel: 'مرنة', version: 0, rules: flexible, canEdit: true, templates: { flexible, balanced, conservative }, ...over });
 
