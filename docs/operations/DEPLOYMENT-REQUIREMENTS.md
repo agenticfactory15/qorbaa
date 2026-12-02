@@ -48,6 +48,7 @@ Set them in the API container only. The API **refuses to start** in production (
 | `APP_ORIGIN` | yes in production | `https://qurba.example` | The public origin, **https, no trailing slash**. Used in mailed and invitation links, the Google redirect, and the request-origin check |
 | `NOTES_KEY` | yes in production | output of `openssl rand -base64 32` | 32 random bytes, base64. Encrypts private notes, fund IBANs, help requests and hidden donors (AES-256-GCM). **Losing it makes that data unreadable; changing it needs a re-encryption step.** Back it up apart from the database backups. |
 | `PORT` | no | `3000` | API port |
+| `FUND_SINGLE_APPROVAL` | no | unset | #152 D-222: leave **unset** (fund spending needs two approvals). `allowed` lets a family choose single approval; set it only after the owner and the regulator approve. |
 | `HOST` | no | `0.0.0.0` | Bind address (inside a container keep `0.0.0.0`; do not publish the port) |
 | `TRUST_PROXY` | no | `loopback` (default), `1`, or a subnet like `172.16.0.0/12` | Express `trust proxy`, so rate limits see the visitor's IP behind Caddy. Set it to the Docker network subnet when Caddy runs in another container |
 | `GOOGLE_CLIENT_ID` | optional | `xxxxxxxx.apps.googleusercontent.com` | Google sign-in. Without it the button is hidden |
