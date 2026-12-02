@@ -34,8 +34,11 @@ Owner's instruction: merge, do not deploy; deployment only after he approves rea
   `help/tree-photo.ts`); fund governance (migration 060, `ihsan/fund-governance.service.ts`, `ihsan/FundGovernance.tsx`):
   fund policy per family, moderator designation, spending as request → independent approval → record, bank account
   changes with re-authentication, succession. `FUND_SINGLE_APPROVAL=allowed` is the deployment gate for single approval.
-- **Next:** phase 4, integrated acceptance and readiness (phone journeys per role, negative checks, migration and
-  rollback plan); then the owner approves readiness before any deploy.
+- **Phase 4 (merged, not deployed):** real journeys on the running stack, 26/26 (`ops/acceptance/`,
+  `docs/reports/152-acceptance/`). Readiness report with the behaviour changes, migration and rollback plan:
+  [`docs/reports/152-readiness.md`](reports/152-readiness.md).
+- **Waiting on the owner:** readiness approval before any deploy. Single approval stays locked
+  (`FUND_SINGLE_APPROVAL` unset). Codex's independent review is still to come.
 
 ## #152 — Implementation handoff for Claude (2026-12-01)
 

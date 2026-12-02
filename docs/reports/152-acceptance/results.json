@@ -1,0 +1,132 @@
+[
+ {
+  "name": "personal invite: the question on the welcome page signs fahd in",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "name": "moderator saves «متوازنة»",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "name": "a member sees the settings read-only, with no save button",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "name": "fahd adds a son: sent for two relatives",
+  "ok": true,
+  "detail": "{\"pending\":{\"id\":\"358bad84-956f-47bb-a795-f1a05bba8aa1\",\"approval\":\"TWO_RELATIVES\",\"category\":\"add_paternal\"}}"
+ },
+ {
+  "name": "nothing written while it waits",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "name": "the author cannot approve his own request",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "name": "one relative's approval leaves it pending",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "name": "approved by the moderator: applied once",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "name": "#145 shows it only once executed",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "name": "a post waits for the moderator",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "name": "the pending post is not published",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "name": "approved post published as its author",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "name": "conservative: outside the close circle is refused",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "name": "treasurer's spending is a request; the ledger unchanged",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "name": "the requester gets no approve button",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "name": "recorded once, with both approvers",
+  "ok": true,
+  "detail": "[{\"amount_sar\":\"150.00\",\"approved_by_1\":\"5442db35-bbc8-4129-a374-f3a84e968ccf\",\"approved_by_2\":\"69f31201-028c-4ec3-804b-a66255399ee1\"}]"
+ },
+ {
+  "name": "succession by the moderator",
+  "ok": true,
+  "detail": "{\"remaining\":0,\"selection\":\"family\"}"
+ },
+ {
+  "name": "records stay attributed after succession",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "name": "no financial right passes to the moderator",
+  "ok": true,
+  "detail": ""
+ },
+ {
+  "name": "no horizontal overflow on /requests",
+  "ok": true,
+  "detail": "0"
+ },
+ {
+  "name": "no horizontal overflow on /approvals",
+  "ok": true,
+  "detail": "0"
+ },
+ {
+  "name": "no horizontal overflow on /family-settings",
+  "ok": true,
+  "detail": "0"
+ },
+ {
+  "name": "no horizontal overflow on /family-setup",
+  "ok": true,
+  "detail": "0"
+ },
+ {
+  "name": "no horizontal overflow on /help/tree-photo",
+  "ok": true,
+  "detail": "0"
+ },
+ {
+  "name": "no horizontal overflow on /fund/settings",
+  "ok": true,
+  "detail": "0"
+ },
+ {
+  "name": "no horizontal overflow on /fund/approvals",
+  "ok": true,
+  "detail": "0"
+ }
+]
