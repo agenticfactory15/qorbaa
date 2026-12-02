@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { governed } from '../tree/api';
 import { toArabicDigits } from '@qurba/calendar';
 import { openThread } from '../messages/api';
 import { ApiError } from '../auth/api';
@@ -14,7 +15,7 @@ async function call<T>(path: string, method = 'GET', body?: unknown): Promise<T>
   try { r = await fetch(`/api/${path}`, { method, credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) }); } catch { throw new ApiError(0, 'offline'); }
   const json = (await r.json().catch(() => null)) as { error?: string } | null;
   if (!r.ok) throw new ApiError(r.status, json?.error ?? `http_${r.status}`);
-  return json as T;
+  return governed<T>(json);
 }
 
 export interface Nomination { id: string; name: string; title: string | null; confirms: number; objections: number; mine: 'confirm' | 'not_him' | null; accepted: boolean; isNominee: boolean }
@@ -37,6 +38,7 @@ const directPledge = (id: string) => call<{ state: string; reference: string }>(
 const directStep = (id: string, step: 'paid' | 'confirm' | 'answer' | 'release' | 'withdraw', extra: { amount?: string; answer?: 'received' | 'partial' | 'not_received'; showName?: boolean } = {}) => call<{ state: string }>(`ihsan/direct/${id}/step`, 'POST', { step, ...extra });
 
 const ERR: Record<string, string> = {
+  gov_pending: 'أُرسلت للمراجعة: يوافق أمين الصندوق على نشرها حسب إعدادات العائلة (أو المشرف إن لم يوجد أمين). تابعها في «طلباتي».',
   self_nomination: 'لا ترشّح نفسك. يرشّحك غيرك من أفراد العائلة.', not_registered: 'رشّح قريبًا انضم إلى قُربى، ليقبل المهمة بنفسه.',
   not_in_family: 'اختر فردًا من عائلتك نفسها.', already_treasurer: 'هو أمين للصندوق من قبل.', person_invalid: 'اختر قريبًا من الشجرة.', fund_has_treasurer: 'للصندوق أمين معتمد. هو من يضيف الأمناء الآخرين.', nomination_closed: 'انتهى هذا الترشيح.',
   own_nomination: 'لا تؤكد ترشيحك أنت. اقبل المهمة أو اعتذر عنها.', already_taken: 'تكفّل بها قريب آخر.', wrong_state: 'تغيّرت حالتها. حدّث الصفحة.',

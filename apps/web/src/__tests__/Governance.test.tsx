@@ -2,6 +2,8 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApprovalsPage, FamilySettingsPage, GovPendingSheet, RequestsPage } from '../governance/Governance';
 import { setFacts } from '../tree/api';
+import { createPost, feedErrorText } from '../feed/api';
+import { describe as describeRequest } from '../governance/api';
 
 // #152 phase 1 screens, synthetic data (D-057).
 const reply = (body: unknown, status = 200) => Promise.resolve(new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } }));
@@ -11,9 +13,9 @@ const r = (scope: string, approval: string) => ({ scope, approval });
 const flexible = {
   family_name: r('MODERATOR', 'DIRECT'), add_paternal: r('ALL', 'DIRECT'), add_completion: r('ALL', 'DIRECT'), name_paternal: r('ALL', 'DIRECT'), name_completion: r('ALL', 'DIRECT'),
   facts: r('ALL', 'DIRECT'), status_first: r('ALL', 'DIRECT'), status_sensitive: r('CLOSE', 'TWO_RELATIVES'), relation_change: r('ALL', 'TWO_RELATIVES'), remove: r('ALL', 'TWO_RELATIVES'),
-  merge: r('ALL', 'TWO_RELATIVES'), import: r('MODERATOR', 'DIRECT'), content: r('ALL', 'DIRECT'),
+  merge: r('ALL', 'TWO_RELATIVES'), import: r('MODERATOR', 'DIRECT'), content: r('ALL', 'DIRECT'), direct_help: r('ALL', 'DIRECT'),
 };
-const balanced = { ...flexible, add_paternal: r('ALL', 'TWO_RELATIVES'), add_completion: r('CLOSE', 'DIRECT'), content: r('ALL', 'MODERATOR_APPROVAL') };
+const balanced = { ...flexible, add_paternal: r('ALL', 'TWO_RELATIVES'), add_completion: r('CLOSE', 'DIRECT'), content: r('ALL', 'MODERATOR_APPROVAL'), direct_help: r('ALL', 'MODERATOR_APPROVAL') };
 const conservative = { ...flexible, add_paternal: r('CLOSE', 'MODERATOR_APPROVAL') };
 const settings = (over: object = {}) => ({ family: 'f1', name: 'الاصطناعي', mode: 'flexible', modeLabel: 'مرنة', version: 0, rules: flexible, canEdit: true, templates: { flexible, balanced, conservative }, ...over });
 
@@ -92,5 +94,15 @@ describe('a save sent for approval', () => {
     expect(screen.getByRole('dialog', { name: 'أُرسل للمراجعة' })).toBeTruthy();
     expect(screen.getByText(/ينتظر اعتماد مشرف العائلة/)).toBeTruthy();
     expect(screen.getByRole('link', { name: 'طلباتي' }).getAttribute('href')).toBe('/requests');
+  });
+
+  it('D-219: a post held for the moderator reads as sent for review, not as an error, and is described in «طلباتي»', async () => {
+    vi.stubGlobal('fetch', vi.fn(() => reply({ pending: { id: 'q8', approval: 'MODERATOR_APPROVAL', category: 'content' } })));
+    let code = '';
+    await createPost({ kind: 'text', body: 'خبر', audience: 'close' }).catch((e: { code: string }) => { code = e.code; });
+    expect(code).toBe('gov_pending');
+    expect(feedErrorText(code)).toContain('أُرسل للمراجعة');
+    expect(describeRequest({ action: 'post', excerpt: 'خبر' })).toBe('نشر خبر: «خبر»');
+    expect(describeRequest({ action: 'about' })).toBe('تعديل نبذة العائلة');
   });
 });

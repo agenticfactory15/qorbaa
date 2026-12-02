@@ -1,4 +1,5 @@
 // Client for the feed, posts and inbox (services/api/src/feed, FR-030–035, FR-097).
+import { governed } from '../tree/api';
 import { ApiError } from '../auth/api';
 
 export type PostKind = 'text' | 'news' | 'occasion';
@@ -20,7 +21,7 @@ async function call<T>(path: string, method = 'GET', body?: unknown): Promise<T>
   try { r = await fetch(`/api/${path}`, { method, credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) }); } catch { throw new ApiError(0, 'offline'); }
   const json = (await r.json().catch(() => null)) as { error?: string } | null;
   if (!r.ok) throw new ApiError(r.status, json?.error ?? `http_${r.status}`);
-  return json as T;
+  return governed<T>(json);
 }
 export const getFeed = (tab: string, before?: string, scope = 'all') => call<Post[]>(`feed?tab=${tab}&scope=${scope}${before ? `&before=${encodeURIComponent(before)}` : ''}`);
 export const getScopes = () => call<string[]>('feed/scopes');
@@ -57,6 +58,7 @@ export const QUICK_REPLIES: Partial<Record<Subtype | 'default', string[]>> = {
 };
 export function feedErrorText(code: string): string {
   switch (code) {
+    case 'gov_pending': return 'أُرسل للمراجعة حسب إعدادات العائلة، ويُنشر بعد اعتماد المشرف. تابعه في «طلباتي».';
     case 'body_invalid': return 'اكتب نص الخبر (حرفان على الأقل).';
     case 'subtype_invalid': return 'اختر نوع الخبر.';
     case 'about_required': case 'about_invalid': return 'اختر القريب الذي يخصه الخبر.';

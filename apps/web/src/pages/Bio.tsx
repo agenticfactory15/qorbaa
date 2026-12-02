@@ -19,7 +19,7 @@ async function call<T>(path: string, method = 'GET', body?: unknown): Promise<T>
   if (!r?.ok) throw new ApiError(r?.status ?? 0, (j as { error?: string } | null)?.error ?? 'error');
   return j as T;
 }
-const ERR: Record<string, string> = { reason_required: 'اكتب سبب التعديل (كلمتين على الأقل).', refs_invalid: 'رابط غير صالح: يبدأ بـ https:// ويقود إلى صفحة أو ملف على الإنترنت.', link_required: 'لكل مرجع هنا رابط.', citation_invalid: 'رقم إحالة في النص لا يقابله رابط.', body_invalid: 'النص أطول من المسموح (١٠٬٠٠٠ حرف).', bio_his_own: 'هذه سيرة مسجّل في قُربى، يكتبها هو.' };
+const ERR: Record<string, string> = { gov_pending: 'أُرسل للمراجعة حسب إعدادات العائلة، ويُنشر بعد اعتماد المشرف. تابعه في «طلباتي».', reason_required: 'اكتب سبب التعديل (كلمتين على الأقل).', refs_invalid: 'رابط غير صالح: يبدأ بـ https:// ويقود إلى صفحة أو ملف على الإنترنت.', link_required: 'لكل مرجع هنا رابط.', citation_invalid: 'رقم إحالة في النص لا يقابله رابط.', body_invalid: 'النص أطول من المسموح (١٠٬٠٠٠ حرف).', bio_his_own: 'هذه سيرة مسجّل في قُربى، يكتبها هو.' };
 
 function LinkLine({ r }: { r: Ref }) {
   // Links open outside, never with the opener's access; only http and https are accepted by the server.

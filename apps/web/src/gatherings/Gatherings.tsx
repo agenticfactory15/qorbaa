@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { governed } from '../tree/api';
 import { toArabicDigits } from '@qurba/calendar';
 import { ApiError } from '../auth/api';
 import { ShareChoice, ShareStatus, type ShareAudience } from '../timeline/Share';
@@ -38,10 +39,10 @@ const call = async <T,>(path: string, method = 'GET', body?: unknown): Promise<T
   const r = await fetch(`/api/${path}`, { method, credentials: 'same-origin', headers: { 'content-type': 'application/json' }, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) }).catch(() => null);
   const j = r ? await r.json().catch(() => null) : null;
   if (!r?.ok) throw new ApiError(r?.status ?? 0, (j as { error?: string } | null)?.error ?? 'failed');
-  return j as T;
+  return governed<T>(j);
 };
 const ERR: Record<string, string> = {
-  title_invalid: 'اكتب عنوانًا للقاء (٣ أحرف على الأقل).', questions_invalid: 'لكل سؤال نص وخياران على الأقل (حتى ٨).', nobody_reached: 'لا يصل هذا الاختيار إلى أحد من أقاربك المنضمين. وسّع الاختيار.',
+gov_pending: 'أُرسل للمراجعة حسب إعدادات العائلة، ويُنشر بعد اعتماد المشرف. تابعه في «طلباتي».',   title_invalid: 'اكتب عنوانًا للقاء (٣ أحرف على الأقل).', questions_invalid: 'لكل سؤال نص وخياران على الأقل (حتى ٨).', nobody_reached: 'لا يصل هذا الاختيار إلى أحد من أقاربك المنضمين. وسّع الاختيار.',
   women_only_by_women: 'لقاءات النساء تنظمها النساء.', target_invalid: 'اختر جدًّا من أجدادك.', date_invalid: 'اختر تاريخًا قادمًا.', place_invalid: 'اكتب المكان.',
   reason_required: 'اكتب سبب الإلغاء ليعرفه المدعوون.', closed: 'هذا اللقاء انتهى أو أُلغي.', answer_invalid: 'اختر إجابة لكل سؤال (خيارًا واحدًا حيث يُطلب ذلك).', not_confirmed: 'لم يُحدد موعد اللقاء بعد.',
 };

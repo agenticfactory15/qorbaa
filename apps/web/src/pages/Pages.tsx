@@ -219,7 +219,7 @@ function TribeForm({ groupId, onDone }: { groupId: string; onDone: () => void })
 }
 
 const WIKI_ERR: Record<string, string> = {
-  citation_invalid: 'في النص رقم إحالة ليس له مرجع. أضف المرجع أو احذف الرقم.', refs_invalid: 'راجع المراجع: العنوان مطلوب، والرابط يبدأ بـ https://.',
+gov_pending: 'أُرسل للمراجعة حسب إعدادات العائلة، ويُنشر بعد اعتماد المشرف. تابعه في «طلباتي».',   citation_invalid: 'في النص رقم إحالة ليس له مرجع. أضف المرجع أو احذف الرقم.', refs_invalid: 'راجع المراجع: العنوان مطلوب، والرابط يبدأ بـ https://.',
   narrations_invalid: 'كل رواية تحتاج نصًا (٥ أحرف على الأقل)، ومراجعها من القائمة.', reason_required: 'اكتب سبب التعديل (٣ أحرف على الأقل).',
 };
 

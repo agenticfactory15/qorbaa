@@ -11,7 +11,7 @@ export type Mode = (typeof MODES)[number] | 'custom';
 
 export const CATEGORIES = [
   'family_name', 'add_paternal', 'add_completion', 'name_paternal', 'name_completion', 'facts', 'status_first',
-  'status_sensitive', 'relation_change', 'remove', 'merge', 'import', 'content',
+  'status_sensitive', 'relation_change', 'remove', 'merge', 'import', 'content', 'direct_help',
 ] as const;
 export type Category = (typeof CATEGORIES)[number];
 export interface Rule { scope: Scope; approval: Approval }
@@ -30,19 +30,19 @@ export const TEMPLATES: Record<(typeof MODES)[number], Rules> = {
     family_name: MOD, add_paternal: r('ALL', 'DIRECT'), add_completion: r('ALL', 'DIRECT'), name_paternal: r('ALL', 'DIRECT'),
     name_completion: r('ALL', 'DIRECT'), facts: r('ALL', 'DIRECT'), status_first: r('ALL', 'DIRECT'), status_sensitive: r('CLOSE', 'TWO_RELATIVES'),
     relation_change: r('ALL', 'TWO_RELATIVES'), remove: r('ALL', 'TWO_RELATIVES'), merge: r('ALL', 'TWO_RELATIVES'), import: MOD,
-    content: r('ALL', 'DIRECT'),
+    content: r('ALL', 'DIRECT'), direct_help: r('ALL', 'DIRECT'),
   },
   balanced: {
     family_name: MOD, add_paternal: r('ALL', 'TWO_RELATIVES'), add_completion: r('CLOSE', 'DIRECT'), name_paternal: r('ALL', 'TWO_RELATIVES'),
     name_completion: r('CLOSE', 'DIRECT'), facts: r('CLOSE', 'DIRECT'), status_first: r('CLOSE', 'DIRECT'), status_sensitive: r('CLOSE', 'TWO_RELATIVES'),
     relation_change: r('CLOSE', 'TWO_RELATIVES'), remove: r('CLOSE', 'TWO_RELATIVES'), merge: r('CLOSE', 'TWO_RELATIVES'), import: MOD,
-    content: r('ALL', 'MODERATOR_APPROVAL'),
+    content: r('ALL', 'MODERATOR_APPROVAL'), direct_help: r('ALL', 'MODERATOR_APPROVAL'),
   },
   conservative: {
     family_name: MOD, add_paternal: r('CLOSE', 'MODERATOR_APPROVAL'), add_completion: r('DEGREE_1', 'DIRECT'), name_paternal: r('CLOSE', 'MODERATOR_APPROVAL'),
     name_completion: r('DEGREE_1', 'DIRECT'), facts: r('DEGREE_1', 'DIRECT'), status_first: r('DEGREE_1', 'DIRECT'), status_sensitive: r('DEGREE_1', 'MODERATOR_APPROVAL'),
     relation_change: r('CLOSE', 'MODERATOR_APPROVAL'), remove: r('CLOSE', 'MODERATOR_APPROVAL'), merge: r('CLOSE', 'MODERATOR_APPROVAL'), import: MOD,
-    content: r('ALL', 'MODERATOR_APPROVAL'),
+    content: r('ALL', 'MODERATOR_APPROVAL'), direct_help: r('ALL', 'MODERATOR_APPROVAL'),
   },
 };
 
@@ -83,9 +83,17 @@ export function validate(rules: Rules): Rules | { error: string } {
     if (x.scope === 'MODERATOR' && x.approval !== 'DIRECT') return { error: 'unworkable' };
     // «الشخص نفسه» cannot be asked to find two other relatives to approve his own edit of someone else; it is for own data only.
     if (x.scope === 'SELF' && c !== 'facts' && c !== 'content') return { error: 'unworkable' };
-    if (c === 'content' && (!CONTENT_APPROVALS.includes(x.approval) || x.scope === 'SELF')) return { error: 'unworkable' };
+    if ((c === 'content' || c === 'direct_help') && (!CONTENT_APPROVALS.includes(x.approval) || x.scope === 'SELF')) return { error: 'unworkable' };
   }
   return rules;
+}
+
+/** A version saved before a category existed reads that category from its mode's template («مرنة» for a custom one). */
+export function complete(mode: string, rules: Partial<Rules>): Rules {
+  const base = (MODES as readonly string[]).includes(mode) ? TEMPLATES[mode as (typeof MODES)[number]] : TEMPLATES.flexible;
+  const out = { ...rules } as Rules;
+  for (const c of CATEGORIES) if (!out[c]) out[c] = base[c];
+  return out;
 }
 
 /** Strictness, to combine several categories touched by one save (§2 «الأثر المركّب»: the strictest rule governs). */

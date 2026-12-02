@@ -125,7 +125,7 @@ export function ApprovalsPage() {
   );
 }
 
-const ORDER = ['add_paternal', 'add_completion', 'name_paternal', 'name_completion', 'facts', 'status_first', 'status_sensitive', 'relation_change', 'remove', 'merge', 'content', 'family_name', 'import'];
+const ORDER = ['add_paternal', 'add_completion', 'name_paternal', 'name_completion', 'facts', 'status_first', 'status_sensitive', 'relation_change', 'remove', 'merge', 'content', 'direct_help', 'family_name', 'import'];
 const SCOPES: Scope[] = ['SELF', 'DEGREE_1', 'DEGREE_2', 'CLOSE', 'ALL', 'MODERATOR'];
 const APPROVALS: Approval[] = ['DIRECT', 'TWO_RELATIVES', 'MODERATOR_APPROVAL'];
 
@@ -173,18 +173,19 @@ export function FamilySettingsPage({ search }: { search: string }) {
           <summary>تخصيص متقدم</summary>
           <p className="hint">لكل نوع من التعديلات: من يستطيع تقديمه، وكيف يُعتمد. تغيير قاعدة واحدة يُبقي بقية القواعد كما هي.</p>
           <ul className="rules">{ORDER.map(k => {
-            const r = rules[k]!; const fixed = FIXED.includes(k);
+            const r = rules[k] ?? s.templates.flexible[k]; const fixed = FIXED.includes(k);
+            if (!r) return null;
             return (
               <li key={k} className="flow">
                 <b>{CATEGORY_LABEL[k]}</b>
                 {fixed ? <small className="hint">للمشرف في كل الأنماط.</small> : <div className="row-actions">
                   <label className="field"><small className="hint">من يقدّمه</small>
                     <select className="select" disabled={!s.canEdit} value={r.scope} onChange={e => set(k, { scope: e.target.value as Scope })}>
-                      {SCOPES.filter(x => k === 'content' ? x !== 'SELF' : true).map(x => <option key={x} value={x}>{SCOPE_LABEL[x]}</option>)}
+                      {SCOPES.filter(x => (k === 'content' || k === 'direct_help') ? x !== 'SELF' : true).map(x => <option key={x} value={x}>{SCOPE_LABEL[x]}</option>)}
                     </select></label>
                   <label className="field"><small className="hint">كيف يُعتمد</small>
                     <select className="select" disabled={!s.canEdit || r.scope === 'MODERATOR'} value={r.approval} onChange={e => set(k, { approval: e.target.value as Approval })}>
-                      {APPROVALS.filter(x => k === 'content' ? x !== 'TWO_RELATIVES' : true).map(x => <option key={x} value={x}>{APPROVAL_LABEL[x]}</option>)}
+                      {APPROVALS.filter(x => (k === 'content' || k === 'direct_help') ? x !== 'TWO_RELATIVES' : true).map(x => <option key={x} value={x}>{APPROVAL_LABEL[x]}</option>)}
                     </select></label>
                 </div>}
               </li>

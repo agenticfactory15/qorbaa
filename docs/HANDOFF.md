@@ -24,10 +24,14 @@ Owner's instruction: merge, do not deploy; deployment only after he approves rea
 - **#154:** `join/JoinFlow.tsx` (named steps per path, founder start and source choice, invite tiles, «لست من هذه
   العائلة»), `invite/InviteFlow.tsx` (question on the welcome page), `tree/FamilyInviteOption.tsx` (share first; create
   in one step), `imports/ImportScreen.tsx` (plan as tiles).
-- **Open points for the owner:** report §4 (alive → unknown treated as sensitive; moderator may approve any pending
-  request; family-connection edits classified as completion).
-- **Next:** phase 2 (founding state, content D-219, direct help, import «ملتبس/مؤجل» categories in the plan, photo help
-  with secure upload), then fund (phase 3) and acceptance (phase 4).
+- **Owner's points (report §4) approved 2026-12-02:** D-226 (alive → unknown is sensitive), D-227 (moderator may
+  approve any pending request in his family), D-228 (family affiliation is a completion edit).
+- **Phase 2, part 1 (merged, not deployed):** content through `gov.gateContent` (posts, memories, family page, events,
+  chat links, gatherings, unregistered biographies; D-219/D-220); direct help publishing approved by the fund treasurer,
+  else the moderator (category `direct_help`, the bill reference sealed in the request); import commit refused to a
+  member when his family has an active moderator (`importRole` in `moderation/edit-restriction.ts`).
+- **Next:** rest of phase 2 (import plan «ملتبس / ينتظر تأكيدًا» with «أجّل» by default; photo help with secure upload;
+  dedicated tests for the name rows), then fund (phase 3) and acceptance (phase 4).
 
 ## #152 — Implementation handoff for Claude (2026-12-01)
 

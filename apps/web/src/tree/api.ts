@@ -71,7 +71,7 @@ export const GOV_PENDING_EVENT = 'qurba:gov-pending';
  * A save that the family's rules sent for approval: the app shows «أُرسل للمراجعة» once (AppFrame), and a caller that
  * expected the saved data gets the code 'gov_pending' instead (answers that carry their own state keep it).
  */
-function governed<T>(json: unknown): T {
+export function governed<T>(json: unknown): T {
   const p = (json as { pending?: GovPending } | null)?.pending;
   if (p && typeof p.id === 'string') {
     if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent(GOV_PENDING_EVENT, { detail: p }));

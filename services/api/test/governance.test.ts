@@ -2,6 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { addRelation, createPerson } from '../src/persons/persons';
 import { refreshComponents } from '../src/kinship/graph';
 import { buildRules, modeOf, TEMPLATES } from '../src/governance/policy';
+import { importRole } from '../src/moderation/edit-restriction';
 import { resetDb, startApp, testUrl, verified, type Ctx } from './helpers';
 
 // #152 phase 1: the decision engine and the tree. Synthetic family (D-057):
@@ -193,5 +194,64 @@ describe.skipIf(!testUrl)('governance: engine and tree', () => {
     expect((await http().get(`/api/persons/${P().noura}/facts`).set('cookie', cf)).body.can).toBe('none');
     const ca = await verified(ctx, 'abdullah', 'إبراهيم');
     expect((await http().get(`/api/persons/${P().noura}/facts`).set('cookie', ca)).body.can).toBe('death');
+  });
+
+  it('content (D-219): direct in «مرنة»; in «متوازنة» a post and a family-page edit wait for the moderator, then publish', async () => {
+    const cf = await verified(ctx, 'fahd');
+    const cs = await verified(ctx, 'salman', 'خالد');
+    await moderator(P().salman!);
+    const post = (c: string, body: string) => http().post('/api/posts').set('cookie', c).send({ kind: 'text', body });
+    const posts = async (body: string) => (await q('select id from post where body = $1', [body])).length;
+    expect((await post(cf, 'سلام عليكم جميعًا')).body.pending).toBeUndefined();
+    expect(await posts('سلام عليكم جميعًا')).toBe(1);
+    await setMode(cs, 'balanced');
+    const r = await post(cf, 'خبر ينتظر المراجعة');
+    expect(r.body.pending).toMatchObject({ category: 'content', approval: 'MODERATOR_APPROVAL' });
+    expect(await posts('خبر ينتظر المراجعة')).toBe(0); // a pending request is never published
+    expect((await post(cs, 'خبر من المشرف')).body.pending).toBeUndefined(); // the moderator publishes directly
+    expect((await vote(cs, r.body.pending.id, 'yes')).body).toEqual({ state: 'applied' });
+    expect((await q<{ author_account_id: string }>('select author_account_id from post where body = $1', ['خبر ينتظر المراجعة']))[0]!.author_account_id).toBe(await accountOf(P().fahd!));
+    // the family page: the published text stays while an edit waits
+    const about = (c: string, body: string) => http().put(`/api/groups/${fam}/about`).set('cookie', c).send({ body, reason: 'تصحيح النبذة' });
+    expect((await about(cs, 'النبذة الأولى')).status).toBe(200);
+    const e = await about(cf, 'النبذة المقترحة');
+    expect(e.body.pending).toMatchObject({ category: 'content' });
+    expect((await http().get(`/api/groups/${fam}`).set('cookie', cf)).body.about.body).toBe('النبذة الأولى');
+    expect((await vote(cs, e.body.pending.id, 'yes')).body).toEqual({ state: 'applied' });
+    expect((await http().get(`/api/groups/${fam}`).set('cookie', cf)).body.about.body).toBe('النبذة المقترحة');
+  });
+
+  it('direct help (§4): in «متوازنة» the treasurer approves publishing, the moderator only without one; the bill reference never stored in clear', async () => {
+    const cf = await verified(ctx, 'fahd');
+    const cn = await verified(ctx, 'noura');
+    const cs = await verified(ctx, 'salman', 'خالد');
+    await moderator(P().salman!);
+    await setMode(cs, 'balanced');
+    const bill = (ref: string) => http().post('/api/ihsan/direct').set('cookie', cf).send({ biller: 'الكهرباء', reference: ref, amount: 350, audience: 'close' });
+    const a = await bill('REF-7788');
+    expect(a.body.pending).toMatchObject({ category: 'direct_help', approval: 'MODERATOR_APPROVAL' });
+    expect(JSON.stringify((await q('select args from gov_request')))).not.toContain('REF-7788');
+    expect((await bill('REF-7788')).body.pending.id).toBe(a.body.pending.id); // the same request sent again
+    expect((await q('select id from direct_help')).length).toBe(0);
+    expect((await vote(cs, a.body.pending.id, 'yes')).body).toEqual({ state: 'applied' }); // no treasurer: the moderator
+    expect((await q('select id from direct_help')).length).toBe(1);
+    // with an authorized treasurer, publishing is his; the moderator no longer approves it
+    const fund = (await q(`insert into fund (group_id, legal_name, status) values ($1, 'صندوق اصطناعي', 'enabled') returning id`, [fam]))[0]!.id;
+    await ctx.pool.query(`insert into role_assignment (account_id, role, scope_type, scope_id) values ($1, 'fund_treasurer', 'fund', $2)`, [await accountOf(P().noura!), fund]);
+    const b = await bill('REF-9900');
+    expect((await vote(cs, b.body.pending.id, 'yes')).status).toBe(403);
+    expect((await vote(cn, b.body.pending.id, 'yes')).body).toEqual({ state: 'applied' });
+    expect((await q('select id from direct_help')).length).toBe(2);
+  });
+
+  it('import is the moderator\'s in every mode; open while the family has no moderator (founding)', async () => {
+    const cf = await verified(ctx, 'fahd');
+    const cs = await verified(ctx, 'salman', 'خالد');
+    expect(await importRole(ctx.pool, await accountOf(P().fahd!))).toBe(true); // no moderator yet
+    await moderator(P().salman!);
+    expect(await importRole(ctx.pool, await accountOf(P().fahd!))).toBe(false);
+    expect(await importRole(ctx.pool, await accountOf(P().salman!))).toBe(true);
+    expect((await http().get('/api/tree/focus/me').set('cookie', cf)).body.canImport).toBe(false);
+    expect((await http().get('/api/tree/focus/me').set('cookie', cs)).body.canImport).toBe(true);
   });
 });

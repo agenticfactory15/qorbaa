@@ -1,5 +1,5 @@
 import { markExecuted } from '../changes/executed';
-import { assertEditAllowed } from '../moderation/edit-restriction';
+import { assertEditAllowed, importRole } from '../moderation/edit-restriction';
 import { BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { track } from '../analytics/analytics';
 import { createHash } from 'node:crypto';
@@ -542,6 +542,7 @@ export class ImportsService {
     const now = new Date();
     await tx(this.pool, async c => {
       await assertEditAllowed(c, accountId, [{ personId: me.personId }], { bulk: true }); // ticket #147: no import into an affected family
+      if (!(await importRole(c, accountId))) throw new ForbiddenException({ error: 'import_moderator_only' }); // #152: the moderator imports
       const b = await this.batch(accountId, id, c, true);
       if (b.state !== 'preview') throw new ConflictException({ error: 'not_in_preview' });
       const s0 = mergeSame(b.staging!, body.sameInFile).s;
