@@ -1,4 +1,5 @@
 import { BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { GovernanceService } from '../governance/governance.service';
 import { cityLabel } from '../locations/catalog';
 import type { Pool } from 'pg';
 import type { Kinship } from '@qurba/kinship';
@@ -39,7 +40,10 @@ export class GatheringsService {
     @Inject(KinshipService) private readonly kinship: KinshipService,
     @Inject(PolicyService) private readonly policy: PolicyService,
     @Inject(TimelineService) private readonly timeline: TimelineService,
-  ) {}
+    @Inject(GovernanceService) private readonly gov: GovernanceService,
+  ) {
+    gov.register('gatherings.create', (a, x) => this.create(a, x[0] as Record<string, unknown>)); // #152: run again once approved
+  }
 
   private async me(accountId: string) {
     const p = await personOfAccount(this.pool, accountId);
@@ -147,6 +151,8 @@ export class GatheringsService {
     const qs = this.cleanQuestions(b.questions);
     const invited = await this.targetMembers(me, target);
     if (!invited.length) throw bad('nobody_reached');
+    const gated = await this.gov.gateContent(accountId, 'gatherings.create', [b], {}, { action: 'gathering', title }); // #152 D-219
+    if (gated) return gated as never;
     const id = await tx(this.pool, async c => {
       const g = await c.query<{ id: string }>(
         `insert into gathering (component_id, organizer_account_id, organizer_person_id, hide_organizer, kind, title, idea, target, invited) values ($1, $2, $3, $4, $5, $6, $7, $8, $9) returning id`,

@@ -194,4 +194,29 @@ describe.skipIf(!testUrl)('governance: engine and tree', () => {
     const ca = await verified(ctx, 'abdullah', 'إبراهيم');
     expect((await http().get(`/api/persons/${P().noura}/facts`).set('cookie', ca)).body.can).toBe('death');
   });
+
+  it('content (D-219): direct in «مرنة»; in «متوازنة» a post and a family-page edit wait for the moderator, then publish', async () => {
+    const cf = await verified(ctx, 'fahd');
+    const cs = await verified(ctx, 'salman', 'خالد');
+    await moderator(P().salman!);
+    const post = (c: string, body: string) => http().post('/api/posts').set('cookie', c).send({ kind: 'text', body });
+    const posts = async (body: string) => (await q('select id from post where body = $1', [body])).length;
+    expect((await post(cf, 'سلام عليكم جميعًا')).body.pending).toBeUndefined();
+    expect(await posts('سلام عليكم جميعًا')).toBe(1);
+    await setMode(cs, 'balanced');
+    const r = await post(cf, 'خبر ينتظر المراجعة');
+    expect(r.body.pending).toMatchObject({ category: 'content', approval: 'MODERATOR_APPROVAL' });
+    expect(await posts('خبر ينتظر المراجعة')).toBe(0); // a pending request is never published
+    expect((await post(cs, 'خبر من المشرف')).body.pending).toBeUndefined(); // the moderator publishes directly
+    expect((await vote(cs, r.body.pending.id, 'yes')).body).toEqual({ state: 'applied' });
+    expect((await q<{ author_account_id: string }>('select author_account_id from post where body = $1', ['خبر ينتظر المراجعة']))[0]!.author_account_id).toBe(await accountOf(P().fahd!));
+    // the family page: the published text stays while an edit waits
+    const about = (c: string, body: string) => http().put(`/api/groups/${fam}/about`).set('cookie', c).send({ body, reason: 'تصحيح النبذة' });
+    expect((await about(cs, 'النبذة الأولى')).status).toBe(200);
+    const e = await about(cf, 'النبذة المقترحة');
+    expect(e.body.pending).toMatchObject({ category: 'content' });
+    expect((await http().get(`/api/groups/${fam}`).set('cookie', cf)).body.about.body).toBe('النبذة الأولى');
+    expect((await vote(cs, e.body.pending.id, 'yes')).body).toEqual({ state: 'applied' });
+    expect((await http().get(`/api/groups/${fam}`).set('cookie', cf)).body.about.body).toBe('النبذة المقترحة');
+  });
 });

@@ -7,7 +7,7 @@ export type Mode = 'flexible' | 'balanced' | 'conservative' | 'custom';
 export interface Rule { scope: Scope; approval: Approval }
 export type Rules = Record<string, Rule>;
 export interface Settings { family: string; name: string; mode: Mode; modeLabel: string; version: number; rules: Rules; canEdit: boolean; templates: Record<'flexible' | 'balanced' | 'conservative', Rules> }
-export interface Summary { action?: string; relation?: string; name?: string; to?: string; into?: string; family?: string; reason?: string; changes?: { field: string; before: string | null; after: string | null }[] }
+export interface Summary { action?: string; excerpt?: string; title?: string; relation?: string; name?: string; to?: string; into?: string; family?: string; reason?: string; changes?: { field: string; before: string | null; after: string | null }[] }
 export interface Progress { yes: number; need: number; escalated: boolean }
 export interface MyRequest { id: string; category: string; approval: Approval; state: 'pending' | 'executing' | 'applied' | 'rejected' | 'withdrawn' | 'failed'; failure: string | null; summary: Summary; at: string; decidedAt: string | null; progress: Progress | null }
 export interface ToApprove { id: string; category: string; approval: Approval; summary: Summary; at: string; author: string | null; mine: 'yes' | 'no' | null; progress: Progress }
@@ -61,6 +61,15 @@ export function describe(s: Summary): string {
     case 'link_milk_mother': return `تسجيل ${s.name ?? ''} أمًّا من الرضاع لـ${s.to ?? ''}`;
     case 'leave_family': return `إخراج ${s.name ?? ''} من عائلة ${s.family ?? ''}`;
     case 'family_connection': return `ربط ${s.name ?? ''} بعائلة ${s.family ?? ''}`;
+    // D-219: family content waiting for the moderator.
+    case 'post': return `نشر خبر${s.excerpt ? `: «${s.excerpt}»` : ''}`;
+    case 'memory': return `إضافة ذكرى${s.excerpt ? `: «${s.excerpt}»` : ''}`;
+    case 'bio': return 'تعديل سيرة قريب';
+    case 'about': return 'تعديل نبذة العائلة';
+    case 'chat': return 'رابط مجموعة واتساب للعائلة';
+    case 'event': return `إضافة حدث تاريخي: ${s.title ?? ''}`;
+    case 'event_edit': return `تعديل حدث تاريخي: ${s.title ?? ''}`;
+    case 'gathering': return `دعوة إلى لقاء: ${s.title ?? ''}`;
     default: return 'تعديل في الشجرة';
   }
 }

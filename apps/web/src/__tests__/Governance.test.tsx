@@ -2,6 +2,8 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApprovalsPage, FamilySettingsPage, GovPendingSheet, RequestsPage } from '../governance/Governance';
 import { setFacts } from '../tree/api';
+import { createPost, feedErrorText } from '../feed/api';
+import { describe as describeRequest } from '../governance/api';
 
 // #152 phase 1 screens, synthetic data (D-057).
 const reply = (body: unknown, status = 200) => Promise.resolve(new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } }));
@@ -92,5 +94,15 @@ describe('a save sent for approval', () => {
     expect(screen.getByRole('dialog', { name: 'أُرسل للمراجعة' })).toBeTruthy();
     expect(screen.getByText(/ينتظر اعتماد مشرف العائلة/)).toBeTruthy();
     expect(screen.getByRole('link', { name: 'طلباتي' }).getAttribute('href')).toBe('/requests');
+  });
+
+  it('D-219: a post held for the moderator reads as sent for review, not as an error, and is described in «طلباتي»', async () => {
+    vi.stubGlobal('fetch', vi.fn(() => reply({ pending: { id: 'q8', approval: 'MODERATOR_APPROVAL', category: 'content' } })));
+    let code = '';
+    await createPost({ kind: 'text', body: 'خبر', audience: 'close' }).catch((e: { code: string }) => { code = e.code; });
+    expect(code).toBe('gov_pending');
+    expect(feedErrorText(code)).toContain('أُرسل للمراجعة');
+    expect(describeRequest({ action: 'post', excerpt: 'خبر' })).toBe('نشر خبر: «خبر»');
+    expect(describeRequest({ action: 'about' })).toBe('تعديل نبذة العائلة');
   });
 });

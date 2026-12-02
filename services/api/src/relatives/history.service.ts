@@ -1,4 +1,5 @@
 import { BadRequestException, ForbiddenException, Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { GovernanceService } from '../governance/governance.service';
 import type { Pool } from 'pg';
 import { PG, tx } from '../db/db';
 import { KinshipService } from '../kinship/kinship.service';
@@ -17,7 +18,11 @@ interface Row { id: string; group_id: string; author_account_id: string; title: 
 
 @Injectable()
 export class FamilyHistoryService {
-  constructor(@Inject(PG) private readonly pool: Pool, @Inject(KinshipService) private readonly kinship: KinshipService, @Inject(TimelineService) private readonly timeline: TimelineService) {}
+  constructor(@Inject(PG) private readonly pool: Pool, @Inject(KinshipService) private readonly kinship: KinshipService, @Inject(TimelineService) private readonly timeline: TimelineService,
+    @Inject(GovernanceService) private readonly gov: GovernanceService) {
+    gov.register('history.add', (a, x) => this.add(a, x[0] as string, x[1] as Record<string, unknown>));
+    gov.register('history.edit', (a, x) => this.edit(a, x[0] as string, x[1] as string, x[2] as Record<string, unknown>));
+  }
 
   /** The viewer, and the group as the family page resolves it (a merged family opens as the one it joined). */
   private async access(accountId: string, groupIn: string) {
@@ -78,6 +83,8 @@ export class FamilyHistoryService {
     const v = this.check(b);
     const person = await this.linkable(me, kin, b.personId);
     const audience = shareAudience(b.share); // #32: on the page only unless the author chose to share
+    const gated = await this.gov.gateContent(accountId, 'history.add', [groupIn, b], { family: groupId }, { action: 'event', title: v.title }); // #152 D-219
+    if (gated) return gated as never;
     const id = await tx(this.pool, async c => {
       const r = await c.query<{ id: string }>(
         `insert into family_event (group_id, author_account_id, title, body, calendar, year, month, day, approx, source, url, person_id)
@@ -96,6 +103,8 @@ export class FamilyHistoryService {
     if (reason.length < 3) throw bad('reason_required');
     const v = this.check(b);
     const person = await this.linkable(me, kin, b.personId);
+    const gated = await this.gov.gateContent(accountId, 'history.edit', [groupIn, eventId, b], { family: groupId }, { action: 'event_edit', title: v.title, reason }); // #152 D-219
+    if (gated) return gated as never;
     await tx(this.pool, async c => {
       const old = (await c.query<Row>('select * from family_event where id = $1 and group_id = $2 and removed_at is null for update', [isId(eventId) ? eventId : null, groupId])).rows[0];
       if (!old) throw new NotFoundException({ error: 'not_found' });

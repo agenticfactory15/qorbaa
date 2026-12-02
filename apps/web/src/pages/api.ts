@@ -1,4 +1,5 @@
 // Client for relationship memory, وفاء, elders, the lineage card and family pages (services/api/src/relatives).
+import { governed } from '../tree/api';
 import { ApiError } from '../auth/api';
 
 export interface Note { id: string; text: string; sensitive: boolean; updatedAt: string }
@@ -20,7 +21,7 @@ async function call<T>(path: string, method = 'GET', body?: unknown): Promise<T>
   try { r = await fetch(`/api/${path}`, { method, credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) }); } catch { throw new ApiError(0, 'offline'); }
   const json = (await r.json().catch(() => null)) as { error?: string } | null;
   if (!r.ok) throw new ApiError(r.status, json?.error ?? `http_${r.status}`);
-  return json as T;
+  return governed<T>(json);
 }
 export const getNotes = (id: string) => call<Note[]>(`persons/${id}/notes`);
 export const addNote = (id: string, text: string, sensitive: boolean) => call<{ id: string }>(`persons/${id}/notes`, 'POST', { text, sensitive });

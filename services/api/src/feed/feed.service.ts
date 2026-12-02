@@ -1,4 +1,5 @@
 import { BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { GovernanceService } from '../governance/governance.service';
 import { hiddenFrom } from '../policy/presence';
 import { track } from '../analytics/analytics';
 import type { Pool } from 'pg';
@@ -48,7 +49,10 @@ interface Row {
 
 @Injectable()
 export class FeedService {
-  constructor(@Inject(PG) private readonly pool: Pool, @Inject(KinshipService) private readonly kinship: KinshipService, @Inject(PolicyService) private readonly policy: PolicyService) {}
+  constructor(@Inject(PG) private readonly pool: Pool, @Inject(KinshipService) private readonly kinship: KinshipService, @Inject(PolicyService) private readonly policy: PolicyService,
+    @Inject(GovernanceService) private readonly gov: GovernanceService) {
+    gov.register('feed.create', (a, x) => this.create(a, x[0] as Record<string, unknown>)); // #152: run again once approved
+  }
 
   private async me(accountId: string) {
     const p = await personOfAccount(this.pool, accountId);
@@ -220,6 +224,9 @@ export class FeedService {
     const consent = about ? await this.consenters(me, about, subtype) : [];
     const needs = !!about && (consent.length > 0 || about !== me.personId || subtype === 'death');
     if (needs && consent.length === 0) throw new ConflictException({ error: 'no_consenter' }); // never a post waiting for nobody
+    // #152 D-219: in «متوازنة» and «محافظة» a post waits for the moderator and is published only when approved.
+    const gated = await this.gov.gateContent(accountId, 'feed.create', [b], {}, { action: 'post', kind, excerpt: body.slice(0, 120) });
+    if (gated) return gated as never;
     const comp = await this.kinship.componentOf(me.personId);
     const id = await tx(this.pool, async c => {
       const r = await c.query<{ id: string }>(

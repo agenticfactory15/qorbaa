@@ -16,7 +16,8 @@ import { APPROVAL_RANK, buildRules, CATEGORIES, modeOf, TEMPLATES, type Approval
 // again at that moment, and the method's own transaction makes the work all or nothing.
 
 type Db = Pool | PoolClient;
-export interface Effect { category: Category; target: string }
+/** `family`: the family the effect belongs to when it is not the person's own (a family page, its events, its chat link). */
+export interface Effect { category: Category; target: string; family?: string }
 export interface Pending { pending: { id: string; approval: Approval; category: Category } }
 type Executor = (author: string, args: unknown[]) => Promise<unknown>;
 interface FamilyNeed { family: string; version: number; approval: Approval; category: Category; scope: Scope }
@@ -137,7 +138,7 @@ export class GovernanceService {
       for (const f of ctx.families) {
         const rules = await this.rulesAt(this.pool, f.family, f.version);
         for (const e of effects) {
-          const fams = await this.familiesOf(this.pool, e.target);
+          const fams = e.family ? [e.family] : await this.familiesOf(this.pool, e.target);
           if (fams.length && !fams.includes(f.family)) continue;
           if (!(await this.isModerator(this.pool, actor, f.family)) && !this.inScope(kin, me, e.target, rules[e.category].scope)) throw new ForbiddenException({ error: 'governance_scope' });
         }
@@ -145,11 +146,12 @@ export class GovernanceService {
       return null;
     }
     // #147 at submission too: a restricted member gets the same generic refusal, never a request (§1 order of rules).
-    const ownData = effects.every(e => ['facts', 'status_first', 'status_sensitive', 'name_paternal', 'name_completion'].includes(e.category));
-    await assertEditAllowed(inTx ?? this.pool, actor, [...new Set(effects.map(e => e.target))].map(personId => ({ personId })), { relational: !ownData });
+    const tree = effects.filter(e => e.category !== 'content'); // #147 restricts tree edits; content has its own reports and hiding
+    const ownData = tree.every(e => ['facts', 'status_first', 'status_sensitive', 'name_paternal', 'name_completion'].includes(e.category));
+    if (tree.length) await assertEditAllowed(inTx ?? this.pool, actor, [...new Set(tree.map(e => e.target))].map(personId => ({ personId })), { relational: !ownData });
     const needs: FamilyNeed[] = [];
     for (const e of effects) {
-      let fams = await this.familiesOf(this.pool, e.target);
+      let fams = e.family ? [e.family] : await this.familiesOf(this.pool, e.target);
       if (!fams.length) fams = await this.familiesOf(this.pool, me);
       for (const family of fams) {
         if (await this.isModerator(this.pool, actor, family)) continue; // D-216: the moderator acts directly in his scope
@@ -185,6 +187,22 @@ export class GovernanceService {
       return rid;
     });
     return { pending: { id, approval: strictest.approval, category: strictest.category } };
+  }
+
+  /**
+   * D-219: family content (posts, memories, the family page and its events, chat links, gatherings, an unregistered
+   * person's biography) is published directly in «مرنة» and after the moderator's approval in «متوازنة» and «محافظة».
+   * The current version stays while an edit waits. `family` is given for a family page; otherwise the content belongs to
+   * the families of `person` (default: the author himself). Pages of a tribe or a branch are not governed here.
+   */
+  async gateContent(actor: string, op: string, args: unknown[], where: { family?: string; person?: string }, summary: Record<string, unknown>, inTx?: PoolClient): Promise<Pending | null> {
+    if (where.family) {
+      const k = (await this.pool.query<{ kind: string }>('select kind from kin_group where id = $1', [where.family])).rows[0]?.kind;
+      if (k !== 'family') return null;
+    }
+    const me = (await this.pool.query<{ id: string }>('select id from person where account_id = $1', [actor])).rows[0]?.id;
+    if (!me) return null;
+    return this.gate(actor, op, args, [{ category: 'content', target: where.person ?? me, ...(where.family ? { family: where.family } : {}) }], summary, inTx);
   }
 
   /** Who is told: the moderators, and for «قريبان» the close relatives of the person who may approve (not everyone). */

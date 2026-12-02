@@ -1,4 +1,5 @@
 import { BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { GovernanceService } from '../governance/governance.service';
 import { cityLabel } from '../locations/catalog';
 import { hiddenFrom } from '../policy/presence';
 import type { Pool } from 'pg';
@@ -23,7 +24,14 @@ const hijriNow = () => Math.floor((new Date().getUTCFullYear() - 622) * 33 / 32)
 @Injectable()
 export class PagesService {
   constructor(@Inject(PG) private readonly pool: Pool, @Inject(KinshipService) private readonly kinship: KinshipService, @Inject(PolicyService) private readonly policy: PolicyService,
-    @Inject(TimelineService) private readonly timeline: TimelineService, @Inject(RolesService) private readonly roles: RolesService) {}
+    @Inject(TimelineService) private readonly timeline: TimelineService, @Inject(RolesService) private readonly roles: RolesService,
+    @Inject(GovernanceService) private readonly gov: GovernanceService) {
+    // #152: content approved by the moderator runs again as its author.
+    gov.register('pages.addMemory', (a, x) => this.addMemory(a, x[0] as string, x[1], x[2] ?? undefined));
+    gov.register('pages.editBio', (a, x) => this.editBio(a, x[0] as string, x[1] as Record<string, unknown>));
+    gov.register('pages.setChatLink', (a, x) => this.setChatLink(a, x[0] as string, x[1] as Record<string, unknown>));
+    gov.register('pages.editAbout', (a, x) => this.editAbout(a, x[0] as string, x[1] as Record<string, unknown>));
+  }
 
   private async me(accountId: string) {
     const p = await personOfAccount(this.pool, accountId);
@@ -103,6 +111,9 @@ export class PagesService {
     const audience = shareAudience(share); // #32: kept on the page only, unless the author chose to share it
     const dead = (await this.pool.query<{ life_status: string }>('select life_status from person where id = $1', [personId])).rows[0]!;
     if (dead.life_status !== 'deceased') throw new ConflictException({ error: 'not_deceased' });
+    // #152 D-219: a memory waits for the moderator in «متوازنة» and «محافظة»; the author may still withdraw his own.
+    const gated = await this.gov.gateContent(accountId, 'pages.addMemory', [personId, body, share ?? null], { person: personId }, { action: 'memory', excerpt: t.slice(0, 120) });
+    if (gated) return gated as never;
     return tx(this.pool, async c => {
       const r = await c.query<{ id: string }>('insert into memory_entry (person_id, author_account_id, body) values ($1, $2, $3) returning id', [personId, accountId, t]);
       if (audience) await this.timeline.share(c, 'memory', r.rows[0]!.id, accountId, audience);
@@ -500,6 +511,11 @@ export class PagesService {
     if (reason.length < 3 || (asAdmin && reason.length > 300)) throw bad('reason_required');
     const audience = asAdmin ? null : shareAudience(b.share);
     const memberRefs = asAdmin ? null : await this.cleanRefs(b.refs);
+    // #152 D-219: the family page's text; the published version stays while an edit waits for the moderator.
+    if (!asAdmin) {
+      const gated = await this.gov.gateContent(accountId, 'pages.editAbout', [groupId, b], { family: groupId }, { action: 'about', excerpt: body.slice(0, 120) });
+      if (gated) return gated as never;
+    }
     const result = await tx(this.pool, async c => {
       if (asAdmin) await requireAdminFamily(c, groupId, true);
       await c.query('insert into knowledge_page (group_id) values ($1) on conflict (group_id) do nothing', [groupId]);
@@ -561,6 +577,8 @@ export class PagesService {
     }
     const url = typeof b.url === 'string' ? b.url.trim() : '';
     if (!/^https:\/\/chat\.whatsapp\.com\/[A-Za-z0-9]{10,40}$/.test(url)) throw bad('link_invalid');
+    const gated = await this.gov.gateContent(accountId, 'pages.setChatLink', [groupId, b], { family: g.id }, { action: 'chat' }); // #152 D-219
+    if (gated) return gated as never;
     await this.pool.query(`insert into chat_link (group_id, head_person_id, url, set_by) values ($1, $2, $3, $4)
       on conflict (group_id, coalesce(head_person_id, '00000000-0000-0000-0000-000000000000'::uuid)) do update set url = excluded.url, set_by = excluded.set_by, updated_at = now()`, [g.id, head, url, accountId]);
     return this.chatLinks(accountId, groupId);
@@ -614,6 +632,11 @@ export class PagesService {
     const source = typeof b.source === 'string' && b.source.trim() ? b.source.trim().slice(0, 300) : null;
     if (body.length > 10000) throw bad('body_invalid');
     if (reason.length < 3) throw bad('reason_required');
+    // #152 D-220: an unregistered person's biography follows the family page's rule; a member's own biography is his.
+    if (!own) {
+      const gated = await this.gov.gateContent(accountId, 'pages.editBio', [personId, b], { person: personId }, { action: 'bio', excerpt: body.slice(0, 120) });
+      if (gated) return gated as never;
+    }
     await tx(this.pool, async c => {
       await c.query('insert into knowledge_page (person_id) values ($1) on conflict (person_id) do nothing', [personId]);
       const page = (await c.query<{ id: string }>('select id from knowledge_page where person_id = $1 for update', [personId])).rows[0]!;
