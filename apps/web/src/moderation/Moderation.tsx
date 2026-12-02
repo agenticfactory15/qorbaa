@@ -172,6 +172,7 @@ export function AdminConsole() {
           {([['reports', 'البلاغات'], ['families', 'العائلات'], ['claims', 'طلبات التحقق'], ['feedback', 'الملاحظات والطلبات'], ['funds', 'الصناديق'], ['push', 'التنبيهات'], ['backups', 'النسخ الاحتياطية'], ['audit', 'السجل']] as const).map(([k, l]) =>
             <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => { setMsg(null); setTab(k); }}>{l}</button>)}
         </div>
+        <a className="btn quiet small" href="/admin/tree-photo">صور الأشجار المرسلة</a>
         {msg && <p className="note" role="status">{msg}</p>}
         {tab === 'push' && !!data && !Array.isArray(data) && (() => { const p = data as { members: number; withPush: number; installed: number; sent7: number; noDevice7: number }; const pc = (n: number) => (p.members ? `${toArabicDigits(Math.round((100 * n) / p.members))}٪` : '—'); return (
           <section className="card flow" aria-label="التنبيهات">

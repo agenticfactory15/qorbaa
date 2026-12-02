@@ -254,4 +254,28 @@ describe.skipIf(!testUrl)('governance: engine and tree', () => {
     expect((await http().get('/api/tree/focus/me').set('cookie', cf)).body.canImport).toBe(false);
     expect((await http().get('/api/tree/focus/me').set('cookie', cs)).body.canImport).toBe(true);
   });
+
+  it('names and completion rows: a lineage male name follows the lineage rule, a woman\'s the completion rule; completion additions by scope', async () => {
+    const cf = await verified(ctx, 'fahd');
+    const cs = await verified(ctx, 'salman', 'خالد');
+    await moderator(P().salman!);
+    await setMode(cs, 'balanced');
+    const sami = await brother('سامي');
+    // balanced: lineage names wait for two relatives
+    const r1 = await facts(cf, sami, { life: 'alive', names: { given: 'سامح' } });
+    expect(r1.body.pending).toMatchObject({ category: 'name_paternal', approval: 'TWO_RELATIVES' });
+    // a woman's name is a completion edit: close relatives edit directly in balanced
+    await q(`update person set account_id = null where id = $1`, [P().noura]);
+    const r2 = await facts(cf, P().noura!, { life: 'alive', names: { given: 'نوره' } });
+    expect(r2.body.pending).toBeUndefined();
+    expect((await q<{ given: string }>('select given from person_name where person_id = $1', [P().noura]))[0]!.given).toBe('نوره');
+    // completion additions: close relatives directly; outside the close circle refused
+    expect((await add(cf, P().fahd!, 'wife', 'هيا')).body.pending).toBeUndefined();
+    const far = await add(cf, P().salman!, 'wife', 'منيرة');
+    expect(far.status).toBe(403);
+    // conservative: completion additions only for the first degree
+    await setMode(cs, 'conservative');
+    expect((await add(cf, P().fahd!, 'daughter', 'جود')).body.pending).toBeUndefined();
+    expect((await add(cf, P().noura!, 'daughter', 'ريم')).status).toBe(403); // a sister is second degree
+  });
 });

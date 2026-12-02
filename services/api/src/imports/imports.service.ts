@@ -42,6 +42,8 @@ export interface PlanView {
   left: { xref: string; nasab: string }[];
   /** An earlier import of his still waits for its link to be confirmed: its people do not count as in the tree yet. */
   earlierPending: boolean;
+  /** #154 §3: his «هو نفسه» answers that wait for another member's own confirmation after the import (D-214). */
+  awaiting?: number;
   /** D-149: the file's top ancestor (on his own father line) and the tree's, offered as one person. */
   /** D-152: the file's root, and who it may be in the tree (the chosen person's father line); chosen by the member, optional. */
   root: { xref: string; fileNasab: string; personId: string | null; name: string | null; on: boolean; choices: { personId: string; name: string; agree: boolean }[] } | null;
@@ -524,10 +526,14 @@ export class ImportsService {
       sameInFile: merged,
       unconnected: list(written.filter(i => !near.has(i.xref) && !r.skip.has(i.xref)).map(i => i.xref)),
       skipped: list(s.individuals.filter(i => (!i.sex || !i.given) && !r.skip.has(i.xref)).map(i => i.xref)),
-      ask: root?.on ? [] : view.candidates.filter(x => !matched.has(x.xref) && !takenP.has(x.personId) && !r.skip.has(x.xref)),
+      // #154 §3: an unsettled record stays listed when deferred («أجّل»), so the choice can be changed.
+      ask: root?.on ? [] : view.candidates.filter(x => !matched.has(x.xref) && !takenP.has(x.personId)),
       auto: kept.filter(x => (x as { auto?: boolean }).auto).length + implied.filter(l => auto.some(a => a.xref === l.seed)).length,
       left: [...r.skip].map(x => ({ xref: x, nasab: nasab(x) })),
       earlierPending: !!earlier.rowCount,
+      awaiting: r.same.length ? (await this.pool.query<{ n: number }>(
+        `select count(*)::int as n from person where id = any($1::uuid[]) and account_id is not null and account_id <> $2`,
+        [r.same.map(x => x.personId), accountId])).rows[0]!.n : 0,
     };
   }
 

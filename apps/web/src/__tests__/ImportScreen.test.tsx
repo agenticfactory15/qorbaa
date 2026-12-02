@@ -134,7 +134,9 @@ describe('GEDCOM import journey', () => {
     expect(screen.getByText('نورة بنت عبدالله بن سعد بن ناصر')).toBeTruthy(); // the tree side
     expect(screen.getByRole('status').textContent).toContain('يُربط معه أبوه وأجداده وأمه');
     // Owner, 2026-11-17: three choices for each one asked.
-    expect(screen.getByRole('radio', { name: 'لا تضفه' })).toBeTruthy();
+    // #154 §3: the unsettled record is deferred by default, and counted as «ملتبسون».
+    expect((screen.getByRole('radio', { name: /أجّل هذا السجل/ }) as HTMLInputElement).checked).toBe(true);
+    expect(screen.getByText('ملتبسون')).toBeTruthy();
     fireEvent.click(screen.getByRole('radio', { name: 'هو نفسه' }));
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'استورد' })); });
     const commit = fetch.mock.calls.find(c => String(c[0]).endsWith('/commit'))! as unknown[];
