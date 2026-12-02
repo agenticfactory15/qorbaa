@@ -260,7 +260,7 @@ describe('public journey', () => {
     fireEvent.click(screen.getByRole('button', { name: 'أضف أفراد العائلة' }));
     expect(screen.getByRole('link', { name: /ملف GEDCOM/ }).getAttribute('href')).toBe('/import');
     expect(screen.getByRole('link', { name: /ملف Excel/ }).getAttribute('href')).toBe('/import');
-    expect(screen.getByRole('link', { name: /لدي صورة للشجرة/ }).getAttribute('href')).toBe('/feedback?subject=family_import');
+    expect(screen.getByRole('link', { name: /لدي صورة للشجرة/ }).getAttribute('href')).toBe('/help/tree-photo');
   });
 
   it('picking a family with its tribe searches within that tribe', async () => {

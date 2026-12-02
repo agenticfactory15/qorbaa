@@ -69,6 +69,11 @@ export class InboxService {
         const q = (await this.pool.query<{ state: string }>('select state from gov_request where id = $1', [id])).rows[0];
         return q?.state === 'pending' ? { text: 'تعديل في شجرة العائلة ينتظر موافقتك.', href: '/approvals' } : null;
       }
+      case 'tree_photo': {
+        const q = (await this.pool.query<{ state: string }>('select state from tree_photo_help where id = $1', [id])).rows[0];
+        const text = q?.state === 'in_progress' ? 'بدأ فريق قُربى العمل على صورة شجرتك.' : q?.state === 'done' ? 'أدخل فريق قُربى شجرتك من الصورة. راجعها.' : q?.state === 'declined' ? 'تعذّر إدخال شجرتك من الصورة. اقرأ الرد.' : null;
+        return text ? { text, href: '/help/tree-photo' } : null;
+      }
       case 'gov_result': {
         const q = (await this.pool.query<{ state: string }>('select state from gov_request where id = $1', [id])).rows[0];
         if (!q) return null;

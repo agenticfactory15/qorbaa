@@ -428,7 +428,7 @@ export function JoinFlow({ token, preset, ownFamily = false }: { token?: string;
             <li><a className="fam-opt" href="/import"><b>ملف Excel</b><span>جدول بالأسماء والآباء، ونرشدك إلى ترتيبه.</span></a></li>
             <li><a className="fam-opt" href="/import"><b>ملف GEDCOM</b><span>من برامج الأنساب والمواقع التي تصدّره.</span></a></li>
             <li><a className="fam-opt" href="/tree"><b>الإضافة اليدوية</b><span>من شجرتك: أبوك وإخوتك وأبناؤك، واحدًا بعد واحد.</span></a></li>
-            <li><a className="fam-opt" href="/feedback?subject=family_import"><b>لدي صورة للشجرة</b><span>نرسل طلبك إلى فريق قُربى ليساعدك في إدخالها.</span></a></li>
+            <li><a className="fam-opt" href="/help/tree-photo"><b>لدي صورة للشجرة</b><span>أرسل صورتها إلى فريق قُربى ليُدخلها في شجرتك.</span></a></li>
           </ul>
         </section>
       )}

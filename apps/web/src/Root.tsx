@@ -9,6 +9,7 @@ import { PrintTreePage } from './tree/PrintTree';
 import { FamilyChangesPage } from './tree/FamilyChanges';
 import { ApprovalsPage, FamilySettingsPage, RequestsPage } from './governance/Governance';
 import { FamilySetupPage } from './governance/FamilySetup';
+import { TreePhotoAdminPage, TreePhotoPage } from './help/TreePhoto';
 import { Confirmations, ImportScreen } from './imports/ImportScreen';
 import { BulkInvite } from './tree/BulkInvite';
 import { MyEdits } from './tree/MyEdits';
@@ -72,6 +73,8 @@ export function Root({ path = window.location.pathname, search = window.location
   if (/^\/requests\/?$/.test(path)) return frame('tree', <RequestsPage />);
   if (/^\/approvals\/?$/.test(path)) return frame('tree', <ApprovalsPage />);
   if (/^\/family-setup\/?$/.test(path)) return frame('tree', <FamilySetupPage />);
+  if (/^\/help\/tree-photo\/?$/.test(path)) return frame('tree', <TreePhotoPage />);
+  if (/^\/admin\/tree-photo\/?$/.test(path)) return frame('account', <TreePhotoAdminPage />);
   // /tree/<person>: opens on that person, his card showing «صلة القرابة» (the public lineage card links here).
   const treeAt = /^\/tree\/([0-9a-f-]{36})\/?$/.exec(path)?.[1];
   if (treeAt) return frame('tree', <TreeScreen start={treeAt} fix={new URLSearchParams(search).get('fix') ?? undefined} />);

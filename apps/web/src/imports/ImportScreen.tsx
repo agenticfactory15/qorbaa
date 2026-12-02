@@ -170,6 +170,8 @@ export function ImportScreen({ id: startId }: { id?: string }) {
   const [same, setSame] = useState<Record<string, string>>({});
   // Owner, 2026-11-17: «لا تضفه» leaves a person of the file out of the import.
   const [skip, setSkip] = useState<string[]>([]);
+  /** #154 §3: unsettled records he chose to add as new (the others are deferred by default). */
+  const [keptNew, setKeptNew] = useState<string[]>([]);
   const [askRollback, setAskRollback] = useState<string | null>(null);
   const [me, setMe] = useState<string | null>(null);
   const [plan, setPlan] = useState<Plan | null>(null);
@@ -219,6 +221,12 @@ export function ImportScreen({ id: startId }: { id?: string }) {
     }, 150);
     return () => { live = false; clearTimeout(t); };
   }, [pid, anchorXref, planTarget, sameKey]);
+  // #154 §3: a record the walk could not settle is deferred («أجّل هذا السجل») until he decides otherwise.
+  useEffect(() => {
+    if (!plan) return;
+    const fresh = [...new Set(plan.ask.map(a => a.xref))].filter(x => !same[x] && !keptNew.includes(x) && !skip.includes(x));
+    if (fresh.length) setSkip(k => [...k, ...fresh]);
+  }, [plan]); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function run<T>(fn: () => Promise<T>, then: (v: T) => void) {
     if (busy) return;
@@ -457,10 +465,12 @@ export function ImportScreen({ id: startId }: { id?: string }) {
             <li><span>جدد</span><b>{num(plan.newPeople.length)}</b></li>
             <li><span>في الشجرة</span><b>{num(plan.matched)}</b></li>
             {plan.unconnected.length > 0 && <li><span>بلا صلة بالعائلة</span><b>{num(plan.unconnected.length)}</b></li>}
+            {asked.length > 0 && <li><span>ملتبسون</span><b>{num(new Set(asked.map(a => a.xref)).size)}</b></li>}
+            {(plan.awaiting ?? 0) > 0 && <li><span>ينتظر تأكيدًا</span><b>{num(plan.awaiting!)}</b></li>}
             {plan.skipped.length > 0 && <li><span>لن يُستوردوا</span><b>{num(plan.skipped.length)}</b></li>}
           </ul>
           {(plan.auto ?? 0) > 0 && <p className="hint">منهم {num(plan.auto!)} رُبطوا دون سؤال: تطابق الاسم وثلاثة آباء على الأقل، ولا يقابلهم غيرهم.</p>}
-          {(plan.left?.length ?? 0) > 0 && <NamesList n={plan.left!.length} label="اخترت ألا يُضافوا" people={plan.left!} />}
+          {(plan.left?.length ?? 0) > 0 && <NamesList n={plan.left!.length} label="مؤجّلون: لا يُضافون الآن" people={plan.left!} />}
 
           <fieldset className="card choice flow">
             <legend>الموجودون في الشجرة ({num(plan.matched)})</legend>
@@ -503,8 +513,8 @@ export function ImportScreen({ id: startId }: { id?: string }) {
             <fieldset key={`${x.xref}${x.personId}`} className="choice">
               <legend>في الملف: <b>{x.fileNasab ?? x.xref}</b><br />في الشجرة: <b>{x.nasab}</b> ({x.title})</legend>
               <label className="choice-item"><input type="radio" name={`d${x.xref}${x.personId}`} checked={same[x.xref] === x.personId} onChange={() => { setSkip(k => k.filter(y => y !== x.xref)); setSame(s => ({ ...s, [x.xref]: x.personId })); }} /><span>هو نفسه</span></label>
-              <label className="choice-item"><input type="radio" name={`d${x.xref}${x.personId}`} checked={same[x.xref] !== x.personId && !skip.includes(x.xref)} onChange={() => { setSkip(k => k.filter(y => y !== x.xref)); setSame(s => { const n = { ...s }; delete n[x.xref]; return n; }); }} /><span>شخص جديد</span></label>
-              <label className="choice-item"><input type="radio" name={`d${x.xref}${x.personId}`} checked={skip.includes(x.xref)} onChange={() => { setSame(s => { const n = { ...s }; delete n[x.xref]; return n; }); setSkip(k => [...k.filter(y => y !== x.xref), x.xref]); }} /><span>لا تضفه</span></label>
+              <label className="choice-item"><input type="radio" name={`d${x.xref}${x.personId}`} checked={same[x.xref] !== x.personId && !skip.includes(x.xref)} onChange={() => { setKeptNew(k => [...k, x.xref]); setSkip(k => k.filter(y => y !== x.xref)); setSame(s => { const n = { ...s }; delete n[x.xref]; return n; }); }} /><span>شخص جديد</span></label>
+              <label className="choice-item"><input type="radio" name={`d${x.xref}${x.personId}`} checked={skip.includes(x.xref)} onChange={() => { setSame(s => { const n = { ...s }; delete n[x.xref]; return n; }); setSkip(k => [...k.filter(y => y !== x.xref), x.xref]); }} /><span>أجّل هذا السجل <small className="hint">(لا يُضاف الآن، ويمكن إضافته لاحقًا)</small></span></label>
             </fieldset>
           ))}
         </section>

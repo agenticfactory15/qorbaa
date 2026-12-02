@@ -48,6 +48,8 @@ export interface Plan {
   skipped: { xref: string; nasab: string }[];
   ask: Preview['candidates'];
   earlierPending: boolean;
+  /** #154 §3: «هو نفسه» answers that wait for another member's own confirmation after the import. */
+  awaiting?: number;
   /** Owner, 2026-11-17: linked without a question (four or more agreeing names). */
   auto?: number;
   left?: { xref: string; nasab: string }[];
