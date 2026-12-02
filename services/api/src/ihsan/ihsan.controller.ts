@@ -5,13 +5,15 @@ import { RolesService } from '../roles/roles.service';
 import { IhsanService } from './ihsan.service';
 import { TreasurerService } from './treasurer.service';
 import { DirectHelpService } from './direct-help.service';
+import { FundGovernanceService } from './fund-governance.service';
 
 type B = Record<string, unknown>;
 
 @Controller()
 export class IhsanController {
   constructor(@Inject(SessionsService) private readonly sessions: SessionsService, @Inject(IhsanService) private readonly ihsan: IhsanService, @Inject(RolesService) private readonly roles: RolesService,
-    @Inject(TreasurerService) private readonly treasurer: TreasurerService, @Inject(DirectHelpService) private readonly direct: DirectHelpService) {}
+    @Inject(TreasurerService) private readonly treasurer: TreasurerService, @Inject(DirectHelpService) private readonly direct: DirectHelpService,
+    @Inject(FundGovernanceService) private readonly fg: FundGovernanceService) {}
   private async acc(req: Request) { return (await this.sessions.require(req)).accountId; }
 
   // members
@@ -50,7 +52,22 @@ export class IhsanController {
   @Post('fund/requests/:id/case') @HttpCode(200) async tCase(@Req() req: Request, @Param('id') id: string, @Body() b: B) { return this.ihsan.tOpenCase(await this.acc(req), id, b ?? {}); }
   @Get('fund/contributions') async tContrib(@Req() req: Request) { return this.ihsan.tContributions(await this.acc(req)); }
   @Post('fund/contributions/:id') @HttpCode(200) async tMatch(@Req() req: Request, @Param('id') id: string, @Body() b: B) { return this.ihsan.tMatch(await this.acc(req), id, b?.state); }
-  @Post('fund/cases/:id/disburse') @HttpCode(200) async tDisb(@Req() req: Request, @Param('id') id: string, @Body() b: B) { return this.ihsan.tDisburse(await this.acc(req), id, b ?? {}); }
+  // #152 phase 3 (D-222): a disbursement is a request, then an independent approval, then the record of the transfer.
+  @Post('fund/cases/:id/disburse') @HttpCode(200) async tDisb(@Req() req: Request, @Param('id') id: string, @Body() b: B) { return this.fg.requestDisbursement(await this.acc(req), id, b ?? {}); }
+  @Get('fund/disbursements') async disbList(@Req() req: Request) { return this.fg.disbursements(await this.acc(req)); }
+  @Post('fund/disbursements/:id/approve') @HttpCode(200) async disbApprove(@Req() req: Request, @Param('id') id: string) { return this.fg.approveDisbursement(await this.acc(req), id); }
+  @Post('fund/disbursements/:id/reject') @HttpCode(200) async disbReject(@Req() req: Request, @Param('id') id: string, @Body() b: B) { return this.fg.rejectDisbursement(await this.acc(req), id, b?.reason); }
+  @Post('fund/disbursements/:id/record') @HttpCode(200) async disbRecord(@Req() req: Request, @Param('id') id: string, @Body() b: B) { return this.fg.recordDisbursement(await this.acc(req), id, b ?? {}); }
+  // D-221: the fund's own settings, for the family's moderator; D-224: succession.
+  @Get('fund/policy') async fundPolicy(@Req() req: Request) { return this.fg.settings(await this.acc(req)); }
+  @Post('fund/policy') @HttpCode(200) async fundPolicySave(@Req() req: Request, @Body() b: B) { return this.fg.saveSettings(await this.acc(req), b ?? {}); }
+  @Post('fund/designate') @HttpCode(200) async fundDesignate(@Req() req: Request, @Body() b: B) { return this.fg.designate(await this.acc(req), b?.personId); }
+  @Post('fund/succession') @HttpCode(200) async fundSuccession(@Req() req: Request, @Body() b: B) { return this.fg.succession(await this.acc(req), b ?? {}); }
+  // D-223: re-authentication and bank account changes after activation.
+  @Post('fund/reauth') @HttpCode(200) async fundReauth(@Req() req: Request, @Body() b: B) { return this.fg.reauth(req, b?.password); }
+  @Get('fund/account-changes') async accChanges(@Req() req: Request) { return this.fg.accountChanges(await this.acc(req)); }
+  @Post('fund/account-changes') @HttpCode(200) async accChange(@Req() req: Request, @Body() b: B) { return this.fg.requestAccountChange(req, b ?? {}); }
+  @Post('fund/account-changes/:id') @HttpCode(200) async accDecide(@Req() req: Request, @Param('id') id: string, @Body() b: B) { return this.fg.decideAccountChange(req, id, b?.approve); }
   @Get('fund/ledger') async tLedger(@Req() req: Request) { return this.ihsan.tLedger(await this.acc(req)); }
   @Get('fund/cases/:id/threads') async tThreads(@Req() req: Request, @Param('id') id: string) { return this.ihsan.tThreads(await this.acc(req), id); }
 

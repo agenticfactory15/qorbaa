@@ -49,7 +49,7 @@ const ERR: Record<string, string> = {
 };
 const errText = (e: unknown) => ERR[codeOf(e)] ?? 'تعذّر الحفظ. أعد المحاولة.';
 
-function PickRelative({ label, action, onPick }: { label: string; action: string; onPick: (h: SearchHit) => Promise<void> }) {
+export function PickRelative({ label, action, onPick }: { label: string; action: string; onPick: (h: SearchHit) => Promise<void> }) {
   const [q, setQ] = useState(''); const [hits, setHits] = useState<SearchHit[]>([]);
   useEffect(() => { if (!q.trim()) { setHits([]); return; } const t = setTimeout(() => { searchTree(q).then(setHits, () => setHits([])); }, 200); return () => clearTimeout(t); }, [q]);
   return (
