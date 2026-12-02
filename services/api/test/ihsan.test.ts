@@ -135,10 +135,22 @@ describe.skipIf(!testUrl)('Ihsan and the family fund', () => {
     const asOther = (await http().get(`/api/ihsan/cases/${caseId}`).set('cookie', ca)).body;
     expect(asOther).toMatchObject({ raised: 1750, owner: false, donors: ['فهد'] });
     expect((await http().get('/api/fund/ledger').set('cookie', cn)).body).toEqual({ sadaqa: { in: 1250, out: 0, balance: 1250 }, zakat: { in: 500, out: 0, balance: 500 } });
-    expect((await http().post(`/api/fund/cases/${caseId}/disburse`).set('cookie', cn).send({ amount: 600, purpose: 'zakat' })).body).toEqual({ error: 'insufficient_balance' });
-    expect((await http().post(`/api/fund/cases/${caseId}/disburse`).set('cookie', cn).send({ amount: 500, purpose: 'zakat', secondApproverPersonId: P().fahd })).body).toEqual({ error: 'approver_invalid' }); // no role in the fund
+    // #152 D-222: a request, an independent approval by another authorized account, then the record of the transfer.
+    const disburse = (b: object) => http().post(`/api/fund/cases/${caseId}/disburse`).set('cookie', cn).send(b);
+    expect((await disburse({ amount: 500, purpose: 'zakat', secondApproverPersonId: P().fahd })).body).toEqual({ error: 'approval_is_separate' }); // an id sent is never an approval
+    const over = (await disburse({ amount: 600, purpose: 'zakat' })).body;
+    expect(over).toMatchObject({ state: 'pending', mode: 'dual' });
+    expect((await http().post(`/api/fund/disbursements/${over.id}/approve`).set('cookie', cn)).status).toBe(403); // never his own
+    expect((await http().post(`/api/fund/disbursements/${over.id}/approve`).set('cookie', ca)).status).toBe(404); // no role in the fund
     await ctx.pool.query(`insert into role_assignment (account_id, role, scope_type, scope_id) select p.account_id, 'fund_reviewer', 'fund', f.id from person p, fund f where p.id = $1`, [P().fahd]);
-    await http().post(`/api/fund/cases/${caseId}/disburse`).set('cookie', cn).send({ amount: 500, purpose: 'zakat', secondApproverPersonId: P().fahd, note: 'دفعة أولى' });
+    expect((await http().post(`/api/fund/disbursements/${over.id}/approve`).set('cookie', ca)).body).toEqual({ state: 'approved' });
+    expect((await http().get('/api/fund/ledger').set('cookie', cn)).body.zakat.out).toBe(0); // approval does not touch the ledger
+    expect((await http().post(`/api/fund/disbursements/${over.id}/record`).set('cookie', cn).send({})).body).toEqual({ error: 'insufficient_balance' });
+    const r = (await disburse({ amount: 500, purpose: 'zakat', note: 'دفعة أولى' })).body;
+    expect((await http().post(`/api/fund/disbursements/${r.id}/record`).set('cookie', cn).send({})).body).toEqual({ error: 'not_approved' });
+    await http().post(`/api/fund/disbursements/${r.id}/approve`).set('cookie', ca);
+    expect((await http().post(`/api/fund/disbursements/${r.id}/record`).set('cookie', cn).send({ transferRef: 'BANK-77' })).body).toMatchObject({ state: 'recorded' });
+    expect((await http().post(`/api/fund/disbursements/${r.id}/record`).set('cookie', cn).send({})).body).toEqual({ state: 'recorded' }); // never twice
     expect((await http().get('/api/fund/ledger').set('cookie', cn)).body.zakat).toEqual({ in: 500, out: 500, balance: 0 });
   });
 
@@ -171,7 +183,15 @@ describe.skipIf(!testUrl)('Ihsan and the family fund', () => {
     await http().post(`/api/ihsan/cases/${caseId}/contribute`).set('cookie', ca).send({ amount: 100, transferReference: 'TX-P', purpose: 'sadaqa', visibility: 'public' });
     const k = (await http().get('/api/fund/contributions').set('cookie', cn)).body[0];
     await http().post(`/api/fund/contributions/${k.id}`).set('cookie', cn).send({ state: 'matched' });
-    const all = await Promise.all(Array.from({ length: 5 }, () => http().post(`/api/fund/cases/${caseId}/disburse`).set('cookie', cn).send({ amount: 100, purpose: 'sadaqa' })));
+    // #152 D-222: five approved requests recorded at once: the balance is checked under the fund's lock, one passes.
+    await ctx.pool.query(`insert into role_assignment (account_id, role, scope_type, scope_id) select p.account_id, 'fund_reviewer', 'fund', f.id from person p, fund f where p.id = $1`, [P().fahd]);
+    const ids: string[] = [];
+    for (let i = 0; i < 5; i++) {
+      const r = (await http().post(`/api/fund/cases/${caseId}/disburse`).set('cookie', cn).send({ amount: 100, purpose: 'sadaqa' })).body;
+      await http().post(`/api/fund/disbursements/${r.id}/approve`).set('cookie', ca);
+      ids.push(r.id);
+    }
+    const all = await Promise.all(ids.map(id => http().post(`/api/fund/disbursements/${id}/record`).set('cookie', cn).send({})));
     expect(all.filter(r => r.status === 200).length).toBe(1);
     expect((await http().get('/api/fund/ledger').set('cookie', cn)).body.sadaqa).toEqual({ in: 100, out: 100, balance: 0 });
     const ck = `qurba_session=${await ctx.app.get((await import('../src/identity/sessions.service')).SessionsService).create(ctx.demo.inviterAccountId, 't')}`;

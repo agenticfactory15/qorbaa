@@ -24,7 +24,7 @@ const amount = (x: unknown): number | null => {
   return Math.round(n * 100) / 100;
 };
 
-interface NomRow { id: string; group_id: string; fund_id: string | null; nominee_person_id: string; nominee_account_id: string; nominated_by: string; via: 'family' | 'treasurer'; nominee_answer: string; state: string }
+interface NomRow { id: string; group_id: string; fund_id: string | null; nominee_person_id: string; nominee_account_id: string; nominated_by: string; via: 'family' | 'treasurer' | 'moderator'; nominee_answer: string; state: string }
 
 @Injectable()
 export class TreasurerService {
@@ -113,6 +113,9 @@ export class TreasurerService {
     if (!p.account_id) throw bad('not_registered');
     const nominee = p.account_id;
     return tx(this.pool, async c => {
+      // D-221: in «متوازن» and «محافظ» (or a custom choice) the moderator designates the first treasurer instead.
+      const sel = (await c.query<{ selection: string }>('select selection from fund_policy where family_id = $1 order by version desc limit 1', [me.group])).rows[0]?.selection;
+      if (sel === 'moderator') throw new ConflictException({ error: 'selection_by_moderator' });
       const fund = await this.fundOfGroup(c, me.group);
       if (fund && (await this.treasurers(c, fund.id)).length) throw new ConflictException({ error: 'fund_has_treasurer' });
       // Naming someone already named confirms the same nomination (no second, competing count for the same person).
@@ -192,7 +195,7 @@ export class TreasurerService {
       if (v.confirms < CONFIRMATIONS_NEEDED || v.objections >= v.confirms) return 'open';
     }
     let fund = n.fund_id ? { id: n.fund_id } : await this.fundOfGroup(c, n.group_id);
-    if (n.via === 'family' && fund && (await this.treasurers(c, fund.id)).length) return 'open'; // someone was granted first
+    if ((n.via === 'family' || n.via === 'moderator') && fund && (await this.treasurers(c, fund.id)).length) return 'open'; // someone was granted first
     if (!fund) {
       const comp = (await c.query<{ component_id: string | null }>('select component_id from person where id = $1', [n.nominee_person_id])).rows[0]?.component_id ?? null;
       fund = (await c.query<{ id: string }>(`insert into fund (group_id, component_id, legal_name) values ($1, $2, '') returning id`, [n.group_id, comp])).rows[0]!;
@@ -218,6 +221,8 @@ export class TreasurerService {
    */
   async activate(accountId: string, b: Record<string, unknown>) {
     const { fund } = await this.treasurerFund(accountId);
+    // D-223: once enabled, its accounts change only through a re-authenticated, approved change.
+    if (fund.status === 'enabled') throw new ConflictException({ error: 'use_account_change' });
     const legalName = typeof b.legalName === 'string' ? b.legalName.replace(/\s+/g, ' ').trim() : '';
     const err = checkLegalName(legalName);
     if (err) throw bad(err);

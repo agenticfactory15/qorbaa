@@ -30,8 +30,12 @@ Owner's instruction: merge, do not deploy; deployment only after he approves rea
   chat links, gatherings, unregistered biographies; D-219/D-220); direct help publishing approved by the fund treasurer,
   else the moderator (category `direct_help`, the bill reference sealed in the request); import commit refused to a
   member when his family has an active moderator (`importRole` in `moderation/edit-restriction.ts`).
-- **Next:** rest of phase 2 (import plan «ملتبس / ينتظر تأكيدًا» with «أجّل» by default; photo help with secure upload;
-  dedicated tests for the name rows), then fund (phase 3) and acceptance (phase 4).
+- **Phase 2 rest and phase 3 (merged, not deployed):** deferred import records and «لدي صورة للشجرة» (migration 059,
+  `help/tree-photo.ts`); fund governance (migration 060, `ihsan/fund-governance.service.ts`, `ihsan/FundGovernance.tsx`):
+  fund policy per family, moderator designation, spending as request → independent approval → record, bank account
+  changes with re-authentication, succession. `FUND_SINGLE_APPROVAL=allowed` is the deployment gate for single approval.
+- **Next:** phase 4, integrated acceptance and readiness (phone journeys per role, negative checks, migration and
+  rollback plan); then the owner approves readiness before any deploy.
 
 ## #152 — Implementation handoff for Claude (2026-12-01)
 

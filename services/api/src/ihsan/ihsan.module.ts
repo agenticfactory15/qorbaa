@@ -4,6 +4,7 @@ import { IhsanController } from './ihsan.controller';
 import { IhsanService } from './ihsan.service';
 import { TreasurerService } from './treasurer.service';
 import { DirectHelpService } from './direct-help.service';
+import { FundGovernanceService } from './fund-governance.service';
 
-@Module({ imports: [IdentityModule], controllers: [IhsanController], providers: [IhsanService, TreasurerService, DirectHelpService] })
+@Module({ imports: [IdentityModule], controllers: [IhsanController], providers: [IhsanService, TreasurerService, DirectHelpService, FundGovernanceService] })
 export class IhsanModule {}

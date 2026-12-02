@@ -21,6 +21,7 @@ import { validFamilySlug } from '@qurba/arabic';
 import { Consents, Home, PostPage, Publish } from './feed/Feed';
 import { CardPage, EldersPage, FamilyPageView, NotesPage, PublicCardPage, WafaPage } from './pages/Pages';
 import { CasePage, FundConsole, IhsanHomePage, ReferralsPage, RequestPage } from './ihsan/Ihsan';
+import { FundApprovalsPage, FundSettingsPage } from './ihsan/FundGovernance';
 import { AdminConsole, FeedbackPage, ModerationPage } from './moderation/Moderation';
 import { NotificationsPage } from './notifications/Notifications';
 import { AppFrame, type NavKey } from './frame/AppFrame';
@@ -104,6 +105,9 @@ export function Root({ path = window.location.pathname, search = window.location
   if (/^\/ihsan\/referrals\/?$/.test(path)) return frame('ihsan', <ReferralsPage />);
   if (/^\/ihsan\/?$/.test(path)) return frame('ihsan', <IhsanHomePage />);
   if (/^\/fund\/?$/.test(path)) return frame('ihsan', <FundConsole />);
+  // #152 phase 3: approvals (treasurers and reviewers) and the fund's own settings (the family's moderator).
+  if (/^\/fund\/approvals\/?$/.test(path)) return frame('ihsan', <FundApprovalsPage />);
+  if (/^\/fund\/settings\/?$/.test(path)) return frame('ihsan', <FundSettingsPage />);
   // Qurba Games (D-113 to D-117).
   if (/^\/sila\/?$/.test(path)) return frame(null, <SilaPage />);
   if (/^\/relatives\/city\/?$/.test(path)) return frame(null, <CityRelatives search={search} />);

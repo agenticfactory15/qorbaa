@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
+import { AccountChangePanel, DisbursementsPanel } from './FundGovernance';
 import { toArabicDigits } from '@qurba/calendar';
 import { Shell } from '../auth/AuthScreens';
 import { ApiError } from '../auth/api';
@@ -379,7 +380,7 @@ function OpenCaseForm({ r, onOpen }: { r: TRequest; onOpen: (title: string, chan
 
 /** Minimal treasurer console (FR-064, D-073). Every read is audited on the server. */
 export function FundConsole() {
-  const [tab, setTab] = useState<'requests' | 'contributions' | 'ledger'>('requests');
+  const [tab, setTab] = useState<'requests' | 'contributions' | 'ledger' | 'spend' | 'accounts'>('requests');
   const [reqs, setReqs] = useState<TRequest[] | null | 'x'>(null);
   const [contribs, setContribs] = useState<TContribution[]>([]);
   const [ledger, setLedger] = useState<Record<'sadaqa' | 'zakat', { in: number; out: number; balance: number }> | null>(null);
@@ -395,7 +396,7 @@ export function FundConsole() {
         <h1 className="title">لوحة أمين الصندوق</h1>
         <p className="hint">كل اطّلاع على الطلبات يُسجَّل.</p>
         <div className="tabs" role="tablist" aria-label="أقسام اللوحة">
-          {([['requests', 'الطلبات'], ['contributions', 'التحويلات'], ['ledger', 'الحسابات']] as const).map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => setTab(k)}>{l}</button>)}
+          {([['requests', 'الطلبات'], ['contributions', 'التحويلات'], ['ledger', 'الحسابات'], ['spend', 'الصرف'], ['accounts', 'الحساب البنكي']] as const).map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => setTab(k)}>{l}</button>)}
         </div>
         {msg && <p className="note" role="status">{msg}</p>}
         {tab === 'requests' && reqs?.map(r => (
@@ -425,16 +426,19 @@ export function FundConsole() {
             </div> : <p className="hint">{k.state === 'matched' ? 'مطابَق' : 'مرفوض'}</p>}
           </article>
         ))}
+        {tab === 'spend' && <DisbursementsPanel />}
+        {tab === 'accounts' && <AccountChangePanel />}
         {tab === 'ledger' && ledger && (
           <>
             {(['sadaqa', 'zakat'] as const).map(p => <div key={p} className="card"><p className="post-author">{p === 'zakat' ? 'الزكاة' : 'الصدقات'}</p><p className="hint">وارد {sar(ledger[p].in)} · منصرف {sar(ledger[p].out)} · الرصيد {sar(ledger[p].balance)}</p></div>)}
-            <form className="card flow" onSubmit={e => { e.preventDefault(); const f = e.currentTarget; const c = (f.elements.namedItem('c') as HTMLSelectElement).value; const a = (f.elements.namedItem('a') as HTMLInputElement).value; const p = (f.elements.namedItem('p') as HTMLSelectElement).value as 'sadaqa' | 'zakat'; const n = (f.elements.namedItem('n') as HTMLInputElement).value; void act(tDisburse(c, a, p, n), 'سُجّل الصرف.'); }}>
-              <p className="subtitle">تسجيل صرف</p>
+            <form className="card flow" onSubmit={e => { e.preventDefault(); const f = e.currentTarget; const c = (f.elements.namedItem('c') as HTMLSelectElement).value; const a = (f.elements.namedItem('a') as HTMLInputElement).value; const p = (f.elements.namedItem('p') as HTMLSelectElement).value as 'sadaqa' | 'zakat'; const n = (f.elements.namedItem('n') as HTMLInputElement).value; void act(tDisburse(c, a, p, n), 'أُرسل طلب الصرف للاعتماد. تابعه في «الصرف».'); }}>
+              <p className="subtitle">طلب صرف</p>
+              <p className="hint">يعتمده حساب مخوّل آخر، ثم يُسجَّل الصرف بعد التحويل من البنك.</p>
               <label className="field"><span>الحالة</span><select name="c" className="select">{cases.map(c => <option key={c.id} value={c.id}>{c.title}</option>)}</select></label>
               <label className="field"><span>من حساب</span><select name="p" className="select"><option value="sadaqa">الصدقات</option><option value="zakat">الزكاة</option></select></label>
               <label className="field"><span>المبلغ (ريال)</span><input name="a" inputMode="decimal" /></label>
               <label className="field"><span>ملاحظة الاعتماد</span><input name="n" /></label>
-              <button type="submit" className="btn quiet small" disabled={!cases.length}>{cases.length ? 'سجّل' : 'لا حالات بعد'}</button>
+              <button type="submit" className="btn quiet small" disabled={!cases.length}>{cases.length ? 'اطلب الصرف' : 'لا حالات بعد'}</button>
             </form>
           </>
         )}
