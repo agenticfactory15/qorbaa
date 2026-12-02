@@ -31,7 +31,7 @@ export function FamilySetupPage() {
   const items: { key: string; done: boolean; title: string; text: string; action?: JSX.Element }[] = [
     { key: 'signin', done: s.saved, title: 'احفظ طريقة دخولك', text: s.saved ? 'دخولك محفوظ بالبريد أو Google.' : 'ليبقى حساب المشرف لك وحدك، وتدخل من أي جهاز.',
       action: s.saved ? undefined : <a className="btn primary small" href="/account">احفظ دخولك</a> },
-    { key: 'people', done: people > 2, title: 'أضف أفراد العائلة', text: `في الشجرة ${AR(people)} ${people === 1 ? 'شخص' : 'أفراد'}.`,
+    { key: 'people', done: people > 2, title: 'أضف أفراد العائلة', text: `عدد أفراد الشجرة الآن: ${AR(people)}.`,
       action: people > 2 ? undefined : <span className="row-actions"><a className="btn quiet small" href="/import">استورد ملفًا</a><a className="btn quiet small" href="/tree">أضف يدويًا</a></span> },
     { key: 'invite', done: !!s.invite?.invite, title: 'رابط دعوة العائلة', text: s.invite?.invite ? 'جاهز. شاركه ليجد كل قريب مكانه في الشجرة.' : 'رابط واحد يجد به كل قريب مكانه في الشجرة.',
       action: <button type="button" className="btn quiet small" onClick={() => setInviting(v => !v)}>{s.invite?.invite ? 'شارك الدعوة' : 'أنشئ رابط دعوة العائلة'}</button> },
