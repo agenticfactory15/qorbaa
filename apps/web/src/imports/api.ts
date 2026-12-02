@@ -86,6 +86,7 @@ export function importErrorText(code: string, body?: { message?: string; count?:
     case 'gedcom_too_large': return 'الملف أكبر من ٥٠ ميغابايت. قسّمه حسب الفروع.';
     case 'anchor_required': case 'anchor_invalid': return 'اختر من أنت في هذا الملف، ومن يقابله في شجرتنا.';
     case 'already_imported': return 'هذا الملف نفسه مستورد من قبل في شجرة عائلتك.';
+    case 'import_moderator_only': return 'الاستيراد إلى شجرة العائلة لمشرفها. أرسل الملف إلى مشرف عائلتك ليستورده.';
     case 'blocking_issues': return 'في الملف حلقة في النسب تمنع الاستيراد. صحّحها في برنامج الشجرة ثم أعد الرفع.';
     case 'encoding_unconfirmed': return 'أكّد أولًا أن الأسماء تُقرأ صحيحة.';
     case 'family_archived': return 'حُذفت عائلة هذا الاستيراد من الشجرة وبقيت سجلاتها في الأرشيف.';

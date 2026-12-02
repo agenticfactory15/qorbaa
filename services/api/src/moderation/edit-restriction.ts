@@ -80,7 +80,24 @@ export async function editLevelOf(c: Db, account: string, personId: string): Pro
 /** Whether the account may import: a restriction in any family his own person belongs to refuses it. */
 export async function canImport(c: Db, account: string): Promise<boolean> {
   const me = (await c.query<{ id: string }>('select id from person where account_id = $1', [account])).rows[0]?.id;
-  return editAllowed(c, account, [{ personId: me }], { bulk: true });
+  return (await editAllowed(c, account, [{ personId: me }], { bulk: true })) && importRole(c, account);
+}
+
+/**
+ * #152 (§2, D-216): importing into a family is the moderator's, in every mode. A family that has no active moderator
+ * is still being founded, and its import stays open (its founder becomes the moderator when he starts it). A person
+ * with no family imports his own tree. The super admin keeps the platform's rights.
+ */
+export async function importRole(c: Db, account: string): Promise<boolean> {
+  const r = (await c.query<{ fam: string | null; admin: boolean; mod: boolean; any_mod: boolean }>(
+    `with me as (select id from person where account_id = $1),
+          fam as (select m.group_id from membership m join kin_group g on g.id = m.group_id and g.kind = 'family' and g.merged_into is null
+                   where m.person_id = (select id from me) and m.status = 'active' order by (m.basis = 'lineage') desc, g.id limit 1)
+     select (select group_id from fam) as fam,
+            exists (select from role_assignment where account_id = $1 and role = 'super_admin' and ends is null) as admin,
+            exists (select from role_assignment where account_id = $1 and role = 'family_moderator' and ends is null and scope_id = (select group_id from fam)) as mod,
+            exists (select from role_assignment where role = 'family_moderator' and ends is null and scope_id = (select group_id from fam)) as any_mod`, [account])).rows[0]!;
+  return !r.fam || r.admin || r.mod || !r.any_mod;
 }
 
 /** The edit check for a change_set about to be written: its kind says whether it is own facts or a relation, and its payload names who it touches. */

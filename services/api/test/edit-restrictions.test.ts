@@ -156,13 +156,13 @@ describe.skipIf(!testUrl)('edit restrictions', () => {
   it('imports (commit, rollback) by a restricted member of the family are refused entirely', async () => {
     const cf = await verified(ctx, 'fahd');
     const cs = await verified(ctx, 'salman', 'خالد');
-    await moderator(P().salman!);
+    // #152: importing is the moderator's once the family has one; this family has none, so only #147 decides here.
     const file = ged([{ x: '@I1@', name: 'فهد', sex: 'M', birt: '1990' }, { x: '@I3@', name: 'سعود', sex: 'M', birt: '2015' }], [{ x: '@F1@', h: '@I1@', c: ['@I3@'] }]);
     const up = (c: string) => http().post('/api/imports?name=a.ged').set('cookie', c).set('content-type', 'application/octet-stream').send(Buffer.from(new TextEncoder().encode(file)));
     const id = (await up(cf)).body.id;
     const id2 = (await up(cf)).body.id;
     allowed(await http().post(`/api/imports/${id2}/commit`).set('cookie', cf).send({ anchorXref: '@I1@', anchorPersonId: P().fahd }));
-    await restrict(cs, P().fahd!, 'family');
+    await insertRestriction(P().fahd!, await family(), 'family');
     const people = (await q('select count(*)::int as n from person'))[0] as unknown as { n: number };
     refused(await http().post(`/api/imports/${id}/commit`).set('cookie', cf).send({ anchorXref: '@I1@', anchorPersonId: P().fahd }));
     refused(await http().post(`/api/imports/${id2}/rollback`).set('cookie', cf).send({ confirm: true }));
@@ -226,9 +226,8 @@ describe.skipIf(!testUrl)('edit restrictions', () => {
   it('the person card says what the viewer may do, and an unrestricted member keeps everything', async () => {
     const cf = await verified(ctx, 'fahd');
     const cs = await verified(ctx, 'salman', 'خالد');
-    await moderator(P().salman!);
-    expect((await http().get(`/api/tree/focus/${P().noura}`).set('cookie', cf)).body).toMatchObject({ canImport: true, person: { edit: 'full' } });
-    await restrict(cs, P().fahd!, 'family');
+    expect((await http().get(`/api/tree/focus/${P().noura}`).set('cookie', cf)).body).toMatchObject({ canImport: true, person: { edit: 'full' } }); // no moderator yet (#152)
+    await insertRestriction(P().fahd!, await family(), 'family');
     expect((await http().get(`/api/tree/focus/${P().noura}`).set('cookie', cf)).body).toMatchObject({ canImport: false, person: { edit: 'full' } });
     expect((await http().get(`/api/tree/focus/${P().khalid}`).set('cookie', cf)).body.person.edit).toBe('none');
     expect((await http().get(`/api/tree/focus/${P().khalid}`).set('cookie', cs)).body.person.edit).toBe('full');

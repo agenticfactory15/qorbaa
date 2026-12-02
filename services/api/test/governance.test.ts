@@ -2,6 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { addRelation, createPerson } from '../src/persons/persons';
 import { refreshComponents } from '../src/kinship/graph';
 import { buildRules, modeOf, TEMPLATES } from '../src/governance/policy';
+import { importRole } from '../src/moderation/edit-restriction';
 import { resetDb, startApp, testUrl, verified, type Ctx } from './helpers';
 
 // #152 phase 1: the decision engine and the tree. Synthetic family (D-057):
@@ -241,5 +242,16 @@ describe.skipIf(!testUrl)('governance: engine and tree', () => {
     expect((await vote(cs, b.body.pending.id, 'yes')).status).toBe(403);
     expect((await vote(cn, b.body.pending.id, 'yes')).body).toEqual({ state: 'applied' });
     expect((await q('select id from direct_help')).length).toBe(2);
+  });
+
+  it('import is the moderator\'s in every mode; open while the family has no moderator (founding)', async () => {
+    const cf = await verified(ctx, 'fahd');
+    const cs = await verified(ctx, 'salman', 'خالد');
+    expect(await importRole(ctx.pool, await accountOf(P().fahd!))).toBe(true); // no moderator yet
+    await moderator(P().salman!);
+    expect(await importRole(ctx.pool, await accountOf(P().fahd!))).toBe(false);
+    expect(await importRole(ctx.pool, await accountOf(P().salman!))).toBe(true);
+    expect((await http().get('/api/tree/focus/me').set('cookie', cf)).body.canImport).toBe(false);
+    expect((await http().get('/api/tree/focus/me').set('cookie', cs)).body.canImport).toBe(true);
   });
 });
