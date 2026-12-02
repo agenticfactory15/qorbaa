@@ -49,7 +49,7 @@ function Strip({ people, current, currentLabel, onGo, line }: {
   );
 }
 
-export function TreeScreen({ start = 'me', fix }: { start?: string; fix?: string }) {
+export function TreeScreen({ start = 'me', fix, kinship = false }: { start?: string; fix?: string; kinship?: boolean }) {
   const framed = useInFrame();
   const [view, setView] = useState<FocusView | null>(null);
   const [error, setError] = useState<'out' | 'offline' | 'not_found' | null>(null);
@@ -66,6 +66,12 @@ export function TreeScreen({ start = 'me', fix }: { start?: string; fix?: string
   // D-151 (owner, 2026-11-18): the card keeps only what is used most; the rest is in the person's «المزيد».
   const [personMenu, setPersonMenu] = useState(false);
   const [sheet, setSheet] = useState<null | 'bio' | 'bio-edit' | 'kin' | 'path'>(null);
+  // Owner, 2026-12-02: from a scanned lineage card, «ما صلة القرابة بيني وبينه؟» opens on the kinship path at once.
+  const kinAsked = useRef(kinship);
+  useEffect(() => {
+    const at = view?.person;
+    if (kinAsked.current && view && at && at.id !== view.me && at.id === start) { kinAsked.current = false; setSheet('path'); }
+  }, [view, start]);
   const [bio, setBio] = useState<Bio | null>(null);
   const [mode, setMode] = useState<'focus' | 'drawn' | 'list'>(() => (typeof window !== 'undefined' && window.innerWidth >= 900 ? 'drawn' : 'focus'));
   const [share, setShare] = useState(false);

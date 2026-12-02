@@ -66,7 +66,7 @@ describe('relatives pages', () => {
     render(<Root path="/c/abcdefghijklmnopqrstuv" search="" />);
     expect(await screen.findByText('آل الاصطناعي')).toBeTruthy();
     expect(screen.getByText('سلمان')).toBeTruthy();
-    expect(screen.getByRole('link', { name: 'صلة القرابة بينكما في قُربى' }).getAttribute('href')).toBe(`/tree/${ID}`);
+    expect(screen.getByRole('link', { name: /^ما صلة القرابة بيني وبين(ه|ها)؟$/ }).getAttribute('href')).toBe(`/tree/${ID}?kinship=1`); // D-229
     expect(fetch).toHaveBeenCalledTimes(1);
     expect(String(fetch.mock.calls[0]![0])).toBe('/api/public/cards/abcdefghijklmnopqrstuv');
     expect(screen.queryByRole('navigation')).toBeNull(); // no app frame, no sign-in wall
