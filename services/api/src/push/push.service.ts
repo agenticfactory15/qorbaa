@@ -30,7 +30,7 @@ export const CATEGORY_OF: Record<string, Category | 'account'> = {
   invitee_joined: 'joins', invite_not_him: 'joins', recovered_by_relative: 'joins', claim_verified: 'joins', linked_relative_joined: 'joins', family_link_suggestion: 'joins',
   post_consent: 'news', post_declined: 'news', gathering: 'news',
   comment: 'comments', message: 'messages',
-  confirm_change: 'corrections', verify_claim: 'corrections', report: 'corrections',
+  confirm_change: 'corrections', verify_claim: 'corrections', report: 'corrections', gov_request: 'corrections', gov_result: 'corrections',
   referral_consent: 'aid', help_request: 'aid', fund_nomination: 'aid', fund_granted: 'aid', contribution_declared: 'aid', help_request_state: 'aid', direct_help: 'aid',
   feedback_answered: 'account',
   game_challenge: 'games', game_challenge_done: 'games', game_congrats: 'games',

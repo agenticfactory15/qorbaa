@@ -121,9 +121,10 @@ describe.skipIf(!testUrl)('adding relatives asks about the other parent; the mod
     it('a member who is not the moderator still waits for the confirmations', async () => {
       const c = await verified(ctx, 'fahd');
       expect((await http().get(`/api/persons/${P().noura}/removal`).set('cookie', c).expect(200)).body).toEqual({ mode: 'confirm', blocked: null });
-      expect((await remove(c, P().noura!).expect(200)).body).toEqual({ state: 'pending' });
+      expect((await remove(c, P().noura!).expect(200)).body).toMatchObject({ state: 'pending' });
       expect(await removed(P().noura!)).toBe(false);
-      expect((await ctx.pool.query(`select 1 from change_set where kind = 'remove_person' and target_person_id = $1 and state = 'pending'`, [P().noura])).rowCount).toBe(1);
+      // #152: the waiting removal is a governance request under the family's rule
+      expect((await ctx.pool.query(`select 1 from gov_request where category = 'remove' and target_person_id = $1 and state = 'pending'`, [P().noura])).rowCount).toBe(1);
     });
 
     it('the moderator of the person\'s family removes at once; the removal is audited with its links and settles a waiting proposal', async () => {
@@ -160,7 +161,7 @@ describe.skipIf(!testUrl)('adding relatives asks about the other parent; the mod
       // Moderator of another family only.
       const { rows: [other] } = await ctx.pool.query<{ id: string }>("insert into kin_group (kind, name) values ('family', 'عائلة أخرى') returning id");
       await makeModerator(P().fahd!, other!.id);
-      expect((await remove(c, P().noura!).expect(200)).body).toEqual({ state: 'pending' });
+      expect((await remove(c, P().noura!).expect(200)).body).toMatchObject({ state: 'pending' });
       expect(await removed(P().noura!)).toBe(false);
       // A person of another family married to one of his: still not his to remove.
       const outsider = await createPerson(ctx.pool, { name: { given: 'مها' }, gender: 'f', life: 'alive', createdBy: null, groupId: other!.id });
@@ -177,7 +178,7 @@ describe.skipIf(!testUrl)('adding relatives asks about the other parent; the mod
       expect(await removed(P().saad!)).toBe(false);
       // An ended role grants nothing.
       await ctx.pool.query(`update role_assignment set ends = now() where role = 'family_moderator' and account_id = $1`, [await accountOf(P().fahd!)]);
-      expect((await remove(c, P().noura!).expect(200)).body).toEqual({ state: 'pending' });
+      expect((await remove(c, P().noura!).expect(200)).body).toMatchObject({ state: 'pending' });
     });
   });
 });

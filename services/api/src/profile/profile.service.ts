@@ -5,6 +5,7 @@ import { toE164 } from '@qurba/arabic';
 import { PG, tx } from '../db/db';
 import { KinshipService } from '../kinship/kinship.service';
 import { hiddenFrom } from '../policy/presence';
+import { GovernanceService, type Pending } from '../governance/governance.service';
 import { addNursingRelation, addRelation, changeSet, cleanName, createPerson, optionalNamePart, personOfAccount, type Gender } from '../persons/persons';
 
 // Profile completion after verification (FR-007, UX-SPEC §8.1 step 4–5, D-064). Every question is optional.
@@ -68,7 +69,9 @@ export function checkAudience(a: unknown, gender: Gender): Audience {
 
 @Injectable()
 export class ProfileService {
-  constructor(@Inject(PG) private readonly pool: Pool, @Inject(KinshipService) private readonly kinship: KinshipService) {}
+  constructor(@Inject(PG) private readonly pool: Pool, @Inject(KinshipService) private readonly kinship: KinshipService, @Inject(GovernanceService) private readonly gov: GovernanceService) {
+    gov.register('profile.addKin', (a, x) => this.addKin(a, x[0], x[1], x[2]));
+  }
 
   private async me(accountId: string) {
     const p = await personOfAccount(this.pool, accountId);
@@ -264,14 +267,18 @@ export class ProfileService {
    * Mother, spouse and milk-mother links are recorded on addition. Existing milk mothers are linked separately
    * through the tree service (D-158).
    */
-  async addKin(accountId: string, kind: unknown, nameIn: unknown, aliveIn: unknown): Promise<ProfileView> {
+  async addKin(accountId: string, kind: unknown, nameIn: unknown, aliveIn: unknown): Promise<ProfileView | Pending> {
     if (kind === 'maternal_uncle') return this.addMaternalUncle(accountId, nameIn, aliveIn);
     if (kind !== 'mother' && kind !== 'spouse' && kind !== 'milk_mother') throw bad('kind_invalid');
     const name = cleanName(nameIn as Record<string, unknown>);
     if (!name) throw bad('name_invalid');
     const life = aliveIn === true ? 'alive' : aliveIn === false ? 'deceased' : 'unknown';
     const p = await this.me(accountId);
-    await tx(this.pool, async c => {
+    const gated = await tx(this.pool, async c => {
+      // #152: his own mother, spouse or milk mother is a completion addition (D-217).
+      const g = await this.gov.gate(accountId, 'profile.addKin', [kind, nameIn, aliveIn], [{ category: 'add_completion', target: p.personId }],
+        { action: 'add', relation: kind, name: name.given }, c);
+      if (g) return g;
       if (kind === 'mother') {
         const has = await c.query(
           `select 1 from relation r join person_record pr on pr.id = r.from_record join person m on m.id = pr.person_id
@@ -291,7 +298,9 @@ export class ProfileService {
         await addRelation(c, 'SPOUSE_OF', h, w, 'confirmed', accountId, cs);
       }
       if (kind === 'milk_mother') await addNursingRelation(c, p.recordId, other.recordId, accountId, cs);
+      return null;
     });
+    if (gated) return gated;
     return this.view(accountId);
   }
 
@@ -299,12 +308,12 @@ export class ProfileService {
    * D-064: «أضف أحد أخوالك أو ابدأ شجرة أخوالك». Needs his mother in the tree. The uncle is her brother: a son of her father.
    * If her father is not a person yet, he is created from the name entered for him (or the father name stored with her).
    */
-  private async addMaternalUncle(accountId: string, nameIn: unknown, aliveIn: unknown): Promise<ProfileView> {
+  private async addMaternalUncle(accountId: string, nameIn: unknown, aliveIn: unknown): Promise<ProfileView | Pending> {
     const input = (nameIn ?? {}) as Record<string, unknown>;
     const name = cleanName(input);
     if (!name) throw bad('name_invalid');
     const p = await this.me(accountId);
-    await tx(this.pool, async c => {
+    const gated = await tx(this.pool, async c => {
       const m = await c.query<{ record_id: string; person_id: string; family: string | null; father_name: string | null }>(
         `select mr.id as record_id, m.id as person_id, mpn.family, mpn.ancestor_names[1] as father_name
            from person_record mine join relation r on r.to_record = mine.id and r.type = 'PARENT_OF' and r.status = 'confirmed'
@@ -315,6 +324,10 @@ export class ProfileService {
       );
       const mother = m.rows[0];
       if (!mother) throw new ConflictException({ error: 'mother_missing' });
+      // #152: an uncle is a lineage addition in his mother's family (D-217); refused here when it would need approval.
+      const g = await this.gov.gate(accountId, 'profile.addKin', ['maternal_uncle', nameIn, aliveIn], [{ category: 'add_paternal', target: mother.person_id }],
+        { action: 'add', relation: 'maternal_uncle', name: name.given }, c);
+      if (g) return g;
       const cs = await changeSet(c, accountId, 'profile.add_maternal_uncle', { person: p.personId });
       const gf = await c.query<{ record_id: string }>(
         `select fr.id as record_id from relation r join person_record fr on fr.id = r.from_record join person f on f.id = fr.person_id and f.gender = 'm'
@@ -334,7 +347,9 @@ export class ProfileService {
         gender: 'm', life: aliveIn === true ? 'alive' : aliveIn === false ? 'deceased' : 'unknown', createdBy: accountId,
       });
       await addRelation(c, 'PARENT_OF', gfRecord, uncle.recordId, 'confirmed', accountId, cs);
+      return null;
     });
+    if (gated) return gated;
     return this.view(accountId);
   }
 }

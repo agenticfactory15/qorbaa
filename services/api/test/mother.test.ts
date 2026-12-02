@@ -46,7 +46,7 @@ describe.skipIf(!testUrl)('mother from the father’s wives; a duplicate merged 
     expect((await http().post(`/api/persons/${P().salman}/same-as`).set('cookie', c).send({ personId: P().fahd })).body).toEqual({ error: 'registered' });
     // (The app asks before adding a namesake now, D-133; this copy is made as before, on purpose.)
     const dup2 = (await http().post(`/api/persons/${P().saad}/relatives`).set('cookie', c).send({ relation: 'son', name: { given: 'خالد' }, options: { sameNameOk: true } })).body.personId;
-    expect((await http().post(`/api/persons/${dup2}/same-as`).set('cookie', c).send({ personId: P().khalid })).body).toEqual({ state: 'pending' });
+    expect((await http().post(`/api/persons/${dup2}/same-as`).set('cookie', c).send({ personId: P().khalid })).body).toMatchObject({ state: 'pending' }); // #152: under the family's rule first
     expect(salman).toBeTruthy();
   });
 

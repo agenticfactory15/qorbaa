@@ -16,6 +16,8 @@ import { RateLimiter } from '../identity/rate-limit';
 import { matchRelative, relativeFamilies } from './relative-match';
 import { limitedRelatives } from './limited-relatives';
 import { suggestLinks } from './cross-family-join';
+import { GovernanceService, type Effect } from '../governance/governance.service';
+import { familyOfPerson } from '../changes/executed';
 
 // Add a relative from any node (FR-013): father, mother, brother, sister, son, daughter, husband, wife; milk mother as the
 // milk option (recorded on addition, D-158). Changes to an existing parent are handled separately (FR-026).
@@ -39,7 +41,35 @@ const greg = (d: { calendar: string; year: number }) => (d.calendar === 'greg' ?
 @Injectable()
 export class RelativesService {
   constructor(@Inject(PG) private readonly pool: Pool, @Inject(KinshipService) private readonly kinship: KinshipService, @Inject(ChangesService) private readonly changes: ChangesService,
-    @Inject(RolesService) private readonly roles: RolesService, @Inject(RateLimiter) private readonly limits: RateLimiter) {}
+    @Inject(RolesService) private readonly roles: RolesService, @Inject(RateLimiter) private readonly limits: RateLimiter,
+    @Inject(GovernanceService) private readonly gov: GovernanceService) {
+    // #152: an approved request runs the same method again, as its author (every check runs again then).
+    gov.register('relatives.add', (a, x) => this.add(a, x[0] as string, x[1], x[2], x[3], x[4], x[5]));
+    gov.register('relatives.setFacts', (a, x) => this.setFacts(a, x[0] as string, x[1] as Record<string, unknown>));
+    gov.register('relatives.setMother', (a, x) => this.setMother(a, x[0] as string, x[1]));
+    gov.register('relatives.linkMilkMother', (a, x) => this.linkMilkMother(a, x[0] as string, x[1]));
+    gov.register('relatives.remove', (a, x) => this.remove(a, x[0] as string, x[1]));
+    gov.register('relatives.sameAs', (a, x) => this.sameAs(a, x[0] as string, x[1]));
+    gov.register('relatives.leaveFamily', (a, x) => this.leaveFamily(a, x[0] as string));
+    gov.register('relatives.familyConnection', (a, x) => this.resolveEditedConnection(a, x[0] as string, x[1] as Record<string, unknown>));
+  }
+
+  /** D-217: a male attached to a family by his father's line follows the lineage name rules; anyone else the completion rules. */
+  private async paternal(personId: string): Promise<boolean> {
+    return !!(await this.pool.query(
+      `select 1 from person p join membership m on m.person_id = p.id and m.basis = 'lineage' and m.status = 'active'
+        where p.id = $1 and p.gender = 'm' limit 1`, [personId])).rowCount;
+  }
+
+  /** The name a reviewer reads for a person (given name and father's), never a private field. */
+  private async label(personId: string): Promise<string> {
+    const r = (await this.pool.query<{ given: string; gender: string; father: string | null }>(
+      `select n.given, p.gender, (select fn.given from relation r join person_record a on a.id = r.from_record join person_record b on b.id = r.to_record
+                          join person f on f.id = a.person_id and f.gender = 'm' join person_name fn on fn.person_id = f.id
+                         where r.type = 'PARENT_OF' and b.person_id = p.id and r.status <> 'disputed' limit 1) as father
+         from person p join person_name n on n.person_id = p.id where p.id = $1`, [personId])).rows[0];
+    return r ? (r.father ? `${r.given} ${r.gender === 'f' ? 'بنت' : 'بن'} ${r.father}` : r.given) : '';
+  }
 
   async familyOptions(accountId: string, nodeId: string, name: unknown) {
     await this.access(accountId, nodeId);
@@ -170,6 +200,9 @@ export class RelativesService {
         matchedPerson = match.person.id;
       }
       if (b.link !== true) return { matched: !!matchedPerson };
+      const gated = await this.gov.gate(account, 'relatives.familyConnection', [person, b], [{ category: 'name_completion', target: person }],
+        { action: 'family_connection', name: await this.label(person), family: familyName }, c);
+      if (gated) return gated;
       await this.saveFamilyReference(c, account, person, family.id, matchedPerson);
       return { matched: !!matchedPerson };
     });
@@ -202,6 +235,10 @@ export class RelativesService {
       if (!row) throw new ConflictException({ error: 'registered_member' });
       const family = await this.leavableFamily(c, person);
       if (!family) throw new ConflictException({ error: 'family_by_lineage' });
+      // Which family a non-lineage relative belongs to is her affiliation, a completion name rule (D-217), not a kinship link.
+      const gated = await this.gov.gate(account, 'relatives.leaveFamily', [person], [{ category: 'name_completion', target: person }],
+        { action: 'leave_family', name: await this.label(person), family: family.name }, c);
+      if (gated) return gated;
       await c.query(`delete from membership where person_id = $1 and group_id = $2 and basis = 'lineage'`, [person, family.group_id]);
       const id = await changeSet(c, account, 'relative.family_leave', { person, group: family.group_id, family: family.name }, 'normal', 'applied', family.group_id);
       await c.query('update change_set set target_person_id = $2 where id = $1', [id, person]);
@@ -339,13 +376,14 @@ export class RelativesService {
       ...(!registered && !own && access ? { familyConnection: await this.editableConnection(c, nodeId) ?? null } : {}),
       // Owner's note of 2026-11-24: saved in a family that is not his by lineage (no father there): it can be changed.
       ...(!registered && !own && access ? { familyLeave: (await this.leavableFamily(c, nodeId))?.name ?? null } : {}),
-      can: own ? 'own' : !registered ? 'all' : access?.kin.close(nodeId, access.me.personId) ? 'death' : 'none',
+      // D-218: a member's death is recorded by himself, a first-degree blood relative, or the moderator (admin path).
+      can: own ? 'own' : !registered ? 'all' : (access?.kin.degree(nodeId, access.me.personId) ?? 99) <= 1 ? 'death' : 'none',
     };
   }
 
   async setFacts(accountId: string, nodeId: string, b: Record<string, unknown>, adminFamilyId?: string) {
     const memberFacts = adminFamilyId === undefined ? await this.getFacts(accountId, nodeId) : null;
-    await tx(this.pool, async c => {
+    const pending = await tx(this.pool, async c => {
       if (adminFamilyId !== undefined) await requireAdminFamilyPerson(c, adminFamilyId, nodeId, true);
       const f = memberFacts ?? await this.getFacts(accountId, nodeId, adminFamilyId, c);
       if (f.can === 'none' || f.can === 'own') throw new ConflictException({ error: f.can === 'own' ? 'edit_in_profile' : 'registered_member' });
@@ -371,6 +409,35 @@ export class RelativesService {
         phone = b.phone === null || b.phone === '' ? null : typeof b.phone === 'string' ? toE164(b.phone) : null;
         if (!phone && b.phone !== null && b.phone !== '') throw bad('phone_invalid');
       }
+      // #152: what this save really changes, each part under its own rule; the strictest governs the whole save (§2).
+      if (adminFamilyId === undefined && f.can === 'all') {
+        const effects: Effect[] = [];
+        const changes: { field: string; before: string | null; after: string | null }[] = [];
+        const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+        const yr = (d: { year: number; calendar: string } | null | undefined) => (d ? `${d.year}${d.calendar === 'greg' ? 'م' : 'هـ'}` : null);
+        const LIFE: Record<string, string> = { alive: 'حي', deceased: 'متوفى', unknown: 'غير معروف' };
+        if (life !== f.life) {
+          // From «غير معروف» to a first known status is ordinary; any other status change is sensitive (D-218).
+          effects.push({ category: f.life === 'unknown' ? 'status_first' : 'status_sensitive', target: nodeId });
+          changes.push({ field: 'الحالة', before: LIFE[f.life] ?? null, after: LIFE[life as string] ?? null });
+        }
+        const was = f.names;
+        const nameParts: [string, string | null | undefined, string | null | undefined][] = [
+          ['الاسم', given, was?.given], ['العائلة', family, was?.family], ['الكنية', kunya, was?.kunya], ['اللقب', nickname, was?.nickname]];
+        let named = false;
+        for (const [field, now, old] of nameParts) if (now !== undefined && (now ?? null) !== (old ?? null)) { named = true; changes.push({ field, before: old ?? null, after: now ?? null }); }
+        if (named) effects.push({ category: await this.paternal(nodeId) ? 'name_paternal' : 'name_completion', target: nodeId });
+        let ordinary = false;
+        if (birth !== undefined && !same(birth, f.birth)) { ordinary = true; changes.push({ field: 'الميلاد', before: yr(f.birth as never), after: yr(birth) }); }
+        if (city !== undefined && (city?.label ?? null) !== (f.city ?? null)) { ordinary = true; changes.push({ field: 'المدينة', before: f.city ?? null, after: city?.label ?? null }); }
+        if (life === 'deceased' && death !== undefined && !same(death, f.death)) {
+          if (f.life === 'deceased') ordinary = true; // the date alone, the status unchanged (D-218)
+          changes.push({ field: 'الوفاة', before: yr(f.death as never), after: yr(death) });
+        }
+        if (ordinary) effects.push({ category: 'facts', target: nodeId });
+        const gated = await this.gov.gate(accountId, 'relatives.setFacts', [nodeId, b], effects, { action: 'facts', name: await this.label(nodeId), changes }, c);
+        if (gated) return gated;
+      }
       const before = (await c.query('select life_status, birth_calendar, birth_year, death_calendar, death_year, city, city_id from person where id = $1 for update', [nodeId])).rows[0];
       if (city !== undefined) await c.query('update person set city = $2, city_id = $3 where id = $1', [nodeId, city?.label ?? null, city?.id ?? null]);
       if (birth !== undefined) await c.query('update person set birth_calendar = $2, birth_year = $3, birth_precision = $4 where id = $1', [nodeId, birth?.calendar ?? null, birth?.year ?? null, birth ? 'year' : null]);
@@ -389,7 +456,9 @@ export class RelativesService {
       await c.query('update change_set set target_person_id = $2 where id = $1', [cs, nodeId]);
       if (adminFamilyId !== undefined) await this.roles.audit(c, accountId, 'admin.person_facts', `person:${nodeId}`,
         { family: adminFamilyId, reason: b.reason, phoneChanged: phone !== undefined });
+      return null;
     });
+    if (pending) return pending;
     return this.getFacts(accountId, nodeId, adminFamilyId);
   }
 
@@ -524,6 +593,11 @@ export class RelativesService {
           'select component_id from person where id = $1 and removed_at is null for update', [existing.id]);
         if (!target || target.component_id !== existing.component) throw new ConflictException({ error: 'relative_match_missing' });
       }
+      // #152: the family's rule for this addition (D-217: father, son and brother are lineage additions).
+      const gated = await this.gov.gate(accountId, 'relatives.add', [nodeId, kindIn, nameIn, aliveIn, otherParentIn ?? null, optsIn ?? null],
+        [{ category: kind === 'father' || kind === 'son' || kind === 'brother' ? 'add_paternal' : 'add_completion', target: nodeId }],
+        { action: 'add', relation: kind, name: name.given, to: await this.label(nodeId) }, c);
+      if (gated) return gated;
       const cs = await changeSet(c, accountId, `relative.add_${kind}`, { node: nodeId, matched: existing?.id, limited });
       const p = existing ? { personId: existing.id, recordId: await rec(existing.id) } : await createPerson(c, { name, gender, life, createdBy: accountId, groupId });
       await c.query("update change_set set payload_json = payload_json || jsonb_build_object('added', $2::text) where id = $1", [cs, p.personId]); // «التعديلات»: who was added
@@ -580,6 +654,7 @@ export class RelativesService {
       if (limited) await suggestLinks(c, nodeId);
       return { personId: p.personId, name: name.given, alive: life === 'alive' ? true : life === 'deceased' ? false : null, matched: !!existing, limited };
     }).then(async r => {
+      if ('pending' in r) return r;
       // D-101 still applies: say so when the new person is not shown to this member, instead of seeming to vanish.
       if (r.limited) return { ...r, personId: null, hiddenFromYou: false };
       const k2 = (await this.kinship.engineFor((await personOfAccount(this.pool, accountId))!.personId))!;
@@ -632,6 +707,9 @@ export class RelativesService {
       const pending = existing.filter(r => r.status === 'unconfirmed' && !r.confirmed).map(r => r.id);
       if (pending.length !== existing.length) throw new ConflictException({ error: 'milk_mother_disputed' });
       if (pending.length) await c.query('delete from relation where id = any($1::uuid[])', [pending]);
+      const gated = await this.gov.gate(accountId, 'relatives.linkMilkMother', [nodeId, motherId], [{ category: 'add_completion', target: nodeId }],
+        { action: 'link_milk_mother', name: await this.label(motherId), to: await this.label(nodeId) }, c);
+      if (gated) return gated;
       const cs = await changeSet(c, accountId, 'relative.link_milk_mother', { person: nodeId, mother: motherId });
       await addNursingRelation(c, child.record_id, mother.record_id, accountId, cs);
       return { state: 'confirmed' as const };
@@ -742,12 +820,15 @@ export class RelativesService {
     if (!father || !kin.marriages(father).some(m => m.spouse === motherId)) throw bad('not_fathers_wife');
     const hiddenOk = (await this.createdBy(accountId, [motherId])).has(motherId);
     if (!hiddenOk) await this.access(accountId, motherId);
-    await tx(this.pool, async c => {
+    return tx(this.pool, async c => {
+      const gated = await this.gov.gate(accountId, 'relatives.setMother', [nodeId, motherId], [{ category: 'add_completion', target: nodeId }],
+        { action: 'set_mother', name: await this.label(motherId), to: await this.label(nodeId) }, c);
+      if (gated) return gated;
       const rec = async (personId: string) => (await c.query<{ id: string }>('select id from person_record where person_id = $1 order by created_at limit 1', [personId])).rows[0]!.id;
       const cs = await changeSet(c, accountId, 'relative.set_mother', { node: nodeId, mother: motherId });
       await addRelation(c, 'PARENT_OF', await rec(motherId), await rec(nodeId), 'confirmed', accountId, cs);
+      return { ok: true };
     });
-    return { ok: true };
   }
 
   /**
@@ -774,6 +855,23 @@ export class RelativesService {
         await this.roles.audit(c, accountId, 'moderator.person_merge', `person:${dupId}`, { family, into: realId, change, records: recs.length });
       });
       return { state: 'applied', moderator: true };
+    }
+    // #152: merging is governed by the family's rule; the person's own confirmation of his identity stays separate (D-216).
+    if (realId !== me.personId) {
+      const gated = await this.gov.gate(accountId, 'relatives.sameAs', [dupId, realId], [{ category: 'merge', target: dupId }, { category: 'merge', target: realId }],
+        { action: 'merge', name: await this.label(dupId), into: await this.label(realId) });
+      if (gated) return { state: 'pending', ...gated };
+      const realAccount = (await this.pool.query<{ account_id: string | null }>('select account_id from person where id = $1', [realId])).rows[0]?.account_id;
+      if (!realAccount) {
+        // Allowed directly by the rule, or approved: merged now, as the moderator's merge, with every check under lock.
+        await tx(this.pool, async c => {
+          await assertEditAllowed(c, accountId, [{ personId: dupId }, { personId: realId }], { relational: true });
+          const locked = await c.query('select id from person where id = any($1) and removed_at is null order by id for update', [[dupId, realId]]);
+          if (locked.rowCount !== 2) throw new NotFoundException({ error: 'not_found' });
+          await this.changes.applyIdentityLinksNow(c, { records: recs.map(r => r.id), fromPerson: dupId, toPerson: realId, author: accountId, reason: 'شخص مكرر', family: (await familyOfPerson(c, realId))! });
+        });
+        return { state: 'applied' };
+      }
     }
     const change = await tx(this.pool, async c => {
       await assertEditAllowed(c, accountId, [{ personId: dupId }, { personId: realId }], { relational: true });
@@ -873,8 +971,26 @@ export class RelativesService {
     }
     const pending = (await this.pool.query(`select 1 from change_set where kind = 'remove_person' and target_person_id = $1 and state = 'pending'`, [nodeId])).rowCount;
     if (pending) return { state: 'pending' };
-    await tx(this.pool, async c => { await assertEditAllowed(c, accountId, [{ personId: nodeId }], { relational: true }); return this.changes.proposeRemoval(c, { person: nodeId, author: accountId, reason: `حذف من الشجرة: ${reason}` }); });
-    return { state: 'pending' };
+    // #152: the family's rule for removing a person someone else added (the creator's own mistake stays direct, §1 rule 5).
+    const gated = await this.gov.gate(accountId, 'relatives.remove', [nodeId, reasonIn ?? null], [{ category: 'remove', target: nodeId }],
+      { action: 'remove', name: await this.label(nodeId), reason });
+    if (gated) return { state: 'pending', ...gated };
+    await tx(this.pool, async c => {
+      await assertEditAllowed(c, accountId, [{ personId: nodeId }], { relational: true });
+      const { rows: [now] } = await c.query<{ account_id: string | null; kids: number }>(
+        `select p.account_id, (select count(*)::int from relation r join person_record a on a.id = r.from_record
+                                 join person_record b on b.id = r.to_record join person k on k.id = b.person_id and k.removed_at is null
+                                where a.person_id = p.id and r.type = 'PARENT_OF' and r.status <> 'disputed') as kids
+           from person p where p.id = $1 and p.removed_at is null for update`, [nodeId]);
+      if (!now) throw new NotFoundException({ error: 'not_found' });
+      if (now.account_id) throw new ForbiddenException({ error: 'registered' });
+      if (now.kids) throw new ConflictException({ error: 'has_children' });
+      const family = await familyOfPerson(c, nodeId);
+      const cs = await changeSet(c, accountId, 'person.remove', { node: nodeId, reason }, 'normal', 'applied', family);
+      await c.query('update change_set set target_person_id = $2 where id = $1', [cs, nodeId]);
+      await removePerson(c, nodeId, accountId);
+    });
+    return { state: 'applied' };
   }
 }
 

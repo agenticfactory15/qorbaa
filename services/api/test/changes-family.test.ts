@@ -30,6 +30,7 @@ describe.skipIf(!testUrl)('family changes log', () => {
   it('lists only executed changes of my own family, with the editor, the person, the current kinship and the changed values', async () => {
     const cf = await verified(ctx, 'fahd');
     const son = (await http().post(`/api/persons/${P().fahd}/relatives`).set('cookie', cf).send({ relation: 'son', name: { given: 'ماجد' }, alive: true })).body.personId;
+    await ctx.pool.query(`update person set life_status = 'unknown' where id = any($1)`, [[P().abdullah, P().salman]]); // #152: a first known status is ordinary (direct)
     await facts(cf, P().abdullah!, { life: 'deceased', birth: { calendar: 'hijri_umq', year: 1360 }, death: { calendar: 'hijri_umq', year: 1440 } });
     await facts(cf, P().salman!, { life: 'deceased', death: { calendar: 'greg', year: 2000 } });
     const r = await feed(cf);
@@ -38,7 +39,7 @@ describe.skipIf(!testUrl)('family changes log', () => {
     const [far, near, add] = r.items;
     expect(add).toMatchObject({ label: 'إضافة ابن', person: { personId: son, name: expect.stringContaining('ماجد') }, actor: { personId: P().fahd }, kinship: { scope: 'immediate', scopeLabel: 'أسرته المباشرة' } });
     expect(near).toMatchObject({ person: { personId: P().abdullah }, kinship: { scope: 'immediate', title: 'أبوه' } });
-    expect(near!.details.diff).toEqual(expect.arrayContaining([{ field: 'الحالة', before: 'حي', after: 'متوفى' }, { field: 'الوفاة', before: '—', after: '١٤٤٠ هـ' }]));
+    expect(near!.details.diff).toEqual(expect.arrayContaining([{ field: 'الحالة', before: 'غير معروف', after: 'متوفى' }, { field: 'الوفاة', before: '—', after: '١٤٤٠ هـ' }]));
     expect(far).toMatchObject({ kinship: { scope: 'distant', scopeLabel: 'أقاربه البعيدون' } });
     expect(JSON.stringify(r)).not.toMatch(/phone|audit/);
     // Another family's log is refused; a family id from the client counts only among my own.
@@ -92,7 +93,10 @@ describe.skipIf(!testUrl)('family changes log', () => {
     const cs = await verified(ctx, 'salman', 'خالد');
     const kid = (await http().post(`/api/persons/${P().fahd}/relatives`).set('cookie', cs).send({ relation: 'son', name: { given: 'ماجد' }, alive: true })).body.personId;
     // fahd (not the author) proposes a removal: pending, so nothing executed yet.
-    expect((await http().post(`/api/persons/${kid}/remove`).set('cookie', cf).send({ reason: 'x' })).body).toEqual({ state: 'pending' });
+    // #152: a removal is now a governance request, with no change row until executed; a legacy proposal stays as it was.
+    expect((await http().post(`/api/persons/${kid}/remove`).set('cookie', cf).send({ reason: 'x' })).body).toMatchObject({ state: 'pending', pending: { category: 'remove' } });
+    expect((await ctx.pool.query(`select id from change_set where kind = 'remove_person'`)).rowCount).toBe(0);
+    await ctx.pool.query(`insert into change_set (author_account_id, kind, payload_json, reason, sensitivity, state, target_person_id) values ($1, 'remove_person', '{}', 'x', 'sensitive', 'pending', $2)`, [await accountOf(P().fahd!), kid]);
     const pending = await ctx.pool.query(`select id from change_set where kind = 'remove_person'`);
     expect(pending.rowCount).toBe(1);
     expect((await feed(cf)).items.map(x => x.kind)).toEqual(['relative.add_son']);
@@ -124,6 +128,7 @@ describe.skipIf(!testUrl)('family changes log', () => {
     await ctx.pool.query(`update privacy_setting set presence_audience = 'mahrams_women' where person_id = $1`, [P().noura]);
     expect((await feed(cs)).items.find(x => x.kind === 'person.facts')!.person).toMatchObject({ personId: null, name: 'قريب' });
     // A block either way hides who made the change, the values and the kinship.
+    await ctx.pool.query(`update person set life_status = 'unknown' where id = any($1)`, [[P().abdullah, P().salman]]); // #152: a first known status is ordinary (direct)
     await facts(cf, P().abdullah!, { life: 'deceased' });
     await ctx.pool.query('insert into block (blocker_account_id, blocked_account_id) values ($1, $2)', [await accountOf(P().salman!), await accountOf(P().fahd!)]);
     const blocked = (await feed(cs)).items.find(x => x.person?.personId === P().abdullah)!;
@@ -135,7 +140,7 @@ describe.skipIf(!testUrl)('family changes log', () => {
     await ctx.pool.query('delete from block');
     const open = (await feed(cs)).items.find(x => x.person?.personId === P().abdullah)!;
     expect(open.actor).toMatchObject({ personId: P().fahd });
-    expect(open.details.diff).toEqual([{ field: 'الحالة', before: 'حي', after: 'متوفى' }]);
+    expect(open.details.diff).toEqual([{ field: 'الحالة', before: 'غير معروف', after: 'متوفى' }]);
   });
 
   it('batch import commit and rollback are one summarised event each, with no file name and no people', async () => {
@@ -183,7 +188,7 @@ describe.skipIf(!testUrl)('family changes log', () => {
     const walks: [string, () => Promise<unknown>][] = [
       ['relative.add_son', () => add(cf, P().fahd!, 'son', 'ماجد')],
       ['relative.add_wife', () => add(cf, P().abdullah!, 'wife', 'هيا')],
-      ['person.facts', () => facts(cf, P().abdullah!, { life: 'deceased' })],
+      ['person.facts', () => facts(cf, P().abdullah!, { life: 'alive', birth: { calendar: 'hijri_umq', year: 1360 } })], // ordinary facts: direct (#152)
       ['relative.link_milk_mother', () => http().put(`/api/persons/${P().fahd}/milk-mother`).set('cookie', cf).send({ personId: P().noura })],
       ['profile.birth', () => http().put('/api/profile/birth').set('cookie', cf).send({ calendar: 'hijri_umq', year: 1410 })],
       ['profile.name_details', () => http().put('/api/profile/name-details').set('cookie', cf).send({ nickname: 'أبو ماجد', kunya: null })],
@@ -203,10 +208,11 @@ describe.skipIf(!testUrl)('family changes log', () => {
     const dup = (await add(cf, P().saad!, 'son', 'خالد')).body.personId as string;
     const dup2 = (await add(cf, P().saad!, 'son', 'خالد')).body.personId as string;
     const group = (await ctx.pool.query<{ group_id: string }>(`select group_id from membership where person_id = $1 and basis = 'lineage'`, [P().fahd])).rows[0]!.group_id;
-    expect((await http().post(`/api/persons/${dup}/same-as`).set('cookie', cf).send({ personId: P().khalid })).body).toEqual({ state: 'pending' });
+    // #152: a member's merge waits under the family's rule («مرنة»: two relatives); one approval is not enough
+    const asked = (await http().post(`/api/persons/${dup}/same-as`).set('cookie', cf).send({ personId: P().khalid })).body;
+    expect(asked).toMatchObject({ state: 'pending', pending: { category: 'merge', approval: 'TWO_RELATIVES' } });
     expect(await done()).not.toContain('identity_link'); // pending: not an event yet
-    const pendingId = (await ctx.pool.query<{ id: string }>(`select id from change_set where kind = 'identity_link' and state = 'pending'`)).rows[0]!.id;
-    expect((await http().post(`/api/changes/${pendingId}/answer`).set('cookie', cs).send({ answer: 'yes' })).status).toBe(403); // salman is not a confirmer
+    expect((await http().post(`/api/governance/requests/${asked.pending.id}/vote`).set('cookie', cs).send({ answer: 'yes' })).body).toEqual({ state: 'pending' });
     expect(await done()).not.toContain('identity_link');
     await ctx.pool.query(`insert into role_assignment (account_id, role, scope_type, scope_id) values ($1, 'family_moderator', 'group', $2)`, [await accountOf(P().fahd!), group]);
     expect((await http().post(`/api/persons/${dup2}/same-as`).set('cookie', cf).send({ personId: P().khalid })).body).toMatchObject({ state: 'applied', moderator: true });
