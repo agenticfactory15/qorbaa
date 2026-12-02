@@ -197,8 +197,9 @@ export function PublicCardPage({ token }: { token: string }) {
         <h1 className="sr">بطاقة النسب</h1>
         <CardFace card={c} />
         <p className="hint">من روابط مؤكَّدة في شجرة العائلة على قُربى. ليست وثيقة رسمية.</p>
-        <a className="btn primary" href={`/tree/${c.personId}`}>صلة القرابة بينكما في قُربى</a>
-        <p className="hint">تظهر لك الصلة إن كنت من أقاربه المسجّلين في قُربى.</p>
+        {/* Owner, 2026-12-02 (D-229): after scanning, one tap shows how the scanner is related to the card's owner. */}
+        <a className="btn primary" href={`/tree/${c.personId}?kinship=1`}>ما صلة القرابة بيني وبين{c.gender === 'f' ? 'ها' : 'ه'}؟</a>
+        <p className="hint">تظهر لك الصلة ومسارها إن كنت من {c.gender === 'f' ? 'أقاربها' : 'أقاربه'} المسجّلين في قُربى. لست مسجّلًا؟ <a href="/join">ابحث عن عائلتك وانضم</a>.</p>
       </section>
     </Shell>
   );
