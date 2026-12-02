@@ -490,6 +490,9 @@ function FamilyPanel({ person, canImport, onShare }: { canImport: boolean; perso
   useEffect(() => { if (person.familyId) getFamily(person.familyId).then(setF, () => setF(null)); }, [person.familyId]);
   const links: [string, string, string][] = [
     ...(person.familyId ? [[`/family/${person.familyId}`, 'صفحة العائلة', 'تاريخها ونبذتها وإحصاؤها'] as [string, string, string], [`/tree/changes?family=${person.familyId}`, 'التعديلات', 'ما تغيّر في شجرة العائلة ومن غيّره'] as [string, string, string]] : []),
+    ...(person.familyId ? [[`/family-settings?family=${person.familyId}`, 'إعدادات العائلة', 'كيف تُعتمد التعديلات في الشجرة'] as [string, string, string]] : []),
+    ['/requests', 'طلباتي', 'تعديلاتك التي تنتظر الموافقة'],
+    ['/approvals', 'الموافقات', 'تعديلات تنتظر موافقتك'],
     ['/elders', 'كبار العائلة', 'من تجاوز السبعين'],
     ['/relatives/city', 'أقاربي في مدينة', 'من يسكن مدينتك أو مدينة تزورها'],
     [`/tree/print?root=${person.id}`, 'اطبع الشجرة', 'رسمة أو قائمة، من A4 إلى A0'],

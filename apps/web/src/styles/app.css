@@ -1032,3 +1032,11 @@ button.nav-item { border: 0; font: inherit; font-size: 12px; font-weight: 600; c
 }
 /* Scrolling inside a sheet or a sideways row stops at its edge instead of moving the page behind it. */
 .sheet .res, .sheet.bader, .sheet.push-ask, .toptabs, .strip, .tabs, .imp-pick, .imp-problem-list { overscroll-behavior: contain; }
+
+/* #152 governance screens */
+.row-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; }
+.row-actions .field { flex: 1 1 140px; }
+.rules { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-3); }
+.rules > li { padding-block: var(--space-2); border-bottom: 1px solid var(--line); }
+.mode-item { align-items: flex-start; padding-block: var(--space-2); min-height: 0; }
+.mode-item input { margin-top: 4px; }
