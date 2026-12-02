@@ -178,11 +178,11 @@ export function FamilySettingsPage({ search }: { search: string }) {
               <li key={k} className="flow">
                 <b>{CATEGORY_LABEL[k]}</b>
                 {fixed ? <small className="hint">للمشرف في كل الأنماط.</small> : <div className="row-actions">
-                  <label className="field"><span className="sr">من يقدّمه</span>
+                  <label className="field"><small className="hint">من يقدّمه</small>
                     <select className="select" disabled={!s.canEdit} value={r.scope} onChange={e => set(k, { scope: e.target.value as Scope })}>
                       {SCOPES.filter(x => k === 'content' ? x !== 'SELF' : true).map(x => <option key={x} value={x}>{SCOPE_LABEL[x]}</option>)}
                     </select></label>
-                  <label className="field"><span className="sr">طريقة الاعتماد</span>
+                  <label className="field"><small className="hint">كيف يُعتمد</small>
                     <select className="select" disabled={!s.canEdit || r.scope === 'MODERATOR'} value={r.approval} onChange={e => set(k, { approval: e.target.value as Approval })}>
                       {APPROVALS.filter(x => k === 'content' ? x !== 'TWO_RELATIVES' : true).map(x => <option key={x} value={x}>{APPROVAL_LABEL[x]}</option>)}
                     </select></label>
