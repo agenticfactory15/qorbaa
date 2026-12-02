@@ -71,7 +71,7 @@ describe('GEDCOM import journey', () => {
     expect(screen.queryAllByRole('radio', { name: 'هو نفسه' })).toHaveLength(0); // the walk settled them
     expect(screen.getByText(/سيُضاف ١ شخصًا جديدًا، ويُربط ٤ بمن في الشجرة دون تغيير ما فيها/)).toBeTruthy();
     // D-152: people with no tie to the family are excluded, and said so.
-    expect(screen.getByText('مستبعدون: لا يرتبطون بالعائلة')).toBeTruthy();
+    expect(screen.getByText('بلا صلة بالعائلة')).toBeTruthy(); // #154: a tile
   });
 
   it('D-149/D-152: the root chosen (optional); found people kept or completed; new people all, none or one by one with a correction', async () => {
