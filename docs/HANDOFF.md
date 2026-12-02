@@ -24,8 +24,8 @@ Owner's instruction: merge, do not deploy; deployment only after he approves rea
 - **#154:** `join/JoinFlow.tsx` (named steps per path, founder start and source choice, invite tiles, «لست من هذه
   العائلة»), `invite/InviteFlow.tsx` (question on the welcome page), `tree/FamilyInviteOption.tsx` (share first; create
   in one step), `imports/ImportScreen.tsx` (plan as tiles).
-- **Open points for the owner:** report §4 (alive → unknown treated as sensitive; moderator may approve any pending
-  request; family-connection edits classified as completion).
+- **Owner's points (report §4) approved 2026-12-02:** D-226 (alive → unknown is sensitive), D-227 (moderator may
+  approve any pending request in his family), D-228 (family affiliation is a completion edit).
 - **Next:** phase 2 (founding state, content D-219, direct help, import «ملتبس/مؤجل» categories in the plan, photo help
   with secure upload), then fund (phase 3) and acceptance (phase 4).
 
