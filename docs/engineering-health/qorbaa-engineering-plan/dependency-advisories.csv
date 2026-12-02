@@ -1,0 +1,27 @@
+scope,package,severity,id_or_title,patched_or_fix,url_or_paths
+workspace,vite,low,GHSA-g4jq-h2w9-997c,>=6.3.6,https://github.com/advisories/GHSA-g4jq-h2w9-997c
+workspace,vite,low,GHSA-jqfw-vq24-v9c3,>=6.3.6,https://github.com/advisories/GHSA-jqfw-vq24-v9c3
+workspace,vite,moderate,GHSA-93m4-6634-74q7,>=6.4.1,https://github.com/advisories/GHSA-93m4-6634-74q7
+workspace,vite,moderate,GHSA-4w7w-66w2-5vf9,>=6.4.2,https://github.com/advisories/GHSA-4w7w-66w2-5vf9
+workspace,vite,high,GHSA-p9ff-h696-f583,>=6.4.2,https://github.com/advisories/GHSA-p9ff-h696-f583
+workspace,vite,moderate,GHSA-v6wh-96g9-6wx3,>=6.4.3,https://github.com/advisories/GHSA-v6wh-96g9-6wx3
+workspace,vitest,critical,GHSA-5xrq-8626-4rwp,>=3.2.6,https://github.com/advisories/GHSA-5xrq-8626-4rwp
+workspace,vitest,moderate,GHSA-82fw-gwwq-j7x9,>=4.1.11,https://github.com/advisories/GHSA-82fw-gwwq-j7x9
+workspace,@vitest/mocker,moderate,GHSA-82fw-gwwq-j7x9,>=4.1.11,https://github.com/advisories/GHSA-82fw-gwwq-j7x9
+workspace,tinypool,critical,GHSA-5gmw-xhrv-c9v3,>=2.1.1,https://github.com/advisories/GHSA-5gmw-xhrv-c9v3
+workspace,tinypool,critical,GHSA-85c8-ppgw-ccpr,>=2.1.2,https://github.com/advisories/GHSA-85c8-ppgw-ccpr
+workspace,vite,moderate,GHSA-698v-4r3x-3vcv,>=6.4.4,https://github.com/advisories/GHSA-698v-4r3x-3vcv
+workspace,vite,moderate,GHSA-r825-w8mm-5pxw,>=6.4.4,https://github.com/advisories/GHSA-r825-w8mm-5pxw
+workspace,vite,high,GHSA-587h-7wmj-h5pm,>=6.4.4,https://github.com/advisories/GHSA-587h-7wmj-h5pm
+workspace,vite,low,GHSA-9jrq-w75r-8gcw,>=6.4.4,https://github.com/advisories/GHSA-9jrq-w75r-8gcw
+workspace,vite,moderate,GHSA-rq7h-c2jc-7f22,>=6.4.4,https://github.com/advisories/GHSA-rq7h-c2jc-7f22
+workspace,@vitest/mocker,moderate,GHSA-qxg6-89mg-rqv8,>=4.1.12,https://github.com/advisories/GHSA-qxg6-89mg-rqv8
+workspace,vite,moderate,GHSA-fx2h-pf6j-xcff,>=6.4.3,https://github.com/advisories/GHSA-fx2h-pf6j-xcff
+workspace,ws,high,GHSA-37g9-w4hg-h9qr,>=8.23.0,https://github.com/advisories/GHSA-37g9-w4hg-h9qr
+video,@remotion/bundler,high,@remotion/studio,True,
+video,@remotion/cli,high,@remotion/bundler | @remotion/renderer | @remotion/studio | @remotion/studio-server,"{'name': '@remotion/cli', 'version': '3.0.23', 'isSemVerMajor': True}",
+video,@remotion/renderer,high,ws,"{'name': '@remotion/cli', 'version': '3.0.23', 'isSemVerMajor': True}",
+video,@remotion/studio,high,@remotion/renderer,"{'name': '@remotion/cli', 'version': '3.0.23', 'isSemVerMajor': True}",
+video,@remotion/studio-server,high,@remotion/bundler | @remotion/renderer,"{'name': '@remotion/cli', 'version': '3.0.23', 'isSemVerMajor': True}",
+video,cross-spawn,critical,cross-spawn: Command injection on Windows when spawning batch files,True,https://github.com/advisories/GHSA-ghv9-86vm-4v8m
+video,ws,high,ws: Memory exhaustion DoS via unbounded automatic pong responses,"{'name': '@remotion/cli', 'version': '3.0.23', 'isSemVerMajor': True}",https://github.com/advisories/GHSA-37g9-w4hg-h9qr

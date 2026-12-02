@@ -1,0 +1,29 @@
+{
+  "method": "branch opportunities per callable, no nested callable inheritance, include short circuits; exact scanner token overlap, no clone percentages",
+  "groups": {
+    "services/api/src": {
+      "files": 129,
+      "functions": 2642,
+      "atLeast15": 74,
+      "p95": 10,
+      "max": 120
+    },
+    "apps/web/src": {
+      "files": 98,
+      "functions": 3265,
+      "atLeast15": 71,
+      "p95": 8,
+      "max": 195
+    },
+    "packages": {
+      "files": 6,
+      "functions": 130,
+      "atLeast15": 7,
+      "p95": 17,
+      "max": 123
+    }
+  },
+  "cloneCandidates": 4,
+  "webResolvedImports": 338,
+  "webValueCycles": []
+}
