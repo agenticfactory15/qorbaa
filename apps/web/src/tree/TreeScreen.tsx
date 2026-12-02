@@ -491,6 +491,7 @@ function FamilyPanel({ person, canImport, onShare }: { canImport: boolean; perso
   const links: [string, string, string][] = [
     ...(person.familyId ? [[`/family/${person.familyId}`, 'صفحة العائلة', 'تاريخها ونبذتها وإحصاؤها'] as [string, string, string], [`/tree/changes?family=${person.familyId}`, 'التعديلات', 'ما تغيّر في شجرة العائلة ومن غيّره'] as [string, string, string]] : []),
     ...(person.familyId ? [[`/family-settings?family=${person.familyId}`, 'إعدادات العائلة', 'كيف تُعتمد التعديلات في الشجرة'] as [string, string, string]] : []),
+    ...(canImport && person.familyId ? [['/family-setup', 'تجهيز العائلة', 'ما بقي ليبدأ أقاربك'] as [string, string, string]] : []),
     ['/requests', 'طلباتي', 'تعديلاتك التي تنتظر الموافقة'],
     ['/approvals', 'الموافقات', 'تعديلات تنتظر موافقتك'],
     ['/elders', 'كبار العائلة', 'من تجاوز السبعين'],
