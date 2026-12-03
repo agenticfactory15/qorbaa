@@ -37,7 +37,6 @@ jobs:
     env:
       QORBAA_E2E_DATABASE_URL: postgres://qurba:disposable-acceptance-only@127.0.0.1:5432/gov_e2e
       QORBAA_E2E_PLAYWRIGHT: ${{ github.workspace }}/tests/node_modules/playwright
-      QORBAA_E2E_OUTPUT: ${{ runner.temp }}/qorbaa-browser-acceptance
     steps:
       - uses: actions/checkout@v4
         with:
@@ -54,6 +53,8 @@ jobs:
       - run: npm ci --prefix tests --ignore-scripts --no-audit --no-fund
       - run: node tests/node_modules/playwright/cli.js install --with-deps chromium --only-shell
       - name: Run real API and browser journeys on fresh synthetic PostgreSQL
+        env:
+          QORBAA_E2E_OUTPUT: ${{ runner.temp }}/qorbaa-browser-acceptance
         run: node ops/acceptance/e2e-run.cjs
       - name: Preserve the synthetic acceptance verdict
         if: always()
