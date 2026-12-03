@@ -8,3 +8,8 @@
 هذا تصور مستقل ببيانات اصطناعية. حالات المطابقة والحفظ والمراجعة أمثلة ثابتة محلية. عقد الواجهة والصلاحيات وإثبات السماح بكل أثر تُراجع في التطبيق عند تنفيذ التذكرة. يُطبق مصدر الحقيقة المعتمد في `AGENTS.md`.
 
 الملف يتضمن IBM Plex Sans Arabic وReem Kufi مع إشعاري ترخيص الخطين المرفقين.
+
+
+## Claude review revision · 2026-12-03
+
+The interactive HTML adds the required parent choice, explicit review and confirmation, duplicate safeguards, and separate pending and rejected examples. The original PNG is retained as the initial storyboard. All states use synthetic demo data. Five independent Chromium scenarios passed with no external requests. Server-side preview, idempotent confirmation, and complete affected-family authorization still require application acceptance.

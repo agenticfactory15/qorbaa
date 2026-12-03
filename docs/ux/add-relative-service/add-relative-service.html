@@ -37,15 +37,23 @@ const people={
  reem:{name:'ريم',gender:'f',father:'سعد',mother:'نجاة',spouse:'عمر'},
  omar:{name:'عمر',gender:'m',father:'',mother:'منى',spouse:''}
 };
-const fresh=(person='khalid',kind='')=>({person,kind,step:kind?'start':'choose',name:'',family:'',father:'',grand:'',selected:'',outcome:'',state:'',kids:[],pair:false,side:'paternal',siblingMother:'unknown',other:'',error:'',reviewFrom:'start'});
+const fresh=(person='khalid',kind='')=>({person,kind,step:kind?'start':'choose',name:'',family:'',father:'',grand:'',selected:'',outcome:'',state:'',kids:[],pair:null,side:'paternal',siblingMother:'same',other:'',error:'',reviewFrom:'start',decision:'',alreadyFrom:''});
 let model=fresh();
+// In-memory only for this page session (lost on reload): relations confirmed in this demo, so they cannot be cloned.
+const added=[];
+const same=r=>r.person===model.person&&r.kind===model.kind&&r.name===model.name;
+const hasAdded=k=>added.some(r=>r.person===model.person&&r.kind===k);
 const person=()=>people[model.person];
 const type=()=>words[model.kind];
 const isChild=()=>['son','daughter'].includes(model.kind);
 const isSibling=()=>['brother','sister'].includes(model.kind);
 const paternal=()=>model.kind==='father'||(isSibling()&&model.side==='paternal')||(isChild()&&(person().gender==='m'||!!model.other));
 const fromFamily=()=>model.kind==='milk_mother'?'':paternal()?'آل السهل':model.family;
-const allowed=k=>k==='father'?!person().father:k==='mother'?!person().mother:k==='wife'?person().gender==='m':k==='husband'?person().gender==='f':['brother','sister'].includes(k)?!!(person().father||person().mother):true;
+const allowed=k=>k==='father'?!person().father&&!hasAdded(k):k==='mother'?!person().mother&&!hasAdded(k):k==='wife'?person().gender==='m':k==='husband'?person().gender==='f':['brother','sister'].includes(k)?!!(person().father||person().mother):true;
+const pairAsked=()=>model.kind==='mother'&&!!person().father||model.kind==='father'&&!!person().mother;
+const pairLine=()=>model.kind==='mother'?`زوجةً لـ${person().father}`:`زوجًا لـ${person().mother}`;
+const sibAsked=()=>isSibling()&&model.side==='paternal'&&!!person().father&&!!person().mother;
+const isDuplicate=()=>(['wife','husband'].includes(model.kind)&&model.name===person().spouse)||added.some(same);
 function wording(){const t=type();return t?{...t,target:person().name}:null;}
 const screen=document.querySelector('#screen');
 const escape=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -61,20 +69,16 @@ const menu=(label,keys)=>{
 const choices=(entries,name)=>entries.map(([val,label,desc])=>`<label class="choice"><input type="radio" name="${name}" value="${val}" required ${model[name]===val?'checked':''}><span><b>${label}</b>${desc?`<small>${desc}</small>`:''}</span></label>`).join('');
 function parentQuestions(){
  const p=person();
- if(isSibling()&&p.father&&p.mother)return `<fieldset class="card inside"><legend>بأي صلة يشتركان؟</legend>${choices([['paternal','لهما الأب نفسه',''],['maternal','لهما الأم نفسها','']],'side')}</fieldset>`;
+ if(pairAsked())return `<fieldset class="card inside"><legend>${model.kind==='mother'?`هل هي زوجة ${p.father}، والد ${p.name}؟`:`هل هو زوج ${p.mother}، والدة ${p.name}؟`}</legend>${choices([['yes',model.kind==='mother'?'نعم، زوجته':'نعم، زوجها',''],['no','لا، أو لا أعرف','']],'pair')}</fieldset>`;
+ if(isSibling()&&p.father&&p.mother)return `<fieldset class="card inside"><legend>بأي صلة يشتركان؟</legend>${choices([['paternal','لهما الأب نفسه',''],['maternal','لهما الأم نفسها','']],'side')}</fieldset>`+
+  (sibAsked()?`<fieldset class="card inside"><legend>هل لهما الأم نفسها أيضًا؟</legend>${choices([['same',`نعم، ${p.mother}`,''],['other','لا، أو لا أعرف','']],'siblingMother')}</fieldset>`:'');
  if(isSibling()&&p.mother)return `<p class="hint inside">ستُضاف الصلة عن طريق ${p.mother}، والدة ${p.name}.</p>`;
  if(isSibling()&&p.father)return `<p class="hint inside">الأب معروف · ${p.father}</p>`;
  if(isChild()&&p.spouse)return `<fieldset class="card inside"><legend>${p.gender==='m'?'من أم الطفل؟':'من أبو الطفل؟'}</legend>${choices([['known',p.spouse,''],['','لا أعرف أو شخص آخر','يمكن إضافة الصلة لاحقًا.']],'other')}</fieldset>`;
  return '';
 }
 function addOptions(w){
- const p=person();
  if(model.outcome==='known')return '';
- if(model.kind==='mother'&&p.father||model.kind==='father'&&p.mother){
-  const label=model.kind==='mother'?`سجّلها أيضًا زوجةً لـ${p.father}، والد ${p.name}`:`سجّله أيضًا زوجًا لـ${p.mother}، والدة ${p.name}`;
-  return `<details class="card inside"><summary>صلة الزواج · اختياري</summary><label class="choice"><input name="pair" type="checkbox"> ${label}</label></details>`;
- }
- if(isSibling()&&model.side==='paternal'&&p.mother)return `<details class="card inside"><summary>صلة الأم · اختياري</summary><label class="choice"><input type="checkbox" name="sameMother"> لهما الأم نفسها · ${p.mother}</label></details>`;
  if(!w.child)return '';
  return `<details class="card inside"><summary>صلات بالأبناء · اختياري</summary><p class="hint">حدّد الأبناء الذين تريد تسجيل صلة ${model.kind==='husband'?'الأبوة':'الأمومة'} لهم.</p><label class="choice"><input type="checkbox" name="kids" value="ياسر"> ياسر</label><label class="choice"><input type="checkbox" name="kids" value="جود"> جود</label></details>`;
 }
@@ -92,8 +96,8 @@ function render(focus=false){
   const familyField=model.kind==='milk_mother'?'':paternal()
     ?'<p class="hint inside">تُحدَّد العائلة من جهة الأب · آل السهل</p>'
     :field('اسم العائلة','family','مثل آل النموذج',true);
-  body=title(w.title,'أدخل الاسم الذي تعرفه. يتحقّق التطبيق من وجود سجل أثناء الإضافة.')+shortcut+
-    `<form data-form="start">${field('الاسم الأول','name','مثل '+w.sample)}${parentQuestions()}${familyField}${submit('متابعة الإضافة')}${btn('غيّر صلة القرابة','choose','quiet')}</form>`;
+  body=title(w.title,'أدخل الاسم الذي تعرفه. يتحقّق التطبيق من وجود سجل أثناء الإضافة، ولا يُحفظ شيء قبل تأكيدك.')+shortcut+
+    `<form data-form="start">${field('الاسم الأول','name','مثل '+w.sample)}${parentQuestions()}${familyField}${submit('متابعة إلى المعاينة')}${btn('غيّر صلة القرابة','choose','quiet')}</form>`;
  } else if(model.step==='duplicate'){
   body=title('قد يكون الاسم مضافًا من قبل','راجع الاحتمال قبل إنشاء سجل آخر.')+
    `<div class="card info"><h2>${n}</h2><p>يوجد اسم مطابق في موضع هذه الصلة في المثال التجريبي.</p></div>`+
@@ -103,35 +107,44 @@ function render(focus=false){
     `<form data-form="nursing">${field('الاسم الأول','name','مثل ابتسام')}${submit('عرض المطابقة')}${btn('رجوع','back','quiet')}</form>`;
  } else if(model.step==='families'){
   body=title('أي عائلة تقصد؟','اختر العائلة من النتائج التي تطابق الاسم الذي أدخلته.')+
-  `<form data-form="family"><fieldset class="card">${choices([['first',f,'قبيلة السهل'],['second',f,'قبيلة الوادي'],['none','لم أجد العائلة المقصودة','يمكنك متابعة إضافة الصلة في شجرتك.']],'selected')}</fieldset><div class="actions">${submit('متابعة الإضافة')}${btn('عدّل الاسم','back','quiet')}</div></form>`;
+  `<form data-form="family"><fieldset class="card">${choices([['first',f,'قبيلة السهل'],['second',f,'قبيلة الوادي'],['none','لم أجد العائلة المقصودة','يمكنك متابعة إضافة الصلة في شجرتك.']],'selected')}</fieldset><div class="actions">${submit('متابعة إلى المعاينة')}${btn('عدّل الاسم','back','quiet')}</div></form>`;
  } else if(model.step==='father'||model.step==='grand'){
   const father=model.step==='father';
   body=title(father?'أكمل اسم الأب':'هناك أسماء متشابهة',father?`نحتاج اسم الأب للتأكد من سجل ${n} في عائلة ${f}.`:'أضف اسم الجد لتمييز السجل في شجرة العائلة.')+
-  `<form data-form="${model.step}"><div class="card info"><b>${n} · ${f}</b><p class="hint">${model.selected==='second'?'قبيلة الوادي':'قبيلة السهل'}</p></div>${field(father?'اسم الأب':'اسم الجد',model.step,father?'مثل فهد':'مثل سعد')}${submit('متابعة الإضافة')}${btn('لا أعرف الاسم، أضف الصلة هنا','unknown','quiet')}${btn('رجوع','back','quiet')}</form>`;
+  `<form data-form="${model.step}"><div class="card info"><b>${n} · ${f}</b><p class="hint">${model.selected==='second'?'قبيلة الوادي':'قبيلة السهل'}</p></div>${field(father?'اسم الأب':'اسم الجد',model.step,father?'مثل فهد':'مثل سعد')}${submit('متابعة إلى المعاينة')}${btn('لا أعرف الاسم، تابع إلى المعاينة','unknown','quiet')}${btn('رجوع','back','quiet')}</form>`;
  } else if(model.step==='review'){
   const caption=model.outcome==='match'?'وجدنا سجلًا مطابقًا في شجرة العائلة':model.outcome==='known'?'هذا السجل موجود في الشجرة':model.outcome==='missing'?'وجدنا العائلة، ولم نعثر على سجل مطابق':model.outcome==='no-family'?'لم نجد العائلة في قربى':model.outcome==='ambiguous'?'لم نستطع تحديد سجل واحد':'يمكنك الإضافة بالاسم الذي تعرفه';
+  const review=model.selected==='second';
   body=title('راجع الصلة قبل الحفظ','تأكد من الاسم ونوع الصلة.')+
-    `<div class="card"><div class="result"><span class="mark" aria-hidden="true">${n.slice(0,1)}</span><div><h2>${model.outcome==='match'?n+' '+(w.female?'بنت':'بن')+' '+escape(model.father):n}</h2><p class="hint">${f||'العائلة غير محددة'}</p></div></div><p class="notice">${caption}</p><p class="hint">${isLinked?'ستُحفظ الصلة باستخدام السجل الموجود.':'سيضاف سجل في شجرتك. يمكنك ربطه بسجله في شجرة العائلة لاحقًا.'}</p></div>`+
-    `<form data-form="save"><div class="card"><b>الصلة التي ستُحفظ</b><p>${n} · ${w.relation} لـ${w.target}</p></div>${addOptions(w)}${submit('أكّد الإضافة')}${btn('رجوع','back','quiet')}</form>`;
+    `<div class="card"><div class="result"><span class="mark" aria-hidden="true">${n.slice(0,1)}</span><div><h2>${model.outcome==='match'?n+' '+(w.female?'بنت':'بن')+' '+escape(model.father):n}</h2><p class="hint">${f||'العائلة غير محددة'}</p></div></div><p class="notice">${caption}</p><p class="hint">${isLinked?'ستُحفظ الصلة باستخدام السجل الموجود دون إضافة سجل جديد.':'سيضاف سجل في شجرتك، والسجل ليس حسابًا في التطبيق. يمكنك ربطه بسجله في شجرة العائلة لاحقًا.'}</p></div>`+
+    `<form data-form="save"><div class="card"><b>الصلة التي ستُحفظ</b><p>${n} · ${w.relation} لـ${w.target}</p>`+
+    (pairAsked()&&model.outcome!=='known'?`<p class="hint">صلة الزواج · ${model.pair==='yes'?pairLine():'لن تُسجَّل'}</p>`:'')+
+    (sibAsked()?`<p class="hint">الأم · ${model.siblingMother==='same'?'الأم نفسها، '+person().mother:'لن تُسجَّل أم مشتركة'}</p>`:'')+
+    `<p><b>${review?'ستُرسل للمراجعة قبل حفظها، ولن يُضاف شيء إلى الشجرة قبل اعتمادها.':'ستُحفظ مباشرة عند التأكيد.'}</b></p></div>${addOptions(w)}${submit(review?'أرسل للمراجعة':isLinked?'أكّد الربط بالسجل الموجود':'أكّد الإضافة المحلية')}${model.outcome==='match'?btn('ليس هو؟ أضف شخصًا آخر بهذا الاسم','notThis','quiet'):''}${btn('رجوع','back','quiet')}</form>`;
  } else if(model.step==='result'){
   const pending=model.state==='pending';
-  body=title(pending?'أُرسلت الإضافة للمراجعة':'تمت الإضافة',pending?'تظهر الصلة بعد اعتمادها وفق إعدادات العائلة.':'تستطيع مراجعة الصلة من الشجرة.')+
-    `<div class="card info"><h2>${n}</h2><p>${pending?w.relation+' لـ'+w.target:w.saved+' لـ'+w.target}</p>${model.kids.length?`<p class="hint">${w.child} لـ${escape(model.kids.join(' و'))}</p>`:''}${model.sameMother?'<p class="hint">حُفظ اختيار الأم المشتركة في المثال.</p>':''}${model.pair?'<p class="hint">أضيفت صلة الزواج التي اخترتها.</p>':''}${!pending&&model.outcome==='match'?`<p class="hint">${w.female?'رُبطت بسجلها':'رُبط بسجله'} في شجرة العائلة. ظهور الأقارب حسب صلاحيات الاطلاع.</p>`:''}</div>`+
+  body=title(pending?'أُرسلت الإضافة للمراجعة':'تمت الإضافة',pending?'تظهر الصلة بعد اعتمادها وفق إعدادات العائلة. تابعها في طلباتي.':'تستطيع مراجعة الصلة من الشجرة.')+
+    `<div class="card info"><h2>${n}</h2><p>${pending?w.relation+' لـ'+w.target:w.saved+' لـ'+w.target}</p>${model.kids.length?`<p class="hint">${w.child} لـ${escape(model.kids.join(' و'))}</p>`:''}${sibAsked()&&model.siblingMother==='same'?`<p class="hint">الأم نفسها · ${person().mother}</p>`:''}${pairAsked()&&model.outcome!=='known'&&model.pair==='yes'?`<p class="hint">صلة الزواج · ${pairLine()}</p>`:''}${!pending&&model.outcome==='match'?`<p class="hint">${w.female?'رُبطت بسجلها':'رُبط بسجله'} في شجرة العائلة. ظهور الأقارب حسب صلاحيات الاطلاع.</p>`:''}${!pending&&model.outcome==='known'?'<p class="hint">استُخدم السجل الموجود دون إضافة سجل جديد.</p>':''}<p class="hint">${pending?'لم يُضف شيء إلى الشجرة قبل الاعتماد.':'السجل في الشجرة غير حساب التطبيق؛ الإضافة لا تنشئ حسابًا ولا ترسل دعوة.'}</p></div>`+
     (pending?btn('عرض طلباتي','requests'):btn('عرض الصلة في الشجرة','tree'))+btn('أضف قريبًا آخر','reset','quiet');
  } else {
-  const tree=model.step==='tree';
-  body=title(tree?'شجرة العائلة':'طلباتي',tree?'الصلات المحفوظة في هذه التجربة.':'حالة الإضافة في هذه التجربة.')+`<div class="card"><b>${n} · ${w.relation} لـ${w.target}</b><p class="hint">${tree?(model.state==='already'?'هذه الصلة محفوظة من قبل.':'تمت الإضافة'):'بانتظار المراجعة'}</p></div>`+(model.state==='already'?btn('رجوع','duplicate','quiet'):btn('رجوع إلى النتيجة','result','quiet'));
+  const tree=model.step==='tree', already=tree&&model.state==='already', rejected=model.decision==='rejected';
+  const status=tree?(already?'هذه الصلة محفوظة من قبل. لم يُضف شيء جديد.':'تمت الإضافة'):rejected?'لم تُعتمد الإضافة':'بانتظار المراجعة';
+  const note=tree?'':rejected?'لم يُضف شيء إلى الشجرة.':'لن تظهر في الشجرة قبل اعتمادها.';
+  body=title(tree?'شجرة العائلة':'طلباتي',tree?'الصلات المحفوظة في هذه التجربة.':'حالة الإضافة في هذه التجربة.')+`<div class="card"><b>${n} · ${w.relation} لـ${w.target}</b><p class="${rejected&&!tree?'notice':'hint'}">${status}</p>${note?`<p class="hint">${note}</p>`:''}${!tree&&!rejected?'<button class="link" type="button" data-act="reject">نموذج: اعرض حالة «لم تُعتمد»</button>':''}</div>`+(already?btn('رجوع',model.alreadyFrom||'duplicate','quiet'):btn('رجوع إلى النتيجة','result','quiet'));
  }
  document.querySelector('#example').hidden=!['start','father','grand','nursing'].includes(model.step);
  screen.innerHTML=`<ol class="steps" aria-label="تقدم الإضافة">${['الصلة','البيانات','المراجعة'].map((label,i)=>`<li class="${i<stage?'past':''}" ${i===stage?'aria-current="step"':''}>${label}</li>`).join('')}</ol>`+body+(model.error?`<p class="alert" role="alert">${model.error}</p>`:'');
  if(focus)screen.querySelector('h1')?.focus();
 }
 function next(step){model.step=step;model.error='';render(true)}
-function outcome(kind){model.reviewFrom=model.step;model.outcome=kind;next('review')}
+function outcome(kind){
+ if(kind==='known'&&added.some(same)){model.state='already';model.alreadyFrom=model.step;return next('tree');}
+ model.reviewFrom=model.step;model.outcome=kind;next('review')}
+function route(){return !paternal()&&model.kind!=='milk_mother'&&model.family==='آل النموذج'?next('families'):outcome(!paternal()&&model.kind!=='milk_mother'&&model.family?'no-family':'local');}
 function remember(){const form=screen.querySelector('form');if(!form)return;for(const key of ['name','family','father','grand'])if(form.elements[key])model[key]=form.elements[key].value.trim()}
 screen.addEventListener('change',e=>{
  const {name,value}=e.target;
- if(!['person','side','other'].includes(name))return;
+ if(!['person','side','other','pair','siblingMother'].includes(name))return;
  if(name==='person'){model=fresh(value);return render();}
  remember();model[name]=value;render();
  screen.querySelector(`input[name="${name}"]:checked`)?.focus();
@@ -160,11 +173,13 @@ document.addEventListener('click',e=>{
   model.family='آل السهل';return outcome('known');
  }
  if(act==='nursing')return next('nursing');
- if(act==='another')return outcome('local');
- if(act==='existingLink'){model.state='already';return next('tree');}
+ if(act==='another')return route();
+ if(act==='notThis'){model.outcome='local';return render(true);}
+ if(act==='existingLink'){model.state='already';model.alreadyFrom='duplicate';return next('tree');}
+ if(act==='reject'){model.decision='rejected';return render(true);}
  if(act==='unknown')return outcome('ambiguous');
  if(act==='back')return next(({families:'start',father:'families',grand:'father',review:model.reviewFrom,nursing:'start',duplicate:'start'})[model.step]||'start');
- if(['tree','requests','result','duplicate'].includes(act))next(act);
+ if(['tree','requests','result','duplicate','start'].includes(act))next(act);
 });
 screen.addEventListener('submit',e=>{
  e.preventDefault();remember();
@@ -172,9 +187,10 @@ screen.addEventListener('submit',e=>{
  if(form==='nursing'){if(model.name==='ابتسام'){model.family='';return outcome('known');}model.error='لم نجد اسمًا مطابقًا في الشجرة. جرّب «ابتسام» أو ارجع للإضافة.';return render(true);}
  if(form==='start'){
   if(!model.name){model.error='أدخل الاسم الأول.';return render()}
+  if(pairAsked()&&!model.pair){model.error='أجب عن سؤال صلة الزواج.';return render()}
   model.selected='';model.father='';model.grand='';
-  if(model.kind==='wife'&&model.name===person().spouse&&!model.family)return next('duplicate');
-  return !paternal()&&model.kind!=='milk_mother'&&model.family==='آل النموذج'?next('families'):outcome(!paternal()&&model.kind!=='milk_mother'&&model.family?'no-family':'local');
+  if(isDuplicate())return next('duplicate');
+  return route();
  }
  if(form==='family'){model.selected=fields.get('selected');return model.selected==='none'?outcome('no-family'):next('father')}
  if(form==='father'){
@@ -183,8 +199,11 @@ screen.addEventListener('submit',e=>{
  }
  if(form==='grand')return outcome(model.father==='فهد'&&model.grand==='سعد'?'match':'ambiguous');
  if(form==='save'){
-  model.kids=fields.getAll('kids');model.pair=fields.has('pair');model.sameMother=fields.has('sameMother');
-  model.state=model.selected==='second'?'pending':'saved';return next('result');
+  if(model.step!=='review')return;
+  model.kids=fields.getAll('kids');model.decision='';
+  model.state=model.selected==='second'?'pending':'saved';
+  if(model.state==='saved')added.push({person:model.person,kind:model.kind,name:model.name});
+  return next('result');
  }
 });
 render();
