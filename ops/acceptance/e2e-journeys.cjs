@@ -1,10 +1,24 @@
 // #152/#154 phase 4: real journeys on the running stack (API + web, one origin), phone size, Arabic RTL, synthetic data.
-const { chromium } = require('/opt/node-tools/node_modules/playwright');
-const { Pool } = require(process.argv[2] + '/services/api/node_modules/pg');
-const OUT = process.argv[2] + '/docs/reports/152-acceptance';
-const T = JSON.parse(process.argv[3]);
-const BASE = 'http://localhost:8080';
-const db = new Pool({ connectionString: 'postgres://spike@localhost:54329/gov_e2e' });
+const { mkdtempSync, mkdirSync } = require('node:fs');
+const { tmpdir } = require('node:os');
+const path = require('node:path');
+const { finishJourney, testDatabase } = require('./e2e-gate.cjs');
+
+const REPO = path.resolve(process.argv[2] || '.');
+const T = JSON.parse(process.argv[3] || '{}');
+if (['fahd', 'noura', 'salman'].some(name => typeof T[name] !== 'string' || !T[name].trim())) {
+  throw new Error('Supply all three synthetic invite tokens.');
+}
+const connectionString = testDatabase(process.env.QORBAA_E2E_DATABASE_URL || 'postgres://spike@localhost:54329/gov_e2e');
+const playwright = process.env.QORBAA_E2E_PLAYWRIGHT || '/opt/node-tools/node_modules/playwright';
+const { chromium } = require(path.isAbsolute(playwright) ? playwright : require.resolve(playwright, { paths: [REPO] }));
+const { Pool } = require(path.join(REPO, 'services/api/node_modules/pg'));
+const OUT = process.env.QORBAA_E2E_OUTPUT
+  ? path.resolve(process.env.QORBAA_E2E_OUTPUT)
+  : mkdtempSync(path.join(tmpdir(), 'qorbaa-acceptance-'));
+if (process.env.QORBAA_E2E_OUTPUT) mkdirSync(OUT);
+const BASE = 'http://127.0.0.1:8080';
+const db = new Pool({ connectionString });
 const q = async (sql, a = []) => (await db.query(sql, a)).rows;
 const results = [];
 const check = (name, ok, detail = '') => { results.push({ name, ok: !!ok, detail }); console.log(`${ok ? 'PASS' : 'FAIL'} ${name} ${detail}`); };
@@ -26,8 +40,11 @@ const api = (page, path, method = 'GET', body) => page.evaluate(async ([p, m, b]
   return { status: r.status, body: await r.json().catch(() => null) };
 }, [path, method, body]);
 
-(async () => {
-  const browser = await chromium.launch();
+let browser;
+async function run() {
+  browser = await chromium.launch(process.env.QORBAA_E2E_CHROMIUM
+    ? { executablePath: path.resolve(process.env.QORBAA_E2E_CHROMIUM) }
+    : {});
   const P = Object.fromEntries((await q(`select n.given, p.id from person p join person_name n on n.person_id = p.id`)).map(x => [x.given, x.id]));
   const fam = (await q(`select id from kin_group where name = 'الاصطناعي'`))[0].id;
   const fahd = await member(browser, T.fahd, 'عبدالله');
@@ -141,7 +158,25 @@ const api = (page, path, method = 'GET', body) => page.evaluate(async ([p, m, b]
     check(`no horizontal overflow on ${path.split('?')[0]}`, over <= 0, String(over));
   }
   await snap(fahd, 'tree-photo-help');
-  require('fs').writeFileSync(`${OUT}/results.json`, JSON.stringify(results, null, 1));
-  console.log(`${results.filter(r => r.ok).length}/${results.length} passed`);
-  await browser.close(); await db.end();
-})().catch(async e => { console.error('ERROR', e.message); require('fs').writeFileSync(`${OUT}/results.json`, JSON.stringify(results, null, 1)); process.exit(1); });
+}
+
+finishJourney({
+  async run() {
+    try {
+      await run();
+    } finally {
+      const cleanup = await Promise.allSettled([browser?.close(), db.end()]);
+      if (cleanup.some(result => result.status === 'rejected')) {
+        throw new Error('Could not clean up acceptance resources.');
+      }
+    }
+  },
+  results,
+  output: path.join(OUT, 'results.json'),
+}).then(result => {
+  process.exitCode = result.ok ? 0 : 1;
+  if (result.evidenceSaved) console.log('Evidence saved in ' + OUT);
+}).catch(error => {
+  console.error('Acceptance gate error:', error.name);
+  process.exitCode = 1;
+});

@@ -1,15 +1,33 @@
 # Acceptance journeys for #152 and #154 (phase 4)
 
-These are real journeys against the running stack (API + built web, one origin) on a test database with the synthetic
-family (D-057). The browser is phone-sized and RTL. Results and screenshots go to `docs/reports/152-acceptance/`.
+Run these against the local API and built web on one origin, using only a fresh disposable
+PostgreSQL database named gov_e2e and synthetic seed data (D-057). Never point the rig at staging
+or production. The synthetic DB URL must identify loopback and an explicit port, with no query
+parameters. Use the same URL for the API, migration/seed and the rig. Leave push, analytics and
+other external integrations disabled.
 
-1. Start the local database (`bash spikes/kinship/db.sh start`) and create a UTF-8 database `gov_e2e`.
-2. Build the API (`cd services/api && npx tsc -p tsconfig.build.json`) and the web app (`cd apps/web && npx vite build`).
-3. Seed and print fahd's invitation: `DATABASE_URL=… WEB_ORIGIN=http://localhost:8080 node dist/dev/seed-demo.js`.
-   Then print noura's and salman's: `DATABASE_URL=… node ops/acceptance/e2e-tokens.cjs services/api`.
-4. Run the API on :3100 (`PORT=3100 HOST=127.0.0.1 APP_ORIGIN=http://localhost:8080 node dist/main.js`). Then run
-   `node ops/acceptance/e2e-serve.cjs apps/web/dist` (web on :8080, `/api` forwarded).
-5. Run `node ops/acceptance/e2e-journeys.cjs <repo> '{"fahd":"…","noura":"…","salman":"…"}'`.
+1. Start local PostgreSQL and create a new UTF-8 database named gov_e2e.
+2. Build the workspace with pnpm install --frozen-lockfile and pnpm build.
+3. Migrate and seed with the same DATABASE_URL (services/api scripts migrate and seed:demo).
+   Use WEB_ORIGIN=http://127.0.0.1:8080 when seeding. Keep the printed synthetic invitation URL private.
+4. On the same disposable DB, generate the remaining synthetic invitations with
+   node ops/acceptance/e2e-tokens.cjs services/api. Start the built API with PORT=3100, HOST=127.0.0.1,
+   APP_ORIGIN=http://127.0.0.1:8080, and the disposable DATABASE_URL. Then start the local proxy:
+   node ops/acceptance/e2e-serve.cjs apps/web/dist.
+5. Run node ops/acceptance/e2e-journeys.cjs . with the JSON token object as the final CLI argument:
+   {"fahd":"...","noura":"...","salman":"..."}. The token helper returns the raw Noura and Salman token strings as JSON fields.
+   For Fahd, copy only the token after /i/ in the seed script's invitation link. Set QORBAA_E2E_DATABASE_URL to the
+   same disposable DB URL. Point QORBAA_E2E_PLAYWRIGHT at a local Playwright module with Chromium installed
+   if the historical /opt/node-tools path is not available. QORBAA_E2E_CHROMIUM can select
+   an existing compatible Chromium executable instead of Playwright's bundled browser.
 
-The journeys script expects Playwright at `/opt/node-tools/node_modules/playwright` and the database at
-`postgres://spike@localhost:54329/gov_e2e`. Change both lines for another machine.
+The gate reports 26 required checks and exits nonzero for failed, incomplete, duplicate or aborted
+runs or if evidence cannot be saved. It writes a fresh results.json and screenshots in a unique
+temporary directory unless QORBAA_E2E_OUTPUT selects a new directory under an existing parent.
+Read gate-summary.json for the authoritative outcome; results.json records individual assertions.
+Require both the gate summary and a zero process exit.
+Do not publish artifacts until checking they contain only synthetic data.
+
+Run the standalone gate contract tests with node --test ops/acceptance/e2e-gate.test.cjs. Foundation
+CI runs these small contract tests. A green contract test is not a green integrated run: the browser
+journeys still require the disposable stack, and do not replace device, restore or owner readiness evidence.
