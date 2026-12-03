@@ -26,7 +26,10 @@ let shot = 0;
 async function snap(page, name) { shot++; await page.waitForTimeout(400); await page.screenshot({ path: `${OUT}/${String(shot).padStart(2, '0')}-${name}.png` }); }
 
 async function member(browser, token, father) {
-  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, locale: 'ar-SA' });
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1,
+    locale: 'ar-SA', serviceWorkers: 'block' });
+  await ctx.route('**/*', route =>
+    new URL(route.request().url()).origin === BASE ? route.continue() : route.abort());
   await ctx.addInitScript(() => { localStorage.setItem('qurba.tour', 'done'); localStorage.setItem('qurba.install.later', String(Date.now() + 9e9)); });
   const page = await ctx.newPage();
   await page.goto(`${BASE}/i/${token}`);

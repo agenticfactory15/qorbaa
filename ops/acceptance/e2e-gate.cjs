@@ -28,18 +28,21 @@ function summarize(results, aborted = false) {
 
 async function finishJourney({ run, results, output, log = console }) {
   let aborted = false;
+  let abortReason = null;
   try {
     await run();
   } catch (error) {
     aborted = true;
-    log.error('Acceptance aborted:', error instanceof Error ? error.name : 'unknown error');
+    abortReason = error instanceof Error ? error.name : 'UnknownError';
+    log.error('Acceptance aborted:', abortReason);
   }
   const summary = summarize(results, aborted);
   let evidenceSaved = false;
   try {
     writeFileSync(output, JSON.stringify(results, null, 1), { flag: 'wx' });
     writeFileSync(join(dirname(output), 'gate-summary.json'),
-      JSON.stringify({ ...summary, aborted, required: REQUIRED_CHECKS }, null, 1), { flag: 'wx' });
+      JSON.stringify({ ...summary, aborted, abortReason, required: REQUIRED_CHECKS,
+        failedChecks: results.filter(r => !r?.ok).map(r => r?.name ?? '(unnamed)') }, null, 1), { flag: 'wx' });
     evidenceSaved = true;
   } catch {
     log.error('Could not write complete acceptance evidence.');

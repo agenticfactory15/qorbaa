@@ -29,5 +29,10 @@ Require both the gate summary and a zero process exit.
 Do not publish artifacts until checking they contain only synthetic data.
 
 Run the standalone gate contract tests with node --test ops/acceptance/e2e-gate.test.cjs. Foundation
-CI runs these small contract tests. A green contract test is not a green integrated run: the browser
-journeys still require the disposable stack, and do not replace device, restore or owner readiness evidence.
+CI runs these small contract tests. The separate Synthetic Release Acceptance workflow builds the
+candidate and runs the integrated browser gate with its own disposable PostgreSQL, never deployment.
+It uploads the summary without raw requests, screenshots or invite tokens. For a new local empty
+PostgreSQL database, the same runner is node ops/acceptance/e2e-run.cjs with QORBAA_E2E_DATABASE_URL,
+QORBAA_E2E_PLAYWRIGHT, and a fresh absolute QORBAA_E2E_OUTPUT. It verifies the localhost ports and
+isolates the app from local provider settings. A green contract test is not a green integrated run; the
+integrated result still does not replace device, restore or owner readiness evidence.
