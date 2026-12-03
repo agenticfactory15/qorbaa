@@ -127,6 +127,64 @@ class Maintenance(unittest.TestCase):
         (self.d / self.m.OPT_IN).touch()
         self.assertNotIn(tracked, self.m.cleanup(state_dir=self.d)['dangling_image_ids'])
         self.assertEqual(self.m.cleanup(apply=True, state_dir=self.d)['removed_dangling_images'], 0)
+    def legacy_image(self):
+        iid = self.engine.add(20, [])
+        self.engine.dangling.add(iid)
+        return iid
+    def test_legacy_review_is_non_destructive_and_requires_enable(self):
+        iid = self.legacy_image()
+        self.assertIn(iid, self.m.cleanup(state_dir=self.d)['unreviewed_dangling_image_ids'])
+        result = self.m.review_legacy([iid], self.d, self.d)
+        self.assertFalse(result['deletion_performed'])
+        self.assertEqual((self.d/self.m.LEGACY_REVIEW).stat().st_mode & 0o777, 0o600)
+        self.assertFalse([c for c in self.engine.calls if 'rm' in c or 'prune' in c])
+        self.assertEqual(self.m.cleanup(state_dir=self.d)['reviewed_legacy_candidate_images'], 1)
+        self.m.cleanup(apply=True, state_dir=self.d)
+        self.assertIn(iid, self.engine.rows)
+        (self.d/self.m.OPT_IN).touch()
+        self.assertEqual(self.m.cleanup(apply=True, state_dir=self.d)['removed_dangling_images'], 1)
+    def test_review_refuses_protected_tagged_missing_young_and_non_dangling(self):
+        iid = self.legacy_image()
+        for ids in ([self.api], [self.old], ['sha256:'+'f'*64], ['*'], [iid, self.api]):
+            with self.assertRaises(self.m.Unsafe): self.m.review_legacy(ids, self.d, self.d)
+        self.engine.rows[iid]['Created'] = datetime.datetime.now(datetime.timezone.utc).isoformat()
+        with self.assertRaises(self.m.Unsafe): self.m.review_legacy([iid], self.d, self.d)
+        self.engine.rows[iid]['Created'] = '2026-11-10T00:00:00Z'
+        self.engine.dangling.clear()
+        with self.assertRaises(self.m.Unsafe): self.m.review_legacy([iid], self.d, self.d)
+        self.assertFalse((self.d/self.m.LEGACY_REVIEW).exists())
+    def test_reviewed_legacy_rollback_is_still_protected(self):
+        iid = self.legacy_image()
+        self.m.review_legacy([iid], self.d, self.d)
+        (self.d/self.m.OPT_IN).touch()
+        (self.d/'reviewed-rollback.json').write_text(json.dumps({'images': {'api': iid}}))
+        self.m.cleanup(apply=True, state_dir=self.d)
+        self.assertIn(iid, self.engine.rows)
+    def test_reviewed_legacy_retagged_as_unrelated_survives(self):
+        iid = self.legacy_image()
+        self.m.review_legacy([iid], self.d, self.d)
+        (self.d/self.m.OPT_IN).touch()
+        self.engine.rows[iid]['RepoTags'] = ['other:keep']
+        self.m.cleanup(apply=True, state_dir=self.d)
+        self.assertIn(iid, self.engine.rows)
+    def test_bad_review_stops_before_any_cleanup(self):
+        for record in ('{}', '["*"]', '[null]', '{'):
+            (self.d/self.m.LEGACY_REVIEW).write_text(record)
+            with self.assertRaises((self.m.Unsafe, json.JSONDecodeError)):
+                self.m.cleanup(apply=True, state_dir=self.d)
+        self.assertFalse([c for c in self.engine.calls if 'rm' in c or 'prune' in c])
+    def test_symlink_review_is_rejected(self):
+        target = self.d/'target.json'
+        target.write_text('[]')
+        (self.d/self.m.LEGACY_REVIEW).symlink_to(target)
+        with self.assertRaises(self.m.Unsafe): self.m.reviewed_legacy(self.d)
+    def test_review_revocation_before_removal_is_respected(self):
+        iid = self.legacy_image()
+        self.m.review_legacy([iid], self.d, self.d)
+        (self.d/self.m.OPT_IN).touch()
+        with mock.patch.object(self.m, 'reviewed_legacy', side_effect=[{iid}, set(), set()]):
+            self.m.cleanup(apply=True, state_dir=self.d)
+        self.assertIn(iid, self.engine.rows)
     def test_low_space_warning_uses_the_more_constrained_filesystem(self):
         def usage(path):
             return mock.Mock(free=(11 if path == self.d else 15)*self.m.GIB)
@@ -183,3 +241,4 @@ class Maintenance(unittest.TestCase):
             clean.assert_not_called()
 
 if __name__ == '__main__': unittest.main()
+

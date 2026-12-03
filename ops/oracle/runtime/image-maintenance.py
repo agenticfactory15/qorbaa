@@ -18,6 +18,7 @@ OPT_IN = 'dangling-cleanup.enabled'
 RUN_LABEL = 'io.qorbaa.deploy.run'
 STAGE_LABEL = 'io.qorbaa.deploy.stage'
 LEDGER = 'built-images.json'
+LEGACY_REVIEW = 'reviewed-legacy-dangling.json'
 WARN_FREE = 12 * 1024**3
 TAG = re.compile(r'qorbaa-mvp-(?:rollback-)?(check|api|web|browser):[A-Za-z0-9_.-]+\Z')
 GIB = 1024 ** 3
@@ -95,7 +96,18 @@ def build_recorded(row, state_dir):
 def dangling_images():
     return set(command(['image', 'ls', '--filter', 'dangling=true', '--no-trunc', '-q']).split())
 
-def candidates(rows, protected, now, dangling=(), state_dir=STATE):
+def reviewed_legacy(control_dir):
+    path = pathlib.Path(control_dir) / LEGACY_REVIEW
+    if path.is_symlink():
+        raise Unsafe('Legacy image review must not be a symlink')
+    if not path.exists():
+        return set()
+    record = json.loads(path.read_text())
+    if not isinstance(record, list) or any(not isinstance(i, str) or not re.fullmatch(r'sha256:[a-f0-9]{64}', i) for i in record):
+        raise Unsafe('Invalid legacy image review; cleanup stopped')
+    return set(record)
+
+def candidates(rows, protected, now, dangling=(), state_dir=STATE, reviewed=()):
     result = []
     for row in rows:
         tags = row.get('RepoTags') or []
@@ -104,7 +116,7 @@ def candidates(rows, protected, now, dangling=(), state_dir=STATE):
         if tags:
             if not all(TAG.fullmatch(t) for t in tags):
                 continue
-        elif row['Id'] not in dangling or not build_recorded(row, state_dir):
+        elif row['Id'] not in dangling or not (row['Id'] in reviewed or build_recorded(row, state_dir)):
             continue
         try:
             # Docker timestamps can have nanoseconds; datetime accepts/truncates the fractional part.
@@ -116,6 +128,26 @@ def candidates(rows, protected, now, dangling=(), state_dir=STATE):
         if now - created >= datetime.timedelta(hours=24 if tags else 72):
             result.append(row)
     return sorted(result, key=lambda r: r['Created'], reverse=True)
+
+def review_legacy(ids, state_dir, control_dir):
+    """Explicit operator approval by full immutable ID, never a wildcard or a tag."""
+    if not ids or any(not re.fullmatch(r'sha256:[a-f0-9]{64}', i) for i in ids):
+        raise Unsafe('Review requires full sha256 image IDs')
+    _, protected, rows = inventory(state_dir)
+    now = datetime.datetime.now(datetime.timezone.utc)
+    requested = set(ids)
+    eligible = {r['Id'] for r in candidates(rows, protected, now, dangling_images(), state_dir, requested)
+                if not r.get('RepoTags')}
+    if not requested <= eligible:
+        raise Unsafe('Review includes a missing, protected, tagged, non-dangling or younger-than-72h image')
+    approved = reviewed_legacy(control_dir) | requested
+    path = pathlib.Path(control_dir) / LEGACY_REVIEW
+    temporary = path.with_suffix('.tmp')
+    with temporary.open('w') as file:
+        os.fchmod(file.fileno(), 0o600)
+        json.dump(sorted(approved), file)
+    temporary.replace(path)
+    return {'mode': 'review', 'reviewed_legacy_images': len(requested), 'deletion_performed': False}
 
 def save_report(control_dir, before, after, result):
     record = dict(timestamp=int(datetime.datetime.now(datetime.timezone.utc).timestamp()),
@@ -136,9 +168,11 @@ def cleanup(*, apply=False, state_dir=STATE, keep=(), minimum_free=0, control_di
     state_dir = pathlib.Path(state_dir)
     control_dir = pathlib.Path(control_dir or CONTROL)
     enabled = (control_dir / OPT_IN).is_file()
+    reviewed = reviewed_legacy(control_dir)
     baseline, protected, rows = inventory(state_dir, keep)
     now = datetime.datetime.now(datetime.timezone.utc)
-    selected = candidates(rows, protected, now, dangling_images(), state_dir)
+    dangling = dangling_images()
+    selected = candidates(rows, protected, now, dangling, state_dir, reviewed)
     pending = [row['Id'] for row in selected if not row.get('RepoTags')]
     eligible = [row for row in selected if enabled or row.get('RepoTags')]
     before = min(shutil.disk_usage(root).free, shutil.disk_usage(state_dir).free)
@@ -149,6 +183,10 @@ def cleanup(*, apply=False, state_dir=STATE, keep=(), minimum_free=0, control_di
               'refused_images': 0, 'containers_volumes_backups_secrets_untouched': True}
     if not apply:
         result['dangling_image_ids'] = pending
+        result['unreviewed_dangling_image_ids'] = sorted(
+            r['Id'] for r in rows if not r.get('RepoTags') and r['Id'] in dangling
+            and r['Id'] not in protected and r['Id'] not in reviewed and not build_recorded(r, state_dir))
+        result['reviewed_legacy_candidate_images'] = sum(i in reviewed for i in pending)
         result['low_space'] = before < WARN_FREE
         return result
     for row in eligible:
@@ -161,7 +199,8 @@ def cleanup(*, apply=False, state_dir=STATE, keep=(), minimum_free=0, control_di
         tags = current.get('RepoTags') or []
         if tags != (row.get('RepoTags') or []):
             continue
-        if not candidates([current], protected, now, dangling_images() if not tags else (), state_dir):
+        if not candidates([current], protected, now, dangling_images() if not tags else (), state_dir,
+                          reviewed_legacy(control_dir)):
             continue
         if not tags and (image(current['Id']).get('RepoTags') or []):
             continue
@@ -211,6 +250,8 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument('--apply', action='store_true')
     mode.add_argument('--enable-dangling', action='store_true', help='Enable tracked dangling image cleanup after reviewing a preview')
+    mode.add_argument('--review-legacy-dangling', nargs='+', metavar='SHA256_ID',
+                      help='Approve specific legacy dangling IDs after operator review; does not delete images')
     args = parser.parse_args()
     if os.geteuid() != 0:
         raise Unsafe('Run with sudo')
@@ -221,6 +262,9 @@ def main():
         if deploy_active(CONTROL):
             raise BlockingIOError()
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        if args.review_legacy_dangling:
+            print(json.dumps(review_legacy(args.review_legacy_dangling, STATE, CONTROL), indent=2))
+            return
         result = cleanup(apply=args.apply, state_dir=STATE)
         if args.enable_dangling:
             (CONTROL / OPT_IN).touch(mode=0o600)
@@ -236,3 +280,4 @@ if __name__ == '__main__':
     except Exception as error:
         print(json.dumps({'status': 'stopped', 'reason': str(error) if isinstance(error, Unsafe) else type(error).__name__}))
         raise SystemExit(1)
+
