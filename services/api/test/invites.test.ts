@@ -145,11 +145,26 @@ describe.skipIf(!url)('personal invitation (UX-SPEC §8.1)', () => {
     expect((await pool.query('select count(*)::int as n from person where account_id = $1', [p])).rows[0].n).toBe(1);
   });
 
+  it('a used invitation detached from its person remains closed even with no saved credential', async () => {
+    const t = await newInvite();
+    const path = `/api/invites/${t}`;
+    expect((await http().post(`${path}/verify`).send({ fatherName: 'عبدالله' })).body.verified).toBe(true);
+    const personId = demo.persons.fahd;
+    const acc = (await pool.query('select account_id from person where id = $1', [personId])).rows[0].account_id;
+    expect((await pool.query('select count(*)::int as n from credential where account_id = $1', [acc])).rows[0].n).toBe(0);
+    await pool.query('update person set account_id = null where id = $1', [personId]);
+    expect((await http().get(path)).body).toMatchObject({ state: 'used', returning: false });
+    const result = await http().post(`${path}/verify`).send({ fatherName: 'عبدالله' });
+    expect(result.body.verified).toBe(false);
+    expect(result.headers['set-cookie']).toBeUndefined();
+    expect((await pool.query('select account_id from person where id = $1', [personId])).rows[0].account_id).toBeNull();
+  });
+
   it('D-148: a member with no e-mail keeps entering by his own link after it expires; once he saves a sign-in it is closed', async () => {
     const t = await newInvite();
     expect((await http().post(`/api/invites/${t}/verify`).send({ fatherName: 'عبدالله' })).body.verified).toBe(true);
     await pool.query(`update invite set expires_at = now() - interval '1 day'`);
-    expect((await http().get(`/api/invites/${t}`)).body.state).toBe('open');
+    expect((await http().get(`/api/invites/${t}`)).body).toMatchObject({ state: 'open', returning: true });
     expect((await http().post(`/api/invites/${t}/verify`).send({ fatherName: 'سعد' })).body.verified).toBe(false); // still his father's name
     const again = await http().post(`/api/invites/${t}/verify`).send({ fatherName: 'عبدالله' });
     expect(again.body.verified).toBe(true);

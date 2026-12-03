@@ -16,6 +16,15 @@ const scripted = (...replies: Promise<Response>[]) => {
 };
 
 describe('personal invitation flow (UX-SPEC §8.1)', () => {
+  it('offers recovery options for a closed invitation without claiming the recipient saved a sign-in', async () => {
+    vi.stubGlobal('fetch', scripted(reply(view({ state: 'used' }))));
+    render(<Root path={`/i/${TOKEN}`} />);
+    expect(await screen.findByRole('heading', { name: 'استُخدم هذا الرابط' })).toBeTruthy();
+    expect(screen.queryByText(/انضم صاحب هذا الرابط وحفظ دخوله/)).toBeNull();
+    expect(screen.getByText(/إذا لم تحفظ دخولك، اطلب دعوة جديدة/)).toBeTruthy();
+    expect(screen.getByRole('link', { name: '«تسجيل الدخول»' }).getAttribute('href')).toBe('/sign-in');
+  });
+
   it('welcome → check → verified → «احفظ دخولك» or go in now (owner’s review)', async () => {
     const fetch = scripted(
       reply(view()),
