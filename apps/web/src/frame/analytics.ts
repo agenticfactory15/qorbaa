@@ -10,16 +10,56 @@ const KEY = import.meta.env.VITE_POSTHOG_KEY as string | undefined;
 const HOST = (import.meta.env.VITE_POSTHOG_HOST as string | undefined) || 'https://eu.i.posthog.com';
 let ready: Promise<PostHog | null> | null = null;
 
-/** /i/<token>, /join/<token>, /reset/<token>, /verify-email/<token>, and any uuid → placeholders. */
-export function route(path: string): string {
-  return path
-    .replace(/^\/f\/[^/?]+/, '/f/:family')
-    .replace(/^\/(i|join|reset|verify-email)\/[A-Za-z0-9_-]+/, '/$1/:token')
-    .replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g, ':id')
-    .replace(/\?.*$/, '');
+// These are report labels, not authorization rules. Keep fixed labels aligned with Root.tsx.
+// Unknown pages deliberately collapse instead of putting their pathname into analytics.
+const STATIC_ROUTES = new Set([
+  '/', '/feed', '/join', '/sign-in', '/account', '/profile/complete', '/tree',
+  '/tree/family-connections', '/tree/edits', '/tree/quality', '/tree/print', '/tree/changes',
+  '/family-settings', '/requests', '/approvals', '/family-setup', '/help/tree-photo',
+  '/admin/tree-photo', '/import', '/confirmations', '/invite', '/privacy', '/publish',
+  '/family', '/elders', '/tribes', '/ihsan/request', '/ihsan/referrals',
+  '/ihsan', '/fund', '/fund/approvals', '/fund/settings', '/sila', '/relatives/city',
+  '/gatherings', '/gatherings/new', '/messages', '/games', '/games/abilities',
+  '/games/champions', '/games/privacy', '/games/challenge', '/moderation', '/feedback',
+  '/admin', '/notifications', '/consents', '/inbox',
+]);
+
+/** Return only a fixed route label; never preserve an origin, query, fragment, or user input. */
+export function route(value: string): string {
+  let path = value;
+  if (/^https?:\/\//i.test(path)) {
+    try { path = new URL(path).pathname; } catch { return '/other'; }
+  }
+  if (!path.startsWith('/') || path.startsWith('//')) return '/other';
+  path = (path.split(/[?#]/, 1)[0] ?? '').replace(/\/+$/, '') || '/';
+  if (STATIC_ROUTES.has(path) || /^\/games\/(?:matrix|seq|eagle|color|pattern|rotate)(?:\/play)?$/.test(path)) return path;
+  const bearer = /^\/(i|join|reset|verify-email|g|c)\/[^/]+$/.exec(path);
+  if (bearer) return '/' + bearer[1] + '/:token';
+  if (/^\/f\/[^/]+$/.test(path)) return '/f/:family';
+  const record = /^\/(tree|import|post|notes|wafa|card|family|lineage|ihsan\/case|gatherings|messages|games\/challenge)\/[^/]+$/.exec(path);
+  if (record) return '/' + record[1] + '/:id';
+  if (/^\/family\/[^/]+\/booklet$/.test(path)) return '/family/:id/booklet';
+  return '/other';
 }
 
-const URL_KEYS = ['$current_url', '$pathname', '$referrer', '$initial_current_url', '$initial_pathname', '$initial_referrer', '$referring_domain', '$initial_referring_domain'];
+const ROUTE_PROPS = new Set(['route', '$current_url', '$pathname']);
+const PRIVATE_CONTEXT = /(?:url|pathname|referr|campaign|domain|utm_|(?:^|[_$])click_id|(?:^|[_$])(?:gclid|dclid|fbclid|msclkid|ttclid|gbraid|wbraid|twclid|li_fat_id|mc_cid|igshid|rdt_cid|sccid)$|search_keyword|(?:^|[_$])(?:host|title|href|query|hash)$)/i;
+
+type Capture = { properties: Record<string, unknown>; $set?: unknown; $set_once?: unknown };
+
+/** Last SDK hook before enqueue/send; also strips person context assembled after sanitize_properties. */
+export function redactCapture<T extends Capture>(payload: T | null): T | null {
+  if (!payload) return null;
+  const { $set: _set, $set_once: _setOnce, ...clean } = payload;
+  return {
+    ...clean,
+    properties: Object.fromEntries(Object.entries(payload.properties).flatMap(([key, value]) => {
+      if (ROUTE_PROPS.has(key)) return typeof value === 'string' ? [[key, route(value)]] : [];
+      if (key === '$set' || key === '$set_once' || PRIVATE_CONTEXT.test(key)) return [];
+      return [[key, value]];
+    })),
+  } as T;
+}
 
 /** Loads PostHog only when a key is configured (it is not in the bundle otherwise). */
 function start(): Promise<PostHog | null> {
@@ -38,13 +78,9 @@ function start(): Promise<PostHog | null> {
       person_profiles: 'identified_only',
       persistence: 'localStorage',
       ip: false,
-      sanitize_properties: props => {
-        for (const k of URL_KEYS) {
-          const v = props[k];
-          if (typeof v === 'string') props[k] = v.startsWith('http') ? (() => { try { const u = new URL(v); return `${u.origin}${route(u.pathname)}`; } catch { return ''; } })() : route(v);
-        }
-        return props;
-      },
+      save_referrer: false,
+      store_google: false,
+      before_send: redactCapture,
     });
     return posthog;
   }, () => null));
@@ -56,7 +92,7 @@ export function identify(analytics: string | null): void {
 }
 
 export function pageview(path: string): void {
-  void start().then(ph => ph?.capture('$pageview', { $current_url: `${location.origin}${route(path)}`, route: route(path) }));
+  void start().then(ph => ph?.capture('$pageview', { $current_url: route(path), route: route(path) }));
 }
 
 /** A named event with counts or fixed words only. */
