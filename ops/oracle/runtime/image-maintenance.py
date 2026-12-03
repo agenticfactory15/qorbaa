@@ -72,11 +72,11 @@ def inventory(state_dir=STATE, keep=()):
     rows = json.loads(command(['image', 'inspect'] + ids)) if ids else []
     # Current and operator-reviewed rollback records above protect their pins by identity.
     # Historical pins from older deployments expire with their images instead of growing forever.
-    # Retain two newest tagged images of each build stage, including failed runs.
-    for part in ('check', 'api', 'web', 'browser'):
+    # Keep one browser for the shared Chromium layers. The workspace check image is disposable.
+    for part, count in (('api', 2), ('web', 2), ('browser', 1)):
         tagged = [r for r in rows if any(t.startswith('qorbaa-mvp-'+part+':') for t in r.get('RepoTags') or [])]
         tagged.sort(key=lambda r: (r.get('Created', ''), r['Id']), reverse=True)
-        protected.update(r['Id'] for r in tagged[:2])
+        protected.update(r['Id'] for r in tagged[:count])
     return containers, protected, rows
 
 def build_recorded(row, state_dir):
@@ -95,6 +95,15 @@ def build_recorded(row, state_dir):
 def dangling_images():
     return set(command(['image', 'ls', '--filter', 'dangling=true', '--no-trunc', '-q']).split())
 
+def temporary_test_image(row, tags, state_dir):
+    labels = (row.get('Config') or {}).get('Labels') or {}
+    stage = labels.get(STAGE_LABEL)
+    revision = labels.get('org.opencontainers.image.revision', '')
+    return (stage in ('check', 'browser')
+            and re.fullmatch(r'[a-f0-9]{40}', revision)
+            and tags == [f'qorbaa-mvp-{stage}:{revision[:12]}-{labels.get(RUN_LABEL)}']
+            and build_recorded(row, state_dir))
+
 def candidates(rows, protected, now, dangling=(), state_dir=STATE):
     result = []
     for row in rows:
@@ -104,8 +113,11 @@ def candidates(rows, protected, now, dangling=(), state_dir=STATE):
         if tags:
             if not all(TAG.fullmatch(t) for t in tags):
                 continue
+            minimum_age = 0 if temporary_test_image(row, tags, state_dir) else 24
         elif row['Id'] not in dangling or not build_recorded(row, state_dir):
             continue
+        else:
+            minimum_age = 72
         try:
             # Docker timestamps can have nanoseconds; datetime accepts/truncates the fractional part.
             created = datetime.datetime.fromisoformat(row['Created'].replace('Z', '+00:00'))
@@ -113,7 +125,7 @@ def candidates(rows, protected, now, dangling=(), state_dir=STATE):
             raise Unsafe('Invalid image age; cleanup stopped')
         if created.tzinfo is None:
             raise Unsafe('Image age has no timezone; cleanup stopped')
-        if now - created >= datetime.timedelta(hours=24 if tags else 72):
+        if now - created >= datetime.timedelta(hours=minimum_age):
             result.append(row)
     return sorted(result, key=lambda r: r['Created'], reverse=True)
 
@@ -138,14 +150,19 @@ def cleanup(*, apply=False, state_dir=STATE, keep=(), minimum_free=0, control_di
     enabled = (control_dir / OPT_IN).is_file()
     baseline, protected, rows = inventory(state_dir, keep)
     now = datetime.datetime.now(datetime.timezone.utc)
-    selected = candidates(rows, protected, now, dangling_images(), state_dir)
+    dangling = dangling_images()
+    selected = candidates(rows, protected, now, dangling, state_dir)
     pending = [row['Id'] for row in selected if not row.get('RepoTags')]
+    untracked = sum(row['Id'] in dangling and row['Id'] not in protected
+                    and not row.get('RepoTags') and not build_recorded(row, state_dir)
+                    for row in rows)
     eligible = [row for row in selected if enabled or row.get('RepoTags')]
     before = min(shutil.disk_usage(root).free, shutil.disk_usage(state_dir).free)
     result = {'mode': 'apply' if apply else 'preview', 'candidate_images': len(eligible),
               'protected_images': sum(r['Id'] in protected for r in rows),
               'free_gib_before': round(before/GIB, 2), 'removed_images': 0, 'removed_dangling_images': 0,
               'dangling_cleanup_enabled': enabled, 'candidate_dangling_images': len(pending),
+              'untracked_dangling_images': untracked,
               'refused_images': 0, 'containers_volumes_backups_secrets_untouched': True}
     if not apply:
         result['dangling_image_ids'] = pending

@@ -120,6 +120,7 @@ class UpgradeEntrypoint(unittest.TestCase):
         self.assertGreater(maintenance[1][0],max(n for n,c in enumerate(host.calls) if 'up' in c))
         builds=[c[c.index('-t')+1] for c in host.calls if 'build' in c]
         self.assertEqual(builds,['qorbaa-mvp-'+x+':'+TARGET[:12]+'-20261119T081900Z-ab12' for x in ('check','api','web','browser')])
+        self.assertEqual(maintenance[1][1]['keep'],builds[1:3])
         self.assertEqual(json.loads((run/'built-images.json').read_text()),dict(zip(self.r.BUILD_STAGES,map(host.tags.__getitem__,builds))))
         self.assertEqual(host.tags['qorbaa-mvp-rollback-api:20261119T081900Z-ab12'],host.live['api'])
         compat=[c for c in host.calls if 'run' in c and '-d' in c and any('-old' in x for x in c)]
