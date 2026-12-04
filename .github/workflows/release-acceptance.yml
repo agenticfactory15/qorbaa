@@ -2,27 +2,41 @@ name: synthetic release acceptance
 
 on:
   pull_request:
-    paths:
-      - 'apps/**'
-      - 'services/**'
-      - 'packages/**'
-      - 'tests/package*.json'
-      - 'ops/acceptance/**'
-      - '.github/workflows/release-acceptance.yml'
-      - 'package.json'
-      - 'pnpm-lock.yaml'
-      - 'pnpm-workspace.yaml'
-      - 'tsconfig.base.json'
-      - 'design-system/**'
+    types: [opened, synchronize, reopened, edited]
   workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
+  candidate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      mode: ${{ steps.classify.outputs.mode }}
+      classification: ${{ steps.classify.outputs.classification }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - id: classify
+        run: node ops/acceptance/release-result.cjs classify
+      - run: node --test ops/acceptance/*.test.cjs
+
   browser-acceptance:
+    needs: candidate
+    if: needs.candidate.outputs.mode == 'browser'
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [integrated, founder]
     services:
       postgres:
         image: postgres:16
@@ -37,9 +51,11 @@ jobs:
     env:
       QORBAA_E2E_DATABASE_URL: postgres://qurba:disposable-acceptance-only@127.0.0.1:5432/gov_e2e
       QORBAA_E2E_PLAYWRIGHT: ${{ github.workspace }}/tests/node_modules/playwright
+      CLASSIFICATION: ${{ needs.candidate.outputs.classification }}
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: ${{ github.sha }}
           persist-credentials: false
       - uses: pnpm/action-setup@v4
         with:
@@ -47,20 +63,53 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-          cache: pnpm
+      - name: Verify browser checkout
+        run: node ops/acceptance/release-result.cjs verify
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
       - run: npm ci --prefix tests --ignore-scripts --no-audit --no-fund
       - run: node tests/node_modules/playwright/cli.js install --with-deps chromium --only-shell
       - name: Run real API and browser journeys on fresh synthetic PostgreSQL
+        run: node ops/acceptance/e2e-run.cjs "${SUITE}"
         env:
+          SUITE: ${{ matrix.suite }}
           QORBAA_E2E_OUTPUT: ${{ runner.temp }}/qorbaa-browser-acceptance
-        run: node ops/acceptance/e2e-run.cjs
-      - name: Preserve the synthetic acceptance verdict
-        if: always()
+      - name: Validate and bind browser evidence to the candidate
+        run: node ops/acceptance/release-result.cjs record "${SUITE}"
+        env:
+          SUITE: ${{ matrix.suite }}
+          QORBAA_E2E_OUTPUT: ${{ runner.temp }}/qorbaa-browser-acceptance
+      - name: Preserve validated synthetic evidence
         uses: actions/upload-artifact@v4
         with:
-          name: browser-acceptance-${{ github.sha }}
-          path: ${{ runner.temp }}/qorbaa-browser-acceptance/gate-summary.json
-          if-no-files-found: ignore
+          name: browser-acceptance-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.suite }}
+          path: ${{ runner.temp }}/qorbaa-browser-acceptance/release-evidence.json
+          if-no-files-found: error
           retention-days: 7
+
+  required-result:
+    name: ${{ github.event_name == 'pull_request' && 'Qorbaa release acceptance' || 'Qorbaa manual release acceptance' }}
+    needs: [candidate, browser-acceptance]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Retrieve browser evidence from this attempt
+        if: needs.browser-acceptance.result == 'success'
+        uses: actions/download-artifact@v4
+        with:
+          pattern: browser-acceptance-${{ github.run_id }}-${{ github.run_attempt }}-*
+          path: ${{ runner.temp }}/qorbaa-release-evidence
+      - name: Decide required release result
+        env:
+          CLASSIFICATION: ${{ needs.candidate.outputs.classification }}
+          CLASSIFY_STATUS: ${{ needs.candidate.result }}
+          BROWSER_STATUS: ${{ needs.browser-acceptance.result }}
+        run: node ops/acceptance/release-result.cjs result

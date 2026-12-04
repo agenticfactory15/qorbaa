@@ -2,10 +2,11 @@
 
 const { spawn, execFileSync } = require('node:child_process');
 const { once } = require('node:events');
-const { existsSync, readFileSync } = require('node:fs');
+const { existsSync, mkdirSync, readFileSync } = require('node:fs');
 const { createServer } = require('node:net');
 const path = require('node:path');
 const { testDatabase } = require('./e2e-gate.cjs');
+const { validateSummary } = require('./release-result.cjs');
 
 const repo = path.resolve(__dirname, '../..');
 const api = path.join(repo, 'services/api');
@@ -79,7 +80,21 @@ async function shutdown() {
   }));
 }
 
+function integratedJourney() {
+  const seed = capture(['dist/dev/seed-demo.js'], api);
+  const token = seed.match(/\/i\/([A-Za-z0-9_-]+)/);
+  if (!token) throw new Error('Synthetic seed did not produce the expected invite.');
+  const tokens = JSON.parse(capture(['ops/acceptance/e2e-tokens.cjs', api], repo));
+  tokens.fahd = token[1];
+  if (['fahd', 'noura', 'salman'].some(k => typeof tokens[k] !== 'string' || !/^[A-Za-z0-9_-]+$/.test(tokens[k]))) {
+    throw new Error('Synthetic invite format was not recognized.');
+  }
+  return ['ops/acceptance/e2e-journeys.cjs', repo, JSON.stringify(tokens)];
+}
+
 async function main() {
+  const suite = process.argv[2] ?? 'integrated';
+  if (!['integrated', 'founder'].includes(suite)) throw new Error('Unknown browser suite.');
   const db = testDatabase(process.env.QORBAA_E2E_DATABASE_URL);
   const evidence = process.env.QORBAA_E2E_OUTPUT;
   if (!evidence || !path.isAbsolute(evidence) || existsSync(evidence)) {
@@ -90,31 +105,47 @@ async function main() {
   Object.assign(env, { DATABASE_URL: db, QORBAA_E2E_DATABASE_URL: db, APP_ORIGIN: origin, WEB_ORIGIN: origin,
     HOST: '127.0.0.1', PORT: '3100', NODE_ENV: 'test', NOTES_KEY: randomBytes(32).toString('base64'),
     PUSH_WORKER: 'off', MAINTENANCE_WORKER: 'off' });
-  // The acceptance harness mutates data. Start only with a newly provisioned empty database.
-  capture(['-e', "const pg=require('pg'); const client=new pg.Client({connectionString:process.env.DATABASE_URL}); (async()=>{await client.connect(); try {const q=await client.query('select count(*)::int as n from information_schema.tables where table_schema = current_schema()');if(q.rows[0].n!==0)process.exitCode=1;}finally{await client.end()}})().catch(()=>process.exitCode=1);"], api);
+  // Each suite mutates its own empty PG16 fixture. The founder suite starts without demo seed data.
+  try {
+    capture(['-e', `const { Client } = require('pg');
+      const client = new Client({ connectionString: process.env.DATABASE_URL });
+      (async () => {
+        await client.connect();
+        try {
+          const { rows: [row] } = await client.query(\`select current_setting('server_version_num')::int as version,
+            (select count(*)::int from information_schema.tables where table_schema = current_schema()) as tables\`);
+          if (row.version < 160000 || row.version >= 170000 || row.tables !== 0) process.exitCode = 1;
+        } finally { await client.end(); }
+      })().catch(() => { process.exitCode = 1; });`], api);
+  } catch {
+    throw new Error('Could not verify a fresh disposable PostgreSQL 16 fixture.');
+  }
   capture(['dist/db/migrate-cli.js'], api);
-  const seed = capture(['dist/dev/seed-demo.js'], api);
-  const token = seed.match(/\/i\/([A-Za-z0-9_-]+)/);
-  if (!token) throw new Error('Synthetic seed did not produce the expected invite.');
-  const tokens = JSON.parse(capture(['ops/acceptance/e2e-tokens.cjs', api], repo));
-  tokens.fahd = token[1];
-  if (['fahd', 'noura', 'salman'].some(k => typeof tokens[k] !== 'string' || !/^[A-Za-z0-9_-]+$/.test(tokens[k]))) {
-    throw new Error('Synthetic invite format was not recognized.');
+  const summaryPath = path.join(evidence, 'gate-summary.json');
+  let args;
+  if (suite === 'founder') {
+    mkdirSync(evidence);
+    env.QORBAA_FOUNDER_154_OUTPUT = summaryPath;
+    args = ['ops/acceptance/e2e-founder-154.cjs'];
+  } else {
+    args = integratedJourney();
   }
   const service = start(['dist/main.js'], api, 'qurba-api listening on 127.0.0.1:3100');
   await health('http://127.0.0.1:3100/healthz', service);
   const proxy = start(['ops/acceptance/e2e-serve.cjs', path.join(repo, 'apps/web/dist')], repo, 'web on 127.0.0.1:8080');
   await health(origin + '/healthz', proxy);
-  const journey = spawn(process.execPath, ['ops/acceptance/e2e-journeys.cjs', repo, JSON.stringify(tokens)], {
+  const journey = spawn(process.execPath, args, {
     cwd: repo, env, stdio: 'ignore',
   });
-  const timeout = setTimeout(() => journey.kill(), 300_000);
+  const timeout = setTimeout(() => journey.kill('SIGKILL'), 300_000);
   let code;
   try { [code] = await once(journey, 'exit'); }
   finally { clearTimeout(timeout); }
-  const summary = JSON.parse(readFileSync(path.join(evidence, 'gate-summary.json'), 'utf8'));
-  console.log('Synthetic browser acceptance:', JSON.stringify(summary));
-  if (code !== 0 || summary.ok !== true) process.exitCode = 1;
+  if (!existsSync(summaryPath)) throw new Error(`${suite} browser evidence is missing.`);
+  const summary = JSON.parse(readFileSync(summaryPath, 'utf8'));
+  if (Number.isSafeInteger(summary?.passed)) console.log(`${suite} reported ${summary.passed} passed checks.`);
+  if (code !== 0) throw new Error(`${suite} browser process failed or was aborted.`);
+  validateSummary(suite, summary);
 }
 
 main().catch(error => {
