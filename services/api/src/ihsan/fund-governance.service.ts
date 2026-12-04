@@ -178,7 +178,7 @@ export class FundGovernanceService {
    */
   async recordDisbursement(account: string, id: string, b: Record<string, unknown>) {
     const transfer = typeof b.transferRef === 'string' && b.transferRef.trim() ? b.transferRef.trim().slice(0, 80) : null;
-    return tx(this.pool, async c => {
+    const result = await tx(this.pool, async c => {
       const r0 = (await c.query<{ fund_id: string }>('select fund_id from disbursement_request where id = $1', [ID.test(id) ? id : '00000000-0000-0000-0000-000000000000'])).rows[0];
       if (!r0) throw new NotFoundException({ error: 'not_found' });
       await c.query('select 1 from fund where id = $1 for update', [r0.fund_id]);
@@ -190,7 +190,8 @@ export class FundGovernanceService {
       const approverOk = r.mode === 'single' ? r.approved_by === r.requested_by && requesterOk : !!r.approved_by && r.approved_by !== r.requested_by && await this.authorized(c, r.fund_id, r.approved_by);
       if (!requesterOk || !approverOk) {
         await c.query(`update disbursement_request set state = 'pending', approved_by = null, approved_at = null where id = $1`, [id]);
-        throw new ConflictException({ error: 'approval_stale' });
+        // Commit the reset before reporting the conflict; throwing here would roll it back.
+        return null;
       }
       const bal = await this.balance(c, r.fund_id, r.purpose);
       if (Number(r.amount_sar) > bal) throw new ConflictException({ error: 'insufficient_balance' });
@@ -201,6 +202,8 @@ export class FundGovernanceService {
       await this.roles.audit(c, account, 'fund.disburse', `case:${r.case_id}`, { request: id, disbursement: d.rows[0]!.id, amount: Number(r.amount_sar), purpose: r.purpose, mode: r.mode });
       return { state: 'recorded', disbursementId: d.rows[0]!.id };
     });
+    if (result === null) throw new ConflictException({ error: 'approval_stale' });
+    return result;
   }
 
   private async balance(c: Db, fund: string, purpose: 'sadaqa' | 'zakat'): Promise<number> {

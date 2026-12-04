@@ -110,6 +110,32 @@ describe.skipIf(!testUrl)('fund governance', () => {
     expect((await q(`select 1 from inbox_item where kind = 'fund_account_changed'`)).length).toBeGreaterThan(0);
   });
 
+  it('FUN-04: a stale independent approval resets and an eligible reviewer can approve again', async () => {
+    const ca = await admin();
+    const cn = await verified(ctx, 'noura');
+    const cs = await verified(ctx, 'salman');
+    const { fund, caseId } = await fundWithCase(ca, cn);
+    await q("insert into role_assignment (account_id, role, scope_type, scope_id) values ($1, 'fund_reviewer', 'fund', $3), ($2, 'fund_reviewer', 'fund', $3)", [await acc('fahd'), await acc('salman'), fund]);
+    const created = await http().post('/api/fund/cases/' + caseId + '/disburse').set('cookie', cn).send({ amount: 100, purpose: 'sadaqa' });
+    expect(created.body).toMatchObject({ state: 'pending', mode: 'dual' });
+    const id = created.body.id;
+    const route = '/api/fund/disbursements/' + id;
+    expect((await http().post(route + '/approve').set('cookie', ca)).body).toEqual({ state: 'approved' });
+    await q("update role_assignment set ends = now() where account_id = $1 and role = 'fund_reviewer' and scope_id = $2 and ends is null", [await acc('fahd'), fund]);
+
+    const stale = await http().post(route + '/record').set('cookie', cn).send({ transferRef: 'SYNTHETIC-FUN04' });
+    expect(stale.status).toBe(409);
+    expect(stale.body).toMatchObject({ error: 'approval_stale' });
+    expect(await q('select state, approved_by, approved_at from disbursement_request where id = $1', [id])).toEqual([{ state: 'pending', approved_by: null, approved_at: null }]);
+    expect(await q('select id from disbursement where request_id = $1', [id])).toEqual([]);
+    const former = await http().post(route + '/approve').set('cookie', ca);
+    expect(former.status).toBe(404); // preserve the endpoint's existing resource concealment
+    expect(former.body).toMatchObject({ error: 'not_found' });
+    expect((await http().post(route + '/approve').set('cookie', cs)).body).toEqual({ state: 'approved' });
+    expect((await http().post(route + '/record').set('cookie', cn).send({ transferRef: 'SYNTHETIC-FUN04' })).body).toMatchObject({ state: 'recorded' });
+    expect(await q('select approved_by_1, approved_by_2 from disbursement where request_id = $1', [id])).toEqual([{ approved_by_1: await acc('noura'), approved_by_2: await acc('salman') }]);
+  });
+
   it('succession: the moderator ends a treasurer\'s role; his pending requests close, his approvals reopen, records keep his name', async () => {
     const ca = await admin();
     const cn = await verified(ctx, 'noura');

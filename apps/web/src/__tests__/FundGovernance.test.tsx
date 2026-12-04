@@ -51,4 +51,74 @@ describe('fund governance screens', () => {
     expect(await screen.findByText('حُفظت إعدادات الصندوق.')).toBeTruthy();
     expect(screen.getByText('تحديد الأمين')).toBeTruthy();
   });
+
+  it('spending: on 409 approval_stale, suppresses stale record affordance while reconciling, retains warning, and refetches without retrying POST', async () => {
+    const staleList = [
+      { id: 'd2', purpose: 'sadaqa', amount: 200, note: null, mode: 'dual', state: 'approved', requestedBy: 'نورة', approvedBy: 'فهد', mine: true, canApprove: false, canRecord: true, transferRef: null },
+    ];
+    const freshList = [
+      { id: 'd2', purpose: 'sadaqa', amount: 200, note: null, mode: 'dual', state: 'pending', requestedBy: 'نورة', approvedBy: null, mine: true, canApprove: false, canRecord: false, transferRef: null },
+    ];
+    let resolveRefetch!: (r: Response) => void;
+    let getCount = 0;
+    const f = vi.fn((u: string) => {
+      const url = String(u);
+      if (url.endsWith('/record')) return reply({ error: 'approval_stale' }, 409);
+      getCount += 1;
+      if (getCount === 1) return reply(staleList);
+      return new Promise<Response>(r => { resolveRefetch = r; });
+    });
+    vi.stubGlobal('fetch', f);
+    render(<DisbursementsPanel />);
+    expect(await screen.findByRole('button', { name: 'سجّل الصرف الذي تم خارج قربى' })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'سجّل الصرف الذي تم خارج قربى' }));
+
+    expect(await screen.findByText('من اعتمد الطلب لم يعد مخوّلًا، فعاد الطلب للاعتماد من جديد.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'سجّل الصرف الذي تم خارج قربى' })).toBeNull();
+    expect(screen.queryByLabelText(/مرجع التحويل/)).toBeNull();
+    expect(getCount).toBe(2);
+
+    resolveRefetch(new Response(JSON.stringify(freshList), { status: 200, headers: { 'content-type': 'application/json' } }));
+
+    expect(await screen.findByText('ينتظر الاعتماد')).toBeTruthy();
+    expect(screen.getByText('من اعتمد الطلب لم يعد مخوّلًا، فعاد الطلب للاعتماد من جديد.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'سجّل الصرف الذي تم خارج قربى' })).toBeNull();
+    expect(f.mock.calls.filter(c => String(c[0]).endsWith('/record'))).toHaveLength(1);
+  });
+
+  it('spending: provides safe list retry if refresh fails after 409 approval_stale', async () => {
+    const staleList = [
+      { id: 'd2', purpose: 'sadaqa', amount: 200, note: null, mode: 'dual', state: 'approved', requestedBy: 'نورة', approvedBy: 'فهد', mine: true, canApprove: false, canRecord: true, transferRef: null },
+    ];
+    const freshList = [
+      { id: 'd2', purpose: 'sadaqa', amount: 200, note: null, mode: 'dual', state: 'pending', requestedBy: 'نورة', approvedBy: null, mine: true, canApprove: false, canRecord: false, transferRef: null },
+    ];
+    let getCount = 0;
+    const f = vi.fn((u: string) => {
+      const url = String(u);
+      if (url.endsWith('/record')) return reply({ error: 'approval_stale' }, 409);
+      getCount += 1;
+      if (getCount === 1) return reply(staleList);
+      if (getCount === 2) return reply({ error: 'server_error' }, 500);
+      return reply(freshList);
+    });
+    vi.stubGlobal('fetch', f);
+    render(<DisbursementsPanel />);
+    expect(await screen.findByRole('button', { name: 'سجّل الصرف الذي تم خارج قربى' })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'سجّل الصرف الذي تم خارج قربى' }));
+
+    expect(await screen.findByText('تعذّر تحديث قائمة الطلبات.')).toBeTruthy();
+    expect(screen.getByText('من اعتمد الطلب لم يعد مخوّلًا، فعاد الطلب للاعتماد من جديد.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'سجّل الصرف الذي تم خارج قربى' })).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'أعد تحميل القائمة' }));
+
+    expect(await screen.findByText('ينتظر الاعتماد')).toBeTruthy();
+    expect(screen.queryByText('تعذّر تحديث قائمة الطلبات.')).toBeNull();
+    expect(screen.getByText('من اعتمد الطلب لم يعد مخوّلًا، فعاد الطلب للاعتماد من جديد.')).toBeTruthy();
+    expect(f.mock.calls.filter(c => String(c[0]).endsWith('/record'))).toHaveLength(1);
+    expect(getCount).toBe(3);
+  });
 });

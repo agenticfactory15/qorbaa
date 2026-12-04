@@ -1,7 +1,7 @@
 // #152 phase 3 screens (D-221 to D-224): spending requests and their independent approval, the record of a transfer made
 // outside Qurba, bank account changes after re-authentication, and the fund's own settings and succession for the
 // family's moderator. The server decides and checks everything again; these screens show its answers.
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { toArabicDigits as AR } from '@qurba/calendar';
 import { ApiError } from '../auth/api';
 import type { SearchHit } from '../tree/api';
@@ -48,9 +48,41 @@ export function DisbursementsPanel() {
   const [list, setList] = useState<Disb[] | null | 'x'>(null);
   const [msg, setMsg] = useState<string | null>(null);
   const [refs, setRefs] = useState<Record<string, string>>({});
-  const load = () => call<Disb[]>('fund/disbursements').then(setList, () => setList('x'));
+  const [staleIds, setStaleIds] = useState<Record<string, true>>({});
+  const [refreshErr, setRefreshErr] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+  const hasListRef = useRef(false);
+  const load = async () => {
+    setRefreshing(true);
+    try {
+      const next = await call<Disb[]>('fund/disbursements');
+      hasListRef.current = true;
+      setList(next);
+      setRefreshErr(false);
+      setStaleIds({});
+    } catch {
+      if (hasListRef.current) setRefreshErr(true);
+      else setList('x');
+    } finally {
+      setRefreshing(false);
+    }
+  };
   useEffect(() => { void load(); }, []);
   const act = (p: Promise<unknown>, ok: string) => p.then(() => { setMsg(ok); void load(); }, e => setMsg(fundErrorText(codeOf(e))));
+  const record = async (id: string) => {
+    try {
+      await call(`fund/disbursements/${id}/record`, 'POST', { transferRef: refs[id] ?? '' });
+      setMsg('سُجّل الصرف.');
+      void load();
+    } catch (e) {
+      const code = codeOf(e);
+      setMsg(fundErrorText(code));
+      if (code === 'approval_stale') {
+        setStaleIds(s => ({ ...s, [id]: true }));
+        void load();
+      }
+    }
+  };
   if (list === 'x') return <p className="hint">طلبات الصرف لأمناء الصندوق ومراجعه المالي.</p>;
   if (!list) return <p className="hint" aria-busy="true">لحظة…</p>;
   return (
@@ -58,6 +90,12 @@ export function DisbursementsPanel() {
       <h2 className="subtitle" id="disb-h">طلبات الصرف</h2>
       <p className="hint">يُقدَّم الطلب، ثم يعتمده حساب مخوّل آخر، ثم يُسجَّل الصرف بعد التحويل من البنك. قُربى لا تحوّل المال.</p>
       {msg && <p className="note" role="status">{msg}</p>}
+      {refreshErr && (
+        <div className="row-actions">
+          <p className="alert" role="alert">تعذّر تحديث قائمة الطلبات.</p>
+          <button type="button" className="btn quiet small" disabled={refreshing} onClick={() => void load()}>أعد تحميل القائمة</button>
+        </div>
+      )}
       {list.length === 0 && <p className="hint">لا طلبات صرف بعد.</p>}
       <ul className="edits">{list.map(d => (
         <li key={d.id} className={`edit ${DSTATE[d.state]?.cls ?? ''} flow`}>
@@ -68,9 +106,9 @@ export function DisbursementsPanel() {
             <button type="button" className="btn quiet small" onClick={() => void act(call(`fund/disbursements/${d.id}/reject`, 'POST', {}), 'لم يُعتمد.')}>لا يُعتمد</button>
           </div>}
           {d.mine && d.state === 'pending' && <button type="button" className="btn quiet small" onClick={() => void act(call(`fund/disbursements/${d.id}/reject`, 'POST', {}), 'أُلغي الطلب.')}>ألغِ الطلب</button>}
-          {d.canRecord && <div className="flow">
+          {d.canRecord && !staleIds[d.id] && <div className="flow">
             <label className="field"><span>مرجع التحويل البنكي <small className="hint">(اختياري)</small></span><input dir="ltr" maxLength={80} value={refs[d.id] ?? ''} onChange={e => setRefs(r => ({ ...r, [d.id]: e.target.value }))} /></label>
-            <button type="button" className="btn primary small" onClick={() => void act(call(`fund/disbursements/${d.id}/record`, 'POST', { transferRef: refs[d.id] ?? '' }), 'سُجّل الصرف.')}>سجّل الصرف الذي تم خارج قربى</button>
+            <button type="button" className="btn primary small" onClick={() => void record(d.id)}>سجّل الصرف الذي تم خارج قربى</button>
           </div>}
         </li>
       ))}</ul>
