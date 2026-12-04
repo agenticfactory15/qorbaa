@@ -39,6 +39,8 @@ jobs:
       - run: pnpm --filter @qurba/gedcom build
       - run: pnpm typecheck
       - run: pnpm test
+      - name: Test release acceptance gate contract
+        run: node --test ops/acceptance/e2e-gate.test.cjs
       - run: pnpm build
 
   lineage-deployment:
