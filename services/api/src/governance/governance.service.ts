@@ -152,16 +152,21 @@ export class GovernanceService {
       for (const f of ctx.families) {
         const rules = await this.rulesAt(this.pool, f.family, f.version);
         for (const e of effects) {
-          const fams = e.family ? [e.family] : await this.familiesOf(this.pool, e.target);
-          if (fams.length && !fams.includes(f.family)) continue;
+          let fams = e.family ? [e.family] : await this.familiesOf(this.pool, e.target);
+          if (!fams.length) fams = await this.familiesOf(this.pool, me); // same fallback as at submission
+          if (!fams.includes(f.family)) continue;
           if (!(await this.isModerator(this.pool, actor, f.family)) && !this.inScope(kin, me, e.target, rules[e.category].scope)) throw new ForbiddenException({ error: 'governance_scope' });
+          // An effect whose category needs a stricter tier than the one this request was approved under is not covered
+          // (same-family escalation); a moderator-level approver acts directly and is not subject to it.
+          if (APPROVAL_RANK[rules[e.category].approval] > APPROVAL_RANK[f.approval] && !(await this.approves(this.pool, actor, f.family, e.category))) throw new ForbiddenException({ error: 'governance_stale' });
         }
       }
       // #175: the approval covers the whole effect it was filed for. An effect that now also reaches a family the request
       // was not filed for (the data changed after approval) is not covered: it runs only if that family would let this
       // author act directly. Otherwise it stays nonapplicable, with a generic code and nothing written.
       for (const e of effects) {
-        const fams = e.family ? [e.family] : await this.familiesOf(this.pool, e.target);
+        let fams = e.family ? [e.family] : await this.familiesOf(this.pool, e.target);
+        if (!fams.length) fams = await this.familiesOf(this.pool, me);
         for (const family of fams) {
           if (ctx.families.some(f => f.family === family)) continue;
           if (await this.approves(this.pool, actor, family, e.category)) continue;

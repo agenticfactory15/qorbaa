@@ -36,10 +36,27 @@ describe.skipIf(!testUrl)('governance #175: request states', () => {
     const { cn, id } = await filed();
     const listed = (await http().get('/api/governance/requests/approvals').set('cookie', cn)).body as { id: string; summary: Record<string, unknown> }[];
     expect(listed.map(x => x.id)).toEqual([id]);
-    expect(Object.keys(listed[0]!.summary).sort()).toEqual(['action', 'name', 'relation']);
+    expect(Object.keys(listed[0]!.summary).sort()).toEqual(['action', 'name', 'relation', 'to']);
     expect((await vote(cn, id, 'yes')).body).toEqual({ state: 'pending' });
     expect(await named('ماجد')).toBe(0);
     expect(await states(id)).toEqual({ state: 'pending', failure: null });
+  });
+
+  it('D-101: a reviewer who may not see the target is refused at vote() with the generic not_an_approver, and nothing is recorded', async () => {
+    const { cs, fam } = await filed(); // salman is not her mahram: noura is hidden from him
+    await ctx.pool.query(`update role_assignment set ends = null where role = 'family_moderator'`); // he may approve in the family, but not see her
+    const acct = async (p: string | undefined) => (await q<{ account_id: string }>('select account_id from person where id = $1', [p]))[0]!.account_id;
+    const need = JSON.stringify([{ family: fam, version: 1, approval: 'MODERATOR_APPROVAL', category: 'add_paternal', scope: 'CLOSE' }]);
+    const rid = (await q(
+      `insert into gov_request (family_id, policy_version, families, category, approval, op, args, target_person_id, summary, author_account_id, idempotency_key)
+       values ($1, 1, $2, 'add_paternal', 'MODERATOR_APPROVAL', 'relative.add', '[]', $3, '{}', $4, 'k-d101') returning id`,
+      [fam, need, P().noura, await acct(P().fahd)]))[0]!.id;
+    const res = await vote(cs, rid, 'yes');
+    expect(res.status).toBe(403);
+    expect(res.body).toMatchObject({ error: 'not_an_approver' });
+    expect(JSON.stringify(res.body)).not.toContain('نونا');
+    expect((await q('select 1 as id from gov_vote where request_id = $1', [rid])).length).toBe(0);
+    expect(await states(rid)).toEqual({ state: 'pending', failure: null });
   });
 
   it('a rejection writes nothing and stays rejected', async () => {
