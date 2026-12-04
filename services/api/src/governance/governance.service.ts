@@ -157,6 +157,18 @@ export class GovernanceService {
           if (!(await this.isModerator(this.pool, actor, f.family)) && !this.inScope(kin, me, e.target, rules[e.category].scope)) throw new ForbiddenException({ error: 'governance_scope' });
         }
       }
+      // #175: the approval covers the whole effect it was filed for. An effect that now also reaches a family the request
+      // was not filed for (the data changed after approval) is not covered: it runs only if that family would let this
+      // author act directly. Otherwise it stays nonapplicable, with a generic code and nothing written.
+      for (const e of effects) {
+        const fams = e.family ? [e.family] : await this.familiesOf(this.pool, e.target);
+        for (const family of fams) {
+          if (ctx.families.some(f => f.family === family)) continue;
+          if (await this.approves(this.pool, actor, family, e.category)) continue;
+          const rule = (await this.policy(this.pool, family)).rules[e.category];
+          if (!this.inScope(kin, me, e.target, rule.scope) || rule.approval !== 'DIRECT') throw new ForbiddenException({ error: 'governance_stale' });
+        }
+      }
       return null;
     }
     // #147 at submission too: a restricted member gets the same generic refusal, never a request (§1 order of rules).
@@ -289,6 +301,10 @@ export class GovernanceService {
       await c.query('select 1 from gov_request where id = $1 for update', [id]);
       const req = await this.need(c, id);
       if (!(await this.mayVote(c, account, req))) throw new ForbiddenException({ error: 'not_an_approver' });
+      // D-101 at the decision too, not only in the list: a reviewer who may not see the person cannot decide on them (same generic refusal).
+      const voter = (await c.query<{ id: string }>('select id from person where account_id = $1', [account])).rows[0]?.id;
+      const vkin = voter ? await this.kinship.engineFor(voter) : null;
+      if (voter && vkin && (await hiddenFrom(this.pool, vkin, voter, [req.target_person_id])).size) throw new ForbiddenException({ error: 'not_an_approver' });
       if (req.state !== 'pending') return { state: req.state, run: false };
       const asMod = await (async () => { for (const n of req.families) if (await this.approves(c, account, n.family, n.category)) return true; return false; })();
       await c.query(`insert into gov_vote (request_id, account_id, answer, as_moderator) values ($1, $2, $3, $4)
@@ -310,6 +326,7 @@ export class GovernanceService {
   /** Runs an approved request as its author, once. Its failure (the data changed, a rule now refuses it) is recorded, never retried silently. */
   private async execute(id: string): Promise<string> {
     const req = await this.need(this.pool, id);
+    if (req.state !== 'executing') return req.state; // only the claim made under the row lock runs; nothing runs twice
     const fn = this.executors.get(req.op);
     let failure: string | null = fn ? null : 'op_unknown';
     if (fn) {
@@ -321,7 +338,7 @@ export class GovernanceService {
         if (!(e instanceof HttpException)) console.error('gov_request execute', id, e);
       }
     }
-    await this.pool.query(`update gov_request set state = $2, failure = $3, decided_at = now() where id = $1`, [id, failure ? 'failed' : 'applied', failure]);
+    await this.pool.query(`update gov_request set state = $2, failure = $3, decided_at = now() where id = $1 and state = 'executing'`, [id, failure ? 'failed' : 'applied', failure]);
     await this.tellAuthor(this.pool, req.author_account_id, id);
     return failure ? 'failed' : 'applied';
   }
