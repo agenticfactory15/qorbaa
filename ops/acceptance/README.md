@@ -28,11 +28,55 @@ Read gate-summary.json for the authoritative outcome; results.json records indiv
 Require both the gate summary and a zero process exit.
 Do not publish artifacts until checking they contain only synthetic data.
 
-Run the standalone gate contract tests with node --test ops/acceptance/e2e-gate.test.cjs. Foundation
-CI runs these small contract tests. The separate Synthetic Release Acceptance workflow builds the
-candidate and runs the integrated browser gate with its own disposable PostgreSQL, never deployment.
-It uploads the summary without raw requests, screenshots or invite tokens. For a new local empty
-PostgreSQL database, the same runner is node ops/acceptance/e2e-run.cjs with QORBAA_E2E_DATABASE_URL,
-QORBAA_E2E_PLAYWRIGHT, and a fresh absolute QORBAA_E2E_OUTPUT. It verifies the localhost ports and
-isolates the app from local provider settings. A green contract test is not a green integrated run; the
-integrated result still does not replace device, restore or owner readiness evidence.
+## Release acceptance for #176 (REL-02 / QA-01)
+
+Run the contract tests with `node --test ops/acceptance/*.test.cjs`. To run the real browser suites
+locally, build the workspace as above and use `node ops/acceptance/e2e-run.cjs integrated` and
+`node ops/acceptance/e2e-run.cjs founder`. Give each invocation a separate fresh, empty PostgreSQL 16
+fixture named `gov_e2e` and a fresh absolute `QORBAA_E2E_OUTPUT` under an existing directory. Set
+`QORBAA_E2E_DATABASE_URL` and `QORBAA_E2E_PLAYWRIGHT` as above. The runner migrates both fixtures and
+seeds demo data only for the integrated suite. It reserves the loopback API and web ports, isolates
+the app from provider settings, and checks the process exit and report for each suite.
+
+The `synthetic release acceptance` workflow reports **Qorbaa release acceptance** on PRs. It checks
+out GitHub's event SHA and verifies that the resulting merge commit has the event base and PR head
+as its two parents. It computes an unfiltered Git diff between the base and the tested merge commit.
+A nonempty diff consisting entirely of additions, modifications or deletions of ordinary,
+non-executable `docs/**/*.md` files with simple ASCII paths earns an explicit **No app impact
+(docs-only)** result. Everything else requires the browser suites. Incomplete Git data or an
+unreadable diff fails the check. Manual dispatch always runs both browser suites against the
+selected commit and reports **Qorbaa manual release acceptance**.
+
+Each browser job provisions its own fresh PostgreSQL 16 service on a GitHub-hosted runner. The
+required result needs successful jobs and complete reports for the integrated suite (26 checks) and
+the #174 founder suite (five checks). It rejects failed, skipped, aborted, incomplete or missing
+browser evidence for an applicable candidate. The result summary records the event, base, head,
+tested SHA and run attempt. The two evidence artifacts carry the same identity and contain only
+validated synthetic summaries. Rerun **all jobs** after a failed attempt so both artifacts belong to
+the same attempt. Device, restore and owner readiness evidence are tracked separately.
+
+### Hosted verification on a review branch
+
+Publish through the authorized review process. Create a disposable non-production review base
+containing this implementation, and use PRs targeting that base so the diff for each case contains
+only the test change. Keep all diagnostic commits out of the implementation PR. For each case,
+record the PR, run URL, job conclusion, head SHA, tested merge SHA, base SHA, and, where available,
+both suite counts.
+
+| Review case | Expected result |
+| --- | --- |
+| Make a harmless change under `ops/acceptance/`. | Required check succeeds on the current PR candidate with integrated 26/26 and founder 5/5. Both artifacts show the same candidate and attempt. |
+| In a temporary commit, force one existing integrated synthetic assertion to report `false` after its browser actions. | Integrated reports 25/26 if every other check passes, and the required check fails. |
+| Temporarily omit one evidence upload, skip the browser job, or force one harness to throw before it completes. | The required check is unsuccessful in each case. Cancel a separate run during browser testing and confirm the required check is unsuccessful or missing. |
+| In a temporary commit, alter the tested SHA in one evidence file between the record and upload steps. | Both jobs can succeed, but the required check fails for identity mismatch. A successful older attempt cannot supply evidence for this one. |
+| Change only an ordinary `docs/` Markdown file. Then add a change under `ops/acceptance/`. | The first candidate reports **No app impact (docs-only)** with the browser jobs skipped. The second candidate requires both browser suites. |
+| Dispatch manually on a non-production review ref. | The selected SHA is both the head and tested SHA. Both suites run and the separate manual check reports their result. |
+
+### Separate owner decision
+
+After hosted verification, the owner decides whether to require **Qorbaa release acceptance** from
+GitHub Actions on the protected target, whether to require the branch to be up to date, and how to
+review changes to the workflow and harness themselves. Verify the exact check name and the merge
+block behavior for failed, missing and stale results under the chosen rules. The existing foundation
+`check` has its own path filters and required-check behavior. A merge queue would also need a workflow
+that handles `merge_group`. See [GitHub's required check guidance](https://docs.github.com/en/pull-requests/how-tos/merge-and-close-pull-requests/troubleshooting-required-status-checks).
