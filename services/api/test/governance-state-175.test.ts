@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { GovernanceService, type Effect } from '../src/governance/governance.service';
 import { resetDb, startApp, testUrl, verified, type Ctx } from './helpers';
 
 // #175: defensive assertions on the governance request state machine, on the synthetic family (D-057) and the
@@ -49,12 +50,12 @@ describe.skipIf(!testUrl)('governance #175: request states', () => {
     const need = JSON.stringify([{ family: fam, version: 1, approval: 'MODERATOR_APPROVAL', category: 'add_paternal', scope: 'CLOSE' }]);
     const rid = (await q(
       `insert into gov_request (family_id, policy_version, families, category, approval, op, args, target_person_id, summary, author_account_id, idempotency_key)
-       values ($1, 1, $2, 'add_paternal', 'MODERATOR_APPROVAL', 'relative.add', '[]', $3, '{}', $4, 'k-d101') returning id`,
+       values ($1, 1, $2, 'add_paternal', 'MODERATOR_APPROVAL', 'relatives.add', '[]', $3, '{}', $4, 'k-d101') returning id`,
       [fam, need, P().noura, await acct(P().fahd)]))[0]!.id;
     const res = await vote(cs, rid, 'yes');
     expect(res.status).toBe(403);
     expect(res.body).toMatchObject({ error: 'not_an_approver' });
-    expect(JSON.stringify(res.body)).not.toContain('نونا');
+    expect(JSON.stringify(res.body)).not.toContain('نورة');
     expect((await q('select 1 as id from gov_vote where request_id = $1', [rid])).length).toBe(0);
     expect(await states(rid)).toEqual({ state: 'pending', failure: null });
   });
@@ -88,5 +89,59 @@ describe.skipIf(!testUrl)('governance #175: request states', () => {
     expect(await named('ماجد')).toBe(1);
     expect((await q(`select id from change_set where kind = 'relative.add_son'`)).length).toBe(1);
     expect((await q(`select id from inbox_item where kind = 'gov_result'`)).length).toBe(1);
+  });
+
+  /**
+   * Final execution through the real GovernanceService with a test-only registered operation: its executor re-enters
+   * gate() (as every governed write does) and, only if gate lets it through, writes one audit_log marker.
+   * The request is filed directly under a pinned policy version and claimed as 'executing', then execute() runs it.
+   */
+  const OP = 'test.final_execution_175';
+  const marks = async () => (await q(`select id from audit_log where action = $1`, [OP])).length;
+  const runFinal = async (o: { rule: { scope: string; approval: string }; filedApproval: string; effect: (fam: string) => Effect; target: string }) => {
+    const gov = ctx.app.get(GovernanceService);
+    const fam = await family();
+    const acct = (await q<{ account_id: string }>('select account_id from person where id = $1', [P().fahd]))[0]!.account_id;
+    await ctx.pool.query('delete from family_policy where family_id = $1', [fam]);
+    await ctx.pool.query(`insert into family_policy (family_id, version, mode, rules) values ($1, 1, 'custom', $2)`, [fam, JSON.stringify({ add_paternal: o.rule })]);
+    const effect = o.effect(fam);
+    gov.register(OP, async (author, args) => {
+      if (await gov.gate(author, OP, args, [effect], {})) return;
+      await ctx.pool.query(`insert into audit_log (actor_account_id, action) values ($1, $2)`, [author, OP]);
+    });
+    const need = JSON.stringify([{ family: fam, version: 1, approval: o.filedApproval, category: 'add_paternal', scope: o.rule.scope }]);
+    const rid = (await q(
+      `insert into gov_request (family_id, policy_version, families, category, approval, op, args, target_person_id, summary, author_account_id, idempotency_key, state)
+       values ($1, 1, $2, 'add_paternal', $3, $4, '[]', $5, '{}', $6, 'k-final-175', 'executing') returning id`,
+      [fam, need, o.filedApproval, OP, o.target, acct]))[0]!.id;
+    const state = await (gov as unknown as { execute(id: string): Promise<string> }).execute(rid);
+    return { gov, fam, rid, state };
+  };
+
+  it('final execution: an effect for the same family that needs a stricter approval than filed is refused as governance_stale, with no write', async () => {
+    // Filed under TWO_RELATIVES; the pinned policy version now asks MODERATOR_APPROVAL for this category; the author is no moderator.
+    const { rid, state } = await runFinal({
+      rule: { scope: 'ALL', approval: 'MODERATOR_APPROVAL' }, filedApproval: 'TWO_RELATIVES', target: P().fahd!,
+      effect: fam => ({ category: 'add_paternal', target: P().fahd!, family: fam }),
+    });
+    expect(state).toBe('failed');
+    expect(await states(rid)).toEqual({ state: 'failed', failure: 'governance_stale' });
+    expect(await marks()).toBe(0);
+  });
+
+  it('final execution: an effect target with no resolved family falls back to the author\'s family (stricter approval is found there)', async () => {
+    const orphan = (await q(`insert into person (gender) values ('m') returning id`))[0]!.id;
+    const gov = ctx.app.get(GovernanceService);
+    expect(await gov.familiesOf(ctx.pool, orphan)).toEqual([]); // the target itself resolves to no family
+    const fam = await family();
+    expect(await gov.familiesOf(ctx.pool, P().fahd!)).toContain(fam); // the author's family is where the fallback lands
+    // Without the fallback, no family would be checked and the write would run (state 'applied', one marker).
+    const { rid, state } = await runFinal({
+      rule: { scope: 'ALL', approval: 'MODERATOR_APPROVAL' }, filedApproval: 'TWO_RELATIVES', target: orphan,
+      effect: () => ({ category: 'add_paternal', target: orphan }),
+    });
+    expect(state).toBe('failed');
+    expect(await states(rid)).toEqual({ state: 'failed', failure: 'governance_stale' });
+    expect(await marks()).toBe(0);
   });
 });
