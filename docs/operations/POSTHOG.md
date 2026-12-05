@@ -37,3 +37,10 @@ Without the store file the deployment prints `PostHog analytics: off`, builds th
 4. Check in PostHog: `$pageview`, `member_joined`, `post_published` arrive with an opaque id only.
 
 To turn it off: remove the file and deploy again.
+
+## Read-only operator checks (#161)
+
+1. Owner-confirmed production project: `734419` on PostHog US Cloud (`https://us.posthog.com`, UTC), checked read-only on 2026-12-02 (distinct from unrelated project `700923` mentioned in `#161`).
+2. Operator read-only key discipline: keep the operator personal API key outside Git, container images, compose files, and logs, scoped read-only (`project:read`, `event_definition:read`, `query:read`). Operator reports use aggregate counts only; no personal data leaves to AI tools or external channels (D-057, NFR-021).
+3. Eleven app and SDK events confirmed arriving in aggregate over the 30-day window (2026-12-02): `$pageview`, `$identify`, `member_joined`, `invites_prepared`, `signin_saved`, `account_reopened`, `tree_started`, `link_confirmed`, `import_committed`, `claim_started`, `post_published` (PostHog's own internal events are excluded from this delivery list).
+4. Still pending: synthetic staging deduplication and release-attribution checks remain untested until a staging run is performed. Track metric definitions in `#162` and error, performance, and game telemetry baselines in `#163`.

@@ -9,6 +9,7 @@
 
 A new session has **no memory of earlier conversations**. Everything that matters is in this repository: decisions in the log, requirements in the spec, and this page for the state of the work. Keep this page current at the end of every work session.
 
+- On 2026-12-02, added read-only PostHog project `734419` verification notes (11 app/SDK events checked in aggregate, operator read-only scopes, D-057/NFR-021 privacy boundary, and open staging smoke check) to `docs/operations/POSTHOG.md` under `#161` (docs-only draft PR, not deployed).
 
 ## #152 phase 1 and #154 first priority (2026-12-02, branch `work/gov152`, merged, NOT deployed)
 
