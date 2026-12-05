@@ -1,0 +1,51 @@
+name: Qorbaa #68 isolated copy acceptance
+on:
+  push:
+    branches: [qa/qorbaa-68-copy-20261205]
+    paths: ['.github/workflows/qorbaa-68-copy.yml']
+permissions:
+  contents: read
+jobs:
+  verify-copy:
+    if: github.ref == 'refs/heads/qa/qorbaa-68-copy-20261205'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 0a7a92866d6e3957a143816045d76a49939f3498
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.28.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Verify exact candidate and prepare web test
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "0a7a92866d6e3957a143816045d76a49939f3498"
+          echo "verified_copy_candidate=$(git rev-parse HEAD)"
+          pnpm install --frozen-lockfile
+          pnpm --filter "./packages/**" --if-present run build
+          cat > apps/web/src/__tests__/VerifyEmail68.test.tsx <<'TEST'
+          // @vitest-environment jsdom
+          import { afterEach, expect, it, vi } from 'vitest';
+          import { cleanup, render, screen } from '@testing-library/react';
+          import { VerifyEmail } from '../auth/AuthScreens';
+          
+          vi.mock('../auth/api', async (original) => ({
+            ...(await original<typeof import('../auth/api')>()),
+            verifyEmail: vi.fn().mockResolvedValue({ ok: true }),
+          }));
+          
+          afterEach(cleanup);
+          it('confirms the email address without promising password recovery', async () => {
+            render(<VerifyEmail token="synthetic-verification" />);
+            expect(await screen.findByText('تم تأكيد بريدك الإلكتروني.', { exact: true })).toBeTruthy();
+            expect(screen.queryByText(/يصلك رابط الاسترجاع/)).toBeNull();
+            expect(screen.getByRole('link', {name: 'حسابي'}).getAttribute('href')).toBe('/account');
+          });
+          TEST
+          pnpm --dir apps/web exec vitest run src/__tests__/VerifyEmail68.test.tsx
+          echo "verified_copy_acceptance=pass"
