@@ -1,0 +1,105 @@
+name: Qorbaa legacy data upgrade proof
+on:
+  push:
+    branches: ['qa/qorbaa-legacy-migration-20261205']
+    paths: ['.github/workflows/qorbaa-legacy-migration.yml']
+permissions:
+  contents: read
+jobs:
+  migration:
+    if: github.ref == 'refs/heads/qa/qorbaa-legacy-migration-20261205'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: qurba
+          POSTGRES_PASSWORD: disposable-acceptance-only
+          POSTGRES_DB: gov_e2e
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U qurba -d gov_e2e"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      QORBAA_E2E_DATABASE_URL: postgres://qurba:disposable-acceptance-only@127.0.0.1:5432/gov_e2e
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 75623b6283c3e00c1c923a37d1eafd593a75c56e
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 8e1b2c5673a24c6b9bed942822bbce408081a27a
+          path: legacy-source
+          sparse-checkout: services/api/migrations
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.28.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - name: Check exact old schema to candidate with populated synthetic legacy data
+        run: |
+          node - <<'QORBAA_MIGRATION'
+          'use strict';
+          const path=require('node:path');
+          const {execFileSync}=require('node:child_process');
+          const {testDatabase}=require('./ops/acceptance/e2e-gate.cjs');
+          const {createPool,migrate}=require('./services/api/dist/db/db.js');
+          const {seedDemo}=require('./services/api/dist/dev/seed-demo.js');
+          const {GovernanceService}=require('./services/api/dist/governance/governance.service.js');
+          const pool=createPool(testDatabase(process.env.QORBAA_E2E_DATABASE_URL));
+          const assert=(ok)=>{ if(!ok) throw new Error('assertion failed'); };
+          const git=(dir)=>execFileSync('git',['-C',dir,'rev-parse','HEAD'],{encoding:'utf8'}).trim();
+          const rows=async(sql,p)=>(await pool.query(sql,p)).rows;
+          let stage='exact checkout and empty PG16';
+          async function run(){
+            const base=git('./legacy-source'), candidate=git('.');
+            assert(base==='8e1b2c5673a24c6b9bed942822bbce408081a27a' && candidate==='75623b6283c3e00c1c923a37d1eafd593a75c56e');
+            const p=(await rows("select current_setting('server_version_num')::int v,(select count(*)::int from information_schema.tables where table_schema=current_schema()) n"))[0];
+            assert(p.v>=160000 && p.v<170000 && p.n===0);
+            stage='legacy migrations and populated fixture';
+            const original=await migrate(pool,path.resolve('legacy-source/services/api/migrations'));
+            assert(original.length===57 && original.at(-1).startsWith('057_'));
+            const demo=await seedDemo(pool);
+            const group=(await rows("select id from kin_group where name=$1",[demo.family]))[0].id;
+            const active=demo.inviterAccountId;
+            const former=(await rows('insert into account default values returning id'))[0].id;
+            await rows('update person set account_id=$1 where id=$2',[former,demo.persons.fahd]);
+            await rows("insert into role_assignment(account_id,role,scope_type,scope_id,ends) values($1,'family_moderator','group',$3,now()-interval '1 day'),($2,'family_moderator','group',$3,null)",[former,active,group]);
+            await rows("insert into verification_case(subject_account_id,method,target_person_id,state) values($1,'record_claim',$2,'open')",[former,demo.persons.fahd]);
+            const fund=(await rows("insert into fund(group_id,legal_name) values($1,'Synthetic legacy fund') returning id",[group]))[0].id;
+            const fundCase=(await rows("insert into fund_case(fund_id,public_title,category,target_sar) values($1,'Synthetic case','bills',100) returning id",[fund]))[0].id;
+            await rows("insert into disbursement(case_id,purpose,amount_sar,approved_by_1,approved_by_2) values($1,'sadaqa',23.50,$2,$3)",[fundCase,active,former]);
+            await rows("insert into fund_nomination(group_id,fund_id,nominee_person_id,nominee_account_id,nominated_by,via) values($1,$2,$3,$4,$5,'family')",[group,fund,demo.persons.fahd,former,active]);
+            const legacy=()=>Promise.all([
+              rows('select person_id,group_id,basis from membership where group_id=$1 order by person_id,basis',[group]),
+              rows('select id,account_id,role,starts,ends from role_assignment where scope_id=$1 order by id',[group]),
+              rows('select id,subject_account_id,target_person_id,state,closed_at from verification_case where target_person_id=$1',[demo.persons.fahd]),
+              rows('select id,case_id,purpose,amount_sar,approved_by_1,approved_by_2 from disbursement where case_id=$1',[fundCase]),
+              rows('select id,group_id,fund_id,via,state,nominee_answer,nominee_account_id,nominated_by from fund_nomination where fund_id=$1',[fund]),
+            ]);
+            const before=await legacy();
+            assert(before[0].length===7 && before[1].length===2 && before[2].length===1 && before[3].length===1 && before[4].length===1);
+            stage='candidate migrations 058 through 060';
+            const applied=await migrate(pool);
+            assert(applied.length===3 && applied.every((name,i)=>name.startsWith('0'+(58+i)+'_')));
+            stage='unchanged legacy membership, roles, pending and ledger attribution';
+            assert(JSON.stringify(await legacy())===JSON.stringify(before));
+            const notConverted=(await rows('select request_id from disbursement where case_id=$1',[fundCase]))[0];
+            assert(notConverted.request_id===null && before[2][0].state==='open' && before[4][0].state==='open' && before[4][0].nominee_answer==='pending');
+            assert((await rows('select count(*)::int n from gov_request'))[0].n===0 && (await rows('select count(*)::int n from disbursement_request'))[0].n===0);
+            stage='existing family default and active role';
+            const service=new GovernanceService(pool,undefined);
+            const policy=await service.policy(pool,group);
+            assert(policy.mode==='flexible' && policy.version===0);
+            const activeRoles=await rows("select account_id from role_assignment where role='family_moderator' and scope_id=$1 and ends is null",[group]);
+            assert(activeRoles.length===1 && activeRoles[0].account_id===active);
+            console.log(JSON.stringify({base,candidate,postgres:p.v,applied,checks:['legacy family membership and active/ended role preserved','legacy verification and nomination still pending','ledger attribution unchanged and no inferred request','migrated family defaults to flexible']}));
+          }
+          run().catch(()=>{console.error('FAIL: '+stage);process.exitCode=1;}).finally(()=>pool.end());
+          QORBAA_MIGRATION
