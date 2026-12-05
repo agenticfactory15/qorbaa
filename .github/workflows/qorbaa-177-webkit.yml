@@ -1,0 +1,131 @@
+name: Qorbaa 177 synthetic WebKit only
+on:
+  push:
+    branches: ['qa/qorbaa-177-webkit-20261205']
+    paths: ['.github/workflows/qorbaa-177-webkit.yml']
+permissions:
+  contents: read
+jobs:
+  invite-reentry:
+    if: github.ref == 'refs/heads/qa/qorbaa-177-webkit-20261205'
+    timeout-minutes: 20
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: qurba
+          POSTGRES_PASSWORD: disposable-acceptance-only
+          POSTGRES_DB: gov_e2e
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U qurba -d gov_e2e"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      QORBAA_E2E_DATABASE_URL: postgres://qurba:disposable-acceptance-only@127.0.0.1:5432/gov_e2e
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 75623b6283c3e00c1c923a37d1eafd593a75c56e
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.28.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - run: npm ci --prefix tests --ignore-scripts --no-audit --no-fund
+      - run: node tests/node_modules/playwright/cli.js install --with-deps webkit
+      - name: Verify invitation reentry in two clean contexts
+        run: |
+          node - <<'QORBAA_TEST'
+          'use strict';
+          const { execFileSync, spawn } = require('node:child_process');
+          const { randomBytes } = require('node:crypto');
+          const path = require('node:path');
+          const { webkit } = require('./tests/node_modules/playwright');
+          const { Pool } = require('./services/api/node_modules/pg');
+          const { testDatabase } = require('./ops/acceptance/e2e-gate.cjs');
+          const origin = 'http://127.0.0.1:8080';
+          const api = path.resolve('services/api');
+          const children = [];
+          let browser, db, stage = 'preflight';
+          const requireCheck = (value) => { if (!value) throw new Error('assertion failed'); };
+          const same = (a,b) => JSON.stringify(a) === JSON.stringify(b);
+          const wait = (ms) => new Promise(resolve => setTimeout(resolve, ms));
+          const env = {PATH:process.env.PATH,HOME:process.env.HOME,LANG:process.env.LANG,PLAYWRIGHT_BROWSERS_PATH:process.env.PLAYWRIGHT_BROWSERS_PATH,APP_ORIGIN:origin,WEB_ORIGIN:origin,HOST:'127.0.0.1',PORT:'3100',NODE_ENV:'test',NOTES_KEY:randomBytes(32).toString('base64'),PUSH_WORKER:'off',MAINTENANCE_WORKER:'off'};
+          async function start(args,cwd,url) {
+            const child=spawn(process.execPath,args,{cwd,env,stdio:'ignore'});
+            let failed=false; child.on('error',()=>{failed=true;});
+            children.push(child);
+            for(let i=0;i<60;i++){
+              if(failed||child.exitCode!==null) break;
+              try { if((await fetch(url,{signal:AbortSignal.timeout(700)})).ok) return; } catch {}
+              await wait(500);
+            }
+            throw new Error('local readiness failed');
+          }
+          async function rows(sql,params){ return (await db.query(sql,params)).rows; }
+          async function counts(){ return (await rows('select (select count(*)::int from person) people, (select count(*)::int from membership) memberships, (select count(*)::int from person_record) records, (select count(*)::int from account) accounts'))[0]; }
+          async function verify(token){
+            const context=await browser.newContext({viewport:{width:390,height:844},locale:'ar-SA',serviceWorkers:'block'});
+            try{
+              requireCheck((await context.cookies()).length===0);
+              await context.route('**/*',route=>new URL(route.request().url()).origin===origin?route.continue():route.abort());
+              const page=await context.newPage();
+              page.setDefaultTimeout(12000);
+              await page.goto(origin+'/i/'+token);
+              await page.getByLabel(/اسم والدك للتحقق/).fill('عبدالله');
+              await page.getByRole('button',{name:'تحقّق',exact:true}).click();
+              await page.getByRole('heading',{name:'تم التحقق بنجاح',exact:true}).waitFor();
+              await page.getByRole('link',{name:/لاحقًا، ادخل إلى قُربى الآن|^ادخل إلى قُربى$/}).click();
+              const auth=await context.request.get(origin+'/api/auth/me');
+              requireCheck(auth.ok() && (await auth.json()).signedIn===true);
+              const res=await context.request.get(origin+'/api/tree/focus/me');
+              requireCheck(res.ok());
+              const f=await res.json();
+              requireCheck(f.me && f.me===f.person?.id && f.person.familyId && f.fatherId);
+              return [f.me,f.person.familyId,f.fatherId];
+            } finally { await context.close(); }
+          }
+          async function main(){
+            const sha=execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim();
+            requireCheck(sha==='75623b6283c3e00c1c923a37d1eafd593a75c56e');
+            const conn=testDatabase(process.env.QORBAA_E2E_DATABASE_URL);
+            env.DATABASE_URL=conn;
+            db=new Pool({connectionString:conn});
+            const p=(await rows("select current_setting('server_version_num')::int as version,(select count(*)::int from information_schema.tables where table_schema=current_schema()) tables"))[0];
+            requireCheck(p.version>=160000 && p.version<170000 && p.tables===0);
+            stage='seed';
+            const seed=execFileSync(process.execPath,['dist/dev/seed-demo.js'],{cwd:api,env,encoding:'utf8',stdio:['ignore','pipe','pipe'],timeout:90000});
+            const token=seed.match(/\/i\/([A-Za-z0-9_-]+)/)?.[1];
+            requireCheck(token);
+            const person=await rows('select p.id,p.account_id from person p join person_name n on n.person_id=p.id where n.given=$1 and n.family=$2',['فهد','الاصطناعي']);
+            requireCheck(person.length===1 && person[0].account_id===null);
+            const pid=person[0].id;
+            const memberships=()=>rows('select group_id,basis from membership where person_id=$1 order by group_id,basis',[pid]);
+            const before=await memberships();
+            requireCheck(before.length===1);
+            const countBefore=await counts();
+            stage='local app readiness';
+            await start(['dist/main.js'],api,'http://127.0.0.1:3100/healthz');
+            await start(['ops/acceptance/e2e-serve.cjs',path.resolve('apps/web/dist')],process.cwd(),origin+'/healthz');
+            browser=await webkit.launch();
+            stage='initial verification without saved login';
+            const first=await verify(token);
+            requireCheck(first[0]===pid && first[1]===before[0].group_id);
+            const account=async()=> (await rows('select account_id from person where id=$1',[pid]))[0]?.account_id;
+            const credential=async(id)=> (await rows('select count(*)::int n from credential where account_id=$1',[id]))[0].n;
+            const acc=await account();
+            requireCheck(acc && (await credential(acc))===0);
+            const after=await counts();
+            requireCheck(same(await memberships(),before) && same(after,{...countBefore,accounts:countBefore.accounts+1}));
+            stage='same invite in fresh context';
+            const second=await verify(token);
+            requireCheck(same(first,second) && await account()===acc && (await credential(acc))===0 && same(await memberships(),before) && same(await counts(),after));
+            console.log(JSON.stringify({candidate:sha,browser:'webkit',browserVersion:browser.version(),postgres:p.version,node:process.version,checks:['initial verification without saved login','same invite in a fresh context','same account, member, family and tree position','no duplicate account, person, record or membership']}));
+          }
+          main().catch(()=>{console.error('FAIL: '+stage);process.exitCode=1;}).finally(async()=>{try{await browser?.close();}finally{children.reverse().forEach(x=>x.kill());await db?.end();}});
+          QORBAA_TEST
