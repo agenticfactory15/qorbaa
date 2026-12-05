@@ -10,6 +10,11 @@
 A new session has **no memory of earlier conversations**. Everything that matters is in this repository: decisions in the log, requirements in the spec, and this page for the state of the work. Keep this page current at the end of every work session.
 
 
+## Android push API: migration rebase candidate (#110, draft PR #150)
+
+Review-only. Reapplied the server-only Android FCM changes against current main, assigned the already-approved FCM decision D-230 to preserve main's D-214, and assigned Android push migration 061 after the existing governance, tree photo and fund migrations 058–060. PR #122 contains the same former 058 Android migration: take its mobile-only changes when rebuilding that client candidate. No Firebase or environment changes, sends, or deployment. Review fresh database setup and a migration-060 upgrade. If a database applied draft 058_android_push.sql, reconcile that explicitly before introducing 061; recreate disposable draft databases instead of changing their migration ledger.
+
+
 ## #152 phase 1 and #154 first priority (2026-12-02, branch `work/gov152`, merged, NOT deployed)
 
 Owner's instruction: merge, do not deploy; deployment only after he approves readiness (D-225). Phase report in Arabic:
