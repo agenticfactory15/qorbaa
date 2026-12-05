@@ -46,7 +46,11 @@ describe.skipIf(!testUrl)('governance #175: request states', () => {
   it('D-101: a reviewer who may not see the target is refused at vote() with the generic not_an_approver, and nothing is recorded', async () => {
     const { cs, fam } = await filed(); // salman is not her mahram: noura is hidden from him
     await ctx.pool.query(`update role_assignment set ends = null where role = 'family_moderator'`); // he may approve in the family, but not see her
-    const acct = async (p: string | undefined) => (await q<{ account_id: string }>('select account_id from person where id = $1', [p]))[0]!.account_id;
+    const acct = async (p: string | undefined) => {
+      const a = (await q<{ account_id: string | null }>('select account_id from person where id = $1', [p]))[0]?.account_id;
+      expect(a).toBeTruthy(); // fahd was bound by filed()'s verified()
+      return a as string;
+    };
     const need = JSON.stringify([{ family: fam, version: 1, approval: 'MODERATOR_APPROVAL', category: 'add_paternal', scope: 'CLOSE' }]);
     const rid = (await q(
       `insert into gov_request (family_id, policy_version, families, category, approval, op, args, target_person_id, summary, author_account_id, idempotency_key)
@@ -101,7 +105,10 @@ describe.skipIf(!testUrl)('governance #175: request states', () => {
   const runFinal = async (o: { rule: { scope: string; approval: string }; filedApproval: string; effect: (fam: string) => Effect; target: string }) => {
     const gov = ctx.app.get(GovernanceService);
     const fam = await family();
-    const acct = (await q<{ account_id: string }>('select account_id from person where id = $1', [P().fahd]))[0]!.account_id;
+    await verified(ctx, 'fahd'); // seedDemo() binds only khalid; this binds Fahd's account before it is read
+    const acct = (await q<{ account_id: string | null }>('select account_id from person where id = $1', [P().fahd]))[0]?.account_id;
+    expect(acct).toBeTruthy();
+    if (!acct) throw new Error('fahd has no account');
     await ctx.pool.query('delete from family_policy where family_id = $1', [fam]);
     await ctx.pool.query(`insert into family_policy (family_id, version, mode, rules) values ($1, 1, 'custom', $2)`, [fam, JSON.stringify({ add_paternal: o.rule })]);
     const effect = o.effect(fam);
