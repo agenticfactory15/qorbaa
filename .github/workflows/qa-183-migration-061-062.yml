@@ -1,4 +1,4 @@
-name: Qorbaa governance 061 to 062 upgrade QA
+name: Qorbaa exact-head migration and setFacts receipts QA
 
 on:
   push:
@@ -28,7 +28,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 15e65820a85ceaed6d3b864afcec8f1d43018334
+          ref: a1652eb9e352b82ceea41720fc2f0bce604cb91e
           persist-credentials: false
       - uses: actions/checkout@v4
         with:
@@ -47,6 +47,8 @@ jobs:
       - run: pnpm --filter @qurba/kinship build
       - run: pnpm --filter @qurba/gedcom build
       - run: |
-          test "$(git rev-parse HEAD)" = "15e65820a85ceaed6d3b864afcec8f1d43018334"
+          test "$(git rev-parse HEAD)" = "a1652eb9e352b82ceea41720fc2f0bce604cb91e"
           cp qa-carrier/qa/governance-061-062.test.ts services/api/test/governance-061-062.test.ts
           pnpm --filter @qurba/api exec vitest run test/governance-061-062.test.ts
+          cp qa-carrier/qa/governance-set-facts-receipt.test.ts services/api/test/governance-set-facts-receipt.test.ts
+          pnpm --filter @qurba/api exec vitest run test/governance-set-facts-receipt.test.ts
