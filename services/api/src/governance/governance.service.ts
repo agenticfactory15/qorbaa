@@ -17,10 +17,11 @@ import { APPROVAL_RANK, buildRules, CATEGORIES, complete, modeOf, TEMPLATES, typ
 
 type Db = Pool | PoolClient;
 /** `family`: the family the effect belongs to when it is not the person's own (a family page, its events, its chat link). */
-export interface Effect { category: Category; target: string; family?: string }
+type LocalDecision = 'new_son' | 'new_daughter';
+export interface Effect { category: Category; target: string; family?: string; decision?: { family: string; action: LocalDecision } }
 export interface Pending { pending: { id: string; approval: Approval; category: Category } }
 type Executor = (author: string, args: unknown[]) => Promise<unknown>;
-interface FamilyNeed { family: string; version: number; approval: Approval; category: Category; scope: Scope }
+interface FamilyNeed { family: string; version: number; approval: Approval; category: Category; scope: Scope; decision?: LocalDecision }
 interface Running { requestId: string; op: string; families: FamilyNeed[] }
 
 const ID = /^[0-9a-f-]{36}$/;
@@ -212,6 +213,12 @@ export class GovernanceService implements OnApplicationBootstrap {
       }
     }
     if (!needs.length) return null;
+    // Only an explicit, complete effect from its producer supplies local decision context.
+    const decision = effects.length === 1 ? effects[0]!.decision : undefined;
+    if (decision) {
+      const localNeed = needs.find(need => need.family === decision.family);
+      if (localNeed) localNeed.decision = decision.action;
+    }
     const strictest = needs.reduce((a, b) => (APPROVAL_RANK[b.approval] > APPROVAL_RANK[a.approval] ? b : a));
     // A sealed secret changes with every encryption, so it never takes part in the key (its keyed hash does).
     const key = createHash('sha256').update(JSON.stringify([op, args], (k, v) => (k === 'sealedRef' ? undefined : v))).digest('hex');
@@ -435,10 +442,14 @@ export class GovernanceService implements OnApplicationBootstrap {
       const hasFullScope = visibleFamilies.length === x.families.length;
       const localRule = visibleFamilies.reduce((a, b) => APPROVAL_RANK[b.approval] > APPROVAL_RANK[a.approval] ? b : a);
       const prog = await this.progress(this.pool, { ...x, families: visibleFamilies });
-      // The historical summary has no per-family provenance. A partially scoped reviewer can see the local
-      // policy and progress, but must not receive ambiguous text or the shared author's name.
+      // A partial view can show only context that was recorded for an authorized family at submission.
+      // A reviewer missing any of their local effects gets the read-only fallback.
+      const localAction = visibleFamilies.length === 1 ? localRule.decision : undefined;
+      const localSummary = localAction === 'new_son' ? { action: 'family_scope_new_son' }
+        : localAction === 'new_daughter' ? { action: 'family_scope_new_daughter' }
+        : { action: 'family_scope' };
       out.push({ id: x.id, category: hasFullScope ? x.category : localRule.category,
-        approval: hasFullScope ? x.approval : localRule.approval, summary: hasFullScope ? x.summary : { action: 'family_scope' },
+        approval: hasFullScope ? x.approval : localRule.approval, summary: hasFullScope ? x.summary : localSummary,
         at: x.created_at, author: hasFullScope ? x.author : null, mine: x.mine,
         progress: { yes: Math.min(...prog.map(p => p.yes)), need: Math.max(...prog.map(p => p.need)), escalated: prog.some(p => p.escalated) } });
     }
