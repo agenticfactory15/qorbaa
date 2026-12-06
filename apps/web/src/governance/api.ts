@@ -7,9 +7,9 @@ export type Mode = 'flexible' | 'balanced' | 'conservative' | 'custom';
 export interface Rule { scope: Scope; approval: Approval }
 export type Rules = Record<string, Rule>;
 export interface Settings { family: string; name: string; mode: Mode; modeLabel: string; version: number; rules: Rules; canEdit: boolean; templates: Record<'flexible' | 'balanced' | 'conservative', Rules> }
-export interface Summary { biller?: string; amount?: number; action?: string; excerpt?: string; title?: string; relation?: string; name?: string; to?: string; into?: string; family?: string; reason?: string; changes?: { field: string; before: string | null; after: string | null }[] }
+export interface Summary { localActions?: ('new_son' | 'new_daughter')[]; biller?: string; amount?: number; action?: string; excerpt?: string; title?: string; relation?: string; name?: string; to?: string; into?: string; family?: string; reason?: string; changes?: { field: string; before: string | null; after: string | null }[] }
 export interface Progress { yes: number; need: number; escalated: boolean }
-export interface MyRequest { id: string; category: string; approval: Approval; state: 'pending' | 'executing' | 'applied' | 'rejected' | 'withdrawn' | 'failed'; failure: string | null; summary: Summary; at: string; decidedAt: string | null; progress: Progress | null }
+export interface MyRequest { id: string; category: string; approval: Approval; clarificationPending?: boolean; state: 'pending' | 'executing' | 'applied' | 'rejected' | 'withdrawn' | 'failed'; failure: string | null; summary: Summary; at: string; decidedAt: string | null; progress: Progress | null }
 export interface ToApprove { id: string; category: string; approval: Approval; summary: Summary; at: string; author: string | null; mine: 'yes' | 'no' | null; progress: Progress }
 
 async function call<T>(path: string, method = 'GET', body?: unknown): Promise<T> {
@@ -62,6 +62,8 @@ export function describe(s: Summary): string {
     case 'leave_family': return `إخراج ${s.name ?? ''} من عائلة ${s.family ?? ''}`;
     case 'family_scope_new_son': return 'إنشاء سجل ابن جديد وربطه بوالده في عائلتك';
     case 'family_scope_new_daughter': return 'إنشاء سجل ابنة جديدة وربطها بوالدها في عائلتك';
+    case 'family_scope_compound': return (s.localActions ?? []).map(action =>
+      action === 'new_son' ? 'إنشاء سجل ابن وربطه بوالده' : 'إنشاء سجل ابنة وربطها بوالدها').join('، ');
     case 'family_scope': return 'طلب موافقة مشترك بين عائلات';
     case 'family_connection': return `ربط ${s.name ?? ''} بعائلة ${s.family ?? ''}`;
     // D-219: family content waiting for the moderator.
@@ -79,6 +81,7 @@ export function describe(s: Summary): string {
 }
 export function governanceErrorText(code: string): string {
   switch (code) {
+    case 'governance_context_required': return 'لم تتوفر تفاصيل موثوقة ضمن صلاحيتك. يبقى الطلب معلقًا حتى توضيحه.';
     case 'not_an_approver': return 'لم يعد هذا الطلب ضمن ما تستطيع الموافقة عليه.';
     case 'fixed_category': return 'اسم العائلة والاستيراد يبقيان للمشرف في كل الأنماط.';
     case 'unworkable': return 'هذا الاختيار لا يمكن تطبيقه. غيّر النطاق أو طريقة الاعتماد.';
