@@ -78,8 +78,8 @@ describe('«طلباتي» and «الموافقات»', () => {
     render(<ApprovalsPage />);
     expect(await screen.findByText('إنشاء سجل ابن جديد وربطه بوالده في عائلتك')).toBeTruthy();
     expect(screen.getByText('لا تتوفر تفاصيل موثوقة ضمن صلاحيتك لاتخاذ قرار بشأن هذا الطلب.')).toBeTruthy();
-    expect(screen.getAllByRole('button', { name: 'أوافق', exact: true })).toHaveLength(1);
-    expect(screen.getAllByRole('button', { name: 'لا أوافق', exact: true })).toHaveLength(1);
+    expect(screen.getAllByRole('button', { name: /^أوافق$/ })).toHaveLength(1);
+    expect(screen.getAllByRole('button', { name: /^لا أوافق$/ })).toHaveLength(1);
   });
 
   it('approves; a «لا» asks to confirm first', async () => {
