@@ -73,6 +73,8 @@ describe.skipIf(!testUrl)('governance #175: request states', () => {
     const forB = second.body.find((item: { id: string }) => item.id === id);
     expect(forA).toBeDefined();
     expect(forB).toBeDefined();
+    expect.soft(forA).toMatchObject({ author: null, summary: { action: 'family_scope' } });
+    expect.soft(forB).toMatchObject({ author: null, summary: { action: 'family_scope' } });
     expect.soft(JSON.stringify(forA.summary)).not.toContain('SYNTHETIC-FAMILY-B');
     expect.soft(JSON.stringify(forB.summary)).not.toContain('SYNTHETIC-FAMILY-A');
     expect.soft(forA.progress).toMatchObject({ yes: 0, need: 1 });
