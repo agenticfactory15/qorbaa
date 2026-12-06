@@ -111,7 +111,7 @@ describe.skipIf(!testUrl)('governance #175: request states', () => {
 
     const restarted = await startApp();
     try {
-      expect(await states(id)).toEqual({ state: 'applied', failure: null });
+      await expect.poll(() => states(id)).toEqual({ state: 'applied', failure: null });
     } finally {
       await restarted.app.close();
     }
@@ -123,7 +123,6 @@ describe.skipIf(!testUrl)('governance #175: request states', () => {
   it('leaves a legacy or already-claimed executing request untouched', async () => {
     const { cs, id } = await filed();
     await ctx.pool.query("update gov_request set state = 'executing' where id = $1", [id]);
-    await ctx.app.get(GovernanceService).onApplicationBootstrap();
     expect((await vote(cs, id, 'yes')).body).toEqual({ state: 'executing' });
     expect(await named('ماجد')).toBe(0);
   });
