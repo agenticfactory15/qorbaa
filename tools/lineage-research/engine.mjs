@@ -6,8 +6,12 @@ export const hash=x=>createHash('sha256').update(typeof x==='string'?x:JSON.stri
 export function uuid(x){const s=hash(x);return `${s.slice(0,8)}-${s.slice(8,12)}-5${s.slice(13,16)}-a${s.slice(17,20)}-${s.slice(20,32)}`;}
 export const normalize=s=>s.normalize('NFKC').replace(/[\u064B-\u065F\u0670\u0640]/g,'').replace(/[أإآٱ]/g,'ا').replace(/ى/g,'ي').replace(/\s+/g,' ').trim();
 export const TRIBES=['بني تميم','بني خالد','عتيبة','شمر'];
+// Explicit independent campaigns; the historical four-tribe default and all legacy identities stay unchanged.
+export const SCOPES={'four-tribes':TRIBES,anazah:['عنزة']};
+export function scopeName(s){const name=s.research_scope??'four-tribes';if(!Object.hasOwn(SCOPES,name))throw Error('unknown research scope');return name;}
+export const scopeTribes=s=>SCOPES[scopeName(s)];
 export const tables=['reference_source','lineage_ingest_run','reference_source_unit','lineage_entity','lineage_name','lineage_assertion','lineage_evidence','lineage_place','lineage_entity_place','lineage_entity_match_candidate','lineage_assertion_conflict','lineage_profile_revision','lineage_profile_paragraph','lineage_profile_citation'];
-export function empty(sources=[]){return {version:VERSION,...Object.fromEntries(tables.map(t=>[t,[]])),reference_source:sources,checkpoints:{}};}
+export function empty(sources=[],{scope='four-tribes'}={}){if(!Object.hasOwn(SCOPES,scope))throw Error('unknown research scope');return {...(scope==='four-tribes'?{}:{research_scope:scope}),version:VERSION,...Object.fromEntries(tables.map(t=>[t,[]])),reference_source:sources,checkpoints:{}};}
 export function requireText(x,label){if(typeof x!=='string'||!x.trim())throw Error(`missing ${label}`);return x;}
 export function parseCSV(s){const rows=[];let row=[],v='',q=false;for(let i=0;i<s.length;i++){const c=s[i];if(c==='"'){if(q&&s[i+1]==='"'){v+='"';i++;}else q=!q;}else if(c===','&&!q){row.push(v);v='';}else if(c==='\n'&&!q){row.push(v.replace(/\r$/,''));rows.push(row);row=[];v='';}else v+=c;}if(v||row.length){row.push(v);rows.push(row);}const headers=rows.shift();return rows.filter(r=>r.some(Boolean)).map(r=>Object.fromEntries(headers.map((h,i)=>[h,r[i]??''])));}
 export function registry(csv){return parseCSV(csv).map(r=>({source_id:r.id,title_ar:r.title_ar,author_ar:r.author_ar,url:r.entry_url,priority:r.priority,rights:r.rights_default,status:'pending',rights_notes:r.required_action}));}
@@ -30,14 +34,14 @@ export function ingestUnit(state,sourceId,input){
  const unit={id,source_id:sourceId,edition:input.edition,volume:input.volume,printed_page:input.printed_page??null,digital_page:input.digital_page??null,entry_heading:input.entry_heading,locator:input.locator,content_hash:contentHash,...(input.source_content_hash?{source_content_hash:input.source_content_hash}:{}),state:'manual_review',reason:'unparsed or insufficient type/locality/page evidence'};
  const entry=input.entry??extractText(input.text??'');
  add(next,'reference_source_unit',unit);
- add(next,'lineage_ingest_run',{id:runId,input_hash:contentHash,engine_version:VERSION,source_id:sourceId,scope:'four-tribes',state:'completed',detail:{unit_id:id}});
+ add(next,'lineage_ingest_run',{id:runId,input_hash:contentHash,engine_version:VERSION,source_id:sourceId,scope:scopeName(state),state:'completed',detail:{unit_id:id}});
  if(entry){
   const kinds=['tribe','branch','fakhdh','family','alliance','nisba_label','unknown'];
   if(!kinds.includes(entry.kind))throw Error('invalid entity kind');
   requireText(entry.name_ar,'name_ar');requireText(entry.qualifier,'qualifier');
   if(!['SA','other','unknown'].includes(entry.scope_country))throw Error('explicit country required');
   if(entry.kind==='family'&&!entry.classification_basis)throw Error('family classification requires explicit evidence');
-  if(!TRIBES.includes(entry.tribe)&&!(entry.research_role==='homonym_disambiguation'&&entry.disambiguation_reason?.trim()))throw Error('outside four-tribe scope');
+  if(!scopeTribes(next).includes(entry.tribe)&&!(entry.research_role==='homonym_disambiguation'&&entry.disambiguation_reason?.trim()))throw Error('outside research scope');
   requireText(entry.tribe,'tribe');
   if(entry.research_role==='homonym_disambiguation')next.lineage_ingest_run.find(r=>r.id===runId).detail.disambiguation_reason=entry.disambiguation_reason;
   if(sourceId==='S06'&&(entry.lineage_chain?.length||!['historically_associated_with','located_in'].includes(entry.predicate)))throw Error('S06 is context only');
@@ -48,7 +52,7 @@ export function ingestUnit(state,sourceId,input){
    const entity={id:uuid(stableKey),stable_key:stableKey,name_ar:entry.name_ar,normalized_search_name:normalize(entry.name_ar),kind:entry.kind,scope_country:entry.scope_country,qualifier:entry.qualifier,verification_status:'needs_review',visibility:'internal',...(entry.reported_history?{reported_history:entry.reported_history}:{}),...(entry.historical_origin?{historical_origin:entry.historical_origin}:{}),...(entry.distribution?{distribution:entry.distribution}:{})};
    add(next,'lineage_entity',entity);
    const tk=`scope-tribe|${entry.tribe}`;
-   const tribe={id:uuid(tk),stable_key:tk,name_ar:entry.tribe,normalized_search_name:normalize(entry.tribe),kind:'tribe',scope_country:'SA',qualifier:TRIBES.includes(entry.tribe)?'research scope label; not a sourced classification':'context tribe for explicit homonym disambiguation',verification_status:'needs_review',visibility:'internal'};
+   const tribe={id:uuid(tk),stable_key:tk,name_ar:entry.tribe,normalized_search_name:normalize(entry.tribe),kind:'tribe',scope_country:'SA',qualifier:scopeTribes(next).includes(entry.tribe)?'research scope label; not a sourced classification':'context tribe for explicit homonym disambiguation',verification_status:'needs_review',visibility:'internal'};
    add(next,'lineage_entity',tribe);
    const assertionId=uuid(['assertion',id,entity.id]);
    const predicate=entry.predicate??(entry.kind==='family'?'family_branch_of':'subgroup_of');
@@ -61,7 +65,7 @@ export function ingestUnit(state,sourceId,input){
      const parent=entry.lineage_chain[i];requireText(parent.name_ar,'chain name');
      if(!['family','branch','fakhdh','alliance','unknown'].includes(parent.kind))throw Error('invalid chain kind');
      const pk=[sourceId,input.edition,'chain',parent.name_ar,parent.qualifier??entry.tribe,parent.kind].join('|');
-     let pe={id:uuid(pk),stable_key:pk,name_ar:parent.name_ar,normalized_search_name:normalize(parent.name_ar),kind:parent.kind,scope_country:parent.scope_country??'unknown',qualifier:parent.qualifier??entry.tribe,verification_status:'needs_review',visibility:'internal'};
+     let pe={id:uuid(pk),stable_key:pk,name_ar:parent.name_ar,normalized_search_name:normalize(parent.name_ar),kind:parent.kind,scope_country:parent.scope_country??'unknown',qualifier:parent.qualifier??entry.tribe,verification_status:'needs_review',visibility:'internal',...(parent.source_rank?{description_ar:`نوعه في المصدر ${sourceId}: ${requireText(parent.source_rank.label,'rank label')}؛ موضع النوع: ${requireText(parent.source_rank.locator,'rank locator')}`}:{})};
      if(parent.existing_entity_id){const existing=next.lineage_entity.find(e=>e.id===parent.existing_entity_id);if(!existing||existing.kind!==parent.kind||normalize(existing.name_ar)!==normalize(parent.name_ar))throw Error('invalid explicit chain entity reference');pe=existing;}
      else add(next,'lineage_entity',pe);
      const aid=i===0?assertionId:uuid(['chain',id,i]);
@@ -115,7 +119,7 @@ export function ingestUnit(state,sourceId,input){
  Object.assign(state,next);return {skipped:false,id,state:unit.state};
 }
 export function validate(s){
- const errors=[];for(const t of tables){const ids=s[t].map(r=>r.id).filter(Boolean);if(new Set(ids).size!==ids.length)errors.push(`${t}: duplicate id`);}
+ const errors=[];try{scopeName(s);}catch{errors.push('invalid research scope');}for(const t of tables){const ids=s[t].map(r=>r.id).filter(Boolean);if(new Set(ids).size!==ids.length)errors.push(`${t}: duplicate id`);}
  const entity=new Map(s.lineage_entity.map(e=>[e.id,e]));const units=new Map(s.reference_source_unit.map(u=>[u.id,u]));const sources=new Map(s.reference_source.map(r=>[r.source_id,r]));const runs=new Map(s.lineage_ingest_run.map(r=>[r.id,r]));const assertions=new Map(s.lineage_assertion.map(a=>[a.id,a]));
  for(const a of s.lineage_assertion){if(!entity.has(a.subject_entity_id)||a.object_entity_id&&!entity.has(a.object_entity_id))errors.push('dangling entity');if(!runs.has(a.run_id))errors.push('dangling run');
   if(a.status==='approved'&&(!a.reviewer||!a.decision_reason||!a.reviewed_at||!s.lineage_evidence.some(e=>{const u=units.get(e.source_unit_id);return e.assertion_id===a.id&&e.stance==='supports'&&u?.state==='processed'&&(u.printed_page||u.digital_page)&&(sources.get(u.source_id)?.rights==='permitted'||sources.get(u.source_id)?.processing_basis==='factual_research')&&!['S05','S06'].includes(u.source_id)&&runs.get(a.run_id)?.state==='completed';})))errors.push('unsubstantiated approval');
@@ -138,9 +142,9 @@ export function validate(s){
  return [...new Set(errors)];
 }
 export function report(s){
- const tribes=TRIBES.map(name=>{const root=s.lineage_entity.find(e=>e.stable_key===`scope-tribe|${name}`);const related=new Set();const queue=root?[root.id]:[];while(queue.length){const id=queue.shift();for(const a of s.lineage_assertion)if(a.object_entity_id===id&&['family_branch_of','subgroup_of'].includes(a.predicate)&&!['withdrawn','rejected'].includes(a.status)&&s.lineage_evidence.some(e=>e.assertion_id===a.id&&e.stance==='supports')&&!related.has(a.subject_entity_id)){related.add(a.subject_entity_id);queue.push(a.subject_entity_id);}}
+ const tribes=scopeTribes(s).map(name=>{const root=s.lineage_entity.find(e=>e.stable_key===`scope-tribe|${name}`);const related=new Set();const queue=root?[root.id]:[];while(queue.length){const id=queue.shift();for(const a of s.lineage_assertion)if(a.object_entity_id===id&&['family_branch_of','subgroup_of'].includes(a.predicate)&&!['withdrawn','rejected'].includes(a.status)&&s.lineage_evidence.some(e=>e.assertion_id===a.id&&e.stance==='supports')&&!related.has(a.subject_entity_id)){related.add(a.subject_entity_id);queue.push(a.subject_entity_id);}}
  const approvedRelated=new Set();const aq=root?[root.id]:[];while(aq.length){const id=aq.shift();for(const a of s.lineage_assertion)if(a.object_entity_id===id&&a.status==='approved'&&['family_branch_of','subgroup_of'].includes(a.predicate)&&!approvedRelated.has(a.subject_entity_id)){approvedRelated.add(a.subject_entity_id);aq.push(a.subject_entity_id);}}
- const es=s.lineage_entity.filter(e=>related.has(e.id));return {tribe:name,sa_families:es.filter(e=>e.kind==='family'&&e.scope_country==='SA').length,approved_sa_families:es.filter(e=>e.kind==='family'&&e.scope_country==='SA'&&approvedRelated.has(e.id)).length,transcribed_family_records:es.filter(e=>e.kind==='family'&&e.scope_country==='SA'&&s.lineage_assertion.some(a=>a.subject_entity_id===e.id&&s.lineage_evidence.some(ev=>ev.assertion_id===a.id&&ev.extraction_method==='structured-transcription'))).length,branches:es.filter(e=>['branch','fakhdh'].includes(e.kind)).length,unknown:es.filter(e=>e.kind==='unknown'||e.scope_country==='unknown').length,disputes:s.lineage_assertion.filter(a=>related.has(a.subject_entity_id)&&a.status==='disputed').length,duplicate_candidates:s.lineage_entity_match_candidate.filter(c=>related.has(c.a)||related.has(c.b)).length};});
+ const es=s.lineage_entity.filter(e=>related.has(e.id));return {tribe:name,sa_families:es.filter(e=>e.kind==='family'&&e.scope_country==='SA'&&!['rejected','withdrawn'].includes(e.verification_status)).length,approved_sa_families:es.filter(e=>e.kind==='family'&&e.scope_country==='SA'&&!['rejected','withdrawn'].includes(e.verification_status)&&approvedRelated.has(e.id)).length,transcribed_family_records:es.filter(e=>e.kind==='family'&&e.scope_country==='SA'&&!['rejected','withdrawn'].includes(e.verification_status)&&s.lineage_assertion.some(a=>a.subject_entity_id===e.id&&s.lineage_evidence.some(ev=>ev.assertion_id===a.id&&['structured-transcription','structured-ocr-text-transcription'].includes(ev.extraction_method)))).length,branches:es.filter(e=>['branch','fakhdh'].includes(e.kind)).length,unknown:es.filter(e=>e.kind==='unknown'||e.scope_country==='unknown').length,disputes:s.lineage_assertion.filter(a=>related.has(a.subject_entity_id)&&a.status==='disputed').length,duplicate_candidates:s.lineage_entity_match_candidate.filter(c=>related.has(c.a)||related.has(c.b)).length};});
  return {version:VERSION,tribes,sources:s.reference_source.map(src=>{const us=s.reference_source_unit.filter(u=>u.source_id===src.source_id);return {source_id:src.source_id,rights:src.rights,status:src.status,enumeration_complete:false,total_scope_units:null,enumerated_units:us.length,distinct_digital_page_labels:new Set(us.map(u=>u.digital_page).filter(Boolean)).size,pages_by_edition:Object.fromEntries([...new Set(us.map(u=>u.edition))].map(ed=>[ed,new Set(us.filter(u=>u.edition===ed).map(u=>u.volume+'|'+u.digital_page).filter(x=>!x.endsWith('|null'))).size])),pending:us.filter(u=>u.state==='pending').length,processed:us.filter(u=>u.state==='processed').length,blocked:us.filter(u=>u.state==='blocked').length,manual_review:us.filter(u=>u.state==='manual_review').length,missed_locators:us.filter(u=>!u.locator).length};}),errors:validate(s),note:'Counts describe extracted records, not exhaustive tribe populations. Name candidates remain distinct; cross-source counts may include unresolved duplicates.'};
 }
 export function csv(rows){const cols=[...new Set(rows.flatMap(Object.keys))];const quote=v=>'"'+String(typeof v==='object'&&v!==null?JSON.stringify(v):v??'').replaceAll('"','""')+'"';return '\ufeff'+[cols.map(quote).join(','),...rows.map(r=>cols.map(k=>quote(r[k])).join(','))].join('\r\n')+'\r\n';}

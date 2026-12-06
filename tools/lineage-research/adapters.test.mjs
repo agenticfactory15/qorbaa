@@ -36,3 +36,22 @@ test('Khalid mention inventory counts vocalized tribe and ignores navigation/per
  const rows=readFileSync(join(d,'out/mention-index.jsonl'),'utf8').trim().split('\n').map(JSON.parse);assert.equal(rows.length,2);assert.deepEqual(rows.map(r=>r.mentions),[1,0]);assert.equal(rows[0].headings_to_review[0].status,'mention_only_not_family_classified');
  }finally{rmSync(d,{recursive:true});}
 });
+
+test('Anazah dictionary requires an actual family type, keeps compound names and context-qualified ancestors, and never infers a root from the book title',()=>{
+ const d=mkdtempSync(join(tmpdir(),'anazah-dictionary-'));try{
+ const raw='آل الاصطناعي : في بريدة أسرة من الحاضرة من الفرع من عنزة. آل الاصطناعي : في الرياض أسرة من الحاضرة من الفرع من فرع آخر من عنزة. الجار الله : في بريدة أسرة من الحاضره من عنزة. الزائف : بطن من الفرع من عنزة. آل المختلف : في الرياض أسرة من بني حنيفة من بكر بن وائل من ربيعة. الفرع : فخذ من عنزة.';
+ writeFileSync(join(d,'source.txt'),raw);
+ execFileSync('python3',[new URL('./anazah-dictionary.py',import.meta.url).pathname,'--input',join(d,'source.txt'),'--output',join(d,'out'),'--edition','synthetic','--url','https://example.invalid/book','--first','1','--last','1']);
+ const rows=readFileSync(join(d,'out/facts.jsonl'),'utf8').trim().split('\n').map(JSON.parse);assert.equal(rows.length,3);assert.equal(rows[2].entry.name_ar,'الجار الله');assert.equal(rows[2].entry.lineage_chain.length,0);assert.equal(rows[0].entry.lineage_chain[0].kind,'fakhdh');
+ assert.notEqual(rows[0].identity_key,rows[1].identity_key);assert.notEqual(rows[0].entry.lineage_chain[0].qualifier,rows[1].entry.lineage_chain[0].qualifier);
+ const review=readFileSync(join(d,'out/review-queue.jsonl'),'utf8').trim().split('\n').map(JSON.parse);assert.ok(review.some(r=>r.entry_heading==='آل المختلف'&&r.state==='manual_review'));assert.ok(review.some(r=>r.entry_heading==='الزائف'&&r.state==='excluded'));
+ assert.ok(rows.every(r=>!r.text&&!r.short_excerpt&&r.entry.tribe==='عنزة'));
+ }finally{rmSync(d,{recursive:true});}
+});
+
+test('Anazah mention scan checkpoints zero-match pages and is deterministic without manufacturing families',()=>{
+ const d=mkdtempSync(join(tmpdir(),'anazah-mentions-'));try{
+ writeFileSync(join(d,'book.txt'),'نص تركيبي عن عَنَزَة.\nPAGE_SEPARATOR\nصفحة لا تذكر القبيلة.');
+ const args=[new URL('./scan-tribe.py',import.meta.url).pathname,'--input',join(d,'book.txt'),'--source','SYN','--url','https://example.invalid/book','--output',join(d,'out')];execFileSync('python3',args);const first=readFileSync(join(d,'out/page-index.jsonl'),'utf8');execFileSync('python3',args);assert.equal(readFileSync(join(d,'out/page-index.jsonl'),'utf8'),first);const rows=first.trim().split('\n').map(JSON.parse);assert.equal(rows.length,2);assert.equal(rows[0].tribe_mentions,1);assert.equal(rows[1].state,'no_literal_match');assert.ok(rows.every(r=>!r.entry&&!r.text&&r.genealogy_approved===false));
+ }finally{rmSync(d,{recursive:true});}
+});

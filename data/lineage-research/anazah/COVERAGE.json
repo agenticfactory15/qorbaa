@@ -1,0 +1,104 @@
+{
+  "date": "2026-11-21",
+  "scope": "anazah",
+  "source_specific_sa_family_entities": 465,
+  "source_reported_paths": 467,
+  "distinct_normalized_family_names": 336,
+  "distinct_names_are_not_unique_families": true,
+  "entity_kinds": {
+    "family": 465,
+    "tribe": 1,
+    "unknown": 391,
+    "branch": 72,
+    "fakhdh": 14
+  },
+  "s01_curated_family_entries": 30,
+  "s01_curated_source_units": 32,
+  "s08_ocr_sa_family_candidates": 435,
+  "root_only_paths": 43,
+  "paths_with_named_intermediates": 424,
+  "disputed_paths": 4,
+  "disputed_assertions": 21,
+  "approved_assertions": 0,
+  "publishable_entities": 0,
+  "human_checked_evidence": 0,
+  "unsupported_assertions": 0,
+  "schema_errors": [],
+  "scanned_source_pages": 2806,
+  "page_scan_details": {
+    "S01": {
+      "source_id": "S01",
+      "pages_scanned": 924,
+      "tribe_mention_pages": 199,
+      "related_branch_only_pages": 36,
+      "approved": 0,
+      "exhaustive_census": false
+    },
+    "S02": {
+      "source_id": "S02",
+      "pages_scanned": 953,
+      "tribe_mention_pages": 360,
+      "related_branch_only_pages": 22,
+      "approved": 0,
+      "exhaustive_census": false
+    },
+    "S03": {
+      "source_id": "S03",
+      "pages_scanned": 319,
+      "tribe_mention_pages": 6,
+      "related_branch_only_pages": 2,
+      "approved": 0,
+      "exhaustive_census": false
+    },
+    "S08": {
+      "source_id": "S08",
+      "pages_scanned": 610,
+      "tribe_mention_pages": 443,
+      "related_branch_only_pages": 73,
+      "approved": 0,
+      "exhaustive_census": false
+    }
+  },
+  "manual_dictionary_boundary_queue": 132,
+  "author_errata_digital_pages": [
+    607,
+    608,
+    609,
+    610
+  ],
+  "author_errata_fully_adjudicated": false,
+  "physical_images_verified": false,
+  "all_families_enumerated": false,
+  "production_ready": false,
+  "production_executed": false,
+  "row_counts": {
+    "reference_source": 5,
+    "lineage_ingest_run": 472,
+    "reference_source_unit": 3279,
+    "lineage_entity": 943,
+    "lineage_name": 1,
+    "lineage_assertion": 3645,
+    "lineage_evidence": 3645,
+    "lineage_place": 151,
+    "lineage_entity_place": 467,
+    "lineage_entity_match_candidate": 878,
+    "lineage_assertion_conflict": 2,
+    "lineage_profile_revision": 472,
+    "lineage_profile_paragraph": 472,
+    "lineage_profile_citation": 472
+  },
+  "image_calibration_family_entries": 20,
+  "image_calibration_pages": [
+    250,
+    251,
+    275,
+    397,
+    419
+  ],
+  "errata_images_read": [
+    607,
+    608,
+    609,
+    610
+  ]
+}

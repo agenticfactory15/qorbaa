@@ -248,6 +248,8 @@ Status values: **Active** · **Superseded by D-xxx** · **Proposed** (not yet co
 | D-228 | 2026-12-02 | **A relative's family affiliation is a completion edit.** Taking an unregistered non-lineage relative out of a family and linking her or him to their own family (D-171) follows the name-completion rule, not «تغيير علاقة قائمة». Owner approved after the phase 1 report of #152. Extends D-217. |
 | D-229 | 2026-12-02 | **«ما صلة القرابة بيني وبينه؟» on a scanned lineage card.** The public card behind the QR code offers one primary button that opens the scanner's own kinship path to the card's owner (when he is a registered relative), and points others to joining. Owner's request while approving the «تعرّف على قربى» video series; the card itself still shows only names, family and tribe. Extends the lineage-card QR note of 2026-11-24. |
 
+| D-161 | 2026-11-21 | **Independent Anazah family research campaign.** Extend historical research to Saudi Anazah families and their source-reported paths to Anazah. Keep homonyms, uncertain locality, missing levels and competing narrations distinct. Require an explicit independent state/scope; retain the historical four-tribe default and package identities. This authorizes internal research, exports, tests and a PR only; it does not authorize Anazah production import, publication or main merge, nor broaden the digest-pinned D-108/D-111 permissions. | Owner request to enumerate Anazah families and link their branches to the root, followed by «ابدأ». | Owner | Active for research |
+
 ## Superseded or deferred items from the original SILA specification
 
 The original specification is kept for traceability at `assets/reference/SILA-original-spec-SUPERSEDED.md`. Where it disagrees with this log, this log wins.

@@ -1,0 +1,70 @@
+{
+  "checked_at": "2026-11-21",
+  "processing_basis": "factual_research",
+  "books_copyright_status": "unknown/reserved; no book redistribution permission asserted",
+  "dataset_metadata_license": "MIT (does not establish rights to individual books)",
+  "quotation_policy": "no quotations exported",
+  "sources": [
+    {
+      "source_id": "S01",
+      "url": "https://huggingface.co/datasets/ieasybooks-org/prophet-mosque-library/resolve/main/txt/6%D9%80%20929.0%20%D8%A7%D9%84%D8%A3%D9%86%D8%B3%D8%A7%D8%A8/00924%D9%80%20%D8%AC%D9%85%D9%87%D8%B1%D8%A9%20%D8%A3%D9%86%D8%B3%D8%A7%D8%A8%20%D8%A7%D9%84%D8%A3%D8%B3%D8%B1%20%D8%A7%D9%84%D9%85%D8%AA%D8%AD%D8%B6%D8%B1%D8%A9%20%D9%81%D9%8A%20%D9%86%D8%AC%D8%AF%20-%20%D8%A7%D9%84%D8%AC%D8%A7%D8%B3%D8%B1%2001-02%20---%20%D8%AD%D9%85%D8%AF%20%D8%A7%D9%84%D8%AC%D8%A7%D8%B3%D8%B1.PDF/KTB_0044088.txt",
+      "sha256": "fb6112bc214f0ed22ebb082aa423ba8bf41497e748c903acc018e49c5f7b4a3a",
+      "bytes": 1293014,
+      "pages": 924,
+      "access_status": 200
+    },
+    {
+      "source_id": "S02",
+      "url": "https://huggingface.co/datasets/ieasybooks-org/prophet-mosque-library/resolve/main/txt/6%D9%80%20929.0%20%D8%A7%D9%84%D8%A3%D9%86%D8%B3%D8%A7%D8%A8/00953%D9%80%20%D9%85%D8%B9%D8%AC%D9%85%20%D9%82%D8%A8%D8%A7%D8%A6%D9%84%20%D8%A7%D9%84%D9%85%D9%85%D9%84%D9%83%D8%A9%20%D8%A7%D9%84%D8%B9%D8%B1%D8%A8%D9%8A%D8%A9%20%D8%A7%D9%84%D8%B3%D8%B9%D9%88%D8%AF%D9%8A%D8%A9%20-%20%D8%A7%D9%84%D8%AC%D8%A7%D8%B3%D8%B1%20-%20%D8%B7%20%D8%A7%D9%84%D9%86%D8%A7%D8%AF%D9%8A%20%D8%A7%D9%84%D8%A3%D8%AF%D8%A8%D9%8A%20%D8%B71%201-2%20---%20%D8%AD%D9%85%D8%AF%20%D8%A7%D9%84%D8%AC%D8%A7%D8%B3%D8%B1.PDF/KTB_0030061.txt",
+      "sha256": "a754b8ff9a7027d37a8d4c8b32c7fb2d4880d6e0222432ac7b9c3fcab4cce19e",
+      "bytes": 880418,
+      "pages": 953,
+      "access_status": 200
+    },
+    {
+      "source_id": "S03",
+      "url": "https://huggingface.co/datasets/ieasybooks-org/prophet-mosque-library/resolve/main/txt/6%D9%80%20929.0%20%D8%A7%D9%84%D8%A3%D9%86%D8%B3%D8%A7%D8%A8/00319%D9%80%20%D8%A7%D9%84%D9%85%D9%86%D8%AA%D8%AE%D8%A8%20%D9%81%D9%8A%20%D8%B0%D9%83%D8%B1%20%D9%86%D8%B3%D8%A8%20%D9%82%D8%A8%D8%A7%D8%A6%D9%84%20%D8%A7%D9%84%D8%B9%D8%B1%D8%A8%20-%20%D8%A7%D9%84%D9%85%D8%BA%D9%8A%D8%B1%D9%8A%20-%20%D8%B7%20%D8%A7%D9%84%D9%85%D9%83%D8%AA%D8%A8%20%D8%A7%D9%84%D8%A5%D8%B3%D9%84%D8%A7%D9%85%D9%8A%20---%20%D8%B9%D8%A8%D8%AF%D8%A7%D9%84%D8%B1%D8%AD%D9%85%D9%86%20%D8%A8%D9%86%20%D8%AD%D9%85%D8%AF%20%D8%A7%D9%84%D9%85%D8%BA%D9%8A%D8%B1%D9%8A.PDF/KTB_0055452.txt",
+      "sha256": "1c5153068657a9b25cb352dbbeefbd7cd8e601634ca812d381a456da5b13792d",
+      "bytes": 518026,
+      "pages": 319,
+      "access_status": 200
+    },
+    {
+      "source_id": "S08",
+      "url": "https://huggingface.co/datasets/ieasybooks-org/prophet-mosque-library/resolve/main/txt/6%D9%80%20929.0%20%D8%A7%D9%84%D8%A3%D9%86%D8%B3%D8%A7%D8%A8/00610%D9%80%20%D8%A3%D8%B5%D8%AF%D9%82%20%D8%A7%D9%84%D8%AF%D9%84%D8%A7%D8%A6%D9%84%20%D9%81%D9%8A%20%D8%A3%D9%86%D8%B3%D8%A7%D8%A8%20%D8%A8%D9%86%D9%8A%20%D9%88%D8%A7%D8%A6%D9%84%20%D9%82%D8%A8%D8%A7%D8%A6%D9%84%20%D8%B9%D9%86%D8%B2%D8%A9%20%D8%AA%D8%A7%D8%B1%D9%8A%D8%AE%D9%87%D8%A7%20%D9%88%D8%A3%D9%86%D8%B3%D8%A7%D8%A8%D9%87%D8%A7%20-%20%D8%A7%D9%84%D8%B9%D9%86%D8%B2%D9%8A%20---%20%D8%B9%D8%A8%D8%AF%D8%A7%D9%84%D9%84%D9%87%20%D8%A8%D9%86%20%D8%AF%D9%87%D9%85%D9%8A%D8%B4%20%D8%A8%D9%86%20%D8%B9%D8%A8%D8%A7%D8%B1%20%D8%A7%D9%84%D9%81%D8%AF%D8%B9%D8%A7%D9%86%D9%8A%20%D8%A7%D9%84%D8%B9%D9%86%D8%B2%D9%8A.PDF/KTB_0107447.txt",
+      "sha256": "b52fbbb299c697ea65e3ca98a14585431c1e280309b500c733ea5b6fd57ebb1c",
+      "bytes": 1596502,
+      "pages": 610,
+      "access_status": 200
+    }
+  ],
+  "blocked_readers": [
+    {
+      "source_id": "S01",
+      "url": "https://aljam3.com/ar/48648/85640/30",
+      "status": 403,
+      "action": "independent public library copy read instead; no access bypass"
+    },
+    {
+      "source_id": "S02",
+      "url": "https://www.khizanat.com/read/hamad-al-jasir-mujam-qabail-al-mamlaka-al-arabiyya-al-saudiyya/1/1",
+      "status": 403,
+      "action": "independent first-edition library copy; page numbering kept separate"
+    },
+    {
+      "source_id": "S04",
+      "url": "https://almusannif.com/books/معجم-اسر-بريده/read?p=1",
+      "status": 403,
+      "action": "blocked; no family claims extracted from metadata landing page"
+    }
+  ],
+  "source_image_copy": {
+    "source_id": "S08",
+    "url": "https://huggingface.co/datasets/ieasybooks-org/prophet-mosque-library/resolve/main/pdf/6%D9%80%20929.0%20%D8%A7%D9%84%D8%A3%D9%86%D8%B3%D8%A7%D8%A8/00610%D9%80%20%D8%A3%D8%B5%D8%AF%D9%82%20%D8%A7%D9%84%D8%AF%D9%84%D8%A7%D8%A6%D9%84%20%D9%81%D9%8A%20%D8%A3%D9%86%D8%B3%D8%A7%D8%A8%20%D8%A8%D9%86%D9%8A%20%D9%88%D8%A7%D8%A6%D9%84%20%D9%82%D8%A8%D8%A7%D8%A6%D9%84%20%D8%B9%D9%86%D8%B2%D8%A9%20%D8%AA%D8%A7%D8%B1%D9%8A%D8%AE%D9%87%D8%A7%20%D9%88%D8%A3%D9%86%D8%B3%D8%A7%D8%A8%D9%87%D8%A7%20-%20%D8%A7%D9%84%D8%B9%D9%86%D8%B2%D9%8A%20---%20%D8%B9%D8%A8%D8%AF%D8%A7%D9%84%D9%84%D9%87%20%D8%A8%D9%86%20%D8%AF%D9%87%D9%85%D9%8A%D8%B4%20%D8%A8%D9%86%20%D8%B9%D8%A8%D8%A7%D8%B1%20%D8%A7%D9%84%D9%81%D8%AF%D8%B9%D8%A7%D9%86%D9%8A%20%D8%A7%D9%84%D8%B9%D9%86%D8%B2%D9%8A.PDF/KTB_0107447.pdf",
+    "sha256": "59db9016347b19410ea50a4186096c264287ef2ce2a0720271ddf2864c6189a9",
+    "bytes": 10034740,
+    "pdf_pages": 610,
+    "sample_family_entries_compared": 20,
+    "copyrighted_pdf_not_in_deliverable": true
+  }
+}

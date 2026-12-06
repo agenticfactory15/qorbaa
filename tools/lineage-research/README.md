@@ -197,3 +197,21 @@ row insertion is shared inside the caller's single transaction; arbitrary SQL or
 application-table inserts are not accepted. Read
 `docs/operations/D108-PRODUCTION-IMPORT.md` for artifact-origin verification,
 status/unit projection, server kit invocation and the required sanitized report.
+
+### Independent Anazah research (D-161)
+
+`--scope anazah` requires an explicit separate `--state` and is opt-in. Existing
+states default to `four-tribes`; a scope mismatch fails before writing. The existing
+engine version, identity derivation, tables, test-database guard and digest-pinned
+production loaders are unchanged. New run metadata and coverage name Anazah only.
+
+`scan-tribe.py` indexes every cached TXT page (PAGE_SEPARATOR format) including
+zero matches, hashes and related-branch mentions; it never manufactures families.
+`anazah-dictionary.py` reads the explicit dictionary section, digitally paginated
+250–573 in S08's fifth edition. It requires a family/household definition before
+any tribal classification and an explicit Anazah endpoint. Ambiguous OCR and
+missing roots stay in a review queue. Ancestors use the remaining reported path
+as context; classification is taken only from a matching source definition and
+its locator. The book's title alone never proves a family's Anazah affiliation.
+All output is unapproved; the author's errata remain a separate required review.
+See `data/lineage-research/anazah/` for scope, coverage, access and remaining work.

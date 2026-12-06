@@ -34,3 +34,13 @@ test('synthetic package tests work in an image without Git metadata',()=>{
  const verified=JSON.parse(execFileSync(process.execPath,[cli,'verify','--release',out,'--sha256',prepared.release_sha256],{encoding:'utf8',env}));assert.equal(verified.verified,true);
  }finally{rmSync(dir,{recursive:true});}
 });
+
+test('Anazah CLI requires a separate state and refuses switching the historical campaign',()=>{
+ const d=mkdtempSync(join(tmpdir(),'anazah-scope-'));try{
+ const state=join(d,'state.json');writeFileSync(state,JSON.stringify(empty([source])));const original=readFileSync(state,'utf8');
+ assert.throws(()=>execFileSync(process.execPath,[new URL('./cli.mjs',import.meta.url).pathname,'report','--scope','anazah','--state',state],{stdio:'pipe'}),e=>String(e.stderr).includes('scope mismatch'));
+ assert.equal(readFileSync(state,'utf8'),original);
+ assert.throws(()=>execFileSync(process.execPath,[new URL('./cli.mjs',import.meta.url).pathname,'report','--scope','anazah'],{stdio:'pipe'}),e=>String(e.stderr).includes('independent --state'));
+ const s=empty([source],{scope:'anazah'});ingestUnit(s,'SYN',fixture(1,{tribe:'عنزة'}));writeFileSync(state,JSON.stringify(s));const result=JSON.parse(execFileSync(process.execPath,[new URL('./cli.mjs',import.meta.url).pathname,'report','--state',state],{encoding:'utf8'}));assert.equal(result.tribes[0].tribe,'عنزة');assert.equal(result.tribes.length,1);
+ }finally{rmSync(d,{recursive:true});}
+});
