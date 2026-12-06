@@ -60,6 +60,7 @@ export function describe(s: Summary): string {
     case 'set_mother': return `تسجيل ${s.name ?? ''} أمًّا لـ${s.to ?? ''}`;
     case 'link_milk_mother': return `تسجيل ${s.name ?? ''} أمًّا من الرضاع لـ${s.to ?? ''}`;
     case 'leave_family': return `إخراج ${s.name ?? ''} من عائلة ${s.family ?? ''}`;
+    case 'family_scope': return 'طلب موافقة مشترك بين عائلات';
     case 'family_connection': return `ربط ${s.name ?? ''} بعائلة ${s.family ?? ''}`;
     // D-219: family content waiting for the moderator.
     case 'post': return `نشر خبر${s.excerpt ? `: «${s.excerpt}»` : ''}`;
