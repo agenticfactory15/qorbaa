@@ -95,10 +95,13 @@ describe.skipIf(!testUrl)('governance #175: request states', () => {
     await ctx.pool.query(`
       insert into role_assignment (account_id, role, scope_type)
       select account_id, 'super_admin', 'global' from person where id = $1
-    `, [P().noura]);
-    const full = (await http().get('/api/governance/requests/approvals').set('cookie', cn)).body.find((item: { id: string }) => item.id === id);
+    `, [P().salman]);
+    const full = (await http().get('/api/governance/requests/approvals').set('cookie', cs)).body.find((item: { id: string }) => item.id === id);
     expect(full).toMatchObject({ summary: { action: 'add', name: 'SYNTHETIC-FAMILY-A', reason: 'SYNTHETIC-FAMILY-B' } });
     expect(full.author).toBeTruthy();
+    expect(full).toMatchObject({ mine: null, canDecide: true, progress: { yes: 0, need: 1 } });
+    expect(await q('select request_id from gov_vote where request_id = $1', [id])).toHaveLength(1);
+    expect(await states(id)).toEqual({ state: 'pending', failure: null });
   });
 
   it('limits a mixed-family filing from the real relative endpoint and applies one indivisible effect', async () => {
