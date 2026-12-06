@@ -85,8 +85,10 @@ describe.skipIf(!testUrl)('fund governance', () => {
   it('records one ledger entry for a dual-approved disbursement when responses are retried concurrently and after restart', async () => {
     const ca = await admin();
     const cn = await verified(ctx, 'noura');
-    const { caseId } = await fundWithCase(ca, cn);
+    const { fund, caseId } = await fundWithCase(ca, cn);
+    await q("insert into role_assignment (account_id, role, scope_type, scope_id) values ($1, 'fund_reviewer', 'fund', $2)", [await acc('fahd'), fund]);
     const request = (await http().post(`/api/fund/cases/${caseId}/disburse`).set('cookie', cn).send({ amount: 100, purpose: 'sadaqa' })).body;
+    expect(request).toMatchObject({ state: 'pending', mode: 'dual' });
     expect((await http().post(`/api/fund/disbursements/${request.id}/approve`).set('cookie', ca)).body).toMatchObject({ state: 'approved' });
     const path = `/api/fund/disbursements/${request.id}/record`;
     const responses = await Promise.all([
