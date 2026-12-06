@@ -205,6 +205,42 @@ export class InvitesService {
       const acc = await c.query<{ id: string }>('insert into account default values returning id');
       const accountId = acc.rows[0]!.id;
       await c.query('update person set account_id = $1, life_status = $3 where id = $2', [accountId, i.person_id, 'alive']);
+      if (i.kind === 'personal') {
+        await c.query(
+          `with candidate_family as (
+             select m.group_id
+             from membership m
+             join kin_group g on g.id = m.group_id
+             where m.person_id = $3 and m.status = 'active' and m.basis = 'lineage'
+               and g.kind = 'family' and g.archived_at is null and g.merged_into is null
+           ), single_family as (
+             select group_id from candidate_family
+             where (select count(*) from candidate_family) = 1
+           )
+           insert into personal_invite_join_evidence
+             (invite_id, inviter_account_id, joined_person_id, joined_account_id, family_id)
+           select $1, $2, $3, $4, f.group_id
+           from single_family f
+           where $2 <> $4
+             and exists (
+               select 1 from person p
+               join account a on a.id = p.account_id and a.status = 'active'
+               join membership m on m.person_id = p.id
+               where p.account_id = $2 and p.removed_at is null
+                 and m.group_id = f.group_id and m.status = 'active'
+             )
+             and not exists (
+               select 1 from verification_case v
+               where v.target_person_id = $3 and v.state = 'verified'
+             )
+             and not exists (
+               select 1 from identity_link l
+               where l.state = 'applied' and (l.from_person_id = $3 or l.to_person_id = $3)
+             )
+           on conflict do nothing`,
+          [i.id, i.inviter_account_id, i.person_id, accountId],
+        );
+      }
       await announceJoin(c, i.person_id);
       await c.query('update invite set used_at = now() where id = $1', [i.id]);
       await c.query(
