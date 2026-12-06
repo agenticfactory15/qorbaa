@@ -289,6 +289,65 @@ describe.skipIf(!testUrl)('governance #175: request states', () => {
     ]));
   });
 
+  it('limits a mixed-family expanded review to the original recorded vote until the newly clarified family is approved', async () => {
+    const { cn, cs, fam: a } = await filed();
+    const ck = await verified(ctx, 'khalid', 'سعد');
+    const [b, c] = (await q("insert into kin_group (kind, name) values ('family', 'QA-B'), ('family', 'QA-C') returning id")).map(row => row.id);
+    const addModerator = (person: string, family: string) => ctx.pool.query(
+      `insert into role_assignment (account_id, role, scope_type, scope_id)
+       select account_id, 'family_moderator', 'group', $2 from person where id = $1`, [person, family],
+    );
+    for (const [person, family] of [[P().noura!, a], [P().khalid!, a], [P().salman!, c]]) await addModerator(person!, family!);
+    for (const family of [a, b, c]) {
+      await ctx.pool.query("insert into family_policy (family_id, version, mode, rules) values ($1, 9, 'conservative', '{}')", [family]);
+    }
+
+    const author = (await q<{ account_id: string }>('select account_id from person where id = $1', [P().fahd]))[0]!.account_id;
+    const gov = ctx.app.get(GovernanceService);
+    const target = P().fahd!;
+    const op = 'test.expanded_review_scope';
+    const summary = { action: 'add', name: 'SYNTHETIC-FULL-SUMMARY' };
+    const effect = (family: string, action?: 'new_son' | 'new_daughter'): Effect => ({
+      category: 'add_paternal', target, family, ...(action ? { decision: { family, action } } : {}),
+    });
+    const effects = [effect(a, 'new_son'), effect(b!), effect(c!, 'new_son')];
+    gov.register(op, async () => {
+      await ctx.pool.query("insert into audit_log (actor_account_id, action) values ($1, $2)", [author, op]);
+    });
+    const submit = (input: Effect[]) => gov.gate(author, op, ['same-action'], input, summary);
+    const id = (await submit(effects))!.pending.id;
+    const view = async (cookie: string) => (await http().get('/api/governance/requests/approvals').set('cookie', cookie))
+      .body.find((row: { id: string }) => row.id === id);
+    const writes = () => q('select id from audit_log where action = $1', [op]);
+    const recordedScopes = () => q(`select detail->'families' as families from audit_log
+      where action = 'governance.vote' and object_ref = $1 order by at, id`, [`gov:${id}`]);
+
+    expect(await view(cn)).toMatchObject({ summary: { action: 'family_scope_new_son' }, mine: null, canDecide: true });
+    expect((await vote(cn, id, 'yes')).body).toEqual({ state: 'pending' });
+    expect(await view(cn)).toMatchObject({ mine: 'yes', progress: { yes: 1, need: 1 } });
+    expect(await recordedScopes()).toEqual([{ families: [a] }]);
+
+    await addModerator(P().noura!, b!);
+    expect(await view(cn)).toMatchObject({ mine: null, partiallyApproved: true, canDecide: false,
+      summary: { action: 'family_scope' }, progress: { yes: 0, need: 1 } });
+    expect(await view(ck)).toMatchObject({ progress: { yes: 1, need: 1 } });
+    expect((await vote(cn, id, 'yes')).status).toBe(409);
+
+    expect((await submit([effects[0]!, effect(b!, 'new_daughter'), effects[2]!]))?.pending.id).toBe(id);
+    const expanded = await view(cn);
+    expect(expanded).toMatchObject({ mine: null, partiallyApproved: true, canDecide: true, author: null,
+      summary: { action: 'family_scope_compound', localActions: ['new_son', 'new_daughter'] }, progress: { yes: 0, need: 1 } });
+    expect(JSON.stringify(expanded)).not.toMatch(/QA-C|SYNTHETIC-FULL-SUMMARY/);
+    expect(await view(ck)).toMatchObject({ progress: { yes: 1, need: 1 } });
+    expect(await recordedScopes()).toEqual([{ families: [a] }]);
+    expect((await vote(cs, id, 'yes')).body).toEqual({ state: 'pending' });
+    expect(await writes()).toHaveLength(0);
+    expect((await vote(cn, id, 'yes')).body).toEqual({ state: 'applied' });
+    expect((await vote(cn, id, 'yes')).body).toEqual({ state: 'applied' });
+    expect(await recordedScopes()).toEqual([{ families: [a] }, { families: [c] }, { families: [a, b] }]);
+    expect(await writes()).toHaveLength(1);
+  });
+
   it('D-101: a reviewer who may not see the target is refused at vote() with the generic not_an_approver, and nothing is recorded', async () => {
     const { cs, fam } = await filed(); // salman is not her mahram: noura is hidden from him
     await ctx.pool.query(`update role_assignment set ends = null where role = 'family_moderator'`); // he may approve in the family, but not see her
