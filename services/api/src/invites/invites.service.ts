@@ -211,7 +211,7 @@ export class InvitesService {
              select m.group_id
              from membership m
              join kin_group g on g.id = m.group_id
-             where m.person_id = $3 and m.status = 'active' and m.basis = 'lineage'
+             where m.person_id = $3::uuid and m.status = 'active' and m.basis = 'lineage'
                and g.kind = 'family' and g.archived_at is null and g.merged_into is null
            ), single_family as (
              select group_id from candidate_family
@@ -219,23 +219,23 @@ export class InvitesService {
            )
            insert into personal_invite_join_evidence
              (invite_id, inviter_account_id, joined_person_id, joined_account_id, family_id)
-           select $1, $2, $3, $4, f.group_id
+           select $1::uuid, $2::uuid, $3::uuid, $4::uuid, f.group_id
            from single_family f
-           where $2 <> $4
+           where $2::uuid <> $4::uuid
              and exists (
                select 1 from person p
                join account a on a.id = p.account_id and a.status = 'active'
                join membership m on m.person_id = p.id
-               where p.account_id = $2 and p.removed_at is null
+               where p.account_id = $2::uuid and p.removed_at is null
                  and m.group_id = f.group_id and m.status = 'active'
              )
              and not exists (
                select 1 from verification_case v
-               where v.target_person_id = $3 and v.state = 'verified'
+               where v.target_person_id = $3::uuid and v.state = 'verified'
              )
              and not exists (
                select 1 from identity_link l
-               where l.state = 'applied' and (l.from_person_id = $3 or l.to_person_id = $3)
+               where l.state = 'applied' and (l.from_person_id = $3::uuid or l.to_person_id = $3::uuid)
              )
            on conflict do nothing`,
           [i.id, i.inviter_account_id, i.person_id, accountId],
