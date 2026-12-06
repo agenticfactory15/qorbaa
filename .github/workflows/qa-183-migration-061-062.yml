@@ -1,4 +1,4 @@
-name: Qorbaa exact-head migration and setFacts receipts QA
+name: Qorbaa integrated migration, receipts and previous-code compatibility QA
 
 on:
   push:
@@ -28,12 +28,17 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: a1652eb9e352b82ceea41720fc2f0bce604cb91e
+          ref: be9b8e1594bfb1c3135e34bc81f7795a55b1a331
           persist-credentials: false
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.sha }}
           path: qa-carrier
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: dd25e376fc815b640d4921d033f790378c054069
+          path: qa-previous
           persist-credentials: false
       - uses: pnpm/action-setup@v4
         with:
@@ -46,9 +51,22 @@ jobs:
       - run: pnpm --filter @qurba/arabic build
       - run: pnpm --filter @qurba/kinship build
       - run: pnpm --filter @qurba/gedcom build
-      - run: |
-          test "$(git rev-parse HEAD)" = "a1652eb9e352b82ceea41720fc2f0bce604cb91e"
+      - name: Upgrade populated synthetic data on the exact candidate
+        run: |
+          test "$(git rev-parse HEAD)" = "be9b8e1594bfb1c3135e34bc81f7795a55b1a331"
           cp qa-carrier/qa/governance-061-062.test.ts services/api/test/governance-061-062.test.ts
           pnpm --filter @qurba/api exec vitest run test/governance-061-062.test.ts
+      - name: Read the upgraded database with the pinned previous source
+        working-directory: qa-previous
+        run: |
+          test "$(git rev-parse HEAD)" = "dd25e376fc815b640d4921d033f790378c054069"
+          pnpm install --frozen-lockfile
+          pnpm --filter @qurba/arabic build
+          pnpm --filter @qurba/kinship build
+          pnpm --filter @qurba/gedcom build
+          cp ../qa-carrier/qa/governance-previous-on-062.test.ts services/api/test/governance-previous-on-062.test.ts
+          pnpm --filter @qurba/api exec vitest run test/governance-previous-on-062.test.ts
+      - name: Check interrupted setFacts on the integrated candidate
+        run: |
           cp qa-carrier/qa/governance-set-facts-receipt.test.ts services/api/test/governance-set-facts-receipt.test.ts
           pnpm --filter @qurba/api exec vitest run test/governance-set-facts-receipt.test.ts
