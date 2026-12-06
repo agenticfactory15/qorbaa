@@ -456,6 +456,7 @@ export class RelativesService {
       await c.query('update change_set set target_person_id = $2 where id = $1', [cs, nodeId]);
       if (adminFamilyId !== undefined) await this.roles.audit(c, accountId, 'admin.person_facts', `person:${nodeId}`,
         { family: adminFamilyId, reason: b.reason, phoneChanged: phone !== undefined });
+      await this.gov.recordDomainEffect(c, 'relatives.setFacts');
       return null;
     });
     if (pending) return pending;
@@ -652,6 +653,7 @@ export class RelativesService {
       if (existing && kind !== 'milk_mother' && !inserted) throw new ConflictException({ error: 'relative_already_linked' });
       // A member who links a relative in another tree may be recorded there already (owner's report, 2026-11-24).
       if (limited) await suggestLinks(c, nodeId);
+      await this.gov.recordDomainEffect(c, 'relatives.add');
       return { personId: p.personId, name: name.given, alive: life === 'alive' ? true : life === 'deceased' ? false : null, matched: !!existing, limited };
     }).then(async r => {
       if ('pending' in r) return r;
