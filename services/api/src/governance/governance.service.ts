@@ -34,6 +34,8 @@ export class GovernanceService implements OnApplicationBootstrap {
   constructor(@Inject(PG) private readonly pool: Pool, @Inject(KinshipService) private readonly kinship: KinshipService) {}
 
   async onApplicationBootstrap(): Promise<void> {
+    const schema = await this.pool.query<{ requests: string | null }>("select to_regclass('gov_request')::text as requests");
+    if (!schema.rows[0]?.requests) return;
     const { rows } = await this.pool.query<{ id: string }>(
       "select id from gov_request where state = 'executing' and execution_queued order by created_at, id",
     );
