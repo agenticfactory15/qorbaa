@@ -21,7 +21,7 @@ type LocalDecision = 'new_son' | 'new_daughter';
 export interface Effect { category: Category; target: string; family?: string; decision?: { family: string; action: LocalDecision } }
 export interface Pending { pending: { id: string; approval: Approval; category: Category } }
 type Executor = (author: string, args: unknown[]) => Promise<unknown>;
-interface FamilyNeed { family: string; version: number; approval: Approval; category: Category; scope: Scope; decision?: LocalDecision }
+interface FamilyNeed { family: string; version: number; approval: Approval; category: Category; scope: Scope; decision?: LocalDecision | LocalDecision[]; clarifiedAt?: string }
 interface Running { requestId: string; op: string; families: FamilyNeed[] }
 
 const ID = /^[0-9a-f-]{36}$/;
@@ -198,10 +198,14 @@ export class GovernanceService implements OnApplicationBootstrap {
     const ownData = tree.every(e => ['facts', 'status_first', 'status_sensitive', 'name_paternal', 'name_completion'].includes(e.category));
     if (tree.length) await assertEditAllowed(inTx ?? this.pool, actor, [...new Set(tree.map(e => e.target))].map(personId => ({ personId })), { relational: !ownData });
     const needs: FamilyNeed[] = [];
+    const perFamily = new Map<string, (LocalDecision | undefined)[]>();
     for (const e of effects) {
       let fams = e.family ? [e.family] : await this.familiesOf(this.pool, e.target);
       if (!fams.length) fams = await this.familiesOf(this.pool, me);
       for (const family of fams) {
+        const local = perFamily.get(family) ?? [];
+        local.push(e.decision?.family === family ? e.decision.action : undefined);
+        perFamily.set(family, local);
         if (await this.approves(this.pool, actor, family, e.category)) continue; // D-216: who can approve acts directly in his scope
         const p = await this.policy(this.pool, family);
         const rule = p.rules[e.category];
@@ -212,25 +216,26 @@ export class GovernanceService implements OnApplicationBootstrap {
         else if (APPROVAL_RANK[rule.approval] > APPROVAL_RANK[prev.approval]) Object.assign(prev, { approval: rule.approval, category: e.category, scope: rule.scope });
       }
     }
-    if (!needs.length) return null;
-    // Only an explicit, complete effect from its producer supplies local decision context.
-    const decision = effects.length === 1 ? effects[0]!.decision : undefined;
-    if (decision) {
-      const localNeed = needs.find(need => need.family === decision.family);
-      if (localNeed) localNeed.decision = decision.action;
+    // Persist only complete, producer-attributed context. Global summary text is never used to build it.
+    for (const need of needs) {
+      const local = perFamily.get(need.family);
+      if (local?.length && local.every((d): d is LocalDecision => !!d)) need.decision = local.length === 1 ? local[0] : local;
     }
-    const strictest = needs.reduce((a, b) => (APPROVAL_RANK[b.approval] > APPROVAL_RANK[a.approval] ? b : a));
-    // A sealed secret changes with every encryption, so it never takes part in the key (its keyed hash does).
     const key = createHash('sha256').update(JSON.stringify([op, args], (k, v) => (k === 'sealedRef' ? undefined : v))).digest('hex');
     const target = effects[0]!.target;
-    // Inside the caller's transaction when it has one (it may hold locks on these people), so the request and the
-    // checks before it are one unit and nothing is written when the request is filed.
     const within = <T>(fn: (c: PoolClient) => Promise<T>) => (inTx ? fn(inTx) : tx(this.pool, fn));
-    const id = await within(async c => {
+    return within(async c => {
+      const same = (await c.query<{ id: string; approval: Approval; category: Category; state: string; families: FamilyNeed[]; same_preview: boolean }>(
+        `select id, approval, category, state, families, (summary = $3::jsonb and target_person_id = $4) as same_preview
+           from gov_request where author_account_id = $1 and idempotency_key = $2 and state in ('pending', 'executing') for update`,
+        [actor, key, JSON.stringify(summary), target])).rows[0];
+      if (same) {
+        if (same.state === 'pending' && same.same_preview) await this.clarify(c, same.id, actor, target, kin, same.families, needs);
+        return { pending: { id: same.id, approval: same.approval, category: same.category } };
+      }
+      if (!needs.length) return null;
       for (const n of needs) n.version = n.version || await this.pinVersion(c, n.family);
-      const same = (await c.query<{ id: string }>(
-        `select id from gov_request where author_account_id = $1 and idempotency_key = $2 and state in ('pending', 'executing')`, [actor, key])).rows[0];
-      if (same) return same.id;
+      const strictest = needs.reduce((a, b) => (APPROVAL_RANK[b.approval] > APPROVAL_RANK[a.approval] ? b : a));
       const r = await c.query<{ id: string }>(
         `insert into gov_request (family_id, policy_version, families, category, approval, op, args, target_person_id, summary, author_account_id, idempotency_key)
          values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) returning id`,
@@ -239,9 +244,35 @@ export class GovernanceService implements OnApplicationBootstrap {
       for (const a of await this.notifyList(c, needs, target, actor, kin)) {
         await c.query(`insert into inbox_item (account_id, kind, object_ref, dedupe_key) values ($1, 'gov_request', $2, $3) on conflict do nothing`, [a, `gov:${rid}`, `gov:${rid}`]);
       }
-      return rid;
+      return { pending: { id: rid, approval: strictest.approval, category: strictest.category } };
     });
-    return { pending: { id, approval: strictest.approval, category: strictest.category } };
+  }
+
+  /** Re-submitting the unchanged action can supply missing provenance, never replace its pinned policy or votes. */
+  private async clarify(c: PoolClient, id: string, actor: string, target: string, kin: Kinship | null, pinned: FamilyNeed[], computed: FamilyNeed[]) {
+    const exact = (need: FamilyNeed) => computed.find(n => n.family === need.family && n.version === need.version
+      && n.category === need.category && n.approval === need.approval && n.scope === need.scope);
+    if (pinned.length !== computed.length || !pinned.every(n => exact(n) && (!n.decision
+      || JSON.stringify(n.decision) === JSON.stringify(exact(n)?.decision)))) return;
+    const clarifiedAt = (await c.query<{ at: Date }>('select clock_timestamp() as at')).rows[0]!.at.toISOString();
+    const names: string[] = [];
+    const families = pinned.map(n => {
+      const decision = exact(n)?.decision;
+      if (n.decision || !decision) return n;
+      names.push(n.family);
+      return { ...n, decision, clarifiedAt };
+    });
+    if (!names.length) return;
+    await c.query('update gov_request set families = $2 where id = $1', [id, JSON.stringify(families)]);
+    await c.query(`insert into audit_log (actor_account_id, action, object_ref, detail)
+      values ($1, 'governance.context_clarified', $2, $3)`, [actor, `gov:${id}`, JSON.stringify({ families: names })]);
+    const req = { families, target_person_id: target, author_account_id: actor };
+    for (const account of await this.notifyList(c, families.filter(n => names.includes(n.family)), target, actor, kin)) {
+      const scope = await this.reviewScope(c, account, req);
+      if (scope.summary.action === 'family_scope' && !scope.full) continue;
+      await c.query(`insert into inbox_item (account_id, kind, object_ref, dedupe_key)
+        values ($1, 'gov_request', $2, $3) on conflict do nothing`, [account, `gov:${id}`, `gov-context:${id}:${clarifiedAt}`]);
+    }
   }
 
   /**
@@ -297,15 +328,27 @@ export class GovernanceService implements OnApplicationBootstrap {
 
   /** Where each family stands: approved by its moderator, or by enough eligible relatives who still qualify now. */
   private async progress(c: Db, req: { id: string; families: FamilyNeed[]; target_person_id: string; author_account_id: string }) {
-    const votes = (await c.query<{ account_id: string; answer: string }>('select account_id, answer from gov_vote where request_id = $1', [req.id])).rows;
+    const recorded = (await c.query<{ account_id: string; answer: string; at: Date; reviewed: string[] | null }>(
+      `select v.account_id, v.answer, v.at, (
+         select a.detail->'families' from audit_log a
+         where a.actor_account_id = v.account_id and a.action = 'governance.vote'
+           and a.object_ref = 'gov:' || v.request_id and a.at = v.at
+         order by a.id desc limit 1
+       ) as reviewed from gov_vote v where v.request_id = $1`, [req.id],
+    )).rows;
+    const votes = [];
+    for (const v of recorded) {
+      if (req.families.length === 1 || this.scopedVoteCurrent(await this.reviewScope(c, v.account_id, req), v.at)) votes.push(v);
+    }
     const kin = await this.kinship.engineFor(req.target_person_id);
     const out: { family: string; approval: Approval; yes: number; need: number; done: boolean; escalated: boolean }[] = [];
     for (const n of req.families) {
+      const localVotes = votes.filter(v => !v.reviewed || v.reviewed.includes(n.family));
       let mod = false;
-      for (const v of votes) if (v.answer === 'yes' && v.account_id !== req.author_account_id && await this.approves(c, v.account_id, n.family, n.category)) mod = true;
+      for (const v of localVotes) if (v.answer === 'yes' && v.account_id !== req.author_account_id && await this.approves(c, v.account_id, n.family, n.category)) mod = true;
       if (n.approval === 'MODERATOR_APPROVAL') { out.push({ family: n.family, approval: n.approval, yes: mod ? 1 : 0, need: 1, done: mod, escalated: false }); continue; }
       const eligible = new Set((await this.memberVoters(c, n, req.target_person_id, req.author_account_id, kin)).map(x => x.account));
-      const yes = votes.filter(v => v.answer === 'yes' && eligible.has(v.account_id)).length;
+      const yes = localVotes.filter(v => v.answer === 'yes' && eligible.has(v.account_id)).length;
       const escalated = eligible.size < 2; // too few relatives: the moderator approves (§1 «TWO_RELATIVES»)
       out.push({ family: n.family, approval: n.approval, yes: mod ? 2 : yes, need: 2, done: mod || (!escalated && yes >= 2), escalated });
     }
@@ -318,13 +361,26 @@ export class GovernanceService implements OnApplicationBootstrap {
       && (await this.memberVoters(c, need, req.target_person_id, req.author_account_id, kin)).some(v => v.account === account);
   }
 
-  private async mayVote(c: Db, account: string, req: { families: FamilyNeed[]; target_person_id: string; author_account_id: string }): Promise<boolean> {
-    if (account === req.author_account_id) return false; // no self-approval (D-216)
-    const kin = await this.kinship.engineFor(req.target_person_id);
-    for (const need of req.families) {
-      if (await this.mayVoteForFamily(c, account, req, need, kin)) return true;
+  private async reviewScope(c: Db, account: string, req: { families: FamilyNeed[]; target_person_id: string; author_account_id: string }) {
+    const families: FamilyNeed[] = [];
+    if (account !== req.author_account_id) {
+      const kin = await this.kinship.engineFor(req.target_person_id);
+      for (const need of req.families) if (await this.mayVoteForFamily(c, account, req, need, kin)) families.push(need);
     }
-    return false;
+    const full = families.length > 0 && families.length === req.families.length;
+    const decisions = families.length > 0 && families.every(n => n.decision)
+      ? families.flatMap(n => n.decision ?? []) : [];
+    const local = decisions.every(d => d === 'new_son' || d === 'new_daughter') ? decisions : [];
+    const summary = local.length > 1 ? { action: 'family_scope_compound', localActions: local }
+      : local[0] === 'new_son' ? { action: 'family_scope_new_son' }
+        : local[0] === 'new_daughter' ? { action: 'family_scope_new_daughter' }
+          : { action: 'family_scope' };
+    return { families, full, summary };
+  }
+
+  private scopedVoteCurrent(scope: Awaited<ReturnType<GovernanceService['reviewScope']>>, at: Date): boolean {
+    return scope.full || (scope.summary.action !== 'family_scope'
+      && scope.families.every(n => !n.clarifiedAt || at.getTime() >= Date.parse(n.clarifiedAt)));
   }
 
   async vote(account: string, id: string, answer: unknown): Promise<{ state: string }> {
@@ -333,12 +389,19 @@ export class GovernanceService implements OnApplicationBootstrap {
     const outcome = await tx(this.pool, async c => {
       await c.query('select 1 from gov_request where id = $1 for update', [id]);
       const req = await this.need(c, id);
-      if (!(await this.mayVote(c, account, req))) throw new ForbiddenException({ error: 'not_an_approver' });
+      const scope = await this.reviewScope(c, account, req);
+      if (!scope.families.length) throw new ForbiddenException({ error: 'not_an_approver' });
       // D-101 at the decision too, not only in the list: a reviewer who may not see the person cannot decide on them (same generic refusal).
       const voter = (await c.query<{ id: string }>('select id from person where account_id = $1', [account])).rows[0]?.id;
       const vkin = voter ? await this.kinship.engineFor(voter) : null;
       if (voter && vkin && (await hiddenFrom(this.pool, vkin, voter, [req.target_person_id])).size) throw new ForbiddenException({ error: 'not_an_approver' });
       if (req.state !== 'pending') return { state: req.state, run: req.state === 'executing' && answer === 'yes' };
+      if (!scope.full && scope.summary.action === 'family_scope') throw new ConflictException({ error: 'governance_context_required' });
+      const previous = (await c.query<{ answer: string; at: Date }>(
+        'select answer, at from gov_vote where request_id = $1 and account_id = $2', [id, account],
+      )).rows[0];
+      await c.query(`insert into audit_log (actor_account_id, action, object_ref, detail)
+        values ($1, 'governance.vote', $2, $3)`, [account, `gov:${id}`, JSON.stringify({ answer, previous, families: scope.families.map(n => n.family) })]);
       const asMod = await (async () => { for (const n of req.families) if (await this.approves(c, account, n.family, n.category)) return true; return false; })();
       await c.query(`insert into gov_vote (request_id, account_id, answer, as_moderator) values ($1, $2, $3, $4)
                      on conflict (request_id, account_id) do update set answer = excluded.answer, at = now()`, [id, account, answer, asMod]);
@@ -409,6 +472,7 @@ export class GovernanceService implements OnApplicationBootstrap {
     for (const x of r.rows) {
       const prog = x.state === 'pending' ? await this.progress(this.pool, x) : [];
       out.push({ id: x.id, category: x.category, approval: x.approval, state: x.state, failure: x.failure, summary: x.summary, at: x.created_at, decidedAt: x.decided_at,
+        clarificationPending: x.state === 'pending' && x.families.length > 1 && x.families.some(n => !n.decision),
         progress: prog.length ? { yes: Math.min(...prog.map(p => p.yes)), need: Math.max(...prog.map(p => p.need)), escalated: prog.some(p => p.escalated) } : null });
     }
     return out;
@@ -418,9 +482,10 @@ export class GovernanceService implements OnApplicationBootstrap {
   async toApprove(account: string) {
     const me = (await this.pool.query<{ id: string }>('select id from person where account_id = $1', [account])).rows[0]?.id;
     if (!me) return [];
-    const r = await this.pool.query<{ id: string; category: Category; approval: Approval; summary: Record<string, unknown>; created_at: string; families: FamilyNeed[]; target_person_id: string; author_account_id: string; mine: string | null; author: string }>(
+    const r = await this.pool.query<{ id: string; category: Category; approval: Approval; summary: Record<string, unknown>; created_at: string; families: FamilyNeed[]; target_person_id: string; author_account_id: string; mine: string | null; mine_at: Date | null; author: string }>(
       `select q.id, q.category, q.approval, q.summary, q.created_at, q.families, q.target_person_id, q.author_account_id,
               (select answer from gov_vote v where v.request_id = q.id and v.account_id = $1) as mine,
+              (select at from gov_vote v where v.request_id = q.id and v.account_id = $1) as mine_at,
               (select n.given from person ap join person_name n on n.person_id = ap.id where ap.account_id = q.author_account_id) as author
          from gov_request q
         where q.state = 'pending' and q.author_account_id <> $1
@@ -433,24 +498,15 @@ export class GovernanceService implements OnApplicationBootstrap {
     const out = [];
     for (const x of r.rows) {
       if (kin && (await hiddenFrom(this.pool, kin, me, [x.target_person_id])).size) continue; // D-101
-      const targetKin = await this.kinship.engineFor(x.target_person_id);
-      const visibleFamilies: FamilyNeed[] = [];
-      for (const need of x.families) {
-        if (await this.mayVoteForFamily(this.pool, account, x, need, targetKin)) visibleFamilies.push(need);
-      }
-      if (!visibleFamilies.length) continue;
-      const hasFullScope = visibleFamilies.length === x.families.length;
-      const localRule = visibleFamilies.reduce((a, b) => APPROVAL_RANK[b.approval] > APPROVAL_RANK[a.approval] ? b : a);
-      const prog = await this.progress(this.pool, { ...x, families: visibleFamilies });
-      // A partial view can show only context that was recorded for an authorized family at submission.
-      // A reviewer missing any of their local effects gets the read-only fallback.
-      const localAction = visibleFamilies.length === 1 ? localRule.decision : undefined;
-      const localSummary = localAction === 'new_son' ? { action: 'family_scope_new_son' }
-        : localAction === 'new_daughter' ? { action: 'family_scope_new_daughter' }
-        : { action: 'family_scope' };
-      out.push({ id: x.id, category: hasFullScope ? x.category : localRule.category,
-        approval: hasFullScope ? x.approval : localRule.approval, summary: hasFullScope ? x.summary : localSummary,
-        at: x.created_at, author: hasFullScope ? x.author : null, mine: x.mine,
+      const scope = await this.reviewScope(this.pool, account, x);
+      if (!scope.families.length) continue;
+      const localRule = scope.families.reduce((a, b) => APPROVAL_RANK[b.approval] > APPROVAL_RANK[a.approval] ? b : a);
+      const localIds = new Set(scope.families.map(n => n.family));
+      const prog = (await this.progress(this.pool, x)).filter(p => localIds.has(p.family));
+      out.push({ id: x.id, category: scope.full ? x.category : localRule.category,
+        approval: scope.full ? x.approval : localRule.approval, summary: scope.full ? x.summary : scope.summary,
+        at: x.created_at, author: scope.full ? x.author : null,
+        mine: x.mine_at && this.scopedVoteCurrent(scope, x.mine_at) ? x.mine : null,
         progress: { yes: Math.min(...prog.map(p => p.yes)), need: Math.max(...prog.map(p => p.need)), escalated: prog.some(p => p.escalated) } });
     }
     return out;
