@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GovernanceService, type Effect } from '../src/governance/governance.service';
 import { resetDb, startApp, testUrl, verified, type Ctx } from './helpers';
 
@@ -95,6 +95,35 @@ describe.skipIf(!testUrl)('governance #175: request states', () => {
     expect((await q(`select id from inbox_item where kind = 'gov_result'`)).length).toBe(1);
   });
 
+  it('recovers a committed approval after interruption before the executor claim, only once', async () => {
+    const { cn, cs, id } = await filed();
+    const gov = ctx.app.get(GovernanceService) as unknown as { execute(id: string): Promise<string>; onApplicationBootstrap(): Promise<void> };
+    expect((await vote(cn, id, 'yes')).body).toEqual({ state: 'pending' });
+
+    const interruption = vi.spyOn(gov, 'execute').mockRejectedValueOnce(new Error('interrupted before acquiring execution claim'));
+    try {
+      expect((await vote(cs, id, 'yes')).status).toBe(500);
+      expect((await q<{ execution_queued: boolean }>('select execution_queued from gov_request where id = $1', [id]))[0]?.execution_queued).toBe(true);
+      expect(await named('ماجد')).toBe(0);
+    } finally {
+      interruption.mockRestore();
+    }
+
+    await gov.onApplicationBootstrap();
+    expect(await states(id)).toEqual({ state: 'applied', failure: null });
+    expect((await vote(cs, id, 'yes')).body).toEqual({ state: 'applied' });
+    expect(await named('ماجد')).toBe(1);
+    expect((await q("select id from inbox_item where kind = 'gov_result'")).length).toBe(1);
+  });
+
+  it('leaves a legacy or already-claimed executing request untouched', async () => {
+    const { cs, id } = await filed();
+    await ctx.pool.query("update gov_request set state = 'executing' where id = $1", [id]);
+    await ctx.app.get(GovernanceService).onApplicationBootstrap();
+    expect((await vote(cs, id, 'yes')).body).toEqual({ state: 'executing' });
+    expect(await named('ماجد')).toBe(0);
+  });
+
   /**
    * Final execution through the real GovernanceService with a test-only registered operation: its executor re-enters
    * gate() (as every governed write does) and, only if gate lets it through, writes one audit_log marker.
@@ -118,8 +147,8 @@ describe.skipIf(!testUrl)('governance #175: request states', () => {
     });
     const need = JSON.stringify([{ family: fam, version: 1, approval: o.filedApproval, category: 'add_paternal', scope: o.rule.scope }]);
     const rid = (await q(
-      `insert into gov_request (family_id, policy_version, families, category, approval, op, args, target_person_id, summary, author_account_id, idempotency_key, state)
-       values ($1, 1, $2, 'add_paternal', $3, $4, '[]', $5, '{}', $6, 'k-final-175', 'executing') returning id`,
+      `insert into gov_request (family_id, policy_version, families, category, approval, op, args, target_person_id, summary, author_account_id, idempotency_key, state, execution_queued)
+       values ($1, 1, $2, 'add_paternal', $3, $4, '[]', $5, '{}', $6, 'k-final-175', 'executing', true) returning id`,
       [fam, need, o.filedApproval, OP, o.target, acct]))[0]!.id;
     const state = await (gov as unknown as { execute(id: string): Promise<string> }).execute(rid);
     return { gov, fam, rid, state };
