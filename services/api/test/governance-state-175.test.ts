@@ -127,7 +127,7 @@ describe.skipIf(!testUrl)('governance #175: request states', () => {
     expect(await named('ماجد')).toBe(0);
   });
 
-  it.each(['before-effect', 'after-effect', 'after-receipt'] as const)(
+  it.each(['before-effect', 'inside-domain-transaction', 'after-effect', 'after-receipt'] as const)(
     'handles interruption %s without replaying the governed mutation',
     async boundary => {
       const { cf, cn, cs, id } = await filed();
@@ -144,6 +144,9 @@ describe.skipIf(!testUrl)('governance #175: request states', () => {
       let restore = () => { gov.executors.set(op, realExecutor); };
       if (boundary === 'before-effect') {
         gov.executors.set(op, async () => { throw interruption; });
+      } else if (boundary === 'inside-domain-transaction') {
+        const spy = vi.spyOn(ctx.app.get(GovernanceService), 'recordDomainEffect').mockRejectedValueOnce(interruption);
+        restore = () => spy.mockRestore();
       } else {
         const spy = boundary === 'after-effect'
           ? vi.spyOn(gov, 'recordExecution').mockRejectedValueOnce(interruption)
@@ -152,16 +155,16 @@ describe.skipIf(!testUrl)('governance #175: request states', () => {
       }
       try {
         const result = await vote(cs, id, 'yes');
-        expect(result.status).toBe(boundary === 'before-effect' ? 200 : 500);
+        expect(result.status).toBe(boundary === 'before-effect' || boundary === 'inside-domain-transaction' ? 200 : 500);
       } finally {
         restore();
       }
 
-      const effects = boundary === 'before-effect' ? 0 : 1;
+      const effects = boundary === 'before-effect' || boundary === 'inside-domain-transaction' ? 0 : 1;
       expect(await named('ماجد')).toBe(effects);
       const restarted = await startApp();
       try {
-        if (boundary === 'after-receipt') {
+        if (effects) {
           await expect.poll(() => states(id)).toEqual({ state: 'applied', failure: null });
         } else {
           const res = await restarted.http().get('/api/governance/requests/mine').set('cookie', cf);
@@ -171,11 +174,11 @@ describe.skipIf(!testUrl)('governance #175: request states', () => {
           expect(await states(id)).toEqual({ state: 'executing', failure: 'execution_outcome_unconfirmed' });
         }
         const duplicateVotes = await Promise.all([vote(cs, id, 'yes'), vote(cn, id, 'yes')]);
-        const expected = boundary === 'after-receipt' ? 'applied' : 'executing';
+        const expected = effects ? 'applied' : 'executing';
         for (const duplicate of duplicateVotes) expect(duplicate.body).toEqual({ state: expected });
         expect(await named('ماجد')).toBe(effects);
         expect((await q("select id from change_set where kind = 'relative.add_son'")).length).toBe(effects);
-        expect((await q("select id from inbox_item where kind = 'gov_result'")).length).toBe(boundary === 'after-receipt' ? 1 : 0);
+        expect((await q("select id from inbox_item where kind = 'gov_result'")).length).toBe(effects);
       } finally {
         await restarted.app.close();
       }
