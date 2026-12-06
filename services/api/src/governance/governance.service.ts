@@ -376,6 +376,18 @@ export class GovernanceService implements OnApplicationBootstrap {
     return this.settleExecution(id);
   }
 
+  /** Call at the end of the transaction that writes the entire covered domain effect. */
+  async recordDomainEffect(c: PoolClient, op: 'relatives.add' | 'relatives.setFacts'): Promise<void> {
+    const ctx = running.getStore();
+    if (!ctx || ctx.op !== op) return;
+    const receipt = await c.query(
+      `update gov_request set execution_receipt = true, failure = null
+        where id = $1 and op = $2 and state = 'executing' and not execution_queued and not execution_receipt`,
+      [ctx.requestId, op],
+    );
+    if (receipt.rowCount !== 1) throw new ConflictException({ error: 'governance_receipt_unavailable' });
+  }
+
   private async recordExecution(id: string, failure: string | null): Promise<void> {
     await this.pool.query(
       `update gov_request set execution_receipt = true, failure = $2 where id = $1 and state = 'executing'
