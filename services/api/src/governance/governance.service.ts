@@ -21,7 +21,7 @@ type LocalDecision = 'new_son' | 'new_daughter';
 export interface Effect { category: Category; target: string; family?: string; decision?: { family: string; action: LocalDecision } }
 export interface Pending { pending: { id: string; approval: Approval; category: Category } }
 type Executor = (author: string, args: unknown[]) => Promise<unknown>;
-interface FamilyNeed { family: string; version: number; approval: Approval; category: Category; scope: Scope; decision?: LocalDecision | LocalDecision[]; clarifiedAt?: string }
+interface FamilyNeed { family: string; version: number; approval: Approval; category: Category; scope: Scope; decision?: LocalDecision | LocalDecision[]; clarifiedAt?: string; contextChanged?: boolean }
 interface Running { requestId: string; op: string; families: FamilyNeed[] }
 
 const ID = /^[0-9a-f-]{36}$/;
@@ -230,7 +230,18 @@ export class GovernanceService implements OnApplicationBootstrap {
            from gov_request where author_account_id = $1 and idempotency_key = $2 and state in ('pending', 'executing') for update`,
         [actor, key, JSON.stringify(summary), target])).rows[0];
       if (same) {
-        if (same.state === 'pending' && same.same_preview) await this.clarify(c, same.id, actor, target, kin, same.families, needs);
+        if (same.state === 'pending' && !same.families.some(n => n.contextChanged)) {
+          if (same.same_preview) {
+            await this.clarify(c, same.id, actor, target, kin, same.families, needs);
+          } else {
+            // The submitted input is identical but the authoritative preview changed. Preserve the old
+            // request/votes and require a separately filed decision; do not silently replace their subject.
+            const held = same.families.map(n => ({ ...n, contextChanged: true }));
+            await c.query('update gov_request set families = $2 where id = $1', [same.id, JSON.stringify(held)]);
+            await c.query(`insert into audit_log (actor_account_id, action, object_ref)
+              values ($1, 'governance.context_changed', $2)`, [actor, `gov:${same.id}`]);
+          }
+        }
         return { pending: { id: same.id, approval: same.approval, category: same.category } };
       }
       if (!needs.length) return null;
@@ -338,7 +349,7 @@ export class GovernanceService implements OnApplicationBootstrap {
     )).rows;
     const votes = [];
     for (const v of recorded) {
-      if (req.families.length === 1 || this.scopedVoteCurrent(await this.reviewScope(c, v.account_id, req), v.at)) votes.push(v);
+      if (!req.families.some(n => n.contextChanged) && (req.families.length === 1 || this.scopedVoteCurrent(await this.reviewScope(c, v.account_id, req), v.at))) votes.push(v);
     }
     const kin = await this.kinship.engineFor(req.target_person_id);
     const out: { family: string; approval: Approval; yes: number; need: number; done: boolean; escalated: boolean }[] = [];
@@ -375,12 +386,12 @@ export class GovernanceService implements OnApplicationBootstrap {
       : local[0] === 'new_son' ? { action: 'family_scope_new_son' }
         : local[0] === 'new_daughter' ? { action: 'family_scope_new_daughter' }
           : { action: 'family_scope' };
-    return { families, full, summary };
+    const canDecide = !req.families.some(n => n.contextChanged) && (full || summary.action !== 'family_scope');
+    return { families, full, summary, canDecide };
   }
 
   private scopedVoteCurrent(scope: Awaited<ReturnType<GovernanceService['reviewScope']>>, at: Date): boolean {
-    return scope.full || (scope.summary.action !== 'family_scope'
-      && scope.families.every(n => !n.clarifiedAt || at.getTime() >= Date.parse(n.clarifiedAt)));
+    return scope.canDecide && (scope.full || scope.families.every(n => !n.clarifiedAt || at.getTime() >= Date.parse(n.clarifiedAt)));
   }
 
   async vote(account: string, id: string, answer: unknown): Promise<{ state: string }> {
@@ -396,7 +407,7 @@ export class GovernanceService implements OnApplicationBootstrap {
       const vkin = voter ? await this.kinship.engineFor(voter) : null;
       if (voter && vkin && (await hiddenFrom(this.pool, vkin, voter, [req.target_person_id])).size) throw new ForbiddenException({ error: 'not_an_approver' });
       if (req.state !== 'pending') return { state: req.state, run: req.state === 'executing' && answer === 'yes' };
-      if (!scope.full && scope.summary.action === 'family_scope') throw new ConflictException({ error: 'governance_context_required' });
+      if (!scope.canDecide) throw new ConflictException({ error: 'governance_context_required' });
       const previous = (await c.query<{ answer: string; at: Date }>(
         'select answer, at from gov_vote where request_id = $1 and account_id = $2', [id, account],
       )).rows[0];
@@ -472,7 +483,7 @@ export class GovernanceService implements OnApplicationBootstrap {
     for (const x of r.rows) {
       const prog = x.state === 'pending' ? await this.progress(this.pool, x) : [];
       out.push({ id: x.id, category: x.category, approval: x.approval, state: x.state, failure: x.failure, summary: x.summary, at: x.created_at, decidedAt: x.decided_at,
-        clarificationPending: x.state === 'pending' && x.families.length > 1 && x.families.some(n => !n.decision),
+        clarificationPending: x.state === 'pending' && (x.families.some(n => n.contextChanged) || (x.families.length > 1 && x.families.some(n => !n.decision))),
         progress: prog.length ? { yes: Math.min(...prog.map(p => p.yes)), need: Math.max(...prog.map(p => p.need)), escalated: prog.some(p => p.escalated) } : null });
     }
     return out;
@@ -505,7 +516,7 @@ export class GovernanceService implements OnApplicationBootstrap {
       const prog = (await this.progress(this.pool, x)).filter(p => localIds.has(p.family));
       out.push({ id: x.id, category: scope.full ? x.category : localRule.category,
         approval: scope.full ? x.approval : localRule.approval, summary: scope.full ? x.summary : scope.summary,
-        at: x.created_at, author: scope.full ? x.author : null,
+        at: x.created_at, author: scope.full ? x.author : null, canDecide: scope.canDecide,
         mine: x.mine_at && this.scopedVoteCurrent(scope, x.mine_at) ? x.mine : null,
         progress: { yes: Math.min(...prog.map(p => p.yes)), need: Math.max(...prog.map(p => p.need)), escalated: prog.some(p => p.escalated) } });
     }
