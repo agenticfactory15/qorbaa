@@ -86,9 +86,9 @@ describe.skipIf(!testUrl)('governance #175: request states', () => {
     expect.soft(forA.progress).toMatchObject({ yes: 0, need: 1 });
     expect.soft(forB.progress).toMatchObject({ yes: 1, need: 1 });
     await ctx.pool.query(`
-      insert into role_assignment (account_id, role, scope_type, scope_id)
-      select account_id, 'family_moderator', 'group', $2 from person where id = $1
-    `, [P().noura, b]);
+      insert into role_assignment (account_id, role, scope_type)
+      select account_id, 'super_admin', 'global' from person where id = $1
+    `, [P().noura]);
     const full = (await http().get('/api/governance/requests/approvals').set('cookie', cn)).body.find((item: { id: string }) => item.id === id);
     expect(full).toMatchObject({ summary: { action: 'add', name: 'SYNTHETIC-FAMILY-A', reason: 'SYNTHETIC-FAMILY-B' } });
     expect(full.author).toBeTruthy();
