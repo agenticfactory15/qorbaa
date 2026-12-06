@@ -43,6 +43,42 @@ describe.skipIf(!testUrl)('governance #175: request states', () => {
     expect(await states(id)).toEqual({ state: 'pending', failure: null });
   });
 
+  it('limits a mixed-family approval to the viewer’s authorized family', async () => {
+    const { cn, cs, fam, id } = await filed();
+    const b = (await q("insert into kin_group (kind, name) values ('family', 'عائلة اختبار ثانية') returning id"))[0]!.id;
+    const needs = [fam, b].map(family => ({
+      family, version: 1, approval: 'MODERATOR_APPROVAL', category: 'add_paternal', scope: 'ALL',
+    }));
+    await ctx.pool.query(`
+      insert into role_assignment (account_id, role, scope_type, scope_id)
+      select account_id, 'family_moderator', 'group', $2 from person where id = $1
+    `, [P().noura, fam]);
+    await ctx.pool.query(`
+      insert into role_assignment (account_id, role, scope_type, scope_id)
+      select account_id, 'family_moderator', 'group', $2 from person where id = $1
+    `, [P().salman, b]);
+    await ctx.pool.query("update gov_request set families = $2, summary = $3, approval = 'MODERATOR_APPROVAL' where id = $1", [
+      id, JSON.stringify(needs), JSON.stringify({ action: 'add', name: 'SYNTHETIC-FAMILY-A', reason: 'SYNTHETIC-FAMILY-B' }),
+    ]);
+    await ctx.pool.query(`
+      insert into gov_vote (request_id, account_id, answer, as_moderator)
+      select $1, account_id, 'yes', true from person where id = $2
+    `, [id, P().salman]);
+
+    const first = await http().get('/api/governance/requests/approvals').set('cookie', cn);
+    const second = await http().get('/api/governance/requests/approvals').set('cookie', cs);
+    expect(first.status).toBe(200);
+    expect(second.status).toBe(200);
+    const forA = first.body.find((item: { id: string }) => item.id === id);
+    const forB = second.body.find((item: { id: string }) => item.id === id);
+    expect(forA).toBeDefined();
+    expect(forB).toBeDefined();
+    expect.soft(JSON.stringify(forA.summary)).not.toContain('SYNTHETIC-FAMILY-B');
+    expect.soft(JSON.stringify(forB.summary)).not.toContain('SYNTHETIC-FAMILY-A');
+    expect.soft(forA.progress).toMatchObject({ yes: 0, need: 1 });
+    expect.soft(forB.progress).toMatchObject({ yes: 1, need: 1 });
+  });
+
   it('D-101: a reviewer who may not see the target is refused at vote() with the generic not_an_approver, and nothing is recorded', async () => {
     const { cs, fam } = await filed(); // salman is not her mahram: noura is hidden from him
     await ctx.pool.query(`update role_assignment set ends = null where role = 'family_moderator'`); // he may approve in the family, but not see her
