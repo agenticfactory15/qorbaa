@@ -1,15 +1,74 @@
 #!/usr/bin/env python3
-"""Strict output scrubbing and deployment failure classification for Qorbaa SRE control plane.
+"""Structured failure classification and defense-in-depth scrubbing for Qorbaa SRE (D-056).
 
-No raw logs, personal data, credentials, tokens, connection strings, IP addresses, or Arabic
-free text may leave the Oracle host (D-056, AGENT-OPS.md §3.1).
+Diagnostic responses use predefined, allow-listed stages, error classes, signal codes, and
+static summaries rather than free-form log excerpts, so personal data and secrets are excluded
+by construction rather than relying on regex scrubbing alone.
 """
 import hashlib
 import re
 
 MAX_LINE_LENGTH = 220
-DEFAULT_MAX_LINES = 25
-DEFAULT_MAX_CHARS = 2000
+
+ALLOWED_STAGES = frozenset({
+    'initialization',
+    'rollback-images',
+    'storage-preflight',
+    'build-check',
+    'build-api',
+    'build-web',
+    'build-browser',
+    'isolated-database',
+    'isolated-restore',
+    'restore-migrate-to-016',
+    'all-workspace-tests',
+    'founding-100000',
+    'old-image-compatibility',
+    'browser-migrate',
+    'browser-api',
+    'real-browser',
+    'live-migrations',
+    'switch',
+    'smoke',
+    'storage-after-deploy',
+    'review-rollback',
+    'complete',
+    'in-progress',
+    'unknown',
+})
+
+ALLOWED_ERROR_CLASSES = frozenset({
+    'none',
+    'pg_restore_missing_role',
+    'pg_restore_error',
+    'storage_insufficient',
+    'rollback_image_missing',
+    'docker_build_error',
+    'migration_error',
+    'test_failure',
+    'rollback_compatibility_failed',
+    'isolated_readiness_failed',
+    'smoke_check_failed',
+    'switch_failed',
+    'deploy_lock_busy',
+    'worker_crashed',
+    'backup_retry_failed',
+    'service_restart_failed',
+    'unknown_failure',
+})
+
+ALLOWED_EXCEPTIONS = frozenset({
+    'CalledProcessError',
+    'RuntimeError',
+    'AssertionError',
+    'BlockingIOError',
+    'PermissionError',
+    'FileNotFoundError',
+    'TimeoutExpired',
+    'OSError',
+    'ValueError',
+    'UnknownError',
+})
 
 _ANSI_RE = re.compile(r'\x1b\[[0-9;]*[A-Za-z]')
 _CTRL_RE = re.compile(r'[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]')
@@ -17,7 +76,7 @@ _PEM_RE = re.compile(r'-----BEGIN [A-Z0-9 ]+-----.*?-----END [A-Z0-9 ]+-----', r
 _CONN_RE = re.compile(r'\b(?:postgres(?:ql)?|mysql|redis|amqps?|mongodb(?:\+srv)?|https?)://[^\s\'"<>]+:[^\s\'"<>@]+@[^\s\'"<>]+', re.IGNORECASE)
 _SECRET_KV_RE = re.compile(
     r'(?i)\b('
-    r'NOTES_KEY|DATABASE_URL|POSTHOG_KEY|ANALYTICS_SALT|ORACLE_DEPLOY_KEY|'
+    r'NOTES_KEY|DATABASE_URL|POSTHOG_KEY|ANALYTICS_SALT|ORACLE_DEPLOY_KEY|ORACLE_SRE_KEY|'
     r'VAPID_PRIVATE_KEY|VAPID_PUBLIC_KEY|GOOGLE_CLIENT_SECRET|GOOGLE_CLIENT_ID|'
     r'SMTP_PASS(?:WORD)?|MAIL_PASS(?:WORD)?|PGPASSWORD|POSTGRES_PASSWORD|'
     r'DB_PASSWORD|API_KEY|SECRET_KEY|ACCESS_TOKEN|REFRESH_TOKEN|PRIVATE_KEY|'
@@ -43,8 +102,18 @@ def _pseudonym(value, salt):
     return 'id-' + digest
 
 
+def normalize_stage(stage):
+    value = (stage or '').strip()
+    return value if value in ALLOWED_STAGES else 'unknown'
+
+
+def normalize_exception(exception_name):
+    value = (exception_name or '').strip()
+    return value if value in ALLOWED_EXCEPTIONS else 'UnknownError'
+
+
 def scrub_line(line, salt='qorbaa-sre'):
-    """Scrub a single line so no PII, secrets, raw SQL rows, or Arabic text survive."""
+    """Defense-in-depth scrubber for internal audit strings (never used to export raw logs)."""
     if not isinstance(line, str):
         line = str(line)
     text = _ANSI_RE.sub('', line)
@@ -54,7 +123,7 @@ def scrub_line(line, salt='qorbaa-sre'):
     if _SQL_DATA_RE.match(text):
         return '[REDACTED_SQL_DATA]'
     text = _PEM_RE.sub('[REDACTED_KEY]', text)
-    if 'BEGIN ' in text and 'PRIVATE KEY' in text or 'END ' in text and 'PRIVATE KEY' in text:
+    if ('BEGIN ' in text and 'PRIVATE KEY' in text) or ('END ' in text and 'PRIVATE KEY' in text):
         return '[REDACTED_KEY]'
     text = _CONN_RE.sub('[REDACTED_URL]', text)
     text = _AUTH_HEADER_RE.sub(lambda m: m.group(1) + ' [REDACTED_TOKEN]', text)
@@ -74,175 +143,155 @@ def scrub_line(line, salt='qorbaa-sre'):
     return text
 
 
-def scrub_lines(lines, max_lines=DEFAULT_MAX_LINES, max_chars=DEFAULT_MAX_CHARS, salt='qorbaa-sre'):
-    """Scrub and bound a list of log lines."""
-    result = []
-    total = 0
-    for raw in lines:
-        cleaned = scrub_line(raw, salt=salt)
-        if not cleaned:
-            continue
-        if len(result) >= max_lines or total + len(cleaned) > max_chars:
-            break
-        result.append(cleaned)
-        total += len(cleaned)
-    return result
-
-
-_SIGNAL_RE = re.compile(
-    r'(?i)(?:\berror\b|\bfail(?:ed|ure)?\b|\bexception\b|pg_restore:|psql:|'
-    r'STAGE:|RUN:|PASS:|UPGRADE STOPPED:|WARNING:|AssertionError|RuntimeError|'
-    r'CalledProcessError|PermissionError|Insufficient space|does not exist|exit code)'
+_SIGNAL_PATTERNS = (
+    ('pg_restore_error', re.compile(r'pg_restore:', re.IGNORECASE)),
+    ('missing_role_acl', re.compile(r'role\s+"[^"]+"\s+does not exist', re.IGNORECASE)),
+    ('grant_or_revoke_statement', re.compile(r'\b(?:GRANT|REVOKE)\b', re.IGNORECASE)),
+    ('insufficient_disk_space', re.compile(r'insufficient space for deployment|no space left on device', re.IGNORECASE)),
+    ('missing_rollback_image', re.compile(r'no rollback image|rollback .* image .* not present', re.IGNORECASE)),
+    ('readiness_timeout', re.compile(r'did not become ready|readiness failed', re.IGNORECASE)),
+    ('migration_failed', re.compile(r'migrate-cli\.js|schema_migration', re.IGNORECASE)),
+    ('assertion_failed', re.compile(r'AssertionError', re.IGNORECASE)),
+    ('lock_contention', re.compile(r'BlockingIOError|already has an active operation', re.IGNORECASE)),
+    ('docker_build_failed', re.compile(r'ERROR:\s+failed to solve|build-(?:check|api|web|browser)', re.IGNORECASE)),
+    ('caddy_validation_failed', re.compile(r'caddy\s+(?:adapt|validate)|Unbalanced host Caddy config', re.IGNORECASE)),
 )
 
 
-def extract_relevant_lines(raw_text, max_lines=20, max_chars=DEFAULT_MAX_CHARS, salt='qorbaa-sre'):
-    """Select the highest-signal diagnostic lines from a log and scrub every one."""
-    if not raw_text:
+def extract_error_signals(stage_log_text='', job_log_text=''):
+    """Return ONLY predefined enum signal codes detected in host logs (zero raw text copied)."""
+    combined = (stage_log_text or '') + '\n' + (job_log_text or '')
+    if not combined.strip():
         return []
-    raw_text = _PEM_RE.sub('[REDACTED_KEY]', raw_text)
-    all_lines = [ln for ln in raw_text.splitlines() if ln.strip()]
-    if not all_lines:
-        return []
-    picked = []
-    seen = set()
-    for ln in all_lines:
-        if _SIGNAL_RE.search(ln):
-            if ln not in seen:
-                picked.append(ln)
-                seen.add(ln)
-    # Always include the last few lines for context if space remains.
-    tail = all_lines[-6:]
-    for ln in tail:
-        if ln not in seen:
-            picked.append(ln)
-            seen.add(ln)
-    # Keep the most recent relevant lines if there are too many.
-    if len(picked) > max_lines:
-        picked = picked[-max_lines:]
-    return scrub_lines(picked, max_lines=max_lines, max_chars=max_chars, salt=salt)
+    return [code for code, pattern in _SIGNAL_PATTERNS if pattern.search(combined)]
+
+
+_CLASS_DETAILS = {
+    'pg_restore_missing_role': (
+        'Isolated database restore failed because archive privilege/ACL statements reference a PostgreSQL role absent in the isolated container.',
+        'Inspect isolated pg_restore flags (such as --no-privileges) and prepare a reviewed PR; production database was not modified.',
+        False,
+    ),
+    'pg_restore_error': (
+        'Isolated database restore failed while restoring the pre-upgrade dump into the disposable PostgreSQL container.',
+        'Verify backup archive compatibility and isolated restore flags via PR; production database was not modified.',
+        False,
+    ),
+    'storage_insufficient': (
+        'Deployment stopped at storage preflight due to insufficient free disk space.',
+        'Check storage-status and review retained images or VM disk capacity with the owner.',
+        True,
+    ),
+    'rollback_image_missing': (
+        'Deployment stopped before building because the live rollback image pair is missing or unverified.',
+        'Owner must run review-rollback on Oracle to record a verified rollback pair.',
+        True,
+    ),
+    'docker_build_error': (
+        'ARM64 container image build failed during the named build stage.',
+        'Reproduce the failing build stage in CI and submit a reviewed PR.',
+        False,
+    ),
+    'migration_error': (
+        'Database migration step failed during the named migration stage.',
+        'Review migration SQL ordering and compatibility; live migration failures require owner coordination.',
+        False,
+    ),
+    'test_failure': (
+        'Isolated verification failed during the named test stage.',
+        'Reproduce the failing workspace, founding, or browser suite in CI and submit a reviewed PR.',
+        False,
+    ),
+    'rollback_compatibility_failed': (
+        'Pinned previous API image failed compatibility readiness check against the upgraded schema.',
+        'Ensure new migrations remain backwards-compatible with the currently running API image.',
+        False,
+    ),
+    'isolated_readiness_failed': (
+        'Disposable verification environment failed readiness during the named stage.',
+        'Inspect startup/readiness conditions in CI and submit a reviewed PR.',
+        False,
+    ),
+    'smoke_check_failed': (
+        'Post-switch direct/edge smoke verification failed; automatic rollback was triggered.',
+        'Check service-status and reproduce endpoint/readiness regression before retrying deployment.',
+        False,
+    ),
+    'switch_failed': (
+        'Live container or Caddy switch failed; automatic rollback was triggered.',
+        'Check service-status and coordinate with the owner before retrying deployment.',
+        True,
+    ),
+    'deploy_lock_busy': (
+        'Another deployment or storage maintenance lock was active on Oracle.',
+        'Wait for the active operation to complete and check status before retrying.',
+        False,
+    ),
+    'unknown_failure': (
+        'Deployment failed with an unclassified host error.',
+        'Verify service-status and escalate to the owner for protected host log inspection.',
+        True,
+    ),
+}
 
 
 def classify_deploy_failure(stage, exception_name, stage_log_text='', job_log_text=''):
-    """Deterministically classify a deployment failure stage and error class."""
-    stage = (stage or '').strip() or 'unknown'
-    exception_name = (exception_name or '').strip() or 'UnknownError'
-    combined = (stage_log_text or '') + '\n' + (job_log_text or '')
-    low = combined.lower()
+    """Deterministically classify a deployment failure using only predefined enums and static text."""
+    norm_stage = normalize_stage(stage)
+    norm_exc = normalize_exception(exception_name)
+    signals = extract_error_signals(stage_log_text, job_log_text)
+    signal_set = set(signals)
 
-    if stage == 'isolated-restore' or 'pg_restore:' in low:
-        if re.search(r'role\s+"[^"]+"\s+does not exist', combined, re.IGNORECASE) or (
-            ('grant ' in low or 'revoke ' in low or 'acl' in low) and 'does not exist' in low
-        ):
-            return {
-                'stage': stage if stage != 'unknown' else 'isolated-restore',
-                'error_class': 'pg_restore_missing_role',
-                'summary': 'Isolated database restore failed because archive privilege/ACL statements reference a PostgreSQL role absent in the isolated container.',
-                'remediation_hint': 'Inspect isolated pg_restore flags (such as --no-privileges) and prepare a reviewed PR; production database was not modified.',
-                'owner_approval_required': False,
-            }
-        return {
-            'stage': stage if stage != 'unknown' else 'isolated-restore',
-            'error_class': 'pg_restore_error',
-            'summary': 'Isolated database restore failed while restoring the pre-upgrade dump into the disposable PostgreSQL container.',
-            'remediation_hint': 'Inspect scrubbed excerpt and verify backup archive compatibility before retrying deployment.',
-            'owner_approval_required': False,
-        }
+    if norm_stage == 'isolated-restore' or 'pg_restore_error' in signal_set:
+        resolved_stage = norm_stage if norm_stage != 'unknown' else 'isolated-restore'
+        if 'missing_role_acl' in signal_set or ('grant_or_revoke_statement' in signal_set and 'pg_restore_error' in signal_set):
+            error_class = 'pg_restore_missing_role'
+        else:
+            error_class = 'pg_restore_error'
+    elif norm_stage == 'storage-preflight' or 'insufficient_disk_space' in signal_set:
+        resolved_stage = norm_stage if norm_stage != 'unknown' else 'storage-preflight'
+        error_class = 'storage_insufficient'
+    elif norm_stage == 'rollback-images' or 'missing_rollback_image' in signal_set:
+        resolved_stage = norm_stage if norm_stage != 'unknown' else 'rollback-images'
+        error_class = 'rollback_image_missing'
+    elif norm_stage.startswith('build-'):
+        resolved_stage = norm_stage
+        error_class = 'docker_build_error'
+    elif norm_stage in ('restore-migrate-to-016', 'browser-migrate', 'live-migrations'):
+        resolved_stage = norm_stage
+        error_class = 'migration_error'
+    elif norm_stage in ('all-workspace-tests', 'founding-100000', 'real-browser'):
+        resolved_stage = norm_stage
+        error_class = 'test_failure'
+    elif norm_stage == 'old-image-compatibility':
+        resolved_stage = norm_stage
+        error_class = 'rollback_compatibility_failed'
+    elif norm_stage in ('isolated-database', 'browser-api'):
+        resolved_stage = norm_stage
+        error_class = 'isolated_readiness_failed'
+    elif norm_stage == 'smoke':
+        resolved_stage = norm_stage
+        error_class = 'smoke_check_failed'
+    elif norm_stage == 'switch':
+        resolved_stage = norm_stage
+        error_class = 'switch_failed'
+    elif norm_exc == 'BlockingIOError' or 'lock_contention' in signal_set:
+        resolved_stage = norm_stage
+        error_class = 'deploy_lock_busy'
+    else:
+        resolved_stage = norm_stage
+        error_class = 'unknown_failure'
 
-    if stage == 'storage-preflight' or 'insufficient space for deployment' in low:
-        return {
-            'stage': stage if stage != 'unknown' else 'storage-preflight',
-            'error_class': 'storage_insufficient',
-            'summary': 'Deployment stopped at storage preflight due to insufficient free disk space.',
-            'remediation_hint': 'Check storage-status and review retained images or VM disk capacity with the owner.',
-            'owner_approval_required': True,
-        }
-
-    if stage == 'rollback-images' or 'no rollback image' in low:
-        return {
-            'stage': stage if stage != 'unknown' else 'rollback-images',
-            'error_class': 'rollback_image_missing',
-            'summary': 'Deployment stopped before building because the live rollback image pair is missing or unverified.',
-            'remediation_hint': 'Owner must run review-rollback on Oracle to record a verified rollback pair.',
-            'owner_approval_required': True,
-        }
-
-    if stage.startswith('build-'):
-        return {
-            'stage': stage,
-            'error_class': 'docker_build_error',
-            'summary': f'ARM64 container image build failed during stage {stage}.',
-            'remediation_hint': 'Review scrubbed build excerpt and fix Dockerfile/code via PR.',
-            'owner_approval_required': False,
-        }
-
-    if stage in ('restore-migrate-to-016', 'browser-migrate', 'live-migrations'):
-        return {
-            'stage': stage,
-            'error_class': 'migration_error',
-            'summary': f'Database migration step failed during stage {stage}.',
-            'remediation_hint': 'Review scrubbed migration excerpt; live migration failures require owner coordination.',
-            'owner_approval_required': stage == 'live-migrations',
-        }
-
-    if stage in ('all-workspace-tests', 'founding-100000', 'real-browser'):
-        return {
-            'stage': stage,
-            'error_class': 'test_failure',
-            'summary': f'Isolated verification failed during stage {stage}.',
-            'remediation_hint': 'Review scrubbed test output and fix failing tests via PR.',
-            'owner_approval_required': False,
-        }
-
-    if stage == 'old-image-compatibility':
-        return {
-            'stage': stage,
-            'error_class': 'rollback_compatibility_failed',
-            'summary': 'Pinned previous API image failed compatibility readiness check against the upgraded schema.',
-            'remediation_hint': 'Ensure new migrations remain backwards-compatible with the currently running API image.',
-            'owner_approval_required': False,
-        }
-
-    if stage in ('isolated-database', 'browser-api'):
-        return {
-            'stage': stage,
-            'error_class': 'isolated_readiness_failed',
-            'summary': f'Disposable verification environment failed readiness during stage {stage}.',
-            'remediation_hint': 'Inspect scrubbed excerpt for container startup or readiness timeout details.',
-            'owner_approval_required': False,
-        }
-
-    if stage == 'smoke':
-        return {
-            'stage': stage,
-            'error_class': 'smoke_check_failed',
-            'summary': 'Post-switch direct/edge smoke verification failed; automatic rollback was triggered.',
-            'remediation_hint': 'Check service-status and scrubbed excerpt to diagnose endpoint or readiness regression.',
-            'owner_approval_required': False,
-        }
-
-    if stage == 'switch':
-        return {
-            'stage': stage,
-            'error_class': 'switch_failed',
-            'summary': 'Live container or Caddy switch failed; automatic rollback was triggered.',
-            'remediation_hint': 'Check service-status and coordinate with the owner before retrying deployment.',
-            'owner_approval_required': True,
-        }
-
-    if exception_name == 'BlockingIOError' or 'lock' in low and 'busy' in low:
-        return {
-            'stage': stage,
-            'error_class': 'deploy_lock_busy',
-            'summary': 'Another deployment or storage maintenance lock was active on Oracle.',
-            'remediation_hint': 'Wait for the active operation to complete and check status before retrying.',
-            'owner_approval_required': False,
-        }
+    summary, hint, owner_req = _CLASS_DETAILS[error_class]
+    if resolved_stage == 'live-migrations':
+        owner_req = True
 
     return {
-        'stage': stage,
-        'error_class': 'unknown_failure',
-        'summary': f'Deployment failed at stage {stage} ({exception_name}).',
-        'remediation_hint': 'Inspect scrubbed excerpt and escalate to owner if root cause is unclear.',
-        'owner_approval_required': True,
+        'stage': resolved_stage,
+        'error_class': error_class,
+        'exception': norm_exc,
+        'error_signals': signals,
+        'summary': summary,
+        'remediation_hint': hint,
+        'owner_approval_required': owner_req,
     }

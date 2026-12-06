@@ -42,7 +42,7 @@ jobs:
     steps:
       - name: Run approved bounded Oracle SRE operation
         env:
-          ORACLE_DEPLOY_KEY: ${{ secrets.ORACLE_DEPLOY_KEY }}
+          ORACLE_SRE_KEY: ${{ secrets.ORACLE_SRE_KEY }}
           ORACLE_KNOWN_HOSTS: ${{ vars.ORACLE_KNOWN_HOSTS }}
           SRE_OPERATION: ${{ inputs.operation }}
           SRE_JOB_ID: ${{ inputs.job_id || 'latest' }}
@@ -73,10 +73,10 @@ jobs:
           if op == 'service-restart' and service not in RESTARTABLE:
               raise SystemExit('service must be one of: api, web')
 
-          key = os.environ.pop('ORACLE_DEPLOY_KEY', '')
+          key = os.environ.pop('ORACLE_SRE_KEY', '')
           known = os.environ.pop('ORACLE_KNOWN_HOSTS', '')
           if not key or not known:
-              raise SystemExit('Initial setup missing: ORACLE_DEPLOY_KEY secret or ORACLE_KNOWN_HOSTS variable')
+              raise SystemExit('Initial setup missing: ORACLE_SRE_KEY secret or ORACLE_KNOWN_HOSTS variable')
 
           def emit(result):
               payload = json.dumps(result, ensure_ascii=True, sort_keys=True)
@@ -117,7 +117,7 @@ jobs:
                   '-o', 'ConnectTimeout=15',
                   '-o', 'ServerAliveInterval=30',
                   '-o', 'ServerAliveCountMax=3',
-                  'qorbaa-deploy@84.13.138.215',
+                  'qorbaa-sre@84.13.138.215',
               ]
 
               def call(request_command):

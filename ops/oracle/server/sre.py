@@ -2,7 +2,7 @@
 """Bounded SRE diagnostic and policy-gated remediation operations for Qorbaa (D-056).
 
 All operations are fixed and predefined: no arbitrary shell commands, no arbitrary file paths,
-no arbitrary systemd units or Docker containers, and no raw logs or personal data exported.
+no arbitrary systemd units or Docker containers, and no free-form log excerpts exported.
 """
 import datetime
 import http.client
@@ -39,6 +39,7 @@ BACKUP_SERVICE = 'qorbaa-backup.service'
 BACKUP_TIMER = 'qorbaa-backup.timer'
 RESTORE_TEST_SERVICE = 'qorbaa-restore-test.service'
 RESTORE_TEST_TIMER = 'qorbaa-restore-test.timer'
+BACKUP_SCRIPT_PATH = pathlib.Path('/usr/local/lib/qorbaa-backup/qorbaa-backup.sh')
 BACKUP_ENV_FILE = pathlib.Path('/etc/qorbaa/backup.env')
 DEPLOY_STATE_DIR = pathlib.Path('/opt/qurba/.deploy/mvp-upgrade')
 
@@ -61,6 +62,17 @@ _OPS_CLI_WRAPPER = (
     'process.exit(spawnSync(process.execPath,["dist/ops/ops-cli.js","status"],'
     '{stdio:"inherit",env:process.env}).status??1)'
 )
+
+_JOB_STATIC_SUMMARIES = {
+    ('backup-retry', 'queued'): 'Scheduled backup retry queued.',
+    ('backup-retry', 'running'): 'Scheduled backup retry is running.',
+    ('backup-retry', 'succeeded'): 'Scheduled backup service retry completed.',
+    ('backup-retry', 'failed'): 'Scheduled backup service retry failed; escalate to owner.',
+    ('service-restart', 'queued'): 'Allow-listed service restart queued.',
+    ('service-restart', 'running'): 'Allow-listed service restart is running.',
+    ('service-restart', 'succeeded'): 'Allow-listed service restart completed.',
+    ('service-restart', 'failed'): 'Allow-listed service restart failed; escalate to owner.',
+}
 
 
 def _now_iso():
@@ -103,12 +115,12 @@ def _safe_stage_log_path(state_dir, run_id, stage_name):
     return resolved
 
 
-def _extract_run_and_stage_from_job_log(job_log_text):
-    """Extract the last recorded stage, run id, and exception from a deploy job log."""
+def extract_run_and_stage_from_job_log(job_log_text):
+    """Extract the last recorded stage, run id, and exception from a deploy job's own log."""
     last_stage = None
     run_id = None
     exception_name = None
-    for line in job_log_text.splitlines():
+    for line in (job_log_text or '').splitlines():
         stripped = line.strip()
         if stripped.startswith('STAGE: '):
             cand = stripped[7:].strip()
@@ -118,8 +130,8 @@ def _extract_run_and_stage_from_job_log(job_log_text):
             cand = stripped[5:].strip()
             if STAGE_RE.fullmatch(cand):
                 last_stage = cand
-        elif 'Protected evidence:' in stripped:
-            match = re.search(r'[\\/]([0-9]{8}T[0-9]{6}Z-[0-9a-f]{4})\b', stripped)
+        elif 'Protected evidence:' in stripped or 'Report:' in stripped:
+            match = re.search(r'[\\/]([0-9]{8}T[0-9]{6}Z-[0-9a-f]{4})(?:\b|[\\/])', stripped)
             if match:
                 run_id = match.group(1)
             exc = re.search(r'UPGRADE STOPPED:\s*([A-Za-z0-9_]+Error|AssertionError|RuntimeError)', stripped)
@@ -128,7 +140,16 @@ def _extract_run_and_stage_from_job_log(job_log_text):
     return run_id, last_stage, exception_name
 
 
-def _read_last_report_if_matching(runtime_dir, expected_run_id=None):
+def extract_run_id_from_job_log(job_log_path):
+    """Extract the verified run_id from a specific job's log file."""
+    run_id, _, _ = extract_run_and_stage_from_job_log(_read_tail(job_log_path))
+    return run_id
+
+
+def _read_last_report_strict(runtime_dir, expected_run_id):
+    """Read LAST-REPORT.json ONLY when strictly bound to expected_run_id (never misattribute later runs)."""
+    if not (isinstance(expected_run_id, str) and RUN_ID_RE.fullmatch(expected_run_id)):
+        return None
     report_path = pathlib.Path(runtime_dir) / 'mvp' / 'LAST-REPORT.json'
     if not report_path.is_file() or report_path.is_symlink():
         return None
@@ -140,32 +161,34 @@ def _read_last_report_if_matching(runtime_dir, expected_run_id=None):
         return None
     evidence = data.get('evidence') or ''
     match = re.search(r'[\\/]([0-9]{8}T[0-9]{6}Z-[0-9a-f]{4})\Z', str(evidence))
-    report_run_id = match.group(1) if match else None
-    if expected_run_id and report_run_id and report_run_id != expected_run_id:
+    if not match or match.group(1) != expected_run_id:
         return None
-    return data, report_run_id
+    return data
 
 
 def diagnose_deploy(job_data, job_log_path, runtime_dir, state_dir=None):
-    """Diagnose a deployment or rollback job with deterministic stage, error class, and scrubbed excerpt."""
+    """Diagnose a deployment or rollback job using only predefined fields (no free-form log excerpts)."""
     state_dir = DEPLOY_STATE_DIR if state_dir is None else state_dir
     job_id = str(job_data.get('id', 'unknown'))
-    salt = 'deploy-' + job_id
     job_log_text = _read_tail(job_log_path) if job_log_path else ''
-    run_id, log_stage, log_exception = _extract_run_and_stage_from_job_log(job_log_text)
+    log_run_id, log_stage, log_exception = extract_run_and_stage_from_job_log(job_log_text)
 
-    report_pair = _read_last_report_if_matching(runtime_dir, expected_run_id=run_id)
-    report = report_pair[0] if report_pair else {}
-    if not run_id and report_pair and report_pair[1]:
-        run_id = report_pair[1]
+    # Strict job-to-run binding: run_id must come from this job's own record or log.
+    recorded_run_id = job_data.get('run_id')
+    if not (isinstance(recorded_run_id, str) and RUN_ID_RE.fullmatch(recorded_run_id)):
+        recorded_run_id = None
+    run_id = recorded_run_id or log_run_id
+
+    # LAST-REPORT.json is NEVER consulted unless its evidence path matches this exact run_id.
+    report = _read_last_report_strict(runtime_dir, expected_run_id=run_id) if run_id else None
 
     stage = None
-    for candidate in (job_data.get('stage'), report.get('stage'), log_stage):
+    for candidate in (job_data.get('stage'), (report or {}).get('stage'), log_stage):
         if isinstance(candidate, str) and STAGE_RE.fullmatch(candidate):
             stage = candidate
             break
     exception_name = None
-    for candidate in (job_data.get('exception'), report.get('exception'), log_exception):
+    for candidate in (job_data.get('exception'), (report or {}).get('exception'), log_exception):
         if isinstance(candidate, str) and re.fullmatch(r'[A-Za-z0-9_]{1,64}', candidate):
             exception_name = candidate
             break
@@ -179,6 +202,7 @@ def diagnose_deploy(job_data, job_log_path, runtime_dir, state_dir=None):
         'started_at': job_data.get('started_at'),
         'finished_at': job_data.get('finished_at'),
         'exit_code': job_data.get('exit_code'),
+        'evidence_bound': bool(run_id),
         'raw_logs_withheld': True,
     }
     if 'deployed_commit' in job_data:
@@ -190,19 +214,19 @@ def diagnose_deploy(job_data, job_log_path, runtime_dir, state_dir=None):
         base_result.update({
             'stage': 'complete',
             'error_class': 'none',
+            'error_signals': [],
             'summary': 'Deployment completed successfully.',
             'owner_approval_required': False,
-            'scrubbed_excerpt': scrub.extract_relevant_lines(job_log_text, max_lines=10, salt=salt),
         })
         return base_result
 
     if status in ('queued', 'running'):
         base_result.update({
-            'stage': stage or 'in-progress',
+            'stage': scrub.normalize_stage(stage) if stage else 'in-progress',
             'error_class': 'none',
+            'error_signals': [],
             'summary': 'Operation is still in progress.',
             'owner_approval_required': False,
-            'scrubbed_excerpt': scrub.extract_relevant_lines(job_log_text, max_lines=10, salt=salt),
         })
         return base_result
 
@@ -217,52 +241,43 @@ def diagnose_deploy(job_data, job_log_path, runtime_dir, state_dir=None):
         stage_log_text=stage_log_text,
         job_log_text=job_log_text,
     )
-    excerpt_source = stage_log_text if stage_log_text.strip() else job_log_text
-    excerpt = scrub.extract_relevant_lines(excerpt_source, max_lines=20, salt=salt)
-    if stage_log_text.strip() and job_log_text.strip() and len(excerpt) < 20:
-        job_lines = scrub.extract_relevant_lines(job_log_text, max_lines=20 - len(excerpt), salt=salt)
-        for line in job_lines:
-            if line not in excerpt:
-                excerpt.append(line)
-
     base_result.update({
         'stage': classification['stage'],
         'error_class': classification['error_class'],
-        'exception': exception_name or 'UnknownError',
-        'application_code_modified': bool(report.get('application_code_modified', False)),
-        'summary': scrub.scrub_line(classification['summary'], salt=salt),
-        'remediation_hint': scrub.scrub_line(classification['remediation_hint'], salt=salt),
+        'exception': classification['exception'],
+        'error_signals': classification['error_signals'],
+        'application_code_modified': bool((report or {}).get('application_code_modified', False)),
+        'summary': classification['summary'],
+        'remediation_hint': classification['remediation_hint'],
         'owner_approval_required': bool(classification['owner_approval_required']),
-        'scrubbed_excerpt': excerpt,
     })
     return base_result
 
 
 def job_result(job_data, job_log_path, runtime_dir, state_dir=None):
-    """Return scrubbed execution results for any control-plane job."""
+    """Return structured, predefined execution results for any control-plane job (no log excerpts)."""
     state_dir = DEPLOY_STATE_DIR if state_dir is None else state_dir
     action = job_data.get('action')
     if action in ('deploy', 'rollback'):
         return diagnose_deploy(job_data, job_log_path, runtime_dir, state_dir=state_dir)
     job_id = str(job_data.get('id', 'unknown'))
-    salt = 'job-' + job_id
-    raw_log = _read_tail(job_log_path) if job_log_path else ''
+    status = str(job_data.get('status', 'unknown'))
+    error_class = job_data.get('error_class')
+    if error_class not in scrub.ALLOWED_ERROR_CLASSES:
+        error_class = 'none' if status == 'succeeded' else 'unknown_failure'
     result = {
         'id': job_id,
         'action': action,
-        'status': job_data.get('status', 'unknown'),
+        'status': status,
         'started_at': job_data.get('started_at'),
         'finished_at': job_data.get('finished_at'),
         'exit_code': job_data.get('exit_code'),
+        'error_class': error_class,
+        'summary': _JOB_STATIC_SUMMARIES.get((action, status), 'Bounded SRE operation status recorded.'),
         'raw_logs_withheld': True,
-        'scrubbed_excerpt': scrub.extract_relevant_lines(raw_log, max_lines=15, salt=salt),
     }
-    if 'service' in job_data:
+    if 'service' in job_data and job_data['service'] in RESTARTABLE_SERVICES:
         result['service'] = job_data['service']
-    if 'summary' in job_data:
-        result['summary'] = scrub.scrub_line(str(job_data['summary']), salt=salt)
-    if 'error_class' in job_data:
-        result['error_class'] = job_data['error_class']
     return result
 
 
@@ -497,21 +512,88 @@ def _read_ops_cli_status(safe_env):
     return cleaned, 'ok'
 
 
-def _offsite_configured(env_file=BACKUP_ENV_FILE):
-    path = pathlib.Path(env_file)
-    if not path.is_file() or path.is_symlink():
-        return False
-    try:
-        for line in path.read_text(encoding='utf-8').splitlines():
-            stripped = line.strip()
-            if not stripped or stripped.startswith('#'):
-                continue
-            k, sep, v = stripped.partition('=')
-            if sep and k.strip() == 'QORBAA_OFFSITE' and v.strip().strip('"\''):
-                return True
-    except OSError:
-        return False
-    return False
+def _parse_env_file(env_file):
+    values = {}
+    for line in pathlib.Path(env_file).read_text(encoding='utf-8').splitlines():
+        stripped = line.strip()
+        if not stripped or stripped.startswith('#'):
+            continue
+        k, sep, v = stripped.partition('=')
+        if sep:
+            values[k.strip()] = v.strip().strip('"\'')
+    return values
+
+
+def verify_backup_producer_qualified(script_path=None, env_file=None, require_root=True):
+    """Fail-closed check that the installed backup script and env meet encrypted/verified producer requirements.
+
+    Refuses the legacy unencrypted qorbaa-backup.sh so backup-retry can never trigger an unqualified copy.
+    Never exposes env values, remote names, recipient keys, or file paths in its return payload.
+    """
+    script_path = BACKUP_SCRIPT_PATH if script_path is None else pathlib.Path(script_path)
+    env_file = BACKUP_ENV_FILE if env_file is None else pathlib.Path(env_file)
+    failures = []
+
+    if not script_path.is_file() or script_path.is_symlink():
+        failures.append('backup_script_missing_or_symlink')
+    else:
+        try:
+            st = script_path.stat()
+            if require_root and getattr(st, 'st_uid', 0) != 0:
+                failures.append('backup_script_not_root_owned')
+            if os.name == 'posix' and (st.st_mode & 0o022):
+                failures.append('backup_script_writable_by_non_root')
+            text = script_path.read_text(encoding='utf-8', errors='replace')
+            if 'pg_restore --list' not in text or 'pg_restore --file=/dev/null --exit-on-error' not in text:
+                failures.append('dump_verification_missing')
+            if 'age --encrypt --recipient' not in text:
+                failures.append('encryption_before_transfer_missing')
+            if re.search(r'\brclone\s+copy\s+"?\$F"?\s+"?\$QORBAA_OFFSITE"?', text):
+                failures.append('legacy_unencrypted_offsite_copy')
+            if 'rclone copyto --immutable' not in text or 'rclone cat' not in text or 'sha256sum' not in text:
+                failures.append('destination_readback_verification_missing')
+            if '--sftp-known-hosts-file' not in text:
+                failures.append('sftp_host_key_pinning_missing')
+            if 'fail offsite' not in text or 'exit 1' not in text:
+                failures.append('fail_closed_error_handling_missing')
+        except OSError:
+            failures.append('backup_script_unreadable')
+
+    offsite_configured = False
+    if not env_file.is_file() or env_file.is_symlink():
+        failures.append('backup_env_missing_or_symlink')
+    else:
+        try:
+            est = env_file.stat()
+            if require_root and getattr(est, 'st_uid', 0) != 0:
+                failures.append('backup_env_not_root_owned')
+            if os.name == 'posix' and (est.st_mode & 0o077):
+                failures.append('backup_env_permissions_too_open')
+            env_vals = _parse_env_file(env_file)
+            recipient = env_vals.get('QORBAA_BACKUP_RECIPIENT', '')
+            oci = env_vals.get('QORBAA_OCI_BACKUP', '')
+            offsite = env_vals.get('QORBAA_OFFSITE', '')
+            known_hosts = env_vals.get('QORBAA_BACKUP_SFTP_KNOWN_HOSTS', '')
+            offsite_configured = bool(offsite)
+            if not recipient.startswith('age1'):
+                failures.append('encryption_recipient_missing_or_invalid')
+            if ':' not in oci or not oci.split(':', 1)[0]:
+                failures.append('oci_remote_missing_or_invalid')
+            if ':' not in offsite or not offsite.split(':', 1)[0]:
+                failures.append('offsite_remote_missing_or_invalid')
+            if ':' in oci and ':' in offsite and oci.split(':', 1)[0] == offsite.split(':', 1)[0]:
+                failures.append('backup_remotes_not_distinct')
+            kh_path = pathlib.Path(known_hosts) if known_hosts else None
+            if not kh_path or not kh_path.is_file() or kh_path.is_symlink() or kh_path.stat().st_size == 0:
+                failures.append('sftp_known_hosts_missing_or_empty')
+        except OSError:
+            failures.append('backup_env_unreadable')
+
+    return {
+        'qualified': len(failures) == 0,
+        'failures': failures,
+        'offsite_configured': offsite_configured,
+    }
 
 
 def load_policy_state(path):
@@ -551,8 +633,18 @@ def _parse_iso_epoch(ts):
 
 
 def evaluate_backup_retry_policy(backup_info, policy_state, now=None):
-    """D-056 / AGENT-OPS.md §4: allow at most 1 agent retry per failed/late backup window."""
+    """D-056 / AGENT-OPS.md §4: require qualified encrypted producer and allow at most 1 agent retry per window."""
     now = time.time() if now is None else now
+    if not bool(backup_info.get('producer_qualified', False)):
+        return {
+            'allowed': False,
+            'reason': 'backup_producer_unqualified',
+            'escalate_to_owner': True,
+            'retries_in_window': 0,
+            'retry_limit': BACKUP_AGENT_RETRY_LIMIT,
+            'qualification_failures': list(backup_info.get('qualification_failures') or []),
+        }
+
     b_state = (backup_info.get('backup') or {}).get('state', 'unknown')
     o_state = (backup_info.get('offsite') or {}).get('state', 'unknown')
     offsite_cfg = bool(backup_info.get('offsite_configured', False))
@@ -599,7 +691,7 @@ def evaluate_backup_retry_policy(backup_info, policy_state, now=None):
 
 
 def evaluate_service_restart_policy(service, container_info, policy_state, now=None):
-    """D-056 / AGENT-OPS.md §4: restart only allow-listed unhealthy/crashed services with rate limits."""
+    """D-056 / AGENT-OPS.md §4: restart only allow-listed services AFTER layer-1 recovery failed twice."""
     if service not in RESTARTABLE_SERVICES:
         raise ValueError('Service is not eligible for routine agent restart')
     now = time.time() if now is None else now
@@ -609,17 +701,29 @@ def evaluate_service_restart_policy(service, container_info, policy_state, now=N
     health = str(container_info.get('health', 'unknown'))
     restarts = int(container_info.get('restart_count', 0) or 0)
 
-    unhealthy = (
+    impaired = (
         (not running and state in ('exited', 'dead', 'created', 'restarting'))
         or health == 'unhealthy'
-        or (state == 'restarting' and restarts >= RESTART_MIN_LAYER1_FAILURES)
-        or (restarts >= RESTART_MIN_LAYER1_FAILURES and health != 'healthy')
+        or state == 'restarting'
     )
-    if not unhealthy:
+    if not impaired:
         return {
             'allowed': False,
             'reason': 'service_healthy',
             'escalate_to_owner': False,
+            'layer1_restart_count': restarts,
+            'required_layer1_failures': RESTART_MIN_LAYER1_FAILURES,
+            'restarts_last_24h': 0,
+            'daily_limit': RESTART_DAILY_LIMIT,
+        }
+
+    if restarts < RESTART_MIN_LAYER1_FAILURES:
+        return {
+            'allowed': False,
+            'reason': 'layer1_recovery_not_exhausted',
+            'escalate_to_owner': False,
+            'layer1_restart_count': restarts,
+            'required_layer1_failures': RESTART_MIN_LAYER1_FAILURES,
             'restarts_last_24h': 0,
             'daily_limit': RESTART_DAILY_LIMIT,
         }
@@ -633,6 +737,8 @@ def evaluate_service_restart_policy(service, container_info, policy_state, now=N
             'allowed': False,
             'reason': 'restart_cooldown',
             'escalate_to_owner': True,
+            'layer1_restart_count': restarts,
+            'required_layer1_failures': RESTART_MIN_LAYER1_FAILURES,
             'restarts_last_24h': len(history),
             'daily_limit': RESTART_DAILY_LIMIT,
         }
@@ -641,6 +747,8 @@ def evaluate_service_restart_policy(service, container_info, policy_state, now=N
             'allowed': False,
             'reason': 'restart_limit_reached',
             'escalate_to_owner': True,
+            'layer1_restart_count': restarts,
+            'required_layer1_failures': RESTART_MIN_LAYER1_FAILURES,
             'restarts_last_24h': len(history),
             'daily_limit': RESTART_DAILY_LIMIT,
         }
@@ -648,18 +756,19 @@ def evaluate_service_restart_policy(service, container_info, policy_state, now=N
         'allowed': True,
         'reason': 'eligible',
         'escalate_to_owner': False,
+        'layer1_restart_count': restarts,
+        'required_layer1_failures': RESTART_MIN_LAYER1_FAILURES,
         'restarts_last_24h': len(history),
         'daily_limit': RESTART_DAILY_LIMIT,
     }
 
 
-def backup_status(safe_env, policy_state_path, env_file=None):
-    """Return bounded status for daily backup and offsite copy plus agent retry budget."""
-    env_file = BACKUP_ENV_FILE if env_file is None else env_file
+def backup_status(safe_env, policy_state_path, env_file=None, script_path=None):
+    """Return bounded status for daily backup, offsite copy, producer qualification, and retry budget."""
     ops_data, source_state = _read_ops_cli_status(safe_env)
     svc = _systemctl_show(BACKUP_SERVICE, safe_env)
     timer = _systemctl_show(BACKUP_TIMER, safe_env)
-    offsite_cfg = _offsite_configured(env_file)
+    qual = verify_backup_producer_qualified(script_path=script_path, env_file=env_file)
     backup_rec = (ops_data or {}).get('backup') or {'state': 'unknown', 'lastOk': None, 'lastFail': None, 'bytes': None, 'tables': None}
     offsite_rec = (ops_data or {}).get('offsite') or {'state': 'unknown', 'lastOk': None, 'lastFail': None, 'bytes': None, 'tables': None}
 
@@ -668,7 +777,9 @@ def backup_status(safe_env, policy_state_path, env_file=None):
         'source_status': source_state,
         'backup': backup_rec,
         'offsite': offsite_rec,
-        'offsite_configured': offsite_cfg,
+        'offsite_configured': qual['offsite_configured'],
+        'producer_qualified': qual['qualified'],
+        'qualification_failures': qual['failures'],
         'service': svc,
         'timer': timer,
     }
@@ -676,8 +787,9 @@ def backup_status(safe_env, policy_state_path, env_file=None):
     info['retry_policy'] = policy
     warning = (
         source_state != 'ok'
+        or not qual['qualified']
         or backup_rec['state'] != 'ok'
-        or (offsite_cfg and offsite_rec['state'] != 'ok')
+        or (qual['offsite_configured'] and offsite_rec['state'] != 'ok')
         or svc.get('result') == 'failed'
     )
     info['status'] = 'warning' if warning else 'ok'
@@ -702,8 +814,11 @@ def restore_test_status(safe_env):
     }
 
 
-def run_backup_retry(safe_env, log_path):
-    """Execute the fixed qorbaa-backup.service unit (no arbitrary args/scripts)."""
+def run_backup_retry(safe_env, log_path, script_path=None, env_file=None):
+    """Re-verify producer qualification fail-closed, then execute fixed qorbaa-backup.service."""
+    qual = verify_backup_producer_qualified(script_path=script_path, env_file=env_file)
+    if not qual['qualified']:
+        raise PermissionError('Backup producer is not qualified for automated retry')
     with pathlib.Path(log_path).open('wb') as log:
         res = subprocess.run(
             [SYSTEMCTL, 'start', BACKUP_SERVICE],
@@ -733,13 +848,15 @@ def run_service_restart(service, runtime_dir, safe_env, log_path):
     return res.returncode
 
 
-def append_audit(audit_path, action, outcome, target=None, reason=None, error_class=None):
-    """Append a single scrubbed audit record (JSONL) to root-only audit log."""
+def append_audit(audit_path, action, outcome, target=None, reason=None, error_class=None, role=None):
+    """Append a durable (fsynced), scrubbed audit record (JSONL) to root-only audit log."""
     entry = {
         'timestamp': _now_iso(),
         'action': scrub.scrub_line(str(action or 'unknown'))[:64],
         'outcome': scrub.scrub_line(str(outcome or 'unknown'))[:32],
     }
+    if role is not None:
+        entry['role'] = scrub.scrub_line(str(role))[:16]
     if target is not None:
         entry['target'] = scrub.scrub_line(str(target))[:64]
     if reason is not None:
@@ -750,6 +867,8 @@ def append_audit(audit_path, action, outcome, target=None, reason=None, error_cl
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open('a', encoding='utf-8') as handle:
         handle.write(json.dumps(entry, sort_keys=True) + '\n')
+        handle.flush()
+        os.fsync(handle.fileno())
     try:
         path.chmod(0o600)
     except OSError:

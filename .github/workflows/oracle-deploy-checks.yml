@@ -51,6 +51,8 @@ jobs:
           assert 'StrictHostKeyChecking=yes' in sre_workflow
           assert 'permissions: {}' in sre_workflow
           assert '- deploy\n' not in sre_workflow and '- rollback\n' not in sre_workflow
+          assert 'ORACLE_SRE_KEY' in sre_workflow and 'ORACLE_DEPLOY_KEY' not in sre_workflow
+          assert 'qorbaa-sre@84.13.138.215' in sre_workflow and 'qorbaa-deploy@' not in sre_workflow
           sre_embedded=re.search(r"(?ms)^[ \\t]*python3 - <<'PY'\n(.*?)^[ \\t]*PY[ \\t]*$",sre_workflow).group(1)
           ast.parse(textwrap.dedent(sre_embedded))
           runtime=root/'runtime'
