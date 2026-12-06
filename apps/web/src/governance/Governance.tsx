@@ -65,18 +65,20 @@ export function RequestsPage() {
       {error && <p className="alert" role="alert">{error}</p>}
       {!items && !error && <p className="hint" aria-busy="true">لحظة…</p>}
       {items?.length === 0 && <p className="hint">لا طلبات. تعديلاتك تُنفّذ مباشرة ما دامت إعدادات العائلة تسمح بذلك.</p>}
-      {items && items.length > 0 && <ul className="edits">{items.map(x => (
-        <li key={x.id} className={`edit ${STATE[x.state].cls}`}>
-          <div className="edit-head"><b>{describe(x.summary)}</b><span className={`state ${STATE[x.state].cls}`}>{STATE[x.state].label}</span></div>
+      {items && items.length > 0 && <ul className="edits">{items.map(x => {
+        const unconfirmed = x.state === 'executing' && x.failure === 'execution_outcome_unconfirmed';
+        return <li key={x.id} className={`edit ${STATE[x.state].cls}`}>
+          <div className="edit-head"><b>{describe(x.summary)}</b><span className={`state ${STATE[x.state].cls}`}>{unconfirmed ? 'نتيجة التنفيذ غير مؤكدة' : STATE[x.state].label}</span></div>
           <small className="hint">{stamp(x.at)} · {CATEGORY_LABEL[x.category] ?? ''}</small>
           <Changes s={x.summary} />
           {x.state === 'pending' && x.progress && <p className="hint">
             {x.approval === 'MODERATOR_APPROVAL' || x.progress.escalated ? 'ينتظر اعتماد مشرف العائلة.' : `وافق ${AR(x.progress.yes)} من ${AR(x.progress.need)}.`}
           </p>}
+          {unconfirmed && <p className="hint">إذا استمرت هذه الحالة، تواصل مع الدعم قبل إعادة الطلب. مرجع الطلب: <bdi>{x.id}</bdi></p>}
           {x.state === 'failed' && <p className="hint">تغيّرت البيانات أو القيود قبل التنفيذ، فلم يُطبّق شيء. أعد المحاولة من الشجرة إن لزم.</p>}
           {x.state === 'pending' && <button type="button" className="btn quiet small" onClick={() => void withdraw(x.id).then(load, e => setError(governanceErrorText(codeOf(e))))}>اسحب الطلب</button>}
-        </li>
-      ))}</ul>}
+        </li>;
+      })}</ul>}
     </section>
   );
 }
