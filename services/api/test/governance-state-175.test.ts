@@ -297,8 +297,10 @@ describe.skipIf(!testUrl)('governance #175: request states', () => {
       `insert into role_assignment (account_id, role, scope_type, scope_id)
        select account_id, 'family_moderator', 'group', $2 from person where id = $1`, [person, family],
     );
-    for (const [person, family] of [[P().noura!, a], [P().khalid!, a], [P().salman!, c]]) await addModerator(person!, family!);
-    for (const family of [a, b, c]) {
+    await addModerator(P().noura!, a);
+    await addModerator(P().salman!, c!);
+    // A uses the balanced rule, so Khalid can observe its progress as a relative without a second moderator.
+    for (const family of [b, c]) {
       await ctx.pool.query("insert into family_policy (family_id, version, mode, rules) values ($1, 9, 'conservative', '{}')", [family]);
     }
 
@@ -324,27 +326,27 @@ describe.skipIf(!testUrl)('governance #175: request states', () => {
 
     expect(await view(cn)).toMatchObject({ summary: { action: 'family_scope_new_son' }, mine: null, canDecide: true });
     expect((await vote(cn, id, 'yes')).body).toEqual({ state: 'pending' });
-    expect(await view(cn)).toMatchObject({ mine: 'yes', progress: { yes: 1, need: 1 } });
+    expect(await view(cn)).toMatchObject({ mine: 'yes', progress: { yes: 2, need: 2 } });
     expect(await recordedScopes()).toEqual([{ families: [a] }]);
 
     await addModerator(P().noura!, b!);
     expect(await view(cn)).toMatchObject({ mine: null, partiallyApproved: true, canDecide: false,
-      summary: { action: 'family_scope' }, progress: { yes: 0, need: 1 } });
-    expect(await view(ck)).toMatchObject({ progress: { yes: 1, need: 1 } });
+      summary: { action: 'family_scope' }, progress: { yes: 0, need: 2 } });
+    expect(await view(ck)).toMatchObject({ progress: { yes: 2, need: 2 } });
     expect((await vote(cn, id, 'yes')).status).toBe(409);
 
     expect((await submit([effects[0]!, effect(b!, 'new_daughter'), effects[2]!]))?.pending.id).toBe(id);
     const expanded = await view(cn);
     expect(expanded).toMatchObject({ mine: null, partiallyApproved: true, canDecide: true, author: null,
-      summary: { action: 'family_scope_compound', localActions: ['new_son', 'new_daughter'] }, progress: { yes: 0, need: 1 } });
+      summary: { action: 'family_scope_compound', localActions: ['new_son', 'new_daughter'] }, progress: { yes: 0, need: 2 } });
     expect(JSON.stringify(expanded)).not.toMatch(/QA-C|SYNTHETIC-FULL-SUMMARY/);
-    expect(await view(ck)).toMatchObject({ progress: { yes: 1, need: 1 } });
+    expect(await view(ck)).toMatchObject({ progress: { yes: 2, need: 2 } });
     expect(await recordedScopes()).toEqual([{ families: [a] }]);
     expect((await vote(cs, id, 'yes')).body).toEqual({ state: 'pending' });
     expect(await writes()).toHaveLength(0);
     expect((await vote(cn, id, 'yes')).body).toEqual({ state: 'applied' });
     expect((await vote(cn, id, 'yes')).body).toEqual({ state: 'applied' });
-    expect(await recordedScopes()).toEqual([{ families: [a] }, { families: [c] }, { families: [a, b] }]);
+    expect(await recordedScopes()).toEqual([{ families: [a] }, { families: [a, c] }, { families: [a, b] }]);
     expect(await writes()).toHaveLength(1);
   });
 
