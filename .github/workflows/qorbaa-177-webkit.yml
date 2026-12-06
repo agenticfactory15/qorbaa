@@ -26,7 +26,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 75623b6283c3e00c1c923a37d1eafd593a75c56e
+          ref: be9b8e1594bfb1c3135e34bc81f7795a55b1a331
           persist-credentials: false
       - uses: pnpm/action-setup@v4
         with:
@@ -92,7 +92,7 @@ jobs:
           }
           async function main(){
             const sha=execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim();
-            requireCheck(sha==='75623b6283c3e00c1c923a37d1eafd593a75c56e');
+            requireCheck(sha==='be9b8e1594bfb1c3135e34bc81f7795a55b1a331');
             const conn=testDatabase(process.env.QORBAA_E2E_DATABASE_URL);
             env.DATABASE_URL=conn;
             db=new Pool({connectionString:conn});
@@ -125,7 +125,27 @@ jobs:
             stage='same invite in fresh context';
             const second=await verify(token);
             requireCheck(same(first,second) && await account()===acc && (await credential(acc))===0 && same(await memberships(),before) && same(await counts(),after));
-            console.log(JSON.stringify({candidate:sha,browser:'webkit',browserVersion:browser.version(),postgres:p.version,node:process.version,checks:['initial verification without saved login','same invite in a fresh context','same account, member, family and tree position','no duplicate account, person, record or membership']}));
+            stage='revoked or detached invite remains closed in a fresh context';
+            // The established D-092 fixture detaches the joined person from the old account.
+            await rows('update person set account_id = null where id = $1', [pid]);
+            const revoked = await browser.newContext({viewport:{width:390,height:844},locale:'ar-SA',serviceWorkers:'block'});
+            try {
+              await revoked.route('**/*',route=>new URL(route.request().url()).origin===origin?route.continue():route.abort());
+              const page = await revoked.newPage();
+              page.setDefaultTimeout(12000);
+              await page.goto(origin+'/i/'+token);
+              await page.getByRole('heading',{name:'استُخدم هذا الرابط',exact:true}).waitFor();
+              await page.getByText('لا يمكن الدخول من هذا الرابط.',{exact:false}).waitFor();
+              requireCheck(await page.getByLabel(/اسم والدك للتحقق/).count()===0);
+              const response = await revoked.request.post(origin+'/api/invites/'+token+'/verify',{data:{fatherName:'عبدالله'}});
+              requireCheck(response.ok() && !response.headers()['set-cookie']);
+              const closed = await response.json();
+              requireCheck(closed.state==='used' && closed.returning===false && closed.verified===false);
+              const auth=await revoked.request.get(origin+'/api/auth/me');
+              requireCheck(auth.ok() && (await auth.json()).signedIn===false);
+              requireCheck(await account()===null && same(await counts(),after) && same(await memberships(),before));
+            } finally { await revoked.close(); }
+            console.log(JSON.stringify({candidate:sha,browser:'webkit',browserVersion:browser.version(),postgres:p.version,node:process.version,checks:['initial verification without saved login','same invite in a fresh context','same account, member, family and tree position','no duplicate account, person, record or membership','detached link closed in WebKit and verification API without a session']}));
           }
           main().catch(()=>{console.error('FAIL: '+stage);process.exitCode=1;}).finally(async()=>{try{await browser?.close();}finally{children.reverse().forEach(x=>x.kill());await db?.end();}});
           QORBAA_TEST
