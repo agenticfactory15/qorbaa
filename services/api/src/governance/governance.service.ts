@@ -1,6 +1,6 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { createHash } from 'node:crypto';
-import { BadRequestException, ConflictException, ForbiddenException, HttpException, Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, HttpException, Inject, Injectable, NotFoundException, type OnApplicationBootstrap } from '@nestjs/common';
 import type { Pool, PoolClient } from 'pg';
 import { PG, tx } from '../db/db';
 import { KinshipService } from '../kinship/kinship.service';
@@ -29,9 +29,16 @@ const running = new AsyncLocalStorage<Running>();
 export const MODE_LABEL: Record<Mode, string> = { flexible: 'مرنة', balanced: 'متوازنة', conservative: 'محافظة', custom: 'مخصص' };
 
 @Injectable()
-export class GovernanceService {
+export class GovernanceService implements OnApplicationBootstrap {
   private readonly executors = new Map<string, Executor>();
   constructor(@Inject(PG) private readonly pool: Pool, @Inject(KinshipService) private readonly kinship: KinshipService) {}
+
+  async onApplicationBootstrap(): Promise<void> {
+    const { rows } = await this.pool.query<{ id: string }>(
+      "select id from gov_request where state = 'executing' and execution_queued order by created_at, id",
+    );
+    for (const { id } of rows) await this.execute(id);
+  }
 
   /** A service registers how one of its operations is run again once approved. */
   register(op: string, fn: Executor): void { this.executors.set(op, fn); }
@@ -310,7 +317,7 @@ export class GovernanceService {
       const voter = (await c.query<{ id: string }>('select id from person where account_id = $1', [account])).rows[0]?.id;
       const vkin = voter ? await this.kinship.engineFor(voter) : null;
       if (voter && vkin && (await hiddenFrom(this.pool, vkin, voter, [req.target_person_id])).size) throw new ForbiddenException({ error: 'not_an_approver' });
-      if (req.state !== 'pending') return { state: req.state, run: false };
+      if (req.state !== 'pending') return { state: req.state, run: req.state === 'executing' && answer === 'yes' };
       const asMod = await (async () => { for (const n of req.families) if (await this.approves(c, account, n.family, n.category)) return true; return false; })();
       await c.query(`insert into gov_vote (request_id, account_id, answer, as_moderator) values ($1, $2, $3, $4)
                      on conflict (request_id, account_id) do update set answer = excluded.answer, at = now()`, [id, account, answer, asMod]);
@@ -321,17 +328,21 @@ export class GovernanceService {
       }
       const prog = await this.progress(c, req);
       if (!prog.every(p => p.done)) return { state: 'pending', run: false };
-      await c.query(`update gov_request set state = 'executing' where id = $1`, [id]);
+      await c.query(`update gov_request set state = 'executing', execution_queued = true where id = $1`, [id]);
       return { state: 'executing', run: true };
     });
     if (!outcome.run) return { state: outcome.state };
     return { state: await this.execute(id) };
   }
 
-  /** Runs an approved request as its author, once. Its failure (the data changed, a rule now refuses it) is recorded, never retried silently. */
+  /** Claim before invoking an executor; a request that may have started is never replayed automatically. */
   private async execute(id: string): Promise<string> {
-    const req = await this.need(this.pool, id);
-    if (req.state !== 'executing') return req.state; // only the claim made under the row lock runs; nothing runs twice
+    const req = (await this.pool.query<{ families: FamilyNeed[]; op: string; args: unknown[]; author_account_id: string }>(
+      `update gov_request set execution_queued = false where id = $1 and state = 'executing' and execution_queued
+        returning families, op, args, author_account_id`,
+      [id],
+    )).rows[0];
+    if (!req) return (await this.need(this.pool, id)).state;
     const fn = this.executors.get(req.op);
     let failure: string | null = fn ? null : 'op_unknown';
     if (fn) {
@@ -343,8 +354,10 @@ export class GovernanceService {
         if (!(e instanceof HttpException)) console.error('gov_request execute', id, e);
       }
     }
-    await this.pool.query(`update gov_request set state = $2, failure = $3, decided_at = now() where id = $1 and state = 'executing'`, [id, failure ? 'failed' : 'applied', failure]);
-    await this.tellAuthor(this.pool, req.author_account_id, id);
+    await tx(this.pool, async c => {
+      await c.query(`update gov_request set state = $2, failure = $3, decided_at = now() where id = $1 and state = 'executing'`, [id, failure ? 'failed' : 'applied', failure]);
+      await this.tellAuthor(c, req.author_account_id, id);
+    });
     return failure ? 'failed' : 'applied';
   }
 
