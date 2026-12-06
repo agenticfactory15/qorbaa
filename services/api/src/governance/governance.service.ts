@@ -22,6 +22,7 @@ export interface Effect { category: Category; target: string; family?: string; d
 export interface Pending { pending: { id: string; approval: Approval; category: Category } }
 type Executor = (author: string, args: unknown[]) => Promise<unknown>;
 interface FamilyNeed { family: string; version: number; approval: Approval; category: Category; scope: Scope; decision?: LocalDecision | LocalDecision[]; clarifiedAt?: string; contextChanged?: boolean }
+interface RecordedVote { account_id: string; answer: string; at: Date; reviewed: string[] | null }
 interface Running { requestId: string; op: string; families: FamilyNeed[] }
 
 const ID = /^[0-9a-f-]{36}$/;
@@ -337,16 +338,20 @@ export class GovernanceService implements OnApplicationBootstrap {
     return r;
   }
 
-  /** Where each family stands: approved by its moderator, or by enough eligible relatives who still qualify now. */
-  private async progress(c: Db, req: { id: string; families: FamilyNeed[]; target_person_id: string; author_account_id: string }) {
-    const recorded = (await c.query<{ account_id: string; answer: string; at: Date; reviewed: string[] | null }>(
+  private async recordedVotes(c: Db, id: string): Promise<RecordedVote[]> {
+    return (await c.query<RecordedVote>(
       `select v.account_id, v.answer, v.at, (
          select a.detail->'families' from audit_log a
          where a.actor_account_id = v.account_id and a.action = 'governance.vote'
            and a.object_ref = 'gov:' || v.request_id and a.at = v.at
          order by a.id desc limit 1
-       ) as reviewed from gov_vote v where v.request_id = $1`, [req.id],
+       ) as reviewed from gov_vote v where v.request_id = $1`, [id],
     )).rows;
+  }
+
+  /** Where each family stands: approved by its moderator, or by enough eligible relatives who still qualify now. */
+  private async progress(c: Db, req: { id: string; families: FamilyNeed[]; target_person_id: string; author_account_id: string }, existingVotes?: RecordedVote[]) {
+    const recorded = existingVotes ?? await this.recordedVotes(c, req.id);
     const votes = [];
     for (const v of recorded) {
       if (!req.families.some(n => n.contextChanged) && (req.families.length === 1 || this.scopedVoteCurrent(await this.reviewScope(c, v.account_id, req), v.at))) votes.push(v);
@@ -493,10 +498,8 @@ export class GovernanceService implements OnApplicationBootstrap {
   async toApprove(account: string) {
     const me = (await this.pool.query<{ id: string }>('select id from person where account_id = $1', [account])).rows[0]?.id;
     if (!me) return [];
-    const r = await this.pool.query<{ id: string; category: Category; approval: Approval; summary: Record<string, unknown>; created_at: string; families: FamilyNeed[]; target_person_id: string; author_account_id: string; mine: string | null; mine_at: Date | null; author: string }>(
+    const r = await this.pool.query<{ id: string; category: Category; approval: Approval; summary: Record<string, unknown>; created_at: string; families: FamilyNeed[]; target_person_id: string; author_account_id: string; author: string }>(
       `select q.id, q.category, q.approval, q.summary, q.created_at, q.families, q.target_person_id, q.author_account_id,
-              (select answer from gov_vote v where v.request_id = q.id and v.account_id = $1) as mine,
-              (select at from gov_vote v where v.request_id = q.id and v.account_id = $1) as mine_at,
               (select n.given from person ap join person_name n on n.person_id = ap.id where ap.account_id = q.author_account_id) as author
          from gov_request q
         where q.state = 'pending' and q.author_account_id <> $1
@@ -513,11 +516,15 @@ export class GovernanceService implements OnApplicationBootstrap {
       if (!scope.families.length) continue;
       const localRule = scope.families.reduce((a, b) => APPROVAL_RANK[b.approval] > APPROVAL_RANK[a.approval] ? b : a);
       const localIds = new Set(scope.families.map(n => n.family));
-      const prog = (await this.progress(this.pool, x)).filter(p => localIds.has(p.family));
+      const votes = await this.recordedVotes(this.pool, x.id);
+      const prior = votes.find(v => v.account_id === account);
+      const completePriorVote = prior && this.scopedVoteCurrent(scope, prior.at)
+        && (!prior.reviewed || scope.families.every(n => prior.reviewed!.includes(n.family)));
+      const prog = (await this.progress(this.pool, x, votes)).filter(p => localIds.has(p.family));
       out.push({ id: x.id, category: scope.full ? x.category : localRule.category,
         approval: scope.full ? x.approval : localRule.approval, summary: scope.full ? x.summary : scope.summary,
         at: x.created_at, author: scope.full ? x.author : null, canDecide: scope.canDecide,
-        mine: x.mine_at && this.scopedVoteCurrent(scope, x.mine_at) ? x.mine : null,
+        mine: completePriorVote ? prior.answer : null,
         progress: { yes: Math.min(...prog.map(p => p.yes)), need: Math.max(...prog.map(p => p.need)), escalated: prog.some(p => p.escalated) } });
     }
     return out;
