@@ -197,7 +197,12 @@ describe.skipIf(!testUrl)('governance #175: request states', () => {
 
     const changed = await gov.gate(author, op, ['changed-action'], [one, enriched], { ...summary, name: 'SYNTHETIC-CHANGED' });
     expect(changed?.pending.id).not.toBe(id);
-    expect(await view(cn, changed!.pending.id)).toMatchObject({ mine: null, progress: { yes: 0 } });
+    const altered = await gov.gate(author, op, ['changed-action'], [one, enriched], { ...summary, name: 'SYNTHETIC-RESOLVED-DIFFERENTLY' });
+    expect(altered?.pending.id).toBe(changed?.pending.id);
+    expect(await view(cn, changed!.pending.id)).toMatchObject({ canDecide: false, mine: null, progress: { yes: 0 } });
+    expect((await vote(cn, changed!.pending.id, 'yes')).status).toBe(409);
+    expect((await vote(cs, changed!.pending.id, 'no')).status).toBe(409);
+    expect(await q("select id from audit_log where action = 'governance.context_changed' and object_ref = $1", [`gov:${changed!.pending.id}`])).toHaveLength(1);
     expect(await states(id)).toEqual({ state: 'pending', failure: null });
 
     expect((await vote(cs, id, 'yes')).body).toEqual({ state: 'applied' });
