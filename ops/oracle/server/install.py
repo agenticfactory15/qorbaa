@@ -145,6 +145,8 @@ def assert_no_active_operations(base_dir=BASE):
 def install_text(path,text,mode):path.write_text(text);os.chown(path,0,0);path.chmod(mode)
 def directory(path,mode):path.mkdir(parents=True,exist_ok=True);os.chown(path,0,0);path.chmod(mode)
 if __name__=='__main__':
+ control_plane_only=sys.argv[1:]==['--control-plane-only']
+ if sys.argv[1:] and not control_plane_only:raise SystemExit('Usage: install.py [--control-plane-only]')
  if os.geteuid()!=0:raise SystemExit('Run this initial setup command with sudo.')
  for exe in ['sudo','visudo','systemd-run','docker','ssh-keygen']:
   if not shutil.which(exe):raise SystemExit('Required existing host tool missing: '+exe)
@@ -161,25 +163,31 @@ if __name__=='__main__':
   except KeyError:
    run(['useradd','--system','--home-dir',account_home,'--shell','/bin/sh',account_user])
   directory(account_home,0o755);directory(account_home/'.ssh',0o755)
- for path in RUNTIME_FILES:
-  source=TEMPLATES/path
-  if not source.is_file() or source.is_symlink():raise SystemExit('Approved runtime file missing or symlink: '+path)
- fingerprint=hashlib.sha256(b''.join((TEMPLATES/p).read_bytes() for p in RUNTIME_FILES)).hexdigest()[:16]
- runtime=LIB/('runtime-'+fingerprint);directory(runtime,0o750)
- for path in RUNTIME_FILES:
-  target=runtime/path;target.parent.mkdir(parents=True,exist_ok=True)
-  shutil.copyfile(TEMPLATES/path,target);os.chown(target,0,0);target.chmod(0o600)
- # The configuration the site actually runs (not the deploy kit's original file), carried with its env_file
- # references, proven equivalent, and only then made current. Secret values are never written or printed.
- sources=active_compose_files()
- print('Active Compose configuration: '+', '.join(map(str,sources)))
- active=carry_compose(sources,runtime/'compose.yaml')
- print('PASS: the new runtime Compose file resolves to exactly the active configuration.')
- stale=running_images_note(active)
- if stale:print('NOTE: running '+', '.join(stale)+' image(s) differ from what the configuration now names; the deployer\'s rollback-images stage handles this (docs/operations/ORACLE-IMAGE-IDENTITY.md).')
- switch_runtime(runtime.name)
+ if control_plane_only:
+  if not (LIB/'runtime').is_symlink() or not (LIB/'runtime'/'compose.yaml').is_file():
+   raise SystemExit('Existing installed runtime missing; run full install.py first.')
+  print('MODE: --control-plane-only (existing runtime snapshot and Codex runtime fixes preserved untouched).')
+ else:
+  for path in RUNTIME_FILES:
+   source=TEMPLATES/path
+   if not source.is_file() or source.is_symlink():raise SystemExit('Approved runtime file missing or symlink: '+path)
+  fingerprint=hashlib.sha256(b''.join((TEMPLATES/p).read_bytes() for p in RUNTIME_FILES)).hexdigest()[:16]
+  runtime=LIB/('runtime-'+fingerprint);directory(runtime,0o750)
+  for path in RUNTIME_FILES:
+   target=runtime/path;target.parent.mkdir(parents=True,exist_ok=True)
+   shutil.copyfile(TEMPLATES/path,target);os.chown(target,0,0);target.chmod(0o600)
+  # The configuration the site actually runs (not the deploy kit's original file), carried with its env_file
+  # references, proven equivalent, and only then made current. Secret values are never written or printed.
+  sources=active_compose_files()
+  print('Active Compose configuration: '+', '.join(map(str,sources)))
+  active=carry_compose(sources,runtime/'compose.yaml')
+  print('PASS: the new runtime Compose file resolves to exactly the active configuration.')
+  stale=running_images_note(active)
+  if stale:print('NOTE: running '+', '.join(stale)+' image(s) differ from what the configuration now names; the deployer\'s rollback-images stage handles this (docs/operations/ORACLE-IMAGE-IDENTITY.md).')
+  switch_runtime(runtime.name)
  for name in ('control.py','sre.py','scrub.py'):
   shutil.copyfile(HERE/name,LIB/name);os.chown(LIB/name,0,0);(LIB/name).chmod(0o644)
+  print('INSTALLED '+name+' sha256='+hashlib.sha256((LIB/name).read_bytes()).hexdigest())
  install_text(pathlib.Path('/usr/local/sbin/qorbaa-deploy-control'),'#!/bin/sh\nexec /usr/bin/python3 -I /usr/local/lib/qorbaa-deploy/control.py control\n',0o755)
  install_text(pathlib.Path('/usr/local/bin/qorbaa-deploy-ssh'),'#!/bin/sh\nexec /usr/bin/python3 -I /usr/local/lib/qorbaa-deploy/control.py ssh\n',0o755)
  install_text(pathlib.Path('/usr/local/sbin/qorbaa-sre-control'),'#!/bin/sh\nexec /usr/bin/python3 -I /usr/local/lib/qorbaa-deploy/control.py control-sre\n',0o755)

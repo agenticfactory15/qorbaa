@@ -1,5 +1,6 @@
 """Unit, qualification, policy-guard, role-separation, audit, and isolated-restore acceptance tests."""
 import ast
+import hashlib
 import importlib.util
 import json
 import pathlib
@@ -280,28 +281,13 @@ class IsolatedRestoreAndBindingAcceptanceTests(unittest.TestCase):
 
 
 class BackupQualificationAndPolicyTests(unittest.TestCase):
-    def test_legacy_unencrypted_backup_script_is_rejected(self):
+    def test_backup_qualification_requires_pinned_sha256_manifest_and_systemd_execstart(self):
         legacy_script = REPO_ROOT / 'ops' / 'oracle' / 'runtime' / 'backup' / 'qorbaa-backup.sh'
         with tempfile.TemporaryDirectory() as tmp:
-            env_file = pathlib.Path(tmp) / 'backup.env'
-            env_file.write_text('QORBAA_OFFSITE=ksa-backup:qorbaa\n', encoding='utf-8')
-            qual = sre.verify_backup_producer_qualified(
-                script_path=legacy_script, env_file=env_file, require_root=False
-            )
-        self.assertFalse(qual['qualified'])
-        self.assertIn('dump_verification_missing', qual['failures'])
-        self.assertIn('encryption_before_transfer_missing', qual['failures'])
-        self.assertIn('legacy_unencrypted_offsite_copy', qual['failures'])
-        self.assertIn('encryption_recipient_missing_or_invalid', qual['failures'])
-
-    def test_qualified_encrypted_backup_producer_passes_and_never_leaks_values(self):
-        with tempfile.TemporaryDirectory() as tmp:
             d = pathlib.Path(tmp)
-            script = d / 'qorbaa-backup.sh'
-            script.write_text(QUALIFIED_BACKUP_SCRIPT, encoding='utf-8')
+            env_file = d / 'backup.env'
             kh = d / 'sftp_known_hosts'
             kh.write_text('backup.example.invalid ssh-ed25519 AAAA\n', encoding='utf-8')
-            env_file = d / 'backup.env'
             env_file.write_text(
                 'QORBAA_BACKUP_RECIPIENT=age1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq\n'
                 'QORBAA_OCI_BACKUP=oci-s3:qorbaa-bucket\n'
@@ -309,22 +295,68 @@ class BackupQualificationAndPolicyTests(unittest.TestCase):
                 f'QORBAA_BACKUP_SFTP_KNOWN_HOSTS={kh}\n',
                 encoding='utf-8',
             )
+            # 1. Missing manifest -> fails closed
+            with patch.object(sre, '_systemd_execstart_matches', return_value=True):
+                q_missing = sre.verify_backup_producer_qualified(
+                    script_path=legacy_script, env_file=env_file, manifest_path=d / 'missing.json', require_root=False
+                )
+            self.assertFalse(q_missing['qualified'])
+            self.assertIn('approved_manifest_missing_or_symlink', q_missing['failures'])
+
+            # 2. Wrong SHA-256 (e.g., legacy script installed instead of approved encrypted producer) -> fails closed
+            manifest = d / 'approved-backup-producer.json'
+            manifest.write_text(json.dumps({
+                'script_path': str(legacy_script),
+                'script_sha256': '0' * 64,
+            }), encoding='utf-8')
+            with patch.object(sre, '_systemd_execstart_matches', return_value=True):
+                q_bad_sha = sre.verify_backup_producer_qualified(
+                    script_path=legacy_script, env_file=env_file, manifest_path=manifest, require_root=False
+                )
+            self.assertFalse(q_bad_sha['qualified'])
+            self.assertIn('backup_script_sha256_mismatch', q_bad_sha['failures'])
+
+            # 3. Matching SHA-256 but systemd ExecStart points elsewhere -> fails closed
+            script = d / 'qorbaa-backup.sh'
+            script.write_text(QUALIFIED_BACKUP_SCRIPT, encoding='utf-8')
+            good_sha = hashlib.sha256(script.read_bytes()).hexdigest()
+            manifest.write_text(json.dumps({
+                'script_path': str(script),
+                'script_sha256': good_sha,
+            }), encoding='utf-8')
+            with patch.object(sre, '_systemd_execstart_matches', return_value=False):
+                q_bad_unit = sre.verify_backup_producer_qualified(
+                    script_path=script, env_file=env_file, manifest_path=manifest, require_root=False
+                )
+            self.assertFalse(q_bad_unit['qualified'])
+            self.assertIn('systemd_execstart_mismatch', q_bad_unit['failures'])
+
+            # 4. Exact SHA-256 match + exact systemd ExecStart + valid backup.env -> qualified, zero secrets leaked
             try:
                 env_file.chmod(0o600)
+                manifest.chmod(0o600)
                 script.chmod(0o755)
             except OSError:
                 pass
-            qual = sre.verify_backup_producer_qualified(script_path=script, env_file=env_file, require_root=False)
-            self.assertTrue(qual['qualified'], qual['failures'])
-            self.assertTrue(qual['offsite_configured'])
-            serialized = json.dumps(qual)
+            fake_systemd = subprocess.CompletedProcess(
+                ['systemctl'], 0,
+                stdout=f'ExecStart={{ path={script} ; argv[]={script} ; ignore_errors=no }}\nDropInPaths=\n',
+                stderr='',
+            )
+            with patch.object(sre, '_run_cmd', return_value=fake_systemd):
+                q_ok = sre.verify_backup_producer_qualified(
+                    safe_env={}, script_path=script, env_file=env_file, manifest_path=manifest, require_root=False
+                )
+            self.assertTrue(q_ok['qualified'], q_ok['failures'])
+            self.assertTrue(q_ok['offsite_configured'])
+            serialized = json.dumps(q_ok)
             for secret_val in ('oci-s3', 'independent-sftp', 'age1qqq', str(kh)):
                 self.assertNotIn(secret_val, serialized)
 
     def test_backup_retry_policy_blocks_unqualified_producer_and_enforces_single_retry(self):
         unqualified = {
             'producer_qualified': False,
-            'qualification_failures': ['encryption_before_transfer_missing'],
+            'qualification_failures': ['backup_script_sha256_mismatch'],
             'backup': {'state': 'failing', 'lastOk': None},
             'offsite': {'state': 'failing'},
             'offsite_configured': True,
@@ -351,24 +383,31 @@ class BackupQualificationAndPolicyTests(unittest.TestCase):
         self.assertEqual(d2['reason'], 'retry_limit_reached')
         self.assertTrue(d2['escalate_to_owner'])
 
-    def test_service_restart_requires_two_layer1_failures_cooldown_and_daily_limit(self):
+    def test_service_restart_requires_two_incident_layer1_failures_not_lifetime_restart_count(self):
         with self.assertRaises(ValueError):
-            sre.evaluate_service_restart_policy('db', {'running': False, 'state': 'exited', 'restart_count': 5}, {})
+            sre.evaluate_service_restart_policy('db', {'running': False, 'state': 'exited', 'recent_layer1_restarts': 5}, {})
 
         # Healthy container -> denied
-        d0 = sre.evaluate_service_restart_policy('api', {'running': True, 'state': 'running', 'health': 'healthy', 'restart_count': 3}, {}, now=10000)
+        d0 = sre.evaluate_service_restart_policy(
+            'api', {'running': True, 'state': 'running', 'health': 'healthy', 'restart_count': 5, 'recent_layer1_restarts': 3}, {}, now=10000
+        )
         self.assertFalse(d0['allowed'])
         self.assertEqual(d0['reason'], 'service_healthy')
 
-        # Impaired container with 0 or 1 layer-1 restarts -> DENIED per D-056!
-        for count in (0, 1):
-            d_low = sre.evaluate_service_restart_policy('api', {'running': False, 'state': 'exited', 'health': 'unhealthy', 'restart_count': count}, {}, now=10000)
-            self.assertFalse(d_low['allowed'])
-            self.assertEqual(d_low['reason'], 'layer1_recovery_not_exhausted')
-            self.assertFalse(d_low['escalate_to_owner'])
+        # Stale lifetime restart_count=10 but only 0 or 1 restarts in CURRENT incident -> DENIED per D-056!
+        for recent_count in (0, 1):
+            d_stale = sre.evaluate_service_restart_policy(
+                'api',
+                {'running': False, 'state': 'exited', 'health': 'unhealthy', 'restart_count': 10, 'recent_layer1_restarts': recent_count},
+                {},
+                now=10000,
+            )
+            self.assertFalse(d_stale['allowed'])
+            self.assertEqual(d_stale['reason'], 'layer1_incident_failures_not_proven')
+            self.assertFalse(d_stale['escalate_to_owner'])
 
-        # Impaired container with >= 2 layer-1 failures -> allowed
-        crashed_api = {'running': False, 'state': 'exited', 'health': 'unhealthy', 'restart_count': 2}
+        # Impaired container with >= 2 Layer-1 failures in CURRENT incident -> allowed
+        crashed_api = {'running': False, 'state': 'exited', 'health': 'unhealthy', 'restart_count': 2, 'recent_layer1_restarts': 2}
         d1 = sre.evaluate_service_restart_policy('api', crashed_api, {}, now=10000)
         self.assertTrue(d1['allowed'])
 
@@ -384,11 +423,38 @@ class BackupQualificationAndPolicyTests(unittest.TestCase):
         self.assertEqual(d3['reason'], 'restart_limit_reached')
         self.assertTrue(d3['escalate_to_owner'])
 
+    def test_remediation_actions_are_disabled_by_default_on_server(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = pathlib.Path(tmp)
+            jobs = base / 'jobs'
+            jobs.mkdir()
+            with (
+                patch.object(c, 'BASE', base),
+                patch.object(c, 'JOBS', jobs),
+                patch.object(c.os, 'geteuid', return_value=0),
+                patch.object(c, 'unit_active', return_value=False),
+                patch.object(c, '_spawn_worker') as spawn,
+            ):
+                r_backup = c.control({'action': 'backup-retry', 'id': JOB2}, role='sre')
+                r_restart = c.control({'action': 'service-restart', 'service': 'api', 'id': JOB3}, role='sre')
+                spawn.assert_not_called()
+            self.assertEqual(r_backup['status'], 'denied')
+            self.assertEqual(r_backup['reason'], 'remediation_disabled_by_default')
+            self.assertTrue(r_backup['escalate_to_owner'])
+            self.assertEqual(r_restart['status'], 'denied')
+            self.assertEqual(r_restart['reason'], 'remediation_disabled_by_default')
+            self.assertTrue(r_restart['escalate_to_owner'])
+            audit_entries = [json.loads(ln) for ln in (base / 'audit.jsonl').read_text(encoding='utf-8').splitlines()]
+            self.assertEqual([e['outcome'] for e in audit_entries], ['disabled', 'disabled'])
+
     def test_mandatory_audit_failure_blocks_state_changing_workers(self):
         with tempfile.TemporaryDirectory() as tmp:
             base = pathlib.Path(tmp)
             jobs = base / 'jobs'
             jobs.mkdir()
+            # Enable opt-in flags to prove mandatory audit still blocks workers when opt-in is on.
+            (base / 'sre-backup-retry.enabled').write_text('', encoding='utf-8')
+            (base / 'sre-service-restart.enabled').write_text('', encoding='utf-8')
             qualified_failing_backup = {
                 'status': 'warning',
                 'producer_qualified': True,
@@ -399,15 +465,16 @@ class BackupQualificationAndPolicyTests(unittest.TestCase):
                 'service': {'result': 'failed'},
             }
             crashed_containers = {
-                'api': {'running': False, 'state': 'exited', 'health': 'unhealthy', 'restart_count': 3},
-                'web': {'running': True, 'state': 'running', 'health': 'healthy', 'restart_count': 0},
-                'db': {'running': True, 'state': 'running', 'health': 'healthy', 'restart_count': 0},
+                'api': {'running': False, 'state': 'exited', 'health': 'unhealthy', 'restart_count': 3, 'recent_layer1_restarts': 2},
+                'web': {'running': True, 'state': 'running', 'health': 'healthy', 'restart_count': 0, 'recent_layer1_restarts': 0},
+                'db': {'running': True, 'state': 'running', 'health': 'healthy', 'restart_count': 0, 'recent_layer1_restarts': 0},
             }
             with (
                 patch.object(c, 'BASE', base),
                 patch.object(c, 'JOBS', jobs),
                 patch.object(c.os, 'geteuid', return_value=0),
                 patch.object(c, 'unit_active', return_value=False),
+                patch.object(c, 'remediation_enabled', return_value=True),
                 patch.object(c, '_spawn_worker') as spawn,
                 patch.object(sre, 'backup_status', return_value=qualified_failing_backup),
                 patch.object(sre, 'inspect_containers', return_value=crashed_containers),

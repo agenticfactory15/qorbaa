@@ -5,6 +5,8 @@ All operations are fixed and predefined: no arbitrary shell commands, no arbitra
 no arbitrary systemd units or Docker containers, and no free-form log excerpts exported.
 """
 import datetime
+import hashlib
+import hmac
 import http.client
 import importlib.util
 import json
@@ -41,16 +43,19 @@ RESTORE_TEST_SERVICE = 'qorbaa-restore-test.service'
 RESTORE_TEST_TIMER = 'qorbaa-restore-test.timer'
 BACKUP_SCRIPT_PATH = pathlib.Path('/usr/local/lib/qorbaa-backup/qorbaa-backup.sh')
 BACKUP_ENV_FILE = pathlib.Path('/etc/qorbaa/backup.env')
+APPROVED_BACKUP_MANIFEST = pathlib.Path('/var/lib/qorbaa-deploy/approved-backup-producer.json')
 DEPLOY_STATE_DIR = pathlib.Path('/opt/qurba/.deploy/mvp-upgrade')
 
 RUN_ID_RE = re.compile(r'[0-9]{8}T[0-9]{6}Z-[0-9a-f]{4}')
 STAGE_RE = re.compile(r'[a-z0-9-]+')
+SHA256_RE = re.compile(r'[0-9a-f]{64}')
 MAX_LOG_READ_BYTES = 128 * 1024
 
 # D-056 / AGENT-OPS.md §4 policy bounds
 BACKUP_AGENT_RETRY_LIMIT = 1
 BACKUP_RETRY_WINDOW_SECONDS = 24 * 3600
 RESTART_MIN_LAYER1_FAILURES = 2
+INCIDENT_WINDOW_SECONDS = 30 * 60
 RESTART_COOLDOWN_SECONDS = 15 * 60
 RESTART_DAILY_LIMIT = 2
 
@@ -319,8 +324,34 @@ def _systemctl_show(unit, safe_env):
     }
 
 
-def inspect_containers(safe_env):
+def _recent_layer1_restarts(cid, safe_env, since_epoch, until_epoch):
+    """Count Layer-1 Docker restart events for this container within the current incident window."""
+    res = _run_cmd(
+        DOCKER + [
+            'events',
+            '--since', str(int(since_epoch)),
+            '--until', str(int(until_epoch)),
+            '--filter', 'container=' + cid,
+            '--filter', 'event=restart',
+            '--format', '{{.Time}}',
+        ],
+        safe_env=safe_env,
+        timeout=10,
+    )
+    if res is None or res.returncode != 0:
+        return 0
+    events = []
+    for line in res.stdout.splitlines():
+        raw = line.strip()
+        if raw.isdigit() and int(raw) > int(since_epoch):
+            events.append(int(raw))
+    return len(events)
+
+
+def inspect_containers(safe_env, policy_state=None, now=None):
     """Inspect only the fixed Qorbaa Compose containers; never export env, mounts, or IPs."""
+    now = time.time() if now is None else now
+    policy_restarts = (policy_state or {}).get('service_restarts') or {}
     containers = {}
     for service in MONITORED_SERVICES:
         ps = _run_cmd(
@@ -333,28 +364,45 @@ def inspect_containers(safe_env):
             timeout=10,
         )
         if ps is None or ps.returncode != 0:
-            containers[service] = {'state': 'unavailable', 'running': False, 'health': 'unknown', 'restart_count': 0}
+            containers[service] = {
+                'state': 'unavailable', 'running': False, 'health': 'unknown',
+                'restart_count': 0, 'recent_layer1_restarts': 0, 'incident_window_seconds': INCIDENT_WINDOW_SECONDS,
+            }
             continue
         cids = [c for c in ps.stdout.splitlines() if c.strip()]
         if not cids:
-            containers[service] = {'state': 'missing', 'running': False, 'health': 'none', 'restart_count': 0}
+            containers[service] = {
+                'state': 'missing', 'running': False, 'health': 'none',
+                'restart_count': 0, 'recent_layer1_restarts': 0, 'incident_window_seconds': INCIDENT_WINDOW_SECONDS,
+            }
             continue
         insp = _run_cmd(DOCKER + ['inspect', cids[0]], safe_env=safe_env, timeout=10)
         if insp is None or insp.returncode != 0:
-            containers[service] = {'state': 'unavailable', 'running': False, 'health': 'unknown', 'restart_count': 0}
+            containers[service] = {
+                'state': 'unavailable', 'running': False, 'health': 'unknown',
+                'restart_count': 0, 'recent_layer1_restarts': 0, 'incident_window_seconds': INCIDENT_WINDOW_SECONDS,
+            }
             continue
         try:
             info = json.loads(insp.stdout)[0]
         except (ValueError, IndexError, KeyError, TypeError):
-            containers[service] = {'state': 'unavailable', 'running': False, 'health': 'unknown', 'restart_count': 0}
+            containers[service] = {
+                'state': 'unavailable', 'running': False, 'health': 'unknown',
+                'restart_count': 0, 'recent_layer1_restarts': 0, 'incident_window_seconds': INCIDENT_WINDOW_SECONDS,
+            }
             continue
         state = info.get('State') or {}
         health = (state.get('Health') or {}).get('Status') or 'none'
+        agent_times = [t for t in (policy_restarts.get(service) or []) if isinstance(t, (int, float))]
+        since_epoch = max(now - INCIDENT_WINDOW_SECONDS, max(agent_times) if agent_times else 0)
+        recent_l1 = _recent_layer1_restarts(cids[0], safe_env, since_epoch=since_epoch, until_epoch=now)
         containers[service] = {
             'state': str(state.get('Status', 'unknown')),
             'running': bool(state.get('Running', False)),
             'health': str(health),
             'restart_count': int(info.get('RestartCount', 0) or 0),
+            'recent_layer1_restarts': recent_l1,
+            'incident_window_seconds': INCIDENT_WINDOW_SECONDS,
             'oom_killed': bool(state.get('OOMKilled', False)),
             'exit_code': int(state.get('ExitCode', 0) or 0),
             'started_at': state.get('StartedAt') or None,
@@ -524,15 +572,68 @@ def _parse_env_file(env_file):
     return values
 
 
-def verify_backup_producer_qualified(script_path=None, env_file=None, require_root=True):
-    """Fail-closed check that the installed backup script and env meet encrypted/verified producer requirements.
+def _systemd_execstart_matches(unit, expected_script_path, safe_env):
+    """Verify via systemctl show that unit's ExecStart invokes the exact approved script path."""
+    res = _run_cmd(
+        [SYSTEMCTL, 'show', unit, '--property=ExecStart,DropInPaths'],
+        safe_env=safe_env,
+        timeout=10,
+    )
+    if res is None or res.returncode != 0:
+        return False
+    exec_lines = []
+    for line in res.stdout.splitlines():
+        k, sep, v = line.partition('=')
+        if sep and k == 'ExecStart' and v.strip():
+            exec_lines.append(v.strip())
+    if len(exec_lines) != 1:
+        return False
+    expected = str(expected_script_path)
+    line = exec_lines[0]
+    match = re.search(r'\bpath=([^;\s]+)', line)
+    if match and match.group(1) == expected:
+        argv_match = re.search(r'\bargv\[\]=([^;]+)', line)
+        if not argv_match:
+            return True
+        return argv_match.group(1).strip() == expected
+    return line == expected
 
-    Refuses the legacy unencrypted qorbaa-backup.sh so backup-retry can never trigger an unqualified copy.
-    Never exposes env values, remote names, recipient keys, or file paths in its return payload.
+
+def verify_backup_producer_qualified(safe_env=None, script_path=None, env_file=None, manifest_path=None, require_root=True):
+    """Fail-closed SHA-256 + systemd ExecStart qualification check for qorbaa-backup.service.
+
+    Never relies on substring matching inside script text. Requires an owner-pinned root-only
+    SHA-256 manifest, exact digest match of the installed script, systemd ExecStart verification,
+    and private backup.env configuration. Never exposes env values, remote names, or file paths.
     """
     script_path = BACKUP_SCRIPT_PATH if script_path is None else pathlib.Path(script_path)
     env_file = BACKUP_ENV_FILE if env_file is None else pathlib.Path(env_file)
+    manifest_path = APPROVED_BACKUP_MANIFEST if manifest_path is None else pathlib.Path(manifest_path)
     failures = []
+
+    expected_sha = None
+    if not manifest_path.is_file() or manifest_path.is_symlink():
+        failures.append('approved_manifest_missing_or_symlink')
+    else:
+        try:
+            mst = manifest_path.stat()
+            if require_root and getattr(mst, 'st_uid', 0) != 0:
+                failures.append('approved_manifest_not_root_owned')
+            if os.name == 'posix' and (mst.st_mode & 0o077):
+                failures.append('approved_manifest_permissions_too_open')
+            manifest = json.loads(manifest_path.read_text(encoding='utf-8'))
+            if not isinstance(manifest, dict):
+                failures.append('approved_manifest_invalid')
+            else:
+                if manifest.get('script_path') != str(script_path):
+                    failures.append('approved_manifest_path_mismatch')
+                cand_sha = manifest.get('script_sha256')
+                if isinstance(cand_sha, str) and SHA256_RE.fullmatch(cand_sha):
+                    expected_sha = cand_sha
+                else:
+                    failures.append('approved_manifest_sha256_invalid')
+        except (OSError, ValueError):
+            failures.append('approved_manifest_unreadable')
 
     if not script_path.is_file() or script_path.is_symlink():
         failures.append('backup_script_missing_or_symlink')
@@ -543,21 +644,14 @@ def verify_backup_producer_qualified(script_path=None, env_file=None, require_ro
                 failures.append('backup_script_not_root_owned')
             if os.name == 'posix' and (st.st_mode & 0o022):
                 failures.append('backup_script_writable_by_non_root')
-            text = script_path.read_text(encoding='utf-8', errors='replace')
-            if 'pg_restore --list' not in text or 'pg_restore --file=/dev/null --exit-on-error' not in text:
-                failures.append('dump_verification_missing')
-            if 'age --encrypt --recipient' not in text:
-                failures.append('encryption_before_transfer_missing')
-            if re.search(r'\brclone\s+copy\s+"?\$F"?\s+"?\$QORBAA_OFFSITE"?', text):
-                failures.append('legacy_unencrypted_offsite_copy')
-            if 'rclone copyto --immutable' not in text or 'rclone cat' not in text or 'sha256sum' not in text:
-                failures.append('destination_readback_verification_missing')
-            if '--sftp-known-hosts-file' not in text:
-                failures.append('sftp_host_key_pinning_missing')
-            if 'fail offsite' not in text or 'exit 1' not in text:
-                failures.append('fail_closed_error_handling_missing')
+            actual_sha = hashlib.sha256(script_path.read_bytes()).hexdigest()
+            if expected_sha and not hmac.compare_digest(actual_sha, expected_sha):
+                failures.append('backup_script_sha256_mismatch')
         except OSError:
             failures.append('backup_script_unreadable')
+
+    if not _systemd_execstart_matches(BACKUP_SERVICE, script_path, safe_env or {}):
+        failures.append('systemd_execstart_mismatch')
 
     offsite_configured = False
     if not env_file.is_file() or env_file.is_symlink():
@@ -691,7 +785,7 @@ def evaluate_backup_retry_policy(backup_info, policy_state, now=None):
 
 
 def evaluate_service_restart_policy(service, container_info, policy_state, now=None):
-    """D-056 / AGENT-OPS.md §4: restart only allow-listed services AFTER layer-1 recovery failed twice."""
+    """D-056 / AGENT-OPS.md §4: restart only allow-listed services AFTER 2 Layer-1 failures in the CURRENT incident."""
     if service not in RESTARTABLE_SERVICES:
         raise ValueError('Service is not eligible for routine agent restart')
     now = time.time() if now is None else now
@@ -699,7 +793,8 @@ def evaluate_service_restart_policy(service, container_info, policy_state, now=N
     running = bool(container_info.get('running', False))
     state = str(container_info.get('state', 'unknown'))
     health = str(container_info.get('health', 'unknown'))
-    restarts = int(container_info.get('restart_count', 0) or 0)
+    # Require incident-scoped Layer-1 restart count; never trust lifetime Docker RestartCount alone.
+    incident_restarts = int(container_info.get('recent_layer1_restarts', 0) or 0)
 
     impaired = (
         (not running and state in ('exited', 'dead', 'created', 'restarting'))
@@ -711,18 +806,18 @@ def evaluate_service_restart_policy(service, container_info, policy_state, now=N
             'allowed': False,
             'reason': 'service_healthy',
             'escalate_to_owner': False,
-            'layer1_restart_count': restarts,
+            'incident_layer1_restarts': incident_restarts,
             'required_layer1_failures': RESTART_MIN_LAYER1_FAILURES,
             'restarts_last_24h': 0,
             'daily_limit': RESTART_DAILY_LIMIT,
         }
 
-    if restarts < RESTART_MIN_LAYER1_FAILURES:
+    if incident_restarts < RESTART_MIN_LAYER1_FAILURES:
         return {
             'allowed': False,
-            'reason': 'layer1_recovery_not_exhausted',
+            'reason': 'layer1_incident_failures_not_proven',
             'escalate_to_owner': False,
-            'layer1_restart_count': restarts,
+            'incident_layer1_restarts': incident_restarts,
             'required_layer1_failures': RESTART_MIN_LAYER1_FAILURES,
             'restarts_last_24h': 0,
             'daily_limit': RESTART_DAILY_LIMIT,
@@ -737,7 +832,7 @@ def evaluate_service_restart_policy(service, container_info, policy_state, now=N
             'allowed': False,
             'reason': 'restart_cooldown',
             'escalate_to_owner': True,
-            'layer1_restart_count': restarts,
+            'incident_layer1_restarts': incident_restarts,
             'required_layer1_failures': RESTART_MIN_LAYER1_FAILURES,
             'restarts_last_24h': len(history),
             'daily_limit': RESTART_DAILY_LIMIT,
@@ -747,7 +842,7 @@ def evaluate_service_restart_policy(service, container_info, policy_state, now=N
             'allowed': False,
             'reason': 'restart_limit_reached',
             'escalate_to_owner': True,
-            'layer1_restart_count': restarts,
+            'incident_layer1_restarts': incident_restarts,
             'required_layer1_failures': RESTART_MIN_LAYER1_FAILURES,
             'restarts_last_24h': len(history),
             'daily_limit': RESTART_DAILY_LIMIT,
@@ -756,19 +851,21 @@ def evaluate_service_restart_policy(service, container_info, policy_state, now=N
         'allowed': True,
         'reason': 'eligible',
         'escalate_to_owner': False,
-        'layer1_restart_count': restarts,
+        'incident_layer1_restarts': incident_restarts,
         'required_layer1_failures': RESTART_MIN_LAYER1_FAILURES,
         'restarts_last_24h': len(history),
         'daily_limit': RESTART_DAILY_LIMIT,
     }
 
 
-def backup_status(safe_env, policy_state_path, env_file=None, script_path=None):
+def backup_status(safe_env, policy_state_path, env_file=None, script_path=None, manifest_path=None):
     """Return bounded status for daily backup, offsite copy, producer qualification, and retry budget."""
     ops_data, source_state = _read_ops_cli_status(safe_env)
     svc = _systemctl_show(BACKUP_SERVICE, safe_env)
     timer = _systemctl_show(BACKUP_TIMER, safe_env)
-    qual = verify_backup_producer_qualified(script_path=script_path, env_file=env_file)
+    qual = verify_backup_producer_qualified(
+        safe_env=safe_env, script_path=script_path, env_file=env_file, manifest_path=manifest_path
+    )
     backup_rec = (ops_data or {}).get('backup') or {'state': 'unknown', 'lastOk': None, 'lastFail': None, 'bytes': None, 'tables': None}
     offsite_rec = (ops_data or {}).get('offsite') or {'state': 'unknown', 'lastOk': None, 'lastFail': None, 'bytes': None, 'tables': None}
 
@@ -814,9 +911,11 @@ def restore_test_status(safe_env):
     }
 
 
-def run_backup_retry(safe_env, log_path, script_path=None, env_file=None):
-    """Re-verify producer qualification fail-closed, then execute fixed qorbaa-backup.service."""
-    qual = verify_backup_producer_qualified(script_path=script_path, env_file=env_file)
+def run_backup_retry(safe_env, log_path, script_path=None, env_file=None, manifest_path=None):
+    """Re-verify SHA-256 + systemd ExecStart qualification fail-closed, then execute fixed qorbaa-backup.service."""
+    qual = verify_backup_producer_qualified(
+        safe_env=safe_env, script_path=script_path, env_file=env_file, manifest_path=manifest_path
+    )
     if not qual['qualified']:
         raise PermissionError('Backup producer is not qualified for automated retry')
     with pathlib.Path(log_path).open('wb') as log:

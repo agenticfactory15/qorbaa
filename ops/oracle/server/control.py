@@ -18,6 +18,10 @@ READONLY_NOARG_ACTIONS = ('storage-status', 'service-status', 'backup-status', '
 JOB_READ_ACTIONS = ('deploy-diagnose', 'job-result')
 RESTARTABLE_SERVICES = ('api', 'web')
 STATE_CHANGING_ACTIONS = frozenset({'deploy', 'rollback', 'backup-retry', 'service-restart'})
+REMEDIATION_OPT_IN = {
+    'backup-retry': 'sre-backup-retry.enabled',
+    'service-restart': 'sre-service-restart.enabled',
+}
 ROLE_ACTIONS = {
     'deploy': frozenset({'deploy', 'rollback', 'status', 'storage-status'}),
     'sre': frozenset({
@@ -158,6 +162,23 @@ def storage_status():
     return {**{k: data[k] for k in fields}, 'status': 'low' if data['free_bytes_after'] < 12 * 1024**3 else 'ok'}
 
 
+def remediation_enabled(action):
+    """Fail-closed server-side opt-in gate: backup-retry and service-restart are DISABLED by default."""
+    filename = REMEDIATION_OPT_IN.get(action)
+    if not filename:
+        return False
+    flag = BASE / filename
+    if not flag.is_file() or flag.is_symlink():
+        return False
+    try:
+        st = flag.stat()
+        if os.name == 'posix' and (st.st_uid != 0 or (st.st_mode & 0o022)):
+            return False
+    except OSError:
+        return False
+    return True
+
+
 def _audit(action, outcome, target=None, reason=None, error_class=None, role=None, required=False):
     """Record control-plane audit entry; fail-closed (raises OSError) when required=True."""
     try:
@@ -243,11 +264,13 @@ def control(req, role=None):
 
     if action == 'service-status':
         result = sre.service_status(storage_status, SAFE_ENV)
+        result['service_restart_enabled'] = remediation_enabled('service-restart')
         _audit(action, result.get('status', 'unknown'), role=role)
         return result
 
     if action == 'backup-status':
         result = sre.backup_status(SAFE_ENV, BASE / 'sre-policy.json')
+        result['backup_retry_enabled'] = remediation_enabled('backup-retry')
         _audit(action, result.get('status', 'unknown'), role=role)
         return result
 
@@ -308,6 +331,20 @@ def control(req, role=None):
 
         policy_path = BASE / 'sre-policy.json'
         policy_state_to_save = None
+        if action in REMEDIATION_OPT_IN and not remediation_enabled(action):
+            audit_target = (req['service'] + ':' + job) if action == 'service-restart' else job
+            _audit(action, 'disabled', target=audit_target, reason='remediation_disabled_by_default', role=role, required=True)
+            disabled_resp = {
+                'id': job,
+                'action': action,
+                'status': 'denied',
+                'reason': 'remediation_disabled_by_default',
+                'escalate_to_owner': True,
+            }
+            if action == 'service-restart':
+                disabled_resp['service'] = req['service']
+            return disabled_resp
+
         if action == 'backup-retry':
             policy_state = sre.load_policy_state(policy_path)
             b_info = sre.backup_status(SAFE_ENV, policy_path)
@@ -335,7 +372,7 @@ def control(req, role=None):
         elif action == 'service-restart':
             service = req['service']
             policy_state = sre.load_policy_state(policy_path)
-            containers = sre.inspect_containers(SAFE_ENV)
+            containers = sre.inspect_containers(SAFE_ENV, policy_state=policy_state)
             decision = sre.evaluate_service_restart_policy(service, containers.get(service, {}), policy_state)
             if not decision['allowed']:
                 _audit(action, 'denied', target=service + ':' + job, reason=decision['reason'], role=role, required=True)
@@ -346,7 +383,7 @@ def control(req, role=None):
                     'status': 'denied',
                     'reason': decision['reason'],
                     'escalate_to_owner': decision['escalate_to_owner'],
-                    'layer1_restart_count': decision['layer1_restart_count'],
+                    'incident_layer1_restarts': decision['incident_layer1_restarts'],
                     'required_layer1_failures': decision['required_layer1_failures'],
                     'restarts_last_24h': decision['restarts_last_24h'],
                     'daily_limit': decision['daily_limit'],
