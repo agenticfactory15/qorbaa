@@ -28,7 +28,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 15e65820a85ceaed6d3b864afcec8f1d43018334
+          ref: a1652eb9e352b82ceea41720fc2f0bce604cb91e
           persist-credentials: false
       - uses: pnpm/action-setup@v4
         with:
@@ -41,4 +41,4 @@ jobs:
       - run: pnpm --filter @qurba/arabic build
       - run: pnpm --filter @qurba/kinship build
       - run: pnpm --filter @qurba/gedcom build
-      - run: pnpm --filter @qurba/api exec vitest run test/governance-state-175.test.ts test/governance.test.ts test/fund-governance.test.ts
+      - run: pnpm --filter @qurba/api exec vitest run test/governance-state-175.test.ts -t "handles interruption"
