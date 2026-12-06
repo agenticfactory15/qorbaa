@@ -305,12 +305,17 @@ export class GovernanceService implements OnApplicationBootstrap {
     return out;
   }
 
+  private async mayVoteForFamily(c: Db, account: string, req: { target_person_id: string; author_account_id: string }, need: FamilyNeed, kin: Kinship | null): Promise<boolean> {
+    if (await this.approves(c, account, need.family, need.category)) return true;
+    return need.approval === 'TWO_RELATIVES'
+      && (await this.memberVoters(c, need, req.target_person_id, req.author_account_id, kin)).some(v => v.account === account);
+  }
+
   private async mayVote(c: Db, account: string, req: { families: FamilyNeed[]; target_person_id: string; author_account_id: string }): Promise<boolean> {
     if (account === req.author_account_id) return false; // no self-approval (D-216)
     const kin = await this.kinship.engineFor(req.target_person_id);
-    for (const n of req.families) {
-      if (await this.approves(c, account, n.family, n.category)) return true;
-      if (n.approval === 'TWO_RELATIVES' && (await this.memberVoters(c, n, req.target_person_id, req.author_account_id, kin)).some(v => v.account === account)) return true;
+    for (const need of req.families) {
+      if (await this.mayVoteForFamily(c, account, req, need, kin)) return true;
     }
     return false;
   }
@@ -420,10 +425,21 @@ export class GovernanceService implements OnApplicationBootstrap {
     const kin = await this.kinship.engineFor(me);
     const out = [];
     for (const x of r.rows) {
-      if (!(await this.mayVote(this.pool, account, x))) continue;
       if (kin && (await hiddenFrom(this.pool, kin, me, [x.target_person_id])).size) continue; // D-101
-      const prog = await this.progress(this.pool, x);
-      out.push({ id: x.id, category: x.category, approval: x.approval, summary: x.summary, at: x.created_at, author: x.author, mine: x.mine,
+      const targetKin = await this.kinship.engineFor(x.target_person_id);
+      const visibleFamilies: FamilyNeed[] = [];
+      for (const need of x.families) {
+        if (await this.mayVoteForFamily(this.pool, account, x, need, targetKin)) visibleFamilies.push(need);
+      }
+      if (!visibleFamilies.length) continue;
+      const hasFullScope = visibleFamilies.length === x.families.length;
+      const localRule = visibleFamilies.reduce((a, b) => APPROVAL_RANK[b.approval] > APPROVAL_RANK[a.approval] ? b : a);
+      const prog = await this.progress(this.pool, { ...x, families: visibleFamilies });
+      // The historical summary has no per-family provenance. A partially scoped reviewer can see the local
+      // policy and progress, but must not receive ambiguous text or the shared author's name.
+      out.push({ id: x.id, category: hasFullScope ? x.category : localRule.category,
+        approval: hasFullScope ? x.approval : localRule.approval, summary: hasFullScope ? x.summary : { action: 'family_scope' },
+        at: x.created_at, author: hasFullScope ? x.author : null, mine: x.mine,
         progress: { yes: Math.min(...prog.map(p => p.yes)), need: Math.max(...prog.map(p => p.need)), escalated: prog.some(p => p.escalated) } });
     }
     return out;
