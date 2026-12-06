@@ -65,9 +65,14 @@ export async function editAllowed(c: Db, account: string | null | undefined, tar
   return persons.every(p => mine.has(p));
 }
 
+/** An edit refusal raised by the pre-write guard, keeping the public response generic. */
+export class EditNotAllowed extends ForbiddenException {
+  constructor() { super({ error: 'not_allowed' }); }
+}
+
 /** The central guard: call it inside the transaction, before the data is committed. */
 export async function assertEditAllowed(c: Db, account: string | null | undefined, targets: EditTarget[], o: { relational?: boolean; bulk?: boolean } = {}): Promise<void> {
-  if (!await editAllowed(c, account, targets, o)) throw new ForbiddenException({ error: 'not_allowed' });
+  if (!await editAllowed(c, account, targets, o)) throw new EditNotAllowed();
 }
 
 /** What the person card offers this viewer: 'full' (edit, add, remove, link), 'own' (his own facts only) or 'none'. */
