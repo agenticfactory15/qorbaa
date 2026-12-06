@@ -469,7 +469,9 @@ def upgrade(check_only=False):
             time.sleep(1)
         else:raise RuntimeError('Isolated PostgreSQL did not become ready over TCP')
         with backup.open('rb') as stream:
-            log_run('isolated-restore',D+['exec','-i',pg,'pg_restore','-U','qorbaa_pilot','-d','qorbaa_pilot','--exit-on-error'],stdin=stream)
+            # This disposable clone tests migrations and runtime compatibility, not operational grants.
+            # Do not import production-only GRANT/REVOKE entries; still fail on every other restore error.
+            log_run('isolated-restore',D+['exec','-i',pg,'pg_restore','-U','qorbaa_pilot','-d','qorbaa_pilot','--no-privileges','--exit-on-error'],stdin=stream)
         log_run('restore-migrate-to-016',D+['run']+common+wrapper+[images['api'],'dist/db/migrate-cli.js'])
         assert out(D+['exec',pg,'psql','-U','qorbaa_pilot','-d','qorbaa_pilot','-Atc','select count(*) from schema_migration'])==str(EXPECTED_MIGRATIONS)
         for name in ['qorbaa_ci_test','qorbaa_browser_test']:run(D+['exec',pg,'createdb','-U','qorbaa_pilot',name])
