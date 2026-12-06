@@ -302,7 +302,7 @@ export function VerifyEmail({ token }: { token: string }) {
       {state === 'ok' && (
         <section className="flow">
           <Heading>تأكّد بريدك</Heading>
-          <p className="lead">إن نسيت كلمة المرور يومًا، يصلك رابط الاسترجاع على هذا البريد.</p>
+          <p className="lead">تم تأكيد بريدك الإلكتروني.</p>
           <a className="btn primary" href="/account">حسابي</a>
         </section>
       )}
