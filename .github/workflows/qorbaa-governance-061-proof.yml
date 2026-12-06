@@ -1,0 +1,82 @@
+name: Qorbaa governance 061 migration proof
+on:
+  push:
+    branches: ['qa/qorbaa-governance-061-20261206']
+    paths: ['.github/workflows/qorbaa-governance-061-proof.yml']
+permissions:
+  contents: read
+jobs:
+  migration:
+    if: github.ref == 'refs/heads/qa/qorbaa-governance-061-20261206'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: qurba
+          POSTGRES_PASSWORD: disposable-acceptance-only
+          POSTGRES_DB: gov_e2e
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U qurba -d gov_e2e"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      QORBAA_E2E_DATABASE_URL: postgres://qurba:disposable-acceptance-only@127.0.0.1:5432/gov_e2e
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: dd25e376fc815b640d4921d033f790378c054069
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 75623b6283c3e00c1c923a37d1eafd593a75c56e
+          path: legacy-source
+          sparse-checkout: services/api/migrations
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.28.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - name: Verify only the new 060 to 061 transition
+        run: |
+          node - <<'MIGRATION_061'
+          'use strict';
+          const assert = require('node:assert/strict');
+          const path = require('node:path');
+          const {execFileSync} = require('node:child_process');
+          const {testDatabase} = require('./ops/acceptance/e2e-gate.cjs');
+          const {createPool,migrate} = require('./services/api/dist/db/db.js');
+          const {seedDemo} = require('./services/api/dist/dev/seed-demo.js');
+          const db = createPool(testDatabase(process.env.QORBAA_E2E_DATABASE_URL));
+          const rows = async (sql, args) => (await db.query(sql,args)).rows;
+          const git = dir => execFileSync('git',['-C',dir,'rev-parse','HEAD'],{encoding:'utf8'}).trim();
+          async function run() {
+            assert.equal(git('legacy-source'),'75623b6283c3e00c1c923a37d1eafd593a75c56e');
+            assert.equal(git('.'),'dd25e376fc815b640d4921d033f790378c054069');
+            const p = (await rows("select current_setting('server_version_num')::int v,(select count(*)::int from information_schema.tables where table_schema=current_schema()) n"))[0];
+            assert(p.v>=160000 && p.v<170000 && p.n===0);
+            const history = await migrate(db,path.resolve('legacy-source/services/api/migrations'));
+            assert.equal(history.length,60);
+            assert.match(history.at(-1),/^060_/);
+            const demo=await seedDemo(db);
+            const family=(await rows('select id from kin_group where name=$1',[demo.family]))[0].id;
+            for(const state of ['pending','executing','applied']) {
+              await rows("insert into gov_request(family_id,policy_version,category,approval,op,args,author_account_id,idempotency_key,state) values($1,0,'synthetic','MODERATOR_APPROVAL','synthetic','[]',$2,$3,$3)",[family,demo.inviterAccountId,state]);
+            }
+            const priorProjection="select id,state,author_account_id,family_id,args,decided_at from gov_request where family_id=$1 order by state";
+            const before=await rows(priorProjection,[family]);
+            assert.equal(before.length,3);
+            assert.deepEqual(await migrate(db),['061_governance_execution_queue.sql']);
+            assert.deepEqual(await rows(priorProjection,[family]),before);
+            assert.deepEqual(await rows('select distinct execution_queued from gov_request where family_id=$1',[family]),[{execution_queued:false}]);
+            assert.equal((await rows("select count(*)::int n from gov_request where state='executing' and execution_queued"))[0].n,0);
+            assert.deepEqual(await migrate(db),[]);
+            console.log(JSON.stringify({baseline:git('legacy-source'),candidate:git('.'),postgres:p.v,checks:['three synthetic legacy states preserved','no legacy row opted into execution','migration rerun is a no-op']}));
+          }
+          run().catch(err=>{console.error(err.message);process.exitCode=1;}).finally(()=>db.end());
+          MIGRATION_061
