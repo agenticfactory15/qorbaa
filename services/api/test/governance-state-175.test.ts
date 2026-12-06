@@ -97,7 +97,7 @@ describe.skipIf(!testUrl)('governance #175: request states', () => {
 
   it('recovers a committed approval after interruption before the executor claim, only once', async () => {
     const { cn, cs, id } = await filed();
-    const gov = ctx.app.get(GovernanceService) as unknown as { execute(id: string): Promise<string>; onApplicationBootstrap(): Promise<void> };
+    const gov = ctx.app.get(GovernanceService) as unknown as { execute(id: string): Promise<string> };
     expect((await vote(cn, id, 'yes')).body).toEqual({ state: 'pending' });
 
     const interruption = vi.spyOn(gov, 'execute').mockRejectedValueOnce(new Error('interrupted before acquiring execution claim'));
@@ -109,8 +109,12 @@ describe.skipIf(!testUrl)('governance #175: request states', () => {
       interruption.mockRestore();
     }
 
-    await gov.onApplicationBootstrap();
-    expect(await states(id)).toEqual({ state: 'applied', failure: null });
+    const restarted = await startApp();
+    try {
+      expect(await states(id)).toEqual({ state: 'applied', failure: null });
+    } finally {
+      await restarted.app.close();
+    }
     expect((await vote(cs, id, 'yes')).body).toEqual({ state: 'applied' });
     expect(await named('ماجد')).toBe(1);
     expect((await q("select id from inbox_item where kind = 'gov_result'")).length).toBe(1);
