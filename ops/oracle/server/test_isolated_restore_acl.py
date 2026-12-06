@@ -11,7 +11,7 @@ import uuid
 
 class IsolatedRestore(unittest.TestCase):
     def test_grant_role_is_not_required_but_non_acl_failures_are_fatal(self):
-        if not shutil.which("docker"):
+        if not shutil.which("docker") or not Path("/var/run/docker.sock").is_socket():
             if os.getenv("GITHUB_ACTIONS") == "true":
                 self.fail("Docker required for the isolated restore in hosted CI")
             self.skipTest("Docker unavailable")
@@ -22,15 +22,25 @@ class IsolatedRestore(unittest.TestCase):
                  and n.args and isinstance(n.args[0], ast.Constant)
                  and n.args[0].value == "isolated-restore"]
         self.assertEqual(len(calls), 1)
-        args = ast.literal_eval(calls[0].args[1].right)
-        flags = args[args.index("pg_restore") + 5:]
+        argv = calls[0].args[1].right.elts
+        self.assertEqual([ast.literal_eval(el) for el in argv[:2]], ["exec", "-i"])
+        self.assertIsInstance(argv[2], ast.Name)
+        self.assertEqual(argv[2].id, "pg")
+        self.assertEqual([ast.literal_eval(el) for el in argv[3:8]],
+                         ["pg_restore", "-U", "qorbaa_pilot", "-d", "qorbaa_pilot"])
+        flags = [ast.literal_eval(el) for el in argv[8:]]
         self.assertEqual(flags, ["--no-privileges", "--exit-on-error"])
         prefix = "qorbaa-acl-test-" + uuid.uuid4().hex[:12]
         src, dst = prefix + "-src", prefix + "-dst"
 
+        env = {k: v for k, v in os.environ.items()
+               if k not in {"DOCKER_HOST", "DOCKER_CONTEXT", "DOCKER_TLS",
+                            "DOCKER_TLS_VERIFY", "DOCKER_CERT_PATH"}}
+
         def docker(*args, **kw):
-            return subprocess.run(["docker", *args], capture_output=True,
-                                  timeout=110, check=kw.pop("check", True), **kw)
+            return subprocess.run(["docker", "--host=unix:///var/run/docker.sock", *args],
+                                  capture_output=True, env=env, timeout=110,
+                                  check=kw.pop("check", True), **kw)
 
         def sql(container, db, statement):
             return docker("exec", container, "psql", "-XAt", "-v", "ON_ERROR_STOP=1",
