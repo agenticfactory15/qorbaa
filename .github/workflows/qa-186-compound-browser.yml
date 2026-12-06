@@ -1,0 +1,63 @@
+name: Qorbaa exact-head mixed-family browser QA
+
+on:
+  push:
+    branches: [qa/qorbaa-183-execution-receipts]
+    paths:
+      - .github/workflows/qa-186-compound-browser.yml
+
+permissions:
+  contents: read
+
+jobs:
+  synthetic-browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: qurba
+          POSTGRES_PASSWORD: disposable-acceptance-only
+          POSTGRES_DB: gov_e2e
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U qurba -d gov_e2e"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      QORBAA_E2E_DATABASE_URL: postgres://qurba:disposable-acceptance-only@127.0.0.1:5432/gov_e2e
+      QORBAA_E2E_PLAYWRIGHT: ${{ github.workspace }}/tests/node_modules/playwright
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: d1120cfb1514ed437843d5a7d1d883d3e0424897
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          path: qa-carrier
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.28.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - run: npm ci --prefix tests --ignore-scripts --no-audit --no-fund
+      - run: node tests/node_modules/playwright/cli.js install --with-deps chromium --only-shell
+      - name: Run only the new compound browser acceptance
+        env:
+          QORBAA_E2E_OUTPUT: ${{ runner.temp }}/qorbaa-compound-browser
+        run: |
+          test "$(git rev-parse HEAD)" = "d1120cfb1514ed437843d5a7d1d883d3e0424897"
+          cp qa-carrier/qa/governance-compound-browser.cjs ops/acceptance/e2e-journeys.cjs
+          sed "s/validateSummary(suite, summary);/if (summary.ok !== true || summary.passed !== 1) throw new Error('Missing compound browser checks');/" ops/acceptance/e2e-run.cjs > ops/acceptance/qa-186-run.cjs
+          if ! node ops/acceptance/qa-186-run.cjs integrated; then
+            if test -f "$QORBAA_E2E_OUTPUT/failure.txt"; then
+              sed -E 's@/i/[a-zA-Z0-9_-]+@/i/[synthetic invite]@g' "$QORBAA_E2E_OUTPUT/failure.txt"
+            fi
+            exit 1
+          fi
+          echo 'PASS mixed-family pending privacy, real browser votes and withdrawal, fresh approval, quorum and single final write'
