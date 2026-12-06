@@ -351,15 +351,12 @@ export class GovernanceService implements OnApplicationBootstrap {
 
   /** Where each family stands: approved by its moderator, or by enough eligible relatives who still qualify now. */
   private async progress(c: Db, req: { id: string; families: FamilyNeed[]; target_person_id: string; author_account_id: string }, existingVotes?: RecordedVote[]) {
-    const recorded = existingVotes ?? await this.recordedVotes(c, req.id);
-    const votes = [];
-    for (const v of recorded) {
-      if (!req.families.some(n => n.contextChanged) && (req.families.length === 1 || this.scopedVoteCurrent(await this.reviewScope(c, v.account_id, req), v.at))) votes.push(v);
-    }
+    const votes = req.families.some(n => n.contextChanged)
+      ? [] : (existingVotes ?? await this.recordedVotes(c, req.id));
     const kin = await this.kinship.engineFor(req.target_person_id);
     const out: { family: string; approval: Approval; yes: number; need: number; done: boolean; escalated: boolean }[] = [];
     for (const n of req.families) {
-      const localVotes = votes.filter(v => this.voteCoversFamily(v, n.family, req.families.length));
+      const localVotes = votes.filter(v => this.voteAppliesToFamily(v, n, req.families));
       let mod = false;
       for (const v of localVotes) if (v.answer === 'yes' && v.account_id !== req.author_account_id && await this.approves(c, v.account_id, n.family, n.category)) mod = true;
       if (n.approval === 'MODERATOR_APPROVAL') { out.push({ family: n.family, approval: n.approval, yes: mod ? 1 : 0, need: 1, done: mod, escalated: false }); continue; }
@@ -395,13 +392,14 @@ export class GovernanceService implements OnApplicationBootstrap {
     return { families, full, summary, canDecide };
   }
 
-  private voteCoversFamily(vote: RecordedVote, family: string, familyCount: number): boolean {
-    // A legacy request with one pinned family is unambiguous. Eligibility today is not proof of past scope on a mixed request.
-    return vote.reviewed === null ? familyCount === 1 : vote.reviewed.includes(family);
-  }
-
-  private scopedVoteCurrent(scope: Awaited<ReturnType<GovernanceService['reviewScope']>>, at: Date): boolean {
-    return scope.canDecide && (scope.full || scope.families.every(n => !n.clarifiedAt || at.getTime() >= Date.parse(n.clarifiedAt)));
+  private voteAppliesToFamily(vote: RecordedVote, need: FamilyNeed, pinned: FamilyNeed[]): boolean {
+    // A single pinned family supplies unambiguous legacy scope. Mixed requests need vote-time evidence.
+    const reviewed = vote.reviewed;
+    if (reviewed === null) return pinned.length === 1;
+    if (!reviewed.includes(need.family)) return false;
+    if (!need.clarifiedAt || vote.at.getTime() >= Date.parse(need.clarifiedAt)) return true;
+    // Only a reviewer who saw the full action when voting had context before local clarification.
+    return pinned.every(family => reviewed.includes(family.family));
   }
 
   async vote(account: string, id: string, answer: unknown): Promise<{ state: string }> {
@@ -523,13 +521,14 @@ export class GovernanceService implements OnApplicationBootstrap {
       const localIds = new Set(scope.families.map(n => n.family));
       const votes = await this.recordedVotes(this.pool, x.id);
       const prior = votes.find(v => v.account_id === account);
-      const completePriorVote = prior && this.scopedVoteCurrent(scope, prior.at)
-        && scope.families.every(n => this.voteCoversFamily(prior, n.family, x.families.length));
+      const applicableCount = prior && !x.families.some(n => n.contextChanged)
+        ? scope.families.filter(n => this.voteAppliesToFamily(prior, n, x.families)).length : 0;
       const prog = (await this.progress(this.pool, x, votes)).filter(p => localIds.has(p.family));
       out.push({ id: x.id, category: scope.full ? x.category : localRule.category,
         approval: scope.full ? x.approval : localRule.approval, summary: scope.full ? x.summary : scope.summary,
         at: x.created_at, author: scope.full ? x.author : null, canDecide: scope.canDecide,
-        mine: completePriorVote ? prior.answer : null,
+        mine: prior && applicableCount === scope.families.length ? prior.answer : null,
+        ...(prior?.answer === 'yes' && applicableCount > 0 && applicableCount < scope.families.length ? { partiallyApproved: true } : {}),
         progress: { yes: Math.min(...prog.map(p => p.yes)), need: Math.max(...prog.map(p => p.need)), escalated: prog.some(p => p.escalated) } });
     }
     return out;
