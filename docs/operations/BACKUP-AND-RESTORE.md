@@ -22,35 +22,20 @@ Starting setup: one economical server inside the Kingdom (D-041, ADR-0014). Back
 | Object storage (photos) | Daily sync to the backup location, 90-day retention of deleted files. |
 | Server rebuild | Infrastructure and Compose files in the repository; a written rebuild runbook. Target RTO ≤ 4 hours, proven by the restore drill. |
 | Keys | Backup encryption keys are stored apart from the backups and never readable by agents (`AGENT-OPS.md`). |
-| Restore drill | Monthly: restore to staging, run reconciliation queries and the policy test matrix, record the time taken. |
+| Restore drill | Monthly: restore to disposable, isolated PostgreSQL without production networking or application workers, run reconciliation checks, and record the time taken. |
 | Before any migration or import | Take an on-demand backup and **verify it by restoring** before the change. Imports are tagged by `import_batch_id` so they can be rolled back. |
 | Restoring over production | Only by a human (the owner), after a verified copy of the current state (`AGENT-OPS.md` §4). |
 | Data-subject deletion | Delete in the live database immediately (a limited lineage node may remain, D-050). Backups age out within the retention window. Say so in the privacy notice. |
 | Incident | Runbook: contain, assess, notify SDAIA within 72 hours where the regulation requires it, notify affected people without undue delay. |
 | Before public launch | Assess a managed PostgreSQL with built-in point-in-time recovery (D-041). |
 
-## 3. The pilot server today (#81, 2026-11-18)
+## 3. Qorbaa database backup and recovery
 
-**What exists in the repository** (`ops/oracle/runtime/backup/`), for the owner to install (D-090):
+The 03:10 Riyadh timer and the production database role are unchanged in source. On the inspected production host the documented timer and default directory were absent. Treat production backup and restore status as unknown until evidenced in [#177](https://github.com/agenticfactory15/qorbaa/issues/177#issuecomment-7442859975). Deploying the application does not install or execute the backup job.
 
-| File | What it does |
-|---|---|
-| `qorbaa-backup.sh` + `.service` + `.timer` | Runs daily at 03:10 Riyadh time. It does the following: `pg_dump -Fc`; checks the dump is readable (`pg_restore --list`); keeps 35 days of dumps; copies the dump to a second place when `QORBAA_OFFSITE` is set (an rclone remote inside the Kingdom); records each result in the app. |
-| `qorbaa-restore-test.sh` + `.service` + `.timer` | Runs on the first day of each month. It restores the newest dump into a throwaway database (never over production), checks that the tables and people came back, drops the database and records the result. |
-| `ops-cli.js record …` (in the API image) | How the jobs record a result. It is never run by hand to fake one. |
+Before any authorized run, a reviewed, root-owned job must pin the installed producer SHA-256, the verified Qorbaa Compose configuration, a public age recipient, and both independent destinations. The private key stays with the recovery custodian outside OCI. Do not use deployment credentials or grant unrestricted Docker or shell access. For the one-time job, use only a fixed, no-argument host action with expiry and an owner-approved single-use marker. Review the scope of any temporary OCI agent permission and revoke it after the approved operation.
 
-The platform admin sees the results under `/admin` → «النسخ الاحتياطية»: the last success, the last failure and a warning. A warning appears when a result is missing, late (more than 26 hours for a backup, more than 35 days for a restore test) or failed. Nothing appears unless a job recorded it. There is no restore button in the app: restoring production stays with the owner (§2).
-
-**Install (owner):**
-
-```sh
-sudo install -d /usr/local/lib/qorbaa-backup /etc/qorbaa
-sudo install -m 755 ops/oracle/runtime/backup/*.sh /usr/local/lib/qorbaa-backup/
-sudo install -m 644 ops/oracle/runtime/backup/*.service ops/oracle/runtime/backup/*.timer /etc/systemd/system/
-echo 'QORBAA_OFFSITE=ksa-backup:qorbaa' | sudo tee /etc/qorbaa/backup.env   # after `rclone config` for the second place
-sudo systemctl daemon-reload && sudo systemctl enable --now qorbaa-backup.timer qorbaa-restore-test.timer
-sudo systemctl start qorbaa-backup.service qorbaa-restore-test.service      # a first run, then check /admin
-```
-
-**Not yet proven:** the scripts were checked for syntax only; they have not run yet (no Docker daemon in the development environment). The first real backup, the first offsite copy and the first restore test on the Oracle server are proven only when they appear in «النسخ الاحتياطية» with a success.
-
+- Configure `QORBAA_OCI_BACKUP` for the dedicated private Qorbaa database bucket using the OCI S3 backend. Configure `QORBAA_OFFSITE` for the confirmed independent SFTP host inside the Kingdom. Verify account, storage independence and retention in the private operations context. Set `QORBAA_BACKUP_SFTP_KNOWN_HOSTS` to the pinned host key file and `QORBAA_BACKUP_RECIPIENT` to the verified public recipient. Keep credentials out of CI, cloud command text, logs and Git.
+- The producer checks that pg_restore can read both catalog and archive data before publishing a local dump. It encrypts the archive before transport and reads each remote copy back to verify its SHA-256. A failed integrity check, transfer or receipt makes the unit fail. The script leaves existing dumps in place. Review quotas and authorize retention separately after real recovery is established.
+- Check the last-success UTC time, size, digest and copy results. Treat panel receipts as job-reported metadata. The 15 synthetic fault cases on the exact producer do not establish a live backup. The existing monthly helper tests a local file only and does not count as independent recovery evidence.
+- Restore the actual encrypted off-Oracle copy on an isolated, disposable PostgreSQL host of the compatible major version. With the custodian's recovery identity available only there, verify the ciphertext digest, decrypt and restore with `pg_restore --exit-on-error`. Keep production networking and app workers disabled. Record redacted aggregate validation, snapshot age and elapsed recovery. Keep the five-minute production RPO and the four-hour service RTO. A daily logical path has a separate interim 24-hour RPO. A previous-image rollback rehearsal is a separate release gate.
