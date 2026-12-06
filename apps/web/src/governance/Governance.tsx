@@ -113,6 +113,7 @@ export function ApprovalsPage() {
           <Changes s={x.summary} />
           <p className="hint">{x.approval === 'MODERATOR_APPROVAL' || x.progress.escalated ? 'يعتمده المشرف.' : `وافق ${AR(x.progress.yes)} من ${AR(x.progress.need)}.`}
             {x.mine === 'yes' ? ' وافقت عليه.' : ''}</p>
+          {x.partiallyApproved && <p className="hint">موافقتك السابقة ما زالت سارية لنطاقها، ويلزم قرار جديد لنطاق المراجعة الإضافي.</p>}
           {(x.canDecide === false || x.summary.action === 'family_scope') && <p className="hint">لا تتوفر تفاصيل موثوقة ضمن صلاحيتك لاتخاذ قرار بشأن هذا الطلب.</p>}
           {x.canDecide !== false && x.summary.action !== 'family_scope' && x.mine !== 'yes' && <div className="row-actions">
             <button type="button" className="btn primary small" onClick={() => void answer(x.id, 'yes')}>أوافق</button>
