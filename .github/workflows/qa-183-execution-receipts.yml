@@ -1,0 +1,44 @@
+name: Qorbaa targeted execution recovery QA
+
+on:
+  push:
+    branches: [qa/qorbaa-183-execution-receipts]
+    paths:
+      - .github/workflows/qa-183-execution-receipts.yml
+
+permissions:
+  contents: read
+
+jobs:
+  synthetic-isolation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: qurba
+          POSTGRES_PASSWORD: disposable-test-only
+          POSTGRES_DB: qurba_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U qurba" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      TEST_DATABASE_URL: postgres://qurba:disposable-test-only@localhost:5432/qurba_test
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 15e65820a85ceaed6d3b864afcec8f1d43018334
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.28.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @qurba/arabic build
+      - run: pnpm --filter @qurba/kinship build
+      - run: pnpm --filter @qurba/gedcom build
+      - run: pnpm --filter @qurba/api exec vitest run test/governance-state-175.test.ts test/governance.test.ts test/fund-governance.test.ts
