@@ -137,12 +137,15 @@ jobs:
               await page.getByRole('heading',{name:'استُخدم هذا الرابط',exact:true}).waitFor();
               await page.getByText('لا يمكن الدخول من هذا الرابط.',{exact:false}).waitFor();
               requireCheck(await page.getByLabel(/اسم والدك للتحقق/).count()===0);
+              stage='detached-link direct verification remains closed';
               const response = await revoked.request.post(origin+'/api/invites/'+token+'/verify',{data:{fatherName:'عبدالله'}});
               requireCheck(response.ok() && !response.headers()['set-cookie']);
               const closed = await response.json();
               requireCheck(closed.state==='used' && closed.returning===false && closed.verified===false);
+              stage='detached-link attempt issues no session';
               const auth=await revoked.request.get(origin+'/api/auth/me');
-              requireCheck(auth.ok() && (await auth.json()).signedIn===false);
+              requireCheck(auth.status()===401);
+              stage='detached-link attempt preserves membership and row counts';
               requireCheck(await account()===null && same(await counts(),after) && same(await memberships(),before));
             } finally { await revoked.close(); }
             console.log(JSON.stringify({candidate:sha,browser:'webkit',browserVersion:browser.version(),postgres:p.version,node:process.version,checks:['initial verification without saved login','same invite in a fresh context','same account, member, family and tree position','no duplicate account, person, record or membership','detached link closed in WebKit and verification API without a session']}));
