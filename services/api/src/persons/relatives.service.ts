@@ -456,6 +456,7 @@ export class RelativesService {
       await c.query('update change_set set target_person_id = $2 where id = $1', [cs, nodeId]);
       if (adminFamilyId !== undefined) await this.roles.audit(c, accountId, 'admin.person_facts', `person:${nodeId}`,
         { family: adminFamilyId, reason: b.reason, phoneChanged: phone !== undefined });
+      await this.gov.recordDomainEffect(c, 'relatives.setFacts');
       return null;
     });
     if (pending) return pending;
@@ -593,9 +594,13 @@ export class RelativesService {
           'select component_id from person where id = $1 and removed_at is null for update', [existing.id]);
         if (!target || target.component_id !== existing.component) throw new ConflictException({ error: 'relative_match_missing' });
       }
+      // Only this single local write has complete anonymous decision context.
+      const decision: Effect['decision'] = !existing && !otherParent && nodeGender === 'm' && groupId && groupId === nodeGroup && (kind === 'son' || kind === 'daughter')
+        ? { family: groupId, action: kind === 'son' ? 'new_son' : 'new_daughter' }
+        : undefined;
       // #152: the family's rule for this addition (D-217: father, son and brother are lineage additions).
       const gated = await this.gov.gate(accountId, 'relatives.add', [nodeId, kindIn, nameIn, aliveIn, otherParentIn ?? null, optsIn ?? null],
-        [{ category: kind === 'father' || kind === 'son' || kind === 'brother' ? 'add_paternal' : 'add_completion', target: nodeId }],
+        [{ category: kind === 'father' || kind === 'son' || kind === 'brother' ? 'add_paternal' : 'add_completion', target: nodeId, decision }],
         { action: 'add', relation: kind, name: name.given, to: await this.label(nodeId) }, c);
       if (gated) return gated;
       const cs = await changeSet(c, accountId, `relative.add_${kind}`, { node: nodeId, matched: existing?.id, limited });
@@ -652,6 +657,7 @@ export class RelativesService {
       if (existing && kind !== 'milk_mother' && !inserted) throw new ConflictException({ error: 'relative_already_linked' });
       // A member who links a relative in another tree may be recorded there already (owner's report, 2026-11-24).
       if (limited) await suggestLinks(c, nodeId);
+      await this.gov.recordDomainEffect(c, 'relatives.add');
       return { personId: p.personId, name: name.given, alive: life === 'alive' ? true : life === 'deceased' ? false : null, matched: !!existing, limited };
     }).then(async r => {
       if ('pending' in r) return r;
@@ -993,4 +999,3 @@ export class RelativesService {
     return { state: 'applied' };
   }
 }
-
