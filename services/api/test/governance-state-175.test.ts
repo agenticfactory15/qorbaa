@@ -1,4 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { addRelation, createPerson } from '../src/persons/persons';
+import { refreshComponents } from '../src/kinship/graph';
 import { GovernanceService, type Effect } from '../src/governance/governance.service';
 import { resetDb, startApp, testUrl, verified, type Ctx } from './helpers';
 
@@ -148,13 +150,83 @@ describe.skipIf(!testUrl)('governance #175: request states', () => {
       expect(visible).not.toHaveProperty('families');
     }
 
-    await ctx.pool.query(`insert into role_assignment (account_id, role, scope_type)
-      select account_id, 'super_admin', 'global' from person where id = $1`, [people.salman]);
-    expect((await approval(cs)).summary).toEqual(stored.summary);
-    expect((await vote(cs, id, 'yes')).body).toEqual({ state: 'applied' });
-    expect((await vote(cs, id, 'yes')).body).toEqual({ state: 'applied' });
+    expect(await approval(cn)).toMatchObject({ mine: 'yes', progress: { yes: 1, need: 1 } });
+    const promoted = (await q(`insert into role_assignment (account_id, role, scope_type)
+      select account_id, 'super_admin', 'global' from person where id = $1 returning id`, [people.noura]))[0]!.id;
+    expect(await approval(cn)).toMatchObject({
+      summary: stored.summary, mine: null, canDecide: true, progress: { yes: 0, need: 1 },
+    });
+    expect(await states(id)).toEqual({ state: 'pending', failure: null });
+    expect(await named('ماجد اختبار')).toBe(0);
+    // The applicable vote is still visible in its original scope.
+    await ctx.pool.query('update role_assignment set ends = now() where id = $1', [promoted]);
+    expect(await approval(cn)).toMatchObject({ mine: 'yes', progress: { yes: 1, need: 1 } });
+    await ctx.pool.query('update role_assignment set ends = null where id = $1', [promoted]);
+    expect((await vote(cn, id, 'yes')).body).toEqual({ state: 'applied' });
+    expect((await vote(cn, id, 'yes')).body).toEqual({ state: 'applied' });
     expect(await named('ماجد اختبار')).toBe(1);
     expect(await q("select id from change_set where kind = 'relative.add_son'")).toHaveLength(1);
+  });
+
+  it('limits a mixed-family compound tree edit and requires fresh approval after author refiling', async () => {
+    const cf = await verified(ctx, 'fahd');
+    const cn = await verified(ctx, 'noura');
+    const cs = await verified(ctx, 'salman', 'خالد');
+    const local = await family();
+    const other = (await q("insert into kin_group (kind, name) values ('family', 'QA-OTHER-FAMILY') returning id"))[0]!.id;
+    const relative = await createPerson(ctx.pool, { name: { given: 'سامي اختبار' }, gender: 'm', life: 'alive', createdBy: null, groupId: local });
+    const father = (await q('select id from person_record where person_id = $1', [P().abdullah]))[0]!.id;
+    await addRelation(ctx.pool, 'PARENT_OF', father, relative.recordId, 'confirmed', null, null);
+    await refreshComponents(ctx.pool, [relative.personId, P().abdullah!]);
+    const facts = (life: string, year: number) => http().put(`/api/persons/${relative.personId}/facts`).set('cookie', cf)
+      .send({ life, birth: { calendar: 'hijri_umq', year } });
+    const readFacts = async () => (await q('select life_status, birth_year from person where id = $1', [relative.personId]))[0];
+    const writes = async () => q("select id from change_set where kind = 'person.facts' and payload_json->>'person' = $1", [relative.personId]);
+    expect((await facts('alive', 1400)).body.pending).toBeUndefined();
+    const original = { life_status: 'alive', birth_year: 1400 };
+    expect(await readFacts()).toEqual(original);
+    const baseline = (await writes()).length;
+    await ctx.pool.query("insert into membership (person_id, group_id, basis) values ($1, $2, 'marriage')", [relative.personId, other]);
+
+    const first = await facts('deceased', 1401);
+    expect(first.body.pending).toMatchObject({ category: 'status_sensitive', approval: 'TWO_RELATIVES' });
+    const id = first.body.pending.id;
+    const stored = (await q<{ families: { family: string }[] }>('select families from gov_request where id = $1', [id]))[0]!;
+    expect(stored.families.map(f => f.family).sort()).toEqual([local, other].sort());
+    const view = async (c: string, request: string) => (await http().get('/api/governance/requests/approvals').set('cookie', c))
+      .body.find((row: { id: string }) => row.id === request);
+    const partial = await view(cn, id);
+    expect(partial).toMatchObject({ summary: { action: 'family_scope' }, canDecide: false, author: null });
+    expect(partial.summary).toEqual({ action: 'family_scope' });
+    expect(JSON.stringify(partial)).not.toMatch(/سامي اختبار|QA-OTHER-FAMILY|1401/);
+    expect((await vote(cn, id, 'yes')).status).toBe(409);
+    expect((await vote(cn, id, 'no')).status).toBe(409);
+    expect(await readFacts()).toEqual(original);
+    expect(await writes()).toHaveLength(baseline);
+
+    await ctx.pool.query("insert into membership (person_id, group_id, basis) values ($1, $3, 'marriage'), ($2, $3, 'marriage')",
+      [P().noura, P().salman, other]);
+    const full = await view(cn, id);
+    expect(full).toMatchObject({ canDecide: true, summary: { action: 'facts' } });
+    expect(full.summary.changes.map((change: { field: string }) => change.field)).toEqual(['الحالة', 'الميلاد']);
+    expect((await vote(cn, id, 'yes')).body).toEqual({ state: 'pending' });
+    expect(await readFacts()).toEqual(original);
+    // The author explicitly chooses a different action through the normal withdraw/refile routes.
+    expect((await http().post(`/api/governance/requests/${id}/withdraw`).set('cookie', cf)).body).toEqual({ state: 'withdrawn' });
+    expect(await q('select request_id from gov_vote where request_id = $1', [id])).toHaveLength(1);
+    expect(await q("select id from audit_log where action = 'governance.vote' and object_ref = $1", [`gov:${id}`])).toHaveLength(1);
+    const second = await facts('deceased', 1402);
+    const revised = second.body.pending.id;
+    expect(revised).not.toBe(id);
+    expect(await view(cn, revised)).toMatchObject({ canDecide: true, mine: null, progress: { yes: 0, need: 2 } });
+    expect(await q('select request_id from gov_vote where request_id = $1', [revised])).toHaveLength(0);
+    expect((await vote(cn, revised, 'yes')).body).toEqual({ state: 'pending' });
+    expect(await readFacts()).toEqual(original);
+    expect(await writes()).toHaveLength(baseline);
+    expect((await vote(cs, revised, 'yes')).body).toEqual({ state: 'applied' });
+    expect((await vote(cs, revised, 'yes')).body).toEqual({ state: 'applied' });
+    expect(await readFacts()).toEqual({ life_status: 'deceased', birth_year: 1402 });
+    expect(await writes()).toHaveLength(baseline + 1);
   });
 
   it('limits a mixed-family scope and clarifies unchanged compound effects, retaining applicable votes and requiring newly informed approval', async () => {
