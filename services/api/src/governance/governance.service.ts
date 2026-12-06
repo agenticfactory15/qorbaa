@@ -24,6 +24,7 @@ interface FamilyNeed { family: string; version: number; approval: Approval; cate
 interface Running { requestId: string; op: string; families: FamilyNeed[] }
 
 const ID = /^[0-9a-f-]{36}$/;
+const OUTCOME_UNCONFIRMED = 'execution_outcome_unconfirmed';
 const running = new AsyncLocalStorage<Running>();
 
 export const MODE_LABEL: Record<Mode, string> = { flexible: 'مرنة', balanced: 'متوازنة', conservative: 'محافظة', custom: 'مخصص' };
@@ -44,7 +45,7 @@ export class GovernanceService implements OnApplicationBootstrap {
     const schema = await this.pool.query<{ requests: string | null }>("select to_regclass('gov_request')::text as requests");
     if (!schema.rows[0]?.requests) return;
     const { rows } = await this.pool.query<{ id: string }>(
-      "select id from gov_request where state = 'executing' and execution_queued order by created_at, id",
+      "select id from gov_request where state = 'executing' and (execution_queued or execution_receipt) order by created_at, id",
     );
     for (const { id } of rows) await this.execute(id);
   }
@@ -344,14 +345,16 @@ export class GovernanceService implements OnApplicationBootstrap {
     return { state: await this.execute(id) };
   }
 
-  /** Claim before invoking an executor; a request that may have started is never replayed automatically. */
+  /** Claim once. Any run without a receipt may have committed an effect and must not be replayed. */
   private async execute(id: string): Promise<string> {
     const req = (await this.pool.query<{ families: FamilyNeed[]; op: string; args: unknown[]; author_account_id: string }>(
-      `update gov_request set execution_queued = false where id = $1 and state = 'executing' and execution_queued
+      `update gov_request set execution_queued = false, failure = $2
+        where id = $1 and state = 'executing' and execution_queued and not execution_receipt
         returning families, op, args, author_account_id`,
-      [id],
+      [id, OUTCOME_UNCONFIRMED],
     )).rows[0];
-    if (!req) return (await this.need(this.pool, id)).state;
+    if (!req) return this.settleExecution(id);
+
     const fn = this.executors.get(req.op);
     let failure: string | null = fn ? null : 'op_unknown';
     if (fn) {
@@ -359,15 +362,41 @@ export class GovernanceService implements OnApplicationBootstrap {
         await running.run({ requestId: id, op: req.op, families: req.families }, () => fn(req.author_account_id, req.args));
       } catch (e) {
         const body = e instanceof HttpException ? e.getResponse() as { error?: string } : null;
-        failure = body?.error ?? 'failed';
-        if (!(e instanceof HttpException)) console.error('gov_request execute', id, e);
+        // Only the governance re-checks guarantee rejection before the governed write.
+        if (body?.error !== 'governance_scope' && body?.error !== 'governance_stale') {
+          this.logger.warn(`Governance execution outcome unconfirmed for request ${id}`);
+          return 'executing';
+        }
+        failure = body.error;
       }
     }
-    await tx(this.pool, async c => {
-      await c.query(`update gov_request set state = $2, failure = $3, decided_at = now() where id = $1 and state = 'executing'`, [id, failure ? 'failed' : 'applied', failure]);
-      await this.tellAuthor(c, req.author_account_id, id);
+    // An executor returned successfully or raised a proven pre-write refusal. This durable receipt can be settled
+    // again after a restart without invoking the executor. A crash before it is written leaves the request actionable.
+    await this.recordExecution(id, failure);
+    return this.settleExecution(id);
+  }
+
+  private async recordExecution(id: string, failure: string | null): Promise<void> {
+    await this.pool.query(
+      `update gov_request set execution_receipt = true, failure = $2 where id = $1 and state = 'executing'
+        and not execution_queued and not execution_receipt`,
+      [id, failure],
+    );
+  }
+
+  private async settleExecution(id: string): Promise<string> {
+    return tx(this.pool, async c => {
+      const settled = (await c.query<{ state: string; author_account_id: string }>(
+        `update gov_request
+            set state = case when failure is null then 'applied' else 'failed' end, decided_at = now()
+          where id = $1 and state = 'executing' and execution_receipt
+          returning state, author_account_id`,
+        [id],
+      )).rows[0];
+      if (!settled) return (await this.need(c, id)).state;
+      await this.tellAuthor(c, settled.author_account_id, id);
+      return settled.state;
     });
-    return failure ? 'failed' : 'applied';
   }
 
   private async tellAuthor(c: Db, author: string, id: string) {
@@ -391,8 +420,10 @@ export class GovernanceService implements OnApplicationBootstrap {
   /** «طلباتي»: what I asked for, where each stands. */
   async mine(account: string) {
     const r = await this.pool.query<{ id: string; category: Category; approval: Approval; state: string; failure: string | null; summary: Record<string, unknown>; created_at: string; decided_at: string | null; families: FamilyNeed[]; target_person_id: string; author_account_id: string }>(
-      `select id, category, approval, state, failure, summary, created_at, decided_at, families, target_person_id, author_account_id
-         from gov_request where author_account_id = $1 order by created_at desc limit 100`, [account]);
+      `select id, category, approval, state,
+              case when state = 'executing' and not execution_queued and not execution_receipt then $2 else failure end as failure,
+              summary, created_at, decided_at, families, target_person_id, author_account_id
+         from gov_request where author_account_id = $1 order by created_at desc limit 100`, [account, OUTCOME_UNCONFIRMED]);
     const out = [];
     for (const x of r.rows) {
       const prog = x.state === 'pending' ? await this.progress(this.pool, x) : [];
