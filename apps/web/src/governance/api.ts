@@ -10,7 +10,7 @@ export interface Settings { family: string; name: string; mode: Mode; modeLabel:
 export interface Summary { localActions?: ('new_son' | 'new_daughter')[]; biller?: string; amount?: number; action?: string; excerpt?: string; title?: string; relation?: string; name?: string; to?: string; into?: string; family?: string; reason?: string; changes?: { field: string; before: string | null; after: string | null }[] }
 export interface Progress { yes: number; need: number; escalated: boolean }
 export interface MyRequest { id: string; category: string; approval: Approval; clarificationPending?: boolean; state: 'pending' | 'executing' | 'applied' | 'rejected' | 'withdrawn' | 'failed'; failure: string | null; summary: Summary; at: string; decidedAt: string | null; progress: Progress | null }
-export interface ToApprove { id: string; category: string; approval: Approval; summary: Summary; at: string; author: string | null; mine: 'yes' | 'no' | null; progress: Progress }
+export interface ToApprove { id: string; canDecide?: boolean; category: string; approval: Approval; summary: Summary; at: string; author: string | null; mine: 'yes' | 'no' | null; progress: Progress }
 
 async function call<T>(path: string, method = 'GET', body?: unknown): Promise<T> {
   let r: Response;
