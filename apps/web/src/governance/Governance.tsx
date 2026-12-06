@@ -73,6 +73,7 @@ export function RequestsPage() {
           {x.state === 'pending' && x.progress && <p className="hint">
             {x.approval === 'MODERATOR_APPROVAL' || x.progress.escalated ? 'ينتظر اعتماد مشرف العائلة.' : `وافق ${AR(x.progress.yes)} من ${AR(x.progress.need)}.`}
           </p>}
+          {x.clarificationPending && <p className="hint">يبقى الطلب معلقًا إذا تعذّر الاطلاع على تفاصيله. لإتاحة تفاصيل موثوقة، أعد إرسال التعديل نفسه.</p>}
           {x.state === 'failed' && <p className="hint">تغيّرت البيانات أو القيود قبل التنفيذ، فلم يُطبّق شيء. أعد المحاولة من الشجرة إن لزم.</p>}
           {x.state === 'pending' && <button type="button" className="btn quiet small" onClick={() => void withdraw(x.id).then(load, e => setError(governanceErrorText(codeOf(e))))}>اسحب الطلب</button>}
         </li>
