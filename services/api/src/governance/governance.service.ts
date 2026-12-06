@@ -359,7 +359,7 @@ export class GovernanceService implements OnApplicationBootstrap {
     const kin = await this.kinship.engineFor(req.target_person_id);
     const out: { family: string; approval: Approval; yes: number; need: number; done: boolean; escalated: boolean }[] = [];
     for (const n of req.families) {
-      const localVotes = votes.filter(v => !v.reviewed || v.reviewed.includes(n.family));
+      const localVotes = votes.filter(v => this.voteCoversFamily(v, n.family, req.families.length));
       let mod = false;
       for (const v of localVotes) if (v.answer === 'yes' && v.account_id !== req.author_account_id && await this.approves(c, v.account_id, n.family, n.category)) mod = true;
       if (n.approval === 'MODERATOR_APPROVAL') { out.push({ family: n.family, approval: n.approval, yes: mod ? 1 : 0, need: 1, done: mod, escalated: false }); continue; }
@@ -393,6 +393,11 @@ export class GovernanceService implements OnApplicationBootstrap {
           : { action: 'family_scope' };
     const canDecide = !req.families.some(n => n.contextChanged) && (full || summary.action !== 'family_scope');
     return { families, full, summary, canDecide };
+  }
+
+  private voteCoversFamily(vote: RecordedVote, family: string, familyCount: number): boolean {
+    // A legacy request with one pinned family is unambiguous. Eligibility today is not proof of past scope on a mixed request.
+    return vote.reviewed === null ? familyCount === 1 : vote.reviewed.includes(family);
   }
 
   private scopedVoteCurrent(scope: Awaited<ReturnType<GovernanceService['reviewScope']>>, at: Date): boolean {
@@ -519,7 +524,7 @@ export class GovernanceService implements OnApplicationBootstrap {
       const votes = await this.recordedVotes(this.pool, x.id);
       const prior = votes.find(v => v.account_id === account);
       const completePriorVote = prior && this.scopedVoteCurrent(scope, prior.at)
-        && (!prior.reviewed || scope.families.every(n => prior.reviewed!.includes(n.family)));
+        && scope.families.every(n => this.voteCoversFamily(prior, n.family, x.families.length));
       const prog = (await this.progress(this.pool, x, votes)).filter(p => localIds.has(p.family));
       out.push({ id: x.id, category: scope.full ? x.category : localRule.category,
         approval: scope.full ? x.approval : localRule.approval, summary: scope.full ? x.summary : scope.summary,
