@@ -171,7 +171,7 @@ describe.skipIf(!testUrl)('governance #175: request states', () => {
   it('limits a mixed-family compound tree edit and requires fresh approval after author refiling', async () => {
     const cf = await verified(ctx, 'fahd');
     const cn = await verified(ctx, 'noura');
-    const cs = await verified(ctx, 'salman', 'خالد');
+    const ck = await verified(ctx, 'khalid', 'سعد');
     const local = await family();
     const other = (await q("insert into kin_group (kind, name) values ('family', 'QA-OTHER-FAMILY') returning id"))[0]!.id;
     const relative = await createPerson(ctx.pool, { name: { given: 'سامي اختبار' }, gender: 'm', life: 'alive', createdBy: null, groupId: local });
@@ -205,7 +205,7 @@ describe.skipIf(!testUrl)('governance #175: request states', () => {
     expect(await writes()).toHaveLength(baseline);
 
     await ctx.pool.query("insert into membership (person_id, group_id, basis) values ($1, $3, 'marriage'), ($2, $3, 'marriage')",
-      [P().noura, P().salman, other]);
+      [P().noura, P().khalid, other]);
     const full = await view(cn, id);
     expect(full).toMatchObject({ canDecide: true, summary: { action: 'facts' } });
     expect(full.summary.changes.map((change: { field: string }) => change.field)).toEqual(['الحالة', 'الميلاد']);
@@ -223,8 +223,8 @@ describe.skipIf(!testUrl)('governance #175: request states', () => {
     expect((await vote(cn, revised, 'yes')).body).toEqual({ state: 'pending' });
     expect(await readFacts()).toEqual(original);
     expect(await writes()).toHaveLength(baseline);
-    expect((await vote(cs, revised, 'yes')).body).toEqual({ state: 'applied' });
-    expect((await vote(cs, revised, 'yes')).body).toEqual({ state: 'applied' });
+    expect((await vote(ck, revised, 'yes')).body).toEqual({ state: 'applied' });
+    expect((await vote(ck, revised, 'yes')).body).toEqual({ state: 'applied' });
     expect(await readFacts()).toEqual({ life_status: 'deceased', birth_year: 1402 });
     expect(await writes()).toHaveLength(baseline + 1);
   });
