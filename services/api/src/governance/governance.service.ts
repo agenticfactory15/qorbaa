@@ -1,6 +1,6 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { createHash } from 'node:crypto';
-import { BadRequestException, ConflictException, ForbiddenException, HttpException, Inject, Injectable, NotFoundException, type OnApplicationBootstrap } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, HttpException, Inject, Injectable, Logger, NotFoundException, type OnApplicationBootstrap } from '@nestjs/common';
 import type { Pool, PoolClient } from 'pg';
 import { PG, tx } from '../db/db';
 import { KinshipService } from '../kinship/kinship.service';
@@ -30,10 +30,17 @@ export const MODE_LABEL: Record<Mode, string> = { flexible: 'مرنة', balanced
 
 @Injectable()
 export class GovernanceService implements OnApplicationBootstrap {
+  private readonly logger = new Logger(GovernanceService.name);
   private readonly executors = new Map<string, Executor>();
   constructor(@Inject(PG) private readonly pool: Pool, @Inject(KinshipService) private readonly kinship: KinshipService) {}
 
-  async onApplicationBootstrap(): Promise<void> {
+  onApplicationBootstrap(): void {
+    void this.resumeQueuedExecutions().catch(() => {
+      this.logger.warn('Could not resume queued governance decisions at startup');
+    });
+  }
+
+  private async resumeQueuedExecutions(): Promise<void> {
     const schema = await this.pool.query<{ requests: string | null }>("select to_regclass('gov_request')::text as requests");
     if (!schema.rows[0]?.requests) return;
     const { rows } = await this.pool.query<{ id: string }>(
