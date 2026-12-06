@@ -6,7 +6,7 @@ import { PG, tx } from '../db/db';
 import { KinshipService } from '../kinship/kinship.service';
 import type { Kinship } from '@qurba/kinship';
 import { hiddenFrom } from '../policy/presence';
-import { assertEditAllowed } from '../moderation/edit-restriction';
+import { assertEditAllowed, EditNotAllowed } from '../moderation/edit-restriction';
 import { APPROVAL_RANK, buildRules, CATEGORIES, complete, modeOf, TEMPLATES, type Approval, type Category, type Mode, type Rules, type Scope } from './policy';
 
 // The one decision point of family governance (#152, FAMILY-GOVERNANCE-152-DESIGN §3). A tree write asks gate() with
@@ -363,11 +363,11 @@ export class GovernanceService implements OnApplicationBootstrap {
       } catch (e) {
         const body = e instanceof HttpException ? e.getResponse() as { error?: string } : null;
         // Only the governance re-checks guarantee rejection before the governed write.
-        if (body?.error !== 'governance_scope' && body?.error !== 'governance_stale') {
+        if (!(e instanceof EditNotAllowed) && body?.error !== 'governance_scope' && body?.error !== 'governance_stale') {
           this.logger.warn(`Governance execution outcome unconfirmed for request ${id}`);
           return 'executing';
         }
-        failure = body.error;
+        failure = e instanceof EditNotAllowed ? 'not_allowed' : (body?.error ?? 'failed');
       }
     }
     // An executor returned successfully or raised a proven pre-write refusal. This durable receipt can be settled
