@@ -82,6 +82,28 @@ describe.skipIf(!testUrl)('fund governance', () => {
     expect(d).toMatchObject({ state: 'pending', mode: 'dual' });
   });
 
+  it('records one ledger entry for a dual-approved disbursement when responses are retried concurrently and after restart', async () => {
+    const ca = await admin();
+    const cn = await verified(ctx, 'noura');
+    const { caseId } = await fundWithCase(ca, cn);
+    const request = (await http().post(`/api/fund/cases/${caseId}/disburse`).set('cookie', cn).send({ amount: 100, purpose: 'sadaqa' })).body;
+    expect((await http().post(`/api/fund/disbursements/${request.id}/approve`).set('cookie', ca)).body).toMatchObject({ state: 'approved' });
+    const path = `/api/fund/disbursements/${request.id}/record`;
+    const responses = await Promise.all([
+      http().post(path).set('cookie', cn).send({ transferRef: 'TX-RETRY' }),
+      http().post(path).set('cookie', cn).send({ transferRef: 'TX-RETRY' }),
+    ]);
+    for (const response of responses) expect(response.body).toMatchObject({ state: 'recorded' });
+    const restarted = await startApp();
+    try {
+      expect((await restarted.http().post(path).set('cookie', cn).send({ transferRef: 'TX-RETRY' })).body).toMatchObject({ state: 'recorded' });
+      expect(await q('select id from disbursement where request_id = $1 and amount_sar = $2', [request.id, 100])).toHaveLength(1);
+      expect(await q("select id from audit_log where action = 'fund.disburse' and detail->>'request' = $1", [request.id])).toHaveLength(1);
+    } finally {
+      await restarted.app.close();
+    }
+  });
+
   it('bank account change: re-authentication, an independent approval, the current account kept until then, never logged in clear', async () => {
     const ca = await admin();
     const cn = await verified(ctx, 'noura');
