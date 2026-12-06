@@ -82,6 +82,26 @@ describe('«طلباتي» and «الموافقات»', () => {
     expect(screen.getAllByRole('button', { name: /^لا أوافق$/ })).toHaveLength(1);
   });
 
+  it('shows the retained approval and offers a fresh decision only when the additional scope is reviewable', async () => {
+    let canDecide = false;
+    vi.stubGlobal('fetch', vi.fn(() => reply([{
+      id: 'q1', category: 'add_paternal', approval: 'MODERATOR_APPROVAL', at: '2026-12-01T10:00:00Z',
+      author: null, mine: null, partiallyApproved: true, canDecide,
+      progress: { yes: 0, need: 1, escalated: false },
+      summary: canDecide ? { action: 'family_scope_compound', localActions: ['new_son', 'new_daughter'] } : { action: 'family_scope' },
+    }])));
+    const initial = render(<ApprovalsPage />);
+    const retained = /موافقتك السابقة ما زالت سارية لنطاقها/;
+    expect(await screen.findByText(retained)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /^أوافق$/ })).toBeNull();
+    initial.unmount();
+    canDecide = true;
+    render(<ApprovalsPage />);
+    expect(await screen.findByText(retained)).toBeTruthy();
+    expect(screen.queryByText(/وافقت عليه/)).toBeNull();
+    expect(screen.getByRole('button', { name: /^أوافق$/ })).toBeTruthy();
+  });
+
   it('approves; a «لا» asks to confirm first', async () => {
     const list = [{ id: 'q1', category: 'remove', approval: 'TWO_RELATIVES', summary: { action: 'remove', name: 'سامي بن عبدالله', reason: 'مكرر' }, at: '2026-12-01T10:00:00Z', author: 'فهد', mine: null, progress: { yes: 0, need: 2, escalated: false } }];
     const f = vi.fn((u: string, _i?: RequestInit) => reply(String(u).includes('vote') ? { state: 'pending' } : list));
