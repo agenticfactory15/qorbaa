@@ -56,6 +56,7 @@ Set them in the API container only. The API **refuses to start** in production (
 | `VAPID_PUBLIC_KEY` | optional | from `npx web-push generate-vapid-keys` | Web Push. Without it no push is sent and the app says so |
 | `VAPID_PRIVATE_KEY` | optional (with the public key) | `<secret>` | Web Push |
 | `VAPID_SUBJECT` | with VAPID | `mailto:ops@qurba.example` | Contact for the push services |
+| `FCM_SERVICE_ACCOUNT_B64` | optional | `<secret>` | Base64 of a Firebase service-account JSON for the same Firebase project as the Android build. Grants FCM HTTP v1 sending. Store in the API's private environment on the server. |
 | `PUSH_WORKER` | no | `off` | Stops the in-process push worker (e.g. on a second instance) |
 | `MAINTENANCE_WORKER` | no | `off` | Stops the hourly retention job on this instance (help-request narratives 90 days after closure, import staging after 30 days, ended sessions, old sign-in and rate-limit rows). Leave it on in at least one instance; several instances are safe (advisory lock) |
 | `PUSH_EXTRA_HOSTS` | no | (unset) | Comma-separated extra push-service hosts. Push subscriptions are accepted only for https endpoints on known push services (FCM, Apple, Mozilla, Windows). **Leave unset in production**; only tests use it |
@@ -67,6 +68,8 @@ Set them in the API container only. The API **refuses to start** in production (
 Google OAuth client settings: type "Web application", **authorized redirect URI** `https://<your-domain>/api/auth/google/callback`, scope `openid` only.
 
 Android uses that same Google OAuth client and HTTPS callback. Apply migration 057 with the API deployment before enabling it on a device. Verify that `GET /api/auth/methods?client=android` reports `googleAndroid: true` and test linking and sign-in through the browser return screen and the installed Android app.
+
+Android system alerts use migration 058 and Firebase Cloud Messaging (D-214). Enable the FCM HTTP v1 API in the Firebase project and give a dedicated service account only the FCM sender role needed for `cloudmessaging.messages.create` (Firebase Cloud Messaging API Admin). Client `google-services.json` config belongs in the Android build. The private service-account JSON belongs only on the server. Use the staging app registration and synthetic accounts to test delivery. Delivery sends a device token, random binding and generic inbox or test destination to Google. Members' family records, identities and message content stay in the Qurba API and database. Review deployment and store disclosures for this external processing before enabling production.
 
 Not used by the API: `WEB_ORIGIN` (development seed only), `TEST_DATABASE_URL` (tests only).
 
