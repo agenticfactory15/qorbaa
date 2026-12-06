@@ -30,7 +30,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: d1120cfb1514ed437843d5a7d1d883d3e0424897
+          ref: be9b8e1594bfb1c3135e34bc81f7795a55b1a331
           persist-credentials: false
       - uses: actions/checkout@v4
         with:
@@ -51,7 +51,7 @@ jobs:
         env:
           QORBAA_E2E_OUTPUT: ${{ runner.temp }}/qorbaa-compound-browser
         run: |
-          test "$(git rev-parse HEAD)" = "d1120cfb1514ed437843d5a7d1d883d3e0424897"
+          test "$(git rev-parse HEAD)" = "be9b8e1594bfb1c3135e34bc81f7795a55b1a331"
           cp qa-carrier/qa/governance-compound-browser.cjs ops/acceptance/e2e-journeys.cjs
           sed "s/validateSummary(suite, summary);/if (summary.ok !== true || summary.passed !== 1) throw new Error('Missing compound browser checks');/" ops/acceptance/e2e-run.cjs > ops/acceptance/qa-186-run.cjs
           if ! node ops/acceptance/qa-186-run.cjs integrated; then
