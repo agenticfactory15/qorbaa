@@ -36,6 +36,8 @@ Raw deployment/build/test logs are root-only at `/var/lib/qorbaa-deploy/jobs/<re
 
 The approved runtime is installed as a root-owned versioned snapshot under `/usr/local/lib/qorbaa-deploy`; normal releases do not execute scripts uploaded by GitHub. If the DevOps implementation itself is revised, review its PR and rerun this same one-time installer to install the new approved snapshot. Ordinary application merges need only Run workflow.
 
+For routine D-056 SRE diagnostics and policy-gated recovery (kept strictly separate from `deploy-qorbaa.yml`), see `docs/operations/SRE-CONTROL-PLANE.md` and `.github/workflows/oracle-sre-ops.yml`.
+
 ## Scope and verification limits
 
 Host setup requires initial sudo because it creates a system account/sudoers rule; that grant is not given to GitHub. Actual account/SSH/systemd installation and first Actions connection cannot be exercised from the current restricted Codex session. Local protocol tests cover injection, unauthorized commands/paths, unprivileged rejection, sanitized output and idempotency. Release infrastructure tests and YAML/embedded Python validation also pass. Full app tests run inside the approved deployment, not on this SSH-only runner.

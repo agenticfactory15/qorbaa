@@ -164,7 +164,8 @@ if __name__=='__main__':
  stale=running_images_note(active)
  if stale:print('NOTE: running '+', '.join(stale)+' image(s) differ from what the configuration now names; the deployer\'s rollback-images stage handles this (docs/operations/ORACLE-IMAGE-IDENTITY.md).')
  switch_runtime(runtime.name)
- shutil.copyfile(HERE/'control.py',LIB/'control.py');os.chown(LIB/'control.py',0,0);(LIB/'control.py').chmod(0o644)
+ for name in ('control.py','sre.py','scrub.py'):
+  shutil.copyfile(HERE/name,LIB/name);os.chown(LIB/name,0,0);(LIB/name).chmod(0o644)
  install_text(pathlib.Path('/usr/local/sbin/qorbaa-deploy-control'),'#!/bin/sh\nexec /usr/bin/python3 -I /usr/local/lib/qorbaa-deploy/control.py control\n',0o755)
  install_text(pathlib.Path('/usr/local/bin/qorbaa-deploy-ssh'),'#!/bin/sh\nexec /usr/bin/python3 -I /usr/local/lib/qorbaa-deploy/control.py ssh\n',0o755)
  key=PRIVATE/'id_ed25519'

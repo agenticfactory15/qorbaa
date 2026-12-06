@@ -1,0 +1,162 @@
+name: Qorbaa SRE operations
+run-name: Qorbaa SRE · ${{ inputs.operation }} · ${{ inputs.job_id || inputs.service || 'status' }}
+on:
+  workflow_dispatch:
+    inputs:
+      operation:
+        description: Approved routine SRE operation (D-056; never deploy, rollback, or production restore)
+        type: choice
+        options:
+          - deploy-diagnose
+          - job-result
+          - service-status
+          - backup-status
+          - restore-test-status
+          - storage-status
+          - backup-retry
+          - service-restart
+        default: service-status
+        required: true
+      job_id:
+        description: Job ID (24 hex chars) or 'latest' (used only for deploy-diagnose and job-result)
+        type: string
+        default: latest
+        required: false
+      service:
+        description: Allow-listed service to restart when unhealthy (used only for service-restart)
+        type: choice
+        options:
+          - api
+          - web
+        default: api
+        required: false
+permissions: {}
+concurrency:
+  group: qorbaa-oracle-sre-ops
+  cancel-in-progress: false
+jobs:
+  sre:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Run approved bounded Oracle SRE operation
+        env:
+          ORACLE_DEPLOY_KEY: ${{ secrets.ORACLE_DEPLOY_KEY }}
+          ORACLE_KNOWN_HOSTS: ${{ vars.ORACLE_KNOWN_HOSTS }}
+          SRE_OPERATION: ${{ inputs.operation }}
+          SRE_JOB_ID: ${{ inputs.job_id || 'latest' }}
+          SRE_SERVICE: ${{ inputs.service || 'api' }}
+          REQUEST_RUN: ${{ github.run_id }}:${{ github.run_attempt }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import hashlib, json, os, pathlib, re, subprocess, tempfile, time
+
+          READONLY_NOARG = ('service-status', 'backup-status', 'restore-test-status', 'storage-status')
+          JOB_READ = ('deploy-diagnose', 'job-result')
+          REMEDIATION = ('backup-retry', 'service-restart')
+          ALLOWED_OPS = READONLY_NOARG + JOB_READ + REMEDIATION
+          RESTARTABLE = ('api', 'web')
+          HEX24 = re.compile(r'[0-9a-f]{24}')
+
+          op = os.environ.get('SRE_OPERATION', '').strip()
+          job_id = os.environ.get('SRE_JOB_ID', 'latest').strip() or 'latest'
+          service = os.environ.get('SRE_SERVICE', 'api').strip() or 'api'
+          run_tag = os.environ.get('REQUEST_RUN', '0:1')
+
+          if op not in ALLOWED_OPS:
+              raise SystemExit('Unsupported SRE operation: ' + op)
+          if op in JOB_READ and job_id != 'latest' and not HEX24.fullmatch(job_id):
+              raise SystemExit('job_id must be "latest" or 24 lowercase hex characters')
+          if op == 'service-restart' and service not in RESTARTABLE:
+              raise SystemExit('service must be one of: api, web')
+
+          key = os.environ.pop('ORACLE_DEPLOY_KEY', '')
+          known = os.environ.pop('ORACLE_KNOWN_HOSTS', '')
+          if not key or not known:
+              raise SystemExit('Initial setup missing: ORACLE_DEPLOY_KEY secret or ORACLE_KNOWN_HOSTS variable')
+
+          def emit(result):
+              payload = json.dumps(result, ensure_ascii=True, sort_keys=True)
+              print('QORBAA_SRE_RESULT_JSON_START', flush=True)
+              print(payload, flush=True)
+              print('QORBAA_SRE_RESULT_JSON_END', flush=True)
+              summary_path = os.environ.get('GITHUB_STEP_SUMMARY')
+              if summary_path:
+                  with open(summary_path, 'a', encoding='utf-8') as summary:
+                      summary.write(f"### Qorbaa SRE · `{op}`\n\n")
+                      summary.write(f"- Status: `{result.get('status', 'unknown')}`\n")
+                      if 'stage' in result:
+                          summary.write(f"- Stage: `{result['stage']}`\n")
+                      if 'error_class' in result:
+                          summary.write(f"- Error class: `{result['error_class']}`\n")
+                      if 'summary' in result:
+                          summary.write(f"- Summary: {result['summary']}\n")
+                      if result.get('escalate_to_owner') or result.get('owner_approval_required'):
+                          summary.write("- Escalation / Owner approval: **required**\n")
+                      summary.write("\n```json\n" + json.dumps(result, indent=2, ensure_ascii=True, sort_keys=True) + "\n```\n")
+
+          with tempfile.TemporaryDirectory() as folder:
+              root = pathlib.Path(folder)
+              identity = root / 'identity'
+              hosts = root / 'known_hosts'
+              identity.write_text(key.rstrip() + '\n')
+              identity.chmod(0o600)
+              hosts.write_text(known.rstrip() + '\n')
+              hosts.chmod(0o600)
+              key = None
+              ssh_base = [
+                  'ssh', '-T', '-i', str(identity),
+                  '-o', 'BatchMode=yes',
+                  '-o', 'IdentitiesOnly=yes',
+                  '-o', 'StrictHostKeyChecking=yes',
+                  '-o', 'UserKnownHostsFile=' + str(hosts),
+                  '-o', 'ClearAllForwardings=yes',
+                  '-o', 'ConnectTimeout=15',
+                  '-o', 'ServerAliveInterval=30',
+                  '-o', 'ServerAliveCountMax=3',
+                  'qorbaa-deploy@84.13.138.215',
+              ]
+
+              def call(request_command):
+                  last = None
+                  for _ in range(3):
+                      res = subprocess.run(ssh_base + [request_command], capture_output=True, text=True, timeout=45)
+                      if res.returncode == 0:
+                          try:
+                              return json.loads(res.stdout)
+                          except ValueError:
+                              pass
+                      last = res.returncode
+                      time.sleep(2)
+                  raise SystemExit('SSH/protocol failed (exit ' + str(last) + ') for operation: ' + op)
+
+              if op in READONLY_NOARG:
+                  emit(call(op))
+              elif op in JOB_READ:
+                  emit(call(op + ' ' + job_id))
+              else:
+                  req_id = hashlib.sha256((run_tag + ':' + op + ':' + service).encode()).hexdigest()[:24]
+                  cmd = (op + ' ' + req_id) if op == 'backup-retry' else (op + ' ' + service + ' ' + req_id)
+                  response = call(cmd)
+                  if response.get('status') in ('busy', 'denied', 'rejected'):
+                      emit(response)
+                      if response.get('status') != 'denied':
+                          raise SystemExit('SRE operation did not start: ' + str(response.get('status')))
+                  else:
+                      if response.get('id') != req_id:
+                          raise SystemExit('Unexpected request id returned by Oracle control plane')
+                      for _ in range(45):
+                          st = call('status ' + req_id)
+                          if st.get('status') in ('succeeded', 'failed', 'rejected', 'unknown'):
+                              final = call('job-result ' + req_id)
+                              emit(final)
+                              if final.get('status') != 'succeeded':
+                                  raise SystemExit('SRE remediation failed; inspect scrubbed result above.')
+                              break
+                          time.sleep(10)
+                      else:
+                          raise SystemExit('SRE remediation monitoring timed out; check job-result ' + req_id)
+          PY
