@@ -593,9 +593,13 @@ export class RelativesService {
           'select component_id from person where id = $1 and removed_at is null for update', [existing.id]);
         if (!target || target.component_id !== existing.component) throw new ConflictException({ error: 'relative_match_missing' });
       }
+      // Only this single local write has complete anonymous decision context.
+      const decision: Effect['decision'] = !existing && !otherParent && nodeGender === 'm' && groupId && groupId === nodeGroup && (kind === 'son' || kind === 'daughter')
+        ? { family: groupId, action: kind === 'son' ? 'new_son' : 'new_daughter' }
+        : undefined;
       // #152: the family's rule for this addition (D-217: father, son and brother are lineage additions).
       const gated = await this.gov.gate(accountId, 'relatives.add', [nodeId, kindIn, nameIn, aliveIn, otherParentIn ?? null, optsIn ?? null],
-        [{ category: kind === 'father' || kind === 'son' || kind === 'brother' ? 'add_paternal' : 'add_completion', target: nodeId }],
+        [{ category: kind === 'father' || kind === 'son' || kind === 'brother' ? 'add_paternal' : 'add_completion', target: nodeId, decision }],
         { action: 'add', relation: kind, name: name.given, to: await this.label(nodeId) }, c);
       if (gated) return gated;
       const cs = await changeSet(c, accountId, `relative.add_${kind}`, { node: nodeId, matched: existing?.id, limited });
