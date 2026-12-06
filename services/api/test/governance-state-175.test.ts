@@ -127,6 +127,61 @@ describe.skipIf(!testUrl)('governance #175: request states', () => {
     expect(await named('ماجد')).toBe(0);
   });
 
+  it.each(['before-effect', 'after-effect', 'after-receipt'] as const)(
+    'handles interruption %s without replaying the governed mutation',
+    async boundary => {
+      const { cf, cn, cs, id } = await filed();
+      const gov = ctx.app.get(GovernanceService) as unknown as {
+        executors: Map<string, (author: string, args: unknown[]) => Promise<unknown>>;
+        recordExecution(id: string, failure: string | null): Promise<void>;
+        settleExecution(id: string): Promise<string>;
+      };
+      expect((await vote(cn, id, 'yes')).body).toEqual({ state: 'pending' });
+      const op = 'relatives.add';
+      const realExecutor = gov.executors.get(op);
+      if (!realExecutor) throw new Error('missing real lineage executor');
+      const interruption = new Error('simulated interruption at the execution boundary');
+      let restore = () => { gov.executors.set(op, realExecutor); };
+      if (boundary === 'before-effect') {
+        gov.executors.set(op, async () => { throw interruption; });
+      } else {
+        const spy = boundary === 'after-effect'
+          ? vi.spyOn(gov, 'recordExecution').mockRejectedValueOnce(interruption)
+          : vi.spyOn(gov, 'settleExecution').mockRejectedValueOnce(interruption);
+        restore = () => spy.mockRestore();
+      }
+      try {
+        const result = await vote(cs, id, 'yes');
+        expect(result.status).toBe(boundary === 'before-effect' ? 200 : 500);
+      } finally {
+        restore();
+      }
+
+      const effects = boundary === 'before-effect' ? 0 : 1;
+      expect(await named('ماجد')).toBe(effects);
+      const restarted = await startApp();
+      try {
+        if (boundary === 'after-receipt') {
+          await expect.poll(() => states(id)).toEqual({ state: 'applied', failure: null });
+        } else {
+          const res = await restarted.http().get('/api/governance/requests/mine').set('cookie', cf);
+          expect(res.body).toEqual(expect.arrayContaining([
+            expect.objectContaining({ id, state: 'executing', failure: 'execution_outcome_unconfirmed' }),
+          ]));
+          expect(await states(id)).toEqual({ state: 'executing', failure: 'execution_outcome_unconfirmed' });
+        }
+        const duplicateVotes = await Promise.all([vote(cs, id, 'yes'), vote(cn, id, 'yes')]);
+        const expected = boundary === 'after-receipt' ? 'applied' : 'executing';
+        for (const duplicate of duplicateVotes) expect(duplicate.body).toEqual({ state: expected });
+        expect(await named('ماجد')).toBe(effects);
+        expect((await q("select id from change_set where kind = 'relative.add_son'")).length).toBe(effects);
+        expect((await q("select id from inbox_item where kind = 'gov_result'")).length).toBe(boundary === 'after-receipt' ? 1 : 0);
+      } finally {
+        await restarted.app.close();
+      }
+    },
+  );
+
   /**
    * Final execution through the real GovernanceService with a test-only registered operation: its executor re-enters
    * gate() (as every governed write does) and, only if gate lets it through, writes one audit_log marker.
