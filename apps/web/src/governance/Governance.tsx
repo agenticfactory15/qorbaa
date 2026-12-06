@@ -112,13 +112,14 @@ export function ApprovalsPage() {
           <Changes s={x.summary} />
           <p className="hint">{x.approval === 'MODERATOR_APPROVAL' || x.progress.escalated ? 'يعتمده المشرف.' : `وافق ${AR(x.progress.yes)} من ${AR(x.progress.need)}.`}
             {x.mine === 'yes' ? ' وافقت عليه.' : ''}</p>
-          {x.mine !== 'yes' && <div className="row-actions">
+          {x.summary.action === 'family_scope' && <p className="hint">لا تتوفر تفاصيل موثوقة ضمن صلاحيتك لاتخاذ قرار بشأن هذا الطلب.</p>}
+          {x.summary.action !== 'family_scope' && x.mine !== 'yes' && <div className="row-actions">
             <button type="button" className="btn primary small" onClick={() => void answer(x.id, 'yes')}>أوافق</button>
             {asking === x.id
               ? <button type="button" className="btn quiet small" onClick={() => void answer(x.id, 'no')}>تأكيد: لا أوافق</button>
               : <button type="button" className="btn quiet small" onClick={() => setAsking(x.id)}>لا أوافق</button>}
           </div>}
-          {asking === x.id && <p className="hint">رفضك يُنهي الطلب فلا يُنفّذ.</p>}
+          {x.summary.action !== 'family_scope' && asking === x.id && <p className="hint">رفضك يُنهي الطلب فلا يُنفّذ.</p>}
         </li>
       ))}</ul>}
     </section>
