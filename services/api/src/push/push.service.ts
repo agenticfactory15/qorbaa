@@ -1,4 +1,4 @@
-import { BadRequestException, Inject, Injectable, OnModuleDestroy, OnModuleInit, UnauthorizedException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Inject, Injectable, OnModuleDestroy, OnModuleInit, UnauthorizedException } from '@nestjs/common';
 import { createHash } from 'node:crypto';
 import type { Pool } from 'pg';
 import webpush from 'web-push';
@@ -16,6 +16,8 @@ import { ANDROID_PUSH_SENDER, type AndroidPushDevice, type AndroidPushRoute, typ
 function androidSessionFence(sessionId: string): string {
   return createHash('sha256').update('qorbaa:android-push:session-fence:v1\0').update(sessionId).digest('hex');
 }
+
+const ANDROID_BINDING = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 
 export const PUSH_SENDER = Symbol('PUSH_SENDER');
 export interface PushSender { readonly enabled: boolean; readonly publicKey: string | null; send(sub: { endpoint: string; p256dh: string; auth: string }, payload: string): Promise<'ok' | 'gone' | 'error'> }
@@ -83,12 +85,12 @@ export class PushService implements OnModuleInit, OnModuleDestroy {
     return { binding: r.rows[0]?.binding ?? null, sessionFence: androidSessionFence(session.sessionId) };
   }
 
-  async subscribeAndroid(session: CurrentSession, body: { token?: unknown; binding?: unknown; sessionFence?: unknown }) {
+  async subscribeAndroid(session: CurrentSession, body: { token?: unknown; binding?: unknown; sessionFence?: unknown; expectedPreviousBinding?: unknown }) {
     if (!this.android.enabled) throw new BadRequestException({ error: 'push_disabled' });
-    const { token, binding, sessionFence } = body;
+    const { token, binding, sessionFence, expectedPreviousBinding } = body;
     if (sessionFence !== androidSessionFence(session.sessionId)) throw new UnauthorizedException({ error: 'signed_out' });
     if (typeof token !== 'string' || !/^[A-Za-z0-9:_-]{16,512}$/.test(token)
-      || typeof binding !== 'string' || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(binding)) {
+      || typeof binding !== 'string' || !ANDROID_BINDING.test(binding)) {
       throw new BadRequestException({ error: 'subscription_invalid' });
     }
     await tx(this.pool, async c => {
@@ -101,7 +103,18 @@ export class PushService implements OnModuleInit, OnModuleDestroy {
             and last_seen > now() - interval '90 days' for update`,
           [session.sessionId, session.accountId],
         )).rowCount) throw new UnauthorizedException({ error: 'signed_out' });
-      // A fresh opt-in may replace a stale session on the same Android installation (shared devices).
+      // The token lock serializes owner decisions. Do not also lock another account/session: overlapping
+      // opt-ins must not deadlock with logout or suspension. A concurrent revocation can conservatively conflict.
+      const liveOwner = (await c.query<{ binding: string }>(
+        'select binding from active_android_push_device where token = $1 and session_id <> $2',
+        [token, session.sessionId],
+      )).rows[0];
+      if (liveOwner && (typeof expectedPreviousBinding !== 'string'
+        || !ANDROID_BINDING.test(expectedPreviousBinding) || expectedPreviousBinding !== liveOwner.binding
+        || binding === liveOwner.binding)) {
+        throw new ConflictException({ error: 'android_binding_conflict' });
+      }
+      // No active competing owner (including a retry by this session), or an exact active-owner CAS.
       await c.query('delete from android_push_device where token = $1 and session_id <> $2', [token, session.sessionId]);
       await c.query(
         `insert into android_push_device (session_id, token, binding) values ($1, $2, $3)
