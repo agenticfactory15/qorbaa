@@ -167,10 +167,16 @@ export class PushService implements OnModuleInit, OnModuleDestroy {
     this.lastTest.set(accountId, now);
   }
 
-  async testAndroid(session: CurrentSession): Promise<{ sent: number }> {
+  async testAndroid(session: CurrentSession, sessionFence: unknown): Promise<{ sent: number }> {
     if (!this.android.enabled) throw new BadRequestException({ error: 'push_disabled' });
+    if (sessionFence !== androidSessionFence(session.sessionId)) throw new UnauthorizedException({ error: 'signed_out' });
     this.limitTest(session.accountId, Date.now());
-    const r = await this.pool.query<AndroidPushDevice>('select token, binding from active_android_push_device where session_id = $1', [session.sessionId]);
+    // Read the authenticated session's current device only; the active view also rechecks revoke/expiry/account.
+    // A message already selected or in flight cannot be recalled, and no database lock spans a provider call.
+    const r = await this.pool.query<AndroidPushDevice>(
+      'select token, binding from active_android_push_device where session_id = $1 and account_id = $2',
+      [session.sessionId, session.accountId],
+    );
     return { sent: r.rows[0] && await this.sendAndroid(r.rows[0], 'test') ? 1 : 0 };
   }
 
