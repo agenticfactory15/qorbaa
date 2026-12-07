@@ -1,0 +1,135 @@
+name: Qorbaa QA 217 unsigned preview AAB
+
+on:
+  push:
+    branches: [qa/android-preview-aab-217]
+    paths:
+      - .github/workflows/android-preview-aab-217.yml
+      - .github/qa/android-aab-217-transport.pem
+
+permissions:
+  contents: read
+
+jobs:
+  preview-aab:
+    if: github.ref == 'refs/heads/qa/android-preview-aab-217'
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    env:
+      SOURCE_SHA: 0cef18bdd923fab416e4ec458a0b61760d08a3f5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          path: qa-envelope
+          persist-credentials: false
+          sparse-checkout: |
+            .github/qa/android-aab-217-transport.pem
+          sparse-checkout-cone-mode: false
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.SOURCE_SHA }}
+          path: source
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.28.0
+          package_json_file: source/package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407
+        with:
+          packages: 'platform-tools platforms;android-36 build-tools;35.0.0 build-tools;36.0.0'
+      - name: Build unsigned preview from the pinned source
+        working-directory: source
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
+          git diff --exit-code HEAD
+          test ! -e apps/mobile/android/app/google-services.json
+          unset QURBA_ANDROID_PRODUCTION QURBA_MOBILE_STAGING_ORIGIN VITE_POSTHOG_KEY VITE_POSTHOG_HOST
+          pnpm install --frozen-lockfile
+          pnpm --filter @qurba/mobile sync:android
+          jq -e '.appId == "com.qorbaa.members.preview" and .plugins.QurbaApi.origin == ""' \
+            apps/mobile/android/app/src/main/assets/capacitor.config.json >/dev/null
+          cat > "$RUNNER_TEMP/qorbaa-aab.init.gradle" <<'GRADLE'
+          import org.gradle.api.artifacts.repositories.MavenArtifactRepository
+
+          gradle.beforeProject { project ->
+              [project.buildscript.repositories, project.repositories].each { repositories ->
+                  repositories.withType(MavenArtifactRepository).configureEach { repository ->
+                      if (repository.url?.host == 'repo.maven.apache.org') {
+                          repository.setUrl('https://maven-central.storage-download.googleapis.com/maven2')
+                      }
+                  }
+              }
+          }
+
+          gradle.projectsEvaluated {
+              def root = gradle.rootProject
+              root.tasks.register('qaBundletoolClasspath') {
+                  doLast {
+                      new File(System.getenv('RUNNER_TEMP'), 'bundletool-classpath.txt').text =
+                          root.buildscript.configurations.classpath.asPath
+                  }
+              }
+          }
+          GRADLE
+          cd apps/mobile/android
+          ./gradlew --init-script "$RUNNER_TEMP/qorbaa-aab.init.gradle" :app:bundleRelease :qaBundletoolClasspath
+      - name: Validate the bundle and seal the private transfer
+        run: |
+          set -euo pipefail
+          output="$RUNNER_TEMP/qa-receipt"
+          mkdir -p "$output"
+          bundle=source/apps/mobile/android/app/build/outputs/bundle/release/app-release.aab
+          cp "$bundle" "$output/qorbaa-preview-0cef18b-unsigned.aab"
+          printf '%s\n' "$SOURCE_SHA" > "$output/source-commit.txt"
+          printf '%s\n' "$GITHUB_SHA" > "$output/workflow-commit.txt"
+          unzip -tq "$bundle"
+          unzip -Z1 "$bundle" > "$output/aab-entries.txt"
+          if grep -Eiq '^META-INF/[^/]+\.(SF|RSA|DSA|EC)$|(^|/)google-services\.json$' "$output/aab-entries.txt"; then
+            echo 'Unexpected signature or Google Services configuration' >&2
+            exit 1
+          fi
+          LC_ALL=C jarsigner -verify "$bundle" | tee "$output/signature.txt"
+          grep -Fx 'jar is unsigned.' "$output/signature.txt"
+          unzip -p "$bundle" base/assets/capacitor.config.json > "$output/capacitor.json"
+          jq -e '.appId == "com.qorbaa.members.preview" and .plugins.QurbaApi.origin == ""' "$output/capacitor.json" >/dev/null
+          cp_path=$(cat "$RUNNER_TEMP/bundletool-classpath.txt")
+          java -cp "$cp_path" com.android.tools.build.bundletool.BundleToolMain validate --bundle="$bundle" | tee "$output/bundle-validation.txt"
+          java -cp "$cp_path" com.android.tools.build.bundletool.BundleToolMain dump manifest --bundle="$bundle" > "$output/AndroidManifest.xml"
+          python3 - "$output/AndroidManifest.xml" <<'PY'
+          import sys
+          from xml.etree import ElementTree as ET
+
+          manifest = ET.parse(sys.argv[1]).getroot()
+          android = '{http://schemas.android.com/apk/res/android}'
+          assert manifest.attrib['package'] == 'com.qorbaa.members.preview'
+          assert manifest.attrib[android + 'versionCode'] == '1'
+          assert manifest.attrib[android + 'versionName'] == '1.0'
+          metadata = {node.get(android + 'name'): node.get(android + 'value')
+                      for node in manifest.findall('application/meta-data')}
+          assert metadata['firebase_messaging_auto_init_enabled'] == 'false'
+          assert metadata['firebase_analytics_collection_enabled'] == 'false'
+          assert all(node.get(android + 'host') not in {'qorbaa.com', 'www.qorbaa.com'} for node in manifest.iter('data'))
+          print('QA preview manifest verified: com.qorbaa.members.preview 1.0 (1)')
+          PY
+          (cd "$output" && sha256sum qorbaa-preview-0cef18b-unsigned.aab | tee SHA256SUMS)
+          tar -C "$output" -czf "$RUNNER_TEMP/qorbaa-aab-217.tar.gz" .
+          mkdir -p "$RUNNER_TEMP/qa-sealed"
+          openssl cms -encrypt -binary -aes-256-gcm -in "$RUNNER_TEMP/qorbaa-aab-217.tar.gz" \
+            -outform DER -out "$RUNNER_TEMP/qa-sealed/qorbaa-aab-217.cms" \
+            -recip qa-envelope/.github/qa/android-aab-217-transport.pem \
+            -keyopt rsa_padding_mode:oaep -keyopt rsa_oaep_md:sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: qorbaa-qa-217-sealed-transfer
+          path: ${{ runner.temp }}/qa-sealed/qorbaa-aab-217.cms
+          retention-days: 1
+          if-no-files-found: error
