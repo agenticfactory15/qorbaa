@@ -1,0 +1,99 @@
+name: Android notification upgrade acceptance
+on:
+  pull_request:
+    paths:
+      - .github/workflows/android-permission-upgrade.yml
+      - .github/scripts/android-permission-upgrade.sh
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  upgrade:
+    name: Android 13 notification upgrade
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      BASELINE: 3c186e3986f63269ec9fc22294dba7e53a3af8a7
+      CANDIDATE: 8520d7085dd1889704eef1fdb2bd9bd9d79ac362
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.28.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407
+        with:
+          packages: 'platform-tools platforms;android-36 build-tools;35.0.0'
+      - name: Build both isolated APKs using the runner debug key
+        run: |
+          set -euo pipefail
+          root="$RUNNER_TEMP/q212-upgrade"
+          evidence="$RUNNER_TEMP/q212-evidence"
+          mkdir -p "$root" "$evidence"
+          unset QURBA_ANDROID_PRODUCTION QURBA_MOBILE_STAGING_ORIGIN
+          for kind in baseline candidate; do
+            case "$kind" in
+              baseline) ref="$BASELINE"; code=5 ;;
+              candidate) ref="$CANDIDATE"; code=6 ;;
+            esac
+            git cat-file -e "$ref^{commit}" || git fetch --no-tags origin "$ref"
+            git worktree add --detach "$root/$kind" "$ref"
+            (
+              cd "$root/$kind"
+              test "$(git rev-parse HEAD)" = "$ref"
+              printf '%s %s\n' "$kind" "$ref" >> "$evidence/sources.txt"
+              test ! -e apps/mobile/android/app/google-services.json
+              pnpm install --frozen-lockfile
+              pnpm --filter @qurba/mobile sync:android
+              cd apps/mobile/android
+              jq -e '.appId == "com.qorbaa.members.preview" and .plugins.QurbaApi.origin == ""' app/src/main/assets/capacitor.config.json
+              sed -i "s/versionCode production ? 5 : 1/versionCode production ? 5 : $code/" app/build.gradle
+              ./gradlew :app:assembleDebug
+              cp app/build/outputs/apk/debug/app-debug.apk "$root/$kind.apk"
+            )
+          done
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          for entry in baseline:5 candidate:6; do
+            kind=${entry%:*}
+            code=${entry#*:}
+            "$tools/aapt2" dump badging "$root/$kind.apk" > "$evidence/$kind-manifest.txt"
+            grep -F "package: name='com.qorbaa.members.preview' versionCode='$code'" "$evidence/$kind-manifest.txt"
+            "$tools/apksigner" verify --print-certs "$root/$kind.apk" > "$evidence/$kind-signing.txt"
+          done
+          diff -u <(grep 'certificate SHA-256 digest:' "$evidence/baseline-signing.txt") <(grep 'certificate SHA-256 digest:' "$evidence/candidate-signing.txt")
+          (cd "$root" && sha256sum baseline.apk candidate.apk) | tee "$evidence/apk-sha256.txt"
+      - name: Select emulator acceleration
+        id: acceleration
+        run: |
+          if [ -c /dev/kvm ]; then sudo chmod a+rw /dev/kvm; fi
+          if [ -r /dev/kvm ] && [ -w /dev/kvm ]; then
+            echo 'options=-accel on' >> "$GITHUB_OUTPUT"
+          else
+            echo 'options=-accel off' >> "$GITHUB_OUTPUT"
+          fi
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 33
+          arch: x86_64
+          target: google_apis
+          profile: pixel_6
+          emulator-boot-timeout: 900
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim ${{ steps.acceleration.outputs.options }}
+          script: bash .github/scripts/android-permission-upgrade.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: android-upgrade-evidence-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/q212-evidence
+          retention-days: 7

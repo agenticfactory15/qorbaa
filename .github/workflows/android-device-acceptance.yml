@@ -1,0 +1,189 @@
+name: Android device acceptance
+
+on:
+  pull_request:
+    paths:
+      - apps/mobile/**
+      - apps/web/**
+      - packages/**
+      - pnpm-lock.yaml
+      - ops/acceptance/android-*
+      - .github/workflows/android-device-acceptance.yml
+  workflow_dispatch:
+    inputs:
+      test_lab:
+        description: Run one Test Lab device matrix on the unbilled project
+        type: boolean
+        default: false
+      device_type:
+        description: Test Lab model class
+        type: choice
+        options: [virtual, physical]
+        default: virtual
+
+permissions:
+  contents: read
+
+jobs:
+  emulator:
+    name: Android emulator API ${{ matrix.api }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [32, 33]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.28.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407
+        with:
+          packages: 'platform-tools platforms;android-36 build-tools;35.0.0 build-tools;36.0.0'
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @qurba/mobile sync:android
+      - name: Build isolated app and instrumentation APKs
+        working-directory: apps/mobile/android
+        run: |
+          jq -e '.appId == "com.qorbaa.members.preview" and .plugins.QurbaApi.origin == ""' app/src/main/assets/capacitor.config.json
+          ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest
+      - name: Record exact binaries and revision
+        env:
+          PR_BASE: ${{ github.event.pull_request.base.ref }}
+          NOTIFICATION_CANDIDATE: 8520d7085dd1889704eef1fdb2bd9bd9d79ac362
+        run: |
+          mkdir -p "$RUNNER_TEMP/android-evidence"
+          git rev-parse HEAD > "$RUNNER_TEMP/android-evidence/commit.txt"
+          if [ "$PR_BASE" = codex/android-permission-212 ]; then
+            git cat-file -e "$NOTIFICATION_CANDIDATE^{commit}" || git fetch --no-tags origin "$NOTIFICATION_CANDIDATE"
+            git diff --exit-code "$NOTIFICATION_CANDIDATE" HEAD -- apps/web packages pnpm-lock.yaml \
+              apps/mobile/android/app/src/main apps/mobile/capacitor.config.ts
+            printf '%s\n' "$NOTIFICATION_CANDIDATE" > "$RUNNER_TEMP/android-evidence/app-source-commit.txt"
+          fi
+          printf '%s\n' "${{ github.event.pull_request.head.sha || github.sha }}" > "$RUNNER_TEMP/android-evidence/candidate-head.txt"
+          sha256sum apps/mobile/android/app/build/outputs/apk/debug/app-debug.apk \
+            apps/mobile/android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk \
+            > "$RUNNER_TEMP/android-evidence/apk-sha256.txt"
+      - name: Select emulator acceleration
+        id: acceleration
+        run: |
+          evidence="$RUNNER_TEMP/android-evidence/emulator-host.txt"
+          if [ -c /dev/kvm ]; then
+            sudo chmod a+rw /dev/kvm
+          fi
+          if [ -r /dev/kvm ] && [ -w /dev/kvm ]; then
+            echo 'options=-accel on' >> "$GITHUB_OUTPUT"
+            echo 'Using KVM' | tee "$evidence"
+          else
+            echo 'options=-accel off' >> "$GITHUB_OUTPUT"
+            echo 'KVM unavailable; using software emulation' | tee "$evidence"
+          fi
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          arch: x86_64
+          target: google_apis
+          profile: pixel_6
+          emulator-boot-timeout: 900
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim ${{ steps.acceleration.outputs.options }}
+          script: bash ops/acceptance/android-emulator.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: android-evidence-${{ github.run_id }}-${{ github.run_attempt }}-api-${{ matrix.api }}
+          path: ${{ runner.temp }}/android-evidence
+          retention-days: 7
+
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'workflow_dispatch' && inputs.test_lab && matrix.api == 33
+        with:
+          name: android-test-lab-input
+          path: |
+            apps/mobile/android/app/build/outputs/apk/debug/app-debug.apk
+            apps/mobile/android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+            ${{ runner.temp }}/android-evidence/commit.txt
+            ${{ runner.temp }}/android-evidence/apk-sha256.txt
+          retention-days: 1
+          if-no-files-found: error
+
+  test-lab:
+    name: Qorbaa Firebase Test Lab
+    if: github.event_name == 'workflow_dispatch' && inputs.test_lab
+    needs: emulator
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    environment: qorbaa-test-lab
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      CLOUDSDK_CORE_PROJECT: qorbaa
+      TEST_LAB_PHYSICAL_MODEL: ${{ vars.QORBAA_TEST_LAB_PHYSICAL_MODEL }}
+      TEST_LAB_VIRTUAL_MODEL: ${{ vars.QORBAA_TEST_LAB_VIRTUAL_MODEL }}
+      TEST_LAB_KIND: ${{ inputs.device_type }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: android-test-lab-input
+          path: lab-input
+      - uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.QORBAA_TEST_LAB_WIF_PROVIDER }}
+          service_account: ${{ vars.QORBAA_TEST_LAB_SERVICE_ACCOUNT }}
+      - uses: google-github-actions/setup-gcloud@v2
+      - name: Verify billing is off and run one device
+        run: |
+          set -euo pipefail
+          mkdir -p lab-evidence
+          billing=$(gcloud billing projects describe qorbaa --format='json(billingEnabled)')
+          jq -e '.billingEnabled == false' <<< "$billing" >/dev/null
+          case "$TEST_LAB_KIND" in
+            physical) TEST_LAB_MODEL="$TEST_LAB_PHYSICAL_MODEL" ;;
+            virtual) TEST_LAB_MODEL="$TEST_LAB_VIRTUAL_MODEL" ;;
+            *) exit 1 ;;
+          esac
+          test -n "$TEST_LAB_MODEL"
+          gcloud firebase test android models describe "$TEST_LAB_MODEL" --format=json |
+            jq -e --arg kind "$TEST_LAB_KIND" '.form // empty | ascii_downcase == $kind' >/dev/null
+          app=$(find lab-input -type f -name app-debug.apk)
+          tests=$(find lab-input -type f -name app-debug-androidTest.apk)
+          cp "$(find lab-input -type f -name commit.txt)" lab-evidence/
+          test "$(cat lab-evidence/commit.txt)" = "$GITHUB_SHA"
+          sha256sum "$app" "$tests" | tee lab-evidence/apk-sha256.txt
+          diff -u <(awk '{print $1}' "$(find lab-input -type f -name apk-sha256.txt)") <(awk '{print $1}' lab-evidence/apk-sha256.txt)
+          result_dir="qorbaa-android/${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          gcloud firebase test android run --type=instrumentation --app="$app" --test="$tests" \
+            --device="model=$TEST_LAB_MODEL,version=33,locale=en,orientation=portrait" \
+            --no-auto-google-login --directories-to-pull=/sdcard/Download --timeout=5m --num-flaky-test-attempts=0 \
+            --results-dir="$result_dir" 2>&1 | tee lab-evidence/test-lab.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: android-test-lab-evidence-${{ github.run_id }}-${{ github.run_attempt }}
+          path: lab-evidence
+          retention-days: 7
+
+  required:
+    name: Qorbaa Android device acceptance
+    needs: [emulator, test-lab]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          EMULATOR: ${{ needs.emulator.result }}
+          TEST_LAB: ${{ needs.test-lab.result }}
+          REQUESTED: ${{ github.event_name == 'workflow_dispatch' && inputs.test_lab }}
+        run: |
+          test "$EMULATOR" = success
+          if [ "$REQUESTED" = true ]; then test "$TEST_LAB" = success; fi
