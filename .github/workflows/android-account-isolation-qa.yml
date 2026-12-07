@@ -32,6 +32,21 @@ jobs:
       - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407
         with:
           packages: 'platform-tools platforms;android-36 build-tools;35.0.0 build-tools;36.0.0'
+      - name: Configure Maven Central mirror for the QA runner
+        run: |
+          cat > "$RUNNER_TEMP/qorbaa-central.init.gradle" <<'GRADLE'
+          import org.gradle.api.artifacts.repositories.MavenArtifactRepository
+
+          gradle.beforeProject { project ->
+              [project.buildscript.repositories, project.repositories].each { repositories ->
+                  repositories.withType(MavenArtifactRepository).configureEach { repository ->
+                      if (repository.url.host == 'repo.maven.apache.org') {
+                          repository.url = uri('https://maven-central.storage-download.googleapis.com/maven2')
+                      }
+                  }
+              }
+          }
+          GRADLE
       - name: Build isolated debug APKs and validate exact source
         run: |
           set -euo pipefail
@@ -44,7 +59,7 @@ jobs:
           pnpm --filter @qurba/mobile sync:android
           cd apps/mobile/android
           jq -e '.appId == "com.qorbaa.members.preview" and .plugins.QurbaApi.origin == ""' app/src/main/assets/capacitor.config.json
-          ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest :app:testDebugUnitTest
+          ./gradlew --init-script "$RUNNER_TEMP/qorbaa-central.init.gradle" :app:assembleDebug :app:assembleDebugAndroidTest :app:testDebugUnitTest
           sha256sum app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk |
             tee "$evidence/apk-sha256.txt"
       - uses: reactivecircus/android-emulator-runner@v2
@@ -63,7 +78,7 @@ jobs:
           evidence="$RUNNER_TEMP/android-evidence"
           jq -e '.appId == "com.qorbaa.members.preview" and .plugins.QurbaApi.origin == ""' app/src/main/assets/capacitor.config.json
           test ! -e app/google-services.json
-          ./gradlew :app:bundleRelease
+          ./gradlew --init-script "$RUNNER_TEMP/qorbaa-central.init.gradle" :app:bundleRelease
           bundle=app/build/outputs/bundle/release/app-release.aab
           unzip -tq "$bundle"
           unzip -Z1 "$bundle" > "$evidence/aab-entries.txt"
