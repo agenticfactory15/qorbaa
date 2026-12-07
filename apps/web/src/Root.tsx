@@ -1,3 +1,4 @@
+import { isStoreBuild } from './platform/buildTarget';
 import { LineagePage, TribesPage } from './catalog/CatalogScreens';
 import { App } from './App';
 import { Account, ResetPassword, SignIn, VerifyEmail } from './auth/AuthScreens';
@@ -131,7 +132,7 @@ export function Root({ path = window.location.pathname, search = window.location
   if (gintro) return frame('games', <GameIntro game={gintro} />);
   if (/^\/moderation\/?$/.test(path)) return frame(null, <ModerationPage />);
   if (/^\/feedback\/?$/.test(path)) return frame(null, <FeedbackPage search={search} />);
-  if (/^\/admin\/?$/.test(path)) return frame(null, <AdminConsole />);
+  if (!isStoreBuild && /^\/admin\/?$/.test(path)) return frame(null, <AdminConsole />);
   if (/^\/notifications\/?$/.test(path)) return frame(null, <NotificationsPage />);
   if (/^\/consents\/?$/.test(path)) return frame(null, <Consents />);
   if (/^\/inbox\/?$/.test(path)) return frame('inbox', <InboxPage />);

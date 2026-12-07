@@ -1,9 +1,10 @@
+import { isStoreBuild, publicOrigin } from '../platform/buildTarget';
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { toArabicDigits } from '@qurba/calendar';
 import { ChooseSignIn, Shell } from '../auth/AuthScreens';
 import { TribePicker } from './TribePicker';
 import { PeopleCount } from '../frame/PeopleCount';
-import { ApiError, googleHref, logout } from '../auth/api';
+import { ApiError, getMethods, googleHref, logout } from '../auth/api';
 import { GoogleButton } from '../auth/GoogleButton';
 import { answerClaim, claim, claimChild, getFamilies, joinErrorText, joinStatus, linkInfo, match, startTree, type ClaimName, type JoinChallenge, type JoinStatus } from './api';
 
@@ -112,6 +113,11 @@ export function JoinFlow({ token, preset, ownFamily = false }: { token?: string;
   const [gender, setGender] = useState<'m' | 'f' | null>(null);
   const [status, setStatus] = useState<JoinStatus | null>(null);
   const [challenge, setChallenge] = useState<JoinChallenge | null>(null);
+  const [mobileGoogle, setMobileGoogle] = useState<boolean | null>(null);
+  const checkMobileGoogle = isStoreBuild && challenge?.state === 'sign_in' && challenge.google;
+  useEffect(() => {
+    if (checkMobileGoogle) void getMethods().then(methods => setMobileGoogle(methods.google), () => setMobileGoogle(false));
+  }, [checkMobileGoogle]);
   const [answer, setAnswer] = useState('');
   const [feedback, setFeedback] = useState('');
   const [busy, setBusy] = useState(false);
@@ -377,8 +383,9 @@ export function JoinFlow({ token, preset, ownFamily = false }: { token?: string;
         <section className="flow">
           <Title>لديك حساب في قُربى</Title>
           <p className="lead">تم التحقق. سجّل الدخول بالوسيلة التي حفظتها في حسابك.</p>
-          {challenge.google && <GoogleButton href={googleHref('signin')} kind="signin" />}
+          {challenge.google && (!isStoreBuild || mobileGoogle) && <GoogleButton href={googleHref('signin')} kind="signin" />}
           {challenge.password && <a className="btn quiet" href="/sign-in">ادخل بالبريد الإلكتروني وكلمة المرور</a>}
+          {isStoreBuild && mobileGoogle === false && challenge.google && !challenge.password && <a className="btn quiet" href={`${publicOrigin()}/sign-in`} target="_blank" rel="noopener">افتح موقع قُربى للدخول بحساب Google</a>}
           {!challenge.google && !challenge.password && <a className="btn primary" href="/sign-in">سجّل الدخول</a>}
         </section>
       )}

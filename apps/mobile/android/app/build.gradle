@@ -1,0 +1,88 @@
+apply plugin: 'com.android.application'
+
+def production = System.getenv('QURBA_ANDROID_PRODUCTION') == '1'
+def stagingOrigin = System.getenv('QURBA_MOBILE_STAGING_ORIGIN')?.trim()
+if (production && stagingOrigin) {
+    throw new GradleException('Unset QURBA_MOBILE_STAGING_ORIGIN for an Android production bundle')
+}
+def appOrigin = production ? 'https://qorbaa.com' : (stagingOrigin ? stagingOrigin.replaceFirst('/$', '').toLowerCase(Locale.ROOT) : '')
+def packageId = production ? 'com.qorbaa' : 'com.qorbaa.members.preview'
+def appLabel = production ? 'قُربى' : 'قُربى التجريبي'
+def capacitorConfig = file('src/main/assets/capacitor.config.json')
+
+android {
+    namespace = "com.qorbaa.members.preview"
+    compileSdk = rootProject.ext.compileSdkVersion
+    defaultConfig {
+        applicationId packageId
+        resValue 'string', 'app_name', appLabel
+        resValue 'string', 'title_activity_main', appLabel
+        resValue 'string', 'package_name', packageId
+        resValue 'string', 'custom_url_scheme', packageId
+        minSdkVersion rootProject.ext.minSdkVersion
+        targetSdkVersion rootProject.ext.targetSdkVersion
+        versionCode production ? 5 : 1
+        versionName production ? '1.3.1' : '1.0'
+        manifestPlaceholders = [
+            qurbaLinkHost: appOrigin ? new URI(appOrigin).host : 'mobile-preview.invalid',
+            qurbaGoogleScheme: production ? 'qorbaa' : 'qorbaa-preview',
+        ]
+        testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
+        aaptOptions {
+             // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
+             // Default: https://android.googlesource.com/platform/frameworks/base/+/282e181b58cf72b6ca770dc7ca5f91f135444502/tools/aapt/AaptAssets.cpp#61
+            ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled false
+            proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+        }
+    }
+}
+
+androidComponents {
+    if (production) {
+        beforeVariants(selector().withBuildType('debug')) { variant -> variant.enable = false }
+    }
+}
+
+tasks.named('preBuild').configure {
+    doFirst {
+        def config = capacitorConfig.exists() ? new groovy.json.JsonSlurper().parse(capacitorConfig) : null
+        if (config?.appId != packageId || config?.plugins?.QurbaApi?.origin != appOrigin) {
+            throw new GradleException('Run the Capacitor Android sync with the same environment before building the app')
+        }
+    }
+}
+
+repositories {
+    flatDir{
+        dirs '../capacitor-cordova-android-plugins/src/main/libs', 'libs'
+    }
+}
+
+dependencies {
+    implementation fileTree(include: ['*.jar'], dir: 'libs')
+    implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"
+    implementation "androidx.coordinatorlayout:coordinatorlayout:$androidxCoordinatorLayoutVersion"
+    implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
+    implementation 'com.google.firebase:firebase-messaging:24.1.2'
+    implementation project(':capacitor-android')
+    testImplementation "junit:junit:$junitVersion"
+    androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
+    androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"
+    implementation project(':capacitor-cordova-android-plugins')
+}
+
+apply from: 'capacitor.build.gradle'
+
+try {
+    def servicesJSON = file('google-services.json')
+    if (servicesJSON.text) {
+        apply plugin: 'com.google.gms.google-services'
+    }
+} catch(Exception e) {
+    logger.info("google-services.json not found, google-services plugin not applied. Push Notifications won't work")
+}
