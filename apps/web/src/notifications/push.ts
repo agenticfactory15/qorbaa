@@ -148,8 +148,29 @@ export async function syncPush(): Promise<void> {
   } catch { /* quiet: the inbox still receives everything */ }
 }
 
+async function testAndroidPush(signal: AbortSignal): Promise<{ sent: number }> {
+  try {
+    if (signal.aborted || !hasAndroidPushBridge()) return { sent: 0 };
+    const local = await androidPush.status();
+    if (signal.aborted || !local.configured || local.permission !== 'granted' || !local.binding) return { sent: 0 };
+    const server = await androidRegistration(signal);
+    if (signal.aborted || !server || server.binding !== local.binding) return { sent: 0 };
+    const current = await androidPush.status();
+    if (signal.aborted || !current.configured || current.permission !== 'granted' || current.binding !== local.binding) return { sent: 0 };
+    const response = await fetch('/api/push/android/test', {
+      method: 'POST', credentials: 'same-origin', signal, headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ sessionFence: server.sessionFence }),
+    });
+    if (signal.aborted || !response.ok) return { sent: 0 };
+    const result = await response.json() as { sent?: unknown } | null;
+    return !signal.aborted && (result?.sent === 0 || result?.sent === 1) ? { sent: result.sent } : { sent: 0 };
+  } catch { return { sent: 0 }; }
+}
+
 /** Sends one test notification to this member's devices. */
-export const testPush = () => fetch(isStoreBuild ? '/api/push/android/test' : '/api/push/test', { method: 'POST', credentials: 'same-origin' }).then(r => (r.ok ? r.json() as Promise<{ sent: number }> : { sent: 0 }), () => ({ sent: 0 }));
+export const testPush = () => isStoreBuild
+  ? testAndroidPush(androidPushSignal())
+  : fetch('/api/push/test', { method: 'POST', credentials: 'same-origin' }).then(r => (r.ok ? r.json() as Promise<{ sent: number }> : { sent: 0 }), () => ({ sent: 0 }));
 
 // ── When to ask (D-131): never on page load, never twice in a day, and less often after each «لاحقًا» ──
 const KEY = 'qurba.push.ask';
