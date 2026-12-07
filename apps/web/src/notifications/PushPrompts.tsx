@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Icon } from '../frame/Icon';
 import { isStoreBuild } from '../platform/buildTarget';
+import { hasAndroidPushBridge } from '../platform/androidPush';
+import { androidPushSignal } from '../platform/androidPushSession';
 import { askPush, enablePush, isAndroid, isIos, markAsked, mayAsk, pushState, takePending, type PushState } from './push';
 
 // D-131: the places that invite a member to turn on notifications. Each one says what he gains, in the words of the
@@ -53,6 +55,46 @@ export function EnableButton({ onDone, small }: { onDone?: (s: PushState) => voi
     }}>{busy ? 'لحظة…' : 'فعّل التنبيهات'}</button>
     {msg && <p className="note" role="status">{msg}</p>}
   </>;
+}
+
+const ANDROID_FIRST_OFFER = 'qurba.push.android-first-open.v1';
+let firstOfferShownInPage = false;
+
+function firstOfferShown(): boolean {
+  try { return firstOfferShownInPage || localStorage.getItem(ANDROID_FIRST_OFFER) === '1'; }
+  catch { return firstOfferShownInPage; }
+}
+
+/** On the first eligible Android member screen, offer notifications without opening OS permission until the member taps. */
+export function FirstAndroidPushOffer({ onPendingChange }: { onPendingChange: (pending: boolean) => void }) {
+  const [visible, setVisible] = useState(false);
+  useEffect(() => {
+    if (!hasAndroidPushBridge() || firstOfferShown() || !mayAsk()) { onPendingChange(false); return; }
+    let live = true;
+    const signal = androidPushSignal();
+    const onAbort = () => { setVisible(false); onPendingChange(false); };
+    signal.addEventListener('abort', onAbort, { once: true });
+    void pushState().then(s => {
+      if (!live || signal.aborted) return;
+      if (s !== 'off' || firstOfferShown() || !mayAsk()) { onPendingChange(false); return; }
+      firstOfferShownInPage = true;
+      try { localStorage.setItem(ANDROID_FIRST_OFFER, '1'); } catch { /* this WebView page */ }
+      markAsked('shown');
+      setVisible(true);
+    }, () => { if (live && !signal.aborted) onPendingChange(false); });
+    return () => { live = false; signal.removeEventListener('abort', onAbort); };
+  }, [onPendingChange]);
+
+  if (!visible) return null;
+  const finish = () => { setVisible(false); onPendingChange(false); };
+  return (
+    <aside className="note push-card" aria-labelledby="android-first-push-title">
+      <p id="android-first-push-title"><b>ابقَ على تواصل مع قرابتك</b></p>
+      <p>فعّل التنبيهات عشان توصلك أخبار العائلة والمناسبات والردود الجديدة.</p>
+      <EnableButton small onDone={state => { if (state === 'on') { markAsked('on'); finish(); } if (state === 'denied') finish(); }} />
+      <button type="button" className="btn quiet small" onClick={() => { markAsked('later'); finish(); }}>لاحقًا</button>
+    </aside>
+  );
 }
 
 const askable = (s: PushState) => s === 'off' || s === 'ios_install';
