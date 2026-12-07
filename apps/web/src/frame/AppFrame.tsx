@@ -13,7 +13,7 @@ import { SaveSignInNudge } from '../auth/SaveSignInNudge';
 import { BaderSheet } from './Bader';
 import { Tour, tourState } from './Tour';
 import { useBarHeight } from './useBarHeight';
-import { PushAskSheet } from '../notifications/PushPrompts';
+import { FirstAndroidPushOffer, PushAskSheet } from '../notifications/PushPrompts';
 import { askPush, syncPush } from '../notifications/push';
 
 // One frame for every signed-in page (owner's review 2026-11-13): the same top bar (logo, profile ring, notifications)
@@ -61,6 +61,7 @@ export function AppFrame({ current, children }: { current: NavKey; children: Rea
   const [saved, setSaved] = useState<boolean | null>(null);
   // Owner's notes 5 and 12: the first visit to the home page offers the tour (or «?tour=1» from «حسابي»).
   const [tour, setTour] = useState(false);
+  const [firstPushPending, setFirstPushPending] = useState(isStoreBuild);
   useEffect(() => {
     // Page tests mock their own requests in order; the frame stays quiet there unless a test asks for it.
     if (import.meta.env.MODE === 'test' && !(globalThis as { __frameFetch?: boolean }).__frameFetch) return;
@@ -104,11 +105,12 @@ export function AppFrame({ current, children }: { current: NavKey; children: Rea
               sign-in is saved, «احفظ قُربى على شاشتك». */}
           {/* D-125: on the home page «احفظ دخولك» is the first line of «يحتاجك», not a banner above the tabs. */}
           {!isStoreBuild && ok && current === 'home' && saved === true && <InstallNudge />}
+          {isStoreBuild && ok === true && <FirstAndroidPushOffer onPendingChange={setFirstPushPending} />}
           {children}
         </div>
         <BottomNav current={current} />
-        {tour && <Tour onEnd={() => { setTour(false); askPush('آخر خطوة: لا يفوتك شيء من عائلتك'); }} />}
-        <PushAskSheet />
+        {tour && !firstPushPending && <Tour onEnd={() => { setTour(false); askPush('آخر خطوة: لا يفوتك شيء من عائلتك'); }} />}
+        {!firstPushPending && <PushAskSheet />}
         <GovPendingSheet />
       </div>
     </InFrame.Provider>
