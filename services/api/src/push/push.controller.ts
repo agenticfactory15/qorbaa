@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, HttpCode, Inject, Post, Put, Req } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Header, HttpCode, Inject, Post, Put, Req } from '@nestjs/common';
 import type { Request } from 'express';
 import { SessionsService } from '../identity/sessions.service';
 import { RolesService } from '../roles/roles.service';
@@ -14,6 +14,16 @@ export class PushController {
   @Get('push/config') config() { return this.push.config(); }
   @Post('push/subscribe') @HttpCode(200) async sub(@Req() req: Request, @Body() b: Record<string, unknown>) { return this.push.subscribe(await this.acc(req), b ?? {}); }
   @Delete('push/subscribe') async unsub(@Req() req: Request, @Body() b: { endpoint?: unknown }) { return this.push.unsubscribe(await this.acc(req), b?.endpoint); }
+  @Get('push/android') @Header('Cache-Control', 'no-store')
+  async android(@Req() req: Request) { return this.push.androidStatus(await this.sessions.require(req)); }
+  @Post('push/android') @HttpCode(200)
+  async registerAndroid(@Req() req: Request, @Body() b: { token?: unknown; binding?: unknown; sessionFence?: unknown; expectedPreviousBinding?: unknown }) {
+    return this.push.subscribeAndroid(await this.sessions.require(req), b ?? {});
+  }
+  @Post('push/android/test') @HttpCode(200)
+  async testAndroid(@Req() req: Request, @Body() b: { sessionFence?: unknown }) {
+    return this.push.testAndroid(await this.sessions.require(req), b?.sessionFence);
+  }
   @Post('push/test') @HttpCode(200) async test(@Req() req: Request) { return this.push.test(await this.acc(req)); }
   // #81: the platform admin's view of backups and restore tests, from what the jobs recorded.
   @Get('admin/backups') async backups(@Req() req: Request) { await this.roles.requireAdmin(req); return backupStatus(this.pool); }

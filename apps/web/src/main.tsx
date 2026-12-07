@@ -1,3 +1,4 @@
+import { isStoreBuild } from './platform/buildTarget';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 // Fonts are served with the app (no request to Google Fonts: visitors' addresses stay with us, D-041; works offline).
@@ -18,13 +19,31 @@ import { endLaunch } from './frame/launch';
 
 applyTheme();
 
-// D-098: identify before the first event, then one page view by route.
-void session().then(me => { if (me) identify(me.analytics ?? null); pageview(location.pathname); });
+const root = createRoot(document.getElementById('root')!);
 
-createRoot(document.getElementById('root')!).render(<StrictMode><Root /></StrictMode>);
-// The launch screen (installed app, cold start only) leaves once the first page is drawn.
-requestAnimationFrame(() => endLaunch());
+function renderApp() {
+  // D-098: identify before the first event, then one page view by route.
+  const currentMember = session();
+  void currentMember.then(me => { if (me) identify(me.analytics ?? null); pageview(location.pathname); });
+  root.render(<StrictMode><Root /></StrictMode>);
+  requestAnimationFrame(() => endLaunch());
+}
 
-if ('serviceWorker' in navigator && import.meta.env.PROD) {
-  navigator.serviceWorker.register('/sw.js').catch(() => { /* offline shell is optional */ });
+if (isStoreBuild) {
+  function showUnavailableStore() {
+    root.render(<main className="screen invite">
+      <h1 className="title">قُربى</h1>
+      <p className="lead">تعذّر تهيئة التطبيق على هذا الجهاز.</p>
+    </main>);
+    requestAnimationFrame(() => endLaunch());
+  }
+  void import('./platform/startPreview').then(({ startPreview }) => startPreview()).then(
+    ready => { if (ready) renderApp(); else showUnavailableStore(); },
+    showUnavailableStore,
+  );
+} else {
+  renderApp();
+  if ('serviceWorker' in navigator && import.meta.env.PROD) {
+    navigator.serviceWorker.register('/sw.js').catch(() => { /* offline shell is optional */ });
+  }
 }

@@ -1,3 +1,4 @@
+import { publicOrigin } from '../platform/buildTarget';
 import { useEffect, useState } from 'react';
 import { validFamilySlug } from '@qurba/arabic';
 import { ApiError } from '../auth/api';
@@ -68,7 +69,7 @@ export function FamilyInviteOption({ groupId, autoOpen = false }: { groupId?: st
     {settings && editing ? <>
       <label className="field"><span>اسم رابط العائلة</span><input dir="ltr" value={slug} maxLength={32} autoComplete="off" spellCheck={false} onChange={e => { setSlug(e.target.value); setAvailable(null); setError(null); }} disabled={busy} /></label>
       <p className="hint">اختر ٣ إلى ٣٢ حرفًا إنجليزيًا أو رقمًا. يمكنك استخدام شرطة بين الكلمات.</p>
-      <p dir="ltr" className="hint">{window.location.host}/f/{candidate}</p>
+      <p dir="ltr" className="hint">{publicOrigin().replace(/^https?:\/\//, '')}/f/{candidate}</p>
       <button type="button" className="btn quiet" disabled={busy || !validFamilySlug(candidate)} onClick={() => void run(async () => setAvailable((await checkFamilyInvite(candidate, groupId)).available))}>تحقق من توفر الاسم</button>
       {available !== null && <p className={available ? 'note' : 'alert'} role="status">{available ? 'اسم الرابط متاح.' : 'اسم الرابط مستخدم. اختر اسمًا آخر.'}</p>}
       {settings.about && <>
