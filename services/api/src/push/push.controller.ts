@@ -21,7 +21,9 @@ export class PushController {
     return this.push.subscribeAndroid(await this.sessions.require(req), b ?? {});
   }
   @Post('push/android/test') @HttpCode(200)
-  async testAndroid(@Req() req: Request) { return this.push.testAndroid(await this.sessions.require(req)); }
+  async testAndroid(@Req() req: Request, @Body() b: { sessionFence?: unknown }) {
+    return this.push.testAndroid(await this.sessions.require(req), b?.sessionFence);
+  }
   @Post('push/test') @HttpCode(200) async test(@Req() req: Request) { return this.push.test(await this.acc(req)); }
   // #81: the platform admin's view of backups and restore tests, from what the jobs recorded.
   @Get('admin/backups') async backups(@Req() req: Request) { await this.roles.requireAdmin(req); return backupStatus(this.pool); }

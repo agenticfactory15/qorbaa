@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { migrate, migrationsDir } from '../src/db/db';
 import { seedDemo } from '../src/dev/seed-demo';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MESSAGE_PAYLOAD, PAYLOAD, PUSH_SENDER, TEST_PAYLOAD, PushService, type PushSender } from '../src/push/push.service';
 import { resetDb, startApp, testUrl, verified, type Ctx } from './helpers';
 import { ANDROID_PUSH_SENDER, type AndroidPushDevice, type AndroidPushRoute, type AndroidPushSender } from '../src/push/fcm.sender';
@@ -62,7 +62,7 @@ describe.skipIf(!testUrl)('push worker', () => {
     const rows = await ctx.pool.query('select token, binding from android_push_device');
     expect(rows.rows).toEqual([device]);
     expect(await androidState(member)).toEqual({ binding: device.binding, sessionFence });
-    await http().post('/api/push/android/test').set('Cookie', member).expect(200, { sent: 1 });
+    await http().post('/api/push/android/test').set('Cookie', member).send({ sessionFence }).expect(200, { sent: 1 });
     expect(android.sent).toEqual([{ device, route: 'test' }]);
     const queue = () => ctx.pool.query(
       "insert into push_outbox (account_id, kind) select account_id, 'comment' from person where id = $1",
@@ -75,6 +75,61 @@ describe.skipIf(!testUrl)('push worker', () => {
     await queue();
     expect(await push.drain()).toMatchObject({ sent: 0, skipped: 1 });
     expect(android.sent).toHaveLength(2);
+  });
+
+  it('fences an Android test before lookup and sends only the cookie session’s active binding', async () => {
+    android.enabled = true;
+    const a = await verified(ctx, 'fahd');
+    const b = await verified(ctx, 'noura');
+    const deviceA = { token: 'synthetic_android_token_for_a', binding: 'a854aac2-868e-466a-9480-9003448936d1' };
+    const deviceB = { token: 'synthetic_android_token_for_b', binding: 'b854aac2-868e-466a-9480-9003448936d1' };
+    const fenceA = (await androidState(a)).sessionFence;
+    const fenceB = (await androidState(b)).sessionFence;
+    await register(a, { ...deviceA, sessionFence: fenceA }).expect(200);
+    await register(b, { ...deviceB, sessionFence: fenceB }).expect(200);
+    const queries = vi.spyOn(ctx.pool, 'query');
+    try {
+      await http().post('/api/push/android/test').set('Cookie', b).send({ sessionFence: fenceA }).expect(401, { error: 'signed_out' });
+      await http().post('/api/push/android/test').set('Cookie', b).send({}).expect(401, { error: 'signed_out' });
+      expect(queries.mock.calls.some(([sql]) => typeof sql === 'string' && sql.includes('active_android_push_device'))).toBe(false);
+      expect(android.sent).toEqual([]);
+    } finally { queries.mockRestore(); }
+    await http().post('/api/push/android/test').set('Cookie', b).send({
+      sessionFence: fenceB, token: deviceA.token, binding: deviceA.binding,
+    }).expect(200, { sent: 1 });
+    expect(android.sent).toEqual([{ device: deviceB, route: 'test' }]);
+    android.enabled = false;
+    await http().post('/api/push/android/test').set('Cookie', a).send({ sessionFence: fenceA }).expect(400, { error: 'push_disabled' });
+    expect(android.sent).toHaveLength(1);
+  });
+
+  it('cannot send an Android test with a revoked or expired cookie, or after auth but before active lookup', async () => {
+    android.enabled = true;
+    const a = await verified(ctx, 'fahd');
+    const b = await verified(ctx, 'noura');
+    const deviceA = { token: 'synthetic_android_token_for_a', binding: 'a854aac2-868e-466a-9480-9003448936d1' };
+    const deviceB = { token: 'synthetic_android_token_for_b', binding: 'b854aac2-868e-466a-9480-9003448936d1' };
+    const fenceA = (await androidState(a)).sessionFence;
+    const fenceB = (await androidState(b)).sessionFence;
+    await register(a, { ...deviceA, sessionFence: fenceA }).expect(200);
+    await register(b, { ...deviceB, sessionFence: fenceB }).expect(200);
+    const testAndroid = push.testAndroid.bind(push);
+    // Deliberately revoke after controller authentication but before the active-view read.
+    const atLookup = vi.spyOn(push, 'testAndroid').mockImplementationOnce(async (session, stamp) => {
+      await ctx.pool.query('update session set revoked_at = now() where id = $1', [session.sessionId]);
+      return testAndroid(session, stamp);
+    });
+    try {
+      await http().post('/api/push/android/test').set('Cookie', a).send({ sessionFence: fenceA }).expect(200, { sent: 0 });
+    } finally { atLookup.mockRestore(); }
+    await http().post('/api/push/android/test').set('Cookie', a).send({ sessionFence: fenceA }).expect(401, { error: 'signed_out' });
+    await ctx.pool.query(
+      "update session set last_seen = now() - interval '91 days' where id = (select session_id from android_push_device where token = $1)",
+      [deviceB.token],
+    );
+    await http().post('/api/push/android/test').set('Cookie', b).send({ sessionFence: fenceB }).expect(401, { error: 'signed_out' });
+    expect(android.sent).toEqual([]);
+    expect(cap.sent).toEqual([]);
   });
 
   it('rejects a different cookie-session fence and a missing fence without moving the Android token', async () => {
