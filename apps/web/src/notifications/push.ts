@@ -31,6 +31,11 @@ export const pushConfig = () => (cfgCache ??= fetch('/api/push/config').then(r =
 /** Tests only. */
 export const resetPushConfig = () => { cfgCache = null; };
 
+async function currentSub(): Promise<PushSubscription | null> {
+  try { const reg = await navigator.serviceWorker.getRegistration(); return (await reg?.pushManager.getSubscription()) ?? null; } catch { return null; }
+}
+
+/** Where push stands on this device. Never asks the browser for permission. */
 export async function pushState(cfg?: PushConfig): Promise<PushState> {
   if (isStoreBuild) return androidState(cfg);
   const c = cfg ?? (await pushConfig());

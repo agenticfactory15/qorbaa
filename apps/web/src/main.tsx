@@ -38,8 +38,8 @@ if (isStoreBuild) {
     requestAnimationFrame(() => endLaunch());
   }
   void import('./platform/startPreview').then(({ startPreview }) => startPreview()).then(
-    ready => { if (ready) renderApp(); else showUnconfiguredPreview(); },
-    showUnconfiguredPreview,
+    ready => { if (ready) renderApp(); else showUnavailableStore(); },
+    showUnavailableStore,
   );
 } else {
   renderApp();
