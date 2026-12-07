@@ -1,3 +1,6 @@
+import { useState } from 'react';
+import { isStoreBuild } from '../platform/buildTarget';
+import { ApiError, googleText } from './api';
 import './google-button.css';
 
 // «Sign in with Google» as Google's branding guidelines ask (owner, 2026-11-24): the standard light button (dark on the
@@ -25,10 +28,26 @@ export function GoogleLogo({ size = 20 }: { size?: number }) {
 
 /** A link to the Google sign-in start; the accessible name is the visible label, which always contains «Google». */
 export function GoogleButton({ href, kind = 'continue' }: { href: string; kind?: keyof typeof GOOGLE_LABEL }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const label = <><GoogleLogo /><span className="gsi-label">{GOOGLE_LABEL[kind]}</span></>;
+  if (isStoreBuild) {
+    async function open() {
+      setBusy(true);
+      setError(null);
+      try {
+        const { openAndroidGoogle } = await import('../platform/androidGoogle');
+        await openAndroidGoogle(href.endsWith('mode=link') ? 'link' : 'signin');
+      } catch (cause) {
+        setError(googleText(cause instanceof ApiError ? cause.code : 'failed')?.text ?? 'تعذّر فتح تسجيل الدخول مع Google.');
+      } finally {
+        setBusy(false);
+      }
+    }
+    return <><button className="gsi-btn" type="button" disabled={busy} onClick={() => void open()}>{label}</button>
+      {error && <p className="alert" role="alert">{error}</p>}</>;
+  }
   return (
-    <a className="gsi-btn" href={href}>
-      <GoogleLogo />
-      <span className="gsi-label">{GOOGLE_LABEL[kind]}</span>
-    </a>
+    <a className="gsi-btn" href={href}>{label}</a>
   );
 }
