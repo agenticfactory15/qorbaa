@@ -127,22 +127,35 @@ def switch_runtime(name):
     if tmp.is_symlink() or tmp.exists():tmp.unlink()
     tmp.symlink_to(name);os.replace(tmp,link)
 def assert_no_active_operations(base_dir=BASE):
-    """Refuse control-plane installation/update while any deploy, rollback, SRE, or backup unit is active."""
-    active=pathlib.Path(base_dir)/'active'
-    if active.exists():
-        job_id=active.read_text().strip()
-        if re.fullmatch('[0-9a-f]{24}',job_id):
-            for prefix in ('qorbaa-release-','qorbaa-sre-'):
-                if subprocess.run(['systemctl','is-active','--quiet',prefix+job_id+'.service']).returncode==0:
+    """Fail-closed guard: refuse install/update while any deploy, rollback, SRE, backup, or queued job is active."""
+    for marker_name, prefix in (('active', 'qorbaa-release-'), ('active-sre', 'qorbaa-sre-')):
+        marker=pathlib.Path(base_dir)/marker_name
+        if marker.exists():
+            job_id=marker.read_text().strip()
+            if re.fullmatch('[0-9a-f]{24}',job_id):
+                res=subprocess.run(['systemctl','is-active',prefix+job_id+'.service'],stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,text=True)
+                if res.stdout.strip() not in ('inactive','failed','unknown'):
                     raise SystemExit('An approved deploy, rollback, or SRE operation is active; setup makes no changes during it.')
     listed=subprocess.run(
-        ['systemctl','list-units','--type=service','--state=running,activating,reloading','--no-legend','--plain',
+        ['systemctl','list-units','--type=service','--state=running,activating,reloading,deactivating','--no-legend','--plain',
          'qorbaa-release-*.service','qorbaa-sre-*.service','qorbaa-backup.service','qorbaa-restore-test.service'],
         stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,text=True,
     )
-    if listed.returncode==0 and any(line.strip() for line in listed.stdout.splitlines()):
+    if listed.returncode!=0:
+        raise SystemExit('Cannot verify idle systemd units (systemctl list-units failed); refusing to modify control plane.')
+    if any(line.strip() for line in listed.stdout.splitlines()):
         raise SystemExit('An approved deploy, rollback, SRE, or backup unit is active; setup makes no changes during it.')
-def install_text(path,text,mode):path.write_text(text);os.chown(path,0,0);path.chmod(mode)
+    queued=subprocess.run(['systemctl','list-jobs','--no-legend','--plain'],stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,text=True)
+    if queued.returncode!=0:
+        raise SystemExit('Cannot verify idle systemd job queue (systemctl list-jobs failed); refusing to modify control plane.')
+    if any(re.search(r'\bqorbaa-(?:release|sre|backup|restore-test)\b',line) for line in queued.stdout.splitlines()):
+        raise SystemExit('A Qorbaa deploy, SRE, backup, or restore-test job is queued; setup makes no changes during it.')
+def atomic_copy(src,dst,mode):
+    tmp=dst.with_name(dst.name+'.tmp')
+    shutil.copyfile(src,tmp);os.chown(tmp,0,0);tmp.chmod(mode);os.replace(tmp,dst)
+def install_text(path,text,mode):
+    tmp=path.with_name(path.name+'.tmp')
+    tmp.write_text(text);os.chown(tmp,0,0);tmp.chmod(mode);os.replace(tmp,path)
 def directory(path,mode):path.mkdir(parents=True,exist_ok=True);os.chown(path,0,0);path.chmod(mode)
 if __name__=='__main__':
  control_plane_only=sys.argv[1:]==['--control-plane-only']
@@ -150,11 +163,16 @@ if __name__=='__main__':
  if os.geteuid()!=0:raise SystemExit('Run this initial setup command with sudo.')
  for exe in ['sudo','visudo','systemd-run','docker','ssh-keygen']:
   if not shutil.which(exe):raise SystemExit('Required existing host tool missing: '+exe)
- directory(BASE,0o755)
+ if not control_plane_only:
+  directory(BASE,0o755)
+ elif not BASE.is_dir():
+  raise SystemExit('Existing control-plane base directory missing; run full install.py first.')
  setup_lock=(BASE/'control.lock').open('a');fcntl.flock(setup_lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
  assert_no_active_operations(BASE)
- directory(LIB,0o755);directory(BASE/'jobs',0o700);directory(PRIVATE,0o700)
- for account_user,account_home in ((USER,HOME),(SRE_USER,SRE_HOME)):
+ if not control_plane_only:
+  directory(LIB,0o755);directory(BASE/'jobs',0o700);directory(PRIVATE,0o700)
+ accounts=((SRE_USER,SRE_HOME),) if control_plane_only else ((USER,HOME),(SRE_USER,SRE_HOME))
+ for account_user,account_home in accounts:
   try:
    account=pwd.getpwnam(account_user)
    if account.pw_dir!=str(account_home):raise SystemExit('Existing account differs; refusing to take over it.')
@@ -185,53 +203,61 @@ if __name__=='__main__':
   stale=running_images_note(active)
   if stale:print('NOTE: running '+', '.join(stale)+' image(s) differ from what the configuration now names; the deployer\'s rollback-images stage handles this (docs/operations/ORACLE-IMAGE-IDENTITY.md).')
   switch_runtime(runtime.name)
- for name in ('control.py','sre.py','scrub.py'):
-  shutil.copyfile(HERE/name,LIB/name);os.chown(LIB/name,0,0);(LIB/name).chmod(0o644)
+ # Install helper dependencies atomically BEFORE control.py so control.py never runs with missing siblings.
+ for name in ('scrub.py','sre.py','control.py'):
+  atomic_copy(HERE/name,LIB/name,0o644)
   print('INSTALLED '+name+' sha256='+hashlib.sha256((LIB/name).read_bytes()).hexdigest())
- install_text(pathlib.Path('/usr/local/sbin/qorbaa-deploy-control'),'#!/bin/sh\nexec /usr/bin/python3 -I /usr/local/lib/qorbaa-deploy/control.py control\n',0o755)
- install_text(pathlib.Path('/usr/local/bin/qorbaa-deploy-ssh'),'#!/bin/sh\nexec /usr/bin/python3 -I /usr/local/lib/qorbaa-deploy/control.py ssh\n',0o755)
+ if not control_plane_only:
+  install_text(pathlib.Path('/usr/local/sbin/qorbaa-deploy-control'),'#!/bin/sh\nexec /usr/bin/python3 -I /usr/local/lib/qorbaa-deploy/control.py control\n',0o755)
+  install_text(pathlib.Path('/usr/local/bin/qorbaa-deploy-ssh'),'#!/bin/sh\nexec /usr/bin/python3 -I /usr/local/lib/qorbaa-deploy/control.py ssh\n',0o755)
  install_text(pathlib.Path('/usr/local/sbin/qorbaa-sre-control'),'#!/bin/sh\nexec /usr/bin/python3 -I /usr/local/lib/qorbaa-deploy/control.py control-sre\n',0o755)
  install_text(pathlib.Path('/usr/local/bin/qorbaa-sre-ssh'),'#!/bin/sh\nexec /usr/bin/python3 -I /usr/local/lib/qorbaa-deploy/control.py ssh-sre\n',0o755)
  key=PRIVATE/'id_ed25519'
- if not key.exists():run(['ssh-keygen','-q','-t','ed25519','-N','','-C','qorbaa-github-actions-to-oracle','-f',key])
- os.chown(key,0,0);key.chmod(0o600)
- public=(PRIVATE/'id_ed25519.pub').read_text().strip()
- install_text(HOME/'.ssh/authorized_keys','restrict,command="/usr/local/bin/qorbaa-deploy-ssh" '+public+'\n',0o644)
+ if not control_plane_only:
+  if not key.exists():run(['ssh-keygen','-q','-t','ed25519','-N','','-C','qorbaa-github-actions-to-oracle','-f',key])
+  os.chown(key,0,0);key.chmod(0o600)
+  public=(PRIVATE/'id_ed25519.pub').read_text().strip()
+  install_text(HOME/'.ssh/authorized_keys','restrict,command="/usr/local/bin/qorbaa-deploy-ssh" '+public+'\n',0o644)
  sre_key=PRIVATE/'sre_id_ed25519'
  if not sre_key.exists():run(['ssh-keygen','-q','-t','ed25519','-N','','-C','qorbaa-sre-github-actions-to-oracle','-f',sre_key])
  os.chown(sre_key,0,0);sre_key.chmod(0o600)
  sre_public=(PRIVATE/'sre_id_ed25519.pub').read_text().strip()
  install_text(SRE_HOME/'.ssh/authorized_keys','restrict,command="/usr/local/bin/qorbaa-sre-ssh" '+sre_public+'\n',0o644)
  # Explicit empty-argument rules: no generic sudo/python/docker/systemctl access; SRE role physically isolated from deploy.
- for sudo_user,sudo_target,sudo_name in ((USER,'/usr/local/sbin/qorbaa-deploy-control','qorbaa-deploy'),(SRE_USER,'/usr/local/sbin/qorbaa-sre-control','qorbaa-sre')):
+ sudo_specs=((SRE_USER,'/usr/local/sbin/qorbaa-sre-control','qorbaa-sre'),) if control_plane_only else ((USER,'/usr/local/sbin/qorbaa-deploy-control','qorbaa-deploy'),(SRE_USER,'/usr/local/sbin/qorbaa-sre-control','qorbaa-sre'))
+ for sudo_user,sudo_target,sudo_name in sudo_specs:
   sudoers=pathlib.Path('/etc/sudoers.d')/sudo_name
   candidate=PRIVATE/(sudo_name+'.sudoers.candidate')
   install_text(candidate,sudo_user+' ALL=(root) NOPASSWD: '+sudo_target+' ""\n',0o440)
-  run(['visudo','-cf',candidate]);shutil.copyfile(candidate,sudoers);sudoers.chmod(0o440)
+  run(['visudo','-cf',candidate]);atomic_copy(candidate,sudoers,0o440)
   run(['visudo','-cf',sudoers])
  hostkey=pathlib.Path('/etc/ssh/ssh_host_ed25519_key.pub').read_text().split()
  known='84.13.138.215 '+hostkey[0]+' '+hostkey[1]+'\n'
- install_text(PRIVATE/'known_hosts',known,0o644)
+ if not control_plane_only or not (PRIVATE/'known_hosts').is_file():
+  install_text(PRIVATE/'known_hosts',known,0o644)
  # Exercise exact sudo permission and command rejection without starting deployment.
  req=b'{"action":"status","id":"000000000000000000000000"}'
- run(['runuser','-u',USER,'--','sudo','-n','--','/usr/local/sbin/qorbaa-deploy-control'],input=req)
+ if not control_plane_only:
+  run(['runuser','-u',USER,'--','sudo','-n','--','/usr/local/sbin/qorbaa-deploy-control'],input=req)
  run(['runuser','-u',SRE_USER,'--','sudo','-n','--','/usr/local/sbin/qorbaa-sre-control'],input=req)
  # Verify real SSH key authentication, forced-command rejection, and SRE deploy-channel isolation on loopback.
  ssh_base=['ssh','-F','/dev/null','-T','-o','BatchMode=yes','-o','IdentitiesOnly=yes','-o','StrictHostKeyChecking=yes','-o','HostKeyAlias=84.13.138.215','-o','UserKnownHostsFile='+str(PRIVATE/'known_hosts'),'-o','ConnectTimeout=10']
- ssh=ssh_base+['-i',str(key),USER+'@127.0.0.1']
- result=run(ssh+['status 000000000000000000000000'],stdout=subprocess.PIPE)
- if json.loads(result.stdout).get('status')!='unknown':raise SystemExit('Unexpected local SSH protocol response')
- denied=subprocess.run(ssh+['id'],stdout=subprocess.PIPE,stderr=subprocess.PIPE)
- if denied.returncode==0:raise SystemExit('SSH must reject arbitrary commands')
+ if not control_plane_only:
+  ssh=ssh_base+['-i',str(key),USER+'@127.0.0.1']
+  result=run(ssh+['status 000000000000000000000000'],stdout=subprocess.PIPE)
+  if json.loads(result.stdout).get('status')!='unknown':raise SystemExit('Unexpected local SSH protocol response')
+  denied=subprocess.run(ssh+['id'],stdout=subprocess.PIPE,stderr=subprocess.PIPE)
+  if denied.returncode==0:raise SystemExit('SSH must reject arbitrary commands')
  sre_ssh=ssh_base+['-i',str(sre_key),SRE_USER+'@127.0.0.1']
  sre_result=run(sre_ssh+['status 000000000000000000000000'],stdout=subprocess.PIPE)
  if json.loads(sre_result.stdout).get('status')!='unknown':raise SystemExit('Unexpected local SRE SSH protocol response')
  for forbidden in ('id','deploy '+('0'*40)+' '+('0'*24),'rollback '+('0'*40)+' '+('0'*24)):
   if subprocess.run(sre_ssh+[forbidden],stdout=subprocess.PIPE,stderr=subprocess.PIPE).returncode==0:
    raise SystemExit('SRE SSH channel must reject: '+forbidden.split()[0])
- print('PASS: dedicated deploy and SRE keys authenticate; arbitrary commands and SRE deploy/rollback are rejected.')
+ print('PASS: SRE key authenticates; arbitrary commands and SRE deploy/rollback are rejected.')
  print('SETUP COMPLETE. No deployment or Caddy reload performed.')
- print('GitHub secret ORACLE_DEPLOY_KEY: copy private key locally from '+str(key)+' (never paste into chat/logs).')
+ if not control_plane_only:
+  print('GitHub secret ORACLE_DEPLOY_KEY: copy private key locally from '+str(key)+' (never paste into chat/logs).')
  print('GitHub secret ORACLE_SRE_KEY: copy private key locally from '+str(sre_key)+' (never paste into chat/logs).')
  print('GitHub variable ORACLE_KNOWN_HOSTS (public host-key pin):')
  print(known.strip())

@@ -340,7 +340,12 @@ class BackupQualificationAndPolicyTests(unittest.TestCase):
                 pass
             fake_systemd = subprocess.CompletedProcess(
                 ['systemctl'], 0,
-                stdout=f'ExecStart={{ path={script} ; argv[]={script} ; ignore_errors=no }}\nDropInPaths=\n',
+                stdout=(
+                    f'ExecStart={{ path={script} ; argv[]={script} ; ignore_errors=no }}\n'
+                    'ExecStartPre=\nExecStartPost=\n'
+                    f'EnvironmentFiles=-{env_file} (ignore_errors=yes)\n'
+                    'DropInPaths=\n'
+                ),
                 stderr='',
             )
             with patch.object(sre, '_run_cmd', return_value=fake_systemd):
@@ -352,6 +357,16 @@ class BackupQualificationAndPolicyTests(unittest.TestCase):
             serialized = json.dumps(q_ok)
             for secret_val in ('oci-s3', 'independent-sftp', 'age1qqq', str(kh)):
                 self.assertNotIn(secret_val, serialized)
+
+            # 5. DropInPaths or multiple ExecStart commands or different EnvironmentFiles -> rejected
+            for bad_stdout in (
+                f'ExecStart={{ path={script} ; argv[]={script} }}\nEnvironmentFiles=-{env_file}\nDropInPaths=/etc/systemd/system/qorbaa-backup.service.d/override.conf\n',
+                f'ExecStart={{ path={script} ; argv[]={script} }} ; {{ path=/bin/sh ; argv[]=/bin/sh }}\nEnvironmentFiles=-{env_file}\nDropInPaths=\n',
+                f'ExecStart={{ path={script} ; argv[]={script} }}\nEnvironmentFiles=/tmp/other.env\nDropInPaths=\n',
+            ):
+                bad_proc = subprocess.CompletedProcess(['systemctl'], 0, stdout=bad_stdout, stderr='')
+                with patch.object(sre, '_run_cmd', return_value=bad_proc):
+                    self.assertFalse(sre._systemd_execstart_matches('qorbaa-backup.service', script, {}, expected_env_file=env_file))
 
     def test_backup_retry_policy_blocks_unqualified_producer_and_enforces_single_retry(self):
         unqualified = {
@@ -488,33 +503,77 @@ class BackupQualificationAndPolicyTests(unittest.TestCase):
                     c.control({'action': 'deploy', 'sha': SHA, 'id': JOB4}, role='deploy')
                 spawn.assert_not_called()
 
+    def test_recent_layer1_restarts_counts_nonzero_die_and_resets_on_healthy(self):
+        events_stdout = '\n'.join([
+            json.dumps({'time': 1005, 'Action': 'die', 'Actor': {'Attributes': {'exitCode': '1'}}}),
+            json.dumps({'time': 1010, 'Action': 'health_status: healthy', 'Actor': {'Attributes': {}}}),
+            json.dumps({'time': 1020, 'Action': 'die', 'Actor': {'Attributes': {'exitCode': '137'}}}),
+            json.dumps({'time': 1025, 'Action': 'die', 'Actor': {'Attributes': {'exitCode': '0'}}}),
+            json.dumps({'time': 1030, 'Action': 'restart', 'Actor': {'Attributes': {}}}),
+            json.dumps({'time': 1040, 'Action': 'die', 'Actor': {'Attributes': {'exitCode': '1'}}}),
+        ])
+        fake_events = subprocess.CompletedProcess(['docker'], 0, stdout=events_stdout, stderr='')
+        with patch.object(sre, '_run_cmd', return_value=fake_events):
+            count = sre._recent_layer1_restarts('cid123', {}, since_epoch=1000, until_epoch=1100)
+        # First die (1005) was reset by healthy (1010); exitCode 0 (1025) and manual restart (1030) ignored -> 2 crashes (1020, 1040)
+        self.assertEqual(count, 2)
+
+    def test_corrupt_policy_state_fails_closed_and_upstream_strings_are_sanitized(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            bad_policy = pathlib.Path(tmp) / 'sre-policy.json'
+            bad_policy.write_text('{corrupt json', encoding='utf-8')
+            with self.assertRaises(ValueError):
+                sre.load_policy_state(bad_policy, strict=True)
+
+        fake_ps = subprocess.CompletedProcess(['docker'], 0, stdout='api_cid\n', stderr='')
+        fake_ops = subprocess.CompletedProcess(['docker'], 0, stdout=json.dumps({
+            'backup': {'state': 'ok', 'lastOk': 'NOT-A-TIMESTAMP PII=أحمد', 'lastFail': '2026-12-06T10:00:00Z', 'bytes': 100, 'tables': 5},
+            'offsite': {'state': 'ok', 'lastOk': None, 'lastFail': None, 'bytes': None, 'tables': None},
+            'restore_test': {'state': 'ok', 'lastOk': None, 'lastFail': None, 'bytes': None, 'tables': None},
+            'warning': False,
+        }), stderr='')
+        with patch.object(sre, '_run_cmd', side_effect=[fake_ps, fake_ops]):
+            cleaned, status = sre._read_ops_cli_status({})
+        self.assertEqual(status, 'ok')
+        self.assertIsNone(cleaned['backup']['lastOk'])
+        self.assertEqual(cleaned['backup']['lastFail'], '2026-12-06T10:00:00Z')
+
     def test_install_blocks_when_sre_or_deploy_or_backup_unit_is_active(self):
         with tempfile.TemporaryDirectory() as tmp:
             base = pathlib.Path(tmp)
-            (base / 'active').write_text(JOB2, encoding='utf-8')
+            (base / 'active-sre').write_text(JOB2, encoding='utf-8')
 
             def fake_sre_active(args, **kw):
-                unit = args[-1]
-                rc = 0 if unit == f'qorbaa-sre-{JOB2}.service' else 3
-                return subprocess.CompletedProcess(args, rc, stdout='', stderr='')
+                if 'is-active' in args and args[-1] == f'qorbaa-sre-{JOB2}.service':
+                    return subprocess.CompletedProcess(args, 0, stdout='active\n', stderr='')
+                return subprocess.CompletedProcess(args, 0, stdout='inactive\n', stderr='')
 
             with patch.object(install.subprocess, 'run', side_effect=fake_sre_active):
                 with self.assertRaises(SystemExit):
                     install.assert_no_active_operations(base)
 
-            def fake_list_units_active(args, **kw):
-                if 'list-units' in args:
-                    return subprocess.CompletedProcess(args, 0, stdout='qorbaa-backup.service loaded active running\n', stderr='')
-                return subprocess.CompletedProcess(args, 3, stdout='', stderr='')
+            (base / 'active-sre').unlink()
 
-            with patch.object(install.subprocess, 'run', side_effect=fake_list_units_active):
+            def fake_list_units_failed(args, **kw):
+                if 'list-units' in args:
+                    return subprocess.CompletedProcess(args, 1, stdout='', stderr='dbus error')
+                return subprocess.CompletedProcess(args, 0, stdout='', stderr='')
+
+            with patch.object(install.subprocess, 'run', side_effect=fake_list_units_failed):
+                with self.assertRaises(SystemExit):
+                    install.assert_no_active_operations(base)
+
+            def fake_queued_job(args, **kw):
+                if 'list-jobs' in args:
+                    return subprocess.CompletedProcess(args, 0, stdout='42 qorbaa-backup.service start waiting\n', stderr='')
+                return subprocess.CompletedProcess(args, 0, stdout='', stderr='')
+
+            with patch.object(install.subprocess, 'run', side_effect=fake_queued_job):
                 with self.assertRaises(SystemExit):
                     install.assert_no_active_operations(base)
 
             def fake_all_idle(args, **kw):
-                if 'list-units' in args:
-                    return subprocess.CompletedProcess(args, 0, stdout='', stderr='')
-                return subprocess.CompletedProcess(args, 3, stdout='', stderr='')
+                return subprocess.CompletedProcess(args, 0, stdout='', stderr='')
 
             with patch.object(install.subprocess, 'run', side_effect=fake_all_idle):
                 install.assert_no_active_operations(base)

@@ -16,6 +16,7 @@ import re
 import shutil
 import socket
 import ssl
+import stat
 import subprocess
 import time
 
@@ -49,6 +50,8 @@ DEPLOY_STATE_DIR = pathlib.Path('/opt/qurba/.deploy/mvp-upgrade')
 RUN_ID_RE = re.compile(r'[0-9]{8}T[0-9]{6}Z-[0-9a-f]{4}')
 STAGE_RE = re.compile(r'[a-z0-9-]+')
 SHA256_RE = re.compile(r'[0-9a-f]{64}')
+ISO_TS_RE = re.compile(r'\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|\+00:00)')
+ALLOWED_READY_STATES = frozenset({'ready', 'ok', 'degraded', 'not_ready'})
 MAX_LOG_READ_BYTES = 128 * 1024
 
 # D-056 / AGENT-OPS.md §4 policy bounds
@@ -135,13 +138,17 @@ def extract_run_and_stage_from_job_log(job_log_text):
             cand = stripped[5:].strip()
             if STAGE_RE.fullmatch(cand):
                 last_stage = cand
-        elif 'Protected evidence:' in stripped or 'Report:' in stripped:
-            match = re.search(r'[\\/]([0-9]{8}T[0-9]{6}Z-[0-9a-f]{4})(?:\b|[\\/])', stripped)
+        elif stripped.startswith('UPGRADE STOPPED:') and 'Protected evidence:' in stripped:
+            match = re.search(r'Protected evidence:\s*\S+[\\/]([0-9]{8}T[0-9]{6}Z-[0-9a-f]{4})\s*\Z', stripped)
             if match:
                 run_id = match.group(1)
-            exc = re.search(r'UPGRADE STOPPED:\s*([A-Za-z0-9_]+Error|AssertionError|RuntimeError)', stripped)
+            exc = re.search(r'^UPGRADE STOPPED:\s*([A-Za-z0-9_]+Error|AssertionError|RuntimeError)', stripped)
             if exc:
                 exception_name = exc.group(1)
+        elif stripped.startswith('MVP V3 READY:') and 'Report:' in stripped:
+            match = re.search(r'Report:\s*\S+[\\/]([0-9]{8}T[0-9]{6}Z-[0-9a-f]{4})[\\/]report\.json\s*\Z', stripped)
+            if match:
+                run_id = match.group(1)
     return run_id, last_stage, exception_name
 
 
@@ -198,7 +205,13 @@ def diagnose_deploy(job_data, job_log_path, runtime_dir, state_dir=None):
             exception_name = candidate
             break
 
+    stage_log_text = ''
+    stage_log_path = _safe_stage_log_path(state_dir, run_id, stage) if (run_id and stage) else None
+    if stage_log_path is not None:
+        stage_log_text = _read_tail(stage_log_path)
+
     status = job_data.get('status', 'unknown')
+    evidence_bound = bool(run_id and (report is not None or stage_log_path is not None))
     base_result = {
         'id': job_id,
         'action': job_data.get('action'),
@@ -207,7 +220,7 @@ def diagnose_deploy(job_data, job_log_path, runtime_dir, state_dir=None):
         'started_at': job_data.get('started_at'),
         'finished_at': job_data.get('finished_at'),
         'exit_code': job_data.get('exit_code'),
-        'evidence_bound': bool(run_id),
+        'evidence_bound': evidence_bound,
         'raw_logs_withheld': True,
     }
     if 'deployed_commit' in job_data:
@@ -234,11 +247,6 @@ def diagnose_deploy(job_data, job_log_path, runtime_dir, state_dir=None):
             'owner_approval_required': False,
         })
         return base_result
-
-    stage_log_text = ''
-    stage_log_path = _safe_stage_log_path(state_dir, run_id, stage) if (run_id and stage) else None
-    if stage_log_path is not None:
-        stage_log_text = _read_tail(stage_log_path)
 
     classification = scrub.classify_deploy_failure(
         stage=stage,
@@ -325,27 +333,50 @@ def _systemctl_show(unit, safe_env):
 
 
 def _recent_layer1_restarts(cid, safe_env, since_epoch, until_epoch):
-    """Count Layer-1 Docker restart events for this container within the current incident window."""
+    """Count non-zero container crash ('die') events in the current incident window since last healthy event.
+
+    Docker's automatic restart-policy path emits 'die' (not 'restart', which is emitted by explicit API restarts).
+    Any intervening 'health_status: healthy' event resets the incident failure counter so separate incidents
+    within the 30-minute window are never combined.
+    """
     res = _run_cmd(
         DOCKER + [
             'events',
             '--since', str(int(since_epoch)),
             '--until', str(int(until_epoch)),
             '--filter', 'container=' + cid,
-            '--filter', 'event=restart',
-            '--format', '{{.Time}}',
+            '--filter', 'event=die',
+            '--filter', 'event=health_status',
+            '--format', '{{json .}}',
         ],
         safe_env=safe_env,
         timeout=10,
     )
     if res is None or res.returncode != 0:
         return 0
-    events = []
+    crash_count = 0
     for line in res.stdout.splitlines():
         raw = line.strip()
-        if raw.isdigit() and int(raw) > int(since_epoch):
-            events.append(int(raw))
-    return len(events)
+        if not raw:
+            continue
+        try:
+            ev = json.loads(raw)
+        except ValueError:
+            continue
+        ev_time = ev.get('time')
+        if not isinstance(ev_time, int) or ev_time <= int(since_epoch):
+            continue
+        action = str(ev.get('Action') or ev.get('status') or '')
+        if action == 'health_status: healthy':
+            crash_count = 0
+        elif action == 'die':
+            exit_code = ((ev.get('Actor') or {}).get('Attributes') or {}).get('exitCode')
+            try:
+                if exit_code is not None and int(exit_code) != 0:
+                    crash_count += 1
+            except (TypeError, ValueError):
+                pass
+    return crash_count
 
 
 def inspect_containers(safe_env, policy_state=None, now=None):
@@ -469,8 +500,9 @@ def _local_origin_probes():
                         parsed = json.loads(body.decode('utf-8', errors='replace'))
                         if isinstance(parsed.get('migrations'), int):
                             entry['migrations'] = parsed['migrations']
-                        if isinstance(parsed.get('status'), str):
-                            entry['ready_state'] = parsed['status']
+                        ready_val = parsed.get('status')
+                        if isinstance(ready_val, str):
+                            entry['ready_state'] = ready_val if ready_val in ALLOWED_READY_STATES else 'unknown'
                     except ValueError:
                         pass
                 probes[path] = entry
@@ -547,12 +579,14 @@ def _read_ops_cli_status(safe_env):
     for kind in ('backup', 'offsite', 'restore_test'):
         item = raw.get(kind)
         if isinstance(item, dict):
+            last_ok = item.get('lastOk')
+            last_fail = item.get('lastFail')
             cleaned[kind] = {
                 'state': item.get('state') if item.get('state') in ('ok', 'late', 'failing', 'never') else 'unknown',
-                'lastOk': item.get('lastOk') if isinstance(item.get('lastOk'), str) else None,
-                'lastFail': item.get('lastFail') if isinstance(item.get('lastFail'), str) else None,
-                'bytes': item.get('bytes') if isinstance(item.get('bytes'), int) else None,
-                'tables': item.get('tables') if isinstance(item.get('tables'), int) else None,
+                'lastOk': last_ok if (isinstance(last_ok, str) and ISO_TS_RE.fullmatch(last_ok)) else None,
+                'lastFail': last_fail if (isinstance(last_fail, str) and ISO_TS_RE.fullmatch(last_fail)) else None,
+                'bytes': item.get('bytes') if type(item.get('bytes')) is int and item['bytes'] >= 0 else None,
+                'tables': item.get('tables') if type(item.get('tables')) is int and item['tables'] >= 0 else None,
             }
         else:
             cleaned[kind] = {'state': 'unknown', 'lastOk': None, 'lastFail': None, 'bytes': None, 'tables': None}
@@ -572,31 +606,46 @@ def _parse_env_file(env_file):
     return values
 
 
-def _systemd_execstart_matches(unit, expected_script_path, safe_env):
-    """Verify via systemctl show that unit's ExecStart invokes the exact approved script path."""
+def _systemd_execstart_matches(unit, expected_script_path, safe_env, expected_env_file=None):
+    """Verify via systemctl show that unit has no drop-ins/extra commands and uses the exact approved script & env."""
     res = _run_cmd(
-        [SYSTEMCTL, 'show', unit, '--property=ExecStart,DropInPaths'],
+        [SYSTEMCTL, 'show', unit, '--property=ExecStart,ExecStartPre,ExecStartPost,EnvironmentFiles,DropInPaths'],
         safe_env=safe_env,
         timeout=10,
     )
     if res is None or res.returncode != 0:
         return False
+    props = {}
     exec_lines = []
     for line in res.stdout.splitlines():
         k, sep, v = line.partition('=')
-        if sep and k == 'ExecStart' and v.strip():
-            exec_lines.append(v.strip())
+        if not sep:
+            continue
+        val = v.strip()
+        if k == 'ExecStart' and val:
+            exec_lines.append(val)
+        else:
+            props[k] = val
+    if props.get('DropInPaths') or props.get('ExecStartPre') or props.get('ExecStartPost'):
+        return False
     if len(exec_lines) != 1:
         return False
     expected = str(expected_script_path)
     line = exec_lines[0]
-    match = re.search(r'\bpath=([^;\s]+)', line)
-    if match and match.group(1) == expected:
-        argv_match = re.search(r'\bargv\[\]=([^;]+)', line)
-        if not argv_match:
-            return True
-        return argv_match.group(1).strip() == expected
-    return line == expected
+    # Must contain exactly one ExecStart command with exact path and argv[].
+    path_matches = re.findall(r'\bpath=([^;\s]+)', line)
+    argv_matches = re.findall(r'\bargv\[\]=([^;]+)', line)
+    if len(path_matches) != 1 or path_matches[0] != expected:
+        return False
+    if len(argv_matches) != 1 or argv_matches[0].strip() != expected:
+        return False
+    if expected_env_file is not None:
+        env_raw = props.get('EnvironmentFiles', '')
+        env_expected = str(expected_env_file)
+        env_tokens = [tok.lstrip('-') for tok in env_raw.split() if tok and not tok.startswith('(')]
+        if env_tokens != [env_expected]:
+            return False
+    return True
 
 
 def verify_backup_producer_qualified(safe_env=None, script_path=None, env_file=None, manifest_path=None, require_root=True):
@@ -650,7 +699,7 @@ def verify_backup_producer_qualified(safe_env=None, script_path=None, env_file=N
         except OSError:
             failures.append('backup_script_unreadable')
 
-    if not _systemd_execstart_matches(BACKUP_SERVICE, script_path, safe_env or {}):
+    if not _systemd_execstart_matches(BACKUP_SERVICE, script_path, safe_env or {}, expected_env_file=env_file):
         failures.append('systemd_execstart_mismatch')
 
     offsite_configured = False
@@ -678,8 +727,16 @@ def verify_backup_producer_qualified(safe_env=None, script_path=None, env_file=N
             if ':' in oci and ':' in offsite and oci.split(':', 1)[0] == offsite.split(':', 1)[0]:
                 failures.append('backup_remotes_not_distinct')
             kh_path = pathlib.Path(known_hosts) if known_hosts else None
-            if not kh_path or not kh_path.is_file() or kh_path.is_symlink() or kh_path.stat().st_size == 0:
+            if not kh_path or not kh_path.is_file() or kh_path.is_symlink():
                 failures.append('sftp_known_hosts_missing_or_empty')
+            else:
+                kh_st = kh_path.stat()
+                if kh_st.st_size == 0:
+                    failures.append('sftp_known_hosts_missing_or_empty')
+                elif require_root and getattr(kh_st, 'st_uid', 0) != 0:
+                    failures.append('sftp_known_hosts_not_root_owned')
+                elif os.name == 'posix' and (kh_st.st_mode & 0o022):
+                    failures.append('sftp_known_hosts_writable_by_non_root')
         except OSError:
             failures.append('backup_env_unreadable')
 
@@ -690,19 +747,26 @@ def verify_backup_producer_qualified(safe_env=None, script_path=None, env_file=N
     }
 
 
-def load_policy_state(path):
+def load_policy_state(path, strict=False):
+    """Load persisted SRE retry/restart state. When strict=True (mutations), fail closed on corrupt/unreadable state."""
     path = pathlib.Path(path)
-    if not path.is_file() or path.is_symlink():
+    if path.is_symlink():
+        if strict:
+            raise PermissionError('Policy state file must not be a symlink')
+        return {'backup_retries': [], 'service_restarts': {}}
+    if not path.exists():
         return {'backup_retries': [], 'service_restarts': {}}
     try:
         data = json.loads(path.read_text(encoding='utf-8'))
         if not isinstance(data, dict):
-            return {'backup_retries': [], 'service_restarts': {}}
+            raise ValueError('Policy state must be a JSON object')
         return {
             'backup_retries': list(data.get('backup_retries') or []),
             'service_restarts': dict(data.get('service_restarts') or {}),
         }
     except (OSError, ValueError):
+        if strict:
+            raise
         return {'backup_retries': [], 'service_restarts': {}}
 
 
@@ -758,10 +822,14 @@ def evaluate_backup_retry_policy(backup_info, policy_state, now=None):
             'retry_limit': BACKUP_AGENT_RETRY_LIMIT,
         }
 
+    # Only advance window_start when all required backup targets (primary + offsite if configured) succeeded.
     last_ok_epoch = _parse_iso_epoch((backup_info.get('backup') or {}).get('lastOk'))
+    offsite_ok_epoch = _parse_iso_epoch((backup_info.get('offsite') or {}).get('lastOk')) if offsite_cfg else last_ok_epoch
     window_start = now - BACKUP_RETRY_WINDOW_SECONDS
-    if last_ok_epoch is not None and window_start < last_ok_epoch <= now:
-        window_start = last_ok_epoch
+    if last_ok_epoch is not None and offsite_ok_epoch is not None:
+        both_ok = min(last_ok_epoch, offsite_ok_epoch)
+        if window_start < both_ok <= now:
+            window_start = both_ok
 
     recent = [
         t for t in (policy_state.get('backup_retries') or [])
@@ -948,7 +1016,7 @@ def run_service_restart(service, runtime_dir, safe_env, log_path):
 
 
 def append_audit(audit_path, action, outcome, target=None, reason=None, error_class=None, role=None):
-    """Append a durable (fsynced), scrubbed audit record (JSONL) to root-only audit log."""
+    """Append a durable (fsynced), symlink-safe, root-only 0600 audit record (JSONL)."""
     entry = {
         'timestamp': _now_iso(),
         'action': scrub.scrub_line(str(action or 'unknown'))[:64],
@@ -964,12 +1032,25 @@ def append_audit(audit_path, action, outcome, target=None, reason=None, error_cl
         entry['error_class'] = scrub.scrub_line(str(error_class))[:64]
     path = pathlib.Path(audit_path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open('a', encoding='utf-8') as handle:
-        handle.write(json.dumps(entry, sort_keys=True) + '\n')
-        handle.flush()
-        os.fsync(handle.fileno())
+    if path.is_symlink():
+        raise PermissionError('Audit log must not be a symlink')
+    flags = os.O_WRONLY | os.O_CREAT | os.O_APPEND | getattr(os, 'O_NOFOLLOW', 0)
+    fd = os.open(str(path), flags, 0o600)
     try:
-        path.chmod(0o600)
-    except OSError:
-        pass
+        st = os.fstat(fd)
+        if not stat.S_ISREG(st.st_mode):
+            raise PermissionError('Audit log must be a regular file')
+        if os.name == 'posix':
+            if os.geteuid() == 0 and st.st_uid != 0:
+                raise PermissionError('Audit log must be owned by root')
+            if st.st_mode & 0o077:
+                os.fchmod(fd, 0o600)
+                st = os.fstat(fd)
+                if st.st_mode & 0o077:
+                    raise PermissionError('Audit log must remain mode 0600')
+        payload = (json.dumps(entry, sort_keys=True) + '\n').encode('utf-8')
+        os.write(fd, payload)
+        os.fsync(fd)
+    finally:
+        os.close(fd)
     return entry

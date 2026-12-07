@@ -47,22 +47,25 @@ The separation between owner-approved deployment actions and routine SRE actions
 ### Pinned control-plane file SHA-256 checksums (Linux LF)
 
 ```text
-823658716ce35231680006f8fc5407beb20c646b6c916649ce34b1589906a774  ops/oracle/server/control.py
-8485c74dd45e02b463e08462ff4f8b4ba1c70ddd7ba9f2901c4312802be19fe1  ops/oracle/server/sre.py
-216d87ce135aeb8acfff7dec2bacb434e9dfa083c717abbd948fb2349108842b  ops/oracle/server/scrub.py
-e081ebccc515631a4eb92f56001fd66b401054f707cc30845188f5f3757d05e5  ops/oracle/server/install.py
+da4d803d4aff348f08320bda632f6627b939fbedaf40cd4be92d140ceee2a7a8  control.py
+efbf4354f6877730fd6807834a0d3bb09d7eae6837b38a1bb8c1d6fa92cf57b2  sre.py
+216d87ce135aeb8acfff7dec2bacb434e9dfa083c717abbd948fb2349108842b  scrub.py
+be28016bf2c82d7ee50a4e46aaa1b2dfb679269b959e132d4f50f054e7773103  install.py
 ```
 
 ### Single reversible installation procedure (on Oracle, after PR #191 merge to `main`)
+
+Files are copied into a root-only (`0700`) staging directory **before** verifying SHA-256 checksums and executing `install.py --control-plane-only`, eliminating any verification-to-install TOCTOU race. `--control-plane-only` leaves `qorbaa-deploy` wrappers, `authorized_keys`, `/etc/sudoers.d/qorbaa-deploy`, and `/usr/local/lib/qorbaa-deploy/runtime` completely untouched.
 
 ```bash
 set -euo pipefail
 TARGET_COMMIT="<MERGED_MAIN_COMMIT_SHA>"   # Exact merged commit SHA on origin/main
 
-# 1. Pre-install reversible snapshot
+# 1. Pre-install reversible snapshot (root-only)
 TS=$(date -u +%Y%m%dT%H%M%SZ)
 SNAP="/opt/qurba/.deploy/control-plane-rollback-$TS"
-sudo install -d -m 700 "$SNAP"
+STAGE="/opt/qurba/.deploy/control-plane-stage-$TS"
+sudo install -d -m 700 "$SNAP" "$STAGE"
 sudo cp -a /usr/local/lib/qorbaa-deploy/control.py "$SNAP/control.py"
 sudo readlink /usr/local/lib/qorbaa-deploy/runtime | sudo tee "$SNAP/runtime.target"
 
@@ -72,17 +75,21 @@ sudo -u "$SRC_OWNER" git -C /opt/qurba/source fetch origin main
 sudo -u "$SRC_OWNER" git -C /opt/qurba/source merge-base --is-ancestor "$TARGET_COMMIT" origin/main
 sudo -u "$SRC_OWNER" git -C /opt/qurba/source checkout --detach "$TARGET_COMMIT"
 
-# 3. Verify exact SHA-256 fingerprints before installing
-(cd /opt/qurba/source && sha256sum -c <<'SUMS'
-823658716ce35231680006f8fc5407beb20c646b6c916649ce34b1589906a774  ops/oracle/server/control.py
-8485c74dd45e02b463e08462ff4f8b4ba1c70ddd7ba9f2901c4312802be19fe1  ops/oracle/server/sre.py
-216d87ce135aeb8acfff7dec2bacb434e9dfa083c717abbd948fb2349108842b  ops/oracle/server/scrub.py
-e081ebccc515631a4eb92f56001fd66b401054f707cc30845188f5f3757d05e5  ops/oracle/server/install.py
+# 3. Stage into root-only directory and verify exact SHA-256 fingerprints BEFORE executing as root
+for f in control.py sre.py scrub.py install.py; do
+  sudo install -m 600 -o root -g root "/opt/qurba/source/ops/oracle/server/$f" "$STAGE/$f"
+done
+(cd "$STAGE" && sudo sha256sum -c <<'SUMS'
+da4d803d4aff348f08320bda632f6627b939fbedaf40cd4be92d140ceee2a7a8  control.py
+efbf4354f6877730fd6807834a0d3bb09d7eae6837b38a1bb8c1d6fa92cf57b2  sre.py
+216d87ce135aeb8acfff7dec2bacb434e9dfa083c717abbd948fb2349108842b  scrub.py
+be28016bf2c82d7ee50a4e46aaa1b2dfb679269b959e132d4f50f054e7773103  install.py
 SUMS
 )
 
-# 4. Install ONLY the SRE control plane (runtime snapshot & Codex fixes untouched; remediation disabled by default)
-sudo python3 /opt/qurba/source/ops/oracle/server/install.py --control-plane-only
+# 4. Install ONLY the SRE control plane from root-only staging (runtime, qorbaa-deploy & Codex fixes untouched)
+sudo python3 "$STAGE/install.py" --control-plane-only
+sudo rm -rf "$STAGE"
 ```
 
 ### Register dedicated GitHub secret

@@ -143,7 +143,11 @@ def unit_active(job, action=None):
             stderr=subprocess.DEVNULL,
             text=True,
         )
-        if result.stdout.strip() in ('active', 'activating', 'reloading'):
+        state = result.stdout.strip()
+        if state in ('active', 'activating', 'reloading', 'deactivating'):
+            return True
+        if state not in ('inactive', 'failed', 'unknown'):
+            # Fail closed when systemd returns an unrecognized state.
             return True
     return False
 
@@ -163,7 +167,7 @@ def storage_status():
 
 
 def remediation_enabled(action):
-    """Fail-closed server-side opt-in gate: backup-retry and service-restart are DISABLED by default."""
+    """Fail-closed server-side opt-in gate (strict root-owned 0600): DISABLED by default."""
     filename = REMEDIATION_OPT_IN.get(action)
     if not filename:
         return False
@@ -172,7 +176,7 @@ def remediation_enabled(action):
         return False
     try:
         st = flag.stat()
-        if os.name == 'posix' and (st.st_uid != 0 or (st.st_mode & 0o022)):
+        if os.name == 'posix' and (st.st_uid != 0 or (st.st_mode & 0o077)):
             return False
     except OSError:
         return False
@@ -322,12 +326,13 @@ def control(req, role=None):
             _audit(action, existing.get('status', 'unknown'), target=job, reason='idempotent_replay', role=role)
             return public(existing)
 
-        active = BASE / 'active'
-        if active.exists():
-            previous = active.read_text().strip()
-            if valid(previous, HEX24) and unit_active(previous):
-                _audit(action, 'busy', target=job, reason='active_' + previous, role=role, required=True)
-                return {'status': 'busy', 'id': previous}
+        for marker_name, marker_action in (('active', 'deploy'), ('active-sre', 'backup-retry')):
+            marker = BASE / marker_name
+            if marker.exists():
+                previous = marker.read_text().strip()
+                if valid(previous, HEX24) and unit_active(previous, marker_action):
+                    _audit(action, 'busy', target=job, reason='active_' + previous, role=role, required=True)
+                    return {'status': 'busy', 'id': previous}
 
         policy_path = BASE / 'sre-policy.json'
         policy_state_to_save = None
@@ -346,7 +351,7 @@ def control(req, role=None):
             return disabled_resp
 
         if action == 'backup-retry':
-            policy_state = sre.load_policy_state(policy_path)
+            policy_state = sre.load_policy_state(policy_path, strict=True)
             b_info = sre.backup_status(SAFE_ENV, policy_path)
             decision = sre.evaluate_backup_retry_policy(b_info, policy_state)
             if not decision['allowed']:
@@ -371,7 +376,7 @@ def control(req, role=None):
 
         elif action == 'service-restart':
             service = req['service']
-            policy_state = sre.load_policy_state(policy_path)
+            policy_state = sre.load_policy_state(policy_path, strict=True)
             containers = sre.inspect_containers(SAFE_ENV, policy_state=policy_state)
             decision = sre.evaluate_service_restart_policy(service, containers.get(service, {}), policy_state)
             if not decision['allowed']:
@@ -409,7 +414,9 @@ def control(req, role=None):
             started_at=datetime.datetime.now(datetime.timezone.utc).isoformat(),
         )
         save(path, data)
-        active.write_text(job)
+        # Keep BASE/active exclusively for deploy/rollback so installed image-maintenance.py stays compatible.
+        marker = BASE / ('active-sre' if action in REMEDIATION_OPT_IN else 'active')
+        marker.write_text(job)
         try:
             _spawn_worker(job, action)
         except Exception:
@@ -465,12 +472,14 @@ def worker(job):
                 report_path = approved / 'mvp/LAST-REPORT.json'
                 if report_path.is_file() and not report_path.is_symlink():
                     try:
-                        summary = json.loads(report_path.read_text())
-                        commit = summary.get('commit')
-                        if valid(commit, HEX40) and commit == data.get('sha'):
-                            data['deployed_commit'] = commit
-                            if isinstance(summary.get('migrations'), int):
-                                data['migrations'] = summary['migrations']
+                        started_epoch = float(data.get('started_epoch') or 0)
+                        if report_path.stat().st_mtime >= started_epoch - 1.0:
+                            summary = json.loads(report_path.read_text())
+                            commit = summary.get('commit')
+                            if valid(commit, HEX40) and (action == 'rollback' or commit == data.get('sha')):
+                                data['deployed_commit'] = commit
+                                if isinstance(summary.get('migrations'), int):
+                                    data['migrations'] = summary['migrations']
                     except (ValueError, OSError):
                         pass
             data.update(
@@ -491,6 +500,17 @@ def worker(job):
         return code
 
     if action == 'backup-retry':
+        if not remediation_enabled('backup-retry'):
+            data.update(
+                status='failed',
+                exit_code=1,
+                summary='Scheduled backup retry revoked before execution.',
+                error_class='backup_retry_failed',
+                finished_at=datetime.datetime.now(datetime.timezone.utc).isoformat(),
+            )
+            save(JOBS / (job + '.json'), data)
+            _audit(action, 'disabled', target=job, reason='remediation_revoked', role='sre', required=True)
+            return 1
         try:
             code = sre.run_backup_retry(SAFE_ENV, log_path)
         finally:
@@ -502,11 +522,22 @@ def worker(job):
                 finished_at=datetime.datetime.now(datetime.timezone.utc).isoformat(),
             )
             save(JOBS / (job + '.json'), data)
-            _audit(action, data['status'], target=job, error_class=data.get('error_class'), role='sre')
+            _audit(action, data['status'], target=job, error_class=data.get('error_class'), role='sre', required=True)
         return code
 
     if action == 'service-restart':
         service = data['service']
+        if not remediation_enabled('service-restart'):
+            data.update(
+                status='failed',
+                exit_code=1,
+                summary='Allow-listed service restart revoked before execution.',
+                error_class='service_restart_failed',
+                finished_at=datetime.datetime.now(datetime.timezone.utc).isoformat(),
+            )
+            save(JOBS / (job + '.json'), data)
+            _audit(action, 'disabled', target=service + ':' + job, reason='remediation_revoked', role='sre', required=True)
+            return 1
         approved = RUNTIME.resolve()
         _verify_root_owned([approved, approved / 'compose.yaml'])
         try:
@@ -520,7 +551,7 @@ def worker(job):
                 finished_at=datetime.datetime.now(datetime.timezone.utc).isoformat(),
             )
             save(JOBS / (job + '.json'), data)
-            _audit(action, data['status'], target=service + ':' + job, error_class=data.get('error_class'), role='sre')
+            _audit(action, data['status'], target=service + ':' + job, error_class=data.get('error_class'), role='sre', required=True)
         return code
 
     raise ValueError('Unsupported worker action')
