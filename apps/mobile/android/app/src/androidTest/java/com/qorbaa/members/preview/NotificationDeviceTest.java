@@ -32,6 +32,7 @@ public class NotificationDeviceTest {
             return;
         }
         assertNotNull("Expected the actual Android permission controller", allow);
+        device.executeShellCommand("screencap -p /sdcard/Download/qorbaa-permission.png");
         String response = InstrumentationRegistry.getArguments().getString("permissionResponse", "allow");
         if ("deny".equals(response)) {
             UiObject2 deny = permissionButton("permission_deny_button", 3_000);
@@ -43,10 +44,19 @@ public class NotificationDeviceTest {
             allow.click();
         }
         assertNull(permissionButton("permission_allow_button", 4_000));
+        if (!"allow".equals(response)) {
+            UiObject2 settings = device.wait(Until.findObject(By.text("إعدادات الإشعارات")), 5_000);
+            assertNotNull("Expected the app's explicit settings option", settings);
+            settings.click();
+            assertTrue(device.wait(Until.hasObject(By.pkg("com.android.settings").depth(0)), 8_000));
+            device.pressBack();
+        }
         device.pressHome();
         device.executeShellCommand("am start -n " + app.getPackageName() + "/" + MainActivity.class.getName());
         assertNull("Permission dialog must not repeat on resume", permissionButton("permission_allow_button", 4_000));
         assertEquals(app.getPackageName(), device.getCurrentPackageName());
+        assertTrue("Member WebView should recover after returning to the app",
+                device.wait(Until.hasObject(By.clazz("android.webkit.WebView")), 12_000));
         assertEquals("allow".equals(response), app.checkSelfPermission("android.permission.POST_NOTIFICATIONS")
                 == android.content.pm.PackageManager.PERMISSION_GRANTED);
     }

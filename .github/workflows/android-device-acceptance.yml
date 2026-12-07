@@ -61,6 +61,7 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/android-evidence"
           git rev-parse HEAD > "$RUNNER_TEMP/android-evidence/commit.txt"
+          printf '%s\n' "${{ github.event.pull_request.head.sha || github.sha }}" > "$RUNNER_TEMP/android-evidence/candidate-head.txt"
           sha256sum apps/mobile/android/app/build/outputs/apk/debug/app-debug.apk \
             apps/mobile/android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk \
             > "$RUNNER_TEMP/android-evidence/apk-sha256.txt"
@@ -144,7 +145,7 @@ jobs:
           result_dir="qorbaa-android/${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
           gcloud firebase test android run --type=instrumentation --app="$app" --test="$tests" \
             --device="model=$TEST_LAB_MODEL,version=33,locale=en,orientation=portrait" \
-            --no-auto-google-login --timeout=5m --num-flaky-test-attempts=0 \
+            --no-auto-google-login --directories-to-pull=/sdcard/Download --timeout=5m --num-flaky-test-attempts=0 \
             --results-dir="$result_dir" 2>&1 | tee lab-evidence/test-lab.txt
       - uses: actions/upload-artifact@v4
         if: always()

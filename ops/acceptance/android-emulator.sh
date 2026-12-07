@@ -10,13 +10,19 @@ collect() {
   adb exec-out screencap -p > "$output/final.png" || true
 }
 trap collect EXIT
+adb shell mkdir -p /sdcard/Download
+adb shell cmd connectivity airplane-mode enable
 adb install "$app"
 adb install -t "$tests"
 for response in allow deny dismiss; do
+  adb shell rm -f /sdcard/Download/qorbaa-permission.png
   adb shell pm clear "$package" | grep -Fx Success
   adb shell am instrument -w -e class com.qorbaa.members.preview.NotificationDeviceTest \
     -e permissionResponse "$response" "$package.test/androidx.test.runner.AndroidJUnitRunner" |
     tee "$output/$response.txt"
   grep -F 'OK (1 test)' "$output/$response.txt"
+  if adb shell test -f /sdcard/Download/qorbaa-permission.png; then
+    adb pull /sdcard/Download/qorbaa-permission.png "$output/$response-permission.png"
+  fi
   adb exec-out screencap -p > "$output/$response.png"
 done
