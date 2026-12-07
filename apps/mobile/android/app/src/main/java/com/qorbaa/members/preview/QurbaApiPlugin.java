@@ -255,6 +255,7 @@ public class QurbaApiPlugin extends Plugin {
     private void send(PluginCall call) {
         HttpURLConnection connection = null;
         boolean changesSession = false;
+        boolean changesPushSession = false;
         try {
             URI origin = URI.create(getConfig().getString("origin", ""));
             URI relative = URI.create(call.getString("path", ""));
@@ -274,6 +275,10 @@ public class QurbaApiPlugin extends Plugin {
                 activeSessionMutations++;
                 sessionEpoch++;
                 if (pendingTemplate != null) pendingTemplate.discard();
+            }
+            if (QurbaPushBinding.changesSession(method, url.getPath())) {
+                QurbaPushPlugin.beginSessionChange(getContext(), url.getPath().equals("/api/auth/logout"));
+                changesPushSession = true;
             }
             connection = (HttpURLConnection) url.toURL().openConnection();
             configure(connection, method);
@@ -299,6 +304,10 @@ public class QurbaApiPlugin extends Plugin {
             }
             String responseType = connection.getContentType();
             byte[] data = readBody(status >= 400 ? connection.getErrorStream() : connection.getInputStream());
+            if (changesPushSession) {
+                changesPushSession = false;
+                QurbaPushPlugin.endSessionChange(getContext());
+            }
             call.resolve(new JSObject()
                 .put("status", status)
                 .put("contentType", responseType == null ? "" : responseType)
@@ -307,6 +316,7 @@ public class QurbaApiPlugin extends Plugin {
             call.reject("Preview API request failed");
         } finally {
             if (connection != null) connection.disconnect();
+            if (changesPushSession) QurbaPushPlugin.endSessionChange(getContext());
             if (changesSession) synchronized (templateLock) { activeSessionMutations--; }
         }
     }

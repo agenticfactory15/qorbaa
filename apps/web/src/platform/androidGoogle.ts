@@ -1,7 +1,6 @@
 import { ApiError, redeemAndroidGoogle, startAndroidGoogle } from '../auth/api';
 import { previewApi } from './previewApi';
 import { afterPreviewSignIn } from './previewLinks';
-import { clearAndroidPush } from './androidPush';
 
 const PENDING = 'qurba.android.google';
 const tokenPattern = /^[A-Za-z0-9_-]{43}$/;
@@ -54,7 +53,6 @@ export async function finishAndroidGoogle(ticket: string): Promise<string | null
   }
   redeeming = true;
   try {
-    if (pending.mode === 'signin') await clearAndroidPush();
     const { mode } = await redeemAndroidGoogle(ticket, pending.proof);
     return mode === 'link' ? '/account?google=linked' : afterPreviewSignIn(pending.search);
   } catch (error) {

@@ -77,6 +77,23 @@ describe.skipIf(!testUrl)('push worker', () => {
     expect(android.sent).toHaveLength(2);
   });
 
+  it('confirms delivery without extending an idle or revoked session', async () => {
+    android.enabled = true;
+    const member = await verified(ctx, 'fahd');
+    const device = { token: 'synthetic_android_device_token', binding: 'f854aac2-868e-466a-9480-9003448936d1' };
+    const { sessionFence } = await androidState(member);
+    await register(member, { ...device, sessionFence }).expect(200);
+    const [{ session_id: id }] = (await ctx.pool.query('select session_id from android_push_device')).rows;
+    const seen = new Date(Date.now() - 30 * 864e5);
+    await ctx.pool.query('update session set last_seen = $1 where id = $2', [seen, id]);
+    expect((await androidState(member)).binding).toBe(device.binding);
+    const activity = await ctx.pool.query('select last_seen from session where id = $1', [id]);
+    expect(activity.rows[0].last_seen).toEqual(seen);
+    await http().delete(`/api/auth/sessions/${id}`).set('Cookie', member).expect(200);
+    await http().get('/api/push/android').set('Cookie', member).expect(401);
+    expect(android.sent).toHaveLength(0);
+  });
+
   it('fences an Android test before lookup and sends only the cookie session’s active binding', async () => {
     android.enabled = true;
     const a = await verified(ctx, 'fahd');

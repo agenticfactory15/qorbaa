@@ -1,4 +1,5 @@
 import { registerPlugin } from '@capacitor/core';
+import { beginAndroidSessionChange, changesAndroidSession } from './androidPushSession';
 
 type NativeRequest = { path: string; method: string; contentType?: string; body?: string };
 type NativeResponse = { status: number; contentType: string; body: string };
@@ -45,7 +46,14 @@ export function withPreviewApi(fetchWeb: typeof fetch, requestNative: typeof pre
     }
 
     checkAbort(request.signal);
-    const response = await requestNative(payload);
+    const done = changesAndroidSession(request.method, decodeURIComponent(url.pathname))
+      ? beginAndroidSessionChange() : undefined;
+    let response: NativeResponse;
+    try {
+      response = await requestNative(payload);
+    } finally {
+      done?.();
+    }
     checkAbort(request.signal);
     if (response.status >= 300 && response.status < 400) throw new TypeError('Preview API redirects are disabled');
 
