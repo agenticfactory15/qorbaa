@@ -14,9 +14,17 @@ adb shell mkdir -p /sdcard/Download
 adb shell cmd connectivity airplane-mode enable
 adb install "$app"
 adb install -t "$tests"
-for response in allow deny dismiss; do
+api=$(adb shell getprop ro.build.version.sdk | tr -d '\r')
+responses=(allow)
+if [ "$api" -ge 33 ]; then responses+=(deny dismiss); fi
+for response in "${responses[@]}"; do
   adb shell rm -f /sdcard/Download/qorbaa-permission.png
   adb shell pm clear "$package" | grep -Fx Success
+  if [ "$api" -ge 33 ]; then
+    permission=android.permission.POST_NOTIFICATIONS
+    adb shell pm revoke "$package" "$permission"
+    adb shell pm clear-permission-flags "$package" "$permission" user-set user-fixed
+  fi
   adb shell am instrument -w -e class com.qorbaa.members.preview.NotificationDeviceTest \
     -e permissionResponse "$response" "$package.test/androidx.test.runner.AndroidJUnitRunner" |
     tee "$output/$response.txt"
