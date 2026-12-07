@@ -73,11 +73,17 @@ for state in eligible granted denied dismissed; do
       ;;
     granted)
       wait_for 'class="android.webkit.WebView"' "$state-ui"
-      ! grep -Fq ':id/permission_allow_button' "$evidence/$state-ui.xml"
+      if grep -Fq ':id/permission_allow_button' "$evidence/$state-ui.xml"; then
+        echo "Unexpected system permission prompt: $state" >&2
+        exit 1
+      fi
       ;;
     denied|dismissed)
       wait_for 'إعدادات الإشعارات' "$state-ui"
-      ! grep -Fq ':id/permission_allow_button' "$evidence/$state-ui.xml"
+      if grep -Fq ':id/permission_allow_button' "$evidence/$state-ui.xml"; then
+        echo "Unexpected system permission prompt: $state" >&2
+        exit 1
+      fi
       ;;
   esac
   printf '%s\t%s\n' "$state" passed | tee -a "$evidence/results.tsv"
