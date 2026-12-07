@@ -46,7 +46,7 @@ describe.skipIf(!testUrl)('push worker', () => {
     expect(r.body.sessionFence).toMatch(/^[0-9a-f]{64}$/);
     return r.body as { binding: string | null; sessionFence: string };
   };
-  const register = (cookie: string, data: AndroidPushDevice & { sessionFence: string }) =>
+  const register = (cookie: string, data: AndroidPushDevice & { sessionFence: string; expectedPreviousBinding?: string }) =>
     http().post('/api/push/android').set('Cookie', cookie).send(data);
 
   it('sends Android test and inbox alerts only while the opted-in session is active, independently of Web Push', async () => {
@@ -137,6 +137,55 @@ describe.skipIf(!testUrl)('push worker', () => {
     expect(devices.rows).toEqual([{ token, binding: next.binding }]);
     await register(b, next).expect(200);
     expect((await androidState(b)).binding).toBe(next.binding);
+    expect(android.sent).toEqual([]);
+  });
+
+  it('transfers a shared token between active sessions only with an exact previous-binding CAS', async () => {
+    android.enabled = true;
+    const a = await verified(ctx, 'fahd');
+    const b = await verified(ctx, 'noura');
+    const aStart = await androidState(a);
+    const bStart = await androidState(b);
+    const token = 'synthetic_android_shared_token';
+    const old = { token, binding: 'a854aac2-868e-466a-9480-9003448936d1', sessionFence: aStart.sessionFence };
+    const next = { token, binding: 'b854aac2-868e-466a-9480-9003448936d1', sessionFence: bStart.sessionFence };
+    const priorB = { ...next, token: 'synthetic_android_other_b_token', binding: 'c854aac2-868e-466a-9480-9003448936d1' };
+    const refusal = { error: 'android_binding_conflict' };
+    await register(a, old).expect(200);
+    await register(b, priorB).expect(200);
+    await register(b, next).expect(409, refusal);
+    await register(b, { ...next, expectedPreviousBinding: 'invalid-proof' }).expect(409, refusal);
+    await register(b, { ...next, expectedPreviousBinding: priorB.binding }).expect(409, refusal);
+    expect(await androidState(a)).toEqual({ ...aStart, binding: old.binding });
+    expect(await androidState(b)).toEqual({ ...bStart, binding: priorB.binding });
+    const move = { ...next, expectedPreviousBinding: old.binding };
+    await register(b, move).expect(200);
+    expect(await androidState(a)).toEqual(aStart);
+    expect(await androidState(b)).toEqual({ ...bStart, binding: next.binding });
+    // The previous owner is still logged in, but a delayed request no longer describes the active binding.
+    await register(a, { ...old, expectedPreviousBinding: old.binding }).expect(409, refusal);
+    await register(b, move).expect(200); // Lost response; exact same-session retry needs no new proof.
+    expect((await ctx.pool.query('select token, binding from android_push_device')).rows).toEqual([{ token, binding: next.binding }]);
+    expect(android.sent).toEqual([]);
+  });
+
+  it('allows a fresh same-token opt-in when the prior session has expired', async () => {
+    android.enabled = true;
+    const a = await verified(ctx, 'fahd');
+    const b = await verified(ctx, 'noura');
+    const token = 'synthetic_android_shared_token';
+    const old = { token, binding: 'a854aac2-868e-466a-9480-9003448936d1', sessionFence: (await androidState(a)).sessionFence };
+    const next = { token, binding: 'b854aac2-868e-466a-9480-9003448936d1', sessionFence: (await androidState(b)).sessionFence };
+    await register(a, old).expect(200);
+    expect(await register(b, next).expect(409)).toMatchObject({ body: { error: 'android_binding_conflict' } });
+    await ctx.pool.query(
+      "update session set last_seen = now() - interval '91 days' where id = (select session_id from android_push_device where token = $1)",
+      [token],
+    );
+    await register(a, old).expect(401, { error: 'signed_out' });
+    await register(b, next).expect(200);
+    expect((await androidState(b)).binding).toBe(next.binding);
+    expect((await ctx.pool.query('select token, binding from android_push_device')).rows).toEqual([{ token, binding: next.binding }]);
     expect(android.sent).toEqual([]);
   });
 

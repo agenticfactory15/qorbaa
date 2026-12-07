@@ -17,7 +17,7 @@ export class PushController {
   @Get('push/android') @Header('Cache-Control', 'no-store')
   async android(@Req() req: Request) { return this.push.androidStatus(await this.sessions.require(req)); }
   @Post('push/android') @HttpCode(200)
-  async registerAndroid(@Req() req: Request, @Body() b: { token?: unknown; binding?: unknown; sessionFence?: unknown }) {
+  async registerAndroid(@Req() req: Request, @Body() b: { token?: unknown; binding?: unknown; sessionFence?: unknown; expectedPreviousBinding?: unknown }) {
     return this.push.subscribeAndroid(await this.sessions.require(req), b ?? {});
   }
   @Post('push/android/test') @HttpCode(200)
