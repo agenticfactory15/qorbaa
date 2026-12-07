@@ -70,6 +70,12 @@ Android uses that same Google OAuth client and HTTPS callback. Apply migration 0
 
 Not used by the API: `WEB_ORIGIN` (development seed only), `TEST_DATABASE_URL` (tests only).
 
+### Android Firebase push (separate from Web Push and Google sign-in)
+
+The Android FCM sender is off by default. Only the exact API environment value `FCM_ENABLED=on` together with a usable `FCM_SERVICE_ACCOUNT_B64` enables it; retaining a provisioned credential alone does not turn on delivery. This is read when the API boots, so enabling or disabling takes effect at the next API start/restart. Do not commit, paste, or pass the service-account credential to the Android client. Keep real enablement behind separate approval, configuration matching the app's Firebase project, and controlled physical-device verification. Web Push keeps its own VAPID settings and is unaffected by the Android switch.
+
+While enabled, the signed-in Android app reads a non-cacheable `GET /api/push/android` and echoes its opaque, non-bearer `sessionFence` on `POST /api/push/android` for the same cookie session. A missing or mismatched fence is rejected before any token transfer; logout/expiry/suspension are rechecked under the registration lock. Keep the fence in request memory only, never persist or log it or send it to Firebase. Older clients without the fence must not be distributed against this endpoint. A registration trying to transfer a token from another still-active session must supply the exact previous binding in `expectedPreviousBinding` from the same installation's local trusted state after an explicit opt-in. The API compares it under the token lock and requires a different new binding so the previous proof cannot be reused. A `409 android_binding_conflict` does not expose the live owner's binding or identity, changes nothing, and is not automatically retried. Revoked/expired prior owners and idempotent retries by the current session do not require this proof. The API never stores this field or sends it to Firebase. The native account-switch and user-tap flow still needs review and device validation before distribution.
+
 ## 4. Build
 
 From the repository root, in an ARM64 build environment with Node 22 and pnpm 10.28.0:
