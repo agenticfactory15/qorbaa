@@ -62,15 +62,33 @@ jobs:
           ./gradlew --init-script "$RUNNER_TEMP/qorbaa-central.init.gradle" :app:assembleDebug :app:assembleDebugAndroidTest :app:testDebugUnitTest
           sha256sum app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk |
             tee "$evidence/apk-sha256.txt"
-      - uses: reactivecircus/android-emulator-runner@v2
-        with:
-          api-level: 33
-          arch: x86_64
-          target: google_apis
-          profile: pixel_6
-          emulator-boot-timeout: 900
-          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -accel off
-          script: bash ops/acceptance/android-emulator.sh
+      - name: Run Android 13 emulator acceptance
+        run: |
+          set -euo pipefail
+          evidence="$RUNNER_TEMP/android-evidence"
+          image='system-images;android-33;google_apis;x86_64'
+          sdkmanager --install emulator "$image"
+          printf 'no\n' | avdmanager create avd -n qorbaa-qa -k "$image" -d pixel_6
+          prefix=()
+          if [ ! -r /dev/kvm ] || [ ! -w /dev/kvm ]; then
+            # Reuse the runner's existing KVM device group for the emulator process only.
+            # Leave the device permissions and the runner account unchanged.
+            test -c /dev/kvm
+            group=$(stat -c %G /dev/kvm)
+            prefix=(sudo -n -u "$(id -un)" -g "$group" env "HOME=$HOME" "ANDROID_HOME=$ANDROID_HOME")
+            "${prefix[@]}" test -r /dev/kvm
+            "${prefix[@]}" test -w /dev/kvm
+          fi
+          adb start-server
+          "${prefix[@]}" "$ANDROID_HOME/emulator/emulator" -avd qorbaa-qa -port 5554 -no-window \
+            -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -accel on \
+            > "$evidence/emulator-host.txt" 2>&1 &
+          emulator_pid=$!
+          trap 'adb emu kill >/dev/null 2>&1 || true; kill "$emulator_pid" 2>/dev/null || true' EXIT
+          timeout 180 adb wait-for-device
+          timeout 180 bash -c 'until [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; do sleep 3; done'
+          adb shell input keyevent 82
+          timeout 240 bash ops/acceptance/android-emulator.sh
       - name: Build and verify the unsigned preview AAB
         working-directory: apps/mobile/android
         run: |
