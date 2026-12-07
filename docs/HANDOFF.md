@@ -10,6 +10,10 @@
 A new session has **no memory of earlier conversations**. Everything that matters is in this repository: decisions in the log, requirements in the spec, and this page for the state of the work. Keep this page current at the end of every work session.
 
 
+## Engineering health initiative #166
+
+The [engineering reports index](engineering-health/README.md) links the original audit, updated plan, owner decision matrix, and independent assessment. Use issue [#166](https://github.com/agenticfactory15/qorbaa/issues/166) for initiative tracking. The archive records evidence and proposals for review. Product decisions and initiative closure require owner approval.
+
 ## #152 phase 1 and #154 first priority (2026-12-02, branch `work/gov152`, merged, NOT deployed)
 
 Owner's instruction: merge, do not deploy; deployment only after he approves readiness (D-225). Phase report in Arabic:

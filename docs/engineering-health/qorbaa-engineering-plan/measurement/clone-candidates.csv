@@ -1,0 +1,5 @@
+"file_a","line_a","file_b","line_b","exact_tokens"
+"services/api/src/tree/tree.service.ts","46","apps/web/src/tree/api.ts","29","142"
+"services/api/src/profile/photo.controller.ts","10","services/api/src/help/tree-photo.ts","16","124"
+"services/api/src/relatives/history.service.ts","7","services/api/src/gatherings/gatherings.service.ts","10","103"
+"services/api/src/profile/photo.controller.ts","26","services/api/src/help/tree-photo.ts","36","98"

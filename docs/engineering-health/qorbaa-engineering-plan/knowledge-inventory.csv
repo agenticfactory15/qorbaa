@@ -1,0 +1,88 @@
+path,status,role,follow_up
+.github/pull_request_template.md,Active process,Contributor template,Align with QA-01 and AGT-01 without rewriting history.
+AGENTS.md,Active with conflict,Authority hierarchy and change safety,General no points/rankings wording needs explicit game-scoped D-113 to D-117 and later decisions; preserve other prohibitions.
+CLAUDE.md,Active,Agent entry adapter,Links binding agents and handoff; retain owner no subagents rule.
+README.md,Active with stale portions,Entry pointer,Replace scattered setup entry with one production start route; distinguish PWA and unmerged mobile.
+design-system/README.md,Active,Design source,Canonical brand and tokens.
+docs/HANDOFF.md,Mixed current/historical,Dated status log,Current top references #152; older done tables retain historic decisions and verification levels.
+docs/architecture/ADR-0022-lineage-research.md,Reference,"Design, ADR, spike or architecture contract",Compare approved decisions and current code. ADR-0022 remains domain-specific.
+docs/architecture/ADRS.md,Reference,"Design, ADR, spike or architecture contract",Compare approved decisions and current code. ADR-0022 remains domain-specific.
+docs/architecture/DATA-MODEL.md,Reference,"Design, ADR, spike or architecture contract",Compare approved decisions and current code. ADR-0022 remains domain-specific.
+docs/architecture/FAMILY-GOVERNANCE-152-DESIGN.md,Reference,"Design, ADR, spike or architecture contract",Compare approved decisions and current code. ADR-0022 remains domain-specific.
+docs/architecture/LINEAGE-IMPORT-DESIGN-AR.md,Reference,"Design, ADR, spike or architecture contract",Compare approved decisions and current code. ADR-0022 remains domain-specific.
+docs/architecture/REQUIREMENTS-EVALUATION.md,Reference,"Design, ADR, spike or architecture contract",Compare approved decisions and current code. ADR-0022 remains domain-specific.
+docs/architecture/SOLUTION-ARCHITECTURE.md,Reference,"Design, ADR, spike or architecture contract",Compare approved decisions and current code. ADR-0022 remains domain-specific.
+docs/architecture/VALIDATION-PLAN.md,Reference,"Design, ADR, spike or architecture contract",Compare approved decisions and current code. ADR-0022 remains domain-specific.
+docs/architecture/spikes/SPIKE-A-RESULTS.md,Reference,"Design, ADR, spike or architecture contract",Compare approved decisions and current code. ADR-0022 remains domain-specific.
+docs/architecture/spikes/SPIKE-B-RESULTS.md,Reference,"Design, ADR, spike or architecture contract",Compare approved decisions and current code. ADR-0022 remains domain-specific.
+docs/architecture/spikes/spike-b/list-light.png,Reference,"Design, ADR, spike or architecture contract",Compare approved decisions and current code. ADR-0022 remains domain-specific.
+docs/architecture/spikes/spike-b/tree-dark-zoom2.png,Reference,"Design, ADR, spike or architecture contract",Compare approved decisions and current code. ADR-0022 remains domain-specific.
+docs/architecture/spikes/spike-b/tree-light-zoom0.5.png,Reference,"Design, ADR, spike or architecture contract",Compare approved decisions and current code. ADR-0022 remains domain-specific.
+docs/architecture/spikes/spike-b/tree-light-zoom1.png,Reference,"Design, ADR, spike or architecture contract",Compare approved decisions and current code. ADR-0022 remains domain-specific.
+docs/operations/AGENT-OPS.md,Reference active subject to active runtime,Operational runbook,Check active runtime and redacted operator evidence.
+docs/operations/ANAZAH-ROUND3-PRODUCTION-REVIEW.md,Historical evidence,Operations record or prior handoff,"Keep for provenance, use active runbook for procedure."
+docs/operations/BACKUP-AND-RESTORE.md,Mixed historical/current,Backup policy and instructions,Prototype and pilot subsections do not establish current operational state. Verify operator evidence.
+docs/operations/CODEX-LINEAGE-LOAD-2026-11-14.md,Historical evidence,Operations record or prior handoff,"Keep for provenance, use active runbook for procedure."
+docs/operations/CODEX-TASKS-2026-11-13.md,Historical evidence,Operations record or prior handoff,"Keep for provenance, use active runbook for procedure."
+docs/operations/D108-PRODUCTION-IMPORT.md,Historical evidence,Operations record or prior handoff,"Keep for provenance, use active runbook for procedure."
+docs/operations/D111-CATALOG-COMPLETION.md,Historical evidence,Operations record or prior handoff,"Keep for provenance, use active runbook for procedure."
+docs/operations/DEPLOYMENT-REQUIREMENTS.md,Reference active subject to active runtime,Operational runbook,Check active runtime and redacted operator evidence.
+docs/operations/FOUNDING-IMPORT.md,Reference active subject to active runtime,Operational runbook,Check active runtime and redacted operator evidence.
+docs/operations/GITHUB-ACTIONS-DEPLOY.md,Reference active subject to active runtime,Operational runbook,Check active runtime and redacted operator evidence.
+docs/operations/LINEAGE-RELEASE.md,Reference active subject to active runtime,Operational runbook,Check active runtime and redacted operator evidence.
+docs/operations/ORACLE-DISK-RETENTION.md,Reference active subject to active runtime,Operational runbook,Check active runtime and redacted operator evidence.
+docs/operations/ORACLE-IMAGE-IDENTITY.md,Reference active subject to active runtime,Operational runbook,Check active runtime and redacted operator evidence.
+docs/operations/ORACLE-UPGRADE-MVP-V3.md,Historical baseline,Prior MVP upgrade steps,Old migration-number examples are not current release targets; use current release and expected manifest.
+docs/operations/POSTHOG.md,Reference active subject to active runtime,Operational runbook,Check active runtime and redacted operator evidence.
+docs/product/DECISIONS.md,Active append-only,Approved rules and supersession,Refresh applicability links only; never rewrite original entries.
+docs/product/FAMILY-GOVERNANCE-152.md,Active with later decisions,Approved governance matrix,Read with D-226 to D-228.
+docs/product/GEDCOM-IMPORT.md,Active subordinate,Product specification or scope,Apply latest approved decision and matching scope.
+docs/product/MVP-V3-SCOPE.md,Active subordinate,Product specification or scope,Apply latest approved decision and matching scope.
+docs/product/NEXT-RELEASE-INVENTORY.md,Historical scope snapshot,Product specification or scope,Apply latest approved decision and matching scope.
+docs/product/NEXT-RELEASE-SCOPE-2026-11-16.md,Historical scope snapshot,Product specification or scope,Apply latest approved decision and matching scope.
+docs/product/SPEC.md,Active subordinate,Base requirement IDs,Decisions resolve conflicts.
+docs/quality/QA-HISTORY.md,Historical,Prior run evidence,Retain provenance; distinguish current CI.
+docs/quality/SECURITY-REVIEW-2026-11-13.md,Active process,Contributor template,Align with QA-01 and AGT-01 without rewriting history.
+docs/quality/TESTING.md,Mixed / outdated baseline,Design and test strategy,Prior latest figures describe prototype; replace default operational test instructions with QA-01 lanes.
+docs/reports/152-154-phase1.md,Historical evidence,"Dated report, screenshot or review","Keep commit, scope and date; do not treat pass as production state."
+docs/reports/152-acceptance/01-moderator-settings-flexible.png,Historical evidence,"Dated report, screenshot or review","Keep commit, scope and date; do not treat pass as production state."
+docs/reports/152-acceptance/02-member-settings-readonly.png,Historical evidence,"Dated report, screenshot or review","Keep commit, scope and date; do not treat pass as production state."
+docs/reports/152-acceptance/03-member-my-requests-pending.png,Historical evidence,"Dated report, screenshot or review","Keep commit, scope and date; do not treat pass as production state."
+docs/reports/152-acceptance/04-relative-approvals.png,Historical evidence,"Dated report, screenshot or review","Keep commit, scope and date; do not treat pass as production state."
+docs/reports/152-acceptance/05-moderator-approves-applied.png,Historical evidence,"Dated report, screenshot or review","Keep commit, scope and date; do not treat pass as production state."
+docs/reports/152-acceptance/06-member-my-requests-applied.png,Historical evidence,"Dated report, screenshot or review","Keep commit, scope and date; do not treat pass as production state."
+docs/reports/152-acceptance/07-moderator-content-approval.png,Historical evidence,"Dated report, screenshot or review","Keep commit, scope and date; do not treat pass as production state."
+docs/reports/152-acceptance/08-treasurer-spend-pending.png,Historical evidence,"Dated report, screenshot or review","Keep commit, scope and date; do not treat pass as production state."
+docs/reports/152-acceptance/09-reviewer-approves-spend.png,Historical evidence,"Dated report, screenshot or review","Keep commit, scope and date; do not treat pass as production state."
+docs/reports/152-acceptance/10-treasurer-recorded.png,Historical evidence,"Dated report, screenshot or review","Keep commit, scope and date; do not treat pass as production state."
+docs/reports/152-acceptance/11-moderator-fund-settings.png,Historical evidence,"Dated report, screenshot or review","Keep commit, scope and date; do not treat pass as production state."
+docs/reports/152-acceptance/12-tree-photo-help.png,Historical evidence,"Dated report, screenshot or review","Keep commit, scope and date; do not treat pass as production state."
+docs/reports/152-acceptance/results.json,Historical evidence,"Dated report, screenshot or review","Keep commit, scope and date; do not treat pass as production state."
+docs/reports/152-readiness.md,Historical evidence,"Dated report, screenshot or review","Keep commit, scope and date; do not treat pass as production state."
+docs/reviews/2026-11-11-review-1-readiness.md,Historical evidence,"Dated report, screenshot or review","Keep commit, scope and date; do not treat pass as production state."
+docs/reviews/2026-11-11-review-2-architecture-deep-dive.md,Historical evidence,"Dated report, screenshot or review","Keep commit, scope and date; do not treat pass as production state."
+docs/reviews/2026-11-11-review-3-pwa-and-cost.md,Historical evidence,"Dated report, screenshot or review","Keep commit, scope and date; do not treat pass as production state."
+docs/reviews/2026-11-11-review-4-response-to-seven-decisions.md,Historical evidence,"Dated report, screenshot or review","Keep commit, scope and date; do not treat pass as production state."
+docs/reviews/2026-11-11-review-5-final-positions.md,Historical evidence,"Dated report, screenshot or review","Keep commit, scope and date; do not treat pass as production state."
+docs/reviews/2026-11-11-review-6-privacy-import-agent-ops.md,Historical evidence,"Dated report, screenshot or review","Keep commit, scope and date; do not treat pass as production state."
+docs/reviews/README.md,Historical evidence,"Dated report, screenshot or review","Keep commit, scope and date; do not treat pass as production state."
+docs/ux/APP-STORE-READINESS.md,Outdated for wrapper choice,Historical pre-Capacitor assessment,TWA is an earlier proposal; branch apps/mobile/README.md describes actual Capacitor wrapper.
+docs/ux/COMPONENTS.md,Reference UX,Feature flow or UX guidance,Latest approved requirement wins; not runtime evidence.
+docs/ux/FAMILY-GOVERNANCE-152-UX.md,Reference UX,Feature flow or UX guidance,Latest approved requirement wins; not runtime evidence.
+docs/ux/GAMES-R1.md,Reference UX,Feature flow or UX guidance,Latest approved requirement wins; not runtime evidence.
+docs/ux/GAMES-R2.md,Reference UX,Feature flow or UX guidance,Latest approved requirement wins; not runtime evidence.
+docs/ux/PUSH-ADOPTION.md,Reference UX,Feature flow or UX guidance,Latest approved requirement wins; not runtime evidence.
+docs/ux/UX-GATE-68.md,Reference UX,Feature flow or UX guidance,Latest approved requirement wins; not runtime evidence.
+docs/ux/UX-SPEC.md,Reference UX,Feature flow or UX guidance,Latest approved requirement wins; not runtime evidence.
+docs/ux/changelog/family-changes.png,Reference snapshot,Design artifact or acceptance evidence,Label version and role; retain if linked.
+docs/ux/governance-152/mockup.html,Reference snapshot,Design artifact or acceptance evidence,Label version and role; retain if linked.
+docs/ux/governance-152/sheet-1.png,Reference snapshot,Design artifact or acceptance evidence,Label version and role; retain if linked.
+docs/ux/governance-152/sheet-2.png,Reference snapshot,Design artifact or acceptance evidence,Label version and role; retain if linked.
+docs/ux/governance-152/sheet-3.png,Reference snapshot,Design artifact or acceptance evidence,Label version and role; retain if linked.
+docs/ux/print-tree/approved.png,Reference snapshot,Design artifact or acceptance evidence,Label version and role; retain if linked.
+docs/ux/print-tree/implemented.png,Reference snapshot,Design artifact or acceptance evidence,Label version and role; retain if linked.
+docs/ux/print-tree/mockup.html,Reference snapshot,Design artifact or acceptance evidence,Label version and role; retain if linked.
+marketing/series/STORYBOARD.md,Marketing reference,Creative inputs or status/storyboard,Separate product truth from demo; verify dates and rights before publication.
+marketing/video/README.md,Marketing reference,Creative inputs or status/storyboard,Separate product truth from demo; verify dates and rights before publication.
+marketing/video/REPORT.md,Marketing reference,Creative inputs or status/storyboard,Separate product truth from demo; verify dates and rights before publication.
+prototype/README.md,Conflicting authority wording,Prototype operating guide,UX source of truth claim subordinate to approved product/UX decisions and AGENTS. Asset remains a legacy reference.
