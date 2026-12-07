@@ -1,9 +1,8 @@
 import { Capacitor, registerPlugin } from '@capacitor/core';
 import { isStoreBuild } from './buildTarget';
-import { invalidateAndroidPushSession } from './androidPushSession';
 
 type Permission = 'granted' | 'prompt' | 'denied';
-type Registration = { permission: 'granted'; token: string; binding: string } | { permission: 'denied' };
+type Registration = { permission: 'granted'; token: string; binding: string; previousBindings?: string[] } | { permission: 'denied' };
 
 export const androidPush = registerPlugin<{
   status(): Promise<{ configured: boolean; permission: Permission; binding: string }>;
@@ -15,13 +14,6 @@ export const androidPush = registerPlugin<{
 
 export function hasAndroidPushBridge(): boolean {
   return isStoreBuild && Capacitor.getPlatform() === 'android' && Capacitor.isPluginAvailable('QurbaPush');
-}
-
-export async function clearAndroidPush(): Promise<void> {
-  if (hasAndroidPushBridge()) {
-    invalidateAndroidPushSession();
-    await androidPush.clear().catch(() => undefined);
-  }
 }
 
 export function androidPushDestination(input: string, origin: string): string | null {

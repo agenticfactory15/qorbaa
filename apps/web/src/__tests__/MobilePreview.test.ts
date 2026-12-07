@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it, vi } from 'vitest';
+import { androidPushSignal } from '../platform/androidPushSession';
 import { withPreviewApi } from '../platform/previewApi';
 import { afterPreviewSignIn, previewLinkPath } from '../platform/previewLinks';
 
@@ -28,6 +29,59 @@ describe('packaged preview API', () => {
     expect(await response.json()).toEqual({ verified: true });
     expect(response.headers.has('set-cookie')).toBe(false);
     expect(fetchWeb).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['POST', '/api/auth/login'],
+    ['POST', '/api/auth/logout'],
+    ['DELETE', '/api/auth/sessions/synthetic'],
+    ['POST', '/api/auth/password/reset'],
+    ['POST', '/api/auth/google/android/redeem'],
+    ['GET', '/api/auth/google/callback?code=synthetic'],
+    ['POST', '/api/join/start'],
+    ['POST', '/api/join/answer'],
+    ['POST', '/api/invites/synthetic/verify'],
+  ])('fences prior push work through %s %s', async (method, path) => {
+    const previous = androidPushSignal();
+    let complete!: () => void;
+    const bridge = vi.fn(() => new Promise<{ status: number; contentType: string; body: string }>(resolve => {
+      complete = () => resolve({ status: 200, contentType: 'application/json', body: btoa('{}') });
+    }));
+    const transition = withPreviewApi(vi.fn(), bridge)(path, { method });
+    expect(previous.aborted).toBe(true);
+    expect(androidPushSignal().aborted).toBe(true);
+    complete();
+    await transition;
+    expect(previous.aborted).toBe(true);
+    expect(androidPushSignal().aborted).toBe(false);
+  });
+
+  it('holds a fresh generation until all auth requests settle, including failures', async () => {
+    let complete!: () => void;
+    const bridge = vi.fn()
+      .mockImplementationOnce(() => new Promise(resolve => {
+        complete = () => resolve({ status: 200, contentType: 'application/json', body: btoa('{}') });
+      }))
+      .mockRejectedValueOnce(new Error('offline'));
+    const fetch = withPreviewApi(vi.fn(), bridge);
+    const original = androidPushSignal();
+    const login = fetch('/api/auth/login', { method: 'POST' });
+    await expect(fetch('/api/auth/logout', { method: 'POST' })).rejects.toThrow('offline');
+    expect(androidPushSignal().aborted).toBe(true);
+    expect(original.aborted).toBe(true);
+    complete();
+    await login;
+    expect(androidPushSignal().aborted).toBe(false);
+  });
+
+  it('does not fence a read or a Google-link start', async () => {
+    const signal = androidPushSignal();
+    const bridge = vi.fn(async () => ({ status: 200, contentType: '', body: '' }));
+    const fetch = withPreviewApi(vi.fn(), bridge);
+    await fetch('/api/auth/me');
+    await fetch('/api/auth/google/android/start', { method: 'POST' });
+    expect(androidPushSignal()).toBe(signal);
+    expect(signal.aborted).toBe(false);
   });
 
   it('uses normal browser fetch for resources outside the API namespace and refuses an API redirect', async () => {

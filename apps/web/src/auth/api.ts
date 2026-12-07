@@ -36,23 +36,10 @@ export const getMe = () => call<Me>('me');
 export const addPassword = (email: string, password: string) => call<{ email: string; emailSent: boolean }>('password', { email, password });
 export const resendVerify = () => call<{ emailSent: boolean }>('email/resend', {});
 export const verifyEmail = (token: string) => call<{ ok: true }>('email/verify', { token });
-export async function login(email: string, password: string) {
-  if (isStoreBuild) {
-    const { clearAndroidPush } = await import('../platform/androidPush');
-    await clearAndroidPush();
-  }
-  return call<{ ok: true }>('login', { email, password });
-}
+export const login = (email: string, password: string) => call<{ ok: true }>('login', { email, password });
 export const forgot = (email: string) => call<{ ok: true; mail: boolean }>('password/forgot', { email });
 export const resetPassword = (token: string, password: string) => call<{ ok: true }>('password/reset', { token, password });
-export async function logout() {
-  const result = await call<{ ok: true }>('logout', {});
-  if (isStoreBuild) {
-    const { clearAndroidPush } = await import('../platform/androidPush');
-    await clearAndroidPush();
-  }
-  return result;
-}
+export const logout = () => call<{ ok: true }>('logout', {});
 export interface SessionRow { id: string; device: string | null; createdAt: string; lastSeen: string; current: boolean }
 export const getSessions = () => call<SessionRow[]>('sessions');
 export async function endSession(id: string): Promise<void> {

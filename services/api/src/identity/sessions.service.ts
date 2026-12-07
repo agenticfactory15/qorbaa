@@ -19,22 +19,21 @@ export class SessionsService {
   }
 
   /** The signed-in account of this request, or null. Revoked sessions and inactive accounts never count. */
-  async current(req: Request): Promise<CurrentSession | null> {
+  async current(req: Request, activity: 'touch' | 'read-only' = 'touch'): Promise<CurrentSession | null> {
     const token = readCookie(req, SESSION_COOKIE);
     if (!token || !looksLikeToken(token)) return null;
-    const r = await this.pool.query<{ id: string; account_id: string }>(
-      `update session s set last_seen = now() from account a
-        where s.token_hash = $1 and s.revoked_at is null and a.id = s.account_id and a.status = 'active'
-          and s.last_seen > now() - interval '90 days'
-        returning s.id, s.account_id`,
-      [hashToken(token)],
-    );
+    const active = `s.token_hash = $1 and s.revoked_at is null and a.id = s.account_id and a.status = 'active'
+          and s.last_seen > now() - interval '90 days'`;
+    const r = await this.pool.query<{ id: string; account_id: string }>(activity === 'touch'
+      ? `update session s set last_seen = now() from account a where ${active} returning s.id, s.account_id`
+      : `select s.id, s.account_id from session s join account a on a.id = s.account_id where ${active}`, [hashToken(token)]);
+
     const row = r.rows[0];
     return row ? { sessionId: row.id, accountId: row.account_id } : null;
   }
 
-  async require(req: Request): Promise<CurrentSession> {
-    const s = await this.current(req);
+  async require(req: Request, activity: 'touch' | 'read-only' = 'touch'): Promise<CurrentSession> {
+    const s = await this.current(req, activity);
     if (!s) throw new UnauthorizedException({ error: 'signed_out' });
     return s;
   }

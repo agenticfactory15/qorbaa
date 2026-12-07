@@ -257,6 +257,49 @@ describe('Android registration uses one session-scoped lane; no real Firebase', 
     } finally { window.removeEventListener('qurba:push', event); }
   });
 
+  it('uses only native previous-binding proofs after a conflict on explicit opt-in', async () => {
+    setup();
+    const register = vi.fn()
+      .mockImplementationOnce(() => reply({ error: 'android_binding_conflict' }, 409))
+      .mockImplementationOnce(() => reply({ error: 'android_binding_conflict' }, 409))
+      .mockImplementation(() => reply({ ok: true }));
+    vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) => {
+      if (url.endsWith('/config')) return reply({ androidEnabled: true });
+      if (init?.method === 'POST') return register(JSON.parse(String(init.body)));
+      return reply({ binding: null, sessionFence: fenceB });
+    }));
+    vi.mocked(androidPush.enable).mockResolvedValue({
+      ...registration('fresh'), previousBindings: ['retired-active', 'retired-pending'],
+    });
+
+    await syncPush();
+    expect(register).not.toHaveBeenCalled();
+    expect(androidPush.enable).not.toHaveBeenCalled();
+    expect(await enablePush()).toBe('on');
+    expect(register.mock.calls.map(([request]) => [request.sessionFence, request.binding, request.expectedPreviousBinding]))
+      .toEqual([[fenceB, 'fresh', undefined], [fenceB, 'fresh', 'retired-active'], [fenceB, 'fresh', 'retired-pending']]);
+    expect(androidPush.activate).toHaveBeenCalledExactlyOnceWith({ binding: 'fresh' });
+  });
+
+  it('does not offer a previous binding after an opt-in is superseded', async () => {
+    setup();
+    const pending = deferred<Response>();
+    const register = vi.fn(() => pending.promise);
+    vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) => {
+      if (url.endsWith('/config')) return reply({ androidEnabled: true });
+      if (init?.method === 'POST') return register();
+      return reply({ binding: null, sessionFence: fenceA });
+    }));
+    vi.mocked(androidPush.enable).mockResolvedValue({ ...registration('old'), previousBindings: ['retired'] });
+    const old = enablePush();
+    await waitFor(() => expect(register).toHaveBeenCalledTimes(1));
+    invalidateAndroidPushSession();
+    pending.resolve(new Response('{}', { status: 409 }));
+    expect(await old).toBe('error');
+    expect(register).toHaveBeenCalledTimes(1);
+    expect(androidPush.activate).not.toHaveBeenCalled();
+  });
+
   it('serializes refresh and opt-in and coalesces duplicate taps', async () => {
     const s = setup();
     const refresh = deferred<ReturnType<typeof registration>>();
