@@ -11,7 +11,7 @@ if (configured) {
   const url = new URL(configured);
   const host = url.hostname.replace(/\.$/, '');
   if (url.protocol !== 'https:' || url.username || url.password || url.pathname !== '/'
-    || url.port || url.search || url.hash || url.hostname.endsWith('.') || host === 'qorbaa.com' || host === 'www.qorbaa.com') {
+    || (url.port && configured !== 'https://localhost:18443') || url.search || url.hash || url.hostname.endsWith('.') || host === 'qorbaa.com' || host === 'www.qorbaa.com') {
     throw new Error('QURBA_MOBILE_STAGING_ORIGIN must be a dedicated HTTPS staging origin');
   }
   origin = url.origin;

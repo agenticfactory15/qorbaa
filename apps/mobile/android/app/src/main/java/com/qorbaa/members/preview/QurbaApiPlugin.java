@@ -54,10 +54,12 @@ public class QurbaApiPlugin extends Plugin {
     private static final class ImportPicker {
         final PluginCall call;
         final long epoch;
+        final String cookie;
         final CancellationSignal cancellation = new CancellationSignal();
-        ImportPicker(PluginCall call, long epoch) {
+        ImportPicker(PluginCall call, long epoch, String cookie) {
             this.call = call;
             this.epoch = epoch;
+            this.cookie = cookie;
         }
     }
 
@@ -227,7 +229,16 @@ public class QurbaApiPlugin extends Plugin {
                 call.resolve(new JSObject().put("status", "busy"));
                 return;
             }
-            task = new ImportPicker(call, sessionEpoch);
+            String cookie = null;
+            if (QurbaImportQa.accepts(getConfig().getString("origin", ""))) {
+                try { cookie = QurbaImportQa.cookie(URI.create("https://localhost:18443/api/imports/android")); }
+                catch (java.io.IOException | RuntimeException ignored) { /* do not disclose session data */ }
+                if (cookie == null) {
+                    call.resolve(new JSObject().put("status", "sign_in"));
+                    return;
+                }
+            }
+            task = new ImportPicker(call, sessionEpoch, cookie);
             pendingImport = task;
         }
         getActivity().runOnUiThread(() -> {
@@ -256,8 +267,28 @@ public class QurbaApiPlugin extends Plugin {
             requests.execute(() -> {
                 try {
                     if (!currentImport(task)) { doneImport(task, "session_changed"); return; }
-                    boolean valid = QurbaImportDocument.inspect(getContext(), doc, task.cancellation);
-                    doneImport(task, valid ? "valid_selection" : "invalid_selection");
+                    QurbaImportDocument.Metadata meta = QurbaImportDocument.metadata(getContext(), doc, task.cancellation);
+                    if (meta == null || task.cookie == null || meta.length == QurbaImportStream.UNKNOWN_SIZE) {
+                        doneImport(task, meta == null ? "invalid_selection"
+                            : task.cookie == null ? "valid_selection" : "length_required");
+                        return;
+                    }
+                    QurbaImportStream.Gate guard = action -> {
+                        if (!currentImport(task) || task.cancellation.isCanceled()
+                            || !QurbaImportDocument.hasReadGrant(getContext(), doc)
+                            || !task.cookie.equals(QurbaImportQa.cookie(URI.create("https://localhost:18443/api/imports/android")))
+                            || !currentImport(task)) {
+                            throw new java.io.IOException("Import not current");
+                        }
+                        // No network while holding the session lock.
+                        action.run();
+                    };
+                    guard.whileCurrent(() -> {});
+                    InputStream source = getContext().getContentResolver().openInputStream(doc);
+                    if (source == null) { doneImport(task, "invalid_selection"); return; }
+                    String status = QurbaImportQa.upload(task.cookie, meta.name, meta.length, source, guard);
+                    guard.whileCurrent(() -> {});
+                    doneImport(task, status);
                 } catch (Exception error) {
                     doneImport(task, "error");
                 }

@@ -39,23 +39,34 @@ final class QurbaImportDocument {
                 Intent.FLAG_GRANT_READ_URI_PERMISSION) == PackageManager.PERMISSION_GRANTED;
     }
 
+    static final class Metadata {
+        final String name;
+        final long length;
+        Metadata(String name, long length) { this.name = name; this.length = length; }
+    }
+
     /** Worker thread only; does not open, copy, retain or upload the document body. */
-    static boolean inspect(Context context, Uri doc, CancellationSignal cancellation) {
-        if (!hasReadGrant(context, doc)) return false;
+    static Metadata metadata(Context context, Uri doc, CancellationSignal cancellation) {
+        if (!hasReadGrant(context, doc)) return null;
         try (Cursor cursor = context.getContentResolver().query(doc,
             new String[] { OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE }, null, null, null, cancellation)) {
-            if (cursor == null || !cursor.moveToFirst()) return false;
+            if (cursor == null || !cursor.moveToFirst()) return null;
             int name = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME);
             int size = cursor.getColumnIndex(OpenableColumns.SIZE);
-            if (name < 0 || cursor.getType(name) != Cursor.FIELD_TYPE_STRING) return false;
+            if (name < 0 || cursor.getType(name) != Cursor.FIELD_TYPE_STRING) return null;
             long length = QurbaImportStream.UNKNOWN_SIZE;
             if (size >= 0 && !cursor.isNull(size)) {
-                if (cursor.getType(size) != Cursor.FIELD_TYPE_INTEGER) return false;
+                if (cursor.getType(size) != Cursor.FIELD_TYPE_INTEGER) return null;
                 length = cursor.getLong(size);
             }
-            return admissible(cursor.getString(name), length) && !cursor.moveToNext()
-                && hasReadGrant(context, doc);
+            String file = cursor.getString(name);
+            return admissible(file, length) && !cursor.moveToNext() && hasReadGrant(context, doc)
+                ? new Metadata(file, length) : null;
         }
+    }
+
+    static boolean inspect(Context context, Uri doc, CancellationSignal cancellation) {
+        return metadata(context, doc, cancellation) != null;
     }
 
     static boolean admissible(String name, long length) {
