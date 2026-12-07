@@ -61,14 +61,15 @@ jobs:
       - name: Record exact binaries and revision
         env:
           PR_BASE: ${{ github.event.pull_request.base.ref }}
-          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          NOTIFICATION_CANDIDATE: 8520d7085dd1889704eef1fdb2bd9bd9d79ac362
         run: |
           mkdir -p "$RUNNER_TEMP/android-evidence"
           git rev-parse HEAD > "$RUNNER_TEMP/android-evidence/commit.txt"
           if [ "$PR_BASE" = codex/android-permission-212 ]; then
-            git diff --exit-code "$PR_BASE_SHA" HEAD -- apps/web packages pnpm-lock.yaml \
+            git cat-file -e "$NOTIFICATION_CANDIDATE^{commit}" || git fetch --no-tags origin "$NOTIFICATION_CANDIDATE"
+            git diff --exit-code "$NOTIFICATION_CANDIDATE" HEAD -- apps/web packages pnpm-lock.yaml \
               apps/mobile/android/app/src/main apps/mobile/capacitor.config.ts
-            printf '%s\n' "$PR_BASE_SHA" > "$RUNNER_TEMP/android-evidence/app-source-commit.txt"
+            printf '%s\n' "$NOTIFICATION_CANDIDATE" > "$RUNNER_TEMP/android-evidence/app-source-commit.txt"
           fi
           printf '%s\n' "${{ github.event.pull_request.head.sha || github.sha }}" > "$RUNNER_TEMP/android-evidence/candidate-head.txt"
           sha256sum apps/mobile/android/app/build/outputs/apk/debug/app-debug.apk \
