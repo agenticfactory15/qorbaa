@@ -28,3 +28,14 @@ are available through approved channels. Native permission is requested only
 after the member taps enable. A separate approved device check is required
 before any real notification is sent. Never commit client config or signing
 material, and keep the Firebase service-account private key on the server.
+
+## Android notification permission (#212)
+
+Android 13 and newer requests system permission on the first focused frame
+before sign-in, independently of Firebase. The AndroidX result completes the
+one-time request, including dismissal. An upgrade with the 1.3.1 request marker
+keeps that attempt rather than trying again automatically. When permission is
+off after a prior attempt or denial, the app offers to continue or open this
+app's Android notification settings. Verify clean installation, upgrades from
+1.3 and 1.3.1, allow, deny, dismissal, rotation, relaunch and return from
+Settings on Android 13+, and verify no runtime prompt on Android 12.
