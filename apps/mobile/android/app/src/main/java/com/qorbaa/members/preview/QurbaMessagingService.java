@@ -27,26 +27,30 @@ public class QurbaMessagingService extends FirebaseMessagingService {
 
     @Override
     public void onMessageReceived(RemoteMessage message) {
-        String route = message.getData().get("route");
-        QurbaPushPlugin.displayIfCurrent(this, message.getData().get("binding"), route, () -> {
-            boolean test = "test".equals(route);
-            if (!NotificationManagerCompat.from(this).areNotificationsEnabled()) return;
-            if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return;
+        show(this, message.getData().get("binding"), message.getData().get("route"));
+    }
 
-            createChannel(this);
-            String scheme = "com.qorbaa".equals(getPackageName()) ? "qorbaa" : "qorbaa-preview";
-            Intent open = new Intent(Intent.ACTION_VIEW, Uri.parse(scheme + "://push/" + route), this, MainActivity.class);
+    // The same delivery path is exercised on the isolated Android emulator with synthetic data.
+    static void show(Context context, String binding, String route) {
+        QurbaPushPlugin.displayIfCurrent(context, binding, route, () -> {
+            boolean test = "test".equals(route);
+            if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) return;
+            if (Build.VERSION.SDK_INT >= 33 && context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return;
+
+            createChannel(context);
+            String scheme = "com.qorbaa".equals(context.getPackageName()) ? "qorbaa" : "qorbaa-preview";
+            Intent open = new Intent(Intent.ACTION_VIEW, Uri.parse(scheme + "://push/" + route), context, MainActivity.class);
             open.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
             int id = test ? 2 : 1;
-            PendingIntent tap = PendingIntent.getActivity(this, id, open, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
-            NotificationCompat.Builder alert = new NotificationCompat.Builder(this, CHANNEL)
+            PendingIntent tap = PendingIntent.getActivity(context, id, open, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+            NotificationCompat.Builder alert = new NotificationCompat.Builder(context, CHANNEL)
                 .setSmallIcon(R.drawable.ic_push_notification)
                 .setContentTitle("قُربى")
                 .setContentText(test ? "هكذا تصلك تنبيهات قُربى" : "لديك إشعار جديد")
                 .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
                 .setContentIntent(tap)
                 .setAutoCancel(true);
-            getSystemService(NotificationManager.class).notify(id, alert.build());
+            context.getSystemService(NotificationManager.class).notify(id, alert.build());
         });
     }
 }

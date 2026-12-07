@@ -1,0 +1,83 @@
+name: Android account isolation QA
+
+on:
+  pull_request:
+    branches: [main]
+    paths: ['.github/workflows/android-account-isolation-qa.yml', 'apps/mobile/**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  isolated-android:
+    if: github.head_ref == 'qa/android-account-isolation-214-216' || github.ref_name == 'qa/android-account-isolation-214-216'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.28.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407
+        with:
+          packages: 'platform-tools platforms;android-36 build-tools;35.0.0 build-tools;36.0.0'
+      - name: Build isolated debug APKs and validate exact source
+        run: |
+          set -euo pipefail
+          evidence="$RUNNER_TEMP/android-evidence"
+          mkdir -p "$evidence"
+          git rev-parse HEAD | tee "$evidence/commit.txt"
+          test "$(cat "$evidence/commit.txt")" = "${{ github.event.pull_request.head.sha || github.sha }}"
+          test ! -e apps/mobile/android/app/google-services.json
+          pnpm install --frozen-lockfile
+          pnpm --filter @qurba/mobile sync:android
+          cd apps/mobile/android
+          jq -e '.appId == "com.qorbaa.members.preview" and .plugins.QurbaApi.origin == ""' app/src/main/assets/capacitor.config.json
+          ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest :app:testDebugUnitTest
+          sha256sum app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk |
+            tee "$evidence/apk-sha256.txt"
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 33
+          arch: x86_64
+          target: google_apis
+          profile: pixel_6
+          emulator-boot-timeout: 900
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -accel off
+          script: bash ops/acceptance/android-emulator.sh
+      - name: Build and verify the unsigned preview AAB
+        working-directory: apps/mobile/android
+        run: |
+          set -euo pipefail
+          evidence="$RUNNER_TEMP/android-evidence"
+          jq -e '.appId == "com.qorbaa.members.preview" and .plugins.QurbaApi.origin == ""' app/src/main/assets/capacitor.config.json
+          test ! -e app/google-services.json
+          ./gradlew :app:bundleRelease
+          bundle=app/build/outputs/bundle/release/app-release.aab
+          unzip -tq "$bundle"
+          unzip -Z1 "$bundle" > "$evidence/aab-entries.txt"
+          grep -Fxq 'base/manifest/AndroidManifest.xml' "$evidence/aab-entries.txt"
+          if grep -Eiq '^META-INF/[^/]+\.(SF|RSA|DSA|EC)$' "$evidence/aab-entries.txt"; then
+            echo 'Unexpected AAB signature'
+            exit 1
+          fi
+          cp "$bundle" "$evidence/qorbaa-preview-unsigned.aab"
+          (cd "$evidence" && sha256sum qorbaa-preview-unsigned.aab | tee aab-sha256.txt)
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: android-account-isolation-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/android-evidence
+          retention-days: 7
+          if-no-files-found: error
