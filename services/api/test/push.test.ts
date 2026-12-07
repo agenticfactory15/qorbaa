@@ -41,6 +41,13 @@ describe.skipIf(!testUrl)('push worker', () => {
   const http = () => ctx.http();
   const P = () => ctx.demo.persons;
   const sub = (c: string, n = 1) => http().post('/api/push/subscribe').set('cookie', c).send({ endpoint: `https://push.example.test/${n}`, keys: { p256dh: 'k', auth: 'a' }, standalone: true });
+  const androidState = async (cookie: string) => {
+    const r = await http().get('/api/push/android').set('Cookie', cookie).expect(200).expect('Cache-Control', 'no-store');
+    expect(r.body.sessionFence).toMatch(/^[0-9a-f]{64}$/);
+    return r.body as { binding: string | null; sessionFence: string };
+  };
+  const register = (cookie: string, data: AndroidPushDevice & { sessionFence: string }) =>
+    http().post('/api/push/android').set('Cookie', cookie).send(data);
 
   it('sends Android test and inbox alerts only while the opted-in session is active, independently of Web Push', async () => {
     android.enabled = true;
@@ -49,11 +56,12 @@ describe.skipIf(!testUrl)('push worker', () => {
     const device = { token: 'synthetic_android_device_token', binding: 'f854aac2-868e-466a-9480-9003448936d1' };
     expect((await http().get('/api/push/config')).body).toMatchObject({ enabled: false, androidEnabled: true });
     await http().post('/api/push/android').send(device).expect(401);
-    await http().post('/api/push/android').set('Cookie', member).send(device).expect(200);
-    await http().post('/api/push/android').set('Cookie', member).send(device).expect(200); // A lost response may be retried; it updates the same session rather than duplicating delivery.
+    const { sessionFence } = await androidState(member);
+    await register(member, { ...device, sessionFence }).expect(200);
+    await register(member, { ...device, sessionFence }).expect(200); // A lost response may be retried; it updates the same session rather than duplicating delivery.
     const rows = await ctx.pool.query('select token, binding from android_push_device');
     expect(rows.rows).toEqual([device]);
-    await http().get('/api/push/android').set('Cookie', member).expect(200, { binding: device.binding });
+    expect(await androidState(member)).toEqual({ binding: device.binding, sessionFence });
     await http().post('/api/push/android/test').set('Cookie', member).expect(200, { sent: 1 });
     expect(android.sent).toEqual([{ device, route: 'test' }]);
     const queue = () => ctx.pool.query(
@@ -67,6 +75,69 @@ describe.skipIf(!testUrl)('push worker', () => {
     await queue();
     expect(await push.drain()).toMatchObject({ sent: 0, skipped: 1 });
     expect(android.sent).toHaveLength(2);
+  });
+
+  it('rejects a different cookie-session fence and a missing fence without moving the Android token', async () => {
+    android.enabled = true;
+    const a = await verified(ctx, 'fahd');
+    const b = await verified(ctx, 'noura');
+    const stateA = await androidState(a);
+    const stateB = await androidState(b);
+    expect(stateA.sessionFence).not.toBe(stateB.sessionFence);
+    const device = { token: 'synthetic_android_shared_token', binding: 'f854aac2-868e-466a-9480-9003448936d1' };
+    await register(b, { ...device, sessionFence: stateB.sessionFence }).expect(200);
+    await register(a, { ...device, sessionFence: stateB.sessionFence }).expect(401, { error: 'signed_out' });
+    await http().post('/api/push/android').set('Cookie', a).send(device).expect(401, { error: 'signed_out' });
+    expect(await androidState(a)).toEqual(stateA);
+    expect(await androidState(b)).toEqual({ ...stateB, binding: device.binding });
+    expect(android.sent).toEqual([]);
+  });
+
+  it('rechecks logout after the token wait and leaves the new binding intact', async () => {
+    android.enabled = true;
+    const a = await verified(ctx, 'fahd');
+    const b = await verified(ctx, 'noura');
+    const token = 'synthetic_android_shared_token';
+    const old = { token, binding: 'a854aac2-868e-466a-9480-9003448936d1', sessionFence: (await androidState(a)).sessionFence };
+    const next = { token, binding: 'b854aac2-868e-466a-9480-9003448936d1', sessionFence: (await androidState(b)).sessionFence };
+    await register(a, old).expect(200);
+    await http().post('/api/auth/logout').set('Cookie', a).expect(200);
+    await register(b, next).expect(200); // Valid same-token handoff after logout.
+    expect((await androidState(b)).binding).toBe(next.binding);
+
+    // Obtain a fresh A session without using an old cookie, then park its already-authenticated registration.
+    const reopened = await verified(ctx, 'fahd');
+    const pending = { ...old, sessionFence: (await androidState(reopened)).sessionFence };
+    const lock = await ctx.pool.connect();
+    let inflight: Promise<{ status: number; body: unknown }> | undefined;
+    let held = false;
+    try {
+      const pid = (await lock.query<{ pid: number }>('select pg_backend_pid() as pid')).rows[0]!.pid;
+      await lock.query('select pg_advisory_lock(hashtextextended($1, 0))', [token]);
+      held = true;
+      inflight = register(reopened, pending).then(response => ({ status: response.status, body: response.body }));
+      let blocked = false;
+      for (let attempt = 0; attempt < 150 && !blocked; attempt++) {
+        const r = await ctx.pool.query<{ blocked: boolean }>(
+          "select exists(select 1 from pg_locks where locktype = 'advisory' and not granted and $1 = any(pg_blocking_pids(pid))) as blocked",
+          [pid],
+        );
+        blocked = r.rows[0]!.blocked;
+        if (!blocked) await new Promise(resolve => setTimeout(resolve, 10));
+      }
+      expect(blocked).toBe(true);
+      await http().post('/api/auth/logout').set('Cookie', reopened).expect(200);
+    } finally {
+      try {
+        if (held) await lock.query('select pg_advisory_unlock(hashtextextended($1, 0))', [token]);
+      } finally { lock.release(); }
+      if (inflight) expect(await inflight).toEqual({ status: 401, body: { error: 'signed_out' } });
+    }
+    const devices = await ctx.pool.query('select token, binding from android_push_device');
+    expect(devices.rows).toEqual([{ token, binding: next.binding }]);
+    await register(b, next).expect(200);
+    expect((await androidState(b)).binding).toBe(next.binding);
+    expect(android.sent).toEqual([]);
   });
 
   it('adds just Android migration 063 to a populated 062 database, preserving existing Web Push', async () => {
@@ -99,7 +170,7 @@ describe.skipIf(!testUrl)('push worker', () => {
     const cookie = await verified(ctx, 'fahd');
     await sub(cookie).expect(200);
     const device = { token: 'synthetic_android_device_token', binding: 'f854aac2-868e-466a-9480-9003448936d1' };
-    await http().post('/api/push/android').set('Cookie', cookie).send(device).expect(200);
+    await register(cookie, { ...device, sessionFence: (await androidState(cookie)).sessionFence }).expect(200);
     for (const category of ['corrections', 'aid']) {
       await http().put('/api/notifications/prefs').set('Cookie', cookie).send({ category, push: false }).expect(200);
     }

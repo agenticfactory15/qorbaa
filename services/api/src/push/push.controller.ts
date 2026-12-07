@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, HttpCode, Inject, Post, Put, Req } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Header, HttpCode, Inject, Post, Put, Req } from '@nestjs/common';
 import type { Request } from 'express';
 import { SessionsService } from '../identity/sessions.service';
 import { RolesService } from '../roles/roles.service';
@@ -14,9 +14,10 @@ export class PushController {
   @Get('push/config') config() { return this.push.config(); }
   @Post('push/subscribe') @HttpCode(200) async sub(@Req() req: Request, @Body() b: Record<string, unknown>) { return this.push.subscribe(await this.acc(req), b ?? {}); }
   @Delete('push/subscribe') async unsub(@Req() req: Request, @Body() b: { endpoint?: unknown }) { return this.push.unsubscribe(await this.acc(req), b?.endpoint); }
-  @Get('push/android') async android(@Req() req: Request) { return this.push.androidStatus((await this.sessions.require(req)).sessionId); }
+  @Get('push/android') @Header('Cache-Control', 'no-store')
+  async android(@Req() req: Request) { return this.push.androidStatus(await this.sessions.require(req)); }
   @Post('push/android') @HttpCode(200)
-  async registerAndroid(@Req() req: Request, @Body() b: { token?: unknown; binding?: unknown }) {
+  async registerAndroid(@Req() req: Request, @Body() b: { token?: unknown; binding?: unknown; sessionFence?: unknown }) {
     return this.push.subscribeAndroid(await this.sessions.require(req), b ?? {});
   }
   @Post('push/android/test') @HttpCode(200)
