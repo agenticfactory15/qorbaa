@@ -1,4 +1,5 @@
-import { BadRequestException, Inject, Injectable, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
+import { BadRequestException, Inject, Injectable, OnModuleDestroy, OnModuleInit, UnauthorizedException } from '@nestjs/common';
+import { createHash } from 'node:crypto';
 import type { Pool } from 'pg';
 import webpush from 'web-push';
 import { PG, tx } from '../db/db';
@@ -9,6 +10,12 @@ import { ANDROID_PUSH_SENDER, type AndroidPushDevice, type AndroidPushRoute, typ
 // no names, no text (D-055, D-041: push services are outside the Kingdom). Sent at any hour: the quiet hours 22:00–07:00
 // were removed (D-130). The ten-minute window was removed too (owner, 2026-11-24): every new inbox item and every
 // message queues its push at once. The member's category preferences stay.
+
+// A versioned non-bearer comparison tag for the same cookie session, not a new credential.
+// session.id is an internal random UUID (migration 001); never expose it or hash a cookie.
+function androidSessionFence(sessionId: string): string {
+  return createHash('sha256').update('qorbaa:android-push:session-fence:v1\0').update(sessionId).digest('hex');
+}
 
 export const PUSH_SENDER = Symbol('PUSH_SENDER');
 export interface PushSender { readonly enabled: boolean; readonly publicKey: string | null; send(sub: { endpoint: string; p256dh: string; auth: string }, payload: string): Promise<'ok' | 'gone' | 'error'> }
@@ -70,21 +77,30 @@ export class PushService implements OnModuleInit, OnModuleDestroy {
       ...(this.android.enabled ? { androidEnabled: true } : {}) };
   }
 
-  async androidStatus(sessionId: string): Promise<{ binding: string | null }> {
+  async androidStatus(session: CurrentSession): Promise<{ binding: string | null; sessionFence?: string }> {
     if (!this.android.enabled) return { binding: null };
-    const r = await this.pool.query<{ binding: string }>('select binding from active_android_push_device where session_id = $1', [sessionId]);
-    return { binding: r.rows[0]?.binding ?? null };
+    const r = await this.pool.query<{ binding: string }>('select binding from active_android_push_device where session_id = $1', [session.sessionId]);
+    return { binding: r.rows[0]?.binding ?? null, sessionFence: androidSessionFence(session.sessionId) };
   }
 
-  async subscribeAndroid(session: CurrentSession, body: { token?: unknown; binding?: unknown }) {
+  async subscribeAndroid(session: CurrentSession, body: { token?: unknown; binding?: unknown; sessionFence?: unknown }) {
     if (!this.android.enabled) throw new BadRequestException({ error: 'push_disabled' });
-    const { token, binding } = body;
+    const { token, binding, sessionFence } = body;
+    if (sessionFence !== androidSessionFence(session.sessionId)) throw new UnauthorizedException({ error: 'signed_out' });
     if (typeof token !== 'string' || !/^[A-Za-z0-9:_-]{16,512}$/.test(token)
       || typeof binding !== 'string' || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(binding)) {
       throw new BadRequestException({ error: 'subscription_invalid' });
     }
     await tx(this.pool, async c => {
       await c.query('select pg_advisory_xact_lock(hashtextextended($1, 0))', [token]);
+      // Authentication finished before this lock. Recheck under transaction locks before removing any device.
+      // Mirror moderation's account-before-session order; logout locks only the session.
+      if (!(await c.query("select 1 from account where id = $1 and status = 'active' for share", [session.accountId])).rowCount
+        || !(await c.query(
+          `select 1 from session where id = $1 and account_id = $2 and revoked_at is null
+            and last_seen > now() - interval '90 days' for update`,
+          [session.sessionId, session.accountId],
+        )).rowCount) throw new UnauthorizedException({ error: 'signed_out' });
       // A fresh opt-in may replace a stale session on the same Android installation (shared devices).
       await c.query('delete from android_push_device where token = $1 and session_id <> $2', [token, session.sessionId]);
       await c.query(
