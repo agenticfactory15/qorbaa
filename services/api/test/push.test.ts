@@ -1,12 +1,26 @@
+import { copyFileSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { migrate, migrationsDir } from '../src/db/db';
+import { seedDemo } from '../src/dev/seed-demo';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { MESSAGE_PAYLOAD, PAYLOAD, PUSH_SENDER, TEST_PAYLOAD, PushService, type PushSender } from '../src/push/push.service';
 import { resetDb, startApp, testUrl, verified, type Ctx } from './helpers';
+import { ANDROID_PUSH_SENDER, type AndroidPushDevice, type AndroidPushRoute, type AndroidPushSender } from '../src/push/fcm.sender';
 
 // Web Push (FR-036, D-055) and preferences (FR-100). A capturing sender stands in for the push services; real delivery to
 // Apple and Google is not exercised here (needs VAPID keys and a device; Spike C).
 class Capture implements PushSender {
   enabled = true; publicKey = 'test-key'; sent: { endpoint: string; payload: string }[] = []; gone = new Set<string>();
   async send(s: { endpoint: string }, payload: string) { if (this.gone.has(s.endpoint)) return 'gone' as const; this.sent.push({ endpoint: s.endpoint, payload }); return 'ok' as const; }
+}
+class AndroidCapture implements AndroidPushSender {
+  enabled = false;
+  sent: { device: AndroidPushDevice; route: AndroidPushRoute }[] = [];
+  async send(device: AndroidPushDevice, route: AndroidPushRoute) {
+    this.sent.push({ device, route });
+    return 'ok' as const;
+  }
 }
 const NOON_RIYADH = new Date('2026-11-13T09:00:00Z'); // 12:00 in Riyadh
 const NIGHT_RIYADH = new Date('2026-11-13T21:00:00Z'); // 00:00 in Riyadh
@@ -15,13 +29,92 @@ const NIGHT_RIYADH = new Date('2026-11-13T21:00:00Z'); // 00:00 in Riyadh
 describe.skipIf(!testUrl)('push worker', () => {
   const ctx = {} as Ctx;
   const cap = new Capture();
+  const android = new AndroidCapture();
   let push: PushService;
-  beforeAll(async () => { process.env.PUSH_EXTRA_HOSTS = 'push.example.test'; Object.assign(ctx, await startApp([[PUSH_SENDER, cap]])); push = ctx.app.get(PushService); });
+  beforeAll(async () => {
+    process.env.PUSH_EXTRA_HOSTS = 'push.example.test';
+    Object.assign(ctx, await startApp([[PUSH_SENDER, cap], [ANDROID_PUSH_SENDER, android]]));
+    push = ctx.app.get(PushService);
+  });
   afterAll(async () => { await ctx.app?.close(); });
-  beforeEach(async () => { ctx.demo = await resetDb(ctx.pool); cap.sent = []; cap.gone.clear(); });
+  beforeEach(async () => { ctx.demo = await resetDb(ctx.pool); cap.sent = []; cap.gone.clear(); android.sent = []; android.enabled = false; cap.enabled = true; });
   const http = () => ctx.http();
   const P = () => ctx.demo.persons;
   const sub = (c: string, n = 1) => http().post('/api/push/subscribe').set('cookie', c).send({ endpoint: `https://push.example.test/${n}`, keys: { p256dh: 'k', auth: 'a' }, standalone: true });
+
+  it('sends Android test and inbox alerts only while the opted-in session is active, independently of Web Push', async () => {
+    android.enabled = true;
+    cap.enabled = false;
+    const member = await verified(ctx, 'fahd');
+    const device = { token: 'synthetic_android_device_token', binding: 'f854aac2-868e-466a-9480-9003448936d1' };
+    expect((await http().get('/api/push/config')).body).toMatchObject({ enabled: false, androidEnabled: true });
+    await http().post('/api/push/android').send(device).expect(401);
+    await http().post('/api/push/android').set('Cookie', member).send(device).expect(200);
+    await http().post('/api/push/android').set('Cookie', member).send(device).expect(200); // A lost response may be retried; it updates the same session rather than duplicating delivery.
+    const rows = await ctx.pool.query('select token, binding from android_push_device');
+    expect(rows.rows).toEqual([device]);
+    await http().get('/api/push/android').set('Cookie', member).expect(200, { binding: device.binding });
+    await http().post('/api/push/android/test').set('Cookie', member).expect(200, { sent: 1 });
+    expect(android.sent).toEqual([{ device, route: 'test' }]);
+    const queue = () => ctx.pool.query(
+      "insert into push_outbox (account_id, kind) select account_id, 'comment' from person where id = $1",
+      [P().fahd],
+    );
+    await queue();
+    expect(await push.drain()).toMatchObject({ sent: 1 });
+    expect(android.sent.at(-1)).toEqual({ device, route: 'inbox' });
+    await http().post('/api/auth/logout').set('Cookie', member).expect(200);
+    await queue();
+    expect(await push.drain()).toMatchObject({ sent: 0, skipped: 1 });
+    expect(android.sent).toHaveLength(2);
+  });
+
+  it('adds just Android migration 063 to a populated 062 database, preserving existing Web Push', async () => {
+    const source = migrationsDir();
+    const old = mkdtempSync(join(tmpdir(), 'qorbaa-android-before-'));
+    try {
+      const files = readdirSync(source).filter(name => /^\d{3}_.+\.sql$/.test(name)).sort();
+      expect(files.map(name => Number(name.slice(0, 3)))).toEqual(Array.from({ length: 63 }, (_, n) => n + 1));
+      for (const name of files.slice(0, 62)) copyFileSync(join(source, name), join(old, name));
+      await ctx.pool.query('drop schema public cascade; create schema public;');
+      expect(await migrate(ctx.pool, old)).toEqual(files.slice(0, 62));
+      ctx.demo = await seedDemo(ctx.pool);
+      const cookie = await verified(ctx, 'fahd');
+      await sub(cookie).expect(200);
+      expect((await ctx.pool.query("select to_regclass('android_push_device') as name")).rows[0]!.name).toBeNull();
+      expect(await migrate(ctx.pool)).toEqual(['063_android_push.sql']);
+      expect(await migrate(ctx.pool)).toEqual([]);
+      expect((await ctx.pool.query('select name from schema_migration order by name')).rows.map(r => r.name)).toEqual(files);
+      expect((await ctx.pool.query('select endpoint from device')).rows).toEqual([{ endpoint: 'https://push.example.test/1' }]);
+      expect((await http().get('/api/push/config')).body).not.toHaveProperty('androidEnabled');
+      expect((await http().get('/api/push/android').set('Cookie', cookie)).body).toEqual({ binding: null });
+      expect((await http().post('/api/push/android').set('Cookie', cookie).send({
+        token: 'synthetic_android_device_token', binding: 'f854aac2-868e-466a-9480-9003448936d1',
+      })).body).toEqual({ error: 'push_disabled' });
+    } finally { rmSync(old, { recursive: true, force: true }); }
+  });
+
+  it('preserves the correction and aid preferences on both providers for governance events', async () => {
+    android.enabled = true;
+    const cookie = await verified(ctx, 'fahd');
+    await sub(cookie).expect(200);
+    const device = { token: 'synthetic_android_device_token', binding: 'f854aac2-868e-466a-9480-9003448936d1' };
+    await http().post('/api/push/android').set('Cookie', cookie).send(device).expect(200);
+    for (const category of ['corrections', 'aid']) {
+      await http().put('/api/notifications/prefs').set('Cookie', cookie).send({ category, push: false }).expect(200);
+    }
+    const queue = async (kind: string) => ctx.pool.query(
+      'insert into push_outbox (account_id, kind) select account_id, $2 from person where id = $1', [P().fahd, kind],
+    );
+    const suppressed = ['gov_request', 'gov_result', 'fund_approval', 'fund_account_changed', 'fund_succession'];
+    for (const kind of suppressed) await queue(kind);
+    await queue('tree_photo');
+    expect(await push.drain()).toMatchObject({ sent: 1 });
+    const terminal = await ctx.pool.query('select kind, state, reason from push_outbox where kind = any($1::text[]) order by kind', [suppressed]);
+    expect(terminal.rows).toEqual([...suppressed].sort().map(kind => ({ kind, state: 'skipped', reason: 'pref_off' })));
+    expect(cap.sent).toEqual([{ endpoint: 'https://push.example.test/1', payload: PAYLOAD }]);
+    expect(android.sent).toEqual([{ device, route: 'inbox' }]);
+  });
 
   it('an inbox item becomes one content-free push; nothing about anyone is sent', async () => {
     const cf = await verified(ctx, 'fahd');
