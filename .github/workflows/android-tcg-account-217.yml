@@ -1,0 +1,142 @@
+name: Qorbaa QA 217 TCG account isolation
+
+on:
+  push:
+    branches: [qa/android-tcg-account-217]
+    paths: ['.github/workflows/android-tcg-account-217.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  tcg-account:
+    if: github.ref == 'refs/heads/qa/android-tcg-account-217' && github.run_attempt == '1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 26
+    env:
+      SOURCE_SHA: 0cef18bdd923fab416e4ec458a0b61760d08a3f5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.SOURCE_SHA }}
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.28.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407
+        with:
+          packages: 'platform-tools platforms;android-36 build-tools;35.0.0 build-tools;36.0.0'
+      - name: Build only the disposable QA APKs
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
+          test ! -e apps/mobile/android/app/google-services.json
+          unset QURBA_ANDROID_PRODUCTION QURBA_MOBILE_STAGING_ORIGIN VITE_POSTHOG_KEY VITE_POSTHOG_HOST
+          mkdir -p "$RUNNER_TEMP/qorbaa-tcg-evidence"
+          printf '%s\n' "$SOURCE_SHA" > "$RUNNER_TEMP/qorbaa-tcg-evidence/source-commit.txt"
+          pnpm install --frozen-lockfile
+          pnpm --filter @qurba/mobile sync:android
+          jq -e '.appId == "com.qorbaa.members.preview" and .plugins.QurbaApi.origin == ""' \
+            apps/mobile/android/app/src/main/assets/capacitor.config.json >/dev/null
+          cat > "$RUNNER_TEMP/qorbaa-central.init.gradle" <<'GRADLE'
+          import org.gradle.api.artifacts.repositories.MavenArtifactRepository
+
+          gradle.beforeProject { project ->
+              [project.buildscript.repositories, project.repositories].each { repositories ->
+                  repositories.withType(MavenArtifactRepository).configureEach { repository ->
+                      if (repository.url?.host == 'repo.maven.apache.org') {
+                          repository.setUrl('https://maven-central.storage-download.googleapis.com/maven2')
+                      }
+                  }
+              }
+          }
+          GRADLE
+          cd apps/mobile/android
+          ./gradlew --init-script "$RUNNER_TEMP/qorbaa-central.init.gradle" :app:assembleDebug :app:assembleDebugAndroidTest
+          sha256sum app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk |
+            tee "$RUNNER_TEMP/qorbaa-tcg-evidence/apk-sha256.txt"
+      - name: Prepare the single offline account check
+        run: |
+          cat > "$RUNNER_TEMP/qorbaa-tcg-account.sh" <<'SH'
+          #!/usr/bin/env bash
+          set -euo pipefail
+          evidence="$RUNNER_TEMP/qorbaa-tcg-evidence"
+          app=com.qorbaa.members.preview
+          test "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1
+          test "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" = 33
+          printf 'QA_ANDROID_BOOT_COMPLETE=1 API=33\n' | tee "$evidence/boot.txt"
+          adb shell cmd connectivity airplane-mode enable
+          adb shell svc wifi disable
+          test "$(adb shell settings get global airplane_mode_on | tr -d '\r')" = 1
+          adb install apps/mobile/android/app/build/outputs/apk/debug/app-debug.apk
+          adb install -t apps/mobile/android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+          adb shell am start -W -n "$app/com.qorbaa.members.preview.MainActivity"
+
+          # Act on the ordinary notification consent dialog on the disposable guest.
+          # Shell permission grants and changes to host permissions are unnecessary.
+          cat > "$RUNNER_TEMP/qorbaa-consent-position.py" <<'PY'
+          import re
+          import sys
+          from xml.etree import ElementTree as ET
+
+          try:
+              root = ET.parse(sys.stdin).getroot()
+          except ET.ParseError:
+              sys.exit(1)
+          for node in root.iter('node'):
+              if node.get('resource-id') in {
+                  'com.google.android.permissioncontroller:id/permission_allow_button',
+                  'com.android.permissioncontroller:id/permission_allow_button',
+              }:
+                  left, top, right, bottom = map(int, re.findall(r'\d+', node.get('bounds', '')))
+                  print((left + right) // 2, (top + bottom) // 2)
+                  break
+          else:
+              sys.exit(1)
+          PY
+          position=''
+          for attempt in {1..7}; do
+            if timeout 18 adb shell uiautomator dump /sdcard/qorbaa-tcg-consent.xml >/dev/null 2>&1 &&
+              position=$(adb shell cat /sdcard/qorbaa-tcg-consent.xml | python3 "$RUNNER_TEMP/qorbaa-consent-position.py"); then
+              break
+            fi
+            sleep 2
+          done
+          test -n "$position" || { echo 'QA_SETUP_BLOCKED: Expected Android consent dialog did not appear'; exit 1; }
+          read -r x y <<< "$position"
+          adb shell input tap "$x" "$y"
+          sleep 2
+          adb shell am force-stop "$app"
+          printf 'QA_ACCOUNT_TEST_STARTED=1\n' | tee "$evidence/test-state.txt"
+          timeout 240 adb shell am instrument -w -e class com.qorbaa.members.preview.PushAccountDeviceTest \
+            "$app.test/androidx.test.runner.AndroidJUnitRunner" | tee "$evidence/account-test.txt"
+          grep -Fx 'OK (1 test)' "$evidence/account-test.txt"
+          printf 'QA_ACCOUNT_TEST_PASSED=1\n' | tee -a "$evidence/test-state.txt"
+          SH
+          bash -n "$RUNNER_TEMP/qorbaa-tcg-account.sh"
+      - name: Boot Android 13 with experimental TCG and test account isolation
+        uses: reactivecircus/android-emulator-runner@v2
+        env:
+          ANDROID_I_WANT_MY_TCG: 'yes'
+        with:
+          api-level: 33
+          arch: x86_64
+          target: google_apis
+          profile: pixel_6
+          emulator-boot-timeout: 900
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -accel off
+          script: bash "$RUNNER_TEMP/qorbaa-tcg-account.sh"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: qorbaa-qa-217-tcg-evidence
+          path: ${{ runner.temp }}/qorbaa-tcg-evidence/*.txt
+          retention-days: 3
+          if-no-files-found: ignore
