@@ -156,6 +156,7 @@ describe.skipIf(!testUrl)('push worker', () => {
     await register(b, next).expect(409, refusal);
     await register(b, { ...next, expectedPreviousBinding: 'invalid-proof' }).expect(409, refusal);
     await register(b, { ...next, expectedPreviousBinding: priorB.binding }).expect(409, refusal);
+    await register(b, { ...next, binding: old.binding, expectedPreviousBinding: old.binding }).expect(409, refusal);
     expect(await androidState(a)).toEqual({ ...aStart, binding: old.binding });
     expect(await androidState(b)).toEqual({ ...bStart, binding: priorB.binding });
     const move = { ...next, expectedPreviousBinding: old.binding };

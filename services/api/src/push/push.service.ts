@@ -110,7 +110,8 @@ export class PushService implements OnModuleInit, OnModuleDestroy {
         [token, session.sessionId],
       )).rows[0];
       if (liveOwner && (typeof expectedPreviousBinding !== 'string'
-        || !ANDROID_BINDING.test(expectedPreviousBinding) || expectedPreviousBinding !== liveOwner.binding)) {
+        || !ANDROID_BINDING.test(expectedPreviousBinding) || expectedPreviousBinding !== liveOwner.binding
+        || binding === liveOwner.binding)) {
         throw new ConflictException({ error: 'android_binding_conflict' });
       }
       // No active competing owner (including a retry by this session), or an exact active-owner CAS.
