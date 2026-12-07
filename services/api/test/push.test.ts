@@ -106,9 +106,12 @@ describe.skipIf(!testUrl)('push worker', () => {
     const queue = async (kind: string) => ctx.pool.query(
       'insert into push_outbox (account_id, kind) select account_id, $2 from person where id = $1', [P().fahd, kind],
     );
-    for (const kind of ['gov_request', 'gov_result', 'fund_approval', 'fund_account_changed', 'fund_succession']) await queue(kind);
+    const suppressed = ['gov_request', 'gov_result', 'fund_approval', 'fund_account_changed', 'fund_succession'];
+    for (const kind of suppressed) await queue(kind);
     await queue('tree_photo');
-    expect(await push.drain()).toEqual({ sent: 1, skipped: 5 });
+    expect(await push.drain()).toMatchObject({ sent: 1 });
+    const terminal = await ctx.pool.query('select kind, state, reason from push_outbox where kind = any($1::text[]) order by kind', [suppressed]);
+    expect(terminal.rows).toEqual([...suppressed].sort().map(kind => ({ kind, state: 'skipped', reason: 'pref_off' })));
     expect(cap.sent).toEqual([{ endpoint: 'https://push.example.test/1', payload: PAYLOAD }]);
     expect(android.sent).toEqual([{ device, route: 'inbox' }]);
   });

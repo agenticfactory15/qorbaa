@@ -27,8 +27,29 @@ describe('Android FCM sender', () => {
     });
   });
 
-  it('stays off without usable credentials', () => {
-    expect(androidPushSenderFromEnv({}).enabled).toBe(false);
-    expect(androidPushSenderFromEnv({ FCM_SERVICE_ACCOUNT_B64: 'invalid' }).enabled).toBe(false);
+  it('requires explicit lowercase on as well as valid credentials; only mocked HTTP can be used here', async () => {
+    const { privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
+    const config = Buffer.from(JSON.stringify({
+      project_id: 'qorbaa-test', client_email: 'sender@example.test',
+      private_key: privateKey.export({ type: 'pkcs8', format: 'pem' }),
+    })).toString('base64');
+    const http = vi.fn<typeof fetch>();
+    vi.stubGlobal('fetch', http);
+    try {
+      for (const value of [undefined, '', 'off', 'true', 'ON', 'unexpected']) {
+        const sender = androidPushSenderFromEnv({ FCM_ENABLED: value, FCM_SERVICE_ACCOUNT_B64: config });
+        expect(sender.enabled).toBe(false);
+        expect(await sender.send({ token: 'synthetic-token', binding: 'synthetic-binding' }, 'test')).toBe('error');
+      }
+      expect(androidPushSenderFromEnv({ FCM_ENABLED: 'on' }).enabled).toBe(false);
+      expect(androidPushSenderFromEnv({ FCM_ENABLED: 'on', FCM_SERVICE_ACCOUNT_B64: 'invalid' }).enabled).toBe(false);
+      expect(http).not.toHaveBeenCalled();
+      http.mockResolvedValueOnce(Response.json({ access_token: 'synthetic-access-token', expires_in: 3600 }));
+      http.mockResolvedValueOnce(Response.json({ name: 'synthetic-message' }));
+      const sender = androidPushSenderFromEnv({ FCM_ENABLED: 'on', FCM_SERVICE_ACCOUNT_B64: config });
+      expect(sender.enabled).toBe(true);
+      expect(await sender.send({ token: 'synthetic-token', binding: 'synthetic-binding' }, 'test')).toBe('ok');
+      expect(http).toHaveBeenCalledTimes(2);
+    } finally { vi.unstubAllGlobals(); }
   });
 });

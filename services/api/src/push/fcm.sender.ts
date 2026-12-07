@@ -64,7 +64,11 @@ export class FcmSender implements AndroidPushSender {
   }
 }
 
+const disabledAndroidPush: AndroidPushSender = { enabled: false, async send() { return 'error'; } };
+
 export function androidPushSenderFromEnv(env = process.env): AndroidPushSender {
+  // A configured credential is not approval to send. Read the explicit switch when the API starts.
+  if (env.FCM_ENABLED !== 'on') return disabledAndroidPush;
   try {
     const cfg = JSON.parse(Buffer.from(env.FCM_SERVICE_ACCOUNT_B64 ?? '', 'base64').toString('utf8')) as Record<string, unknown>;
     if (typeof cfg.project_id === 'string' && /^[a-z][a-z0-9-]{4,61}[a-z0-9]$/.test(cfg.project_id)
@@ -72,5 +76,5 @@ export function androidPushSenderFromEnv(env = process.env): AndroidPushSender {
       return new FcmSender(cfg.project_id, cfg.client_email, createPrivateKey(cfg.private_key));
     }
   } catch { /* an unconfigured provider stays unavailable */ }
-  return { enabled: false, async send() { return 'error'; } };
+  return disabledAndroidPush;
 }
