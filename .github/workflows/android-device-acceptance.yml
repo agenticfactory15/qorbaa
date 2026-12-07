@@ -75,18 +75,28 @@ jobs:
           sha256sum apps/mobile/android/app/build/outputs/apk/debug/app-debug.apk \
             apps/mobile/android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk \
             > "$RUNNER_TEMP/android-evidence/apk-sha256.txt"
-      - name: Enable KVM
+      - name: Select emulator acceleration
+        id: acceleration
         run: |
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules
-          sudo udevadm trigger --name-match=kvm
-          test -w /dev/kvm
+          evidence="$RUNNER_TEMP/android-evidence/emulator-host.txt"
+          if [ -c /dev/kvm ]; then
+            sudo chmod a+rw /dev/kvm
+          fi
+          if [ -r /dev/kvm ] && [ -w /dev/kvm ]; then
+            echo 'options=-accel on' >> "$GITHUB_OUTPUT"
+            echo 'Using KVM' | tee "$evidence"
+          else
+            echo 'options=-accel off' >> "$GITHUB_OUTPUT"
+            echo 'KVM unavailable; using software emulation' | tee "$evidence"
+          fi
       - uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: ${{ matrix.api }}
           arch: x86_64
           target: google_apis
           profile: pixel_6
+          emulator-boot-timeout: 900
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim ${{ steps.acceleration.outputs.options }}
           script: bash ops/acceptance/android-emulator.sh
       - uses: actions/upload-artifact@v4
         if: always()
