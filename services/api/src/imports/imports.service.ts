@@ -1,6 +1,6 @@
 import { markExecuted } from '../changes/executed';
 import { assertEditAllowed, importRole } from '../moderation/edit-restriction';
-import { BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, NotFoundException, UnauthorizedException } from '@nestjs/common';
 import { track } from '../analytics/analytics';
 import { createHash } from 'node:crypto';
 import type { Pool, PoolClient } from 'pg';
@@ -243,12 +243,12 @@ export class ImportsService {
   }
 
   /** Upload → dry run. Nothing is written to the tree. */
-  async preview(accountId: string, bytes: Uint8Array, fileName: string | null): Promise<PreviewView> {
+  async preview(accountId: string, bytes: Uint8Array, fileName: string | null, androidSessionId?: string): Promise<PreviewView> {
     const me = await this.me(accountId);
     const running = await this.pool.query(`select id from import_batch where uploaded_by = $1 and state = 'preview'`, [accountId]);
     if (running.rowCount) throw new ConflictException({ error: 'import_running', id: running.rows[0].id });
     await this.limits.consume(IMPORTS_PER_DAY, accountId);
-    await this.purgeExpired();
+    if (!androidSessionId) await this.purgeExpired();
     let a: Staging;
     try {
       // #82 (D-144): a table from Excel is checked, then read as the same GEDCOM model; everything after is the same.
@@ -260,11 +260,29 @@ export class ImportsService {
       throw e;
     }
     const sha = createHash('sha256').update(bytes).digest('hex');
-    const r = await this.pool.query<{ id: string }>(
+    const insert = (c: Pool | PoolClient) => c.query<{ id: string }>(
       `insert into import_batch (kind, uploaded_by, component_id, file_sha256, file_name, gedcom_version, encoding, counts_json, staging)
        values ('gedcom', $1, $2, $3, $4, $5, $6, $7, $8) returning id`,
       [accountId, me.component, sha, fileName?.slice(0, 120) ?? null, a.version, a.encoding, JSON.stringify(a.counts), JSON.stringify(a)],
     );
+
+    // Hold no locks during ingress/hash/parse. At the publication boundary, account → session
+    // locking serializes the native preview insert with account deactivation and session revocation.
+    const r = androidSessionId ? await tx(this.pool, async c => {
+      const account = await c.query("select 1 from account where id = $1 and status = 'active' for update", [accountId]);
+      if (!account.rowCount) throw new UnauthorizedException({ error: 'signed_out' });
+      const session = await c.query(
+        `select 1 from session where id = $1 and account_id = $2 and revoked_at is null
+          and last_seen > clock_timestamp() - interval '90 days' for share`, [androidSessionId, accountId]);
+      if (!session.rowCount) throw new UnauthorizedException({ error: 'signed_out' });
+      const person = await c.query(
+        'select 1 from person where id = $1 and account_id = $2 and component_id is not distinct from $3::uuid for share',
+        [me.personId, accountId, me.component]);
+      if (!person.rowCount) throw new ForbiddenException({ error: 'no_person' });
+      const pending = await c.query("select id from import_batch where uploaded_by = $1 and state = 'preview'", [accountId]);
+      if (pending.rowCount) throw new ConflictException({ error: 'import_running', id: pending.rows[0].id });
+      return insert(c);
+    }) : await insert(this.pool);
     await this.findCandidates(r.rows[0]!.id, me.personId, a);
     return this.view(accountId, r.rows[0]!.id);
   }
