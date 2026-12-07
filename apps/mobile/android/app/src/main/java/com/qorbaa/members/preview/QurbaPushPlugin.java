@@ -90,7 +90,7 @@ public class QurbaPushPlugin extends Plugin {
                 return;
             }
             QurbaMessagingService.createChannel(getContext());
-            token(call, eligibleBinding);
+            token(call, eligibleBinding, true);
         }
     }
 
@@ -98,18 +98,25 @@ public class QurbaPushPlugin extends Plugin {
     public void refresh(PluginCall call) {
         String active = binding(getContext());
         if (configured() && permission().equals("granted") && !active.isEmpty()) {
-            token(call, active);
+            token(call, active, false);
         } else {
             call.reject("Push is unavailable");
         }
     }
 
-    private void token(PluginCall call, String binding) {
+    private void token(PluginCall call, String binding, boolean pending) {
         FirebaseMessaging.getInstance().getToken().addOnCompleteListener(result -> {
-            if (result.isSuccessful()) {
-                call.resolve(new JSObject().put("permission", "granted").put("token", result.getResult()).put("binding", binding));
-            } else {
-                call.reject("Device registration failed");
+            synchronized (BINDING_LOCK) {
+                String expected = pending ? preferences().getString("pending_binding", "") : binding(getContext());
+                if (!binding.equals(expected)) {
+                    call.reject("Device registration was superseded");
+                    return;
+                }
+                if (result.isSuccessful()) {
+                    call.resolve(new JSObject().put("permission", "granted").put("token", result.getResult()).put("binding", binding));
+                } else {
+                    call.reject("Device registration failed");
+                }
             }
         });
     }
