@@ -405,6 +405,48 @@ describe('Android test notifications are session-fenced', () => {
     expect(fetch.mock.calls.map(([url]) => url)).toEqual(['/api/push/android', '/api/push/android/test']);
   });
 
+  it('keeps B success visible in a mounted page after the stale A request completes', async () => {
+    onAndroid();
+    const responseA = deferred<Response>();
+    let identity = fenceA;
+    const fetch = vi.fn((url: string, options?: RequestInit) => {
+      if (url.endsWith('/config')) return reply({ enabled: false, publicKey: null, androidEnabled: true });
+      if (url.endsWith('/test')) return options?.body === JSON.stringify({ sessionFence: fenceA })
+        ? responseA.promise : reply({ sent: 1 });
+      if (url.endsWith('/api/push/android')) return reply({
+        binding: identity === fenceA ? 'binding-a' : 'binding-b', sessionFence: identity,
+      });
+      return reply(null, 401);
+    });
+    vi.stubGlobal('fetch', fetch);
+    render(<NotificationsPage />);
+    const send = await screen.findByRole('button', { name: 'أرسل تنبيهًا تجريبيًا' });
+    fireEvent.click(send);
+    await waitFor(() => expect(fetch.mock.calls.filter(([url]) => url.endsWith('/test'))).toHaveLength(1));
+    invalidateAndroidPushSession();
+    identity = fenceB;
+    vi.mocked(androidPush.status).mockResolvedValue(local('binding-b'));
+    fireEvent.click(send);
+    expect(await screen.findByText(/أُرسل تنبيه تجريبي/)).toBeTruthy();
+    await act(async () => { responseA.resolve(await reply({ sent: 1 })); });
+    expect(screen.queryByText(/تعذّر الإرسال الآن/)).toBeNull();
+    expect(screen.getByText(/أُرسل تنبيه تجريبي/)).toBeTruthy();
+  });
+
+  it('still reports a genuine Android test failure in the current session', async () => {
+    onAndroid();
+    const fetch = vi.fn((url: string) => {
+      if (url.endsWith('/config')) return reply({ enabled: false, publicKey: null, androidEnabled: true });
+      if (url.endsWith('/test')) return reply({ sent: 0 });
+      if (url.endsWith('/api/push/android')) return reply({ binding: 'binding-a', sessionFence: fenceA });
+      return reply(null, 401);
+    });
+    vi.stubGlobal('fetch', fetch);
+    render(<NotificationsPage />);
+    fireEvent.click(await screen.findByRole('button', { name: 'أرسل تنبيهًا تجريبيًا' }));
+    expect(await screen.findByText(/تعذّر الإرسال الآن/)).toBeTruthy();
+  });
+
   it('leaves the browser test endpoint and body unchanged', async () => {
     const fetch = vi.fn(() => reply({ sent: 2 }));
     vi.stubGlobal('fetch', fetch);
