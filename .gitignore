@@ -16,3 +16,5 @@ spikes/**/data/
 spikes/**/pgdata/
 __pycache__/
 *.pyc
+
+apps/web/mobile-dist/

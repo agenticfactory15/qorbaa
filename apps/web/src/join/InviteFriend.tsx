@@ -1,3 +1,4 @@
+import { publicOrigin } from '../platform/buildTarget';
 import { waLink } from '../tree/api';
 
 // #34: «ادعُ صديقًا من هذه العائلة», inside each family box of a tribe. The member picks the friend himself in WhatsApp
@@ -6,7 +7,7 @@ import { waLink } from '../tree/api';
 /** The family name without «آل», as the welcome page asks for it. */
 const bare = (family: string) => family.replace(/^\s*آل\s+/, '').trim();
 
-export function friendInvite(family: string, tribe: string | null, origin = window.location.origin) {
+export function friendInvite(family: string, tribe: string | null, origin = publicOrigin()) {
   const link = `${origin}/join?family=${encodeURIComponent(bare(family))}${tribe ? `&tribe=${encodeURIComponent(tribe)}` : ''}`;
   const name = family.trim().startsWith('آل') ? family.trim() : `آل ${bare(family)}`;
   // The owner's wording: no claim that the friend's lineage is confirmed or that relatives are already in Qurba.

@@ -1,12 +1,23 @@
-import { BadRequestException, Inject, Injectable, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
+import { BadRequestException, ConflictException, Inject, Injectable, OnModuleDestroy, OnModuleInit, UnauthorizedException } from '@nestjs/common';
+import { createHash } from 'node:crypto';
 import type { Pool } from 'pg';
 import webpush from 'web-push';
-import { PG } from '../db/db';
+import { PG, tx } from '../db/db';
+import type { CurrentSession } from '../identity/sessions.service';
+import { ANDROID_PUSH_SENDER, type AndroidPushDevice, type AndroidPushRoute, type AndroidPushSender } from './fcm.sender';
 
 // Web Push (FR-036, D-055) with preferences by category (FR-100). Push only says «لديك إشعار جديد» and opens the inbox:
 // no names, no text (D-055, D-041: push services are outside the Kingdom). Sent at any hour: the quiet hours 22:00–07:00
 // were removed (D-130). The ten-minute window was removed too (owner, 2026-11-24): every new inbox item and every
 // message queues its push at once. The member's category preferences stay.
+
+// A versioned non-bearer comparison tag for the same cookie session, not a new credential.
+// session.id is an internal random UUID (migration 001); never expose it or hash a cookie.
+function androidSessionFence(sessionId: string): string {
+  return createHash('sha256').update('qorbaa:android-push:session-fence:v1\0').update(sessionId).digest('hex');
+}
+
+const ANDROID_BINDING = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 
 export const PUSH_SENDER = Symbol('PUSH_SENDER');
 export interface PushSender { readonly enabled: boolean; readonly publicKey: string | null; send(sub: { endpoint: string; p256dh: string; auth: string }, payload: string): Promise<'ok' | 'gone' | 'error'> }
@@ -54,12 +65,71 @@ export function pushHostAllowed(endpoint: string, extra = process.env.PUSH_EXTRA
 @Injectable()
 export class PushService implements OnModuleInit, OnModuleDestroy {
   private timer: NodeJS.Timeout | null = null;
-  constructor(@Inject(PG) private readonly pool: Pool, @Inject(PUSH_SENDER) private readonly sender: PushSender) {}
+  constructor(
+    @Inject(PG) private readonly pool: Pool,
+    @Inject(PUSH_SENDER) private readonly sender: PushSender,
+    @Inject(ANDROID_PUSH_SENDER) private readonly android: AndroidPushSender,
+  ) {}
 
   onModuleInit() { if (process.env.PUSH_WORKER !== 'off' && process.env.NODE_ENV !== 'test' && !process.env.VITEST) this.timer = setInterval(() => { void this.drain().catch(() => undefined); }, 15_000); }
   onModuleDestroy() { if (this.timer) clearInterval(this.timer); }
 
-  config() { return { enabled: this.sender.enabled, publicKey: this.sender.publicKey, categories: CATEGORIES }; }
+  config() {
+    return { enabled: this.sender.enabled, publicKey: this.sender.publicKey, categories: CATEGORIES,
+      ...(this.android.enabled ? { androidEnabled: true } : {}) };
+  }
+
+  async androidStatus(session: CurrentSession): Promise<{ binding: string | null; sessionFence?: string }> {
+    if (!this.android.enabled) return { binding: null };
+    const r = await this.pool.query<{ binding: string }>('select binding from active_android_push_device where session_id = $1', [session.sessionId]);
+    return { binding: r.rows[0]?.binding ?? null, sessionFence: androidSessionFence(session.sessionId) };
+  }
+
+  async subscribeAndroid(session: CurrentSession, body: { token?: unknown; binding?: unknown; sessionFence?: unknown; expectedPreviousBinding?: unknown }) {
+    if (!this.android.enabled) throw new BadRequestException({ error: 'push_disabled' });
+    const { token, binding, sessionFence, expectedPreviousBinding } = body;
+    if (sessionFence !== androidSessionFence(session.sessionId)) throw new UnauthorizedException({ error: 'signed_out' });
+    if (typeof token !== 'string' || !/^[A-Za-z0-9:_-]{16,512}$/.test(token)
+      || typeof binding !== 'string' || !ANDROID_BINDING.test(binding)) {
+      throw new BadRequestException({ error: 'subscription_invalid' });
+    }
+    await tx(this.pool, async c => {
+      await c.query('select pg_advisory_xact_lock(hashtextextended($1, 0))', [token]);
+      // Authentication finished before this lock. Recheck under transaction locks before removing any device.
+      // Mirror moderation's account-before-session order; logout locks only the session.
+      if (!(await c.query("select 1 from account where id = $1 and status = 'active' for share", [session.accountId])).rowCount
+        || !(await c.query(
+          `select 1 from session where id = $1 and account_id = $2 and revoked_at is null
+            and last_seen > now() - interval '90 days' for update`,
+          [session.sessionId, session.accountId],
+        )).rowCount) throw new UnauthorizedException({ error: 'signed_out' });
+      // The token lock serializes owner decisions. Do not also lock another account/session: overlapping
+      // opt-ins must not deadlock with logout or suspension. A concurrent revocation can conservatively conflict.
+      const liveOwner = (await c.query<{ binding: string }>(
+        'select binding from active_android_push_device where token = $1 and session_id <> $2',
+        [token, session.sessionId],
+      )).rows[0];
+      if (liveOwner && (typeof expectedPreviousBinding !== 'string'
+        || !ANDROID_BINDING.test(expectedPreviousBinding) || expectedPreviousBinding !== liveOwner.binding
+        || binding === liveOwner.binding)) {
+        throw new ConflictException({ error: 'android_binding_conflict' });
+      }
+      // No active competing owner (including a retry by this session), or an exact active-owner CAS.
+      await c.query('delete from android_push_device where token = $1 and session_id <> $2', [token, session.sessionId]);
+      await c.query(
+        `insert into android_push_device (session_id, token, binding) values ($1, $2, $3)
+         on conflict (session_id) do update set token = excluded.token, binding = excluded.binding, updated_at = now()`,
+        [session.sessionId, token, binding],
+      );
+    });
+    return { ok: true };
+  }
+
+  private async sendAndroid(device: AndroidPushDevice, route: AndroidPushRoute): Promise<boolean> {
+    const r = await this.android.send(device, route);
+    if (r === 'gone') await this.pool.query('delete from android_push_device where token = $1 and binding = $2', [device.token, device.binding]);
+    return r === 'ok';
+  }
 
   async subscribe(accountId: string, b: { endpoint?: unknown; keys?: { p256dh?: unknown; auth?: unknown }; standalone?: unknown }) {
     const ep = typeof b.endpoint === 'string' && /^https:\/\//.test(b.endpoint) && b.endpoint.length < 1000 ? b.endpoint : null;
@@ -92,11 +162,22 @@ export class PushService implements OnModuleInit, OnModuleDestroy {
   }
 
   private lastTest = new Map<string, number>();
-  /** D-131: «أرسل تنبيهًا تجريبيًا» to my own devices, at most once a minute; not through the outbox (nothing to keep). */
-  async test(accountId: string, now = Date.now()): Promise<{ sent: number }> {
-    if (!this.sender.enabled) throw new BadRequestException({ error: 'push_disabled' });
+  private limitTest(accountId: string, now: number): void {
     if (now - (this.lastTest.get(accountId) ?? 0) < TEST_GAP_MS) throw new BadRequestException({ error: 'too_soon' });
     this.lastTest.set(accountId, now);
+  }
+
+  async testAndroid(session: CurrentSession): Promise<{ sent: number }> {
+    if (!this.android.enabled) throw new BadRequestException({ error: 'push_disabled' });
+    this.limitTest(session.accountId, Date.now());
+    const r = await this.pool.query<AndroidPushDevice>('select token, binding from active_android_push_device where session_id = $1', [session.sessionId]);
+    return { sent: r.rows[0] && await this.sendAndroid(r.rows[0], 'test') ? 1 : 0 };
+  }
+
+  /** D-131: «أرسل تنبيهًا تجريبيًا»، at most once a minute, outside the outbox. */
+  async test(accountId: string, now = Date.now()): Promise<{ sent: number }> {
+    if (!this.sender.enabled) throw new BadRequestException({ error: 'push_disabled' });
+    this.limitTest(accountId, now);
     const devices = await this.pool.query<{ endpoint: string; p256dh: string; auth: string }>('select endpoint, p256dh, auth from device where account_id = $1', [accountId]);
     let sent = 0;
     for (const d of devices.rows) {
@@ -111,8 +192,8 @@ export class PushService implements OnModuleInit, OnModuleDestroy {
   async adoption(): Promise<{ members: number; withPush: number; installed: number; sent7: number; noDevice7: number }> {
     const r = await this.pool.query<{ members: number; with_push: number; installed: number; sent7: number; nodev7: number }>(
       `select (select count(distinct p.account_id)::int from person p join account a on a.id = p.account_id where a.status = 'active') as members,
-              (select count(distinct account_id)::int from device) as with_push,
-              (select count(distinct account_id)::int from device where standalone) as installed,
+              (select count(*)::int from (select account_id from device union select account_id from active_android_push_device) d) as with_push,
+              (select count(*)::int from (select account_id from device where standalone union select account_id from active_android_push_device) d) as installed,
               (select count(*)::int from push_outbox where state = 'sent' and done_at > now() - interval '7 days') as sent7,
               (select count(*)::int from push_outbox where reason = 'no_device' and done_at > now() - interval '7 days') as nodev7`);
     const x = r.rows[0]!;
@@ -137,15 +218,21 @@ export class PushService implements OnModuleInit, OnModuleDestroy {
     const done = (id: string, state: string, reason: string) => this.pool.query(`update push_outbox set state = $2, reason = $3, done_at = now() where id = $1`, [id, state, reason]);
     for (const o of q.rows) {
       const cat = CATEGORY_OF[o.kind] ?? 'account';
-      if (!this.sender.enabled) { await done(o.id, 'skipped', 'no_push_provider'); skipped++; continue; }
+      if (!this.sender.enabled && !this.android.enabled) { await done(o.id, 'skipped', 'no_push_provider'); skipped++; continue; }
       if (cat !== 'account' && !(await this.prefs(o.account_id))[cat]) { await done(o.id, 'skipped', 'pref_off'); skipped++; continue; }
-      const devices = await this.pool.query<{ endpoint: string; p256dh: string; auth: string }>('select endpoint, p256dh, auth from device where account_id = $1', [o.account_id]);
-      if (!devices.rowCount) { await done(o.id, 'skipped', 'no_device'); skipped++; continue; }
+      const devices = this.sender.enabled
+        ? (await this.pool.query<{ endpoint: string; p256dh: string; auth: string }>('select endpoint, p256dh, auth from device where account_id = $1', [o.account_id])).rows : [];
+      const androidDevices = this.android.enabled
+        ? (await this.pool.query<AndroidPushDevice>('select token, binding from active_android_push_device where account_id = $1', [o.account_id])).rows : [];
+      if (!devices.length && !androidDevices.length) { await done(o.id, 'skipped', 'no_device'); skipped++; continue; }
       let ok = false;
-      for (const d of devices.rows) {
+      for (const d of devices) {
         const r = await this.sender.send(d, o.kind === 'message' ? MESSAGE_PAYLOAD : PAYLOAD);
         if (r === 'ok') ok = true;
         if (r === 'gone') await this.pool.query('delete from device where endpoint = $1', [d.endpoint]);
+      }
+      for (const d of androidDevices) {
+        if (await this.sendAndroid(d, 'inbox')) ok = true;
       }
       await done(o.id, ok ? 'sent' : 'failed', ok ? 'ok' : 'send_failed');
       if (ok) sent++;
