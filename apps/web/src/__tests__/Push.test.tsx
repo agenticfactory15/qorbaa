@@ -1,6 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { askPush, enablePush, markAsked, mayAsk, pushState, resetPushConfig, syncPush } from '../notifications/push';
+import { askPush, enablePush, markAsked, mayAsk, pushState, resetPushConfig, syncPush, testPush } from '../notifications/push';
 import { PushAskSheet } from '../notifications/PushPrompts';
 import { NotificationsPage } from '../notifications/Notifications';
 import { androidPush } from '../platform/androidPush';
@@ -144,7 +144,9 @@ describe('D-131: «التنبيهات»', () => {
     expect(androidPush.activate).toHaveBeenCalledWith({ binding: 'synthetic-binding' });
     fireEvent.click(test);
     expect(await screen.findByText(/أُرسل تنبيه تجريبي/)).toBeTruthy();
-    expect(fetch).toHaveBeenCalledWith('/api/push/android/test', expect.objectContaining({ method: 'POST' }));
+    expect(fetch).toHaveBeenCalledWith('/api/push/android/test', expect.objectContaining({
+      method: 'POST', body: JSON.stringify({ sessionFence: fenceA }),
+    }));
   });
 
   it('explains the inbox in the store app even when browser push is enabled', async () => {
@@ -294,5 +296,121 @@ describe('Android registration uses one session-scoped lane; no real Firebase', 
     expect(androidPush.enable).not.toHaveBeenCalled();
     expect(androidPush.refresh).not.toHaveBeenCalled();
     expect(s.posts).toEqual([]);
+  });
+});
+
+describe('Android test notifications are session-fenced', () => {
+  const local = (binding: string) => ({ configured: true, permission: 'granted' as const, binding });
+  const deferred = <T,>() => {
+    let resolve!: (value: T) => void;
+    const promise = new Promise<T>(done => { resolve = done; });
+    return { promise, resolve };
+  };
+  function onAndroid() {
+    target.isStoreBuild = true;
+    target.hasAndroid = true;
+    vi.mocked(androidPush.status).mockResolvedValue(local('binding-a'));
+  }
+
+  it('obtains a fresh no-store proof and sends only the fence once', async () => {
+    onAndroid();
+    const fetch = vi.fn((url: string, _init?: RequestInit) => url.endsWith('/test')
+      ? reply({ sent: 1 }) : reply({ binding: 'binding-a', sessionFence: fenceA }));
+    vi.stubGlobal('fetch', fetch);
+    expect(await testPush()).toEqual({ sent: 1 });
+    expect(fetch.mock.calls).toEqual([
+      ['/api/push/android', expect.objectContaining({ cache: 'no-store', credentials: 'same-origin' })],
+      ['/api/push/android/test', expect.objectContaining({
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        credentials: 'same-origin', body: JSON.stringify({ sessionFence: fenceA }),
+      })],
+    ]);
+  });
+
+  it.each([
+    { binding: 'binding-a' },
+    { binding: 'binding-a', sessionFence: 'invalid' },
+    { binding: 'binding-b', sessionFence: fenceB },
+    { binding: null, sessionFence: fenceA },
+  ])('does not POST when the proof or binding is missing, invalid, or mismatched: %j', async server => {
+    onAndroid();
+    const fetch = vi.fn((_url: string, _init?: RequestInit) => reply(server));
+    vi.stubGlobal('fetch', fetch);
+    expect(await testPush()).toEqual({ sent: 0 });
+    expect(fetch.mock.calls.map(([url]) => url)).toEqual(['/api/push/android']);
+  });
+
+  it('does not POST for a device without explicit local activation', async () => {
+    onAndroid();
+    vi.mocked(androidPush.status).mockResolvedValue(local(''));
+    const fetch = vi.fn();
+    vi.stubGlobal('fetch', fetch);
+    expect(await testPush()).toEqual({ sent: 0 });
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it('discards a pending status response from account A after switching to B', async () => {
+    onAndroid();
+    const a = deferred<Response>();
+    let gets = 0;
+    const fetch = vi.fn((url: string, _init?: RequestInit) => url.endsWith('/test') ? reply({ sent: 1 })
+      : ++gets === 1 ? a.promise : reply({ binding: 'binding-b', sessionFence: fenceB }));
+    vi.stubGlobal('fetch', fetch);
+    const pending = testPush();
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+    invalidateAndroidPushSession();
+    vi.mocked(androidPush.status).mockResolvedValue(local('binding-b'));
+    expect(await testPush()).toEqual({ sent: 1 });
+    a.resolve(await reply({ binding: 'binding-a', sessionFence: fenceA }));
+    expect(await pending).toEqual({ sent: 0 });
+    expect(fetch.mock.calls.filter(([url]) => url.endsWith('/test')).map(([, options]) => options?.body))
+      .toEqual([JSON.stringify({ sessionFence: fenceB })]);
+  });
+
+  it('hides the stale A result after logout and never retries its already-submitted send', async () => {
+    onAndroid();
+    const responseA = deferred<Response>();
+    let gets = 0;
+    const fetch = vi.fn((url: string, options?: RequestInit) => url.endsWith('/test')
+      ? options?.body === JSON.stringify({ sessionFence: fenceA }) ? responseA.promise : reply({ sent: 1 })
+      : reply(++gets === 1 ? { binding: 'binding-a', sessionFence: fenceA }
+        : { binding: 'binding-b', sessionFence: fenceB }));
+    vi.stubGlobal('fetch', fetch);
+    const a = testPush();
+    await waitFor(() => expect(fetch.mock.calls.filter(([url]) => url.endsWith('/test'))).toHaveLength(1));
+    invalidateAndroidPushSession();
+    vi.mocked(androidPush.status).mockResolvedValue(local('binding-b'));
+    expect(await testPush()).toEqual({ sent: 1 });
+    responseA.resolve(await reply({ sent: 1 }));
+    expect(await a).toEqual({ sent: 0 });
+    expect(fetch.mock.calls.filter(([url]) => url.endsWith('/test')).map(([, options]) => options?.body))
+      .toEqual([JSON.stringify({ sessionFence: fenceA }), JSON.stringify({ sessionFence: fenceB })]);
+  });
+
+  it('does not send when the local binding changes while checking the proof', async () => {
+    onAndroid();
+    vi.mocked(androidPush.status).mockResolvedValueOnce(local('binding-a')).mockResolvedValueOnce(local('binding-b'));
+    const fetch = vi.fn((_: string) => reply({ binding: 'binding-a', sessionFence: fenceA }));
+    vi.stubGlobal('fetch', fetch);
+    expect(await testPush()).toEqual({ sent: 0 });
+    expect(fetch.mock.calls.map(([url]) => url)).toEqual(['/api/push/android']);
+  });
+
+  it('does not retry an Android test rejected by the server', async () => {
+    onAndroid();
+    const fetch = vi.fn((url: string) => url.endsWith('/test') ? reply({ error: 'signed_out' }, 401)
+      : reply({ binding: 'binding-a', sessionFence: fenceA }));
+    vi.stubGlobal('fetch', fetch);
+    expect(await testPush()).toEqual({ sent: 0 });
+    expect(fetch.mock.calls.map(([url]) => url)).toEqual(['/api/push/android', '/api/push/android/test']);
+  });
+
+  it('leaves the browser test endpoint and body unchanged', async () => {
+    const fetch = vi.fn(() => reply({ sent: 2 }));
+    vi.stubGlobal('fetch', fetch);
+    expect(await testPush()).toEqual({ sent: 2 });
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(fetch).toHaveBeenCalledWith('/api/push/test', { method: 'POST', credentials: 'same-origin' });
+    expect(androidPush.status).not.toHaveBeenCalled();
   });
 });
