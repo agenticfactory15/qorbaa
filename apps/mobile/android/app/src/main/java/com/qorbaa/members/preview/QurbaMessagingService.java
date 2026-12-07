@@ -27,12 +27,10 @@ public class QurbaMessagingService extends FirebaseMessagingService {
 
     @Override
     public void onMessageReceived(RemoteMessage message) {
-        synchronized (QurbaPushPlugin.BINDING_LOCK) {
-            String binding = QurbaPushPlugin.binding(this);
-            String route = message.getData().get("route");
+        String route = message.getData().get("route");
+        QurbaPushPlugin.displayIfCurrent(this, message.getData().get("binding"), route, () -> {
             boolean test = "test".equals(route);
-            if (!QurbaPushBinding.accepts(binding, message.getData().get("binding"), route)
-                || !NotificationManagerCompat.from(this).areNotificationsEnabled()) return;
+            if (!NotificationManagerCompat.from(this).areNotificationsEnabled()) return;
             if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return;
 
             createChannel(this);
@@ -49,6 +47,6 @@ public class QurbaMessagingService extends FirebaseMessagingService {
                 .setContentIntent(tap)
                 .setAutoCancel(true);
             getSystemService(NotificationManager.class).notify(id, alert.build());
-        }
+        });
     }
 }

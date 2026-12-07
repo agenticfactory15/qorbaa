@@ -5,6 +5,24 @@ type Slot<T> = { pending?: Promise<T> };
 type Generation = { tail: Promise<void>; enable: Slot<EnableResult>; sync: Slot<void>; abort: AbortController };
 const createGeneration = (): Generation => ({ tail: Promise.resolve(), enable: {}, sync: {}, abort: new AbortController() });
 let current = createGeneration();
+let mutations = 0;
+const inactive = new AbortController();
+inactive.abort();
+
+export function changesAndroidSession(method: string, path: string): boolean {
+  if (method === 'DELETE') return /^\/api\/auth\/sessions\/[^/]+$/.test(path);
+  if (method === 'GET') return path === '/api/auth/google/callback';
+  return method === 'POST' && (
+    ['/api/auth/login', '/api/auth/logout', '/api/auth/password/reset', '/api/auth/google/android/redeem',
+      '/api/join/start', '/api/join/answer'].includes(path) || /^\/api\/invites\/[^/]+\/verify$/.test(path)
+  );
+}
+
+export function beginAndroidSessionChange(): () => void {
+  mutations++;
+  invalidateAndroidPushSession();
+  return () => { mutations--; };
+}
 
 export function invalidateAndroidPushSession(): void {
   const prior = current;
@@ -13,7 +31,7 @@ export function invalidateAndroidPushSession(): void {
 }
 
 export function androidPushSignal(): AbortSignal {
-  return current.abort.signal;
+  return mutations ? inactive.signal : current.abort.signal;
 }
 
 function enqueue<T>(generation: Generation, slot: Slot<T>, run: (signal: AbortSignal) => Promise<T>): Promise<T> {
@@ -25,5 +43,5 @@ function enqueue<T>(generation: Generation, slot: Slot<T>, run: (signal: AbortSi
   void result.then(clear, clear);
   return result;
 }
-export const runAndroidPushEnable = (run: (signal: AbortSignal) => Promise<EnableResult>) => enqueue(current, current.enable, run);
-export const runAndroidPushSync = (run: (signal: AbortSignal) => Promise<void>) => enqueue(current, current.sync, run);
+export const runAndroidPushEnable = (run: (signal: AbortSignal) => Promise<EnableResult>) => mutations ? Promise.resolve<EnableResult>('error') : enqueue(current, current.enable, run);
+export const runAndroidPushSync = (run: (signal: AbortSignal) => Promise<void>) => mutations ? Promise.resolve() : enqueue(current, current.sync, run);

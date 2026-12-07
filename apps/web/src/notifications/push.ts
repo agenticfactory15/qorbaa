@@ -75,9 +75,10 @@ async function androidState(cfg?: PushConfig): Promise<PushState> {
   } catch { return 'native_unavailable'; }
 }
 
-const registerAndroid = (token: string, binding: string, sessionFence: string, signal: AbortSignal) => fetch('/api/push/android', {
+const registerAndroid = (token: string, binding: string, sessionFence: string, signal: AbortSignal,
+  expectedPreviousBinding?: string) => fetch('/api/push/android', {
   method: 'POST', credentials: 'same-origin', signal, headers: { 'content-type': 'application/json' },
-  body: JSON.stringify({ token, binding, sessionFence }),
+  body: JSON.stringify({ token, binding, sessionFence, expectedPreviousBinding }),
 });
 
 async function enableAndroidPush(signal: AbortSignal): Promise<'on' | 'denied' | 'error'> {
@@ -88,7 +89,14 @@ async function enableAndroidPush(signal: AbortSignal): Promise<'on' | 'denied' |
   const result = await androidPush.enable();
   if (signal.aborted) return 'error';
   if (result.permission !== 'granted') return 'denied';
-  if (!(await registerAndroid(result.token, result.binding, server.sessionFence, signal)).ok || signal.aborted) return 'error';
+  let response = await registerAndroid(result.token, result.binding, server.sessionFence, signal);
+  // The server still checks the current binding of the token and requires an exact match.
+  // A proof is offered only on a conflict after this member explicitly opted in.
+  for (const proof of result.previousBindings ?? []) {
+    if (signal.aborted || response.status !== 409) break;
+    response = await registerAndroid(result.token, result.binding, server.sessionFence, signal, proof);
+  }
+  if (!response.ok || signal.aborted) return 'error';
   await androidPush.activate({ binding: result.binding });
   return signal.aborted ? 'error' : enabledOnDevice();
 }
