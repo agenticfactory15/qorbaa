@@ -163,6 +163,8 @@ if __name__=='__main__':
  if os.geteuid()!=0:raise SystemExit('Run this initial setup command with sudo.')
  for exe in ['sudo','visudo','systemd-run','docker','ssh-keygen']:
   if not shutil.which(exe):raise SystemExit('Required existing host tool missing: '+exe)
+ # Check active operations BEFORE creating/modifying BASE or opening control.lock, then re-verify under lock.
+ assert_no_active_operations(BASE)
  if not control_plane_only:
   directory(BASE,0o755)
  elif not BASE.is_dir():

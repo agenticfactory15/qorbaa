@@ -5,7 +5,7 @@ Enforces two physically separate host channels:
 - deploy role (qorbaa-deploy -> qorbaa-deploy-control): deploy, rollback, status, storage-status
 - sre role (qorbaa-sre -> qorbaa-sre-control): bounded D-056 read-only and policy-gated SRE actions only
 """
-import datetime, fcntl, hashlib, importlib.util, json, os, pathlib, re, shlex, subprocess, sys, time
+import datetime, fcntl, hashlib, importlib.util, json, os, pathlib, re, shlex, stat, subprocess, sys, time
 
 BASE = pathlib.Path('/var/lib/qorbaa-deploy')
 JOBS = BASE / 'jobs'
@@ -146,9 +146,12 @@ def unit_active(job, action=None):
         state = result.stdout.strip()
         if state in ('active', 'activating', 'reloading', 'deactivating'):
             return True
-        if state not in ('inactive', 'failed', 'unknown'):
-            # Fail closed when systemd returns an unrecognized state.
-            return True
+        if state in ('inactive', 'failed') and result.returncode in (0, 3):
+            return False
+        if state == 'unknown' and result.returncode in (3, 4):
+            return False
+        # Fail closed when systemd returns an unexpected exit code or state.
+        return True
     return False
 
 
@@ -176,7 +179,7 @@ def remediation_enabled(action):
         return False
     try:
         st = flag.stat()
-        if os.name == 'posix' and (st.st_uid != 0 or (st.st_mode & 0o077)):
+        if os.name == 'posix' and (st.st_uid != 0 or stat.S_IMODE(st.st_mode) != 0o600):
             return False
     except OSError:
         return False
@@ -473,7 +476,7 @@ def worker(job):
                 if report_path.is_file() and not report_path.is_symlink():
                     try:
                         started_epoch = float(data.get('started_epoch') or 0)
-                        if report_path.stat().st_mtime >= started_epoch - 1.0:
+                        if report_path.stat().st_mtime >= started_epoch:
                             summary = json.loads(report_path.read_text())
                             commit = summary.get('commit')
                             if valid(commit, HEX40) and (action == 'rollback' or commit == data.get('sha')):
@@ -495,7 +498,7 @@ def worker(job):
                 except Exception:
                     pass
             save(JOBS / (job + '.json'), data)
-            _audit(action, data['status'], target=job, error_class=data.get('error_class'), role='deploy')
+            _audit(action, data['status'], target=job, error_class=data.get('error_class'), role='deploy', required=True)
         # No raw deployment/test logs, environment values or credentials leave Oracle.
         return code
 

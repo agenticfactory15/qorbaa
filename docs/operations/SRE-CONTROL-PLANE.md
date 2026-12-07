@@ -47,10 +47,10 @@ The separation between owner-approved deployment actions and routine SRE actions
 ### Pinned control-plane file SHA-256 checksums (Linux LF)
 
 ```text
-da4d803d4aff348f08320bda632f6627b939fbedaf40cd4be92d140ceee2a7a8  control.py
-efbf4354f6877730fd6807834a0d3bb09d7eae6837b38a1bb8c1d6fa92cf57b2  sre.py
+7e26f28047ece2177c1eecc16cb2305b0daafd4651a0a58dc3ea81e4e6810bf6  control.py
+ef50760f7bb740e3ac1ce0a75fe4b916a661c90bb1f226eedcfd5e0081850f01  sre.py
 216d87ce135aeb8acfff7dec2bacb434e9dfa083c717abbd948fb2349108842b  scrub.py
-be28016bf2c82d7ee50a4e46aaa1b2dfb679269b959e132d4f50f054e7773103  install.py
+60e6b22774a5b18d3f14463e8c0a6eb1479e3407bf99c99aa34bf3e7da82c86c  install.py
 ```
 
 ### Single reversible installation procedure (on Oracle, after PR #191 merge to `main`)
@@ -79,13 +79,12 @@ sudo -u "$SRC_OWNER" git -C /opt/qurba/source checkout --detach "$TARGET_COMMIT"
 for f in control.py sre.py scrub.py install.py; do
   sudo install -m 600 -o root -g root "/opt/qurba/source/ops/oracle/server/$f" "$STAGE/$f"
 done
-(cd "$STAGE" && sudo sha256sum -c <<'SUMS'
-da4d803d4aff348f08320bda632f6627b939fbedaf40cd4be92d140ceee2a7a8  control.py
-efbf4354f6877730fd6807834a0d3bb09d7eae6837b38a1bb8c1d6fa92cf57b2  sre.py
+sudo sh -c 'cd "$1" && sha256sum -c' _ "$STAGE" <<'SUMS'
+7e26f28047ece2177c1eecc16cb2305b0daafd4651a0a58dc3ea81e4e6810bf6  control.py
+ef50760f7bb740e3ac1ce0a75fe4b916a661c90bb1f226eedcfd5e0081850f01  sre.py
 216d87ce135aeb8acfff7dec2bacb434e9dfa083c717abbd948fb2349108842b  scrub.py
-be28016bf2c82d7ee50a4e46aaa1b2dfb679269b959e132d4f50f054e7773103  install.py
+60e6b22774a5b18d3f14463e8c0a6eb1479e3407bf99c99aa34bf3e7da82c86c  install.py
 SUMS
-)
 
 # 4. Install ONLY the SRE control plane from root-only staging (runtime, qorbaa-deploy & Codex fixes untouched)
 sudo python3 "$STAGE/install.py" --control-plane-only

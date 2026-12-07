@@ -335,9 +335,8 @@ def _systemctl_show(unit, safe_env):
 def _recent_layer1_restarts(cid, safe_env, since_epoch, until_epoch):
     """Count non-zero container crash ('die') events in the current incident window since last healthy event.
 
-    Docker's automatic restart-policy path emits 'die' (not 'restart', which is emitted by explicit API restarts).
-    Any intervening 'health_status: healthy' event resets the incident failure counter so separate incidents
-    within the 30-minute window are never combined.
+    Excludes manual stop/restart exits (where Docker emits 'stop' or 'restart' alongside 'die') and resets
+    on any intervening 'health_status: healthy' event so separate incidents within 30 minutes are never combined.
     """
     res = _run_cmd(
         DOCKER + [
@@ -346,6 +345,8 @@ def _recent_layer1_restarts(cid, safe_env, since_epoch, until_epoch):
             '--until', str(int(until_epoch)),
             '--filter', 'container=' + cid,
             '--filter', 'event=die',
+            '--filter', 'event=stop',
+            '--filter', 'event=restart',
             '--filter', 'event=health_status',
             '--format', '{{json .}}',
         ],
@@ -354,7 +355,7 @@ def _recent_layer1_restarts(cid, safe_env, since_epoch, until_epoch):
     )
     if res is None or res.returncode != 0:
         return 0
-    crash_count = 0
+    parsed = []
     for line in res.stdout.splitlines():
         raw = line.strip()
         if not raw:
@@ -366,10 +367,17 @@ def _recent_layer1_restarts(cid, safe_env, since_epoch, until_epoch):
         ev_time = ev.get('time')
         if not isinstance(ev_time, int) or ev_time <= int(since_epoch):
             continue
-        action = str(ev.get('Action') or ev.get('status') or '')
+        parsed.append((ev_time, str(ev.get('Action') or ev.get('status') or ''), ev))
+
+    manual_times = [t for t, act, _ in parsed if act in ('stop', 'restart')]
+    crash_count = 0
+    for ev_time, action, ev in parsed:
         if action == 'health_status: healthy':
             crash_count = 0
         elif action == 'die':
+            # Exclude dies paired with a manual stop/restart within 2 seconds.
+            if any(abs(mt - ev_time) <= 2 for mt in manual_times):
+                continue
             exit_code = ((ev.get('Actor') or {}).get('Attributes') or {}).get('exitCode')
             try:
                 if exit_code is not None and int(exit_code) != 0:
@@ -607,9 +615,9 @@ def _parse_env_file(env_file):
 
 
 def _systemd_execstart_matches(unit, expected_script_path, safe_env, expected_env_file=None):
-    """Verify via systemctl show that unit has no drop-ins/extra commands and uses the exact approved script & env."""
+    """Verify via systemctl show that unit has no drop-ins/extra commands/conditions, ignore_errors=no, and exact script & env."""
     res = _run_cmd(
-        [SYSTEMCTL, 'show', unit, '--property=ExecStart,ExecStartPre,ExecStartPost,EnvironmentFiles,DropInPaths'],
+        [SYSTEMCTL, 'show', unit, '--property=ExecStart,ExecStartPre,ExecStartPost,ExecCondition,EnvironmentFiles,DropInPaths'],
         safe_env=safe_env,
         timeout=10,
     )
@@ -626,12 +634,14 @@ def _systemd_execstart_matches(unit, expected_script_path, safe_env, expected_en
             exec_lines.append(val)
         else:
             props[k] = val
-    if props.get('DropInPaths') or props.get('ExecStartPre') or props.get('ExecStartPost'):
+    if props.get('DropInPaths') or props.get('ExecStartPre') or props.get('ExecStartPost') or props.get('ExecCondition'):
         return False
     if len(exec_lines) != 1:
         return False
     expected = str(expected_script_path)
     line = exec_lines[0]
+    if 'ignore_errors=yes' in line:
+        return False
     # Must contain exactly one ExecStart command with exact path and argv[].
     path_matches = re.findall(r'\bpath=([^;\s]+)', line)
     argv_matches = re.findall(r'\bargv\[\]=([^;]+)', line)
@@ -760,9 +770,19 @@ def load_policy_state(path, strict=False):
         data = json.loads(path.read_text(encoding='utf-8'))
         if not isinstance(data, dict):
             raise ValueError('Policy state must be a JSON object')
+        retries = data.get('backup_retries', [])
+        restarts = data.get('service_restarts', {})
+        if strict:
+            if not isinstance(retries, list) or any(type(x) not in (int, float) for x in retries):
+                raise ValueError('Malformed backup_retries in policy state')
+            if not isinstance(restarts, dict) or any(
+                not isinstance(k, str) or not isinstance(v, list) or any(type(x) not in (int, float) for x in v)
+                for k, v in restarts.items()
+            ):
+                raise ValueError('Malformed service_restarts in policy state')
         return {
-            'backup_retries': list(data.get('backup_retries') or []),
-            'service_restarts': dict(data.get('service_restarts') or {}),
+            'backup_retries': list(retries) if isinstance(retries, list) else [],
+            'service_restarts': dict(restarts) if isinstance(restarts, dict) else {},
         }
     except (OSError, ValueError):
         if strict:
@@ -1049,7 +1069,12 @@ def append_audit(audit_path, action, outcome, target=None, reason=None, error_cl
                 if st.st_mode & 0o077:
                     raise PermissionError('Audit log must remain mode 0600')
         payload = (json.dumps(entry, sort_keys=True) + '\n').encode('utf-8')
-        os.write(fd, payload)
+        view = memoryview(payload)
+        while view:
+            written = os.write(fd, view)
+            if written <= 0:
+                raise OSError('Short audit write')
+            view = view[written:]
         os.fsync(fd)
     finally:
         os.close(fd)
