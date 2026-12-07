@@ -3,8 +3,10 @@ package com.qorbaa.members.preview;
 import android.app.Activity;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
+import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import android.net.Uri;
+import android.os.CancellationSignal;
 import android.os.Process;
 import android.util.Base64;
 import androidx.activity.result.ActivityResult;
@@ -47,6 +49,18 @@ public class QurbaApiPlugin extends Plugin {
     private int activeSessionMutations;
     private long sessionEpoch;
     private TemplateSave pendingTemplate;
+    private ImportPicker pendingImport;
+
+    private static final class ImportPicker {
+        final PluginCall call;
+        final long epoch;
+        final CancellationSignal cancellation = new CancellationSignal();
+        ImportPicker(PluginCall call, long epoch) {
+            this.call = call;
+            this.epoch = epoch;
+        }
+    }
+
     private static final class TemplateSave {
         final PluginCall call;
         final URI url;
@@ -96,7 +110,7 @@ public class QurbaApiPlugin extends Plugin {
     public void saveImportTemplate(PluginCall call) {
         TemplateSave task;
         synchronized (templateLock) {
-            if (pendingTemplate != null || activeSessionMutations != 0) {
+            if (pendingTemplate != null || pendingImport != null || activeSessionMutations != 0) {
                 call.resolve(new JSObject().put("status", "busy"));
                 return;
             }
@@ -199,6 +213,75 @@ public class QurbaApiPlugin extends Plugin {
         }
     }
 
+    // QA-only native boundary; no web entry point until the transport is verified.
+    // Report a generic disposition only. Never return an Android URI or document metadata.
+    @PluginMethod
+    public void validateImportDocument(PluginCall call) {
+        if ((getContext().getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) == 0) {
+            call.resolve(new JSObject().put("status", "unavailable"));
+            return;
+        }
+        ImportPicker task;
+        synchronized (templateLock) {
+            if (pendingImport != null || pendingTemplate != null || activeSessionMutations != 0) {
+                call.resolve(new JSObject().put("status", "busy"));
+                return;
+            }
+            task = new ImportPicker(call, sessionEpoch);
+            pendingImport = task;
+        }
+        getActivity().runOnUiThread(() -> {
+            try {
+                if (!currentImport(task)) { doneImport(task, "session_changed"); return; }
+                startActivityForResult(call, QurbaImportDocument.picker(), "afterImportPicker");
+            } catch (RuntimeException error) {
+                doneImport(task, "error");
+            }
+        });
+    }
+
+    @ActivityCallback
+    private void afterImportPicker(PluginCall call, ActivityResult result) {
+        ImportPicker task;
+        synchronized (templateLock) { task = pendingImport; }
+        if (task == null || call == null || !task.call.getCallbackId().equals(call.getCallbackId())) return;
+        if (result == null) { doneImport(task, "error"); return; }
+        if (result.getResultCode() != Activity.RESULT_OK) {
+            doneImport(task, "cancelled");
+            return;
+        }
+        Uri doc = QurbaImportDocument.selectedUri(result.getData());
+        if (doc == null) { doneImport(task, "invalid_selection"); return; }
+        try {
+            requests.execute(() -> {
+                try {
+                    if (!currentImport(task)) { doneImport(task, "session_changed"); return; }
+                    boolean valid = QurbaImportDocument.inspect(getContext(), doc, task.cancellation);
+                    doneImport(task, valid ? "valid_selection" : "invalid_selection");
+                } catch (Exception error) {
+                    doneImport(task, "error");
+                }
+            });
+        } catch (RejectedExecutionException error) {
+            doneImport(task, "error");
+        }
+    }
+
+    private boolean currentImport(ImportPicker task) {
+        synchronized (templateLock) {
+            return pendingImport == task && task.epoch == sessionEpoch && activeSessionMutations == 0;
+        }
+    }
+
+    private void doneImport(ImportPicker task, String status) {
+        synchronized (templateLock) {
+            if (pendingImport != task) return;
+            if (!currentImport(task)) status = "session_changed";
+            pendingImport = null;
+        }
+        task.call.resolve(new JSObject().put("status", status));
+    }
+
     private static void configure(HttpURLConnection connection, String method) throws Exception {
         connection.setInstanceFollowRedirects(false);
         connection.setConnectTimeout(15000);
@@ -210,11 +293,15 @@ public class QurbaApiPlugin extends Plugin {
 
     @Override
     protected void handleOnDestroy() {
+        ImportPicker importPicker;
         synchronized (templateLock) {
+            importPicker = pendingImport;
+            pendingImport = null;
             if (pendingTemplate != null) pendingTemplate.discard();
             pendingTemplate = null;
             sessionEpoch++;
         }
+        if (importPicker != null) importPicker.cancellation.cancel();
         requests.shutdownNow();
         super.handleOnDestroy();
     }
