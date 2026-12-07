@@ -69,15 +69,15 @@ public class QurbaSessionPublicationProofTest {
     @Test public void staleDetached401AndTokenCannotTouchNewSession() {
         var old = model.stamp();
         var auth = start();
-        assertFalse(model.publishBinding(old, publish));
+        assertFalse(model.publishBinding(old, publish, clear));
         assertFalse(model.unauthorized(APPROVED, old, clear));
         assertEquals(ACCEPTED, model.cookieEvent(APPROVED, COOKIE, auth, NEW_SESSION, clear, publish));
         var current = model.stamp();
         assertFalse(model.unauthorized(APPROVED, old, clear));
         assertFalse(model.unauthorized(APPROVED, null, clear));
-        assertFalse(model.publishBinding(old, publish));
+        assertFalse(model.publishBinding(old, publish, clear));
         assertSame(current, model.stamp());
-        assertTrue(model.publishBinding(current, () -> observed.add("binding")));
+        assertTrue(model.publishBinding(current, () -> observed.add("binding"), clear));
         assertEquals(List.of("invalidate", "clear", "cancel", "publish", "binding"), observed);
         assertTrue(model.unauthorized(APPROVED, current, clear));
         assertNull(model.stamp());
@@ -88,7 +88,7 @@ public class QurbaSessionPublicationProofTest {
         var logout = start();
         assertEquals(ACCEPTED, model.cookieEvent(APPROVED, COOKIE, logout, SESSION_REMOVED, clear, publish));
         assertNull(model.stamp());
-        assertFalse(model.publishBinding(old, publish));
+        assertFalse(model.publishBinding(old, publish, clear));
         assertFalse(model.unauthorized(APPROVED, old, clear));
         assertThrows(IllegalArgumentException.class, () -> model.beginAuth(logout));
         assertEquals(List.of("invalidate", "clear", "cancel", "publish"), observed);
@@ -107,6 +107,22 @@ public class QurbaSessionPublicationProofTest {
         assertEquals(List.of("invalidate", "clear", "cancel"), observed);
     }
 
+    @Test public void partiallyAppliedBindingStaysQuarantinedEvenIfCleanupFails() {
+        var old = model.stamp();
+        var partial = new AtomicBoolean(false);
+        var publicationFailure = new IllegalStateException("partially applied");
+        var cleanupFailure = new IllegalStateException("cleanup not completed");
+        assertSame(publicationFailure, assertThrows(IllegalStateException.class, () ->
+            model.publishBinding(old, () -> { partial.set(true); throw publicationFailure; },
+                () -> { assertTrue(partial.get()); throw cleanupFailure; })));
+        assertArrayEquals(new Throwable[]{cleanupFailure}, publicationFailure.getSuppressed());
+        assertTrue(partial.get()); // No claim of persistent cleanup.
+        assertNull(model.stamp());
+        assertFalse(model.publishBinding(old, publish, clear));
+        assertFalse(model.unauthorized(APPROVED, old, clear));
+        assertTrue(observed.isEmpty());
+    }
+
     @Test public void concurrentOldBindingCannotRunBetweenClearAndCommit() throws Exception {
         var old = model.stamp();
         var auth = start();
@@ -114,7 +130,7 @@ public class QurbaSessionPublicationProofTest {
         var bindingRan = new AtomicBoolean(false);
         var peer = new Thread(() -> {
             bindingAttempted.countDown();
-            model.publishBinding(old, () -> bindingRan.set(true));
+            model.publishBinding(old, () -> bindingRan.set(true), clear);
         });
         try {
             assertEquals(ACCEPTED, model.cookieEvent(APPROVED, COOKIE, auth, NEW_SESSION, () -> {

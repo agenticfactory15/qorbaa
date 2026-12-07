@@ -51,11 +51,21 @@ final class QurbaSessionPublicationProof {
     }
 
     /** Final guard for synchronous binding/token publication, never for awaiting transport. */
-    synchronized boolean publishBinding(Stamp expected, Runnable bindingPublication) {
+    synchronized boolean publishBinding(Stamp expected, Runnable bindingPublication, Runnable clearAndCancel) {
         noReentry();
         if (!matches(expected)) return false;
-        effect(bindingPublication);
-        return true;
+        try {
+            effect(bindingPublication);
+            return true;
+        } catch (RuntimeException | Error failure) {
+            // The callback may have installed part of a binding. Disable its generation
+            // before trying cleanup; a failed cleanup cannot reopen the receive/activation gate.
+            try { quarantine(clearAndCancel); }
+            catch (RuntimeException | Error cleanupFailure) {
+                if (cleanupFailure != failure) failure.addSuppressed(cleanupFailure);
+            }
+            throw failure;
+        }
     }
 
     /**
