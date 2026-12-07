@@ -1,5 +1,6 @@
 import { Capacitor, registerPlugin } from '@capacitor/core';
 import { isStoreBuild } from './buildTarget';
+import { invalidateAndroidPushSession } from './androidPushSession';
 
 type Permission = 'granted' | 'prompt' | 'denied';
 type Registration = { permission: 'granted'; token: string; binding: string } | { permission: 'denied' };
@@ -17,7 +18,10 @@ export function hasAndroidPushBridge(): boolean {
 }
 
 export async function clearAndroidPush(): Promise<void> {
-  if (hasAndroidPushBridge()) await androidPush.clear().catch(() => undefined);
+  if (hasAndroidPushBridge()) {
+    invalidateAndroidPushSession();
+    await androidPush.clear().catch(() => undefined);
+  }
 }
 
 export function androidPushDestination(input: string, origin: string): string | null {

@@ -1,6 +1,7 @@
 import { isInAppBrowser } from '../auth/api';
 import { isStoreBuild } from '../platform/buildTarget';
 import { androidPush, hasAndroidPushBridge } from '../platform/androidPush';
+import { androidPushSignal, runAndroidPushEnable, runAndroidPushSync } from '../platform/androidPushSession';
 
 // D-131: bringing members to turn on notifications on their device, without nagging. Everything the screens need about
 // push on this device lives here: where the device stands, turning it on (only ever from the member's own tap, never on
@@ -48,26 +49,49 @@ export async function pushState(cfg?: PushConfig): Promise<PushState> {
   return 'off';
 }
 
-async function androidRegistration(): Promise<string | null> {
-  const r = await fetch('/api/push/android', { credentials: 'same-origin' });
-  if (!r.ok) return null;
-  return (await r.json() as { binding: string | null }).binding;
+type AndroidRegistration = { binding: string | null; sessionFence: string };
+
+async function androidRegistration(signal: AbortSignal): Promise<AndroidRegistration | null> {
+  if (signal.aborted) return null;
+  const r = await fetch('/api/push/android', { credentials: 'same-origin', cache: 'no-store', signal });
+  if (signal.aborted || !r.ok) return null;
+  const response = await r.json() as Partial<AndroidRegistration> | null;
+  if (signal.aborted || !response || typeof response.sessionFence !== 'string'
+    || !/^[0-9a-f]{64}$/.test(response.sessionFence)
+    || (response.binding !== null && typeof response.binding !== 'string')) return null;
+  return { binding: response.binding, sessionFence: response.sessionFence };
 }
 
 async function androidState(cfg?: PushConfig): Promise<PushState> {
+  const signal = androidPushSignal();
   try {
-    if (!hasAndroidPushBridge() || !(cfg ?? await pushConfig()).androidEnabled) return 'native_unavailable';
+    if (!hasAndroidPushBridge() || !(cfg ?? await pushConfig()).androidEnabled || signal.aborted) return 'native_unavailable';
     const status = await androidPush.status();
-    if (!status.configured) return 'native_unavailable';
+    if (signal.aborted || !status.configured) return 'native_unavailable';
     if (status.permission === 'denied') return 'denied';
-    if (status.permission === 'granted' && status.binding && await androidRegistration() === status.binding) return 'on';
-    return 'off';
+    if (status.permission === 'granted' && status.binding && (await androidRegistration(signal))?.binding === status.binding
+      && !signal.aborted) return 'on';
+    return signal.aborted ? 'native_unavailable' : 'off';
   } catch { return 'native_unavailable'; }
 }
 
-const registerAndroid = (token: string, binding: string) => fetch('/api/push/android', {
-  method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ token, binding }),
+const registerAndroid = (token: string, binding: string, sessionFence: string, signal: AbortSignal) => fetch('/api/push/android', {
+  method: 'POST', credentials: 'same-origin', signal, headers: { 'content-type': 'application/json' },
+  body: JSON.stringify({ token, binding, sessionFence }),
 });
+
+async function enableAndroidPush(signal: AbortSignal): Promise<'on' | 'denied' | 'error'> {
+  if (signal.aborted || !hasAndroidPushBridge() || !(await pushConfig()).androidEnabled || signal.aborted) return 'error';
+  // Capture the authenticated session before opening the permission or token flow.
+  const server = await androidRegistration(signal);
+  if (!server || signal.aborted) return 'error';
+  const result = await androidPush.enable();
+  if (signal.aborted) return 'error';
+  if (result.permission !== 'granted') return 'denied';
+  if (!(await registerAndroid(result.token, result.binding, server.sessionFence, signal)).ok || signal.aborted) return 'error';
+  await androidPush.activate({ binding: result.binding });
+  return signal.aborted ? 'error' : enabledOnDevice();
+}
 
 function enabledOnDevice(): 'on' {
   markAsked('on');
@@ -80,15 +104,8 @@ const post = (sub: PushSubscription) => fetch('/api/push/subscribe', { method: '
 /** Turns push on from the member's tap. */
 export async function enablePush(): Promise<'on' | 'denied' | 'error'> {
   try {
+    if (isStoreBuild) return await runAndroidPushEnable(enableAndroidPush);
     const c = await pushConfig();
-    if (isStoreBuild) {
-      if (!hasAndroidPushBridge() || !c.androidEnabled) return 'error';
-      const result = await androidPush.enable();
-      if (result.permission !== 'granted') return 'denied';
-      if (!(await registerAndroid(result.token, result.binding)).ok) return 'error';
-      await androidPush.activate({ binding: result.binding });
-      return enabledOnDevice();
-    }
     if (!c.publicKey || !supported()) return 'error';
     const perm = await Notification.requestPermission();
     if (perm !== 'granted') return perm === 'denied' ? 'denied' : 'error';
@@ -100,15 +117,17 @@ export async function enablePush(): Promise<'on' | 'denied' | 'error'> {
   } catch { return 'error'; }
 }
 
-let androidSync: Promise<void> | null = null;
-
-async function syncAndroidPush(): Promise<void> {
-  if (!hasAndroidPushBridge() || !(await pushConfig()).androidEnabled) return;
+async function syncAndroidPush(signal: AbortSignal): Promise<void> {
+  if (signal.aborted || !hasAndroidPushBridge() || !(await pushConfig()).androidEnabled || signal.aborted) return;
   const status = await androidPush.status();
-  if (!status.configured || status.permission !== 'granted') return;
-  if (!status.binding || await androidRegistration() !== status.binding) return;
+  if (signal.aborted || !status.configured || status.permission !== 'granted' || !status.binding) return;
+  const server = await androidRegistration(signal);
+  // No auto-registration merely because device permission exists, including after an account change.
+  if (!server || server.binding !== status.binding || signal.aborted) return;
   const device = await androidPush.refresh();
-  if (device.permission === 'granted' && device.binding === status.binding) await registerAndroid(device.token, device.binding);
+  if (!signal.aborted && device.permission === 'granted' && device.binding === status.binding) {
+    await registerAndroid(device.token, device.binding, server.sessionFence, signal);
+  }
 }
 
 /**
@@ -118,7 +137,7 @@ async function syncAndroidPush(): Promise<void> {
 export async function syncPush(): Promise<void> {
   try {
     if (isStoreBuild) {
-      await (androidSync ??= syncAndroidPush().finally(() => { androidSync = null; }));
+      await runAndroidPushSync(syncAndroidPush);
       return;
     }
     if (!supported() || Notification.permission !== 'granted') return;
