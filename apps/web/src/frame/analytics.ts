@@ -1,3 +1,4 @@
+import { isStoreBuild } from '../platform/buildTarget';
 import type { PostHog } from 'posthog-js';
 
 // Usage analytics (D-098), PostHog, only when VITE_POSTHOG_KEY is set at build time. Privacy first:
@@ -64,7 +65,7 @@ export function redactCapture<T extends Capture>(payload: T | null): T | null {
 /** Loads PostHog only when a key is configured (it is not in the bundle otherwise). */
 function start(): Promise<PostHog | null> {
   if (ready) return ready;
-  if (!KEY || typeof window === 'undefined' || import.meta.env.MODE === 'test') return (ready = Promise.resolve(null));
+  if (isStoreBuild || !KEY || typeof window === 'undefined' || import.meta.env.MODE === 'test') return (ready = Promise.resolve(null));
   return (ready = import('posthog-js').then(({ default: posthog }) => {
     posthog.init(KEY, {
       api_host: HOST,

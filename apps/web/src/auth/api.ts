@@ -1,5 +1,8 @@
+import { isStoreBuild } from '../platform/buildTarget';
+import { Capacitor } from '@capacitor/core';
+
 // Client for the sign-in endpoints (services/api/src/identity, D-084, D-088). Same-origin; the session is an httpOnly cookie.
-export interface Methods { google: boolean; password: boolean; mail: boolean }
+export interface Methods { google: boolean; password: boolean; mail: boolean; googleAndroid?: boolean }
 export interface Me { signedIn: true; password: { email: string; emailVerified: boolean } | null; google: boolean; analytics?: string | null }
 
 /** The API's error code ({ error }) and HTTP status. */
@@ -22,15 +25,34 @@ async function call<T>(path: string, body?: unknown): Promise<T> {
   return json as T;
 }
 
-export const getMethods = () => call<Methods>('methods');
+export const getMethods = async () => {
+  const android = isStoreBuild && Capacitor.getPlatform() === 'android';
+  const methods = await call<Methods>(android ? 'methods?client=android' : 'methods');
+  return isStoreBuild ? { ...methods, google: android && methods.googleAndroid === true } : methods;
+};
+export const startAndroidGoogle = (mode: 'link' | 'signin', challenge: string) => call<{ state: string }>('google/android/start', { mode, challenge });
+export const redeemAndroidGoogle = (ticket: string, proof: string) => call<{ mode: 'link' | 'signin' }>('google/android/redeem', { ticket, proof });
 export const getMe = () => call<Me>('me');
 export const addPassword = (email: string, password: string) => call<{ email: string; emailSent: boolean }>('password', { email, password });
 export const resendVerify = () => call<{ emailSent: boolean }>('email/resend', {});
 export const verifyEmail = (token: string) => call<{ ok: true }>('email/verify', { token });
-export const login = (email: string, password: string) => call<{ ok: true }>('login', { email, password });
+export async function login(email: string, password: string) {
+  if (isStoreBuild) {
+    const { clearAndroidPush } = await import('../platform/androidPush');
+    await clearAndroidPush();
+  }
+  return call<{ ok: true }>('login', { email, password });
+}
 export const forgot = (email: string) => call<{ ok: true; mail: boolean }>('password/forgot', { email });
 export const resetPassword = (token: string, password: string) => call<{ ok: true }>('password/reset', { token, password });
-export const logout = () => call<{ ok: true }>('logout', {});
+export async function logout() {
+  const result = await call<{ ok: true }>('logout', {});
+  if (isStoreBuild) {
+    const { clearAndroidPush } = await import('../platform/androidPush');
+    await clearAndroidPush();
+  }
+  return result;
+}
 export interface SessionRow { id: string; device: string | null; createdAt: string; lastSeen: string; current: boolean }
 export const getSessions = () => call<SessionRow[]>('sessions');
 export async function endSession(id: string): Promise<void> {
