@@ -4,6 +4,7 @@ type NativeRequest = { path: string; method: string; contentType?: string; body?
 type NativeResponse = { status: number; contentType: string; body: string };
 
 export const previewApi = registerPlugin<{
+  saveImportTemplate(): Promise<{ status: 'saved' | 'cancelled' | 'sign_in' | 'session_changed' | 'busy' | 'error' }>;
   configuration(): Promise<{ origin: string }>;
   openGoogle(options: { state: string }): Promise<void>;
   request(options: NativeRequest): Promise<NativeResponse>;
