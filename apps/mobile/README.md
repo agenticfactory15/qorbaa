@@ -39,3 +39,21 @@ off after a prior attempt or denial, the app offers to continue or open this
 app's Android notification settings. Verify clean installation, upgrades from
 1.3 and 1.3.1, allow, deny, dismissal, rotation, relaunch and return from
 Settings on Android 13+, and verify no runtime prompt on Android 12.
+
+## Device acceptance for Bdrbot
+
+Run **Android device acceptance** on the candidate commit. Pull requests touching
+the app run KVM-backed API 32 and 33 tests and upload logs, screenshots, commit
+and APK hashes. The isolated build has no API origin or Firebase configuration.
+The check **Qorbaa Android device acceptance** must pass before approving a
+mobile candidate. For release acceptance, also dispatch with `test_lab` on the
+same revision (virtual and physical, in separate runs). Record the run URLs and
+evidence hashes in the release issue. JVM or browser checks cannot replace this.
+
+Test Lab requires an administrator to authorize the GitHub environment
+`qorbaa-test-lab` for an OIDC provider and a least-privilege service account,
+set `QORBAA_TEST_LAB_WIF_PROVIDER`, `QORBAA_TEST_LAB_SERVICE_ACCOUNT`,
+`QORBAA_TEST_LAB_VIRTUAL_MODEL` and `QORBAA_TEST_LAB_PHYSICAL_MODEL`, and enable
+the required Test Lab APIs on the unbilled `qorbaa` project. The workflow fails
+closed unless it can confirm billing is disabled. Test Lab enforces the project
+quota. There are no retries and each dispatch requests one device only.
