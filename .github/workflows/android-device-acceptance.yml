@@ -37,6 +37,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+          fetch-depth: 0
       - uses: pnpm/action-setup@v4
         with:
           version: 10.28.0
@@ -49,7 +50,7 @@ jobs:
           java-version: '21'
       - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407
         with:
-          packages: 'platform-tools platforms;android-36 build-tools;36.0.0'
+          packages: 'platform-tools platforms;android-36 build-tools;35.0.0 build-tools;36.0.0'
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter @qurba/mobile sync:android
       - name: Build isolated app and instrumentation APKs
@@ -58,9 +59,17 @@ jobs:
           jq -e '.appId == "com.qorbaa.members.preview" and .plugins.QurbaApi.origin == ""' app/src/main/assets/capacitor.config.json
           ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest
       - name: Record exact binaries and revision
+        env:
+          PR_BASE: ${{ github.event.pull_request.base.ref }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
           mkdir -p "$RUNNER_TEMP/android-evidence"
           git rev-parse HEAD > "$RUNNER_TEMP/android-evidence/commit.txt"
+          if [ "$PR_BASE" = codex/android-permission-212 ]; then
+            git diff --exit-code "$PR_BASE_SHA" HEAD -- apps/web packages pnpm-lock.yaml \
+              apps/mobile/android/app/src/main apps/mobile/capacitor.config.ts
+            printf '%s\n' "$PR_BASE_SHA" > "$RUNNER_TEMP/android-evidence/app-source-commit.txt"
+          fi
           printf '%s\n' "${{ github.event.pull_request.head.sha || github.sha }}" > "$RUNNER_TEMP/android-evidence/candidate-head.txt"
           sha256sum apps/mobile/android/app/build/outputs/apk/debug/app-debug.apk \
             apps/mobile/android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk \
