@@ -76,13 +76,15 @@ describe('foundation-scope fail-closed CI routing', () => {
     fs.rmSync(dir, { recursive: true, force: true });
   });
 
-  it('evaluates the required check gate fail-closed so skipped/failed/tampered states cannot produce a false pass', () => {
-    assert.equal(evaluateGate({ classifyResult: 'success', mode: 'docs', fullResult: 'skipped' }).ok, true);
-    assert.equal(evaluateGate({ classifyResult: 'success', mode: 'full', fullResult: 'success' }).ok, true);
-    assert.equal(evaluateGate({ classifyResult: 'success', mode: 'full', fullResult: 'skipped' }).ok, false);
-    assert.equal(evaluateGate({ classifyResult: 'success', mode: 'full', fullResult: 'failure' }).ok, false);
-    assert.equal(evaluateGate({ classifyResult: 'failure', mode: 'docs', fullResult: 'skipped' }).ok, false);
-    assert.equal(evaluateGate({ classifyResult: 'success', mode: 'unknown', fullResult: 'skipped' }).ok, false);
-    assert.equal(evaluateGate({ classifyResult: 'success', mode: '', fullResult: 'skipped' }).ok, false);
+  it('evaluates the required check gate fail-closed including lineage-deployment so no skipped/failed/tampered state passes', () => {
+    assert.equal(evaluateGate({ classifyResult: 'success', mode: 'docs', fullResult: 'skipped', lineageResult: 'skipped' }).ok, true);
+    assert.equal(evaluateGate({ classifyResult: 'success', mode: 'full', fullResult: 'success', lineageResult: 'success' }).ok, true);
+    assert.equal(evaluateGate({ classifyResult: 'success', mode: 'full', fullResult: 'success', lineageResult: 'failure' }).ok, false);
+    assert.equal(evaluateGate({ classifyResult: 'success', mode: 'full', fullResult: 'success', lineageResult: 'skipped' }).ok, false);
+    assert.equal(evaluateGate({ classifyResult: 'success', mode: 'full', fullResult: 'skipped', lineageResult: 'success' }).ok, false);
+    assert.equal(evaluateGate({ classifyResult: 'success', mode: 'full', fullResult: 'failure', lineageResult: 'success' }).ok, false);
+    assert.equal(evaluateGate({ classifyResult: 'failure', mode: 'docs', fullResult: 'skipped', lineageResult: 'skipped' }).ok, false);
+    assert.equal(evaluateGate({ classifyResult: 'success', mode: 'unknown', fullResult: 'skipped', lineageResult: 'skipped' }).ok, false);
+    assert.equal(evaluateGate({ classifyResult: 'success', mode: '', fullResult: 'skipped', lineageResult: 'skipped' }).ok, false);
   });
 });

@@ -130,21 +130,26 @@ function checkDocsConsistency(root, files) {
 /**
  * Fail-closed gate evaluation for the required `check` job.
  */
-function evaluateGate({ classifyResult, mode, fullResult }) {
+function evaluateGate({ classifyResult, mode, fullResult, lineageResult }) {
   if (classifyResult !== 'success') {
     return { ok: false, reason: `classify_not_success:${classifyResult || 'missing'}` };
   }
   if (mode === 'docs') {
-    if (fullResult === 'skipped' || fullResult === 'success') {
+    const fullOk = fullResult === 'skipped' || fullResult === 'success';
+    const lineageOk = lineageResult === 'skipped' || lineageResult === 'success';
+    if (fullOk && lineageOk) {
       return { ok: true, reason: 'docs_only_verified' };
     }
-    return { ok: false, reason: `unexpected_full_result_for_docs:${fullResult || 'missing'}` };
+    return { ok: false, reason: `unexpected_job_result_for_docs:full=${fullResult || 'missing'},lineage=${lineageResult || 'missing'}` };
   }
   if (mode === 'full') {
-    if (fullResult === 'success') {
-      return { ok: true, reason: 'full_foundation_verified' };
+    if (fullResult !== 'success') {
+      return { ok: false, reason: `full_foundation_not_success:${fullResult || 'missing'}` };
     }
-    return { ok: false, reason: `full_foundation_not_success:${fullResult || 'missing'}` };
+    if (lineageResult !== 'success') {
+      return { ok: false, reason: `lineage_deployment_not_success:${lineageResult || 'missing'}` };
+    }
+    return { ok: true, reason: 'full_foundation_and_lineage_verified' };
   }
   return { ok: false, reason: `invalid_or_missing_mode:${mode || 'missing'}` };
 }
@@ -189,6 +194,7 @@ if (require.main === module) {
       classifyResult: process.env.CLASSIFY_RESULT || '',
       mode: process.env.SCOPE_MODE || '',
       fullResult: process.env.FULL_RESULT || '',
+      lineageResult: process.env.LINEAGE_RESULT || '',
     });
     console.log(`foundation-gate: ok=${verdict.ok} reason=${verdict.reason}`);
     if (!verdict.ok) process.exit(1);

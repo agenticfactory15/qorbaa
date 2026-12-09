@@ -110,7 +110,7 @@ jobs:
             --entrypoint node qorbaa-lineage-check:ci /checks/check-all.cjs
 
   check:
-    needs: [classify, foundation-full]
+    needs: [classify, foundation-full, lineage-deployment]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -127,3 +127,4 @@ jobs:
           CLASSIFY_RESULT: ${{ needs.classify.result }}
           SCOPE_MODE: ${{ needs.classify.outputs.mode }}
           FULL_RESULT: ${{ needs.foundation-full.result }}
+          LINEAGE_RESULT: ${{ needs.lineage-deployment.result }}
