@@ -2,19 +2,18 @@
 /**
  * Deterministic proportional regression planner & executor for Qorbaa (F1.2b / #229).
  *
- * Modes:
- *   --plan (default) : prints selected levels, commands, review tier, and manual/device gates
- *   --run / --execute: executes selected automated commands, propagates failures, records receipt,
- *                      and NEVER marks manual/operational/physical-device gates as passed.
+ * Unified selection: combines --req <ID[,ID2]> AND --changed [baseRef] / --files a,b
+ * AND --smoke / --full without silently ignoring any input.
  *
- * Input modes:
- *   --changed [baseRef]   Discover committed + staged + unstaged + untracked + renamed (both paths) + deleted files.
- *                         Missing comparison base or Git failure escalates conservatively to Full regression.
- *   --files a,b,c         Deterministic path-list selection.
- *   --req <ID>            Requirement/clause-targeted test selection from docs/quality/trace-map.json.
- *   --smoke               Level 3 product-wide smoke plan.
- *   --full                Level 4 full applicable regression plan.
- *   --out <file.json>     Write structured execution receipt (with --run).
+ * Evidence integrity (§4):
+ *   - Fails closed if an API DB suite is executed via --run without TEST_DATABASE_URL
+ *     (prevents Vitest `describe.skipIf(!testUrl)` from producing a fake exit-0 pass).
+ *   - Records commit SHA, dirty worktree state, and config in execution receipts.
+ *   - Distinguishes automated execution success from overall acceptance; manual/device gates
+ *     are ALWAYS recorded as `manual_required` (`automated: false`).
+ *
+ * Usage:
+ *   node tools/trace/verify.mjs [--req FR-013,FR-077] [--changed [baseRef] | --files a,b] [--smoke | --full] [--plan | --run] [--out <receipt.json>]
  */
 import { execFileSync, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -23,17 +22,37 @@ import { fileURLToPath } from 'node:url';
 
 const DEFAULT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 
-function cmd(bin, args) {
-  return { bin, args, label: `${bin} ${args.join(' ')}` };
+function cmd(bin, args, { requiresDb = false } = {}) {
+  return { bin, args, label: `${bin} ${args.join(' ')}`, requiresDb };
 }
 
 const CMD_TYPECHECK = cmd('pnpm', ['typecheck']);
-const CMD_PNPM_TEST = cmd('pnpm', ['test']);
+const CMD_PNPM_TEST = cmd('pnpm', ['test'], { requiresDb: true });
 const CMD_TRACE_CHECK = cmd('node', ['tools/trace/trace.mjs', 'check']);
-const CMD_TRACE_TESTS = cmd('node', ['--test', 'tools/trace/trace.test.mjs', 'tools/trace/verify.test.mjs']);
+const CMD_TRACE_TESTS = cmd('node', ['--test', 'tools/trace/trace.test.mjs', 'tools/trace/verify.test.mjs', 'tools/trace/benchmark.test.mjs']);
 const CMD_ACCEPTANCE_CONTRACTS = cmd('node', ['--test', 'ops/acceptance/e2e-gate.test.cjs', 'ops/acceptance/release-result.test.cjs']);
-const CMD_E2E_INTEGRATED = cmd('node', ['ops/acceptance/e2e-run.cjs', 'integrated']);
-const CMD_E2E_FOUNDER = cmd('node', ['ops/acceptance/e2e-run.cjs', 'founder']);
+const CMD_E2E_INTEGRATED = cmd('node', ['ops/acceptance/e2e-run.cjs', 'integrated'], { requiresDb: true });
+const CMD_E2E_FOUNDER = cmd('node', ['ops/acceptance/e2e-run.cjs', 'founder'], { requiresDb: true });
+
+// Compact downstream dependency map derived from REQUIREMENTS-TRACEABILITY.md §Implementation evidence
+const REQ_HIGH_RISK_ESCALATION = {
+  'FR-002': { rule: 'identity-auth-and-invites', reviewTier: 'Critical', manualGates: ['DEV-PWA (if session/install handoff affected)'], commands: [CMD_E2E_INTEGRATED] },
+  'FR-004': { rule: 'identity-auth-and-invites', reviewTier: 'Critical', manualGates: ['DEV-PWA (if session/install handoff affected)'], commands: [CMD_E2E_INTEGRATED] },
+  'FR-006': { rule: 'identity-auth-and-invites', reviewTier: 'Critical', manualGates: [], commands: [CMD_E2E_FOUNDER] },
+  'FR-013': { rule: 'genealogy-and-kinship', reviewTier: 'High', manualGates: [], commands: [cmd('pnpm', ['--filter', '@qurba/api', 'exec', 'vitest', 'run', 'test/policy.test.ts', 'test/governance-state-175.test.ts'], { requiresDb: true }), CMD_E2E_INTEGRATED] },
+  'FR-015': { rule: 'genealogy-and-kinship', reviewTier: 'High', manualGates: [], commands: [cmd('pnpm', ['--filter', '@qurba/api', 'exec', 'vitest', 'run', 'test/policy.test.ts'], { requiresDb: true }), CMD_E2E_INTEGRATED] },
+  'FR-060': { rule: 'financial-ihsan-and-fund', reviewTier: 'Critical', manualGates: ['MAN-FUND (off/dual/single profiles & redaction)'], commands: [CMD_E2E_INTEGRATED] },
+  'FR-061': { rule: 'financial-ihsan-and-fund', reviewTier: 'Critical', manualGates: ['MAN-FUND (off/dual/single profiles & redaction)'], commands: [CMD_E2E_INTEGRATED] },
+  'FR-062': { rule: 'financial-ihsan-and-fund', reviewTier: 'Critical', manualGates: ['MAN-FUND (off/dual/single profiles & redaction)'], commands: [CMD_E2E_INTEGRATED] },
+  'FR-076': { rule: 'policy-and-privacy', reviewTier: 'Critical', manualGates: ['MAN-POL (cross-surface negative privacy matrix)'], commands: [CMD_E2E_INTEGRATED] },
+  'FR-077': { rule: 'policy-and-privacy', reviewTier: 'Critical', manualGates: ['MAN-POL (cross-surface negative privacy matrix)'], commands: [CMD_E2E_INTEGRATED] },
+  'FR-093': { rule: 'imports-and-gedcom', reviewTier: 'Critical', manualGates: [], commands: [cmd('pnpm', ['--filter', '@qurba/gedcom', 'test']), CMD_E2E_FOUNDER] },
+  'FR-103': { rule: 'governance-and-roles', reviewTier: 'Critical', manualGates: ['MAN-POL'], commands: [CMD_E2E_INTEGRATED] },
+  'FR-105': { rule: 'financial-ihsan-and-fund', reviewTier: 'Critical', manualGates: ['MAN-FUND (off/dual/single profiles & redaction)'], commands: [CMD_E2E_INTEGRATED] },
+  'FR-106': { rule: 'imports-and-gedcom', reviewTier: 'Critical', manualGates: [], commands: [cmd('pnpm', ['--filter', '@qurba/gedcom', 'test']), CMD_E2E_FOUNDER] },
+  'NFR-004': { rule: 'service-worker-and-notifications', reviewTier: 'High', manualGates: ['DEV-PWA (runtime SW, offline shell-only cache, push payload)'], commands: [] },
+  'NFR-020': { rule: 'policy-and-privacy', reviewTier: 'Critical', manualGates: ['MAN-POL (cross-surface negative privacy matrix)'], commands: [CMD_E2E_INTEGRATED] },
+};
 
 const HIGH_RISK_RULES = [
   {
@@ -58,7 +77,7 @@ const HIGH_RISK_RULES = [
     escalate: 'impact+critical',
     reviewTier: 'Critical',
     commands: [
-      cmd('pnpm', ['--filter', '@qurba/api', 'exec', 'vitest', 'run', 'test/policy.test.ts', 'test/governance-state-175.test.ts']),
+      cmd('pnpm', ['--filter', '@qurba/api', 'exec', 'vitest', 'run', 'test/policy.test.ts', 'test/governance-state-175.test.ts'], { requiresDb: true }),
       CMD_E2E_INTEGRATED,
     ],
     manualGates: ['MAN-POL (cross-surface negative privacy matrix)'],
@@ -69,7 +88,7 @@ const HIGH_RISK_RULES = [
     escalate: 'impact+critical',
     reviewTier: 'Critical',
     commands: [
-      cmd('pnpm', ['--filter', '@qurba/api', 'exec', 'vitest', 'run', 'test/auth.test.ts', 'test/invites.test.ts', 'test/join.test.ts', 'test/recovery.test.ts', 'test/policy.test.ts']),
+      cmd('pnpm', ['--filter', '@qurba/api', 'exec', 'vitest', 'run', 'test/auth.test.ts', 'test/invites.test.ts', 'test/join.test.ts', 'test/recovery.test.ts', 'test/policy.test.ts'], { requiresDb: true }),
       CMD_E2E_INTEGRATED,
       CMD_E2E_FOUNDER,
     ],
@@ -81,7 +100,7 @@ const HIGH_RISK_RULES = [
     escalate: 'impact+critical',
     reviewTier: 'Critical',
     commands: [
-      cmd('pnpm', ['--filter', '@qurba/api', 'exec', 'vitest', 'run', 'test/governance-state-175.test.ts', 'test/edit-restrictions.test.ts', 'test/changes-family.test.ts', 'test/policy.test.ts']),
+      cmd('pnpm', ['--filter', '@qurba/api', 'exec', 'vitest', 'run', 'test/governance-state-175.test.ts', 'test/edit-restrictions.test.ts', 'test/changes-family.test.ts', 'test/policy.test.ts'], { requiresDb: true }),
       CMD_E2E_INTEGRATED,
     ],
     manualGates: ['MAN-POL'],
@@ -93,7 +112,7 @@ const HIGH_RISK_RULES = [
     reviewTier: 'High',
     commands: [
       cmd('pnpm', ['--filter', '@qurba/kinship', 'test']),
-      cmd('pnpm', ['--filter', '@qurba/api', 'exec', 'vitest', 'run', 'test/policy.test.ts', 'test/governance-state-175.test.ts']),
+      cmd('pnpm', ['--filter', '@qurba/api', 'exec', 'vitest', 'run', 'test/policy.test.ts', 'test/governance-state-175.test.ts'], { requiresDb: true }),
       CMD_E2E_INTEGRATED,
     ],
     manualGates: [],
@@ -104,7 +123,7 @@ const HIGH_RISK_RULES = [
     escalate: 'impact+critical',
     reviewTier: 'Critical',
     commands: [
-      cmd('pnpm', ['--filter', '@qurba/api', 'exec', 'vitest', 'run', 'test/fund-governance.test.ts', 'test/ihsan.test.ts', 'test/policy.test.ts']),
+      cmd('pnpm', ['--filter', '@qurba/api', 'exec', 'vitest', 'run', 'test/fund-governance.test.ts', 'test/ihsan.test.ts', 'test/policy.test.ts'], { requiresDb: true }),
       CMD_E2E_INTEGRATED,
     ],
     manualGates: ['MAN-FUND (off/dual/single profiles & redaction)'],
@@ -116,7 +135,7 @@ const HIGH_RISK_RULES = [
     reviewTier: 'Critical',
     commands: [
       cmd('pnpm', ['--filter', '@qurba/gedcom', 'test']),
-      cmd('pnpm', ['--filter', '@qurba/api', 'exec', 'vitest', 'run', 'test/imports.test.ts', 'test/import-choices.test.ts', 'test/founding.test.ts']),
+      cmd('pnpm', ['--filter', '@qurba/api', 'exec', 'vitest', 'run', 'test/imports.test.ts', 'test/import-choices.test.ts', 'test/founding.test.ts'], { requiresDb: true }),
       CMD_E2E_FOUNDER,
     ],
     manualGates: [],
@@ -128,7 +147,7 @@ const HIGH_RISK_RULES = [
     reviewTier: 'High',
     commands: [
       cmd('pnpm', ['--filter', '@qurba/web', 'exec', 'vitest', 'run', 'src/__tests__/TextIntegrity.test.ts']),
-      cmd('pnpm', ['--filter', '@qurba/api', 'exec', 'vitest', 'run', 'test/push.test.ts', 'test/inbox.test.ts']),
+      cmd('pnpm', ['--filter', '@qurba/api', 'exec', 'vitest', 'run', 'test/push.test.ts', 'test/inbox.test.ts'], { requiresDb: true }),
     ],
     manualGates: ['DEV-PWA (runtime SW, offline shell-only cache, push payload)'],
   },
@@ -139,7 +158,7 @@ const BOUNDED_RULES = [
     name: 'games-isolated',
     match: f => /^(services\/api\/src\/games\/|apps\/web\/src\/games\/)/.test(f),
     reviewTier: 'Low/Medium',
-    commands: [cmd('pnpm', ['--filter', '@qurba/api', 'exec', 'vitest', 'run', 'test/games.test.ts', 'test/games-reports.test.ts'])],
+    commands: [cmd('pnpm', ['--filter', '@qurba/api', 'exec', 'vitest', 'run', 'test/games.test.ts', 'test/games-reports.test.ts'], { requiresDb: true })],
     smoke: ['SM-GAME', 'SM-TREE (smoke)', 'SM-FEED (smoke)'],
   },
   {
@@ -164,6 +183,13 @@ const BOUNDED_RULES = [
     smoke: ['Hosted release-acceptance gate applies for non-docs/** files'],
   },
   {
+    name: 'cosmetic-web-styles',
+    match: f => /^apps\/web\/src\/styles\//.test(f),
+    reviewTier: 'Low',
+    commands: [cmd('pnpm', ['--filter', '@qurba/web', 'test'])],
+    smoke: ['SM-UX'],
+  },
+  {
     name: 'design-tokens-or-arabic',
     match: f => /^(packages\/tokens\/|packages\/arabic\/|design-system\/)/.test(f),
     reviewTier: 'Medium',
@@ -176,9 +202,9 @@ const BOUNDED_RULES = [
   },
   {
     name: 'routine-domain-module',
-    match: f => /^(services\/api\/src\/(feed|timeline|gatherings|messages|locations|catalog|stats|analytics)\/|apps\/web\/src\/(feed|pages|components|styles)\/)/.test(f),
+    match: f => /^(services\/api\/src\/(feed|timeline|gatherings|messages|locations|catalog|stats|analytics)\/|apps\/web\/src\/(feed|pages|components)\/)/.test(f),
     reviewTier: 'Medium',
-    commands: [cmd('pnpm', ['--filter', '@qurba/api', 'test']), cmd('pnpm', ['--filter', '@qurba/web', 'test'])],
+    commands: [cmd('pnpm', ['--filter', '@qurba/api', 'test'], { requiresDb: true }), cmd('pnpm', ['--filter', '@qurba/web', 'test'])],
     smoke: ['SM-FEED', 'SM-SOC', 'SM-UX'],
   },
   {
@@ -197,7 +223,6 @@ function parseNameStatus(stdout) {
     if (!line) continue;
     const parts = line.split('\t');
     const status = parts[0] || '';
-    // Rename (Rxxx) or Copy (Cxxx): record BOTH original and destination paths
     if ((status.startsWith('R') || status.startsWith('C')) && parts.length >= 3) {
       files.push(parts[1], parts[2]);
     } else if (parts.length >= 2) {
@@ -207,15 +232,9 @@ function parseNameStatus(stdout) {
   return files;
 }
 
-/**
- * Safely discover all changed files using execFileSync (zero shell interpolation):
- * committed (baseRef...HEAD), staged, unstaged, untracked, renamed (both paths), and deleted.
- * If baseRef is invalid/missing or git fails, returns ok:false so selection escalates conservatively.
- */
 export function discoverChangedFiles(root, baseRef = 'origin/main') {
   const git = args => execFileSync('git', args, { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
   try {
-    // Verify comparison base exists before diffing
     git(['rev-parse', '--verify', `${baseRef}^{commit}`]);
   } catch (err) {
     return {
@@ -225,7 +244,6 @@ export function discoverChangedFiles(root, baseRef = 'origin/main') {
       files: [],
     };
   }
-
   try {
     const committed = parseNameStatus(git(['diff', '--name-status', '-M', `${baseRef}...HEAD`]));
     const staged = parseNameStatus(git(['diff', '--name-status', '-M', '--cached']));
@@ -249,17 +267,40 @@ export function discoverChangedFiles(root, baseRef = 'origin/main') {
 function deduplicateCommands(cmdList) {
   const byLabel = new Map();
   for (const c of cmdList) byLabel.set(c.label, c);
-  // If full `pnpm test` is already selected, omit redundant narrower package vitest/test commands
   const hasFullPnpmTest = byLabel.has(CMD_PNPM_TEST.label);
-  const out = [];
+  const hasFullApiTest = byLabel.has('pnpm --filter @qurba/api test');
+  const hasFullWebTest = byLabel.has('pnpm --filter @qurba/web test');
+
+  // Consolidate multiple individual vitest files per workspace into one deduplicated vitest invocation
+  const apiVitestFiles = new Set();
+  const webVitestFiles = new Set();
+  const others = [];
+
   for (const c of byLabel.values()) {
     if (hasFullPnpmTest && c.bin === 'pnpm' && c.args[0] === '--filter') continue;
-    out.push(c);
+    if (c.bin === 'pnpm' && c.args[0] === '--filter' && c.args[1] === '@qurba/api' && c.args[2] === 'exec' && c.args[3] === 'vitest' && c.args[4] === 'run') {
+      if (hasFullApiTest) continue;
+      for (const f of c.args.slice(5)) apiVitestFiles.add(f);
+      continue;
+    }
+    if (c.bin === 'pnpm' && c.args[0] === '--filter' && c.args[1] === '@qurba/web' && c.args[2] === 'exec' && c.args[3] === 'vitest' && c.args[4] === 'run') {
+      if (hasFullWebTest) continue;
+      for (const f of c.args.slice(5)) webVitestFiles.add(f);
+      continue;
+    }
+    others.push(c);
   }
-  return out;
+
+  if (apiVitestFiles.size > 0) {
+    others.unshift(cmd('pnpm', ['--filter', '@qurba/api', 'exec', 'vitest', 'run', ...[...apiVitestFiles].sort()], { requiresDb: true }));
+  }
+  if (webVitestFiles.size > 0) {
+    others.unshift(cmd('pnpm', ['--filter', '@qurba/web', 'exec', 'vitest', 'run', ...[...webVitestFiles].sort()]));
+  }
+  return others;
 }
 
-export function buildFullRegressionPlan(reasons, files = [], extraManualGates = []) {
+export function buildFullRegressionPlan(reasons, files = [], extraManualGates = [], requirements = []) {
   const triggeredRules = Array.isArray(reasons) ? reasons : [reasons];
   const commands = deduplicateCommands([
     CMD_TYPECHECK,
@@ -272,6 +313,7 @@ export function buildFullRegressionPlan(reasons, files = [], extraManualGates = 
   ]);
   return {
     files,
+    requirements,
     levels: ['1 Targeted', '2 Impact-based', '3 Product-wide smoke', '4 Full applicable regression'],
     reviewTier: 'Critical',
     triggeredRules,
@@ -285,19 +327,62 @@ export function buildFullRegressionPlan(reasons, files = [], extraManualGates = 
   };
 }
 
-export function selectForFiles(files, { discoveryError = null } = {}) {
-  if (discoveryError) {
-    return buildFullRegressionPlan(`conservative-escalation: ${discoveryError}`, files);
+export function selectForRequirement(root, reqId) {
+  const mapPath = path.join(root, 'docs/quality/trace-map.json');
+  const map = JSON.parse(fs.readFileSync(mapPath, 'utf8'));
+  const hits = map.scenarios.filter(s => (s.requirements || []).includes(reqId) || (s.clauses || []).includes(reqId));
+  const files = [...new Set(hits.map(h => h.file))].sort();
+  const methods = [...new Set(hits.map(h => h.method))].sort();
+  const rawCommands = [];
+  for (const f of files) {
+    if (f.startsWith('services/api/test/')) rawCommands.push(cmd('pnpm', ['--filter', '@qurba/api', 'exec', 'vitest', 'run', f.replace('services/api/', '')], { requiresDb: true }));
+    else if (f.startsWith('apps/web/src/__tests__/')) rawCommands.push(cmd('pnpm', ['--filter', '@qurba/web', 'exec', 'vitest', 'run', f.replace('apps/web/', '')]));
+    else if (f.startsWith('packages/')) {
+      const pkg = f.split('/')[1];
+      rawCommands.push(cmd('pnpm', ['--filter', `@qurba/${pkg}`, 'test']));
+    }
+    else if (f.startsWith('ops/acceptance/')) rawCommands.push(CMD_ACCEPTANCE_CONTRACTS);
   }
-  if (files.length === 0) {
+  const baseReq = reqId.split('.')[0];
+  const riskMeta = REQ_HIGH_RISK_ESCALATION[baseReq] || null;
+  if (riskMeta) rawCommands.push(...riskMeta.commands);
+  return {
+    reqId,
+    scenarioCount: hits.length,
+    methods,
+    files,
+    riskMeta,
+    commands: deduplicateCommands(rawCommands),
+  };
+}
+
+/**
+ * Unified selector: combines requirement IDs + changed files + optional smoke/full flags
+ * into one deduplicated, conservatively escalated regression plan.
+ */
+export function selectUnified({
+  root = DEFAULT_ROOT,
+  files = [],
+  requirements = [],
+  discoveryError = null,
+  forceSmoke = false,
+  forceFull = false,
+} = {}) {
+  if (forceFull || discoveryError) {
+    const reason = discoveryError ? `conservative-escalation: ${discoveryError}` : 'explicit-full';
+    return buildFullRegressionPlan([reason], files, [], requirements);
+  }
+
+  if (files.length === 0 && requirements.length === 0 && forceSmoke) {
     return {
       files: [],
-      levels: ['None (no changed files detected)'],
-      reviewTier: 'Low',
-      triggeredRules: [],
+      requirements: [],
+      levels: ['3 Product-wide smoke'],
+      reviewTier: 'Medium',
+      triggeredRules: ['explicit-smoke'],
       unboundedFiles: [],
-      commands: [CMD_TRACE_CHECK],
-      smoke: [],
+      commands: [CMD_E2E_INTEGRATED, CMD_E2E_FOUNDER],
+      smoke: ['SM-ID, SM-TREE, SM-FEED, SM-GAME, SM-GOV, SM-FUND, SM-NOT, SM-IMP, SM-KN, SM-SOC, SM-UX, SM-OPS'],
       manualGates: [],
     };
   }
@@ -311,8 +396,31 @@ export function selectForFiles(files, { discoveryError = null } = {}) {
   let reviewTier = 'Low';
   const tierRank = { Low: 1, 'Low/Medium': 2, Medium: 3, High: 4, Critical: 5 };
   const bumpTier = t => { if (tierRank[t] > tierRank[reviewTier]) reviewTier = t; };
-  let allDocsOnly = true;
+  let allDocsOnly = files.length > 0 && requirements.length === 0;
 
+  // 1. Evaluate requirement-linked tests & downstream dependencies
+  for (const reqId of requirements) {
+    const r = selectForRequirement(root, reqId);
+    triggeredRules.add(`requirement:${reqId}`);
+    if (r.scenarioCount === 0 && !r.riskMeta) {
+      // Unknown or unmapped requirement -> escalate conservatively
+      triggeredRules.add(`unmapped-requirement:${reqId}`);
+      maxEscalate = 'full';
+      bumpTier('Critical');
+      continue;
+    }
+    rawCommands.push(...r.commands);
+    if (r.riskMeta) {
+      triggeredRules.add(r.riskMeta.rule);
+      bumpTier(r.riskMeta.reviewTier);
+      for (const mg of r.riskMeta.manualGates) manualGates.add(mg);
+      if (maxEscalate !== 'full') maxEscalate = 'impact+critical';
+    } else {
+      bumpTier('Medium');
+    }
+  }
+
+  // 2. Evaluate changed files
   for (const f of files) {
     if (!/^docs\//.test(f)) allDocsOnly = false;
     let matched = false;
@@ -337,7 +445,7 @@ export function selectForFiles(files, { discoveryError = null } = {}) {
           for (const sm of r.smoke) smoke.add(sm);
           if (r.name === 'tests-only') {
             if (f.startsWith('services/api/test/')) {
-              rawCommands.push(cmd('pnpm', ['--filter', '@qurba/api', 'exec', 'vitest', 'run', f.replace('services/api/', '')]));
+              rawCommands.push(cmd('pnpm', ['--filter', '@qurba/api', 'exec', 'vitest', 'run', f.replace('services/api/', '')], { requiresDb: true }));
               if (/(policy|governance|fund-governance|ihsan|imports|founding|auth|invites|recovery)/.test(f)) bumpTier('High');
             } else if (f.startsWith('apps/web/src/__tests__/')) {
               rawCommands.push(cmd('pnpm', ['--filter', '@qurba/web', 'exec', 'vitest', 'run', f.replace('apps/web/', '')]));
@@ -359,15 +467,27 @@ export function selectForFiles(files, { discoveryError = null } = {}) {
   }
 
   if (maxEscalate === 'full') {
-    const full = buildFullRegressionPlan([...triggeredRules, ...(unboundedFiles.length ? ['unbounded-path'] : [])], files, [...manualGates]);
+    const full = buildFullRegressionPlan(
+      [...triggeredRules, ...(unboundedFiles.length ? ['unbounded-path'] : [])],
+      files,
+      [...manualGates],
+      requirements,
+    );
     full.unboundedFiles = unboundedFiles;
     return full;
+  }
+
+  if (forceSmoke) {
+    rawCommands.push(CMD_E2E_INTEGRATED, CMD_E2E_FOUNDER);
+    smoke.add('All SM-*');
   }
 
   rawCommands.push(CMD_TRACE_CHECK);
   const commands = deduplicateCommands(rawCommands);
   let levels;
-  if (allDocsOnly) {
+  if (files.length === 0 && requirements.length === 0) {
+    levels = ['None (no changed files or requirements specified)'];
+  } else if (allDocsOnly) {
     levels = ['Targeted (docs/traceability static validation)'];
   } else if (maxEscalate === 'impact+critical') {
     levels = ['1 Targeted', '2 Impact-based (high-risk critical escalation)', '3 Product-wide smoke'];
@@ -378,6 +498,7 @@ export function selectForFiles(files, { discoveryError = null } = {}) {
 
   return {
     files,
+    requirements,
     levels,
     reviewTier,
     triggeredRules: [...triggeredRules],
@@ -388,30 +509,47 @@ export function selectForFiles(files, { discoveryError = null } = {}) {
   };
 }
 
-export function selectForRequirement(root, reqId) {
-  const map = JSON.parse(fs.readFileSync(path.join(root, 'docs/quality/trace-map.json'), 'utf8'));
-  const hits = map.scenarios.filter(s => (s.requirements || []).includes(reqId) || (s.clauses || []).includes(reqId));
-  const files = [...new Set(hits.map(h => h.file))];
-  const methods = [...new Set(hits.map(h => h.method))];
-  const rawCommands = [];
-  for (const f of files) {
-    if (f.startsWith('services/api/test/')) rawCommands.push(cmd('pnpm', ['--filter', '@qurba/api', 'exec', 'vitest', 'run', f.replace('services/api/', '')]));
-    else if (f.startsWith('apps/web/src/__tests__/')) rawCommands.push(cmd('pnpm', ['--filter', '@qurba/web', 'exec', 'vitest', 'run', f.replace('apps/web/', '')]));
-    else if (f.startsWith('packages/')) rawCommands.push(CMD_PNPM_TEST);
-    else if (f.startsWith('ops/acceptance/')) rawCommands.push(CMD_ACCEPTANCE_CONTRACTS);
-  }
-  return { reqId, scenarioCount: hits.length, methods, files, commands: deduplicateCommands(rawCommands) };
+// Backwards-compatible wrapper
+export function selectForFiles(files, { discoveryError = null } = {}) {
+  return selectUnified({ files, discoveryError });
+}
+
+function getGitMetadata(root) {
+  let commit = 'unknown';
+  let worktreeDirty = false;
+  try {
+    commit = execFileSync('git', ['rev-parse', '--short', 'HEAD'], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+    const st = execFileSync('git', ['status', '--porcelain'], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+    worktreeDirty = st.length > 0;
+  } catch { /* ignore */ }
+  return { commit, worktreeDirty };
 }
 
 /**
- * Execute automated commands in a plan, propagate failures, and record manual gates as not_automated.
+ * Execute automated commands in a plan with evidence integrity guards:
+ *   - Fails closed if a DB-dependent command is run without TEST_DATABASE_URL (prevents silent skipIf false pass).
+ *   - Propagates failures cleanly and records commit + dirty-tree + config metadata.
+ *   - Distinguishes automated execution success from overall acceptance (manual gates NEVER auto-pass).
  */
-export function runVerificationPlan(plan, { root = DEFAULT_ROOT, runner = null, outPath = null } = {}) {
+export function runVerificationPlan(plan, { root = DEFAULT_ROOT, runner = null, outPath = null, env = process.env } = {}) {
   const execResults = [];
-  let allPassed = true;
+  let automatedOk = true;
+  const hasDbUrl = Boolean(env.TEST_DATABASE_URL || env.QORBAA_E2E_DATABASE_URL);
 
   for (const c of plan.commands) {
     const started = Date.now();
+    if (!runner && c.requiresDb && !hasDbUrl) {
+      automatedOk = false;
+      execResults.push({
+        command: c.label,
+        status: 'blocked',
+        reason: 'missing_prerequisite: TEST_DATABASE_URL is unset (refusing silent skipIf pass)',
+        exitCode: 2,
+        durationMs: 0,
+      });
+      continue;
+    }
+
     let statusCode;
     if (runner) {
       statusCode = runner(c);
@@ -419,13 +557,14 @@ export function runVerificationPlan(plan, { root = DEFAULT_ROOT, runner = null, 
       const res = spawnSync(c.bin, c.args, {
         cwd: root,
         stdio: 'inherit',
+        env,
         shell: process.platform === 'win32' && c.bin === 'pnpm',
       });
       statusCode = res.error ? 1 : (res.status ?? 1);
     }
     const durationMs = Date.now() - started;
     const passed = statusCode === 0;
-    if (!passed) allPassed = false;
+    if (!passed) automatedOk = false;
     execResults.push({
       command: c.label,
       status: passed ? 'passed' : 'failed',
@@ -434,24 +573,30 @@ export function runVerificationPlan(plan, { root = DEFAULT_ROOT, runner = null, 
     });
   }
 
-  let commit = 'unknown';
-  try {
-    commit = execFileSync('git', ['rev-parse', '--short', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim();
-  } catch { /* ignore */ }
+  const { commit, worktreeDirty } = getGitMetadata(root);
+  const manualGates = (plan.manualGates || []).map(g => ({
+    gate: g,
+    status: 'manual_required',
+    automated: false,
+  }));
 
   const receipt = {
     schema: 'qorbaa-verify-receipt-v1',
     commit,
+    worktreeDirty,
+    config: { node: process.version, hasDbUrl },
     timestampUtc: new Date().toISOString(),
-    ok: allPassed,
+    ok: automatedOk,
+    automatedOk,
+    overallAcceptance: !automatedOk
+      ? 'failed_or_blocked'
+      : manualGates.length > 0
+        ? 'pending_manual_and_evaluator_gates'
+        : 'automated_only_passed',
     levels: plan.levels,
     reviewTier: plan.reviewTier,
     automatedCommands: execResults,
-    manualGates: (plan.manualGates || []).map(g => ({
-      gate: g,
-      status: 'manual_required',
-      automated: false,
-    })),
+    manualGates,
   };
 
   if (outPath) {
@@ -462,13 +607,14 @@ export function runVerificationPlan(plan, { root = DEFAULT_ROOT, runner = null, 
 
 function printPlan(plan) {
   console.log('=== Qorbaa Proportional Regression Plan (F1.2b) ===');
+  if (plan.requirements && plan.requirements.length) console.log('Requirements:', plan.requirements.join(', '));
   console.log('Changed files:', plan.files.length ? plan.files.join(', ') : '(none)');
   console.log('Levels:', plan.levels.join(' | '));
   console.log('Independent review tier:', plan.reviewTier);
   if (plan.triggeredRules.length) console.log('Triggered rules:', plan.triggeredRules.join(', '));
   if (plan.unboundedFiles.length) console.log('Unbounded/unknown paths (conservative full escalation):', plan.unboundedFiles.join(', '));
   console.log('Automated commands:');
-  for (const c of plan.commands) console.log(`  - ${c.label}`);
+  for (const c of plan.commands) console.log(`  - ${c.label}${c.requiresDb ? ' [requires DB]' : ''}`);
   if (plan.smoke.length) console.log('Smoke checklist:', plan.smoke.join(', '));
   if (plan.manualGates.length) console.log('Manual/device gates (NOT auto-completed):', plan.manualGates.join(', '));
 }
@@ -480,59 +626,42 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
   const outIdx = args.indexOf('--out');
   const outPath = outIdx >= 0 ? args[outIdx + 1] : null;
 
-  let plan = null;
-  if (args.includes('--smoke')) {
-    plan = {
-      files: [],
-      levels: ['3 Product-wide smoke'],
-      reviewTier: 'Medium',
-      triggeredRules: ['explicit-smoke'],
-      unboundedFiles: [],
-      commands: [CMD_E2E_INTEGRATED, CMD_E2E_FOUNDER],
-      smoke: ['SM-ID, SM-TREE, SM-FEED, SM-GAME, SM-GOV, SM-FUND, SM-NOT, SM-IMP, SM-KN, SM-SOC, SM-UX, SM-OPS'],
-      manualGates: [],
-    };
-  } else if (args.includes('--full')) {
-    plan = buildFullRegressionPlan('explicit-full');
-  } else if (args.includes('--req') || args.includes('--requirement')) {
-    const idx = args.includes('--req') ? args.indexOf('--req') : args.indexOf('--requirement');
-    const reqId = args[idx + 1];
-    if (!reqId) { console.error('Missing requirement ID'); process.exit(2); }
-    const res = selectForRequirement(DEFAULT_ROOT, reqId);
-    if (!execute) {
-      console.log(JSON.stringify({ ...res, commands: res.commands.map(c => c.label) }, null, 2));
-      process.exit(0);
+  const requirements = [];
+  for (let i = 0; i < args.length; i++) {
+    if ((args[i] === '--req' || args[i] === '--requirement') && args[i + 1] && !args[i + 1].startsWith('--')) {
+      for (const r of args[i + 1].split(',').map(s => s.trim()).filter(Boolean)) requirements.push(r);
     }
-    plan = {
-      files: res.files,
-      levels: [`1 Targeted (${reqId})`],
-      reviewTier: 'Medium',
-      triggeredRules: [`requirement:${reqId}`],
-      unboundedFiles: [],
-      commands: res.commands,
-      smoke: [],
-      manualGates: [],
-    };
-  } else if (args.includes('--files')) {
+  }
+
+  let files = [];
+  let discoveryError = null;
+  if (args.includes('--files')) {
     const idx = args.indexOf('--files');
-    const files = (args[idx + 1] || '').split(',').map(s => s.trim()).filter(Boolean);
-    plan = selectForFiles(files);
-  } else if (args.includes('--changed')) {
+    files.push(...(args[idx + 1] || '').split(',').map(s => s.trim()).filter(Boolean));
+  }
+  if (args.includes('--changed')) {
     const idx = args.indexOf('--changed');
     const nextArg = args[idx + 1];
     const baseRef = nextArg && !nextArg.startsWith('--') ? nextArg : 'origin/main';
     const disc = discoverChangedFiles(DEFAULT_ROOT, baseRef);
-    plan = selectForFiles(disc.files, { discoveryError: disc.ok ? null : disc.error });
-  } else {
-    console.error('Usage: node tools/trace/verify.mjs <--changed [baseRef] | --files a,b | --req FR-101 | --smoke | --full> [--plan | --run] [--out <receipt.json>]');
+    if (!disc.ok) discoveryError = disc.error;
+    else files.push(...disc.files);
+  }
+  files = [...new Set(files)].sort();
+
+  const forceSmoke = args.includes('--smoke');
+  const forceFull = args.includes('--full');
+  if (requirements.length === 0 && files.length === 0 && !discoveryError && !forceSmoke && !forceFull) {
+    console.error('Usage: node tools/trace/verify.mjs [--req FR-013,FR-077] [--changed [baseRef] | --files a,b] [--smoke | --full] [--plan | --run] [--out <receipt.json>]');
     process.exit(2);
   }
 
+  const plan = selectUnified({ root: DEFAULT_ROOT, files, requirements, discoveryError, forceSmoke, forceFull });
   printPlan(plan);
   if (execute) {
     console.log('\n--- Executing selected automated commands ---');
     const receipt = runVerificationPlan(plan, { root: DEFAULT_ROOT, outPath });
-    console.log(`\nExecution summary: ok=${receipt.ok}, automated=${receipt.automatedCommands.length}, manual_not_automated=${receipt.manualGates.length}`);
-    if (!receipt.ok) process.exit(1);
+    console.log(`\nExecution summary: automatedOk=${receipt.automatedOk}, overallAcceptance=${receipt.overallAcceptance}, automated=${receipt.automatedCommands.length}, manual_not_automated=${receipt.manualGates.length}`);
+    if (!receipt.automatedOk) process.exit(1);
   }
 }

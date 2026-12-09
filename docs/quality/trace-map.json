@@ -12829,6 +12829,106 @@
       "kind": "internal",
       "component": "QA traceability and verification tooling (OPS/QA)",
       "adequacy": "not-applicable"
+    },
+    {
+      "id": "SC-25F8FC48",
+      "file": "tools/trace/benchmark.test.mjs",
+      "title": "Benchmark 1: mandatory field when adding a relative (--req FR-013 + --files) combines both inputs",
+      "profile": "UNIT",
+      "method": "unit",
+      "kind": "internal",
+      "component": "QA traceability and verification tooling (OPS/QA)",
+      "adequacy": "not-applicable"
+    },
+    {
+      "id": "SC-6AFF3B70",
+      "file": "tools/trace/benchmark.test.mjs",
+      "title": "Benchmark 2: cosmetic UI change stays bounded without heavy founder/migration suites",
+      "profile": "UNIT",
+      "method": "unit",
+      "kind": "internal",
+      "component": "QA traceability and verification tooling (OPS/QA)",
+      "adequacy": "not-applicable"
+    },
+    {
+      "id": "SC-BCDC38CE",
+      "file": "tools/trace/benchmark.test.mjs",
+      "title": "Benchmark 3: women name privacy (--req FR-077 + policy.service.ts) escalates to Critical + MAN-POL",
+      "profile": "UNIT",
+      "method": "unit",
+      "kind": "internal",
+      "component": "QA traceability and verification tooling (OPS/QA)",
+      "adequacy": "not-applicable"
+    },
+    {
+      "id": "SC-B3C7DDCD",
+      "file": "tools/trace/benchmark.test.mjs",
+      "title": "Benchmark 4: GEDCOM import and rollback (--req FR-093,FR-106 + imports/) selects full import + founder gate",
+      "profile": "UNIT",
+      "method": "unit",
+      "kind": "internal",
+      "component": "QA traceability and verification tooling (OPS/QA)",
+      "adequacy": "not-applicable"
+    },
+    {
+      "id": "SC-FABE2489",
+      "file": "tools/trace/benchmark.test.mjs",
+      "title": "Benchmark 5: authentication and invitation authorization (--req FR-002,FR-004 + identity/) escalates to Critical + DEV-PWA",
+      "profile": "UNIT",
+      "method": "unit",
+      "kind": "internal",
+      "component": "QA traceability and verification tooling (OPS/QA)",
+      "adequacy": "not-applicable"
+    },
+    {
+      "id": "SC-7A3A1DE6",
+      "file": "tools/trace/benchmark.test.mjs",
+      "title": "Benchmark 6: financial approval (--req FR-105 + ihsan/) escalates to Critical + MAN-FUND",
+      "profile": "UNIT",
+      "method": "unit",
+      "kind": "internal",
+      "component": "QA traceability and verification tooling (OPS/QA)",
+      "adequacy": "not-applicable"
+    },
+    {
+      "id": "SC-13A92BCC",
+      "file": "tools/trace/benchmark.test.mjs",
+      "title": "Benchmark 7: database migration escalates to full applicable regression + MAN-RESTORE",
+      "profile": "UNIT",
+      "method": "unit",
+      "kind": "internal",
+      "component": "QA traceability and verification tooling (OPS/QA)",
+      "adequacy": "not-applicable"
+    },
+    {
+      "id": "SC-4D683A2D",
+      "file": "tools/trace/benchmark.test.mjs",
+      "title": "Benchmark 8: unknown-impact change escalates conservatively to full applicable regression",
+      "profile": "UNIT",
+      "method": "unit",
+      "kind": "internal",
+      "component": "QA traceability and verification tooling (OPS/QA)",
+      "adequacy": "not-applicable"
+    },
+    {
+      "id": "SC-CEF73928",
+      "file": "tools/trace/benchmark.test.mjs",
+      "title": "Evidence integrity (§4): blocks DB-dependent suites when TEST_DATABASE_URL is unset instead of allowing silent skipIf pass",
+      "profile": "UNIT",
+      "method": "unit",
+      "kind": "internal",
+      "component": "QA traceability and verification tooling (OPS/QA)",
+      "adequacy": "not-applicable"
+    },
+    {
+      "id": "SC-9FA5E9A7",
+      "file": "tools/trace/benchmark.test.mjs",
+      "title": "Evidence integrity (§4): flags zero executed tests, skipped assertions, and stale commit mismatch",
+      "profile": "UNIT",
+      "method": "unit",
+      "kind": "internal",
+      "component": "QA traceability and verification tooling (OPS/QA)",
+      "adequacy": "not-applicable"
     }
   ]
 }
