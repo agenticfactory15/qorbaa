@@ -84,21 +84,24 @@ Automated billing/payments · Customer-owned custom domains & domain procurement
 
 ---
 
-## 5. Live Ephemeral Physical-Device Preview & Checklist (~15 Min Target)
+## 5. Physical-Device Verification Results (2026-12-09 — Owner iPhone & Android Session)
 
-**Live Ephemeral Environment (Zero Paid Services · Zero Production Data · Real HTTPS + Real VAPID Web Push):**  
-Reuses Qorbaa's real icons (`qurba-192.png`, `qurba-512.png`, `qurba-notification-badge.png`), `sw.js` shell-only offline pattern (`SA7`), `isInAppBrowser()` detection, host-only cookies, `057`-style cross-origin ticket exchange, and live `web-push` VAPID delivery over two free ephemeral Cloudflare Quick Tunnels:
+Executed by the owner on physical **iPhone (iOS Safari Home-Screen PWA)** and **Android (Chrome)** against the isolated ephemeral HTTPS preview (now terminated cleanly; zero permanent infra created, synthetic data only).
 
-- **General Qorbaa (`L6`):** `https://plymouth-cad-responsible-thread.trycloudflare.com`
-- **Branded Family App (`تطبيق آل مثال`):** `https://pontiac-shaw-grove-summit.trycloudflare.com`
-- **Ready Clickable Synthetic Links (Verified Live via HTTPS):**
-  1. `L1` (Personal invite · Eligible · Mandatory push ON): `https://pontiac-shaw-grove-summit.trycloudflare.com/i/syn-eligible-1`
-  2. `L2` (Family invite · Existing member SSO test): `https://pontiac-shaw-grove-summit.trycloudflare.com/f/syn-fam1`
-  3. `L3` (Personal invite · Ineligible handoff test): `https://pontiac-shaw-grove-summit.trycloudflare.com/i/syn-ineligible-1`
-  4. `L4` (Family invite · Optional push skip test): `https://pontiac-shaw-grove-summit.trycloudflare.com/f/syn-fam1-opt`
-  5. `L6` (General Qorbaa side-by-side install + SSO issuer): `https://plymouth-cad-responsible-thread.trycloudflare.com`
+### Verified Physical-Device Outcomes
+- **iPhone (iOS 16.4+ Safari Home-Screen PWA) — CONFIRMED:** Standalone Home-Screen install, Service Worker registration, device-local `PushManager.subscribe()` before sign-in (`web.push.apple.com`), authenticated binding without OS re-prompt, AND **actual Web Push notification delivery to physical iPhone** succeeded.
+- **Android (Chrome) — CONFIRMED:** Standalone WebAPK install and actual FCM Web Push delivery succeeded; multi-device account delivery confirmed (same account on iPhone + Android delivers to both devices as designed under `MF3`).
 
-*(Note: Ephemeral quick tunnels stay live during this session and are terminated cleanly afterwards; zero permanent infrastructure created.)*
+### Two Critical Production Requirements Discovered on Physical Hardware (Mandatory for R1)
+1. **Valid `VAPID_SUBJECT` for Apple APNs (iOS):** Apple APNs returned `HTTP 403` when `VAPID_SUBJECT` ended in `.invalid` (while Android FCM accepted it); changing `VAPID_SUBJECT` to `mailto:support@qorbaa.com` immediately resolved iOS delivery. **R1 requirement:** Replace/override the `mailto:operator@invalid` fallback in `services/api/src/push/push.service.ts` (L22) with a real verified domain contact (`mailto:support@qorbaa.com`) across all staging/production environments.
+2. **Badge-Free Android WebAPK (No Chrome Badge on Icon — Owner Requirement):** Android Chrome falls back to a Chrome-badged shortcut if `512x512` PNG is missing or if the user picks "Create shortcut" before `beforeinstallprompt` is ready. **R1 requirement:**
+   - Every family app icon pipeline (`R2.3` uploaded or auto-generated) **MUST emit real PNG files** at `192x192` (`any`), `512x512` (`any`), and `512x512` (`maskable`) — never SVG-only.
+   - Serve valid `manifest.webmanifest` (`display: "standalone"`) + active `sw.js` `fetch` handler before install so Chrome always mints a badge-free **WebAPK**.
+   - UX (`InstallNudge` / install-first flow) must lead with the native `beforeinstallprompt` button and instruct Android users to choose **«تثبيت التطبيق»** (never «إنشاء اختصار»).
+
+### Remaining Full Pre-Launch Physical-Device Acceptance Checklist (Run on Real Qorbaa Staging Before Launch)
+- **Devices Needed:** 1 iPhone (iOS 16.4+, Safari + WhatsApp) + 1 Android phone (Chrome + WhatsApp).
+- **Scenarios:** `L1` (Personal eligible Mandatory ON), `L2` (Family existing member SSO), `L3` (Ineligible handoff), `L4` (Optional skip), `L5` (Authorized deep link), `L6` (General Qorbaa coexistence).
 
 | # | Physical Check (iPhone + Android) | Expected Pass Result | iOS | Android |
 |---|---|---|---|---|
@@ -120,11 +123,11 @@ Reuses Qorbaa's real icons (`qurba-192.png`, `qurba-512.png`, `qurba-notificatio
 
 | Phase | Exact Items (Clear Boundary — No Unnecessary Blocking of Claude) |
 |---|---|
-| **1. Must Be Resolved BEFORE Claude Starts** | • Owner sign-off on Final Architecture & Bounded R1 Scope (§2–§3).<br>• Owner completes the quick physical iPhone/Android check (§5 live links) **or** confirms Claude may start UX prototyping while physical device checks finalize in parallel. |
+| **1. Must Be Resolved BEFORE Claude Starts** | • Owner sign-off on Final Architecture & Bounded R1 Scope (§2–§3) and Handover to Claude (`CLAUDE-UX-HANDOVER.md`). *(Core iPhone Web Push & Android WebAPK physical verification completed in §5.)* |
 | **2. Can Be Completed DURING UX Prototyping** | • Detailed Arabic copy, RTL mobile flows, empty/error states, and exact `accessibility_barrier` structured-reason UX copy.<br>• Owner review of the deferred maternal-side child note (§1.1 — out of current scope). |
 | **3. Can Be Completed DURING Production Development** | • `E4` live concurrent stress testing, `c=8` tuning, crash/lease recovery, and full `#219` automated regression on real NestJS + PostgreSQL 16.<br>• Exact Caddy wildcard TLS staging configuration & `#154` Priority 1 integration. |
 | **4. Must Be Verified BEFORE Production Launch** | • Full physical iPhone (iOS 16.4+) & Android (Chrome + WhatsApp) acceptance matrix (`AC02`–`AC04`, `AC07`, `AC15`–`AC20`) against actual Qorbaa staging.<br>• Real APNs/FCM delivery, security/penetration review, and KSA `D-041` verification. |
 
 ### Owner Decisions Required Now (Gate 4)
-1. **Approve Final Proposed Architecture & Data Model** (§2) and **Bounded Release 1 Scope** (§3), including phased `fakhdh`/`tribe` activation (`E3 v2`) and provisional dual-lane worker (`c=8` initial tunable setting, `E4`).
-2. **Run §5 Live Mobile Check** (links above) and **authorize Claude UX Prototyping** using `CLAUDE-UX-HANDOVER.md`.
+1. **Approve Final Proposed Architecture & Data Model** (§2), **Bounded Release 1 Scope** (§3), and the two physical-device production requirements in §5 (valid `VAPID_SUBJECT` + mandatory `192/512/maskable` PNGs for badge-free Android WebAPKs).
+2. **Authorize Handover to Claude** (`CLAUDE-UX-HANDOVER.md`) to begin interactive UX prototyping immediately.

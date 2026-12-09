@@ -93,9 +93,10 @@ Automated billing & payment collection · Customer-owned custom domains & domain
 5. **Fixed Branding (`MF2`):** Keep the installed app's branding fixed to the selected primary entity even when browsing secondary relatives' trees/content — no global family-switcher or dynamic rebranding.
 6. **Diagnostic Welcome (`SA1`):** Never block onboarding waiting for the welcome notification to arrive.
 7. **Uncorrelated Multi-Device Reality (`MF3`):** Do not promise zero duplicate alerts if the user installed both general Qorbaa and a branded app in unlinked browser contexts.
-8. **Verification & Phasing Boundary (Does NOT Block UX Start):**
-   - *Verified now:* Standalone spike Chromium isolation/handoff/preview/push (`48364535958`), real PostgreSQL 16 hardened eligibility/cycle/admin-scope (`48367777411`), and Postgres outbox DB timing + analytical `c=8` dual-lane check.
-   - *Completed during UX / Dev / Pre-Launch:* Live iPhone/Android physical-device check (ephemeral preview ready in `FINAL-ARCHITECTURE-AND-R1.md §5`), `E4` live concurrent stress & crash-recovery tuning (dev gate), and full physical-device + APNs/FCM + security sign-off (pre-launch gate).
+8. **Physical-Device Verified Constraints (Owner iPhone & Android Session, 2026-12-09):**
+   - **Badge-Free Android WebAPK (Mandatory Owner Requirement — No Chrome Badge):** Every family app icon (uploaded or auto-generated `R2.3`) MUST produce real **PNG** files (`192x192`, `512x512`, `maskable 512x512` — never SVG-only) with active `sw.js` `fetch` handler. UX must lead with the native `beforeinstallprompt` install CTA and instruct Android users explicitly to tap **«تثبيت التطبيق»** (not «إنشاء اختصار»).
+   - **Apple APNs `VAPID_SUBJECT`:** Staging/production MUST configure a real domain email (e.g. `mailto:support@qorbaa.com`, never `.invalid`) so iOS Web Push delivers cleanly (verified live on iPhone).
+   - **Verification Phasing:** Core iOS Web Push + Android WebAPK + PG16 `E3 v2` (`48367777411`) + spike `E1`/`E2`/`E4` (`48364535958`) are verified; `E4` live concurrent stress/crash tuning runs during dev; full staging physical-device matrix runs before production launch.
 
 ---
 
