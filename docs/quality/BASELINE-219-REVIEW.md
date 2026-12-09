@@ -97,3 +97,5 @@ None of the remaining Stage B or release-gate decisions blocks #219 reference ac
 ## Focused independent confirmation
 
 Review the limited delta from `bc7967ad`: gate applicability, static NFR-004 evidence, B-02 coverage credit, P1 maintenance scope, the eight ticket links and the three deferred owner decisions. The completed comprehensive review remains the source for all other findings.
+
+- **CI gate alignment:** Updated from `main` after [PR #232](https://github.com/agenticfactory15/qorbaa/pull/232) (`909e4898`) so the required `check` status runs deterministically on documentation PRs without bypassing branch protection.
