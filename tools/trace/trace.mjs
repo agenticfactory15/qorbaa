@@ -5,49 +5,40 @@
  * Single authoritative mapping: docs/quality/trace-map.json
  * Zero external dependencies — runs on plain Node.js.
  *
+ * Guarantees:
+ *   - Strips JS/TS/Python comments before extracting test declarations (a title in a comment
+ *     or unrelated string is NEVER accepted as a live test declaration).
+ *   - Scans the entire repository for test files so new unmapped test files & declarations fail check.
+ *   - Distinguishes confirmed declarations from explicitly-marked dynamic loop assertions;
+ *     never silently counts unresolved entries as validated.
+ *   - Handles duplicate titles via 1-based `occurrence` and parameterized tests via `parameterized: true`.
+ *   - Detects conflicting inline `// @req` (or `# @req`) annotations vs `trace-map.json`.
+ *   - Aggregates execution results conservatively (worst-case: failed > blocked > skipped > passed > not run)
+ *     so one passing duplicate/parameterized case can NEVER conceal a failed case.
+ *   - Rejects unsupported/unrecognized result JSON formats explicitly.
+ *
  * Usage:
  *   node tools/trace/trace.mjs check
- *   node tools/trace/trace.mjs report [--write] [--results <vitest-or-json-file>]
+ *   node tools/trace/trace.mjs report [--write] [--results <json>] [--commit <sha>] [--config <label>]
  */
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
-const MAP_PATH = path.join(ROOT, 'docs/quality/trace-map.json');
-const SPEC_PATH = path.join(ROOT, 'docs/product/SPEC.md');
-const BRANDED_PATH = path.join(ROOT, 'docs/product/FAMILY-BRANDED-APPS.md');
-const RTM_PATH = path.join(ROOT, 'docs/quality/REQUIREMENTS-TRACEABILITY.md');
-const REPORT_PATH = path.join(ROOT, 'docs/quality/TRACEABILITY-GENERATED.md');
+const DEFAULT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 
 const VALID_METHODS = new Set(['static-guard', 'unit', 'web-dom', 'api-db', 'browser-e2e', 'ops-drill', 'prototype']);
 const VALID_KINDS = new Set(['functional', 'internal', 'prototype']);
 const VALID_ADEQUACY = new Set(['partial', 'independently-verified', 'not-applicable']);
+const STATUS_SEVERITY = { failed: 5, blocked: 4, skipped: 3, passed: 2, 'not run': 1 };
 
 function readUtf8(p) {
   return fs.readFileSync(p, 'utf8');
 }
 
-function loadCanonicalIds() {
-  const spec = readUtf8(SPEC_PATH);
-  const branded = readUtf8(BRANDED_PATH);
-  const rtm = readUtf8(RTM_PATH);
-  const reqIds = new Set([
-    ...[...spec.matchAll(/^\| ((?:FR|NFR|CR)-\d+) \|/gm)].map(m => m[1]),
-    ...[...branded.matchAll(/^\| (FR-\d+) \|/gm)].map(m => m[1]),
-  ]);
-  const clauseIds = new Set(
-    [...rtm.matchAll(/<a name="[^"]+"><\/a>((?:FR|NFR|CR)-\d+\.[a-z])/g)].map(m => m[1]),
-  );
-  return { reqIds, clauseIds };
-}
-
-/**
- * Normalize quotes/escapes for resilient matching of JS/TS/Python test titles
- * without requiring bulk renaming of existing tests.
- */
-function normalizeTitle(s) {
-  return s
+export function normalizeTitle(s) {
+  return String(s)
     .replace(/\\'/g, "'")
     .replace(/\\"/g, '"')
     .replace(/\\`/g, '`')
@@ -56,58 +47,61 @@ function normalizeTitle(s) {
 }
 
 /**
- * Extract live test declarations + optional inline `// @req ...` annotations from a file.
+ * Strip JS/TS comments (`//...` and `/*...*\/`) while preserving string literals and newlines
+ * so line numbers remain exact and commented-out tests are never matched.
  */
-function extractDeclarations(relFile) {
-  const fullPath = path.join(ROOT, relFile);
-  if (!fs.existsSync(fullPath)) return null;
-  const src = readUtf8(fullPath);
-  const lines = src.split(/\r?\n/);
-  const decls = [];
-
-  if (relFile.endsWith('.py')) {
-    for (let i = 0; i < lines.length; i++) {
-      const m = lines[i].match(/^\s*def\s+(test_[A-Za-z0-9_]+)\s*\(/);
-      if (m) {
-        const inlineReqs = extractInlineReq(lines, i);
-        decls.push({ title: m[1], line: i + 1, inlineReqs });
+export function stripJsComments(src) {
+  let out = '';
+  let i = 0;
+  const n = src.length;
+  while (i < n) {
+    const ch = src[i];
+    const next = src[i + 1];
+    // String or template literal: copy verbatim
+    if (ch === "'" || ch === '"' || ch === '`') {
+      const quote = ch;
+      out += ch;
+      i++;
+      while (i < n) {
+        const c = src[i];
+        out += c;
+        if (c === '\\' && i + 1 < n) {
+          out += src[i + 1];
+          i += 2;
+          continue;
+        }
+        i++;
+        if (c === quote) break;
       }
+      continue;
     }
-    return decls;
-  }
-
-  if (relFile === 'tests/scenarios.js') {
-    for (let i = 0; i < lines.length; i++) {
-      const m = lines[i].match(/^\s*\[\s*(['"])((?:\\.|(?!\1).)+)\1\s*,/);
-      if (m) decls.push({ title: normalizeTitle(m[2]), line: i + 1, inlineReqs: [] });
+    // Line comment
+    if (ch === '/' && next === '/') {
+      i += 2;
+      while (i < n && src[i] !== '\n') i++;
+      continue;
     }
-    return decls;
-  }
-
-  if (relFile.startsWith('ops/acceptance/e2e-')) {
-    for (let i = 0; i < lines.length; i++) {
-      const m = lines[i].match(/\brecorded\s*\(\s*(['"`])((?:\\.|(?!\1).)+)\1/);
-      if (m) decls.push({ title: normalizeTitle(m[2]), line: i + 1, inlineReqs: extractInlineReq(lines, i) });
+    // Block comment (preserve newlines for accurate line numbers)
+    if (ch === '/' && next === '*') {
+      i += 2;
+      while (i < n && !(src[i] === '*' && src[i + 1] === '/')) {
+        if (src[i] === '\n') out += '\n';
+        i++;
+      }
+      i += 2;
+      continue;
     }
-    // Also capture dynamic route assertions in integrated runner if present
-    if (decls.length > 0) return decls;
+    out += ch;
+    i++;
   }
-
-  // JS/TS test declarations: it(...), test(...), it.each(...)(...), test.each(...)(...)
-  const callRe = /\b(?:it|test)(?:\.(?:skip|only|concurrent|todo))?(?:\.each\s*\([\s\S]*?\))?\s*\(\s*(['"`])((?:\\.|(?!\1)[\s\S])*?)\1/g;
-  for (const m of src.matchAll(callRe)) {
-    const title = normalizeTitle(m[2]);
-    const prefix = src.slice(0, m.index);
-    const lineIdx = prefix.split(/\r?\n/).length - 1;
-    decls.push({ title, line: lineIdx + 1, inlineReqs: extractInlineReq(lines, lineIdx) });
-  }
-  return decls;
+  return out;
 }
 
-function extractInlineReq(lines, lineIdx) {
+function extractInlineReq(rawLines, lineIdx) {
   const found = [];
   for (let k = Math.max(0, lineIdx - 2); k <= lineIdx; k++) {
-    const m = lines[k].match(/(?:\/\/|#)\s*@req\s+([^\r\n]+)/i);
+    const line = rawLines[k] || '';
+    const m = line.match(/(?:\/\/|#)\s*@req\s+([^\r\n]+)/i);
     if (m) {
       for (const id of m[1].matchAll(/\b(?:FR|NFR|CR)-\d+(?:\.[a-z])?\b/g)) {
         found.push(id[0]);
@@ -117,21 +111,260 @@ function extractInlineReq(lines, lineIdx) {
   return [...new Set(found)];
 }
 
+/**
+ * Extract live test declarations from a file (comment-safe).
+ */
+export function extractDeclarations(root, relFile) {
+  const fullPath = path.join(root, relFile);
+  if (!fs.existsSync(fullPath)) return null;
+  const rawSrc = readUtf8(fullPath);
+  const rawLines = rawSrc.split(/\r?\n/);
+  const decls = [];
+
+  if (relFile.endsWith('.py')) {
+    for (let i = 0; i < rawLines.length; i++) {
+      // Only actual Python def statements at valid indentation (not inside comments)
+      const m = rawLines[i].match(/^\s*def\s+(test_[A-Za-z0-9_]+)\s*\(/);
+      if (m) {
+        decls.push({ title: m[1], line: i + 1, parameterized: false, inlineReqs: extractInlineReq(rawLines, i) });
+      }
+    }
+    return decls;
+  }
+
+  const code = stripJsComments(rawSrc);
+
+  if (relFile === 'tests/scenarios.js') {
+    const codeLines = code.split(/\r?\n/);
+    for (let i = 0; i < codeLines.length; i++) {
+      const m = codeLines[i].match(/^\s*\[\s*(['"])((?:\\.|(?!\1).)+)\1\s*,/);
+      if (m) decls.push({ title: normalizeTitle(m[2]), line: i + 1, parameterized: false, inlineReqs: [] });
+    }
+    return decls;
+  }
+
+  if (relFile.startsWith('ops/acceptance/e2e-')) {
+    const codeLines = code.split(/\r?\n/);
+    for (let i = 0; i < codeLines.length; i++) {
+      const m = codeLines[i].match(/\b(?:recorded|check)\s*\(\s*(['"`])((?:\\.|(?!\1).)+)\1/);
+      if (m && !m[2].includes('${')) {
+        decls.push({
+          title: normalizeTitle(m[2]),
+          line: i + 1,
+          parameterized: false,
+          inlineReqs: extractInlineReq(rawLines, i),
+        });
+      }
+    }
+    if (decls.length > 0) return decls;
+  }
+
+  return extractJsTestCalls(rawSrc, rawLines);
+}
+
+/**
+ * Lexer-based JS/TS test declaration extractor.
+ * Skips comments AND never scans inside outer string/template literals, so fixture strings
+ * like `"it('fake', ...)"` or commented-out tests are NEVER treated as live test declarations.
+ */
+function extractJsTestCalls(rawSrc, rawLines) {
+  const decls = [];
+  const n = rawSrc.length;
+  let i = 0;
+  let line = 1;
+
+  function skipWsAndComments() {
+    while (i < n) {
+      const ch = rawSrc[i];
+      if (ch === ' ' || ch === '\t' || ch === '\r') { i++; continue; }
+      if (ch === '\n') { line++; i++; continue; }
+      if (ch === '/' && rawSrc[i + 1] === '/') {
+        i += 2;
+        while (i < n && rawSrc[i] !== '\n') i++;
+        continue;
+      }
+      if (ch === '/' && rawSrc[i + 1] === '*') {
+        i += 2;
+        while (i < n && !(rawSrc[i] === '*' && rawSrc[i + 1] === '/')) {
+          if (rawSrc[i] === '\n') line++;
+          i++;
+        }
+        i += 2;
+        continue;
+      }
+      break;
+    }
+  }
+
+  function readStringLiteral() {
+    const quote = rawSrc[i];
+    if (quote !== "'" && quote !== '"' && quote !== '`') return null;
+    i++;
+    let val = '';
+    while (i < n) {
+      const c = rawSrc[i];
+      if (c === '\\' && i + 1 < n) {
+        val += c + rawSrc[i + 1];
+        if (rawSrc[i + 1] === '\n') line++;
+        i += 2;
+        continue;
+      }
+      if (c === '\n') line++;
+      i++;
+      if (c === quote) return val;
+      val += c;
+    }
+    return val;
+  }
+
+  function skipBalancedParens() {
+    if (rawSrc[i] !== '(') return false;
+    let depth = 0;
+    while (i < n) {
+      const ch = rawSrc[i];
+      if (ch === "'" || ch === '"' || ch === '`') { readStringLiteral(); continue; }
+      if (ch === '/' && rawSrc[i + 1] === '/') { i += 2; while (i < n && rawSrc[i] !== '\n') i++; continue; }
+      if (ch === '/' && rawSrc[i + 1] === '*') {
+        i += 2;
+        while (i < n && !(rawSrc[i] === '*' && rawSrc[i + 1] === '/')) { if (rawSrc[i] === '\n') line++; i++; }
+        i += 2;
+        continue;
+      }
+      if (ch === '\n') line++;
+      if (ch === '(') depth++;
+      else if (ch === ')') { depth--; i++; if (depth === 0) return true; continue; }
+      i++;
+    }
+    return false;
+  }
+
+  while (i < n) {
+    skipWsAndComments();
+    if (i >= n) break;
+    const ch = rawSrc[i];
+    if (ch === "'" || ch === '"' || ch === '`') {
+      readStringLiteral();
+      continue;
+    }
+    if (/[A-Za-z_$]/.test(ch)) {
+      const prevChar = i > 0 ? rawSrc[i - 1] : '';
+      const start = i;
+      const startLine = line;
+      while (i < n && /[A-Za-z0-9_$]/.test(rawSrc[i])) i++;
+      const ident = rawSrc.slice(start, i);
+      if ((ident === 'it' || ident === 'test') && prevChar !== '.') {
+        const savedI = i;
+        const savedLine = line;
+        let isEach = false;
+        skipWsAndComments();
+        if (rawSrc[i] === '.') {
+          i++;
+          skipWsAndComments();
+          const modStart = i;
+          while (i < n && /[A-Za-z0-9_$]/.test(rawSrc[i])) i++;
+          const mod = rawSrc.slice(modStart, i);
+          if (['skip', 'only', 'concurrent', 'todo'].includes(mod)) {
+            skipWsAndComments();
+            if (rawSrc[i] === '.') {
+              i++;
+              skipWsAndComments();
+              const m2Start = i;
+              while (i < n && /[A-Za-z0-9_$]/.test(rawSrc[i])) i++;
+              if (rawSrc.slice(m2Start, i) === 'each') {
+                isEach = true;
+                skipWsAndComments();
+                skipBalancedParens();
+                skipWsAndComments();
+              }
+            }
+          } else if (mod === 'each') {
+            isEach = true;
+            skipWsAndComments();
+            skipBalancedParens();
+            skipWsAndComments();
+          } else {
+            i = savedI;
+            line = savedLine;
+            continue;
+          }
+        }
+        if (rawSrc[i] === '(') {
+          i++;
+          skipWsAndComments();
+          const rawTitle = readStringLiteral();
+          if (rawTitle !== null) {
+            const title = normalizeTitle(rawTitle);
+            const isParam = isEach || /\$\{[^}]+\}|\$[A-Za-z0-9_.]+|%[sdifjoO]/.test(title);
+            decls.push({
+              title,
+              line: startLine,
+              parameterized: isParam,
+              inlineReqs: extractInlineReq(rawLines, startLine - 1),
+            });
+            continue;
+          }
+        }
+        i = savedI;
+        line = savedLine;
+      }
+      continue;
+    }
+    i++;
+  }
+  return decls;
+}
+
+export function discoverRepoTestFiles(root) {
+  const results = [];
+  const IGNORE_DIRS = new Set(['.git', 'node_modules', 'dist', 'build', 'coverage', 'prototype']);
+  function walk(dir) {
+    if (!fs.existsSync(dir)) return;
+    for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
+      if (IGNORE_DIRS.has(ent.name)) continue;
+      const full = path.join(dir, ent.name);
+      if (ent.isDirectory()) {
+        walk(full);
+      } else if (/\.(?:test|spec)\.(?:ts|tsx|js|jsx|mjs|cjs)$|^test_.*\.py$/.test(ent.name)) {
+        results.push(path.relative(root, full).replace(/\\/g, '/'));
+      }
+    }
+  }
+  walk(root);
+  return results.sort();
+}
+
 function titleMatchesLive(mappedTitle, liveTitle, parameterized) {
   const a = normalizeTitle(mappedTitle);
   const b = normalizeTitle(liveTitle);
   if (a === b) return true;
   if (parameterized) {
-    // Allow minor placeholder formatting differences ($x vs ${x})
     const stripVars = s => s.replace(/\$\{[^}]+\}|\$[A-Za-z0-9_.]+|%[sdifjoO]/g, '<VAR>');
     if (stripVars(a) === stripVars(b)) return true;
   }
   return false;
 }
 
-function cmdCheck() {
-  const map = JSON.parse(readUtf8(MAP_PATH));
-  const { reqIds, clauseIds } = loadCanonicalIds();
+export function loadCanonicalIds(root) {
+  const specPath = path.join(root, 'docs/product/SPEC.md');
+  const brandedPath = path.join(root, 'docs/product/FAMILY-BRANDED-APPS.md');
+  const rtmPath = path.join(root, 'docs/quality/REQUIREMENTS-TRACEABILITY.md');
+  const reqIds = new Set();
+  if (fs.existsSync(specPath)) {
+    for (const m of readUtf8(specPath).matchAll(/^\| ((?:FR|NFR|CR)-\d+) \|/gm)) reqIds.add(m[1]);
+  }
+  if (fs.existsSync(brandedPath)) {
+    for (const m of readUtf8(brandedPath).matchAll(/^\| (FR-\d+) \|/gm)) reqIds.add(m[1]);
+  }
+  const clauseIds = new Set();
+  if (fs.existsSync(rtmPath)) {
+    for (const m of readUtf8(rtmPath).matchAll(/<a name="[^"]+"><\/a>((?:FR|NFR|CR)-\d+\.[a-z])/g)) clauseIds.add(m[1]);
+  }
+  return { reqIds, clauseIds };
+}
+
+export function checkTraceability({ root = DEFAULT_ROOT, mapPath = path.join(root, 'docs/quality/trace-map.json') } = {}) {
+  const map = JSON.parse(readUtf8(mapPath));
+  const { reqIds, clauseIds } = loadCanonicalIds(root);
   const errors = [];
   const warnings = [];
   const seenIds = new Set();
@@ -150,129 +383,193 @@ function cmdCheck() {
     if (s.kind === 'functional' && (!s.requirements || s.requirements.length === 0)) {
       errors.push(`${s.id}: functional scenario missing requirements`);
     }
-    for (const r of s.requirements || []) {
-      if (!reqIds.has(r)) errors.push(`${s.id}: unknown requirement ID ${r}`);
+    if (reqIds.size > 0) {
+      for (const r of s.requirements || []) {
+        if (!reqIds.has(r)) errors.push(`${s.id}: unknown requirement ID ${r}`);
+      }
     }
-    for (const c of s.clauses || []) {
-      if (!clauseIds.has(c)) errors.push(`${s.id}: unknown clause ID ${c}`);
+    if (clauseIds.size > 0) {
+      for (const c of s.clauses || []) {
+        if (!clauseIds.has(c)) errors.push(`${s.id}: unknown clause ID ${c}`);
+      }
     }
 
     if (!byFile.has(s.file)) byFile.set(s.file, []);
     byFile.get(s.file).push(s);
   }
 
-  let matchedCount = 0;
-  let dynamicSkipped = 0;
+  // Detect new unmapped test files across the entire repository
+  const repoTestFiles = discoverRepoTestFiles(root);
+  for (const tf of repoTestFiles) {
+    if (!byFile.has(tf)) {
+      errors.push(`Unmapped test file in repository: ${tf}`);
+    }
+  }
+
+  let confirmedCount = 0;
+  let dynamicCount = 0;
 
   for (const [relFile, entries] of byFile.entries()) {
-    const fullPath = path.join(ROOT, relFile);
+    const fullPath = path.join(root, relFile);
     if (!fs.existsSync(fullPath)) {
       errors.push(`Missing test file: ${relFile} (${entries.length} scenarios)`);
       continue;
     }
-    const decls = extractDeclarations(relFile);
-    // Track which live declarations are matched (handles duplicate titles via occurrence)
-    const used = new Set();
-    for (const entry of entries) {
-      // Dynamic route-loop entries in ops/acceptance/e2e-journeys.cjs
-      if (relFile === 'ops/acceptance/e2e-journeys.cjs' && !decls.some(d => titleMatchesLive(entry.title, d.title, entry.parameterized))) {
-        const src = readUtf8(fullPath);
-        const routeMatch = entry.title.match(/(\/[a-z0-9/-]+)/i);
-        if (src.includes(entry.title) || (routeMatch && src.includes(routeMatch[1]))) {
-          dynamicSkipped++;
-          continue;
-        }
+
+    const decls = extractDeclarations(root, relFile);
+    const codeStripped = relFile.endsWith('.py') ? readUtf8(fullPath) : stripJsComments(readUtf8(fullPath));
+
+    // Check for ambiguous duplicate titles in trace-map.json without distinct `occurrence`
+    const mapTitleCounts = new Map();
+    for (const e of entries) {
+      const k = `${normalizeTitle(e.title)}#${e.occurrence || 1}`;
+      if (mapTitleCounts.has(k)) {
+        errors.push(`${e.id}: ambiguous duplicate mapping for "${e.title}" (occurrence ${e.occurrence || 1}) in ${relFile}`);
       }
+      mapTitleCounts.set(k, e.id);
+    }
+
+    const usedDeclIndices = new Set();
+
+    for (const entry of entries) {
+      // Explicit dynamic runner assertions (e.g. route-loop assertions in ops/acceptance/e2e-journeys.cjs)
+      if (entry.dynamic === true) {
+        const routeMatch = entry.title.match(/(\/[a-z0-9/-]+)/i);
+        const token = routeMatch ? routeMatch[1] : normalizeTitle(entry.title);
+        if (codeStripped.includes(token)) {
+          dynamicCount++;
+        } else {
+          errors.push(`${entry.id}: dynamic assertion target not found in ${relFile} -> "${entry.title}"`);
+        }
+        continue;
+      }
+
       const targetOcc = entry.occurrence || 1;
       let seenOcc = 0;
-      let matchedDecl = null;
+      let matchedIdx = -1;
       for (let i = 0; i < decls.length; i++) {
         if (titleMatchesLive(entry.title, decls[i].title, entry.parameterized)) {
           seenOcc++;
           if (seenOcc === targetOcc) {
-            matchedDecl = decls[i];
-            used.add(i);
+            matchedIdx = i;
             break;
           }
         }
       }
-      if (!matchedDecl) {
-        // Fallback: check exact substring in file for template-literal or helper-generated titles
-        const src = readUtf8(fullPath);
-        const normSrc = normalizeTitle(src);
-        const normTitle = normalizeTitle(entry.title);
-        if (normSrc.includes(normTitle)) {
-          matchedCount++;
-        } else {
-          errors.push(`${entry.id}: declaration not found in ${relFile} -> "${entry.title}" (renamed or deleted?)`);
-        }
+
+      if (matchedIdx < 0) {
+        // NEVER fall back to raw substring search in file (prevents comments/strings from masking deleted tests)
+        errors.push(`${entry.id}: declaration not found in ${relFile} -> "${entry.title}" (occurrence ${targetOcc}; renamed, deleted, or commented out?)`);
       } else {
-        matchedCount++;
-        // Check inline @req contradiction
+        usedDeclIndices.add(matchedIdx);
+        confirmedCount++;
+        const matchedDecl = decls[matchedIdx];
         if (matchedDecl.inlineReqs.length > 0) {
-          const mappedAll = new Set([...(entry.requirements || []), ...(entry.clauses || [])]);
-          for (const ir of matchedDecl.inlineReqs) {
-            if (!mappedAll.has(ir)) {
-              errors.push(`${entry.id}: inline @req ${ir} in ${relFile}:${matchedDecl.line} contradicts trace-map.json`);
+          if (entry.kind !== 'functional') {
+            errors.push(`${entry.id}: inline @req (${matchedDecl.inlineReqs.join(', ')}) in ${relFile}:${matchedDecl.line} conflicts with non-functional kind "${entry.kind}"`);
+          } else {
+            const mappedAll = new Set([...(entry.requirements || []), ...(entry.clauses || [])]);
+            for (const ir of matchedDecl.inlineReqs) {
+              if (!mappedAll.has(ir)) {
+                errors.push(`${entry.id}: inline @req ${ir} in ${relFile}:${matchedDecl.line} conflicts with trace-map.json (${[...mappedAll].join(', ')})`);
+              }
             }
           }
         }
       }
     }
 
-    // Warn on unmapped live declarations in mapped files
+    // Detect unmapped live declarations (including unmapped duplicate occurrences!)
     for (let i = 0; i < decls.length; i++) {
-      if (!used.has(i) && !entries.some(e => titleMatchesLive(e.title, decls[i].title, e.parameterized))) {
-        warnings.push(`Unmapped declaration in ${relFile}:${decls[i].line} -> "${decls[i].title}"`);
+      if (!usedDeclIndices.has(i)) {
+        errors.push(`Unmapped live test declaration in ${relFile}:${decls[i].line} -> "${decls[i].title}"`);
       }
     }
   }
 
-  console.log(`trace:check summary:`);
-  console.log(`  Canonical IDs: ${reqIds.size} requirements, ${clauseIds.size} clauses`);
-  console.log(`  Mapped scenarios: ${map.scenarios.length} (matched=${matchedCount}, dynamic=${dynamicSkipped})`);
-  console.log(`  Files verified: ${byFile.size}, #L anchors: 0`);
-  console.log(`  Errors: ${errors.length}, Warnings (unmapped declarations): ${warnings.length}`);
-
-  if (warnings.length > 0) {
-    console.log('\nWarnings (first 10):');
-    for (const w of warnings.slice(0, 10)) console.log('  WARN:', w);
-  }
-  if (errors.length > 0) {
-    console.error('\nErrors (first 25):');
-    for (const e of errors.slice(0, 25)) console.error('  ERR:', e);
-    process.exit(1);
-  }
+  return {
+    ok: errors.length === 0,
+    reqCount: reqIds.size,
+    clauseCount: clauseIds.size,
+    totalMapped: map.scenarios.length,
+    confirmedCount,
+    dynamicCount,
+    filesVerified: byFile.size,
+    errors,
+    warnings,
+  };
 }
 
-function loadExecutionResults(resultsPath) {
-  if (!resultsPath) return new Map();
+/**
+ * Ingest execution results strictly; reject unrecognized formats explicitly.
+ * Aggregates multiple runtime assertions (e.g., parameterized rows or duplicate titles)
+ * using worst-case severity so one passing case can NEVER hide a failed case.
+ */
+export function parseExecutionResults(root, resultsPath) {
+  if (!resultsPath) return { supported: true, format: 'none', byKey: new Map(), rawCommit: null };
   const raw = JSON.parse(readUtf8(path.resolve(resultsPath)));
-  const statusByTitle = new Map();
-  // Support Vitest JSON format (--reporter=json)
+  const byKey = new Map();
+
+  function recordStatus(relFile, title, status) {
+    const normStatus = ['passed', 'failed', 'skipped', 'blocked', 'not run'].includes(status)
+      ? status
+      : status === 'pending' || status === 'todo' ? 'skipped' : 'failed';
+    const key = `${relFile}\0${normalizeTitle(title)}`;
+    const prev = byKey.get(key) || { worst: 'not run', counts: {} };
+    prev.counts[normStatus] = (prev.counts[normStatus] || 0) + 1;
+    if ((STATUS_SEVERITY[normStatus] || 0) > (STATUS_SEVERITY[prev.worst] || 0)) {
+      prev.worst = normStatus;
+    }
+    byKey.set(key, prev);
+  }
+
+  // Format 1: Vitest JSON (--reporter=json)
   if (Array.isArray(raw.testResults)) {
     for (const suite of raw.testResults) {
-      const rel = path.relative(ROOT, suite.name || '').replace(/\\/g, '/');
+      const rel = path.relative(root, suite.name || '').replace(/\\/g, '/');
       for (const a of suite.assertionResults || []) {
-        statusByTitle.set(`${rel}\0${normalizeTitle(a.title)}`, a.status || 'unknown');
+        recordStatus(rel, a.title || '', a.status || 'failed');
       }
     }
+    return { supported: true, format: 'vitest-json', byKey, rawCommit: raw.commit || null };
   }
-  return statusByTitle;
+
+  // Format 2: Qorbaa normalized results JSON ({ schema: "qorbaa-results-v1", commit?, config?, results: [{ file, title, status }] })
+  if (raw.schema === 'qorbaa-results-v1' && Array.isArray(raw.results)) {
+    for (const r of raw.results) {
+      recordStatus(String(r.file || '').replace(/\\/g, '/'), r.title || '', r.status || 'failed');
+    }
+    return { supported: true, format: 'qorbaa-results-v1', byKey, rawCommit: raw.commit || null, rawConfig: raw.config || null };
+  }
+
+  throw new Error(`Unsupported or unrecognized execution results format in ${resultsPath}. Supported: Vitest JSON (testResults[]) or qorbaa-results-v1.`);
 }
 
-function cmdReport(args) {
-  const write = args.includes('--write');
-  const resIdx = args.indexOf('--results');
-  const resultsPath = resIdx >= 0 ? args[resIdx + 1] : null;
-  const execStatus = loadExecutionResults(resultsPath);
+function resolveGitCommit(root) {
+  try {
+    return execFileSync('git', ['rev-parse', '--short', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim();
+  } catch {
+    return 'unknown';
+  }
+}
 
-  const map = JSON.parse(readUtf8(MAP_PATH));
-  const { reqIds } = loadCanonicalIds();
+export function generateReport({
+  root = DEFAULT_ROOT,
+  mapPath = path.join(root, 'docs/quality/trace-map.json'),
+  resultsPath = null,
+  commit = null,
+  config = 'default',
+  write = false,
+} = {}) {
+  const parsed = parseExecutionResults(root, resultsPath);
+  const map = JSON.parse(readUtf8(mapPath));
+  const { reqIds } = loadCanonicalIds(root);
+  const resolvedCommit = commit || parsed.rawCommit || resolveGitCommit(root);
+  const resolvedConfig = parsed.rawConfig || config;
 
   const byReq = new Map();
   for (const r of [...reqIds].sort()) {
-    byReq.set(r, { total: 0, methods: {}, adequacy: new Set(), statuses: {} });
+    byReq.set(r, { total: 0, methods: {}, adequacy: new Set(), statuses: {}, worstStatus: 'not run' });
   }
 
   let internalCount = 0;
@@ -280,7 +577,30 @@ function cmdReport(args) {
   for (const s of map.scenarios) {
     if (s.kind === 'internal') { internalCount++; continue; }
     if (s.kind === 'prototype') { protoCount++; continue; }
-    const st = execStatus.get(`${s.file}\0${normalizeTitle(s.title)}`) || 'not run';
+
+    // Look up execution status (worst-case across duplicate/parameterized runs)
+    let st = 'not run';
+    const exactHit = parsed.byKey.get(`${s.file}\0${normalizeTitle(s.title)}`);
+    if (exactHit) {
+      st = exactHit.worst;
+    } else if (s.parameterized && parsed.byKey.size > 0) {
+      // Match all expanded parameterized runtime titles for this file & pattern
+      const pattern = normalizeTitle(s.title)
+        .replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+        .replace(/\\\$\\\{[^}]+\\\}|\\\$[A-Za-z0-9_.]+|%[sdifjoO]/g, '.+');
+      const re = new RegExp(`^${pattern}$`);
+      let matchedWorst = null;
+      for (const [k, val] of parsed.byKey.entries()) {
+        const [f, t] = k.split('\0');
+        if (f === s.file && re.test(t)) {
+          if (!matchedWorst || STATUS_SEVERITY[val.worst] > STATUS_SEVERITY[matchedWorst]) {
+            matchedWorst = val.worst;
+          }
+        }
+      }
+      if (matchedWorst) st = matchedWorst;
+    }
+
     for (const r of s.requirements || []) {
       const bucket = byReq.get(r);
       if (!bucket) continue;
@@ -288,6 +608,9 @@ function cmdReport(args) {
       bucket.methods[s.method] = (bucket.methods[s.method] || 0) + 1;
       bucket.adequacy.add(s.adequacy);
       bucket.statuses[st] = (bucket.statuses[st] || 0) + 1;
+      if ((STATUS_SEVERITY[st] || 0) > (STATUS_SEVERITY[bucket.worstStatus] || 0)) {
+        bucket.worstStatus = st;
+      }
     }
   }
 
@@ -295,11 +618,12 @@ function cmdReport(args) {
     '# Generated Traceability Summary (F1.1)',
     '',
     '> **Do not edit manually.** Generated by `pnpm trace:report` from [`docs/quality/trace-map.json`](trace-map.json).',
-    '> **Rule:** Linkage and passing execution never imply adequate coverage. `Adequacy` is evaluator-maintained only.',
+    '> **Rule:** Test linkage and passing execution never imply adequate coverage. `Adequacy` is evaluator-maintained only. Duplicate/parameterized cases aggregate by worst-case status (`failed` > `blocked` > `skipped` > `passed` > `not run`).',
     '',
+    `- **Commit:** \`${resolvedCommit}\` · **Config:** \`${resolvedConfig}\``,
     `- **Canonical requirements:** ${reqIds.size}`,
     `- **Mapped automated declarations:** ${map.scenarios.length} (${map.scenarios.length - internalCount - protoCount} functional, ${internalCount} internal technical, ${protoCount} prototype-only — 0 \`#L\` line anchors)`,
-    `- **Execution input:** ${resultsPath ? `\`${resultsPath}\`` : 'none (all cases reported as `not run`)'}`,
+    `- **Execution input:** ${resultsPath ? `\`${resultsPath}\` (${parsed.format})` : 'none (all cases reported as `not run`)'}`,
     '',
     '| Requirement | Linked cases | Verification methods | Evaluator adequacy | Execution status |',
     '|---|---:|---|---|---|',
@@ -315,17 +639,39 @@ function cmdReport(args) {
 
   const output = lines.join('\n') + '\n';
   if (write) {
-    fs.writeFileSync(REPORT_PATH, output, 'utf8');
-    console.log(`Wrote ${path.relative(ROOT, REPORT_PATH)} (${lines.length} lines)`);
-  } else {
-    process.stdout.write(output);
+    fs.writeFileSync(path.join(root, 'docs/quality/TRACEABILITY-GENERATED.md'), output, 'utf8');
   }
+  return { output, byReq, commit: resolvedCommit, config: resolvedConfig, format: parsed.format };
 }
 
-const [cmd, ...rest] = process.argv.slice(2);
-if (cmd === 'check') cmdCheck();
-else if (cmd === 'report') cmdReport(rest);
-else {
-  console.error('Usage: node tools/trace/trace.mjs <check|report [--write] [--results <json>]>');
-  process.exit(2);
+// CLI entrypoint
+if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
+  const [cmd, ...rest] = process.argv.slice(2);
+  if (cmd === 'check') {
+    const res = checkTraceability();
+    console.log('trace:check summary:');
+    console.log(`  Canonical IDs: ${res.reqCount} requirements, ${res.clauseCount} clauses`);
+    console.log(`  Mapped scenarios: ${res.totalMapped} (confirmed=${res.confirmedCount}, dynamic=${res.dynamicCount})`);
+    console.log(`  Files verified: ${res.filesVerified}, #L anchors: 0`);
+    console.log(`  Errors: ${res.errors.length}, Warnings: ${res.warnings.length}`);
+    if (res.errors.length > 0) {
+      console.error('\nErrors (first 25):');
+      for (const e of res.errors.slice(0, 25)) console.error('  ERR:', e);
+      process.exit(1);
+    }
+  } else if (cmd === 'report') {
+    const write = rest.includes('--write');
+    const getArg = flag => { const i = rest.indexOf(flag); return i >= 0 ? rest[i + 1] : null; };
+    const res = generateReport({
+      write,
+      resultsPath: getArg('--results'),
+      commit: getArg('--commit'),
+      config: getArg('--config') || 'default',
+    });
+    if (write) console.log(`Wrote docs/quality/TRACEABILITY-GENERATED.md (commit=${res.commit}, format=${res.format})`);
+    else process.stdout.write(res.output);
+  } else {
+    console.error('Usage: node tools/trace/trace.mjs <check|report [--write] [--results <json>] [--commit <sha>] [--config <label>]>');
+    process.exit(2);
+  }
 }

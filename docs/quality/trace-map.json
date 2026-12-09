@@ -8469,7 +8469,8 @@
       "requirements": [
         "NFR-001"
       ],
-      "adequacy": "partial"
+      "adequacy": "partial",
+      "dynamic": true
     },
     {
       "id": "SC-8115D529",
@@ -8481,7 +8482,8 @@
       "requirements": [
         "NFR-001"
       ],
-      "adequacy": "partial"
+      "adequacy": "partial",
+      "dynamic": true
     },
     {
       "id": "SC-8EB21D87",
@@ -8493,7 +8495,8 @@
       "requirements": [
         "NFR-001"
       ],
-      "adequacy": "partial"
+      "adequacy": "partial",
+      "dynamic": true
     },
     {
       "id": "SC-8404324F",
@@ -8505,7 +8508,8 @@
       "requirements": [
         "NFR-001"
       ],
-      "adequacy": "partial"
+      "adequacy": "partial",
+      "dynamic": true
     },
     {
       "id": "SC-D3A5111C",
@@ -8517,7 +8521,8 @@
       "requirements": [
         "NFR-001"
       ],
-      "adequacy": "partial"
+      "adequacy": "partial",
+      "dynamic": true
     },
     {
       "id": "SC-53F5A15C",
@@ -8529,7 +8534,8 @@
       "requirements": [
         "NFR-001"
       ],
-      "adequacy": "partial"
+      "adequacy": "partial",
+      "dynamic": true
     },
     {
       "id": "SC-4EE36AAB",
@@ -8541,7 +8547,8 @@
       "requirements": [
         "NFR-001"
       ],
-      "adequacy": "partial"
+      "adequacy": "partial",
+      "dynamic": true
     },
     {
       "id": "SC-7F45FAA4",
@@ -12721,6 +12728,106 @@
       "method": "unit",
       "kind": "internal",
       "component": "Synthetic fixture generator (OPS/TREE/QA)",
+      "adequacy": "not-applicable"
+    },
+    {
+      "id": "SC-118120D3",
+      "file": "tools/trace/trace.test.mjs",
+      "title": "fails when a deleted test title remains only in a line or block comment",
+      "profile": "UNIT",
+      "method": "unit",
+      "kind": "internal",
+      "component": "QA traceability and verification tooling (OPS/QA)",
+      "adequacy": "not-applicable"
+    },
+    {
+      "id": "SC-4E24D03F",
+      "file": "tools/trace/trace.test.mjs",
+      "title": "detects a new unmapped test file in the repository",
+      "profile": "UNIT",
+      "method": "unit",
+      "kind": "internal",
+      "component": "QA traceability and verification tooling (OPS/QA)",
+      "adequacy": "not-applicable"
+    },
+    {
+      "id": "SC-6147A6D4",
+      "file": "tools/trace/trace.test.mjs",
+      "title": "handles duplicate test titles via distinct occurrences and catches unmapped duplicates",
+      "profile": "UNIT",
+      "method": "unit",
+      "kind": "internal",
+      "component": "QA traceability and verification tooling (OPS/QA)",
+      "adequacy": "not-applicable"
+    },
+    {
+      "id": "SC-A7776394",
+      "file": "tools/trace/trace.test.mjs",
+      "title": "matches parameterized it.each declarations cleanly",
+      "profile": "UNIT",
+      "method": "unit",
+      "kind": "internal",
+      "component": "QA traceability and verification tooling (OPS/QA)",
+      "adequacy": "not-applicable"
+    },
+    {
+      "id": "SC-CC424507",
+      "file": "tools/trace/trace.test.mjs",
+      "title": "detects conflicting inline @req annotations against trace-map.json",
+      "profile": "UNIT",
+      "method": "unit",
+      "kind": "internal",
+      "component": "QA traceability and verification tooling (OPS/QA)",
+      "adequacy": "not-applicable"
+    },
+    {
+      "id": "SC-57186D2A",
+      "file": "tools/trace/trace.test.mjs",
+      "title": "aggregates duplicate/parameterized execution results conservatively and rejects unsupported formats",
+      "profile": "UNIT",
+      "method": "unit",
+      "kind": "internal",
+      "component": "QA traceability and verification tooling (OPS/QA)",
+      "adequacy": "not-applicable"
+    },
+    {
+      "id": "SC-8C913F42",
+      "file": "tools/trace/verify.test.mjs",
+      "title": "escalates conservatively to full regression when git comparison base is missing",
+      "profile": "UNIT",
+      "method": "unit",
+      "kind": "internal",
+      "component": "QA traceability and verification tooling (OPS/QA)",
+      "adequacy": "not-applicable"
+    },
+    {
+      "id": "SC-0D0BB441",
+      "file": "tools/trace/verify.test.mjs",
+      "title": "discovers untracked, deleted, and both sides of renamed files",
+      "profile": "UNIT",
+      "method": "unit",
+      "kind": "internal",
+      "component": "QA traceability and verification tooling (OPS/QA)",
+      "adequacy": "not-applicable"
+    },
+    {
+      "id": "SC-EF54C503",
+      "file": "tools/trace/verify.test.mjs",
+      "title": "escalates high-risk domains and unknown paths while keeping isolated changes bounded",
+      "profile": "UNIT",
+      "method": "unit",
+      "kind": "internal",
+      "component": "QA traceability and verification tooling (OPS/QA)",
+      "adequacy": "not-applicable"
+    },
+    {
+      "id": "SC-5D4A6A6A",
+      "file": "tools/trace/verify.test.mjs",
+      "title": "propagates command failures in execution mode and never marks manual gates as passed",
+      "profile": "UNIT",
+      "method": "unit",
+      "kind": "internal",
+      "component": "QA traceability and verification tooling (OPS/QA)",
       "adequacy": "not-applicable"
     }
   ]
