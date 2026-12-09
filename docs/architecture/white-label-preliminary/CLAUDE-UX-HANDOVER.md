@@ -20,17 +20,17 @@ A family application is a **branded entry point to Qorbaa**, never a separate pr
 - **Cohesive Schema Addition:** `family_app` (config, 9 branding fields, `mandatory_push`, `hidden_modules`, manual entitlement/status), `family_app_revision` (preview/audit/rollback), `family_app_alias` (reserved historical slugs), plus `account.selected_app_id` and `device.app_id`.
 
 ### Proposed Release 1 In-Scope
-- Family/branch/tribe eligibility (`E3` confirms `fakhdh`/`tribe` admin-scope readiness vs `family`-first activation).
-- Founder creation of new family + optional family app via existing `#154` onboarding; existing admin activation from Family Settings.
-- All 9 typed branding fields (`R2.2`, auto-generated icon `R2.3`, co-branded/white-label toggle `R2.1`) rendered by central templates.
+- Family applications in R1; branch (`الفخذ`) and tribe (`القبيلة`) applications in R1 if `E3` confirms existing data/`#152` admin-auth readiness (else phased activation, architectural support preserved). Legitimate multiple paternal eligibility allows member choice of 1 primary branded app (Decision 5).
+- Founder creation of new family + optional family app via existing `#154` onboarding (not blocked on optional `TreePhoto`); existing admin activation from Family Settings (shared config/publish/manage services).
+- All 9 typed branding fields (`R2.2`, auto-generated icon `R2.3`, co-branded/white-label toggle `R2.1`) with sensible defaults so admins can publish without manually configuring every field.
 - Installable PWA on Android Chrome & iOS Safari 16.4+ (`SA7`: shell-only offline cache, zero private data).
 - Shared Qorbaa account & existing Google/Email auth (`SA6`: no SMS OTP).
 - Verified sex-neutral paternal eligibility (`MF6`, separate from `D-217` male name governance).
 - Branded personal (`/i/:token`) and family (`/f/:slug`) invitations, links, and downloadable QR codes.
-- Install-first & notification-permission-first member onboarding (`SA1`/`SA8`): local `PushManager.subscribe()` before signup → authenticated binding after account + eligibility verification → diagnostic welcome push; Mandatory default (admin-configurable Optional) with bounded technical exceptions.
-- Existing unified inbox, shared category preferences, selected-app notification routing + general Qorbaa fallback, and bounded-concurrency ordinary-notification protection (if `R7.4` announcements are in R1).
+- Install-first & notification-permission-first member onboarding (`SA1`/`SA8`/Decision 2): local `PushManager.subscribe()` before signup → authenticated binding after account + eligibility verification → diagnostic welcome push; Mandatory default (admin-configurable Optional) with the approved 6-case exception policy.
+- Existing unified inbox, shared category preferences, central timing policy reusing `D-130`/`D-191` (`SA5`/Decision 3), selected-app notification routing + general Qorbaa fallback, and simplified family-wide announcements (`R7.4`/Decision 4, subject to `E4`).
 - Optional module visibility hiding in branded UI (`SA2`: UI navigation only, no duplicate API authorization).
-- Admin setup, live preview, draft/publish, audit/rollback, basic Postgres aggregate analytics (`R8.4`/`R13.9`), and manual entitlement activation/suspension/reactivation.
+- Admin setup, live preview, draft/publish, audit/rollback, basic KSA-resident PostgreSQL aggregate analytics (`R8.4`/`R13.9`/Decision 6), and manual entitlement activation/suspension/reactivation.
 
 ### Deferred (Preserved in Long-Term Vision)
 Automated billing/payments · Customer-owned custom domains & domain procurement (`SA4`) · Public family websites · Dedicated native Apple/Google apps (`SA9`) · SMS OTP (`SA6`).
@@ -85,11 +85,9 @@ Automated billing/payments · Customer-owned custom domains & domain procurement
 - `E3` (`kin_group` / `fakhdh` / `tribe` eligibility & admin-scope audit): **Pending authorization**
 - `E4` (`push_outbox` routing & 10k burst protection): **Pending authorization**
 
-### Unresolved Product Decisions Needed Before UX Finalization
-1. **SA8 Exception Table:** Owner sign-off on the 4-case Mandatory exception matrix (`SA-RECONCILIATION-AND-R1-PREP.md §2`).
-2. **CONF-1 (`SA5`):** Confirm central notification timing policy against `D-130` (no quiet hours) and `D-191` (no 10-min throttle).
-3. **R7.4 Announcements in R1:** Confirm whether family-wide announcements are in R1 (requiring `E4` worker concurrency in R1) or deferred to R1.1.
-4. **Branch/Tribe Rollout (`E3` outcome):** Confirm whether `fakhdh`/`tribe` launch in R1 alongside `family` or follow `#152` branch-admin parity.
+### Resolved vs. Pending Items Before UX Finalization
+- **Resolved by Owner Decisions 1–6 (2026-12-09):** `E1`–`E4` conditional authorization after `#219`/`PR #222` merge; 6-case `SA8` Mandatory exception policy; `SA5` central timing (`D-130`/`D-191`); `R7.4` simplified announcements provisionally in R1 (subject to `E4`); `family`/`fakhdh`/`tribe` readiness gate & legitimate multi-eligibility member choice; PostgreSQL aggregate analytics.
+- **Pending Empirical Evidence (`E1`–`E4`) & Final Approval:** Subdomain vs path confirmation (`E1`), WhatsApp/local-push handoff edge cases (`E2`), `fakhdh`/`tribe` R1 vs phased activation (`E3`), `R7.4` concurrency viability (`E4`), independent architecture review, and owner approval of final architecture & R1 scope.
 
 ---
 

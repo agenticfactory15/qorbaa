@@ -1,8 +1,8 @@
 # Independent Family Applications — SA1–SA9 Reconciliation, R1 Scope Evaluation & Feasibility Plan
 
 **Status:** Pre-Gate Preparation (Documentation Only) · **Date:** 2026-12-09  
-**Baseline:** `main` at `0398c8f7` · **Inputs:** `#218 v1.3` (`SA1–SA9`), `#219` / `PR #222` (`c1c5f7f`), `#220` / `PR #221` (`79b32b9`), `#154`, `#152`  
-**Active Gates:** `#219` baseline acceptance is **PENDING**; separate experiment authorization is **PENDING**. No experiments executed, no UX prototype created, no final architecture/R1 approved, no production code written.
+**Baseline:** `main` at `0398c8f7` · **Inputs:** `#218 v1.3` (`SA1–SA9`), Owner Decisions 1–6 (2026-12-09), `#219` / `PR #222` (`c1c5f7f`), `#220` / `PR #221` (`361e3b0`), `#154`, `#152`  
+**Active Gates:** Gate 1 (`#219` acceptance & `PR #222` merge) is **PENDING** (verified on GitHub). `E1`–`E4` are **conditionally authorized** (Owner Decision 1) to execute immediately once `PR #222` is merged — no redundant experiment approval required. No experiments executed, no UX prototype created, no final architecture/R1 approved, no production code written.
 
 ---
 
@@ -22,7 +22,7 @@
 | **SA8 (`D-260`)** | Mandatory push activation default (admin-configurable Optional); bounded auditable exceptions for genuine technical inability; never revoke existing membership on later OS permission withdrawal. | **Closes revocation part of `P3`:** Requires owner sign-off on the 4-case technical exception table (§2.5 below) before UX design. |
 | **SA9 (`D-261`)** | Native apps are a selective, paid additional service; PWA remains standard. | **Confirms `P9`:** Native pipeline (`R10`) cleanly deferred from R1 while preserving shared-backend readiness. |
 
-### Target Cohesive Data Model (Minimal Delta on `main`)
+### Preliminary Cohesive Data Model (Minimal Delta on `main` — Finalize After E1–E4)
 No separate database, deploy, SSO stack, or push broker. All new state fits in **one cohesive schema domain** plus **two narrow columns** on existing tables:
 - `family_app` (`id` immutable UUID, `kin_group_id` FK, `subdomain_label` immutable/reserved, `status`: `draft|published|suspended|retired`, `co_branded` bool, `mandatory_push` bool default `true`, typed branding JSONB for all 9 `R2.2` fields, `hidden_modules` text[], `entitlement_plan`, `entitlement_expires_at`, `published_revision_id`, audit timestamps).
 - `family_app_revision` (immutable snapshots for preview, audit, and safe rollback — `R8.8`).
@@ -32,46 +32,43 @@ No separate database, deploy, SSO stack, or push broker. All new state fits in *
 
 ---
 
-## 2. Evaluation of Proposed Release 1 Scope & Necessary Adjustments
+## 2. Owner-Approved Decisions 1–6 & Proposed Release 1 Evaluation
 
-The proposed Release 1 scope is well-bounded and aligned with `SA1–SA9`. All 5 proposed deferrals (automated billing/payments, custom domains & procurement, public family websites, native Apple/Google apps, SMS OTP) are cleanly decoupled and preserved in the long-term architecture.
+The proposed Release 1 scope and all 5 proposed deferrals (automated billing/payments, customer-owned custom domains & procurement, public family websites, native Apple/Google apps, SMS OTP) are preserved cleanly within the long-term vision. Owner Decisions 1–6 (2026-12-09) resolve the previously open R1 questions:
 
-Only **five genuinely necessary adjustments/clarifications** are recommended before locking R1:
+1. **Decision 1 — Conditional Experiment Authorization (`E1`–`E4`):** Authorized automatically once `#219` acceptance conditions are satisfied and `PR #222` is merged. Isolated non-production environments and synthetic data only.
+2. **Decision 2 — Approved Mandatory Push Exception Rules (`SA8`):** Mandatory default for new branded apps (admin-configurable Optional). Welcome push is diagnostic only, never a completion prerequisite. Server-side binding occurs only after authenticated account + eligibility verification (`SA1`).
 
-1. **Branch (`fakhdh`) & Tribe (`tribe`) Admin-Scope Parity (R1.2 / MF5–MF6):**
-   - *Code evidence (`0398c8f7`):* `kin_group.kind` supports `'tribe' | 'fakhdh' | 'family'`, but `services/api/src/persons/admin-scope.ts` (`requireAdminFamily`) and `services/api/src/join/family.ts` currently restrict operations to `kind = 'family'`.
-   - *Adjustment:* Keep `family_app.kin_group_id` polymorphic in schema, and run `E3` first. If `fakhdh`/`tribe` admin roles are not yet populated/governed under `#152`, either (a) include bounded `fakhdh`/`tribe` admin authorization in R1, or (b) activate `family` first in R1 and enable `fakhdh`/`tribe` immediately once their `#152` admin scope is verified.
-2. **Non-Blocking Integration with `#154` Founder Onboarding (3-Step Commercial Experience):**
-   - *Evidence:* `#154` is `OPEN` and splits into Priority 1 (`JoinFlow`, `ImportScreen`, post-import invite CTA) and Priority 2 (`FamilySetup` governance wizard, `TreePhoto` async admin workflow).
-   - *Adjustment:* Do **not** make R1 depend on `#154` Priority 2 (`TreePhoto`), and never make file import mandatory where manual creation or deferred import is permitted. Frame the founder commercial flow as three simple steps (**١. أنشئ شجرتك ← ٢. خصص تطبيقك ← ٣. ادعُ عائلتك**) by attaching the optional family-app setup card after tree review / import success and in Family Settings (`FamilySetup`). Both New Founder and Existing Family Admin journeys **converge on the exact same** app configuration, preview, publication, and management services. General Qorbaa onboarding remains available without mandatory family-app setup.
-3. **All 9 `R2.2` Branding Fields in One Typed Config:**
-   - *Adjustment:* Proposed R1 names "name, logo, colors and installation identity" plus branded invitations/QR. Storing all 9 `R2.2` fields (including auto-generated icon fallback `R2.3`, slogan, default cover, sign-in/install copy) with sensible defaults in the same single `family_app` config avoids schema churn later at near-zero extra cost.
-4. **R7.4 Family-Wide Announcements vs. Worker Concurrency:**
-   - *Code evidence:* `push.service.ts` (`drainLocked`) sends sequentially under one advisory lock.
-   - *Adjustment:* If R1 includes family-wide announcements (`R7.4`), bounded concurrency + a reserved ordinary-notification lane in `push.service.ts` (validated by `E4`) is **mandatory in R1**. If `R7.4` announcements are deferred out of R1, only `device.app_id` routing/fallback + revocation cleanup is needed in R1.
-5. **KSA-Resident Aggregate Analytics (`R8.4` / `R13.9`):**
-   - *Adjustment:* Serve R1 admin aggregate analytics directly from Postgres (extending `push.service.ts` `adoption()`), avoiding PostHog's EU default endpoint until a separate `D-041` processor review is completed.
+| Condition (Approved Decision 2) | Required Behavior |
+|---|---|
+| Genuinely unsupported OS or browser | Permit an auditable technical exception. |
+| Supported iPhone not yet installed on Home Screen | Guide installation; this alone is **not** a technical exception. |
+| User voluntarily denies permission on a supported device | Explain requirement + Arabic OS settings recovery; **not** automatically a technical exception. |
+| Genuine technical or provider failure after bounded retries | Permit an auditable exception + subsequent recovery opportunities. |
+| Genuine accessibility or technical installation barrier | Permit a bounded exception where justified (do not accept unsupported assertion as automatic proof). |
+| Existing member later withdraws OS notification permission | Preserve membership & authorized access; stop invalid delivery + offer recovery guidance. |
 
-### Proposed 4-Case Technical Exception Matrix for SA8 (Owner Sign-Off Required)
-| Device / User State in Mandatory Mode | Exception Allowed? | Required Behavior |
-|---|---|---|
-| Genuinely unsupported OS/browser (e.g., iOS <16.4, no `PushManager`) | **Yes (audited)** | Complete onboarding; record `exception_reason = 'unsupported'`. |
-| Supported iPhone in Safari browser tab (not yet added to Home Screen) | **No** | Guide Add-to-Home-Screen first; allow exception only if user confirms technical/accessibility barrier. |
-| Supported device where user clicks **Deny** on OS prompt | **No** | Explain requirement + Arabic OS settings recovery + retry. Preserve independently authorized general Qorbaa access. |
-| Push provider / network failure after bounded retry (e.g., 2 retries) | **Yes (audited)** | Complete onboarding with `exception_reason = 'provider_error'`; gently prompt binding on next launch. |
+3. **Decision 3 — Central Notification Timing Policy (`SA5`):** Reuse Qorbaa's existing approved timing policy in R1 reconciled with `D-130` (no quiet hours) and `D-191` (no 10-min interval). One centrally controlled policy; zero family-specific overrides, zero new quiet hours/throttling. Technical queue management and provider retry controls remain operational mechanisms.
+4. **Decision 4 — Simplified Family-Wide Announcements (`R7.4`):** Provisionally **included in R1**, subject to `E4`. Reuse existing notification system (no separate campaign platform/broker unless evidence proves necessity). Protect ordinary notifications via bounded concurrency and reserved capacity; if `E4` shows disproportionate cost/complexity, present evidence and recommend alternative/deferral for owner approval (never silently remove).
+5. **Decision 5 — Family, Branch (`الفخذ`) & Tribe (`القبيلة`) Applications (`R1.2` / `MF5–MF6`):** Architecture supports all three. **Families** are in R1; **branches and tribes** are in R1 if `E3` confirms existing data, `#152` governance, and admin-authorization readiness (no separate governance system invented just for R1 — else phased activation). **Critical Eligibility Rule:** Distinguish **legitimate multiple paternal eligibility** (member selects one eligible primary branded app; **do NOT redirect to general Qorbaa** merely because multiple valid choices exist) from genuinely ambiguous, disputed, or unverified affiliation (which uses general Qorbaa).
+6. **Decision 6 — PostgreSQL Aggregate Analytics (`R8.4` / `R13.9`):** Use existing KSA-hosted PostgreSQL infrastructure (extending `push.service.ts` `adoption()`) for R1 aggregate analytics. No additional analytics platform or external data processor without demonstrated necessity and approval.
+
+### Remaining R1 Integration Clarifications
+- **Non-Blocking `#154` Founder Onboarding (3-Step Commercial Experience):** Frame founder flow as **١. أنشئ شجرتك ← ٢. خصص تطبيقك ← ٣. ادعُ عائلتك** without making file import mandatory or blocking R1 on unfinished optional image-assistance (`TreePhoto`). Both New Founder and Existing Admin journeys converge on the exact same app configuration, preview, publication, invitation, and management services. General Qorbaa onboarding stays available without mandatory app configuration.
+- **All 9 `R2.2` Branding Fields with Sensible Defaults:** Store all 9 fields in one typed config with auto-generated defaults (`R2.3`) so admins can publish without manually filling every field, then customize anytime.
 
 ---
 
 ## 3. Minimum Technical Feasibility Experiments (Design Only — Do NOT Execute Yet)
 
-Prerequisite: **Gate `#219` acceptance + separate owner experiment authorization**. All experiments run in an isolated non-production environment using synthetic data only.
+Prerequisite: **Gate `#219` acceptance & `PR #222` merge** (experiments `E1`–`E4` are conditionally authorized by Owner Decision 1 immediately upon merge). All experiments run in an isolated non-production environment using synthetic data only.
 
 | Exp | Required Areas Covered | Minimal Isolated Setup | Measurable Pass Criteria | Measurable Fail Criteria & Decision |
 |---|---|---|---|---|
 | **E1** | 1. Managed subdomain vs URL-path<br>2. Android & iPhone PWA install<br>3. Manifest, SW, cache & notification isolation<br>4. Cross-origin session continuity | Non-prod `root` + `fam1.root` (Caddy wildcard TLS) serving real SPA shell, `manifest.webmanifest`, `sw.js`, and adapted `057_android_google_handoff` one-time browser ticket exchange. Automated security/Playwright suite + 1 Android + 1 iPhone. | • Side-by-side install of general Qorbaa + `fam1` with distinct icons, names, and standalone launch on both OSes.<br>• Zero bleed across `CacheStorage`, SW registration, `Notification.permission`, `PushManager`, and `setAppBadge()`.<br>• General Qorbaa survives install/update/uninstall with 0 regressions.<br>• Ticket exchange sets host-only `HttpOnly; SameSite=Lax; Secure` cookie (0 `Domain=.` cookies), rejects replay/expired/wrong-origin (`400`/`403`), ≤2 redirects. | Any unrecoverable cookie/session loss, origin bleed, scope escape, or iOS standalone failure → run targeted path-adapter comparison before Stage B finalization. |
 | **E2** | 5. WhatsApp invite continuity<br>6. Device-local push + authenticated binding (`SA1`/`SA8`) | Synthetic `/i/:token` and `/f/:slug` links shared via WhatsApp on 1 Android + 1 iPhone (~10–15 scripted runs: fresh/installed, eligible/ineligible, Mandatory/Optional, denied, locked). | • `GET`/`HEAD` WhatsApp/OG preview returns static sanitized branding only (0 `invitee_display_name`, 0 token consumption).<br>• Install-first → standalone launch preserves invite context (or clean 1-tap reopen on iOS) with 0 duplicate accounts and 0 premature single-use token burn.<br>• Local `PushManager.subscribe()` survives verified sign-in without OS re-prompt; authenticated bind succeeds **only** when account + paternal eligibility pass (0 unauthorized binds).<br>• Delayed/missing diagnostic welcome never blocks onboarding completion. | OS permission re-prompt after sign-in, lost subscription across auth redirect, or any unauthorized/cross-account bind → redesign handoff/binding seam. |
-| **E3** | 7. Eligibility from existing genealogy & membership | Read-only SQL + synthetic fixture suite against `kin_group`, `membership`, `person`, `relation`, `admin-scope.ts` (families, `fakhdh`, `tribe`, archived/merged, multi-lineage, cycles, men & women, spouses, corrections). | • 100% deterministic paternal eligibility; all ambiguous/disputed/multi-lineage/archived cases fall back cleanly to general Qorbaa.<br>• Verified whether `fakhdh`/`tribe` rows & `#152` admin scopes are actionable or must be gated behind `family`-first R1. | Unresolvable branch/lineage ambiguity → lock R1 eligibility strictly to verified active `family` lineage until data governance closes `fakhdh`/`tribe`. |
-| **E4** | 8. Notification routing, performance & protection of ordinary notifications | Disposable Postgres + deterministic mocked sender (`50/200/500 ms` + `410`/`429`/timeout + mid-batch crash) comparing serial vs bounded concurrency (`4`, `8`, `12`) with reserved ordinary lane under 10,000-send burst + 2 ordinary events/sec. | • Selected branded app preferred; general fallback only on absent branded binding or terminal `410` (never ambiguous timeout); revoked/logged-out endpoints get 0 sends.<br>• At 200 ms: ordinary queue-age **p95 ≤ 60 s** during 10k burst; burst drains in **≤ 10 min**; 0 DB pool starvation; crash recovery leaves 0 stuck rows. | Ordinary `p95 > 60 s` or DB pool starvation → tighten announcement fill rate / increase reserved ordinary budget before raising concurrency. |
+| **E3** | 7. Eligibility from existing genealogy & membership | Read-only SQL + synthetic fixture suite against `kin_group`, `membership`, `person`, `relation`, `admin-scope.ts` (families, `fakhdh`, `tribe`, archived/merged, legitimate multiple paternal choices vs ambiguous/disputed, cycles, men & women, spouses, corrections). | • 100% deterministic paternal eligibility; **legitimate multiple paternal eligibility allows member selection** (not forced to general Qorbaa), while genuinely ambiguous/disputed/unverified/archived cases fall back to general Qorbaa.<br>• Verified whether `fakhdh`/`tribe` rows & `#152` admin scopes are ready for R1 or require phased activation. | Unresolvable branch/tribe admin-auth gaps → keep architectural support and recommend phased activation for `fakhdh`/`tribe` while launching `family` in R1. |
+| **E4** | 8. Notification routing, performance & protection of ordinary notifications | Disposable Postgres + deterministic mocked sender (`50/200/500 ms` + `410`/`429`/timeout + mid-batch crash) comparing serial vs bounded concurrency (`4`, `8`, `12`) with reserved ordinary lane under 10,000-send burst + 2 ordinary events/sec. | • Selected branded app preferred; general fallback only on absent branded binding or terminal `410` (never ambiguous timeout); revoked/logged-out endpoints get 0 sends.<br>• At 200 ms: ordinary queue-age **p95 ≤ 60 s** during 10k burst; burst drains in **≤ 10 min**; 0 DB pool starvation; crash recovery leaves 0 stuck rows.<br>• Report separately: internal queue perf, simulated provider behavior, actual provider acceptance, and actual device delivery. | Ordinary `p95 > 60 s` or DB pool starvation → tighten announcement fill rate / increase reserved ordinary budget before raising concurrency; if disproportionate complexity, present evidence for owner R7.4 decision. |
 
 ---
 
@@ -79,18 +76,16 @@ Prerequisite: **Gate `#219` acceptance + separate owner experiment authorization
 
 To respect owner time and minimize agent credit burn:
 1. **90% Automated First (Zero Owner Time):** Agents run `E3`, `E4`, and all automated API/security/negative/Playwright tests for `E1` and `E2` before requesting any device check.
-2. **One Single 15-Minute Owner Device Session:** Only checks impossible to emulate (iOS Safari Add-to-Home-Screen, iOS Web Push delivery, real WhatsApp in-app browser handoff on iPhone + Android) are bundled into **one pre-scripted 15-minute session**:
-   - **Required devices:** 1 iPhone (iOS 16.4+) + 1 Android phone (Chrome), both with WhatsApp installed.
-   - **Prepared kit:** 6 pre-generated synthetic invite links (personal/family × eligible/ineligible × Mandatory/Optional) + a 1-page Pass/Fail checklist (~12 checkboxes). No staging setup or log inspection required from the owner.
+2. **Coordinated Owner Device Session (~15 min target, not a cap that compromises completeness):** Only checks impossible to emulate (iOS Safari Add-to-Home-Screen, iOS Web Push delivery, real WhatsApp in-app browser handoff on iPhone + Android) are bundled into one pre-scripted session (with preconfigured synthetic accounts, ready-to-use invite links, expected results, and a concise Pass/Fail checklist). If additional device verification is genuinely required, explain why and minimize extra effort.
 
 ---
 
 ## 5. Progress Checkpoint
 
-- [x] Reconciled `PR #221` (`79b32b9`) against approved `#218 v1.3` (`SA1–SA9` / `D-253`–`D-261`).
-- [x] Evaluated proposed Release 1 scope + `#154` onboarding integration and identified 5 targeted adjustments.
-- [x] Defined minimum feasibility experiments (`E1`–`E4`) covering all 8 required areas with measurable pass/fail criteria and a 15-minute minimal-owner device plan.
-- [x] Prepared concise handover document for Claude (`CLAUDE-UX-HANDOVER.md`).
-- [ ] **GATE 1 (Blocked — Owner):** Accept & merge `#219` / `PR #222` baseline.
-- [ ] **GATE 2 (Blocked — Owner):** Authorize execution of non-production experiments `E1`–`E4` + confirm R1 scope adjustments & SA8 exception table.
-- [ ] **Stage B (Pending Gates 1 & 2):** Execute `E1`–`E4`, record empirical evidence in `CLAUDE-UX-HANDOVER.md`, obtain independent review + owner approval of final architecture & R1 scope, then hand off to Claude for UX & prototyping.
+- [x] Reconciled `PR #221` against `#218 v1.3` (`SA1–SA9` / `D-253`–`D-261`) and Owner Decisions 1–6 (2026-12-09).
+- [x] Evaluated proposed Release 1 scope + `#154` 3-step founder onboarding integration.
+- [x] Defined minimum feasibility experiments (`E1`–`E4`) with measurable pass/fail criteria and minimal-owner physical-device plan.
+- [x] Prepared gated draft handover for Claude (`CLAUDE-UX-HANDOVER.md`).
+- [ ] **GATE 1 (Active Blocker — Verified `OPEN`):** `#219` acceptance & `PR #222` merge.
+- [ ] **Phase 2 (Conditionally Authorized via Decision 1 — Starts Immediately After Gate 1):** Execute `E1`–`E4` in isolated non-production environments with synthetic data.
+- [ ] **Phase 3 & 4 (Pending Phase 2 Evidence):** Finalize architecture, data model, and R1 scope → independent review → owner approval → finalize `CLAUDE-UX-HANDOVER.md` for Claude UX/prototyping.
