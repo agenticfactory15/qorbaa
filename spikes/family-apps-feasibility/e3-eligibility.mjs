@@ -24,7 +24,7 @@ async function applyMigrations() {
 
 // Proposed deterministic paternal eligibility query (MF6 + Decision 5: returns ALL legitimately eligible paternal apps: family + active parent fakhdh/tribe, cycle-safe, sex-neutral; returns [] when ambiguous/disputed/unverified)
 const ELIGIBLE_GROUPS_SQL = `
-with active_lineage as (
+with recursive active_lineage as (
   select m.group_id
   from membership m
   join kin_group g on g.id = m.group_id
