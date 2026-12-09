@@ -2,6 +2,8 @@
 
 **#220 Stage A · 9 December 2026 · Independent review response · Gate #219 pending.** This documentation revision responds to [Claude's review][claude] of `a7c7bcaa` against baseline [0398c8f7][main].
 
+> **SA1–SA9 Reconciliation Update (2026-12-09):** Owner-approved `#218 v1.3` (`SA1–SA9` / `D-253`–`D-261` in PR `#222`) now supersedes the pending decision framing in §4 below. See [`SA-RECONCILIATION-AND-R1-PREP.md`](./SA-RECONCILIATION-AND-R1-PREP.md) for the exact reconciliation, Release 1 scope evaluation, and feasibility experiment plan (`E1`–`E4`), and [`CLAUDE-UX-HANDOVER.md`](./CLAUDE-UX-HANDOVER.md) for the gated UX handover draft.
+
 ## الملخص التنفيذي
 
 بعد مراجعة Claude والتحقق من الكود عند `0398c8f7`، أوصي مبدئيًا بأن يكون **النطاق الفرعي الثابت هو الخيار الأساسي**. قربى يعتمد مسارات وروابط وإحالات دخول تبدأ من الجذر، وعامل الخدمة الحالي يعمل على الجذر أيضًا. إبقاء هذه البنية على نطاق فرعي يقلل إعادة كتابة المسارات ويفصل تثبيت تطبيق العائلة عن قربى العام. يمكن تكييف نمط تذكرة Android القصيرة لإصدار جلسة محلية آمنة على النطاق الفرعي. نقل جلسة متصفح قائمة بين النطاقات يحتاج تكييفًا واختبارًا.
