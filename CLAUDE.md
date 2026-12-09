@@ -7,7 +7,8 @@ Then read **`docs/HANDOFF.md`** for where the work stands and what comes next, a
 Quick reminders:
 
 - `docs/product/DECISIONS.md` outranks everything. Add a decision entry; never edit an old one.
-- Preserve, then change: inventory first, make partial edits, back up before anything irreversible, run `cd tests && npm test` after each phase, and never report untested work as passing.
+- Preserve, then change: inventory first, make partial edits, back up before anything irreversible, and follow [Testing §6](docs/quality/TESTING.md#6-product-wide-regression-entry-point) for phase-level selection. Run all existing required PR/release gates and report unverified cases explicitly.
+- Independent baseline review checks primary sources, status/flags, all critical negative privacy/security/integrity cases, test evidence and cost-effective selection. Record the verdict and material exceptions for owner review in GitHub.
 - No fake features. Privacy is each person's choice (D-046); women are seen by their mahrams and the women of the family by default (D-101). Money goes only through the family fund's bank accounts (D-100). Lineage disputes are shown, never resolved by the app. No personal data in AI tools; use synthetic data.
 - For prototype changes, keep `prototype/project/` identical to the published Design artifact, and rebuild `prototype/viewer.html`.
 - Replies to the product owner are in Arabic unless he writes in English.

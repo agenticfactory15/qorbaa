@@ -1,5 +1,9 @@
 # Handoff: where the work stands (read this at the start of every new session)
 
+## 2026-12-09 · Product baseline (#219)
+
+Start at [Testing §6](quality/TESTING.md#6-product-wide-regression-entry-point). [The assessment](quality/BASELINE-219.md) pins main, lists open evidence and ownership, and links to canonical requirements, the RTM and scenario catalogue. [#220](https://github.com/agenticfactory15/qorbaa/issues/220) shares the inventory for preliminary architecture only. Final architecture/R1 remains subject to independent review and the owner's #219 gate.
+
 | | |
 |---|---|
 | Updated | 2026-12-02: #152 phase 1 and #154 first priority merged, not deployed (see the first section). Earlier, 2026-11-25: owner's list of 2026-11-25 (D-199 to D-209), see §2m. Earlier, 2026-11-24: owner's list of 2026-11-24 and the messages return (D-176 to D-198, migrations 051–054): see §2k. Earlier: 2026-11-18 (night): owner's notes of 20:36 (D-146 to D-150, migrations 039–040, branch `work/notes-1118b`, PR open, not merged): see §2j. Person card built per his answers (D-151). Before that: release of #68, #76, #80–#88 deployed (§2i) |
