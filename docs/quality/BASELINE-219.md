@@ -1,6 +1,6 @@
 # Product-wide baseline assessment — #219
 
-**Review state:** updated after the owner's completeness review. The [response and evidence ledger](BASELINE-219-REVIEW.md) lists all ten requests and proposed remediation. Independent Claude review and owner acceptance are pending. #220 remains preliminary.
+**Review state:** [Claude's independent review](https://github.com/agenticfactory15/qorbaa/pull/222#pullrequestreview-6259872264) and the owner conditionally accepted the #219 reference. The [response and evidence ledger](BASELINE-219-REVIEW.md) tracks the limited corrections, focused confirmation and separate product/release gaps. Merge, #219 closure and #220 Stage B await owner authorization.
 
 ## Baseline and reproduction
 
