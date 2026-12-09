@@ -13,11 +13,11 @@ The source baseline remains [`0398c8f7`](https://github.com/agenticfactory15/qor
 | 3. المتطلبات المركبة | **105 بند قبول** تحت المعرفات الأصلية، و**74 بندًا مرجعيًا** لـ#218 بالإضافة إلى تسلسل التسليم ومراجعة المعمارية. الروابط تشير إلى الاختبارات أو إجراءات التحقق أو فجوات محددة. | البند قد يظل جزئيًا حتى تثبت كل حالاته أو توثّق فجوة دقيقة. |
 | 4. الحالات الـ668 | **542** حالة مرتبطة بسلوك وظيفي و**126** تصنيفًا داخليًا بالمكون والاعتماديات. الإجمالي **833 وظيفية، 126 داخلية، 51 للنموذج الأولي**. | الارتباط بالمتطلب لا يثبت كفاية الاختبار أو نجاحه. |
 | 5. الحالات الثلاث والسبعة المجهولة | رُبطت FR-028 وFR-034 وNFR-004 بأدلة محددة. من السبع، ثبتت FR-001 وأصبحت FR-016 مرتبطة بقبول ترحيل المصدر التاريخي. بقيت خمس حالات تتطلب دليلًا خارج الشيفرة أو جردًا تشغيليًا. | **78/80** متطلبًا حاليًا لديه حالة آلية مباشرة. ظهر فراغان إضافيان عند إزالة روابط لا تثبت NFR-024 وCR-005. |
-| 6. كفاية التغطية | فُحصت تأكيدات حالات حرجة في صلاحيات العائلة، الصندوق، الاستيراد والخصوصية، وحددت فجوات السيناريوهات السلبية والأثر الدائم. | | تبقى فجوات السلامة والإطلاق موثقة في تذاكر مستقلة، وتُطبّق بواباتها بحسب نطاق الإصدار. |
-| 7. الصيانة | دليل السيناريوهات هو العلاقة الوحيدة الكاملة بين الحالات والمتطلبات. المصفوفة تعرض أدلة مختارة وبنود القبول. اقتُرح فحص ساكن باستخدام المتاح في المستودع. | | متابعة P1 في #229 لمعرّفات ثابتة وتوليد الفهارس والعدادات والتحقق من الروابط. |
-| 8. التذاكر | مقترحات واضحة مرتبة بحسب عائق اعتماد أو بوابة إصدار أو تحسين لاحق. | | رُبطت الفجوات الثماني بتذاكر مستقلة، مع البوابات والأولويات المبيّنة أدناه. |
-| 9. قرارات المالك | فصل الاستثناءات، التخزين دون اتصال، وتوقيت الإشعارات عن النطاق المعتمد. | الحسم عند بوابة المالك. |
-| 10. تحديث PR | تحديث الوثائق داخل PR #222 وإرفاق هذا الجدول وبيانات التغطية. | | طلب تأكيد Claude للتعديلات المحدودة ثم الرجوع للمالك لإذن الدمج والإغلاق وفتح المرحلة B. |
+| 6. كفاية التغطية | فُحصت تأكيدات حالات حرجة في صلاحيات العائلة، الصندوق، الاستيراد والخصوصية، وحددت فجوات السيناريوهات السلبية والأثر الدائم. | تبقى فجوات السلامة والإطلاق موثقة في تذاكر مستقلة، وتُطبّق بواباتها بحسب نطاق الإصدار. |
+| 7. الصيانة | دليل السيناريوهات هو العلاقة الوحيدة الكاملة بين الحالات والمتطلبات. المصفوفة تعرض أدلة مختارة وبنود القبول. اقتُرح فحص ساكن باستخدام المتاح في المستودع. | متابعة P1 في #229 لمعرّفات ثابتة وتوليد الفهارس والعدادات والتحقق من الروابط. |
+| 8. التذاكر | مقترحات واضحة مرتبة بحسب عائق اعتماد أو بوابة إصدار أو تحسين لاحق. | رُبطت الفجوات الثماني بتذاكر مستقلة، مع البوابات والأولويات المبيّنة أدناه. |
+| 9. قرارات المالك | حُسمت قرارات التبسيط SA1–SA9 (#218 v1.3) في D-253–D-261 بما يشمل حسم NFR-004 (هيكل التطبيق فقط دون بيانات خاصة). | بقيت تفاصيل التوقيت/الاستثناءات والمرحلة B عند بوابة المالك. |
+| 10. تحديث PR | تحديث الوثائق داخل PR #222 وإرفاق هذا الجدول وبيانات التغطية ودمج SA1–SA9. | جاهز لاعتماد المالك للدمج والإغلاق وفتح المرحلة B. |
 
 ## Historical authority and PR discussion reconciliation
 
@@ -56,7 +56,7 @@ This classification records the primary evidence role for every historical PR. P
 | NFR-031 | D-033 and prototype fixture policy specify labels. Current aggregate tests support real/suppressed counts only. Audit every visible illustrative artefact, including native previews, before calling it covered. |
 | FR-028 | The [tree orientation test](../../apps/web/src/__tests__/TreeOrient.test.tsx#L93) asserts registered, unregistered and deceased classes and keyboard interaction; list, key and assistive rendering remain separate. |
 | FR-034 | [Invitations](../../apps/web/src/__tests__/Invitations.test.tsx#L13) checks editable preview equality and absent link; Feed checks generated outbound intent. Physical apps and encoding matrix are unverified. |
-| NFR-004 | [TextIntegrity](../../apps/web/src/__tests__/TextIntegrity.test.ts#L82-L96) uses static regex and source-order assertions for shell asset paths and the API bypass in `sw.js`. The automated guards execute without a browser or Service Worker and give no runtime cache or offline-start evidence. [DEV-PWA](REGRESSION-SCENARIOS.md#dev-pwa) tracks the separate runtime/device check. The last-relative/position scope still requires an owner decision. |
+| NFR-004 | [TextIntegrity](../../apps/web/src/__tests__/TextIntegrity.test.ts#L82-L96) uses static regex and source-order assertions for shell asset paths and the API bypass in `sw.js`. The automated guards execute without a browser or Service Worker and give no runtime cache or offline-start evidence. [DEV-PWA](REGRESSION-SCENARIOS.md#dev-pwa) tracks the separate runtime/device check. **D-259 (SA7, #218 v1.3)** resolved the offline scope to shell and safe non-private static assets only. |
 
 ## Adequacy of high-risk coverage
 
@@ -86,13 +86,13 @@ B-01–B-04 govern product safety or release readiness in the scopes below. The 
 | [F-01 · #229](https://github.com/agenticfactory15/qorbaa/issues/229) P1 — Stable scenario IDs and low-maintenance traceability generation | Maintenance follow-up before large catalogue edits. | Requirements/QA. Keep stable scenario IDs, use file plus exact test name or durable reference, and derive indexes and statistics from one mapping. Validate links, reverse edges and moved declarations with existing tooling and a small representative pilot. |
 | [F-02 · #230](https://github.com/agenticfactory15/qorbaa/issues/230) P2 — Candidate, legacy and future evidence hygiene | Evidence maintenance follow-up. Affected candidates retain their applicable release gates. | Product/QA. Reconcile #93, FR-016, #164 and candidate/historical evidence while maintaining exact source and approval status. |
 
-## Decisions reserved for the product owner
+## Decisions resolved by #218 v1.3 and remaining owner gates
 
-- **Offline scope (NFR-004).** Decide shell-only versus limited non-private data during applicable architecture/design review or before the affected release gate.
-- **Branded notifications (#218).** In Stage B, settle mandatory activation exceptions and recovery for unsupported, denied and failed delivery contexts, plus timing and deduplication precedence. General Web Push retains D-130/D-191.
-- **Safety/release exceptions (B-01–B-04).** At the applicable release gate, any exception requires owner approval with recorded scope, residual risk, risk owner and expiry.
+- **Resolved — Offline scope (NFR-004 / D-259 · SA7):** Shell and safe non-private static assets only; private family/API data is never cached offline.
+- **Resolved directionally — Branded simplifications (#218 v1.3 · SA1–SA9 → `D-253`–`D-261`):** Local push subscription before auth with authenticated server binding (SA1), UI-only optional module hiding (SA2), subdomain leading candidate contingent on experiments (SA3), deferred Qorbaa domain procurement (SA4), one central notification timing policy (SA5), deferred SMS OTP (SA6), genuine technical-inability exceptions without revoking existing membership on later OS permission loss (SA8), and selective paid native add-on with PWA standard (SA9).
+- **Remaining Stage B / release-gate decisions for the owner:** Exact timing defaults/precedence under SA5 (general Web Push retains D-130/D-191), exact technical-inability exception criteria under SA8, Stage B final architecture/R1 scope, and any future release-gate exceptions for B-01–B-04 (each requiring recorded scope, residual risk, risk owner and expiry).
 
-These three decisions remain pending beyond #219 reference acceptance.
+None of the remaining Stage B or release-gate decisions blocks #219 reference acceptance.
 
 ## Focused independent confirmation
 

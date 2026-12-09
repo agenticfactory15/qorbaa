@@ -246,7 +246,7 @@ Use the linked decisions and issues for scope and acceptance details. The pinned
 
 ### 5.12 Family-branded Qorbaa applications (approved future scope)
 
-[Family-branded Qorbaa applications](FAMILY-BRANDED-APPS.md) is the modular specification for FR-116–FR-135, with the stable decision crosswalk and owner approval evidence for #218 v1.2. All groups are retained in traceability and excluded from the current execution baseline for unbuilt branded behavior. Existing general-Qorbaa primitives remain in their current requirements and regression where applicable. [#220](https://github.com/agenticfactory15/qorbaa/issues/220) may assess preliminary feasibility. The owner must accept #219 before final architecture or R1 scope is proposed.
+[Family-branded Qorbaa applications](FAMILY-BRANDED-APPS.md) is the modular specification for FR-116–FR-135, with the stable decision crosswalk (`D-231`–`D-250` and `D-253`–`D-261` / `SA1`–`SA9`) and owner approval evidence for #218 v1.3. All groups are retained in traceability and excluded from the current execution baseline for unbuilt branded behavior. Existing general-Qorbaa primitives remain in their current requirements and regression where applicable. [#220](https://github.com/agenticfactory15/qorbaa/issues/220) may assess preliminary feasibility. The owner must accept #219 before final architecture or R1 scope is proposed.
 
 ### 5.13 Approved scope recovered from historical sources
 
@@ -267,7 +267,7 @@ See [the acceptance clauses](../quality/REQUIREMENTS-TRACEABILITY.md#testable-cl
 | NFR-001 | Arabic-first, full RTL. Arabic-Indic digits in UI copy. Hijri (Umm al-Qura) and Gregorian dates. |
 | NFR-002 | Accessibility: WCAG 2.1 AA. Touch targets ≥ 24 px (44 px for primary actions). Screen-reader labels on icon buttons. A list alternative to the drawn tree. Baseline accessibility on every core flow (simple mode is deferred). |
 | NFR-003 | Performance: home timeline interactive in < 2 s on a mid-range Android over 4G. Tree and kinship targets are the Spike A and B criteria, **binding at 10,000 and 100,000 persons** (D-058). |
-| NFR-004 | Offline (PWA service worker): the app shell opens offline; the last viewed relative's page and tree positions are readable offline with a clear «غير متصل» state. Writing needs a connection. |
+| NFR-004 | Offline (PWA service worker; updated by D-259 / SA7): the app shell and safe non-private static assets open offline with a clear «غير متصل» state, and **private family/API data is never cached offline**. Writing needs a connection. *(D-259 / SA7 supersedes the earlier clause to cache previously viewed relative pages and tree positions offline.)* |
 | NFR-010 | Availability 99.5 % monthly for the API. No data loss beyond 5 minutes (RPO). Restore within 4 hours (RTO). |
 | NFR-011 | Daily backups plus point-in-time recovery, kept in a separate location within KSA. A restore drill every month. |
 | NFR-020 | **All visibility rules are enforced on the server.** The client never receives data the viewer is not allowed to see. |
