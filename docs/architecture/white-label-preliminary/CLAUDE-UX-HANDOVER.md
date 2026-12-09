@@ -1,7 +1,7 @@
 # Handover to Claude — Independent Family Applications (UX Design, Interactive Prototyping & R1 Development)
 
-**Status:** Ready for Owner Gate 4 Approval — **Start UX Prototyping Immediately Upon Owner Sign-Off**  
-**Date:** 2026-12-09 · **Canonical Baseline:** `main` at `71ed81eb` (`#219` / `PR #222` merged & closed)  
+**Status:** **APPROVED BY OWNER (2026-12-09 · `D-262`) — Authorized for Immediate Claude Interactive UX Prototyping** (Do Not Start Production Coding Before UX Prototype & Technical Plan Approval)  
+**Date:** 2026-12-09 · **Canonical Baseline:** `main` at `71ed81eb` (`#219` / `PR #222` merged & closed) · **Decision Record:** `D-262` (`docs/product/DECISIONS.md`)  
 **Authoritative Specifications (Reference Only — Do Not Re-Research):**
 - **Final Proposed Architecture, Data Model, `E1`–`E4` Evidence & R1 Scope:** [`FINAL-ARCHITECTURE-AND-R1.md`](./FINAL-ARCHITECTURE-AND-R1.md) (Actions run [`48364535958`](https://github.com/agenticfactory15/qorbaa/actions/runs/48364535958)).
 - **Canonical Requirements & Decisions (`FR-116`–`FR-135`, `D-231`–`D-261` incl. `SA1–SA9`):** `docs/product/FAMILY-BRANDED-APPS.md` & `docs/product/DECISIONS.md`.
@@ -50,7 +50,7 @@ Automated billing & payment collection · Customer-owned custom domains & domain
 
 ### E. Multi-Eligibility, Exceptions, Lifecycle & Recovery
 1. **Legitimate Multiple Paternal Eligibility (Decision 5) & App Switching (`MF6.6`):** When a member is legitimately eligible for more than one paternal app (e.g., family + future branch/tribe), let the member **choose 1 primary branded app** — **never** auto-redirect them to general Qorbaa merely because multiple valid choices exist. User-initiated change to another eligible paternal app (`MF6.6`) happens via normal onboarding on that app (no global switcher, no forced migration); signing in updates `selected_app_id` and revokes old branded push bindings.
-2. **Ineligible / Secondary-Family Invites (`MF6.4` / `#154 §2`):** Discard local branded push bind, preserve original invite/joining opportunity, keep single `account`/`person` and full authorized secondary-family access, and guide cleanly to the member's eligible paternal app or general Qorbaa. *(Note: the specific maternal-side child edge case is explicitly excluded from current scope for later owner review and does **not** block UX prototyping.)*
+2. **Ineligible / Secondary-Family Invites (`MF6.4` / `#154 §2`):** Discard local branded push bind, preserve original invite/joining opportunity, keep single `account`/`person` and full authorized secondary-family access, and guide cleanly to the member's eligible paternal app or general Qorbaa. *(Note: non-lineage relatives, identity verification, and general-invitation edge cases are under owner study and will be supplied separately once approved — do not invent new rules and do not treat this as a blocker to UX prototyping.)*
 3. **Approved 6-Case Mandatory Push Exception Policy (`SA8` / Decision 2):**
    - *Genuinely unsupported OS/browser (e.g., iOS <16.4):* Auditable exception → complete onboarding.
    - *Supported iPhone in Safari tab (not installed):* **Not** an exception → guide Add-to-Home-Screen.
