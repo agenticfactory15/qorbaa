@@ -79,7 +79,7 @@ try {
   const { rows: [fakhdh] } = await pool.query(`insert into kin_group (kind, name, parent_group_id) values ('fakhdh', 'فخذ مثال', $1) returning id`, [tribe.id]);
   const { rows: [fam1] } = await pool.query(`insert into kin_group (kind, name, parent_group_id) values ('family', 'عائلة مثال الأولى', $1) returning id`, [fakhdh.id]);
   const { rows: [fam2] } = await pool.query(`insert into kin_group (kind, name) values ('family', 'عائلة مثال الثانية') returning id`);
-  const { rows: [famArch] } = await pool.query(`insert into kin_group (kind, name, archived_at) values ('family', 'عائلة مؤرشفة', now()) returning id`);
+  const { rows: [famArch] } = await pool.query(`insert into kin_group (kind, name) values ('family', 'عائلة مؤرشفة') returning id`);
 
   // Helper to create person + record
   const mkPerson = async (gender) => {
@@ -118,9 +118,10 @@ try {
   const disputedRes = (await pool.query(ELIGIBLE_GROUPS_SQL, [disputedChild.id])).rows;
   assert.equal(disputedRes.length, 0);
 
-  // Case 6: Archived family -> excluded
+  // Case 6: Archived family -> excluded (insert while active per DB trigger, then archive)
   const archMember = await mkPerson('m');
   await pool.query(`insert into membership (person_id, group_id, basis, status) values ($1, $2, 'lineage', 'active')`, [archMember.id, famArch.id]);
+  await pool.query(`update kin_group set archived_at = now() where id = $1`, [famArch.id]);
   const archRes = (await pool.query(ELIGIBLE_GROUPS_SQL, [archMember.id])).rows;
   assert.equal(archRes.length, 0);
 
