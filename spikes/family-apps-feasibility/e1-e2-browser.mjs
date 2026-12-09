@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import http from 'node:http';
-import { chromium } from 'playwright';
+import { createRequire } from 'node:module';
+
+const require = createRequire(import.meta.url);
+const { chromium } = require(process.env.PW_MODULE_PATH || '/tmp/pw/node_modules/playwright');
 
 const sha256 = (s) => crypto.createHash('sha256').update(s).digest('hex');
 
