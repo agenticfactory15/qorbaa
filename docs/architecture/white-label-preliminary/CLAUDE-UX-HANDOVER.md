@@ -50,7 +50,10 @@ Automated billing & payment collection · Customer-owned custom domains & domain
 
 ### E. Multi-Eligibility, Exceptions, Lifecycle & Recovery
 1. **Legitimate Multiple Paternal Eligibility (Decision 5) & App Switching (`MF6.6`):** When a member is legitimately eligible for more than one paternal app (e.g., family + future branch/tribe), let the member **choose 1 primary branded app** — **never** auto-redirect them to general Qorbaa merely because multiple valid choices exist. User-initiated change to another eligible paternal app (`MF6.6`) happens via normal onboarding on that app (no global switcher, no forced migration); signing in updates `selected_app_id` and revokes old branded push bindings.
-2. **Ineligible / Secondary-Family Invite (`MF6.4`):** Discard local branded bind, preserve original invite/joining opportunity, guide cleanly to the member's eligible app or general Qorbaa.
+2. **Ineligible / Secondary-Family & Maternal-Side Child Invites (`MF6.4` / `#154 §2`):**
+   - *4-layer separation:* Identity verification (`invites`/`join`), kinship relation (`PARENT_OF`/`SPOUSE_OF` + authorized maternal access), lineage membership (`membership.basis = 'lineage'`, paternal only), and branded app eligibility (`MF6`) are strictly distinct.
+   - *Son added from mother's side (Family M) opening Family M's `/i/:token`:* Verifies identity (subject to Owner Decision #3 on `checkNames()` when father is unregistered), preserves single `account`/`person` and full maternal-family access, **never** binds push to Family M's app, and hands off cleanly to **Father's Family F app** (if father is in F and F has an app) or **general Qorbaa** (`MF6.3`, keeping `canStartFamily: true`).
+   - *Son added from mother's side opening Mother's Family `/f/:slug`:* `/f/:slug` searches only Family M `lineage` members (`#154 §2`), so it returns no match — UX must guide him clearly to **request a personal invitation (`/i/:token`) from his mother or maternal relative** (never push him into creating a duplicate account/record).
 3. **Approved 6-Case Mandatory Push Exception Policy (`SA8` / Decision 2):**
    - *Genuinely unsupported OS/browser (e.g., iOS <16.4):* Auditable exception → complete onboarding.
    - *Supported iPhone in Safari tab (not installed):* **Not** an exception → guide Add-to-Home-Screen.
