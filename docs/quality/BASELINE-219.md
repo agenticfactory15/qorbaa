@@ -1,5 +1,7 @@
 # Product-wide baseline assessment — #219
 
+> **Frozen historical snapshot (2026-12-09 · pinned `main` `0398c8f7`).** Preserve as immutable baseline evidence; do **not** continuously edit on routine PRs. Use [`trace-map.json`](trace-map.json), `pnpm trace:check`, and `pnpm verify` for ongoing traceability and regression selection.
+
 **Review state:** [Claude's independent review](https://github.com/agenticfactory15/qorbaa/pull/222#pullrequestreview-6259872264) and the owner conditionally accepted the #219 reference. The [response and evidence ledger](BASELINE-219-REVIEW.md) tracks the limited corrections, focused confirmation and separate product/release gaps. Merge, #219 closure and #220 Stage B await owner authorization.
 
 ## Baseline and reproduction

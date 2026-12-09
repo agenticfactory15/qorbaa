@@ -13,7 +13,7 @@ These rules bind **every** AI agent (Claude, Codex, Copilot, or any other) and e
 
 If you change product behaviour, update the relevant document **in the same change**. If the change contradicts a decision, add a new decision entry with the approved supersession. Never edit an old one.
 
-Start product-wide regression at [Testing §6](docs/quality/TESTING.md#6-product-wide-regression-entry-point), which links the canonical requirements matrix, scenario catalogue and baseline evidence. Record applicability and impact before implementation.
+Start product-wide regression at [Testing §6](docs/quality/TESTING.md#6-product-wide-regression-entry-point) or run `pnpm verify --changed` (selection) and `pnpm trace:check` (traceability validation). Load only relevant active domain specs and retrieve `DECISIONS.md` rows on demand. Record applicability and impact before implementation.
 
 ## 1. Change-safety protocol (D-034), mandatory for every round of work
 

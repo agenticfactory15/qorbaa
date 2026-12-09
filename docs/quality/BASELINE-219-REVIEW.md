@@ -1,5 +1,7 @@
 # #219 follow-up · response for independent review
 
+> **Frozen historical review record (2026-12-09 · PR #222).** Preserve as immutable review provenance; do **not** continuously edit on routine PRs. Ongoing follow-ups live in `#223`–`#230`.
+
 The source baseline remains [`0398c8f7`](https://github.com/agenticfactory15/qorbaa/commit/0398c8f7dc2dcf503d967cfcc1b25ee1e1125277). This follows the first [PR #222](https://github.com/agenticfactory15/qorbaa/pull/222) head [`25d3b70f`](https://github.com/agenticfactory15/qorbaa/commit/25d3b70f3bfe8d6f48fa0fc79201dfca43bbd1c9) and preserves the original catalogue IDs. This is a documentation and static-evidence pass. [Claude's independent review](https://github.com/agenticfactory15/qorbaa/pull/222#pullrequestreview-6259872264) conditionally accepted the reference. This update records the owner's acceptance conditions and linked follow-ups for focused confirmation. The owner retains the separate merge, closure and Stage B authorization.
 
 ## ملخص تنفيذي
