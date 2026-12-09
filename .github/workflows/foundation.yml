@@ -2,13 +2,40 @@ name: foundation
 
 on:
   pull_request:
-    paths: ["apps/**", "services/**", "packages/**", "tools/**", "spikes/**", "ops/**", "design-system/**", "package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml", "tsconfig.base.json", ".github/workflows/foundation.yml"]
   push:
     branches: [main]
     paths: ["apps/**", "services/**", "packages/**", "tools/**", "spikes/**", "ops/**", "design-system/**"]
 
+permissions:
+  contents: read
+
 jobs:
-  check:
+  classify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      mode: ${{ steps.scope.outputs.mode }}
+      reason: ${{ steps.scope.outputs.reason }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Test foundation scope classifier
+        run: node --test ops/acceptance/foundation-scope.test.cjs
+      - id: scope
+        name: Classify PR scope and run docs consistency checks when docs-only
+        run: node ops/acceptance/foundation-scope.cjs classify
+        env:
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+
+  foundation-full:
+    needs: classify
+    if: needs.classify.outputs.mode == 'full'
     runs-on: ubuntu-latest
     # Real PostgreSQL for the API tests (no fakes). The database name must end in _test: the tests wipe it.
     services:
@@ -25,6 +52,8 @@ jobs:
       TEST_DATABASE_URL: postgres://qurba:qurba@localhost:5432/qurba_test
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: pnpm/action-setup@v4
         with:
           version: 10.28.0
@@ -39,17 +68,21 @@ jobs:
       - run: pnpm --filter @qurba/gedcom build
       - run: pnpm typecheck
       - run: pnpm test
-      - name: Test release acceptance gate contract
-        run: node --test ops/acceptance/e2e-gate.test.cjs
+      - name: Test release acceptance and foundation gate contracts
+        run: node --test ops/acceptance/*.test.cjs
       - run: pnpm build
 
   lineage-deployment:
+    needs: classify
+    if: needs.classify.outputs.mode == 'full'
     # Match the approved Oracle check container: no Git/data directory, Python adapters,
     # Docker-internal db alias, and the exact disposable CI database. No production secrets.
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - name: Test constrained deployment controller
         run: PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s ops/oracle/server -p 'test_*.py'
       - name: Build deployment check image
@@ -75,3 +108,22 @@ jobs:
           docker run --rm --network "$network" \
             --mount "type=bind,src=$GITHUB_WORKSPACE/ops/oracle/runtime/mvp,dst=/checks,readonly" \
             --entrypoint node qorbaa-lineage-check:ci /checks/check-all.cjs
+
+  check:
+    needs: [classify, foundation-full]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Enforce required foundation check gate (fail-closed)
+        run: node ops/acceptance/foundation-scope.cjs gate
+        env:
+          CLASSIFY_RESULT: ${{ needs.classify.result }}
+          SCOPE_MODE: ${{ needs.classify.outputs.mode }}
+          FULL_RESULT: ${{ needs.foundation-full.result }}
