@@ -8,28 +8,22 @@
 
 ## 1. Feasibility Verification Evidence (`E1`–`E4`)
 
-Executed in an isolated non-production GitHub Actions environment (`postgres:16`, `Node 22`, `pnpm 10.28.0`, Playwright Chromium) using synthetic data only against all **62 actual Qorbaa SQL migrations**.  
-**Verifiable Run:** [GitHub Actions Run `48364535958`](https://github.com/agenticfactory15/qorbaa/actions/runs/48364535958) (commit `abe65510`, temporary spike Draft PR `#233` closed after collection).
+Executed in isolated non-production GitHub Actions environments (`postgres:16`, `Node 22`, `pnpm 10.28.0`, Playwright Chromium) using synthetic data only.  
+**Verifiable Runs:**
+- `E1`, `E2`, `E4` + initial `E3`: [GitHub Actions Run `48364535958`](https://github.com/agenticfactory15/qorbaa/actions/runs/48364535958) (commit `abe65510`).
+- **Hardened `E3 v2`** (mistaken lineage, unconfirmed paternal link, open `verification_case`, corrupt cycle rejection): [GitHub Actions Run `48367777411`](https://github.com/agenticfactory15/qorbaa/actions/runs/48367777411) (commit `a4983c62`; temporary spike Draft PR `#233` closed).
 
-| Exp | Method & Environment | Verified Evidence | Architectural Decision Settled |
+> **Evidence Classification (Strict Honesty):** The table below explicitly distinguishes **standalone spike servers** vs **actual Qorbaa migrations/services**, and **measured DB execution** vs **analytical arithmetic** vs **deterministic simulation** vs **pending physical-device checks**. `E1`–`E4` validate key architectural feasibility questions and do **not** claim complete end-to-end acceptance coverage where physical-device or live-service cases remain pending.
+
+| Exp | Evidence Type & Environment | Verified Result | Architectural Conclusion & Remaining Gap |
 |---|---|---|---|
-| **E1** | Automated **Playwright Chromium** (`localhost` vs `fam1.localhost`) + HTTP API | • Distinct manifests (`قُربى` vs `تطبيق آل مثال`), 100% isolated `ServiceWorkerRegistration` & `CacheStorage` (`qurba-shell-v2` vs `qurba-fam1-shell-v1`), `/api/` never cached (`rootApiCached: false`, `SA7`).<br>• Adapted `057_android_google_handoff` one-time ticket exchange: host-only `HttpOnly; SameSite=Lax` cookie (0 wildcard `Domain=.`), valid redeem `200`, wrong proof `403`, wrong origin `403`, replay `400`, expired `400`. | **Managed Subdomains (`{label}.qorbaa.com`) CONFIRMED** as leading architecture. Zero rewrite of 184 root-relative SPA routes; zero cache/permission collision with general Qorbaa. *(Physical iOS/Android install & Safari coexistence check remains — see §5.)* |
-| **E2** | Automated **Playwright Chromium** + HTTP API | • Branded `/i/:token` & `/f/:slug` `GET`/`HEAD` preview (`200`): static sanitized branding only (`leakedName: false`, `consumedOnGet: false`).<br>• `SA1` authenticated push binding: anonymous rejected (`401`), eligible bound (`200`), ineligible rejected (`403`), cross-account endpoint hijack rejected (`400`). | **Device-local push + authenticated binding (`SA1`) CONFIRMED.** No anonymous push endpoint or provisional table. *(Physical iOS/Android check remains — see §5.)* |
-| **E3** | Real **PostgreSQL 16** with all **62 actual migrations** + synthetic fixtures | • `maleMultiEligible` & `femaleMultiEligible` both returned `["family","fakhdh","tribe"]` (sex-neutral `MF6.2` + legitimate multi-choice Decision 5).<br>• `spouseExcluded: true`, `ambiguousFallbackGeneral: true`, `disputedFallbackGeneral: true`, `archivedExcluded: true` (also confirmed DB trigger `Membership requires an active group`), `cycleGuardSafe: true`, `correctionInvalidates: true`.<br>• `existingAdminScopeReadiness`: **`family: true`**, **`fakhdh: false`**, **`tribe: false`** (`admin-scope.ts` & `roles.service.ts` restrict self-service moderator scope to `kind = 'family'`). | **Phased Activation CONFIRMED (Decision 5):** Schema supports `family`/`fakhdh`/`tribe` from day 1; **Families launch immediately in R1**; **`fakhdh`/`tribe` activate in a follow-up phase** once `#152` scoped moderator assignment covers them (zero duplicate governance system). |
-| **E4** | Real **PostgreSQL 16** (`push_outbox` + `device`) + deterministic simulated provider (`50/200/500 ms`) | • Routing & fallback verified: selected branded app preferred; general fallback ONLY on absent branded binding or terminal `410 Gone` (never ambiguous timeout); revoked/logged-out = 0 sends.<br>• **Measured Postgres 16 DB cost (10,000 announcements + 120 ordinary):** 21 batches of 500, total DB claim `24–29 ms`, total DB update `58–155 ms`, stuck rows `0`.<br>• **Simulated provider drain at 200 ms:** serial `33.33 min`; dual-lane `c=8` (2 ordinary + 6 announcement slots) = **`5.56 min` (PASS ≤10 min)** with ordinary **`p95 = 15.2 s` (PASS ≤60 s)**; at 50 ms = `1.39 min`; at 500 ms = `13.89 min` (ordinary still `15.5 s`). | **Simplified Announcements (`R7.4`) CONFIRMED for R1** inside existing `push.service.ts` worker using **dual-lane scheduling + `c=8` bounded concurrency** (no external broker). *Note: simulated latency ≠ live APNs/FCM throughput or phone delivery.* |
+| **E1** | **Standalone spike HTTP server** + automated **Playwright Chromium** (`localhost` vs `fam1.localhost`) — *not* full NestJS/Vite runtime | • Distinct manifests (`قُربى` vs `تطبيق آل مثال`), isolated `ServiceWorkerRegistration` & `CacheStorage` (`qurba-shell-v2` vs `qurba-fam1-shell-v1`), `/api/` never cached (`SA7`).<br>• Adapted `057` one-time ticket exchange: host-only `HttpOnly; SameSite=Lax` cookie (0 wildcard `Domain=.`), valid redeem `200`, wrong proof `403`, wrong origin `403`, replay `400`, expired `400`. | **Managed Subdomains (`{slug}.qorbaa.com`)** confirmed as leading architecture (zero rewrite of 184 root-relative routes). **Pending:** physical iPhone/Android install coexistence & live cross-origin SSO (§5). |
+| **E2** | **Standalone spike HTTP server** + automated **Playwright Chromium** | • Branded `/i/:token` & `/f/:slug` `GET`/`HEAD` preview (`200`): static sanitized branding only (`leakedName: false`, `consumedOnGet: false`).<br>• `SA1` authenticated push binding: anonymous rejected (`401`), eligible bound (`200`), ineligible rejected (`403`), cross-account endpoint hijack rejected (`400`). | **Device-local push + authenticated binding (`SA1`)** confirmed as design pattern. **Pending:** physical iPhone/Android WhatsApp handoff, local push survival across auth, and real VAPID delivery (§5 live preview). |
+| **E3 v2** | **Real PostgreSQL 16** running all **62 actual Qorbaa migrations** + synthetic fixtures (`48367777411`) | • Does **not** trust `membership.basis = 'lineage'` alone: rejected **mistaken lineage contradicting confirmed father's family** (`true`), **unconfirmed paternal link** (`true`), and **open `verification_case`** (`true`).<br>• **Corrupt `kin_group.parent_group_id` cycle:** query terminates **and** flags `hierarchy_corrupt = true`, excluding cyclic parent ancestors rather than returning them as valid apps (`true`).<br>• Verified male & female multi-eligibility (`["family","fakhdh","tribe"]`), spouse/ambiguous/archived exclusion, and `existingAdminScopeReadiness: { family: true, fakhdh: false, tribe: false }`. | **Phased Activation CONFIRMED (Decision 5):** Families launch in R1 using existing `#152` governance; `fakhdh`/`tribe` supported in schema and activated once `#152` moderator scope covers them. Kinship permissions, lineage membership, and branded app eligibility remain strictly separated with no new affiliation model. |
+| **E4** | **Real PostgreSQL 16** (`push_outbox` + `device`) for DB timing + **analytical arithmetic / deterministic simulation** (`50/200/500 ms`) | • Routing/fallback rules verified (selected app preferred; general fallback only on absent binding or terminal `410`, never ambiguous timeout; logged-out = 0 sends).<br>• **Measured Postgres 16 DB cost (10,000 announcements + 120 ordinary, 21 batches):** claim `24–29 ms`, update `58–155 ms`, stuck rows `0`.<br>• **Analytical calculation (NOT measured p95):** `15.2 s` ordinary wait (`15 s` poll + `0.2 s` send) and `5.56 min` burst drain at initial tunable setting `c=8` (2 ordinary + 6 announcement slots, `200 ms` assumed latency). | **Dual-lane worker direction accepted provisionally for R1 (`R7.4`)** inside `push.service.ts` (no external broker). **`c=8` is an initial tunable configuration, not a fixed constant.** Live concurrent stress & crash-recovery tests are deferred to the **development verification gate** (do not block Claude UX). |
 
-### Explicit Verification Boundary
-- **Verified (Automated/Real DB/Chromium):** Manifest/SW/cache isolation, cross-origin ticket security, WhatsApp preview privacy, authenticated push binding/ownership, 62-migration PostgreSQL eligibility/admin-scope, maternal-side child 4-layer code verification (§1.1), and dual-lane Postgres outbox performance.
-- **Not Yet Verified on Physical Hardware (Required Before Production Launch — §5):** iOS 16.4+ Safari manual Add-to-Home-Screen coexistence, real iOS Web Push delivery, Android Chrome install prompt coexistence, and live WhatsApp in-app browser handoff on iPhone + Android.
-
-### 1.1 Maternal-Side Child Verification (E2/E3 Edge Case — Code-Verified on `71ed81eb`)
-Verified directly against `relatives.service.ts` (L641–645), `invites.service.ts` (L121, L135–166), `join.service.ts` (L150–159, L267–297), and `cross-family-join.ts` for a **son added from his mother's side** (mother is a lineage member of Family M):
-
-| Scenario (Son Added via Mother in Family M) | 1. Identity Verification | 2. Kinship & Permissions | 3. Lineage Membership (`membership`) | 4. Branded App Eligibility (`MF6`) | Single Account & Record |
-|---|---|---|---|---|---|
-| **Personal `/i/:token` + Father in Family F** | **Works:** `fatherNames()` finds confirmed male `PARENT_OF` (father's given name). | `PARENT_OF` to mother & father; full authorized maternal + paternal access preserved. | `basis = 'lineage'` in **Family F** only (never Family M; `relatives.service.ts` L643). | Eligible **only** for **Family F's app** (ineligible for Family M's app → `MF6.4` handoff). | Single `account` + single `person`; `announceJoin` / `D-171` prevents duplicates. |
-| **Personal `/i/:token` + Father Unregistered** | **CODE CONFLICT (see §6 #3):** If no male `PARENT_OF` AND `ancestor_names[1]` is empty, `checkNames()` returns `[]` for `gender = 'm'` → all 3 attempts fail! Works only if `ancestor_names[1]` was entered. | `PARENT_OF` to mother; full authorized maternal-family tree/content access preserved. | **None** (no `lineage` membership in Family M). | Eligible for **no branded app yet** → **general Qorbaa** (`MF6.3`); `canStartFamily: true` preserved. | Single `account` + single `person`; no duplicate created when later starting/joining father's family. |
-| **Mother's Family `/f/:slug` + Father in Family F or Unregistered** | **No match by design (`#154 §2`):** `publicLink('family:slug')` sets `components = []` and searches **only** `membership.basis = 'lineage'` in Family M (and walks male parents only). | Preserved once joined via `/i/:token` or father's tree. | Never given `lineage` membership in Family M. | Ineligible for Family M's app; eligible for Family F's app (if father in F) or general Qorbaa. | UX must guide non-matching maternal relative to request a **personal invite `/i/:token`** (never create a duplicate record). |
+### 1.1 Deferred Owner-Review Note (Out of Current Scope — Does NOT Block Claude)
+- **Maternal-Side Child Scenario (Excluded by Owner Instruction):** Earlier code-inspection notes on a son added from his mother's side (receiving `/i/:token` or `/f/:slug`, father registered vs unregistered, including the `invites.service.ts` L135–166 `checkNames()` observation) are preserved strictly as a **deferred owner-review note** (`4b576bd6`). No additional studies, tests, or business-rule changes are made here, and this case does **not** block Claude UX prototyping.
 
 ---
 
@@ -90,18 +84,21 @@ Automated billing/payments · Customer-owned custom domains & domain procurement
 
 ---
 
-## 5. Coordinated Physical-Device Verification Kit (~15 Min Target)
+## 5. Live Ephemeral Physical-Device Preview & Checklist (~15 Min Target)
 
-**Prerequisites (Zero Permanent Infra / Zero Paid Services):** Run against an ephemeral staging/preview URL (`preview.qorbaa.com` + `fam1.preview.qorbaa.com` via existing Caddy wildcard TLS, or a temporary tunnel) with synthetic accounts & data only. Never use production data.
+**Live Ephemeral Environment (Zero Paid Services · Zero Production Data · Real HTTPS + Real VAPID Web Push):**  
+Reuses Qorbaa's real icons (`qurba-192.png`, `qurba-512.png`, `qurba-notification-badge.png`), `sw.js` shell-only offline pattern (`SA7`), `isInAppBrowser()` detection, host-only cookies, `057`-style cross-origin ticket exchange, and live `web-push` VAPID delivery over two free ephemeral Cloudflare Quick Tunnels:
 
-- **Devices Needed:** 1 iPhone (iOS 16.4+, Safari + WhatsApp) + 1 Android phone (Chrome + WhatsApp).
-- **Pre-Seeded Synthetic Kit (6 Ready Links):**
-  1. `L1` — Personal invite (`/i/syn-eligible-1`) for new eligible member (Mandatory push ON).
-  2. `L2` — Family invite (`/f/syn-fam1`) for existing Qorbaa member (tests cross-origin SSO + zero duplicate account).
-  3. `L3` — Personal invite (`/i/syn-ineligible-1`) for secondary-family/spouse recipient (tests ineligible handoff preserving invite).
-  4. `L4` — Family invite (`/f/syn-fam1-opt`) with Mandatory push OFF (tests Optional skip).
-  5. `L5` — Deep link to family post (`/posts/syn-1`) (tests authorized open + permission check).
-  6. `L6` — General Qorbaa (`https://preview.qorbaa.com`) (tests side-by-side install & zero regression).
+- **General Qorbaa (`L6`):** `https://plymouth-cad-responsible-thread.trycloudflare.com`
+- **Branded Family App (`تطبيق آل مثال`):** `https://pontiac-shaw-grove-summit.trycloudflare.com`
+- **Ready Clickable Synthetic Links (Verified Live via HTTPS):**
+  1. `L1` (Personal invite · Eligible · Mandatory push ON): `https://pontiac-shaw-grove-summit.trycloudflare.com/i/syn-eligible-1`
+  2. `L2` (Family invite · Existing member SSO test): `https://pontiac-shaw-grove-summit.trycloudflare.com/f/syn-fam1`
+  3. `L3` (Personal invite · Ineligible handoff test): `https://pontiac-shaw-grove-summit.trycloudflare.com/i/syn-ineligible-1`
+  4. `L4` (Family invite · Optional push skip test): `https://pontiac-shaw-grove-summit.trycloudflare.com/f/syn-fam1-opt`
+  5. `L6` (General Qorbaa side-by-side install + SSO issuer): `https://plymouth-cad-responsible-thread.trycloudflare.com`
+
+*(Note: Ephemeral quick tunnels stay live during this session and are terminated cleanly afterwards; zero permanent infrastructure created.)*
 
 | # | Physical Check (iPhone + Android) | Expected Pass Result | iOS | Android |
 |---|---|---|---|---|
@@ -119,12 +116,15 @@ Automated billing/payments · Customer-owned custom domains & domain procurement
 
 ---
 
-## 6. Material Risks & Remaining Decisions for Owner Approval
+## 6. Readiness Phasing & Owner Decisions (Gate 4)
 
-- **Risks:** (1) iOS storage isolation between Safari and Home-Screen PWA may require 1-tap invite reopen on older iOS versions (designed as clean fallback); (2) Real APNs/FCM latency under large bursts may exceed 200 ms (monitor queue age in staging); (3) Uncorrelated browser contexts on the same phone may show two alerts (accepted under `MF3`, no fingerprinting).
-- **Decisions Needed from Owner (Gate 4 — Before Claude Starts UX):**
-  1. **Approve Final Proposed Architecture & Data Model** (§2) and **Bounded Release 1 Scope** (§3), including phased activation of `fakhdh`/`tribe` (`E3` + Decision 5) and dual-lane `c=8` worker for simplified `R7.4` announcements (`E4`).
-  2. **Authorize Handover to Claude** (`CLAUDE-UX-HANDOVER.md`) to begin interactive UX prototyping (and confirm when to run the 15-minute physical-device verification session in §5 — during staging/before production launch).
-  3. **Resolve Code Conflict Found in Maternal-Side Child Personal Invite (`invites.service.ts` L135–166):** When a son (`gender = 'm'`) is added under his mother with no linked father record and empty `ancestor_names[1]`, `checkNames()` returns `[]` and personal invite verification always fails (unlike women who fall back to `husbandNames`). Choose:
-     - **Option A (Recommended):** Require father's first name (`ancestor_names[1]`) when issuing a personal invite for an unlinked child, OR allow mother's first name (`checkWith: 'mother'`) as fallback verification when no father/ancestor name exists.
-     - **Option B:** Keep current `invites.service.ts` unchanged and enforce entering father's name before personal invite creation.
+| Phase | Exact Items (Clear Boundary — No Unnecessary Blocking of Claude) |
+|---|---|
+| **1. Must Be Resolved BEFORE Claude Starts** | • Owner sign-off on Final Architecture & Bounded R1 Scope (§2–§3).<br>• Owner completes the quick physical iPhone/Android check (§5 live links) **or** confirms Claude may start UX prototyping while physical device checks finalize in parallel. |
+| **2. Can Be Completed DURING UX Prototyping** | • Detailed Arabic copy, RTL mobile flows, empty/error states, and exact `accessibility_barrier` structured-reason UX copy.<br>• Owner review of the deferred maternal-side child note (§1.1 — out of current scope). |
+| **3. Can Be Completed DURING Production Development** | • `E4` live concurrent stress testing, `c=8` tuning, crash/lease recovery, and full `#219` automated regression on real NestJS + PostgreSQL 16.<br>• Exact Caddy wildcard TLS staging configuration & `#154` Priority 1 integration. |
+| **4. Must Be Verified BEFORE Production Launch** | • Full physical iPhone (iOS 16.4+) & Android (Chrome + WhatsApp) acceptance matrix (`AC02`–`AC04`, `AC07`, `AC15`–`AC20`) against actual Qorbaa staging.<br>• Real APNs/FCM delivery, security/penetration review, and KSA `D-041` verification. |
+
+### Owner Decisions Required Now (Gate 4)
+1. **Approve Final Proposed Architecture & Data Model** (§2) and **Bounded Release 1 Scope** (§3), including phased `fakhdh`/`tribe` activation (`E3 v2`) and provisional dual-lane worker (`c=8` initial tunable setting, `E4`).
+2. **Run §5 Live Mobile Check** (links above) and **authorize Claude UX Prototyping** using `CLAUDE-UX-HANDOVER.md`.
