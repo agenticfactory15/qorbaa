@@ -2,7 +2,6 @@ name: foundation
 
 on:
   pull_request:
-    paths: ["apps/**", "services/**", "packages/**", "tools/**", "spikes/**", "ops/**", "design-system/**", "package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml", "tsconfig.base.json", ".github/workflows/foundation.yml"]
   push:
     branches: [main]
     paths: ["apps/**", "services/**", "packages/**", "tools/**", "spikes/**", "ops/**", "design-system/**"]
