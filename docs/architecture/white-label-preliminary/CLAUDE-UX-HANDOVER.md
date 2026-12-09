@@ -3,7 +3,7 @@
 **Status:** **APPROVED BY OWNER (2026-12-09 · `D-262`) — Authorized for Immediate Claude Interactive UX Prototyping** (Do Not Start Production Coding Before UX Prototype & Technical Plan Approval)  
 **Date:** 2026-12-09 · **Canonical Baseline:** `main` at `71ed81eb` (`#219` / `PR #222` merged & closed) · **Decision Record:** `D-262` (`docs/product/DECISIONS.md`)  
 **Authoritative Specifications (Reference Only — Do Not Re-Research):**
-- **Final Proposed Architecture, Data Model, `E1`–`E4` Evidence & R1 Scope:** [`FINAL-ARCHITECTURE-AND-R1.md`](./FINAL-ARCHITECTURE-AND-R1.md) (Actions run [`48364535958`](https://github.com/agenticfactory15/qorbaa/actions/runs/48364535958)).
+- **Final Proposed Architecture, Data Model, `E1`–`E4` Evidence & R1 Scope:** [`FINAL-ARCHITECTURE-AND-R1.md`](./FINAL-ARCHITECTURE-AND-R1.md) (Actions runs [`48364535958`](https://github.com/agenticfactory15/qorbaa/actions/runs/48364535958) & [`48367777411`](https://github.com/agenticfactory15/qorbaa/actions/runs/48367777411)).
 - **Canonical Requirements & Decisions (`FR-116`–`FR-135`, `D-231`–`D-261` incl. `SA1–SA9`):** `docs/product/FAMILY-BRANDED-APPS.md` & `docs/product/DECISIONS.md`.
 - **Founder Onboarding & Import Journey:** `#154` (approved onboarding).
 - **Family & Fund Governance:** `#152` (`docs/product/FAMILY-GOVERNANCE-152.md`, `docs/ux/FAMILY-GOVERNANCE-152-UX.md`).
