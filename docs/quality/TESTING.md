@@ -75,3 +75,50 @@ Each line is a test to write with the feature; synthetic data only. IDs refer to
 | Notifications (FR-035, 036, 100) | Push payloads carry no personal data; category switches stop pushes but not the inbox; permission re-checked on open. |
 | GEDCOM import (FR-093) | Fixtures G1–G14 of `docs/product/GEDCOM-IMPORT.md` §6. |
 | Data rights (FR-075) | A data request from feedback reaches the admin console and is logged with its deadline. |
+
+## 6. Product-wide regression entry point
+
+Start with the [requirements traceability matrix](REQUIREMENTS-TRACEABILITY.md), its [scenario catalogue](REGRESSION-SCENARIOS.md) and the [pinned baseline and gap report](BASELINE-219.md). [#219](https://github.com/agenticfactory15/qorbaa/issues/219) is the owner-approved source for this policy. Existing CI, release, visibility and security gates remain in force.
+
+### Select verification before implementation
+
+1. Identify the requirement, decision and scenario IDs and the applicable candidate release, platform and flags. Record the behavior added, changed or removed, including any newly accepted deferred scope.
+2. Trace reach through shared authorization, identity/session state, API contracts, data writes and reads, migrations, queues, provider boundaries, caches and flags. Start with the dependency table below and verify the actual call and data paths. A changed filename alone is insufficient.
+3. Form a union of targeted cases, impacted dependency cases, the applicable product smoke and any mandatory gate cases. Escalate when the impact cannot be bounded or a full-regression trigger applies. Document the scenario IDs selected and explain exclusions, dependencies, and unresolved risks.
+4. Run the union once per verified commit, environment and configuration. Label each result with all satisfied levels. Record command, exact commit and merge/head where relevant, UTC time, OS/browser/device, fixture and flag profile, duration, result and evidence location. Reuse evidence only when those inputs and covered assertions match and independence or gate requirements allow it.
+5. Distinguish `passed`, `failed`, `skipped`, `blocked` and `not run` per selected case. Record blockers and residual risk. Unknown implementation is an audit action. Material gate exceptions require explicit owner approval with rationale, scope, compensating checks and expiry or recheck condition.
+
+| Level | When to select | Expected evidence |
+|---|---|---|
+| 1 Targeted | Every behavior change | Detailed positive, negative, boundary, error/retry and role cases for changed behaviors. Prefer low-level deterministic assertions when they cover the contract. |
+| 2 Impact-based | Shared dependency or cross-module contract can change | Direct and indirect dependent features, such as authorization/visibility, notification fan-out, leaderboard aggregation, shared relationship graph, stored-data compatibility or an integration's error paths. |
+| 3 Product-wide smoke | Behavior-changing PR and applicable release gate | One small representative scenario per major capability. Use the smoke checklist in the catalogue. Bounded unrelated domains get smoke only unless their own mandated gates apply. |
+| 4 Full regression | Major release; significant shared architecture or infrastructure; broadly affecting identity, authorization or integrity; uncertain or unbounded impact; owner request | All applicable implemented scenarios plus changed/new candidate acceptance cases at the required depth. Keep protected gates, include manual/device/provider/operations cases where applicable, and list missing evidence explicitly. |
+
+| Interface to trace | First downstream checks |
+|---|---|
+| Session, account recovery, identity and membership | Join and invites, own/other account boundaries, tree and search views, content, games, fund operations, push/inbox, cache, logout, expiry and revocation. |
+| Genealogy, relationship status and family policy | Tree, imports/exports, privacy/mahram, relative finder, audiences, moderation, gather targeting, family statistics, restoration of prior facts. |
+| Stored state, feature gates and migration | Old and new records, flags off/on, version interoperability, pending/retry/rollback, operator evidence and public entry points. |
+| Publish, notification and sharing | Feed visibility, moderation and withdrawal, inbox state, consented delivery, off-by-policy behavior, link/preview/cache access, declined or inactive subscription. |
+| Shared UI, date or score calculation | RTL/accessibility layout, device entry/back, game timing/boundaries, leaderboard time windows and dependent challenge paths. |
+
+**Example — isolated game scoring.** Exercise FR-101 formula, completion threshold, retry/idempotence, stored-history and ranking cases in the catalogue. Include affected leaderboard and challenge/notification cases if score changes their inputs or delivery. Run representative tree, publishing and fund smoke where applicable. Omit detailed unrelated post audience, copy and device variants because the score does not feed those paths. Keep always-run CI gates.
+
+**Example — shared authorization.** Treat changes to global identity, session, membership or access guards as a full run when broad impact exists. Include cross-family and stale/revoked session cases, invite expiry/recovery, pending governance effects, direct-link and export privacy, role separation and negative fund access, cached/offline access and notification recipient/permission checks. An unavailable device or provider stays blocked and visible at the gate.
+
+**Cost.** Preserve inexpensive broad unit/API/integration CI coverage. Share deterministic synthetic fixtures safely, isolate databases per suite, and parallelize independent jobs only when resources allow. Prefer contract coverage over duplicate browser assertions, keeping real cross-layer, device and provider checks where the integration is the risk. Estimate relative effort before selection and record measured duration/resource use afterward. Do not skip critical checks for cost.
+
+### Commands and fixture safety
+
+- Application unit/API/integration. Use Node 22, the pinned pnpm workspace version, `pnpm install --frozen-lockfile`, then the package builds and `pnpm test` in [Foundation](../../.github/workflows/foundation.yml). For targeted CI-equivalent API tests use the API workspace with `pnpm --filter @qurba/api exec vitest run test/<file>.test.ts`. Provide a fresh disposable PostgreSQL 16 `TEST_DATABASE_URL` on loopback following Foundation. For web use `pnpm --filter @qurba/web exec vitest run src/__tests__/<file>.test.tsx` or the actual extension from the catalogue.
+- Real synthetic full-app browser gates. Follow [acceptance README](../../ops/acceptance/README.md) for isolated loopback API/web, unique disposable `gov_e2e` databases, Playwright/Chromium and output directories. Use `node --test ops/acceptance/*.test.cjs` for the report contracts, then `node ops/acceptance/e2e-run.cjs integrated` and `node ops/acceptance/e2e-run.cjs founder` as required by [release acceptance](../../.github/workflows/release-acceptance.yml). The hosted gate determines applicability and requires both evidence reports where applicable. A smoke subset never substitutes for it.
+- Prototype commands are in §§1–3 and [AGENTS.md](../../AGENTS.md#5-tests-run-from-tests). Prototype-only tests verify reference experience; they cannot certify persistence, authorization, provider integration or release behavior.
+- Operations checks. Use the isolated fixture procedures in [Backup and Restore](../operations/BACKUP-AND-RESTORE.md) and Foundation. Run Python/Docker checks against a disposable fixture, using a local Docker socket for the ACL restore case. Never run maintenance scripts against a live service for regression. An isolated ACL rehearsal and evidence of an off-host restore, recovery point and recovery time are distinct.
+- Physical/manual/provider. Use the synthetic checklist in the [catalogue](REGRESSION-SCENARIOS.md#manual-and-cross-platform-scenarios). Start with candidate build identity, device/OS, installation state and test roles. Verify clean/upgrade/re-entry, denied permission and revocation, browser fallback and app-link handoff where applicable. Keep providers disabled unless a specifically authorized test environment can be isolated. Keep public artifacts free of account, family and invitation secrets.
+
+### Promote accepted features
+
+Approved future, deferred and inactive-gated requirements live in the canonical specification with scenario references or explicit gaps. Exclude their unbuilt/inactive behavior from the current execution set. Verify safe disablement where a gate exists. For partial requirements select the implemented slices and retain the gap for the remainder. Candidate-release acceptance adds newly committed requirements, even when the previous main kept them out. After acceptance, record the implementation evidence and exact commit and promote the applicable scenarios. Keep approval, release applicability, implementation, coverage and execution outcome independent.
+
+Every behavior-changing change updates the affected canonical requirement/decision links and scenario mappings in the same PR. Keep exact executable source references in the catalogue and evidence with the PR or release, using the matrix rather than rewriting the requirement or copying test steps. The independent reviewer challenges scope, dependencies, negative cases, operational limits and uncovered risks before acceptance. Follow the PR template for the evidence and selection record.

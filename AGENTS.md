@@ -11,7 +11,9 @@ These rules bind **every** AI agent (Claude, Codex, Copilot, or any other) and e
 5. `prototype/project/`: the reference prototype (UX behaviour). It predates some of decisions D-038 to D-060; where it differs, the documents win (`docs/ux/UX-SPEC.md` §10 lists the differences).
 6. `assets/reference/SILA-original-spec-SUPERSEDED.md`: history only. **Never implement from it** without checking items 1–3.
 
-If you change product behaviour, update the relevant document **in the same change**. If the change contradicts a decision, add a new decision entry. Never edit an old one.
+If you change product behaviour, update the relevant document **in the same change**. If the change contradicts a decision, add a new decision entry with the approved supersession. Never edit an old one.
+
+Start product-wide regression at [Testing §6](docs/quality/TESTING.md#6-product-wide-regression-entry-point), which links the canonical requirements matrix, scenario catalogue and baseline evidence. Record applicability and impact before implementation.
 
 ## 1. Change-safety protocol (D-034), mandatory for every round of work
 
@@ -20,7 +22,7 @@ If you change product behaviour, update the relevant document **in the same chan
 3. **Prefer partial edits.** Never replace a screen, module or document wholesale when a targeted edit is safer.
 4. **Preserve data, IDs, relations and logic.** Do not rename screen files, requirement IDs, decision IDs, database columns or API fields without a migration and a recorded decision.
 5. **Don't remove a feature before verifying what it does.** Something that looks unimportant may be load-bearing (e.g. a link reached only from data inside the timeline).
-6. **Verify after every phase.** Run the regression suite after each phase of a change, not only at the end.
+6. **Verify after every phase.** Apply the proportional regression policy in Testing §6 to select affected scenarios for each phase. Required PR, release, visibility and security gates still apply.
 7. **Never mark untested things as passing.** If something can't be tested (no device, no external service, no permission), say so explicitly in the PR and the checklist.
 8. **Finish with a checklist.** For each requirement touched, give its status (**done / partially done / not done**) with the evidence (test name and result) or the reason it couldn't be tested.
 
@@ -29,7 +31,7 @@ If you change product behaviour, update the relevant document **in the same chan
 | Rule | Ref |
 |---|---|
 | Every visible control works or is removed. Copy never promises missing capability (no fake drag, audio or "linked" claims). | D-027, NFR-030 |
-| No gamification: no points, streaks or rankings of people, families or tribes. | D-026, D-018 |
+| Outside Qurba Games, no gamification: no points, streaks or rankings of people, families or tribes. Games follow the approved limited exception, including opt-in champions and family comparison, with no streaks or ranking of kinship, worship, giving or contact. | D-026, D-018, D-113, D-117 |
 | Privacy settings are **the same for men and women**, with one owner's exception: a woman's name in the tree defaults to her mahrams and the women of the family, and she may change the audience. Other verified relatives see her tree record with «كريمة» as its name (D-154). Photos are never hidden or blurred. A man's lineage (name and chain) is visible to all verified relatives; personal data follows its owner's audience setting. Phone and city are visible to verified relatives by default and changeable (D-059). Silent block for everyone. Unconfirmed or disputed relations never grant access. | D-046, D-045, D-101, D-154 |
 | No automatic merging of person records. Every link or significant edit records who, when and why, and can be reverted without data loss. | D-042 |
 | Everyone edits; editing never grants the right to publish someone else's photos, phone or private news. Roles are data (super admin, fund treasurer, future roles), never hard-coded hierarchies. | D-043 |
@@ -102,7 +104,7 @@ pnpm install && pnpm test     # required for every PR touching apps/, services/,
 
 ## 6. Definition of done
 
-- [ ] Requirement IDs referenced in the PR description; docs updated in the same PR.
+- [ ] Behavior-changing PRs identify requirement, decision and scenario IDs; update canonical documents and tests in the same PR, and record selection rationale, evidence, uncovered cases and blockers. Material scope or gate exceptions require explicit owner approval.
 - [ ] `npm test` green; `test:full` green for releases; real-runtime check done for prototype changes.
 - [ ] New or changed copy follows UX-SPEC §5. Illustrative data is labelled.
 - [ ] Privacy and religious rules in §2 respected. Any rule touched is called out in the PR.

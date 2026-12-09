@@ -19,7 +19,10 @@
 - [ ] Lineage / disputes
 - [ ] WhatsApp sharing text
 
-## Tests
+## Regression selection and evidence
+
+<!-- For behavior changes, link requirement, decision and scenario IDs and trace impacted dependencies. Record candidate release, flags, scope, selected targeted/impact/smoke/full scenarios, rationale for exclusions, and required gates. Include the exact tested SHA, commands, environment/fixtures, duration, and results/artifacts. Report missing, blocked and not-run cases and any owner-approved exception. See docs/quality/TESTING.md §6. -->
+
 
 | Suite | Result |
 |---|---|
@@ -29,9 +32,9 @@
 
 ## Requirement status
 
-| ID | Done / partially done / not done | Evidence or reason it couldn't be tested |
-|---|---|---|
-| | | |
+| Requirement / decision | Approval and release/flags | Implementation | Scenario IDs and coverage | Execution result or reason |
+|---|---|---|---|---|
+| | | | | |
 
 ## Could not test
 
