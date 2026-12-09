@@ -1,5 +1,13 @@
 # Handoff: where the work stands (read this at the start of every new session)
 
+## 2026-12-09 · Family apps R1: interactive UX prototype (PR #236, branch `prototype/white-label-r1`, NOT merged)
+
+Owner's mandate (D-262): UX design and an interactive prototype only; stop at submission for his approval. No technical plan,
+no production code, no deployment until he approves. Prototype: https://claude.ai/artifact/DHSnCa8EdEw6spBd2eUcs7.
+Everything is in `prototype/family-apps-r1/` (resume from `WORKLOG.md`; delivery notes, traceability matrix and the owner's
+open questions in `DELIVERY.md`; walkthrough test `tests/walk.cjs`, 19/19 PASS). Next: the owner's review and answers, then
+the technical plan for his approval.
+
 ## 2026-12-09 · Product baseline (#219)
 
 Start at [Testing §6](quality/TESTING.md#6-product-wide-regression-entry-point). [The assessment](quality/BASELINE-219.md) pins main, lists open evidence and ownership, and links to canonical requirements, the RTM and scenario catalogue. [#220](https://github.com/agenticfactory15/qorbaa/issues/220) shares the inventory for preliminary architecture only. Final architecture/R1 remains subject to independent review and the owner's #219 gate.
