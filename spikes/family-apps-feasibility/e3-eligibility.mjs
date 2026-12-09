@@ -84,7 +84,7 @@ try {
   // Helper to create person + record
   const mkPerson = async (gender) => {
     const { rows: [p] } = await pool.query(`insert into person (gender) values ($1) returning id`, [gender]);
-    const { rows: [pr] } = await pool.query(`insert into person_record (person_id) values ($1) returning id`, [p.id]);
+    const { rows: [pr] } = await pool.query(`insert into person_record (person_id, source) values ($1, 'user') returning id`, [p.id]);
     return { id: p.id, recId: pr.id };
   };
 
