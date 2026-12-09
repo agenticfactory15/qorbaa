@@ -5,6 +5,7 @@
 **Authoritative Specifications (Reference Only — Do Not Re-Research):**
 - **Final Proposed Architecture, Data Model, `E1`–`E4` Evidence & R1 Scope:** [`FINAL-ARCHITECTURE-AND-R1.md`](./FINAL-ARCHITECTURE-AND-R1.md) (Actions runs [`48364535958`](https://github.com/agenticfactory15/qorbaa/actions/runs/48364535958) & [`48367777411`](https://github.com/agenticfactory15/qorbaa/actions/runs/48367777411)).
 - **Canonical Requirements & Decisions (`FR-116`–`FR-135`, `D-231`–`D-261` incl. `SA1–SA9`):** `docs/product/FAMILY-BRANDED-APPS.md` & `docs/product/DECISIONS.md`.
+- **Family Building & Acquisition Addendum (`#234` · `D-263`–`D-266`):** [`CLAUDE-UX-HANDOVER-234.md`](./CLAUDE-UX-HANDOVER-234.md) (merge into the in-progress R1 interactive prototype without restarting).
 - **Founder Onboarding & Import Journey:** `#154` (approved onboarding).
 - **Family & Fund Governance:** `#152` (`docs/product/FAMILY-GOVERNANCE-152.md`, `docs/ux/FAMILY-GOVERNANCE-152-UX.md`).
 - **Design System:** `packages/tokens` (`@qurba/tokens`, RTL Arabic, `IBM Plex Sans Arabic`, `Reem Kufi`, `Amiri`, `scripts/check-design-system.mjs`).
