@@ -19,10 +19,10 @@
   - About 70 server sites use "same component" as an access rule, and cross-family edges merge components. This is the GAP-R5 leak.
   - `add()` matches inside the write transaction, and its search mode can create a record.
   - Import undo is already protected (D-152).
-- **Open questions:** Q5 (iOS address lock rule) and Q6 (GAP-R5 mechanism; recommended B, central predicates). No access code changes until Q6.
+- **Q5 and Q6 decided** (owner accepted the recommendations): D-274 (lock also at first exposure to members) and D-275 (central `AccessService`, staged; no component splitting).
 - **Next, in order:**
   1. WP8 landing: done in PR #241 (`feat/wp8-landing`); 371/371 web tests; independent review pending; not merged.
-  2. C2 acceptance tests (independent author), then WP2.
+  2. WP2 on `feat/wp2-add-relatives`: 13 independent acceptance tests committed (e558c78, failing by design until implemented); implementation in progress. Local API tests need PostgreSQL with a database whose name ends in `_test` (`TEST_DATABASE_URL`).
   3. WP1.
 - No merge, deploy or server change.
 - The prototype branch `prototype/white-label-r1` (PR #236) is frozen. Its doc copies are superseded by this branch.

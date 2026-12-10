@@ -241,8 +241,8 @@ These are the minimum. The full cases come from the approved test reference (ATF
   - Q2 → D-271.
   - Q3 → D-272 (confirms FB-AC08).
   - Q4 → D-273.
-- **Open:**
-  - **Q5:** the iOS uncertainty rule for the address lock (contracts §C7).
-  - **Q6:** the GAP-R5 enforcement mechanism, if the alternatives differ materially (contracts §C0).
+  - Q5 → D-274 (lock also at first exposure to members).
+  - Q6 → D-275 (central `AccessService`, B).
+- **Open:** none.
 
   Both are summarised in Arabic in [FAMILY-APPS-OWNER-DECISIONS-AR.md](../product/FAMILY-APPS-OWNER-DECISIONS-AR.md). Work that does not depend on them continues.

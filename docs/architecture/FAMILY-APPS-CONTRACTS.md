@@ -57,7 +57,7 @@
 | `adminOf(viewer, family, power)` | Admin or financial right? | `roles` scoped to the lineage family (`family_moderator`, treasurer and similar) | Moderation, governance, fund, imports into the family, app console |
 | `appEligible(viewer, app)` | May the viewer use this family app? | ADR-5 recursive CTE over the active lineage membership | Family origin entry, push binding |
 
-### C0.3 Mechanism alternatives (owner question Q6)
+### C0.3 Mechanism alternatives (Q6, decided D-275: B adopted)
 | | **A. Split components at non-lineage edges** (extend `limited_family_link` to all such edges, existing ones included, by data migration) | **B. Central predicates (recommended)** (an `AccessService` with the C0.2 predicates plus SQL fragments; components stay a kinship-only unit) |
 |---|---|---|
 | **Change** | Graph data: recompute every component; backfill the `COMPONENT_REFS` tables | Code: about 70 call sites move to the predicates; a `family_id` column is added to family-service rows (post, gathering, direct help, timeline share), backfilled from the author's lineage family, so lists filter in SQL |
@@ -152,7 +152,7 @@ Each stage is its own PR with #223 evidence.
   - a standalone launch;
   - a `device.app_id` binding;
   - an SSO handoff into the origin.
-- **iOS uncertainty (owner question Q5):** «Add to Home Screen» on iOS can leave no server trace.
+- **iOS uncertainty (Q5, decided D-274: recommendation adopted):** «Add to Home Screen» on iOS can leave no server trace.
   - **Recommendation:** also lock at the **first exposure to members**: the first invite generated, or the first visit by a non-admin account to the family origin. Before that, only admins have used the origin, so changes stay safe.
   - The alternative (lock only on positive signals) leaves a real risk of breaking installed iOS icons.
 - **No circumvention:** aliases or redirects never stand in for a changed address after the lock. Labels changed before the lock stay reserved under the existing link policy, with no new redirect period assumed.
@@ -167,7 +167,7 @@ Numbers are assigned here, in order, against the latest `main` **at the start of
 
 | Slot | Content | Owner package | Depends on |
 |---|---|---|---|
-| next | `family_id` on family-service rows + backfill (if Q6 = B) | WP0-access | Q6 |
+| next | `family_id` on family-service rows + backfill (D-275) | WP0-access | none (D-275) |
 | next | Import category/reason, decision log, draft TTL separation | WP1 | C1, C3 |
 | next | Completion confirmations + reminder state (C6), if not prefs | WP4 | C6 |
 | next | `family_app`, `family_app_revision`, `family_app_alias` (+ lock fields) | WP5 | — |
