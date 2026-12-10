@@ -18,7 +18,10 @@
     "lineage:validate": "node tools/lineage-research/cli.mjs validate",
     "lineage:report": "node tools/lineage-research/cli.mjs report",
     "lineage:export": "node tools/lineage-research/cli.mjs export",
-    "lineage:inventory": "node tools/lineage-research/cli.mjs inventory"
+    "lineage:inventory": "node tools/lineage-research/cli.mjs inventory",
+    "trace:check": "node tools/trace/trace.mjs check",
+    "trace:report": "node tools/trace/trace.mjs report --write",
+    "verify": "node tools/trace/verify.mjs"
   },
   "devDependencies": {
     "typescript": "5.8.3",
