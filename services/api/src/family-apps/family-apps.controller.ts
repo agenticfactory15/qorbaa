@@ -1,0 +1,76 @@
+import { Body, Controller, Get, HttpCode, Inject, Param, Post, Put, Req, Res } from '@nestjs/common';
+import type { Request, Response } from 'express';
+import { SessionsService } from '../identity/sessions.service';
+import { FamilyAppsService } from './family-apps.service';
+
+@Controller()
+export class FamilyAppsController {
+  constructor(
+    @Inject(SessionsService) private readonly sessions: SessionsService,
+    @Inject(FamilyAppsService) private readonly apps: FamilyAppsService,
+  ) {}
+
+  @Get('family-apps/by-host')
+  async byHost(@Req() req: Request) {
+    return this.apps.byHost(req);
+  }
+
+  @Get('family-apps/:id/icon/:spec')
+  async icon(@Param('id') id: string, @Param('spec') spec: string, @Res() res: Response) {
+    const png = await this.apps.iconPng(id, spec);
+    res.setHeader('content-type', 'image/png');
+    res.setHeader('cache-control', 'public, max-age=300');
+    res.send(png);
+  }
+
+  @Post('family-apps/:id/signal')
+  @HttpCode(200)
+  async signal(@Req() req: Request, @Param('id') id: string, @Body() body: Record<string, unknown> | undefined) {
+    const s = await this.sessions.require(req);
+    return this.apps.recordSignal(id, s.accountId, body?.signal);
+  }
+
+  @Get('join/eligibility')
+  async eligibility(@Req() req: Request) {
+    const s = await this.sessions.require(req);
+    return this.apps.eligibility(s.accountId);
+  }
+
+  @Put('account/selected-app')
+  async selectedApp(@Req() req: Request, @Body() body: Record<string, unknown> | undefined) {
+    const s = await this.sessions.require(req);
+    return this.apps.selectPrimaryApp(s.accountId, body?.appId ?? null);
+  }
+
+  @Get('family-apps/:groupId/draft')
+  async getDraft(@Req() req: Request, @Param('groupId') groupId: string) {
+    const s = await this.sessions.require(req);
+    return this.apps.getDraft(s.accountId, groupId);
+  }
+
+  @Put('family-apps/:groupId/draft')
+  async saveDraft(@Req() req: Request, @Param('groupId') groupId: string, @Body() body: Record<string, unknown> | undefined) {
+    const s = await this.sessions.require(req);
+    return this.apps.saveDraft(s.accountId, groupId, body ?? {});
+  }
+
+  @Post('family-apps/:groupId/publish')
+  @HttpCode(200)
+  async publish(@Req() req: Request, @Param('groupId') groupId: string) {
+    const s = await this.sessions.require(req);
+    return this.apps.publish(s.accountId, groupId);
+  }
+
+  @Get('family-apps/:groupId/revisions')
+  async revisions(@Req() req: Request, @Param('groupId') groupId: string) {
+    const s = await this.sessions.require(req);
+    return this.apps.revisions(s.accountId, groupId);
+  }
+
+  @Post('family-apps/:groupId/rollback/:version')
+  @HttpCode(200)
+  async rollback(@Req() req: Request, @Param('groupId') groupId: string, @Param('version') version: string) {
+    const s = await this.sessions.require(req);
+    return this.apps.rollback(s.accountId, groupId, Number(version));
+  }
+}

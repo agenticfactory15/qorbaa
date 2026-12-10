@@ -25,7 +25,8 @@ import { GatheringsModule } from './gatherings/gatherings.module';
 import { MessagesModule } from './messages/messages.module';
 import { StatsModule } from './stats/stats.module';
 import { GovernanceModule } from './governance/governance.module';
+import { FamilyAppsModule } from './family-apps/family-apps.module';
 
 // Modules (identity, verification, kinship, policy, …) are added here one by one (SOLUTION-ARCHITECTURE §4).
-@Module({ imports: [DbModule, KinshipModule, IdentityModule, InvitesModule, ProfileModule, TreeModule, ChangesModule, ImportsModule, PersonsModule, PolicyModule, JoinModule, FeedModule, PagesModule, CatalogModule, TimelineModule, RolesModule, IhsanModule, ModerationModule, PushModule, MaintenanceModule, GamesModule, GatheringsModule, MessagesModule, StatsModule, GovernanceModule], controllers: [HealthController] })
+@Module({ imports: [DbModule, KinshipModule, IdentityModule, InvitesModule, ProfileModule, TreeModule, ChangesModule, ImportsModule, PersonsModule, PolicyModule, JoinModule, FeedModule, PagesModule, CatalogModule, TimelineModule, RolesModule, IhsanModule, ModerationModule, PushModule, MaintenanceModule, GamesModule, GatheringsModule, MessagesModule, StatsModule, GovernanceModule, FamilyAppsModule], controllers: [HealthController] })
 export class AppModule {}

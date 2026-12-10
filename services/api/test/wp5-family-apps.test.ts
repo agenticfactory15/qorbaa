@@ -623,4 +623,51 @@ describe.skipIf(!testUrl)('WP5 independent family apps platform (D-273, ADR-1/2/
       expect((await readSignals()).first_exposed_at!.getTime()).toBe(lockedExposeMs);
     });
   });
+
+  describe('6. Security review regressions (D-273, D-274, ADR-2)', () => {
+    it('rejects IDOR signal lock by non-member/stranger, suspended self-republication, unpublished draft leaks on /by-host, and non-integer rollback', async () => {
+      const { appId, kinGroupId } = await seedDemoAlmasriApp();
+      const stranger = await seedFamilyApp({
+        familyName: 'عائلة غريبة',
+        subdomainLabel: 'strangerfam',
+        name: 'تطبيق غريبة',
+        shortName: 'غريبة',
+        status: 'published',
+      });
+      const fahdCookie = await verified(ctx, 'fahd');
+      const fahdAcc = (await ctx.pool.query<{ account_id: string }>(`select account_id from person where id = $1`, [P().fahd])).rows[0]!.account_id;
+
+      // Stranger app signal lock refused (403 not_eligible) and timestamps remain null
+      await http().post(`/api/family-apps/${stranger.appId}/signal`).set('cookie', fahdCookie).send({ signal: 'standalone_launch' }).expect(403);
+      expect((await ctx.pool.query<{ first_install_at: Date | null }>(`select first_install_at from family_app where id = $1`, [stranger.appId])).rows[0]!.first_install_at).toBeNull();
+
+      // Grant fahd family_moderator on demo family to test draft isolation, non-integer rollback, and suspend guard
+      await ctx.pool.query(
+        `insert into role_assignment (account_id, role, scope_type, scope_id) values ($1, 'family_moderator', 'group', $2) on conflict do nothing`,
+        [fahdAcc, kinGroupId],
+      );
+
+      // Saving draft edits on a published app must NOT mutate live /by-host until published
+      await http()
+        .put(`/api/family-apps/${kinGroupId}/draft`)
+        .set('cookie', fahdCookie)
+        .send({ branding: { name: 'تعديل غير منشور', shortName: 'مسودة فقط', themeColor: '#123E3A' } })
+        .expect(200);
+      const liveBeforePublish = await http().get('/api/family-apps/by-host').set('Host', 'almasri.qorbaa.com').expect(200);
+      expect(liveBeforePublish.body.branding.name).toBe('تطبيق آل المصري');
+
+      // Non-integer rollback version returns 400 (not 500)
+      await http().post(`/api/family-apps/${kinGroupId}/rollback/abc`).set('cookie', fahdCookie).expect(400);
+
+      // Publish makes draft edits live
+      await http().post(`/api/family-apps/${kinGroupId}/publish`).set('cookie', fahdCookie).expect(200);
+      const liveAfterPublish = await http().get('/api/family-apps/by-host').set('Host', 'almasri.qorbaa.com').expect(200);
+      expect(liveAfterPublish.body.branding.name).toBe('تعديل غير منشور');
+
+      // Moderator cannot self-republish or edit a suspended app (409)
+      await ctx.pool.query(`update family_app set status = 'suspended' where id = $1`, [appId]);
+      await http().post(`/api/family-apps/${kinGroupId}/publish`).set('cookie', fahdCookie).expect(409);
+      await http().put(`/api/family-apps/${kinGroupId}/draft`).set('cookie', fahdCookie).send({ branding: { name: 'تجاوز' } }).expect(409);
+    });
+  });
 });

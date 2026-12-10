@@ -21,7 +21,12 @@ export class VapidPushSender implements PushSender {
   }
 }
 export function pushSenderFromEnv(env = process.env): PushSender {
-  return env.VAPID_PUBLIC_KEY && env.VAPID_PRIVATE_KEY ? new VapidPushSender(env.VAPID_PUBLIC_KEY, env.VAPID_PRIVATE_KEY, env.VAPID_SUBJECT ?? 'mailto:operator@invalid') : new NoPushSender();
+  const raw = env.VAPID_SUBJECT?.trim();
+  const m = raw ? /^(?:mailto:[^@\s]+@([^\s@]+)|https:\/\/([^/\s:]+)(?::\d+)?(?:\/.*)?)$/i.exec(raw) : null;
+  const host = (m?.[1] ?? m?.[2] ?? '').replace(/\.+$/, '').toLowerCase();
+  const tld = host.split('.').pop() ?? '';
+  const subject = raw && m && host.includes('.') && tld !== 'invalid' ? raw : 'mailto:support@qorbaa.com';
+  return env.VAPID_PUBLIC_KEY && env.VAPID_PRIVATE_KEY ? new VapidPushSender(env.VAPID_PUBLIC_KEY, env.VAPID_PRIVATE_KEY, subject) : new NoPushSender();
 }
 
 export const CATEGORIES = ['joins', 'news', 'comments', 'corrections', 'aid', 'games', 'messages'] as const;
