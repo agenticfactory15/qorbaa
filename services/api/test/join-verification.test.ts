@@ -68,7 +68,26 @@ import { resetDb, startApp, testUrl, type Ctx } from './helpers';
  *    { verified: false, fallback: 'relatives_confirm' } without spending an attempt. POST /api/invites/:token/relatives-confirm
  *    → 200 { state: 'pending_confirm' } + session cookie; asks go to the inviter and eligible relatives (≤3), same
  *    state machine; the person gets account_id only on confirmation.
- *  Excluded on purpose: the duplicate same-name family review at join (owner question open).
+ *  D-276 (same-name family at join). POST /api/join/start for a family name whose family_key equals an existing family
+ *    (any tribe) and WITHOUT body.differentFamily === true → 409 { error: 'same_name_family_exists', families: [...] },
+ *    nothing created (no account, no group, no person). Each family entry has ONLY the keys ref (opaque id), name, tribe,
+ *    trees, card; card = public lineage card, keys only about and stats (aggregate counts); no member names, ids or accounts.
+ *    Joining one: POST /api/join/claim-child (and /join/match, /join/claim) accept familyRef (the entry's ref) instead of
+ *    family and run that family's claim flow (state 'question'). With body.differentFamily === true the new family is
+ *    created at once (200), no review queue. With no same-name family it is created directly, no flag needed. The older
+ *    newFamily flag keeps its meaning (family_exists for the same name AND tribe). Existing tests that start a family
+ *    named like an existing one without the flag (join-child 'her own small tree', and any other join/start of 'الاصطناعي'
+ *    or another existing name) must add differentFamily: true.
+ *  D-279 (the check never asks what the invite disclosed). The invite page discloses the inviter's given name. When the
+ *    inviter is the person's father, GET /api/invites/:token has checkWith: 'grandfather' (else 'mother') and verify() is
+ *    judged on that name; the father's name does NOT verify (and spends an attempt). When the inviter is not the father,
+ *    checkWith: 'father' as before. Call sites the implementer must migrate (the helper is NOT changed here): helper
+ *    verified() in test/helpers.ts (default father for salman 'خالد' → 'سعد', since demo.inviterAccountId is خالد, salman's
+ *    father), and the explicit verified(ctx, 'salman', 'خالد') calls in about 23 files (photo, recovery, imports, far-cousin,
+ *    feed, ihsan, print, changes-mine, games, changes-family, bio, gatherings, chat-booklet, governance, governance-state-175,
+ *    family-history, fund-governance, tree-kin, messages, write-to, presence, facts, edit-restrictions) plus the 7
+ *    fatherName: 'خالد' sends (grep it); also check verified(ctx, 'khalid', 'سعد') callers keep working.
+ *  (D-276 replaces the earlier exclusion of the same-name family review: it is now covered by W3-22..W3-24.)
  */
 
 const ALLOWED_ASK_KEYS = ['id', 'nasab', 'father', 'given', 'targetId', 'askedAt', 'asChild', 'gender', 'wave', 'expiresAt', 'inviteContext'];
@@ -502,5 +521,77 @@ describe.skipIf(!testUrl)('WP3 join and lineage verification', () => {
     expect(await status(her)).toMatchObject({ state: 'pending_confirm' });
     // A blocker cannot answer a case he was never asked.
     expect((await vote(members.hamad!, await caseId(), 'yes')).body).toEqual({ error: 'not_asked' });
+  });
+
+  // ---------------------------------------------------------------- D-276: same-name family at join
+  const newFamilyBody = (family: string, extra: Record<string, unknown> = {}) => ({ family, noTribe: true, gender: 'm', name: { given: 'زيد', father: 'بكر', grandfather: 'سعيد' }, ...extra });
+  const familyCount = async (name: string) => (await q(`select count(*)::int as n from kin_group where kind = 'family' and name = $1`, [name])).rows[0].n as number;
+  const PUBLIC_FAMILY_KEYS = ['ref', 'name', 'tribe', 'trees', 'card'];
+
+  it('W3-22 starting a family named like an existing one shows the existing families first, public data only, and creates nothing', async () => {
+    await family();
+    const accounts = (await q('select count(*)::int as n from account')).rows[0].n;
+    const r = await http().post('/api/join/start').send(newFamilyBody('الاصطناعي'));
+    expect([r.status, r.body.error]).toEqual([409, 'same_name_family_exists']);
+    expect(r.headers['set-cookie']).toBeUndefined();
+    expect(r.body.families).toHaveLength(1);
+    const f = r.body.families[0];
+    expect(Object.keys(f).every((k: string) => PUBLIC_FAMILY_KEYS.includes(k)), `keys ${Object.keys(f)}`).toBe(true);
+    expect(f).toMatchObject({ name: 'الاصطناعي', ref: expect.any(String) });
+    expect(Object.keys(f.card).every((k: string) => ['about', 'stats'].includes(k))).toBe(true);
+    const text = JSON.stringify(r.body);
+    for (const n of ['فهد', 'نورة', 'حمد', 'ناصر', 'سلطان', 'بدر', 'خالد', 'سلمان', 'سعد', 'عبدالله', 'إبراهيم']) expect(text, n).not.toContain(n);
+    for (const m of all()) expect(text).not.toContain(m.accountId);
+    expect((await q('select count(*)::int as n from account')).rows[0].n).toBe(accounts);
+    expect(await familyCount('الاصطناعي')).toBe(1);
+  });
+
+  it('W3-23 joining one of the listed families runs that family’s claim flow', async () => {
+    await family();
+    const ref = (await http().post('/api/join/start').send(newFamilyBody('الاصطناعي'))).body.families?.[0]?.ref as string;
+    expect(ref).toEqual(expect.any(String));
+    const { family: _f, ...rest } = nameOf('سالم', 'm');
+    const question = await http().post('/api/join/claim-child').send({ familyRef: ref, ...rest });
+    expect(question.body).toMatchObject({ state: 'question' });
+    const done = await http().post('/api/join/answer').send({ token: question.body.token, attempt: 0, answer: ANSWERS[question.body.prompt]! });
+    expect(done.body).toEqual({ state: 'pending_confirm' }); // that family's verification applies
+    expect(await familyCount('الاصطناعي')).toBe(1);
+    expect((await http().post('/api/join/match').send({ familyRef: ref, name: { given: 'سلمان', father: 'خالد', grandfather: 'سعد' } })).body).toMatchObject({ match: 'one', tier: 'exact' });
+  });
+
+  it('W3-24 confirming «a different family» creates it at once; with no same-name family it is created directly', async () => {
+    await family();
+    const refused = await http().post('/api/join/start').send(newFamilyBody('الاصطناعي'));
+    expect([refused.status, refused.body.error]).toEqual([409, 'same_name_family_exists']); // not created without the confirmation
+    expect(await familyCount('الاصطناعي')).toBe(1);
+    const different = await http().post('/api/join/start').send(newFamilyBody('الاصطناعي', { differentFamily: true }));
+    expect(different.status).toBe(200);
+    expect(different.headers['set-cookie']).toBeDefined();
+    expect(await familyCount('الاصطناعي')).toBe(2);
+    expect((await q(`select count(*)::int as n from verification_case where state in ('pending_confirm', 'open')`)).rows[0].n).toBe(0); // no review step
+    const fresh = await http().post('/api/join/start').send(newFamilyBody('الفريدة'));
+    expect(fresh.status).toBe(200);
+    expect(await familyCount('الفريدة')).toBe(1);
+  });
+
+  // ---------------------------------------------------------------- D-279: the check never asks what the invite disclosed
+  it('W3-25 an invite from the father does not ask for the father’s name: it asks about the grandfather, and the father’s name does not verify', async () => {
+    const token = await ctx.app.get(InvitesService).createPersonal(ctx.demo.inviterAccountId, P().salman!, 'سلمان'); // inviter خالد is his father
+    const view = (await http().get(`/api/invites/${token}`).expect(200)).body;
+    expect(view).toMatchObject({ inviterName: 'خالد', checkWith: 'grandfather', attemptsLeft: 3 });
+    const disclosed = await http().post(`/api/invites/${token}/verify`).send({ fatherName: 'خالد' });
+    expect(disclosed.body).toMatchObject({ verified: false, attemptsLeft: 2 });
+    expect(disclosed.headers['set-cookie']).toBeUndefined();
+    const ok = await http().post(`/api/invites/${token}/verify`).send({ fatherName: 'سعد' });
+    expect(ok.body).toMatchObject({ verified: true });
+    expect((await q('select account_id from person where id = $1', [P().salman])).rows[0].account_id).not.toBeNull();
+  });
+
+  it('W3-26 an invite from someone who is not the father still checks the father’s name', async () => {
+    await family();
+    const token = await ctx.app.get(InvitesService).createPersonal(members.hamad!.accountId, P().fahd!, 'فهد'); // hamad is his brother
+    expect((await http().get(`/api/invites/${token}`).expect(200)).body).toMatchObject({ inviterName: 'حمد', checkWith: 'father' });
+    expect((await http().post(`/api/invites/${token}/verify`).send({ fatherName: 'حمد' })).body).toMatchObject({ verified: false });
+    expect((await http().post(`/api/invites/${token}/verify`).send({ fatherName: 'عبدالله' })).body).toMatchObject({ verified: true });
   });
 });
