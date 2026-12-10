@@ -2,7 +2,7 @@
 
 - **التاريخ:** 2026-12-10 · **القرار:** D-267، D-268، D-269 في [DECISIONS.md](DECISIONS.md).
 - **الحالة:** اعتُمد توجه النموذج التفاعلي مرجعًا لتجربة المستخدم في التصميم الفني والتنفيذ، **بشرط** الالتزام بالملاحظات أدناه. لا جولة جديدة لتطوير النموذج ولا إعادة عرضه للاعتماد.
-- **النموذج:** `prototype/family-apps-r1/` على الفرع `prototype/white-label-r1` (PR #236). المخرجات والأدلة في [DELIVERY.md](../../prototype/family-apps-r1/DELIVERY.md): مصفوفتا القبول UX01–37 وFB-AC01–16، وخريطة الوصول، والمكونات القابلة لإعادة الاستخدام.
+- **النموذج:** `prototype/family-apps-r1/` على الفرع `prototype/white-label-r1` (PR #236). المخرجات والأدلة في [DELIVERY.md](https://github.com/agenticfactory15/qorbaa/blob/prototype/white-label-r1/prototype/family-apps-r1/DELIVERY.md) (on the prototype branch): مصفوفتا القبول UX01–37 وFB-AC01–16، وخريطة الوصول، والمكونات القابلة لإعادة الاستخدام.
 - **المراجع السارية:** #234 ([FAMILY-BUILDING-234.md](FAMILY-BUILDING-234.md))، و#237 (حزمة تجربة المستخدم)، و#220 وPR #221 ([FINAL-ARCHITECTURE-AND-R1.md](../architecture/white-label-preliminary/FINAL-ARCHITECTURE-AND-R1.md)، D-262…D-266). عند التعارض تسبق قرارات المالك الأحدث، وهذه الوثيقة أحدثها.
 - **ما لا ينتقل إلى المنتج:** محركات المحاكاة، والبيانات الاصطناعية، ولوحة التجربة، وأزرار التشخيص، وافتراضات النموذج. ونجاح اختبارات النموذج ليس دليلًا على صحة تنفيذ المنتج.
 
