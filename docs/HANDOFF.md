@@ -1,5 +1,19 @@
 # Handoff: where the work stands (read this at the start of every new session)
 
+## 2026-12-10 · Family apps: prototype approved (D-267); technical plan awaiting approval (D-269)
+
+The owner approved the prototype in PR #236 as the UX reference, on conditions. The final notes F1–F6 and the general rules are in `docs/product/FAMILY-APPS-UX-APPROVAL-236.md`. There is no further prototype round.
+- New decisions: D-267 (approval), D-268 (reuse first; escalate duplication), D-269 (plan gate before production code).
+- Outputs:
+  - `docs/architecture/FAMILY-APPS-REUSE-MATRIX.md`: a code inventory of the API and web; key claims grep-verified; unverified items marked.
+  - `docs/architecture/FAMILY-APPS-R1-TECH-PLAN.md`: 9 work packages, data and API, privacy, compatibility, acceptance criteria and risks.
+  - `docs/product/FAMILY-APPS-OWNER-DECISIONS-AR.md`: Arabic executive report.
+- Open questions: Q1 theme colours vs the design-system rule; Q2 one «أقاربي» page; Q3 pending scope (confirm); Q4 start order.
+- Prototype test evidence was added to `docs/quality/TESTING.md`.
+- This branch merged `origin/main` (53e21ed) to pick up D-263…D-266.
+- No production code, no factory change, no merge of #236/#237, no deploy, no server change.
+- **Next:** the owner approves the plan and answers Q1–Q4. Then WP1/WP2/WP3/WP8 start in parallel, each starting from acceptance tests from the reference (#238/#239).
+
 ## 2026-12-10 · Family apps R1: integrated UX round for owner approval (PR #236, NOT merged)
 
 The owner's directive «استكمال واعتماد تجربة المستخدم لقربى — PR #236» was done in `prototype/family-apps-r1/` only.
