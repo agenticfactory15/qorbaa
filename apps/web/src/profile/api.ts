@@ -72,6 +72,7 @@ export function profileErrorText(code: string): string {
     case 'name_invalid': return 'اكتب الاسم بالحروف فقط.';
     case 'mother_exists': return 'والدتك مضافة من قبل.';
     case 'grandfather_name_missing': return 'اكتب اسم والد أمك أولًا.';
+    case 'pending_scope': return 'حتى يتأكد انتسابك تضيف زوجتك أو زوجك وأبناءك فقط.';
     case 'offline': return 'تعذّر الاتصال. تحقق من اتصالك بالإنترنت ثم أعد المحاولة.';
     case 'signed_out': return 'انتهى دخولك. ادخل من جديد.';
     default: return 'حدث خطأ. أعد المحاولة.';

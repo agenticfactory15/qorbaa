@@ -14,15 +14,26 @@ export type JoinChallenge =
   | { state: 'sign_in'; google: boolean; password: boolean }
   | { state: 'reopened' }
   | { state: 'pending_confirm' };
-export interface ClaimAsk { id: string; nasab: string; father: string; given: string; askedAt: string; targetId?: string; asChild?: boolean; gender?: 'm' | 'f' }
+export interface ClaimAsk {
+  id: string; nasab: string; father: string; given: string; askedAt: string; targetId?: string; asChild?: boolean; gender?: 'm' | 'f';
+  wave?: number; expiresAt?: string; inviteContext?: { via: 'family_link' | 'personal_invite'; inviterRelation: string | null };
+}
+export interface SameNameFamily {
+  ref: string; name: string; tribe: string | null; trees: number;
+  card?: { about?: string | null; stats?: { total?: number; men?: number; women?: number; deceased?: number; registered?: number } } | null;
+}
+export interface ClaimQueueItem {
+  id: string; state: string; name?: string; nasab: string; father?: string; relation?: string; targetId: string;
+  family?: string | null; asChild?: boolean; openedAt?: string; askedAt?: string; disputedAt?: string; expiredAt?: string; closedAt?: string;
+}
 
 async function call<T>(path: string, body?: unknown): Promise<T> {
   let r: Response;
   try {
     r = await fetch(`/api/${path}`, { method: body === undefined ? 'GET' : 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
   } catch { throw new ApiError(0, 'offline'); }
-  const json = (await r.json().catch(() => null)) as { error?: string } | null;
-  if (!r.ok) throw new ApiError(r.status, json?.error ?? `http_${r.status}`);
+  const json = (await r.json().catch(() => null)) as ({ error?: string } & Record<string, unknown>) | null;
+  if (!r.ok) throw new ApiError(r.status, json?.error ?? `http_${r.status}`, json ?? {});
   return json as T;
 }
 export interface FamilyInviteOverview {
@@ -31,18 +42,20 @@ export interface FamilyInviteOverview {
   stats: { total: number; men: number; women: number; alive: number; deceased: number; registered: number };
 }
 export const linkInfo = (token: string) => call<{ family: string | null; count: number; overview?: FamilyInviteOverview }>(`join/link/${encodeURIComponent(token)}`);
-export const match = (scope: { token?: string; family?: string; tribe?: string; exactTribe?: boolean }, name: ClaimName) => call<{ match: 'one' | 'many' | 'none' | 'parent'; tier?: 'exact' | 'possible' | 'none'; ask?: number | null }>('join/match', { ...scope, name });
-export const claimChild = (scope: { token?: string; family?: string; tribe?: string; exactTribe?: boolean }, name: ClaimName, gender: 'm' | 'f') => call<JoinChallenge>('join/claim-child', { ...scope, name, gender });
+export const match = (scope: { token?: string; family?: string; tribe?: string; exactTribe?: boolean; familyRef?: string }, name: ClaimName) => call<{ match: 'one' | 'many' | 'none' | 'parent'; tier?: 'exact' | 'possible' | 'none'; ask?: number | null }>('join/match', { ...scope, name });
+export const claimChild = (scope: { token?: string; family?: string; tribe?: string; exactTribe?: boolean; familyRef?: string }, name: ClaimName, gender: 'm' | 'f') => call<JoinChallenge>('join/claim-child', { ...scope, name, gender });
 export const mergeHint = (): Promise<{ family: string; tribe: string | null } | null> => fetch('/api/join/merge-hint', { credentials: 'same-origin' })
   .then(r => (r.ok ? r.text() : '')).then(t => { const v = t ? JSON.parse(t) as { family?: string; tribe?: string | null } : null; return v?.family ? { family: v.family, tribe: v.tribe ?? null } : null; }).catch(() => null);
-export const claim = (scope: { token?: string; family?: string; tribe?: string; exactTribe?: boolean }, name: ClaimName) => call<JoinChallenge>('join/claim', { ...scope, name });
+export const claim = (scope: { token?: string; family?: string; tribe?: string; exactTribe?: boolean; familyRef?: string }, name: ClaimName) => call<JoinChallenge>('join/claim', { ...scope, name });
 export const answerClaim = (challenge: Extract<JoinChallenge, { state: 'question' }>, answer: string) =>
   call<JoinChallenge>('join/answer', { token: challenge.token, attempt: challenge.attempt, answer });
 export const getTribes = (q: string) => call<string[]>(`join/tribes?q=${encodeURIComponent(q)}`);
 export const getFamilies = (name: string) => call<{ name?: string; tribe: string | null; trees: number; suggested?: true }[]>(`join/families?name=${encodeURIComponent(name)}&suggestTribe=1`);
-export const startTree = (b: { family: string; tribe?: string; noTribe?: boolean; newFamily?: boolean; gender: 'm' | 'f'; name: ClaimName; ancestors: string[]; ownFamily?: boolean }) => call<{ ok: true }>('join/start', b);
+export const startTree = (b: { family: string; tribe?: string; noTribe?: boolean; newFamily?: boolean; gender: 'm' | 'f'; name: ClaimName; ancestors: string[]; ownFamily?: boolean; differentFamily?: boolean }) => call<{ ok: true }>('join/start', b);
 export const joinStatus = () => call<JoinStatus>('join/status');
 export const pendingClaims = () => call<ClaimAsk[]>('claims/pending');
+export const disputedClaims = () => call<ClaimQueueItem[]>('claims/disputes');
+export const unlinkedClaims = () => call<ClaimQueueItem[]>('claims/unlinked');
 export const voteClaim = (id: string, answer: 'yes' | 'dont_know' | 'not_him') => call<{ state: string }>(`claims/${id}/vote`, { answer });
 export interface FamilyInvite { slug: string; link: string; text: string }
 export interface FamilyInviteSettings {

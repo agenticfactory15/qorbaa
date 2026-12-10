@@ -558,6 +558,16 @@ export function Confirmations() {
             <p className="lead">{c.asChild
               ? <>{c.gender === 'f' ? 'تقول' : 'يقول'} <b>{c.nasab}</b> إن{c.gender === 'f' ? 'ها ابنة' : 'ه ابن'} {c.targetId ? <a href={`/tree/${c.targetId}`}>{c.father}</a> : c.father}، {c.gender === 'f' ? 'وليست' : 'وليس'} في الشجرة بعد. هل هذا صحيح؟</>
               : <>هل تعرف <b>{c.targetId ? <a href={`/tree/${c.targetId}`}>{c.nasab}</a> : c.nasab}</b>؟ يقول إنه ابن {c.father}.</>}</p>
+            {(c.wave || c.expiresAt || c.inviteContext) && (
+              <p className="hint">
+                {[
+                  c.wave ? `الموجة ${toArabicDigits(c.wave)}` : null,
+                  c.expiresAt ? `تنتهي المهلة في ${formatDay(c.expiresAt)}` : null,
+                  c.inviteContext?.via === 'family_link' ? 'عبر رابط العائلة'
+                    : c.inviteContext?.via === 'personal_invite' ? (c.inviteContext.inviterRelation ? `بدعوة من ${c.inviteContext.inviterRelation}` : 'بدعوة خاصة') : null,
+                ].filter(Boolean).join(' · ')}
+              </p>
+            )}
             {c.targetId && <p className="hint">اضغط الاسم لترى مكانه في الشجرة.</p>}
             {done[c.id] ? <p className="note" role="status">{done[c.id]}</p> : (
               <>

@@ -30,3 +30,4 @@ export const getInvite = (token: string) => call<InviteView>(encodeURIComponent(
 export const verifyFather = (token: string, fatherName: string) =>
   call<VerifyAnswer>(`${encodeURIComponent(token)}/verify`, { method: 'POST', body: JSON.stringify({ fatherName }) });
 export const notMe = (token: string) => call<InviteView>(`${encodeURIComponent(token)}/not-me`, { method: 'POST' });
+export const relativesConfirm = (token: string) => call<{ state: 'pending_confirm' }>(`${encodeURIComponent(token)}/relatives-confirm`, { method: 'POST' });
