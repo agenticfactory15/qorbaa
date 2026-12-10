@@ -10,14 +10,22 @@ const lum = (h: string) => { const [r, g, b] = hex(h).map(v => { const c = v / 2
 export const contrast = (a: string, b: string) => { const [x, y] = [lum(a), lum(b)].sort((m, n) => n - m); return (x! + 0.05) / (y! + 0.05); };
 
 /** The real screens take the family's colours from these token variables (no screen is changed). */
+// The family's colours, in a light and a dark version; proto.css picks one by the viewer's theme (as tokens.css does).
 export const brandVars = (c: AppConfig): CSSProperties => ({
-  ['--primary' as string]: c.primary,
-  ['--primary-strong' as string]: mixHex(c.primary, '#000000', 0.25),
-  ['--primary-soft' as string]: mixHex(c.primary, '#FFFFFF', 0.88),
-  ['--primary-line' as string]: mixHex(c.primary, '#FFFFFF', 0.55),
-  ['--gold' as string]: c.secondary,
-  ['--gold-soft' as string]: mixHex(c.secondary, '#FFFFFF', 0.8),
-  ['--kin' as string]: mixHex(c.primary, c.secondary, 0.35),
+  ['--fam-primary' as string]: c.primary,
+  ['--fam-primary-strong' as string]: mixHex(c.primary, '#000000', 0.25),
+  ['--fam-primary-soft' as string]: mixHex(c.primary, '#FFFFFF', 0.88),
+  ['--fam-primary-line' as string]: mixHex(c.primary, '#FFFFFF', 0.55),
+  ['--fam-gold' as string]: c.secondary,
+  ['--fam-gold-soft' as string]: mixHex(c.secondary, '#FFFFFF', 0.8),
+  ['--fam-kin' as string]: mixHex(c.primary, c.secondary, 0.35),
+  ['--famd-primary' as string]: mixHex(c.primary, '#FFFFFF', 0.5),
+  ['--famd-primary-strong' as string]: mixHex(c.primary, '#FFFFFF', 0.7),
+  ['--famd-primary-soft' as string]: mixHex(c.primary, '#121614', 0.7),
+  ['--famd-primary-line' as string]: mixHex(c.primary, '#121614', 0.4),
+  ['--famd-gold' as string]: mixHex(c.secondary, '#FFFFFF', 0.25),
+  ['--famd-gold-soft' as string]: mixHex(c.secondary, '#121614', 0.75),
+  ['--famd-kin' as string]: mixHex(c.primary, '#FFFFFF', 0.35),
 });
 
 export const SYMBOLS = ['دوائر', 'نخلة', 'نجمة', 'بيت', 'هلال', 'الحرف الأول'];
