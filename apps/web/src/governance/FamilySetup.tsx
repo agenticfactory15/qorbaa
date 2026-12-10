@@ -60,7 +60,24 @@ export function FamilySetupPage() {
           </li>
         ))}</ul>
       </div>
-      <a className="btn quiet" href="/tree">افتح الشجرة</a>
+      <div className="flow">
+        <section className="card flow" aria-labelledby="setup-about-h">
+          <h2 id="setup-about-h" className="subtitle">التعريف بالعائلة</h2>
+          <p className="hint">{s.family.about?.body ? 'تم إعداد نبذة التعريف بالعائلة وتظهر لأفرادها.' : 'أضف سطورًا تعرّف بالعائلة وأصلها لتظهر عند دخول أقاربك.'}</p>
+          <a className="btn quiet small" href={`/family/${s.family.id}`}>{s.family.about?.body ? 'عرض التعريف بالعائلة' : 'اكتب التعريف بالعائلة'}</a>
+        </section>
+        {s.settings?.canEdit && (
+          <section className="card flow" aria-labelledby="setup-gov-h">
+            <h2 id="setup-gov-h" className="subtitle">تنظيم حوكمة العائلة</h2>
+            <p className="hint">{s.settings.version > 0 ? `نمط الحوكمة الحالي: ${s.settings.mode === 'custom' ? 'مخصص' : MODE_TEXT[s.settings.mode].title}.` : 'قواعد الموافقات وتأكيد الانتساب تعمل الآن بالنمط المرن، ويمكنك تعديلها اختياريًا.'}</p>
+            <a className="btn quiet small" href={`/family-settings?family=${s.family.id}`}>تنظيم حوكمة العائلة</a>
+          </section>
+        )}
+      </div>
+      <div className="row-btns">
+        <a className="btn primary" href="/feed">ادخل إلى مجتمع عائلتكم</a>
+        <a className="btn quiet" href="/tree">افتح الشجرة</a>
+      </div>
     </section>
   );
 }

@@ -37,19 +37,33 @@ export interface ProfileView {
   completion: Completion;
 }
 
-/** D-119: one explainable score over the member's own details and his close relatives' links. */
-export type ItemState = 'done' | 'missing' | 'none' | 'unknown';
-export interface CompletionItem { key: string; group: 'self' | 'family'; state: ItemState; count?: number; declarable: boolean }
+/** D-119 / D-273(6): thirteen equal items (done = 1, partial = 0.5, missing/unknown = 0; none/closed excluded). */
+export type ItemState = 'done' | 'partial' | 'missing' | 'none' | 'unknown';
+export interface CompletionItem { key: string; group: 'self' | 'family'; state: ItemState; weight: number; count?: number; declarable: boolean; closed?: boolean }
 export interface Completion {
-  percent: number; items: CompletionItem[]; next: string | null;
+  percent: number; allDone: boolean; items: CompletionItem[]; next: string | null;
   self: { done: number; total: number }; family: { done: number; total: number };
   /** Separate encouragement, never part of the percentage: close living relatives who joined. */
   invites: { joined: number; total: number };
   // Kept for older clients.
   done: string[]; missing: string[]; relatives: { joined: number; total: number };
 }
-export const DECLARABLE = ['brothers', 'sisters', 'spouse', 'children'] as const;
+export const DECLARABLE = [
+  'brothers', 'sisters', 'spouse', 'children',
+  'paternal_uncles', 'paternal_aunts', 'maternal_uncles', 'maternal_aunts',
+] as const;
 export type Declarable = (typeof DECLARABLE)[number];
+const MULTI_DECLARABLE = new Set<Declarable>([
+  'brothers', 'sisters', 'children', 'paternal_uncles', 'paternal_aunts', 'maternal_uncles', 'maternal_aunts',
+]);
+const ALL_COMPLETION_KEYS = [
+  'birth', 'city', 'phone', 'father', 'mother',
+  'spouse', 'brothers', 'sisters', 'children',
+  'paternal_uncles', 'paternal_aunts', 'maternal_uncles', 'maternal_aunts',
+] as const;
+const REMINDER_KEYS = new Set<string>(['invite', 'life', 'personal', ...ALL_COMPLETION_KEYS]);
+export interface ReminderEntry { key: string; kind: 'general' | 'completion'; title: string; detail?: string; href: string }
+export interface RemindersView { active: ReminderEntry[]; closed: ReminderEntry[]; hasActive: boolean }
 
 const bad = (error: string) => new BadRequestException({ error });
 
@@ -134,7 +148,7 @@ export class ProfileService {
       [p.personId],
     );
     const birth = row.birth_calendar && row.birth_year ? { calendar: row.birth_calendar, year: row.birth_year } : null;
-    const completion = await this.completion(p.personId, { birth: !!birth, city: !!row.city, phone: !!row.phone_e164 });
+    const completion = await this.completion(p.personId, { birth: !!birth, city: !!row.city, phone: !!row.phone_e164 }, accountId);
     return {
       personId: p.personId,
       gender: p.gender,
@@ -156,51 +170,93 @@ export class ProfileService {
   }
 
   /**
-   * D-119 «اكتمال ملفك وعائلتك»: his own details (birth year, city, phone) and his close relatives' links (father,
-   * mother, brothers, sisters, spouse, children). A category he declared «لا يوجد» leaves the denominator; «لا أعرف» and
-   * an empty category stay missing. A recorded relative always wins over a declaration. Relatives who have not joined
-   * count as recorded; joining is a separate encouragement (invites), never part of the percentage.
+   * D-119 / D-273(6) «اكتمال ملفك وعائلتك»: 13 equal items (3 own details + 10 close/extended family categories).
+   * Single items score 1 when recorded; multi-relative categories score 0.5 until confirmed 'complete' (1).
+   * Categories declared «ليس لدي» ('none') or closed as reminders leave the denominator. Join ratio stays independent.
    */
-  async completion(personId: string, own: { birth: boolean; city: boolean; phone: boolean }): Promise<Completion> {
+  private async completion(personId: string, own: { birth: boolean; city: boolean; phone: boolean }, accountIdIn?: string): Promise<Completion> {
     const kin = (await this.kinship.engineFor(personId))!;
     const parents = kin.parents(personId);
     const father = parents.find(x => kin.male(x)), mother = parents.find(x => !kin.male(x));
     const sibs = [...new Set(parents.flatMap(x => kin.children(x)))].filter(x => x !== personId);
+    const fatherSibs = father ? [...new Set(kin.parents(father).flatMap(gp => kin.children(gp)))].filter(x => x !== father) : [];
+    const motherSibs = mother ? [...new Set(kin.parents(mother).flatMap(gp => kin.children(gp)))].filter(x => x !== mother) : [];
     const counts: Record<Declarable, number> = {
-      brothers: sibs.filter(x => kin.male(x)).length, sisters: sibs.filter(x => !kin.male(x)).length,
-      spouse: new Set(kin.marriages(personId).map(m => m.spouse)).size, children: kin.children(personId).length,
+      spouse: new Set(kin.marriages(personId).map(m => m.spouse)).size,
+      brothers: sibs.filter(x => kin.male(x)).length,
+      sisters: sibs.filter(x => !kin.male(x)).length,
+      children: kin.children(personId).length,
+      paternal_uncles: fatherSibs.filter(x => kin.male(x)).length,
+      paternal_aunts: fatherSibs.filter(x => !kin.male(x)).length,
+      maternal_uncles: motherSibs.filter(x => kin.male(x)).length,
+      maternal_aunts: motherSibs.filter(x => !kin.male(x)).length,
     };
-    const decl = new Map((await this.pool.query<{ category: Declarable; state: 'none' | 'unknown' }>('select category, state from relative_declaration where person_id = $1', [personId])).rows.map(r => [r.category, r.state]));
-    const items: CompletionItem[] = [
-      { key: 'birth', group: 'self', state: own.birth ? 'done' : 'missing', declarable: false },
-      { key: 'city', group: 'self', state: own.city ? 'done' : 'missing', declarable: false },
-      { key: 'phone', group: 'self', state: own.phone ? 'done' : 'missing', declarable: false },
-      { key: 'father', group: 'family', state: father ? 'done' : 'missing', declarable: false },
-      { key: 'mother', group: 'family', state: mother ? 'done' : 'missing', declarable: false },
-      ...DECLARABLE.map((k): CompletionItem => ({ key: k, group: 'family', count: counts[k], declarable: true,
-        state: counts[k] > 0 ? 'done' : decl.get(k) ?? 'missing' })),
+    const accountId = accountIdIn ?? (await this.pool.query<{ account_id: string | null }>('select account_id from person where id = $1', [personId])).rows[0]?.account_id ?? null;
+    const decl = new Map((await this.pool.query<{ category: Declarable; state: 'none' | 'unknown' | 'complete' }>(
+      'select category, state from relative_declaration where person_id = $1', [personId],
+    )).rows.map(r => [r.category, r.state]));
+    const closedSet = accountId
+      ? new Set((await this.pool.query<{ reminder_key: string }>(
+          "select reminder_key from account_reminder_state where account_id = $1 and state = 'closed'", [accountId],
+        )).rows.map(r => r.reminder_key))
+      : new Set<string>();
+
+    const rawItems: CompletionItem[] = [
+      { key: 'birth', group: 'self', state: own.birth ? 'done' : 'missing', weight: own.birth ? 1 : 0, declarable: false },
+      { key: 'city', group: 'self', state: own.city ? 'done' : 'missing', weight: own.city ? 1 : 0, declarable: false },
+      { key: 'phone', group: 'self', state: own.phone ? 'done' : 'missing', weight: own.phone ? 1 : 0, declarable: false },
+      { key: 'father', group: 'family', state: father ? 'done' : 'missing', weight: father ? 1 : 0, declarable: false },
+      { key: 'mother', group: 'family', state: mother ? 'done' : 'missing', weight: mother ? 1 : 0, declarable: false },
+      ...DECLARABLE.map((k): CompletionItem => {
+        const c = counts[k];
+        const d = decl.get(k);
+        if (c > 0) {
+          const isDone = !MULTI_DECLARABLE.has(k) || d === 'complete';
+          return { key: k, group: 'family', count: c, declarable: true, state: isDone ? 'done' : 'partial', weight: isDone ? 1 : 0.5 };
+        }
+        const st: ItemState = d === 'none' ? 'none' : d === 'unknown' ? 'unknown' : 'missing';
+        return { key: k, group: 'family', count: 0, declarable: true, state: st, weight: 0 };
+      }),
     ];
-    const applies = items.filter(i => i.state !== 'none');
+    const items = rawItems.map(i => ({ ...i, closed: i.state !== 'done' && i.state !== 'none' && closedSet.has(i.key) }));
+    const applies = items.filter(i => i.state !== 'none' && !i.closed);
     const done = applies.filter(i => i.state === 'done');
+    const totalWeight = applies.reduce((sum, i) => sum + i.weight, 0);
     const part = (g: 'self' | 'family') => ({ done: done.filter(i => i.group === g).length, total: applies.filter(i => i.group === g).length });
-    const near = (await this.kinship.relativesWithin(personId, 3)).filter(x => x.alive);
+    const rawNear = (await this.kinship.relativesWithin(personId, 3)).filter(x => x.alive);
+    let near = rawNear;
+    if (accountId && rawNear.length) {
+      const vis = await this.pool.query<{ id: string }>(
+        `select p.id from person p where p.id = any($1::uuid[])
+            and (p.account_id is null or not exists (
+              select 1 from block b where (b.blocker_account_id = $2 and b.blocked_account_id = p.account_id)
+                                       or (b.blocker_account_id = p.account_id and b.blocked_account_id = $2)
+            ))`,
+        [rawNear.map(x => x.id), accountId],
+      );
+      const okIds = new Set(vis.rows.map(r => r.id));
+      near = rawNear.filter(x => okIds.has(x.id));
+    }
     const joined = near.filter(x => x.joined).length;
     return {
-      percent: applies.length ? Math.round((100 * done.length) / applies.length) : 100,
+      percent: applies.length ? Math.round((100 * totalWeight) / applies.length) : 100,
+      allDone: applies.every(i => i.state === 'done'),
       items, next: applies.find(i => i.state !== 'done')?.key ?? null,
       self: part('self'), family: part('family'), invites: { joined, total: near.length },
       done: done.map(i => i.key), missing: applies.filter(i => i.state !== 'done').map(i => i.key), relatives: { joined, total: near.length },
     };
   }
 
-  /** «ليس لدي إخوة» / «لا أعرف» / withdrawn (state null). Refused while such a relative is recorded (it would hide him). */
+  /** «ليس لدي إخوة» / «لا أعرف» / «نعم، جميعهم مسجلون» ('complete') / withdrawn (null). */
   async declare(accountId: string, categoryIn: unknown, stateIn: unknown): Promise<ProfileView> {
     const p = await this.me(accountId);
     if (!DECLARABLE.includes(categoryIn as Declarable)) throw bad('category_invalid');
     const category = categoryIn as Declarable;
-    if (stateIn !== 'none' && stateIn !== 'unknown' && stateIn !== null) throw bad('state_invalid');
-    const c0 = await this.completion(p.personId, { birth: true, city: true, phone: true });
-    if (stateIn === 'none' && (c0.items.find(i => i.key === category)?.count ?? 0) > 0) throw new ConflictException({ error: 'relatives_exist' });
+    if (stateIn !== 'none' && stateIn !== 'unknown' && stateIn !== 'complete' && stateIn !== null) throw bad('state_invalid');
+    const c0 = await this.completion(p.personId, { birth: true, city: true, phone: true }, accountId);
+    const count = c0.items.find(i => i.key === category)?.count ?? 0;
+    if (stateIn === 'none' && count > 0) throw new ConflictException({ error: 'relatives_exist' });
+    if (stateIn === 'complete' && count === 0) throw new ConflictException({ error: 'no_relatives_recorded' });
     await tx(this.pool, async c => {
       const before = (await c.query('select state from relative_declaration where person_id = $1 and category = $2', [p.personId, category])).rows[0]?.state ?? null;
       if (stateIn === null) await c.query('delete from relative_declaration where person_id = $1 and category = $2', [p.personId, category]);
@@ -209,6 +265,83 @@ export class ProfileService {
       await changeSet(c, accountId, 'profile.declaration', { person: p.personId, category, before, after: stateIn });
     });
     return this.view(accountId);
+  }
+
+  private async unknownLifeCount(accountId: string, personId: string): Promise<number> {
+    const kin = await this.kinship.engineFor(personId);
+    if (!kin) return 0;
+    const near = await this.kinship.relativesWithin(personId, 2);
+    const ids = near.filter(x => kin.close(personId, x.id) || x.degree <= 2).map(x => x.id);
+    if (!ids.length) return 0;
+    const hidden = await hiddenFrom(this.pool, kin, personId, ids);
+    const visibleIds = ids.filter(id => !hidden.has(id));
+    if (!visibleIds.length) return 0;
+    const r = await this.pool.query<{ count: number }>(
+      `select count(*)::int as count from person p
+        where p.id = any($1::uuid[]) and p.life_status = 'unknown' and p.removed_at is null
+          and (p.account_id is null or not exists (
+            select 1 from block b where (b.blocker_account_id = $2 and b.blocked_account_id = p.account_id)
+                                     or (b.blocker_account_id = p.account_id and b.blocked_account_id = $2)
+          ))`,
+      [visibleIds, accountId],
+    );
+    return r.rows[0]?.count ?? 0;
+  }
+
+  /** C6 reminders: derived unmet goals split by open vs closed state; met goals auto-hide from both lists. */
+  async reminders(accountId: string): Promise<RemindersView> {
+    const v = await this.view(accountId);
+    const c = v.completion;
+    const closedSet = new Set((await this.pool.query<{ reminder_key: string }>(
+      "select reminder_key from account_reminder_state where account_id = $1 and state = 'closed'", [accountId],
+    )).rows.map(r => r.reminder_key));
+    const candidates: ReminderEntry[] = [];
+    if (c.invites.total > 0 && c.invites.joined < c.invites.total) {
+      candidates.push({
+        key: 'invite', kind: 'general', title: 'ادعُ أقاربك غير المنضمين',
+        detail: `${c.invites.total - c.invites.joined} من أقاربك لم ينضموا بعد`, href: '/invite',
+      });
+    }
+    const lifeUnknown = await this.unknownLifeCount(accountId, v.personId);
+    if (lifeUnknown > 0) {
+      candidates.push({
+        key: 'life', kind: 'general', title: 'حدّث حالة الحياة لكبار السن',
+        detail: `${lifeUnknown} من أقاربك حالتهم غير مسجلة`, href: '/relatives',
+      });
+    }
+    if (!v.birth || !v.city || !v.phone) {
+      candidates.push({
+        key: 'personal', kind: 'general', title: 'أكمل بياناتك الشخصية',
+        detail: 'المدينة والجوال وسنة الميلاد، ومن يراها', href: '/profile/complete',
+      });
+    }
+    const labels: Record<string, string> = {
+      birth: 'سنة ميلادك', city: 'مدينتك', phone: 'رقم جوالك', father: 'الأب', mother: 'الأم',
+      spouse: v.gender === 'm' ? 'الزوجة' : 'الزوج', brothers: 'الإخوة', sisters: 'الأخوات', children: 'الأبناء والبنات',
+      paternal_uncles: 'الأعمام', paternal_aunts: 'العمات', maternal_uncles: 'الأخوال', maternal_aunts: 'الخالات',
+    };
+    for (const item of c.items) {
+      if (item.state === 'done' || item.state === 'none') continue;
+      candidates.push({
+        key: item.key, kind: 'completion', title: labels[item.key] ?? item.key,
+        href: item.group === 'self' ? '/profile/complete' : '/relatives',
+      });
+    }
+    const active = candidates.filter(x => !closedSet.has(x.key));
+    const closed = candidates.filter(x => closedSet.has(x.key));
+    return { active, closed, hasActive: active.length > 0 };
+  }
+
+  async setReminderState(accountId: string, key: unknown, state: unknown): Promise<RemindersView> {
+    await this.me(accountId);
+    if (typeof key !== 'string' || !REMINDER_KEYS.has(key)) throw bad('reminder_invalid');
+    if (state !== 'closed' && state !== 'open') throw bad('state_invalid');
+    await this.pool.query(
+      `insert into account_reminder_state (account_id, reminder_key, state) values ($1, $2, $3)
+       on conflict (account_id, reminder_key) do update set state = excluded.state, updated_at = now()`,
+      [accountId, key, state],
+    );
+    return this.reminders(accountId);
   }
 
   async setNameDetails(accountId: string, nicknameIn: unknown, kunyaIn: unknown): Promise<ProfileView> {

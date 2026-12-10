@@ -84,6 +84,13 @@ export class InviteSendService {
         crossRelation = linked.relation;
       }
       if (id === me?.personId) throw new BadRequestException({ error: 'not_for_self' });
+      if (me) {
+        const linked = (await this.pool.query<{ matched_person_id: string }>('select matched_person_id from person_family_link where person_id = $1 and matched_person_id is not null', [id])).rows[0];
+        if (linked) {
+          const { focusedPerson } = await limitedRelatives(this.pool, me.personId, accountId, { id: linked.matched_person_id, local: false });
+          if (!focusedPerson || focusedPerson.veiled) throw new NotFoundException({ error: 'not_found' });
+        }
+      }
       const p = (await this.pool.query<{ given: string; saved: boolean; life_status: string }>(
         `select pn.given, ${signInSaved('p.account_id')} as saved, p.life_status from person p join person_name pn on pn.person_id = p.id where p.id = $1`, [id])).rows[0]!;
       // Joined for good only once he saved his sign-in (D-092); before that a new invitation reopens his account.

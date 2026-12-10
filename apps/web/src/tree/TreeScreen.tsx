@@ -527,7 +527,7 @@ function FamilyPanel({ person, canImport, onShare }: { canImport: boolean; perso
  * #83 «أقاربه»: on a phone the counts come first (one line); each group opens to its names, which open the person.
  * The server supplies the name or «كريمة» according to the person’s privacy setting.
  */
-function KinSection({ personId, his, onGo }: { personId: string; his: string; onGo: (id: string, restricted?: true) => void }) {
+export function KinSection({ personId, his, onGo, canInvite = false }: { personId: string; his: string; onGo: (id: string, restricted?: true) => void; canInvite?: boolean }) {
   const [k, setK] = useState<KinOf | null>(null);
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
@@ -563,14 +563,15 @@ function KinSection({ personId, his, onGo }: { personId: string; his: string; on
       <p className="kin-sum">{shown.map(({ label, list, hidden }) => `${label} ${toArabicDigits(list.length + hidden)}`).join(' · ')}</p>
       {shown.map(({ label, list, hidden }) => {
         return (
-          <details key={label} className="kin-g">
+          <details key={label} className="kin-g" open={canInvite}>
             <summary>{label} <small>({toArabicDigits(list.length + hidden)})</small></summary>
             {list.length > 0 && <ul className="kids">{list.map(x => (
               <li key={x.id}><button type="button" onClick={() => onGo(x.id, x.restricted)}>
                 {!x.restricted && <i className={`mk ${x.alive === false ? 'dd' : x.registered ? 'rg' : 'ng'}`} aria-hidden="true" />}
                 <span className="nm">{x.name}<small>{[relativeLabel(x.title, his), x.half && (x.gender === 'm' ? `أخ ${x.half}` : `أخت ${x.half}`)].filter(Boolean).join(' · ')}</small></span>
                 <span className="go" aria-hidden="true">←</span>
-              </button></li>
+              </button>
+              {canInvite && !x.restricted && !x.veiled && !x.linked && !x.registered && x.alive !== false && <InviteButton personId={x.id} label={x.gender === 'f' ? 'ادعُها' : 'ادعُه'} />}</li>
             ))}</ul>}
             {hidden > 0 && <p className="hidden-n">و{toArabicDigits(hidden)} مخفيات</p>}
           </details>

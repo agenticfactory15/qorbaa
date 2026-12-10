@@ -145,7 +145,7 @@ describe('WP4 /relatives route (D-271, F5-03)', () => {
 
     // «أضف قريبًا» button opens AddRelativeSheet for me (fahd).
     fireEvent.click(screen.getByRole('button', { name: /أضف قريبًا/ }));
-    expect(await screen.findByRole('dialog')).toBeTruthy();
+    expect(await screen.findByRole('dialog', { name: /أضف قريبًا/ })).toBeTruthy();
   });
 });
 
@@ -204,7 +204,8 @@ describe('WP4 13-item completion, partial->complete, disabled none, and reminder
     render(<Root path="/profile/complete?summary=1" search="?summary=1" />);
 
     // Renders all 13 completion categories (including extended 4 uncle/aunt categories).
-    expect(await screen.findByText(/سنة ميلادك/)).toBeTruthy();
+    expect(await screen.findByRole('progressbar', { name: 'اكتمال ملفك وعائلتك' })).toBeTruthy();
+    expect(screen.getAllByText(/سنة ميلادك/).length).toBeGreaterThan(0);
     for (const label of ['أبوك', 'أمك', 'زوجتك', 'إخوتك', 'أخواتك', 'أبناؤك وبناتك', 'أعمامك', 'عماتك', 'أخوالك', 'خالاتك']) {
       expect(screen.getAllByText(new RegExp(label)).length).toBeGreaterThan(0);
     }
@@ -212,7 +213,7 @@ describe('WP4 13-item completion, partial->complete, disabled none, and reminder
     // Partial item ('sisters', count: 1) shows 'جزئي', button «نعم، جميعهم مسجلون», and disabled «ليس لدي»/«ليس لي».
     expect(screen.getByText(/جزئي/)).toBeTruthy();
     const confirmAllBtn = screen.getByRole('button', { name: /نعم، جميعهم مسجلون/ });
-    const sistersRow = confirmAllBtn.closest('li, tr, .completion-item') ?? confirmAllBtn.parentElement!;
+    const sistersRow = (confirmAllBtn.closest('li, tr, .completion-item') ?? confirmAllBtn.parentElement!) as HTMLElement;
     const noneBtnInSisters = within(sistersRow).getByRole('button', { name: /ليس لدي|ليس لي/ }) as HTMLButtonElement;
     expect(noneBtnInSisters.disabled).toBe(true);
 

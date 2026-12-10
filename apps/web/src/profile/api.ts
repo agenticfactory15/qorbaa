@@ -39,14 +39,36 @@ async function call<T>(path: string, method = 'GET', body?: unknown): Promise<T>
   return json as T;
 }
 
-/** D-119 «اكتمال ملفك وعائلتك». */
-export type ItemState = 'done' | 'missing' | 'none' | 'unknown';
-export interface CompletionItem { key: string; group: 'self' | 'family'; state: ItemState; count?: number; declarable: boolean }
+/** D-119 / D-273(6) «اكتمال ملفك وعائلتك». */
+export type ItemState = 'done' | 'partial' | 'missing' | 'none' | 'unknown';
+export interface CompletionItem { key: string; group: 'self' | 'family'; state: ItemState; weight?: number; count?: number; declarable: boolean; closed?: boolean }
 export interface Completion {
-  percent: number; done: string[]; missing: string[]; relatives: { joined: number; total: number };
+  percent: number; allDone?: boolean; done: string[]; missing: string[]; relatives: { joined: number; total: number };
   items?: CompletionItem[]; next?: string | null; self?: { done: number; total: number }; family?: { done: number; total: number }; invites?: { joined: number; total: number };
 }
-export const declare = (category: string, state: 'none' | 'unknown' | null) => call<Profile>('/declarations', 'PUT', { category, state });
+export interface ReminderEntry { key: string; kind: 'general' | 'completion'; title: string; detail?: string; href?: string }
+export interface RemindersView { active: ReminderEntry[]; closed: ReminderEntry[]; hasActive: boolean }
+
+export const declare = (category: string, state: 'none' | 'unknown' | 'complete' | null) => call<Profile>('/declarations', 'PUT', { category, state });
+export async function getReminders(): Promise<RemindersView> {
+  let r: Response;
+  try { r = await fetch('/api/reminders', { credentials: 'same-origin' }); }
+  catch { throw new ApiError(0, 'offline'); }
+  const json = (await r.json().catch(() => null)) as RemindersView | { error?: string } | null;
+  if (!r.ok) throw new ApiError(r.status, (json as { error?: string } | null)?.error ?? `http_${r.status}`);
+  return json as RemindersView;
+}
+export async function setReminderState(key: string, state: 'closed' | 'open'): Promise<RemindersView> {
+  let r: Response;
+  try {
+    r = await fetch(`/api/reminders/${encodeURIComponent(key)}`, {
+      method: 'PUT', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ state }),
+    });
+  } catch { throw new ApiError(0, 'offline'); }
+  const json = (await r.json().catch(() => null)) as RemindersView | { error?: string } | null;
+  if (!r.ok) throw new ApiError(r.status, (json as { error?: string } | null)?.error ?? `http_${r.status}`);
+  return json as RemindersView;
+}
 export const getProfile = () => call<Profile>('');
 export const setNameDetails = (nickname: string, kunya: string) => call<Profile>('/name-details', 'PUT', { nickname, kunya });
 export const setBirth = (calendar: 'hijri_umq' | 'greg', year: number) => call<Profile>('/birth', 'PUT', { calendar, year });
@@ -78,6 +100,7 @@ export function profileErrorText(code: string): string {
     case 'city_invalid': return 'اختر مدينة من القائمة.';
     case 'name_invalid': return 'اكتب الاسم بالحروف فقط.';
     case 'mother_exists': return 'والدتك مضافة من قبل.';
+    case 'no_relatives_recorded': return 'أضف قريبًا واحدًا على الأقل في هذه الفئة قبل تأكيد اكتمالها.';
     case 'grandfather_name_missing': return 'اكتب اسم والد أمك أولًا.';
     case 'offline': return 'تعذّر الاتصال. تحقق من اتصالك بالإنترنت ثم أعد المحاولة.';
     case 'gov_pending': return 'أُرسل التعديل للمراجعة حسب إعدادات العائلة، ولن يظهر قبل اعتماده. تابعه في «طلباتي».';
