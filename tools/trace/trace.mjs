@@ -23,6 +23,8 @@
  */
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
+import { discoverChangedFiles, selectUnified } from './verify.mjs';
+import { digest, executionConfig, gitIdentity, sha, validateReceipt } from './evidence.mjs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -507,7 +509,8 @@ export function checkTraceability({ root = DEFAULT_ROOT, mapPath = path.join(roo
     }
   }
   const declaredGaps = map.declaredGaps || {};
-  for (const critReq of map.criticalRequirements || []) {
+  // Check every canonical requirement. Removing a label from criticalRequirements cannot remove this obligation.
+  for (const critReq of new Set([...reqIds, ...(map.criticalRequirements || [])])) {
     const count = linkedByReq.get(critReq) || 0;
     const gap = declaredGaps[critReq];
     if (count === 0 && !(gap && gap.ticket && gap.reason)) {
@@ -515,6 +518,11 @@ export function checkTraceability({ root = DEFAULT_ROOT, mapPath = path.join(roo
     }
   }
 
+  for (const [id, clause] of Object.entries(map.clauseRegistry || {})) {
+    if (!(clause.parentReqs || []).length || clause.parentReqs.some(r => !reqIds.has(r))) errors.push(id + ': invalid or missing canonical parent');
+    const linked = map.scenarios.some(s => s.kind === 'functional' && s.clauses?.includes(id));
+    if (!linked && !clause.gap) errors.push(id + ': no functional scenario or explicit gap');
+  }
   return {
     ok: errors.length === 0,
     reqCount: reqIds.size,
@@ -591,16 +599,7 @@ export function parseExecutionResults(root, resultsPath) {
   throw new Error(`Unsupported or unrecognized execution results format in ${resultsPath}. Supported: Vitest JSON (testResults[]) or qorbaa-results-v1.`);
 }
 
-function resolveGitState(root) {
-  let commit = 'unknown';
-  let worktreeDirty = false;
-  try {
-    commit = execFileSync('git', ['rev-parse', '--short', 'HEAD'], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
-    const st = execFileSync('git', ['status', '--porcelain'], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
-    worktreeDirty = st.length > 0;
-  } catch { /* ignore */ }
-  return { commit, worktreeDirty };
-}
+const resolveGitState = gitIdentity;
 
 export function generateReport({
   root = DEFAULT_ROOT,
@@ -634,9 +633,9 @@ export function generateReport({
     if ((parsed.skippedCount || 0) > 0) {
       integrityIssues.push(`skipped_or_blocked_assertions: ${parsed.skippedCount} assertion(s) were skipped/blocked (possible missing prerequisite such as TEST_DATABASE_URL)`);
     }
-    if (!parsed.rawCommit && !commit) {
+    if (!sha(parsed.rawCommit)) {
       integrityIssues.push('missing_commit_metadata: execution results lack commit SHA provenance');
-    } else if (parsed.rawCommit && gitState.commit !== 'unknown' && !gitState.commit.startsWith(parsed.rawCommit) && !parsed.rawCommit.startsWith(gitState.commit)) {
+    } else if (parsed.rawCommit !== gitState.commit || (commit && commit !== parsed.rawCommit)) {
       integrityIssues.push(`stale_commit_mismatch: results commit "${parsed.rawCommit}" != current HEAD "${gitState.commit}"`);
     }
     if (gitState.worktreeDirty && !allowDirty) {
@@ -791,9 +790,45 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
     const allowDirty = rest.includes('--allow-dirty');
     const getArg = flag => { const i = rest.indexOf(flag); return i >= 0 ? rest[i + 1] : null; };
     const resultsPath = getArg('--results');
-    if (cmd === 'gate' && !resultsPath) {
-      console.error('GATE FAILED: --results <json> is mandatory for acceptance gate evaluation');
-      process.exit(1);
+    if (strict) {
+      const base = getArg('--base');
+      const expectedProfile = getArg('--expected-config');
+      if (!resultsPath || !sha(base) || !expectedProfile || write ||
+          ['--commit','--config','--allow-dirty','--expected-scope'].some(flag => rest.includes(flag))) {
+        console.error('Strict evidence requires --results, exact --base SHA and --expected-config profile. Overrides and report writes are forbidden.');
+        process.exit(1);
+      }
+      try {
+        const identity = gitIdentity(DEFAULT_ROOT);
+        if (!sha(identity.commit) || base === identity.commit) throw new Error('distinct exact base and candidate are required');
+        if (process.env.GITHUB_ACTIONS === 'true') {
+          const event = JSON.parse(readUtf8(process.env.GITHUB_EVENT_PATH));
+          const submitted = event.pull_request;
+          const label = execFileSync('git', ['rev-list','--parents','-n','1',identity.commit],
+            { cwd:DEFAULT_ROOT, encoding:'utf8', env:{...process.env,GIT_NO_REPLACE_OBJECTS:'1'} }).trim();
+          if (process.env.GITHUB_EVENT_NAME !== 'pull_request' || process.env.GITHUB_SHA !== identity.commit ||
+              submitted?.base?.sha !== base || !sha(submitted?.head?.sha) ||
+              label !== [identity.commit,base,submitted.head.sha].join(' ')) throw new Error('candidate does not match trusted event');
+        }
+        execFileSync('git', ['merge-base', '--is-ancestor', base, identity.commit], { cwd:DEFAULT_ROOT, stdio:'ignore' });
+        const changed = discoverChangedFiles(DEFAULT_ROOT, base);
+        const plan = selectUnified({ root:DEFAULT_ROOT, files:changed.files, discoveryError:changed.ok ? null : changed.error, forceFull:rest.includes('--full') });
+        plan.base = base;
+        const receipt = JSON.parse(readUtf8(path.resolve(resultsPath)));
+        const scenarios = JSON.parse(readUtf8(path.join(DEFAULT_ROOT,'docs/quality/trace-map.json'))).scenarios;
+        const errors = validateReceipt(receipt, plan, { root:DEFAULT_ROOT, expectedProfile, scenarios });
+        const expectedSettings = { ...executionConfig(process.env), profile:expectedProfile };
+        if (digest(receipt.config) !== digest(expectedSettings)) errors.push('execution settings differ from verifier environment');
+        if (errors.length) {
+          for (const issue of errors) console.error('ERR:', issue);
+          process.exit(1);
+        }
+        console.log('AUTOMATED EVIDENCE VERIFIED; independent acceptance and manual gates remain separate.');
+      } catch {
+        console.error('Strict gate cannot resolve a clean checkout, exact base, plan or receipt.');
+        process.exit(1);
+      }
+      process.exit(0);
     }
     const res = generateReport({
       write,
@@ -815,7 +850,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
       console.log(`EVIDENCE INTEGRITY GATE PASSED (commit=${res.commit}, format=${res.format}) — note: automated evidence only; manual/evaluator gates remain separate.`);
     }
   } else {
-    console.error('Usage: node tools/trace/trace.mjs <check|report|gate> [--write] [--strict] [--results <json>] [--commit <sha>] [--config <label>] [--expected-config <label>] [--expected-scope <label>] [--allow-dirty]');
+    console.error('Usage: node tools/trace/trace.mjs <check|report|gate> [--write] [--strict] [--results <json>] [--commit <sha>] [--config <label>] [--expected-config <label>] [--expected-scope <label>] [--allow-dirty]; strict gate: --results <receipt.json> --base <40-character SHA> --expected-config <profile> [--full]');
     process.exit(2);
   }
 }

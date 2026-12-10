@@ -1,156 +1,105 @@
 #!/usr/bin/env node
-/**
- * Generatable Critical Permission Matrix validator & report generator (#238 Axis 3).
- *
- * Single authoritative source: `permissionMatrix` inside `docs/quality/trace-map.json`.
- *
- * Guarantees:
- *   - Scans `services/api/src/**\/*.controller.ts` for sensitive controllers; any new sensitive
- *     controller missing from `permissionMatrix.monitoredControllers` FAILS `matrix:check`.
- *   - Verifies every mapped test file exists and inspects actual negative status assertions
- *     (401/403/404/409) and DB persistence/redaction queries (hide UI != deny API).
- *   - Generates `docs/quality/PERMISSION-MATRIX-GENERATED.md` linked to #223/#224/#225.
- */
+/** The generated inventory is a change detector. Adequacy remains an independent review decision. */
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-
 const DEFAULT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
-const SENSITIVE_DIR_RE = /^services\/api\/src\/(identity|invites|join|policy|profile|persons|governance|moderation|changes|imports|ihsan)\//;
+const ACCESS_MARKERS = /\b(?:component_id|componentOf|connected|limited_family_link|AccessService|verifiedLineage|familyServiceAccess|appEligibility)\b/;
 
-export function discoverSensitiveControllers(root) {
-  const results = [];
-  const apiSrc = path.join(root, 'services/api/src');
-  if (!fs.existsSync(apiSrc)) return results;
+export function discoverAccessInventory(root) {
+  const controllers = [];
+  const componentConsumers = [];
   function walk(dir) {
-    for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
-      const full = path.join(dir, ent.name);
-      if (ent.isDirectory()) walk(full);
-      else if (ent.name.endsWith('.controller.ts')) {
-        const rel = path.relative(root, full).replace(/\\/g, '/');
-        if (SENSITIVE_DIR_RE.test(rel)) results.push(rel);
+    for (const ent of fs.readdirSync(dir, { withFileTypes:true })) {
+      const file = path.join(dir, ent.name);
+      if (ent.isDirectory()) walk(file);
+      else if (ent.isFile() && /\.[cm]?tsx?$/.test(ent.name)) {
+        const rel = path.relative(root, file).replaceAll('\\','/');
+        const source = fs.readFileSync(file,'utf8');
+        if (ent.name.endsWith('.controller.ts') || /@\s*Controller\b/.test(source)) controllers.push(rel);
+        if (ACCESS_MARKERS.test(source)) componentConsumers.push(rel);
       }
     }
   }
-  walk(apiSrc);
-  return results.sort();
+  const src = path.join(root,'services/api/src');
+  if (fs.existsSync(src)) walk(src);
+  return { controllers:controllers.sort(), componentConsumers:componentConsumers.sort() };
 }
+export const discoverSensitiveControllers = root => discoverAccessInventory(root).controllers;
 
-function inspectTestFile(root, relFile) {
-  const full = path.join(root, relFile);
-  if (!fs.existsSync(full)) return { exists: false, negAssertions: 0, dbQueries: 0, skipIfDb: false };
-  const c = fs.readFileSync(full, 'utf8');
-  return {
-    exists: true,
-    negAssertions: (c.match(/\b(401|403|404|409)\b/g) || []).length,
-    dbQueries: (c.match(/\.query\s*\(/g) || []).length,
-    skipIfDb: /describe\.skipIf/i.test(c),
-  };
-}
-
-export function checkPermissionMatrix({ root = DEFAULT_ROOT, mapPath = path.join(root, 'docs/quality/trace-map.json') } = {}) {
-  const map = JSON.parse(fs.readFileSync(mapPath, 'utf8'));
+export function checkPermissionMatrix({ root = DEFAULT_ROOT, mapPath = path.join(root,'docs/quality/trace-map.json') } = {}) {
+  const map = JSON.parse(fs.readFileSync(mapPath,'utf8'));
   const pm = map.permissionMatrix;
-  const errors = [];
-  const warnings = [];
-  if (!pm || !Array.isArray(pm.cells)) {
-    return { ok: false, errors: ['permissionMatrix missing in trace-map.json'], warnings, cells: [] };
-  }
-
-  const monitored = new Set(pm.monitoredControllers || []);
-  const liveSensitive = discoverSensitiveControllers(root);
-  for (const ctrl of liveSensitive) {
-    if (!monitored.has(ctrl)) {
-      errors.push(`Unregistered sensitive controller not covered in permissionMatrix: ${ctrl}`);
+  const errors = [], warnings = [];
+  if (!Array.isArray(pm?.cells)) return { ok:false, errors:['permissionMatrix missing'], warnings, cells:[] };
+  const live = discoverAccessInventory(root);
+  const fields = [
+    [live.controllers, pm.monitoredControllers, 'sensitive controller'],
+    [live.componentConsumers, pm.componentConsumers, 'component/access consumer'],
+  ];
+  for (const [scanned, recorded = [], kind] of fields) {
+    if (!Array.isArray(recorded) || new Set(recorded).size !== recorded.length) {
+      errors.push('Invalid inventory: ' + kind);
+      continue;
     }
+    for (const file of scanned) if (!recorded.includes(file)) errors.push('Unregistered ' + kind + ': ' + file);
+    for (const file of recorded) if (!scanned.includes(file)) errors.push('Stale ' + kind + ': ' + file);
   }
-  for (const ctrl of monitored) {
-    if (!fs.existsSync(path.join(root, ctrl))) {
-      errors.push(`Monitored sensitive controller no longer exists: ${ctrl}`);
-    }
-  }
-
-  const evaluated = [];
+  const scenarios = new Map((map.scenarios || []).map(s => [s.id,s]));
+  const ids = new Set();
   for (const cell of pm.cells) {
-    let totalNeg = 0;
-    let totalDb = 0;
-    let anySkipIf = false;
-    for (const tf of cell.mappedTests || []) {
-      const stats = inspectTestFile(root, tf);
-      if (!stats.exists) {
-        errors.push(`${cell.id}: mapped test file missing: ${tf}`);
-      } else {
-        totalNeg += stats.negAssertions;
-        totalDb += stats.dbQueries;
-        if (stats.skipIfDb) anySkipIf = true;
-        if (stats.negAssertions === 0) {
-          warnings.push(`${cell.id}: ${tf} has 0 negative HTTP status assertions (401/403/404/409)`);
-        }
+    if (ids.has(cell.id)) errors.push('Duplicate matrix cell: ' + cell.id);
+    ids.add(cell.id);
+    if (!cell.expectedOutcome || !Array.isArray(cell.evidence)) errors.push(cell.id + ': missing outcome or evidence list');
+    for (const row of cell.evidence || []) {
+      const s = scenarios.get(row.id);
+      if (!s || !row.asserts || !fs.existsSync(path.join(root,s.file))) errors.push(cell.id + ': invalid assertion ' + row.id);
+      if (s?.kind !== 'functional') errors.push(cell.id + ': only functional assertions can be linked as direct evidence');
+    }
+    if (cell.coverageState === 'covered') {
+      if (!cell.evidence?.length || !/^[a-f0-9]{40}$/.test(cell.independentReview?.commit || '') ||
+          !/^https:\/\/github\.com\/agenticfactory15\/qorbaa\/pull\/\d+#pullrequestreview-\d+$/.test(cell.independentReview?.url || '')) {
+        errors.push(cell.id + ': covered requires independently reviewed exact-commit assertions');
       }
-    }
-    if (cell.coverageState === 'covered' && (totalNeg === 0 || totalDb === 0)) {
-      errors.push(`${cell.id}: marked "covered" without both negative status assertions and DB persistence checks`);
-    }
-    evaluated.push({ ...cell, totalNeg, totalDb, anySkipIf });
+    } else if (!/^#\d+/.test(cell.gapTicket || '')) {
+      errors.push(cell.id + ': open cell needs a tracked gap');
+    } else warnings.push(cell.id + ': ' + cell.coverageState + ' (' + cell.gapTicket + ')');
   }
-
-  return {
-    ok: errors.length === 0,
-    monitoredCount: monitored.size,
-    liveSensitiveCount: liveSensitive.length,
-    cells: evaluated,
-    errors,
-    warnings,
-  };
+  if (root === DEFAULT_ROOT || pm.cells.length) {
+    for (let n=1;n<=7;n++) if (!ids.has('PERM-0'+n)) errors.push('Missing required security family PERM-0'+n);
+  }
+  return { ok:!errors.length, monitoredCount:pm.monitoredControllers?.length || 0, liveSensitiveCount:live.controllers.length,
+    componentCount:live.componentConsumers.length, cells:pm.cells, errors, warnings };
 }
 
 export function generatePermissionMatrixReport({ root = DEFAULT_ROOT, write = false } = {}) {
   const res = checkPermissionMatrix({ root });
   const lines = [
-    '# Generated Critical Permission Matrix (#238 Axis 3)',
+    '# Generated critical permission matrix',
     '',
-    '> **Do not edit manually.** Generated by `pnpm matrix:report` from `permissionMatrix` in [`docs/quality/trace-map.json`](trace-map.json).',
-    '> **Rule:** `hide UI != deny API`. Every cell requires server-side denial (`401`/`403`/`404`/`409`) + data-leak & DB-persistence checks. Adding any new sensitive controller under `services/api/src/` without registering it fails `pnpm matrix:check`.',
+    '> Generated from the [trace map](trace-map.json). Static discovery detects inventory drift. Only independent review establishes adequacy.',
     '',
-    `- **Monitored sensitive controllers:** ${res.monitoredCount} / ${res.liveSensitiveCount} live sensitive controllers`,
-    `- **Critical security cells:** ${res.cells.length} (covered: ${res.cells.filter(c => c.coverageState === 'covered').length}, partial: ${res.cells.filter(c => c.coverageState === 'partial').length}, insufficient/uncovered: ${res.cells.filter(c => c.coverageState === 'uncovered' || c.coverageState === 'insufficient_negative_assertions').length})`,
-    ...(res.warnings.length ? [`- **Adequacy warnings:** ${res.warnings.join('; ')}`] : []),
+    '- API controllers: ' + res.monitoredCount + '/' + res.liveSensitiveCount + '. Component/access consumers: ' + res.componentCount + '.',
+    '- GAP-R5 uses the six separate C0 predicates under D-275. A linked test proves only the named assertion.',
     '',
-    '| ID | Security Family | Actor × State | Surfaces | Mapped Tests | Neg Checks / DB Queries | Coverage State | Gap Ticket |',
-    '|---|---|---|---|---|---:|---|---|',
+    '| Cell | Actor / scope | Expected outcomes | Exact scenario evidence and limit | Independent adequacy | Gap |',
+    '|---|---|---|---|---|---|',
+    ...res.cells.map(c => ['|', c.id, c.actor + ' / ' + c.verificationState, c.expectedOutcome,
+      c.evidence.map(r => r.id + ' — ' + r.asserts).join('; ') || '—', c.coverageState, c.gapTicket || '—', '|'].join(' | ').replace(/^\| \| /,'| ').replace(/ \| \|$/,' |')),
   ];
-
-  for (const c of res.cells) {
-    const tests = (c.mappedTests || []).map(f => `\`${path.basename(f)}\``).join(', ') || '—';
-    lines.push(
-      `| ${c.id} | ${c.family} | \`${c.actor}\` (${c.verificationState}) | ${c.surfaces.join(', ')} | ${tests} | ${c.totalNeg} neg / ${c.totalDb} DB${c.anySkipIf ? ' *(PG16)*' : ''} | \`${c.coverageState}\` | ${c.gapTicket || '—'} |`,
-    );
-  }
-
-  const output = lines.join('\n') + '\n';
-  if (write) {
-    fs.writeFileSync(path.join(root, 'docs/quality/PERMISSION-MATRIX-GENERATED.md'), output, 'utf8');
-  }
+  const output = lines.join('\n')+'\n';
+  if (write && res.ok) fs.writeFileSync(path.join(root,'docs/quality/PERMISSION-MATRIX-GENERATED.md'),output,'utf8');
   return { ...res, output };
 }
-
 if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
-  const [cmd, ...rest] = process.argv.slice(2);
-  if (cmd === 'check') {
-    const res = checkPermissionMatrix();
-    console.log(`matrix:check summary: controllers=${res.monitoredCount}/${res.liveSensitiveCount}, cells=${res.cells.length}, errors=${res.errors.length}, warnings=${res.warnings.length}`);
-    for (const w of res.warnings) console.log('  WARN:', w);
-    if (!res.ok) {
-      for (const e of res.errors) console.error('  ERR:', e);
-      process.exit(1);
-    }
-  } else if (cmd === 'report') {
-    const write = rest.includes('--write');
-    const res = generatePermissionMatrixReport({ write });
-    if (write) console.log(`Wrote docs/quality/PERMISSION-MATRIX-GENERATED.md (cells=${res.cells.length}, warnings=${res.warnings.length})`);
-    else process.stdout.write(res.output);
-  } else {
+  const [command, ...args] = process.argv.slice(2);
+  if (!['check','report'].includes(command)) {
     console.error('Usage: node tools/trace/matrix.mjs <check|report [--write]>');
     process.exit(2);
   }
+  const res = command === 'report' ? generatePermissionMatrixReport({ write:args.includes('--write') }) : checkPermissionMatrix();
+  if (command === 'report' && !args.includes('--write')) process.stdout.write(res.output);
+  console.log('matrix: ' + res.liveSensitiveCount + ' controllers, ' + res.componentCount + ' consumers, ' + res.errors.length + ' errors, ' + res.warnings.length + ' open cells');
+  for (const error of res.errors) console.error(error);
+  process.exitCode = res.ok ? 0 : 1;
 }

@@ -2,7 +2,7 @@
  * Real-Engine Seeded Property-Based Tests for @qurba/kinship (#238 Axis 5).
  *
  * Executes directly against the REAL production `Kinship` class in `packages/kinship/src/index.ts`,
- * comparing results against an independent confirmed-only reference oracle.
+ * checking behavior against the same engine given a confirmed-only input.
  *
  * Seed: 20261210 (override via QORBAA_PROP_SEED for deterministic failure reproduction).
  */
@@ -47,7 +47,7 @@ describe(`@qurba/kinship real-engine property tests (seed=${SEED})`, () => {
         edges.push({ kind, from: `p${fromIdx}`, to: `p${toIdx}`, status, ended: kind === 'S' && rng() < 0.3 });
       }
 
-      // Independent oracle: strip all unconfirmed/disputed P & S edges and disputed M edges
+      // Differential invariant: strip unconfirmed/disputed input before using the same engine.
       const cleanEdges = edges.filter(
         e => (e.kind === 'M' ? e.status !== 'disputed' : e.status === 'confirmed'),
       );

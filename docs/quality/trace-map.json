@@ -13195,6 +13195,56 @@
       ],
       "clauses": [],
       "adequacy": "partial"
+    },
+    {
+      "id": "SC-299D0F71",
+      "file": "tools/trace/hardening.test.mjs",
+      "title": "rejects missing required assertions even when the exact test file passed",
+      "profile": "UNIT",
+      "method": "unit",
+      "kind": "internal",
+      "requirements": [],
+      "adequacy": "partial"
+    },
+    {
+      "id": "SC-38368FB9",
+      "file": "tools/trace/hardening.test.mjs",
+      "title": "rejects missing, partial, or aborted E2E summaries despite successful exit",
+      "profile": "UNIT",
+      "method": "unit",
+      "kind": "internal",
+      "requirements": [],
+      "adequacy": "partial"
+    },
+    {
+      "id": "SC-D000EB48",
+      "file": "tools/trace/hardening.test.mjs",
+      "title": "does not ignore skipped tests in a later pnpm workspace summary",
+      "profile": "UNIT",
+      "method": "unit",
+      "kind": "internal",
+      "requirements": [],
+      "adequacy": "partial"
+    },
+    {
+      "id": "SC-62466A34",
+      "file": "tools/trace/hardening.test.mjs",
+      "title": "rejects partial receipts and caller labels with no known clean provenance",
+      "profile": "UNIT",
+      "method": "unit",
+      "kind": "internal",
+      "requirements": [],
+      "adequacy": "partial"
+    },
+    {
+      "id": "SC-B5077825",
+      "file": "tools/trace/hardening.test.mjs",
+      "title": "never credits a fault for compile errors or missing baseline and restored assertions",
+      "profile": "UNIT",
+      "method": "unit",
+      "kind": "internal",
+      "requirements": [],
+      "adequacy": "partial"
     }
   ],
   "criticalRequirements": [
@@ -13219,6 +13269,190 @@
     "NFR-004": {
       "ticket": "#228",
       "reason": "Shell-only offline SW behavior requires physical device / runtime SW verification beyond unit tests (D-259)."
+    },
+    "FR-003": {
+      "ticket": "#230",
+      "reason": "No direct functional assertion in the pinned catalogue. See REQUIREMENTS-TRACEABILITY.md for approval, applicability, existing manual evidence and implementation status (Superseded · Retired / superseded)."
+    },
+    "FR-005": {
+      "ticket": "#230",
+      "reason": "No direct functional assertion in the pinned catalogue. See REQUIREMENTS-TRACEABILITY.md for approval, applicability, existing manual evidence and implementation status (Approved scope · Deferred, candidate or evidence-gated)."
+    },
+    "FR-016": {
+      "ticket": "#230",
+      "reason": "No direct functional assertion in the pinned catalogue. See REQUIREMENTS-TRACEABILITY.md for approval, applicability, existing manual evidence and implementation status (Approved scope · Deferred, candidate or evidence-gated)."
+    },
+    "FR-017": {
+      "ticket": "#230",
+      "reason": "No direct functional assertion in the pinned catalogue. See REQUIREMENTS-TRACEABILITY.md for approval, applicability, existing manual evidence and implementation status (Approved scope · Deferred, candidate or evidence-gated)."
+    },
+    "FR-018": {
+      "ticket": "#230",
+      "reason": "No direct functional assertion in the pinned catalogue. See REQUIREMENTS-TRACEABILITY.md for approval, applicability, existing manual evidence and implementation status (Superseded · Retired / superseded)."
+    },
+    "FR-041": {
+      "ticket": "#230",
+      "reason": "No direct functional assertion in the pinned catalogue. See REQUIREMENTS-TRACEABILITY.md for approval, applicability, existing manual evidence and implementation status (Approved scope · Deferred, candidate or evidence-gated)."
+    },
+    "FR-042": {
+      "ticket": "#230",
+      "reason": "No direct functional assertion in the pinned catalogue. See REQUIREMENTS-TRACEABILITY.md for approval, applicability, existing manual evidence and implementation status (Approved scope · Deferred, candidate or evidence-gated)."
+    },
+    "FR-043": {
+      "ticket": "#230",
+      "reason": "No direct functional assertion in the pinned catalogue. See REQUIREMENTS-TRACEABILITY.md for approval, applicability, existing manual evidence and implementation status (Approved scope · Deferred, candidate or evidence-gated)."
+    },
+    "FR-044": {
+      "ticket": "#230",
+      "reason": "No direct functional assertion in the pinned catalogue. See REQUIREMENTS-TRACEABILITY.md for approval, applicability, existing manual evidence and implementation status (Approved scope · Deferred, candidate or evidence-gated)."
+    },
+    "FR-052": {
+      "ticket": "#230",
+      "reason": "No direct functional assertion in the pinned catalogue. See REQUIREMENTS-TRACEABILITY.md for approval, applicability, existing manual evidence and implementation status (Approved scope · Deferred, candidate or evidence-gated)."
+    },
+    "FR-053": {
+      "ticket": "#230",
+      "reason": "No direct functional assertion in the pinned catalogue. See REQUIREMENTS-TRACEABILITY.md for approval, applicability, existing manual evidence and implementation status (Approved scope · Deferred, candidate or evidence-gated)."
+    },
+    "FR-054": {
+      "ticket": "#230",
+      "reason": "No direct functional assertion in the pinned catalogue. See REQUIREMENTS-TRACEABILITY.md for approval, applicability, existing manual evidence and implementation status (Approved scope · Deferred, candidate or evidence-gated)."
+    },
+    "FR-056": {
+      "ticket": "#230",
+      "reason": "No direct functional assertion in the pinned catalogue. See REQUIREMENTS-TRACEABILITY.md for approval, applicability, existing manual evidence and implementation status (Approved scope · Deferred, candidate or evidence-gated)."
+    },
+    "FR-071": {
+      "ticket": "#230",
+      "reason": "No direct functional assertion in the pinned catalogue. See REQUIREMENTS-TRACEABILITY.md for approval, applicability, existing manual evidence and implementation status (Superseded · Retired / superseded)."
+    },
+    "FR-072": {
+      "ticket": "#230",
+      "reason": "No direct functional assertion in the pinned catalogue. See REQUIREMENTS-TRACEABILITY.md for approval, applicability, existing manual evidence and implementation status (Approved scope · Deferred, candidate or evidence-gated)."
+    },
+    "FR-073": {
+      "ticket": "#230",
+      "reason": "No direct functional assertion in the pinned catalogue. See REQUIREMENTS-TRACEABILITY.md for approval, applicability, existing manual evidence and implementation status (Superseded · Retired / superseded)."
+    },
+    "FR-109": {
+      "ticket": "#230",
+      "reason": "No direct functional assertion in the pinned catalogue. See REQUIREMENTS-TRACEABILITY.md for approval, applicability, existing manual evidence and implementation status (Delivery undecided · Deferred, candidate or evidence-gated)."
+    },
+    "FR-110": {
+      "ticket": "#230",
+      "reason": "No direct functional assertion in the pinned catalogue. See REQUIREMENTS-TRACEABILITY.md for approval, applicability, existing manual evidence and implementation status (Approved scope · Deferred, candidate or evidence-gated)."
+    },
+    "FR-112": {
+      "ticket": "#230",
+      "reason": "No direct functional assertion in the pinned catalogue. See REQUIREMENTS-TRACEABILITY.md for approval, applicability, existing manual evidence and implementation status (Approved scope · Deferred, candidate or evidence-gated)."
+    },
+    "NFR-010": {
+      "ticket": "#226",
+      "reason": "No direct functional assertion in the pinned catalogue. See REQUIREMENTS-TRACEABILITY.md for approval, applicability, existing manual evidence and implementation status (Approved scope · Current or unresolved / unverified)."
+    },
+    "NFR-021": {
+      "ticket": "#226",
+      "reason": "No direct functional assertion in the pinned catalogue. See REQUIREMENTS-TRACEABILITY.md for approval, applicability, existing manual evidence and implementation status (Approved scope · Current or unresolved / unverified)."
+    },
+    "NFR-024": {
+      "ticket": "#226",
+      "reason": "No direct functional assertion in the pinned catalogue. See REQUIREMENTS-TRACEABILITY.md for approval, applicability, existing manual evidence and implementation status (Approved scope · Current slice / partial)."
+    },
+    "NFR-026": {
+      "ticket": "#226",
+      "reason": "No direct functional assertion in the pinned catalogue. See REQUIREMENTS-TRACEABILITY.md for approval, applicability, existing manual evidence and implementation status (Approved scope · Current or unresolved / unverified)."
+    },
+    "NFR-031": {
+      "ticket": "#226",
+      "reason": "No direct functional assertion in the pinned catalogue. See REQUIREMENTS-TRACEABILITY.md for approval, applicability, existing manual evidence and implementation status (Approved scope · Current or unresolved / unverified)."
+    },
+    "CR-003": {
+      "ticket": "#226",
+      "reason": "No direct functional assertion in the pinned catalogue. See REQUIREMENTS-TRACEABILITY.md for approval, applicability, existing manual evidence and implementation status (Approved scope · Current or unresolved / unverified)."
+    },
+    "CR-005": {
+      "ticket": "#226",
+      "reason": "No direct functional assertion in the pinned catalogue. See REQUIREMENTS-TRACEABILITY.md for approval, applicability, existing manual evidence and implementation status (Approved scope · Current slice / partial)."
+    },
+    "FR-116": {
+      "ticket": "#238",
+      "reason": "No direct functional assertion in the pinned catalogue. See REQUIREMENTS-TRACEABILITY.md for approval, applicability, existing manual evidence and implementation status (unavailable)."
+    },
+    "FR-117": {
+      "ticket": "#238",
+      "reason": "No direct functional assertion in the pinned catalogue. See REQUIREMENTS-TRACEABILITY.md for approval, applicability, existing manual evidence and implementation status (unavailable)."
+    },
+    "FR-118": {
+      "ticket": "#238",
+      "reason": "No direct functional assertion in the pinned catalogue. See REQUIREMENTS-TRACEABILITY.md for approval, applicability, existing manual evidence and implementation status (unavailable)."
+    },
+    "FR-119": {
+      "ticket": "#238",
+      "reason": "No direct functional assertion in the pinned catalogue. See REQUIREMENTS-TRACEABILITY.md for approval, applicability, existing manual evidence and implementation status (unavailable)."
+    },
+    "FR-120": {
+      "ticket": "#238",
+      "reason": "No direct functional assertion in the pinned catalogue. See REQUIREMENTS-TRACEABILITY.md for approval, applicability, existing manual evidence and implementation status (unavailable)."
+    },
+    "FR-121": {
+      "ticket": "#238",
+      "reason": "No direct functional assertion in the pinned catalogue. See REQUIREMENTS-TRACEABILITY.md for approval, applicability, existing manual evidence and implementation status (unavailable)."
+    },
+    "FR-122": {
+      "ticket": "#238",
+      "reason": "No direct functional assertion in the pinned catalogue. See REQUIREMENTS-TRACEABILITY.md for approval, applicability, existing manual evidence and implementation status (unavailable)."
+    },
+    "FR-123": {
+      "ticket": "#238",
+      "reason": "No direct functional assertion in the pinned catalogue. See REQUIREMENTS-TRACEABILITY.md for approval, applicability, existing manual evidence and implementation status (unavailable)."
+    },
+    "FR-124": {
+      "ticket": "#238",
+      "reason": "No direct functional assertion in the pinned catalogue. See REQUIREMENTS-TRACEABILITY.md for approval, applicability, existing manual evidence and implementation status (unavailable)."
+    },
+    "FR-125": {
+      "ticket": "#238",
+      "reason": "No direct functional assertion in the pinned catalogue. See REQUIREMENTS-TRACEABILITY.md for approval, applicability, existing manual evidence and implementation status (unavailable)."
+    },
+    "FR-126": {
+      "ticket": "#238",
+      "reason": "No direct functional assertion in the pinned catalogue. See REQUIREMENTS-TRACEABILITY.md for approval, applicability, existing manual evidence and implementation status (unavailable)."
+    },
+    "FR-127": {
+      "ticket": "#238",
+      "reason": "No direct functional assertion in the pinned catalogue. See REQUIREMENTS-TRACEABILITY.md for approval, applicability, existing manual evidence and implementation status (unavailable)."
+    },
+    "FR-128": {
+      "ticket": "#238",
+      "reason": "No direct functional assertion in the pinned catalogue. See REQUIREMENTS-TRACEABILITY.md for approval, applicability, existing manual evidence and implementation status (unavailable)."
+    },
+    "FR-129": {
+      "ticket": "#238",
+      "reason": "No direct functional assertion in the pinned catalogue. See REQUIREMENTS-TRACEABILITY.md for approval, applicability, existing manual evidence and implementation status (unavailable)."
+    },
+    "FR-130": {
+      "ticket": "#238",
+      "reason": "No direct functional assertion in the pinned catalogue. See REQUIREMENTS-TRACEABILITY.md for approval, applicability, existing manual evidence and implementation status (unavailable)."
+    },
+    "FR-131": {
+      "ticket": "#238",
+      "reason": "No direct functional assertion in the pinned catalogue. See REQUIREMENTS-TRACEABILITY.md for approval, applicability, existing manual evidence and implementation status (unavailable)."
+    },
+    "FR-132": {
+      "ticket": "#238",
+      "reason": "No direct functional assertion in the pinned catalogue. See REQUIREMENTS-TRACEABILITY.md for approval, applicability, existing manual evidence and implementation status (unavailable)."
+    },
+    "FR-133": {
+      "ticket": "#238",
+      "reason": "No direct functional assertion in the pinned catalogue. See REQUIREMENTS-TRACEABILITY.md for approval, applicability, existing manual evidence and implementation status (unavailable)."
+    },
+    "FR-134": {
+      "ticket": "#238",
+      "reason": "No direct functional assertion in the pinned catalogue. See REQUIREMENTS-TRACEABILITY.md for approval, applicability, existing manual evidence and implementation status (unavailable)."
+    },
+    "FR-135": {
+      "ticket": "#238",
+      "reason": "No direct functional assertion in the pinned catalogue. See REQUIREMENTS-TRACEABILITY.md for approval, applicability, existing manual evidence and implementation status (unavailable)."
     }
   },
   "clauseRegistry": {
@@ -13686,24 +13920,777 @@
       ],
       "status": "partial",
       "gap": "#223–#228 (existing A–F & FB-AC01–16 regression)"
+    },
+    "C0": {
+      "source": "https://github.com/agenticfactory15/qorbaa/blob/2a9fcd8ab1389eff932c7ae16f185c99ec54eaba/docs/architecture/FAMILY-APPS-CONTRACTS.md",
+      "parentReqs": [
+        "FR-076",
+        "FR-077",
+        "FR-103",
+        "FR-116",
+        "NFR-020"
+      ],
+      "status": "approved_evidence_pending",
+      "gap": "#223: Six separate predicates across all component consumers, including stale/revoked sessions, family services and protected financial scopes. No component split or rights derived from connectivity."
+    },
+    "C1": {
+      "source": "https://github.com/agenticfactory15/qorbaa/blob/2a9fcd8ab1389eff932c7ae16f185c99ec54eaba/docs/architecture/FAMILY-APPS-CONTRACTS.md",
+      "parentReqs": [
+        "FR-006",
+        "FR-013",
+        "FR-093",
+        "NFR-020"
+      ],
+      "status": "approved_evidence_pending",
+      "gap": "#223: Existing matchers; ambiguous/hidden candidate does not leak; authoritative match prior to write."
+    },
+    "C2": {
+      "source": "https://github.com/agenticfactory15/qorbaa/blob/2a9fcd8ab1389eff932c7ae16f185c99ec54eaba/docs/architecture/FAMILY-APPS-CONTRACTS.md",
+      "parentReqs": [
+        "FR-013",
+        "FR-026",
+        "FR-103"
+      ],
+      "status": "approved_evidence_pending",
+      "gap": "#234: Preview no write; confirm plus valid fingerprint; stale rejection; GAP-R4 per-row saved/pending/review/dependent outcomes."
+    },
+    "C3": {
+      "source": "https://github.com/agenticfactory15/qorbaa/blob/2a9fcd8ab1389eff932c7ae16f185c99ec54eaba/docs/architecture/FAMILY-APPS-CONTRACTS.md",
+      "parentReqs": [
+        "FR-013",
+        "FR-026",
+        "FR-093",
+        "FR-106"
+      ],
+      "status": "approved_evidence_pending",
+      "gap": "#224: No automatic identity merge; one attributed change set; preserve confirmed limited relation and protect undo."
+    },
+    "C4": {
+      "source": "https://github.com/agenticfactory15/qorbaa/blob/2a9fcd8ab1389eff932c7ae16f185c99ec54eaba/docs/architecture/FAMILY-APPS-CONTRACTS.md",
+      "parentReqs": [
+        "FR-004",
+        "FR-006",
+        "FR-094",
+        "FR-121"
+      ],
+      "status": "approved_evidence_pending",
+      "gap": "#234: Existing proof and claim; switching origin cannot carry or skip verification; one account."
+    },
+    "C5": {
+      "source": "https://github.com/agenticfactory15/qorbaa/blob/2a9fcd8ab1389eff932c7ae16f185c99ec54eaba/docs/architecture/FAMILY-APPS-CONTRACTS.md",
+      "parentReqs": [
+        "FR-026",
+        "FR-103"
+      ],
+      "status": "approved_evidence_pending",
+      "gap": "#223: Approval-needed changes pass existing scoped governance; no stale permission or partial state."
+    },
+    "C6": {
+      "source": "https://github.com/agenticfactory15/qorbaa/blob/2a9fcd8ab1389eff932c7ae16f185c99ec54eaba/docs/architecture/FAMILY-APPS-CONTRACTS.md",
+      "parentReqs": [
+        "FR-009",
+        "FR-019"
+      ],
+      "status": "approved_evidence_pending",
+      "gap": "#234: 13 weighted derived items; join ratio and reminder dismissal separate; category assertion invalidates when contradicted."
+    },
+    "C7": {
+      "source": "https://github.com/agenticfactory15/qorbaa/blob/2a9fcd8ab1389eff932c7ae16f185c99ec54eaba/docs/architecture/FAMILY-APPS-CONTRACTS.md",
+      "parentReqs": [
+        "FR-119",
+        "FR-124"
+      ],
+      "status": "approved_evidence_pending",
+      "gap": "#220: D-274: first member invite or non-admin family-origin exposure and positive install signals lock address permanently; uncertainty locks; no alias escape."
+    },
+    "C8": {
+      "source": "https://github.com/agenticfactory15/qorbaa/blob/2a9fcd8ab1389eff932c7ae16f185c99ec54eaba/docs/architecture/FAMILY-APPS-CONTRACTS.md",
+      "parentReqs": [
+        "FR-013",
+        "FR-006",
+        "FR-093"
+      ],
+      "status": "approved_evidence_pending",
+      "gap": "#234: Common outcomes without renaming existing errors; denied and stale outcomes visible and write-free."
+    },
+    "F1": {
+      "source": "https://github.com/agenticfactory15/qorbaa/blob/2a9fcd8ab1389eff932c7ae16f185c99ec54eaba/docs/product/FAMILY-APPS-UX-APPROVAL-236.md",
+      "parentReqs": [
+        "FR-093",
+        "FR-106"
+      ],
+      "status": "approved_evidence_pending",
+      "gap": "#224: Approved bulk import choices and named comparison; stale plan and protected rollback; choices must not bypass caps, confirmation or authority."
+    },
+    "F2": {
+      "source": "https://github.com/agenticfactory15/qorbaa/blob/2a9fcd8ab1389eff932c7ae16f185c99ec54eaba/docs/product/FAMILY-APPS-UX-APPROVAL-236.md",
+      "parentReqs": [
+        "FR-118",
+        "FR-124"
+      ],
+      "status": "approved_evidence_pending",
+      "gap": "#220: Preview alongside publish on permitted role; governed contrast and rollback preserve address lock."
+    },
+    "F3": {
+      "source": "https://github.com/agenticfactory15/qorbaa/blob/2a9fcd8ab1389eff932c7ae16f185c99ec54eaba/docs/product/FAMILY-APPS-UX-APPROVAL-236.md",
+      "parentReqs": [
+        "FR-013",
+        "FR-026"
+      ],
+      "status": "approved_evidence_pending",
+      "gap": "#234: Contextual add-relative service for every permitted target; preview and explicit confirmation; privacy and distinct matching outcomes."
+    },
+    "F4": {
+      "source": "https://github.com/agenticfactory15/qorbaa/blob/2a9fcd8ab1389eff932c7ae16f185c99ec54eaba/docs/product/FAMILY-APPS-UX-APPROVAL-236.md",
+      "parentReqs": [
+        "FR-006",
+        "FR-008",
+        "FR-094"
+      ],
+      "status": "approved_evidence_pending",
+      "gap": "#234: Pending lineal claim adds/invites spouse and children within personal scope only; no family auth or record loss."
+    },
+    "F5": {
+      "source": "https://github.com/agenticfactory15/qorbaa/blob/2a9fcd8ab1389eff932c7ae16f185c99ec54eaba/docs/product/FAMILY-APPS-UX-APPROVAL-236.md",
+      "parentReqs": [
+        "FR-009",
+        "FR-019"
+      ],
+      "status": "approved_evidence_pending",
+      "gap": "#234: Relations stay primary; contextual service placement and shared data; distinguish reminders from real completion."
+    },
+    "F6": {
+      "source": "https://github.com/agenticfactory15/qorbaa/blob/2a9fcd8ab1389eff932c7ae16f185c99ec54eaba/docs/product/FAMILY-APPS-UX-APPROVAL-236.md",
+      "parentReqs": [
+        "FR-116"
+      ],
+      "status": "approved_evidence_pending",
+      "gap": "#220: Approved marketing copy, CTA placement and small-phone rendering; no fabricated participation count."
+    },
+    "WP1": {
+      "source": "https://github.com/agenticfactory15/qorbaa/blob/2a9fcd8ab1389eff932c7ae16f185c99ec54eaba/docs/architecture/FAMILY-APPS-R1-TECH-PLAN.md",
+      "parentReqs": [
+        "FR-093",
+        "FR-106"
+      ],
+      "status": "approved_evidence_pending",
+      "gap": "#224: Draft retention, all rows, preview coherence and protected undo."
+    },
+    "WP2": {
+      "source": "https://github.com/agenticfactory15/qorbaa/blob/2a9fcd8ab1389eff932c7ae16f185c99ec54eaba/docs/architecture/FAMILY-APPS-R1-TECH-PLAN.md",
+      "parentReqs": [
+        "FR-013",
+        "FR-026",
+        "FR-103"
+      ],
+      "status": "approved_evidence_pending",
+      "gap": "#234: C1–C3/C8, FP preview no writes; per-row outcomes and old/new contract parity."
+    },
+    "WP3": {
+      "source": "https://github.com/agenticfactory15/qorbaa/blob/2a9fcd8ab1389eff932c7ae16f185c99ec54eaba/docs/architecture/FAMILY-APPS-R1-TECH-PLAN.md",
+      "parentReqs": [
+        "FR-004",
+        "FR-006",
+        "FR-008",
+        "FR-094"
+      ],
+      "status": "approved_evidence_pending",
+      "gap": "#234: C4 and GAP-R1/R2 pending/disputed transitions; both invites keep proof and single account."
+    },
+    "WP4": {
+      "source": "https://github.com/agenticfactory15/qorbaa/blob/2a9fcd8ab1389eff932c7ae16f185c99ec54eaba/docs/architecture/FAMILY-APPS-R1-TECH-PLAN.md",
+      "parentReqs": [
+        "FR-009",
+        "FR-019"
+      ],
+      "status": "approved_evidence_pending",
+      "gap": "#234: C6 relation-grouped list, completion and reminders."
+    },
+    "WP5": {
+      "source": "https://github.com/agenticfactory15/qorbaa/blob/2a9fcd8ab1389eff932c7ae16f185c99ec54eaba/docs/architecture/FAMILY-APPS-R1-TECH-PLAN.md",
+      "parentReqs": [
+        "FR-116",
+        "FR-119",
+        "FR-121",
+        "NFR-020"
+      ],
+      "status": "approved_evidence_pending",
+      "gap": "#220: Managed host, SSO exact origin, app eligibility and isolated shell."
+    },
+    "WP6": {
+      "source": "https://github.com/agenticfactory15/qorbaa/blob/2a9fcd8ab1389eff932c7ae16f185c99ec54eaba/docs/architecture/FAMILY-APPS-R1-TECH-PLAN.md",
+      "parentReqs": [
+        "FR-118",
+        "FR-119",
+        "FR-124"
+      ],
+      "status": "approved_evidence_pending",
+      "gap": "#220: Theme and publish/preview, C7 permanent lock, role and entitlement boundaries."
+    },
+    "WP7": {
+      "source": "https://github.com/agenticfactory15/qorbaa/blob/2a9fcd8ab1389eff932c7ae16f185c99ec54eaba/docs/architecture/FAMILY-APPS-R1-TECH-PLAN.md",
+      "parentReqs": [
+        "FR-120",
+        "FR-122",
+        "FR-123",
+        "FR-128",
+        "FR-134"
+      ],
+      "status": "approved_evidence_pending",
+      "gap": "#220: Installed device-first recruitment, verified push bind and physical Android/iPhone/WhatsApp; generic lockscreens."
+    },
+    "WP8": {
+      "source": "https://github.com/agenticfactory15/qorbaa/blob/2a9fcd8ab1389eff932c7ae16f185c99ec54eaba/docs/architecture/FAMILY-APPS-R1-TECH-PLAN.md",
+      "parentReqs": [
+        "FR-116"
+      ],
+      "status": "approved_evidence_pending",
+      "gap": "#241: Approved marketing acceptance requires candidate evidence; a separate PR is not an execution on this tree."
+    },
+    "WP9": {
+      "source": "https://github.com/agenticfactory15/qorbaa/blob/2a9fcd8ab1389eff932c7ae16f185c99ec54eaba/docs/architecture/FAMILY-APPS-R1-TECH-PLAN.md",
+      "parentReqs": [
+        "FR-125",
+        "FR-127",
+        "NFR-021"
+      ],
+      "status": "approved_evidence_pending",
+      "gap": "#226: Analytics privacy, lifecycle entitlement and cross-package device/launch gates."
+    },
+    "D-267": {
+      "source": "https://github.com/agenticfactory15/qorbaa/blob/2a9fcd8ab1389eff932c7ae16f185c99ec54eaba/docs/architecture/FAMILY-APPS-R1-TECH-PLAN.md",
+      "parentReqs": [
+        "FR-116"
+      ],
+      "status": "approved_evidence_pending",
+      "gap": "#236: Approved prototype reference, conditional on F1–F6; simulated results are not live service evidence."
+    },
+    "D-268": {
+      "source": "https://github.com/agenticfactory15/qorbaa/blob/2a9fcd8ab1389eff932c7ae16f185c99ec54eaba/docs/architecture/FAMILY-APPS-R1-TECH-PLAN.md",
+      "parentReqs": [
+        "FR-116"
+      ],
+      "status": "approved_evidence_pending",
+      "gap": "#220: Reuse/extend/new inventory and explicit owner approval for duplicate engines; independent design review."
+    },
+    "D-269": {
+      "source": "https://github.com/agenticfactory15/qorbaa/blob/2a9fcd8ab1389eff932c7ae16f185c99ec54eaba/docs/architecture/FAMILY-APPS-R1-TECH-PLAN.md",
+      "parentReqs": [
+        "FR-135"
+      ],
+      "status": "historical_superseded",
+      "gap": "#220: Historical technical-plan gate; D-273 supersedes the coding gate for authorized packages only."
+    },
+    "D-270": {
+      "source": "https://github.com/agenticfactory15/qorbaa/blob/2a9fcd8ab1389eff932c7ae16f185c99ec54eaba/docs/architecture/FAMILY-APPS-R1-TECH-PLAN.md",
+      "parentReqs": [
+        "FR-118"
+      ],
+      "status": "approved_evidence_pending",
+      "gap": "#220: Shared token layer; reject unacceptable contrast; default branding unaffected."
+    },
+    "D-271": {
+      "source": "https://github.com/agenticfactory15/qorbaa/blob/2a9fcd8ab1389eff932c7ae16f185c99ec54eaba/docs/architecture/FAMILY-APPS-R1-TECH-PLAN.md",
+      "parentReqs": [
+        "FR-019"
+      ],
+      "status": "approved_evidence_pending",
+      "gap": "#234: One shared relatives capability with grouping by relation, existing context entry points and no removed approved behavior."
+    },
+    "D-272": {
+      "source": "https://github.com/agenticfactory15/qorbaa/blob/2a9fcd8ab1389eff932c7ae16f185c99ec54eaba/docs/architecture/FAMILY-APPS-R1-TECH-PLAN.md",
+      "parentReqs": [
+        "FR-006",
+        "FR-008"
+      ],
+      "status": "approved_evidence_pending",
+      "gap": "#234: FB-AC08 pending spouse/children scope; no family roles; keep records on confirmation."
+    },
+    "D-273": {
+      "source": "https://github.com/agenticfactory15/qorbaa/blob/2a9fcd8ab1389eff932c7ae16f185c99ec54eaba/docs/architecture/FAMILY-APPS-R1-TECH-PLAN.md",
+      "parentReqs": [
+        "FR-013",
+        "FR-106",
+        "FR-135"
+      ],
+      "status": "approved_evidence_pending",
+      "gap": "#220: Contracts first, Acceptance-Test-First, gap dependencies and independently recorded package gates."
+    },
+    "D-274": {
+      "source": "https://github.com/agenticfactory15/qorbaa/blob/2a9fcd8ab1389eff932c7ae16f185c99ec54eaba/docs/architecture/FAMILY-APPS-R1-TECH-PLAN.md",
+      "parentReqs": [
+        "FR-119",
+        "FR-124"
+      ],
+      "status": "approved_evidence_pending",
+      "gap": "#220: First member exposure and any known install locks forever; aliases cannot bypass."
+    },
+    "D-275": {
+      "source": "https://github.com/agenticfactory15/qorbaa/blob/2a9fcd8ab1389eff932c7ae16f185c99ec54eaba/docs/architecture/FAMILY-APPS-R1-TECH-PLAN.md",
+      "parentReqs": [
+        "FR-076",
+        "NFR-020"
+      ],
+      "status": "approved_evidence_pending",
+      "gap": "#223: Authoritative C0 predicates and staged existing service coverage, no component split or unauthorized inherited access."
+    },
+    "F1-01": {
+      "source": "https://github.com/agenticfactory15/qorbaa/blob/2a9fcd8ab1389eff932c7ae16f185c99ec54eaba/docs/product/FAMILY-APPS-UX-APPROVAL-236.md",
+      "parentReqs": [
+        "FR-093",
+        "FR-106"
+      ],
+      "status": "approved_evidence_pending",
+      "gap": "#224: قرار جماعي على جميع الأسماء في فئة محددة، أو على جميع نتائج الفلترة، أو على مجموعة يحددها المستخدم. لا يُجبر المستخدم على اتخاذ القرار نفسه لكل اسم."
+    },
+    "F1-02": {
+      "source": "https://github.com/agenticfactory15/qorbaa/blob/2a9fcd8ab1389eff932c7ae16f185c99ec54eaba/docs/product/FAMILY-APPS-UX-APPROVAL-236.md",
+      "parentReqs": [
+        "FR-093",
+        "FR-106"
+      ],
+      "status": "approved_evidence_pending",
+      "gap": "#224: قبل التأكيد يظهر عدد الأسماء التي يشملها القرار، وأثره على العلاقات والأسماء التابعة."
+    },
+    "F1-03": {
+      "source": "https://github.com/agenticfactory15/qorbaa/blob/2a9fcd8ab1389eff932c7ae16f185c99ec54eaba/docs/product/FAMILY-APPS-UX-APPROVAL-236.md",
+      "parentReqs": [
+        "FR-093",
+        "FR-106"
+      ],
+      "status": "approved_evidence_pending",
+      "gap": "#224: لا قرار جماعيًا غير آمن. يُمنع خصوصًا دمج أشخاص مختلفين، وتجاوز حالات الالتباس التي تتطلب مراجعة فردية."
+    },
+    "F1-04": {
+      "source": "https://github.com/agenticfactory15/qorbaa/blob/2a9fcd8ab1389eff932c7ae16f185c99ec54eaba/docs/product/FAMILY-APPS-UX-APPROVAL-236.md",
+      "parentReqs": [
+        "FR-093",
+        "FR-106"
+      ],
+      "status": "approved_evidence_pending",
+      "gap": "#224: التراجع عن القرارات الجماعية والفردية متاح قبل اعتماد الاستيراد."
+    },
+    "F1-05": {
+      "source": "https://github.com/agenticfactory15/qorbaa/blob/2a9fcd8ab1389eff932c7ae16f185c99ec54eaba/docs/product/FAMILY-APPS-UX-APPROVAL-236.md",
+      "parentReqs": [
+        "FR-093",
+        "FR-106"
+      ],
+      "status": "approved_evidence_pending",
+      "gap": "#224: رقم السطر في الملف ليس المعلومة الرئيسية. تُعرض المعلومات المفيدة في حل الالتباس والمسموح بعرضها:"
+    },
+    "F1-06": {
+      "source": "https://github.com/agenticfactory15/qorbaa/blob/2a9fcd8ab1389eff932c7ae16f185c99ec54eaba/docs/product/FAMILY-APPS-UX-APPROVAL-236.md",
+      "parentReqs": [
+        "FR-093",
+        "FR-106"
+      ],
+      "status": "approved_evidence_pending",
+      "gap": "#224: عند احتمال تطابق شخصين تظهر مقارنة واضحة بين السجل المستورد والسجل الموجود، مع إبراز أوجه التشابه والاختلاف."
+    },
+    "F1-07": {
+      "source": "https://github.com/agenticfactory15/qorbaa/blob/2a9fcd8ab1389eff932c7ae16f185c99ec54eaba/docs/product/FAMILY-APPS-UX-APPROVAL-236.md",
+      "parentReqs": [
+        "FR-093",
+        "FR-106"
+      ],
+      "status": "approved_evidence_pending",
+      "gap": "#224: يُشرح سبب طلب المراجعة، وما يحدث عند كل خيار: الدمج، الربط، الإضافة، الاستبعاد، التأجيل."
+    },
+    "F1-08": {
+      "source": "https://github.com/agenticfactory15/qorbaa/blob/2a9fcd8ab1389eff932c7ae16f185c99ec54eaba/docs/product/FAMILY-APPS-UX-APPROVAL-236.md",
+      "parentReqs": [
+        "FR-093",
+        "FR-106"
+      ],
+      "status": "approved_evidence_pending",
+      "gap": "#224: يبقى الفرق واضحًا بين إضافة سجل جديد، وربط سجل موجود، ودمج التكرارات داخل الملف. تأكيد المطابقة مع سجل موجود لا يحوّله إلى سجل جديد في نتائج الاستيراد."
+    },
+    "F1-09": {
+      "source": "https://github.com/agenticfactory15/qorbaa/blob/2a9fcd8ab1389eff932c7ae16f185c99ec54eaba/docs/product/FAMILY-APPS-UX-APPROVAL-236.md",
+      "parentReqs": [
+        "FR-093",
+        "FR-106"
+      ],
+      "status": "approved_evidence_pending",
+      "gap": "#224: لا يُطلب تأكيد أفراد العائلة لكل شخص مستورد لمجرد إنشاء سجله من ملف معتمد."
+    },
+    "F1-10": {
+      "source": "https://github.com/agenticfactory15/qorbaa/blob/2a9fcd8ab1389eff932c7ae16f185c99ec54eaba/docs/product/FAMILY-APPS-UX-APPROVAL-236.md",
+      "parentReqs": [
+        "FR-093",
+        "FR-106"
+      ],
+      "status": "approved_evidence_pending",
+      "gap": "#224: حماية السجلات الحالية والذرية، والتراجع الآمن، والصلاحيات، كلها وفق #234 والقرارات السابقة."
+    },
+    "F2-01": {
+      "source": "https://github.com/agenticfactory15/qorbaa/blob/2a9fcd8ab1389eff932c7ae16f185c99ec54eaba/docs/product/FAMILY-APPS-UX-APPROVAL-236.md",
+      "parentReqs": [
+        "FR-118",
+        "FR-124"
+      ],
+      "status": "approved_evidence_pending",
+      "gap": "#220: زر «معاينة التطبيق» بجوار «نشر التطبيق» في منطقة الإجراءات الرئيسية."
+    },
+    "F2-02": {
+      "source": "https://github.com/agenticfactory15/qorbaa/blob/2a9fcd8ab1389eff932c7ae16f185c99ec54eaba/docs/product/FAMILY-APPS-UX-APPROVAL-236.md",
+      "parentReqs": [
+        "FR-118",
+        "FR-124"
+      ],
+      "status": "approved_evidence_pending",
+      "gap": "#220: تبقى المعاينات السياقية أثناء التخصيص."
+    },
+    "F2-03": {
+      "source": "https://github.com/agenticfactory15/qorbaa/blob/2a9fcd8ab1389eff932c7ae16f185c99ec54eaba/docs/product/FAMILY-APPS-UX-APPROVAL-236.md",
+      "parentReqs": [
+        "FR-118",
+        "FR-124"
+      ],
+      "status": "approved_evidence_pending",
+      "gap": "#220: يبقى ما يلي:"
+    },
+    "F2-04": {
+      "source": "https://github.com/agenticfactory15/qorbaa/blob/2a9fcd8ab1389eff932c7ae16f185c99ec54eaba/docs/product/FAMILY-APPS-UX-APPROVAL-236.md",
+      "parentReqs": [
+        "FR-118",
+        "FR-124"
+      ],
+      "status": "approved_evidence_pending",
+      "gap": "#220: الألوان المخصصة تُولَّد منها منظومة ألوان مساندة متناسقة، مع مراعاة التباين والوضع الداكن."
+    },
+    "F2-05": {
+      "source": "https://github.com/agenticfactory15/qorbaa/blob/2a9fcd8ab1389eff932c7ae16f185c99ec54eaba/docs/product/FAMILY-APPS-UX-APPROVAL-236.md",
+      "parentReqs": [
+        "FR-118",
+        "FR-124"
+      ],
+      "status": "approved_evidence_pending",
+      "gap": "#220: نظام Design Tokens مركزي ومكونات مشتركة لجميع التطبيقات."
+    },
+    "F2-06": {
+      "source": "https://github.com/agenticfactory15/qorbaa/blob/2a9fcd8ab1389eff932c7ae16f185c99ec54eaba/docs/product/FAMILY-APPS-UX-APPROVAL-236.md",
+      "parentReqs": [
+        "FR-118",
+        "FR-124"
+      ],
+      "status": "approved_evidence_pending",
+      "gap": "#220: يُقفل العنوان بعد أول تثبيت، وتُعالج حالات عدم اليقين معالجة فنية محافظة."
+    },
+    "F2-07": {
+      "source": "https://github.com/agenticfactory15/qorbaa/blob/2a9fcd8ab1389eff932c7ae16f185c99ec54eaba/docs/product/FAMILY-APPS-UX-APPROVAL-236.md",
+      "parentReqs": [
+        "FR-118",
+        "FR-124"
+      ],
+      "status": "approved_evidence_pending",
+      "gap": "#220: الاشتراك والتفاصيل التجارية ليست محورًا في التجربة الحالية."
+    },
+    "F3-01": {
+      "source": "https://github.com/agenticfactory15/qorbaa/blob/2a9fcd8ab1389eff932c7ae16f185c99ec54eaba/docs/product/FAMILY-APPS-UX-APPROVAL-236.md",
+      "parentReqs": [
+        "FR-013",
+        "FR-026"
+      ],
+      "status": "approved_evidence_pending",
+      "gap": "#234: خدمة واحدة لكل شخص يُسمح للمستخدم بإضافة أقارب له، لا لأقاربه الشخصيين فقط."
+    },
+    "F3-02": {
+      "source": "https://github.com/agenticfactory15/qorbaa/blob/2a9fcd8ab1389eff932c7ae16f185c99ec54eaba/docs/product/FAMILY-APPS-UX-APPROVAL-236.md",
+      "parentReqs": [
+        "FR-013",
+        "FR-026"
+      ],
+      "status": "approved_evidence_pending",
+      "gap": "#234: الأسئلة والخيارات تُبنى على الشخص المستهدف وعلاقاته المعروفة، لا على كونه المستخدم أو أباه أو أمه أو عمه."
+    },
+    "F3-03": {
+      "source": "https://github.com/agenticfactory15/qorbaa/blob/2a9fcd8ab1389eff932c7ae16f185c99ec54eaba/docs/product/FAMILY-APPS-UX-APPROVAL-236.md",
+      "parentReqs": [
+        "FR-013",
+        "FR-026"
+      ],
+      "status": "approved_evidence_pending",
+      "gap": "#234: كل مدخل يفتح بطاقة الشخص الصحيح: الشجرة، وأقاربي، وبقية المداخل."
+    },
+    "F3-04": {
+      "source": "https://github.com/agenticfactory15/qorbaa/blob/2a9fcd8ab1389eff932c7ae16f185c99ec54eaba/docs/product/FAMILY-APPS-UX-APPROVAL-236.md",
+      "parentReqs": [
+        "FR-013",
+        "FR-026"
+      ],
+      "status": "approved_evidence_pending",
+      "gap": "#234: يُعرض الأقارب المسجلون للفئة المطلوبة لتقليل التكرار."
+    },
+    "F3-05": {
+      "source": "https://github.com/agenticfactory15/qorbaa/blob/2a9fcd8ab1389eff932c7ae16f185c99ec54eaba/docs/product/FAMILY-APPS-UX-APPROVAL-236.md",
+      "parentReqs": [
+        "FR-013",
+        "FR-026"
+      ],
+      "status": "approved_evidence_pending",
+      "gap": "#234: البدء بأقل المعلومات، وإظهار التفاصيل والأسئلة الإضافية تدريجيًا عند الحاجة."
+    },
+    "F3-06": {
+      "source": "https://github.com/agenticfactory15/qorbaa/blob/2a9fcd8ab1389eff932c7ae16f185c99ec54eaba/docs/product/FAMILY-APPS-UX-APPROVAL-236.md",
+      "parentReqs": [
+        "FR-013",
+        "FR-026"
+      ],
+      "status": "approved_evidence_pending",
+      "gap": "#234: حالة الحياة تشمل «لا أعرف». لا يُفترض أن الشخص حي دون سند."
+    },
+    "F3-07": {
+      "source": "https://github.com/agenticfactory15/qorbaa/blob/2a9fcd8ab1389eff932c7ae16f185c99ec54eaba/docs/product/FAMILY-APPS-UX-APPROVAL-236.md",
+      "parentReqs": [
+        "FR-013",
+        "FR-026"
+      ],
+      "status": "approved_evidence_pending",
+      "gap": "#234: لا يُفترض الوالد المشترك أو النسب أو الأبوة دون تأكيد مناسب."
+    },
+    "F3-08": {
+      "source": "https://github.com/agenticfactory15/qorbaa/blob/2a9fcd8ab1389eff932c7ae16f185c99ec54eaba/docs/product/FAMILY-APPS-UX-APPROVAL-236.md",
+      "parentReqs": [
+        "FR-013",
+        "FR-026"
+      ],
+      "status": "approved_evidence_pending",
+      "gap": "#234: عند مطابقة الزوج أو الزوجة بسجل في شجرة أخرى، تُربط العلاقة بالسجل الموجود وفق الصلاحيات، ولا يُنشأ سجل مكرر."
+    },
+    "F3-09": {
+      "source": "https://github.com/agenticfactory15/qorbaa/blob/2a9fcd8ab1389eff932c7ae16f185c99ec54eaba/docs/product/FAMILY-APPS-UX-APPROVAL-236.md",
+      "parentReqs": [
+        "FR-013",
+        "FR-026"
+      ],
+      "status": "approved_evidence_pending",
+      "gap": "#234: لا يُفترض أن جميع أبناء الزوج أو الزوجة من الزواج الحالي، ولا يُحدَّد ربطهم مسبقًا. يحدد المستخدم الصلات صراحة."
+    },
+    "F3-10": {
+      "source": "https://github.com/agenticfactory15/qorbaa/blob/2a9fcd8ab1389eff932c7ae16f185c99ec54eaba/docs/product/FAMILY-APPS-UX-APPROVAL-236.md",
+      "parentReqs": [
+        "FR-013",
+        "FR-026"
+      ],
+      "status": "approved_evidence_pending",
+      "gap": "#234: اختيار عائلة محتملة لا يعني العثور على الشخص نفسه ولا تأكيد مطابقته."
+    },
+    "F3-11": {
+      "source": "https://github.com/agenticfactory15/qorbaa/blob/2a9fcd8ab1389eff932c7ae16f185c99ec54eaba/docs/product/FAMILY-APPS-UX-APPROVAL-236.md",
+      "parentReqs": [
+        "FR-013",
+        "FR-026"
+      ],
+      "status": "approved_evidence_pending",
+      "gap": "#234: عبارات نتائج المطابقة واضحة، ولا تكشف وجود سجلات محمية."
+    },
+    "F3-12": {
+      "source": "https://github.com/agenticfactory15/qorbaa/blob/2a9fcd8ab1389eff932c7ae16f185c99ec54eaba/docs/product/FAMILY-APPS-UX-APPROVAL-236.md",
+      "parentReqs": [
+        "FR-013",
+        "FR-026"
+      ],
+      "status": "approved_evidence_pending",
+      "gap": "#234: تبقى جميع القرابات والمسارات الخاصة الحالية، ومنها:"
+    },
+    "F3-13": {
+      "source": "https://github.com/agenticfactory15/qorbaa/blob/2a9fcd8ab1389eff932c7ae16f185c99ec54eaba/docs/product/FAMILY-APPS-UX-APPROVAL-236.md",
+      "parentReqs": [
+        "FR-013",
+        "FR-026"
+      ],
+      "status": "approved_evidence_pending",
+      "gap": "#234: يظهر القريب المضاف في الشجرة وأقاربي بصورة طبيعية، ويظهر أثره على شبكة الأقارب وفق الصلاحيات."
+    },
+    "F4-01": {
+      "source": "https://github.com/agenticfactory15/qorbaa/blob/2a9fcd8ab1389eff932c7ae16f185c99ec54eaba/docs/product/FAMILY-APPS-UX-APPROVAL-236.md",
+      "parentReqs": [
+        "FR-006",
+        "FR-008",
+        "FR-094"
+      ],
+      "status": "approved_evidence_pending",
+      "gap": "#234: أثناء انتظار تأكيد الانتساب، لا تُعرض قائمة القرابات العامة نطاقًا مسموحًا. النطاق هو الزوج أو الزوجة والأبناء."
+    },
+    "F4-02": {
+      "source": "https://github.com/agenticfactory15/qorbaa/blob/2a9fcd8ab1389eff932c7ae16f185c99ec54eaba/docs/product/FAMILY-APPS-UX-APPROVAL-236.md",
+      "parentReqs": [
+        "FR-006",
+        "FR-008",
+        "FR-094"
+      ],
+      "status": "approved_evidence_pending",
+      "gap": "#234: للقريب من خارج النسب الخيارات التالية:"
+    },
+    "F4-03": {
+      "source": "https://github.com/agenticfactory15/qorbaa/blob/2a9fcd8ab1389eff932c7ae16f185c99ec54eaba/docs/product/FAMILY-APPS-UX-APPROVAL-236.md",
+      "parentReqs": [
+        "FR-006",
+        "FR-008",
+        "FR-094"
+      ],
+      "status": "approved_evidence_pending",
+      "gap": "#234: يُوضَّح أثر اختيار التطبيق الأساسي لمن هو مؤهل لأكثر من تطبيق."
+    },
+    "F4-04": {
+      "source": "https://github.com/agenticfactory15/qorbaa/blob/2a9fcd8ab1389eff932c7ae16f185c99ec54eaba/docs/product/FAMILY-APPS-UX-APPROVAL-236.md",
+      "parentReqs": [
+        "FR-006",
+        "FR-008",
+        "FR-094"
+      ],
+      "status": "approved_evidence_pending",
+      "gap": "#234: يكتمل مسار الرجوع إلى تأكيد الأقارب عند عدم توفر سؤال تحقق آمن."
+    },
+    "F4-05": {
+      "source": "https://github.com/agenticfactory15/qorbaa/blob/2a9fcd8ab1389eff932c7ae16f185c99ec54eaba/docs/product/FAMILY-APPS-UX-APPROVAL-236.md",
+      "parentReqs": [
+        "FR-006",
+        "FR-008",
+        "FR-094"
+      ],
+      "status": "approved_evidence_pending",
+      "gap": "#234: يُحفظ سياق الدعوة عند الانتقال إلى قربى العامة."
+    },
+    "F4-06": {
+      "source": "https://github.com/agenticfactory15/qorbaa/blob/2a9fcd8ab1389eff932c7ae16f185c99ec54eaba/docs/product/FAMILY-APPS-UX-APPROVAL-236.md",
+      "parentReqs": [
+        "FR-006",
+        "FR-008",
+        "FR-094"
+      ],
+      "status": "approved_evidence_pending",
+      "gap": "#234: لا يُتجاوز التحقق أو الصلاحيات بسبب الانتقال بين التطبيقات أو الخدمات."
+    },
+    "F4-07": {
+      "source": "https://github.com/agenticfactory15/qorbaa/blob/2a9fcd8ab1389eff932c7ae16f185c99ec54eaba/docs/product/FAMILY-APPS-UX-APPROVAL-236.md",
+      "parentReqs": [
+        "FR-006",
+        "FR-008",
+        "FR-094"
+      ],
+      "status": "approved_evidence_pending",
+      "gap": "#234: تبقى سياسات التثبيت والإشعارات والاستثناءات المعتمدة."
+    },
+    "F5-01": {
+      "source": "https://github.com/agenticfactory15/qorbaa/blob/2a9fcd8ab1389eff932c7ae16f185c99ec54eaba/docs/product/FAMILY-APPS-UX-APPROVAL-236.md",
+      "parentReqs": [
+        "FR-009",
+        "FR-019"
+      ],
+      "status": "approved_evidence_pending",
+      "gap": "#234: تُراجع خريطة الوصول في DELIVERY.md §٣. توضع الإجراءات في مواضعها الطبيعية حسب السياق والصلاحيات:"
+    },
+    "F5-02": {
+      "source": "https://github.com/agenticfactory15/qorbaa/blob/2a9fcd8ab1389eff932c7ae16f185c99ec54eaba/docs/product/FAMILY-APPS-UX-APPROVAL-236.md",
+      "parentReqs": [
+        "FR-009",
+        "FR-019"
+      ],
+      "status": "approved_evidence_pending",
+      "gap": "#234: لا تنتقل أزرار لوحة التجربة أو الأزرار التشخيصية إلى المنتج."
+    },
+    "F5-03": {
+      "source": "https://github.com/agenticfactory15/qorbaa/blob/2a9fcd8ab1389eff932c7ae16f185c99ec54eaba/docs/product/FAMILY-APPS-UX-APPROVAL-236.md",
+      "parentReqs": [
+        "FR-009",
+        "FR-019"
+      ],
+      "status": "approved_evidence_pending",
+      "gap": "#234: صفحة أقاربي مرتبطة بالإضافات والدعوات والتذكيرات بطريقة متكاملة."
+    },
+    "F5-04": {
+      "source": "https://github.com/agenticfactory15/qorbaa/blob/2a9fcd8ab1389eff932c7ae16f185c99ec54eaba/docs/product/FAMILY-APPS-UX-APPROVAL-236.md",
+      "parentReqs": [
+        "FR-009",
+        "FR-019"
+      ],
+      "status": "approved_evidence_pending",
+      "gap": "#234: الاقتراحات والتذكيرات تختفي عند تحقق هدفها، ويمكن إنهاؤها وإعادة فتحها وفق القرارات المعتمدة."
+    },
+    "F5-05": {
+      "source": "https://github.com/agenticfactory15/qorbaa/blob/2a9fcd8ab1389eff932c7ae16f185c99ec54eaba/docs/product/FAMILY-APPS-UX-APPROVAL-236.md",
+      "parentReqs": [
+        "FR-009",
+        "FR-019"
+      ],
+      "status": "approved_evidence_pending",
+      "gap": "#234: نسبة الانضمام الفعلية مستقلة عن مؤشر الاكتمال والتذكيرات."
+    },
+    "F5-06": {
+      "source": "https://github.com/agenticfactory15/qorbaa/blob/2a9fcd8ab1389eff932c7ae16f185c99ec54eaba/docs/product/FAMILY-APPS-UX-APPROVAL-236.md",
+      "parentReqs": [
+        "FR-009",
+        "FR-019"
+      ],
+      "status": "approved_evidence_pending",
+      "gap": "#234: الدخول إلى التطبيق أو مجتمع العائلة متاح بعد التجهيز، حتى لو أجّل المؤسس الدعوات أو نسخ الرابط بدل مشاركته عبر واتساب."
+    },
+    "F6-01": {
+      "source": "https://github.com/agenticfactory15/qorbaa/blob/2a9fcd8ab1389eff932c7ae16f185c99ec54eaba/docs/product/FAMILY-APPS-UX-APPROVAL-236.md",
+      "parentReqs": [
+        "FR-116"
+      ],
+      "status": "approved_evidence_pending",
+      "gap": "#220: تبقى البطاقات التسويقية الست والتصميم الحالي."
+    },
+    "F6-02": {
+      "source": "https://github.com/agenticfactory15/qorbaa/blob/2a9fcd8ab1389eff932c7ae16f185c99ec54eaba/docs/product/FAMILY-APPS-UX-APPROVAL-236.md",
+      "parentReqs": [
+        "FR-116"
+      ],
+      "status": "approved_evidence_pending",
+      "gap": "#220: تُستبدل «حتى الجد المشترك» بعبارة تشمل المصاهرة وغيرها من صلات القرابة، مثل «اكتشف كيف ترتبط بأقاربك»."
+    },
+    "F6-03": {
+      "source": "https://github.com/agenticfactory15/qorbaa/blob/2a9fcd8ab1389eff932c7ae16f185c99ec54eaba/docs/product/FAMILY-APPS-UX-APPROVAL-236.md",
+      "parentReqs": [
+        "FR-116"
+      ],
+      "status": "approved_evidence_pending",
+      "gap": "#220: بطاقة الأخبار واضحة على الجوال الصغير."
+    },
+    "F6-04": {
+      "source": "https://github.com/agenticfactory15/qorbaa/blob/2a9fcd8ab1389eff932c7ae16f185c99ec54eaba/docs/product/FAMILY-APPS-UX-APPROVAL-236.md",
+      "parentReqs": [
+        "FR-116"
+      ],
+      "status": "approved_evidence_pending",
+      "gap": "#220: التحفيز يكون بقيمة الخدمات وعدد أفراد الشجرة، دون عرض عدد المنضمين في شاشات الاستقطاب."
     }
   },
   "permissionMatrix": {
     "monitoredControllers": [
+      "services/api/src/catalog/catalog.controller.ts",
+      "services/api/src/changes/changes.controller.ts",
+      "services/api/src/feed/feed.controller.ts",
+      "services/api/src/games/games.controller.ts",
+      "services/api/src/gatherings/gatherings.controller.ts",
+      "services/api/src/governance/governance.controller.ts",
+      "services/api/src/health.controller.ts",
+      "services/api/src/help/tree-photo.ts",
       "services/api/src/identity/auth.controller.ts",
+      "services/api/src/ihsan/ihsan.controller.ts",
+      "services/api/src/imports/founding.controller.ts",
+      "services/api/src/imports/imports.controller.ts",
       "services/api/src/invites/invites.controller.ts",
       "services/api/src/join/join.controller.ts",
+      "services/api/src/messages/messages.controller.ts",
+      "services/api/src/moderation/moderation.controller.ts",
+      "services/api/src/persons/persons.controller.ts",
       "services/api/src/policy/family-privacy.controller.ts",
       "services/api/src/policy/privacy.controller.ts",
       "services/api/src/profile/photo.controller.ts",
       "services/api/src/profile/profile.controller.ts",
-      "services/api/src/persons/persons.controller.ts",
-      "services/api/src/governance/governance.controller.ts",
-      "services/api/src/moderation/moderation.controller.ts",
-      "services/api/src/changes/changes.controller.ts",
-      "services/api/src/imports/founding.controller.ts",
-      "services/api/src/imports/imports.controller.ts",
-      "services/api/src/ihsan/ihsan.controller.ts"
+      "services/api/src/push/push.controller.ts",
+      "services/api/src/relatives/city.controller.ts",
+      "services/api/src/relatives/pages.controller.ts",
+      "services/api/src/stats/stats.controller.ts",
+      "services/api/src/timeline/timeline.controller.ts",
+      "services/api/src/tree/tree-data.controller.ts",
+      "services/api/src/tree/tree.controller.ts"
     ],
     "cells": [
       {
@@ -13721,14 +14708,14 @@
           "cache"
         ],
         "expectedOutcome": "401/403 on private resources; preview leaks 0 private names/small counts; SW caches shell only (D-259)",
-        "dataLeakCheck": true,
-        "statePersistenceCheck": true,
-        "mappedTests": [
-          "services/api/test/policy.test.ts",
-          "services/api/test/invites.test.ts"
-        ],
         "coverageState": "partial",
-        "gapTicket": "#223, #228"
+        "gapTicket": "#223, #228",
+        "evidence": [
+          {
+            "id": "SC-97BE66F9",
+            "asserts": "A detached used invite stays closed and cannot assign a new session or account link. Existing invite test does not exercise branded crawler metadata."
+          }
+        ]
       },
       {
         "id": "PERM-02",
@@ -13747,14 +14734,14 @@
           "notification"
         ],
         "expectedOutcome": "403 on inviting family lineage/fund/admin/app; ONLY D-047 (<=4th degree + approved in-law/milk + privacy/blocks)",
-        "dataLeakCheck": true,
-        "statePersistenceCheck": true,
-        "mappedTests": [
-          "services/api/test/cross-family.test.ts",
-          "services/api/test/policy.test.ts"
-        ],
         "coverageState": "partial",
-        "gapTicket": "#223 (P0: 25+ services & branded app)"
+        "gapTicket": "#223 (C0/D-275; all 6 predicates; no cross-family inherited rights)",
+        "evidence": [
+          {
+            "id": "SC-B6727C81",
+            "asserts": "Ordinary import duplicate search hides candidates outside verified family. Does not prove family-service isolation for all API resources."
+          }
+        ]
       },
       {
         "id": "PERM-03",
@@ -13770,13 +14757,9 @@
           "notification"
         ],
         "expectedOutcome": "403 on target family & app; personal scope spouse/children allowed (A10); SA1 push unbound to target family",
-        "dataLeakCheck": true,
-        "statePersistenceCheck": true,
-        "mappedTests": [
-          "services/api/test/join.test.ts"
-        ],
         "coverageState": "uncovered",
-        "gapTicket": "#223 (FB-AC06–08 unimplemented)"
+        "gapTicket": "#223 (FB-AC06–08 unimplemented)",
+        "evidence": []
       },
       {
         "id": "PERM-04",
@@ -13794,14 +14777,14 @@
           "notification"
         ],
         "expectedOutcome": "403 immediately after revocation/restart; stale UI cannot mutate DB; push revoked",
-        "dataLeakCheck": true,
-        "statePersistenceCheck": true,
-        "mappedTests": [
-          "services/api/test/edit-restrictions.test.ts",
-          "services/api/test/governance-state-175.test.ts"
-        ],
         "coverageState": "partial",
-        "gapTicket": "#223 (P0: compound revocation + restart + stale UI)"
+        "gapTicket": "#223 (P0: compound revocation + restart + stale UI)",
+        "evidence": [
+          {
+            "id": "SC-05A8AEBA",
+            "asserts": "Expanding a compound request cannot bypass the additional family approval; retained vote does not authorize other effects."
+          }
+        ]
       },
       {
         "id": "PERM-05",
@@ -13819,14 +14802,14 @@
           "UI"
         ],
         "expectedOutcome": "Redacted/403 per D-047/D-060; unauthorized PUT privacy-defaults returns 403 and persists 0 DB changes",
-        "dataLeakCheck": true,
-        "statePersistenceCheck": true,
-        "mappedTests": [
-          "services/api/test/policy.test.ts",
-          "services/api/test/family-privacy.test.ts"
-        ],
         "coverageState": "insufficient_negative_assertions",
-        "gapTicket": "#223, #225 (family-privacy.test.ts has 0 negative assertions)"
+        "gapTicket": "#223, #225 (family-privacy.test.ts has 0 negative assertions)",
+        "evidence": [
+          {
+            "id": "SC-D1F1F8DA",
+            "asserts": "Reviewer denied 403, protected name absent, no recorded vote, request remains pending. Does not cover family-default write denial."
+          }
+        ]
       },
       {
         "id": "PERM-06",
@@ -13842,14 +14825,14 @@
           "UI"
         ],
         "expectedOutcome": "403/409 unless dual-approved (or deployment explicitly permits FUND_SINGLE_APPROVAL) + step-up; off-profile safely disabled; export redacted",
-        "dataLeakCheck": true,
-        "statePersistenceCheck": true,
-        "mappedTests": [
-          "services/api/test/fund-governance.test.ts",
-          "services/api/test/ihsan.test.ts"
-        ],
         "coverageState": "partial",
-        "gapTicket": "#225 (P0: off/dual/single deployment matrix & export redaction)"
+        "gapTicket": "#225 (P0: off/dual/single deployment matrix & export redaction)",
+        "evidence": [
+          {
+            "id": "SC-0931AA85",
+            "asserts": "Ordinary user gets 403, single approval is refused unless permitted, policy stays scoped and append-only. Off profile and export remain open."
+          }
+        ]
       },
       {
         "id": "PERM-07",
@@ -13864,15 +14847,60 @@
           "UI"
         ],
         "expectedOutcome": "403 unauthorized / 409 stale plan hash; rollback preserves kept>0 protected records and persists audit trail",
-        "dataLeakCheck": true,
-        "statePersistenceCheck": true,
-        "mappedTests": [
-          "services/api/test/imports.test.ts",
-          "services/api/test/founding.test.ts"
-        ],
         "coverageState": "partial",
-        "gapTicket": "#224 (P0: ordinary rollback kept>0 + protected aid/fund refs)"
+        "gapTicket": "#224 (P0: ordinary rollback kept>0 + protected aid/fund refs)",
+        "evidence": [
+          {
+            "id": "SC-CA30F66E",
+            "asserts": "Founding rollback asks for confirmation and preserves registered person and paternal ancestors. Ordinary rollback with protected aid/fund remains open."
+          },
+          {
+            "id": "SC-B6727C81",
+            "asserts": "Import duplicate search does not leak across verified family scope."
+          }
+        ]
       }
+    ],
+    "componentConsumers": [
+      "services/api/src/catalog/catalog.service.ts",
+      "services/api/src/changes/changes.service.ts",
+      "services/api/src/changes/family-log.service.ts",
+      "services/api/src/feed/feed.service.ts",
+      "services/api/src/games/games.service.ts",
+      "services/api/src/gatherings/gatherings.service.ts",
+      "services/api/src/ihsan/direct-help.service.ts",
+      "services/api/src/ihsan/ihsan.service.ts",
+      "services/api/src/ihsan/treasurer.service.ts",
+      "services/api/src/imports/choices.ts",
+      "services/api/src/imports/duplicates.ts",
+      "services/api/src/imports/founding.ts",
+      "services/api/src/imports/imports.service.ts",
+      "services/api/src/imports/prune.ts",
+      "services/api/src/imports/write.ts",
+      "services/api/src/invites/invites.service.ts",
+      "services/api/src/join/join.service.ts",
+      "services/api/src/kinship/graph.ts",
+      "services/api/src/kinship/kinship.service.ts",
+      "services/api/src/messages/messages.service.ts",
+      "services/api/src/moderation/edit-restriction.ts",
+      "services/api/src/moderation/moderation.service.ts",
+      "services/api/src/persons/admin-scope.ts",
+      "services/api/src/persons/cross-family-join.ts",
+      "services/api/src/persons/invite-send.service.ts",
+      "services/api/src/persons/limited-relatives.ts",
+      "services/api/src/persons/persons.ts",
+      "services/api/src/persons/relative-match.ts",
+      "services/api/src/persons/relatives.service.ts",
+      "services/api/src/policy/policy.service.ts",
+      "services/api/src/policy/presence.ts",
+      "services/api/src/policy/privacy.controller.ts",
+      "services/api/src/profile/profile.service.ts",
+      "services/api/src/relatives/city.service.ts",
+      "services/api/src/relatives/history.service.ts",
+      "services/api/src/relatives/pages.service.ts",
+      "services/api/src/timeline/timeline.service.ts",
+      "services/api/src/tree/tree-data.service.ts",
+      "services/api/src/tree/tree.service.ts"
     ]
   }
 }

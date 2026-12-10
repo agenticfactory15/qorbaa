@@ -19,6 +19,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { digest, executionConfig, executionShape, executeStep, gitIdentity, sha, validateSteps } from './evidence.mjs';
 
 const DEFAULT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 
@@ -31,10 +32,11 @@ function cmd(bin, args, { requiresDb = false, dbEnv = null, expectsTestCount = f
 const CMD_TYPECHECK = cmd('pnpm', ['typecheck']);
 const CMD_PNPM_TEST = cmd('pnpm', ['test'], { dbEnv: 'TEST_DATABASE_URL', expectsTestCount: true });
 const CMD_TRACE_CHECK = cmd('node', ['tools/trace/trace.mjs', 'check']);
+const CMD_MATRIX_CHECK = cmd('node', ['tools/trace/matrix.mjs', 'check']);
 const CMD_TRACE_TESTS = cmd('node', ['--test', 'tools/trace/trace.test.mjs', 'tools/trace/verify.test.mjs', 'tools/trace/benchmark.test.mjs', 'tools/trace/hardening.test.mjs', 'tools/trace/pilots/property.pilot.test.mjs', 'tools/trace/pilots/pairwise.pilot.test.mjs'], { expectsTestCount: true });
 const CMD_ACCEPTANCE_CONTRACTS = cmd('node', ['--test', 'ops/acceptance/e2e-gate.test.cjs', 'ops/acceptance/release-result.test.cjs', 'ops/acceptance/foundation-scope.test.cjs'], { expectsTestCount: true });
 const CMD_E2E_INTEGRATED = cmd('node', ['ops/acceptance/e2e-run.cjs', 'integrated'], { dbEnv: 'QORBAA_E2E_DATABASE_URL' });
-const CMD_E2E_FOUNDER = cmd('node', ['ops/acceptance/e2e-run.cjs', 'founder'], { dbEnv: 'QORBAA_E2E_DATABASE_URL' });
+const CMD_E2E_FOUNDER = cmd('node', ['ops/acceptance/e2e-run.cjs', 'founder'], { dbEnv: 'QORBAA_E2E_FOUNDER_DATABASE_URL' });
 
 // Compact downstream dependency map derived from REQUIREMENTS-TRACEABILITY.md §Implementation evidence
 const REQ_HIGH_RISK_ESCALATION = {
@@ -325,6 +327,7 @@ export function buildFullRegressionPlan(reasons, files = [], extraManualGates = 
     CMD_TYPECHECK,
     CMD_PNPM_TEST,
     CMD_TRACE_CHECK,
+    CMD_MATRIX_CHECK,
     CMD_TRACE_TESTS,
     CMD_ACCEPTANCE_CONTRACTS,
     CMD_E2E_INTEGRATED,
@@ -502,6 +505,7 @@ export function selectUnified({
   }
 
   rawCommands.push(CMD_TRACE_CHECK);
+  if (files.some(f => /^(services\/api\/|tools\/trace\/|docs\/quality\/trace-map\.json$)/.test(f))) rawCommands.push(CMD_MATRIX_CHECK);
   const commands = deduplicateCommands(rawCommands);
   let levels;
   if (files.length === 0 && requirements.length === 0) {
@@ -533,19 +537,14 @@ export function selectForFiles(files, { discoveryError = null } = {}) {
   return selectUnified({ files, discoveryError });
 }
 
-function getGitMetadata(root) {
-  let commit = 'unknown';
-  let worktreeDirty = false;
-  try {
-    commit = execFileSync('git', ['rev-parse', '--short', 'HEAD'], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
-    const st = execFileSync('git', ['status', '--porcelain'], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
-    worktreeDirty = st.length > 0;
-  } catch { /* ignore */ }
-  return { commit, worktreeDirty };
-}
-
 export function parseTestRunnerCounts(output) {
-  const text = String(output || '');
+  const text = String(output || '').replace(/\x1b\[[0-9;]*m/g, '');
+  const summaries = text.split(/\r?\n/).filter(line => /^[^\r\n]*?\bTests\s+\d+\s+(?:passed|failed|skipped|todo)/.test(line));
+  if (summaries.length > 1) {
+    const parsed = summaries.map(line => parseTestRunnerCounts(line.slice(line.search(/\bTests\s+/))));
+    const sum = key => parsed.reduce((n, p) => n+p[key], 0);
+    return { parsed:parsed.every(p => p.parsed), runner:'vitest', total:sum('total'), executed:sum('executed'), passed:sum('passed'), failed:sum('failed'), skipped:sum('skipped') };
+  }
   // Node.js built-in test runner summary (TAP or spec reporter: `ℹ tests 29` or `# tests 29`)
   const nodeTests = text.match(/(?:ℹ|#)\s*tests\s+(\d+)/i);
   if (nodeTests) {
@@ -584,6 +583,10 @@ function isValidPostgresUrl(val) {
  *   - Distinguishes automated execution success from overall acceptance (manual/evaluator gates NEVER auto-pass).
  */
 export function runVerificationPlan(plan, { root = DEFAULT_ROOT, runner = null, outPath = null, env = process.env, quiet = false } = {}) {
+  const gitBefore = gitIdentity(root);
+  const config = executionConfig(env);
+  const mapFile = path.join(root, 'docs/quality/trace-map.json');
+  const scenarios = fs.existsSync(mapFile) ? JSON.parse(fs.readFileSync(mapFile, 'utf8')).scenarios : [];
   const execResults = [];
   const integrityIssues = [];
   const commands = Array.isArray(plan?.commands) ? plan.commands : [];
@@ -619,36 +622,30 @@ export function runVerificationPlan(plan, { root = DEFAULT_ROOT, runner = null, 
 
     let statusCode;
     let combinedOutput = '';
+    let steps = null;
+    let problem = null;
     if (runner) {
       const r = runner(c);
-      if (typeof r === 'number') {
-        statusCode = r;
-      } else {
-        statusCode = r?.statusCode ?? 1;
-        combinedOutput = String(r?.output || '');
-      }
+      statusCode = typeof r === 'number' ? r : r?.statusCode ?? 1;
+      combinedOutput = typeof r === 'number' ? '' : String(r?.output || '');
     } else {
-      const res = spawnSync(c.bin, c.args, {
-        cwd: root,
-        encoding: 'utf8',
-        stdio: ['ignore', 'pipe', 'pipe'],
-        env,
-        shell: process.platform === 'win32' && c.bin === 'pnpm',
-      });
-      combinedOutput = `${res.stdout || ''}\n${res.stderr || ''}`;
-      if (!quiet) {
-        if (res.stdout) process.stdout.write(res.stdout);
-        if (res.stderr) process.stderr.write(res.stderr);
+      try {
+        const shape = executionShape(c, root, scenarios);
+        steps = shape.map(step => executeStep(step, { root, env, quiet }));
+        problem = validateSteps(shape, steps, scenarios);
+        statusCode = problem ? 1 : 0;
+      } catch {
+        statusCode = 1;
+        problem = 'required execution inventory could not be resolved';
       }
-      statusCode = res.error ? 1 : (res.status ?? 1);
     }
     const durationMs = Date.now() - started;
 
     let status = statusCode === 0 ? 'passed' : 'failed';
-    let reason = null;
+    let reason = problem;
     let counts = null;
 
-    if (c.expectsTestCount && (!runner || combinedOutput.length > 0)) {
+    if (runner && c.expectsTestCount && combinedOutput.length > 0) {
       counts = parseTestRunnerCounts(combinedOutput);
       if (statusCode === 0) {
         if (!counts.parsed) {
@@ -678,11 +675,16 @@ export function runVerificationPlan(plan, { root = DEFAULT_ROOT, runner = null, 
       ...(reason ? { reason } : {}),
       exitCode: statusCode,
       counts,
+      steps,
       durationMs,
     });
   }
 
-  const { commit, worktreeDirty } = getGitMetadata(root);
+  const { commit, worktreeDirty } = gitIdentity(root);
+  if (!runner && (!sha(commit) || commit !== gitBefore.commit || worktreeDirty || gitBefore.worktreeDirty)) {
+    integrityIssues.push('execution provenance requires one exact clean checkout before and after the run');
+    automatedOk = false;
+  }
   const manualGates = (plan?.manualGates || []).map(g => ({
     gate: g,
     status: 'manual_required',
@@ -690,10 +692,13 @@ export function runVerificationPlan(plan, { root = DEFAULT_ROOT, runner = null, 
   }));
 
   const receipt = {
-    schema: 'qorbaa-verify-receipt-v2',
+    schema: 'qorbaa-verify-receipt-v3',
+    source: runner ? 'injected' : 'factory',
+    planDigest: digest(plan),
+    scopeDigest: digest({ files:plan?.files, requirements:plan?.requirements }),
     commit,
     worktreeDirty,
-    config: { node: process.version, hasApiDb, hasE2eDb },
+    config: { ...config, apiDb: hasApiDb, e2eDb: hasE2eDb },
     scope: { files: plan?.files || [], requirements: plan?.requirements || [] },
     timestampUtc: new Date().toISOString(),
     ok: automatedOk && integrityIssues.length === 0,
@@ -711,7 +716,7 @@ export function runVerificationPlan(plan, { root = DEFAULT_ROOT, runner = null, 
   };
 
   if (outPath) {
-    fs.writeFileSync(path.resolve(outPath), JSON.stringify(receipt, null, 2) + '\n', 'utf8');
+    fs.writeFileSync(path.resolve(outPath), JSON.stringify(receipt, null, 2) + '\n', { encoding:'utf8', flag:'wx' });
   }
   return receipt;
 }
@@ -746,6 +751,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
 
   let files = [];
   let discoveryError = null;
+  let evidenceBase = null;
   if (args.includes('--files')) {
     const idx = args.indexOf('--files');
     files.push(...(args[idx + 1] || '').split(',').map(s => s.trim()).filter(Boolean));
@@ -754,6 +760,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
     const idx = args.indexOf('--changed');
     const nextArg = args[idx + 1];
     const baseRef = nextArg && !nextArg.startsWith('--') ? nextArg : 'origin/main';
+    evidenceBase = sha(baseRef) ? baseRef : null;
     const disc = discoverChangedFiles(DEFAULT_ROOT, baseRef);
     if (!disc.ok) discoveryError = disc.error;
     else files.push(...disc.files);
@@ -768,6 +775,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
   }
 
   const plan = selectUnified({ root: DEFAULT_ROOT, files, requirements, discoveryError, forceSmoke, forceFull });
+  plan.base = evidenceBase;
   printPlan(plan);
   if (execute) {
     console.log('\n--- Executing selected automated commands ---');

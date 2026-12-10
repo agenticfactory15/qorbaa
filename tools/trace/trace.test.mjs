@@ -26,7 +26,10 @@ function makeFixture(files, scenarios) {
     fs.writeFileSync(full, content, 'utf8');
   }
   const mapPath = path.join(dir, 'docs/quality/trace-map.json');
-  fs.writeFileSync(mapPath, JSON.stringify({ $schemaVersion: 1, scenarios }, null, 2), 'utf8');
+  const declaredGaps = Object.fromEntries(['FR-001','FR-002']
+    .filter(id => !scenarios.some(s => s.kind === 'functional' && s.requirements.includes(id)))
+    .map(id => [id, {ticket:'#1',reason:'synthetic fixture has no direct assertion for this requirement'}]));
+  fs.writeFileSync(mapPath, JSON.stringify({ $schemaVersion: 1, scenarios, declaredGaps }, null, 2), 'utf8');
   return { dir, mapPath };
 }
 
