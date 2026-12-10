@@ -126,7 +126,7 @@ const bad = (error: string) => new BadRequestException({ error });
 /** Why a row was left for later (shown with the import's deferred items). */
 const DEFER_TEXT = { deferred_by_choice: 'أجّلته لتقرر فيه لاحقًا', deferred_ambiguous: 'يحتمل أكثر من شخص في الشجرة، فأُجّل ليُراجع وحده' } as const;
 /** The member's choices for one import: who he is in the file, «هو نفسه», «لا تضفه», and D-149's root, fill and edits. */
-export interface ImportChoice { anchorXref?: unknown; anchorPersonId?: unknown; same?: unknown; skip?: unknown; rootPersonId?: unknown; fill?: unknown; edits?: unknown; families?: unknown; spousesOwn?: unknown; sameInFile?: unknown; planHash?: unknown }
+export interface ImportChoice { anchorXref?: unknown; anchorPersonId?: unknown; same?: unknown; skip?: unknown; rootPersonId?: unknown; fill?: unknown; edits?: unknown; families?: unknown; spousesOwn?: unknown; sameInFile?: unknown; planHash?: unknown; leaveNew?: unknown }
 
 /** D-149: a new person's name and years as the member corrected them, before he is written. Checked like any name. */
 export function withEdits<T extends Analysis>(s: T, edits: Map<string, PersonEdit>): T {
@@ -264,7 +264,7 @@ export class ImportsService {
   }
 
   /** Given names of everyone in the anchor's family (for the implied links). */
-  private async givenNames(c: PoolClient, personId: string): Promise<Map<string, string>> {
+  private async givenNames(c: Pool | PoolClient, personId: string): Promise<Map<string, string>> {
     const r = await c.query<{ person_id: string; given: string }>(
       `select pn.person_id, pn.given from person_name pn join person p on p.id = pn.person_id where p.component_id = (select component_id from person where id = $1)`, [personId]);
     return new Map(r.rows.map(x => [x.person_id, x.given]));
@@ -278,6 +278,13 @@ export class ImportsService {
   async purgeExpired(): Promise<number> {
     const r = await this.pool.query(`update import_batch set staging = null where staging is not null and purge_after is not null and purge_after < now()`);
     return (r.rowCount ?? 0) + await expireDrafts(this.pool);
+  }
+
+  /** POST /imports/purge-expired: only a member with a person in the tree (no_person otherwise); the purge itself is
+   *  time-based and touches nobody's live draft. */
+  async purgeExpiredFor(accountId: string): Promise<number> {
+    await this.me(accountId);
+    return this.purgeExpired();
   }
 
   /** Cheap checks before the upload is read. */
@@ -347,7 +354,9 @@ export class ImportsService {
         if (ok) rows.push([i.xref, pid, 1 + depth]);
       }
     }
-    for (const [x, p, n] of rows) await this.pool.query('insert into import_candidate (batch_id, xref, person_id, agree) values ($1, $2, $3, $4) on conflict do nothing', [batchId, x, p, n]);
+    // One statement for all of them (a large file may suggest many).
+    if (rows.length) await this.pool.query(`insert into import_candidate (batch_id, xref, person_id, agree) select $1, * from unnest($2::text[], $3::uuid[], $4::int[]) on conflict do nothing`,
+      [batchId, rows.map(r => r[0]), rows.map(r => r[1]), rows.map(r => r[2])]);
   }
 
   async view(accountId: string, id: string): Promise<PreviewView> {
@@ -487,7 +496,7 @@ export class ImportsService {
    * D-152: the file's root (the fatherless man with the most descendants) and, if the member chooses one, the person he
    * is in the tree: one of the chosen person's fathers up the line. Optional; nothing is assumed when he does not choose.
    */
-  private async rootPair(s: Analysis, kin: Engine, anchorXref: string, anchorPerson: string, chosen: unknown, nasab: (x: string) => string): Promise<PlanView['root']> {
+  private async rootPair(db: Pool | PoolClient, s: Analysis, kin: Engine, anchorXref: string, anchorPerson: string, chosen: unknown, nasab: (x: string) => string): Promise<PlanView['root']> {
     const byX = new Map(s.individuals.map(i => [i.xref, i]));
     const kids = new Map<string, string[]>();
     for (const l of s.parentLinks) kids.set(l.parent, [...(kids.get(l.parent) ?? []), l.child]);
@@ -499,7 +508,7 @@ export class ImportsService {
     const line: string[] = []; const seenP = new Set([anchorPerson]);
     for (let f = kin.parents(anchorPerson).find(q => kin.male(q)); f && !seenP.has(f); f = kin.parents(f).find(q => kin.male(q))) { seenP.add(f); line.push(f); }
     if (!line.length) return null;
-    const names = new Map((await this.pool.query<{ person_id: string; given: string }>('select person_id, given from person_name where person_id = any($1::uuid[])', [line])).rows.map(r => [r.person_id, r.given]));
+    const names = new Map((await db.query<{ person_id: string; given: string }>('select person_id, given from person_name where person_id = any($1::uuid[])', [line])).rows.map(r => [r.person_id, r.given]));
     const choices = line.reverse().map(p => ({ personId: p, name: names.get(p) ?? '', agree: sameName(byX.get(fx)!.given, names.get(p) ?? '') }));
     const pick = typeof chosen === 'string' ? choices.find(x => x.personId === chosen) : undefined;
     return { xref: fx, fileNasab: nasab(fx), personId: pick?.personId ?? null, name: pick?.name ?? null, on: !!pick, choices };
@@ -555,16 +564,26 @@ export class ImportsService {
     await this.assertDraft(accountId, id);
     await this.touch(id);
     const k = await this.compute(accountId, id, body);
-    // D08: the hash is of the plan the stored decisions give with this anchor (the body's own choices are re-sent and
-    // re-checked at the commit), so it is the same whatever the screen sends with it, and changes with the tree.
-    const base = ImportsService.bodyOnlyAnchor(body) ? k : await this.compute(accountId, id, { anchorXref: body.anchorXref, anchorPersonId: body.anchorPersonId });
-    return { ...k.plan, planHash: await this.hashOf(id, base) };
+    // D08: the hash covers the tree around the anchor, the candidates, the stored decisions and every choice of the
+    // body; the commit computes it from its own body the same way, so any change after the review refuses the commit.
+    return { ...k.plan, planHash: await this.hashOf(this.pool, id, k.b.file_sha256, k.anchorXref, k.anchorPerson, k.me.personId, k.decisions, body) };
   }
 
-  /** True when the body carries nothing but the anchor (and choices that change no list): the plan is the stored one. */
-  private static bodyOnlyAnchor(b: ImportChoice): boolean {
-    const empty = (v: unknown) => v === undefined || v === null || (Array.isArray(v) && !v.length);
-    return empty(b.same) && empty(b.skip) && empty(b.sameInFile) && (b.rootPersonId === undefined || b.rootPersonId === null || b.rootPersonId === '');
+  /**
+   * D08: the body's choices in one canonical form. `leaveNew` (the new people he chose not to add, which the plan keeps
+   * listing so the choice can be changed) is part of «لا تضفه» at the commit, so it is hashed with `skip`.
+   */
+  private static normalChoices(b: ImportChoice) {
+    const strs = (v: unknown) => (Array.isArray(v) ? v : []).filter((x): x is string => typeof x === 'string');
+    const pairs = (v: unknown, a: string, z: string) => [...new Set((Array.isArray(v) ? v : []).map(x => x && typeof x === 'object' ? `${String((x as Record<string, unknown>)[a])}|${String((x as Record<string, unknown>)[z])}` : '').filter(Boolean))].sort();
+    const sortObj = (v: unknown): unknown => Array.isArray(v) ? v.map(sortObj) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map(k => [k, sortObj((v as Record<string, unknown>)[k])])) : v ?? null;
+    return {
+      same: pairs(b.same, 'xref', 'personId'), skip: [...new Set([...strs(b.skip), ...strs(b.leaveNew)])].sort(), sameInFile: pairs(b.sameInFile, 'a', 'b'),
+      rootPersonId: typeof b.rootPersonId === 'string' && b.rootPersonId ? b.rootPersonId : null,
+      fill: b.fill === 'all' ? 'all' : Array.isArray(b.fill) ? [...new Set(strs(b.fill))].sort() : null,
+      edits: sortObj(b.edits && typeof b.edits === 'object' ? b.edits : {}), families: sortObj(b.families && typeof b.families === 'object' ? b.families : {}),
+      spousesOwn: b.spousesOwn !== false,
+    };
   }
 
   /** The active decisions of a batch, oldest first (the state of every row is their replay, so an undo is exact). */
@@ -579,7 +598,7 @@ export class ImportsService {
    * decision on it, and the body's «هو نفسه» or «لا تضفه» for that row is ignored; rows no decision covers follow the
    * body as before (the current screen sends its choices with the plan and the commit). The anchor is never decided.
    */
-  private static effective(body: ImportChoice, decisions: Decision[]) {
+  private static effective(body: ImportChoice, decisions: Decision[], atCommit = false) {
     const anchor = typeof body.anchorXref === 'string' ? body.anchorXref : '';
     const of = new Map<string, { action: DecisionAction; personId: string | null }>();
     for (const d of decisions) for (const x of d.xrefs) of.set(x, { action: d.action, personId: d.personId });
@@ -587,7 +606,8 @@ export class ImportsService {
     const same = [...of].filter(([, d]) => d.action === 'same' && d.personId).map(([xref, d]) => ({ xref, personId: d.personId! }));
     for (const y of Array.isArray(body.same) ? body.same : []) if (y && typeof (y as { xref?: unknown }).xref === 'string' && !of.has((y as { xref: string }).xref)) same.push(y as { xref: string; personId: string });
     const out = new Set([...of].filter(([, d]) => d.action === 'skip' || d.action === 'leave_out' || d.action === 'defer').map(([x]) => x));
-    for (const x of Array.isArray(body.skip) ? body.skip : []) if (typeof x === 'string' && !of.has(x)) out.add(x);
+    // `leaveNew` (new people he chose not to add) is applied at the commit; the plan keeps listing them (see normalChoices).
+    for (const x of [...(Array.isArray(body.skip) ? body.skip : []), ...(atCommit && Array.isArray(body.leaveNew) ? body.leaveNew : [])]) if (typeof x === 'string' && !of.has(x)) out.add(x);
     const defer = new Set([...of].filter(([, d]) => d.action === 'defer').map(([x]) => x));
     const added = new Set([...of].filter(([, d]) => d.action === 'add').map(([x]) => x));
     return { of, body: { ...body, same, skip: [...out] } as ImportChoice, defer, added };
@@ -610,15 +630,14 @@ export class ImportsService {
     const { s, merged } = mergeSame(b.staging, body.sameInFile);
     const kin = await this.kinship.engineFor(me.personId);
     const auto = (await this.autoSame(this.pool, id)).filter(a => !eff.added.has(a.xref) && !eff.of.has(a.xref));
+    const autoX = new Set(auto.map(a => a.xref));
     const allowed = await this.allowedSame(this.pool, id);
     const first = this.resolve(s, kin, me.personId, allowed, body, auto);
-    const root = await this.rootPair(s, first.kin!, first.anchorXref, first.anchorPerson, body.rootPersonId, nasabOf(s));
+    const root = await this.rootPair(this.pool, s, first.kin!, first.anchorXref, first.anchorPerson, body.rootPersonId, nasabOf(s));
     // D-152: with the root chosen, only the full lineage up to it matches: no «same name» suggestions or answers.
     const r0 = root?.on ? this.resolve(s, kin, me.personId, allowed, { ...body, same: [] }, [], [{ xref: root.xref, personId: root.personId! }]) : first;
     const r = { ...r0, s: withoutSkipped(s, r0.skip) };
-    const c = await this.pool.connect();
-    let names: Map<string, string>;
-    try { names = await this.givenNames(c, r.anchorPerson); } finally { c.release(); }
+    const names = await this.givenNames(this.pool, r.anchorPerson);
     const { seeds, implied, same: kept } = walk(r.s, [r.anchorXref, r.anchorPerson], r.same, r.kin!, names);
     const matched = new Map<string, string>([...seeds, ...implied.map(l => [l.xref, l.personId] as [string, string])]);
     const nasab = nasabOf(s);
@@ -663,7 +682,7 @@ export class ImportsService {
       // The offered pairs (an ambiguous row has several); a row set aside by the screen's «أجّل» stays offered so the
       // choice can be changed. totals.ask counts rows.
       ask,
-      auto: kept.filter(x => (x as { auto?: boolean }).auto).length + implied.filter(l => auto.some(a => a.xref === l.seed)).length,
+      auto: kept.filter(x => (x as { auto?: boolean }).auto).length + implied.filter(l => autoX.has(l.seed)).length,
       left: inList('left'),
       deferred: inList('deferred'),
       earlierPending: !!earlier.rowCount,
@@ -676,29 +695,41 @@ export class ImportsService {
     return { b, s, staging: b.staging, plan, listOf, decisionOf: eff.of, decisions, matched, ask, anchorXref: r.anchorXref, anchorPerson: r.anchorPerson, me };
   }
 
-  /** D08: a digest of everything the plan was made from and what it gives (see PlanView.planHash). */
-  private async hashOf(id: string, k: Awaited<ReturnType<ImportsService['compute']>>): Promise<string> {
-    const comp = await this.kinship.componentOf(k.anchorPerson);
-    const names = (await this.pool.query<{ d: string }>(
-      `select md5(coalesce(string_agg(pn.person_id::text || ':' || pn.given || ':' || coalesce(pn.family, ''), ',' order by pn.person_id, pn.given), '')) as d
-         from person_name pn join person p on p.id = pn.person_id where p.component_id = $1`, [comp.component])).rows[0]!.d;
-    const cands = (await this.pool.query<{ xref: string; person_id: string }>('select xref, person_id from import_candidate where batch_id = $1 order by xref, person_id', [id])).rows.map(r => `${r.xref}|${r.person_id}`);
-    const payload = { batch: id, file: k.b.file_sha256, anchor: [k.anchorXref, k.anchorPerson], graph: [comp.component, comp.version], names, cands,
-      decisions: k.decisions.map(d => d.id), rows: [...k.listOf], matched: [...k.matched] };
+  /**
+   * D08: a digest of everything the plan is made from: the batch and its file, the anchor, the anchor's family as it is
+   * now (graph version, names, people's facts and accounts), the member's own family group, the batch's candidates, the
+   * active decisions and the body's choices (normalised). The plan is a function of these, so equal digests mean the
+   * same plan. Runs on the caller's client (`db`): inside the commit, on its own transaction.
+   */
+  private async hashOf(db: Pool | PoolClient, id: string, file: string, anchorXref: string, anchorPerson: string, mePerson: string, decisions: Decision[], body: ImportChoice): Promise<string> {
+    const comp = (await db.query<{ component_id: string | null; version: string | null }>(
+      'select p.component_id, g.version from person p left join kin_graph g on g.component_id = p.component_id where p.id = $1', [anchorPerson])).rows[0];
+    const tree = (await db.query<{ names: string; people: string }>(
+      `select (select md5(coalesce(string_agg(pn.person_id::text || ':' || pn.given || ':' || coalesce(pn.family, ''), ',' order by pn.person_id, pn.given), ''))
+                 from person_name pn join person p on p.id = pn.person_id where p.component_id = $1) as names,
+              (select md5(coalesce(string_agg(concat_ws(':', p.id, p.gender, p.life_status, p.birth_year, p.death_year, p.account_id, p.removed_at), ',' order by p.id), ''))
+                 from person p where p.component_id = $1) as people`, [comp?.component_id ?? null])).rows[0]!;
+    const own = await this.ownFamily(db, mePerson);
+    const cands = (await db.query<{ xref: string; person_id: string; agree: number }>('select xref, person_id, agree from import_candidate where batch_id = $1 order by xref, person_id', [id])).rows.map(r => `${r.xref}|${r.person_id}|${r.agree}`);
+    const payload = { batch: id, file, anchor: [anchorXref, anchorPerson], graph: [comp?.component_id ?? null, comp?.version ?? null], tree, own: own ? [own.id, own.name] : null, cands,
+      decisions: decisions.map(d => d.id), choices: ImportsService.normalChoices(body) };
     return createHash('sha256').update(JSON.stringify(payload)).digest('hex');
   }
 
-  /** GAP-R6: a draft is refused once its 14 days have passed, even before the purge has run. */
-  private async assertDraft(accountId: string, id: string) {
-    const b = await this.batch(accountId, id);
-    const exp = (await this.pool.query<{ late: boolean }>('select coalesce(draft_expires_at, created_at + make_interval(days => $2)) < now() as late from import_batch where id = $1', [id, DRAFT_DAYS])).rows[0]!;
+  /**
+   * GAP-R6: a draft is refused once its 14 days have passed, even before the purge has run. With `lock` (inside a
+   * transaction) the batch row is locked, so a decision or its undo cannot interleave with the commit.
+   */
+  private async assertDraft(accountId: string, id: string, db: Pool | PoolClient = this.pool, lock = false) {
+    const b = await this.batch(accountId, id, db, lock);
+    const exp = (await db.query<{ late: boolean }>('select coalesce(draft_expires_at, created_at + make_interval(days => $2)) < now() as late from import_batch where id = $1', [id, DRAFT_DAYS])).rows[0]!;
     if (b.state === 'expired' || (b.state === 'preview' && exp.late)) throw new GoneException({ error: 'draft_expired' });
     if (b.state !== 'preview') throw new ConflictException({ error: 'not_in_preview' });
     return b;
   }
   /** GAP-R6: activity on a draft (plan, decision, undo, encoding) gives it 14 days again. */
-  private async touch(id: string) {
-    await this.pool.query(`update import_batch set draft_expires_at = now() + make_interval(days => $2) where id = $1 and state = 'preview'`, [id, DRAFT_DAYS]);
+  private async touch(id: string, db: Pool | PoolClient = this.pool) {
+    await db.query(`update import_batch set draft_expires_at = now() + make_interval(days => $2) where id = $1 and state = 'preview'`, [id, DRAFT_DAYS]);
   }
 
   private static reasonOf(list: PlanList | null, decision: DecisionAction | null, i: Individual, ambiguous: boolean): string | null {
@@ -745,6 +776,9 @@ export class ImportsService {
     for (const l of s.parentLinks) if (byX.get(l.parent)?.sex === 'm') fatherOf.set(l.child, l.parent);
     const given = (x: string | undefined) => (x && byX.get(x) ? byX.get(x)!.given || null : null);
     const nasab = nasabOf(s);
+    const treeName = new Map((k?.plan.matchedPeople ?? []).map(m => [m.xref, m.name]));
+    const askOf = new Map<string, NonNullable<ImportRow['candidates']>>();
+    for (const a of k?.ask ?? []) (askOf.get(a.xref) ?? askOf.set(a.xref, []).get(a.xref)!).push({ personId: a.personId, name: a.name, nasab: a.nasab, title: a.title });
     const rows: ImportRow[] = [];
     for (const i of s.individuals) {
       const l = k?.listOf.get(i.xref) ?? null;
@@ -755,15 +789,15 @@ export class ImportsService {
       const row: ImportRow = { xref: i.xref, list: l, decision, reason: ImportsService.reasonOf(l, decision, i, (cands.get(i.xref) ?? 0) > 1),
         name: i.given, nasab: nasab(i.xref), father: given(f), grandfather: given(f ? fatherOf.get(f) : undefined), family: i.surname,
         sex: i.sex, birthYear: i.birth?.year ?? null, deathYear: i.death?.year ?? null };
-      if (l === 'matchedPeople' && k) { row.personId = k.matched.get(i.xref); row.treeName = k.plan.matchedPeople.find(m => m.xref === i.xref)?.name; }
-      if (l === 'ask' && k) row.candidates = k.ask.filter(a => a.xref === i.xref).map(a => ({ personId: a.personId, name: a.name, nasab: a.nasab, title: a.title }));
+      if (l === 'matchedPeople' && k) { row.personId = k.matched.get(i.xref); row.treeName = treeName.get(i.xref); }
+      if (l === 'ask' && k) row.candidates = askOf.get(i.xref) ?? [];
       rows.push(row);
     }
     return page(rows);
   }
 
-  private async candidateCounts(id: string): Promise<Map<string, number>> {
-    const r = await this.pool.query<{ xref: string; n: number }>('select xref, count(*)::int as n from import_candidate where batch_id = $1 group by xref', [id]);
+  private async candidateCounts(id: string, db: Pool | PoolClient = this.pool): Promise<Map<string, number>> {
+    const r = await db.query<{ xref: string; n: number }>('select xref, count(*)::int as n from import_candidate where batch_id = $1 group by xref', [id]);
     return new Map(r.rows.map(x => [x.xref, x.n]));
   }
 
@@ -793,9 +827,10 @@ export class ImportsService {
     const picked = scope.kind === 'xrefs' ? xrefs!.filter(x => byX.has(x)) : k0.s.individuals.map(i => i.xref).filter(x => k0.listOf.get(x) === scope.list && match(x));
     const cands = await this.candidateCounts(id);
     const ambiguous = bulk ? picked.filter(x => (cands.get(x) ?? 0) > 1) : [];
+    const ambiguousSet = new Set(ambiguous);
     const eligible = picked.filter(x => {
       const i = byX.get(x)!;
-      if (!i.sex || !i.given || x === k0.anchorXref || ambiguous.includes(x)) return false;
+      if (!i.sex || !i.given || x === k0.anchorXref || ambiguousSet.has(x)) return false;
       return action !== 'add' || k0.listOf.get(x) !== 'matchedPeople';
     });
     if (action === 'same' && eligible.length && !(await this.allowedSame(this.pool, id)).has(`${eligible[0]}|${personId}`)) throw bad('same_not_offered');
@@ -807,23 +842,30 @@ export class ImportsService {
     for (const [x, l] of k0.listOf) if (!target.has(x) && k1.listOf.get(x) !== l) dependents++;
     const out = { action, count: eligible.length, dependents, ambiguous };
     if (!apply) return out;
-    const r = await this.pool.query<{ id: string }>(
-      `insert into import_decision (batch_id, account_id, action, scope, xrefs, person_id, count, dependents) values ($1, $2, $3, $4, $5, $6, $7, $8) returning id`,
-      [id, accountId, action, JSON.stringify({ ...scope, ...(scope.kind === 'xrefs' ? { xrefs } : {}) }), eligible, personId, eligible.length, dependents]);
-    await this.touch(id);
-    return { id: r.rows[0]!.id, ...out };
+    // Stored under the batch's lock, re-checked as a draft: never after (or during) its commit.
+    const newId = await tx(this.pool, async c => {
+      await this.assertDraft(accountId, id, c, true);
+      const r = await c.query<{ id: string }>(
+        `insert into import_decision (batch_id, account_id, action, scope, xrefs, person_id, count, dependents) values ($1, $2, $3, $4, $5, $6, $7, $8) returning id`,
+        [id, accountId, action, JSON.stringify({ ...scope, ...(scope.kind === 'xrefs' ? { xrefs } : {}) }), eligible, personId, eligible.length, dependents]);
+      await this.touch(id, c);
+      return r.rows[0]!.id;
+    });
+    return { id: newId, ...out };
   }
 
   /** F1-04: undo one decision before the commit. Every row returns to exactly the state it had (the replay without it). */
   async undoDecision(accountId: string, id: string, decisionId: string) {
-    await this.assertDraft(accountId, id);
     if (!/^[0-9a-f-]{36}$/.test(decisionId)) throw new NotFoundException({ error: 'not_found' });
-    const d = (await this.pool.query<{ undone_at: Date | null }>('select undone_at from import_decision where id = $1 and batch_id = $2', [decisionId, id])).rows[0];
-    if (!d) throw new NotFoundException({ error: 'not_found' });
-    if (d.undone_at) throw new ConflictException({ error: 'decision_not_active' });
-    const r = await this.pool.query('update import_decision set undone_at = now(), undone_by = $2 where id = $1 and undone_at is null', [decisionId, accountId]);
-    if (!r.rowCount) throw new ConflictException({ error: 'decision_not_active' });
-    await this.touch(id);
+    await tx(this.pool, async c => {
+      await this.assertDraft(accountId, id, c, true); // under the batch's lock: never after (or during) its commit
+      const d = (await c.query<{ undone_at: Date | null }>('select undone_at from import_decision where id = $1 and batch_id = $2', [decisionId, id])).rows[0];
+      if (!d) throw new NotFoundException({ error: 'not_found' });
+      if (d.undone_at) throw new ConflictException({ error: 'decision_not_active' });
+      const r = await c.query('update import_decision set undone_at = now(), undone_by = $2 where id = $1 and undone_at is null', [decisionId, accountId]);
+      if (!r.rowCount) throw new ConflictException({ error: 'decision_not_active' });
+      await this.touch(id, c);
+    });
     return { id: decisionId, undone: true };
   }
 
@@ -853,7 +895,7 @@ export class ImportsService {
       if (b.state !== 'preview') throw new ConflictException({ error: 'not_in_preview' });
       // WP1: the stored decisions apply here, on the server; they win over the body's choices for the rows they cover.
       const decisions = await this.decisionsOf(c, id);
-      const eff = ImportsService.effective(body0, decisions);
+      const eff = ImportsService.effective(body0, decisions, true);
       const body = eff.body;
       const s0 = mergeSame(b.staging!, body.sameInFile).s;
       if (s0.blocking) throw new ConflictException({ error: 'blocking_issues' });
@@ -864,9 +906,9 @@ export class ImportsService {
       const first = this.resolve(s0, kin, me.personId, allowed, body, autoL);
       // D08: the plan he reviewed must still be the plan: same tree around the anchor, candidates and decisions.
       if (typeof body0.planHash !== 'string' || !body0.planHash) throw bad('plan_hash_required');
-      const now0 = await this.hashOf(id, await this.compute(accountId, id, { anchorXref: first.anchorXref, anchorPersonId: first.anchorPerson }));
+      const now0 = await this.hashOf(c, id, b.file_sha256, first.anchorXref, first.anchorPerson, me.personId, decisions, body0);
       if (now0 !== body0.planHash) throw new ConflictException({ error: 'plan_changed' });
-      const root = await this.rootPair(s0, first.kin!, first.anchorXref, first.anchorPerson, body.rootPersonId, nasabOf(s0));
+      const root = await this.rootPair(c, s0, first.kin!, first.anchorXref, first.anchorPerson, body.rootPersonId, nasabOf(s0));
       const { anchorXref, anchorPerson, same: asked, skip } = root?.on ? this.resolve(s0, kin, me.personId, allowed, { ...body, same: [] }, [], [{ xref: root.xref, personId: root.personId! }]) : first;
       const s1 = withoutSkipped(s0, skip);
       // Owner's rule (D-095): once a person is matched, his father, grandfathers, mother, children and wives are matched
@@ -918,7 +960,7 @@ export class ImportsService {
       for (const ch of new Set(changeOf.values())) if (!(await this.changes.applyImportOwnLinks(c, ch, accountId))) pending++;
       await dropLinkedCopies(c, id); // F1-08: a record linked now leaves no copy of the person behind
       // GAP-R6 (2): the rows deferred by his decisions stay out of the tree and are kept as the import's deferred items.
-      const nas = nasabOf(s0), cc = await this.candidateCounts(id);
+      const nas = nasabOf(s0), cc = await this.candidateCounts(id, c);
       const byX0 = new Map(s0.individuals.map(i => [i.xref, i]));
       const deferredX = [...eff.defer].filter(x => byX0.has(x) && skip.has(x));
       for (const x of deferredX) {

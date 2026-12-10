@@ -237,8 +237,20 @@ export async function undoBatch(c: PoolClient, b: { id: string; changeSet: strin
         where br.import_batch_id = $1 and not (br.person_id = any($2::uuid[]))
           and (r.from_record = any($3::uuid[]) or r.to_record = any($3::uuid[]))`, [id, [...ownSet], keptRecs])).rows;
     for (const e of ends) {
-      const own0 = (await c.query<{ id: string }>('select id from person_record where person_id = $1 and import_batch_id is distinct from $2 order by created_at, id limit 1', [e.person, id])).rows[0];
-      if (own0) await c.query(`update relation set ${e.side === 'from' ? 'from_record' : 'to_record'} = $2 where id = $1`, [e.rel, own0.id]);
+      // The person's own record first (not one brought by another import), then the oldest.
+      const own0 = (await c.query<{ id: string }>(
+        `select id from person_record where person_id = $1 and import_batch_id is distinct from $2
+          order by (import_batch_id is null) desc, created_at, id limit 1`, [e.person, id])).rows[0];
+      if (!own0) continue;
+      const [mine, other] = e.side === 'from' ? ['from_record', 'to_record'] : ['to_record', 'from_record'];
+      // The same link already there (same type, this person on the same side, the same kept record on the other):
+      // the file's copy is not moved; it goes with the batch's other links below.
+      const twin = await c.query(
+        `select 1 from relation r join relation x on x.type = r.type and x.id <> r.id and x.${other} = r.${other}
+           join person_record xr on xr.id = x.${mine}
+          where r.id = $1 and xr.person_id = $2 and (xr.import_batch_id is distinct from $3) limit 1`, [e.rel, e.person, id]);
+      if (twin.rowCount) continue;
+      await c.query(`update relation set ${mine} = $2 where id = $1`, [e.rel, own0.id]);
     }
   }
   const importFamily = (await c.query<{ family_id: string | null }>('select family_id from change_set where id = $1', [cs])).rows[0]?.family_id ?? null;

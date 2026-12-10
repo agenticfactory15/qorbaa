@@ -35,8 +35,8 @@ export class ImportsController {
     const name = typeof req.query.name === 'string' ? req.query.name : null;
     return this.imports.preview(acc, await readBody(req), name);
   }
-  /** GAP-R6: purge drafts past their 14 days (and staging past its 30 days); any member's session may run it. */
-  @Post('purge-expired') @HttpCode(200) async purge(@Req() req: Request) { await this.acc(req); return { purged: await this.imports.purgeExpired() }; }
+  /** GAP-R6: purge drafts past their 14 days (and staging past its 30 days); a member of a family (a person in the tree) may run it; it only removes what is past its time. */
+  @Post('purge-expired') @HttpCode(200) async purge(@Req() req: Request) { return { purged: await this.imports.purgeExpiredFor(await this.acc(req)) }; }
   @Get(':id/rows') async rows(@Req() req: Request, @Param('id') id: string, @Query() q: Record<string, unknown>) { return this.imports.rows(await this.acc(req), id, q ?? {}); }
   @Post(':id/decisions') @HttpCode(200) async decide(@Req() req: Request, @Param('id') id: string, @Body() b: Record<string, unknown>) { return this.imports.decide(await this.acc(req), id, b ?? {}, true); }
   @Post(':id/bulk-preview') @HttpCode(200) async bulkPreview(@Req() req: Request, @Param('id') id: string, @Body() b: Record<string, unknown>) { return this.imports.decide(await this.acc(req), id, b ?? {}, false); }
