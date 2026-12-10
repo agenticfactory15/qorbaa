@@ -2,7 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { migrate, tx } from '../src/db/db';
 import { KinshipService } from '../src/kinship/kinship.service';
 import { addRelation, changeSet, createPerson } from '../src/persons/persons';
-import { resetDb, startApp, testUrl, verified, type Ctx, addRelative } from './helpers';
+import { resetDb, startApp, testUrl, verified, type Ctx, addKin, addRelative } from './helpers';
 
 // Profile completion after verification (FR-007, UX-SPEC §8.1 step 4, D-046, D-059, D-060, D-063, D-064).
 describe.skipIf(!testUrl)('profile completion (FR-007)', () => {
@@ -60,15 +60,15 @@ describe.skipIf(!testUrl)('profile completion (FR-007)', () => {
 
   it('adds his mother (separate name fields) and wife as new persons; a second mother is refused', async () => {
     const c = await verified(ctx, 'fahd');
-    expect((await http().post('/api/profile/kin').set('cookie', c).send({ kind: 'mother', name: { given: '' } })).body).toEqual({ error: 'name_invalid' });
-    expect((await http().post('/api/profile/kin').set('cookie', c).send({ kind: 'mother', name: { given: 'هيا1' } })).body).toEqual({ error: 'name_invalid' });
-    const m = await http().post('/api/profile/kin').set('cookie', c).send({ kind: 'mother', name: { given: 'هيا', father: 'محمد', family: 'المثالي' }, alive: false });
+    expect((await addKin(http(), c, { kind: 'mother', name: { given: '' } })).body).toEqual({ error: 'name_invalid' });
+    expect((await addKin(http(), c, { kind: 'mother', name: { given: 'هيا1' } })).body).toEqual({ error: 'name_invalid' });
+    const m = await addKin(http(), c, { kind: 'mother', name: { given: 'هيا', father: 'محمد', family: 'المثالي' }, alive: false });
     expect(m.body.mother).toEqual({ given: 'هيا', alive: false, confirmed: true });
     expect(m.body.completion.percent).toBe(33); // father, mother, sister: 3 of 9 (D-119)
     const n = await ctx.pool.query(`select pn.family, pn.ancestor_names, p.gender from person_name pn join person p on p.id = pn.person_id where pn.given = 'هيا'`);
     expect(n.rows).toEqual([{ family: 'المثالي', ancestor_names: ['محمد'], gender: 'f' }]);
-    expect((await http().post('/api/profile/kin').set('cookie', c).send({ kind: 'mother', name: { given: 'سارة' } })).status).toBe(409);
-    const w = await http().post('/api/profile/kin').set('cookie', c).send({ kind: 'spouse', name: { given: 'ريم' }, alive: true });
+    expect((await addKin(http(), c, { kind: 'mother', name: { given: 'سارة' } })).status).toBe(409);
+    const w = await addKin(http(), c, { kind: 'spouse', name: { given: 'ريم' }, alive: true });
     expect(w.body.spouses).toEqual([{ given: 'ريم', alive: true, confirmed: true }]);
     const g = await ctx.pool.query(`select p.gender from person p join person_name pn on pn.person_id = p.id where pn.given = 'ريم'`);
     expect(g.rows[0].gender).toBe('f');
@@ -79,7 +79,7 @@ describe.skipIf(!testUrl)('profile completion (FR-007)', () => {
     const son = await addRelative(http(), c, `/api/persons/${P().fahd}/relatives`, { relation: 'son', name: { given: 'سعود' } });
     const engine = ctx.app.get(KinshipService);
     await engine.engineFor(P().fahd!); // An immediate read must also invalidate a warmed cache.
-    const r = await http().post('/api/profile/kin').set('cookie', c).send({ kind: 'milk_mother', name: { given: 'لطيفة' } });
+    const r = await addKin(http(), c, { kind: 'milk_mother', name: { given: 'لطيفة' } });
     expect(r.body.milkMothers).toEqual([{ given: 'لطيفة', alive: null, confirmed: true }]);
     expect((await ctx.pool.query('select conditions_state, confirmed_at from nursing')).rows).toEqual([{ conditions_state: 'recorded', confirmed_at: null }]);
     const focus = await http().get('/api/tree/focus/me').set('cookie', c);
@@ -174,10 +174,10 @@ describe.skipIf(!testUrl)('profile completion (FR-007)', () => {
 
   it('if his mother is deceased he can add a maternal uncle; her father is created once from her stored father name (D-064)', async () => {
     const c = await verified(ctx, 'fahd');
-    expect((await http().post('/api/profile/kin').set('cookie', c).send({ kind: 'maternal_uncle', name: { given: 'ناصر' } })).body).toEqual({ error: 'mother_missing' });
-    await http().post('/api/profile/kin').set('cookie', c).send({ kind: 'mother', name: { given: 'هيا', father: 'محمد', family: 'المثالي' }, alive: false });
-    await http().post('/api/profile/kin').set('cookie', c).send({ kind: 'maternal_uncle', name: { given: 'ناصر' }, alive: true });
-    const r = await http().post('/api/profile/kin').set('cookie', c).send({ kind: 'maternal_uncle', name: { given: 'سالم' } });
+    expect((await addKin(http(), c, { kind: 'maternal_uncle', name: { given: 'ناصر' } })).body).toEqual({ error: 'mother_missing' });
+    await addKin(http(), c, { kind: 'mother', name: { given: 'هيا', father: 'محمد', family: 'المثالي' }, alive: false });
+    await addKin(http(), c, { kind: 'maternal_uncle', name: { given: 'ناصر' }, alive: true });
+    const r = await addKin(http(), c, { kind: 'maternal_uncle', name: { given: 'سالم' } });
     expect(r.body.maternalUncles.map((u: { given: string }) => u.given).sort()).toEqual(['سالم', 'ناصر']);
     const gf = await ctx.pool.query(`select pn.given, pn.family from person_name pn where pn.given = 'محمد'`);
     expect(gf.rows).toEqual([{ given: 'محمد', family: 'المثالي' }]); // created once, family taken from her

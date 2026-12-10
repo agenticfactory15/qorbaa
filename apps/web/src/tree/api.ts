@@ -105,6 +105,10 @@ export const prepareRelative = async (nodeId: string, relation: RelationKind, na
 /** Save only after the member confirmed the preview: the server refuses a save without `confirm` and the fingerprint. */
 export const saveRelative = (nodeId: string, body: Record<string, unknown>, fingerprint: string | undefined) =>
   post<AddedRelative>(`persons/${nodeId}/relatives`, { ...body, confirm: true, fingerprint });
+export type BatchRowStatus = 'saved' | 'gov_request' | 'review' | 'held' | 'refused';
+export interface BatchRowResult { row?: number; outcome?: string; relationText?: string; needsApproval?: boolean; fingerprint?: string; status?: BatchRowStatus; personId?: string | null; hiddenFromYou?: boolean; error?: string; govRequestId?: string }
+export const batchRelatives = (nodeId: string, body: { rows: Record<string, unknown>[]; confirm?: true }) =>
+  post<{ rows: BatchRowResult[] }>(`persons/${nodeId}/relatives/batch`, body);
 export interface RelativeFamily { id: string; name: string; tribe: string | null; about: string | null; home: boolean }
 export interface PendingRelative { id: string; node: string; name: string; family: string; ancestors: string[] }
 export const relativeFamilies = (id: string, name: string) => post<RelativeFamily[]>(`persons/${id}/relative-families`, { name });
@@ -120,6 +124,8 @@ export const resolveEditedConnection = (id: string, familyName: string, familyId
 export interface AddChoices {
   family?: string | null;
   spouseFamilyKnown?: Record<string, boolean>;
+  allowedRelations?: RelationKind[];
+  existingByCategory?: Partial<Record<RelationKind, { id?: string; personId?: string; name: string }[]>>;
   father: { personId: string; name: string | null } | null; mother: { personId: string; name: string | null } | null;
   motherlessChildren: { personId: string; name: string; gender: 'm' | 'f' }[]; otherWivesOfFather: { personId: string; name: string }[]; hidden: number;
   /** Owner, 2026-11-24: her children with no father recorded, asked about when a husband is added. */

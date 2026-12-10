@@ -5,7 +5,7 @@ import { ged } from '@qurba/gedcom';
 import { createPerson, addRelation } from '../src/persons/persons';
 import { refreshComponents } from '../src/kinship/graph';
 import { safeDiff } from '../src/changes/family-log.service';
-import { resetDb, startApp, testUrl, verified, type Ctx, addRelative } from './helpers';
+import { resetDb, startApp, testUrl, verified, type Ctx, addKin, addRelative } from './helpers';
 
 // «التعديلات» in «عائلتي»: the read-only family log of EXECUTED changes (migration 055). Synthetic family (D-057).
 describe.skipIf(!testUrl)('family changes log', () => {
@@ -192,7 +192,7 @@ describe.skipIf(!testUrl)('family changes log', () => {
       ['relative.link_milk_mother', () => http().put(`/api/persons/${P().fahd}/milk-mother`).set('cookie', cf).send({ personId: P().noura })],
       ['profile.birth', () => http().put('/api/profile/birth').set('cookie', cf).send({ calendar: 'hijri_umq', year: 1410 })],
       ['profile.name_details', () => http().put('/api/profile/name-details').set('cookie', cf).send({ nickname: 'أبو ماجد', kunya: null })],
-      ['profile.add_spouse', () => http().post('/api/profile/kin').set('cookie', cf).send({ kind: 'spouse', name: { given: 'ريم' }, alive: true })],
+      ['profile.add_spouse', () => addKin(http(), cf, { kind: 'spouse', name: { given: 'ريم' }, alive: true })],
     ];
     for (const [kind, run] of walks) {
       const before = (await done()).filter(k => k === kind).length;

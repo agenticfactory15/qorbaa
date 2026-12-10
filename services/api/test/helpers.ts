@@ -66,3 +66,13 @@ export function addRelative(agent: ReturnType<typeof request>, cookie: string, p
     return await agent.post(path).set('cookie', cookie).send({ ...body, confirm: true, fingerprint: pv.body.fingerprint });
   })());
 }
+
+/** WP2 part 3 (F3-01/F3-03): profile kin additions follow the same preview+confirm contract. */
+export function addKin(agent: ReturnType<typeof request>, cookie: string, body: Record<string, any>): Pending {
+  return pending((async () => {
+    const pv = await agent.post('/api/profile/kin/preview').set('cookie', cookie).send(body);
+    if (pv.status !== 200) return pv;
+    if (!pv.body.fingerprint) return { status: 409, body: pv.body.reason };
+    return await agent.post('/api/profile/kin').set('cookie', cookie).send({ ...body, confirm: true, fingerprint: pv.body.fingerprint });
+  })());
+}
