@@ -75,6 +75,16 @@ export class JoinController {
   @Get('join/merge-hint') async mergeHint(@Req() req: Request) { return this.join.mergeHint((await this.sessions.require(req)).accountId); }
   @Get('join/status') async status(@Req() req: Request) { return this.join.status((await this.sessions.require(req)).accountId); }
   @Get('claims/pending') async pending(@Req() req: Request) { return this.join.pending((await this.sessions.require(req)).accountId); }
+  @Get('claims/disputes') async disputes(@Req() req: Request) { return this.join.moderatorQueue((await this.sessions.require(req)).accountId, 'disputed'); }
+  @Get('claims/unlinked') async unlinked(@Req() req: Request) { return this.join.moderatorQueue((await this.sessions.require(req)).accountId, 'expired_unlinked'); }
+
+  /** F4-04: a personal invitation with no safe question; the relatives confirm instead (same state machine). */
+  @Post('invites/:token/relatives-confirm') @HttpCode(200)
+  async relativesConfirm(@Req() req: Request, @Param('token') token: string, @Res({ passthrough: true }) res: Response) {
+    const r = await this.join.relativesConfirm(token, deviceLabel(req));
+    setSessionCookie(res, r.sessionToken);
+    return { state: r.state };
+  }
   @Post('claims/:id/vote') @HttpCode(200) async vote(@Req() req: Request, @Param('id') id: string, @Body() b: { answer?: unknown }) {
     return this.join.vote((await this.sessions.require(req)).accountId, id, b?.answer);
   }

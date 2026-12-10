@@ -1,4 +1,5 @@
 import { BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { assertPendingAdd } from '../join/claims';
 import { requireCity, cityLabel, storedCity } from '../locations/catalog';
 import { hiddenFrom } from '../policy/presence';
 import type { Pool } from 'pg';
@@ -476,6 +477,7 @@ export class RelativesService {
     const name = cleanName(nameIn as Record<string, unknown>);
     if (!name) throw bad('name_invalid');
     const life = aliveIn === true ? 'alive' : aliveIn === false ? 'deceased' : 'unknown';
+    await assertPendingAdd(this.pool, accountId, nodeId, kind); // D-272: a waiting lineage claim adds only a spouse or children
     const { kin } = await this.access(accountId, nodeId);
     const nodeGender: Gender = kin.male(nodeId) ? 'm' : 'f';
     const gender: Gender = ['father', 'brother', 'son', 'husband'].includes(kind) ? 'm' : 'f';
