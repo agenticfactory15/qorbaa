@@ -24,6 +24,7 @@
   1. WP8 landing: done in PR #241 (`feat/wp8-landing`); 371/371 web tests; independent review pending; not merged.
   2. WP2 part 1 (server contract C2) in PR #242: preview/confirm/batch, signed fingerprints; 461/461 API, 356/356 web; independent review blocker fixed. WP2 part 2 (the sheet shows the review and saves only after «أكّد الإضافة»/«أكّد الربط») also in PR #242 (6781ac0; web 366/366).
   3. WP1 server slice in PR #244 (migration 063; decisions, paged rows, plan hash, draft expiry, protected rollback report). Independent opus review: no blockers, 5 should-fix all fixed. API 472/472 (0 skipped), web 358/358. Owner attention: undo now moves a kept person's link onto the existing person's own record (interpretation of D-152). Next: WP1 UI slice (bulk decisions, undo, comparison, defer), acceptance tests first. WP1 UI slice on `feat/wp1-import-ui` (stacked on #244, migration 064): independent review blocker (block inference) and 5 should-fix fixed; hidden woman now «كريمة» in import candidates (fixes an older leak). API 478/478, web 371/371.
+  4. WP1 UI slice in PR #245 (stacked on #244). WP3 server slice in PR #246 (migration 065; D-276..D-279 decided by the owner): review blockers fixed, API 479/479. Next: WP3 UI slice (family chooser, relatives-confirm, pending banner), then WP4.
   3. WP1.
 - No merge, deploy or server change.
 - The prototype branch `prototype/white-label-r1` (PR #236) is frozen. Its doc copies are superseded by this branch.
