@@ -514,4 +514,45 @@ describe.skipIf(!testUrl)('WP0-access Stage 1 matrix & family_id migration (#223
       rmSync(pre067Dir, { recursive: true, force: true });
     }
   });
+
+  it('Stage 1 review regressions: mahrams_women ignores profile_audience, null familyId checks author lineage, treasurer/super_admin adminOf, E3 father guards', async () => {
+    const f = await setupMergedFamilies();
+    const svc = access();
+
+    // Critical fix #1: even if noura sets profile_audience='verified', an item with audience='mahrams_women' must still deny non-mahram cousin khalid!
+    await ctx.pool.query(
+      `insert into privacy_setting (person_id, profile_audience) values ($1, 'verified')
+       on conflict (person_id) do update set profile_audience = 'verified'`,
+      [f.noura.personId],
+    );
+    const womenItem = { authorAccountId: f.noura.accountId, authorPersonId: f.noura.personId, audience: 'mahrams_women' as const };
+    expect(await svc.familyService(f.fahd.accountId, f.familyAId, womenItem)).toBe(true); // brother
+    expect(await svc.familyService(f.bHusband.accountId, f.familyAId, womenItem)).toBe(true); // husband
+    expect(await svc.familyService(f.layla.accountId, f.familyAId, womenItem)).toBe(true); // sister
+    expect(await svc.familyService(f.khalid.accountId, f.familyAId, womenItem)).toBe(false); // male cousin denied!
+
+    // High fix #2: verified item with null familyId from non-lineage bHusband cannot be read as Family A even by Family A lineage member!
+    expect(await svc.familyService(f.fahd.accountId, f.familyAId, { authorAccountId: f.bHusband.accountId, authorPersonId: f.bHusband.personId, audience: 'verified', familyId: null })).toBe(false);
+
+    // High fix #4: treasurer uses fund.group_id = familyGroupId.
+    const fundId = (await ctx.pool.query<{ id: string }>(
+      `insert into fund (group_id, legal_name, status) values ($1, 'صندوق العائلة', 'draft') returning id`,
+      [f.familyAId],
+    )).rows[0]!.id;
+    await ctx.pool.query(
+      `insert into role_assignment (account_id, role, scope_type, scope_id) values ($1, 'fund_treasurer', 'fund', $2)`,
+      [f.fahd.accountId, fundId],
+    );
+    expect(await svc.adminOf(f.fahd.accountId, f.familyAId, 'treasurer')).toBe(true);
+    expect(await svc.adminOf(f.fahd.accountId, f.familyBId, 'treasurer')).toBe(false);
+
+    // High fix #5: E3 unconfirmed paternal link blocks appEligible even with lineage membership.
+    const pendingSon = await createPerson(ctx.pool, {
+      name: { given: 'وليد', family: ctx.demo.family }, gender: 'm', life: 'alive', createdBy: null, groupId: f.familyAId,
+    });
+    const fahdRec = await recordOf(f.fahd.personId);
+    await addRelation(ctx.pool, 'PARENT_OF', fahdRec, pendingSon.recordId, 'unconfirmed', null, null);
+    const pendElig = await svc.appEligible(pendingSon.personId);
+    expect(pendElig.groups).toEqual([]);
+  });
 });
