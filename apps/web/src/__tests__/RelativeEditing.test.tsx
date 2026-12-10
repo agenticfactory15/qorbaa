@@ -23,7 +23,8 @@ function stub(options: object, added: object = { personId: 'new', name: 'هند'
   vi.stubGlobal('fetch', fetch);
   return fetch;
 }
-const posts = (fetch: ReturnType<typeof stub>) => (fetch.mock.calls as Call[]).filter(c => c[0].endsWith('/relatives'));
+// WP2 (C2): what the sheet sends goes to the preview first (the save repeats the same body after confirm; AddRelativeReview R2).
+const posts = (fetch: ReturnType<typeof stub>) => (fetch.mock.calls as Call[]).filter(c => c[0].endsWith('/relatives/preview'));
 
 describe('item 1: adding a spouse or a parent asks about the other parent', () => {
   it('a wife: lists his children with none ticked, and sends only the ones ticked', async () => {

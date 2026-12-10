@@ -4,7 +4,7 @@ import { CityPicker } from '../locations/CityPicker';
 import type { CitySelection } from '../profile/api';
 import { Icon } from '../frame/Icon';
 import { ApiError } from '../auth/api';
-import { addChoices, addRelative, getFacts, type AddChoices, type Names, prepareInvite, relativesErrorText, setFacts, waLink, type Facts, type PreparedInvite, type RelationKind, type YearV, childOptions, fatherCheck, motherOptions, sameAs, mergeMode, removePerson, removalMode, searchTree, setMother, type SearchHit, relativeFamilies, resolveEditedConnection, type RelativeFamily, leaveFamily } from './api';
+import { addChoices, prepareRelative, saveRelative, type AddPreview, getFacts, type AddChoices, type Names, prepareInvite, relativesErrorText, setFacts, waLink, type Facts, type PreparedInvite, type RelationKind, type YearV, childOptions, fatherCheck, motherOptions, sameAs, mergeMode, removePerson, removalMode, searchTree, setMother, type SearchHit, relativeFamilies, resolveEditedConnection, type RelativeFamily, leaveFamily } from './api';
 import { askPush } from '../notifications/push';
 import { MilkMotherChoice } from './MilkMotherChoice';
 import { RelativeFamilyMatch } from './RelativeFamilyMatch';
@@ -72,7 +72,9 @@ export function AddRelativeSheet({ node, onClose, onAdded, initial = null }: { n
   const [alive, setAlive] = useState<boolean | null>(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [added, setAdded] = useState<Awaited<ReturnType<typeof addRelative>> | null>(null);
+  const [added, setAdded] = useState<Awaited<ReturnType<typeof saveRelative>> | null>(null);
+  // WP2 (C2): what the addition would do, shown for review; nothing is saved until the member confirms.
+  const [review, setReview] = useState<{ body: Record<string, unknown>; preview: AddPreview; mode: 'search' | 'link' | 'new' } | null>(null);
   // Owner's note 23: what the sheet asks about (the father's wives, the husband's children, the parents' marriage).
   const [ch, setCh] = useState<AddChoices | null>(null);
   useEffect(() => { addChoices(node.id).then(setCh, () => setCh(null)); }, [node.id]);
@@ -142,9 +144,24 @@ export function AddRelativeSheet({ node, onClose, onAdded, initial = null }: { n
         setMatchPrompt('missing');
         return;
       }
-      setAdded(await addRelative(node.id, relation, { given, family: inherited ? undefined : family || undefined,
-        father: fatherKnown && ancestors.length > 1 ? fatherName : ancestors[0], grandfather: ancestors[1] }, alive, child ? other : null, options)); onAdded();
-    } catch (err) {
+      const prepared = await prepareRelative(node.id, relation, { given, family: inherited ? undefined : family || undefined,
+        father: fatherKnown && ancestors.length > 1 ? fatherName : ancestors[0], grandfather: ancestors[1] }, alive, child ? other : null, options);
+      setReview({ ...prepared, mode });
+    } catch (err) { failed(err, mode); } finally { setBusy(false); }
+  }
+  async function confirmReview() {
+    if (!review || busy) return;
+    setBusy(true); setError(null);
+    try { setAdded(await saveRelative(node.id, review.body, review.preview.fingerprint)); setReview(null); onAdded(); }
+    catch (err) {
+      const mode = review.mode;
+      setReview(null);
+      if (codeOf(err) === 'stale_preview') setError('تغيّرت البيانات منذ المراجعة. راجع الإضافة من جديد.');
+      else failed(err, mode);
+    } finally { setBusy(false); }
+  }
+  function failed(err: unknown, mode: 'search' | 'link' | 'new') {
+    {
       if (err instanceof ApiError && err.code === 'same_name' && typeof err.detail.personId === 'string' && mode !== 'link') {
         setSame({ personId: err.detail.personId, hidden: err.detail.hidden === true, mode });
       } else if (err instanceof ApiError && err.code === 'relative_match_found') setMatchPrompt('found');
@@ -160,7 +177,7 @@ export function AddRelativeSheet({ node, onClose, onAdded, initial = null }: { n
       }
       else if (codeOf(err) === 'gov_pending') onClose(); // #152: sent for approval; the frame says so
       else setError(relativesErrorText(codeOf(err)));
-    } finally { setBusy(false); }
+    }
   }
   async function chooseFathersWife(w: { personId: string; name: string }) {
     if (busy) return;
@@ -187,6 +204,22 @@ export function AddRelativeSheet({ node, onClose, onAdded, initial = null }: { n
             {added.personId && !added.hiddenFromYou && added.alive !== false && <InviteButton personId={added.personId} label={`ادعُ ${added.name} الآن`} />}
             {added.alive === false && <p className="hint">رحمه الله. لا تُرسل دعوة لمن توفي.</p>}
             <button type="button" className="btn quiet" onClick={() => { setAdded(null); setGiven(''); setFamily(''); setFamilyResults(null); setSelectedFamily(null); setAncestors(['']); setAskFather(false); setRelation(null); setPair(null); setMotherPick(null); setKidsOf([]); }}>أضف قريبًا آخر</button>
+          </div>
+        ) : review ? (
+          <div className="flow">
+            <h3 className="subtitle">راجع الصلة قبل الحفظ</h3>
+            <p className="note"><b>{given}</b> · {review.preview.relationText}{alive === false ? ' · متوفى رحمه الله' : ''}</p>
+            {review.preview.outcome === 'will_link_existing' && <p className="note">وجدنا سجلًا مطابقًا. تُربط الصلة به، ولا يُنشأ سجل مكرر.</p>}
+            {review.preview.outcome === 'will_link_other_family' && <p className="note">وجدنا سجله في شجرة عائلته الأصلية. تُربط الصلة بسجله بدل إنشاء سجل جديد، ويبقى في شجرة عائلته.</p>}
+            {review.preview.needsApproval && <p className="note">تحتاج هذه الإضافة موافقة وفق قواعد العائلة، فتُرسل للمراجعة بعد التأكيد.</p>}
+            <div className="row-btns">
+              <button type="button" className="btn primary" disabled={busy} onClick={confirmReview}>
+                {review.preview.outcome === 'will_link_existing' || review.preview.outcome === 'will_link_other_family' ? 'أكّد الربط' : 'أكّد الإضافة'}</button>
+              {(review.preview.outcome === 'will_link_existing' || review.preview.outcome === 'will_link_other_family') && review.mode === 'search' && (
+                <button type="button" className="btn quiet" disabled={busy} onClick={() => { setReview(null); void submit(null, 'new'); }}>أضف شخصًا آخر بهذا الاسم</button>)}
+              <button type="button" className="btn quiet" disabled={busy} onClick={() => setReview(null)}>عدّل البيانات</button>
+            </div>
+            <p className="hint">لم يُحفظ شيء بعد. الحفظ بعد التأكيد فقط.</p>
           </div>
         ) : (
           <form className="flow" onSubmit={submit} noValidate>

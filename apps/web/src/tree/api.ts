@@ -93,18 +93,18 @@ type AddedRelative = { personId: string | null; name: string; alive: boolean | n
 export interface AddPreview { outcome: string; relationText: string; needsApproval: boolean; fingerprint?: string; personId?: string; ask?: number | null; reason?: unknown }
 export const previewRelative = (nodeId: string, body: Record<string, unknown>) => post<AddPreview>(`persons/${nodeId}/relatives/preview`, body);
 /**
- * Preview, then save with `confirm` and the preview's fingerprint (the server refuses a save without them). A match the
- * member has not chosen yet stops at the preview as before (409 relative_match_found), so the sheet asks first.
+ * WP2 (C2): preview an addition. A question at preview (same name, more names, already linked) keeps its existing
+ * code. A match is shown in the review step (prototype, D-267), where the member links it or adds another person.
  */
-export const addRelative = async (nodeId: string, relation: RelationKind, name: { given: string; family?: string; father?: string; grandfather?: string }, alive: boolean | null, otherParent: string | null = null, options: AddOptionsIn = {}) => {
+export const prepareRelative = async (nodeId: string, relation: RelationKind, name: { given: string; family?: string; father?: string; grandfather?: string }, alive: boolean | null, otherParent: string | null = null, options: AddOptionsIn = {}) => {
   const body = { relation, name, alive, ...(otherParent ? { otherParent } : {}), options };
-  const p = await previewRelative(nodeId, body);
-  if ((p.outcome === 'will_link_existing' || p.outcome === 'will_link_other_family') && options.match === 'search') throw new ApiError(409, 'relative_match_found', {});
-  // A question at preview (same name, more names, already linked) keeps its existing code, so the sheet asks as before.
-  if (!p.fingerprint && p.reason && typeof p.reason === 'object') { const reason = p.reason as Record<string, unknown>; throw new ApiError(409, String(reason.error), reason); }
-  // Without a fingerprint the server refuses the save (fingerprint_required); nothing is saved unconfirmed.
-  return post<AddedRelative>(`persons/${nodeId}/relatives`, { ...body, confirm: true, fingerprint: p.fingerprint });
+  const preview = await previewRelative(nodeId, body);
+  if (!preview.fingerprint && preview.reason && typeof preview.reason === 'object') { const reason = preview.reason as Record<string, unknown>; throw new ApiError(409, String(reason.error), reason); }
+  return { body, preview };
 };
+/** Save only after the member confirmed the preview: the server refuses a save without `confirm` and the fingerprint. */
+export const saveRelative = (nodeId: string, body: Record<string, unknown>, fingerprint: string | undefined) =>
+  post<AddedRelative>(`persons/${nodeId}/relatives`, { ...body, confirm: true, fingerprint });
 export interface RelativeFamily { id: string; name: string; tribe: string | null; about: string | null; home: boolean }
 export interface PendingRelative { id: string; node: string; name: string; family: string; ancestors: string[] }
 export const relativeFamilies = (id: string, name: string) => post<RelativeFamily[]>(`persons/${id}/relative-families`, { name });

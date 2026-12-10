@@ -54,9 +54,10 @@ describe('smart relative entry (D-169)', () => {
     const request = vi.fn((url: string, init?: RequestInit) => {
       if (url.endsWith('/add-options')) return json({ father: null, mother: null, otherWivesOfFather: [], motherlessChildren: [], hidden: 0 });
       const payload = JSON.parse(String(init?.body));
-      if (payload.options.match === 'link') return json({ name: 'ريم', matched: true, personId: 'existing', alive: true });
-      if (payload.name.grandfather) return json({ error: 'relative_match_found' }, 409);
-      return json({ error: 'relative_ask_name', ask: 3 }, 409);
+      // WP2 (C2): the preview reports the match; the save after «أكّد الربط» links it.
+      if (!url.endsWith('/preview')) return json({ name: 'ريم', matched: true, personId: 'existing', alive: true });
+      if (payload.name.grandfather) return json({ outcome: 'will_link_existing', relationText: 'زوجة اسم تجريبي', needsApproval: false, fingerprint: 'fp' });
+      return json({ outcome: 'ask_more_names', relationText: 'زوجة اسم تجريبي', needsApproval: false, ask: 3, reason: { error: 'relative_ask_name', ask: 3 } });
     });
     vi.stubGlobal('fetch', request);
     render(<AddRelativeSheet node={base} initial="wife" onClose={() => {}} onAdded={() => {}} />);
@@ -65,7 +66,8 @@ describe('smart relative entry (D-169)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'ابحث عن القريب' }));
     fireEvent.change(await screen.findByLabelText('اسم جد القريب'), { target: { value: 'عمرو' } });
     fireEvent.click(screen.getByRole('button', { name: 'ابحث عن القريب' }));
-    fireEvent.click(await screen.findByRole('button', { name: 'اربط بالسجل الموجود' }));
+    expect(await screen.findByText('وجدنا سجلًا مطابقًا. تُربط الصلة به، ولا يُنشأ سجل مكرر.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'أكّد الربط' }));
     expect(await screen.findByText('رُبطت الصلة بالسجل الموجود.')).toBeTruthy();
   });
 
@@ -75,8 +77,10 @@ describe('smart relative entry (D-169)', () => {
       if (url.endsWith('/add-options')) return json({ father: null, mother: null, otherWivesOfFather: [], motherlessChildren: [], hidden: 0 });
       const payload = JSON.parse(String(init?.body));
       bodies.push(payload);
-      if (!payload.options.sameNameOk) return json({ error: 'same_name', personId: 'old-wife', hidden: false }, 409);
-      return json({ name: 'ريم', matched: false, personId: 'new-wife', alive: true });
+      // WP2 (C2): the question comes from the preview (its existing code in `reason`); the save follows «أكّد الإضافة».
+      if (!url.endsWith('/preview')) return json({ name: 'ريم', matched: false, personId: 'new-wife', alive: true });
+      if (!payload.options.sameNameOk) return json({ outcome: 'already_linked', relationText: 'زوجة اسم تجريبي', needsApproval: false, reason: { error: 'same_name', personId: 'old-wife', hidden: false } });
+      return json({ outcome: 'will_create', relationText: 'زوجة اسم تجريبي', needsApproval: false, fingerprint: 'fp' });
     }));
     render(<AddRelativeSheet node={base} initial="wife" onClose={() => {}} onAdded={() => {}} />);
     fireEvent.change(screen.getByLabelText('الاسم الأول'), { target: { value: 'ريم' } });
@@ -88,6 +92,7 @@ describe('smart relative entry (D-169)', () => {
     expect(bodies).toHaveLength(1);
     fireEvent.click(screen.getByRole('button', { name: 'ابحث عن القريب' }));
     fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'لا، شخص آخر بالاسم نفسه، أضفه' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'أكّد الإضافة' }));
     expect(await screen.findByText('أُضيف ريم إلى الشجرة.')).toBeTruthy();
     expect(bodies.at(-1)).toMatchObject({ options: { match: 'search', sameNameOk: true } });
   });

@@ -41,6 +41,7 @@ describe('add a relative', () => {
     expect(screen.getByRole('button', { name: 'اكتب الاسم أولًا' })).toBeTruthy();
     fireEvent.change(screen.getByLabelText('الاسم الأول'), { target: { value: 'مازن' } });
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'ابحث عن القريب' })); });
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'أكّد الإضافة' })); }); // saved only after review
     // WP2 (C2): the addition is previewed first, then saved with confirm and the preview's fingerprint.
     const sent = { relation: 'son', name: { given: 'مازن', father: '' }, alive: true, options: { match: 'search', shareFather: true, ancestors: [] } };
     const pv = fetch.mock.calls.find(c => c[0] === '/api/persons/k/relatives/preview')! as unknown as [string, RequestInit];
