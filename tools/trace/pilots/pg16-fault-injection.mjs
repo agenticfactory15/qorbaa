@@ -19,8 +19,9 @@ export const PG16_FAULTS = [
     mutated:'void vkin; // isolated review mutant', signature:/expected (?:200|201|409) to be 403/ },
   { id:'F-INJ-5', file:api+'src/ihsan/fund-governance.service.ts', testFile:'test/fund-governance.test.ts',
     title:"the fund policy is the moderator's, separate from the family's; «single» is refused unless the deployment permits it",
-    target:"export const singleAllowed = () => process.env.FUND_SINGLE_APPROVAL === 'allowed';",
-    mutated:'export const singleAllowed = () => true;', signature:/single_not_permitted/ },
+    target:"if (b.approval === 'single' && !singleAllowed()) throw new ConflictException({ error: 'single_not_permitted' });",
+    mutated:"if (b.approval === 'single' && false) throw new ConflictException({ error: 'single_not_permitted' });",
+    signature:/single_not_permitted/ },
   { id:'F-INJ-6', file:api+'src/imports/write.ts', testFile:'test/founding.test.ts',
     title:'the first invitation opens with the father’s name; then an undo asks first and keeps him and his fathers',
     target:'keep.add(p); queue.push(...(fathers.get(p) ?? []));',
@@ -65,13 +66,15 @@ async function freePort() {
   return port;
 }
 
-export async function runPg16Faults({ root=ROOT, env=process.env, outPath=null }={}) {
+export async function runPg16Faults({ root=ROOT, env=process.env, outPath=null, selectedFault=null }={}) {
+  const faults=selectedFault===null ? PG16_FAULTS : PG16_FAULTS.filter(f=>f.id===selectedFault);
   const before=gitIdentity(root);
   const receipt={ schema:'qorbaa-pg16-fault-injection-v2', commit:before.commit, timestampUtc:new Date().toISOString(),
     environmentReady:false, blocker:null, results:[] };
   let dir, cluster, bin, started=false;
   const safeEnv=privateEnvironment(env);
   try {
+    if (!faults.length) throw new Error('unknown fault ID');
     if (before.worktreeDirty || !before.commit) throw new Error('an exact clean dedicated worktree is required');
     if (env.TEST_DATABASE_URL || env.DATABASE_URL || env.QORBAA_E2E_DATABASE_URL) throw new Error('unset external database URLs; this runner provisions its own fixture');
     bin=env.QORBAA_PG16_BIN;
@@ -99,7 +102,7 @@ export async function runPg16Faults({ root=ROOT, env=process.env, outPath=null }
     const testEnv={ ...safeEnv, TEST_DATABASE_URL:'postgresql://'+role+':'+password+'@127.0.0.1:'+port+'/'+db };
     receipt.environmentReady=true;
     receipt.isolation={ version, loopback:true, newCluster:true, privateRole:true };
-    for (const f of PG16_FAULTS) {
+    for (const f of faults) {
       const file=path.join(root,f.file);
       const original=fs.readFileSync(file);
       const code=original.toString('utf8');
@@ -153,7 +156,7 @@ export async function runPg16Faults({ root=ROOT, env=process.env, outPath=null }
     }
     if(dir && (!started || receipt.clusterStopped)) fs.rmSync(dir,{recursive:true,force:true});
     const done=new Set(receipt.results.map(r=>r.id));
-    for(const f of PG16_FAULTS) if(!done.has(f.id)) receipt.results.push({id:f.id,status:'INCONCLUSIVE_ENV_BLOCKED'});
+    for(const f of faults) if(!done.has(f.id)) receipt.results.push({id:f.id,status:'INCONCLUSIVE_ENV_BLOCKED'});
     if(outPath) fs.writeFileSync(path.resolve(outPath),JSON.stringify(receipt,null,2)+'\n',{flag:'wx',mode:0o600});
   }
   return receipt;
@@ -161,7 +164,8 @@ export async function runPg16Faults({ root=ROOT, env=process.env, outPath=null }
 
 if(process.argv[1] && path.resolve(process.argv[1])===path.resolve(fileURLToPath(import.meta.url))) {
   const i=process.argv.indexOf('--out');
-  const result=await runPg16Faults({outPath:i<0 ? null : process.argv[i+1]});
+  const j=process.argv.indexOf('--fault');
+  const result=await runPg16Faults({outPath:i<0 ? null : process.argv[i+1],selectedFault:j<0 ? null : process.argv[j+1] ?? ''});
   console.log(JSON.stringify(result,null,2));
   process.exitCode=!result.environmentReady ? 2 : result.blocker || !result.clusterStopped || result.results.some(x=>x.status!=='DETECTED') ? 1 : 0;
 }
