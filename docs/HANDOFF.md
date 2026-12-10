@@ -1,5 +1,53 @@
 # Handoff: where the work stands (read this at the start of every new session)
 
+## 2026-12-10 · Family apps: prototype approved (D-267); technical plan awaiting approval (D-269)
+
+The owner approved the prototype in PR #236 as the UX reference, on conditions. The final notes F1–F6 and the general rules are in `docs/product/FAMILY-APPS-UX-APPROVAL-236.md`. There is no further prototype round.
+- New decisions: D-267 (approval), D-268 (reuse first; escalate duplication), D-269 (plan gate before production code).
+- Outputs:
+  - `docs/architecture/FAMILY-APPS-REUSE-MATRIX.md`: a code inventory of the API and web; key claims grep-verified; unverified items marked.
+  - `docs/architecture/FAMILY-APPS-R1-TECH-PLAN.md`: 9 work packages, data and API, privacy, compatibility, acceptance criteria and risks.
+  - `docs/product/FAMILY-APPS-OWNER-DECISIONS-AR.md`: Arabic executive report.
+- Open questions: Q1 theme colours vs the design-system rule; Q2 one «أقاربي» page; Q3 pending scope (confirm); Q4 start order.
+- Prototype test evidence was added to `docs/quality/TESTING.md`.
+- This branch merged `origin/main` (53e21ed) to pick up D-263…D-266.
+- No production code, no factory change, no merge of #236/#237, no deploy, no server change.
+- **Next:** the owner approves the plan and answers Q1–Q4. Then WP1/WP2/WP3/WP8 start in parallel, each starting from acceptance tests from the reference (#238/#239).
+
+## 2026-12-10 · Family apps R1: integrated UX round for owner approval (PR #236, NOT merged)
+
+The owner's directive «استكمال واعتماد تجربة المستخدم لقربى — PR #236» was done in `prototype/family-apps-r1/` only.
+- Public page: games, Qorbaa's own kinship card, news tied to services, the app icon caption, the reassurances and the three steps.
+- Search: name and tribe, exact matches before possible ones, no duplicate family before review, and the choice between the app and general Qorbaa.
+- Customization: 8 full themes, three logo modes plus an AI prompt, messages with where they appear, the notification policy question and the lock.
+- Invitee: tree count instead of a joined count, install as the main action, all outcome states including revoked notifications.
+- Import: 7 categories, dependents, safe undo, and an anchor required for #234.
+- Unified add-relatives service: adds for a target person, with matching cases and invite rules.
+- Also: 13-item completion, closable reminders, setup split from governance, admin from inside the app, and the screen access map.
+`DELIVERY.md` holds the 7 sections, including the UX01–37 and FB-AC01–16 matrices.
+Tests: `tests/walk.cjs`, 61 scenarios, in Chromium only (a simulation, not real devices). The suite fails on an empty run, a page error or a console error. Result: 61/61 PASS, exit 0, on the final build.
+Bugs the tests found in the prototype and that were fixed: import undo with dependents, an unhandled clipboard rejection, the edit-back loop, and logo text contrast.
+Prototype link: https://claude.ai/artifact/DHSnCa8EdEw6spBd2eUcs7 (v5). The test factory was not run or changed. No product code was changed. Nothing was deployed.
+Next: the owner's approval of the integrated UX.
+
+## 2026-12-10 · Family apps R1: prototype completed to the owner's UX package (PR #237 → PR #236, NOT merged)
+
+The owner approved the UX package (PR #237, branch `docs/ux-owner-handoff-2026-12-10`, read only) and asked to complete the
+prototype in PR #236 to it. Done in `prototype/family-apps-r1/` only: public page as the default start (U01), founder intents
+and the three-stage import (U02/U07), invitee and verification (U03/U04), customize/publish/console with the six owner
+decisions (U05), adding relatives single and bulk (U06), private completion and «أنت تجمع عائلتكم» (U08/U09), resume after
+reload. `tests/walk.cjs` now fails on any page/console error and exits non-zero: 46/46 PASS in Chromium (simulation, not real
+devices). AC matrix UX01–UX37 (✓/◐ with gaps) and the differences from the reference in `DELIVERY.md`. The test factory was not
+run or changed (package instruction). Next: the owner's approval of the prototype, then a separate technical design track.
+
+## 2026-12-09 · Family apps R1: interactive UX prototype (PR #236, branch `prototype/white-label-r1`, NOT merged)
+
+Owner's mandate (D-262): UX design and an interactive prototype only; stop at submission for his approval. No technical plan,
+no production code, no deployment until he approves. Prototype: https://claude.ai/artifact/DHSnCa8EdEw6spBd2eUcs7.
+Everything is in `prototype/family-apps-r1/` (resume from `WORKLOG.md`; delivery notes, traceability matrix and the owner's
+open questions in `DELIVERY.md`; walkthrough test `tests/walk.cjs`, 19/19 PASS). Next: the owner's review and answers, then
+the technical plan for his approval.
+
 ## 2026-12-09 · Product baseline (#219)
 
 Start at [Testing §6](quality/TESTING.md#6-product-wide-regression-entry-point). [The assessment](quality/BASELINE-219.md) pins main, lists open evidence and ownership, and links to canonical requirements, the RTM and scenario catalogue. [#220](https://github.com/agenticfactory15/qorbaa/issues/220) shares the inventory for preliminary architecture only. Final architecture/R1 remains subject to independent review and the owner's #219 gate.

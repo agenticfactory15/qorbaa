@@ -1,0 +1,18 @@
+{
+  "extends": "../../apps/web/tsconfig.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "baseUrl": ".",
+    "typeRoots": ["../../apps/web/node_modules/@types"],
+    "types": [],
+    "paths": {
+      "@web/*": ["../../apps/web/src/*"],
+      "react": ["../../apps/web/node_modules/@types/react"],
+      "react/*": ["../../apps/web/node_modules/@types/react/*"],
+      "react-dom/*": ["../../apps/web/node_modules/@types/react-dom/*"],
+      "qrcode": ["../../apps/web/node_modules/@types/qrcode"],
+      "@qurba/*": ["../../apps/web/node_modules/@qurba/*"]
+    }
+  },
+  "include": ["src"]
+}
