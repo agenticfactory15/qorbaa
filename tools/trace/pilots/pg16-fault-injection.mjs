@@ -28,19 +28,23 @@ export const PG16_FAULTS = [
     mutated:'keep.add(p); void fathers;', signature:/expected .*to (?:contain|be 200)|expected [45]\d\d to be 200/is },
   { id:'F-INJ-9', file:api+'src/invites/invites.service.ts', testFile:'test/invites.test.ts',
     title:'a used invitation detached from its person remains closed even with no saved credential',
+    companion:'verifies with a normalised father name, opens a session and tells the inviter',
     target:"if (i.used_at && !i.person_account) return 'used';",
     mutated:'void i.used_at; // isolated review mutant', signature:/state[\s\S]*used|expected .+used/is },
 ];
 
-export function classifyMutation(baseline, mutation, restored, title) {
-  const complete = run => run?.fileOk && run.rows.length > 0 && run.rows.some(r => r.title === title) && run.rows.every(r => ['passed','failed'].includes(r.status));
+export function classifyMutation(baseline, mutation, restored, title, companion = null) {
+  const expected = new Set(companion ? [title,companion] : [title]);
+  const complete = run => run?.fileOk && run.rows.length > 0 &&
+    [...expected].every(name=>run.rows.some(r=>r.title===name)) && run.rows.every(r => ['passed','failed'].includes(r.status));
   const signature = run => run.rows.map(r => r.title).sort().join('\0');
   if (!complete(baseline) || baseline.exitCode !== 0 || baseline.rows.some(r => r.status !== 'passed')) return 'BASELINE_BLOCKED';
   if (!complete(restored) || restored.exitCode !== 0 || restored.rows.some(r => r.status !== 'passed') || signature(restored) !== signature(baseline)) return 'RESTORE_UNVERIFIED';
   if (!complete(mutation) || signature(mutation) !== signature(baseline)) return 'INCONCLUSIVE_MUTANT';
   const failures = mutation.rows.filter(r => r.status !== 'passed');
   if (mutation.exitCode === 0 && failures.length === 0) return 'SURVIVED';
-  return mutation.exitCode === 1 && failures.length === 1 && failures[0].title === title && failures[0].assertion && failures[0].signature
+  return mutation.exitCode === 1 && failures.length === expected.size &&
+    [...expected].every(name=>failures.some(r=>r.title===name && r.assertion && r.signature))
     ? 'DETECTED' : 'INCONCLUSIVE_MUTANT';
 }
 const hash = value => createHash('sha256').update(value).digest('hex');
@@ -66,15 +70,15 @@ async function freePort() {
   return port;
 }
 
-export async function runPg16Faults({ root=ROOT, env=process.env, outPath=null, selectedFault=null }={}) {
-  const faults=selectedFault===null ? PG16_FAULTS : PG16_FAULTS.filter(f=>f.id===selectedFault);
+export async function runPg16Faults({ root=ROOT, env=process.env, outPath=null, selectedFaults=[] }={}) {
+  const faults=selectedFaults.length ? PG16_FAULTS.filter(f=>selectedFaults.includes(f.id)) : PG16_FAULTS;
   const before=gitIdentity(root);
   const receipt={ schema:'qorbaa-pg16-fault-injection-v2', commit:before.commit, timestampUtc:new Date().toISOString(),
     environmentReady:false, blocker:null, results:[] };
   let dir, cluster, bin, started=false;
   const safeEnv=privateEnvironment(env);
   try {
-    if (!faults.length) throw new Error('unknown fault ID');
+    if (selectedFaults.some(id=>!faults.some(f=>f.id===id))) throw new Error('unknown fault ID');
     if (before.worktreeDirty || !before.commit) throw new Error('an exact clean dedicated worktree is required');
     if (env.TEST_DATABASE_URL || env.DATABASE_URL || env.QORBAA_E2E_DATABASE_URL) throw new Error('unset external database URLs; this runner provisions its own fixture');
     bin=env.QORBAA_PG16_BIN;
@@ -140,7 +144,7 @@ export async function runPg16Faults({ root=ROOT, env=process.env, outPath=null, 
       const restoredSource=hash(fs.readFileSync(file))===testedBefore;
       const after=gitIdentity(root);
       const status=restoredSource && after.commit===before.commit && !after.worktreeDirty
-        ? classifyMutation(baseline,mutation,restored,f.title) : 'RESTORE_UNVERIFIED';
+        ? classifyMutation(baseline,mutation,restored,f.title,f.companion) : 'RESTORE_UNVERIFIED';
       const counts=r=>({exitCode:r.exitCode,tests:r.rows.length,passed:r.rows.filter(a=>a.status==='passed').length,
         failed:r.rows.filter(a=>a.status==='failed').map(a=>({title:a.title,assertion:a.assertion,expectedSignature:a.signature}))});
       receipt.results.push({id:f.id,file:f.file,test:f.title,status,restoredSource,sourceSha256:testedBefore,
@@ -151,8 +155,14 @@ export async function runPg16Faults({ root=ROOT, env=process.env, outPath=null, 
     receipt.blocker=receipt.environmentReady ? 'isolated verification aborted' : e.message;
   } finally {
     if(started) {
-      const stop=run(exe(bin,'pg_ctl'),['-D',cluster,'-w','-t','20','-m','fast','stop'],{env:safeEnv,stdio:'ignore',timeout:30_000});
-      receipt.clusterStopped=stop.status===0 || !fs.existsSync(path.join(cluster,'postmaster.pid'));
+      const control=(...args)=>run(exe(bin,'pg_ctl'),['-D',cluster,...args],{env:safeEnv,stdio:'ignore',timeout:30_000});
+      const stop=control('-w','-t','20','-m','fast','stop');
+      let status=stop.status===0 ? 3 : control('status').status;
+      if (status===0 && receipt.environmentReady) {
+        control('-w','-t','10','-m','immediate','stop');
+        status=control('status').status;
+      }
+      receipt.clusterStopped=status===3 || !fs.existsSync(path.join(cluster,'postmaster.pid'));
     }
     if(dir && (!started || receipt.clusterStopped)) fs.rmSync(dir,{recursive:true,force:true});
     const done=new Set(receipt.results.map(r=>r.id));
@@ -164,8 +174,8 @@ export async function runPg16Faults({ root=ROOT, env=process.env, outPath=null, 
 
 if(process.argv[1] && path.resolve(process.argv[1])===path.resolve(fileURLToPath(import.meta.url))) {
   const i=process.argv.indexOf('--out');
-  const j=process.argv.indexOf('--fault');
-  const result=await runPg16Faults({outPath:i<0 ? null : process.argv[i+1],selectedFault:j<0 ? null : process.argv[j+1] ?? ''});
+  const selectedFaults=process.argv.flatMap((arg,index)=>arg==='--fault' ? [process.argv[index+1] ?? ''] : []);
+  const result=await runPg16Faults({outPath:i<0 ? null : process.argv[i+1],selectedFaults});
   console.log(JSON.stringify(result,null,2));
   process.exitCode=!result.environmentReady ? 2 : result.blocker || !result.clusterStopped || result.results.some(x=>x.status!=='DETECTED') ? 1 : 0;
 }
