@@ -2,7 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { ged } from '@qurba/gedcom';
 import { foundingImport, foundingInvite } from '../src/imports/founding';
 import { importBatches, pruneBatch } from '../src/imports/prune';
-import { resetDb, startApp, testUrl, type Ctx } from './helpers';
+import { planned, resetDb, startApp, testUrl, type Ctx } from './helpers';
 
 // D-132: pruning an imported tree that members have joined, before importing a corrected file. Synthetic file (D-057).
 describe.skipIf(!testUrl)('prune an imported tree', () => {
@@ -137,7 +137,7 @@ describe.skipIf(!testUrl)('prune an imported tree', () => {
     const body = { anchorXref: '@A4@', anchorPersonId: khalid };
     const plan = (await ctx.http().post(`/api/imports/${up.body.id}/plan`).set('cookie', cookie).send(body)).body;
     expect(plan.newPeople.map((x: { xref: string }) => x.xref).sort()).toEqual(['@A11@', '@A5@', '@A7@']);
-    await ctx.http().post(`/api/imports/${up.body.id}/commit`).set('cookie', cookie).send(body);
+    await ctx.http().post(`/api/imports/${up.body.id}/commit`).set('cookie', cookie).send(await planned(ctx, cookie, up.body.id, body));
     expect(await family()).toBe(people + 3); // هيا، لمى، تركي; nobody twice
   });
 });

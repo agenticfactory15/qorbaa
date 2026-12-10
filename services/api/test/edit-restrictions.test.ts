@@ -2,7 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { ged } from '@qurba/gedcom';
 import { addRelation, createPerson } from '../src/persons/persons';
 import { refreshComponents } from '../src/kinship/graph';
-import { resetDb, startApp, testUrl, verified, type Ctx } from './helpers';
+import { planned, resetDb, startApp, testUrl, verified, type Ctx } from './helpers';
 import { editAllowed } from '../src/moderation/edit-restriction';
 
 // Ticket #147: edit restrictions (migration 056), central enforcement, hidden buttons and reports on edits. Synthetic family (D-057).
@@ -161,10 +161,10 @@ describe.skipIf(!testUrl)('edit restrictions', () => {
     const up = (c: string) => http().post('/api/imports?name=a.ged').set('cookie', c).set('content-type', 'application/octet-stream').send(Buffer.from(new TextEncoder().encode(file)));
     const id = (await up(cf)).body.id;
     const id2 = (await up(cf)).body.id;
-    allowed(await http().post(`/api/imports/${id2}/commit`).set('cookie', cf).send({ anchorXref: '@I1@', anchorPersonId: P().fahd }));
+    allowed(await http().post(`/api/imports/${id2}/commit`).set('cookie', cf).send(await planned(ctx, cf, id2, { anchorXref: '@I1@', anchorPersonId: P().fahd })));
     await insertRestriction(P().fahd!, await family(), 'family');
     const people = (await q('select count(*)::int as n from person'))[0] as unknown as { n: number };
-    refused(await http().post(`/api/imports/${id}/commit`).set('cookie', cf).send({ anchorXref: '@I1@', anchorPersonId: P().fahd }));
+    refused(await http().post(`/api/imports/${id}/commit`).set('cookie', cf).send(await planned(ctx, cf, id, { anchorXref: '@I1@', anchorPersonId: P().fahd })));
     refused(await http().post(`/api/imports/${id2}/rollback`).set('cookie', cf).send({ confirm: true }));
     expect(((await q('select count(*)::int as n from person'))[0] as unknown as { n: number }).n).toBe(people.n);
     expect((await q(`select state from import_batch where id = $1`, [id2]))[0]).toMatchObject({ state: 'committed' });

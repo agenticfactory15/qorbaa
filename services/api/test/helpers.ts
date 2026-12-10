@@ -37,3 +37,13 @@ export async function verified(ctx: Ctx, key: string, father = key === 'salman' 
   if (!r.body.verified) throw new Error(`could not verify ${key}`);
   return String(r.headers['set-cookie']).split(';')[0]!;
 }
+
+/**
+ * WP1 (D08): a commit sends back the hash of the plan it was reviewed with. Plans the same choices and adds the hash;
+ * when the plan itself is refused (an invalid anchor, an ended import…) the body goes unchanged, so the commit's own
+ * refusal is what the test checks.
+ */
+export async function planned<T extends object>(ctx: Pick<Ctx, 'http'>, cookie: string, id: string, body: T): Promise<T & { planHash?: string }> {
+  const p = await ctx.http().post(`/api/imports/${id}/plan`).set('cookie', cookie).send(body);
+  return p.status === 200 && typeof p.body.planHash === 'string' ? { ...body, planHash: p.body.planHash as string } : body;
+}

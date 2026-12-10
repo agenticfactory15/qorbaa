@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { readGedcom } from '@qurba/gedcom';
 import { readCsv, readRows, TableRefused, tableToGedcom, templateXlsx, isTable } from '../src/imports/table';
-import { resetDb, startApp, testUrl, verified, type Ctx } from './helpers';
+import { planned, resetDb, startApp, testUrl, verified, type Ctx } from './helpers';
 
 // #82 (D-144): a family kept in Excel goes through the same import as a .ged file. Synthetic people only (D-057).
 const H = 'المعرف,الاسم,اسم العائلة,الجنس,معرف الأب,معرف الأم,معرفات الأزواج,سنة الميلاد,متوفى,سنة الوفاة';
@@ -70,7 +70,7 @@ describe.skipIf(!testUrl)('Excel import through the app', () => {
     expect(r.body).toMatchObject({ state: 'preview', fileName: 'عائلتي.xlsx', counts: { individuals: 7 } });
     expect((await ctx.pool.query('select count(*)::int as n from person')).rows[0].n).toBe(persons);
     const body = { anchorXref: '@T6@', anchorPersonId: ctx.demo.persons.fahd };
-    expect((await ctx.http().post(`/api/imports/${r.body.id}/commit`).set('cookie', c).send(body)).status).toBe(200);
+    expect((await ctx.http().post(`/api/imports/${r.body.id}/commit`).set('cookie', c).send(await planned(ctx, c, r.body.id, body))).status).toBe(200);
     expect((await ctx.pool.query('select count(*)::int as n from person_record where import_batch_id = $1', [r.body.id])).rows[0].n).toBeGreaterThan(0);
     const u = await ctx.http().post(`/api/imports/${r.body.id}/rollback`).set('cookie', c).send({ confirm: true });
     expect(u.body.state).toBe('rolled_back');

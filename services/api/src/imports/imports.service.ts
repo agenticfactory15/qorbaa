@@ -643,8 +643,10 @@ export class ImportsService {
         : eff.defer.has(i.xref) && r.skip.has(i.xref) ? 'deferred'
           : r.skip.has(i.xref) ? 'left'
             : matched.has(i.xref) ? 'matchedPeople'
-              : askX.has(i.xref) ? 'ask'
-                : near.has(i.xref) ? 'newPeople' : 'unconnected');
+              // A suggestion for someone with no tie to the anchor stays «unconnected» (excluded unless answered, D-152);
+              // it is still offered in plan.ask.
+              : !near.has(i.xref) ? 'unconnected'
+                : askX.has(i.xref) ? 'ask' : 'newPeople');
     }
     const inList = (l: PlanList) => s.individuals.filter(i => listOf.get(i.xref) === l).map(i => ({ xref: i.xref, nasab: nasab(i.xref) }));
     const totals = Object.fromEntries(PLAN_LISTS.map(l => [l, 0])) as Record<PlanList, number>;

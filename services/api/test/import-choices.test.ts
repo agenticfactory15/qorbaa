@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { ged } from '@qurba/gedcom';
 import { foundingImport, foundingInvite } from '../src/imports/founding';
-import { resetDb, startApp, testUrl, type Ctx } from './helpers';
+import { planned, resetDb, startApp, testUrl, type Ctx } from './helpers';
 
 // D-149 (owner, 2026-11-18): the file's root joins the tree's root; everyone found is counted and listed; the member
 // keeps the tree as it is or completes it from the file; new people are added all, none, or one by one (corrected first).
@@ -65,9 +65,9 @@ describe.skipIf(!testUrl)('import: root, found and new people', () => {
     const { cookie, up, khalid, id } = await setUp();
     const people = async () => (await ctx.pool.query('select count(*)::int as n from person')).rows[0].n as number;
     const before = await people();
-    const r = await ctx.http().post(`/api/imports/${up}/commit`).set('cookie', cookie).send({ anchorXref: '@A4@', anchorPersonId: khalid });
+    const r = await ctx.http().post(`/api/imports/${up}/commit`).set('cookie', cookie).send(await planned(ctx, cookie, up, { anchorXref: '@A4@', anchorPersonId: khalid }));
     expect(r.body.result).toMatchObject({ excluded: 4 });
-    expect(await people()).toBe(before + 2); // his own and his father's records only (linked, not new people)
+    expect(await people()).toBe(before); // his own and his father's records only (linked, not new people: F1-08, no copy left)
     const where = (await ctx.http().get(`/api/imports/${up}/people?q=${encodeURIComponent('تركي')}`).set('cookie', cookie)).body;
     expect(where.map((x: { status: string }) => x.status)).toEqual(['excluded']);
     void id;
@@ -76,8 +76,8 @@ describe.skipIf(!testUrl)('import: root, found and new people', () => {
   it('completing from the file fills only what the tree lacks, after the link is confirmed; a new person is corrected first', async () => {
     const { cookie, up, khalid, saad, root } = await setUp();
     const body = { anchorXref: '@A4@', anchorPersonId: khalid, rootPersonId: root, fill: ['@A3@'], edits: { '@A6@': { given: 'طلال', birthYear: 1982 } } };
-    expect((await ctx.http().post(`/api/imports/${up}/commit`).set('cookie', cookie).send({ ...body, edits: { '@A6@': { given: 'x1' } } })).body).toEqual({ error: 'name_invalid' });
-    expect((await ctx.http().post(`/api/imports/${up}/commit`).set('cookie', cookie).send(body)).status).toBe(200);
+    expect((await ctx.http().post(`/api/imports/${up}/commit`).set('cookie', cookie).send(await planned(ctx, cookie, up, { ...body, edits: { '@A6@': { given: 'x1' } } }))).body).toEqual({ error: 'name_invalid' });
+    expect((await ctx.http().post(`/api/imports/${up}/commit`).set('cookie', cookie).send(await planned(ctx, cookie, up, body))).status).toBe(200);
     expect((await ctx.http().get('/api/changes/pending').set('cookie', cookie)).body).toEqual([]); // his own choice is the confirmation (2026-11-26)
     expect((await ctx.pool.query('select birth_year, life_status, death_year from person where id = $1', [saad])).rows[0]).toEqual({ birth_year: 1925, life_status: 'deceased', death_year: 1990 });
     // The new son, as he corrected him; nobody twice.

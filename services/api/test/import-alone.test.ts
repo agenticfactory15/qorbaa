@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { ged } from '@qurba/gedcom';
-import { resetDb, startApp, testUrl, type Ctx } from './helpers';
+import { planned, resetDb, startApp, testUrl, type Ctx } from './helpers';
 
 // Owner's three reports after importing his own file (synthetic data only, D-057): the «started alone» card stayed after
 // an import, the father from the file was not found above him, and the family page counted two names.
@@ -30,7 +30,7 @@ describe.skipIf(!testUrl)('a member who started alone and imports his own file',
       expect(await total()).toBe(2);
       const groupsBefore = (await ctx.pool.query(`select count(*)::int as n from kin_group where kind = 'family'`)).rows[0].n;
       const id = (await upload(c, file(sur))).body.id;
-      const r = await http().post(`/api/imports/${id}/commit`).set('cookie', c).send({ anchorXref: '@I1@', anchorPersonId: before.me });
+      const r = await http().post(`/api/imports/${id}/commit`).set('cookie', c).send(await planned(ctx, c, id, { anchorXref: '@I1@', anchorPersonId: before.me }));
       expect(r.body.state).toBe('committed');
       const pend = (await http().get('/api/changes/pending').set('cookie', c)).body;
       for (const p of pend) await http().post(`/api/changes/${p.id}/answer`).set('cookie', c).send({ answer: 'yes' });
