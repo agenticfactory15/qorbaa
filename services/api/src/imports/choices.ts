@@ -31,6 +31,20 @@ export function nasabOf(s: Analysis): (x: string) => string {
   };
 }
 
+/** D07/F1-05: what tells a row of the file apart, by names first (the xref is a separate, secondary field). */
+export interface RowFields { name: string; father: string | null; grandfather: string | null; family: string | null; birthYear: number | null; deathYear: number | null }
+/** The names and years of each person of the file, as the review rows and the plan's lists show them. */
+export function rowFieldsOf(s: Analysis): (x: string) => RowFields | null {
+  const { byX, fatherOf } = fathers(s);
+  const given = (x: string | undefined) => (x && byX.get(x) ? byX.get(x)!.given || null : null);
+  return (x: string) => {
+    const i = byX.get(x);
+    if (!i) return null;
+    const f = fatherOf.get(x);
+    return { name: i.given, father: given(f), grandfather: given(f ? fatherOf.get(f) : undefined), family: i.surname, birthYear: i.birth?.year ?? null, deathYear: i.death?.year ?? null };
+  };
+}
+
 /**
  * «من أنت في هذا الملف؟» and «ابحث عن شخص في الملف»: the WHOLE file searched by names in order (D-094). Each person comes
  * with his lineage up to the fifth father and how many others in the file share his three-part name.

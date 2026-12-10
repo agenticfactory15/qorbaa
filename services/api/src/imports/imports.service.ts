@@ -13,8 +13,10 @@ import { refreshComponents } from '../kinship/graph';
 import { DRAFT_DAYS, dropLinkedCopies, expireDrafts, undoBatch, writeTree, type KeptReason } from './write';
 import { KinshipService } from '../kinship/kinship.service';
 import { cleanName, lineageGroup, personOfAccount } from '../persons/persons';
-import { connectedTo, familiesOf, familyChoices, familyLabel, fileMatcher, marriedIn, mergeSame, nasabOf, searchFile, type FamilyOf, type FilePerson } from './choices';
+import { connectedTo, familiesOf, familyChoices, familyLabel, fileMatcher, marriedIn, mergeSame, nasabOf, rowFieldsOf, searchFile, type FamilyOf, type FilePerson, type RowFields } from './choices';
 import { RateLimiter } from '../identity/rate-limit';
+import { allowed, PolicyService } from '../policy/policy.service';
+import { hiddenFrom } from '../policy/presence';
 
 // GEDCOM branch import by a verified member (FR-093, D-079, GEDCOM-IMPORT.md §1 and §3).
 // Preview (nothing written to the tree) → choose the anchor and decide possible duplicates → commit in ONE transaction as
@@ -30,7 +32,9 @@ export type { FilePerson } from './choices';
 export interface PlanView {
   /** People of the file already in the tree (the anchor, the «هو نفسه» answers and the people matched with them). */
   matched: number;
-  newPeople: { xref: string; nasab: string; family?: string | null; marriedIn?: boolean }[];
+  /** WP1 UI (F1-05): each with his names and years (name, father, grandfather, birth and death years); `family` is the
+   *  family he joins (owner's note of 2026-11-24), as before. */
+  newPeople: ({ xref: string; nasab: string; family?: string | null; marriedIn?: boolean } & Omit<RowFields, 'family'>)[];
   /** In the file but not connected to the anchor: they would be added apart, where nobody in the family sees them. */
   unconnected: { xref: string; nasab: string }[];
   /** Left out: no name or no sex in the file. */
@@ -72,7 +76,11 @@ export type PlanList = (typeof PLAN_LISTS)[number];
 /** The member's decisions on rows: add as new, skip («تخطَّ»), leave out («لا تضفه»), «هو نفسه» (one row only), defer. */
 export const DECISION_ACTIONS = ['add', 'skip', 'leave_out', 'same', 'defer'] as const;
 export type DecisionAction = (typeof DECISION_ACTIONS)[number];
-export interface Decision { id: string; action: DecisionAction; xrefs: string[]; personId: string | null; count: number; dependents: number; createdAt: string }
+export interface Decision { id: string; action: DecisionAction; xrefs: string[]; personId: string | null; count: number; dependents: number; createdAt: string;
+  /** «أجّل»: the member's own reason (at most DEFER_REASON_MAX characters), shown with the deferred item. */
+  reason: string | null }
+/** The longest reason a member may give for deferring rows. */
+export const DEFER_REASON_MAX = 200;
 /** A row of a list, by names first; the file's xref is a separate, secondary field (F1-05). */
 export interface ImportRow {
   xref: string; list: PlanList | null; decision: DecisionAction | null; reason: string | null;
@@ -85,7 +93,14 @@ export const ROWS_MAX = 1000;
 export const VIEW_PEOPLE_PAGE = 2000, VIEW_ISSUES_PAGE = 500;
 /** D-149: what a member may correct in a new person of the file before he is added. */
 export interface PersonEdit { given?: string; surname?: string; birthYear?: number | null; deceased?: boolean }
-export interface Candidate { xref: string; personId: string; name: string; nasab: string; fileNasab: string; title: string | null; agree?: number }
+/** The two sides of a «هو نفسه» question (WP1 UI, D-097): the person in the file and the person in the tree. */
+export interface Side { name: string; father: string | null; birthYear: number | null; deathYear: number | null }
+export interface Candidate { xref: string; personId: string; name: string; nasab: string; fileNasab: string; title: string | null; agree?: number;
+  /** The tree person's name, father and years, only when the member may see them: null for a woman whose name is hidden
+   *  from him (D-101, D-154) or a member blocked either way; a registered member's years follow his profile audience. */
+  tree?: Side | null;
+  /** In the plan: the file person's row (name, father, grandfather, family and years). */
+  file?: Side & { grandfather: string | null; family: string | null } }
 /** Owner, 2026-11-17: four agreeing names (the person and three fathers, as far as both lines go) need no question. */
 export const AUTO_AGREE = 4;
 export interface PreviewView {
@@ -123,6 +138,8 @@ export interface PreviewView {
 }
 
 const bad = (error: string) => new BadRequestException({ error });
+/** D-154: the name shown for a woman whose name is hidden from the viewer. */
+const VEILED = 'كريمة';
 /** Why a row was left for later (shown with the import's deferred items). */
 const DEFER_TEXT = { deferred_by_choice: 'أجّلته لتقرر فيه لاحقًا', deferred_ambiguous: 'يحتمل أكثر من شخص في الشجرة، فأُجّل ليُراجع وحده' } as const;
 /** The member's choices for one import: who he is in the file, «هو نفسه», «لا تضفه», and D-149's root, fill and edits. */
@@ -233,6 +250,7 @@ export class ImportsService {
     @Inject(KinshipService) private readonly kinship: KinshipService,
     @Inject(ChangesService) private readonly changes: ChangesService,
     @Inject(RateLimiter) private readonly limits: RateLimiter,
+    @Inject(PolicyService) private readonly policy: PolicyService,
   ) {}
 
   private async me(accountId: string) {
@@ -364,6 +382,7 @@ export class ImportsService {
     const cands = await this.pool.query<{ xref: string; person_id: string; given: string; decision: string; agree: number }>(
       `select c.xref, c.person_id, pn.given, c.decision, c.agree from import_candidate c join person_name pn on pn.person_id = c.person_id where c.batch_id = $1`, [id]);
     const candidates: Candidate[] = [];
+    const { sides: tree, masked } = await this.treeSides(mePerson, kin, cands.rows.map(c => c.person_id).filter(p => kin.connected(mePerson, p)));
     for (const c of cands.rows) {
       if (!kin.connected(mePerson, c.person_id)) continue; // re-checked: never show someone he may not see
       // Both sides with their lineage up to six names, so «هو نفسه» can be decided (owner's report, D-097).
@@ -371,10 +390,38 @@ export class ImportsService {
       for (let f = kin.parents(c.person_id).find(x => kin.male(x)); f && line.length < 5; f = kin.parents(f).find(x => kin.male(x))) line.push(f);
       const gn = new Map((await this.pool.query<{ person_id: string; given: string }>('select person_id, given from person_name where person_id = any($1::uuid[])', [line])).rows.map(r => [r.person_id, r.given]));
       const bin = kin.male(c.person_id) ? ' بن ' : ' بنت ';
-      const treeNasab = c.given + (line.length ? bin + line.map(x => gn.get(x) ?? '؟').join(' بن ') : '');
-      candidates.push({ xref: c.xref, personId: c.person_id, name: c.given, nasab: treeNasab, fileNasab: fileNasab(c.xref), title: c.person_id === mePerson ? 'أنت' : kin.title(mePerson, c.person_id), agree: c.agree });
+      // D-101/D-154: a woman whose name is hidden from him is «كريمة» here as in the tree (her fathers' names are lineage).
+      const given = masked.has(c.person_id) ? VEILED : c.given;
+      const treeNasab = given + (line.length ? bin + line.map(x => gn.get(x) ?? '؟').join(' بن ') : '');
+      const t = tree.get(c.person_id);
+      candidates.push({ xref: c.xref, personId: c.person_id, name: given, nasab: treeNasab, fileNasab: fileNasab(c.xref), title: c.person_id === mePerson ? 'أنت' : kin.title(mePerson, c.person_id), agree: c.agree,
+        tree: t ? { ...t, father: line[0] ? gn.get(line[0]) ?? null : null } : null });
     }
     return candidates;
+  }
+
+  /**
+   * WP1 UI (D-097): the tree side of a «هو نفسه» comparison, with the tree's own rules (NFR-020). A woman whose name is
+   * hidden from him (D-101, D-154) gives nothing (and is «كريمة» in the candidate itself: `masked`). Everyone else shows
+   * his name and father (lineage, D-046); the birth and death years follow the profile field of the policy (D-045,
+   * D-050, D-147, D-160 family defaults), exactly as the privacy card shows them: an unregistered person, a private
+   * profile and a block either way all give no years, and look the same (a block is never revealed, D-046).
+   */
+  private async treeSides(mePerson: string, kin: Engine, ids: string[]): Promise<{ sides: Map<string, Omit<Side, 'father'>>; masked: Set<string> }> {
+    const sides = new Map<string, Omit<Side, 'father'>>();
+    if (!ids.length) return { sides, masked: new Set() };
+    const masked = await hiddenFrom(this.pool, kin, mePerson, ids);
+    const r = await this.pool.query<{ id: string; given: string; birth_year: number | null; death_year: number | null }>(
+      'select p.id, pn.given, p.birth_year, p.death_year from person p join person_name pn on pn.person_id = p.id where p.id = any($1::uuid[]) and p.removed_at is null', [[...new Set(ids)]]);
+    const me = (await this.pool.query<{ account_id: string | null; gender: 'm' | 'f' }>('select account_id, gender from person where id = $1', [mePerson])).rows[0];
+    for (const p of r.rows) {
+      if (masked.has(p.id)) continue;
+      // The policy's own rule with the engine already loaded for this request (no engine per candidate).
+      const owner = await this.policy.subject(p.id);
+      const years = !!owner && !!me && allowed(kin, mePerson, me.gender, owner, 'profile', await this.policy.blockedEither(me.account_id, owner.accountId));
+      sides.set(p.id, { name: p.given, birthYear: years ? p.birth_year : null, deathYear: years ? p.death_year : null });
+    }
+    return { sides, masked };
   }
 
   async view(accountId: string, id: string): Promise<PreviewView> {
@@ -397,11 +444,11 @@ export class ImportsService {
     const decisions = b.state === 'preview' ? await this.decisionsOf(this.pool, id) : [];
     let deferred: PreviewView['deferred'] = [];
     if (b.state === 'preview' && s) {
-      const latest = new Map<string, DecisionAction>();
-      for (const d of decisions) for (const x of d.xrefs) latest.set(x, d.action);
+      const latest = new Map<string, Decision>();
+      for (const d of decisions) for (const x of d.xrefs) latest.set(x, d);
       const counts = await this.candidateCounts(id);
-      deferred = [...latest].filter(([x, a]) => a === 'defer' && byX.has(x)).map(([x]) => ({ xref: x, name: byX.get(x)!.given, nasab: fileNasab(x),
-        reasonCode: (counts.get(x) ?? 0) > 1 ? 'deferred_ambiguous' : 'deferred_by_choice', reason: (counts.get(x) ?? 0) > 1 ? DEFER_TEXT.deferred_ambiguous : DEFER_TEXT.deferred_by_choice }));
+      deferred = [...latest].filter(([x, d]) => d.action === 'defer' && byX.has(x)).map(([x, d]) => ({ xref: x, name: byX.get(x)!.given, nasab: fileNasab(x),
+        reasonCode: (counts.get(x) ?? 0) > 1 ? 'deferred_ambiguous' : 'deferred_by_choice', reason: d.reason ?? ((counts.get(x) ?? 0) > 1 ? DEFER_TEXT.deferred_ambiguous : DEFER_TEXT.deferred_by_choice) }));
     } else if (b.state === 'committed' || b.state === 'rolled_back') deferred = await this.deferredItems(id);
     const allIssues = s?.issues ?? [], allPeople = s?.individuals ?? [];
     return {
@@ -594,9 +641,9 @@ export class ImportsService {
 
   /** The active decisions of a batch, oldest first (the state of every row is their replay, so an undo is exact). */
   private async decisionsOf(c: Pool | PoolClient, id: string): Promise<Decision[]> {
-    const r = await c.query<{ id: string; action: DecisionAction; xrefs: string[]; person_id: string | null; count: number; dependents: number; created_at: Date }>(
-      'select id, action, xrefs, person_id, count, dependents, created_at from import_decision where batch_id = $1 and undone_at is null order by created_at, id', [id]);
-    return r.rows.map(x => ({ id: x.id, action: x.action, xrefs: x.xrefs, personId: x.person_id, count: x.count, dependents: x.dependents, createdAt: x.created_at.toISOString() }));
+    const r = await c.query<{ id: string; action: DecisionAction; xrefs: string[]; person_id: string | null; count: number; dependents: number; created_at: Date; reason: string | null }>(
+      'select id, action, xrefs, person_id, count, dependents, created_at, reason from import_decision where batch_id = $1 and undone_at is null order by created_at, id', [id]);
+    return r.rows.map(x => ({ id: x.id, action: x.action, xrefs: x.xrefs, personId: x.person_id, count: x.count, dependents: x.dependents, createdAt: x.created_at.toISOString(), reason: x.reason }));
   }
 
   /**
@@ -659,7 +706,9 @@ export class ImportsService {
     const fills = await this.fillsOf(s, matched);
     const fillOn = ImportsService.fillChoice(body.fill);
     // #154 §3: the suggestions the walk could not settle and no decision answered.
-    const ask = root?.on ? [] : candidates.filter(x => !matched.has(x.xref) && !takenP.has(x.personId) && !eff.of.has(x.xref));
+    const fields = rowFieldsOf(s);
+    const ask: Candidate[] = (root?.on ? [] : candidates.filter(x => !matched.has(x.xref) && !takenP.has(x.personId) && !eff.of.has(x.xref)))
+      .map(x => { const f = fields(x.xref); return f ? { ...x, file: { name: f.name, father: f.father, grandfather: f.grandfather, family: f.family, birthYear: f.birthYear, deathYear: f.deathYear } } : x; });
     const askX = new Set(ask.filter(x => !r.skip.has(x.xref)).map(x => x.xref));
     const listOf = new Map<string, PlanList>();
     for (const i of s.individuals) {
@@ -680,7 +729,7 @@ export class ImportsService {
       root,
       matchedPeople: [...matched].map(([x, pid]) => ({ xref: x, nasab: nasab(x), personId: pid, name: fills.get(x)?.name ?? '', fills: fills.get(x)?.fills ?? [], fill: fillOn(x) && !!fills.get(x)?.fills.length })),
       matched: matched.size,
-      newPeople: inList('newPeople').map(x => ({ ...x, family: familyLabel(fams.get(x.xref), own), marriedIn: married.has(x.xref) })),
+      newPeople: inList('newPeople').map(x => { const f = fields(x.xref)!; return { ...x, name: f.name, father: f.father, grandfather: f.grandfather, birthYear: f.birthYear, deathYear: f.deathYear, family: familyLabel(fams.get(x.xref), own), marriedIn: married.has(x.xref) }; }),
       family: own?.name ?? null,
       sameInFile: merged,
       unconnected: inList('unconnected'),
@@ -778,9 +827,7 @@ export class ImportsService {
     const anchor = { anchorXref: typeof q.anchorXref === 'string' ? q.anchorXref : b.anchor_xref, anchorPersonId: typeof q.anchorPersonId === 'string' ? q.anchorPersonId : b.anchor_person_id };
     const k = b.state === 'preview' && (list !== 'people' || (anchor.anchorXref && anchor.anchorPersonId)) ? await this.compute(accountId, id, anchor, undefined, b) : null;
     const cands = await this.candidateCounts(id);
-    const fatherOf = new Map<string, string>();
-    for (const l of s.parentLinks) if (byX.get(l.parent)?.sex === 'm') fatherOf.set(l.child, l.parent);
-    const given = (x: string | undefined) => (x && byX.get(x) ? byX.get(x)!.given || null : null);
+    const fields = rowFieldsOf(s);
     const nasab = nasabOf(s);
     const treeName = new Map((k?.plan.matchedPeople ?? []).map(m => [m.xref, m.name]));
     const askOf = new Map<string, NonNullable<ImportRow['candidates']>>();
@@ -791,10 +838,8 @@ export class ImportsService {
       if (list !== 'people' && l !== list) continue;
       if (!match(i.xref)) continue;
       const decision = k?.decisionOf.get(i.xref)?.action ?? null;
-      const f = fatherOf.get(i.xref);
       const row: ImportRow = { xref: i.xref, list: l, decision, reason: ImportsService.reasonOf(l, decision, i, (cands.get(i.xref) ?? 0) > 1),
-        name: i.given, nasab: nasab(i.xref), father: given(f), grandfather: given(f ? fatherOf.get(f) : undefined), family: i.surname,
-        sex: i.sex, birthYear: i.birth?.year ?? null, deathYear: i.death?.year ?? null };
+        ...fields(i.xref)!, nasab: nasab(i.xref), sex: i.sex };
       if (l === 'matchedPeople' && k) { row.personId = k.matched.get(i.xref); row.treeName = treeName.get(i.xref); }
       if (l === 'ask' && k) row.candidates = askOf.get(i.xref) ?? [];
       rows.push(row);
@@ -825,6 +870,12 @@ export class ImportsService {
     if ('list' in scope && !PLAN_LISTS.includes(scope.list as PlanList)) throw bad('list_invalid');
     const personId = action === 'same' ? (typeof body.personId === 'string' ? body.personId : '') : null;
     if (action === 'same' && !/^[0-9a-f-]{36}$/.test(personId!)) throw bad('person_required');
+    // WP1 UI: «أجّل» may carry the member's reason (bounded; kept with the deferred item). Other actions take none.
+    if (body.reason !== undefined && body.reason !== null && typeof body.reason !== 'string') throw bad('reason_invalid');
+    // Control characters and bidi overrides are removed: the reason is shown to him as plain text (Arabic in RTL).
+    const clean = typeof body.reason === 'string' ? body.reason.replace(/[\u202A-\u202E\u2066-\u2069]/g, '').replace(/\p{Cc}/gu, ' ').replace(/\s+/g, ' ').trim() : '';
+    const reason = action === 'defer' && clean ? clean : null;
+    if (reason && [...reason].length > DEFER_REASON_MAX) throw bad('reason_too_long');
     await this.assertDraft(accountId, id);
     const anchor = { anchorXref: body.anchorXref, anchorPersonId: body.anchorPersonId };
     const k0 = await this.compute(accountId, id, anchor);
@@ -841,7 +892,7 @@ export class ImportsService {
     });
     if (action === 'same' && eligible.length && !(await this.allowedSame(this.pool, id)).has(`${eligible[0]}|${personId}`)) throw bad('same_not_offered');
     if (!eligible.length) throw bad('no_rows');
-    const draft: Decision = { id: 'preview', action, xrefs: eligible, personId, count: eligible.length, dependents: 0, createdAt: new Date().toISOString() };
+    const draft: Decision = { id: 'preview', action, xrefs: eligible, personId, count: eligible.length, dependents: 0, createdAt: new Date().toISOString(), reason };
     const k1 = await this.compute(accountId, id, anchor, draft);
     const target = new Set(eligible);
     let dependents = 0;
@@ -852,8 +903,8 @@ export class ImportsService {
     const newId = await tx(this.pool, async c => {
       await this.assertDraft(accountId, id, c, true);
       const r = await c.query<{ id: string }>(
-        `insert into import_decision (batch_id, account_id, action, scope, xrefs, person_id, count, dependents) values ($1, $2, $3, $4, $5, $6, $7, $8) returning id`,
-        [id, accountId, action, JSON.stringify({ ...scope, ...(scope.kind === 'xrefs' ? { xrefs } : {}) }), eligible, personId, eligible.length, dependents]);
+        `insert into import_decision (batch_id, account_id, action, scope, xrefs, person_id, count, dependents, reason) values ($1, $2, $3, $4, $5, $6, $7, $8, $9) returning id`,
+        [id, accountId, action, JSON.stringify({ ...scope, ...(scope.kind === 'xrefs' ? { xrefs } : {}) }), eligible, personId, eligible.length, dependents, reason]);
       await this.touch(id, c);
       return r.rows[0]!.id;
     });
@@ -969,11 +1020,13 @@ export class ImportsService {
       const nas = nasabOf(s0), cc = await this.candidateCounts(id, c);
       const byX0 = new Map(s0.individuals.map(i => [i.xref, i]));
       const deferredX = [...eff.defer].filter(x => byX0.has(x) && skip.has(x));
+      const why = new Map<string, string | null>();
+      for (const d of decisions) for (const x of d.xrefs) why.set(x, d.reason);
       for (const x of deferredX) {
         const i = byX0.get(x)!, amb = (cc.get(x) ?? 0) > 1, code = amb ? 'deferred_ambiguous' : 'deferred_by_choice';
         await c.query(`insert into import_deferred (batch_id, xref, given, nasab, sex, birth_year, reason_code, reason, candidates)
                        values ($1, $2, $3, $4, $5, $6, $7, $8, (select coalesce(array_agg(person_id), '{}') from import_candidate where batch_id = $1 and xref = $2))`,
-          [id, x, i.given || '؟', nas(x), i.sex, i.birth?.year ?? null, code, DEFER_TEXT[code]]);
+          [id, x, i.given || '؟', nas(x), i.sex, i.birth?.year ?? null, code, why.get(x) ?? DEFER_TEXT[code]]);
       }
       const linked = (await c.query<{ n: number }>(
         `select count(distinct pr.id)::int as n from identity_link l join person_record pr on pr.id = l.record_id where pr.import_batch_id = $1 and l.state in ('pending', 'applied')`, [id])).rows[0]!.n;

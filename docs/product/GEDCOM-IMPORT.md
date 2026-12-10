@@ -125,6 +125,33 @@ The family content moderator (D-070) does not approve imports; he handles report
   so the kept line stays attached; when the same link already exists there, the import's copy is deleted instead.
 - `POST /api/imports/purge-expired` needs a member with a person in the tree (`no_person` otherwise); it only removes
   drafts past their time. No index on `import_decision(account_id)`: no query reads by it.
+- **Review screen (WP1 UI, 2026-12-10).** `apps/web/src/imports/ImportReview.tsx` with `ImportScreen.tsx`. The new
+  people («الجدد») and the unsettled «هو نفسه» questions («الملتبسون») are regions with their true total; each row is
+  told apart by name, father, grandfather and years (never the xref). «حدّد الكل» and the row checkboxes feed one bar,
+  «الإجراء على المحدّدين» (أضفهم / لا تضفهم / أجّلهم; no «هو نفسه» or merge there): a choice first asks
+  `bulk-preview` and says «سيشمل هذا n …» and how many ambiguous rows stay untouched; only «أكّد القرار» posts
+  `decisions`, always with the `xrefs` of the rows the screen holds (never `category`, which the server would rebuild
+  from the anchor alone). The row checkboxes sit under «حدّد للإجراء الجماعي»: they pick rows for one action and do not
+  say who is added. The selection and its preview are cleared after a decision, an undo, «لا تضف أحدًا منهم», and when
+  the plan's lists change; focus then moves to «قراراتك». «أجّل» on a row opens «سبب التأجيل» and
+  posts `{ action: 'defer', xrefs: [x], reason }`. «قراراتك» lists the active decisions, each with «ألغِ القرار».
+  A «هو نفسه» question shows «في الملف» beside «في الشجرة» (father and years). A long list shows «يُعرض n من m» and
+  «اعرض المزيد» (then `rows?list=…&offset=`). An open draft says «تنتهي مسودتك في» its Umm al-Qura date; an expired
+  draft, or a commit answered `410 draft_expired`, says so with «ارفع الملف من جديد». After the commit, «نتيجة الاستيراد»
+  shows what the commit did (أُضيف / رُبط / أُجّل), and «بقي عليك إكمالها (n)» the deferred items with their reasons.
+  «أراجعهم اسمًا اسمًا» keeps the per-person choice and corrections (D-149). The anchor note is announced with
+  `aria-live`, so the bulk preview is the screen's one `status` (it is mounted when the preview arrives: a status
+  mounted empty beforehand would be the one the acceptance test reads).
+- **Server additions for the screen.** `plan.newPeople` rows carry `name, father, grandfather, birthYear, deathYear`
+  (one helper, `rowFieldsOf`, serves the plan and the rows endpoint; `family` stays the family he joins). Each
+  `plan.ask` entry (and `view.candidates`) carries `file` (the file row) and `tree` (`{ name, father, birthYear,
+  deathYear }`), the tree side only as the tree shows it: `null` for a woman whose name is hidden from him (D-101,
+  D-154), who is also «كريمة» in the candidate's own `name` and `nasab` (plan, view and rows); for everyone else the
+  name and father (lineage), with the years only when the policy's profile field allows it (`allowed`, D-050, D-147,
+  D-160), so an unregistered person, a private profile and a block either way look the same (D-046). `POST
+  …/decisions` takes an optional `reason` with «أجّل» (control characters and bidi overrides removed; at most 200
+  characters: `reason_too_long`; not text: `reason_invalid`; ignored for other actions), stored in `import_decision.reason` (migration 064, still append-only) and kept with the
+  deferred item (`view.deferred[].reason`, and `import_deferred.reason` at the commit; the default text otherwise).
 - **Limits kept (they refuse with an error or say so):** `MAX_INDIVIDUALS` 100,000 and 50 MB (`gedcom_too_many`,
   `gedcom_too_large`); `MAX_DUPLICATES` 500 in-file pairs, reported by the `many_duplicates` issue; the Excel check
   lists its first 500 problems with their count in the message; the anchor picker's type-ahead shows 40 (the full search
