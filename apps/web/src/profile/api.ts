@@ -1,5 +1,6 @@
 // Client for the profile endpoints (services/api/src/profile, FR-007).
 import { ApiError } from '../auth/api';
+import { GOV_PENDING_EVENT, type AddPreview, type GovPending } from '../tree/api';
 
 export type Audience = 'verified' | 'close' | 'mahrams_women' | 'self';
 export interface Kin { given: string; alive: boolean | null; confirmed: boolean }
@@ -29,8 +30,12 @@ async function call<T>(path: string, method = 'GET', body?: unknown): Promise<T>
   try {
     r = await fetch(`/api/profile${path}`, { method, credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
   } catch { throw new ApiError(0, 'offline'); }
-  const json = (await r.json().catch(() => null)) as { error?: string } | null;
+  const json = (await r.json().catch(() => null)) as { error?: string; pending?: GovPending } | null;
   if (!r.ok) throw new ApiError(r.status, json?.error ?? `http_${r.status}`);
+  if (json?.pending && typeof json.pending.id === 'string') {
+    if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent(GOV_PENDING_EVENT, { detail: json.pending }));
+    throw new ApiError(202, 'gov_pending', json.pending as unknown as Record<string, unknown>);
+  }
   return json as T;
 }
 
@@ -54,8 +59,10 @@ export const getCountries = () => locationChoices<{ code: string; name: string }
 export const getCities = (country: string, q: string) => locationChoices<CitySelection>(`/locations/cities?${new URLSearchParams({ country, q })}`);
 export const setCity = (cityId: number, audience?: Audience) => call<Profile>('/city', 'PUT', { cityId, audience });
 export const setPhone = (phone: string, audience?: Audience) => call<Profile>('/phone', 'PUT', { phone, audience });
-export const addKin = (kind: 'mother' | 'spouse' | 'milk_mother' | 'maternal_uncle', name: NameParts, alive: boolean | null) =>
-  call<Profile>('/kin', 'POST', { kind, name, alive });
+export const previewKin = (kind: 'mother' | 'spouse' | 'milk_mother' | 'maternal_uncle', name: NameParts, alive: boolean | null) =>
+  call<AddPreview>('/kin/preview', 'POST', { kind, name, alive });
+export const addKin = (kind: 'mother' | 'spouse' | 'milk_mother' | 'maternal_uncle', name: NameParts, alive: boolean | null, confirm = true, fingerprint = '') =>
+  call<Profile>('/kin', 'POST', { kind, name, alive, confirm, fingerprint });
 
 export const AUDIENCE_LABEL: Record<Audience, string> = {
   verified: 'كل أقاربي الموثَّقين',
@@ -73,6 +80,10 @@ export function profileErrorText(code: string): string {
     case 'mother_exists': return 'والدتك مضافة من قبل.';
     case 'grandfather_name_missing': return 'اكتب اسم والد أمك أولًا.';
     case 'offline': return 'تعذّر الاتصال. تحقق من اتصالك بالإنترنت ثم أعد المحاولة.';
+    case 'gov_pending': return 'أُرسل التعديل للمراجعة حسب إعدادات العائلة، ولن يظهر قبل اعتماده. تابعه في «طلباتي».';
+    case 'stale_preview': return 'تغيّرت البيانات منذ المراجعة. راجع الإضافة من جديد.';
+    case 'confirm_required':
+    case 'fingerprint_required': return 'أكّد المراجعة قبل الحفظ.';
     case 'signed_out': return 'انتهى دخولك. ادخل من جديد.';
     default: return 'حدث خطأ. أعد المحاولة.';
   }

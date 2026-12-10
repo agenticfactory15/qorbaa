@@ -128,7 +128,9 @@ describe('profile completion', () => {
 
   it('offers to add a milk mother outside the tree after explaining how to add a blood relative', async () => {
     const profile = base({ birth: { calendar: 'greg', year: 1990 }, city: 'جدة', phone: '+966551234567' });
-    const fetch = vi.fn((url: string, _init?: RequestInit) => url.endsWith('/profile/kin')
+    const fetch = vi.fn((url: string, _init?: RequestInit) => url.endsWith('/profile/kin/preview')
+      ? reply({ outcome: 'will_create', relationText: 'أمك من الرضاع لطيفة', needsApproval: false, fingerprint: 'kfp_mm' })
+      : url.endsWith('/profile/kin')
       ? reply({ ...profile, milkMothers: [{ given: 'لطيفة', alive: null, confirmed: true }] }) : reply(profile));
     vi.stubGlobal('fetch', fetch);
     render(<Root path="/profile/complete" search="" />);
@@ -137,10 +139,11 @@ describe('profile completion', () => {
     expect(screen.getByRole('button', { name: 'اختر من الشجرة' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'أضف امرأة غير موجودة في الشجرة' }));
     fireEvent.change(screen.getByLabelText('اسم أمك من الرضاع'), { target: { value: 'لطيفة' } });
-    fireEvent.click(screen.getByRole('button', { name: 'أضف أمك من الرضاع' }));
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'أضف أمك من الرضاع' })); });
+    fireEvent.click(await screen.findByRole('button', { name: 'أكّد الإضافة' }));
     expect(await screen.findByText('سُجّلت صلة الرضاع.')).toBeTruthy();
     expect(JSON.parse(String(fetch.mock.calls.find(([url]) => url.endsWith('/profile/kin'))?.[1]?.body))).toEqual({
-      kind: 'milk_mother', name: { given: 'لطيفة' }, alive: null,
+      kind: 'milk_mother', name: { given: 'لطيفة' }, alive: null, confirm: true, fingerprint: 'kfp_mm',
     });
   });
 
@@ -148,6 +151,7 @@ describe('profile completion', () => {
     const done = { birth: { calendar: 'greg', year: 1990 }, city: 'جدة', phone: '+966551234567' };
     const fetch = vi.fn()
       .mockReturnValueOnce(reply(base(done)))
+      .mockReturnValueOnce(reply({ outcome: 'will_create', relationText: 'والدتك هيا محمد', needsApproval: false, fingerprint: 'kfp_m' }))
       .mockReturnValueOnce(reply(base({ ...done, mother: { given: 'هيا', alive: false, confirmed: true } })));
     vi.stubGlobal('fetch', fetch);
     render(<Root path="/profile/complete" search="" />);
@@ -156,7 +160,8 @@ describe('profile completion', () => {
     fireEvent.change(screen.getByLabelText('اسم أبيها'), { target: { value: 'محمد' } });
     fireEvent.click(screen.getByLabelText('متوفاة رحمها الله'));
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'أضف والدتك' })); });
-    expect(JSON.parse(fetch.mock.calls[1]![1].body)).toEqual({ kind: 'mother', name: { given: 'هيا', father: 'محمد' }, alive: false });
+    await act(async () => { fireEvent.click(await screen.findByRole('button', { name: 'أكّد الإضافة' })); });
+    expect(JSON.parse(fetch.mock.calls[2]![1].body)).toEqual({ kind: 'mother', name: { given: 'هيا', father: 'محمد' }, alive: false, confirm: true, fingerprint: 'kfp_m' });
     expect(await screen.findByRole('button', { name: 'أضف أحد أخوالك' })).toBeTruthy();
     expect(screen.getByText('والدتك: هيا')).toBeTruthy();
   });

@@ -5,7 +5,8 @@ import { ApiError } from '../auth/api';
 import { AddRelativeSheet } from '../tree/TreeActions';
 import { MilkMotherChoice } from '../tree/MilkMotherChoice';
 import type { RelationKind } from '../tree/api';
-import { addKin, declare, type CompletionItem, getProfile, profileErrorText, type NameParts, type Profile } from './api';
+import { addKin, declare, type CompletionItem, getProfile, previewKin, profileErrorText, type NameParts, type Profile } from './api';
+import type { AddPreview } from '../tree/api';
 import { DETAIL_LABELS, PersonalDetails, PersonalDetailsForm } from './PersonalDetails';
 
 // Profile completion after verification (UX-SPEC §8.1 steps 4–5, FR-007, D-063, D-064).
@@ -55,9 +56,10 @@ function LifeChoice({ value, onChange, female }: { value: boolean | null; onChan
 
 type KinKind = 'mother' | 'spouse' | 'milk_mother' | 'maternal_uncle';
 
-function KinForm({ kind, gender, onSave, onCancel }: { kind: KinKind; gender: 'm' | 'f'; onSave: (name: NameParts, alive: boolean | null) => Promise<void>; onCancel: () => void }) {
+function KinForm({ kind, gender, onSave, onCancel }: { kind: KinKind; gender: 'm' | 'f'; onSave: (name: NameParts, alive: boolean | null, fingerprint: string) => Promise<void>; onCancel: () => void }) {
   const [name, setName] = useState<NameParts>({ given: '' });
   const [alive, setAlive] = useState<boolean | null>(null);
+  const [review, setReview] = useState<{ name: NameParts; alive: boolean | null; preview: AddPreview } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const female = kind !== 'maternal_uncle' && !(kind === 'spouse' && gender === 'f');
@@ -66,7 +68,37 @@ function KinForm({ kind, gender, onSave, onCancel }: { kind: KinKind; gender: 'm
     e.preventDefault();
     if (busy) return;
     setBusy(true); setError(null);
-    try { await onSave(name, alive); } catch (err) { setError(profileErrorText(codeOf(err))); } finally { setBusy(false); }
+    try {
+      const cleaned = Object.fromEntries(Object.entries(name).filter(([, v]) => typeof v === 'string' && v.trim() !== '')) as NameParts;
+      const preview = await previewKin(kind, cleaned, alive);
+      if (!preview.fingerprint) { setError(profileErrorText('unknown')); return; }
+      setReview({ name: cleaned, alive, preview });
+    } catch (err) { setError(profileErrorText(codeOf(err))); } finally { setBusy(false); }
+  }
+  async function confirm() {
+    if (!review?.preview.fingerprint || busy) return;
+    setBusy(true); setError(null);
+    try { await onSave(review.name, review.alive, review.preview.fingerprint); }
+    catch (err) {
+      if (codeOf(err) === 'gov_pending') { onCancel(); return; }
+      if (codeOf(err) === 'stale_preview') { setReview(null); setError('تغيّرت البيانات منذ المراجعة. راجع الإضافة من جديد.'); }
+      else setError(profileErrorText(codeOf(err)));
+    } finally { setBusy(false); }
+  }
+  if (review) {
+    return (
+      <div className="flow card" aria-label={`مراجعة إضافة ${who}`}>
+        <h2 className="subtitle">راجع الصلة قبل الحفظ</h2>
+        <p className="note"><b>{review.name.given}</b> · {review.preview.relationText}</p>
+        {review.preview.needsApproval && <p className="note">تحتاج هذه الإضافة موافقة وفق قواعد العائلة، فتُرسل للمراجعة بعد التأكيد.</p>}
+        <p className="hint">لم يُحفظ شيء بعد. الحفظ بعد التأكيد فقط.</p>
+        {error && <p className="alert" role="alert">{error}</p>}
+        <div className="row-btns">
+          <button type="button" className="btn primary" disabled={busy} onClick={() => void confirm()}>{busy ? 'جارٍ الحفظ…' : 'أكّد الإضافة'}</button>
+          <button type="button" className="btn quiet" disabled={busy} onClick={() => { setReview(null); setError(null); }}>عدّل البيانات</button>
+        </div>
+      </div>
+    );
   }
   return (
     <form className="flow card" onSubmit={submit} noValidate aria-label={`إضافة ${who}`}>
@@ -130,13 +162,13 @@ export function ProfileCompletion() {
                 setMilkLinked(true); setKinForm(null); void getProfile().then(setP, () => undefined);
               }} />
               {newMilkMother
-                ? <KinForm kind={kinForm} gender={p.gender} onCancel={() => setNewMilkMother(false)} onSave={async (n, a) => {
-                    setP(await addKin(kinForm, n, a)); setMilkLinked(true); setKinForm(null);
+                ? <KinForm kind={kinForm} gender={p.gender} onCancel={() => setNewMilkMother(false)} onSave={async (n, a, fp) => {
+                    setP(await addKin(kinForm, n, a, true, fp)); setMilkLinked(true); setKinForm(null);
                   }} />
                 : <button type="button" className="link-btn" onClick={() => setKinForm(null)}>رجوع</button>}
             </>
           ) : kinForm ? (
-            <KinForm kind={kinForm} gender={p.gender} onCancel={() => setKinForm(null)} onSave={async (n, a) => { setP(await addKin(kinForm, n, a)); setKinForm(null); }} />
+            <KinForm kind={kinForm} gender={p.gender} onCancel={() => setKinForm(null)} onSave={async (n, a, fp) => { setP(await addKin(kinForm, n, a, true, fp)); setKinForm(null); }} />
           ) : (
             <>
               {!p.mother && <button type="button" className="btn quiet" onClick={() => setKinForm('mother')}>أضف والدتك</button>}

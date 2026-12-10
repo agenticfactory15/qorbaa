@@ -16,6 +16,7 @@ const ASSUME = {
   preview: (id: string) => `/api/persons/${id}/relatives/preview`,
   save: (id: string) => `/api/persons/${id}/relatives`,
   focus: (id: string) => `/api/tree/focus/${id}`,
+  kinTree: (id: string) => `/api/tree/kin/${id}`,
   profile: '/api/profile',
   f: { outcome: 'outcome', words: 'relationText', approval: 'needsApproval', fingerprint: 'fingerprint' },
   confirm: 'confirm',
@@ -164,7 +165,7 @@ describe.skipIf(!testUrl)('WP2 part 3: kin preview, add-options, F3-10, C8, F3-1
   it('F3-01/F3-03: under conservative family_policy, /api/profile/kin/preview returns needsApproval:true and confirm gates as pending', async () => {
     const c = await verified(ctx, 'fahd');
     const family = (await ctx.pool.query("select id from kin_group where name = 'الاصطناعي'")).rows[0].id;
-    await ctx.pool.query("insert into family_policy (family_id, version, mode, rules) values ($1, 1, 'conservative', '{}')", [family]);
+    await ctx.pool.query("insert into family_policy (family_id, version, mode, rules) values ($1, 1, 'conservative', '{\"add_completion\":{\"scope\":\"CLOSE\",\"approval\":\"MODERATOR_APPROVAL\"}}')", [family]);
 
     const motherBody = { kind: 'mother', name: { given: 'هيا', father: 'محمد', family: 'المثالي' }, alive: false };
     const beforePreview = await counts();
@@ -254,7 +255,7 @@ describe.skipIf(!testUrl)('WP2 part 3: kin preview, add-options, F3-10, C8, F3-1
   it('C8: under conservative family_policy, previewing a new gated addition returns outcome needs_approval and needsApproval:true', async () => {
     const c = await verified(ctx, 'fahd');
     const family = (await ctx.pool.query("select id from kin_group where name = 'الاصطناعي'")).rows[0].id;
-    await ctx.pool.query("insert into family_policy (family_id, version, mode, rules) values ($1, 1, 'conservative', '{}')", [family]);
+    await ctx.pool.query("insert into family_policy (family_id, version, mode, rules) values ($1, 1, 'conservative', '{\"add_completion\":{\"scope\":\"CLOSE\",\"approval\":\"MODERATOR_APPROVAL\"}}')", [family]);
 
     const body = { relation: 'son', name: { given: 'مازن' }, options: { match: 'search' } };
     const before = await counts();
@@ -347,6 +348,7 @@ describe.skipIf(!testUrl)('WP2 part 3: kin preview, add-options, F3-10, C8, F3-1
     const focus = await http().get(ASSUME.focus(P().fahd!)).set('cookie', c).expect(200);
     expect(focus.body.person.mother).toMatchObject({ name: 'هيا' });
     expect(focus.body.person.milkMothers).toEqual(expect.arrayContaining([expect.objectContaining({ name: 'لطيفة' })]));
-    expect(JSON.stringify(focus.body)).toContain('ناصر');
+    const kinTree = await http().get(ASSUME.kinTree(P().fahd!)).set('cookie', c).expect(200);
+    expect(JSON.stringify(kinTree.body)).toContain('ناصر');
   });
 });

@@ -2,11 +2,13 @@ import { BadRequestException, ConflictException, Inject, Injectable, NotFoundExc
 import { cityLabel, requireCity, storedCity, type CitySelection } from '../locations/catalog';
 import type { Pool } from 'pg';
 import { toE164 } from '@qurba/arabic';
-import { PG, tx } from '../db/db';
+import { PG, readOnlyTx, tx } from '../db/db';
 import { KinshipService } from '../kinship/kinship.service';
 import { hiddenFrom } from '../policy/presence';
 import { GovernanceService, type Pending } from '../governance/governance.service';
 import { addNursingRelation, addRelation, changeSet, cleanName, createPerson, optionalNamePart, personOfAccount, type Gender } from '../persons/persons';
+import { AddRelativesFlow } from '../persons/add-flow.service';
+import { RelativesService } from '../persons/relatives.service';
 
 // Profile completion after verification (FR-007, UX-SPEC §8.1 step 4–5, D-064). Every question is optional.
 // Audiences follow D-046 and D-059 (default: all verified relatives) and D-060 (mahrams_women for women only).
@@ -69,8 +71,14 @@ export function checkAudience(a: unknown, gender: Gender): Audience {
 
 @Injectable()
 export class ProfileService {
-  constructor(@Inject(PG) private readonly pool: Pool, @Inject(KinshipService) private readonly kinship: KinshipService, @Inject(GovernanceService) private readonly gov: GovernanceService) {
-    gov.register('profile.addKin', (a, x) => this.addKin(a, x[0], x[1], x[2]));
+  constructor(
+    @Inject(PG) private readonly pool: Pool,
+    @Inject(KinshipService) private readonly kinship: KinshipService,
+    @Inject(GovernanceService) private readonly gov: GovernanceService,
+    @Inject(AddRelativesFlow) private readonly flow: AddRelativesFlow,
+    @Inject(RelativesService) private readonly relatives: RelativesService,
+  ) {
+    gov.register('profile.addKin', (a, x) => this.addKin(a, x[0], x[1], x[2], x[3]));
   }
 
   private async me(accountId: string) {
@@ -262,45 +270,113 @@ export class ProfileService {
     return this.view(accountId);
   }
 
+  private kinFlowInput(gender: Gender, kind: 'mother' | 'spouse' | 'milk_mother', nameIn: unknown, aliveIn: unknown, match: 'search' | 'link' = 'search') {
+    const relation = kind === 'spouse' ? (gender === 'm' ? 'wife' : 'husband') : kind;
+    return {
+      relation,
+      name: nameIn,
+      alive: aliveIn ?? null,
+      options: { match, ...(kind === 'mother' ? { spouseOfParent: false } : {}) },
+    };
+  }
+
+  private async previewMaternalUncle(accountId: string, personId: string, nameIn: unknown, aliveIn: unknown) {
+    const input = (nameIn ?? {}) as Record<string, unknown>;
+    const name = cleanName(input);
+    if (!name) throw bad('name_invalid');
+    return readOnlyTx(this.pool, async c => {
+      const m = await c.query<{ record_id: string; person_id: string; family: string | null; father_name: string | null }>(
+        `select mr.id as record_id, m.id as person_id, mpn.family, mpn.ancestor_names[1] as father_name
+           from person_record mine join relation r on r.to_record = mine.id and r.type = 'PARENT_OF' and r.status = 'confirmed'
+           join person_record mr on mr.id = r.from_record join person m on m.id = mr.person_id and m.gender = 'f'
+           join person_name mpn on mpn.person_id = m.id
+          where mine.person_id = $1 limit 1`,
+        [personId],
+      );
+      const mother = m.rows[0];
+      if (!mother) throw new ConflictException({ error: 'mother_missing' });
+      const gf = await c.query<{ record_id: string }>(
+        `select fr.id as record_id from relation r join person_record fr on fr.id = r.from_record join person f on f.id = fr.person_id and f.gender = 'm'
+           join person_record mr on mr.id = r.to_record
+          where mr.person_id = $1 and r.type = 'PARENT_OF' and r.status = 'confirmed' limit 1`,
+        [mother.person_id],
+      );
+      const gfRecord = gf.rows[0]?.record_id ?? null;
+      if (!gfRecord) {
+        const gfName = cleanName({ given: name.father || mother.father_name || '', family: name.family || mother.family || '' });
+        if (!gfName) throw bad('grandfather_name_missing');
+      }
+      const needsApproval = await this.gov.wouldGate(accountId, [{ category: 'add_paternal', target: mother.person_id }], c);
+      const fingerprint = this.flow.signData([
+        accountId, personId, 'maternal_uncle', this.flow.stableValue(nameIn), aliveIn ?? null,
+        mother.person_id, mother.family ?? null, mother.father_name ?? null, gfRecord, needsApproval,
+      ]);
+      return {
+        outcome: needsApproval ? 'needs_approval' : 'will_create',
+        relationText: `خال ${name.given}`,
+        needsApproval,
+        fingerprint,
+      };
+    });
+  }
+
+  /** F3-01/F3-03: preview profile kin additions without writing; reuses AddRelativesFlow for mother/spouse/milk_mother. */
+  async previewKin(accountId: string, kind: unknown, nameIn: unknown, aliveIn: unknown) {
+    if (kind !== 'mother' && kind !== 'spouse' && kind !== 'milk_mother' && kind !== 'maternal_uncle') throw bad('kind_invalid');
+    const name = cleanName(nameIn as Record<string, unknown>);
+    if (!name) throw bad('name_invalid');
+    const p = await this.me(accountId);
+    if (kind === 'maternal_uncle') return this.previewMaternalUncle(accountId, p.personId, nameIn, aliveIn);
+    return this.flow.preview(accountId, p.personId, this.kinFlowInput(p.gender, kind, nameIn, aliveIn));
+  }
+
+  /** Requires confirm:true and a valid preview fingerprint before committing profile kin changes (C2). */
+  async saveKin(accountId: string, body: Record<string, unknown>) {
+    const kind = body.kind;
+    if (kind !== 'mother' && kind !== 'spouse' && kind !== 'milk_mother' && kind !== 'maternal_uncle') throw bad('kind_invalid');
+    const name = cleanName(body.name as Record<string, unknown>);
+    if (!name) throw bad('name_invalid');
+    if (body.confirm !== true) throw bad('confirm_required');
+    if (typeof body.fingerprint !== 'string' || !body.fingerprint) throw bad('fingerprint_required');
+    const p = await this.me(accountId);
+    const wrapPending = (res: unknown) => {
+      const pending = (res as { pending?: { id: string } } | null)?.pending;
+      if (pending && typeof pending.id === 'string') return { pending, status: 'pending', govRequestId: pending.id };
+      return null;
+    };
+    if (kind === 'maternal_uncle') {
+      const expected = await this.previewMaternalUncle(accountId, p.personId, body.name, body.alive);
+      if (body.fingerprint !== expected.fingerprint) throw new ConflictException({ error: 'stale_preview', outcome: 'stale_preview' });
+      const res = await this.addMaternalUncle(accountId, body.name, body.alive);
+      return wrapPending(res) ?? res;
+    }
+    const res = await this.flow.save(
+      accountId,
+      p.personId,
+      { ...this.kinFlowInput(p.gender, kind, body.name, body.alive), confirm: body.confirm, fingerprint: body.fingerprint },
+      { changeKind: `profile.add_${kind}`, govOp: 'profile.addKin', govArgs: [kind, body.name, body.alive], targetMeta: { person: p.personId } },
+    );
+    return wrapPending(res) ?? this.view(accountId);
+  }
+
   /**
-   * «لتزداد صلتك بأخوالك وأنسابك» (D-064): his mother, his spouse, or his milk mother, each a NEW person attached only to him.
-   * Mother, spouse and milk-mother links are recorded on addition. Existing milk mothers are linked separately
-   * through the tree service (D-158).
+   * «لتزداد صلتك بأخوالك وأنسابك» (D-064): called on governance execution replay for `profile.addKin`.
    */
-  async addKin(accountId: string, kind: unknown, nameIn: unknown, aliveIn: unknown): Promise<ProfileView | Pending> {
+  async addKin(accountId: string, kind: unknown, nameIn: unknown, aliveIn: unknown, matchIn?: unknown): Promise<ProfileView | Pending> {
     if (kind === 'maternal_uncle') return this.addMaternalUncle(accountId, nameIn, aliveIn);
     if (kind !== 'mother' && kind !== 'spouse' && kind !== 'milk_mother') throw bad('kind_invalid');
     const name = cleanName(nameIn as Record<string, unknown>);
     if (!name) throw bad('name_invalid');
-    const life = aliveIn === true ? 'alive' : aliveIn === false ? 'deceased' : 'unknown';
     const p = await this.me(accountId);
-    const gated = await tx(this.pool, async c => {
-      // #152: his own mother, spouse or milk mother is a completion addition (D-217).
-      const g = await this.gov.gate(accountId, 'profile.addKin', [kind, nameIn, aliveIn], [{ category: 'add_completion', target: p.personId }],
-        { action: 'add', relation: kind, name: name.given }, c);
-      if (g) return g;
-      if (kind === 'mother') {
-        const has = await c.query(
-          `select 1 from relation r join person_record pr on pr.id = r.from_record join person m on m.id = pr.person_id
-            join person_record mine on mine.id = r.to_record
-            where mine.person_id = $1 and r.type = 'PARENT_OF' and m.gender = 'f' and r.status <> 'disputed'`,
-          [p.personId],
-        );
-        if (has.rowCount) throw new ConflictException({ error: 'mother_exists' });
-      }
-      const gender: Gender = kind === 'spouse' ? (p.gender === 'm' ? 'f' : 'm') : 'f';
-      const cs = await changeSet(c, accountId, `profile.add_${kind}`, { person: p.personId });
-      const other = await createPerson(c, { name, gender, life, createdBy: accountId });
-      await c.query("update change_set set payload_json = payload_json || jsonb_build_object('added', $2::text) where id = $1", [cs, other.personId]);
-      if (kind === 'mother') await addRelation(c, 'PARENT_OF', other.recordId, p.recordId, 'confirmed', accountId, cs);
-      if (kind === 'spouse') {
-        const [h, w] = p.gender === 'm' ? [p.recordId, other.recordId] : [other.recordId, p.recordId];
-        await addRelation(c, 'SPOUSE_OF', h, w, 'confirmed', accountId, cs);
-      }
-      if (kind === 'milk_mother') await addNursingRelation(c, p.recordId, other.recordId, accountId, cs);
-      return null;
+    const input = this.kinFlowInput(p.gender, kind, nameIn, aliveIn, matchIn === 'link' ? 'link' : 'search');
+    const res = await this.relatives.add(accountId, p.personId, input.relation, input.name, input.alive, null, input.options, {
+      skipLimit: true,
+      changeKind: `profile.add_${kind}`,
+      govOp: 'profile.addKin',
+      govArgs: [kind, nameIn, aliveIn],
+      targetMeta: { person: p.personId },
     });
-    if (gated) return gated;
+    if (res && typeof res === 'object' && 'pending' in res) return res as Pending;
     return this.view(accountId);
   }
 

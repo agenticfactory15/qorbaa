@@ -1,7 +1,7 @@
 import { BadRequestException, ConflictException, HttpException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { createHash, createHmac, randomBytes } from 'node:crypto';
 import { normalizeName } from '@qurba/arabic';
-import { RelativesService, type RelationKind } from './relatives.service';
+import { RelativesService, type AddRun, type RelationKind } from './relatives.service';
 
 /**
  * WP2 (contract C2, D-273 amendment 3): adding relatives goes preview → confirm → save.
@@ -97,14 +97,24 @@ export class AddRelativesFlow {
     const head = await this.head(accountId, nodeId, b);
     const plan = await this.relatives.add(accountId, nodeId, b.relation, b.name, b.alive, b.otherParent, b.options, { dry: true, skipLimit });
     if (!('dry' in plan)) throw new Error('preview wrote');
-    const outcome: Outcome = plan.existing ? (plan.limited ? 'will_link_other_family' : 'will_link_existing') : 'will_create';
-    const fingerprint = `${head}.${sign([head, plan.existing, plan.limited, !!plan.needsApproval])}`;
+    const outcome: Outcome = plan.existing
+      ? (plan.limited ? 'will_link_other_family' : 'will_link_existing')
+      : plan.possibleFamily
+        ? 'possible_family_not_person'
+        : plan.needsApproval
+          ? 'needs_approval'
+          : 'will_create';
+    const fingerprint = `${head}.${sign([head, plan.existing, plan.limited, !!plan.needsApproval, !!plan.possibleFamily])}`;
     return {
       outcome, relationText: await this.text(b, nodeId), needsApproval: !!plan.needsApproval, fingerprint,
       effect: { creates: !plan.existing, linksExisting: !!plan.existing, otherFamily: plan.limited },
       ...(plan.existing && !plan.limited ? { personId: plan.existing } : {}),
     };
   }
+
+  /** Helper for sibling modules (e.g. ProfileService) that share preview/confirm signing for add flows. */
+  signData(v: unknown): string { return sign(v); }
+  stableValue(v: unknown): unknown { return stable(v); }
 
   /** The options add() runs with once the member confirmed the preview: a shown match is linked, not asked again. */
   private confirmed(b: Input, p: Preview) {
@@ -129,11 +139,11 @@ export class AddRelativesFlow {
     return p;
   }
 
-  async save(accountId: string, nodeId: string, b: Input & { confirm?: unknown; fingerprint?: unknown }) {
+  async save(accountId: string, nodeId: string, b: Input & { confirm?: unknown; fingerprint?: unknown }, run: AddRun = {}) {
     if (b.confirm !== true) throw new BadRequestException({ error: 'confirm_required' });
     if (typeof b.fingerprint !== 'string' || !b.fingerprint) throw new BadRequestException({ error: 'fingerprint_required' });
     const p = await this.check(accountId, nodeId, b, b.fingerprint);
-    return this.relatives.add(accountId, nodeId, b.relation, b.name, b.alive, b.otherParent, this.confirmed(b, p), { skipLimit: true });
+    return this.relatives.add(accountId, nodeId, b.relation, b.name, b.alive, b.otherParent, this.confirmed(b, p), { ...run, skipLimit: true });
   }
 
   async batch(accountId: string, nodeId: string, body: { rows?: unknown; confirm?: unknown }) {
@@ -168,7 +178,7 @@ export class AddRelativesFlow {
     }
 
     // Confirm: every fingerprint is checked against the current graph before the first write.
-    const result: { row: number; status: RowStatus; error?: string; personId?: string | null; pending?: unknown; duplicateOf?: number }[] = [];
+    const result: { row: number; status: RowStatus; error?: string; personId?: string | null; hiddenFromYou?: boolean; pending?: unknown; duplicateOf?: number }[] = [];
     const checked = new Map<number, Preview>();
     for (const [i, r] of rows.entries()) {
       if (duplicateOf[i] !== null) { result[i] = { row: i, status: 'review', error: 'duplicate_in_batch', duplicateOf: duplicateOf[i]! }; continue; }
@@ -193,7 +203,9 @@ export class AddRelativesFlow {
       const s = await attempt(() => this.relatives.add(accountId, target, r.relation, r.name, r.alive, r.otherParent, opts, { skipLimit: dep === null }));
       if (!('ok' in s)) { result[i] = { row: i, status: s.error === 'relative_match_found' || s.error === 'relative_ask_name' ? 'review' : 'refused', error: s.error }; continue; }
       const v = s.ok as Record<string, unknown>;
-      result[i] = 'pending' in v ? { row: i, status: 'gov_request', pending: v.pending } : { row: i, status: 'saved', personId: (v.personId as string | null) ?? null };
+      result[i] = 'pending' in v
+        ? { row: i, status: 'gov_request', pending: v.pending }
+        : { row: i, status: 'saved', personId: (v.personId as string | null) ?? null, ...(v.hiddenFromYou ? { hiddenFromYou: true } : {}) };
     }
     return { rows: result };
   }

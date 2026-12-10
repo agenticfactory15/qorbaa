@@ -2,7 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { ged } from '@qurba/gedcom';
 import { addRelation, createPerson } from '../src/persons/persons';
 import { refreshComponents } from '../src/kinship/graph';
-import { resetDb, startApp, testUrl, verified, type Ctx, addRelative } from './helpers';
+import { resetDb, startApp, testUrl, verified, type Ctx, addKin, addRelative } from './helpers';
 import { editAllowed } from '../src/moderation/edit-restriction';
 
 // Ticket #147: edit restrictions (migration 056), central enforcement, hidden buttons and reports on edits. Synthetic family (D-057).
@@ -140,8 +140,8 @@ describe.skipIf(!testUrl)('edit restrictions', () => {
     await restrict(cs, P().fahd!, 'self');
     allowed(await http().put('/api/profile/birth').set('cookie', cf).send({ calendar: 'hijri_umq', year: 1410 }));
     allowed(await http().put('/api/profile/name-details').set('cookie', cf).send({ nickname: 'أبو ماجد', kunya: null }));
-    refused(await http().post('/api/profile/kin').set('cookie', cf).send({ kind: 'spouse', name: { given: 'ريم' }, alive: true }));
-    refused(await http().post('/api/profile/kin').set('cookie', cf).send({ kind: 'mother', name: { given: 'منيرة' }, alive: true }));
+    refused(await addKin(http(), cf, { kind: 'spouse', name: { given: 'ريم' }, alive: true }));
+    refused(await addKin(http(), cf, { kind: 'mother', name: { given: 'منيرة' }, alive: true }));
     refused(await add(cf, P().fahd!, 'son', 'ماجد'));
     refused(await add(cf, P().fahd!, 'wife', 'ريم'));
     refused(await add(cf, P().fahd!, 'mother', 'منيرة'));
