@@ -9,10 +9,52 @@ import { familiesOf, type FamilyOf } from './choices';
 // people and links in the caller's transaction, and undoing a whole batch.
 
 export const PURGE_DAYS = 30;
+/** GAP-R6: an uncommitted draft is kept this many days from its last activity. */
+export const DRAFT_DAYS = 14;
 
-/** Persons the batch created: the person each imported record was created with (before any identity link moved it). */
+/**
+ * Persons the batch created: the person each imported record was created with (before any identity link moved it).
+ * A record linked at the commit to someone already in the tree created nobody (its copy is dropped, {@link dropLinkedCopies}).
+ */
 const CREATED_BY_BATCH = `select coalesce((select l.from_person_id from identity_link l where l.record_id = pr.id order by l.at limit 1), pr.person_id)
-                            from person_record pr where pr.import_batch_id = $1`;
+                            from person_record pr where pr.import_batch_id = $1
+                             and not exists (select 1 from identity_link s where s.record_id = pr.id and s.from_person_id = s.to_person_id)`;
+
+/**
+ * F1-08: a record of the file linked at the commit to someone already in the tree is that person, not a new one. The
+ * copy it was written with (now without any record) is removed, and the link keeps the person himself as its origin,
+ * so the result counts it as linked and an undo has nothing of it to delete but the record.
+ */
+export async function dropLinkedCopies(c: PoolClient, batchId: string): Promise<number> {
+  const g = (await c.query<{ id: string; ghost: string }>(
+    `select l.id, l.from_person_id as ghost from identity_link l join person_record pr on pr.id = l.record_id
+      where pr.import_batch_id = $1 and l.state = 'applied' and l.from_person_id <> l.to_person_id
+        and not exists (select 1 from person_record o where o.person_id = l.from_person_id)`, [batchId])).rows;
+  if (!g.length) return 0;
+  const ghosts = [...new Set(g.map(x => x.ghost))];
+  const comps = (await c.query<{ id: string }>('select distinct component_id as id from person where id = any($1::uuid[]) and component_id is not null', [ghosts])).rows.map(r => r.id);
+  await c.query('update identity_link set from_person_id = to_person_id where id = any($1::uuid[])', [g.map(x => x.id)]);
+  for (const t of ['membership', 'person_name', 'privacy_setting']) await c.query(`delete from ${t} where person_id = any($1::uuid[])`, [ghosts]);
+  await c.query('delete from person where id = any($1::uuid[])', [ghosts]);
+  await c.query('delete from kin_graph k where k.component_id = any($1::uuid[]) and not exists (select 1 from person p where p.component_id = k.component_id)', [comps]);
+  return ghosts.length;
+}
+
+/**
+ * GAP-R6: uncommitted drafts whose 14 days from the last activity have passed lose their parsed file and review
+ * (state 'expired'). Only drafts: committed imports, their deferred items and their audit and rollback records stay.
+ */
+export async function expireDrafts(c: Pool | PoolClient): Promise<number> {
+  const r = await c.query<{ id: string }>(
+    `update import_batch set state = 'expired', staging = null
+      where state = 'preview' and coalesce(draft_expires_at, created_at + make_interval(days => $1)) < now() returning id`, [DRAFT_DAYS]);
+  if (r.rowCount) await c.query('delete from import_candidate where batch_id = any($1::uuid[])', [r.rows.map(x => x.id)]);
+  return r.rowCount ?? 0;
+}
+
+/** Why a person the file brought stays after its undo (D-152), for the report. */
+export type KeptReason = 'member' | 'father_of_member' | 'money_help_record' | 'father_of_named';
+export interface Undone { kept: number; editsRemoved: number; removed: number; keptPeople: { personId: string; reason: KeptReason }[] }
 
 /** Living unless the file says deceased; unknown when no death is recorded and the birth is more than 100 years ago or missing. */
 export function lifeOf(i: Individual, now: Date): 'alive' | 'deceased' | 'unknown' {
@@ -146,7 +188,7 @@ export async function dependents(c: Pool | PoolClient, id: string, cs: string): 
  * afterwards, it asks for confirmation first (`confirm_needed` with the counts); confirmed, everything the file brought
  * goes, with the later edits on those people, except the registered members and their fathers up the line, who stay.
  */
-export async function undoBatch(c: PoolClient, b: { id: string; changeSet: string }, accountId: string, confirm = false): Promise<{ kept: number; editsRemoved: number }> {
+export async function undoBatch(c: PoolClient, b: { id: string; changeSet: string }, accountId: string, confirm = false): Promise<Undone> {
   const { id, changeSet: cs } = b;
   if ((await c.query(`select 1 from person_record pr join archived_family_membership a on a.person_id = pr.person_id
                        where pr.import_batch_id = $1 limit 1`, [id])).rowCount) {
@@ -164,7 +206,6 @@ export async function undoBatch(c: PoolClient, b: { id: string; changeSet: strin
        join person f on f.id = fp.person_id where r.type = 'PARENT_OF' and f.gender = 'm' and tp.person_id = any($1::uuid[])`, [[...ownSet]])).rows) {
     (fathers.get(r.child) ?? fathers.set(r.child, []).get(r.child)!).push(r.father);
   }
-  const keep = new Set<string>();
   // Members stay, and anyone a money or help record names (D-100: those records are never deleted), with their fathers.
   const held = (await c.query<{ id: string }>(
     `select subject_person_id as id from help_request where subject_person_id = any($1::uuid[])
@@ -172,11 +213,34 @@ export async function undoBatch(c: PoolClient, b: { id: string; changeSet: strin
      union select requester_person_id from need_request where requester_person_id = any($1::uuid[])
      union select requester_person_id from direct_help where requester_person_id = any($1::uuid[])
      union select organizer_person_id from gathering where organizer_person_id = any($1::uuid[])`, [[...ownSet]])).rows.map(r => r.id);
-  const queue = [...own.filter(r => r.member).map(r => r.id), ...held];
-  while (queue.length) { const p = queue.pop()!; if (keep.has(p) || !ownSet.has(p)) continue; keep.add(p); queue.push(...(fathers.get(p) ?? [])); }
+  // Each person who stays, with why: a member, someone a money or help record names, or a father up one of their lines.
+  const why = new Map<string, KeptReason>();
+  const members = own.filter(r => r.member).map(r => r.id), named = held.filter(p => ownSet.has(p));
+  for (const p of members) why.set(p, 'member');
+  for (const p of named) if (!why.has(p)) why.set(p, 'money_help_record');
+  const up = (starts: string[], reason: KeptReason) => {
+    const seen = new Set<string>(); const q = [...starts];
+    while (q.length) { const p = q.pop()!; if (seen.has(p)) continue; seen.add(p); for (const f of fathers.get(p) ?? []) if (ownSet.has(f)) { if (!why.has(f)) why.set(f, reason); q.push(f); } }
+  };
+  up(members, 'father_of_member'); up(named, 'father_of_named');
+  const keep = new Set(why.keys());
   if ((keep.size || dep) && !confirm) throw Object.assign(new Error('confirm_needed'), { code409: 'confirm_needed', count: dep, detail: { ...later, kept: keep.size } });
   // The people who stay leave the batch: their records (and the father links among them) are no longer the file's.
-  if (keep.size) await c.query('update person_record set import_batch_id = null where import_batch_id = $1 and person_id = any($2::uuid[])', [id, [...keep]]);
+  const keptRecs = keep.size ? (await c.query<{ id: string }>('update person_record set import_batch_id = null where import_batch_id = $1 and person_id = any($2::uuid[]) returning id', [id, [...keep]])).rows.map(r => r.id) : [];
+  // D-152 «together with their relations»: a link between someone who stays and someone who was already in the tree
+  // (a record of the file linked to him, such as the anchor) moves to that person's own record, so the line that stays
+  // is still attached to the tree. Nobody else is kept by this; links to the people who go are removed below.
+  if (keptRecs.length) {
+    const ends = (await c.query<{ rel: string; side: 'from' | 'to'; person: string }>(
+      `select r.id as rel, case when br.id = r.from_record then 'from' else 'to' end as side, br.person_id as person
+         from relation r join person_record br on br.id in (r.from_record, r.to_record)
+        where br.import_batch_id = $1 and not (br.person_id = any($2::uuid[]))
+          and (r.from_record = any($3::uuid[]) or r.to_record = any($3::uuid[]))`, [id, [...ownSet], keptRecs])).rows;
+    for (const e of ends) {
+      const own0 = (await c.query<{ id: string }>('select id from person_record where person_id = $1 and import_batch_id is distinct from $2 order by created_at, id limit 1', [e.person, id])).rows[0];
+      if (own0) await c.query(`update relation set ${e.side === 'from' ? 'from_record' : 'to_record'} = $2 where id = $1`, [e.rel, own0.id]);
+    }
+  }
   const importFamily = (await c.query<{ family_id: string | null }>('select family_id from change_set where id = $1', [cs])).rows[0]?.family_id ?? null;
   const recs = (await c.query<{ id: string; person_id: string }>('select id, person_id from person_record where import_batch_id = $1', [id])).rows;
   const recIds = recs.map(r => r.id);
@@ -235,5 +299,5 @@ export async function undoBatch(c: PoolClient, b: { id: string; changeSet: strin
   await c.query(`update import_batch set state = 'rolled_back', rolled_back_at = now(), purge_after = now() + make_interval(days => $2) where id = $1`, [id, PURGE_DAYS]);
   const left = [...new Set([...touched, ...keep])].filter(p => !persons.includes(p));
   if (left.length) await refreshComponents(c, left);
-  return { kept: keep.size, editsRemoved: dep };
+  return { kept: keep.size, editsRemoved: dep, removed: persons.length, keptPeople: [...why].map(([personId, reason]) => ({ personId, reason })) };
 }
