@@ -1,0 +1,687 @@
+{
+  "schema": "qorbaa-pairwise-v1",
+  "cartesianCombinations": 64800,
+  "validPairs": 437,
+  "pairwiseCasesCount": 31,
+  "higherOrderCriticalCount": 3,
+  "note": "Compression ratio does NOT prove runtime cost reduction until measured end-to-end; never replaces full security matrix or physical device gates.",
+  "pairwiseCases": [
+    {
+      "id": "PW-01",
+      "linkedReqs": [
+        "FR-004",
+        "FR-116"
+      ],
+      "factors": {
+        "deviceBrowser": "android-chrome",
+        "appSurface": "branded-app",
+        "role": "founder-admin",
+        "inviteType": "personal-invite",
+        "accountState": "new-user",
+        "pushPolicy": "mandatory-accepted",
+        "treeSize": "small-lt10",
+        "network": "online-stable",
+        "entitlement": "active"
+      }
+    },
+    {
+      "id": "PW-02",
+      "linkedReqs": [
+        "FB-AC03"
+      ],
+      "factors": {
+        "deviceBrowser": "android-chrome",
+        "appSurface": "general-qorbaa",
+        "role": "lineage-member",
+        "inviteType": "family-slug-invite",
+        "accountState": "existing-single-account",
+        "pushPolicy": "optional-deferred",
+        "treeSize": "medium-500",
+        "network": "flaky-retry",
+        "entitlement": "none-general"
+      }
+    },
+    {
+      "id": "PW-03",
+      "linkedReqs": [
+        "FR-116",
+        "NFR-004",
+        "UX08"
+      ],
+      "factors": {
+        "deviceBrowser": "ios-safari",
+        "appSurface": "branded-app",
+        "role": "lineage-member",
+        "inviteType": "direct-search",
+        "accountState": "logged-out-returning",
+        "pushPolicy": "mandatory-denied",
+        "treeSize": "large-10k",
+        "network": "offline-shell",
+        "entitlement": "suspended"
+      }
+    },
+    {
+      "id": "PW-04",
+      "linkedReqs": [
+        "NFR-004",
+        "UX08"
+      ],
+      "factors": {
+        "deviceBrowser": "ios-safari",
+        "appSurface": "general-qorbaa",
+        "role": "founder-admin",
+        "inviteType": "none",
+        "accountState": "new-user",
+        "pushPolicy": "unsupported-sa8",
+        "treeSize": "medium-500",
+        "network": "offline-shell",
+        "entitlement": "active"
+      }
+    },
+    {
+      "id": "PW-05",
+      "linkedReqs": [
+        "FB-AC03",
+        "FR-103",
+        "FR-116",
+        "UX08"
+      ],
+      "factors": {
+        "deviceBrowser": "whatsapp-inapp-android",
+        "appSurface": "branded-app",
+        "role": "revoked-member",
+        "inviteType": "family-slug-invite",
+        "accountState": "new-user",
+        "pushPolicy": "mandatory-denied",
+        "treeSize": "small-lt10",
+        "network": "flaky-retry",
+        "entitlement": "suspended"
+      }
+    },
+    {
+      "id": "PW-06",
+      "linkedReqs": [
+        "FB-AC01",
+        "FR-004"
+      ],
+      "factors": {
+        "deviceBrowser": "whatsapp-inapp-android",
+        "appSurface": "general-qorbaa",
+        "role": "non-lineage-relative",
+        "inviteType": "personal-invite",
+        "accountState": "logged-out-returning",
+        "pushPolicy": "optional-deferred",
+        "treeSize": "large-10k",
+        "network": "online-stable",
+        "entitlement": "none-general"
+      }
+    },
+    {
+      "id": "PW-07",
+      "linkedReqs": [
+        "FB-AC03",
+        "FR-116",
+        "UX08"
+      ],
+      "factors": {
+        "deviceBrowser": "whatsapp-inapp-ios",
+        "appSurface": "branded-app",
+        "role": "founder-admin",
+        "inviteType": "family-slug-invite",
+        "accountState": "existing-single-account",
+        "pushPolicy": "unsupported-sa8",
+        "treeSize": "large-10k",
+        "network": "online-stable",
+        "entitlement": "suspended"
+      }
+    },
+    {
+      "id": "PW-08",
+      "linkedReqs": [
+        "FB-AC06",
+        "NFR-004"
+      ],
+      "factors": {
+        "deviceBrowser": "whatsapp-inapp-ios",
+        "appSurface": "general-qorbaa",
+        "role": "pending-claimant",
+        "inviteType": "direct-search",
+        "accountState": "new-user",
+        "pushPolicy": "optional-deferred",
+        "treeSize": "small-lt10",
+        "network": "offline-shell",
+        "entitlement": "none-general"
+      }
+    },
+    {
+      "id": "PW-09",
+      "linkedReqs": [
+        "FR-116"
+      ],
+      "factors": {
+        "deviceBrowser": "desktop-web",
+        "appSurface": "branded-app",
+        "role": "founder-admin",
+        "inviteType": "direct-search",
+        "accountState": "existing-single-account",
+        "pushPolicy": "mandatory-accepted",
+        "treeSize": "medium-500",
+        "network": "flaky-retry",
+        "entitlement": "active"
+      }
+    },
+    {
+      "id": "PW-10",
+      "linkedReqs": [
+        "FR-004",
+        "FR-103",
+        "NFR-004",
+        "UX08"
+      ],
+      "factors": {
+        "deviceBrowser": "desktop-web",
+        "appSurface": "general-qorbaa",
+        "role": "revoked-member",
+        "inviteType": "personal-invite",
+        "accountState": "existing-single-account",
+        "pushPolicy": "unsupported-sa8",
+        "treeSize": "small-lt10",
+        "network": "offline-shell",
+        "entitlement": "none-general"
+      }
+    },
+    {
+      "id": "PW-11",
+      "linkedReqs": [
+        "FB-AC01",
+        "UX08"
+      ],
+      "factors": {
+        "deviceBrowser": "android-chrome",
+        "role": "non-lineage-relative",
+        "appSurface": "general-qorbaa",
+        "inviteType": "direct-search",
+        "accountState": "new-user",
+        "pushPolicy": "unsupported-sa8",
+        "treeSize": "large-10k",
+        "network": "flaky-retry",
+        "entitlement": "active"
+      }
+    },
+    {
+      "id": "PW-12",
+      "linkedReqs": [
+        "FB-AC06",
+        "UX08"
+      ],
+      "factors": {
+        "deviceBrowser": "android-chrome",
+        "role": "pending-claimant",
+        "appSurface": "general-qorbaa",
+        "inviteType": "none",
+        "accountState": "logged-out-returning",
+        "pushPolicy": "unsupported-sa8",
+        "treeSize": "small-lt10",
+        "network": "flaky-retry",
+        "entitlement": "active"
+      }
+    },
+    {
+      "id": "PW-13",
+      "linkedReqs": [
+        "FR-103",
+        "FR-116",
+        "UX08"
+      ],
+      "factors": {
+        "deviceBrowser": "android-chrome",
+        "role": "revoked-member",
+        "appSurface": "branded-app",
+        "inviteType": "none",
+        "accountState": "existing-single-account",
+        "pushPolicy": "mandatory-denied",
+        "treeSize": "medium-500",
+        "network": "online-stable",
+        "entitlement": "suspended"
+      }
+    },
+    {
+      "id": "PW-14",
+      "linkedReqs": [
+        "FB-AC01",
+        "FB-AC03",
+        "NFR-004"
+      ],
+      "factors": {
+        "deviceBrowser": "ios-safari",
+        "role": "non-lineage-relative",
+        "appSurface": "general-qorbaa",
+        "inviteType": "family-slug-invite",
+        "accountState": "existing-single-account",
+        "pushPolicy": "optional-deferred",
+        "treeSize": "small-lt10",
+        "network": "offline-shell",
+        "entitlement": "active"
+      }
+    },
+    {
+      "id": "PW-15",
+      "linkedReqs": [
+        "FB-AC06",
+        "FR-004"
+      ],
+      "factors": {
+        "deviceBrowser": "ios-safari",
+        "role": "pending-claimant",
+        "appSurface": "general-qorbaa",
+        "inviteType": "personal-invite",
+        "accountState": "existing-single-account",
+        "pushPolicy": "optional-deferred",
+        "treeSize": "medium-500",
+        "network": "online-stable",
+        "entitlement": "none-general"
+      }
+    },
+    {
+      "id": "PW-16",
+      "linkedReqs": [
+        "FR-103",
+        "FR-116"
+      ],
+      "factors": {
+        "deviceBrowser": "ios-safari",
+        "role": "revoked-member",
+        "appSurface": "branded-app",
+        "inviteType": "direct-search",
+        "accountState": "logged-out-returning",
+        "pushPolicy": "mandatory-accepted",
+        "treeSize": "large-10k",
+        "network": "online-stable",
+        "entitlement": "active"
+      }
+    },
+    {
+      "id": "PW-17",
+      "linkedReqs": [
+        "FR-116",
+        "NFR-004"
+      ],
+      "factors": {
+        "deviceBrowser": "whatsapp-inapp-android",
+        "role": "founder-admin",
+        "appSurface": "branded-app",
+        "inviteType": "direct-search",
+        "accountState": "existing-single-account",
+        "pushPolicy": "optional-deferred",
+        "treeSize": "medium-500",
+        "network": "offline-shell",
+        "entitlement": "active"
+      }
+    },
+    {
+      "id": "PW-18",
+      "linkedReqs": [
+        "FR-116"
+      ],
+      "factors": {
+        "deviceBrowser": "whatsapp-inapp-android",
+        "role": "lineage-member",
+        "appSurface": "branded-app",
+        "inviteType": "none",
+        "accountState": "new-user",
+        "pushPolicy": "mandatory-accepted",
+        "treeSize": "small-lt10",
+        "network": "online-stable",
+        "entitlement": "active"
+      }
+    },
+    {
+      "id": "PW-19",
+      "linkedReqs": [
+        "FB-AC03",
+        "FB-AC06",
+        "UX08"
+      ],
+      "factors": {
+        "deviceBrowser": "whatsapp-inapp-android",
+        "role": "pending-claimant",
+        "appSurface": "general-qorbaa",
+        "inviteType": "family-slug-invite",
+        "accountState": "logged-out-returning",
+        "pushPolicy": "unsupported-sa8",
+        "treeSize": "medium-500",
+        "network": "online-stable",
+        "entitlement": "active"
+      }
+    },
+    {
+      "id": "PW-20",
+      "linkedReqs": [
+        "FR-004",
+        "FR-116",
+        "UX08"
+      ],
+      "factors": {
+        "deviceBrowser": "whatsapp-inapp-ios",
+        "role": "lineage-member",
+        "appSurface": "branded-app",
+        "inviteType": "personal-invite",
+        "accountState": "logged-out-returning",
+        "pushPolicy": "mandatory-denied",
+        "treeSize": "medium-500",
+        "network": "flaky-retry",
+        "entitlement": "active"
+      }
+    },
+    {
+      "id": "PW-21",
+      "linkedReqs": [
+        "FB-AC01"
+      ],
+      "factors": {
+        "deviceBrowser": "whatsapp-inapp-ios",
+        "role": "non-lineage-relative",
+        "appSurface": "general-qorbaa",
+        "inviteType": "none",
+        "accountState": "new-user",
+        "pushPolicy": "optional-deferred",
+        "treeSize": "medium-500",
+        "network": "online-stable",
+        "entitlement": "none-general"
+      }
+    },
+    {
+      "id": "PW-22",
+      "linkedReqs": [
+        "FR-004",
+        "FR-103",
+        "FR-116",
+        "NFR-004"
+      ],
+      "factors": {
+        "deviceBrowser": "whatsapp-inapp-ios",
+        "role": "revoked-member",
+        "appSurface": "branded-app",
+        "inviteType": "personal-invite",
+        "accountState": "new-user",
+        "pushPolicy": "mandatory-accepted",
+        "treeSize": "small-lt10",
+        "network": "offline-shell",
+        "entitlement": "suspended"
+      }
+    },
+    {
+      "id": "PW-23",
+      "linkedReqs": [
+        "FB-AC03",
+        "FR-116"
+      ],
+      "factors": {
+        "deviceBrowser": "desktop-web",
+        "role": "lineage-member",
+        "appSurface": "branded-app",
+        "inviteType": "family-slug-invite",
+        "accountState": "new-user",
+        "pushPolicy": "mandatory-accepted",
+        "treeSize": "large-10k",
+        "network": "online-stable",
+        "entitlement": "suspended"
+      }
+    },
+    {
+      "id": "PW-24",
+      "linkedReqs": [
+        "FB-AC01"
+      ],
+      "factors": {
+        "deviceBrowser": "desktop-web",
+        "role": "non-lineage-relative",
+        "appSurface": "general-qorbaa",
+        "inviteType": "none",
+        "accountState": "logged-out-returning",
+        "pushPolicy": "optional-deferred",
+        "treeSize": "large-10k",
+        "network": "online-stable",
+        "entitlement": "active"
+      }
+    },
+    {
+      "id": "PW-25",
+      "linkedReqs": [
+        "FB-AC06",
+        "FR-004"
+      ],
+      "factors": {
+        "deviceBrowser": "desktop-web",
+        "role": "pending-claimant",
+        "appSurface": "general-qorbaa",
+        "inviteType": "personal-invite",
+        "accountState": "new-user",
+        "pushPolicy": "optional-deferred",
+        "treeSize": "large-10k",
+        "network": "online-stable",
+        "entitlement": "active"
+      }
+    },
+    {
+      "id": "PW-26",
+      "linkedReqs": [
+        "FR-004",
+        "FR-116",
+        "UX08"
+      ],
+      "factors": {
+        "deviceBrowser": "desktop-web",
+        "pushPolicy": "mandatory-denied",
+        "appSurface": "branded-app",
+        "role": "founder-admin",
+        "inviteType": "personal-invite",
+        "accountState": "logged-out-returning",
+        "treeSize": "small-lt10",
+        "network": "online-stable",
+        "entitlement": "active"
+      }
+    },
+    {
+      "id": "PW-27",
+      "linkedReqs": [
+        "FR-004",
+        "FR-116",
+        "NFR-004"
+      ],
+      "factors": {
+        "deviceBrowser": "android-chrome",
+        "network": "offline-shell",
+        "appSurface": "branded-app",
+        "role": "founder-admin",
+        "inviteType": "personal-invite",
+        "accountState": "new-user",
+        "pushPolicy": "mandatory-accepted",
+        "treeSize": "small-lt10",
+        "entitlement": "active"
+      }
+    },
+    {
+      "id": "PW-28",
+      "linkedReqs": [
+        "FR-004",
+        "FR-116"
+      ],
+      "factors": {
+        "deviceBrowser": "ios-safari",
+        "network": "flaky-retry",
+        "appSurface": "branded-app",
+        "role": "founder-admin",
+        "inviteType": "personal-invite",
+        "accountState": "new-user",
+        "pushPolicy": "mandatory-accepted",
+        "treeSize": "small-lt10",
+        "entitlement": "active"
+      }
+    },
+    {
+      "id": "PW-29",
+      "linkedReqs": [
+        "FR-004",
+        "FR-116",
+        "UX08"
+      ],
+      "factors": {
+        "role": "lineage-member",
+        "pushPolicy": "unsupported-sa8",
+        "deviceBrowser": "android-chrome",
+        "appSurface": "branded-app",
+        "inviteType": "personal-invite",
+        "accountState": "new-user",
+        "treeSize": "small-lt10",
+        "network": "online-stable",
+        "entitlement": "active"
+      }
+    },
+    {
+      "id": "PW-30",
+      "linkedReqs": [
+        "FR-004",
+        "FR-103",
+        "FR-116"
+      ],
+      "factors": {
+        "role": "revoked-member",
+        "pushPolicy": "optional-deferred",
+        "deviceBrowser": "android-chrome",
+        "appSurface": "branded-app",
+        "inviteType": "personal-invite",
+        "accountState": "new-user",
+        "treeSize": "small-lt10",
+        "network": "online-stable",
+        "entitlement": "suspended"
+      }
+    },
+    {
+      "id": "PW-31",
+      "linkedReqs": [
+        "FR-004"
+      ],
+      "factors": {
+        "role": "founder-admin",
+        "entitlement": "none-general",
+        "deviceBrowser": "android-chrome",
+        "appSurface": "general-qorbaa",
+        "inviteType": "personal-invite",
+        "accountState": "new-user",
+        "pushPolicy": "optional-deferred",
+        "treeSize": "small-lt10",
+        "network": "online-stable"
+      }
+    }
+  ],
+  "higherOrderCriticalTuples": [
+    {
+      "id": "HO-01",
+      "linkedReqs": [
+        "FB-AC03",
+        "UX08",
+        "UX11"
+      ],
+      "expectedBehavior": "iOS Safari branded-app lineage member with mandatory push denied falls back to general Qorbaa without bypassing mandatory gate or duplicating existing account",
+      "factors": {
+        "deviceBrowser": "ios-safari",
+        "appSurface": "branded-app",
+        "role": "lineage-member",
+        "inviteType": "family-slug-invite",
+        "accountState": "existing-single-account",
+        "pushPolicy": "mandatory-denied",
+        "treeSize": "medium-500",
+        "network": "online-stable",
+        "entitlement": "active"
+      }
+    },
+    {
+      "id": "HO-02",
+      "linkedReqs": [
+        "FR-103",
+        "NFR-004",
+        "UX19"
+      ],
+      "expectedBehavior": "Revoked member on suspended branded app under offline shell sees shell-only cache (0 private API data) and receives 403 on reconnect",
+      "factors": {
+        "deviceBrowser": "android-chrome",
+        "appSurface": "branded-app",
+        "role": "revoked-member",
+        "inviteType": "none",
+        "accountState": "logged-out-returning",
+        "pushPolicy": "mandatory-accepted",
+        "treeSize": "large-10k",
+        "network": "offline-shell",
+        "entitlement": "suspended"
+      }
+    },
+    {
+      "id": "HO-03",
+      "linkedReqs": [
+        "FB-AC01",
+        "FB-AC03",
+        "UX06",
+        "UX12"
+      ],
+      "expectedBehavior": "WhatsApp in-app iOS non-lineage relative via /f/:slug exits to Safari, verifies, routes to general Qorbaa with D-047 cross-family scope only and 0 inviting-family app privileges",
+      "factors": {
+        "deviceBrowser": "whatsapp-inapp-ios",
+        "appSurface": "general-qorbaa",
+        "role": "non-lineage-relative",
+        "inviteType": "family-slug-invite",
+        "accountState": "new-user",
+        "pushPolicy": "optional-deferred",
+        "treeSize": "small-lt10",
+        "network": "flaky-retry",
+        "entitlement": "none-general"
+      }
+    }
+  ],
+  "securityForbiddenMatrix": [
+    {
+      "id": "FORB-01",
+      "req": "FB-AC01 / A01",
+      "tuple": {
+        "appSurface": "branded-app",
+        "role": "non-lineage-relative",
+        "entitlement": "active",
+        "pushPolicy": "mandatory-accepted"
+      },
+      "expectedReason": "non_lineage_or_pending_denied_branded_app"
+    },
+    {
+      "id": "FORB-02",
+      "req": "FB-AC06 / A03",
+      "tuple": {
+        "appSurface": "branded-app",
+        "role": "pending-claimant",
+        "entitlement": "active",
+        "pushPolicy": "mandatory-accepted"
+      },
+      "expectedReason": "non_lineage_or_pending_denied_branded_app"
+    },
+    {
+      "id": "FORB-03",
+      "req": "FR-116 / D-253",
+      "tuple": {
+        "appSurface": "branded-app",
+        "role": "lineage-member",
+        "entitlement": "none-general",
+        "pushPolicy": "mandatory-accepted"
+      },
+      "expectedReason": "branded_app_requires_entitlement"
+    },
+    {
+      "id": "FORB-04",
+      "req": "SA8 / D-260",
+      "tuple": {
+        "appSurface": "general-qorbaa",
+        "role": "lineage-member",
+        "entitlement": "none-general",
+        "pushPolicy": "mandatory-denied"
+      },
+      "expectedReason": "general_surface_has_no_mandatory_push"
+    }
+  ]
+}

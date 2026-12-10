@@ -13073,7 +13073,7 @@
     {
       "id": "SC-PAIR2301",
       "file": "tools/trace/pilots/pairwise.pilot.test.mjs",
-      "title": "achieves 100% valid 2-way pair coverage over 9 R1 factors with dramatic compression vs 64,800 Cartesian",
+      "title": "generates stable-ID pairwise cases, verifies 100% valid 2-way coverage via independent verifier, and matches persisted artifact",
       "method": "unit",
       "kind": "internal",
       "requirements": [],
@@ -13083,12 +13083,796 @@
     {
       "id": "SC-PAIR2302",
       "file": "tools/trace/pilots/pairwise.pilot.test.mjs",
-      "title": "rejects forbidden combinations (non-lineage on branded app, branded app without entitlement) and validates explicit 3+ way critical tuples",
+      "title": "enforces independent security-forbidden rejection matrix and validates explicit 3+ way critical tuples",
       "method": "unit",
       "kind": "internal",
       "requirements": [],
       "clauses": [],
       "adequacy": "not-applicable"
+    },
+    {
+      "id": "SC-PAIR2303",
+      "file": "tools/trace/pilots/pairwise.pilot.test.mjs",
+      "title": "executes bounded generated cases directly against real Qorbaa code (@qurba/arabic + verify.mjs selector)",
+      "method": "unit",
+      "kind": "internal",
+      "requirements": [],
+      "clauses": [],
+      "adequacy": "not-applicable"
+    },
+    {
+      "id": "SC-HARD2301",
+      "file": "tools/trace/hardening.test.mjs",
+      "title": "rejects an empty verification plan (0 commands) instead of returning ok=true",
+      "method": "unit",
+      "kind": "internal",
+      "requirements": [],
+      "clauses": [],
+      "adequacy": "not-applicable"
+    },
+    {
+      "id": "SC-HARD2302",
+      "file": "tools/trace/hardening.test.mjs",
+      "title": "separates TEST_DATABASE_URL (API) from QORBAA_E2E_DATABASE_URL (Playwright E2E) strictly",
+      "method": "unit",
+      "kind": "internal",
+      "requirements": [],
+      "clauses": [],
+      "adequacy": "not-applicable"
+    },
+    {
+      "id": "SC-HARD2303",
+      "file": "tools/trace/hardening.test.mjs",
+      "title": "rejects exit-0 test runs when 0 tests executed, skipped tests exist, or output is unparseable",
+      "method": "unit",
+      "kind": "internal",
+      "requirements": [],
+      "clauses": [],
+      "adequacy": "not-applicable"
+    },
+    {
+      "id": "SC-HARD2304",
+      "file": "tools/trace/hardening.test.mjs",
+      "title": "trace.mjs gate exits non-zero on missing commit, config mismatch, scope mismatch, or skipped assertions",
+      "method": "unit",
+      "kind": "internal",
+      "requirements": [],
+      "clauses": [],
+      "adequacy": "not-applicable"
+    },
+    {
+      "id": "SC-HARD2305",
+      "file": "tools/trace/hardening.test.mjs",
+      "title": "fails trace:check when all test links for a critical requirement are deleted without a declared blocking gap",
+      "method": "unit",
+      "kind": "internal",
+      "requirements": [],
+      "clauses": [],
+      "adequacy": "not-applicable"
+    },
+    {
+      "id": "SC-HARD2306",
+      "file": "tools/trace/hardening.test.mjs",
+      "title": "fails matrix:check when a new sensitive controller is added without being registered in permissionMatrix",
+      "method": "unit",
+      "kind": "internal",
+      "requirements": [],
+      "clauses": [],
+      "adequacy": "not-applicable"
+    },
+    {
+      "id": "SC-HARD2307",
+      "file": "tools/trace/hardening.test.mjs",
+      "title": "never drops mandatory tests when deduplicating multi-requirement + shared-service changes",
+      "method": "unit",
+      "kind": "internal",
+      "requirements": [],
+      "clauses": [],
+      "adequacy": "not-applicable"
+    },
+    {
+      "id": "SC-KINP2301",
+      "file": "packages/kinship/test/kinship.property.test.ts",
+      "title": "unconfirmed and disputed parent/spouse edges NEVER alter confirmed relations or mahram verdicts (200 seeded graphs)",
+      "method": "unit",
+      "kind": "functional",
+      "requirements": [
+        "FR-015",
+        "FR-076"
+      ],
+      "clauses": [],
+      "adequacy": "partial"
+    },
+    {
+      "id": "SC-KINP2302",
+      "file": "packages/kinship/test/kinship.property.test.ts",
+      "title": "cyclic parent graphs terminate safely without infinite recursion and preserve exact boundary mahram outcomes",
+      "method": "unit",
+      "kind": "functional",
+      "requirements": [
+        "FR-015",
+        "FR-076"
+      ],
+      "clauses": [],
+      "adequacy": "partial"
     }
-  ]
+  ],
+  "criticalRequirements": [
+    "FR-002",
+    "FR-004",
+    "FR-006",
+    "FR-013",
+    "FR-015",
+    "FR-060",
+    "FR-061",
+    "FR-062",
+    "FR-076",
+    "FR-077",
+    "FR-093",
+    "FR-103",
+    "FR-105",
+    "FR-106",
+    "NFR-004",
+    "NFR-020"
+  ],
+  "declaredGaps": {
+    "NFR-004": {
+      "ticket": "#228",
+      "reason": "Shell-only offline SW behavior requires physical device / runtime SW verification beyond unit tests (D-259)."
+    }
+  },
+  "clauseRegistry": {
+    "FB-AC01": {
+      "source": "#234 (D-263)",
+      "parentReqs": [
+        "FR-076",
+        "FR-094",
+        "FR-116"
+      ],
+      "status": "planned_unimplemented",
+      "gap": "#223 (P0: 25+ services non-lineage boundary)"
+    },
+    "FB-AC02": {
+      "source": "#234 (D-263/D-264)",
+      "parentReqs": [
+        "FR-006",
+        "FR-019"
+      ],
+      "status": "planned_unimplemented",
+      "gap": "R1 personal-scope acceptance"
+    },
+    "FB-AC03": {
+      "source": "#234 (D-263)",
+      "parentReqs": [
+        "FR-004",
+        "FR-006",
+        "FR-008"
+      ],
+      "status": "planned_unimplemented",
+      "gap": "R1 /f/:slug non-lineage match"
+    },
+    "FB-AC04": {
+      "source": "#234 (D-263)",
+      "parentReqs": [
+        "FR-006",
+        "FR-008"
+      ],
+      "status": "planned_unimplemented",
+      "gap": "R1 unmatched/ambiguous visitor flow"
+    },
+    "FB-AC05": {
+      "source": "#234 (D-263/GAP-R3)",
+      "parentReqs": [
+        "FR-002",
+        "FR-004",
+        "FR-076"
+      ],
+      "status": "planned_unimplemented",
+      "gap": "#223 (checkNames bug + men/women free-text verifier)"
+    },
+    "FB-AC06": {
+      "source": "#234 (D-263/GAP-R1)",
+      "parentReqs": [
+        "FR-006",
+        "FR-103"
+      ],
+      "status": "planned_unimplemented",
+      "gap": "R1 governance-aligned claim thresholds"
+    },
+    "FB-AC07": {
+      "source": "#234 (D-263/GAP-R2)",
+      "parentReqs": [
+        "FR-103"
+      ],
+      "status": "planned_unimplemented",
+      "gap": "R1 2-wave 7d TTL & atomic claim lock"
+    },
+    "FB-AC08": {
+      "source": "#234 (D-263)",
+      "parentReqs": [
+        "FR-013",
+        "FR-019"
+      ],
+      "status": "planned_unimplemented",
+      "gap": "R1 pending personal-scope additions"
+    },
+    "FB-AC09": {
+      "source": "#234 (D-264)",
+      "parentReqs": [
+        "FR-006",
+        "FR-116"
+      ],
+      "status": "planned_unimplemented",
+      "gap": "R1 acquisition dual CTAs & privacy"
+    },
+    "FB-AC10": {
+      "source": "#234 (D-265)",
+      "parentReqs": [
+        "FR-013",
+        "FR-015"
+      ],
+      "status": "partial",
+      "gap": "R1 direct empty-slot & 1-screen add flow"
+    },
+    "FB-AC11": {
+      "source": "#234 (D-265/GAP-R4)",
+      "parentReqs": [
+        "FR-013",
+        "FR-103"
+      ],
+      "status": "planned_unimplemented",
+      "gap": "R1 split-outcome bulk save"
+    },
+    "FB-AC12": {
+      "source": "#234 (D-265)",
+      "parentReqs": [
+        "FR-013",
+        "FR-076"
+      ],
+      "status": "planned_unimplemented",
+      "gap": "R1 deterministic completion hints"
+    },
+    "FB-AC13": {
+      "source": "#234 (D-266)",
+      "parentReqs": [
+        "FR-093",
+        "FR-106"
+      ],
+      "status": "partial",
+      "gap": "#224 (3-step fast import + safe defaults)"
+    },
+    "FB-AC14": {
+      "source": "#234 (D-266)",
+      "parentReqs": [
+        "FR-093",
+        "FR-076"
+      ],
+      "status": "planned_unimplemented",
+      "gap": "#224 (deferred cascade & A01 non-lineage classification)"
+    },
+    "FB-AC15": {
+      "source": "#234 (D-266/GAP-R6)",
+      "parentReqs": [
+        "FR-093",
+        "FR-106"
+      ],
+      "status": "planned_unimplemented",
+      "gap": "#224 (14d server drafts & >500 pagination)"
+    },
+    "FB-AC16": {
+      "source": "#234 (D-266)",
+      "parentReqs": [
+        "FR-093",
+        "FR-103"
+      ],
+      "status": "planned_unimplemented",
+      "gap": "#224 (plan-hash atomic commit & truthful counts)"
+    },
+    "UX01": {
+      "source": "#237 (U01)",
+      "parentReqs": [
+        "FR-006"
+      ],
+      "status": "planned_unimplemented",
+      "gap": "R1 public landing & 4 RTL cards"
+    },
+    "UX02": {
+      "source": "#237 (U02)",
+      "parentReqs": [
+        "FR-006"
+      ],
+      "status": "planned_unimplemented",
+      "gap": "R1 intent-preserving search before account"
+    },
+    "UX03": {
+      "source": "#237 (U02/U07)",
+      "parentReqs": [
+        "FR-006",
+        "FR-093"
+      ],
+      "status": "partial",
+      "gap": "R1 founder GEDCOM/Excel/photo/manual flow"
+    },
+    "UX04": {
+      "source": "#237 (U02/U05)",
+      "parentReqs": [
+        "FR-103",
+        "FR-116"
+      ],
+      "status": "planned_unimplemented",
+      "gap": "#223 (non-admin denied app customization)"
+    },
+    "UX05": {
+      "source": "#237 (U03)",
+      "parentReqs": [
+        "FR-004",
+        "FR-076"
+      ],
+      "status": "partial",
+      "gap": "R1 editable invite & leak-free preview"
+    },
+    "UX06": {
+      "source": "#237 (U03)",
+      "parentReqs": [
+        "FR-116",
+        "NFR-004"
+      ],
+      "status": "planned_unimplemented",
+      "gap": "#227 (WhatsApp Android/iOS external install)"
+    },
+    "UX07": {
+      "source": "#237 (U03)",
+      "parentReqs": [
+        "FR-076",
+        "FR-137"
+      ],
+      "status": "planned_unimplemented",
+      "gap": "#223 (authorized stats only, hide small counts)"
+    },
+    "UX08": {
+      "source": "#237 (U03/SA8)",
+      "parentReqs": [
+        "FR-124",
+        "NFR-004"
+      ],
+      "status": "planned_unimplemented",
+      "gap": "#227 (mandatory/optional push & SA8 fallback)"
+    },
+    "UX09": {
+      "source": "#237 (U03)",
+      "parentReqs": [
+        "FR-004"
+      ],
+      "status": "partial",
+      "gap": "R1 expired/used/not-me invite context recovery"
+    },
+    "UX10": {
+      "source": "#237 (U04/#234)",
+      "parentReqs": [
+        "FR-004",
+        "FR-006"
+      ],
+      "status": "planned_unimplemented",
+      "gap": "FB-AC05 / #223"
+    },
+    "UX11": {
+      "source": "#237 (U04)",
+      "parentReqs": [
+        "FR-002"
+      ],
+      "status": "partial",
+      "gap": "R1 single account & multi-eligible primary"
+    },
+    "UX12": {
+      "source": "#237 (U04/#234)",
+      "parentReqs": [
+        "FR-076",
+        "FR-116"
+      ],
+      "status": "planned_unimplemented",
+      "gap": "FB-AC01–04 / #223"
+    },
+    "UX13": {
+      "source": "#237 (U04/#234)",
+      "parentReqs": [
+        "FR-103"
+      ],
+      "status": "planned_unimplemented",
+      "gap": "FB-AC05–08"
+    },
+    "UX14": {
+      "source": "#237 (U04)",
+      "parentReqs": [
+        "FR-116"
+      ],
+      "status": "planned_unimplemented",
+      "gap": "R1 post-verify welcome & module visibility"
+    },
+    "UX15": {
+      "source": "#237 (U05)",
+      "parentReqs": [
+        "FR-116",
+        "FR-118"
+      ],
+      "status": "planned_unimplemented",
+      "gap": "R1 defaults preview, contrast/slug/entitlement"
+    },
+    "UX16": {
+      "source": "#237 (U05)",
+      "parentReqs": [
+        "FR-119"
+      ],
+      "status": "planned_unimplemented",
+      "gap": "#227 (pre-install edit & first-install address lock)"
+    },
+    "UX17": {
+      "source": "#237 (U05)",
+      "parentReqs": [
+        "FR-120"
+      ],
+      "status": "planned_unimplemented",
+      "gap": "R1 publish states & share/QR no auto-send"
+    },
+    "UX18": {
+      "source": "#237 (U05)",
+      "parentReqs": [
+        "FR-125",
+        "FR-128"
+      ],
+      "status": "planned_unimplemented",
+      "gap": "R1 console metrics & announcement preview"
+    },
+    "UX19": {
+      "source": "#237 (U05)",
+      "parentReqs": [
+        "FR-130",
+        "NFR-004"
+      ],
+      "status": "planned_unimplemented",
+      "gap": "R1 version rollback, suspend/reactivate, offline"
+    },
+    "UX20": {
+      "source": "#237 (U06/#234)",
+      "parentReqs": [
+        "FR-013"
+      ],
+      "status": "partial",
+      "gap": "FB-AC10"
+    },
+    "UX21": {
+      "source": "#237 (U06/#234)",
+      "parentReqs": [
+        "FR-013",
+        "FR-015"
+      ],
+      "status": "partial",
+      "gap": "FB-AC10 (preview no-write, milk mother)"
+    },
+    "UX22": {
+      "source": "#237 (U06/#234)",
+      "parentReqs": [
+        "FR-013",
+        "FR-076"
+      ],
+      "status": "partial",
+      "gap": "FB-AC10 / #223 (no hidden record leak)"
+    },
+    "UX23": {
+      "source": "#237 (U06/#234)",
+      "parentReqs": [
+        "FR-013",
+        "FR-103"
+      ],
+      "status": "partial",
+      "gap": "FB-AC10 (eligible invite only)"
+    },
+    "UX24": {
+      "source": "#237 (U06/#234)",
+      "parentReqs": [
+        "FR-013",
+        "FR-103"
+      ],
+      "status": "planned_unimplemented",
+      "gap": "FB-AC11 (split-outcome bulk)"
+    },
+    "UX25": {
+      "source": "#237 (U06/#234)",
+      "parentReqs": [
+        "FR-013",
+        "FR-076"
+      ],
+      "status": "planned_unimplemented",
+      "gap": "FB-AC12 (deterministic hints, no paid AI)"
+    },
+    "UX26": {
+      "source": "#237 (U07/#234)",
+      "parentReqs": [
+        "FR-093"
+      ],
+      "status": "partial",
+      "gap": "FB-AC13 / #224"
+    },
+    "UX27": {
+      "source": "#237 (U07/#234)",
+      "parentReqs": [
+        "FR-093"
+      ],
+      "status": "partial",
+      "gap": "FB-AC13 (explicit anchor, no auto-merge)"
+    },
+    "UX28": {
+      "source": "#237 (U07/#234)",
+      "parentReqs": [
+        "FR-093",
+        "FR-106"
+      ],
+      "status": "planned_unimplemented",
+      "gap": "FB-AC14–15 / #224"
+    },
+    "UX29": {
+      "source": "#237 (U07/#234)",
+      "parentReqs": [
+        "FR-093",
+        "FR-106"
+      ],
+      "status": "planned_unimplemented",
+      "gap": "FB-AC15–16 / #224"
+    },
+    "UX30": {
+      "source": "#237 (U07/#234)",
+      "parentReqs": [
+        "FR-093"
+      ],
+      "status": "planned_unimplemented",
+      "gap": "FB-AC16 (truthful disposition counts)"
+    },
+    "UX31": {
+      "source": "#237 (U08)",
+      "parentReqs": [
+        "FR-013"
+      ],
+      "status": "planned_unimplemented",
+      "gap": "R1 contextual completion ring"
+    },
+    "UX32": {
+      "source": "#237 (U08)",
+      "parentReqs": [
+        "FR-013",
+        "FR-076"
+      ],
+      "status": "planned_unimplemented",
+      "gap": "R1 13-item equal weight & zero denominator"
+    },
+    "UX33": {
+      "source": "#237 (U08)",
+      "parentReqs": [
+        "FR-013"
+      ],
+      "status": "planned_unimplemented",
+      "gap": "R1 server refresh after add/import/approval"
+    },
+    "UX34": {
+      "source": "#237 (U08)",
+      "parentReqs": [
+        "FR-004"
+      ],
+      "status": "planned_unimplemented",
+      "gap": "R1 eligible unjoined invite reminders"
+    },
+    "UX35": {
+      "source": "#237 (U09)",
+      "parentReqs": [
+        "FR-006",
+        "FR-116"
+      ],
+      "status": "partial",
+      "gap": "R1 founder setup real state & console sync"
+    },
+    "UX36": {
+      "source": "#237 (U10)",
+      "parentReqs": [
+        "NFR-004",
+        "NFR-020"
+      ],
+      "status": "insufficient_tests",
+      "gap": "#228 (physical RTL/a11y/keyboard/reduced-motion)"
+    },
+    "UX37": {
+      "source": "#237 (U10)",
+      "parentReqs": [
+        "FR-093",
+        "FR-103",
+        "FR-105"
+      ],
+      "status": "partial",
+      "gap": "#223–#228 (existing A–F & FB-AC01–16 regression)"
+    }
+  },
+  "permissionMatrix": {
+    "monitoredControllers": [
+      "services/api/src/identity/auth.controller.ts",
+      "services/api/src/invites/invites.controller.ts",
+      "services/api/src/join/join.controller.ts",
+      "services/api/src/policy/family-privacy.controller.ts",
+      "services/api/src/policy/privacy.controller.ts",
+      "services/api/src/profile/photo.controller.ts",
+      "services/api/src/profile/profile.controller.ts",
+      "services/api/src/persons/persons.controller.ts",
+      "services/api/src/governance/governance.controller.ts",
+      "services/api/src/moderation/moderation.controller.ts",
+      "services/api/src/changes/changes.controller.ts",
+      "services/api/src/imports/founding.controller.ts",
+      "services/api/src/imports/imports.controller.ts",
+      "services/api/src/ihsan/ihsan.controller.ts"
+    ],
+    "cells": [
+      {
+        "id": "PERM-01",
+        "family": "Unauthenticated / Public Preview",
+        "actor": "unauthenticated_visitor",
+        "verificationState": "none",
+        "lineageStatus": "none",
+        "service": "auth/invites/join/policy",
+        "action": "read private profile/tree/export or preview invite",
+        "surfaces": [
+          "API",
+          "direct-link",
+          "search",
+          "cache"
+        ],
+        "expectedOutcome": "401/403 on private resources; preview leaks 0 private names/small counts; SW caches shell only (D-259)",
+        "dataLeakCheck": true,
+        "statePersistenceCheck": true,
+        "mappedTests": [
+          "services/api/test/policy.test.ts",
+          "services/api/test/invites.test.ts"
+        ],
+        "coverageState": "partial",
+        "gapTicket": "#223, #228"
+      },
+      {
+        "id": "PERM-02",
+        "family": "Non-Lineage Cross-Family Boundary (A01/FB-AC01)",
+        "actor": "non_lineage_relative",
+        "verificationState": "verified_account",
+        "lineageStatus": "non_lineage",
+        "service": "policy/persons/tree/feed/ihsan/governance (25+ component_id services)",
+        "action": "access inviting family full tree, fund, admin, decisions, branded app",
+        "surfaces": [
+          "API",
+          "direct-link",
+          "UI",
+          "search",
+          "export",
+          "notification"
+        ],
+        "expectedOutcome": "403 on inviting family lineage/fund/admin/app; ONLY D-047 (<=4th degree + approved in-law/milk + privacy/blocks)",
+        "dataLeakCheck": true,
+        "statePersistenceCheck": true,
+        "mappedTests": [
+          "services/api/test/cross-family.test.ts",
+          "services/api/test/policy.test.ts"
+        ],
+        "coverageState": "partial",
+        "gapTicket": "#223 (P0: 25+ services & branded app)"
+      },
+      {
+        "id": "PERM-03",
+        "family": "Pending / Disputed / Expired Lineage Claimant",
+        "actor": "pending_claimant",
+        "verificationState": "pending_confirm_or_disputed",
+        "lineageStatus": "unconfirmed_claim",
+        "service": "join/governance/persons/push",
+        "action": "access target family resources or bind branded-app push before confirmation",
+        "surfaces": [
+          "API",
+          "UI",
+          "notification"
+        ],
+        "expectedOutcome": "403 on target family & app; personal scope spouse/children allowed (A10); SA1 push unbound to target family",
+        "dataLeakCheck": true,
+        "statePersistenceCheck": true,
+        "mappedTests": [
+          "services/api/test/join.test.ts"
+        ],
+        "coverageState": "uncovered",
+        "gapTicket": "#223 (FB-AC06–08 unimplemented)"
+      },
+      {
+        "id": "PERM-04",
+        "family": "Blocked / Restricted / Revoked Member & Stale UI",
+        "actor": "revoked_or_restricted_member",
+        "verificationState": "verified_revoked",
+        "lineageStatus": "revoked_or_demoted",
+        "service": "governance/moderation/changes/persons",
+        "action": "submit stale UI mutation, pending governance vote, or export after scope loss/restart",
+        "surfaces": [
+          "API",
+          "direct-link",
+          "UI",
+          "export",
+          "notification"
+        ],
+        "expectedOutcome": "403 immediately after revocation/restart; stale UI cannot mutate DB; push revoked",
+        "dataLeakCheck": true,
+        "statePersistenceCheck": true,
+        "mappedTests": [
+          "services/api/test/edit-restrictions.test.ts",
+          "services/api/test/governance-state-175.test.ts"
+        ],
+        "coverageState": "partial",
+        "gapTicket": "#223 (P0: compound revocation + restart + stale UI)"
+      },
+      {
+        "id": "PERM-05",
+        "family": "Women Privacy & Family Privacy Defaults (D-047/D-060)",
+        "actor": "non_mahram_or_outside_audience",
+        "verificationState": "verified_account",
+        "lineageStatus": "same_or_cross_family",
+        "service": "policy/family-privacy/profile/photo",
+        "action": "read women names, phone, birth, photo or update family privacy defaults unauthorized",
+        "surfaces": [
+          "API",
+          "search",
+          "export",
+          "direct-link",
+          "UI"
+        ],
+        "expectedOutcome": "Redacted/403 per D-047/D-060; unauthorized PUT privacy-defaults returns 403 and persists 0 DB changes",
+        "dataLeakCheck": true,
+        "statePersistenceCheck": true,
+        "mappedTests": [
+          "services/api/test/policy.test.ts",
+          "services/api/test/family-privacy.test.ts"
+        ],
+        "coverageState": "insufficient_negative_assertions",
+        "gapTicket": "#223, #225 (family-privacy.test.ts has 0 negative assertions)"
+      },
+      {
+        "id": "PERM-06",
+        "family": "Financial Fund Governance & Dual Approval (D-221–D-224)",
+        "actor": "member_or_single_treasurer_or_moderator",
+        "verificationState": "verified_with_or_without_step_up",
+        "lineageStatus": "lineage_member",
+        "service": "ihsan/fund-governance",
+        "action": "approve disbursement single-handedly, change IBAN without dual approval/step-up, or access when fund off-profile",
+        "surfaces": [
+          "API",
+          "export",
+          "UI"
+        ],
+        "expectedOutcome": "403/409 unless dual-approved (or deployment explicitly permits FUND_SINGLE_APPROVAL) + step-up; off-profile safely disabled; export redacted",
+        "dataLeakCheck": true,
+        "statePersistenceCheck": true,
+        "mappedTests": [
+          "services/api/test/fund-governance.test.ts",
+          "services/api/test/ihsan.test.ts"
+        ],
+        "coverageState": "partial",
+        "gapTicket": "#225 (P0: off/dual/single deployment matrix & export redaction)"
+      },
+      {
+        "id": "PERM-07",
+        "family": "Import Commit, Draft Isolation & Protected Rollback",
+        "actor": "ordinary_member_or_stale_moderator",
+        "verificationState": "verified_account",
+        "lineageStatus": "lineage_member",
+        "service": "imports/founding",
+        "action": "commit stale plan hash, access another user draft, or rollback import touching protected aid/fund records",
+        "surfaces": [
+          "API",
+          "UI"
+        ],
+        "expectedOutcome": "403 unauthorized / 409 stale plan hash; rollback preserves kept>0 protected records and persists audit trail",
+        "dataLeakCheck": true,
+        "statePersistenceCheck": true,
+        "mappedTests": [
+          "services/api/test/imports.test.ts",
+          "services/api/test/founding.test.ts"
+        ],
+        "coverageState": "partial",
+        "gapTicket": "#224 (P0: ordinary rollback kept>0 + protected aid/fund refs)"
+      }
+    ]
+  }
 }

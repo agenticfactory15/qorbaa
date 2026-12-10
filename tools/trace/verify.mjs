@@ -22,17 +22,19 @@ import { fileURLToPath } from 'node:url';
 
 const DEFAULT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 
-function cmd(bin, args, { requiresDb = false } = {}) {
-  return { bin, args, label: `${bin} ${args.join(' ')}`, requiresDb };
+function cmd(bin, args, { requiresDb = false, dbEnv = null, expectsTestCount = false } = {}) {
+  const resolvedDbEnv = dbEnv || (requiresDb ? 'TEST_DATABASE_URL' : null);
+  const resolvedExpectsCount = expectsTestCount || (bin === 'node' && args[0] === '--test') || args.includes('vitest') || (bin === 'pnpm' && args.includes('test'));
+  return { bin, args, label: `${bin} ${args.join(' ')}`, requiresDb: Boolean(resolvedDbEnv), dbEnv: resolvedDbEnv, expectsTestCount: resolvedExpectsCount };
 }
 
 const CMD_TYPECHECK = cmd('pnpm', ['typecheck']);
-const CMD_PNPM_TEST = cmd('pnpm', ['test'], { requiresDb: true });
+const CMD_PNPM_TEST = cmd('pnpm', ['test'], { dbEnv: 'TEST_DATABASE_URL', expectsTestCount: true });
 const CMD_TRACE_CHECK = cmd('node', ['tools/trace/trace.mjs', 'check']);
-const CMD_TRACE_TESTS = cmd('node', ['--test', 'tools/trace/trace.test.mjs', 'tools/trace/verify.test.mjs', 'tools/trace/benchmark.test.mjs', 'tools/trace/pilots/property.pilot.test.mjs', 'tools/trace/pilots/pairwise.pilot.test.mjs']);
-const CMD_ACCEPTANCE_CONTRACTS = cmd('node', ['--test', 'ops/acceptance/e2e-gate.test.cjs', 'ops/acceptance/release-result.test.cjs', 'ops/acceptance/foundation-scope.test.cjs']);
-const CMD_E2E_INTEGRATED = cmd('node', ['ops/acceptance/e2e-run.cjs', 'integrated'], { requiresDb: true });
-const CMD_E2E_FOUNDER = cmd('node', ['ops/acceptance/e2e-run.cjs', 'founder'], { requiresDb: true });
+const CMD_TRACE_TESTS = cmd('node', ['--test', 'tools/trace/trace.test.mjs', 'tools/trace/verify.test.mjs', 'tools/trace/benchmark.test.mjs', 'tools/trace/hardening.test.mjs', 'tools/trace/pilots/property.pilot.test.mjs', 'tools/trace/pilots/pairwise.pilot.test.mjs'], { expectsTestCount: true });
+const CMD_ACCEPTANCE_CONTRACTS = cmd('node', ['--test', 'ops/acceptance/e2e-gate.test.cjs', 'ops/acceptance/release-result.test.cjs', 'ops/acceptance/foundation-scope.test.cjs'], { expectsTestCount: true });
+const CMD_E2E_INTEGRATED = cmd('node', ['ops/acceptance/e2e-run.cjs', 'integrated'], { dbEnv: 'QORBAA_E2E_DATABASE_URL' });
+const CMD_E2E_FOUNDER = cmd('node', ['ops/acceptance/e2e-run.cjs', 'founder'], { dbEnv: 'QORBAA_E2E_DATABASE_URL' });
 
 // Compact downstream dependency map derived from REQUIREMENTS-TRACEABILITY.md §Implementation evidence
 const REQ_HIGH_RISK_ESCALATION = {
@@ -542,76 +544,168 @@ function getGitMetadata(root) {
   return { commit, worktreeDirty };
 }
 
-/**
- * Execute automated commands in a plan with evidence integrity guards:
- *   - Fails closed if a DB-dependent command is run without TEST_DATABASE_URL (prevents silent skipIf false pass).
- *   - Propagates failures cleanly and records commit + dirty-tree + config metadata.
- *   - Distinguishes automated execution success from overall acceptance (manual gates NEVER auto-pass).
- */
-export function runVerificationPlan(plan, { root = DEFAULT_ROOT, runner = null, outPath = null, env = process.env } = {}) {
-  const execResults = [];
-  let automatedOk = true;
-  const hasDbUrl = Boolean(env.TEST_DATABASE_URL || env.QORBAA_E2E_DATABASE_URL);
+export function parseTestRunnerCounts(output) {
+  const text = String(output || '');
+  // Node.js built-in test runner summary (TAP or spec reporter: `ℹ tests 29` or `# tests 29`)
+  const nodeTests = text.match(/(?:ℹ|#)\s*tests\s+(\d+)/i);
+  if (nodeTests) {
+    const total = Number(nodeTests[1]);
+    const passed = Number((text.match(/(?:ℹ|#)\s*pass\s+(\d+)/i) || [])[1] || 0);
+    const failed = Number((text.match(/(?:ℹ|#)\s*fail\s+(\d+)/i) || [])[1] || 0);
+    const skipped = Number((text.match(/(?:ℹ|#)\s*skipped\s+(\d+)/i) || [])[1] || 0)
+      + Number((text.match(/(?:ℹ|#)\s*todo\s+(\d+)/i) || [])[1] || 0)
+      + Number((text.match(/(?:ℹ|#)\s*cancelled\s+(\d+)/i) || [])[1] || 0);
+    return { parsed: true, runner: 'node:test', total, executed: passed + failed, passed, failed, skipped };
+  }
+  // Vitest summary: `Tests  8 passed (8)` / `Tests  1 failed | 7 passed | 2 skipped (10)`
+  const vitestLine = text.match(/^\s*Tests\s+(.+)$/m);
+  if (vitestLine) {
+    const s = vitestLine[1];
+    const passed = Number((s.match(/(\d+)\s+passed/) || [])[1] || 0);
+    const failed = Number((s.match(/(\d+)\s+failed/) || [])[1] || 0);
+    const skipped = Number((s.match(/(\d+)\s+skipped/) || [])[1] || 0)
+      + Number((s.match(/(\d+)\s+todo/) || [])[1] || 0);
+    const total = Number((s.match(/\((\d+)\)/) || [])[1] || (passed + failed + skipped));
+    return { parsed: true, runner: 'vitest', total, executed: passed + failed, passed, failed, skipped };
+  }
+  return { parsed: false, runner: 'unknown', total: 0, executed: 0, passed: 0, failed: 0, skipped: 0 };
+}
 
-  for (const c of plan.commands) {
+function isValidPostgresUrl(val) {
+  return typeof val === 'string' && /^postgres(?:ql)?:\/\/\S+/i.test(val.trim());
+}
+
+/**
+ * Execute automated commands in a plan with mandatory false-green prevention (#238 Axis 1):
+ *   - Rejects empty plans (never marks 0 commands as passed).
+ *   - Separates TEST_DATABASE_URL (API Vitest) from QORBAA_E2E_DATABASE_URL (Playwright E2E) and validates URI syntax.
+ *   - Never relies on exit code 0 alone for test runners: parses actual executed/passed/failed/skipped counts
+ *     and fails closed on 0 executed tests, skipped tests, or unparseable output.
+ *   - Distinguishes automated execution success from overall acceptance (manual/evaluator gates NEVER auto-pass).
+ */
+export function runVerificationPlan(plan, { root = DEFAULT_ROOT, runner = null, outPath = null, env = process.env, quiet = false } = {}) {
+  const execResults = [];
+  const integrityIssues = [];
+  const commands = Array.isArray(plan?.commands) ? plan.commands : [];
+  let automatedOk = commands.length > 0;
+  if (commands.length === 0) {
+    integrityIssues.push('empty_verification_plan: plan contains 0 automated commands');
+  }
+
+  const hasApiDb = isValidPostgresUrl(env.TEST_DATABASE_URL);
+  const hasE2eDb = isValidPostgresUrl(env.QORBAA_E2E_DATABASE_URL);
+
+  for (const c of commands) {
     const started = Date.now();
-    if (!runner && c.requiresDb && !hasDbUrl) {
-      automatedOk = false;
-      execResults.push({
-        command: c.label,
-        status: 'blocked',
-        reason: 'missing_prerequisite: TEST_DATABASE_URL is unset (refusing silent skipIf pass)',
-        exitCode: 2,
-        durationMs: 0,
-      });
-      continue;
+    const requiredEnv = c.dbEnv || (c.requiresDb ? 'TEST_DATABASE_URL' : null);
+    if (!runner && requiredEnv) {
+      const envVal = env[requiredEnv];
+      if (!isValidPostgresUrl(envVal)) {
+        automatedOk = false;
+        const reason = `missing_or_invalid_prerequisite: ${requiredEnv} must be a valid postgres:// URI (refusing silent skipIf pass)`;
+        integrityIssues.push(`${c.label}: ${reason}`);
+        execResults.push({
+          command: c.label,
+          status: 'blocked',
+          requiredEnv,
+          reason,
+          exitCode: 2,
+          counts: null,
+          durationMs: 0,
+        });
+        continue;
+      }
     }
 
     let statusCode;
+    let combinedOutput = '';
     if (runner) {
-      statusCode = runner(c);
+      const r = runner(c);
+      if (typeof r === 'number') {
+        statusCode = r;
+      } else {
+        statusCode = r?.statusCode ?? 1;
+        combinedOutput = String(r?.output || '');
+      }
     } else {
       const res = spawnSync(c.bin, c.args, {
         cwd: root,
-        stdio: 'inherit',
+        encoding: 'utf8',
+        stdio: ['ignore', 'pipe', 'pipe'],
         env,
         shell: process.platform === 'win32' && c.bin === 'pnpm',
       });
+      combinedOutput = `${res.stdout || ''}\n${res.stderr || ''}`;
+      if (!quiet) {
+        if (res.stdout) process.stdout.write(res.stdout);
+        if (res.stderr) process.stderr.write(res.stderr);
+      }
       statusCode = res.error ? 1 : (res.status ?? 1);
     }
     const durationMs = Date.now() - started;
-    const passed = statusCode === 0;
-    if (!passed) automatedOk = false;
+
+    let status = statusCode === 0 ? 'passed' : 'failed';
+    let reason = null;
+    let counts = null;
+
+    if (c.expectsTestCount && (!runner || combinedOutput.length > 0)) {
+      counts = parseTestRunnerCounts(combinedOutput);
+      if (statusCode === 0) {
+        if (!counts.parsed) {
+          status = 'failed';
+          reason = 'unparseable_test_runner_output: exit 0 without verifiable test counts';
+        } else if (counts.executed === 0) {
+          status = 'failed';
+          reason = 'zero_tests_executed: test runner exited 0 with 0 executed tests';
+        } else if (counts.failed > 0) {
+          status = 'failed';
+          reason = `failed_tests_present: ${counts.failed} test(s) failed`;
+        } else if (counts.skipped > 0) {
+          status = 'blocked';
+          reason = `skipped_tests_present: ${counts.skipped} test(s) skipped/todo`;
+        }
+      }
+    }
+
+    if (status !== 'passed') {
+      automatedOk = false;
+      if (reason) integrityIssues.push(`${c.label}: ${reason}`);
+    }
     execResults.push({
       command: c.label,
-      status: passed ? 'passed' : 'failed',
+      status,
+      ...(requiredEnv ? { requiredEnv } : {}),
+      ...(reason ? { reason } : {}),
       exitCode: statusCode,
+      counts,
       durationMs,
     });
   }
 
   const { commit, worktreeDirty } = getGitMetadata(root);
-  const manualGates = (plan.manualGates || []).map(g => ({
+  const manualGates = (plan?.manualGates || []).map(g => ({
     gate: g,
     status: 'manual_required',
     automated: false,
   }));
 
   const receipt = {
-    schema: 'qorbaa-verify-receipt-v1',
+    schema: 'qorbaa-verify-receipt-v2',
     commit,
     worktreeDirty,
-    config: { node: process.version, hasDbUrl },
+    config: { node: process.version, hasApiDb, hasE2eDb },
+    scope: { files: plan?.files || [], requirements: plan?.requirements || [] },
     timestampUtc: new Date().toISOString(),
-    ok: automatedOk,
+    ok: automatedOk && integrityIssues.length === 0,
     automatedOk,
-    overallAcceptance: !automatedOk
+    integrityIssues,
+    overallAcceptance: !automatedOk || integrityIssues.length > 0
       ? 'failed_or_blocked'
       : manualGates.length > 0
         ? 'pending_manual_and_evaluator_gates'
         : 'automated_only_passed',
-    levels: plan.levels,
-    reviewTier: plan.reviewTier,
+    levels: plan?.levels || [],
+    reviewTier: plan?.reviewTier || 'Unknown',
     automatedCommands: execResults,
     manualGates,
   };

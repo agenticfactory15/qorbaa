@@ -21,6 +21,9 @@
     "lineage:inventory": "node tools/lineage-research/cli.mjs inventory",
     "trace:check": "node tools/trace/trace.mjs check",
     "trace:report": "node tools/trace/trace.mjs report --write",
+    "trace:gate": "node tools/trace/trace.mjs gate",
+    "matrix:check": "node tools/trace/matrix.mjs check",
+    "matrix:report": "node tools/trace/matrix.mjs report --write",
     "verify": "node tools/trace/verify.mjs"
   },
   "devDependencies": {

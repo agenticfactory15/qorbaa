@@ -497,10 +497,28 @@ export function checkTraceability({ root = DEFAULT_ROOT, mapPath = path.join(roo
     }
   }
 
+  // Critical requirement guard (#238 Axis 2): deleting all test links of a critical requirement
+  // MUST fail trace:check unless an explicit declared blocking gap exists in trace-map.json.
+  const linkedByReq = new Map();
+  for (const s of map.scenarios) {
+    if (s.kind !== 'functional') continue;
+    for (const r of s.requirements || []) {
+      linkedByReq.set(r, (linkedByReq.get(r) || 0) + 1);
+    }
+  }
+  const declaredGaps = map.declaredGaps || {};
+  for (const critReq of map.criticalRequirements || []) {
+    const count = linkedByReq.get(critReq) || 0;
+    const gap = declaredGaps[critReq];
+    if (count === 0 && !(gap && gap.ticket && gap.reason)) {
+      errors.push(`Critical requirement ${critReq} has 0 mapped functional tests and no explicit declared blocking gap`);
+    }
+  }
+
   return {
     ok: errors.length === 0,
     reqCount: reqIds.size,
-    clauseCount: clauseIds.size,
+    clauseCount: clauseIds.size + Object.keys(map.clauseRegistry || {}).filter(k => !clauseIds.has(k)).length,
     totalMapped: map.scenarios.length,
     confirmedCount,
     dynamicCount,
@@ -537,29 +555,37 @@ export function parseExecutionResults(root, resultsPath) {
   if (Array.isArray(raw.testResults)) {
     let executedCount = 0;
     let skippedCount = 0;
+    let failedCount = 0;
     for (const suite of raw.testResults) {
       const rel = path.relative(root, suite.name || '').replace(/\\/g, '/');
       for (const a of suite.assertionResults || []) {
         const st = a.status || 'failed';
         if (st === 'skipped' || st === 'pending' || st === 'todo') skippedCount++;
-        else executedCount++;
+        else {
+          executedCount++;
+          if (st !== 'passed') failedCount++;
+        }
         recordStatus(rel, a.title || '', st);
       }
     }
-    return { supported: true, format: 'vitest-json', byKey, rawCommit: raw.commit || null, rawConfig: raw.config || null, executedCount, skippedCount };
+    return { supported: true, format: 'vitest-json', byKey, rawCommit: raw.commit || null, rawConfig: raw.config || null, rawScope: raw.scope || null, executedCount, skippedCount, failedCount };
   }
 
-  // Format 2: Qorbaa normalized results JSON ({ schema: "qorbaa-results-v1", commit?, config?, results: [{ file, title, status }] })
+  // Format 2: Qorbaa normalized results JSON ({ schema: "qorbaa-results-v1", commit?, config?, scope?, results: [{ file, title, status }] })
   if (raw.schema === 'qorbaa-results-v1' && Array.isArray(raw.results)) {
     let executedCount = 0;
     let skippedCount = 0;
+    let failedCount = 0;
     for (const r of raw.results) {
       const st = r.status || 'failed';
       if (st === 'skipped' || st === 'blocked' || st === 'not run') skippedCount++;
-      else executedCount++;
+      else {
+        executedCount++;
+        if (st !== 'passed') failedCount++;
+      }
       recordStatus(String(r.file || '').replace(/\\/g, '/'), r.title || '', st);
     }
-    return { supported: true, format: 'qorbaa-results-v1', byKey, rawCommit: raw.commit || null, rawConfig: raw.config || null, executedCount, skippedCount };
+    return { supported: true, format: 'qorbaa-results-v1', byKey, rawCommit: raw.commit || null, rawConfig: raw.config || null, rawScope: raw.scope || null, executedCount, skippedCount, failedCount };
   }
 
   throw new Error(`Unsupported or unrecognized execution results format in ${resultsPath}. Supported: Vitest JSON (testResults[]) or qorbaa-results-v1.`);
@@ -582,6 +608,9 @@ export function generateReport({
   resultsPath = null,
   commit = null,
   config = 'default',
+  expectedConfig = null,
+  expectedScope = null,
+  allowDirty = false,
   write = false,
 } = {}) {
   const parsed = parseExecutionResults(root, resultsPath);
@@ -591,20 +620,33 @@ export function generateReport({
   const resolvedCommit = commit || parsed.rawCommit || gitState.commit;
   const resolvedConfig = parsed.rawConfig || config;
 
-  // Evidence integrity checks (§4): never mistake 0 tests, skipped DB suites, or stale commits for a clean pass
+  // Mandatory evidence integrity checks (#238 Axis 1):
+  // Never mistake 0 tests, skipped/failed assertions, missing/stale commits, dirty trees,
+  // or mismatched config/scope for an acceptable gate result.
   const integrityIssues = [];
   if (resultsPath) {
     if ((parsed.executedCount || 0) === 0) {
       integrityIssues.push('zero_tests_executed: results file contains 0 executed assertions');
     }
+    if ((parsed.failedCount || 0) > 0) {
+      integrityIssues.push(`failed_assertions_present: ${parsed.failedCount} assertion(s) failed`);
+    }
     if ((parsed.skippedCount || 0) > 0) {
       integrityIssues.push(`skipped_or_blocked_assertions: ${parsed.skippedCount} assertion(s) were skipped/blocked (possible missing prerequisite such as TEST_DATABASE_URL)`);
     }
-    if (parsed.rawCommit && gitState.commit !== 'unknown' && !gitState.commit.startsWith(parsed.rawCommit) && !parsed.rawCommit.startsWith(gitState.commit)) {
+    if (!parsed.rawCommit && !commit) {
+      integrityIssues.push('missing_commit_metadata: execution results lack commit SHA provenance');
+    } else if (parsed.rawCommit && gitState.commit !== 'unknown' && !gitState.commit.startsWith(parsed.rawCommit) && !parsed.rawCommit.startsWith(gitState.commit)) {
       integrityIssues.push(`stale_commit_mismatch: results commit "${parsed.rawCommit}" != current HEAD "${gitState.commit}"`);
     }
-    if (gitState.worktreeDirty) {
+    if (gitState.worktreeDirty && !allowDirty) {
       integrityIssues.push('dirty_worktree: execution evidence recorded on uncommitted working tree');
+    }
+    if (expectedConfig && parsed.rawConfig !== expectedConfig) {
+      integrityIssues.push(`config_mismatch: expected "${expectedConfig}", got "${parsed.rawConfig || 'missing'}"`);
+    }
+    if (expectedScope && parsed.rawScope !== expectedScope) {
+      integrityIssues.push(`scope_mismatch: expected "${expectedScope}", got "${parsed.rawScope || 'missing'}"`);
     }
   }
 
@@ -687,6 +729,30 @@ export function generateReport({
     lines.push('', `## Requirements with 0 mapped automated tests (${unmappedReqs.length})`, '', unmappedReqs.join(', '));
   }
 
+  // Clause-level coverage table (#238 Axis 2: #234 FB-AC01..16 + #237 UX01..37 from single registry)
+  const clauseRegistry = map.clauseRegistry || {};
+  const clauseKeys = Object.keys(clauseRegistry).sort();
+  if (clauseKeys.length > 0) {
+    const scenariosByClause = new Map();
+    for (const s of map.scenarios) {
+      for (const c of s.clauses || []) {
+        scenariosByClause.set(c, (scenariosByClause.get(c) || 0) + 1);
+      }
+    }
+    lines.push(
+      '',
+      `## Acceptance Clause Coverage (#234 FB-AC & #237 UX — ${clauseKeys.length} clauses)`,
+      '',
+      '| Clause ID | Source | Parent Reqs | Lifecycle Status | Direct Mapped Tests | Gap / Ticket |',
+      '|---|---|---|---|---:|---|',
+    );
+    for (const cid of clauseKeys) {
+      const meta = clauseRegistry[cid];
+      const linked = scenariosByClause.get(cid) || 0;
+      lines.push(`| ${cid} | ${meta.source} | ${(meta.parentReqs || []).join(', ') || '—'} | \`${meta.status}\` | ${linked} | ${meta.gap || '—'} |`);
+    }
+  }
+
   const output = lines.join('\n') + '\n';
   if (write) {
     fs.writeFileSync(path.join(root, 'docs/quality/TRACEABILITY-GENERATED.md'), output, 'utf8');
@@ -719,19 +785,37 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
       for (const e of res.errors.slice(0, 25)) console.error('  ERR:', e);
       process.exit(1);
     }
-  } else if (cmd === 'report') {
+  } else if (cmd === 'report' || cmd === 'gate') {
     const write = rest.includes('--write');
+    const strict = cmd === 'gate' || rest.includes('--strict');
+    const allowDirty = rest.includes('--allow-dirty');
     const getArg = flag => { const i = rest.indexOf(flag); return i >= 0 ? rest[i + 1] : null; };
+    const resultsPath = getArg('--results');
+    if (cmd === 'gate' && !resultsPath) {
+      console.error('GATE FAILED: --results <json> is mandatory for acceptance gate evaluation');
+      process.exit(1);
+    }
     const res = generateReport({
       write,
-      resultsPath: getArg('--results'),
+      resultsPath,
       commit: getArg('--commit'),
       config: getArg('--config') || 'default',
+      expectedConfig: getArg('--expected-config'),
+      expectedScope: getArg('--expected-scope'),
+      allowDirty,
     });
     if (write) console.log(`Wrote docs/quality/TRACEABILITY-GENERATED.md (commit=${res.commit}, format=${res.format})`);
-    else process.stdout.write(res.output);
+    else if (cmd === 'report') process.stdout.write(res.output);
+    if (strict && !res.integrityOk) {
+      console.error('EVIDENCE INTEGRITY GATE FAILED:');
+      for (const issue of res.integrityIssues) console.error('  ERR:', issue);
+      process.exit(1);
+    }
+    if (cmd === 'gate') {
+      console.log(`EVIDENCE INTEGRITY GATE PASSED (commit=${res.commit}, format=${res.format}) — note: automated evidence only; manual/evaluator gates remain separate.`);
+    }
   } else {
-    console.error('Usage: node tools/trace/trace.mjs <check|report [--write] [--results <json>] [--commit <sha>] [--config <label>]>');
+    console.error('Usage: node tools/trace/trace.mjs <check|report|gate> [--write] [--strict] [--results <json>] [--commit <sha>] [--config <label>] [--expected-config <label>] [--expected-scope <label>] [--allow-dirty]');
     process.exit(2);
   }
 }

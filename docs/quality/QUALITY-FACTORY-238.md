@@ -2,13 +2,13 @@
 
 **Pinned `main` baseline:** `53e21ed0` (includes merged `#232` fail-closed CI, `#222`/`#219` canonical baseline, `#221`/`#220` architecture, `#235`/`#234` family-building decisions `D-263`–`D-266` & `FB-AC01`–`FB-AC16`).
 **Reused prior artifact:** Closed unmerged PR `#231` at exact head `2158eda45fece8937a1218c35af986ea86171052` (no rejection rationale was recorded in GitHub; selectively ported `tools/trace/*` and `docs/quality/trace-map.json` onto current `main`, preserving `AGENTS.md`, `CLAUDE.md`, workflows, and `CODEOWNERS` untouched).
-**Read-only UX snapshots:** PR `#237` draft owner UX package (`66dfe6ea3db49b6090bce5811cfb1af0ef93a940`, `UX01`–`UX37`), PR `#236` Claude interactive prototype (`97c4faa262ed1318df06032cb085588e55a4a284`, synthetic HTML only — not production evidence).
+**Read-only UX snapshots:** PR `#237` draft owner UX package (`66dfe6ea3db49b6090bce5811cfb1af0ef93a940`, `UX01`–`UX37`), PR `#236` Claude interactive prototype (**latest snapshot `94d16518c02374542279b2188e7f26fb50ebcd47`**, updated `2026-12-10T06:10:08Z`, synthetic HTML only — not production evidence; Claude's branch untouched).
 
 ---
 
 ## 1. Unified Traceability Delta: `#234` (`FB-AC01`–`FB-AC16`) & `#237` (`UX01`–`UX37`)
 
-Single authoritative mapping: `docs/quality/trace-map.json` (`136` canonical requirements, `121` clauses = `105` baseline + `16` `#234` `FB-AC01`–`FB-AC16`, `1,046` mapped scenarios across `158` files, `0` `#L` anchors, `0` errors, `0` warnings, skipped-test detection active).
+Single authoritative mapping: `docs/quality/trace-map.json` (`136` canonical requirements, `158` clauses = `105` baseline + `16` `#234` `FB-AC01`–`FB-AC16` + `37` `#237` `UX01`–`UX37`, `1,055` mapped scenarios across `160` files, `0` `#L` anchors, `0` errors, `0` warnings; skipped-test & critical-requirement link-deletion guards active). Clause-level coverage is generated into `docs/quality/TRACEABILITY-GENERATED.md`, and the generatable permission matrix into `docs/quality/PERMISSION-MATRIX-GENERATED.md` (`14/14` live sensitive controllers monitored via `pnpm matrix:check`).
 
 | `#234` / `#237` Scope | Canonical Mapping & Supersessions | Current Code / Test Status | Execution / Adequacy State | Gap / Ticket |
 | --- | --- | --- | --- | --- |
@@ -61,15 +61,25 @@ Proves `hide UI != deny API`. Every cell requires server-side enforcement + nega
 
 *Environment Blocker Disclosed:* Local Windows environment has no PostgreSQL (`postgres`/`initdb`/`pg_ctl`) and no container runtime (`docker`/`podman`). `F-INJ-4/5/6` remain explicitly blocked locally and MUST be executed against disposable PG16 in CI or a PG16-equipped runner before R1 release.
 
-### 3.3 Property-Based / Model-Based Pilot (§3C — `tools/trace/pilots/property.pilot.test.mjs`)
-- **Seed:** `20261210` (deterministic Mulberry32 PRNG + array counterexample shrinker, 0 external deps).
-- **Executed:** **5 invariant suites / 900 randomized trials** (`@qurba/arabic` 300 trials, genealogy cycle/unconfirmed-edge model 150 trials, `#234` `GAP-R1`/`GAP-R2` claim state machine 200 trials, `#237` `U08` 13-item completion model 150 trials, `#234` `GAP-R4` split-outcome bulk idempotence 100 trials) → **5/5 PASS in `11.6 ms`**.
-- **Value proven:** Caught an oracle edge case on the first run (`mode=conservative` receiving a stray `confirm` after `moderator_approve`), demonstrating real state-machine invariant value at negligible cost.
+### 3.3 Property-Based / Model-Based Tests (§3C / Axis 5)
+Strictly separated into **Real Product Code Execution** vs **Reference Contract Models**:
+- **Real Product Engine Tests (executing Qorbaa production code):**
+  - `packages/kinship/test/kinship.property.test.ts` (Vitest, `seed=20261210`): **200 seeded randomized family graphs** executed directly against `Kinship` (`packages/kinship/src/index.ts`) vs confirmed-only oracle + cycle termination + exact boundary mahram/ended-marriage checks (`10/10` `@qurba/kinship` tests PASS in `2.54 s`).
+  - `tools/trace/pilots/property.pilot.test.mjs` (`Property 1`): **300 seeded trials** directly against `@qurba/arabic` (`normalizeName`, `familyKey`, `sameName`, `toE164`).
+- **Reference Contract Models (behavioral specs for upcoming R1 — NOT product execution proof):**
+  - `tools/trace/pilots/property.pilot.test.mjs` (`Properties 2–5`, `seed=20261210`): genealogy cycle model (150 trials), `#234` `GAP-R1`/`GAP-R2` claim state machine (200 trials), `#237` `U08` 13-item completion score with exact-value & zero-denominator boundaries (`0%`, `63%`, `100%`, `null`, 150 trials), `#234` `GAP-R4` split-outcome bulk idempotence (100 trials).
 
-### 3.4 Constrained Pairwise / Combinatorial Pilot (§3D — `tools/trace/pilots/pairwise.pilot.test.mjs`)
-- **Scope:** 9 R1 factors (`deviceBrowser`, `appSurface`, `role`, `inviteType`, `accountState`, `pushPolicy`, `treeSize`, `network`, `entitlement`) with 4 domain forbidden-combination constraints.
-- **Metrics:** Naive Cartesian = **`64,800`** combinations → **`437`** valid 2-way pairs covered 100% by **`31` constrained pairwise cases** (**`2,090x` compression**) + **`3` mandatory 3+ way critical tuples (`HO-01`–`HO-03`)** = **`34` total cases** generated & validated in **`20.7 ms`**.
-- **Boundary:** Pairwise compresses non-security configuration matrices; it NEVER substitutes for §2 full critical security cells or `#227`/`#228` physical-device/provider checks.
+### 3.4 Constrained Pairwise / Combinatorial Pilot (§3D / Axis 6 — `tools/trace/pilots/pairwise.pilot.test.mjs`)
+- **Persisted artifact:** `docs/quality/pairwise-cases.json` (`PW-01`–`PW-31` + `HO-01`–`HO-03` + `FORB-01`–`FORB-04`, each with stable IDs, linked requirement IDs, and expected behavior).
+- **Independent verifier:** `verifyPairwiseCoverageIndependent()` (separate from generator) proves **100% of `437` valid 2-way pairs** covered with `0` forbidden leaks.
+- **Executable proof:** Critical tuples (`HO-01`–`HO-03`) executed directly against `@qurba/arabic` and `tools/trace/verify.mjs` (`selectUnified`), proving generated cases are executable rather than passive JSON.
+- **Boundary:** Compression (`64,800 → 31 + 3 = 34`) is NOT claimed as measured runtime cost savings until timed end-to-end; never substitutes for `PERMISSION-MATRIX-GENERATED.md` or physical devices (`#227`/`#228`).
+
+### 3.5 Mandatory False-Green Prevention & PG16 Fault Runner (Axes 1, 4, 7)
+- `tools/trace/verify.mjs`: rejects empty plans (`empty_verification_plan`), separates `TEST_DATABASE_URL` (API) from `QORBAA_E2E_DATABASE_URL` (E2E) with URI validation, parses actual `node:test`/`vitest` counts (`0` executed, skipped, or unparseable output fails closed even on exit `0`).
+- `tools/trace/trace.mjs gate` (`pnpm trace:gate -- --results <json>`): exits non-zero (`1`) on missing/stale commit, dirty worktree, config/scope mismatch, `0` executed tests, skipped/failed assertions.
+- `tools/trace/pilots/pg16-fault-injection.mjs`: reusable disposable-PG16 runner for `F-INJ-4/5/6/9` (baseline pass → mutate → expected fail → restore → post-restore pass; refuses production URLs; exits `2` / `INCONCLUSIVE_ENV_BLOCKED` locally without PG16).
+- `tools/trace/hardening.test.mjs`: deterministic negative tests proving all false-green guards, critical-requirement link-deletion failure, unregistered sensitive controller detection, and deduplication integrity.
 
 ### 3.5 Historical Defect Detection (§3E — Separating Selection from Detection)
 - **Prior selection-only check (`#231`):** 3/3 accurate selector routing on `#172` (`4b9e9e4`), `#175` (`5e5bd90`), `#178` (`4730a85`) — does NOT prove runtime detection without PG16.
@@ -135,8 +145,16 @@ No duplicate tickets created; all existing `#223`–`#230` issues preserved with
 2. **During implementation:** Implementer writes product code + unit tests; **may NOT weaken, skip, or delete agreed acceptance assertions** without explicit independent review (`trace:check` flags deleted, unmapped, or `.skip` declarations).
 3. **Before merge/release:** Run unified selector with disposable PG16 (`TEST_DATABASE_URL` set); record commit SHA, dirty status, and structured results; zero unresolved applicable P0s; no skipped/blocked check counted as pass.
 
-### 6.3 Measured Factory Execution Cost (Actual Local Runs)
-- `pnpm trace:check` (158 files, 1,046 scenarios): **`~0.4 s`**, 0 external deps.
-- Full quality-factory deterministic suite (`trace.test.mjs` + `verify.test.mjs` + `benchmark.test.mjs` + `property.pilot.test.mjs` + `pairwise.pilot.test.mjs` + `foundation-scope.test.cjs` — **36 tests**): **`~3.0 s`** wall time.
-- Pure package fault-injection & detection probes (`@qurba/kinship`, `@qurba/gedcom`, `@qurba/arabic`, `foundation-scope`): **`0.6 s`–`3.5 s`** per fault.
-- Startup context measurement (existing `main` vs `#231` F1.2a proposal): `65,120 B` current default vs `15,212 B` proposed (`-76.6%` context bytes; exact LLM token counts not directly exposed by tool harness and therefore not fabricated).
+### 6.3 Four-Tier Readiness Model & Daily Low-Cost Factory Workflow (Axis 8)
+| Readiness Tier | Current Status | Explicit Boundary |
+| --- | --- | --- |
+| **1. Factory Tooling Readiness** | **READY (for independent review)** | `trace:check`, `trace:gate`, `matrix:check`, `verify --run`, benchmarks, real-engine property tests, and executable pairwise suite all green & fail-closed. |
+| **2. Acceptance Contracts Readiness** | **READY (for R1 pre-implementation)** | `#234` `FB-AC01`–`16`, `#237` `UX01`–`37`, `PERM-01`–`07`, and §4 9 cross-service sequences mapped; unresolved policy items explicitly flagged for Owner. |
+| **3. Test Execution Readiness** | **PARTIAL (PG16 & devices required)** | Pure packages & factory tooling run locally (`~3 s`); 73 API-DB tests & `F-INJ-4/5/6/9` require disposable PG16 (`TEST_DATABASE_URL`); Playwright E2E requires `QORBAA_E2E_DATABASE_URL`. |
+| **4. Product Release Readiness** | **NOT READY (gated by P0/P1)** | Approving factory tooling NEVER closes product gaps (`#223`–`#228`) or R1 unimplemented features. |
+
+**Daily low-cost operating sequence:**
+1. Before coding: `pnpm verify -- --req <IDs> --changed --plan` (deterministic scope, 0 LLM reasoning).
+2. During coding: run only the selected package/file tests; never modify agreed acceptance tests without independent review.
+3. Before PR: `pnpm trace:check`, `pnpm matrix:check`, `pnpm verify -- --req <IDs> --changed --run`, then `pnpm trace:gate -- --results <json> --expected-config <cfg>`.
+4. **Sustainable agent-context reduction proposal (NOT applied in this PR):** Archive historical `docs/HANDOFF.md` entries to `docs/archive/` and keep startup instructions as a compact index (`<15 KB`, previously measured `-76.6%` from `65,120 B → 15,212 B`), retrieving domain specs on demand — requires separate Owner authorization.

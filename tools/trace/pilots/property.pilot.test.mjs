@@ -241,10 +241,15 @@ describe('Property-based & model-based pilot (#238 §3C, seed=20261210)', () => 
         assert.ok(res.percent >= 0 && res.percent <= 100, `out of bounds: ${res.percent}`);
       }
     }
-    // Explicit zero-denominator edge case
+    // Explicit zero-denominator & exact-value boundary assertions (not just numeric range)
     assert.deepEqual(computeCompletion(Array(13).fill('not_applicable')), { denominator: 0, percent: null });
-    // Explicit all-dismissed edge case
     assert.deepEqual(computeCompletion(Array(13).fill('dismissed_reminder')), { denominator: 0, percent: null });
+    assert.deepEqual(computeCompletion(Array(13).fill('done')), { denominator: 13, percent: 100 });
+    assert.deepEqual(computeCompletion(Array(13).fill('missing')), { denominator: 13, percent: 0 });
+    assert.deepEqual(
+      computeCompletion(['done', 'partial', 'missing', 'done', ...Array(9).fill('not_applicable')]),
+      { denominator: 4, percent: 63 }, // (1 + 0.5 + 0 + 1) / 4 = 2.5/4 = 62.5% -> 63%
+    );
   });
 
   it('Property 5 (#234 GAP-R4/D08 model): split-outcome bulk save is idempotent and withholds rows dependent on unapproved prerequisites', () => {
