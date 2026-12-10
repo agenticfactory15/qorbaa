@@ -1,0 +1,187 @@
+# Family apps R1 + #234: shared contracts, access model (GAP-R5), ownership and migration registry
+
+- **Status:** binding under D-273 (2026-12-10).
+- **Date:** 2026-12-10.
+- **Baseline:** `main` 53e21ed (migrations up to `062`).
+- **Scope:** every package of [FAMILY-APPS-R1-TECH-PLAN.md](FAMILY-APPS-R1-TECH-PLAN.md).
+- **Rules:**
+  - A package that depends on a contract starts only after the contract and its acceptance tests are approved.
+  - A contract has **one owner**. Other packages consume it and do not modify it. A change goes back to the owner.
+- **Evidence:** a code trace of all 33 files that use `component_id`, `componentOf` or `connected`, with key claims grep-verified:
+  - `person_link` excludes only `limited_family_link` (049:8);
+  - `policy.allowed()` opens with `kin.connected` (`policy.service.ts:24`);
+  - `COMPONENT_REFS` (`graph.ts:9`).
+
+## C0. Access model and family isolation (GAP-R5, #223, FB-AC01)
+
+### C0.1 Findings
+- **Components merge families.** `component_id` is a connected set over every confirmed parent, current-spouse and milk edge (`kinship/graph.ts`). A marriage across families therefore merges both families into one component. No lineage test applies.
+- **About 70 call sites use "same component" as an access rule:**
+  - about 20 inline `p.component_id = (select …)` SQL sites;
+  - about 25 `connected` calls;
+  - several `me.comp` equality checks.
+- **What leaks to a non-lineage relative** (daughter's child, spouse, in-law, maternal half-sibling, milk):
+  - the full tree and search (`tree.service`);
+  - feed candidates (`feed.service:147`);
+  - leaderboards and digests (`games`);
+  - gatherings;
+  - direct help;
+  - the fund lookup (`ihsan.service:101`);
+  - messages with the `verified` audience;
+  - timeline shares;
+  - the family log;
+  - city and birthday lists;
+  - the import anchor (`imports.service:316`);
+  - report intake;
+  - a group moderator's reach, widened to the whole component (`moderation.service:192–420`);
+  - the privacy rule itself: `lineage` and `verified` fields are open to the whole component (`policy.service:24`).
+- **Already lineage-aware:**
+  - `treasurer.service` (requires `lineageGroup`);
+  - `games.service:398`;
+  - `pages.service` member lists (`basis='lineage'`);
+  - `edit-restriction.ts`;
+  - `admin-scope.ts`.
+- **A partial mechanism exists:**
+  - `relation.limited_family_link` (049), `person_family_link` (050) and `family_link_suggestion` (052) keep a *new* cross-family link from merging components.
+  - `limitedRelatives()` builds a two-component engine that exposes only `kin.close` relatives.
+  - It applies only to links created as limited. Existing ordinary edges still merge.
+
+### C0.2 Six distinct questions, six predicates (no predicate answers another's question)
+| Predicate | Question | Source of truth | Used for |
+|---|---|---|---|
+| `kinship(a, b)` | How are these two related? | `kin_graph` engine (component) | Titles, degree, paths. **Never an access rule by itself.** |
+| `seePerson(viewer, p, field)` | May the viewer see this person or field? | `policy.allowed()` with its first line changed to `inScope(viewer, p)`, then the audience, blocks and women's default (D-101) unchanged | Tree, search, person pages, lists, match results |
+| `inScope(viewer, p)` | Is p within the viewer's relatives scope? | `sameLineageFamily(viewer, p) OR kin.close(viewer, p)` (D-047), plus `limitedRelatives` bridges | All person reads |
+| `lineageMember(viewer, family)` | Is the viewer a verified lineage member of this family? | `membership` with `basis='lineage'`, active | Family services, app eligibility |
+| `familyService(viewer, family, resource)` | May the viewer use this family's service item? | Lineage members: by the item's audience. Non-lineage close relatives: only items authored by someone `inScope` **and** with audience `close` or narrower. Never fund admin, decisions or the full tree (FB-AC01) | Feed, games, gatherings, direct help, timeline, messages |
+| `adminOf(viewer, family, power)` | Admin or financial right? | `roles` scoped to the lineage family (`family_moderator`, treasurer and similar) | Moderation, governance, fund, imports into the family, app console |
+| `appEligible(viewer, app)` | May the viewer use this family app? | ADR-5 recursive CTE over the active lineage membership | Family origin entry, push binding |
+
+### C0.3 Mechanism alternatives (owner question Q6)
+| | **A. Split components at non-lineage edges** (extend `limited_family_link` to all such edges, existing ones included, by data migration) | **B. Central predicates (recommended)** (an `AccessService` with the C0.2 predicates plus SQL fragments; components stay a kinship-only unit) |
+|---|---|---|
+| **Change** | Graph data: recompute every component; backfill the `COMPONENT_REFS` tables | Code: about 70 call sites move to the predicates; a `family_id` column is added to family-service rows (post, gathering, direct help, timeline share), backfilled from the author's lineage family, so lists filter in SQL |
+| **Data risk** | High. It mutates existing relations and components. The in-law and milk kinship across a cut needs two-component engines everywhere. `admin-scope`, `NO_FAMILY_SQL` and `edit-restriction` ("attached = same component") break | Low. Additive columns. No graph mutation. Reversible by code |
+| **Maintenance** | Every new feature must know about cut edges | One place to read and test. New services call the predicates |
+| **Cost** | High, and hard to stage | Medium. Staged by resource class (below). Each stage is testable |
+| **Existing users** | Changed by the data migration | Covered automatically (the rules are evaluated at read time). Affected users get the calm explanation (GAP-R5) |
+
+**Recommendation: B.** It is the owner-approved outcome without mutating genealogy data, it reuses `limitedRelatives`, `lineageGroup`, `roles` and `policy.allowed`, and it gives #223 one matrix to verify. Because A and B differ materially in data risk and cost, **Q6 goes to the owner**. Until then, no package changes access code. Work that does not touch access continues (WP8, the contract drafts, the WP2 preview/save split).
+
+**Staging (if B):**
+1. `AccessService` with unit tests on the role × effect × resource matrix (#223 synthetic fixtures), plus the `family_id` columns and backfill.
+2. Family services (class C).
+3. Admin, governance, imports and moderation (class D).
+4. Person visibility (class A, `policy.allowed` first line).
+5. Remove the remaining inline component checks. A lint rule flags new `component_id =` access SQL outside the kinship module.
+
+Each stage is its own PR with #223 evidence.
+
+## C1. Matching (people and families)
+- **One matcher per question; no fourth matcher:**
+  - person in a family or relative circle: `persons/relative-match.ts` (`matchRelative`);
+  - family by name and tribe: `join.service` `families()`/`match()`;
+  - duplicates inside an import file: `imports/duplicates.ts` and `choices.ts`.
+- **Shared parts** (extracted from the current code, owned by WP2): name normalisation and `family_key`, and the result type `MatchResult = { kind: 'none' | 'one' | 'ambiguous'; person?; next?; scope: 'same_family' | 'other_family' | 'limited' }`.
+- **Results are filtered by `seePerson`.** A hidden or protected candidate is reported to the caller as `none`, with the generic text «لم نجد هذا الشخص مسجلًا…» (F3-11).
+
+## C2. Add relatives: preview never writes; save only after confirmation (owner: WP2)
+- **Today:** `RelativesService.add()` runs the validations and `matchRelative` **inside the write transaction** (`relatives.service.ts:545–600`). In search mode with no match it proceeds to create the record.
+- **Contract:**
+  1. **Resolve phase.** Extract `resolveAdd(actor, target, input)`: all validations, the target's allowed relations, the existing relatives of that category (`seePerson`-filtered) and the match, with **no writes**. It runs in a read-only transaction. The same function is used by preview and by save.
+  2. **`POST /persons/:id/relatives/preview`** returns:
+     - an outcome code (C8);
+     - the relation shown in words;
+     - the effect on the network;
+     - whether approval is needed;
+     - a `fingerprint` (hash of the input + the target's graph version + the match id).
+  3. **`POST /persons/:id/relatives` (save)** requires `confirm: true` and the `fingerprint`. It re-runs `resolveAdd` in the write transaction, re-checks permissions, the graph version and the match, and refuses `stale_preview` if anything changed. Then:
+     - it writes directly; or
+     - it registers through `GovernanceService.gate()`; or
+     - it creates a limited link, never a copy (F3-08).
+  4. **Bulk:** `POST /persons/:id/relatives/batch` previews every row, then saves per row on confirm with GAP-R4 split outcomes:
+     - saved;
+     - `gov_request`;
+     - kept for review;
+     - dependent held when a prerequisite row is not saved.
+
+     Each row is atomic, with no duplicate across rows (in-batch de-duplication by C1).
+- **Shared callers:** `profile.addKin()` and every entry point (tree slot, card, «أقاربي», kinship, completion, setup) call the same contract.
+- **Life status:** `unknown` is the default when not given (already supported, `relatives.service.ts:478`).
+- **Spouse's children:** selected explicitly (`opts.children`), never pre-linked (F3-09).
+
+## C3. Creating and linking records (owner: WP2; WP1 consumes)
+- **Create:** `add()` for one relative; `imports/write.ts` for a batch; `join.start()` for a new family. No other insert path for `person`/`relation`.
+- **Link to an existing record:**
+  - an identity link (import `same`, confirmed by the member);
+  - a limited cross-family link (049/050);
+  - `sameAs` merge of duplicates: never automatic (D-042), never in bulk (F1-03).
+- Every create or link is in one change set, attributed, and revertible (D-042, #224).
+
+## C4. Identity verification (owner: WP3)
+- Reuse `invites.verify()` (personal), the `join` claim, questions and votes (D-153, GAP-R1/R2/R3), and the 057 hashed-ticket pattern for SSO (ADR-2).
+- No second challenge store.
+- Switching origin never carries or skips verification (F4-06).
+
+## C5. Governance and approvals (owner: governance module; unchanged)
+- Every approval-needed write is registered with `GovernanceService.register(op, fn)` and called through `gate()`.
+- New ops: `relatives.addBatchRow`, `imports.decision` (if a family rule requires it), `familyApp.publish`, `familyApp.rename` (pre-lock only).
+
+## C6. Completion and reminders (owner: WP4)
+- **Derived, never stored:**
+  - relations recorded or inferred (kinship engine);
+  - who joined (`person.account_id`);
+  - the effect of an added, edited, approved or reverted relation;
+  - the 13 items and their approved weights (`profile.completion`);
+  - the join ratio (separate from the percent).
+- **Stored (only these):**
+  - (a) the user's confirmation that a category is complete or «ليس لدي». This is refused while a confirmed relative exists in that category, and invalidated automatically when one is added later.
+  - (b) the reminder state: closed or reopened, with a timestamp.
+- **Rules:**
+  - Closing a reminder never changes the data or the join facts.
+  - A reminder disappears when its goal is met (derived), whatever its stored state.
+  - The indicator is for reminding, never for rating the user.
+- **Storage:** the smallest sustainable choice, decided in WP4. Extend the existing prefs if they fit (a)+(b) cleanly; otherwise one small table.
+
+## C7. Family app address lock (owner: WP6; WP5 provides signals)
+- **Before the first install:** an authorised family member, including the moderator, can change `subdomain_label`.
+- **After the first install:** locked for good. Uninstalling, rolling back, changing identity or republishing never unlock it. The label is not part of the revision snapshot.
+- **Lock signals (any one):**
+  - install accepted;
+  - `appinstalled`;
+  - a standalone launch;
+  - a `device.app_id` binding;
+  - an SSO handoff into the origin.
+- **iOS uncertainty (owner question Q5):** «Add to Home Screen» on iOS can leave no server trace.
+  - **Recommendation:** also lock at the **first exposure to members**: the first invite generated, or the first visit by a non-admin account to the family origin. Before that, only admins have used the origin, so changes stay safe.
+  - The alternative (lock only on positive signals) leaves a real risk of breaking installed iOS icons.
+- **No circumvention:** aliases or redirects never stand in for a changed address after the lock. Labels changed before the lock stay reserved under the existing link policy, with no new redirect period assumed.
+
+## C8. Common outcomes and errors (owner: WP2 for the type; each module keeps its codes)
+- **Outcome codes:** `will_create`, `will_link_existing`, `will_link_other_family` (limited), `needs_approval`, `ask_more_names`, `possible_family_not_person` (F3-10), `already_linked`, `not_allowed`, `stale_preview`.
+- The existing error codes stay valid (`relative_ask_name`, `relative_match_found`, `relative_match_missing`, `same_name`, `father_exists`, `anchor_required`, `anchor_invalid`, …). New codes are added; existing ones are never renamed.
+- The UI texts come from the approved prototype copy.
+
+## R. Migration registry and ownership
+Numbers are assigned here, in order, against the latest `main` **at the start of each package**. A number is re-checked before its PR. Additive only. No migration is applied to production without separate authorisation (D-273).
+
+| Slot | Content | Owner package | Depends on |
+|---|---|---|---|
+| next | `family_id` on family-service rows + backfill (if Q6 = B) | WP0-access | Q6 |
+| next | Import category/reason, decision log, draft TTL separation | WP1 | C1, C3 |
+| next | Completion confirmations + reminder state (C6), if not prefs | WP4 | C6 |
+| next | `family_app`, `family_app_revision`, `family_app_alias` (+ lock fields) | WP5 | — |
+| next | `sso_handoff_ticket` | WP5 | — |
+| next | `account.selected_app_id`, `device.app_id`, push lane, `onboarding_push_exception` | WP5 | — |
+| next | `family_announcement` (WP7) + `family_app_daily_metric` (WP9 consumes), authored by WP7 | WP7 | WP5 |
+
+**Shared file ownership:**
+- `relatives.service.ts`, `relative-match.ts`, `AddRelativeSheet`: WP2.
+- `imports/*`, `ImportScreen`: WP1.
+- `policy/*` and the new `access/*`: WP0-access.
+- `join/*`, `invites/*`, `JoinFlow`, `InviteFlow`: WP3.
+- `profile/*`, `needs.ts`, `KinSection`: WP4.
+- `tokens.json` and the checker: WP6.
+- `App.tsx` landing: WP8.
+
+Packages run one at a time on a shared file. Parallel work is allowed only on disjoint files.

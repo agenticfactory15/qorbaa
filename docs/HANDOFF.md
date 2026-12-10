@@ -1,5 +1,32 @@
 # Handoff: where the work stands (read this at the start of every new session)
 
+## 2026-12-10 · Family apps: plan approved on conditions (D-270…D-273); implementation authorised
+
+- **Branch:** `docs/family-apps-r1-plan`, the reference documents only.
+- **Decisions:**
+  - D-267…D-269 (prototype approval, reuse first, plan gate);
+  - D-270 (themes in the central tokens);
+  - D-271 (relatives unified by data and components; relation grouping stays primary; base is `KinSection` in `TreeScreen.tsx`);
+  - D-272 (pending scope limited to spouse and children, confirming FB-AC08);
+  - D-273 (amendments; contracts and acceptance tests first; parallel work only when cheaper).
+- **Documents:**
+  - `docs/product/FAMILY-APPS-UX-APPROVAL-236.md`: F1–F6.
+  - `docs/architecture/FAMILY-APPS-R1-TECH-PLAN.md`: amended.
+  - `docs/architecture/FAMILY-APPS-CONTRACTS.md`: C0 GAP-R5 access model, C1–C8 contracts, migration registry, file ownership.
+  - `docs/architecture/FAMILY-APPS-REUSE-MATRIX.md`.
+  - `docs/product/FAMILY-APPS-OWNER-DECISIONS-AR.md`: the Arabic report.
+- **Key findings (code-verified):**
+  - About 70 server sites use "same component" as an access rule, and cross-family edges merge components. This is the GAP-R5 leak.
+  - `add()` matches inside the write transaction, and its search mode can create a record.
+  - Import undo is already protected (D-152).
+- **Open questions:** Q5 (iOS address lock rule) and Q6 (GAP-R5 mechanism; recommended B, central predicates). No access code changes until Q6.
+- **Next, in order:**
+  1. WP8 landing, on its own branch and PR.
+  2. C2 acceptance tests (independent author), then WP2.
+  3. WP1.
+- No merge, deploy or server change.
+- The prototype branch `prototype/white-label-r1` (PR #236) is frozen. Its doc copies are superseded by this branch.
+
 ## 2026-12-09 · Product baseline (#219)
 
 Start at [Testing §6](quality/TESTING.md#6-product-wide-regression-entry-point). [The assessment](quality/BASELINE-219.md) pins main, lists open evidence and ownership, and links to canonical requirements, the RTM and scenario catalogue. [#220](https://github.com/agenticfactory15/qorbaa/issues/220) shares the inventory for preliminary architecture only. Final architecture/R1 remains subject to independent review and the owner's #219 gate.
