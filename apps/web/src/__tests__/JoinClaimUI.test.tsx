@@ -208,7 +208,7 @@ describe('WP3 UI Acceptance (D-273)', () => {
     await waitFor(() => {
       expect(screen.getAllByRole('textbox').length).toBeGreaterThan(0);
     });
-    fireEvent.change(screen.getAllByRole('textbox')[0], { target: { value: 'تميم' } });
+    fireEvent.change(screen.getAllByRole('textbox')[0]!, { target: { value: 'تميم' } });
     const tribeSubmit = screen.getAllByRole('button').find((b) => (b as HTMLButtonElement).type === 'submit')!;
     fireEvent.click(tribeSubmit);
 
@@ -217,8 +217,8 @@ describe('WP3 UI Acceptance (D-273)', () => {
       expect(screen.getByRole('button', { name: /تابع إنشاء العائلة/ })).toBeTruthy();
     });
     const nameInputs = screen.getAllByRole('textbox');
-    fireEvent.change(nameInputs[0], { target: { value: 'سعد' } });
-    fireEvent.change(nameInputs[1], { target: { value: 'فهد' } });
+    fireEvent.change(nameInputs[0]!, { target: { value: 'سعد' } });
+    fireEvent.change(nameInputs[1]!, { target: { value: 'فهد' } });
     fireEvent.click(screen.getByRole('button', { name: /تابع إنشاء العائلة/ }));
 
     // Step 3 (or 4): gender / start tree
@@ -264,14 +264,14 @@ describe('WP3 UI Acceptance (D-273)', () => {
     await waitFor(() => {
       expect(screen.getAllByRole('textbox').length).toBeGreaterThan(0);
     });
-    fireEvent.change(screen.getAllByRole('textbox')[0], { target: { value: 'تميم' } });
+    fireEvent.change(screen.getAllByRole('textbox')[0]!, { target: { value: 'تميم' } });
     fireEvent.click(screen.getAllByRole('button').find((b) => (b as HTMLButtonElement).type === 'submit')!);
     await waitFor(() => {
       expect(screen.getByRole('button', { name: /تابع إنشاء العائلة/ })).toBeTruthy();
     });
     const nameInputsB = screen.getAllByRole('textbox');
-    fireEvent.change(nameInputsB[0], { target: { value: 'سعد' } });
-    fireEvent.change(nameInputsB[1], { target: { value: 'فهد' } });
+    fireEvent.change(nameInputsB[0]!, { target: { value: 'سعد' } });
+    fireEvent.change(nameInputsB[1]!, { target: { value: 'فهد' } });
     fireEvent.click(screen.getByRole('button', { name: /تابع إنشاء العائلة/ }));
     await waitFor(() => {
       const startBtn = screen.getAllByRole('button').find((b) => /أنثى|ذكر|ابدأ|أنشئ|التالي/.test(b.textContent ?? ''));
@@ -317,7 +317,7 @@ describe('WP3 UI Acceptance (D-273)', () => {
     const inputs = screen.getAllByRole('textbox');
     if (inputs[0]) fireEvent.change(inputs[0], { target: { value: 'سعد' } });
     if (inputs[1]) fireEvent.change(inputs[1], { target: { value: 'فهد' } });
-    const submitBtn = screen.getAllByRole('button').find((b) => (b as HTMLButtonElement).type === 'submit') ?? screen.getAllByRole('button')[0];
+    const submitBtn = screen.getAllByRole('button').find((b) => (b as HTMLButtonElement).type === 'submit') ?? screen.getAllByRole('button')[0]!;
     fireEvent.click(submitBtn);
 
     await waitFor(() => {
@@ -336,7 +336,7 @@ describe('WP3 UI Acceptance (D-273)', () => {
     const inputsExact = screen.getAllByRole('textbox');
     if (inputsExact[0]) fireEvent.change(inputsExact[0], { target: { value: 'سعد' } });
     if (inputsExact[1]) fireEvent.change(inputsExact[1], { target: { value: 'فهد' } });
-    const submitExact = screen.getAllByRole('button').find((b) => (b as HTMLButtonElement).type === 'submit') ?? screen.getAllByRole('button')[0];
+    const submitExact = screen.getAllByRole('button').find((b) => (b as HTMLButtonElement).type === 'submit') ?? screen.getAllByRole('button')[0]!;
     fireEvent.click(submitExact);
 
     await waitFor(() => {
@@ -404,7 +404,7 @@ describe('WP3 UI Acceptance (D-273)', () => {
     const incorrectBtns = screen.getAllByRole('button', { name: /المعلومات غير صحيحة|ليس هو/ });
     expect(incorrectBtns.length).toBeGreaterThan(0);
 
-    fireEvent.click(incorrectBtns[0]);
+    fireEvent.click(incorrectBtns[0]!);
     await waitFor(() => {
       const voteCall = calls.find((c) => c.url === '/api/claims/c1/vote' && c.method === 'POST');
       expect(voteCall).toBeTruthy();

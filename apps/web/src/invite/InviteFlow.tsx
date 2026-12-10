@@ -2,13 +2,13 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { LogoMark } from '../Logo';
 import { PeopleCount } from '../frame/PeopleCount';
 import { ChooseSignIn } from '../auth/AuthScreens';
-import { getInvite, notMe, NotFound, verifyFather, type InviteView } from './api';
+import { getInvite, notMe, NotFound, relativesConfirm, verifyFather, type InviteView } from './api';
 
 // Personal invitation, steps 1–3 and 3d («احفظ دخولك») of UX-SPEC §8.1. Step 4 (profile questions) and 5 (first step)
 // come next; until they exist the verified screen shows no button that leads nowhere (no fake features).
 /** GAP-R3, D-279: whose first name the check asks for. */
 const CHECK_WORD = { father: 'والدك', grandfather: 'جدك لأبيك', mother: 'والدتك', husband: 'زوجك', child: 'أحد أبنائك أو بناتك' } as const;
-type Screen = 'loading' | 'welcome' | 'check' | 'verified' | 'not-me' | 'closed' | 'invalid' | 'offline';
+type Screen = 'loading' | 'welcome' | 'check' | 'verified' | 'pending_confirm' | 'not-me' | 'closed' | 'invalid' | 'offline';
 
 export function InviteFlow({ token }: { token: string }) {
   const [screen, setScreen] = useState<Screen>('loading');
@@ -43,8 +43,16 @@ export function InviteFlow({ token }: { token: string }) {
     }
   }
   async function onNotMe() {
+    if (busy) return;
     setBusy(true);
     try { show(await notMe(token), 'not-me'); } catch (err) { setScreen(err instanceof NotFound ? 'invalid' : 'offline'); } finally { setBusy(false); }
+  }
+  async function onRelativesConfirm() {
+    if (busy) return;
+    setBusy(true);
+    try { await relativesConfirm(token); setScreen('pending_confirm'); }
+    catch (err) { setScreen(err instanceof NotFound ? 'invalid' : 'offline'); }
+    finally { setBusy(false); }
   }
 
   const v = view;
@@ -62,7 +70,17 @@ export function InviteFlow({ token }: { token: string }) {
 
       {/* #154 §2: the question is on the welcome page itself; «هذه الدعوة ليست لي» stays. The deployment check
           (ops/oracle/runtime/mvp/browser.mjs) fills the father's-name field on this screen and taps «لنبدأ» only if shown. */}
-      {(screen === 'welcome' || screen === 'check') && v && (
+      {(screen === 'welcome' || screen === 'check') && v && v.fallback === 'relatives_confirm' && (
+        <section className="flow">
+          <h1 ref={heading} tabIndex={-1} className="title">{`أهلًا ${v.inviteeName}`}</h1>
+          <p className="lead">دعاك <b>{v.inviterName}</b> إلى قُربى، ولا يتوفر سؤال تحقق آمن لهذه الدعوة الآن.</p>
+          <p className="hint">نرسل طلب تأكيد لأقاربك في الشجرة لتأكيد مكانك دون إضاعة أي محاولة.</p>
+          <button type="button" className="btn primary" onClick={onRelativesConfirm} disabled={busy}>{busy ? 'جارٍ الإرسال…' : 'أرسل لتأكيد الأقارب'}</button>
+          <button type="button" className="btn quiet" onClick={onNotMe} disabled={busy}>هذه الدعوة ليست لي</button>
+        </section>
+      )}
+
+      {(screen === 'welcome' || screen === 'check') && v && v.fallback !== 'relatives_confirm' && (
         <form className="flow" onSubmit={onVerify} noValidate>
           <h1 ref={heading} tabIndex={-1} className="title">{v.returning ? `أهلًا بعودتك يا ${v.inviteeName}` : `أهلًا ${v.inviteeName}`}</h1>
           {v.returning
@@ -81,6 +99,15 @@ export function InviteFlow({ token }: { token: string }) {
           <button type="submit" className="btn primary" disabled={busy || !father.trim()}>{busy ? 'جارٍ التحقق…' : 'تحقّق'}</button>
           <button type="button" className="btn quiet" onClick={onNotMe} disabled={busy}>هذه الدعوة ليست لي</button>
         </form>
+      )}
+
+      {screen === 'pending_confirm' && v && (
+        <section className="flow">
+          <h1 ref={heading} tabIndex={-1} className="title">علاقتك بالعائلة تحت التأكيد</h1>
+          <p className="lead">سألنا بعض أقاربك إن كانوا يعرفونك، وسنبلغك فور اكتمال التأكيد.</p>
+          <ChooseSignIn later />
+          <button type="button" className="btn quiet" onClick={onNotMe} disabled={busy}>هذه الدعوة ليست لي</button>
+        </section>
       )}
 
       {screen === 'verified' && v && (
