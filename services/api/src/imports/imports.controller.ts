@@ -35,6 +35,12 @@ export class ImportsController {
     const name = typeof req.query.name === 'string' ? req.query.name : null;
     return this.imports.preview(acc, await readBody(req), name);
   }
+  /** GAP-R6: purge drafts past their 14 days (and staging past its 30 days); any member's session may run it. */
+  @Post('purge-expired') @HttpCode(200) async purge(@Req() req: Request) { await this.acc(req); return { purged: await this.imports.purgeExpired() }; }
+  @Get(':id/rows') async rows(@Req() req: Request, @Param('id') id: string, @Query() q: Record<string, unknown>) { return this.imports.rows(await this.acc(req), id, q ?? {}); }
+  @Post(':id/decisions') @HttpCode(200) async decide(@Req() req: Request, @Param('id') id: string, @Body() b: Record<string, unknown>) { return this.imports.decide(await this.acc(req), id, b ?? {}, true); }
+  @Post(':id/bulk-preview') @HttpCode(200) async bulkPreview(@Req() req: Request, @Param('id') id: string, @Body() b: Record<string, unknown>) { return this.imports.decide(await this.acc(req), id, b ?? {}, false); }
+  @Post(':id/decisions/:decisionId/undo') @HttpCode(200) async undo(@Req() req: Request, @Param('id') id: string, @Param('decisionId') d: string) { return this.imports.undoDecision(await this.acc(req), id, d); }
   @Get(':id/people') async people(@Req() req: Request, @Param('id') id: string, @Query('q') q: string) { return this.imports.people(await this.acc(req), id, q); }
   @Get(':id') async get(@Req() req: Request, @Param('id') id: string) { return this.imports.view(await this.acc(req), id); }
   @Post(':id/encoding') @HttpCode(200) async encoding(@Req() req: Request, @Param('id') id: string, @Body() b: { ok?: unknown }) { return this.imports.confirmEncoding(await this.acc(req), id, b?.ok); }
