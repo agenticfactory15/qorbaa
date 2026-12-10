@@ -504,7 +504,7 @@ describe.skipIf(!testUrl)('WP3 join and lineage verification', () => {
 
   it('W3-21 an askee who blocked the claimant, or whom she blocked, is never asked', async () => {
     await family();
-    const s = await http().post('/api/join/start').send({ family: 'الاصطناعي', noTribe: true, gender: 'f', name: { given: 'ريم', father: 'فهد', grandfather: 'عبدالله' } });
+    const s = await http().post('/api/join/start').send({ family: 'الاصطناعي', noTribe: true, differentFamily: true, gender: 'f', name: { given: 'ريم', father: 'فهد', grandfather: 'عبدالله' } });
     const her = cookieOf(s);
     const herPerson = (await me(her)).me as string;
     // Written directly: before the claim she is not connected to them, so the blocks API cannot reach either side.
