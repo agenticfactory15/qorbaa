@@ -22,9 +22,12 @@ A new session has **no memory of earlier conversations**. Everything that matter
   [GEDCOM-IMPORT §8](product/GEDCOM-IMPORT.md#8-import-decisions-server-slice-wp1-234-d07d08gap-r6-f1-01f1-10-2026-12-10).
 - Web: the current screen sends `planHash` and re-plans on `plan_changed`. The WP1 UI slice (categories bar, bulk bar,
   comparison, undo list) is next.
-- Acceptance file `services/api/test/import-decisions.test.ts`: 20 of 21 pass; W1-04 «bulk same» fails with
-  ECONNREFUSED because the test builds two supertest requests before awaiting them (a harness defect in the test,
-  reported to its author; the behaviour passes when the calls are made one after the other).
+- Acceptance file `services/api/test/import-decisions.test.ts`: 21 of 21 after the W1-04 harness fix (two supertest
+  requests were built before being awaited).
+- Review follow-ups: the commit uses one connection; decide/undo lock the batch; the plan hash covers the body choices
+  (screen waits for the current hash); Maps/Sets and a batched candidate insert for large files; the undo does not
+  duplicate a link already on the anchor's own record; purge-expired needs a member. Tests in
+  `services/api/test/import-review.test.ts` and `ImportScreen.test.tsx`.
 
 ## #152 phase 1 and #154 first priority (2026-12-02, branch `work/gov152`, merged, NOT deployed)
 

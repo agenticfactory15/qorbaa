@@ -106,8 +106,13 @@ The family content moderator (D-070) does not approve imports; he handles report
   in `ambiguous`). **Precedence:** a row a stored decision covers follows its latest active decision; the body's
   `same`/`skip` still apply to the rows no decision covers (the current screen).
 - **Commit (D08).** The commit needs the plan's `planHash` (`plan_hash_required`) and refuses a stale one
-  (`plan_changed`). The hash covers the tree around the anchor (graph version and names), the batch's candidates, the
-  stored decisions and the plan they give with the anchor; choices re-sent in the body are re-checked as before. The
+  (`plan_changed`). The hash covers the tree around the anchor (graph version, names and the facts the engine reads),
+  the batch's candidates, the stored decisions, the anchor, and the normalized body choices (`same`, `skip` with
+  `leaveNew`, `sameInFile`, `rootPersonId`, `fill`, `edits`, `families`, `spousesOwn`, family-group membership), so a
+  choice changed after the plan is refused. The plan is sent with `leaveNew` (the new people left out) so it hashes the
+  same choices the commit sends; the screen keeps «استورد» disabled until the plan of the current choices has arrived.
+  The commit computes the hash on its own transaction (no second pool connection). A decision and its undo lock the
+  batch row and re-check `preview`, so neither can race a commit. The
   result adds `created`, `linked` (pending or applied links; a record linked at the commit leaves no copy person) and
   `deferred`; deferred rows are kept in `import_deferred` with the minimal data to complete them.
 - **Drafts (GAP-R6).** `draft_expires_at` = 14 days from the last activity (upload, plan, decision, undo, encoding).
@@ -116,7 +121,10 @@ The family content moderator (D-070) does not approve imports; he handles report
   sets and rollback records; only their staging goes after 30 days, as before.
 - **Undo after commit (D-152/#224).** The response carries `rollback: { removed, kept, keptPeople: [{ personId,
   reason: member | father_of_member | money_help_record | father_of_named }] }`. A kept person's link to someone who
-  was already in the tree (such as the anchor) moves to that person's own record, so the kept line stays attached.
+  was already in the tree (such as the anchor) moves to that person's own record (the one no import brought, first),
+  so the kept line stays attached; when the same link already exists there, the import's copy is deleted instead.
+- `POST /api/imports/purge-expired` needs a member with a person in the tree (`no_person` otherwise); it only removes
+  drafts past their time. No index on `import_decision(account_id)`: no query reads by it.
 - **Limits kept (they refuse with an error or say so):** `MAX_INDIVIDUALS` 100,000 and 50 MB (`gedcom_too_many`,
   `gedcom_too_large`); `MAX_DUPLICATES` 500 in-file pairs, reported by the `many_duplicates` issue; the Excel check
   lists its first 500 problems with their count in the message; the anchor picker's type-ahead shows 40 (the full search
