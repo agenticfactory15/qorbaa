@@ -89,3 +89,35 @@ The family content moderator (D-070) does not approve imports; he handles report
 - **Founding import (2026-11-13, D-091):** built as an operator command on the server (`docs/operations/FOUNDING-IMPORT.md`) and extended to the admin console by D-159: check → trial with a reconciliation report → commit only on a 100 % match → first invitation → rollback while nobody has joined. 100,000 individuals commit in about 11 s in the container (G14 target 5 min); measure again on the production server. Family ids of imported people are computed in memory (they link only to each other until an anchor is confirmed).
 - **Not built yet:** the father's legacy app (FR-016) in its own format, if it cannot export GEDCOM.
 - **Confirmations (FR-026):** the anchor and every «هو نفسه» are pending identity links; the affected person confirms if registered, otherwise two close verified relatives (not the author); one «لا» rejects. Until then the imported branch is its own island and nobody in the family sees it. `/confirmations` lists what waits for the member, including changes opened before he joined.
+
+## 8. Import decisions, server slice (WP1, #234 D07/D08/GAP-R6, F1-01…F1-10; 2026-12-10)
+
+- **Rows and lists.** Every person of a draft is in exactly one list: `newPeople`, `matchedPeople`, `unconnected`,
+  `skipped` (no name or sex, or «تخطَّ»), `left` («لا تضفه»), `ask` (a suggestion near the anchor), `deferred` («أجّل»).
+  `GET /api/imports/:id/rows?list=&offset=&limit=&q=&anchorXref=&anchorPersonId=` pages any list (and `people`,
+  `issues`) with its true `total`, by names (name, father, grandfather, family, years); the xref is secondary. A page is
+  at most 1,000 rows. The plan returns its lists in full with `totals` and `paged`; the view's `people` and `issues`
+  are first pages (2,000 / 500) with `totals` and `paged`.
+- **Decisions.** `POST /api/imports/:id/decisions` `{ action: add|skip|leave_out|same|defer, xrefs | category | list+q,
+  personId?, anchorXref, anchorPersonId }`; `POST …/bulk-preview` (same body) returns `{ count, dependents, ambiguous }`
+  and stores nothing; `POST …/decisions/:decisionId/undo`. Stored in `import_decision` (append-only; undo sets
+  `undone_at`). The state of each row is the replay of the active decisions, so an undo is exact. «هو نفسه» in bulk is
+  refused (`bulk_merge_refused`); a row with more than one candidate is never decided in bulk (left untouched, reported
+  in `ambiguous`). **Precedence:** a row a stored decision covers follows its latest active decision; the body's
+  `same`/`skip` still apply to the rows no decision covers (the current screen).
+- **Commit (D08).** The commit needs the plan's `planHash` (`plan_hash_required`) and refuses a stale one
+  (`plan_changed`). The hash covers the tree around the anchor (graph version and names), the batch's candidates, the
+  stored decisions and the plan they give with the anchor; choices re-sent in the body are re-checked as before. The
+  result adds `created`, `linked` (pending or applied links; a record linked at the commit leaves no copy person) and
+  `deferred`; deferred rows are kept in `import_deferred` with the minimal data to complete them.
+- **Drafts (GAP-R6).** `draft_expires_at` = 14 days from the last activity (upload, plan, decision, undo, encoding).
+  `POST /api/imports/purge-expired` and the maintenance job set expired drafts to `expired` and remove their staging
+  and candidates; a commit is then `410 draft_expired`. Committed imports keep their deferred items, decisions, change
+  sets and rollback records; only their staging goes after 30 days, as before.
+- **Undo after commit (D-152/#224).** The response carries `rollback: { removed, kept, keptPeople: [{ personId,
+  reason: member | father_of_member | money_help_record | father_of_named }] }`. A kept person's link to someone who
+  was already in the tree (such as the anchor) moves to that person's own record, so the kept line stays attached.
+- **Limits kept (they refuse with an error or say so):** `MAX_INDIVIDUALS` 100,000 and 50 MB (`gedcom_too_many`,
+  `gedcom_too_large`); `MAX_DUPLICATES` 500 in-file pairs, reported by the `many_duplicates` issue; the Excel check
+  lists its first 500 problems with their count in the message; the anchor picker's type-ahead shows 40 (the full search
+  is the rows endpoint).

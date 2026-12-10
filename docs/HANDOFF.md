@@ -14,6 +14,18 @@ Start at [Testing §6](quality/TESTING.md#6-product-wide-regression-entry-point)
 A new session has **no memory of earlier conversations**. Everything that matters is in this repository: decisions in the log, requirements in the spec, and this page for the state of the work. Keep this page current at the end of every work session.
 
 
+## 2026-12-10 · WP1 import decisions, server slice (branch `feat/wp1-import`, not merged, not deployed)
+
+- Migration 063 (`import_decision` append-only, `import_deferred`, `import_batch.draft_expires_at`, state `expired`).
+- `imports.service.ts`: one engine; stored decisions, paged rows, bulk preview, plan hash on commit, 14-day drafts,
+  rollback report. `write.ts`: linked records leave no copy person; kept lines stay attached (D-152). See
+  [GEDCOM-IMPORT §8](product/GEDCOM-IMPORT.md#8-import-decisions-server-slice-wp1-234-d07d08gap-r6-f1-01f1-10-2026-12-10).
+- Web: the current screen sends `planHash` and re-plans on `plan_changed`. The WP1 UI slice (categories bar, bulk bar,
+  comparison, undo list) is next.
+- Acceptance file `services/api/test/import-decisions.test.ts`: 20 of 21 pass; W1-04 «bulk same» fails with
+  ECONNREFUSED because the test builds two supertest requests before awaiting them (a harness defect in the test,
+  reported to its author; the behaviour passes when the calls are made one after the other).
+
 ## #152 phase 1 and #154 first priority (2026-12-02, branch `work/gov152`, merged, NOT deployed)
 
 Owner's instruction: merge, do not deploy; deployment only after he approves readiness (D-225). Phase report in Arabic:
