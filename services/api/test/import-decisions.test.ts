@@ -257,8 +257,9 @@ describe.skipIf(!testUrl)('WP1 import decisions (server)', () => {
     const { c, id } = await start(fahdFile);
     const s0 = await snapshot(c, id);
     for (const target of [{ xrefs: ['@I6@', '@I5@'] }, { category: 'ask' }, { list: 'ask', q: 'نورة' }]) {
-      for (const call of [decide(c, id, ASSUME.actions.same, target, { personId: P().noura }), bulkPreview(c, id, ASSUME.actions.same, target)]) {
-        const r = await call;
+      // Build each request only when it is awaited: two supertest requests built together race on one ephemeral server.
+      for (const call of [() => decide(c, id, ASSUME.actions.same, target, { personId: P().noura }), () => bulkPreview(c, id, ASSUME.actions.same, target)]) {
+        const r = await call();
         expect(r.status).toBe(ASSUME.bulkMergeRefused.status);
         expect(r.body.error).toBe(ASSUME.bulkMergeRefused.error);
       }
