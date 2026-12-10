@@ -66,15 +66,6 @@ export function seesClaimant(kin: Kinship, father: string, viewer: string, prese
   return !kin.male(viewer) || mahramOfDaughter(kin, father, viewer);
 }
 
-/** The inviter's relation to a claimant who is a child of `father`, in words, never a name (F4-05). */
-export function relationToChildOf(kin: Kinship, father: string, x: string): string {
-  if (x === father) return 'والدك';
-  const male = kin.male(x);
-  if (kin.children(father).includes(x)) return male ? 'أخوك' : 'أختك';
-  if (kin.parents(father).includes(x)) return male ? 'جدك' : 'جدتك';
-  if (kin.parents(father).some(p => kin.children(p).includes(x))) return male ? 'عمك' : 'عمتك';
-  return 'من أقارب والدك';
-}
 
 export interface WavePlan {
   caseId: string;
@@ -178,6 +169,11 @@ export async function pendingLineagePerson(db: Db, accountId: string): Promise<s
 export async function assertPendingAdd(db: Db, accountId: string, nodeId: string, kind: string): Promise<void> {
   const me = await pendingLineagePerson(db, accountId);
   if (me && (nodeId !== me || !(PENDING_RELATIONS as readonly string[]).includes(kind))) throw new ForbiddenException({ error: 'pending_scope' });
+}
+
+/** D-272 for a relation kind other than a spouse or child (mother, milk mother, maternal uncle…): refused while pending. */
+export async function assertNotPending(db: Db, accountId: string): Promise<void> {
+  if (await pendingLineagePerson(db, accountId)) throw new ForbiddenException({ error: 'pending_scope' });
 }
 
 /** D-272 for inviting: only one's own spouse or child. */

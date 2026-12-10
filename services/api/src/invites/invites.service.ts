@@ -120,7 +120,7 @@ export class InvitesService {
       [i.person_id, i.inviter_account_id],
     );
     const n = r.rows[0];
-    const check = this.state(i) === 'open' ? await this.checkNames(c, i.person_id, i.inviter_account_id) : null;
+    const check = this.state(i) === 'open' ? await this.checkNames(c, i.person_id, i.inviter_account_id, i.invitee_display_name) : null;
     return {
       kind: i.kind,
       state: this.state(i),
@@ -205,10 +205,13 @@ export class InvitesService {
    * the mother. Then, as before, a woman's husband when her father is not in the tree, then a recorded child. With no
    * safe question at all, `about` is null: the relatives confirm instead (F4-04).
    */
-  private async checkNames(c: Pool | PoolClient, personId: string, inviterAccount: string | null): Promise<{ about: Check | null; names: string[] }> {
+  private async checkNames(c: Pool | PoolClient, personId: string, inviterAccount: string | null, displayName = ''): Promise<{ about: Check | null; names: string[] }> {
     const inviter = inviterAccount ? (await c.query<Named>(
       'select p.id, n.given from person p join person_name n on n.person_id = p.id where p.account_id = $1 and p.removed_at is null', [inviterAccount])).rows[0] ?? null : null;
-    const disclosed = (x: Named) => !!inviter && (x.id ? x.id === inviter.id : sameName(x.given, inviter.given));
+    // The invite also shows the name the inviter typed for the invitee («سلمان بن خالد»): any name in it is disclosed too.
+    const words = displayName.replace(/[^\p{L}\s]/gu, ' ').split(/\s+/).filter(Boolean);
+    const shown = [...words, ...words.slice(1).map((w, k) => words[k] + w), ...words.slice(1).map((w, k) => `${words[k]} ${w}`)];
+    const disclosed = (x: Named) => shown.some(w => sameName(w, x.given)) || (!!inviter && (x.id ? x.id === inviter.id : sameName(x.given, inviter.given)));
     const safe = (xs: Named[]) => xs.length && !xs.some(disclosed) ? xs.map(x => x.given) : null;
     const options: [Check, () => Promise<Named[]>][] = [];
     const fathers = await this.fatherNames(c, personId);
@@ -233,7 +236,7 @@ export class InvitesService {
     await c.query('select id from person where id = $1 for update', [target.person_id]);
     const i = await this.load(c, token, true);
     if (!i || i.person_id !== target.person_id || this.state(i) !== 'open' || i.person_account) throw new ConflictException({ error: 'invite_closed' });
-    if ((await this.checkNames(c, i.person_id, i.inviter_account_id)).about) throw new ConflictException({ error: 'check_available' });
+    if ((await this.checkNames(c, i.person_id, i.inviter_account_id, i.invitee_display_name)).about) throw new ConflictException({ error: 'check_available' });
     await c.query('update invite set used_at = now() where id = $1', [i.id]);
     return { inviteId: i.id, personId: i.person_id, inviterAccountId: i.inviter_account_id };
   }
@@ -248,7 +251,7 @@ export class InvitesService {
       const i = await this.load(c, token, true);
       if (!i || i.person_id !== target.person_id) return null;
       if (this.state(i) !== 'open') return { verified: false, view: await this.view(c, i) };
-      const { about, names } = await this.checkNames(c, i.person_id, i.inviter_account_id);
+      const { about, names } = await this.checkNames(c, i.person_id, i.inviter_account_id, i.invitee_display_name);
       // No safe question: nothing to answer, so no attempt is spent; the page offers the relatives' confirmation.
       if (!about) return { verified: false, view: await this.view(c, i) };
       if (!names.some(n => sameName(n, fatherName))) {

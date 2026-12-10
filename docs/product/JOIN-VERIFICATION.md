@@ -15,7 +15,7 @@ A **new lineage claim** is a person not in the tree who says he is the son or da
 
 ## Waves (GAP-R2)
 - Each wave asks at most 3 people and lasts 7 days from its start. Wave 2 asks the next 3 eligible people, never the same ones. There is never a third wave.
-- `JoinService.sweepClaims(now)` moves the cases. It is idempotent, ignores `disputed` cases, and runs hourly from `MaintenanceService.run()`.
+- `JoinService.sweepClaims(now)` moves the cases, one transaction per case; a failure is logged and the others continue. It is idempotent, ignores `disputed` cases, and runs hourly from `MaintenanceService.run()`.
 
 ## Who is asked
 - **Who is eligible:** active accounts of living blood relatives of the claimed father, closest first. Among people equally close, the one recorded first in the tree comes first.
@@ -24,7 +24,9 @@ A **new lineage claim** is a person not in the tree who says he is the son or da
   - anyone with a block in either direction;
   - under the conservative policy, anyone who is not a family moderator (D-277).
 - **Women claimants (D-101, D-154, D-278):** a woman with the default name audience is asked only of women of the family and her mahrams through her father. Her mother is unknown, so nobody is counted through her.
-- **What askees see:** only the claimed nasab, the wave, the expiry and, where there is one, the invite context (the inviter's relation, never a name). The claimant never learns who was asked.
+- **What askees see:** only the claimed nasab, the wave, the expiry and, where there is one, the invite context. A family link carries only «أحد أفراد العائلة», never who shared it. A personal invite carries the inviter's relation, unless the inviter is a woman hidden from that askee. The claimant never learns who was asked.
+- **Moderators' queues:** a woman claimant's typed name is shown only to a moderator allowed to see it (D-101, D-278); others read «كريمة» and the relation.
+- **Answer window:** an ask can be answered only while its wave lasts (`409 ask_expired`).
 
 ## Thresholds (GAP-R1)
 Read from the family's latest `family_policy` when the case opens (no row means flexible):
@@ -37,14 +39,14 @@ Read from the family's latest `family_policy` when the case opens (no row means 
 | Custom | `rules.claim_lineage.required` (1–3); without it, the custom «إضافة نسب» approval decides |
 
 ## Pending scope (D-272)
-While the claim is unconfirmed and the claimant has no lineage family, he may add and invite only his own spouse and children. Anything else returns `403 pending_scope`. No family service is opened.
+While the claim is unconfirmed and the claimant has no lineage family, he may add and invite only his own spouse and children. Anything else returns `403 pending_scope`. This covers adding relatives, inviting, the profile's «أضف» for mother, milk mother and maternal uncle, linking a milk mother, and setting a mother on anyone but his own child. No family service is opened.
 
 ## Matching and the invite check
 - **Match tiers:** `/join/match` adds `tier`:
   - `exact`: the given name, father and grandfather fit one record;
   - `possible`: only the given name and father fit, or several records fit;
   - `none`: nothing fits.
-- **Same-name families (D-276):** `/join/start` for a name already used by a family returns `409 same_name_family_exists`. The response lists those families by their public card only (`ref`, `name`, `tribe`, `trees`, `card{about,stats}`). The joiner then either joins one of them (`familyRef` in claim, match or claim-child) or sends `differentFamily: true`, which creates the new family at once.
+- **Same-name families (D-276):** `/join/start` for a name already used by a family returns `409 same_name_family_exists`. The response lists those families by `ref`, `name`, `tribe` and `trees`. `card` holds `about` and `stats` only when the family has a published link page (/f/:slug); otherwise it is empty. The joiner then either joins one of them (`familyRef` in claim, match or claim-child) or sends `differentFamily: true`, which creates the new family at once.
 - **The invite check (GAP-R3, D-279)** never asks for a name the invite shows:
   - it asks for the father;
   - if the father is the inviter, it asks for the grandfather, or else the mother;

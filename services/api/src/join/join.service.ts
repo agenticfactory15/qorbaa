@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { track } from '../analytics/analytics';
 import type { Pool, PoolClient } from 'pg';
 import type { Kinship } from '@qurba/kinship';
@@ -15,7 +15,8 @@ import { createFamilyGroup, familyInviteUrl, familySlugAvailable, readFamilySlug
 import { inviteGuide, prompts, questionRelatives, type JoinChallenge, type Question } from './relatives';
 import { GovernanceService } from '../governance/governance.service';
 import { InvitesService } from '../invites/invites.service';
-import { askWave, claimPolicy, PENDING_LABEL, relationToChildOf, WAVE_DAYS, type ClaimPolicy } from './claims';
+import { askWave, claimPolicy, PENDING_LABEL, seesClaimant, WAVE_DAYS, type ClaimPolicy } from './claims';
+import { hiddenFrom, PRESENCE_DEFAULT_WOMEN, type Presence } from '../policy/presence';
 
 // Public invitation and «هذا أنا» (FR-006, FR-008). New claims use family questions.
 // Existing cases can still be answered from the inbox.
@@ -39,6 +40,8 @@ export interface JoinStatus {
   wave?: 1 | 2; waveExpiresAt?: string; label?: string; inviteContext?: InviteContext;
 }
 const PENDING_STATES = ['pending_confirm', 'disputed', 'expired_unlinked'];
+const FAMILY_LINK_RELATION = 'أحد أفراد العائلة';
+const HIDDEN_NAME = 'كريمة';
 const DEFAULT_POLICY: ClaimPolicy = { required: 1, moderatorsOnly: false, mode: 'flexible' };
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 type FamilyResult = { name: string; tribe: string | null; trees: number; suggested?: true };
@@ -92,6 +95,7 @@ const nasabOf = (n: ClaimName & { gender?: string }) => { const [g, ...up] = [n.
 
 @Injectable()
 export class JoinService {
+  private readonly logger = new Logger(JoinService.name);
   constructor(
     @Inject(PG) private readonly pool: Pool,
     @Inject(KinshipService) private readonly kinship: KinshipService,
@@ -394,7 +398,7 @@ export class JoinService {
     const returningAccount = !asChild
       ? (await this.pool.query<{ account_id: string | null }>('select account_id from person where id = $1', [target])).rows[0]?.account_id
       : null;
-    const inviteContext = asChild && scope.token ? await this.linkContext(scope.token, kin, target) : null;
+    const inviteContext = asChild && scope.token ? this.linkContext() : null;
     const claimed: ClaimedName = { ...n, ...(asChild ? { gender } : {}), ...(ownFamily ? { ownFamily } : {}),
       ...(returningAccount ? { returningAccount, ...(!scope.token ? { returningViaSearch: true } : {}) } : {}),
       ...(inviteContext ? { inviteContext } : {}) };
@@ -415,16 +419,13 @@ export class JoinService {
       : questionView(token, row.questions, row.attempts);
   }
 
-  /** F4-05: a claim opened through a family link keeps the link's context: the relation of whoever shared it, never a name. */
-  private async linkContext(token: string, kin: Kinship, father: string): Promise<InviteContext> {
-    const { rows: [row] } = token.startsWith('family:')
-      ? await this.pool.query<{ person: string | null }>(
-        `select p.id as person from family_invite_name n join kin_group g on g.id = n.group_id
-           left join person p on p.account_id = g.invite_created_by and p.removed_at is null where n.slug = lower($1)`, [token.slice('family:'.length)])
-      : await this.pool.query<{ person: string | null }>(
-        `select p.id as person from invite i left join person p on p.account_id = i.inviter_account_id and p.removed_at is null where i.token_hash = $1`, [hashToken(token)]);
-    const person = row?.person ?? null;
-    return { via: 'family_link', inviterRelation: person && kin.has(person) ? relationToChildOf(kin, father, person) : null };
+  /**
+   * F4-05: a claim opened through a family link keeps the link's context. Review of WP3: the relation of whoever shared
+   * the link would tell an unverified claimant (and non-mahram askees) who is in the tree, so only a fixed, non-identifying
+   * word is carried. (null was asked for; W3-18 requires a string.)
+   */
+  private linkContext(): InviteContext {
+    return { via: 'family_link', inviterRelation: FAMILY_LINK_RELATION };
   }
 
   /** A new lineage claim of this account still waiting or disputed: a second one is not opened meanwhile. */
@@ -453,10 +454,13 @@ export class JoinService {
          from kin_group g left join kin_group t on t.id = g.parent_group_id
         where g.kind = 'family' and g.merged_into is null and g.archived_at is null and family_key(g.name) = family_key($1)
         order by t.name nulls last, g.id limit 20`, [family]);
+    // The card holds only what the family already publishes on its own link page (/f/:slug, D-276): nothing for a
+    // family without a published link.
     const out = [];
     for (const r of rows) {
-      const { about, stats } = await this.familyInviteOverview(r.id);
-      out.push({ ref: r.id, name: r.name, tribe: r.tribe, trees: r.trees, card: { about, stats } });
+      const published = (await this.pool.query<{ slug: string | null }>('select invite_slug as slug from kin_group where id = $1', [r.id])).rows[0]?.slug;
+      const card = published ? (({ about, stats }) => ({ about, stats }))(await this.familyInviteOverview(r.id)) : {};
+      out.push({ ref: r.id, name: r.name, tribe: r.tribe, trees: r.trees, card });
     }
     return out;
   }
@@ -842,22 +846,59 @@ export class JoinService {
           and not exists (select 1 from verification_vote v where v.case_id = c.id and v.voter_account_id = $1)
         order by c.opened_at`, [accountId]);
     // Owner's note 27 (2026-11-17): the person asked about opens in the tree (for «ابن فلان», his father).
-    return r.rows.map(x => ({ id: x.id, nasab: nasabOf(x.claimed_name), father: x.claimed_name.father, given: x.claimed_name.given, targetId: x.target, askedAt: x.asked_at.toISOString(),
-      ...(x.method === 'child_of' ? { asChild: true, gender: x.claimed_name.gender === 'f' ? 'f' : 'm' } : {}),
-      ...(x.wave ? { wave: x.wave, expiresAt: x.expires_at.toISOString() } : {}),
-      ...(x.invite_context ? { inviteContext: x.invite_context } : {}) }));
+    const viewer = (await personOfAccount(this.pool, accountId))?.personId ?? null;
+    const out = [];
+    for (const x of r.rows) {
+      const context = x.invite_context && x.invite_context.inviterRelation && x.invite_context.via === 'personal_invite'
+        && !(await this.inviterVisible(x.id, viewer)) ? { ...x.invite_context, inviterRelation: null } : x.invite_context;
+      out.push({ id: x.id, nasab: nasabOf(x.claimed_name), father: x.claimed_name.father, given: x.claimed_name.given, targetId: x.target, askedAt: x.asked_at.toISOString(),
+        ...(x.method === 'child_of' ? { asChild: true, gender: x.claimed_name.gender === 'f' ? 'f' : 'm' } : {}),
+        ...(x.wave ? { wave: x.wave, expiresAt: x.expires_at.toISOString() } : {}),
+        ...(context ? { inviteContext: context } : {}) });
+    }
+    return out;
+  }
+
+  /** Review of WP3: a personal invite's relation is never shown about an inviter who is a woman hidden from the viewer (D-101). */
+  private async inviterVisible(caseId: string, viewer: string | null): Promise<boolean> {
+    const inv = (await this.pool.query<{ person: string | null; gender: string | null }>(
+      `select p.id as person, p.gender from verification_case c join invite i on i.id = c.invite_id
+         left join person p on p.account_id = i.inviter_account_id and p.removed_at is null where c.id = $1`, [caseId])).rows[0];
+    if (!inv?.person || inv.gender !== 'f') return true;
+    if (!viewer) return false;
+    const kin = await this.kinship.engineFor(inv.person);
+    return !!kin && kin.has(viewer) && !(await hiddenFrom(this.pool, kin, viewer, [inv.person])).size;
+  }
+
+  /**
+   * D-101, D-154, D-278: may this viewer see the name of the woman behind a case? A daughter's claim by her name audience
+   * through her father; an invited woman by her own audience in the tree.
+   */
+  private async claimantNameVisible(viewer: string | null, x: { method: string; target: string; subject: string; claimed_name: { gender?: string } }): Promise<boolean> {
+    if (x.claimed_name.gender !== 'f') return true;
+    if (!viewer) return false;
+    const kin = await this.kinship.engineFor(x.target);
+    if (!kin || !kin.has(viewer)) return false;
+    if (x.method !== 'child_of') return !(await hiddenFrom(this.pool, kin, viewer, [x.target])).size;
+    const own = (await personOfAccount(this.pool, x.subject))?.personId;
+    const presence = own ? (await this.pool.query<{ a: Presence | null }>('select presence_audience as a from effective_person_privacy where person_id = $1', [own])).rows[0]?.a ?? PRESENCE_DEFAULT_WOMEN : PRESENCE_DEFAULT_WOMEN;
+    return seesClaimant(kin, x.target, viewer, presence);
   }
 
   async vote(accountId: string, caseId: string, answer: unknown): Promise<{ state: string }> {
     if (answer !== 'yes' && answer !== 'dont_know' && answer !== 'not_him' && answer !== 'info_incorrect') throw bad('answer_invalid');
     if (!/^[0-9a-f-]{36}$/.test(caseId)) throw new NotFoundException({ error: 'not_found' });
     return tx(this.pool, async c => {
-      const asked = await c.query('select 1 from verification_ask where case_id = $1 and account_id = $2', [caseId, accountId]);
+      const asked = await c.query<{ wave: number }>('select wave from verification_ask where case_id = $1 and account_id = $2', [caseId, accountId]);
       if (!asked.rowCount) throw new ForbiddenException({ error: 'not_asked' });
       // The row lock makes the close atomic: two «نعم» at the same instant link once; a late answer changes nothing.
-      const v = (await c.query<{ state: string; subject_account_id: string; target_person_id: string; expires_at: Date; method: string; required_yes: number; claimed_name: ClaimName & { gender?: 'm' | 'f' }; invite_id: string | null }>(
-        'select state, subject_account_id, target_person_id, expires_at, method, required_yes, claimed_name, invite_id from verification_case where id = $1 for update', [caseId])).rows[0]!;
-      if (v.state === 'pending_confirm') return this.voteOnClaim(c, accountId, caseId, v, answer);
+      const v = (await c.query<{ state: string; subject_account_id: string; target_person_id: string; expires_at: Date; method: string; required_yes: number; claimed_name: ClaimName & { gender?: 'm' | 'f' }; invite_id: string | null; wave: number | null }>(
+        'select state, subject_account_id, target_person_id, expires_at, method, required_yes, claimed_name, invite_id, wave from verification_case where id = $1 for update', [caseId])).rows[0]!;
+      if (v.state === 'pending_confirm') {
+        // An ask lasts as long as its wave: answers given in time keep counting; a late one is refused.
+        if ((v.wave ?? 1) > asked.rows[0]!.wave || v.expires_at.getTime() <= Date.now()) throw new ConflictException({ error: 'ask_expired' });
+        return this.voteOnClaim(c, accountId, caseId, v, answer);
+      }
       if (v.state !== 'open' || v.expires_at.getTime() < Date.now()) return { state: v.state === 'open' ? 'expired' : v.state };
       // Cases opened before WP3 («open»): their own stored number of «نعم».
       const required = Math.max(1, v.required_yes);
@@ -966,26 +1007,35 @@ export class JoinService {
    * «expired_unlinked» for the moderator's help. Never a third wave; «disputed» is never touched; nothing is revoked.
    */
   async sweepClaims(now: Date = new Date()): Promise<{ nextWave: number; expiredUnlinked: number }> {
-    return tx(this.pool, async c => {
-      const { rows } = await c.query<{ id: string; method: 'child_of' | 'invite_confirm'; target_person_id: string; subject_account_id: string; wave: 1 | 2; family_id: string | null; moderators_only: boolean; claimed_name: ClaimedName; invite_id: string | null }>(
-        `select id, method, target_person_id, subject_account_id, wave, family_id, moderators_only, claimed_name, invite_id from verification_case
-          where state = 'pending_confirm' and expires_at <= $1 order by expires_at, id for update skip locked`, [now]);
-      let nextWave = 0, expiredUnlinked = 0;
-      for (const v of rows) {
-        if (v.wave === 1) {
+    const { rows: due } = await this.pool.query<{ id: string }>(
+      `select id from verification_case where state = 'pending_confirm' and expires_at <= $1 order by expires_at, id`, [now]);
+    let nextWave = 0, expiredUnlinked = 0;
+    // One short transaction per case: one failure is logged and never rolls back the others.
+    for (const { id } of due) {
+      try {
+        const moved = await tx(this.pool, async c => {
+          const v = (await c.query<{ id: string; method: 'child_of' | 'invite_confirm'; target_person_id: string; subject_account_id: string; wave: 1 | 2; family_id: string | null; moderators_only: boolean; claimed_name: ClaimedName; invite_id: string | null }>(
+            `select id, method, target_person_id, subject_account_id, wave, family_id, moderators_only, claimed_name, invite_id from verification_case
+              where id = $1 and state = 'pending_confirm' and expires_at <= $2 for update skip locked`, [id, now])).rows[0];
+          if (!v) return null;
+          if (v.wave === 2) {
+            await c.query(`update verification_case set state = 'expired_unlinked', closed_at = $2 where id = $1`, [v.id, now]);
+            return 'expired' as const;
+          }
           await c.query(`update verification_case set wave = 2, expires_at = $2::timestamptz + make_interval(days => $3) where id = $1`, [v.id, now, WAVE_DAYS]);
           const claimant = v.method === 'child_of' ? (await personOfAccount(c, v.subject_account_id))?.personId ?? null : null;
           const inviter = v.invite_id ? (await c.query<{ inviter_account_id: string | null }>('select inviter_account_id from invite where id = $1', [v.invite_id])).rows[0]?.inviter_account_id ?? null : null;
           await askWave(c, this.kinship, { caseId: v.id, method: v.method, target: v.target_person_id, subject: v.subject_account_id,
             gender: v.claimed_name.gender ?? 'm', claimantPerson: claimant, family: v.family_id, moderatorsOnly: v.moderators_only, inviter, wave: 2 });
-          nextWave++;
-        } else {
-          await c.query(`update verification_case set state = 'expired_unlinked', closed_at = $2 where id = $1`, [v.id, now]);
-          expiredUnlinked++;
-        }
+          return 'next' as const;
+        });
+        if (moved === 'next') nextWave++;
+        else if (moved === 'expired') expiredUnlinked++;
+      } catch (e) {
+        this.logger.warn(`claim sweep failed for case ${id}: ${(e as Error).message}`);
       }
-      return { nextWave, expiredUnlinked };
-    });
+    }
+    return { nextWave, expiredUnlinked };
   }
 
   /**
@@ -997,13 +1047,21 @@ export class JoinService {
       `select role, scope_id from role_assignment where account_id = $1 and ends is null and starts <= now() and role in ('family_moderator', 'super_admin')`, [accountId]);
     if (!roles.length) throw new ForbiddenException({ error: 'not_moderator' });
     const all = roles.some(r => r.role === 'super_admin');
-    const { rows } = await this.pool.query<{ id: string; state: string; claimed_name: ClaimName & { gender?: string }; method: string; target: string; opened_at: Date; closed_at: Date | null; family: string | null }>(
-      `select c.id, c.state, c.claimed_name, c.method, c.target_person_id as target, c.opened_at, c.closed_at, g.name as family
+    const { rows } = await this.pool.query<{ id: string; state: string; claimed_name: ClaimName & { gender?: string }; method: string; target: string; subject: string; opened_at: Date; closed_at: Date | null; family: string | null }>(
+      `select c.id, c.state, c.claimed_name, c.method, c.target_person_id as target, c.subject_account_id as subject, c.opened_at, c.closed_at, g.name as family
          from verification_case c left join kin_group g on g.id = c.family_id
         where c.state = $1 and c.method in ('child_of', 'invite_confirm') and ($2 or c.family_id = any($3::uuid[]))
         order by c.opened_at`, [state, all, roles.filter(r => r.role === 'family_moderator').map(r => r.scope_id)]);
-    return rows.map(x => ({ id: x.id, nasab: nasabOf(x.claimed_name), state: x.state, targetId: x.target, family: x.family,
-      asChild: x.method === 'child_of', openedAt: x.opened_at.toISOString(), ...(x.closed_at ? { closedAt: x.closed_at.toISOString() } : {}) }));
+    // A woman's typed name is shown only to a moderator who may see it; anyone else reads «كريمة» and the relation.
+    const viewer = (await personOfAccount(this.pool, accountId))?.personId ?? null;
+    const out = [];
+    for (const x of rows) {
+      const named = await this.claimantNameVisible(viewer, x);
+      out.push({ id: x.id, nasab: named ? nasabOf(x.claimed_name) : HIDDEN_NAME, ...(named ? {} : { relation: x.method === 'child_of' ? 'ابنة' : 'قريبة' }),
+        state: x.state, targetId: x.target, family: x.family,
+        asChild: x.method === 'child_of', openedAt: x.opened_at.toISOString(), ...(x.closed_at ? { closedAt: x.closed_at.toISOString() } : {}) });
+    }
+    return out;
   }
 
   /**
