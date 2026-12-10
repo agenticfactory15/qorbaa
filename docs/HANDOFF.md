@@ -1,5 +1,21 @@
 # Handoff: where the work stands (read this at the start of every new session)
 
+## 2026-12-10 · Family apps R1: integrated UX round for owner approval (PR #236, NOT merged)
+
+The owner's directive «استكمال واعتماد تجربة المستخدم لقربى — PR #236» was done in `prototype/family-apps-r1/` only.
+- Public page: games, Qorbaa's own kinship card, news tied to services, the app icon caption, the reassurances and the three steps.
+- Search: name and tribe, exact matches before possible ones, no duplicate family before review, and the choice between the app and general Qorbaa.
+- Customization: 8 full themes, three logo modes plus an AI prompt, messages with where they appear, the notification policy question and the lock.
+- Invitee: tree count instead of a joined count, install as the main action, all outcome states including revoked notifications.
+- Import: 7 categories, dependents, safe undo, and an anchor required for #234.
+- Unified add-relatives service: adds for a target person, with matching cases and invite rules.
+- Also: 13-item completion, closable reminders, setup split from governance, admin from inside the app, and the screen access map.
+`DELIVERY.md` holds the 7 sections, including the UX01–37 and FB-AC01–16 matrices.
+Tests: `tests/walk.cjs`, 61 scenarios, in Chromium only (a simulation, not real devices). The suite fails on an empty run, a page error or a console error. The result is in WORKLOG.
+Bugs the tests found in the prototype and that were fixed: import undo with dependents, an unhandled clipboard rejection, the edit-back loop, and logo text contrast.
+Prototype link: https://claude.ai/artifact/DHSnCa8EdEw6spBd2eUcs7 (v5). The test factory was not run or changed. No product code was changed. Nothing was deployed.
+Next: the owner's approval of the integrated UX.
+
 ## 2026-12-10 · Family apps R1: prototype completed to the owner's UX package (PR #237 → PR #236, NOT merged)
 
 The owner approved the UX package (PR #237, branch `docs/ux-owner-handoff-2026-12-10`, read only) and asked to complete the
