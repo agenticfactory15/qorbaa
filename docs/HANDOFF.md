@@ -11,7 +11,7 @@ The owner's directive «استكمال واعتماد تجربة المستخد�
 - Unified add-relatives service: adds for a target person, with matching cases and invite rules.
 - Also: 13-item completion, closable reminders, setup split from governance, admin from inside the app, and the screen access map.
 `DELIVERY.md` holds the 7 sections, including the UX01–37 and FB-AC01–16 matrices.
-Tests: `tests/walk.cjs`, 61 scenarios, in Chromium only (a simulation, not real devices). The suite fails on an empty run, a page error or a console error. The result is in WORKLOG.
+Tests: `tests/walk.cjs`, 61 scenarios, in Chromium only (a simulation, not real devices). The suite fails on an empty run, a page error or a console error. Result: 61/61 PASS, exit 0, on the final build.
 Bugs the tests found in the prototype and that were fixed: import undo with dependents, an unhandled clipboard rejection, the edit-back loop, and logo text contrast.
 Prototype link: https://claude.ai/artifact/DHSnCa8EdEw6spBd2eUcs7 (v5). The test factory was not run or changed. No product code was changed. Nothing was deployed.
 Next: the owner's approval of the integrated UX.

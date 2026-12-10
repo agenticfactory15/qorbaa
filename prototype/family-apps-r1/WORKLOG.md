@@ -50,3 +50,9 @@ Not re-read: architecture/feasibility studies (done by Antigravity; not repeated
   `store.ts` (intents, conditions, completion rule, history, localStorage resume). `mock.ts`: auth/me follows the state.
 - Test: build, serve dist on :5181, `node tests/walk.cjs` → 46/46, exit 0. It fails on pageerror/console.error, exit 1 on failure.
 - Gaps (◐) are listed in `DELIVERY.md`. Resume: start from the owner's review of the prototype.
+
+## 2026-12-10 · Integrated UX round (owner directive for PR #236)
+- All 12 directive sections implemented in `src/` (see DELIVERY.md §1–§3).
+- Tests: `tests/walk.cjs` 61/61 PASS, exit 0, on the final build (index-hx418tAc.js / index-C8XM83Yb.css). The suite fails on an empty run. Typecheck is clean.
+- Bugs the tests caught and that were fixed: import undo restored dependents to «review»; an unhandled clipboard rejection; the «عدّل البيانات» stack loop; logo name contrast. Also made the orbit pills readable in dark mode and at 320px.
+- Published as artifact v5: https://claude.ai/artifact/DHSnCa8EdEw6spBd2eUcs7
