@@ -28,7 +28,7 @@ type Handler = (body: Record<string, unknown>, q: URLSearchParams) => unknown;
 const routes: Record<string, Handler> = {
   // The real frame asks for the session once per page load and keeps the answer; the join and invite flows never ask it,
   // so the prototype always answers with a member and the flows decide what is shown.
-  'GET /api/auth/me': () => ({ signedIn: true, password: null, google: true }),
+  'GET /api/auth/me': () => ({ signedIn: get().signedIn, password: null, google: true }),
   'GET /api/auth/methods': () => ({ google: true, password: true, mail: true }),
   'GET /api/inbox': () => ({ items: get().announcements.map((a, i) => ({ id: `a${i}`, kind: 'announcement', text: a.text, href: '/inbox', createdAt: a.at, read: false })), unread: get().announcements.length }),
   'GET /api/threads/unread': () => ({ unread: 0 }),

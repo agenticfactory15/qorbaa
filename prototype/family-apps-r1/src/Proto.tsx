@@ -1,72 +1,92 @@
-// The prototype's frame: the journey launcher, the device, and the separate demo control panel (not part of the
-// product). Each screen id maps to a prototype screen or, for 'real', to the real app route in RealApp.
+// The prototype's frame: the device (starting on Qorbaa's public page) and the separate lab panel (not part of the
+// product) with the scenario list and the conditions. Each screen id maps to a prototype screen or, for 'real', to
+// the real app route in RealApp.
 import { useState } from 'react';
 import { Device, HomeScreen } from './device';
 import { RealApp } from './shell';
-import { start, reset, set, useStore, type Device as D, type Entitlement, type Journey, type Eligibility } from './store';
-import { ImportFile, InviteKit, ModeratorOffer, Offer, Published, Stepper } from './founder';
+import { start, reset, set, useStore, type Device as D, type Entitlement, type Journey, type Eligibility, type State } from './store';
+import * as F from './founder';
 import { Wizard } from './wizard';
 import * as M from './member';
+import * as R from './relatives';
+import * as K from './completion';
 import { Console } from './console';
+import { Public, SignIn } from './landing';
 
 const SCREENS: Record<string, () => JSX.Element> = {
-  offer: Offer, 'import-file': ImportFile, wizard: Wizard, published: Published, 'invite-kit': InviteKit,
-  whatsapp: M.WhatsApp, 'wa-open': M.WaOpen, landing: M.Landing, homescreen: HomeScreen, launch: M.Launch, 'lost-context': M.LostContext,
-  push: M.Push, 'push-denied': M.PushDenied, 'push-fail': M.PushFail, barrier: M.Barrier, handoff: M.Handoff, eligibility: M.Eligibility,
-  'not-eligible': M.NotEligible, fallback: M.Fallback, 'choose-app': M.ChooseApp, welcome: M.Welcome, suspended: M.Suspended, offline: M.Offline,
-  'switch-app': M.SwitchApp, console: Console, real: RealApp,
+  public: Public, signin: SignIn,
+  family: F.Family, results: F.Results, existing: F.Existing, method: F.Method, account: F.Account, upload: F.Upload, anchor: F.Anchor,
+  review: F.Review, draft: F.Draft, 'import-done': F.ImportDone, photo: F.Photo, 'photo-pending': F.PhotoPending, manual: F.Manual,
+  wizard: Wizard, 'publish-pending': F.PublishPending, published: F.Published, 'invite-kit': F.InviteKit,
+  whatsapp: M.WhatsApp, 'wa-open': M.WaOpen, invite: M.Invite, homescreen: HomeScreen, launch: M.Launch, 'lost-context': M.LostContext,
+  push: M.Push, 'push-denied': M.PushDenied, 'push-fail': M.PushFail, verify: M.Verify, grand: M.Grand, challenge: M.ChallengeScreen,
+  personal: M.Personal, 'save-account': M.SaveAccount, handoff: M.Handoff, checking: M.Checking, pending: M.Pending, nonlineage: M.NonLineage,
+  unmatched: M.Unmatched, 'choose-app': M.ChooseApp, 'inv-expired': M.InviteProblem, 'inv-used': M.InviteProblem, 'inv-notmine': M.InviteProblem,
+  welcome: M.Welcome, suspended: M.Suspended, offline: M.Offline,
+  relatives: R.Relatives, 'rel-menu': R.RelMenu, 'rel-form': R.RelForm, 'rel-review': R.RelReview, 'rel-done': R.RelDone, requests: R.Requests,
+  bulk: R.Bulk, 'bulk-review': R.BulkReview, 'bulk-done': R.BulkDone,
+  completion: K.Completion, 'invite-list': K.InviteList, 'life-review': K.LifeReview, setup: K.Setup,
+  console: Console, real: RealApp,
 };
 
-export const JOURNEYS: { id: Journey; title: string; who: string; text: string }[] = [
-  { id: 'A', title: 'مؤسس عائلة جديدة', who: 'عبدالرحمن', text: 'أنشئ شجرتك ← خصص تطبيقك ← ادعُ عائلتك' },
-  { id: 'B', title: 'مشرف عائلة قائمة', who: 'عبدالرحمن', text: 'فعّل تطبيق العائلة دون إعادة الشجرة أو الأعضاء' },
-  { id: 'C', title: 'عضو جديد مدعو', who: 'فيصل', text: 'من رسالة واتساب إلى التثبيت والإشعارات والانضمام' },
-  { id: 'D', title: 'عضو في قربى من قبل', who: 'تركي', text: 'ثبّت تطبيق عائلتك بحسابك الحالي وبياناتك كما هي' },
-  { id: 'F', title: 'إدارة التطبيق بعد النشر', who: 'عبدالرحمن', text: 'الهوية، النسخ، العنوان، الوحدات، الدعوات، الإحصاءات، الإعلانات، الاشتراك' },
+export const JOURNEYS: { id: Journey; title: string }[] = [
+  { id: 'P', title: 'الصفحة العامة (البداية)' },
+  { id: 'A', title: 'مؤسس: تطبيق للعائلة' },
+  { id: 'H', title: 'شجرة فقط: استيراد أو إنشاء' },
+  { id: 'B', title: 'مشرف عائلة قائمة' },
+  { id: 'C', title: 'قريب مدعو' },
+  { id: 'D', title: 'عضو سابق في قُربى' },
+  { id: 'F', title: 'إدارة التطبيق' },
+  { id: 'G', title: 'إضافة الأقارب' },
+  { id: 'I', title: 'اكتمال البيانات' },
+  { id: 'J', title: 'أنت تجمع عائلتكم' },
 ];
-
-function Launcher() {
-  return (
-    <div className="launcher" dir="rtl">
-      <h1>تطبيقات العائلات المستقلة · نموذج تفاعلي (R1)</h1>
-      <p className="hint">اختر رحلة لتبدأها من أولها. لوحة التجربة تغيّر الجهاز والحالات، ويمكنك إعادة أي رحلة في أي وقت. كل ما يخص نظام الجوال أو واتساب أو الخادم <span className="proto-sim">محاكاة</span>.</p>
-      <ul className="journeys">{JOURNEYS.map(j => (
-        <li key={j.id}><button type="button" onClick={() => start(j.id)}><b>{j.title}</b><span>{j.text}</span><small>الشخصية: {j.who}</small></button></li>
-      ))}</ul>
-    </div>
-  );
-}
 
 const opt = <T extends string>(label: string, value: T, options: [T, string][], on: (v: T) => void) => (
   <label className="pp-field"><span>{label}</span><select value={value} onChange={e => on(e.target.value as T)}>{options.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
 );
+const chk = (label: string, k: keyof State, s: State) => (
+  <label className="pp-check"><input type="checkbox" checked={Boolean(s[k])} onChange={e => set({ [k]: e.target.checked } as Partial<State>)} /> {label}</label>
+);
 
-/** The demo control panel: not part of the product. */
+/** The lab panel: not part of the product. */
 function Panel() {
   const s = useStore();
   const [open, setOpen] = useState(false);
   return (
     <aside className={`proto-panel${open ? ' open' : ''}`} dir="rtl" aria-label="لوحة التجربة">
-      <button type="button" className="pp-toggle" onClick={() => setOpen(!open)}>{open ? 'إخفاء لوحة التجربة' : 'لوحة التجربة'}</button>
+      <button type="button" className="pp-toggle" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? 'إخفاء لوحة التجربة' : 'لوحة التجربة'}</button>
       <div className="pp-body">
-        <p className="pp-note">ليست جزءًا من التطبيق. تغيّر الجهاز والحالات لتجربة كل مسار.</p>
-        <div className="pp-row"><button type="button" onClick={() => reset()}>كل الرحلات</button>{s.journey && <button type="button" onClick={() => start(s.journey!)}>أعد الرحلة {s.journey}</button>}</div>
-        <h3>الرحلات</h3>
+        <p className="pp-note">ليست جزءًا من التطبيق. اختر سيناريو أو غيّر الحالات. ما يخص نظام الجوال أو واتساب أو الخادم <span className="proto-sim">محاكاة</span>، والأرقام أمثلة.</p>
+        <div className="pp-row"><button type="button" onClick={() => reset()}>ابدأ من جديد</button>{s.journey && <button type="button" onClick={() => start(s.journey!)}>أعد السيناريو</button>}</div>
+        <h3>السيناريوهات</h3>
         <div className="pp-row wrap">{JOURNEYS.map(j => <button key={j.id} type="button" aria-pressed={s.journey === j.id} onClick={() => start(j.id)}>{j.id} · {j.title}</button>)}</div>
-        <h3>الجهاز والدخول</h3>
+        <h3>الجهاز والدعوة</h3>
         {opt<D>('الجهاز', s.device, [['android', 'أندرويد (Chrome)'], ['iphone', 'آيفون (iOS 17، سفاري)'], ['iphone_old', 'آيفون قديم (iOS 15)'], ['desktop', 'حاسوب']], v => set({ device: v }))}
-        {opt('فتح الرابط من', s.entry, [['whatsapp', 'متصفح واتساب الداخلي'], ['browser', 'المتصفح مباشرة']], v => set({ entry: v as 'whatsapp' | 'browser' }))}
-        {opt('نوع الدعوة', s.inviteKind, [['family', 'رابط العائلة'], ['personal', 'دعوة شخصية']], v => set({ inviteKind: v as 'family' | 'personal' }))}
-        {opt('حالة الدعوة', s.inviteState, [['open', 'صالحة'], ['expired', 'منتهية'], ['used', 'مستخدمة من قبل']], v => set({ inviteState: v as 'open' }))}
+        {opt('فتح الرابط من', s.entry, [['whatsapp', 'متصفح واتساب الداخلي'], ['browser', 'المتصفح مباشرة']], v => set({ entry: v }))}
+        {opt('نوع الدعوة', s.inviteKind, [['family', 'رابط العائلة (عامة)'], ['personal', 'دعوة شخصية']], v => set({ inviteKind: v }))}
+        {opt('حالة الدعوة', s.inviteState, [['open', 'صالحة'], ['expired', 'منتهية'], ['used', 'مستعملة من قبل']], v => set({ inviteState: v }))}
+        {opt('مجتمع العائلة', s.community, [['established', 'قائم (انضم كثيرون)'], ['large', 'شجرة كبيرة'], ['new', 'جديد']], v => set({ community: v }))}
+        {chk('ضياع سياق الدعوة بعد التثبيت (آيفون)', 'lostContext', s)}
         <h3>الإشعارات</h3>
-        {opt('سياسة العائلة', s.live.policy, [['mandatory', 'إلزامية (الافتراضي)'], ['optional', 'اختيارية']], v => set(x => ({ live: { ...x.live, policy: v as 'mandatory' }, draft: { ...x.draft, policy: v as 'mandatory' } })))}
-        <label className="pp-check"><input type="checkbox" checked={s.providerFail} onChange={e => set({ providerFail: e.target.checked })} /> تعطل مؤقت لدى مزود الإشعارات</label>
-        <label className="pp-check"><input type="checkbox" checked={s.lostContext} onChange={e => set({ lostContext: e.target.checked })} /> ضياع سياق الدعوة بعد التثبيت (آيفون)</label>
+        {opt('سياسة العائلة', s.live.policy, [['mandatory', 'مطلوبة (الافتراضي)'], ['optional', 'اختيارية']], v => set(x => ({ live: { ...x.live, policy: v }, draft: { ...x.draft, policy: v } })))}
+        {chk('تعطل مؤقت لدى مزود الإشعارات', 'providerFail', s)}
+        <h3>التحقق والأهلية</h3>
+        {opt<Eligibility>('نتيجة التحقق', s.eligibility, [['eligible', 'من نسب العائلة'], ['pending', 'صلة تحت التأكيد (زوج/أبناء)'], ['nonlineage', 'قريب من غير النسب'], ['unmatched', 'لا تطابق'], ['multi', 'مؤهل لأكثر من تطبيق']], v => set({ eligibility: v }))}
+        {chk('أسماء متشابهة (يحتاج اسم الجد)', 'similarNames', s)}
+        <h3>التأسيس والاستيراد</h3>
+        {opt('نتيجة البحث عن العائلة', s.searchResult, [['none', 'لا توجد'], ['one', 'عائلة واحدة'], ['multi', 'أكثر من عائلة'], ['error', 'خطأ في الاتصال']], v => set({ searchResult: v }))}
+        {opt('دورك في العائلة الموجودة', s.existingRole, [['moderator', 'مشرف'], ['member', 'عضو']], v => set({ existingRole: v }))}
+        {opt('ترميز ملف GEDCOM', s.encoding, [['ok', 'UTF-8 سليم'], ['bad', 'Windows-1256']], v => set({ encoding: v }))}
+        {opt('نتيجة النشر', s.publishResult, [['ok', 'ينجح'], ['pending', 'قيد المعالجة'], ['error', 'خطأ']], v => set({ publishResult: v }))}
+        {opt('تثبيت التطبيق لدى الأعضاء', s.installState, [['none', 'لم يثبّته أحد'], ['installed', 'ثبّته أحدهم'], ['unknown', 'غير معروف']], v => set({ installState: v }))}
+        <h3>إضافة الأقارب</h3>
+        {opt('نتيجة المطابقة', s.relMatch, [['new', 'جديد'], ['found', 'سجل موجود'], ['ambiguous', 'أكثر من سجل'], ['duplicate', 'مكرر'], ['noFamily', 'العائلة غير موجودة'], ['noRecord', 'لا سجل']], v => set({ relMatch: v }))}
+        {opt('قرار الحوكمة', s.relGov, [['saved', 'يُحفظ مباشرة'], ['pending', 'يحتاج موافقة'], ['rejected', 'مرفوض']], v => set({ relGov: v }))}
+        <h3>الاشتراك والاتصال</h3>
+        {opt<Entitlement>('حالة الاشتراك', s.entitlement, [['trial', 'تجريبي'], ['active', 'مفعّل'], ['grace', 'فترة سماح'], ['expired', 'منتهٍ'], ['suspended', 'موقوف']], v => set({ entitlement: v }))}
+        {chk('بلا اتصال بالإنترنت', 'offline', s)}
         {s.push === 'bound' && <button type="button" onClick={() => set({ push: 'revoked' })}>اسحب إذن الإشعارات من الإعدادات</button>}
-        <h3>الأهلية والاشتراك</h3>
-        {opt<Eligibility>('نتيجة الأهلية', s.eligibility, [['eligible', 'مؤهل لتطبيق العائلة'], ['secondary', 'من عائلة أخرى (أمه أو زوجته من الوادي)'], ['unverified', 'لم تثبت الأهلية'], ['multi', 'مؤهل لأكثر من تطبيق']], v => set({ eligibility: v }))}
-        {opt<Entitlement>('حالة الاشتراك', s.entitlement, [['trial', 'تجريبي'], ['active', 'مفعّل'], ['grace', 'مهلة'], ['expired', 'منتهٍ'], ['suspended', 'معلّق']], v => set({ entitlement: v }))}
-        <label className="pp-check"><input type="checkbox" checked={s.offline} onChange={e => set({ offline: e.target.checked })} /> بلا اتصال بالإنترنت</label>
         <h3>ما حدث (محاكاة)</h3>
         <ul className="pp-log">{s.log.map((l, i) => <li key={i}>{l}</li>)}</ul>
       </div>
@@ -76,16 +96,14 @@ function Panel() {
 
 export function Proto() {
   const s = useStore();
-  const Screen = SCREENS[s.screen];
+  const Screen = SCREENS[s.screen] ?? Public;
   return (
     <div className="proto" dir="rtl">
-      {s.screen === 'launcher' || !Screen ? <Launcher /> : (
-        <Device>
-          {(s.journey === 'A') && <Stepper />}
-          <ModeratorOffer />
-          {s.offline && s.screen === 'real' ? <M.Offline /> : <Screen />}
-        </Device>
-      )}
+      <Device>
+        <F.Stepper />
+        <F.ModeratorOffer />
+        {s.offline && s.screen !== 'public' ? <M.Offline /> : <Screen />}
+      </Device>
       <Panel />
     </div>
   );

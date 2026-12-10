@@ -4,22 +4,20 @@
 import { useEffect, useMemo, type MouseEvent } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server.browser';
 import { Root } from '@web/Root';
-import { AppIcon } from './ui';
-import { get, go, note, OPTIONAL_MODULES, set, shown, useStore } from './store';
+import { AppIcon, Ring } from './ui';
+import { completion, get, go, note, OPTIONAL_MODULES, set, shown, useStore } from './store';
 
 /** Where a real link goes in the prototype: some routes are the prototype's own screens. */
 export function routeLink(href: string) {
-  const s = get();
   const path = href.replace(/^https?:\/\/[^/]+/, '');
-  // Member onboarding: reaching the app's home before eligibility is checked goes to the eligibility step first.
-  if ((s.journey === 'C' || s.journey === 'D') && s.screen === 'real' && s.push !== 'bound' && s.push !== 'exception' && /^\/(tree|feed)?\/?$/.test(path) && s.signedIn) return go('eligibility');
-  // Signing in (Google, e-mail): simulated; the member continues to the eligibility check in journeys C and D.
-  if (path.startsWith('/api/auth/') || path.startsWith('/signin')) {
-    set({ signedIn: true }); note('حُفظ الدخول (محاكاة Google أو البريد)');
-    return s.journey === 'C' || s.journey === 'D' ? go('eligibility') : go('real:/tree');
+  // Signing in from a real screen (Google, e-mail) is simulated.
+  if (path.startsWith('/api/auth/') || path.startsWith('/signin') || path.startsWith('/sign-in')) {
+    if (!get().signedIn) { set({ signedIn: true, account: true }); note('حُفظ الدخول (محاكاة Google أو البريد)'); }
+    return go('real:/tree');
   }
-  // Founder: «استورد ملف العائلة» opens the prototype's file step, then the real import summary.
-  if (path === '/import' && s.journey === 'A') return go('import-file');
+  // The real import link opens the prototype's import stages; the real join opens the family search.
+  if (path === '/import') return go('method');
+  if (path === '/join') return go('family');
   go('real:' + path);
 }
 
@@ -51,6 +49,7 @@ export function RealApp() {
       {css && <style>{css}</style>}
       {s.previewing && <div className="preview-bar" role="status">معاينة بهوية المسودة، لم تُنشر بعد
         <button type="button" onClick={() => { set({ previewing: false, host: s.published ? 'family' : 'qorbaa', chrome: s.published ? 'standalone' : 'browser' }); go('wizard'); }}>عودة إلى التخصيص</button></div>}
+      {s.signedIn && !s.previewing && s.journey !== 'B' && <button type="button" className="cmp-chip" onClick={() => go('completion')}><Ring value={completion(s)} size={30} /><span>اكتمال بياناتك</span></button>}
       <Root key={s.path} path={path} search={search} />
     </div>
   );

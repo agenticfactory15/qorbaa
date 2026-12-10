@@ -1,5 +1,15 @@
 # Handoff: where the work stands (read this at the start of every new session)
 
+## 2026-12-10 · Family apps R1: prototype completed to the owner's UX package (PR #237 → PR #236, NOT merged)
+
+The owner approved the UX package (PR #237, branch `docs/ux-owner-handoff-2026-12-10`, read only) and asked to complete the
+prototype in PR #236 to it. Done in `prototype/family-apps-r1/` only: public page as the default start (U01), founder intents
+and the three-stage import (U02/U07), invitee and verification (U03/U04), customize/publish/console with the six owner
+decisions (U05), adding relatives single and bulk (U06), private completion and «أنت تجمع عائلتكم» (U08/U09), resume after
+reload. `tests/walk.cjs` now fails on any page/console error and exits non-zero: 46/46 PASS in Chromium (simulation, not real
+devices). AC matrix UX01–UX37 (✓/◐ with gaps) and the differences from the reference in `DELIVERY.md`. The test factory was not
+run or changed (package instruction). Next: the owner's approval of the prototype, then a separate technical design track.
+
 ## 2026-12-09 · Family apps R1: interactive UX prototype (PR #236, branch `prototype/white-label-r1`, NOT merged)
 
 Owner's mandate (D-262): UX design and an interactive prototype only; stop at submission for his approval. No technical plan,

@@ -1,7 +1,7 @@
 // Shared pieces of the prototype: the family app's generated icon (R2.3), the brand colour scope that re-colours the
 // real screens through the design tokens, and the «محاكاة» marker for anything the device or a service would do.
 import type { CSSProperties, ReactNode } from 'react';
-import type { AppConfig } from './store';
+import { back, type AppConfig } from './store';
 
 const hex = (h: string) => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
 const toHex = (c: number[]) => '#' + c.map(v => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0')).join('');
@@ -58,3 +58,35 @@ export const Sim = ({ children, style }: { children?: ReactNode; style?: CSSProp
   <span className="proto-sim" style={style} title="هذا الجزء محاكاة في النموذج">محاكاة{children ? ` · ${children}` : ''}</span>
 );
 export const COVERS = ['linear-gradient(135deg, var(--primary), var(--primary-strong))', 'radial-gradient(circle at 30% 20%, var(--gold-soft), var(--primary) 70%)', 'repeating-linear-gradient(45deg, var(--primary) 0 18px, var(--primary-strong) 18px 36px)'];
+
+/** «رجوع»: back to the previous screen of the journey (the history is kept in the store). */
+export function Back({ label = 'رجوع', onClick }: { label?: string; onClick?: () => void }) {
+  return <button type="button" className="btn quiet small back" onClick={onClick ?? back}>{label}</button>;
+}
+
+/** A confirmation sheet: nothing happens before «تأكيد» (rollback, revoke, send, discard). */
+export function Confirm({ title, children, yes, onYes, onNo, danger }: { title: string; children?: ReactNode; yes: string; onYes: () => void; onNo: () => void; danger?: boolean }) {
+  return (
+    <div className="dev-scrim" role="dialog" aria-modal="true" aria-label={title}><div className="os-sheet r1-confirm">
+      <h2 className="subtitle">{title}</h2>
+      {children}
+      <div className="os-actions"><button type="button" onClick={onNo}>رجوع</button><button type="button" className={danger ? 'os-primary danger' : 'os-primary'} onClick={onYes} autoFocus>{yes}</button></div>
+    </div></div>
+  );
+}
+
+/** The private completion ring (owner's decision 6): a percentage, or a check when no reminder is left. */
+export function Ring({ value, size = 56 }: { value: number | null; size?: number }) {
+  const r = 22, c = 2 * Math.PI * r, v = value ?? 100;
+  return (
+    <svg className="ring" width={size} height={size} viewBox="0 0 56 56" role="img" aria-label={value == null ? 'لا تذكيرات متبقية' : `اكتمال بياناتك ${value}٪`}>
+      <circle cx="28" cy="28" r={r} fill="none" stroke="var(--line)" strokeWidth="6" />
+      <circle cx="28" cy="28" r={r} fill="none" stroke="var(--primary)" strokeWidth="6" strokeLinecap="round" strokeDasharray={`${(c * v) / 100} ${c}`} transform="rotate(-90 28 28)" />
+      <text x="28" y="33" textAnchor="middle" fontSize="14" fontWeight="700" fill="var(--ink)">{value == null ? '✓' : `${v.toLocaleString('ar-SA')}٪`}</text>
+    </svg>
+  );
+}
+
+/** Qorbaa's word mark (the real logo lives in apps/web; the prototype uses the display face). */
+export const QurbaMark = ({ size = 34 }: { size?: number }) => <b className="qurba-mark" style={{ fontSize: size }}>قُربى</b>;
+export const ar = (n: number) => n.toLocaleString('ar-SA');

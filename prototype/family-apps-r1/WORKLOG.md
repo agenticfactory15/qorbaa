@@ -42,3 +42,11 @@ Not re-read: architecture/feasibility studies (done by Antigravity; not repeated
 3. Announcements: one per day per family (assumed) — confirm the limit and who may send (moderators only, assumed).
 4. Notification exceptions: should the admin see counts only (assumed) or also who, with the member's consent?
 5. Subscription grace period length (prototype shows 7 days as an example).
+
+
+## 2026-12-10 · Completion to the owner's UX package (PR #237)
+- New: `landing.tsx` (U01), `relatives.tsx` (U06), `completion.tsx` (U08/U09). Rewritten: `founder.tsx` (U02/U07, publish, invite),
+  `member.tsx` (U03/U04), `wizard.tsx` (U05, address lock), `console.tsx` (U05 manage), `Proto.tsx` (screens, scenarios panel),
+  `store.ts` (intents, conditions, completion rule, history, localStorage resume). `mock.ts`: auth/me follows the state.
+- Test: build, serve dist on :5181, `node tests/walk.cjs` → 46/46, exit 0. It fails on pageerror/console.error, exit 1 on failure.
+- Gaps (◐) are listed in `DELIVERY.md`. Resume: start from the owner's review of the prototype.
