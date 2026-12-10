@@ -3,6 +3,7 @@ import type { Request } from 'express';
 import { SessionsService } from '../identity/sessions.service';
 import { InviteSendService } from './invite-send.service';
 import { RelativesService } from './relatives.service';
+import { AddRelativesFlow } from './add-flow.service';
 
 @Controller('persons')
 export class PersonsController {
@@ -10,6 +11,7 @@ export class PersonsController {
     @Inject(SessionsService) private readonly sessions: SessionsService,
     @Inject(RelativesService) private readonly relatives: RelativesService,
     @Inject(InviteSendService) private readonly send: InviteSendService,
+    @Inject(AddRelativesFlow) private readonly flow: AddRelativesFlow,
   ) {}
   private async acc(req: Request) { return (await this.sessions.require(req)).accountId; }
 
@@ -52,7 +54,14 @@ export class PersonsController {
   @Post(':id/remove') @HttpCode(200) async remove(@Req() req: Request, @Param('id') id: string, @Body() b: { reason?: unknown }) { return this.relatives.remove(await this.acc(req), id, b?.reason); }
   @Get(':id/merge-mode') async mergeMode(@Req() req: Request, @Param('id') id: string) { return this.relatives.mergeMode(await this.acc(req), id); }
   @Post(':id/same-as') @HttpCode(200) async sameAs(@Req() req: Request, @Param('id') id: string, @Body() b: { personId?: unknown }) { return this.relatives.sameAs(await this.acc(req), id, b?.personId); }
+  // WP2 (contract C2): preview never writes; save needs confirm + the preview's fingerprint; batch splits outcomes per row.
+  @Post(':id/relatives/preview') @HttpCode(200) async previewAdd(@Req() req: Request, @Param('id') id: string, @Body() b: Record<string, unknown>) {
+    return this.flow.preview(await this.acc(req), id, b ?? {});
+  }
+  @Post(':id/relatives/batch') @HttpCode(200) async batchAdd(@Req() req: Request, @Param('id') id: string, @Body() b: Record<string, unknown>) {
+    return this.flow.batch(await this.acc(req), id, b ?? {});
+  }
   @Post(':id/relatives') @HttpCode(200) async add(@Req() req: Request, @Param('id') id: string, @Body() b: Record<string, unknown>) {
-    return this.relatives.add(await this.acc(req), id, b?.relation, b?.name, b?.alive, b?.otherParent, b?.options);
+    return this.flow.save(await this.acc(req), id, b ?? {});
   }
 }

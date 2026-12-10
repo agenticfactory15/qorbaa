@@ -195,34 +195,7 @@ export class GovernanceService implements OnApplicationBootstrap {
       }
       return null;
     }
-    // #147 at submission too: a restricted member gets the same generic refusal, never a request (§1 order of rules).
-    const tree = effects.filter(e => e.category !== 'content'); // #147 restricts tree edits; content has its own reports and hiding
-    const ownData = tree.every(e => ['facts', 'status_first', 'status_sensitive', 'name_paternal', 'name_completion'].includes(e.category));
-    if (tree.length) await assertEditAllowed(inTx ?? this.pool, actor, [...new Set(tree.map(e => e.target))].map(personId => ({ personId })), { relational: !ownData });
-    const needs: FamilyNeed[] = [];
-    const perFamily = new Map<string, (LocalDecision | undefined)[]>();
-    for (const e of effects) {
-      let fams = e.family ? [e.family] : await this.familiesOf(this.pool, e.target);
-      if (!fams.length) fams = await this.familiesOf(this.pool, me);
-      for (const family of fams) {
-        const local = perFamily.get(family) ?? [];
-        local.push(e.decision?.family === family ? e.decision.action : undefined);
-        perFamily.set(family, local);
-        if (await this.approves(this.pool, actor, family, e.category)) continue; // D-216: who can approve acts directly in his scope
-        const p = await this.policy(this.pool, family);
-        const rule = p.rules[e.category];
-        if (!this.inScope(kin, me, e.target, rule.scope)) throw new ForbiddenException({ error: 'governance_scope', category: e.category });
-        if (rule.approval === 'DIRECT') continue;
-        const prev = needs.find(n => n.family === family);
-        if (!prev) needs.push({ family, version: p.version, approval: rule.approval, category: e.category, scope: rule.scope });
-        else if (APPROVAL_RANK[rule.approval] > APPROVAL_RANK[prev.approval]) Object.assign(prev, { approval: rule.approval, category: e.category, scope: rule.scope });
-      }
-    }
-    // Persist only complete, producer-attributed context. Global summary text is never used to build it.
-    for (const need of needs) {
-      const local = perFamily.get(need.family);
-      if (local?.length && local.every((d): d is LocalDecision => !!d)) need.decision = local.length === 1 ? local[0] : local;
-    }
+    const { needs } = await this.plan(actor, me, kin, effects, inTx);
     const key = createHash('sha256').update(JSON.stringify([op, args], (k, v) => (k === 'sealedRef' ? undefined : v))).digest('hex');
     const target = effects[0]!.target;
     const within = <T>(fn: (c: PoolClient) => Promise<T>) => (inTx ? fn(inTx) : tx(this.pool, fn));
@@ -259,6 +232,51 @@ export class GovernanceService implements OnApplicationBootstrap {
       }
       return { pending: { id: rid, approval: strictest.approval, category: strictest.category } };
     });
+  }
+
+  /**
+   * The approvals a tree write would need, without filing anything (WP2 preview, contract C2). It applies the same
+   * restriction and scope checks as gate() and throws the same refusals; it only reads.
+   */
+  async plan(actor: string, me: string, kin: Kinship | null, effects: Effect[], inTx?: PoolClient): Promise<{ needs: FamilyNeed[] }> {
+    // #147 at submission too: a restricted member gets the same generic refusal, never a request (§1 order of rules).
+    const tree = effects.filter(e => e.category !== 'content'); // #147 restricts tree edits; content has its own reports and hiding
+    const ownData = tree.every(e => ['facts', 'status_first', 'status_sensitive', 'name_paternal', 'name_completion'].includes(e.category));
+    if (tree.length) await assertEditAllowed(inTx ?? this.pool, actor, [...new Set(tree.map(e => e.target))].map(personId => ({ personId })), { relational: !ownData });
+    const needs: FamilyNeed[] = [];
+    const perFamily = new Map<string, (LocalDecision | undefined)[]>();
+    for (const e of effects) {
+      let fams = e.family ? [e.family] : await this.familiesOf(this.pool, e.target);
+      if (!fams.length) fams = await this.familiesOf(this.pool, me);
+      for (const family of fams) {
+        const local = perFamily.get(family) ?? [];
+        local.push(e.decision?.family === family ? e.decision.action : undefined);
+        perFamily.set(family, local);
+        if (await this.approves(this.pool, actor, family, e.category)) continue; // D-216: who can approve acts directly in his scope
+        const p = await this.policy(this.pool, family);
+        const rule = p.rules[e.category];
+        if (!this.inScope(kin, me, e.target, rule.scope)) throw new ForbiddenException({ error: 'governance_scope', category: e.category });
+        if (rule.approval === 'DIRECT') continue;
+        const prev = needs.find(n => n.family === family);
+        if (!prev) needs.push({ family, version: p.version, approval: rule.approval, category: e.category, scope: rule.scope });
+        else if (APPROVAL_RANK[rule.approval] > APPROVAL_RANK[prev.approval]) Object.assign(prev, { approval: rule.approval, category: e.category, scope: rule.scope });
+      }
+    }
+    // Persist only complete, producer-attributed context. Global summary text is never used to build it.
+    for (const need of needs) {
+      const local = perFamily.get(need.family);
+      if (local?.length && local.every((d): d is LocalDecision => !!d)) need.decision = local.length === 1 ? local[0] : local;
+    }
+    return { needs };
+  }
+
+  /** Whether a tree write by this actor would be filed for approval instead of applied (read-only). */
+  async wouldGate(actor: string, effects: Effect[], inTx?: PoolClient): Promise<boolean> {
+    if (!effects.length) return false;
+    const me = (await this.pool.query<{ id: string }>('select id from person where account_id = $1', [actor])).rows[0]?.id;
+    if (!me) throw new NotFoundException({ error: 'no_person' });
+    const kin = await this.kinship.engineFor(me);
+    return (await this.plan(actor, me, kin, effects, inTx)).needs.length > 0;
   }
 
   /** Re-submitting the unchanged action can supply missing provenance, never replace its pinned policy or votes. */

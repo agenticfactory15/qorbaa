@@ -39,8 +39,9 @@ describe.skipIf(!testUrl)('add relatives: preview, confirm, batch (WP2)', () => 
   };
   const sonBody = (given = 'مازن') => ({ relation: 'son', name: { given }, options: { match: 'search' } });
   const preview = (c: string, target: string, body: object) => http().post(ASSUME.preview(target)).set('cookie', c).send(body);
-  const save = (c: string, target: string, body: object, fingerprint?: string, confirm: boolean | undefined = true) =>
-    http().post(ASSUME.save(target)).set('cookie', c).send({ ...body, ...(confirm === undefined ? {} : { [ASSUME.confirm]: confirm }), ...(fingerprint === undefined ? {} : { [ASSUME.fingerprint]: fingerprint }) });
+  // `confirm: null` omits the field (an explicit undefined would fall back to the default `true`).
+  const save = (c: string, target: string, body: object, fingerprint?: string, confirm: boolean | null = true) =>
+    http().post(ASSUME.save(target)).set('cookie', c).send({ ...body, ...(confirm === null ? {} : { [ASSUME.confirm]: confirm }), ...(fingerprint === undefined ? {} : { [ASSUME.fingerprint]: fingerprint }) });
   const fp = async (c: string, target: string, body: object) => {
     const r = await preview(c, target, body).expect(200);
     expect(typeof r.body[ASSUME.f.fingerprint]).toBe('string');
@@ -95,7 +96,7 @@ describe.skipIf(!testUrl)('add relatives: preview, confirm, batch (WP2)', () => 
     const fingerprint = await fp(c, P().fahd!, sonBody());
     const before = await counts();
     for (const [label, r] of [
-      ['no confirm', await save(c, P().fahd!, sonBody(), fingerprint, undefined)],
+      ['no confirm', await save(c, P().fahd!, sonBody(), fingerprint, null)],
       ['confirm false', await save(c, P().fahd!, sonBody(), fingerprint, false)],
       ['no fingerprint', await save(c, P().fahd!, sonBody(), undefined, true)],
       ['empty fingerprint', await save(c, P().fahd!, sonBody(), '', true)],
@@ -103,7 +104,7 @@ describe.skipIf(!testUrl)('add relatives: preview, confirm, batch (WP2)', () => 
       expect(r.status, label).toBeGreaterThanOrEqual(400);
       expect(r.status, label).toBeLessThan(500);
     }
-    expect(code(await save(c, P().fahd!, sonBody(), fingerprint, undefined))).toBe(ASSUME.err.confirm);
+    expect(code(await save(c, P().fahd!, sonBody(), fingerprint, null))).toBe(ASSUME.err.confirm);
     expect(code(await save(c, P().fahd!, sonBody(), undefined, true))).toBe(ASSUME.err.fingerprint);
     expect(await counts()).toEqual(before);
   });

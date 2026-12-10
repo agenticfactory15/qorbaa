@@ -89,8 +89,19 @@ async function post<T>(path: string, body?: unknown): Promise<T> {
 /** Owner's notes 14 and 23: optional details, and the links asked about while adding. */
 export interface AddOptionsIn { sameNameOk?: boolean; spouseOfParent?: boolean; children?: string[]; siblingMother?: string; birth?: YearV | null; death?: YearV | null; kunya?: string; nickname?: string; match?: 'search' | 'link' | 'new'; familyId?: string; shareFather?: boolean; ancestors?: string[] }
 type AddedRelative = { personId: string | null; name: string; alive: boolean | null; hiddenFromYou?: boolean; matched?: boolean; limited?: boolean };
-export const addRelative = (nodeId: string, relation: RelationKind, name: { given: string; family?: string; father?: string; grandfather?: string }, alive: boolean | null, otherParent: string | null = null, options: AddOptionsIn = {}) =>
-  post<AddedRelative>(`persons/${nodeId}/relatives`, { relation, name, alive, ...(otherParent ? { otherParent } : {}), options });
+/** WP2 (contract C2): what an addition would do, without saving anything. */
+export interface AddPreview { outcome: string; relationText: string; needsApproval: boolean; fingerprint?: string; personId?: string; ask?: number | null }
+export const previewRelative = (nodeId: string, body: Record<string, unknown>) => post<AddPreview>(`persons/${nodeId}/relatives/preview`, body);
+/**
+ * Preview, then save with `confirm` and the preview's fingerprint (the server refuses a save without them). A match the
+ * member has not chosen yet stops at the preview as before (409 relative_match_found), so the sheet asks first.
+ */
+export const addRelative = async (nodeId: string, relation: RelationKind, name: { given: string; family?: string; father?: string; grandfather?: string }, alive: boolean | null, otherParent: string | null = null, options: AddOptionsIn = {}) => {
+  const body = { relation, name, alive, ...(otherParent ? { otherParent } : {}), options };
+  const p = await previewRelative(nodeId, body);
+  if ((p.outcome === 'will_link_existing' || p.outcome === 'will_link_other_family') && options.match === 'search') throw new ApiError(409, 'relative_match_found', {});
+  return post<AddedRelative>(`persons/${nodeId}/relatives`, { ...body, confirm: true, fingerprint: p.fingerprint ?? '-' });
+};
 export interface RelativeFamily { id: string; name: string; tribe: string | null; about: string | null; home: boolean }
 export interface PendingRelative { id: string; node: string; name: string; family: string; ancestors: string[] }
 export const relativeFamilies = (id: string, name: string) => post<RelativeFamily[]>(`persons/${id}/relative-families`, { name });

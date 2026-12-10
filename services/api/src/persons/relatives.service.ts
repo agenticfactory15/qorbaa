@@ -2,7 +2,7 @@ import { BadRequestException, ConflictException, ForbiddenException, Inject, Inj
 import { requireCity, cityLabel, storedCity } from '../locations/catalog';
 import { hiddenFrom } from '../policy/presence';
 import type { Pool } from 'pg';
-import { PG, tx } from '../db/db';
+import { PG, readOnlyTx, tx } from '../db/db';
 import { KinshipService } from '../kinship/kinship.service';
 import { refreshComponents } from '../kinship/graph';
 import { ChangesService, removePerson } from '../changes/changes.service';
@@ -25,6 +25,8 @@ import { familyOfPerson } from '../changes/executed';
 export const RELATIONS = ['father', 'mother', 'brother', 'sister', 'son', 'daughter', 'husband', 'wife', 'milk_mother'] as const;
 export type RelationKind = (typeof RELATIONS)[number];
 const bad = (error: string) => new BadRequestException({ error });
+/** How add() runs: `dry` resolves and validates in a read-only transaction and stops before any write (WP2, C2). */
+export type AddRun = { dry?: boolean; skipLimit?: boolean };
 const isId = (x: unknown): x is string => typeof x === 'string' && /^[0-9a-f-]{36}$/.test(x);
 type YearIn = { calendar: 'hijri_umq' | 'greg'; year: number };
 /** A birth or death year as typed (Hijri or Gregorian); never in the future. */
@@ -62,7 +64,7 @@ export class RelativesService {
   }
 
   /** The name a reviewer reads for a person (given name and father's), never a private field. */
-  private async label(personId: string): Promise<string> {
+  async label(personId: string): Promise<string> {
     const r = (await this.pool.query<{ given: string; gender: string; father: string | null }>(
       `select n.given, p.gender, (select fn.given from relation r join person_record a on a.id = r.from_record join person_record b on b.id = r.to_record
                           join person f on f.id = a.person_id and f.gender = 'm' join person_name fn on fn.person_id = f.id
@@ -468,7 +470,8 @@ export class RelativesService {
    * recorded is (by default) that father's wife; a wife added to a man with children is asked which of them are hers; a
    * brother is asked whether he has the same mother. Optional details (nickname, kunya, birth and death years, note 14).
    */
-  async add(accountId: string, nodeId: string, kindIn: unknown, nameIn: unknown, aliveIn: unknown, otherParentIn?: unknown, optsIn?: unknown) {
+  async add(accountId: string, nodeId: string, kindIn: unknown, nameIn: unknown, aliveIn: unknown, otherParentIn?: unknown, optsIn?: unknown, run: AddRun = {}) {
+    const dry = run.dry === true;
     const opts = (optsIn && typeof optsIn === 'object' ? optsIn : {}) as Record<string, unknown>;
     const smart = opts.match === 'search' || opts.match === 'link' || opts.match === 'new';
     if (!RELATIONS.includes(kindIn as RelationKind)) throw bad('relation_invalid');
@@ -541,9 +544,9 @@ export class RelativesService {
           kind === 'father' || kind === 'mother']);
       if (rowCount) throw new ConflictException({ error: 'relative_already_linked' });
     }
-    if (smart && opts.match !== 'new') await this.limits.consume({ bucket: 'relative:match', max: 60, windowMinutes: 60 }, accountId);
-    return tx(this.pool, async c => {
-      if (smart) await c.query('select id from person where id = $1 and removed_at is null for update', [nodeId]);
+    if (smart && opts.match !== 'new' && !run.skipLimit) await this.limits.consume({ bucket: 'relative:match', max: 60, windowMinutes: 60 }, accountId);
+    return (dry ? readOnlyTx : tx)(this.pool, async c => {
+      if (smart && !dry) await c.query('select id from person where id = $1 and removed_at is null for update', [nodeId]);
       const rec = async (personId: string) => (await c.query<{ id: string }>('select id from person_record where person_id = $1 order by created_at limit 1', [personId])).rows[0]!.id;
       const node = await rec(nodeId);
       const nodeGroup = await lineageGroup(c, nodeId);
@@ -578,12 +581,17 @@ export class RelativesService {
           `select p.component_id, exists (select from membership m where m.person_id = p.id and m.group_id = $2) as member
              from person p where p.id = $1`, [nodeId, matchGroup]);
         if (matchGroup && !owner?.member && !inferred && !typed.length) throw new ConflictException({ error: 'relative_ask_name', ask: 2 });
-        const result = await matchRelative(c, nodeId, matchGroup, gender, name.given, typed);
+        let result = await matchRelative(c, nodeId, matchGroup, gender, name.given, typed);
+        // Contract C1: a candidate this member may not see is reported as no match, never revealed (D-101, F3-11).
+        if (result.kind === 'one') {
+          const me = (await personOfAccount(c, accountId))!.personId;
+          if ((await hiddenFrom(this.pool, kin, me, [result.person.id])).size) result = { kind: 'none' as const };
+        }
         if (result.kind === 'ambiguous') throw new ConflictException({ error: 'relative_ask_name', ask: result.next });
         if (result.kind === 'one') {
           limited = result.person.component !== owner?.component_id;
           if (limited && !typed.length) throw new ConflictException({ error: 'relative_ask_name', ask: 2 });
-          if (opts.match !== 'link') throw new ConflictException({ error: 'relative_match_found' });
+          if (opts.match !== 'link' && !dry) throw new ConflictException({ error: 'relative_match_found' });
           existing = result.person;
         } else if (opts.match === 'link' || (matchGroup && !owner?.member && !inferred)) {
           throw new ConflictException({ error: 'relative_match_missing' });
@@ -591,7 +599,7 @@ export class RelativesService {
       }
       if (existing) {
         const { rows: [target] } = await c.query<{ component_id: string }>(
-          'select component_id from person where id = $1 and removed_at is null for update', [existing.id]);
+          `select component_id from person where id = $1 and removed_at is null${dry ? '' : ' for update'}`, [existing.id]);
         if (!target || target.component_id !== existing.component) throw new ConflictException({ error: 'relative_match_missing' });
       }
       // Only this single local write has complete anonymous decision context.
@@ -599,8 +607,11 @@ export class RelativesService {
         ? { family: groupId, action: kind === 'son' ? 'new_son' : 'new_daughter' }
         : undefined;
       // #152: the family's rule for this addition (D-217: father, son and brother are lineage additions).
+      const effects: Effect[] = [{ category: kind === 'father' || kind === 'son' || kind === 'brother' ? 'add_paternal' : 'add_completion', target: nodeId, decision }];
+      // WP2 preview (contract C2): everything above is resolved and validated; stop before the first write.
+      if (dry) return { dry: true as const, kind, existing: existing?.id ?? null, limited, needsApproval: await this.gov.wouldGate(accountId, effects, c) };
       const gated = await this.gov.gate(accountId, 'relatives.add', [nodeId, kindIn, nameIn, aliveIn, otherParentIn ?? null, optsIn ?? null],
-        [{ category: kind === 'father' || kind === 'son' || kind === 'brother' ? 'add_paternal' : 'add_completion', target: nodeId, decision }],
+        effects,
         { action: 'add', relation: kind, name: name.given, to: await this.label(nodeId) }, c);
       if (gated) return gated;
       const cs = await changeSet(c, accountId, `relative.add_${kind}`, { node: nodeId, matched: existing?.id, limited });
@@ -660,7 +671,7 @@ export class RelativesService {
       await this.gov.recordDomainEffect(c, 'relatives.add');
       return { personId: p.personId, name: name.given, alive: life === 'alive' ? true : life === 'deceased' ? false : null, matched: !!existing, limited };
     }).then(async r => {
-      if ('pending' in r) return r;
+      if ('pending' in r || 'dry' in r) return r;
       // D-101 still applies: say so when the new person is not shown to this member, instead of seeming to vanish.
       if (r.limited) return { ...r, personId: null, hiddenFromYou: false };
       const k2 = (await this.kinship.engineFor((await personOfAccount(this.pool, accountId))!.personId))!;

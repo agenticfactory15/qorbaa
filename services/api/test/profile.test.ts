@@ -2,7 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { migrate, tx } from '../src/db/db';
 import { KinshipService } from '../src/kinship/kinship.service';
 import { addRelation, changeSet, createPerson } from '../src/persons/persons';
-import { resetDb, startApp, testUrl, verified, type Ctx } from './helpers';
+import { resetDb, startApp, testUrl, verified, type Ctx, addRelative } from './helpers';
 
 // Profile completion after verification (FR-007, UX-SPEC §8.1 step 4, D-046, D-059, D-060, D-063, D-064).
 describe.skipIf(!testUrl)('profile completion (FR-007)', () => {
@@ -76,8 +76,7 @@ describe.skipIf(!testUrl)('profile completion (FR-007)', () => {
 
   it('records a new milk mother immediately and includes the member’s children in the kinship', async () => {
     const c = await verified(ctx, 'fahd');
-    const son = await http().post(`/api/persons/${P().fahd}/relatives`).set('cookie', c)
-      .send({ relation: 'son', name: { given: 'سعود' } });
+    const son = await addRelative(http(), c, `/api/persons/${P().fahd}/relatives`, { relation: 'son', name: { given: 'سعود' } });
     const engine = ctx.app.get(KinshipService);
     await engine.engineFor(P().fahd!); // An immediate read must also invalidate a warmed cache.
     const r = await http().post('/api/profile/kin').set('cookie', c).send({ kind: 'milk_mother', name: { given: 'لطيفة' } });
@@ -154,8 +153,7 @@ describe.skipIf(!testUrl)('profile completion (FR-007)', () => {
 
   it('enforces the name audience in both the milk-mother search and the link endpoint', async () => {
     const c = await verified(ctx, 'fahd');
-    const hidden = await http().post(`/api/persons/${P().khalid}/relatives`).set('cookie', c)
-      .send({ relation: 'wife', name: { given: 'لطيفة' }, alive: true });
+    const hidden = await addRelative(http(), c, `/api/persons/${P().khalid}/relatives`, { relation: 'wife', name: { given: 'لطيفة' }, alive: true });
     expect(hidden.body.hiddenFromYou).toBe(true);
     const matches = await http().get('/api/tree/search').set('cookie', c).query({ q: 'لطيفة', gender: 'f' });
     expect(matches.body).toEqual([]);
@@ -209,7 +207,7 @@ describe.skipIf(!testUrl)('profile completion (FR-007)', () => {
     await d('children', 'none');
     expect((await http().get('/api/profile').set('cookie', c)).body.completion.percent).toBe(29); // 2 of 7
     // He declared no children, then adds a son: the son counts and the declaration is set aside, no conflict.
-    await http().post(`/api/persons/${P().fahd}/relatives`).set('cookie', c).send({ relation: 'son', name: { given: 'مازن' } });
+    await addRelative(http(), c, `/api/persons/${P().fahd}/relatives`, { relation: 'son', name: { given: 'مازن' } });
     const after = (await http().get('/api/profile').set('cookie', c)).body.completion;
     expect(after.items.find((i: { key: string }) => i.key === 'children')).toMatchObject({ state: 'done', count: 1 });
     expect(after.percent).toBe(38); // 3 of 8

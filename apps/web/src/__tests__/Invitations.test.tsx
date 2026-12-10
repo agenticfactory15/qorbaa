@@ -28,6 +28,7 @@ describe('add a relative', () => {
   it('guards the button until relation and name exist, then offers the invitation', async () => {
     const fetch = vi.fn((url: string) => url.endsWith('/add-options')
       ? reply({ father: null, mother: null, motherlessChildren: [], otherWivesOfFather: [], hidden: 0 })
+      : url.endsWith('/relatives/preview') ? reply({ outcome: 'will_create', relationText: 'ابن خالد', needsApproval: false, fingerprint: 'fp1' })
       : url.endsWith('/relatives') ? reply({ personId: 'p9', name: 'مازن', alive: true })
       : reply({ personId: 'p9', name: 'مازن', link: LINK, text: TEXT.replace('نورة', 'مازن') }));
     vi.stubGlobal('fetch', fetch);
@@ -40,8 +41,12 @@ describe('add a relative', () => {
     expect(screen.getByRole('button', { name: 'اكتب الاسم أولًا' })).toBeTruthy();
     fireEvent.change(screen.getByLabelText('الاسم الأول'), { target: { value: 'مازن' } });
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'ابحث عن القريب' })); });
+    // WP2 (C2): the addition is previewed first, then saved with confirm and the preview's fingerprint.
+    const sent = { relation: 'son', name: { given: 'مازن', father: '' }, alive: true, options: { match: 'search', shareFather: true, ancestors: [] } };
+    const pv = fetch.mock.calls.find(c => c[0] === '/api/persons/k/relatives/preview')! as unknown as [string, RequestInit];
+    expect(JSON.parse(String(pv[1].body))).toEqual(sent);
     const call = fetch.mock.calls.find(c => c[0] === '/api/persons/k/relatives')! as unknown as [string, RequestInit];
-    expect(JSON.parse(String(call[1].body))).toEqual({ relation: 'son', name: { given: 'مازن', father: '' }, alive: true, options: { match: 'search', shareFather: true, ancestors: [] } });
+    expect(JSON.parse(String(call[1].body))).toEqual({ ...sent, confirm: true, fingerprint: 'fp1' });
     expect(added).toHaveBeenCalled();
     await act(async () => { fireEvent.click(await screen.findByRole('button', { name: 'ادعُ مازن الآن' })); });
     expect(await screen.findByRole('dialog', { name: 'رسالة إلى مازن' })).toBeTruthy();

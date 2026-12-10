@@ -89,7 +89,8 @@ describe('a child’s mother is chosen, never assumed (owner: a father may have 
 
   it('D-169: reuses an existing matching record for the mother', async () => {
     const fetch = vi.fn((url: string, init?: RequestInit) => String(url).includes('/relatives') && init?.method === 'POST'
-      ? (body([url, init]).options.match === 'link' ? reply({ personId: 'w1', name: 'لولوه', matched: true }) : reply({ error: 'relative_match_found' }, 409))
+      ? (String(url).endsWith('/preview') ? reply({ outcome: 'will_link_existing', relationText: 'أم سعد', needsApproval: false, fingerprint: 'fp1', personId: 'w1' })
+        : body([url, init]).options.match === 'link' ? reply({ personId: 'w1', name: 'لولوه', matched: true }) : reply({ error: 'unexpected' }, 500))
       : reply({ father: { personId: 'f1', name: 'خالد' }, mother: null, otherWivesOfFather: [], motherlessChildren: [], hidden: 0 }));
     vi.stubGlobal('fetch', fetch);
     const added = vi.fn();
@@ -101,9 +102,13 @@ describe('a child’s mother is chosen, never assumed (owner: a father may have 
     fireEvent.click(screen.getByRole('button', { name: 'ابحث عن القريب' }));
     fireEvent.click(await screen.findByRole('button', { name: 'اربط بالسجل الموجود' }));
     expect(await screen.findByText('رُبطت الصلة بالسجل الموجود.')).toBeTruthy();
+    // WP2 (C2): a search is only previewed (the match is shown, nothing saved); the chosen link is previewed, then saved.
     const posts = fetch.mock.calls.filter(c => c[1]?.method === 'POST');
-    expect(posts.map(item => body(item).options.match)).toEqual(['search', 'link']);
-    expect(posts.map(item => body(item).options.spouseOfParent)).toEqual([true, true]);
+    const previews = posts.filter(c => String(c[0]).endsWith('/preview')), saves = posts.filter(c => !String(c[0]).endsWith('/preview'));
+    expect(previews.map(item => body(item).options.match)).toEqual(['search', 'link']);
+    expect(saves.map(item => body(item).options.match)).toEqual(['link']);
+    expect(posts.map(item => body(item).options.spouseOfParent)).toEqual([true, true, true]);
+    expect(saves.map(item => body(item).confirm)).toEqual([true]);
     expect(added).toHaveBeenCalledOnce();
   });
 

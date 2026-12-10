@@ -5,7 +5,7 @@ import { ged } from '@qurba/gedcom';
 import { createPerson, addRelation } from '../src/persons/persons';
 import { refreshComponents } from '../src/kinship/graph';
 import { safeDiff } from '../src/changes/family-log.service';
-import { resetDb, startApp, testUrl, verified, type Ctx } from './helpers';
+import { resetDb, startApp, testUrl, verified, type Ctx, addRelative } from './helpers';
 
 // «التعديلات» in «عائلتي»: the read-only family log of EXECUTED changes (migration 055). Synthetic family (D-057).
 describe.skipIf(!testUrl)('family changes log', () => {
@@ -29,7 +29,7 @@ describe.skipIf(!testUrl)('family changes log', () => {
 
   it('lists only executed changes of my own family, with the editor, the person, the current kinship and the changed values', async () => {
     const cf = await verified(ctx, 'fahd');
-    const son = (await http().post(`/api/persons/${P().fahd}/relatives`).set('cookie', cf).send({ relation: 'son', name: { given: 'ماجد' }, alive: true })).body.personId;
+    const son = (await addRelative(http(), cf, `/api/persons/${P().fahd}/relatives`, { relation: 'son', name: { given: 'ماجد' }, alive: true })).body.personId;
     await ctx.pool.query(`update person set life_status = 'unknown' where id = any($1)`, [[P().abdullah, P().salman]]); // #152: a first known status is ordinary (direct)
     await facts(cf, P().abdullah!, { life: 'deceased', birth: { calendar: 'hijri_umq', year: 1360 }, death: { calendar: 'hijri_umq', year: 1440 } });
     await facts(cf, P().salman!, { life: 'deceased', death: { calendar: 'greg', year: 2000 } });
@@ -77,7 +77,7 @@ describe.skipIf(!testUrl)('family changes log', () => {
 
   it('a deletion executed once is one event and stays visible after the membership and links are gone', async () => {
     const cf = await verified(ctx, 'fahd');
-    const son = (await http().post(`/api/persons/${P().fahd}/relatives`).set('cookie', cf).send({ relation: 'son', name: { given: 'ماجد' }, alive: true })).body.personId;
+    const son = (await addRelative(http(), cf, `/api/persons/${P().fahd}/relatives`, { relation: 'son', name: { given: 'ماجد' }, alive: true })).body.personId;
     const del = await http().post(`/api/persons/${son}/remove`).set('cookie', cf).send({ reason: 'أُضيف بالخطأ' });
     expect(del.body).toEqual({ state: 'applied' });
     expect((await ctx.pool.query('select 1 from membership where person_id = $1', [son])).rowCount).toBe(0);
@@ -91,7 +91,7 @@ describe.skipIf(!testUrl)('family changes log', () => {
   it('a moderator deletion marks earlier removal requests applied but is still one event; a cancelled proposal is never shown', async () => {
     const cf = await verified(ctx, 'fahd');
     const cs = await verified(ctx, 'salman', 'خالد');
-    const kid = (await http().post(`/api/persons/${P().fahd}/relatives`).set('cookie', cs).send({ relation: 'son', name: { given: 'ماجد' }, alive: true })).body.personId;
+    const kid = (await addRelative(http(), cs, `/api/persons/${P().fahd}/relatives`, { relation: 'son', name: { given: 'ماجد' }, alive: true })).body.personId;
     // fahd (not the author) proposes a removal: pending, so nothing executed yet.
     // #152: a removal is now a governance request, with no change row until executed; a legacy proposal stays as it was.
     expect((await http().post(`/api/persons/${kid}/remove`).set('cookie', cf).send({ reason: 'x' })).body).toMatchObject({ state: 'pending', pending: { category: 'remove' } });
@@ -184,7 +184,7 @@ describe.skipIf(!testUrl)('family changes log', () => {
     const cs = await verified(ctx, 'salman', 'خالد');
     const fam = await family();
     const done = async () => (await ctx.pool.query<{ kind: string }>(`select kind from change_set where executed_at is not null and family_id = $1`, [fam])).rows.map(x => x.kind);
-    const add = (c: string, to: string, relation: string, given: string, alive = true) => http().post(`/api/persons/${to}/relatives`).set('cookie', c).send({ relation, name: { given }, alive, options: { sameNameOk: true } });
+    const add = (c: string, to: string, relation: string, given: string, alive = true) => addRelative(http(), c, `/api/persons/${to}/relatives`, { relation, name: { given }, alive, options: { sameNameOk: true } });
     const walks: [string, () => Promise<unknown>][] = [
       ['relative.add_son', () => add(cf, P().fahd!, 'son', 'ماجد')],
       ['relative.add_wife', () => add(cf, P().abdullah!, 'wife', 'هيا')],

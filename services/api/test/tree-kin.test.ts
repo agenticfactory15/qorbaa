@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { addRelation, createPerson } from '../src/persons/persons';
-import { resetDb, startApp, testUrl, verified, type Ctx } from './helpers';
+import { resetDb, startApp, testUrl, verified, type Ctx, addRelative } from './helpers';
 
 // #83: «أقاربه» on a person's page, from Qorbaa's links; D-101 applied. Synthetic family from seed-demo (D-057):
 // إبراهيم → سعد → خالد → سلمان ; إبراهيم → عبدالله → فهد، نورة.
@@ -16,12 +16,12 @@ describe.skipIf(!testUrl)('a person\'s relatives', () => {
   it('brothers and sisters, paternal and maternal uncles and aunts, each once; names masked by D-154 where appropriate', async () => {
     const cf = await verified(ctx, 'fahd');
     // His mother, her brother and sister (added in the app): أخوال وخالات.
-    const mom = (await http().post(`/api/persons/${P().fahd}/relatives`).set('cookie', cf).send({ relation: 'mother', name: { given: 'هيا', family: 'المثال' }, alive: true })).body.personId;
-    await http().post(`/api/persons/${mom}/relatives`).set('cookie', cf).send({ relation: 'father', name: { given: 'سالم' }, alive: false }); // her father first
-    await http().post(`/api/persons/${mom}/relatives`).set('cookie', cf).send({ relation: 'brother', name: { given: 'ناصر' }, alive: true });
-    await http().post(`/api/persons/${mom}/relatives`).set('cookie', cf).send({ relation: 'sister', name: { given: 'منى' }, alive: true });
+    const mom = (await addRelative(http(), cf, `/api/persons/${P().fahd}/relatives`, { relation: 'mother', name: { given: 'هيا', family: 'المثال' }, alive: true })).body.personId;
+    await addRelative(http(), cf, `/api/persons/${mom}/relatives`, { relation: 'father', name: { given: 'سالم' }, alive: false }); // her father first
+    await addRelative(http(), cf, `/api/persons/${mom}/relatives`, { relation: 'brother', name: { given: 'ناصر' }, alive: true });
+    await addRelative(http(), cf, `/api/persons/${mom}/relatives`, { relation: 'sister', name: { given: 'منى' }, alive: true });
     // A half brother through the father.
-    await http().post(`/api/persons/${P().abdullah}/relatives`).set('cookie', cf).send({ relation: 'son', name: { given: 'بدر' }, alive: true, options: { sameNameOk: true } });
+    await addRelative(http(), cf, `/api/persons/${P().abdullah}/relatives`, { relation: 'son', name: { given: 'بدر' }, alive: true, options: { sameNameOk: true } });
     const k = (await http().get(`/api/tree/kin/${P().fahd}`).set('cookie', cf)).body;
     expect(names(k.parents)).toEqual(expect.arrayContaining(['عبدالله', 'هيا']));
     expect(names(k.grandparents)).toEqual(expect.arrayContaining(['إبراهيم', 'سالم']));
@@ -44,7 +44,7 @@ describe.skipIf(!testUrl)('a person\'s relatives', () => {
 
   it('includes a maternal uncle across a matched family without duplicating the mother or opening a distant card', async () => {
     const c = await verified(ctx, 'fahd');
-    const add = (id: string, body: object) => http().post(`/api/persons/${id}/relatives`).set('cookie', c).send(body);
+    const add = (id: string, body: object) => addRelative(http(), c, `/api/persons/${id}/relatives`, body);
     const mother = await add(P().fahd!, { relation: 'mother', name: { given: 'هيا', father: 'سالم' } }).expect(200);
     const localMother = mother.body.personId as string;
     const { rows: [group] } = await ctx.pool.query<{ id: string }>("insert into kin_group(kind,name) values ('family','عائلة المثال') returning id");

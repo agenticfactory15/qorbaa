@@ -2,7 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { addRelation, createPerson } from '../src/persons/persons';
 import { InvitesService } from '../src/invites/invites.service';
 import { KinshipService } from '../src/kinship/kinship.service';
-import { resetDb, startApp, testUrl, verified, type Ctx } from './helpers';
+import { resetDb, startApp, testUrl, verified, type Ctx, addRelative } from './helpers';
 
 // Add a relative from any node (FR-013) and invite from any node or in bulk (FR-094).
 describe.skipIf(!testUrl)('relatives and invitations', () => {
@@ -16,7 +16,7 @@ describe.skipIf(!testUrl)('relatives and invitations', () => {
   it('uses paternal membership, records a unique affinal match without opening the other tree, and supports undo', async () => {
     const c = await verified(ctx, 'fahd');
     const path = `/api/persons/${P().fahd}/relatives`;
-    const add = (body: object) => http().post(path).set('cookie', c).send(body);
+    const add = (body: object) => addRelative(http(), c, path, body);
     const son = await add({ relation: 'son', name: { given: 'مازن', family: 'أسرة أخرى' }, options: { match: 'search' } }).expect(200);
     expect((await ctx.pool.query('select family from person_name where person_id = $1', [son.body.personId])).rows[0].family).toBe('الاصطناعي');
     const { rows: [group] } = await ctx.pool.query<{ id: string }>("insert into kin_group(kind,name) values ('family','عائلة المثال') returning id");
@@ -69,8 +69,8 @@ describe.skipIf(!testUrl)('relatives and invitations', () => {
     const { rows: [g] } = await ctx.pool.query<{ id: string }>("insert into kin_group(kind,name) values ('family','عائلة المثال') returning id");
     await createPerson(ctx.pool, { name: { given: 'زيد' }, gender: 'm', life: 'alive', createdBy: null, groupId: g!.id });
     const input = { relation: 'wife', name: { given: 'ريم', father: 'زيد', family: 'عائلة المثال' } };
-    await http().post(path).set('cookie', c).send({ ...input, options: { match: 'search', familyId: g!.id } }).expect(409, { error: 'relative_match_missing' });
-    const saved = await http().post(path).set('cookie', c).send({ ...input, options: { match: 'new', familyId: g!.id } }).expect(200);
+    await addRelative(http(), c, path, { ...input, options: { match: 'search', familyId: g!.id } }).expect(409, { error: 'relative_match_missing' });
+    const saved = await addRelative(http(), c, path, { ...input, options: { match: 'new', familyId: g!.id } }).expect(200);
     const view = () => http().get('/api/persons/limited-relatives').set('cookie', c).expect(200);
     const pending = (await view()).body.pending[0];
     expect(pending).toMatchObject({ name: 'ريم', family: 'عائلة المثال', ancestors: ['زيد'] });
@@ -88,8 +88,7 @@ describe.skipIf(!testUrl)('relatives and invitations', () => {
   it('lets the grandson link an editable grandmother, keeping the household and the original record', async () => {
     const father = await verified(ctx, 'abdullah', 'إبراهيم');
     const grandson = await verified(ctx, 'fahd');
-    const saved = await http().post(`/api/persons/${P().founder}/relatives`).set('cookie', father)
-      .send({ relation: 'wife', name: { given: 'ريم' }, options: { children: [P().saad, P().abdullah] } }).expect(200);
+    const saved = await addRelative(http(), father, `/api/persons/${P().founder}/relatives`, { relation: 'wife', name: { given: 'ريم' }, options: { children: [P().saad, P().abdullah] } }).expect(200);
     const person = saved.body.personId as string;
     const facts = `/api/persons/${person}/facts`;
     const connection = `/api/persons/${person}/family-connection`;
@@ -192,7 +191,7 @@ describe.skipIf(!testUrl)('relatives and invitations', () => {
 
   it('keeps a wife on her existing account and person when she starts her own family after a private invitation', async () => {
     const inviter = await verified(ctx, 'fahd');
-    const added = await http().post(`/api/persons/${P().fahd}/relatives`).set('cookie', inviter).send({
+    const added = await addRelative(http(), inviter, `/api/persons/${P().fahd}/relatives`, {
       relation: 'wife', name: { given: 'ريم', father: 'زيد', family: 'عائلة المثال' }, options: { match: 'new' },
     }).expect(200);
     const token = await ctx.app.get(InvitesService).createPersonal(ctx.demo.inviterAccountId, added.body.personId, 'ريم');
@@ -211,7 +210,7 @@ describe.skipIf(!testUrl)('relatives and invitations', () => {
 
   it('matches a personally invited member into an existing family with the same account and record', async () => {
     const inviter = await verified(ctx, 'fahd');
-    const local = await http().post(`/api/persons/${P().fahd}/relatives`).set('cookie', inviter).send({
+    const local = await addRelative(http(), inviter, `/api/persons/${P().fahd}/relatives`, {
       relation: 'wife', name: { given: 'ريم', father: 'زيد', family: 'عائلة المثال' }, options: { match: 'new' },
     }).expect(200);
     const token = await ctx.app.get(InvitesService).createPersonal(ctx.demo.inviterAccountId, local.body.personId, 'ريم');
@@ -239,7 +238,7 @@ describe.skipIf(!testUrl)('relatives and invitations', () => {
 
   it('adds a son under a cousin; the new person carries the family name and the engine titles him', async () => {
     const c = await verified(ctx, 'fahd');
-    const r = await http().post(`/api/persons/${P().khalid}/relatives`).set('cookie', c).send({ relation: 'son', name: { given: 'مازن' }, alive: true });
+    const r = await addRelative(http(), c, `/api/persons/${P().khalid}/relatives`, { relation: 'son', name: { given: 'مازن' }, alive: true });
     expect(r.status).toBe(200);
     expect(r.body).toMatchObject({ name: 'مازن', alive: true });
     const kin = (await ctx.app.get(KinshipService).engineFor(P().fahd!))!;
@@ -250,29 +249,29 @@ describe.skipIf(!testUrl)('relatives and invitations', () => {
 
   it('a brother gets both known parents; a wife only for a man; a second father is a correction, not an addition', async () => {
     const c = await verified(ctx, 'fahd');
-    const b = await http().post(`/api/persons/${P().fahd}/relatives`).set('cookie', c).send({ relation: 'brother', name: { given: 'بدر' } });
+    const b = await addRelative(http(), c, `/api/persons/${P().fahd}/relatives`, { relation: 'brother', name: { given: 'بدر' } });
     const kin = (await ctx.app.get(KinshipService).engineFor(P().fahd!))!;
     expect(kin.title(P().fahd!, b.body.personId)).toBe('أخوك');
-    expect((await http().post(`/api/persons/${P().noura}/relatives`).set('cookie', c).send({ relation: 'wife', name: { given: 'س' } })).body).toEqual({ error: 'relation_invalid' });
-    expect((await http().post(`/api/persons/${P().fahd}/relatives`).set('cookie', c).send({ relation: 'father', name: { given: 'س' } })).body).toEqual({ error: 'father_exists' });
-    expect((await http().post(`/api/persons/${P().founder}/relatives`).set('cookie', c).send({ relation: 'brother', name: { given: 'س' } })).body).toEqual({ error: 'parent_missing' });
-    expect((await http().post(`/api/persons/${P().fahd}/relatives`).set('cookie', c).send({ relation: 'uncle', name: { given: 'س' } })).body).toEqual({ error: 'relation_invalid' });
+    expect((await addRelative(http(), c, `/api/persons/${P().noura}/relatives`, { relation: 'wife', name: { given: 'س' } })).body).toEqual({ error: 'relation_invalid' });
+    expect((await addRelative(http(), c, `/api/persons/${P().fahd}/relatives`, { relation: 'father', name: { given: 'س' } })).body).toEqual({ error: 'father_exists' });
+    expect((await addRelative(http(), c, `/api/persons/${P().founder}/relatives`, { relation: 'brother', name: { given: 'س' } })).body).toEqual({ error: 'parent_missing' });
+    expect((await addRelative(http(), c, `/api/persons/${P().fahd}/relatives`, { relation: 'uncle', name: { given: 'س' } })).body).toEqual({ error: 'relation_invalid' });
   });
 
   it('owner’s rule: a father may have two wives, so a child added to him gets a mother only when she is chosen', async () => {
     const c = await verified(ctx, 'fahd');
-    const w = await http().post(`/api/persons/${P().fahd}/relatives`).set('cookie', c).send({ relation: 'wife', name: { given: 'ريم', family: 'النموذجي' } });
-    const s = await http().post(`/api/persons/${P().fahd}/relatives`).set('cookie', c).send({ relation: 'daughter', name: { given: 'لمى' }, alive: true });
+    const w = await addRelative(http(), c, `/api/persons/${P().fahd}/relatives`, { relation: 'wife', name: { given: 'ريم', family: 'النموذجي' } });
+    const s = await addRelative(http(), c, `/api/persons/${P().fahd}/relatives`, { relation: 'daughter', name: { given: 'لمى' }, alive: true });
     const kin = () => ctx.app.get(KinshipService).engineFor(P().fahd!);
     expect((await kin())!.parents(s.body.personId)).toEqual([P().fahd]); // not assumed, even with one wife recorded
-    const t = await http().post(`/api/persons/${P().fahd}/relatives`).set('cookie', c).send({ relation: 'son', name: { given: 'سعود' }, alive: true, otherParent: w.body.personId });
+    const t = await addRelative(http(), c, `/api/persons/${P().fahd}/relatives`, { relation: 'son', name: { given: 'سعود' }, alive: true, otherParent: w.body.personId });
     expect((await kin())!.parents(t.body.personId).sort()).toEqual([P().fahd, w.body.personId].sort());
-    expect((await http().post(`/api/persons/${P().fahd}/relatives`).set('cookie', c).send({ relation: 'son', name: { given: 'خالد' }, otherParent: P().noura })).body).toEqual({ error: 'other_parent_invalid' });
+    expect((await addRelative(http(), c, `/api/persons/${P().fahd}/relatives`, { relation: 'son', name: { given: 'خالد' }, otherParent: P().noura })).body).toEqual({ error: 'other_parent_invalid' });
   });
 
   it('owner, 2026-11-17: an unregistered person is removed; by whoever added him at once, otherwise after two close relatives confirm', async () => {
     const cf = await verified(ctx, 'fahd');
-    const son = (await http().post(`/api/persons/${P().fahd}/relatives`).set('cookie', cf).send({ relation: 'son', name: { given: 'خطأ' } })).body.personId;
+    const son = (await addRelative(http(), cf, `/api/persons/${P().fahd}/relatives`, { relation: 'son', name: { given: 'خطأ' } })).body.personId;
     expect((await http().post(`/api/persons/${P().fahd}/remove`).set('cookie', cf)).body).toEqual({ error: 'person_invalid' }); // not himself
     expect((await http().post(`/api/persons/${P().abdullah}/remove`).set('cookie', cf)).body).toEqual({ error: 'has_children' });
     expect((await http().post(`/api/persons/${son}/remove`).set('cookie', cf).send({ reason: 'أُضيف بالخطأ' })).body).toEqual({ state: 'applied' });
@@ -280,7 +279,7 @@ describe.skipIf(!testUrl)('relatives and invitations', () => {
     expect((await http().get(`/api/tree/focus/me`).set('cookie', cf)).body.children).toEqual([]);
     expect((await http().get(`/api/tree/search?q=${encodeURIComponent('خطأ')}`).set('cookie', cf)).body).toEqual([]);
     // someone else's addition waits for confirmation
-    const added = (await http().post(`/api/persons/${P().fahd}/relatives`).set('cookie', cf).send({ relation: 'son', name: { given: 'ماجد' } })).body.personId;
+    const added = (await addRelative(http(), cf, `/api/persons/${P().fahd}/relatives`, { relation: 'son', name: { given: 'ماجد' } })).body.personId;
     const cn = await verified(ctx, 'noura');
     // #152: under the family's rule («مرنة»: two relatives), as a governance request
     expect((await http().post(`/api/persons/${added}/remove`).set('cookie', cn)).body).toMatchObject({ state: 'pending', pending: { category: 'remove', approval: 'TWO_RELATIVES' } });
@@ -292,7 +291,7 @@ describe.skipIf(!testUrl)('relatives and invitations', () => {
   it('nobody can add to a person outside his verified family', async () => {
     const c = await verified(ctx, 'fahd');
     const x = await createPerson(ctx.pool, { name: { given: 'غريب' }, gender: 'm', life: 'alive', createdBy: null });
-    expect((await http().post(`/api/persons/${x.personId}/relatives`).set('cookie', c).send({ relation: 'son', name: { given: 'س' } })).status).toBe(404);
+    expect((await addRelative(http(), c, `/api/persons/${x.personId}/relatives`, { relation: 'son', name: { given: 'س' } })).status).toBe(404);
     expect((await http().post(`/api/persons/${x.personId}/invite`).set('cookie', c)).status).toBe(404);
   });
 

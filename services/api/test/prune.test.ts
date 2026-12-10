@@ -2,7 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { ged } from '@qurba/gedcom';
 import { foundingImport, foundingInvite } from '../src/imports/founding';
 import { importBatches, pruneBatch } from '../src/imports/prune';
-import { resetDb, startApp, testUrl, type Ctx } from './helpers';
+import { resetDb, startApp, testUrl, type Ctx, addRelative } from './helpers';
 
 // D-132: pruning an imported tree that members have joined, before importing a corrected file. Synthetic file (D-057).
 describe.skipIf(!testUrl)('prune an imported tree', () => {
@@ -45,7 +45,7 @@ describe.skipIf(!testUrl)('prune an imported tree', () => {
     const ok = await ctx.http().post(`/api/invites/${inv.link.split('/i/')[1]}/verify`).send({ fatherName: 'محمد' });
     const cookie = ok.headers['set-cookie']! as unknown as string;
     // He adds a grandson under فيصل inside the app (an edit).
-    const add = await ctx.http().post(`/api/persons/${await pid(id, '@I6@')}/relatives`).set('cookie', cookie).send({ relation: 'son', name: { given: 'عمر' }, alive: true });
+    const add = await addRelative(ctx.http(), cookie, `/api/persons/${await pid(id, '@I6@')}/relatives`, { relation: 'son', name: { given: 'عمر' }, alive: true });
     expect(add.status).toBe(200);
     // A memory written about بدر (app data pointing to him).
     const acc = (await ctx.pool.query('select account_id from person where id = $1', [inv.personId])).rows[0].account_id;

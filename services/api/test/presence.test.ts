@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { resetDb, startApp, testUrl, verified, type Ctx } from './helpers';
+import { resetDb, startApp, testUrl, verified, type Ctx, addRelative } from './helpers';
 
 // D-154: the name is private while the tree record remains visible. Synthetic family: فهد is نورة’s brother.
 describe.skipIf(!testUrl)('women are seen by their mahrams and the women by default (D-101)', () => {
@@ -66,7 +66,7 @@ describe.skipIf(!testUrl)('women are seen by their mahrams and the women by defa
     const cn = await verified(ctx, 'noura');
     const cf = await verified(ctx, 'fahd');
     const cs = await verified(ctx, 'salman', 'خالد');
-    const added = await http().post(`/api/persons/${P().khalid}/relatives`).set('cookie', cs).send({ relation: 'daughter', name: { given: 'أمل' }, alive: true });
+    const added = await addRelative(http(), cs, `/api/persons/${P().khalid}/relatives`, { relation: 'daughter', name: { given: 'أمل' }, alive: true });
     expect(added.status).toBe(200);
     P().distant = added.body.personId;
     const distantWoman = await verified(ctx, 'distant', 'خالد');
