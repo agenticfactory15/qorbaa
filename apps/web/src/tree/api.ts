@@ -90,7 +90,7 @@ async function post<T>(path: string, body?: unknown): Promise<T> {
 export interface AddOptionsIn { sameNameOk?: boolean; spouseOfParent?: boolean; children?: string[]; siblingMother?: string; birth?: YearV | null; death?: YearV | null; kunya?: string; nickname?: string; match?: 'search' | 'link' | 'new'; familyId?: string; shareFather?: boolean; ancestors?: string[] }
 type AddedRelative = { personId: string | null; name: string; alive: boolean | null; hiddenFromYou?: boolean; matched?: boolean; limited?: boolean };
 /** WP2 (contract C2): what an addition would do, without saving anything. */
-export interface AddPreview { outcome: string; relationText: string; needsApproval: boolean; fingerprint?: string; personId?: string; ask?: number | null }
+export interface AddPreview { outcome: string; relationText: string; needsApproval: boolean; fingerprint?: string; personId?: string; ask?: number | null; reason?: unknown }
 export const previewRelative = (nodeId: string, body: Record<string, unknown>) => post<AddPreview>(`persons/${nodeId}/relatives/preview`, body);
 /**
  * Preview, then save with `confirm` and the preview's fingerprint (the server refuses a save without them). A match the
@@ -100,7 +100,10 @@ export const addRelative = async (nodeId: string, relation: RelationKind, name: 
   const body = { relation, name, alive, ...(otherParent ? { otherParent } : {}), options };
   const p = await previewRelative(nodeId, body);
   if ((p.outcome === 'will_link_existing' || p.outcome === 'will_link_other_family') && options.match === 'search') throw new ApiError(409, 'relative_match_found', {});
-  return post<AddedRelative>(`persons/${nodeId}/relatives`, { ...body, confirm: true, fingerprint: p.fingerprint ?? '-' });
+  // A question at preview (same name, more names, already linked) keeps its existing code, so the sheet asks as before.
+  if (!p.fingerprint && p.reason && typeof p.reason === 'object') { const reason = p.reason as Record<string, unknown>; throw new ApiError(409, String(reason.error), reason); }
+  // Without a fingerprint the server refuses the save (fingerprint_required); nothing is saved unconfirmed.
+  return post<AddedRelative>(`persons/${nodeId}/relatives`, { ...body, confirm: true, fingerprint: p.fingerprint });
 };
 export interface RelativeFamily { id: string; name: string; tribe: string | null; about: string | null; home: boolean }
 export interface PendingRelative { id: string; node: string; name: string; family: string; ancestors: string[] }

@@ -1,5 +1,5 @@
 import { BadRequestException, ConflictException, HttpException, Inject, Injectable, NotFoundException } from '@nestjs/common';
-import { createHash } from 'node:crypto';
+import { createHash, createHmac, randomBytes } from 'node:crypto';
 import { normalizeName } from '@qurba/arabic';
 import { RelativesService, type RelationKind } from './relatives.service';
 
@@ -21,7 +21,7 @@ type Input = { relation?: unknown; name?: unknown; alive?: unknown; otherParent?
 type Preview = {
   outcome: Outcome; relationText: string; needsApproval: boolean; fingerprint?: string;
   effect?: { creates: boolean; linksExisting: boolean; otherFamily: boolean };
-  ask?: unknown; personId?: string;
+  ask?: unknown; personId?: string; reason?: unknown;
 };
 type RowStatus = 'saved' | 'gov_request' | 'review' | 'held' | 'refused';
 
@@ -29,6 +29,13 @@ const WORD: Record<RelationKind, string> = {
   father: 'أب', mother: 'أم', brother: 'أخ', sister: 'أخت', son: 'ابن', daughter: 'ابنة', husband: 'زوج', wife: 'زوجة', milk_mother: 'أم من الرضاع',
 };
 const MAX_ROWS = 50;
+/**
+ * Fingerprints are signed with a server key, so a client cannot make one without a preview (which counts against the
+ * matching rate limit). In production NOTES_KEY is required (config/env.ts); the key here is derived from it, never the
+ * same bytes. Without it (local development and tests) a per-process random key is used.
+ */
+const KEY = process.env.NOTES_KEY ? createHash('sha256').update(`wp2-add-fingerprint:${process.env.NOTES_KEY}`).digest() : randomBytes(32);
+const sign = (v: unknown) => createHmac('sha256', KEY).update(JSON.stringify(v)).digest('hex');
 
 /** Stable JSON: object keys sorted, so the same input always gives the same fingerprint. */
 const stable = (v: unknown): unknown => Array.isArray(v) ? v.map(stable)
@@ -59,7 +66,7 @@ export class AddRelativesFlow {
     return {
       parents,
       children: [...kin.children(nodeId)].sort(),
-      spouses: kin.marriages(nodeId).map(m => m.spouse).sort(),
+      spouses: kin.marriages(nodeId).map(m => `${m.spouse}:${m.ended ? 'ended' : 'current'}`).sort(),
       siblings: [...new Set(parents.flatMap(p => kin.children(p)))].filter(x => x !== nodeId).sort(),
     };
   }
@@ -75,22 +82,23 @@ export class AddRelativesFlow {
       if (!(e instanceof ConflictException)) throw e;
       const body = e.getResponse() as Record<string, unknown>;
       const relationText = await this.text(b, nodeId);
-      if (err === 'same_name') return { outcome: 'already_linked', relationText, needsApproval: false, ...(body.hidden ? {} : { personId: body.personId as string }) };
-      if (err === 'relative_already_linked') return { outcome: 'already_linked', relationText, needsApproval: false };
-      if (err === 'relative_ask_name') return { outcome: 'ask_more_names', relationText, needsApproval: false, ask: body.ask };
+      // `reason` keeps the existing code and details unchanged (C8: existing codes stay valid). same_name still carries
+      // the id even when hidden, as before: the approved sheet uses it for its hidden-person prompt (pre-existing; #223).
+      const reason = body;
+      if (err === 'same_name') return { outcome: 'already_linked', relationText, needsApproval: false, reason, ...(body.hidden ? {} : { personId: body.personId as string }) };
+      if (err === 'relative_already_linked') return { outcome: 'already_linked', relationText, needsApproval: false, reason };
+      if (err === 'relative_ask_name') return { outcome: 'ask_more_names', relationText, needsApproval: false, ask: body.ask, reason };
       throw e;
     }
   }
 
   /** Resolve one addition without writing; refusals are thrown with their existing codes. */
   private async resolve(accountId: string, nodeId: string, b: Input, skipLimit: boolean): Promise<Preview> {
-    const graph = await this.snapshot(accountId, nodeId);
+    const head = await this.head(accountId, nodeId, b);
     const plan = await this.relatives.add(accountId, nodeId, b.relation, b.name, b.alive, b.otherParent, b.options, { dry: true, skipLimit });
     if (!('dry' in plan)) throw new Error('preview wrote');
     const outcome: Outcome = plan.existing ? (plan.limited ? 'will_link_other_family' : 'will_link_existing') : 'will_create';
-    const fingerprint = createHash('sha256')
-      .update(JSON.stringify([accountId, nodeId, stable({ relation: b.relation, name: b.name, alive: b.alive, otherParent: b.otherParent, options: b.options }), graph, plan.existing, plan.limited]))
-      .digest('hex');
+    const fingerprint = `${head}.${sign([head, plan.existing, plan.limited, !!plan.needsApproval])}`;
     return {
       outcome, relationText: await this.text(b, nodeId), needsApproval: !!plan.needsApproval, fingerprint,
       effect: { creates: !plan.existing, linksExisting: !!plan.existing, otherFamily: plan.limited },
@@ -104,7 +112,18 @@ export class AddRelativesFlow {
     return p.outcome === 'will_link_existing' || p.outcome === 'will_link_other_family' ? { ...opts, match: 'link' } : b.options;
   }
 
+  /** The part of the fingerprint known before matching: actor, target, input and the target's close graph. */
+  private async head(accountId: string, nodeId: string, b: Input) {
+    const graph = await this.snapshot(accountId, nodeId);
+    return sign([accountId, nodeId, stable({ relation: b.relation, name: b.name, alive: b.alive, otherParent: b.otherParent, options: b.options }), graph]);
+  }
+
+  /**
+   * Save-time check. A fingerprint whose signed head does not match is refused before any matching runs, so a save can
+   * only skip the matching rate limit with a fingerprint the server issued at preview (which counted it).
+   */
   private async check(accountId: string, nodeId: string, b: Input, fingerprint: unknown) {
+    if (typeof fingerprint !== 'string' || !fingerprint.startsWith(`${await this.head(accountId, nodeId, b)}.`)) throw new ConflictException({ error: 'stale_preview', outcome: 'stale_preview' });
     const p = await this.resolve(accountId, nodeId, b, true);
     if (!p.fingerprint || p.fingerprint !== fingerprint) throw new ConflictException({ error: 'stale_preview', outcome: 'stale_preview' });
     return p;
@@ -168,9 +187,11 @@ export class AddRelativesFlow {
         const parent = result[dep as number];
         if (parent?.status !== 'saved' || !parent.personId) { result[i] = { row: i, status: 'held', error: 'prerequisite_not_saved' }; continue; }
         target = parent.personId;
+        // Never previewed (its target did not exist yet): it may create, never link someone the member was not shown.
+        if ((r.options as { match?: unknown } | undefined)?.match === 'link') { result[i] = { row: i, status: 'review', error: 'preview_required' }; continue; }
       } else opts = this.confirmed(r, checked.get(i)!);
       const s = await attempt(() => this.relatives.add(accountId, target, r.relation, r.name, r.alive, r.otherParent, opts, { skipLimit: dep === null }));
-      if (!('ok' in s)) { result[i] = { row: i, status: 'refused', error: s.error }; continue; }
+      if (!('ok' in s)) { result[i] = { row: i, status: s.error === 'relative_match_found' || s.error === 'relative_ask_name' ? 'review' : 'refused', error: s.error }; continue; }
       const v = s.ok as Record<string, unknown>;
       result[i] = 'pending' in v ? { row: i, status: 'gov_request', pending: v.pending } : { row: i, status: 'saved', personId: (v.personId as string | null) ?? null };
     }

@@ -52,7 +52,7 @@ const pending = (run: Promise<Res>): Pending => Object.assign(run, {
  * WP2 (contract C2): adds a relative the way the app does since the preview step. It previews; when the preview shows a
  * match the member has not chosen yet (search mode), it stops there as the app does and answers 409
  * `relative_match_found`; otherwise it saves with `confirm: true` and the preview's fingerprint. A preview with no
- * fingerprint (a question or a refusal) is sent to save so the existing error codes come back unchanged.
+ * fingerprint (a question) answers with the existing code the server put in `reason`.
  * Tests of the preview/confirm contract itself are in relatives-preview.test.ts.
  */
 export function addRelative(agent: ReturnType<typeof request>, cookie: string, path: string, body: Record<string, any>): Pending {
@@ -61,6 +61,8 @@ export function addRelative(agent: ReturnType<typeof request>, cookie: string, p
     if (pv.status !== 200) return pv;
     const o = pv.body.outcome as string;
     if ((o === 'will_link_existing' || o === 'will_link_other_family') && body?.options?.match === 'search') return { status: 409, body: { error: 'relative_match_found' } };
-    return await agent.post(path).set('cookie', cookie).send({ ...body, confirm: true, fingerprint: pv.body.fingerprint ?? '-' });
+    // A question or a refusal at preview keeps its existing code in `reason`, as the old single step answered it.
+    if (!pv.body.fingerprint) return { status: 409, body: pv.body.reason };
+    return await agent.post(path).set('cookie', cookie).send({ ...body, confirm: true, fingerprint: pv.body.fingerprint });
   })());
 }

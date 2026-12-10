@@ -609,6 +609,25 @@ export class RelativesService {
       // #152: the family's rule for this addition (D-217: father, son and brother are lineage additions).
       const effects: Effect[] = [{ category: kind === 'father' || kind === 'son' || kind === 'brother' ? 'add_paternal' : 'add_completion', target: nodeId, decision }];
       // WP2 preview (contract C2): everything above is resolved and validated; stop before the first write.
+      if (dry && existing) {
+        // Linking an existing person: run the same link checks the save runs (read-only), so the preview does not promise
+        // a link the save would refuse (relative_parent_exists, relative_already_linked).
+        const pr = await rec(existing.id);
+        if (kind === 'milk_mother') {
+          if (!limited && kin.relations(nodeId, existing.id).some(r => r.type === 'milk')) throw new ConflictException({ error: 'relative_already_linked' });
+        } else {
+          const mom = sibMother === 'unknown' ? null : isId(sibMother) ? sibMother : mother;
+          const pairs: ['PARENT_OF' | 'SPOUSE_OF', string, string][] = [];
+          if (kind === 'father' || kind === 'mother') pairs.push(['PARENT_OF', pr, node]);
+          if (child) { pairs.push(['PARENT_OF', node, pr]); if (otherParent) pairs.push(['PARENT_OF', await rec(otherParent), pr]); }
+          if (sibling) for (const par of [sharedFather, mom]) if (par) pairs.push(['PARENT_OF', await rec(par), pr]);
+          if (kind === 'husband') pairs.push(['SPOUSE_OF', pr, node]);
+          if (kind === 'wife') pairs.push(['SPOUSE_OF', node, pr]);
+          let fresh = 0;
+          for (const [type, from, to] of pairs) if (!(await this.checkExistingLink(c, type, from, to))) fresh++;
+          if (!fresh) throw new ConflictException({ error: 'relative_already_linked' });
+        }
+      }
       if (dry) return { dry: true as const, kind, existing: existing?.id ?? null, limited, needsApproval: await this.gov.wouldGate(accountId, effects, c) };
       const gated = await this.gov.gate(accountId, 'relatives.add', [nodeId, kindIn, nameIn, aliveIn, otherParentIn ?? null, optsIn ?? null],
         effects,
