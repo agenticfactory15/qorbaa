@@ -3,6 +3,8 @@ import { toArabicDigits } from '@qurba/calendar';
 import { Shell } from '../auth/AuthScreens';
 import { FamilyInviteOption } from '../tree/FamilyInviteOption';
 import { ApiError } from '../auth/api';
+import { isStoreBuild } from '../platform/buildTarget';
+import { Capacitor } from '@capacitor/core';
 import { importFileProblem } from './importFile';
 import { searchTree, type SearchHit } from '../tree/api';
 import { pendingClaims, voteClaim, type ClaimAsk } from '../join/api';
@@ -156,7 +158,27 @@ export function ImportScreen({ id: startId }: { id?: string }) {
   const [p, setP] = useState<Preview | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const androidTemplate = isStoreBuild && Capacitor.getPlatform() === 'android';
+  const [templateSaving, setTemplateSaving] = useState(false);
+  const [templateMessage, setTemplateMessage] = useState<string | null>(null);
   const [problems, setProblems] = useState<TableProblem[]>([]);
+  async function saveTemplate() {
+    setTemplateSaving(true);
+    setTemplateMessage(null);
+    try {
+      const { previewApi } = await import('../platform/previewApi');
+      const { status } = await previewApi.saveImportTemplate();
+      if (status === 'saved') setTemplateMessage('تم حفظ قالب Excel.');
+      else if (status === 'cancelled') setTemplateMessage('أُلغيت عملية الحفظ.');
+      else if (status === 'sign_in' || status === 'session_changed') setTemplateMessage('سجّل الدخول مرة أخرى ثم حاول تنزيل القالب.');
+      else if (status === 'busy') setTemplateMessage('انتظر حتى تنتهي العملية الحالية ثم أعد المحاولة.');
+      else setTemplateMessage('تعذّر تنزيل القالب. تحقق من الاتصال ثم أعد المحاولة.');
+    } catch {
+      setTemplateMessage('تعذّر تنزيل القالب. تحقق من الاتصال ثم أعد المحاولة.');
+    } finally {
+      setTemplateSaving(false);
+    }
+  }
   const [anchorXref, setAnchorXref] = useState('');
   const [parts, setParts] = useState<string[]>(['', '', '']);
   const [found, setFound] = useState<{ q: string; list: FilePerson[] }>({ q: '', list: [] });
@@ -263,7 +285,12 @@ export function ImportScreen({ id: startId }: { id?: string }) {
           <details className="card flow imp-table">
             <summary className="subtitle">ليست عندك إلا قائمة في Excel؟</summary>
             <p className="hint">نزّل القالب، واكتب سطرًا لكل شخص مع معرّف لا يتكرر، ثم اكتب معرّف أبيه وأمه وزوجه. احفظه وارفعه بزر «اختر الملف» أعلاه.</p>
-            <a className="btn quiet small" href="/api/imports/template.xlsx" download>نزّل قالب Excel</a>
+            {androidTemplate
+              ? <button type="button" className="btn quiet small" disabled={templateSaving} onClick={() => void saveTemplate()}>
+                  {templateSaving ? 'جارٍ تنزيل القالب…' : 'نزّل قالب Excel'}
+                </button>
+              : <a className="btn quiet small" href="/api/imports/template.xlsx" download>نزّل قالب Excel</a>}
+            {androidTemplate && templateMessage && <p className="note" role="status">{templateMessage}</p>}
             <p className="hint">في القالب ورقة «طريقة التعبئة» وأمثلة مصطنعة تحذفها. يُقبل أيضًا ملف ‎.csv‎ محفوظ من Excel.</p>
           </details>
           {error && <p className="alert" role="alert">{error}</p>}

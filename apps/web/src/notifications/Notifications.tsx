@@ -1,5 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Shell } from '../auth/AuthScreens';
+import { isStoreBuild } from '../platform/buildTarget';
+import { androidPushSignal } from '../platform/androidPushSession';
 import { pushConfig, pushState, testPush, type PushConfig, type PushState } from './push';
 import { EnableButton, PUSH_GAINS, PushSteps } from './PushPrompts';
 
@@ -15,13 +17,19 @@ export function NotificationsPage() {
   const [state, setState] = useState<PushState>('loading');
   const [prefs, setPrefs] = useState<Record<Category, boolean> | null>(null);
   const [test, setTest] = useState<string | null>(null);
+  const latestAndroidTest = useRef(0);
   useEffect(() => {
     void pushConfig().then(c => { setCfg(c); return pushState(c); }).then(setState);
     fetch('/api/notifications/prefs', { credentials: 'same-origin' }).then(r => (r.ok ? r.json() : null)).then(setPrefs, () => setPrefs(null));
+    const update = () => { void pushState().then(setState); };
+    window.addEventListener('qurba:push', update);
+    return () => window.removeEventListener('qurba:push', update);
   }, []);
   async function sendTest() {
+    const android = isStoreBuild ? { signal: androidPushSignal(), ticket: ++latestAndroidTest.current } : null;
     setTest(null);
     const r = await testPush();
+    if (android && (android.signal.aborted || android.ticket !== latestAndroidTest.current)) return;
     setTest(r.sent ? 'أُرسل تنبيه تجريبي. إن لم يظهر خلال دقيقة فراجع إعدادات الإشعارات في جهازك.' : 'تعذّر الإرسال الآن. حاول بعد دقيقة.');
   }
   async function toggle(c: Category, v: boolean) {
@@ -33,8 +41,9 @@ export function NotificationsPage() {
       <section className="flow">
         <h1 className="title">التنبيهات</h1>
         <p className="lead">كل إشعار ورسالة يصلان إلى قُربى دائمًا. التنبيه على الجهاز يخبرك به حين يحدث، ويقول فقط «لديك إشعار جديد»، دون أسماء أو تفاصيل.</p>
-        {cfg && !cfg.enabled && <p className="note">التنبيهات على الأجهزة غير مفعّلة في قُربى بعد. تصلك الإشعارات داخل التطبيق.</p>}
-        {state !== 'loading' && state !== 'server_off' && (
+        {state === 'server_off' && <p className="note">التنبيهات على الأجهزة غير مفعّلة في قُربى بعد. تصلك الإشعارات داخل التطبيق.</p>}
+        {state === 'native_unavailable' && <p className="note">تجد إشعاراتك في صندوق الوارد. تنبيهات النظام غير متاحة في هذه النسخة من التطبيق.</p>}
+        {state !== 'loading' && state !== 'server_off' && state !== 'native_unavailable' && (
           <section className={`push-status ${state === 'on' ? 'on' : 'off'}`} aria-live="polite">
             <p><b>{state === 'on' ? 'التنبيهات مفعّلة على هذا الجهاز' : 'التنبيهات غير مفعّلة على هذا الجهاز'}</b></p>
             {state === 'on' ? <>

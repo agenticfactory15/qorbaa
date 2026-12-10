@@ -1,3 +1,5 @@
+import { isStoreBuild } from '../platform/buildTarget';
+import { afterPreviewSignIn } from '../platform/previewLinks';
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { getTheme, setTheme, type Theme } from '../frame/theme';
 import { useInFrame } from '../frame/AppFrame';
@@ -145,7 +147,7 @@ export function ChooseSignIn({ later = false }: { later?: boolean } = {}) {
         <>
           {methods.google && <GoogleButton href={googleHref('link')} />}
           <button type="button" className={methods.google ? 'btn quiet' : 'btn primary'} onClick={() => setMode('email')}>البريد الإلكتروني وكلمة المرور</button>
-          <InAppNote google={methods.google} />
+          {!isStoreBuild && <InAppNote google={methods.google} />}
         </>
       )}
       {mode === 'email' && (
@@ -174,7 +176,7 @@ export function SignIn({ search = '' }: { search?: string }) {
     e.preventDefault();
     if (busy) return;
     setBusy(true); setError(null);
-    try { await login(email, password); window.location.assign('/account'); } catch (err) { setError(errorText(codeOf(err))); setPassword(''); } finally { setBusy(false); }
+    try { await login(email, password); window.location.assign(isStoreBuild ? afterPreviewSignIn(search) : '/account'); } catch (err) { setError(errorText(codeOf(err))); setPassword(''); } finally { setBusy(false); }
   }
   async function sendReset(e: FormEvent) {
     e.preventDefault();
@@ -220,7 +222,7 @@ export function SignIn({ search = '' }: { search?: string }) {
         {g && <p className={g.ok ? 'note' : 'alert'} role={g.ok ? 'status' : 'alert'}>{g.text}</p>}
         {methods === 'offline' && <p className="alert" role="alert">{errorText('offline')}</p>}
         {m?.google && <GoogleButton href={googleHref('signin')} kind="signin" />}
-        {m && <InAppNote google={m.google} />}
+        {!isStoreBuild && m && <InAppNote google={m.google} />}
       </section>
       <form className="flow" onSubmit={submit} noValidate>
         <label className="field">
@@ -380,8 +382,8 @@ function RoleLinks() {
   const [r, setR] = useState<{ moderator: boolean; superAdmin: boolean } | null>(null);
   useEffect(() => { fetch('/api/me/roles', { credentials: 'same-origin' }).then(x => (x.ok ? x.json() : null)).then(setR, () => setR(null)); }, []);
   if (!r) return null;
-  if (!r.moderator && !r.superAdmin) return null;
-  return <ul className="menu-list">{r.moderator && <li><a href="/moderation">الإشراف على محتوى العائلة</a></li>}{r.superAdmin && <li><a href="/admin">لوحة مشرف المنصة</a></li>}</ul>;
+  if (!r.moderator && (isStoreBuild || !r.superAdmin)) return null;
+  return <ul className="menu-list">{r.moderator && <li><a href="/moderation">الإشراف على محتوى العائلة</a></li>}{!isStoreBuild && r.superAdmin && <li><a href="/admin">لوحة مشرف المنصة</a></li>}</ul>;
 }
 
 /** FR-004: sessions listed with «إنهاء». */
@@ -415,13 +417,14 @@ export function Account({ search = '' }: { search?: string }) {
 
   async function onLogout() {
     setBusy(true);
-    try { await logout(); setMe('out'); } catch (e) { setResent(errorText(codeOf(e))); } finally { setBusy(false); }
+    try { await logout(); if (isStoreBuild) window.location.replace('/sign-in'); else setMe('out'); } catch (e) { setResent(errorText(codeOf(e))); } finally { setBusy(false); }
   }
   async function onResend() {
     setBusy(true);
     try { const r = await resendVerify(); setResent(r.emailSent ? 'أرسلنا رابط تأكيد جديدًا.' : 'لم يُرسل البريد.'); } catch (e) { setResent(errorText(codeOf(e))); } finally { setBusy(false); }
   }
 
+  const m = methods && methods !== 'offline' ? methods : null;
   if (me === null) return <Shell busy><p className="muted" role="status">لحظة…</p></Shell>;
   if (me === 'offline') return <Shell><section className="flow"><Heading>تعذّر الاتصال</Heading><p className="lead">{errorText('offline')}</p></section></Shell>;
   if (me === 'out') {
@@ -429,13 +432,12 @@ export function Account({ search = '' }: { search?: string }) {
       <Shell>
         <section className="flow">
           <Heading>لست داخلًا</Heading>
-          <p className="lead">ادخل ببريدك وكلمة المرور أو بحساب Google المرتبط بك.</p>
+          <p className="lead">{!isStoreBuild || m?.google ? 'ادخل ببريدك وكلمة المرور أو بحساب Google المرتبط بك.' : 'ادخل ببريدك وكلمة المرور.'}</p>
           <a className="btn primary" href="/sign-in">الدخول</a>
         </section>
       </Shell>
     );
   }
-  const m = methods && methods !== 'offline' ? methods : null;
   const pw = me.password;
   return (
     <Shell>

@@ -14,6 +14,10 @@ Start at [Testing §6](quality/TESTING.md#6-product-wide-regression-entry-point)
 A new session has **no memory of earlier conversations**. Everything that matters is in this repository: decisions in the log, requirements in the spec, and this page for the state of the work. Keep this page current at the end of every work session.
 
 
+## عزل حسابات إشعارات أندرويد
+
+[دليل البدء ونتائج الاختبار](reports/android-push-account-isolation.md) لمسودة الإصلاح المبنية على الرأس المثبّت لمراجعة #213. تبقى تجربة جهاز أندرويد المعزول والمراجعة المستقلة قبل قبول الإصلاح.
+
 ## #152 phase 1 and #154 first priority (2026-12-02, branch `work/gov152`, merged, NOT deployed)
 
 Owner's instruction: merge, do not deploy; deployment only after he approves readiness (D-225). Phase report in Arabic:
