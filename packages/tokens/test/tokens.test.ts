@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { colors, color, contrast } from '../src/index';
+import { brandCssVars, checkPrimaryContrast, colors, color, contrast, familyThemes } from '../src/index';
 
 describe('design tokens', () => {
   it('every colour has a light and a dark value', () => {
@@ -19,4 +19,18 @@ describe('design tokens', () => {
       for (const [fg, bg] of pairs) expect(contrast(color(fg, theme), color(bg, theme)), `${fg} on ${bg}`).toBeGreaterThanOrEqual(4.5);
     });
   }
+
+  it('familyThemes define 8 light themes with accessible ink/paper and primary/white contrast', () => {
+    expect(familyThemes).toHaveLength(8);
+    for (const ft of familyThemes) {
+      expect(checkPrimaryContrast(ft.primary).ok, ft.name).toBe(true);
+      expect(contrast(ft.ink, ft.paper), `${ft.name} ink/paper`).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(ft.ink, ft.surface), `${ft.name} ink/surface`).toBeGreaterThanOrEqual(4.5);
+      const lightVars = brandCssVars({ theme: ft.id }, 'light');
+      const darkVars = brandCssVars({ theme: ft.id }, 'dark');
+      expect(lightVars['--primary']).toBe(ft.primary);
+      expect(darkVars['--ink']).toBe('#EEF2EE');
+    }
+    expect(checkPrimaryContrast('#FFFFFF').ok).toBe(false);
+  });
 });

@@ -4,6 +4,16 @@ import raw from '../../../design-system/tokens.json';
 export type ThemeId = 'light' | 'dark';
 export interface ColorToken { name: string; value: Record<ThemeId, string>; usage: string }
 export interface LengthToken { name: string; value: string; usage: string }
+export interface FamilyTheme {
+  id: number;
+  name: string;
+  primary: string;
+  secondary: string;
+  paper: string;
+  surface: string;
+  ink: string;
+  line: string;
+}
 
 const data = raw as unknown as {
   color: { tokens: ColorToken[] };
@@ -11,6 +21,7 @@ const data = raw as unknown as {
   radius: { tokens: LengthToken[] };
   size: { tokens: LengthToken[] };
   type: { families: Record<string, string> };
+  familyThemes: FamilyTheme[];
 };
 
 export const colors: ColorToken[] = data.color.tokens;
@@ -18,6 +29,7 @@ export const spacing: LengthToken[] = data.spacing.tokens;
 export const radius: LengthToken[] = data.radius.tokens;
 export const sizes: LengthToken[] = data.size.tokens;
 export const fontFamilies: Record<string, string> = data.type.families;
+export const familyThemes: FamilyTheme[] = data.familyThemes;
 
 export function color(name: string, theme: ThemeId = 'light'): string {
   const t = colors.find(c => c.name === name);
@@ -34,4 +46,91 @@ export function contrast(a: string, b: string): number {
   };
   const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x);
   return (hi! + 0.05) / (lo! + 0.05);
+}
+
+const HEX_RE = /^#[0-9a-f]{6}$/i;
+const parseRgb = (hex: string) => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16));
+const toHex = (c: number[]) => '#' + c.map(v => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0')).join('').toUpperCase();
+
+export function mixHex(a: string, b: string, k: number): string {
+  const x = parseRgb(HEX_RE.test(a) ? a : '#1C5953');
+  const y = parseRgb(HEX_RE.test(b) ? b : '#FFFFFF');
+  return toHex(x.map((v, i) => v + (y[i]! - v) * k));
+}
+
+export function checkPrimaryContrast(primaryHex: string): { ratio: number; ok: boolean } {
+  if (!HEX_RE.test(primaryHex)) return { ratio: 0, ok: false };
+  const ratio = contrast(primaryHex, '#FFFFFF');
+  return { ratio, ok: ratio >= 4.5 };
+}
+
+export function logoForeground(primaryHex: string, secondaryHex: string): string {
+  return HEX_RE.test(secondaryHex) && HEX_RE.test(primaryHex) && contrast(secondaryHex, primaryHex) >= 3
+    ? secondaryHex
+    : '#FFFFFF';
+}
+
+export function resolveFamilyTheme(themeIndex?: number | string, primary?: string, secondary?: string): FamilyTheme {
+  const idx = typeof themeIndex === 'number' ? themeIndex : Number.isInteger(Number(themeIndex)) ? Number(themeIndex) : -1;
+  const preset = idx >= 0 && idx < familyThemes.length ? familyThemes[idx]! : null;
+  if (preset) {
+    return {
+      ...preset,
+      primary: primary && HEX_RE.test(primary) ? primary : preset.primary,
+      secondary: secondary && HEX_RE.test(secondary) ? secondary : preset.secondary,
+    };
+  }
+  const base = familyThemes[0]!;
+  return {
+    ...base,
+    id: -1,
+    name: 'ألوان مخصصة',
+    primary: primary && HEX_RE.test(primary) ? primary : base.primary,
+    secondary: secondary && HEX_RE.test(secondary) ? secondary : base.secondary,
+  };
+}
+
+export function brandCssVars(
+  cfg: { theme?: number | string; primary?: string; secondary?: string },
+  mode: ThemeId = 'light',
+): Record<string, string> {
+  const t = resolveFamilyTheme(cfg.theme, cfg.primary, cfg.secondary);
+  if (mode === 'dark') {
+    const dp = mixHex(t.primary, '#FFFFFF', 0.52);
+    const dg = mixHex(t.secondary, '#FFFFFF', 0.28);
+    return {
+      '--paper': mixHex(t.primary, '#0D100F', 0.9),
+      '--surface': mixHex(t.primary, '#141917', 0.84),
+      '--sand': mixHex(t.primary, '#141917', 0.74),
+      '--line': mixHex(t.primary, '#141917', 0.6),
+      '--ink': '#EEF2EE',
+      '--muted': '#A9B5AF',
+      '--primary': dp,
+      '--primary-strong': mixHex(t.primary, '#FFFFFF', 0.7),
+      '--on-primary': '#0E1F1C',
+      '--primary-soft': mixHex(t.primary, '#121614', 0.7),
+      '--primary-line': mixHex(t.primary, '#121614', 0.4),
+      '--kin': mixHex(t.primary, '#FFFFFF', 0.35),
+      '--gold': dg,
+      '--gold-ink': dg,
+      '--gold-soft': mixHex(t.secondary, '#121614', 0.75),
+    };
+  }
+  return {
+    '--paper': t.paper,
+    '--surface': t.surface,
+    '--sand': mixHex(t.paper, '#000000', 0.06),
+    '--line': t.line,
+    '--ink': t.ink,
+    '--muted': mixHex(t.ink, t.paper, 0.35),
+    '--primary': t.primary,
+    '--primary-strong': mixHex(t.primary, '#000000', 0.25),
+    '--on-primary': '#FFFFFF',
+    '--primary-soft': mixHex(t.primary, '#FFFFFF', 0.88),
+    '--primary-line': mixHex(t.primary, '#FFFFFF', 0.55),
+    '--kin': mixHex(t.primary, t.secondary, 0.35),
+    '--gold': t.secondary,
+    '--gold-ink': mixHex(t.secondary, '#000000', 0.35),
+    '--gold-soft': mixHex(t.secondary, '#FFFFFF', 0.8),
+  };
 }
