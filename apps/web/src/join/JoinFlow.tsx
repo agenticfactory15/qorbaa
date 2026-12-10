@@ -65,6 +65,12 @@ export function JoinStatusView({ s }: { s: JoinStatus }) {
         {!s.asked && <p className="hint">لا يوجد بعدُ من أقاربك المسجّلين من نسأله. نسألهم حين ينضمون، أو اطلب من أحدهم رابط دعوة خاصًا.</p>}
         <p className="hint">لن يظهر لك شيء من بيانات العائلة الخاصة حتى يتم التحقق.</p>
       </>}
+      {(s.state === 'pending_confirm' || s.state === 'disputed' || s.state === 'expired_unlinked') && <>
+        <Title>{s.label ?? 'علاقتك بالعائلة تحت التأكيد'}</Title>
+        <p className="lead">{s.state === 'pending_confirm' ? <>سألنا بعض أقارب <b>{s.name}</b> إن كانوا يعرفونك.</> : 'ينظر مشرف العائلة في طلبك.'}</p>
+        {s.state === 'pending_confirm' && <p className="note" role="status">أكّد {toArabicDigits(s.yes)} من {toArabicDigits(s.required)}</p>}
+        <p className="hint">حتى يتأكد انتسابك تضيف زوجتك أو زوجك وأبناءك فقط، وحسابك باقٍ لك.</p>
+      </>}
       {s.state === 'verified' && <>
         <Title>تم التحقق</Title>
         <p className="lead">مرحبًا بك في شجرتك، <b>{s.name}</b>.</p>
@@ -389,6 +395,15 @@ export function JoinFlow({ token, preset, ownFamily = false }: { token?: string;
           <p className="lead">تم التحقق ودخلت إلى حسابك السابق.</p>
           <a className="btn primary" href="/">تابع إلى قُربى</a>
           <a className="btn quiet" href="/account">احفظ وسيلة دخولك</a>
+        </section>
+      )}
+
+      {step === 'challenge' && challenge?.state === 'pending_confirm' && (
+        <section className="flow">
+          <Steps at={4} />
+          <Title>علاقتك بالعائلة تحت التأكيد</Title>
+          <p className="lead">سألنا بعض أقاربك إن كانوا يعرفونك، وسنبلغك حين يؤكدون.</p>
+          <ChooseSignIn later />
         </section>
       )}
 

@@ -10,8 +10,10 @@ export interface InviteView {
   canStartFamily?: boolean;
   attemptsLeft: number;
   returning?: boolean;
-  /** «husband»: her father is not in the tree, so she is asked her husband's first name. */
-  checkWith?: 'husband';
+  /** Whose first name the check asks for (GAP-R3, D-279); never a name the invite shows. */
+  checkWith?: 'father' | 'grandfather' | 'mother' | 'husband' | 'child';
+  /** No safe question: the relatives confirm instead (F4-04). */
+  fallback?: 'relatives_confirm';
 }
 export type VerifyAnswer = InviteView & { verified: boolean };
 

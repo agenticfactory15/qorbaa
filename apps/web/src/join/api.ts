@@ -2,13 +2,18 @@
 import { ApiError } from '../auth/api';
 
 export interface ClaimName { given: string; father: string; grandfather?: string; family?: string; ancestors?: string[] }
-export interface JoinStatus { state: 'none' | 'open' | 'verified' | 'paused' | 'expired' | 'rejected'; name: string | null; yes: number; required: number; asked: boolean; canRetry: boolean; hasPerson: boolean }
+export interface JoinStatus {
+  state: 'none' | 'open' | 'verified' | 'paused' | 'expired' | 'rejected' | 'pending_confirm' | 'disputed' | 'expired_unlinked';
+  name: string | null; yes: number; required: number; asked: boolean; canRetry: boolean; hasPerson: boolean;
+  wave?: 1 | 2; waveExpiresAt?: string; label?: string; inviteContext?: { via: 'family_link' | 'personal_invite'; inviterRelation: string | null };
+}
 export type JoinChallenge =
   | { state: 'question'; token: string; attempt: number; question: number; total: number; prompt: string }
   | { state: 'invite'; guide: { name: string; relation: string } | null }
   | { state: 'verified' }
   | { state: 'sign_in'; google: boolean; password: boolean }
-  | { state: 'reopened' };
+  | { state: 'reopened' }
+  | { state: 'pending_confirm' };
 export interface ClaimAsk { id: string; nasab: string; father: string; given: string; askedAt: string; targetId?: string; asChild?: boolean; gender?: 'm' | 'f' }
 
 async function call<T>(path: string, body?: unknown): Promise<T> {
@@ -26,7 +31,7 @@ export interface FamilyInviteOverview {
   stats: { total: number; men: number; women: number; alive: number; deceased: number; registered: number };
 }
 export const linkInfo = (token: string) => call<{ family: string | null; count: number; overview?: FamilyInviteOverview }>(`join/link/${encodeURIComponent(token)}`);
-export const match = (scope: { token?: string; family?: string; tribe?: string; exactTribe?: boolean }, name: ClaimName) => call<{ match: 'one' | 'many' | 'none' | 'parent'; ask?: number | null }>('join/match', { ...scope, name });
+export const match = (scope: { token?: string; family?: string; tribe?: string; exactTribe?: boolean }, name: ClaimName) => call<{ match: 'one' | 'many' | 'none' | 'parent'; tier?: 'exact' | 'possible' | 'none'; ask?: number | null }>('join/match', { ...scope, name });
 export const claimChild = (scope: { token?: string; family?: string; tribe?: string; exactTribe?: boolean }, name: ClaimName, gender: 'm' | 'f') => call<JoinChallenge>('join/claim-child', { ...scope, name, gender });
 export const mergeHint = (): Promise<{ family: string; tribe: string | null } | null> => fetch('/api/join/merge-hint', { credentials: 'same-origin' })
   .then(r => (r.ok ? r.text() : '')).then(t => { const v = t ? JSON.parse(t) as { family?: string; tribe?: string | null } : null; return v?.family ? { family: v.family, tribe: v.tribe ?? null } : null; }).catch(() => null);
@@ -56,6 +61,9 @@ export const checkNewFamilyInvite = (slug: string) => call<{ available: boolean 
 
 export function joinErrorText(code: string): string {
   switch (code) {
+    case 'same_name_family_exists': return 'توجد في قُربى عائلة بهذا الاسم. ابحث عن اسمك فيها أولًا.';
+    case 'claim_pending': return 'لديك طلب انتساب ينتظر تأكيد أقاربك.';
+    case 'pending_scope': return 'حتى يتأكد انتسابك تضيف زوجتك أو زوجك وأبناءك فقط.';
     case 'family_share_unavailable': return 'يتوفر الرابط عندما يكون حسابك مرتبطًا بعائلة واحدة في الشجرة.';
     case 'family_slug_invalid': return 'اختر اسمًا من ٣ إلى ٣٢ حرفًا إنجليزيًا أو رقمًا. يمكنك استخدام شرطة بين الكلمات.';
     case 'family_slug_taken': return 'اسم الرابط مستخدم. اختر اسمًا آخر.';
