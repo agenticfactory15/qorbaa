@@ -15,7 +15,7 @@ import { KinshipService } from '../kinship/kinship.service';
 import { cleanName, lineageGroup, personOfAccount } from '../persons/persons';
 import { connectedTo, familiesOf, familyChoices, familyLabel, fileMatcher, marriedIn, mergeSame, nasabOf, rowFieldsOf, searchFile, type FamilyOf, type FilePerson, type RowFields } from './choices';
 import { RateLimiter } from '../identity/rate-limit';
-import { PolicyService } from '../policy/policy.service';
+import { allowed, PolicyService } from '../policy/policy.service';
 import { hiddenFrom } from '../policy/presence';
 
 // GEDCOM branch import by a verified member (FR-093, D-079, GEDCOM-IMPORT.md §1 and §3).
@@ -138,6 +138,8 @@ export interface PreviewView {
 }
 
 const bad = (error: string) => new BadRequestException({ error });
+/** D-154: the name shown for a woman whose name is hidden from the viewer. */
+const VEILED = 'كريمة';
 /** Why a row was left for later (shown with the import's deferred items). */
 const DEFER_TEXT = { deferred_by_choice: 'أجّلته لتقرر فيه لاحقًا', deferred_ambiguous: 'يحتمل أكثر من شخص في الشجرة، فأُجّل ليُراجع وحده' } as const;
 /** The member's choices for one import: who he is in the file, «هو نفسه», «لا تضفه», and D-149's root, fill and edits. */
@@ -380,7 +382,7 @@ export class ImportsService {
     const cands = await this.pool.query<{ xref: string; person_id: string; given: string; decision: string; agree: number }>(
       `select c.xref, c.person_id, pn.given, c.decision, c.agree from import_candidate c join person_name pn on pn.person_id = c.person_id where c.batch_id = $1`, [id]);
     const candidates: Candidate[] = [];
-    const tree = await this.treeSides(mePerson, kin, cands.rows.map(c => c.person_id).filter(p => kin.connected(mePerson, p)));
+    const { sides: tree, masked } = await this.treeSides(mePerson, kin, cands.rows.map(c => c.person_id).filter(p => kin.connected(mePerson, p)));
     for (const c of cands.rows) {
       if (!kin.connected(mePerson, c.person_id)) continue; // re-checked: never show someone he may not see
       // Both sides with their lineage up to six names, so «هو نفسه» can be decided (owner's report, D-097).
@@ -388,36 +390,38 @@ export class ImportsService {
       for (let f = kin.parents(c.person_id).find(x => kin.male(x)); f && line.length < 5; f = kin.parents(f).find(x => kin.male(x))) line.push(f);
       const gn = new Map((await this.pool.query<{ person_id: string; given: string }>('select person_id, given from person_name where person_id = any($1::uuid[])', [line])).rows.map(r => [r.person_id, r.given]));
       const bin = kin.male(c.person_id) ? ' بن ' : ' بنت ';
-      const treeNasab = c.given + (line.length ? bin + line.map(x => gn.get(x) ?? '؟').join(' بن ') : '');
+      // D-101/D-154: a woman whose name is hidden from him is «كريمة» here as in the tree (her fathers' names are lineage).
+      const given = masked.has(c.person_id) ? VEILED : c.given;
+      const treeNasab = given + (line.length ? bin + line.map(x => gn.get(x) ?? '؟').join(' بن ') : '');
       const t = tree.get(c.person_id);
-      candidates.push({ xref: c.xref, personId: c.person_id, name: c.given, nasab: treeNasab, fileNasab: fileNasab(c.xref), title: c.person_id === mePerson ? 'أنت' : kin.title(mePerson, c.person_id), agree: c.agree,
+      candidates.push({ xref: c.xref, personId: c.person_id, name: given, nasab: treeNasab, fileNasab: fileNasab(c.xref), title: c.person_id === mePerson ? 'أنت' : kin.title(mePerson, c.person_id), agree: c.agree,
         tree: t ? { ...t, father: line[0] ? gn.get(line[0]) ?? null : null } : null });
     }
     return candidates;
   }
 
   /**
-   * WP1 UI (D-097): the tree side of a «هو نفسه» comparison, with the tree's own rules (NFR-020): a woman whose name is
-   * hidden from him (D-101, D-154) and a member blocked either way give nothing; a registered member's birth and death
-   * years follow his profile audience (as for the elders' ages); others show their years as the tree does.
+   * WP1 UI (D-097): the tree side of a «هو نفسه» comparison, with the tree's own rules (NFR-020). A woman whose name is
+   * hidden from him (D-101, D-154) gives nothing (and is «كريمة» in the candidate itself: `masked`). Everyone else shows
+   * his name and father (lineage, D-046); the birth and death years follow the profile field of the policy (D-045,
+   * D-050, D-147, D-160 family defaults), exactly as the privacy card shows them: an unregistered person, a private
+   * profile and a block either way all give no years, and look the same (a block is never revealed, D-046).
    */
-  private async treeSides(mePerson: string, kin: Engine, ids: string[]): Promise<Map<string, Omit<Side, 'father'>>> {
-    const out = new Map<string, Omit<Side, 'father'>>();
-    if (!ids.length) return out;
+  private async treeSides(mePerson: string, kin: Engine, ids: string[]): Promise<{ sides: Map<string, Omit<Side, 'father'>>; masked: Set<string> }> {
+    const sides = new Map<string, Omit<Side, 'father'>>();
+    if (!ids.length) return { sides, masked: new Set() };
     const masked = await hiddenFrom(this.pool, kin, mePerson, ids);
-    const r = await this.pool.query<{ id: string; given: string; account_id: string | null; birth_year: number | null; death_year: number | null }>(
-      'select p.id, pn.given, p.account_id, p.birth_year, p.death_year from person p join person_name pn on pn.person_id = p.id where p.id = any($1::uuid[]) and p.removed_at is null', [[...new Set(ids)]]);
-    const myAccount = (await this.pool.query<{ account_id: string | null }>('select account_id from person where id = $1', [mePerson])).rows[0]?.account_id ?? null;
+    const r = await this.pool.query<{ id: string; given: string; birth_year: number | null; death_year: number | null }>(
+      'select p.id, pn.given, p.birth_year, p.death_year from person p join person_name pn on pn.person_id = p.id where p.id = any($1::uuid[]) and p.removed_at is null', [[...new Set(ids)]]);
+    const me = (await this.pool.query<{ account_id: string | null; gender: 'm' | 'f' }>('select account_id, gender from person where id = $1', [mePerson])).rows[0];
     for (const p of r.rows) {
       if (masked.has(p.id)) continue;
-      let years = true;
-      if (p.account_id && p.id !== mePerson) {
-        if (await this.policy.blockedEither(myAccount, p.account_id)) continue;
-        years = (await this.policy.visible(mePerson, p.id, ['profile'])).has('profile');
-      }
-      out.set(p.id, { name: p.given, birthYear: years ? p.birth_year : null, deathYear: years ? p.death_year : null });
+      // The policy's own rule with the engine already loaded for this request (no engine per candidate).
+      const owner = await this.policy.subject(p.id);
+      const years = !!owner && !!me && allowed(kin, mePerson, me.gender, owner, 'profile', await this.policy.blockedEither(me.account_id, owner.accountId));
+      sides.set(p.id, { name: p.given, birthYear: years ? p.birth_year : null, deathYear: years ? p.death_year : null });
     }
-    return out;
+    return { sides, masked };
   }
 
   async view(accountId: string, id: string): Promise<PreviewView> {
@@ -868,7 +872,9 @@ export class ImportsService {
     if (action === 'same' && !/^[0-9a-f-]{36}$/.test(personId!)) throw bad('person_required');
     // WP1 UI: «أجّل» may carry the member's reason (bounded; kept with the deferred item). Other actions take none.
     if (body.reason !== undefined && body.reason !== null && typeof body.reason !== 'string') throw bad('reason_invalid');
-    const reason = action === 'defer' && typeof body.reason === 'string' && body.reason.trim() ? body.reason.trim() : null;
+    // Control characters and bidi overrides are removed: the reason is shown to him as plain text (Arabic in RTL).
+    const clean = typeof body.reason === 'string' ? body.reason.replace(/[\u202A-\u202E\u2066-\u2069]/g, '').replace(/\p{Cc}/gu, ' ').replace(/\s+/g, ' ').trim() : '';
+    const reason = action === 'defer' && clean ? clean : null;
     if (reason && [...reason].length > DEFER_REASON_MAX) throw bad('reason_too_long');
     await this.assertDraft(accountId, id);
     const anchor = { anchorXref: body.anchorXref, anchorPersonId: body.anchorPersonId };

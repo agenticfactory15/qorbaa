@@ -65,28 +65,47 @@ describe.skipIf(!testUrl)('WP1 import UI (server additions)', () => {
     expect(seen, 'his sister is offered').toBeTruthy();
     expect(veiled, 'the hidden candidate is still a question (existing behaviour)').toBeTruthy();
     expect(seen.file).toMatchObject({ name: 'نورة', father: 'فهد', grandfather: 'عبدالله', birthYear: 2010, deathYear: null });
-    expect(seen.tree).toEqual({ name: 'نورة', father: 'عبدالله', birthYear: 1994, deathYear: null });
+    // Her name is visible to him (a mahram), but an unregistered person's profile (her years) is not (D-050; her
+    // profile audience is the mahrams-and-women default, D-160): name and father, no years.
+    expect(seen.tree).toEqual({ name: 'نورة', father: 'عبدالله', birthYear: null, deathYear: null });
+    expect(JSON.stringify(p)).not.toContain('1994');
     expect(veiled.file).toMatchObject({ name: 'نورة', birthYear: 2010 });
     expect(veiled.tree).toBeNull();
+    // D-101/D-154: the hidden woman is «كريمة» in the candidate itself (name and lineage), as in the tree.
+    expect(veiled.name).toBe('كريمة');
+    expect(veiled.nasab.startsWith('كريمة بنت')).toBe(true);
     expect(JSON.stringify(p)).not.toContain('1977');
-    // The view's candidates follow the same rule.
+    // The view's candidates and the rows endpoint follow the same rule.
     const v = await view(c, id);
-    expect(v.candidates.find((x: any) => x.personId === hidden.personId).tree).toBeNull();
+    const vc = v.candidates.find((x: any) => x.personId === hidden.personId);
+    expect(vc.tree).toBeNull();
+    expect(vc.name).toBe('كريمة');
+    expect(vc.nasab.startsWith('كريمة بنت')).toBe(true);
     expect(JSON.stringify(v)).not.toContain('1977');
+    const rows = (await http().get(`/api/imports/${id}/rows`).set('cookie', c).query({ list: 'ask', ...anchor() })).body.rows as any[];
+    const rc = rows.find(r => r.xref === '@I6@').candidates.find((x: any) => x.personId === hidden.personId);
+    expect(rc).toMatchObject({ name: 'كريمة' });
+    expect(rc.nasab.startsWith('كريمة بنت')).toBe(true);
   });
 
-  it('a registered member’s years follow his profile audience, and a block either way hides the tree side', async () => {
+  it('a registered member’s years follow his profile audience; a block looks exactly like a private profile (D-046)', async () => {
     const { c, id } = await start();
     // خالد is registered (the inviter); offered as a candidate for the file's عبدالله only to test the rule.
     await ctx.pool.query(`update person set birth_year = 1955, birth_calendar = 'greg' where id = $1`, [P().khalid]);
     await ctx.pool.query(`insert into import_candidate (batch_id, xref, person_id, agree) values ($1, '@I3@', $2, 1) on conflict do nothing`, [id, P().khalid]);
-    await ctx.pool.query(`insert into privacy_setting (person_id, profile_audience) values ($1, 'self') on conflict (person_id) do update set profile_audience = 'self'`, [P().khalid]);
-    const own = (await plan(c, id)).ask.find((x: any) => x.personId === P().khalid);
-    expect(own.tree).toMatchObject({ name: 'خالد', birthYear: null, deathYear: null });
+    const audience = (a: string) => ctx.pool.query(`insert into privacy_setting (person_id, profile_audience) values ($1, $2) on conflict (person_id) do update set profile_audience = $2`, [P().khalid, a]);
+    const khalid = async () => (await plan(c, id)).ask.find((x: any) => x.personId === P().khalid);
+    expect((await khalid()).tree).toEqual({ name: 'خالد', father: 'سعد', birthYear: 1955, deathYear: null }); // default: verified relatives
+    await audience('self');
+    const priv = await khalid();
+    expect(priv.tree).toEqual({ name: 'خالد', father: 'سعد', birthYear: null, deathYear: null });
+    await audience('verified');
     const fahdAcc = (await q1('select account_id from person where id = $1', [P().fahd]))[0]!.account_id as string;
     await ctx.pool.query('insert into block (blocker_account_id, blocked_account_id) values ($1, $2)', [ctx.demo.inviterAccountId, fahdAcc]);
-    const blocked = (await plan(c, id)).ask.find((x: any) => x.personId === P().khalid);
-    expect(blocked?.tree ?? null).toBeNull(); // offered without his details, or not offered at all
+    const blocked = await khalid();
+    expect(blocked.tree).toEqual({ name: 'خالد', father: 'سعد', birthYear: null, deathYear: null });
+    // Same shape and values as a private profile: the block is not revealed.
+    expect(JSON.stringify(blocked)).toBe(JSON.stringify(priv));
     expect(JSON.stringify(await plan(c, id))).not.toContain('1955');
   });
 
@@ -117,6 +136,18 @@ describe.skipIf(!testUrl)('WP1 import UI (server additions)', () => {
     expect(done.body.deferred).toEqual([expect.objectContaining({ xref: '@I4@', name: 'تركي', reason: 'أحتاج أسأل عمي', reasonCode: 'deferred_by_choice' })]);
     // the member's reason is what the import keeps with the item
     expect((await q1('select reason from import_deferred where batch_id = $1', [id]))[0]!.reason).toBe('أحتاج أسأل عمي');
+  });
+
+  it('control characters and bidi overrides are removed from the reason', async () => {
+    const { c, id } = await start();
+    const d = await decide(c, id, { action: 'defer', xrefs: ['@I4@'], reason: '\u202Eأحتاج\u0007 أسأل\n\u2066عمي\u2069\u202C' });
+    expect(d.status).toBe(200);
+    const reason = (await view(c, id)).decisions[0].reason as string;
+    expect(reason).toBe('أحتاج أسأل عمي');
+    expect(/[\p{Cc}\u202A-\u202E\u2066-\u2069]/u.test(reason)).toBe(false);
+    const only = await decide(c, id, { action: 'defer', xrefs: ['@I3@'], reason: '\u202E\u0000\u2069' });
+    expect(only.status).toBe(200);
+    expect((await view(c, id)).decisions.find((x: any) => x.id === only.body.id).reason).toBeNull();
   });
 
   it('a reason is ignored for other actions and a defer without one keeps the default text', async () => {
