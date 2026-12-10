@@ -59,7 +59,8 @@
    - `import_decision` (an append-only pre-commit log: id, batch, scope, action, affected ids, created_at, undone_at);
    - draft TTL (GAP-R6).
 6. **068 reminders (owner: WP4):** only what cannot be derived: reminder closed/reopened state and the user's «اكتملت هذه الفئة / ليس لدي» confirmations (see contracts §C6). Whether this is a new table or an extension of the existing prefs is decided in WP4 by the smaller sustainable diff.
-7. **Numbering:** migration numbers are not fixed here. They are taken from the central registry in the contracts document (§R) against the latest `main` at the time each package starts.
+7. **Numbering (updated 2026-12-10):** the slot numbers in items 1–6 above are historical; 063–065 are now taken by WP1/WP3. Use the registry (contracts §R).
+8. **Numbering:** migration numbers are not fixed here. They are taken from the central registry in the contracts document (§R) against the latest `main` at the time each package starts.
 
 **API (new endpoints are additive; existing ones are extended without breaking):**
 

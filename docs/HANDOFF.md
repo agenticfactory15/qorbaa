@@ -1,34 +1,19 @@
 # Handoff: where the work stands (read this at the start of every new session)
 
-## 2026-12-10 · Family apps: plan approved on conditions (D-270…D-273); implementation authorised
+## START HERE (entry point for every new session or agent)
 
-- **Branch:** `docs/family-apps-r1-plan`, the reference documents only.
-- **Decisions:**
-  - D-267…D-269 (prototype approval, reuse first, plan gate);
-  - D-270 (themes in the central tokens);
-  - D-271 (relatives unified by data and components; relation grouping stays primary; base is `KinSection` in `TreeScreen.tsx`);
-  - D-272 (pending scope limited to spouse and children, confirming FB-AC08);
-  - D-273 (amendments; contracts and acceptance tests first; parallel work only when cheaper).
-- **Documents:**
-  - `docs/product/FAMILY-APPS-UX-APPROVAL-236.md`: F1–F6.
-  - `docs/architecture/FAMILY-APPS-R1-TECH-PLAN.md`: amended.
-  - `docs/architecture/FAMILY-APPS-CONTRACTS.md`: C0 GAP-R5 access model, C1–C8 contracts, migration registry, file ownership.
-  - `docs/architecture/FAMILY-APPS-REUSE-MATRIX.md`.
-  - `docs/product/FAMILY-APPS-OWNER-DECISIONS-AR.md`: the Arabic report.
-- **Key findings (code-verified):**
-  - About 70 server sites use "same component" as an access rule, and cross-family edges merge components. This is the GAP-R5 leak.
-  - `add()` matches inside the write transaction, and its search mode can create a record.
-  - Import undo is already protected (D-152).
-- **Q5 and Q6 decided** (owner accepted the recommendations): D-274 (lock also at first exposure to members) and D-275 (central `AccessService`, staged; no component splitting).
-- **Next, in order:**
-  1. WP8 landing: done in PR #241 (`feat/wp8-landing`); 371/371 web tests; independent review pending; not merged.
-  2. WP2 part 1 (server contract C2) in PR #242: preview/confirm/batch, signed fingerprints; 461/461 API, 356/356 web; independent review blocker fixed. WP2 part 2 (the sheet shows the review and saves only after «أكّد الإضافة»/«أكّد الربط») also in PR #242 (6781ac0; web 366/366).
-  3. WP1 server slice in PR #244 (migration 063; decisions, paged rows, plan hash, draft expiry, protected rollback report). Independent opus review: no blockers, 5 should-fix all fixed. API 472/472 (0 skipped), web 358/358. Owner attention: undo now moves a kept person's link onto the existing person's own record (interpretation of D-152). Next: WP1 UI slice (bulk decisions, undo, comparison, defer), acceptance tests first. WP1 UI slice on `feat/wp1-import-ui` (stacked on #244, migration 064): independent review blocker (block inference) and 5 should-fix fixed; hidden woman now «كريمة» in import candidates (fixes an older leak). API 478/478, web 371/371.
-  4. WP1 UI slice in PR #245 (stacked on #244). WP3 server slice in PR #246 (migration 065; D-276..D-279 decided by the owner): review blockers fixed, API 479/479. Next: WP3 UI slice (family chooser, relatives-confirm, pending banner), then WP4.
-  5. **Full handover for the family-apps programme: `docs/HANDOFF-FAMILY-APPS-R1.md`** (state of PRs #240–#246, merge order, local set-up, migration registry 063–065 taken, remaining packages WP3 UI → WP4 → WP0-access → WP5–WP7 → WP9, carried gaps). Session stopped at a clean point: no uncommitted work; `feat/wp3-join-ui` exists with no commits.
-  3. WP1.
-- No merge, deploy or server change.
-- The prototype branch `prototype/white-label-r1` (PR #236) is frozen. Its doc copies are superseded by this branch.
+1. **Rules:** read `AGENTS.md`, then `CLAUDE.md`. They are binding.
+2. **Family apps R1 and #234** (active programme, frozen for handover on 2026-12-10): read **§0 of [`HANDOFF-FAMILY-APPS-R1.md`](HANDOFF-FAMILY-APPS-R1.md)**, then only the section for your task:
+   - §1: state of record (PRs, branches, SHAs);
+   - §2: where each authoritative document lives;
+   - §3: test environment and evidence;
+   - §4: status of every work package;
+   - §5: the recommended first assignment (WP2 part 3);
+   - §6: unresolved owner decisions.
+3. **Product-wide regression and baseline:** [Testing §6](quality/TESTING.md#6-product-wide-regression-entry-point) and the 2026-12-09 section below.
+4. **Older history:** the sections below; read them only when a task touches that area.
+
+Summary: PRs #240, #241, #242, #244, #245 and #246 are open and unmerged. Nothing is deployed. Migrations 063–065 are taken.
 
 ## 2026-12-09 · Product baseline (#219)
 
