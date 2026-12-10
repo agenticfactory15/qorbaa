@@ -23,7 +23,7 @@
 - **Next, in order:**
   1. WP8 landing: done in PR #241 (`feat/wp8-landing`); 371/371 web tests; independent review pending; not merged.
   2. WP2 part 1 (server contract C2) in PR #242: preview/confirm/batch, signed fingerprints; 461/461 API, 356/356 web; independent review blocker fixed. WP2 part 2 (the sheet shows the review and saves only after «أكّد الإضافة»/«أكّد الربط») also in PR #242 (6781ac0; web 366/366).
-  3. WP1 started on `feat/wp1-import` (worktree `.claude/worktrees/wp1`), migration slot 063. Gap inventory: F1-01/04/06 and GAP-R6 missing; F1-02/03/05/07/08, D07 caps and D08 plan guard partial; rollback case (b) untested for money/help records. Local API tests need PostgreSQL with a database whose name ends in `_test` (`TEST_DATABASE_URL`).
+  3. WP1 server slice in PR #244 (migration 063; decisions, paged rows, plan hash, draft expiry, protected rollback report). Independent opus review: no blockers, 5 should-fix all fixed. API 472/472 (0 skipped), web 358/358. Owner attention: undo now moves a kept person's link onto the existing person's own record (interpretation of D-152). Next: WP1 UI slice (bulk decisions, undo, comparison, defer), acceptance tests first.
   3. WP1.
 - No merge, deploy or server change.
 - The prototype branch `prototype/white-label-r1` (PR #236) is frozen. Its doc copies are superseded by this branch.
