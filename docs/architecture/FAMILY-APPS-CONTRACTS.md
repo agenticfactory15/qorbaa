@@ -168,7 +168,9 @@ Numbers are assigned here, in order, against the latest `main` **at the start of
 | Slot | Content | Owner package | Depends on |
 |---|---|---|---|
 | next | `family_id` on family-service rows + backfill (D-275) | WP0-access | none (D-275) |
-| next | Import category/reason, decision log, draft TTL separation | WP1 | C1, C3 |
+| 063 (taken) | Import decision log, draft expiry, `import_deferred` (PR #244) | WP1 | C1, C3 |
+| 064 (taken) | `import_decision.reason` (PR #245) | WP1 | 063 |
+| 065 (taken) | Lineage claim states, waves, policy thresholds (PR #246) | WP3 | — |
 | next | Completion confirmations + reminder state (C6), if not prefs | WP4 | C6 |
 | next | `family_app`, `family_app_revision`, `family_app_alias` (+ lock fields) | WP5 | — |
 | next | `sso_handoff_ticket` | WP5 | — |
