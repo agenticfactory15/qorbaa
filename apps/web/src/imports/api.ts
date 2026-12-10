@@ -9,13 +9,28 @@ export interface Preview {
   issues: { code: string; text: string; xref: string | null; detail?: string; name: string | null }[];
   blocking: boolean;
   inFileDuplicates: { a: { xref: string; name: string }; b: { xref: string; name: string } }[];
-  candidates: { xref: string; personId: string; name: string; nasab: string; fileNasab?: string; title: string | null }[];
+  candidates: Candidate[];
   people: { xref: string; name: string; family: string | null; father: string | null; sex: 'm' | 'f' | null; birthYear: number | null }[];
   anchorXref: string | null; anchorPersonId: string | null; staged?: boolean;
-  result: { persons: number; relations: number; pendingLinks: number; skipped: number; matched?: number } | null;
+  result: { persons: number; relations: number; pendingLinks: number; skipped: number; matched?: number;
+    /** WP1 (F1-08): what the commit did: persons created, records linked to someone already in the tree, rows deferred. */
+    created?: number; linked?: number; deferred?: number } | null;
   /** WP1 (D07): the true sizes of `people` and `issues` (the lists above may be their first page). */
   totals?: { people: number; issues: number };
+  /** WP1 (F1-01…F1-04): the active decisions of a draft, oldest first. */
+  decisions?: Decision[];
+  /** GAP-R6: when an open draft expires (14 days from its last activity). */
+  draftExpiresAt?: string | null;
+  /** Rows left for later («أجّل»), with the reason; after the commit, the import's items to complete. */
+  deferred?: { xref: string; name: string; nasab?: string; reason: string; reasonCode?: string }[];
 }
+/** A «هو نفسه» side (D-097): the person in the file, or in the tree (null when the tree does not show him to this member). */
+export interface Side { name: string; father: string | null; birthYear: number | null; deathYear: number | null }
+export interface Candidate { xref: string; personId: string; name: string; nasab: string; fileNasab?: string; title: string | null; file?: Side; tree?: Side | null }
+export type DecisionAction = 'add' | 'skip' | 'leave_out' | 'same' | 'defer';
+export interface Decision { id: string; action: DecisionAction; count: number; xrefs?: string[]; reason?: string | null }
+/** A row of a review list: told apart by names and years; the xref is never its label (F1-05). */
+export interface ReviewRow { xref: string; nasab: string; name?: string; father?: string | null; grandfather?: string | null; birthYear?: number | null; deathYear?: number | null; family?: string | null; marriedIn?: boolean }
 export interface Pending {
   id: string; kind: string; author: string | null; targetName: string; detail: string; yes: number; required: number; mine: 'yes' | 'no' | null; createdAt: string;
   authorNasab?: string | null; targetNasab?: string; source?: { file: string | null; at: string } | null; links?: { file: string; tree: string; reason: string | null }[];
@@ -45,7 +60,7 @@ export interface FilePerson {
 export interface Plan {
   matched: number;
   /** Owner's note of 2026-11-24: the family each new person joins (null: none for now) and whether he married in. */
-  newPeople: { xref: string; nasab: string; family?: string | null; marriedIn?: boolean }[];
+  newPeople: ReviewRow[];
   unconnected: { xref: string; nasab: string }[];
   skipped: { xref: string; nasab: string }[];
   ask: Preview['candidates'];
@@ -64,6 +79,9 @@ export interface Plan {
   sameInFile?: [string, string][];
   /** WP1 (D08): sent back with the commit; the server refuses it if the tree or the decisions changed since. */
   planHash?: string;
+  /** WP1 (D07): the true size of each list, and whether the list here is only a page of it. */
+  totals?: Record<string, number>;
+  paged?: Record<string, boolean>;
 }
 /** D-149: the member's choices beyond who he is: the root, completing found people, and corrections to new people. */
 export interface ImportExtras { rootPersonId?: string; fill?: 'all' | string[]; edits?: Record<string, { given?: string; surname?: string; birthYear?: number | null }>;
@@ -80,6 +98,17 @@ export const commitImport = (id: string, anchorXref: string, anchorPersonId: str
   post<Preview>(`imports/${id}/commit`, { anchorXref, anchorPersonId, same, skip, ...extras, planHash });
 export const rollbackImport = (id: string, confirm: boolean) => post<Preview>(`imports/${id}/rollback`, { confirm });
 export const discardImport = (id: string) => call<{ state: string }>(`imports/${id}`, { method: 'DELETE' });
+/** WP1: who a decision is about: rows he picked, or a whole list (when it is longer than what is shown). */
+export type DecisionScope = { xrefs: string[] } | { category: string };
+export interface DecisionBody { action: DecisionAction; anchorXref: string; anchorPersonId: string; reason?: string }
+export interface BulkPreview { count: number; dependents: number; ambiguous: string[] }
+/** F1-02: what a decision would do (count, dependents, ambiguous rows left untouched); nothing is stored. */
+export const previewDecision = (id: string, body: DecisionBody & DecisionScope) => post<BulkPreview>(`imports/${id}/bulk-preview`, body);
+export const decide = (id: string, body: DecisionBody & DecisionScope) => post<BulkPreview & { id: string }>(`imports/${id}/decisions`, body);
+export const undoDecision = (id: string, decisionId: string) => post<{ id: string }>(`imports/${id}/decisions/${decisionId}/undo`, {});
+/** D07: the next page of a list, by offset, with its true total. */
+export const listRows = (id: string, list: string, offset: number, anchorXref: string, anchorPersonId: string, limit = 100) =>
+  call<{ total: number; offset: number; limit: number; rows: ReviewRow[] }>(`imports/${id}/rows?list=${encodeURIComponent(list)}&offset=${offset}&limit=${limit}&anchorXref=${encodeURIComponent(anchorXref)}&anchorPersonId=${encodeURIComponent(anchorPersonId)}`);
 export const listImports = () => call<{ id: string; state: string; fileName: string | null; individuals: number }[]>('imports');
 export const getPending = () => call<Pending[]>('changes/pending');
 export const answerPending = (id: string, answer: 'yes' | 'no') => post<{ state: string }>(`changes/${id}/answer`, { answer });
@@ -98,6 +127,10 @@ export function importErrorText(code: string, body?: { message?: string; count?:
     case 'blocking_issues': return 'في الملف حلقة في النسب تمنع الاستيراد. صحّحها في برنامج الشجرة ثم أعد الرفع.';
     case 'plan_changed': return 'تغيّرت الشجرة أو قراراتك بعد مراجعة الخطة. حدّثنا الخطة؛ راجعها ثم استورد.';
     case 'plan_hash_required': return 'راجع خطة الاستيراد أولًا ثم استورد.';
+    case 'reason_too_long': return 'سبب التأجيل أطول من ٢٠٠ حرف. اختصره.';
+    case 'no_rows': return 'لا يشمل هذا أحدًا: لكل من حدّدتهم أكثر من مرشح، أو لا ينطبق عليهم.';
+    case 'bulk_merge_refused': return '«هو نفسه» لشخص واحد في كل مرة، لا لمجموعة.';
+    case 'decision_not_active': return 'أُلغي هذا القرار من قبل.';
     case 'draft_expired': return 'انتهت مدة هذه المسودة (١٤ يومًا دون نشاط) وحُذف الملف. ارفعه من جديد.';
     case 'encoding_unconfirmed': return 'أكّد أولًا أن الأسماء تُقرأ صحيحة.';
     case 'family_archived': return 'حُذفت عائلة هذا الاستيراد من الشجرة وبقيت سجلاتها في الأرشيف.';

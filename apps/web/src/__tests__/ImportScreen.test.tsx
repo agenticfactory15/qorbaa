@@ -172,12 +172,14 @@ describe('GEDCOM import journey', () => {
     // Owner's report: two people with the same three-part name are shown with their lineage and a warning.
     fireEvent.click(await screen.findByRole('radio', { name: /^فهد بن عبدالله بن سعد الاصطناعي/ }));
     expect(screen.getAllByText(/شخص آخر بالاسم الثلاثي نفسه/)).toHaveLength(2);
-    expect(screen.getByRole('status').textContent).toContain('تأكد من الجد الرابع');
+    // WP1 UI: the anchor note is announced with aria-live (polite), not role=status: the bulk preview is the screen's one status.
+    expect(screen.getByText(/^اخترت:/).getAttribute('aria-live')).toBe('polite');
+    expect(screen.getByText(/^اخترت:/).textContent).toContain('تأكد من الجد الرابع');
     // Owner's rule: his father in the file (@I5@) is matched with him, never asked as «هو نفسه»; the list waits for the plan.
     expect(await screen.findAllByRole('radio', { name: 'هو نفسه' })).toHaveLength(1);
     expect(screen.getByText('نورة بنت عبدالله بن سعد بن ناصر الاصطناعي')).toBeTruthy(); // the file side, full lineage
     expect(screen.getByText('نورة بنت عبدالله بن سعد بن ناصر')).toBeTruthy(); // the tree side
-    expect(screen.getByRole('status').textContent).toContain('يُربط معه أبوه وأجداده وأمه');
+    expect(screen.getByText(/^اخترت:/).textContent).toContain('يُربط معه أبوه وأجداده وأمه');
     // Owner, 2026-11-17: three choices for each one asked.
     // #154 §3: the unsettled record is deferred by default, and counted as «ملتبسون».
     expect((screen.getByRole('radio', { name: /أجّل هذا السجل/ }) as HTMLInputElement).checked).toBe(true);
