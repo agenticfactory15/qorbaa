@@ -247,7 +247,13 @@ export function ImportScreen({ id: startId }: { id?: string }) {
     return () => { live = false; clearTimeout(t); };
   }, [choiceKey, planTick]); // eslint-disable-line react-hooks/exhaustive-deps
   // #154 §3: a record the walk could not settle is deferred («أجّل هذا السجل») until he decides otherwise.
-  useEffect(() => { setNewPage({ limit: PAGE, extra: [] }); }, [plan]);
+  // S4: when the plan's lists change (a decision, an undo, another choice that moves rows), the pages fetched, the
+  // selection and its preview no longer describe the screen: they are cleared. A plan asked again with the same rows
+  // (after each choice) keeps them, so a selection is not dropped in the middle of an action.
+  const listKey = JSON.stringify([plan?.newPeople.map(x => x.xref) ?? [], plan?.ask.map(a => a.xref) ?? []]);
+  useEffect(() => { setNewPage({ limit: PAGE, extra: [] }); setSel(null); setBulk(null); }, [listKey]);
+  /** N2: raised after a decision or an undo, to move focus to «قراراتك». */
+  const [decFocus, setDecFocus] = useState(0);
   useEffect(() => {
     if (!plan) return;
     const fresh = [...new Set(plan.ask.map(a => a.xref))].filter(x => !same[x] && !keptNew.includes(x) && !skip.includes(x));
@@ -264,7 +270,7 @@ export function ImportScreen({ id: startId }: { id?: string }) {
   // WP1 (F1-01…F1-04): decisions are stored on the server, with the anchor the plan was made for; after each one, the
   // view (its decisions) and the plan (its lists and hash, D08) are asked again.
   const pickRows = (s: Selection | null) => { setSel(s); setBulk(null); setReviewError(null); };
-  const refresh = () => { if (p) getImport(p.id).then(setP, () => undefined); setPlanTick(n => n + 1); };
+  const refresh = () => { pickRows(null); setDecFocus(n => n + 1); if (p) getImport(p.id).then(setP, () => undefined); setPlanTick(n => n + 1); };
   async function review<T>(fn: () => Promise<T>): Promise<T | null> {
     if (deciding) return null;
     setDeciding(true); setReviewError(null);
@@ -275,7 +281,7 @@ export function ImportScreen({ id: startId }: { id?: string }) {
     } finally { setDeciding(false); }
   }
   const decisionBody = (action: DecisionAction) => ({ action, anchorXref, anchorPersonId: planTarget ?? '' });
-  const scopeOf = (x: Selection) => (x.whole ? { category: x.list } : { xrefs: x.xrefs });
+  const scopeOf = (x: Selection) => ({ xrefs: x.xrefs });
   const chooseBulk = (action: DecisionAction) => { if (p && sel) void review(() => previewDecision(p.id, { ...decisionBody(action), ...scopeOf(sel) })).then(v => { if (v) setBulk({ ...v, action }); }); };
   const confirmBulk = () => {
     if (!p || !sel || !bulk) return;
@@ -456,18 +462,24 @@ export function ImportScreen({ id: startId }: { id?: string }) {
     if (newAll.length > newPage.limit) { setNewPage(v => ({ ...v, limit: v.limit + PAGE })); return; }
     if (!p || !planTarget) return;
     void review(() => listRows(p.id, 'newPeople', newAll.length, anchorXref, planTarget)).then(v => {
-      if (v) setNewPage(x => ({ extra: [...x.extra, ...v.rows], limit: Math.max(x.limit, newAll.length + v.rows.length) }));
+      if (!v) return;
+      // N1: a row already on screen (the list moved between pages) is not listed twice.
+      setNewPage(x => {
+        const have = new Set([...(plan?.newPeople ?? []), ...x.extra].map(r => r.xref));
+        const fresh = v.rows.filter(r => !have.has(r.xref) && (have.add(r.xref), true));
+        return { extra: [...x.extra, ...fresh], limit: Math.max(x.limit, have.size) };
+      });
     });
   };
   // The «هو نفسه» questions, one row per person of the file (a person may have several candidates).
   const askX = [...new Set(asked.map(a => a.xref))];
   const askTotal = Math.max(plan?.totals?.ask ?? 0, askX.length);
   const askSel = sel?.list === 'ask' ? sel : null;
-  const askAll = !!askSel && askX.length > 0 && (askSel.whole || askX.every(x => askSel.xrefs.includes(x)));
+  const askAll = !!askSel && askX.length > 0 && askX.every(x => askSel.xrefs.includes(x));
   const toggleAsk = (x: string, v: boolean) => {
-    const base = askSel ? (askSel.whole ? askX : askSel.xrefs) : [];
+    const base = askSel ? askSel.xrefs : [];
     const next = v ? [...new Set([...base, x])] : base.filter(y => y !== x);
-    pickRows(next.length ? { list: 'ask', xrefs: next, whole: false } : null);
+    pickRows(next.length ? { list: 'ask', xrefs: next } : null);
   };
   return (
     <Shell busy={busy}>
@@ -491,7 +503,7 @@ export function ImportScreen({ id: startId }: { id?: string }) {
         )}
         <InFileSame pairs={p.inFileDuplicates} same={sameInFile} setSame={setSameInFile} />
       </section>
-      <DecisionsList decisions={p.decisions ?? []} busy={deciding} onUndo={undo} />
+      <DecisionsList decisions={p.decisions ?? []} busy={deciding} onUndo={undo} focus={decFocus} />
 
       <section className="flow" aria-labelledby="anchor-h">
         <h2 id="anchor-h" className="subtitle">من أنت في هذا الملف؟</h2>
@@ -581,14 +593,14 @@ export function ImportScreen({ id: startId }: { id?: string }) {
 
           {/* D07, F1-01…F1-03: the new people, each told apart by names and years; picked for one decision, or deferred
               one by one with a reason. «أراجعهم اسمًا اسمًا» keeps the per-person choice and corrections (D-149). */}
-          <ReviewList id="new" title="الجدد: غير الموجودين في الشجرة" list="newPeople" rows={newMode === 'all' ? newShown : []} total={newTotal} sel={sel} setSel={pickRows} busy={deciding}
+          <ReviewList id="new" title="الجدد: غير الموجودين في الشجرة" list="newPeople" rows={newMode === 'all' ? newShown : []} all={newAll.map(x => x.xref)} total={newTotal} sel={sel} setSel={pickRows} busy={deciding}
             onMore={moreNew} onDefer={deferOne}>
             <fieldset className="choice flow">
               <legend className="sr">ماذا تفعل بهم عند الاستيراد؟</legend>
               <label className="choice-item"><input type="radio" name="new" checked={newMode === 'all'} onChange={() => setNewMode('all')} /><span>أضفهم جميعًا</span></label>
-              <label className="choice-item"><input type="radio" name="new" checked={newMode === 'none'} onChange={() => setNewMode('none')} /><span>لا تضف أحدًا منهم</span></label>
+              <label className="choice-item"><input type="radio" name="new" checked={newMode === 'none'} onChange={() => { pickRows(null); setNewMode('none'); }} /><span>لا تضف أحدًا منهم</span></label>
               <label className="choice-item"><input type="radio" name="new" checked={newMode === 'pick'} onChange={() => { pickRows(null); setNewMode('pick'); }} /><span>أراجعهم اسمًا اسمًا</span></label>
-              {newMode === 'all' && newShown.length > 0 && <p className="hint">حدّد بعضهم لتقرر فيهم معًا، أو أجّل أحدهم مع سببه.</p>}
+              {newMode === 'all' && newShown.length > 0 && <p className="hint">كلهم يُضافون ما لم تقرر غير ذلك. علامة التحديد أدناه لاختيار من تقرر فيهم معًا (أضفهم، لا تضفهم، أجّلهم)، لا للإضافة.</p>}
               {newMode === 'pick' && <ul className="imp-pick">{plan.newPeople.slice(0, 500).map(x => <NewPerson key={x.xref} x={x} on={!leaveOut.includes(x.xref)} edit={edits[x.xref]}
                 setOn={v => setLeaveOut(l => v ? l.filter(y => y !== x.xref) : [...l, x.xref])} setEdit={e => setEdits(m => ({ ...m, [x.xref]: e }))} />)}</ul>}
               {newMode === 'pick' && plan.newPeople.length > 500 && <p className="hint">يظهر أول ٥٠٠ اسم. الباقون يُضافون.</p>}
@@ -607,13 +619,13 @@ export function ImportScreen({ id: startId }: { id?: string }) {
           <h2 id="dup-h" className="subtitle">الملتبسون: أشخاص قد يكونون في الشجرة من قبل ({num(askTotal)})</h2>
           <p className="hint">{plan ? 'لم نستطع الجزم فيهم: تتفق أسماؤهم في أقل من أربعة أسماء، أو يقابلهم أكثر من شخص.' : ''} «هو نفسه» يربطه بمن في الشجرة مع أبيه وأبنائه وزوجاته المتطابقين، بعد تأكيد صاحب الشأن أو قريبين.</p>
           {/* F1-02: a decision on several at once (never «هو نفسه»: that is one person at a time). */}
-          <label className="choice-item small"><input type="checkbox" checked={askAll} onChange={e => pickRows(e.target.checked ? { list: 'ask', xrefs: askX, whole: askTotal > askX.length } : null)} /><span>حدّد الكل</span></label>
+          <label className="choice-item small"><input type="checkbox" checked={askAll} onChange={e => pickRows(e.target.checked ? { list: 'ask', xrefs: askX } : null)} /><span>حدّد الكل</span></label>
           {asked.map((x, i) => (
             <fieldset key={`${x.xref}${x.personId}`} className="choice">
               <legend>في الملف: <b>{x.fileNasab ?? x.xref}</b><br />في الشجرة: <b>{x.nasab}</b> ({x.title})</legend>
               {asked.findIndex(y => y.xref === x.xref) === i && (
                 <label className="choice-item small"><input type="checkbox" aria-label={`حدّد ${[x.fileNasab ?? x.nasab, x.file ? yearsOf(x.file) : ''].filter(Boolean).join(' · ')}`}
-                  checked={!!askSel && (askSel.whole || askSel.xrefs.includes(x.xref))} onChange={e => toggleAsk(x.xref, e.target.checked)} /><span>حدّده مع غيره</span></label>
+                  checked={!!askSel && askSel.xrefs.includes(x.xref)} onChange={e => toggleAsk(x.xref, e.target.checked)} /><span>حدّده مع غيره</span></label>
               )}
               <SameCompare x={x} />
               <label className="choice-item"><input type="radio" name={`d${x.xref}${x.personId}`} checked={same[x.xref] === x.personId} onChange={() => { setSkip(k => k.filter(y => y !== x.xref)); setSame(s => ({ ...s, [x.xref]: x.personId })); }} /><span>هو نفسه</span></label>
@@ -624,7 +636,7 @@ export function ImportScreen({ id: startId }: { id?: string }) {
         </section>
       )}
 
-      {sel && (sel.whole || sel.xrefs.length > 0) && (
+      {sel && sel.xrefs.length > 0 && (
         <BulkBar sel={sel} total={sel.list === 'ask' ? askTotal : newTotal} preview={bulk} error={reviewError} busy={deciding}
           onChoose={chooseBulk} onConfirm={confirmBulk} onBack={() => { setBulk(null); setReviewError(null); }} onClear={() => pickRows(null)} />
       )}

@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { toArabicDigits } from '@qurba/calendar';
 import type { Candidate, Decision, DecisionAction, Preview, ReviewRow, Side } from './api';
 
@@ -10,8 +10,9 @@ const num = (n: number) => toArabicDigits(n);
 export const yearsOf = (x: { birthYear?: number | null; deathYear?: number | null }) =>
   x.birthYear && x.deathYear ? `${num(x.birthYear)}–${num(x.deathYear)}` : x.birthYear ? num(x.birthYear) : x.deathYear ? `الوفاة ${num(x.deathYear)}` : '';
 
-/** The rows picked for one decision: some rows of one list, or the whole list (when it is longer than what is shown). */
-export interface Selection { list: string; xrefs: string[]; whole: boolean }
+/** The rows picked for one decision, in one list, always by their xrefs: the screen's own list is what is decided (the
+ *  server never rebuilds it from the anchor alone). «حدّد الكل» picks every row the screen holds, shown or not yet. */
+export interface Selection { list: string; xrefs: string[] }
 export const MAX_REASON = 200;
 
 /** «أجّل» one row, with the member's reason (kept with the deferred item after the import). */
@@ -31,28 +32,31 @@ function DeferOne({ onSubmit, onCancel, busy }: { onSubmit: (reason: string) => 
 
 /**
  * D07: a list of the plan as a region named by its heading: its true total, its rows (a page at a time), a checkbox
- * per row and one for the whole list, and «أجّل» per row with a reason.
+ * per row and one for the whole list, and «أجّل» per row with a reason. `all` is every row the screen holds (the
+ * pages not shown yet included), which «حدّد الكل» picks.
  */
-export function ReviewList({ id, title, list, rows, total, sel, setSel, onMore, onDefer, busy, children }: {
-  id: string; title: string; list: string; rows: ReviewRow[]; total: number; sel: Selection | null; setSel: (s: Selection | null) => void;
+export function ReviewList({ id, title, list, rows, all: every, total, sel, setSel, onMore, onDefer, busy, children }: {
+  id: string; title: string; list: string; rows: ReviewRow[]; all: string[]; total: number; sel: Selection | null; setSel: (s: Selection | null) => void;
   onMore?: () => void; onDefer?: (xref: string, reason: string) => Promise<boolean>; busy: boolean; children?: ReactNode;
 }) {
   const [deferring, setDeferring] = useState<string | null>(null);
   const mine = sel?.list === list ? sel : null;
-  const on = (x: string) => !!mine && (mine.whole || mine.xrefs.includes(x));
-  const all = !!mine && rows.length > 0 && (mine.whole || rows.every(r => mine.xrefs.includes(r.xref)));
+  const on = (x: string) => !!mine && mine.xrefs.includes(x);
+  const all = !!mine && every.length > 0 && every.every(x => mine.xrefs.includes(x));
   const toggle = (x: string, v: boolean) => {
-    const base = mine ? (mine.whole ? rows.map(r => r.xref) : mine.xrefs) : [];
+    const base = mine ? mine.xrefs : [];
     const next = v ? [...new Set([...base, x])] : base.filter(y => y !== x);
-    setSel(next.length ? { list, xrefs: next, whole: false } : null);
+    setSel(next.length ? { list, xrefs: next } : null);
   };
   return (
     <section className="card flow" aria-labelledby={`${id}-h`}>
       <h3 id={`${id}-h`} className="subtitle">{title} ({num(total)})</h3>
       {children}
       {rows.length > 0 && (
-        <>
-          <label className="choice-item small"><input type="checkbox" checked={all} onChange={e => setSel(e.target.checked ? { list, xrefs: rows.map(r => r.xref), whole: total > rows.length } : null)} /><span>حدّد الكل</span></label>
+        // S5: these checkboxes pick rows for one action together; they do not say who is added (everyone is, unless decided).
+        <fieldset className="choice flow">
+          <legend>حدّد للإجراء الجماعي</legend>
+          <label className="choice-item small"><input type="checkbox" checked={all} onChange={e => setSel(e.target.checked ? { list, xrefs: every } : null)} /><span>حدّد الكل</span></label>
           <ul className="imp-pick">
             {rows.map(r => (
               <li key={r.xref} className="flow">
@@ -65,7 +69,7 @@ export function ReviewList({ id, title, list, rows, total, sel, setSel, onMore, 
               </li>
             ))}
           </ul>
-        </>
+        </fieldset>
       )}
       {rows.length > 0 && total > rows.length && (
         <div className="imp-actions">
@@ -91,7 +95,7 @@ export function BulkBar({ sel, total, preview, error, busy, onChoose, onConfirm,
   const label = BULK.find(b => b[0] === preview?.action)?.[1];
   return (
     <div role="group" aria-label="الإجراء على المحدّدين" className="card flow imp-bulk">
-      <p className="subtitle">{sel.whole ? `حدّدت القائمة كلها (${num(total)})` : `حدّدت ${num(sel.xrefs.length)}`}</p>
+      <p className="subtitle">{sel.xrefs.length >= total ? `حدّدت القائمة كلها (${num(total)})` : `حدّدت ${num(sel.xrefs.length)} من ${num(total)}`}</p>
       {!preview ? (
         <div className="imp-actions">
           {BULK.map(([a, t]) => <button key={a} type="button" className="btn quiet small" disabled={busy} onClick={() => onChoose(a)}>{t}</button>)}
@@ -119,11 +123,16 @@ const ACTION_TEXT: Record<DecisionAction, (n: string) => string> = {
 };
 
 /** F1-04: his stored decisions (kept on the server until the import), each with its undo. */
-export function DecisionsList({ decisions, busy, onUndo }: { decisions: Decision[]; busy: boolean; onUndo: (d: Decision) => void }) {
+export function DecisionsList({ decisions, busy, onUndo, focus }: { decisions: Decision[]; busy: boolean; onUndo: (d: Decision) => void;
+  /** Raised after a decision or an undo: focus moves to «قراراتك», where its result (and its undo) is. */
+  focus: number }) {
+  const h = useRef<HTMLHeadingElement>(null);
+  const done = useRef(0);
+  useEffect(() => { if (focus > done.current && h.current) { done.current = focus; h.current.focus(); } }, [focus, decisions.length]);
   if (!decisions.length) return null;
   return (
     <section className="card flow" aria-labelledby="dec-h">
-      <h2 id="dec-h" className="subtitle">قراراتك</h2>
+      <h2 id="dec-h" ref={h} tabIndex={-1} className="subtitle">قراراتك</h2>
       <p className="hint">محفوظة لك ولو خرجت، وتُطبَّق عند الاستيراد. إلغاء أي قرار يعيد كل سجل كما كان.</p>
       <ul className="imp-pick">
         {decisions.map(d => (
