@@ -101,6 +101,24 @@ describe('GEDCOM import journey', () => {
     expect(JSON.parse(String((sent[1] as RequestInit).body))).toEqual({ anchorXref: '@I1@', anchorPersonId: 'fahd', same: [], skip: ['@I4@'], rootPersonId: 'ibr', fill: 'all', edits: { '@I3@': { given: 'سعد', birthYear: 1420 } }, families: {}, spousesOwn: true, sameInFile: [] });
   });
 
+  it('WP1 (D08): the commit sends back the plan hash; a stale plan is refused, explained and planned again', async () => {
+    const plan = { matched: 1, newPeople: [{ xref: '@I3@', nasab: 'سعود بن فهد' }], unconnected: [], skipped: [], ask: [], earlierPending: false, planHash: 'h1' };
+    let stale = true;
+    const fetch = vi.fn((url: string) => route(url) ?? (String(url).endsWith('/plan') ? reply(plan)
+      : String(url).endsWith('/commit') ? (stale ? (stale = false, reply({ error: 'plan_changed' }, 409)) : reply(preview({ state: 'committed', result: { persons: 1, relations: 1, pendingLinks: 0, skipped: 0, matched: 1 } }))) : reply(preview())));
+    vi.stubGlobal('fetch', fetch);
+    render(<Root path="/import/11111111-1111-1111-1111-111111111111" search="" />);
+    fireEvent.click(await screen.findByRole('radio', { name: /^فهد بن عبدالله بن سعد الاصطناعي/ }));
+    await waitFor(() => expect(fetch.mock.calls.some(c => String(c[0]).endsWith('/plan'))).toBe(true));
+    const plans = () => fetch.mock.calls.filter(c => String(c[0]).endsWith('/plan')).length;
+    const before = plans();
+    fireEvent.click(await screen.findByRole('button', { name: 'استورد' }));
+    expect(await screen.findByText(/تغيّرت الشجرة أو قراراتك بعد مراجعة الخطة/)).toBeTruthy();
+    await waitFor(() => expect(plans()).toBeGreaterThan(before));
+    const sent = fetch.mock.calls.find(c => String(c[0]).endsWith('/commit'))! as unknown[];
+    expect(JSON.parse(String((sent[1] as RequestInit).body)).planHash).toBe('h1');
+  });
+
   it('D-106: after the import, a person can be looked up in the file to see where he went', async () => {
     const found = [{ ...filePeople[0], status: 'apart' }];
     const fetch = vi.fn((url: string) => url.includes('/people?q=') ? reply(found) : route(url) ?? reply(preview({ state: 'committed', result: { persons: 6, relations: 7, pendingLinks: 1, skipped: 1, matched: 3 } })));

@@ -3,7 +3,7 @@ import { ApiError } from '../auth/api';
 
 export interface Counts { individuals: number; families: number; men: number; women: number; unknownSex: number; alive: number; deceased: number; parentLinks: number; maternalLinks: number; spouseLinks: number; generations: number }
 export interface Preview {
-  id: string; state: 'preview' | 'committed' | 'rolled_back' | 'failed' | 'discarded';
+  id: string; state: 'preview' | 'committed' | 'rolled_back' | 'failed' | 'discarded' | 'expired';
   fileName: string | null; version: string | null; encoding: string; needsConfirmation: boolean; encodingConfirmed: boolean; sample: string[];
   counts: Counts; notImported: Record<string, number>;
   issues: { code: string; text: string; xref: string | null; detail?: string; name: string | null }[];
@@ -13,6 +13,8 @@ export interface Preview {
   people: { xref: string; name: string; family: string | null; father: string | null; sex: 'm' | 'f' | null; birthYear: number | null }[];
   anchorXref: string | null; anchorPersonId: string | null; staged?: boolean;
   result: { persons: number; relations: number; pendingLinks: number; skipped: number; matched?: number } | null;
+  /** WP1 (D07): the true sizes of `people` and `issues` (the lists above may be their first page). */
+  totals?: { people: number; issues: number };
 }
 export interface Pending {
   id: string; kind: string; author: string | null; targetName: string; detail: string; yes: number; required: number; mine: 'yes' | 'no' | null; createdAt: string;
@@ -60,6 +62,8 @@ export interface Plan {
   /** His own family («من عائلتي»), and the pairs of the file he said are one person. */
   family?: string | null;
   sameInFile?: [string, string][];
+  /** WP1 (D08): sent back with the commit; the server refuses it if the tree or the decisions changed since. */
+  planHash?: string;
 }
 /** D-149: the member's choices beyond who he is: the root, completing found people, and corrections to new people. */
 export interface ImportExtras { rootPersonId?: string; fill?: 'all' | string[]; edits?: Record<string, { given?: string; surname?: string; birthYear?: number | null }>;
@@ -70,8 +74,8 @@ export const planImport = (id: string, anchorXref: string, anchorPersonId: strin
   post<Plan>(`imports/${id}/plan`, { anchorXref, anchorPersonId, same, skip, ...extras });
 export const searchFilePeople = (id: string, q: string) => call<FilePerson[]>(`imports/${id}/people?q=${encodeURIComponent(q)}`);
 export const confirmEncoding = (id: string, ok: boolean) => post<Preview>(`imports/${id}/encoding`, { ok });
-export const commitImport = (id: string, anchorXref: string, anchorPersonId: string, same: { xref: string; personId: string }[], skip: string[] = [], extras: ImportExtras = {}) =>
-  post<Preview>(`imports/${id}/commit`, { anchorXref, anchorPersonId, same, skip, ...extras });
+export const commitImport = (id: string, anchorXref: string, anchorPersonId: string, same: { xref: string; personId: string }[], skip: string[] = [], extras: ImportExtras = {}, planHash?: string) =>
+  post<Preview>(`imports/${id}/commit`, { anchorXref, anchorPersonId, same, skip, ...extras, planHash });
 export const rollbackImport = (id: string, confirm: boolean) => post<Preview>(`imports/${id}/rollback`, { confirm });
 export const discardImport = (id: string) => call<{ state: string }>(`imports/${id}`, { method: 'DELETE' });
 export const listImports = () => call<{ id: string; state: string; fileName: string | null; individuals: number }[]>('imports');
@@ -90,6 +94,9 @@ export function importErrorText(code: string, body?: { message?: string; count?:
     case 'already_imported': return 'هذا الملف نفسه مستورد من قبل في شجرة عائلتك.';
     case 'import_moderator_only': return 'الاستيراد إلى شجرة العائلة لمشرفها. أرسل الملف إلى مشرف عائلتك ليستورده.';
     case 'blocking_issues': return 'في الملف حلقة في النسب تمنع الاستيراد. صحّحها في برنامج الشجرة ثم أعد الرفع.';
+    case 'plan_changed': return 'تغيّرت الشجرة أو قراراتك بعد مراجعة الخطة. حدّثنا الخطة؛ راجعها ثم استورد.';
+    case 'plan_hash_required': return 'راجع خطة الاستيراد أولًا ثم استورد.';
+    case 'draft_expired': return 'انتهت مدة هذه المسودة (١٤ يومًا دون نشاط) وحُذف الملف. ارفعه من جديد.';
     case 'encoding_unconfirmed': return 'أكّد أولًا أن الأسماء تُقرأ صحيحة.';
     case 'family_archived': return 'حُذفت عائلة هذا الاستيراد من الشجرة وبقيت سجلاتها في الأرشيف.';
     case 'confirm_needed': {

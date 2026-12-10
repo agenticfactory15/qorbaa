@@ -150,7 +150,7 @@ export function InFileSame({ pairs, same, setSame }: { pairs: { a: { xref: strin
 
 /** His names in order (D-094): name, father, grandfather, then the 4th, 5th… when the file has several with the same names. */
 const PART_LABEL = ['اسمك', 'اسم أبيك', 'اسم جدك', 'الاسم الرابع (والد جدك)', 'الاسم الخامس (جد جدك)', 'الاسم السادس', 'الاسم السابع', 'الاسم الثامن', 'الاسم التاسع', 'الاسم العاشر', 'الاسم الحادي عشر'];
-const STATE_LABEL: Record<string, string> = { preview: 'بانتظار موافقتك', committed: 'مستورد', rolled_back: 'تراجعت عنه', failed: 'لم يكتمل' };
+const STATE_LABEL: Record<string, string> = { preview: 'بانتظار موافقتك', committed: 'مستورد', rolled_back: 'تراجعت عنه', failed: 'لم يكتمل', expired: 'انتهت مدته' };
 
 export function ImportScreen({ id: startId }: { id?: string }) {
   const [p, setP] = useState<Preview | null>(null);
@@ -212,6 +212,8 @@ export function ImportScreen({ id: startId }: { id?: string }) {
   // D-106: once the anchor and its match are chosen, the server says what the import will do.
   const planTarget = target === 'me' ? me : target.id;
   const sameKey = JSON.stringify([same, skip, rootPick, families, spousesOwn, sameInFile]);
+  /** D08: a commit refused as stale asks the server for the plan again. */
+  const [planTick, setPlanTick] = useState(0);
   const familyExtras = { families, spousesOwn, sameInFile };
   useEffect(() => {
     if (!pid || !anchorXref || !planTarget) { setPlan(null); return; }
@@ -220,7 +222,7 @@ export function ImportScreen({ id: startId }: { id?: string }) {
       planImport(pid, anchorXref, planTarget, Object.entries(same).map(([xref, personId]) => ({ xref, personId })), skip, { ...(rootPick ? { rootPersonId: rootPick } : {}), ...familyExtras }).then(v => { if (live) setPlan(v); }, () => { if (live) setPlan(null); });
     }, 150);
     return () => { live = false; clearTimeout(t); };
-  }, [pid, anchorXref, planTarget, sameKey]);
+  }, [pid, anchorXref, planTarget, sameKey, planTick]);
   // #154 §3: a record the walk could not settle is deferred («أجّل هذا السجل») until he decides otherwise.
   useEffect(() => {
     if (!plan) return;
@@ -232,7 +234,7 @@ export function ImportScreen({ id: startId }: { id?: string }) {
     if (busy) return;
     setBusy(true); setError(null);
     setProblems([]);
-    try { then(await fn()); } catch (e) { setError(errOf(e)); setProblems(problemsOf(e)); if (e instanceof ApiError && e.code === 'confirm_needed') setAskRollback(errOf(e)); } finally { setBusy(false); }
+    try { then(await fn()); } catch (e) { setError(errOf(e)); setProblems(problemsOf(e)); if (e instanceof ApiError && e.code === 'confirm_needed') setAskRollback(errOf(e)); if (e instanceof ApiError && e.code === 'plan_changed') setPlanTick(n => n + 1); } finally { setBusy(false); }
   }
 
   // Step 1: choose the file.
@@ -388,7 +390,7 @@ export function ImportScreen({ id: startId }: { id?: string }) {
         {countsCard}
         {p.issues.length > 0 && (
           <details className="card" open={p.blocking}>
-            <summary>ملاحظات على الملف ({num(p.issues.length)})</summary>
+            <summary>ملاحظات على الملف ({num(p.totals?.issues ?? p.issues.length)})</summary>
             <ul className="issue-list">{p.issues.slice(0, 100).map((i, k) => <li key={k}>{i.text}{i.name ? `: ${i.name}` : ''}{i.xref ? <span className="hint"> ({i.xref})</span> : null}</li>)}</ul>
           </details>
         )}
@@ -526,7 +528,7 @@ export function ImportScreen({ id: startId }: { id?: string }) {
         {error && <p className="alert" role="alert">{error}</p>}
         <button type="button" className="btn primary" disabled={busy || !ready} onClick={() => void run(() => commitImport(p.id, anchorXref, targetId!, Object.entries(same).map(([xref, personId]) => ({ xref, personId })), [...skip, ...newSkip], {
           ...(rootPick ? { rootPersonId: rootPick } : {}), ...(fillMode === 'all' ? { fill: 'all' as const } : fillMode === 'pick' ? { fill: fillPick } : {}),
-          ...(newMode === 'pick' ? { edits } : {}), ...familyExtras }), setP)}>
+          ...(newMode === 'pick' ? { edits } : {}), ...familyExtras }, plan?.planHash), setP)}>
           {busy ? 'جارٍ الاستيراد…' : p.blocking ? 'صحّح الملف أولًا' : ready ? 'استورد' : 'اختر من أنت في الملف أولًا'}
         </button>
         <button type="button" className="btn quiet" disabled={busy} onClick={() => void run(() => discardImport(p.id), () => setP(null))}>ألغِ ولا تستورد</button>
