@@ -4,11 +4,10 @@ import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { fileURLToPath } from 'node:url';
 
 const require = createRequire(import.meta.url);
 const { validateSummary } = require('../../ops/acceptance/release-result.cjs');
-const reporter = fileURLToPath(new URL('./node-evidence-reporter.mjs', import.meta.url));
+const reporter = new URL('./node-evidence-reporter.mjs', import.meta.url).href;
 export const digest = value => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 export const sha = value => typeof value === 'string' && /^[a-f0-9]{40}$/.test(value);
 export function gitIdentity(root) {
@@ -184,6 +183,7 @@ export function executeStep(step, { root, env, quiet }) {
     }
     if (step.kind === 'vitest') args = [...args, '--reporter=json', '--outputFile=' + out];
     if (step.kind === 'node') {
+      delete runEnv.NODE_TEST_CONTEXT;
       bin = process.execPath;
       args = ['--test', '--test-reporter=' + reporter, '--test-reporter-destination=' + out, ...step.expected];
     }

@@ -9,7 +9,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { assertionsFromVitest, digest, executionConfig, validateReceipt, validateSteps } from './evidence.mjs';
+import { assertionsFromVitest, digest, executionConfig, executeStep, validateReceipt, validateSteps } from './evidence.mjs';
 import { classifyMutation, runPg16Faults } from './pilots/pg16-fault-injection.mjs';
 import { checkPermissionMatrix } from './matrix.mjs';
 import { checkTraceability, generateReport } from './trace.mjs';
@@ -185,6 +185,15 @@ describe('Independent review evidence guards', () => {
     const results = assertionsFromVitest({ testResults:[{name:file,assertionResults:[{title:'allows ordinary reads',status:'passed'}]}] }, ROOT);
     assert.match(validateSteps([step],[{...step,exitCode:0,results}],scenarios),/required assertion missing/);
     assert.match(validateSteps([step,{...step,label:'web'}],[{...step,exitCode:0,results}],scenarios),/missing execution steps/);
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'qorbaa-node-reporter-'));
+    try {
+      fs.writeFileSync(path.join(dir,'smoke.test.mjs'), "import { test } from 'node:test'; test('named case', () => {});\n");
+      const shape = {kind:'node',label:'real-node',expected:['smoke.test.mjs']};
+      const actual = executeStep(shape,{root:dir,env:process.env,quiet:true});
+      assert.equal(validateSteps([shape],[actual],[{id:'named',file:'smoke.test.mjs',title:'named case'}]),null);
+    } finally {
+      fs.rmSync(dir,{recursive:true,force:true});
+    }
   });
 
   it('rejects missing, partial, or aborted E2E summaries despite successful exit', () => {
