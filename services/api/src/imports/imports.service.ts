@@ -359,6 +359,24 @@ export class ImportsService {
       [batchId, rows.map(r => r[0]), rows.map(r => r[1]), rows.map(r => r[2])]);
   }
 
+  /** The batch's candidates he may see, each with both lineages (D-097). Shared by the view and the plan. */
+  private async candidatesOf(id: string, mePerson: string, kin: Engine, fileNasab: (x: string) => string): Promise<Candidate[]> {
+    const cands = await this.pool.query<{ xref: string; person_id: string; given: string; decision: string; agree: number }>(
+      `select c.xref, c.person_id, pn.given, c.decision, c.agree from import_candidate c join person_name pn on pn.person_id = c.person_id where c.batch_id = $1`, [id]);
+    const candidates: Candidate[] = [];
+    for (const c of cands.rows) {
+      if (!kin.connected(mePerson, c.person_id)) continue; // re-checked: never show someone he may not see
+      // Both sides with their lineage up to six names, so «هو نفسه» can be decided (owner's report, D-097).
+      const line: string[] = [];
+      for (let f = kin.parents(c.person_id).find(x => kin.male(x)); f && line.length < 5; f = kin.parents(f).find(x => kin.male(x))) line.push(f);
+      const gn = new Map((await this.pool.query<{ person_id: string; given: string }>('select person_id, given from person_name where person_id = any($1::uuid[])', [line])).rows.map(r => [r.person_id, r.given]));
+      const bin = kin.male(c.person_id) ? ' بن ' : ' بنت ';
+      const treeNasab = c.given + (line.length ? bin + line.map(x => gn.get(x) ?? '؟').join(' بن ') : '');
+      candidates.push({ xref: c.xref, personId: c.person_id, name: c.given, nasab: treeNasab, fileNasab: fileNasab(c.xref), title: c.person_id === mePerson ? 'أنت' : kin.title(mePerson, c.person_id), agree: c.agree });
+    }
+    return candidates;
+  }
+
   async view(accountId: string, id: string): Promise<PreviewView> {
     const b = await this.batch(accountId, id);
     const s = b.staging;
@@ -370,19 +388,7 @@ export class ImportsService {
     const fileNasab = s ? nasabOf(s) : (x: string) => x;
     const me = await personOfAccount(this.pool, accountId);
     const kin = me ? await this.kinship.engineFor(me.personId) : null;
-    const cands = await this.pool.query<{ xref: string; person_id: string; given: string; decision: string; agree: number }>(
-      `select c.xref, c.person_id, pn.given, c.decision, c.agree from import_candidate c join person_name pn on pn.person_id = c.person_id where c.batch_id = $1`, [id]);
-    const candidates: Candidate[] = [];
-    for (const c of cands.rows) {
-      if (!kin || !me || !kin.connected(me.personId, c.person_id)) continue; // re-checked: never show someone he may not see
-      // Both sides with their lineage up to six names, so «هو نفسه» can be decided (owner's report, D-097).
-      const line: string[] = [];
-      for (let f = kin.parents(c.person_id).find(x => kin.male(x)); f && line.length < 5; f = kin.parents(f).find(x => kin.male(x))) line.push(f);
-      const gn = new Map((await this.pool.query<{ person_id: string; given: string }>('select person_id, given from person_name where person_id = any($1::uuid[])', [line])).rows.map(r => [r.person_id, r.given]));
-      const bin = kin.male(c.person_id) ? ' بن ' : ' بنت ';
-      const treeNasab = c.given + (line.length ? bin + line.map(x => gn.get(x) ?? '؟').join(' بن ') : '');
-      candidates.push({ xref: c.xref, personId: c.person_id, name: c.given, nasab: treeNasab, fileNasab: fileNasab(c.xref), title: c.person_id === me.personId ? 'أنت' : kin.title(me.personId, c.person_id), agree: c.agree });
-    }
+    const candidates = me && kin ? await this.candidatesOf(id, me.personId, kin, fileNasab) : [];
     const cj = b.counts_json;
     const result = b.state === 'committed' || b.state === 'rolled_back'
       ? { persons: Number(cj.writtenPersons ?? 0), relations: Number(cj.writtenRelations ?? 0), pendingLinks: Number(cj.pendingLinks ?? 0), skipped: Number(cj.skipped ?? 0), matched: Number(cj.impliedLinks ?? 0), excluded: Number(cj.excluded ?? 0),
@@ -619,9 +625,9 @@ export class ImportsService {
    * file but not connected to the anchor, who is left out, and who is deferred. Only the suggestions the walk could not
    * settle are asked. Every row is put in exactly one list (`listOf`).
    */
-  private async compute(accountId: string, id: string, body0: ImportChoice, extra?: Decision) {
+  private async compute(accountId: string, id: string, body0: ImportChoice, extra?: Decision, loaded?: Awaited<ReturnType<ImportsService['batch']>>) {
     const me = await this.me(accountId);
-    const b = await this.batch(accountId, id);
+    const b = loaded ?? await this.batch(accountId, id);
     if (b.state === 'expired') throw new GoneException({ error: 'draft_expired' });
     if (b.state !== 'preview' || !b.staging) throw new ConflictException({ error: 'not_in_preview' });
     const decisions = [...await this.decisionsOf(this.pool, id), ...(extra ? [extra] : [])];
@@ -643,7 +649,7 @@ export class ImportsService {
     const nasab = nasabOf(s);
     const near = connectedTo(r.s, matched.keys());
     const takenP = new Set(matched.values());
-    const view = await this.view(accountId, id);
+    const candidates = kin ? await this.candidatesOf(id, me.personId, kin, nasabOf(b.staging)) : [];
     const earlier = await this.pool.query(
       `select 1 from import_batch b join change_set cs on cs.payload_json->>'batch' = b.id::text and cs.kind = 'identity_link' and cs.state = 'pending'
         where b.uploaded_by = $1 and b.state = 'committed' and b.id <> $2 limit 1`, [accountId, id]);
@@ -653,7 +659,7 @@ export class ImportsService {
     const fills = await this.fillsOf(s, matched);
     const fillOn = ImportsService.fillChoice(body.fill);
     // #154 §3: the suggestions the walk could not settle and no decision answered.
-    const ask = root?.on ? [] : view.candidates.filter(x => !matched.has(x.xref) && !takenP.has(x.personId) && !eff.of.has(x.xref));
+    const ask = root?.on ? [] : candidates.filter(x => !matched.has(x.xref) && !takenP.has(x.personId) && !eff.of.has(x.xref));
     const askX = new Set(ask.filter(x => !r.skip.has(x.xref)).map(x => x.xref));
     const listOf = new Map<string, PlanList>();
     for (const i of s.individuals) {
@@ -770,7 +776,7 @@ export class ImportsService {
         .map(i => ({ xref: i.xref, code: i.code, text: ISSUE_TEXT[i.code] ?? i.code, detail: i.detail ?? null, name: i.xref && byX.get(i.xref) ? nasab(i.xref) : null })));
     }
     const anchor = { anchorXref: typeof q.anchorXref === 'string' ? q.anchorXref : b.anchor_xref, anchorPersonId: typeof q.anchorPersonId === 'string' ? q.anchorPersonId : b.anchor_person_id };
-    const k = b.state === 'preview' && (list !== 'people' || (anchor.anchorXref && anchor.anchorPersonId)) ? await this.compute(accountId, id, anchor) : null;
+    const k = b.state === 'preview' && (list !== 'people' || (anchor.anchorXref && anchor.anchorPersonId)) ? await this.compute(accountId, id, anchor, undefined, b) : null;
     const cands = await this.candidateCounts(id);
     const fatherOf = new Map<string, string>();
     for (const l of s.parentLinks) if (byX.get(l.parent)?.sex === 'm') fatherOf.set(l.child, l.parent);
