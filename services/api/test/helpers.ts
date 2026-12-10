@@ -30,10 +30,27 @@ export async function resetDb(pool: Pool): Promise<Demo> {
   return seedDemo(pool);
 }
 
-/** Verifies a seeded person through his personal invitation (father: عبدالله for fahd and noura, خالد for salman) and returns the session cookie. */
+/**
+ * Verifies a seeded person through his personal invitation (father: عبدالله for fahd and noura, خالد for salman) and returns the session cookie.
+ * D-279: the invitation comes from خالد, so it never asks for his name: for salman (whose father he is) the check asks the
+ * grandfather (or else the mother), and the helper answers that from the seeded tree. Every other case answers `father`.
+ */
 export async function verified(ctx: Ctx, key: string, father = key === 'salman' ? 'خالد' : 'عبدالله'): Promise<string> {
-  const t = await ctx.app.get(InvitesService).createPersonal(ctx.demo.inviterAccountId, ctx.demo.persons[key]!, key);
-  const r = await ctx.http().post(`/api/invites/${t}/verify`).send({ fatherName: father });
+  const person = ctx.demo.persons[key]!;
+  const t = await ctx.app.get(InvitesService).createPersonal(ctx.demo.inviterAccountId, person, key);
+  const { checkWith } = (await ctx.http().get(`/api/invites/${t}`)).body as { checkWith?: string };
+  const answer = checkWith === 'grandfather' || checkWith === 'mother' ? await checkedRelative(ctx.pool, person, checkWith) : father;
+  const r = await ctx.http().post(`/api/invites/${t}/verify`).send({ fatherName: answer });
   if (!r.body.verified) throw new Error(`could not verify ${key}`);
   return String(r.headers['set-cookie']).split(';')[0]!;
+}
+
+/** The given name the D-279 check asks for instead of the father's: the father's father, or the mother. */
+async function checkedRelative(pool: Pool, person: string, about: 'grandfather' | 'mother'): Promise<string> {
+  const parent = `select a.person_id as id, p.gender from relation r join person_record a on a.id = r.from_record join person_record b on b.id = r.to_record
+                    join person p on p.id = a.person_id where b.person_id = $1 and r.type = 'PARENT_OF' and r.status = 'confirmed'`;
+  const parents = (await pool.query<{ id: string; gender: string }>(parent, [person])).rows;
+  const target = about === 'mother' ? parents.find(x => x.gender === 'f')?.id
+    : (await pool.query<{ id: string; gender: string }>(parent, [parents.find(x => x.gender === 'm')?.id])).rows.find(x => x.gender === 'm')?.id;
+  return (await pool.query<{ given: string }>('select given from person_name where person_id = $1', [target])).rows[0]?.given ?? '';
 }

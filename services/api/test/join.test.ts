@@ -74,7 +74,7 @@ describe.skipIf(!testUrl)('public invitation and «هذا أنا»', () => {
     const old = (await http().get(`/api/join/link/${token}`).expect(200)).body;
     expect(old).toMatchObject({ family: 'الاصطناعي', count: 10, overview: { about: null, stats: { total: 10 } } });
     expect((await http().get('/api/join/link/family:admin').expect(200)).body).toEqual(old);
-    expect((await match('بكر')).body).toEqual({ match: 'one' });
+    expect((await match('بكر')).body).toEqual({ match: 'one', tier: 'possible' });
     await ctx.pool.query("update membership set status = 'inactive' where person_id = $1 and group_id = $2", [P().fahd, own.group_id]);
     await http().post('/api/family/share').set('cookie', c).send({ slug: 'ExampleFamily' }).expect(403, { error: 'family_share_unavailable' });
   });
@@ -124,7 +124,7 @@ describe.skipIf(!testUrl)('public invitation and «هذا أنا»', () => {
 
   it('new-family registration reuses an existing tribe, creates a missing one and refuses a duplicate family', async () => {
     const create = (family: string, tribe: string) => http().post('/api/join/start').send({
-      family, tribe, newFamily: true, name: { given: 'زيد', father: 'عمرو' }, gender: 'm',
+      family, tribe, newFamily: true, differentFamily: true, name: { given: 'زيد', father: 'عمرو' }, gender: 'm',
     });
     await ctx.pool.query("insert into kin_group (kind, name) values ('tribe', 'بني مثال')");
     expect((await create('آل اختبار', 'بني مثال')).status).toBe(200);
@@ -139,11 +139,11 @@ describe.skipIf(!testUrl)('public invitation and «هذا أنا»', () => {
 
   it('match says only one / many / none without exposing registration; deceased people are never matched', async () => {
     const fam = { family: 'الاصطناعي' };
-    expect((await http().post('/api/join/match').send({ ...fam, name: salman })).body).toEqual({ match: 'one' });
-    expect((await http().post('/api/join/match').send({ ...fam, name: { given: 'سلمان', father: 'فهد' } })).body).toEqual({ match: 'none' });
-    expect((await http().post('/api/join/match').send({ ...fam, name: { given: 'سعد', father: 'إبراهيم' } })).body).toEqual({ match: 'none' }); // deceased
-    expect((await http().post('/api/join/match').send({ ...fam, name: { given: 'خالد', father: 'سعد' } })).body).toEqual({ match: 'one' }); // registered; methods remain private until verification
-    expect((await http().post('/api/join/match').send({ family: 'غير موجودة', name: salman })).body).toEqual({ match: 'none' });
+    expect((await http().post('/api/join/match').send({ ...fam, name: salman })).body).toEqual({ match: 'one', tier: 'exact' });
+    expect((await http().post('/api/join/match').send({ ...fam, name: { given: 'سلمان', father: 'فهد' } })).body).toEqual({ match: 'none', tier: 'none' });
+    expect((await http().post('/api/join/match').send({ ...fam, name: { given: 'سعد', father: 'إبراهيم' } })).body).toEqual({ match: 'none', tier: 'none' }); // deceased
+    expect((await http().post('/api/join/match').send({ ...fam, name: { given: 'خالد', father: 'سعد' } })).body).toEqual({ match: 'one', tier: 'possible' }); // registered; methods remain private until verification
+    expect((await http().post('/api/join/match').send({ family: 'غير موجودة', name: salman })).body).toEqual({ match: 'none', tier: 'none' });
     expect((await http().post('/api/join/match').send({ ...fam, name: { given: 'سلمان' } })).body).toEqual({ error: 'name_invalid' });
   });
 
@@ -182,7 +182,7 @@ describe.skipIf(!testUrl)('public invitation and «هذا أنا»', () => {
       const owner = await verified(ctx, 'fahd');
       await http().post('/api/family/share').set('cookie', owner).send({ slug: 'ExampleFamily' }).expect(200);
       const claimBody = { name: salman, ...(search ? { family: 'الاصطناعي' } : { token: 'family:ExampleFamily' }) };
-      await http().post('/api/join/match').send(claimBody).expect(200, { match: 'one' });
+      await http().post('/api/join/match').send(claimBody).expect(200, { match: 'one', tier: 'exact' });
       const accountCount = () => ctx.pool.query('select count(*)::int as n from account').then(r => r.rows[0].n);
       const previousCount = await accountCount();
       const q = await http().post('/api/join/claim').send(claimBody).expect(200);
@@ -342,12 +342,12 @@ describe.skipIf(!testUrl)('«هذا أنا» asks for one more name until one pe
     expect((await foundingImport(ctx.pool, new TextEncoder().encode(file), { fileName: 'f.ged', mode: 'commit', encodingConfirmed: false })).state).toBe('committed');
     const m = async (name: object) => (await ctx.http().post('/api/join/match').send({ family: 'التجربة', name })).body;
     const three = { given: 'بدر', father: 'محمد', grandfather: 'عبدالله' };
-    expect(await m({ given: 'بدر', father: 'محمد' })).toEqual({ match: 'many', ask: 3 }); // first the grandfather
-    expect(await m(three)).toEqual({ match: 'many', ask: 4 }); // then the fourth name
-    expect(await m({ ...three, ancestors: ['ناصر'] })).toEqual({ match: 'one' });
-    expect(await m({ ...three, ancestors: ['سعد'] })).toEqual({ match: 'many', ask: 5 }); // A and C still share four names
-    expect(await m({ ...three, ancestors: ['سعد', 'خالد'] })).toEqual({ match: 'one' });
-    expect(await m({ ...three, ancestors: ['سعد', 'سلمان'] })).toEqual({ match: 'none' });
+    expect(await m({ given: 'بدر', father: 'محمد' })).toEqual({ match: 'many', tier: 'possible', ask: 3 }); // first the grandfather
+    expect(await m(three)).toEqual({ match: 'many', tier: 'possible', ask: 4 }); // then the fourth name
+    expect(await m({ ...three, ancestors: ['ناصر'] })).toEqual({ match: 'one', tier: 'exact' });
+    expect(await m({ ...three, ancestors: ['سعد'] })).toEqual({ match: 'many', tier: 'possible', ask: 5 }); // A and C still share four names
+    expect(await m({ ...three, ancestors: ['سعد', 'خالد'] })).toEqual({ match: 'one', tier: 'exact' });
+    expect(await m({ ...three, ancestors: ['سعد', 'سلمان'] })).toEqual({ match: 'none', tier: 'none' });
     expect(await m({ given: 'بدر', father: 'محمد', ancestors: ['سعد'] })).toEqual({ error: 'name_invalid' }); // in order only
     // A valid match with no eligible relative offers a personal invitation.
     const r = await ctx.http().post('/api/join/claim').send({ family: 'التجربة', name: { ...three, ancestors: ['سعد', 'خالد'] } });
@@ -361,22 +361,22 @@ describe.skipIf(!testUrl)('«هذا أنا» asks for one more name until one pe
     const line = (k: string) => ['بدر', 'محمد', 'عبدالله'].map((n, i) => ({ x: `@${k}${i}@`, name: n, sur: 'التجربة', sex: 'M' as const, birt: i === 0 ? '1990' : undefined }));
     const fams = (k: string) => [0, 1].map(i => ({ x: `@F${k}${i}@`, h: `@${k}${i + 1}@`, c: [`@${k}${i}@`] }));
     await foundingImport(ctx.pool, new TextEncoder().encode(ged([...line('A'), ...line('B')], [...fams('A'), ...fams('B')])), { fileName: 'f.ged', mode: 'commit', encodingConfirmed: false });
-    expect((await ctx.http().post('/api/join/match').send({ family: 'التجربة', name: { given: 'بدر', father: 'محمد', grandfather: 'عبدالله' } })).body).toEqual({ match: 'many', ask: null });
+    expect((await ctx.http().post('/api/join/match').send({ family: 'التجربة', name: { given: 'بدر', father: 'محمد', grandfather: 'عبدالله' } })).body).toEqual({ match: 'many', tier: 'possible', ask: null });
   });
 
   it('owner’s review: a family is named with its tribe; saved tribes are offered; same name, different tribe, different family', async () => {
     const http = () => ctx.http();
     expect((await http().post('/api/join/start').send({ family: 'الدخيل', gender: 'm', name: { given: 'زيد', father: 'عمرو' } })).body).toEqual({ error: 'tribe_required' });
     expect((await http().post('/api/join/start').send({ family: 'الدخيل', tribe: 'بني خالد', gender: 'm', name: { given: 'زيد', father: 'عمرو', grandfather: 'بكر' } })).status).toBe(200);
-    expect((await http().post('/api/join/start').send({ family: 'الدخيل', tribe: 'تميم', gender: 'm', name: { given: 'بكر', father: 'عمرو' } })).status).toBe(200);
+    expect((await http().post('/api/join/start').send({ family: 'الدخيل', tribe: 'تميم', differentFamily: true, gender: 'm', name: { given: 'بكر', father: 'عمرو' } })).status).toBe(200);
     // The second «بني خالد» is the same tribe (compared normalised), never a duplicate.
     expect((await http().post('/api/join/start').send({ family: 'آخرون', tribe: 'بنى خالد', gender: 'm', name: { given: 'سعد', father: 'عمرو' } })).status).toBe(200);
     expect((await ctx.pool.query(`select count(*)::int as n from kin_group where kind = 'tribe'`)).rows[0].n).toBe(2);
     expect((await http().get('/api/join/tribes').query({ q: 'خالد' })).body).toEqual(['بني خالد']);
     // عمرو بن بكر (زيد's father, not registered) is in الدخيل of بني خالد; looking in الدخيل of تميم does not find him.
     const m = (tribe: string) => http().post('/api/join/match').send({ family: 'الدخيل', tribe, name: { given: 'عمرو', father: 'بكر' } });
-    expect((await m('بني خالد')).body).toEqual({ match: 'one' });
-    expect((await m('تميم')).body).toEqual({ match: 'none' });
+    expect((await m('بني خالد')).body).toEqual({ match: 'one', tier: 'possible' });
+    expect((await m('تميم')).body).toEqual({ match: 'none', tier: 'none' });
   });
 });
 

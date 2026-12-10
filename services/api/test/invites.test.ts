@@ -38,7 +38,7 @@ describe.skipIf(!url)('personal invitation (UX-SPEC §8.1)', () => {
     const t = await newInvite();
     const r = await http().get(`/api/invites/${t}`);
     expect(r.status).toBe(200);
-    expect(r.body).toEqual({ kind: 'personal', state: 'open', inviteeName: 'فهد', inviterName: 'خالد', givenName: 'فهد', familyName: 'الاصطناعي', attemptsLeft: 3, returning: false });
+    expect(r.body).toEqual({ kind: 'personal', state: 'open', inviteeName: 'فهد', inviterName: 'خالد', givenName: 'فهد', familyName: 'الاصطناعي', attemptsLeft: 3, returning: false, checkWith: 'father' });
     expect(JSON.stringify(r.body)).not.toContain('عبدالله');
   });
 
@@ -65,14 +65,14 @@ describe.skipIf(!url)('personal invitation (UX-SPEC §8.1)', () => {
 
     it('a woman whose father is in the tree is still asked the father, never the husband', async () => {
       const t = await invites.createPersonal(demo.inviterAccountId, demo.persons.noura!, 'نورة');
-      expect((await http().get(`/api/invites/${t}`)).body.checkWith).toBeUndefined();
+      expect((await http().get(`/api/invites/${t}`)).body.checkWith).toBe('father');
       expect((await http().post(`/api/invites/${t}/verify`).send({ fatherName: 'عبد الله' })).body.verified).toBe(true);
     });
 
-    it('with neither father nor husband known the question stays the father\'s and nothing matches', async () => {
+    it('with neither father nor husband (nor a child) known there is no safe question: the relatives confirm instead (GAP-R3)', async () => {
       const t = await wife(false);
-      expect((await http().get(`/api/invites/${t}`)).body.checkWith).toBeUndefined();
-      expect((await http().post(`/api/invites/${t}/verify`).send({ fatherName: 'فهد' })).body.verified).toBe(false);
+      expect((await http().get(`/api/invites/${t}`)).body).toMatchObject({ fallback: 'relatives_confirm', attemptsLeft: 3 });
+      expect((await http().post(`/api/invites/${t}/verify`).send({ fatherName: 'فهد' })).body).toMatchObject({ verified: false, fallback: 'relatives_confirm', attemptsLeft: 3 });
     });
   });
 

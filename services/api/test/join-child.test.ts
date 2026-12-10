@@ -13,19 +13,26 @@ describe.skipIf(!testUrl)('joining as the daughter or son of someone in the tree
   const P = () => ctx.demo.persons;
   const reem = { given: 'ريم', father: 'فهد', grandfather: 'عبدالله', ancestors: ['إبراهيم'] };
   const cookieOf = (r: { headers: Record<string, unknown> }) => String(r.headers['set-cookie']).split(';')[0]!;
+  /** WP3 (#234 §3.2): a new lineage claim waits for the relatives' «نعم»; her father, registered and asked first, confirms it. */
+  const confirmedBy = async (cookie: string) => {
+    const asks = (await http().get('/api/claims/pending').set('cookie', cookie).expect(200)).body;
+    expect(asks).toHaveLength(1);
+    expect((await http().post(`/api/claims/${asks[0].id}/vote`).set('cookie', cookie).send({ answer: 'yes' })).body).toEqual({ state: 'verified' });
+  };
 
   it('adds her under her father after she names an aunt in the tree without an account', async () => {
     const fahd = await verified(ctx, 'fahd');
-    expect((await http().post('/api/join/match').send({ family: 'الاصطناعي', name: reem })).body).toEqual({ match: 'parent' });
-    expect((await http().post('/api/join/match').send({ family: 'الاصطناعي', name: { ...reem, father: 'زيد' } })).body).toEqual({ match: 'none' });
+    expect((await http().post('/api/join/match').send({ family: 'الاصطناعي', name: reem })).body).toEqual({ match: 'parent', tier: 'none' });
+    expect((await http().post('/api/join/match').send({ family: 'الاصطناعي', name: { ...reem, father: 'زيد' } })).body).toEqual({ match: 'none', tier: 'none' });
     expect((await http().post('/api/join/claim-child').send({ family: 'الاصطناعي', name: reem })).body).toEqual({ error: 'gender_required' });
     const r = await http().post('/api/join/claim-child').send({ family: 'الاصطناعي', name: reem, gender: 'f' });
     expect(r.body).toMatchObject({ state: 'question', prompt: 'ما الاسم الأول لإحدى عمّاتك؟', total: 1 });
     expect(r.headers['set-cookie']).toBeUndefined();
     expect((await http().get('/api/claims/pending').set('cookie', fahd)).body).toEqual([]);
     const result = await http().post('/api/join/answer').send({ token: r.body.token, attempt: 0, answer: 'نورة' });
-    expect(result.body).toEqual({ state: 'verified' });
+    expect(result.body).toEqual({ state: 'pending_confirm' });
     const her = cookieOf(result);
+    await confirmedBy(fahd);
     const kin = ctx.app.get(KinshipService);
     const tree = (await http().get('/api/tree/focus/me').set('cookie', her)).body;
     expect(tree.person).toMatchObject({ name: 'ريم', family: 'الاصطناعي' });
@@ -35,7 +42,7 @@ describe.skipIf(!testUrl)('joining as the daughter or son of someone in the tree
 
   it('her own small tree started by mistake is moved under her real father after she answers', async () => {
     const fahd = await verified(ctx, 'fahd');
-    const s = await http().post('/api/join/start').send({ family: 'الاصطناعي', noTribe: true, gender: 'f', name: { given: 'ريم', father: 'فهد', grandfather: 'عبدالله' } });
+    const s = await http().post('/api/join/start').send({ family: 'الاصطناعي', noTribe: true, differentFamily: true, gender: 'f', name: { given: 'ريم', father: 'فهد', grandfather: 'عبدالله' } });
     const her = cookieOf(s);
     const before = (await http().get('/api/tree/focus/me').set('cookie', her)).body;
     // Her tree screen offers to look for her father in the family's tree.
@@ -50,7 +57,8 @@ describe.skipIf(!testUrl)('joining as the daughter or son of someone in the tree
     expect(question.body).toMatchObject({ state: 'question', prompt: 'ما الاسم الأول لإحدى عمّاتك؟' });
     const q = { token: question.body.token, attempt: 0, answer: 'نورة' };
     expect((await http().post('/api/join/answer').send(q)).body).toEqual({ error: 'question_expired' });
-    expect((await http().post('/api/join/answer').set('cookie', her).send(q)).body).toEqual({ state: 'verified' });
+    expect((await http().post('/api/join/answer').set('cookie', her).send(q)).body).toEqual({ state: 'pending_confirm' });
+    await confirmedBy(fahd);
     const after = (await http().get('/api/tree/focus/me').set('cookie', her)).body;
     expect(after.me).toBe(before.me); // the same person and account, now in the family's tree
     expect(after.fatherId).toBe(P().fahd);

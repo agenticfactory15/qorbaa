@@ -30,7 +30,7 @@ describe.skipIf(!testUrl)('relatives and invitations', () => {
        select $1, group_id, 'marriage' from membership where person_id = $2 and basis = 'lineage' limit 1`, [wife.personId, P().fahd]);
     await http().post('/api/join/match').send({
       token: 'family:ExampleLineage', name: { given: 'ريم', father: 'زيد' },
-    }).expect(200, { match: 'none' });
+    }).expect(200, { match: 'none', tier: 'none' });
     const choices = await http().post(`/api/persons/${P().fahd}/relative-families`).set('cookie', c).send({ name: 'عائلة المثال' }).expect(200);
     expect(choices.body).toEqual([{ id: group!.id, name: 'عائلة المثال', tribe: null, about: null, home: false }]);
     const body = { relation: 'wife', name: { given: 'ريم', family: 'عائلة المثال', father: 'زيد' }, options: { familyId: group!.id, match: 'search' } };

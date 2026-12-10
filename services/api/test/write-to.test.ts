@@ -55,7 +55,7 @@ describe.skipIf(!testUrl)('«راسله» entry points', () => {
   it('b) a blocked relative who joined gets no «رحّب به»', async () => {
     const cf = await verified(ctx, 'fahd');
     const t = await ctx.app.get(InvitesService).createPersonal(ctx.demo.inviterAccountId, P().salman!, 'x');
-    const joined = await http().post(`/api/invites/${t}/verify`).send({ fatherName: 'خالد' });
+    const joined = await http().post(`/api/invites/${t}/verify`).send({ fatherName: 'سعد' }); // D-279: the invite from his father asks the grandfather
     const cs = String(joined.headers['set-cookie']).split(';')[0]!;
     await ctx.pool.query(`insert into inbox_item (account_id, kind, object_ref, dedupe_key) select account_id, 'invitee_joined', $2, 'k1' from person where id = $1 on conflict do nothing`, [P().fahd, `person:${P().salman}`]);
     await quiet(cs, 'fahd');
