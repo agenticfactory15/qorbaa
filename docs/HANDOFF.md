@@ -21,7 +21,7 @@
   - Import undo is already protected (D-152).
 - **Open questions:** Q5 (iOS address lock rule) and Q6 (GAP-R5 mechanism; recommended B, central predicates). No access code changes until Q6.
 - **Next, in order:**
-  1. WP8 landing, on its own branch and PR.
+  1. WP8 landing: done in PR #241 (`feat/wp8-landing`); 371/371 web tests; independent review pending; not merged.
   2. C2 acceptance tests (independent author), then WP2.
   3. WP1.
 - No merge, deploy or server change.
