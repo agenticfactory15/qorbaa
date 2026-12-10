@@ -24,8 +24,8 @@ describe.skipIf(!testUrl)('profile completion (FR-007)', () => {
       gender: 'm', givenName: 'فهد', birth: null, city: null, phone: null, personId: P().fahd,
       audiences: { phone: 'verified', city: 'verified' }, audienceOptions: ['verified', 'close', 'self'],
       mother: null, spouses: [], milkMothers: [], maternalUncles: [],
-      // D-119: his father and his sister نورة are recorded (2 of 9); joining is separate (invites).
-      completion: { percent: 22, next: 'birth', self: { done: 0, total: 3 }, family: { done: 2, total: 6 }, invites: { joined: 0, total: 2 } },
+      // D-119 / D-273(6): his father (1), sister نورة (0.5) and uncle سعد (0.5) = 2 of 13 (15%); joining is separate (invites).
+      completion: { percent: 15, next: 'birth', self: { done: 0, total: 3 }, family: { done: 1, total: 10 }, invites: { joined: 0, total: 2 } },
     });
     expect((await http().put('/api/profile/audience').set('cookie', c).send({ field: 'phone', audience: 'mahrams_women' })).body).toEqual({ error: 'audience_invalid' });
   });
@@ -52,7 +52,7 @@ describe.skipIf(!testUrl)('profile completion (FR-007)', () => {
     expect(r.body.audiences).toEqual({ phone: 'verified', city: 'close' });
     const p = await http().put('/api/profile/phone').set('cookie', c).send({ phone: '+971 50 123 4567' });
     expect(p.body.phone).toBe('+971501234567');
-    expect(p.body.completion).toMatchObject({ percent: 56, self: { done: 3, total: 3 }, next: 'mother' }); // 5 of 9 (D-119)
+    expect(p.body.completion).toMatchObject({ percent: 38, self: { done: 3, total: 3 }, next: 'mother' }); // 5 of 13 (D-273(6))
     const log = await ctx.pool.query(`select kind, payload_json::text as p from change_set order by created_at`);
     expect(log.rows.map(x => x.kind)).toEqual(['profile.birth', 'profile.city', 'profile.phone']);
     expect(log.rows.map(x => x.p).join()).not.toMatch(/الرياض|971501234567/);
@@ -64,7 +64,7 @@ describe.skipIf(!testUrl)('profile completion (FR-007)', () => {
     expect((await addKin(http(), c, { kind: 'mother', name: { given: 'هيا1' } })).body).toEqual({ error: 'name_invalid' });
     const m = await addKin(http(), c, { kind: 'mother', name: { given: 'هيا', father: 'محمد', family: 'المثالي' }, alive: false });
     expect(m.body.mother).toEqual({ given: 'هيا', alive: false, confirmed: true });
-    expect(m.body.completion.percent).toBe(33); // father, mother, sister: 3 of 9 (D-119)
+    expect(m.body.completion.percent).toBe(23); // father (1) + mother (1) + sister (0.5) + uncle (0.5) = 3 of 13 (D-273(6))
     const n = await ctx.pool.query(`select pn.family, pn.ancestor_names, p.gender from person_name pn join person p on p.id = pn.person_id where pn.given = 'هيا'`);
     expect(n.rows).toEqual([{ family: 'المثالي', ancestor_names: ['محمد'], gender: 'f' }]);
     expect((await addKin(http(), c, { kind: 'mother', name: { given: 'سارة' } })).status).toBe(409);
@@ -188,7 +188,7 @@ describe.skipIf(!testUrl)('profile completion (FR-007)', () => {
     await verified(ctx, 'noura'); // his sister joins
     const r = await http().get('/api/profile').set('cookie', c);
     expect(r.body.completion.invites).toEqual({ joined: 1, total: 2 }); // father عبدالله and sister نورة; the deceased are not counted
-    expect(r.body.completion.percent).toBe(22); // D-119: a relative joining is encouraged separately, never part of the percentage
+    expect(r.body.completion.percent).toBe(15); // D-119: a relative joining is encouraged separately, never part of the percentage
   });
 
   it('D-119: «لا يوجد» leaves the denominator, «لا أعرف» does not, a recorded relative wins, and nothing is invented', async () => {
@@ -198,19 +198,19 @@ describe.skipIf(!testUrl)('profile completion (FR-007)', () => {
     const d = (category: string, state: string | null) => http().put('/api/profile/declarations').set('cookie', c).send({ category, state });
     const r = await d('brothers', 'none');
     expect(r.body.completion.items.find((i: { key: string }) => i.key === 'brothers').state).toBe('none');
-    expect(r.body.completion.percent).toBe(25); // 2 of 8: brothers no longer asked
+    expect(r.body.completion.percent).toBe(17); // 2 of 12: brothers no longer asked
     expect(await people()).toBe(before); // no brother invented
     expect((await d('sisters', 'none')).body).toEqual({ error: 'relatives_exist' }); // his sister نورة cannot be hidden by a declaration
     const u = await d('children', 'unknown');
     expect(u.body.completion.items.find((i: { key: string }) => i.key === 'children').state).toBe('unknown');
-    expect(u.body.completion.percent).toBe(25); // «لا أعرف» is not «لا يوجد»
+    expect(u.body.completion.percent).toBe(17); // «لا أعرف» is not «لا يوجد»
     await d('children', 'none');
-    expect((await http().get('/api/profile').set('cookie', c)).body.completion.percent).toBe(29); // 2 of 7
+    expect((await http().get('/api/profile').set('cookie', c)).body.completion.percent).toBe(18); // 2 of 11
     // He declared no children, then adds a son: the son counts and the declaration is set aside, no conflict.
     await addRelative(http(), c, `/api/persons/${P().fahd}/relatives`, { relation: 'son', name: { given: 'مازن' } });
     const after = (await http().get('/api/profile').set('cookie', c)).body.completion;
-    expect(after.items.find((i: { key: string }) => i.key === 'children')).toMatchObject({ state: 'done', count: 1 });
-    expect(after.percent).toBe(38); // 3 of 8
+    expect(after.items.find((i: { key: string }) => i.key === 'children')).toMatchObject({ state: 'partial', count: 1 });
+    expect(after.percent).toBe(21); // 2.5 of 12
     expect((await d('brothers', null)).body.completion.items.find((i: { key: string }) => i.key === 'brothers').state).toBe('missing'); // withdrawn
     expect((await d('father', 'none')).body).toEqual({ error: 'category_invalid' }); // everyone has a father
     const log = await ctx.pool.query(`select count(*)::int n from change_set where kind = 'profile.declaration'`);

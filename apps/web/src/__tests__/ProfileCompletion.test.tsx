@@ -9,15 +9,19 @@ const base = (over = {}) => ({
   audienceOptions: ['verified', 'close', 'self'], mother: null, spouses: [], milkMothers: [], maternalUncles: [],
   personId: 'p1',
   completion: {
-    percent: 22, done: ['father', 'sisters'], missing: ['birth', 'city', 'phone', 'mother', 'brothers', 'spouse', 'children'], relatives: { joined: 0, total: 2 },
+    percent: 15, done: ['father', 'sisters'], missing: ['birth', 'city', 'phone', 'mother', 'brothers', 'spouse', 'children', 'paternal_uncles', 'paternal_aunts', 'maternal_uncles', 'maternal_aunts'], relatives: { joined: 0, total: 2 },
     items: [
-      { key: 'birth', group: 'self', state: 'missing', declarable: false }, { key: 'city', group: 'self', state: 'missing', declarable: false },
-      { key: 'phone', group: 'self', state: 'missing', declarable: false }, { key: 'father', group: 'family', state: 'done', declarable: false },
-      { key: 'mother', group: 'family', state: 'missing', declarable: false }, { key: 'brothers', group: 'family', state: 'missing', count: 0, declarable: true },
-      { key: 'sisters', group: 'family', state: 'done', count: 1, declarable: true }, { key: 'spouse', group: 'family', state: 'missing', count: 0, declarable: true },
-      { key: 'children', group: 'family', state: 'missing', count: 0, declarable: true },
+      { key: 'birth', group: 'self', state: 'missing', weight: 0, declarable: false }, { key: 'city', group: 'self', state: 'missing', weight: 0, declarable: false },
+      { key: 'phone', group: 'self', state: 'missing', weight: 0, declarable: false }, { key: 'father', group: 'family', state: 'done', weight: 1, declarable: false },
+      { key: 'mother', group: 'family', state: 'missing', weight: 0, declarable: false }, { key: 'brothers', group: 'family', state: 'missing', count: 0, weight: 0, declarable: true },
+      { key: 'sisters', group: 'family', state: 'done', count: 1, weight: 1, declarable: true }, { key: 'spouse', group: 'family', state: 'missing', count: 0, weight: 0, declarable: true },
+      { key: 'children', group: 'family', state: 'missing', count: 0, weight: 0, declarable: true },
+      { key: 'paternal_uncles', group: 'family', state: 'missing', count: 0, weight: 0, declarable: true },
+      { key: 'paternal_aunts', group: 'family', state: 'missing', count: 0, weight: 0, declarable: true },
+      { key: 'maternal_uncles', group: 'family', state: 'missing', count: 0, weight: 0, declarable: true },
+      { key: 'maternal_aunts', group: 'family', state: 'missing', count: 0, weight: 0, declarable: true },
     ],
-    next: 'birth', self: { done: 0, total: 3 }, family: { done: 2, total: 6 }, invites: { joined: 0, total: 2 },
+    next: 'birth', self: { done: 0, total: 3 }, family: { done: 2, total: 10 }, invites: { joined: 0, total: 2 },
   }, ...over,
 });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
@@ -33,14 +37,14 @@ describe('profile completion', () => {
     }
     fireEvent.click(screen.getByRole('button', { name: 'التالي' }));
     expect(screen.getByRole('heading', { name: 'خطوتك الأولى' })).toBeTruthy();
-    // D-119: one score over his details and his close relatives, explained; joining shown apart.
-    expect(screen.getByText('اكتمال ملفك وعائلتك ٢٢٪')).toBeTruthy();
-    expect(screen.getByText(/اكتمل ٢ من ٩ بندًا ينطبق عليك/)).toBeTruthy();
+    // D-119 / D-273(6): one score over his details and his 13 items, explained; joining shown apart.
+    expect(screen.getByText('اكتمال ملفك وعائلتك ١٥٪')).toBeTruthy();
+    expect(screen.getByText(/اكتمل ٢ من ١٣ بندًا ينطبق عليك/)).toBeTruthy();
     expect(screen.getByText('انضمام أقاربك: ٠ من ٢')).toBeTruthy();
     expect(screen.getByText(/أخواتك \(١\)/)).toBeTruthy();
     expect(screen.getByRole('button', { name: 'ليس لي إخوة' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'ليس لي أخوات' })).toBeNull(); // she is recorded: nothing to declare
-    expect(screen.getByRole('progressbar').getAttribute('aria-valuenow')).toBe('22');
+    expect(screen.getByRole('progressbar').getAttribute('aria-valuenow')).toBe('15');
   });
 
   it('a man is not offered «المحارم والنساء فقط»; a woman is', async () => {
