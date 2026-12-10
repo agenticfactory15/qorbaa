@@ -244,7 +244,7 @@ The recommended order (plan §6, D-273) is: WP8 → WP0 contracts → WP2 → WP
   - the join ratio is independent of the percent;
   - no diagnostic control (F5-02).
 - **Migration:** only for the reminder state and the «اكتملت / ليس لدي» confirmations (C6), in the next free slot.
-- **Reuse:** `profile/*`, `needs.ts`, `KinSection`.
+- **Reuse:** `services/api/src/profile/*`, `apps/web/src/home/needs.ts`, `KinSection` (in `apps/web/src/tree/TreeScreen.tsx`).
 - **Depends on:** WP2, since the add flow is shared. Owner file rule: `profile/*` belongs to WP4.
 - **Next:** after WP3 UI, starting with a sonnet inventory and independent tests.
 
