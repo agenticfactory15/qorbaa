@@ -1,6 +1,7 @@
 import { formatHijriArabic } from '@qurba/calendar';
 import { LogoMark } from './Logo';
 import { PeopleCount } from './frame/PeopleCount';
+import { LandingCarousel } from './home/LandingCarousel';
 
 // The public welcome screen. Only working features are described (D-027).
 export function App() {
@@ -16,18 +17,16 @@ export function App() {
       </header>
       <PeopleCount />
 
-      {/* Owner's note 28 and #68-37 (2026-11-17): what Qurba does today, short; two ways in, and the invitation as a note. */}
-      <section className="pitch flow" aria-labelledby="pitch-h">
-        <h2 id="pitch-h" className="pitch-title">عائلتك كلها في مكان واحد</h2>
-        <ul className="feature-grid">
-          <li><b>شجرة النسب</b><span>من جهة أبيك وأمك، يؤكدها أقاربك، وتطبعها رسمة.</span></li>
-          <li><b>أخبار العائلة</b><span>مولود وزواج ومرض، وذكرى من رحلوا وتاريخ العائلة.</span></li>
-          <li><b>الإحسان</b><span>فواتير وحاجات أقاربك، وصندوق العائلة بأمين تختارونه.</span></li>
-          <li><b>لقاءات العائلة</b><span>فكرة واستفتاء، ثم موعد يجمع الأحفاد.</span></li>
-          <li><b>ألعاب وتحديات</b><span>تحدَّ جدك أو ابن عمك، وتنافس الأسر.</span></li>
-          <li><b>خصوصيتك بيدك</b><span>أنت تختار من يرى رقمك ومدينتك وصورتك.</span></li>
-        </ul>
-      </section>
+      {/* WP8 (D-267 F6): the six approved value cards replace the static list; the same features, shown, not listed. */}
+      <LandingCarousel />
+
+      {/* Approved UX (U01): whatever state the family's tree is in, they can start. Statements, not controls. */}
+      <div className="lp-reassure" role="note" aria-label="أيًّا كان وضع شجرتكم">
+        <p className="lp-r-h">أيًّا كان وضع شجرة عائلتكم، يمكنكم البدء:</p>
+        <p><span aria-hidden="true">✓</span> إن كانت لديكم شجرة جاهزة، تُستورد دون إعادة إدخال الأسماء.</p>
+        <p><span aria-hidden="true">✓</span> إن كانت لديكم صورة للشجرة، نساعدكم في تحويلها إلى شجرة رقمية.</p>
+        <p><span aria-hidden="true">✓</span> إن لم تكن لديكم شجرة، تبدؤون بأنفسكم وتكملونها مع أقاربكم.</p>
+      </div>
 
       <div className="ways flow">
         <a className="btn primary" href="/join">حساب جديد</a>
