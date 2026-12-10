@@ -8,7 +8,7 @@ import { searchTree, type SearchHit } from '../tree/api';
 import { pendingClaims, voteClaim, type ClaimAsk } from '../join/api';
 import {
   type TableProblem,
-  answerPending, commitImport, confirmEncoding, discardImport, getImport, getPending, importErrorText, listImports, planImport, rollbackImport, searchFilePeople, uploadGedcom, type FilePerson,
+  answerPending, commitImport, confirmEncoding, discardImport, getImport, getPending, importErrorText, listImports, planImport, rollbackImport, searchFilePeople, uploadGedcom, type FilePerson, type ImportExtras,
   type Pending, type Plan, type Preview, type FamilyChoice,
 } from './api';
 
@@ -211,18 +211,28 @@ export function ImportScreen({ id: startId }: { id?: string }) {
 
   // D-106: once the anchor and its match are chosen, the server says what the import will do.
   const planTarget = target === 'me' ? me : target.id;
-  const sameKey = JSON.stringify([same, skip, rootPick, families, spousesOwn, sameInFile]);
   /** D08: a commit refused as stale asks the server for the plan again. */
   const [planTick, setPlanTick] = useState(0);
   const familyExtras = { families, spousesOwn, sameInFile };
+  // The plan is asked with exactly the choices the commit will send, so its hash covers them (D08). The new people he
+  // leaves out go as `leaveNew`: applied at the commit, while the plan keeps listing them so the choice can be changed.
+  const allNew = plan ? plan.newPeople.map(x => x.xref) : []; // D-152: those with no tie to the family are never added
+  const newSkip = newMode === 'none' ? allNew : newMode === 'pick' ? leaveOut.filter(x => allNew.includes(x)) : [];
+  const sameList = Object.entries(same).map(([xref, personId]) => ({ xref, personId }));
+  const extras: ImportExtras = { ...(rootPick ? { rootPersonId: rootPick } : {}), ...(fillMode === 'all' ? { fill: 'all' as const } : fillMode === 'pick' ? { fill: fillPick } : {}),
+    ...(newMode === 'pick' ? { edits } : {}), ...familyExtras };
+  const choiceKey = JSON.stringify([pid, anchorXref, planTarget, sameList, skip, newSkip, extras]);
+  /** The choices the plan on screen (and its hash) was made for. */
+  const [planFor, setPlanFor] = useState('');
   useEffect(() => {
     if (!pid || !anchorXref || !planTarget) { setPlan(null); return; }
     let live = true;
+    const key = choiceKey;
     const t = setTimeout(() => {
-      planImport(pid, anchorXref, planTarget, Object.entries(same).map(([xref, personId]) => ({ xref, personId })), skip, { ...(rootPick ? { rootPersonId: rootPick } : {}), ...familyExtras }).then(v => { if (live) setPlan(v); }, () => { if (live) setPlan(null); });
+      planImport(pid, anchorXref, planTarget, sameList, skip, { ...extras, leaveNew: newSkip }).then(v => { if (live) { setPlan(v); setPlanFor(key); } }, () => { if (live) setPlan(null); });
     }, 150);
     return () => { live = false; clearTimeout(t); };
-  }, [pid, anchorXref, planTarget, sameKey, planTick]);
+  }, [choiceKey, planTick]); // eslint-disable-line react-hooks/exhaustive-deps
   // #154 §3: a record the walk could not settle is deferred («أجّل هذا السجل») until he decides otherwise.
   useEffect(() => {
     if (!plan) return;
@@ -376,11 +386,11 @@ export function ImportScreen({ id: startId }: { id?: string }) {
   const targetId = target === 'me' ? me : target.id;
   // Owner's rule: once he is matched, his fathers upwards and his mother are matched with him; never asked separately.
   const ready = !!anchorXref && !!targetId && !p.blocking;
+  // D08: the import waits until the plan on screen is the plan of the current choices, with its hash.
+  const planCurrent = !!plan?.planHash && planFor === choiceKey;
   // The walk settles most people (D-106): only what it could not settle is asked, plus the answers already given.
   // Owner's report: the long list came before he chose who he is. It now waits for the plan (D-106).
   const fillable = (plan?.matchedPeople ?? []).filter(m => m.fills.length > 0);
-  const allNew = plan ? plan.newPeople.map(x => x.xref) : []; // D-152: those with no tie to the family are never added
-  const newSkip = newMode === 'none' ? allNew : newMode === 'pick' ? leaveOut.filter(x => allNew.includes(x)) : [];
   const asked = plan ? [...plan.ask, ...p.candidates.filter(x => same[x.xref] === x.personId && !plan.ask.some(a => a.xref === x.xref && a.personId === x.personId))] : [];
   return (
     <Shell busy={busy}>
@@ -526,10 +536,8 @@ export function ImportScreen({ id: startId }: { id?: string }) {
         <p className="note">{plan ? `سيُضاف ${num(allNew.length - newSkip.length)} شخصًا جديدًا، ويُربط ${num(plan.matched)} بمن في الشجرة${fillMode === 'none' ? ' دون تغيير ما فيها' : ' مع إكمال ما ينقصها'}.` : `في الملف ${num(c.individuals)} شخصًا.`} يتم كله دفعة واحدة، وإن تعذّر شيء لم يُستورد شيء.</p>
         <FindInFile id={p.id} />
         {error && <p className="alert" role="alert">{error}</p>}
-        <button type="button" className="btn primary" disabled={busy || !ready} onClick={() => void run(() => commitImport(p.id, anchorXref, targetId!, Object.entries(same).map(([xref, personId]) => ({ xref, personId })), [...skip, ...newSkip], {
-          ...(rootPick ? { rootPersonId: rootPick } : {}), ...(fillMode === 'all' ? { fill: 'all' as const } : fillMode === 'pick' ? { fill: fillPick } : {}),
-          ...(newMode === 'pick' ? { edits } : {}), ...familyExtras }, plan?.planHash), setP)}>
-          {busy ? 'جارٍ الاستيراد…' : p.blocking ? 'صحّح الملف أولًا' : ready ? 'استورد' : 'اختر من أنت في الملف أولًا'}
+        <button type="button" className="btn primary" disabled={busy || !ready || !planCurrent} onClick={() => void run(() => commitImport(p.id, anchorXref, targetId!, sameList, [...skip, ...newSkip], extras, plan?.planHash), setP)}>
+          {busy ? 'جارٍ الاستيراد…' : p.blocking ? 'صحّح الملف أولًا' : !ready ? 'اختر من أنت في الملف أولًا' : planCurrent ? 'استورد' : 'جارٍ تحديث الخطة…'}
         </button>
         <button type="button" className="btn quiet" disabled={busy} onClick={() => void run(() => discardImport(p.id), () => setP(null))}>ألغِ ولا تستورد</button>
       </section>

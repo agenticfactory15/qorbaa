@@ -65,7 +65,7 @@ describe('GEDCOM import journey', () => {
     fireEvent.click(await screen.findByRole('radio', { name: /^فهد بن عبدالله بن سعد الاصطناعي/ }));
     expect(await screen.findByText('الموجودون في الشجرة (٤)')).toBeTruthy();
     const sent = fetch.mock.calls.find(c => String(c[0]).endsWith('/plan'))! as unknown[];
-    expect(JSON.parse(String((sent[1] as RequestInit).body))).toEqual({ anchorXref: '@I1@', anchorPersonId: 'fahd', same: [], skip: [], families: {}, spousesOwn: true, sameInFile: [] });
+    expect(JSON.parse(String((sent[1] as RequestInit).body))).toEqual({ anchorXref: '@I1@', anchorPersonId: 'fahd', same: [], skip: [], families: {}, spousesOwn: true, sameInFile: [], leaveNew: [] });
     expect(screen.getByText('عبدالعزيز بن صالح')).toBeTruthy();
     expect(screen.getByText(/استيرادك السابق ما زال ينتظر تأكيد ربطه/)).toBeTruthy();
     expect(screen.queryAllByRole('radio', { name: 'هو نفسه' })).toHaveLength(0); // the walk settled them
@@ -77,7 +77,7 @@ describe('GEDCOM import journey', () => {
   it('D-149/D-152: the root chosen (optional); found people kept or completed; new people all, none or one by one with a correction', async () => {
     const plan = { matched: 3, newPeople: [{ xref: '@I3@', nasab: 'سعود بن فهد' }, { xref: '@I4@', nasab: 'نايف بن فهد' }], unconnected: [], skipped: [], ask: [], earlierPending: false,
       root: { xref: '@I9@', fileNasab: 'إبراهيم الاصطناعي', personId: null, name: null, on: false, choices: [{ personId: 'ibr', name: 'إبراهيم', agree: true }, { personId: 'abd', name: 'عبدالله', agree: false }] },
-      matchedPeople: [{ xref: '@I1@', nasab: 'فهد بن عبدالله', personId: 'fahd', name: 'فهد', fills: [] }, { xref: '@I2@', nasab: 'عبدالله بن سعد', personId: 'abd', name: 'عبدالله', fills: ['سنة الميلاد'] }] };
+      matchedPeople: [{ xref: '@I1@', nasab: 'فهد بن عبدالله', personId: 'fahd', name: 'فهد', fills: [] }, { xref: '@I2@', nasab: 'عبدالله بن سعد', personId: 'abd', name: 'عبدالله', fills: ['سنة الميلاد'] }], planHash: 'h' };
     const fetch = vi.fn((url: string) => route(url) ?? (String(url).endsWith('/plan') || String(url).endsWith('/commit') ? reply(String(url).endsWith('/plan') ? plan : preview({ state: 'committed', result: { persons: 1, relations: 1, pendingLinks: 1, skipped: 1, matched: 3 } })) : reply(preview())));
     vi.stubGlobal('fetch', fetch);
     render(<Root path="/import/11111111-1111-1111-1111-111111111111" search="" />);
@@ -95,10 +95,10 @@ describe('GEDCOM import journey', () => {
     fireEvent.change(screen.getByRole('textbox', { name: 'الاسم' }), { target: { value: 'سعد' } });
     fireEvent.change(screen.getByRole('textbox', { name: 'سنة الميلاد (اختياري)' }), { target: { value: '١٤٢٠' } });
     expect(screen.getByText(/سيُضاف ١ شخصًا جديدًا، ويُربط ٣ بمن في الشجرة مع إكمال ما ينقصها/)).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'استورد' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'استورد' })); // D08: once the plan of these choices is back
     await screen.findAllByText(/./);
     const sent = fetch.mock.calls.find(c => String(c[0]).endsWith('/commit'))! as unknown[];
-    expect(JSON.parse(String((sent[1] as RequestInit).body))).toEqual({ anchorXref: '@I1@', anchorPersonId: 'fahd', same: [], skip: ['@I4@'], rootPersonId: 'ibr', fill: 'all', edits: { '@I3@': { given: 'سعد', birthYear: 1420 } }, families: {}, spousesOwn: true, sameInFile: [] });
+    expect(JSON.parse(String((sent[1] as RequestInit).body))).toEqual({ anchorXref: '@I1@', anchorPersonId: 'fahd', same: [], skip: ['@I4@'], rootPersonId: 'ibr', fill: 'all', edits: { '@I3@': { given: 'سعد', birthYear: 1420 } }, families: {}, spousesOwn: true, sameInFile: [], planHash: 'h' });
   });
 
   it('WP1 (D08): the commit sends back the plan hash; a stale plan is refused, explained and planned again', async () => {
@@ -119,6 +119,33 @@ describe('GEDCOM import journey', () => {
     expect(JSON.parse(String((sent[1] as RequestInit).body)).planHash).toBe('h1');
   });
 
+  it('WP1 (D08): the import button waits for the plan of the current choices and its hash', async () => {
+    const plan = (hash?: string) => ({ matched: 1, newPeople: [{ xref: '@I3@', nasab: 'سعود بن فهد' }], unconnected: [], skipped: [], ask: [], earlierPending: false, ...(hash ? { planHash: hash } : {}) });
+    const answers: (() => Promise<Response>)[] = [() => reply(plan())];
+    let release: (() => void) | null = null;
+    const fetch = vi.fn((url: string) => route(url) ?? (String(url).endsWith('/plan')
+      ? (answers.shift() ?? (() => new Promise<Response>(res => { release = () => { void reply(plan('h2')).then(res); }; })))()
+      : String(url).endsWith('/commit') ? reply(preview({ state: 'committed', result: { persons: 1, relations: 1, pendingLinks: 0, skipped: 0, matched: 1 } })) : reply(preview())));
+    vi.stubGlobal('fetch', fetch);
+    render(<Root path="/import/11111111-1111-1111-1111-111111111111" search="" />);
+    fireEvent.click(await screen.findByRole('radio', { name: /^فهد بن عبدالله بن سعد الاصطناعي/ }));
+    // A plan without a hash: the import stays disabled.
+    const waiting = await screen.findByRole('button', { name: 'جارٍ تحديث الخطة…' });
+    expect((waiting as HTMLButtonElement).disabled).toBe(true);
+    // A new choice asks for a new plan; until it is back, the button stays disabled (no stale or missing hash).
+    fireEvent.click(await screen.findByRole('radio', { name: 'لا تضف أحدًا منهم' }));
+    await waitFor(() => expect(release).not.toBeNull());
+    expect((screen.getByRole('button', { name: 'جارٍ تحديث الخطة…' }) as HTMLButtonElement).disabled).toBe(true);
+    await act(async () => { release!(); });
+    const go = await screen.findByRole('button', { name: 'استورد' });
+    expect((go as HTMLButtonElement).disabled).toBe(false);
+    await act(async () => { fireEvent.click(go); });
+    const sent = fetch.mock.calls.find(c => String(c[0]).endsWith('/commit'))! as unknown[];
+    expect(JSON.parse(String((sent[1] as RequestInit).body))).toMatchObject({ skip: ['@I3@'], planHash: 'h2' });
+    const lastPlan = JSON.parse(String(((fetch.mock.calls as unknown[][]).filter(c => String(c[0]).endsWith('/plan')).pop()![1] as RequestInit).body));
+    expect(lastPlan.leaveNew).toEqual(['@I3@']); // planned with the choice the commit sends
+  });
+
   it('D-106: after the import, a person can be looked up in the file to see where he went', async () => {
     const found = [{ ...filePeople[0], status: 'apart' }];
     const fetch = vi.fn((url: string) => url.includes('/people?q=') ? reply(found) : route(url) ?? reply(preview({ state: 'committed', result: { persons: 6, relations: 7, pendingLinks: 1, skipped: 1, matched: 3 } })));
@@ -136,7 +163,7 @@ describe('GEDCOM import journey', () => {
   });
 
   it('the import button explains itself until the anchor is chosen; «هو نفسه» is sent per person', async () => {
-    const plan = { matched: 2, newPeople: [], unconnected: [], skipped: [], ask: [preview().candidates[0]], earlierPending: false };
+    const plan = { matched: 2, newPeople: [], unconnected: [], skipped: [], ask: [preview().candidates[0]], earlierPending: false, planHash: 'h' };
     const fetch = vi.fn((url: string, init?: RequestInit) => route(url) ?? (String(url).endsWith('/plan') ? reply(plan) : String(url).endsWith('/commit') ? reply(preview({ state: 'committed', result: { persons: 6, relations: 7, pendingLinks: 2, skipped: 1 } })) : reply(preview())));
     vi.stubGlobal('fetch', fetch);
     render(<Root path="/import/11111111-1111-1111-1111-111111111111" search="" />);
@@ -156,9 +183,10 @@ describe('GEDCOM import journey', () => {
     expect((screen.getByRole('radio', { name: /أجّل هذا السجل/ }) as HTMLInputElement).checked).toBe(true);
     expect(screen.getByText('ملتبسون')).toBeTruthy();
     fireEvent.click(screen.getByRole('radio', { name: 'هو نفسه' }));
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'استورد' })); });
+    const importButton = await screen.findByRole('button', { name: 'استورد' }); // D08: once the plan of these choices is back
+    await act(async () => { fireEvent.click(importButton); });
     const commit = fetch.mock.calls.find(c => String(c[0]).endsWith('/commit'))! as unknown[];
-    expect(JSON.parse(String((commit[1] as RequestInit).body))).toEqual({ anchorXref: '@I1@', anchorPersonId: 'fahd', same: [{ xref: '@I6@', personId: 'noura' }], skip: [], families: {}, spousesOwn: true, sameInFile: [] });
+    expect(JSON.parse(String((commit[1] as RequestInit).body))).toEqual({ anchorXref: '@I1@', anchorPersonId: 'fahd', same: [{ xref: '@I6@', personId: 'noura' }], skip: [], families: {}, spousesOwn: true, sameInFile: [], planHash: 'h' });
     // Owner, 2026-12-01: a congratulation, the summary, and the family invitation with WhatsApp and copy.
     expect(await screen.findByRole('heading', { name: 'مبارك! أنشأت شجرة العائلة' })).toBeTruthy();
     expect(screen.getByText(/ربطًا بانتظار تأكيد/).textContent).toContain('٢');

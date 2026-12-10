@@ -68,7 +68,9 @@ export interface Plan {
 /** D-149: the member's choices beyond who he is: the root, completing found people, and corrections to new people. */
 export interface ImportExtras { rootPersonId?: string; fill?: 'all' | string[]; edits?: Record<string, { given?: string; surname?: string; birthYear?: number | null }>;
   /** Owner's note of 2026-11-24: per person «من العائلة» or not; spouses who married in keep their own family by default. */
-  families?: Record<string, FamilyChoice>; spousesOwn?: boolean; sameInFile?: { a: string; b: string }[] }
+  families?: Record<string, FamilyChoice>; spousesOwn?: boolean; sameInFile?: { a: string; b: string }[];
+  /** D08: new people he chose not to add, sent with the plan (hashed with «لا تضفه»; the plan keeps listing them). */
+  leaveNew?: string[] }
 export type FamilyChoice = 'family' | 'none';
 export const planImport = (id: string, anchorXref: string, anchorPersonId: string, same: { xref: string; personId: string }[], skip: string[] = [], extras: ImportExtras = {}) =>
   post<Plan>(`imports/${id}/plan`, { anchorXref, anchorPersonId, same, skip, ...extras });
