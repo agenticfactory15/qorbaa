@@ -620,7 +620,7 @@ button.nav-item { border: 0; font: inherit; font-size: 12px; font-weight: 600; c
 .fam-opt:hover, .fam-opt:focus-visible { border-color: var(--primary); }
 .fam-opt span { color: var(--muted); font-size: 13px; }
 
-/* Welcome (owner's note 28, #68-37): six short features in two columns, two ways in, the invitation as a note. */
+/* Welcome (owner's note 28, #68-37; WP8): two ways in, the invitation as a note. The features are in the carousel (.lp-*). */
 .ways { gap: var(--space-1); }
 .ways .hint { margin: 0 0 var(--space-2); }
 .invite-note { margin: 0; }

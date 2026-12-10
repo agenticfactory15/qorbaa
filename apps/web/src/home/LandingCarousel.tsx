@@ -82,7 +82,15 @@ export function LandingCarousel() {
   const [i, setI] = useState(0);
   const [paused, setPaused] = useState(false);
   const x0 = useRef<number | null>(null);
-  const [reduced] = useState(reducedMotion);
+  const [reduced, setReduced] = useState(reducedMotion);
+  const dots = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const m = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const on = () => setReduced(m.matches);
+    m.addEventListener?.('change', on);
+    return () => m.removeEventListener?.('change', on);
+  }, []);
   useEffect(() => {
     if (paused || reduced) return;
     const t = setInterval(() => setI(v => (v + 1) % CARDS.length), 6000);
@@ -93,8 +101,14 @@ export function LandingCarousel() {
   const up = (e: PointerEvent) => { if (x0.current == null) return; const dx = e.clientX - x0.current; x0.current = null; if (Math.abs(dx) > 40) to(i + (dx > 0 ? 1 : -1)); };
   return (
     <section className="lp-car" aria-roledescription="عرض متتابع" aria-label="ما تقدمه قُربى"
-      onKeyDown={e => { if (e.key === 'ArrowLeft') to(i + 1); if (e.key === 'ArrowRight') to(i - 1); }}>
-      <div className="lp-track" onPointerDown={down} onPointerUp={up} style={{ transform: `translateX(${i * 100}%)` }}>
+      onFocus={() => setPaused(true)} onMouseEnter={() => setPaused(true)}
+      onKeyDown={e => {
+        const n = e.key === 'ArrowLeft' ? i + 1 : e.key === 'ArrowRight' ? i - 1 : null;
+        if (n == null) return;
+        to(n);
+        if ((e.target as HTMLElement).getAttribute('role') === 'tab') dots.current?.querySelectorAll<HTMLButtonElement>('[role=tab]')[(n + CARDS.length) % CARDS.length]?.focus();
+      }}>
+      <div className="lp-track" onPointerDown={e => { setPaused(true); down(e); }} onPointerUp={up} style={{ transform: `translateX(${i * 100}%)` }}>
         {CARDS.map((c, n) => (
           <article key={c.t} className="lp-card" aria-roledescription="بطاقة" aria-label={`${n + 1} من ${CARDS.length}`} aria-hidden={n !== i}>
             <h2>{c.t}</h2><p>{c.d}</p>{c.art}
@@ -102,8 +116,8 @@ export function LandingCarousel() {
       </div>
       <div className="lp-ctrl">
         <button type="button" aria-label="البطاقة السابقة" onClick={() => to(i - 1)}>→</button>
-        <div className="lp-dots" role="tablist" aria-label="البطاقات">
-          {CARDS.map((c, n) => <button key={c.t} type="button" role="tab" aria-selected={n === i} aria-label={c.t} onClick={() => to(n)} />)}
+        <div className="lp-dots" role="tablist" aria-label="البطاقات" ref={dots}>
+          {CARDS.map((c, n) => <button key={c.t} type="button" role="tab" aria-selected={n === i} tabIndex={n === i ? 0 : -1} aria-label={c.t} onClick={() => to(n)} />)}
         </div>
         <button type="button" aria-label="البطاقة التالية" onClick={() => to(i + 1)}>←</button>
       </div>

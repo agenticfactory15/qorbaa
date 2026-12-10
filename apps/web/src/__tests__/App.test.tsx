@@ -11,7 +11,7 @@ describe('welcome screen', () => {
     // Links: only the two working ways in. Buttons: only the carousel's own controls (WP8, D-267 F6).
     expect([...container.querySelectorAll('a')].map(c => c.getAttribute('href'))).toEqual(['/join', '/sign-in']);
     const buttons = [...container.querySelectorAll('button')].map(b => b.getAttribute('aria-label'));
-    expect(buttons.filter(n => n !== 'البطاقة السابقة' && n !== 'البطاقة التالية' && !container.querySelector(`[role="tab"][aria-label="${n}"]`))).toEqual([]);
-    expect(buttons).toHaveLength(8);
+    expect(buttons).toEqual(['البطاقة السابقة', 'شجرة عائلتك... وعالم أقاربك', 'اعرف صلتك بكل قريب', 'لست مجرد اسم في شجرة',
+      'ألعاب وتحديات تجمع العائلة', 'مجتمع عائلي ينبض بالحياة', 'تواصل بخصوصية واطمئنان', 'البطاقة التالية']);
   });
 });
