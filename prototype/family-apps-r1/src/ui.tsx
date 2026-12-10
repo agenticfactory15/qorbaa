@@ -1,7 +1,7 @@
 // Shared pieces of the prototype: the family app's generated icon (R2.3), the brand colour scope that re-colours the
 // real screens through the design tokens, and the «محاكاة» marker for anything the device or a service would do.
 import type { CSSProperties, ReactNode } from 'react';
-import { back, type AppConfig } from './store';
+import { back, themeOf, type AppConfig } from './store';
 
 const hex = (h: string) => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
 const toHex = (c: number[]) => '#' + c.map(v => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0')).join('');
@@ -11,7 +11,9 @@ export const contrast = (a: string, b: string) => { const [x, y] = [lum(a), lum(
 
 /** The real screens take the family's colours from these token variables (no screen is changed). */
 // The family's colours, in a light and a dark version; proto.css picks one by the viewer's theme (as tokens.css does).
-export const brandVars = (c: AppConfig): CSSProperties => ({
+export const brandVars = (c: AppConfig): CSSProperties => { const t = themeOf(c); return {
+  ['--fam-paper' as string]: t.paper, ['--fam-surface' as string]: t.surface, ['--fam-ink' as string]: t.ink, ['--fam-line' as string]: t.line,
+  ['--famd-paper' as string]: mixHex(c.primary, '#0D100F', 0.9), ['--famd-surface' as string]: mixHex(c.primary, '#141917', 0.84), ['--famd-line' as string]: mixHex(c.primary, '#141917', 0.6),
   ['--fam-primary' as string]: c.primary,
   ['--fam-primary-strong' as string]: mixHex(c.primary, '#000000', 0.25),
   ['--fam-primary-soft' as string]: mixHex(c.primary, '#FFFFFF', 0.88),
@@ -26,7 +28,7 @@ export const brandVars = (c: AppConfig): CSSProperties => ({
   ['--famd-gold' as string]: mixHex(c.secondary, '#FFFFFF', 0.25),
   ['--famd-gold-soft' as string]: mixHex(c.secondary, '#121614', 0.75),
   ['--famd-kin' as string]: mixHex(c.primary, '#FFFFFF', 0.35),
-});
+}; };
 
 export const SYMBOLS = ['دوائر', 'نخلة', 'نجمة', 'بيت', 'هلال', 'الحرف الأول'];
 function Symbol({ i, color }: { i: number; color: string }) {
@@ -39,14 +41,22 @@ function Symbol({ i, color }: { i: number; color: string }) {
     default: return <g {...s}><circle cx="50" cy="50" r="32" /><circle cx="50" cy="50" r="20" /><circle cx="50" cy="50" r="7" fill={color} /></g>;
   }
 }
+/** The automatic logo from the name alone (no symbol needed): one or two lines, sized to stay legible when small. */
+function NameMark({ name, color }: { name: string; color: string }) {
+  const n = name.replace(/^(عائلة)\s*/, '').trim() || 'ق';
+  const fs = n.length <= 3 ? 46 : n.length <= 5 ? 34 : n.length <= 7 ? 26 : 20;
+  return <text x="50" y={50 + fs * 0.36} textAnchor="middle" fontFamily="Reem Kufi, IBM Plex Sans Arabic, sans-serif" fontSize={fs} fill={color} fontWeight="700">{n}</text>;
+}
 /** R2.3: with no logo, an icon from the family's name, colours and a chosen symbol (legible at 48 px; PNG in production). */
 export function AppIcon({ c, size = 64, radius = 0.22 }: { c: AppConfig; size?: number; radius?: number }) {
-  if (c.logo) return <img src={c.logo} alt="" width={size} height={size} style={{ borderRadius: size * radius, objectFit: 'cover', background: '#fff' }} />;
+  if (c.logo && c.logoMode === 'upload') return <img src={c.logo} alt="" width={size} height={size} style={{ borderRadius: size * radius, objectFit: 'cover', background: '#fff' }} />;
   const letter = [...c.short.replace(/^(آل|ال)\s*/, '')][0] ?? 'ق';
   return (
     <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 100 100" role="img" aria-label={`أيقونة ${c.short}`} style={{ borderRadius: size * radius, display: 'block' }}>
       <rect width="100" height="100" rx={radius * 100} fill={c.primary} />
-      {c.symbol === 5
+      {c.logoMode !== 'symbol'
+        ? <NameMark name={c.short} color={contrast(c.secondary, c.primary) >= 3 ? c.secondary : '#FFFFFF'} />
+        : c.symbol === 5
         ? <text x="50" y="66" textAnchor="middle" fontFamily="Reem Kufi, IBM Plex Sans Arabic, sans-serif" fontSize="48" fill={c.secondary} fontWeight="700">{letter}</text>
         : <Symbol i={c.symbol} color={c.secondary} />}
     </svg>
@@ -79,7 +89,7 @@ export function Confirm({ title, children, yes, onYes, onNo, danger }: { title: 
 export function Ring({ value, size = 56 }: { value: number | null; size?: number }) {
   const r = 22, c = 2 * Math.PI * r, v = value ?? 100;
   return (
-    <svg className="ring" width={size} height={size} viewBox="0 0 56 56" role="img" aria-label={value == null ? 'لا تذكيرات متبقية' : `اكتمال بياناتك ${value}٪`}>
+    <svg className="ring" width={size} height={size} viewBox="0 0 56 56" role="img" aria-label={value == null ? 'اكتملت بيانات أقاربك' : `اكتمال بياناتك ${value}٪`}>
       <circle cx="28" cy="28" r={r} fill="none" stroke="var(--line)" strokeWidth="6" />
       <circle cx="28" cy="28" r={r} fill="none" stroke="var(--primary)" strokeWidth="6" strokeLinecap="round" strokeDasharray={`${(c * v) / 100} ${c}`} transform="rotate(-90 28 28)" />
       <text x="28" y="33" textAnchor="middle" fontSize="14" fontWeight="700" fill="var(--ink)">{value == null ? '✓' : `${v.toLocaleString('ar-SA')}٪`}</text>

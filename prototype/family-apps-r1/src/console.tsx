@@ -7,6 +7,7 @@ import { AppIcon, Confirm, Sim, ar, brandVars } from './ui';
 import { Preview, slugLocked, slugLockReason } from './wizard';
 import { banner } from './device';
 import { get, go, note, set, start, useStore, OPTIONAL_MODULES, CORE_MODULES, type Entitlement } from './store';
+import { enterApp } from './founder';
 import { SetupSteps } from './completion';
 
 const TABS = ['نظرة عامة', 'الإعلانات', 'الهوية', 'الأقسام والإشعارات', 'الإعدادات'] as const;
@@ -33,7 +34,7 @@ export function Console() {
       {tab === 'الهوية' && <Identity />}
       {tab === 'الأقسام والإشعارات' && <Modules />}
       {tab === 'الإعدادات' && <Settings />}
-      <div className="r1-next"><button type="button" className="btn quiet" onClick={() => { set({ host: 'family', chrome: 'standalone' }); go('real:/tree'); }}>افتح التطبيق كما يراه الأعضاء</button></div>
+      <div className="r1-next"><button type="button" className="btn primary" onClick={enterApp}>ادخل إلى تطبيق عائلتكم</button></div>
     </section>
   );
 }
@@ -44,7 +45,7 @@ function Overview() {
   const stats: [number, string][] = [[248, 'في شجرة العائلة'], [86, 'انضموا إلى التطبيق'], [64, 'نشطون هذا الأسبوع'], [73, 'فعّلوا الإشعارات']];
   return (
     <div className="flow">
-      {e.tone !== 'ok' && <div className={`con-card tone-${e.tone}`}><b>الاشتراك: {e.label}</b><p>{e.text}</p></div>}
+      {(s.entitlement === 'expired' || s.entitlement === 'suspended') && <div className={`con-card tone-${e.tone}`}><b>{e.label}</b><p>{e.text}</p></div>}
       <div className="con-grid">{stats.map(([v, k]) => <div key={k} className="con-stat"><b>{ar(v)}</b><span>{k}</span></div>)}</div>
       <p className="hint">أعداد إجمالية توضيحية في النموذج. لا أسماء ولا نشاط أفراد.</p>
       <div className="card flow"><b>ساهم في جمع المزيد من أفراد العائلة</b><p className="hint">{ar(162)} من أفراد الشجرة لم ينضموا بعد (مثال).</p>
@@ -52,7 +53,6 @@ function Overview() {
         <button type="button" className="btn quiet small" onClick={() => go('invite-list')}>دعوات شخصية لأقارب محددين</button>
         <button type="button" className="btn quiet small" onClick={() => start('C')}>شاهد انضمام قريب</button></div>
       <SetupSteps compact />
-      {e.tone === 'ok' && <div className="con-card tone-ok"><b>الاشتراك: {e.label}</b><p>{e.text}</p></div>}
     </div>
   );
 }
@@ -140,18 +140,20 @@ function Settings() {
         {!slugLocked(s) && <button type="button" className="btn quiet small" onClick={() => { set(x => ({ draft: { ...x.live } })); go('wizard'); }}>غيّر العنوان</button>}</div>
 
       <h2 className="subtitle">النسخ</h2>
+      <p className="hint">كل نشر يحفظ نسخة. الرجوع إلى نسخة سابقة ينشرها من جديد، ولا يحذف شيئًا.</p>
       <ul className="con-versions">{s.versions.map(v => (
         <li key={v.v}><AppIcon c={v.config} size={36} /><div><b>النسخة {v.v}{v.v === cur ? ' · المنشورة' : ''}</b><small>{v.note} · {v.at} · {v.by}</small></div>
           {v.v !== cur && <button type="button" className="btn quiet small" onClick={() => setAsk({ kind: 'rollback', v: v.v })}>ارجع إليها</button>}</li>))}</ul>
       {s.versions.length < 2 && <p className="hint">عدّل الهوية وانشرها لتظهر نسخة جديدة هنا.</p>}
 
       <h2 className="subtitle">رابط دعوة العائلة</h2>
+      <p className="hint">إن انتشر الرابط خارج العائلة، أبطله وأنشئ غيره. من انضم من قبل لا يتأثر، والتحقق من كل منضم يبقى كما هو.</p>
       <button type="button" className="btn quiet small" onClick={() => setAsk({ kind: 'revoke' })}>أبطل الرابط الحالي وأنشئ غيره</button>
 
-      <h2 className="subtitle">الاشتراك</h2>
+      <details className="r1-adv"><summary>حالة التطبيق</summary>
       <div className={`con-card tone-${e.tone}`}><b>{e.label}</b><p>{e.text}</p>
         {(s.entitlement === 'expired' || s.entitlement === 'suspended') && <button type="button" className="btn primary small" onClick={() => { set({ entitlement: 'active' }); note('أُعيد تفعيل التطبيق (محاكاة)؛ عادت الإشعارات والهوية كما كانت'); banner('أُعيد التفعيل', 'عاد التطبيق وإشعاراته'); }}>اطلب إعادة التفعيل <Sim /></button>}</div>
-      <p className="hint">الدفع والفوترة خارج نطاق هذا الإصدار.</p>
+      <p className="hint">الدفع والفوترة خارج نطاق هذا الإصدار.</p></details>
 
       {ask?.kind === 'rollback' && <Confirm title={`الرجوع إلى النسخة ${ask.v}؟`} yes="ارجع إليها" onNo={() => setAsk(null)} onYes={() => { rollback(ask.v); setAsk(null); }}>
         <p className="hint">تُنشر نسخة جديدة مطابقة لها، ويبقى العنوان كما هو. تستطيع العودة مرة أخرى.</p></Confirm>}

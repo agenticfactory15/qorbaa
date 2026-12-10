@@ -8,18 +8,24 @@ import { AppIcon, COVERS, Ring, Sim, ar, brandVars } from './ui';
 import { openSheet, banner } from './device';
 import { completion, get, go, note, set, start, useStore } from './store';
 import { beginIntent } from './landing';
+import { addFor } from './relatives';
 
 const Brand = ({ small }: { small?: boolean }) => { const c = useStore().live; return <div className="m-brand"><AppIcon c={c} size={small ? 44 : 84} /><b>{c.name}</b></div>; };
 const blocked = () => { const e = get().entitlement; return e === 'suspended' || e === 'expired'; };
-const qurba = () => { set({ host: 'qorbaa', chrome: 'browser' }); go('real:/'); };
+/** To general Qorbaa: the invite context is kept (family, inviter, kind), and identity/membership checks still apply. */
+const qurba = () => { const x = get(); set({ host: 'qorbaa', chrome: 'browser', inviteCtx: `دعوة إلى ${x.live.name}${x.inviteKind === 'personal' ? ' (شخصية)' : ''} من ${x.journey === 'D' ? 'خالد' : 'عبدالرحمن'}` }); note('انتقل إلى قُربى العام مع حفظ سياق الدعوة'); go('general'); };
 const PERSONAL = 'هلا فيصل، حياك الله 🌹 أصبح لعائلتنا تطبيق خاص يجمعنا ويقرّبنا من بعض. أرسلت لك دعوتك الخاصة لتدخل مباشرة إلى مكانك في شجرة العائلة، وتتواصل مع أقاربك وتشاركهم أخبارك.';
 const PUBLIC = 'السلام عليكم ورحمة الله وبركاته 🌹 أبشركم، أصبح لعائلتنا تطبيق خاص باسمها، يجمع شجرة العائلة وأخبارنا ومناسباتنا ولقاءاتنا. لكل واحد منكم حسابه الخاص، يشارك من خلاله أخباره، ويتواصل مع أقاربه ويساهم في استكمال شجرة العائلة. حياكم الله جميعًا.';
 
-/** Social proof by the family's community (examples); small or private counts are never shown. */
+const VALUES = ['تعرّف على أقاربك', 'اكتشف صلة القرابة بينكم', 'تابع أخبارهم ومناسباتهم', 'تواصل معهم', 'شارك في التحديات والألعاب', 'ساهم في استكمال شجرة العائلة وصلة الرحم'];
+/** Motivation: the size of the family's tree (when it is large enough to say), never how many joined; then the value. */
 export function Proof() {
   const s = useStore();
-  const t = s.community === 'established' ? `${ar(86)} عضوًا من عائلتك انضموا بالفعل` : s.community === 'large' ? `${ar(248)} فردًا في شجرة عائلتك` : 'كن من أوائل المنضمين إلى مجتمع عائلتك';
-  return <p className="m-proof">{t}</p>;
+  const tree = s.community === 'new' ? null : s.community === 'large' ? 1264 : 248;
+  return <>
+    {tree && <p className="m-proof">{ar(tree)} فردًا من عائلتك في شجرتها</p>}
+    <ul className="m-values" aria-label="ما يجمعك بأقاربك في التطبيق">{VALUES.map(v => <li key={v}>{v}</li>)}</ul>
+  </>;
 }
 
 /** After notifications: the existing account (D), the personal invite, or the public family link. */
@@ -89,13 +95,15 @@ export function Invite() {
       <div className="pv-cover small" style={{ background: COVERS[c.cover] }} />
       <Brand />
       <h1 className="title">عائلتك على جوالك</h1>
+      <p className="lead">{c.welcome}</p>
       <Proof />
       {s.device !== 'desktop' ? <>
         <button type="button" className="btn primary" onClick={() => { setCancel(false); openSheet(sheet, a => (a === 'install' || a === 'added' ? installed() : setCancel(true))); }}>ثبّت تطبيق عائلتك وانضم إليهم</button>
         {cancel && <p className="note" role="status">لم يُثبّت التطبيق. تستطيع تثبيته متى شئت من هذه الصفحة.</p>}
         {s.device === 'android' && <p className="hint">إن لم تظهر نافذة التثبيت: من قائمة <b>⋮</b> اختر <b>«تثبيت التطبيق»</b>.</p>}
         {s.device !== 'android' && <p className="hint">في الآيفون: زر المشاركة ثم «إضافة إلى الشاشة الرئيسية».</p>}
-        {!(s.device !== 'android' && c.policy === 'mandatory') && <button type="button" className="btn quiet" onClick={() => go('push')}>تابع في المتصفح دون تثبيت</button>}
+        {c.policy === 'optional' ? <button type="button" className="link-btn" onClick={() => { note('تابع في المتصفح دون تثبيت (السياسة اختيارية)'); go('push'); }}>أو تابع في المتصفح دون تثبيت</button>
+          : <p className="hint">اختارت عائلتك أن يكون الانضمام عبر التطبيق المثبّت مع الإشعارات. إن تعذّر عليك ذلك تستطيع <button type="button" className="link-btn inline" onClick={qurba}>المتابعة عبر قُربى العام</button>.</p>}
       </> : <>
         <p className="hint">على الحاسوب تتابع في المتصفح، وتثبّت التطبيق لاحقًا من جوالك.</p>
         <button type="button" className="btn primary" onClick={() => go('push')}>تابع في المتصفح</button>
@@ -346,7 +354,8 @@ export function Pending() {
       <p className="lead">صلتك بالعائلة عن طريق الزواج أو الأبناء، فيؤكدها أقاربك قبل الربط.</p>
       <ul className="con-list m-left"><li>نطلب التأكيد من ٣ أقارب كحد أقصى في كل دفعة.</li><li>دفعتان على الأكثر، خلال ٧ أيام.</li><li>أي اعتراض يوقف الربط، ونخبرك.</li></ul>
       <button type="button" className="btn primary" onClick={qurba}>تابع عبر قربى العام</button>
-      <p className="hint">لا يُفعَّل تطبيق العائلة ولا إشعاراته قبل التأكيد.</p>
+      <button type="button" className="btn quiet" onClick={() => { note('يضيف زوجته وأبناءه في نطاقه الشخصي أثناء التأكيد'); addFor('me'); }}>أضف زوجتك وأبناءك الآن</button>
+      <p className="hint">تبقى إضافاتك في نطاقك الشخصي، ولا تتكرر بعد التأكيد. لا يُفعَّل تطبيق العائلة ولا إشعاراته قبل التأكيد.</p>
     </section>
   );
 }
@@ -355,8 +364,9 @@ export function NonLineage() {
     <section className="r1 flow m-center">
       <Brand small />
       <h1 className="title">أهلًا بك بين أقاربك</h1>
-      <p className="lead">في قُربى، أقاربك من جميع الجهات حولك، حتى وإن اختلفت أسماء عائلاتكم.</p>
-      <button type="button" className="btn primary" onClick={qurba}>تصفح أقاربك في قُربى</button>
+      <p className="lead">تحققنا منك: لست من نسب عائلة {useStore().live.short}، لكنك قريب لها (بالمصاهرة أو من جهة الأم). تطبيق العائلة لأهل نسبها، وأقاربك كلهم حولك في قُربى العام.</p>
+      <button type="button" className="btn primary" onClick={qurba}>تابع إلى أقاربك في قُربى العام</button>
+      <p className="hint">ما الخطوة التالية؟ ترى أقاربك من جميع الجهات بحسب خصوصية كل منهم، وتستطيع إضافة أقاربك المباشرين.</p>
       <div className="card flow"><b>ولماذا لا تجمع أفراد عائلتك أيضًا؟</b><p className="hint">كن صاحب المبادرة في عائلتك.</p>
         <button type="button" className="btn gold small" onClick={() => { set({ host: 'qorbaa', chrome: 'browser' }); beginIntent('app'); }}>أنشئ تطبيق عائلتكم</button></div>
     </section>
@@ -366,7 +376,8 @@ export function Unmatched() {
   return (
     <section className="r1 flow m-center">
       <h1 className="title">رحلتك مع قُربى تبدأ هنا</h1>
-      <p className="lead">لم نجد مكانك في شجرة هذه العائلة. تستطيع أن تبدأ شجرة عائلتك، أو تبحث عنها.</p>
+      <p className="lead">لم نجد مكانك في شجرة هذه العائلة. لم يُربط بك شيء، ودعوتك ما زالت صالحة إن أضافك أحد أقاربك لاحقًا.</p>
+      <button type="button" className="btn quiet" onClick={() => { note('طلب من صاحب الدعوة أن يضيفه في الشجرة'); banner('أُرسل الطلب', 'يصل إلى صاحب الدعوة ليضيفك في مكانك'); }}>اطلب من صاحب الدعوة إضافتك</button>
       <button type="button" className="btn primary" onClick={() => { set({ host: 'qorbaa', chrome: 'browser' }); beginIntent('tree'); }}>استورد أو أنشئ شجرة عائلتك</button>
       <button type="button" className="btn quiet" onClick={() => { set({ host: 'qorbaa', chrome: 'browser' }); beginIntent('join'); }}>ابحث عن عائلتك وانضم إليها</button>
     </section>
@@ -417,10 +428,10 @@ export function Welcome() {
       <Brand small />
       <h1 className="title">حيّاك الله يا {who}</h1>
       <p className="lead">أصبحت الآن أقرب إلى أهلك وأقاربك.</p>
-      <p className="m-proof">{ar(42)} من أقاربك هنا يمكنك التواصل معهم</p>
+      <p className="m-proof">{ar(42)} من أقاربك في شجرة العائلة، تعرّف عليهم واكتشف صلتك بهم</p>
       {s.journey === 'D' && <p className="hint">حسابك وبياناتك وعلاقاتك كما هي.</p>}
       <p className="hint">{s.push === 'bound' ? '✓ إشعارات العائلة مفعّلة' : s.push === 'exception' ? 'الإشعارات غير مفعّلة على هذا الجهاز (استثناء موثّق)' : 'الإشعارات غير مفعّلة'}</p>
-      <button type="button" className="btn primary" onClick={() => go('real:/tree')}>تصفح أقاربك</button>
+      <button type="button" className="btn primary" onClick={() => go('relatives')}>تصفح أقاربي الآن</button>
       <button type="button" className="btn quiet" onClick={() => go('real:/tree')}>اعرض مكانك في الشجرة</button>
       {news && <button type="button" className="btn quiet" onClick={() => go('real:/feed')}>أخبار العائلة</button>}
       <button type="button" className="m-ring" onClick={() => go('completion')}><Ring value={completion(s)} size={48} /><span>أكمل بيانات عائلتك <small>(اختياري)</small></span></button>
@@ -452,3 +463,38 @@ export function Offline() {
 }
 
 export const startC = () => start('C');
+
+/** Notifications revoked later (in the phone's settings): membership is kept; the app says so and how to re-enable. */
+export function PushRevoked() {
+  const s = useStore();
+  return (
+    <section className="r1 flow m-center" style={brandVars(s.live)}>
+      <Brand small />
+      <h1 className="title">توقفت إشعارات العائلة على هذا الجوال</h1>
+      <p className="lead">أُوقف الإذن من إعدادات الجوال. عضويتك وبياناتك كما هي، لكن لن تصلك أخبار العائلة ومناسباتها حتى تعيد تفعيلها.</p>
+      {s.live.policy === 'mandatory' && <p className="note">اختارت عائلتك أن تكون الإشعارات جزءًا من الانضمام إلى تطبيقها.</p>}
+      <button type="button" className="btn primary" onClick={() => openSheet('settings-help')}>كيف أعيد تفعيلها؟</button>
+      <button type="button" className="btn quiet" onClick={() => { set({ push: 'bound' }); note('أعاد تفعيل الإشعارات من الإعدادات'); go('real:/feed'); }}>فعّلتها <Sim /></button>
+      <button type="button" className="btn quiet small" onClick={() => go('real:/feed')}>لاحقًا</button>
+    </section>
+  );
+}
+
+/** General Qorbaa after leaving the family app's path: the invite context is kept and the next steps are explained. */
+export function General() {
+  const s = useStore();
+  return (
+    <section className="r1 flow">
+      <p className="ctx-chip">محفوظ: {s.inviteCtx || 'دعوتك'}</p>
+      <h1 className="title">أنت في قُربى العام</h1>
+      <p className="lead">قُربى العام فيه شجرة عائلتك وأقاربك وخدماتها كلها. نبقي دعوتك محفوظة، فلا تحتاج أن تطلبها من جديد.</p>
+      {!s.verified && s.eligibility === 'eligible' && <button type="button" className="btn primary" onClick={() => { note('يكمل التحقق من مكانه في قُربى العام'); go(s.inviteKind === 'personal' ? 'personal' : 'verify'); }}>أكمل التعرف على مكانك في الشجرة</button>}
+      <button type="button" className={!s.verified && s.eligibility === 'eligible' ? 'btn quiet' : 'btn primary'} onClick={() => go('real:/tree')}>تصفح أقاربك</button>
+      {!s.installed && s.live.policy && <p className="hint">التحقق من هويتك ومن انتمائك لا يتغير بالانتقال إلى قُربى العام.</p>}
+      <div className="card flow"><b>ما الذي يمكنك فعله؟</b>
+        <ul className="hint"><li>تعود إلى تطبيق العائلة متى شئت بفتح الدعوة نفسها.</li><li>إن لم تكن من نسب هذه العائلة: ابدأ شجرة عائلتك أو تطبيقها.</li></ul>
+        <button type="button" className="btn quiet small" onClick={() => { set({ host: 'qorbaa', chrome: 'browser' }); beginIntent('tree'); }}>ابدأ شجرة عائلتك</button>
+        <button type="button" className="btn quiet small" onClick={() => { set({ host: 'qorbaa', chrome: 'browser' }); beginIntent('app'); }}>أنشئ تطبيق عائلتكم</button></div>
+    </section>
+  );
+}

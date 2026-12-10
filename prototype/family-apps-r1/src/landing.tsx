@@ -1,7 +1,8 @@
-// U01: Qorbaa's public page, the prototype's default start. Four value cards in a carousel (swipe, arrows, dots; it
+// U01: Qorbaa's public page (six cards: network, kinship, news, games, services, privacy), the prototype's default start. Four value cards in a carousel (swipe, arrows, dots; it
 // pauses after any interaction and does not move under reduced motion; no buttons inside the cards), then the
 // initiator section and the two fixed entries. The verse, hadith and tagline are App.tsx's, unchanged.
 import { useEffect, useRef, useState, type PointerEvent } from 'react';
+import { KinshipDetail } from '@web/tree/KinshipView';
 import { AppIcon, QurbaMark } from './ui';
 import { defaultConfig, go, note, set, useStore } from './store';
 
@@ -24,13 +25,49 @@ const Net = () => (
   </div>
 );
 
+// Synthetic example only (D-057): Qorbaa's own kinship card (KinshipDetail, unchanged) fed a made-up cousin.
+const step = (id: string, name: string, title: string | null) => ({ id, name, gender: 'm' as const, title });
+const COUSIN = {
+  id: 'x', name: 'سعد بن خالد', title: 'ابن عمك', path: [step('a', 'أبوك ناصر', 'أبوك'), step('b', 'جدك سليمان', 'جدك'), step('c', 'عمك خالد', 'عمك'), step('d', 'سعد', 'ابن عمك')],
+  meeting: { up: 2, down: 2, ancestor: step('g', 'سليمان بن عبدالله', 'جدك'), mine: [step('a', 'ناصر', 'أبوك')], theirs: [step('c', 'خالد', 'عمك'), step('d', 'سعد', 'ابن عمك')] },
+} as unknown as Parameters<typeof KinshipDetail>[0]['person'];
+
+const Kinship = () => (
+  <div className="lp-kinship" aria-label="مثال على بطاقة صلة القرابة في قُربى">
+    <div className="lp-sides" aria-hidden="true"><span className="k-f">من جهة أبيك</span><span className="k-m">من جهة أمك</span><span className="k-i">أصهارك</span></div>
+    <div className="lp-kincard"><KinshipDetail person={COUSIN} /></div>
+  </div>
+);
+
+/** A memory-game board (as in Qorbaa's games) and the champions: one person and one family. */
+const Games = () => (
+  <div className="lp-games" aria-label="مثال على لعبة الذاكرة وأبطالها">
+    <div className="lp-board" aria-hidden="true">
+      {['🌴', '', '🐪', '🌴', '', '⭐', '', '🐪', '⭐', '', '🏠', ''].map((x, i) => <span key={i} className={x ? 'up' : ''}>{x}</span>)}
+    </div>
+    <ol className="lp-champs">
+      <li><span aria-hidden="true">🥇</span><b>بطل الأسبوع</b><span>ابن عمك سعد · ٩٨٠ نقطة</span></li>
+      <li><span aria-hidden="true">🏆</span><b>العائلة البطلة</b><span>عائلة الوادي · تتصدر تحدي الشهر</span></li>
+    </ol>
+  </div>
+);
+
+const NEWS = [
+  ['🤲', 'أحد أقاربك يحتاج مساعدة في سداد فاتورة', 'يبقى الاسم مستورًا حفظًا للكرامة، والدعم عبر حساب صندوق العائلة'],
+  ['🏆', 'ابن عمك سعد حقق المركز الأول في لعبة الذاكرة', 'ويتحداك أن تتجاوز نتيجته'],
+  ['🌿', 'رُزق خالك إبراهيم بمولود', 'شارك أقاربك التهنئة'],
+  ['🌳', 'أضافت عمتك ٢٤ اسمًا إلى شجرة العائلة', 'ساهمت في استكمال الشجرة'],
+  ['🗓️', 'دعوة إلى لقاء العائلة السنوي', 'الجمعة القادمة بعد العصر'],
+];
+
 const CARDS = [
   { t: 'شجرة عائلتك... وعالم أقاربك', d: 'شبكة اجتماعية عائلية، أنت مركزها وأقاربك من حولك. أقاربك من جهة أبيك وأمك وأصهارك.', art: <Net /> },
-  { t: 'لست مجرد اسم في شجرة', d: 'لكل فرد حسابه الخاص، يشارك أخباره ويتواصل مع أقاربه ويصل رحمه.', art: (
-    <div className="lp-feed" aria-hidden="true">
-      <div><b>سعد بن ناصر</b><span>رُزقت بمولود، أسميته عبدالله 🌿</span><small>٢٤ تهنئة</small></div>
-      <div><b>خالك إبراهيم</b><span>ساهم في صندوق العائلة لدعم طلاب العلم</span><small>جزاه الله خيرًا</small></div>
-    </div>) },
+  { t: 'اعرف صلتك بكل قريب', d: 'من جهة أبيك أو أمك أو أصهارك: تعرض قُربى الطريق بينكما حتى الجد المشترك.', art: <Kinship /> },
+  { t: 'لست مجرد اسم في شجرة', d: 'لكل فرد حسابه الخاص، يتابع أخبار أقاربه ومناسباتهم ويشارك فيها.', art: (
+    <ul className="lp-feed" aria-label="أمثلة من أخبار العائلة">
+      {NEWS.map(([i, t, d]) => <li key={t}><span aria-hidden="true">{i}</span><b>{t}</b><small>{d}</small></li>)}
+    </ul>) },
+  { t: 'ألعاب وتحديات تجمع العائلة', d: 'العب مع أقاربك، وتنافس على لقب بطل العائلة، ونافس العائلات الأخرى.', art: <Games /> },
   { t: 'مجتمع عائلي ينبض بالحياة', d: 'كل ما يجمعك بأقاربك، في مكان واحد.', art: (
     <ul className="lp-svc" aria-label="خدمات قُربى">{[['🌳', 'الأنساب'], ['📰', 'الأخبار'], ['💬', 'التواصل'], ['🤲', 'الإحسان'], ['🗓️', 'اللقاءات'], ['🏆', 'التحديات']].map(([i, n]) => <li key={n}><span aria-hidden="true">{i}</span>{n}</li>)}</ul>) },
   { t: 'تواصل بخصوصية واطمئنان', d: 'خصوصيتك بيدك.', art: (
@@ -97,14 +134,19 @@ export function Public() {
       <section className="lp-init" aria-labelledby="init-h">
         <h2 id="init-h">كن صاحب المبادرة في عائلتك</h2>
         <p className="lead">أنشئ تطبيق عائلتكم الخاص بنفسك، دون مبرمجين.</p>
-        <Phone />
-        <p className="lp-sub">شجرة العائلة ومجتمعها وخدماتها، بهويتها الخاصة.</p>
-        <ul className="lp-reassure">
-          <li><b>لديك شجرة عائلة جاهزة؟</b> استوردها دون إعادة إدخال الأسماء.</li>
-          <li><b>لديك صورة لشجرة العائلة؟</b> نساعدك في تحويلها إلى شجرة رقمية.</li>
-          <li><b>ليس لديكم شجرة عائلة؟</b> ابدأ بنفسك وأكملها مع أقاربك.</li>
-        </ul>
-        <ol className="lp-steps"><li>جهّز شجرة العائلة</li><li>خصص تطبيق العائلة</li><li>ادعُ أفراد العائلة</li></ol>
+        <figure className="lp-phonefig">
+          <Phone />
+          <figcaption><span className="lp-pin" aria-hidden="true">↑</span> أيقونة تطبيق عائلتكم باسمها على جوالاتكم</figcaption>
+        </figure>
+        <p className="lp-sub">تطبيق خاص بعائلتكم: شجرتها ومجتمعها وخدماتها، باسمها وهويتها.</p>
+        <div className="lp-reassure" role="note" aria-label="أيًّا كان وضع شجرتكم">
+          <p className="lp-r-h">أيًّا كان وضع شجرة عائلتكم، يمكنكم البدء:</p>
+          <p><span aria-hidden="true">✓</span> إن كانت لديكم شجرة جاهزة، تُستورد دون إعادة إدخال الأسماء.</p>
+          <p><span aria-hidden="true">✓</span> إن كانت لديكم صورة للشجرة، نساعدكم في تحويلها إلى شجرة رقمية.</p>
+          <p><span aria-hidden="true">✓</span> إن لم تكن لديكم شجرة، تبدؤون بأنفسكم وتكملونها مع أقاربكم.</p>
+        </div>
+        <h3 className="lp-steps-h">ثلاث خطوات سهلة لإنشاء تطبيق عائلتكم</h3>
+        <ol className="lp-steps"><li><b>جهّز شجرة العائلة</b><small>استورد أو ابدأ</small></li><li><b>خصص تطبيق العائلة</b><small>الاسم والألوان والشعار</small></li><li><b>ادعُ أفراد العائلة</b><small>رابط واحد عبر واتساب</small></li></ol>
         <button type="button" className="btn gold" onClick={() => beginIntent('app')}>أنشئ تطبيق عائلتكم الآن</button>
       </section>
       <section className="lp-entries" aria-label="ابدأ">

@@ -31,24 +31,39 @@ export type Rel = (typeof RELS)[number];
 export interface AppConfig {
   name: string; short: string; slug: string;
   primary: string; secondary: string; symbol: number; logo: string | null;
-  welcome: string; invite: string; notifName: string; cover: number;
+  /** The ready theme (index into THEMES), or -1 for custom colours in the advanced settings. */
+  theme: number;
+  /** No symbol is required: the name alone, the name with a symbol, or the family's own logo. */
+  logoMode: 'name' | 'symbol' | 'upload';
+  /** welcome: on entering the app · invite: the link preview text in WhatsApp · message: the invite the admin sends. */
+  welcome: string; invite: string; message: string; notifName: string; cover: number;
   brand: 'co' | 'white'; policy: 'mandatory' | 'optional'; hidden: string[];
 }
 export interface Version { v: number; at: string; by: string; note: string; config: AppConfig }
 export interface Added { name: string; rel: Rel; result: 'saved' | 'linked' | 'pending' | 'deferred' | 'existing' | 'rejected'; alive: boolean }
 
-export const PALETTES = [
-  { name: 'أخضر قُربى', primary: '#1C5953', secondary: '#C49A4A' },
-  { name: 'نيلي', primary: '#25406B', secondary: '#C9A227' },
-  { name: 'عنّابي', primary: '#7A2E3A', secondary: '#C49A4A' },
-  { name: 'بني', primary: '#6B4423', secondary: '#2E7D73' },
-  { name: 'رمادي فحمي', primary: '#2F3A3D', secondary: '#B8862B' },
+/** Complete ready themes: each sets the whole look (background, cards, text, lines, navigation, buttons, accent). In
+ * production these are one set of design tokens read by the shared components, never per-family CSS. */
+export interface Theme { name: string; primary: string; secondary: string; paper: string; surface: string; ink: string; line: string }
+export const THEMES: Theme[] = [
+  { name: 'الأخضر الأصيل', primary: '#1C5953', secondary: '#C49A4A', paper: '#FAF7F0', surface: '#FFFFFF', ink: '#1F2A28', line: '#E4DDD0' },
+  { name: 'الأزرق الملكي', primary: '#25406B', secondary: '#C9A227', paper: '#F3F5FA', surface: '#FFFFFF', ink: '#1A2233', line: '#D9DFEA' },
+  { name: 'التراثي', primary: '#6B4423', secondary: '#2E7D73', paper: '#F5ECDC', surface: '#FFFAF1', ink: '#2B2118', line: '#E3D3B8' },
+  { name: 'الرمادي الهادئ', primary: '#2F3A3D', secondary: '#B8862B', paper: '#F2F3F3', surface: '#FFFFFF', ink: '#1E2324', line: '#D8DCDD' },
+  { name: 'العنابي', primary: '#7A2E3A', secondary: '#C49A4A', paper: '#FAF3F2', surface: '#FFFFFF', ink: '#2A1A1D', line: '#EAD8D8' },
+  { name: 'الفيروزي', primary: '#0F6B73', secondary: '#D89A2B', paper: '#F0F7F7', surface: '#FFFFFF', ink: '#12292B', line: '#D1E4E5' },
+  { name: 'الصحراوي', primary: '#8A5A2B', secondary: '#3F6E5A', paper: '#FAF2E4', surface: '#FFFDF7', ink: '#2E2216', line: '#EADBC0' },
+  { name: 'الليلي', primary: '#1F2B4D', secondary: '#D4AF37', paper: '#EDEFF5', surface: '#FFFFFF', ink: '#151B2E', line: '#D4D8E3' },
 ];
+export const PALETTES = THEMES;
+/** The theme the config uses (custom colours keep the first theme's surfaces). */
+export const themeOf = (c: AppConfig): Theme => (c.theme >= 0 ? THEMES[c.theme]! : { ...THEMES[0]!, name: 'ألوان مخصصة', primary: c.primary, secondary: c.secondary });
+export const DEFAULT_MESSAGE = 'السلام عليكم ورحمة الله وبركاته 🌹 أبشركم، أصبح لعائلتنا تطبيق خاص باسمها، يجمع شجرة العائلة وأخبارنا ومناسباتنا ولقاءاتنا. لكل واحد منكم حسابه الخاص، يشارك من خلاله أخباره، ويتواصل مع أقاربه ويساهم في استكمال شجرة العائلة. حياكم الله جميعًا.';
 export const defaultConfig = (family = 'الوادي'): AppConfig => ({
   name: `تطبيق عائلة ${family}`, short: family, slug: 'alwadi',
-  primary: PALETTES[0]!.primary, secondary: PALETTES[0]!.secondary, symbol: 0, logo: null,
+  primary: THEMES[0]!.primary, secondary: THEMES[0]!.secondary, symbol: 0, logo: null, theme: 0, logoMode: 'name',
   welcome: `حيّاك الله في عائلة ${family}`,
-  invite: 'مجتمع عائلتنا في جوالاتنا — انضم إلى مجتمع عائلتنا',
+  invite: 'مجتمع عائلتنا في جوالاتنا — انضم إلى مجتمع عائلتنا', message: DEFAULT_MESSAGE,
   notifName: `عائلة ${family}`, cover: 0, brand: 'co', policy: 'mandatory', hidden: [],
 });
 const startLevels = (): Record<string, Level> => ({ birth: 1, city: 1, phone: 0, father: 1, mother: 0, brothers: 0.5, sisters: 0, spouse: 1, children: 0.5, uncles: 1, aunts: 0, mUncles: 0, mAunts: 0 });
@@ -71,12 +86,21 @@ export interface State {
   entitlement: Entitlement;
   installState: 'none' | 'installed' | 'unknown';
   publishResult: 'ok' | 'pending' | 'error';
-  relMatch: 'new' | 'found' | 'ambiguous' | 'duplicate' | 'noFamily' | 'noRecord';
+  relMatch: 'new' | 'found' | 'ambiguous' | 'multiFamily' | 'duplicate' | 'noFamily' | 'noRecord';
   relGov: 'saved' | 'pending' | 'rejected';
   encoding: 'ok' | 'bad';
   // the person's progress
   intent: 'app' | 'tree' | 'join';
   family: string;
+  tribe: string;
+  famWhere: string;
+  /** The import goes into a family that already exists in Qorbaa (#234: needs a verified anchor). */
+  intoExisting: boolean;
+  /** After the tree: the standalone family app, or general Qorbaa (the app is never mandatory). */
+  appChoice: '' | 'app' | 'general';
+  /** Reminders closed by the person (not categories): invite, life, personal. */
+  remindersOff: string[];
+  personal: { city: string; phone: string; birth: string; phoneVis: string };
   method: '' | 'ged' | 'excel' | 'photo' | 'manual';
   account: boolean;
   treeReady: boolean;
@@ -87,6 +111,8 @@ export interface State {
   versions: Version[];
   installed: boolean;
   push: 'none' | 'local' | 'bound' | 'denied' | 'exception' | 'revoked';
+  /** The invite the person came from, kept when they continue in general Qorbaa. */
+  inviteCtx: string;
   signedIn: boolean;
   verified: boolean;
   levels: Record<string, Level>;
@@ -118,17 +144,17 @@ const fresh = (): State => ({
   journey: 'P', device: 'android', entry: 'whatsapp', inviteKind: 'family', inviteState: 'open', community: 'established',
   searchResult: 'none', existingRole: 'moderator', similarNames: false, providerFail: false, lostContext: false, eligibility: 'eligible',
   offline: false, entitlement: 'trial', installState: 'none', publishResult: 'ok', relMatch: 'new', relGov: 'saved', encoding: 'ok',
-  intent: 'app', family: 'الوادي', method: '', account: false, treeReady: false, draftSaved: false, published: false,
-  live: defaultConfig(), draft: defaultConfig(), versions: [], installed: false, push: 'none', signedIn: false, verified: false,
+  intent: 'app', family: 'الوادي', tribe: '', famWhere: '', intoExisting: false, appChoice: '', remindersOff: [], personal: { city: 'بريدة', phone: '', birth: '١٤١٠', phoneVis: 'أقاربي المقربون' }, method: '', account: false, treeReady: false, draftSaved: false, published: false,
+  live: defaultConfig(), draft: defaultConfig(), versions: [], installed: false, push: 'none', inviteCtx: '', signedIn: false, verified: false,
   levels: startLevels(), closed: [], added: [], suggestionsOff: [], announcements: [], imported: null, photoPending: false, about: false, joined: 0, shared: [], dismissed: [], life: {},
   screen: 'public', path: '/', history: [], host: 'qorbaa', chrome: 'browser', sheet: null, banner: null, previewing: false, member: 'founder', log: [],
 });
 
 const KEY = 'qurba.proto.r1';
-const load = (): State => { try { const x = JSON.parse(localStorage.getItem(KEY) ?? 'null'); if (x && x.v === 2) return { ...fresh(), ...x.s, sheet: null, banner: null }; } catch { /* storage blocked */ } return fresh(); };
+const load = (): State => { try { const x = JSON.parse(localStorage.getItem(KEY) ?? 'null'); if (x && x.v === 3) return { ...fresh(), ...x.s, sheet: null, banner: null }; } catch { /* storage blocked */ } return fresh(); };
 let state = load();
 const subs = new Set<() => void>();
-const save = () => { try { localStorage.setItem(KEY, JSON.stringify({ v: 2, s: state })); } catch { /* storage blocked: this visit only */ } };
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify({ v: 3, s: state })); } catch { /* storage blocked: this visit only */ } };
 const emit = () => { save(); subs.forEach(f => f()); };
 export const get = () => state;
 /** The configuration the device shows: the draft while previewing, else the published one. */

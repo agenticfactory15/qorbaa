@@ -5,6 +5,7 @@ import { useEffect, useMemo, type MouseEvent } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server.browser';
 import { Root } from '@web/Root';
 import { AppIcon, Ring } from './ui';
+import { addFor } from './relatives';
 import { completion, get, go, note, OPTIONAL_MODULES, set, shown, useStore } from './store';
 
 /** Where a real link goes in the prototype: some routes are the prototype's own screens. */
@@ -25,7 +26,7 @@ export function RealApp() {
   const s = useStore();
   const branded = s.host === 'family';
   const [path, search] = useMemo(() => { const i = s.path.indexOf('?'); return i < 0 ? [s.path, ''] : [s.path.slice(0, i), s.path.slice(i)]; }, [s.path]);
-  const icon = useMemo(() => shown(s).logo ?? 'data:image/svg+xml;utf8,' + encodeURIComponent(renderToStaticMarkup(<AppIcon c={shown(s)} size={30} />)), [s.live, s.draft, s.previewing]);
+  const icon = useMemo(() => (shown(s).logoMode === 'upload' && shown(s).logo) || 'data:image/svg+xml;utf8,' + encodeURIComponent(renderToStaticMarkup(<AppIcon c={shown(s)} size={30} />)), [s.live, s.draft, s.previewing]);
   const hide = shown(s).hidden.map(k => OPTIONAL_MODULES.find(m => m.key === k)?.href).filter(Boolean);
   const B = '.dev-screen .app-top .brand, .dev-screen main > header.brand';
   const css = branded ? `
@@ -49,7 +50,15 @@ export function RealApp() {
       {css && <style>{css}</style>}
       {s.previewing && <div className="preview-bar" role="status">معاينة بهوية المسودة، لم تُنشر بعد
         <button type="button" onClick={() => { set({ previewing: false, host: s.published ? 'family' : 'qorbaa', chrome: s.published ? 'standalone' : 'browser' }); go('wizard'); }}>عودة إلى التخصيص</button></div>}
-      {s.signedIn && !s.previewing && s.journey !== 'B' && <button type="button" className="cmp-chip" onClick={() => go('completion')}><Ring value={completion(s)} size={30} /><span>اكتمال بياناتك</span></button>}
+      {s.signedIn && !s.previewing && s.journey !== 'B' && <nav className="r1-access" aria-label="من هذه الصفحة">
+        <button type="button" className="cmp-chip" onClick={() => go('completion')}><Ring value={completion(s)} size={26} /><span>اكتمال بياناتك</span></button>
+        <button type="button" onClick={() => go('relatives')}>أقاربي</button>
+        {path === '/tree' && <><button type="button" onClick={() => go('person-card')}>بطاقة عمك خالد</button><button type="button" onClick={() => addFor('khaled', 'زوجة')}>＋ خانة فارغة: زوجة عمك خالد</button></>}
+        {path === '/feed' && <button type="button" onClick={() => go('invite-list')}>ادعُ أقاربك</button>}
+        {(s.member === 'admin' || s.member === 'founder') && (s.published || s.appChoice === 'general') && <button type="button" onClick={() => go(s.published ? 'console' : 'setup')}>{s.published ? 'إدارة التطبيق' : 'إدارة العائلة'}</button>}
+        {s.push === 'revoked' && <button type="button" className="warn-chip" onClick={() => go('push-revoked')}>الإشعارات متوقفة</button>}
+        {s.inviteCtx && !s.verified && <button type="button" className="warn-chip" onClick={() => go('general')}>دعوتك محفوظة</button>}
+      </nav>}
       <Root key={s.path} path={path} search={search} />
     </div>
   );
