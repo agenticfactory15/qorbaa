@@ -49,6 +49,7 @@ interface InviteRow {
   inviter_account_id: string;
   invitee_display_name: string;
   expires_at: Date;
+  expired_now?: boolean;
   used_at: Date | null;
   declined_at: Date | null;
   attempts: number;
@@ -72,7 +73,7 @@ export class InvitesService {
     const rec = await this.pool.query<{ id: string }>('select id from person_record where person_id = $1 order by created_at limit 1', [personId]);
     if (!rec.rows[0]) throw new Error('person has no record');
     await this.pool.query(
-      `update invite set expires_at = now() where kind = 'personal' and inviter_account_id = $1 and used_at is null and declined_at is null and expires_at > now()
+      `update invite set expires_at = now() - interval '1 millisecond' where kind = 'personal' and inviter_account_id = $1 and used_at is null and declined_at is null and expires_at > now()
           and person_record_id in (select id from person_record where person_id = $2)`, [inviterAccountId, personId]);
     await this.pool.query(
       `insert into invite (kind, person_record_id, inviter_account_id, invitee_display_name, token_hash, expires_at)
@@ -86,7 +87,7 @@ export class InvitesService {
     if (!looksLikeToken(token)) return null;
     const r = await c.query<InviteRow>(
       `select i.id, i.kind, pr.person_id, p.account_id as person_account, ${signInSaved('p.account_id')} as person_saved, i.inviter_account_id, i.invitee_display_name,
-              i.expires_at, i.used_at, i.declined_at, i.attempts
+              i.expires_at, (i.expires_at <= now()) as expired_now, i.used_at, i.declined_at, i.attempts
          from invite i join person_record pr on pr.id = i.person_record_id join person p on p.id = pr.person_id and p.removed_at is null
         where i.token_hash = $1 and i.kind in ('personal', 'recovery') ${lock ? 'for update of i' : ''}`,
       [hashToken(token)],
@@ -106,7 +107,7 @@ export class InvitesService {
     // D-148 (owner, 2026-11-18): a member who joined by this link and has no e-mail (no saved sign-in) keeps entering
     // by it, with his father's name each time, also after it would have expired; it is his way in until he saves one.
     if (i.used_at && i.person_account) return 'open';
-    if (i.expires_at.getTime() <= Date.now()) return 'expired';
+    if (i.expired_now ?? i.expires_at.getTime() <= Date.now()) return 'expired';
     return 'open';
   }
 

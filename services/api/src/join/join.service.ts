@@ -180,9 +180,9 @@ export class JoinService {
     const r = await this.pool.query<{ group_id: string | null; component_id: string | null; expires_at: Date }>(
       `select i.group_id, i.component_id, i.expires_at from invite i left join kin_group g on g.id = i.group_id
         where i.token_hash = $1 and i.kind = 'public' and i.declined_at is null and g.archived_at is null
+          and i.expires_at > now()
           and (i.group_id is not null or exists (select from person p where p.component_id = i.component_id and p.removed_at is null))`, [hashToken(token)]);
-    const i = r.rows[0];
-    return i && i.expires_at.getTime() > Date.now() ? i : null;
+    return r.rows[0] ?? null;
   }
 
   /** What a public link shows before anything else: the family's name and size. Nothing personal. */
