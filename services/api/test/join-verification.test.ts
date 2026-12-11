@@ -6,7 +6,7 @@ import { InvitesService } from '../src/invites/invites.service';
 import { tx } from '../src/db/db';
 import { refreshAll } from '../src/kinship/graph';
 import { addRelation, changeSet, createPerson } from '../src/persons/persons';
-import { resetDb, startApp, testUrl, type Ctx } from './helpers';
+import { addRelative, resetDb, startApp, testUrl, type Ctx } from './helpers';
 
 /*
  * WP3 acceptance tests, written BEFORE the implementation (Acceptance-Test-First, D-273; independent author).
@@ -186,7 +186,7 @@ describe.skipIf(!testUrl)('WP3 join and lineage verification', () => {
     await family();
     const { cookie } = await claim();
     const mine = (await me(cookie)).me as string;
-    const add = (relation: string, given: string, to = mine) => http().post(`/api/persons/${to}/relatives`).set('cookie', cookie).send({ relation, name: { given }, alive: true });
+    const add = (relation: string, given: string, to = mine) => addRelative(http(), cookie, `/api/persons/${to}/relatives`, { relation, name: { given }, alive: true });
     const wife = await add('wife', 'هيفاء');
     expect(wife.status).toBe(200);
     const son = await add('son', 'ماجد');
@@ -213,8 +213,8 @@ describe.skipIf(!testUrl)('WP3 join and lineage verification', () => {
     await family();
     const { cookie } = await claim();
     const mine = (await me(cookie)).me as string;
-    const wife = (await http().post(`/api/persons/${mine}/relatives`).set('cookie', cookie).send({ relation: 'wife', name: { given: 'هيفاء' }, alive: true })).body.personId as string;
-    const son = (await http().post(`/api/persons/${mine}/relatives`).set('cookie', cookie).send({ relation: 'son', name: { given: 'ماجد' }, alive: true })).body.personId as string;
+    const wife = (await addRelative(http(), cookie, `/api/persons/${mine}/relatives`, { relation: 'wife', name: { given: 'هيفاء' }, alive: true }).expect(200)).body.personId as string;
+    const son = (await addRelative(http(), cookie, `/api/persons/${mine}/relatives`, { relation: 'son', name: { given: 'ماجد' }, alive: true }).expect(200)).body.personId as string;
     const id = await caseId();
     expect((await vote(members.hamad!, id, 'yes')).body).toEqual({ state: 'verified' });
     expect((await status(cookie)).state).toBe('verified');
@@ -274,7 +274,7 @@ describe.skipIf(!testUrl)('WP3 join and lineage verification', () => {
     expect(await askedKeys()).toEqual([]);
     const mine = (await me(cookie)).me as string;
     expect(await lineageMembers(mine)).toBe(0);
-    expect((await http().post(`/api/persons/${mine}/relatives`).set('cookie', cookie).send({ relation: 'wife', name: { given: 'هيفاء' }, alive: true })).status).toBe(200);
+    expect((await addRelative(http(), cookie, `/api/persons/${mine}/relatives`, { relation: 'wife', name: { given: 'هيفاء' }, alive: true })).status).toBe(200);
     const queue = (await http().get('/api/claims/unlinked').set('cookie', members.khalid!.cookie).expect(200)).body;
     expect(queue).toEqual([expect.objectContaining({ id: await caseId(), state: 'expired_unlinked' })]);
     expect((await http().get('/api/claims/unlinked').set('cookie', members.hamad!.cookie)).status).toBe(403);
@@ -441,14 +441,13 @@ describe.skipIf(!testUrl)('WP3 join and lineage verification', () => {
     expect((await status(cookie)).state).toBe('verified');
   });
 
-  it('W3-17 no relative reachable at all: the claim stays pending (nobody asked), the account is kept, and it ends as expired_unlinked for the moderator', async () => {
+  // U-7 (owner 2026-12-11): empty confirmation waves advance immediately to moderator queue without waiting 7/14 empty days.
+  it('W3-17 no relative reachable at all: empty waves advance immediately and refer to expired_unlinked for the moderator while keeping the account', async () => {
     await q('update person set account_id = null where id = $1', [P().khalid]); // the only registered relative
     const { res, cookie } = await claim();
     expect(res.body).toEqual({ state: 'pending_confirm' });
-    expect(await status(cookie)).toMatchObject({ state: 'pending_confirm', asked: false, hasPerson: true });
-    expect(await sweep(7, 3600 * 1000)).toEqual({ nextWave: 1, expiredUnlinked: 0 });
-    expect(await sweep(14, 2 * 3600 * 1000)).toEqual({ nextWave: 0, expiredUnlinked: 1 });
-    expect(await status(cookie)).toMatchObject({ state: 'expired_unlinked', hasPerson: true });
+    expect(await status(cookie)).toMatchObject({ state: 'expired_unlinked', asked: false, hasPerson: true });
+    expect(await sweep(1, 0)).toEqual({ nextWave: 0, expiredUnlinked: 0 });
   });
 
   // ---------------------------------------------------------------- invite context (F4-05)
@@ -518,7 +517,8 @@ describe.skipIf(!testUrl)('WP3 join and lineage verification', () => {
     const later = await askedKeys();
     expect(later).not.toContain('hamad');
     expect(later).not.toContain('nasser');
-    expect(await status(her)).toMatchObject({ state: 'pending_confirm' });
+    // U-7: when blocks leave 0 eligible relatives in wave 2, no empty 7-day wait occurs — case refers to expired_unlinked.
+    expect(await status(her)).toMatchObject({ state: 'expired_unlinked' });
     // A blocker cannot answer a case he was never asked.
     expect((await vote(members.hamad!, await caseId(), 'yes')).body).toEqual({ error: 'not_asked' });
   });

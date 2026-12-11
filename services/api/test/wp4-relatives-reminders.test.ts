@@ -139,7 +139,7 @@ describe.skipIf(!testUrl)('WP4 completion & reminders (F5, C6, D-273)', () => {
     expect(profileAfterInviteClose.completion.invites).toEqual({ joined: 0, total: 2 });
     expect(profileAfterInviteClose.completion.percent).toBe(beforeProfile.completion.percent);
 
-    // Close incomplete category 'paternal_aunts' -> excluded from completion.percent denominator, placed in closed, no person/relation mutation.
+    // Close incomplete category 'paternal_aunts' -> placed in closed, no person/relation mutation, and does NOT inflate completion.percent or set allDone (owner 2026-12-11 correction).
     const closeAunts = await http().put('/api/reminders/paternal_aunts').set('cookie', c).send({ state: 'closed' });
     expect(closeAunts.status).toBe(200);
     expect(await counts()).toMatchObject({ persons: beforeCounts.persons, relations: beforeCounts.relations });
@@ -149,9 +149,10 @@ describe.skipIf(!testUrl)('WP4 completion & reminders (F5, C6, D-273)', () => {
     expect(reminderKeys(remAfterAunts.body.closed)).toContain('paternal_aunts');
 
     const profileClosedAunts = (await http().get('/api/profile').set('cookie', c)).body;
-    expect(profileClosedAunts.completion.percent).toBe(Math.round((100 * 2) / 12)); // 17% > 15%
+    expect(profileClosedAunts.completion.percent).toBe(beforeProfile.completion.percent);
+    expect(profileClosedAunts.completion.allDone).toBe(false);
 
-    // Reopen 'paternal_aunts' -> back in active, denominator restored.
+    // Reopen 'paternal_aunts' -> back in active, completion unchanged.
     const reopenAunts = await http().put('/api/reminders/paternal_aunts').set('cookie', c).send({ state: 'open' });
     expect(reopenAunts.status).toBe(200);
     const remReopened = await http().get('/api/reminders').set('cookie', c);

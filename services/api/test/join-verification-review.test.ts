@@ -4,7 +4,7 @@ import { SessionsService } from '../src/identity/sessions.service';
 import { tx } from '../src/db/db';
 import { refreshAll } from '../src/kinship/graph';
 import { addRelation, changeSet, createPerson } from '../src/persons/persons';
-import { resetDb, startApp, testUrl, type Ctx } from './helpers';
+import { addKin, resetDb, startApp, testUrl, type Ctx } from './helpers';
 
 // WP3 review fixes (D-101, D-272, D-276, D-278, D-279): what the independent review asked for beyond W3-01…W3-26.
 // Demo family «الاصطناعي»: إبراهيم → سعد → خالد → سلمان; إبراهيم → عبدالله → فهد, نورة. Synthetic names only (D-057).
@@ -76,14 +76,14 @@ describe.skipIf(!testUrl)('WP3 review: privacy of claims, pending scope, public 
     const id = await caseId();
     const asks = (await http().get('/api/claims/pending').set('cookie', khalid).expect(200)).body.filter((a: { id: string }) => a.id === id); // her maternal uncle: asked
     expect(asks).toHaveLength(1);
-    expect(asks[0].inviteContext).toEqual({ via: 'personal_invite', inviterRelation: null }); // نورة is hidden from him (D-101)
+    expect(asks[0].inviteContext).toEqual({ via: 'personal_invite', inviterRelation: 'أحد أفراد العائلة' }); // نورة is hidden from him (D-101, U-7 generic wording)
   });
 
   it('while pending, the profile and relatives write paths outside the spouse and children are refused (D-272)', async () => {
     await register(P().noura!);
     const cookie = await claim('سالم', 'm');
     const me = (await http().get('/api/tree/focus/me').set('cookie', cookie).expect(200)).body.me as string;
-    const kin = (kind: string) => http().post('/api/profile/kin').set('cookie', cookie).send({ kind, name: { given: 'اسم' }, alive: true });
+    const kin = (kind: string) => addKin(http(), cookie, { kind, name: { given: 'اسم' }, alive: true });
     for (const kind of ['mother', 'milk_mother', 'maternal_uncle']) expect([(await kin(kind)).status, (await kin(kind)).body], kind).toEqual([403, { error: 'pending_scope' }]);
     expect((await kin('spouse')).status).toBe(200);
     const wifeId = (await q(`select person_id from person_name where given = 'اسم'`)).rows[0].person_id as string;
