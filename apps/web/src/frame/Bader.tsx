@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { toArabicDigits } from '@qurba/calendar';
 import { Icon } from './Icon';
 import { searchTree, type SearchHit } from '../tree/api';
+import { useHostBranding } from '../family-apps/branding';
 
 // «بادر» (D-118 §1): the middle of the bottom bar opens the actions a member can really take now. Only what is built is
 // listed (D-027). Each action keeps its own page; «/publish» still opens directly.
@@ -20,14 +21,20 @@ export const BADER_ACTIONS: BaderAction[] = [
 
 export function BaderSheet({ onClose, actions = BADER_ACTIONS }: { onClose: () => void; actions?: BaderAction[] }) {
   const [memory, setMemory] = useState(false);
+  const { hiddenModules } = useHostBranding();
+  const visibleActions = actions.filter(a =>
+    !(a.key === 'news' && hiddenModules.includes('feed')) &&
+    !(a.key === 'gathering' && hiddenModules.includes('gatherings')) &&
+    !(a.key === 'help' && hiddenModules.includes('ihsan')),
+  );
   // How many relatives' requests are open for him; none → the family fund instead.
   const [open, setOpen] = useState<number | null>(null);
   useEffect(() => {
-    if (!actions.some(a => a.key === 'help')) return;
+    if (!visibleActions.some(a => a.key === 'help')) return;
     fetch('/api/ihsan/direct', { credentials: 'same-origin' }).then(r => (r.ok ? r.json() : []), () => [])
       .then((xs: { state: string; mine: boolean }[]) => setOpen(Array.isArray(xs) ? xs.filter(x => x.state === 'open' && !x.mine).length : 0), () => setOpen(0));
-  }, []);
-  const shown = actions.map(a => (a.key === 'help' && open === 0 ? { ...a, href: '/ihsan#fund', label: 'تبرّع لصندوق العائلة', hint: 'لا طلبات مفتوحة الآن، والحمد لله' } : a));
+  }, [visibleActions.length]);
+  const shown = visibleActions.map(a => (a.key === 'help' && open === 0 ? { ...a, href: '/ihsan#fund', label: 'تبرّع لصندوق العائلة', hint: 'لا طلبات مفتوحة الآن، والحمد لله' } : a));
   const first = useRef<HTMLAnchorElement>(null);
   useEffect(() => { first.current?.focus(); }, []);
   // Rendered on the page body: the bottom bar would otherwise contain the scrim.

@@ -12,11 +12,13 @@ import '@qurba/tokens/tokens.css';
 import './styles/app.css';
 import { Root } from './Root';
 import { applyTheme } from './frame/theme';
+import { loadHostBranding } from './family-apps/branding';
 import { session } from './frame/AppFrame';
 import { identify, pageview } from './frame/analytics';
 import { endLaunch } from './frame/launch';
 
 applyTheme();
+void loadHostBranding();
 
 // D-098: identify before the first event, then one page view by route.
 void session().then(me => { if (me) identify(me.analytics ?? null); pageview(location.pathname); });

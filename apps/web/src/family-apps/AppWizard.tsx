@@ -1,0 +1,634 @@
+import { useEffect, useState, type CSSProperties } from 'react';
+import { brandCssVars, checkPrimaryContrast, familyThemes, resolveFamilyTheme } from '@qurba/tokens';
+import { ApiError } from '../auth/api';
+import { Icon } from '../frame/Icon';
+import { getDraft, publishApp, saveDraft, type FamilyAppBranding, type FamilyAppDraft } from './api';
+import {
+  AppBrandIcon,
+  CORE_MODULE_LABELS,
+  isSafeUploadedImageUrl,
+  LOGO_SYMBOLS,
+  OPTIONAL_MODULE_LIST,
+} from './branding';
+
+const PREVIEW_TABS = [
+  { id: 'home', label: 'على شاشة الجوال' },
+  { id: 'splash', label: 'عند فتحه' },
+  { id: 'signin', label: 'شاشة الدخول' },
+  { id: 'app', label: 'داخل التطبيق' },
+  { id: 'whatsapp', label: 'رابط واتساب' },
+  { id: 'notif', label: 'الإشعار' },
+] as const;
+
+type PreviewTabId = (typeof PREVIEW_TABS)[number]['id'];
+
+const SUBDOMAIN_RE = /^[a-z][a-z0-9-]{1,28}[a-z0-9]$/;
+const MAX_LOGO_BYTES = 512 * 1024;
+
+function resolveGroupId(groupId?: string, search = typeof location !== 'undefined' ? location.search : ''): string | null {
+  return groupId ?? new URLSearchParams(search).get('groupId');
+}
+
+function defaultBranding(familyName = 'العائلة', slug = 'family'): FamilyAppBranding {
+  const base = familyThemes[0]!;
+  return {
+    name: `تطبيق ${familyName}`,
+    shortName: familyName,
+    description: `مجتمع ${familyName} الخاص على قُربى`,
+    themeColor: base.primary,
+    backgroundColor: base.paper,
+    secondaryColor: base.secondary,
+    theme: base.id,
+    logoMode: 'name',
+    symbol: 0,
+    logoDataUrl: null,
+    welcome: `حيّاك الله في ${familyName}`,
+    inviteText: 'مجتمع عائلتنا في جوالاتنا — انضم إلى عائلتنا',
+    inviteMessage: `السلام عليكم ورحمة الله وبركاته، أصبح لعائلتنا تطبيق خاص باسم ${familyName} على قُربى.`,
+    notifName: familyName,
+    cover: 0,
+  };
+}
+
+function buildLogoPrompt(shortName: string, primary: string, secondary: string): string {
+  return [
+    `صمّم شعارًا لتطبيق عائلي اسمه «${shortName}».`,
+    `- مربع بمقاس 1024×1024 بكسل، بلون أساسي ${primary} ولون ثانوي ${secondary}.`,
+    `- اكتب اسم «${shortName}» بخط عربي واضح يظل مقروءًا على شاشة الجوال.`,
+    '- اترك مساحة آمنة حول العناصر لا تقل عن ١٠٪ من كل جهة، دون صور أشخاص أو وجوه.',
+  ].join('\n');
+}
+
+function PreviewPhone({
+  branding,
+  slug,
+  coBranded,
+  hiddenModules,
+  tab,
+  onTab,
+}: {
+  branding: FamilyAppBranding;
+  slug: string;
+  coBranded: boolean;
+  hiddenModules: string[];
+  tab: PreviewTabId;
+  onTab: (id: PreviewTabId) => void;
+}) {
+  const vars = brandCssVars(
+    { theme: branding.theme, primary: branding.themeColor, secondary: branding.secondaryColor },
+    'light',
+  ) as CSSProperties;
+  const visibleOptional = OPTIONAL_MODULE_LIST.filter(m => !hiddenModules.includes(m.key));
+
+  return (
+    <div className="card flow fa-preview" style={vars}>
+      <h2 className="subtitle">شاهد كيف سيظهر تطبيق عائلتكم</h2>
+      <div className="tabs" role="tablist" aria-label="أماكن ظهور التطبيق">
+        {PREVIEW_TABS.map(p => (
+          <button
+            key={p.id}
+            type="button"
+            role="tab"
+            aria-selected={tab === p.id}
+            aria-controls={`fa-pv-${p.id}`}
+            onClick={() => onTab(p.id)}
+          >
+            {p.label}
+          </button>
+        ))}
+      </div>
+
+      <div id={`fa-pv-${tab}`} role="tabpanel" className="fa-pv-phone" aria-label={`معاينة: ${tab}`}>
+        {tab === 'home' && (
+          <div className="fa-pv-stage">
+            <AppBrandIcon
+              shortName={branding.shortName}
+              theme={branding.theme}
+              primary={branding.themeColor}
+              secondary={branding.secondaryColor}
+              logoMode={branding.logoMode}
+              symbol={branding.symbol}
+              logoDataUrl={branding.logoDataUrl}
+              size={56}
+            />
+            <b>{branding.shortName}</b>
+            <small className="hint">أيقونة الشاشة الرئيسية</small>
+          </div>
+        )}
+        {tab === 'splash' && (
+          <div className="fa-pv-stage fa-pv-splash">
+            <AppBrandIcon
+              shortName={branding.shortName}
+              theme={branding.theme}
+              primary={branding.themeColor}
+              secondary={branding.secondaryColor}
+              logoMode={branding.logoMode}
+              symbol={branding.symbol}
+              logoDataUrl={branding.logoDataUrl}
+              size={72}
+            />
+            <b>{branding.name}</b>
+            {coBranded && <small>بدعم قُربى</small>}
+          </div>
+        )}
+        {tab === 'signin' && (
+          <div className="fa-pv-stage">
+            <AppBrandIcon
+              shortName={branding.shortName}
+              theme={branding.theme}
+              primary={branding.themeColor}
+              secondary={branding.secondaryColor}
+              logoMode={branding.logoMode}
+              symbol={branding.symbol}
+              logoDataUrl={branding.logoDataUrl}
+              size={52}
+            />
+            <b>{branding.name}</b>
+            <p className="hint">{branding.welcome || `حيّاك الله في ${branding.shortName}`}</p>
+            <span className="note">{coBranded ? 'شاشة الدخول · بدعم قُربى' : 'شاشة الدخول المستقلة'}</span>
+          </div>
+        )}
+        {tab === 'app' && (
+          <div className="fa-pv-stage">
+            <b>{branding.shortName}</b>
+            <p className="hint">الشجرة والأنساب · {visibleOptional.map(m => m.label).join(' · ')}</p>
+          </div>
+        )}
+        {tab === 'whatsapp' && (
+          <div className="fa-pv-stage fa-pv-wa">
+            <b>{branding.name}</b>
+            <span>{branding.inviteText || branding.description}</span>
+            <small dir="ltr">https://{slug || 'family'}.qorbaa.com</small>
+          </div>
+        )}
+        {tab === 'notif' && (
+          <div className="fa-pv-stage">
+            <b>{branding.notifName || branding.shortName}</b>
+            <span>لديك إشعار جديد</span>
+            <small className="hint">نص الإشعار عام دائمًا ولا يكشف أسماءً على شاشة القفل.</small>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+export function AppWizard({ groupId, search }: { groupId?: string; search?: string }) {
+  const gid = resolveGroupId(groupId, search);
+  const [loading, setLoading] = useState(true);
+  const [authRequired, setAuthRequired] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [status, setStatus] = useState<FamilyAppDraft['status']>('draft');
+  const [addressLocked, setAddressLocked] = useState(false);
+  const [slug, setSlug] = useState('');
+  const [coBranded, setCoBranded] = useState(true);
+  const [mandatoryPush, setMandatoryPush] = useState(true);
+  const [hiddenModules, setHiddenModules] = useState<string[]>([]);
+  const [branding, setBranding] = useState<FamilyAppBranding>(() => defaultBranding());
+  const [pvTab, setPvTab] = useState<PreviewTabId>('home');
+  const [showAi, setShowAi] = useState(false);
+  const [copiedPrompt, setCopiedPrompt] = useState(false);
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!gid) {
+      setLoading(false);
+      setError('لم يُحدد معرّف العائلة.');
+      return;
+    }
+    setLoading(true);
+    getDraft(gid)
+      .then(d => {
+        if (d) {
+          setStatus(d.status);
+          setAddressLocked(d.addressLocked);
+          setSlug(d.subdomainLabel);
+          setCoBranded(d.coBranded);
+          setMandatoryPush(d.mandatoryPush);
+          setHiddenModules(d.hiddenModules ?? []);
+          const themeInfo = resolveFamilyTheme(d.branding.theme, d.branding.themeColor, d.branding.secondaryColor);
+          setBranding({
+            ...defaultBranding(d.branding.shortName, d.subdomainLabel),
+            ...d.branding,
+            secondaryColor: d.branding.secondaryColor ?? themeInfo.secondary,
+          });
+        } else {
+          setSlug('myfamily');
+        }
+        setAuthRequired(false);
+        setError(null);
+      })
+      .catch(e => {
+        if (e instanceof ApiError && e.status === 401) {
+          setAuthRequired(true);
+          setError('سجّل الدخول أولًا للمتابعة.');
+        } else {
+          setError(e instanceof ApiError && e.status === 403 ? 'هذه الصفحة مخصصة لمشرف العائلة.' : 'تعذّر تحميل إعدادات التطبيق.');
+        }
+      })
+      .finally(() => setLoading(false));
+  }, [gid]);
+
+  if (!gid || loading) {
+    return <section className="card flow"><p className="hint" aria-busy={loading}>{loading ? 'لحظة…' : error}</p></section>;
+  }
+  if (authRequired) {
+    return (
+      <section className="card flow">
+        <p className="alert" role="alert">{error}</p>
+        <a className="btn primary" href="/sign-in">تسجيل الدخول</a>
+      </section>
+    );
+  }
+
+  const contrastCheck = checkPrimaryContrast(branding.themeColor);
+  const blockers: string[] = [];
+  if (!branding.name.trim()) blockers.push('اكتب اسم التطبيق.');
+  if (!branding.shortName.trim()) blockers.push('اكتب الاسم المختصر الذي يظهر تحت الأيقونة.');
+  if (!SUBDOMAIN_RE.test(slug)) blockers.push('العنوان من ٣ أحرف إنجليزية صغيرة أو أرقام على الأقل، يبدأ بحرف.');
+  if (!contrastCheck.ok) blockers.push('وضوح وتباين النص الأبيض على اللون الأساسي أقل من ٤٫٥:١ — اختر لونًا أغمق.');
+  if (status === 'suspended' || status === 'retired') blockers.push('حالة التطبيق لا تسمح بالنشر حاليًا.');
+
+  const firstPublish = status === 'draft';
+  const promptText = buildLogoPrompt(
+    branding.shortName || 'عائلتنا',
+    branding.themeColor,
+    branding.secondaryColor ?? familyThemes[0]!.secondary,
+  );
+
+  const upBrand = (part: Partial<FamilyAppBranding>) => setBranding(prev => ({ ...prev, ...part }));
+
+  function onLogoFile(file: File | undefined) {
+    if (!file) return;
+    if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) {
+      setError('اختر صورة بصيغة PNG أو JPEG أو WebP فقط.');
+      return;
+    }
+    if (file.size > MAX_LOGO_BYTES) {
+      setError('حجم الشعار كبير؛ اختر صورة أصغر من ٥١٢ كيلوبايت.');
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      const result = typeof reader.result === 'string' ? reader.result : '';
+      if (isSafeUploadedImageUrl(result)) {
+        upBrand({ logoMode: 'upload', logoDataUrl: result });
+        setError(null);
+      } else {
+        setError('تعذّر قراءة ملف الصورة أو حجمه يتجاوز الحد المسموح.');
+      }
+    };
+    reader.readAsDataURL(file);
+  }
+
+  async function onConfirmPublish() {
+    if (!gid || blockers.length > 0) return;
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    let saved = false;
+    try {
+      await saveDraft(gid, {
+        ...(addressLocked ? {} : { subdomainLabel: slug }),
+        coBranded,
+        mandatoryPush,
+        hiddenModules,
+        branding,
+      });
+      saved = true;
+      await publishApp(gid);
+      const fresh = await getDraft(gid).catch(() => null);
+      if (fresh) {
+        setStatus(fresh.status);
+        setAddressLocked(fresh.addressLocked);
+      } else {
+        setStatus('published');
+      }
+      setConfirmOpen(false);
+      setNotice('نُشر التطبيق وحُفظت نسخته بنجاح.');
+    } catch (e) {
+      const code = e instanceof ApiError ? e.code : 'unknown';
+      if (code === 'address_locked') setAddressLocked(true);
+      if (saved) await getDraft(gid).catch(() => null);
+      setError(
+        code === 'subdomain_taken'
+          ? 'هذا العنوان محجوز لعائلة أخرى، اختر عنوانًا غيره.'
+          : code === 'subdomain_invalid'
+            ? 'صيغة العنوان غير صالحة (أحرف إنجليزية صغيرة وأرقام وشرطة بالوسط فقط).'
+            : code === 'contrast_too_low'
+              ? 'وضوح وتباين اللون الأساسي غير كافٍ — اختر لونًا أغمق.'
+              : code === 'address_locked'
+                ? 'العنوان ثابت ولا يمكن تغييره بعد تثبيته.'
+                : saved
+                  ? 'حُفظت المسودة لكن تعذّر النشر الآن؛ حاول مجددًا.'
+                  : 'تعذّر النشر الآن، لم يتغير شيء.',
+      );
+      setConfirmOpen(false);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className="flow fa-wizard" aria-labelledby="fa-wiz-h">
+      <div className="card flow">
+        <h1 className="title" id="fa-wiz-h">
+          {firstPublish ? 'تطبيق عائلتكم أصبح جاهزًا للمعاينة!' : 'تعديل هوية التطبيق'}
+        </h1>
+        <p className="hint">
+          {firstPublish
+            ? 'جهّزناه بإعدادات افتراضية مناسبة. يمكنك اعتماده كما هو أو تخصيصه قبل النشر.'
+            : 'تُحفظ التعديلات كمسودة حتى تؤكد نشرها في نسخة جديدة.'}
+        </p>
+        {notice && <p className="note" role="status">{notice}</p>}
+        {error && <p className="alert" role="alert">{error}</p>}
+      </div>
+
+      <PreviewPhone
+        branding={branding}
+        slug={slug}
+        coBranded={coBranded}
+        hiddenModules={hiddenModules}
+        tab={pvTab}
+        onTab={setPvTab}
+      />
+
+      <section className="card flow" aria-labelledby="fa-themes-h">
+        <h2 className="subtitle" id="fa-themes-h">سمة التطبيق</h2>
+        <p className="hint">اختر سمة متناسقة وجاهزة للتطبيق بضغطة واحدة.</p>
+        <div className="choice" role="radiogroup" aria-label="السمات الجاهزة">
+          {familyThemes.map(t => (
+            <button
+              key={t.id}
+              type="button"
+              role="radio"
+              aria-checked={branding.theme === t.id}
+              className={`choice-item${branding.theme === t.id ? ' fa-selected' : ''}`}
+              onClick={() =>
+                upBrand({
+                  theme: t.id,
+                  themeColor: t.primary,
+                  backgroundColor: t.paper,
+                  secondaryColor: t.secondary,
+                })
+              }
+            >
+              <span>{t.name}</span>
+            </button>
+          ))}
+        </div>
+      </section>
+
+      <section className="card flow" aria-labelledby="fa-logo-h">
+        <h2 className="subtitle" id="fa-logo-h">الشعار والأيقونة</h2>
+        <div className="fa-logo-preview">
+          <AppBrandIcon
+            shortName={branding.shortName}
+            theme={branding.theme}
+            primary={branding.themeColor}
+            secondary={branding.secondaryColor}
+            logoMode={branding.logoMode}
+            symbol={branding.symbol}
+            logoDataUrl={branding.logoDataUrl}
+            size={64}
+          />
+          <span>{branding.shortName}</span>
+        </div>
+        <div className="choice" role="radiogroup" aria-label="نوع الشعار">
+          {([
+            ['name', 'اسم العائلة فقط'],
+            ['symbol', 'الاسم مع رمز'],
+            ['upload', 'شعار العائلة الخاص'],
+          ] as const).map(([mode, label]) => (
+            <button
+              key={mode}
+              type="button"
+              role="radio"
+              aria-checked={branding.logoMode === mode}
+              className={`choice-item${branding.logoMode === mode ? ' fa-selected' : ''}`}
+              onClick={() => upBrand({ logoMode: mode })}
+            >
+              <span>{label}</span>
+            </button>
+          ))}
+        </div>
+        {branding.logoMode === 'symbol' && (
+          <div className="row-actions" role="group" aria-label="اختيار رمز الأيقونة">
+            {LOGO_SYMBOLS.map((sym, idx) => (
+              <button
+                key={sym}
+                type="button"
+                className={`btn quiet small${branding.symbol === idx ? ' fa-selected' : ''}`}
+                aria-pressed={branding.symbol === idx}
+                onClick={() => upBrand({ symbol: idx })}
+              >
+                {sym}
+              </button>
+            ))}
+          </div>
+        )}
+        {branding.logoMode === 'upload' && (
+          <label className="field">
+            <span>رفع شعار العائلة (PNG أو JPEG أو WebP)</span>
+            <input type="file" accept="image/png,image/jpeg,image/webp" onChange={e => onLogoFile(e.target.files?.[0])} />
+          </label>
+        )}
+        <button
+          type="button"
+          className="btn quiet small"
+          aria-expanded={showAi}
+          onClick={() => setShowAi(v => !v)}
+        >
+          ساعدني في تصميم شعار
+        </button>
+        {showAi && (
+          <div className="card flow">
+            <p className="hint">انسخ هذا الوصف وأنشئ الشعار في أي أداة تصميم خارجية ثم ارفعه هنا.</p>
+            <pre className="fa-ai-prompt">{promptText}</pre>
+            <button
+              type="button"
+              className="btn quiet small"
+              onClick={() => {
+                try { void navigator.clipboard?.writeText(promptText).catch(() => undefined); } catch { /* ignore */ }
+                setCopiedPrompt(true);
+              }}
+            >
+              {copiedPrompt ? 'نُسخ الوصف' : 'نسخ الوصف'}
+            </button>
+          </div>
+        )}
+      </section>
+
+      <section className="card flow" aria-label="الاسم والعنوان">
+        <label className="field">
+          <span>اسم التطبيق</span>
+          <input value={branding.name} maxLength={30} onChange={e => upBrand({ name: e.target.value })} />
+        </label>
+        <label className="field">
+          <span>الاسم المختصر (تحت الأيقونة)</span>
+          <input value={branding.shortName} maxLength={12} onChange={e => upBrand({ shortName: e.target.value })} />
+        </label>
+        <label className="field">
+          <span>عنوان التطبيق</span>
+          <div className="fa-slug" dir="ltr">
+            <input
+              value={slug}
+              readOnly={addressLocked}
+              aria-readonly={addressLocked ? 'true' : undefined}
+              onChange={e => !addressLocked && setSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ''))}
+            />
+            <span>.qorbaa.com</span>
+          </div>
+        </label>
+        {addressLocked ? (
+          <p className="note">العنوان ثابت: ثبّت أفراد من العائلة التطبيق على جوالاتهم، فلا يمكن تغيير العنوان بعد ذلك.</p>
+        ) : (
+          <p className="hint">اختر العنوان بعناية؛ يُثبَّت نهائيًا بعد أول تثبيت أو إتاحة لأفراد العائلة.</p>
+        )}
+      </section>
+
+      <details className="card flow">
+        <summary>تخصيص متقدم: ألوان مخصصة والرسائل والأقسام</summary>
+        <div className="flow">
+          <div className="row-actions">
+            <label className="field">
+              <span>اللون الأساسي</span>
+              <input
+                type="color"
+                value={branding.themeColor}
+                onChange={e => upBrand({ theme: -1, themeColor: e.target.value })}
+              />
+            </label>
+            <label className="field">
+              <span>اللون الثانوي</span>
+              <input
+                type="color"
+                value={branding.secondaryColor ?? familyThemes[0]!.secondary}
+                onChange={e => upBrand({ theme: -1, secondaryColor: e.target.value })}
+              />
+            </label>
+          </div>
+          {!contrastCheck.ok && (
+            <p className="alert" role="alert">
+              وضوح وتباين النص الأبيض على اللون الأساسي أقل من ٤٫٥:١ — اختر لونًا أغمق.
+            </p>
+          )}
+
+          <label className="field">
+            <span>رسالة الترحيب</span>
+            <input value={branding.welcome ?? ''} maxLength={90} onChange={e => upBrand({ welcome: e.target.value })} />
+          </label>
+          <label className="field">
+            <span>نص معاينة الرابط</span>
+            <input value={branding.inviteText ?? ''} maxLength={120} onChange={e => upBrand({ inviteText: e.target.value })} />
+          </label>
+          <label className="field">
+            <span>اسم المرسل في الإشعارات</span>
+            <input value={branding.notifName ?? ''} maxLength={24} onChange={e => upBrand({ notifName: e.target.value })} />
+          </label>
+
+          <fieldset className="choice">
+            <legend>أقسام التطبيق</legend>
+            {OPTIONAL_MODULE_LIST.map(m => (
+              <label key={m.key} className="choice-item">
+                <input
+                  type="checkbox"
+                  checked={!hiddenModules.includes(m.key)}
+                  onChange={e =>
+                    setHiddenModules(prev =>
+                      e.target.checked ? prev.filter(x => x !== m.key) : [...prev, m.key],
+                    )
+                  }
+                />
+                <span>{m.label}</span>
+              </label>
+            ))}
+            <p className="hint">تبقى دائمًا: {CORE_MODULE_LABELS.join('، ')}.</p>
+          </fieldset>
+
+          <fieldset className="choice">
+            <legend>الهوية</legend>
+            <label className="choice-item">
+              <input type="radio" name="fa-cobrand" checked={coBranded} onChange={() => setCoBranded(true)} />
+              <span>مشتركة مع قُربى (الافتراضي)</span>
+            </label>
+            <label className="choice-item">
+              <input type="radio" name="fa-cobrand" checked={!coBranded} onChange={() => setCoBranded(false)} />
+              <span>هوية العائلة المستقلة (تبقى صفحات الخصوصية ومشغّل الخدمة)</span>
+            </label>
+          </fieldset>
+
+          <fieldset className="choice">
+            <legend>سياسة الإشعارات عند الانضمام</legend>
+            <label className="choice-item">
+              <input type="radio" name="fa-push-pol" checked={mandatoryPush} onChange={() => setMandatoryPush(true)} />
+              <span>إلزامية عند الانضمام (الافتراضي)</span>
+            </label>
+            <label className="choice-item">
+              <input type="radio" name="fa-push-pol" checked={!mandatoryPush} onChange={() => setMandatoryPush(false)} />
+              <span>اختيارية</span>
+            </label>
+          </fieldset>
+        </div>
+      </details>
+
+      {blockers.length > 0 && (
+        <ul className="card flow" aria-label="متطلبات قبل النشر">
+          {blockers.map(b => <li key={b} className="alert">{b}</li>)}
+        </ul>
+      )}
+
+      <div className="row-actions">
+        <button
+          type="button"
+          className="btn primary"
+          disabled={blockers.length > 0 || busy}
+          onClick={() => setConfirmOpen(true)}
+        >
+          {firstPublish ? 'انشر التطبيق' : 'انشر التعديلات'}
+        </button>
+        <a className="btn quiet" href={`/family-app/console?groupId=${encodeURIComponent(gid)}`}>
+          لوحة التطبيق
+        </a>
+      </div>
+
+      {confirmOpen && (
+        <div className="app-layer">
+          <div className="scrim" onClick={() => !busy && setConfirmOpen(false)} aria-hidden="true" />
+          <div
+            className="sheet"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="fa-pub-dlg"
+            onKeyDown={e => e.key === 'Escape' && !busy && setConfirmOpen(false)}
+          >
+            <div className="sheet-head">
+              <h2 className="subtitle sheet-title" id="fa-pub-dlg">
+                {firstPublish ? 'تأكيد نشر التطبيق' : 'تأكيد نشر التعديلات'}
+              </h2>
+              <button type="button" className="icon-btn sheet-close" aria-label="إغلاق" disabled={busy} onClick={() => setConfirmOpen(false)}>
+                <Icon name="close" />
+              </button>
+            </div>
+            <div className="res flow">
+              <p>
+                سيُنشر «{branding.name}» على{' '}
+                <b dir="ltr">{slug}.qorbaa.com</b> مع حفظ الشجرة والأعضاء وبيانات العائلة كما هي.
+              </p>
+              <div className="row-actions">
+                <button type="button" className="btn primary" disabled={busy} onClick={() => void onConfirmPublish()}>
+                  {busy ? 'لحظة…' : 'تأكيد النشر'}
+                </button>
+                <button type="button" className="btn quiet" onClick={() => setConfirmOpen(false)}>
+                  رجوع
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}

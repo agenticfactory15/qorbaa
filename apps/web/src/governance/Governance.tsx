@@ -201,6 +201,7 @@ export function FamilySettingsPage({ search }: { search: string }) {
         {saved && <p className="note" role="status">حُفظت الإعدادات. الطلبات المرسلة قبل الحفظ تبقى على قواعدها السابقة.</p>}
         {s.canEdit && <button type="button" className="btn primary" disabled={!dirty || busy} onClick={() => void save()}>{busy ? 'لحظة…' : 'احفظ الإعدادات'}</button>}
       </div>
+      {s.canEdit && <a className="btn quiet" href={`/family-app/console?groupId=${encodeURIComponent(family)}`}>إدارة تطبيق العائلة</a>}
       <a className="btn quiet" href="/fund/settings">إعدادات الصندوق</a>
       <a className="btn quiet" href="/tree">رجوع إلى الشجرة</a>
     </section>
