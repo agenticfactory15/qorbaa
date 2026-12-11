@@ -171,7 +171,8 @@ function createApiMock(options: {
     if (url.endsWith('/api/profile')) {
       return reply({ completion: { percent: 100, done: [], missing: [], relatives: { joined: 1, total: 1 } } });
     }
-    if (url.includes('/api/feed')) return reply({ items: [], nextCursor: null });
+    if (url.includes('/api/feed/scopes')) return reply(['all']);
+    if (url.includes('/api/feed')) return reply([]);
     if (url.endsWith(`/api/groups/${GROUP_ID}`)) {
       return reply({ id: GROUP_ID, kind: 'family', name: 'آل قحطان' });
     }

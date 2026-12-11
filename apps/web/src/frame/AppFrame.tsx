@@ -7,6 +7,7 @@ import { getInbox } from '../feed/api';
 import { unreadThreads } from '../messages/api';
 import { getProfile } from '../profile/api';
 import { Icon } from './Icon';
+import { useHostBranding } from '../family-apps/branding';
 import { InstallNudge } from './InstallNudge';
 import { SaveSignInNudge } from '../auth/SaveSignInNudge';
 import { BaderSheet } from './Bader';
@@ -140,6 +141,7 @@ function CompletionRing({ percent }: { percent: number }) {
 
 export function BottomNav({ current }: { current: NavKey }) {
   const [bader, setBader] = useState(false);
+  const { hiddenModules } = useHostBranding();
   const navRef = useRef<HTMLElement>(null);
   useBarHeight(navRef, '--app-bottom-h');
   const item = (key: NonNullable<NavKey>, href: string, label: string, icon: Parameters<typeof Icon>[0]['name']) => (
@@ -156,8 +158,8 @@ export function BottomNav({ current }: { current: NavKey }) {
         <button type="button" className="nav-item publish" aria-haspopup="dialog" aria-expanded={bader} aria-current={current === 'publish' ? 'page' : undefined} onClick={() => setBader(true)}>
           <Icon name="plus" /><span>بادر</span>
         </button>
-        {item('games', '/games', 'الألعاب', 'games')}
-        {item('ihsan', '/ihsan', 'الإحسان', 'heart')}
+        {!hiddenModules.includes('games') && item('games', '/games', 'الألعاب', 'games')}
+        {!hiddenModules.includes('ihsan') && item('ihsan', '/ihsan', 'الإحسان', 'heart')}
       </div>
       {bader && <BaderSheet onClose={() => setBader(false)} />}
     </nav>

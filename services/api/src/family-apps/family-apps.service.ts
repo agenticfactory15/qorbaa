@@ -26,6 +26,16 @@ import { renderAppIconPng } from './png';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const LABEL_RE = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/;
+
+function hasAccessiblePrimaryContrast(hex: string): boolean {
+  if (!/^#[0-9a-f]{6}$/i.test(hex)) return false;
+  const lum = (h: string) => {
+    const [r, g, b] = [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255).map(c => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+    return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
+  };
+  const ratio = (1 + 0.05) / (lum(hex) + 0.05);
+  return ratio >= 4.5;
+}
 export const RESERVED_SUBDOMAINS = new Set(['www', 'api', 'app', 'admin', 'preview', 'staging', 'auth', 'mail']);
 const ALLOWED_OPTIONAL_MODULES = new Set(['feed', 'family_history', 'gatherings', 'ihsan', 'games']);
 const INSTALL_SIGNALS = new Set(['install_accepted', 'appinstalled', 'standalone_launch']);
@@ -75,14 +85,23 @@ export interface FamilyAppPublic {
   subdomainLabel: string;
   coBranded: boolean;
   mandatoryPush: boolean;
+  hiddenModules: string[];
   branding: {
     name: string;
     shortName: string;
     description: string;
     themeColor: string;
     backgroundColor: string;
+    secondaryColor: string;
     theme: string | number;
     logoMode: string;
+    symbol: number;
+    logoDataUrl: string | null;
+    welcome: string;
+    inviteText: string;
+    inviteMessage: string;
+    notifName: string;
+    cover: number;
   };
 }
 
@@ -165,14 +184,30 @@ export class FamilyAppsService {
         : typeof raw.theme === 'string' && /^[a-z0-9_-]{1,24}$/i.test(raw.theme.trim())
           ? raw.theme.trim()
           : 0;
+    const logoDataUrl =
+      typeof raw.logoDataUrl === 'string' &&
+      raw.logoDataUrl.length <= 700_000 &&
+      /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/i.test(raw.logoDataUrl)
+        ? raw.logoDataUrl
+        : null;
+    const intBounded = (v: unknown, def: number, min: number, max: number) =>
+      typeof v === 'number' && Number.isInteger(v) && v >= min && v <= max ? v : def;
     return {
       name,
       shortName,
       description: str(raw.description, `مجتمع ${shortName} الخاص على قُربى`, 180),
       themeColor: color(raw.themeColor ?? raw.theme_color, '#1C5953'),
       backgroundColor: color(raw.backgroundColor ?? raw.background_color, '#F7F2E9'),
+      secondaryColor: color(raw.secondaryColor ?? raw.secondary_color, '#C49A4A'),
       theme: themeVal,
       logoMode: raw.logoMode === 'symbol' || raw.logoMode === 'upload' ? raw.logoMode : 'name',
+      symbol: intBounded(raw.symbol, 0, 0, 10),
+      logoDataUrl,
+      welcome: str(raw.welcome, `حيّاك الله في ${shortName}`, 90),
+      inviteText: str(raw.inviteText, 'مجتمع عائلتنا في جوالاتنا — انضم إلى عائلتنا', 120),
+      inviteMessage: str(raw.inviteMessage, '', 600),
+      notifName: str(raw.notifName, shortName, 24),
+      cover: intBounded(raw.cover, 0, 0, 10),
     };
   }
 
@@ -227,6 +262,7 @@ export class FamilyAppsService {
       subdomainLabel: app.subdomain_label,
       coBranded: app.co_branded,
       mandatoryPush: app.mandatory_push,
+      hiddenModules: app.hidden_modules ?? [],
       branding: this.sanitizeBranding(app.branding ?? {}, app.subdomain_label),
     };
   }
@@ -296,7 +332,7 @@ export class FamilyAppsService {
     const r = await this.pool.query<{
       group_id: string; kind: string; name: string; depth: number; cyclic: boolean;
       app_id: string | null; subdomain_label: string | null; co_branded: boolean | null;
-      mandatory_push: boolean | null; branding: Record<string, unknown> | null; status: string | null; entitlement_state: string | null;
+      mandatory_push: boolean | null; hidden_modules: string[] | null; branding: Record<string, unknown> | null; status: string | null; entitlement_state: string | null;
     }>(
       `with recursive base_fam as (
          select m.person_id, (array_agg(g.id))[1] as family_id
@@ -355,7 +391,7 @@ export class FamilyAppsService {
             and pg.merged_into is null
        )
        select anc.id as group_id, anc.kind, anc.name, anc.depth, anc.cyclic,
-              fa.id as app_id, fa.subdomain_label, fa.co_branded, fa.mandatory_push, fa.branding, fa.status, fa.entitlement_state
+              fa.id as app_id, fa.subdomain_label, fa.co_branded, fa.mandatory_push, fa.hidden_modules, fa.branding, fa.status, fa.entitlement_state
          from anc
          left join family_app fa on fa.kin_group_id = anc.id`,
       [personId],
@@ -378,6 +414,7 @@ export class FamilyAppsService {
         subdomainLabel: row.subdomain_label!,
         coBranded: !!row.co_branded,
         mandatoryPush: !!row.mandatory_push,
+        hiddenModules: row.hidden_modules ?? [],
         branding: this.sanitizeBranding(row.branding ?? {}, row.name),
       });
     }
@@ -676,6 +713,7 @@ export class FamilyAppsService {
         const taken = await c.query('select 1 from family_app_alias where label = $1', [label]);
         if (taken.rowCount) throw new ConflictException({ error: 'subdomain_taken' });
         const branding = this.sanitizeBranding((body.branding as Record<string, unknown>) ?? {}, g.name);
+        if (!hasAccessiblePrimaryContrast(branding.themeColor)) throw new BadRequestException({ error: 'contrast_too_low' });
         const hidden = this.sanitizeHiddenModules(body.hiddenModules);
         const ins = await c.query<AppRow>(
           `insert into family_app (kin_group_id, subdomain_label, co_branded, mandatory_push, branding, hidden_modules, created_by)
@@ -711,6 +749,9 @@ export class FamilyAppsService {
       const nextBranding = body.branding
         ? this.sanitizeBranding(body.branding as Record<string, unknown>, g.name)
         : (prevDraft.branding ?? existing.branding);
+      if (body.branding && !hasAccessiblePrimaryContrast(String((nextBranding as { themeColor?: unknown }).themeColor ?? ''))) {
+        throw new BadRequestException({ error: 'contrast_too_low' });
+      }
       const nextCoBranded = body.coBranded === undefined
         ? (typeof prevDraft.coBranded === 'boolean' ? prevDraft.coBranded : existing.co_branded)
         : body.coBranded === true;

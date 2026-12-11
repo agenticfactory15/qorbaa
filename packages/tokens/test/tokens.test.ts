@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { brandCssVars, checkPrimaryContrast, colors, color, contrast, familyThemes } from '../src/index';
+import { brandCssVars, checkPrimaryContrast, colors, color, contrast, familyThemes, resolveFamilyTheme } from '../src/index';
 
 describe('design tokens', () => {
   it('every colour has a light and a dark value', () => {
@@ -20,17 +20,28 @@ describe('design tokens', () => {
     });
   }
 
-  it('familyThemes define 8 light themes with accessible ink/paper and primary/white contrast', () => {
+  it('familyThemes define 8 light themes with accessible ink/paper and derived brandCssVars contrast', () => {
     expect(familyThemes).toHaveLength(8);
+    const derivedPairs: Array<[string, string]> = [
+      ['--ink', '--paper'], ['--ink', '--surface'],
+      ['--muted', '--paper'], ['--muted', '--surface'],
+      ['--primary', '--paper'], ['--primary', '--surface'], ['--primary', '--primary-soft'],
+      ['--on-primary', '--primary'],
+      ['--gold-ink', '--paper'], ['--gold-ink', '--gold-soft'],
+      ['--ink', '--whatsapp-bubble'],
+    ];
     for (const ft of familyThemes) {
       expect(checkPrimaryContrast(ft.primary).ok, ft.name).toBe(true);
-      expect(contrast(ft.ink, ft.paper), `${ft.name} ink/paper`).toBeGreaterThanOrEqual(4.5);
-      expect(contrast(ft.ink, ft.surface), `${ft.name} ink/surface`).toBeGreaterThanOrEqual(4.5);
-      const lightVars = brandCssVars({ theme: ft.id }, 'light');
-      const darkVars = brandCssVars({ theme: ft.id }, 'dark');
-      expect(lightVars['--primary']).toBe(ft.primary);
-      expect(darkVars['--ink']).toBe('#EEF2EE');
+      for (const mode of ['light', 'dark'] as const) {
+        const vars = brandCssVars({ theme: ft.id }, mode);
+        for (const [fg, bg] of derivedPairs) {
+          expect(contrast(vars[fg]!, vars[bg]!), `${ft.name} ${mode} ${fg} on ${bg}`).toBeGreaterThanOrEqual(4.5);
+        }
+      }
     }
     expect(checkPrimaryContrast('#FFFFFF').ok).toBe(false);
+    expect(checkPrimaryContrast('#757575').ok).toBe(false);
+    expect(resolveFamilyTheme('').id).toBe(-1);
+    expect(resolveFamilyTheme('  ').id).toBe(-1);
   });
 });
