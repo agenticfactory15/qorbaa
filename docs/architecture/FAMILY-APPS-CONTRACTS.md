@@ -124,6 +124,8 @@
 - Switching origin never carries or skips verification (F4-06).
 
 ## C5. Governance and approvals (owner: governance module; unchanged)
+
+**First family-app draft (WP5/WP6):** an authorized `GET /api/family-apps/:groupId/draft` before creation returns HTTP 200 with `Content-Type: application/json` and the literal JSON body `null`, not an empty HTTP body. The read creates no application or alias. Unauthenticated/non-moderator requests remain 401/403. Clients must not turn malformed successful responses into a draft object. The existing founder browser gate now covers empty console → wizard → first save/publish → console reload against the real backend; `wp5-family-apps.test.ts` verifies the wire contract and authorization boundaries.
 - Every approval-needed write is registered with `GovernanceService.register(op, fn)` and called through `gate()`.
 - New ops: `relatives.addBatchRow`, `imports.decision` (if a family rule requires it), `familyApp.publish`, `familyApp.rename` (pre-lock only).
 

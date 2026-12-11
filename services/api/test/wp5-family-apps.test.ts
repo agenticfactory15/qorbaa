@@ -128,6 +128,38 @@ describe.skipIf(!testUrl)('WP5 independent family apps platform (D-273, ADR-1/2/
   const http = () => ctx.http();
   const P = () => ctx.demo.persons;
 
+  it('first application: authorized empty draft is JSON null, reads never create, then save and publish one app', async () => {
+    const cookie = await verified(ctx, 'fahd');
+    const account = (await ctx.pool.query('select account_id from person where id=$1', [P().fahd])).rows[0].account_id;
+    const group = (await ctx.pool.query("select group_id from membership where person_id=$1 and basis='lineage' and status='active'", [P().fahd])).rows[0].group_id;
+    const path = `/api/family-apps/${group}/draft`;
+    await http().get(path).expect(401);
+    await http().get(path).set('cookie', cookie).expect(403);
+    await ctx.pool.query("insert into role_assignment(account_id,role,scope_type,scope_id) values($1,'family_moderator','group',$2)", [account, group]);
+    for (let i = 0; i < 2; i++) {
+      const empty = await http().get(path).set('cookie', cookie).expect(200);
+      expect(empty.headers['content-type']).toMatch(/^application\/json/);
+      expect(empty.text).toBe('null');
+      expect(JSON.parse(empty.text)).toBeNull();
+    }
+    expect((await ctx.pool.query('select count(*)::int as n from family_app where kin_group_id=$1', [group])).rows[0].n).toBe(0);
+    const draft = await http().put(path).set('cookie', cookie).send({ subdomainLabel: 'first-family', branding: { name: 'تطبيق الفحص', shortName: 'الفحص', themeColor: '#123E3A' } }).expect(200);
+    expect(draft.body.status).toBe('draft');
+    const loaded = await http().get(path).set('cookie', cookie).expect(200);
+    expect(loaded.body.id).toBe(draft.body.id);
+    expect(loaded.body.branding.name).toBe('تطبيق الفحص');
+    await http().post(`/api/family-apps/${group}/publish`).set('cookie', cookie).send({}).expect(200);
+    const published = await http().get(path).set('cookie', cookie).expect(200);
+    expect(published.body.status).toBe('published');
+    expect(published.body.id).toBe(draft.body.id);
+    expect((await ctx.pool.query('select count(*)::int as n from family_app where kin_group_id=$1', [group])).rows[0].n).toBe(1);
+    const outsider = await verified(ctx, 'noura');
+    await http().get(path).set('cookie', outsider).expect(403);
+    process.env.FAMILY_APPS_ENABLED = '0';
+    try { await http().get(path).set('cookie', cookie).expect(404); }
+    finally { process.env.FAMILY_APPS_ENABLED = '1'; }
+  });
+
   async function seedFamilyApp(opts: {
     kinGroupId?: string;
     familyName?: string;

@@ -64,7 +64,10 @@ async function req<T>(path: string, init?: RequestInit): Promise<T> {
       ...init?.headers,
     },
   });
-  const body = await res.json().catch(() => ({}));
+  const body = await res.json().catch(() => {
+    if (res.ok) throw new Error('invalid_json_response');
+    return {};
+  });
   if (!res.ok) throw new ApiError(res.status, (body as { error?: string }).error ?? 'unknown');
   return body as T;
 }

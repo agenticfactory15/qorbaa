@@ -55,6 +55,8 @@ tested SHA and run attempt. The two evidence artifacts carry the same identity a
 validated synthetic summaries. Rerun **all jobs** after a failed attempt so both artifacts belong to
 the same attempt. Device, restore and owner readiness evidence are tracked separately.
 
+The founder suite enables `FAMILY_APPS_ENABLED=1` only in its disposable fixture. Its first scenario also exercises first-time family-app creation through the real console and wizard, including JSON-null draft loading, save/publish and console reload (`family-app-first-create.cjs`, reduced-motion preference). No network response is mocked and no production family is used. The original five founder checks remain required.
+
 ### Hosted verification on a review branch
 
 Publish through the authorized review process. Create a disposable non-production review base

@@ -117,6 +117,9 @@ export function AppConsole({ groupId, search }: { groupId?: string; search?: str
     );
   }
 
+  if (!draft && error) {
+    return <section className="card flow"><p className="alert" role="alert">{error}</p></section>;
+  }
   if (!draft) {
     return (
       <section className="card flow">
