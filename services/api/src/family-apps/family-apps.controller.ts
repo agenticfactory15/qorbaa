@@ -1,12 +1,14 @@
 import { Body, Controller, Get, HttpCode, Inject, Param, Post, Put, Req, Res } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import { SessionsService } from '../identity/sessions.service';
+import { RolesService } from '../roles/roles.service';
 import { FamilyAppsService } from './family-apps.service';
 
 @Controller()
 export class FamilyAppsController {
   constructor(
     @Inject(SessionsService) private readonly sessions: SessionsService,
+    @Inject(RolesService) private readonly roles: RolesService,
     @Inject(FamilyAppsService) private readonly apps: FamilyAppsService,
   ) {}
 
@@ -85,5 +87,24 @@ export class FamilyAppsController {
   async createAnnouncement(@Req() req: Request, @Param('groupId') groupId: string, @Body() body: Record<string, unknown> | undefined) {
     const s = await this.sessions.require(req);
     return this.apps.createAnnouncement(s.accountId, groupId, body?.body);
+  }
+
+  @Post('family-apps/:id/metric')
+  @HttpCode(200)
+  async recordMetric(@Req() req: Request, @Param('id') id: string, @Body() body: Record<string, unknown> | undefined) {
+    return this.apps.recordMetric(req, id, body?.kind);
+  }
+
+  @Get('family-apps/:groupId/analytics')
+  async analytics(@Req() req: Request, @Param('groupId') groupId: string) {
+    const s = await this.sessions.require(req);
+    return this.apps.getAnalytics(s.accountId, groupId);
+  }
+
+  @Put('admin/family-apps/:appId/entitlement')
+  @HttpCode(200)
+  async adminSetEntitlement(@Req() req: Request, @Param('appId') appId: string, @Body() body: Record<string, unknown> | undefined) {
+    const adminAccountId = await this.roles.requireAdmin(req);
+    return this.apps.adminSetEntitlement(adminAccountId, appId, body ?? {});
   }
 }

@@ -269,6 +269,7 @@ describe.skipIf(!testUrl)('WP9 privacy-preserving analytics & manual entitlement
     it('applies < 5 small-cell suppression, distinguishes 0 from 1..4, sums only last 30 days, and omits PII', async () => {
       const { appId, kinGroupId } = await seedDemoAlmasriApp();
       const modCookie = await verified(ctx, 'fahd');
+      await verified(ctx, 'noura');
       const fahdAccountId = await accountOfPerson(P().fahd!);
       const nouraAccountId = await accountOfPerson(P().noura!);
       await grantModerator(fahdAccountId, kinGroupId);
@@ -320,6 +321,18 @@ describe.skipIf(!testUrl)('WP9 privacy-preserving analytics & manual entitlement
       expect(serialized).not.toContain(P().noura!);
       expect(serialized).not.toContain('فهد');
       expect(serialized).not.toContain('نورة');
+
+      // Handles 30-day multi-day totals exceeding 32-bit INT_MAX without 500 overflow
+      await ctx.pool.query(`delete from family_app_daily_metric where app_id = $1`, [appId]);
+      await ctx.pool.query(
+        `insert into family_app_daily_metric (app_id, day, invite_opens, installs, onboarding_complete)
+         values
+           ($1, current_date, 2000000000, 0, 0),
+           ($1, current_date - 1, 2000000000, 0, 0)`,
+        [appId],
+      );
+      const largeRes = await http().get(`/api/family-apps/${kinGroupId}/analytics`).set('cookie', modCookie).expect(200);
+      expect(largeRes.body.inviteOpens).toEqual({ suppressed: false, value: 4000000000 });
     });
   });
 
@@ -458,7 +471,7 @@ describe.skipIf(!testUrl)('WP9 privacy-preserving analytics & manual entitlement
            from audit_log
           where action = 'family_app.entitlement'
             and object_ref = $1
-          order by created_at asc`,
+          order by at asc`,
         [`family_app:${appId}`],
       );
       expect(audits.rows).toHaveLength(3);
