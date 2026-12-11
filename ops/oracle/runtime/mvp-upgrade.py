@@ -4,6 +4,9 @@ import base64, datetime, hashlib, http.client, importlib.util, json, os, pathlib
 ROOT=pathlib.Path('/opt/qurba');KIT=pathlib.Path(os.environ.get('QORBAA_DEPLOY_KIT',str(ROOT/'deploy-kit')));MVP=KIT/'mvp';SOURCE=ROOT/'source';STATE=ROOT/'.deploy/mvp-upgrade';HOST=pathlib.Path('/etc/caddy/Caddyfile');ORIGIN='https://qorbaa.com'
 CURRENT_STAGE='initialization'
 EXPECTED_MIGRATIONS=16
+FAMILY_TLS=pathlib.Path('/etc/caddy/family-tls')
+FAMILY_BEGIN='# BEGIN QORBAA MANAGED FAMILY HOSTS'
+FAMILY_END='# END QORBAA MANAGED FAMILY HOSTS'
 D=['docker','--host=unix:///var/run/docker.sock'];P=D+['compose','-p','qorbaa-pilot','-f',str(KIT/'compose.yaml')]
 for key in ['DOCKER_HOST','DOCKER_CONTEXT','DOCKER_TLS','DOCKER_TLS_VERIFY','DOCKER_CERT_PATH','COMPOSE_PROJECT_NAME','COMPOSE_FILE','COMPOSE_PROFILES']:os.environ.pop(key,None)
 # PostHog (D-098): settings live only in the server's private store, never in Git, compose files, image history or logs.
@@ -161,7 +164,7 @@ def route_text():
  }
  reverse_proxy https://127.0.0.1:3443 {
   header_up Host localhost:8443
-  header_up X-Forwarded-Host qorbaa.com
+  header_up X-Forwarded-Host {http.request.host}
   header_up X-Forwarded-Proto https
   header_up X-Forwarded-For {http.request.header.X-Qorbaa-Client-IP}
   header_up -X-Qorbaa-Client-IP
@@ -174,6 +177,44 @@ def route_text():
   }
  }
 }'''
+def family_host_config(original,route):
+    """Only replace our own marked block; preserve explicit hosts and apex TLS."""
+    if original.count(FAMILY_BEGIN)!=original.count(FAMILY_END) or original.count(FAMILY_BEGIN)>1:
+        raise RuntimeError('Ambiguous managed family Caddy block')
+    if FAMILY_BEGIN in original:
+        start=original.index(FAMILY_BEGIN);end=original.index(FAMILY_END,start)+len(FAMILY_END)
+        original=original[:start]+original[end:]
+    if re.search(r'(?m)^\s*(?:https://)?\*\.qorbaa\.com\b',original):
+        raise RuntimeError('Existing unmanaged wildcard host; operator review required')
+    return host_config(original,route).rstrip()+'\n\n'+FAMILY_BEGIN+'\n*.qorbaa.com {\n tls '+str(FAMILY_TLS/'origin.pem')+' '+str(FAMILY_TLS/'origin.key')+'\n'+route+'\n}\n'+FAMILY_END+'\n'
+
+def family_preflight():
+    cert=FAMILY_TLS/'origin.pem';key=FAMILY_TLS/'origin.key'
+    for p in (cert,key):
+        if not p.is_file() or p.is_symlink() or p.stat().st_uid!=0 or p.stat().st_mode & 0o027:
+            raise RuntimeError('Family TLS files must be root-owned, non-symlink and private')
+    run(['openssl','x509','-in',cert,'-noout','-checkend','604800'],stdout=subprocess.DEVNULL)
+    sans=out(['openssl','x509','-in',cert,'-noout','-ext','subjectAltName'])
+    if 'DNS:*.qorbaa.com' not in re.split(r'[,\s]+',sans):
+        raise RuntimeError('Family TLS certificate lacks wildcard SAN')
+    if out(['openssl','x509','-in',cert,'-pubkey','-noout'])!=out(['openssl','pkey','-in',key,'-pubout']):
+        raise RuntimeError('Family TLS key mismatch')
+    user=out(['systemctl','show','caddy','-p','User','--value']) or 'root'
+    run(['runuser','-u',user,'--','test','-r',key])
+    run(['runuser','-u',user,'--','test','-r',cert])
+    # Random label exercises wildcard DNS without assuming any registered family.
+    probe='r1-probe-'+secrets.token_hex(8)+'.qorbaa.com'
+    socket.getaddrinfo(probe,443)
+    return probe
+
+def family_smoke(probe):
+    status,headers,body=health(host=probe,path='/manifest.webmanifest',remote=True)
+    assert status==404 and json.loads(body).get('error')=='app_unavailable','Unknown family host must not get the general manifest'
+    assert 'no-store' in headers.get('cache-control',''),'Family manifest must not be cached'
+    status,headers,body=health(path='/manifest.webmanifest',remote=True)
+    assert status==200 and json.loads(body).get('name'),'General manifest unavailable'
+    assert 'no-store' in headers.get('cache-control',''),'General manifest must not be cached'
+
 def health(host='qorbaa.com',path='/readyz',remote=False):
     conn=http.client.HTTPSConnection(host,443,context=ssl.create_default_context(),timeout=20)
     if not remote:conn._create_connection=lambda address,timeout=None,source_address=None:socket.create_connection(('127.0.0.1',443),timeout,source_address)
@@ -229,7 +270,7 @@ def write_posthog_files(values,secret_dir,run_dir):
     write(web,'VITE_POSTHOG_KEY='+values['POSTHOG_KEY']+'\nVITE_POSTHOG_HOST='+values['POSTHOG_HOST']+'\n')
     return api,web,'on-'+hashlib.sha256((values['POSTHOG_KEY']+'|'+values['POSTHOG_HOST']).encode()).hexdigest()[:16]
 OPTIONAL=lambda k:k.startswith(('GOOGLE_','VAPID_')) or k=='MAIL_TRANSPORT'
-FORCED_ENV={'NODE_ENV','APP_ORIGIN','HOST','PORT','TRUST_PROXY','MAINTENANCE_WORKER','PUSH_WORKER'}
+FORCED_ENV={'NODE_ENV','APP_ORIGIN','HOST','PORT','TRUST_PROXY','MAINTENANCE_WORKER','PUSH_WORKER','FAMILY_APPS_ENABLED'}
 def raw_config(compose_cmd=None):
     """The project as written: env_file references kept, nothing expanded (`config` alone inlines every env_file value
     and drops the references). Fails closed rather than lose them."""
@@ -293,6 +334,7 @@ def compose(api_image,web_image,subnet,analytics_env=None,raw=None):
     data=json.loads(out(P+['config','--format','json']))
     for s,image in [('api',api_image),('web',web_image)]:data['services'][s]['image']=image;data['services'][s].pop('build',None)
     api=data['services']['api'];api.setdefault('environment',{}).update({'NODE_ENV':'production','APP_ORIGIN':ORIGIN,'HOST':'0.0.0.0','PORT':'3000','TRUST_PROXY':subnet,'MAINTENANCE_WORKER':'on','PUSH_WORKER':'on'})
+    if EXPECTED_MIGRATIONS>=75:api['environment']['FAMILY_APPS_ENABLED']='1'
     api_env_files(api,ROOT/'.deploy/pilot-secrets',analytics_env,raw['services']['api'])
     # The other services (database, web, ...) keep their env_file references too, and none of their values inline.
     for name,svc in data['services'].items():
@@ -325,6 +367,7 @@ def rollback(state=None):
     # The private proxy can retain its health/ready routes; old API still has healthz.
     run(P+['up','-d','--no-build','--no-deps','--pull','never','api','web'])
     verify_running(ids)
+    # Restore prior wildcard block, if any, rather than leaving candidate routing behind.
     write(HOST,host_config(pathlib.Path(state['old_caddy']).read_text(),route_text()),0o644)
     run(['caddy','validate','--config',HOST,'--adapter','caddyfile'])
     run(['systemctl','reload','caddy'])
@@ -415,8 +458,11 @@ def upgrade(check_only=False):
     write(RUN/'state.json',json.dumps(state,indent=2))
     stage('storage-preflight')
     storage_maintenance(keep=list(previous['pins'].values()),minimum_free=8*1024**3)
-    # Candidate host change touches only qorbaa.com; other virtual hosts are preserved.
-    candidate=RUN/'candidate.Caddyfile';write(candidate,host_config(HOST.read_text(),route_text()))
+    # Family cutover is fail-closed before any build or live change.
+    family_probe=None
+    if EXPECTED_MIGRATIONS>=75:
+        stage('family-ingress-preflight');family_probe=family_preflight()
+    candidate=RUN/'candidate.Caddyfile';write(candidate,(family_host_config if family_probe else host_config)(HOST.read_text(),route_text()))
     run(['caddy','adapt','--config',candidate,'--adapter','caddyfile'],stdout=subprocess.DEVNULL)
     backup=RUN/'before-upgrade.dump'
     with backup.open('wb') as stream:run(P+['exec','-T','db','pg_dump','-U','qorbaa_pilot','-d','qorbaa_pilot','-Fc'],stdout=stream)
@@ -516,7 +562,10 @@ def upgrade(check_only=False):
         run(['systemctl','reload','caddy'])
         stage('smoke')
         for attempt in range(30):
-            try:smoke();break
+            try:
+                smoke()
+                if family_probe:family_smoke(family_probe)
+                break
             except (AssertionError,OSError,ValueError):
                 if attempt==29:raise
                 time.sleep(2)

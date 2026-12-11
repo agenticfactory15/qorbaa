@@ -28,6 +28,13 @@ https://localhost:8443 {
 			header_up X-Forwarded-For {http.request.client_ip}
 		}
 	}
+	@manifest path /manifest.webmanifest
+	handle @manifest {
+		header Cache-Control "no-store"
+		reverse_proxy api:3000 {
+			header_up X-Forwarded-For {http.request.client_ip}
+		}
+	}
 	handle /api/* {
 		request_body {
 			max_size 2MB
