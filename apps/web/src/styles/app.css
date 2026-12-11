@@ -293,6 +293,9 @@ details.card summary { cursor: pointer; font-weight: 700; min-height: var(--targ
 .app { min-height: 100dvh; background: var(--paper); }
 .app-top { position: sticky; top: 0; z-index: 8; display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); background: var(--surface); border-bottom: 1px solid var(--line); padding: var(--space-1) max(16px, env(safe-area-inset-right, 0px)) var(--space-1) max(16px, env(safe-area-inset-left, 0px)); }
 .app-top .brand { text-decoration: none; min-height: var(--target-min); gap: var(--space-2); }
+.app-family-brand { min-inline-size: 0; }
+.app-family-brand > svg, .app-family-brand > img { flex: none; }
+.app-family-brand .wordmark-sm { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .app-body > .screen { min-height: auto; padding-top: var(--space-4); }
 .app-body > .home, .app-body > .tree { min-height: auto; }
 .icon { flex: none; display: block; }

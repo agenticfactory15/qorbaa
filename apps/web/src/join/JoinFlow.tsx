@@ -3,7 +3,7 @@ import { toArabicDigits } from '@qurba/calendar';
 import { ChooseSignIn, Shell } from '../auth/AuthScreens';
 import { TribePicker } from './TribePicker';
 import { PeopleCount } from '../frame/PeopleCount';
-import { ApiError, googleHref, logout } from '../auth/api';
+import { ApiError, googleHref, logout, signInHref } from '../auth/api';
 import { GoogleButton } from '../auth/GoogleButton';
 import { answerClaim, claim, claimChild, getFamilies, joinErrorText, joinStatus, linkInfo, match, startTree, type ClaimName, type JoinChallenge, type JoinStatus, type SameNameFamily } from './api';
 
@@ -240,7 +240,7 @@ export function JoinFlow({ token, preset, ownFamily = false }: { token?: string;
           {err}
           <button type="submit" className="btn primary" disabled={busy || !family.trim()}>التالي</button>
           <p className="hint">وصلك رابط دعوة من قريبك؟ افتحه بدلًا من هذا، فهو يضعك في مكانك الصحيح من الشجرة مباشرة.</p>
-          {!ownFamily && <a className="btn quiet" href="/sign-in">لدي حساب في قُربى</a>}
+          {!ownFamily && <a className="btn quiet" href={signInHref()}>لدي حساب في قُربى</a>}
         </form>
       )}
 
@@ -317,7 +317,7 @@ export function JoinFlow({ token, preset, ownFamily = false }: { token?: string;
           {token && <label className="field"><span>العائلة</span><input value={family} onChange={e => setFamily(e.target.value)} readOnly={!!info?.family} /></label>}
           {err}
           <button type="submit" className="btn primary" disabled={busy || !name.given.trim() || !name.father.trim() || !family.trim()}>{newFamily ? 'تابع إنشاء العائلة' : 'ابحث عن مكاني'}</button>
-          {token && <a className="btn quiet" href="/sign-in">لديك حساب في قُربى؟ سجّل الدخول</a>}
+          {token && <a className="btn quiet" href={signInHref()}>لديك حساب في قُربى؟ سجّل الدخول</a>}
           {familyPage && (notMine
             ? <p className="note" role="status">إن كانت عائلتك غير هذه فابحث عنها من البداية. وإن كانت هذه عائلتك ولم تجد مكانك، فاطلب من أحد أقاربك فيها رابط دعوة شخصيًا. <a href="/join">ابحث عن عائلتك</a></p>
             : <button type="button" className="btn quiet" onClick={() => setNotMine(true)}>لست من هذه العائلة</button>)}
@@ -435,8 +435,8 @@ export function JoinFlow({ token, preset, ownFamily = false }: { token?: string;
           <Title>لديك حساب في قُربى</Title>
           <p className="lead">تم التحقق. سجّل الدخول بالوسيلة التي حفظتها في حسابك.</p>
           {challenge.google && <GoogleButton href={googleHref('signin')} kind="signin" />}
-          {challenge.password && <a className="btn quiet" href="/sign-in">ادخل بالبريد الإلكتروني وكلمة المرور</a>}
-          {!challenge.google && !challenge.password && <a className="btn primary" href="/sign-in">سجّل الدخول</a>}
+          {challenge.password && <a className="btn quiet" href={signInHref()}>ادخل بالبريد الإلكتروني وكلمة المرور</a>}
+          {!challenge.google && !challenge.password && <a className="btn primary" href={signInHref()}>سجّل الدخول</a>}
         </section>
       )}
 

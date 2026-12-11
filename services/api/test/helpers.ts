@@ -103,3 +103,9 @@ async function checkedRelative(pool: Pool, person: string, about: 'grandfather' 
     : (await pool.query<{ id: string; gender: string }>(parent, [parents.find(x => x.gender === 'm')?.id])).rows.find(x => x.gender === 'm')?.id;
   return (await pool.query<{ given: string }>('select given from person_name where person_id = $1', [target])).rows[0]?.given ?? '';
 }
+
+/** D-280: prepare the exact fingerprint the member confirms. */
+export async function rollbackPreview(http: Ctx['http'], cookie: string, id: string) {
+  const response = await http().post(`/api/imports/${id}/rollback/preview`).set('cookie', cookie).expect(200);
+  return response.body as { fingerprint: string; removed: number; kept: number; laterEdits: { links: number; data: number } };
+}

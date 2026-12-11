@@ -45,7 +45,7 @@ describe.skipIf(!testUrl)('WP7 family announcements, SA8 exceptions & dual-lane 
     prevAppOrigin = process.env.APP_ORIGIN;
     prevExtraHosts = process.env.PUSH_EXTRA_HOSTS;
     process.env.FAMILY_APPS_ENABLED = '1';
-    process.env.APP_ORIGIN = 'https://qorbaa.com';
+    process.env.APP_ORIGIN = 'http://localhost';
     process.env.PUSH_EXTRA_HOSTS = 'push.example.test';
 
     const pool = createPool(testUrl);
@@ -241,7 +241,7 @@ describe.skipIf(!testUrl)('WP7 family announcements, SA8 exceptions & dual-lane 
       const fahdCookie = await verified(ctx, 'fahd');
 
       await http()
-        .post('/api/push/subscribe')
+        .post('/api/push/subscribe').set('Host', 'almasri.localhost')
         .set('cookie', fahdCookie)
         .send({
           endpoint: 'https://push.example.test/with-app',
@@ -516,6 +516,9 @@ describe.skipIf(!testUrl)('WP7 family announcements, SA8 exceptions & dual-lane 
       const fahdAcc = await accountOfPerson(P().fahd!);
       await grantModerator(fahdAcc, kinGroupId);
 
+      for (const cookie of [fahdCookie, nouraCookie]) {
+        await http().put('/api/account/selected-app').set('cookie', cookie).send({ appId }).expect(200);
+      }
       // Stranger in another family receives an ordinary inbox item AFTER the announcement is queued
       const otherGroup = (await ctx.pool.query<{ id: string }>(`insert into kin_group (kind, name) values ('family', 'أخرى') returning id`)).rows[0]!.id;
       const ordinaryUser = await createVerifiedMemberWithBasis({
@@ -527,12 +530,12 @@ describe.skipIf(!testUrl)('WP7 family announcements, SA8 exceptions & dual-lane 
       });
 
       await http()
-        .post('/api/push/subscribe')
+        .post('/api/push/subscribe').set('Host', 'almasri.localhost')
         .set('cookie', fahdCookie)
         .send({ endpoint: 'https://push.example.test/fahd', keys: { p256dh: 'k', auth: 'a' }, standalone: true, appId })
         .expect(200);
       await http()
-        .post('/api/push/subscribe')
+        .post('/api/push/subscribe').set('Host', 'almasri.localhost')
         .set('cookie', nouraCookie)
         .send({ endpoint: 'https://push.example.test/noura', keys: { p256dh: 'k', auth: 'a' }, standalone: true, appId })
         .expect(200);
@@ -592,7 +595,7 @@ describe.skipIf(!testUrl)('WP7 family announcements, SA8 exceptions & dual-lane 
       await grantModerator(fahdAcc, kinGroupId);
 
       await http()
-        .post('/api/push/subscribe')
+        .post('/api/push/subscribe').set('Host', 'almasri.localhost')
         .set('cookie', nouraCookie)
         .send({ endpoint: 'https://push.example.test/noura-pref', keys: { p256dh: 'k', auth: 'a' }, standalone: true, appId })
         .expect(200);
@@ -648,6 +651,7 @@ describe.skipIf(!testUrl)('WP7 family announcements, SA8 exceptions & dual-lane 
 
       await http()
         .post('/api/push/subscribe')
+        .set('Host', 'almasri.localhost')
         .set('cookie', stranger.cookie)
         .send({
           endpoint: 'https://push.example.test/stranger-app',

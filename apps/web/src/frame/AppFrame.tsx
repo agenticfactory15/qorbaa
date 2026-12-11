@@ -91,7 +91,7 @@ export function AppFrame({ current, children }: { current: NavKey; children: Rea
           {/* Owner's note (2026-11-18): every page below a main tab can go back, also where the page has no link of its own. */}
           {!isRoot() && <button type="button" className="icon-btn app-back" aria-label="رجوع" onClick={goBack}><Icon name="back" /></button>}
           {familyApp ? (
-            <a className="brand brand-sm" href="/" aria-label={`${familyName}، الرئيسية`}>
+            <a className="brand brand-sm app-family-brand" href="/" aria-label={`${familyName}، الرئيسية`}>
               <AppBrandIcon shortName={familyApp.branding?.shortName ?? familyName} theme={familyApp.branding?.theme}
                 primary={familyApp.branding?.themeColor} secondary={familyApp.branding?.secondaryColor}
                 logoMode={familyApp.branding?.logoMode} symbol={familyApp.branding?.symbol}

@@ -1,3 +1,6 @@
+import { inviteReturnPath } from './api';
+
+const RETURN_KEY = 'qurba:handoff-return';
 const PROOF_KEY = 'qurba:handoff-proof';
 const HANDOFF_PATH = '/auth/family-handoff';
 const RESULT_PATH = '/auth/family-handoff-result';
@@ -11,9 +14,12 @@ async function post(path: string, body: object): Promise<Response> {
   });
 }
 
-export async function signInFromGeneral(centralOrigin: string) {
+export async function signInFromGeneral(centralOrigin: string, returnTo: string | null) {
   const verifier = encode(crypto.getRandomValues(new Uint8Array(32)).buffer);
   sessionStorage.setItem(PROOF_KEY, verifier);
+  sessionStorage.removeItem(RETURN_KEY);
+  const destination = inviteReturnPath(returnTo);
+  if (destination) sessionStorage.setItem(RETURN_KEY, destination);
   const challengeHash = encode(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)));
   const central = new URL(HANDOFF_PATH, centralOrigin);
   central.hash = new URLSearchParams({ origin: location.origin, challenge: challengeHash }).toString();
@@ -39,7 +45,9 @@ export async function completeFamilyHandoff(): Promise<'navigating' | 'sign_in_n
   }
   const verifier = sessionStorage.getItem(PROOF_KEY);
   sessionStorage.removeItem(PROOF_KEY);
+  const destination = inviteReturnPath(sessionStorage.getItem(RETURN_KEY));
+  sessionStorage.removeItem(RETURN_KEY);
   const response = verifier && TOKEN.test(fragment) ? await post('/api/auth/handoff/redeem', { ticket: fragment, verifier }) : null;
-  location.replace(response?.ok ? '/account' : '/sign-in?google=expired');
+  location.replace(response?.ok ? destination ?? '/account' : `/sign-in?google=expired${destination ? `&returnTo=${encodeURIComponent(destination)}` : ''}`);
   return 'navigating';
 }

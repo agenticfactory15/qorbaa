@@ -5,7 +5,7 @@ import { createPerson, addRelation } from '../src/persons/persons';
 import { tx } from '../src/db/db';
 import { SessionsService } from '../src/identity/sessions.service';
 import { SESSION_COOKIE } from '../src/identity/session';
-import { resetDb, startApp, testUrl, verified, type Ctx } from './helpers';
+import { rollbackPreview, resetDb, startApp, testUrl, verified, type Ctx } from './helpers';
 
 // WP1 acceptance tests (import decisions, server slice), written from the requirements (FAMILY-APPS-R1-TECH-PLAN §7 WP1,
 // FAMILY-BUILDING-234 D07, D08, GAP-R6, FB-AC15), not from any implementation. Synthetic Arabic names only (D-057).
@@ -326,7 +326,7 @@ describe.skipIf(!testUrl)('WP1 import decisions (server)', () => {
     expect((await commit(c, id, hash)).status).toBe(200);
     expect((await counts()).person).toBeGreaterThan(before.person);
     const created = (await counts()).person - before.person; // persons the file brought (measured, whatever the commit leaves behind)
-    const rb = await http().post(`/api/imports/${id}/rollback`).set('cookie', c).send({ confirm: true });
+    const rb = await http().post(`/api/imports/${id}/rollback`).set('cookie', c).send({ confirm: true, fingerprint: (await rollbackPreview(http, c, id)).fingerprint });
     expect(rb.status).toBe(200);
     expect(rb.body.state).toBe('rolled_back');
     expect(await counts()).toEqual(before);
@@ -349,12 +349,13 @@ describe.skipIf(!testUrl)('WP1 import decisions (server)', () => {
     await ctx.pool.query(`insert into direct_help (requester_account_id, requester_person_id, biller, ref_ct, ref_iv, ref_tag, amount_sar, audience) values ($1, $2, 'مؤسسة اصطناعية', '\\x00', '\\x00', '\\x00', 100, 'close')`, [ctx.demo.inviterAccountId, ids.get(named)]);
     expect((await http().put(`/api/persons/${ids.get(edited)}/bio`).set('cookie', c).send({ body: 'سيرة', reason: 'أول سيرة' })).status).toBe(200);
     const personsBefore = (await counts()).person;
-    const ask = await http().post(`/api/imports/${id}/rollback`).set('cookie', c).send({});
+    const ask = await http().post(`/api/imports/${id}/rollback`).set('cookie', c).send({ fingerprint: (await rollbackPreview(http, c, id)).fingerprint });
     expect(ask.status).toBe(409);
     expect(ask.body.error).toBe('confirm_needed');
-    const rb = await http().post(`/api/imports/${id}/rollback`).set('cookie', c).send({ confirm: true });
+    const rb = await http().post(`/api/imports/${id}/rollback`).set('cookie', c).send({ confirm: true, fingerprint: (await rollbackPreview(http, c, id)).fingerprint });
     expect(rb.status).toBe(200);
-    const keepIdx = new Set([...lineOf(member), ...lineOf(named)]);
+    const keepIdx = new Set([...lineOf(member), ...lineOf(named), edited]);
+    expect(await n1('select count(*)::int as n from knowledge_page where person_id = $1', [ids.get(edited)])).toBe(1);
     return { c, id, ids, before, rb, keepIdx, acc, member, named, n, personsBefore };
   }
 
@@ -396,7 +397,7 @@ describe.skipIf(!testUrl)('WP1 import decisions (server)', () => {
     const ca = await commit(c, a, (await plan(c, a))[ASSUME.hashField]);
     expect(ca.status).toBe(200);
     expect((await counts()).person).toBeGreaterThanOrEqual(before.person + 1249);
-    const ra = await http().post(`/api/imports/${a}/rollback`).set('cookie', c).send({ confirm: true });
+    const ra = await http().post(`/api/imports/${a}/rollback`).set('cookie', c).send({ confirm: true, fingerprint: (await rollbackPreview(http, c, a)).fingerprint });
     expect(ra.body.state).toBe('rolled_back');
     expect(await counts()).toEqual(before);
     // (b): a second file, a member deep in the tree, a money record, a later edit
@@ -469,6 +470,6 @@ describe.skipIf(!testUrl)('WP1 import decisions (server)', () => {
     expect(v.state).toBe('committed');
     expect(v.deferred.map((d: any) => [d.xref, d.name])).toEqual([['@I6@', 'نورة']]);
     expect(String(v.deferred[0].reason).length).toBeGreaterThan(0);
-    expect((await http().post(`/api/imports/${id}/rollback`).set('cookie', c).send({ confirm: true })).body.state).toBe('rolled_back'); // still undoable
+    expect((await http().post(`/api/imports/${id}/rollback`).set('cookie', c).send({ confirm: true, fingerprint: (await rollbackPreview(http, c, id)).fingerprint })).body.state).toBe('rolled_back'); // still undoable
   });
 });

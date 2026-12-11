@@ -848,16 +848,22 @@ describe.skipIf(!testUrl)('U-5 Protected identity, Cross-family privacy & GAP-R5
     // MEDIUM-3: Ineligible user (bDistant) exchanging SSO handoff for u4-fam-a host gets 403 app_ineligible and NO session cookie.
     const verifier = 'v'.repeat(48);
     const challenge = createHash('sha256').update(verifier).digest('base64url');
-    const handoff = await http().post('/api/auth/handoff')
-      .set('Host', 'qurba.test')
-      .set('cookie', f.bDistant.cookie)
-      .send({ targetOrigin: 'https://u4-fam-a.qurba.test', challengeHash: challenge })
-      .expect(200);
+    const issue = (cookie: string) => http().post('/api/auth/handoff')
+      .set('Host', 'localhost').set('cookie', cookie)
+      .send({ targetOrigin: 'http://u4-fam-a.localhost', challengeHash: challenge });
+    await issue(f.bDistant.cookie).expect(403, { error: 'app_ineligible' });
+    const handoff = await issue(f.salman.cookie).expect(200);
+    const handoffMemberRecord = (await ctx.pool.query<{ id: string }>(
+      'select id from person_record where person_id = $1 limit 1', [f.salman.personId])).rows[0]!.id;
+    const pending = (await ctx.pool.query<{ id: string }>(
+      "insert into relation (type, from_record, to_record, status) values ('PARENT_OF', $1, $2, 'unconfirmed') returning id",
+      [extraDad.recordId, handoffMemberRecord])).rows[0]!.id;
     const redeemFail = await http().post('/api/auth/handoff/redeem')
-      .set('origin', 'https://u4-fam-a.qurba.test')
-      .set('host', 'u4-fam-a.qurba.test')
+      .set('Origin', 'http://u4-fam-a.localhost')
+      .set('Host', 'u4-fam-a.localhost')
       .send({ ticket: handoff.body.ticket, verifier })
       .expect(403);
+    await ctx.pool.query('delete from relation where id = $1', [pending]);
     expect(redeemFail.body.error).toBe('app_ineligible');
     expect(redeemFail.headers['set-cookie']).toBeUndefined();
 

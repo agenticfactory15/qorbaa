@@ -13,7 +13,7 @@ import { toArabicDigits } from '@qurba/calendar';
 import { PushCard } from '../notifications/PushPrompts';
 import { GoogleButton } from './GoogleButton';
 import {
-  addPassword, ApiError, changePassword, deviceName, endSession, errorText, forgot, getMe, getMethods, getSessions, googleHref, googleText,
+  addPassword, ApiError, changePassword, deviceName, endSession, errorText, forgot, getMe, getMethods, getSessions, googleHref, googleText, inviteReturnPath,
   isInAppBrowser, login, logout, resendVerify, resetPassword, verifyEmail, type Me, type Methods, type SessionRow,
 } from './api';
 
@@ -173,7 +173,9 @@ export function ChooseSignIn({ later = false }: { later?: boolean } = {}) {
 /** /sign-in: a member on a new device. Accounts are never created here: they come only from the family check (D-051). */
 export function SignIn({ search = '' }: { search?: string }) {
   const methods = useMethods();
-  const g = googleText(new URLSearchParams(search).get('google') ?? '');
+  const params = new URLSearchParams(search);
+  const returnTo = inviteReturnPath(params.get('returnTo'));
+  const g = googleText(params.get('google') ?? '');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -184,7 +186,7 @@ export function SignIn({ search = '' }: { search?: string }) {
     e.preventDefault();
     if (busy) return;
     setBusy(true); setError(null);
-    try { await login(email, password); window.location.assign('/account'); } catch (err) { setError(errorText(codeOf(err))); setPassword(''); } finally { setBusy(false); }
+    try { await login(email, password); window.location.assign(returnTo ?? '/account'); } catch (err) { setError(errorText(codeOf(err))); setPassword(''); } finally { setBusy(false); }
   }
   async function sendReset(e: FormEvent) {
     e.preventDefault();
@@ -229,11 +231,11 @@ export function SignIn({ search = '' }: { search?: string }) {
         <Heading>الدخول إلى قُربى</Heading>
         {g && <p className={g.ok ? 'note' : 'alert'} role={g.ok ? 'status' : 'alert'}>{g.text}</p>}
         {methods === 'offline' && <p className="alert" role="alert">{errorText('offline')}</p>}
-        {m?.google && <GoogleButton href={googleHref('signin')} kind="signin" />}
+        {m?.google && <GoogleButton href={googleHref('signin', returnTo)} kind="signin" />}
         {getHostBranding()?.centralOrigin && (
           <button type="button" className="btn quiet" onClick={() => {
             const central = getHostBranding()?.centralOrigin;
-            if (central) void signInFromGeneral(central).catch(() => setError(errorText('offline')));
+            if (central) void signInFromGeneral(central, returnTo).catch(() => setError(errorText('offline')));
           }}>تابع بجلسة قُربى العامة</button>
         )}
         {m && <InAppNote google={m.google} />}

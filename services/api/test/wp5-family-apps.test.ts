@@ -99,7 +99,7 @@ describe.skipIf(!testUrl)('WP5 independent family apps platform (D-273, ADR-1/2/
     prevFamilyAppsEnabled = process.env.FAMILY_APPS_ENABLED;
     prevAppOrigin = process.env.APP_ORIGIN;
     process.env.FAMILY_APPS_ENABLED = '1';
-    process.env.APP_ORIGIN = 'https://qorbaa.com';
+    process.env.APP_ORIGIN = 'http://localhost';
 
     const pool = createPool(testUrl);
     const mod = await Test.createTestingModule({ imports: [AppModule] })
@@ -288,9 +288,9 @@ describe.skipIf(!testUrl)('WP5 independent family apps platform (D-273, ADR-1/2/
   });
 
   describe('2. Host resolution, per-host manifest.webmanifest & pure PNG icons (ADR-1, D-262 §5)', () => {
-    it('returns unchanged general Qorbaa manifest for localhost and qorbaa.com', async () => {
+    it('returns unchanged general Qorbaa manifest on the central origin and loopback', async () => {
       await seedDemoAlmasriApp();
-      for (const host of ['localhost', 'qorbaa.com']) {
+      for (const host of ['localhost', '127.0.0.1']) {
         const res = await http().get('/manifest.webmanifest').set('Host', host).expect(200);
         const manifest = parseManifestBody(res);
         expect(manifest.name).toBe('قُربى');
@@ -300,7 +300,7 @@ describe.skipIf(!testUrl)('WP5 independent family apps platform (D-273, ADR-1/2/
 
     it('returns branded manifest with standalone display and real 192/512/maskable PNG icons for family subdomain', async () => {
       await seedDemoAlmasriApp();
-      for (const host of ['almasri.qorbaa.com', 'almasri.localhost']) {
+      for (const host of ['almasri.localhost', 'almasri.localhost:8080']) {
         const res = await http().get('/manifest.webmanifest').set('Host', host).expect(200);
         const manifest = parseManifestBody(res);
         expect(manifest.name).toBe('تطبيق آل المصري');
@@ -347,7 +347,7 @@ describe.skipIf(!testUrl)('WP5 independent family apps platform (D-273, ADR-1/2/
         status: 'retired',
       });
 
-      const ok = await http().get('/api/family-apps/by-host').set('Host', 'almasri.qorbaa.com').expect(200);
+      const ok = await http().get('/api/family-apps/by-host').set('Host', 'almasri.localhost').expect(200);
       const serialized = JSON.stringify(ok.body);
       expect(serialized).toContain('تطبيق آل المصري');
       expect(serialized).toContain('آل المصري');
@@ -355,8 +355,8 @@ describe.skipIf(!testUrl)('WP5 independent family apps platform (D-273, ADR-1/2/
         expect(serialized).not.toContain(memberName);
       }
 
-      await http().get('/api/family-apps/by-host').set('Host', 'unknown-family.qorbaa.com').expect(404);
-      await http().get('/api/family-apps/by-host').set('Host', 'retiredapp.qorbaa.com').expect(404);
+      await http().get('/api/family-apps/by-host').set('Host', 'unknown-family.localhost').expect(404);
+      await http().get('/api/family-apps/by-host').set('Host', 'retiredapp.localhost').expect(404);
       await http().get('/api/family-apps/by-host').set('Host', 'qorbaa.com').expect(404);
     });
   });
@@ -369,7 +369,7 @@ describe.skipIf(!testUrl)('WP5 independent family apps platform (D-273, ADR-1/2/
 
       await http()
         .post('/api/auth/handoff')
-        .send({ targetOrigin: 'https://almasri.qorbaa.com', challengeHash })
+        .send({ targetOrigin: 'http://almasri.localhost', challengeHash })
         .expect(401);
 
       const fahdCookie = await verified(ctx, 'fahd');
@@ -389,9 +389,9 @@ describe.skipIf(!testUrl)('WP5 independent family apps platform (D-273, ADR-1/2/
         const challengeHash = createHash('sha256').update(verifier).digest('base64url');
         const res = await http()
           .post('/api/auth/handoff')
-          .set('Host', 'qorbaa.com')
+          .set('Host', 'localhost')
           .set('cookie', fahdCookie)
-          .send({ targetOrigin: 'https://almasri.qorbaa.com', challengeHash })
+          .send({ targetOrigin: 'http://almasri.localhost', challengeHash })
           .expect(200);
         expect(typeof res.body.ticket).toBe('string');
         return { ticket: res.body.ticket as string, verifier };
@@ -407,8 +407,8 @@ describe.skipIf(!testUrl)('WP5 independent family apps platform (D-273, ADR-1/2/
       const t1 = await issueTicket();
       await http()
         .post('/api/auth/handoff/redeem')
-        .set('Host', 'almasri.qorbaa.com')
-        .set('Origin', 'https://almasri.qorbaa.com')
+        .set('Host', 'almasri.localhost')
+        .set('Origin', 'http://almasri.localhost')
         .send({ ticket: t1.ticket, verifier: randomBytes(32).toString('base64url') })
         .expect(403);
 
@@ -416,7 +416,7 @@ describe.skipIf(!testUrl)('WP5 independent family apps platform (D-273, ADR-1/2/
       const t2 = await issueTicket();
       await http()
         .post('/api/auth/handoff/redeem')
-        .set('Host', 'almasri.qorbaa.com')
+        .set('Host', 'almasri.localhost')
         .set('Origin', 'https://evil.example')
         .send({ ticket: t2.ticket, verifier: t2.verifier })
         .expect(403);
@@ -429,8 +429,8 @@ describe.skipIf(!testUrl)('WP5 independent family apps platform (D-273, ADR-1/2/
       );
       await http()
         .post('/api/auth/handoff/redeem')
-        .set('Host', 'almasri.qorbaa.com')
-        .set('Origin', 'https://almasri.qorbaa.com')
+        .set('Host', 'almasri.localhost')
+        .set('Origin', 'http://almasri.localhost')
         .send({ ticket: t3.ticket, verifier: t3.verifier })
         .expect(400);
 
@@ -438,8 +438,8 @@ describe.skipIf(!testUrl)('WP5 independent family apps platform (D-273, ADR-1/2/
       const t4 = await issueTicket();
       const redeem = await http()
         .post('/api/auth/handoff/redeem')
-        .set('Host', 'almasri.qorbaa.com')
-        .set('Origin', 'https://almasri.qorbaa.com')
+        .set('Host', 'almasri.localhost')
+        .set('Origin', 'http://almasri.localhost')
         .send({ ticket: t4.ticket, verifier: t4.verifier })
         .expect(200);
 
@@ -451,7 +451,7 @@ describe.skipIf(!testUrl)('WP5 independent family apps platform (D-273, ADR-1/2/
       expect(sessionSetCookie).not.toMatch(/\bDomain=/i);
 
       const handedOffCookie = sessionSetCookie!.split(';')[0]!;
-      const me = await http().get('/api/auth/me').set('Host', 'almasri.qorbaa.com').set('cookie', handedOffCookie).expect(200);
+      const me = await http().get('/api/auth/me').set('Host', 'almasri.localhost').set('cookie', handedOffCookie).expect(200);
       expect(me.body.signedIn).toBe(true);
 
       // D-274: redeeming SSO ticket sets family_app.first_install_at
@@ -464,8 +464,8 @@ describe.skipIf(!testUrl)('WP5 independent family apps platform (D-273, ADR-1/2/
       // Replay of the same ticket -> 400
       await http()
         .post('/api/auth/handoff/redeem')
-        .set('Host', 'almasri.qorbaa.com')
-        .set('Origin', 'https://almasri.qorbaa.com')
+        .set('Host', 'almasri.localhost')
+        .set('Origin', 'http://almasri.localhost')
         .send({ ticket: t4.ticket, verifier: t4.verifier })
         .expect(400);
     });
@@ -653,7 +653,7 @@ describe.skipIf(!testUrl)('WP5 independent family apps platform (D-273, ADR-1/2/
         .set('cookie', fahdCookie)
         .send({ branding: { name: 'تعديل غير منشور', shortName: 'مسودة فقط', themeColor: '#123E3A' } })
         .expect(200);
-      const liveBeforePublish = await http().get('/api/family-apps/by-host').set('Host', 'almasri.qorbaa.com').expect(200);
+      const liveBeforePublish = await http().get('/api/family-apps/by-host').set('Host', 'almasri.localhost').expect(200);
       expect(liveBeforePublish.body.branding.name).toBe('تطبيق آل المصري');
 
       // Non-integer rollback version returns 400 (not 500)
@@ -661,7 +661,7 @@ describe.skipIf(!testUrl)('WP5 independent family apps platform (D-273, ADR-1/2/
 
       // Publish makes draft edits live
       await http().post(`/api/family-apps/${kinGroupId}/publish`).set('cookie', fahdCookie).expect(200);
-      const liveAfterPublish = await http().get('/api/family-apps/by-host').set('Host', 'almasri.qorbaa.com').expect(200);
+      const liveAfterPublish = await http().get('/api/family-apps/by-host').set('Host', 'almasri.localhost').expect(200);
       expect(liveAfterPublish.body.branding.name).toBe('تعديل غير منشور');
 
       // Moderator cannot self-republish or edit a suspended app (409)

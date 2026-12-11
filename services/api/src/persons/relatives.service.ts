@@ -81,9 +81,8 @@ export class RelativesService {
     // The ordinary tree omits cross-family edges. A verified bridge may already authorize a name.
     const remote = [...hidden].filter(id => !kin.has(id) || !kin.connected(viewer, id));
     if (remote.length) {
-      const { relatives } = await limitedRelatives(c, viewer, account);
-      const visible = new Set(relatives.filter(person => person.name !== 'كريمة').map(person => person.id));
-      for (const id of remote) if (visible.has(id)) hidden.delete(id);
+      const { visibleNames } = await limitedRelatives(c, viewer, account);
+      for (const id of remote) if (visibleNames.has(id)) hidden.delete(id);
     }
     return hidden;
   }
@@ -577,8 +576,8 @@ export class RelativesService {
       if (matches.length) {
         const me = await personOfAccount(this.pool, accountId);
         if (me) {
-          const { relatives } = await limitedRelatives(this.pool, me.personId, accountId);
-          if (matches.some(match => relatives.some(person => person.id === match.id && person.name !== 'كريمة'))) {
+          const { visibleNames } = await limitedRelatives(this.pool, me.personId, accountId);
+          if (matches.some(match => visibleNames.has(match.id))) {
             throw new ConflictException({ error: 'relative_already_linked' });
           }
         }

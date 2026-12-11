@@ -27,7 +27,7 @@ describe.skipIf(!testUrl)('WP9 privacy-preserving analytics & manual entitlement
     prevFamilyAppsEnabled = process.env.FAMILY_APPS_ENABLED;
     prevAppOrigin = process.env.APP_ORIGIN;
     process.env.FAMILY_APPS_ENABLED = '1';
-    process.env.APP_ORIGIN = 'https://qorbaa.com';
+    process.env.APP_ORIGIN = 'http://localhost';
 
     const pool = createPool(testUrl);
     const mod = await Test.createTestingModule({ imports: [AppModule] })
@@ -412,8 +412,8 @@ describe.skipIf(!testUrl)('WP9 privacy-preserving analytics & manual entitlement
       await makeSteppedUpAdmin(adminCookie, adminAcc);
 
       // Before suspension: branded host and manifest resolve to Almasri app
-      await http().get('/api/family-apps/by-host').set('host', 'almasri.qorbaa.com').expect(200);
-      const brandedManifestBefore = await http().get('/manifest.webmanifest').set('host', 'almasri.qorbaa.com').expect(200);
+      await http().get('/api/family-apps/by-host').set('host', 'almasri.localhost').expect(200);
+      const brandedManifestBefore = await http().get('/manifest.webmanifest').set('host', 'almasri.localhost').expect(200);
       expect(brandedManifestBefore.body.name).toBe('تطبيق آل المصري');
 
       // 1) Suspend app
@@ -423,9 +423,9 @@ describe.skipIf(!testUrl)('WP9 privacy-preserving analytics & manual entitlement
         .send({ status: 'suspended', reason: 'مراجعة إدارية' })
         .expect(200);
 
-      await http().get('/api/family-apps/by-host').set('host', 'almasri.qorbaa.com').expect(404, { error: 'app_not_found' });
-      const fallbackManifestSuspended = await http().get('/manifest.webmanifest').set('host', 'almasri.qorbaa.com').expect(200);
-      expect(fallbackManifestSuspended.body.name).toBe('قُربى');
+      await http().get('/api/family-apps/by-host').set('host', 'almasri.localhost').expect(404, { error: 'app_unavailable', generalOrigin: 'http://localhost' });
+      await http().get('/manifest.webmanifest').set('host', 'almasri.localhost').expect(404, { error: 'app_unavailable', generalOrigin: 'http://localhost' });
+      expect((await http().get('/manifest.webmanifest').set('host', 'localhost').expect(200)).body.name).toBe('قُربى');
 
       // General Qorbaa continuity invariant while suspended: member never locked out
       const accWhileSusp = await ctx.pool.query<{ status: string }>(`select status from account where id = $1`, [nouraAccountId]);
@@ -444,9 +444,9 @@ describe.skipIf(!testUrl)('WP9 privacy-preserving analytics & manual entitlement
         .send({ entitlementState: 'expired', reason: 'انتهاء الفترة اليدوية' })
         .expect(200);
 
-      await http().get('/api/family-apps/by-host').set('host', 'almasri.qorbaa.com').expect(404, { error: 'app_not_found' });
-      const fallbackManifestExpired = await http().get('/manifest.webmanifest').set('host', 'almasri.qorbaa.com').expect(200);
-      expect(fallbackManifestExpired.body.name).toBe('قُربى');
+      await http().get('/api/family-apps/by-host').set('host', 'almasri.localhost').expect(404, { error: 'app_unavailable', generalOrigin: 'http://localhost' });
+      await http().get('/manifest.webmanifest').set('host', 'almasri.localhost').expect(404, { error: 'app_unavailable', generalOrigin: 'http://localhost' });
+      expect((await http().get('/manifest.webmanifest').set('host', 'localhost').expect(200)).body.name).toBe('قُربى');
 
       // General Qorbaa continuity invariant while expired
       await http().get('/api/auth/me').set('cookie', memberCookie).expect(200);
@@ -461,8 +461,8 @@ describe.skipIf(!testUrl)('WP9 privacy-preserving analytics & manual entitlement
         .send({ status: 'published', entitlementState: 'active', reason: 'تفعيل يدوي' })
         .expect(200);
 
-      await http().get('/api/family-apps/by-host').set('host', 'almasri.qorbaa.com').expect(200);
-      const brandedManifestAfter = await http().get('/manifest.webmanifest').set('host', 'almasri.qorbaa.com').expect(200);
+      await http().get('/api/family-apps/by-host').set('host', 'almasri.localhost').expect(200);
+      const brandedManifestAfter = await http().get('/manifest.webmanifest').set('host', 'almasri.localhost').expect(200);
       expect(brandedManifestAfter.body.name).toBe('تطبيق آل المصري');
 
       // Audit log entries recorded for all 3 entitlement actions

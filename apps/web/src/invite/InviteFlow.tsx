@@ -1,3 +1,4 @@
+import { signInHref } from '../auth/api';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { LogoMark } from '../Logo';
 import { PeopleCount } from '../frame/PeopleCount';
@@ -139,7 +140,7 @@ export function InviteFlow({ token }: { token: string }) {
             {v.state === 'used' ? 'استُخدم هذا الرابط' : v.state === 'expired' ? 'انتهت صلاحية الرابط' : 'لم يتطابق الاسم'}
           </h1>
           <p className="lead">
-            {v.state === 'used' && <>لا يمكن الدخول من هذا الرابط. إذا سبق أن حفظت طريقة دخولك، فاختر <a href="/sign-in">«تسجيل الدخول»</a>. إذا لم تحفظ دخولك، اطلب دعوة جديدة ممن أرسل لك الرابط.</>}
+            {v.state === 'used' && <>لا يمكن الدخول من هذا الرابط. إذا سبق أن حفظت طريقة دخولك، فاختر <a href={signInHref()}>«تسجيل الدخول»</a>. إذا لم تحفظ دخولك، اطلب دعوة جديدة ممن أرسل لك الرابط.</>}
             {v.state === 'expired' && <>روابط الدعوة صالحة أربعة عشر يومًا. اطلب من <b>{v.inviterName}</b> رابطًا جديدًا.</>}
             {v.state === 'locked' && <>انتهت المحاولات الثلاث. اطلب من <b>{v.inviterName}</b> مراجعة بياناتك في الشجرة.</>}
           </p>

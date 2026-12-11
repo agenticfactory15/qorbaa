@@ -5,7 +5,7 @@ import { ged } from '@qurba/gedcom';
 import { createPerson, addRelation } from '../src/persons/persons';
 import { refreshComponents } from '../src/kinship/graph';
 import { safeDiff } from '../src/changes/family-log.service';
-import { planned, resetDb, startApp, testUrl, verified, type Ctx, addKin, addRelative } from './helpers';
+import { rollbackPreview, planned, resetDb, startApp, testUrl, verified, type Ctx, addKin, addRelative } from './helpers';
 
 // «التعديلات» in «عائلتي»: the read-only family log of EXECUTED changes (migration 055). Synthetic family (D-057).
 describe.skipIf(!testUrl)('family changes log', () => {
@@ -151,7 +151,7 @@ describe.skipIf(!testUrl)('family changes log', () => {
     expect(items.map(x => x.kind)).toEqual(['gedcom_import']);
     expect(items[0]).toMatchObject({ label: 'استيراد ملف شجرة', person: null });
     expect(JSON.stringify(items)).not.toContain('سرّي');
-    expect((await http().post(`/api/imports/${id}/rollback`).set('cookie', cf).send({ confirm: true })).status).toBe(200);
+    expect((await http().post(`/api/imports/${id}/rollback`).set('cookie', cf).send({ confirm: true, fingerprint: (await rollbackPreview(http, cf, id)).fingerprint })).status).toBe(200);
     items = (await feed(cf)).items.filter(x => x.kind.startsWith('gedcom'));
     expect(items.map(x => x.kind)).toEqual(['gedcom_rollback', 'gedcom_import']);
     expect(items[1]).toMatchObject({ state: 'reverted' });

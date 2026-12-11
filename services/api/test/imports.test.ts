@@ -3,7 +3,7 @@ import { createPerson, addRelation } from '../src/persons/persons';
 import { tx } from '../src/db/db';
 import { KinshipService } from '../src/kinship/kinship.service';
 import { ged, g1 } from '@qurba/gedcom';
-import { planned, resetDb, startApp, testUrl, verified, type Ctx } from './helpers';
+import { rollbackPreview, planned, resetDb, startApp, testUrl, verified, type Ctx } from './helpers';
 
 // GEDCOM branch import (FR-093, GEDCOM-IMPORT.md §6, FR-026). Synthetic files only (D-057).
 describe.skipIf(!testUrl)('GEDCOM import', () => {
@@ -91,7 +91,7 @@ describe.skipIf(!testUrl)('GEDCOM import', () => {
     const fam = (await ctx.pool.query(`select id from kin_group where kind = 'family' and name = 'الاصطناعي'`)).rows[0].id;
     expect((await http().get(`/api/groups/${fam}`).set('cookie', c)).body).toMatchObject({ founder: { name: 'زيد' }, generations: 5 });
     // Undo restores the tree exactly.
-    const rb = (await http().post(`/api/imports/${id}/rollback`).set('cookie', c).send({ confirm: true })).body;
+    const rb = (await http().post(`/api/imports/${id}/rollback`).set('cookie', c).send({ confirm: true, fingerprint: (await rollbackPreview(http, c, id)).fingerprint })).body;
     expect(rb.state).toBe('rolled_back');
     const e2 = (await kin.engineFor(P().fahd!))!;
     expect(e2.parents(P().founder!)).toEqual([]);
@@ -240,7 +240,7 @@ describe.skipIf(!testUrl)('GEDCOM import', () => {
     } finally { await ctx.pool.query('drop trigger boom on person_record; drop function boom();'); }
   });
 
-  it('G11 / D-152: rollback restores the tree exactly; after later edits it asks first, then removes them too', async () => {
+  it('G11 / D-152: rollback confirms the plan and preserves subsequent relationships and contributions', async () => {
     const c = await verified(ctx, 'fahd');
     const snapshot = async () => (await ctx.pool.query(`select (select count(*) from person) p, (select count(*) from relation) r, (select count(*) from person_record) pr, (select string_agg(id::text || coalesce(component_id::text,''), ',' order by id) from person where id = any($1::uuid[])) comp`, [Object.values(P())])).rows[0];
     const before = await snapshot();
@@ -254,22 +254,20 @@ describe.skipIf(!testUrl)('GEDCOM import', () => {
     const saud = (await ctx.pool.query('select person_id from person_record where id = $1', [saudRec])).rows[0].person_id;
     await http().put(`/api/persons/${saud}/bio`).set('cookie', c).send({ body: 'سيرة', reason: 'أول سيرة' });
     // D-152: always possible; it asks first, with what will go.
-    const ask = await http().post(`/api/imports/${id}/rollback`).set('cookie', c).send({});
+    const preview = await rollbackPreview(http, c, id);
+    const ask = await http().post(`/api/imports/${id}/rollback`).set('cookie', c).send({ fingerprint: preview.fingerprint });
     expect(ask.status).toBe(409);
-    expect(ask.body).toMatchObject({ error: 'confirm_needed', count: 2, detail: { links: 1, data: 1, kept: 0 } });
+    expect(ask.body).toMatchObject({ error: 'confirm_needed', detail: { links: 1, data: 1, kept: preview.kept } });
     expect((await ctx.pool.query('select count(*)::int as n from relation where to_record = $1', [kid.recordId])).rows[0].n).toBe(1);
-    // Confirmed: everything the file brought goes, with the edits on its people; the tree is as before.
-    const done = await http().post(`/api/imports/${id}/rollback`).set('cookie', c).send({ confirm: true });
+    const done = await http().post(`/api/imports/${id}/rollback`).set('cookie', c).send({ confirm: true, fingerprint: preview.fingerprint });
     expect(done.body.state).toBe('rolled_back');
-    expect((await ctx.pool.query('select count(*)::int as n from relation where to_record = $1', [kid.recordId])).rows[0].n).toBe(0);
-    expect((await ctx.pool.query('select count(*)::int as n from knowledge_page where person_id = $1', [saud])).rows[0].n).toBe(0);
-    for (const t of ['person_name', 'membership', 'person_record']) await ctx.pool.query(`delete from ${t} where person_id = $1`, [kid.personId]);
-    await ctx.pool.query('delete from person where id = $1', [kid.personId]);
-    const after = await snapshot();
-    expect({ p: after.p, r: after.r, pr: after.pr }).toEqual({ p: before.p, r: before.r, pr: before.pr });
+    expect(done.body.rollback).toMatchObject({ removed: preview.removed, kept: preview.kept });
+    expect((await ctx.pool.query('select count(*)::int as n from relation where from_record = $1 and to_record = $2', [saudRec, kid.recordId])).rows[0].n).toBe(1);
+    expect((await ctx.pool.query('select count(*)::int as n from knowledge_page where person_id = $1', [saud])).rows[0].n).toBe(1);
+    expect(Number((await snapshot()).p)).toBe(Number(before.p) + preview.kept + 1);
     const kin = ctx.app.get(KinshipService);
     expect(await kin.connected(P().fahd!, P().salman!)).toBe(true);
-    expect((await http().get('/api/tree/focus/me').set('cookie', c)).body.children).toEqual([]);
+
   });
 
   it('G12: the same file cannot be committed twice into the same family', async () => {
