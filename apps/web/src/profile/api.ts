@@ -102,6 +102,7 @@ export function profileErrorText(code: string): string {
     case 'mother_exists': return 'والدتك مضافة من قبل.';
     case 'no_relatives_recorded': return 'أضف قريبًا واحدًا على الأقل في هذه الفئة قبل تأكيد اكتمالها.';
     case 'grandfather_name_missing': return 'اكتب اسم والد أمك أولًا.';
+    case 'pending_scope': return 'حتى يتأكد انتسابك تضيف زوجتك أو زوجك وأبناءك فقط.';
     case 'offline': return 'تعذّر الاتصال. تحقق من اتصالك بالإنترنت ثم أعد المحاولة.';
     case 'gov_pending': return 'أُرسل التعديل للمراجعة حسب إعدادات العائلة، ولن يظهر قبل اعتماده. تابعه في «طلباتي».';
     case 'stale_preview': return 'تغيّرت البيانات منذ المراجعة. راجع الإضافة من جديد.';

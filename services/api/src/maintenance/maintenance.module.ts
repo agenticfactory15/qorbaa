@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
+import { JoinModule } from '../join/join.module';
 import { MaintenanceService } from './maintenance.service';
 
-@Module({ providers: [MaintenanceService], exports: [MaintenanceService] })
+@Module({ imports: [JoinModule], providers: [MaintenanceService], exports: [MaintenanceService] })
 export class MaintenanceModule {}

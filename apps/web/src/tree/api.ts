@@ -164,6 +164,7 @@ export async function getInvitable(): Promise<Invitable[]> {
 export function relativesErrorText(code: string): string {
   switch (code) {
     case 'gov_pending': return 'أُرسل التعديل للمراجعة حسب إعدادات العائلة، ولن يظهر قبل اعتماده. تابعه في «طلباتي».';
+    case 'pending_scope': return 'حتى يتأكد انتسابك تضيف زوجتك أو زوجك وأبناءك فقط.';
     case 'governance_scope': return 'إعدادات العائلة لا تتيح لك هذا التعديل لهذا الشخص. يستطيعه أحد أقاربه الأقرب أو مشرف العائلة.';
     case 'name_invalid': return 'اكتب الاسم بالحروف فقط.';
     case 'death_before_birth': return 'سنة الوفاة قبل سنة الميلاد. راجع السنتين.';

@@ -1,4 +1,5 @@
 import { BadRequestException, ConflictException, HttpException, HttpStatus, Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { assertPendingInvite } from '../join/claims';
 import { hiddenFrom } from '../policy/presence';
 import { track } from '../analytics/analytics';
 import type { Pool } from 'pg';
@@ -73,6 +74,7 @@ export class InviteSendService {
     const myName = (await this.pool.query<{ given: string }>('select given from person_name where person_id = $1', [me?.personId])).rows[0]?.given ?? '';
     const out: PreparedInvite[] = [];
     for (const id of ids) {
+      await assertPendingInvite(this.pool, this.kinship, accountId, id); // D-272: only one's own spouse and children while pending
       let crossRelation: string | null = null;
       try {
         await this.relatives.access(accountId, id);

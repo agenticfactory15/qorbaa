@@ -1,4 +1,5 @@
 import { BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { assertNotPending, assertPendingAdd, pendingLineagePerson } from '../join/claims';
 import { requireCity, cityLabel, storedCity } from '../locations/catalog';
 import { hiddenFrom } from '../policy/presence';
 import type { Pool } from 'pg';
@@ -479,6 +480,7 @@ export class RelativesService {
     const name = cleanName(nameIn as Record<string, unknown>);
     if (!name) throw bad('name_invalid');
     const life = aliveIn === true ? 'alive' : aliveIn === false ? 'deceased' : 'unknown';
+    await assertPendingAdd(this.pool, accountId, nodeId, kind); // D-272: a waiting lineage claim adds only a spouse or children
     const { kin } = await this.access(accountId, nodeId);
     const nodeGender: Gender = kin.male(nodeId) ? 'm' : 'f';
     const gender: Gender = ['father', 'brother', 'son', 'husband'].includes(kind) ? 'm' : 'f';
@@ -739,6 +741,7 @@ export class RelativesService {
 
   /** Link an existing woman in the visible tree without creating a second person record. */
   async linkMilkMother(accountId: string, nodeId: string, motherId: unknown) {
+    await assertNotPending(this.pool, accountId); // D-272: a milk mother is not a spouse or child
     const { me, kin } = await this.access(accountId, nodeId);
     if (!isId(motherId) || motherId === nodeId || !kin.has(motherId) || kin.male(motherId)
       || !kin.connected(me.personId, motherId) || (await hiddenFrom(this.pool, kin, me.personId, [motherId])).size) {
@@ -904,6 +907,9 @@ export class RelativesService {
   /** Records an existing wife of his father as his mother (logged). */
   async setMother(accountId: string, nodeId: string, motherId: unknown) {
     const { kin } = await this.access(accountId, nodeId);
+    // D-272: while a lineage claim waits, only the mother of his own child (his wife) may be set.
+    const pendingMe = await pendingLineagePerson(this.pool, accountId);
+    if (pendingMe && !kin.children(pendingMe).includes(nodeId)) throw new ForbiddenException({ error: 'pending_scope' });
     if (typeof motherId !== 'string' || !/^[0-9a-f-]{36}$/.test(motherId)) throw bad('person_invalid');
     if (kin.parents(nodeId).some(p => !kin.male(p))) throw new ConflictException({ error: 'mother_exists' });
     const father = kin.parents(nodeId).find(p => kin.male(p));

@@ -1,4 +1,4 @@
-import type { Pool } from 'pg';
+import type { Pool, PoolClient } from 'pg';
 import type { Kinship } from '@qurba/kinship';
 import type { Audience } from './policy.service';
 
@@ -23,7 +23,7 @@ export function seesWoman(kin: Kinship, viewer: string, woman: string, presence:
 }
 
 /** Of these people, the women whose names this viewer may not see. */
-export async function hiddenFrom(pool: Pool, kin: Kinship, viewer: string, ids: Iterable<string>): Promise<Set<string>> {
+export async function hiddenFrom(pool: Pool | PoolClient, kin: Kinship, viewer: string, ids: Iterable<string>): Promise<Set<string>> {
   const out = new Set<string>();
   const women = [...new Set(ids)].filter(x => x !== viewer && kin.has(x) && !kin.male(x));
   if (!women.length) return out;

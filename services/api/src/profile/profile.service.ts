@@ -6,6 +6,7 @@ import { PG, readOnlyTx, tx } from '../db/db';
 import { KinshipService } from '../kinship/kinship.service';
 import { hiddenFrom } from '../policy/presence';
 import { GovernanceService, type Pending } from '../governance/governance.service';
+import { assertNotPending } from '../join/claims';
 import { addNursingRelation, addRelation, changeSet, cleanName, createPerson, optionalNamePart, personOfAccount, type Gender } from '../persons/persons';
 import { AddRelativesFlow } from '../persons/add-flow.service';
 import { RelativesService } from '../persons/relatives.service';
@@ -498,6 +499,7 @@ export class ProfileService {
   async addKin(accountId: string, kind: unknown, nameIn: unknown, aliveIn: unknown, matchIn?: unknown): Promise<ProfileView | Pending> {
     if (kind === 'maternal_uncle') return this.addMaternalUncle(accountId, nameIn, aliveIn);
     if (kind !== 'mother' && kind !== 'spouse' && kind !== 'milk_mother') throw bad('kind_invalid');
+    if (kind !== 'spouse') await assertNotPending(this.pool, accountId); // D-272: only a spouse or children while pending
     const name = cleanName(nameIn as Record<string, unknown>);
     if (!name) throw bad('name_invalid');
     const p = await this.me(accountId);
@@ -521,6 +523,7 @@ export class ProfileService {
     const input = (nameIn ?? {}) as Record<string, unknown>;
     const name = cleanName(input);
     if (!name) throw bad('name_invalid');
+    await assertNotPending(this.pool, accountId); // D-272: a maternal uncle is outside the pending scope
     const p = await this.me(accountId);
     const gated = await tx(this.pool, async c => {
       const m = await c.query<{ record_id: string; person_id: string; family: string | null; father_name: string | null }>(

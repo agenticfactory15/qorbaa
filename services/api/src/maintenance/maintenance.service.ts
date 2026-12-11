@@ -2,6 +2,7 @@ import { Inject, Injectable, type OnModuleDestroy, type OnModuleInit } from '@ne
 import type { Pool } from 'pg';
 import { PG } from '../db/db';
 import { expireDrafts } from '../imports/write';
+import { JoinService } from '../join/join.service';
 
 // Retention jobs (E-08, GEDCOM-IMPORT.md §4, DATA-MODEL §4). Hourly in the API process; with several instances one runs
 // at a time (advisory lock on its own connection). MAINTENANCE_WORKER=off stops it on an instance.
@@ -12,7 +13,7 @@ export interface MaintenanceResult { helpNarratives: number; importStaging: numb
 @Injectable()
 export class MaintenanceService implements OnModuleInit, OnModuleDestroy {
   private timer: NodeJS.Timeout | null = null;
-  constructor(@Inject(PG) private readonly pool: Pool) {}
+  constructor(@Inject(PG) private readonly pool: Pool, @Inject(JoinService) private readonly join: JoinService) {}
 
   onModuleInit() {
     if (process.env.MAINTENANCE_WORKER === 'off' || process.env.NODE_ENV === 'test' || process.env.VITEST) return;
@@ -56,6 +57,11 @@ export class MaintenanceService implements OnModuleInit, OnModuleDestroy {
                                    from identity_link l join membership m on m.person_id = l.from_person_id
                                   where l.state = 'applied' on conflict do nothing`),
         };
+        // WP3 (GAP-R2): waiting lineage claims move to their second wave, then to «expired_unlinked». Idempotent.
+        const claims = await this.join.sweepClaims();
+        if (claims.nextWave || claims.expiredUnlinked) {
+          await c.query('insert into audit_log (actor_account_id, action, detail) values (null, $1, $2)', ['maintenance.claims', JSON.stringify(claims)]);
+        }
         if (r.helpNarratives || r.importStaging) {
           await c.query('insert into audit_log (actor_account_id, action, detail) values (null, $1, $2)', ['maintenance.purge', JSON.stringify(r)]);
         }
