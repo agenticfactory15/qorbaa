@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'rea
 import { getTheme, setTheme, type Theme } from '../frame/theme';
 import { useInFrame } from '../frame/AppFrame';
 import { LogoMark } from '../Logo';
+import { BrandHeader, useHostBranding } from '../family-apps/branding';
 import { Avatar, PhotoPicker } from '../photo/Photo';
 import { replayTour } from '../frame/Tour';
 import { toArabicDigits } from '@qurba/calendar';
@@ -21,13 +22,18 @@ const codeOf = (e: unknown) => (e instanceof ApiError ? e.code : 'unknown');
 export function Shell({ children, busy = false }: { children: ReactNode; busy?: boolean }) {
   // Inside the app frame the logo is already in the top bar.
   const framed = useInFrame();
+  const { app: hostApp } = useHostBranding();
   return (
     <main className="screen invite" aria-busy={busy}>
       {!framed && (
-        <header className="brand brand-sm">
-          <LogoMark size={40} />
-          <span className="wordmark-sm">قُربى</span>
-        </header>
+        hostApp ? (
+          <BrandHeader />
+        ) : (
+          <header className="brand brand-sm">
+            <LogoMark size={40} />
+            <span className="wordmark-sm">قُربى</span>
+          </header>
+        )
       )}
       {children}
     </main>

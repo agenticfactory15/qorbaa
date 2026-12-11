@@ -3,11 +3,14 @@ import { toArabicDigits } from '@qurba/calendar';
 import { ApiError } from '../auth/api';
 import { Icon } from '../frame/Icon';
 import {
+  createAnnouncement,
+  getAnnouncements,
   getDraft,
   getRevisions,
   publishApp,
   rollbackRevision,
   saveDraft,
+  type FamilyAnnouncementDto,
   type FamilyAppDraft,
   type FamilyAppRevision,
 } from './api';
@@ -40,6 +43,9 @@ export function AppConsole({ groupId, search }: { groupId?: string; search?: str
   const [tab, setTab] = useState<ConsoleTabId>('overview');
   const [draft, setDraft] = useState<FamilyAppDraft | null>(null);
   const [revisions, setRevisions] = useState<FamilyAppRevision[]>([]);
+  const [announcements, setAnnouncements] = useState<FamilyAnnouncementDto[]>([]);
+  const [annText, setAnnText] = useState('');
+  const [annStep, setAnnStep] = useState<'write' | 'preview' | 'done'>('write');
   const [loading, setLoading] = useState(true);
   const [authRequired, setAuthRequired] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -49,9 +55,14 @@ export function AppConsole({ groupId, search }: { groupId?: string; search?: str
 
   async function refresh() {
     if (!gid) return;
-    const [d, revs] = await Promise.all([getDraft(gid), getRevisions(gid)]);
+    const [d, revs, anns] = await Promise.all([
+      getDraft(gid),
+      getRevisions(gid),
+      getAnnouncements(gid).catch(() => []),
+    ]);
     setDraft(d);
     setRevisions(revs);
+    setAnnouncements(anns);
   }
 
   useEffect(() => {
@@ -142,6 +153,23 @@ export function AppConsole({ groupId, search }: { groupId?: string; search?: str
     }
   }
 
+  async function sendAnnouncement() {
+    if (!gid || !annText.trim()) return;
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const sent = await createAnnouncement(gid, annText.trim());
+      setAnnouncements(prev => [sent, ...prev]);
+      setAnnStep('done');
+      setNotice('أُرسل الإعلان بنجاح.');
+    } catch {
+      setError('تعذّر إرسال الإعلان الآن.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
   const head = draft.branding;
   const activeRevId = draft.publishedRevisionId;
 
@@ -208,7 +236,80 @@ export function AppConsole({ groupId, search }: { groupId?: string; search?: str
         {tab === 'announcements' && (
           <div className="card flow">
             <h2 className="subtitle">إعلانات العائلة</h2>
-            <p className="hint">تصل الإعلانات الجماعية بنص عام على شاشة القفل ووفق سياسة التوقيت المركزية في قُربى.</p>
+            {draft.status !== 'published' || draft.entitlementState === 'expired' ? (
+              <p className="hint">إرسال الإعلانات متاح بعد نشر التطبيق وفي حالة التفعيل.</p>
+            ) : (
+              <>
+                {annStep === 'write' && (
+                  <>
+                    <label className="field">
+                      <span>نص الإعلان</span>
+                      <textarea
+                        rows={3}
+                        maxLength={280}
+                        value={annText}
+                        onChange={e => setAnnText(e.target.value)}
+                        placeholder="مثال: لقاء العائلة يوم الجمعة بعد العصر"
+                      />
+                    </label>
+                    <button
+                      type="button"
+                      className="btn primary"
+                      disabled={!annText.trim() || busy}
+                      onClick={() => setAnnStep('preview')}
+                    >
+                      عاين الإعلان
+                    </button>
+                  </>
+                )}
+                {annStep === 'preview' && (
+                  <>
+                    <div className="note flow">
+                      <b>قُربى</b>
+                      <span>لديك إشعار جديد</span>
+                      <small className="hint">صادر عن {head.notifName || head.shortName}</small>
+                    </div>
+                    <div className="card flow">
+                      <b>نص الإعلان داخل التطبيق</b>
+                      <p>{annText}</p>
+                    </div>
+                    <p className="hint">
+                      يُرسل الإشعار وفق سياسة التوقيت المركزية في قُربى، بنص عام على شاشة القفل دون أسماء أو تفاصيل.
+                    </p>
+                    <div className="row-actions">
+                      <button type="button" className="btn primary" disabled={busy} onClick={() => void sendAnnouncement()}>
+                        {busy ? 'جارٍ الإرسال…' : 'تأكيد الإرسال'}
+                      </button>
+                      <button type="button" className="btn quiet" disabled={busy} onClick={() => setAnnStep('write')}>
+                        تعديل النص
+                      </button>
+                    </div>
+                  </>
+                )}
+                {annStep === 'done' && (
+                  <>
+                    <p className="note" role="status">تم إرسال الإعلان إلى أفراد العائلة الموثقين.</p>
+                    <button
+                      type="button"
+                      className="btn quiet"
+                      onClick={() => { setAnnText(''); setAnnStep('write'); }}
+                    >
+                      إعلان جديد
+                    </button>
+                  </>
+                )}
+              </>
+            )}
+            {announcements.length > 0 && (
+              <ul className="edits" aria-label="الإعلانات السابقة">
+                {announcements.map(a => (
+                  <li key={a.id} className="edit">
+                    <p>{a.body}</p>
+                    <small className="hint">وصل إلى {toArabicDigits(a.recipientCount)} عضو</small>
+                  </li>
+                ))}
+              </ul>
+            )}
           </div>
         )}
 

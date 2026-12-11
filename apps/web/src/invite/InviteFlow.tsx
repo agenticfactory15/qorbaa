@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { LogoMark } from '../Logo';
 import { PeopleCount } from '../frame/PeopleCount';
 import { ChooseSignIn } from '../auth/AuthScreens';
+import { BrandHeader, useHostBranding } from '../family-apps/branding';
 import { getInvite, notMe, NotFound, verifyFather, type InviteView } from './api';
 
 // Personal invitation, steps 1–3 and 3d («احفظ دخولك») of UX-SPEC §8.1. Step 4 (profile questions) and 5 (first step)
@@ -45,15 +46,20 @@ export function InviteFlow({ token }: { token: string }) {
     try { show(await notMe(token), 'not-me'); } catch (err) { setScreen(err instanceof NotFound ? 'invalid' : 'offline'); } finally { setBusy(false); }
   }
 
+  const { app: hostApp } = useHostBranding();
   const v = view;
   const askReview = v && `https://wa.me/?text=${encodeURIComponent(`السلام عليكم يا ${v.inviterName}، حاولت الدخول إلى قُربى برابط دعوتك ولم يتطابق اسم والدي مع ما في الشجرة. هل تراجع بياناتي؟`)}`;
 
   return (
     <main className="screen invite" aria-busy={screen === 'loading'}>
-      <header className="brand brand-sm">
-        <LogoMark size={40} />
-        <span className="wordmark-sm">قُربى</span>
-      </header>
+      {hostApp ? (
+        <BrandHeader />
+      ) : (
+        <header className="brand brand-sm">
+          <LogoMark size={40} />
+          <span className="wordmark-sm">قُربى</span>
+        </header>
+      )}
       <PeopleCount />
 
       {screen === 'loading' && <p className="muted" role="status">لحظة…</p>}

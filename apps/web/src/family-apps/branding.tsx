@@ -78,7 +78,12 @@ export function reapplyHostBranding(): boolean {
 }
 
 export function resetHostBranding(): void {
+  loadPromise = null;
   applyHostBranding(null);
+}
+
+export function getHostBranding(): HostBrandingInput | null {
+  return state.app;
 }
 
 export function useHostBranding(): HostBrandingState {
@@ -91,9 +96,17 @@ export function useHostBranding(): HostBrandingState {
   );
 }
 
-export async function loadHostBranding(): Promise<void> {
-  const app = await getHostApp();
-  if (app) applyHostBranding(app);
+let loadPromise: Promise<HostBrandingInput | null> | null = null;
+
+export function loadHostBranding(): Promise<HostBrandingInput | null> {
+  if (state.app) return Promise.resolve(state.app);
+  if (typeof fetch !== 'function') return Promise.resolve(null);
+  return (loadPromise ??= getHostApp()
+    .then(app => {
+      if (app) applyHostBranding(app);
+      return app;
+    })
+    .catch(() => null));
 }
 
 export const LOGO_SYMBOLS = ['دوائر', 'نخلة', 'نجمة', 'بيت', 'هلال', 'الحرف الأول'] as const;
@@ -173,5 +186,29 @@ export function AppBrandIcon({
         <SymbolPath index={symbol} color={fg} />
       )}
     </svg>
+  );
+}
+
+export function BrandHeader() {
+  const { app } = useHostBranding();
+  if (!app) return null;
+  const label = app.branding?.name ?? app.branding?.shortName ?? 'قُربى';
+  return (
+    <header className="brand brand-sm">
+      <AppBrandIcon
+        shortName={app.branding?.shortName ?? label}
+        theme={app.branding?.theme}
+        primary={app.branding?.themeColor}
+        secondary={app.branding?.secondaryColor}
+        logoMode={app.branding?.logoMode}
+        symbol={app.branding?.symbol}
+        logoDataUrl={app.branding?.logoDataUrl}
+        size={40}
+      />
+      <div className="flow">
+        <span className="wordmark-sm">{label}</span>
+        {app.coBranded && <small className="hint">بدعم قُربى</small>}
+      </div>
+    </header>
   );
 }

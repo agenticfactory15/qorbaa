@@ -73,4 +73,17 @@ export class FamilyAppsController {
     const s = await this.sessions.require(req);
     return this.apps.rollback(s.accountId, groupId, Number(version));
   }
+
+  @Get('family-apps/:groupId/announcements')
+  async listAnnouncements(@Req() req: Request, @Param('groupId') groupId: string) {
+    const s = await this.sessions.require(req);
+    return this.apps.listAnnouncements(s.accountId, groupId);
+  }
+
+  @Post('family-apps/:groupId/announcements')
+  @HttpCode(201)
+  async createAnnouncement(@Req() req: Request, @Param('groupId') groupId: string, @Body() body: Record<string, unknown> | undefined) {
+    const s = await this.sessions.require(req);
+    return this.apps.createAnnouncement(s.accountId, groupId, body?.body);
+  }
 }

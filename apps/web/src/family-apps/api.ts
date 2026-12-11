@@ -101,6 +101,22 @@ export const rollbackRevision = (groupId: string, version: number) =>
     { method: 'POST' },
   );
 
+export interface FamilyAnnouncementDto {
+  id: string;
+  body: string;
+  recipientCount: number;
+  createdAt: string;
+}
+
+export const getAnnouncements = (groupId: string) =>
+  req<FamilyAnnouncementDto[]>(`/api/family-apps/${encodeURIComponent(groupId)}/announcements`);
+
+export const createAnnouncement = (groupId: string, body: string) =>
+  req<FamilyAnnouncementDto>(`/api/family-apps/${encodeURIComponent(groupId)}/announcements`, {
+    method: 'POST',
+    body: JSON.stringify({ body }),
+  });
+
 export const recordAppSignal = (
   appId: string,
   signal: 'install_accepted' | 'appinstalled' | 'standalone_launch' | 'member_exposure',
