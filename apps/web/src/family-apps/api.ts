@@ -125,3 +125,24 @@ export const recordAppSignal = (
     `/api/family-apps/${encodeURIComponent(appId)}/signal`,
     { method: 'POST', body: JSON.stringify({ signal }) },
   );
+
+export interface SuppressedMetric {
+  suppressed: boolean;
+  value: number | null;
+}
+
+export interface FamilyAppAnalyticsDto {
+  windowDays: number;
+  inviteOpens: SuppressedMetric;
+  installs: SuppressedMetric;
+  onboardingComplete: SuppressedMetric;
+}
+
+export const getAppAnalytics = (groupId: string) =>
+  req<FamilyAppAnalyticsDto>(`/api/family-apps/${encodeURIComponent(groupId)}/analytics`);
+
+export const recordAppMetric = (appId: string, kind: 'invite_open' | 'install' | 'onboarding_complete') =>
+  req<{ ok: boolean }>(`/api/family-apps/${encodeURIComponent(appId)}/metric`, {
+    method: 'POST',
+    body: JSON.stringify({ kind }),
+  });

@@ -5,12 +5,14 @@ import { Icon } from '../frame/Icon';
 import {
   createAnnouncement,
   getAnnouncements,
+  getAppAnalytics,
   getDraft,
   getRevisions,
   publishApp,
   rollbackRevision,
   saveDraft,
   type FamilyAnnouncementDto,
+  type FamilyAppAnalyticsDto,
   type FamilyAppDraft,
   type FamilyAppRevision,
 } from './api';
@@ -26,13 +28,27 @@ const CONSOLE_TABS = [
 
 type ConsoleTabId = (typeof CONSOLE_TABS)[number]['id'];
 
-const ENTITLEMENT_LABEL: Record<string, string> = {
+const ENTITLEMENT_LABEL = {
   trial: 'فترة تجريبية مفعّلة',
   active: 'التطبيق مفعّل',
   grace: 'فترة سماح انتقالية',
   expired: 'انتهت الصلاحية — قُربى العام متاح للأعضاء',
   suspended: 'موقوف — قُربى العام متاح للأعضاء',
-};
+  retired: 'متوقف — قُربى العام متاح للأعضاء',
+} as const;
+
+function effectiveStatusLabel(draft: FamilyAppDraft): string {
+  if (draft.status === 'suspended') return ENTITLEMENT_LABEL.suspended;
+  if (draft.status === 'retired') return ENTITLEMENT_LABEL.retired;
+  return (ENTITLEMENT_LABEL as Record<string, string>)[draft.entitlementState] ?? draft.entitlementState;
+}
+
+function formatMetricCell(metric?: { suppressed?: boolean; value?: number | null }): string {
+  if (!metric || metric.suppressed || metric.value === null || metric.value === undefined || (metric.value >= 1 && metric.value < 5)) {
+    return 'أقل من ٥';
+  }
+  return toArabicDigits(metric.value);
+}
 
 function resolveGroupId(groupId?: string, search = typeof location !== 'undefined' ? location.search : ''): string | null {
   return groupId ?? new URLSearchParams(search).get('groupId');
@@ -44,6 +60,8 @@ export function AppConsole({ groupId, search }: { groupId?: string; search?: str
   const [draft, setDraft] = useState<FamilyAppDraft | null>(null);
   const [revisions, setRevisions] = useState<FamilyAppRevision[]>([]);
   const [announcements, setAnnouncements] = useState<FamilyAnnouncementDto[]>([]);
+  const [analytics, setAnalytics] = useState<FamilyAppAnalyticsDto | null>(null);
+  const [analyticsError, setAnalyticsError] = useState(false);
   const [annText, setAnnText] = useState('');
   const [annStep, setAnnStep] = useState<'write' | 'preview' | 'done'>('write');
   const [loading, setLoading] = useState(true);
@@ -55,14 +73,16 @@ export function AppConsole({ groupId, search }: { groupId?: string; search?: str
 
   async function refresh() {
     if (!gid) return;
-    const [d, revs, anns] = await Promise.all([
+    const [d, revs, anns, stats] = await Promise.all([
       getDraft(gid),
       getRevisions(gid),
       getAnnouncements(gid).catch(() => []),
+      getAppAnalytics(gid).then(s => { setAnalyticsError(false); return s; }).catch(() => { setAnalyticsError(true); return null; }),
     ]);
     setDraft(d);
     setRevisions(revs);
     setAnnouncements(anns);
+    setAnalytics(stats);
   }
 
   useEffect(() => {
@@ -172,6 +192,8 @@ export function AppConsole({ groupId, search }: { groupId?: string; search?: str
 
   const head = draft.branding;
   const activeRevId = draft.publishedRevisionId;
+  const locked = draft.status === 'suspended' || draft.status === 'retired' || draft.entitlementState === 'expired';
+  const primaryStatusLabel = effectiveStatusLabel(draft);
 
   return (
     <section className="flow fa-console" aria-labelledby="fa-con-h">
@@ -213,24 +235,55 @@ export function AppConsole({ groupId, search }: { groupId?: string; search?: str
 
       <div id={`fa-con-panel-${tab}`} role="tabpanel" className="flow">
         {tab === 'overview' && (
-          <div className="card flow">
-            <h2 className="subtitle">ملخص التطبيق</h2>
-            <p className="note">{ENTITLEMENT_LABEL[draft.entitlementState] ?? draft.entitlementState}</p>
-            <p className="hint">
-              حالة النشر:{' '}
-              {draft.status === 'published'
-                ? 'منشور'
-                : draft.status === 'suspended'
-                  ? 'موقوف مؤقتًا'
-                  : draft.status === 'retired'
-                    ? 'متوقف'
-                    : 'مسودة'}
-            </p>
-            <div className="row-actions">
-              <a className="btn primary" href={`/family-app/wizard?groupId=${encodeURIComponent(gid)}`}>تخصيص الهوية والمعاينة</a>
-              <a className="btn quiet" href={`/family-settings?family=${encodeURIComponent(gid)}`}>إعدادات العائلة</a>
+          <>
+            <div className="card flow">
+              <h2 className="subtitle">ملخص التطبيق</h2>
+              <p className="note">{primaryStatusLabel}</p>
+              <p className="hint">
+                حالة النشر:{' '}
+                {draft.status === 'published'
+                  ? 'منشور'
+                  : draft.status === 'suspended'
+                    ? 'موقوف مؤقتًا'
+                    : draft.status === 'retired'
+                      ? 'متوقف'
+                      : 'مسودة'}
+              </p>
+              {(locked || draft.entitlementState === 'grace') && (
+                <p className="note" role="status">
+                  يمكن لأفراد العائلة متابعة الوصول الكامل إلى بياناتهم وشجرتهم عبر قُربى العام دون انقطاع أو فقدان أي عضوية.
+                </p>
+              )}
+              <div className="row-actions">
+                <a className="btn primary" href={`/family-app/wizard?groupId=${encodeURIComponent(gid)}`}>تخصيص الهوية والمعاينة</a>
+                <a className="btn quiet" href={`/family-settings?family=${encodeURIComponent(gid)}`}>إعدادات العائلة</a>
+              </div>
             </div>
-          </div>
+            {(analytics?.inviteOpens || analyticsError) && (
+              <div className="card flow">
+                <h2 className="subtitle">إحصاءات آخر ٣٠ يومًا</h2>
+                {analyticsError || !analytics?.inviteOpens ? (
+                  <p className="hint">تعذّر تحميل الإحصاءات حاليًا.</p>
+                ) : (
+                  <>
+                    <p className="hint">أعداد إجمالية تحفظ الخصوصية؛ تُخفى الأرقام الفردية دون خمسة.</p>
+                    <div className="st-row">
+                      <span>فتح الدعوات</span>
+                      <b>{formatMetricCell(analytics.inviteOpens)}</b>
+                    </div>
+                    <div className="st-row">
+                      <span>التثبيتات</span>
+                      <b>{formatMetricCell(analytics.installs)}</b>
+                    </div>
+                    <div className="st-row">
+                      <span>إكمال الانضمام</span>
+                      <b>{formatMetricCell(analytics.onboardingComplete)}</b>
+                    </div>
+                  </>
+                )}
+              </div>
+            )}
+          </>
         )}
 
         {tab === 'announcements' && (
@@ -325,7 +378,7 @@ export function AppConsole({ groupId, search }: { groupId?: string; search?: str
         {tab === 'modules' && (
           <div className="card flow">
             <h2 className="subtitle">الأقسام الاختيارية والإشعارات</h2>
-            <fieldset className="choice" disabled={busy}>
+            <fieldset className="choice" disabled={busy || locked}>
               <legend>الأقسام الظاهرة في قائمة التطبيق</legend>
               {OPTIONAL_MODULE_LIST.map(m => {
                 const visible = !draft.hiddenModules.includes(m.key);
@@ -350,7 +403,7 @@ export function AppConsole({ groupId, search }: { groupId?: string; search?: str
               إخفاء القسم من القائمة فقط ولا يغيّر الصلاحيات ولا يحذف بيانات. وتبقى دائمًا: {CORE_MODULE_LABELS.join('، ')}.
             </p>
 
-            <fieldset className="choice" disabled={busy}>
+            <fieldset className="choice" disabled={busy || locked}>
               <legend>سياسة الإشعارات عند الانضمام</legend>
               <label className="choice-item">
                 <input
@@ -399,7 +452,7 @@ export function AppConsole({ groupId, search }: { groupId?: string; search?: str
                           <b>النسخة {toArabicDigits(r.version)}{isCurrent ? ' · الحالية' : ''}</b>
                           <small className="hint">{r.snapshot.branding?.name ?? head.name}</small>
                         </div>
-                        {!isCurrent && (
+                        {!isCurrent && !locked && (
                           <button
                             type="button"
                             className="btn quiet small"
@@ -417,7 +470,7 @@ export function AppConsole({ groupId, search }: { groupId?: string; search?: str
 
             <div className="card flow">
               <h2 className="subtitle">حالة التطبيق</h2>
-              <p className="hint">{ENTITLEMENT_LABEL[draft.entitlementState] ?? draft.entitlementState}</p>
+              <p className="hint">{primaryStatusLabel}</p>
               <p className="hint">التفعيل الإداري والحوكمة اليدوية ضمن نطاق هذا الإصدار، مع استمرار وصول الأعضاء المصرح لهم في قُربى العام.</p>
             </div>
           </div>

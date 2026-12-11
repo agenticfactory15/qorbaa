@@ -987,4 +987,139 @@ export class FamilyAppsService {
       };
     });
   }
+
+  // ---- Privacy-preserving KSA PostgreSQL analytics & manual entitlement (WP9 / Decision 6) ----
+
+  async recordMetric(req: Request, appId: string, rawKind: unknown) {
+    this.assertEnabled();
+    if (!UUID_RE.test(appId)) throw new BadRequestException({ error: 'app_id_invalid' });
+    const kind =
+      rawKind === 'invite_open' || rawKind === 'install' || rawKind === 'onboarding_complete'
+        ? rawKind
+        : null;
+    if (!kind) throw new BadRequestException({ error: 'metric_kind_invalid' });
+
+    const ip = req.ip || 'unknown';
+    await this.limits.consume({ bucket: 'family_app:metric_ip', max: 180, windowMinutes: 15 }, ip);
+    await this.limits.consume({ bucket: 'family_app:metric', max: 60, windowMinutes: 15 }, `${ip}:${appId}`);
+
+    const r = await this.pool.query<{ app_id: string }>(
+      `with eligible as (
+         select id
+           from family_app
+          where id = $1::uuid
+            and status = 'published'
+            and entitlement_state in ('trial', 'active', 'grace')
+       )
+       insert into family_app_daily_metric (app_id, day, invite_opens, installs, onboarding_complete)
+       select id, current_date, $2, $3, $4 from eligible
+       on conflict (app_id, day) do update
+         set invite_opens = family_app_daily_metric.invite_opens + excluded.invite_opens,
+             installs = family_app_daily_metric.installs + excluded.installs,
+             onboarding_complete = family_app_daily_metric.onboarding_complete + excluded.onboarding_complete
+       returning app_id`,
+      [appId, kind === 'invite_open' ? 1 : 0, kind === 'install' ? 1 : 0, kind === 'onboarding_complete' ? 1 : 0],
+    );
+    if (!r.rows[0]) throw new NotFoundException({ error: 'app_not_found' });
+    return { ok: true };
+  }
+
+  async getAnalytics(accountId: string, groupId: string) {
+    this.assertEnabled();
+    if (!UUID_RE.test(groupId)) throw new BadRequestException({ error: 'group_id_invalid' });
+    await this.requireModerator(accountId, groupId);
+
+    const suppressSmallCell = (raw: unknown) => {
+      const n = Math.max(0, Number(raw ?? 0));
+      return n >= 1 && n < 5 ? { suppressed: true, value: null } : { suppressed: false, value: n };
+    };
+
+    const app = (await this.pool.query<{ id: string }>('select id from family_app where kin_group_id = $1::uuid', [groupId])).rows[0];
+    if (!app) {
+      return {
+        windowDays: 30,
+        inviteOpens: { suppressed: false, value: 0 },
+        installs: { suppressed: false, value: 0 },
+        onboardingComplete: { suppressed: false, value: 0 },
+      };
+    }
+
+    const row = (await this.pool.query<{ invite_opens: string; installs: string; onboarding_complete: string }>(
+      `select coalesce(sum(invite_opens), 0)::bigint as invite_opens,
+              coalesce(sum(installs), 0)::bigint as installs,
+              coalesce(sum(onboarding_complete), 0)::bigint as onboarding_complete
+         from family_app_daily_metric
+        where app_id = $1
+          and day between current_date - 29 and current_date`,
+      [app.id],
+    )).rows[0]!;
+
+    return {
+      windowDays: 30,
+      inviteOpens: suppressSmallCell(row.invite_opens),
+      installs: suppressSmallCell(row.installs),
+      onboardingComplete: suppressSmallCell(row.onboarding_complete),
+    };
+  }
+
+  async adminSetEntitlement(adminAccountId: string, appId: string, body: Record<string, unknown>) {
+    this.assertEnabled();
+    if (!UUID_RE.test(appId)) throw new BadRequestException({ error: 'app_id_invalid' });
+
+    const validStatuses = new Set<AppRow['status']>(['draft', 'published', 'suspended', 'retired']);
+    const validStates = new Set(['trial', 'active', 'grace', 'expired']);
+
+    const nextStatus =
+      body.status !== undefined
+        ? typeof body.status === 'string' && validStatuses.has(body.status as AppRow['status'])
+          ? (body.status as AppRow['status'])
+          : null
+        : undefined;
+    const nextEntitlement =
+      body.entitlementState !== undefined
+        ? typeof body.entitlementState === 'string' && validStates.has(body.entitlementState)
+          ? body.entitlementState
+          : null
+        : undefined;
+
+    if (nextStatus === null || nextEntitlement === null || (nextStatus === undefined && nextEntitlement === undefined)) {
+      throw new BadRequestException({ error: 'entitlement_patch_invalid' });
+    }
+
+    const reason = typeof body.reason === 'string' ? body.reason.replace(/[\x00-\x1F\x7F]/g, '').trim().slice(0, 300) : '';
+
+    return tx(this.pool, async c => {
+      const app = (await c.query<AppRow>('select * from family_app where id = $1::uuid for update', [appId])).rows[0];
+      if (!app) throw new NotFoundException({ error: 'app_not_found' });
+
+      const resolvedStatus = nextStatus ?? app.status;
+      const resolvedEntitlement = nextEntitlement ?? app.entitlement_state;
+      if (resolvedStatus === 'published' && !app.published_revision_id) {
+        throw new ConflictException({ error: 'not_published_yet' });
+      }
+
+      await c.query(
+        `update family_app
+            set status = $2,
+                entitlement_state = $3,
+                updated_at = now()
+          where id = $1::uuid`,
+        [appId, resolvedStatus, resolvedEntitlement],
+      );
+
+      await this.roles.audit(c, adminAccountId, 'family_app.entitlement', `family_app:${appId}`, {
+        prevStatus: app.status,
+        nextStatus: resolvedStatus,
+        prevEntitlementState: app.entitlement_state,
+        nextEntitlementState: resolvedEntitlement,
+        reason,
+      });
+
+      return {
+        id: app.id,
+        status: resolvedStatus,
+        entitlementState: resolvedEntitlement,
+      };
+    });
+  }
 }
