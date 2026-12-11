@@ -218,6 +218,17 @@ describe('R1 Phase 2 Owner Decisions — Web (D-273)', () => {
         expect(document.cookie).toContain('qurba_test_cookie=keep');
 
         if (typeof cleanupFn === 'function') cleanupFn();
+
+        // 3) ignoreInitialClaim ignores initial null->SW claim without consuming the update reload guard,
+        // and subsequent controllerchange triggers reload once after prior guard window expires
+        sessionStorage.clear();
+        reloadMock.mockClear();
+        const cleanupInit = mod.registerPwaUpdateRecovery({ ignoreInitialClaim: true });
+        mockServiceWorker.dispatchEvent(new Event('controllerchange'));
+        expect(reloadMock).toHaveBeenCalledTimes(0);
+        mockServiceWorker.dispatchEvent(new Event('controllerchange'));
+        expect(reloadMock).toHaveBeenCalledTimes(1);
+        cleanupInit();
       } finally {
         Object.defineProperty(window, 'location', {
           configurable: true,
