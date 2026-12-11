@@ -173,9 +173,8 @@ The recommended order (plan §6, D-273) is: WP8 → WP0 contracts → WP2 → WP
 - **WP0 contracts: Approved design (done).**
   - C0–C8 and §R live in `FAMILY-APPS-CONTRACTS.md`, and the reuse matrix exists.
   - Remaining: keep §R current, adding each new migration number before its PR.
-- **WP0-access (D-275, GAP-R5, #223): Stage 1 Implemented (#250).**
-  - **Done (Stage 1, PR #250):** central `AccessService` (`C0.1` predicate interface & `C0.2` SQL fragments including `appEligible` E3 v2 checks + `SAFE_SQL_REF` assertions), additive `family_id` columns + backfill (`067_wp0_access_family_id.sql`), 228-site/36-file inventory (`docs/architecture/WP0-ACCESS-INVENTORY.md`), 8/8 `wp0-access-matrix.test.ts` (full API `456/456`, 0 skipped), 9/9 review findings resolved.
-  - **Remaining (blocked on `U-5`):** Stages 2–5 callsite migration cutoffs (`U-5(c)`) and `same_name` / cross-family `hiddenFrom` policy decisions (`U-5(a)`, `U-5(b)`).
+- **WP0-access (D-275, D-286, GAP-R5, #223): Complete Stages 1–5 & E3 Consolidated (`067`, `072`).**
+  - **Done (Stage 1 `#250` + `U-5` Integrated R1):** central `AccessService` (`C0.2` predicates + `appEligible` / `appEligibleAccountsForGroup` + `activeLineageFamilyId/Ids` + `inLineageGroup` + `kinNodes`), additive `family_id` columns + unambiguous backfills (`067`, `072`), E3 consolidation in `FamilyAppsService`, `U-5(a)` protected-identity suppression (`same_name` & `add-options` zero-leak), `U-5(b)` cross-family `presence.ts` (`seesWoman` / `hiddenFrom`), and Stages 2–5 migration across all 12 protected modules (`feed`, `messages`, `gatherings`, `ihsan`, `games`, `timeline`, `policy`, `moderation`, `catalog`, `changes`, `relatives`, `family-apps`) enforced by an automated zero-component static guardrail in `services/api/test/u5-gap-r5-complete.test.ts`. See [WP0-ACCESS-INVENTORY.md](architecture/WP0-ACCESS-INVENTORY.md).
 
 ### WP1 Import decisions (#234 D, F1): Implemented (#244 server, #245 UI)
 
@@ -369,18 +368,30 @@ Load nothing else unless needed.
 
 ---
 
-## 6. Unresolved decisions (do not resolve them yourself; ask the owner)
+## 6. Owner decisions U-1..U-8 & Superseded Acceptance Test Adjustments
 
-| ID | Question | Status | Blocks | Can proceed independently |
-|---|---|---|---|---|
-| U-1 | **D-152 interpretation (#244).** On an import undo, a link between a kept person and an existing person is moved to the existing person's own record. If the same link already exists there, the import's copy is deleted. Before, it was deleted outright. Keep the move, or delete? | Raised to the owner; no answer | The merge of #244 | Everything else |
-| U-2 | **iOS install evidence.** D-274 decides the policy: lock at an install signal OR at first exposure to members. Still open: which iOS signals are observable in practice (`appinstalled` is absent on iOS; standalone launch, SSO handoff). This cannot be verified without a physical iOS device on staging. | Policy decided; evidence open | WP5/WP6 sign-off, WP7 device acceptance | WP5/WP6 code behind a flag, using the first-exposure lock, which needs no iOS signal |
-| U-3 | **Server/ops window for WP5.** Wildcard TLS, DNS, per-host routing and the `VAPID_SUBJECT` production change need owner authorisation and a coordinated window. | Not requested yet | Deploying WP5/WP7 | WP5 code and tests |
-| U-4 | **Security-review gate.** Plan §"Security review": a dedicated review before WP3/WP4 merge (SSO, per-host manifest, upload). Does it apply to #246 now, or only once WP5 exists? | Not raised | The merge of #246 (possibly) | WP3 UI, WP4 |
-| U-5 | **GAP-R5 residue (#223).** D-275 decides the mechanism (central AccessService plus `family_id`). Stage 1 (`AccessService` + `067` backfill + 228-site inventory `docs/architecture/WP0-ACCESS-INVENTORY.md`) is implemented in `#250`. Still open: (a) `same_name` returns `personId` for a hidden person (the WP2 sheet depends on it); (b) `hiddenFrom` does not span other families; (c) owner sign-off on Stages 2–5 migration order. | Mechanism & Stage 1 done (`#250`); policy & Stages 2–5 open | WP0-access Stages 2–5; WP2 F3-11 completion | All implemented R1 PRs (`#241..#254`) |
-| U-6 | **Production migrations 063–071 and deploy.** | Awaiting owner | Release | Nothing else |
-| U-7 | **WP3 policy details** (raised in review, kept as the tests define them): an empty wave waits 7 days; the family-link inviter relation is the fixed «أحد أفراد العائلة»; who edits custom N, and from which screen. | Defaults in place | Nothing | Everything |
-| U-8 | **API compatibility.** `POST /persons/:id/relatives` now requires `confirm` and a fingerprint (#242). An installed older web/Android client that saves without preview will get 400. Does an old Android shell (PR #193 stack) call this endpoint? Check before releasing #242; the owner may want a transition window. | Not raised | Release of #242 | Development |
+All eight questions (`U-1..U-8`) were decided by the owner on 2026-12-11 (`D-280..D-288`):
+
+| ID | Owner Decision (`D-280..D-288`) | Engineering Disposition on `integration/family-apps-r1` | Remaining Gate |
+|---|---|---|---|
+| U-1 | Safe selective import rollback (`D-280`) | Implemented `POST /api/imports/:id/rollback/preview`, SHA-256 fingerprint revalidation (`409 stale_rollback_preview`), selective transfer & ambiguous audit referral | None (automated verification passed) |
+| U-2 | Permanent address lock (`D-274`) & device gate (`D-281`) | Preserved `D-274`; no browser evidence claimed as physical device | Physical iOS/Android test on staging |
+| U-3 | Minimal executable infra plan (`D-282`) | Authored [FAMILY-APPS-INFRA-PLAN.md](operations/FAMILY-APPS-INFRA-PLAN.md); linked from `DEPLOYMENT-REQUIREMENTS.md` | Owner staging & prod cutover execution |
+| U-4 | Integrated R1 security review (`D-283`) | Integrated candidate prepared for independent review across all 8 U-4 security domains | Independent review & Codex sign-off |
+| U-5 | Protected identity + cross-family privacy + GAP-R5 (`D-284..D-286`) | `U-5(a)` zero-leak `same_name`/`add-options`; `U-5(b)` `presence.ts` cross-family protection; `U-5(c)` migration `072` & 12-dir `AccessService` + E3 consolidation | None (automated verification passed) |
+| U-6 | Integrated release candidate (`D-283`) | Consolidated `#240..#255` + `063–072` on `integration/family-apps-r1` (`main` untouched) | Owner merge & production deploy authorization |
+| U-7 | Immediate empty waves & custom N (`D-287`) | Empty wave 1 -> wave 2 -> `expired_unlinked` immediately; `'أحد أفراد العائلة'` fallback; `Governance.tsx` custom `1..3` | None (automated verification passed) |
+| U-8 | PWA update only + review fixes (`D-288`) | Hardened `sw.js` & loop-guarded `pwa-update.ts`; removed fixed `10/60m` announcement quota; fixed WP4 reminder-dismissal completion bug | None |
+
+### Superseded test adjustments (per D-273 transparency rule)
+
+| Test File | Adjustment Made | Owner Decision / Justification |
+|---|---|---|
+| `services/api/test/wp4-relatives-reminders.test.ts:142-153` | Updated assertion so closing a reminder never excludes the item from `applies` in completion | Owner review correction (`D-288`): dismissing a reminder must not imply category completion |
+| `services/api/test/join-verification.test.ts` (`W3-02/03/06/17/21`) & `join-verification-review.test.ts` | Updated `add()` calls to preview+confirm `addRelative()`, empty-wave test (`W3-17`) to assert immediate advance to `expired_unlinked`, and `previewKin` pending-scope & `'أحد أفراد العائلة'` assertions | WP2 C2 preview/confirm contract + Owner `U-7` (`D-287`) immediate empty-wave progression & generic wording |
+| `services/api/test/owner-notes-tree.test.ts:53` | Replaced `hidden > 0` assertion in `add-options` with `hidden === 0` and `mother === null` | Owner `U-5(a)` (`D-284`): never expose hidden living woman IDs or hidden counts |
+| `services/api/test/wp0-access-matrix.test.ts:30-35` | Updated `joinPerson()` helper to supply grandfather `'سعد'` when `checkWith === 'grandfather'` | WP3 `D-279` (`join.service` never asks what the invite disclosed) |
+| `services/api/test/cross-family.test.ts:164,166,171` | Excluded family-wide `'verified'` post from cross-family close relatives (`fahd`, `abdullah`), keeping `'close'` and `'mahrams_women'` and intra-family `'verified'` (`cousinCookie`) | Owner `FB-AC01` / `D-275` / `U-5(c)` (`D-286`): `'verified'` never crosses family boundaries |
 
 ---
 

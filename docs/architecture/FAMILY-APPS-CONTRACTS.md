@@ -68,14 +68,10 @@
 
 **Recommendation: B.** It is the owner-approved outcome without mutating genealogy data, it reuses `limitedRelatives`, `lineageGroup`, `roles` and `policy.allowed`, and it gives #223 one matrix to verify. Because A and B differ materially in data risk and cost, **Q6 goes to the owner**. Until then, no package changes access code. Work that does not touch access continues (WP8, the contract drafts, the WP2 preview/save split).
 
-**Staging (if B):**
-1. `AccessService` with unit tests on the role × effect × resource matrix (#223 synthetic fixtures), plus the `family_id` columns and backfill.
-2. Family services (class C).
-3. Admin, governance, imports and moderation (class D).
-4. Person visibility (class A, `policy.allowed` first line).
-5. Remove the remaining inline component checks. A lint rule flags new `component_id =` access SQL outside the kinship module.
-
-Each stage is its own PR with #223 evidence.
+**Implementation Status (`D-275`, `D-286` / `U-5`, 2026-12-11 — Complete):**
+1. **Stage 1 (`#250`, `067`)**: `AccessService` (`C0.2` predicates + SQL fragments `IN_LINEAGE_FAMILY_SQL`, `SAME_LINEAGE_FAMILY_SQL`) and additive `family_id` on `post`, `gathering`, `direct_help`, `timeline_share`.
+2. **Stages 2–5 & `U-5(c)` (`072`, integrated R1)**: added nullable `family_id` + unambiguous active-lineage backfill on `need_request` & `content_report` (plus nullable `gathering.component_id`); migrated all 12 protected modules (`feed`, `messages`, `gatherings`, `ihsan`, `games`, `timeline`, `policy`, `moderation`, `catalog`, `changes`, `relatives`, `family-apps`) to `AccessService` / `family_id` / `group_id` with an automated zero-`component_id`/`componentOf` static guardrail (`test/u5-gap-r5-complete.test.ts`); added `ATTACHED_FAMILY_PERSONS_SQL` & `kinNodes` without splitting graph components; consolidated E3 in `FamilyAppsService` (`eligibility()` & `announce()`) onto `AccessService.appEligible` / `appEligibleAccountsForGroup`.
+3. **`U-5(a)` & `U-5(b)` (`D-284`, `D-285`)**: suppressed hidden living women in `same_name` and `add-options` (`hidden: 0`, hidden `personId` removed from API/UI); enforced `presence.ts` (`seesWoman`, `hiddenFrom`) across disconnected cross-family women while preserving bridged cross-family kinship.
 
 ## C1. Matching (people and families)
 - **One matcher per question; no fourth matcher:**
@@ -83,7 +79,8 @@ Each stage is its own PR with #223 evidence.
   - family by name and tribe: `join.service` `families()`/`match()`;
   - duplicates inside an import file: `imports/duplicates.ts` and `choices.ts`.
 - **Shared parts** (extracted from the current code, owned by WP2): name normalisation and `family_key`, and the result type `MatchResult = { kind: 'none' | 'one' | 'ambiguous'; person?; next?; scope: 'same_family' | 'other_family' | 'limited' }`.
-- **Results are filtered by `seePerson`.** A hidden or protected candidate is reported to the caller as `none`, with the generic text «لم نجد هذا الشخص مسجلًا…» (F3-11).
+- **Results are filtered by `seePerson` / `hiddenFrom` (`U-5(a)`, `D-284`).** Protected living records never leak via exact/ambiguous matches, `same_name`, `add-options.hidden` counts, or family matching (`matchRelative` omits `personId` for limited links and `add()` skips `same_name` for hidden women).
+- **Single E3 source of truth (`U-5(c)`, `D-286`):** `FamilyAppsService` delegates app & announcement eligibility to `AccessService.appEligible` / `appEligibleAccountsForGroup`.
 
 ## C2. Add relatives: preview never writes; save only after confirmation (owner: WP2)
 - **Today:** `RelativesService.add()` runs the validations and `matchRelative` **inside the write transaction** (`relatives.service.ts:545–600`). In search mode with no match it proceeds to create the record.
@@ -118,8 +115,11 @@ Each stage is its own PR with #223 evidence.
   - `sameAs` merge of duplicates: never automatic (D-042), never in bulk (F1-03).
 - Every create or link is in one change set, attributed, and revertible (D-042, #224).
 
-## C4. Identity verification (owner: WP3)
+## C4. Identity verification (owner: WP3; updated `U-7` / `D-287`)
 - Reuse `invites.verify()` (personal), the `join` claim, questions and votes (D-153, GAP-R1/R2/R3), and the 057 hashed-ticket pattern for SSO (ADR-2).
+- Empty confirmation waves (0 eligible askee candidates) advance immediately from wave 1 to wave 2, and immediately refer empty wave 2 to `expired_unlinked` for moderator assistance (`U-7`), while non-empty waves preserve the 7-day TTL and 2-wave limit.
+- Family-link claims keep `'أحد أفراد العائلة'` when inviter relation is unknown or protected by privacy, revealing the actual relation only when known and permitted.
+- Family governance exposes `flexible` (1), `balanced` (2), `conservative` (moderator), and `custom` (1..3); an `info_incorrect` objection triggers review and is never overridden by extra positive votes.
 - No second challenge store.
 - Switching origin never carries or skips verification (F4-06).
 
@@ -139,6 +139,7 @@ Each stage is its own PR with #223 evidence.
   - (b) the reminder state: closed or reopened, with a timestamp.
 - **Rules:**
   - Closing a reminder never changes the data or the join facts.
+  - Dismissing a reminder never implies category completion (`ProfileService.completion` counts `items.filter(i => i.state !== 'none')`, keeping closed items in `applies`, `D-288`).
   - A reminder disappears when its goal is met (derived), whatever its stored state.
   - The indicator is for reminding, never for rating the user.
 - **Storage:** the smallest sustainable choice, decided in WP4. Extend the existing prefs if they fit (a)+(b) cleanly; otherwise one small table.
@@ -176,6 +177,7 @@ Numbers are assigned here, in order, against the latest `main` **at the start of
 | 069 (taken) | `sso_handoff_ticket` (PR #251) | WP5 | — |
 | 070 (taken) | `account.selected_app_id`, `device.app_id`, push lane, `onboarding_push_exception` (PR #251) | WP5 | — |
 | 071 (taken) | `family_announcement` (WP7) + `family_app_daily_metric` (WP9 consumes), authored by WP7 (PR #253) | WP7 | WP5 |
+| 072 (taken) | `family_id` on `need_request` & `content_report` + unambiguous active-lineage backfill; nullable `gathering.component_id` (`U-5(c)`, `D-286`) | WP0-access | 067 |
 
 **Shared file ownership:**
 - `relatives.service.ts`, `relative-match.ts`, `AddRelativeSheet`: WP2.
