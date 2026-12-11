@@ -183,7 +183,12 @@ export function AddRelativeSheet({ node, onClose, onAdded, initial = null }: { n
     {
       if (err instanceof ApiError && err.code === 'same_name' && typeof err.detail.personId === 'string' && mode !== 'link') {
         setSame({ personId: err.detail.personId, mode });
-      } else if (err instanceof ApiError && err.code === 'relative_match_missing') setMatchPrompt('missing');
+      } else if (err instanceof ApiError && err.code === 'relative_match_missing') {
+        if (!inherited && (family.trim() || selectedFamily)) {
+          setMatchPrompt(null);
+          setError('تعذّر الربط بالبيانات المدخلة. راجع اسم العائلة والأسماء التي تعرفها.');
+        } else setMatchPrompt('missing');
+      }
       else if (err instanceof ApiError && err.code === 'relative_ask_name') {
         const index = typeof err.detail.ask === 'number' ? err.detail.ask - 2 : null;
         if (index === 0) setAskFather(true); // the server could not tell the line from what is known: only then ask
@@ -332,7 +337,7 @@ export function AddRelativeSheet({ node, onClose, onAdded, initial = null }: { n
             <div className="row-btns">
               <button type="button" className="btn primary" disabled={busy} onClick={confirmReview}>
                 {review.preview.outcome === 'will_link_existing' || review.preview.outcome === 'will_link_other_family' ? 'أكّد الربط' : 'أكّد الإضافة'}</button>
-              {(review.preview.outcome === 'will_link_existing' || review.preview.outcome === 'will_link_other_family') && review.mode === 'search' && (
+              {review.preview.outcome === 'will_link_existing' && review.mode === 'search' && (
                 <button type="button" className="btn quiet" disabled={busy} onClick={() => { setReview(null); void submit(null, 'new'); }}>أضف شخصًا آخر بهذا الاسم</button>)}
               <button type="button" className="btn quiet" disabled={busy} onClick={() => setReview(null)}>عدّل البيانات</button>
             </div>
@@ -371,8 +376,10 @@ export function AddRelativeSheet({ node, onClose, onAdded, initial = null }: { n
             {matchPrompt && (
               <div className="card flow" role="status">
                 <p>{matchPrompt === 'ambiguous' ? 'الأسماء المتاحة لا تكفي لاختيار سجل واحد.'
-                  : 'لم نجد سجلًا مطابقًا. يمكنك إضافة القريب هنا وربطه لاحقًا إذا أُضيف سجله أو استُكمل في عائلته.'}</p>
-                <button type="button" className="btn primary" disabled={busy} onClick={() => void submit(null, 'new')}>أضف القريب الآن</button>
+                  : !inherited && (family.trim() || selectedFamily) ? 'تعذّر الربط بالبيانات المدخلة. راجع اسم العائلة والأسماء التي تعرفها.'
+                  : 'لم نجد سجلًا مطابقًا. يمكنك إضافة القريب هنا.'}</p>
+                {(inherited || (!family.trim() && !selectedFamily)) &&
+                  <button type="button" className="btn primary" disabled={busy} onClick={() => void submit(null, 'new')}>أضف القريب الآن</button>}
               </div>
             )}
             {same && relation && (() => {

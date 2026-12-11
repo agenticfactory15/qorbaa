@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ged } from '@qurba/gedcom';
 import { normalizeName } from '@qurba/arabic';
+import { createPerson } from '../src/persons/persons';
 import { matchRelative } from '../src/persons/relative-match';
 import { originGuard } from '../src/config/security';
 import { GOOGLE_HTTP, type HttpPost } from '../src/identity/google.service';
@@ -151,6 +152,49 @@ describe.skipIf(!testUrl)('R1 implementation regression', () => {
     expect(await matchRelative(...args, async ids => new Set(ids))).toEqual({ kind: 'none' });
     expect(await matchRelative(...args, async ids => new Set(ids.filter(id => id !== visible))))
       .toMatchObject({ kind: 'one', person: { id: visible } });
+  });
+
+  it('contains unavailable cross-family linking without exposing or copying a protected record', async () => {
+    const fahd = await verified(ctx, 'fahd');
+    const noura = await verified(ctx, 'noura');
+    const family = 'عائلة المثال';
+    const { id: familyId } = (await ctx.pool.query<{ id: string }>(
+      "insert into kin_group(kind, name) values ('family', $1) returning id", [family])).rows[0]!;
+    const person = (given: string, gender: 'm' | 'f') => createPerson(ctx.pool, {
+      name: { given, father: 'زيد' }, gender, life: 'alive', createdBy: null, groupId: familyId,
+    });
+    const male = await person('راشد', 'm');
+    const path = (viewer: 'fahd' | 'noura') => `/api/persons/${ctx.demo.persons[viewer]}/relatives`;
+    const refusal = { error: 'relative_match_missing' };
+    const count = async () => (await ctx.pool.query(
+      'select (select count(*) from person) people, (select count(*) from relation) links, (select count(*) from gov_request) reviews')).rows[0];
+    const input = { relation: 'wife', name: { given: 'ريم', family, father: 'زيد' }, alive: true };
+    for (let i = 0; i < 2; i++) {
+      const before = await count();
+      for (const match of ['search', 'link', 'new', undefined]) {
+        const body = { ...input, options: { match, familyId } };
+        await ctx.http().post(path('fahd') + '/preview').set('Cookie', fahd).send(body).expect(409, refusal);
+        await ctx.http().post(path('fahd')).set('Cookie', fahd)
+          .send({ ...body, confirm: true, fingerprint: 'invalid' }).expect(409, { error: 'stale_preview', outcome: 'stale_preview' });
+      }
+      await ctx.http().post(path('fahd') + '/preview').set('Cookie', fahd)
+        .send({ ...input, options: { match: 'new' } }).expect(409, refusal);
+      expect(await count()).toEqual(before);
+      if (i === 0) await person('ريم', 'f');
+    }
+
+    const beforeLink = await count();
+    const body = { relation: 'husband', name: { given: 'راشد', family, father: 'زيد' }, alive: true,
+      options: { match: 'search', familyId } };
+    const preview = await ctx.http().post(path('noura') + '/preview').set('Cookie', noura).send(body).expect(200);
+    expect(preview.body).toMatchObject({ outcome: 'will_link_other_family', effect: { creates: false, linksExisting: true } });
+    await ctx.http().post(path('noura')).set('Cookie', noura)
+      .send({ ...body, confirm: true, fingerprint: preview.body.fingerprint }).expect(200);
+    const afterLink = await count();
+    expect(afterLink.people).toBe(beforeLink.people);
+    expect(Number(afterLink.links)).toBe(Number(beforeLink.links) + 1);
+    const focus = await ctx.http().get(`/api/tree/family-focus/${male.personId}`).set('Cookie', noura).expect(200);
+    expect(focus.body.restricted).toBe(true);
   });
 
   it('requires and revalidates the preview, then retains a later confirmed parent relation', async () => {
