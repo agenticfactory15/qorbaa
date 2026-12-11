@@ -151,8 +151,7 @@ export function AddRelativeSheet({ node, onClose, onAdded, initial = null }: { n
         setFamilyResults(choices);
         if (choices.length) return;
         setSelectedFamily('');
-        setMatchPrompt('missing');
-        return;
+        // With no directory family to select, keep the surname as local name metadata.
       }
       const prepared = await prepareRelative(node.id, relation, { given, family: inherited ? undefined : family || undefined,
         father: fatherKnown && ancestors.length > 1 ? fatherName : ancestors[0], grandfather: ancestors[1] }, alive, child ? other : null, options);

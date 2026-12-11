@@ -629,15 +629,14 @@ export class RelativesService {
           }
         }
       }
-      // A cross-family link may only reuse a visible record. Whether a protected match exists
-      // must not change either the response or the ability to create a local copy.
-      const otherFamily = !inferred && (
-        (isId(opts.familyId) && opts.familyId !== nodeGroup) ||
-        (!!name.family && !(await c.query(
+      // A selected external tree must resolve to a visible record. A surname on its own
+      // is local name metadata, except when forcing creation instead of matching.
+      const externalTree = !inferred && isId(opts.familyId) && opts.familyId !== nodeGroup;
+      const forcingExternalCopy = !inferred && opts.match === 'new' && !!name.family &&
+        !(await c.query(
           'select 1 from kin_group where id = $1 and family_key(name) = family_key($2)', [nodeGroup, name.family],
-        )).rowCount)
-      );
-      if (otherFamily && (!smart || opts.match === 'new' || !matchGroup)) {
+        )).rowCount;
+      if (forcingExternalCopy || (externalTree && (!smart || opts.match === 'new' || !matchGroup))) {
         throw new ConflictException({ error: 'relative_match_missing' });
       }
       if (groupId && (smart || !name.family)) name.family = (await c.query<{ name: string }>('select name from kin_group where id = $1', [groupId])).rows[0]!.name;
@@ -671,7 +670,7 @@ export class RelativesService {
           }
         }
       }
-      if (otherFamily && !existing) throw new ConflictException({ error: 'relative_match_missing' });
+      if (externalTree && !existing) throw new ConflictException({ error: 'relative_match_missing' });
       if (existing) {
         const { rows: [target] } = await c.query<{ component_id: string }>(
           `select component_id from person where id = $1 and removed_at is null${dry ? '' : ' for update'}`, [existing.id]);
