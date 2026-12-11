@@ -37,3 +37,42 @@ export async function verified(ctx: Ctx, key: string, father = key === 'salman' 
   if (!r.body.verified) throw new Error(`could not verify ${key}`);
   return String(r.headers['set-cookie']).split(';')[0]!;
 }
+
+type Res = { status: number; body: any };
+type Pending = Promise<Res> & { expect(status: number, body?: unknown): Pending };
+const pending = (run: Promise<Res>): Pending => Object.assign(run, {
+  expect: (status: number, body?: unknown) => pending(run.then(r => {
+    if (r.status !== status) throw new Error(`expected ${status}, got ${r.status}: ${JSON.stringify(r.body)}`);
+    if (body !== undefined && JSON.stringify(r.body) !== JSON.stringify(body)) throw new Error(`expected body ${JSON.stringify(body)}, got ${JSON.stringify(r.body)}`);
+    return r;
+  })),
+});
+
+/**
+ * WP2 (contract C2): adds a relative the way the app does since the preview step. It previews; when the preview shows a
+ * match the member has not chosen yet (search mode), it stops there as the app does and answers 409
+ * `relative_match_found`; otherwise it saves with `confirm: true` and the preview's fingerprint. A preview with no
+ * fingerprint (a question) answers with the existing code the server put in `reason`.
+ * Tests of the preview/confirm contract itself are in relatives-preview.test.ts.
+ */
+export function addRelative(agent: ReturnType<typeof request>, cookie: string, path: string, body: Record<string, any>): Pending {
+  return pending((async () => {
+    const pv = await agent.post(`${path}/preview`).set('cookie', cookie).send(body);
+    if (pv.status !== 200) return pv;
+    const o = pv.body.outcome as string;
+    if ((o === 'will_link_existing' || o === 'will_link_other_family') && body?.options?.match === 'search') return { status: 409, body: { error: 'relative_match_found' } };
+    // A question or a refusal at preview keeps its existing code in `reason`, as the old single step answered it.
+    if (!pv.body.fingerprint) return { status: 409, body: pv.body.reason };
+    return await agent.post(path).set('cookie', cookie).send({ ...body, confirm: true, fingerprint: pv.body.fingerprint });
+  })());
+}
+
+/** WP2 part 3 (F3-01/F3-03): profile kin additions follow the same preview+confirm contract. */
+export function addKin(agent: ReturnType<typeof request>, cookie: string, body: Record<string, any>): Pending {
+  return pending((async () => {
+    const pv = await agent.post('/api/profile/kin/preview').set('cookie', cookie).send(body);
+    if (pv.status !== 200) return pv;
+    if (!pv.body.fingerprint) return { status: 409, body: pv.body.reason };
+    return await agent.post('/api/profile/kin').set('cookie', cookie).send({ ...body, confirm: true, fingerprint: pv.body.fingerprint });
+  })());
+}

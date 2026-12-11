@@ -4,7 +4,7 @@ import { CityPicker } from '../locations/CityPicker';
 import type { CitySelection } from '../profile/api';
 import { Icon } from '../frame/Icon';
 import { ApiError } from '../auth/api';
-import { addChoices, addRelative, getFacts, type AddChoices, type Names, prepareInvite, relativesErrorText, setFacts, waLink, type Facts, type PreparedInvite, type RelationKind, type YearV, childOptions, fatherCheck, motherOptions, sameAs, mergeMode, removePerson, removalMode, searchTree, setMother, type SearchHit, relativeFamilies, resolveEditedConnection, type RelativeFamily, leaveFamily } from './api';
+import { addChoices, batchRelatives, type BatchRowResult, prepareRelative, saveRelative, type AddPreview, getFacts, type AddChoices, type Names, prepareInvite, relativesErrorText, setFacts, waLink, type Facts, type PreparedInvite, type RelationKind, type YearV, childOptions, fatherCheck, motherOptions, sameAs, mergeMode, removePerson, removalMode, searchTree, setMother, type SearchHit, relativeFamilies, resolveEditedConnection, type RelativeFamily, leaveFamily } from './api';
 import { askPush } from '../notifications/push';
 import { MilkMotherChoice } from './MilkMotherChoice';
 import { RelativeFamilyMatch } from './RelativeFamilyMatch';
@@ -72,7 +72,9 @@ export function AddRelativeSheet({ node, onClose, onAdded, initial = null }: { n
   const [alive, setAlive] = useState<boolean | null>(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [added, setAdded] = useState<Awaited<ReturnType<typeof addRelative>> | null>(null);
+  const [added, setAdded] = useState<Awaited<ReturnType<typeof saveRelative>> | null>(null);
+  // WP2 (C2): what the addition would do, shown for review; nothing is saved until the member confirms.
+  const [review, setReview] = useState<{ body: Record<string, unknown>; preview: AddPreview; mode: 'search' | 'link' | 'new' } | null>(null);
   // Owner's note 23: what the sheet asks about (the father's wives, the husband's children, the parents' marriage).
   const [ch, setCh] = useState<AddChoices | null>(null);
   useEffect(() => { addChoices(node.id).then(setCh, () => setCh(null)); }, [node.id]);
@@ -99,12 +101,22 @@ export function AddRelativeSheet({ node, onClose, onAdded, initial = null }: { n
   const [familyResults, setFamilyResults] = useState<RelativeFamily[] | null>(null);
   const [selectedFamily, setSelectedFamily] = useState<string | null>(null);
   const [ancestors, setAncestors] = useState<string[]>(['']);
-  const [matchPrompt, setMatchPrompt] = useState<'found' | 'missing' | 'ambiguous' | null>(null);
+  const [matchPrompt, setMatchPrompt] = useState<'missing' | 'ambiguous' | null>(null);
   // D-133: the same name is already where this person would go (my wife, my child…): ask before adding a copy.
   const [same, setSame] = useState<{ personId: string; hidden: boolean; mode: 'search' | 'new' } | null>(null);
   const [notAdded, setNotAdded] = useState(false);
   // Owner, 2026-11-25: when the father is already known (a son of a man; a child of a wife whose husband is chosen) he is shown, never asked.
   const [askFather, setAskFather] = useState(false);
+  // Batch add UI (WP2 C2): add several relatives in one preview -> confirm pass.
+  const allowedOptions = OPTIONS(node.gender, { father: !!node.hasFather, mother: !!node.hasMother })
+    .filter(([k]) => !ch?.allowedRelations || ch.allowedRelations.includes(k));
+  const [batchMode, setBatchMode] = useState(false);
+  const [batchRows, setBatchRows] = useState<{ relation: RelationKind; given: string; alive: boolean | null }[]>([
+    { relation: 'son', given: '', alive: true },
+  ]);
+  const [batchPreview, setBatchPreview] = useState<{ payload: Record<string, unknown>[]; rows: BatchRowResult[] } | null>(null);
+  const [batchDone, setBatchDone] = useState<BatchRowResult[] | null>(null);
+  const existingInCategory = relation ? ch?.existingByCategory?.[relation] ?? [] : [];
   const sibling = relation === 'brother' || relation === 'sister';
   const child = relation === 'son' || relation === 'daughter';
   const fatherWives = relation === 'mother' && ch?.father && Array.isArray(ch.otherWivesOfFather) ? ch.otherWivesOfFather : [];
@@ -142,13 +154,36 @@ export function AddRelativeSheet({ node, onClose, onAdded, initial = null }: { n
         setMatchPrompt('missing');
         return;
       }
-      setAdded(await addRelative(node.id, relation, { given, family: inherited ? undefined : family || undefined,
-        father: fatherKnown && ancestors.length > 1 ? fatherName : ancestors[0], grandfather: ancestors[1] }, alive, child ? other : null, options)); onAdded();
-    } catch (err) {
+      const prepared = await prepareRelative(node.id, relation, { given, family: inherited ? undefined : family || undefined,
+        father: fatherKnown && ancestors.length > 1 ? fatherName : ancestors[0], grandfather: ancestors[1] }, alive, child ? other : null, options);
+      if (prepared.preview.outcome === 'ask_more_names') {
+        const index = typeof prepared.preview.ask === 'number' ? prepared.preview.ask - 2 : Math.max(1, ancestors.length);
+        if (index === 0) setAskFather(true);
+        else {
+          setAncestors(current => current.length > index ? current : [...current, ...Array<string>(index + 1 - current.length).fill('')]);
+          setError('أكمل اسمًا آخر للتمييز بين السجلات.');
+        }
+        return;
+      }
+      setReview({ ...prepared, mode });
+    } catch (err) { failed(err, mode); } finally { setBusy(false); }
+  }
+  async function confirmReview() {
+    if (!review || busy) return;
+    setBusy(true); setError(null);
+    try { setAdded(await saveRelative(node.id, review.body, review.preview.fingerprint)); setReview(null); onAdded(); }
+    catch (err) {
+      const mode = review.mode;
+      setReview(null);
+      if (codeOf(err) === 'stale_preview') setError('تغيّرت البيانات منذ المراجعة. راجع الإضافة من جديد.');
+      else failed(err, mode);
+    } finally { setBusy(false); }
+  }
+  function failed(err: unknown, mode: 'search' | 'link' | 'new') {
+    {
       if (err instanceof ApiError && err.code === 'same_name' && typeof err.detail.personId === 'string' && mode !== 'link') {
         setSame({ personId: err.detail.personId, hidden: err.detail.hidden === true, mode });
-      } else if (err instanceof ApiError && err.code === 'relative_match_found') setMatchPrompt('found');
-      else if (err instanceof ApiError && err.code === 'relative_match_missing') setMatchPrompt('missing');
+      } else if (err instanceof ApiError && err.code === 'relative_match_missing') setMatchPrompt('missing');
       else if (err instanceof ApiError && err.code === 'relative_ask_name') {
         const index = typeof err.detail.ask === 'number' ? err.detail.ask - 2 : null;
         if (index === 0) setAskFather(true); // the server could not tell the line from what is known: only then ask
@@ -160,7 +195,7 @@ export function AddRelativeSheet({ node, onClose, onAdded, initial = null }: { n
       }
       else if (codeOf(err) === 'gov_pending') onClose(); // #152: sent for approval; the frame says so
       else setError(relativesErrorText(codeOf(err)));
-    } finally { setBusy(false); }
+    }
   }
   async function chooseFathersWife(w: { personId: string; name: string }) {
     if (busy) return;
@@ -168,6 +203,47 @@ export function AddRelativeSheet({ node, onClose, onAdded, initial = null }: { n
     try { await setMother(node.id, w.personId); setAdded({ personId: w.personId, name: w.name, alive: null, matched: true }); onAdded(); }
     catch (err) { setError(relativesErrorText(codeOf(err))); } finally { setBusy(false); }
   }
+  async function previewBatch(e: FormEvent) {
+    e.preventDefault();
+    if (busy || !batchRows.some(r => r.given.trim())) return;
+    setBusy(true); setError(null); setBatchDone(null);
+    const payload = batchRows.map(r => ({ relation: r.relation, name: { given: r.given.trim() }, alive: r.alive, options: { match: 'search' } }));
+    try {
+      const res = await batchRelatives(node.id, { rows: payload });
+      setBatchPreview({ payload, rows: res.rows });
+    } catch (err) { setError(relativesErrorText(codeOf(err))); } finally { setBusy(false); }
+  }
+  async function confirmBatch() {
+    if (!batchPreview || busy) return;
+    setBusy(true); setError(null);
+    const rows = batchPreview.payload.map((p, i) => {
+      const fp = batchPreview.rows[i]?.fingerprint;
+      return fp ? { ...p, fingerprint: fp } : p;
+    });
+    try {
+      const res = await batchRelatives(node.id, { confirm: true, rows });
+      setBatchDone(res.rows);
+      setBatchPreview(null);
+      if (res.rows.some(r => r.status === 'saved')) onAdded();
+    } catch (err) { setError(relativesErrorText(codeOf(err))); } finally { setBusy(false); }
+  }
+  const BATCH_STATUS_LABEL: Record<NonNullable<BatchRowResult['status']>, string> = {
+    saved: 'تم الحفظ',
+    gov_request: 'بانتظار الموافقة',
+    review: 'تحتاج مراجعة',
+    held: 'معلّق',
+    refused: 'مرفوض',
+  };
+  const OUTCOME_LABEL: Record<string, string> = {
+    will_create: 'سيُضاف سجل جديد',
+    will_link_existing: 'سيُربط بسجل موجود',
+    will_link_other_family: 'سيُربط بعائلة أخرى',
+    possible_family_not_person: 'عائلة محتملة فقط',
+    needs_approval: 'يحتاج موافقة',
+    not_allowed: 'غير مسموح',
+    ask_more_names: 'يحتاج اسمًا إضافيًا',
+    already_linked: 'مرتبط من قبل',
+  };
   const SAME_WHERE: Partial<Record<RelationKind, string>> = { mother: 'زوجة لأبيه', wife: 'زوجة له', husband: 'زوج لها', son: 'ابن له', daughter: 'بنت له', brother: 'أخ له', sister: 'أخت له' };
   const of = node.gender === 'f' ? 'لـ' : 'لـ';
   return (
@@ -179,6 +255,63 @@ export function AddRelativeSheet({ node, onClose, onAdded, initial = null }: { n
             <p className="note" role="status">سُجّلت صلة الرضاع.</p>
             <button type="button" className="btn primary" onClick={onClose}>تم</button>
           </div>
+        ) : batchMode ? (
+          <div className="flow">
+            <button type="button" className="btn quiet small" onClick={() => { setBatchMode(false); setBatchPreview(null); setBatchDone(null); setError(null); }}>رجوع للإضافة الفردية</button>
+            {batchDone ? (
+              <div className="flow">
+                <h3 className="subtitle">نتيجة إضافة الدفعة</h3>
+                <ul className="flow">
+                  {batchDone.map((r, i) => (
+                    <li key={i} className="card flow">
+                      <p className="note"><b>{batchRows[i]?.given ?? `#${i + 1}`}</b> · {r.status ? BATCH_STATUS_LABEL[r.status] : 'غير معروف'}</p>
+                      {r.status === 'saved' && r.personId && !r.hiddenFromYou && batchRows[i]?.alive !== false && (
+                        <InviteButton personId={r.personId} label={`ادعُ ${batchRows[i]!.given} الآن`} />
+                      )}
+                    </li>
+                  ))}
+                </ul>
+                <button type="button" className="btn quiet" onClick={() => { setBatchDone(null); setBatchRows([{ relation: allowedOptions[0]?.[0] ?? 'son', given: '', alive: true }]); }}>إضافة دفعة جديدة</button>
+              </div>
+            ) : batchPreview ? (
+              <div className="flow">
+                <h3 className="subtitle">معاينة الدفعة قبل الحفظ</h3>
+                <ul className="flow">
+                  {batchPreview.rows.map((r, i) => (
+                    <li key={i} className="card flow">
+                      <p className="note"><b>{batchRows[i]?.given ?? `#${i + 1}`}</b> · {r.relationText ?? ''} · {r.outcome ? (OUTCOME_LABEL[r.outcome] ?? 'للمراجعة') : ''}</p>
+                    </li>
+                  ))}
+                </ul>
+                <p className="hint">لم يُحفظ شيء بعد. الحفظ بعد التأكيد فقط.</p>
+                {error && <p className="alert" role="alert">{error}</p>}
+                <div className="row-btns">
+                  <button type="button" className="btn primary" disabled={busy} onClick={() => void confirmBatch()}>{busy ? 'جارٍ الحفظ…' : 'أكّد الدفعة'}</button>
+                  <button type="button" className="btn quiet" disabled={busy} onClick={() => setBatchPreview(null)}>عدّل القائمة</button>
+                </div>
+              </div>
+            ) : (
+              <form className="flow" onSubmit={previewBatch} noValidate>
+                {batchRows.map((row, idx) => (
+                  <div key={idx} className="card flow">
+                    <label className="field">
+                      <span>الصلة</span>
+                      <select value={row.relation} onChange={e => setBatchRows(cur => cur.map((x, j) => j === idx ? { ...x, relation: e.target.value as RelationKind } : x))}>
+                        {allowedOptions.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+                      </select>
+                    </label>
+                    <label className="field">
+                      <span>الاسم الأول</span>
+                      <input value={row.given} onChange={e => setBatchRows(cur => cur.map((x, j) => j === idx ? { ...x, given: e.target.value } : x))} autoComplete="off" />
+                    </label>
+                  </div>
+                ))}
+                <button type="button" className="btn quiet small" onClick={() => setBatchRows(cur => [...cur, { relation: allowedOptions[0]?.[0] ?? 'son', given: '', alive: true }])}>أضف صفًا</button>
+                {error && <p className="alert" role="alert">{error}</p>}
+                <button type="submit" className="btn primary" disabled={busy || !batchRows.some(r => r.given.trim())}>{busy ? 'جارٍ المعاينة…' : 'معاينة الدفعة'}</button>
+              </form>
+            )}
+          </div>
         ) : added ? (
           <div className="flow">
             <p className="note" role="status">{relation === 'milk_mother' ? 'سُجّلت صلة الرضاع.' : added.matched ? 'رُبطت الصلة بالسجل الموجود.' : `أُضيف ${added.name} إلى الشجرة.`}</p>
@@ -188,14 +321,37 @@ export function AddRelativeSheet({ node, onClose, onAdded, initial = null }: { n
             {added.alive === false && <p className="hint">رحمه الله. لا تُرسل دعوة لمن توفي.</p>}
             <button type="button" className="btn quiet" onClick={() => { setAdded(null); setGiven(''); setFamily(''); setFamilyResults(null); setSelectedFamily(null); setAncestors(['']); setAskFather(false); setRelation(null); setPair(null); setMotherPick(null); setKidsOf([]); }}>أضف قريبًا آخر</button>
           </div>
+        ) : review ? (
+          <div className="flow">
+            <h3 className="subtitle">راجع الصلة قبل الحفظ</h3>
+            <p className="note"><b>{given}</b> · {review.preview.relationText}{alive === false ? ' · متوفى رحمه الله' : ''}</p>
+            {review.preview.outcome === 'will_link_existing' && <p className="note">وجدنا سجلًا مطابقًا. تُربط الصلة به، ولا يُنشأ سجل مكرر.</p>}
+            {review.preview.outcome === 'will_link_other_family' && <p className="note">وجدنا سجله في شجرة عائلته الأصلية. تُربط الصلة بسجله بدل إنشاء سجل جديد، ويبقى في شجرة عائلته.</p>}
+            {review.preview.outcome === 'possible_family_not_person' && <p className="note">طُوبقت العائلة المحتملة فقط ولم يُعثر على سجل مؤكد للشخص بعد؛ عند التأكيد يُحفظ سجل محلي ويمكن ربطه لاحقًا.</p>}
+            {review.preview.needsApproval && <p className="note">تحتاج هذه الإضافة موافقة وفق قواعد العائلة، فتُرسل للمراجعة بعد التأكيد.</p>}
+            <div className="row-btns">
+              <button type="button" className="btn primary" disabled={busy} onClick={confirmReview}>
+                {review.preview.outcome === 'will_link_existing' || review.preview.outcome === 'will_link_other_family' ? 'أكّد الربط' : 'أكّد الإضافة'}</button>
+              {(review.preview.outcome === 'will_link_existing' || review.preview.outcome === 'will_link_other_family') && review.mode === 'search' && (
+                <button type="button" className="btn quiet" disabled={busy} onClick={() => { setReview(null); void submit(null, 'new'); }}>أضف شخصًا آخر بهذا الاسم</button>)}
+              <button type="button" className="btn quiet" disabled={busy} onClick={() => setReview(null)}>عدّل البيانات</button>
+            </div>
+            <p className="hint">لم يُحفظ شيء بعد. الحفظ بعد التأكيد فقط.</p>
+          </div>
         ) : (
           <form className="flow" onSubmit={submit} noValidate>
+            <button type="button" className="btn quiet small" onClick={() => { setBatchMode(true); setError(null); }}>إضافة عدة أقارب دفعة واحدة</button>
             <fieldset className="choice chips">
               <legend>صلته بـ{node.name}</legend>
-              {OPTIONS(node.gender, { father: !!node.hasFather, mother: !!node.hasMother }).map(([k, l]) => (
+              {allowedOptions.map(([k, l]) => (
                 <label key={k} className="chip-item"><input type="radio" name="rel" checked={relation === k} onChange={() => { setRelation(k); setPair(null); setMotherPick(null); setKidsOf([]); clearMatch(); }} /><span>{l}</span></label>
               ))}
             </fieldset>
+            {existingInCategory.length > 0 && (
+              <div className="card flow" role="region" aria-label="المسجلون في هذه الفئة">
+                <p className="hint">المسجّلون حاليًا في هذه الفئة لتجنب التكرار: {existingInCategory.map(x => x.name).join('، ')}</p>
+              </div>
+            )}
             {!node.hasFather && !node.hasMother && <p className="hint">لإضافة إخوة {node.name} أضف أباه أو أمه أولًا.</p>}
             {relation && ['mother', 'sister', 'daughter', 'wife', 'milk_mother'].includes(relation) && (
               <p className="note">يظهر اسمها في الشجرة لمن تسمح لهم إعدادات خصوصيتها. ويظهر سجلها باسم «كريمة» لبقية أقاربها الموثّقين ما دامت حية، وبعد وفاتها يظهر اسمها لهم جميعًا.</p>
@@ -214,15 +370,9 @@ export function AddRelativeSheet({ node, onClose, onAdded, initial = null }: { n
             )}
             {matchPrompt && (
               <div className="card flow" role="status">
-                <p>{matchPrompt === 'found' ? 'وجدنا سجلًا واحدًا يطابق الأسماء التي أدخلتها.'
-                  : matchPrompt === 'ambiguous' ? 'الأسماء المتاحة لا تكفي لاختيار سجل واحد.'
+                <p>{matchPrompt === 'ambiguous' ? 'الأسماء المتاحة لا تكفي لاختيار سجل واحد.'
                   : 'لم نجد سجلًا مطابقًا. يمكنك إضافة القريب هنا وربطه لاحقًا إذا أُضيف سجله أو استُكمل في عائلته.'}</p>
-                {matchPrompt === 'found'
-                  ? <>
-                    <button type="button" className="btn primary" disabled={busy} onClick={() => void submit(null, 'link')}>اربط بالسجل الموجود</button>
-                    <button type="button" className="btn quiet" disabled={busy} onClick={() => void submit(null, 'new')}>أضف شخصًا آخر بهذا الاسم</button>
-                  </>
-                  : <button type="button" className="btn primary" disabled={busy} onClick={() => void submit(null, 'new')}>أضف القريب الآن</button>}
+                <button type="button" className="btn primary" disabled={busy} onClick={() => void submit(null, 'new')}>أضف القريب الآن</button>
               </div>
             )}
             {same && relation && (() => {

@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { resetDb, startApp, testUrl, verified, type Ctx } from './helpers';
+import { resetDb, startApp, testUrl, verified, type Ctx, addRelative } from './helpers';
 
 // Owner, 2026-11-25: «تحدَّ قريبًا» and «رسالة جديدة» did not list every relative. A registered relative who meets the
 // user at the 6th grandfather was missing: the games walk stopped at the 5th generation, the recipients list read the
@@ -17,7 +17,7 @@ describe.skipIf(!testUrl)('a cousin who meets me at the 6th grandfather is liste
     const cs = await verified(ctx, 'salman', 'خالد');
     let parent = P().salman!;
     for (const given of ['سلطان', 'تركي', 'ماجد']) {
-      const r = await http().post(`/api/persons/${parent}/relatives`).set('cookie', cs).send({ relation: 'son', name: { given }, alive: true });
+      const r = await addRelative(http(), cs, `/api/persons/${parent}/relatives`, { relation: 'son', name: { given }, alive: true });
       expect(r.status).toBe(200);
       parent = r.body.personId;
       P()[given] = parent;

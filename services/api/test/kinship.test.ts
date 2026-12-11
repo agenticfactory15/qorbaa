@@ -2,7 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { KinshipService } from '../src/kinship/kinship.service';
 import { addRelation, changeSet, createPerson } from '../src/persons/persons';
 import { tx } from '../src/db/db';
-import { resetDb, startApp, testUrl, type Ctx } from './helpers';
+import { resetDb, startApp, testUrl, type Ctx, addRelative } from './helpers';
 
 // Kinship in the API (ADR-0013, D-045, DATA-MODEL §3.5): component ids and graph versions change in the same
 // transaction as the edge, so the cached engine is never stale.
@@ -66,7 +66,7 @@ describe.skipIf(!testUrl)('kinship service', () => {
     const { verified } = await import('./helpers');
     const c = await verified(ctx, 'fahd');
     await ctx.http().post('/api/posts').set('cookie', c).send({ kind: 'text', body: 'خبر قبل الإضافة' });
-    await ctx.http().post(`/api/persons/${P().fahd}/relatives`).set('cookie', c).send({ relation: 'son', name: { given: 'مازن' } });
+    await addRelative(ctx.http(), c, `/api/persons/${P().fahd}/relatives`, { relation: 'son', name: { given: 'مازن' } });
     expect((await ctx.http().get('/api/feed').set('cookie', c)).body).toHaveLength(1);
     // a separate family with its own post, then linked by a confirmed relation: its post now belongs to the merged family
     const z = await createPerson(ctx.pool, { name: { given: 'زيد' }, gender: 'm', life: 'alive', createdBy: null });

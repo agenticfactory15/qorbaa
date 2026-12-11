@@ -2,7 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { ged } from '@qurba/gedcom';
 import { addRelation, createPerson } from '../src/persons/persons';
 import { refreshComponents } from '../src/kinship/graph';
-import { resetDb, startApp, testUrl, verified, type Ctx } from './helpers';
+import { resetDb, startApp, testUrl, verified, type Ctx, addKin, addRelative } from './helpers';
 import { editAllowed } from '../src/moderation/edit-restriction';
 
 // Ticket #147: edit restrictions (migration 056), central enforcement, hidden buttons and reports on edits. Synthetic family (D-057).
@@ -23,7 +23,7 @@ describe.skipIf(!testUrl)('edit restrictions', () => {
   /** A restriction written straight to the table, for scenarios that need a family without a session. */
   const insertRestriction = async (person: string, fam: string, level: 'family' | 'self') =>
     ctx.pool.query('insert into edit_restriction (account_id, family_id, level, reason, imposed_by) values ($1, $2, $3, $4, $5)', [await accountOf(person), fam, level, SECRET, ctx.demo.inviterAccountId]);
-  const add = (c: string, to: string, relation: string, given: string) => http().post(`/api/persons/${to}/relatives`).set('cookie', c).send({ relation, name: { given }, alive: true, options: { sameNameOk: true } });
+  const add = (c: string, to: string, relation: string, given: string) => addRelative(http(), c, `/api/persons/${to}/relatives`, { relation, name: { given }, alive: true, options: { sameNameOk: true } });
   const facts = (c: string, person: string, body: object = { life: 'alive' }) => http().put(`/api/persons/${person}/facts`).set('cookie', c).send(body);
   const refused = (r: { status: number; body: unknown }) => { expect(r.status).toBe(403); expect(r.body).toEqual({ error: 'not_allowed' }); };
   const allowed = (r: { status: number; body: unknown }, what = '') => expect(r.status, `${what} ${JSON.stringify(r.body)}`).toBeLessThan(300);
@@ -140,8 +140,8 @@ describe.skipIf(!testUrl)('edit restrictions', () => {
     await restrict(cs, P().fahd!, 'self');
     allowed(await http().put('/api/profile/birth').set('cookie', cf).send({ calendar: 'hijri_umq', year: 1410 }));
     allowed(await http().put('/api/profile/name-details').set('cookie', cf).send({ nickname: 'أبو ماجد', kunya: null }));
-    refused(await http().post('/api/profile/kin').set('cookie', cf).send({ kind: 'spouse', name: { given: 'ريم' }, alive: true }));
-    refused(await http().post('/api/profile/kin').set('cookie', cf).send({ kind: 'mother', name: { given: 'منيرة' }, alive: true }));
+    refused(await addKin(http(), cf, { kind: 'spouse', name: { given: 'ريم' }, alive: true }));
+    refused(await addKin(http(), cf, { kind: 'mother', name: { given: 'منيرة' }, alive: true }));
     refused(await add(cf, P().fahd!, 'son', 'ماجد'));
     refused(await add(cf, P().fahd!, 'wife', 'ريم'));
     refused(await add(cf, P().fahd!, 'mother', 'منيرة'));

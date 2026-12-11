@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { KinshipService } from '../src/kinship/kinship.service';
 import { SessionsService } from '../src/identity/sessions.service';
-import { resetDb, startApp, testUrl, verified, type Ctx } from './helpers';
+import { resetDb, startApp, testUrl, verified, type Ctx, addRelative } from './helpers';
 
 // Owner's notes of 2026-11-16 on the tree and adding relatives (NEXT-RELEASE-INVENTORY.md §2: 6, 14, 20–24).
 describe.skipIf(!testUrl)('owner’s notes: tree and relatives', () => {
@@ -13,7 +13,7 @@ describe.skipIf(!testUrl)('owner’s notes: tree and relatives', () => {
   const P = () => ctx.demo.persons;
   const kin = () => ctx.app.get(KinshipService).engineFor(P().fahd!);
   const khalid = async () => `qurba_session=${await ctx.app.get(SessionsService).create(ctx.demo.inviterAccountId, 't')}`;
-  const add = (c: string, node: string, body: Record<string, unknown>) => http().post(`/api/persons/${node}/relatives`).set('cookie', c).send(body);
+  const add = (c: string, node: string, body: Record<string, unknown>) => addRelative(http(), c, `/api/persons/${node}/relatives`, body);
 
   it('20: the mother added to my son is my wife, stays visible to me, and a repeat is refused with a clear reason', async () => {
     const c = await verified(ctx, 'fahd');

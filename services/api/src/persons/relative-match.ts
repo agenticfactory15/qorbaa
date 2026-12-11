@@ -24,7 +24,15 @@ export async function relativeFamilies(c: Db, name: string, homeId: string | nul
 interface Candidate { id: string; component: string; ancestors: string[] }
 
 /** Match only typed values. Recorded parent links take precedence over the imported name chain. */
-export async function matchRelative(c: Db, node: string, group: string | null, gender: Gender, given: string, ancestors: string[]) {
+export async function matchRelative(
+  c: Db,
+  node: string,
+  group: string | null,
+  gender: Gender,
+  given: string,
+  ancestors: string[],
+  hide?: (ids: string[]) => Promise<Set<string>>,
+) {
   const { rows } = await c.query<Candidate>(`
     select p.id, p.component_id as component, coalesce(nullif(line.names, '{}'), pn.ancestor_names) as ancestors
       from person p join person_name pn on pn.person_id = p.id
@@ -51,8 +59,11 @@ export async function matchRelative(c: Db, node: string, group: string | null, g
        and not exists (select from unnest($5::text[]) with ordinality as typed(name, depth)
          where relative_name_key((coalesce(nullif(line.names, '{}'), pn.ancestor_names))[typed.depth::int]) <> typed.name)
      order by p.id limit 201`, [node, group, gender, normalizeName(given), ancestors.map(normalizeName)]);
-  if (rows.length > 200) return { kind: 'ambiguous' as const, next: ancestors.length < 10 ? ancestors.length + 2 : null };
-  const matches = rows.filter(row => ancestors.every((name, index) => sameName(name, row.ancestors?.[index] ?? '')));
+  const matched = rows.filter(row => ancestors.every((name, index) => sameName(name, row.ancestors?.[index] ?? '')));
+  // F3-11: exclude candidates hidden from the viewer before deciding none / one / ambiguous so hidden records never trigger ask_more_names.
+  const hidden = hide && matched.length ? await hide(matched.map(row => row.id)) : new Set<string>();
+  const matches = matched.filter(row => !hidden.has(row.id));
+  if (rows.length > 200 && matches.length >= 1) return { kind: 'ambiguous' as const, next: ancestors.length < 10 ? ancestors.length + 2 : null };
   if (!matches.length) return { kind: 'none' as const };
   if (matches.length === 1) return { kind: 'one' as const, person: matches[0]! };
   return { kind: 'ambiguous' as const, next: matches.filter(row => row.ancestors?.[ancestors.length]).length > 1 && ancestors.length < 10 ? ancestors.length + 2 : null };

@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { resetDb, startApp, testUrl, verified, type Ctx } from './helpers';
+import { resetDb, startApp, testUrl, verified, type Ctx, addRelative } from './helpers';
 import { abilityIndex, band, championsMonth, familyScore, fullIndex, gameIndex, priorIndex, validRound, weekStart } from '../src/games/scoring';
 import { BAND_NAME } from '../src/games/scoring';
 import { refreshComponents } from '../src/kinship/graph';
@@ -299,7 +299,7 @@ describe.skipIf(!testUrl)('games API', () => {
 
   it('owner\'s note 5 (D-122): «الأسر» in three levels by generation from the grandfather', async () => {
     const cs = await verified(ctx, 'salman', 'خالد');
-    const add = async (parent: string, given: string) => (await http().post(`/api/persons/${parent}/relatives`).set('cookie', cs).send({ relation: 'son', name: { given }, alive: true })).body.personId as string;
+    const add = async (parent: string, given: string) => (await addRelative(http(), cs, `/api/persons/${parent}/relatives`, { relation: 'son', name: { given }, alive: true })).body.personId as string;
     const g5 = await add(P().salman!, 'ماجد'); await add(g5, 'نايف'); // generations 5 and 6
     await optIn(cs); await play(cs, 'color', 1500);
     const d = (await http().get('/api/games/champions').set('cookie', cs)).body;

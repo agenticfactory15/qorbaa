@@ -25,6 +25,18 @@ export async function tx<T>(pool: Pool, fn: (c: PoolClient) => Promise<T>): Prom
   }
 }
 
+/** A read-only transaction that is always rolled back: for previews that must never write (WP2, contract C2). */
+export async function readOnlyTx<T>(pool: Pool, fn: (c: PoolClient) => Promise<T>): Promise<T> {
+  const c = await pool.connect();
+  try {
+    await c.query('begin transaction read only');
+    return await fn(c);
+  } finally {
+    await c.query('rollback').catch(() => undefined);
+    c.release();
+  }
+}
+
 /** services/api/migrations, found from the source tree (tests) or the build output (dist). */
 export function migrationsDir(from = __dirname): string {
   for (let d = from; d !== dirname(d); d = dirname(d)) if (existsSync(join(d, 'migrations', '001_identity_and_tree.sql'))) return join(d, 'migrations');

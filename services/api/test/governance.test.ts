@@ -3,7 +3,7 @@ import { addRelation, createPerson } from '../src/persons/persons';
 import { refreshComponents } from '../src/kinship/graph';
 import { buildRules, modeOf, TEMPLATES } from '../src/governance/policy';
 import { importRole } from '../src/moderation/edit-restriction';
-import { resetDb, startApp, testUrl, verified, type Ctx } from './helpers';
+import { resetDb, startApp, testUrl, verified, type Ctx, addRelative } from './helpers';
 
 // #152 phase 1: the decision engine and the tree. Synthetic family (D-057):
 // إبراهيم → سعد → خالد → سلمان; إبراهيم → عبدالله → فهد, نورة.
@@ -43,7 +43,7 @@ describe.skipIf(!testUrl)('governance: engine and tree', () => {
   const accountOf = async (person: string) => (await q<{ account_id: string }>('select account_id from person where id = $1', [person]))[0]!.account_id;
   const family = async () => (await q('select id from kin_group where name = \'الاصطناعي\''))[0]!.id;
   const moderator = async (person: string) => ctx.pool.query(`insert into role_assignment (account_id, role, scope_type, scope_id) values ($1, 'family_moderator', 'group', $2)`, [await accountOf(person), await family()]);
-  const add = (c: string, to: string, relation: string, given: string) => http().post(`/api/persons/${to}/relatives`).set('cookie', c).send({ relation, name: { given }, alive: true, options: { sameNameOk: true } });
+  const add = (c: string, to: string, relation: string, given: string) => addRelative(http(), c, `/api/persons/${to}/relatives`, { relation, name: { given }, alive: true, options: { sameNameOk: true } });
   const facts = (c: string, person: string, body: object) => http().put(`/api/persons/${person}/facts`).set('cookie', c).send(body);
   const setMode = (c: string, mode: string, rules?: object) => http().put(`/api/governance/families/${fam}`).set('cookie', c).send({ mode, rules });
   const vote = (c: string, id: string, answer: 'yes' | 'no') => http().post(`/api/governance/requests/${id}/vote`).set('cookie', c).send({ answer });

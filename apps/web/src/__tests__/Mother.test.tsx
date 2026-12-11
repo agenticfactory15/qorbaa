@@ -69,7 +69,9 @@ describe('«دمج» for the family moderator (owner, 2026-11-25)', () => {
 
 describe('a child’s mother is chosen, never assumed (owner: a father may have two wives)', () => {
   it('adding a son to a man with one wife recorded: no wife preselected; the choice is sent', async () => {
-    const fetch = vi.fn((url: string) => String(url).includes('child-options') ? reply([]) : reply({ personId: 'n1', name: 'سعود', alive: true }));
+    const fetch = vi.fn((url: string) => String(url).includes('child-options') ? reply([])
+      : String(url).endsWith('/preview') ? reply({ outcome: 'will_create', relationText: 'ابن فهد', needsApproval: false, fingerprint: 'fp' })
+      : reply({ personId: 'n1', name: 'سعود', alive: true }));
     vi.stubGlobal('fetch', fetch);
     render(<AddRelativeSheet node={{ id: 'f1', name: 'فهد', gender: 'm', spouses: [{ id: 'w1', name: 'ريم' }] }} onClose={() => undefined} onAdded={() => undefined} />);
     fireEvent.click(await screen.findByRole('radio', { name: 'ابن' }));
@@ -78,18 +80,21 @@ describe('a child’s mother is chosen, never assumed (owner: a father may have 
     expect((screen.getByRole('radio', { name: 'زوجة أخرى غير مسجّلة، أو لا أعرف' }) as HTMLInputElement).checked).toBe(true);
     fireEvent.change(screen.getByRole('textbox', { name: 'الاسم الأول' }), { target: { value: 'سعود' } });
     await act(async () => { fireEvent.submit(document.querySelector('form')!); });
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'أكّد الإضافة' })); }); // WP2 (C2): saved only after review
     expect(body(fetch.mock.calls.find(c => String(c[0]).endsWith('/relatives'))! as unknown[])).not.toHaveProperty('otherParent');
     fireEvent.click(screen.getByRole('button', { name: 'أضف قريبًا آخر' }));
     fireEvent.click(screen.getByRole('radio', { name: 'ابن' }));
     fireEvent.click(screen.getByRole('radio', { name: 'ريم' }));
     fireEvent.change(screen.getByRole('textbox', { name: 'الاسم الأول' }), { target: { value: 'خالد' } });
     await act(async () => { fireEvent.submit(document.querySelector('form')!); });
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'أكّد الإضافة' })); });
     expect(body(fetch.mock.calls.filter(c => String(c[0]).endsWith('/relatives')).at(-1)! as unknown[])).toMatchObject({ otherParent: 'w1' });
   });
 
   it('D-169: reuses an existing matching record for the mother', async () => {
     const fetch = vi.fn((url: string, init?: RequestInit) => String(url).includes('/relatives') && init?.method === 'POST'
-      ? (body([url, init]).options.match === 'link' ? reply({ personId: 'w1', name: 'لولوه', matched: true }) : reply({ error: 'relative_match_found' }, 409))
+      ? (String(url).endsWith('/preview') ? reply({ outcome: 'will_link_existing', relationText: 'أم سعد', needsApproval: false, fingerprint: 'fp1', personId: 'w1' })
+        : reply({ personId: 'w1', name: 'لولوه', matched: true }))
       : reply({ father: { personId: 'f1', name: 'خالد' }, mother: null, otherWivesOfFather: [], motherlessChildren: [], hidden: 0 }));
     vi.stubGlobal('fetch', fetch);
     const added = vi.fn();
@@ -99,25 +104,35 @@ describe('a child’s mother is chosen, never assumed (owner: a father may have 
     expect((await screen.findByRole('button', { name: 'أجب عن السؤال أعلاه أولًا' }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(screen.getByRole('radio', { name: 'نعم، زوجته' }));
     fireEvent.click(screen.getByRole('button', { name: 'ابحث عن القريب' }));
-    fireEvent.click(await screen.findByRole('button', { name: 'اربط بالسجل الموجود' }));
+    // WP2 (C2, prototype D-267): the match is shown in the review; nothing is saved until «أكّد الربط».
+    expect(await screen.findByText('وجدنا سجلًا مطابقًا. تُربط الصلة به، ولا يُنشأ سجل مكرر.')).toBeTruthy();
+    expect(fetch.mock.calls.filter(c => c[1]?.method === 'POST' && !String(c[0]).endsWith('/preview'))).toHaveLength(0);
+    fireEvent.click(screen.getByRole('button', { name: 'أكّد الربط' }));
     expect(await screen.findByText('رُبطت الصلة بالسجل الموجود.')).toBeTruthy();
     const posts = fetch.mock.calls.filter(c => c[1]?.method === 'POST');
-    expect(posts.map(item => body(item).options.match)).toEqual(['search', 'link']);
+    const previews = posts.filter(c => String(c[0]).endsWith('/preview')), saves = posts.filter(c => !String(c[0]).endsWith('/preview'));
+    expect(previews.map(item => body(item).options.match)).toEqual(['search']);
+    expect(saves.map(item => body(item).options.match)).toEqual(['search']); // the server links the match it showed
     expect(posts.map(item => body(item).options.spouseOfParent)).toEqual([true, true]);
+    expect(saves.map(item => body(item).confirm)).toEqual([true]);
     expect(added).toHaveBeenCalledOnce();
   });
 
   it('D-169: explicitly adds a different relative with the same name', async () => {
     const fetch = vi.fn((url: string, init?: RequestInit) => String(url).includes('/relatives') && init?.method === 'POST'
-      ? (body([url, init]).options.match === 'new' ? reply({ personId: 'k2', name: 'سعد', alive: true }) : reply({ error: 'relative_match_found' }, 409))
+      ? (!String(url).endsWith('/preview') ? reply({ personId: 'k2', name: 'سعد', alive: true })
+        : body([url, init]).options.match === 'new' ? reply({ outcome: 'will_create', relationText: 'ابن خالد', needsApproval: false, fingerprint: 'fp2' })
+        : reply({ outcome: 'will_link_existing', relationText: 'ابن خالد', needsApproval: false, fingerprint: 'fp1' }))
       : reply({ father: null, mother: null, otherWivesOfFather: [], motherlessChildren: [], hidden: 0 }));
     vi.stubGlobal('fetch', fetch);
     render(<AddRelativeSheet node={{ id: 'f1', name: 'خالد', gender: 'm' }} onClose={() => undefined} onAdded={() => undefined} initial="son" />);
     fireEvent.change(screen.getByLabelText('الاسم الأول'), { target: { value: 'سعد' } });
     fireEvent.click(screen.getByRole('button', { name: 'ابحث عن القريب' }));
     fireEvent.click(await screen.findByRole('button', { name: 'أضف شخصًا آخر بهذا الاسم' }));
-    const posts = fetch.mock.calls.filter(c => c[1]?.method === 'POST');
-    expect(posts.map(item => body(item).options.match)).toEqual(['search', 'new']);
+    fireEvent.click(await screen.findByRole('button', { name: 'أكّد الإضافة' }));
     expect(await screen.findByText('أُضيف سعد إلى الشجرة.')).toBeTruthy();
+    const posts = fetch.mock.calls.filter(c => c[1]?.method === 'POST');
+    expect(posts.filter(c => String(c[0]).endsWith('/preview')).map(item => body(item).options.match)).toEqual(['search', 'new']);
+    expect(posts.filter(c => !String(c[0]).endsWith('/preview')).map(item => body(item).options.match)).toEqual(['new']);
   });
 });

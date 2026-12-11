@@ -2,7 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { KinshipService } from '../src/kinship/kinship.service';
 import { detachParent, inspectPeople, mergeDuplicates, mergeOne, unmerge } from '../src/imports/duplicates';
 import { addRelation, createPerson } from '../src/persons/persons';
-import { resetDb, startApp, testUrl, verified, type Ctx } from './helpers';
+import { resetDb, startApp, testUrl, verified, type Ctx, addRelative } from './helpers';
 
 // D-133: one wife added once for each son became several people. The app now asks before adding a namesake where the
 // person would go, and the operator can merge the copies already made. Synthetic people only (D-057).
@@ -14,7 +14,7 @@ describe.skipIf(!testUrl)('copies of one person', () => {
   const http = () => ctx.http();
   const P = () => ctx.demo.persons;
   const add = (c: string, node: string, relation: string, given: string, options: Record<string, unknown> = {}) =>
-    http().post(`/api/persons/${node}/relatives`).set('cookie', c).send({ relation, name: { given }, alive: true, options });
+    addRelative(http(), c, `/api/persons/${node}/relatives`, { relation, name: { given }, alive: true, options });
 
   it('adding a namesake where the person would go is asked first: the father\'s wife as a mother, my child, my wife', async () => {
     const c = await verified(ctx, 'fahd');
