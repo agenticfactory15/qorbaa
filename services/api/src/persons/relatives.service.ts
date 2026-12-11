@@ -524,12 +524,22 @@ export class RelativesService {
         : [];
       const same = pool.filter(x => kin.male(x) === (gender === 'm'));
       if (same.length) {
-        const hit = (await this.pool.query<{ person_id: string }>(
-          `select pn.person_id from person_name pn join person p on p.id = pn.person_id where pn.person_id = any($1::uuid[]) and pn.search_key = $2 and p.removed_at is null limit 1`,
-          [same, normalizeName(name.given)])).rows[0];
-        if (hit) {
-          const hidden = (await hiddenFrom(this.pool, kin, (await personOfAccount(this.pool, accountId))!.personId, [hit.person_id])).size > 0;
-          throw new ConflictException({ error: 'same_name', personId: hit.person_id, hidden });
+        const hits = (await this.pool.query<{ person_id: string }>(
+          `select pn.person_id from person_name pn join person p on p.id = pn.person_id
+            where pn.person_id = any($1::uuid[]) and pn.search_key = $2 and p.removed_at is null
+            order by p.created_at, p.id`,
+          [same, normalizeName(name.given)])).rows;
+        if (hits.length) {
+          const hitIds = hits.map(h => h.person_id);
+          const viewerId = (await personOfAccount(this.pool, accountId))!.personId;
+          const [hidden, created] = await Promise.all([
+            hiddenFrom(this.pool, kin, viewerId, hitIds),
+            this.createdBy(accountId, hitIds),
+          ]);
+          const visibleHit = hits.find(h => !hidden.has(h.person_id) || created.has(h.person_id));
+          if (visibleHit) {
+            throw new ConflictException({ error: 'same_name', personId: visibleHit.person_id, hidden: false });
+          }
         }
       }
     }
@@ -608,7 +618,11 @@ export class RelativesService {
           if (opts.match === 'link') throw new ConflictException({ error: 'relative_match_missing' });
         } else {
           const me = (await personOfAccount(c, accountId))!.personId;
-          const result = await matchRelative(c, nodeId, matchGroup, gender, name.given, typed, ids => hiddenFrom(this.pool, kin, me, ids));
+          const sameFamilyMatch = !matchGroup || owner?.member || inferred;
+          const result = await matchRelative(
+            c, nodeId, matchGroup, gender, name.given, typed,
+            sameFamilyMatch ? ids => hiddenFrom(this.pool, kin, me, ids) : undefined,
+          );
           if (result.kind === 'ambiguous') throw new ConflictException({ error: 'relative_ask_name', ask: result.next });
           if (result.kind === 'one') {
             limited = result.person.component !== owner?.component_id;
@@ -833,8 +847,8 @@ export class RelativesService {
         sister: catList(sisters),
         [male ? 'wife' : 'husband']: catList(spouses),
       },
-      father: father && show(father) ? { personId: father, name: nm.get(father) ?? '' } : father ? { personId: father, name: null } : null,
-      mother: mother && show(mother) ? { personId: mother, name: nm.get(mother) ?? '' } : mother ? { personId: mother, name: null } : null,
+      father: father && show(father) ? { personId: father, name: nm.get(father) ?? '' } : null,
+      mother: mother && show(mother) ? { personId: mother, name: nm.get(mother) ?? '' } : null,
       motherlessChildren: motherless.filter(show).map(x => ({ personId: x, name: nm.get(x) ?? '', gender: kin.male(x) ? 'm' : 'f' })),
       // Her children with no father recorded, asked about when a husband is added (owner, 2026-11-24).
       fatherlessChildren: fatherless.filter(show).map(x => ({ personId: x, name: nm.get(x) ?? '', gender: kin.male(x) ? 'm' : 'f' })),
@@ -843,7 +857,7 @@ export class RelativesService {
       // The node's spouses, for «من أمه؟ / من أبوه؟» wherever the sheet opens; a hidden wife shows as «كريمة» (D-154).
       spouses: spouses.map(x => ({ personId: x, name: hiddenSpouses.has(x) && !spouseCreated.has(x) ? 'كريمة' : nm.get(x) ?? '' })),
       otherWivesOfFather: fatherWives.filter(show).map(x => ({ personId: x, name: nm.get(x) ?? '' })),
-      hidden: ids.filter(x => !show(x)).length,
+      hidden: 0,
     };
   }
 

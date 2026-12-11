@@ -1,6 +1,7 @@
 import { BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { randomBytes } from 'node:crypto';
 import type { Pool, PoolClient } from 'pg';
+import { AccessService } from '../access/access.service';
 import { PG, tx } from '../db/db';
 import { KinshipService } from '../kinship/kinship.service';
 import { personOfAccount, lineageGroup } from '../persons/persons';
@@ -39,7 +40,8 @@ export const normalizeIban = (x: unknown): string | null => { const s = String(x
 
 @Injectable()
 export class IhsanService {
-  constructor(@Inject(PG) private readonly pool: Pool, @Inject(KinshipService) private readonly kinship: KinshipService, @Inject(RolesService) private readonly roles: RolesService) {}
+  constructor(@Inject(PG) private readonly pool: Pool, @Inject(KinshipService) private readonly kinship: KinshipService, @Inject(RolesService) private readonly roles: RolesService,
+    @Inject(AccessService) private readonly access: AccessService) {}
 
   // ---------- super admin: set up and enable (D-073, D-089) ----------
   async adminCreateFund(admin: string, b: Record<string, unknown>) {
@@ -60,11 +62,11 @@ export class IhsanService {
     });
     if (new Set(clean.map(a => a.iban)).size !== clean.length) throw bad('zakat_needs_own_account'); // zakat never in the sadaqa account
     if (!isId(b.treasurerPersonId)) throw bad('treasurer_invalid');
-    const tr = (await this.pool.query<{ account_id: string | null; component_id: string | null }>('select account_id, component_id from person where id = $1', [b.treasurerPersonId])).rows[0];
+    const tr = (await this.pool.query<{ account_id: string | null }>('select account_id from person where id = $1', [b.treasurerPersonId])).rows[0];
     if (!tr?.account_id) throw bad('treasurer_invalid');
     return tx(this.pool, async c => {
       // No licence number (owner, 2026-11-24): fund.ncnp_licence_no stays in the schema, never written or shown.
-      const f = await c.query<{ id: string }>(`insert into fund (group_id, component_id, legal_name) values ($1, $2, $3) returning id`, [b.groupId, tr.component_id, legalName]);
+      const f = await c.query<{ id: string }>(`insert into fund (group_id, legal_name) values ($1, $2) returning id`, [b.groupId, legalName]);
       const id = f.rows[0]!.id;
       for (const a of clean) { const s = seal(a.iban); await c.query('insert into fund_account (fund_id, purpose, bank, iban_ct, iban_iv, iban_tag) values ($1, $2, $3, $4, $5, $6)', [id, a.purpose, a.bank, s.ciphertext, s.iv, s.tag]); }
       await c.query(`insert into role_assignment (account_id, role, scope_type, scope_id, granted_by) values ($1, 'fund_treasurer', 'fund', $2, $3)`, [tr.account_id, id, admin]);
@@ -95,14 +97,15 @@ export class IhsanService {
 
   // ---------- members ----------
   /** The enabled fund of the member's family, or null: Ihsan stays invisible without it. */
-  private async fundOf(accountId: string): Promise<{ fund: { id: string; legal_name: string }; me: { personId: string; gender: 'm' | 'f' } } | null> {
+  private async fundOf(accountId: string): Promise<{ fund: { id: string; group_id: string; legal_name: string }; me: { personId: string; gender: 'm' | 'f' } } | null> {
     const me = await personOfAccount(this.pool, accountId);
     if (!me) return null;
-    const comp = await this.kinship.componentOf(me.personId);
-    const r = await this.pool.query<{ id: string; legal_name: string }>(
-      `select f.id, f.legal_name from fund f
-        where f.status = 'enabled' and f.component_id = $1
-          and f.group_id in (select m.group_id from membership m join person p on p.id = m.person_id where p.component_id = $1) limit 1`, [comp.component]);
+    const familyIds = await this.access.activeLineageFamilyIds(me.personId);
+    if (!familyIds.length) return null;
+    const r = await this.pool.query<{ id: string; group_id: string; legal_name: string }>(
+      `select f.id, f.group_id, f.legal_name from fund f
+        where f.status = 'enabled' and f.group_id = any($1::uuid[])
+        order by f.created_at limit 1`, [familyIds]);
     return r.rows[0] ? { fund: r.rows[0], me } : null;
   }
   private async requireFund(accountId: string) {
@@ -151,7 +154,7 @@ export class IhsanService {
     let consent: 'not_needed' | 'pending' = 'not_needed';
     let subjectAccount: string | null = null;
     if (b.forPersonId !== undefined && b.forPersonId !== me.personId) {
-      if (!isId(b.forPersonId) || !(await this.kinship.connected(me.personId, b.forPersonId))) throw bad('person_invalid');
+      if (!isId(b.forPersonId) || !(await this.access.lineageMember(b.forPersonId, fund.group_id)) || !(await this.kinship.connected(me.personId, b.forPersonId))) throw bad('person_invalid');
       subject = b.forPersonId;
       subjectAccount = (await this.pool.query<{ account_id: string | null }>('select account_id from person where id = $1', [subject])).rows[0]?.account_id ?? null;
       // A registered relative decides himself; nobody reads the referral before he agrees (D-024).

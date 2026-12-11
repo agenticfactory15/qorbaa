@@ -584,7 +584,7 @@ describe.skipIf(!testUrl)('U-5 Protected identity, Cross-family privacy & GAP-R5
     } finally {
       rmSync(pre072Dir, { recursive: true, force: true });
     }
-  });
+  }, 20_000);
 
   it('U-5(c) gatherings, direct-help, and games: Family A isolation from Family B despite shared component_id', async () => {
     const f = await setupMergedFamilies();

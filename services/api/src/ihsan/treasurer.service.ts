@@ -1,5 +1,6 @@
 import { BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import type { Pool, PoolClient } from 'pg';
+import { AccessService } from '../access/access.service';
 import { PG, tx } from '../db/db';
 import { KinshipService } from '../kinship/kinship.service';
 import { lineageGroup, personOfAccount } from '../persons/persons';
@@ -28,7 +29,8 @@ interface NomRow { id: string; group_id: string; fund_id: string | null; nominee
 
 @Injectable()
 export class TreasurerService {
-  constructor(@Inject(PG) private readonly pool: Pool, @Inject(KinshipService) private readonly kinship: KinshipService, @Inject(RolesService) private readonly roles: RolesService) {}
+  constructor(@Inject(PG) private readonly pool: Pool, @Inject(KinshipService) private readonly kinship: KinshipService, @Inject(RolesService) private readonly roles: RolesService,
+    @Inject(AccessService) private readonly access: AccessService) {}
 
   /** A verified member and his family (the lineage family group: funds of branches are never mixed). */
   private async member(accountId: string) {
@@ -36,8 +38,7 @@ export class TreasurerService {
     if (!me) throw new ForbiddenException({ error: 'no_person' });
     const group = await lineageGroup(this.pool, me.personId);
     if (!group) throw new ConflictException({ error: 'no_family' });
-    const comp = (await this.kinship.componentOf(me.personId)).component;
-    return { ...me, group, comp };
+    return { ...me, group };
   }
   private async fundOfGroup(c: Pool | PoolClient, group: string) {
     return (await c.query<{ id: string; status: string; legal_name: string }>(`select id, status, legal_name from fund where group_id = $1 and status <> 'suspended' limit 1`, [group])).rows[0] ?? null;
@@ -107,9 +108,9 @@ export class TreasurerService {
     const me = await this.member(accountId);
     if (!isId(personId)) throw bad('person_invalid');
     if (personId === me.personId) throw bad('self_nomination');
-    const p = (await this.pool.query<{ account_id: string | null; component_id: string | null }>('select account_id, component_id from person where id = $1', [personId])).rows[0];
+    const p = (await this.pool.query<{ account_id: string | null }>('select account_id from person where id = $1', [personId])).rows[0];
     // In the same family (lineage group) and in Qurba with an account, so he can accept.
-    if (!p || p.component_id !== me.comp || (await lineageGroup(this.pool, personId)) !== me.group) throw bad('not_in_family');
+    if (!p || !(await this.access.lineageMember(personId, me.group))) throw bad('not_in_family');
     if (!p.account_id) throw bad('not_registered');
     const nominee = p.account_id;
     return tx(this.pool, async c => {
@@ -197,8 +198,7 @@ export class TreasurerService {
     let fund = n.fund_id ? { id: n.fund_id } : await this.fundOfGroup(c, n.group_id);
     if ((n.via === 'family' || n.via === 'moderator') && fund && (await this.treasurers(c, fund.id)).length) return 'open'; // someone was granted first
     if (!fund) {
-      const comp = (await c.query<{ component_id: string | null }>('select component_id from person where id = $1', [n.nominee_person_id])).rows[0]?.component_id ?? null;
-      fund = (await c.query<{ id: string }>(`insert into fund (group_id, component_id, legal_name) values ($1, $2, '') returning id`, [n.group_id, comp])).rows[0]!;
+      fund = (await c.query<{ id: string }>(`insert into fund (group_id, legal_name) values ($1, '') returning id`, [n.group_id])).rows[0]!;
     }
     await c.query(`insert into role_assignment (account_id, role, scope_type, scope_id, granted_by) values ($1, 'fund_treasurer', 'fund', $2, $3)`, [n.nominee_account_id, fund.id, n.nominated_by]);
     await c.query(`update fund_nomination set state = 'granted', fund_id = $2, decided_at = now() where id = $1`, [id, fund.id]);
@@ -267,8 +267,8 @@ export class TreasurerService {
   async addTreasurer(accountId: string, personId: unknown) {
     const { me, fund } = await this.treasurerFund(accountId);
     if (!isId(personId)) throw bad('person_invalid');
-    const p = (await this.pool.query<{ account_id: string | null; component_id: string | null }>('select account_id, component_id from person where id = $1', [personId])).rows[0];
-    if (!p || p.component_id !== me.comp) throw bad('not_in_family');
+    const p = (await this.pool.query<{ account_id: string | null }>('select account_id from person where id = $1', [personId])).rows[0];
+    if (!p || !(await this.access.lineageMember(personId, me.group))) throw bad('not_in_family');
     if (!p.account_id) throw bad('not_registered');
     if ((await this.treasurers(this.pool, fund.id)).includes(p.account_id)) throw new ConflictException({ error: 'already_treasurer' });
     return tx(this.pool, async c => {

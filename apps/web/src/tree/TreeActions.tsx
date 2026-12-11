@@ -103,7 +103,7 @@ export function AddRelativeSheet({ node, onClose, onAdded, initial = null }: { n
   const [ancestors, setAncestors] = useState<string[]>(['']);
   const [matchPrompt, setMatchPrompt] = useState<'missing' | 'ambiguous' | null>(null);
   // D-133: the same name is already where this person would go (my wife, my child…): ask before adding a copy.
-  const [same, setSame] = useState<{ personId: string; hidden: boolean; mode: 'search' | 'new' } | null>(null);
+  const [same, setSame] = useState<{ personId: string; mode: 'search' | 'new' } | null>(null);
   const [notAdded, setNotAdded] = useState(false);
   // Owner, 2026-11-25: when the father is already known (a son of a man; a child of a wife whose husband is chosen) he is shown, never asked.
   const [askFather, setAskFather] = useState(false);
@@ -182,7 +182,7 @@ export function AddRelativeSheet({ node, onClose, onAdded, initial = null }: { n
   function failed(err: unknown, mode: 'search' | 'link' | 'new') {
     {
       if (err instanceof ApiError && err.code === 'same_name' && typeof err.detail.personId === 'string' && mode !== 'link') {
-        setSame({ personId: err.detail.personId, hidden: err.detail.hidden === true, mode });
+        setSame({ personId: err.detail.personId, mode });
       } else if (err instanceof ApiError && err.code === 'relative_match_missing') setMatchPrompt('missing');
       else if (err instanceof ApiError && err.code === 'relative_ask_name') {
         const index = typeof err.detail.ask === 'number' ? err.detail.ask - 2 : null;
@@ -378,7 +378,7 @@ export function AddRelativeSheet({ node, onClose, onAdded, initial = null }: { n
             {same && relation && (() => {
               const f = ['mother', 'wife', 'daughter', 'sister'].includes(relation);
               return <div className="card flow" role="alertdialog" aria-label="الاسم موجود">
-                <p className="lead">{`في الشجرة ${SAME_WHERE[relation] ?? ''} ${f ? 'اسمها' : 'اسمه'} «${given.trim()}»${same.hidden ? '، ولا تظهر لك حسب إعداد خصوصيتها' : ''}. ${relation === 'mother' ? 'هل هي أمه؟' : f ? 'هل هي الشخص نفسه؟' : 'هل هو الشخص نفسه؟'}`}</p>
+                <p className="lead">{`في الشجرة ${SAME_WHERE[relation] ?? ''} ${f ? 'اسمها' : 'اسمه'} «${given.trim()}». ${relation === 'mother' ? 'هل هي أمه؟' : f ? 'هل هي الشخص نفسه؟' : 'هل هو الشخص نفسه؟'}`}</p>
                 {relation === 'mother'
                   ? <button type="button" className="btn primary" disabled={busy} onClick={async () => {
                       setBusy(true); setError(null);
@@ -446,7 +446,6 @@ export function AddRelativeSheet({ node, onClose, onAdded, initial = null }: { n
                 <label className="choice-item"><input type="radio" name="sibm" checked={sibMother === 'unknown' || (!ch.mother && sibMother === 'same')} onChange={() => setSibMother('unknown')} /><span>{ch.mother ? 'أم أخرى، أو لا أعرف' : 'لا أعرف'}</span></label>
               </fieldset>
             )}
-            {ch && ch.hidden > 0 && relation && ['mother', 'wife', 'brother', 'sister'].includes(relation) && <p className="hint">بعض الأسماء مخفية حسب إعدادات الخصوصية.</p>}
             {!pickedWife && <>
               <label className="field"><span>الاسم الأول</span><input value={given} onChange={e => { setGiven(e.target.value); clearMatch(); }} autoComplete="off" /></label>
               {inherited ? (ch?.family && <p className="hint">يبحث قربى في العائلة المسجّلة على خط الأب.</p>) : (

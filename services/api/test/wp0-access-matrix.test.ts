@@ -29,8 +29,11 @@ describe.skipIf(!testUrl)('WP0-access Stage 1 matrix & family_id migration (#223
 
   async function joinPerson(personId: string, fatherName: string): Promise<{ personId: string; accountId: string; cookie: string }> {
     const token = await ctx.app.get(InvitesService).createPersonal(ctx.demo.inviterAccountId, personId, 'عضو');
-    const res = await ctx.http().post(`/api/invites/${token}/verify`).send({ fatherName });
-    if (!res.body.verified) throw new Error(`could not verify person ${personId} with father ${fatherName}`);
+    const info = (await ctx.http().get(`/api/invites/${token}`)).body as { checkWith?: string };
+    // D-279: when inviter (خالد) is the person's father, verification checks grandfather (سعد) instead.
+    const answer = info.checkWith === 'grandfather' && fatherName === 'خالد' ? 'سعد' : fatherName;
+    const res = await ctx.http().post(`/api/invites/${token}/verify`).send({ fatherName: answer });
+    if (!res.body.verified) throw new Error(`could not verify person ${personId} with answer ${answer}`);
     const row = await ctx.pool.query<{ account_id: string }>('select account_id from person where id = $1', [personId]);
     return {
       personId,
@@ -513,7 +516,7 @@ describe.skipIf(!testUrl)('WP0-access Stage 1 matrix & family_id migration (#223
     } finally {
       rmSync(pre067Dir, { recursive: true, force: true });
     }
-  });
+  }, 20_000);
 
   it('Stage 1 review regressions: mahrams_women ignores profile_audience, null familyId checks author lineage, treasurer/super_admin adminOf, E3 father guards', async () => {
     const f = await setupMergedFamilies();

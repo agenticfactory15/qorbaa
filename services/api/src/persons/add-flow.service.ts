@@ -82,10 +82,9 @@ export class AddRelativesFlow {
       if (!(e instanceof ConflictException)) throw e;
       const body = e.getResponse() as Record<string, unknown>;
       const relationText = await this.text(b, nodeId);
-      // `reason` keeps the existing code and details unchanged (C8: existing codes stay valid). same_name still carries
-      // the id even when hidden, as before: the approved sheet uses it for its hidden-person prompt (pre-existing; #223).
+      // `reason` keeps the existing code and details unchanged (C8: existing codes stay valid).
       const reason = body;
-      if (err === 'same_name') return { outcome: 'already_linked', relationText, needsApproval: false, reason, ...(body.hidden ? {} : { personId: body.personId as string }) };
+      if (err === 'same_name') return { outcome: 'already_linked', relationText, needsApproval: false, reason, personId: body.personId as string };
       if (err === 'relative_already_linked') return { outcome: 'already_linked', relationText, needsApproval: false, reason };
       if (err === 'relative_ask_name') return { outcome: 'ask_more_names', relationText, needsApproval: false, ask: body.ask, reason };
       throw e;

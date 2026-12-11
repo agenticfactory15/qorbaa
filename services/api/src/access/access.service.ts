@@ -22,6 +22,20 @@ const ROLE_MAP: Record<string, Role> = {
 };
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Collect all person IDs reachable in an in-memory Kinship graph without touching `component_id` or `componentOf`. */
+export function kinNodes(kin: Kinship, root: string): string[] {
+  if (!kin.has(root)) return [];
+  const seen = new Set<string>([root]);
+  const q = [root];
+  while (q.length) {
+    const x = q.shift()!;
+    for (const p of kin.parents(x)) if (!seen.has(p)) { seen.add(p); q.push(p); }
+    for (const c of kin.children(x)) if (!seen.has(c)) { seen.add(c); q.push(c); }
+    for (const m of kin.marriages(x)) if (!seen.has(m.spouse)) { seen.add(m.spouse); q.push(m.spouse); }
+  }
+  return [...seen];
+}
 const SAFE_SQL_REF = /^([A-Za-z_][A-Za-z0-9_.]*|\$\d+(::uuid)?)$/;
 function assertSqlRef(ref: string): string {
   if (!SAFE_SQL_REF.test(ref)) throw new Error(`Unsafe SQL reference in access helper: ${ref}`);
@@ -58,6 +72,46 @@ export const SAME_LINEAGE_FAMILY_SQL = (aRef: string, bRef: string) => {
     and mb.basis = 'lineage' and mb.status = 'active'
     and g.kind = 'family' and g.merged_into is null and g.archived_at is null
 )`;
+};
+
+/**
+ * Recursive SQL fragment resolving attached non-family person IDs reachable from active lineage members of `groupRef`
+ * via confirmed non-limited graph edges without touching `component_id`.
+ */
+export const ATTACHED_FAMILY_PERSONS_SQL = (groupRef: string) => {
+  const g = assertSqlRef(groupRef);
+  return `with recursive fam_reach(person_id, seen) as (
+  select m.person_id, array[m.person_id]
+    from membership m
+    join kin_group kg on kg.id = m.group_id
+    join person p on p.id = m.person_id and p.removed_at is null
+   where m.group_id = ${g} and m.basis = 'lineage' and m.status = 'active'
+     and kg.kind = 'family' and kg.merged_into is null and kg.archived_at is null
+  union all
+  select nxt.person_id, fr.seen || nxt.person_id
+    from fam_reach fr
+    join person_record pr on pr.person_id = fr.person_id
+    join lateral (
+      select pb.person_id from relation r
+        join person_record pb on pb.id = r.to_record
+       where r.from_record = pr.id and r.type in ('PARENT_OF', 'SPOUSE_OF') and r.status = 'confirmed' and not r.limited_family_link
+      union all
+      select pa.person_id from relation r
+        join person_record pa on pa.id = r.from_record
+       where r.to_record = pr.id and r.type in ('PARENT_OF', 'SPOUSE_OF') and r.status = 'confirmed' and not r.limited_family_link
+    ) nxt on true
+    join person np on np.id = nxt.person_id and np.removed_at is null
+   where not (nxt.person_id = any(fr.seen))
+     and cardinality(fr.seen) < 12
+)
+select distinct fr.person_id
+  from fam_reach fr
+  join person fp on fp.id = fr.person_id and fp.removed_at is null
+ where not exists (
+   select 1 from membership nm join kin_group ng on ng.id = nm.group_id
+    where nm.person_id = fp.id and nm.basis = 'lineage' and nm.status = 'active'
+      and ng.kind = 'family' and ng.merged_into is null and ng.archived_at is null
+ )`;
 };
 
 export interface KinshipSummary {
@@ -201,6 +255,49 @@ export class AccessService {
     return !!r.rowCount;
   }
 
+  /** All active lineage family IDs belonging to an unremoved person. */
+  async activeLineageFamilyIds(personId: string): Promise<string[]> {
+    if (!UUID_RE.test(personId)) return [];
+    const r = await this.pool.query<{ id: string }>(
+      `select distinct g.id
+         from membership m
+         join person p on p.id = m.person_id
+         join kin_group g on g.id = m.group_id
+        where m.person_id = $1::uuid
+          and p.removed_at is null
+          and m.basis = 'lineage' and m.status = 'active'
+          and g.kind = 'family' and g.merged_into is null and g.archived_at is null
+        order by g.id`,
+      [personId],
+    );
+    return r.rows.map(x => x.id);
+  }
+
+  /** Single unambiguous active lineage family ID of an unremoved person (null if 0 or >1). */
+  async activeLineageFamilyId(personId: string): Promise<string | null> {
+    const ids = await this.activeLineageFamilyIds(personId);
+    return ids.length === 1 ? ids[0]! : null;
+  }
+
+  /** Active lineage membership in `groupId` directly or via a child family under `groupId` (fakhdh / tribe). */
+  async inLineageGroup(personId: string, groupId: string): Promise<boolean> {
+    if (!UUID_RE.test(personId) || !UUID_RE.test(groupId)) return false;
+    const r = await this.pool.query(
+      `select 1
+         from membership m
+         join person p on p.id = m.person_id
+         join kin_group g on g.id = m.group_id
+        where m.person_id = $1::uuid
+          and p.removed_at is null
+          and m.basis = 'lineage' and m.status = 'active'
+          and g.archived_at is null and g.merged_into is null
+          and (g.id = $2::uuid or g.parent_group_id = $2::uuid)
+        limit 1`,
+      [personId, groupId],
+    );
+    return !!r.rowCount;
+  }
+
   /**
    * C0.2 predicate 5 (FB-AC01): family-service access.
    * Lineage members follow item audience + blocks. Non-lineage relatives may see only `close` or `mahrams_women` items
@@ -340,5 +437,28 @@ export class AccessService {
       if (!groups.has(row.id)) groups.set(row.id, { id: row.id, kind: row.kind, name: row.name });
     }
     return { groups: [...groups.values()], hierarchy_corrupt: corrupt };
+  }
+
+  /** Batch E3 eligibility check returning active recipient account IDs eligible for an announcement in `groupId`. */
+  async appEligibleAccountsForGroup(groupId: string): Promise<string[]> {
+    if (!UUID_RE.test(groupId)) return [];
+    const r = await this.pool.query<{ account_id: string }>(
+      `select distinct a.id as account_id
+         from membership m
+         join person p on p.id = m.person_id
+         join account a on a.id = p.account_id
+        where m.group_id = $1::uuid
+          and m.basis = 'lineage'
+          and m.status = 'active'
+          and p.removed_at is null
+          and a.status = 'active'
+          and not exists (
+            select 1 from verification_case vc
+             where vc.target_person_id = p.id
+               and vc.state in ('open', 'paused', 'rejected')
+          )`,
+      [groupId],
+    );
+    return r.rows.map(x => x.account_id);
   }
 }

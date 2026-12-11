@@ -2,6 +2,7 @@ import { BadRequestException, ConflictException, ForbiddenException, Inject, Inj
 import type { Pool } from 'pg';
 import type { Kinship } from '@qurba/kinship';
 import { normalizeName, splitLineageName } from '@qurba/arabic';
+import { AccessService, kinNodes, SAME_LINEAGE_FAMILY_SQL } from '../access/access.service';
 import { PG, tx } from '../db/db';
 import { KinshipService } from '../kinship/kinship.service';
 import { calledBy, titled } from '../kinship/address';
@@ -50,6 +51,7 @@ export class GamesService {
     @Inject(PolicyService) private readonly policy: PolicyService,
     @Inject(InvitesService) private readonly invites: InvitesService,
     @Inject(RateLimiter) private readonly limiter: RateLimiter,
+    @Inject(AccessService) private readonly access: AccessService,
   ) {}
 
   private async me(accountId: string): Promise<Me> {
@@ -268,11 +270,11 @@ export class GamesService {
   private async championsData(me: Me) {
     const { start: since, end } = championsMonth();
     const inMonth = (r: RoundRow) => r.played_at >= since && r.played_at < end;
-    const comp = (await this.pool.query<{ component_id: string }>('select component_id from person where id = $1', [me.personId])).rows[0]?.component_id;
     const rounds = (await this.pool.query<RoundRow & { opt: boolean | null }>(
       `select r.person_id, r.game, r.score, r.score_pi, r.played_at, r.mode, s.champions_opt_in as opt
          from game_round r join person p on p.id = r.person_id left join game_setting s on s.person_id = r.person_id
-        where p.component_id = $1 and r.mode <> 'guest' and r.rules = 2 and r.played_at < $2`, [comp, end])).rows;
+        where p.removed_at is null and (p.id = $1 or ${SAME_LINEAGE_FAMILY_SQL('p.id', '$1::uuid')})
+          and r.mode <> 'guest' and r.rules = 2 and r.played_at < $2`, [me.personId, end])).rows;
     const optIn = new Set(rounds.filter(r => r.opt).map(r => r.person_id));
     const visible = await this.visibleResults(me, [...optIn]);
     const names = await this.names([...optIn]);
@@ -359,7 +361,7 @@ export class GamesService {
         ...(a === 'all' ? { eligibility: { needed: myMissing, note: 'يدخل ترتيب الدرجة الكاملة من له درجة في القدرات الثلاث (جولة واحدة على الأقل في كل قدرة)، وفي ترتيب الشهر من لعب منهم جولة واحدة على الأقل هذا الشهر.' } } : {}),
       };
     });
-    return { since, end, perGame, perAbility, monthRounds, comp };
+    return { since, end, perGame, perAbility, monthRounds };
   }
 
   async champions(accountId: string) {
@@ -388,15 +390,15 @@ export class GamesService {
     // Owner's report of 2026-11-24 («ثلاثة لعبوا من أسرة واحدة ومع ذلك لم تظهر الأسرة»): who belongs to the family is
     // read from the whole tree, not only from one membership row. Every lineage family of each person in my tree, an
     // archived family left out and a merged one read as the family it was merged into.
-    const comp = (await this.pool.query<{ component_id: string | null }>('select component_id from person where id = $1', [me.personId])).rows[0]?.component_id;
-    if (!comp) return null;
+    const kinIds = kinNodes(me.kin, me.personId);
+    if (!kinIds.length) return null;
     const people = (await this.pool.query<{ id: string; joined: boolean }>(
-      'select id, account_id is not null as joined from person where component_id = $1 and removed_at is null', [comp])).rows.filter(p => me.kin.has(p.id));
+      'select id, account_id is not null as joined from person where id = any($1::uuid[]) and removed_at is null', [kinIds])).rows;
     const groupRows = (await this.pool.query<{ person_id: string; group_id: string; name: string }>(
       `select m.person_id, coalesce(g.merged_into, g.id) as group_id, coalesce(c.name, g.name) as name
          from membership m join person p on p.id = m.person_id join kin_group g on g.id = m.group_id left join kin_group c on c.id = g.merged_into
-        where p.component_id = $1 and p.removed_at is null and m.basis = 'lineage' and g.kind = 'family'
-          and g.archived_at is null and c.archived_at is null`, [comp])).rows;
+        where p.id = any($1::uuid[]) and p.removed_at is null and m.basis = 'lineage' and g.kind = 'family'
+          and g.archived_at is null and c.archived_at is null`, [kinIds])).rows;
     const groupsOf = new Map<string, Set<string>>(), groupName = new Map<string, string>(), groupSize = new Map<string, number>();
     for (const r of groupRows) {
       if (!me.kin.has(r.person_id)) continue;
@@ -560,12 +562,14 @@ export class GamesService {
     gen.delete(me.personId);
     const ids = recipient ? (gen.has(recipient) ? [recipient] : []) : [...gen.keys()];
     const hidden = await hiddenFrom(this.pool, me.kin, me.personId, ids);
+    const closeIds = ids.filter(i => !hidden.has(i) && me.kin.close(me.personId, i));
     const r = await this.pool.query<{ id: string; given: string; joined: boolean; life_status: string; birth_year: number | null; birth_calendar: string | null; accept: boolean | null }>(
       `select p.id, pn.given, p.account_id is not null as joined, p.life_status, p.birth_year, p.birth_calendar, s.accept_challenges as accept
          from person p join person_name pn on pn.person_id = p.id left join game_setting s on s.person_id = p.id
         where p.id = any($1::uuid[]) and p.removed_at is null and p.life_status <> 'deceased'
+          and (${SAME_LINEAGE_FAMILY_SQL('p.id', '$3::uuid')} or p.id = any($4::uuid[]))
           and not exists (select 1 from block b where p.account_id is not null and ((b.blocker_account_id = p.account_id and b.blocked_account_id = $2) or (b.blocker_account_id = $2 and b.blocked_account_id = p.account_id)))`,
-      [ids.filter(i => !hidden.has(i)), me.accountId]);
+      [ids.filter(i => !hidden.has(i)), me.accountId, me.personId, closeIds]);
     const minor = (y: number | null, c: string | null) => !!y && new Date().getUTCFullYear() - gregorianOf(y, c) < 18;
     return r.rows
       .filter(x => x.joined ? x.accept !== false : !minor(x.birth_year, x.birth_calendar))
@@ -656,7 +660,8 @@ export class GamesService {
     const { start, end } = championsMonth();
     const month = (await this.pool.query<RoundRow>(
       `select r.person_id, r.game, r.score, r.score_pi, r.played_at, r.mode from game_round r join person p on p.id = r.person_id
-        where p.component_id = (select component_id from person where id = $1) and r.mode <> 'guest' and r.rules = 2 and r.played_at >= $2 and r.played_at < $3`, [x.to_person_id, start, end])).rows;
+        where p.removed_at is null and (p.id = $1 or ${SAME_LINEAGE_FAMILY_SQL('p.id', '$1::uuid')})
+          and r.mode <> 'guest' and r.rules = 2 and r.played_at >= $2 and r.played_at < $3`, [x.to_person_id, start, end])).rows;
     const br = kin ? await this.branches({ accountId: '', personId: x.to_person_id, gender: 'm', kin }, month) : null;
     const lvl = br?.levels[0], scored = lvl?.list.filter(b => b.score !== null) ?? [], mine = lvl?.list.find(b => b.mine);
     return {

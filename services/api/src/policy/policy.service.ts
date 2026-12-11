@@ -2,6 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import type { Pool } from 'pg';
 import type { Kinship } from '@qurba/kinship';
 import { PG } from '../db/db';
+import { kinNodes } from '../access/access.service';
 import { KinshipService } from '../kinship/kinship.service';
 import { hiddenFrom } from './presence';
 
@@ -100,11 +101,13 @@ export class PolicyService {
     const owner = await this.subject(ownerPersonId);
     const out: Record<Audience, number> = { verified: 0, close: 0, mahrams_women: 0, self: 0 };
     if (!kin || !owner) return out;
+    const nodes = kinNodes(kin, ownerPersonId);
+    if (!nodes.length) return out;
     const r = await this.pool.query<{ id: string; gender: 'm' | 'f'; account_id: string }>(
       `select p.id, p.gender, p.account_id from person p join account a on a.id = p.account_id and a.status = 'active'
-        where p.component_id = (select component_id from person where id = $1) and p.id <> $1
-          and not exists (select 1 from block b where (b.blocker_account_id = p.account_id and b.blocked_account_id = $2) or (b.blocked_account_id = p.account_id and b.blocker_account_id = $2))`,
-      [ownerPersonId, owner.accountId]);
+        where p.id = any($1::uuid[]) and p.id <> $2 and p.removed_at is null
+          and not exists (select 1 from block b where (b.blocker_account_id = p.account_id and b.blocked_account_id = $3) or (b.blocked_account_id = p.account_id and b.blocker_account_id = $3))`,
+      [nodes, ownerPersonId, owner.accountId]);
     for (const v of r.rows) {
       for (const a of ['verified', 'close', 'mahrams_women'] as Audience[]) {
         const s: Subject = { ...owner, audiences: { ...owner.audiences, profile: a } };

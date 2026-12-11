@@ -1,4 +1,5 @@
 import { BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { AccessService, kinNodes, SAME_LINEAGE_FAMILY_SQL } from '../access/access.service';
 import { GovernanceService } from '../governance/governance.service';
 import { cityLabel } from '../locations/catalog';
 import { hiddenFrom } from '../policy/presence';
@@ -25,7 +26,7 @@ const hijriNow = () => Math.floor((new Date().getUTCFullYear() - 622) * 33 / 32)
 export class PagesService {
   constructor(@Inject(PG) private readonly pool: Pool, @Inject(KinshipService) private readonly kinship: KinshipService, @Inject(PolicyService) private readonly policy: PolicyService,
     @Inject(TimelineService) private readonly timeline: TimelineService, @Inject(RolesService) private readonly roles: RolesService,
-    @Inject(GovernanceService) private readonly gov: GovernanceService) {
+    @Inject(GovernanceService) private readonly gov: GovernanceService, @Inject(AccessService) private readonly access: AccessService) {
     // #152: content approved by the moderator runs again as its author.
     gov.register('pages.addMemory', (a, x) => this.addMemory(a, x[0] as string, x[1], x[2] ?? undefined));
     gov.register('pages.editBio', (a, x) => this.editBio(a, x[0] as string, x[1] as Record<string, unknown>));
@@ -145,9 +146,11 @@ export class PagesService {
   async elders(accountId: string, minAge: unknown) {
     const me = await this.me(accountId);
     const min = minAge === '80' || minAge === 80 ? 80 : minAge === '90' || minAge === 90 ? 90 : 70;
+    const closeIds = kinNodes(me.kin, me.personId).filter(id => me.kin.close(me.personId, id));
     const r = await this.pool.query<{ id: string; given: string; birth_calendar: string; birth_year: number; account_id: string | null }>(
       `select p.id, pn.given, p.birth_calendar, p.birth_year, p.account_id from person p join person_name pn on pn.person_id = p.id
-        where p.component_id = (select component_id from person where id = $1) and p.life_status = 'alive' and p.birth_year is not null and p.id <> $1`, [me.personId]);
+        where p.removed_at is null and p.life_status = 'alive' and p.birth_year is not null and p.id <> $1
+          and (${SAME_LINEAGE_FAMILY_SQL('p.id', '$1::uuid')} or p.id = any($2::uuid[]))`, [me.personId, closeIds]);
     const year = new Date().getUTCFullYear(), hy = hijriNow();
     const out = [];
     const hidden = await hiddenFrom(this.pool, me.kin, me.personId, r.rows.map(x => x.id)); // D-101
@@ -271,12 +274,8 @@ export class PagesService {
       'select k.id, k.kind, k.name, k.parent_group_id from kin_group g join kin_group k on k.id = coalesce(g.merged_into, g.id) where g.id = $1 and k.archived_at is null', [groupId])).rows[0];
     if (!g) throw new NotFoundException({ error: 'not_found' });
     groupId = g.id;
-    const comp = await this.kinship.componentOf(me.personId);
-    const member = await this.pool.query(
-      `select 1 from membership m join person p on p.id = m.person_id join kin_group g on g.id = m.group_id
-        where (g.id = $1 or g.parent_group_id = $1) and p.component_id = $2 limit 1`, [groupId, comp.component]);
-    if (!member.rowCount) throw new NotFoundException({ error: 'not_found' });
-    return { me, g, comp: comp.component! };
+    if (!(await this.access.inLineageGroup(me.personId, groupId))) throw new NotFoundException({ error: 'not_found' });
+    return { me, g };
   }
 
   private async moderates(accountId: string, groupId: string): Promise<boolean> {
@@ -311,17 +310,19 @@ export class PagesService {
    * are listed once per name however it is written («آل دخيل» = «الدخيل»): two groups of one name (in two trees, or a
    * duplicate left without members) show as one entry; only the reader's own family opens.
    */
-  private async tribeExtras(groupId: string, comp: string) {
+  private async tribeExtras(groupId: string, personId: string) {
     const st = (await this.pool.query<{ total: number; alive: number; deceased: number; men: number; women: number; registered: number }>(
       `select count(*)::int as total, count(*) filter (where p.life_status = 'alive')::int as alive, count(*) filter (where p.life_status = 'deceased')::int as deceased,
               count(*) filter (where p.gender = 'm')::int as men, count(*) filter (where p.gender = 'f')::int as women, count(*) filter (where p.account_id is not null)::int as registered
-         from person p where p.id in (select m.person_id from membership m join kin_group f on f.id = m.group_id
-                                        where m.basis = 'lineage' and f.kind <> 'tribe' and coalesce((select c.parent_group_id from kin_group c where c.id = f.merged_into), f.parent_group_id) = $1)`, [groupId])).rows[0]!;
+         from person p where p.removed_at is null and p.id in (select m.person_id from membership m join kin_group f on f.id = m.group_id
+                                        where m.basis = 'lineage' and m.status = 'active' and f.kind <> 'tribe' and coalesce((select c.parent_group_id from kin_group c where c.id = f.merged_into), f.parent_group_id) = $1)`, [groupId])).rows[0]!;
     const rows = (await this.pool.query<{ id: string; kind: string; name: string; key: string; members: number; mine: boolean }>(
       `select f.id, f.kind, f.name, family_key(f.name) as key,
-              (select count(*)::int from membership m where m.group_id = f.id and m.basis = 'lineage') as members,
-              exists (select 1 from membership m join person p on p.id = m.person_id where m.group_id = f.id and p.component_id = $2) as mine
-         from kin_group f where f.parent_group_id = $1 and f.merged_into is null and f.archived_at is null`, [groupId, comp])).rows;
+              (select count(*)::int from membership m where m.group_id = f.id and m.basis = 'lineage' and m.status = 'active') as members,
+              exists (select 1 from membership m join person p on p.id = m.person_id
+                       where m.group_id = f.id and m.basis = 'lineage' and m.status = 'active' and p.removed_at is null
+                         and (p.id = $2 or ${SAME_LINEAGE_FAMILY_SQL('p.id', '$2::uuid')})) as mine
+         from kin_group f where f.parent_group_id = $1 and f.merged_into is null and f.archived_at is null`, [groupId, personId])).rows;
     const byKey = new Map<string, typeof rows>();
     for (const r of rows) byKey.set(`${r.kind}:${r.key}`, [...(byKey.get(`${r.kind}:${r.key}`) ?? []), r]);
     const subgroups = [...byKey.values()].map(xs => {
@@ -332,25 +333,29 @@ export class PagesService {
   }
 
   async familyPage(accountId: string, groupId: string) {
-    const { me, g, comp } = await this.groupAccess(accountId, groupId);
+    const { me, g } = await this.groupAccess(accountId, groupId);
     groupId = g.id;
-    const tribe = g.kind === 'tribe' ? await this.tribeExtras(g.id, comp) : null;
+    const tribe = g.kind === 'tribe' ? await this.tribeExtras(g.id, me.personId) : null;
     const st = (await this.pool.query<{ total: number; alive: number; deceased: number; men: number; women: number; registered: number }>(
       `select count(*)::int as total, count(*) filter (where p.life_status = 'alive')::int as alive, count(*) filter (where p.life_status = 'deceased')::int as deceased,
               count(*) filter (where p.gender = 'm')::int as men, count(*) filter (where p.gender = 'f')::int as women, count(*) filter (where p.account_id is not null)::int as registered
-         from membership m join person p on p.id = m.person_id where m.group_id = $1 and m.basis = 'lineage' and p.component_id = $2`, [groupId, comp])).rows[0]!;
+         from membership m join person p on p.id = m.person_id
+        where m.group_id = $1 and m.basis = 'lineage' and m.status = 'active' and p.removed_at is null`, [groupId])).rows[0]!;
     // Cities only from people who share their city with all verified relatives (D-059 default), counted, never listed by person.
     const cityRows = (await this.pool.query<{ city: string; city_id: number | null; n: number }>(
       `select p.city, p.city_id, count(*)::int as n from membership m join person p on p.id = m.person_id join effective_person_privacy s on s.person_id = p.id
-        where m.group_id = $1 and p.component_id = $2 and p.city is not null and p.account_id is not null and s.city_audience = 'verified'
-        group by p.city, p.city_id`, [groupId, comp])).rows;
+        where m.group_id = $1 and m.basis = 'lineage' and m.status = 'active' and p.removed_at is null
+          and p.city is not null and p.account_id is not null and s.city_audience = 'verified'
+        group by p.city, p.city_id`, [groupId])).rows;
     const byCity = new Map<string, number>();
     for (const r of cityRows) {
       const label = cityLabel(r.city, r.city_id);
       if (label) byCity.set(label, (byCity.get(label) ?? 0) + r.n);
     }
     const cities = [...byCity].map(([city, n]) => ({ city, n })).sort((a, b) => b.n - a.n || a.city.localeCompare(b.city, 'ar')).slice(0, 10);
-    const members = (await this.pool.query<{ id: string }>(`select m.person_id as id from membership m join person p on p.id = m.person_id where m.group_id = $1 and m.basis = 'lineage' and p.component_id = $2`, [groupId, comp])).rows.map(x => x.id);
+    const members = (await this.pool.query<{ id: string }>(
+      `select m.person_id as id from membership m join person p on p.id = m.person_id
+        where m.group_id = $1 and m.basis = 'lineage' and m.status = 'active' and p.removed_at is null`, [groupId])).rows.map(x => x.id);
     // The furthest known ancestor: up each man's paternal line in the tree, whether or not every father carries the
     // family's membership (owner's report: the line was cut at a linked person and a nearer grandfather was shown).
     let founder: string | null = null, gens = 0;
@@ -439,11 +444,11 @@ export class PagesService {
   }
 
   async familyStats(accountId: string, groupId: string) {
-    const { me, g, comp } = await this.groupAccess(accountId, groupId);
+    const { me, g } = await this.groupAccess(accountId, groupId);
     const kin = me.kin;
     const members = (await this.pool.query<{ id: string; gender: 'm' | 'f'; life_status: string; birth_year: number | null; account_id: string | null }>(
       `select distinct p.id, p.gender, p.life_status, p.birth_year, p.account_id from membership m join person p on p.id = m.person_id
-        where m.group_id = $1 and m.basis = 'lineage' and p.component_id = $2`, [g.id, comp])).rows;
+        where m.group_id = $1 and m.basis = 'lineage' and m.status = 'active' and p.removed_at is null`, [g.id])).rows;
     const father = (x: string) => (kin.has(x) ? kin.parents(x).find(p => kin.male(p)) ?? null : null);
     const chainOf = (x: string) => { const out = [x]; const seen = new Set(out); for (let f = father(x); f && !seen.has(f); f = father(f)) { out.push(f); seen.add(f); } return out; };
     // The grandfather: the top of the longest paternal line among the members (as on the page).
@@ -586,10 +591,12 @@ export class PagesService {
 
   /** #87: the biographies of the family's people that this member may read, for the family booklet (names and text). */
   async familyBios(accountId: string, groupId: string) {
-    const { g, comp } = await this.groupAccess(accountId, groupId);
+    const { g } = await this.groupAccess(accountId, groupId);
     const ids = (await this.pool.query<{ person_id: string }>(
-      `select k.person_id from knowledge_page k join revision r on r.id = k.current_revision_id join membership m on m.person_id = k.person_id and m.basis = 'lineage'
-         join person p on p.id = k.person_id where m.group_id = $1 and p.component_id = $2 and length(r.body) > 0 limit 200`, [g.id, comp])).rows.map(x => x.person_id);
+      `select k.person_id from knowledge_page k join revision r on r.id = k.current_revision_id
+         join membership m on m.person_id = k.person_id and m.basis = 'lineage' and m.status = 'active'
+         join person p on p.id = k.person_id
+        where m.group_id = $1 and p.removed_at is null and length(r.body) > 0 limit 200`, [g.id])).rows.map(x => x.person_id);
     const out = [];
     for (const id of ids) {
       try { const b = await this.bio(accountId, id); if (b.bio?.body) out.push({ personId: id, name: (await this.names([id])).get(id) ?? '', body: b.bio.body, refs: b.bio.refs }); } catch { /* not his to read (D-046, D-101) */ }

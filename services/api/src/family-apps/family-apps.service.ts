@@ -11,6 +11,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import type { Request, Response } from 'express';
 import type { Pool } from 'pg';
+import { AccessService } from '../access/access.service';
 import { PG, tx } from '../db/db';
 import { appOrigin } from '../identity/mail';
 import { RateLimiter } from '../identity/rate-limit';
@@ -132,6 +133,7 @@ interface AppRow {
 export class FamilyAppsService {
   constructor(
     @Inject(PG) private readonly pool: Pool,
+    @Inject(AccessService) private readonly access: AccessService,
     @Inject(SessionsService) private readonly sessions: SessionsService,
     @Inject(RolesService) private readonly roles: RolesService,
     @Inject(RateLimiter) private readonly limits: RateLimiter,
@@ -320,7 +322,7 @@ export class FamilyAppsService {
     });
   }
 
-  /** ADR-5 / E3 v2: deterministic recursive CTE over verified active lineage membership, rejecting cycles & open cases. */
+  /** ADR-5 / E3 v2: delegates eligible lineage/hierarchy evaluation to AccessService.appEligible (single source of truth). */
   async eligibility(accountId: string) {
     this.assertEnabled();
     const personId = await this.activePerson(accountId);
@@ -329,89 +331,38 @@ export class FamilyAppsService {
     )).rows[0]?.selected_app_id ?? null;
     if (!personId) return { apps: [], eligibleApps: [], primaryAppId: selected, hierarchyCorrupt: false };
 
+    const { groups, hierarchy_corrupt: hierarchyCorrupt } = await this.access.appEligible(personId);
+    if (!groups.length) {
+      return { apps: [], eligibleApps: [], primaryAppId: selected, hierarchyCorrupt };
+    }
     const r = await this.pool.query<{
-      group_id: string; kind: string; name: string; depth: number; cyclic: boolean;
-      app_id: string | null; subdomain_label: string | null; co_branded: boolean | null;
-      mandatory_push: boolean | null; hidden_modules: string[] | null; branding: Record<string, unknown> | null; status: string | null; entitlement_state: string | null;
+      group_id: string; kind: string; name: string;
+      app_id: string; subdomain_label: string; co_branded: boolean;
+      mandatory_push: boolean; hidden_modules: string[] | null; branding: Record<string, unknown> | null;
     }>(
-      `with recursive base_fam as (
-         select m.person_id, (array_agg(g.id))[1] as family_id
-           from membership m
-           join kin_group g on g.id = m.group_id
-           join person pr on pr.id = m.person_id
-          where m.person_id = $1::uuid
-            and pr.removed_at is null
-            and m.basis = 'lineage'
-            and m.status = 'active'
-            and g.kind = 'family'
-            and g.archived_at is null
-            and g.merged_into is null
-            and not exists (
-              select 1 from verification_case vc
-               where vc.target_person_id = m.person_id and vc.state in ('open', 'paused', 'rejected')
-            )
-            and not exists (
-              select 1 from relation rel
-               join person_record cr on cr.id = rel.to_record
-               join person_record fr on fr.id = rel.from_record
-               join person f on f.id = fr.person_id and f.gender = 'm'
-              where cr.person_id = m.person_id
-                and rel.type = 'PARENT_OF'
-                and rel.status in ('unconfirmed', 'disputed')
-            )
-            and not exists (
-              select 1 from relation rel
-               join person_record cr on cr.id = rel.to_record
-               join person_record fr on fr.id = rel.from_record
-               join person f on f.id = fr.person_id and f.gender = 'm' and f.removed_at is null
-               join membership fm on fm.person_id = f.id and fm.basis = 'lineage' and fm.status = 'active'
-               join kin_group fg on fg.id = fm.group_id and fg.kind = 'family' and fg.archived_at is null and fg.merged_into is null
-              where cr.person_id = m.person_id
-                and rel.type = 'PARENT_OF'
-                and rel.status = 'confirmed'
-                and fg.id <> g.id
-            )
-          group by m.person_id
-         having count(*) = 1
-       ),
-       anc as (
-         select g.id, g.kind, g.name, g.parent_group_id, array[g.id] as path, false as cyclic, 0 as depth
-           from base_fam bf
-           join kin_group g on g.id = bf.family_id
-         union all
-         select pg.id, pg.kind, pg.name, pg.parent_group_id,
-                anc.path || pg.id, pg.id = any(anc.path) as cyclic, anc.depth + 1 as depth
-           from anc
-           join kin_group pg on pg.id = anc.parent_group_id
-          where not anc.cyclic
-            and anc.depth < 10
-            and anc.parent_group_id is not null
-            and pg.kind in ('fakhdh', 'tribe')
-            and pg.archived_at is null
-            and pg.merged_into is null
-       )
-       select anc.id as group_id, anc.kind, anc.name, anc.depth, anc.cyclic,
-              fa.id as app_id, fa.subdomain_label, fa.co_branded, fa.mandatory_push, fa.hidden_modules, fa.branding, fa.status, fa.entitlement_state
-         from anc
-         left join family_app fa on fa.kin_group_id = anc.id`,
-      [personId],
+      `select fa.kin_group_id as group_id, kg.kind, kg.name,
+              fa.id as app_id, fa.subdomain_label, fa.co_branded, fa.mandatory_push, fa.hidden_modules, fa.branding
+         from family_app fa
+         join kin_group kg on kg.id = fa.kin_group_id
+        where fa.kin_group_id = any($1::uuid[])
+          and fa.status = 'published'
+          and fa.entitlement_state in ('trial', 'active', 'grace')`,
+      [groups.map(g => g.id)],
     );
 
-    const hierarchyCorrupt = r.rows.some(x => x.cyclic);
+    const byGroup = new Map(r.rows.map(row => [row.group_id, row]));
     const seenApps = new Set<string>();
     const apps: Array<FamilyAppPublic & { kind: string; kinGroupId: string; groupName: string }> = [];
-    for (const row of r.rows) {
-      if (row.cyclic) continue;
-      if (hierarchyCorrupt && row.depth > 0) continue;
-      if (!row.app_id || row.status !== 'published' || !['trial', 'active', 'grace'].includes(row.entitlement_state ?? '')) continue;
-      if (seenApps.has(row.app_id)) continue;
+    for (const grp of groups) {
+      const row = byGroup.get(grp.id);
+      if (!row || seenApps.has(row.app_id)) continue;
       seenApps.add(row.app_id);
       apps.push({
         id: row.app_id,
         kinGroupId: row.group_id,
         kind: row.kind,
         groupName: row.name,
-        subdomainLabel: row.subdomain_label!,
+        subdomainLabel: row.subdomain_label,
         coBranded: !!row.co_branded,
         mandatoryPush: !!row.mandatory_push,
         hiddenModules: row.hidden_modules ?? [],
@@ -953,50 +904,33 @@ export class FamilyAppsService {
         throw new ConflictException({ error: 'duplicate_announcement' });
       }
 
-      const recipients = await c.query<{ account_id: string }>(
-        `select distinct a.id as account_id
-           from membership m
-           join person p on p.id = m.person_id
-           join account a on a.id = p.account_id
-          where m.group_id = $1::uuid
-            and m.basis = 'lineage'
-            and m.status = 'active'
-            and p.removed_at is null
-            and a.status = 'active'
-            and not exists (
-              select 1 from verification_case vc
-               where vc.target_person_id = p.id
-                 and vc.state in ('open', 'paused', 'rejected')
-            )`,
-        [groupId],
-      );
+      const recipientAccountIds = await this.access.appEligibleAccountsForGroup(groupId);
 
       const ann = (await c.query<{ id: string; created_at: Date }>(
         `insert into family_announcement (app_id, kin_group_id, author_account_id, body, recipient_count)
          values ($1, $2, $3, $4, $5)
          returning id, created_at`,
-        [app.id, groupId, accountId, bodyText, recipients.rows.length],
+        [app.id, groupId, accountId, bodyText, recipientAccountIds.length],
       )).rows[0]!;
 
-      if (recipients.rows.length > 0) {
-        const accountIds = recipients.rows.map(r => r.account_id);
+      if (recipientAccountIds.length > 0) {
         await c.query(
           `insert into inbox_item (account_id, kind, object_ref, dedupe_key)
            select acc_id, 'family_announcement', $2, $3 || ':' || acc_id::text
              from unnest($1::uuid[]) as acc_id
            on conflict (account_id, dedupe_key) do nothing`,
-          [accountIds, `announcement:${ann.id}`, `ann:${ann.id}`],
+          [recipientAccountIds, `announcement:${ann.id}`, `ann:${ann.id}`],
         );
       }
 
       await this.roles.audit(c, accountId, 'family_app.announcement_sent', `family_announcement:${ann.id}`, {
-        recipientCount: recipients.rows.length,
+        recipientCount: recipientAccountIds.length,
       });
 
       return {
         id: ann.id,
         body: bodyText,
-        recipientCount: recipients.rows.length,
+        recipientCount: recipientAccountIds.length,
         createdAt: ann.created_at.toISOString(),
       };
     });

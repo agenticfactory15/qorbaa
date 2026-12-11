@@ -161,14 +161,15 @@ describe.skipIf(!testUrl)('a wife who joins through her own family', () => {
     await post(wife, 'للمقربين', 'close');
     const women = (await post(wife, 'للمحارم والنساء', 'mahrams_women')).body.id as string;
 
-    expect(await bodies(fahd)).toEqual(['للجميع', 'للمحارم والنساء', 'للمقربين'].sort());
+    // FB-AC01 / D-275 / U-5(c): cross-family close relatives receive 'close' and 'mahrams_women' items only, never 'verified' across family boundaries.
+    expect(await bodies(fahd)).toEqual(['للمحارم والنساء', 'للمقربين'].sort());
     expect((await feed(fahd)).every(p => p.author.title === 'زوجتك')).toBe(true);
-    expect(await bodies(father)).toEqual(['للجميع', 'للمحارم والنساء', 'للمقربين'].sort());
+    expect(await bodies(father)).toEqual(['للمحارم والنساء', 'للمقربين'].sort());
     expect(await bodies(cousinCookie)).toEqual(['للجميع', 'للمقربين'].sort()); // same family, not a mahram
     expect(await bodies(noura)).toEqual([]);
     expect(await bodies(salman)).toEqual([]);
-    // The filters: «المقرّبون» keeps her, «عائلتي» is his own family only.
-    expect(await bodies(fahd, 'close')).toHaveLength(3);
+    // The filters: «المقرّبون» keeps her close/mahram items, «عائلتي» is his own family only.
+    expect(await bodies(fahd, 'close')).toHaveLength(2);
     expect(await bodies(fahd, 'family')).toEqual([]);
     // The post page, comments and likes follow the same rule.
     await http().get(`/api/posts/${women}`).set('cookie', fahd).expect(200);

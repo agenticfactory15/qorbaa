@@ -1,5 +1,6 @@
 import { BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import type { Pool, PoolClient } from 'pg';
+import { AccessService, kinNodes, SAME_LINEAGE_FAMILY_SQL } from '../access/access.service';
 import { PG, tx } from '../db/db';
 import { KinshipService } from '../kinship/kinship.service';
 import type { Kinship } from '@qurba/kinship';
@@ -23,7 +24,7 @@ const STATE_TEXT: Record<string, string> = {
 };
 
 interface Row {
-  id: string; requester_account_id: string; requester_person_id: string; biller: string; ref_ct: Buffer; ref_iv: Buffer; ref_tag: Buffer; amount_sar: string;
+  id: string; family_id: string | null; requester_account_id: string; requester_person_id: string; biller: string; ref_ct: Buffer; ref_iv: Buffer; ref_tag: Buffer; amount_sar: string;
   audience: 'close' | 'verified'; state: string; helper_account_id: string | null; created_at: Date;
   show_name: boolean; note: string | null; household: number | null; orphans: number | null; received_sar: string;
 }
@@ -38,7 +39,7 @@ const intOrNull = (v: unknown, min: number, max: number) => {
 @Injectable()
 export class DirectHelpService {
   constructor(@Inject(PG) private readonly pool: Pool, @Inject(KinshipService) private readonly kinship: KinshipService, @Inject(RolesService) private readonly roles: RolesService,
-    @Inject(GovernanceService) private readonly gov: GovernanceService) {
+    @Inject(GovernanceService) private readonly gov: GovernanceService, @Inject(AccessService) private readonly access: AccessService) {
     // #152: approved for publishing, the request runs again as its author; the bill reference travels sealed, never in clear.
     gov.register('direct.create', (a, x) => {
       const { sealedRef, refKey: _k, ...rest } = x[0] as Record<string, unknown> & { sealedRef: { ciphertext: string; iv: string; tag: string } };
@@ -51,7 +52,9 @@ export class DirectHelpService {
     const p = await personOfAccount(this.pool, accountId);
     if (!p) throw new ForbiddenException({ error: 'no_person' });
     const kin = (await this.kinship.engineFor(p.personId))!;
-    return { ...p, kin, comp: (await this.kinship.componentOf(p.personId)).component };
+    const familyId = await this.access.activeLineageFamilyId(p.personId);
+    const familyIds = await this.access.activeLineageFamilyIds(p.personId);
+    return { ...p, kin, familyId, familyIds };
   }
 
   async create(accountId: string, b: Record<string, unknown>) {
@@ -76,9 +79,9 @@ export class DirectHelpService {
     if (gated) return gated as never;
     const s = seal(ref);
     const r = await this.pool.query<{ id: string }>(
-      `insert into direct_help (component_id, requester_account_id, requester_person_id, biller, ref_ct, ref_iv, ref_tag, amount_sar, audience, show_name, note, household, orphans)
+      `insert into direct_help (family_id, requester_account_id, requester_person_id, biller, ref_ct, ref_iv, ref_tag, amount_sar, audience, show_name, note, household, orphans)
        values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) returning id`,
-      [me.comp, accountId, me.personId, biller, s.ciphertext, s.iv, s.tag, Math.round(amount * 100) / 100, b.audience, b.showName === true, note, household, orphans]);
+      [me.familyId, accountId, me.personId, biller, s.ciphertext, s.iv, s.tag, Math.round(amount * 100) / 100, b.audience, b.showName === true, note, household, orphans]);
     await this.roles.audit(this.pool, accountId, 'direct_help.create', `direct_help:${r.rows[0]!.id}`);
     return { id: r.rows[0]!.id };
   }
@@ -104,14 +107,24 @@ export class DirectHelpService {
     const me = await this.me(accountId);
     const r = await this.pool.query<Row & { given: string }>(
       `select d.*, pn.given from direct_help d join person_name pn on pn.person_id = d.requester_person_id
-        where d.component_id = $1 and (d.state in ('open', 'pledged', 'declared_paid') or d.requester_account_id = $2 or d.helper_account_id = $2)
-        order by d.created_at desc limit 50`, [me.comp, accountId]);
+        where (d.state in ('open', 'pledged', 'declared_paid') or d.requester_account_id = $2 or d.helper_account_id = $2)
+          and (d.requester_account_id = $2 or d.helper_account_id = $2
+               or d.family_id = any($1::uuid[])
+               or (d.audience = 'close' and d.requester_person_id = any($3::uuid[]))
+               or (d.family_id is null and ${SAME_LINEAGE_FAMILY_SQL('d.requester_person_id', '$4::uuid')}))
+        order by d.created_at desc limit 50`, [me.familyIds, accountId, kinNodes(me.kin, me.personId), me.personId]);
     const hidden = await hiddenFrom(this.pool, me.kin, me.personId, r.rows.map(x => x.requester_person_id)); // D-101
     const pays = (await this.pool.query<{ help_id: string; id: string; helper_account_id: string; declared_sar: string; answer: string; received_sar: string | null; declared_at: Date; show_name: boolean; helper_given: string | null; helper_person: string | null }>(
       `select y.help_id, y.id, y.helper_account_id, y.declared_sar, y.answer, y.received_sar, y.declared_at, y.show_name, pn.given as helper_given, hp.id as helper_person
          from direct_help_payment y left join person hp on hp.account_id = y.helper_account_id left join person_name pn on pn.person_id = hp.id
         where y.help_id = any($1::uuid[]) order by y.declared_at`, [r.rows.map(x => x.id)])).rows;
-    return r.rows.filter(x => this.sees(me, x, accountId) && (x.requester_account_id === accountId || !hidden.has(x.requester_person_id))).map(x => {
+    const visibleRows: (Row & { given: string })[] = [];
+    for (const x of r.rows) {
+      if ((await this.canSee(me, x, accountId)) && (x.requester_account_id === accountId || x.helper_account_id === accountId || !hidden.has(x.requester_person_id))) {
+        visibleRows.push(x);
+      }
+    }
+    return visibleRows.map(x => {
       const mine = x.requester_account_id === accountId;
       // Owner's note 8: a requester who did not choose to show his name is «أحد أقاربك», without his kinship title either.
       const named = mine || x.show_name;
@@ -130,10 +143,21 @@ export class DirectHelpService {
       };
     });
   }
-  private sees(me: { personId: string; kin: { close(a: string, b: string): boolean; connected(a: string, b: string): boolean } }, x: Row, accountId: string) {
+  private async canSee(me: { personId: string; familyIds: string[]; kin: Kinship }, x: Row, accountId: string): Promise<boolean> {
     if (x.requester_account_id === accountId || x.helper_account_id === accountId) return true;
     if (x.state !== 'open') return false; // once taken, the others see it no more
-    return x.audience === 'verified' ? me.kin.connected(me.personId, x.requester_person_id) : me.kin.close(me.personId, x.requester_person_id);
+    if (x.audience === 'verified') {
+      if (x.family_id) {
+        if (!me.familyIds.includes(x.family_id)) return false;
+      } else {
+        const reqFams = await this.access.activeLineageFamilyIds(x.requester_person_id);
+        if (!reqFams.some(fid => me.familyIds.includes(fid))) return false;
+      }
+      return me.kin.connected(me.personId, x.requester_person_id);
+    }
+    const sameFam = x.family_id ? me.familyIds.includes(x.family_id) : false;
+    if (!sameFam && !(await this.access.inScope(me.personId, x.requester_person_id))) return false;
+    return me.kin.close(me.personId, x.requester_person_id);
   }
 
   private async load(c: PoolClient, id: unknown) {
@@ -146,7 +170,7 @@ export class DirectHelpService {
     const me = await this.me(accountId);
     return tx(this.pool, async c => {
       const x = await this.load(c, id);
-      if (!x || !this.sees(me, x, accountId) || x.requester_account_id === accountId) throw new NotFoundException({ error: 'not_found' });
+      if (!x || !(await this.canSee(me, x, accountId)) || x.requester_account_id === accountId) throw new NotFoundException({ error: 'not_found' });
       const r = await c.query(`update direct_help set state = 'pledged', helper_account_id = $2, pledged_at = now() where id = $1 and state = 'open'`, [x.id, accountId]);
       if (!r.rowCount) throw new ConflictException({ error: 'already_taken' });
       await c.query(`insert into inbox_item (account_id, kind, object_ref, dedupe_key) values ($1, 'direct_help', $2, $3) on conflict do nothing`, [x.requester_account_id, `direct_help:${x.id}`, `pledged:${x.id}`]);

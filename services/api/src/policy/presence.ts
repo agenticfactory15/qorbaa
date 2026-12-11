@@ -14,8 +14,9 @@ export const PRESENCE_DEFAULT_WOMEN: Presence = 'mahrams_women';
  */
 export function seesWoman(kin: Kinship, viewer: string, woman: string, presence: Presence, deceased = false): boolean {
   if (viewer === woman) return true;
-  if (deceased) return kin.connected(viewer, woman);
-  if (presence === 'verified') return kin.connected(viewer, woman);
+  if (!kin.has(viewer) || !kin.has(woman) || !kin.connected(viewer, woman)) return false;
+  if (deceased) return true;
+  if (presence === 'verified') return true;
   if (presence === 'close') return kin.close(woman, viewer);
   if (!kin.male(viewer)) return true;
   const m = kin.mahram(woman, viewer);
@@ -25,11 +26,14 @@ export function seesWoman(kin: Kinship, viewer: string, woman: string, presence:
 /** Of these people, the women whose names this viewer may not see. */
 export async function hiddenFrom(pool: Pool | PoolClient, kin: Kinship, viewer: string, ids: Iterable<string>): Promise<Set<string>> {
   const out = new Set<string>();
-  const women = [...new Set(ids)].filter(x => x !== viewer && kin.has(x) && !kin.male(x));
-  if (!women.length) return out;
-  const r = await pool.query<{ id: string; a: Presence | null; deceased: boolean }>(
-    `select s.person_id as id, s.presence_audience as a, p.life_status = 'deceased' as deceased
-       from effective_person_privacy s join person p on p.id = s.person_id where s.person_id = any($1::uuid[])`, [women]);
-  for (const w of r.rows) if (!seesWoman(kin, viewer, w.id, w.a ?? PRESENCE_DEFAULT_WOMEN, w.deceased)) out.add(w.id);
+  const uniq = [...new Set(ids)].filter(x => x !== viewer);
+  if (!uniq.length) return out;
+  const r = await pool.query<{ id: string; gender: 'm' | 'f'; a: Presence | null; deceased: boolean }>(
+    `select p.id, p.gender, s.presence_audience as a, p.life_status = 'deceased' as deceased
+       from person p left join effective_person_privacy s on s.person_id = p.id where p.id = any($1::uuid[])`, [uniq]);
+  for (const w of r.rows) {
+    if (w.gender !== 'f') continue;
+    if (!kin.has(w.id) || !seesWoman(kin, viewer, w.id, w.a ?? PRESENCE_DEFAULT_WOMEN, w.deceased)) out.add(w.id);
+  }
   return out;
 }

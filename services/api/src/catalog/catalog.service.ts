@@ -2,7 +2,7 @@ import { BadRequestException, ConflictException, ForbiddenException, Inject, Inj
 import type { Pool } from 'pg';
 import { normalizeName } from '@qurba/arabic';
 import { PG, tx } from '../db/db';
-import { KinshipService } from '../kinship/kinship.service';
+import { SAME_LINEAGE_FAMILY_SQL } from '../access/access.service';
 import { personOfAccount } from '../persons/persons';
 
 // The tribe catalog in the app (D-107) over the research graph of migration 018 (ADR-0022, D-105). Members see only
@@ -20,23 +20,24 @@ export interface Claim { id: string; text: string; status: string; source: Sourc
 
 @Injectable()
 export class CatalogService {
-  constructor(@Inject(PG) private readonly pool: Pool, @Inject(KinshipService) private readonly kinship: KinshipService) {}
+  constructor(@Inject(PG) private readonly pool: Pool) {}
 
   /** A verified member: the catalog is reference knowledge for every member, not tied to one family. */
   private async me(accountId: string) {
     const p = await personOfAccount(this.pool, accountId);
     if (!p) throw new ForbiddenException({ error: 'no_person' });
-    const comp = await this.kinship.componentOf(p.personId);
-    return { ...p, component: comp.component };
+    return p;
   }
 
-  /** Qurba groups the viewer may open (his family has members in them). */
-  private async openable(component: string | null, groupIds: string[]): Promise<Set<string>> {
-    if (!component || !groupIds.length) return new Set();
+  /** Qurba groups the viewer may open (viewer has active lineage membership in them or under them). */
+  private async openable(personId: string, groupIds: string[]): Promise<Set<string>> {
+    if (!groupIds.length) return new Set();
     const r = await this.pool.query<{ id: string }>(
       `select distinct g.id from kin_group g where g.id = any($1::uuid[]) and exists (
          select 1 from membership m join person p on p.id = m.person_id join kin_group mg on mg.id = m.group_id
-          where (mg.id = g.id or mg.parent_group_id = g.id) and p.component_id = $2)`, [groupIds, component]);
+          where (mg.id = g.id or mg.parent_group_id = g.id)
+            and m.basis = 'lineage' and m.status = 'active' and mg.archived_at is null and mg.merged_into is null
+            and (p.id = $2 or ${SAME_LINEAGE_FAMILY_SQL('p.id', '$2::uuid')}) and p.removed_at is null)`, [groupIds, personId]);
     return new Set(r.rows.map(x => x.id));
   }
 
@@ -61,7 +62,7 @@ export class CatalogService {
          from lineage_entity e where e.kind = 'tribe' and e.scope_country <> 'other' and e.verification_status <> 'rejected'`, [[...STRUCT, 'historically_associated_with']])).rows;
     const links = (await this.pool.query<{ entity_id: string; group_id: string }>('select entity_id, group_id from lineage_catalog_link')).rows;
     const qurba = (await this.pool.query<{ id: string; name: string }>(`select id, name from kin_group where kind = 'tribe'`)).rows;
-    const open = await this.openable(me.component, qurba.map(q => q.id));
+    const open = await this.openable(me.personId, qurba.map(q => q.id));
     const linkedGroups = new Set(links.map(l => l.group_id));
     const out = cat.map(t => {
       const g = links.find(l => l.entity_id === t.id)?.group_id ?? null;
@@ -145,7 +146,7 @@ export class CatalogService {
         where a.object_entity_id = $1 and a.status = 'approved' and a.predicate = any($2::text[]) and c.verification_status <> 'rejected'
         group by c.id, c.name_ar, c.kind`, [id, STRUCT])).rows;
     const links = (await this.pool.query<{ entity_id: string; group_id: string }>('select entity_id, group_id from lineage_catalog_link where entity_id = any($1::uuid[])', [[id, ...kids.map(k => k.id)]])).rows;
-    const open = await this.openable(me.component, links.map(l => l.group_id));
+    const open = await this.openable(me.personId, links.map(l => l.group_id));
     const groupOf = (x: string) => links.find(l => l.entity_id === x)?.group_id ?? null;
     const children: CatalogChild[] = kids.map(k => ({ id: k.id, name: k.name, kind: k.kind, inQurba: !!groupOf(k.id), groupId: groupOf(k.id) && open.has(groupOf(k.id)!) ? groupOf(k.id) : null, otherParents: k.other, sources: k.sources }))
       .sort((a, b) => KIND_ORDER.indexOf(a.kind) - KIND_ORDER.indexOf(b.kind) || Number(b.inQurba) - Number(a.inQurba) || a.name.localeCompare(b.name, 'ar'));

@@ -1,5 +1,6 @@
 import { BadRequestException, ForbiddenException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import type { Pool } from 'pg';
+import { AccessService, kinNodes, SAME_LINEAGE_FAMILY_SQL } from '../access/access.service';
 import { PG } from '../db/db';
 import { KinshipService } from '../kinship/kinship.service';
 import { titled } from '../kinship/address';
@@ -27,22 +28,36 @@ const KINDS = ['job', 'loan', 'transport', 'other'] as const;
 export const NEED_KIND: Record<(typeof KINDS)[number], string> = { job: 'وظيفة', loan: 'قرض حسن', transport: 'توصيل', other: 'حاجة' };
 const clean = (v: unknown, max: number) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, max) : '');
 
-interface Me { personId: string; kin: NonNullable<Awaited<ReturnType<KinshipService['engineFor']>>>; comp: string | null }
+interface Me { personId: string; kin: NonNullable<Awaited<ReturnType<KinshipService['engineFor']>>>; familyId: string | null; familyIds: string[] }
 interface Subject { owner: string; ownerPerson: string; title: string; ownerNamed: boolean; sees: boolean }
 
 @Injectable()
 export class MessagesService {
   constructor(@Inject(PG) private readonly pool: Pool, @Inject(KinshipService) private readonly kinship: KinshipService,
-    @Inject(PolicyService) private readonly policy: PolicyService, @Inject(RolesService) private readonly roles: RolesService) {}
+    @Inject(PolicyService) private readonly policy: PolicyService, @Inject(RolesService) private readonly roles: RolesService,
+    @Inject(AccessService) private readonly access: AccessService) {}
 
   private async me(accountId: string): Promise<Me> {
     const p = await personOfAccount(this.pool, accountId);
     if (!p) throw new ForbiddenException({ error: 'no_person' });
     const kin = (await this.kinship.engineFor(p.personId))!;
-    return { personId: p.personId, kin, comp: (await this.kinship.componentOf(p.personId)).component };
+    const familyId = await this.access.activeLineageFamilyId(p.personId);
+    const familyIds = await this.access.activeLineageFamilyIds(p.personId);
+    return { personId: p.personId, kin, familyId, familyIds };
   }
-  private reaches(me: Me, audience: string, person: string) {
-    return audience === 'verified' ? me.kin.connected(me.personId, person) : me.kin.close(me.personId, person);
+  private async reaches(me: Me, audience: string, requesterPerson: string, itemFamilyId: string | null) {
+    if (audience === 'verified') {
+      if (itemFamilyId) {
+        if (!me.familyIds.includes(itemFamilyId)) return false;
+      } else {
+        const reqFams = await this.access.activeLineageFamilyIds(requesterPerson);
+        if (!reqFams.some(fid => me.familyIds.includes(fid))) return false;
+      }
+      return me.kin.connected(me.personId, requesterPerson);
+    }
+    const sameFam = itemFamilyId ? me.familyIds.includes(itemFamilyId) : false;
+    if (!sameFam && !(await this.access.inScope(me.personId, requesterPerson))) return false;
+    return me.kin.close(me.personId, requesterPerson);
   }
 
   // ───────── general needs ─────────
@@ -55,20 +70,31 @@ export class MessagesService {
     const open = (await this.pool.query<{ n: number }>(`select count(*)::int as n from need_request where requester_account_id = $1 and state = 'open'`, [accountId])).rows[0]!.n;
     if (open >= 5) throw bad('too_many_open');
     const r = await this.pool.query<{ id: string }>(
-      `insert into need_request (component_id, requester_account_id, requester_person_id, kind, title, note, audience, show_name) values ($1, $2, $3, $4, $5, $6, $7, $8) returning id`,
-      [me.comp, accountId, me.personId, kind, title, note, b.audience, b.showName === true]);
+      `insert into need_request (family_id, requester_account_id, requester_person_id, kind, title, note, audience, show_name) values ($1, $2, $3, $4, $5, $6, $7, $8) returning id`,
+      [me.familyId, accountId, me.personId, kind, title, note, b.audience, b.showName === true]);
     return { id: r.rows[0]!.id };
   }
 
   async needs(accountId: string) {
     const me = await this.me(accountId);
-    const r = await this.pool.query<{ id: string; requester_account_id: string; requester_person_id: string; kind: keyof typeof NEED_KIND; title: string; note: string | null; audience: string; show_name: boolean; state: string; created_at: Date; given: string }>(
+    const r = await this.pool.query<{ id: string; family_id: string | null; requester_account_id: string; requester_person_id: string; kind: keyof typeof NEED_KIND; title: string; note: string | null; audience: string; show_name: boolean; state: string; created_at: Date; given: string }>(
       `select n.*, pn.given from need_request n join person_name pn on pn.person_id = n.requester_person_id
-        where n.component_id = $1 and (n.state = 'open' or n.requester_account_id = $2) order by n.created_at desc limit 50`, [me.comp, accountId]);
+        where (n.state = 'open' or n.requester_account_id = $2)
+          and (n.requester_account_id = $2
+               or n.family_id = any($1::uuid[])
+               or (n.audience = 'close' and n.requester_person_id = any($3::uuid[]))
+               or (n.family_id is null and ${SAME_LINEAGE_FAMILY_SQL('n.requester_person_id', '$4::uuid')}))
+        order by n.created_at desc limit 50`, [me.familyIds, accountId, kinNodes(me.kin, me.personId), me.personId]);
     const hidden = await hiddenFrom(this.pool, me.kin, me.personId, r.rows.map(x => x.requester_person_id)); // D-101
     const threads = (await this.pool.query<{ context_id: string; n: number }>(
       `select context_id, count(*)::int as n from message_thread where context = 'need' and owner_account_id = $1 group by context_id`, [accountId])).rows;
-    return r.rows.filter(x => x.requester_account_id === accountId || (!hidden.has(x.requester_person_id) && this.reaches(me, x.audience, x.requester_person_id))).map(x => {
+    const visibleRows: typeof r.rows = [];
+    for (const x of r.rows) {
+      if (x.requester_account_id === accountId || (!hidden.has(x.requester_person_id) && (await this.reaches(me, x.audience, x.requester_person_id, x.family_id)))) {
+        visibleRows.push(x);
+      }
+    }
+    return visibleRows.map(x => {
       const mine = x.requester_account_id === accountId;
       return {
         id: x.id, kind: x.kind, kindName: NEED_KIND[x.kind], title: x.title, note: x.note, state: x.state, audience: x.audience, showName: x.show_name, mine, createdAt: x.created_at.toISOString(),
@@ -89,26 +115,28 @@ export class MessagesService {
   /** Who owns the subject, how it is called, and whether this viewer may write about it. */
   private async subject(me: Me, accountId: string, context: Exclude<Context, 'kin'>, id: string): Promise<Subject | null> {
     if (context === 'need') {
-      const x = (await this.pool.query<{ requester_account_id: string; requester_person_id: string; title: string; audience: string; show_name: boolean; state: string; component_id: string }>(
-        'select requester_account_id, requester_person_id, title, audience, show_name, state, component_id from need_request where id = $1', [id])).rows[0];
-      if (!x || x.component_id !== me.comp) return null;
+      const x = (await this.pool.query<{ requester_account_id: string; requester_person_id: string; title: string; audience: string; show_name: boolean; state: string; family_id: string | null }>(
+        'select requester_account_id, requester_person_id, title, audience, show_name, state, family_id from need_request where id = $1', [id])).rows[0];
+      if (!x) return null;
       const hidden = await hiddenFrom(this.pool, me.kin, me.personId, [x.requester_person_id]);
-      const sees = x.requester_account_id === accountId || (x.state === 'open' && !hidden.has(x.requester_person_id) && this.reaches(me, x.audience, x.requester_person_id));
+      const sees = x.requester_account_id === accountId || (x.state === 'open' && !hidden.has(x.requester_person_id) && (await this.reaches(me, x.audience, x.requester_person_id, x.family_id)));
       return { owner: x.requester_account_id, ownerPerson: x.requester_person_id, title: x.title, ownerNamed: x.show_name, sees };
     }
     if (context === 'direct') {
-      const x = (await this.pool.query<{ requester_account_id: string; requester_person_id: string; biller: string; audience: string; show_name: boolean; state: string; component_id: string; helper_account_id: string | null }>(
-        'select requester_account_id, requester_person_id, biller, audience, show_name, state, component_id, helper_account_id from direct_help where id = $1', [id])).rows[0];
-      if (!x || x.component_id !== me.comp) return null;
+      const x = (await this.pool.query<{ requester_account_id: string; requester_person_id: string; biller: string; audience: string; show_name: boolean; state: string; family_id: string | null; helper_account_id: string | null }>(
+        'select requester_account_id, requester_person_id, biller, audience, show_name, state, family_id, helper_account_id from direct_help where id = $1', [id])).rows[0];
+      if (!x) return null;
       const hidden = await hiddenFrom(this.pool, me.kin, me.personId, [x.requester_person_id]);
       const sees = x.requester_account_id === accountId || x.helper_account_id === accountId
-        || (x.state === 'open' && !hidden.has(x.requester_person_id) && this.reaches(me, x.audience, x.requester_person_id));
+        || (x.state === 'open' && !hidden.has(x.requester_person_id) && (await this.reaches(me, x.audience, x.requester_person_id, x.family_id)));
       return { owner: x.requester_account_id, ownerPerson: x.requester_person_id, title: `فاتورة ${x.biller}`, ownerNamed: x.show_name, sees };
     }
-    const g = (await this.pool.query<{ organizer_account_id: string; organizer_person_id: string; title: string; hide_organizer: boolean; invited: string[]; component_id: string }>(
-      'select organizer_account_id, organizer_person_id, title, hide_organizer, invited, component_id from gathering where id = $1', [id])).rows[0];
-    if (!g || g.component_id !== me.comp) return null;
-    return { owner: g.organizer_account_id, ownerPerson: g.organizer_person_id, title: g.title, ownerNamed: !g.hide_organizer, sees: g.organizer_account_id === accountId || g.invited.includes(accountId) };
+    const g = (await this.pool.query<{ organizer_account_id: string; organizer_person_id: string; title: string; hide_organizer: boolean; invited: string[]; family_id: string | null }>(
+      'select organizer_account_id, organizer_person_id, title, hide_organizer, invited, family_id from gathering where id = $1', [id])).rows[0];
+    if (!g) return null;
+    const inFamilyOrInvited = g.organizer_account_id === accountId || g.invited.includes(accountId);
+    const sameFam = !g.family_id || me.familyIds.includes(g.family_id) || g.organizer_account_id === accountId || g.invited.includes(accountId);
+    return { owner: g.organizer_account_id, ownerPerson: g.organizer_person_id, title: g.title, ownerNamed: !g.hide_organizer, sees: inFamilyOrInvited && sameFam };
   }
 
   /** Opens (or returns) my conversation about a subject, or with a relative. Only the side that does not own a subject starts one. */
@@ -148,8 +176,10 @@ export class MessagesService {
     const q = normalizeName(typeof qIn === 'string' ? qIn.slice(0, 40) : '');
     const r = await this.pool.query<{ id: string; given: string }>(
       `select p.id, pn.given from person p join person_name pn on pn.person_id = p.id join account a on a.id = p.account_id and a.status = 'active'
-        where p.component_id = $1 and p.id <> $2 and p.removed_at is null and ($3 = '' or pn.search_key like $3 || '%') limit 5000`,
-      [me.comp, me.personId, q.replace(/[\\%_]/g, c => `\\${c}`)]);
+        where p.id <> $1 and p.removed_at is null
+          and (p.id = any($2::uuid[]) or ${SAME_LINEAGE_FAMILY_SQL('p.id', '$1::uuid')})
+          and ($3 = '' or pn.search_key like $3 || '%') limit 5000`,
+      [me.personId, kinNodes(me.kin, me.personId), q.replace(/[\\%_]/g, c => `\\${c}`)]);
     const rows = r.rows.filter(x => me.kin.has(x.id));
     rows.sort((a, b) => (me.kin.degree(me.personId, a.id) ?? 99) - (me.kin.degree(me.personId, b.id) ?? 99));
     const out: { personId: string; name: string }[] = [];

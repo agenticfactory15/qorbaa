@@ -1,5 +1,6 @@
 import { BadRequestException, ForbiddenException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import type { Pool, PoolClient } from 'pg';
+import { AccessService, kinNodes, SAME_LINEAGE_FAMILY_SQL } from '../access/access.service';
 import { PG } from '../db/db';
 import { KinshipService } from '../kinship/kinship.service';
 import { personOfAccount } from '../persons/persons';
@@ -27,17 +28,18 @@ export function shareAudience(x: unknown): ShareAudience | null {
 
 @Injectable()
 export class TimelineService {
-  constructor(@Inject(PG) private readonly pool: Pool, @Inject(KinshipService) private readonly kinship: KinshipService) {}
+  constructor(@Inject(PG) private readonly pool: Pool, @Inject(KinshipService) private readonly kinship: KinshipService,
+    @Inject(AccessService) private readonly access: AccessService) {}
 
   /** Called by the source's save, in its transaction: the author consented, with this audience. One card per source. */
   async share(c: PoolClient | Pool, kind: SourceKind, sourceId: string, accountId: string, audience: ShareAudience) {
     const me = await personOfAccount(this.pool, accountId);
-    const comp = me ? (await this.kinship.componentOf(me.personId)).component : null;
+    const familyId = me ? await this.access.activeLineageFamilyId(me.personId) : null;
     // Re-sharing an edited «نبذة» moves the same card up instead of adding another (no noise from small edits).
     await c.query(
-      `insert into timeline_share (source_kind, source_id, author_account_id, component_id, audience) values ($1, $2, $3, $4, $5)
-       on conflict (source_kind, source_id) do update set author_account_id = excluded.author_account_id, component_id = excluded.component_id,
-              audience = excluded.audience, shared_at = now(), withdrawn_at = null`, [kind, sourceId, accountId, comp, audience]);
+      `insert into timeline_share (source_kind, source_id, author_account_id, family_id, audience) values ($1, $2, $3, $4, $5)
+       on conflict (source_kind, source_id) do update set author_account_id = excluded.author_account_id, family_id = excluded.family_id,
+              audience = excluded.audience, shared_at = now(), withdrawn_at = null`, [kind, sourceId, accountId, familyId, audience]);
   }
 
   /** The author's own share of a source, for its page («منشورة في خط الزمن»). */
@@ -72,16 +74,17 @@ export class TimelineService {
     const p = await personOfAccount(this.pool, accountId);
     if (!p) throw new NotFoundException({ error: 'no_person' });
     const kin = (await this.kinship.engineFor(p.personId))!;
-    const comp = (await this.kinship.componentOf(p.personId)).component;
+    const familyIds = await this.access.activeLineageFamilyIds(p.personId);
+    const familySet = new Set(familyIds);
     const cursor = typeof before === 'string' && !Number.isNaN(Date.parse(before)) ? new Date(before) : new Date(Date.now() + 60_000);
     const r = await this.pool.query<{
-      id: string; source_kind: SourceKind; source_id: string; author_account_id: string; audience: ShareAudience; shared_at: Date;
+      id: string; source_kind: SourceKind; source_id: string; author_account_id: string; family_id: string | null; audience: ShareAudience; shared_at: Date;
       author_person: string; author_name: string;
       m_body: string | null; m_state: string | null; m_person: string | null; m_name: string | null; m_gender: 'm' | 'f' | null;
       g_body: string | null; g_hidden: boolean | null; g_kind: string | null; g_name: string | null;
       e_title: string | null; e_body: string | null; e_group: string | null; e_removed: boolean | null; e_year: number | null; e_cal: string | null; e_approx: boolean | null; e_gname: string | null; ga_title: string | null; ga_state: string | null; ga_kind: string | null; ga_attended: number | null;
     }>(
-      `select s.id, s.source_kind, s.source_id, s.author_account_id, s.audience, s.shared_at, ap.id as author_person, apn.given as author_name,
+      `select s.id, s.source_kind, s.source_id, s.author_account_id, s.family_id, s.audience, s.shared_at, ap.id as author_person, apn.given as author_name,
               m.body as m_body, m.state as m_state, m.person_id as m_person, mpn.given as m_name, mp.gender as m_gender,
               rv.body as g_body, rv.hidden_by is not null as g_hidden, g.kind as g_kind, g.name as g_name,
               fe.title as e_title, fe.body as e_body, fe.group_id as e_group, fe.removed_at is not null as e_removed, fe.year as e_year, fe.calendar as e_cal, fe.approx as e_approx, eg.name as e_gname,
@@ -94,16 +97,27 @@ export class TimelineService {
          left join knowledge_page k on k.group_id = g.id left join revision rv on rv.id = k.current_revision_id
          left join family_event fe on s.source_kind = 'family_event' and fe.id = s.source_id left join kin_group eg on eg.id = fe.group_id
          left join gathering ga on s.source_kind = 'gathering' and ga.id = s.source_id
-        where s.withdrawn_at is null and s.component_id = $1 and s.shared_at < $2 and ($4::uuid is null or s.id = $4)
-          and not exists (select 1 from block b where (b.blocker_account_id = $3 and b.blocked_account_id = s.author_account_id) or (b.blocked_account_id = $3 and b.blocker_account_id = s.author_account_id))
-        order by s.shared_at desc limit 200`, [comp, cursor, accountId, onlyId]);
+        where s.withdrawn_at is null and s.shared_at < $1 and ($3::uuid is null or s.id = $3)
+          and (s.author_account_id = $2 or s.family_id = any($4::uuid[]) or (s.audience = 'close' and ap.id = any($5::uuid[]))
+               or (s.family_id is null and ${SAME_LINEAGE_FAMILY_SQL('ap.id', '$6::uuid')}))
+          and not exists (select 1 from block b where (b.blocker_account_id = $2 and b.blocked_account_id = s.author_account_id) or (b.blocked_account_id = $2 and b.blocker_account_id = s.author_account_id))
+        order by s.shared_at desc limit 200`, [cursor, accountId, onlyId, familyIds, kinNodes(kin, p.personId), p.personId]);
     const hidden = await hiddenFrom(this.pool, kin, p.personId, r.rows.map(x => x.m_person).filter((x): x is string => !!x)); // D-101
     const out: ShareCard[] = [];
     for (const x of r.rows) {
       if (out.length >= PAGE) break;
       const mine = x.author_account_id === accountId;
-      // The share's audience…
-      if (!mine && x.audience === 'close' && !kin.close(x.author_person, p.personId)) continue;
+      // The share's audience + family boundary…
+      if (!mine) {
+        if (x.audience === 'verified') {
+          const sameFam = x.family_id ? familySet.has(x.family_id) : (await this.access.activeLineageFamilyIds(x.author_person)).some(f => familySet.has(f));
+          if (!sameFam || !kin.connected(p.personId, x.author_person)) continue;
+        } else {
+          const sameFam = x.family_id ? familySet.has(x.family_id) : false;
+          if (!sameFam && !(await this.access.inScope(p.personId, x.author_person))) continue;
+          if (!kin.close(x.author_person, p.personId)) continue;
+        }
+      }
       // …and who may see the source.
       let title: string, body: string, href: string;
       if (x.source_kind === 'memory') {
@@ -115,11 +129,11 @@ export class TimelineService {
         title = `أُقيم لقاء: ${x.ga_title}`; body = x.ga_attended ? `اجتمع ${toArabicDigits(x.ga_attended)} من الأقارب.` : 'اجتمع الأقارب، والحمد لله.'; href = '/gatherings';
       } else if (x.source_kind === 'family_event') {
         // D-118 §5: an event of the family's history, shared by its author; gone if removed.
-        if (!x.e_title || x.e_removed || !(await this.groupVisible(x.e_group!, comp))) continue;
+        if (!x.e_title || x.e_removed || !(await this.groupVisible(x.e_group!, p.personId))) continue;
         title = `من تاريخ عائلة ${x.e_gname}: ${x.e_title}`;
         body = `${x.e_approx ? 'نحو ' : ''}سنة ${x.e_year} ${x.e_cal === 'greg' ? 'م' : 'هـ'}${x.e_body ? ` · ${x.e_body}` : ''}`; href = `/family/${x.e_group}#event-${x.source_id}`;
       } else {
-        if (!x.g_body || x.g_hidden || !(await this.groupVisible(x.source_id, comp))) continue;
+        if (!x.g_body || x.g_hidden || !(await this.groupVisible(x.source_id, p.personId))) continue;
         title = `نبذة ${x.g_kind === 'tribe' ? '' : x.g_kind === 'fakhdh' ? 'فخذ ' : 'عائلة '}${x.g_name}`; body = x.g_body; href = `/family/${x.source_id}`;
       }
       out.push({
@@ -179,12 +193,8 @@ export class TimelineService {
     return { removed: true };
   }
 
-  /** Same rule as the family page (groupAccess): the viewer's family has people in this group or under it. */
-  private async groupVisible(groupId: string, comp: string | null): Promise<boolean> {
-    if (!comp) return false;
-    return !!(await this.pool.query(
-      `select 1 from membership m join person p on p.id = m.person_id join kin_group g on g.id = m.group_id
-        join kin_group source on source.id = $1 and source.archived_at is null
-        where (g.id = $1 or g.parent_group_id = $1) and p.component_id = $2 limit 1`, [groupId, comp])).rowCount;
+  /** Same rule as the family page: viewer holds active lineage membership in this group or under it. */
+  private async groupVisible(groupId: string, personId: string): Promise<boolean> {
+    return this.access.inLineageGroup(personId, groupId);
   }
 }

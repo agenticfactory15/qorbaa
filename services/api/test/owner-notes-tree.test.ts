@@ -50,7 +50,9 @@ describe.skipIf(!testUrl)('owner’s notes: tree and relatives', () => {
     expect(focus.person.mother).toMatchObject({ id: w.body.personId, name: 'كريمة', veiled: true });
     expect(JSON.stringify(focus)).not.toContain('"ريم"');
     const ch = await http().get(`/api/persons/${son2}/add-options`).set('cookie', k);
-    expect(ch.body.hidden).toBeGreaterThan(0);
+    // Superseded by U-5(a) (2026-12-11): never expose hidden person counts or existence to unauthorized viewers.
+    expect(ch.body.hidden).toBe(0);
+    expect(ch.body.mother).toBeNull();
     expect(JSON.stringify(ch.body)).not.toContain('لمى');
   });
 

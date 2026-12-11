@@ -15,18 +15,33 @@ export type EditLevel = 'full' | 'own' | 'none';
 export interface EditTarget { personId: string | null | undefined; familyIds?: string[] }
 const ID = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/;
 
-/** The families each person's data belongs to (lineage; else attached; with `links`, also the family a linked record points to). */
+/** The families each person's data belongs to (lineage; else attached via confirmed relations; with `links`, also the linked family). */
 async function familyScopes(c: Db, persons: string[], links: boolean): Promise<Set<string>> {
   if (!persons.length) return new Set();
   const r = await c.query<{ fam: string }>(
-    `select m.group_id as fam from membership m join kin_group g on g.id = m.group_id and g.kind = 'family'
+    `with recursive attached_reach(curr_id, seen) as (
+       select p.id, array[p.id] from person p
+        where p.id = any($1::uuid[]) and p.removed_at is null and ${NO_FAMILY_SQL('p')}
+       union all
+       select nxt.person_id, ar.seen || nxt.person_id
+         from attached_reach ar
+         join person_record pr on pr.person_id = ar.curr_id
+         join lateral (
+           select pb.person_id from relation r join person_record pb on pb.id = r.to_record
+            where r.from_record = pr.id and r.type in ('PARENT_OF', 'SPOUSE_OF') and r.status = 'confirmed' and not r.limited_family_link
+           union all
+           select pa.person_id from relation r join person_record pa on pa.id = r.from_record
+            where r.to_record = pr.id and r.type in ('PARENT_OF', 'SPOUSE_OF') and r.status = 'confirmed' and not r.limited_family_link
+         ) nxt on true
+         join person np on np.id = nxt.person_id and np.removed_at is null
+        where not (nxt.person_id = any(ar.seen)) and cardinality(ar.seen) < 12
+     )
+     select m.group_id as fam from membership m join kin_group g on g.id = m.group_id and g.kind = 'family'
       where m.person_id = any($1::uuid[]) and m.basis = 'lineage' and m.status = 'active'
      union
-     select fm.group_id from person p
-       join person mp on mp.component_id = p.component_id and mp.removed_at is null
-       join membership fm on fm.person_id = mp.id and fm.basis = 'lineage' and fm.status = 'active'
+     select fm.group_id from attached_reach ar
+       join membership fm on fm.person_id = ar.curr_id and fm.basis = 'lineage' and fm.status = 'active'
        join kin_group fg on fg.id = fm.group_id and fg.kind = 'family' and fg.merged_into is null and fg.archived_at is null
-      where p.id = any($1::uuid[]) and p.component_id is not null and ${NO_FAMILY_SQL('p')}
      ${links ? 'union select family_id from person_family_link where person_id = any($1::uuid[])' : ''}`, [persons]);
   return new Set(r.rows.map(x => x.fam));
 }
