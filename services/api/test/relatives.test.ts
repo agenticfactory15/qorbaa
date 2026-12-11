@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { addRelation, createPerson } from '../src/persons/persons';
+import { addRelation, changeSet, createPerson } from '../src/persons/persons';
 import { InvitesService } from '../src/invites/invites.service';
 import { KinshipService } from '../src/kinship/kinship.service';
 import { resetDb, startApp, testUrl, verified, type Ctx, addRelative } from './helpers';
@@ -35,9 +35,10 @@ describe.skipIf(!testUrl)('relatives and invitations', () => {
     expect(choices.body).toEqual([{ id: group!.id, name: 'عائلة المثال', tribe: null, about: null, home: false }]);
     const body = { relation: 'wife', name: { given: 'ريم', family: 'عائلة المثال', father: 'زيد' }, options: { familyId: group!.id, match: 'search' } };
     await add({ ...body, name: { given: 'ريم', family: 'عائلة المثال' } }).expect(409, { error: 'relative_ask_name', ask: 2 });
-    await add(body).expect(409, { error: 'relative_match_found' });
-    const linked = await add({ ...body, options: { ...body.options, match: 'link' } }).expect(200);
-    expect(linked.body).toMatchObject({ limited: true, matched: true, personId: null });
+    await add(body).expect(409, { error: 'relative_match_missing' });
+    const husband = (await ctx.pool.query('select p.account_id, r.id from person p join person_record r on r.person_id = p.id where p.id = $1', [P().fahd])).rows[0]!;
+    const cs = await changeSet(ctx.pool, husband.account_id, 'relative.add_wife', { node: P().fahd, matched: wife.personId, limited: true });
+    await addRelation(ctx.pool, 'SPOUSE_OF', husband.id, wife.recordId, 'confirmed', husband.account_id, cs, true);
     expect(await ctx.app.get(KinshipService).connected(P().fahd!, wife.personId)).toBe(false);
     await http().get(`/api/tree/focus/${wife.personId}`).set('cookie', c).expect(404);
     const restrictedWife = await http().get(`/api/tree/family-focus/${wife.personId}`).set('cookie', c).expect(200);
@@ -63,29 +64,21 @@ describe.skipIf(!testUrl)('relatives and invitations', () => {
     expect((await scope()).body.relatives).toEqual([]);
   });
 
-  it('saves a missing relative locally and can match the same addition when the record appears later', async () => {
+  it('refuses to create a substitute for a missing match in an explicitly selected family', async () => {
     const c = await verified(ctx, 'fahd');
     const path = `/api/persons/${P().fahd}/relatives`;
     const { rows: [g] } = await ctx.pool.query<{ id: string }>("insert into kin_group(kind,name) values ('family','عائلة المثال') returning id");
     await createPerson(ctx.pool, { name: { given: 'زيد' }, gender: 'm', life: 'alive', createdBy: null, groupId: g!.id });
     const input = { relation: 'wife', name: { given: 'ريم', father: 'زيد', family: 'عائلة المثال' } };
     await addRelative(http(), c, path, { ...input, options: { match: 'search', familyId: g!.id } }).expect(409, { error: 'relative_match_missing' });
-    const saved = await addRelative(http(), c, path, { ...input, options: { match: 'new', familyId: g!.id } }).expect(200);
-    const view = () => http().get('/api/persons/limited-relatives').set('cookie', c).expect(200);
-    const pending = (await view()).body.pending[0];
-    expect(pending).toMatchObject({ name: 'ريم', family: 'عائلة المثال', ancestors: ['زيد'] });
-    const actual = await createPerson(ctx.pool, { name: { given: 'ريم', father: 'زيد' }, gender: 'f', life: 'alive', createdBy: null, groupId: g!.id });
-    const resolve = (link: boolean) => http().post(`/api/persons/limited-relatives/${pending.id}/resolve`).set('cookie', c).send({ familyId: g!.id, ancestors: ['زيد'], link });
-    await resolve(false).expect(200);
-    await resolve(true).expect(200);
-    expect((await view()).body).toMatchObject({ pending: [], relatives: [expect.objectContaining({ id: actual.personId, name: 'ريم' })] });
-    expect((await ctx.pool.query('select removed_at from person where id = $1', [saved.body.personId])).rows[0].removed_at).toBeNull();
-    const association = (await view()).body.changes[0].id;
-    await http().post(`/api/persons/limited-relatives/${association}/undo`).set('cookie', c).send({}).expect(200);
-    expect((await view()).body.pending).toHaveLength(1);
+    const count = async () => (await ctx.pool.query('select (select count(*) from person) people, (select count(*) from relation) links')).rows[0];
+    const before = await count();
+    await addRelative(http(), c, path, { ...input, options: { match: 'new', familyId: g!.id } }).expect(409, { error: 'relative_match_missing' });
+    expect(await count()).toEqual(before);
+
   });
 
-  it('lets the grandson link an editable grandmother, keeping the household and the original record', async () => {
+  it('preserves an existing authorized grandmother link, household and original record', async () => {
     const father = await verified(ctx, 'abdullah', 'إبراهيم');
     const grandson = await verified(ctx, 'fahd');
     const saved = await addRelative(http(), father, `/api/persons/${P().founder}/relatives`, { relation: 'wife', name: { given: 'ريم' }, options: { children: [P().saad, P().abdullah] } }).expect(200);
@@ -108,9 +101,13 @@ describe.skipIf(!testUrl)('relatives and invitations', () => {
     const input = { familyName: 'عائلة المثال', familyId: g!.id, ancestors: ['زيد'] };
 
     await http().post(connection).set('cookie', grandson).send({ ...input, ancestors: ['بكر'], link: true }).expect(409);
-    await http().post(connection).set('cookie', grandson).send({ ...input, link: false }).expect(200);
+    await http().post(connection).set('cookie', grandson).send({ ...input, link: false }).expect(409);
     expect((await http().get(facts).set('cookie', grandson).expect(200)).body.familyConnection.linkedFamily).toBeNull();
-    await http().post(connection).set('cookie', grandson).send({ ...input, link: true }).expect(200);
+    await http().post(connection).set('cookie', grandson).send({ ...input, link: true }).expect(409);
+    const account = (await ctx.pool.query('select account_id from person where id = $1', [P().fahd])).rows[0]!.account_id;
+    const cs = await changeSet(ctx.pool, account, 'relative.family_reference', { person, family: g!.id, matched: remote.personId, limited: true });
+    await ctx.pool.query('insert into person_family_link(person_id,family_id,matched_person_id,change_set_id) values ($1,$2,$3,$4)',
+      [person, g!.id, remote.personId, cs]);
     expect((await links()).rows).toEqual(original);
     expect((await ctx.pool.query('select person_id from person_record where id = $1', [sourceRecord.id])).rows[0].person_id).toBe(person);
     expect((await http().get(facts).set('cookie', grandson).expect(200)).body.familyConnection)

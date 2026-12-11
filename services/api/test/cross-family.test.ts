@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { addRelation, createPerson } from '../src/persons/persons';
+import { addRelation, changeSet, createPerson } from '../src/persons/persons';
 import { InvitesService } from '../src/invites/invites.service';
 import { resetDb, startApp, testUrl, verified, type Ctx, addRelative } from './helpers';
 
@@ -39,18 +39,31 @@ describe.skipIf(!testUrl)('a wife who joins through her own family', () => {
     ((await http().get(`/api/feed${scope ? `?scope=${scope}` : ''}`).set('cookie', c).expect(200)).body as { body: string; author: { title: string | null } }[]);
   const bodies = async (c: string, scope?: string) => (await feed(c, scope)).map(p => p.body).sort();
 
+  // Start downstream scenarios from a relationship authorized before the R1 deferral.
+  async function existingBridge(remote: string, local?: string, family?: string) {
+    const account = (await ctx.pool.query('select account_id from person where id = $1', [P().fahd])).rows[0]!.account_id;
+    const cs = await changeSet(ctx.pool, account, local ? 'relative.family_reference' : 'relative.add_wife',
+      { person: local, matched: remote, limited: true });
+    if (local) {
+      await ctx.pool.query('insert into person_family_link(person_id,family_id,matched_person_id,change_set_id) values ($1,$2,$3,$4)',
+        [local, family, remote, cs]);
+    } else {
+      const record = async (person: string) => (await ctx.pool.query('select id from person_record where person_id = $1', [person])).rows[0]!.id;
+      await addRelation(ctx.pool, 'SPOUSE_OF', await record(P().fahd!), await record(remote), 'confirmed', account, cs, true);
+    }
+  }
+
   /** He recorded his wife himself (her family not yet in Qurba); she then joins through her own family; he answers «نعم». */
   async function linkedCouple() {
     const fahd = await verified(ctx, 'fahd');
     const added = await addRelative(http(), fahd, `/api/persons/${P().fahd}/relatives`, { relation: 'wife', name: { given: 'ريم', family: 'المثال' }, alive: true }).expect(200);
     const her = await herFamily();
     const wife = await join(her.wife, 'زيد');
-    const [suggestion] = (await connections(fahd)).suggestions;
-    await http().post(`/api/persons/link-suggestions/${suggestion.id}`).set('cookie', fahd).send({ answer: 'yes' }).expect(200, { linked: true });
+    await existingBridge(her.wife, added.body.personId, her.group);
     return { ...her, herId: her.wife, fahd, wife, local: added.body.personId as string };
   }
 
-  it('tells the husband and asks once when the wife he recorded joins through her family; «نعم» shows her as joined', async () => {
+  it('does not suggest a first link to a protected record when she joins through her family', async () => {
     const fahd = await verified(ctx, 'fahd');
     const salman = await verified(ctx, 'salman');
     const added = await addRelative(http(), fahd, `/api/persons/${P().fahd}/relatives`, { relation: 'wife', name: { given: 'ريم', family: 'المثال' }, alive: true }).expect(200);
@@ -61,38 +74,13 @@ describe.skipIf(!testUrl)('a wife who joins through her own family', () => {
 
     await join(her.wife, 'زيد');
 
-    // The notice in his inbox, with the question; nobody unrelated is asked.
-    const items = await inbox(fahd);
-    expect(items).toContainEqual(expect.objectContaining({ kind: 'family_link_suggestion', href: '/tree/family-connections',
-      text: 'انضمّت ريم من عائلة المثال إلى قُربى. هل هي زوجتك ريم في شجرتك؟' }));
-    expect((await inbox(salman)).map(i => i.kind)).not.toContain('family_link_suggestion');
-    expect((await connections(salman)).suggestions).toEqual([]);
-    const { suggestions } = await connections(fahd);
-    expect(suggestions).toEqual([expect.objectContaining({ node: local, name: 'ريم', family: 'المثال', title: 'زوجتك' })]);
-    // Nothing is linked before he answers (D-042).
+    // First-time matching of a protected record is deferred, including the notice.
+    for (const viewer of [fahd, salman]) {
+      expect((await inbox(viewer)).map(i => i.kind)).not.toContain('family_link_suggestion');
+      expect((await connections(viewer)).suggestions).toEqual([]);
+    }
     expect((await http().get(`/api/tree/focus/${local}`).set('cookie', fahd).expect(200)).body.person.registered).toBe(false);
-    // Someone else cannot answer his question.
-    await http().post(`/api/persons/link-suggestions/${suggestions[0].id}`).set('cookie', salman).send({ answer: 'yes' }).expect(404);
-    await http().post(`/api/persons/link-suggestions/${suggestions[0].id}`).set('cookie', fahd).send({ answer: 'maybe' }).expect(400);
-
-    await http().post(`/api/persons/link-suggestions/${suggestions[0].id}`).set('cookie', fahd).send({ answer: 'yes' }).expect(200, { linked: true });
-    // Answered once: a repeat is refused and the question leaves the inbox and the page.
-    await http().post(`/api/persons/link-suggestions/${suggestions[0].id}`).set('cookie', fahd).send({ answer: 'yes' }).expect(404);
-    expect((await connections(fahd)).suggestions).toEqual([]);
-    expect((await inbox(fahd)).map(i => i.kind)).not.toContain('family_link_suggestion');
-
-    // Her card in his tree, and his card's spouse link, now show her as joined; her own record was not moved.
-    const card = (await http().get(`/api/tree/focus/${local}`).set('cookie', fahd).expect(200)).body;
-    expect(card.person).toMatchObject({ id: local, registered: true, linked: her.wife });
-    const mine = (await http().get('/api/tree/focus/me').set('cookie', fahd).expect(200)).body;
-    expect(mine.person.spouses).toEqual([expect.objectContaining({ id: local, registered: true, linked: her.wife })]);
-    expect((await ctx.pool.query('select removed_at, account_id is not null as joined from person where id = $1', [local])).rows[0])
-      .toEqual({ removed_at: null, joined: false });
-
-    // The link can be undone from the same page.
-    const change = (await connections(fahd)).changes[0].id;
-    await http().post(`/api/persons/limited-relatives/${change}/undo`).set('cookie', fahd).send({}).expect(200);
-    expect((await http().get(`/api/tree/focus/${local}`).set('cookie', fahd).expect(200)).body.person.registered).toBe(false);
+    expect((await ctx.pool.query('select count(*)::int as n from person_family_link')).rows[0].n).toBe(0);
   });
 
   it('one card per person: the linked wife\'s card gathers her own family, her father\'s line and her details, with no second card', async () => {
@@ -111,15 +99,12 @@ describe.skipIf(!testUrl)('a wife who joins through her own family', () => {
     expect((await http().get(`/api/persons/${local}/profile`).set('cookie', fahd).expect(200)).body.phone).toBeNull();
   });
 
-  it('«لا» closes the question without linking, and a different name is never suggested', async () => {
+  it('suggests neither a protected match nor a different name', async () => {
     const fahd = await verified(ctx, 'fahd');
     await addRelative(http(), fahd, `/api/persons/${P().fahd}/relatives`, { relation: 'wife', name: { given: 'هند', family: 'المثال' }, alive: true }).expect(200);
-    const added = await addRelative(http(), fahd, `/api/persons/${P().fahd}/relatives`, { relation: 'wife', name: { given: 'ريم', family: 'المثال' }, alive: true, options: { sameNameOk: true } }).expect(200);
+    await addRelative(http(), fahd, `/api/persons/${P().fahd}/relatives`, { relation: 'wife', name: { given: 'ريم', family: 'المثال' }, alive: true, options: { sameNameOk: true } }).expect(200);
     const her = await herFamily();
     await join(her.wife, 'زيد');
-    const { suggestions } = await connections(fahd);
-    expect(suggestions.map((s: { node: string }) => s.node)).toEqual([added.body.personId]);
-    await http().post(`/api/persons/link-suggestions/${suggestions[0].id}`).set('cookie', fahd).send({ answer: 'no' }).expect(200, { linked: false });
     expect((await connections(fahd)).suggestions).toEqual([]);
     expect((await ctx.pool.query('select count(*)::int as n from person_family_link')).rows[0].n).toBe(0);
   });
@@ -127,8 +112,7 @@ describe.skipIf(!testUrl)('a wife who joins through her own family', () => {
   it('tells the husband when the wife he already linked in her family joins, and his card shows her as joined', async () => {
     const fahd = await verified(ctx, 'fahd');
     const her = await herFamily();
-    const body = { relation: 'wife', name: { given: 'ريم', family: 'المثال', father: 'زيد' }, options: { familyId: her.group, match: 'link' } };
-    await addRelative(http(), fahd, `/api/persons/${P().fahd}/relatives`, body).expect(200);
+    await existingBridge(her.wife);
     const spouse = async () => (await http().get('/api/tree/focus/me').set('cookie', fahd).expect(200)).body.person.spouses[0];
     expect(await spouse()).toMatchObject({ id: her.wife, restricted: true, registered: false, alive: true });
     await join(her.wife, 'زيد');
@@ -136,13 +120,16 @@ describe.skipIf(!testUrl)('a wife who joins through her own family', () => {
     expect(await spouse()).toMatchObject({ id: her.wife, restricted: true, registered: true });
     const restricted = (await http().get(`/api/tree/family-focus/${her.wife}`).set('cookie', fahd).expect(200)).body;
     expect(restricted.person).toMatchObject({ registered: true });
+    await ctx.pool.query(`insert into block (blocker_account_id, blocked_account_id)
+      select w.account_id, h.account_id from person w, person h where w.id = $1 and h.id = $2`, [her.wife, P().fahd]);
+    expect((await inbox(fahd)).map(i => i.kind)).not.toContain('linked_relative_joined');
   });
 
   it('asks the husband when the wife who joined links him from her own tree and he had recorded her himself', async () => {
     const fahd = await verified(ctx, 'fahd');
     const added = await addRelative(http(), fahd, `/api/persons/${P().fahd}/relatives`, { relation: 'wife', name: { given: 'ريم' }, alive: true }).expect(200); // no family name typed
     const her = await herFamily();
-    const wife = await join(her.wife, 'زيد');
+    await join(her.wife, 'زيد');
     expect((await connections(fahd)).suggestions).toEqual([]); // no family name: nothing to go on yet
     const { rows: [home] } = await ctx.pool.query<{ group_id: string }>("select group_id from membership where person_id = $1 and basis = 'lineage'", [P().fahd]);
     await addRelative(http(), wife, `/api/persons/${her.wife}/relatives`, { relation: 'husband', name: { given: 'فهد', family: 'الاصطناعي', father: 'عبدالله' }, options: { familyId: home!.group_id, match: 'link' } }).expect(200);
@@ -196,7 +183,7 @@ describe.skipIf(!testUrl)('a wife who joins through her own family', () => {
     const fahd = await verified(ctx, 'fahd');
     const salman = await verified(ctx, 'salman');
     const her = await herFamily();
-    await addRelative(http(), fahd, `/api/persons/${P().fahd}/relatives`, { relation: 'wife', name: { given: 'ريم', family: 'المثال', father: 'زيد' }, options: { familyId: her.group, match: 'link' } }).expect(200);
+    await existingBridge(her.wife);
     const wife = await join(her.wife, 'زيد');
     await http().post('/api/posts').set('cookie', wife).send({ kind: 'text', body: 'خبر من ريم', audience: 'mahrams_women' }).expect(200);
     expect(await feed(fahd)).toEqual([expect.objectContaining({ body: 'خبر من ريم', author: expect.objectContaining({ name: 'ريم', title: 'زوجتك' }) })]);
@@ -217,7 +204,7 @@ describe.skipIf(!testUrl)('a wife who joins through her own family', () => {
     const fahd = await verified(ctx, 'fahd');
     const her = await herFamily();
     const body = { relation: 'wife', name: { given: 'ريم', family: 'المثال', father: 'زيد' }, options: { familyId: her.group, match: 'link' } };
-    await addRelative(http(), fahd, `/api/persons/${P().fahd}/relatives`, body).expect(200);
+    await existingBridge(her.wife);
     await addRelative(http(), fahd, `/api/persons/${P().fahd}/relatives`, body).expect(409, { error: 'relative_already_linked' });
     expect((await connections(fahd)).changes).toEqual([expect.objectContaining({ relation: 'زوجتك', name: 'ريم' })]);
     // Nor is a local copy of her added under «أضف شخصًا آخر بهذا الاسم».
