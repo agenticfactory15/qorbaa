@@ -60,15 +60,28 @@ describe.skipIf(!testUrl)('add relatives: preview, confirm, batch (WP2)', () => 
 
   it('C2-01 preview never writes: new son, match in another family, and no-match search', async () => {
     const c = await verified(ctx, 'fahd');
-    const { familyId } = await crossFamily();
-    const cases: [string, string, object, string[]][] = [
-      ['new son', P().fahd!, sonBody(), ['will_create']],
-      ['no match', P().fahd!, { relation: 'wife', name: { given: 'سلمى' }, options: { match: 'search' } }, ['will_create']],
-      ['match in another tree', P().fahd!, { relation: 'wife', name: { given: 'ريم', father: 'زيد', family: 'عائلة المثال' }, options: { match: 'search', familyId } }, ['will_link_other_family', 'will_link_existing']],
+    const { familyId, wife } = await crossFamily();
+    const noura = await verified(ctx, 'noura');
+    await createPerson(ctx.pool, { name: { given: 'راشد', father: 'زيد' }, gender: 'm', life: 'alive', createdBy: null, groupId: familyId });
+    const protectedBody = { relation: 'wife', name: { given: 'ريم', father: 'زيد', family: 'عائلة المثال' }, options: { match: 'search', familyId } };
+    const absentBody = { ...protectedBody, name: { ...protectedBody.name, given: 'غير موجود' } };
+    const beforeRefusal = await counts();
+    const bridgeCount = async () => (await ctx.pool.query('select count(*) from person_family_link')).rows[0].count;
+    const bridges = await bridgeCount();
+    const hidden = await preview(c, P().fahd!, protectedBody).expect(409, { error: 'relative_match_missing' });
+    const absent = await preview(c, P().fahd!, absentBody).expect(409, { error: 'relative_match_missing' });
+    expect(hidden.body).toEqual(absent.body);
+    expect(JSON.stringify(hidden.body)).not.toContain(wife.personId);
+    expect(await counts()).toEqual(beforeRefusal);
+    expect(await bridgeCount()).toBe(bridges);
+    const cases: [string, string, string, object, string[]][] = [
+      ['new son', c, P().fahd!, sonBody(), ['will_create']],
+      ['no match', c, P().fahd!, { relation: 'wife', name: { given: 'سلمى' }, options: { match: 'search' } }, ['will_create']],
+      ['visible match in another tree', noura, P().noura!, { relation: 'husband', name: { given: 'راشد', father: 'زيد', family: 'عائلة المثال' }, alive: true, options: { match: 'search', familyId } }, ['will_link_other_family']],
     ];
-    for (const [label, target, body, expected] of cases) {
+    for (const [label, session, target, body, expected] of cases) {
       const before = await counts();
-      const r = await preview(c, target, body).expect(200);
+      const r = await preview(session, target, body).expect(200);
       expect(expected, label).toContain(r.body[ASSUME.f.outcome]);
       expect(OUTCOMES).toContain(r.body[ASSUME.f.outcome]);
       expect(typeof r.body[ASSUME.f.words], label).toBe('string');
@@ -76,6 +89,10 @@ describe.skipIf(!testUrl)('add relatives: preview, confirm, batch (WP2)', () => 
       expect(typeof r.body[ASSUME.f.approval], label).toBe('boolean');
       expect(typeof r.body[ASSUME.f.fingerprint], label).toBe('string');
       expect(await counts(), label).toEqual(before);
+      expect(await bridgeCount(), label).toBe(bridges);
+      if (label === 'visible match in another tree') {
+        expect(r.body.effect).toMatchObject({ creates: false, linksExisting: true });
+      }
     }
   });
 

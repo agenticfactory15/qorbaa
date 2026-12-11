@@ -5,7 +5,7 @@ import { resetDb, startApp, testUrl, verified, type Ctx } from './helpers';
 // WP2 part 3 acceptance (F3-01..F3-04, F3-10..F3-13, C8):
 // - profile.addKin preview+confirm (never writes on preview; requires confirm+fingerprint; conservative policy gates cleanly)
 // - GET /api/persons/:id/add-options (allowedRelations + existingByCategory with mahram privacy)
-// - F3-10 possible_family_not_person when non-home familyId has no match
+// - F3-10 R1 containment: unavailable external match refused; local creation preserved
 // - C8 outcome: 'needs_approval' under conservative family_policy
 // - F3-11 ambiguous hidden-person fix (visible+hidden -> will_link_existing; 2 hidden -> will_create without leaking IDs)
 // - F3-12 / F3-13 milk_mother & maternal_uncle via preview+confirm visible in /api/tree/focus/:id and /api/profile
@@ -226,30 +226,32 @@ describe.skipIf(!testUrl)('WP2 part 3: kin preview, add-options, F3-10, C8, F3-1
     expect(JSON.stringify(abdSalman.body)).not.toContain(P().noura!);
   });
 
-  it('F3-10: non-home familyId with no match returns outcome possible_family_not_person + fingerprint and confirms local record', async () => {
+  it('F3-10: unavailable external match is refused without writes; local creation still requires preview and confirmation', async () => {
     const c = await verified(ctx, 'fahd');
     const { rows: [g] } = await ctx.pool.query<{ id: string }>(
       "insert into kin_group(kind, name) values ('family', 'عائلة أخرى') returning id",
     );
-
     const plainBody = { relation: 'wife', name: { given: 'سلمى' }, options: { match: 'search' } };
-    const famBody = { relation: 'wife', name: { given: 'سلمى' }, options: { match: 'search', familyId: g!.id } };
+    const famBody = { ...plainBody, options: { match: 'search', familyId: g!.id } };
+    const before = await counts();
+    const bridgeCount = async () => (await ctx.pool.query('select count(*) from person_family_link')).rows[0].count;
+    const bridges = await bridgeCount();
+    await relPreview(c, P().fahd!, famBody).expect(409, { error: 'relative_match_missing' });
+    await relSave(c, P().fahd!, famBody, 'invalid', true).expect(409, { error: 'stale_preview', outcome: 'stale_preview' });
+    expect(await counts()).toEqual(before);
+    expect(await bridgeCount()).toBe(bridges);
 
+    // A local name is not an explicit selection of another family's tree.
     const plainPv = await relPreview(c, P().fahd!, plainBody).expect(200);
     expect(plainPv.body[ASSUME.f.outcome]).toBe('will_create');
-
-    const before = await counts();
-    const famPv = await relPreview(c, P().fahd!, famBody).expect(200);
-    expect(famPv.body[ASSUME.f.outcome]).toBe('possible_family_not_person');
-    expect(typeof famPv.body[ASSUME.f.fingerprint]).toBe('string');
-    expect((famPv.body[ASSUME.f.fingerprint] as string).length).toBeGreaterThan(0);
-    expect(typeof famPv.body[ASSUME.f.words]).toBe('string');
+    expect(typeof plainPv.body[ASSUME.f.fingerprint]).toBe('string');
+    expect(plainPv.body[ASSUME.f.fingerprint].length).toBeGreaterThan(0);
+    expect(typeof plainPv.body[ASSUME.f.words]).toBe('string');
     expect(await counts()).toEqual(before);
-
-    const sv = await relSave(c, P().fahd!, famBody, famPv.body[ASSUME.f.fingerprint], true).expect(200);
+    const sv = await relSave(c, P().fahd!, plainBody, plainPv.body[ASSUME.f.fingerprint], true).expect(200);
     expect(typeof sv.body.personId).toBe('string');
-    const after = await counts();
-    expect(after.person).toBe(before.person! + 1);
+    expect((await counts()).person).toBe(before.person! + 1);
+    expect(await bridgeCount()).toBe(bridges);
   });
 
   it('C8: under conservative family_policy, previewing a new gated addition returns outcome needs_approval and needsApproval:true', async () => {
