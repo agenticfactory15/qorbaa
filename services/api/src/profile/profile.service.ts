@@ -458,6 +458,7 @@ export class ProfileService {
   /** F3-01/F3-03: preview profile kin additions without writing; reuses AddRelativesFlow for mother/spouse/milk_mother. */
   async previewKin(accountId: string, kind: unknown, nameIn: unknown, aliveIn: unknown) {
     if (kind !== 'mother' && kind !== 'spouse' && kind !== 'milk_mother' && kind !== 'maternal_uncle') throw bad('kind_invalid');
+    if (kind !== 'spouse') await assertNotPending(this.pool, accountId); // D-272: only spouse/children while pending
     const name = cleanName(nameIn as Record<string, unknown>);
     if (!name) throw bad('name_invalid');
     const p = await this.me(accountId);
