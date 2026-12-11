@@ -17,6 +17,8 @@ Summary: Integrated R1 release candidate is consolidated on branch `integration/
 
 ## R1 remediation on PR #256
 
+Deployment recovery for Oracle request `656c6617bd838c65568fce53`: the isolated browser API must trust its own proxy subnet; the browser import flow must obtain the current plan hash and rollback preview fingerprint. The original failure was before the production switch (live schema remained 062). The corrected real Chromium gate passed against the existing target ARM64 images on a disposable synthetic database; deployment-script tests passed 85/85 including the isolated PostgreSQL ACL restore. Final production disposition is recorded in the recovery PR, not inferred from these preflight results.
+
 The implementation handover follows the independent rejection at `1ae91d7`. The remediation-specific implementation contracts and migration registry are in [Family Apps Contracts](architecture/FAMILY-APPS-CONTRACTS.md). The separate reviewer owns acceptance fixtures, traceability, permission coverage and final disposition. The server operator owns staging ingress and application rollback evidence under the [operations plan](operations/FAMILY-APPS-INFRA-PLAN.md).
 
 ## 2026-12-09 · Product baseline (#219)

@@ -492,11 +492,12 @@ def upgrade(check_only=False):
     testpass=RUN/'test-password';write(testpass,'disposable-mvp-test\n',0o644)
     testnotes=RUN/'test-notes';write(testnotes,base64.b64encode(bytes([1])*32).decode()+'\n',0o644)
     run(D+['network','create','--internal',testnet],stdout=subprocess.DEVNULL)
+    testsubnet=json.loads(out(D+['network','inspect',testnet]))[0]['IPAM']['Config'][0]['Subnet']
     def start(args):
         value=out(D+['run','-d']+args);containers.append(value);return value
     def testapi(image,name,dbname='qorbaa_pilot',old=False):
         args=['--name',name,'--network',testnet,'--network-alias','api','--mount',f'type=bind,src={testpass},dst=/run/secrets/db_password,readonly']
-        args+=['--mount',f'type=bind,src={testnotes},dst=/run/secrets/notes_key,readonly','-e','APP_ORIGIN=https://web:8443','-e','NODE_ENV=production','-e','DB_NAME='+dbname,'-e','MAINTENANCE_WORKER=off','-e','PUSH_WORKER=off']
+        args+=['--mount',f'type=bind,src={testnotes},dst=/run/secrets/notes_key,readonly','-e','APP_ORIGIN=https://web:8443','-e','NODE_ENV=production','-e','DB_NAME='+dbname,'-e','TRUST_PROXY='+testsubnet,'-e','MAINTENANCE_WORKER=off','-e','PUSH_WORKER=off']
         return start(args+[image])
     def ready(id,path='/readyz'):
         for _ in range(90):
