@@ -377,11 +377,20 @@ All eight questions (`U-1..U-8`) were decided by the owner on 2026-12-11 (`D-280
 | U-1 | Safe selective import rollback (`D-280`) | Implemented `POST /api/imports/:id/rollback/preview`, SHA-256 fingerprint revalidation (`409 stale_rollback_preview`), selective transfer & ambiguous audit referral | None (automated verification passed) |
 | U-2 | Permanent address lock (`D-274`) & device gate (`D-281`) | Preserved `D-274`; no browser evidence claimed as physical device | Physical iOS/Android test on staging |
 | U-3 | Minimal executable infra plan (`D-282`) | Authored [FAMILY-APPS-INFRA-PLAN.md](operations/FAMILY-APPS-INFRA-PLAN.md); linked from `DEPLOYMENT-REQUIREMENTS.md` | Owner staging & prod cutover execution |
-| U-4 | Integrated R1 security review (`D-283`) | Integrated candidate prepared for independent review across all 8 U-4 security domains | Independent review & Codex sign-off |
-| U-5 | Protected identity + cross-family privacy + GAP-R5 (`D-284..D-286`) | `U-5(a)` zero-leak `same_name`/`add-options`; `U-5(b)` `presence.ts` cross-family protection; `U-5(c)` migration `072` & 12-dir `AccessService` + E3 consolidation | None (automated verification passed) |
-| U-6 | Integrated release candidate (`D-283`) | Consolidated `#240..#255` + `063–072` on `integration/family-apps-r1` (`main` untouched) | Owner merge & production deploy authorization |
+| U-4 | Integrated R1 security review (`D-283`) | Independent `research` review (`origin/main..HEAD`) across all 8 security domains completed; all **HIGH-1..2** and **MEDIUM-1..5** findings remediated (`scope-check.ts`, `PushService`/`InboxService` unified E3, `handover`/catalog/feed/comment/spouses fixes, `redeemHandoff` `app_ineligible`, migration `073` subdomain DB lock + server-side `first_exposed_at`, `u5-gap-r5-complete.test.ts` 13/13) | Codex independent verification & sign-off |
+| U-5 | Protected identity + cross-family privacy + GAP-R5 (`D-284..D-286`) | `U-5(a)` zero-leak `same_name`/`add-options`; `U-5(b)` `presence.ts` cross-family protection; `U-5(c)` migration `072` & 13-dir `AccessService`/`scope-check` + E3 consolidation | None (automated verification passed) |
+| U-6 | Integrated release candidate (`D-283`) | Consolidated `#240..#255` + `063–073` on `integration/family-apps-r1` (`main` untouched) | Owner merge & production deploy authorization |
 | U-7 | Immediate empty waves & custom N (`D-287`) | Empty wave 1 -> wave 2 -> `expired_unlinked` immediately; `'أحد أفراد العائلة'` fallback; `Governance.tsx` custom `1..3` | None (automated verification passed) |
-| U-8 | PWA update only + review fixes (`D-288`) | Hardened `sw.js` & loop-guarded `pwa-update.ts`; removed fixed `10/60m` announcement quota; fixed WP4 reminder-dismissal completion bug | None |
+| U-8 | PWA update only + review fixes (`D-288`) | Hardened `sw.js` & fixed `pwa-update.ts` (`ignoreInitialClaim` + 10s guard window); verified SW `v3->v4` update in Chromium with session cookie preservation; removed fixed `10/60m` quota; fixed WP4 reminder completion | None (physical iOS/Android tracked under U-2) |
+
+### Integrated verification evidence (2026-12-11, isolated PostgreSQL 16.8 & headless Chromium)
+
+- **DB upgrade (`001–062 -> 063–073`):** Passed (`62` baseline + `11` upgrade migrations `063–073`, `preservedPersons: 8`, `preservedRelations: 7`, zero graph mutation, unambiguous `family_id` backfills, all `9` new tables verified).
+- **100k GEDCOM benchmark (`@qurba/gedcom` `big(100_000)`, `10,568,935` bytes on PG 16.8):** `genMs: 93`, `impMs: 14700` (`read: 1.66s`, `write: 12.206s`, `reconcile: 0.801s`), `100,000` persons / `99,999` parentLinks written, `kinBuildMs: 513`, `relLookupMs: 0.92`, `searchMs: 5.33` (`30` hits).
+- **Real-browser Chromium (`apps/web/dist` + live NestJS API, NOT physical iOS/Android per U-2):**
+  - Unauthenticated WP8 `/` across `430px`, `390px`, `320px` (light & dark, 6 runs): `dir=rtl`, zero horizontal overflow (`scrollWidth === clientWidth`), `0` `axe-core` WCAG 2.1 AA violations (`critical`/`serious`/`total`), `0` JS errors, `0` HTTP 5xx.
+  - Authenticated live invite-verify -> `/tree`, `/relatives`, `/feed` (`390px` & `320px`, 6 runs): `dir=rtl`, zero horizontal overflow, `0` `axe-core` violations, `0` JS errors, `0` HTTP 5xx.
+  - PWA `U-8` SW update (`qurba-shell-v3 -> qurba-shell-v4`): initial-claim guard fixed in `pwa-update.ts`, `text/html` fallback rejected under `/assets/`, `/api/` never cached, session cookie preserved (`200` on `/api/auth/me`) across single reload.
 
 ### Superseded test adjustments (per D-273 transparency rule)
 
@@ -398,12 +407,11 @@ All eight questions (`U-1..U-8`) were decided by the owner on 2026-12-11 (`D-280
 ## 7. Known defects and risks carried forward
 
 - **Device and accessibility evidence:**
-  - Nothing has been tested on a physical device.
-  - Screen readers have not been checked.
-  - WP2's review panel and WP1's new screens have not been checked visually at 320 px.
-- **Performance:** WP1 has not been measured at 100k rows.
-- **Merge conflicts:** expected between the stacked and parallel branches (§1).
-- **Doc numbering:** `FAMILY-APPS-R1-TECH-PLAN.md` §"Data" still shows the old migration numbers 063–068 for WP5/WP7. §R is authoritative.
+  - Nothing has been tested on a physical iOS or Android device yet (`U-2` remains a release gate for real Home Screen installation, Web Push delivery, and non-Chrome icon rendering).
+  - Screen readers (VoiceOver / TalkBack) have not been tested manually (`axe-core` WCAG 2.1 AA automated checks passed on Chromium at `320px–430px` with `0` violations).
+- **Performance:** 100k GEDCOM import (`14.7s` total) and synthetic migration upgrade (`001–062 -> 063–073`) passed on isolated PostgreSQL 16.8; multi-family concurrent announcement load/recovery remains gated for staging (`D-281`).
+- **Low-priority hardening notes (non-blocking from U-4 review):** optional cross-family `sameFamilyMatch=false` match existence count (`relative-match.ts`), `POST /api/family-apps/:id/metric` unauthenticated rate-limited IP counter (small-cell `< 5` protected), reverse-proxy CSP + `X-Forwarded-Host` overwrite (specified in [FAMILY-APPS-INFRA-PLAN.md](operations/FAMILY-APPS-INFRA-PLAN.md)).
+- **Doc numbering:** `FAMILY-APPS-R1-TECH-PLAN.md` §"Data" still shows the old migration numbers 063–068 for WP5/WP7; `063–073` on `integration/family-apps-r1` is authoritative.
 
 ## 8. Agent efficiency so far (tokens reported by the tools; credit not measured)
 
