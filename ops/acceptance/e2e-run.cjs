@@ -104,7 +104,7 @@ async function main() {
   const { randomBytes } = require('node:crypto');
   Object.assign(env, { DATABASE_URL: db, QORBAA_E2E_DATABASE_URL: db, APP_ORIGIN: origin, WEB_ORIGIN: origin,
     HOST: '127.0.0.1', PORT: '3100', NODE_ENV: 'test', NOTES_KEY: randomBytes(32).toString('base64'),
-    PUSH_WORKER: 'off', MAINTENANCE_WORKER: 'off' });
+    PUSH_WORKER: 'off', MAINTENANCE_WORKER: 'off', FAMILY_APPS_ENABLED: suite === 'founder' ? '1' : '0' });
   // Each suite mutates its own empty PG16 fixture. The founder suite starts without demo seed data.
   try {
     capture(['-e', `const { Client } = require('pg');

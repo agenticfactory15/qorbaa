@@ -45,9 +45,11 @@ export class FamilyAppsController {
   }
 
   @Get('family-apps/:groupId/draft')
-  async getDraft(@Req() req: Request, @Param('groupId') groupId: string) {
+  async getDraft(@Req() req: Request, @Param('groupId') groupId: string, @Res() res: Response) {
     const s = await this.sessions.require(req);
-    return this.apps.getDraft(s.accountId, groupId);
+    // Nest's default adapter sends a bare null as an empty response. Keep the
+    // nullable JSON contract explicit for an authorized family's first app.
+    return res.json(await this.apps.getDraft(s.accountId, groupId));
   }
 
   @Put('family-apps/:groupId/draft')

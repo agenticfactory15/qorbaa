@@ -78,6 +78,7 @@ async function run() {
       [familyId, founder]);
     assert.equal(founders.length, 1, 'The founder must exist as a family moderator.');
     const founderId = founders[0].id;
+    await require('./family-app-first-create.cjs')({ page, query, familyId, base: BASE });
     recorded('public founder and moderator persisted');
 
     await page.getByRole('button', { name: 'أضف أفراد العائلة' }).click();

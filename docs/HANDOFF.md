@@ -17,6 +17,8 @@ Summary: Integrated R1 release candidate is consolidated on branch `integration/
 
 ## R1 remediation on PR #256
 
+P0 first-family-app creation: bare `null` from the draft controller became an empty HTTP 200 response, which the web client converted to `{}`. The proposed fix explicitly serializes JSON null, rejects malformed successful JSON, and shows console load errors instead of a false empty state. Regression coverage includes the real PostgreSQL/API wire contract and a real-browser first save/publish/console-reload journey within the existing synthetic founder gate. This fix is not a production deployment; no real family records are changed by its tests.
+
 The implementation handover follows the independent rejection at `1ae91d7`. The remediation-specific implementation contracts and migration registry are in [Family Apps Contracts](architecture/FAMILY-APPS-CONTRACTS.md). The separate reviewer owns acceptance fixtures, traceability, permission coverage and final disposition. The server operator owns staging ingress and application rollback evidence under the [operations plan](operations/FAMILY-APPS-INFRA-PLAN.md).
 
 ## 2026-12-09 · Product baseline (#219)
