@@ -205,11 +205,12 @@ describe('GEDCOM import journey', () => {
     expect(screen.getByText('فهد الاصطناعي')).toBeTruthy();
   });
 
-  it('D-152: rollback after later edits asks first, then goes ahead', async () => {
+  it('D-280: previews removed and retained records before submitting the rollback fingerprint', async () => {
     const committed = preview({ state: 'committed', result: { persons: 6, relations: 7, pendingLinks: 1, skipped: 0 } });
     const fetch = vi.fn((url: string, init?: RequestInit) => {
       if (route(url)) return route(url)!;
-      if (String(url).endsWith('/rollback')) return JSON.parse(String(init?.body)).confirm ? reply({ ...committed, state: 'rolled_back' }) : reply({ error: 'confirm_needed', count: 3, detail: { kept: 2 } }, 409);
+      if (url.endsWith('/rollback/preview')) return reply({ fingerprint: 'reviewed-plan', removed: 4, kept: 2, transfers: 0, redundantRemoved: 0, ambiguous: [], laterEdits: { total: 3 } });
+      if (url.endsWith('/rollback')) return reply({ ...committed, state: 'rolled_back' });
       return reply(committed);
     });
     vi.stubGlobal('fetch', fetch);
@@ -217,11 +218,12 @@ describe('GEDCOM import journey', () => {
     const undo = await screen.findByRole('button', { name: 'تراجع عن هذا الاستيراد' });
     await act(async () => { fireEvent.click(undo); });
     const text = (await screen.findByRole('alert')).textContent!;
-    expect(text).toContain('ومعهم 3 تعديلًا');
-    expect(text).toContain('ويبقى 2 من المسجّلين في قُربى وآبائهم');
+    expect(text).toContain('سيُحذف ٤');
+    expect(text).toContain('ويبقى ٢');
+    expect(fetch.mock.calls.some(([url]) => url.endsWith('/rollback'))).toBe(false);
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'تراجع رغم ذلك' })); });
-    expect(await screen.findByText('عادت الشجرة كما كانت قبل الاستيراد.')).toBeTruthy();
-    expect(JSON.parse(String(((fetch.mock.calls as unknown[][]).filter(c => String(c[0]).endsWith('/rollback')).pop()![1] as RequestInit).body))).toEqual({ confirm: true });
+    expect(await screen.findByText('اكتمل التراجع الانتقائي عن الاستيراد.')).toBeTruthy();
+    expect(JSON.parse(String(((fetch.mock.calls as unknown[][]).filter(c => String(c[0]).endsWith('/rollback')).pop()![1] as RequestInit).body))).toEqual({ confirm: true, fingerprint: 'reviewed-plan' });
   });
 });
 

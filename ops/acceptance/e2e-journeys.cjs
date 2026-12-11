@@ -25,7 +25,7 @@ const check = (name, ok, detail = '') => { results.push({ name, ok: !!ok, detail
 let shot = 0;
 async function snap(page, name) { shot++; await page.waitForTimeout(400); await page.screenshot({ path: `${OUT}/${String(shot).padStart(2, '0')}-${name}.png` }); }
 
-async function member(browser, token, father) {
+async function member(browser, token, answer, question = 'والدك') {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1,
     locale: 'ar-SA', serviceWorkers: 'block' });
   await ctx.route('**/*', route =>
@@ -33,7 +33,7 @@ async function member(browser, token, father) {
   await ctx.addInitScript(() => { localStorage.setItem('qurba.tour', 'done'); localStorage.setItem('qurba.install.later', String(Date.now() + 9e9)); });
   const page = await ctx.newPage();
   await page.goto(`${BASE}/i/${token}`);
-  await page.getByLabel(/اسم والدك للتحقق/).fill(father);
+  await page.getByLabel(new RegExp(`اسم ${question} للتحقق`)).fill(answer);
   await page.getByRole('button', { name: 'تحقّق' }).click();
   await page.getByRole('heading', { name: 'تم التحقق بنجاح' }).waitFor();
   return page;
@@ -53,7 +53,7 @@ async function run() {
   const fahd = await member(browser, T.fahd, 'عبدالله');
   check('personal invite: the question on the welcome page signs fahd in', true);
   const noura = await member(browser, T.noura, 'عبدالله');
-  const salman = await member(browser, T.salman, 'خالد');
+  const salman = await member(browser, T.salman, 'سعد', 'جدك لأبيك');
   const acc = async k => (await q('select account_id from person where id = $1', [P[k]]))[0].account_id;
   await q(`insert into role_assignment (account_id, role, scope_type, scope_id) values ($1, 'family_moderator', 'group', $2)`, [await acc('سلمان'), fam]);
 
@@ -69,7 +69,12 @@ async function run() {
   await fahd.getByText('يغيّر هذه الإعدادات مشرف العائلة. يمكنك الاطلاع عليها.').waitFor();
   check('a member sees the settings read-only, with no save button', !(await fahd.getByRole('button', { name: 'احفظ الإعدادات' }).count()));
   await snap(fahd, 'member-settings-readonly');
-  const add = await api(fahd, `persons/${P['فهد']}/relatives`, 'POST', { relation: 'son', name: { given: 'ماجد' }, alive: true, options: { sameNameOk: true } });
+  const addPath = `persons/${P['فهد']}/relatives`;
+  const addBody = { relation: 'son', name: { given: 'ماجد' }, alive: true, options: { sameNameOk: true } };
+  const preview = await api(fahd, addPath + '/preview', 'POST', addBody);
+  if (preview.status !== 200 || !preview.body?.fingerprint) throw new Error('Relative preview did not return a fingerprint');
+  if ((await q(`select 1 from person_name where given = 'ماجد'`)).length) throw new Error('Relative preview wrote to the tree');
+  const add = await api(fahd, addPath, 'POST', { ...addBody, confirm: true, fingerprint: preview.body.fingerprint });
   check('fahd adds a son: sent for two relatives', add.body?.pending?.approval === 'TWO_RELATIVES', JSON.stringify(add.body));
   check('nothing written while it waits', !(await q(`select 1 from person_name where given = 'ماجد'`)).length);
   const self = await api(fahd, `governance/requests/${add.body.pending.id}/vote`, 'POST', { answer: 'yes' });
@@ -110,7 +115,7 @@ async function run() {
   await salman.getByRole('radio', { name: /محافظة/ }).check();
   await salman.getByRole('button', { name: 'احفظ الإعدادات' }).click();
   await salman.getByText(/حُفظت الإعدادات/).waitFor();
-  const far = await api(fahd, `persons/${P['سلمان']}/relatives`, 'POST', { relation: 'son', name: { given: 'بعيد' }, alive: true, options: { sameNameOk: true } });
+  const far = await api(fahd, `persons/${P['سلمان']}/relatives/preview`, 'POST', { relation: 'son', name: { given: 'بعيد' }, alive: true, options: { sameNameOk: true } });
   check('conservative: outside the close circle is refused', far.status === 403 && far.body?.error === 'governance_scope');
 
   // ── Journey 4: the fund (treasurer نورة, financial reviewer فهد) ──
