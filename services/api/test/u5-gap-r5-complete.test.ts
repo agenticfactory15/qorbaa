@@ -395,7 +395,7 @@ describe.skipIf(!testUrl)('U-5 Protected identity, Cross-family privacy & GAP-R5
     });
     await addRelation(ctx.pool, 'PARENT_OF', bFather.recordId, bHusband.recordId, 'confirmed', null, null);
     await addRelation(ctx.pool, 'SPOUSE_OF', bHusband.recordId, await recordOf(P().noura!), 'confirmed', null, null, true);
-    await addRelation(ctx.pool, 'PARENT_OF', bHusband.recordId, nouraChild.recordId, 'confirmed', null, null, true);
+    await addRelation(ctx.pool, 'PARENT_OF', bHusband.recordId, nouraChild.recordId, 'confirmed', null, null, false);
     await addRelation(ctx.pool, 'PARENT_OF', await recordOf(P().noura!), nouraChild.recordId, 'confirmed', null, null, true);
 
     const bHusbandJoined = await joinPerson(bHusband.personId, 'زيد');
@@ -675,12 +675,12 @@ describe.skipIf(!testUrl)('U-5 Protected identity, Cross-family privacy & GAP-R5
 
     // Seed objected memory_entry on Family B member.
     const bMemId = (await ctx.pool.query<{ id: string }>(
-      `insert into memory_entry (person_id, author_account_id, kind, body, state)
-       values ($1, $2, 'story', 'ذكرى في آل مثالي', 'objected') returning id`,
+      `insert into memory_entry (person_id, author_account_id, body, state)
+       values ($1, $2, 'ذكرى في آل مثالي', 'objected') returning id`,
       [f.bDistant.personId, f.bFather.accountId],
     )).rows[0]!.id;
     await ctx.pool.query(
-      `insert into memory_objection (entry_id, reporter_account_id, reason) values ($1, $2, 'اعتراض اختباري')`,
+      `insert into memory_objection (entry_id, account_id, reason) values ($1, $2, 'اعتراض اختباري')`,
       [bMemId, f.bDistant.accountId],
     );
 
