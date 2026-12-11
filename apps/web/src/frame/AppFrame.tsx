@@ -7,13 +7,14 @@ import { getInbox } from '../feed/api';
 import { unreadThreads } from '../messages/api';
 import { getProfile } from '../profile/api';
 import { Icon } from './Icon';
+import { getHostBranding, loadHostBranding, useHostBranding } from '../family-apps/branding';
 import { InstallNudge } from './InstallNudge';
 import { SaveSignInNudge } from '../auth/SaveSignInNudge';
 import { BaderSheet } from './Bader';
 import { Tour, tourState } from './Tour';
 import { useBarHeight } from './useBarHeight';
 import { PushAskSheet } from '../notifications/PushPrompts';
-import { askPush, syncPush } from '../notifications/push';
+import { askPush, bindPendingPush, syncPush } from '../notifications/push';
 
 // One frame for every signed-in page (owner's review 2026-11-13): the same top bar (logo, profile ring, notifications)
 // and the same bottom navigation everywhere, as in a phone app. Public pages (invitation, joining, sign-in) stay plain.
@@ -63,14 +64,14 @@ export function AppFrame({ current, children }: { current: NavKey; children: Rea
   useEffect(() => {
     // Page tests mock their own requests in order; the frame stays quiet there unless a test asks for it.
     if (import.meta.env.MODE === 'test' && !(globalThis as { __frameFetch?: boolean }).__frameFetch) return;
-    void session().then(me => {
+    void Promise.all([session(), loadHostBranding().catch(() => null)]).then(([me, loadedApp]) => {
       const v = !!me;
       setOk(v);
       if (!me) return;
       setSaved(!!(me.password || me.google));
-      // D-131: keep this device's subscription alive (never asks), and on the home page, when notices waited unseen,
-      // offer notifications with that very reason (the sheet decides whether it may ask now).
-      void syncPush();
+      const appId = loadedApp?.id ?? getHostBranding()?.id;
+      // D-131: keep this device's subscription alive (never asks), bind pending pre-auth local sub, and offer push on unseen notices.
+      void bindPendingPush(appId).then(bound => { if (!bound) void syncPush(appId); });
       getInbox().then(i => { setUnread(i.unread); if (current === 'home' && i.unread > 0 && tourState() !== null) setTimeout(() => askPush(`${i.unread === 1 ? 'لديك إشعار لم تعرف به' : i.unread === 2 ? 'لديك إشعاران لم تعرف بهما' : `لديك ${toArabicDigits(i.unread)} ${i.unread <= 10 ? 'إشعارات' : 'إشعارًا'} لم تعرف بها`} حين وصل`), 1500); }, () => undefined);
       unreadThreads().then(r => setUnreadMsgs(r?.unread ?? 0), () => undefined);
       getProfile().then(p => setPercent(p?.completion?.percent ?? null), () => undefined);
@@ -140,6 +141,7 @@ function CompletionRing({ percent }: { percent: number }) {
 
 export function BottomNav({ current }: { current: NavKey }) {
   const [bader, setBader] = useState(false);
+  const { hiddenModules } = useHostBranding();
   const navRef = useRef<HTMLElement>(null);
   useBarHeight(navRef, '--app-bottom-h');
   const item = (key: NonNullable<NavKey>, href: string, label: string, icon: Parameters<typeof Icon>[0]['name']) => (
@@ -156,8 +158,8 @@ export function BottomNav({ current }: { current: NavKey }) {
         <button type="button" className="nav-item publish" aria-haspopup="dialog" aria-expanded={bader} aria-current={current === 'publish' ? 'page' : undefined} onClick={() => setBader(true)}>
           <Icon name="plus" /><span>بادر</span>
         </button>
-        {item('games', '/games', 'الألعاب', 'games')}
-        {item('ihsan', '/ihsan', 'الإحسان', 'heart')}
+        {!hiddenModules.includes('games') && item('games', '/games', 'الألعاب', 'games')}
+        {!hiddenModules.includes('ihsan') && item('ihsan', '/ihsan', 'الإحسان', 'heart')}
       </div>
       {bader && <BaderSheet onClose={() => setBader(false)} />}
     </nav>

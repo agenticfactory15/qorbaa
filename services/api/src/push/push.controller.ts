@@ -13,6 +13,7 @@ export class PushController {
   private async acc(req: Request) { return (await this.sessions.require(req)).accountId; }
   @Get('push/config') config() { return this.push.config(); }
   @Post('push/subscribe') @HttpCode(200) async sub(@Req() req: Request, @Body() b: Record<string, unknown>) { return this.push.subscribe(await this.acc(req), b ?? {}); }
+  @Post('push/onboarding-exception') @HttpCode(200) async onboardingException(@Req() req: Request, @Body() b: Record<string, unknown>) { return this.push.recordOnboardingException(await this.acc(req), b ?? {}); }
   @Delete('push/subscribe') async unsub(@Req() req: Request, @Body() b: { endpoint?: unknown }) { return this.push.unsubscribe(await this.acc(req), b?.endpoint); }
   @Post('push/test') @HttpCode(200) async test(@Req() req: Request) { return this.push.test(await this.acc(req)); }
   // #81: the platform admin's view of backups and restore tests, from what the jobs recorded.

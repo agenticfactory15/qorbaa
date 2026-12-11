@@ -14,7 +14,17 @@ export function checkEnv(env: NodeJS.ProcessEnv = process.env): EnvReport {
     if (env.MAIL_TRANSPORT === 'dev-console') errors.push('MAIL_TRANSPORT=dev-console is for development only');
     if (!env.GOOGLE_CLIENT_ID || !env.GOOGLE_CLIENT_SECRET) warnings.push('Google sign-in is off (GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET not set)');
     if (!env.VAPID_PUBLIC_KEY || !env.VAPID_PRIVATE_KEY) warnings.push('Web Push is off (VAPID_PUBLIC_KEY / VAPID_PRIVATE_KEY not set)');
-    if (env.VAPID_PUBLIC_KEY && !env.VAPID_SUBJECT) warnings.push('VAPID_SUBJECT should be a mailto: or https: contact for the push services');
+    if (env.VAPID_SUBJECT) {
+      const raw = env.VAPID_SUBJECT.trim();
+      const m = /^(?:mailto:[^@\s]+@([^\s@]+)|https:\/\/([^/\s:]+)(?::\d+)?(?:\/.*)?)$/i.exec(raw);
+      const host = (m?.[1] ?? m?.[2] ?? '').replace(/\.+$/, '').toLowerCase();
+      const tld = host.split('.').pop() ?? '';
+      if (!m || !host.includes('.') || tld === 'invalid') {
+        errors.push('VAPID_SUBJECT must be a verified domain mailto: or https:// contact and must not use .invalid');
+      }
+    } else if (env.VAPID_PUBLIC_KEY) {
+      warnings.push('VAPID_SUBJECT should be a mailto: or https: contact for the push services');
+    }
     if (!env.MAIL_TRANSPORT) warnings.push('No mail provider: verification and reset mails are not sent (the app says so)');
   }
   return { errors, warnings };

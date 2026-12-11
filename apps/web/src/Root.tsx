@@ -24,6 +24,8 @@ import { CardPage, EldersPage, FamilyPageView, NotesPage, PublicCardPage, WafaPa
 import { CasePage, FundConsole, IhsanHomePage, ReferralsPage, RequestPage } from './ihsan/Ihsan';
 import { FundApprovalsPage, FundSettingsPage } from './ihsan/FundGovernance';
 import { AdminConsole, FeedbackPage, ModerationPage } from './moderation/Moderation';
+import { AppWizard } from './family-apps/AppWizard';
+import { AppConsole } from './family-apps/AppConsole';
 import { NotificationsPage } from './notifications/Notifications';
 import { AppFrame, type NavKey } from './frame/AppFrame';
 import { CityRelatives } from './pages/CityRelatives';
@@ -76,6 +78,8 @@ export function Root({ path: rawPath = window.location.pathname, search: rawSear
   if (/^\/tree\/changes\/?$/.test(path)) return frame('tree', <FamilyChangesPage search={search} />);
   // #152: the family's rules, my requests, and what waits for my approval.
   if (/^\/family-settings\/?$/.test(path)) return frame('tree', <FamilySettingsPage search={search} />);
+  if (/^\/family-app\/wizard\/?$/.test(path)) return frame('tree', <AppWizard search={search} />);
+  if (/^\/family-app\/console\/?$/.test(path)) return frame('tree', <AppConsole search={search} />);
   if (/^\/requests\/?$/.test(path)) return frame('tree', <RequestsPage />);
   if (/^\/approvals\/?$/.test(path)) return frame('tree', <ApprovalsPage />);
   if (/^\/family-setup\/?$/.test(path)) return frame('tree', <FamilySetupPage />);

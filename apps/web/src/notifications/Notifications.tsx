@@ -44,6 +44,9 @@ export function NotificationsPage() {
             </> : <>
               <p>بها تعرف أول بأول:</p>
               <ul className="push-gains">{PUSH_GAINS.map(g => <li key={g}>{g}</li>)}</ul>
+              {state === 'denied' && (
+                <p className="note">عضويتك وحسابك محفوظان، وتصل الإشعارات داخل قُربى العام دائمًا.</p>
+              )}
               {state === 'off' ? <EnableButton onDone={s => setState(s)} /> : <PushSteps state={state} />}
             </>}
           </section>
