@@ -105,6 +105,10 @@ class Rollback(Base):
     def test_rollback_uses_the_pins_and_checks_what_runs(self):
         with tempfile.TemporaryDirectory() as d:
             st=self.state(d);kit=pathlib.Path(d)/'kit';(kit/'mvp').mkdir(parents=True)
+            previous=json.loads(pathlib.Path(st['old_compose']).read_text())
+            previous['services']['web']['depends_on']={'api':{'condition':'service_healthy'}}
+            previous['services']['api']['healthcheck']={'test':['CMD','old-schema-count-check']}
+            pathlib.Path(st['old_compose']).write_text(json.dumps(previous))
             for s in OLD:self.d.add(OLD[s],CA051,[st['rollback_pins'][s]])
             seen={}
             def fake_run(args,**kw):
@@ -117,6 +121,10 @@ class Rollback(Base):
                  mock.patch.object(r,'inspect',lambda ids:[{'Image':OLD[ids[0][2:]]}]):
                 r.rollback(st)
             self.assertEqual({s:seen['compose']['services'][s]['image'] for s in OLD},st['rollback_pins'])
+            self.assertEqual(seen['compose']['services']['web']['depends_on']['api']['condition'],'service_healthy')
+            probe=seen['compose']['services']['api']['healthcheck']['test'][-1]
+            self.assertIn('/healthz',probe)
+            self.assertNotIn('migrations',probe)
     def test_running_the_wrong_image_after_up_is_an_error(self):
         with mock.patch.object(r,'cid',lambda s:'c-'+s),mock.patch.object(r,'inspect',lambda ids:[{'Image':H('c')}]):
             with self.assertRaises(RuntimeError):r.verify_running(OLD)
