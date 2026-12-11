@@ -19,6 +19,7 @@ export interface FamilyAppBranding {
 }
 
 export interface FamilyAppPublic {
+  centralOrigin?: string;
   id: string;
   subdomainLabel: string;
   coBranded: boolean;
@@ -69,12 +70,17 @@ async function req<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 export async function getHostApp(): Promise<FamilyAppPublic | null> {
-  try {
-    return await req<FamilyAppPublic>('/api/family-apps/by-host');
-  } catch (e) {
-    if (e instanceof ApiError && (e.status === 404 || e.status === 403)) return null;
-    return null;
+  const response = await fetch('/api/family-apps/by-host', { credentials: 'same-origin', cache: 'no-store' });
+  if (!response.ok) {
+    const body = await response.json().catch(() => ({})) as { generalOrigin?: unknown };
+    throw new HostUnavailable(typeof body.generalOrigin === 'string' ? body.generalOrigin : null);
   }
+  const result = await response.json() as FamilyAppPublic | { kind: 'general' };
+  return 'kind' in result ? null : result;
+}
+
+export class HostUnavailable extends Error {
+  constructor(readonly generalOrigin: string | null) { super('app_unavailable'); }
 }
 
 export const getDraft = (groupId: string) =>
@@ -145,4 +151,12 @@ export const recordAppMetric = (appId: string, kind: 'invite_open' | 'install' |
   req<{ ok: boolean }>(`/api/family-apps/${encodeURIComponent(appId)}/metric`, {
     method: 'POST',
     body: JSON.stringify({ kind }),
+  });
+
+export const getAppEligibility = () =>
+  req<{ apps: FamilyAppPublic[]; primaryAppId: string | null }>('/api/join/eligibility');
+
+export const selectPrimaryFamilyApp = (appId: string) =>
+  req<{ selectedAppId: string }>('/api/account/selected-app', {
+    method: 'PUT', body: JSON.stringify({ appId }),
   });

@@ -6,7 +6,7 @@
   "description": "Member PWA (D-040): React + Vite + TypeScript, RTL, styled only from @qurba/tokens (design system, D-066/D-067).",
   "scripts": {
     "dev": "pnpm --filter @qurba/tokens build && vite",
-    "build": "pnpm --filter @qurba/tokens build && tsc --noEmit -p . && vite build",
+    "build": "pnpm --filter @qurba/tokens build && tsc --noEmit -p . && vite build && node scripts/version-sw.mjs",
     "preview": "vite preview",
     "test": "node scripts/check-design-system.mjs && vitest run",
     "typecheck": "tsc --noEmit -p ."

@@ -1,3 +1,7 @@
+import { getAppEligibility, selectPrimaryFamilyApp } from '../family-apps/api';
+import { syncPush } from '../notifications/push';
+import { getHostBranding } from '../family-apps/branding';
+import { signInFromGeneral } from './family-handoff';
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { getTheme, setTheme, type Theme } from '../frame/theme';
 import { useInFrame } from '../frame/AppFrame';
@@ -226,6 +230,12 @@ export function SignIn({ search = '' }: { search?: string }) {
         {g && <p className={g.ok ? 'note' : 'alert'} role={g.ok ? 'status' : 'alert'}>{g.text}</p>}
         {methods === 'offline' && <p className="alert" role="alert">{errorText('offline')}</p>}
         {m?.google && <GoogleButton href={googleHref('signin')} kind="signin" />}
+        {getHostBranding()?.centralOrigin && (
+          <button type="button" className="btn quiet" onClick={() => {
+            const central = getHostBranding()?.centralOrigin;
+            if (central) void signInFromGeneral(central).catch(() => setError(errorText('offline')));
+          }}>تابع بجلسة قُربى العامة</button>
+        )}
         {m && <InAppNote google={m.google} />}
       </section>
       <form className="flow" onSubmit={submit} noValidate>
@@ -409,6 +419,38 @@ function Sessions() {
 }
 
 /** /account: how this member signs in. The rest of the app arrives in later updates. */
+function PrimaryFamilyApp() {
+  const { app } = useHostBranding();
+  const appId = app?.id;
+  const [available, setAvailable] = useState(false);
+  const [selected, setSelected] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(false);
+  useEffect(() => {
+    if (!appId) return;
+    void getAppEligibility().then(result => {
+      setAvailable(result.apps.some(candidate => candidate.id === appId));
+      setSelected(result.primaryAppId === appId);
+    }).catch(() => undefined);
+  }, [appId]);
+  if (!appId || !available) return null;
+  return (
+    <section className="flow">
+      {selected ? <p className="note" role="status">هذا تطبيق العائلة الأساسي لحسابك.</p> : (
+        <button type="button" className="btn quiet" disabled={busy} onClick={() => {
+          setBusy(true);
+          setError(false);
+          void selectPrimaryFamilyApp(appId).then(() => {
+            setSelected(true);
+            return syncPush(appId);
+          }).catch(() => setError(true)).finally(() => setBusy(false));
+        }}>اختر هذا التطبيق تطبيقًا أساسيًا</button>
+      )}
+      {error && <p className="alert" role="alert">تعذّر اختيار التطبيق. أعد المحاولة.</p>}
+    </section>
+  );
+}
+
 export function Account({ search = '' }: { search?: string }) {
   const [me, setMe] = useState<Me | null | 'out' | 'offline'>(null);
   const methods = useMethods();
@@ -448,6 +490,7 @@ export function Account({ search = '' }: { search?: string }) {
       <section className="flow">
         <Heading>حسابي</Heading>
       </section>
+      <PrimaryFamilyApp />
       <MyPhoto />
       <PendingConfirmations />
       <PushCard lead="التنبيهات غير مفعّلة على هذا الجهاز" />

@@ -10,7 +10,7 @@ import { readTreeFile, TableRefused } from './table';
 import { PG, readOnlyTx, tx } from '../db/db';
 import { ChangesService } from '../changes/changes.service';
 import { refreshComponents } from '../kinship/graph';
-import { DRAFT_DAYS, dropLinkedCopies, expireDrafts, planUndoBatch, undoBatch, writeTree, type KeptReason } from './write';
+import { DRAFT_DAYS, dropLinkedCopies, expireDrafts, planUndoBatch, undoBatch, writeTree, type KeptReason, type RollbackPlan } from './write';
 import { KinshipService } from '../kinship/kinship.service';
 import { cleanName, lineageGroup, personOfAccount } from '../persons/persons';
 import { connectedTo, familiesOf, familyChoices, familyLabel, fileMatcher, marriedIn, mergeSame, nasabOf, rowFieldsOf, searchFile, type FamilyOf, type FilePerson, type RowFields } from './choices';
@@ -1042,7 +1042,8 @@ export class ImportsService {
     return this.view(accountId, id);
   }
 
-  private async rollbackFingerprint(db: Pool | PoolClient, id: string, ownSet: Set<string>, cs: string): Promise<string> {
+  private async rollbackFingerprint(db: Pool | PoolClient, id: string, plan: RollbackPlan, cs: string): Promise<string> {
+    const { ownSet } = plan;
     const recs = (await db.query<{ id: string; person_id: string }>(
       'select id, person_id from person_record where import_batch_id = $1 order by id',
       [id],
@@ -1053,14 +1054,14 @@ export class ImportsService {
     )).rows.map(r => r.id);
     const rels = allRecIds.length
       ? (await db.query<{ id: string; type: string; from_record: string; to_record: string; status: string }>(
-          `select id, type, from_record, to_record, status from relation
+          `select id, type, from_record, to_record, status, limited_family_link, change_set_id from relation
             where from_record = any($1::uuid[]) or to_record = any($1::uuid[]) order by id`,
           [allRecIds],
         )).rows
       : [];
     const links = recs.length
       ? (await db.query<{ id: string; record_id: string; to_person_id: string; state: string }>(
-          'select id, record_id, to_person_id, state from identity_link where record_id = any($1::uuid[]) order by id',
+          'select id, record_id, from_person_id, to_person_id, state, change_set_id from identity_link where record_id = any($1::uuid[]) order by id',
           [recs.map(r => r.id)],
         )).rows
       : [];
@@ -1071,20 +1072,26 @@ export class ImportsService {
         )).rows
       : [];
     return createHash('sha256')
-      .update(JSON.stringify({ id, cs, recs, rels, links, members }))
+      .update(JSON.stringify({
+        id, cs, recs, rels, links, members, recordIds: allRecIds,
+        retained: [...plan.why].sort(([a], [b]) => a.localeCompare(b)),
+        protectedRecords: plan.protectedRecords, evidence: plan.protectionEvidence,
+        ends: plan.ends, ambiguous: plan.ambiguous, edits: plan.laterEdits, removed: plan.removed,
+      }))
       .digest('hex');
   }
 
   /** U-1: read-only rollback summary showing what will be removed, kept, transferred, and referred before execution. */
   async rollbackPreview(accountId: string, id: string) {
     return readOnlyTx(this.pool, async c => {
+      await c.query('set transaction isolation level repeatable read');
       const b = await this.batch(accountId, id, c);
       if (b.state !== 'committed') throw new ConflictException({ error: 'not_committed' });
       const fam = (await c.query<{ family_id: string | null }>('select family_id from change_set where id = $1', [b.change_set_id])).rows[0]?.family_id;
       await assertEditAllowed(c, accountId, [{ personId: (await personOfAccount(c, accountId))?.personId, familyIds: fam ? [fam] : [] }], { bulk: true });
       try {
         const plan = await planUndoBatch(c, { id, changeSet: b.change_set_id! });
-        const fingerprint = await this.rollbackFingerprint(c, id, plan.ownSet, b.change_set_id!);
+        const fingerprint = await this.rollbackFingerprint(c, id, plan, b.change_set_id!);
         return {
           fingerprint,
           removed: plan.removed,
@@ -1092,7 +1099,7 @@ export class ImportsService {
           keptPeople: plan.keptPeople,
           transfers: plan.transfers,
           redundantRemoved: plan.redundantRemoved,
-          ambiguous: plan.ambiguous,
+          ambiguous: plan.ambiguous.map(item => ({ xref: item.xref })),
           laterEdits: plan.laterEdits,
         };
       } catch (e) {
@@ -1111,12 +1118,17 @@ export class ImportsService {
       const fam = (await c.query<{ family_id: string | null }>('select family_id from change_set where id = $1', [b.change_set_id])).rows[0]?.family_id;
       await assertEditAllowed(c, accountId, [{ personId: (await personOfAccount(c, accountId))?.personId, familyIds: fam ? [fam] : [] }], { bulk: true });
       try {
-        if (typeof fingerprint === 'string' && fingerprint.length > 0) {
-          const plan = await planUndoBatch(c, { id, changeSet: b.change_set_id! });
-          const currentFp = await this.rollbackFingerprint(c, id, plan.ownSet, b.change_set_id!);
-          if (currentFp !== fingerprint) throw new ConflictException({ error: 'stale_rollback_preview' });
-        }
-        const u = await undoBatch(c, { id, changeSet: b.change_set_id! }, accountId, confirm === true);
+        if (typeof fingerprint !== 'string' || !/^[a-f0-9]{64}$/.test(fingerprint)) throw bad('rollback_preview_required');
+        // Pin the records and people before planning. FK writes and account claims must wait until this transaction ends.
+        await c.query(`select p.id from person p where p.id in
+          (select person_id from person_record where import_batch_id = $1) order by p.id for update`, [id]);
+        await c.query(`select id from person_record where import_batch_id = $1 order by id for update`, [id]);
+        await c.query(`select id from relation where from_record in (select id from person_record where import_batch_id = $1)
+          or to_record in (select id from person_record where import_batch_id = $1) order by id for update`, [id]);
+        const plan = await planUndoBatch(c, { id, changeSet: b.change_set_id! });
+        const currentFp = await this.rollbackFingerprint(c, id, plan, b.change_set_id!);
+        if (currentFp !== fingerprint) throw new ConflictException({ error: 'stale_rollback_preview' });
+        const u = await undoBatch(c, { id, changeSet: b.change_set_id! }, accountId, confirm === true, plan);
         // D-152/#224: the report of what went, what stayed and why, kept with the batch.
         await c.query(`update import_batch set counts_json = counts_json || jsonb_build_object('rollback', $2::jsonb) where id = $1`,
           [id, JSON.stringify({ removed: u.removed, kept: u.kept, keptPeople: u.keptPeople })]);

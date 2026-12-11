@@ -52,6 +52,9 @@ export const PAYLOAD = JSON.stringify({ title: 'قُربى', body: 'لديك إ�
 export const MESSAGE_PAYLOAD = JSON.stringify({ title: 'قُربى', body: 'لديك إشعار جديد', url: '/inbox#messages' });
 /** D-131: the member's own test, from «التنبيهات»; as content-free as every push. */
 export const TEST_PAYLOAD = JSON.stringify({ title: 'قُربى', body: 'هكذا تصلك تنبيهات قُربى', url: '/notifications' });
+type DeliveryApp = { id: string; kin_group_id: string; notification_name: string };
+type Device = { endpoint: string; p256dh: string; auth: string; app_id: string | null };
+type OutboxRow = { id: string; account_id: string; kind: string; announcement_id: string | null };
 const TEST_GAP_MS = 60_000;
 /** The browsers' push services only (security review #6): the worker never posts to any other host. */
 const PUSH_HOSTS = [/^fcm\.googleapis\.com$/, /^android\.googleapis\.com$/, /^[a-z0-9.-]+\.push\.apple\.com$/, /^web\.push\.apple\.com$/,
@@ -99,30 +102,33 @@ export class PushService implements OnModuleInit, OnModuleDestroy {
     return groups.some(g => g.id === appOk.kin_group_id);
   }
 
-  async subscribe(accountId: string, b: { endpoint?: unknown; keys?: { p256dh?: unknown; auth?: unknown }; standalone?: unknown; appId?: unknown }) {
+  async subscribe(
+    accountId: string,
+    b: { endpoint?: unknown; keys?: { p256dh?: unknown; auth?: unknown }; standalone?: unknown; appId?: unknown; oldEndpoint?: unknown },
+    binding: { appId: string | null; sessionId: string },
+  ) {
     const ep = typeof b.endpoint === 'string' && /^https:\/\//.test(b.endpoint) && b.endpoint.length < 1000 ? b.endpoint : null;
     const p = typeof b.keys?.p256dh === 'string' ? b.keys.p256dh : null, a = typeof b.keys?.auth === 'string' ? b.keys.auth : null;
     if (!ep || !p || !a || !pushHostAllowed(ep)) throw new BadRequestException({ error: 'subscription_invalid' });
-    let appId: string | null = null;
-    if (b.appId !== undefined && b.appId !== null && b.appId !== '') {
-      if (typeof b.appId !== 'string' || !UUID_RE.test(b.appId)) throw new BadRequestException({ error: 'app_invalid' });
-      const appExists = await this.pool.query(
-        `select 1 from family_app where id = $1::uuid and status = 'published' and entitlement_state in ('trial', 'active', 'grace')`,
-        [b.appId],
-      );
-      if (!appExists.rowCount) throw new BadRequestException({ error: 'app_invalid' });
-      if (!(await this.isEligibleForApp(accountId, b.appId))) {
-        throw new ForbiddenException({ error: 'ineligible_app' });
+    const appId = binding.appId;
+    if (b.appId && b.appId !== appId) throw new BadRequestException({ error: 'app_invalid' });
+    if (appId && !(await this.isEligibleForApp(accountId, appId))) throw new ForbiddenException({ error: 'ineligible_app' });
+
+    await tx(this.pool, async c => {
+      const r = await c.query(
+        `insert into device (account_id, endpoint, p256dh, auth, standalone, app_id, session_id)
+         values ($1, $2, $3, $4, $5, $6, $7)
+         on conflict (endpoint) do update set p256dh = excluded.p256dh, auth = excluded.auth,
+           standalone = device.standalone or excluded.standalone, session_id = excluded.session_id, last_seen = now()
+         where device.account_id = excluded.account_id and device.app_id is not distinct from excluded.app_id`,
+        [accountId, ep, p, a, b.standalone === true, appId, binding.sessionId]);
+      if (!r.rowCount) throw new BadRequestException({ error: 'subscription_invalid' });
+      if (typeof b.oldEndpoint === 'string' && b.oldEndpoint !== ep) {
+        await c.query('delete from device where account_id = $1 and app_id is not distinct from $2 and endpoint = $3',
+          [accountId, appId, b.oldEndpoint]);
       }
-      appId = b.appId;
-    }
-    // An endpoint already registered to another account is never moved to this one.
-    const r = await this.pool.query(
-      `insert into device (account_id, endpoint, p256dh, auth, standalone, app_id) values ($1, $2, $3, $4, $5, $6)
-       on conflict (endpoint) do update set p256dh = excluded.p256dh, auth = excluded.auth, standalone = excluded.standalone, app_id = coalesce(excluded.app_id, device.app_id), last_seen = now()
-         where device.account_id = excluded.account_id`,
-      [accountId, ep, p, a, b.standalone === true, appId]);
-    if (!r.rowCount) throw new BadRequestException({ error: 'subscription_invalid' });
+      if (appId) await c.query('update family_app set first_install_at = coalesce(first_install_at, now()) where id = $1', [appId]);
+    });
     return { ok: true };
   }
 
@@ -170,14 +176,17 @@ export class PushService implements OnModuleInit, OnModuleDestroy {
 
   private lastTest = new Map<string, number>();
   /** D-131: «أرسل تنبيهًا تجريبيًا» to my own devices, at most once a minute; not through the outbox (nothing to keep). */
-  async test(accountId: string, now = Date.now()): Promise<{ sent: number }> {
+  async test(accountId: string, now = Date.now(), appId: string | null = null): Promise<{ sent: number }> {
     if (!this.sender.enabled) throw new BadRequestException({ error: 'push_disabled' });
     if (now - (this.lastTest.get(accountId) ?? 0) < TEST_GAP_MS) throw new BadRequestException({ error: 'too_soon' });
     this.lastTest.set(accountId, now);
-    const devices = await this.pool.query<{ endpoint: string; p256dh: string; auth: string }>('select endpoint, p256dh, auth from device where account_id = $1', [accountId]);
+    const context = appId ? await this.deliveryContext(accountId) : null;
+    if (appId && context?.app?.id !== appId) throw new ForbiddenException({ error: 'ineligible_app' });
+    const devices = await this.subscriptions(accountId, appId);
+    const payload = context?.app ? this.familyPayload(context.app, '/notifications') : TEST_PAYLOAD;
     let sent = 0;
-    for (const d of devices.rows) {
-      const r = await this.sender.send(d, TEST_PAYLOAD);
+    for (const d of devices.filter(d => d.app_id === appId)) {
+      const r = await this.sender.send(d, payload);
       if (r === 'ok') sent++;
       if (r === 'gone') await this.pool.query('delete from device where endpoint = $1', [d.endpoint]);
     }
@@ -218,25 +227,87 @@ export class PushService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
-  private async processOutboxRow(o: { id: string; account_id: string; kind: string }): Promise<'sent' | 'skipped' | 'failed'> {
+  private async deliveryContext(accountId: string, needsGroups = false) {
+    const active = (await this.pool.query<{ person_id: string | null; selected_app_id: string | null }>(
+      `select p.id as person_id, a.selected_app_id from account a
+        left join person p on p.account_id = a.id and p.removed_at is null
+        where a.id = $1 and a.status = 'active'`, [accountId])).rows[0];
+    if (!active) return null;
+    const groups = active.person_id && (needsGroups || active.selected_app_id) ? (await this.access.appEligible(active.person_id)).groups : [];
+    const groupIds = groups.map(g => g.id);
+    const app = process.env.FAMILY_APPS_ENABLED === '1' && active.selected_app_id
+      ? (await this.pool.query<DeliveryApp>(
+          `select a.id, a.kin_group_id, coalesce(nullif(a.branding->>'notifName', ''), g.name) as notification_name
+             from family_app a join kin_group g on g.id = a.kin_group_id
+            where a.id = $1 and a.kin_group_id = any($2::uuid[]) and a.status = 'published'
+              and a.entitlement_state in ('trial', 'active', 'grace')`, [active.selected_app_id, groupIds])).rows[0]
+      : undefined;
+    return { app, groupIds };
+  }
+
+  private async subscriptions(accountId: string, appId: string | null): Promise<Device[]> {
+    return (await this.pool.query<Device>(
+      `select d.endpoint, d.p256dh, d.auth, d.app_id from device d left join session s on s.id = d.session_id
+        where d.account_id = $1 and (d.app_id is null or d.app_id = $2)
+          and (d.session_id is null or (s.account_id = d.account_id and s.revoked_at is null
+            and s.last_seen > now() - interval '90 days')) order by d.id`, [accountId, appId])).rows;
+  }
+
+  private familyPayload(app: DeliveryApp, url: string) {
+    return JSON.stringify({
+      title: app.notification_name, body: 'لديك إشعار جديد', url, icon: `/api/family-apps/${app.id}/icon/192.png`,
+    });
+  }
+
+  private async sendToSubscriptions(accountId: string, kind: string, app?: DeliveryApp): Promise<'sent' | 'no_device' | 'send_failed'> {
+    const rows = await this.subscriptions(accountId, app?.id ?? null);
+    const url = kind === 'message' ? '/inbox#messages' : '/inbox';
+    const brandedPayload = app && this.familyPayload(app, url);
+    const branded = rows.filter(row => row.app_id !== null);
+    const general = rows.filter(row => row.app_id === null);
+    const send = async (devices: Device[], payload: string) => {
+      let delivered = false, uncertain = false;
+      for (const device of devices) {
+        const result = await this.sender.send(device, payload);
+        if (result === 'ok') delivered = true;
+        else if (result === 'error') uncertain = true;
+        else await this.pool.query('delete from device where endpoint = $1', [device.endpoint]);
+      }
+      return { delivered, uncertain };
+    };
+    if (branded.length && brandedPayload) {
+      const result = await send(branded, brandedPayload);
+      if (result.delivered) return 'sent';
+      if (result.uncertain) return 'send_failed';
+    }
+    if (!general.length) return branded.length ? 'send_failed' : 'no_device';
+    return (await send(general, kind === 'message' ? MESSAGE_PAYLOAD : kind === 'test' ? TEST_PAYLOAD : PAYLOAD)).delivered
+      ? 'sent' : 'send_failed';
+  }
+
+  private async processOutboxRow(o: OutboxRow): Promise<'sent' | 'skipped' | 'failed'> {
     const done = (state: string, reason: string) =>
       this.pool.query(`update push_outbox set state = $2, reason = $3, done_at = now() where id = $1`, [o.id, state, reason]);
     try {
       const cat = CATEGORY_OF[o.kind] ?? 'account';
       if (!this.sender.enabled) { await done('skipped', 'no_push_provider'); return 'skipped'; }
-      const accOk = await this.pool.query(`select 1 from account where id = $1 and status = 'active'`, [o.account_id]);
-      if (!accOk.rowCount) { await done('skipped', 'account_inactive'); return 'skipped'; }
       if (cat !== 'account' && !(await this.prefs(o.account_id))[cat]) { await done('skipped', 'pref_off'); return 'skipped'; }
-      const devices = await this.pool.query<{ endpoint: string; p256dh: string; auth: string }>('select endpoint, p256dh, auth from device where account_id = $1', [o.account_id]);
-      if (!devices.rowCount) { await done('skipped', 'no_device'); return 'skipped'; }
-      let ok = false;
-      for (const d of devices.rows) {
-        const r = await this.sender.send(d, o.kind === 'message' ? MESSAGE_PAYLOAD : PAYLOAD);
-        if (r === 'ok') ok = true;
-        if (r === 'gone') await this.pool.query('delete from device where endpoint = $1', [d.endpoint]);
+      const context = await this.deliveryContext(o.account_id, o.kind === 'family_announcement');
+      if (!context) { await done('skipped', 'account_inactive'); return 'skipped'; }
+      if (o.kind === 'family_announcement') {
+        const allowed = o.announcement_id && process.env.FAMILY_APPS_ENABLED === '1' && (await this.pool.query(
+          `select 1 from family_announcement n join family_app a on a.id = n.app_id
+             join inbox_item i on i.object_ref = 'announcement:' || n.id::text
+            where n.id = $1 and i.account_id = $2 and i.kind = 'family_announcement'
+              and n.kin_group_id = any($3::uuid[]) and n.kin_group_id = a.kin_group_id
+              and a.status = 'published' and a.entitlement_state in ('trial', 'active', 'grace')`,
+          [o.announcement_id, o.account_id, context.groupIds])).rowCount;
+        if (!allowed) { await done('skipped', 'announcement_ineligible'); return 'skipped'; }
       }
-      await done(ok ? 'sent' : 'failed', ok ? 'ok' : 'send_failed');
-      return ok ? 'sent' : 'failed';
+      const result = await this.sendToSubscriptions(o.account_id, o.kind, context.app);
+      const state = result === 'sent' ? 'sent' : result === 'no_device' ? 'skipped' : 'failed';
+      await done(state, result === 'sent' ? 'ok' : result);
+      return state;
     } catch {
       await done('failed', 'worker_error').catch(() => undefined);
       return 'failed';
@@ -246,8 +317,8 @@ export class PushService implements OnModuleInit, OnModuleDestroy {
   private async drainLocked(_now: Date): Promise<{ sent: number; skipped: number }> {
     let sent = 0, skipped = 0;
     // Ordinary lane ALWAYS drains before announcement lane (Decision 4 / E4).
-    const ord = await this.pool.query<{ id: string; account_id: string; kind: string }>(
-      `select o.id, o.account_id, o.kind from push_outbox o where o.state = 'queued' and coalesce(o.lane, 'ordinary') = 'ordinary' order by o.id limit 500`,
+    const ord = await this.pool.query<OutboxRow>(
+      `select o.id, o.account_id, o.kind, o.announcement_id from push_outbox o where o.state = 'queued' and coalesce(o.lane, 'ordinary') = 'ordinary' order by o.id limit 500`,
     );
     for (const o of ord.rows) {
       const res = await this.processOutboxRow(o);
@@ -255,8 +326,8 @@ export class PushService implements OnModuleInit, OnModuleDestroy {
       else if (res === 'skipped') skipped++;
     }
 
-    const ann = await this.pool.query<{ id: string; account_id: string; kind: string }>(
-      `select o.id, o.account_id, o.kind from push_outbox o where o.state = 'queued' and o.lane = 'announcement' order by o.id limit 500`,
+    const ann = await this.pool.query<OutboxRow>(
+      `select o.id, o.account_id, o.kind, o.announcement_id from push_outbox o where o.state = 'queued' and o.lane = 'announcement' order by o.id limit 500`,
     );
     const conc = Math.max(1, Math.min(32, Number.parseInt(process.env.PUSH_ANNOUNCEMENT_CONCURRENCY ?? '8', 10) || 8));
     for (let i = 0; i < ann.rows.length; i += conc) {

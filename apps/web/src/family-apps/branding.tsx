@@ -4,6 +4,7 @@ import { getTheme } from '../frame/theme';
 import { getHostApp, type FamilyAppBranding } from './api';
 
 export interface HostBrandingInput {
+  centralOrigin?: string;
   id?: string;
   subdomainLabel?: string;
   coBranded?: boolean;
@@ -106,7 +107,10 @@ export function loadHostBranding(): Promise<HostBrandingInput | null> {
       if (app) applyHostBranding(app);
       return app;
     })
-    .catch(() => null));
+    .catch(error => {
+      loadPromise = null;
+      throw error;
+    }));
 }
 
 export const LOGO_SYMBOLS = ['دوائر', 'نخلة', 'نجمة', 'بيت', 'هلال', 'الحرف الأول'] as const;

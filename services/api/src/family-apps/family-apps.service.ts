@@ -21,6 +21,7 @@ import { hashToken, looksLikeToken, newToken } from '../invites/tokens';
 import { personOfAccount } from '../persons/persons';
 import { RolesService } from '../roles/roles.service';
 import { renderAppIconPng } from './png';
+import { familyLabel, generalOrigin, publishedHost, requestOrigin, RESERVED_SUBDOMAINS } from './host';
 
 // WP5 (ADR-1/2/3/5, D-274): independent family apps host resolution, per-host manifest/icons,
 // cross-origin SSO handoff, lineage app eligibility CTE, and install/member-exposure lock signals.
@@ -37,7 +38,6 @@ function hasAccessiblePrimaryContrast(hex: string): boolean {
   const ratio = (1 + 0.05) / (lum(hex) + 0.05);
   return ratio >= 4.5;
 }
-export const RESERVED_SUBDOMAINS = new Set(['www', 'api', 'app', 'admin', 'preview', 'staging', 'auth', 'mail']);
 const ALLOWED_OPTIONAL_MODULES = new Set(['feed', 'family_history', 'gatherings', 'ihsan', 'games']);
 const INSTALL_SIGNALS = new Set(['install_accepted', 'appinstalled', 'standalone_launch']);
 const EXPOSURE_SIGNAL = 'member_exposure';
@@ -149,28 +149,8 @@ export class FamilyAppsService {
 
   /** Extracts subdomain label from `<label>.<baseHost>` or `<label>.localhost`. Returns null for general hosts. */
   extractSubdomainLabel(hostHeader: string | undefined): string | null {
-    if (!hostHeader) return null;
-    const host = hostHeader.split(',')[0]!.trim().toLowerCase().replace(/:\d+$/, '');
-    if (!host || host === 'localhost' || host === '127.0.0.1') return null;
-
-    if (process.env.NODE_ENV !== 'production' && host.endsWith('.localhost')) {
-      const label = host.slice(0, -'.localhost'.length);
-      return label && !label.includes('.') && LABEL_RE.test(label) && !RESERVED_SUBDOMAINS.has(label) ? label : null;
-    }
-
-    let baseHost = 'qorbaa.com';
-    try {
-      baseHost = new URL(appOrigin()).hostname.toLowerCase();
-    } catch {
-      baseHost = 'qorbaa.com';
-    }
-    if (host === baseHost) return null;
-    const suffix = `.${baseHost}`;
-    if (host.endsWith(suffix)) {
-      const label = host.slice(0, -suffix.length);
-      return label && !label.includes('.') && LABEL_RE.test(label) && !RESERVED_SUBDOMAINS.has(label) ? label : null;
-    }
-    return null;
+    if (!hostHeader || hostHeader.includes(',')) return null;
+    return familyLabel(hostHeader.toLowerCase().replace(/:\d+$/, ''));
   }
 
   private sanitizeBranding(raw: Record<string, unknown>, fallbackName: string) {
@@ -237,29 +217,31 @@ export class FamilyAppsService {
   }
 
   private async resolveHostApp(req: Request): Promise<AppRow | null> {
-    if (!this.isEnabled()) return null;
-    const rawHost = req.hostname || req.get('host');
-    const label = this.extractSubdomainLabel(rawHost);
-    if (!label) return null;
-    const r = await this.pool.query<AppRow>(
-      `select a.*
-         from family_app_alias al
-         join family_app a on a.id = al.app_id
-        where al.label = $1
-          and al.retired_at is null
-          and a.status = 'published'
-          and a.entitlement_state in ('trial', 'active', 'grace')
-        limit 1`,
-      [label],
-    );
-    return r.rows[0] ?? null;
+    const origin = requestOrigin(req);
+    const hostApp = await publishedHost(this.pool, origin);
+    if (!hostApp) return null;
+    return (await this.pool.query<AppRow>(
+      `select * from family_app where id = $1 and subdomain_label = $2 and status = 'published'
+          and entitlement_state in ('trial', 'active', 'grace')`, [hostApp.id, hostApp.subdomain_label])).rows[0] ?? null;
   }
 
-  async byHost(req: Request): Promise<FamilyAppPublic> {
-    this.assertEnabled();
+  async byHost(req: Request): Promise<(FamilyAppPublic & { centralOrigin: string }) | { kind: 'general' }> {
+    if (generalOrigin(requestOrigin(req))) return { kind: 'general' };
     const app = await this.resolveHostApp(req);
-    if (!app) throw new NotFoundException({ error: 'app_not_found' });
+    if (!app) throw new NotFoundException({ error: 'app_unavailable', generalOrigin: appOrigin() });
+    const session = await this.sessions.current(req);
+    if (session && !app.first_exposed_at
+      && !await this.roles.has(session.accountId, 'super_admin')
+      && !await this.roles.has(session.accountId, 'family_moderator', app.kin_group_id)) {
+      // Recheck the label under the update lock; a concurrent rename must not expose a retired origin.
+      const exposed = await this.pool.query(
+        `update family_app set first_exposed_at = coalesce(first_exposed_at, now())
+          where id = $1 and subdomain_label = $2 and status = 'published'
+            and entitlement_state in ('trial', 'active', 'grace')`, [app.id, app.subdomain_label]);
+      if (!exposed.rowCount) throw new NotFoundException({ error: 'app_unavailable', generalOrigin: appOrigin() });
+    }
     return {
+      centralOrigin: appOrigin(),
       id: app.id,
       subdomainLabel: app.subdomain_label,
       coBranded: app.co_branded,
@@ -271,7 +253,10 @@ export class FamilyAppsService {
 
   async manifest(req: Request): Promise<Record<string, unknown>> {
     const app = await this.resolveHostApp(req);
-    if (!app) return GENERAL_MANIFEST;
+    if (!app) {
+      if (generalOrigin(requestOrigin(req))) return GENERAL_MANIFEST;
+      throw new NotFoundException({ error: 'app_unavailable', generalOrigin: appOrigin() });
+    }
     const b = this.sanitizeBranding(app.branding ?? {}, app.subdomain_label);
     return {
       id: '/',
@@ -380,7 +365,10 @@ export class FamilyAppsService {
   async selectPrimaryApp(accountId: string, appId: unknown) {
     this.assertEnabled();
     if (appId === null) {
-      await this.pool.query('update account set selected_app_id = null where id = $1::uuid', [accountId]);
+      await tx(this.pool, async c => {
+        await c.query('update account set selected_app_id = null where id = $1', [accountId]);
+        await c.query('delete from device where account_id = $1 and app_id is not null', [accountId]);
+      });
       return { selectedAppId: null };
     }
     if (typeof appId !== 'string' || !UUID_RE.test(appId)) {
@@ -390,44 +378,22 @@ export class FamilyAppsService {
     if (!apps.some(a => a.id === appId)) {
       throw new ForbiddenException({ error: 'ineligible_app' });
     }
-    await this.pool.query('update account set selected_app_id = $2::uuid where id = $1::uuid', [accountId, appId]);
+    await tx(this.pool, async c => {
+      await c.query('update account set selected_app_id = $2 where id = $1', [accountId, appId]);
+      await c.query('delete from device where account_id = $1 and app_id is not null and app_id <> $2', [accountId, appId]);
+      await c.query('update family_app set first_exposed_at = coalesce(first_exposed_at, now()) where id = $1', [appId]);
+    });
     return { selectedAppId: appId };
   }
 
   private async isAllowedTargetOrigin(targetOrigin: unknown): Promise<{ origin: string; label: string | null } | null> {
     if (typeof targetOrigin !== 'string') return null;
     let u: URL;
-    try {
-      u = new URL(targetOrigin);
-    } catch {
-      return null;
-    }
-    if (u.origin !== targetOrigin) return null; // rejects trailing paths/queries
-    if (u.username || u.password) return null;
-    const isLocal = u.hostname === 'localhost' || u.hostname.endsWith('.localhost');
-    if (process.env.NODE_ENV === 'production' && isLocal) return null;
-    if (u.protocol !== 'https:' && !(isLocal && u.protocol === 'http:')) return null;
-
-    const baseUrl = (() => {
-      try { return new URL(appOrigin()); } catch { return null; }
-    })();
-    if (u.origin === appOrigin().replace(/\/+$/, '')) {
-      return { origin: u.origin, label: null };
-    }
-    if (!isLocal && baseUrl && u.port !== baseUrl.port) return null;
-    const label = this.extractSubdomainLabel(u.host);
-    if (!label) return null;
-    const r = await this.pool.query(
-      `select 1
-         from family_app_alias al
-         join family_app a on a.id = al.app_id
-        where al.label = $1
-          and al.retired_at is null
-          and a.status = 'published'
-          and a.entitlement_state in ('trial', 'active', 'grace')`,
-      [label],
-    );
-    return r.rowCount ? { origin: u.origin, label } : null;
+    try { u = new URL(targetOrigin); } catch { return null; }
+    if (u.origin !== targetOrigin) return null;
+    if (targetOrigin === appOrigin()) return { origin: targetOrigin, label: null };
+    const app = await publishedHost(this.pool, targetOrigin);
+    return app ? { origin: targetOrigin, label: app.subdomain_label } : null;
   }
 
   /** ADR-2: issues single-use SHA-256 hashed ticket bound to an allowlisted origin + PKCE-style challengeHash. */
@@ -436,6 +402,11 @@ export class FamilyAppsService {
     await this.limits.consume({ bucket: 'sso:issue', max: 30, windowMinutes: 10 }, accountId);
     const allowed = await this.isAllowedTargetOrigin(body.targetOrigin);
     if (!allowed) throw new ForbiddenException({ error: 'origin_refused' });
+    if (allowed.label) {
+      const target = await publishedHost(this.pool, allowed.origin);
+      const { apps } = await this.eligibility(accountId);
+      if (!target || !apps.some(app => app.id === target.id)) throw new ForbiddenException({ error: 'app_ineligible' });
+    }
     const ch = typeof body.challengeHash === 'string' ? body.challengeHash.trim() : '';
     if (!/^[A-Za-z0-9_-]{32,128}$/.test(ch)) throw new BadRequestException({ error: 'challenge_invalid' });
 
@@ -479,13 +450,7 @@ export class FamilyAppsService {
     }
 
     const targetHost = new URL(row.target_origin).hostname.toLowerCase();
-    const reqOrigin = req.get('origin')?.replace(/\/+$/, '');
-    if (!reqOrigin || reqOrigin !== row.target_origin) {
-      throw new ForbiddenException({ error: 'origin_refused' });
-    }
-    const reqHost = (req.hostname || req.get('host') || '').split(',')[0]!.trim().toLowerCase().replace(/:\d+$/, '');
-    const allowLocalTest = process.env.NODE_ENV !== 'production' && (reqHost === '127.0.0.1' || reqHost === 'localhost');
-    if (reqHost && reqHost !== targetHost && !allowLocalTest) {
+    if (requestOrigin(req) !== row.target_origin || req.get('origin') !== row.target_origin) {
       throw new ForbiddenException({ error: 'origin_refused' });
     }
 
@@ -533,13 +498,11 @@ export class FamilyAppsService {
         if (!apps.some(app => app.id === targetApp.id)) {
           throw new ForbiddenException({ error: 'app_ineligible' });
         }
-        await c.query(
-          `update family_app
-              set first_install_at = coalesce(first_install_at, now()),
-                  updated_at = now()
-            where id = $1`,
-          [targetApp.id],
-        );
+        const locked = await c.query(
+          `update family_app set first_install_at = coalesce(first_install_at, now())
+            where id = $1 and subdomain_label = $2 and status = 'published'
+              and entitlement_state in ('trial', 'active', 'grace')`, [targetApp.id, label]);
+        if (!locked.rowCount) throw new ForbiddenException({ error: 'app_unavailable' });
       }
       return this.sessions.create(accId, deviceLabel(req), c);
     });
@@ -549,7 +512,7 @@ export class FamilyAppsService {
   }
 
   /** D-274: permanently lock first_install_at / first_exposed_at on install or member exposure signal. */
-  async recordSignal(appId: string, accountId: string, signal: unknown) {
+  async recordSignal(appId: string, accountId: string, signal: unknown, hostLabel?: string) {
     this.assertEnabled();
     if (!UUID_RE.test(appId)) throw new NotFoundException({ error: 'app_not_found' });
     const isInstall = typeof signal === 'string' && INSTALL_SIGNALS.has(signal);
@@ -567,8 +530,9 @@ export class FamilyAppsService {
         where id = $1::uuid
           and status = 'published'
           and entitlement_state in ('trial', 'active', 'grace')
+          and ($2::text is null or subdomain_label = $2)
         returning first_install_at, first_exposed_at`,
-      [appId],
+      [appId, hostLabel ?? null],
     );
     if (!r.rowCount) throw new NotFoundException({ error: 'app_not_found' });
     return {

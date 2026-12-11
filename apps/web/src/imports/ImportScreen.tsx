@@ -176,7 +176,6 @@ export function ImportScreen({ id: startId }: { id?: string }) {
   const [skip, setSkip] = useState<string[]>([]);
   /** #154 §3: unsettled records he chose to add as new (the others are deferred by default). */
   const [keptNew, setKeptNew] = useState<string[]>([]);
-  const [askRollback, setAskRollback] = useState<string | null>(null);
   const [rbPreview, setRbPreview] = useState<RollbackPreview | null>(null);
   const [me, setMe] = useState<string | null>(null);
   const [plan, setPlan] = useState<Plan | null>(null);
@@ -265,7 +264,7 @@ export function ImportScreen({ id: startId }: { id?: string }) {
     if (busy) return;
     setBusy(true); setError(null); setErrCode(null);
     setProblems([]);
-    try { then(await fn()); } catch (e) { setError(errOf(e)); setErrCode(e instanceof ApiError ? e.code : null); setProblems(problemsOf(e)); if (e instanceof ApiError && e.code === 'confirm_needed') setAskRollback(errOf(e)); if (e instanceof ApiError && e.code === 'plan_changed') setPlanTick(n => n + 1); } finally { setBusy(false); }
+    try { then(await fn()); } catch (e) { setError(errOf(e)); setErrCode(e instanceof ApiError ? e.code : null); setProblems(problemsOf(e)); if (e instanceof ApiError && e.code === 'stale_rollback_preview') setRbPreview(null); if (e instanceof ApiError && e.code === 'plan_changed') setPlanTick(n => n + 1); } finally { setBusy(false); }
   }
 
   // WP1 (F1-01…F1-04): decisions are stored on the server, with the anchor the plan was made for; after each one, the
@@ -421,57 +420,47 @@ export function ImportScreen({ id: startId }: { id?: string }) {
               <h2 className="subtitle">ادعُ أقاربك إليها بهذا الرابط</h2>
               <FamilyInviteOption autoOpen />
               <a className="btn primary" href="/tree">اذهب إلى الشجرة</a>
-              {askRollback || rbPreview ? (
+              {rbPreview ? (
                 <>
                   <div className="alert flow" role="alert">
-                    {rbPreview ? (
-                      <>
                         <p>
                           سيُحذف <b>{num(rbPreview.removed)}</b> من الأشخاص المستوردين غير المنضمين
-                          {rbPreview.kept > 0 ? <>، ويبقى <b>{num(rbPreview.kept)}</b> من الأعضاء وآبائهم</> : null}
+                          {rbPreview.kept > 0 ? <>، ويبقى <b>{num(rbPreview.kept)}</b> ممن لديهم روابط أو حقوق أو مساهمات تستوجب الاحتفاظ</> : null}
                           {rbPreview.transfers > 0 ? <>، وتُنقل <b>{num(rbPreview.transfers)}</b> صلات إلى السجل الأصلي</> : null}
-                          {(rbPreview.ambiguous ?? []).length > 0 ? <>، وتُحال <b>{num((rbPreview.ambiguous ?? []).length)}</b> حالات ربط معلّقة للمراجعة دون دمج تلقائي ({(rbPreview.ambiguous ?? []).map(a => a.name ?? a.xref ?? '؟').join('، ')})</> : null}.
+                          {rbPreview.redundantRemoved > 0 ? <>، وتُحذف <b>{num(rbPreview.redundantRemoved)}</b> صلات مكررة</> : null}
+                          {(rbPreview.ambiguous ?? []).length > 0 ? <>، وتُحال <b>{num((rbPreview.ambiguous ?? []).length)}</b> حالات ربط معلّقة للمراجعة دون دمج تلقائي</> : null}.
                         </p>
-                      </>
-                    ) : <p>{askRollback}</p>}
                   </div>
                   {/* D-152 / U-1: confirmed with preview fingerprint. */}
                   <button
                     type="button"
                     className="btn danger"
                     disabled={busy}
-                    onClick={() => void run(() => rollbackImport(p.id, true, rbPreview?.fingerprint), v => { setAskRollback(null); setRbPreview(null); setP(v); })}
+                    onClick={() => void run(() => rollbackImport(p.id, true, rbPreview.fingerprint), v => { setRbPreview(null); setP(v); })}
                   >
                     تراجع رغم ذلك
                   </button>
-                  <button type="button" className="btn quiet" disabled={busy} onClick={() => { setAskRollback(null); setRbPreview(null); }}>
+                  <button type="button" className="btn quiet" disabled={busy} onClick={() => { setRbPreview(null); }}>
                     رجوع
                   </button>
                 </>
               ) : (
                 <>
-                  <p className="hint">التراجع يحذف كل من أُضيف بهذا الملف وروابطه، ويلغي الربط بالشجرة. يبقى من انضم منهم إلى قُربى وآباؤه.</p>
+                  <p className="hint">اعرض ما سيُحذف وما سيبقى في الشجرة قبل تأكيد التراجع.</p>
                   <button
                     type="button"
                     className="btn quiet"
                     disabled={busy}
-                    onClick={() => void run(async () => {
-                      const rv = await rollbackPreview(p.id);
-                      if (rv && typeof rv.fingerprint === 'string') return { kind: 'preview' as const, rv };
-                      return { kind: 'direct' as const, p: await rollbackImport(p.id, false) };
-                    }, out => {
-                      if (out.kind === 'preview') setRbPreview(out.rv);
-                      else setP(out.p);
-                    })}
+                    onClick={() => void run(() => rollbackPreview(p.id), setRbPreview)}
                   >
                     تراجع عن هذا الاستيراد
                   </button>
                 </>
               )}
             </>
-          ) : <p className="lead">عادت الشجرة كما كانت قبل الاستيراد.</p>}
+          ) : <p className="lead">اكتمل التراجع الانتقائي عن الاستيراد.</p>}
           {p.state === 'committed' && <FindInFile id={p.id} />}
-          {error && !askRollback && <p className="alert" role="alert">{error}</p>}
+          {error && <p className="alert" role="alert">{error}</p>}
           {p.state !== 'committed' && <a className="btn quiet" href="/tree">الشجرة</a>}
         </section>
       </Shell>

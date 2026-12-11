@@ -15,6 +15,10 @@
 
 Summary: Integrated R1 release candidate is consolidated on branch `integration/family-apps-r1` (migrations `063–073`, covering `#240–#255` plus owner decisions `U-1..U-8`, `D-280..D-288`, complete `GAP-R5` / `#223` Stages 2–5, E3 consolidation, `U-4` security review & remediation, DB upgrade `001–062 -> 063–073`, 100k GEDCOM benchmark, Chromium Playwright/axe/`U-8` SW verification, and [FAMILY-APPS-INFRA-PLAN.md](operations/FAMILY-APPS-INFRA-PLAN.md)). Nothing is merged to `main` or deployed to production; remaining release gates are physical iOS/Android device verification (`U-2`), Codex verification (`U-4`), and owner-authorized merge/cutover (`U-3`, `U-6`).
 
+## R1 remediation on PR #256
+
+The implementation handover follows the independent rejection at `1ae91d7`. The remediation-specific implementation contracts and migration registry are in [Family Apps Contracts](architecture/FAMILY-APPS-CONTRACTS.md). The separate reviewer owns acceptance fixtures, traceability, permission coverage and final disposition. The server operator owns staging ingress and application rollback evidence under the [operations plan](operations/FAMILY-APPS-INFRA-PLAN.md).
+
 ## 2026-12-09 · Product baseline (#219)
 
 Start at [Testing §6](quality/TESTING.md#6-product-wide-regression-entry-point). [The assessment](quality/BASELINE-219.md) pins main, lists open evidence and ownership, and links to canonical requirements, the RTM and scenario catalogue. [#220](https://github.com/agenticfactory15/qorbaa/issues/220) shares the inventory for preliminary architecture only. Final architecture/R1 remains subject to independent review and the owner's #219 gate.

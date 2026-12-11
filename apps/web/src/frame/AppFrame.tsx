@@ -7,7 +7,7 @@ import { getInbox } from '../feed/api';
 import { unreadThreads } from '../messages/api';
 import { getProfile } from '../profile/api';
 import { Icon } from './Icon';
-import { getHostBranding, loadHostBranding, useHostBranding } from '../family-apps/branding';
+import { AppBrandIcon, getHostBranding, loadHostBranding, useHostBranding } from '../family-apps/branding';
 import { InstallNudge } from './InstallNudge';
 import { SaveSignInNudge } from '../auth/SaveSignInNudge';
 import { BaderSheet } from './Bader';
@@ -52,6 +52,8 @@ export function goBack() {
 }
 
 export function AppFrame({ current, children }: { current: NavKey; children: ReactNode }) {
+  const { app: familyApp } = useHostBranding();
+  const familyName = familyApp?.branding?.name ?? 'تطبيق العائلة';
   const topRef = useRef<HTMLElement>(null);
   useBarHeight(topRef, '--app-top-h');
   const [ok, setOk] = useState<boolean | null>(null);
@@ -88,7 +90,15 @@ export function AppFrame({ current, children }: { current: NavKey; children: Rea
         <header className="appbar app-top" ref={topRef}>
           {/* Owner's note (2026-11-18): every page below a main tab can go back, also where the page has no link of its own. */}
           {!isRoot() && <button type="button" className="icon-btn app-back" aria-label="رجوع" onClick={goBack}><Icon name="back" /></button>}
-          <a className="brand brand-sm" href="/" aria-label="قُربى: الرئيسية"><LogoMark size={30} /><span className="wordmark-sm">قُربى</span></a>
+          {familyApp ? (
+            <a className="brand brand-sm" href="/" aria-label={`${familyName}، الرئيسية`}>
+              <AppBrandIcon shortName={familyApp.branding?.shortName ?? familyName} theme={familyApp.branding?.theme}
+                primary={familyApp.branding?.themeColor} secondary={familyApp.branding?.secondaryColor}
+                logoMode={familyApp.branding?.logoMode} symbol={familyApp.branding?.symbol}
+                logoDataUrl={familyApp.branding?.logoDataUrl} size={30} />
+              <span className="wordmark-sm">{familyName}</span>
+            </a>
+          ) : <a className="brand brand-sm" href="/" aria-label="قُربى: الرئيسية"><LogoMark size={30} /><span className="wordmark-sm">قُربى</span></a>}
           <nav className="appbar-end" aria-label="الحساب">
             {/* Owner's note 4 (2026-11-17): always shown, also at 100٪, so it is never «gone». */}
             {percent !== null && <CompletionRing percent={percent} />}

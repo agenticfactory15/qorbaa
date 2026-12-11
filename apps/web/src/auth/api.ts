@@ -48,7 +48,11 @@ export function deviceName(ua: string | null): string {
 }
 
 /** Browser navigation (not fetch): the server redirects to Google and back. */
-export const googleHref = (mode: 'link' | 'signin') => `/api/auth/google/start?mode=${mode}`;
+export const googleHref = (mode: 'link' | 'signin') => {
+  const path = typeof window !== 'undefined' ? window.location.pathname : '';
+  const returnTo = /^\/(?:i|f)\/[a-z0-9_-]{1,150}$/i.test(path) ? `&returnTo=${encodeURIComponent(path)}` : '';
+  return `/api/auth/google/start?mode=${mode}${returnTo}`;
+};
 
 /** Arabic wording for the API's error codes (UX-SPEC §5: short, warm, no blame). */
 export function errorText(code: string): string {
@@ -72,6 +76,7 @@ export function errorText(code: string): string {
 export function googleText(reason: string): { ok: boolean; text: string } | null {
   switch (reason) {
     case 'linked': return { ok: true, text: 'رُبط حساب Google. تستطيع الدخول به من أي جهاز.' };
+    case 'app_ineligible': return { ok: false, text: 'هذا الحساب غير مؤهّل لدخول تطبيق العائلة.' };
     case 'not_linked': return { ok: false, text: 'حساب Google هذا غير مرتبط بقُربى. جرّب حسابًا آخر أو ادخل بالبريد وكلمة المرور.' };
     case 'taken': return { ok: false, text: 'حساب Google هذا مرتبط بعضو آخر في قُربى.' };
     case 'already_set': return { ok: false, text: 'لديك حساب Google مرتبط من قبل.' };

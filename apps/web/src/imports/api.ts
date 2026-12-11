@@ -100,15 +100,19 @@ export interface RollbackPreview {
   fingerprint: string;
   removed: number;
   kept: number;
-  keptPeople: { personId: string; reason: 'member' | 'father_of_member' | 'money_help_record' | 'father_of_named' }[];
+  keptPeople: { personId: string; reason: 'member' | 'father_of_member' | 'money_help_record' | 'father_of_named' | 'later_relation' | 'later_contribution' }[];
   transfers: number;
   redundantRemoved: number;
-  ambiguous: { linkId: string; recordId?: string; xref: string | null; toPersonId?: string; name: string | null }[];
+  ambiguous: { xref: string | null }[];
   laterEdits: { links?: number; changes?: number; data?: number; count?: number; total?: number };
 }
-export const rollbackPreview = (id: string) => post<RollbackPreview>(`imports/${id}/rollback/preview`, {});
-export const rollbackImport = (id: string, confirm: boolean, fingerprint?: string) =>
-  post<Preview>(`imports/${id}/rollback`, { confirm, ...(fingerprint ? { fingerprint } : {}) });
+export async function rollbackPreview(id: string): Promise<RollbackPreview> {
+  const preview = await post<RollbackPreview>(`imports/${id}/rollback/preview`, {});
+  if (typeof preview.fingerprint !== 'string' || !preview.fingerprint || !Number.isInteger(preview.removed) || !Number.isInteger(preview.kept)) throw new ApiError(409, 'rollback_preview_required');
+  return preview;
+}
+export const rollbackImport = (id: string, confirm: boolean, fingerprint: string) =>
+  post<Preview>(`imports/${id}/rollback`, { confirm, fingerprint });
 export const discardImport = (id: string) => call<{ state: string }>(`imports/${id}`, { method: 'DELETE' });
 /** WP1: who a decision is about: rows he picked, or a whole list (when it is longer than what is shown). */
 export type DecisionScope = { xrefs: string[] } | { category: string };
@@ -146,6 +150,7 @@ export function importErrorText(code: string, body?: { message?: string; count?:
     case 'draft_expired': return 'انتهت مدة هذه المسودة (١٤ يومًا دون نشاط) وحُذف الملف. ارفعه من جديد.';
     case 'encoding_unconfirmed': return 'أكّد أولًا أن الأسماء تُقرأ صحيحة.';
     case 'family_archived': return 'حُذفت عائلة هذا الاستيراد من الشجرة وبقيت سجلاتها في الأرشيف.';
+    case 'rollback_preview_required': return 'اعرض ملخص التراجع أولًا.';
     case 'stale_rollback_preview': return 'تغيّرت الشجرة بعد معاينة التراجع. راجع الملخص المحدّث ثم أكّد.';
     case 'confirm_needed': {
       // D-152: always possible; confirmed, the file's people go with what was done to them, members and their fathers stay.

@@ -101,25 +101,16 @@ export class InviteSendService {
       if (p.saved) throw new ConflictException({ error: 'already_joined', personId: id });
       if (p.life_status === 'deceased') throw new ConflictException({ error: 'deceased', personId: id });
       const token = await this.invites.createPersonal(accountId, id, p.given);
-      // MEDIUM-5 (D-274): record server-side member exposure once a published family app's invite is prepared.
-      await this.pool.query(
-        `update family_app fa
-            set first_exposed_at = coalesce(fa.first_exposed_at, now()),
-                updated_at = now()
-           from membership m
-           join kin_group g on g.id = m.group_id
-          where m.person_id = $1::uuid
-            and m.basis = 'lineage'
-            and m.status = 'active'
-            and g.kind = 'family'
-            and g.archived_at is null
-            and g.merged_into is null
-            and fa.kin_group_id = g.id
-            and fa.status = 'published'
-            and fa.first_exposed_at is null`,
-        [id],
-      );
-      const link = `${appOrigin()}/i/${token}`;
+      const hosts = process.env.FAMILY_APPS_ENABLED === '1' ? (await this.pool.query<{ subdomain_label: string }>(
+        `update family_app fa set first_exposed_at = coalesce(fa.first_exposed_at, now())
+          from membership m join kin_group g on g.id = m.group_id
+         where m.person_id = $1 and m.basis = 'lineage' and m.status = 'active'
+           and g.kind = 'family' and g.archived_at is null and g.merged_into is null
+           and fa.kin_group_id = g.id and fa.status = 'published' and fa.entitlement_state in ('trial','active','grace')
+         returning fa.subdomain_label`, [id])).rows : [];
+      const destination = new URL(appOrigin());
+      if (hosts.length === 1) destination.hostname = `${hosts[0]!.subdomain_label}.${destination.hostname}`;
+      const link = `${destination.origin}/i/${token}`;
       const kin = me ? await this.kinship.engineFor(me.personId) : null;
       out.push({ personId: id, name: p.given, link, text: inviteText(p.given, myName, link, crossRelation ?? (kin && me ? relationWord(kin, me.personId, id) : null)) });
     }

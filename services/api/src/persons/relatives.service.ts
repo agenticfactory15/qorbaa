@@ -3,6 +3,7 @@ import { assertNotPending, assertPendingAdd, pendingLineagePerson } from '../joi
 import { requireCity, cityLabel, storedCity } from '../locations/catalog';
 import { hiddenFrom } from '../policy/presence';
 import type { Pool } from 'pg';
+import type { Kinship } from '@qurba/kinship';
 import { PG, readOnlyTx, tx } from '../db/db';
 import { KinshipService } from '../kinship/kinship.service';
 import { refreshComponents } from '../kinship/graph';
@@ -75,6 +76,18 @@ export class RelativesService {
     return r ? (r.father ? `${r.given} ${r.gender === 'f' ? 'بنت' : 'بن'} ${r.father}` : r.given) : '';
   }
 
+  private async hiddenMatches(c: Db, kin: Kinship, viewer: string, account: string, ids: string[]) {
+    const hidden = await hiddenFrom(c, kin, viewer, ids);
+    // The ordinary tree omits cross-family edges. A verified bridge may already authorize a name.
+    const remote = [...hidden].filter(id => !kin.has(id) || !kin.connected(viewer, id));
+    if (remote.length) {
+      const { relatives } = await limitedRelatives(c, viewer, account);
+      const visible = new Set(relatives.filter(person => person.name !== 'كريمة').map(person => person.id));
+      for (const id of remote) if (visible.has(id)) hidden.delete(id);
+    }
+    return hidden;
+  }
+
   async familyOptions(accountId: string, nodeId: string, name: unknown) {
     await this.access(accountId, nodeId);
     const typed = optionalNamePart(name);
@@ -101,8 +114,8 @@ export class RelativesService {
 
   /** Owner's report (2026-11-24): «هل هي …؟» after a relative recorded in this tree joined through her own family. */
   private async openSuggestions(account: string, me: string, only?: string) {
-    const rows = (await this.pool.query<{ id: string; node: string; name: string; family: string; gender: Gender }>(
-      `select s.id, s.person_id as node, n.given as name, g.name as family, p.gender
+    const rows = (await this.pool.query<{ id: string; node: string; candidate: string; name: string; family: string; gender: Gender }>(
+      `select s.id, s.person_id as node, s.candidate_id as candidate, n.given as name, g.name as family, p.gender
          from family_link_suggestion s join person p on p.id = s.person_id and p.removed_at is null and p.account_id is null
          join person_name n on n.person_id = p.id
          join person m on m.id = s.candidate_id and m.removed_at is null and m.account_id is not null
@@ -113,8 +126,10 @@ export class RelativesService {
         order by s.created_at desc limit 20`, [account, only ?? null])).rows;
     if (!rows.length) return [];
     const kin = await this.kinship.engineFor(me);
-    const hidden = kin ? await hiddenFrom(this.pool, kin, me, rows.map(row => row.node)) : new Set<string>();
-    return rows.filter(row => kin?.connected(me, row.node) && !hidden.has(row.node))
+    if (!kin) return [];
+    const hidden = await hiddenFrom(this.pool, kin, me, rows.map(row => row.node));
+    const protectedTargets = await this.hiddenMatches(this.pool, kin, me, account, rows.map(row => row.candidate));
+    return rows.filter(row => kin.connected(me, row.node) && !hidden.has(row.node) && !protectedTargets.has(row.candidate))
       .map(row => ({ id: row.id, node: row.node, name: row.name, family: row.family, gender: row.gender, title: kin!.title(me, row.node) }));
   }
 
@@ -198,7 +213,11 @@ export class RelativesService {
       let matchedPerson: string | null = null;
       if (b.familyOnly !== true) {
         const typed = this.connectionAncestors(b.ancestors);
-        const match = await matchRelative(c, person, family.id, source.gender, source.name, typed);
+        const me = await personOfAccount(c, account);
+        const kin = me && await this.kinship.engineFor(me.personId);
+        if (!me || !kin) throw new ConflictException({ error: 'relative_match_missing' });
+        const match = await matchRelative(c, person, family.id, source.gender, source.name, typed,
+          ids => this.hiddenMatches(c, kin, me.personId, account, ids), account);
         if (match.kind === 'ambiguous') throw new ConflictException({ error: 'relative_ask_name', ask: match.next });
         if (match.kind === 'none') throw new ConflictException({ error: 'relative_match_missing' });
         matchedPerson = match.person.id;
@@ -536,11 +555,8 @@ export class RelativesService {
         if (hits.length) {
           const hitIds = hits.map(h => h.person_id);
           const viewerId = (await personOfAccount(this.pool, accountId))!.personId;
-          const [hidden, created] = await Promise.all([
-            hiddenFrom(this.pool, kin, viewerId, hitIds),
-            this.createdBy(accountId, hitIds),
-          ]);
-          const visibleHit = hits.find(h => !hidden.has(h.person_id) || created.has(h.person_id));
+          const hidden = await hiddenFrom(this.pool, kin, viewerId, hitIds);
+          const visibleHit = hits.find(h => !hidden.has(h.person_id));
           if (visibleHit) {
             throw new ConflictException({ error: 'same_name', personId: visibleHit.person_id, hidden: false });
           }
@@ -549,8 +565,8 @@ export class RelativesService {
     }
     // A relative with this name already linked to this person from another family is not added again as a copy.
     if (opts.match !== 'link' && kind !== 'brother' && kind !== 'sister') {
-      const { rowCount } = await this.pool.query(
-        `select from relation r join person_record a on a.id = r.from_record join person_record b on b.id = r.to_record
+      const { rows: matches } = await this.pool.query<{ id: string }>(
+        `select distinct other.id from relation r join person_record a on a.id = r.from_record join person_record b on b.id = r.to_record
            join person other on other.id = case when a.person_id = $1 then b.person_id else a.person_id end
            join person_name n on n.person_id = other.id
           where r.limited_family_link and r.status = 'confirmed' and (a.person_id = $1 or b.person_id = $1)
@@ -558,7 +574,15 @@ export class RelativesService {
             and r.type = $4 and (r.type = 'SPOUSE_OF' or (case when $5 then b.person_id else a.person_id end) = $1)`,
         [nodeId, gender, normalizeName(name.given), kind === 'wife' || kind === 'husband' ? 'SPOUSE_OF' : kind === 'milk_mother' ? 'NURSED_BY' : 'PARENT_OF',
           kind === 'father' || kind === 'mother']);
-      if (rowCount) throw new ConflictException({ error: 'relative_already_linked' });
+      if (matches.length) {
+        const me = await personOfAccount(this.pool, accountId);
+        if (me) {
+          const { relatives } = await limitedRelatives(this.pool, me.personId, accountId);
+          if (matches.some(match => relatives.some(person => person.id === match.id && person.name !== 'كريمة'))) {
+            throw new ConflictException({ error: 'relative_already_linked' });
+          }
+        }
+      }
     }
     if (smart && opts.match !== 'new' && !run.skipLimit) await this.limits.consume({ bucket: 'relative:match', max: 60, windowMinutes: 60 }, accountId);
     return (dry ? readOnlyTx : tx)(this.pool, async c => {
@@ -611,7 +635,7 @@ export class RelativesService {
         .slice(0, 10);
       const incomplete = ancestors.findIndex(value => !value);
       const typed = ancestors.slice(0, incomplete < 0 ? ancestors.length : incomplete) as string[];
-      let existing: { id: string; component: string } | null = null;
+      let existing: { id: string; component: string | null } | null = null;
       let limited = false;
       if (smart && opts.match !== 'new') {
         const { rows: [owner] } = await c.query<{ component_id: string; member: boolean }>(
@@ -622,10 +646,9 @@ export class RelativesService {
           if (opts.match === 'link') throw new ConflictException({ error: 'relative_match_missing' });
         } else {
           const me = (await personOfAccount(c, accountId))!.personId;
-          const sameFamilyMatch = !matchGroup || owner?.member || inferred;
           const result = await matchRelative(
             c, nodeId, matchGroup, gender, name.given, typed,
-            sameFamilyMatch ? ids => hiddenFrom(this.pool, kin, me, ids) : undefined,
+            ids => this.hiddenMatches(c, kin, me, accountId, ids), accountId,
           );
           if (result.kind === 'ambiguous') throw new ConflictException({ error: 'relative_ask_name', ask: result.next });
           if (result.kind === 'one') {

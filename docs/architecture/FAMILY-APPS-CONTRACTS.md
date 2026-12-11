@@ -163,6 +163,15 @@
 - The existing error codes stay valid (`relative_ask_name`, `relative_match_found`, `relative_match_missing`, `same_name`, `father_exists`, `anchor_required`, `anchor_invalid`, …). New codes are added; existing ones are never renamed.
 - The UI texts come from the approved prototype copy.
 
+## R1 remediation contracts (#256)
+
+- **D-280 / #224.** A committed import requires a fresh rollback preview fingerprint. The same plan is revalidated inside the write transaction. Later links retain their actual records and relationship IDs; ambiguous transfers are retained for authorized review. The preview returns imported references for ambiguous cases without disclosing the matched person's identity.
+- **D-284 / D-285 / F3-11.** Exact and ambiguous results depend only on visible matches. Apply presence rules across families using existing confirmed bridges when they authorize the name. Hidden matches do not consume the result limit.
+- **MF3 / D-286.** Queue announcements by a durable event reference and recheck publication and E3 on dispatch. Prefer the selected eligible receiving app; the general subscription is the fallback when branded binding is absent or terminally gone. Use the receiving app's identity and same-origin Inbox. Subscription renewal derives its binding from the registered request origin.
+- **FR-120 / FR-121 / FR-122.** Keep Google state on the central origin. Family tickets are single-use, origin-bound and tied to a host-only browser proof. Linking also requires the initiating active account session. Regular SSO reuses the ticket endpoints. Invitation return routes accept only existing internal invite paths.
+- **D-274 / D-281.** Persist exposure before handing out a branded invitation URL or serving the identity to a signed-in member. An eligible device binding, standalone launch or completed SSO locks the address.
+- **U-8.** Each Web build ships a cache version derived from its shell and entry assets. Only that worker's caches are searched. The manifest and family API responses stay network-only.
+
 ## R. Migration registry and ownership
 Numbers are assigned here, in order, against the latest `main` **at the start of each package**. A number is re-checked before its PR. Additive only. No migration is applied to production without separate authorisation (D-273).
 
@@ -178,6 +187,9 @@ Numbers are assigned here, in order, against the latest `main` **at the start of
 | 070 (taken) | `account.selected_app_id`, `device.app_id`, push lane, `onboarding_push_exception` (PR #251) | WP5 | — |
 | 071 (taken) | `family_announcement` (WP7) + `family_app_daily_metric` (WP9 consumes), authored by WP7 (PR #253) | WP7 | WP5 |
 | 072 (taken) | `family_id` on `need_request` & `content_report` + unambiguous active-lineage backfill; nullable `gathering.component_id` (`U-5(c)`, `D-286`) | WP0-access | 067 |
+| 073 (taken) | Immutable app label after address lock; legacy post component default trigger | R1 integration | 068, 072 |
+| 074 (taken) | Announcement outbox reference and session-bound push subscriptions; retire uncorrelated pending announcements | R1 remediation, #256 | 070, 071 |
+| 075 (taken) | Source origin, browser intent and return path for the central Google handoff | R1 remediation, #256 | 057, 069 |
 
 **Shared file ownership:**
 - `relatives.service.ts`, `relative-match.ts`, `AddRelativeSheet`: WP2.

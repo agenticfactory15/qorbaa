@@ -118,8 +118,17 @@ export class JoinService {
     return rows[0]!;
   }
 
-  private familyMessage(name: string, slug: string) {
-    const link = familyInviteUrl(slug);
+  private async familyMessage(c: Pool | PoolClient, family: InviteFamily, slug: string) {
+    const linkUrl = new URL(familyInviteUrl(slug));
+    if (process.env.FAMILY_APPS_ENABLED === '1') {
+      const { rows: [app] } = await c.query<{ subdomain_label: string }>(
+        `update family_app set first_exposed_at = coalesce(first_exposed_at, now())
+          where kin_group_id = $1 and status = 'published' and entitlement_state in ('trial','active','grace')
+          returning subdomain_label`, [family.id]);
+      if (app) linkUrl.hostname = `${app.subdomain_label}.${linkUrl.hostname}`;
+    }
+    const link = linkUrl.toString();
+    const name = family.name;
     return { slug, link, text: `ندعوك للانضمام إلى عائلة ${name} في قُربى. افتح الرابط وابحث عن اسمك في الشجرة: ${link}` };
   }
 
@@ -129,7 +138,7 @@ export class JoinService {
     const about = canEdit ? (await this.pool.query<{ id: string; body: string }>(
       `select r.id, r.body from knowledge_page k join revision r on r.id = k.current_revision_id
         where k.group_id = $1 and r.hidden_by is null and btrim(r.body) <> ''`, [family.id])).rows[0] ?? null : null;
-    return { suggestedSlug: suggestFamilySlug(family.name), invite: family.invite_slug ? this.familyMessage(family.name, family.invite_slug) : null,
+    return { suggestedSlug: suggestFamilySlug(family.name), invite: family.invite_slug ? await this.familyMessage(this.pool, family, family.invite_slug) : null,
       canEdit, about, publishedAbout: family.invite_about_revision_id !== null,
       aboutUpToDate: !!about && about.id === family.invite_about_revision_id };
   }
@@ -160,7 +169,7 @@ export class JoinService {
         await c.query('update kin_group set invite_about_revision_id = $2 where id = $1', [family.id, aboutRevision]);
         await c.query("insert into audit_log(actor_account_id, action, object_ref) values ($1, 'family.invite_about_set', $2)", [accountId, `family:${family.id}`]);
       }
-      return this.familyMessage(family.name, saved);
+      return this.familyMessage(c, family, saved);
     });
   }
 
