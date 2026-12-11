@@ -8,7 +8,10 @@ describe('welcome screen', () => {
     expect(screen.getByRole('heading', { name: 'قُربى' })).toBeTruthy();
     expect(screen.getByText('صِل رحمك يصلك ربك')).toBeTruthy();
     expect(screen.getByText('سورة النساء: ١')).toBeTruthy();
-    const controls = container.querySelectorAll('button, a');
-    expect([...controls].map(c => c.getAttribute('href'))).toEqual(['/join', '/sign-in']);
+    // Links: only the two working ways in. Buttons: only the carousel's own controls (WP8, D-267 F6).
+    expect([...container.querySelectorAll('a')].map(c => c.getAttribute('href'))).toEqual(['/join', '/sign-in']);
+    const buttons = [...container.querySelectorAll('button')].map(b => b.getAttribute('aria-label'));
+    expect(buttons).toEqual(['البطاقة السابقة', 'شجرة عائلتك... وعالم أقاربك', 'اعرف صلتك بكل قريب', 'لست مجرد اسم في شجرة',
+      'ألعاب وتحديات تجمع العائلة', 'مجتمع عائلي ينبض بالحياة', 'تواصل بخصوصية واطمئنان', 'البطاقة التالية']);
   });
 });
