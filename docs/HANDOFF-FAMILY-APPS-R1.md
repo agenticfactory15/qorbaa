@@ -46,12 +46,20 @@ Nothing in this programme has been merged or deployed.
 
 | Package | PR | Branch | Head SHA | Base | Status |
 |---|---|---|---|---|---|
-| Docs, decisions, plan, contracts, handover | #240 | `docs/family-apps-r1-plan` | see `git log -1` (this commit) | `main` | Open, awaiting owner |
+| Docs, decisions, plan, contracts, handover | #240 | `docs/family-apps-r1-plan` | `f1beeac01f95` | `main` | Open, awaiting owner |
 | WP8 landing | #241 | `feat/wp8-landing` | `3cd83c608632` | `main` | Implemented |
-| WP2 add relatives (C2) | #242 | `feat/wp2-add-relatives` | `6781ac004f80` | `main` | Implemented (part 1+2) |
+| WP2 add relatives (C2, part 1+2) | #242 | `feat/wp2-add-relatives` | `6781ac004f80` | `main` | Implemented |
+| WP2 add relatives (part 3) | #248 | `feat/wp2-part3` | `2b58b62c246c` | `feat/wp2-add-relatives` | Implemented (stacked) |
+| WP4 relatives completion & reminders | #249 | `feat/wp4-relatives-completion` | `db083f89b1bb` | `feat/wp2-part3` | Implemented (stacked) |
 | WP1 import, server | #244 | `feat/wp1-import` | `fa265757de70` | `main` | Implemented |
 | WP1 import, UI | #245 | `feat/wp1-import-ui` | `4c13dca4f65e` | `feat/wp1-import` | Implemented (stacked) |
 | WP3 join and verification, server | #246 | `feat/wp3-join` | `6b759b87257d` | `main` | Implemented |
+| WP3 join and verification, UI | #247 | `feat/wp3-join-ui` | `100cfea8611e` | `feat/wp3-join` | Implemented (stacked) |
+| WP0-access Stage 1 (`AccessService`, `067`) | #250 | `feat/wp0-access-stage1` | `28468fc2e4b2` | `main` | Implemented (Stage 1) |
+| WP5 platform for family apps (`068–070`) | #251 | `feat/wp5-family-apps-platform` | `f2239da46309` | `main` | Implemented (flagged) |
+| WP6 app customization & console | #252 | `feat/wp6-family-apps-ui` | `85e799375947` | `feat/wp5-family-apps-platform` | Implemented (stacked) |
+| WP7 branded invites, SA8 & dual-lane push (`071`) | #253 | `feat/wp7-branded-invites-push` | `2b0a14c2377a` | `feat/wp6-family-apps-ui` | Implemented (stacked) |
+| WP9 analytics & manual entitlement | #254 | `feat/wp9-analytics-entitlement` | `17ed905f1dff` | `feat/wp7-branded-invites-push` | Implemented (stacked) |
 | Base | — | `main` | `53e21ed0856d` | — | — |
 
 **Other open items:**
@@ -64,12 +72,12 @@ Nothing in this programme has been merged or deployed.
 - The empty local branch `feat/wp3-join-ui` was deleted; it had no commits.
 - No temporary files are committed. Local worktrees (`.claude/worktrees/*`) and their symlinked `node_modules` are local only and excluded through `.git/info/exclude`.
 
-**Merge order when the owner approves:** #240 → #241 → #242 → #244 → #245 → #246.
+**Merge order when the owner approves:** `#240` (+ handover-status PR) → `#241` → `#242` → `#248` → `#249` → `#244` → `#245` → `#246` → `#247` → `#250` → `#251` → `#252` → `#253` → `#254`.
 - After each merge, rebase the next branch onto `main` and re-run its suites.
-- Expect conflicts in `services/api/test/helpers.ts` (#242, #244, #246) and `relatives.service.ts` (#242, #246).
+- Expect conflicts in `services/api/test/helpers.ts` (`#242`, `#244`, `#246`, `#248`) and `relatives.service.ts` (`#242`, `#246`).
 
 **Migrations:**
-- 063 (#244), 064 (#245) and 065 (#246) are additive.
+- `063` (`#244`), `064` (`#245`), `065` (`#246`), `066` (`#249`), `067` (`#250`), `068–070` (`#251`), and `071` (`#253`) are additive.
 - Applying them to production needs a backup first and separate owner authorisation.
 
 ---
@@ -88,7 +96,7 @@ All paths are on branch `docs/family-apps-r1-plan` until #240 merges.
 | #234 decision table and state machine | `docs/product/FAMILY-BUILDING-234.md` §3.1, §3.2 (GAP-R1..R6, FB-AC) |
 | Technical plan and work packages | `docs/architecture/FAMILY-APPS-R1-TECH-PLAN.md`: §6 packages table, §7 acceptance per package, §8 risks. Its migration numbers in §"Data" are superseded by the registry below. |
 | Shared contracts C0–C8 | `docs/architecture/FAMILY-APPS-CONTRACTS.md`: C0 access/GAP-R5, C1 matching, C2 add relatives, C3 create/link, C4 verification, C5 governance, C6 completion and reminders, C7 address lock, C8 outcomes and errors |
-| Migration registry and file ownership | `FAMILY-APPS-CONTRACTS.md` §R. Taken: 063, 064, 065. Next free: 066 (re-check against `main` and open PRs). |
+| Migration registry and file ownership | `FAMILY-APPS-CONTRACTS.md` §R. Taken: 063–071. Next free: 072 (re-check against `main` and open PRs). |
 | Reuse matrix | `docs/architecture/FAMILY-APPS-REUSE-MATRIX.md` |
 | Testing method and regression entry point | `docs/quality/TESTING.md` §6; `docs/quality/REGRESSION-SCENARIOS.md`; `docs/quality/REQUIREMENTS-TRACEABILITY.md` |
 | Test factory (independent track) | #238 / PR #239: `docs/quality/QUALITY-FACTORY-238.md`, `tools/trace/verify.mjs` (on its branch). Consume it, do not duplicate it. |
@@ -145,6 +153,14 @@ All paths are on branch `docs/family-apps-r1-plan` until #240 merges.
 | `feat/wp1-import` @ `fa26575` | 472/472 (69 files) | 358/358 | tsc ok; design ok |
 | `feat/wp1-import-ui` @ `4c13dca` | 478/478 (71 files) | 371/371 | tsc ok; design ok |
 | `feat/wp3-join` @ `6b759b8` | 479/479 (70 files) | 356/356 (at `02fb59a`; `6b759b8` is API-only) | API tsc ok |
+| `feat/wp3-join-ui` @ `100cfea` (`#247`) | — | 56/57 files (`JoinClaimUI` 6/6, `Feed` 9/9 isolated `--localstorage-file`) | Web tsc ok; changed-file token scan clean; sole failure: Windows backslash path in untouched `StoreShell.test.tsx:38` |
+| `feat/wp2-part3` @ `2b58b62` (`#248`) | 466/468 (68/70 files; `relatives-part3` 7/7) | 380/381 (57/58 files incl. isolated `Feed` 9/9; `AddRelativePart3` 7/7) | API & Web tsc ok; token scan clean; Windows-only failures: `StoreShell.test.tsx:38` + 1ms PG/JS clock race in `join.test.ts:48` (28/28 rerun) & `relatives.test.ts:306` |
+| `feat/wp4-relatives-completion` @ `db083f8` (`#249`) | 472/473 (70/71 files) | 377/378 (58/59 files) | API & Web tsc ok; Windows-only failures: `StoreShell.test.tsx:38` & 1ms clock race `relatives.test.ts:306` |
+| `feat/wp0-access-stage1` @ `28468fc` (`#250`) | 456/456 (69/69 files; `wp0-access-matrix` 8/8) | — | API tsc ok; 0 failed, 0 skipped (PG 16.8 `qorbaa_wp0_test`); `WP0-ACCESS-INVENTORY.md` (228 sites / 36 files) |
+| `feat/wp5-family-apps-platform` @ `f2239da` (`#251`) | 463/463 (69/69 files; `wp5-family-apps` 15/15) | — | API tsc ok; 0 failed, 0 skipped (PG 16.8 `qorbaa_wp5_test`) |
+| `feat/wp6-family-apps-ui` @ `85e7993` (`#252`) | `wp5-family-apps` 15/15 (API tsc ok) | 366/367 (56/57 files `--no-file-parallelism`; `AppCustomizationWP6` 11/11, `Feed` 9/9) | `@qurba/tokens` 4/4 pass; token scan clean; sole failure: Windows `StoreShell.test.tsx:38` |
+| `feat/wp7-branded-invites-push` @ `2b0a14c` (`#253`) | 472/473 (69/70 files; `wp7-announcements-push` 10/10) | 372/373 (57/58 files `--no-file-parallelism`; `BrandedOnboardingWP7` 6/6) | API & Web tsc ok; token scan clean; Windows-only failures: `StoreShell.test.tsx:38` & 1ms clock race `relatives.test.ts:307` |
+| `feat/wp9-analytics-entitlement` @ `17ed905` (`#254`) | 480/480 (71/71 files; `wp9-analytics-entitlement` 7/7) | 375/376 (58/59 files `--no-file-parallelism`; `AnalyticsEntitlementWP9` 3/3) | API & Web tsc ok; token scan clean; 0 API failures, 0 skipped; sole Web failure: Windows `StoreShell.test.tsx:38` |
 
 ---
 
@@ -157,24 +173,9 @@ The recommended order (plan §6, D-273) is: WP8 → WP0 contracts → WP2 → WP
 - **WP0 contracts: Approved design (done).**
   - C0–C8 and §R live in `FAMILY-APPS-CONTRACTS.md`, and the reuse matrix exists.
   - Remaining: keep §R current, adding each new migration number before its PR.
-- **WP0-access (D-275, GAP-R5, #223): Approved design. No tests, no code.**
-  - Scope: a central `AccessService` that answers six predicates:
-    1. visibility;
-    2. kinship;
-    3. verified lineage;
-    4. family-service access;
-    5. admin/financial rights;
-    6. app eligibility.
-  - It also provides SQL fragments.
-  - About 70 "same component" sites move to it in tested stages (inventory in C0).
-  - An additive `family_id` goes on family-service rows, with a backfill.
-  - No component splitting.
-  - Reuse: `policy/*` (`policy.allowed`, `visible`, `blockedEither`), `hiddenFrom`, the kinship engine.
-  - **Next:**
-    1. sonnet: a deterministic inventory of the 70 sites (`grep` for component equality), tagged by predicate;
-    2. an independent author writes the stage-1 acceptance tests (cross-family isolation, #223 evidence);
-    3. implement stage 1 only.
-  - Blocked by nothing. Touches privacy, so it needs an opus review.
+- **WP0-access (D-275, GAP-R5, #223): Stage 1 Implemented (#250).**
+  - **Done (Stage 1, PR #250):** central `AccessService` (`C0.1` predicate interface & `C0.2` SQL fragments including `appEligible` E3 v2 checks + `SAFE_SQL_REF` assertions), additive `family_id` columns + backfill (`067_wp0_access_family_id.sql`), 228-site/36-file inventory (`docs/architecture/WP0-ACCESS-INVENTORY.md`), 8/8 `wp0-access-matrix.test.ts` (full API `456/456`, 0 skipped), 9/9 review findings resolved.
+  - **Remaining (blocked on `U-5`):** Stages 2–5 callsite migration cutoffs (`U-5(c)`) and `same_name` / cross-family `hiddenFrom` policy decisions (`U-5(a)`, `U-5(b)`).
 
 ### WP1 Import decisions (#234 D, F1): Implemented (#244 server, #245 UI)
 
@@ -205,9 +206,12 @@ The recommended order (plan §6, D-273) is: WP8 → WP0 contracts → WP2 → WP
   - the D-152 interpretation (see §6, item U-1).
 - **Next:** none until owner review.
 
-### WP2 Unified add-relatives (#234 C, F3): parts 1+2 implemented (#242); part 3 not started. See §5 for the continuation detail.
+### WP2 Unified add-relatives (#234 C, F3): Implemented (parts 1+2 #242, part 3 #248)
 
-### WP3 Join and verification (#234 A, F4): server implemented (#246); UI not started
+- **Done in #248:** `profile.addKin` preview/confirm flow, target-filtered options (`F3-02`) and visible existing relatives (`F3-04`), progressive details & `possible_family_not_person` (`F3-05`, `F3-10`, `C8`), batch UI with split outcomes & `!hiddenFromYou` invite, pre-classification `hiddenFrom` filtering (`F3-11` partial). `relatives-part3.test.ts` `7/7`, `AddRelativePart3.test.tsx` `7/7`.
+- **Remaining:** owner decision on `U-5(a)` (`same_name.personId`) and `U-5(b)` (cross-family `hiddenFrom`), plus API compatibility check `U-8`.
+
+### WP3 Join and verification (#234 A, F4): Implemented (#246 server, #247 UI)
 
 - **Done:**
   - claim-child → `pending_confirm`;
@@ -223,63 +227,32 @@ The recommended order (plan §6, D-273) is: WP8 → WP0 contracts → WP2 → WP
 - **Tests:**
   - `services/api/test/join-verification.test.ts`: W3-01..26, independent;
   - `join-verification-review.test.ts`: 5.
-- **Remaining:**
-  - **UI slice:** the same-name chooser, the pending screen (wave and expiry), the expired and disputed messages, the askee answers (yes / dont_know / info_incorrect, `ask_expired`), the «اطلب تأكيد أقاربك» fallback, the moderator queues, and the pending-scope limits in the add sheet. The API contract is the ASSUME header of `join-verification.test.ts` plus `JOIN-VERIFICATION.md`.
-  - A settings field for custom N (`family_policy.rules.claim_lineage.required`).
+- **Done (UI, #247):** `JoinClaimUI.test.tsx` (`6/6`), same-name chooser, pending wave/expiry screen, expired/disputed copy, askee yes/`dont_know`/`info_incorrect`/`ask_expired` answers, «اطلب تأكيد أقاربك» fallback, moderator queues, pending-scope limits in `AddRelativeSheet`, and custom threshold `required` setting in `Governance.tsx`.
 - **Known behaviour (accepted, but open to owner change):**
   - an empty wave still waits 7 days (W3-17);
   - for a family link, `inviterRelation` is the fixed «أحد أفراد العائلة» (W3-18);
   - `sameAs` and `setFacts` are not limited while pending.
 - **Owner:**
-  - merge;
-  - the security-review gate (U-4).
-- **Next, after WP2 part 3:** independent web acceptance tests (sonnet) on `feat/wp3-join-ui` from `feat/wp3-join`, then opus implementation, then opus privacy review.
+  - merge (`#246`, `#247`);
+  - confirm `U-4` & `U-7`.
 
-### WP4 My relatives, completion, reminders (F5, C6, D-271): Approved design. No tests, no code.
+### WP4 My relatives, completion, reminders (F5, C6, D-271): Implemented (#249)
 
-- **Base:** extend the relation-grouped «أقارب» list (`KinSection` in `apps/web/src/tree/TreeScreen.tsx`, `GET /kin/:id`). No new page (D-271).
-- **Rules:**
-  - reminders hide when met and can be closed and reopened;
-  - «لا توجد تذكيرات متبقية» never shows while one is active;
-  - the join ratio is independent of the percent;
-  - no diagnostic control (F5-02).
-- **Migration:** only for the reminder state and the «اكتملت / ليس لدي» confirmations (C6), in the next free slot.
-- **Reuse:** `services/api/src/profile/*`, `apps/web/src/home/needs.ts`, `KinSection` (in `apps/web/src/tree/TreeScreen.tsx`).
-- **Depends on:** WP2, since the add flow is shared. Owner file rule: `profile/*` belongs to WP4.
-- **Next:** after WP3 UI, starting with a sonnet inventory and independent tests.
+- **Done (#249):** migration `066` (13-item completion confirmations & dismissible/reopenable reminders), `ProfileService` & `/relatives` route extending relation-grouped `KinSection` on `TreeScreen` without duplicating pages (`D-271`), accurate independent join ratio, zero diagnostic toggles (`F5-02`). Web `58/59` (`377/378`), API `70/71` (`472/473`).
 
-### WP5 Platform for family apps (ADR-1/2/3): Approved design. Not started.
+### WP5 Platform for family apps (ADR-1/2/3): Implemented behind flag (#251)
 
-- **Scope:**
-  - host resolution;
-  - a per-host manifest with PNG 192/512/maskable icons; the general Qorbaa manifest stays unchanged;
-  - an SSO handoff ticket (single-use, expiring; reuse the 057 hashed-ticket pattern and `SessionsService`);
-  - host-only cookies and an origin allowlist;
-  - the eligibility CTE;
-  - the `VAPID_SUBJECT` fix;
-  - the D-274 lock signals.
-- **Blocked:** the operations part (wildcard TLS, DNS) needs a coordinated server window and owner authorisation (U-3). The code can proceed behind a flag.
-- **Not verifiable here:** iOS behaviour (U-2).
+- **Done (#251):** migrations `068–070`, `FamilyAppsModule`/`Service` host resolution, per-host manifest & PNG 192/512/maskable icons, SHA-256 SSO handoff tickets + PKCE + brute-force lockout, host-only cookies & strict origin allowlist, `E3` lineage eligibility CTE, `VAPID_SUBJECT` validation, and D-274 lock signals. `wp5-family-apps.test.ts` (`15/15`), full API `463/463`, all 14 review findings resolved.
+- **Blocked:** wildcard TLS/DNS/Caddy ops & `VAPID_SUBJECT` env config (`U-3`), and physical iOS install/signal verification (`U-2`).
 
-### WP6 App customization and publish (F2, D-270, C7): Approved design. Not started.
+### WP6 App customization and publish (F2, D-270, C7): Implemented (#252)
 
-- A theme layer in `design-system/tokens.json` → `packages/tokens`:
-  - 8 themes that pass contrast in light and dark;
-  - a custom colour either generates a passing palette or is refused with a reason.
-- Wizard, with preview next to publish.
-- Audited revisions and rollback.
-- The label is immutable after the first install or exposure (D-274).
-- No subscription text.
-- **Depends on:** WP5.
+- **Done (#252):** `@qurba/tokens` `familyThemes` (8 light/dark WCAG presets + dynamic custom `4.5:1` theme generator), `AppWizard` + 6-tab live preview + publish flow, `AppConsole` with immutable revisions & rollback, `BaderSheet` UI-only optional module hiding (`SA2`), and `Governance` link. `@qurba/tokens` `4/4`, `AppCustomizationWP6.test.tsx` (`11/11`), full Web `366/367`, all 11 review findings resolved.
 
-### WP7 Invites, install and push in the branded app: Approved design. Not started.
+### WP7 Invites, install and push in the branded app: Implemented (#253)
 
-- Branded `/i` and `/f`; install-first.
-- Device-local subscribe and bind.
-- The announcements lane, with its migration owned by WP7.
-- A revoked push keeps membership.
-- **Depends on:** WP5.
-- **Needs:** physical Android and iOS devices on staging (U-2, U-3).
+- **Done (#253):** migration `071` (`family_announcement`, `family_app_daily_metric`), branded `/i` & `/f` onboarding, pre-auth device-local `enableDeviceLocalPush()` + post-auth `bindPendingPush(appId)` with `isEligibleForApp`, `SA8` onboarding exceptions (`unsupported`, `provider_error`, `accessibility_barrier`), `AppConsole` announcement composer, `InboxService` re-validation, and dual-lane `ordinary`-first `c=8` `PushService.drain()`. `wp7-announcements-push.test.ts` (`10/10`), `BrandedOnboardingWP7.test.tsx` (`6/6`), all 10 review findings resolved.
+- **Needs:** physical Android and iOS device checklist (`U-2`) on staging (`U-3`).
 
 ### WP8 Landing and marketing (F6): Implemented (#241)
 
@@ -289,13 +262,10 @@ The recommended order (plan §6, D-273) is: WP8 → WP0 contracts → WP2 → WP
 - **Remaining:** an axe check at 430 px, which the plan asks for but was not run.
 - **Owner:** merge.
 
-### WP9 Analytics, entitlement, launch readiness: Approved design. Not started.
+### WP9 Analytics, entitlement, launch readiness: Code implemented (#254); staging & device checks pending
 
-- Daily metric counters (the `family_app_daily_metric` migration is authored by WP7).
-- Manual entitlement.
-- The FINAL-ARCH §5 physical checklist on staging.
-- Full regression (TESTING §6).
-- **Last in order.** It needs staging and devices.
+- **Done (#254):** zero-PII daily metric counter (`POST /api/family-apps/:id/metric`), moderator 30-day aggregate analytics with `< 5` small-cell suppression (`GET /api/family-apps/:groupId/analytics`), stepped-up `super_admin` manual entitlement (`PUT /api/admin/family-apps/:appId/entitlement`), and `AppConsole` overview stats + suspended/retired/expired general Qorbaa continuity messaging with zero billing copy. `wp9-analytics-entitlement.test.ts` (`7/7`), `AnalyticsEntitlementWP9.test.tsx` (`3/3`), full API `480/480` (`0` failed, `0` skipped), full Web `375/376`, all 7 review findings resolved.
+- **Remaining:** `FINAL-ARCH §5` physical device checklist (`U-2`) and full regression (`TESTING §6`) on staging once `U-3` ops window runs.
 
 ---
 
@@ -407,8 +377,8 @@ Load nothing else unless needed.
 | U-2 | **iOS install evidence.** D-274 decides the policy: lock at an install signal OR at first exposure to members. Still open: which iOS signals are observable in practice (`appinstalled` is absent on iOS; standalone launch, SSO handoff). This cannot be verified without a physical iOS device on staging. | Policy decided; evidence open | WP5/WP6 sign-off, WP7 device acceptance | WP5/WP6 code behind a flag, using the first-exposure lock, which needs no iOS signal |
 | U-3 | **Server/ops window for WP5.** Wildcard TLS, DNS, per-host routing and the `VAPID_SUBJECT` production change need owner authorisation and a coordinated window. | Not requested yet | Deploying WP5/WP7 | WP5 code and tests |
 | U-4 | **Security-review gate.** Plan §"Security review": a dedicated review before WP3/WP4 merge (SSO, per-host manifest, upload). Does it apply to #246 now, or only once WP5 exists? | Not raised | The merge of #246 (possibly) | WP3 UI, WP4 |
-| U-5 | **GAP-R5 residue (#223).** D-275 decides the mechanism (central AccessService plus `family_id`). Still open: (a) `same_name` returns `personId` for a hidden person (the WP2 sheet depends on it); (b) `hiddenFrom` does not span other families; (c) the stage order and which tables get `family_id` first. | Mechanism decided; details open | WP0-access stage 1 scope; WP2 F3-11 completion | WP2 part 3 apart from F3-11; WP3 UI |
-| U-6 | **Production migrations 063–065 and deploy.** | Awaiting owner | Release | Nothing else |
+| U-5 | **GAP-R5 residue (#223).** D-275 decides the mechanism (central AccessService plus `family_id`). Stage 1 (`AccessService` + `067` backfill + 228-site inventory `docs/architecture/WP0-ACCESS-INVENTORY.md`) is implemented in `#250`. Still open: (a) `same_name` returns `personId` for a hidden person (the WP2 sheet depends on it); (b) `hiddenFrom` does not span other families; (c) owner sign-off on Stages 2–5 migration order. | Mechanism & Stage 1 done (`#250`); policy & Stages 2–5 open | WP0-access Stages 2–5; WP2 F3-11 completion | All implemented R1 PRs (`#241..#254`) |
+| U-6 | **Production migrations 063–071 and deploy.** | Awaiting owner | Release | Nothing else |
 | U-7 | **WP3 policy details** (raised in review, kept as the tests define them): an empty wave waits 7 days; the family-link inviter relation is the fixed «أحد أفراد العائلة»; who edits custom N, and from which screen. | Defaults in place | Nothing | Everything |
 | U-8 | **API compatibility.** `POST /persons/:id/relatives` now requires `confirm` and a fingerprint (#242). An installed older web/Android client that saves without preview will get 400. Does an old Android shell (PR #193 stack) call this endpoint? Check before releasing #242; the owner may want a transition window. | Not raised | Release of #242 | Development |
 
