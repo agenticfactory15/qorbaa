@@ -401,6 +401,7 @@ All eight questions (`U-1..U-8`) were decided by the owner on 2026-12-11 (`D-280
 | `services/api/test/owner-notes-tree.test.ts:53` | Replaced `hidden > 0` assertion in `add-options` with `hidden === 0` and `mother === null` | Owner `U-5(a)` (`D-284`): never expose hidden living woman IDs or hidden counts |
 | `services/api/test/wp0-access-matrix.test.ts:30-35` | Updated `joinPerson()` helper to supply grandfather `'سعد'` when `checkWith === 'grandfather'` | WP3 `D-279` (`join.service` never asks what the invite disclosed) |
 | `services/api/test/cross-family.test.ts:164,166,171` | Excluded family-wide `'verified'` post from cross-family close relatives (`fahd`, `abdullah`), keeping `'close'` and `'mahrams_women'` and intra-family `'verified'` (`cousinCookie`) | Owner `FB-AC01` / `D-275` / `U-5(c)` (`D-286`): `'verified'` never crosses family boundaries |
+| `apps/web/src/__tests__/TextIntegrity.test.ts:85` | Updated SW cache version check from `qurba-shell-v2` to `qurba-shell-v3` | Owner `U-8` (`D-288`): SW cache version bump for stale-shell eviction |
 
 ---
 
