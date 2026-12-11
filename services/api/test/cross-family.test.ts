@@ -129,7 +129,7 @@ describe.skipIf(!testUrl)('a wife who joins through her own family', () => {
     const fahd = await verified(ctx, 'fahd');
     const added = await addRelative(http(), fahd, `/api/persons/${P().fahd}/relatives`, { relation: 'wife', name: { given: 'ريم' }, alive: true }).expect(200); // no family name typed
     const her = await herFamily();
-    await join(her.wife, 'زيد');
+    const wife = await join(her.wife, 'زيد');
     expect((await connections(fahd)).suggestions).toEqual([]); // no family name: nothing to go on yet
     const { rows: [home] } = await ctx.pool.query<{ group_id: string }>("select group_id from membership where person_id = $1 and basis = 'lineage'", [P().fahd]);
     await addRelative(http(), wife, `/api/persons/${her.wife}/relatives`, { relation: 'husband', name: { given: 'فهد', family: 'الاصطناعي', father: 'عبدالله' }, options: { familyId: home!.group_id, match: 'link' } }).expect(200);

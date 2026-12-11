@@ -64,8 +64,8 @@ describe.skipIf(!testUrl)('a person\'s relatives', () => {
     await addRelation(ctx.pool, 'PARENT_OF', cousin.recordId, distant.recordId, 'confirmed', null, null);
     await http().post(`/api/persons/${localMother}/family-connection`).set('cookie', c)
       .send({ familyName: 'عائلة المثال', familyId: group!.id, ancestors: ['سالم'], link: true }).expect(409);
-    const account = (await ctx.pool.query('select account_id from person where id = $1', [P().fahd])).rows[0]!.account_id;
-    const cs = await changeSet(ctx.pool, account, 'relative.family_reference',
+    const fahdAccountId = (await ctx.pool.query('select account_id from person where id = $1', [P().fahd])).rows[0]!.account_id;
+    const cs = await changeSet(ctx.pool, fahdAccountId, 'relative.family_reference',
       { person: localMother, family: group!.id, matched: remoteMother.personId, limited: true });
     await ctx.pool.query('insert into person_family_link(person_id,family_id,matched_person_id,change_set_id) values ($1,$2,$3,$4)',
       [localMother, group!.id, remoteMother.personId, cs]);
