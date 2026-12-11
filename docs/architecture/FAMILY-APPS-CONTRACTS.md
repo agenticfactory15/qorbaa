@@ -167,15 +167,15 @@ Numbers are assigned here, in order, against the latest `main` **at the start of
 
 | Slot | Content | Owner package | Depends on |
 |---|---|---|---|
-| next | `family_id` on family-service rows + backfill (D-275) | WP0-access | none (D-275) |
 | 063 (taken) | Import decision log, draft expiry, `import_deferred` (PR #244) | WP1 | C1, C3 |
 | 064 (taken) | `import_decision.reason` (PR #245) | WP1 | 063 |
 | 065 (taken) | Lineage claim states, waves, policy thresholds (PR #246) | WP3 | — |
-| next | Completion confirmations + reminder state (C6), if not prefs | WP4 | C6 |
-| next | `family_app`, `family_app_revision`, `family_app_alias` (+ lock fields) | WP5 | — |
-| next | `sso_handoff_ticket` | WP5 | — |
-| next | `account.selected_app_id`, `device.app_id`, push lane, `onboarding_push_exception` | WP5 | — |
-| next | `family_announcement` (WP7) + `family_app_daily_metric` (WP9 consumes), authored by WP7 | WP7 | WP5 |
+| 066 (taken) | Completion confirmations + reminder state (C6, PR #249) | WP4 | C6 |
+| 067 (taken) | `family_id` on family-service rows + backfill (`AccessService` Stage 1, D-275, PR #250) | WP0-access | none (D-275) |
+| 068 (taken) | `family_app`, `family_app_revision`, `family_app_alias` (+ lock fields, PR #251) | WP5 | — |
+| 069 (taken) | `sso_handoff_ticket` (PR #251) | WP5 | — |
+| 070 (taken) | `account.selected_app_id`, `device.app_id`, push lane, `onboarding_push_exception` (PR #251) | WP5 | — |
+| 071 (taken) | `family_announcement` (WP7) + `family_app_daily_metric` (WP9 consumes), authored by WP7 (PR #253) | WP7 | WP5 |
 
 **Shared file ownership:**
 - `relatives.service.ts`, `relative-match.ts`, `AddRelativeSheet`: WP2.

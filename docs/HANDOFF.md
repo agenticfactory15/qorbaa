@@ -13,7 +13,7 @@
 3. **Product-wide regression and baseline:** [Testing §6](quality/TESTING.md#6-product-wide-regression-entry-point) and the 2026-12-09 section below.
 4. **Older history:** the sections below; read them only when a task touches that area.
 
-Summary: PRs #240, #241, #242, #244, #245 and #246 are open and unmerged. Nothing is deployed. Migrations 063–065 are taken.
+Summary: PRs #240–#254 (plus the handover-status PR stacked on #240) are open and unmerged. Nothing is deployed. Migrations 063–071 are taken. All authorized R1 engineering work packages (WP0-access Stage 1, WP1–WP9) are implemented, independently reviewed, and tested on isolated local PostgreSQL 16.8; remaining work requires owner merges/decisions (`U-1..U-8`), staging wildcard DNS/TLS ops (`U-3`), production migrations (`U-6`), and physical-device verification (`U-2`).
 
 ## 2026-12-09 · Product baseline (#219)
 
