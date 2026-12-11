@@ -144,7 +144,7 @@ def host_config(original,route):
     old=original[match.start():end+1];tls=re.search(r'\btls\s*\{',old)
     if not tls:raise RuntimeError('Cannot preserve existing domain TLS block safely')
     begin=tls.start();tlsend=closing_brace(old,old.index('{',tls.start()))
-    return original[:match.start()]+'qorbaa.com {\n'+old[begin:tlsend+1]+'\n'+route+'\n}\n'+original[end+1:]
+    return original[:match.start()]+'qorbaa.com {\n'+old[begin:tlsend+1]+'\n'+route+'\n}'+original[end+1:]
 def route_text():
     ranges=[x for x in (KIT/'public/cloudflare-networks.txt').read_text().splitlines() if x and not x.startswith('#')]
     return '''route {
