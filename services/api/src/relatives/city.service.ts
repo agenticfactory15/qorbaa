@@ -3,6 +3,7 @@ import { cityLabel } from '../locations/catalog';
 import type { Pool } from 'pg';
 import { normalizeName } from '@qurba/arabic';
 import { PG } from '../db/db';
+import { kinNodes, SAME_LINEAGE_FAMILY_SQL } from '../access/access.service';
 import { KinshipService } from '../kinship/kinship.service';
 import { PolicyService } from '../policy/policy.service';
 import { personOfAccount } from '../persons/persons';
@@ -24,9 +25,11 @@ export class CityService {
     if (!me) throw new NotFoundException({ error: 'no_person' });
     const kin = await this.kinship.engineFor(me.personId);
     if (!kin) throw new NotFoundException({ error: 'no_person' });
+    const closeIds = kinNodes(kin, me.personId).filter(id => kin.close(me.personId, id));
     const rows = (await this.pool.query<{ id: string; city: string; city_id: number | null; phone: string | null; account_id: string | null }>(
       `select p.id, p.city, p.city_id, p.phone_e164 as phone, p.account_id from person p
-        where p.component_id = (select component_id from person where id = $1) and p.id <> $1 and p.city is not null and p.life_status <> 'deceased'`, [me.personId])).rows
+        where p.id <> $1 and p.removed_at is null and p.city is not null and p.life_status <> 'deceased'
+          and (${SAME_LINEAGE_FAMILY_SQL('p.id', '$1::uuid')} or p.id = any($2::uuid[]))`, [me.personId, closeIds])).rows
       .filter(r => kin.has(r.id) && kin.connected(me.personId, r.id));
     const hidden = await hiddenFrom(this.pool, kin, me.personId, rows.map(r => r.id));
     const out: { id: string; city: string; phone: string | null; registered: boolean }[] = [];

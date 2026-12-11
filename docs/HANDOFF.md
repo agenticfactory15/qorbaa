@@ -1,5 +1,24 @@
 # Handoff: where the work stands (read this at the start of every new session)
 
+## START HERE (entry point for every new session or agent)
+
+1. **Rules:** read `AGENTS.md`, then `CLAUDE.md`. They are binding.
+2. **Family apps R1 and #234** (active programme, frozen for handover on 2026-12-10): read **§0 of [`HANDOFF-FAMILY-APPS-R1.md`](HANDOFF-FAMILY-APPS-R1.md)**, then only the section for your task:
+   - §1: state of record (PRs, branches, SHAs);
+   - §2: where each authoritative document lives;
+   - §3: test environment and evidence;
+   - §4: status of every work package;
+   - §5: the recommended first assignment (WP2 part 3);
+   - §6: unresolved owner decisions.
+3. **Product-wide regression and baseline:** [Testing §6](quality/TESTING.md#6-product-wide-regression-entry-point) and the 2026-12-09 section below.
+4. **Older history:** the sections below; read them only when a task touches that area.
+
+Summary: Integrated R1 release candidate is consolidated on branch `integration/family-apps-r1` (migrations `063–073`, covering `#240–#255` plus owner decisions `U-1..U-8`, `D-280..D-288`, complete `GAP-R5` / `#223` Stages 2–5, E3 consolidation, `U-4` security review & remediation, DB upgrade `001–062 -> 063–073`, 100k GEDCOM benchmark, Chromium Playwright/axe/`U-8` SW verification, and [FAMILY-APPS-INFRA-PLAN.md](operations/FAMILY-APPS-INFRA-PLAN.md)). Nothing is merged to `main` or deployed to production; remaining release gates are physical iOS/Android device verification (`U-2`), Codex verification (`U-4`), and owner-authorized merge/cutover (`U-3`, `U-6`).
+
+## R1 remediation on PR #256
+
+The implementation handover follows the independent rejection at `1ae91d7`. The remediation-specific implementation contracts and migration registry are in [Family Apps Contracts](architecture/FAMILY-APPS-CONTRACTS.md). The separate reviewer owns acceptance fixtures, traceability, permission coverage and final disposition. The server operator owns staging ingress and application rollback evidence under the [operations plan](operations/FAMILY-APPS-INFRA-PLAN.md).
+
 ## 2026-12-09 · Product baseline (#219)
 
 Start at [Testing §6](quality/TESTING.md#6-product-wide-regression-entry-point). [The assessment](quality/BASELINE-219.md) pins main, lists open evidence and ownership, and links to canonical requirements, the RTM and scenario catalogue. [#220](https://github.com/agenticfactory15/qorbaa/issues/220) shares the inventory for preliminary architecture only. Final architecture/R1 remains subject to independent review and the owner's #219 gate.
@@ -13,6 +32,21 @@ Start at [Testing §6](quality/TESTING.md#6-product-wide-regression-entry-point)
 
 A new session has **no memory of earlier conversations**. Everything that matters is in this repository: decisions in the log, requirements in the spec, and this page for the state of the work. Keep this page current at the end of every work session.
 
+
+## 2026-12-10 · WP1 import decisions, server slice (branch `feat/wp1-import`, not merged, not deployed)
+
+- Migration 063 (`import_decision` append-only, `import_deferred`, `import_batch.draft_expires_at`, state `expired`).
+- `imports.service.ts`: one engine; stored decisions, paged rows, bulk preview, plan hash on commit, 14-day drafts,
+  rollback report. `write.ts`: linked records leave no copy person; kept lines stay attached (D-152). See
+  [GEDCOM-IMPORT §8](product/GEDCOM-IMPORT.md#8-import-decisions-server-slice-wp1-234-d07d08gap-r6-f1-01f1-10-2026-12-10).
+- Web: the current screen sends `planHash` and re-plans on `plan_changed`. The WP1 UI slice (categories bar, bulk bar,
+  comparison, undo list) is next.
+- Acceptance file `services/api/test/import-decisions.test.ts`: 21 of 21 after the W1-04 harness fix (two supertest
+  requests were built before being awaited).
+- Review follow-ups: the commit uses one connection; decide/undo lock the batch; the plan hash covers the body choices
+  (screen waits for the current hash); Maps/Sets and a batched candidate insert for large files; the undo does not
+  duplicate a link already on the anchor's own record; purge-expired needs a member. Tests in
+  `services/api/test/import-review.test.ts` and `ImportScreen.test.tsx`.
 
 ## #152 phase 1 and #154 first priority (2026-12-02, branch `work/gov152`, merged, NOT deployed)
 

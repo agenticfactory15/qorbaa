@@ -1,4 +1,6 @@
 import { BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { AccessService, kinNodes } from '../access/access.service';
+import { inScopeIds } from '../access/scope-check';
 import { GovernanceService } from '../governance/governance.service';
 import { hiddenFrom } from '../policy/presence';
 import { track } from '../analytics/analytics';
@@ -42,7 +44,7 @@ export interface PostView {
 }
 
 interface Row {
-  id: string; author_account_id: string; author_person_id: string; kind: PostKind; subtype: Subtype | null; body: string; about_person_id: string | null;
+  id: string; author_account_id: string; author_person_id: string; family_id: string | null; kind: PostKind; subtype: Subtype | null; body: string; about_person_id: string | null;
   occurs_calendar: 'hijri_umq' | 'greg' | null; occurs_y: number | null; occurs_m: number | null; occurs_d: number | null; place_text: string | null;
   audience: Audience; state: string; created_at: Date; published_at: Date | null; author_gender: 'm' | 'f'; about_account_id: string | null;
 }
@@ -50,7 +52,7 @@ interface Row {
 @Injectable()
 export class FeedService {
   constructor(@Inject(PG) private readonly pool: Pool, @Inject(KinshipService) private readonly kinship: KinshipService, @Inject(PolicyService) private readonly policy: PolicyService,
-    @Inject(GovernanceService) private readonly gov: GovernanceService) {
+    @Inject(GovernanceService) private readonly gov: GovernanceService, @Inject(AccessService) private readonly access: AccessService) {
     gov.register('feed.create', (a, x) => this.create(a, x[0] as Record<string, unknown>)); // #152: run again once approved
   }
 
@@ -74,17 +76,28 @@ export class FeedService {
     return new Set(r.rows.map(x => x.other));
   }
 
-  /** May this viewer see this post? The author's audience for this post, blocks both ways, consent state. */
-  private visible(me: Viewer, row: Row, blocked: Set<string>): boolean {
+  /** May this viewer see this post? Enforces C0.2 / FB-AC01 family boundary, close/mahram scope, blocks, and consent state. */
+  private async canSeePost(me: Viewer, row: Row, blocked: Set<string>, viewerFamilies: Set<string>): Promise<boolean> {
     if (row.author_account_id === me.accountId) return row.state !== 'removed';
-    const kin = kinOf(me, row.author_person_id);
     if (row.state !== 'published') return false;
-    // News about a person is hidden from viewers who blocked him or whom he blocked (FR-076, security review #9).
     if (row.about_account_id && blocked.has(row.about_account_id)) return false;
+    if (blocked.has(row.author_account_id)) return false;
+    if (row.audience === 'verified') {
+      if (row.family_id) {
+        if (!viewerFamilies.has(row.family_id)) return false;
+      } else {
+        const authorFams = await this.access.activeLineageFamilyIds(row.author_person_id);
+        if (!authorFams.some(fid => viewerFamilies.has(fid))) return false;
+      }
+      return kinOf(me, row.author_person_id).connected(me.personId, row.author_person_id);
+    }
+    const kin = kinOf(me, row.author_person_id);
+    const sameFamily = row.family_id ? viewerFamilies.has(row.family_id) : false;
+    if (!sameFamily && !(await this.access.inScope(me.personId, row.author_person_id))) return false;
     return allowed(kin, me.personId, me.gender, {
       personId: row.author_person_id, accountId: row.author_account_id, gender: row.author_gender,
       audiences: { profile: 'verified', media: row.audience, messaging: 'verified', phone: 'verified', city: 'verified' },
-    }, 'media', blocked.has(row.author_account_id));
+    }, 'media', false);
   }
 
   private async views(rows: Row[], me: Viewer): Promise<PostView[]> {
@@ -132,30 +145,37 @@ export class FeedService {
   async feed(accountId: string, tab: unknown, before: unknown, scopeIn: unknown = 'all'): Promise<PostView[]> {
     const me = await this.viewer(accountId);
     const scope = scopeIn === 'close' || scopeIn === 'family' || (scopeIn === 'women' && me.gender === 'f') ? scopeIn : 'all';
-    const myGroups = scope === 'family' ? new Set((await this.pool.query<{ group_id: string }>(`select group_id from membership where person_id = $1 and basis = 'lineage'`, [me.personId])).rows.map(r => r.group_id)) : null;
+    const myGroups = scope === 'family' ? new Set((await this.pool.query<{ group_id: string }>(`select group_id from membership where person_id = $1 and basis = 'lineage' and status = 'active'`, [me.personId])).rows.map(r => r.group_id)) : null;
     const familyOf = new Map<string, boolean>();
     const inScope = async (author: string): Promise<boolean> => {
       if (scope === 'all' || author === me.personId) return true;
       const kin = kinOf(me, author);
       if (scope === 'close') return kin.close(me.personId, author);
       if (scope === 'women') { if (!kin.male(author)) return true; const m = kin.mahram(me.personId, author); return m === 'mahram' || m === 'spouse'; }
-      if (!familyOf.has(author)) familyOf.set(author, (await this.pool.query<{ group_id: string }>(`select group_id from membership where person_id = $1 and basis = 'lineage'`, [author])).rows.some(r => myGroups!.has(r.group_id)));
+      if (!familyOf.has(author)) familyOf.set(author, (await this.pool.query<{ group_id: string }>(`select group_id from membership where person_id = $1 and basis = 'lineage' and status = 'active'`, [author])).rows.some(r => myGroups!.has(r.group_id)));
       return familyOf.get(author)!;
     };
     const kinds: PostKind[] = tab === 'news' ? ['news'] : tab === 'occasion' ? ['occasion'] : tab === 'text' ? ['text'] : ['text', 'news', 'occasion'];
     const cursor = typeof before === 'string' && !Number.isNaN(Date.parse(before)) ? new Date(before) : new Date(Date.now() + 60_000);
-    const comp = await this.kinship.componentOf(me.personId);
+    const viewerFamiliesList = await this.access.activeLineageFamilyIds(me.personId);
+    const viewerFamilies = new Set(viewerFamiliesList);
+    const reachableAuthors = [...new Set([...kinNodes(me.kin, me.personId), ...me.linked.keys()])];
     const blocked = await this.blockedWith(accountId);
     const out: Row[] = [];
     let until = cursor;
     // Read in pages and filter by policy until a page is full (posts the viewer may not see are skipped, never shown).
     for (let round = 0; round < 10 && out.length < PAGE; round++) {
       const r = await this.pool.query<Row>(
-        `${this.SELECT} where (p.component_id = $1 or p.author_person_id = any($5::uuid[])) and p.kind = any($2::text[]) and coalesce(p.published_at, p.created_at) < $3
+        `${this.SELECT} where (p.family_id = any($1::uuid[]) or p.author_person_id = any($5::uuid[]) or p.author_account_id = $4)
+            and p.kind = any($2::text[]) and coalesce(p.published_at, p.created_at) < $3
             and (p.state = 'published' or (p.author_account_id = $4 and p.state <> 'removed'))
-          order by coalesce(p.published_at, p.created_at) desc limit 100`, [comp.component, kinds, until, accountId, [...me.linked.keys()]]);
+          order by coalesce(p.published_at, p.created_at) desc limit 100`, [viewerFamiliesList, kinds, until, accountId, reachableAuthors]);
       if (!r.rows.length) break;
-      for (const row of r.rows) if (this.visible(me, row, blocked) && out.length < PAGE && (await inScope(row.author_person_id))) out.push(row);
+      for (const row of r.rows) {
+        if (out.length < PAGE && (await this.canSeePost(me, row, blocked, viewerFamilies)) && (await inScope(row.author_person_id))) {
+          out.push(row);
+        }
+      }
       until = r.rows.at(-1)!.published_at ?? r.rows.at(-1)!.created_at;
       if (r.rows.length < 100) break;
     }
@@ -165,16 +185,31 @@ export class FeedService {
   async get(accountId: string, id: string): Promise<PostView & { commentList: { id: string; author: string; authorTitle: string | null; body: string; mine: boolean; createdAt: string }[] }> {
     const me = await this.viewer(accountId);
     const row = await this.row(id);
-    if (!row || !this.visible(me, row, await this.blockedWith(accountId))) throw new NotFoundException({ error: 'not_found' });
-    const [view] = await this.views([row], me);
+    const viewerFamilies = new Set(await this.access.activeLineageFamilyIds(me.personId));
     const blocked = await this.blockedWith(accountId);
+    if (!row || !(await this.canSeePost(me, row, blocked, viewerFamilies))) throw new NotFoundException({ error: 'not_found' });
+    const [view] = await this.views([row], me);
     const cs = await this.pool.query<{ id: string; author_account_id: string; body: string; created_at: Date; person_id: string; given: string }>(
       `select c.id, c.author_account_id, c.body, c.created_at, p.id as person_id, pn.given from comment c join person p on p.account_id = c.author_account_id
          join person_name pn on pn.person_id = p.id where c.post_id = $1 and c.state = 'published' order by c.created_at`, [id]);
+    const nonBlocked = cs.rows.filter(c => !blocked.has(c.author_account_id) && (me.kin.has(c.person_id) || me.linked.has(c.person_id)));
+    const localIds = nonBlocked.filter(c => me.kin.has(c.person_id)).map(c => c.person_id);
+    const localScoped = await inScopeIds(this.pool, me.kin, me.personId, localIds);
+    const localHidden = await hiddenFrom(this.pool, me.kin, me.personId, [...localScoped]);
+    const linkedHidden = new Set<string>();
+    for (const pid of new Set(nonBlocked.filter(c => !me.kin.has(c.person_id) && me.linked.has(c.person_id)).map(c => c.person_id))) {
+      const k = me.linked.get(pid);
+      if (k && (await hiddenFrom(this.pool, k, me.personId, [pid])).has(pid)) linkedHidden.add(pid);
+    }
+    const visibleComments = nonBlocked.filter(c => {
+      if (c.person_id === me.personId) return true;
+      if (me.kin.has(c.person_id)) return localScoped.has(c.person_id) && !localHidden.has(c.person_id);
+      return me.linked.has(c.person_id) && !linkedHidden.has(c.person_id);
+    });
     return {
       ...view!,
-      // Across linked families, a comment shows only to readers who are the commenter's relatives.
-      commentList: cs.rows.filter(c => !blocked.has(c.author_account_id) && (me.kin.has(c.person_id) || me.linked.has(c.person_id))).map(c => ({
+      // Across linked families and merged components, comments only surface for visible in-scope relatives (D-101, U-5).
+      commentList: visibleComments.map(c => ({
         id: c.id, author: c.given, authorTitle: c.person_id === me.personId ? 'أنت' : kinOf(me, c.person_id).title(me.personId, c.person_id), body: c.body, mine: c.author_account_id === accountId, createdAt: c.created_at.toISOString(),
       })),
     };
@@ -191,10 +226,12 @@ export class FeedService {
     const p = (await this.pool.query<{ account_id: string | null }>('select account_id from person where id = $1', [about])).rows[0];
     if (p?.account_id && subtype !== 'death') return [p.account_id];
     // Unregistered person, or illness/death: a close verified relative of that person (not the author) confirms.
+    const candidates = kinNodes(me.kin, me.personId).filter(id => id !== about && me.kin.close(about, id));
+    if (!candidates.length) return [];
     const r = await this.pool.query<{ id: string; account_id: string }>(
       `select p.id, p.account_id from person p join account a on a.id = p.account_id and a.status = 'active'
-        where p.component_id = (select component_id from person where id = $1) and p.account_id <> $2 and p.id <> $1`, [about, me.accountId]);
-    return r.rows.filter(x => me.kin.close(about, x.id)).map(x => x.account_id).slice(0, 10);
+        where p.id = any($1::uuid[]) and p.account_id <> $2 and p.removed_at is null`, [candidates, me.accountId]);
+    return r.rows.map(x => x.account_id).slice(0, 10);
   }
 
   async create(accountId: string, b: Record<string, unknown>): Promise<PostView> {
@@ -227,12 +264,12 @@ export class FeedService {
     // #152 D-219: in «متوازنة» and «محافظة» a post waits for the moderator and is published only when approved.
     const gated = await this.gov.gateContent(accountId, 'feed.create', [b], {}, { action: 'post', kind, excerpt: body.slice(0, 120) });
     if (gated) return gated as never;
-    const comp = await this.kinship.componentOf(me.personId);
+    const familyId = await this.access.activeLineageFamilyId(me.personId);
     const id = await tx(this.pool, async c => {
       const r = await c.query<{ id: string }>(
-        `insert into post (author_account_id, author_person_id, component_id, kind, subtype, body, about_person_id, occurs_calendar, occurs_y, occurs_m, occurs_d, place_text, audience, state, published_at)
+        `insert into post (author_account_id, author_person_id, family_id, kind, subtype, body, about_person_id, occurs_calendar, occurs_y, occurs_m, occurs_d, place_text, audience, state, published_at)
          values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15) returning id`,
-        [accountId, me.personId, comp.component, kind, subtype, body, about, occurs?.calendar ?? null, occurs?.y ?? null, occurs?.m ?? null, occurs?.d ?? null, place, audience,
+        [accountId, me.personId, familyId, kind, subtype, body, about, occurs?.calendar ?? null, occurs?.y ?? null, occurs?.m ?? null, occurs?.d ?? null, place, audience,
           needs ? 'pending_subject_consent' : 'published', needs ? null : new Date()]);
       const pid = r.rows[0]!.id;
       for (const a of consent) {
@@ -276,7 +313,8 @@ export class FeedService {
     if (!body || body.length > 500) throw bad('body_invalid');
     const me = await this.viewer(accountId);
     const row = await this.row(id);
-    if (!row || row.state !== 'published' || !this.visible(me, row, await this.blockedWith(accountId))) throw new NotFoundException({ error: 'not_found' });
+    const viewerFamilies = new Set(await this.access.activeLineageFamilyIds(me.personId));
+    if (!row || row.state !== 'published' || !(await this.canSeePost(me, row, await this.blockedWith(accountId), viewerFamilies))) throw new NotFoundException({ error: 'not_found' });
     const r = await this.pool.query<{ id: string }>('insert into comment (post_id, author_account_id, body) values ($1, $2, $3) returning id', [id, accountId, body]);
     if (row.author_account_id !== accountId) {
       // Few by design: at most one comment notice per post per day for its author (D-025, FR-035).
@@ -295,7 +333,8 @@ export class FeedService {
   async toggle(accountId: string, id: string, what: 'like' | 'save', on: boolean): Promise<{ on: boolean }> {
     const me = await this.viewer(accountId);
     const row = await this.row(id);
-    if (!row || row.state !== 'published' || !this.visible(me, row, await this.blockedWith(accountId))) throw new NotFoundException({ error: 'not_found' });
+    const viewerFamilies = new Set(await this.access.activeLineageFamilyIds(me.personId));
+    if (!row || row.state !== 'published' || !(await this.canSeePost(me, row, await this.blockedWith(accountId), viewerFamilies))) throw new NotFoundException({ error: 'not_found' });
     const table = what === 'like' ? 'reaction' : 'saved_post';
     if (on) await this.pool.query(`insert into ${table} (post_id, account_id) values ($1, $2) on conflict do nothing`, [id, accountId]);
     else await this.pool.query(`delete from ${table} where post_id = $1 and account_id = $2`, [id, accountId]);

@@ -10,8 +10,10 @@ export interface InviteView {
   canStartFamily?: boolean;
   attemptsLeft: number;
   returning?: boolean;
-  /** «husband»: her father is not in the tree, so she is asked her husband's first name. */
-  checkWith?: 'husband';
+  /** Whose first name the check asks for (GAP-R3, D-279); never a name the invite shows. */
+  checkWith?: 'father' | 'grandfather' | 'mother' | 'husband' | 'child';
+  /** No safe question: the relatives confirm instead (F4-04). */
+  fallback?: 'relatives_confirm';
 }
 export type VerifyAnswer = InviteView & { verified: boolean };
 
@@ -28,3 +30,4 @@ export const getInvite = (token: string) => call<InviteView>(encodeURIComponent(
 export const verifyFather = (token: string, fatherName: string) =>
   call<VerifyAnswer>(`${encodeURIComponent(token)}/verify`, { method: 'POST', body: JSON.stringify({ fatherName }) });
 export const notMe = (token: string) => call<InviteView>(`${encodeURIComponent(token)}/not-me`, { method: 'POST' });
+export const relativesConfirm = (token: string) => call<{ state: 'pending_confirm' }>(`${encodeURIComponent(token)}/relatives-confirm`, { method: 'POST' });

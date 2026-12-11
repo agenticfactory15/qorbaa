@@ -34,7 +34,7 @@ describe('Google sign-in button (owner, 2026-11-24: as Google designs it)', () =
     const src = join(__dirname, '..');
     const walk = (d: string): string[] => readdirSync(d).flatMap(f => { const p = join(d, f); return statSync(p).isDirectory() ? (f === '__tests__' ? [] : walk(p)) : [p]; });
     const google = /#(EA4335|4285F4|FBBC05|34A853|747775|131314|8E918F|E3E3E3|1F1F1F)\b/i;
-    const hits = walk(src).filter(f => /\.(tsx?|css)$/.test(f) && google.test(readFileSync(f, 'utf8'))).map(f => f.slice(src.length + 1));
+    const hits = walk(src).filter(f => /\.(tsx?|css)$/.test(f) && google.test(readFileSync(f, 'utf8'))).map(f => f.slice(src.length + 1).replace(/\\/g, '/'));
     expect(hits.sort()).toEqual(['auth/GoogleButton.tsx', 'auth/google-button.css']);
   });
 });

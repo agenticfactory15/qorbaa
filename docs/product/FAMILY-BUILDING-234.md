@@ -1,5 +1,7 @@
 # Family Building, Acquisition, Verification, Relative Addition & Imports (#234)
 
+> **2026-12-10 · D-267–D-273:** UX approved through the interactive prototype (PR #236) under the owner's final notes ([FAMILY-APPS-UX-APPROVAL-236.md](FAMILY-APPS-UX-APPROVAL-236.md)). Plan: [FAMILY-APPS-R1-TECH-PLAN.md](../architecture/FAMILY-APPS-R1-TECH-PLAN.md). Contracts and GAP-R5: [FAMILY-APPS-CONTRACTS.md](../architecture/FAMILY-APPS-CONTRACTS.md). Reuse matrix: [FAMILY-APPS-REUSE-MATRIX.md](../architecture/FAMILY-APPS-REUSE-MATRIX.md).
+
 **Status:** **FINALIZED & APPROVED BY OWNER (2026-12-09)** — All 27 Decisions (`A01–D10`) and 6 Gap Decisions (`GAP-R1`–`GAP-R6`) Approved; **UX Integration Authorized; Production Coding Remains Gated**  
 **Date:** 2026-12-09 · **Baseline:** `main` at `f847960f` (`D-262` preserved)  
 **Authority:** `#234` (`D-263`–`D-266` in `DECISIONS.md`). Cross-references: `#154`, `#164`/`#165`, `#152`, `#218`/`#219`/`#220` (`D-262`).

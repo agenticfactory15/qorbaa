@@ -89,8 +89,26 @@ async function post<T>(path: string, body?: unknown): Promise<T> {
 /** Owner's notes 14 and 23: optional details, and the links asked about while adding. */
 export interface AddOptionsIn { sameNameOk?: boolean; spouseOfParent?: boolean; children?: string[]; siblingMother?: string; birth?: YearV | null; death?: YearV | null; kunya?: string; nickname?: string; match?: 'search' | 'link' | 'new'; familyId?: string; shareFather?: boolean; ancestors?: string[] }
 type AddedRelative = { personId: string | null; name: string; alive: boolean | null; hiddenFromYou?: boolean; matched?: boolean; limited?: boolean };
-export const addRelative = (nodeId: string, relation: RelationKind, name: { given: string; family?: string; father?: string; grandfather?: string }, alive: boolean | null, otherParent: string | null = null, options: AddOptionsIn = {}) =>
-  post<AddedRelative>(`persons/${nodeId}/relatives`, { relation, name, alive, ...(otherParent ? { otherParent } : {}), options });
+/** WP2 (contract C2): what an addition would do, without saving anything. */
+export interface AddPreview { outcome: string; relationText: string; needsApproval: boolean; fingerprint?: string; personId?: string; ask?: number | null; reason?: unknown }
+export const previewRelative = (nodeId: string, body: Record<string, unknown>) => post<AddPreview>(`persons/${nodeId}/relatives/preview`, body);
+/**
+ * WP2 (C2): preview an addition. A question at preview (same name, more names, already linked) keeps its existing
+ * code. A match is shown in the review step (prototype, D-267), where the member links it or adds another person.
+ */
+export const prepareRelative = async (nodeId: string, relation: RelationKind, name: { given: string; family?: string; father?: string; grandfather?: string }, alive: boolean | null, otherParent: string | null = null, options: AddOptionsIn = {}) => {
+  const body = { relation, name, alive, ...(otherParent ? { otherParent } : {}), options };
+  const preview = await previewRelative(nodeId, body);
+  if (!preview.fingerprint && preview.reason && typeof preview.reason === 'object') { const reason = preview.reason as Record<string, unknown>; throw new ApiError(409, String(reason.error), reason); }
+  return { body, preview };
+};
+/** Save only after the member confirmed the preview: the server refuses a save without `confirm` and the fingerprint. */
+export const saveRelative = (nodeId: string, body: Record<string, unknown>, fingerprint: string | undefined) =>
+  post<AddedRelative>(`persons/${nodeId}/relatives`, { ...body, confirm: true, fingerprint });
+export type BatchRowStatus = 'saved' | 'gov_request' | 'review' | 'held' | 'refused';
+export interface BatchRowResult { row?: number; outcome?: string; relationText?: string; needsApproval?: boolean; fingerprint?: string; status?: BatchRowStatus; personId?: string | null; hiddenFromYou?: boolean; error?: string; govRequestId?: string }
+export const batchRelatives = (nodeId: string, body: { rows: Record<string, unknown>[]; confirm?: true }) =>
+  post<{ rows: BatchRowResult[] }>(`persons/${nodeId}/relatives/batch`, body);
 export interface RelativeFamily { id: string; name: string; tribe: string | null; about: string | null; home: boolean }
 export interface PendingRelative { id: string; node: string; name: string; family: string; ancestors: string[] }
 export const relativeFamilies = (id: string, name: string) => post<RelativeFamily[]>(`persons/${id}/relative-families`, { name });
@@ -106,6 +124,8 @@ export const resolveEditedConnection = (id: string, familyName: string, familyId
 export interface AddChoices {
   family?: string | null;
   spouseFamilyKnown?: Record<string, boolean>;
+  allowedRelations?: RelationKind[];
+  existingByCategory?: Partial<Record<RelationKind, { id?: string; personId?: string; name: string }[]>>;
   father: { personId: string; name: string | null } | null; mother: { personId: string; name: string | null } | null;
   motherlessChildren: { personId: string; name: string; gender: 'm' | 'f' }[]; otherWivesOfFather: { personId: string; name: string }[]; hidden: number;
   /** Owner, 2026-11-24: her children with no father recorded, asked about when a husband is added. */
@@ -144,6 +164,7 @@ export async function getInvitable(): Promise<Invitable[]> {
 export function relativesErrorText(code: string): string {
   switch (code) {
     case 'gov_pending': return 'أُرسل التعديل للمراجعة حسب إعدادات العائلة، ولن يظهر قبل اعتماده. تابعه في «طلباتي».';
+    case 'pending_scope': return 'حتى يتأكد انتسابك تضيف زوجتك أو زوجك وأبناءك فقط.';
     case 'governance_scope': return 'إعدادات العائلة لا تتيح لك هذا التعديل لهذا الشخص. يستطيعه أحد أقاربه الأقرب أو مشرف العائلة.';
     case 'name_invalid': return 'اكتب الاسم بالحروف فقط.';
     case 'death_before_birth': return 'سنة الوفاة قبل سنة الميلاد. راجع السنتين.';

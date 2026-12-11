@@ -40,7 +40,7 @@ describe.skipIf(!testUrl)('maintenance', () => {
     expect(texts.find(r => r.id === old)).toMatchObject({ gone: true, note_gone: true, amount_sar: '500.00', state: 'closed' });
     expect(texts.filter(r => r.id === soon || r.id === open).every(r => !r.gone)).toBe(true);
     expect((await q(`select file_sha256, state, staging is null as gone from import_batch order by file_sha256`)).rows)
-      .toEqual([{ file_sha256: 'a', state: 'committed', gone: true }, { file_sha256: 'b', state: 'committed', gone: false }, { file_sha256: 'c', state: 'discarded', gone: true }]);
+      .toEqual([{ file_sha256: 'a', state: 'committed', gone: true }, { file_sha256: 'b', state: 'committed', gone: false }, { file_sha256: 'c', state: 'expired', gone: true }]);
     expect((await q(`select token_hash from session where account_id = $1 order by token_hash`, [acc])).rows.map(r => r.token_hash)).toEqual(['live', 'recent']);
     expect((await q(`select count(*)::int as n from audit_log where action = 'maintenance.purge'`)).rows[0].n).toBe(1);
     // A second pass finds nothing.

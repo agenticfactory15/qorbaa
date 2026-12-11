@@ -76,6 +76,7 @@ export async function limitedRelatives(c: Db, viewer: string, account: string, f
   const visibleAliases = new Map<string, string>();
   let focusedPerson: FamilyFocusContact | null = null;
 
+  const visibleNames = new Set<string>();
   const relatives = new Map<string, { id: string; name: string; relation: string; invitable: boolean }>();
   const changes = new Map<string, { id: string; relation: string; name?: string }>();
   // The engine that authorized each linked relative (feed audience checks) and, for a local record matched to a
@@ -111,6 +112,7 @@ export async function limitedRelatives(c: Db, viewer: string, account: string, f
       if (!relation) continue;
       const show = p.gender === 'm' || seesWoman(kin, viewer, p.id, p.presence ?? 'mahrams_women', p.alive === false);
       const direct = bridge.some(r => r.direct && (r.a === p.id || r.b === p.id));
+      if (show) visibleNames.add(p.id);
       const name = show ? p.given : 'كريمة';
       relatives.set(p.id, { id: p.id, name, relation, invitable: show && direct && p.invitable });
       engines.set(p.id, kin);
@@ -153,6 +155,7 @@ export async function limitedRelatives(c: Db, viewer: string, account: string, f
     focusedPerson,
     circleContacts: [...circleContacts.values()],
     visibleAliases,
+    visibleNames,
     engines,
     linkedRecords,
   };

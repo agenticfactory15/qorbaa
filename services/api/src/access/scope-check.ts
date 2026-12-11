@@ -1,0 +1,128 @@
+import type { Kinship } from '@qurba/kinship';
+import type { Pool } from 'pg';
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Collect all person IDs reachable in an in-memory Kinship graph without touching `component_id` or `componentOf`. */
+export function kinNodes(kin: Kinship, root: string): string[] {
+  if (!kin.has(root)) return [];
+  const seen = new Set<string>([root]);
+  const q = [root];
+  while (q.length) {
+    const id = q.shift()!;
+    for (const next of [...kin.parents(id), ...kin.children(id), ...kin.marriages(id).map(m => m.spouse)]) {
+      if (!seen.has(next)) {
+        seen.add(next);
+        q.push(next);
+      }
+    }
+  }
+  return [...seen];
+}
+
+function sharesFamily(a: Set<string> | undefined, b: Set<string>): boolean {
+  if (!a || !a.size || !b.size) return false;
+  for (const x of a) if (b.has(x)) return true;
+  return false;
+}
+
+/**
+ * Shared C0.2 predicate-3 scope filter without NestJS module cycles.
+ * Permits: self, same active lineage family, confirmed close kinship, personal unattached trees, and
+ * (when allowUnattachedFamilyNodes=true) unattached nodes reachable without crossing a foreign active lineage family.
+ */
+export async function inScopeIds(
+  pool: Pool,
+  kin: Kinship,
+  viewerPersonId: string,
+  candidateIds: Iterable<string>,
+  opts: { allowUnattachedFamilyNodes?: boolean } = {},
+): Promise<Set<string>> {
+  const out = new Set<string>();
+  if (!UUID_RE.test(viewerPersonId)) return out;
+  const uniq = [...new Set(candidateIds)].filter(id => UUID_RE.test(id));
+  if (!uniq.length) return out;
+
+  const queryIds = [...new Set([viewerPersonId, ...uniq])];
+  const aliveRes = await pool.query<{ id: string }>(
+    'select id from person where id = any($1::uuid[]) and removed_at is null',
+    [queryIds],
+  );
+  const alive = new Set(aliveRes.rows.map(r => r.id));
+  if (!alive.has(viewerPersonId)) return out;
+
+  const pathStepMap = new Map<string, string[]>();
+  const spouseMap = new Map<string, string[]>();
+  const extraIds = new Set<string>();
+  for (const id of uniq) {
+    if (!alive.has(id) || id === viewerPersonId || !kin.has(id) || !kin.connected(viewerPersonId, id)) continue;
+    const spouses = kin.marriages(id).filter(m => !m.ended).map(m => m.spouse).filter(x => UUID_RE.test(x));
+    spouseMap.set(id, spouses);
+    for (const s of spouses) extraIds.add(s);
+    if (opts.allowUnattachedFamilyNodes) {
+      const steps = kin.path(viewerPersonId, id).map(s => s.id).filter(x => UUID_RE.test(x));
+      pathStepMap.set(id, steps);
+      for (const s of steps) extraIds.add(s);
+    }
+  }
+
+  const famQueryIds = [...new Set([...queryIds, ...extraIds])];
+  const famRes = await pool.query<{ person_id: string; group_id: string }>(
+    `select m.person_id, g.id as group_id
+       from membership m
+       join person p on p.id = m.person_id
+       join kin_group g on g.id = m.group_id
+      where m.person_id = any($1::uuid[])
+        and p.removed_at is null
+        and m.basis = 'lineage'
+        and m.status = 'active'
+        and g.kind = 'family'
+        and g.archived_at is null
+        and g.merged_into is null`,
+    [famQueryIds],
+  );
+  const famMap = new Map<string, Set<string>>();
+  for (const row of famRes.rows) {
+    let set = famMap.get(row.person_id);
+    if (!set) { set = new Set(); famMap.set(row.person_id, set); }
+    set.add(row.group_id);
+  }
+  const viewerFamilies = famMap.get(viewerPersonId) ?? new Set<string>();
+
+  for (const id of uniq) {
+    if (!alive.has(id)) continue;
+    if (id === viewerPersonId) { out.add(id); continue; }
+    if (!kin.has(id) || !kin.connected(viewerPersonId, id)) continue;
+    if (kin.close(viewerPersonId, id)) { out.add(id); continue; }
+    // Direct spouse of a viewer's close or same-family relative sits in the nuclear family tree view.
+    const spouses = spouseMap.get(id) ?? [];
+    if (spouses.some(s => kin.close(viewerPersonId, s) || sharesFamily(famMap.get(s), viewerFamilies))) {
+      out.add(id);
+      continue;
+    }
+    const targetFamilies = famMap.get(id);
+    if (sharesFamily(targetFamilies, viewerFamilies)) { out.add(id); continue; }
+    if (!viewerFamilies.size && (!targetFamilies || !targetFamilies.size)) { out.add(id); continue; }
+    if (opts.allowUnattachedFamilyNodes && viewerFamilies.size && (!targetFamilies || !targetFamilies.size)) {
+      const steps = pathStepMap.get(id) ?? [];
+      if (steps.length > 0 && steps.every(stepId => {
+        const stepFam = famMap.get(stepId);
+        return !stepFam || !stepFam.size || sharesFamily(stepFam, viewerFamilies);
+      })) {
+        out.add(id);
+      }
+    }
+  }
+  return out;
+}
+
+export async function isInScope(
+  pool: Pool,
+  kin: Kinship,
+  viewerPersonId: string,
+  targetPersonId: string,
+  opts: { allowUnattachedFamilyNodes?: boolean } = {},
+): Promise<boolean> {
+  if (!UUID_RE.test(targetPersonId)) return false;
+  return (await inScopeIds(pool, kin, viewerPersonId, [targetPersonId], opts)).has(targetPersonId);
+}

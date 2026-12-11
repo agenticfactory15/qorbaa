@@ -1,4 +1,9 @@
 import { BadRequestException, Body, Controller, Delete, Get, HttpCode, Inject, NotFoundException, Param, Post, Query, Req, Res, UnauthorizedException } from '@nestjs/common';
+import { createHash } from 'node:crypto';
+import type { Pool } from 'pg';
+import { PG } from '../db/db';
+import { newToken } from '../invites/tokens';
+import { publishedHost, requestOrigin } from '../family-apps/host';
 import { analyticsId } from '../analytics/analytics';
 import type { Request, Response } from 'express';
 import { GoogleService, type GoogleMode } from './google.service';
@@ -9,6 +14,13 @@ import { clearSessionCookie, deviceLabel, readCookie, setSessionCookie } from '.
 import { SessionsService } from './sessions.service';
 
 const OAUTH_COOKIE = 'qurba_oauth';
+export const FAMILY_GOOGLE_PROOF = 'qurba_family_google';
+export const FAMILY_GOOGLE_REDEEM_PATH = '/api/auth/google/family/redeem';
+
+function familyReturnPath(raw: unknown): string | null {
+  if (typeof raw === 'string' && /^\/(?:i|f)\/[a-z0-9_-]{1,150}$/i.test(raw)) return raw;
+  return null;
+}
 const ip = (req: Request) => req.ip ?? 'unknown';
 const androidGoogleStart = { bucket: 'google:android:start', max: 60, windowMinutes: 15 };
 
@@ -26,6 +38,7 @@ export class AuthController {
     @Inject(PasswordsService) private readonly passwords: PasswordsService,
     @Inject(GoogleService) private readonly google: GoogleService,
     @Inject(RateLimiter) private readonly limits: RateLimiter,
+    @Inject(PG) private readonly pool: Pool,
   ) {}
 
   /** Which methods actually work on this server, so the app shows only working controls (D-027). */
@@ -121,18 +134,37 @@ export class AuthController {
 
   /** Browser navigation (not fetch): /api/auth/google/start?mode=link|signin → Google. */
   @Get('google/start')
-  async googleStart(@Req() req: Request, @Res() res: Response, @Query('mode') modeQ?: string) {
+  async googleStart(@Req() req: Request, @Res() res: Response, @Query('mode') modeQ?: string, @Query('returnTo') returnTo?: string) {
     const mode: GoogleMode = modeQ === 'link' ? 'link' : 'signin';
     if (!this.google.enabled) return res.redirect(302, mode === 'link' ? '/account?google=off' : '/sign-in?google=off');
-    let accountId: string | null = null;
-    if (mode === 'link') {
-      const s = await this.sessions.current(req);
-      if (!s) return res.redirect(302, '/sign-in');
-      accountId = s.accountId;
+    const origin = requestOrigin(req);
+    const source = mode === 'link' ? await this.sessions.current(req) : null;
+    if (mode === 'link' && !source) return res.redirect(302, '/sign-in');
+    const family = await publishedHost(this.pool, origin);
+    if (family && origin) {
+      await this.limits.consume({ bucket: 'google:family:start', max: 30, windowMinutes: 10 }, ip(req));
+      const proof = newToken();
+      const challenge = createHash('sha256').update(proof).digest('base64url');
+      const { state } = await this.google.start(mode, source?.accountId ?? null, challenge, {
+        origin, returnPath: familyReturnPath(returnTo), sourceSession: source?.sessionId ?? null,
+      });
+      res.cookie(FAMILY_GOOGLE_PROOF, proof, {
+        httpOnly: true, sameSite: 'lax', secure: req.secure, path: FAMILY_GOOGLE_REDEEM_PATH, maxAge: 15 * 60 * 1000,
+      });
+      return res.set('Referrer-Policy', 'no-referrer').redirect(302, `${appOrigin()}/api/auth/google/family/open?state=${state}`);
     }
-    const { url, state } = await this.google.start(mode, accountId);
+    const { url, state } = await this.google.start(mode, source?.accountId ?? null);
     setOAuthCookie(res, state);
     return res.redirect(302, url);
+  }
+
+  @Get('google/family/open')
+  async googleFamilyOpen(@Req() req: Request, @Res() res: Response, @Query('state') state?: string) {
+    if (requestOrigin(req) !== appOrigin() || !this.google.enabled || !state) throw new NotFoundException({ error: 'expired' });
+    const target = await this.google.openFamily(state, await this.sessions.current(req));
+    if (!target) return res.redirect(302, '/sign-in?google=expired');
+    setOAuthCookie(res, state);
+    return res.set('Referrer-Policy', 'no-referrer').redirect(302, target);
   }
 
   @Post('google/android/start')
@@ -174,10 +206,15 @@ export class AuthController {
 
   @Get('google/callback')
   async googleCallback(@Req() req: Request, @Res() res: Response, @Query() q: Record<string, unknown>) {
+    if (await publishedHost(this.pool, requestOrigin(req))) throw new NotFoundException({ error: 'expired' });
     const { mode, outcome } = await this.google.finish(q, readCookie(req, OAUTH_COOKIE), deviceLabel(req));
     res.clearCookie(OAUTH_COOKIE, { path: '/api/auth/google' });
     if (outcome.kind === 'signed_in') { setSessionCookie(res, outcome.sessionToken); return res.redirect(302, '/account'); }
     if (outcome.kind === 'linked') return res.redirect(302, '/account?google=linked');
+    if (outcome.kind === 'family') {
+      if (!await publishedHost(this.pool, outcome.origin)) return res.redirect(302, '/sign-in?google=expired');
+      return res.set('Referrer-Policy', 'no-referrer').redirect(302, `${outcome.origin}/auth/family-return#${outcome.ticket}`);
+    }
     if (outcome.kind === 'android') {
       const production = appOrigin() === 'https://qorbaa.com';
       const scheme = production ? 'qorbaa' : 'qorbaa-preview';

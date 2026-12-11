@@ -1,3 +1,5 @@
+import { reapplyHostBranding } from '../family-apps/branding';
+
 // Light or dark (owner's review 2026-11-13): light by default, whatever the phone's setting; the choice is kept on
 // this device only.
 export type Theme = 'light' | 'dark';
@@ -9,7 +11,9 @@ export function getTheme(): Theme {
 
 export function applyTheme(t: Theme = getTheme()): void {
   document.documentElement.dataset.theme = t;
-  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', getComputedStyle(document.documentElement).getPropertyValue('--surface').trim() || '');
+  if (!reapplyHostBranding()) {
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', getComputedStyle(document.documentElement).getPropertyValue('--surface').trim() || '');
+  }
 }
 
 export function setTheme(t: Theme): void {

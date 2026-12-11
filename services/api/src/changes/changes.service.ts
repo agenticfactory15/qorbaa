@@ -2,6 +2,7 @@ import { ConflictException, ForbiddenException, Inject, Injectable, NotFoundExce
 import { track } from '../analytics/analytics';
 import type { Pool, PoolClient } from 'pg';
 import { PG, tx } from '../db/db';
+import { kinNodes, SAME_LINEAGE_FAMILY_SQL } from '../access/access.service';
 import { KinshipService } from '../kinship/kinship.service';
 import { refreshComponents } from '../kinship/graph';
 import { familyOfPerson, markExecuted } from './executed';
@@ -33,9 +34,12 @@ export class ChangesService {
     if (own) return { accounts: [own], required: 1 };
     const kin = await this.kinship.engineFor(targetPersonId);
     if (!kin) return { accounts: [], required: REQUIRED_YES };
+    const ids = kinNodes(kin, targetPersonId);
     const r = await this.pool.query<{ id: string; account_id: string }>(
       `select p.id, p.account_id from person p join account a on a.id = p.account_id and a.status = 'active'
-        where p.component_id = (select component_id from person where id = $1) and p.id <> $1`, [targetPersonId],
+        where p.removed_at is null and p.id = any($2::uuid[]) and p.id <> $1
+          and (${SAME_LINEAGE_FAMILY_SQL('p.id', '$1::uuid')} or p.id = any($3::uuid[]))`,
+      [targetPersonId, ids, ids.filter(id => kin.close(targetPersonId, id))],
     );
     const accounts = r.rows.filter(x => x.account_id !== authorAccountId && kin.close(targetPersonId, x.id)).map(x => x.account_id);
     return { accounts, required: REQUIRED_YES };
@@ -141,14 +145,18 @@ export class ChangesService {
 
   /** Pending changes this account may answer. */
   async pendingFor(accountId: string): Promise<PendingView[]> {
+    const viewer = (await this.pool.query<{ id: string }>('select id from person where account_id = $1 and removed_at is null', [accountId])).rows[0]?.id;
+    if (!viewer) return [];
+    const viewerKin = await this.kinship.engineFor(viewer);
+    const kinIds = viewerKin ? kinNodes(viewerKin, viewer) : [];
     const r = await this.pool.query<{ id: string; kind: string; target_person_id: string; author_account_id: string | null; reason: string | null; given: string; author_name: string | null; created_at: Date }>(
       `select cs.id, cs.kind, cs.target_person_id, cs.author_account_id, cs.reason, tpn.given, cs.created_at,
               (select apn.given from person ap join person_name apn on apn.person_id = ap.id where ap.account_id = cs.author_account_id) as author_name
          from change_set cs join person_name tpn on tpn.person_id = cs.target_person_id
          join person t on t.id = cs.target_person_id
         where cs.state = 'pending' and cs.sensitivity = 'sensitive'
-          and t.component_id = (select component_id from person where account_id = $1)
-        order by cs.created_at`, [accountId],
+          and (t.id = any($2::uuid[]) or ${SAME_LINEAGE_FAMILY_SQL('t.id', '$1::uuid')})
+        order by cs.created_at`, [viewer, kinIds],
     );
     const out: PendingView[] = [];
     for (const x of r.rows) {

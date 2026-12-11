@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { addRelation, createPerson } from '../src/persons/persons';
-import { resetDb, startApp, testUrl, verified, type Ctx } from './helpers';
+import { resetDb, startApp, testUrl, verified, type Ctx, addKin } from './helpers';
 
 // Tree focus view and search (FR-012, D-068, D-046, NFR-020). Demo family: إبراهيم → سعد (†), عبدالله; سعد → خالد → سلمان;
 // عبدالله → فهد, نورة.
@@ -86,8 +86,8 @@ describe.skipIf(!testUrl)('tree focus view (FR-012)', () => {
 
   it('shows his mother and wife added during profile completion, with their families', async () => {
     const c = await verified(ctx, 'fahd');
-    await http().post('/api/profile/kin').set('cookie', c).send({ kind: 'mother', name: { given: 'هيا', family: 'المثالي' }, alive: true });
-    await http().post('/api/profile/kin').set('cookie', c).send({ kind: 'spouse', name: { given: 'ريم', family: 'النموذجي' } });
+    await addKin(http(), c, { kind: 'mother', name: { given: 'هيا', family: 'المثالي' }, alive: true });
+    await addKin(http(), c, { kind: 'spouse', name: { given: 'ريم', family: 'النموذجي' } });
     const v = (await http().get('/api/tree/focus/me').set('cookie', c)).body;
     expect(v.person.mother).toMatchObject({ name: 'هيا', title: 'أمك', family: 'المثالي' });
     expect(v.person.spouses).toMatchObject([{ name: 'ريم', title: 'زوجتك', family: 'النموذجي' }]);

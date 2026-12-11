@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { addRelation, createPerson } from '../src/persons/persons';
 import { KinshipService } from '../src/kinship/kinship.service';
-import { resetDb, startApp, testUrl, verified, type Ctx } from './helpers';
+import { resetDb, startApp, testUrl, verified, type Ctx, addRelative } from './helpers';
 
 // Owner, 2026-11-24 (synthetic data only, D-057):
 // 1. «عند اضافة زوجة لابد يسألني من هي امه من ابنائي…»: the other parent and the children are asked, never assumed.
@@ -14,7 +14,7 @@ describe.skipIf(!testUrl)('adding relatives asks about the other parent; the mod
   const http = () => ctx.http();
   const P = () => ctx.demo.persons;
   const kin = async () => (await ctx.app.get(KinshipService).engineFor(P().fahd!))!;
-  const add = (c: string, node: string, body: object) => http().post(`/api/persons/${node}/relatives`).set('cookie', c).send(body);
+  const add = (c: string, node: string, body: object) => addRelative(http(), c, `/api/persons/${node}/relatives`, body);
   const smart = (relation: string, given: string, options: object = {}) => ({ relation, name: { given }, alive: true, options: { match: 'new', ...options } });
 
   describe('item 1: which children, which parent', () => {

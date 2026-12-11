@@ -34,6 +34,12 @@ The test commands are listed in `AGENTS.md` §5. This file explains what each su
 | Real runtime clicks (changed screens) | 76 controls, 0 flagged |
 | Accessibility | 0 axe violations on all screens |
 
+### Family apps R1 interactive prototype (PR #236, approved under D-267)
+- **Suite:** `prototype/family-apps-r1/tests/walk.cjs` on branch `prototype/white-label-r1`, running Playwright on Chromium.
+- **Coverage:** 61 scenarios. The run fails on any page or console error, and on an empty run.
+- **Result:** 61/61 PASS, exit 0, on the final build at commit 26602bc.
+- **Limits:** this is a simulation on Chromium, not real devices or the real API. It is UX evidence only, never product evidence. Product acceptance tests follow D-273 (Acceptance-Test-First; test factory #238/#239).
+
 ## 3. Not verifiable here (state this in every report)
 - Opening WhatsApp on a phone. The `wa.me` format matches WhatsApp's official documentation, but the network blocks wa.me in the test environment.
 - Behaviour on physical phones and screen readers (VoiceOver, TalkBack).

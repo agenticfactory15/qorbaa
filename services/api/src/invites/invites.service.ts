@@ -1,4 +1,4 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { ConflictException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { track } from '../analytics/analytics';
 import type { Pool, PoolClient } from 'pg';
 import { sameName } from '@qurba/arabic';
@@ -27,9 +27,18 @@ export interface InviteView {
   attemptsLeft: number;
   /** He opened this person's place before and has not saved a sign-in yet: the link brings him back. */
   returning: boolean;
-  /** Owner, 2026-11-25: «husband» when her father is not in the tree: she is asked her husband's first name instead. Left out when it is the father. */
-  checkWith?: 'husband';
+  /**
+   * Whose first name the check asks for, from a confirmed stored relation (GAP-R3): the father; when the inviter is the
+   * father (his name is on the invite, D-279), the grandfather or else the mother; for a woman whose father is not in
+   * the tree, her husband (owner, 2026-11-25); else a recorded child. Never what the invite shows.
+   */
+  checkWith?: Check;
+  /** No safe question exists: the relatives confirm instead (F4-04); no attempt is spent. */
+  fallback?: 'relatives_confirm';
 }
+
+export type Check = 'father' | 'grandfather' | 'mother' | 'husband' | 'child';
+interface Named { id: string | null; given: string }
 
 interface InviteRow {
   id: string;
@@ -40,6 +49,7 @@ interface InviteRow {
   inviter_account_id: string;
   invitee_display_name: string;
   expires_at: Date;
+  expired_now?: boolean;
   used_at: Date | null;
   declined_at: Date | null;
   attempts: number;
@@ -48,6 +58,7 @@ interface InviteRow {
 export type VerifyResult =
   | { verified: true; sessionToken: string; view: InviteView }
   | { verified: false; view: InviteView };
+const FAMILY_ONLY = 'and not r.limited_family_link';
 
 @Injectable()
 export class InvitesService {
@@ -62,7 +73,7 @@ export class InvitesService {
     const rec = await this.pool.query<{ id: string }>('select id from person_record where person_id = $1 order by created_at limit 1', [personId]);
     if (!rec.rows[0]) throw new Error('person has no record');
     await this.pool.query(
-      `update invite set expires_at = now() where kind = 'personal' and inviter_account_id = $1 and used_at is null and declined_at is null and expires_at > now()
+      `update invite set expires_at = now() - interval '1 millisecond' where kind = 'personal' and inviter_account_id = $1 and used_at is null and declined_at is null and expires_at > now()
           and person_record_id in (select id from person_record where person_id = $2)`, [inviterAccountId, personId]);
     await this.pool.query(
       `insert into invite (kind, person_record_id, inviter_account_id, invitee_display_name, token_hash, expires_at)
@@ -76,7 +87,7 @@ export class InvitesService {
     if (!looksLikeToken(token)) return null;
     const r = await c.query<InviteRow>(
       `select i.id, i.kind, pr.person_id, p.account_id as person_account, ${signInSaved('p.account_id')} as person_saved, i.inviter_account_id, i.invitee_display_name,
-              i.expires_at, i.used_at, i.declined_at, i.attempts
+              i.expires_at, (i.expires_at <= now()) as expired_now, i.used_at, i.declined_at, i.attempts
          from invite i join person_record pr on pr.id = i.person_record_id join person p on p.id = pr.person_id and p.removed_at is null
         where i.token_hash = $1 and i.kind in ('personal', 'recovery') ${lock ? 'for update of i' : ''}`,
       [hashToken(token)],
@@ -96,7 +107,7 @@ export class InvitesService {
     // D-148 (owner, 2026-11-18): a member who joined by this link and has no e-mail (no saved sign-in) keeps entering
     // by it, with his father's name each time, also after it would have expired; it is his way in until he saves one.
     if (i.used_at && i.person_account) return 'open';
-    if (i.expires_at.getTime() <= Date.now()) return 'expired';
+    if (i.expired_now ?? i.expires_at.getTime() <= Date.now()) return 'expired';
     return 'open';
   }
 
@@ -110,7 +121,7 @@ export class InvitesService {
       [i.person_id, i.inviter_account_id],
     );
     const n = r.rows[0];
-    const check = this.state(i) === 'open' ? await this.checkNames(c, i.person_id) : null;
+    const check = this.state(i) === 'open' ? await this.checkNames(c, i.person_id, i.inviter_account_id, i.invitee_display_name) : null;
     return {
       kind: i.kind,
       state: this.state(i),
@@ -121,7 +132,7 @@ export class InvitesService {
       ...(i.kind === 'personal' && i.used_at && !n?.group_name ? { canStartFamily: true } : {}),
       attemptsLeft: Math.max(0, MAX_ATTEMPTS - i.attempts),
       returning: !!i.person_account && !i.person_saved,
-      ...(check?.about === 'husband' ? { checkWith: 'husband' as const } : {}),
+      ...(check ? check.about ? { checkWith: check.about } : { fallback: 'relatives_confirm' as const } : {}),
     };
   }
 
@@ -130,27 +141,42 @@ export class InvitesService {
     return i ? this.view(this.pool, i) : null;
   }
 
-  /** The father's given name as the tree has it: the confirmed male parent, else the first stored ancestor name. */
-  private async fatherNames(c: PoolClient, personId: string): Promise<string[]> {
-    const r = await c.query<{ given: string }>(
-      `select fpn.given
+  /** A person's confirmed parents in the tree (not cross-family limited links), with their given names. */
+  private async parentsOf(c: Pool | PoolClient, personId: string, gender: 'm' | 'f'): Promise<Named[]> {
+    const r = await c.query<Named>(
+      `select f.id, fpn.given
          from person_record cr
-         join relation r on r.to_record = cr.id and r.type = 'PARENT_OF' and r.status = 'confirmed' and not r.limited_family_link
+         join relation r on r.to_record = cr.id and r.type = 'PARENT_OF' and r.status = 'confirmed' ${FAMILY_ONLY}
          join person_record fr on fr.id = r.from_record
-         join person f on f.id = fr.person_id and f.gender = 'm'
+         join person f on f.id = fr.person_id and f.gender = $2 and f.removed_at is null
          join person_name fpn on fpn.person_id = f.id
         where cr.person_id = $1`,
-      [personId],
+      [personId, gender],
     );
-    if (r.rows.length) return r.rows.map(x => x.given);
+    return r.rows;
+  }
+
+  /** The father's given name as the tree has it: the confirmed male parent, else the first stored ancestor name. */
+  private async fatherNames(c: Pool | PoolClient, personId: string): Promise<Named[]> {
+    const fathers = await this.parentsOf(c, personId, 'm');
+    if (fathers.length) return fathers;
     const a = await c.query<{ first: string | null }>('select ancestor_names[1] as first from person_name where person_id = $1', [personId]);
-    return a.rows[0]?.first ? [a.rows[0].first] : [];
+    return a.rows[0]?.first ? [{ id: null, given: a.rows[0].first }] : [];
+  }
+
+  /** The grandfather (the father's father), from the tree or else the second stored ancestor name. */
+  private async grandfatherNames(c: Pool | PoolClient, personId: string, fathers: Named[]): Promise<Named[]> {
+    const out: Named[] = [];
+    for (const f of fathers) if (f.id) out.push(...await this.parentsOf(c, f.id, 'm'));
+    if (out.length) return out;
+    const a = await c.query<{ second: string | null }>('select ancestor_names[2] as second from person_name where person_id = $1', [personId]);
+    return a.rows[0]?.second ? [{ id: null, given: a.rows[0].second }] : [];
   }
 
   /** A woman's husband's given names, from confirmed marriages in the tree (the check when her father was never entered). */
-  private async husbandNames(c: Pool | PoolClient, personId: string): Promise<string[]> {
-    const r = await c.query<{ given: string }>(
-      `select distinct hpn.given
+  private async husbandNames(c: Pool | PoolClient, personId: string): Promise<Named[]> {
+    const r = await c.query<Named>(
+      `select distinct h.id, hpn.given
          from person me
          join person_record mr on mr.person_id = me.id
          join relation r on r.type = 'SPOUSE_OF' and r.status = 'confirmed' and not r.limited_family_link and (r.from_record = mr.id or r.to_record = mr.id)
@@ -158,15 +184,62 @@ export class InvitesService {
          join person h on h.id = hr.person_id and h.gender = 'm' and h.removed_at is null and h.id <> me.id
          join person_name hpn on hpn.person_id = h.id
         where me.id = $1 and me.gender = 'f'`, [personId]);
-    return r.rows.map(x => x.given);
+    return r.rows;
   }
 
-  /** What the check asks for and what answers it: the father's first name; for a woman whose father is not in the tree, her husband's. */
-  private async checkNames(c: Pool | PoolClient, personId: string): Promise<{ about: 'father' | 'husband'; names: string[] }> {
-    const father = await this.fatherNames(c as PoolClient, personId);
-    if (father.length) return { about: 'father', names: father };
-    const husband = await this.husbandNames(c, personId);
-    return husband.length ? { about: 'husband', names: husband } : { about: 'father', names: [] };
+  /** GAP-R3: a recorded child, sons or daughters (men's and women's names are both allowed in the check). */
+  private async childNames(c: Pool | PoolClient, personId: string): Promise<Named[]> {
+    const r = await c.query<Named>(
+      `select distinct ch.id, cpn.given
+         from person_record pr
+         join relation r on r.from_record = pr.id and r.type = 'PARENT_OF' and r.status = 'confirmed' ${FAMILY_ONLY}
+         join person_record cr on cr.id = r.to_record
+         join person ch on ch.id = cr.person_id and ch.removed_at is null and ch.id <> pr.person_id
+         join person_name cpn on cpn.person_id = ch.id
+        where pr.person_id = $1`, [personId]);
+    return r.rows;
+  }
+
+  /**
+   * What the check asks for and what answers it (GAP-R3, D-279). The invite shows the inviter's first name, so a
+   * relative who is the inviter is never the question: when the inviter is the father, the grandfather is asked, else
+   * the mother. Then, as before, a woman's husband when her father is not in the tree, then a recorded child. With no
+   * safe question at all, `about` is null: the relatives confirm instead (F4-04).
+   */
+  private async checkNames(c: Pool | PoolClient, personId: string, inviterAccount: string | null, displayName = ''): Promise<{ about: Check | null; names: string[] }> {
+    const inviter = inviterAccount ? (await c.query<Named>(
+      'select p.id, n.given from person p join person_name n on n.person_id = p.id where p.account_id = $1 and p.removed_at is null', [inviterAccount])).rows[0] ?? null : null;
+    // The invite also shows the name the inviter typed for the invitee («سلمان بن خالد»): any name in it is disclosed too.
+    const words = displayName.replace(/[^\p{L}\s]/gu, ' ').split(/\s+/).filter(Boolean);
+    const shown = [...words, ...words.slice(1).map((w, k) => words[k] + w), ...words.slice(1).map((w, k) => `${words[k]} ${w}`)];
+    const disclosed = (x: Named) => shown.some(w => sameName(w, x.given)) || (!!inviter && (x.id ? x.id === inviter.id : sameName(x.given, inviter.given)));
+    const safe = (xs: Named[]) => xs.length && !xs.some(disclosed) ? xs.map(x => x.given) : null;
+    const options: [Check, () => Promise<Named[]>][] = [];
+    const fathers = await this.fatherNames(c, personId);
+    if (fathers.length && fathers.some(disclosed)) {
+      options.push(['grandfather', () => this.grandfatherNames(c, personId, fathers)], ['mother', () => this.parentsOf(c, personId, 'f')]);
+    } else options.push(['father', async () => fathers]);
+    options.push(['husband', () => this.husbandNames(c, personId)], ['child', () => this.childNames(c, personId)]);
+    for (const [about, load] of options) {
+      const names = safe(await load());
+      if (names) return { about, names };
+    }
+    return { about: null, names: [] };
+  }
+
+  /**
+   * F4-04: the invitation behind a relatives' confirmation. Only an open invitation for a person without an account,
+   * and only when no safe question exists; it is used up at once, so the same link cannot open a second request.
+   */
+  async fallbackTarget(c: PoolClient, token: string): Promise<{ inviteId: string; personId: string; inviterAccountId: string }> {
+    const target = await this.load(c, token);
+    if (!target) throw new NotFoundException();
+    await c.query('select id from person where id = $1 for update', [target.person_id]);
+    const i = await this.load(c, token, true);
+    if (!i || i.person_id !== target.person_id || this.state(i) !== 'open' || i.person_account) throw new ConflictException({ error: 'invite_closed' });
+    if ((await this.checkNames(c, i.person_id, i.inviter_account_id, i.invitee_display_name)).about) throw new ConflictException({ error: 'check_available' });
+    await c.query('update invite set used_at = now() where id = $1', [i.id]);
+    return { inviteId: i.id, personId: i.person_id, inviterAccountId: i.inviter_account_id };
   }
 
   /** Step 2 → 3a/3b. On success: account, session, verified case and an inbox note for the inviter, in one transaction. */
@@ -179,7 +252,9 @@ export class InvitesService {
       const i = await this.load(c, token, true);
       if (!i || i.person_id !== target.person_id) return null;
       if (this.state(i) !== 'open') return { verified: false, view: await this.view(c, i) };
-      const { names } = await this.checkNames(c, i.person_id);
+      const { about, names } = await this.checkNames(c, i.person_id, i.inviter_account_id, i.invitee_display_name);
+      // No safe question: nothing to answer, so no attempt is spent; the page offers the relatives' confirmation.
+      if (!about) return { verified: false, view: await this.view(c, i) };
       if (!names.some(n => sameName(n, fatherName))) {
         await c.query('update invite set attempts = attempts + 1 where id = $1', [i.id]);
         i.attempts += 1;

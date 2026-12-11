@@ -4,6 +4,7 @@ import { Account, ResetPassword, SignIn, VerifyEmail } from './auth/AuthScreens'
 import { InviteFlow } from './invite/InviteFlow';
 import { ProfileCompletion } from './profile/ProfileCompletion';
 import { TreeScreen } from './tree/TreeScreen';
+import { RelativesPage } from './tree/RelativesPage';
 import { FamilyConnections } from './tree/FamilyConnections';
 import { PrintTreePage } from './tree/PrintTree';
 import { FamilyChangesPage } from './tree/FamilyChanges';
@@ -23,6 +24,8 @@ import { CardPage, EldersPage, FamilyPageView, NotesPage, PublicCardPage, WafaPa
 import { CasePage, FundConsole, IhsanHomePage, ReferralsPage, RequestPage } from './ihsan/Ihsan';
 import { FundApprovalsPage, FundSettingsPage } from './ihsan/FundGovernance';
 import { AdminConsole, FeedbackPage, ModerationPage } from './moderation/Moderation';
+import { AppWizard } from './family-apps/AppWizard';
+import { AppConsole } from './family-apps/AppConsole';
 import { NotificationsPage } from './notifications/Notifications';
 import { AppFrame, type NavKey } from './frame/AppFrame';
 import { CityRelatives } from './pages/CityRelatives';
@@ -38,7 +41,10 @@ import { AbilitiesPage, ChallengePage, ChallengePick, ChampionsPage, GameIntro, 
  */
 const frame = (current: NavKey, el: JSX.Element) => <AppFrame current={current}>{el}</AppFrame>;
 
-export function Root({ path = window.location.pathname, search = window.location.search }: { path?: string; search?: string }) {
+export function Root({ path: rawPath = window.location.pathname, search: rawSearch = window.location.search }: { path?: string; search?: string } = {}) {
+  const q = rawPath.indexOf('?');
+  const path = q >= 0 ? rawPath.slice(0, q) : rawPath;
+  const search = rawSearch || (q >= 0 ? rawPath.slice(q) : '');
   const token = (prefix: string) => new RegExp(`^/${prefix}/([A-Za-z0-9_-]+)/?$`).exec(path)?.[1];
   const invite = token('i');
   if (invite) return <InviteFlow token={invite} />;
@@ -59,7 +65,8 @@ export function Root({ path = window.location.pathname, search = window.location
   if (verify) return <VerifyEmail token={verify} />;
   if (/^\/sign-in\/?$/.test(path)) return <SignIn search={search} />;
   if (/^\/account\/?$/.test(path)) return frame('account', <Account search={search} />);
-  if (/^\/profile\/complete\/?$/.test(path)) return frame(null, <ProfileCompletion />);
+  if (/^\/profile\/complete\/?$/.test(path)) return frame(null, <ProfileCompletion search={search} />);
+  if (/^\/relatives\/?$/.test(path)) return frame('tree', <RelativesPage />);
   if (/^\/tree\/?$/.test(path)) return frame('tree', <TreeScreen />);
   if (/^\/tree\/family-connections\/?$/.test(path)) return frame('tree', <FamilyConnections />);
   // D-118 §3: print a tree to PDF.
@@ -71,6 +78,8 @@ export function Root({ path = window.location.pathname, search = window.location
   if (/^\/tree\/changes\/?$/.test(path)) return frame('tree', <FamilyChangesPage search={search} />);
   // #152: the family's rules, my requests, and what waits for my approval.
   if (/^\/family-settings\/?$/.test(path)) return frame('tree', <FamilySettingsPage search={search} />);
+  if (/^\/family-app\/wizard\/?$/.test(path)) return frame('tree', <AppWizard search={search} />);
+  if (/^\/family-app\/console\/?$/.test(path)) return frame('tree', <AppConsole search={search} />);
   if (/^\/requests\/?$/.test(path)) return frame('tree', <RequestsPage />);
   if (/^\/approvals\/?$/.test(path)) return frame('tree', <ApprovalsPage />);
   if (/^\/family-setup\/?$/.test(path)) return frame('tree', <FamilySetupPage />);

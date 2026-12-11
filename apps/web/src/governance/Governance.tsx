@@ -9,6 +9,7 @@ import {
   APPROVAL_LABEL, CATEGORY_LABEL, describe, FIXED, getSettings, governanceErrorText, MODE_TEXT, myRequests, saveSettings, SCOPE_LABEL, toApprove, vote, withdraw,
   type Approval, type Mode, type MyRequest, type Rules, type Scope, type Settings, type ToApprove,
 } from './api';
+import { disputedClaims, unlinkedClaims, type ClaimQueueItem } from '../join/api';
 
 const codeOf = (e: unknown) => (e instanceof ApiError ? e.code : 'unknown');
 const stamp = (iso: string) => new Date(iso).toLocaleDateString('ar-SA-u-ca-islamic-umalqura-nu-arab', { day: 'numeric', month: 'long' });
@@ -87,11 +88,17 @@ export function RequestsPage() {
 /** «الموافقات»: requests I may approve (as an eligible relative or the moderator). One «لا» declines a request. */
 export function ApprovalsPage() {
   const [items, setItems] = useState<ToApprove[] | null>(null);
+  const [disputes, setDisputes] = useState<ClaimQueueItem[]>([]);
+  const [unlinked, setUnlinked] = useState<ClaimQueueItem[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
   const [asking, setAsking] = useState<string | null>(null);
   const load = () => toApprove().then(setItems, e => setError(governanceErrorText(codeOf(e))));
-  useEffect(() => { void load(); }, []);
+  useEffect(() => {
+    void load();
+    disputedClaims().then(r => setDisputes(Array.isArray(r) ? r : []), () => setDisputes([]));
+    unlinkedClaims().then(r => setUnlinked(Array.isArray(r) ? r : []), () => setUnlinked([]));
+  }, []);
   async function answer(id: string, a: 'yes' | 'no') {
     setError(null); setAsking(null);
     try {
@@ -126,6 +133,32 @@ export function ApprovalsPage() {
           {x.canDecide !== false && x.summary.action !== 'family_scope' && asking === x.id && <p className="hint">رفضك يُنهي الطلب فلا يُنفّذ.</p>}
         </li>
       ))}</ul>}
+      {disputes.length > 0 && (
+        <section className="flow" aria-label="اعتراضات الانتساب">
+          <h2 className="subtitle">اعتراضات الانتساب ({AR(disputes.length)})</h2>
+          <ul className="edits">{disputes.map(c => (
+            <li key={c.id} className="edit pending">
+              <div className="edit-head"><b>{c.nasab}</b><span className="state rejected">معترض عليه</span></div>
+              {c.relation && <small className="hint">{c.relation}</small>}
+              <small className="hint">{[c.family, (c.disputedAt ?? c.openedAt) ? stamp(c.disputedAt ?? c.openedAt!) : null].filter(Boolean).join(' · ')}</small>
+              <a className="btn quiet small" href={`/tree/${c.targetId}`}>عرض المرجع في الشجرة</a>
+            </li>
+          ))}</ul>
+        </section>
+      )}
+      {unlinked.length > 0 && (
+        <section className="flow" aria-label="طلبات لم يكتمل تأكيدها">
+          <h2 className="subtitle">طلبات لم يكتمل تأكيدها ({AR(unlinked.length)})</h2>
+          <ul className="edits">{unlinked.map(c => (
+            <li key={c.id} className="edit pending">
+              <div className="edit-head"><b>{c.nasab}</b><span className="state">انتهت الموجتان</span></div>
+              {c.relation && <small className="hint">{c.relation}</small>}
+              <small className="hint">{[c.family, (c.expiredAt ?? c.openedAt) ? stamp(c.expiredAt ?? c.openedAt!) : null].filter(Boolean).join(' · ')}</small>
+              <a className="btn quiet small" href={`/tree/${c.targetId}`}>عرض المرجع في الشجرة</a>
+            </li>
+          ))}</ul>
+        </section>
+      )}
     </section>
   );
 }
@@ -201,6 +234,7 @@ export function FamilySettingsPage({ search }: { search: string }) {
         {saved && <p className="note" role="status">حُفظت الإعدادات. الطلبات المرسلة قبل الحفظ تبقى على قواعدها السابقة.</p>}
         {s.canEdit && <button type="button" className="btn primary" disabled={!dirty || busy} onClick={() => void save()}>{busy ? 'لحظة…' : 'احفظ الإعدادات'}</button>}
       </div>
+      {s.canEdit && <a className="btn quiet" href={`/family-app/console?groupId=${encodeURIComponent(family)}`}>إدارة تطبيق العائلة</a>}
       <a className="btn quiet" href="/fund/settings">إعدادات الصندوق</a>
       <a className="btn quiet" href="/tree">رجوع إلى الشجرة</a>
     </section>

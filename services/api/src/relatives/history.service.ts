@@ -2,6 +2,7 @@ import { BadRequestException, ForbiddenException, Inject, Injectable, NotFoundEx
 import { GovernanceService } from '../governance/governance.service';
 import type { Pool } from 'pg';
 import { PG, tx } from '../db/db';
+import { AccessService } from '../access/access.service';
 import { KinshipService } from '../kinship/kinship.service';
 import { personOfAccount } from '../persons/persons';
 import { hiddenFrom } from '../policy/presence';
@@ -19,7 +20,7 @@ interface Row { id: string; group_id: string; author_account_id: string; title: 
 @Injectable()
 export class FamilyHistoryService {
   constructor(@Inject(PG) private readonly pool: Pool, @Inject(KinshipService) private readonly kinship: KinshipService, @Inject(TimelineService) private readonly timeline: TimelineService,
-    @Inject(GovernanceService) private readonly gov: GovernanceService) {
+    @Inject(GovernanceService) private readonly gov: GovernanceService, @Inject(AccessService) private readonly accessSvc: AccessService) {
     gov.register('history.add', (a, x) => this.add(a, x[0] as string, x[1] as Record<string, unknown>));
     gov.register('history.edit', (a, x) => this.edit(a, x[0] as string, x[1] as string, x[2] as Record<string, unknown>));
   }
@@ -30,11 +31,7 @@ export class FamilyHistoryService {
     if (!me || !isId(groupIn)) throw new NotFoundException({ error: 'not_found' });
     const g = (await this.pool.query<{ id: string }>(
       'select k.id from kin_group g join kin_group k on k.id = coalesce(g.merged_into, g.id) where g.id = $1 and k.archived_at is null', [groupIn])).rows[0];
-    const comp = (await this.kinship.componentOf(me.personId)).component;
-    if (!g || !comp) throw new NotFoundException({ error: 'not_found' });
-    const ok = await this.pool.query(`select 1 from membership m join person p on p.id = m.person_id join kin_group k on k.id = m.group_id
-      where (k.id = $1 or k.parent_group_id = $1) and p.component_id = $2 limit 1`, [g.id, comp]);
-    if (!ok.rowCount) throw new NotFoundException({ error: 'not_found' });
+    if (!g || !(await this.accessSvc.inLineageGroup(me.personId, g.id))) throw new NotFoundException({ error: 'not_found' });
     const kin = (await this.kinship.engineFor(me.personId))!;
     return { me, kin, groupId: g.id };
   }

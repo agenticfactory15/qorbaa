@@ -9,10 +9,52 @@ import { familiesOf, type FamilyOf } from './choices';
 // people and links in the caller's transaction, and undoing a whole batch.
 
 export const PURGE_DAYS = 30;
+/** GAP-R6: an uncommitted draft is kept this many days from its last activity. */
+export const DRAFT_DAYS = 14;
 
-/** Persons the batch created: the person each imported record was created with (before any identity link moved it). */
+/**
+ * Persons the batch created: the person each imported record was created with (before any identity link moved it).
+ * A record linked at the commit to someone already in the tree created nobody (its copy is dropped, {@link dropLinkedCopies}).
+ */
 const CREATED_BY_BATCH = `select coalesce((select l.from_person_id from identity_link l where l.record_id = pr.id order by l.at limit 1), pr.person_id)
-                            from person_record pr where pr.import_batch_id = $1`;
+                            from person_record pr where pr.import_batch_id = $1
+                             and not exists (select 1 from identity_link s where s.record_id = pr.id and s.from_person_id = s.to_person_id)`;
+
+/**
+ * F1-08: a record of the file linked at the commit to someone already in the tree is that person, not a new one. The
+ * copy it was written with (now without any record) is removed, and the link keeps the person himself as its origin,
+ * so the result counts it as linked and an undo has nothing of it to delete but the record.
+ */
+export async function dropLinkedCopies(c: PoolClient, batchId: string): Promise<number> {
+  const g = (await c.query<{ id: string; ghost: string }>(
+    `select l.id, l.from_person_id as ghost from identity_link l join person_record pr on pr.id = l.record_id
+      where pr.import_batch_id = $1 and l.state = 'applied' and l.from_person_id <> l.to_person_id
+        and not exists (select 1 from person_record o where o.person_id = l.from_person_id)`, [batchId])).rows;
+  if (!g.length) return 0;
+  const ghosts = [...new Set(g.map(x => x.ghost))];
+  const comps = (await c.query<{ id: string }>('select distinct component_id as id from person where id = any($1::uuid[]) and component_id is not null', [ghosts])).rows.map(r => r.id);
+  await c.query('update identity_link set from_person_id = to_person_id where id = any($1::uuid[])', [g.map(x => x.id)]);
+  for (const t of ['membership', 'person_name', 'privacy_setting']) await c.query(`delete from ${t} where person_id = any($1::uuid[])`, [ghosts]);
+  await c.query('delete from person where id = any($1::uuid[])', [ghosts]);
+  await c.query('delete from kin_graph k where k.component_id = any($1::uuid[]) and not exists (select 1 from person p where p.component_id = k.component_id)', [comps]);
+  return ghosts.length;
+}
+
+/**
+ * GAP-R6: uncommitted drafts whose 14 days from the last activity have passed lose their parsed file and review
+ * (state 'expired'). Only drafts: committed imports, their deferred items and their audit and rollback records stay.
+ */
+export async function expireDrafts(c: Pool | PoolClient): Promise<number> {
+  const r = await c.query<{ id: string }>(
+    `update import_batch set state = 'expired', staging = null
+      where state = 'preview' and coalesce(draft_expires_at, created_at + make_interval(days => $1)) < now() returning id`, [DRAFT_DAYS]);
+  if (r.rowCount) await c.query('delete from import_candidate where batch_id = any($1::uuid[])', [r.rows.map(x => x.id)]);
+  return r.rowCount ?? 0;
+}
+
+/** Why a person the file brought stays after its undo (D-152), for the report. */
+export type KeptReason = 'member' | 'father_of_member' | 'money_help_record' | 'father_of_named' | 'later_relation' | 'later_contribution';
+export interface Undone { kept: number; editsRemoved: number; removed: number; keptPeople: { personId: string; reason: KeptReason }[] }
 
 /** Living unless the file says deceased; unknown when no death is recorded and the birth is more than 100 years ago or missing. */
 export function lifeOf(i: Individual, now: Date): 'alive' | 'deceased' | 'unknown' {
@@ -140,44 +182,206 @@ export async function dependents(c: Pool | PoolClient, id: string, cs: string): 
   return (await laterEdits(c, id, cs)).links;
 }
 
-/**
- * Undo a whole committed batch (§3.7) inside the caller's transaction (the batch row locked by the caller).
- * D-152 (owner, 2026-11-19): always possible. When members joined through it, or anything was done to its people
- * afterwards, it asks for confirmation first (`confirm_needed` with the counts); confirmed, everything the file brought
- * goes, with the later edits on those people, except the registered members and their fathers up the line, who stay.
- */
-export async function undoBatch(c: PoolClient, b: { id: string; changeSet: string }, accountId: string, confirm = false): Promise<{ kept: number; editsRemoved: number }> {
+export interface RollbackAmbiguous {
+  linkId: string;
+  recordId: string;
+  xref: string | null;
+  toPersonId: string;
+  name: string | null;
+}
+
+export interface RollbackPlan {
+  removed: number;
+  kept: number;
+  keptPeople: { personId: string; reason: KeptReason }[];
+  transfers: number;
+  redundantRemoved: number;
+  ambiguous: RollbackAmbiguous[];
+  laterEdits: { links: number; changes: number; data: number; total: number };
+  ownSet: Set<string>;
+  protectedRecords: string[];
+  protectionEvidence: object;
+  why: Map<string, KeptReason>;
+  ends: { rel: string; side: 'from' | 'to'; person: string; own0Id: string; isTwin: boolean }[];
+}
+
+/** Shared read-only planner for U-1 selective rollback preview and execution. */
+export async function planUndoBatch(c: PoolClient, b: { id: string; changeSet: string }): Promise<RollbackPlan> {
   const { id, changeSet: cs } = b;
   if ((await c.query(`select 1 from person_record pr join archived_family_membership a on a.person_id = pr.person_id
                        where pr.import_batch_id = $1 limit 1`, [id])).rowCount) {
     throw Object.assign(new Error('family_archived'), { code409: 'family_archived' });
   }
   const later = await laterEdits(c, id, cs);
-  const dep = later.total;
-  // The batch's own people (created by it) and, of them, the members and their fathers up to the batch's root.
   const own = (await c.query<{ id: string; member: boolean }>(
     `select distinct p.id, p.account_id is not null as member from person p where p.id in (${CREATED_BY_BATCH})`, [id])).rows;
   const ownSet = new Set(own.map(r => r.id));
+  const related = (await c.query<{ record: string; person: string; relation: string }>(
+    `select pr.id as record, pr.person_id as person, r.id as relation
+       from person_record pr join relation r on pr.id in (r.from_record, r.to_record)
+      where pr.import_batch_id = $1 and r.change_set_id is distinct from $2
+      order by pr.id, r.id`, [id, cs])).rows;
+  const contributions = (await c.query<{ person: string; source: string; id: string }>(
+    `select person, source, id::text from (
+       select about_person_id as person, 'post' as source, id from post
+       union all select author_person_id, 'post_author', id from post
+       union all select person_id, 'memory', id from memory_entry
+       union all select person_id, 'event', id from family_event
+       union all select person_id, 'knowledge', id from knowledge_page
+       union all select target_person_id, 'verification', id from verification_case
+       union all select target_person_id, 'governance', id from gov_request
+       union all select person_id, 'note', person_id from private_note
+       union all select person_id, 'declaration', person_id from relative_declaration
+       union all select person_id, 'photo', person_id from person_photo
+       union all select target_person_id, 'change', id from change_set
+         where id <> $2 and kind not in ('gedcom_import', 'founding_import', 'gedcom_rollback')
+           and (payload_json->>'batch') is distinct from ($3::uuid)::text and state = 'applied'
+     ) refs where person = any($1::uuid[]) order by source, id`, [[...ownSet], cs, id])).rows;
   const fathers = new Map<string, string[]>();
   for (const r of (await c.query<{ child: string; father: string }>(
     `select tp.person_id as child, fp.person_id as father from relation r join person_record fp on fp.id = r.from_record join person_record tp on tp.id = r.to_record
-       join person f on f.id = fp.person_id where r.type = 'PARENT_OF' and f.gender = 'm' and tp.person_id = any($1::uuid[])`, [[...ownSet]])).rows) {
+       join person f on f.id = fp.person_id where r.type = 'PARENT_OF' and r.status = 'confirmed' and not r.limited_family_link and f.gender = 'm' and tp.person_id = any($1::uuid[])`, [[...ownSet]])).rows) {
     (fathers.get(r.child) ?? fathers.set(r.child, []).get(r.child)!).push(r.father);
   }
-  const keep = new Set<string>();
-  // Members stay, and anyone a money or help record names (D-100: those records are never deleted), with their fathers.
-  const held = (await c.query<{ id: string }>(
-    `select subject_person_id as id from help_request where subject_person_id = any($1::uuid[])
-     union select nominee_person_id from fund_nomination where nominee_person_id = any($1::uuid[])
-     union select requester_person_id from need_request where requester_person_id = any($1::uuid[])
-     union select requester_person_id from direct_help where requester_person_id = any($1::uuid[])
-     union select organizer_person_id from gathering where organizer_person_id = any($1::uuid[])`, [[...ownSet]])).rows.map(r => r.id);
-  const queue = [...own.filter(r => r.member).map(r => r.id), ...held];
-  while (queue.length) { const p = queue.pop()!; if (keep.has(p) || !ownSet.has(p)) continue; keep.add(p); queue.push(...(fathers.get(p) ?? [])); }
+  const held = (await c.query<{ person: string; source: string; id: string }>(
+    `select person, source, id::text from (
+       select subject_person_id as person, 'help' as source, id from help_request
+       union all select nominee_person_id, 'nomination', id from fund_nomination
+       union all select requester_person_id, 'need', id from need_request
+       union all select requester_person_id, 'direct_help', id from direct_help
+       union all select organizer_person_id, 'gathering', id from gathering
+     ) refs where person = any($1::uuid[]) order by source, id`, [[...ownSet]])).rows;
+  const why = new Map<string, KeptReason>();
+  const members = own.filter(r => r.member).map(r => r.id), named = held.map(row => row.person);
+  for (const p of members) why.set(p, 'member');
+  for (const p of named) if (!why.has(p)) why.set(p, 'money_help_record');
+  const up = (starts: string[], reason: KeptReason) => {
+    const seen = new Set<string>(); const q = [...starts];
+    while (q.length) { const p = q.pop()!; if (seen.has(p)) continue; seen.add(p); for (const f of fathers.get(p) ?? []) if (ownSet.has(f)) { if (!why.has(f)) why.set(f, reason); q.push(f); } }
+  };
+  up(members, 'father_of_member'); up(named, 'father_of_named');
+  for (const row of related) if (ownSet.has(row.person) && !why.has(row.person)) why.set(row.person, 'later_relation');
+  for (const row of contributions) if (!why.has(row.person)) why.set(row.person, 'later_contribution');
+  const keep = new Set(why.keys());
+  const protectedRecords = new Set(related.map(row => row.record));
+  const reviewTransfers: RollbackAmbiguous[] = [];
+
+  const ends: RollbackPlan['ends'] = [];
+  if (keep.size) {
+    const rawEnds = (await c.query<{ rel: string; side: 'from' | 'to'; person: string; record: string; xref: string | null }>(
+      `select r.id as rel, br.id as record, br.legacy_id as xref, case when br.id = r.from_record then 'from' else 'to' end as side, br.person_id as person
+         from relation r
+         join person_record kr on kr.id in (r.from_record, r.to_record)
+         join person_record br on br.id in (r.from_record, r.to_record) and br.id <> kr.id
+        where kr.import_batch_id = $1 and kr.person_id = any($2::uuid[])
+          and br.import_batch_id = $1 and not (br.person_id = any($3::uuid[]))
+          and not (br.id = any($4::uuid[])) and r.change_set_id = $5
+          and r.status = 'confirmed' and not r.limited_family_link
+          and r.type = 'PARENT_OF'
+          and exists (select from identity_link l where l.record_id = br.id and l.to_person_id = br.person_id and l.state = 'applied')
+          and exists (select from membership m join change_set cs on cs.family_id = m.group_id
+                        where cs.id = $5 and m.person_id = br.person_id and m.basis = 'lineage' and m.status = 'active')
+        order by r.id, side`,
+      [id, [...keep], [...ownSet], [...protectedRecords], cs],
+    )).rows;
+    for (const e of rawEnds) {
+      const originals = (await c.query<{ id: string }>(
+        `select id from person_record where person_id = $1 and import_batch_id is distinct from $2
+          order by id limit 2`,
+        [e.person, id],
+      )).rows;
+
+      // Do not transfer onto an endpoint still flagged with a pending ambiguous identity link.
+      const pendingEndpoint = await c.query(
+        `select 1 from identity_link l join person_record pr on pr.id = l.record_id
+          where pr.import_batch_id = $1 and pr.person_id = $2 and l.state = 'pending' limit 1`,
+        [id, e.person],
+      );
+      if (originals.length !== 1 || pendingEndpoint.rowCount) {
+        protectedRecords.add(e.record);
+        reviewTransfers.push({ linkId: e.rel, recordId: e.record, xref: e.xref, toPersonId: e.person, name: null });
+        continue;
+      }
+      const own0 = originals[0]!;
+      const [mine, other] = e.side === 'from' ? ['from_record', 'to_record'] : ['to_record', 'from_record'];
+      const twin = await c.query(
+        `select 1 from relation r join relation x on x.type = r.type and x.id <> r.id and x.${other} = r.${other}
+             and x.status = r.status and x.limited_family_link = r.limited_family_link
+           join person_record xr on xr.id = x.${mine}
+          where r.id = $1 and xr.person_id = $2 and (xr.import_batch_id is distinct from $3) limit 1`,
+        [e.rel, e.person, id],
+      );
+      ends.push({ ...e, own0Id: own0.id, isTwin: !!twin.rowCount });
+    }
+  }
+
+  const pendingLinks = (await c.query<{ link_id: string; record_id: string; xref: string | null; to_person_id: string; name: string | null }>(
+    `select l.id as link_id, l.record_id, pr.legacy_id as xref, l.to_person_id, null::text as name
+       from identity_link l
+       join person_record pr on pr.id = l.record_id
+      where pr.import_batch_id = $1 and l.state = 'pending'
+      order by l.at, l.id`,
+    [id],
+  )).rows;
+
+  const removableCount = (await c.query<{ n: number }>(
+    `select count(distinct pr.person_id)::int as n from person_record pr
+      where pr.import_batch_id = $1
+        and not (pr.person_id = any($2::uuid[]))
+        and not exists (select 1 from person_record o where o.person_id = pr.person_id and o.import_batch_id is distinct from $1)`,
+    [id, [...keep]],
+  )).rows[0]!.n;
+
+  const transfers = ends.filter(e => !e.isTwin).length;
+  const redundantRemoved = ends.filter(e => e.isTwin).length;
+  return {
+    removed: removableCount,
+    kept: keep.size,
+    keptPeople: [...why].map(([personId, reason]) => ({ personId, reason })),
+    transfers,
+    redundantRemoved,
+    ambiguous: [...reviewTransfers, ...pendingLinks.map(l => ({
+      linkId: l.link_id, recordId: l.record_id, xref: l.xref, toPersonId: l.to_person_id, name: l.name,
+    }))],
+    laterEdits: later,
+    ownSet,
+    protectedRecords: [...protectedRecords].sort(),
+    protectionEvidence: { held, contributions, related },
+    why,
+    ends,
+  };
+}
+
+/**
+ * Undo a whole committed batch (§3.7) inside the caller's transaction (the batch row locked by the caller).
+ * D-152 / U-1: safe selective rollback guided by planUndoBatch.
+ */
+export async function undoBatch(c: PoolClient, b: { id: string; changeSet: string }, accountId: string, confirm = false, prepared?: RollbackPlan): Promise<Undone> {
+  const { id, changeSet: cs } = b;
+  const plan = prepared ?? await planUndoBatch(c, b);
+  const later = plan.laterEdits;
+  const dep = later.total;
+  const why = plan.why;
+  const keep = new Set(why.keys());
   if ((keep.size || dep) && !confirm) throw Object.assign(new Error('confirm_needed'), { code409: 'confirm_needed', count: dep, detail: { ...later, kept: keep.size } });
-  // The people who stay leave the batch: their records (and the father links among them) are no longer the file's.
-  if (keep.size) await c.query('update person_record set import_batch_id = null where import_batch_id = $1 and person_id = any($2::uuid[])', [id, [...keep]]);
+  if (keep.size || plan.protectedRecords.length) {
+    await c.query(`update person_record set import_batch_id = null where import_batch_id = $1
+      and (person_id = any($2::uuid[]) or id = any($3::uuid[]))`, [id, [...keep], plan.protectedRecords]);
+  }
+  if (plan.ends.length) {
+    for (const e of plan.ends) {
+      if (e.isTwin) continue;
+      const mine = e.side === 'from' ? 'from_record' : 'to_record';
+      await c.query(`update relation set ${mine} = $2 where id = $1`, [e.rel, e.own0Id]);
+    }
+  }
   const importFamily = (await c.query<{ family_id: string | null }>('select family_id from change_set where id = $1', [cs])).rows[0]?.family_id ?? null;
+  if (plan.ambiguous.length > 0) {
+    await c.query(
+      `insert into audit_log (actor_account_id, action, object_ref, detail) values ($1, $2, $3, $4)`,
+      [accountId, 'import.rollback_ambiguous_referred', `import_batch:${id}`, JSON.stringify({ batchId: id, ambiguous: plan.ambiguous })],
+    );
+  }
   const recs = (await c.query<{ id: string; person_id: string }>('select id, person_id from person_record where import_batch_id = $1', [id])).rows;
   const recIds = recs.map(r => r.id);
   // Undo identity links first: each record goes back to the person it was created with.
@@ -233,7 +437,8 @@ export async function undoBatch(c: PoolClient, b: { id: string; changeSet: strin
   // The rollback is one event too, in the family the import was recorded in (null when that was not known).
   await markExecuted(c, rb.rows[0]!.id, { family: importFamily });
   await c.query(`update import_batch set state = 'rolled_back', rolled_back_at = now(), purge_after = now() + make_interval(days => $2) where id = $1`, [id, PURGE_DAYS]);
-  const left = [...new Set([...touched, ...keep])].filter(p => !persons.includes(p));
+  const removed = new Set(persons);
+  const left = [...new Set([...touched, ...keep])].filter(p => !removed.has(p));
   if (left.length) await refreshComponents(c, left);
-  return { kept: keep.size, editsRemoved: dep };
+  return { kept: keep.size, editsRemoved: dep, removed: plan.removed, keptPeople: [...why].map(([personId, reason]) => ({ personId, reason })) };
 }

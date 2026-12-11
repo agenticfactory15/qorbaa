@@ -2,6 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import type { Pool } from 'pg';
 import type { Kinship } from '@qurba/kinship';
 import { PG } from '../db/db';
+import { inScopeIds, isInScope, kinNodes } from '../access/scope-check';
 import { KinshipService } from '../kinship/kinship.service';
 import { hiddenFrom } from './presence';
 
@@ -64,6 +65,7 @@ export class PolicyService {
     const viewer = await this.subject(viewerPersonId);
     const out = new Set<Field>();
     if (!kin || !owner || !viewer) return out;
+    if (!(await isInScope(this.pool, kin, viewerPersonId, ownerPersonId))) return out;
     const blocked = await this.blockedEither(viewer.accountId, owner.accountId);
     for (const f of fields) if (allowed(kin, viewerPersonId, viewer.gender, owner, f, blocked)) out.add(f);
     return out;
@@ -82,8 +84,11 @@ export class PolicyService {
     if (!kin || !viewer) return out;
     const cand = [...new Set(ids)].filter(x => x !== viewerPersonId && kin.has(x));
     if (!cand.length) return out;
+    const scoped = await inScopeIds(this.pool, kin, viewerPersonId, cand);
+    const scopedCand = cand.filter(x => scoped.has(x));
+    if (!scopedCand.length) return out;
     const rows = (await this.pool.query<{ id: string; account_id: string }>(
-      `select p.id, p.account_id from person p join account a on a.id = p.account_id and a.status = 'active' where p.id = any($1::uuid[]) and p.removed_at is null`, [cand])).rows;
+      `select p.id, p.account_id from person p join account a on a.id = p.account_id and a.status = 'active' where p.id = any($1::uuid[]) and p.removed_at is null`, [scopedCand])).rows;
     const hidden = await hiddenFrom(this.pool, kin, viewerPersonId, rows.map(r => r.id));
     for (const r of rows) {
       if (hidden.has(r.id)) continue;
@@ -100,12 +105,16 @@ export class PolicyService {
     const owner = await this.subject(ownerPersonId);
     const out: Record<Audience, number> = { verified: 0, close: 0, mahrams_women: 0, self: 0 };
     if (!kin || !owner) return out;
+    const nodes = kinNodes(kin, ownerPersonId);
+    if (!nodes.length) return out;
     const r = await this.pool.query<{ id: string; gender: 'm' | 'f'; account_id: string }>(
       `select p.id, p.gender, p.account_id from person p join account a on a.id = p.account_id and a.status = 'active'
-        where p.component_id = (select component_id from person where id = $1) and p.id <> $1
-          and not exists (select 1 from block b where (b.blocker_account_id = p.account_id and b.blocked_account_id = $2) or (b.blocked_account_id = p.account_id and b.blocker_account_id = $2))`,
-      [ownerPersonId, owner.accountId]);
+        where p.id = any($1::uuid[]) and p.id <> $2 and p.removed_at is null
+          and not exists (select 1 from block b where (b.blocker_account_id = p.account_id and b.blocked_account_id = $3) or (b.blocked_account_id = p.account_id and b.blocker_account_id = $3))`,
+      [nodes, ownerPersonId, owner.accountId]);
+    const scopedReach = await inScopeIds(this.pool, kin, ownerPersonId, r.rows.map(x => x.id));
     for (const v of r.rows) {
+      if (!scopedReach.has(v.id)) continue;
       for (const a of ['verified', 'close', 'mahrams_women'] as Audience[]) {
         const s: Subject = { ...owner, audiences: { ...owner.audiences, profile: a } };
         if (allowed(kin, v.id, v.gender, s, 'profile', false)) out[a]++;

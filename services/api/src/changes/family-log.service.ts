@@ -222,12 +222,11 @@ export class FamilyLogService {
     const revertedIds = rows.filter(x => x.state === 'reverted').map(x => x.id);
     const revertedAt = new Map((revertedIds.length ? (await this.pool.query<{ id: string; at: Date }>(
       'select reverts_change_set_id as id, min(executed_at) as at from change_set where reverts_change_set_id = any($1::uuid[]) and executed_at is not null group by 1', [revertedIds])).rows : []).map(x => [x.id, x.at]));
-    // 5. each editor's kinship engine (one per family component).
+    // 5. each editor's kinship engine (keyed by person id).
     const engines = new Map<string, Kinship | null>();
     const engineOf = async (person: string) => {
-      const c = (await this.kinship.componentOf(person)).component ?? person;
-      if (!engines.has(c)) engines.set(c, await this.kinship.engineFor(person));
-      return engines.get(c)!;
+      if (!engines.has(person)) engines.set(person, await this.kinship.engineFor(person));
+      return engines.get(person)!;
     };
 
     const out = new Map<string, FamilyChange>();

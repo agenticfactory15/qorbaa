@@ -1,16 +1,32 @@
 import type { NextFunction, Request, Response } from 'express';
 
-// Defence in depth around the SameSite=Lax session cookie: a state-changing request that carries an Origin header must
-// come from the app's own origin. Requests without Origin (same-origin fetch in some browsers, server-to-server tests)
-// are left to SameSite. Plus basic security headers on every API response.
-const SAFE = new Set(['GET', 'HEAD', 'OPTIONS']);
+import type { Pool } from 'pg';
+import { generalOrigin, publishedHost, requestOrigin } from '../family-apps/host';
+import { appOrigin } from '../identity/mail';
 
-export function originGuard(allowed: string[]) {
-  const ok = new Set(allowed.filter(Boolean).map(o => o.replace(/\/+$/, '')));
-  return (req: Request, res: Response, next: NextFunction) => {
-    const origin = req.get('origin');
-    if (!SAFE.has(req.method) && origin && !ok.has(origin)) { res.status(403).json({ error: 'origin_refused' }); return; }
-    next();
+const SAFE = new Set(['GET', 'HEAD', 'OPTIONS']);
+const HEALTH = new Set(['/healthz', '/readyz']);
+
+export function originGuard(allowed: string[], pool?: Pool) {
+  const trustedOrigins = new Set(allowed);
+  return async (req: Request, res: Response, next: NextFunction) => {
+    if (HEALTH.has(req.path) && (req.method === 'GET' || req.method === 'HEAD')) return next();
+    const supplied = req.get('origin');
+    if (!pool) {
+      if (!SAFE.has(req.method) && supplied && !trustedOrigins.has(supplied)) {
+        res.status(403).json({ error: 'origin_refused' });
+        return;
+      }
+      return next();
+    }
+    const requested = requestOrigin(req);
+    if (!requested) { res.status(403).json({ error: 'origin_refused' }); return; }
+    if (!SAFE.has(req.method) && supplied && supplied !== requested) {
+      res.status(403).json({ error: 'origin_refused' });
+      return;
+    }
+    if (generalOrigin(requested) || await publishedHost(pool, requested)) return next();
+    res.status(404).json({ error: 'app_unavailable', generalOrigin: appOrigin() });
   };
 }
 

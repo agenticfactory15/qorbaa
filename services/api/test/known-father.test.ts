@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { KinshipService } from '../src/kinship/kinship.service';
-import { resetDb, startApp, testUrl, verified, type Ctx } from './helpers';
+import { resetDb, startApp, testUrl, verified, type Ctx, addRelative } from './helpers';
 
 // Owner, 2026-11-25: adding a child never needs the father's name when the father is the man himself or the chosen husband.
 describe.skipIf(!testUrl)('the father is known: no father name is required', () => {
@@ -12,7 +12,7 @@ describe.skipIf(!testUrl)('the father is known: no father name is required', () 
 
   it('a son of a man, with no names at all but his own', async () => {
     const c = await verified(ctx, 'fahd');
-    const res = await ctx.http().post(`/api/persons/${P().fahd}/relatives`).set('cookie', c).send({ relation: 'son', name: { given: 'ريان' }, alive: true });
+    const res = await addRelative(ctx.http(), c, `/api/persons/${P().fahd}/relatives`, { relation: 'son', name: { given: 'ريان' }, alive: true });
     expect(res.status).toBeLessThan(300);
     expect(res.body.error).toBeUndefined();
     expect((await ctx.app.get(KinshipService).engineFor(P().fahd!))!.children(P().fahd!)).toContain(res.body.personId);
@@ -20,8 +20,8 @@ describe.skipIf(!testUrl)('the father is known: no father name is required', () 
 
   it('a daughter of a wife whose husband is chosen', async () => {
     const c = await verified(ctx, 'fahd');
-    const wife = (await ctx.http().post(`/api/persons/${P().fahd}/relatives`).set('cookie', c).send({ relation: 'wife', name: { given: 'منيرة' }, alive: true })).body.personId;
-    const res = await ctx.http().post(`/api/persons/${wife}/relatives`).set('cookie', c).send({ relation: 'daughter', name: { given: 'لمى' }, alive: true, otherParent: P().fahd, options: { match: 'search', shareFather: true, ancestors: [] } });
+    const wife = (await addRelative(ctx.http(), c, `/api/persons/${P().fahd}/relatives`, { relation: 'wife', name: { given: 'منيرة' }, alive: true })).body.personId;
+    const res = await addRelative(ctx.http(), c, `/api/persons/${wife}/relatives`, { relation: 'daughter', name: { given: 'لمى' }, alive: true, otherParent: P().fahd, options: { match: 'search', shareFather: true, ancestors: [] } });
     expect(res.status).toBeLessThan(300);
     expect(res.body.error).toBeUndefined();
     expect((await ctx.app.get(KinshipService).engineFor(P().fahd!))!.children(P().fahd!)).toContain(res.body.personId);

@@ -2,7 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { addRelation, createPerson } from '../src/persons/persons';
 import { refreshComponents } from '../src/kinship/graph';
 import { GovernanceService, type Effect } from '../src/governance/governance.service';
-import { resetDb, startApp, testUrl, verified, type Ctx } from './helpers';
+import { resetDb, startApp, testUrl, verified, type Ctx, addRelative } from './helpers';
 
 // #175: defensive assertions on the governance request state machine, on the synthetic family (D-057) and the
 // disposable *_test database only. Balanced mode, no moderator: two eligible relatives decide.
@@ -17,7 +17,7 @@ describe.skipIf(!testUrl)('governance #175: request states', () => {
   const q = async <T = { id: string }>(sql: string, args: unknown[] = []) => (await ctx.pool.query(sql, args)).rows as T[];
   const family = async () => (await q('select id from kin_group where name = \'الاصطناعي\''))[0]!.id;
   const named = async (given: string) => (await q('select person_id as id from person_name where given = $1', [given])).length;
-  const add = (c: string, to: string, given: string) => http().post(`/api/persons/${to}/relatives`).set('cookie', c).send({ relation: 'son', name: { given }, alive: true, options: { sameNameOk: true } });
+  const add = (c: string, to: string, given: string) => addRelative(http(), c, `/api/persons/${to}/relatives`, { relation: 'son', name: { given }, alive: true, options: { sameNameOk: true } });
   const vote = (c: string, id: string, answer: 'yes' | 'no') => http().post(`/api/governance/requests/${id}/vote`).set('cookie', c).send({ answer });
   const states = async (id: string) => (await q<{ state: string; failure: string | null }>('select state, failure from gov_request where id = $1', [id]))[0]!;
 
@@ -118,8 +118,7 @@ describe.skipIf(!testUrl)('governance #175: request states', () => {
       await ctx.pool.query("insert into family_policy (family_id, version, mode, rules) values ($1, 1, 'conservative', '{}')", [family]);
     }
 
-    const added = await ctx.http().post(`/api/persons/${people.fahd}/relatives`).set('cookie', cf)
-      .send({ relation: 'son', name: { given: 'ماجد اختبار' }, alive: true, options: { sameNameOk: true } });
+    const added = await addRelative(ctx.http(), cf, `/api/persons/${people.fahd}/relatives`, { relation: 'son', name: { given: 'ماجد اختبار' }, alive: true, options: { sameNameOk: true } });
     expect(added.status).toBe(200);
     expect(added.body.pending).toMatchObject({ approval: 'MODERATOR_APPROVAL', category: 'add_paternal' });
     const id = added.body.pending.id;

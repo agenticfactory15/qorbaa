@@ -1,7 +1,10 @@
 import { BadRequestException, ConflictException, HttpException, HttpStatus, Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { assertPendingInvite } from '../join/claims';
 import { hiddenFrom } from '../policy/presence';
 import { track } from '../analytics/analytics';
 import type { Pool } from 'pg';
+import { kinNodes } from '../access/access.service';
+import { inScopeIds } from '../access/scope-check';
 import { PG } from '../db/db';
 import { appOrigin } from '../identity/mail';
 import { BULK_MAX, INVITES_PER_DAY, InvitesService } from '../invites/invites.service';
@@ -73,6 +76,7 @@ export class InviteSendService {
     const myName = (await this.pool.query<{ given: string }>('select given from person_name where person_id = $1', [me?.personId])).rows[0]?.given ?? '';
     const out: PreparedInvite[] = [];
     for (const id of ids) {
+      await assertPendingInvite(this.pool, this.kinship, accountId, id); // D-272: only one's own spouse and children while pending
       let crossRelation: string | null = null;
       try {
         await this.relatives.access(accountId, id);
@@ -84,13 +88,29 @@ export class InviteSendService {
         crossRelation = linked.relation;
       }
       if (id === me?.personId) throw new BadRequestException({ error: 'not_for_self' });
+      if (me) {
+        const linked = (await this.pool.query<{ matched_person_id: string }>('select matched_person_id from person_family_link where person_id = $1 and matched_person_id is not null', [id])).rows[0];
+        if (linked) {
+          const { focusedPerson } = await limitedRelatives(this.pool, me.personId, accountId, { id: linked.matched_person_id, local: false });
+          if (!focusedPerson || focusedPerson.veiled) throw new NotFoundException({ error: 'not_found' });
+        }
+      }
       const p = (await this.pool.query<{ given: string; saved: boolean; life_status: string }>(
         `select pn.given, ${signInSaved('p.account_id')} as saved, p.life_status from person p join person_name pn on pn.person_id = p.id where p.id = $1`, [id])).rows[0]!;
       // Joined for good only once he saved his sign-in (D-092); before that a new invitation reopens his account.
       if (p.saved) throw new ConflictException({ error: 'already_joined', personId: id });
       if (p.life_status === 'deceased') throw new ConflictException({ error: 'deceased', personId: id });
       const token = await this.invites.createPersonal(accountId, id, p.given);
-      const link = `${appOrigin()}/i/${token}`;
+      const hosts = process.env.FAMILY_APPS_ENABLED === '1' ? (await this.pool.query<{ subdomain_label: string }>(
+        `update family_app fa set first_exposed_at = coalesce(fa.first_exposed_at, now())
+          from membership m join kin_group g on g.id = m.group_id
+         where m.person_id = $1 and m.basis = 'lineage' and m.status = 'active'
+           and g.kind = 'family' and g.archived_at is null and g.merged_into is null
+           and fa.kin_group_id = g.id and fa.status = 'published' and fa.entitlement_state in ('trial','active','grace')
+         returning fa.subdomain_label`, [id])).rows : [];
+      const destination = new URL(appOrigin());
+      if (hosts.length === 1) destination.hostname = `${hosts[0]!.subdomain_label}.${destination.hostname}`;
+      const link = `${destination.origin}/i/${token}`;
       const kin = me ? await this.kinship.engineFor(me.personId) : null;
       out.push({ personId: id, name: p.given, link, text: inviteText(p.given, myName, link, crossRelation ?? (kin && me ? relationWord(kin, me.personId, id) : null)) });
     }
@@ -104,13 +124,18 @@ export class InviteSendService {
     if (!me) return [];
     const kin = await this.kinship.engineFor(me.personId);
     if (!kin) return [];
-    const r = await this.pool.query<{ id: string; given: string; invited: boolean }>(
-      `select p.id, pn.given,
-              exists (select 1 from invite i join person_record pr on pr.id = i.person_record_id where pr.person_id = p.id and i.inviter_account_id = $2) as invited
-         from person p join person_name pn on pn.person_id = p.id
-        where p.component_id = (select component_id from person where id = $1) and p.id <> $1 and not ${signInSaved('p.account_id')} and p.life_status <> 'deceased'`,
-      [me.personId, accountId],
-    );
+    const candidates = kinNodes(kin, me.personId).filter(x => x !== me.personId);
+    const scoped = await inScopeIds(this.pool, kin, me.personId, candidates, { allowUnattachedFamilyNodes: true });
+    const scopedIds = [...scoped];
+    const r = scopedIds.length
+      ? await this.pool.query<{ id: string; given: string; invited: boolean }>(
+        `select p.id, pn.given,
+                exists (select 1 from invite i join person_record pr on pr.id = i.person_record_id where pr.person_id = p.id and i.inviter_account_id = $2) as invited
+           from person p join person_name pn on pn.person_id = p.id
+          where p.id = any($1::uuid[]) and p.id <> $3 and not ${signInSaved('p.account_id')} and p.life_status <> 'deceased'`,
+        [scopedIds, accountId, me.personId],
+      )
+      : { rows: [] as { id: string; given: string; invited: boolean }[] };
     const hidden = await hiddenFrom(this.pool, kin, me.personId, r.rows.map(x => x.id)); // D-101
     r.rows.splice(0, r.rows.length, ...r.rows.filter(x => !hidden.has(x.id)));
     const names = new Map(r.rows.map(x => [x.id, x.given]));

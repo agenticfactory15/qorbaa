@@ -1,4 +1,5 @@
 import { BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { AccessService, IN_LINEAGE_FAMILY_SQL } from '../access/access.service';
 import { GovernanceService } from '../governance/governance.service';
 import { cityLabel } from '../locations/catalog';
 import type { Pool } from 'pg';
@@ -27,7 +28,7 @@ const AGE_BANDS: AgeBand[] = ['youth', 'middle', 'elders'];
 /** ages: owner's note 20 (2026-11-17): adult age bands to invite (null = every adult); minors stay a separate choice. */
 export interface Target { ancestorId: string | null; city: string | null; gender: 'm' | 'f' | null; minors: boolean; ages?: AgeBand[] | null }
 interface Row {
-  id: string; component_id: string; organizer_account_id: string; organizer_person_id: string; hide_organizer: boolean; kind: string; title: string; idea: string | null;
+  id: string; family_id: string | null; organizer_account_id: string; organizer_person_id: string; hide_organizer: boolean; kind: string; title: string; idea: string | null;
   target: Target; invited: string[]; state: string; meet_date: string | null; meet_time: string | null; place: string | null; details: string | null; cancel_reason: string | null;
   attended: number | null; created_at: Date; updated_at: Date;
 }
@@ -41,6 +42,7 @@ export class GatheringsService {
     @Inject(PolicyService) private readonly policy: PolicyService,
     @Inject(TimelineService) private readonly timeline: TimelineService,
     @Inject(GovernanceService) private readonly gov: GovernanceService,
+    @Inject(AccessService) private readonly access: AccessService,
   ) {
     gov.register('gatherings.create', (a, x) => this.create(a, x[0] as Record<string, unknown>)); // #152: run again once approved
   }
@@ -48,9 +50,10 @@ export class GatheringsService {
   private async me(accountId: string) {
     const p = await personOfAccount(this.pool, accountId);
     if (!p) throw new ForbiddenException({ error: 'no_person' });
-    const comp = (await this.kinship.componentOf(p.personId)).component;
+    const familyId = await this.access.activeLineageFamilyId(p.personId);
+    const familyIds = await this.access.activeLineageFamilyIds(p.personId);
     const kin = (await this.kinship.engineFor(p.personId))!;
-    return { ...p, accountId, comp: comp!, kin };
+    return { ...p, accountId, familyId, familyIds, kin };
   }
 
   /** All ancestors of x through both parents (a gathering «عند الجد الرابع» includes his daughters' children). */
@@ -78,13 +81,15 @@ export class GatheringsService {
     return { ancestorId: ancestorId as string | null, city, gender, minors: o.minors === true, ages: ages.length && ages.length < AGE_BANDS.length ? ages : null };
   }
 
-  /** The members a target reaches: joined, living, confirmed relatives of the organiser, not blocked either way. */
-  async targetMembers(me: { personId: string; accountId: string; kin: Kinship }, t: Target): Promise<string[]> {
+  /** The members a target reaches: joined, living, confirmed lineage relatives of the organiser's family, not blocked either way. */
+  async targetMembers(me: { personId: string; accountId: string; familyId: string | null; kin: Kinship }, t: Target): Promise<string[]> {
+    if (!me.familyId) return [];
     const rows = (await this.pool.query<{ id: string; account_id: string; gender: 'm' | 'f'; birth_year: number | null; birth_calendar: string | null; city: string | null; city_id: number | null }>(
       `select p.id, p.account_id, p.gender, p.birth_year, p.birth_calendar, p.city, p.city_id from person p
-        where p.component_id = (select component_id from person where id = $1) and p.account_id is not null and p.life_status <> 'deceased' and p.id <> $1
+        where p.removed_at is null and p.account_id is not null and p.life_status <> 'deceased' and p.id <> $1
+          and ${IN_LINEAGE_FAMILY_SQL('p.id', '$3::uuid')}
           and not exists (select 1 from block b where (b.blocker_account_id = $2 and b.blocked_account_id = p.account_id) or (b.blocked_account_id = $2 and b.blocker_account_id = p.account_id))`,
-      [me.personId, me.accountId])).rows;
+      [me.personId, me.accountId, me.familyId])).rows;
     const now = new Date().getUTCFullYear();
     const out: string[] = [];
     for (const r of rows) {
@@ -114,8 +119,8 @@ export class GatheringsService {
     const me = await this.me(accountId);
     const anc = this.nasab(me.kin, me.personId);
     const names = new Map((await this.pool.query<{ person_id: string; given: string }>('select person_id, given from person_name where person_id = any($1::uuid[])', [anc])).rows.map(x => [x.person_id, x.given]));
-    const cityRows = (await this.pool.query<{ id: string; city: string; city_id: number | null }>(
-      `select p.id, p.city, p.city_id from person p where p.component_id = $1 and p.account_id is not null and p.city is not null and p.id <> $2`, [me.comp, me.personId])).rows;
+    const cityRows = me.familyId ? (await this.pool.query<{ id: string; city: string; city_id: number | null }>(
+      `select p.id, p.city, p.city_id from person p where p.removed_at is null and p.account_id is not null and p.city is not null and p.id <> $2 and ${IN_LINEAGE_FAMILY_SQL('p.id', '$1::uuid')}`, [me.familyId, me.personId])).rows : [];
     const cities = new Set<string>();
     for (const r of cityRows) {
       if (!(await this.policy.visible(me.personId, r.id, ['city'])).has('city')) continue;
@@ -155,8 +160,8 @@ export class GatheringsService {
     if (gated) return gated as never;
     const id = await tx(this.pool, async c => {
       const g = await c.query<{ id: string }>(
-        `insert into gathering (component_id, organizer_account_id, organizer_person_id, hide_organizer, kind, title, idea, target, invited) values ($1, $2, $3, $4, $5, $6, $7, $8, $9) returning id`,
-        [me.comp, accountId, me.personId, b.hideOrganizer === true, b.kind, title, idea, JSON.stringify(target), invited]);
+        `insert into gathering (family_id, organizer_account_id, organizer_person_id, hide_organizer, kind, title, idea, target, invited) values ($1, $2, $3, $4, $5, $6, $7, $8, $9) returning id`,
+        [me.familyId, accountId, me.personId, b.hideOrganizer === true, b.kind, title, idea, JSON.stringify(target), invited]);
       for (const [i, q] of qs.entries()) await c.query('insert into gathering_question (gathering_id, ord, text, multi, options) values ($1, $2, $3, $4, $5)', [g.rows[0]!.id, i, q.text, q.multi, q.options]);
       for (const a of invited) await c.query(`insert into inbox_item (account_id, kind, object_ref, dedupe_key) values ($1, 'gathering', $2, $3) on conflict do nothing`, [a, `gathering:${g.rows[0]!.id}`, `gathering:${g.rows[0]!.id}:idea`]);
       return g.rows[0]!.id;
@@ -185,7 +190,11 @@ export class GatheringsService {
 
   async list(accountId: string) {
     const me = await this.me(accountId);
-    const rows = (await this.pool.query<Row>(`select *, meet_date::text as meet_date from gathering where component_id = $1 and (organizer_account_id = $2 or $2 = any(invited)) order by created_at desc limit 50`, [me.comp, accountId])).rows;
+    const rows = (await this.pool.query<Row>(
+      `select *, meet_date::text as meet_date from gathering
+        where (family_id = any($1::uuid[]) or family_id is null)
+          and (organizer_account_id = $2 or $2 = any(invited))
+        order by created_at desc limit 50`, [me.familyIds, accountId])).rows;
     const answered = new Set((await this.pool.query<{ gathering_id: string }>('select gathering_id from gathering_response where account_id = $1', [accountId])).rows.map(x => x.gathering_id));
     const out = [];
     for (const r of rows) out.push({ id: r.id, kind: r.kind, kindName: KIND_NAME[r.kind], title: r.title, state: r.state, date: r.meet_date, createdAt: r.created_at.toISOString(), organizer: await this.organizer(r, me), mine: r.organizer_account_id === accountId, answered: answered.has(r.id), invited: r.invited.length });
@@ -311,11 +320,11 @@ export class GatheringsService {
    */
   async summary(accountId: string) {
     const me = await this.me(accountId);
-    const rows = (await this.pool.query<{ kind: string; n: number }>(
-      `select kind, count(*)::int as n from gathering where component_id = $1 and state = 'done' and updated_at > now() - interval '180 days' group by kind`, [me.comp])).rows;
+    const rows = me.familyIds.length ? (await this.pool.query<{ kind: string; n: number }>(
+      `select kind, count(*)::int as n from gathering where family_id = any($1::uuid[]) and state = 'done' and updated_at > now() - interval '180 days' group by kind`, [me.familyIds])).rows : [];
     const total = rows.reduce((s, x) => s + x.n, 0);
     const mine = (await this.pool.query<{ id: string; title: string; kind: string }>(
-      `select id, title, kind from gathering where component_id = $1 and state = 'done' and (organizer_account_id = $2 or $2 = any(invited)) order by updated_at desc limit 5`, [me.comp, accountId])).rows;
+      `select id, title, kind from gathering where (family_id = any($1::uuid[]) or family_id is null) and state = 'done' and (organizer_account_id = $2 or $2 = any(invited)) order by updated_at desc limit 5`, [me.familyIds, accountId])).rows;
     return {
       lately: total >= 2 ? { total, byKind: rows.map(x => ({ kind: x.kind, name: KIND_NAME[x.kind], n: x.n })) } : null,
       mine: mine.map(x => ({ id: x.id, title: x.title, kindName: KIND_NAME[x.kind] })),

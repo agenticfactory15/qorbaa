@@ -1,14 +1,19 @@
+import { getAppEligibility, selectPrimaryFamilyApp } from '../family-apps/api';
+import { syncPush } from '../notifications/push';
+import { getHostBranding } from '../family-apps/branding';
+import { signInFromGeneral } from './family-handoff';
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { getTheme, setTheme, type Theme } from '../frame/theme';
 import { useInFrame } from '../frame/AppFrame';
 import { LogoMark } from '../Logo';
+import { BrandHeader, useHostBranding } from '../family-apps/branding';
 import { Avatar, PhotoPicker } from '../photo/Photo';
 import { replayTour } from '../frame/Tour';
 import { toArabicDigits } from '@qurba/calendar';
 import { PushCard } from '../notifications/PushPrompts';
 import { GoogleButton } from './GoogleButton';
 import {
-  addPassword, ApiError, changePassword, deviceName, endSession, errorText, forgot, getMe, getMethods, getSessions, googleHref, googleText,
+  addPassword, ApiError, changePassword, deviceName, endSession, errorText, forgot, getMe, getMethods, getSessions, googleHref, googleText, inviteReturnPath,
   isInAppBrowser, login, logout, resendVerify, resetPassword, verifyEmail, type Me, type Methods, type SessionRow,
 } from './api';
 
@@ -21,13 +26,18 @@ const codeOf = (e: unknown) => (e instanceof ApiError ? e.code : 'unknown');
 export function Shell({ children, busy = false }: { children: ReactNode; busy?: boolean }) {
   // Inside the app frame the logo is already in the top bar.
   const framed = useInFrame();
+  const { app: hostApp } = useHostBranding();
   return (
     <main className="screen invite" aria-busy={busy}>
       {!framed && (
-        <header className="brand brand-sm">
-          <LogoMark size={40} />
-          <span className="wordmark-sm">قُربى</span>
-        </header>
+        hostApp ? (
+          <BrandHeader />
+        ) : (
+          <header className="brand brand-sm">
+            <LogoMark size={40} />
+            <span className="wordmark-sm">قُربى</span>
+          </header>
+        )
       )}
       {children}
     </main>
@@ -163,7 +173,9 @@ export function ChooseSignIn({ later = false }: { later?: boolean } = {}) {
 /** /sign-in: a member on a new device. Accounts are never created here: they come only from the family check (D-051). */
 export function SignIn({ search = '' }: { search?: string }) {
   const methods = useMethods();
-  const g = googleText(new URLSearchParams(search).get('google') ?? '');
+  const params = new URLSearchParams(search);
+  const returnTo = inviteReturnPath(params.get('returnTo'));
+  const g = googleText(params.get('google') ?? '');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -174,7 +186,7 @@ export function SignIn({ search = '' }: { search?: string }) {
     e.preventDefault();
     if (busy) return;
     setBusy(true); setError(null);
-    try { await login(email, password); window.location.assign('/account'); } catch (err) { setError(errorText(codeOf(err))); setPassword(''); } finally { setBusy(false); }
+    try { await login(email, password); window.location.assign(returnTo ?? '/account'); } catch (err) { setError(errorText(codeOf(err))); setPassword(''); } finally { setBusy(false); }
   }
   async function sendReset(e: FormEvent) {
     e.preventDefault();
@@ -219,7 +231,13 @@ export function SignIn({ search = '' }: { search?: string }) {
         <Heading>الدخول إلى قُربى</Heading>
         {g && <p className={g.ok ? 'note' : 'alert'} role={g.ok ? 'status' : 'alert'}>{g.text}</p>}
         {methods === 'offline' && <p className="alert" role="alert">{errorText('offline')}</p>}
-        {m?.google && <GoogleButton href={googleHref('signin')} kind="signin" />}
+        {m?.google && <GoogleButton href={googleHref('signin', returnTo)} kind="signin" />}
+        {getHostBranding()?.centralOrigin && (
+          <button type="button" className="btn quiet" onClick={() => {
+            const central = getHostBranding()?.centralOrigin;
+            if (central) void signInFromGeneral(central, returnTo).catch(() => setError(errorText('offline')));
+          }}>تابع بجلسة قُربى العامة</button>
+        )}
         {m && <InAppNote google={m.google} />}
       </section>
       <form className="flow" onSubmit={submit} noValidate>
@@ -403,6 +421,38 @@ function Sessions() {
 }
 
 /** /account: how this member signs in. The rest of the app arrives in later updates. */
+function PrimaryFamilyApp() {
+  const { app } = useHostBranding();
+  const appId = app?.id;
+  const [available, setAvailable] = useState(false);
+  const [selected, setSelected] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(false);
+  useEffect(() => {
+    if (!appId) return;
+    void getAppEligibility().then(result => {
+      setAvailable(result.apps.some(candidate => candidate.id === appId));
+      setSelected(result.primaryAppId === appId);
+    }).catch(() => undefined);
+  }, [appId]);
+  if (!appId || !available) return null;
+  return (
+    <section className="flow">
+      {selected ? <p className="note" role="status">هذا تطبيق العائلة الأساسي لحسابك.</p> : (
+        <button type="button" className="btn quiet" disabled={busy} onClick={() => {
+          setBusy(true);
+          setError(false);
+          void selectPrimaryFamilyApp(appId).then(() => {
+            setSelected(true);
+            return syncPush(appId);
+          }).catch(() => setError(true)).finally(() => setBusy(false));
+        }}>اختر هذا التطبيق تطبيقًا أساسيًا</button>
+      )}
+      {error && <p className="alert" role="alert">تعذّر اختيار التطبيق. أعد المحاولة.</p>}
+    </section>
+  );
+}
+
 export function Account({ search = '' }: { search?: string }) {
   const [me, setMe] = useState<Me | null | 'out' | 'offline'>(null);
   const methods = useMethods();
@@ -442,6 +492,7 @@ export function Account({ search = '' }: { search?: string }) {
       <section className="flow">
         <Heading>حسابي</Heading>
       </section>
+      <PrimaryFamilyApp />
       <MyPhoto />
       <PendingConfirmations />
       <PushCard lead="التنبيهات غير مفعّلة على هذا الجهاز" />

@@ -55,7 +55,8 @@ Set them in the API container only. The API **refuses to start** in production (
 | `GOOGLE_CLIENT_SECRET` | optional (with the id) | `<secret>` | Google sign-in |
 | `VAPID_PUBLIC_KEY` | optional | from `npx web-push generate-vapid-keys` | Web Push. Without it no push is sent and the app says so |
 | `VAPID_PRIVATE_KEY` | optional (with the public key) | `<secret>` | Web Push |
-| `VAPID_SUBJECT` | with VAPID | `mailto:ops@qurba.example` | Contact for the push services |
+| `VAPID_SUBJECT` | with VAPID | `mailto:ops@qorbaa.com` | Contact for the push services (must match a valid domain/email for APNs when `FAMILY_APPS_ENABLED=1`) |
+| `FAMILY_APPS_ENABLED` | no (`0` default) | `1` (staging/R1 only) | Enables independent family app subdomains, per-host manifests, SSO handoff & branded push (`FAMILY-APPS-INFRA-PLAN.md`) |
 | `PUSH_WORKER` | no | `off` | Stops the in-process push worker (e.g. on a second instance) |
 | `MAINTENANCE_WORKER` | no | `off` | Stops the hourly retention job on this instance (help-request narratives 90 days after closure, import staging after 30 days, ended sessions, old sign-in and rate-limit rows). Leave it on in at least one instance; several instances are safe (advisory lock) |
 | `PUSH_EXTRA_HOSTS` | no | (unset) | Comma-separated extra push-service hosts. Push subscriptions are accepted only for https endpoints on known push services (FCM, Apple, Mozilla, Windows). **Leave unset in production**; only tests use it |
@@ -121,7 +122,7 @@ DATABASE_URL=postgres://qurba_owner:<password>@db:5432/qurba node services/api/d
 # prints "applied: 0NN_….sql, …" or "up to date"
 ```
 
-- Migrations are plain SQL files `services/api/migrations/NNN_*.sql`, applied in order, each in its own transaction, recorded in `schema_migration`. As of this page: `001` to `017`, all additive except that `017` drops the fund's licence check (D-100); `015` and `016` widen check constraints; `015` adds two indexes; `017` adds `privacy_setting.presence_audience`. `GET /readyz` returns the number applied.
+- Migrations are plain SQL files `services/api/migrations/NNN_*.sql`, applied in order, each in its own transaction, recorded in `schema_migration`. As of this page: `001` to `017`, all additive except that `017` drops the fund's licence check (D-100); `015` and `016` widen check constraints; `015` adds two indexes; `017` adds `privacy_setting.presence_audience`. `GET /readyz` returns the number applied. **Release 1 family applications** add additive migrations `063`–`072` and wildcard Caddy/DNS routing detailed in [FAMILY-APPS-INFRA-PLAN.md](FAMILY-APPS-INFRA-PLAN.md).
 - **Never run** `seed-demo` or `seed-large` on production (they insert invented families). `seed-large` is for load tests on staging only.
 - First super admin (once, by the operator, on the server):
 

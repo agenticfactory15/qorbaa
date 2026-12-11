@@ -89,3 +89,70 @@ The family content moderator (D-070) does not approve imports; he handles report
 - **Founding import (2026-11-13, D-091):** built as an operator command on the server (`docs/operations/FOUNDING-IMPORT.md`) and extended to the admin console by D-159: check → trial with a reconciliation report → commit only on a 100 % match → first invitation → rollback while nobody has joined. 100,000 individuals commit in about 11 s in the container (G14 target 5 min); measure again on the production server. Family ids of imported people are computed in memory (they link only to each other until an anchor is confirmed).
 - **Not built yet:** the father's legacy app (FR-016) in its own format, if it cannot export GEDCOM.
 - **Confirmations (FR-026):** the anchor and every «هو نفسه» are pending identity links; the affected person confirms if registered, otherwise two close verified relatives (not the author); one «لا» rejects. Until then the imported branch is its own island and nobody in the family sees it. `/confirmations` lists what waits for the member, including changes opened before he joined.
+
+## 8. Import decisions, server slice (WP1, #234 D07/D08/GAP-R6, F1-01…F1-10; 2026-12-10)
+
+- **Rows and lists.** Every person of a draft is in exactly one list: `newPeople`, `matchedPeople`, `unconnected`,
+  `skipped` (no name or sex, or «تخطَّ»), `left` («لا تضفه»), `ask` (a suggestion near the anchor), `deferred` («أجّل»).
+  `GET /api/imports/:id/rows?list=&offset=&limit=&q=&anchorXref=&anchorPersonId=` pages any list (and `people`,
+  `issues`) with its true `total`, by names (name, father, grandfather, family, years); the xref is secondary. A page is
+  at most 1,000 rows. The plan returns its lists in full with `totals` and `paged`; the view's `people` and `issues`
+  are first pages (2,000 / 500) with `totals` and `paged`.
+- **Decisions.** `POST /api/imports/:id/decisions` `{ action: add|skip|leave_out|same|defer, xrefs | category | list+q,
+  personId?, anchorXref, anchorPersonId }`; `POST …/bulk-preview` (same body) returns `{ count, dependents, ambiguous }`
+  and stores nothing; `POST …/decisions/:decisionId/undo`. Stored in `import_decision` (append-only; undo sets
+  `undone_at`). The state of each row is the replay of the active decisions, so an undo is exact. «هو نفسه» in bulk is
+  refused (`bulk_merge_refused`); a row with more than one candidate is never decided in bulk (left untouched, reported
+  in `ambiguous`). **Precedence:** a row a stored decision covers follows its latest active decision; the body's
+  `same`/`skip` still apply to the rows no decision covers (the current screen).
+- **Commit (D08).** The commit needs the plan's `planHash` (`plan_hash_required`) and refuses a stale one
+  (`plan_changed`). The hash covers the tree around the anchor (graph version, names and the facts the engine reads),
+  the batch's candidates, the stored decisions, the anchor, and the normalized body choices (`same`, `skip` with
+  `leaveNew`, `sameInFile`, `rootPersonId`, `fill`, `edits`, `families`, `spousesOwn`, family-group membership), so a
+  choice changed after the plan is refused. The plan is sent with `leaveNew` (the new people left out) so it hashes the
+  same choices the commit sends; the screen keeps «استورد» disabled until the plan of the current choices has arrived.
+  The commit computes the hash on its own transaction (no second pool connection). A decision and its undo lock the
+  batch row and re-check `preview`, so neither can race a commit. The
+  result adds `created`, `linked` (pending or applied links; a record linked at the commit leaves no copy person) and
+  `deferred`; deferred rows are kept in `import_deferred` with the minimal data to complete them.
+- **Drafts (GAP-R6).** `draft_expires_at` = 14 days from the last activity (upload, plan, decision, undo, encoding).
+  `POST /api/imports/purge-expired` and the maintenance job set expired drafts to `expired` and remove their staging
+  and candidates; a commit is then `410 draft_expired`. Committed imports keep their deferred items, decisions, change
+  sets and rollback records; only their staging goes after 30 days, as before.
+- **Undo after commit (D-152/#224).** The response carries `rollback: { removed, kept, keptPeople: [{ personId,
+  reason: member | father_of_member | money_help_record | father_of_named }] }`. A kept person's link to someone who
+  was already in the tree (such as the anchor) moves to that person's own record (the one no import brought, first),
+  so the kept line stays attached; when the same link already exists there, the import's copy is deleted instead.
+- `POST /api/imports/purge-expired` needs a member with a person in the tree (`no_person` otherwise); it only removes
+  drafts past their time. No index on `import_decision(account_id)`: no query reads by it.
+- **Review screen (WP1 UI, 2026-12-10).** `apps/web/src/imports/ImportReview.tsx` with `ImportScreen.tsx`. The new
+  people («الجدد») and the unsettled «هو نفسه» questions («الملتبسون») are regions with their true total; each row is
+  told apart by name, father, grandfather and years (never the xref). «حدّد الكل» and the row checkboxes feed one bar,
+  «الإجراء على المحدّدين» (أضفهم / لا تضفهم / أجّلهم; no «هو نفسه» or merge there): a choice first asks
+  `bulk-preview` and says «سيشمل هذا n …» and how many ambiguous rows stay untouched; only «أكّد القرار» posts
+  `decisions`, always with the `xrefs` of the rows the screen holds (never `category`, which the server would rebuild
+  from the anchor alone). The row checkboxes sit under «حدّد للإجراء الجماعي»: they pick rows for one action and do not
+  say who is added. The selection and its preview are cleared after a decision, an undo, «لا تضف أحدًا منهم», and when
+  the plan's lists change; focus then moves to «قراراتك». «أجّل» on a row opens «سبب التأجيل» and
+  posts `{ action: 'defer', xrefs: [x], reason }`. «قراراتك» lists the active decisions, each with «ألغِ القرار».
+  A «هو نفسه» question shows «في الملف» beside «في الشجرة» (father and years). A long list shows «يُعرض n من m» and
+  «اعرض المزيد» (then `rows?list=…&offset=`). An open draft says «تنتهي مسودتك في» its Umm al-Qura date; an expired
+  draft, or a commit answered `410 draft_expired`, says so with «ارفع الملف من جديد». After the commit, «نتيجة الاستيراد»
+  shows what the commit did (أُضيف / رُبط / أُجّل), and «بقي عليك إكمالها (n)» the deferred items with their reasons.
+  «أراجعهم اسمًا اسمًا» keeps the per-person choice and corrections (D-149). The anchor note is announced with
+  `aria-live`, so the bulk preview is the screen's one `status` (it is mounted when the preview arrives: a status
+  mounted empty beforehand would be the one the acceptance test reads).
+- **Server additions for the screen.** `plan.newPeople` rows carry `name, father, grandfather, birthYear, deathYear`
+  (one helper, `rowFieldsOf`, serves the plan and the rows endpoint; `family` stays the family he joins). Each
+  `plan.ask` entry (and `view.candidates`) carries `file` (the file row) and `tree` (`{ name, father, birthYear,
+  deathYear }`), the tree side only as the tree shows it: `null` for a woman whose name is hidden from him (D-101,
+  D-154), who is also «كريمة» in the candidate's own `name` and `nasab` (plan, view and rows); for everyone else the
+  name and father (lineage), with the years only when the policy's profile field allows it (`allowed`, D-050, D-147,
+  D-160), so an unregistered person, a private profile and a block either way look the same (D-046). `POST
+  …/decisions` takes an optional `reason` with «أجّل» (control characters and bidi overrides removed; at most 200
+  characters: `reason_too_long`; not text: `reason_invalid`; ignored for other actions), stored in `import_decision.reason` (migration 064, still append-only) and kept with the
+  deferred item (`view.deferred[].reason`, and `import_deferred.reason` at the commit; the default text otherwise).
+- **Limits kept (they refuse with an error or say so):** `MAX_INDIVIDUALS` 100,000 and 50 MB (`gedcom_too_many`,
+  `gedcom_too_large`); `MAX_DUPLICATES` 500 in-file pairs, reported by the `many_duplicates` issue; the Excel check
+  lists its first 500 problems with their count in the message; the anchor picker's type-ahead shows 40 (the full search
+  is the rows endpoint).

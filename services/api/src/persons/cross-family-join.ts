@@ -1,5 +1,6 @@
 import type { Db, Gender } from './persons';
 import { lineageGroup } from './persons';
+import { limitedRelatives } from './limited-relatives';
 import { matchRelative } from './relative-match';
 
 // Owner's report (2026-11-24): «لم يظهر لي ان زوجتي انضمت عندما سجلت في عائلتها». A person can be recorded in two
@@ -96,6 +97,12 @@ export async function suggestLinks(c: Db, personId: string): Promise<void> {
     if (match.kind !== 'one' || match.person.id !== personId) continue;
     for (const account of await directAccounts(c, candidate.id)) {
       if (account === self) continue;
+      if (joined.gender === 'f') {
+        const viewer = (await c.query<{ id: string }>(
+          'select id from person where account_id = $1 and removed_at is null', [account])).rows[0];
+        const allowed = viewer && (await limitedRelatives(c, viewer.id, account, { id: personId, local: false })).focusedPerson;
+        if (!allowed || allowed.veiled) continue;
+      }
       const { rows: [created] } = await c.query<{ id: string }>(
         `insert into family_link_suggestion (person_id, candidate_id, family_id, account_id) values ($1, $2, $3, $4)
          on conflict do nothing returning id`, [candidate.id, personId, family, account]);

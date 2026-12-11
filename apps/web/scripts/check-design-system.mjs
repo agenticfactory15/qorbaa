@@ -1,7 +1,8 @@
 // Fails when the web app uses a colour, font or radius that does not come from the design system (D-066/D-067, AGENTS.md §0).
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, extname } from 'node:path';
-const root = new URL('..', import.meta.url).pathname;
+import { fileURLToPath } from 'node:url';
+const root = fileURLToPath(new URL('..', import.meta.url));
 const tokens = JSON.parse(readFileSync(join(root, '../../design-system/tokens.json'), 'utf8'));
 const light = Object.fromEntries(tokens.color.tokens.map(t => [t.name, t.value.light.toUpperCase()]));
 const problems = [];

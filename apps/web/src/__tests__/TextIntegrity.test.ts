@@ -82,7 +82,8 @@ describe('the installed app (store readiness)', () => {
   it('the offline shell keeps the launch script, so an offline start does not load the page as a script', () => {
     const sw = readFileSync(join(web, 'public/sw.js'), 'utf8');
     expect(sw).toMatch(/'\/launch\.js'/);
-    expect(sw).toMatch(/qurba-shell-v2/);
+    // Bumped from v2 to v3 under D-288 (U-8 PWA update cache versioning).
+    expect(sw).toMatch(/qurba-shell-v3/);
   });
 
   it('opens offline from the built files it kept, and never keeps family data', () => {

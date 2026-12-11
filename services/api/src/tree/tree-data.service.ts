@@ -3,6 +3,8 @@ import type { Pool } from 'pg';
 import { normalizeName } from '@qurba/arabic';
 import { writeGedcom, type OutPerson } from '@qurba/gedcom';
 import { PG } from '../db/db';
+import { kinNodes } from '../access/access.service';
+import { inScopeIds } from '../access/scope-check';
 import { KinshipService } from '../kinship/kinship.service';
 import { RateLimiter } from '../identity/rate-limit';
 import { hiddenFrom } from '../policy/presence';
@@ -47,16 +49,20 @@ export class TreeDataService {
     if (!me) throw new NotFoundException({ error: 'no_person' });
     const kin = await this.kinship.engineFor(me.personId);
     if (!kin) throw new NotFoundException({ error: 'no_person' });
-    const r = await this.pool.query<Row>(
-      `select p.id, pn.given, p.gender, p.life_status, p.account_id, p.birth_calendar, p.birth_year, p.death_calendar, p.death_year,
-              g.id as group_id, coalesce(g.name, pn.family) as family
-         from person p join person_name pn on pn.person_id = p.id
-         left join lateral (select g.id, g.name from membership m join kin_group g on g.id = m.group_id
-                             where m.person_id = p.id and m.basis = 'lineage' and m.status = 'active' and g.kind = 'family' order by g.id limit 1) g on true
-        where p.component_id = (select component_id from person where id = $1) and p.removed_at is null
-          and not exists (select from block b where (b.blocker_account_id = $2 and b.blocked_account_id = p.account_id)
-                                                  or (b.blocked_account_id = $2 and b.blocker_account_id = p.account_id))`,
-      [me.personId, accountId]);
+    const nodes = kinNodes(kin, me.personId);
+    const scopedIds = [...(await inScopeIds(this.pool, kin, me.personId, nodes, { allowUnattachedFamilyNodes: true }))];
+    const r = scopedIds.length
+      ? await this.pool.query<Row>(
+        `select p.id, pn.given, p.gender, p.life_status, p.account_id, p.birth_calendar, p.birth_year, p.death_calendar, p.death_year,
+                g.id as group_id, coalesce(g.name, pn.family) as family
+           from person p join person_name pn on pn.person_id = p.id
+           left join lateral (select g.id, g.name from membership m join kin_group g on g.id = m.group_id
+                               where m.person_id = p.id and m.basis = 'lineage' and m.status = 'active' and g.kind = 'family' order by g.id limit 1) g on true
+          where p.id = any($1::uuid[]) and p.removed_at is null
+            and not exists (select from block b where (b.blocker_account_id = $2 and b.blocked_account_id = p.account_id)
+                                                    or (b.blocked_account_id = $2 and b.blocker_account_id = p.account_id))`,
+        [scopedIds, accountId])
+      : { rows: [] as Row[] };
     const rows = new Map(r.rows.filter(x => kin.has(x.id)).map(x => [x.id, x]));
     const masked = await hiddenFrom(this.pool, kin, me.personId, rows.keys());
     return { me: me.personId, kin, rows, masked };
@@ -130,9 +136,9 @@ export class TreeDataService {
     // His own entries that are not connected to his tree (an import waiting for its link, a relative added apart).
     const apart = await this.pool.query<{ id: string; given: string; batch: string | null }>(
       `select distinct on (p.id) p.id, pn.given, pr.import_batch_id as batch from person_record pr join person p on p.id = pr.person_id join person_name pn on pn.person_id = p.id
-        where pr.created_by = $1 and p.removed_at is null and p.component_id is distinct from (select component_id from person where id = $2)
+        where pr.created_by = $1 and p.removed_at is null and not (p.id = any($2::uuid[]))
           and not exists (select from person_record o where o.person_id = p.id and o.created_by is distinct from $1)
-        order by p.id limit ${PER_CODE + 1}`, [accountId, me]);
+        order by p.id limit ${PER_CODE + 1}`, [accountId, kinNodes(kin, me)]);
     for (const x of apart.rows) {
       counts.not_connected = (counts.not_connected ?? 0) + 1;
       if (counts.not_connected > PER_CODE) continue;

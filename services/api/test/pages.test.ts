@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { seal } from '../src/relatives/notes.crypto';
-import { resetDb, startApp, testUrl, verified, type Ctx } from './helpers';
+import { resetDb, startApp, testUrl, verified, type Ctx, addRelative } from './helpers';
 
 // Relationship memory (FR-040, D-032, NFR-022), وفاء (FR-098), elders (FR-051), lineage card (FR-024, D-030), family page (FR-020).
 describe.skipIf(!testUrl)('relatives pages', () => {
@@ -107,7 +107,7 @@ describe.skipIf(!testUrl)('relatives pages', () => {
   it('#85: a person\'s descendants through his sons and daughters, each once; first names spelled alike counted together', async () => {
     const cf = await verified(ctx, 'fahd');
     const add = async (parent: string, relation: string, given: string, extra: Record<string, unknown> = {}) =>
-      (await http().post(`/api/persons/${parent}/relatives`).set('cookie', cf).send({ relation, name: { given }, alive: true, options: { sameNameOk: true }, ...extra })).body.personId as string;
+      (await addRelative(http(), cf, `/api/persons/${parent}/relatives`, { relation, name: { given }, alive: true, options: { sameNameOk: true }, ...extra })).body.personId as string;
     // فهد's children: سعود and مريم; مريم's son «عبدالله»; سعود's son «عبد الله»; a grandson of both lines once.
     const s1 = await add(P().fahd!, 'son', 'سعود'), d1 = await add(P().fahd!, 'daughter', 'مريم');
     await add(d1, 'son', 'عبدالله'); await add(s1, 'son', 'عبدالله');

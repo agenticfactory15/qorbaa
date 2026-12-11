@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { KinshipService } from '../src/kinship/kinship.service';
-import { resetDb, startApp, testUrl, verified, type Ctx } from './helpers';
+import { resetDb, startApp, testUrl, verified, type Ctx, addRelative } from './helpers';
 
 // Owner, 2026-11-25: the family moderator merges duplicates at once, without confirmation requests; others keep the flow.
 describe.skipIf(!testUrl)('«هو نفسه» for the family moderator', () => {
@@ -18,7 +18,7 @@ describe.skipIf(!testUrl)('«هو نفسه» for the family moderator', () => {
     return group;
   };
   // A copy of Saad's son «خالد» (not a member), made by mistake.
-  const copy = async (c: string) => (await http().post(`/api/persons/${P().saad}/relatives`).set('cookie', c).send({ relation: 'son', name: { given: 'خالد' }, options: { sameNameOk: true } })).body.personId as string;
+  const copy = async (c: string) => (await addRelative(http(), c, `/api/persons/${P().saad}/relatives`, { relation: 'son', name: { given: 'خالد' }, options: { sameNameOk: true } })).body.personId as string;
 
   it('a member who does not moderate still gets a pending confirmation', async () => {
     const c = await verified(ctx, 'fahd');

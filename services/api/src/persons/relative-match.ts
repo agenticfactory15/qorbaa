@@ -21,11 +21,26 @@ export async function relativeFamilies(c: Db, name: string, homeId: string | nul
       order by home desc, g.name, g.id limit 20`, [name, homeId])).rows;
 }
 
-interface Candidate { id: string; component: string; ancestors: string[] }
+interface Candidate { id: string; component: string | null; ancestors: string[] }
 
 /** Match only typed values. Recorded parent links take precedence over the imported name chain. */
-export async function matchRelative(c: Db, node: string, group: string | null, gender: Gender, given: string, ancestors: string[]) {
-  const { rows } = await c.query<Candidate>(`
+export async function matchRelative(
+  c: Db,
+  node: string,
+  group: string | null,
+  gender: Gender,
+  given: string,
+  ancestors: readonly string[],
+  hide?: (ids: string[]) => Promise<Set<string>>,
+  viewerAccount?: string,
+) {
+  let after: string | null = null;
+  let first: Candidate | undefined;
+  let count = 0;
+  let withMoreNames = 0;
+  const next = ancestors.length < 10 ? ancestors.length + 2 : null;
+  for (;;) {
+    const { rows }: { rows: Candidate[] } = await c.query<Candidate>(`
     select p.id, p.component_id as component, coalesce(nullif(line.names, '{}'), pn.ancestor_names) as ancestors
       from person p join person_name pn on pn.person_id = p.id
       left join lateral (
@@ -48,12 +63,27 @@ export async function matchRelative(c: Db, node: string, group: string | null, g
      where p.id <> $1 and p.removed_at is null and p.gender = $3 and pn.search_key = $4
        and (case when $2::uuid is null then p.component_id = (select component_id from person where id = $1)
                  else exists (select from membership m where m.person_id = p.id and m.group_id = $2 and m.status = 'active' and m.basis = 'lineage') end)
+       and ($6::uuid is null or p.id > $6)
+       and not exists (
+         select from block b where (b.blocker_account_id = $7 and b.blocked_account_id = p.account_id)
+                                or (b.blocker_account_id = p.account_id and b.blocked_account_id = $7))
        and not exists (select from unnest($5::text[]) with ordinality as typed(name, depth)
          where relative_name_key((coalesce(nullif(line.names, '{}'), pn.ancestor_names))[typed.depth::int]) <> typed.name)
-     order by p.id limit 201`, [node, group, gender, normalizeName(given), ancestors.map(normalizeName)]);
-  if (rows.length > 200) return { kind: 'ambiguous' as const, next: ancestors.length < 10 ? ancestors.length + 2 : null };
-  const matches = rows.filter(row => ancestors.every((name, index) => sameName(name, row.ancestors?.[index] ?? '')));
-  if (!matches.length) return { kind: 'none' as const };
-  if (matches.length === 1) return { kind: 'one' as const, person: matches[0]! };
-  return { kind: 'ambiguous' as const, next: matches.filter(row => row.ancestors?.[ancestors.length]).length > 1 && ancestors.length < 10 ? ancestors.length + 2 : null };
+     order by p.id limit 200`, [node, group, gender, normalizeName(given), ancestors.map(normalizeName), after, viewerAccount ?? null]);
+    const matched = rows.filter(row => ancestors.every((name, index) => sameName(name, row.ancestors?.[index] ?? '')));
+    const hidden = hide && matched.length ? await hide(matched.map(row => row.id)) : new Set<string>();
+    // F3-11: page through candidates without using their raw number to classify the result.
+    for (const candidate of matched) {
+      if (hidden.has(candidate.id)) continue;
+      first ??= candidate;
+      count++;
+      if (candidate.ancestors?.[ancestors.length]) withMoreNames++;
+      if (count >= 2 && (next === null || withMoreNames >= 2)) return { kind: 'ambiguous' as const, next };
+    }
+    if (rows.length < 200) break;
+    after = rows.at(-1)!.id;
+  }
+  if (count > 1) return { kind: 'ambiguous' as const, next: null };
+  if (first) return { kind: 'one' as const, person: first };
+  return { kind: 'none' as const };
 }

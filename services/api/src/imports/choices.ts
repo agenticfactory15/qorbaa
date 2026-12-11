@@ -31,10 +31,40 @@ export function nasabOf(s: Analysis): (x: string) => string {
   };
 }
 
+/** D07/F1-05: what tells a row of the file apart, by names first (the xref is a separate, secondary field). */
+export interface RowFields { name: string; father: string | null; grandfather: string | null; family: string | null; birthYear: number | null; deathYear: number | null }
+/** The names and years of each person of the file, as the review rows and the plan's lists show them. */
+export function rowFieldsOf(s: Analysis): (x: string) => RowFields | null {
+  const { byX, fatherOf } = fathers(s);
+  const given = (x: string | undefined) => (x && byX.get(x) ? byX.get(x)!.given || null : null);
+  return (x: string) => {
+    const i = byX.get(x);
+    if (!i) return null;
+    const f = fatherOf.get(x);
+    return { name: i.given, father: given(f), grandfather: given(f ? fatherOf.get(f) : undefined), family: i.surname, birthYear: i.birth?.year ?? null, deathYear: i.death?.year ?? null };
+  };
+}
+
 /**
  * «من أنت في هذا الملف؟» and «ابحث عن شخص في الملف»: the WHOLE file searched by names in order (D-094). Each person comes
  * with his lineage up to the fifth father and how many others in the file share his three-part name.
  */
+/**
+ * D-094 and D07: the names typed, matched in order against a person's line (his name, his father's, his grandfather's…),
+ * the last word as a prefix. Shared by the file search and the paged review rows. No words: everyone matches.
+ */
+export function fileMatcher(s: Analysis, q: unknown): (x: string) => boolean {
+  const { byX, fatherOf } = fathers(s);
+  const words = (typeof q === 'string' ? q : '').split(/\s+/).map(w => normalizeName(w)).filter(w => w && w !== normalizeName('بن') && w !== normalizeName('بنت'));
+  if (!words.length) return () => true;
+  return (x: string) => {
+    const names: string[] = [];
+    for (let cur: string | undefined = x; cur && byX.get(cur) && names.length < Math.min(words.length, 6); cur = fatherOf.get(cur)) names.push(normalizeName(byX.get(cur)!.given ?? '؟'));
+    return words.length <= names.length && words.every((w, j) => j === words.length - 1 ? names[j]!.startsWith(w) : names[j] === w);
+  };
+}
+
+/** `max` keeps the anchor picker a short type-ahead list; the full, paged search is the review rows (D07). */
 export function searchFile(s: Analysis, q: unknown, max = 40): FilePerson[] {
   const { byX, fatherOf } = fathers(s);
   const motherOf = new Map<string, string>();
@@ -48,16 +78,13 @@ export function searchFile(s: Analysis, q: unknown, max = 40): FilePerson[] {
   const key3 = (x: string) => chain(x).slice(0, 3).map(n => normalizeName(n)).join('|');
   const count3 = new Map<string, number>();
   for (const i of s.individuals) if (i.given) { const k = key3(i.xref); count3.set(k, (count3.get(k) ?? 0) + 1); }
-  const words = (typeof q === 'string' ? q : '').split(/\s+/).map(w => normalizeName(w)).filter(w => w && w !== normalizeName('بن') && w !== normalizeName('بنت'));
+  const match = fileMatcher(s, q);
   const out: FilePerson[] = [];
   for (const i of s.individuals) {
     if (!i.given) continue;
+    // D-094: names by position (his name, his father's, his grandfather's, then the 4th, 5th…), as typed in order.
+    if (!match(i.xref)) continue;
     const c = chain(i.xref);
-    if (words.length) {
-      const names = c.map(n => normalizeName(n));
-      // D-094: names by position (his name, his father's, his grandfather's, then the 4th, 5th…), as typed in order.
-      if (words.length > names.length || !words.every((w, j) => j === words.length - 1 ? names[j]!.startsWith(w) : names[j] === w)) continue;
-    }
     const bin = i.sex === 'f' ? ' بنت ' : ' بن ';
     out.push({ xref: i.xref, nasab: c[0] + (c.length > 1 ? bin + c.slice(1).join(' بن ') : '') + (i.surname ? ` ${i.surname}` : ''),
       sex: i.sex, birthYear: i.birth?.year ?? null, deceased: !!i.deceased, sameName: (count3.get(key3(i.xref)) ?? 1) - 1, line: line(i.xref), mother: motherOf.get(i.xref) ?? null });
@@ -152,7 +179,7 @@ export function familiesOf(s: Analysis, o: { mode?: 'member' | 'family'; group?:
 export function familyChoices(v: unknown, known: Set<string>): Map<string, FamilyChoice> {
   const out = new Map<string, FamilyChoice>();
   if (!v || typeof v !== 'object' || Array.isArray(v)) return out;
-  for (const [x, c] of Object.entries(v as Record<string, unknown>).slice(0, 20_000)) if (known.has(x) && (c === 'family' || c === 'none')) out.set(x, c);
+  for (const [x, c] of Object.entries(v as Record<string, unknown>)) if (known.has(x) && (c === 'family' || c === 'none')) out.set(x, c);
   return out;
 }
 
@@ -173,7 +200,7 @@ export function mergeSame<T extends Analysis>(s: T, pairs: unknown): { s: T; mer
   const into = new Map<string, string>();
   const root = (x: string): string => { let cur = x; for (let n = 0; n < 1000 && into.has(cur); n++) cur = into.get(cur)!; return cur; };
   const merged: [string, string][] = [];
-  for (const p of Array.isArray(pairs) ? pairs.slice(0, 1000) : []) {
+  for (const p of Array.isArray(pairs) ? pairs : []) { // only pairs the file check suggested act (at most MAX_DUPLICATES)
     const a = (p as { a?: unknown })?.a, b = (p as { b?: unknown })?.b;
     if (typeof a !== 'string' || typeof b !== 'string' || !(allowed.has(`${a}|${b}`) || allowed.has(`${b}|${a}`))) continue;
     const ra = root(a), rb = root(b);
