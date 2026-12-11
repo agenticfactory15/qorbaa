@@ -216,7 +216,17 @@ def family_smoke(probe):
     assert 'no-store' in headers.get('cache-control',''),'General manifest must not be cached'
 
 def health(host='qorbaa.com',path='/readyz',remote=False):
-    conn=http.client.HTTPSConnection(host,443,context=ssl.create_default_context(),timeout=20)
+    context=ssl.create_default_context()
+    # Cloudflare Origin CA is intentionally not in browser/public CA stores.
+    # Pin the operator-installed certificate for loopback-origin probes only;
+    # keep hostname/expiry checks and public trust unchanged at the edge.
+    origin_cert=FAMILY_TLS/'origin.pem'
+    if not remote and origin_cert.is_file():
+        if origin_cert.is_symlink() or origin_cert.stat().st_uid!=0 or origin_cert.stat().st_mode & 0o022:
+            raise RuntimeError('Origin TLS probe certificate must be root-owned and non-writable by others')
+        context.load_verify_locations(cafile=str(origin_cert))
+        context.verify_flags |= ssl.VERIFY_X509_PARTIAL_CHAIN
+    conn=http.client.HTTPSConnection(host,443,context=context,timeout=20)
     if not remote:conn._create_connection=lambda address,timeout=None,source_address=None:socket.create_connection(('127.0.0.1',443),timeout,source_address)
     try:
         conn.request('GET',path);r=conn.getresponse();return r.status,dict((k.lower(),v) for k,v in r.getheaders()),r.read()
@@ -359,6 +369,9 @@ def rollback(state=None):
         if not info or info.get('Id')!=ids[s]:raise RuntimeError('Rollback image for '+s+' is missing or no longer '+ids[s][:19]+'; nothing was switched. Operator review required (public-release.py review-rollback).')
     for s in ['api','web']:old['services'][s].pop('build',None);old['services'][s]['image']=refs[s]
     for s in ['api','web']:old['services'][s].pop('healthcheck',None)
+    # web may depend on api:service_healthy. The old schema-count readiness
+    # check cannot be reused after an additive upgrade, but liveness can.
+    old['services']['api']['healthcheck']={'test':['CMD','node','-e',"fetch('http://127.0.0.1:3000/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"],'interval':'10s','timeout':'5s','retries':18,'start_period':'10s'}
     if state.get('old_compose_raw'):
         raw=json.loads(pathlib.Path(state['old_compose_raw']).read_text())
         for s,svc in old['services'].items():restore_env_files(svc,raw['services'].get(s,{}))
@@ -492,11 +505,12 @@ def upgrade(check_only=False):
     testpass=RUN/'test-password';write(testpass,'disposable-mvp-test\n',0o644)
     testnotes=RUN/'test-notes';write(testnotes,base64.b64encode(bytes([1])*32).decode()+'\n',0o644)
     run(D+['network','create','--internal',testnet],stdout=subprocess.DEVNULL)
+    testsubnet=json.loads(out(D+['network','inspect',testnet]))[0]['IPAM']['Config'][0]['Subnet']
     def start(args):
         value=out(D+['run','-d']+args);containers.append(value);return value
     def testapi(image,name,dbname='qorbaa_pilot',old=False):
         args=['--name',name,'--network',testnet,'--network-alias','api','--mount',f'type=bind,src={testpass},dst=/run/secrets/db_password,readonly']
-        args+=['--mount',f'type=bind,src={testnotes},dst=/run/secrets/notes_key,readonly','-e','APP_ORIGIN=https://web:8443','-e','NODE_ENV=production','-e','DB_NAME='+dbname,'-e','MAINTENANCE_WORKER=off','-e','PUSH_WORKER=off']
+        args+=['--mount',f'type=bind,src={testnotes},dst=/run/secrets/notes_key,readonly','-e','APP_ORIGIN=https://web:8443','-e','NODE_ENV=production','-e','DB_NAME='+dbname,'-e','TRUST_PROXY='+testsubnet,'-e','MAINTENANCE_WORKER=off','-e','PUSH_WORKER=off']
         return start(args+[image])
     def ready(id,path='/readyz'):
         for _ in range(90):
@@ -575,7 +589,9 @@ def upgrade(check_only=False):
         write(RUN/'report.json',json.dumps(report,indent=2))
         write(MVP/'LAST-REPORT.json',json.dumps(report,indent=2),0o644)
         print('MVP V3 READY: '+ORIGIN+' — commit '+target+' — migrations '+str(EXPECTED_MIGRATIONS)+' — no Basic Authentication. Report: '+str(RUN/'report.json'),flush=True)
-    except Exception:
+    except Exception as error:
+        # Keep the triggering gate failure even if rollback itself fails.
+        write(RUN/'switch-failure.json',json.dumps({'stage':CURRENT_STAGE,'exception':type(error).__name__,'assertion':str(error) if isinstance(error,AssertionError) else None}))
         rollback(state);raise
     # A maintenance failure after a healthy deployment is a warning, never a reason to roll it back.
     stage('storage-after-deploy')

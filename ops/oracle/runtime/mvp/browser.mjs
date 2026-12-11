@@ -38,9 +38,14 @@ try{
  const upload=await api('/api/imports?name=oracle-synthetic.ged','POST',ged,true);
  if(upload.status!==200||upload.body.state!=='preview')throw Error('GEDCOM preview failed');
  const id=upload.body.id;
- const commit=await api('/api/imports/'+id+'/commit','POST',{anchorXref:'@I1@',anchorPersonId:tree.body.me});
- if(commit.status!==200||commit.body.state!=='committed')throw Error('GEDCOM commit failed');
- const undo=await api('/api/imports/'+id+'/rollback','POST',{confirm:true});
+ const choices={anchorXref:'@I1@',anchorPersonId:tree.body.me};
+ const plan=await api('/api/imports/'+id+'/plan','POST',choices);
+ if(plan.status!==200||!plan.body.planHash)throw Error('GEDCOM plan failed');
+ const commit=await api('/api/imports/'+id+'/commit','POST',{...choices,planHash:plan.body.planHash});
+ if(commit.status!==200||commit.body.state!=='committed')throw Error('GEDCOM commit failed: '+commit.status+' '+String(commit.body.error??commit.body.state));
+ const undoPreview=await api('/api/imports/'+id+'/rollback/preview','POST',{});
+ if(undoPreview.status!==200||!/^[a-f0-9]{64}$/.test(undoPreview.body.fingerprint??''))throw Error('GEDCOM rollback preview failed');
+ const undo=await api('/api/imports/'+id+'/rollback','POST',{confirm:true,fingerprint:undoPreview.body.fingerprint});
  if(undo.status!==200)throw Error('GEDCOM rollback failed');
  await page.goto(origin+'/import');await page.waitForLoadState('networkidle');
  if(failures.length)throw Error('Browser page errors: '+failures.length);
