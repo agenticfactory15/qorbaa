@@ -77,7 +77,13 @@ export class PushService implements OnModuleInit, OnModuleDestroy {
 
   config() { return { enabled: this.sender.enabled, publicKey: this.sender.publicKey, categories: CATEGORIES }; }
 
-  private async isEligibleForApp(accountId: string, kinGroupId: string): Promise<boolean> {
+  private async isEligibleForApp(accountId: string, appId: string): Promise<boolean> {
+    if (!UUID_RE.test(appId)) return false;
+    const appOk = (await this.pool.query<{ kin_group_id: string }>(
+      `select kin_group_id from family_app where id = $1::uuid and status = 'published' and entitlement_state in ('trial', 'active', 'grace')`,
+      [appId],
+    )).rows[0];
+    if (!appOk) return false;
     const p = (await this.pool.query<{ id: string }>(
       `select p.id
          from person p
@@ -90,7 +96,7 @@ export class PushService implements OnModuleInit, OnModuleDestroy {
     )).rows[0];
     if (!p) return false;
     const { groups } = await this.access.appEligible(p.id);
-    return groups.some(g => g.id === kinGroupId);
+    return groups.some(g => g.id === appOk.kin_group_id);
   }
 
   async subscribe(accountId: string, b: { endpoint?: unknown; keys?: { p256dh?: unknown; auth?: unknown }; standalone?: unknown; appId?: unknown }) {
@@ -100,12 +106,12 @@ export class PushService implements OnModuleInit, OnModuleDestroy {
     let appId: string | null = null;
     if (b.appId !== undefined && b.appId !== null && b.appId !== '') {
       if (typeof b.appId !== 'string' || !UUID_RE.test(b.appId)) throw new BadRequestException({ error: 'app_invalid' });
-      const appOk = (await this.pool.query<{ kin_group_id: string }>(
-        `select kin_group_id from family_app where id = $1::uuid and status = 'published' and entitlement_state in ('trial', 'active', 'grace')`,
+      const appExists = await this.pool.query(
+        `select 1 from family_app where id = $1::uuid and status = 'published' and entitlement_state in ('trial', 'active', 'grace')`,
         [b.appId],
-      )).rows[0];
-      if (!appOk) throw new BadRequestException({ error: 'app_invalid' });
-      if (!(await this.isEligibleForApp(accountId, appOk.kin_group_id))) {
+      );
+      if (!appExists.rowCount) throw new BadRequestException({ error: 'app_invalid' });
+      if (!(await this.isEligibleForApp(accountId, b.appId))) {
         throw new ForbiddenException({ error: 'ineligible_app' });
       }
       appId = b.appId;

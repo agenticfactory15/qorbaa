@@ -52,17 +52,21 @@ export async function inScopeIds(
   if (!alive.has(viewerPersonId)) return out;
 
   const pathStepMap = new Map<string, string[]>();
-  const extraPathIds = new Set<string>();
-  if (opts.allowUnattachedFamilyNodes) {
-    for (const id of uniq) {
-      if (!alive.has(id) || id === viewerPersonId || !kin.has(id) || !kin.connected(viewerPersonId, id)) continue;
+  const spouseMap = new Map<string, string[]>();
+  const extraIds = new Set<string>();
+  for (const id of uniq) {
+    if (!alive.has(id) || id === viewerPersonId || !kin.has(id) || !kin.connected(viewerPersonId, id)) continue;
+    const spouses = kin.marriages(id).filter(m => !m.ended).map(m => m.spouse).filter(x => UUID_RE.test(x));
+    spouseMap.set(id, spouses);
+    for (const s of spouses) extraIds.add(s);
+    if (opts.allowUnattachedFamilyNodes) {
       const steps = kin.path(viewerPersonId, id).map(s => s.id).filter(x => UUID_RE.test(x));
       pathStepMap.set(id, steps);
-      for (const s of steps) extraPathIds.add(s);
+      for (const s of steps) extraIds.add(s);
     }
   }
 
-  const famQueryIds = [...new Set([...queryIds, ...extraPathIds])];
+  const famQueryIds = [...new Set([...queryIds, ...extraIds])];
   const famRes = await pool.query<{ person_id: string; group_id: string }>(
     `select m.person_id, g.id as group_id
        from membership m
@@ -90,6 +94,12 @@ export async function inScopeIds(
     if (id === viewerPersonId) { out.add(id); continue; }
     if (!kin.has(id) || !kin.connected(viewerPersonId, id)) continue;
     if (kin.close(viewerPersonId, id)) { out.add(id); continue; }
+    // Direct spouse of a viewer's close or same-family relative sits in the nuclear family tree view.
+    const spouses = spouseMap.get(id) ?? [];
+    if (spouses.some(s => kin.close(viewerPersonId, s) || sharesFamily(famMap.get(s), viewerFamilies))) {
+      out.add(id);
+      continue;
+    }
     const targetFamilies = famMap.get(id);
     if (sharesFamily(targetFamilies, viewerFamilies)) { out.add(id); continue; }
     if (!viewerFamilies.size && (!targetFamilies || !targetFamilies.size)) { out.add(id); continue; }

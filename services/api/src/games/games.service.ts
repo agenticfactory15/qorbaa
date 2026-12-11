@@ -270,11 +270,41 @@ export class GamesService {
   private async championsData(me: Me) {
     const { start: since, end } = championsMonth();
     const inMonth = (r: RoundRow) => r.played_at >= since && r.played_at < end;
-    const rounds = (await this.pool.query<RoundRow & { opt: boolean | null }>(
+    const kinIds = kinNodes(me.kin, me.personId);
+    const groupRows = kinIds.length ? (await this.pool.query<{ person_id: string; group_id: string }>(
+      `select m.person_id, coalesce(g.merged_into, g.id) as group_id
+         from membership m join person p on p.id = m.person_id join kin_group g on g.id = m.group_id left join kin_group c on c.id = g.merged_into
+        where p.id = any($1::uuid[]) and p.removed_at is null and m.basis = 'lineage' and m.status = 'active' and g.kind = 'family'
+          and g.archived_at is null and c.archived_at is null`, [kinIds])).rows : [];
+    const groupsOf = new Map<string, Set<string>>(), groupSize = new Map<string, number>();
+    for (const r of groupRows) {
+      if (!me.kin.has(r.person_id)) continue;
+      const set = groupsOf.get(r.person_id) ?? new Set<string>();
+      if (!set.has(r.group_id)) groupSize.set(r.group_id, (groupSize.get(r.group_id) ?? 0) + 1);
+      set.add(r.group_id); groupsOf.set(r.person_id, set);
+    }
+    const maleFather = (x: string) => me.kin.parents(x).find(p => me.kin.male(p));
+    let famId: string | null = null;
+    for (let x: string | undefined = me.personId, n = 0; x && n < 60 && !famId; x = maleFather(x), n++) {
+      const gs = [...(groupsOf.get(x) ?? [])];
+      if (gs.length) famId = gs.sort((a, b) => (groupSize.get(b) ?? 0) - (groupSize.get(a) ?? 0) || a.localeCompare(b))[0]!;
+    }
+    const memo = new Map<string, boolean>();
+    const inFamily = (x: string, depth = 0): boolean => {
+      if (x === me.personId) return true;
+      const known = memo.get(x); if (known !== undefined) return known;
+      const gs = groupsOf.get(x);
+      let v = false;
+      if (gs) v = !!famId && gs.has(famId);
+      else if (depth < 60) { const f = maleFather(x); v = !!f && inFamily(f, depth + 1); }
+      memo.set(x, v); return v;
+    };
+    const scopedKinIds = kinIds.filter(id => inFamily(id));
+    const rounds = scopedKinIds.length ? (await this.pool.query<RoundRow & { opt: boolean | null }>(
       `select r.person_id, r.game, r.score, r.score_pi, r.played_at, r.mode, s.champions_opt_in as opt
          from game_round r join person p on p.id = r.person_id left join game_setting s on s.person_id = r.person_id
-        where p.removed_at is null and (p.id = $1 or ${SAME_LINEAGE_FAMILY_SQL('p.id', '$1::uuid')})
-          and r.mode <> 'guest' and r.rules = 2 and r.played_at < $2`, [me.personId, end])).rows;
+        where p.id = any($1::uuid[]) and p.removed_at is null
+          and r.mode <> 'guest' and r.rules = 2 and r.played_at < $2`, [scopedKinIds, end])).rows : [];
     const optIn = new Set(rounds.filter(r => r.opt).map(r => r.person_id));
     const visible = await this.visibleResults(me, [...optIn]);
     const names = await this.names([...optIn]);
