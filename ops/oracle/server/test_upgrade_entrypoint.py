@@ -139,6 +139,14 @@ class UpgradeEntrypoint(unittest.TestCase):
         restore=next(i for i,c in enumerate(host.calls) if 'pg_restore' in c and '--exit-on-error' in c)
         self.assertLess(probes[-1],restore)
         self.assertTrue((run/'isolated-restore.log').is_file())
+    def test_browser_api_trusts_only_its_isolated_proxy_network(self):
+        host=Host()
+        self.run_upgrade(host,'isolated-proxy',check_only=True)
+        apis=[c for c in host.calls if 'run' in c and '-d' in c and any('APP_ORIGIN=https://web:8443'==x for x in c)]
+        self.assertTrue(apis)
+        for command in apis:
+            self.assertIn('TRUST_PROXY=172.20.0.0/16',command)
+            self.assertNotIn('TRUST_PROXY=true',command)
     def test_rebuilding_the_same_commit_keeps_the_first_runs_images_and_tags(self):
         host=Host();self.run_upgrade(host,'run-one',check_only=True)
         first={t:i for t,i in host.tags.items() if t.endswith('-run-one')}

@@ -1,9 +1,32 @@
-import importlib.util,pathlib,unittest
+import importlib.util,pathlib,unittest,tempfile,ssl
 from unittest import mock
 RUNTIME=pathlib.Path(__file__).resolve().parents[1]/'runtime'
 spec=importlib.util.spec_from_file_location('family_ingress_release',RUNTIME/'mvp-upgrade.py')
 r=importlib.util.module_from_spec(spec);spec.loader.exec_module(r)
 class FamilyIngress(unittest.TestCase):
+    def test_origin_probe_rejects_untrusted_certificate_file(self):
+        for uid,mode,symlink in [(1,0o640,False),(0,0o666,False),(0,0o640,True)]:
+            with self.subTest(uid=uid,mode=mode,symlink=symlink),mock.patch.object(pathlib.Path,'is_file',return_value=True),mock.patch.object(pathlib.Path,'is_symlink',return_value=symlink),mock.patch.object(pathlib.Path,'stat',return_value=mock.Mock(st_uid=uid,st_mode=mode)):
+                with self.assertRaisesRegex(RuntimeError,'root-owned'):
+                    r.health(remote=False)
+    def test_origin_certificate_trust_is_limited_to_direct_origin_probe(self):
+        with tempfile.TemporaryDirectory() as directory:
+            cert=pathlib.Path(directory)/'origin.pem';cert.write_text('public certificate fixture')
+            for remote in [False,True]:
+                context=mock.Mock(verify_flags=0)
+                connection=mock.Mock()
+                connection.getresponse.return_value.status=200
+                connection.getresponse.return_value.getheaders.return_value=[]
+                connection.getresponse.return_value.read.return_value=b'ok'
+                stat=mock.Mock(st_uid=0,st_mode=0o640)
+                with mock.patch.object(r,'FAMILY_TLS',pathlib.Path(directory)),mock.patch.object(pathlib.Path,'stat',return_value=stat),mock.patch.object(pathlib.Path,'is_file',return_value=True),mock.patch.object(pathlib.Path,'is_symlink',return_value=False),mock.patch.object(r.ssl,'create_default_context',return_value=context),mock.patch.object(r.http.client,'HTTPSConnection',return_value=connection):
+                    self.assertEqual(r.health(remote=remote)[0],200)
+                if remote:
+                    context.load_verify_locations.assert_not_called()
+                    self.assertEqual(context.verify_flags,0)
+                else:
+                    context.load_verify_locations.assert_called_once_with(cafile=str(cert))
+                    self.assertTrue(context.verify_flags & ssl.VERIFY_X509_PARTIAL_CHAIN)
     def test_wildcard_preserves_apex_and_explicit_hosts_and_is_idempotent(self):
         original='qorbaa.com {\n tls {\n issuer acme\n }\n}\nwww.qorbaa.com {\n respond 200\n}\n'
         with mock.patch.object(r,'KIT',RUNTIME):

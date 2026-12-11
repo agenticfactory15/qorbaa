@@ -17,6 +17,10 @@ Summary: Integrated R1 release candidate is consolidated on branch `integration/
 
 ## R1 remediation on PR #256
 
+Deployment recovery for Oracle request `656c6617bd838c65568fce53`: the isolated browser API must trust its own proxy subnet; the browser import flow must obtain the current plan hash and rollback preview fingerprint. The original failure was before the production switch (live schema remained 062). The corrected real Chromium gate passed against the existing target ARM64 images on a disposable synthetic database; deployment-script tests passed 85/85 including the isolated PostgreSQL ACL restore. Final production disposition is recorded in the recovery PR, not inferred from these preflight results.
+
+Recovery PR #258 also preserves the rollback API's `/healthz` healthcheck (web depends on `service_healthy`) and pins the operator-installed Origin CA certificate for direct loopback probes only; Cloudflare edge probes retain public CA verification. After all original gates passed on Oracle, the same accepted images were resumed without rebuilding: production target `478fb374cd0fee016e9c2ab1561a8f65a8ddcd99`, migrations 75, family flag enabled. Final sanitized verification is recorded in #258; no production family app was fabricated to claim a registered-family manifest result.
+
 The implementation handover follows the independent rejection at `1ae91d7`. The remediation-specific implementation contracts and migration registry are in [Family Apps Contracts](architecture/FAMILY-APPS-CONTRACTS.md). The separate reviewer owns acceptance fixtures, traceability, permission coverage and final disposition. The server operator owns staging ingress and application rollback evidence under the [operations plan](operations/FAMILY-APPS-INFRA-PLAN.md).
 
 ## 2026-12-09 · Product baseline (#219)
