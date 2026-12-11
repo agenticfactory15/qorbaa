@@ -19,6 +19,7 @@ import { limitedRelatives } from './limited-relatives';
 import { suggestLinks } from './cross-family-join';
 import { GovernanceService, type Effect } from '../governance/governance.service';
 import { familyOfPerson } from '../changes/executed';
+import { isInScope } from '../access/scope-check';
 
 // Add a relative from any node (FR-013): father, mother, brother, sister, son, daughter, husband, wife; milk mother as the
 // milk option (recorded on addition, D-158). Changes to an existing parent are handled separately (FR-026).
@@ -347,6 +348,9 @@ export class RelativesService {
     if (!me) throw new NotFoundException({ error: 'no_person' });
     if (!/^[0-9a-f-]{36}$/.test(nodeId) || !(await this.kinship.connected(me.personId, nodeId))) throw new NotFoundException({ error: 'not_found' });
     const kin = (await this.kinship.engineFor(me.personId))!;
+    if (!(await isInScope(this.pool, kin, me.personId, nodeId, { allowUnattachedFamilyNodes: true }))) {
+      throw new NotFoundException({ error: 'not_found' });
+    }
     if ((await hiddenFrom(this.pool, kin, me.personId, [nodeId])).size) throw new NotFoundException({ error: 'not_found' }); // D-101
     return { me, kin };
   }
@@ -854,8 +858,10 @@ export class RelativesService {
       fatherlessChildren: fatherless.filter(show).map(x => ({ personId: x, name: nm.get(x) ?? '', gender: kin.male(x) ? 'm' : 'f' })),
       // Children whose other parent is already recorded: not offered (changing a parent is a correction), only counted.
       childrenWithOtherParent: kin.children(nodeId).length - (male ? motherless.length : fatherless.length),
-      // The node's spouses, for «من أمه؟ / من أبوه؟» wherever the sheet opens; a hidden wife shows as «كريمة» (D-154).
-      spouses: spouses.map(x => ({ personId: x, name: hiddenSpouses.has(x) && !spouseCreated.has(x) ? 'كريمة' : nm.get(x) ?? '' })),
+      // The node's visible spouses (U-5(a): never expose hidden spouse names or personIds to unauthorized viewers).
+      spouses: spouses
+        .filter(x => !hiddenSpouses.has(x) || spouseCreated.has(x))
+        .map(x => ({ personId: x, name: nm.get(x) ?? '' })),
       otherWivesOfFather: fatherWives.filter(show).map(x => ({ personId: x, name: nm.get(x) ?? '' })),
       hidden: 0,
     };

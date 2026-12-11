@@ -1,6 +1,7 @@
 import { BadRequestException, ForbiddenException, Inject, Injectable, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import type { Pool } from 'pg';
 import webpush from 'web-push';
+import { AccessService } from '../access/access.service';
 import { PG, tx } from '../db/db';
 import { RateLimiter } from '../identity/rate-limit';
 
@@ -68,6 +69,7 @@ export class PushService implements OnModuleInit, OnModuleDestroy {
     @Inject(PG) private readonly pool: Pool,
     @Inject(PUSH_SENDER) private readonly sender: PushSender,
     @Inject(RateLimiter) private readonly limits: RateLimiter,
+    @Inject(AccessService) private readonly access: AccessService,
   ) {}
 
   onModuleInit() { if (process.env.PUSH_WORKER !== 'off' && process.env.NODE_ENV !== 'test' && !process.env.VITEST) this.timer = setInterval(() => { void this.drain().catch(() => undefined); }, 15_000); }
@@ -75,71 +77,20 @@ export class PushService implements OnModuleInit, OnModuleDestroy {
 
   config() { return { enabled: this.sender.enabled, publicKey: this.sender.publicKey, categories: CATEGORIES }; }
 
-  private async isEligibleForApp(accountId: string, appId: string): Promise<boolean> {
-    const r = await this.pool.query(
-      `with recursive base_fam as (
-         select m.person_id, (array_agg(g.id))[1] as family_id
-           from membership m
-           join kin_group g on g.id = m.group_id
-           join person pr on pr.id = m.person_id
-           join account acc on acc.id = pr.account_id
-          where pr.account_id = $1::uuid
-            and pr.removed_at is null
-            and acc.status = 'active'
-            and m.basis = 'lineage'
-            and m.status = 'active'
-            and g.kind = 'family'
-            and g.archived_at is null
-            and g.merged_into is null
-            and not exists (
-              select 1 from verification_case vc
-               where vc.target_person_id = m.person_id and vc.state in ('open', 'paused', 'rejected')
-            )
-            and not exists (
-              select 1 from relation rel
-               join person_record cr on cr.id = rel.to_record
-               join person_record fr on fr.id = rel.from_record
-               join person f on f.id = fr.person_id and f.gender = 'm'
-              where cr.person_id = m.person_id
-                and rel.type = 'PARENT_OF'
-                and rel.status in ('unconfirmed', 'disputed')
-            )
-            and not exists (
-              select 1 from relation rel
-               join person_record cr on cr.id = rel.to_record
-               join person_record fr on fr.id = rel.from_record
-               join person f on f.id = fr.person_id and f.gender = 'm' and f.removed_at is null
-               join membership fm on fm.person_id = f.id and fm.basis = 'lineage' and fm.status = 'active'
-               join kin_group fg on fg.id = fm.group_id and fg.kind = 'family' and fg.archived_at is null and fg.merged_into is null
-              where cr.person_id = m.person_id
-                and rel.type = 'PARENT_OF'
-                and rel.status = 'confirmed'
-                and fg.id <> g.id
-            )
-          group by m.person_id
-         having count(*) = 1
-       ),
-       anc as (
-         select g.id, g.parent_group_id, array[g.id] as path, false as cyclic, 0 as depth
-           from base_fam bf join kin_group g on g.id = bf.family_id
-         union all
-         select pg.id, pg.parent_group_id, anc.path || pg.id, pg.id = any(anc.path), anc.depth + 1
-           from anc join kin_group pg on pg.id = anc.parent_group_id
-          where not anc.cyclic and anc.depth < 10 and anc.parent_group_id is not null
-            and pg.kind in ('fakhdh', 'tribe') and pg.archived_at is null and pg.merged_into is null
-       )
-       select 1
-         from anc
-         join family_app fa on fa.kin_group_id = anc.id
-        where fa.id = $2::uuid
-          and not anc.cyclic
-          and (anc.depth = 0 or not exists (select 1 from anc a2 where a2.cyclic))
-          and fa.status = 'published'
-          and fa.entitlement_state in ('trial', 'active', 'grace')
+  private async isEligibleForApp(accountId: string, kinGroupId: string): Promise<boolean> {
+    const p = (await this.pool.query<{ id: string }>(
+      `select p.id
+         from person p
+         join account acc on acc.id = p.account_id
+        where p.account_id = $1::uuid
+          and p.removed_at is null
+          and acc.status = 'active'
         limit 1`,
-      [accountId, appId],
-    );
-    return !!r.rowCount;
+      [accountId],
+    )).rows[0];
+    if (!p) return false;
+    const { groups } = await this.access.appEligible(p.id);
+    return groups.some(g => g.id === kinGroupId);
   }
 
   async subscribe(accountId: string, b: { endpoint?: unknown; keys?: { p256dh?: unknown; auth?: unknown }; standalone?: unknown; appId?: unknown }) {
@@ -149,12 +100,12 @@ export class PushService implements OnModuleInit, OnModuleDestroy {
     let appId: string | null = null;
     if (b.appId !== undefined && b.appId !== null && b.appId !== '') {
       if (typeof b.appId !== 'string' || !UUID_RE.test(b.appId)) throw new BadRequestException({ error: 'app_invalid' });
-      const appOk = await this.pool.query(
-        `select 1 from family_app where id = $1::uuid and status = 'published' and entitlement_state in ('trial', 'active', 'grace')`,
+      const appOk = (await this.pool.query<{ kin_group_id: string }>(
+        `select kin_group_id from family_app where id = $1::uuid and status = 'published' and entitlement_state in ('trial', 'active', 'grace')`,
         [b.appId],
-      );
-      if (!appOk.rowCount) throw new BadRequestException({ error: 'app_invalid' });
-      if (!(await this.isEligibleForApp(accountId, b.appId))) {
+      )).rows[0];
+      if (!appOk) throw new BadRequestException({ error: 'app_invalid' });
+      if (!(await this.isEligibleForApp(accountId, appOk.kin_group_id))) {
         throw new ForbiddenException({ error: 'ineligible_app' });
       }
       appId = b.appId;

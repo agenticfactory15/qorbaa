@@ -2,7 +2,6 @@ import { BadRequestException, ConflictException, ForbiddenException, Inject, Inj
 import type { Pool } from 'pg';
 import { normalizeName } from '@qurba/arabic';
 import { PG, tx } from '../db/db';
-import { SAME_LINEAGE_FAMILY_SQL } from '../access/access.service';
 import { personOfAccount } from '../persons/persons';
 
 // The tribe catalog in the app (D-107) over the research graph of migration 018 (ADR-0022, D-105). Members see only
@@ -37,7 +36,7 @@ export class CatalogService {
          select 1 from membership m join person p on p.id = m.person_id join kin_group mg on mg.id = m.group_id
           where (mg.id = g.id or mg.parent_group_id = g.id)
             and m.basis = 'lineage' and m.status = 'active' and mg.archived_at is null and mg.merged_into is null
-            and (p.id = $2 or ${SAME_LINEAGE_FAMILY_SQL('p.id', '$2::uuid')}) and p.removed_at is null)`, [groupIds, personId]);
+            and p.id = $2::uuid and p.removed_at is null)`, [groupIds, personId]);
     return new Set(r.rows.map(x => x.id));
   }
 

@@ -3,6 +3,8 @@ import { assertPendingInvite } from '../join/claims';
 import { hiddenFrom } from '../policy/presence';
 import { track } from '../analytics/analytics';
 import type { Pool } from 'pg';
+import { kinNodes } from '../access/access.service';
+import { inScopeIds } from '../access/scope-check';
 import { PG } from '../db/db';
 import { appOrigin } from '../identity/mail';
 import { BULK_MAX, INVITES_PER_DAY, InvitesService } from '../invites/invites.service';
@@ -99,6 +101,24 @@ export class InviteSendService {
       if (p.saved) throw new ConflictException({ error: 'already_joined', personId: id });
       if (p.life_status === 'deceased') throw new ConflictException({ error: 'deceased', personId: id });
       const token = await this.invites.createPersonal(accountId, id, p.given);
+      // MEDIUM-5 (D-274): record server-side member exposure once a published family app's invite is prepared.
+      await this.pool.query(
+        `update family_app fa
+            set first_exposed_at = coalesce(fa.first_exposed_at, now()),
+                updated_at = now()
+           from membership m
+           join kin_group g on g.id = m.group_id
+          where m.person_id = $1::uuid
+            and m.basis = 'lineage'
+            and m.status = 'active'
+            and g.kind = 'family'
+            and g.archived_at is null
+            and g.merged_into is null
+            and fa.kin_group_id = g.id
+            and fa.status = 'published'
+            and fa.first_exposed_at is null`,
+        [id],
+      );
       const link = `${appOrigin()}/i/${token}`;
       const kin = me ? await this.kinship.engineFor(me.personId) : null;
       out.push({ personId: id, name: p.given, link, text: inviteText(p.given, myName, link, crossRelation ?? (kin && me ? relationWord(kin, me.personId, id) : null)) });
@@ -113,13 +133,18 @@ export class InviteSendService {
     if (!me) return [];
     const kin = await this.kinship.engineFor(me.personId);
     if (!kin) return [];
-    const r = await this.pool.query<{ id: string; given: string; invited: boolean }>(
-      `select p.id, pn.given,
-              exists (select 1 from invite i join person_record pr on pr.id = i.person_record_id where pr.person_id = p.id and i.inviter_account_id = $2) as invited
-         from person p join person_name pn on pn.person_id = p.id
-        where p.component_id = (select component_id from person where id = $1) and p.id <> $1 and not ${signInSaved('p.account_id')} and p.life_status <> 'deceased'`,
-      [me.personId, accountId],
-    );
+    const candidates = kinNodes(kin, me.personId).filter(x => x !== me.personId);
+    const scoped = await inScopeIds(this.pool, kin, me.personId, candidates, { allowUnattachedFamilyNodes: true });
+    const scopedIds = [...scoped];
+    const r = scopedIds.length
+      ? await this.pool.query<{ id: string; given: string; invited: boolean }>(
+        `select p.id, pn.given,
+                exists (select 1 from invite i join person_record pr on pr.id = i.person_record_id where pr.person_id = p.id and i.inviter_account_id = $2) as invited
+           from person p join person_name pn on pn.person_id = p.id
+          where p.id = any($1::uuid[]) and p.id <> $3 and not ${signInSaved('p.account_id')} and p.life_status <> 'deceased'`,
+        [scopedIds, accountId, me.personId],
+      )
+      : { rows: [] as { id: string; given: string; invited: boolean }[] };
     const hidden = await hiddenFrom(this.pool, kin, me.personId, r.rows.map(x => x.id)); // D-101
     r.rows.splice(0, r.rows.length, ...r.rows.filter(x => !hidden.has(x.id)));
     const names = new Map(r.rows.map(x => [x.id, x.given]));

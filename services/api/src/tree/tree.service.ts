@@ -7,6 +7,8 @@ import type { Pool } from 'pg';
 import { normalizeName } from '@qurba/arabic';
 
 import { PG } from '../db/db';
+import { kinNodes } from '../access/access.service';
+import { inScopeIds, isInScope } from '../access/scope-check';
 import { KinshipService } from '../kinship/kinship.service';
 import { limitedRelatives, type FamilyFocusContact } from '../persons/limited-relatives';
 import { relativeCircle, relativeGroups, type CircleEntry, type RelativeGroup } from '../persons/relative-circle';
@@ -156,12 +158,14 @@ export class TreeService {
   }
 
   /** Owner's report: after importing his own file he was still «alone», since the import's people carry his account as creator. A person from an import is a relative like any other (a rolled-back import removes them again). */
-  private async alone(accountId: string, me: string): Promise<boolean> {
+  private async alone(accountId: string, me: string, kin: Kinship): Promise<boolean> {
+    const scopedIds = [...(await inScopeIds(this.pool, kin, me, kinNodes(kin, me), { allowUnattachedFamilyNodes: true }))].filter(x => x !== me);
+    if (!scopedIds.length) return true;
     const r = await this.pool.query<{ others: number }>(
-      `select count(*)::int as others from person o where o.component_id = (select component_id from person where id = $2) and o.id <> $2
+      `select count(*)::int as others from person o where o.id = any($2::uuid[]) and o.removed_at is null
           and (o.account_id is not null
                or not exists (select 1 from person_record pr where pr.person_id = o.id and pr.created_by = $1)
-               or exists (select 1 from person_record pr where pr.person_id = o.id and pr.import_batch_id is not null))`, [accountId, me]);
+               or exists (select 1 from person_record pr where pr.person_id = o.id and pr.import_batch_id is not null))`, [accountId, scopedIds]);
     return r.rows[0]!.others === 0;
   }
 
@@ -172,7 +176,7 @@ export class TreeService {
     if (!scope.focusedPerson) throw new NotFoundException({ error: 'not_found' });
     const node = restrictedNode(scope.focusedPerson, scope.focusedPerson.relation);
     const localIds = scope.circleContacts.filter(contact => !contact.restricted).map(contact => contact.id);
-    const reachable = kin.componentOf(me);
+    const reachable = new Set(kinNodes(kin, me));
     const allowed = localIds.filter(person => reachable.has(person) && !scope.visibleAliases.has(person));
     const rows = await this.rows(allowed, await hiddenFrom(this.pool, kin, me, allowed));
     const relatives = scope.circleContacts.flatMap(entry => {
@@ -200,6 +204,7 @@ export class TreeService {
     const { me, kin } = await this.viewer(accountId);
     const id = target === 'me' ? me : target;
     if (!/^[0-9a-f-]{36}$/.test(id) || !kin.has(id) || !kin.connected(me, id)) throw new NotFoundException({ error: 'not_found' }); // never reveal who exists elsewhere
+    if (!(await isInScope(this.pool, kin, me, id, { allowUnattachedFamilyNodes: true }))) throw new NotFoundException({ error: 'not_found' });
     const father = (x: string) => kin.parents(x).find(p => kin.male(p)) ?? null;
     const mother = (x: string) => kin.parents(x).find(p => !kin.male(p)) ?? null;
     const nasabIds: string[] = [];
@@ -263,7 +268,7 @@ export class TreeService {
         ...node(id), family: rows.get(nasabIds.at(-1)!)?.family ?? rows.get(id)!.family,
         familyId: grp?.id ?? null, tribe: grp?.tribe_id ? { id: grp.tribe_id, name: grp.tribe! } : null,
         // Owner's report: alone in a small tree he started himself (nobody else joined it, every person added by him).
-        alone: id === me ? await this.alone(accountId, me) : false,
+        alone: id === me ? await this.alone(accountId, me, kin) : false,
         canMessage: id !== me && (await this.policy.messageable(me, [id])).has(id),
         edit: await editLevelOf(this.pool, accountId, id),
         nasab: nasabIds.map(node),
@@ -301,12 +306,12 @@ export class TreeService {
     const { me, kin } = await this.viewer(accountId);
     const id = target === 'me' ? me : target;
     if (!/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(id)) throw new NotFoundException({ error: 'not_found' });
-    const local = kin.has(id) && kin.connected(me, id);
+    const local = kin.has(id) && kin.connected(me, id) && await isInScope(this.pool, kin, me, id, { allowUnattachedFamilyNodes: true });
     const { focusedPerson, circleContacts, visibleAliases, linkedRecords } = await limitedRelatives(this.pool, me, accountId, { id, local });
     if (!local && !focusedPerson) throw new NotFoundException({ error: 'not_found' });
     const entries = local ? relativeCircle(kin, id) : new Map<string, CircleEntry>();
     if (!local) {
-      const reachable = kin.componentOf(me);
+      const reachable = new Set(kinNodes(kin, me));
       for (const contact of circleContacts) {
         if (!contact.restricted && reachable.has(contact.id)) entries.set(contact.id, contact);
       }
@@ -342,13 +347,15 @@ export class TreeService {
    */
   async recent(accountId: string): Promise<{ id: string; name: string; gender: 'm' | 'f'; title: string | null; nasab: string; joined: boolean; at: string }[]> {
     const { me, kin } = await this.viewer(accountId);
+    const scopedIds = [...(await inScopeIds(this.pool, kin, me, kinNodes(kin, me), { allowUnattachedFamilyNodes: true }))].filter(x => x !== me);
+    if (!scopedIds.length) return [];
     const r = await this.pool.query<{ id: string; at: Date; joined: boolean }>(
       `select p.id, greatest(p.created_at, coalesce(a.created_at, p.created_at)) as at,
               (a.created_at is not null and a.created_at > now() - interval '14 days') as joined
          from person p left join account a on a.id = p.account_id
-        where p.component_id = (select component_id from person where id = $1) and p.id <> $1
+        where p.id = any($1::uuid[])
           and (p.created_at > now() - interval '14 days' or a.created_at > now() - interval '14 days')
-        order by at desc limit 200`, [me]);
+        order by at desc limit 200`, [scopedIds]);
     let ids = r.rows.map(x => x.id).filter(x => kin.has(x) && kin.connected(me, x));
     const hidden = await hiddenFrom(this.pool, kin, me, ids);
     ids = ids.filter(x => !hidden.has(x)).slice(0, 50);
@@ -369,11 +376,13 @@ export class TreeService {
     const parts = q.trim().split(/\s+(?:بن|بنت|ابن)\s+/).map(s => normalizeName(s)).filter(Boolean);
     if (!parts.length) return [];
     const like = (s: string) => `${s.replace(/[\\%_]/g, c => `\\${c}`)}%`;
+    const scopedIds = [...(await inScopeIds(this.pool, kin, me, kinNodes(kin, me), { allowUnattachedFamilyNodes: true }))];
+    if (!scopedIds.length) return [];
     const r = await this.pool.query<{ id: string }>(
       `select p.id from person p join person_name pn on pn.person_id = p.id
-        where p.component_id = (select component_id from person where id = $1) and pn.search_key like $2
+        where p.id = any($1::uuid[]) and pn.search_key like $2
           and ($3::text is null or p.gender = $3) limit 500`,
-      [me, like(parts[0]!), gender === 'f' ? gender : null],
+      [scopedIds, like(parts[0]!), gender === 'f' ? gender : null],
     );
     const father = (x: string) => kin.parents(x).find(p => kin.male(p)) ?? null;
     let ids = r.rows.map(x => x.id).filter(x => kin.has(x));

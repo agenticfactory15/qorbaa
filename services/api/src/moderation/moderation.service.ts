@@ -363,7 +363,18 @@ export class ModerationService {
     const role = r.rows[0];
     if (!role) throw new ForbiddenException({ error: 'not_moderator' });
     const t = (await this.pool.query<{ account_id: string | null }>(
-      `select p.account_id from person p join membership m on m.person_id = p.id where p.id = $1 and m.group_id = $2`, [personId, role.scope_id])).rows[0];
+      `select p.account_id
+         from person p
+         join account a on a.id = p.account_id
+         join membership m on m.person_id = p.id
+        where p.id = $1
+          and p.removed_at is null
+          and a.status = 'active'
+          and m.group_id = $2
+          and m.basis = 'lineage'
+          and m.status = 'active'`,
+      [personId, role.scope_id],
+    )).rows[0];
     if (!t?.account_id || t.account_id === accountId) throw bad('person_invalid');
     await tx(this.pool, async c => {
       await c.query('update role_assignment set ends = now() where id = $1', [role.id]);

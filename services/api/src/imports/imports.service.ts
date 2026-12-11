@@ -1103,7 +1103,7 @@ export class ImportsService {
     });
   }
 
-  /** Undo the whole batch (§3.7 / U-1). #81: refused when anything was done to its people afterwards, even if confirmed. */
+  /** Selective batch rollback (D-152, U-1): preserves post-import members/contributions/lineage; requires explicit confirm when dependencies exist. */
   async rollback(accountId: string, id: string, confirm: unknown, fingerprint?: unknown): Promise<PreviewView> {
     await tx(this.pool, async c => {
       const b = await this.batch(accountId, id, c, true);

@@ -1,5 +1,6 @@
 import { BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { AccessService, kinNodes, SAME_LINEAGE_FAMILY_SQL } from '../access/access.service';
+import { isInScope } from '../access/scope-check';
 import { GovernanceService } from '../governance/governance.service';
 import { cityLabel } from '../locations/catalog';
 import { hiddenFrom } from '../policy/presence';
@@ -42,6 +43,9 @@ export class PagesService {
   private async relative(accountId: string, personId: unknown) {
     const me = await this.me(accountId);
     if (!isId(personId) || !me.kin.connected(me.personId, personId)) throw new NotFoundException({ error: 'not_found' });
+    if (!(await isInScope(this.pool, me.kin, me.personId, personId, { allowUnattachedFamilyNodes: true }))) {
+      throw new NotFoundException({ error: 'not_found' });
+    }
     if ((await hiddenFrom(this.pool, me.kin, me.personId, [personId])).size) throw new NotFoundException({ error: 'not_found' }); // D-101
     return me;
   }

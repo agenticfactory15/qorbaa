@@ -1,5 +1,6 @@
 import { BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { AccessService, kinNodes } from '../access/access.service';
+import { inScopeIds } from '../access/scope-check';
 import { GovernanceService } from '../governance/governance.service';
 import { hiddenFrom } from '../policy/presence';
 import { track } from '../analytics/analytics';
@@ -144,14 +145,14 @@ export class FeedService {
   async feed(accountId: string, tab: unknown, before: unknown, scopeIn: unknown = 'all'): Promise<PostView[]> {
     const me = await this.viewer(accountId);
     const scope = scopeIn === 'close' || scopeIn === 'family' || (scopeIn === 'women' && me.gender === 'f') ? scopeIn : 'all';
-    const myGroups = scope === 'family' ? new Set((await this.pool.query<{ group_id: string }>(`select group_id from membership where person_id = $1 and basis = 'lineage'`, [me.personId])).rows.map(r => r.group_id)) : null;
+    const myGroups = scope === 'family' ? new Set((await this.pool.query<{ group_id: string }>(`select group_id from membership where person_id = $1 and basis = 'lineage' and status = 'active'`, [me.personId])).rows.map(r => r.group_id)) : null;
     const familyOf = new Map<string, boolean>();
     const inScope = async (author: string): Promise<boolean> => {
       if (scope === 'all' || author === me.personId) return true;
       const kin = kinOf(me, author);
       if (scope === 'close') return kin.close(me.personId, author);
       if (scope === 'women') { if (!kin.male(author)) return true; const m = kin.mahram(me.personId, author); return m === 'mahram' || m === 'spouse'; }
-      if (!familyOf.has(author)) familyOf.set(author, (await this.pool.query<{ group_id: string }>(`select group_id from membership where person_id = $1 and basis = 'lineage'`, [author])).rows.some(r => myGroups!.has(r.group_id)));
+      if (!familyOf.has(author)) familyOf.set(author, (await this.pool.query<{ group_id: string }>(`select group_id from membership where person_id = $1 and basis = 'lineage' and status = 'active'`, [author])).rows.some(r => myGroups!.has(r.group_id)));
       return familyOf.get(author)!;
     };
     const kinds: PostKind[] = tab === 'news' ? ['news'] : tab === 'occasion' ? ['occasion'] : tab === 'text' ? ['text'] : ['text', 'news', 'occasion'];
@@ -191,10 +192,24 @@ export class FeedService {
     const cs = await this.pool.query<{ id: string; author_account_id: string; body: string; created_at: Date; person_id: string; given: string }>(
       `select c.id, c.author_account_id, c.body, c.created_at, p.id as person_id, pn.given from comment c join person p on p.account_id = c.author_account_id
          join person_name pn on pn.person_id = p.id where c.post_id = $1 and c.state = 'published' order by c.created_at`, [id]);
+    const nonBlocked = cs.rows.filter(c => !blocked.has(c.author_account_id) && (me.kin.has(c.person_id) || me.linked.has(c.person_id)));
+    const localIds = nonBlocked.filter(c => me.kin.has(c.person_id)).map(c => c.person_id);
+    const localScoped = await inScopeIds(this.pool, me.kin, me.personId, localIds);
+    const localHidden = await hiddenFrom(this.pool, me.kin, me.personId, [...localScoped]);
+    const linkedHidden = new Set<string>();
+    for (const pid of new Set(nonBlocked.filter(c => !me.kin.has(c.person_id) && me.linked.has(c.person_id)).map(c => c.person_id))) {
+      const k = me.linked.get(pid);
+      if (k && (await hiddenFrom(this.pool, k, me.personId, [pid])).has(pid)) linkedHidden.add(pid);
+    }
+    const visibleComments = nonBlocked.filter(c => {
+      if (c.person_id === me.personId) return true;
+      if (me.kin.has(c.person_id)) return localScoped.has(c.person_id) && !localHidden.has(c.person_id);
+      return me.linked.has(c.person_id) && !linkedHidden.has(c.person_id);
+    });
     return {
       ...view!,
-      // Across linked families, a comment shows only to readers who are the commenter's relatives.
-      commentList: cs.rows.filter(c => !blocked.has(c.author_account_id) && (me.kin.has(c.person_id) || me.linked.has(c.person_id))).map(c => ({
+      // Across linked families and merged components, comments only surface for visible in-scope relatives (D-101, U-5).
+      commentList: visibleComments.map(c => ({
         id: c.id, author: c.given, authorTitle: c.person_id === me.personId ? 'أنت' : kinOf(me, c.person_id).title(me.personId, c.person_id), body: c.body, mine: c.author_account_id === accountId, createdAt: c.created_at.toISOString(),
       })),
     };

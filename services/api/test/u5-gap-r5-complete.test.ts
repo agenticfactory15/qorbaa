@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { copyFileSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -38,14 +39,18 @@ describe('U-5 static guardrails & contracts (no DB)', () => {
     expect(src).not.toContain('ولا تظهر لك حسب إعداد خصوصيتها');
   });
 
-  it('U-5(c) E3 consolidation: FamilyAppsService.eligibility delegates to AccessService.appEligible without duplicate CTE', () => {
+  it('U-5(c) E3 consolidation: FamilyAppsService & PushService delegate to AccessService.appEligible without duplicate CTE', () => {
     const src = readFileSync(join(SRC_ROOT, 'family-apps', 'family-apps.service.ts'), 'utf8');
     expect(src).toMatch(/appEligible\s*\(/);
     expect(src).not.toMatch(/with\s+recursive\s+base_fam/i);
     expect(src).not.toMatch(/from\s+verification_case/i);
+
+    const pushSrc = readFileSync(join(SRC_ROOT, 'push', 'push.service.ts'), 'utf8');
+    expect(pushSrc).toMatch(/this\.access\.appEligible\s*\(/);
+    expect(pushSrc).not.toMatch(/with\s+recursive\s+base_fam/i);
   });
 
-  it('U-5(c) GAP-R5 static guardrail: zero component_id / componentOf in family-service, visibility, moderation, catalog, changes, relatives-list, privacy, and family-apps modules', () => {
+  it('U-5(c) GAP-R5 static guardrail: zero component_id / componentOf in protected service modules', () => {
     const forbiddenDirs = [
       'feed',
       'messages',
@@ -59,6 +64,7 @@ describe('U-5 static guardrails & contracts (no DB)', () => {
       'changes',
       'relatives',
       'family-apps',
+      'tree',
     ];
     const violations: string[] = [];
     for (const dir of forbiddenDirs) {
@@ -78,10 +84,13 @@ describe('U-5 static guardrails & contracts (no DB)', () => {
 describe.skipIf(!testUrl)('U-5 Protected identity, Cross-family privacy & GAP-R5 completion (D-273)', () => {
   const ctx = {} as Ctx;
   let prevFamilyAppsEnabled: string | undefined;
+  let prevAppOrigin: string | undefined;
 
   beforeAll(async () => {
     prevFamilyAppsEnabled = process.env.FAMILY_APPS_ENABLED;
+    prevAppOrigin = process.env.APP_ORIGIN;
     process.env.FAMILY_APPS_ENABLED = '1';
+    process.env.APP_ORIGIN = 'https://qurba.test';
     Object.assign(ctx, await startApp());
   });
 
@@ -89,6 +98,8 @@ describe.skipIf(!testUrl)('U-5 Protected identity, Cross-family privacy & GAP-R5
     await ctx.app?.close();
     if (prevFamilyAppsEnabled === undefined) delete process.env.FAMILY_APPS_ENABLED;
     else process.env.FAMILY_APPS_ENABLED = prevFamilyAppsEnabled;
+    if (prevAppOrigin === undefined) delete process.env.APP_ORIGIN;
+    else process.env.APP_ORIGIN = prevAppOrigin;
   });
 
   beforeEach(async () => {
@@ -767,5 +778,112 @@ describe.skipIf(!testUrl)('U-5 Protected identity, Cross-family privacy & GAP-R5
       category: 'debt', amount: 1000, forPersonId: f.bDistant.personId, text: 'إحالة شخص من عائلة أخرى', consent: true,
     });
     expect(crossRef.status).toBeGreaterThanOrEqual(400);
+  });
+
+  it('U-4 HIGH-1 & MEDIUM-2: enforces AccessService scope across Tree, Pages, Relatives, Messages, Exports, and hides out-of-scope/hidden comments & spouses', async () => {
+    const f = await setupMergedFamilies();
+
+    // Distant Family B cousin must NOT focus, view notes, inspect add-options, message, or export Family A Fahd.
+    await http().get(`/api/tree/focus/${f.fahd.personId}`).set('cookie', f.bDistant.cookie).expect(404);
+    await http().get(`/api/persons/${f.fahd.personId}/notes`).set('cookie', f.bDistant.cookie).expect(404);
+    await http().get(`/api/persons/${f.fahd.personId}/add-options`).set('cookie', f.bDistant.cookie).expect(404);
+
+    await ctx.pool.query(
+      `insert into privacy_setting (person_id, messaging_audience) values ($1, 'verified')
+       on conflict (person_id) do update set messaging_audience = excluded.messaging_audience`,
+      [f.fahd.personId],
+    );
+    const bRecip = (await http().get('/api/threads/recipients').set('cookie', f.bDistant.cookie).expect(200)).body as { personId: string }[];
+    expect(bRecip.map(r => r.personId)).not.toContain(f.fahd.personId);
+
+    const bGed = (await http().get('/api/tree/export.ged').set('cookie', f.bDistant.cookie).expect(200)).text;
+    expect(bGed).not.toContain(f.fahd.personId);
+    const bInv = (await http().get('/api/persons/invitable').set('cookie', f.bDistant.cookie).expect(200)).body as { personId: string }[];
+    expect(bInv.map(r => r.personId)).not.toContain(f.fahd.personId);
+
+    // Bridged husband in Family B still keeps close scope to Noura.
+    await http().get(`/api/tree/focus/${f.noura.personId}`).set('cookie', f.bHusband.cookie).expect(200);
+
+    // MEDIUM-2: Hidden living woman (Noura) commenting on Fahd's verified post must NOT reveal her name in commentList to non-mahram Salman.
+    const post = (await http().post('/api/posts').set('cookie', f.fahd.cookie).send({
+      kind: 'text', body: 'منشور عائلي لفهد', audience: 'verified',
+    }).expect(200)).body;
+    await http().post(`/api/posts/${post.id}/comments`).set('cookie', f.noura.cookie).send({ body: 'تعليق نورة الخاص' }).expect(200);
+    const detailSalman = (await http().get(`/api/posts/${post.id}`).set('cookie', f.salman.cookie).expect(200)).body;
+    expect(detailSalman.commentList).toEqual([]);
+    const detailFahd = (await http().get(`/api/posts/${post.id}`).set('cookie', f.fahd.cookie).expect(200)).body;
+    expect(detailFahd.commentList).toHaveLength(1);
+
+    // MEDIUM-2: Non-mahram Salman inspecting Fahd add-options does NOT receive hidden wife personId.
+    const hiddenWife = await createPerson(ctx.pool, {
+      name: { given: 'سارة', family: 'الاصطناعي' }, gender: 'f', life: 'alive', createdBy: f.khalid.accountId, groupId: f.familyAId,
+    });
+    const fahdRec = (await ctx.pool.query<{ id: string }>('select id from person_record where person_id = $1 limit 1', [f.fahd.personId])).rows[0]!.id;
+    await addRelation(ctx.pool, 'SPOUSE_OF', fahdRec, hiddenWife.recordId, 'confirmed', null, null, false);
+    const husbOptsSalman = (await http().get(`/api/persons/${f.fahd.personId}/add-options`).set('cookie', f.salman.cookie).expect(200)).body;
+    expect(JSON.stringify(husbOptsSalman.spouses ?? [])).not.toContain(hiddenWife.personId);
+  });
+
+  it('U-4 HIGH-2, MEDIUM-1, MEDIUM-3 & MEDIUM-5: unifies E3 announcements/inbox, rejects ineligible SSO handoff cookies, enforces handover membership, and locks subdomain_label in DB', async () => {
+    const f = await setupMergedFamilies();
+
+    // Publish app for Family A and mark Fahd ineligible via an unconfirmed father relation -> excluded from batch & inbox.
+    const appId = (await ctx.pool.query<{ id: string }>(
+      `insert into family_app (kin_group_id, subdomain_label, status, entitlement_state, branding)
+       values ($1, 'u4-fam-a', 'published', 'active', '{}'::jsonb) returning id`,
+      [f.familyAId],
+    )).rows[0]!.id;
+    await ctx.pool.query(`insert into family_app_alias (label, app_id) values ('u4-fam-a', $1)`, [appId]);
+
+    const extraDad = await createPerson(ctx.pool, {
+      name: { given: 'أب إضافي', family: 'مثال' }, gender: 'm', life: 'alive', createdBy: null, groupId: f.familyBId,
+    });
+    const fahdRec = (await ctx.pool.query<{ id: string }>('select id from person_record where person_id = $1 limit 1', [f.fahd.personId])).rows[0]!.id;
+    await addRelation(ctx.pool, 'PARENT_OF', extraDad.recordId, fahdRec, 'unconfirmed', null, null);
+
+    const eligibleAccs = await access().appEligibleAccountsForGroup(f.familyAId);
+    expect(eligibleAccs).not.toContain(f.fahd.accountId);
+    expect(eligibleAccs).toContain(f.salman.accountId);
+
+    // MEDIUM-3: Ineligible user (bDistant) exchanging SSO handoff for u4-fam-a host gets 403 app_ineligible and NO session cookie.
+    const verifier = 'v'.repeat(48);
+    const challenge = createHash('sha256').update(verifier).digest('base64url');
+    const handoff = await http().post('/api/auth/handoff')
+      .set('Host', 'qurba.test')
+      .set('cookie', f.bDistant.cookie)
+      .send({ targetOrigin: 'https://u4-fam-a.qurba.test', challengeHash: challenge })
+      .expect(200);
+    const redeemFail = await http().post('/api/auth/handoff/redeem')
+      .set('origin', 'https://u4-fam-a.qurba.test')
+      .set('host', 'u4-fam-a.qurba.test')
+      .send({ ticket: handoff.body.ticket, verifier })
+      .expect(403);
+    expect(redeemFail.body.error).toBe('app_ineligible');
+    expect(redeemFail.headers['set-cookie']).toBeUndefined();
+
+    // MEDIUM-1: handover fails for non-lineage/inactive target.
+    await ctx.pool.query(
+      `insert into role_assignment (account_id, role, scope_type, scope_id) values ($1, 'family_moderator', 'group', $2)`,
+      [f.salman.accountId, f.familyAId],
+    );
+    await http().post('/api/moderation/handover')
+      .set('cookie', f.salman.cookie)
+      .send({ personId: f.bDistant.personId })
+      .expect(400);
+
+    // MEDIUM-5: InviteSendService.prepare locks first_exposed_at, and DB trigger blocks subdomain_label change afterward.
+    const unjoined = await createPerson(ctx.pool, {
+      name: { given: 'سعدون', family: 'الاصطناعي' }, gender: 'm', life: 'alive', createdBy: f.salman.accountId, groupId: f.familyAId,
+    });
+    const salmanRec = (await ctx.pool.query<{ id: string }>('select id from person_record where person_id = $1 limit 1', [f.salman.personId])).rows[0]!.id;
+    await addRelation(ctx.pool, 'PARENT_OF', salmanRec, unjoined.recordId, 'confirmed', null, null);
+    await http().post('/api/persons/invite').set('cookie', f.salman.cookie).send({ personIds: [unjoined.personId] }).expect(200);
+    const exposed = (await ctx.pool.query<{ first_exposed_at: Date | null }>(
+      'select first_exposed_at from family_app where id = $1', [appId],
+    )).rows[0]!.first_exposed_at;
+    expect(exposed).not.toBeNull();
+    await expect(
+      ctx.pool.query(`update family_app set subdomain_label = 'mutated-label' where id = $1`, [appId]),
+    ).rejects.toThrow(/subdomain_label is immutable/i);
   });
 });

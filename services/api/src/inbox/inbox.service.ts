@@ -2,6 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import type { Pool } from 'pg';
 import { PG } from '../db/db';
 import type { Kinship } from '@qurba/kinship';
+import { AccessService } from '../access/access.service';
 import { PolicyService } from '../policy/policy.service';
 import { KinshipService } from '../kinship/kinship.service';
 import { titled } from '../kinship/address';
@@ -19,7 +20,12 @@ const JOINED = new Set(['invitee_joined', 'linked_relative_joined']);
 
 @Injectable()
 export class InboxService {
-  constructor(@Inject(PG) private readonly pool: Pool, @Inject(KinshipService) private readonly kinship: KinshipService, @Inject(PolicyService) private readonly policy: PolicyService) {}
+  constructor(
+    @Inject(PG) private readonly pool: Pool,
+    @Inject(KinshipService) private readonly kinship: KinshipService,
+    @Inject(PolicyService) private readonly policy: PolicyService,
+    @Inject(AccessService) private readonly access: AccessService,
+  ) {}
 
   /** D-121: a relative is named by his kinship to the reader, «والدك سعد», «ابن عمك فهد». */
   private async name(v: Viewer, personId: string | null): Promise<string> {
@@ -130,30 +136,22 @@ export class InboxService {
       case 'gathering': return { text: 'لقاء عائلي يخصك: فكرة تنتظر رأيك، أو موعد حُدد أو تغيّر.', href: `/gatherings/${id}` };
       case 'family_announcement': {
         if (!v.personId || !id || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) return null;
-        const a = (await this.pool.query<{ body: string; app_name: string }>(
-          `select fa_ann.body, coalesce(app.branding->>'name', g.name) as app_name
+        const a = (await this.pool.query<{ body: string; app_name: string; kin_group_id: string }>(
+          `select fa_ann.body, coalesce(app.branding->>'name', g.name) as app_name, fa_ann.kin_group_id
              from family_announcement fa_ann
              join family_app app on app.id = fa_ann.app_id
              join kin_group g on g.id = fa_ann.kin_group_id
-             join membership m on m.group_id = fa_ann.kin_group_id and m.person_id = $2::uuid
-             join person p on p.id = m.person_id
-             join account acc on acc.id = p.account_id
             where fa_ann.id = $1::uuid
               and app.status = 'published'
               and app.entitlement_state in ('trial', 'active', 'grace')
               and g.archived_at is null
-              and g.merged_into is null
-              and p.removed_at is null
-              and acc.status = 'active'
-              and m.basis = 'lineage'
-              and m.status = 'active'
-              and not exists (
-                select 1 from verification_case vc
-                 where vc.target_person_id = p.id and vc.state in ('open', 'paused', 'rejected')
-              )`,
-          [id, v.personId],
+              and g.merged_into is null`,
+          [id],
         )).rows[0];
-        return a ? { text: `إعلان من ${a.app_name}: ${a.body}`, href: '/inbox' } : null;
+        if (!a) return null;
+        const { groups } = await this.access.appEligible(v.personId);
+        if (!groups.some(gr => gr.id === a.kin_group_id)) return null;
+        return { text: `إعلان من ${a.app_name}: ${a.body}`, href: '/inbox' };
       }
       case 'feedback_answered': return { text: 'وصل رد على ملاحظتك أو طلبك.', href: '/feedback' };
       default: return null;

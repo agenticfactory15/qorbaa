@@ -530,15 +530,16 @@ export class FamilyAppsService {
         )).rows[0];
         if (!targetApp) throw new ForbiddenException({ error: 'app_unavailable' });
         const { apps } = await this.eligibility(accId);
-        if (apps.some(app => app.id === targetApp.id)) {
-          await c.query(
-            `update family_app
-                set first_install_at = coalesce(first_install_at, now()),
-                    updated_at = now()
-              where id = $1`,
-            [targetApp.id],
-          );
+        if (!apps.some(app => app.id === targetApp.id)) {
+          throw new ForbiddenException({ error: 'app_ineligible' });
         }
+        await c.query(
+          `update family_app
+              set first_install_at = coalesce(first_install_at, now()),
+                  updated_at = now()
+            where id = $1`,
+          [targetApp.id],
+        );
       }
       return this.sessions.create(accId, deviceLabel(req), c);
     });

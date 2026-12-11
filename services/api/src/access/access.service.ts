@@ -23,19 +23,8 @@ const ROLE_MAP: Record<string, Role> = {
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/** Collect all person IDs reachable in an in-memory Kinship graph without touching `component_id` or `componentOf`. */
-export function kinNodes(kin: Kinship, root: string): string[] {
-  if (!kin.has(root)) return [];
-  const seen = new Set<string>([root]);
-  const q = [root];
-  while (q.length) {
-    const x = q.shift()!;
-    for (const p of kin.parents(x)) if (!seen.has(p)) { seen.add(p); q.push(p); }
-    for (const c of kin.children(x)) if (!seen.has(c)) { seen.add(c); q.push(c); }
-    for (const m of kin.marriages(x)) if (!seen.has(m.spouse)) { seen.add(m.spouse); q.push(m.spouse); }
-  }
-  return [...seen];
-}
+export { kinNodes } from './scope-check';
+import { kinNodes } from './scope-check';
 const SAFE_SQL_REF = /^([A-Za-z_][A-Za-z0-9_.]*|\$\d+(::uuid)?)$/;
 function assertSqlRef(ref: string): string {
   if (!SAFE_SQL_REF.test(ref)) throw new Error(`Unsafe SQL reference in access helper: ${ref}`);
@@ -439,24 +428,76 @@ export class AccessService {
     return { groups: [...groups.values()], hierarchy_corrupt: corrupt };
   }
 
-  /** Batch E3 eligibility check returning active recipient account IDs eligible for an announcement in `groupId`. */
+  /** Batch E3 v2 eligibility check returning active recipient account IDs eligible for an announcement in `groupId`. */
   async appEligibleAccountsForGroup(groupId: string): Promise<string[]> {
     if (!UUID_RE.test(groupId)) return [];
     const r = await this.pool.query<{ account_id: string }>(
-      `select distinct a.id as account_id
-         from membership m
-         join person p on p.id = m.person_id
-         join account a on a.id = p.account_id
-        where m.group_id = $1::uuid
-          and m.basis = 'lineage'
-          and m.status = 'active'
-          and p.removed_at is null
-          and a.status = 'active'
-          and not exists (
-            select 1 from verification_case vc
-             where vc.target_person_id = p.id
-               and vc.state in ('open', 'paused', 'rejected')
-          )`,
+      `with recursive base_fam as (
+         select m.person_id, acc.id as account_id, (array_agg(g.id))[1] as family_id
+           from membership m
+           join kin_group g on g.id = m.group_id
+           join person p on p.id = m.person_id
+           join account acc on acc.id = p.account_id
+          where p.removed_at is null
+            and acc.status = 'active'
+            and m.basis = 'lineage'
+            and m.status = 'active'
+            and g.kind = 'family'
+            and g.archived_at is null
+            and g.merged_into is null
+            and not exists (
+              select 1 from verification_case vc
+               where vc.target_person_id = m.person_id
+                 and vc.state in ('open', 'paused', 'rejected')
+            )
+            and not exists (
+              select 1 from relation pr
+               join person_record cr on cr.id = pr.to_record
+               join person_record fr on fr.id = pr.from_record
+               join person f on f.id = fr.person_id and f.gender = 'm'
+              where cr.person_id = m.person_id
+                and pr.type = 'PARENT_OF'
+                and pr.status in ('unconfirmed', 'disputed')
+            )
+            and not exists (
+              select 1 from relation pr
+               join person_record cr on cr.id = pr.to_record
+               join person_record fr on fr.id = pr.from_record
+               join person f on f.id = fr.person_id and f.gender = 'm' and f.removed_at is null
+               join membership fm on fm.person_id = f.id and fm.basis = 'lineage' and fm.status = 'active'
+               join kin_group fg on fg.id = fm.group_id and fg.kind = 'family' and fg.archived_at is null and fg.merged_into is null
+              where cr.person_id = m.person_id
+                and pr.type = 'PARENT_OF'
+                and pr.status = 'confirmed'
+                and fg.id <> g.id
+            )
+          group by m.person_id, acc.id
+         having count(*) = 1
+       ),
+       anc as (
+         select bf.person_id, bf.account_id, g.id as group_id, g.parent_group_id,
+                array[g.id] as path, false as cyclic, 0 as depth
+           from base_fam bf
+           join kin_group g on g.id = bf.family_id
+         union all
+         select anc.person_id, anc.account_id, pg.id as group_id, pg.parent_group_id,
+                anc.path || pg.id, pg.id = any(anc.path), anc.depth + 1
+           from anc
+           join kin_group pg on pg.id = anc.parent_group_id
+          where not anc.cyclic
+            and anc.depth < 10
+            and anc.parent_group_id is not null
+            and pg.kind in ('fakhdh', 'tribe')
+            and pg.archived_at is null
+            and pg.merged_into is null
+       )
+       select distinct a.account_id
+         from anc a
+        where a.group_id = $1::uuid
+          and not a.cyclic
+          and (a.depth = 0 or not exists (
+            select 1 from anc c where c.person_id = a.person_id and c.cyclic
+          ))`,
       [groupId],
     );
     return r.rows.map(x => x.account_id);
