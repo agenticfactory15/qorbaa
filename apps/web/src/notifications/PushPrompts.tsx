@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Icon } from '../frame/Icon';
+import { useHostBranding } from '../family-apps/branding';
 import { askPush, enablePush, isAndroid, isIos, markAsked, mayAsk, pushState, takePending, type PushState } from './push';
 
 // D-131: the places that invite a member to turn on notifications. Each one says what he gains, in the words of the
@@ -41,10 +42,11 @@ export function PushSteps({ state }: { state: PushState }) {
 export function EnableButton({ onDone, small }: { onDone?: (s: PushState) => void; small?: boolean }) {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
+  const { app } = useHostBranding();
   return <>
     <button type="button" className={`btn primary${small ? ' small' : ''}`} disabled={busy} onClick={async () => {
       setBusy(true); setMsg(null);
-      const r = await enablePush();
+      const r = await enablePush(app?.id);
       setBusy(false);
       setMsg(r === 'on' ? 'فُعّلت التنبيهات على هذا الجهاز.' : r === 'denied' ? 'لم يُسمح بالتنبيهات. يمكنك السماح بها من إعدادات الجهاز.' : 'تعذّر التفعيل. حاول مرة أخرى.');
       onDone?.(r === 'on' ? 'on' : r === 'denied' ? 'denied' : 'off');

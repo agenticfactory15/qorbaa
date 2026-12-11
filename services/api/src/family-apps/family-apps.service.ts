@@ -897,4 +897,94 @@ export class FamilyAppsService {
       return this.formatDraft(updated);
     });
   }
+
+  // ---- Family-wide announcements (WP7 / Decision 3 / Decision 4 / D-055 / D-130) ----
+
+  async listAnnouncements(accountId: string, groupId: string) {
+    this.assertEnabled();
+    await this.requireModerator(accountId, groupId);
+    const app = (await this.pool.query<{ id: string }>('select id from family_app where kin_group_id = $1::uuid', [groupId])).rows[0];
+    if (!app) return [];
+    const r = await this.pool.query<{ id: string; body: string; recipient_count: number; created_at: Date }>(
+      `select id, body, recipient_count, created_at
+         from family_announcement
+        where app_id = $1
+        order by created_at desc
+        limit 50`,
+      [app.id],
+    );
+    return r.rows.map(x => ({
+      id: x.id,
+      body: x.body,
+      recipientCount: x.recipient_count,
+      createdAt: x.created_at.toISOString(),
+    }));
+  }
+
+  async createAnnouncement(accountId: string, groupId: string, rawBody: unknown) {
+    this.assertEnabled();
+    await this.requireModerator(accountId, groupId);
+    await this.limits.consume({ bucket: 'family_app:ann', max: 10, windowMinutes: 60 }, `${accountId}:${groupId}`);
+    const bodyText = typeof rawBody === 'string' ? rawBody.trim() : '';
+    if (!bodyText || bodyText.length > 280 || /[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/.test(bodyText)) {
+      throw new BadRequestException({ error: 'announcement_body_invalid' });
+    }
+
+    return tx(this.pool, async c => {
+      const app = (await c.query<AppRow>(
+        'select * from family_app where kin_group_id = $1::uuid for update',
+        [groupId],
+      )).rows[0];
+      if (!app || app.status !== 'published' || !['trial', 'active', 'grace'].includes(app.entitlement_state)) {
+        throw new ConflictException({ error: 'app_unavailable' });
+      }
+
+      const recipients = await c.query<{ account_id: string }>(
+        `select distinct a.id as account_id
+           from membership m
+           join person p on p.id = m.person_id
+           join account a on a.id = p.account_id
+          where m.group_id = $1::uuid
+            and m.basis = 'lineage'
+            and m.status = 'active'
+            and p.removed_at is null
+            and a.status = 'active'
+            and not exists (
+              select 1 from verification_case vc
+               where vc.target_person_id = p.id
+                 and vc.state in ('open', 'paused', 'rejected')
+            )`,
+        [groupId],
+      );
+
+      const ann = (await c.query<{ id: string; created_at: Date }>(
+        `insert into family_announcement (app_id, kin_group_id, author_account_id, body, recipient_count)
+         values ($1, $2, $3, $4, $5)
+         returning id, created_at`,
+        [app.id, groupId, accountId, bodyText, recipients.rows.length],
+      )).rows[0]!;
+
+      if (recipients.rows.length > 0) {
+        const accountIds = recipients.rows.map(r => r.account_id);
+        await c.query(
+          `insert into inbox_item (account_id, kind, object_ref, dedupe_key)
+           select acc_id, 'family_announcement', $2, $3 || ':' || acc_id::text
+             from unnest($1::uuid[]) as acc_id
+           on conflict (account_id, dedupe_key) do nothing`,
+          [accountIds, `announcement:${ann.id}`, `ann:${ann.id}`],
+        );
+      }
+
+      await this.roles.audit(c, accountId, 'family_app.announcement_sent', `family_announcement:${ann.id}`, {
+        recipientCount: recipients.rows.length,
+      });
+
+      return {
+        id: ann.id,
+        body: bodyText,
+        recipientCount: recipients.rows.length,
+        createdAt: ann.created_at.toISOString(),
+      };
+    });
+  }
 }

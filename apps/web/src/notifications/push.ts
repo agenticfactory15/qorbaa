@@ -44,18 +44,79 @@ export async function pushState(cfg?: PushConfig): Promise<PushState> {
   return 'off';
 }
 
-const post = (sub: PushSubscription) => fetch('/api/push/subscribe', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...sub.toJSON(), standalone: isStandalone() }) });
+const post = (sub: PushSubscription, appId?: string) => fetch('/api/push/subscribe', {
+  method: 'POST',
+  credentials: 'same-origin',
+  headers: { 'content-type': 'application/json' },
+  body: JSON.stringify({ ...sub.toJSON(), standalone: isStandalone(), ...(appId ? { appId } : {}) }),
+});
 
-/** Turns push on. Call only from the member's tap: the browser shows its own question once, and a refusal is final. */
-export async function enablePush(): Promise<'on' | 'denied' | 'error'> {
+const PENDING_BIND_KEY = 'qurba.push.pending_bind';
+
+/** D-262 / WP7: obtains local OS permission and PushSubscription before registration without network binding. */
+export async function enableDeviceLocalPush(): Promise<'on' | 'denied' | 'error'> {
   try {
     const c = await pushConfig();
-    if (!c.publicKey || !supported()) return 'error';
+    if (!c.enabled || !c.publicKey || !supported()) return 'error';
     const perm = await Notification.requestPermission();
     if (perm !== 'granted') return perm === 'denied' ? 'denied' : 'error';
     const reg = await navigator.serviceWorker.ready;
     const sub = (await reg.pushManager.getSubscription()) ?? (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToBytes(c.publicKey) }));
-    const r = await post(sub);
+    try { localStorage.setItem(PENDING_BIND_KEY, sub.toJSON().endpoint ?? '1'); } catch { /* ignore */ }
+    return 'on';
+  } catch { return 'error'; }
+}
+
+/** WP7: binds pending pre-auth device-local PushSubscription once session is authenticated and eligible. */
+export async function bindPendingPush(appId?: string): Promise<boolean> {
+  let pending: string | null = null;
+  try { pending = localStorage.getItem(PENDING_BIND_KEY); } catch { pending = null; }
+  if (!pending) return false;
+  try {
+    if (!supported()) return false;
+    const sub = await currentSub();
+    if (!sub) return false;
+    const r = await post(sub, appId);
+    if (!r.ok) {
+      if (r.status === 400 || r.status === 403) {
+        try { localStorage.removeItem(PENDING_BIND_KEY); } catch { /* ignore */ }
+      }
+      return false;
+    }
+    try { localStorage.removeItem(PENDING_BIND_KEY); } catch { /* ignore */ }
+    markAsked('on');
+    try { window.dispatchEvent(new Event('qurba:push')); } catch { /* ignore */ }
+    return true;
+  } catch { return false; }
+}
+
+/** SA8 / WP7: records an auditable technical onboarding push exception after bounded failure or unsupported OS. */
+export async function reportPushException(
+  appId: string,
+  reason: 'unsupported' | 'provider_error' | 'accessibility_barrier',
+  userAgentFamily?: string,
+): Promise<boolean> {
+  try {
+    const r = await fetch('/api/push/onboarding-exception', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ appId, reason, ...(userAgentFamily ? { userAgentFamily } : {}) }),
+    });
+    return r.ok;
+  } catch { return false; }
+}
+
+/** Turns push on. Call only from the member's tap: the browser shows its own question once, and a refusal is final. */
+export async function enablePush(appId?: string): Promise<'on' | 'denied' | 'error'> {
+  try {
+    const c = await pushConfig();
+    if (!c.enabled || !c.publicKey || !supported()) return 'error';
+    const perm = await Notification.requestPermission();
+    if (perm !== 'granted') return perm === 'denied' ? 'denied' : 'error';
+    const reg = await navigator.serviceWorker.ready;
+    const sub = (await reg.pushManager.getSubscription()) ?? (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToBytes(c.publicKey) }));
+    const r = await post(sub, appId);
     if (!r.ok) return 'error';
     markAsked('on');
     try { window.dispatchEvent(new Event('qurba:push')); } catch { /* ignore */ }
@@ -67,13 +128,13 @@ export async function enablePush(): Promise<'on' | 'denied' | 'error'> {
  * On each app start: if this device already allowed notifications, make sure the server still has its subscription
  * (a new phone, a reinstalled browser or a renewed subscription would otherwise go silent). Never asks anything.
  */
-export async function syncPush(): Promise<void> {
+export async function syncPush(appId?: string): Promise<void> {
   try {
     if (!supported() || Notification.permission !== 'granted') return;
     const c = await pushConfig(); if (!c.enabled || !c.publicKey) return;
     const reg = await navigator.serviceWorker.ready;
     const sub = (await reg.pushManager.getSubscription()) ?? (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToBytes(c.publicKey) }));
-    await post(sub);
+    await post(sub, appId);
   } catch { /* quiet: the inbox still receives everything */ }
 }
 

@@ -128,6 +128,33 @@ export class InboxService {
       case 'direct_help': return { text: 'تحديث على فاتورة في «مساعدة مباشرة»: افتحها لترى ما يلزم.', href: '/ihsan#direct-h' };
       // #30: an idea to answer, a date and place set or changed, or a cancellation; the organiser is never named here.
       case 'gathering': return { text: 'لقاء عائلي يخصك: فكرة تنتظر رأيك، أو موعد حُدد أو تغيّر.', href: `/gatherings/${id}` };
+      case 'family_announcement': {
+        if (!v.personId || !id || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) return null;
+        const a = (await this.pool.query<{ body: string; app_name: string }>(
+          `select fa_ann.body, coalesce(app.branding->>'name', g.name) as app_name
+             from family_announcement fa_ann
+             join family_app app on app.id = fa_ann.app_id
+             join kin_group g on g.id = fa_ann.kin_group_id
+             join membership m on m.group_id = fa_ann.kin_group_id and m.person_id = $2::uuid
+             join person p on p.id = m.person_id
+             join account acc on acc.id = p.account_id
+            where fa_ann.id = $1::uuid
+              and app.status = 'published'
+              and app.entitlement_state in ('trial', 'active', 'grace')
+              and g.archived_at is null
+              and g.merged_into is null
+              and p.removed_at is null
+              and acc.status = 'active'
+              and m.basis = 'lineage'
+              and m.status = 'active'
+              and not exists (
+                select 1 from verification_case vc
+                 where vc.target_person_id = p.id and vc.state in ('open', 'paused', 'rejected')
+              )`,
+          [id, v.personId],
+        )).rows[0];
+        return a ? { text: `إعلان من ${a.app_name}: ${a.body}`, href: '/inbox' } : null;
+      }
       case 'feedback_answered': return { text: 'وصل رد على ملاحظتك أو طلبك.', href: '/feedback' };
       default: return null;
     }
@@ -138,7 +165,7 @@ export class InboxService {
       // Messages have their own tab (owner, 2026-11-24): earlier «رسالة جديدة» items are not repeated here.
       `select id, kind, object_ref, created_at, read_at from inbox_item where account_id = $1 and kind <> 'message' order by created_at desc limit 100`, [accountId]);
     const items: InboxEntry[] = [];
-    const me = (await this.pool.query<{ id: string }>('select id from person where account_id = $1', [accountId])).rows[0]?.id ?? null;
+    const me = (await this.pool.query<{ id: string }>('select id from person where account_id = $1 and removed_at is null', [accountId])).rows[0]?.id ?? null;
     const v: Viewer = { personId: me, kin: me ? await this.kinship.engineFor(me) : null };
     for (const x of r.rows) {
       const t = await this.render(v, x.kind, x.object_ref);

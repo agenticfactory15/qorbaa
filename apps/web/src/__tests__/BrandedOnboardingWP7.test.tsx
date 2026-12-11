@@ -81,7 +81,7 @@ afterEach(() => {
 
 describe('WP7 (1): push.ts pre-auth device-local push, post-auth bind & SA8 exceptions (D-262)', () => {
   it('enableDeviceLocalPush() requests permission and creates a local PushSubscription without calling /api/push/subscribe, storing pending state in localStorage', async () => {
-    const fetchMock = vi.fn((url: string) => {
+    const fetchMock = vi.fn((url: string, _init?: RequestInit) => {
       if (String(url).endsWith('/api/push/config')) {
         return reply({ enabled: true, publicKey: 'BAAA' });
       }
@@ -107,7 +107,7 @@ describe('WP7 (1): push.ts pre-auth device-local push, post-auth bind & SA8 exce
   });
 
   it('bindPendingPush(appId) sends POST /api/push/subscribe with { ...sub, appId } after auth and clears the pending flag', async () => {
-    const fetchMock = vi.fn((url: string) => {
+    const fetchMock = vi.fn((url: string, _init?: RequestInit) => {
       if (String(url).endsWith('/api/push/config')) {
         return reply({ enabled: true, publicKey: 'BAAA' });
       }
@@ -148,7 +148,7 @@ describe('WP7 (1): push.ts pre-auth device-local push, post-auth bind & SA8 exce
   });
 
   it('reportPushException(appId, reason) calls POST /api/push/onboarding-exception', async () => {
-    const fetchMock = vi.fn(() => reply({ ok: true }));
+    const fetchMock = vi.fn((_url: string, _init?: RequestInit) => reply({ ok: true }));
     vi.stubGlobal('fetch', fetchMock);
 
     await reportPushException(APP_ID, 'unsupported');

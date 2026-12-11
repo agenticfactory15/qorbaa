@@ -628,5 +628,60 @@ describe.skipIf(!testUrl)('WP7 family announcements, SA8 exceptions & dual-lane 
         ),
       ).toBe(true);
     });
+
+    it('rejects POST /api/push/subscribe with 403 when caller is ineligible for appId, and hides family_announcement from removed members in GET /api/inbox', async () => {
+      const { appId, kinGroupId } = await seedDemoAlmasriApp();
+      const otherApp = await seedFamilyApp({
+        familyName: 'عائلة أخرى',
+        subdomainLabel: 'otherpush',
+        name: 'تطبيق عائلة أخرى',
+        shortName: 'أخرى',
+        status: 'published',
+      });
+      const stranger = await createVerifiedMemberWithBasis({
+        given: 'غريب',
+        gender: 'm',
+        groupId: otherApp.kinGroupId,
+        basis: 'lineage',
+        familyName: 'أخرى',
+      });
+
+      await http()
+        .post('/api/push/subscribe')
+        .set('cookie', stranger.cookie)
+        .send({
+          endpoint: 'https://push.example.test/stranger-app',
+          keys: { p256dh: 'k', auth: 'a' },
+          standalone: true,
+          appId,
+        })
+        .expect(403);
+
+      const devCount = await ctx.pool.query<{ n: number }>(
+        `select count(*)::int as n from device where endpoint = 'https://push.example.test/stranger-app'`,
+      );
+      expect(devCount.rows[0]!.n).toBe(0);
+
+      const fahdCookie = await verified(ctx, 'fahd');
+      const nouraCookie = await verified(ctx, 'noura');
+      const fahdAcc = await accountOfPerson(P().fahd!);
+      await grantModerator(fahdAcc, kinGroupId);
+
+      const secretBody = 'إعلان لا يظهر بعد الإزالة من الشجرة';
+      await http()
+        .post(`/api/family-apps/${kinGroupId}/announcements`)
+        .set('cookie', fahdCookie)
+        .send({ body: secretBody })
+        .expect(201);
+
+      await ctx.pool.query(`update person set removed_at = now() where id = $1`, [P().noura!]);
+
+      const inboxAfterRemoval = await http().get('/api/inbox').set('cookie', nouraCookie).expect(200);
+      expect(
+        (inboxAfterRemoval.body.items as Array<{ kind: string; text?: string }>).some(
+          i => i.kind === 'family_announcement' && (i.text ?? '').includes(secretBody),
+        ),
+      ).toBe(false);
+    });
   });
 });
