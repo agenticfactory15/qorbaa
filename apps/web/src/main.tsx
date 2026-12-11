@@ -16,6 +16,7 @@ import { loadHostBranding } from './family-apps/branding';
 import { session } from './frame/AppFrame';
 import { identify, pageview } from './frame/analytics';
 import { endLaunch } from './frame/launch';
+import { initPwaServiceWorker } from './frame/pwa-update';
 
 applyTheme();
 void loadHostBranding();
@@ -27,6 +28,6 @@ createRoot(document.getElementById('root')!).render(<StrictMode><Root /></Strict
 // The launch screen (installed app, cold start only) leaves once the first page is drawn.
 requestAnimationFrame(() => endLaunch());
 
-if ('serviceWorker' in navigator && import.meta.env.PROD) {
-  navigator.serviceWorker.register('/sw.js').catch(() => { /* offline shell is optional */ });
+if (import.meta.env.PROD) {
+  initPwaServiceWorker();
 }

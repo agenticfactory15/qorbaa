@@ -220,7 +220,8 @@ export class ProfileService {
       }),
     ];
     const items = rawItems.map(i => ({ ...i, closed: i.state !== 'done' && i.state !== 'none' && closedSet.has(i.key) }));
-    const applies = items.filter(i => i.state !== 'none' && !i.closed);
+    // Dismissing a reminder hides the reminder card only and must never inflate completion or mark data complete.
+    const applies = items.filter(i => i.state !== 'none');
     const done = applies.filter(i => i.state === 'done');
     const totalWeight = applies.reduce((sum, i) => sum + i.weight, 0);
     const part = (g: 'self' | 'family') => ({ done: done.filter(i => i.group === g).length, total: applies.filter(i => i.group === g).length });

@@ -182,21 +182,35 @@ export async function dependents(c: Pool | PoolClient, id: string, cs: string): 
   return (await laterEdits(c, id, cs)).links;
 }
 
-/**
- * Undo a whole committed batch (§3.7) inside the caller's transaction (the batch row locked by the caller).
- * D-152 (owner, 2026-11-19): always possible. When members joined through it, or anything was done to its people
- * afterwards, it asks for confirmation first (`confirm_needed` with the counts); confirmed, everything the file brought
- * goes, with the later edits on those people, except the registered members and their fathers up the line, who stay.
- */
-export async function undoBatch(c: PoolClient, b: { id: string; changeSet: string }, accountId: string, confirm = false): Promise<Undone> {
+export interface RollbackAmbiguous {
+  linkId: string;
+  recordId: string;
+  xref: string | null;
+  toPersonId: string;
+  name: string | null;
+}
+
+export interface RollbackPlan {
+  removed: number;
+  kept: number;
+  keptPeople: { personId: string; reason: KeptReason }[];
+  transfers: number;
+  redundantRemoved: number;
+  ambiguous: RollbackAmbiguous[];
+  laterEdits: { links: number; changes: number; data: number; total: number };
+  ownSet: Set<string>;
+  why: Map<string, KeptReason>;
+  ends: { rel: string; side: 'from' | 'to'; person: string; own0Id: string; isTwin: boolean }[];
+}
+
+/** Shared read-only planner for U-1 selective rollback preview and execution. */
+export async function planUndoBatch(c: PoolClient, b: { id: string; changeSet: string }): Promise<RollbackPlan> {
   const { id, changeSet: cs } = b;
   if ((await c.query(`select 1 from person_record pr join archived_family_membership a on a.person_id = pr.person_id
                        where pr.import_batch_id = $1 limit 1`, [id])).rowCount) {
     throw Object.assign(new Error('family_archived'), { code409: 'family_archived' });
   }
   const later = await laterEdits(c, id, cs);
-  const dep = later.total;
-  // The batch's own people (created by it) and, of them, the members and their fathers up to the batch's root.
   const own = (await c.query<{ id: string; member: boolean }>(
     `select distinct p.id, p.account_id is not null as member from person p where p.id in (${CREATED_BY_BATCH})`, [id])).rows;
   const ownSet = new Set(own.map(r => r.id));
@@ -206,14 +220,12 @@ export async function undoBatch(c: PoolClient, b: { id: string; changeSet: strin
        join person f on f.id = fp.person_id where r.type = 'PARENT_OF' and f.gender = 'm' and tp.person_id = any($1::uuid[])`, [[...ownSet]])).rows) {
     (fathers.get(r.child) ?? fathers.set(r.child, []).get(r.child)!).push(r.father);
   }
-  // Members stay, and anyone a money or help record names (D-100: those records are never deleted), with their fathers.
   const held = (await c.query<{ id: string }>(
     `select subject_person_id as id from help_request where subject_person_id = any($1::uuid[])
      union select nominee_person_id from fund_nomination where nominee_person_id = any($1::uuid[])
      union select requester_person_id from need_request where requester_person_id = any($1::uuid[])
      union select requester_person_id from direct_help where requester_person_id = any($1::uuid[])
      union select organizer_person_id from gathering where organizer_person_id = any($1::uuid[])`, [[...ownSet]])).rows.map(r => r.id);
-  // Each person who stays, with why: a member, someone a money or help record names, or a father up one of their lines.
   const why = new Map<string, KeptReason>();
   const members = own.filter(r => r.member).map(r => r.id), named = held.filter(p => ownSet.has(p));
   for (const p of members) why.set(p, 'member');
@@ -224,36 +236,104 @@ export async function undoBatch(c: PoolClient, b: { id: string; changeSet: strin
   };
   up(members, 'father_of_member'); up(named, 'father_of_named');
   const keep = new Set(why.keys());
-  if ((keep.size || dep) && !confirm) throw Object.assign(new Error('confirm_needed'), { code409: 'confirm_needed', count: dep, detail: { ...later, kept: keep.size } });
-  // The people who stay leave the batch: their records (and the father links among them) are no longer the file's.
-  const keptRecs = keep.size ? (await c.query<{ id: string }>('update person_record set import_batch_id = null where import_batch_id = $1 and person_id = any($2::uuid[]) returning id', [id, [...keep]])).rows.map(r => r.id) : [];
-  // D-152 «together with their relations»: a link between someone who stays and someone who was already in the tree
-  // (a record of the file linked to him, such as the anchor) moves to that person's own record, so the line that stays
-  // is still attached to the tree. Nobody else is kept by this; links to the people who go are removed below.
-  if (keptRecs.length) {
-    const ends = (await c.query<{ rel: string; side: 'from' | 'to'; person: string }>(
+
+  const ends: RollbackPlan['ends'] = [];
+  if (keep.size) {
+    const rawEnds = (await c.query<{ rel: string; side: 'from' | 'to'; person: string }>(
       `select r.id as rel, case when br.id = r.from_record then 'from' else 'to' end as side, br.person_id as person
-         from relation r join person_record br on br.id in (r.from_record, r.to_record)
-        where br.import_batch_id = $1 and not (br.person_id = any($2::uuid[]))
-          and (r.from_record = any($3::uuid[]) or r.to_record = any($3::uuid[]))`, [id, [...ownSet], keptRecs])).rows;
-    for (const e of ends) {
-      // The person's own record first (not one brought by another import), then the oldest.
+         from relation r
+         join person_record kr on kr.id in (r.from_record, r.to_record)
+         join person_record br on br.id in (r.from_record, r.to_record) and br.id <> kr.id
+        where kr.import_batch_id = $1 and kr.person_id = any($2::uuid[])
+          and br.import_batch_id = $1 and not (br.person_id = any($3::uuid[]))`,
+      [id, [...keep], [...ownSet]],
+    )).rows;
+    for (const e of rawEnds) {
       const own0 = (await c.query<{ id: string }>(
         `select id from person_record where person_id = $1 and import_batch_id is distinct from $2
-          order by (import_batch_id is null) desc, created_at, id limit 1`, [e.person, id])).rows[0];
+          order by (import_batch_id is null) desc, created_at, id limit 1`,
+        [e.person, id],
+      )).rows[0];
       if (!own0) continue;
+      // Do not transfer onto an endpoint still flagged with a pending ambiguous identity link.
+      const pendingEndpoint = await c.query(
+        `select 1 from identity_link l join person_record pr on pr.id = l.record_id
+          where pr.import_batch_id = $1 and pr.person_id = $2 and l.state = 'pending' limit 1`,
+        [id, e.person],
+      );
+      if (pendingEndpoint.rowCount) continue;
       const [mine, other] = e.side === 'from' ? ['from_record', 'to_record'] : ['to_record', 'from_record'];
-      // The same link already there (same type, this person on the same side, the same kept record on the other):
-      // the file's copy is not moved; it goes with the batch's other links below.
       const twin = await c.query(
         `select 1 from relation r join relation x on x.type = r.type and x.id <> r.id and x.${other} = r.${other}
            join person_record xr on xr.id = x.${mine}
-          where r.id = $1 and xr.person_id = $2 and (xr.import_batch_id is distinct from $3) limit 1`, [e.rel, e.person, id]);
-      if (twin.rowCount) continue;
-      await c.query(`update relation set ${mine} = $2 where id = $1`, [e.rel, own0.id]);
+          where r.id = $1 and xr.person_id = $2 and (xr.import_batch_id is distinct from $3) limit 1`,
+        [e.rel, e.person, id],
+      );
+      ends.push({ ...e, own0Id: own0.id, isTwin: !!twin.rowCount });
+    }
+  }
+
+  const pendingLinks = (await c.query<{ link_id: string; record_id: string; xref: string | null; to_person_id: string; name: string | null }>(
+    `select l.id as link_id, l.record_id, pr.legacy_id as xref, l.to_person_id, pn.given as name
+       from identity_link l
+       join person_record pr on pr.id = l.record_id
+       left join person_name pn on pn.person_id = l.to_person_id
+      where pr.import_batch_id = $1 and l.state = 'pending'
+      order by l.at, l.id`,
+    [id],
+  )).rows;
+
+  const removableCount = (await c.query<{ n: number }>(
+    `select count(distinct pr.person_id)::int as n from person_record pr
+      where pr.import_batch_id = $1
+        and not (pr.person_id = any($2::uuid[]))
+        and not exists (select 1 from person_record o where o.person_id = pr.person_id and o.import_batch_id is distinct from $1)`,
+    [id, [...keep]],
+  )).rows[0]!.n;
+
+  const transfers = ends.filter(e => !e.isTwin).length;
+  const redundantRemoved = ends.filter(e => e.isTwin).length;
+  return {
+    removed: removableCount,
+    kept: keep.size,
+    keptPeople: [...why].map(([personId, reason]) => ({ personId, reason })),
+    transfers,
+    redundantRemoved,
+    ambiguous: pendingLinks.map(l => ({ linkId: l.link_id, recordId: l.record_id, xref: l.xref, toPersonId: l.to_person_id, name: l.name })),
+    laterEdits: later,
+    ownSet,
+    why,
+    ends,
+  };
+}
+
+/**
+ * Undo a whole committed batch (§3.7) inside the caller's transaction (the batch row locked by the caller).
+ * D-152 / U-1: safe selective rollback guided by planUndoBatch.
+ */
+export async function undoBatch(c: PoolClient, b: { id: string; changeSet: string }, accountId: string, confirm = false): Promise<Undone> {
+  const { id, changeSet: cs } = b;
+  const plan = await planUndoBatch(c, b);
+  const later = plan.laterEdits;
+  const dep = later.total;
+  const why = plan.why;
+  const keep = new Set(why.keys());
+  if ((keep.size || dep) && !confirm) throw Object.assign(new Error('confirm_needed'), { code409: 'confirm_needed', count: dep, detail: { ...later, kept: keep.size } });
+  const keptRecs = keep.size ? (await c.query<{ id: string }>('update person_record set import_batch_id = null where import_batch_id = $1 and person_id = any($2::uuid[]) returning id', [id, [...keep]])).rows.map(r => r.id) : [];
+  if (keptRecs.length) {
+    for (const e of plan.ends) {
+      if (e.isTwin) continue;
+      const mine = e.side === 'from' ? 'from_record' : 'to_record';
+      await c.query(`update relation set ${mine} = $2 where id = $1`, [e.rel, e.own0Id]);
     }
   }
   const importFamily = (await c.query<{ family_id: string | null }>('select family_id from change_set where id = $1', [cs])).rows[0]?.family_id ?? null;
+  if (plan.ambiguous.length > 0) {
+    await c.query(
+      `insert into audit_log (actor_account_id, action, object_ref, detail) values ($1, $2, $3, $4)`,
+      [accountId, 'import.rollback_ambiguous_referred', `import_batch:${id}`, JSON.stringify({ batchId: id, ambiguous: plan.ambiguous })],
+    );
+  }
   const recs = (await c.query<{ id: string; person_id: string }>('select id, person_id from person_record where import_batch_id = $1', [id])).rows;
   const recIds = recs.map(r => r.id);
   // Undo identity links first: each record goes back to the person it was created with.

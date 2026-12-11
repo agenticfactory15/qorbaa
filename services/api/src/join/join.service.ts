@@ -15,7 +15,7 @@ import { createFamilyGroup, familyInviteUrl, familySlugAvailable, readFamilySlug
 import { inviteGuide, prompts, questionRelatives, type JoinChallenge, type Question } from './relatives';
 import { GovernanceService } from '../governance/governance.service';
 import { InvitesService } from '../invites/invites.service';
-import { askWave, claimPolicy, PENDING_LABEL, seesClaimant, WAVE_DAYS, type ClaimPolicy } from './claims';
+import { askWave, claimPolicy, PENDING_LABEL, seesClaimant, WAVE_DAYS, type ClaimPolicy, type WavePlan } from './claims';
 import { hiddenFrom, PRESENCE_DEFAULT_WOMEN, type Presence } from '../policy/presence';
 
 // Public invitation and «هذا أنا» (FR-006, FR-008). New claims use family questions.
@@ -594,7 +594,17 @@ export class JoinService {
     return family ? claimPolicy(await this.governance.policy(c, family)) : DEFAULT_POLICY;
   }
 
-  /** Opens a new lineage claim as «pending_confirm» and asks its first wave (GAP-R1/R2). */
+  /** U-7: immediately advance empty waves and refer directly to the moderator queue if 0 eligible relatives exist. */
+  private async askWithEmptyFallback(c: PoolClient, plan: Omit<WavePlan, 'wave'>): Promise<void> {
+    const sent1 = await askWave(c, this.kinship, { ...plan, wave: 1 });
+    if (sent1 > 0) return;
+    await c.query(`update verification_case set wave = 2 where id = $1`, [plan.caseId]);
+    const sent2 = await askWave(c, this.kinship, { ...plan, wave: 2 });
+    if (sent2 > 0) return;
+    await c.query(`update verification_case set state = 'expired_unlinked', closed_at = now() where id = $1`, [plan.caseId]);
+  }
+
+  /** Opens a new lineage claim as «pending_confirm» and asks its first wave (GAP-R1/R2/U-7). */
   private async openChildClaim(c: PoolClient, accountId: string, father: string, claimed: ClaimedName, ownPerson: string | null): Promise<string> {
     const family = await lineageGroup(c, father);
     const policy = await this.policyFor(c, family);
@@ -613,8 +623,8 @@ export class JoinService {
        values ($1, 'child_of', $2, $3, 'pending_confirm', $4, now() + make_interval(days => $5), 1, $6, $7, $8, $9) returning id`,
       [accountId, father, policy.required, JSON.stringify(name), WAVE_DAYS, family, policy.mode, policy.moderatorsOnly, inviteContext ? JSON.stringify(inviteContext) : null])).rows[0]!;
     await changeSet(c, accountId, 'claim.child_pending', { case: id, parent: father, person });
-    await askWave(c, this.kinship, { caseId: id, method: 'child_of', target: father, subject: accountId, gender: claimed.gender ?? 'm',
-      claimantPerson: person, family, moderatorsOnly: policy.moderatorsOnly, inviter: null, wave: 1 });
+    await this.askWithEmptyFallback(c, { caseId: id, method: 'child_of', target: father, subject: accountId, gender: claimed.gender ?? 'm',
+      claimantPerson: person, family, moderatorsOnly: policy.moderatorsOnly, inviter: null });
     return id;
   }
 
@@ -828,12 +838,18 @@ export class JoinService {
     }
     const yes = (await this.pool.query<{ n: number }>(`select count(*)::int as n from verification_vote where case_id = $1 and answer = 'yes'`, [v.id])).rows[0]!.n;
     const asked = !!(await this.pool.query('select 1 from verification_ask where case_id = $1 limit 1', [v.id])).rowCount;
+    const viewer = (await personOfAccount(this.pool, accountId))?.personId ?? null;
+    const inviteContext = v.invite_context && v.invite_context.via === 'personal_invite'
+      ? (!v.invite_context.inviterRelation || !(await this.inviterVisible(v.id, viewer))
+          ? { ...v.invite_context, inviterRelation: FAMILY_LINK_RELATION }
+          : v.invite_context)
+      : v.invite_context;
     // Never who was asked, how they answered, or anyone's name: only the claimant's own typed nasab and the counts.
     return { state, name: v.claimed_name ? nasabOf(v.claimed_name) : null, yes, required: v.required_yes, asked, canRetry: state === 'expired' && v.attempt < 2, hasPerson,
       ...(v.wave ? { wave: v.wave } : {}),
       ...(state === 'pending_confirm' && v.expires_at ? { waveExpiresAt: v.expires_at.toISOString() } : {}),
       ...(PENDING_STATES.includes(state) ? { label: PENDING_LABEL } : {}),
-      ...(v.invite_context ? { inviteContext: v.invite_context } : {}) };
+      ...(inviteContext ? { inviteContext } : {}) };
   }
 
   /** Requests waiting for this member's answer. Shows what the claimant typed, never other data about him. */
@@ -849,8 +865,11 @@ export class JoinService {
     const viewer = (await personOfAccount(this.pool, accountId))?.personId ?? null;
     const out = [];
     for (const x of r.rows) {
-      const context = x.invite_context && x.invite_context.inviterRelation && x.invite_context.via === 'personal_invite'
-        && !(await this.inviterVisible(x.id, viewer)) ? { ...x.invite_context, inviterRelation: null } : x.invite_context;
+      const context = x.invite_context && x.invite_context.via === 'personal_invite'
+        ? (!x.invite_context.inviterRelation || !(await this.inviterVisible(x.id, viewer))
+            ? { ...x.invite_context, inviterRelation: FAMILY_LINK_RELATION }
+            : x.invite_context)
+        : x.invite_context;
       out.push({ id: x.id, nasab: nasabOf(x.claimed_name), father: x.claimed_name.father, given: x.claimed_name.given, targetId: x.target, askedAt: x.asked_at.toISOString(),
         ...(x.method === 'child_of' ? { asChild: true, gender: x.claimed_name.gender === 'f' ? 'f' : 'm' } : {}),
         ...(x.wave ? { wave: x.wave, expiresAt: x.expires_at.toISOString() } : {}),
@@ -1025,8 +1044,12 @@ export class JoinService {
           await c.query(`update verification_case set wave = 2, expires_at = $2::timestamptz + make_interval(days => $3) where id = $1`, [v.id, now, WAVE_DAYS]);
           const claimant = v.method === 'child_of' ? (await personOfAccount(c, v.subject_account_id))?.personId ?? null : null;
           const inviter = v.invite_id ? (await c.query<{ inviter_account_id: string | null }>('select inviter_account_id from invite where id = $1', [v.invite_id])).rows[0]?.inviter_account_id ?? null : null;
-          await askWave(c, this.kinship, { caseId: v.id, method: v.method, target: v.target_person_id, subject: v.subject_account_id,
+          const sent2 = await askWave(c, this.kinship, { caseId: v.id, method: v.method, target: v.target_person_id, subject: v.subject_account_id,
             gender: v.claimed_name.gender ?? 'm', claimantPerson: claimant, family: v.family_id, moderatorsOnly: v.moderators_only, inviter, wave: 2 });
+          if (sent2 === 0) {
+            await c.query(`update verification_case set state = 'expired_unlinked', closed_at = $2 where id = $1`, [v.id, now]);
+            return 'expired' as const;
+          }
           return 'next' as const;
         });
         if (moved === 'next') nextWave++;
@@ -1088,8 +1111,8 @@ export class JoinService {
                                         family_id, policy_mode, moderators_only, invite_context, invite_id)
          values ($1, 'invite_confirm', $2, $3, 'pending_confirm', $4, now() + make_interval(days => $5), 1, $6, $7, $8, $9, $10) returning id`,
         [accountId, i.personId, policy.required, JSON.stringify(claimed), WAVE_DAYS, family, policy.mode, policy.moderatorsOnly, JSON.stringify(inviteContext), i.inviteId])).rows[0]!;
-      await askWave(c, this.kinship, { caseId: id, method: 'invite_confirm', target: i.personId, subject: accountId, gender: n.gender,
-        claimantPerson: null, family, moderatorsOnly: policy.moderatorsOnly, inviter: i.inviterAccountId, wave: 1 });
+      await this.askWithEmptyFallback(c, { caseId: id, method: 'invite_confirm', target: i.personId, subject: accountId, gender: n.gender,
+        claimantPerson: null, family, moderatorsOnly: policy.moderatorsOnly, inviter: i.inviterAccountId });
       return { state: 'pending_confirm' as const, sessionToken };
     });
   }

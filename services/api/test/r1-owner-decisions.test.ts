@@ -1,6 +1,7 @@
 import 'reflect-metadata';
 import { ged } from '@qurba/gedcom';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import type { QueryResultRow } from 'pg';
 import { tx } from '../src/db/db';
 import { TEMPLATES } from '../src/governance/policy';
 import { SessionsService } from '../src/identity/sessions.service';
@@ -56,7 +57,7 @@ describe.skipIf(!testUrl)('R1 Phase 2 Owner Decisions (D-273)', () => {
 
   const http = () => ctx.http();
   const P = () => ctx.demo.persons;
-  const q = <T = Record<string, unknown>>(sql: string, params: unknown[] = []) => ctx.pool.query<T>(sql, params);
+  const q = <T extends QueryResultRow = Record<string, unknown>>(sql: string, params: unknown[] = []) => ctx.pool.query<T>(sql, params);
   const cookieOf = (r: { headers: Record<string, unknown> }) => String(r.headers['set-cookie']).split(';')[0]!;
   const login = async (accountId: string) => `qurba_session=${await ctx.app.get(SessionsService).create(accountId, 'r1-test')}`;
 
@@ -574,12 +575,12 @@ describe.skipIf(!testUrl)('R1 Phase 2 Owner Decisions (D-273)', () => {
       });
       void sara;
 
-      // Also give `صالح` (maternal brother of noura, no father/wife/child) for testing non-mahram viewer `khalid` when `noura` (`mahrams_women`) is the inviter!
+      // Seed `صالح` as noura's son (no father/wife/child recorded -> relatives_confirm, same component as fahd and khalid).
       const salehId = await tx(ctx.pool, async client => {
         const p = await createPerson(client, { name: { given: 'صالح', family: 'الاصطناعي' }, gender: 'm', life: 'alive', createdBy: null, groupId });
-        const saraRec = await ownRecordOf(sara.saraId);
+        const nouraRec = await ownRecordOf(P().noura!);
         const cs = await changeSet(client, null, 'test.saleh', {});
-        await addRelation(client, 'PARENT_OF', saraRec, p.recordId, 'confirmed', null, cs);
+        await addRelation(client, 'PARENT_OF', nouraRec, p.recordId, 'confirmed', null, cs);
         await refreshAll(client);
         return p.personId;
       });

@@ -96,7 +96,19 @@ export const searchFilePeople = (id: string, q: string) => call<FilePerson[]>(`i
 export const confirmEncoding = (id: string, ok: boolean) => post<Preview>(`imports/${id}/encoding`, { ok });
 export const commitImport = (id: string, anchorXref: string, anchorPersonId: string, same: { xref: string; personId: string }[], skip: string[] = [], extras: ImportExtras = {}, planHash?: string) =>
   post<Preview>(`imports/${id}/commit`, { anchorXref, anchorPersonId, same, skip, ...extras, planHash });
-export const rollbackImport = (id: string, confirm: boolean) => post<Preview>(`imports/${id}/rollback`, { confirm });
+export interface RollbackPreview {
+  fingerprint: string;
+  removed: number;
+  kept: number;
+  keptPeople: { personId: string; reason: 'member' | 'father_of_member' | 'money_help_record' | 'father_of_named' }[];
+  transfers: number;
+  redundantRemoved: number;
+  ambiguous: { linkId: string; recordId?: string; xref: string | null; toPersonId?: string; name: string | null }[];
+  laterEdits: { links?: number; changes?: number; data?: number; count?: number; total?: number };
+}
+export const rollbackPreview = (id: string) => post<RollbackPreview>(`imports/${id}/rollback/preview`, {});
+export const rollbackImport = (id: string, confirm: boolean, fingerprint?: string) =>
+  post<Preview>(`imports/${id}/rollback`, { confirm, ...(fingerprint ? { fingerprint } : {}) });
 export const discardImport = (id: string) => call<{ state: string }>(`imports/${id}`, { method: 'DELETE' });
 /** WP1: who a decision is about: rows he picked, or a whole list (when it is longer than what is shown). */
 export type DecisionScope = { xrefs: string[] } | { category: string };
@@ -134,6 +146,7 @@ export function importErrorText(code: string, body?: { message?: string; count?:
     case 'draft_expired': return 'انتهت مدة هذه المسودة (١٤ يومًا دون نشاط) وحُذف الملف. ارفعه من جديد.';
     case 'encoding_unconfirmed': return 'أكّد أولًا أن الأسماء تُقرأ صحيحة.';
     case 'family_archived': return 'حُذفت عائلة هذا الاستيراد من الشجرة وبقيت سجلاتها في الأرشيف.';
+    case 'stale_rollback_preview': return 'تغيّرت الشجرة بعد معاينة التراجع. راجع الملخص المحدّث ثم أكّد.';
     case 'confirm_needed': {
       // D-152: always possible; confirmed, the file's people go with what was done to them, members and their fathers stay.
       const d = (body as { detail?: { kept?: number } } | undefined)?.detail;

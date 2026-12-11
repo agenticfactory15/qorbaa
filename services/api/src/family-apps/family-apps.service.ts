@@ -924,7 +924,8 @@ export class FamilyAppsService {
   async createAnnouncement(accountId: string, groupId: string, rawBody: unknown) {
     this.assertEnabled();
     await this.requireModerator(accountId, groupId);
-    await this.limits.consume({ bucket: 'family_app:ann', max: 10, windowMinutes: 60 }, `${accountId}:${groupId}`);
+    // Technical anti-flooding protection only (no fixed product quota per owner decision).
+    await this.limits.consume({ bucket: 'family_app:ann_flood', max: 60, windowMinutes: 1 }, `${accountId}:${groupId}`);
     const bodyText = typeof rawBody === 'string' ? rawBody.trim() : '';
     if (!bodyText || bodyText.length > 280 || /[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/.test(bodyText)) {
       throw new BadRequestException({ error: 'announcement_body_invalid' });
@@ -937,6 +938,19 @@ export class FamilyAppsService {
       )).rows[0];
       if (!app || app.status !== 'published' || !['trial', 'active', 'grace'].includes(app.entitlement_state)) {
         throw new ConflictException({ error: 'app_unavailable' });
+      }
+
+      const dup = await c.query(
+        `select 1 from family_announcement
+          where kin_group_id = $1::uuid
+            and author_account_id = $2::uuid
+            and body = $3
+            and created_at >= now() - interval '60 seconds'
+          limit 1`,
+        [groupId, accountId, bodyText],
+      );
+      if (dup.rowCount) {
+        throw new ConflictException({ error: 'duplicate_announcement' });
       }
 
       const recipients = await c.query<{ account_id: string }>(
