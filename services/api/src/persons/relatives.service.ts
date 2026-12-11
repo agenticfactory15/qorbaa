@@ -629,13 +629,13 @@ export class RelativesService {
           }
         }
       }
-      // A selected external tree must resolve to a visible record. A surname on its own
-      // is local name metadata, except when forcing creation instead of matching.
+      // A selected external tree must resolve to a visible record. A surname alone is
+      // local metadata, but forcing a new record cannot bypass a known external tree.
       const externalTree = !inferred && isId(opts.familyId) && opts.familyId !== nodeGroup;
-      const forcingExternalCopy = !inferred && opts.match === 'new' && !!name.family &&
-        !(await c.query(
-          'select 1 from kin_group where id = $1 and family_key(name) = family_key($2)', [nodeGroup, name.family],
-        )).rowCount;
+      const matchingFamilies = !inferred && !isId(opts.familyId) && opts.match === 'new' && name.family
+        ? await relativeFamilies(c, name.family, nodeGroup)
+        : [];
+      const forcingExternalCopy = matchingFamilies.length > 0 && !matchingFamilies.some(family => family.home);
       if (forcingExternalCopy || (externalTree && (!smart || opts.match === 'new' || !matchGroup))) {
         throw new ConflictException({ error: 'relative_match_missing' });
       }
