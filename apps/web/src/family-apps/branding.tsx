@@ -1,0 +1,177 @@
+import { useSyncExternalStore } from 'react';
+import { brandCssVars, familyThemes, logoForeground, resolveFamilyTheme } from '@qurba/tokens';
+import { getTheme } from '../frame/theme';
+import { getHostApp, type FamilyAppBranding } from './api';
+
+export interface HostBrandingInput {
+  id?: string;
+  subdomainLabel?: string;
+  coBranded?: boolean;
+  mandatoryPush?: boolean;
+  branding?: Partial<FamilyAppBranding>;
+  hiddenModules?: string[];
+}
+
+interface HostBrandingState {
+  app: HostBrandingInput | null;
+  hiddenModules: string[];
+}
+
+let state: HostBrandingState = { app: null, hiddenModules: [] };
+let appliedKeys: string[] = [];
+let savedThemeColor: string | null = null;
+const listeners = new Set<() => void>();
+
+function emit() {
+  for (const fn of listeners) fn();
+}
+
+export function applyHostBranding(input: HostBrandingInput | null): void {
+  if (typeof document !== 'undefined') {
+    for (const k of appliedKeys) document.documentElement.style.removeProperty(k);
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (!input && meta && savedThemeColor !== null) {
+      meta.setAttribute('content', savedThemeColor);
+      savedThemeColor = null;
+    }
+  }
+  appliedKeys = [];
+
+  if (!input) {
+    state = { app: null, hiddenModules: [] };
+    emit();
+    return;
+  }
+
+  const b = input.branding ?? {};
+  const vars = brandCssVars(
+    {
+      theme: b.theme,
+      primary: b.themeColor,
+      secondary: b.secondaryColor,
+    },
+    getTheme(),
+  );
+  if (typeof document !== 'undefined') {
+    for (const [k, v] of Object.entries(vars)) {
+      document.documentElement.style.setProperty(k, v);
+      appliedKeys.push(k);
+    }
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta && vars['--primary']) {
+      if (savedThemeColor === null) savedThemeColor = meta.getAttribute('content') ?? '';
+      meta.setAttribute('content', vars['--primary']);
+    }
+  }
+
+  state = {
+    app: input,
+    hiddenModules: Array.isArray(input.hiddenModules) ? [...input.hiddenModules] : [],
+  };
+  emit();
+}
+
+export function reapplyHostBranding(): boolean {
+  if (!state.app) return false;
+  applyHostBranding(state.app);
+  return true;
+}
+
+export function resetHostBranding(): void {
+  applyHostBranding(null);
+}
+
+export function useHostBranding(): HostBrandingState {
+  return useSyncExternalStore(
+    cb => {
+      listeners.add(cb);
+      return () => { listeners.delete(cb); };
+    },
+    () => state,
+  );
+}
+
+export async function loadHostBranding(): Promise<void> {
+  const app = await getHostApp();
+  if (app) applyHostBranding(app);
+}
+
+export const LOGO_SYMBOLS = ['دوائر', 'نخلة', 'نجمة', 'بيت', 'هلال', 'الحرف الأول'] as const;
+
+export const OPTIONAL_MODULE_LIST = [
+  { key: 'feed', label: 'أخبار العائلة (الأخبار)', href: '/feed' },
+  { key: 'gatherings', label: 'اللقاءات والمناسبات', href: '/gatherings' },
+  { key: 'games', label: 'الألعاب والتحديات', href: '/games' },
+  { key: 'ihsan', label: 'الإحسان والصندوق', href: '/ihsan' },
+  { key: 'family_history', label: 'تاريخ العائلة والكتيّب', href: '/history' },
+] as const;
+
+export const CORE_MODULE_LABELS = [
+  'الشجرة والأنساب',
+  'الدعوات',
+  'الملف الشخصي والحساب',
+  'التنبيهات والرسائل',
+  'الخصوصية والحوكمة',
+] as const;
+
+function SymbolPath({ index, color }: { index: number; color: string }) {
+  const s = { fill: 'none', stroke: color, strokeWidth: 5, strokeLinecap: 'round' as const };
+  switch (index) {
+    case 1:
+      return <g {...s}><path d="M50 82 V44" /><path d="M50 44 C38 30 24 32 18 40 M50 44 C62 30 76 32 82 40 M50 44 C44 28 36 20 26 22 M50 44 C56 28 64 20 74 22" /></g>;
+    case 2:
+      return <path {...s} d="M50 18 L58 40 L82 40 L62 54 L70 78 L50 63 L30 78 L38 54 L18 40 L42 40 Z" />;
+    case 3:
+      return <g {...s}><path d="M20 50 L50 24 L80 50" /><path d="M28 46 V80 H72 V46" /><path d="M44 80 V62 H56 V80" /></g>;
+    case 4:
+      return <path {...s} d="M62 20 A32 32 0 1 0 62 80 A25 25 0 1 1 62 20 Z" />;
+    default:
+      return <g {...s}><circle cx="50" cy="50" r="32" /><circle cx="50" cy="50" r="20" /><circle cx="50" cy="50" r="7" fill={color} /></g>;
+  }
+}
+
+export function isSafeUploadedImageUrl(url: string | null | undefined): boolean {
+  if (!url || url.length > 700_000) return false;
+  return /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/i.test(url);
+}
+
+export function AppBrandIcon({
+  shortName,
+  theme,
+  primary,
+  secondary,
+  logoMode = 'name',
+  symbol = 0,
+  logoDataUrl,
+  size = 56,
+}: {
+  shortName: string;
+  theme?: number | string;
+  primary?: string;
+  secondary?: string;
+  logoMode?: 'name' | 'symbol' | 'upload';
+  symbol?: number;
+  logoDataUrl?: string | null;
+  size?: number;
+}) {
+  const resolved = resolveFamilyTheme(theme, primary, secondary ?? familyThemes[0]!.secondary);
+  const fg = logoForeground(resolved.primary, resolved.secondary);
+  if (logoMode === 'upload' && isSafeUploadedImageUrl(logoDataUrl)) {
+    return <img src={logoDataUrl!} alt={`أيقونة ${shortName}`} width={size} height={size} className="fa-icon-img" />;
+  }
+  const clean = shortName.replace(/^(عائلة)\s*/, '').trim() || 'ق';
+  const letter = [...clean.replace(/^(آل|ال)\s*/, '')][0] ?? 'ق';
+  const fs = clean.length <= 3 ? 42 : clean.length <= 5 ? 32 : clean.length <= 7 ? 24 : 18;
+  return (
+    <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 100 100" role="img" aria-label={`أيقونة ${shortName}`} className="fa-icon-svg">
+      <rect width="100" height="100" rx="22" fill={resolved.primary} />
+      {logoMode !== 'symbol' ? (
+        <text x="50" y={50 + fs * 0.36} textAnchor="middle" fontSize={fs} fill={fg} fontWeight="700">{clean}</text>
+      ) : symbol === 5 ? (
+        <text x="50" y="66" textAnchor="middle" fontSize="48" fill={fg} fontWeight="700">{letter}</text>
+      ) : (
+        <SymbolPath index={symbol} color={fg} />
+      )}
+    </svg>
+  );
+}

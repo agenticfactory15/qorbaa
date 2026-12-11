@@ -1054,3 +1054,15 @@ button.nav-item { border: 0; font: inherit; font-size: 12px; font-weight: 600; c
 .setup-list > li > .flow { flex: 1; }
 .setup-mark { flex: 0 0 26px; height: 26px; border-radius: var(--radius-pill); border: 2px solid var(--line); display: inline-flex; align-items: center; justify-content: center; font-size: 14px; color: var(--surface); }
 .setup-list > li.done .setup-mark { background: var(--primary); border-color: var(--primary); }
+
+/* WP6: Family Apps Wizard & Console */
+.fa-icon-svg, .fa-icon-img { border-radius: var(--radius-lg); display: block; object-fit: cover; flex: none; }
+.fa-preview .fa-pv-phone { border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--paper); color: var(--ink); padding: var(--space-4); }
+.fa-pv-stage { display: flex; flex-direction: column; align-items: center; gap: var(--space-2); text-align: center; }
+.fa-pv-splash { background: var(--primary); color: var(--on-primary); border-radius: var(--radius-md); padding: var(--space-5); }
+.fa-pv-wa { background: var(--whatsapp-bubble); border-radius: var(--radius-md); padding: var(--space-3); align-items: flex-start; text-align: start; }
+.fa-logo-preview { display: flex; align-items: center; gap: var(--space-3); }
+.fa-slug { display: flex; align-items: center; gap: var(--space-1); }
+.fa-slug input { flex: 1; }
+.fa-ai-prompt { white-space: pre-wrap; margin: 0; padding: var(--space-3); background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius-md); font-size: 13px; }
+.choice-item.fa-selected, .btn.fa-selected { background: var(--primary-soft); border-color: var(--primary); font-weight: 700; }
