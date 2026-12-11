@@ -8,9 +8,11 @@ import { searchTree, type SearchHit } from '../tree/api';
 import { pendingClaims, voteClaim, type ClaimAsk } from '../join/api';
 import {
   type TableProblem,
-  answerPending, commitImport, confirmEncoding, discardImport, getImport, getPending, importErrorText, listImports, planImport, rollbackImport, searchFilePeople, uploadGedcom, type FilePerson,
-  type Pending, type Plan, type Preview, type FamilyChoice,
+  answerPending, commitImport, confirmEncoding, decide, discardImport, getImport, getPending, importErrorText, listImports, listRows, planImport, previewDecision, rollbackImport, searchFilePeople,
+  undoDecision, uploadGedcom, type BulkPreview, type Decision, type DecisionAction, type FilePerson, type ImportExtras,
+  type Pending, type Plan, type Preview, type FamilyChoice, type ReviewRow,
 } from './api';
+import { BulkBar, CommitResult, DecisionsList, DeferredItems, ReviewList, SameCompare, yearsOf, type Selection } from './ImportReview';
 
 // GEDCOM import journey (UX-SPEC §8.4, FR-093, GEDCOM-IMPORT.md §3). Nothing is added before the member confirms;
 // «هو نفسه» and the anchor wait for a relative's confirmation (FR-026). No «ادمج الكل».
@@ -150,7 +152,9 @@ export function InFileSame({ pairs, same, setSame }: { pairs: { a: { xref: strin
 
 /** His names in order (D-094): name, father, grandfather, then the 4th, 5th… when the file has several with the same names. */
 const PART_LABEL = ['اسمك', 'اسم أبيك', 'اسم جدك', 'الاسم الرابع (والد جدك)', 'الاسم الخامس (جد جدك)', 'الاسم السادس', 'الاسم السابع', 'الاسم الثامن', 'الاسم التاسع', 'الاسم العاشر', 'الاسم الحادي عشر'];
-const STATE_LABEL: Record<string, string> = { preview: 'بانتظار موافقتك', committed: 'مستورد', rolled_back: 'تراجعت عنه', failed: 'لم يكتمل' };
+/** D07: rows shown at a time in a review list («اعرض المزيد» shows the next ones). */
+const PAGE = 100;
+const STATE_LABEL: Record<string, string> = { preview: 'بانتظار موافقتك', committed: 'مستورد', rolled_back: 'تراجعت عنه', failed: 'لم يكتمل', expired: 'انتهت مدته' };
 
 export function ImportScreen({ id: startId }: { id?: string }) {
   const [p, setP] = useState<Preview | null>(null);
@@ -187,6 +191,15 @@ export function ImportScreen({ id: startId }: { id?: string }) {
   const [families, setFamilies] = useState<Record<string, FamilyChoice>>({});
   const [spousesOwn, setSpousesOwn] = useState(true);
   const [sameInFile, setSameInFile] = useState<{ a: string; b: string }[]>([]);
+  /** WP1 (F1-01…F1-04): the rows picked for one decision, what it would do (asked of the server first), and its error. */
+  const [sel, setSel] = useState<Selection | null>(null);
+  const [bulk, setBulk] = useState<(BulkPreview & { action: DecisionAction }) | null>(null);
+  const [reviewError, setReviewError] = useState<string | null>(null);
+  const [deciding, setDeciding] = useState(false);
+  /** The code of the last error, for the way out it needs (draft_expired: upload again). */
+  const [errCode, setErrCode] = useState<string | null>(null);
+  /** D07: how much of the new people's list is shown, and the pages fetched beyond the plan's own list. */
+  const [newPage, setNewPage] = useState<{ limit: number; extra: ReviewRow[] }>({ limit: PAGE, extra: [] });
 
   useEffect(() => { if (startId) getImport(startId).then(setP, e => setError(errOf(e))); }, [startId]);
   useEffect(() => { fetch('/api/tree/focus/me', { credentials: 'same-origin' }).then(r => r.ok ? r.json() : null).then(v => setMe(v?.me ?? null), () => setMe(null)); }, []);
@@ -211,17 +224,36 @@ export function ImportScreen({ id: startId }: { id?: string }) {
 
   // D-106: once the anchor and its match are chosen, the server says what the import will do.
   const planTarget = target === 'me' ? me : target.id;
-  const sameKey = JSON.stringify([same, skip, rootPick, families, spousesOwn, sameInFile]);
+  /** D08: a commit refused as stale asks the server for the plan again. */
+  const [planTick, setPlanTick] = useState(0);
   const familyExtras = { families, spousesOwn, sameInFile };
+  // The plan is asked with exactly the choices the commit will send, so its hash covers them (D08). The new people he
+  // leaves out go as `leaveNew`: applied at the commit, while the plan keeps listing them so the choice can be changed.
+  const allNew = plan ? plan.newPeople.map(x => x.xref) : []; // D-152: those with no tie to the family are never added
+  const newSkip = newMode === 'none' ? allNew : newMode === 'pick' ? leaveOut.filter(x => allNew.includes(x)) : [];
+  const sameList = Object.entries(same).map(([xref, personId]) => ({ xref, personId }));
+  const extras: ImportExtras = { ...(rootPick ? { rootPersonId: rootPick } : {}), ...(fillMode === 'all' ? { fill: 'all' as const } : fillMode === 'pick' ? { fill: fillPick } : {}),
+    ...(newMode === 'pick' ? { edits } : {}), ...familyExtras };
+  const choiceKey = JSON.stringify([pid, anchorXref, planTarget, sameList, skip, newSkip, extras]);
+  /** The choices the plan on screen (and its hash) was made for. */
+  const [planFor, setPlanFor] = useState('');
   useEffect(() => {
     if (!pid || !anchorXref || !planTarget) { setPlan(null); return; }
     let live = true;
+    const key = choiceKey;
     const t = setTimeout(() => {
-      planImport(pid, anchorXref, planTarget, Object.entries(same).map(([xref, personId]) => ({ xref, personId })), skip, { ...(rootPick ? { rootPersonId: rootPick } : {}), ...familyExtras }).then(v => { if (live) setPlan(v); }, () => { if (live) setPlan(null); });
+      planImport(pid, anchorXref, planTarget, sameList, skip, { ...extras, leaveNew: newSkip }).then(v => { if (live) { setPlan(v); setPlanFor(key); } }, () => { if (live) setPlan(null); });
     }, 150);
     return () => { live = false; clearTimeout(t); };
-  }, [pid, anchorXref, planTarget, sameKey]);
+  }, [choiceKey, planTick]); // eslint-disable-line react-hooks/exhaustive-deps
   // #154 §3: a record the walk could not settle is deferred («أجّل هذا السجل») until he decides otherwise.
+  // S4: when the plan's lists change (a decision, an undo, another choice that moves rows), the pages fetched, the
+  // selection and its preview no longer describe the screen: they are cleared. A plan asked again with the same rows
+  // (after each choice) keeps them, so a selection is not dropped in the middle of an action.
+  const listKey = JSON.stringify([plan?.newPeople.map(x => x.xref) ?? [], plan?.ask.map(a => a.xref) ?? []]);
+  useEffect(() => { setNewPage({ limit: PAGE, extra: [] }); setSel(null); setBulk(null); }, [listKey]);
+  /** N2: raised after a decision or an undo, to move focus to «قراراتك». */
+  const [decFocus, setDecFocus] = useState(0);
   useEffect(() => {
     if (!plan) return;
     const fresh = [...new Set(plan.ask.map(a => a.xref))].filter(x => !same[x] && !keptNew.includes(x) && !skip.includes(x));
@@ -230,10 +262,38 @@ export function ImportScreen({ id: startId }: { id?: string }) {
 
   async function run<T>(fn: () => Promise<T>, then: (v: T) => void) {
     if (busy) return;
-    setBusy(true); setError(null);
+    setBusy(true); setError(null); setErrCode(null);
     setProblems([]);
-    try { then(await fn()); } catch (e) { setError(errOf(e)); setProblems(problemsOf(e)); if (e instanceof ApiError && e.code === 'confirm_needed') setAskRollback(errOf(e)); } finally { setBusy(false); }
+    try { then(await fn()); } catch (e) { setError(errOf(e)); setErrCode(e instanceof ApiError ? e.code : null); setProblems(problemsOf(e)); if (e instanceof ApiError && e.code === 'confirm_needed') setAskRollback(errOf(e)); if (e instanceof ApiError && e.code === 'plan_changed') setPlanTick(n => n + 1); } finally { setBusy(false); }
   }
+
+  // WP1 (F1-01…F1-04): decisions are stored on the server, with the anchor the plan was made for; after each one, the
+  // view (its decisions) and the plan (its lists and hash, D08) are asked again.
+  const pickRows = (s: Selection | null) => { setSel(s); setBulk(null); setReviewError(null); };
+  const refresh = () => { pickRows(null); setDecFocus(n => n + 1); if (p) getImport(p.id).then(setP, () => undefined); setPlanTick(n => n + 1); };
+  async function review<T>(fn: () => Promise<T>): Promise<T | null> {
+    if (deciding) return null;
+    setDeciding(true); setReviewError(null);
+    try { return await fn(); } catch (e) {
+      // GAP-R6: an expired draft is said once, with the way to upload again (below, by the import button).
+      if (e instanceof ApiError && e.code === 'draft_expired') { setError(errOf(e)); setErrCode(e.code); } else setReviewError(errOf(e));
+      return null;
+    } finally { setDeciding(false); }
+  }
+  const decisionBody = (action: DecisionAction) => ({ action, anchorXref, anchorPersonId: planTarget ?? '' });
+  const scopeOf = (x: Selection) => ({ xrefs: x.xrefs });
+  const chooseBulk = (action: DecisionAction) => { if (p && sel) void review(() => previewDecision(p.id, { ...decisionBody(action), ...scopeOf(sel) })).then(v => { if (v) setBulk({ ...v, action }); }); };
+  const confirmBulk = () => {
+    if (!p || !sel || !bulk) return;
+    void review(() => decide(p.id, { ...decisionBody(bulk.action), ...scopeOf(sel) })).then(v => { if (v) { pickRows(null); refresh(); } });
+  };
+  const deferOne = async (xref: string, reason: string) => {
+    if (!p) return false;
+    const v = await review(() => decide(p.id, { ...decisionBody('defer'), xrefs: [xref], ...(reason ? { reason } : {}) }));
+    if (v) { pickRows(null); refresh(); }
+    return !!v;
+  };
+  const undo = (d: Decision) => { if (p) void review(() => undoDecision(p.id, d.id)).then(v => { if (v) refresh(); }); };
 
   // Step 1: choose the file.
   if (!p) {
@@ -299,6 +359,19 @@ export function ImportScreen({ id: startId }: { id?: string }) {
     );
   }
 
+  // GAP-R6: a draft left 14 days without activity was deleted; say so and offer the way back (never a silent failure).
+  if (p.state === 'expired') {
+    return (
+      <Shell>
+        <section className="flow">
+          <Title>انتهت مدة هذه المسودة</Title>
+          <p className="lead">مضى عليها أربعة عشر يومًا دون نشاط، فحُذف الملف ولم يُستورد منه شيء. ارفعه من جديد لتبدأ.</p>
+          <a className="btn primary" href="/import">ارفع الملف من جديد</a>
+        </section>
+      </Shell>
+    );
+  }
+
   // A cancelled import (opened again with «رجوع», for example) no longer has its file: say so, never show it as a preview.
   if (p.state === 'discarded' || (p.state === 'preview' && p.staged === false)) {
     return (
@@ -329,7 +402,7 @@ export function ImportScreen({ id: startId }: { id?: string }) {
           <Title>{p.state === 'committed' ? ((r.matched ?? 0) > 0 ? 'مبارك! حدّثت شجرة العائلة' : 'مبارك! أنشأت شجرة العائلة') : 'تراجعت عن الاستيراد'}</Title>
           {p.state === 'committed' ? (
             <>
-              <div className="card count-grid">
+              {r.created !== undefined ? <CommitResult r={r} /> : <div className="card count-grid">
                 {/* Owner's review: an import updates what exists; people already in the tree are linked, not added. */}
                 <p><b>{num(r.persons - (r.matched ?? 0) - 1)}</b> شخصًا جديدًا</p>
                 <p><b>{num((r.matched ?? 0) + 1)}</b> {r.pendingLinks ? 'موجودون في الشجرة، يُربطون بها بعد التأكيد' : 'موجودون في الشجرة ورُبطوا بها'}</p>
@@ -337,7 +410,8 @@ export function ImportScreen({ id: startId }: { id?: string }) {
                 <p><b>{num(r.relations)}</b> رابطًا</p>
                 {r.pendingLinks > 0 && <p><b>{num(r.pendingLinks)}</b> ربطًا بانتظار تأكيد</p>}
                 {r.skipped > 0 && <p><b>{num(r.skipped)}</b> تُركوا لنقص الاسم أو الجنس</p>}
-              </div>
+              </div>}
+              <DeferredItems items={p.deferred ?? []} />
               {/* Owner, 2026-12-01: his choice of «من أنت» confirmed his own links; only links others must confirm wait. */}
               {r.pendingLinks > 0 && <>
                 <p className="note">بعض الروابط تخص أقارب مسجّلين، فتبقى حتى يؤكدوها.</p>
@@ -374,21 +448,50 @@ export function ImportScreen({ id: startId }: { id?: string }) {
   const targetId = target === 'me' ? me : target.id;
   // Owner's rule: once he is matched, his fathers upwards and his mother are matched with him; never asked separately.
   const ready = !!anchorXref && !!targetId && !p.blocking;
+  // D08: the import waits until the plan on screen is the plan of the current choices, with its hash.
+  const planCurrent = !!plan?.planHash && planFor === choiceKey;
   // The walk settles most people (D-106): only what it could not settle is asked, plus the answers already given.
   // Owner's report: the long list came before he chose who he is. It now waits for the plan (D-106).
   const fillable = (plan?.matchedPeople ?? []).filter(m => m.fills.length > 0);
-  const allNew = plan ? plan.newPeople.map(x => x.xref) : []; // D-152: those with no tie to the family are never added
-  const newSkip = newMode === 'none' ? allNew : newMode === 'pick' ? leaveOut.filter(x => allNew.includes(x)) : [];
   const asked = plan ? [...plan.ask, ...p.candidates.filter(x => same[x.xref] === x.personId && !plan.ask.some(a => a.xref === x.xref && a.personId === x.personId))] : [];
+  // D07: the new people a page at a time (the plan's own list, then pages from the server when the plan is a page).
+  const newAll = plan ? [...plan.newPeople, ...newPage.extra] : [];
+  const newShown = newAll.slice(0, newPage.limit);
+  const newTotal = Math.max(plan?.totals?.newPeople ?? 0, plan?.newPeople.length ?? 0, newAll.length);
+  const moreNew = () => {
+    if (newAll.length > newPage.limit) { setNewPage(v => ({ ...v, limit: v.limit + PAGE })); return; }
+    if (!p || !planTarget) return;
+    void review(() => listRows(p.id, 'newPeople', newAll.length, anchorXref, planTarget)).then(v => {
+      if (!v) return;
+      // N1: a row already on screen (the list moved between pages) is not listed twice.
+      setNewPage(x => {
+        const have = new Set([...(plan?.newPeople ?? []), ...x.extra].map(r => r.xref));
+        const fresh = v.rows.filter(r => !have.has(r.xref) && (have.add(r.xref), true));
+        return { extra: [...x.extra, ...fresh], limit: Math.max(x.limit, have.size) };
+      });
+    });
+  };
+  // The «هو نفسه» questions, one row per person of the file (a person may have several candidates).
+  const askX = [...new Set(asked.map(a => a.xref))];
+  const askTotal = Math.max(plan?.totals?.ask ?? 0, askX.length);
+  const askSel = sel?.list === 'ask' ? sel : null;
+  const askAll = !!askSel && askX.length > 0 && askX.every(x => askSel.xrefs.includes(x));
+  const toggleAsk = (x: string, v: boolean) => {
+    const base = askSel ? askSel.xrefs : [];
+    const next = v ? [...new Set([...base, x])] : base.filter(y => y !== x);
+    pickRows(next.length ? { list: 'ask', xrefs: next } : null);
+  };
   return (
     <Shell busy={busy}>
       <section className="flow">
         <Title>ما في الملف</Title>
         <p className="hint">{p.fileName} · GEDCOM {p.version}</p>
+        {/* GAP-R6: an open draft is kept 14 days from its last activity. */}
+        {p.draftExpiresAt && <p className="hint">تنتهي مسودتك في {formatDay(p.draftExpiresAt)} إن تركتها. كل مراجعة أو قرار يمدّها أربعة عشر يومًا.</p>}
         {countsCard}
         {p.issues.length > 0 && (
           <details className="card" open={p.blocking}>
-            <summary>ملاحظات على الملف ({num(p.issues.length)})</summary>
+            <summary>ملاحظات على الملف ({num(p.totals?.issues ?? p.issues.length)})</summary>
             <ul className="issue-list">{p.issues.slice(0, 100).map((i, k) => <li key={k}>{i.text}{i.name ? `: ${i.name}` : ''}{i.xref ? <span className="hint"> ({i.xref})</span> : null}</li>)}</ul>
           </details>
         )}
@@ -400,6 +503,7 @@ export function ImportScreen({ id: startId }: { id?: string }) {
         )}
         <InFileSame pairs={p.inFileDuplicates} same={sameInFile} setSame={setSameInFile} />
       </section>
+      <DecisionsList decisions={p.decisions ?? []} busy={deciding} onUndo={undo} focus={decFocus} />
 
       <section className="flow" aria-labelledby="anchor-h">
         <h2 id="anchor-h" className="subtitle">من أنت في هذا الملف؟</h2>
@@ -424,7 +528,7 @@ export function ImportScreen({ id: startId }: { id?: string }) {
           {filePeople.length === 0 && typed.length > 0 && <p className="hint">لا أحد في الملف بهذه الأسماء.</p>}
         </fieldset>
         {anchorPick && (
-          <p className={anchorPick.sameName > 0 ? 'alert' : 'note'} role="status">
+          <p className={anchorPick.sameName > 0 ? 'alert' : 'note'} aria-live="polite">
             اخترت: <b>{anchorPick.nasab}</b>{anchorPick.birthYear ? ` (${num(anchorPick.birthYear)})` : ''}.
             {anchorPick.sameName > 0 ? ' انتبه: في الملف من يشاركه الاسم والأب والجد. تأكد من الجد الرابع وسنة الميلاد قبل المتابعة.' : ''}
             {' '}ويُربط معه أبوه وأجداده وأمه في الشجرة تلقائيًا ما دامت أسماؤهم متطابقة.
@@ -487,16 +591,21 @@ export function ImportScreen({ id: startId }: { id?: string }) {
             <NamesList n={plan.matchedPeople?.length ?? 0} label="اعرض أسماءهم" people={plan.matchedPeople ?? []} />
           </fieldset>
 
-          <fieldset className="card choice flow">
-            <legend>غير الموجودين في الشجرة ({num(plan.newPeople.length)})</legend>
-            <label className="choice-item"><input type="radio" name="new" checked={newMode === 'all'} onChange={() => setNewMode('all')} /><span>أضفهم جميعًا</span></label>
-            <label className="choice-item"><input type="radio" name="new" checked={newMode === 'none'} onChange={() => setNewMode('none')} /><span>لا تضف أحدًا منهم</span></label>
-            <label className="choice-item"><input type="radio" name="new" checked={newMode === 'pick'} onChange={() => setNewMode('pick')} /><span>أراجعهم اسمًا اسمًا</span></label>
-            {newMode === 'all' && <NamesList n={plan.newPeople.length} label="اعرض الأسماء" people={plan.newPeople} />}
-            {newMode === 'pick' && <ul className="imp-pick">{plan.newPeople.slice(0, 500).map(x => <NewPerson key={x.xref} x={x} on={!leaveOut.includes(x.xref)} edit={edits[x.xref]}
-              setOn={v => setLeaveOut(l => v ? l.filter(y => y !== x.xref) : [...l, x.xref])} setEdit={e => setEdits(m => ({ ...m, [x.xref]: e }))} />)}</ul>}
-            {newMode === 'pick' && plan.newPeople.length > 500 && <p className="hint">يظهر أول ٥٠٠ اسم. الباقون يُضافون.</p>}
-          </fieldset>
+          {/* D07, F1-01…F1-03: the new people, each told apart by names and years; picked for one decision, or deferred
+              one by one with a reason. «أراجعهم اسمًا اسمًا» keeps the per-person choice and corrections (D-149). */}
+          <ReviewList id="new" title="الجدد: غير الموجودين في الشجرة" list="newPeople" rows={newMode === 'all' ? newShown : []} all={newAll.map(x => x.xref)} total={newTotal} sel={sel} setSel={pickRows} busy={deciding}
+            onMore={moreNew} onDefer={deferOne}>
+            <fieldset className="choice flow">
+              <legend className="sr">ماذا تفعل بهم عند الاستيراد؟</legend>
+              <label className="choice-item"><input type="radio" name="new" checked={newMode === 'all'} onChange={() => setNewMode('all')} /><span>أضفهم جميعًا</span></label>
+              <label className="choice-item"><input type="radio" name="new" checked={newMode === 'none'} onChange={() => { pickRows(null); setNewMode('none'); }} /><span>لا تضف أحدًا منهم</span></label>
+              <label className="choice-item"><input type="radio" name="new" checked={newMode === 'pick'} onChange={() => { pickRows(null); setNewMode('pick'); }} /><span>أراجعهم اسمًا اسمًا</span></label>
+              {newMode === 'all' && newShown.length > 0 && <p className="hint">كلهم يُضافون ما لم تقرر غير ذلك. علامة التحديد أدناه لاختيار من تقرر فيهم معًا (أضفهم، لا تضفهم، أجّلهم)، لا للإضافة.</p>}
+              {newMode === 'pick' && <ul className="imp-pick">{plan.newPeople.slice(0, 500).map(x => <NewPerson key={x.xref} x={x} on={!leaveOut.includes(x.xref)} edit={edits[x.xref]}
+                setOn={v => setLeaveOut(l => v ? l.filter(y => y !== x.xref) : [...l, x.xref])} setEdit={e => setEdits(m => ({ ...m, [x.xref]: e }))} />)}</ul>}
+              {newMode === 'pick' && plan.newPeople.length > 500 && <p className="hint">يظهر أول ٥٠٠ اسم. الباقون يُضافون.</p>}
+            </fieldset>
+          </ReviewList>
           <FamilyChoices people={plan.newPeople.filter(x => !newSkip.includes(x.xref))} family={plan.family ?? null} choices={families} setChoices={setFamilies} spousesOwn={spousesOwn} setSpousesOwn={setSpousesOwn} />
           <NamesList n={plan.unconnected.length} label="مستبعدون لعدم ارتباطهم بالعائلة" people={plan.unconnected}
             hint="لا يصل بينهم وبين أحد من العائلة في الملف أب أو أم أو زواج، فلا يُستوردون. حدّد جذر الملف في الشجرة أعلاه، أو صحّح الرابط في برنامج الشجرة ثم استورد الملف من جديد." />
@@ -507,11 +616,18 @@ export function ImportScreen({ id: startId }: { id?: string }) {
 
       {asked.length > 0 && (
         <section className="flow" aria-labelledby="dup-h">
-          <h2 id="dup-h" className="subtitle">أشخاص قد يكونون في الشجرة من قبل</h2>
+          <h2 id="dup-h" className="subtitle">الملتبسون: أشخاص قد يكونون في الشجرة من قبل ({num(askTotal)})</h2>
           <p className="hint">{plan ? 'لم نستطع الجزم فيهم: تتفق أسماؤهم في أقل من أربعة أسماء، أو يقابلهم أكثر من شخص.' : ''} «هو نفسه» يربطه بمن في الشجرة مع أبيه وأبنائه وزوجاته المتطابقين، بعد تأكيد صاحب الشأن أو قريبين.</p>
-          {asked.map(x => (
+          {/* F1-02: a decision on several at once (never «هو نفسه»: that is one person at a time). */}
+          <label className="choice-item small"><input type="checkbox" checked={askAll} onChange={e => pickRows(e.target.checked ? { list: 'ask', xrefs: askX } : null)} /><span>حدّد الكل</span></label>
+          {asked.map((x, i) => (
             <fieldset key={`${x.xref}${x.personId}`} className="choice">
               <legend>في الملف: <b>{x.fileNasab ?? x.xref}</b><br />في الشجرة: <b>{x.nasab}</b> ({x.title})</legend>
+              {asked.findIndex(y => y.xref === x.xref) === i && (
+                <label className="choice-item small"><input type="checkbox" aria-label={`حدّد ${[x.fileNasab ?? x.nasab, x.file ? yearsOf(x.file) : ''].filter(Boolean).join(' · ')}`}
+                  checked={!!askSel && askSel.xrefs.includes(x.xref)} onChange={e => toggleAsk(x.xref, e.target.checked)} /><span>حدّده مع غيره</span></label>
+              )}
+              <SameCompare x={x} />
               <label className="choice-item"><input type="radio" name={`d${x.xref}${x.personId}`} checked={same[x.xref] === x.personId} onChange={() => { setSkip(k => k.filter(y => y !== x.xref)); setSame(s => ({ ...s, [x.xref]: x.personId })); }} /><span>هو نفسه</span></label>
               <label className="choice-item"><input type="radio" name={`d${x.xref}${x.personId}`} checked={same[x.xref] !== x.personId && !skip.includes(x.xref)} onChange={() => { setKeptNew(k => [...k, x.xref]); setSkip(k => k.filter(y => y !== x.xref)); setSame(s => { const n = { ...s }; delete n[x.xref]; return n; }); }} /><span>شخص جديد</span></label>
               <label className="choice-item"><input type="radio" name={`d${x.xref}${x.personId}`} checked={skip.includes(x.xref)} onChange={() => { setSame(s => { const n = { ...s }; delete n[x.xref]; return n; }); setSkip(k => [...k.filter(y => y !== x.xref), x.xref]); }} /><span>أجّل هذا السجل <small className="hint">(لا يُضاف الآن، ويمكن إضافته لاحقًا)</small></span></label>
@@ -520,14 +636,19 @@ export function ImportScreen({ id: startId }: { id?: string }) {
         </section>
       )}
 
+      {sel && sel.xrefs.length > 0 && (
+        <BulkBar sel={sel} total={sel.list === 'ask' ? askTotal : newTotal} preview={bulk} error={reviewError} busy={deciding}
+          onChoose={chooseBulk} onConfirm={confirmBulk} onBack={() => { setBulk(null); setReviewError(null); }} onClear={() => pickRows(null)} />
+      )}
+      {reviewError && !sel && <p className="alert" role="alert">{reviewError}</p>}
+
       <section className="flow">
         <p className="note">{plan ? `سيُضاف ${num(allNew.length - newSkip.length)} شخصًا جديدًا، ويُربط ${num(plan.matched)} بمن في الشجرة${fillMode === 'none' ? ' دون تغيير ما فيها' : ' مع إكمال ما ينقصها'}.` : `في الملف ${num(c.individuals)} شخصًا.`} يتم كله دفعة واحدة، وإن تعذّر شيء لم يُستورد شيء.</p>
         <FindInFile id={p.id} />
         {error && <p className="alert" role="alert">{error}</p>}
-        <button type="button" className="btn primary" disabled={busy || !ready} onClick={() => void run(() => commitImport(p.id, anchorXref, targetId!, Object.entries(same).map(([xref, personId]) => ({ xref, personId })), [...skip, ...newSkip], {
-          ...(rootPick ? { rootPersonId: rootPick } : {}), ...(fillMode === 'all' ? { fill: 'all' as const } : fillMode === 'pick' ? { fill: fillPick } : {}),
-          ...(newMode === 'pick' ? { edits } : {}), ...familyExtras }), setP)}>
-          {busy ? 'جارٍ الاستيراد…' : p.blocking ? 'صحّح الملف أولًا' : ready ? 'استورد' : 'اختر من أنت في الملف أولًا'}
+        {errCode === 'draft_expired' && <a className="btn primary" href="/import">ارفع الملف من جديد</a>}
+        <button type="button" className="btn primary" disabled={busy || !ready || !planCurrent || errCode === 'draft_expired'} onClick={() => void run(() => commitImport(p.id, anchorXref, targetId!, sameList, [...skip, ...newSkip], extras, plan?.planHash), setP)}>
+          {busy ? 'جارٍ الاستيراد…' : p.blocking ? 'صحّح الملف أولًا' : !ready ? 'اختر من أنت في الملف أولًا' : planCurrent ? 'استورد' : 'جارٍ تحديث الخطة…'}
         </button>
         <button type="button" className="btn quiet" disabled={busy} onClick={() => void run(() => discardImport(p.id), () => setP(null))}>ألغِ ولا تستورد</button>
       </section>

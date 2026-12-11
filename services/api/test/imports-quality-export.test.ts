@@ -4,7 +4,7 @@ import { normalizeName } from '@qurba/arabic';
 import { familiesOf, marriedIn, mergeSame } from '../src/imports/choices';
 import { readRows, COLUMNS } from '../src/imports/table';
 import { refreshAll } from '../src/kinship/graph';
-import { resetDb, startApp, testUrl, verified, type Ctx } from './helpers';
+import { planned, resetDb, startApp, testUrl, verified, type Ctx } from './helpers';
 
 // Owner's notes of 2026-11-24 (synthetic people only, D-057):
 //  1. people who married into the family were saved in it by imports; the family of a person can be changed;
@@ -100,7 +100,7 @@ describe.skipIf(!testUrl)('imports, families, data quality and export', () => {
     // He says هيا is of his family (a cousin): only she joins it.
     const again = (await ctx.http().post(`/api/imports/${id}/plan`).set('cookie', c).send({ ...body, families: { '@I3@': 'family', '@BAD@': 'family' } })).body;
     expect(again.newPeople.find((p: { xref: string }) => p.xref === '@I3@').family).toBe('الاصطناعي');
-    await ctx.http().post(`/api/imports/${id}/commit`).set('cookie', c).send({ ...body, families: { '@I3@': 'family' } }).expect(200);
+    await ctx.http().post(`/api/imports/${id}/commit`).set('cookie', c).send(await planned(ctx, c, id, { ...body, families: { '@I3@': 'family' } })).expect(200);
     const groups = async (x: string) => (await ctx.pool.query(
       `select coalesce(array_agg(g.name), '{}') as g from person_record pr join membership m on m.person_id = pr.person_id join kin_group g on g.id = m.group_id
         where pr.import_batch_id = $1 and pr.legacy_id = $2`, [id, x])).rows[0].g;

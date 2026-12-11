@@ -5,7 +5,7 @@ import { ged } from '@qurba/gedcom';
 import { createPerson, addRelation } from '../src/persons/persons';
 import { refreshComponents } from '../src/kinship/graph';
 import { safeDiff } from '../src/changes/family-log.service';
-import { resetDb, startApp, testUrl, verified, type Ctx, addKin, addRelative } from './helpers';
+import { planned, resetDb, startApp, testUrl, verified, type Ctx, addKin, addRelative } from './helpers';
 
 // «التعديلات» in «عائلتي»: the read-only family log of EXECUTED changes (migration 055). Synthetic family (D-057).
 describe.skipIf(!testUrl)('family changes log', () => {
@@ -146,7 +146,7 @@ describe.skipIf(!testUrl)('family changes log', () => {
   it('batch import commit and rollback are one summarised event each, with no file name and no people', async () => {
     const cf = await verified(ctx, 'fahd');
     const id = (await upload(cf, file, 'سرّي.ged')).body.id;
-    expect((await http().post(`/api/imports/${id}/commit`).set('cookie', cf).send({ anchorXref: '@I1@', anchorPersonId: P().fahd })).status).toBe(200);
+    expect((await http().post(`/api/imports/${id}/commit`).set('cookie', cf).send(await planned(ctx, cf, id, { anchorXref: '@I1@', anchorPersonId: P().fahd }))).status).toBe(200);
     let items = (await feed(cf)).items.filter(x => x.kind.startsWith('gedcom'));
     expect(items.map(x => x.kind)).toEqual(['gedcom_import']);
     expect(items[0]).toMatchObject({ label: 'استيراد ملف شجرة', person: null });

@@ -913,6 +913,14 @@ button.nav-item { border: 0; font: inherit; font-size: 12px; font-weight: 600; c
 .imp-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
 .imp-row .choice-item { flex: 1; min-width: 0; overflow-wrap: break-word; }
 .imp-edit { display: grid; gap: var(--space-2); padding-inline-start: var(--space-6); }
+/* WP1 import review (GEDCOM-IMPORT.md §8): actions in a row that wraps, the bulk bar kept in view while scrolling the
+   lists, and the «هو نفسه» comparison side by side (stacked on narrow screens). */
+.imp-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.imp-actions .hint { margin: 0; }
+.imp-bulk { position: sticky; bottom: var(--space-2); z-index: 4; border-color: var(--primary); }
+.imp-compare { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: var(--space-2); margin-block: var(--space-2); }
+.imp-side { display: flex; flex-direction: column; gap: 2px; min-width: 0; overflow-wrap: break-word; padding: var(--space-2) var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--paper); font-size: 14px; }
+.imp-side small { color: var(--muted); font-size: 12px; }
 
 /* D-151: the person card keeps what is used most; how he is related sits on the card; the rest is in «المزيد». */
 .focus .kinship { margin: 0; padding: var(--space-2) var(--space-3); background: var(--primary-soft); border-radius: var(--radius-md); font-size: 14px; overflow-wrap: break-word; }

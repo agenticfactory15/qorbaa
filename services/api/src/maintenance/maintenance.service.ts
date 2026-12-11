@@ -1,6 +1,7 @@
 import { Inject, Injectable, type OnModuleDestroy, type OnModuleInit } from '@nestjs/common';
 import type { Pool } from 'pg';
 import { PG } from '../db/db';
+import { expireDrafts } from '../imports/write';
 
 // Retention jobs (E-08, GEDCOM-IMPORT.md §4, DATA-MODEL §4). Hourly in the API process; with several instances one runs
 // at a time (advisory lock on its own connection). MAINTENANCE_WORKER=off stops it on an instance.
@@ -35,10 +36,10 @@ export class MaintenanceService implements OnModuleInit, OnModuleDestroy {
           // stay, as the law requires (E-08). Withdrawal and refusal already delete it at once.
           helpNarratives: await n(`update help_request set text_ct = null, text_iv = null, text_tag = null, target_note_ct = null, target_note_iv = null, target_note_tag = null
                                     where purge_after is not null and purge_after < now() and text_ct is not null`),
-          // Import staging (the parsed file) 30 days after commit or rollback; uncommitted previews after 30 days.
-          importStaging: await n(`update import_batch set staging = null, state = case when state = 'preview' then 'discarded' else state end
-                                   where staging is not null and ((purge_after is not null and purge_after < now())
-                                      or (state = 'preview' and created_at < now() - interval '30 days'))`),
+          // Import staging (the parsed file) 30 days after commit or rollback; uncommitted drafts 14 days after their last
+          // activity (GAP-R6: state 'expired'; deferred items and audit and rollback records are not touched).
+          importStaging: await n(`update import_batch set staging = null where staging is not null and purge_after is not null and purge_after < now()`)
+            + await expireDrafts(c),
           // Sessions that ended (revoked, or unused for 90 days) are kept 30 more days for the device list, then deleted.
           sessions: await n(`delete from session where (revoked_at is not null and revoked_at < now() - interval '30 days')
                                 or last_seen < now() - interval '120 days'`),
