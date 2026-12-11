@@ -9,6 +9,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { assertionsFromVitest, digest, executionConfig, executeStep, validateReceipt, validateSteps } from './evidence.mjs';
+import { classifyMutation, runPg16Faults } from './pilots/pg16-fault-injection.mjs';
 import { checkPermissionMatrix } from './matrix.mjs';
 import { checkTraceability, generateReport } from './trace.mjs';
 import { parseTestRunnerCounts, runVerificationPlan, selectUnified } from './verify.mjs';
@@ -27,7 +29,7 @@ describe('Axis 1 — Mandatory False-Green Prevention', () => {
   it('separates TEST_DATABASE_URL (API) from QORBAA_E2E_DATABASE_URL (Playwright E2E) strictly', () => {
     const plan = selectUnified({ root: ROOT, files: ['services/api/src/policy/policy.service.ts'] });
     // Providing ONLY QORBAA_E2E_DATABASE_URL must still block API DB command
-    const onlyE2e = runVerificationPlan(plan, {
+    const onlyE2e = runVerificationPlan({ ...plan, commands:plan.commands.filter(c => c.dbEnv === 'TEST_DATABASE_URL') }, {
       root: ROOT,
       env: { QORBAA_E2E_DATABASE_URL: 'postgres://local:5432/e2e' },
       quiet: true,
@@ -37,7 +39,7 @@ describe('Axis 1 — Mandatory False-Green Prevention', () => {
     assert.ok(apiBlocked.reason.includes('TEST_DATABASE_URL'));
 
     // Providing ONLY TEST_DATABASE_URL must still block E2E command
-    const onlyApi = runVerificationPlan(plan, {
+    const onlyApi = runVerificationPlan({ ...plan, commands:plan.commands.filter(c => c.dbEnv === 'QORBAA_E2E_DATABASE_URL') }, {
       root: ROOT,
       env: { TEST_DATABASE_URL: 'postgres://local:5432/test' },
       quiet: true,
@@ -118,6 +120,7 @@ describe('Axis 2 & 3 — Critical Requirement Guard & Sensitive Controller Gap D
       // Strip FR-077 from all scenarios and ensure it has no declaredGap
       const stripped = {
         ...origMap,
+        criticalRequirements: origMap.criticalRequirements.filter(r => r !== 'FR-077'),
         scenarios: origMap.scenarios.map(s => ({
           ...s,
           requirements: (s.requirements || []).filter(r => r !== 'FR-077'),
@@ -136,8 +139,9 @@ describe('Axis 2 & 3 — Critical Requirement Guard & Sensitive Controller Gap D
   it('fails matrix:check when a new sensitive controller is added without being registered in permissionMatrix', () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'qorbaa-matrix-guard-'));
     try {
-      fs.mkdirSync(path.join(dir, 'services/api/src/policy'), { recursive: true });
-      fs.writeFileSync(path.join(dir, 'services/api/src/policy/new-sensitive.controller.ts'), '// new sensitive route', 'utf8');
+      fs.mkdirSync(path.join(dir, 'services/api/src/new-area'), { recursive: true });
+      fs.writeFileSync(path.join(dir, 'services/api/src/new-area/new-sensitive.controller.ts'), '// new sensitive route', 'utf8');
+      fs.writeFileSync(path.join(dir, 'services/api/src/new-area/records.service.ts'), "const sql = 'select component_id from person';", 'utf8');
       const mapPath = path.join(dir, 'trace-map.json');
       fs.writeFileSync(mapPath, JSON.stringify({
         permissionMatrix: { monitoredControllers: [], cells: [] },
@@ -145,6 +149,7 @@ describe('Axis 2 & 3 — Critical Requirement Guard & Sensitive Controller Gap D
       const res = checkPermissionMatrix({ root: dir, mapPath });
       assert.equal(res.ok, false);
       assert.ok(res.errors.some(e => e.includes('Unregistered sensitive controller') && e.includes('new-sensitive.controller.ts')));
+      assert.ok(res.errors.some(e => e.includes('Unregistered component/access consumer') && e.includes('records.service.ts')));
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
@@ -169,5 +174,64 @@ describe('Axis 7 — Selector Edge Cases & Deduplication Integrity', () => {
     // Only 1 consolidated API vitest invocation
     const apiVitestRuns = plan.commands.filter(c => c.label.includes('--filter @qurba/api exec vitest run')).length;
     assert.equal(apiVitestRuns, 1);
+  });
+});
+
+describe('Independent review evidence guards', () => {
+  it('rejects missing required assertions even when the exact test file passed', () => {
+    const file = 'test/policy.test.ts';
+    const step = { kind:'vitest', label:'api', expected:[file] };
+    const scenarios = [{id:'SC-APPROVAL',file,title:'denies access'}];
+    const results = assertionsFromVitest({ testResults:[{name:file,assertionResults:[{title:'allows ordinary reads',status:'passed'}]}] }, ROOT);
+    assert.match(validateSteps([step],[{...step,exitCode:0,results}],scenarios),/required assertion missing/);
+    assert.match(validateSteps([step,{...step,label:'web'}],[{...step,exitCode:0,results}],scenarios),/missing execution steps/);
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'qorbaa-node-reporter-'));
+    try {
+      fs.writeFileSync(path.join(dir,'smoke.test.mjs'), "import { test } from 'node:test'; test('named case', () => {});\n");
+      const shape = {kind:'node',label:'real-node',expected:['smoke.test.mjs']};
+      const actual = executeStep(shape,{root:dir,env:process.env,quiet:true});
+      assert.equal(validateSteps([shape],[actual],[{id:'named',file:'smoke.test.mjs',title:'named case'}]),null);
+    } finally {
+      fs.rmSync(dir,{recursive:true,force:true});
+    }
+  });
+
+  it('rejects missing, partial, or aborted E2E summaries despite successful exit', () => {
+    const step = { kind:'e2e', label:'integrated', expected:[] };
+    for (const summary of [undefined,{ ok:true, passed:1 },{ok:true,passed:26,total:26,required:26,aborted:true,abortReason:null,failedChecks:[]}]) {
+      assert.match(validateSteps([step],[{...step,exitCode:0,summary}],[]),/incomplete E2E summary/);
+    }
+  });
+
+  it('does not ignore skipped tests in a later pnpm workspace summary', () => {
+    const result = parseTestRunnerCounts('packages/a test:  Tests  3 passed (3)\nservices/b test:  Tests  1 passed | 2 skipped (3)');
+    assert.equal(result.total,6);
+    assert.equal(result.skipped,2);
+  });
+
+  it('rejects partial receipts and caller labels with no known clean provenance', () => {
+    const plan={files:['a','b'],requirements:[],commands:[]};
+    const wrong={schema:'qorbaa-results-v1',commit:'74df922',config:'ci',source:'factory'};
+    assert.match(validateReceipt(wrong,plan,{root:ROOT,expectedProfile:'ci',scenarios:[]})[0],/requires a factory/);
+    const receipt={schema:'qorbaa-verify-receipt-v3',source:'factory',commit:'74df922',worktreeDirty:true,
+      config:executionConfig({}),planDigest:digest({...plan,files:['a']}),automatedCommands:[]};
+    const failures=validateReceipt(receipt,plan,{root:ROOT,expectedProfile:'ci',scenarios:[]});
+    assert.ok(failures.some(x=>x.includes('exact clean')));
+    assert.ok(failures.some(x=>x.includes('environment')));
+    assert.ok(failures.some(x=>x.includes('scope')));
+  });
+
+  it('never credits a fault for compile errors or missing baseline and restored assertions', async () => {
+    const base={fileOk:true,exitCode:0,rows:[{title:'expected refusal',status:'passed'}]};
+    const bad={fileOk:false,exitCode:1,rows:[]};
+    const unrelated={fileOk:true,exitCode:1,rows:[{title:'expected refusal',status:'failed',assertion:false,signature:true}]};
+    const good={fileOk:true,exitCode:1,rows:[{title:'expected refusal',status:'failed',assertion:true,signature:true}]};
+    assert.equal(classifyMutation(base,bad,base,'expected refusal'),'INCONCLUSIVE_MUTANT');
+    assert.equal(classifyMutation(base,unrelated,base,'expected refusal'),'INCONCLUSIVE_MUTANT');
+    assert.equal(classifyMutation(base,good,bad,'expected refusal'),'RESTORE_UNVERIFIED');
+    assert.equal(classifyMutation(bad,good,base,'expected refusal'),'BASELINE_BLOCKED');
+    assert.equal(classifyMutation(base,good,base,'expected refusal'),'DETECTED');
+    const external=await runPg16Faults({root:ROOT,env:{TEST_DATABASE_URL:'postgres://127.0.0.1:5555/other_test'}});
+    assert.equal(external.environmentReady,false);
   });
 });

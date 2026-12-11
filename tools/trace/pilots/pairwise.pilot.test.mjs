@@ -263,7 +263,7 @@ describe('Constrained Pairwise / Combinatorial Pilot (#238 Axis 6)', () => {
     assert.equal(independentCheck.ok, true, `independent verifier failed: missing=${independentCheck.missingPairs.length}, invalid=${independentCheck.invalidCases.length}`);
     assert.equal(independentCheck.coveredCount, totalValidPairs);
 
-    // Persist deterministic artifact for requirement linking & audit
+    // Compare the tracked artifact without writing to the checkout.
     const artifactPath = path.join(ROOT, 'docs/quality/pairwise-cases.json');
     const payload = {
       schema: 'qorbaa-pairwise-v1',
@@ -276,8 +276,12 @@ describe('Constrained Pairwise / Combinatorial Pilot (#238 Axis 6)', () => {
       higherOrderCriticalTuples: CRITICAL_HIGHER_ORDER_TUPLES,
       securityForbiddenMatrix: SECURITY_FORBIDDEN_MATRIX,
     };
-    fs.writeFileSync(artifactPath, JSON.stringify(payload, null, 2) + '\n', 'utf8');
-    assert.equal(fs.existsSync(artifactPath), true);
+    const existing = JSON.parse(fs.readFileSync(artifactPath, 'utf8'));
+    const factorKey = factors => JSON.stringify(Object.entries(factors).sort(([a], [b]) => a.localeCompare(b)));
+    const stable = new Map(existing.pairwiseCases.map(c => [factorKey(c.factors), c.id]));
+    assert.equal(stable.size, existing.pairwiseCases.length);
+    for (const candidate of payload.pairwiseCases) assert.equal(stable.get(factorKey(candidate.factors)), candidate.id);
+    assert.deepEqual(payload, existing, 'pairwise evidence drift requires an explicit reviewed artefact update');
   });
 
   it('enforces independent security-forbidden rejection matrix and validates explicit 3+ way critical tuples', () => {
@@ -291,7 +295,7 @@ describe('Constrained Pairwise / Combinatorial Pilot (#238 Axis 6)', () => {
   });
 
   it('executes bounded generated cases directly against real Qorbaa code (@qurba/arabic + verify.mjs selector)', () => {
-    // Prove generated cases are executable against real repository code, not passive JSON
+    // These probes exercise normalization and selection, not deployed invitation, push or authorization journeys.
     for (const ho of CRITICAL_HIGHER_ORDER_TUPLES) {
       const slug = suggestFamilySlug('آل دخيل');
       assert.equal(slug, 'Al-dkhil');

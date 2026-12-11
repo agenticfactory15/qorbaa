@@ -120,7 +120,7 @@ describe('Regression selector 8-scenario benchmark (§3) & evidence integrity (�
   it('Evidence integrity (§4): flags zero executed tests, skipped assertions, and stale commit mismatch', () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'qorbaa-integrity-'));
     const zeroFile = path.join(dir, 'zero.json');
-    fs.writeFileSync(zeroFile, JSON.stringify({ schema: 'qorbaa-results-v1', commit: 'deadbeef', results: [] }), 'utf8');
+    fs.writeFileSync(zeroFile, JSON.stringify({ schema: 'qorbaa-results-v1', commit: 'deadbeef'.repeat(5), results: [] }), 'utf8');
     const repZero = generateReport({ root: ROOT, resultsPath: zeroFile });
     assert.equal(repZero.integrityOk, false);
     assert.ok(repZero.integrityIssues.some(i => i.includes('zero_tests_executed')));
