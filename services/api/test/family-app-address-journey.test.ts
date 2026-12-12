@@ -1,3 +1,4 @@
+import { resolve } from 'node:path';
 import { validFamilySlug } from '@qurba/arabic';
 import { readFileSync } from 'node:fs';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -45,7 +46,7 @@ describe.skipIf(!testUrl)('publishing a family app gives its family a link name'
     await ctx.http().post(`/api/family-apps/${group}/publish`).set('cookie', c).send({}).expect(200);
     await ctx.pool.query('update family_invite_name set revoked_at = now() where group_id = $1', [group]);
     await ctx.pool.query('update kin_group set invite_slug = null where id = $1', [group]);
-    await ctx.pool.query(readFileSync(new URL('../migrations/077_family_app_invite_backfill.sql', import.meta.url), 'utf8'));
+    await ctx.pool.query(readFileSync(resolve(__dirname, '../migrations/077_family_app_invite_backfill.sql'), 'utf8'));
     const host = await ctx.http().get('/api/family-apps/by-host').set('host', 'old-app.localhost').expect(200);
     expect(validFamilySlug(host.body.inviteSlug)).toBe(true);
     expect(host.body.inviteSlug.startsWith('old-app-')).toBe(true);
