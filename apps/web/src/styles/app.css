@@ -1182,3 +1182,17 @@ ul.lp-feed b { color: var(--ink); } ul.lp-feed small { color: var(--muted); font
 .fa-wa-card img { border-radius: var(--radius-sm); flex: none; }
 .fa-wa-card > div { display: grid; gap: 2px; min-width: 0; }
 .fa-wa-card span, .fa-wa-card small { font-size: 13px; color: var(--muted); }
+
+/* P2 (prototype wizard logo-row / invite kit): the home-screen mini and the WhatsApp card, from tokens only. */
+.fa-logo-preview { flex-wrap: nowrap; }
+.fa-home-mini { flex: 1; min-width: 0; padding: var(--space-3); border-radius: var(--radius-lg); background: var(--primary); color: var(--on-primary); display: flex; justify-content: center; }
+.fa-home-app { display: grid; justify-items: center; gap: var(--space-1); }
+.fa-home-app small { font-size: 12px; color: var(--on-primary); }
+.fa-wa-card { display: flex; gap: var(--space-3); align-items: center; padding: var(--space-3); border-radius: var(--radius-md); background: var(--paper); box-shadow: 0 0 0 1px var(--line); }
+.fa-wa-card > div { display: grid; gap: var(--space-1); min-width: 0; font-size: 14px; }
+.fa-wa-card small { color: var(--muted); }
+.fa-kit .btn { width: 100%; }
+.fa-kit .qr { width: 200px; }
+.fa-home-icon { display: flex; }
+.fa-kit { padding: var(--space-4) var(--space-3) var(--space-6); }
+.fa-home-mini { max-width: 160px; }
