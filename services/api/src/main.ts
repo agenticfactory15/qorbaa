@@ -1,5 +1,6 @@
 import 'reflect-metadata';
 import { NestFactory } from '@nestjs/core';
+import { applyBodyLimits } from './body-limit';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { AppModule } from './app.module';
 import { checkEnv, trustProxy } from './config/env';
@@ -12,6 +13,7 @@ async function bootstrap() {
   if (errors.length) { for (const e of errors) console.error(`[config] ${e}`); process.exit(78); }
   const app = await NestFactory.create<NestExpressApplication>(AppModule, { logger: ['error', 'warn', 'log'] });
   app.set('trust proxy', trustProxy());
+  applyBodyLimits(app);
   app.use(securityHeaders);
   app.use(originGuard([], app.get(PG)));
   app.setGlobalPrefix('api', { exclude: ['healthz', 'readyz', 'manifest.webmanifest'] });
