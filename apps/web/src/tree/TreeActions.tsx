@@ -260,7 +260,9 @@ export function AddRelativeSheet({ node, onClose, onAdded, initial = null, bulk 
           setMatchPrompt(null);
           // #260 REC-15: the server answers the same for an absent or a protected record (never leaked). The block stops a
           // duplicate in another family's tree; the user is told what he can do, not left at a bare refusal.
-          setError('لم نستطع ربطه بشجرة تلك العائلة بالأسماء المكتوبة، ولا نُنشئ له نسخة ثانية فيها. أضف اسم جده أو أسماء أبعد إن كنت تعرفها ثم أعد المحاولة، أو اختر «أقصد عائلة أخرى» إن كان من عائلة غيرها، أو ادعُ أحد أقاربه من تلك العائلة ليضيفه.');
+          // Owner, 2026-12-13: say plainly that the family was found but not the person, so he is not linked to it.
+          const famName = (familyResults?.find(x => x.id === selectedFamily)?.name ?? family.trim()).replace(/^عائلة\s+/, '');
+          setError(`وجدنا ${famName ? `عائلة ${famName}` : 'العائلة'} في قُربى، لكن لم نجد ${given.trim()} فيها، فلم يُربط بشجرتها ولن يُربط بها. إن كنت تعرف اسم جده فأضفه وأعد المحاولة.`);
           setLocalOffer(true);
         } else setMatchPrompt('missing');
       }
