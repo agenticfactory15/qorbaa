@@ -51,66 +51,79 @@ export async function inScopeIds(
   const alive = new Set(aliveRes.rows.map(r => r.id));
   if (!alive.has(viewerPersonId)) return out;
 
-  const pathStepMap = new Map<string, string[]>();
+  // #260 REC-13: the viewer's component once, instead of a full traversal per candidate (kin.connected).
+  const component = kin.has(viewerPersonId) ? kin.componentOf(viewerPersonId) : new Set<string>();
   const spouseMap = new Map<string, string[]>();
   const extraIds = new Set<string>();
   for (const id of uniq) {
-    if (!alive.has(id) || id === viewerPersonId || !kin.has(id) || !kin.connected(viewerPersonId, id)) continue;
+    if (!alive.has(id) || id === viewerPersonId || !component.has(id)) continue;
     const spouses = kin.marriages(id).filter(m => !m.ended).map(m => m.spouse).filter(x => UUID_RE.test(x));
     spouseMap.set(id, spouses);
     for (const s of spouses) extraIds.add(s);
-    if (opts.allowUnattachedFamilyNodes) {
-      const steps = kin.path(viewerPersonId, id).map(s => s.id).filter(x => UUID_RE.test(x));
-      pathStepMap.set(id, steps);
-      for (const s of steps) extraIds.add(s);
-    }
   }
 
-  const famQueryIds = [...new Set([...queryIds, ...extraIds])];
-  const famRes = await pool.query<{ person_id: string; group_id: string }>(
-    `select m.person_id, g.id as group_id
-       from membership m
-       join person p on p.id = m.person_id
-       join kin_group g on g.id = m.group_id
-      where m.person_id = any($1::uuid[])
-        and p.removed_at is null
-        and m.basis = 'lineage'
-        and m.status = 'active'
-        and g.kind = 'family'
-        and g.archived_at is null
-        and g.merged_into is null`,
-    [famQueryIds],
-  );
   const famMap = new Map<string, Set<string>>();
-  for (const row of famRes.rows) {
-    let set = famMap.get(row.person_id);
-    if (!set) { set = new Set(); famMap.set(row.person_id, set); }
-    set.add(row.group_id);
-  }
+  const loadFamilies = async (ids: string[]) => {
+    if (!ids.length) return;
+    const famRes = await pool.query<{ person_id: string; group_id: string }>(
+      `select m.person_id, g.id as group_id
+         from membership m
+         join person p on p.id = m.person_id
+         join kin_group g on g.id = m.group_id
+        where m.person_id = any($1::uuid[])
+          and p.removed_at is null
+          and m.basis = 'lineage'
+          and m.status = 'active'
+          and g.kind = 'family'
+          and g.archived_at is null
+          and g.merged_into is null`,
+      [ids],
+    );
+    for (const row of famRes.rows) {
+      let set = famMap.get(row.person_id);
+      if (!set) { set = new Set(); famMap.set(row.person_id, set); }
+      set.add(row.group_id);
+    }
+  };
+  const loaded = new Set([...queryIds, ...extraIds]);
+  await loadFamilies([...loaded]);
   const viewerFamilies = famMap.get(viewerPersonId) ?? new Set<string>();
 
+  // The same rules as before, cheapest first; a candidate is in scope when any rule holds.
+  const pending: string[] = [];
   for (const id of uniq) {
     if (!alive.has(id)) continue;
     if (id === viewerPersonId) { out.add(id); continue; }
-    if (!kin.has(id) || !kin.connected(viewerPersonId, id)) continue;
-    if (kin.close(viewerPersonId, id)) { out.add(id); continue; }
-    // Direct spouse of a viewer's close or same-family relative sits in the nuclear family tree view.
-    const spouses = spouseMap.get(id) ?? [];
-    if (spouses.some(s => kin.close(viewerPersonId, s) || sharesFamily(famMap.get(s), viewerFamilies))) {
-      out.add(id);
-      continue;
-    }
+    if (!component.has(id)) continue;
     const targetFamilies = famMap.get(id);
     if (sharesFamily(targetFamilies, viewerFamilies)) { out.add(id); continue; }
     if (!viewerFamilies.size && (!targetFamilies || !targetFamilies.size)) { out.add(id); continue; }
-    if (opts.allowUnattachedFamilyNodes && viewerFamilies.size && (!targetFamilies || !targetFamilies.size)) {
-      const steps = pathStepMap.get(id) ?? [];
-      if (steps.length > 0 && steps.every(stepId => {
-        const stepFam = famMap.get(stepId);
-        return !stepFam || !stepFam.size || sharesFamily(stepFam, viewerFamilies);
-      })) {
-        out.add(id);
-      }
+    const spouses = spouseMap.get(id) ?? [];
+    if (spouses.some(s => sharesFamily(famMap.get(s), viewerFamilies))) { out.add(id); continue; }
+    if (kin.close(viewerPersonId, id)) { out.add(id); continue; }
+    // Direct spouse of a viewer's close or same-family relative sits in the nuclear family tree view.
+    if (spouses.some(s => kin.close(viewerPersonId, s))) { out.add(id); continue; }
+    if (opts.allowUnattachedFamilyNodes && viewerFamilies.size && (!targetFamilies || !targetFamilies.size)) pending.push(id);
+  }
+  if (!pending.length) return out;
+
+  // Unattached nodes: every step of the path from the viewer is unattached or in the viewer's family.
+  // Paths are computed only for these candidates (not for every node in the tree).
+  const pathStepMap = new Map<string, string[]>();
+  const stepIds = new Set<string>();
+  for (const id of pending) {
+    const steps = kin.pathIds(viewerPersonId, id).filter(x => UUID_RE.test(x));
+    pathStepMap.set(id, steps);
+    for (const s of steps) if (!loaded.has(s)) stepIds.add(s);
+  }
+  await loadFamilies([...stepIds]);
+  for (const id of pending) {
+    const steps = pathStepMap.get(id) ?? [];
+    if (steps.length > 0 && steps.every(stepId => {
+      const stepFam = famMap.get(stepId);
+      return !stepFam || !stepFam.size || sharesFamily(stepFam, viewerFamilies);
+    })) {
+      out.add(id);
     }
   }
   return out;

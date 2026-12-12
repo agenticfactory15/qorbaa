@@ -242,9 +242,14 @@ export class Kinship {
   path(o: string, v: string, maxSteps = 30): PathStep[] {
     if (o === v || !this.has(o) || !this.has(v)) return [];
     // The family states the path by blood (أبوك ← جدك ← عمك ← ابن عمك); marriages are used only if there is no blood path.
+    return this.pathIds(o, v, maxSteps).map(id => ({ id, title: this.title(o, id) ?? 'قريبك' }));
+  }
+
+  /** The ids of path(o, v) without the titles, for callers that only need the steps (#260 REC-13: scope checks). */
+  pathIds(o: string, v: string, maxSteps = 30): string[] {
+    if (o === v || !this.has(o) || !this.has(v)) return [];
     const l = this.link(o, v, Milk.None);
-    const ids = l ? [...l.upIds, ...l.downIds].filter((id, i, a) => a.indexOf(id) === i) : this.bfs(o, v, maxSteps, true);
-    return ids ? ids.map(id => ({ id, title: this.title(o, id) ?? 'قريبك' })) : [];
+    return (l ? [...l.upIds, ...l.downIds].filter((id, i, a) => a.indexOf(id) === i) : this.bfs(o, v, maxSteps, true)) ?? [];
   }
 
   private bfs(o: string, v: string, maxSteps: number, spouses: boolean): string[] | null {
