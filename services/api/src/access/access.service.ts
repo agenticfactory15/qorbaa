@@ -69,15 +69,15 @@ export const SAME_LINEAGE_FAMILY_SQL = (aRef: string, bRef: string) => {
  */
 export const ATTACHED_FAMILY_PERSONS_SQL = (groupRef: string) => {
   const g = assertSqlRef(groupRef);
-  return `with recursive fam_reach(person_id, seen) as (
-  select m.person_id, array[m.person_id]
+  return `with recursive fam_reach(person_id, depth) as (
+  select m.person_id, 1
     from membership m
     join kin_group kg on kg.id = m.group_id
     join person p on p.id = m.person_id and p.removed_at is null
    where m.group_id = ${g} and m.basis = 'lineage' and m.status = 'active'
      and kg.kind = 'family' and kg.merged_into is null and kg.archived_at is null
-  union all
-  select nxt.person_id, fr.seen || nxt.person_id
+  union
+  select nxt.person_id, fr.depth + 1
     from fam_reach fr
     join person_record pr on pr.person_id = fr.person_id
     join lateral (
@@ -90,8 +90,7 @@ export const ATTACHED_FAMILY_PERSONS_SQL = (groupRef: string) => {
        where r.to_record = pr.id and r.type in ('PARENT_OF', 'SPOUSE_OF') and r.status = 'confirmed' and not r.limited_family_link
     ) nxt on true
     join person np on np.id = nxt.person_id and np.removed_at is null
-   where not (nxt.person_id = any(fr.seen))
-     and cardinality(fr.seen) < 12
+   where fr.depth < 12 -- level walk (owner report 2026-12-12): each person once per level, not every path
 )
 select distinct fr.person_id
   from fam_reach fr

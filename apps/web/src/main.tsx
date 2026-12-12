@@ -12,7 +12,8 @@ import '@qurba/tokens/tokens.css';
 import './styles/app.css';
 import { Root } from './Root';
 import { applyTheme } from './frame/theme';
-import { loadHostBranding } from './family-apps/branding';
+import { cachedHostIdentity, loadHostBranding } from './family-apps/branding';
+import { OfflineScreen, SuspendedScreen } from './member/HostProblem';
 import { HostUnavailable, recordAppSignal } from './family-apps/api';
 import { session } from './frame/AppFrame';
 import { identify, pageview } from './frame/analytics';
@@ -87,6 +88,18 @@ async function start() {
     document.querySelector('link[rel="manifest"]')?.remove();
     const general = error instanceof HostUnavailable ? error.generalOrigin : null;
     const link = general && /^https?:\/\/[a-z0-9.-]+(?::[0-9]+)?$/i.test(general) ? general : null;
+    // #265 P1: no connection → «أنت دون اتصال» with a retry; a family app this device opened before and that no longer
+    // opens → «تطبيق <العائلة> متوقف حاليًا» (R1). An address never seen here keeps its plain page.
+    const identity = cachedHostIdentity();
+    if (!(error instanceof HostUnavailable)) {
+      root.render(<OfflineScreen identity={identity} onRetry={() => { void start(); }} />);
+      return;
+    }
+    if (identity) {
+      document.title = 'التطبيق متوقف حاليًا';
+      root.render(<SuspendedScreen identity={identity} generalOrigin={link} />);
+      return;
+    }
     root.render(<main className="flow">
       <h1>التطبيق غير متاح</h1>
       <p>{error instanceof HostUnavailable ? 'تحقّق من عنوان تطبيق العائلة.' : 'تحقّق من الاتصال بالإنترنت ثم أعد تحميل الصفحة.'}</p>

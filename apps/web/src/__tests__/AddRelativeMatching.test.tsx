@@ -77,6 +77,7 @@ describe('smart relative entry (D-169)', () => {
     const bodies: Record<string, unknown>[] = [];
     vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) => {
       if (url.endsWith('/add-options')) return json({ father: null, mother: null, otherWivesOfFather: [], motherlessChildren: [], hidden: 0 });
+      if (url.endsWith('/invite')) return json({}); // superseded by prototype parity #265 (rel-done): the personal invitation is prepared as soon as the result shows; it is not a preview or a save
       const payload = JSON.parse(String(init?.body));
       bodies.push(payload);
       // WP2 (C2): the question comes from the preview (its existing code in `reason`); the save follows «أكّد الإضافة».

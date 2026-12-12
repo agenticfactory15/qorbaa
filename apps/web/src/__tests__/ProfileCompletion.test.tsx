@@ -36,7 +36,8 @@ describe('profile completion', () => {
       expect(screen.getByRole('heading', { name: h })).toBeTruthy();
     }
     fireEvent.click(screen.getByRole('button', { name: 'التالي' }));
-    expect(screen.getByRole('heading', { name: 'خطوتك الأولى' })).toBeTruthy();
+    // superseded by prototype parity #265 (completion): the summary heading is «أصبحت أقرب إلى عائلتك»
+    expect(screen.getByRole('heading', { name: 'أصبحت أقرب إلى عائلتك' })).toBeTruthy();
     // D-119 / D-273(6): one score over his details and his 13 items, explained; joining shown apart.
     expect(screen.getByText('اكتمال ملفك وعائلتك ١٥٪')).toBeTruthy();
     expect(screen.getByText(/اكتمل ٢ من ١٣ بندًا ينطبق عليك/)).toBeTruthy();

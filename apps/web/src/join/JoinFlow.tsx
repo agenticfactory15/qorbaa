@@ -1,10 +1,11 @@
-import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode, Children } from 'react';
 import { toArabicDigits } from '@qurba/calendar';
 import { ChooseSignIn, Shell } from '../auth/AuthScreens';
 import { TribePicker } from './TribePicker';
 import { PeopleCount } from '../frame/PeopleCount';
 import { ApiError, googleHref, logout, signInHref } from '../auth/api';
 import { GoogleButton } from '../auth/GoogleButton';
+import { listImports } from '../imports/api';
 import { answerClaim, claim, claimChild, getFamilies, joinErrorText, joinStatus, linkInfo, match, startTree, type ClaimName, type JoinChallenge, type JoinStatus, type SameNameFamily } from './api';
 
 // Public journey (UX-SPEC §8.2, FR-006, FR-008): a friend or visitor without a personal link. Names in separate fields
@@ -14,12 +15,15 @@ import { answerClaim, claim, claimChild, getFamilies, joinErrorText, joinStatus,
 const ORD = ['الرابع', 'الخامس', 'السادس', 'السابع', 'الثامن', 'التاسع', 'العاشر', 'الحادي عشر'];
 const partLabel = (i: number) => `الاسم ${ORD[i] ?? toArabicDigits(i + 4)}${i === 0 ? ' (والد جدك)' : i === 1 ? ' (جد جدك)' : ''}`;
 
-type Step = 'family' | 'families' | 'tribe' | 'name' | 'found' | 'child' | 'many' | 'none' | 'status' | 'challenge' | 'started';
+type Step = 'family' | 'failed' | 'families' | 'tribe' | 'name' | 'found' | 'child' | 'many' | 'none' | 'status' | 'challenge' | 'started';
 const codeOf = (e: unknown) => (e instanceof ApiError ? e.code : 'unknown');
 
 function Title({ children }: { children: ReactNode }) {
   const h = useRef<HTMLHeadingElement>(null);
-  useEffect(() => { h.current?.focus(); }, [children]);
+  // Owner report 2026-12-12: compare the title's text, not its children array (a new array each render stole the focus
+  // from the field being typed in, e.g. the tribe name).
+  const text = Children.toArray(children).join('');
+  useEffect(() => { h.current?.focus(); }, [text]);
   return <h1 ref={h} tabIndex={-1} className="title">{children}</h1>;
 }
 
@@ -149,6 +153,8 @@ export function JoinFlow({ token, preset, ownFamily = false, intent }: { token?:
   const [error, setError] = useState<string | null>(null);
   const [notMine, setNotMine] = useState(false);
   const [adding, setAdding] = useState(false);
+  // Prototype «method»: an import draft saved earlier, offered when he chooses where the family comes from.
+  const [draftId, setDraftId] = useState<string | null>(null);
   const [familyRef, setFamilyRef] = useState<string | null>(null);
   // #260 REC-06 (prototype UX02): leaving found families for a new tree is confirmed, naming how many were reviewed.
   const [sureNew, setSureNew] = useState(false);
@@ -174,12 +180,14 @@ export function JoinFlow({ token, preset, ownFamily = false, intent }: { token?:
     setMore(m => (m.length > i ? m : [...m, ...Array<string>(i + 1 - m.length).fill('')]));
     setAsk(`يوجد في العائلة أكثر من شخص بهذه الأسماء. اكتب ${partLabel(i).replace(/^الاسم/, 'اسمك')} ليتضح مكانك.`);
   };
-  async function run<T>(fn: () => Promise<T>, then: (v: T) => void) {
+  async function run<T>(fn: () => Promise<T>, then: (v: T) => void, onFail?: () => void) {
     if (busy) return;
     setBusy(true); setError(null);
     try { then(await fn()); } catch (e) {
       if (e instanceof ApiError && e.code === 'same_name_family_exists' && Array.isArray(e.detail.families) && e.detail.families.length > 0) {
         setSameNameFamilies(e.detail.families as SameNameFamily[]);
+      } else if (onFail) {
+        onFail();
       } else {
         setError(codeOf(e));
       }
@@ -212,6 +220,13 @@ export function JoinFlow({ token, preset, ownFamily = false, intent }: { token?:
         ? 'لم يتطابق الاسم. جرّب مرة أخرى.' : 'لم يتطابق الاسم. جرّب السؤال التالي.');
     });
   };
+  useEffect(() => {
+    if (step !== 'started' || !adding) return;
+    let live = true;
+    listImports().then(r => { if (live) setDraftId(Array.isArray(r) ? r.find(x => x.state === 'preview')?.id ?? null : null); }, () => { if (live) setDraftId(null); });
+    return () => { live = false; };
+  }, [step, adding]);
+  const searchFamilies = () => { if (!family.trim()) return; void run(() => getFamilies(family.trim()), r => { setFound(r); setNewFamily(false); setStep('families'); }, () => setStep('failed')); };
   const err = error && (
     <>
       <p className="alert" role="alert">{joinErrorText(error)}</p>
@@ -241,8 +256,7 @@ export function JoinFlow({ token, preset, ownFamily = false, intent }: { token?:
       <PeopleCount />
       {step === 'family' && (
         <form className="flow" onSubmit={(e: FormEvent) => {
-          e.preventDefault(); if (!family.trim()) return;
-          void run(() => getFamilies(family.trim()), r => { setFound(r); setNewFamily(false); setStep('families'); });
+          e.preventDefault(); searchFamilies();
         }} noValidate>
           <Steps at={1} />
           <Title>ما اسم عائلتك؟</Title>
@@ -256,25 +270,48 @@ export function JoinFlow({ token, preset, ownFamily = false, intent }: { token?:
         </form>
       )}
 
+      {step === 'failed' && (
+        <section className="flow">
+          <Title>تعذّر البحث الآن</Title>
+          <p className="alert" role="alert">انقطع الاتصال بالخادم. لم يُحفظ شيء ولم يضع ما كتبته: عائلة {family}.</p>
+          <button type="button" className="btn primary" disabled={busy} onClick={searchFamilies}>أعد المحاولة</button>
+          <button type="button" className="btn quiet" onClick={() => setStep('family')}>عدّل البحث</button>
+        </section>
+      )}
+
       {step === 'families' && found && (
         <section className="flow">
           <Steps at={1} path={hasSuggestions ? 'found' : 'join'} />
           <button type="button" className="back-link" onClick={() => { setFamilyRef(null); setSameNameFamilies(null); setStep('family'); }}>السابق</button>
-          <Title>{hasSuggestions ? `لم نجد شجرة لعائلة ${family}` : !found.length ? 'لم نجد عائلة بهذا الاسم' : found.length === 1 ? `وجدنا عائلة ${family} في قُربى` : `في قُربى أكثر من عائلة باسم ${family}`}</Title>
-          <p className="lead">{hasSuggestions ? 'وجدنا هذا الاسم في فهرس الأنساب. اختر عائلتك لتبدأ شجرة جديدة تحت قبيلتها.' : !found.length ? 'تحقق من كتابة اسم العائلة، أو ابدأ إنشاء عائلة جديدة.' : found.length === 1 ? 'هل هي عائلتك؟' : 'اختر عائلتك بقبيلتها. العوائل قد تتشابه أسماؤها وتختلف أنسابها.'}</p>
-          <ul className="fam-pick">
-            {found.map(f => (
-              <li key={JSON.stringify([f.name, f.tribe])}><button type="button" className="fam-opt" onClick={() => {
-                setTribe(f.tribe ?? '');
-                setTribeAnswer(f.tribe ? 'named' : 'unknown');
-                setNoTribe(!f.tribe);
-                setNewFamily(f.suggested ? 'suggestion' : false);
-                setStep('name');
-              }}>
-                <b>عائلة {f.name ?? family}</b><span>{f.tribe ? `من ${f.tribe.startsWith('قبيلة ') ? f.tribe : `قبيلة ${f.tribe}`}` : 'لم تُحدَّد قبيلتها بعد'}{f.trees > 1 ? ` · ${toArabicDigits(f.trees)} أشجار` : ''}</span>
-              </button></li>
-            ))}
-          </ul>
+          <Title>{hasSuggestions ? `لم نجد شجرة لعائلة ${family}` : !found.length ? `لم نجد عائلة ${family} في قُربى` : found.length === 1 ? `وجدنا عائلة ${family} في قُربى` : `في قُربى أكثر من عائلة باسم ${family}`}</Title>
+          <p className="lead">{hasSuggestions ? 'وجدنا هذا الاسم في فهرس الأنساب. اختر عائلتك لتبدأ شجرة جديدة تحت قبيلتها.' : !found.length ? 'تستطيع أن تبدأ شجرتها الآن، ويكمل معك أقاربك. أو تحقق من كتابة الاسم.' : found.length === 1 ? 'هل هي عائلتك؟' : 'اختر عائلتك بقبيلتها. العوائل قد تتشابه أسماؤها وتختلف أنسابها.'}</p>
+          {(() => {
+            // Exact: the same name; possible: a similar name (prototype «results»).
+            const split = !hasSuggestions && found.length > 0;
+            const exact = split ? found.filter(f => (f.name ?? family) === family) : found;
+            const possible = split ? found.filter(f => (f.name ?? family) !== family) : [];
+            const list = (items: typeof found) => (
+              <ul className="fam-pick">
+                {items.map(f => (
+                  <li key={JSON.stringify([f.name, f.tribe])}><button type="button" className="fam-opt" onClick={() => {
+                    setTribe(f.tribe ?? '');
+                    setTribeAnswer(f.tribe ? 'named' : 'unknown');
+                    setNoTribe(!f.tribe);
+                    setNewFamily(f.suggested ? 'suggestion' : false);
+                    setStep('name');
+                  }}>
+                    <b>عائلة {f.name ?? family}</b><span>{f.tribe ? `من ${f.tribe.startsWith('قبيلة ') ? f.tribe : `قبيلة ${f.tribe}`}` : 'لم تُحدَّد قبيلتها بعد'}{f.trees > 1 ? ` · ${toArabicDigits(f.trees)} أشجار` : ''}</span>
+                  </button></li>
+                ))}
+              </ul>
+            );
+            return <>
+              {split && exact.length > 0 && <h2 className="subtitle">مطابقة لبحثك</h2>}
+              {exact.length > 0 && list(exact)}
+              {possible.length > 0 && <h2 className="subtitle">قد تكون عائلتك</h2>}
+              {possible.length > 0 && list(possible)}
+            </>;
+          })()}
           {(() => {
             const startNew = () => { setSureNew(false); setFamilyRef(null); setSameNameFamilies(null); setNewFamily('manual'); setTribe(''); setTribeAnswer('named'); setNoTribe(false); setStep('tribe'); };
             const ask = found.length > 0 && !hasSuggestions;
@@ -290,6 +327,7 @@ export function JoinFlow({ token, preset, ownFamily = false, intent }: { token?:
               )}
             </>;
           })()}
+          <button type="button" className="btn quiet small" onClick={() => { setFamilyRef(null); setSameNameFamilies(null); setStep('family'); }}>عدّل البحث</button>
           {found.length > 0 && !hasSuggestions && <p className="hint">إذا تشابهت الأسماء في شجرتك، نطلب اسم جدك للتمييز بينها.</p>}
         </section>
       )}
@@ -489,7 +527,7 @@ export function JoinFlow({ token, preset, ownFamily = false, intent }: { token?:
           <Steps at={4} />
           <Title>تم التحقق</Title>
           <p className="lead">مرحبًا بك في شجرتك.</p>
-          {ownFamily ? <a className="btn primary" href="/tree">افتح شجرتك</a> : <ChooseSignIn later />}
+          {ownFamily ? <a className="btn primary" href="/tree">افتح شجرتك</a> : <><a className="btn primary" href="/tree">اعرض مكانك في الشجرة</a><ChooseSignIn later /></>}
         </section>
       )}
 
@@ -528,13 +566,15 @@ export function JoinFlow({ token, preset, ownFamily = false, intent }: { token?:
         <section className="flow">
           <Steps at={3} path="found" />
           <button type="button" className="back-link" onClick={() => setAdding(false)}>السابق</button>
-          <Title>من أين تضيف أفراد العائلة؟</Title>
+          <Title>انقل شجرة عائلتك إلى قُربى</Title>
+          <p className="hint">عائلة {family}. اختر ما لديك:</p>
           <ul className="source-pick">
-            <li><a className="fam-opt" href="/import"><b>ملف Excel</b><span>جدول بالأسماء والآباء، ونرشدك إلى ترتيبه.</span></a></li>
-            <li><a className="fam-opt" href="/import"><b>ملف GEDCOM</b><span>من برامج الأنساب والمواقع التي تصدّره.</span></a></li>
-            <li><a className="fam-opt" href="/tree"><b>الإضافة اليدوية</b><span>من شجرتك: أبوك وإخوتك وأبناؤك، واحدًا بعد واحد.</span></a></li>
-            <li><a className="fam-opt" href="/help/tree-photo"><b>لدي صورة للشجرة</b><span>أرسل صورتها إلى فريق قُربى ليُدخلها في شجرتك.</span></a></li>
+            <li><a className="fam-opt" href={intent === 'app' ? '/import?intent=app' : '/import'}><b>ملف GEDCOM</b><span>من برامج الأنساب. تُستورد الأسماء والصلات دون إعادة إدخال.</span></a></li>
+            <li><a className="fam-opt" href={intent === 'app' ? '/import?intent=app' : '/import'}><b>ملف Excel</b><span>جدول بالأسماء والآباء. نزّل القالب إن لم يكن لديك ملف مرتب.</span></a></li>
+            <li><a className="fam-opt" href="/help/tree-photo"><b>صورة لشجرة العائلة</b><span>لدي صورة للشجرة: نساعدك في تحويلها إلى شجرة رقمية. ليست استيرادًا تلقائيًا.</span></a></li>
+            <li><a className="fam-opt" href="/tree"><b>ابدأ بنفسك</b><span>أضف نفسك وأباك وجدك، ثم أكملها مع أقاربك.</span></a></li>
           </ul>
+          {draftId && <a className="btn quiet" href={`/import/${draftId}`}>لديك مسودة استيراد محفوظة</a>}
         </section>
       )}
     </Shell>

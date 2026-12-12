@@ -1,4 +1,5 @@
 import 'reflect-metadata';
+import { applyBodyLimits } from '../src/body-limit';
 import { Test } from '@nestjs/testing';
 import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
@@ -19,6 +20,7 @@ export async function startApp(overrides: [unknown, unknown][] = []): Promise<Om
   let b = Test.createTestingModule({ imports: [AppModule] }).overrideProvider(PG).useValue(pool);
   for (const [token, value] of overrides) b = b.overrideProvider(token).useValue(value);
   const app = (await b.compile()).createNestApplication();
+  applyBodyLimits(app); // same request limits as main.ts
   app.setGlobalPrefix('api', { exclude: ['healthz'] });
   await app.init();
   return { pool, app, http: () => request(app.getHttpServer()) };

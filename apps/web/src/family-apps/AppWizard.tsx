@@ -5,7 +5,8 @@ import { ApiError } from '../auth/api';
 import { Icon } from '../frame/Icon';
 import { getDraft, publishApp, saveDraft, type FamilyAppBranding, type FamilyAppDraft } from './api';
 import { getFamily } from '../pages/api';
-import { startAppPreview } from './branding';
+import { clearPreviewRestore, peekPreviewRestore, startAppPreview } from './branding';
+import { QrCode } from '../frame/QrCode';
 import {
   AppBrandIcon,
   CORE_MODULE_LABELS,
@@ -53,14 +54,19 @@ function defaultBranding(familyName = 'العائلة', slug = 'family'): Family
   };
 }
 
+// Prototype wizard.tsx logoPrompt: a ready description to paste into any image tool; nothing is sent from here.
 function buildLogoPrompt(shortName: string, primary: string, secondary: string): string {
   return [
-    `صمّم شعارًا لتطبيق عائلي اسمه «${shortName}».`,
-    `- مربع بمقاس 1024×1024 بكسل، بلون أساسي ${primary} ولون ثانوي ${secondary}.`,
-    `- اكتب اسم «${shortName}» بخط عربي واضح يظل مقروءًا على شاشة الجوال.`,
-    '- اترك مساحة آمنة حول العناصر لا تقل عن ١٠٪ من كل جهة، دون صور أشخاص أو وجوه.',
+    `صمّم شعارًا لتطبيق عائلة سعودية اسمه «${shortName}».`,
+    `- مربع بمقاس 1024×1024 بكسل، بخلفية بلون ${primary} وعناصر بلون ${secondary}.`,
+    `- اكتب اسم العائلة «${shortName}» بخط عربي واضح، يبقى مقروءًا حين تصغر الأيقونة على شاشة الجوال (48 بكسل).`,
+    '- اترك مساحة آمنة فارغة حول العناصر لا تقل عن ١٠٪ من كل جهة، لأن الجوال قد يقص الحواف أو يدوّرها.',
+    '- بسيط ومحترم، دون صور أشخاص أو وجوه، ودون نصوص أخرى.',
   ].join('\n');
 }
+
+// Prototype founder.tsx PUBLIC_INVITE: the default invite text of the app invite kit (editable before sharing).
+const APP_INVITE_TEXT = 'السلام عليكم ورحمة الله وبركاته 🌹 أبشركم، أصبح لعائلتنا تطبيق خاص باسمها، يجمع شجرة العائلة وأخبارنا ومناسباتنا ولقاءاتنا. لكل واحد منكم حسابه الخاص، يشارك من خلاله أخباره، ويتواصل مع أقاربه ويساهم في استكمال شجرة العائلة. حياكم الله جميعًا.';
 
 function PreviewPhone({
   branding,
@@ -178,6 +184,17 @@ function PreviewPhone({
   );
 }
 
+// Production report 2026-12-12: each server refusal says what happened and what to do; an unknown one shows its code.
+const REFUSALS: Record<string, string> = {
+  signed_out: 'انتهت جلستك. سجّل الدخول ثم أعد المحاولة؛ لم يتغير شيء.',
+  not_moderator: 'النشر متاح لمشرف هذه العائلة فقط. اطلب من المشرف العام تعيينك مشرفًا لها؛ لم يتغير شيء.',
+  app_unavailable: 'تطبيق العائلة موقوف أو انتهت فترته، فلا يمكن تعديله الآن. تواصل مع إدارة قُربى؛ لم يتغير شيء.',
+  group_not_found: 'لم نعد نجد هذه العائلة، فقد تكون دُمجت في عائلة أخرى. افتح لوحة العائلة من جديد؛ لم يتغير شيء.',
+  not_family_group: 'لم نعد نجد هذه العائلة، فقد تكون دُمجت في عائلة أخرى. افتح لوحة العائلة من جديد؛ لم يتغير شيء.',
+  feature_disabled: 'تطبيقات العائلات غير متاحة حاليًا؛ لم يتغير شيء.',
+  subdomain_required: 'اكتب عنوان التطبيق أولًا؛ لم يتغير شيء.',
+};
+
 export function AppWizard({ groupId, search }: { groupId?: string; search?: string }) {
   const gid = resolveGroupId(groupId, search);
   const [loading, setLoading] = useState(true);
@@ -188,6 +205,8 @@ export function AppWizard({ groupId, search }: { groupId?: string; search?: stri
   const [slug, setSlug] = useState('');
   // #260 REC-06 (prototype «published»): after the first publication, a celebration with the next step, not the edit form.
   const [celebrate, setCelebrate] = useState(false);
+  // P2: the app invite kit (prototype InviteKit, published app) opens in place from the celebration.
+  const [kit, setKit] = useState(false);
   const [coBranded, setCoBranded] = useState(true);
   const [mandatoryPush, setMandatoryPush] = useState(true);
   const [hiddenModules, setHiddenModules] = useState<string[]>([]);
@@ -212,6 +231,8 @@ export function AppWizard({ groupId, search }: { groupId?: string; search?: stri
     }
     setLoading(true);
     setLoadFailed(false);
+    // P2: the draft the founder was editing before «معاينة التطبيق» (nothing was saved), read once on return and then cleared.
+    const restore = peekPreviewRestore(gid);
     // #260 REC-04: a first app starts from the target family's own name (the authorized family page), never a generic one.
     Promise.all([getDraft(gid), getFamily(gid).catch(() => null)])
       .then(([d, fam]) => {
@@ -233,6 +254,14 @@ export function AppWizard({ groupId, search }: { groupId?: string; search?: stri
           const suggested = fam?.id === gid && fam.name ? suggestFamilySlug(fam.name.replace(/^(عائلة|آل)\s+/, '')).toLowerCase().slice(0, 30).replace(/-+$/, '') : '';
           setSlug(SUBDOMAIN_RE.test(suggested) ? suggested : 'myfamily');
           if (fam?.id === gid && fam.name) setBranding(defaultBranding(fam.name));
+        }
+        if (restore) {
+          if (restore.subdomainLabel && !(d?.addressLocked)) setSlug(restore.subdomainLabel);
+          if (typeof restore.coBranded === 'boolean') setCoBranded(restore.coBranded);
+          if (typeof restore.mandatoryPush === 'boolean') setMandatoryPush(restore.mandatoryPush);
+          if (Array.isArray(restore.hiddenModules)) setHiddenModules(restore.hiddenModules);
+          if (restore.branding) setBranding(prev => ({ ...prev, ...restore.branding } as FamilyAppBranding));
+          clearPreviewRestore();
         }
         setAuthRequired(false);
         setError(null);
@@ -326,7 +355,8 @@ export function AppWizard({ groupId, search }: { groupId?: string; search?: stri
         coBranded,
         mandatoryPush,
         hiddenModules,
-        branding,
+        // An uploaded image is sent only while the logo is the upload; otherwise it would ride along unseen (production 2026-12-12).
+        branding: branding.logoMode === 'upload' ? branding : { ...branding, logoDataUrl: null },
       });
       saved = true;
       await publishApp(gid);
@@ -365,7 +395,7 @@ export function AppWizard({ groupId, search }: { groupId?: string; search?: stri
                   ? 'حُفظت المسودة لكن تعذّر النشر الآن؛ حاول مجددًا.'
                   : !known && !(e instanceof ApiError && e.status >= 400 && e.status < 500)
                     ? 'لم نتأكد من حفظ التغييرات بسبب الاتصال. راجع المسودة ثم أعد المحاولة.'
-                    : 'تعذّر النشر الآن، لم يتغير شيء.',
+                    : REFUSALS[code] ?? `تعذّر النشر الآن، لم يتغير شيء. (رمز للدعم: ${code})`,
       );
       setConfirmOpen(false);
     } finally {
@@ -374,6 +404,9 @@ export function AppWizard({ groupId, search }: { groupId?: string; search?: stri
     }
   }
 
+  if (celebrate && kit) {
+    return <AppInviteKit slug={slug} branding={branding} />;
+  }
   if (celebrate) {
     return (
       <section className="flow fa-celebrate" aria-labelledby="fa-done-h">
@@ -383,7 +416,7 @@ export function AppWizard({ groupId, search }: { groupId?: string; search?: stri
         <p className="lead">أنت بدأت المبادرة، والآن حان وقت جمع أفراد عائلتكم.</p>
         <small className="hint" dir="ltr">{slug}.qorbaa.com</small>
         {notice && <p className="note" role="status">{notice}</p>}
-        <a className="btn primary" href="/family-setup">التالي: ادعُ أفراد العائلة</a>
+        <a className="btn primary" href="#invite-kit" onClick={e => { e.preventDefault(); setKit(true); }}>التالي: ادعُ أفراد العائلة</a>
         <a className="btn quiet" href={`https://${slug}.qorbaa.com/`}>ادخل إلى تطبيق عائلتكم</a>
         <a className="btn quiet" href={`/family-app/console?groupId=${encodeURIComponent(gid)}`}>لوحة التطبيق</a>
       </section>
@@ -457,7 +490,8 @@ export function AppWizard({ groupId, search }: { groupId?: string; search?: stri
       </section>
 
       <section className="card flow" aria-labelledby="fa-logo-h">
-        <h2 className="subtitle" id="fa-logo-h">الشعار والأيقونة</h2>
+        <h2 className="subtitle" id="fa-logo-h">الشعار</h2>
+        {/* Prototype logo-row: the icon at 72px beside a mini home screen showing it with the short name under it. */}
         <div className="fa-logo-preview">
           <AppBrandIcon
             shortName={branding.shortName}
@@ -467,9 +501,23 @@ export function AppWizard({ groupId, search }: { groupId?: string; search?: stri
             logoMode={branding.logoMode}
             symbol={branding.symbol}
             logoDataUrl={branding.logoDataUrl}
-            size={64}
+            size={72}
           />
-          <span>{branding.shortName}</span>
+          <div className="fa-home-mini">
+            <span className="fa-home-app">
+              <span className="fa-home-icon"><AppBrandIcon
+                shortName={branding.shortName}
+                theme={branding.theme}
+                primary={branding.themeColor}
+                secondary={branding.secondaryColor}
+                logoMode={branding.logoMode}
+                symbol={branding.symbol}
+                logoDataUrl={branding.logoDataUrl}
+                size={44}
+              /></span>
+              <small>{branding.shortName}</small>
+            </span>
+          </div>
         </div>
         <div className="fa-seg" role="radiogroup" aria-label="نوع الشعار">
           {([
@@ -490,7 +538,7 @@ export function AppWizard({ groupId, search }: { groupId?: string; search?: stri
         </div>
         {branding.logoMode === 'name' && <p className="hint">لا يلزم رمز: يُكتب اسم العائلة بألوان السمة، ويبقى مقروءًا على شاشة الجوال.</p>}
         {branding.logoMode === 'symbol' && (
-          <div className="row-actions" role="group" aria-label="اختيار رمز الأيقونة">
+          <div className="chips-row" role="group" aria-label="اختيار رمز الأيقونة">
             {LOGO_SYMBOLS.map((sym, idx) => (
               <button
                 key={sym}
@@ -505,10 +553,13 @@ export function AppWizard({ groupId, search }: { groupId?: string; search?: stri
           </div>
         )}
         {branding.logoMode === 'upload' && (
+          <>
+          <p className="hint">يُفضّل مربعًا بمقاس ١٠٢٤×١٠٢٤ بخلفية غير شفافة.</p>
           <label className="field">
             <span>رفع شعار العائلة (PNG أو JPEG أو WebP)</span>
             <input type="file" accept="image/png,image/jpeg,image/webp" onChange={e => onLogoFile(e.target.files?.[0])} />
           </label>
+          </>
         )}
         <button
           type="button"
@@ -520,8 +571,8 @@ export function AppWizard({ groupId, search }: { groupId?: string; search?: stri
         </button>
         {showAi && (
           <div className="card flow">
-            <p className="hint">انسخ هذا الوصف وأنشئ الشعار في أي أداة تصميم خارجية ثم ارفعه هنا.</p>
-            <pre className="fa-ai-prompt">{promptText}</pre>
+            <p className="hint">انسخ هذا الوصف والصقه في أي أداة ذكاء اصطناعي لتوليد الصور، ثم ارفع الشعار هنا. لا نرسل شيئًا إلى أي أداة.</p>
+            <pre className="fa-ai-prompt" dir="rtl">{promptText}</pre>
             <button
               type="button"
               className="btn quiet small"
@@ -530,7 +581,7 @@ export function AppWizard({ groupId, search }: { groupId?: string; search?: stri
                 setCopiedPrompt(true);
               }}
             >
-              {copiedPrompt ? 'نُسخ الوصف' : 'نسخ الوصف'}
+              {copiedPrompt ? 'نُسخ الوصف' : 'انسخ الوصف'}
             </button>
           </div>
         )}
@@ -713,6 +764,84 @@ export function AppWizard({ groupId, search }: { groupId?: string; search?: stri
           </div>
         </div>
       )}
+    </section>
+  );
+}
+
+/** Prototype founder.tsx InviteKit (published app): one link for the family; sharing opens WhatsApp, it never sends by itself. */
+function AppInviteKit({ slug, branding }: { slug: string; branding: FamilyAppBranding }) {
+  const link = `https://${slug}.qorbaa.com/`;
+  const [text, setText] = useState(APP_INVITE_TEXT);
+  const [opened, setOpened] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const qrBox = useRef<HTMLDivElement>(null);
+  const vars = brandCssVars({ theme: branding.theme, primary: branding.themeColor, secondary: branding.secondaryColor }, 'light') as CSSProperties;
+  const message = `${text.trim()}\n${link}`;
+  const icon = (size: number) => (
+    <AppBrandIcon shortName={branding.shortName} theme={branding.theme} primary={branding.themeColor} secondary={branding.secondaryColor}
+      logoMode={branding.logoMode} symbol={branding.symbol} logoDataUrl={branding.logoDataUrl} size={size} />
+  );
+
+  function downloadQr() {
+    const svg = qrBox.current?.querySelector('svg');
+    if (!svg) return;
+    const xml = new XMLSerializer().serializeToString(svg);
+    const save = (href: string, ext: string) => {
+      const a = document.createElement('a');
+      a.href = href; a.download = `qorbaa-${slug}-qr.${ext}`;
+      document.body.appendChild(a); a.click(); a.remove();
+    };
+    const svgUrl = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(xml);
+    const img = new Image();
+    img.onload = () => {
+      const c = document.createElement('canvas');
+      c.width = c.height = 1024;
+      const ctx = c.getContext('2d');
+      if (!ctx) { save(svgUrl, 'svg'); return; }
+      ctx.fillStyle = 'white'; ctx.fillRect(0, 0, 1024, 1024); ctx.drawImage(img, 0, 0, 1024, 1024);
+      save(c.toDataURL('image/png'), 'png');
+    };
+    img.onerror = () => save(svgUrl, 'svg');
+    img.src = svgUrl;
+  }
+
+  return (
+    <section className="flow fa-kit" style={vars} aria-labelledby="fa-kit-h">
+      <h1 className="title" id="fa-kit-h">ادعُ أفراد العائلة</h1>
+      <p className="hint">رابط واحد للعائلة: يفتحه القريب، فيثبّت التطبيق ويجد مكانه في الشجرة بعد التحقق.</p>
+      <label className="field">
+        <span>نص الدعوة <small className="hint">(عدّله كما تشاء)</small></span>
+        <textarea className="textarea" rows={5} value={text} onChange={e => setText(e.target.value)} />
+      </label>
+      <p className="hint" dir="ltr">{link}</p>
+      <p className="subtitle">كيف يظهر الرابط في واتساب</p>
+      <div className="fa-wa-card">
+        {icon(56)}
+        <div>
+          <b>{branding.name}</b>
+          <span>{branding.inviteText || branding.description}</span>
+          <small dir="ltr">{slug}.qorbaa.com</small>
+        </div>
+      </div>
+      <p className="hint">معاينة الرابط: اسم التطبيق وشعاره فقط، دون أي اسم أو بيانات شخصية.</p>
+      <a className="btn primary" href={`https://wa.me/?text=${encodeURIComponent(message)}`} target="_blank" rel="noopener noreferrer" onClick={() => setOpened(true)}>
+        شارك عبر واتساب
+      </a>
+      {opened && <p className="hint" role="status">فُتحت المشاركة. لا نعرف إن أُرسلت؛ يظهر أثرها حين ينضم أقاربك.</p>}
+      <button type="button" className="btn quiet" onClick={() => {
+        try { void navigator.clipboard?.writeText(message).catch(() => undefined); } catch { /* blocked */ }
+        setCopied(true);
+      }}>انسخ النص والرابط</button>
+      {copied && <p className="hint" role="status">نُسخ نص الدعوة والرابط.</p>}
+      <div ref={qrBox}><QrCode value={link} label="رمز QR لرابط تطبيق العائلة" /></div>
+      <button type="button" className="btn quiet" onClick={downloadQr}>نزّل رمز QR للطباعة</button>
+      <a className="btn quiet" href="/invite">دعوات شخصية لأقارب محددين</a>
+      <div className="card flow">
+        <b>جرّب ما يراه القريب</b>
+        <p className="hint">افتح الرابط كما يفتحه أول قريب من واتساب حتى ينضم.</p>
+        <a className="btn quiet small" href={link} target="_blank" rel="noopener noreferrer">افتح الرابط كما يراه القريب</a>
+      </div>
+      <a className="btn quiet" href={link}>ادخل إلى تطبيق عائلتكم</a>
     </section>
   );
 }

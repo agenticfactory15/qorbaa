@@ -61,7 +61,7 @@ describe('/sign-in', () => {
       .mockReturnValueOnce(reply(methods({ google: false, mail: false })))
       .mockReturnValueOnce(reply({ error: 'wrong_credentials' }, 401)));
     render(<Root path="/sign-in" search="" />);
-    expect(await screen.findByRole('heading', { name: 'الدخول إلى قُربى' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'تسجيل الدخول' })).toBeTruthy();
     await act(async () => {});
     expect(screen.queryByRole('button', { name: 'نسيت كلمة المرور' })).toBeNull();
     expect(screen.queryByRole('link', { name: /Google/ })).toBeNull();

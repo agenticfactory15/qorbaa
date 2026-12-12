@@ -161,6 +161,14 @@ export async function getInvitable(): Promise<Invitable[]> {
   if (!r.ok) throw new ApiError(r.status, `http_${r.status}`);
   return (await r.json()) as Invitable[];
 }
+/** «مراجعة حالة الأقارب»: relatives whose life status is unknown, that the member may see and edit. */
+export interface LifeReviewPerson { personId: string; name: string; title: string | null }
+export const getLifeReview = () => call<LifeReviewPerson[]>('persons/life-review', 'GET');
+/** How many of the member's requests still wait for a decision (the count beside «عرض طلباتي»). */
+export async function pendingRequestsCount(): Promise<number> {
+  const list = await call<{ state?: string }[]>('governance/requests/mine', 'GET');
+  return Array.isArray(list) ? list.filter(x => x?.state === 'pending').length : 0;
+}
 export function relativesErrorText(code: string): string {
   switch (code) {
     case 'gov_pending': return 'أُرسل التعديل للمراجعة حسب إعدادات العائلة، ولن يظهر قبل اعتماده. تابعه في «طلباتي».';

@@ -225,7 +225,16 @@ export class FamilyAppsService {
           and entitlement_state in ('trial', 'active', 'grace')`, [hostApp.id, hostApp.subdomain_label])).rows[0] ?? null;
   }
 
-  async byHost(req: Request): Promise<(FamilyAppPublic & { centralOrigin: string }) | { kind: 'general' }> {
+  /** #265 P1 (R5): the family's current public invite slug (already public through /f/<slug>), or null. */
+  private async familyInviteSlug(kinGroupId: string): Promise<string | null> {
+    const r = await this.pool.query<{ slug: string }>(
+      `select n.slug from kin_group g
+         join family_invite_name n on n.slug = lower(g.invite_slug) and n.group_id = g.id and n.revoked_at is null
+        where g.id = $1 and g.archived_at is null and g.merged_into is null`, [kinGroupId]);
+    return r.rows[0]?.slug ?? null;
+  }
+
+  async byHost(req: Request): Promise<(FamilyAppPublic & { centralOrigin: string; inviteSlug: string | null }) | { kind: 'general' }> {
     if (generalOrigin(requestOrigin(req))) return { kind: 'general' };
     const app = await this.resolveHostApp(req);
     if (!app) throw new NotFoundException({ error: 'app_unavailable', generalOrigin: appOrigin() });
@@ -248,6 +257,7 @@ export class FamilyAppsService {
       mandatoryPush: app.mandatory_push,
       hiddenModules: app.hidden_modules ?? [],
       branding: this.sanitizeBranding(app.branding ?? {}, app.subdomain_label),
+      inviteSlug: await this.familyInviteSlug(app.kin_group_id),
     };
   }
 

@@ -120,7 +120,8 @@ describe('add a relative: review before saving (C2)', () => {
     await fillAndSubmit();
     await act(async () => { fireEvent.click(await screen.findByRole('button', { name: T.confirmAdd })); });
     expect(added).toHaveBeenCalled();
-    expect(await screen.findByRole('button', { name: T.invite })).toBeTruthy();
+    // superseded by prototype parity #265 (rel-done): the invitation is the card «والآن، ادعه لينضم», no longer a button
+    expect(await screen.findByText('والآن، ادعه لينضم')).toBeTruthy();
     expect(screen.queryByText(T.heading)).toBeNull();
   });
 

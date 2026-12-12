@@ -31,11 +31,12 @@ export function BulkInvite() {
           <ul className="kids">
             {prepared.map(p => (
               <li key={p.personId} className="invite-row">
-                <span className="nm">{p.name}<small>{sent.has(p.personId) ? 'فُتح واتساب' : 'لم تُرسل بعد'}</small></span>
+                <span className="nm">{p.name}<small>{sent.has(p.personId) ? 'فُتحت المشاركة' : 'لم تُفتح المشاركة بعد'}</small></span>
                 <a className="btn quiet small" href={waLink(p.text)} target="_blank" rel="noopener" onClick={() => { setSent(s => new Set(s).add(p.personId)); askPush('نُخبرك حين ينضم من دعوتهم'); }}>أرسل إلى {p.name}</a>
               </li>
             ))}
           </ul>
+          <p className="hint">«فُتحت المشاركة» لا تعني أن الدعوة أُرسلت؛ يتغير وضعه حين ينضم.</p>
           <a className="btn quiet" href="/tree">الشجرة</a>
           <FamilyInviteOption />
         </section>
@@ -47,6 +48,7 @@ export function BulkInvite() {
       <section className="flow">
         <h1 className="title">ادعُ أقاربك</h1>
         <p className="lead">أقاربك الذين لم ينضموا بعد، الأقرب أولًا. اختر حتى {toArabicDigits(MAX)} قريبًا.</p>
+        <p className="hint">لكل قريب دعوته الخاصة تحدد مكانه في الشجرة. أنت من يرسلها من جوالك.</p>
         {error && <p className="alert" role="alert">{error}</p>}
         {list && list.length === 0 && <p className="note">كل أقاربك الأحياء في الشجرة انضموا. أضف من تراه مفقودًا من الشجرة.</p>}
         {list && list.length > 0 && (

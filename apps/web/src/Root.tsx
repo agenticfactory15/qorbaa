@@ -5,6 +5,7 @@ import { InviteFlow } from './invite/InviteFlow';
 import { ProfileCompletion } from './profile/ProfileCompletion';
 import { TreeScreen } from './tree/TreeScreen';
 import { RelativesPage } from './tree/RelativesPage';
+import { LifeReview } from './tree/LifeReview';
 import { FamilyConnections } from './tree/FamilyConnections';
 import { PrintTreePage } from './tree/PrintTree';
 import { FamilyChangesPage } from './tree/FamilyChanges';
@@ -33,6 +34,10 @@ import { SilaPage } from './pages/Sila';
 import { ThreadPage } from './messages/Messages';
 import { InboxPage } from './messages/Inbox';
 import { GatheringView, GatheringsPage, NewGathering } from './gatherings/Gatherings';
+import { useHostBranding } from './family-apps/branding';
+import { alreadyWelcomed, MemberJourney } from './member/MemberJourney';
+import { GeneralScreen } from './member/General';
+import { isStandalone } from './notifications/push';
 import { AbilitiesPage, ChallengePage, ChallengePick, ChampionsPage, GameIntro, GamePlay, GamesHub, GamesPrivacy, GuestPage } from './games/Games';
 
 /**
@@ -46,6 +51,20 @@ export function Root({ path: rawPath = window.location.pathname, search: rawSear
   const path = q >= 0 ? rawPath.slice(0, q) : rawPath;
   const search = rawSearch || (q >= 0 ? rawPath.slice(q) : '');
   const token = (prefix: string) => new RegExp(`^/${prefix}/([A-Za-z0-9_-]+)/?$`).exec(path)?.[1];
+  // #265 P1: on a family app's own host, its invite links open the relative's journey (prototype member.tsx); the
+  // installed app opened from its icon resumes it until the welcome. The general site keeps InviteFlow and JoinFlow.
+  const { app: hostApp } = useHostBranding();
+  const familyHost = hostApp?.id ? hostApp : null;
+  if (/^\/general\/?$/.test(path)) return <GeneralScreen search={search} />;
+  if (familyHost) {
+    const personal = token('i');
+    if (personal) return <MemberJourney key={path} entry={{ kind: 'personal', token: personal }} />;
+    const slug = token('f');
+    if (slug && validFamilySlug(slug)) return <MemberJourney key={path} entry={{ kind: 'family', slug }} />;
+    if (/^\/?$/.test(path) && isStandalone() && !alreadyWelcomed(familyHost.id!)) {
+      return <MemberJourney key="root" entry={{ kind: 'root' }} fallback={frame('home', <Home />)} />;
+    }
+  }
   const invite = token('i');
   if (invite) return <InviteFlow token={invite} />;
   const jt = token('join');
@@ -67,6 +86,7 @@ export function Root({ path: rawPath = window.location.pathname, search: rawSear
   if (/^\/account\/?$/.test(path)) return frame('account', <Account search={search} />);
   if (/^\/profile\/complete\/?$/.test(path)) return frame(null, <ProfileCompletion search={search} />);
   if (/^\/relatives\/?$/.test(path)) return frame('tree', <RelativesPage />);
+  if (/^\/relatives\/life-review\/?$/.test(path)) return frame('tree', <LifeReview />);
   if (/^\/tree\/?$/.test(path)) return frame('tree', <TreeScreen />);
   if (/^\/tree\/family-connections\/?$/.test(path)) return frame('tree', <FamilyConnections />);
   // D-118 §3: print a tree to PDF.
@@ -88,9 +108,9 @@ export function Root({ path: rawPath = window.location.pathname, search: rawSear
   // /tree/<person>: opens on that person, his card showing «صلة القرابة» (the public lineage card links here).
   const treeAt = /^\/tree\/([0-9a-f-]{36})\/?$/.exec(path)?.[1];
   if (treeAt) return frame('tree', <TreeScreen start={treeAt} fix={new URLSearchParams(search).get('fix') ?? undefined} kinship={new URLSearchParams(search).has('kinship')} />);
-  if (/^\/import\/?$/.test(path)) return frame(null, <ImportScreen />);
+  if (/^\/import\/?$/.test(path)) return frame(null, <ImportScreen intent={new URLSearchParams(search).get('intent') === 'app' ? 'app' : undefined} />);
   const imp = /^\/import\/([0-9a-f-]{36})\/?$/.exec(path)?.[1];
-  if (imp) return frame(null, <ImportScreen id={imp} />);
+  if (imp) return frame(null, <ImportScreen id={imp} intent={new URLSearchParams(search).get('intent') === 'app' ? 'app' : undefined} />);
   if (/^\/confirmations\/?$/.test(path)) return frame(null, <Confirmations />);
   if (/^\/invite\/?$/.test(path)) return frame(null, <BulkInvite />);
   if (/^\/privacy\/?$/.test(path)) return frame(null, <PrivacyScreen />);
