@@ -6,9 +6,8 @@ const assert = require('node:assert/strict');
 // no response interception, production credentials, or production family records.
 module.exports = async function firstFamilyApp({ page, query, familyId, base }) {
   const p = await page.context().newPage();
-  // Exercise the supported reduced-motion setting; cross-document animation
-  // timing is not the contract here. Every page error still fails the check.
-  await p.emulateMedia({ reducedMotion: 'reduce' });
+  // Default motion (no reducedMotion emulation): the ViewTransition error fixed in cae7ba5 must stay fixed.
+  // Every page error still fails the check.
   const errors = [];
   p.on('pageerror', error => errors.push(error.message));
   p.setDefaultTimeout(12000);
@@ -25,6 +24,16 @@ module.exports = async function firstFamilyApp({ page, query, familyId, base }) 
     assert.equal(await p.getByRole('alert').count(), 0);
     await p.getByRole('link', { name: 'أنشئ تطبيق العائلة', exact: true }).click();
     await p.getByLabel('اسم التطبيق', { exact: true }).waitFor();
+    // #260 REC-16/REC-07/REC-19: before any field is touched the wizard opened with the family's own default identity.
+    const familyName = (await query('select name from kin_group where id=$1', [familyId]))[0].name;
+    assert.ok(familyName && familyName.trim(), 'synthetic family has a name');
+    const defaultName = await p.getByLabel('اسم التطبيق', { exact: true }).inputValue();
+    assert.ok(defaultName.trim().length > 0, 'default app name is non-empty');
+    assert.ok(defaultName.includes(familyName), `default app name «${defaultName}» contains the family name «${familyName}»`);
+    const defaultShort = await p.getByLabel('الاسم المختصر (تحت الأيقونة)', { exact: true }).inputValue();
+    assert.ok(defaultShort.trim().length > 0, 'default short name is non-empty');
+    // Visiting the console and the wizard (GET only) created no family_app row.
+    assert.equal((await query('select count(*)::int as n from family_app where kin_group_id=$1', [familyId]))[0].n, 0);
     await p.getByLabel('اسم التطبيق', { exact: true }).fill('تطبيق الفحص الاصطناعي');
     await p.getByLabel('الاسم المختصر (تحت الأيقونة)', { exact: true }).fill('الفحص');
     const slug = 'first-' + familyId.slice(0, 8);
