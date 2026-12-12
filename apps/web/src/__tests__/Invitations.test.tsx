@@ -41,7 +41,7 @@ describe('add a relative', () => {
     expect(screen.getByRole('button', { name: 'اكتب الاسم أولًا' })).toBeTruthy();
     fireEvent.change(screen.getByLabelText('الاسم الأول'), { target: { value: 'مازن' } });
     fireEvent.click(screen.getByLabelText('على قيد الحياة')); // #260 F3-06: life is chosen, never assumed
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'ابحث عن القريب' })); });
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'أضف' })); });
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'أكّد الإضافة' })); }); // saved only after review
     // WP2 (C2): the addition is previewed first, then saved with confirm and the preview's fingerprint.
     const sent = { relation: 'son', name: { given: 'مازن', father: '' }, alive: true, options: { match: 'search', ancestors: [] } }; // #260: shareFather only for siblings

@@ -12,7 +12,7 @@ const T = {
   confirmAdd: 'أكّد الإضافة',
   confirmLink: 'أكّد الربط',
   edit: 'عدّل البيانات',
-  search: 'ابحث عن القريب',
+  search: 'أضف',
   nameLabel: 'الاسم الأول',
   stale: 'تغيّرت البيانات',
   sameNameDialog: 'الاسم موجود',

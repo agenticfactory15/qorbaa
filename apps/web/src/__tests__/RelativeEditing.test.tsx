@@ -35,7 +35,7 @@ describe('item 1: adding a spouse or a parent asks about the other parent', () =
     expect(screen.getByText('الأبناء الذين سُجّلت أمهاتهم لا يظهرون هنا.')).toBeTruthy();
     fireEvent.click(within(group).getByLabelText('علي'));
     fireEvent.change(screen.getByLabelText('الاسم الأول'), { target: { value: 'هند' } });
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'ابحث عن القريب' })); });
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'أضف' })); });
     expect(body(posts(fetch)[0]!).options.children).toEqual(['k1']);
   });
 
@@ -44,7 +44,7 @@ describe('item 1: adding a spouse or a parent asks about the other parent', () =
     render(<AddRelativeSheet node={{ id: 'f1', name: 'فهد', gender: 'm' }} initial="wife" onClose={() => {}} onAdded={() => {}} />);
     await screen.findByRole('group', { name: 'أيٌّ من أبناء فهد أمهم هي؟' });
     fireEvent.change(screen.getByLabelText('الاسم الأول'), { target: { value: 'منى' } });
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'ابحث عن القريب' })); });
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'أضف' })); });
     expect(body(posts(fetch)[0]!).options).not.toHaveProperty('children');
   });
 
@@ -54,7 +54,7 @@ describe('item 1: adding a spouse or a parent asks about the other parent', () =
     const group = await screen.findByRole('group', { name: 'أيٌّ من أبناء نورة أبوهم هو؟' });
     fireEvent.click(within(group).getByLabelText('دانة'));
     fireEvent.change(screen.getByLabelText('الاسم الأول'), { target: { value: 'سالم' } });
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'ابحث عن القريب' })); });
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'أضف' })); });
     expect(body(posts(fetch)[0]!)).toMatchObject({ relation: 'husband', options: { children: ['d1'] } });
   });
 
@@ -83,7 +83,7 @@ describe('item 1: adding a spouse or a parent asks about the other parent', () =
     fireEvent.change(screen.getByLabelText('الاسم الأول'), { target: { value: 'سارة' } });
     expect((screen.getByRole('button', { name: 'أجب عن السؤال أعلاه أولًا' }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(within(pair).getByLabelText('لا، أو لا أعرف'));
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'ابحث عن القريب' })); });
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'أضف' })); });
     expect(body(posts(fetch)[0]!).options.spouseOfParent).toBe(false);
   });
 
@@ -93,7 +93,7 @@ describe('item 1: adding a spouse or a parent asks about the other parent', () =
     const pair = await screen.findByRole('group', { name: 'هل هو زوج أمه نورة؟' });
     fireEvent.click(within(pair).getByLabelText('نعم، زوجها'));
     fireEvent.change(screen.getByLabelText('الاسم الأول'), { target: { value: 'سالم' } });
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'ابحث عن القريب' })); });
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'أضف' })); });
     expect(body(posts(fetch)[0]!).options.spouseOfParent).toBe(true);
   });
 
@@ -104,7 +104,7 @@ describe('item 1: adding a spouse or a parent asks about the other parent', () =
     expect((within(group).getByLabelText('ريم') as HTMLInputElement).checked).toBe(false);
     fireEvent.click(within(group).getByLabelText('ريم'));
     fireEvent.change(screen.getByLabelText('الاسم الأول'), { target: { value: 'سعود' } });
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'ابحث عن القريب' })); });
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'أضف' })); });
     expect(body(posts(fetch)[0]!).otherParent).toBe('w1');
   });
 });

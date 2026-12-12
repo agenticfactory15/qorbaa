@@ -604,9 +604,19 @@ export function AddRelativeSheet({ node, onClose, onAdded, initial = null, bulk 
             )}
             {!pickedWife && <>
               <label className="field"><span>الاسم الأول</span><input value={given} onChange={e => { setGiven(e.target.value); clearMatch(); }} autoComplete="off" /></label>
+              {/* Owner report 2026-12-13: first name, then father, then family, then further names. */}
+              {fatherKnown && <p className="hint" data-testid="known-father">{`الأب: ${fatherName}`} <small>(معروف، فلا نسألك عنه)</small></p>}
+              {ancestors.map((value, index) => (index !== 0 || fatherKnown ? null : (
+                <label key={index} className="field">
+                  <span>{index === 0 ? 'اسم الأب' : index === 1 ? 'اسم الجد' : `الاسم ${toArabicDigits(index + 2)} من النسب`}</span>
+                  <input value={value} maxLength={40} onChange={e => {
+                    setAncestors(current => current.map((old, i) => i === index ? e.target.value : old)); clearMatch();
+                  }} autoComplete="off" />
+                </label>
+              )))}
               {inherited ? (ch?.family && <p className="hint">يبحث قربى في العائلة المسجّلة على خط الأب.</p>) : (
                 <>
-                  <label className="field"><span>اسم عائلة القريب (إن كنت تعرفها)</span>
+                  <label className="field"><span>اسم العائلة (إن كنت تعرفها)</span>
                     <input value={family} maxLength={40} onChange={e => {
                       setFamily(e.target.value); setFamilyResults(null); setSelectedFamily(null); clearMatch();
                     }} autoComplete="off" /></label>
@@ -625,10 +635,9 @@ export function AddRelativeSheet({ node, onClose, onAdded, initial = null, bulk 
                   )}
                 </>
               )}
-              {fatherKnown && <p className="hint" data-testid="known-father">{`الأب: ${fatherName}`} <small>(معروف، فلا نسألك عنه)</small></p>}
-              {ancestors.map((value, index) => (index === 0 && fatherKnown ? null : (
+              {ancestors.map((value, index) => (index === 0 ? null : (
                 <label key={index} className="field">
-                  <span>{index === 0 ? 'اسم أب القريب' : index === 1 ? 'اسم جد القريب' : `الاسم ${toArabicDigits(index + 2)} من نسب القريب`}</span>
+                  <span>{index === 0 ? 'اسم الأب' : index === 1 ? 'اسم الجد' : `الاسم ${toArabicDigits(index + 2)} من النسب`}</span>
                   <input value={value} maxLength={40} onChange={e => {
                     setAncestors(current => current.map((old, i) => i === index ? e.target.value : old)); clearMatch();
                   }} autoComplete="off" />
@@ -653,7 +662,7 @@ export function AddRelativeSheet({ node, onClose, onAdded, initial = null, bulk 
               </details>
               {error && <p className="alert" role="alert">{error}</p>}
               <button type="submit" className="btn primary" disabled={busy || !relation || !given.trim() || unanswered || !!matchPrompt || (!!familyResults?.length && !inherited && selectedFamily === null)}>
-                {busy ? 'جارٍ الإضافة…' : !relation ? 'اختر صلته أولًا' : unanswered ? 'أجب عن السؤال أعلاه أولًا' : !given.trim() ? 'اكتب الاسم أولًا' : 'ابحث عن القريب'}
+                {busy ? 'جارٍ الإضافة…' : !relation ? 'اختر صلته أولًا' : unanswered ? 'أجب عن السؤال أعلاه أولًا' : !given.trim() ? 'اكتب الاسم أولًا' : 'أضف'}
               </button>
             </>}
           </form>

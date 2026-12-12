@@ -103,7 +103,7 @@ describe('a child’s mother is chosen, never assumed (owner: a father may have 
     // Owner, 2026-11-24: the father is recorded, so whether she is his wife is asked first, never assumed.
     expect((await screen.findByRole('button', { name: 'أجب عن السؤال أعلاه أولًا' }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(screen.getByRole('radio', { name: 'نعم، زوجته' }));
-    fireEvent.click(screen.getByRole('button', { name: 'ابحث عن القريب' }));
+    fireEvent.click(screen.getByRole('button', { name: 'أضف' }));
     // WP2 (C2, prototype D-267): the match is shown in the review; nothing is saved until «أكّد الربط».
     expect(await screen.findByText('وجدنا سجلًا مطابقًا. تُربط الصلة به، ولا يُنشأ سجل مكرر.')).toBeTruthy();
     expect(fetch.mock.calls.filter(c => c[1]?.method === 'POST' && !String(c[0]).endsWith('/preview'))).toHaveLength(0);
@@ -128,7 +128,7 @@ describe('a child’s mother is chosen, never assumed (owner: a father may have 
     vi.stubGlobal('fetch', fetch);
     render(<AddRelativeSheet node={{ id: 'f1', name: 'خالد', gender: 'm' }} onClose={() => undefined} onAdded={() => undefined} initial="son" />);
     fireEvent.change(screen.getByLabelText('الاسم الأول'), { target: { value: 'سعد' } });
-    fireEvent.click(screen.getByRole('button', { name: 'ابحث عن القريب' }));
+    fireEvent.click(screen.getByRole('button', { name: 'أضف' }));
     fireEvent.click(await screen.findByRole('button', { name: 'أضف شخصًا آخر بهذا الاسم' }));
     fireEvent.click(await screen.findByRole('button', { name: 'أكّد الإضافة' }));
     expect(await screen.findByText('أُضيف سعد إلى الشجرة.')).toBeTruthy();
