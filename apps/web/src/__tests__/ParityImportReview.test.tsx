@@ -105,6 +105,9 @@ describe('import done (prototype «import-done»): the next steps', () => {
     stub(committed);
     render(<Root path={`/import/${ID}`} search="?intent=app" />);
     expect((await screen.findByRole('link', { name: 'التالي: تطبيق العائلة' })).getAttribute('href')).toBe('/family-setup?intent=app');
+    // Lead, owner report 2026-12-13: creating the app, no invite link or message is offered here (D-292).
+    expect(screen.queryByRole('heading', { name: 'ادعُ أقاربك إليها بهذا الرابط' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'دعوات شخصية لأقارب محددين' })).toBeNull();
     cleanup();
     stub(committed);
     render(<Root path={`/import/${ID}`} search="" />);

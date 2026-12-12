@@ -710,7 +710,7 @@ export function AppWizard({ groupId, search }: { groupId?: string; search?: stri
         </ul>
       )}
 
-      <div className="row-actions">
+      <div className="row-actions wizard-dock">
         <button
           type="button"
           className="btn primary"

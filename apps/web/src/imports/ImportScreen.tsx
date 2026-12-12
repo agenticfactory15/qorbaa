@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode, Children } from 'react';
+import { getProfile } from '../profile/api';
 import { toArabicDigits } from '@qurba/calendar';
 import { Shell } from '../auth/AuthScreens';
 import { FamilyInviteOption } from '../tree/FamilyInviteOption';
@@ -255,6 +256,23 @@ export function ImportScreen({ id: startId, intent }: { id?: string; intent?: 'a
     const t = setTimeout(() => { const q = typed.join(' '); searchFilePeople(pid, q).then(list => setFound({ q, list }), () => setFound({ q, list: [] })); }, 200);
     return () => clearTimeout(t);
   }, [pid, typed.join(' ')]);
+  // Owner report 2026-12-13: Qurba already knows him, so his own name (with his father and grandfather) is filled in, and
+  // when exactly one person in the file carries it, that person is chosen. He can still change either.
+  const prefilled = useRef(false);
+  useEffect(() => {
+    if (!pid || prefilled.current) return;
+    prefilled.current = true;
+    getProfile().then(pr => {
+      const own = [pr?.givenName, ...(pr?.ancestorNames ?? [])].filter((x): x is string => typeof x === 'string' && !!x.trim()).slice(0, 3);
+      if (own.length) setParts(ps => (ps.some(x => x.trim()) ? ps : [...own, '', '', ''].slice(0, 3)));
+    }, () => undefined);
+  }, [pid]);
+  const autoPicked = useRef(false);
+  useEffect(() => {
+    if (autoPicked.current || anchorXref || found.q !== typed.join(' ') || !typed.length || found.list.length !== 1) return;
+    autoPicked.current = true;
+    setAnchorXref(found.list[0]!.xref); setAnchorPick(found.list[0]!);
+  }, [found]);
   // D-094: while every name typed is shared by more than one person, ask for the next one (the 4th, the 5th…).
   // Only results for exactly these names count (not the previous search still on screen).
   const ambiguous = typed.length === parts.length && typed.length >= 3 && found.q === typed.join(' ') && filePeople.length > 1;
@@ -463,11 +481,14 @@ export function ImportScreen({ id: startId, intent }: { id?: string; intent?: 'a
                 <p className="note">بعض الروابط تخص أقارب مسجّلين، فتبقى حتى يؤكدوها.</p>
                 <a className="btn quiet" href="/confirmations">التأكيدات المنتظرة</a>
               </>}
-              <h2 className="subtitle">ادعُ أقاربك إليها بهذا الرابط</h2>
-              <FamilyInviteOption autoOpen />
-              <a className={intent === 'app' ? 'btn quiet' : 'btn primary'} href="/tree">اذهب إلى الشجرة</a>
+              {/* Owner report 2026-12-13: creating the family app, relatives are invited by the app itself (D-292), not by a link here. */}
+              {intent !== 'app' && <>
+                <h2 className="subtitle">ادعُ أقاربك إليها بهذا الرابط</h2>
+                <FamilyInviteOption autoOpen />
+              </>}
               {intent === 'app' && <a className="btn primary" href="/family-setup?intent=app">التالي: تطبيق العائلة</a>}
-              <a className="btn quiet" href="/invite">دعوات شخصية لأقارب محددين</a>
+              <a className={intent === 'app' ? 'btn quiet' : 'btn primary'} href="/tree">اذهب إلى الشجرة</a>
+              {intent !== 'app' && <a className="btn quiet" href="/invite">دعوات شخصية لأقارب محددين</a>}
               <a className="btn quiet" href="/relatives">أكمل أقاربك المباشرين</a>
               {rbPreview ? (
                 <>
