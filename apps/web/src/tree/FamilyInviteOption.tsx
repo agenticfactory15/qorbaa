@@ -4,6 +4,9 @@ import { ApiError } from '../auth/api';
 import { checkFamilyInvite, familyInvite, joinErrorText, saveFamilyInvite, type FamilyInviteSettings } from '../join/api';
 import { Icon } from '../frame/Icon';
 import { waLink } from './api';
+import { QrCode } from '../frame/QrCode';
+
+const hostOf = (link: string) => { try { return new URL(link).host; } catch { return link; } };
 
 /** `autoOpen`: show the link at once (after an import) instead of a button first. */
 export function FamilyInviteOption({ groupId, autoOpen = false }: { groupId?: string; autoOpen?: boolean }) {
@@ -93,8 +96,18 @@ export function FamilyInviteOption({ groupId, autoOpen = false }: { groupId?: st
     </> : invite ? <>
       <p className="hint">ادعُ أفراد عائلتك برابط واحد ليجد كل شخص مكانه في الشجرة. الرابط دائم.</p>
       <label className="field"><span>نص دعوة العائلة</span><textarea className="textarea" value={invite.text} readOnly rows={4} /></label>
+      {/* #260 REC-06 (prototype «invite-kit»): how the link appears in WhatsApp. It shows the page's real public preview
+          (Qurba's name and description, the address), never a person's name or data. */}
+      <h3 className="subtitle">كيف يظهر الرابط في واتساب</h3>
+      <div className="fa-wa-card" aria-label="معاينة الرابط في واتساب">
+        <img src="/icons/qurba-192.png" alt="" width={48} height={48} />
+        <div><b>قُربى: صِل رحمك</b><span>شجرة عائلتك وأخبار أقاربك في مكان واحد، بخصوصية تختارها أنت.</span><small dir="ltr">{hostOf(invite.link)}</small></div>
+      </div>
+      <p className="hint">معاينة الرابط لا تعرض أي اسم أو بيانات شخصية.</p>
       <a className="btn primary" href={waLink(invite.text)} target="_blank" rel="noopener">شارك دعوة العائلة عبر واتساب</a>
       <button type="button" className="btn quiet" onClick={() => void copy(invite.link)}>انسخ رابط دعوة العائلة</button>
+      <QrCode value={invite.link} label="رمز يفتح رابط دعوة العائلة" />
+      <p className="hint">اعرض الرمز في لقاء العائلة ليفتح كل قريب الرابط من جواله.</p>
       {settings?.canEdit && <button type="button" className="btn quiet" disabled={busy} onClick={() => void run(async () => { const result = await familyInvite(groupId); setSettings(result); if (result.canEdit) edit(result); })}>عدّل رابط الدعوة والنبذة</button>}
       {copied && <p role="status">نُسخ رابط دعوة العائلة.</p>}
     </> : <button type="button" className="btn quiet" disabled={busy} onClick={() => void run(open)}>{busy ? 'نجهّز الرابط…' : groupId ? 'رابط دعوة العائلة' : 'ادعُ العائلة برابط واحد'}</button>}

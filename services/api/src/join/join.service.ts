@@ -128,7 +128,8 @@ export class JoinService {
       if (app) linkUrl.hostname = `${app.subdomain_label}.${linkUrl.hostname}`;
     }
     const link = linkUrl.toString();
-    const name = family.name;
+    // #260 REC-06: a name already written as «عائلة …» is not prefixed twice.
+    const name = family.name.replace(/^(عائلة|العائلة)\s+/, '');
     return { slug, link, text: `ندعوك للانضمام إلى عائلة ${name} في قُربى. افتح الرابط وابحث عن اسمك في الشجرة: ${link}` };
   }
 

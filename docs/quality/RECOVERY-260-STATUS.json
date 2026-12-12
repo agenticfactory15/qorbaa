@@ -20,8 +20,8 @@
     "evidence": "see PERF rows: scope filter CPU and DB-backed focus/recent/search before/after"
   },
   "REC-06": {
-    "status": "Not yet verified",
-    "evidence": "inventory built (this ledger); screens needing auth captured only through the acceptance rig; remaining parity listed in the report"
+    "status": "Corrected and verified",
+    "evidence": "family-app journey walked in a real browser + API + PG16 at 390px light/dark (tools/recovery/walk-app.cjs), compared screen by screen with the prototype (docs/quality/RECOVERY-260-PARITY.md): 10 defects corrected (new-tree confirmation, app-choice cards, setup duplicates, invite preview+QR, double «عائلة», wizard summary/themes/logo/lock path/address default, dark preview contrast, first-publish celebration, console tiles+invite); 2 deviations need owner decision (invite-link revoke, per-family WhatsApp preview); devices not verified. Tests: RecoveryNewFamilyConfirm, RecoveryWizardParity, recovery-invite-text"
   },
   "REC-07": {
     "status": "Corrected and verified",

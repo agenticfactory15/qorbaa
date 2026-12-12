@@ -1,4 +1,5 @@
 import { FamilyStats } from './FamilyStats';
+import { QrCode } from '../frame/QrCode';
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { GroupReferenceContent } from '../catalog/CatalogScreens';
 import { getPersonProfile } from '../privacy/api';
@@ -117,12 +118,6 @@ export function EldersPage() {
   );
 }
 
-/** A QR code drawn as SVG (the library's black on white, the best contrast for cameras; no image request). */
-function QrCode({ value, label }: { value: string; label: string }) {
-  const [svg, setSvg] = useState<string | null>(null);
-  useEffect(() => { void import('qrcode').then(m => m.default.toString(value, { type: 'svg', margin: 1, errorCorrectionLevel: 'M' })).then(setSvg, () => setSvg(null)); }, [value]);
-  return svg ? <div className="qr" role="img" aria-label={label} dangerouslySetInnerHTML={{ __html: svg }} /> : null;
-}
 
 /**
  * The card's face (owner's note 2026-11-24): the family and the tribe stand out, then the person's name and his fathers.

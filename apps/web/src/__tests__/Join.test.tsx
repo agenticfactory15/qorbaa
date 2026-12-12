@@ -241,6 +241,8 @@ describe('public journey', () => {
     expect(screen.getByRole('button', { name: /من قبيلة تميم · ٢ أشجار/ })).toBeTruthy();
     // Not his: another tribe → a separate family with that tribe.
     fireEvent.click(screen.getByRole('button', { name: 'إنشاء عائلة جديدة' }));
+    // #260 REC-06 (prototype UX02): with families found, a new tree is confirmed first (superseded direct step).
+    fireEvent.click(screen.getByRole('button', { name: 'نعم، ليست أيًّا منها' }));
     expect((screen.getByRole('button', { name: 'التالي' }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.change(screen.getByLabelText('اسم القبيلة'), { target: { value: 'عنزة' } });
     fireEvent.click(screen.getByRole('button', { name: 'التالي' }));

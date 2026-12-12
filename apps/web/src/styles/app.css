@@ -1143,3 +1143,42 @@ ul.lp-feed b { color: var(--ink); } ul.lp-feed small { color: var(--muted); font
 .lp-steps li::before { content: counter(st, arabic-indic); display: grid; place-items: center; width: 30px; height: 30px; border-radius: var(--radius-pill); background: var(--gold); color: var(--game-card-ink); font-weight: 700; }
 .lp-steps small { opacity: .85; }
 .btn.gold { background: var(--gold); color: var(--game-card-ink); }
+/* #260 REC-06: family-app wizard parity with the approved prototype (summary, theme miniatures, segmented logo choice,
+   address lock path and warning, phone-framed preview). Theme miniatures take their colours from the theme data inline. */
+.fa-summary { display: flex; gap: var(--space-3); align-items: center; }
+.fa-summary > div { display: grid; gap: 2px; }
+.fa-summary small { color: var(--muted); }
+.fa-themes { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--space-3) var(--space-2); }
+.fa-theme { display: grid; justify-items: center; gap: var(--space-1); padding: var(--space-1); border: 2px solid transparent; border-radius: var(--radius-md); background: none; color: var(--ink); font: inherit; cursor: pointer; }
+.fa-theme[aria-checked="true"] { border-color: var(--primary); }
+.fa-theme small { font-size: 12px; text-align: center; }
+.fa-th-mini { width: 56px; height: 72px; border-radius: var(--radius-sm); border: 1px solid; display: grid; grid-template-rows: 14px 1fr 12px; gap: 4px; padding: 4px; box-sizing: border-box; }
+.fa-th-mini i { display: block; border-radius: var(--radius-sm); }
+.fa-th-mini em { display: block; border: 1px solid; border-radius: var(--radius-sm); position: relative; }
+.fa-th-mini u { position: absolute; inset-inline-start: 4px; bottom: 4px; width: 16px; height: 5px; border-radius: var(--radius-pill); }
+.fa-th-mini .fa-th-nav { border: 1px solid; }
+.fa-seg { display: flex; flex-wrap: wrap; gap: 4px; padding: 4px; border-radius: var(--radius-md); background: var(--paper); border: 1px solid var(--line); }
+.fa-seg button { flex: 1 1 auto; border: 0; background: transparent; color: var(--ink); font: inherit; font-size: 13px; padding: 6px 8px; border-radius: var(--radius-sm); cursor: pointer; min-height: 40px; }
+.fa-seg button[aria-checked="true"] { background: var(--surface); color: var(--primary); font-weight: 700; box-shadow: 0 0 0 1px var(--line); }
+.fa-lock-path { margin: 0; padding: 0; list-style: none; display: flex; gap: 6px; font-size: 13px; }
+.fa-lock-path li { flex: 1; padding: 6px 8px; border-radius: var(--radius-sm); border: 1px dashed var(--line); color: var(--muted); }
+.fa-lock-path li.on { border-style: solid; border-color: var(--primary); color: var(--ink); font-weight: 700; }
+.fa-warn { margin: 0; padding: 10px 12px; border-radius: var(--radius-md); border-inline-start: 4px solid var(--gold); background: var(--gold-soft); color: var(--ink); font-size: 13px; line-height: 21px; }
+.fa-preview .fa-pv-phone { width: 240px; max-width: 100%; min-height: 300px; margin-inline: auto; border: 6px solid var(--ink); border-radius: var(--radius-xl); display: grid; align-content: center; }
+.fa-celebrate { align-items: center; text-align: center; }
+.fa-celebrate .btn { width: 100%; }
+.fa-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: var(--space-2); }
+.fa-tile { display: grid; justify-items: center; gap: var(--space-1); padding: var(--space-3) var(--space-2); border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--surface); text-align: center; }
+.fa-tile b { font-size: 24px; color: var(--primary); }
+.fa-tile span { font-size: 13px; color: var(--muted); }
+/* #260 REC-06 (prototype «app-choice»): a choice presented as a card with its title and meaning. */
+.choice-card { display: grid; gap: var(--space-1); padding: var(--space-4); border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--surface); color: var(--ink); text-decoration: none; }
+.choice-card b { font-size: 17px; }
+.choice-card span { font-size: 14px; line-height: 22px; color: var(--muted); }
+.choice-card.primary { border: 2px solid var(--primary); }
+.choice-card:focus-visible { outline: 3px solid var(--focus, var(--primary)); outline-offset: 2px; }
+.setup-title { margin: 0; font-size: 16px; font-weight: 700; line-height: 24px; }
+.fa-wa-card { display: flex; gap: var(--space-3); align-items: center; padding: var(--space-3); border-radius: var(--radius-md); background: var(--whatsapp-bubble); color: var(--ink); }
+.fa-wa-card img { border-radius: var(--radius-sm); flex: none; }
+.fa-wa-card > div { display: grid; gap: 2px; min-width: 0; }
+.fa-wa-card span, .fa-wa-card small { font-size: 13px; color: var(--muted); }

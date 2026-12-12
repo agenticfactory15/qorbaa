@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { suggestFamilySlug } from '@qurba/arabic';
 import { brandCssVars, checkPrimaryContrast, familyThemes, resolveFamilyTheme } from '@qurba/tokens';
 import { ApiError } from '../auth/api';
 import { Icon } from '../frame/Icon';
@@ -83,7 +84,7 @@ function PreviewPhone({
   const visibleOptional = OPTIONAL_MODULE_LIST.filter(m => !hiddenModules.includes(m.key));
 
   return (
-    <div className="card flow fa-preview" style={vars}>
+    <div className="card flow fa-preview">
       <h2 className="subtitle">شاهد كيف سيظهر تطبيق عائلتكم</h2>
       <div className="tabs" role="tablist" aria-label="أماكن ظهور التطبيق">
         {PREVIEW_TABS.map(p => (
@@ -95,12 +96,12 @@ function PreviewPhone({
             aria-controls={`fa-pv-${p.id}`}
             onClick={() => onTab(p.id)}
           >
-            {p.label}
+            <span aria-hidden="true">👁 </span>{p.label}
           </button>
         ))}
       </div>
 
-      <div id={`fa-pv-${tab}`} role="tabpanel" className="fa-pv-phone" aria-label={`معاينة: ${tab}`}>
+      <div id={`fa-pv-${tab}`} role="tabpanel" className="fa-pv-phone" style={vars} aria-label={`معاينة: ${tab}`}>
         {tab === 'home' && (
           <div className="fa-pv-stage">
             <AppBrandIcon
@@ -171,6 +172,8 @@ function PreviewPhone({
           </div>
         )}
       </div>
+      <p className="hint">معاينة فقط: لا تثبّت شيئًا ولا تنشر. يمكنك تعديل الاسم والسمة والشعار والرسائل الظاهرة فيها من الأسفل.</p>
+      <p className="hint">قد تتأخر أيقونة التطبيق واسمه على الجوالات المثبَّت عليها حتى يحدّثها النظام.</p>
     </div>
   );
 }
@@ -183,6 +186,8 @@ export function AppWizard({ groupId, search }: { groupId?: string; search?: stri
   const [status, setStatus] = useState<FamilyAppDraft['status']>('draft');
   const [addressLocked, setAddressLocked] = useState(false);
   const [slug, setSlug] = useState('');
+  // #260 REC-06 (prototype «published»): after the first publication, a celebration with the next step, not the edit form.
+  const [celebrate, setCelebrate] = useState(false);
   const [coBranded, setCoBranded] = useState(true);
   const [mandatoryPush, setMandatoryPush] = useState(true);
   const [hiddenModules, setHiddenModules] = useState<string[]>([]);
@@ -224,7 +229,9 @@ export function AppWizard({ groupId, search }: { groupId?: string; search?: stri
             secondaryColor: d.branding.secondaryColor ?? themeInfo.secondary,
           });
         } else {
-          setSlug('myfamily');
+          // #260 REC-06 (prototype: «alwadi»): the address starts from the family's own name, not one shared default.
+          const suggested = fam?.id === gid && fam.name ? suggestFamilySlug(fam.name.replace(/^(عائلة|آل)\s+/, '')).toLowerCase().slice(0, 30).replace(/-+$/, '') : '';
+          setSlug(SUBDOMAIN_RE.test(suggested) ? suggested : 'myfamily');
           if (fam?.id === gid && fam.name) setBranding(defaultBranding(fam.name));
         }
         setAuthRequired(false);
@@ -304,6 +311,7 @@ export function AppWizard({ groupId, search }: { groupId?: string; search?: stri
 
   async function onConfirmPublish() {
     if (!gid || blockers.length > 0 || publishing.current) return;
+    const wasFirst = firstPublish;
     publishing.current = true;
     setBusy(true);
     setError(null);
@@ -331,6 +339,7 @@ export function AppWizard({ groupId, search }: { groupId?: string; search?: stri
       }
       setConfirmOpen(false);
       setNotice('نُشر التطبيق وحُفظت نسخته بنجاح.');
+      if (wasFirst) setCelebrate(true);
     } catch (e) {
       const code = e instanceof ApiError ? e.code : 'unknown';
       if (code === 'address_locked') setAddressLocked(true);
@@ -339,6 +348,7 @@ export function AppWizard({ groupId, search }: { groupId?: string; search?: stri
       if (fresh && fresh.status === 'published' && fresh.publishedRevisionId && fresh.publishedRevisionId !== before?.publishedRevisionId && !fresh.hasUnpublishedDraft) {
         setConfirmOpen(false);
         setNotice('نُشر التطبيق وحُفظت نسخته بنجاح.');
+        if (wasFirst) setCelebrate(true);
         return;
       }
       const known = ['subdomain_taken', 'subdomain_invalid', 'contrast_too_low', 'address_locked'].includes(code);
@@ -364,6 +374,22 @@ export function AppWizard({ groupId, search }: { groupId?: string; search?: stri
     }
   }
 
+  if (celebrate) {
+    return (
+      <section className="flow fa-celebrate" aria-labelledby="fa-done-h">
+        <AppBrandIcon shortName={branding.shortName} theme={branding.theme} primary={branding.themeColor} secondary={branding.secondaryColor}
+          logoMode={branding.logoMode} symbol={branding.symbol} logoDataUrl={branding.logoDataUrl} size={96} />
+        <h1 className="title" id="fa-done-h">مبروك! أصبح لعائلتكم تطبيقها الخاص</h1>
+        <p className="lead">أنت بدأت المبادرة، والآن حان وقت جمع أفراد عائلتكم.</p>
+        <small className="hint" dir="ltr">{slug}.qorbaa.com</small>
+        {notice && <p className="note" role="status">{notice}</p>}
+        <a className="btn primary" href="/family-setup">التالي: ادعُ أفراد العائلة</a>
+        <a className="btn quiet" href={`https://${slug}.qorbaa.com/`}>ادخل إلى تطبيق عائلتكم</a>
+        <a className="btn quiet" href={`/family-app/console?groupId=${encodeURIComponent(gid)}`}>لوحة التطبيق</a>
+      </section>
+    );
+  }
+
   return (
     <section className="flow fa-wizard" aria-labelledby="fa-wiz-h">
       <div className="card flow">
@@ -375,6 +401,16 @@ export function AppWizard({ groupId, search }: { groupId?: string; search?: stri
             ? 'جهّزناه بإعدادات افتراضية مناسبة. يمكنك اعتماده كما هو أو تخصيصه قبل النشر.'
             : 'تُحفظ التعديلات كمسودة حتى تؤكد نشرها في نسخة جديدة.'}
         </p>
+        {/* #260 REC-06 (prototype wizard summary): what will be published, at a glance. */}
+        <div className="fa-summary">
+          <AppBrandIcon shortName={branding.shortName} theme={branding.theme} primary={branding.themeColor} secondary={branding.secondaryColor}
+            logoMode={branding.logoMode} symbol={branding.symbol} logoDataUrl={branding.logoDataUrl} size={64} />
+          <div>
+            <b>{branding.name}</b>
+            <small dir="ltr">{slug || 'family'}.qorbaa.com</small>
+            <small>السمة: {familyThemes.find(t => t.id === branding.theme)?.name ?? 'ألوان مخصصة'} · {coBranded ? 'هوية مشتركة مع قُربى' : 'هوية العائلة المستقلة'}</small>
+          </div>
+        </div>
         {notice && <p className="note" role="status">{notice}</p>}
         {error && <p className="alert" role="alert">{error}</p>}
       </div>
@@ -390,15 +426,15 @@ export function AppWizard({ groupId, search }: { groupId?: string; search?: stri
 
       <section className="card flow" aria-labelledby="fa-themes-h">
         <h2 className="subtitle" id="fa-themes-h">سمة التطبيق</h2>
-        <p className="hint">اختر سمة متناسقة وجاهزة للتطبيق بضغطة واحدة.</p>
-        <div className="choice" role="radiogroup" aria-label="السمات الجاهزة">
+        <p className="hint">تغيّر السمة المظهر كله: الخلفية والبطاقات والأزرار والنصوص والقائمة. تتغير المعاينة أعلاه مباشرة.</p>
+        <div className="fa-themes" role="radiogroup" aria-label="السمات الجاهزة">
           {familyThemes.map(t => (
             <button
               key={t.id}
               type="button"
               role="radio"
               aria-checked={branding.theme === t.id}
-              className={`choice-item${branding.theme === t.id ? ' fa-selected' : ''}`}
+              className="fa-theme"
               onClick={() =>
                 upBrand({
                   theme: t.id,
@@ -408,7 +444,13 @@ export function AppWizard({ groupId, search }: { groupId?: string; search?: stri
                 })
               }
             >
-              <span>{t.name}</span>
+              {/* A miniature of the theme drawn from its own data: bar, card with accent, navigation. */}
+              <span className="fa-th-mini" aria-hidden="true" style={{ background: t.paper, borderColor: t.line }}>
+                <i style={{ background: t.primary }} />
+                <em style={{ background: t.surface, borderColor: t.line }}><u style={{ background: t.secondary }} /></em>
+                <i className="fa-th-nav" style={{ background: t.surface, borderColor: t.line }} />
+              </span>
+              <small>{t.name}</small>
             </button>
           ))}
         </div>
@@ -429,7 +471,7 @@ export function AppWizard({ groupId, search }: { groupId?: string; search?: stri
           />
           <span>{branding.shortName}</span>
         </div>
-        <div className="choice" role="radiogroup" aria-label="نوع الشعار">
+        <div className="fa-seg" role="radiogroup" aria-label="نوع الشعار">
           {([
             ['name', 'اسم العائلة فقط'],
             ['symbol', 'الاسم مع رمز'],
@@ -440,13 +482,13 @@ export function AppWizard({ groupId, search }: { groupId?: string; search?: stri
               type="button"
               role="radio"
               aria-checked={branding.logoMode === mode}
-              className={`choice-item${branding.logoMode === mode ? ' fa-selected' : ''}`}
               onClick={() => upBrand({ logoMode: mode })}
             >
-              <span>{label}</span>
+              {label}
             </button>
           ))}
         </div>
+        {branding.logoMode === 'name' && <p className="hint">لا يلزم رمز: يُكتب اسم العائلة بألوان السمة، ويبقى مقروءًا على شاشة الجوال.</p>}
         {branding.logoMode === 'symbol' && (
           <div className="row-actions" role="group" aria-label="اختيار رمز الأيقونة">
             {LOGO_SYMBOLS.map((sym, idx) => (
@@ -515,10 +557,14 @@ export function AppWizard({ groupId, search }: { groupId?: string; search?: stri
             <span>.qorbaa.com</span>
           </div>
         </label>
+        <ol className="fa-lock-path" aria-label="متى يُقفل العنوان">
+          <li className={addressLocked ? '' : 'on'}><span aria-hidden="true">🔓</span> قبل أول تثبيت: يمكن تغييره</li>
+          <li className={addressLocked ? 'on' : ''}><span aria-hidden="true">🔒</span> بعد أول تثبيت: ثابت نهائيًا</li>
+        </ol>
         {addressLocked ? (
           <p className="note">العنوان ثابت: ثبّت أفراد من العائلة التطبيق على جوالاتهم، فلا يمكن تغيير العنوان بعد ذلك.</p>
         ) : (
-          <p className="hint">اختر العنوان بعناية؛ يُثبَّت نهائيًا بعد أول تثبيت أو إتاحة لأفراد العائلة.</p>
+          <p className="fa-warn">اختر عنوان تطبيق عائلتكم بعناية. لا يمكن تغييره بعد أن يثبّت أحد أفراد العائلة التطبيق، لأن العنوان مرتبط بتطبيقات أفراد العائلة على جوالاتهم.</p>
         )}
       </section>
 
