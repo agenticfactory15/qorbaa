@@ -1,21 +1,29 @@
 import { useEffect, useState } from 'react';
-import { getFocus, type FocusView, type RelationKind } from './api';
+import { toArabicDigits } from '@qurba/calendar';
+import { getFocus, pendingRequestsCount, type FocusView, type RelationKind } from './api';
 import { getProfile, type CompletionItem } from '../profile/api';
+import { CompletionRing } from '../profile/CompletionRing';
 import { AddRelativeSheet } from './TreeActions';
+import { parentRelation, parentTarget, type AddTarget } from './parentTarget';
 
 /** #260 REC-12 (prototype relatives.tsx «ينقص شجرتك», UX31, F5-03): missing categories from the completion items, each with its own add. */
-const SLOTS: { key: string; relation: RelationKind; label: string }[] = [
+/** `parent`: the slot adds to the member's father or mother (prototype «أضف عمة (أخت أبيك)» / «أضف خالًا (أخا أمك)»). */
+const SLOTS: { key: string; relation: RelationKind; label: string; parent?: 'father' | 'mother' }[] = [
   { key: 'mother', relation: 'mother', label: 'أضف أمك' },
   { key: 'brothers', relation: 'brother', label: 'أضف أخًا' },
   { key: 'sisters', relation: 'sister', label: 'أضف أختًا' },
   { key: 'children', relation: 'son', label: 'أضف ابنًا أو بنتًا' },
+  { key: 'paternal_aunts', relation: parentRelation('paternal_aunts'), label: 'أضف عمة (أخت أبيك)', parent: 'father' },
+  { key: 'maternal_uncles', relation: parentRelation('maternal_uncles'), label: 'أضف خالًا (أخا أمك)', parent: 'mother' },
 ];
 import { KinSection } from './TreeScreen';
 
 /** D-271 / F5-03: direct /relatives page reusing KinSection (relation-grouped primary view) and AddRelativeSheet. */
 export function RelativesPage() {
   const [focus, setFocus] = useState<FocusView | null>(null);
-  const [adding, setAdding] = useState<RelationKind | null | false>(false);
+  const [adding, setAdding] = useState<{ relation: RelationKind | null; node?: AddTarget; bulk?: boolean } | false>(false);
+  const [percent, setPercent] = useState<number | null>(null);
+  const [pending, setPending] = useState(0);
   const [items, setItems] = useState<CompletionItem[]>([]);
   const [reloadKey, setReloadKey] = useState(0);
   const [error, setError] = useState(false);
@@ -28,8 +36,13 @@ export function RelativesPage() {
   };
 
   useEffect(() => { refresh(); }, []);
-  useEffect(() => { getProfile().then(pr => setItems(pr?.completion?.items ?? []), () => setItems([])); }, [reloadKey]);
-  const slots = SLOTS.filter(s => items.some(i => i.key === s.key && (i.state === 'missing' || i.state === 'partial')));
+  useEffect(() => {
+    getProfile().then(pr => { setItems(pr?.completion?.items ?? []); setPercent(typeof pr?.completion?.percent === 'number' ? pr.completion.percent : null); }, () => { setItems([]); setPercent(null); });
+    pendingRequestsCount().then(setPending, () => setPending(0));
+  }, [reloadKey]);
+  const targetOf = (parent: 'father' | 'mother') => parentTarget(focus, parent);
+  // A parent slot is offered only when that parent is in the tree and visible to the member (the mother must be registered).
+  const slots = SLOTS.filter(s => items.some(i => i.key === s.key && (i.state === 'missing' || i.state === 'partial')) && (!s.parent || !!targetOf(s.parent)));
 
   if (error) {
     return (
@@ -45,20 +58,26 @@ export function RelativesPage() {
   const p = focus.person;
   return (
     <main className="screen flow">
-      <div className="flow">
-        <h1 className="title">أقاربي</h1>
-        <p className="hint">أقاربك مرتبون بحسب صلة القرابة، مع الدعوة والإضافة السريعة.</p>
-      </div>
-      <div className="row-btns">
-        <button type="button" className="btn primary small" onClick={() => setAdding(null)}>أضف قريبًا</button>
-        <a className="btn quiet small" href="/profile/complete?summary=1">اكتمال بياناتك</a>
+      <div className="rel-head">
+        {percent !== null && <CompletionRing value={percent} />}
+        <div className="flow">
+          <h1 className="title">أقاربي</h1>
+          <a className="btn quiet small" href="/profile/complete?summary=1">اكتمال بياناتك</a>
+        </div>
       </div>
       {slots.length > 0 && (
-        <section className="card flow" aria-labelledby="rel-missing-h">
+        <section className="flow" aria-labelledby="rel-missing-h">
           <h2 id="rel-missing-h" className="subtitle">ينقص شجرتك</h2>
-          <div className="row-btns">{slots.map(s => <button key={s.key} type="button" className="btn quiet small" onClick={() => setAdding(s.relation)}>{s.label}</button>)}</div>
+          <ul className="rel-slots">{slots.map(s => (
+            <li key={s.key}><button type="button" className="rel-slot" onClick={() => setAdding({ relation: s.relation, node: s.parent ? targetOf(s.parent)! : undefined })}><span aria-hidden="true">＋</span>{s.label}</button></li>
+          ))}</ul>
         </section>
       )}
+      <div className="rel-actions">
+        <button type="button" className="btn primary" onClick={() => setAdding({ relation: null })}>أضف قريبًا</button>
+        <button type="button" className="btn quiet" onClick={() => setAdding({ relation: null, bulk: true })}>أضف عدة أبناء أو إخوة معًا</button>
+        <a className="btn quiet small" href="/requests">{`عرض طلباتي${pending > 0 ? ` (${toArabicDigits(pending)})` : ''}`}</a>
+      </div>
       <KinSection
         key={reloadKey}
         personId={focus.me}
@@ -77,8 +96,10 @@ export function RelativesPage() {
       </nav>
       {adding !== false && (
         <AddRelativeSheet
-          initial={adding}
-          node={{
+          key={adding.node?.id ?? 'me'}
+          initial={adding.relation}
+          bulk={adding.bulk}
+          node={adding.node ?? {
             id: p.id,
             name: p.name,
             gender: p.gender,
@@ -87,7 +108,7 @@ export function RelativesPage() {
             spouses: p.spouses.filter(x => !x.restricted).map(x => ({ id: x.id, name: x.name })),
           }}
           onClose={() => setAdding(false)}
-          onAdded={() => { setAdding(false); refresh(); }}
+          onAdded={refresh}
         />
       )}
     </main>

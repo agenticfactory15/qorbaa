@@ -17,3 +17,4 @@ export class GovernanceController {
   @Post('requests/:id/vote') @HttpCode(200) async vote(@Req() req: Request, @Param('id') id: string, @Body() b: { answer?: unknown }) { return this.gov.vote(await this.acc(req), id, b?.answer); }
   @Post('requests/:id/withdraw') @HttpCode(200) async withdraw(@Req() req: Request, @Param('id') id: string) { return this.gov.withdraw(await this.acc(req), id); }
 }
+

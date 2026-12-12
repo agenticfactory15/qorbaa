@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode, Children } from 'react';
 import { toArabicDigits } from '@qurba/calendar';
 import { Shell } from '../auth/AuthScreens';
 import { FamilyInviteOption } from '../tree/FamilyInviteOption';
@@ -37,7 +37,9 @@ const NOT_IMPORTED_LABEL: Record<string, string> = { PHON: 'أرقام هوات�
 
 function Title({ children }: { children: ReactNode }) {
   const h = useRef<HTMLHeadingElement>(null);
-  useEffect(() => { h.current?.focus(); }, [children]);
+  // Compare the title's text, not its children array, so typing elsewhere never moves the focus (owner report 2026-12-12).
+  const text = Children.toArray(children).join('');
+  useEffect(() => { h.current?.focus(); }, [text]);
   return <h1 ref={h} tabIndex={-1} className="title">{children}</h1>;
 }
 

@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode, Children } from 'react';
 import { toArabicDigits } from '@qurba/calendar';
 import { ChooseSignIn, Shell } from '../auth/AuthScreens';
 import { TribePicker } from './TribePicker';
@@ -19,7 +19,10 @@ const codeOf = (e: unknown) => (e instanceof ApiError ? e.code : 'unknown');
 
 function Title({ children }: { children: ReactNode }) {
   const h = useRef<HTMLHeadingElement>(null);
-  useEffect(() => { h.current?.focus(); }, [children]);
+  // Owner report 2026-12-12: compare the title's text, not its children array (a new array each render stole the focus
+  // from the field being typed in, e.g. the tribe name).
+  const text = Children.toArray(children).join('');
+  useEffect(() => { h.current?.focus(); }, [text]);
   return <h1 ref={h} tabIndex={-1} className="title">{children}</h1>;
 }
 

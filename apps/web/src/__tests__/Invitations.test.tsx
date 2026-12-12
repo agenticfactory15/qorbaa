@@ -50,8 +50,9 @@ describe('add a relative', () => {
     const call = fetch.mock.calls.find(c => c[0] === '/api/persons/k/relatives')! as unknown as [string, RequestInit];
     expect(JSON.parse(String(call[1].body))).toEqual({ ...sent, confirm: true, fingerprint: 'fp1' });
     expect(added).toHaveBeenCalled();
-    await act(async () => { fireEvent.click(await screen.findByRole('button', { name: 'ادعُ مازن الآن' })); });
-    expect(await screen.findByRole('dialog', { name: 'رسالة إلى مازن' })).toBeTruthy();
+    // superseded by prototype parity #265 (rel-done): the personal invitation is a card with an editable text and a WhatsApp link, no longer a button opening a dialog
+    expect(await screen.findByText('والآن، ادعه لينضم')).toBeTruthy();
+    expect(((await screen.findByLabelText('نص الدعوة الشخصية')) as HTMLTextAreaElement).value).toContain(LINK);
   });
 
   it('owner’s review: no «أب» when he has a father, no «أم» when he has a mother; siblings need a parent', () => {

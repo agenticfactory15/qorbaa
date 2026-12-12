@@ -20,11 +20,12 @@ const ASSUME = {
   batchPreviewBtn: /معاينة الدفعة|معاينة الكل|راجع الكل|ابحث عن الكل/,
   batchConfirmBtn: /أكّد الكل|أكّد الإضافات|احفظ الدفعة|أكّد الدفعة/,
   batchStatuses: {
-    saved: /تم الحفظ|حُفظ|أُضيف/,
-    gov_request: /بانتظار الموافقة|للموافقة|طلب موافقة/,
-    review: /تحتاج مراجعة|للمراجعة|مراجعة/,
+    // superseded by prototype parity #265 (bulk-done): «تمت الإضافة», «أُرسلت للمراجعة», «يحتاج استكمال المطابقة»
+    saved: /تمت الإضافة/,
+    gov_request: /أُرسلت للمراجعة/,
+    review: /يحتاج استكمال المطابقة/,
     held: /معلّق|موقوف/,
-    refused: /مرفوض|تعذّر|رُفض/,
+    refused: /مرفوض|تعذّر|رُفض|لم تُقبل الإضافة/,
   },
   kinConfirmBtn: /أكّد الإضافة|أكّد/,
 };
@@ -315,10 +316,11 @@ describe('AddRelativeSheet & ProfileCompletion (WP2 part 3)', () => {
       await act(async () => {
         fireEvent.click(await screen.findByRole('button', { name: ASSUME.confirmAdd }));
       });
+      // superseded by prototype parity #265 (rel-done): the invitation is the card «والآن، ادعه لينضم», no longer a button
       if (c.expectBtn) {
-        expect(await screen.findByRole('button', { name: `ادعُ ${c.given} الآن` })).toBeTruthy();
+        expect(await screen.findByText('والآن، ادعه لينضم')).toBeTruthy();
       } else {
-        expect(screen.queryByRole('button', { name: `ادعُ ${c.given} الآن` })).toBeNull();
+        expect(screen.queryByText('والآن، ادعه لينضم')).toBeNull();
       }
       cleanup();
     }
