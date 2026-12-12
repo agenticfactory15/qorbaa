@@ -18,6 +18,11 @@ export class JoinController {
     const { accountId } = await this.sessions.require(req);
     return this.join.saveFamilyInvite(accountId, body?.slug, body?.aboutRevision);
   }
+  /** D-291: revoke the family link (all its names) and issue a new one. */
+  @Post('family/share/revoke') @HttpCode(200)
+  async revoke(@Req() req: Request) { return this.join.revokeFamilyInvite((await this.sessions.require(req)).accountId); }
+  @Post('admin/families/:id/invite/revoke') @HttpCode(200)
+  async adminRevoke(@Req() req: Request, @Param('id') id: string) { return this.join.revokeFamilyInvite(await this.roles.requireAdmin(req), id); }
   @Get('family/share') async familyInvite(@Req() req: Request) { return this.join.familyInvite((await this.sessions.require(req)).accountId); }
   @Post('family/share/availability') @HttpCode(200)
   async availability(@Req() req: Request, @Body() body?: { slug?: unknown }) {

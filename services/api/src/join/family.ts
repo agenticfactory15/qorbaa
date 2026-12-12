@@ -14,8 +14,9 @@ export function readFamilySlug(value: unknown): string {
 }
 
 export async function familySlugAvailable(c: Pool | PoolClient, slug: string, group?: string): Promise<boolean> {
-  const { rows } = await c.query<{ group_id: string }>('select group_id from family_invite_name where slug = lower($1)', [slug]);
-  return !rows[0] || rows[0].group_id === group;
+  const { rows } = await c.query<{ group_id: string; revoked_at: Date | null }>('select group_id, revoked_at from family_invite_name where slug = lower($1)', [slug]);
+  // D-291: a revoked name stays reserved, for this family too.
+  return !rows[0] || (rows[0].group_id === group && !rows[0].revoked_at);
 }
 
 /** Serializes edits per family. The registry reserves each public address across all families. */

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { validFamilySlug } from '@qurba/arabic';
 import { ApiError } from '../auth/api';
-import { checkFamilyInvite, familyInvite, joinErrorText, saveFamilyInvite, type FamilyInviteSettings } from '../join/api';
+import { checkFamilyInvite, familyInvite, joinErrorText, revokeFamilyInvite, saveFamilyInvite, type FamilyInviteSettings } from '../join/api';
 import { Icon } from '../frame/Icon';
 import { waLink } from './api';
 import { QrCode } from '../frame/QrCode';
@@ -18,6 +18,9 @@ export function FamilyInviteOption({ groupId, autoOpen = false }: { groupId?: st
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  // D-291: revoking asks first; afterwards the new link is shown with what changed.
+  const [askRevoke, setAskRevoke] = useState(false);
+  const [revoked, setRevoked] = useState(false);
   const candidate = slug.trim();
   const invite = settings?.invite;
 
@@ -110,6 +113,23 @@ export function FamilyInviteOption({ groupId, autoOpen = false }: { groupId?: st
       <p className="hint">اعرض الرمز في لقاء العائلة ليفتح كل قريب الرابط من جواله.</p>
       {settings?.canEdit && <button type="button" className="btn quiet" disabled={busy} onClick={() => void run(async () => { const result = await familyInvite(groupId); setSettings(result); if (result.canEdit) edit(result); })}>عدّل رابط الدعوة والنبذة</button>}
       {copied && <p role="status">نُسخ رابط دعوة العائلة.</p>}
+      {revoked && <p className="note" role="status">رابط جديد. لم يعد الرابط السابق صالحًا.</p>}
+      {settings?.canRevoke && <>
+        <p className="hint">إن انتشر الرابط خارج العائلة، أبطله وأنشئ غيره. من انضم من قبل لا يتأثر، والتحقق من كل منضم يبقى كما هو.</p>
+        <button type="button" className="btn quiet small" disabled={busy} onClick={() => setAskRevoke(true)}>أبطل الرابط الحالي وأنشئ غيره</button>
+      </>}
+      {askRevoke && (
+        <div className="card flow" role="alertdialog" aria-label="إبطال رابط دعوة العائلة؟">
+          <p className="lead">إبطال رابط دعوة العائلة؟</p>
+          <p className="hint">يتوقف الرابط الحالي وكل أسمائه السابقة فورًا، ولا يُستعمل اسمه لعائلة أخرى. من أرسلتَ لهم الرابط القديم يحتاجون الرابط الجديد. أفراد العائلة المنضمون لا يتأثرون.</p>
+          <button type="button" className="btn danger" disabled={busy} onClick={() => void run(async () => {
+            const fresh = await revokeFamilyInvite(groupId);
+            setSettings(current => current ? { ...current, invite: fresh } : current);
+            setAskRevoke(false); setRevoked(true); setCopied(false);
+          })}>أبطله وأنشئ رابطًا جديدًا</button>
+          <button type="button" className="btn quiet" disabled={busy} onClick={() => setAskRevoke(false)}>رجوع</button>
+        </div>
+      )}
     </> : <button type="button" className="btn quiet" disabled={busy} onClick={() => void run(open)}>{busy ? 'نجهّز الرابط…' : groupId ? 'رابط دعوة العائلة' : 'ادعُ العائلة برابط واحد'}</button>}
     {error && <p className="alert" role="alert">{error}</p>}
   </div>;

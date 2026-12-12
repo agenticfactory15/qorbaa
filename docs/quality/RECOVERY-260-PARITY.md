@@ -25,6 +25,8 @@ Every run: zero page errors and zero horizontal overflow, in both themes. The co
 - **Revoking the family invite link** (prototype console «أبطل الرابط الحالي وأنشئ غيره»). Neither the server nor the approved technical plan (WP7) supports it. Building it would be a new security capability.
 - **A family-specific WhatsApp preview** («عائلة الوادي في قُربى»). Crawlers read the static page metadata, which is generic today. Per-family preview metadata is server work with a privacy rule (family name and Qurba's logo only). The card states the real preview so it promises nothing that does not happen.
 
+**Owner decision 2026-12-12 («اتفق مع توصيتك»):** both are approved and built as separate PRs: the WhatsApp preview as D-290 (#262), and link revoke as D-291 (the next PR, stacked on #262).
+
 ## Not verified here
 
 - Real devices (iOS, Android), installation and notifications on a phone.
