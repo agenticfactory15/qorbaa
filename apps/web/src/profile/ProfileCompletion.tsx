@@ -5,6 +5,7 @@ import { ApiError } from '../auth/api';
 import { AddRelativeSheet } from '../tree/TreeActions';
 import { MilkMotherChoice } from '../tree/MilkMotherChoice';
 import { getFocus, type RelationKind } from '../tree/api';
+import { parentRelation, parentTarget } from '../tree/parentTarget';
 type TargetNode = ComponentProps<typeof AddRelativeSheet>['node'];
 import { addKin, declare, getProfile, getReminders, previewKin, profileErrorText, setReminderState, type CompletionItem, type NameParts, type Profile, type RemindersView } from './api';
 import type { AddPreview } from '../tree/api';
@@ -212,12 +213,27 @@ const ADD_AS = (k: string, g: 'm' | 'f'): RelationKind => (({
   maternal_uncles: 'brother', maternal_aunts: 'sister',
 } as Record<string, RelationKind>)[k] ?? 'son');
 
+/** The question a partial category asks (prototype `Q`): one registered relative does not complete it. */
+const ALL_Q = (k: string): string | null => ({
+  brothers: 'هل جميع إخوتك مسجلون؟', sisters: 'هل جميع أخواتك مسجلات؟', children: 'هل جميع أبنائك وبناتك مسجلون؟',
+  paternal_uncles: 'هل جميع أعمامك مسجلون؟', paternal_aunts: 'هل جميع عماتك مسجلات؟', maternal_uncles: 'هل جميع أخوالك مسجلون؟', maternal_aunts: 'هل جميع خالاتك مسجلات؟',
+} as Record<string, string>)[k] ?? null;
+/** The short noun of an item, as «نقترح الآن: …» names it. */
+const NOUN = (k: string, g: 'm' | 'f') => ({
+  father: 'الأب', mother: 'الأم', spouse: g === 'm' ? 'الزوجة' : 'الزوج', brothers: 'الإخوة', sisters: 'الأخوات', children: 'الأبناء والبنات',
+  paternal_uncles: 'الأعمام', paternal_aunts: 'العمات', maternal_uncles: 'الأخوال', maternal_aunts: 'الخالات',
+} as Record<string, string>)[k] ?? SELF_LABEL[k]?.[0] ?? k;
+/** The reminder's call to action by its key (prototype `REMINDERS`). */
+const REMINDER_CTA: Record<string, string> = { invite: 'ادعُهم', life: 'راجع', personal: 'حدّث' };
+const itemWeight = (i: CompletionItem) => i.weight ?? (i.state === 'done' ? 1 : i.state === 'partial' ? 0.5 : 0);
+
 function CompletionSummary({ p, onProfile, onStep, onResume, onMilk }: { p: Profile; onProfile: (p: Profile) => void; onStep: (s: Step) => void; onResume: () => void; onMilk: () => void }) {
   const c = p.completion;
   const items = c.items ?? [];
   const [adding, setAdding] = useState<{ relation: RelationKind; node: TargetNode } | null>(null);
   const [reminders, setReminders] = useState<RemindersView | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [later, setLater] = useState<string[]>([]);
   const loadRem = () => void getReminders().then(r => { if (r && Array.isArray(r.active) && Array.isArray(r.closed)) setReminders(r); }, () => undefined);
   useEffect(() => { loadRem(); }, []);
   const reload = () => { void getProfile().then(v => { if (v?.completion) onProfile(v); }, () => undefined); loadRem(); };
@@ -232,12 +248,10 @@ function CompletionSummary({ p, onProfile, onStep, onResume, onMilk }: { p: Prof
     if (!p.personId) return;
     if (key === 'paternal_uncles' || key === 'paternal_aunts' || key === 'maternal_uncles' || key === 'maternal_aunts') {
       const paternal = key === 'paternal_uncles' || key === 'paternal_aunts';
-      const rel: RelationKind = key === 'paternal_uncles' || key === 'maternal_uncles' ? 'brother' : 'sister';
       const focus = await getFocus('me').catch(() => null);
-      const parentId = paternal ? focus?.fatherId : focus?.person.mother?.id;
-      const parentNode = paternal ? focus?.fatherGeneration?.find(n => n.id === parentId) : focus?.person.mother;
-      if (parentId && parentNode && !parentNode.restricted) {
-        setAdding({ relation: rel, node: { id: parentId, name: parentNode.name, gender: paternal ? 'm' : 'f', hasFather: false, hasMother: false } });
+      const target = parentTarget(focus, paternal ? 'father' : 'mother');
+      if (target) {
+        setAdding({ relation: parentRelation(key), node: target });
         return;
       }
       setAdding({ relation: paternal ? 'father' : 'mother', node: selfTarget() });
@@ -263,79 +277,128 @@ function CompletionSummary({ p, onProfile, onStep, onResume, onMilk }: { p: Prof
   const allDone = c.allDone ?? (appliesItems.length > 0 ? appliesItems.every(i => i.state === 'done') : true);
   const nothingLeft = allDone && reminders !== null && !reminders.hasActive;
   const generalActive = reminders?.active.filter(r => r.kind === 'general') ?? [];
+  // What finishing one item would add (the same arithmetic as the server's: finished items weigh 1, the percentage is rounded).
+  const sum = appliesItems.reduce((t, i) => t + itemWeight(i), 0);
+  const reach = (i: CompletionItem) => (applies > 0 ? Math.min(100, Math.round((100 * (sum - itemWeight(i) + 1)) / applies)) : c.percent);
+  const gainOf = (i: CompletionItem) => Math.max(0, reach(i) - c.percent);
+  const open = items.filter(i => i.state !== 'done' && i.state !== 'none' && !i.closed);
+  const done = items.filter(i => i.state === 'done');
+  const rec = open.find(i => i.key === c.next) ?? open[0] ?? null;
+  const addButton = (i: CompletionItem) => i.group === 'self'
+    ? <button type="button" className="btn quiet small" onClick={() => onStep(SELF_LABEL[i.key]![1])}>أضف</button>
+    : <button type="button" className="btn quiet small" onClick={() => void openAdd(i.key)}>أضف</button>;
   const row = (i: CompletionItem) => {
-    const ok = i.state === 'done';
     const partial = i.state === 'partial';
     const hasCount = (i.count ?? 0) > 0;
     const label = i.group === 'self' ? SELF_LABEL[i.key]![0] : FAMILY_LABEL(i.key, p.gender);
+    const question = partial && i.group === 'family' ? ALL_Q(i.key) : null;
     return (
-      <li key={i.key} className={ok ? 'ok' : i.state === 'none' || i.closed ? 'na' : undefined}>
-        <span aria-hidden="true">{ok ? '✓' : i.state === 'none' || i.closed ? '–' : '○'}</span>
-        <span className="grow">{label}{hasCount ? ` (${toArabicDigits(i.count!)})` : ''}
-          {partial && <small> · جزئي</small>}
-          {i.state === 'none' && <small> · {NONE_LABEL(i.key, p.gender)}، لا يُحسب</small>}
-          {i.state === 'unknown' && <small> · لم تحدد بعد</small>}
-          {i.closed && <small> · أُغلق التذكير</small>}</span>
-        {!ok && i.group === 'self' && <button type="button" className="link-btn" onClick={() => onStep(SELF_LABEL[i.key]![1])}>أضف</button>}
-        {!ok && i.group === 'family' && i.state !== 'none' && <button type="button" className="link-btn" onClick={() => void openAdd(i.key)}>أضف</button>}
-        {partial && <button type="button" className="link-btn" onClick={() => set(i.key, 'complete')}>نعم، جميعهم مسجلون</button>}
-        {i.declarable && !ok && i.state !== 'none' && (
-          <button type="button" className="link-btn muted-link" disabled={hasCount} title={hasCount ? 'لديك أقارب مسجلون في هذه الفئة' : undefined} onClick={() => set(i.key, 'none')}>
-            {NONE_LABEL(i.key, p.gender)}
-          </button>
+      <li key={i.key} className="cmp-item">
+        <div className="cmp-row">
+          <span className="grow">{label}{hasCount ? ` (${toArabicDigits(i.count!)})` : ''}
+            <small>{partial ? ' · جزئي' : ' · ناقص'} · +{toArabicDigits(gainOf(i))}٪</small>
+            {i.state === 'unknown' && <small> · لم تحدد بعد</small>}</span>
+          {i.group === 'self' && addButton(i)}
+          {i.group === 'family' && addButton(i)}
+        </div>
+        {question && (
+          <div className="cmp-q">
+            <span>{question}</span>
+            <div className="chips">
+              <button type="button" onClick={() => set(i.key, 'complete')}>نعم، جميعهم مسجلون</button>
+              <button type="button" onClick={() => void openAdd(i.key)}>أضف المزيد</button>
+              <button type="button" onClick={() => setLater(l => (l.includes(i.key) ? l : [...l, i.key]))}>لاحقًا</button>
+            </div>
+            {later.includes(i.key) && <small className="hint">أجّلناها، ولم يتغير شيء في بياناتك.</small>}
+          </div>
         )}
-        {i.declarable && !ok && i.state === 'missing' && <button type="button" className="link-btn muted-link" onClick={() => set(i.key, 'unknown')}>لا أعرف</button>}
-        {i.declarable && (i.state === 'none' || i.state === 'unknown') && <button type="button" className="link-btn muted-link" onClick={() => set(i.key, null)}>تراجع</button>}
-        {!ok && i.state !== 'none' && !i.closed && reminders?.active.some(r => r.key === i.key) && (
-          <button type="button" className="link-btn muted-link" onClick={() => void toggleRem(i.key, 'closed')}>انتهيت منها</button>
-        )}
+        <div className="cmp-more">
+          {i.declarable && i.state !== 'none' && (
+            <button type="button" className="link-btn muted-link" disabled={hasCount} title={hasCount ? 'لديك أقارب مسجلون في هذه الفئة' : undefined} onClick={() => set(i.key, 'none')}>
+              {NONE_LABEL(i.key, p.gender)}
+            </button>
+          )}
+          {i.declarable && i.state === 'missing' && <button type="button" className="link-btn muted-link" onClick={() => set(i.key, 'unknown')}>لا أعرف</button>}
+          {i.declarable && i.state === 'unknown' && <button type="button" className="link-btn muted-link" onClick={() => set(i.key, null)}>تراجع</button>}
+          {reminders?.active.some(r => r.key === i.key) && (
+            <button type="button" className="link-btn muted-link" onClick={() => void toggleRem(i.key, 'closed')}>انتهيت منها</button>
+          )}
+        </div>
       </li>
     );
   };
+  const side = items.filter(i => i.state === 'none' || i.closed);
+  const selfOpen = open.filter(i => i.group === 'self');
+  const familyOpen = open.filter(i => i.group === 'family');
   return (
-    <Card title="خطوتك الأولى">
-      <section className="card flow" aria-labelledby="my-details">
-        <h2 id="my-details" className="subtitle">عدّل بياناتك</h2>
-        <PersonalDetails profile={p} onSaved={updated => { onProfile(updated); loadRem(); }} />
-      </section>
+    <Card title="أصبحت أقرب إلى عائلتك">
+      <p className="lead">اكتمال بياناتك وروابط أقاربك. تذكير خاص بك، لا يقارنك بأحد.</p>
       <div className="card completion">
         <p className="completion-num">اكتمال ملفك وعائلتك {toArabicDigits(c.percent)}٪</p>
         <div className="meter" role="progressbar" aria-label="اكتمال ملفك وعائلتك" aria-valuemin={0} aria-valuemax={100} aria-valuenow={c.percent}><span style={{ width: `${c.percent}%` }} /></div>
         {nothingLeft && <p className="note">أحسنت، لا توجد تذكيرات متبقية.</p>}
         {/* D-119: why this percentage. */}
         <p className="hint">اكتمل {toArabicDigits(c.done.length)} من {toArabicDigits(applies)} بندًا ينطبق عليك. ما قلت إنه لا يوجد أو أغلقت تذكيره لا يُحسب، و«لا أعرف» يبقى ناقصًا. لا يراه غيرك.</p>
-        {c.self && <h2 className="subtitle">بياناتك ({toArabicDigits(c.self.done)} من {toArabicDigits(c.self.total)})</h2>}
-        <ul className="checklist">{items.filter(i => i.group === 'self').map(row)}</ul>
-        {c.family && <h2 className="subtitle">أقاربك في الشجرة ({toArabicDigits(c.family.done)} من {toArabicDigits(c.family.total)})</h2>}
-        <ul className="checklist">{items.filter(i => i.group === 'family').map(row)}</ul>
-        <p className="hint">من لم ينضم إلى قُربى يُحسب ما دام مسجّلًا في الشجرة.</p>
-        {error && <p className="alert" role="alert">{error}</p>}
       </div>
+      {rec && (
+        <section className="card flow cmp-rec" aria-label="الخطوة المقترحة">
+          <b>نقترح الآن: {NOUN(rec.key, p.gender)}</b>
+          <small className="hint">يرفع مؤشرك نحو {toArabicDigits(reach(rec))}٪</small>
+          {addButton(rec)}
+        </section>
+      )}
+      {selfOpen.length > 0 && <>
+        {c.self && <h2 className="subtitle">بياناتك ({toArabicDigits(c.self.done)} من {toArabicDigits(c.self.total)})</h2>}
+        <ul className="cmp-list">{selfOpen.map(row)}</ul>
+      </>}
+      {c.family && <h2 className="subtitle">أقاربك في الشجرة ({toArabicDigits(c.family.done)} من {toArabicDigits(c.family.total)})</h2>}
+      {familyOpen.length > 0 && <>
+        <p className="hint">تُحسب الصلات المعروفة من الشجرة: أخو أبيك عمك، وأخت أمك خالتك. من لم ينضم إلى قُربى يُحسب ما دام مسجّلًا في الشجرة.</p>
+        <ul className="cmp-list">{familyOpen.map(row)}</ul>
+      </>}
+      {error && <p className="alert" role="alert">{error}</p>}
       {reminders && (generalActive.length > 0 || reminders.closed.length > 0) && (
-        <section className="card flow" aria-labelledby="reminders-h">
+        <section className="flow" aria-labelledby="reminders-h">
           <h2 id="reminders-h" className="subtitle">تذكيرات أخرى</h2>
           {generalActive.length > 0 && (
-            <ul className="checklist">{generalActive.map(r => (
-              <li key={r.key}>
-                <span className="grow"><b>{r.title}</b>{r.detail && <small> · {r.detail}</small>}</span>
-                {r.href && <a className="link-btn" href={r.href}>افتح</a>}
-                <button type="button" className="link-btn muted-link" onClick={() => void toggleRem(r.key, 'closed')}>أغلق</button>
+            <ul className="cmp-list">{generalActive.map(r => (
+              <li key={r.key} className="cmp-item">
+                <div className="cmp-row">
+                  <span className="grow"><b>{r.title}</b>{r.detail && <small> · {r.detail}</small>}</span>
+                  {r.href && <a className="btn quiet small" href={r.href}>{REMINDER_CTA[r.key] ?? 'افتح'}</a>}
+                  <button type="button" className="btn quiet small" aria-label={`أغلق تذكير: ${r.title}`} onClick={() => void toggleRem(r.key, 'closed')}>أغلق</button>
+                </div>
               </li>
             ))}</ul>
           )}
           {reminders.closed.length > 0 && (
             <details open>
               <summary>تذكيرات أغلقتها ({toArabicDigits(reminders.closed.length)})</summary>
-              <ul className="checklist">{reminders.closed.map(r => (
-                <li key={r.key}>
-                  <span className="grow">{r.title}</span>
-                  <button type="button" className="link-btn" onClick={() => void toggleRem(r.key, 'open')}>إعادة فتح</button>
+              <ul className="cmp-list">{reminders.closed.map(r => (
+                <li key={r.key} className="cmp-item">
+                  <div className="cmp-row">
+                    <span className="grow">{r.title}</span>
+                    <button type="button" className="btn quiet small" onClick={() => void toggleRem(r.key, 'open')}>إعادة فتح</button>
+                  </div>
                 </li>
               ))}</ul>
             </details>
           )}
         </section>
       )}
+      {(done.length > 0 || side.length > 0) && (
+        <details className="card cmp-done">
+          <summary>مكتمل ({toArabicDigits(done.length)})</summary>
+          <ul className="con-list">
+            {done.map(i => <li key={i.key}>{i.group === 'self' ? SELF_LABEL[i.key]![0] : FAMILY_LABEL(i.key, p.gender)}{(i.count ?? 0) > 0 ? ` (${toArabicDigits(i.count!)})` : ''} ✓</li>)}
+            {side.map(i => <li key={i.key}>{i.group === 'self' ? SELF_LABEL[i.key]![0] : FAMILY_LABEL(i.key, p.gender)} · {i.closed ? 'أُغلق التذكير' : `${NONE_LABEL(i.key, p.gender)}، لا يُحسب`}</li>)}
+          </ul>
+        </details>
+      )}
+      <section className="card flow" aria-labelledby="my-details">
+        <h2 id="my-details" className="subtitle">عدّل بياناتك</h2>
+        <PersonalDetails profile={p} onSaved={updated => { onProfile(updated); loadRem(); }} />
+      </section>
       {c.invites && c.invites.total > 0 && (
         <div className="card flow">
           <p className="subtitle">انضمام أقاربك: {toArabicDigits(c.invites.joined)} من {toArabicDigits(c.invites.total)}</p>
@@ -343,8 +406,6 @@ function CompletionSummary({ p, onProfile, onStep, onResume, onMilk }: { p: Prof
           {c.invites.joined < c.invites.total && <a className="btn quiet small" href="/invite">ادعُ أقاربك</a>}
         </div>
       )}
-      {c.next && SELF_LABEL[c.next] && <button type="button" className="btn primary" onClick={() => onStep(SELF_LABEL[c.next!]![1])}>الخطوة التالية: {SELF_LABEL[c.next]![0]}</button>}
-      {c.next && !SELF_LABEL[c.next] && <button type="button" className="btn primary" onClick={() => void openAdd(c.next!)}>الخطوة التالية: أضف {FAMILY_LABEL(c.next, p.gender)}</button>}
       <button type="button" className="btn quiet" onClick={onMilk}>أضف أمك من الرضاع</button>
       <a className="btn quiet" href="/relatives">أقاربي</a>
       <a className="btn quiet" href="/tree">تصفّح الشجرة</a>

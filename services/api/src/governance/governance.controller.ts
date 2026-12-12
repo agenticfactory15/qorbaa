@@ -17,3 +17,10 @@ export class GovernanceController {
   @Post('requests/:id/vote') @HttpCode(200) async vote(@Req() req: Request, @Param('id') id: string, @Body() b: { answer?: unknown }) { return this.gov.vote(await this.acc(req), id, b?.answer); }
   @Post('requests/:id/withdraw') @HttpCode(200) async withdraw(@Req() req: Request, @Param('id') id: string) { return this.gov.withdraw(await this.acc(req), id); }
 }
+
+/** Short alias of «طلباتي» (`GET /api/requests/mine`), the path the relatives page reads for its pending count. */
+@Controller('requests')
+export class RequestsAliasController {
+  constructor(@Inject(SessionsService) private readonly sessions: SessionsService, @Inject(GovernanceService) private readonly gov: GovernanceService) {}
+  @Get('mine') async mine(@Req() req: Request) { return this.gov.mine((await this.sessions.require(req)).accountId); }
+}
