@@ -29,6 +29,11 @@ describe.skipIf(!testUrl)('publishing a family app gives its family a link name'
     await ctx.http().post(`/api/family-apps/${group}/publish`).set('cookie', c).send({}).expect(200);
     const again = await ctx.http().get('/api/family-apps/by-host').set('host', 'address-app.localhost').expect(200);
     expect(again.body.inviteSlug).toBe(host.body.inviteSlug);
+    // D-292 (owner, 2026-12-13): a family with a published app is invited by the app address; no /f/ is shared.
+    const share = await ctx.http().get('/api/family/share').set('cookie', c).expect(200);
+    expect(share.body.invite.link).toBe('http://address-app.localhost/');
+    expect(share.body.invite.text).toContain('http://address-app.localhost/');
+    expect(share.body.invite.text).not.toContain('/f/');
   });
 
   it('migration 077 gives an already-published app without a link name a valid one', async () => {

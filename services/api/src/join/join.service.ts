@@ -130,7 +130,8 @@ export class JoinService {
         `update family_app set first_exposed_at = coalesce(first_exposed_at, now())
           where kin_group_id = $1 and status = 'published' and entitlement_state in ('trial','active','grace')
           returning subdomain_label, branding->>'name' as app_name`, [family.id]);
-      if (app) { linkUrl.hostname = `${app.subdomain_label}.${linkUrl.hostname}`; appName = app.app_name?.trim().slice(0, 60) || null; }
+      // D-292: a family with a published app is invited by the app's own address, nothing after it.
+      if (app) { linkUrl.hostname = `${app.subdomain_label}.${linkUrl.hostname}`; linkUrl.pathname = '/'; appName = app.app_name?.trim().slice(0, 60) || null; }
     }
     const link = linkUrl.toString();
     // #260 REC-06: a name already written as «عائلة …» is not prefixed twice.
