@@ -109,7 +109,8 @@ describe('a child’s mother is chosen, never assumed (owner: a father may have 
     expect(fetch.mock.calls.filter(c => c[1]?.method === 'POST' && !String(c[0]).endsWith('/preview'))).toHaveLength(0);
     fireEvent.click(screen.getByRole('button', { name: 'أكّد الربط' }));
     expect(await screen.findByText('رُبطت الصلة بالسجل الموجود.')).toBeTruthy();
-    const posts = fetch.mock.calls.filter(c => c[1]?.method === 'POST');
+    // superseded by prototype parity #265 (rel-done): the personal invitation POST made when the result shows is not a preview or a save
+    const posts = fetch.mock.calls.filter(c => c[1]?.method === 'POST' && !String(c[0]).endsWith('/invite'));
     const previews = posts.filter(c => String(c[0]).endsWith('/preview')), saves = posts.filter(c => !String(c[0]).endsWith('/preview'));
     expect(previews.map(item => body(item).options.match)).toEqual(['search']);
     expect(saves.map(item => body(item).options.match)).toEqual(['search']); // the server links the match it showed
@@ -131,7 +132,8 @@ describe('a child’s mother is chosen, never assumed (owner: a father may have 
     fireEvent.click(await screen.findByRole('button', { name: 'أضف شخصًا آخر بهذا الاسم' }));
     fireEvent.click(await screen.findByRole('button', { name: 'أكّد الإضافة' }));
     expect(await screen.findByText('أُضيف سعد إلى الشجرة.')).toBeTruthy();
-    const posts = fetch.mock.calls.filter(c => c[1]?.method === 'POST');
+    // superseded by prototype parity #265 (rel-done): the invitation POST made when the result shows is not a preview or a save
+    const posts = fetch.mock.calls.filter(c => c[1]?.method === 'POST' && !String(c[0]).endsWith('/invite'));
     expect(posts.filter(c => String(c[0]).endsWith('/preview')).map(item => body(item).options.match)).toEqual(['search', 'new']);
     expect(posts.filter(c => !String(c[0]).endsWith('/preview')).map(item => body(item).options.match)).toEqual(['new']);
   });

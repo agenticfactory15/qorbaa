@@ -1182,3 +1182,46 @@ ul.lp-feed b { color: var(--ink); } ul.lp-feed small { color: var(--muted); font
 .fa-wa-card img { border-radius: var(--radius-sm); flex: none; }
 .fa-wa-card > div { display: grid; gap: 2px; min-width: 0; }
 .fa-wa-card span, .fa-wa-card small { font-size: 13px; color: var(--muted); }
+
+/* R1 parity P4 (#265): relatives page, add-result, bulk result, completion summary, life review. Tokens only. */
+.rel-head { display: flex; align-items: center; gap: var(--space-4); }
+.rel-head > .flow { gap: var(--space-2); min-width: 0; }
+.rel-head .title { margin: 0; }
+.rel-head .btn.small { align-self: flex-start; flex: none; }
+.rel-ring { flex: none; }
+.rel-ring-track { fill: none; stroke: var(--line); stroke-width: 6; }
+.rel-ring-fill { fill: none; stroke: var(--primary); stroke-width: 6; stroke-linecap: round; }
+.rel-ring-text { fill: var(--ink); font-size: 14px; font-weight: 700; font-family: var(--font-sans); }
+.rel-slots { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); }
+.rel-slot { width: 100%; min-height: 64px; padding: var(--space-2) var(--space-3); border: 1.5px dashed var(--primary-line); border-radius: var(--radius-md); background: transparent; color: var(--primary); font: inherit; font-size: 15px; font-weight: 700; line-height: 1.4; cursor: pointer; display: grid; place-items: center; gap: var(--space-1); text-align: center; }
+.rel-slot span { font-size: 20px; line-height: 1; }
+.rel-slot:active { background: var(--primary-soft); }
+.rel-actions { display: flex; flex-direction: column; gap: var(--space-2); }
+.rel-actions .btn { width: 100%; }
+.m-proof { margin: 0; padding: var(--space-2) var(--space-3); border-radius: var(--radius-pill); background: var(--gold-soft); color: var(--ink); font-weight: 700; font-size: 14px; align-self: flex-start; }
+.invite-card { border-color: var(--primary-line); }
+.invite-card .textarea { width: 100%; }
+.invite-card .btn { width: 100%; }
+.bulk-res { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); }
+.bulk-res > li { padding: var(--space-3); border-radius: var(--radius-md); border-inline-start: 4px solid var(--line); gap: var(--space-2); }
+.bulk-res .res-saved { border-inline-start-color: var(--primary); }
+.bulk-res .res-gov_request { border-inline-start-color: var(--gold); }
+.bulk-res .res-review, .bulk-res .res-held, .bulk-res .res-refused { border-inline-start-color: var(--danger); }
+.bulk-line { margin: 0; display: grid; gap: var(--space-1); }
+.bulk-line span { color: var(--muted); font-size: 14px; }
+.cmp-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); }
+.cmp-item { display: grid; gap: var(--space-2); padding: var(--space-3); border-radius: var(--radius-md); border: 1px solid var(--line); background: var(--surface); }
+.cmp-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.cmp-row .grow { flex: 1 1 140px; min-width: 0; font-weight: 700; }
+.cmp-row .grow small { display: block; color: var(--muted); font-weight: 400; font-size: 13px; }
+.cmp-row .btn.small { flex: none; }
+.cmp-more { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); }
+.cmp-more:empty { display: none; }
+.cmp-q { display: grid; gap: var(--space-2); font-size: 15px; }
+.cmp-q .chips, .life-list .chips { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.cmp-q .chips > button, .life-list .chips > button { font: inherit; font-size: 14px; min-height: var(--target-min); padding: 0 var(--space-3); border-radius: var(--radius-pill); border: 1px solid var(--primary-line); background: var(--surface); color: var(--primary); cursor: pointer; }
+.cmp-rec { border-color: var(--gold); }
+.cmp-rec .btn { width: 100%; }
+.cmp-done summary { cursor: pointer; font-weight: 700; min-height: var(--target-min); display: flex; align-items: center; }
+.cmp-done .con-list { margin: 0; padding-inline-start: var(--space-5); display: grid; gap: var(--space-1); }
+.res > .flow > h3.title:first-child { margin-top: var(--space-2); }

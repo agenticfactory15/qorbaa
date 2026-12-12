@@ -5,6 +5,7 @@ import { InviteFlow } from './invite/InviteFlow';
 import { ProfileCompletion } from './profile/ProfileCompletion';
 import { TreeScreen } from './tree/TreeScreen';
 import { RelativesPage } from './tree/RelativesPage';
+import { LifeReview } from './tree/LifeReview';
 import { FamilyConnections } from './tree/FamilyConnections';
 import { PrintTreePage } from './tree/PrintTree';
 import { FamilyChangesPage } from './tree/FamilyChanges';
@@ -67,6 +68,7 @@ export function Root({ path: rawPath = window.location.pathname, search: rawSear
   if (/^\/account\/?$/.test(path)) return frame('account', <Account search={search} />);
   if (/^\/profile\/complete\/?$/.test(path)) return frame(null, <ProfileCompletion search={search} />);
   if (/^\/relatives\/?$/.test(path)) return frame('tree', <RelativesPage />);
+  if (/^\/relatives\/life-review\/?$/.test(path)) return frame('tree', <LifeReview />);
   if (/^\/tree\/?$/.test(path)) return frame('tree', <TreeScreen />);
   if (/^\/tree\/family-connections\/?$/.test(path)) return frame('tree', <FamilyConnections />);
   // D-118 §3: print a tree to PDF.

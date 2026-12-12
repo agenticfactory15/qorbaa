@@ -290,6 +290,43 @@ export class ProfileService {
     return r.rows[0]?.count ?? 0;
   }
 
+  /**
+   * «مراجعة حالة الأقارب» (prototype P4): relatives with an unknown life status whom the viewer may see (same scope and
+   * visibility as the reminder count: D-046, D-101) and may edit (not joined, so the facts `can` is 'all'). Hidden persons never appear.
+   */
+  async lifeReview(accountId: string): Promise<{ personId: string; name: string; title: string | null }[]> {
+    const me = await personOfAccount(this.pool, accountId);
+    if (!me) return [];
+    const kin = await this.kinship.engineFor(me.personId);
+    if (!kin) return [];
+    const near = await this.kinship.relativesWithin(me.personId, 2);
+    const ids = near.filter(x => kin.close(me.personId, x.id) || x.degree <= 2).map(x => x.id);
+    if (!ids.length) return [];
+    const hidden = await hiddenFrom(this.pool, kin, me.personId, ids);
+    const visibleIds = ids.filter(id => !hidden.has(id) && id !== me.personId);
+    if (!visibleIds.length) return [];
+    const r = await this.pool.query<{ id: string; given: string; gender: string }>(
+      `select p.id, n.given, p.gender from person p join person_name n on n.person_id = p.id
+        where p.id = any($1::uuid[]) and p.life_status = 'unknown' and p.removed_at is null and p.account_id is null
+          and not exists (select 1 from block b where b.blocker_account_id = $2 and b.blocked_account_id = p.account_id)`,
+      [visibleIds, accountId],
+    );
+    const fatherOf = new Map(r.rows.map(x => [x.id, kin.parents(x.id).find(f => kin.male(f)) ?? null]));
+    const fatherIds = [...new Set([...fatherOf.values()].filter((f): f is string => !!f))];
+    const fatherNames = fatherIds.length
+      ? new Map((await this.pool.query<{ person_id: string; given: string }>('select person_id, given from person_name where person_id = any($1::uuid[])', [fatherIds])).rows.map(x => [x.person_id, x.given]))
+      : new Map<string, string>();
+    return r.rows
+      .map(x => {
+        const f = fatherOf.get(x.id);
+        const fatherName = f ? fatherNames.get(f) : null;
+        return { personId: x.id, name: fatherName ? `${x.given} ${x.gender === 'f' ? 'بنت' : 'بن'} ${fatherName}` : x.given, title: kin.title(me.personId, x.id) ?? null, degree: kin.degree(me.personId, x.id) ?? 50 };
+      })
+      .sort((a, b) => a.degree - b.degree)
+      .slice(0, 50)
+      .map(x => ({ personId: x.personId, name: x.name, title: x.title }));
+  }
+
   /** C6 reminders: derived unmet goals split by open vs closed state; met goals auto-hide from both lists. */
   async reminders(accountId: string): Promise<RemindersView> {
     const v = await this.view(accountId);
@@ -308,12 +345,12 @@ export class ProfileService {
     if (lifeUnknown > 0) {
       candidates.push({
         key: 'life', kind: 'general', title: 'حدّث حالة الحياة لكبار السن',
-        detail: `${lifeUnknown} من أقاربك حالتهم غير مسجلة`, href: '/relatives',
+        detail: `${lifeUnknown} من أقاربك حالتهم غير مسجلة`, href: '/relatives/life-review',
       });
     }
     if (!v.birth || !v.city || !v.phone) {
       candidates.push({
-        key: 'personal', kind: 'general', title: 'أكمل بياناتك الشخصية',
+        key: 'personal', kind: 'general', title: 'حدّث بياناتك الشخصية',
         detail: 'المدينة والجوال وسنة الميلاد، ومن يراها', href: '/profile/complete',
       });
     }
