@@ -196,7 +196,9 @@ export function AddRelativeSheet({ node, onClose, onAdded, initial = null }: { n
       } else if (err instanceof ApiError && err.code === 'relative_match_missing') {
         if (!inherited && (family.trim() || selectedFamily)) {
           setMatchPrompt(null);
-          setError('تعذّر الربط بالبيانات المدخلة. راجع اسم العائلة والأسماء التي تعرفها.');
+          // #260 REC-15: the server answers the same for an absent or a protected record (never leaked). The block stops a
+          // duplicate in another family's tree; the user is told what he can do, not left at a bare refusal.
+          setError('لم نستطع ربطه بشجرة تلك العائلة بالأسماء المكتوبة، ولا نُنشئ له نسخة ثانية فيها. أضف اسم جده أو أسماء أبعد إن كنت تعرفها ثم أعد المحاولة، أو اختر «أقصد عائلة أخرى» إن كان من عائلة غيرها، أو ادعُ أحد أقاربه من تلك العائلة ليضيفه.');
         } else setMatchPrompt('missing');
       }
       else if (err instanceof ApiError && err.code === 'relative_ask_name') {
