@@ -33,6 +33,10 @@ import { SilaPage } from './pages/Sila';
 import { ThreadPage } from './messages/Messages';
 import { InboxPage } from './messages/Inbox';
 import { GatheringView, GatheringsPage, NewGathering } from './gatherings/Gatherings';
+import { useHostBranding } from './family-apps/branding';
+import { alreadyWelcomed, MemberJourney } from './member/MemberJourney';
+import { GeneralScreen } from './member/General';
+import { isStandalone } from './notifications/push';
 import { AbilitiesPage, ChallengePage, ChallengePick, ChampionsPage, GameIntro, GamePlay, GamesHub, GamesPrivacy, GuestPage } from './games/Games';
 
 /**
@@ -46,6 +50,20 @@ export function Root({ path: rawPath = window.location.pathname, search: rawSear
   const path = q >= 0 ? rawPath.slice(0, q) : rawPath;
   const search = rawSearch || (q >= 0 ? rawPath.slice(q) : '');
   const token = (prefix: string) => new RegExp(`^/${prefix}/([A-Za-z0-9_-]+)/?$`).exec(path)?.[1];
+  // #265 P1: on a family app's own host, its invite links open the relative's journey (prototype member.tsx); the
+  // installed app opened from its icon resumes it until the welcome. The general site keeps InviteFlow and JoinFlow.
+  const { app: hostApp } = useHostBranding();
+  const familyHost = hostApp?.id ? hostApp : null;
+  if (/^\/general\/?$/.test(path)) return <GeneralScreen search={search} />;
+  if (familyHost) {
+    const personal = token('i');
+    if (personal) return <MemberJourney key={path} entry={{ kind: 'personal', token: personal }} />;
+    const slug = token('f');
+    if (slug && validFamilySlug(slug)) return <MemberJourney key={path} entry={{ kind: 'family', slug }} />;
+    if (/^\/?$/.test(path) && isStandalone() && !alreadyWelcomed(familyHost.id!)) {
+      return <MemberJourney key="root" entry={{ kind: 'root' }} fallback={frame('home', <Home />)} />;
+    }
+  }
   const invite = token('i');
   if (invite) return <InviteFlow token={invite} />;
   const jt = token('join');

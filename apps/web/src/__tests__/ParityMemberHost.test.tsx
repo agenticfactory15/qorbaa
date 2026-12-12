@@ -30,9 +30,12 @@ beforeEach(() => { localStorage.clear(); });
 afterEach(() => { cleanup(); document.body.innerHTML = ''; vi.unstubAllGlobals(); });
 
 describe('suspended: «تطبيق <الاسم> متوقف حاليًا»', () => {
-  const suspended = () => json({ error: 'app_suspended', generalOrigin: CENTRAL, branding: { name: 'تطبيق عائلة المحمد', shortName: 'المحمد' } }, 403);
+  // Lead ruling R1 (implementer adaptation): by-host keeps its existing 404 {error:'app_unavailable', generalOrigin}; the
+  // family is named from the identity this device cached when by-host last succeeded on this host.
+  const suspended = () => json({ error: 'app_unavailable', generalOrigin: CENTRAL }, 404);
 
   it('says the family\'s data is safe, that no notifications arrive meanwhile, and offers general Qorbaa', async () => {
+    localStorage.setItem('qurba.app.identity', JSON.stringify({ name: 'تطبيق عائلة المحمد', shortName: 'المحمد' }));
     await start(suspended);
     expect(await screen.findByRole('heading', { name: 'تطبيق المحمد متوقف حاليًا' }, SLOW)).toBeTruthy();
     expect(screen.getByText('بيانات العائلة محفوظة كلها، وتستطيع الوصول إليها في قُربى العام بحسب صلاحياتك. لا تصل إشعارات التطبيق أثناء التوقف.')).toBeTruthy();

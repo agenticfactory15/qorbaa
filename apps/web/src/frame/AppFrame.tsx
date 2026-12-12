@@ -15,6 +15,7 @@ import { Tour, tourState } from './Tour';
 import { useBarHeight } from './useBarHeight';
 import { PushAskSheet } from '../notifications/PushPrompts';
 import { askPush, bindPendingPush, syncPush } from '../notifications/push';
+import { PushRevoked, pushRevokedNow } from '../member/PushRevoked';
 
 // One frame for every signed-in page (owner's review 2026-11-13): the same top bar (logo, profile ring, notifications)
 // and the same bottom navigation everywhere, as in a phone app. Public pages (invitation, joining, sign-in) stay plain.
@@ -63,6 +64,8 @@ export function AppFrame({ current, children }: { current: NavKey; children: Rea
   const [saved, setSaved] = useState<boolean | null>(null);
   // Owner's notes 5 and 12: the first visit to the home page offers the tour (or «?tour=1» from «حسابي»).
   const [tour, setTour] = useState(false);
+  // #265 P1 (prototype push-revoked): notifications refused later in the phone's settings, in a family app.
+  const [revoked, setRevoked] = useState(false);
   useEffect(() => {
     // Page tests mock their own requests in order; the frame stays quiet there unless a test asks for it.
     if (import.meta.env.MODE === 'test' && !(globalThis as { __frameFetch?: boolean }).__frameFetch) return;
@@ -72,6 +75,7 @@ export function AppFrame({ current, children }: { current: NavKey; children: Rea
       if (!me) return;
       setSaved(!!(me.password || me.google));
       const appId = loadedApp?.id ?? getHostBranding()?.id;
+      if (appId && pushRevokedNow()) setRevoked(true);
       // D-131: keep this device's subscription alive (never asks), bind pending pre-auth local sub, and offer push on unseen notices.
       void bindPendingPush(appId).then(bound => { if (!bound) void syncPush(appId); });
       getInbox().then(i => { setUnread(i.unread); if (current === 'home' && i.unread > 0 && tourState() !== null) setTimeout(() => askPush(`${i.unread === 1 ? 'لديك إشعار لم تعرف به' : i.unread === 2 ? 'لديك إشعاران لم تعرف بهما' : `لديك ${toArabicDigits(i.unread)} ${i.unread <= 10 ? 'إشعارات' : 'إشعارًا'} لم تعرف بها`} حين وصل`), 1500); }, () => undefined);
@@ -117,7 +121,7 @@ export function AppFrame({ current, children }: { current: NavKey; children: Rea
               sign-in is saved, «احفظ قُربى على شاشتك». */}
           {/* D-125: on the home page «احفظ دخولك» is the first line of «يحتاجك», not a banner above the tabs. */}
           {ok && current === 'home' && saved === true && <InstallNudge />}
-          {children}
+          {revoked ? <PushRevoked onClose={() => setRevoked(false)} /> : children}
         </div>
         <BottomNav current={current} />
         {tour && <Tour onEnd={() => { setTour(false); askPush('آخر خطوة: لا يفوتك شيء من عائلتك'); }} />}

@@ -85,7 +85,7 @@ function PasswordField({ label, value, onChange, autoComplete, invalid, describe
 }
 
 /** Email and password form used by step 3d and the account page. */
-function AddPasswordForm({ onDone }: { onDone: (r: { email: string; emailSent: boolean }) => void }) {
+export function AddPasswordForm({ onDone }: { onDone: (r: { email: string; emailSent: boolean }) => void }) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [again, setAgain] = useState('');

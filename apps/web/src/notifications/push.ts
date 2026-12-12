@@ -54,12 +54,13 @@ const post = (sub: PushSubscription, appId?: string) => fetch('/api/push/subscri
 const PENDING_BIND_KEY = 'qurba.push.pending_bind';
 
 /** D-262 / WP7: obtains local OS permission and PushSubscription before registration without network binding. */
-export async function enableDeviceLocalPush(): Promise<'on' | 'denied' | 'error'> {
+export async function enableDeviceLocalPush(): Promise<'on' | 'denied' | 'dismissed' | 'error'> {
   try {
     const c = await pushConfig();
     if (!c.enabled || !c.publicKey || !supported()) return 'error';
-    const perm = await Notification.requestPermission();
-    if (perm !== 'granted') return perm === 'denied' ? 'denied' : 'error';
+    // Already allowed (e.g. in the phone's settings after a refusal): no second system question.
+    const perm = Notification.permission === 'granted' ? 'granted' : await Notification.requestPermission();
+    if (perm !== 'granted') return perm === 'denied' ? 'denied' : 'dismissed';
     const reg = await navigator.serviceWorker.ready;
     const sub = (await reg.pushManager.getSubscription()) ?? (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToBytes(c.publicKey) }));
     try { localStorage.setItem(PENDING_BIND_KEY, sub.toJSON().endpoint ?? '1'); } catch { /* ignore */ }
@@ -88,6 +89,29 @@ export async function bindPendingPush(appId?: string): Promise<boolean> {
     try { window.dispatchEvent(new Event('qurba:push')); } catch { /* ignore */ }
     return true;
   } catch { return false; }
+}
+
+const PENDING_EXCEPTION_KEY = 'qurba.push.pending_exception';
+/** Whether this device still holds a local subscription that waits for eligibility (SA1). */
+export const hasPendingBind = () => { try { return !!localStorage.getItem(PENDING_BIND_KEY); } catch { return false; } };
+/** #265 P1: a non-eligible outcome cancels the local subscription for this app, so nothing binds it later. */
+export const dropPendingBind = () => { try { localStorage.removeItem(PENDING_BIND_KEY); } catch { /* ignore */ } };
+
+/**
+ * #265 P1: records the exception now; before the member has a session the server cannot accept it, so it is kept on this
+ * device and sent again once he is verified (flushPushException). It never grants anything by itself.
+ */
+export async function recordPushException(appId: string, reason: 'unsupported' | 'provider_error' | 'accessibility_barrier'): Promise<void> {
+  if (await reportPushException(appId, reason)) return;
+  try { localStorage.setItem(PENDING_EXCEPTION_KEY, JSON.stringify({ appId, reason })); } catch { /* ignore */ }
+}
+export async function flushPushException(): Promise<void> {
+  let raw: string | null = null;
+  try { raw = localStorage.getItem(PENDING_EXCEPTION_KEY); } catch { raw = null; }
+  let v: { appId?: unknown; reason?: unknown } | null;
+  try { v = JSON.parse(raw ?? 'null') as { appId?: unknown; reason?: unknown } | null; } catch { v = null; }
+  if (!v || typeof v.appId !== 'string' || (v.reason !== 'unsupported' && v.reason !== 'provider_error' && v.reason !== 'accessibility_barrier')) return;
+  if (await reportPushException(v.appId, v.reason)) { try { localStorage.removeItem(PENDING_EXCEPTION_KEY); } catch { /* ignore */ } }
 }
 
 /** SA8 / WP7: records an auditable technical onboarding push exception after bounded failure or unsupported OS. */
@@ -154,6 +178,8 @@ export function markAsked(how: 'later' | 'on' | 'shown') {
   else if (how === 'later') write({ at: Date.now(), later: a.later + 1 });
   else write({ ...a, at: Date.now() });
 }
+/** #265 P1: notifications were turned on from this device before (so a refusal now means they were revoked later). */
+export const pushWasEnabled = () => !!read().done;
 export function mayAsk(now = Date.now()): boolean {
   const a = read();
   if (a.done) return false;
