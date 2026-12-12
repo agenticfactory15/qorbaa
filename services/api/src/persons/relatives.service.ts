@@ -530,6 +530,11 @@ export class RelativesService {
     // A brother or sister: the same mother (default), another wife of the father, or the mother unknown.
     const sibMother = opts.siblingMother;
     if (sibMother !== undefined && sibMother !== 'same' && sibMother !== 'unknown' && !(isId(sibMother) && father && kin.marriages(father).some(m => m.spouse === sibMother))) throw bad('mother_invalid');
+    // #260 REC-14 (F3-07, #234 C02/C03): a shared parent is never assumed. In the current flows (single, batch, profile)
+    // a brother or sister states, for each recorded parent, whether that parent is shared; without it nothing is written.
+    if (smart && (kind === 'brother' || kind === 'sister') && ((father && typeof opts.shareFather !== 'boolean') || (mother && sibMother === undefined))) {
+      throw bad('parent_choice_required');
+    }
     const birth = parseYear(opts.birth);
     const death = life === 'deceased' ? parseYear(opts.death) : null;
     if (birth && death && greg(death) < greg(birth)) throw bad('death_before_birth');
