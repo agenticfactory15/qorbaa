@@ -57,6 +57,7 @@ describe('stage 1: upload and check (prototype «upload»)', () => {
     expect(await screen.findByText(/لا أب لأحد في الملف/)).toBeTruthy();
     expect(screen.queryByText('الملف سليم')).toBeNull();
     expect(screen.queryByRole('button', { name: 'التالي: أين أنت في الشجرة؟' })).toBeNull();
+    expect(screen.getByText('المرحلة ١ من ٣ · ارفع الملف وافحصه')).toBeTruthy(); // still stage 1
   });
 
   it('names that need confirming end with «نعم، الأسماء صحيحة الآن», which confirms the encoding on the server', async () => {

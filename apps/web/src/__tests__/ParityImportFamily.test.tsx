@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Root } from '../Root';
 
@@ -108,7 +108,8 @@ describe('method (prototype «method»): bring the family tree in', () => {
     vi.stubGlobal('fetch', vi.fn((url: string) => base(url) ?? (url.includes('join/families') ? reply([]) : url.endsWith('join/start') ? reply({ ok: true }) : url.endsWith('/api/imports') ? reply({ error: 'x' }, 500) : reply({}, 404))));
     render(<Root path="/join" search="" />);
     await openAdding();
-    await waitFor(() => expect(screen.getByRole('link', { name: /ملف Excel/ })).toBeTruthy());
+    expect(await screen.findByRole('heading', { name: 'انقل شجرة عائلتك إلى قُربى' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: /ملف Excel/ })).toBeTruthy();
     expect(screen.queryByText('لديك مسودة استيراد محفوظة')).toBeNull();
   });
 });
