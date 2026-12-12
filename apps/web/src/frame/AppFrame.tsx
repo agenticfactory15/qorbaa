@@ -7,7 +7,7 @@ import { getInbox } from '../feed/api';
 import { unreadThreads } from '../messages/api';
 import { getProfile } from '../profile/api';
 import { Icon } from './Icon';
-import { AppBrandIcon, getHostBranding, loadHostBranding, useHostBranding } from '../family-apps/branding';
+import { AppBrandIcon, appPreview, endAppPreview, getHostBranding, loadHostBranding, useHostBranding } from '../family-apps/branding';
 import { InstallNudge } from './InstallNudge';
 import { SaveSignInNudge } from '../auth/SaveSignInNudge';
 import { BaderSheet } from './Bader';
@@ -110,6 +110,9 @@ export function AppFrame({ current, children }: { current: NavKey; children: Rea
           </nav>
         </header>
         <div className="app-body">
+          {(() => { const pv = appPreview(); return pv && (
+            <p className="note" role="status">معاينة فقط: لم يُنشر شيء ولم يُحفظ. <a href={pv.returnTo} onClick={endAppPreview}>رجوع إلى التخصيص</a></p>
+          ); })()}
           {/* One reminder at a time, on the home page only (D-092, owner's review): first «احفظ دخولك», then, once the
               sign-in is saved, «احفظ قُربى على شاشتك». */}
           {/* D-125: on the home page «احفظ دخولك» is the first line of «يحتاجك», not a banner above the tabs. */}

@@ -3,6 +3,8 @@ import { brandCssVars, checkPrimaryContrast, familyThemes, resolveFamilyTheme } 
 import { ApiError } from '../auth/api';
 import { Icon } from '../frame/Icon';
 import { getDraft, publishApp, saveDraft, type FamilyAppBranding, type FamilyAppDraft } from './api';
+import { getFamily } from '../pages/api';
+import { startAppPreview } from './branding';
 import {
   AppBrandIcon,
   CORE_MODULE_LABELS,
@@ -191,6 +193,9 @@ export function AppWizard({ groupId, search }: { groupId?: string; search?: stri
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  // #260 REC-17: a failed load is not an empty draft; nothing can be published until it loads.
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     if (!gid) {
@@ -199,8 +204,10 @@ export function AppWizard({ groupId, search }: { groupId?: string; search?: stri
       return;
     }
     setLoading(true);
-    getDraft(gid)
-      .then(d => {
+    setLoadFailed(false);
+    // #260 REC-04: a first app starts from the target family's own name (the authorized family page), never a generic one.
+    Promise.all([getDraft(gid), getFamily(gid).catch(() => null)])
+      .then(([d, fam]) => {
         if (d) {
           setStatus(d.status);
           setAddressLocked(d.addressLocked);
@@ -216,6 +223,7 @@ export function AppWizard({ groupId, search }: { groupId?: string; search?: stri
           });
         } else {
           setSlug('myfamily');
+          if (fam?.id === gid && fam.name) setBranding(defaultBranding(fam.name));
         }
         setAuthRequired(false);
         setError(null);
@@ -226,13 +234,22 @@ export function AppWizard({ groupId, search }: { groupId?: string; search?: stri
           setError('سجّل الدخول أولًا للمتابعة.');
         } else {
           setError(e instanceof ApiError && e.status === 403 ? 'هذه الصفحة مخصصة لمشرف العائلة.' : 'تعذّر تحميل إعدادات التطبيق.');
+          setLoadFailed(true);
         }
       })
       .finally(() => setLoading(false));
-  }, [gid]);
+  }, [gid, attempt]);
 
   if (!gid || loading) {
     return <section className="card flow"><p className="hint" aria-busy={loading}>{loading ? 'لحظة…' : error}</p></section>;
+  }
+  if (loadFailed) {
+    return (
+      <section className="card flow">
+        <p className="alert" role="alert">{error}</p>
+        <button type="button" className="btn primary" onClick={() => setAttempt(n => n + 1)}>إعادة المحاولة</button>
+      </section>
+    );
   }
   if (authRequired) {
     return (
@@ -589,6 +606,11 @@ export function AppWizard({ groupId, search }: { groupId?: string; search?: stri
         >
           {firstPublish ? 'انشر التطبيق' : 'انشر التعديلات'}
         </button>
+        {/* F2-01: the full preview beside publish; it opens the real screens with this draft and publishes nothing. */}
+        <a className="btn quiet" href="/feed"
+          onClick={() => startAppPreview({ subdomainLabel: slug, coBranded, mandatoryPush, hiddenModules, branding }, `/family-app/wizard?groupId=${encodeURIComponent(gid)}`)}>
+          معاينة التطبيق
+        </a>
         <a className="btn quiet" href={`/family-app/console?groupId=${encodeURIComponent(gid)}`}>
           لوحة التطبيق
         </a>

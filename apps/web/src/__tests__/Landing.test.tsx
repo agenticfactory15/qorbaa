@@ -212,14 +212,15 @@ describe('landing page: copy', () => {
 });
 
 describe('landing page: only working features', () => {
-  it('W8-08: every link goes to /join or /sign-in (both present); no family-apps copy; nothing interactive inside cards (D-027)', () => {
+  // #260 REC-01 (D-273 transparency): the original W8-08 forbade family-app copy and any link but /join and /sign-in, which
+  // contradicts the approved prototype (#236 U01/U02, DELIVERY §1.2/§3: the golden family-app entry and three intents).
+  // Kept intent: only working destinations (D-027) and nothing interactive inside the cards.
+  it('W8-08: every link goes to a working entry (/join with an intent, or /sign-in); nothing interactive inside cards (D-027)', () => {
     const { container } = render(<App />);
     const hrefs = [...container.querySelectorAll('a[href]')].map(a => a.getAttribute('href'));
     expect(hrefs.length).toBeGreaterThan(0);
-    for (const h of hrefs) expect(['/join', '/sign-in']).toContain(h);
-    expect(hrefs).toContain('/join');
+    for (const h of hrefs) expect(['/join?intent=app', '/join?intent=tree', '/join?intent=join', '/sign-in']).toContain(h);
     expect(hrefs).toContain('/sign-in');
-    expect(pageText()).not.toContain('تطبيق عائلتكم');
     expect(cards()).toHaveLength(6);
     for (const a of cards()) {
       expect(a.querySelectorAll('button, a, [role="button"], [role="link"]')).toHaveLength(0);

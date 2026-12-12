@@ -1120,3 +1120,24 @@ ul.lp-feed b { color: var(--ink); } ul.lp-feed small { color: var(--muted); font
 .fa-slug input { flex: 1; }
 .fa-ai-prompt { white-space: pre-wrap; margin: 0; padding: var(--space-3); background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius-md); font-size: 13px; }
 .choice-item.fa-selected, .btn.fa-selected { background: var(--primary-soft); border-color: var(--primary); font-weight: 700; }
+
+/* #260 REC-01: the landing's initiator section (prototype #236 U01), from the tokens only. */
+.lp-init { padding: var(--space-4) var(--space-3); border-radius: var(--radius-lg); background: var(--primary); color: var(--on-primary); }
+.lp-init h2 { margin: 0; font-family: var(--font-display); }
+.lp-init .lead, .lp-init .lp-sub { margin: 0; color: inherit; }
+.lp-init .lp-reassure { border-inline-start-color: var(--gold); }
+.lp-init .lp-reassure span { color: var(--gold); }
+.lp-phonefig { margin: 0; display: grid; justify-items: center; gap: var(--space-2); }
+.lp-phonefig figcaption { font-weight: 700; text-align: center; }
+.lp-pin { color: var(--gold); }
+.lp-phone { width: 210px; display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--space-3) var(--space-1); padding: var(--space-4) var(--space-2); border-radius: var(--radius-xl); border: 5px solid var(--ink); background: var(--primary-strong); }
+.lp-app { display: grid; justify-items: center; gap: 2px; font-size: var(--fs-badge); }
+.lp-ico { width: 36px; height: 36px; border-radius: var(--radius-md); background: var(--primary-soft); opacity: .35; }
+.lp-fam .lp-ico { opacity: 1; display: grid; place-items: center; background: var(--gold); color: var(--gold-ink); font-family: var(--font-display); font-weight: 700; box-shadow: 0 0 0 3px var(--on-primary); }
+.lp-steps-box { display: grid; gap: var(--space-2); }
+.lp-steps-h { margin: 0; text-align: center; }
+.lp-steps { margin: 0; padding: 0; list-style: none; display: flex; counter-reset: st; text-align: center; font-size: var(--fs-help); }
+.lp-steps li { flex: 1; counter-increment: st; display: grid; gap: 2px; justify-items: center; }
+.lp-steps li::before { content: counter(st, arabic-indic); display: grid; place-items: center; width: 30px; height: 30px; border-radius: var(--radius-pill); background: var(--gold); color: var(--gold-ink); font-weight: 700; }
+.lp-steps small { opacity: .85; }
+.btn.gold { background: var(--gold); color: var(--gold-ink); }
