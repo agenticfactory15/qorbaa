@@ -191,8 +191,16 @@ const PART_LABEL = ['اسمك', 'اسم أبيك', 'اسم جدك', 'الاسم 
 const PAGE = 100;
 const STATE_LABEL: Record<string, string> = { preview: 'بانتظار موافقتك', committed: 'مستورد', rolled_back: 'تراجعت عنه', failed: 'لم يكتمل', expired: 'انتهت مدته' };
 
-export function ImportScreen({ id: startId }: { id?: string }) {
+/** Prototype «upload / anchor / review»: «المرحلة س من ٣», shown above the stage's own title. */
+const Stage = ({ children }: { children: ReactNode }) => <p className="imp-stage">{children}</p>;
+
+export function ImportScreen({ id: startId, intent }: { id?: string; intent?: 'app' }) {
   const [p, setP] = useState<Preview | null>(null);
+  /** A file uploaded in this screen goes through its stages: check → anchor. A draft opened by its address keeps the anchor at once. */
+  const [stage, setStage] = useState<'check' | 'anchor' | null>(null);
+  const [relOpen, setRelOpen] = useState(false);
+  const [draftView, setDraftView] = useState(false);
+  const [askDelete, setAskDelete] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [problems, setProblems] = useState<TableProblem[]>([]);
@@ -335,6 +343,7 @@ export function ImportScreen({ id: startId }: { id?: string }) {
     return (
       <Shell busy={busy}>
         <section className="flow">
+          <Stage>المرحلة ١ من ٣ · ارفع الملف وافحصه</Stage>
           <Title>استورد شجرتك من ملف</Title>
           <p className="lead">ملف ‎.ged‎ من برنامج شجرة العائلة، أو جدول Excel على قالب قُربى.</p>
           <div className="card flow">
@@ -350,17 +359,18 @@ export function ImportScreen({ id: startId }: { id?: string }) {
               const f = e.target.files?.[0];
               // No `accept`: phones grey out «.ged» (no known MIME type), so the file is checked after it is chosen.
               const problem = f ? importFileProblem(f) : null;
-              if (f && problem) { setError(problem); setProblems([]); } else if (f) void run(() => uploadGedcom(f, f.name), v => setP(v));
+              if (f && problem) { setError(problem); setProblems([]); } else if (f) void run(() => uploadGedcom(f, f.name), v => { setStage('check'); setRelOpen(false); setP(v); });
               e.target.value = '';
             }} />
           </label>
-          {/* #82: the table way, folded: most families come with a .ged file. */}
-          <details className="card flow imp-table">
-            <summary className="subtitle">ليست عندك إلا قائمة في Excel؟</summary>
-            <p className="hint">نزّل القالب، واكتب سطرًا لكل شخص مع معرّف لا يتكرر، ثم اكتب معرّف أبيه وأمه وزوجه. احفظه وارفعه بزر «اختر الملف» أعلاه.</p>
-            <a className="btn quiet small" href="/api/imports/template.xlsx" download>نزّل قالب Excel</a>
-            <p className="hint">في القالب ورقة «طريقة التعبئة» وأمثلة مصطنعة تحذفها. يُقبل أيضًا ملف ‎.csv‎ محفوظ من Excel.</p>
-          </details>
+          {/* #82 / prototype «upload»: the table way, in the open: the template is one tap away. */}
+          <div className="card flow imp-table">
+            <a className="btn quiet" href="/api/imports/template.xlsx" download>نزّل قالب Excel</a>
+            <details>
+              <summary className="subtitle">ليست عندك إلا قائمة في Excel؟</summary>
+              <p className="hint">اكتب سطرًا لكل شخص مع معرّف لا يتكرر، ثم معرّف أبيه وأمه وزوجه. احفظه وارفعه بزر «اختر الملف» أعلاه. في القالب ورقة «طريقة التعبئة» وأمثلة مصطنعة تحذفها. يُقبل أيضًا ملف ‎.csv‎ محفوظ من Excel.</p>
+            </details>
+          </div>
           {error && <p className="alert" role="alert">{error}</p>}
           {problems.length > 0 && <TableProblems list={problems} />}
           {past.length > 0 && (
@@ -384,9 +394,10 @@ export function ImportScreen({ id: startId }: { id?: string }) {
     return (
       <Shell busy={busy}>
         <section className="flow">
+          <Stage>المرحلة ١ من ٣ · ارفع الملف وافحصه</Stage>
           <Title>هل تقرأ هذه الأسماء صحيحة؟</Title>
           <ul className="benefits">{p.sample.map((s, i) => <li key={i}><span className="dot-mk" aria-hidden="true" />{s}</li>)}</ul>
-          <button type="button" className="btn primary" disabled={busy} onClick={() => void run(() => confirmEncoding(p.id, true), setP)}>نعم، الأسماء صحيحة</button>
+          <button type="button" className="btn primary" disabled={busy} onClick={() => void run(() => confirmEncoding(p.id, true), setP)}>نعم، الأسماء صحيحة الآن</button>
           <button type="button" className="btn quiet" disabled={busy} onClick={() => void run(() => confirmEncoding(p.id, false).catch(() => null), () => { setP(null); setError('لم نستورد الملف. احفظه من برنامج الشجرة بترميز UTF-8 ثم أعد رفعه.'); })}>لا، الأسماء غير مفهومة</button>
           {error && <p className="alert" role="alert">{error}</p>}
         </section>
@@ -454,7 +465,10 @@ export function ImportScreen({ id: startId }: { id?: string }) {
               </>}
               <h2 className="subtitle">ادعُ أقاربك إليها بهذا الرابط</h2>
               <FamilyInviteOption autoOpen />
-              <a className="btn primary" href="/tree">اذهب إلى الشجرة</a>
+              <a className={intent === 'app' ? 'btn quiet' : 'btn primary'} href="/tree">اذهب إلى الشجرة</a>
+              {intent === 'app' && <a className="btn primary" href="/family-setup?intent=app">التالي: تطبيق العائلة</a>}
+              <a className="btn quiet" href="/invite">دعوات شخصية لأقارب محددين</a>
+              <a className="btn quiet" href="/relatives">أكمل أقاربك المباشرين</a>
               {rbPreview ? (
                 <>
                   <div className="alert flow" role="alert">
@@ -540,36 +554,95 @@ export function ImportScreen({ id: startId }: { id?: string }) {
     const next = v ? [...new Set([...base, x])] : base.filter(y => y !== x);
     pickRows(next.length ? { list: 'ask', xrefs: next } : null);
   };
+  const issuesCard = p.issues.length > 0 && (
+        <details className="card" open={p.blocking}>
+          <summary>ملاحظات على الملف ({num(p.totals?.issues ?? p.issues.length)})</summary>
+          <ul className="issue-list">{p.issues.slice(0, 100).map((i, k) => <li key={k}>{i.text}{i.name ? `: ${i.name}` : ''}{i.xref ? <span className="hint"> ({i.xref})</span> : null}</li>)}</ul>
+        </details>
+      );
+  const notImportedCard = notImported.length > 0 && (
+        <div className="card">
+          <p className="subtitle">لن يُستورد</p>
+          <p className="hint">{notImported.map(([k, n]) => `${NOT_IMPORTED_LABEL[k] ?? k} (${num(n)})`).join('، ')}</p>
+        </div>
+      );
+  // Prototype «draft»: the draft is on the server for 14 days (GAP-R6); «أكمل المراجعة» goes back with the choices kept.
+  if (draftView && p.state === 'preview') {
+    return (
+      <Shell busy={busy}>
+        <section className="flow">
+          <Title>حُفظت مسودة الاستيراد</Title>
+          <p className="lead">استكملها خلال ١٤ يومًا.</p>
+          {p.draftExpiresAt && <p className="hint">تنتهي في {formatDay(p.draftExpiresAt)} إن تركتها. كل مراجعة أو قرار يمدّها.</p>}
+          {error && <p className="alert" role="alert">{error}</p>}
+          <button type="button" className="btn primary" onClick={() => { setDraftView(false); setAskDelete(false); }}>أكمل المراجعة</button>
+          <button type="button" className="btn quiet" disabled={busy} onClick={() => setAskDelete(true)}>احذف المسودة</button>
+          {askDelete && (
+            <div className="card flow" role="alertdialog" aria-label="حذف مسودة الاستيراد؟">
+              <p className="lead">حذف مسودة الاستيراد؟</p>
+              <p className="hint">لن يُحذف شيء من شجرة عائلتك، فقط هذه المسودة.</p>
+              <button type="button" className="btn danger" disabled={busy} onClick={() => void run(() => discardImport(p.id), () => { setAskDelete(false); setDraftView(false); setStage(null); setP(null); })}>احذف</button>
+              <button type="button" className="btn quiet" disabled={busy} onClick={() => setAskDelete(false)}>رجوع</button>
+            </div>
+          )}
+        </section>
+      </Shell>
+    );
+  }
+
+  // Prototype «upload» (stage 1): a file just uploaded here is checked first; the anchor comes after «التالي».
+  if (stage === 'check' && p.state === 'preview') {
+    const flagged = p.totals?.issues ?? p.issues.length;
+    return (
+      <Shell busy={busy}>
+        <section className="flow">
+          <Stage>المرحلة ١ من ٣ · ارفع الملف وافحصه</Stage>
+          <Title>ما في الملف</Title>
+          <p className="hint">{p.fileName} · GEDCOM {p.version}</p>
+          {p.blocking
+            ? <p className="alert" role="alert">في الملف ما يمنع استيراده. صحّحه ثم ارفعه من جديد.</p>
+            : <div className="imp-ok" role="status"><b>الملف سليم</b><p>{num(p.counts.individuals)} شخصًا · {num(p.counts.generations)} أجيال{flagged > 0 ? ` · ${num(flagged)} ملاحظات للمراجعة` : ''}</p></div>}
+          {countsCard}
+          {issuesCard}
+          {notImportedCard}
+          {error && <p className="alert" role="alert">{error}</p>}
+          {!p.blocking && <button type="button" className="btn primary" onClick={() => setStage('anchor')}>التالي: أين أنت في الشجرة؟</button>}
+          <button type="button" className="btn quiet" disabled={busy} onClick={() => void run(() => discardImport(p.id), () => { setStage(null); setP(null); })}>ألغِ ولا تستورد</button>
+        </section>
+      </Shell>
+    );
+  }
+
+  const staged = stage === 'anchor';
   return (
     <Shell busy={busy}>
       <section className="flow">
+        <Stage>{plan ? 'المرحلة ٣ من ٣ · راجع واعتمد' : 'المرحلة ٢ من ٣ · مكانك في الشجرة'}</Stage>
+        {staged && !plan ? <>
+          <button type="button" className="back-link" onClick={() => setStage('check')}>السابق</button>
+          <Title>أين أنت في شجرة العائلة؟</Title>
+          <p className="hint">{p.fileName} · {num(c.individuals)} شخصًا</p>
+        </> : <>
         <Title>ما في الملف</Title>
         <p className="hint">{p.fileName} · GEDCOM {p.version}</p>
         {/* GAP-R6: an open draft is kept 14 days from its last activity. */}
         {p.draftExpiresAt && <p className="hint">تنتهي مسودتك في {formatDay(p.draftExpiresAt)} إن تركتها. كل مراجعة أو قرار يمدّها أربعة عشر يومًا.</p>}
         {countsCard}
-        {p.issues.length > 0 && (
-          <details className="card" open={p.blocking}>
-            <summary>ملاحظات على الملف ({num(p.totals?.issues ?? p.issues.length)})</summary>
-            <ul className="issue-list">{p.issues.slice(0, 100).map((i, k) => <li key={k}>{i.text}{i.name ? `: ${i.name}` : ''}{i.xref ? <span className="hint"> ({i.xref})</span> : null}</li>)}</ul>
-          </details>
-        )}
-        {notImported.length > 0 && (
-          <div className="card">
-            <p className="subtitle">لن يُستورد</p>
-            <p className="hint">{notImported.map(([k, n]) => `${NOT_IMPORTED_LABEL[k] ?? k} (${num(n)})`).join('، ')}</p>
-          </div>
-        )}
+        {issuesCard}
+        {notImportedCard}
+        </>}
         <InFileSame pairs={p.inFileDuplicates} same={sameInFile} setSame={setSameInFile} />
       </section>
       <DecisionsList decisions={p.decisions ?? []} busy={deciding} onUndo={undo} focus={decFocus} />
 
       <section className="flow" aria-labelledby="anchor-h">
-        <h2 id="anchor-h" className="subtitle">من أنت في هذا الملف؟</h2>
+        <h2 id="anchor-h" className={staged ? 'sr' : 'subtitle'}>من أنت في هذا الملف؟</h2>
         <p className="hint">اختر الشخص الذي يربط الملف بشجرتنا، غالبًا أنت أو أبوك.</p>
+        <div role="group" aria-label="ابحث عن اسمك في الملف" className="flow">
         {parts.map((v, i) => (
           <label key={i} className="field"><span>{PART_LABEL[i] ?? `الاسم ${num(i + 1)}`}</span><input value={v} onChange={e => setParts(parts.map((x, j) => (j === i ? e.target.value : x)))} /></label>
         ))}
+        </div>
         {parts.length > 3 && typed.length < parts.length && filePeople.length > 1 && (
           <p className="note" role="status">في الملف أكثر من شخص بهذه الأسماء. اكتب {PART_LABEL[parts.length - 1] ?? 'الاسم التالي'} ليتضح من أنت.</p>
         )}
@@ -593,12 +666,15 @@ export function ImportScreen({ id: startId }: { id?: string }) {
             {' '}ويُربط معه أبوه وأجداده وأمه في الشجرة تلقائيًا ما دامت أسماؤهم متطابقة.
           </p>
         )}
+        {staged && !relOpen && <button type="button" className="btn quiet" onClick={() => setRelOpen(true)}>لست في الملف، لكن قريبي فيه</button>}
+        {(!staged || relOpen) && <>
+        {staged && <p className="hint">اختر قريبًا موثّقًا في الملف وصلتك به أعلاه، ثم ابحث عنه في الشجرة. نضيفك بعد الاعتماد.</p>}
         <fieldset className="choice">
           <legend>ومن يقابله في شجرتنا؟</legend>
           <label className="choice-item"><input type="radio" name="target" checked={target === 'me'} onChange={() => setTarget('me')} /><span>أنا</span></label>
           {target !== 'me' && <label className="choice-item"><input type="radio" name="target" checked readOnly /><span>{target.nasab} · {target.title}</span></label>}
         </fieldset>
-        <label className="field"><span>أو ابحث عن قريب في الشجرة</span><input value={targetQ} onChange={e => setTargetQ(e.target.value)} /></label>
+        <label className="field"><span>{staged ? 'ابحث عن قريب في الشجرة' : 'أو ابحث عن قريب في الشجرة'}</span><input value={targetQ} onChange={e => setTargetQ(e.target.value)} /></label>
         {targetHits.length > 0 && (
           <ul className="kids">
             {targetHits.slice(0, 8).map(h => (
@@ -606,6 +682,7 @@ export function ImportScreen({ id: startId }: { id?: string }) {
             ))}
           </ul>
         )}
+        </>}
       </section>
 
       {plan && (
@@ -702,13 +779,25 @@ export function ImportScreen({ id: startId }: { id?: string }) {
 
       <section className="flow">
         <p className="note">{plan ? `سيُضاف ${num(allNew.length - newSkip.length)} شخصًا جديدًا، ويُربط ${num(plan.matched)} بمن في الشجرة${fillMode === 'none' ? ' دون تغيير ما فيها' : ' مع إكمال ما ينقصها'}.` : `في الملف ${num(c.individuals)} شخصًا.`} يتم كله دفعة واحدة، وإن تعذّر شيء لم يُستورد شيء.</p>
+        {plan && (
+          <details className="card imp-more">
+            <summary>ماذا يحدث لكل شخص بعد الاعتماد؟</summary>
+            <ul className="hint">
+              <li><b>جديد:</b> يُنشأ سجله من الملف مباشرة، دون أن يُطلب من الأقارب تأكيده واحدًا واحدًا.</li>
+              <li><b>مطابق:</b> يُربط بسجله الموجود، ولا يُنسخ.</li>
+              <li><b>عند انضمامه:</b> يطالب كل شخص بمكانه وحسابه بعد التحقق منه.</li>
+              <li><b>من ليس في الشجرة:</b> يمر نسبه بحوكمة العائلة قبل إثباته.</li>
+            </ul>
+          </details>
+        )}
         <FindInFile id={p.id} />
         {error && <p className="alert" role="alert">{error}</p>}
         {errCode === 'draft_expired' && <a className="btn primary" href="/import">ارفع الملف من جديد</a>}
         <button type="button" className="btn primary" disabled={busy || !ready || !planCurrent || errCode === 'draft_expired'} onClick={() => void run(() => commitImport(p.id, anchorXref, targetId!, sameList, [...skip, ...newSkip], extras, plan?.planHash), setP)}>
           {busy ? 'جارٍ الاستيراد…' : p.blocking ? 'صحّح الملف أولًا' : !ready ? 'اختر من أنت في الملف أولًا' : planCurrent ? 'استورد' : 'جارٍ تحديث الخطة…'}
         </button>
-        <button type="button" className="btn quiet" disabled={busy} onClick={() => void run(() => discardImport(p.id), () => setP(null))}>ألغِ ولا تستورد</button>
+        <button type="button" className="btn quiet" disabled={busy || errCode === 'draft_expired'} onClick={() => { setError(null); setDraftView(true); }}>احفظ مسودة وأكمل لاحقًا</button>
+        <button type="button" className="btn quiet" disabled={busy} onClick={() => void run(() => discardImport(p.id), () => { setStage(null); setP(null); })}>ألغِ ولا تستورد</button>
       </section>
     </Shell>
   );

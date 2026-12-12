@@ -90,9 +90,9 @@ export function Root({ path: rawPath = window.location.pathname, search: rawSear
   // /tree/<person>: opens on that person, his card showing «صلة القرابة» (the public lineage card links here).
   const treeAt = /^\/tree\/([0-9a-f-]{36})\/?$/.exec(path)?.[1];
   if (treeAt) return frame('tree', <TreeScreen start={treeAt} fix={new URLSearchParams(search).get('fix') ?? undefined} kinship={new URLSearchParams(search).has('kinship')} />);
-  if (/^\/import\/?$/.test(path)) return frame(null, <ImportScreen />);
+  if (/^\/import\/?$/.test(path)) return frame(null, <ImportScreen intent={new URLSearchParams(search).get('intent') === 'app' ? 'app' : undefined} />);
   const imp = /^\/import\/([0-9a-f-]{36})\/?$/.exec(path)?.[1];
-  if (imp) return frame(null, <ImportScreen id={imp} />);
+  if (imp) return frame(null, <ImportScreen id={imp} intent={new URLSearchParams(search).get('intent') === 'app' ? 'app' : undefined} />);
   if (/^\/confirmations\/?$/.test(path)) return frame(null, <Confirmations />);
   if (/^\/invite\/?$/.test(path)) return frame(null, <BulkInvite />);
   if (/^\/privacy\/?$/.test(path)) return frame(null, <PrivacyScreen />);

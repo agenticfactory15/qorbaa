@@ -1267,3 +1267,11 @@ ul.lp-feed b { color: var(--ink); } ul.lp-feed small { color: var(--muted); font
 .cmp-done summary { cursor: pointer; font-weight: 700; min-height: var(--target-min); display: flex; align-items: center; }
 .cmp-done .con-list { margin: 0; padding-inline-start: var(--space-5); display: grid; gap: var(--space-1); }
 .res > .flow > h3.title:first-child { margin-top: var(--space-2); }
+
+/* P5 (prototype founder: upload / anchor / review / draft): stage label, the «file is sound» card. */
+.imp-stage { margin: 0; color: var(--muted); font-size: 14px; font-weight: 600; }
+.imp-ok { display: flex; flex-direction: column; gap: var(--space-1); padding: var(--space-3); border: 1.5px solid var(--primary); border-radius: var(--radius-md); background: var(--surface); }
+.imp-ok b { font-size: 17px; color: var(--primary); }
+.imp-ok p { margin: 0; }
+.imp-more ul { margin: var(--space-2) 0 0; padding-inline-start: var(--space-4); display: flex; flex-direction: column; gap: var(--space-2); }
+.imp-table .btn { width: 100%; }
