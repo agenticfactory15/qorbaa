@@ -337,7 +337,8 @@ export function AppWizard({ groupId, search }: { groupId?: string; search?: stri
         coBranded,
         mandatoryPush,
         hiddenModules,
-        branding,
+        // An uploaded image is sent only while the logo is the upload; otherwise it would ride along unseen (production 2026-12-12).
+        branding: branding.logoMode === 'upload' ? branding : { ...branding, logoDataUrl: null },
       });
       saved = true;
       await publishApp(gid);

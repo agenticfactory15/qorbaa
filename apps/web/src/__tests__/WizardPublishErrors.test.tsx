@@ -43,3 +43,34 @@ describe('publishing refusals say why', () => {
     expect(page).toContain('something_new');
   });
 });
+
+describe('a logo that is not in use is not sent', () => {
+  it('after uploading a logo and switching to the family name, the saved draft carries no image', async () => {
+    const bodies: unknown[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.endsWith(`/api/family-apps/${GROUP}/draft`)) {
+        if (init?.method === 'PUT') { bodies.push(JSON.parse(String(init.body))); return reply({ ok: true }); }
+        return reply(null);
+      }
+      if (url.endsWith('/publish')) return reply({ ok: true });
+      if (url.endsWith(`/api/groups/${GROUP}`)) return reply({ id: GROUP, kind: 'family', name: 'الوادي' });
+      if (url.endsWith(`/api/governance/families/${GROUP}`)) return reply({ family: GROUP, name: 'الوادي', rules: {}, templates: {} });
+      return reply({ error: 'not_found' }, 404);
+    }));
+    render(<AppWizard groupId={GROUP} />);
+    await screen.findByLabelText('اسم التطبيق');
+    fireEvent.click(screen.getByRole('radio', { name: 'شعار العائلة الخاص' }));
+    const file = new File([new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10])], 'logo.png', { type: 'image/png' });
+    await act(async () => {
+      fireEvent.change(screen.getByLabelText(/رفع شعار العائلة/), { target: { files: [file] } });
+      await new Promise(r => setTimeout(r, 20));
+    });
+    fireEvent.click(screen.getByRole('radio', { name: 'اسم العائلة فقط' }));
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'انشر التطبيق' })); });
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'تأكيد النشر' })); });
+    const sent = bodies.at(-1) as { branding: { logoMode: string; logoDataUrl: string | null } };
+    expect(sent.branding.logoMode).toBe('name');
+    expect(sent.branding.logoDataUrl).toBeNull();
+  });
+});
