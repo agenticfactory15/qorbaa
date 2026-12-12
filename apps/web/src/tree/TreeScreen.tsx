@@ -568,7 +568,9 @@ export function KinSection({ personId, his, onGo, canInvite = false }: { personI
             {list.length > 0 && <ul className="kids">{list.map(x => (
               <li key={x.id}><button type="button" onClick={() => onGo(x.id, x.restricted)}>
                 {!x.restricted && <i className={`mk ${x.alive === false ? 'dd' : x.registered ? 'rg' : 'ng'}`} aria-hidden="true" />}
-                <span className="nm">{x.name}<small>{[relativeLabel(x.title, his), x.half && (x.gender === 'm' ? `أخ ${x.half}` : `أخت ${x.half}`)].filter(Boolean).join(' · ')}</small></span>
+                <span className="nm">{x.name}<small>{[relativeLabel(x.title, his), x.half && (x.gender === 'm' ? `أخ ${x.half}` : `أخت ${x.half}`),
+                  // #260 REC-12 (UX34, F5-03): on «أقاربي» each living relative says whether he joined.
+                  canInvite && !x.restricted && !x.veiled && x.alive !== false && (x.registered ? (x.gender === 'f' ? 'انضمت' : 'انضم') : 'لم ينضم بعد')].filter(Boolean).join(' · ')}</small></span>
                 <span className="go" aria-hidden="true">←</span>
               </button>
               {canInvite && !x.restricted && !x.veiled && !x.linked && !x.registered && x.alive !== false && <InviteButton personId={x.id} label={x.gender === 'f' ? 'ادعُها' : 'ادعُه'} />}</li>

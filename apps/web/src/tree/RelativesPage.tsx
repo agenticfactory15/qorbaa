@@ -1,12 +1,22 @@
 import { useEffect, useState } from 'react';
-import { getFocus, type FocusView } from './api';
+import { getFocus, type FocusView, type RelationKind } from './api';
+import { getProfile, type CompletionItem } from '../profile/api';
 import { AddRelativeSheet } from './TreeActions';
+
+/** #260 REC-12 (prototype relatives.tsx «ينقص شجرتك», UX31, F5-03): missing categories from the completion items, each with its own add. */
+const SLOTS: { key: string; relation: RelationKind; label: string }[] = [
+  { key: 'mother', relation: 'mother', label: 'أضف أمك' },
+  { key: 'brothers', relation: 'brother', label: 'أضف أخًا' },
+  { key: 'sisters', relation: 'sister', label: 'أضف أختًا' },
+  { key: 'children', relation: 'son', label: 'أضف ابنًا أو بنتًا' },
+];
 import { KinSection } from './TreeScreen';
 
 /** D-271 / F5-03: direct /relatives page reusing KinSection (relation-grouped primary view) and AddRelativeSheet. */
 export function RelativesPage() {
   const [focus, setFocus] = useState<FocusView | null>(null);
-  const [adding, setAdding] = useState(false);
+  const [adding, setAdding] = useState<RelationKind | null | false>(false);
+  const [items, setItems] = useState<CompletionItem[]>([]);
   const [reloadKey, setReloadKey] = useState(0);
   const [error, setError] = useState(false);
 
@@ -18,6 +28,8 @@ export function RelativesPage() {
   };
 
   useEffect(() => { refresh(); }, []);
+  useEffect(() => { getProfile().then(pr => setItems(pr?.completion?.items ?? []), () => setItems([])); }, [reloadKey]);
+  const slots = SLOTS.filter(s => items.some(i => i.key === s.key && (i.state === 'missing' || i.state === 'partial')));
 
   if (error) {
     return (
@@ -38,9 +50,15 @@ export function RelativesPage() {
         <p className="hint">أقاربك مرتبون بحسب صلة القرابة، مع الدعوة والإضافة السريعة.</p>
       </div>
       <div className="row-btns">
-        <button type="button" className="btn primary small" onClick={() => setAdding(true)}>أضف قريبًا</button>
+        <button type="button" className="btn primary small" onClick={() => setAdding(null)}>أضف قريبًا</button>
         <a className="btn quiet small" href="/profile/complete?summary=1">اكتمال بياناتك</a>
       </div>
+      {slots.length > 0 && (
+        <section className="card flow" aria-labelledby="rel-missing-h">
+          <h2 id="rel-missing-h" className="subtitle">ينقص شجرتك</h2>
+          <div className="row-btns">{slots.map(s => <button key={s.key} type="button" className="btn quiet small" onClick={() => setAdding(s.relation)}>{s.label}</button>)}</div>
+        </section>
+      )}
       <KinSection
         key={reloadKey}
         personId={focus.me}
@@ -57,8 +75,9 @@ export function RelativesPage() {
           <li className="need plain"><a className="t" href="/tree/family-connections"><b>الأقارب المقرّبون عبر العائلات</b><small>الأصهار وصلات القرابة من عائلات أخرى</small></a><span aria-hidden="true">←</span></li>
         </ul>
       </nav>
-      {adding && (
+      {adding !== false && (
         <AddRelativeSheet
+          initial={adding}
           node={{
             id: p.id,
             name: p.name,
