@@ -192,7 +192,8 @@ describe.skipIf(!testUrl)('add relatives: preview, confirm, batch (WP2)', () => 
     const mahram = await verified(ctx, 'fahd');
     const search = await http().get('/api/tree/search').query({ q: 'نورة' }).set('cookie', outsider);
     expect(search.body).toEqual([]); // precondition: she is hidden from this viewer (D-101)
-    const body = { relation: 'sister', name: { given: 'نورة' }, options: { match: 'search' } };
+    // #260 REC-14 / F3-07: a sibling's parents are never assumed, so the request states them as the sheet now always does.
+    const body = { relation: 'sister', name: { given: 'نورة' }, options: { match: 'search', shareFather: true, siblingMother: 'same' } };
     const before = await counts();
     const r = await preview(outsider, P().salman!, body).expect(200);
     expect(r.body[ASSUME.f.outcome]).toBe('will_create'); // reported as no match

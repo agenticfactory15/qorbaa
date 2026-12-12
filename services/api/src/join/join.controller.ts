@@ -3,6 +3,8 @@ import type { Request, Response } from 'express';
 import { deviceLabel, setSessionCookie } from '../identity/session';
 import { SessionsService } from '../identity/sessions.service';
 import { JoinService } from './join.service';
+import { previewHtml } from './link-preview';
+import { requestOrigin } from '../family-apps/host';
 import { RolesService } from '../roles/roles.service';
 
 const ip = (req: Request) => req.ip ?? 'unknown';
@@ -16,6 +18,11 @@ export class JoinController {
     const { accountId } = await this.sessions.require(req);
     return this.join.saveFamilyInvite(accountId, body?.slug, body?.aboutRevision);
   }
+  /** D-291: revoke the family link (all its names) and issue a new one. */
+  @Post('family/share/revoke') @HttpCode(200)
+  async revoke(@Req() req: Request) { return this.join.revokeFamilyInvite((await this.sessions.require(req)).accountId); }
+  @Post('admin/families/:id/invite/revoke') @HttpCode(200)
+  async adminRevoke(@Req() req: Request, @Param('id') id: string) { return this.join.revokeFamilyInvite(await this.roles.requireAdmin(req), id); }
   @Get('family/share') async familyInvite(@Req() req: Request) { return this.join.familyInvite((await this.sessions.require(req)).accountId); }
   @Post('family/share/availability') @HttpCode(200)
   async availability(@Req() req: Request, @Body() body?: { slug?: unknown }) {
@@ -42,6 +49,11 @@ export class JoinController {
   }
   @Get('join/tribes') async tribes(@Req() req: Request, @Query('q') q: string) { return this.join.tribes(ip(req), q); }
   @Get('join/link/:token') async link(@Param('token') token: string) { return this.join.linkInfo(token); }
+  /** D-290: the edge sends link-preview crawlers of /f/:slug here; people never see this page. */
+  @Get('og/f/:slug') async linkPreview(@Req() req: Request, @Param('slug') slug: string, @Res() res: Response) {
+    const preview = await this.join.linkPreview(slug, requestOrigin(req));
+    res.status(200).type('text/html; charset=utf-8').set('cache-control', 'public, max-age=300').send(previewHtml(preview));
+  }
   @Post('join/match') @HttpCode(200) async match(@Req() req: Request, @Body() b: Record<string, unknown>) { return this.join.match(ip(req), b ?? {}); }
 
   @Post('join/claim') @HttpCode(200)

@@ -99,8 +99,28 @@ export function useHostBranding(): HostBrandingState {
 
 let loadPromise: Promise<HostBrandingInput | null> | null = null;
 
+// #260 REC-09 / F2-01: «معاينة التطبيق» shows the real app screens with the unpublished draft's identity. The draft is
+// kept only in this tab's session storage (never sent, never saved, no app id so nothing binds to it) until the preview ends.
+const PREVIEW_KEY = 'qurba-app-preview';
+export interface AppPreview { input: HostBrandingInput; returnTo: string }
+export function startAppPreview(input: HostBrandingInput, returnTo: string): void {
+  try { sessionStorage.setItem(PREVIEW_KEY, JSON.stringify({ input: { ...input, id: undefined }, returnTo })); } catch { /* private mode: no preview */ }
+}
+export function appPreview(): AppPreview | null {
+  try {
+    const v = typeof sessionStorage === 'undefined' ? null : sessionStorage.getItem(PREVIEW_KEY);
+    const p = v ? JSON.parse(v) as AppPreview : null;
+    return p && typeof p.returnTo === 'string' && p.returnTo.startsWith('/family-app/') ? p : null;
+  } catch { return null; }
+}
+export function endAppPreview(): void {
+  try { sessionStorage.removeItem(PREVIEW_KEY); } catch { /* nothing to end */ }
+}
+
 export function loadHostBranding(): Promise<HostBrandingInput | null> {
   if (state.app) return Promise.resolve(state.app);
+  const preview = appPreview();
+  if (preview) { applyHostBranding(preview.input); return Promise.resolve(preview.input); }
   if (typeof fetch !== 'function') return Promise.resolve(null);
   return (loadPromise ??= getHostApp()
     .then(app => {

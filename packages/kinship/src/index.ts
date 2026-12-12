@@ -29,6 +29,7 @@ export class Kinship {
   private readonly milkMothersOf = new Map<string, { mother: string; confirmed: boolean }[]>();
   private readonly ancCache = new Map<string, Map<string, Anc>>();
   private readonly links = new Map<string, string[]>();
+  private readonly components = new Map<string, Set<string>>();
 
   constructor(persons: Iterable<[string, Gender]>, edges: Iterable<Edge>) {
     for (const [id, g] of persons) this.gender.set(id, g);
@@ -197,9 +198,14 @@ export class Kinship {
   connected(o: string, v: string): boolean { return this.componentOf(o).has(v); }
 
   /** Every person reachable from x by confirmed edges (parent, milk, current marriage), as the reference "verified" rule. */
-  componentOf(x: string): Set<string> {
+  componentOf(x: string): ReadonlySet<string> {
+    // The graph never changes after construction, so each component is computed once and shared by all its members
+    // (#260 REC-13: connected() was a full traversal on every call, inside per-row loops).
+    const hit = this.components.get(x);
+    if (hit) return hit;
     const seen = new Set<string>([x]); const q = [x];
     while (q.length) for (const n of this.links.get(q.pop()!) ?? []) if (!seen.has(n)) { seen.add(n); q.push(n); }
+    for (const n of seen) this.components.set(n, seen);
     return seen;
   }
 
@@ -242,9 +248,14 @@ export class Kinship {
   path(o: string, v: string, maxSteps = 30): PathStep[] {
     if (o === v || !this.has(o) || !this.has(v)) return [];
     // The family states the path by blood (أبوك ← جدك ← عمك ← ابن عمك); marriages are used only if there is no blood path.
+    return this.pathIds(o, v, maxSteps).map(id => ({ id, title: this.title(o, id) ?? 'قريبك' }));
+  }
+
+  /** The ids of path(o, v) without the titles, for callers that only need the steps (#260 REC-13: scope checks). */
+  pathIds(o: string, v: string, maxSteps = 30): string[] {
+    if (o === v || !this.has(o) || !this.has(v)) return [];
     const l = this.link(o, v, Milk.None);
-    const ids = l ? [...l.upIds, ...l.downIds].filter((id, i, a) => a.indexOf(id) === i) : this.bfs(o, v, maxSteps, true);
-    return ids ? ids.map(id => ({ id, title: this.title(o, id) ?? 'قريبك' })) : [];
+    return (l ? [...l.upIds, ...l.downIds].filter((id, i, a) => a.indexOf(id) === i) : this.bfs(o, v, maxSteps, true)) ?? [];
   }
 
   private bfs(o: string, v: string, maxSteps: number, spouses: boolean): string[] | null {

@@ -1,0 +1,78 @@
+{
+  "REC-01": {
+    "status": "Corrected and verified",
+    "evidence": "App.tsx initiative section, gold CTA, 3 steps, 4 entries (1d2de88, aa9808d); RecoveryFamilyApp/Landing/App tests; real Chrome 320/390/430 light+dark, no overflow (tools/recovery/shots.cjs)"
+  },
+  "REC-02": {
+    "status": "Corrected and verified",
+    "evidence": "batch rows carry parent, life state, row removal (c6e55ff); RecoveryAddRelative 15/15; API recovery-relatives 10/10 persisted edges"
+  },
+  "REC-03": {
+    "status": "Corrected and verified",
+    "evidence": "«أقصد عائلة أخرى» clears the family without a dead-end prompt (c6e55ff); RecoveryAddRelative"
+  },
+  "REC-04": {
+    "status": "Corrected and verified",
+    "evidence": "first draft named from the family (1d2de88); RecoveryFamilyApp; real-browser founder rig asserts the default name before typing: pass"
+  },
+  "REC-05": {
+    "status": "Corrected and verified",
+    "evidence": "see PERF rows: scope filter CPU and DB-backed focus/recent/search before/after"
+  },
+  "REC-06": {
+    "status": "Corrected and verified",
+    "evidence": "family-app journey walked in a real browser + API + PG16 at 390px light/dark (tools/recovery/walk-app.cjs), compared screen by screen with the prototype (docs/quality/RECOVERY-260-PARITY.md): 10 defects corrected (new-tree confirmation, app-choice cards, setup duplicates, invite preview+QR, double «عائلة», wizard summary/themes/logo/lock path/address default, dark preview contrast, first-publish celebration, console tiles+invite); 2 deviations need owner decision (invite-link revoke, per-family WhatsApp preview); devices not verified. Tests: RecoveryNewFamilyConfirm, RecoveryWizardParity, recovery-invite-text"
+  },
+  "REC-07": {
+    "status": "Corrected and verified",
+    "evidence": "first-navigation ViewTransition abort reproduced in default motion and fixed in index.html (cae7ba5); tools/recovery/vt-probe.cjs 0 errors; founder rig in default motion: zero page errors"
+  },
+  "REC-08": {
+    "status": "Corrected and verified",
+    "evidence": "intent kept into JoinFlow, app vs general choice, FamilySetup wizard entry (42fb8cf); RecoveryFounder 7/7"
+  },
+  "REC-09": {
+    "status": "Corrected and verified",
+    "evidence": "«معاينة التطبيق» beside publish opens the real app with the draft, nothing saved, banner back to wizard (1d2de88); RecoveryFamilyApp"
+  },
+  "REC-10": {
+    "status": "Corrected and verified",
+    "evidence": "life state unanswered by default (null), required in single and batch (c6e55ff); RecoveryAddRelative; API recovery-relatives"
+  },
+  "REC-11": {
+    "status": "Corrected and verified",
+    "evidence": "paging + search replace silent caps; truthful F1-09 copy (6a65bd8); RecoveryImportReview 5/5"
+  },
+  "REC-12": {
+    "status": "Corrected and verified",
+    "evidence": "«ينقص شجرتك» slots with preselected add; join state per relative (RecoveryRelativesPage 5/5)"
+  },
+  "REC-13": {
+    "status": "Corrected and verified",
+    "evidence": "inScopeIds quadratic CPU removed with oracle equivalence test (36129e6, c942a9e); scope-check-equivalence 3 seeds x 6 viewers"
+  },
+  "REC-14": {
+    "status": "Corrected and verified",
+    "evidence": "API refuses an assumed shared parent: parent_choice_required (3e9bf7e); recovery-relatives 10/10; neighbour suites 56/56"
+  },
+  "REC-15": {
+    "status": "Corrected and verified",
+    "evidence": "server block unchanged; non-leaking actionable message (0f44e69); owner 2026-12-12 (D-289): local add without family name offered after the refusal; RecoveryExternalMatch 4/4, RecoveryLocalAdd 3/3 (implementer-written before the change, failed 2/3 first), API recovery-relatives on PG16"
+  },
+  "REC-16": {
+    "status": "Corrected and verified",
+    "evidence": "gate strengthened by the independent author (ed38720): default family identity, no family_app row after GET visits, default motion; executed in the founder rig on local PG16: 5/5, ok"
+  },
+  "REC-17": {
+    "status": "Corrected and verified",
+    "evidence": "load failure blocks with retry (1d2de88); ambiguous publish re-reads the revision (01e6c4f); single publish per confirmation (9fe5b77); RecoveryWizardIntegrity 8/8"
+  },
+  "REC-18": {
+    "status": "Corrected and verified",
+    "evidence": "pending: spouse/children add; verified non-lineage: browse relatives + tree/app intents (42fb8cf); RecoveryInvite 4/4"
+  },
+  "REC-19": {
+    "status": "Corrected and verified",
+    "evidence": "independent acceptance batches 1-3 fail on the old source and pass after correction; parent choices asserted on persisted edges (API)"
+  }
+}

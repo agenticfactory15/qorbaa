@@ -112,6 +112,9 @@ export function InviteFlow({ token }: { token: string }) {
         <section className="flow">
           <h1 ref={heading} tabIndex={-1} className="title">علاقتك بالعائلة تحت التأكيد</h1>
           <p className="lead">سألنا بعض أقاربك إن كانوا يعرفونك، وسنبلغك فور اكتمال التأكيد.</p>
+          {/* #260 REC-18 (FB-AC08, D-272): while the claim is pending, only the spouse and children can be added, in the personal scope. */}
+          <a className="btn primary" href="/tree">أضف زوجتك وأبناءك الآن</a>
+          <p className="hint">حتى يكتمل التأكيد تضيف زوجتك وأبناءك فقط، ولا تظهر لك بقية الشجرة ولا خدمات العائلة.</p>
           <ChooseSignIn later />
           <button type="button" className="btn quiet" onClick={onNotMe} disabled={busy}>هذه الدعوة ليست لي</button>
         </section>
@@ -121,7 +124,12 @@ export function InviteFlow({ token }: { token: string }) {
         <section className="flow">
           <h1 ref={heading} tabIndex={-1} className="title">تم التحقق بنجاح</h1>
           <p className="lead">مرحبًا بك في شجرة {v.familyName ? <b>{v.familyName}</b> : 'عائلتك'}. أبلغنا <b>{v.inviterName}</b> بانضمامك.</p>
-          {v.canStartFamily && <a className="btn quiet" href="/join?ownFamily=1">ابحث عن عائلتك أو ابدأ شجرتها</a>}
+          {/* #260 REC-18 (FB-AC09, F4-02): a verified relative outside the lineage browses his relatives now and may start his own family. */}
+          {v.canStartFamily && <>
+            <a className="btn primary" href="/relatives">تصفح أقاربي الآن</a>
+            <a className="btn quiet" href="/join?ownFamily=1&intent=tree">ابدأ شجرة عائلتك</a>
+            <a className="btn quiet" href="/join?ownFamily=1&intent=app">أنشئ تطبيق عائلتك</a>
+          </>}
           <ChooseSignIn later />
         </section>
       )}

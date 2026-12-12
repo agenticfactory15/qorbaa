@@ -52,7 +52,7 @@ export function Root({ path: rawPath = window.location.pathname, search: rawSear
   if (jt) return <JoinFlow token={jt} />;
   const familySlug = token('f');
   if (familySlug && validFamilySlug(familySlug)) return <JoinFlow token={`family:${familySlug}`} />;
-  if (/^\/join\/?$/.test(path)) { const q = new URLSearchParams(search); return <JoinFlow ownFamily={q.get('ownFamily') === '1'} preset={{ family: q.get('family') ?? undefined, tribe: q.get('tribe') ?? undefined }} />; }
+  if (/^\/join\/?$/.test(path)) { const q = new URLSearchParams(search); const intent = q.get('intent'); return <JoinFlow intent={intent === 'app' || intent === 'tree' || intent === 'join' ? intent : undefined} ownFamily={q.get('ownFamily') === '1'} preset={{ family: q.get('family') ?? undefined, tribe: q.get('tribe') ?? undefined }} />; }
   // /g/<token>: a relative's challenge from WhatsApp, played without an account (D-117).
   const guest = token('g');
   if (guest) return <GuestPage token={guest} />;

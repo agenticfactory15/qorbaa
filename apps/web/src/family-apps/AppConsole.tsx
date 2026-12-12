@@ -262,6 +262,12 @@ export function AppConsole({ groupId, search }: { groupId?: string; search?: str
                 <a className="btn quiet" href={`/family-settings?family=${encodeURIComponent(gid)}`}>إعدادات العائلة</a>
               </div>
             </div>
+            {/* #260 REC-06 (prototype console overview): the next job after publishing is gathering the family. */}
+            <div className="card flow">
+              <h2 className="subtitle">ساهم في جمع المزيد من أفراد العائلة</h2>
+              <a className="btn primary" href="/family-setup">ادعُ المزيد من الأقارب</a>
+              <a className="btn quiet" href="/invite">دعوات شخصية لأقارب محددين</a>
+            </div>
             {(analytics?.inviteOpens || analyticsError) && (
               <div className="card flow">
                 <h2 className="subtitle">إحصاءات آخر ٣٠ يومًا</h2>
@@ -270,17 +276,11 @@ export function AppConsole({ groupId, search }: { groupId?: string; search?: str
                 ) : (
                   <>
                     <p className="hint">أعداد إجمالية تحفظ الخصوصية؛ تُخفى الأرقام الفردية دون خمسة.</p>
-                    <div className="st-row">
-                      <span>فتح الدعوات</span>
-                      <b>{formatMetricCell(analytics.inviteOpens)}</b>
-                    </div>
-                    <div className="st-row">
-                      <span>التثبيتات</span>
-                      <b>{formatMetricCell(analytics.installs)}</b>
-                    </div>
-                    <div className="st-row">
-                      <span>إكمال الانضمام</span>
-                      <b>{formatMetricCell(analytics.onboardingComplete)}</b>
+                    {/* #260 REC-06 (prototype console overview): the same privacy-safe aggregates as tiles. */}
+                    <div className="fa-tiles">
+                      <div className="fa-tile"><b>{formatMetricCell(analytics.inviteOpens)}</b><span>فتح الدعوات</span></div>
+                      <div className="fa-tile"><b>{formatMetricCell(analytics.installs)}</b><span>التثبيتات</span></div>
+                      <div className="fa-tile"><b>{formatMetricCell(analytics.onboardingComplete)}</b><span>إكمال الانضمام</span></div>
                     </div>
                   </>
                 )}

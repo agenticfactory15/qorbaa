@@ -115,7 +115,16 @@ function Steps({ at, path = 'join' }: { at: 1 | 2 | 3 | 4; path?: keyof typeof P
   </>;
 }
 
-export function JoinFlow({ token, preset, ownFamily = false }: { token?: string; preset?: { family?: string; tribe?: string }; ownFamily?: boolean }) {
+/** #260 REC-08 (prototype #236 U02 STEPS): the three fixed steps of the family-app intent, shown through the founder flow. */
+function AppSteps() {
+  return (
+    <ol className="lp-steps app-steps" aria-label="خطوات إنشاء تطبيق عائلتكم">
+      <li><b>جهّز شجرة العائلة</b></li><li><b>خصص تطبيق العائلة</b></li><li><b>ادعُ أفراد العائلة</b></li>
+    </ol>
+  );
+}
+
+export function JoinFlow({ token, preset, ownFamily = false, intent }: { token?: string; preset?: { family?: string; tribe?: string }; ownFamily?: boolean; intent?: 'app' | 'tree' | 'join' }) {
   // #34: a friend's invitation already names the family and its tribe, so it opens on his name (still changeable).
   const [step, setStep] = useState<Step>(token || (preset?.family && preset?.tribe) ? 'name' : 'family');
   const [info, setInfo] = useState<Awaited<ReturnType<typeof linkInfo>> | null>(null);
@@ -141,6 +150,8 @@ export function JoinFlow({ token, preset, ownFamily = false }: { token?: string;
   const [notMine, setNotMine] = useState(false);
   const [adding, setAdding] = useState(false);
   const [familyRef, setFamilyRef] = useState<string | null>(null);
+  // #260 REC-06 (prototype UX02): leaving found families for a new tree is confirmed, naming how many were reviewed.
+  const [sureNew, setSureNew] = useState(false);
   const [sameNameFamilies, setSameNameFamilies] = useState<SameNameFamily[] | null>(null);
   const [matchTier, setMatchTier] = useState<'exact' | 'possible' | 'none' | null>(null);
   useEffect(() => {
@@ -226,6 +237,7 @@ export function JoinFlow({ token, preset, ownFamily = false }: { token?: string;
 
   return (
     <Shell busy={busy}>
+      {intent === 'app' && <AppSteps />}
       <PeopleCount />
       {step === 'family' && (
         <form className="flow" onSubmit={(e: FormEvent) => {
@@ -263,7 +275,21 @@ export function JoinFlow({ token, preset, ownFamily = false }: { token?: string;
               </button></li>
             ))}
           </ul>
-          <button type="button" className="btn quiet" onClick={() => { setFamilyRef(null); setSameNameFamilies(null); setNewFamily('manual'); setTribe(''); setTribeAnswer('named'); setNoTribe(false); setStep('tribe'); }}>{hasSuggestions ? 'إدخال بيانات العائلة يدويًا' : 'إنشاء عائلة جديدة'}</button>
+          {(() => {
+            const startNew = () => { setSureNew(false); setFamilyRef(null); setSameNameFamilies(null); setNewFamily('manual'); setTribe(''); setTribeAnswer('named'); setNoTribe(false); setStep('tribe'); };
+            const ask = found.length > 0 && !hasSuggestions;
+            return <>
+              <button type="button" className="btn quiet" onClick={() => (ask ? setSureNew(true) : startNew())}>{hasSuggestions ? 'إدخال بيانات العائلة يدويًا' : 'إنشاء عائلة جديدة'}</button>
+              {ask && sureNew && (
+                <div className="card flow" role="alertdialog" aria-label="إنشاء شجرة جديدة؟">
+                  <p className="lead">إنشاء شجرة جديدة؟</p>
+                  <p className="hint">راجعت {found.length === 1 ? 'عائلة واحدة' : found.length === 2 ? 'عائلتين' : `${toArabicDigits(found.length)} عائلات`} بهذا الاسم. إنشاء شجرة ثانية للعائلة نفسها يفرّق أفرادها، فتأكد أنها ليست عائلتك.</p>
+                  <button type="button" className="btn primary" onClick={startNew}>{found.length === 1 ? 'نعم، ليست عائلتي' : 'نعم، ليست أيًّا منها'}</button>
+                  <button type="button" className="btn quiet" onClick={() => setSureNew(false)}>رجوع</button>
+                </div>
+              )}
+            </>;
+          })()}
           {found.length > 0 && !hasSuggestions && <p className="hint">إذا تشابهت الأسماء في شجرتك، نطلب اسم جدك للتمييز بينها.</p>}
         </section>
       )}
@@ -479,7 +505,20 @@ export function JoinFlow({ token, preset, ownFamily = false }: { token?: string;
           <Steps at={3} path="found" />
           <Title>أُنشئت شجرة عائلتك</Title>
           <p className="lead">أنت مشرف عائلة <b>{family}</b>. أضف أفرادها الآن، أو افتح الشجرة وأكمل التجهيز لاحقًا.</p>
-          <button type="button" className="btn primary" onClick={() => setAdding(true)}>أضف أفراد العائلة</button>
+          {/* #260 REC-08 (prototype founder «بعد تجهيز الشجرة», D10, F5-06): the independent app or Qurba's general app; invitation continues in both. */}
+          <div className="flow" role="group" aria-label="كيف تجتمع عائلتك؟">
+            {/* #260 REC-06 (prototype «app-choice»): two choice cards, each with its title and what it means. */}
+            <a className={`choice-card${intent === 'app' ? ' primary' : ''}`} href="/family-setup?intent=app" aria-label="خصص تطبيق العائلة المستقل" aria-describedby="ch-app-d">
+              <b>خصص تطبيق العائلة المستقل</b>
+              <span id="ch-app-d">تطبيق باسم عائلتكم وأيقونتها على جوالاتهم. جاهز بإعدادات مناسبة، تعتمده كما هو أو تخصصه.</span>
+            </a>
+            <a className="choice-card" href="/feed" aria-label="اكتفِ بقُربى العام الآن" aria-describedby="ch-gen-d">
+              <b>اكتفِ بقُربى العام الآن</b>
+              <span id="ch-gen-d">تجتمع عائلتكم في قُربى بكل خدماته. تستطيع إنشاء التطبيق المستقل لاحقًا من إعدادات العائلة.</span>
+            </a>
+            <p className="hint">في الحالتين تدعو عائلتك برابط واحد، ويجد كل قريب مكانه في الشجرة.</p>
+          </div>
+          <button type="button" className={intent === 'app' ? 'btn quiet' : 'btn primary'} onClick={() => setAdding(true)}>أضف أفراد العائلة</button>
           <a className="btn quiet" href="/tree">افتح الشجرة</a>
           <a className="btn quiet" href="/family-setup">أكمل التجهيز لاحقًا</a>
           {!ownFamily && <ChooseSignIn />}

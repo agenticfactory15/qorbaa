@@ -50,15 +50,37 @@ const STATUS_LABEL: Record<NonNullable<FilePerson['status']>, string> = {
   skipped: 'لم يُستورد: جنسه غير محدد في الملف',
 };
 
+/**
+ * #260 REC-11 (FB-AC15 «بحث وتصفية بلا سقف», FB-AC16 truthful counts): a review list never drops rows silently.
+ * It shows a page at a time with «اعرض المزيد», and a search over the whole list when it is longer than one page.
+ */
+function usePaged<T>(items: T[], text: (x: T) => string, size = 100) {
+  const [shown, setShown] = useState(size);
+  const [q, setQ] = useState('');
+  const needle = q.trim();
+  const list = needle ? items.filter(x => text(x).includes(needle)) : items;
+  const rest = list.length - Math.min(shown, list.length);
+  const controls = (label: string) => items.length > size ? (
+    <>
+      <label className="field"><span>ابحث في {label}</span><input type="search" value={q} onChange={e => { setQ(e.target.value); setShown(size); }} /></label>
+      {needle && <p className="hint" role="status">{list.length ? `${num(list.length)} من ${num(items.length)}` : 'لا أحد بهذا الاسم في هذه القائمة.'}</p>}
+    </>
+  ) : null;
+  const more = rest > 0 ? <button type="button" className="btn quiet small" onClick={() => setShown(n => n + size)}>اعرض المزيد ({num(rest)})</button> : null;
+  return { visible: list.slice(0, shown), controls, more };
+}
+
 /** A count with the names behind it, folded (D-106). */
 export function NamesList({ n, label, people, hint }: { n: number; label: string; people: { xref: string; nasab: string }[]; hint?: string }) {
+  const paged = usePaged(people, x => x.nasab, 300);
   if (n === 0) return null;
   return (
     <details className="card">
       <summary><span><b>{num(n)}</b> {label}</span></summary>
       {hint && <p className="hint">{hint}</p>}
-      <ul className="issue-list">{people.slice(0, 300).map(x => <li key={x.xref}>{x.nasab}</li>)}</ul>
-      {people.length > 300 && <p className="hint">وغيرهم {num(people.length - 300)}.</p>}
+      {paged.controls('هذه الأسماء')}
+      <ul className="issue-list">{paged.visible.map(x => <li key={x.xref}>{x.nasab}</li>)}</ul>
+      {paged.more}
     </details>
   );
 }
@@ -113,19 +135,20 @@ export function FamilyChoices({ people, family, choices, setChoices, spousesOwn,
   people: { xref: string; nasab: string; family?: string | null; marriedIn?: boolean }[]; family: string | null;
   choices: Record<string, FamilyChoice>; setChoices: (c: Record<string, FamilyChoice>) => void; spousesOwn: boolean; setSpousesOwn: (v: boolean) => void;
 }) {
-  if (!family) return null;
   const list = people.filter(x => x.marriedIn || x.family !== family || choices[x.xref]);
+  const paged = usePaged(list, x => x.nasab, 500);
+  if (!family) return null;
   return (
     <fieldset className="card choice flow">
       <legend>عائلة كل شخص</legend>
       <label className="choice-item"><input type="checkbox" checked={spousesOwn} onChange={e => setSpousesOwn(e.target.checked)} />
         <span>الأزواج والزوجات من خارج العائلة يبقون في عائلاتهم <small className="hint">(تُربط عائلة كل منهم بعدُ من صفحته)</small></span></label>
       {list.length === 0 ? <p className="hint">كلهم من عائلة {family}.</p> : (
-        <ul className="imp-pick">{list.slice(0, 500).map(x => (
+        <>{paged.controls('هذه الأسماء')}<ul className="imp-pick">{paged.visible.map(x => (
           <li key={x.xref}><label className="choice-item"><input type="checkbox" checked={x.family === family}
             onChange={e => setChoices({ ...choices, [x.xref]: e.target.checked ? 'family' : 'none' })} />
             <span>{x.nasab}<small className="hint" style={{ display: 'block' }}>{x.family === family ? `من عائلة ${family}` : x.family ? `عائلة ${x.family}` : 'بلا عائلة الآن'}{x.marriedIn ? ' · تزوّج من العائلة' : ''}</small></span></label></li>
-        ))}</ul>
+        ))}</ul>{paged.more}</>
       )}
     </fieldset>
   );
@@ -133,21 +156,31 @@ export function FamilyChoices({ people, family, choices, setChoices, spousesOwn,
 
 /** «هو نفسه» for two people the file lists twice with the same full lineage (D-097); never automatic (D-042). */
 export function InFileSame({ pairs, same, setSame }: { pairs: { a: { xref: string; name: string }; b: { xref: string; name: string } }[]; same: { a: string; b: string }[]; setSame: (v: { a: string; b: string }[]) => void }) {
+  const paged = usePaged(pairs, d => `${d.a.name} ${d.b.name}`, 50);
   if (!pairs.length) return null;
   const on = (a: string, b: string) => same.some(x => x.a === a && x.b === b);
   return (
     <div className="card flow">
       <p className="subtitle">أسماء متشابهة داخل الملف</p>
       <p className="hint">لهما النسب نفسه. «هو نفسه» يجعلهما شخصًا واحدًا قبل الاستيراد، وتنتقل روابط الثاني إلى الأول.</p>
-      {pairs.slice(0, 50).map(d => (
+      {paged.controls('هذه الأسماء')}
+      {paged.visible.map(d => (
         <fieldset key={`${d.a.xref}${d.b.xref}`} className="choice">
           <legend>{d.a.name} ({d.a.xref}) و{d.b.name} ({d.b.xref})</legend>
           <label className="choice-item"><input type="radio" name={`s${d.a.xref}${d.b.xref}`} checked={on(d.a.xref, d.b.xref)} onChange={() => setSame([...same, { a: d.a.xref, b: d.b.xref }])} /><span>هو نفسه</span></label>
           <label className="choice-item"><input type="radio" name={`s${d.a.xref}${d.b.xref}`} checked={!on(d.a.xref, d.b.xref)} onChange={() => setSame(same.filter(x => !(x.a === d.a.xref && x.b === d.b.xref)))} /><span>شخصان مختلفان</span></label>
         </fieldset>
       ))}
+      {paged.more}
     </div>
   );
+}
+
+/** «أراجعهم اسمًا اسمًا»: every new person is reachable (paging and search), none is added unseen without saying so. */
+function PickNew({ people, item }: { people: { xref: string; nasab: string }[]; item: (x: { xref: string; nasab: string }) => ReactNode }) {
+  const paged = usePaged(people, x => x.nasab, 500);
+  return <>{paged.controls('الجدد')}<ul className="imp-pick">{paged.visible.map(item)}</ul>{paged.more}
+    {paged.more && <p className="hint">من لم تصل إليه بعد يُضاف ما لم تزل علامته.</p>}</>;
 }
 
 /** His names in order (D-094): name, father, grandfather, then the 4th, 5th… when the file has several with the same names. */
@@ -625,9 +658,8 @@ export function ImportScreen({ id: startId }: { id?: string }) {
               <label className="choice-item"><input type="radio" name="new" checked={newMode === 'none'} onChange={() => { pickRows(null); setNewMode('none'); }} /><span>لا تضف أحدًا منهم</span></label>
               <label className="choice-item"><input type="radio" name="new" checked={newMode === 'pick'} onChange={() => { pickRows(null); setNewMode('pick'); }} /><span>أراجعهم اسمًا اسمًا</span></label>
               {newMode === 'all' && newShown.length > 0 && <p className="hint">كلهم يُضافون ما لم تقرر غير ذلك. علامة التحديد أدناه لاختيار من تقرر فيهم معًا (أضفهم، لا تضفهم، أجّلهم)، لا للإضافة.</p>}
-              {newMode === 'pick' && <ul className="imp-pick">{plan.newPeople.slice(0, 500).map(x => <NewPerson key={x.xref} x={x} on={!leaveOut.includes(x.xref)} edit={edits[x.xref]}
-                setOn={v => setLeaveOut(l => v ? l.filter(y => y !== x.xref) : [...l, x.xref])} setEdit={e => setEdits(m => ({ ...m, [x.xref]: e }))} />)}</ul>}
-              {newMode === 'pick' && plan.newPeople.length > 500 && <p className="hint">يظهر أول ٥٠٠ اسم. الباقون يُضافون.</p>}
+              {newMode === 'pick' && <PickNew people={plan.newPeople} item={x => <NewPerson key={x.xref} x={x} on={!leaveOut.includes(x.xref)} edit={edits[x.xref]}
+                setOn={v => setLeaveOut(l => v ? l.filter(y => y !== x.xref) : [...l, x.xref])} setEdit={e => setEdits(m => ({ ...m, [x.xref]: e }))} />} />}
             </fieldset>
           </ReviewList>
           <FamilyChoices people={plan.newPeople.filter(x => !newSkip.includes(x.xref))} family={plan.family ?? null} choices={families} setChoices={setFamilies} spousesOwn={spousesOwn} setSpousesOwn={setSpousesOwn} />
@@ -641,7 +673,7 @@ export function ImportScreen({ id: startId }: { id?: string }) {
       {asked.length > 0 && (
         <section className="flow" aria-labelledby="dup-h">
           <h2 id="dup-h" className="subtitle">الملتبسون: أشخاص قد يكونون في الشجرة من قبل ({num(askTotal)})</h2>
-          <p className="hint">{plan ? 'لم نستطع الجزم فيهم: تتفق أسماؤهم في أقل من أربعة أسماء، أو يقابلهم أكثر من شخص.' : ''} «هو نفسه» يربطه بمن في الشجرة مع أبيه وأبنائه وزوجاته المتطابقين، بعد تأكيد صاحب الشأن أو قريبين.</p>
+          <p className="hint">{plan ? 'لم نستطع الجزم فيهم: تتفق أسماؤهم في أقل من أربعة أسماء، أو يقابلهم أكثر من شخص.' : ''} «هو نفسه» يربطه بمن في الشجرة مع أبيه وأبنائه وزوجاته المتطابقين، ويُعتمد هذا الربط حين يؤكده صاحب السجل المسجّل أو قريبان له. أما من يُضاف جديدًا فيُنشأ سجله من الملف مباشرة، دون أن يُطلب من الأقارب تأكيده.</p>
           {/* F1-02: a decision on several at once (never «هو نفسه»: that is one person at a time). */}
           <label className="choice-item small"><input type="checkbox" checked={askAll} onChange={e => pickRows(e.target.checked ? { list: 'ask', xrefs: askX } : null)} /><span>حدّد الكل</span></label>
           {asked.map((x, i) => (

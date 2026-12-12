@@ -28,6 +28,10 @@
   <!-- Decides before the first paint whether this is a cold start of the installed app (no inline scripts: CSP). -->
   <script src="/launch.js"></script>
   <style>
+    /* #260 REC-07: the page-transition opt-in is declared here too. launch.js blocks the parser before the stylesheet link,
+       so on an uncached first load Chrome can reach the first paint knowing only this style; without the opt-in it aborted
+       the transition ("ViewTransition opt-in disabled"). Same rule as app.css, so reduced motion still opts out. */
+    @media (prefers-reduced-motion: no-preference) { @view-transition { navigation: auto; } }
     /* The in-app launch screen: shown only on the installed app's first open in a session (launch.js), over the page
        until it is ready (main.tsx). Token colours; the rings draw themselves unless motion is reduced. */
     #launch { display: none; }

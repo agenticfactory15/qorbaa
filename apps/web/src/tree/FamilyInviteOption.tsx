@@ -1,9 +1,12 @@
 import { useEffect, useState } from 'react';
 import { validFamilySlug } from '@qurba/arabic';
 import { ApiError } from '../auth/api';
-import { checkFamilyInvite, familyInvite, joinErrorText, saveFamilyInvite, type FamilyInviteSettings } from '../join/api';
+import { checkFamilyInvite, familyInvite, joinErrorText, revokeFamilyInvite, saveFamilyInvite, type FamilyInviteSettings } from '../join/api';
 import { Icon } from '../frame/Icon';
 import { waLink } from './api';
+import { QrCode } from '../frame/QrCode';
+
+const hostOf = (link: string) => { try { return new URL(link).host; } catch { return link; } };
 
 /** `autoOpen`: show the link at once (after an import) instead of a button first. */
 export function FamilyInviteOption({ groupId, autoOpen = false }: { groupId?: string; autoOpen?: boolean }) {
@@ -15,6 +18,9 @@ export function FamilyInviteOption({ groupId, autoOpen = false }: { groupId?: st
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  // D-291: revoking asks first; afterwards the new link is shown with what changed.
+  const [askRevoke, setAskRevoke] = useState(false);
+  const [revoked, setRevoked] = useState(false);
   const candidate = slug.trim();
   const invite = settings?.invite;
 
@@ -93,10 +99,37 @@ export function FamilyInviteOption({ groupId, autoOpen = false }: { groupId?: st
     </> : invite ? <>
       <p className="hint">ادعُ أفراد عائلتك برابط واحد ليجد كل شخص مكانه في الشجرة. الرابط دائم.</p>
       <label className="field"><span>نص دعوة العائلة</span><textarea className="textarea" value={invite.text} readOnly rows={4} /></label>
+      {/* #260 REC-06 (prototype «invite-kit»): how the link appears in WhatsApp: the same preview the
+          server gives link crawlers (D-290: the family's name or its app's), never a person's name or data. */}
+      <h3 className="subtitle">كيف يظهر الرابط في واتساب</h3>
+      <div className="fa-wa-card" aria-label="معاينة الرابط في واتساب">
+        <img src="/icons/qurba-192.png" alt="" width={48} height={48} />
+        <div><b>{invite.preview?.title ?? 'قُربى: صِل رحمك'}</b><span>{invite.preview?.description ?? 'شجرة عائلتك وأخبار أقاربك في مكان واحد، بخصوصية تختارها أنت.'}</span><small dir="ltr">{hostOf(invite.link)}</small></div>
+      </div>
+      <p className="hint">معاينة الرابط لا تعرض أي اسم أو بيانات شخصية.</p>
       <a className="btn primary" href={waLink(invite.text)} target="_blank" rel="noopener">شارك دعوة العائلة عبر واتساب</a>
       <button type="button" className="btn quiet" onClick={() => void copy(invite.link)}>انسخ رابط دعوة العائلة</button>
+      <QrCode value={invite.link} label="رمز يفتح رابط دعوة العائلة" />
+      <p className="hint">اعرض الرمز في لقاء العائلة ليفتح كل قريب الرابط من جواله.</p>
       {settings?.canEdit && <button type="button" className="btn quiet" disabled={busy} onClick={() => void run(async () => { const result = await familyInvite(groupId); setSettings(result); if (result.canEdit) edit(result); })}>عدّل رابط الدعوة والنبذة</button>}
       {copied && <p role="status">نُسخ رابط دعوة العائلة.</p>}
+      {revoked && <p className="note" role="status">رابط جديد. لم يعد الرابط السابق صالحًا.</p>}
+      {settings?.canRevoke && <>
+        <p className="hint">إن انتشر الرابط خارج العائلة، أبطله وأنشئ غيره. من انضم من قبل لا يتأثر، والتحقق من كل منضم يبقى كما هو.</p>
+        <button type="button" className="btn quiet small" disabled={busy} onClick={() => setAskRevoke(true)}>أبطل الرابط الحالي وأنشئ غيره</button>
+      </>}
+      {askRevoke && (
+        <div className="card flow" role="alertdialog" aria-label="إبطال رابط دعوة العائلة؟">
+          <p className="lead">إبطال رابط دعوة العائلة؟</p>
+          <p className="hint">يتوقف الرابط الحالي وكل أسمائه السابقة فورًا، ولا يُستعمل اسمه لعائلة أخرى. من أرسلتَ لهم الرابط القديم يحتاجون الرابط الجديد. أفراد العائلة المنضمون لا يتأثرون.</p>
+          <button type="button" className="btn danger" disabled={busy} onClick={() => void run(async () => {
+            const fresh = await revokeFamilyInvite(groupId);
+            setSettings(current => current ? { ...current, invite: fresh } : current);
+            setAskRevoke(false); setRevoked(true); setCopied(false);
+          })}>أبطله وأنشئ رابطًا جديدًا</button>
+          <button type="button" className="btn quiet" disabled={busy} onClick={() => setAskRevoke(false)}>رجوع</button>
+        </div>
+      )}
     </> : <button type="button" className="btn quiet" disabled={busy} onClick={() => void run(open)}>{busy ? 'نجهّز الرابط…' : groupId ? 'رابط دعوة العائلة' : 'ادعُ العائلة برابط واحد'}</button>}
     {error && <p className="alert" role="alert">{error}</p>}
   </div>;

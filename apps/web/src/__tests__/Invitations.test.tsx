@@ -40,10 +40,11 @@ describe('add a relative', () => {
     fireEvent.click(screen.getByLabelText('ابن'));
     expect(screen.getByRole('button', { name: 'اكتب الاسم أولًا' })).toBeTruthy();
     fireEvent.change(screen.getByLabelText('الاسم الأول'), { target: { value: 'مازن' } });
+    fireEvent.click(screen.getByLabelText('على قيد الحياة')); // #260 F3-06: life is chosen, never assumed
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'ابحث عن القريب' })); });
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'أكّد الإضافة' })); }); // saved only after review
     // WP2 (C2): the addition is previewed first, then saved with confirm and the preview's fingerprint.
-    const sent = { relation: 'son', name: { given: 'مازن', father: '' }, alive: true, options: { match: 'search', shareFather: true, ancestors: [] } };
+    const sent = { relation: 'son', name: { given: 'مازن', father: '' }, alive: true, options: { match: 'search', ancestors: [] } }; // #260: shareFather only for siblings
     const pv = fetch.mock.calls.find(c => c[0] === '/api/persons/k/relatives/preview')! as unknown as [string, RequestInit];
     expect(JSON.parse(String(pv[1].body))).toEqual(sent);
     const call = fetch.mock.calls.find(c => c[0] === '/api/persons/k/relatives')! as unknown as [string, RequestInit];

@@ -22,6 +22,18 @@ https://localhost:8443 {
 			}
 		}
 	}
+	# D-290: link-preview crawlers of a family invite link get its preview (family name, no personal data) from the API.
+	# People are never matched here and keep receiving the app below.
+	@linkpreview {
+		path_regexp linkpreview ^/f/([A-Za-z0-9-]{1,64})$
+		header_regexp User-Agent (?i)(whatsapp|facebookexternalhit|facebot|twitterbot|telegrambot|slackbot|discordbot|linkedinbot|skypeuripreview|applebot)
+	}
+	handle @linkpreview {
+		rewrite * /api/og/f/{re.linkpreview.1}
+		reverse_proxy api:3000 {
+			header_up X-Forwarded-For {http.request.client_ip}
+		}
+	}
 	@health path /healthz /readyz
 	handle @health {
 		reverse_proxy api:3000 {

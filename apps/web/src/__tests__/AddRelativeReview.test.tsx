@@ -20,7 +20,7 @@ const T = {
 };
 const reply = (body: unknown, status = 200) => Promise.resolve(new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } }));
 const RELATION_TEXT = 'ابن خالد';
-const SENT = { relation: 'son', name: { given: 'مازن', father: '' }, alive: true, options: { match: 'search', shareFather: true, ancestors: [] } };
+const SENT = { relation: 'son', name: { given: 'مازن', father: '' }, alive: null, options: { match: 'search', ancestors: [] } }; // #260 F3-06: life «لا أعرف» by default; shareFather only for siblings
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 type Call = [string, RequestInit | undefined];

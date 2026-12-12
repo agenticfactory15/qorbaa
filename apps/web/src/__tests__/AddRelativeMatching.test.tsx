@@ -36,8 +36,10 @@ describe('smart relative entry (D-169)', () => {
   it('infers a sibling’s family until the user selects a maternal-only sibling', () => {
     vi.stubGlobal('fetch', vi.fn(() => json([])));
     render(<AddRelativeSheet node={{ ...base, hasFather: true, hasMother: true }} initial="sister" onClose={() => {}} onAdded={() => {}} />);
+    // #260 F3-07: the parent is chosen explicitly (radios replace the «يشتركان في الأب» checkbox that defaulted to yes).
+    fireEvent.click(screen.getByLabelText('من أبيه وأمه'));
     expect(screen.queryByLabelText(familyInput)).toBeNull();
-    fireEvent.click(screen.getByLabelText('يشتركان في الأب'));
+    fireEvent.click(screen.getByLabelText('من أمه فقط'));
     expect(screen.getByLabelText(familyInput)).toBeTruthy();
   });
 

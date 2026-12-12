@@ -20,17 +20,40 @@ export function App() {
       {/* WP8 (D-267 F6): the six approved value cards replace the static list; the same features, shown, not listed. */}
       <LandingCarousel />
 
-      {/* Approved UX (U01): whatever state the family's tree is in, they can start. Statements, not controls. */}
-      <div className="lp-reassure" role="note" aria-label="أيًّا كان وضع شجرتكم">
-        <p className="lp-r-h">أيًّا كان وضع شجرة عائلتكم، يمكنكم البدء:</p>
-        <p><span aria-hidden="true">✓</span> إن كانت لديكم شجرة جاهزة، تُستورد دون إعادة إدخال الأسماء.</p>
-        <p><span aria-hidden="true">✓</span> إن كانت لديكم صورة للشجرة، نساعدكم في تحويلها إلى شجرة رقمية.</p>
-        <p><span aria-hidden="true">✓</span> إن لم تكن لديكم شجرة، تبدؤون بأنفسكم وتكملونها مع أقاربكم.</p>
-      </div>
+      {/* #260 REC-01 (prototype #236 U01/U02, DELIVERY §1.2): the initiator section, then the three entries, each keeping its
+          own intent through /join. The phone is an illustration (D-033), drawn from the design tokens. */}
+      <section className="lp-init flow" aria-labelledby="init-h">
+        <h2 id="init-h">كن صاحب المبادرة في عائلتك</h2>
+        <p className="lead">أنشئ تطبيق عائلتكم الخاص بنفسك، دون مبرمجين.</p>
+        <figure className="lp-phonefig">
+          <div className="lp-phone" role="img" aria-label="أيقونة تطبيق عائلة على الشاشة الرئيسية لجوال (مثال توضيحي)">
+            {['', '', '', '', '', 'fam', '', ''].map((k, i) => k
+              ? <span key={i} className="lp-app lp-fam"><span className="lp-ico">ع</span><small>عائلتكم</small></span>
+              : <span key={i} className="lp-app" aria-hidden="true"><span className="lp-ico" /><small /></span>)}
+          </div>
+          <figcaption><span className="lp-pin" aria-hidden="true">↑</span> أيقونة تطبيق عائلتكم باسمها على جوالاتكم</figcaption>
+        </figure>
+        <p className="lp-sub">تطبيق خاص بعائلتكم: شجرتها ومجتمعها وخدماتها، باسمها وهويتها.</p>
+        <div className="lp-reassure" role="note" aria-label="أيًّا كان وضع شجرتكم">
+          <p className="lp-r-h">أيًّا كان وضع شجرة عائلتكم، يمكنكم البدء:</p>
+          <p><span aria-hidden="true">✓</span> إن كانت لديكم شجرة جاهزة، تُستورد دون إعادة إدخال الأسماء.</p>
+          <p><span aria-hidden="true">✓</span> إن كانت لديكم صورة للشجرة، نساعدكم في تحويلها إلى شجرة رقمية.</p>
+          <p><span aria-hidden="true">✓</span> إن لم تكن لديكم شجرة، تبدؤون بأنفسكم وتكملونها مع أقاربكم.</p>
+        </div>
+        <div className="lp-steps-box">
+          <h3 className="lp-steps-h">ثلاث خطوات سهلة لإنشاء تطبيق عائلتكم</h3>
+          <ol className="lp-steps">
+            <li><b>جهّز شجرة العائلة</b><small>استورد أو ابدأ</small></li>
+            <li><b>خصص تطبيق العائلة</b><small>الاسم والألوان والشعار</small></li>
+            <li><b>ادعُ أفراد العائلة</b><small>رابط واحد عبر واتساب</small></li>
+          </ol>
+        </div>
+        <a className="btn gold" href="/join?intent=app">أنشئ تطبيق عائلتكم الآن</a>
+      </section>
 
-      <div className="ways flow">
-        <a className="btn primary" href="/join">حساب جديد</a>
-        <p className="hint center">أنشئ شجرة عائلتك، أو انضم إلى عائلتك إن كانت في قُربى.</p>
+      <div className="ways flow" aria-label="ابدأ">
+        <a className="btn primary" href="/join?intent=tree">استورد أو أنشئ شجرة عائلتك</a>
+        <a className="btn quiet" href="/join?intent=join">ابحث عن عائلتك وانضم إليها</a>
         <a className="btn quiet" href="/sign-in">تسجيل الدخول</a>
         <p className="hint center">لمن لديه حساب في قُربى.</p>
       </div>

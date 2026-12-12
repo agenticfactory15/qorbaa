@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Root } from '../Root';
 import { AddRelativeSheet } from '../tree/TreeActions';
@@ -251,6 +251,10 @@ describe('AddRelativeSheet & ProfileCompletion (WP2 part 3)', () => {
     const fillLastRow = (given: string) => {
       const inputs = screen.getAllByLabelText(ASSUME.nameLabel);
       fireEvent.change(inputs[inputs.length - 1]!, { target: { value: given } });
+      // #260 REC-02 (superseded shape): each row now states relation, parent and life explicitly.
+      const row = screen.getAllByTestId('batch-row').at(-1)!;
+      fireEvent.change(within(row).getByLabelText('الصلة'), { target: { value: 'son' } });
+      for (const g of within(row).getAllByRole('group')) fireEvent.click(within(g).getAllByLabelText('لا أعرف')[0]!);
     };
     fillLastRow('مازن');
     for (const given of ['لمى', 'سعد', 'تميم', 'بدر']) {
