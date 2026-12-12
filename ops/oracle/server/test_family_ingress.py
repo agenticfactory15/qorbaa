@@ -41,7 +41,7 @@ class FamilyIngress(unittest.TestCase):
     def test_link_preview_routes_only_crawlers_of_family_links(self):
         # D-290: only link-preview crawlers of /f/<slug> reach the API preview; people keep the app shell.
         template=(RUNTIME/'mvp/Caddyfile').read_text()
-        matcher=template.split('@linkpreview {',1)[1].split('}',1)[0]
+        matcher=template.split('@linkpreview {',1)[1].split('handle @linkpreview {',1)[0]
         self.assertIn('path_regexp linkpreview ^/f/([A-Za-z0-9-]{1,64})$',matcher)
         self.assertIn('header_regexp User-Agent',matcher)
         self.assertIn('whatsapp',matcher)
