@@ -82,4 +82,21 @@ describe.skipIf(!testUrl)('family link preview for WhatsApp (D-290)', () => {
     const general = await ctx.http().get('/api/og/f/NoSuchFamily').set('host', 'example-app.localhost').expect(200);
     expect(meta(general.text, 'og:title')).toBe('قُربى: صِل رحمك');
   });
+
+  // Owner decision 2026-12-13: the app's own address is the invitation. Crawlers of that address get the app's name and icon.
+  it('the app address previews with the app\'s name and icon; Qurba\'s own address keeps the generic preview', async () => {
+    const c = await share();
+    const account = (await ctx.pool.query('select account_id from person where id=$1', [ctx.demo.persons.fahd])).rows[0].account_id;
+    const group = (await ctx.pool.query("select group_id from membership where person_id=$1 and basis='lineage' and status='active'", [ctx.demo.persons.fahd])).rows[0].group_id;
+    await ctx.pool.query("insert into role_assignment(account_id,role,scope_type,scope_id) values($1,'family_moderator','group',$2)", [account, group]);
+    await ctx.http().put(`/api/family-apps/${group}/draft`).set('cookie', c).send({ subdomainLabel: 'example-app', branding: { name: 'تطبيق الفحص', shortName: 'الفحص', themeColor: '#123E3A' } }).expect(200);
+    await ctx.http().post(`/api/family-apps/${group}/publish`).set('cookie', c).send({}).expect(200);
+    const { rows: [app] } = await ctx.pool.query<{ id: string }>('select id from family_app where kin_group_id = $1', [group]);
+    const r = await ctx.http().get('/api/og/app').set('host', 'example-app.localhost').expect(200);
+    expect(meta(r.text, 'og:title')).toBe('تطبيق الفحص');
+    expect(meta(r.text, 'og:image')).toBe(`http://example-app.localhost/api/family-apps/${app!.id}/icon/512.png`);
+    expect(meta(r.text, 'og:url')).toBe('http://example-app.localhost/');
+    const general = await ctx.http().get('/api/og/app').set('host', 'localhost').expect(200);
+    expect(meta(general.text, 'og:title')).toBe('قُربى: صِل رحمك');
+  });
 });

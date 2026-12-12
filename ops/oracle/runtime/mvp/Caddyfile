@@ -34,6 +34,18 @@ https://localhost:8443 {
 			header_up X-Forwarded-For {http.request.client_ip}
 		}
 	}
+	# Owner decision 2026-12-13: a family app's own address is its invitation; crawlers of that address get the app's
+	# name and icon from the API (Qurba's own address gets the general preview). People keep receiving the app below.
+	@apppreview {
+		path /
+		header_regexp User-Agent (?i)(whatsapp|facebookexternalhit|facebot|twitterbot|telegrambot|slackbot|discordbot|linkedinbot|skypeuripreview|applebot)
+	}
+	handle @apppreview {
+		rewrite * /api/og/app
+		reverse_proxy api:3000 {
+			header_up X-Forwarded-For {http.request.client_ip}
+		}
+	}
 	@health path /healthz /readyz
 	handle @health {
 		reverse_proxy api:3000 {
