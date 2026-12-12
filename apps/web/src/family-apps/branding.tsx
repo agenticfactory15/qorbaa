@@ -113,8 +113,27 @@ export function appPreview(): AppPreview | null {
     return p && typeof p.returnTo === 'string' && p.returnTo.startsWith('/family-app/') ? p : null;
   } catch { return null; }
 }
+/** Ending the preview moves the draft into a separate restore slot: the wizard reads it once when the founder returns. */
+const RESTORE_KEY = 'qurba-app-preview-restore';
+export interface PreviewRestore { groupId: string; input: HostBrandingInput }
 export function endAppPreview(): void {
-  try { sessionStorage.removeItem(PREVIEW_KEY); } catch { /* nothing to end */ }
+  try {
+    const v = sessionStorage.getItem(PREVIEW_KEY);
+    const p = v ? JSON.parse(v) as AppPreview : null;
+    const groupId = p ? new URLSearchParams(p.returnTo.split('?')[1] ?? '').get('groupId') : null;
+    if (p && groupId) sessionStorage.setItem(RESTORE_KEY, JSON.stringify({ groupId, input: p.input }));
+    sessionStorage.removeItem(PREVIEW_KEY);
+  } catch { /* nothing to end */ }
+}
+export function peekPreviewRestore(groupId: string): HostBrandingInput | null {
+  try {
+    const v = sessionStorage.getItem(RESTORE_KEY);
+    const r = v ? JSON.parse(v) as PreviewRestore : null;
+    return r && r.groupId === groupId && r.input ? r.input : null;
+  } catch { return null; }
+}
+export function clearPreviewRestore(): void {
+  try { sessionStorage.removeItem(RESTORE_KEY); } catch { /* nothing to clear */ }
 }
 
 export function loadHostBranding(): Promise<HostBrandingInput | null> {

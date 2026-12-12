@@ -57,7 +57,7 @@ const Games = () => (
 
 const CARDS = [
   { t: 'شجرة عائلتك... وعالم أقاربك', d: 'شبكة اجتماعية عائلية، أنت مركزها وأقاربك من حولك. أقاربك من جهة أبيك وأمك وأصهارك.', art: <Net /> },
-  { t: 'اعرف صلتك بكل قريب', d: 'اكتشف كيف ترتبط بأقاربك من جهة أبيك أو أمك أو أصهارك.', art: <Kinship /> },
+  { t: 'اعرف صلتك بكل قريب', d: 'من جهة أبيك أو أمك أو أصهارك: تعرض قُربى الطريق بينكما حتى الجد المشترك.', art: <Kinship /> },
   { t: 'لست مجرد اسم في شجرة', d: 'لكل فرد حسابه الخاص، يتابع أخبار أقاربه ومناسباتهم ويشارك فيها.', art: (
     <div className="lp-news">
       <ul className="lp-feed" aria-label="أمثلة من أخبار العائلة">
@@ -108,7 +108,7 @@ export function LandingCarousel() {
         to(n);
         if ((e.target as HTMLElement).getAttribute('role') === 'tab') dots.current?.querySelectorAll<HTMLButtonElement>('[role=tab]')[(n + CARDS.length) % CARDS.length]?.focus();
       }}>
-      <div className="lp-track" onPointerDown={e => { setPaused(true); down(e); }} onPointerUp={up} style={{ transform: `translateX(${i * 100}%)` }}>
+      <div className="lp-track" onPointerDown={e => { setPaused(true); down(e); }} onPointerUp={up}>
         {CARDS.map((c, n) => (
           <article key={c.t} className="lp-card" aria-roledescription="بطاقة" aria-label={`${n + 1} من ${CARDS.length}`} aria-hidden={n !== i}>
             <h2>{c.t}</h2><p>{c.d}</p>{c.art}

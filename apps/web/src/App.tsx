@@ -3,17 +3,21 @@ import { LogoMark } from './Logo';
 import { PeopleCount } from './frame/PeopleCount';
 import { LandingCarousel } from './home/LandingCarousel';
 
+// The home-screen illustration (prototype Phone): ordinary apps around the family's own app, drawn from the tokens.
+const PHONE = [['☏', 'الهاتف'], ['✆', 'واتساب'], ['▦', 'التقويم'], ['✉', 'البريد'], ['◉', 'الكاميرا'], ['', 'عائلتكم'], ['☁', 'الطقس'], ['⚙', 'الإعدادات']];
+
 // The public welcome screen. Only working features are described (D-027).
 export function App() {
   const today = formatHijriArabic(new Date());
   return (
     <main className="screen welcome">
-      <header className="brand">
-        <LogoMark size={64} title="قُربى" />
-        <div>
-          <h1 className="wordmark">قُربى</h1>
+      <header className="lp-head">
+        <LogoMark size={40} title="قُربى" />
+        <div className="lp-brand">
+          <h1 className="wordmark-sm">قُربى</h1>
           <p className="tagline">صِل رحمك يصلك ربك</p>
         </div>
+        <a className="btn quiet small" href="/sign-in">تسجيل الدخول</a>
       </header>
       <PeopleCount />
 
@@ -27,9 +31,9 @@ export function App() {
         <p className="lead">أنشئ تطبيق عائلتكم الخاص بنفسك، دون مبرمجين.</p>
         <figure className="lp-phonefig">
           <div className="lp-phone" role="img" aria-label="أيقونة تطبيق عائلة على الشاشة الرئيسية لجوال (مثال توضيحي)">
-            {['', '', '', '', '', 'fam', '', ''].map((k, i) => k
-              ? <span key={i} className="lp-app lp-fam"><span className="lp-ico">ع</span><small>عائلتكم</small></span>
-              : <span key={i} className="lp-app" aria-hidden="true"><span className="lp-ico" /><small /></span>)}
+            {PHONE.map(([g, n]) => n === 'عائلتكم'
+              ? <span key={n} className="lp-app lp-fam"><span className="lp-ico">ع</span><small>{n}</small></span>
+              : <span key={n} className="lp-app"><span className="lp-ico" aria-hidden="true">{g}</span><small>{n}</small></span>)}
           </div>
           <figcaption><span className="lp-pin" aria-hidden="true">↑</span> أيقونة تطبيق عائلتكم باسمها على جوالاتكم</figcaption>
         </figure>
@@ -51,20 +55,15 @@ export function App() {
         <a className="btn gold" href="/join?intent=app">أنشئ تطبيق عائلتكم الآن</a>
       </section>
 
-      <div className="ways flow" aria-label="ابدأ">
+      <section className="ways flow" aria-label="ابدأ">
         <a className="btn primary" href="/join?intent=tree">استورد أو أنشئ شجرة عائلتك</a>
         <a className="btn quiet" href="/join?intent=join">ابحث عن عائلتك وانضم إليها</a>
-        <a className="btn quiet" href="/sign-in">تسجيل الدخول</a>
-        <p className="hint center">لمن لديه حساب في قُربى.</p>
-      </div>
-      <p className="note invite-note">وصلتك دعوة من أحد أقاربك؟ افتح رابطها بدلًا من التسجيل هنا: يسجّلك بسهولة ويربطك بمكانك الصحيح في شجرة عائلتك.</p>
+        <p className="hint center">وصلتك دعوة من قريب؟ افتح رابطها مباشرة، فتصل إلى مكانك في الشجرة.</p>
+      </section>
 
-      <section className="card scripture" aria-label="آية وحديث">
-        <p className="verse">﴿وَاتَّقُوا اللَّهَ الَّذِي تَسَاءَلُونَ بِهِ وَالْأَرْحَامَ ۚ إِنَّ اللَّهَ كَانَ عَلَيْكُمْ رَقِيبًا﴾</p>
-        <p className="ref">سورة النساء: ١</p>
-        <hr />
-        <p className="hadith">«مَنْ سَرَّهُ أَنْ يُبْسَطَ لَهُ فِي رِزْقِهِ، أَوْ يُنْسَأَ لَهُ فِي أَثَرِهِ، فَلْيَصِلْ رَحِمَهُ»</p>
-        <p className="ref">متفق عليه</p>
+      <section className="lp-scripture" aria-label="من الكتاب والسنة">
+        <blockquote className="card"><p className="verse">﴿وَاتَّقُوا اللَّهَ الَّذِي تَسَاءَلُونَ بِهِ وَالْأَرْحَامَ ۚ إِنَّ اللَّهَ كَانَ عَلَيْكُمْ رَقِيبًا﴾</p><cite className="ref">سورة النساء: ١</cite></blockquote>
+        <blockquote className="card"><p className="hadith">«مَنْ سَرَّهُ أَنْ يُبْسَطَ لَهُ فِي رِزْقِهِ، أَوْ يُنْسَأَ لَهُ فِي أَثَرِهِ، فَلْيَصِلْ رَحِمَهُ»</p><cite className="ref">متفق عليه</cite></blockquote>
       </section>
 
       <p className="date">{today}</p>

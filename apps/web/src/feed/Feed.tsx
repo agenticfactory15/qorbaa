@@ -48,11 +48,15 @@ function PostCard({ p, onChange, onRemoved, full = false, fresh = false }: { p: 
   return (
     <article className={`card post${fresh ? ' fresh' : ''}`} aria-labelledby={`p-${p.id}`}>
       <header className="post-head">
-        <span id={`p-${p.id}`} className="post-author">{p.author.name}</span>
-        {p.author.title && <span className="rel-chip">{p.author.title}</span>}
-        {p.kind === 'news' && p.subtype && <span className="kind-chip">{SUBTYPE_LABEL[p.subtype]}</span>}
-        {p.kind === 'occasion' && <span className="kind-chip">مناسبة</span>}
-        <RelativeTime at={p.createdAt} className="post-time" label="نُشر" />
+        <span className="post-av" aria-hidden="true">{Array.from(p.author.name.trim())[0] ?? ''}</span>
+        <div className="post-who">
+          <span id={`p-${p.id}`} className="post-author">{p.author.name}</span>
+          <span className="post-sub">
+            {p.author.title && <span className="rel-chip">{p.author.title}</span>}
+            <RelativeTime at={p.createdAt} className="post-time" label="نُشر" />
+          </span>
+        </div>
+        <span className="kind-chip">{p.kind === 'news' && p.subtype ? SUBTYPE_LABEL[p.subtype] : p.kind === 'occasion' ? 'مناسبة' : 'خبر'}</span>
         {(p.mine || p.state === 'published') && (
           <span className="post-menu">
             <button type="button" className="icon-btn small" aria-label="خيارات الخبر" aria-haspopup="menu" aria-expanded={menu} onClick={() => { setMenu(!menu); setConfirmDel(false); }}>⋯</button>
@@ -164,7 +168,7 @@ function FeedPanel({ posts, setPosts, fresh }: { posts: Post[] | null; setPosts:
       {list === null && <p className="muted" role="status">لحظة…</p>}
       {list?.length === 0 && shares.length === 0 && (
         <div className="empty flow">
-          <p>لا شيء في المجلس بعد. شارك أهلك خبرًا أو ذكرى أو مناسبة.</p>
+          <p>لا شيء في أخبار أقاربي بعد. شارك أهلك خبرًا أو ذكرى أو مناسبة.</p>
           <a className="btn primary" href="/publish">انشر</a>
         </div>
       )}

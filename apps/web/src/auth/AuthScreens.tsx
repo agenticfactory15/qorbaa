@@ -228,7 +228,7 @@ export function SignIn({ search = '' }: { search?: string }) {
   return (
     <Shell busy={methods === null}>
       <section className="flow">
-        <Heading>الدخول إلى قُربى</Heading>
+        <Heading>تسجيل الدخول</Heading>
         {g && <p className={g.ok ? 'note' : 'alert'} role={g.ok ? 'status' : 'alert'}>{g.text}</p>}
         {methods === 'offline' && <p className="alert" role="alert">{errorText('offline')}</p>}
         {m?.google && <GoogleButton href={googleHref('signin', returnTo)} kind="signin" />}
