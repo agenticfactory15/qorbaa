@@ -11,6 +11,18 @@ const DAYS = 3;
 let deferred: BIP | null = null;
 if (typeof window !== 'undefined') window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferred = e as BIP; });
 
+/** #265 P1: the family app's invite screen uses the same captured install prompt (one owner of `beforeinstallprompt`). */
+export const hasInstallPrompt = () => !!deferred;
+/** Shows the browser's install dialog once; null when the browser offered none. */
+export async function promptInstall(): Promise<'accepted' | 'dismissed' | null> {
+  const prompt = deferred;
+  if (!prompt) return null;
+  deferred = null;
+  await prompt.prompt();
+  const result = await prompt.userChoice;
+  return result.outcome === 'accepted' ? 'accepted' : 'dismissed';
+}
+
 const standalone = () => typeof window !== 'undefined' && (window.matchMedia?.('(display-mode: standalone)').matches || (navigator as Navigator & { standalone?: boolean }).standalone === true);
 const snoozed = () => { try { return Date.now() < Number(localStorage.getItem(KEY) ?? 0); } catch { return false; } };
 

@@ -26,6 +26,8 @@ export interface FamilyAppPublic {
   mandatoryPush: boolean;
   branding: FamilyAppBranding;
   hiddenModules?: string[];
+  /** #265 P1 (R5): only on GET /api/family-apps/by-host. */
+  inviteSlug?: string | null;
 }
 
 export interface FamilyAppDraft {

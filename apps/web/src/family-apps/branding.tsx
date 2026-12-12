@@ -11,6 +11,8 @@ export interface HostBrandingInput {
   mandatoryPush?: boolean;
   branding?: Partial<FamilyAppBranding>;
   hiddenModules?: string[];
+  /** #265 P1 (R5): the family's public invite slug (already public through /f/<slug>); may differ from the address. */
+  inviteSlug?: string | null;
 }
 
 interface HostBrandingState {
@@ -136,6 +138,23 @@ export function clearPreviewRestore(): void {
   try { sessionStorage.removeItem(RESTORE_KEY); } catch { /* nothing to clear */ }
 }
 
+// #265 P1 (R1): the last family identity this host showed on this device (its public name only, nothing personal), so a
+// suspended app can still say whose app it is: GET /api/family-apps/by-host answers the same 404 for unknown and suspended.
+const IDENTITY_KEY = 'qurba.app.identity';
+export interface CachedHostIdentity { name?: string; shortName?: string }
+function cacheHostIdentity(app: HostBrandingInput) {
+  try {
+    if (app.id) localStorage.setItem(IDENTITY_KEY, JSON.stringify({ name: app.branding?.name, shortName: app.branding?.shortName }));
+  } catch { /* storage is optional */ }
+}
+export function cachedHostIdentity(): CachedHostIdentity | null {
+  try {
+    const v = JSON.parse(localStorage.getItem(IDENTITY_KEY) ?? 'null') as CachedHostIdentity | null;
+    if (!v || typeof v !== 'object') return null;
+    return { name: typeof v.name === 'string' ? v.name.slice(0, 80) : undefined, shortName: typeof v.shortName === 'string' ? v.shortName.slice(0, 40) : undefined };
+  } catch { return null; }
+}
+
 export function loadHostBranding(): Promise<HostBrandingInput | null> {
   if (state.app) return Promise.resolve(state.app);
   const preview = appPreview();
@@ -143,7 +162,7 @@ export function loadHostBranding(): Promise<HostBrandingInput | null> {
   if (typeof fetch !== 'function') return Promise.resolve(null);
   return (loadPromise ??= getHostApp()
     .then(app => {
-      if (app) applyHostBranding(app);
+      if (app) { applyHostBranding(app); cacheHostIdentity(app); }
       return app;
     })
     .catch(error => {
