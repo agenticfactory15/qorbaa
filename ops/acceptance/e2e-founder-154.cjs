@@ -57,7 +57,7 @@ async function run() {
     await page.goto(BASE + '/join');
     await page.getByLabel(/^اسم العائلة/).fill(family);
     await page.getByRole('button', { name: 'التالي', exact: true }).click();
-    await page.getByRole('heading', { name: 'لم نجد عائلة بهذا الاسم' }).waitFor();
+    await page.getByRole('heading', { name: 'لم نجد عائلة ' + family + ' في قُربى' }).waitFor(); // #265 P5 wording
     await page.getByRole('button', { name: 'إنشاء عائلة جديدة', exact: true }).click();
     await page.getByLabel('لا أعرف قبيلتها', { exact: true }).check();
     await page.getByRole('button', { name: 'التالي', exact: true }).click();
@@ -98,10 +98,13 @@ async function run() {
     assert.equal((await query('select 1 from person_name where given=$1 and family=$2', [child, family])).length, 0,
       'The preview must not create the imported child.');
     recorded('real GEDCOM preview does not write a tree member');
+    // #265 P5: a file uploaded here is checked first («الملف سليم»), then the anchor follows on request.
+    await page.getByText('الملف سليم').first().waitFor();
+    await page.getByRole('button', { name: 'التالي: أين أنت في الشجرة؟', exact: true }).click();
 
     await page.getByLabel('اسمك', { exact: true }).fill(founder);
     await page.getByLabel('اسم أبيك', { exact: true }).fill(father);
-    await page.getByRole('radio', { name: new RegExp(founder + '.*' + father) }).check();
+    await page.getByRole('radio', { name: new RegExp('^' + founder + ' بن ' + father) }) /* #265: the son also matches the parts; pick the founder */.check();
     await page.getByRole('heading', { name: 'ما سيحدث عند الاستيراد' }).waitFor();
     const commitWait = page.waitForResponse(r =>
       new URL(r.url()).pathname === '/api/imports/' + preview.id + '/commit' && r.request().method() === 'POST');
