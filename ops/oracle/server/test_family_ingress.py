@@ -38,6 +38,17 @@ class FamilyIngress(unittest.TestCase):
             self.assertIn('www.qorbaa.com {\n respond 200\n}',candidate)
             self.assertEqual(candidate,r.family_host_config(candidate,route))
             with self.assertRaises(RuntimeError):r.family_host_config(original+'*.qorbaa.com {\n respond 200\n}\n',route)
+    def test_link_preview_routes_only_crawlers_of_family_links(self):
+        # D-290: only link-preview crawlers of /f/<slug> reach the API preview; people keep the app shell.
+        template=(RUNTIME/'mvp/Caddyfile').read_text()
+        matcher=template.split('@linkpreview {',1)[1].split('}',1)[0]
+        self.assertIn('path_regexp linkpreview ^/f/([A-Za-z0-9-]{1,64})$',matcher)
+        self.assertIn('header_regexp User-Agent',matcher)
+        self.assertIn('whatsapp',matcher)
+        block=template.split('handle @linkpreview {',1)[1].split('@health',1)[0]
+        self.assertIn('rewrite * /api/og/f/{re.linkpreview.1}',block)
+        self.assertIn('reverse_proxy api:3000',block)
+        self.assertLess(template.index('handle @linkpreview {'),template.index('try_files {path} /index.html'))
     def test_manifest_routes_to_api_and_is_not_cached(self):
         template=(RUNTIME/'mvp/Caddyfile').read_text()
         block=template.split('handle @manifest {',1)[1].split('handle /api/*',1)[0]

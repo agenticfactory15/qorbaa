@@ -11,6 +11,9 @@ import { KinshipService } from '../kinship/kinship.service';
 import { refreshComponents } from '../kinship/graph';
 import { addRelation, changeSet, cleanName, createPerson, lineageGroup, personOfAccount } from '../persons/persons';
 import { announceJoin } from '../persons/cross-family-join';
+import { appOrigin } from '../identity/mail';
+import { publishedHost } from '../family-apps/host';
+import { familyPreviewTitle, GENERAL_PREVIEW, type LinkPreview } from './link-preview';
 import { createFamilyGroup, familyInviteUrl, familySlugAvailable, readFamilySlug, reserveFamilySlug } from './family';
 import { inviteGuide, prompts, questionRelatives, type JoinChallenge, type Question } from './relatives';
 import { GovernanceService } from '../governance/governance.service';
@@ -120,17 +123,20 @@ export class JoinService {
 
   private async familyMessage(c: Pool | PoolClient, family: InviteFamily, slug: string) {
     const linkUrl = new URL(familyInviteUrl(slug));
+    let appName: string | null = null;
     if (process.env.FAMILY_APPS_ENABLED === '1') {
-      const { rows: [app] } = await c.query<{ subdomain_label: string }>(
+      const { rows: [app] } = await c.query<{ subdomain_label: string; app_name: string | null }>(
         `update family_app set first_exposed_at = coalesce(first_exposed_at, now())
           where kin_group_id = $1 and status = 'published' and entitlement_state in ('trial','active','grace')
-          returning subdomain_label`, [family.id]);
-      if (app) linkUrl.hostname = `${app.subdomain_label}.${linkUrl.hostname}`;
+          returning subdomain_label, branding->>'name' as app_name`, [family.id]);
+      if (app) { linkUrl.hostname = `${app.subdomain_label}.${linkUrl.hostname}`; appName = app.app_name?.trim().slice(0, 60) || null; }
     }
     const link = linkUrl.toString();
     // #260 REC-06: a name already written as «عائلة …» is not prefixed twice.
     const name = family.name.replace(/^(عائلة|العائلة)\s+/, '');
-    return { slug, link, text: `ندعوك للانضمام إلى عائلة ${name} في قُربى. افتح الرابط وابحث عن اسمك في الشجرة: ${link}` };
+    // D-290: the same preview a link crawler gets for this link (see linkPreview), so the share screen shows it truthfully.
+    const preview = { title: appName ?? familyPreviewTitle(family.name), description: 'انضم إلى شجرة عائلتك ومجتمعها' };
+    return { slug, link, preview, text: `ندعوك للانضمام إلى عائلة ${name} في قُربى. افتح الرابط وابحث عن اسمك في الشجرة: ${link}` };
   }
 
   async familyInvite(accountId: string, adminGroup?: string) {
@@ -193,6 +199,26 @@ export class JoinService {
           and i.expires_at > now()
           and (i.group_id is not null or exists (select from person p where p.component_id = i.component_id and p.removed_at is null))`, [hashToken(token)]);
     return r.rows[0] ?? null;
+  }
+
+  /** D-290: the crawler preview of /f/:slug. `origin` is the request's verified origin (general or a family app host). */
+  async linkPreview(slug: string, origin: string | null): Promise<LinkPreview> {
+    const central = appOrigin();
+    const generic = (base: string): LinkPreview => ({ ...GENERAL_PREVIEW, image: `${base}/og-image.png`, url: base + '/' });
+    const link = validFamilySlug(slug) ? await this.publicLink(`family:${slug}`) : null;
+    const app = await publishedHost(this.pool, origin);
+    const base = app && origin ? origin : central;
+    if (!link?.group_id) return generic(base);
+    const url = `${base}/f/${encodeURIComponent(slug)}`;
+    if (app && app.kin_group_id === link.group_id) {
+      const { rows: [row] } = await this.pool.query<{ name: string | null }>("select branding->>'name' as name from family_app where id = $1", [app.id]);
+      const name = row?.name?.trim().slice(0, 60);
+      if (name) return { title: name, description: 'انضم إلى شجرة عائلتك ومجتمعها', image: `${base}/api/family-apps/${app.id}/icon/512.png`, url };
+    }
+    if (app) return generic(base); // another family's link on this app's host never borrows its identity
+    const { rows: [family] } = await this.pool.query<{ name: string }>('select name from kin_group where id = $1', [link.group_id]);
+    if (!family) return generic(base);
+    return { title: familyPreviewTitle(family.name), description: 'انضم إلى شجرة عائلتك ومجتمعها', image: `${central}/og-image.png`, url };
   }
 
   /** What a public link shows before anything else: the family's name and size. Nothing personal. */

@@ -57,7 +57,7 @@ export const pendingClaims = () => call<ClaimAsk[]>('claims/pending');
 export const disputedClaims = () => call<ClaimQueueItem[]>('claims/disputes');
 export const unlinkedClaims = () => call<ClaimQueueItem[]>('claims/unlinked');
 export const voteClaim = (id: string, answer: 'yes' | 'dont_know' | 'not_him') => call<{ state: string }>(`claims/${id}/vote`, { answer });
-export interface FamilyInvite { slug: string; link: string; text: string }
+export interface FamilyInvite { slug: string; link: string; text: string; preview?: { title: string; description: string } }
 export interface FamilyInviteSettings {
   suggestedSlug: string;
   invite: FamilyInvite | null;

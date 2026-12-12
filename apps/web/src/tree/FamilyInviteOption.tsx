@@ -96,12 +96,12 @@ export function FamilyInviteOption({ groupId, autoOpen = false }: { groupId?: st
     </> : invite ? <>
       <p className="hint">ادعُ أفراد عائلتك برابط واحد ليجد كل شخص مكانه في الشجرة. الرابط دائم.</p>
       <label className="field"><span>نص دعوة العائلة</span><textarea className="textarea" value={invite.text} readOnly rows={4} /></label>
-      {/* #260 REC-06 (prototype «invite-kit»): how the link appears in WhatsApp. It shows the page's real public preview
-          (Qurba's name and description, the address), never a person's name or data. */}
+      {/* #260 REC-06 (prototype «invite-kit»): how the link appears in WhatsApp: the same preview the
+          server gives link crawlers (D-290: the family's name or its app's), never a person's name or data. */}
       <h3 className="subtitle">كيف يظهر الرابط في واتساب</h3>
       <div className="fa-wa-card" aria-label="معاينة الرابط في واتساب">
         <img src="/icons/qurba-192.png" alt="" width={48} height={48} />
-        <div><b>قُربى: صِل رحمك</b><span>شجرة عائلتك وأخبار أقاربك في مكان واحد، بخصوصية تختارها أنت.</span><small dir="ltr">{hostOf(invite.link)}</small></div>
+        <div><b>{invite.preview?.title ?? 'قُربى: صِل رحمك'}</b><span>{invite.preview?.description ?? 'شجرة عائلتك وأخبار أقاربك في مكان واحد، بخصوصية تختارها أنت.'}</span><small dir="ltr">{hostOf(invite.link)}</small></div>
       </div>
       <p className="hint">معاينة الرابط لا تعرض أي اسم أو بيانات شخصية.</p>
       <a className="btn primary" href={waLink(invite.text)} target="_blank" rel="noopener">شارك دعوة العائلة عبر واتساب</a>
