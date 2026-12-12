@@ -115,7 +115,16 @@ function Steps({ at, path = 'join' }: { at: 1 | 2 | 3 | 4; path?: keyof typeof P
   </>;
 }
 
-export function JoinFlow({ token, preset, ownFamily = false }: { token?: string; preset?: { family?: string; tribe?: string }; ownFamily?: boolean }) {
+/** #260 REC-08 (prototype #236 U02 STEPS): the three fixed steps of the family-app intent, shown through the founder flow. */
+function AppSteps() {
+  return (
+    <ol className="lp-steps app-steps" aria-label="خطوات إنشاء تطبيق عائلتكم">
+      <li><b>جهّز شجرة العائلة</b></li><li><b>خصص تطبيق العائلة</b></li><li><b>ادعُ أفراد العائلة</b></li>
+    </ol>
+  );
+}
+
+export function JoinFlow({ token, preset, ownFamily = false, intent }: { token?: string; preset?: { family?: string; tribe?: string }; ownFamily?: boolean; intent?: 'app' | 'tree' | 'join' }) {
   // #34: a friend's invitation already names the family and its tribe, so it opens on his name (still changeable).
   const [step, setStep] = useState<Step>(token || (preset?.family && preset?.tribe) ? 'name' : 'family');
   const [info, setInfo] = useState<Awaited<ReturnType<typeof linkInfo>> | null>(null);
@@ -226,6 +235,7 @@ export function JoinFlow({ token, preset, ownFamily = false }: { token?: string;
 
   return (
     <Shell busy={busy}>
+      {intent === 'app' && <AppSteps />}
       <PeopleCount />
       {step === 'family' && (
         <form className="flow" onSubmit={(e: FormEvent) => {
@@ -479,7 +489,15 @@ export function JoinFlow({ token, preset, ownFamily = false }: { token?: string;
           <Steps at={3} path="found" />
           <Title>أُنشئت شجرة عائلتك</Title>
           <p className="lead">أنت مشرف عائلة <b>{family}</b>. أضف أفرادها الآن، أو افتح الشجرة وأكمل التجهيز لاحقًا.</p>
-          <button type="button" className="btn primary" onClick={() => setAdding(true)}>أضف أفراد العائلة</button>
+          {/* #260 REC-08 (prototype founder «بعد تجهيز الشجرة», D10, F5-06): the independent app or Qurba's general app; invitation continues in both. */}
+          <div className="flow" role="group" aria-label="كيف تجتمع عائلتك؟">
+            <a className={intent === 'app' ? 'btn primary' : 'btn quiet'} href="/family-setup?intent=app">خصص تطبيق العائلة المستقل</a>
+            <p className="hint">تطبيق باسم عائلتكم وأيقونتها على جوالاتهم. جاهز بإعدادات مناسبة، تعتمده كما هو أو تخصصه.</p>
+            <a className="btn quiet" href="/feed">اكتفِ بقُربى العام الآن</a>
+            <p className="hint">تجتمع عائلتكم في قُربى بكل خدماته. تستطيع إنشاء التطبيق المستقل لاحقًا من إعدادات العائلة.</p>
+            <p className="hint">في الحالتين تدعو عائلتك برابط واحد، ويجد كل قريب مكانه في الشجرة.</p>
+          </div>
+          <button type="button" className={intent === 'app' ? 'btn quiet' : 'btn primary'} onClick={() => setAdding(true)}>أضف أفراد العائلة</button>
           <a className="btn quiet" href="/tree">افتح الشجرة</a>
           <a className="btn quiet" href="/family-setup">أكمل التجهيز لاحقًا</a>
           {!ownFamily && <ChooseSignIn />}

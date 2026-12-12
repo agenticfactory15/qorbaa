@@ -67,6 +67,14 @@ export function FamilySetupPage() {
           <a className="btn quiet small" href={`/family/${s.family.id}`}>{s.family.about?.body ? 'عرض التعريف بالعائلة' : 'اكتب التعريف بالعائلة'}</a>
         </section>
         {s.settings?.canEdit && (
+          // #260 REC-08 (UX30, F5-06): the moderator can create the family's own app from here, besides Qurba's general app.
+          <section className="card flow" aria-labelledby="setup-app-h">
+            <h2 id="setup-app-h" className="subtitle">تطبيق العائلة المستقل</h2>
+            <p className="hint">تطبيق باسم عائلتكم وأيقونتها على جوالاتهم. جاهز بإعدادات مناسبة، تعتمده كما هو أو تخصصه، ثم تدعو عائلتك برابط واحد.</p>
+            <a className="btn quiet small" href={`/family-app/wizard?groupId=${encodeURIComponent(s.family.id)}`}>خصص تطبيق العائلة المستقل</a>
+          </section>
+        )}
+        {s.settings?.canEdit && (
           <section className="card flow" aria-labelledby="setup-gov-h">
             <h2 id="setup-gov-h" className="subtitle">تنظيم حوكمة العائلة</h2>
             <p className="hint">{s.settings.version > 0 ? `نمط الحوكمة الحالي: ${s.settings.mode === 'custom' ? 'مخصص' : MODE_TEXT[s.settings.mode].title}.` : 'قواعد الموافقات وتأكيد الانتساب تعمل الآن بالنمط المرن، ويمكنك تعديلها اختياريًا.'}</p>
