@@ -23,7 +23,7 @@ This branch is one integrated recovery candidate. Nothing is merged or deployed.
   - [performance before/after](quality/RECOVERY-260-PERF.md).
 - **Fixes:**
   - REC-01..19; REC-15 local add without the family name per the owner (D-289);
-  - REC-06: the family-app journey walked in a real browser and compared screen by screen with the prototype ([parity](quality/RECOVERY-260-PARITY.md), `tools/recovery/walk-app.cjs`). Ten defects corrected; two deviations await the owner (invite-link revoke, per-family WhatsApp preview);
+  - REC-06: the family-app journey walked in a real browser and compared screen by screen with the prototype ([parity](quality/RECOVERY-260-PARITY.md), `tools/recovery/walk-app.cjs`). Ten defects corrected; the two deviations were approved by the owner on 2026-12-12 and built: D-290 per-family WhatsApp preview (#262, crawler route in Caddy + `/api/og/f/:slug`), D-291 family-link revoke (stacked PR; migration 076 adds `family_invite_name.revoked_at`). Merge order: #261, then #262, then the revoke PR. #261 waits for an approving review from a second trusted account (owner agreed: keep branch protection);
   - the main bottleneck: the quadratic scope filter took about 24 s per tree call on a 10k tree, now about 80 ms.
 - **Acceptance tests:** independent tests `Recovery*.test.tsx` and `services/api/test/recovery-relatives.test.ts` (D-273).
 - **Real-browser suites (local PG16):** founder 5/5, including the strengthened first-create check in default motion, and integrated 26/26.

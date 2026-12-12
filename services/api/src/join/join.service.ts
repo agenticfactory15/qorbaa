@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { track } from '../analytics/analytics';
 import type { Pool, PoolClient } from 'pg';
@@ -11,6 +12,9 @@ import { KinshipService } from '../kinship/kinship.service';
 import { refreshComponents } from '../kinship/graph';
 import { addRelation, changeSet, cleanName, createPerson, lineageGroup, personOfAccount } from '../persons/persons';
 import { announceJoin } from '../persons/cross-family-join';
+import { appOrigin } from '../identity/mail';
+import { publishedHost } from '../family-apps/host';
+import { familyPreviewTitle, GENERAL_PREVIEW, type LinkPreview } from './link-preview';
 import { createFamilyGroup, familyInviteUrl, familySlugAvailable, readFamilySlug, reserveFamilySlug } from './family';
 import { inviteGuide, prompts, questionRelatives, type JoinChallenge, type Question } from './relatives';
 import { GovernanceService } from '../governance/governance.service';
@@ -120,17 +124,20 @@ export class JoinService {
 
   private async familyMessage(c: Pool | PoolClient, family: InviteFamily, slug: string) {
     const linkUrl = new URL(familyInviteUrl(slug));
+    let appName: string | null = null;
     if (process.env.FAMILY_APPS_ENABLED === '1') {
-      const { rows: [app] } = await c.query<{ subdomain_label: string }>(
+      const { rows: [app] } = await c.query<{ subdomain_label: string; app_name: string | null }>(
         `update family_app set first_exposed_at = coalesce(first_exposed_at, now())
           where kin_group_id = $1 and status = 'published' and entitlement_state in ('trial','active','grace')
-          returning subdomain_label`, [family.id]);
-      if (app) linkUrl.hostname = `${app.subdomain_label}.${linkUrl.hostname}`;
+          returning subdomain_label, branding->>'name' as app_name`, [family.id]);
+      if (app) { linkUrl.hostname = `${app.subdomain_label}.${linkUrl.hostname}`; appName = app.app_name?.trim().slice(0, 60) || null; }
     }
     const link = linkUrl.toString();
     // #260 REC-06: a name already written as «عائلة …» is not prefixed twice.
     const name = family.name.replace(/^(عائلة|العائلة)\s+/, '');
-    return { slug, link, text: `ندعوك للانضمام إلى عائلة ${name} في قُربى. افتح الرابط وابحث عن اسمك في الشجرة: ${link}` };
+    // D-290: the same preview a link crawler gets for this link (see linkPreview), so the share screen shows it truthfully.
+    const preview = { title: appName ?? familyPreviewTitle(family.name), description: 'انضم إلى شجرة عائلتك ومجتمعها' };
+    return { slug, link, preview, text: `ندعوك للانضمام إلى عائلة ${name} في قُربى. افتح الرابط وابحث عن اسمك في الشجرة: ${link}` };
   }
 
   async familyInvite(accountId: string, adminGroup?: string) {
@@ -139,9 +146,38 @@ export class JoinService {
     const about = canEdit ? (await this.pool.query<{ id: string; body: string }>(
       `select r.id, r.body from knowledge_page k join revision r on r.id = k.current_revision_id
         where k.group_id = $1 and r.hidden_by is null and btrim(r.body) <> ''`, [family.id])).rows[0] ?? null : null;
+    // D-291: the link's creator, the family moderator or an admin may revoke the current link.
+    const canRevoke = !!family.invite_slug && (canEdit || !!(await this.pool.query(
+      "select 1 from role_assignment where account_id = $1 and role = 'family_moderator' and scope_type = 'group' and scope_id = $2", [accountId, family.id])).rowCount);
     return { suggestedSlug: suggestFamilySlug(family.name), invite: family.invite_slug ? await this.familyMessage(this.pool, family, family.invite_slug) : null,
-      canEdit, about, publishedAbout: family.invite_about_revision_id !== null,
+      canEdit, canRevoke, about, publishedAbout: family.invite_about_revision_id !== null,
       aboutUpToDate: !!about && about.id === family.invite_about_revision_id };
+  }
+
+  /** D-291: revoke every name of the family link and issue a new one. The link's creator, the family moderator, or an admin. */
+  async revokeFamilyInvite(accountId: string, adminGroup?: string) {
+    return tx(this.pool, async c => {
+      const family = await this.inviteFamily(c, accountId, adminGroup);
+      const { rows: [current] } = await c.query<{ invite_slug: string | null; invite_created_by: string | null }>(
+        'select invite_slug, invite_created_by from kin_group where id = $1 for update', [family.id]);
+      if (!current?.invite_slug) throw new ConflictException({ error: 'family_link_missing' });
+      const moderator = !adminGroup && current.invite_created_by !== accountId && (await c.query(
+        "select 1 from role_assignment where account_id = $1 and role = 'family_moderator' and scope_type = 'group' and scope_id = $2", [accountId, family.id])).rowCount;
+      if (!adminGroup && current.invite_created_by !== accountId && !moderator) throw new ForbiddenException({ error: 'family_link_edit_forbidden' });
+      await c.query('update family_invite_name set revoked_at = now() where group_id = $1 and revoked_at is null', [family.id]);
+      const stem = suggestFamilySlug(family.name).slice(0, 20).replace(/-+$/, '');
+      let fresh: string | null = null;
+      for (let attempt = 0; attempt < 5 && !fresh; attempt++) {
+        const candidate = `${stem}-${randomBytes(3).toString('hex')}`;
+        if (!validFamilySlug(candidate)) continue;
+        const { rowCount } = await c.query('insert into family_invite_name(slug, group_id) values (lower($1), $2) on conflict (slug) do nothing', [candidate, family.id]);
+        if (rowCount) fresh = candidate;
+      }
+      if (!fresh) throw new ConflictException({ error: 'family_slug_taken' });
+      await c.query('update kin_group set invite_slug = $2, invite_created_by = $3 where id = $1', [family.id, fresh, accountId]);
+      await c.query("insert into audit_log(actor_account_id, action, object_ref) values ($1, 'family.invite_revoke', $2)", [accountId, `family:${family.id}`]);
+      return this.familyMessage(c, { ...family, invite_slug: fresh, invite_created_by: accountId }, fresh);
+    });
   }
 
   async familyInviteAvailability(accountId: string, value: unknown, adminGroup?: string) {
@@ -180,7 +216,7 @@ export class JoinService {
       if (!validFamilySlug(slug)) return null;
       const { rows } = await this.pool.query<{ group_id: string }>(
         `with recursive groups(id, merged_into, archived_at) as (
-           select g.id, g.merged_into, g.archived_at from family_invite_name n join kin_group g on g.id = n.group_id where n.slug = lower($1)
+           select g.id, g.merged_into, g.archived_at from family_invite_name n join kin_group g on g.id = n.group_id where n.slug = lower($1) and n.revoked_at is null
            union
            select g.id, g.merged_into, g.archived_at from groups p join kin_group g on g.id = p.merged_into
          ) select id as group_id from groups where merged_into is null and archived_at is null`, [slug]);
@@ -193,6 +229,26 @@ export class JoinService {
           and i.expires_at > now()
           and (i.group_id is not null or exists (select from person p where p.component_id = i.component_id and p.removed_at is null))`, [hashToken(token)]);
     return r.rows[0] ?? null;
+  }
+
+  /** D-290: the crawler preview of /f/:slug. `origin` is the request's verified origin (general or a family app host). */
+  async linkPreview(slug: string, origin: string | null): Promise<LinkPreview> {
+    const central = appOrigin();
+    const generic = (base: string): LinkPreview => ({ ...GENERAL_PREVIEW, image: `${base}/og-image.png`, url: base + '/' });
+    const link = validFamilySlug(slug) ? await this.publicLink(`family:${slug}`) : null;
+    const app = await publishedHost(this.pool, origin);
+    const base = app && origin ? origin : central;
+    if (!link?.group_id) return generic(base);
+    const url = `${base}/f/${encodeURIComponent(slug)}`;
+    if (app && app.kin_group_id === link.group_id) {
+      const { rows: [row] } = await this.pool.query<{ name: string | null }>("select branding->>'name' as name from family_app where id = $1", [app.id]);
+      const name = row?.name?.trim().slice(0, 60);
+      if (name) return { title: name, description: 'انضم إلى شجرة عائلتك ومجتمعها', image: `${base}/api/family-apps/${app.id}/icon/512.png`, url };
+    }
+    if (app) return generic(base); // another family's link on this app's host never borrows its identity
+    const { rows: [family] } = await this.pool.query<{ name: string }>('select name from kin_group where id = $1', [link.group_id]);
+    if (!family) return generic(base);
+    return { title: familyPreviewTitle(family.name), description: 'انضم إلى شجرة عائلتك ومجتمعها', image: `${central}/og-image.png`, url };
   }
 
   /** What a public link shows before anything else: the family's name and size. Nothing personal. */
