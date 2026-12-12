@@ -110,6 +110,9 @@ export function AddRelativeSheet({ node, onClose, onAdded, initial = null }: { n
   const [selectedFamily, setSelectedFamily] = useState<string | null>(null);
   const [ancestors, setAncestors] = useState<string[]>(['']);
   const [matchPrompt, setMatchPrompt] = useState<'missing' | 'ambiguous' | null>(null);
+  // #260 REC-15, owner 2026-12-12: after a refused link to another family's tree, the member may add the relative here
+  // without the family name (a local record; a duplicate may result, and the refusal still reveals nothing).
+  const [localOffer, setLocalOffer] = useState(false);
   // D-133: the same name is already where this person would go (my wife, my child…): ask before adding a copy.
   const [same, setSame] = useState<{ personId: string; mode: 'search' | 'new' } | null>(null);
   const [notAdded, setNotAdded] = useState(false);
@@ -141,15 +144,18 @@ export function AddRelativeSheet({ node, onClose, onAdded, initial = null }: { n
     || (child && node.gender === 'f' && !!other && ch?.spouseFamilyKnown?.[other] !== false);
   const fatherName = relation === 'son' || relation === 'daughter' ? (node.gender === 'm' ? node.name : other ? spouses.find(sp => sp.id === other)?.name ?? null : null) : null;
   const fatherKnown = !!fatherName && !askFather;
-  function clearMatch() { setMatchPrompt(null); setError(null); setSame(null); setNotAdded(false); }
-  async function submit(e: FormEvent | null, mode: 'search' | 'link' | 'new' = 'search', sameNameOk = false) {
+  function clearMatch() { setMatchPrompt(null); setError(null); setSame(null); setNotAdded(false); setLocalOffer(false); }
+  async function submit(e: FormEvent | null, mode: 'search' | 'link' | 'new' = 'search', sameNameOk = false, local = false) {
     e?.preventDefault();
     if (!relation || !given.trim() || busy || unanswered) return;
     setBusy(true); clearMatch();
+    if (local) { setFamily(''); setSelectedFamily(''); setFamilyResults(null); }
+    const fam = local ? '' : family;
+    const famId = local ? '' : selectedFamily;
     const yr = (y: string, c: YearV['calendar']): YearV | null => (y.trim() ? { calendar: c, year: Number(toLatin(y.trim())) } : null);
     const options = {
       match: mode, ...(sibling ? { shareFather } : {}), ancestors: ancestors.slice(2), ...(sameNameOk ? { sameNameOk: true } : {}),
-      ...(selectedFamily && !inherited ? { familyId: selectedFamily } : {}),
+      ...(famId && !inherited ? { familyId: famId } : {}),
       ...(pairAsked ? { spouseOfParent: pair === true } : {}),
       ...((relation === 'wife' || relation === 'husband') && kidsOf.length ? { children: kidsOf } : {}),
       ...(sibling ? { siblingMother: sibParent === 'father' ? sibMother : 'same' } : {}),
@@ -157,14 +163,14 @@ export function AddRelativeSheet({ node, onClose, onAdded, initial = null }: { n
       ...(more.birth.trim() ? { birth: yr(more.birth, more.bCal) } : {}), ...(alive === false && more.death.trim() ? { death: yr(more.death, more.dCal) } : {}),
     };
     try {
-      if (!inherited && family.trim() && selectedFamily === null) {
-        const choices = await relativeFamilies(node.id, family);
+      if (!inherited && fam.trim() && famId === null) {
+        const choices = await relativeFamilies(node.id, fam);
         setFamilyResults(choices);
         if (choices.length) return;
         setSelectedFamily('');
         // With no directory family to select, keep the surname as local name metadata.
       }
-      const prepared = await prepareRelative(node.id, relation, { given, family: inherited ? undefined : family || undefined,
+      const prepared = await prepareRelative(node.id, relation, { given, family: inherited ? undefined : fam || undefined,
         father: fatherKnown && ancestors.length > 1 ? fatherName : ancestors[0], grandfather: ancestors[1] }, alive, child ? other : null, options);
       if (prepared.preview.outcome === 'ask_more_names') {
         const index = typeof prepared.preview.ask === 'number' ? prepared.preview.ask - 2 : Math.max(1, ancestors.length);
@@ -199,6 +205,7 @@ export function AddRelativeSheet({ node, onClose, onAdded, initial = null }: { n
           // #260 REC-15: the server answers the same for an absent or a protected record (never leaked). The block stops a
           // duplicate in another family's tree; the user is told what he can do, not left at a bare refusal.
           setError('لم نستطع ربطه بشجرة تلك العائلة بالأسماء المكتوبة، ولا نُنشئ له نسخة ثانية فيها. أضف اسم جده أو أسماء أبعد إن كنت تعرفها ثم أعد المحاولة، أو اختر «أقصد عائلة أخرى» إن كان من عائلة غيرها، أو ادعُ أحد أقاربه من تلك العائلة ليضيفه.');
+          setLocalOffer(true);
         } else setMatchPrompt('missing');
       }
       else if (err instanceof ApiError && err.code === 'relative_ask_name') {
@@ -422,6 +429,15 @@ export function AddRelativeSheet({ node, onClose, onAdded, initial = null }: { n
                   : 'لم نجد سجلًا مطابقًا. يمكنك إضافة القريب هنا.'}</p>
                 {(inherited || (!family.trim() && !selectedFamily)) &&
                   <button type="button" className="btn primary" disabled={busy} onClick={() => void submit(null, 'new')}>أضف القريب الآن</button>}
+              </div>
+            )}
+            {localOffer && (
+              <div className="card flow" role="status">
+                {(() => { const f = !!relation && ['mother', 'wife', 'daughter', 'sister'].includes(relation); return <>
+                  <p className="hint">{f ? 'أو أضفها في شجرتك دون اسم العائلة. قد يصبح لها سجلان مكرران إن كانت مسجّلة في شجرة عائلتها، ويمكن دمجهما لاحقًا.'
+                    : 'أو أضفه في شجرتك دون اسم العائلة. قد يصبح له سجلان مكرران إن كان مسجّلًا في شجرة عائلته، ويمكن دمجهما لاحقًا.'}</p>
+                  <button type="button" className="btn quiet" disabled={busy} onClick={() => void submit(null, 'new', false, true)}>{f ? 'أضفها دون اسم العائلة' : 'أضفه دون اسم العائلة'}</button>
+                </>; })()}
               </div>
             )}
             {same && relation && (() => {

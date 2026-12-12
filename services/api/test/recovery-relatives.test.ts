@@ -158,4 +158,15 @@ describe.skipIf(!testUrl)('recovery #260: explicit parent choice for siblings, l
     expect(r.body).toEqual({ error: 'relative_match_missing' });
     expect([await edgeCount(), await peopleCount()]).toEqual([e0, p0]);
   });
+
+  it('REC-15 (owner 2026-12-12): after that refusal, the same wife without the family name is added locally, with no family and no link to that tree', async () => {
+    const c = await verified(ctx, 'fahd');
+    const { rows: [g] } = await ctx.pool.query<{ id: string }>("insert into kin_group(kind,name) values ('family','عائلة المثال') returning id");
+    await createPerson(ctx.pool, { name: { given: 'زيد' }, gender: 'm', life: 'alive', createdBy: null, groupId: g!.id });
+    expect((await addOne(c, P().fahd!, { relation: 'wife', name: { given: 'ريم', family: 'عائلة المثال' }, alive: true, options: { match: 'new' } })).status).toBe(409);
+    const r = await addOne(c, P().fahd!, { relation: 'wife', name: { given: 'ريم' }, alive: true, options: { match: 'new' } });
+    expect(r.status).toBe(200);
+    const member = await ctx.pool.query('select 1 from membership where person_id = $1 and group_id = $2', [r.body.personId, g!.id]);
+    expect(member.rowCount).toBe(0);
+  });
 });

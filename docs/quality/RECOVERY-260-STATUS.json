@@ -57,7 +57,7 @@
   },
   "REC-15": {
     "status": "Corrected and verified",
-    "evidence": "server block unchanged; non-leaking actionable message (0f44e69); local entry without family name escalated to owner; RecoveryExternalMatch 4/4"
+    "evidence": "server block unchanged; non-leaking actionable message (0f44e69); owner 2026-12-12 (D-289): local add without family name offered after the refusal; RecoveryExternalMatch 4/4, RecoveryLocalAdd 3/3 (implementer-written before the change, failed 2/3 first), API recovery-relatives on PG16"
   },
   "REC-16": {
     "status": "Corrected and verified",
