@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { track } from '../analytics/analytics';
 import type { Pool, PoolClient } from 'pg';
@@ -145,9 +146,38 @@ export class JoinService {
     const about = canEdit ? (await this.pool.query<{ id: string; body: string }>(
       `select r.id, r.body from knowledge_page k join revision r on r.id = k.current_revision_id
         where k.group_id = $1 and r.hidden_by is null and btrim(r.body) <> ''`, [family.id])).rows[0] ?? null : null;
+    // D-291: the link's creator, the family moderator or an admin may revoke the current link.
+    const canRevoke = !!family.invite_slug && (canEdit || !!(await this.pool.query(
+      "select 1 from role_assignment where account_id = $1 and role = 'family_moderator' and scope_type = 'group' and scope_id = $2", [accountId, family.id])).rowCount);
     return { suggestedSlug: suggestFamilySlug(family.name), invite: family.invite_slug ? await this.familyMessage(this.pool, family, family.invite_slug) : null,
-      canEdit, about, publishedAbout: family.invite_about_revision_id !== null,
+      canEdit, canRevoke, about, publishedAbout: family.invite_about_revision_id !== null,
       aboutUpToDate: !!about && about.id === family.invite_about_revision_id };
+  }
+
+  /** D-291: revoke every name of the family link and issue a new one. The link's creator, the family moderator, or an admin. */
+  async revokeFamilyInvite(accountId: string, adminGroup?: string) {
+    return tx(this.pool, async c => {
+      const family = await this.inviteFamily(c, accountId, adminGroup);
+      const { rows: [current] } = await c.query<{ invite_slug: string | null; invite_created_by: string | null }>(
+        'select invite_slug, invite_created_by from kin_group where id = $1 for update', [family.id]);
+      if (!current?.invite_slug) throw new ConflictException({ error: 'family_link_missing' });
+      const moderator = !adminGroup && current.invite_created_by !== accountId && (await c.query(
+        "select 1 from role_assignment where account_id = $1 and role = 'family_moderator' and scope_type = 'group' and scope_id = $2", [accountId, family.id])).rowCount;
+      if (!adminGroup && current.invite_created_by !== accountId && !moderator) throw new ForbiddenException({ error: 'family_link_edit_forbidden' });
+      await c.query('update family_invite_name set revoked_at = now() where group_id = $1 and revoked_at is null', [family.id]);
+      const stem = suggestFamilySlug(family.name).slice(0, 20).replace(/-+$/, '');
+      let fresh: string | null = null;
+      for (let attempt = 0; attempt < 5 && !fresh; attempt++) {
+        const candidate = `${stem}-${randomBytes(3).toString('hex')}`;
+        if (!validFamilySlug(candidate)) continue;
+        const { rowCount } = await c.query('insert into family_invite_name(slug, group_id) values (lower($1), $2) on conflict (slug) do nothing', [candidate, family.id]);
+        if (rowCount) fresh = candidate;
+      }
+      if (!fresh) throw new ConflictException({ error: 'family_slug_taken' });
+      await c.query('update kin_group set invite_slug = $2, invite_created_by = $3 where id = $1', [family.id, fresh, accountId]);
+      await c.query("insert into audit_log(actor_account_id, action, object_ref) values ($1, 'family.invite_revoke', $2)", [accountId, `family:${family.id}`]);
+      return this.familyMessage(c, { ...family, invite_slug: fresh, invite_created_by: accountId }, fresh);
+    });
   }
 
   async familyInviteAvailability(accountId: string, value: unknown, adminGroup?: string) {
@@ -186,7 +216,7 @@ export class JoinService {
       if (!validFamilySlug(slug)) return null;
       const { rows } = await this.pool.query<{ group_id: string }>(
         `with recursive groups(id, merged_into, archived_at) as (
-           select g.id, g.merged_into, g.archived_at from family_invite_name n join kin_group g on g.id = n.group_id where n.slug = lower($1)
+           select g.id, g.merged_into, g.archived_at from family_invite_name n join kin_group g on g.id = n.group_id where n.slug = lower($1) and n.revoked_at is null
            union
            select g.id, g.merged_into, g.archived_at from groups p join kin_group g on g.id = p.merged_into
          ) select id as group_id from groups where merged_into is null and archived_at is null`, [slug]);

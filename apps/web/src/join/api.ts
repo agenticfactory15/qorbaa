@@ -62,6 +62,8 @@ export interface FamilyInviteSettings {
   suggestedSlug: string;
   invite: FamilyInvite | null;
   canEdit: boolean;
+  /** D-291: the link's creator, the family moderator or an admin. */
+  canRevoke?: boolean;
   about: { id: string; body: string } | null;
   publishedAbout: boolean;
   aboutUpToDate: boolean;
@@ -69,6 +71,8 @@ export interface FamilyInviteSettings {
 const familyInvitePath = (groupId?: string) => groupId ? `admin/families/${encodeURIComponent(groupId)}/invite` : 'family/share';
 export const familyInvite = (groupId?: string) => call<FamilyInviteSettings>(familyInvitePath(groupId));
 export const saveFamilyInvite = (slug: string, aboutRevision?: string | null, groupId?: string) => call<FamilyInvite>(familyInvitePath(groupId), { slug, aboutRevision });
+/** D-291: revoke every name of the family link and get a new one. */
+export const revokeFamilyInvite = (groupId?: string) => call<FamilyInvite>(`${familyInvitePath(groupId)}/revoke`, {});
 export const checkFamilyInvite = (slug: string, groupId?: string) => call<{ available: boolean }>(`${familyInvitePath(groupId)}/availability`, { slug });
 export const checkNewFamilyInvite = (slug: string) => call<{ available: boolean }>('admin/families/invite-availability', { slug });
 
@@ -80,7 +84,8 @@ export function joinErrorText(code: string): string {
     case 'family_share_unavailable': return 'يتوفر الرابط عندما يكون حسابك مرتبطًا بعائلة واحدة في الشجرة.';
     case 'family_slug_invalid': return 'اختر اسمًا من ٣ إلى ٣٢ حرفًا إنجليزيًا أو رقمًا. يمكنك استخدام شرطة بين الكلمات.';
     case 'family_slug_taken': return 'اسم الرابط مستخدم. اختر اسمًا آخر.';
-    case 'family_link_edit_forbidden': return 'يمكن لمن أنشأ الرابط أو المشرف العام تعديل صفحة الدعوة.';
+    case 'family_link_edit_forbidden': return 'يمكن لمن أنشأ الرابط أو مشرف العائلة أو المشرف العام تعديله.';
+    case 'family_link_missing': return 'لا يوجد رابط عائلة لإبطاله بعد.';
     case 'family_about_changed': return 'تغيّرت نبذة العائلة. افتح إعدادات الرابط من جديد وراجع النص قبل عرضه.';
     case 'name_invalid': return 'اكتب اسمك واسم أبيك بالحروف.';
     case 'relative_name_invalid': return 'اكتب الاسم الأول بالحروف.';
