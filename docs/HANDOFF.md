@@ -15,7 +15,23 @@
 
 Summary: Integrated R1 release candidate is consolidated on branch `integration/family-apps-r1` (migrations `063–073`, covering `#240–#255` plus owner decisions `U-1..U-8`, `D-280..D-288`, complete `GAP-R5` / `#223` Stages 2–5, E3 consolidation, `U-4` security review & remediation, DB upgrade `001–062 -> 063–073`, 100k GEDCOM benchmark, Chromium Playwright/axe/`U-8` SW verification, and [FAMILY-APPS-INFRA-PLAN.md](operations/FAMILY-APPS-INFRA-PLAN.md)). Nothing is merged to `main` or deployed to production; remaining release gates are physical iOS/Android device verification (`U-2`), Codex verification (`U-4`), and owner-authorized merge/cutover (`U-3`, `U-6`).
 
-## 2026-12-12 · Product recovery #260 (branch `recovery/r1-260`, not merged)
+## 2026-12-12 · Prototype parity #265 (branch `integration/parity-265`, PR pending owner approval)
+
+- #260 recovery (PR #261) is merged and deployed. This branch adds, on top of PR #264's publish-error fixes (refusal texts, 1mb JSON body, no logo sent in name mode):
+  - P1, the relative's journey in a family app: `apps/web/src/member/` (invite → install → notifications → verify → outcome; R1–R7 lead rulings in #265). The API's by-host endpoint now also returns `inviteSlug`.
+  - P2, the founder wizard: the preview keeps the settings, the logo section matches the prototype, and the invite kit shows after publishing.
+  - P3, the landing and home: compact, no empty blocks.
+  - P4, relatives: life review via `GET /api/persons/life-review`; the page reads the existing governance requests route (no alias).
+  - P5, bringing the tree in: results, method, upload, anchor, review, draft, import-done and photo screens.
+  - Fixes from the owner's reports:
+    - the tribe field lost focus on each letter (title focus effect);
+    - the admin family-member search hung (path enumeration replaced by a level walk in `ATTACHED_FAMILY_PERSONS_SQL` and `edit-restriction.ts`).
+- Tests are D-273 (separate author). Results: web 691/691 serial, API 634/634, ops acceptance 18/18, rigs founder 5 and integrated 26.
+  - The rigs need `QORBAA_E2E_CHROMIUM` set to the installed Chrome, because there is no Playwright browser download here.
+- Gallery: `C:\qorbaa\evidence\gallery-265.html`. Screens are Chromium only, NOT device evidence.
+- Open (#265): device and WhatsApp checks; production 4xx and access logging; the relatives «اقتراح» and «أضفتهم مؤخرًا»; the home announcements bar (awaiting the owner's screenshot); the import review keeps the production plan, not the prototype's category tabs (the owner decides).
+
+## 2026-12-12 · Product recovery #260 (branch `recovery/r1-260`, merged as 4b21de6 and deployed)
 
 This branch is one integrated recovery candidate. Nothing is merged or deployed.
 - **Evidence:**
