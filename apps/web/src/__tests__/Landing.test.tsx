@@ -187,14 +187,15 @@ describe('landing page: copy', () => {
     expect(text).toContain('جدك');
   });
 
-  it('W8-06: cards 2, 3 and 4 are labelled as illustrative (D-033); card 3 lists 5 news examples', () => {
+  it('W8-06: cards 2, 3 and 4 are labelled as illustrative (D-033); card 3 lists 3 news examples', () => {
     render(<App />);
     for (const i of [1, 2, 3]) {
       const text = cards()[i]!.textContent ?? '';
       expect(text.includes('أمثلة توضيحية') || text.includes('مثال توضيحي')).toBe(true);
     }
     const items = cards()[2]!.querySelectorAll('ul > li, ol > li');
-    expect(items).toHaveLength(5);
+    // Lead, owner report 2026-12-13: every slide the same size; the news card keeps 3 examples (was 5).
+    expect(items).toHaveLength(3);
   });
 
   it('W8-07: no joined-member counts anywhere on the page (F6-04)', () => {

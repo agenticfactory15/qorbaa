@@ -1066,12 +1066,10 @@ button.nav-item { border: 0; font: inherit; font-size: 12px; font-weight: 600; c
 
 /* WP8 · public page carousel (D-267 F6; approved prototype U01). Tokens only (D-066). */
 .lp-car { overflow: hidden; border-radius: var(--radius-lg); background: var(--surface); border: 1px solid var(--line); }
-/* Owner report 2026-12-13: every slide takes the same space (the tallest), so the slider never changes height. */
-.lp-track { touch-action: pan-y; display: grid; }
-.lp-track > .lp-card { grid-area: 1 / 1; }
+.lp-track { touch-action: pan-y; }
 /* Only the shown slide is in the flow, so the carousel is exactly as tall as that slide: no blank area above or below it. */
 .lp-card { box-sizing: border-box; padding: var(--space-4) var(--space-4) var(--space-2); display: grid; gap: var(--space-2); align-content: start; user-select: none; }
-.lp-card[aria-hidden="true"] { visibility: hidden; }
+.lp-card[aria-hidden="true"] { display: none; }
 .lp-card[aria-hidden="false"] { animation: lp-in .3s ease; }
 @keyframes lp-in { from { opacity: 0; } to { opacity: 1; } }
 .lp-card h2 { margin: 0; font-family: var(--font-display); color: var(--primary); font-size: 22px; line-height: 1.4; }
@@ -1350,3 +1348,14 @@ ul.lp-feed b { color: var(--ink); } ul.lp-feed small { color: var(--muted); font
 .m-sheet .m-steps { margin-block: var(--space-2); }
 /* Owner report 2026-12-13 (prototype wizard): publish and preview stay at hand while scrolling, above the bottom bar. */
 .wizard-dock { position: sticky; bottom: calc(var(--app-bottom-h, 0px) + var(--space-2)); z-index: 4; background: var(--paper); padding-block: var(--space-2); border-top: 1px solid var(--line); }
+
+/* Owner report 2026-12-13: every slide is the same size by design: a one-line title, a two-line description and a
+   fixed illustration box (contents were made to fit it, not stretched to the tallest). */
+.lp-card p { min-height: 52px; }
+.lp-art { height: 212px; display: grid; align-content: center; overflow: hidden; }
+.lp-path { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); }
+.lp-path li { padding: var(--space-1) var(--space-2); border-radius: var(--radius-pill); border: 1px solid var(--line); background: var(--surface); font-size: var(--fs-ui); }
+.lp-path li + li::before { content: '←'; margin-inline-end: var(--space-1); color: var(--muted); }
+.lp-meet { margin: var(--space-2) 0 0; color: var(--primary); font-weight: 700; font-size: var(--fs-ui); }
+.lp-art ul.lp-feed li { padding-block: var(--space-1); }
+.lp-art .lp-news { gap: var(--space-1); }
