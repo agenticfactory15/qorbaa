@@ -166,7 +166,7 @@ export interface LifeReviewPerson { personId: string; name: string; title: strin
 export const getLifeReview = () => call<LifeReviewPerson[]>('persons/life-review', 'GET');
 /** How many of the member's requests still wait for a decision (the count beside «عرض طلباتي»). */
 export async function pendingRequestsCount(): Promise<number> {
-  const list = await call<{ state?: string }[]>('requests/mine', 'GET');
+  const list = await call<{ state?: string }[]>('governance/requests/mine', 'GET');
   return Array.isArray(list) ? list.filter(x => x?.state === 'pending').length : 0;
 }
 export function relativesErrorText(code: string): string {

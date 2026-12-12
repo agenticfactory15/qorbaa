@@ -45,7 +45,8 @@ function mount(items: unknown[], opts: { mother?: boolean; requests?: unknown[];
     if (url.endsWith('/api/tree/focus/me')) return reply(focus);
     if (url.endsWith('/api/tree/kin/me') || url.endsWith('/api/tree/kin/fahd')) return reply(kin);
     if (url.endsWith('/add-options')) return reply(addOpts);
-    if (url.endsWith('/api/requests/mine')) return reply(opts.requests ?? []);
+    // lead #265: the real route; no alias was added
+    if (url.endsWith('/api/governance/requests/mine')) return reply(opts.requests ?? []);
     return reply({});
   });
   vi.stubGlobal('fetch', fetch);
