@@ -178,6 +178,17 @@ function PreviewPhone({
   );
 }
 
+// Production report 2026-12-12: each server refusal says what happened and what to do; an unknown one shows its code.
+const REFUSALS: Record<string, string> = {
+  signed_out: 'انتهت جلستك. سجّل الدخول ثم أعد المحاولة؛ لم يتغير شيء.',
+  not_moderator: 'النشر متاح لمشرف هذه العائلة فقط. اطلب من المشرف العام تعيينك مشرفًا لها؛ لم يتغير شيء.',
+  app_unavailable: 'تطبيق العائلة موقوف أو انتهت فترته، فلا يمكن تعديله الآن. تواصل مع إدارة قُربى؛ لم يتغير شيء.',
+  group_not_found: 'لم نعد نجد هذه العائلة، فقد تكون دُمجت في عائلة أخرى. افتح لوحة العائلة من جديد؛ لم يتغير شيء.',
+  not_family_group: 'لم نعد نجد هذه العائلة، فقد تكون دُمجت في عائلة أخرى. افتح لوحة العائلة من جديد؛ لم يتغير شيء.',
+  feature_disabled: 'تطبيقات العائلات غير متاحة حاليًا؛ لم يتغير شيء.',
+  subdomain_required: 'اكتب عنوان التطبيق أولًا؛ لم يتغير شيء.',
+};
+
 export function AppWizard({ groupId, search }: { groupId?: string; search?: string }) {
   const gid = resolveGroupId(groupId, search);
   const [loading, setLoading] = useState(true);
@@ -365,7 +376,7 @@ export function AppWizard({ groupId, search }: { groupId?: string; search?: stri
                   ? 'حُفظت المسودة لكن تعذّر النشر الآن؛ حاول مجددًا.'
                   : !known && !(e instanceof ApiError && e.status >= 400 && e.status < 500)
                     ? 'لم نتأكد من حفظ التغييرات بسبب الاتصال. راجع المسودة ثم أعد المحاولة.'
-                    : 'تعذّر النشر الآن، لم يتغير شيء.',
+                    : REFUSALS[code] ?? `تعذّر النشر الآن، لم يتغير شيء. (رمز للدعم: ${code})`,
       );
       setConfirmOpen(false);
     } finally {
