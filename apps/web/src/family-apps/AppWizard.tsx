@@ -1,4 +1,4 @@
-import { useEffect, useState, type CSSProperties } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { brandCssVars, checkPrimaryContrast, familyThemes, resolveFamilyTheme } from '@qurba/tokens';
 import { ApiError } from '../auth/api';
 import { Icon } from '../frame/Icon';
@@ -192,6 +192,8 @@ export function AppWizard({ groupId, search }: { groupId?: string; search?: stri
   const [copiedPrompt, setCopiedPrompt] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [busy, setBusy] = useState(false);
+  // #260 REC-17: a synchronous guard; 'busy' takes effect only after a render, so two clicks in one tick both passed.
+  const publishing = useRef(false);
   const [notice, setNotice] = useState<string | null>(null);
   // #260 REC-17: a failed load is not an empty draft; nothing can be published until it loads.
   const [loadFailed, setLoadFailed] = useState(false);
@@ -301,7 +303,8 @@ export function AppWizard({ groupId, search }: { groupId?: string; search?: stri
   }
 
   async function onConfirmPublish() {
-    if (!gid || blockers.length > 0) return;
+    if (!gid || blockers.length > 0 || publishing.current) return;
+    publishing.current = true;
     setBusy(true);
     setError(null);
     setNotice(null);
@@ -356,6 +359,7 @@ export function AppWizard({ groupId, search }: { groupId?: string; search?: stri
       );
       setConfirmOpen(false);
     } finally {
+      publishing.current = false;
       setBusy(false);
     }
   }
