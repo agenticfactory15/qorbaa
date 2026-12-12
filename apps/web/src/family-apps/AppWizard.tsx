@@ -306,6 +306,9 @@ export function AppWizard({ groupId, search }: { groupId?: string; search?: stri
     setError(null);
     setNotice(null);
     let saved = false;
+    // #260 REC-17: the published revision before this attempt, to tell after an ambiguous failure (a timeout after the
+    // server applied the write) whether the publication actually happened. The server stays authoritative.
+    const before = await getDraft(gid).catch(() => null);
     try {
       await saveDraft(gid, {
         ...(addressLocked ? {} : { subdomainLabel: slug }),
@@ -328,7 +331,14 @@ export function AppWizard({ groupId, search }: { groupId?: string; search?: stri
     } catch (e) {
       const code = e instanceof ApiError ? e.code : 'unknown';
       if (code === 'address_locked') setAddressLocked(true);
-      if (saved) await getDraft(gid).catch(() => null);
+      const fresh = await getDraft(gid).catch(() => null);
+      if (fresh) { setStatus(fresh.status); setAddressLocked(fresh.addressLocked); }
+      if (fresh && fresh.status === 'published' && fresh.publishedRevisionId && fresh.publishedRevisionId !== before?.publishedRevisionId && !fresh.hasUnpublishedDraft) {
+        setConfirmOpen(false);
+        setNotice('نُشر التطبيق وحُفظت نسخته بنجاح.');
+        return;
+      }
+      const known = ['subdomain_taken', 'subdomain_invalid', 'contrast_too_low', 'address_locked'].includes(code);
       setError(
         code === 'subdomain_taken'
           ? 'هذا العنوان محجوز لعائلة أخرى، اختر عنوانًا غيره.'
@@ -340,7 +350,9 @@ export function AppWizard({ groupId, search }: { groupId?: string; search?: stri
                 ? 'العنوان ثابت ولا يمكن تغييره بعد تثبيته.'
                 : saved
                   ? 'حُفظت المسودة لكن تعذّر النشر الآن؛ حاول مجددًا.'
-                  : 'تعذّر النشر الآن، لم يتغير شيء.',
+                  : !known && !(e instanceof ApiError && e.status >= 400 && e.status < 500)
+                    ? 'لم نتأكد من حفظ التغييرات بسبب الاتصال. راجع المسودة ثم أعد المحاولة.'
+                    : 'تعذّر النشر الآن، لم يتغير شيء.',
       );
       setConfirmOpen(false);
     } finally {
