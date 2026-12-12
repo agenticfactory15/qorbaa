@@ -19,11 +19,11 @@ const ID = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/;
 async function familyScopes(c: Db, persons: string[], links: boolean): Promise<Set<string>> {
   if (!persons.length) return new Set();
   const r = await c.query<{ fam: string }>(
-    `with recursive attached_reach(curr_id, seen) as (
-       select p.id, array[p.id] from person p
+    `with recursive attached_reach(curr_id, depth) as (
+       select p.id, 1 from person p
         where p.id = any($1::uuid[]) and p.removed_at is null and ${NO_FAMILY_SQL('p')}
-       union all
-       select nxt.person_id, ar.seen || nxt.person_id
+       union
+       select nxt.person_id, ar.depth + 1
          from attached_reach ar
          join person_record pr on pr.person_id = ar.curr_id
          join lateral (
@@ -34,7 +34,7 @@ async function familyScopes(c: Db, persons: string[], links: boolean): Promise<S
             where r.to_record = pr.id and r.type in ('PARENT_OF', 'SPOUSE_OF') and r.status = 'confirmed' and not r.limited_family_link
          ) nxt on true
          join person np on np.id = nxt.person_id and np.removed_at is null
-        where not (nxt.person_id = any(ar.seen)) and cardinality(ar.seen) < 12
+        where ar.depth < 12 -- level walk, not every path (owner report 2026-12-12)
      )
      select m.group_id as fam from membership m join kin_group g on g.id = m.group_id and g.kind = 'family'
       where m.person_id = any($1::uuid[]) and m.basis = 'lineage' and m.status = 'active'
