@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { toArabicDigits } from '@qurba/calendar';
 import { Icon } from '../frame/Icon';
+import { RelativeTime } from '../frame/RelativeTime';
 import { ApiError } from '../auth/api';
 
 // Sharing in the timeline with the author's consent (#32): off by default, asked at save time with the audience shown.
@@ -84,17 +85,23 @@ export function ShareCardView({ s: s0 }: { s: ShareCard }) {
   return (
     <article className="card post share-card" aria-labelledby={`s-${s.id}`}>
       <header className="post-head">
-        <span id={`s-${s.id}`} className="post-author">{s.author.name}</span>
-        {s.author.title && <span className="rel-chip">{s.author.title}</span>}
-        <span className="kind-chip">{s.sourceKind === 'memory' ? 'ذكرى' : s.sourceKind === 'family_event' ? 'تاريخ العائلة' : s.sourceKind === 'gathering' ? 'لقاء' : 'نبذة'}</span>
+        <span className="post-av" aria-hidden="true">{Array.from(s.author.name.trim())[0] ?? ''}</span>
+        <div className="post-who">
+          <span id={`s-${s.id}`} className="post-author">{s.author.name}</span>
+          <span className="post-sub">
+            {s.author.title && <span className="rel-chip">{s.author.title}</span>}
+            <RelativeTime at={s.createdAt} className="post-time" />
+          </span>
+        </div>
+        <span className="kind-chip">{s.sourceKind === 'memory' ? 'ذكرى ومحاسن' : s.sourceKind === 'family_event' ? 'تاريخ العائلة' : s.sourceKind === 'gathering' ? 'لقاء' : 'نبذة'}</span>
       </header>
       <p className="subtitle">{s.title}</p>
       <p className="post-body">{s.body}</p>
       <a className="link-btn" href={s.href}>افتح الصفحة</a>
       {s.mine && <p className="hint">شاركتها مع {AUDIENCE_LABEL[s.audience]}.</p>}
       <div className="post-actions">
-        <button type="button" className={s.liked ? 'act on' : 'act'} aria-pressed={!!s.liked} disabled={busy} aria-label={`${s.liked ? 'أعجبك' : 'أعجبني'}${likes ? ` · ${n(likes)}` : ''}`} onClick={like}><Icon name="like" filled={!!s.liked} />{likes > 0 && <span>{n(likes)}</span>}</button>
-        <button type="button" className={open ? 'act on' : 'act'} aria-expanded={open} aria-label={`تعليق${comments ? ` · ${n(comments)}` : ''}`} onClick={toggle}><Icon name="comment" />{comments > 0 && <span>{n(comments)}</span>}</button>
+        <button type="button" className={s.liked ? 'act on' : 'act'} aria-pressed={!!s.liked} disabled={busy} aria-label={`${s.liked ? 'أعجبك' : 'أعجبني'}${likes ? ` · ${n(likes)}` : ''}`} onClick={like}><Icon name="like" filled={!!s.liked} /><span className={likes > 0 ? 'act-l' : 'act-l word'} aria-hidden="true">{likes > 0 ? n(likes) : 'أعجبني'}</span></button>
+        <button type="button" className={open ? 'act on' : 'act'} aria-expanded={open} aria-label={`تعليق${comments ? ` · ${n(comments)}` : ''}`} onClick={toggle}><Icon name="comment" /><span className={comments > 0 ? 'act-l' : 'act-l word'} aria-hidden="true">{comments > 0 ? n(comments) : 'علّق'}</span></button>
       </div>
       {err && <p className="alert" role="alert">{err}</p>}
       {open && (

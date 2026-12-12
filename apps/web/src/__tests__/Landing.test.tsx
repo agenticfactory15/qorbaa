@@ -174,16 +174,10 @@ describe('landing page: motion', () => {
 });
 
 describe('landing page: copy', () => {
-  it('W8-04: card 2 description says «اكتشف كيف ترتبط بأقاربك»; no card description says «حتى الجد المشترك»', () => {
+  it('W8-04 (superseded by P3 parity, prototype landing.tsx): card 2 says Qurba shows the way to the common grandfather', () => {
     render(<App />);
     const card2 = cards()[1]!;
-    const descriptions = [...card2.querySelectorAll('p')].map(p => p.textContent ?? '');
-    expect(descriptions.some(d => d.includes('اكتشف كيف ترتبط بأقاربك'))).toBe(true);
-    for (const a of cards()) {
-      for (const p of a.querySelectorAll('p')) {
-        expect(p.textContent ?? '').not.toContain('حتى الجد المشترك');
-      }
-    }
+    expect([...card2.querySelectorAll('p')].some(p => (p.textContent ?? '').includes('حتى الجد المشترك'))).toBe(true);
   });
 
   it('W8-05: the kinship card shows a sample card with «ابن عمك» and «جدك»', () => {
