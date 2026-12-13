@@ -4,6 +4,7 @@ import { SessionsService } from '../identity/sessions.service';
 import { InviteSendService } from './invite-send.service';
 import { RelativesService } from './relatives.service';
 import { AddRelativesFlow } from './add-flow.service';
+import { FamilyLinkRequests } from './family-link-requests';
 
 @Controller('persons')
 export class PersonsController {
@@ -12,6 +13,7 @@ export class PersonsController {
     @Inject(RelativesService) private readonly relatives: RelativesService,
     @Inject(InviteSendService) private readonly send: InviteSendService,
     @Inject(AddRelativesFlow) private readonly flow: AddRelativesFlow,
+    @Inject(FamilyLinkRequests) private readonly links: FamilyLinkRequests,
   ) {}
   private async acc(req: Request) { return (await this.sessions.require(req)).accountId; }
 
@@ -25,6 +27,15 @@ export class PersonsController {
   }
   @Post('link-suggestions/:id') @HttpCode(200) async answerSuggestion(@Req() req: Request, @Param('id') id: string, @Body() b: { answer?: unknown }) {
     return this.relatives.answerSuggestion(await this.acc(req), id, b?.answer);
+  }
+  // D-293: link requests between two families: the other side accepts or declines; the asker sees his own.
+  @Get('link-requests/to-verify') async linkRequestsToVerify(@Req() req: Request) { return this.links.toVerify(await this.acc(req)); }
+  @Get('link-requests/mine') async myLinkRequests(@Req() req: Request) { return this.links.mine(await this.acc(req)); }
+  @Post('link-requests/:id/answer') @HttpCode(200) async answerLinkRequest(@Req() req: Request, @Param('id') id: string, @Body() b: { answer?: unknown }) {
+    return this.links.answer(await this.acc(req), id, b?.answer);
+  }
+  @Post('link-requests/:id/withdraw') @HttpCode(200) async withdrawLinkRequest(@Req() req: Request, @Param('id') id: string) {
+    return this.links.withdraw(await this.acc(req), id);
   }
   @Post('invite') @HttpCode(200) async inviteMany(@Req() req: Request, @Body() b: { personIds?: unknown }) { return this.send.prepare(await this.acc(req), b?.personIds); }
   @Get(':id/facts') async facts(@Req() req: Request, @Param('id') id: string) { return this.relatives.getFacts(await this.acc(req), id); }

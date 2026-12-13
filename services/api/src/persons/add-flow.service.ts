@@ -14,7 +14,7 @@ import { RelativesService, type AddRun, type RelationKind } from './relatives.se
  * There is one add path (add()); this file only orders it.
  */
 
-export type Outcome = 'will_create' | 'will_link_existing' | 'will_link_other_family' | 'needs_approval' | 'ask_more_names'
+export type Outcome = 'will_create' | 'will_link_existing' | 'will_link_other_family' | 'will_request_link' | 'needs_approval' | 'ask_more_names'
   | 'possible_family_not_person' | 'already_linked' | 'not_allowed' | 'stale_preview';
 
 type Input = { relation?: unknown; name?: unknown; alive?: unknown; otherParent?: unknown; options?: unknown };
@@ -96,17 +96,18 @@ export class AddRelativesFlow {
     const head = await this.head(accountId, nodeId, b);
     const plan = await this.relatives.add(accountId, nodeId, b.relation, b.name, b.alive, b.otherParent, b.options, { dry: true, skipLimit });
     if (!('dry' in plan)) throw new Error('preview wrote');
-    const outcome: Outcome = plan.existing
+    // D-293: a record for another family is added here and a link request goes to that family.
+    const outcome: Outcome = plan.linkRequest && !plan.needsApproval ? 'will_request_link' : plan.existing
       ? (plan.limited ? 'will_link_other_family' : 'will_link_existing')
       : plan.possibleFamily
         ? 'possible_family_not_person'
         : plan.needsApproval
           ? 'needs_approval'
           : 'will_create';
-    const fingerprint = `${head}.${sign([head, plan.existing, plan.limited, !!plan.needsApproval, !!plan.possibleFamily])}`;
+    const fingerprint = `${head}.${sign([head, plan.existing, plan.limited, !!plan.needsApproval, !!plan.possibleFamily, !!plan.linkRequest])}`;
     return {
       outcome, relationText: await this.text(b, nodeId), needsApproval: !!plan.needsApproval, fingerprint,
-      effect: { creates: !plan.existing, linksExisting: !!plan.existing, otherFamily: plan.limited },
+      effect: { creates: !plan.existing, linksExisting: !!plan.existing, otherFamily: plan.limited || !!plan.linkRequest },
       ...(plan.existing && !plan.limited ? { personId: plan.existing } : {}),
     };
   }

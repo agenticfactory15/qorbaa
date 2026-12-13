@@ -1,4 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
+import { linkInboxText } from '../persons/family-link-requests';
 import type { Pool } from 'pg';
 import { PG } from '../db/db';
 import type { Kinship } from '@qurba/kinship';
@@ -84,6 +85,8 @@ export class InboxService {
         const who = await this.nameOfAccount(v, id, 'أحد أقاربك');
         return { text: `فُتح حسابك برابط استعادة أرسله ${who}. إن لم تكن أنت فأنهِ الأجهزة الغريبة من حسابك وأبلغنا.`, href: '/account' };
       }
+      // D-293: a link request from another family, and its outcome for the one who asked.
+      case 'family_link_request': case 'family_link_result': return id ? linkInboxText(this.pool, this.kinship, v.accountId, kind, id) : null;
       case 'confirm_change': return { text: 'طلب ربط في الشجرة ينتظر تأكيدك.', href: '/confirmations' };
       // #152: a tree change waiting for approval, and its outcome for the one who asked.
       case 'gov_request': {

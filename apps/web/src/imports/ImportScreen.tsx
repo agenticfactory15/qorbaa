@@ -5,7 +5,7 @@ import { Shell } from '../auth/AuthScreens';
 import { FamilyInviteOption } from '../tree/FamilyInviteOption';
 import { ApiError } from '../auth/api';
 import { importFileProblem } from './importFile';
-import { searchTree, type SearchHit } from '../tree/api';
+import { answerLinkRequest, linkRequestsToVerify, searchTree, type LinkRequestToVerify, type SearchHit } from '../tree/api';
 import { pendingClaims, voteClaim, type ClaimAsk } from '../join/api';
 import {
   type TableProblem,
@@ -830,8 +830,13 @@ export function Confirmations() {
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<Record<string, string>>({});
   const [claims, setClaims] = useState<ClaimAsk[]>([]);
+  const [links, setLinks] = useState<LinkRequestToVerify[]>([]);
   useEffect(() => { getPending().then(setList, e => setError(e instanceof ApiError && e.status === 401 ? 'out' : 'offline')); }, []);
   useEffect(() => { pendingClaims().then(setClaims, () => setClaims([])); }, []);
+  useEffect(() => { linkRequestsToVerify().then(v => setLinks(Array.isArray(v) ? v : []), () => setLinks([])); }, []);
+  const answerLink = (id: string, a: 'yes' | 'no') => answerLinkRequest(id, a).then(
+    r => setDone(d => ({ ...d, [id]: r.state === 'linked' ? 'تم الربط. شكرًا لك.' : 'لن يُربط. شكرًا لك.' })),
+    () => setDone(d => ({ ...d, [id]: 'تعذّر الإرسال.' })));
   const answer = (id: string, a: 'yes' | 'dont_know' | 'not_him') => voteClaim(id, a).then(
     r => setDone(d => ({ ...d, [id]: a === 'not_him' ? 'شكرًا. سيراجع المشرف الطلب.' : r.state === 'verified' ? 'تم التحقق. شكرًا لك.' : 'سُجّل جوابك. شكرًا لك.' })),
     () => setDone(d => ({ ...d, [id]: 'تعذّر الإرسال.' })));
@@ -841,7 +846,28 @@ export function Confirmations() {
       <section className="flow">
         <Title>تأكيدات بانتظارك</Title>
         {error === 'offline' && <p className="alert" role="alert">تعذّر الاتصال.</p>}
-        {list && list.length === 0 && claims.length === 0 && <p className="lead">لا شيء ينتظر تأكيدك الآن.</p>}
+        {list && list.length === 0 && claims.length === 0 && links.length === 0 && <p className="lead">لا شيء ينتظر تأكيدك الآن.</p>}
+        {/* D-293: a link between two families waits for this side's acceptance. */}
+        {links.map(l => {
+          const f = l.gender === 'f';
+          return (
+            <article key={l.id} className="card flow">
+              <p className="lead">{l.self
+                ? <>{l.author} يقول إنك {l.relation}، ويطلب ربط سجلّك في شجرته بسجلّك في عائلة {l.family}.</>
+                : <>{l.author} يقول إن <b>{l.typed}</b> {l.relation}، ويطلب ربط{f ? 'ها' : 'ه'} بسجلّ{f ? 'ها' : 'ه'} في شجرة عائلة {l.family}.</>}</p>
+              {l.candidate && !l.self && <p className="hint">السجل المطابق في شجرتكم: <a href={`/tree/${l.candidate.id}`}>{l.candidate.label}</a></p>}
+              {l.matched && !l.candidate && !l.self && <p className="hint">وُجد في شجرتكم سجل مطابق لهذه الأسماء.</p>}
+              {!l.matched && <p className="hint">لم نجد في شجرتكم سجلًا بهذه الأسماء. إن كان{f ? 'ت مسجّلة' : ' مسجّلًا'} باسم آخر فصحّحه ثم ارجع إلى هذه الصفحة.</p>}
+              <p className="hint">يتم الربط بقبولك، ولا يرى صاحب الطلب من شجرتكم إلا ما تسمح به الخصوصية.</p>
+              {done[l.id] ? <p className="note" role="status">{done[l.id]}</p> : (
+                <>
+                  {l.matched && <button type="button" className="btn primary" onClick={() => void answerLink(l.id, 'yes')}>{l.self ? 'نعم، أقبل الربط' : `نعم، ${f ? 'هي' : 'هو'}. أقبل الربط`}</button>}
+                  <button type="button" className="btn quiet" onClick={() => void answerLink(l.id, 'no')}>{l.matched ? 'لا أوافق' : (f ? 'ليست عندنا' : 'ليس عندنا')}</button>
+                </>
+              )}
+            </article>
+          );
+        })}
         {claims.map(c => (
           <article key={c.id} className="card flow">
             <p className="lead">{c.asChild
