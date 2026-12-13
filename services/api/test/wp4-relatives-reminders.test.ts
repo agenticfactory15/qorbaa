@@ -2,18 +2,20 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { addRelative, resetDb, startApp, testUrl, verified, type Ctx } from './helpers';
 
 // WP4 acceptance tests (F5, C6, D-271, D-273):
-// - 13 equal completion items (3 self + 10 family) with weighted score (done=1, partial=0.5, missing/unknown=0, none=excluded)
+// - 9 equal completion items (3 self + 6 family; was 13 before the owner ruling of 2026-12-13) with weighted score (done=1, partial=0.5, missing/unknown=0, none=excluded)
 // - Confirming partial category via PUT /api/profile/declarations { category, state: 'complete' }, and 409 no_relatives_recorded when count === 0
 // - C6 'none' protection (409 relatives_exist) and auto-invalidation when a relative is added
 // - Reminders API (GET /api/reminders, PUT /api/reminders/:key): close/reopen without mutating person/relation/invites,
 //   closing incomplete category excludes it from completion denominator, auto-hide when goal is met
 // - Join ratio independence & existing GET /api/tree/kin/:id grouping
 
-const ALL_13_KEYS = [
+// Lead, owner ruling 2026-12-13 (batch item 9): uncles, aunts, khals and khalas left the completion list, so it has 9
+// items (3 self + 6 family). The declarations API still accepts those keys; they no longer count or remind.
+const ALL_9_KEYS = [
   'birth', 'city', 'phone',
   'father', 'mother', 'spouse', 'brothers', 'sisters', 'children',
-  'paternal_uncles', 'paternal_aunts', 'maternal_uncles', 'maternal_aunts',
 ] as const;
+const UNCLE_KEYS = ['paternal_uncles', 'paternal_aunts', 'maternal_uncles', 'maternal_aunts'];
 
 type ReminderEntry = string | { key: string };
 const reminderKeys = (list: ReminderEntry[]) => list.map(item => (typeof item === 'string' ? item : item.key));
@@ -31,7 +33,7 @@ describe.skipIf(!testUrl)('WP4 completion & reminders (F5, C6, D-273)', () => {
     expect((await http().put('/api/reminders/invite').send({ state: 'closed' })).status).toBe(401);
   });
 
-  it('returns 13 equal items with weighted completion, promotes partial -> complete, and refuses complete when count is 0', async () => {
+  it('returns 9 equal items with weighted completion, promotes partial -> complete, and refuses complete when count is 0', async () => {
     const c = await verified(ctx, 'fahd');
     const r0 = await http().get('/api/profile').set('cookie', c);
     expect(r0.status).toBe(200);
@@ -39,17 +41,17 @@ describe.skipIf(!testUrl)('WP4 completion & reminders (F5, C6, D-273)', () => {
     const items = r0.body.completion.items as Array<{
       key: string; group: 'self' | 'family'; state: string; count?: number; weight?: number; declarable: boolean;
     }>;
-    expect(items).toHaveLength(13);
+    expect(items).toHaveLength(9);
     expect(items.filter(i => i.group === 'self').map(i => i.key)).toEqual(['birth', 'city', 'phone']);
-    expect(new Set(items.map(i => i.key))).toEqual(new Set(ALL_13_KEYS));
+    expect(new Set(items.map(i => i.key))).toEqual(new Set(ALL_9_KEYS));
 
     const item = (k: string) => items.find(i => i.key === k)!;
     expect(item('father')).toMatchObject({ group: 'family', state: 'done', weight: 1 });
     expect(item('sisters')).toMatchObject({ group: 'family', state: 'partial', count: 1, weight: 0.5 });
-    expect(item('paternal_uncles')).toMatchObject({ group: 'family', state: 'partial', count: 1, weight: 0.5 });
+    for (const k of UNCLE_KEYS) expect(items.find(i => i.key === k)).toBeUndefined();
 
     const beforePercent = r0.body.completion.percent as number;
-    expect(beforePercent).toBe(Math.round((100 * 2) / 13));
+    expect(beforePercent).toBe(Math.round((100 * 1.5) / 9)); // father 1 + sisters 0.5
 
     // Confirming 'sisters' promotes it to done (weight 1) and increases completion.percent.
     const r1 = await http().put('/api/profile/declarations').set('cookie', c).send({ category: 'sisters', state: 'complete' });
@@ -57,7 +59,7 @@ describe.skipIf(!testUrl)('WP4 completion & reminders (F5, C6, D-273)', () => {
     const sistersAfter = (r1.body.completion.items as typeof items).find(i => i.key === 'sisters')!;
     expect(sistersAfter).toMatchObject({ key: 'sisters', state: 'done', count: 1, weight: 1 });
     expect(r1.body.completion.percent).toBeGreaterThan(beforePercent);
-    expect(r1.body.completion.percent).toBe(Math.round((100 * 2.5) / 13));
+    expect(r1.body.completion.percent).toBe(Math.round((100 * 2) / 9));
 
     // Confirming 'brothers' when count === 0 fails with 409 no_relatives_recorded.
     const emptyComplete = await http().put('/api/profile/declarations').set('cookie', c).send({ category: 'brothers', state: 'complete' });
@@ -72,32 +74,33 @@ describe.skipIf(!testUrl)('WP4 completion & reminders (F5, C6, D-273)', () => {
     expect(refused.status).toBe(409);
     expect(refused.body).toEqual({ error: 'relatives_exist' });
 
-    // fahd has 0 paternal aunts -> declaring paternal_aunts='none' succeeds and excludes it from the denominator.
+    // Lead, owner ruling 2026-12-13: aunts left the list; the same C6 path is checked on brothers.
+    // fahd has 0 brothers -> declaring brothers='none' succeeds and excludes it from the denominator.
     const beforeFahd = (await http().get('/api/profile').set('cookie', fahdCookie)).body.completion.percent as number;
-    const noneAunts = await http().put('/api/profile/declarations').set('cookie', fahdCookie).send({ category: 'paternal_aunts', state: 'none' });
-    expect(noneAunts.status).toBe(200);
-    expect(noneAunts.body.completion.items.find((i: { key: string }) => i.key === 'paternal_aunts').state).toBe('none');
-    expect(noneAunts.body.completion.percent).toBeGreaterThan(beforeFahd);
+    const noneBrothers = await http().put('/api/profile/declarations').set('cookie', fahdCookie).send({ category: 'brothers', state: 'none' });
+    expect(noneBrothers.status).toBe(200);
+    expect(noneBrothers.body.completion.items.find((i: { key: string }) => i.key === 'brothers').state).toBe('none');
+    expect(noneBrothers.body.completion.percent).toBeGreaterThan(beforeFahd);
 
-    await addRelative(http(), fahdCookie, `/api/persons/${P().abdullah}/relatives`, { relation: 'sister', name: { given: 'حصة' } }).expect(200);
-    const afterAunt = (await http().get('/api/profile').set('cookie', fahdCookie)).body.completion;
-    expect(afterAunt.items.find((i: { key: string }) => i.key === 'paternal_aunts')).toMatchObject({ state: 'partial', count: 1 });
+    await addRelative(http(), fahdCookie, `/api/persons/${P().fahd}/relatives`, { relation: 'brother', name: { given: 'ماجد' } }).expect(200);
+    const afterBrother = (await http().get('/api/profile').set('cookie', fahdCookie)).body.completion;
+    expect(afterBrother.items.find((i: { key: string }) => i.key === 'brothers')).toMatchObject({ state: 'partial', count: 1 });
 
-    // 2) salman has 0 paternal uncles (khalid is saad's only child in seedDemo):
-    //    paternal_uncles='none' succeeds, excludes from denominator, and adding a brother for khalid overrides 'none' -> 'partial' (count: 1).
+    // 2) salman has no children recorded: children='none' succeeds, excludes it from the denominator, and adding a son
+    //    overrides 'none' -> 'partial' (count: 1). (Lead, owner ruling 2026-12-13: was paternal_uncles, now out of the list.)
     const salmanCookie = await verified(ctx, 'salman');
     await http().put('/api/profile/birth').set('cookie', salmanCookie).send({ calendar: 'greg', year: 1998 });
     const beforeSalman = (await http().get('/api/profile').set('cookie', salmanCookie)).body.completion.percent as number;
-    expect(beforeSalman).toBe(Math.round((100 * 2) / 13)); // birth + father = 2 of 13 (15%)
+    expect(beforeSalman).toBe(Math.round((100 * 2) / 9)); // birth + father = 2 of 9
 
-    const noneUncles = await http().put('/api/profile/declarations').set('cookie', salmanCookie).send({ category: 'paternal_uncles', state: 'none' });
-    expect(noneUncles.status).toBe(200);
-    expect(noneUncles.body.completion.items.find((i: { key: string }) => i.key === 'paternal_uncles').state).toBe('none');
-    expect(noneUncles.body.completion.percent).toBe(Math.round((100 * 2) / 12)); // 17% > 15%
+    const noneChildren = await http().put('/api/profile/declarations').set('cookie', salmanCookie).send({ category: 'children', state: 'none' });
+    expect(noneChildren.status).toBe(200);
+    expect(noneChildren.body.completion.items.find((i: { key: string }) => i.key === 'children').state).toBe('none');
+    expect(noneChildren.body.completion.percent).toBe(Math.round((100 * 2) / 8));
 
-    await addRelative(http(), salmanCookie, `/api/persons/${P().khalid}/relatives`, { relation: 'brother', name: { given: 'فواز' } }).expect(200);
-    const afterUncle = (await http().get('/api/profile').set('cookie', salmanCookie)).body.completion;
-    expect(afterUncle.items.find((i: { key: string }) => i.key === 'paternal_uncles')).toMatchObject({ state: 'partial', count: 1 });
+    await addRelative(http(), salmanCookie, `/api/persons/${P().salman}/relatives`, { relation: 'son', name: { given: 'فواز' } }).expect(200);
+    const afterChild = (await http().get('/api/profile').set('cookie', salmanCookie)).body.completion;
+    expect(afterChild.items.find((i: { key: string }) => i.key === 'children')).toMatchObject({ state: 'partial', count: 1 });
   });
 
   it('manages reminders (close/reopen) without mutating tree/invites and auto-hides personal & invite when goals are met', async () => {
@@ -112,7 +115,8 @@ describe.skipIf(!testUrl)('WP4 completion & reminders (F5, C6, D-273)', () => {
     const active0 = reminderKeys(initialRem.body.active);
     expect(active0).toContain('invite');
     expect(active0).toContain('personal');
-    expect(active0).toContain('paternal_aunts');
+    expect(active0).toContain('brothers');
+    for (const k of UNCLE_KEYS) expect(active0).not.toContain(k); // Lead, owner ruling 2026-12-13
     expect(active0).not.toContain('father'); // father is already done
     expect(reminderKeys(initialRem.body.closed)).toEqual([]);
 
@@ -139,25 +143,25 @@ describe.skipIf(!testUrl)('WP4 completion & reminders (F5, C6, D-273)', () => {
     expect(profileAfterInviteClose.completion.invites).toEqual({ joined: 0, total: 2 });
     expect(profileAfterInviteClose.completion.percent).toBe(beforeProfile.completion.percent);
 
-    // Close incomplete category 'paternal_aunts' -> placed in closed, no person/relation mutation, and does NOT inflate completion.percent or set allDone (owner 2026-12-11 correction).
-    const closeAunts = await http().put('/api/reminders/paternal_aunts').set('cookie', c).send({ state: 'closed' });
-    expect(closeAunts.status).toBe(200);
+    // Close incomplete category 'brothers' -> placed in closed, no person/relation mutation, and does NOT inflate completion.percent or set allDone (owner 2026-12-11 correction).
+    const closeBrothers = await http().put('/api/reminders/brothers').set('cookie', c).send({ state: 'closed' });
+    expect(closeBrothers.status).toBe(200);
     expect(await counts()).toMatchObject({ persons: beforeCounts.persons, relations: beforeCounts.relations });
 
-    const remAfterAunts = await http().get('/api/reminders').set('cookie', c);
-    expect(reminderKeys(remAfterAunts.body.active)).not.toContain('paternal_aunts');
-    expect(reminderKeys(remAfterAunts.body.closed)).toContain('paternal_aunts');
+    const remAfterBrothers = await http().get('/api/reminders').set('cookie', c);
+    expect(reminderKeys(remAfterBrothers.body.active)).not.toContain('brothers');
+    expect(reminderKeys(remAfterBrothers.body.closed)).toContain('brothers');
 
-    const profileClosedAunts = (await http().get('/api/profile').set('cookie', c)).body;
-    expect(profileClosedAunts.completion.percent).toBe(beforeProfile.completion.percent);
-    expect(profileClosedAunts.completion.allDone).toBe(false);
+    const profileClosedBrothers = (await http().get('/api/profile').set('cookie', c)).body;
+    expect(profileClosedBrothers.completion.percent).toBe(beforeProfile.completion.percent);
+    expect(profileClosedBrothers.completion.allDone).toBe(false);
 
-    // Reopen 'paternal_aunts' -> back in active, completion unchanged.
-    const reopenAunts = await http().put('/api/reminders/paternal_aunts').set('cookie', c).send({ state: 'open' });
-    expect(reopenAunts.status).toBe(200);
+    // Reopen 'brothers' -> back in active, completion unchanged.
+    const reopenBrothers = await http().put('/api/reminders/brothers').set('cookie', c).send({ state: 'open' });
+    expect(reopenBrothers.status).toBe(200);
     const remReopened = await http().get('/api/reminders').set('cookie', c);
-    expect(reminderKeys(remReopened.body.active)).toContain('paternal_aunts');
-    expect(reminderKeys(remReopened.body.closed)).not.toContain('paternal_aunts');
+    expect(reminderKeys(remReopened.body.active)).toContain('brothers');
+    expect(reminderKeys(remReopened.body.closed)).not.toContain('brothers');
     expect((await http().get('/api/profile').set('cookie', c)).body.completion.percent).toBe(beforeProfile.completion.percent);
 
     // Auto-hide 'personal': close 'personal', then complete birth, city, and phone -> hidden from BOTH active and closed.

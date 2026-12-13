@@ -50,20 +50,17 @@ function mount(items: unknown[]) {
 const entry = (name: RegExp) => screen.queryByRole('button', { name }) ?? screen.queryByRole('link', { name });
 
 describe('recovery #260: relatives page integrates missing slots, add and invite state (REC-12)', () => {
-  it('F5-03/UX31: «ينقص شجرتك» lists the missing slots with a contextual add each', async () => {
+  // Lead, owner ruling 2026-12-13 (batch item 10): the relatives page keeps only the relatives, collapsed. The
+  // «ينقص شجرتك» slots and the completion part left it (completion stays on /profile/complete). Superseded assertions
+  // now check the slots are gone and that the general add still opens the dialog.
+  it('owner 2026-12-13: no «ينقص شجرتك» slots even when categories are missing; «أضف قريبًا» still opens the dialog', async () => {
     mount([item('mother', 'family', 'missing'), item('sisters', 'family', 'missing', { count: 0, declarable: true }), item('children', 'family', 'missing', { count: 0, declarable: true }), item('father', 'family', 'done')]);
-    expect(await screen.findByRole('heading', { name: 'ينقص شجرتك' })).toBeTruthy();
-    expect(entry(/أضف أمك/)).toBeTruthy();
-    expect(entry(/أضف أختًا/)).toBeTruthy();
-    expect(entry(/أضف ابنًا أو بنتًا/)).toBeTruthy();
-  });
-
-  it('UX31: a slot opens the add dialog with that relation already chosen', async () => {
-    mount([item('mother', 'family', 'missing'), item('sisters', 'family', 'missing', { count: 0, declarable: true })]);
-    await screen.findByRole('heading', { name: 'ينقص شجرتك' });
-    fireEvent.click(entry(/أضف أمك/)!);
-    const dialog = await screen.findByRole('dialog', { name: /أضف قريبًا/ });
-    expect((within(dialog).getByLabelText('أم') as HTMLInputElement).checked).toBe(true);
+    await screen.findByRole('heading', { name: 'أقاربي' });
+    expect(screen.queryByRole('heading', { name: 'ينقص شجرتك' })).toBeNull();
+    expect(entry(/أضف أمك/)).toBeNull();
+    expect(entry(/أضف أختًا/)).toBeNull();
+    fireEvent.click(entry(/^أضف قريبًا$/)!);
+    expect(await screen.findByRole('dialog', { name: /أضف قريبًا/ })).toBeTruthy();
   });
 
   it('UX31: a completed or not-applicable category yields no slot', async () => {
@@ -87,8 +84,10 @@ describe('recovery #260: relatives page integrates missing slots, add and invite
     expect(within(row('سعد')).queryByRole('button', { name: /ادعُ/ })).toBeNull();
   });
 
-  it('F5-03/F5-05: the page keeps its link to the completion screen', async () => {
+  // Lead, owner ruling 2026-12-13 (batch item 10): the completion part left the relatives page.
+  it('owner 2026-12-13: the relatives page no longer carries the completion part', async () => {
     mount([item('mother', 'family', 'done')]);
-    expect((await screen.findByRole('link', { name: 'اكتمال بياناتك' })).getAttribute('href')).toMatch(/^\/profile\/complete/);
+    await screen.findByRole('heading', { name: 'أقاربي' });
+    expect(screen.queryByRole('link', { name: /اكتمال بياناتك/ })).toBeNull();
   });
 });

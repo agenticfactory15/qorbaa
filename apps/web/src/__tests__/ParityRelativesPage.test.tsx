@@ -58,44 +58,18 @@ const entry = (name: RegExp | string) => screen.queryByRole('button', { name }) 
 const req = (id: string, state: string) => ({ id, state, category: 'tree', summary: { kind: 'add_relative' }, at: '2026-12-01T10:00:00Z' });
 
 describe('P4 /relatives (prototype relatives.tsx, p-relatives-*)', () => {
-  it('shows the member\'s own completion percentage beside «اكتمال بياناتك»', async () => {
-    mount([item('mother', 'family', 'missing')], { percent: 40 });
+  // Lead, owner ruling 2026-12-13 (batch item 10): the relatives page keeps only the relatives, collapsed. The
+  // completion percentage, the «ينقص شجرتك» slots (aunts, khals …) and the separate bulk-add entry left it; the
+  // superseded assertions now check they are absent and that the page writes nothing on load.
+  it('owner 2026-12-13: no completion percentage, no missing-slot entries, no separate bulk-add entry', async () => {
+    const { fetch } = mount([item('mother', 'family', 'missing'), item('paternal_aunts', 'family', 'missing', { count: 0, declarable: true }), item('maternal_uncles', 'family', 'missing', { count: 0, declarable: true })], { percent: 40, mother: true });
     await screen.findByRole('heading', { name: 'أقاربي' });
-    expect(await screen.findByText(/٤٠٪/)).toBeTruthy();
-    expect(screen.getByRole('link', { name: /اكتمال بياناتك/ })).toBeTruthy();
-  });
-
-  it('«ينقص شجرتك» offers «أضف عمة (أخت أبيك)» for the father when paternal_aunts is missing, and saves nothing by opening it', async () => {
-    const { fetch } = mount([item('mother', 'family', 'missing'), item('paternal_aunts', 'family', 'missing', { count: 0, declarable: true })]);
-    await screen.findByRole('heading', { name: 'ينقص شجرتك' });
-    fireEvent.click(entry('أضف عمة (أخت أبيك)')!);
-    const dialog = await screen.findByRole('dialog', { name: /أضف قريبًا/ });
-    expect(dialog.getAttribute('aria-label')).toContain('عبدالله');
-    expect(writes(fetch)).toHaveLength(0);
-  });
-
-  it('«أضف خالًا (أخا أمك)» is offered only when the mother is registered, and opens the dialog for her', async () => {
-    const items = [item('sisters', 'family', 'missing', { count: 0, declarable: true }), item('maternal_uncles', 'family', 'missing', { count: 0, declarable: true })];
-    mount(items, { mother: true });
-    await screen.findByRole('heading', { name: 'ينقص شجرتك' });
-    fireEvent.click(entry('أضف خالًا (أخا أمك)')!);
-    const dialog = await screen.findByRole('dialog', { name: /أضف قريبًا/ });
-    expect(dialog.getAttribute('aria-label')).toContain('لطيفة');
-  });
-
-  it('no «أضف خالًا (أخا أمك)» while the mother is not registered', async () => {
-    mount([item('maternal_uncles', 'family', 'missing', { count: 0, declarable: true }), item('mother', 'family', 'missing')]);
-    await screen.findByRole('heading', { name: 'ينقص شجرتك' });
+    expect(screen.queryByText(/٤٠٪/)).toBeNull();
+    expect(screen.queryByRole('link', { name: /اكتمال بياناتك/ })).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'ينقص شجرتك' })).toBeNull();
+    expect(entry('أضف عمة (أخت أبيك)')).toBeNull();
     expect(entry('أضف خالًا (أخا أمك)')).toBeNull();
-    expect(entry('أضف أمك')).toBeTruthy();
-  });
-
-  it('«أضف عدة أبناء أو إخوة معًا» opens the add dialog in the bulk mode', async () => {
-    const { fetch } = mount([item('mother', 'family', 'done')]);
-    await screen.findByRole('heading', { name: 'أقاربي' });
-    fireEvent.click(entry('أضف عدة أبناء أو إخوة معًا')!);
-    const dialog = await screen.findByRole('dialog', { name: /أضف قريبًا/ });
-    expect(within(dialog).getAllByTestId('batch-row').length).toBeGreaterThan(0);
+    expect(entry('أضف عدة أبناء أو إخوة معًا')).toBeNull();
     expect(writes(fetch)).toHaveLength(0);
   });
 
@@ -106,10 +80,11 @@ describe('P4 /relatives (prototype relatives.tsx, p-relatives-*)', () => {
     expect(link.getAttribute('href')).toBe('/requests');
   });
 
-  it('«عرض طلباتي» has no count when nothing is pending', async () => {
+  // Lead, owner ruling 2026-12-13 (batch item 10): the page shows only the relatives; the requests link appears only
+  // while something is pending.
+  it('owner 2026-12-13: no «عرض طلباتي» link when nothing is pending', async () => {
     mount([item('mother', 'family', 'done')], { requests: [req('r3', 'applied')] });
     await screen.findByRole('heading', { name: 'أقاربي' });
-    const link = await screen.findByRole('link', { name: /^عرض طلباتي$/ });
-    expect(link.getAttribute('href')).toBe('/requests');
+    expect(screen.queryByRole('link', { name: /عرض طلباتي/ })).toBeNull();
   });
 });
