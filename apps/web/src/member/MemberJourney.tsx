@@ -641,7 +641,7 @@ function PublicVerify({ app, slug, general, step, setStep, onGiven, onVerified, 
 }
 
 /** GAP-R3, D-279: whose first name the personal invite's check asks for (never a name the invite shows). */
-const CHECK_WORD = { father: 'والدك', grandfather: 'جدك لأبيك', mother: 'والدتك', husband: 'زوجك', child: 'أحد أبنائك أو بناتك' } as const;
+const CHECK_WORD = { father: 'والدك', grandfather: 'جدك لأبيك', mother: 'والدتك', husband: 'زوجك', child: 'أحد أبنائك أو بناتك', sibling: 'أحد إخوتك أو أخواتك', uncle: 'أحد أعمامك' } as const;
 
 /** Personal invite: the invite fixes the place; only the identity is checked (R2: the existing check, one field). */
 function Personal({ app, token, view, general, onVerified, onPending, onNotMe, onLocked }: {

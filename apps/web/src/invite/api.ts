@@ -11,7 +11,7 @@ export interface InviteView {
   attemptsLeft: number;
   returning?: boolean;
   /** Whose first name the check asks for (GAP-R3, D-279); never a name the invite shows. */
-  checkWith?: 'father' | 'grandfather' | 'mother' | 'husband' | 'child';
+  checkWith?: 'father' | 'grandfather' | 'mother' | 'husband' | 'child' | 'sibling' | 'uncle';
   /** No safe question: the relatives confirm instead (F4-04). */
   fallback?: 'relatives_confirm';
 }
