@@ -11,6 +11,7 @@ import '@fontsource/amiri/arabic-700.css';
 import '@qurba/tokens/tokens.css';
 import './styles/app.css';
 import { Root } from './Root';
+import { SoftNav } from './frame/SoftNav';
 import { applyTheme } from './frame/theme';
 import { cachedHostIdentity, loadHostBranding } from './family-apps/branding';
 import { OfflineScreen, SuspendedScreen } from './member/HostProblem';
@@ -79,7 +80,7 @@ async function start() {
       pageview(location.pathname);
       if (me && app?.id) void syncPushRegistration(app.id);
     });
-    root.render(<StrictMode><Root /></StrictMode>);
+    root.render(<StrictMode><SoftNav render={(path, search) => <Root path={path} search={search} />} /></StrictMode>);
     if (app?.id) {
       const id = app.id;
       const signal = (kind: 'appinstalled' | 'standalone_launch') => { void recordAppSignal(id, kind).catch(() => undefined); };
