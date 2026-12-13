@@ -21,6 +21,7 @@ import { suggestLinks } from './cross-family-join';
 import { GovernanceService, type Effect } from '../governance/governance.service';
 import { familyOfPerson } from '../changes/executed';
 import { isInScope } from '../access/scope-check';
+import { fileLinkRequest, findLinkCandidate, saveFamilyReference } from './family-link-requests';
 
 // Add a relative from any node (FR-013): father, mother, brother, sister, son, daughter, husband, wife; milk mother as the
 // milk option (recorded on addition, D-158). Changes to an existing parent are handled separately (FR-026).
@@ -147,23 +148,18 @@ export class RelativesService {
       if (answer === 'no') return { linked: false };
       await c.query('select id from person where id = $1 for update', [row.person_id]);
       if (!await this.editableConnection(c, row.person_id)) throw new ConflictException({ error: 'relative_family_unavailable' });
-      await this.saveFamilyReference(c, account, row.person_id, row.family_id, row.candidate_id, { suggestion: id });
-      return { linked: true };
+      // D-293: the member who joined there accepts the link (she or he is the other side).
+      const src = (await c.query<{ given: string }>('select given from person_name where person_id = $1', [row.person_id])).rows[0];
+      await fileLinkRequest(c, this.kinship, { author: account, person: row.person_id, family: row.family_id, candidate: row.candidate_id, relation: 'relative',
+        typed: { given: src?.given ?? '', ancestors: [], family: null } });
+      return { linked: false, linkRequest: true };
     });
   }
 
-  private async saveFamilyReference(c: Db, account: string, person: string, family: string, matched: string | null, extra: Record<string, unknown> = {}) {
-    const previous = (await c.query<{ change_set_id: string; family_id: string; matched_person_id: string | null }>(
-      'select change_set_id, family_id, matched_person_id from person_family_link where person_id = $1', [person])).rows[0];
-    if (previous?.family_id === family && previous.matched_person_id === matched) return;
-    if (previous) await c.query("update change_set set state = 'reverted' where id = $1", [previous.change_set_id]);
-    const changeId = await changeSet(c, account, 'relative.family_reference',
-      { person, family, matched, limited: true, previous: previous?.change_set_id, ...extra });
-    await c.query(
-      `insert into person_family_link (person_id, family_id, matched_person_id, change_set_id) values ($1, $2, $3, $4)
-       on conflict (person_id) do update set family_id = excluded.family_id,
-         matched_person_id = excluded.matched_person_id, change_set_id = excluded.change_set_id`, [person, family, matched, changeId]);
+  saveFamilyReference(c: Db, account: string, person: string, family: string, matched: string | null, extra: Record<string, unknown> = {}) {
+    return saveFamilyReference(c, account, person, family, matched, extra);
   }
+
 
   private async pendingLinks(account: string) {
     return (await this.pool.query<{ id: string; node: string; name: string; family: string; ancestors: string[] }>(
@@ -173,6 +169,7 @@ export class RelativesService {
         where cs.author_account_id = $1 and cs.state = 'applied' and p.removed_at is null and p.account_id is null
           and not (cs.payload_json ? 'matched')
           and not exists (select from person_family_link l where l.person_id = p.id)
+          and not exists (select from family_link_request q where q.person_id = p.id and q.state = 'pending') -- D-293: asked, waiting
         order by cs.created_at desc limit 40`, [account])).rows;
   }
 
@@ -218,15 +215,26 @@ export class RelativesService {
         const match = await matchRelative(c, person, family.id, source.gender, source.name, typed,
           ids => this.hiddenMatches(c, kin, me.personId, account, ids), account);
         if (match.kind === 'ambiguous') throw new ConflictException({ error: 'relative_ask_name', ask: match.next });
-        if (match.kind === 'none') throw new ConflictException({ error: 'relative_match_missing' });
-        matchedPerson = match.person.id;
+        // D-293: absent and protected answer the same; the request below is matched privately.
+        if (match.kind === 'none' && b.link !== true) return { matched: false };
+        matchedPerson = match.kind === 'one' ? match.person.id
+          : await findLinkCandidate(c, person, family.id, source.gender, { given: source.name, ancestors: typed, family: family.name }, account);
+        if (b.link !== true) return { matched: true };
+        const gated = await this.gov.gate(account, 'relatives.familyConnection', [person, b], [{ category: 'name_completion', target: person }],
+          { action: 'family_connection', name: await this.label(person), family: familyName }, c);
+        if (gated) return gated;
+        // D-293 (owner, 2026-12-13): linking to a record in another family needs that family's acceptance.
+        await fileLinkRequest(c, this.kinship, { author: account, person, family: family.id, candidate: matchedPerson, relation: 'relative',
+          typed: { given: source.name, ancestors: typed, family: family.name } });
+        return { matched: false, linkRequest: true };
       }
-      if (b.link !== true) return { matched: !!matchedPerson };
+      if (b.link !== true) return { matched: false };
       const gated = await this.gov.gate(account, 'relatives.familyConnection', [person, b], [{ category: 'name_completion', target: person }],
         { action: 'family_connection', name: await this.label(person), family: familyName }, c);
       if (gated) return gated;
-      await this.saveFamilyReference(c, account, person, family.id, matchedPerson);
-      return { matched: !!matchedPerson };
+      // The family alone (its name, no person in its tree) is this tree's own fact and is saved directly.
+      await this.saveFamilyReference(c, account, person, family.id, null);
+      return { matched: false };
     });
   }
 
@@ -634,6 +642,10 @@ export class RelativesService {
           }
         }
       }
+      // D-293 (owner, 2026-12-13): a link into another family's tree needs acceptance from both sides. The record is added
+      // in this tree and a link request goes to the other family; whether a matching record exists there is never told.
+      const linkFamily = smart && !inferred && isId(opts.familyId) && opts.familyId !== nodeGroup && opts.match !== 'new' ? opts.familyId : null;
+      let linkCandidate: string | null = null;
       // A selected external tree must resolve to a visible record. A surname alone is
       // local metadata, but forcing a new record cannot bypass a known external tree.
       const externalTree = !inferred && isId(opts.familyId) && opts.familyId !== nodeGroup;
@@ -641,7 +653,7 @@ export class RelativesService {
         ? await relativeFamilies(c, name.family, nodeGroup)
         : [];
       const forcingExternalCopy = matchingFamilies.length > 0 && !matchingFamilies.some(family => family.home);
-      if (forcingExternalCopy || (externalTree && (!smart || opts.match === 'new' || !matchGroup))) {
+      if (forcingExternalCopy || (externalTree && (!smart || opts.match === 'new' || (!matchGroup && !linkFamily)))) {
         throw new ConflictException({ error: 'relative_match_missing' });
       }
       if (groupId && (smart || !name.family)) name.family = (await c.query<{ name: string }>('select name from kin_group where id = $1', [groupId])).rows[0]!.name;
@@ -651,13 +663,15 @@ export class RelativesService {
       const typed = ancestors.slice(0, incomplete < 0 ? ancestors.length : incomplete) as string[];
       let existing: { id: string; component: string | null } | null = null;
       let limited = false;
+      // A link request carries at least the father's name, so the other family can tell who is meant.
+      if (linkFamily && !typed.length) throw new ConflictException({ error: 'relative_ask_name', ask: 2 });
       if (smart && opts.match !== 'new') {
         const { rows: [owner] } = await c.query<{ component_id: string; member: boolean }>(
           `select p.component_id, exists (select from membership m where m.person_id = p.id and m.group_id = $2) as member
              from person p where p.id = $1`, [nodeId, matchGroup]);
         if (matchGroup && !owner?.member && !inferred && !possibleFamily && !typed.length) throw new ConflictException({ error: 'relative_ask_name', ask: 2 });
         if (possibleFamily && !typed.length) {
-          if (opts.match === 'link') throw new ConflictException({ error: 'relative_match_missing' });
+          if (opts.match === 'link' && !linkFamily) throw new ConflictException({ error: 'relative_match_missing' });
         } else {
           const me = (await personOfAccount(c, accountId))!.personId;
           const result = await matchRelative(
@@ -665,17 +679,30 @@ export class RelativesService {
             ids => this.hiddenMatches(c, kin, me, accountId, ids), accountId,
           );
           if (result.kind === 'ambiguous') throw new ConflictException({ error: 'relative_ask_name', ask: result.next });
-          if (result.kind === 'one') {
+          if (result.kind === 'one' && linkFamily && result.person.component !== owner?.component_id) {
+            // Another family's record, visible or not: asked, never linked directly (D-293).
+            if (!typed.length) throw new ConflictException({ error: 'relative_ask_name', ask: 2 });
+            linkCandidate = result.person.id;
+            // Already linked to this record (an earlier direct link or accepted request): nothing to ask again.
+            const pr = await rec(linkCandidate);
+            const pair: ['PARENT_OF' | 'SPOUSE_OF', string, string] | null = kind === 'wife' ? ['SPOUSE_OF', node, pr] : kind === 'husband' ? ['SPOUSE_OF', pr, node]
+              : kind === 'father' || kind === 'mother' ? ['PARENT_OF', pr, node] : child ? ['PARENT_OF', node, pr] : null;
+            if (pair && await this.checkExistingLink(c, ...pair)) throw new ConflictException({ error: 'relative_already_linked' });
+          } else if (result.kind === 'one') {
             limited = result.person.component !== owner?.component_id;
             if (limited && !typed.length) throw new ConflictException({ error: 'relative_ask_name', ask: 2 });
             if (opts.match !== 'link' && !dry) throw new ConflictException({ error: 'relative_match_found' });
             existing = result.person;
+          } else if (linkFamily) {
+            // None the member may see: the request still goes, matched privately (a woman hidden by D-101 is found here).
+            linkCandidate = await findLinkCandidate(c, nodeId, linkFamily, gender, { given: name.given, ancestors: typed, family: name.family ?? null }, accountId);
           } else if (opts.match === 'link' || (matchGroup && !owner?.member && !inferred && !possibleFamily)) {
             throw new ConflictException({ error: 'relative_match_missing' });
           }
         }
       }
-      if (externalTree && !existing) throw new ConflictException({ error: 'relative_match_missing' });
+      if (externalTree && !existing && !linkFamily) throw new ConflictException({ error: 'relative_match_missing' });
+      const linkRequest = !!linkFamily && !existing;
       if (existing) {
         const { rows: [target] } = await c.query<{ component_id: string }>(
           `select component_id from person where id = $1 and removed_at is null${dry ? '' : ' for update'}`, [existing.id]);
@@ -707,7 +734,7 @@ export class RelativesService {
           if (!fresh) throw new ConflictException({ error: 'relative_already_linked' });
         }
       }
-      if (dry) return { dry: true as const, kind, existing: existing?.id ?? null, limited, possibleFamily: !existing && possibleFamily, needsApproval: await this.gov.wouldGate(accountId, effects, c) };
+      if (dry) return { dry: true as const, kind, existing: existing?.id ?? null, limited, possibleFamily: !existing && possibleFamily && !linkRequest, linkRequest, needsApproval: await this.gov.wouldGate(accountId, effects, c) };
       const govArgs = run.govOp === 'profile.addKin'
         ? [...(run.govArgs ?? []), opts.match === 'link' ? 'link' : 'search']
         : run.govArgs ?? [nodeId, kindIn, nameIn, aliveIn, otherParentIn ?? null, optsIn ?? null];
@@ -769,8 +796,12 @@ export class RelativesService {
       if (existing && kind !== 'milk_mother' && !inserted) throw new ConflictException({ error: 'relative_already_linked' });
       // A member who links a relative in another tree may be recorded there already (owner's report, 2026-11-24).
       if (limited) await suggestLinks(c, nodeId);
+      if (linkRequest) {
+        await fileLinkRequest(c, this.kinship, { author: accountId, person: p.personId, family: linkFamily!, candidate: linkCandidate, relation: kind,
+          typed: { given: name.given, ancestors: typed, family: name.family ?? null } });
+      }
       await this.gov.recordDomainEffect(c, 'relatives.add');
-      return { personId: p.personId, name: name.given, alive: life === 'alive' ? true : life === 'deceased' ? false : null, matched: !!existing, limited };
+      return { personId: p.personId, name: name.given, alive: life === 'alive' ? true : life === 'deceased' ? false : null, matched: !!existing, limited, ...(linkRequest ? { linkRequest: true } : {}) };
     }).then(async r => {
       if ('pending' in r || 'dry' in r) return r;
       // D-101 still applies: say so when the new person is not shown to this member, instead of seeming to vanish.

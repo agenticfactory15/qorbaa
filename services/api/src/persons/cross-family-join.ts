@@ -90,7 +90,18 @@ export async function suggestLinks(c: Db, personId: string): Promise<void> {
               join person_record a2 on a2.id = r2.from_record join person_record b2 on b2.id = r2.to_record
              where r1.limited_family_link and r1.status = 'confirmed'
                and ((b1.person_id = me.id and b2.person_id = s.id and a2.person_id = a1.person_id)
-                 or (a1.person_id = me.id and a2.person_id = s.id and b2.person_id = b1.person_id))))
+                 or (a1.person_id = me.id and a2.person_id = s.id and b2.person_id = b1.person_id)))
+          -- D-293: the same, when her link to him is an accepted family reference (her record of him matched to his)
+          or exists (
+            select from person_family_link l
+              join person_record xr on xr.person_id = l.person_id
+              join relation r1 on (r1.from_record = xr.id or r1.to_record = xr.id) and r1.status = 'confirmed' and not r1.limited_family_link
+              join person_record o1 on o1.id = case when r1.from_record = xr.id then r1.to_record else r1.from_record end
+              join person_record hr on hr.person_id = l.matched_person_id
+              join relation r2 on r2.type = r1.type and r2.status = 'confirmed' and not r2.limited_family_link
+                and (r2.from_record = hr.id or r2.to_record = hr.id) and ((r2.to_record = hr.id) = (r1.to_record = xr.id))
+              join person_record o2 on o2.id = case when r2.from_record = hr.id then r2.to_record else r2.from_record end
+             where o1.person_id = me.id and o2.person_id = s.id))
       order by s.id limit 20`, [personId, group.name])).rows;
   for (const candidate of candidates) {
     const match = await matchRelative(c, candidate.id, family, joined.gender, joined.given, (candidate.ancestors ?? []).filter(Boolean));

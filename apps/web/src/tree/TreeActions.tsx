@@ -253,6 +253,7 @@ export function AddRelativeSheet({ node, onClose, onAdded, initial = null, bulk 
       else failed(err, mode);
     } finally { setBusy(false); }
   }
+  const linkFamilyName = () => (familyResults?.find(x => x.id === selectedFamily)?.name ?? family.trim()).replace(/^عائلة\s+/, '');
   function failed(err: unknown, mode: 'search' | 'link' | 'new') {
     {
       if (err instanceof ApiError && err.code === 'same_name' && typeof err.detail.personId === 'string' && mode !== 'link') {
@@ -352,6 +353,7 @@ export function AddRelativeSheet({ node, onClose, onAdded, initial = null, bulk 
     will_create: 'سيُضاف سجل جديد',
     will_link_existing: 'سيُربط بسجل موجود',
     will_link_other_family: 'سيُربط بعائلة أخرى',
+    will_request_link: 'يُرسل طلب ربط للعائلة الأخرى',
     possible_family_not_person: 'عائلة محتملة فقط',
     needs_approval: 'يحتاج موافقة',
     not_allowed: 'غير مسموح',
@@ -462,8 +464,10 @@ export function AddRelativeSheet({ node, onClose, onAdded, initial = null, bulk 
           </div>
         ) : added ? (
           <div className="flow">
-            <h3 className="title">{relation === 'milk_mother' ? 'سُجّلت صلة الرضاع' : added.matched ? 'رُبطت الصلة بالسجل الموجود' : 'تمت الإضافة'}</h3>
-            <p className="note" role="status">{relation === 'milk_mother' ? 'سُجّلت صلة الرضاع.' : added.matched ? 'رُبطت الصلة بالسجل الموجود.' : `أُضيف ${added.name} إلى الشجرة.`}</p>
+            <h3 className="title">{relation === 'milk_mother' ? 'سُجّلت صلة الرضاع' : added.linkRequest ? 'أُرسل طلب الربط' : added.matched ? 'رُبطت الصلة بالسجل الموجود' : 'تمت الإضافة'}</h3>
+            <p className="note" role="status">{relation === 'milk_mother' ? 'سُجّلت صلة الرضاع.' : added.linkRequest
+              ? `أُضيف ${added.name} إلى شجرتك، وأُرسل طلب الربط إلى عائلة ${linkFamilyName()} لتتحقق منه. يصلك إشعار حين تُجيب.`
+              : added.matched ? 'رُبطت الصلة بالسجل الموجود.' : `أُضيف ${added.name} إلى الشجرة.`}</p>
             {gain > 0 && <p className="m-proof">{`+${toArabicDigits(gain)}٪ في اكتمال بياناتك`}</p>}
             {added.hiddenFromYou && <p className="hint">تظهر في الشجرة باسم «كريمة» حسب إعداد الخصوصية.</p>}
             {added.limited && <a className="btn quiet" href="/tree/family-connections">عرض الأقارب المقرّبين عبر العائلات</a>}
@@ -479,11 +483,14 @@ export function AddRelativeSheet({ node, onClose, onAdded, initial = null, bulk 
             <p className="note"><b>{given}</b> · {review.preview.relationText}{alive === false ? ' · متوفى رحمه الله' : ''}</p>
             {review.preview.outcome === 'will_link_existing' && <p className="note">وجدنا سجلًا مطابقًا. تُربط الصلة به، ولا يُنشأ سجل مكرر.</p>}
             {review.preview.outcome === 'will_link_other_family' && <p className="note">وجدنا سجله في شجرة عائلته الأصلية. تُربط الصلة بسجله بدل إنشاء سجل جديد، ويبقى في شجرة عائلته.</p>}
+            {/* D-293: a link between two families needs acceptance from both sides. */}
+            {review.preview.outcome === 'will_request_link' && <p className="note">{`يُضاف ${given.trim()} في شجرتك، ويُرسل طلب ربط إلى عائلة ${linkFamilyName()} لتتحقق منه. يتم الربط بشجرتها بعد قبولها.`}</p>}
             {review.preview.outcome === 'possible_family_not_person' && <p className="note">طُوبقت العائلة المحتملة فقط ولم يُعثر على سجل مؤكد للشخص بعد؛ عند التأكيد يُحفظ سجل محلي ويمكن ربطه لاحقًا.</p>}
             {review.preview.needsApproval && <p className="note">تحتاج هذه الإضافة موافقة وفق قواعد العائلة، فتُرسل للمراجعة بعد التأكيد.</p>}
             <div className="row-btns">
               <button type="button" className="btn primary" disabled={busy} onClick={confirmReview}>
-                {review.preview.outcome === 'will_link_existing' || review.preview.outcome === 'will_link_other_family' ? 'أكّد الربط' : 'أكّد الإضافة'}</button>
+                {review.preview.outcome === 'will_link_existing' || review.preview.outcome === 'will_link_other_family' ? 'أكّد الربط'
+                  : review.preview.outcome === 'will_request_link' ? 'أضف وأرسل طلب الربط' : 'أكّد الإضافة'}</button>
               {review.preview.outcome === 'will_link_existing' && review.mode === 'search' && (
                 <button type="button" className="btn quiet" disabled={busy} onClick={() => { setReview(null); void submit(null, 'new'); }}>أضف شخصًا آخر بهذا الاسم</button>)}
               <button type="button" className="btn quiet" disabled={busy} onClick={() => setReview(null)}>عدّل البيانات</button>

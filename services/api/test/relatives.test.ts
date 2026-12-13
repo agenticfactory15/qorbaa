@@ -35,7 +35,11 @@ describe.skipIf(!testUrl)('relatives and invitations', () => {
     expect(choices.body).toEqual([{ id: group!.id, name: 'عائلة المثال', tribe: null, about: null, home: false }]);
     const body = { relation: 'wife', name: { given: 'ريم', family: 'عائلة المثال', father: 'زيد' }, options: { familyId: group!.id, match: 'search' } };
     await add({ ...body, name: { given: 'ريم', family: 'عائلة المثال' } }).expect(409, { error: 'relative_ask_name', ask: 2 });
-    await add(body).expect(409, { error: 'relative_match_missing' });
+    // Lead, owner ruling 2026-12-13 (D-293): a link into another family's tree is asked, never made directly; absent and
+    // protected records answer the same (REC-15). The preview offers a link request and names no record.
+    const pv = await http().post(`${path}/preview`).set('cookie', c).send(body).expect(200);
+    expect(pv.body.outcome).toBe('will_request_link');
+    expect(JSON.stringify(pv.body)).not.toContain(wife.personId);
     const husband = (await ctx.pool.query('select p.account_id, r.id from person p join person_record r on r.person_id = p.id where p.id = $1', [P().fahd])).rows[0]!;
     const cs = await changeSet(ctx.pool, husband.account_id, 'relative.add_wife', { node: P().fahd, matched: wife.personId, limited: true });
     await addRelation(ctx.pool, 'SPOUSE_OF', husband.id, wife.recordId, 'confirmed', husband.account_id, cs, true);
@@ -70,7 +74,11 @@ describe.skipIf(!testUrl)('relatives and invitations', () => {
     const { rows: [g] } = await ctx.pool.query<{ id: string }>("insert into kin_group(kind,name) values ('family','عائلة المثال') returning id");
     await createPerson(ctx.pool, { name: { given: 'زيد' }, gender: 'm', life: 'alive', createdBy: null, groupId: g!.id });
     const input = { relation: 'wife', name: { given: 'ريم', father: 'زيد', family: 'عائلة المثال' } };
-    await addRelative(http(), c, path, { ...input, options: { match: 'search', familyId: g!.id } }).expect(409, { error: 'relative_match_missing' });
+    // Lead, owner ruling 2026-12-13 (D-293): a link into another family's tree is asked, never made directly; absent and
+    // protected records answer the same (REC-15). 
+    // The search now offers a link request; forcing a substitute record for that family is still refused.
+    const pv = await http().post(`${path}/preview`).set('cookie', c).send({ ...input, options: { match: 'search', familyId: g!.id } }).expect(200);
+    expect(pv.body.outcome).toBe('will_request_link');
     const count = async () => (await ctx.pool.query('select (select count(*) from person) people, (select count(*) from relation) links')).rows[0];
     const before = await count();
     await addRelative(http(), c, path, { ...input, options: { match: 'new', familyId: g!.id } }).expect(409, { error: 'relative_match_missing' });
@@ -100,10 +108,18 @@ describe.skipIf(!testUrl)('relatives and invitations', () => {
     const original = (await links()).rows;
     const input = { familyName: 'عائلة المثال', familyId: g!.id, ancestors: ['زيد'] };
 
-    await http().post(connection).set('cookie', grandson).send({ ...input, ancestors: ['بكر'], link: true }).expect(409);
-    await http().post(connection).set('cookie', grandson).send({ ...input, link: false }).expect(409);
+    // Lead, owner ruling 2026-12-13 (D-293): a link into another family's tree is asked, never made directly; absent and
+    // protected records answer the same (REC-15). 
+    // A wrong name and the right one both send a request (matched privately); nothing is linked before acceptance.
+    const requests = () => ctx.pool.query('select candidate_id, state from family_link_request where person_id = $1', [person]);
+    await http().post(connection).set('cookie', grandson).send({ ...input, ancestors: ['بكر'], link: true }).expect(200, { matched: false, linkRequest: true });
+    expect((await requests()).rows).toEqual([{ candidate_id: null, state: 'pending' }]);
+    await http().post(connection).set('cookie', grandson).send({ ...input, link: false }).expect(200, { matched: false });
     expect((await http().get(facts).set('cookie', grandson).expect(200)).body.familyConnection.linkedFamily).toBeNull();
-    await http().post(connection).set('cookie', grandson).send({ ...input, link: true }).expect(409);
+    await http().post(connection).set('cookie', grandson).send({ ...input, link: true }).expect(200, { matched: false, linkRequest: true });
+    expect((await requests()).rows).toEqual([{ candidate_id: remote.personId, state: 'pending' }]);
+    expect((await http().get(facts).set('cookie', grandson).expect(200)).body.familyConnection.linkedFamily).toBeNull();
+    // A family reference made before D-293 (or after acceptance) keeps working as before.
     const account = (await ctx.pool.query('select account_id from person where id = $1', [P().fahd])).rows[0]!.account_id;
     const cs = await changeSet(ctx.pool, account, 'relative.family_reference', { person, family: g!.id, matched: remote.personId, limited: true });
     await ctx.pool.query('insert into person_family_link(person_id,family_id,matched_person_id,change_set_id) values ($1,$2,$3,$4)',

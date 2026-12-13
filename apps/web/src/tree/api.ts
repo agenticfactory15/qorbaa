@@ -89,7 +89,7 @@ async function post<T>(path: string, body?: unknown): Promise<T> {
 }
 /** Owner's notes 14 and 23: optional details, and the links asked about while adding. */
 export interface AddOptionsIn { sameNameOk?: boolean; spouseOfParent?: boolean; children?: string[]; siblingMother?: string; birth?: YearV | null; death?: YearV | null; kunya?: string; nickname?: string; match?: 'search' | 'link' | 'new'; familyId?: string; shareFather?: boolean; ancestors?: string[] }
-type AddedRelative = { personId: string | null; name: string; alive: boolean | null; hiddenFromYou?: boolean; matched?: boolean; limited?: boolean };
+type AddedRelative = { personId: string | null; name: string; alive: boolean | null; hiddenFromYou?: boolean; matched?: boolean; limited?: boolean; linkRequest?: boolean };
 /** WP2 (contract C2): what an addition would do, without saving anything. */
 export interface AddPreview { outcome: string; relationText: string; needsApproval: boolean; fingerprint?: string; personId?: string; ask?: number | null; reason?: unknown }
 export const previewRelative = (nodeId: string, body: Record<string, unknown>) => post<AddPreview>(`persons/${nodeId}/relatives/preview`, body);
@@ -116,12 +116,19 @@ export const relativeFamilies = (id: string, name: string) => post<RelativeFamil
 /** «هل هي …؟»: a relative recorded here may be the member who joined through another family. */
 export interface LinkSuggestion { id: string; node: string; name: string; family: string; gender: 'm' | 'f'; title: string | null }
 export const limitedRelatives = () => call<{ relatives: { id: string; name: string; relation: string; invitable: boolean }[]; changes: { id: string; relation: string; name?: string }[]; pending: PendingRelative[]; suggestions?: LinkSuggestion[] }>('persons/limited-relatives', 'GET');
-export const answerLinkSuggestion = (id: string, answer: 'yes' | 'no') => post<{ linked: boolean }>(`persons/link-suggestions/${id}`, { answer });
+export const answerLinkSuggestion = (id: string, answer: 'yes' | 'no') => post<{ linked: boolean; linkRequest?: boolean }>(`persons/link-suggestions/${id}`, { answer });
+/** D-293: a link between two families waits for the other side. What I asked for, and what waits for me to verify. */
+export interface MyLinkRequest { id: string; personId: string; relation: string; family: string; name: string; state: 'pending' | 'linked' | 'declined' | 'withdrawn'; at: string; decidedAt: string | null }
+export interface LinkRequestToVerify { id: string; author: string; family: string; relation: string; typed: string; gender: 'm' | 'f'; self: boolean; matched: boolean; candidate: { id: string; label: string } | null; at: string }
+export const myLinkRequests = () => call<MyLinkRequest[]>('persons/link-requests/mine', 'GET');
+export const linkRequestsToVerify = () => call<LinkRequestToVerify[]>('persons/link-requests/to-verify', 'GET');
+export const answerLinkRequest = (id: string, answer: 'yes' | 'no') => post<{ state: string }>(`persons/link-requests/${id}/answer`, { answer });
+export const withdrawLinkRequest = (id: string) => post<{ state: string }>(`persons/link-requests/${id}/withdraw`);
 export const undoLimitedLink = (id: string) => post<{ ok: true }>(`persons/limited-relatives/${id}/undo`);
 export const resolveLimitedLink = (id: string, familyId: string, ancestors: string[], link: boolean, familyOnly?: boolean) =>
-  post<{ matched: boolean }>(`persons/limited-relatives/${id}/resolve`, { familyId, ancestors, link, ...(familyOnly ? { familyOnly } : {}) });
+  post<{ matched: boolean; linkRequest?: boolean }>(`persons/limited-relatives/${id}/resolve`, { familyId, ancestors, link, ...(familyOnly ? { familyOnly } : {}) });
 export const resolveEditedConnection = (id: string, familyName: string, familyId: string, ancestors: string[], link: boolean, familyOnly?: boolean) =>
-  post<{ matched: boolean }>(`persons/${id}/family-connection`, { familyName, familyId, ancestors, link, ...(familyOnly ? { familyOnly } : {}) });
+  post<{ matched: boolean; linkRequest?: boolean }>(`persons/${id}/family-connection`, { familyName, familyId, ancestors, link, ...(familyOnly ? { familyOnly } : {}) });
 export interface AddChoices {
   family?: string | null;
   spouseFamilyKnown?: Record<string, boolean>;

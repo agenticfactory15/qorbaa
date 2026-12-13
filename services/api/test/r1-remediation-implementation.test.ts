@@ -169,30 +169,50 @@ describe.skipIf(!testUrl)('R1 implementation regression', () => {
     const count = async () => (await ctx.pool.query(
       'select (select count(*) from person) people, (select count(*) from relation) links, (select count(*) from gov_request) reviews')).rows[0];
     const input = { relation: 'wife', name: { given: 'ريم', family, father: 'زيد' }, alive: true };
+    // Lead, owner ruling 2026-12-13 (D-293): a link into another family's tree needs that family's acceptance. The
+    // preview offers a link request whether the record is absent (i = 0) or exists and is protected (i = 1): the same
+    // answer, no record named, nothing written. Forcing a substitute record for that family is still refused.
+    const previews: unknown[] = [];
     for (let i = 0; i < 2; i++) {
       const before = await count();
-      for (const match of ['search', 'link', 'new', undefined]) {
+      for (const match of ['search', 'link']) {
         const body = { ...input, options: { match, familyId } };
-        await ctx.http().post(path('fahd') + '/preview').set('Cookie', fahd).send(body).expect(409, refusal);
+        const pv = await ctx.http().post(path('fahd') + '/preview').set('Cookie', fahd).send(body).expect(200);
+        expect(pv.body).toMatchObject({ outcome: 'will_request_link', effect: { creates: true, linksExisting: false } });
+        previews.push({ ...pv.body, fingerprint: undefined });
         await ctx.http().post(path('fahd')).set('Cookie', fahd)
           .send({ ...body, confirm: true, fingerprint: 'invalid' }).expect(409, { error: 'stale_preview', outcome: 'stale_preview' });
       }
+      // Without the matching flow (no match mode) or forcing a new record, another family's tree is still refused.
+      for (const match of ['new', undefined]) await ctx.http().post(path('fahd') + '/preview').set('Cookie', fahd).send({ ...input, options: { match, familyId } }).expect(409, refusal);
       await ctx.http().post(path('fahd') + '/preview').set('Cookie', fahd)
         .send({ ...input, options: { match: 'new' } }).expect(409, refusal);
       expect(await count()).toEqual(before);
       if (i === 0) await person('ريم', 'f');
     }
+    expect(previews.slice(2)).toEqual(previews.slice(0, 2));
 
+    // A visible man in that family: the record is added in her tree and a request goes; the link waits for acceptance.
     const beforeLink = await count();
     const body = { relation: 'husband', name: { given: 'راشد', family, father: 'زيد' }, alive: true,
       options: { match: 'search', familyId } };
     const preview = await ctx.http().post(path('noura') + '/preview').set('Cookie', noura).send(body).expect(200);
-    expect(preview.body).toMatchObject({ outcome: 'will_link_other_family', effect: { creates: false, linksExisting: true } });
-    await ctx.http().post(path('noura')).set('Cookie', noura)
+    expect(preview.body).toMatchObject({ outcome: 'will_request_link', effect: { creates: true, linksExisting: false } });
+    const saved = await ctx.http().post(path('noura')).set('Cookie', noura)
       .send({ ...body, confirm: true, fingerprint: preview.body.fingerprint }).expect(200);
+    expect(saved.body).toMatchObject({ linkRequest: true, matched: false });
     const afterLink = await count();
-    expect(afterLink.people).toBe(beforeLink.people);
+    expect(Number(afterLink.people)).toBe(Number(beforeLink.people) + 1);
     expect(Number(afterLink.links)).toBe(Number(beforeLink.links) + 1);
+    const request = (await ctx.pool.query('select id, candidate_id, state from family_link_request where person_id = $1', [saved.body.personId])).rows[0];
+    expect(request).toMatchObject({ candidate_id: male.personId, state: 'pending' });
+    await ctx.http().get(`/api/tree/family-focus/${male.personId}`).set('Cookie', noura).expect(404);
+    // The other family's moderator accepts; the record is linked to his (a family reference, D-171).
+    const fahdAccount = (await ctx.pool.query('select account_id from person where id = $1', [ctx.demo.persons.fahd])).rows[0].account_id;
+    await ctx.pool.query("insert into role_assignment (account_id, role, scope_type, scope_id) values ($1, 'family_moderator', 'group', $2)", [fahdAccount, familyId]);
+    const list = (await ctx.http().get('/api/persons/link-requests/to-verify').set('Cookie', fahd).expect(200)).body;
+    expect(list).toEqual([expect.objectContaining({ id: request.id, family, matched: true })]);
+    await ctx.http().post(`/api/persons/link-requests/${request.id}/answer`).set('Cookie', fahd).send({ answer: 'yes' }).expect(200, { state: 'linked' });
     const focus = await ctx.http().get(`/api/tree/family-focus/${male.personId}`).set('Cookie', noura).expect(200);
     expect(focus.body.restricted).toBe(true);
   });

@@ -133,6 +133,12 @@ describe.skipIf(!testUrl)('a wife who joins through her own family', () => {
     expect((await connections(fahd)).suggestions).toEqual([]); // no family name: nothing to go on yet
     const { rows: [home] } = await ctx.pool.query<{ group_id: string }>("select group_id from membership where person_id = $1 and basis = 'lineage'", [P().fahd]);
     await addRelative(http(), wife, `/api/persons/${her.wife}/relatives`, { relation: 'husband', name: { given: 'فهد', family: 'الاصطناعي', father: 'عبدالله' }, options: { familyId: home!.group_id, match: 'link' } }).expect(200);
+    // Lead, owner ruling 2026-12-13 (D-293): her link to him is a request that he, the registered person, accepts; the
+    // question about the wife he recorded himself comes once the link exists.
+    expect((await connections(fahd)).suggestions).toEqual([]);
+    const asked = (await http().get('/api/persons/link-requests/to-verify').set('cookie', fahd).expect(200)).body;
+    expect(asked).toEqual([expect.objectContaining({ self: true, matched: true, relation: 'زوجها' })]);
+    await http().post(`/api/persons/link-requests/${asked[0].id}/answer`).set('cookie', fahd).send({ answer: 'yes' }).expect(200, { state: 'linked' });
     expect((await connections(fahd)).suggestions).toEqual([expect.objectContaining({ node: added.body.personId, family: 'المثال' })]);
   });
 

@@ -114,7 +114,7 @@ describe('a relative’s facts (D-104)', () => {
       if (url.endsWith('/relative-families')) return reply([{ id: 'family', name: 'آل المثال', tribe: null, home: false }]);
       const body = JSON.parse(String(init?.body));
       if (body.ancestors.length === 1) return reply({ error: 'relative_ask_name', ask: 3 }, 409);
-      return reply({ matched: true });
+      return reply({ matched: false, linkRequest: true });
     });
     vi.stubGlobal('fetch', fetch);
     const linked = vi.fn();
@@ -127,13 +127,14 @@ describe('a relative’s facts (D-104)', () => {
     fireEvent.change(screen.getByLabelText('اسم عائلته'), { target: { value: 'آل المثال' } });
     fireEvent.click(screen.getByRole('button', { name: 'ابحث عن عائلته' }));
     fireEvent.change(await screen.findByLabelText('اسم الأب'), { target: { value: 'زيد' } });
-    fireEvent.click(screen.getByRole('button', { name: 'ابحث عن السجل' }));
+    // Lead, owner ruling 2026-12-13 (D-293): matching a record in another family is one step that sends a link request
+    // (that family accepts it); no «found» probe, and the request is sent with link: true.
+    fireEvent.click(screen.getByRole('button', { name: 'أرسل طلب الربط' }));
     fireEvent.change(await screen.findByLabelText('اسم الجد'), { target: { value: 'سعد' } });
-    fireEvent.click(screen.getByRole('button', { name: 'ابحث عن السجل' }));
     expect(linked).not.toHaveBeenCalled();
-    const link = await screen.findByRole('button', { name: 'اربط بالسجل الموجود' });
-    await act(async () => { fireEvent.click(link); });
-    expect(linked).toHaveBeenCalledExactlyOnceWith(true);
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'أرسل طلب الربط' })); });
+    expect(linked).toHaveBeenCalledExactlyOnceWith(false);
+    expect(await screen.findByText(/أُرسل طلب الربط إلى عائلة آل المثال/)).toBeTruthy();
     const [url, init] = fetch.mock.lastCall!;
     expect(url).toBe('/api/persons/wife/family-connection');
     expect(JSON.parse(String(init?.body))).toEqual({ familyName: 'آل المثال', familyId: 'family', ancestors: ['زيد', 'سعد'], link: true });
@@ -201,7 +202,9 @@ describe('the family connections list', () => {
     expect((await screen.findByRole('alert')).textContent).toBe('تعذّر تحميل قائمة الأقارب عبر العائلات.');
     fireEvent.click(screen.getByRole('button', { name: 'أعد تحميل القائمة' }));
     expect(await screen.findByText('والد زوجتك')).toBeTruthy();
-    expect(fetch.mock.calls.map(([url]) => url)).toEqual(['/api/persons/limited-relatives', '/api/persons/limited-relatives']);
+    // Lead, owner ruling 2026-12-13 (D-293): the page also reads «طلبات الربط التي أرسلتها» (a read).
+    expect(fetch.mock.calls.map(([url]) => url).filter(u => u !== '/api/persons/link-requests/mine')).toEqual(['/api/persons/limited-relatives', '/api/persons/limited-relatives']);
+    expect(fetch.mock.calls.every(([, init]) => !init?.method || init.method === 'GET')).toBe(true);
   });
 
   it('asks for sign-in when the current session has ended', async () => {

@@ -236,7 +236,11 @@ describe.skipIf(!testUrl)('WP2 part 3: kin preview, add-options, F3-10, C8, F3-1
     const before = await counts();
     const bridgeCount = async () => (await ctx.pool.query('select count(*) from person_family_link')).rows[0].count;
     const bridges = await bridgeCount();
-    await relPreview(c, P().fahd!, famBody).expect(409, { error: 'relative_match_missing' });
+    // Lead, owner ruling 2026-12-13 (D-293): another family's tree is reached only by a link request, which first asks
+    // for the father's name; nothing is written.
+    const asked = await relPreview(c, P().fahd!, famBody).expect(200);
+    expect(asked.body).toMatchObject({ outcome: 'ask_more_names', ask: 2 });
+    expect(asked.body.fingerprint).toBeUndefined();
     await relSave(c, P().fahd!, famBody, 'invalid', true).expect(409, { error: 'stale_preview', outcome: 'stale_preview' });
     expect(await counts()).toEqual(before);
     expect(await bridgeCount()).toBe(bridges);

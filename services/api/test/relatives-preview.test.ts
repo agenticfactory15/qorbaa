@@ -20,7 +20,8 @@ const ASSUME = {
   /** Tables whose row counts must not change on preview (the ones that exist are counted). */
   tables: ['person', 'person_name', 'person_record', 'relation', 'membership', 'change_set', 'audit_log', 'gov_request', 'gov_vote', 'limited_relative_change'],
 };
-const OUTCOMES = ['will_create', 'will_link_existing', 'will_link_other_family', 'needs_approval', 'ask_more_names', 'possible_family_not_person', 'already_linked', 'not_allowed', 'stale_preview'];
+// Lead, owner ruling 2026-12-13 (D-293): 'will_request_link' joins the outcomes.
+const OUTCOMES = ['will_create', 'will_link_existing', 'will_link_other_family', 'will_request_link', 'needs_approval', 'ask_more_names', 'possible_family_not_person', 'already_linked', 'not_allowed', 'stale_preview'];
 
 describe.skipIf(!testUrl)('add relatives: preview, confirm, batch (WP2)', () => {
   const ctx = {} as Ctx;
@@ -68,16 +69,19 @@ describe.skipIf(!testUrl)('add relatives: preview, confirm, batch (WP2)', () => 
     const beforeRefusal = await counts();
     const bridgeCount = async () => (await ctx.pool.query('select count(*) from person_family_link')).rows[0].count;
     const bridges = await bridgeCount();
-    const hidden = await preview(c, P().fahd!, protectedBody).expect(409, { error: 'relative_match_missing' });
-    const absent = await preview(c, P().fahd!, absentBody).expect(409, { error: 'relative_match_missing' });
-    expect(hidden.body).toEqual(absent.body);
+    // Lead, owner ruling 2026-12-13 (D-293): another family's tree is reached by a link request. A protected and an
+    // absent record give the same preview (no record named), and the preview writes nothing.
+    const hidden = await preview(c, P().fahd!, protectedBody).expect(200);
+    const absent = await preview(c, P().fahd!, absentBody).expect(200);
+    expect(hidden.body.outcome).toBe('will_request_link');
+    expect({ ...hidden.body, fingerprint: undefined, relationText: undefined }).toEqual({ ...absent.body, fingerprint: undefined, relationText: undefined });
     expect(JSON.stringify(hidden.body)).not.toContain(wife.personId);
     expect(await counts()).toEqual(beforeRefusal);
     expect(await bridgeCount()).toBe(bridges);
     const cases: [string, string, string, object, string[]][] = [
       ['new son', c, P().fahd!, sonBody(), ['will_create']],
       ['no match', c, P().fahd!, { relation: 'wife', name: { given: 'سلمى' }, options: { match: 'search' } }, ['will_create']],
-      ['visible match in another tree', noura, P().noura!, { relation: 'husband', name: { given: 'راشد', father: 'زيد', family: 'عائلة المثال' }, alive: true, options: { match: 'search', familyId } }, ['will_link_other_family']],
+      ['visible match in another tree', noura, P().noura!, { relation: 'husband', name: { given: 'راشد', father: 'زيد', family: 'عائلة المثال' }, alive: true, options: { match: 'search', familyId } }, ['will_request_link']],
     ];
     for (const [label, session, target, body, expected] of cases) {
       const before = await counts();
@@ -91,7 +95,7 @@ describe.skipIf(!testUrl)('add relatives: preview, confirm, batch (WP2)', () => 
       expect(await counts(), label).toEqual(before);
       expect(await bridgeCount(), label).toBe(bridges);
       if (label === 'visible match in another tree') {
-        expect(r.body.effect).toMatchObject({ creates: false, linksExisting: true });
+        expect(r.body.effect).toMatchObject({ creates: true, linksExisting: false, otherFamily: true }); // D-293: asked, not linked
       }
     }
   });
