@@ -15,7 +15,24 @@
 
 Summary: Integrated R1 release candidate is consolidated on branch `integration/family-apps-r1` (migrations `063–073`, covering `#240–#255` plus owner decisions `U-1..U-8`, `D-280..D-288`, complete `GAP-R5` / `#223` Stages 2–5, E3 consolidation, `U-4` security review & remediation, DB upgrade `001–062 -> 063–073`, 100k GEDCOM benchmark, Chromium Playwright/axe/`U-8` SW verification, and [FAMILY-APPS-INFRA-PLAN.md](operations/FAMILY-APPS-INFRA-PLAN.md)). Nothing is merged to `main` or deployed to production; remaining release gates are physical iOS/Android device verification (`U-2`), Codex verification (`U-4`), and owner-authorized merge/cutover (`U-3`, `U-6`).
 
-## 2026-12-12 · Prototype parity #265 (branch `integration/parity-265`, PR pending owner approval)
+## 2026-12-13 · Family app address is the invitation (PR #267, merged as 848c80b, deploy run 49049100686)
+
+- **D-292.** The app address (`https://<app>.qorbaa.com/`) is the family's invitation. In a browser it starts the member journey; crawlers get the app name and icon from `GET /api/og/app` through the new Caddy route `@apppreview`.
+  - A family with a published app never shows `/f/`. Families on general Qurba keep `/f/<name>`, and old `/f/` links keep opening.
+  - Publishing makes sure the family has an internal link name. Migration 077 backfills it for apps already published.
+- **Other fixes:**
+  - the import pre-fills the founder from the profile (`ancestorNames`);
+  - `/family-setup?intent=app` goes straight to the wizard;
+  - the wizard's actions are docked;
+  - the six landing slides are one fixed size;
+  - add relative: first name, then father, then family; the button is «أضف»; and a plain message when the family is found but the person is not.
+- **OPERATOR, still open:** run `sudo python3 /opt/qurba/source/ops/oracle/server/install.py` on the server, then redeploy. Until then WhatsApp previews of the app address are the generic ones.
+  - Then verify: `curl -A WhatsApp https://alkhald5555.qorbaa.com/` shows the app name and icon; `/api/family-apps/by-host` returns an inviteSlug.
+- **Not verified on a device.** Chromium only.
+- **Still open from #265:** device and WhatsApp checks, production logging, the relatives «اقتراح» and «أضفتهم مؤخرًا», and the import review tabs (owner's decision).
+- **Local note:** the API test «twenty parallel wrong passwords» times out at 5s on the lead's machine; it passes in CI.
+
+## 2026-12-12 · Prototype parity #265 (branch `integration/parity-265`, merged as 3dca9fa and deployed)
 
 - #260 recovery (PR #261) is merged and deployed. This branch adds, on top of PR #264's publish-error fixes (refusal texts, 1mb JSON body, no logo sent in name mode):
   - P1, the relative's journey in a family app: `apps/web/src/member/` (invite → install → notifications → verify → outcome; R1–R7 lead rulings in #265). The API's by-host endpoint now also returns `inviteSlug`.
