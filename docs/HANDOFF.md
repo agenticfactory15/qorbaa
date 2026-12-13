@@ -15,6 +15,23 @@
 
 Summary: Integrated R1 release candidate is consolidated on branch `integration/family-apps-r1` (migrations `063–073`, covering `#240–#255` plus owner decisions `U-1..U-8`, `D-280..D-288`, complete `GAP-R5` / `#223` Stages 2–5, E3 consolidation, `U-4` security review & remediation, DB upgrade `001–062 -> 063–073`, 100k GEDCOM benchmark, Chromium Playwright/axe/`U-8` SW verification, and [FAMILY-APPS-INFRA-PLAN.md](operations/FAMILY-APPS-INFRA-PLAN.md)). Nothing is merged to `main` or deployed to production; remaining release gates are physical iOS/Android device verification (`U-2`), Codex verification (`U-4`), and owner-authorized merge/cutover (`U-3`, `U-6`).
 
+## 2026-12-13 · Link requests between two families (D-293, branch `feat/family-link-request`, PR stacked on #269)
+
+- **D-293.** Adding a relative into another family's tree no longer links directly. The record is added in the asker's tree, and a `family_link_request` (migration 078) goes to the other side. The asker gets the same answer whether a match exists or is protected (D-101).
+  - Who accepts: the person when registered; else the registered close relatives in that family (mahrams only, for a woman); else the family moderator.
+  - Acceptance writes a family reference (`person_family_link`, D-171), so the restricted view applies. The asker can withdraw.
+  - Code: `services/api/src/persons/family-link-requests.ts`, `add()` and `resolveEditedConnection`/`answerSuggestion` in `relatives.service.ts`. Screens: the add sheet, `RelativeFamilyMatch` (one step), `/tree/family-connections` (my requests) and `/confirmations` (to verify). Inbox kinds: `family_link_request`, `family_link_result`.
+  - Known limit: a family with no registered relative of the person and no moderator has nobody to accept; the request waits.
+- **Owner batch of 2026-12-13 (PR #269, `fix/owner-batch-1213`):** 18 items, covering:
+  - the member journey;
+  - add relative;
+  - completion (9 items; uncles and aunts removed);
+  - the relatives page;
+  - previews with the family icon for `/i/`;
+  - push binding for any signed-in member.
+- **OPERATOR after #269 deploys:** the Caddyfile changed. Run `install.py` again, then redeploy.
+- **Not verified on a device.** Chromium only.
+
 ## 2026-12-13 · Family app address is the invitation (PR #267, merged as 848c80b, deploy run 49049100686)
 
 - **D-292.** The app address (`https://<app>.qorbaa.com/`) is the family's invitation. In a browser it starts the member journey; crawlers get the app name and icon from `GET /api/og/app` through the new Caddy route `@apppreview`.
@@ -26,7 +43,7 @@ Summary: Integrated R1 release candidate is consolidated on branch `integration/
   - the wizard's actions are docked;
   - the six landing slides are one fixed size;
   - add relative: first name, then father, then family; the button is «أضف»; and a plain message when the family is found but the person is not.
-- **OPERATOR, still open:** run `sudo python3 /opt/qurba/source/ops/oracle/server/install.py` on the server, then redeploy. Until then WhatsApp previews of the app address are the generic ones.
+- **OPERATOR, done 2026-12-13:** `install.py` was run and the app redeployed (run 49055882989). WhatsApp previews of the app address show the app name and icon (verified with a WhatsApp user agent).
   - Then verify: `curl -A WhatsApp https://alkhald5555.qorbaa.com/` shows the app name and icon; `/api/family-apps/by-host` returns an inviteSlug.
 - **Not verified on a device.** Chromium only.
 - **Still open from #265:** device and WhatsApp checks, production logging, the relatives «اقتراح» and «أضفتهم مؤخرًا», and the import review tabs (owner's decision).
