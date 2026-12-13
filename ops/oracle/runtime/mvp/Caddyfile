@@ -36,8 +36,9 @@ https://localhost:8443 {
 	}
 	# Owner decision 2026-12-13: a family app's own address is its invitation; crawlers of that address get the app's
 	# name and icon from the API (Qurba's own address gets the general preview). People keep receiving the app below.
+	# Owner report 2026-12-13: personal invitations (/i/<token>) on the app address show the same app preview (no names).
 	@apppreview {
-		path /
+		path_regexp apppreview ^/(i/[A-Za-z0-9_-]{4,150}/?)?$
 		header_regexp User-Agent (?i)(whatsapp|facebookexternalhit|facebot|twitterbot|telegrambot|slackbot|discordbot|linkedinbot|skypeuripreview|applebot)
 	}
 	handle @apppreview {
