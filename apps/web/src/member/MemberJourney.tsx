@@ -127,7 +127,9 @@ export function MemberJourney({ entry, fallback }: { entry: Entry; fallback?: Re
         setSigned(true);
         const next = await outcome(true);
         if (next !== 'continue') return settle(next);
-        if (entry.kind === 'root') return settle('home');
+        // Owner report 2026-12-13 (slowness): a signed-in member on the app's home goes straight to it, now and on every
+        // later page (no splash, no journey): the device counts as welcomed for this app.
+        if (entry.kind === 'root' || fallback) { if (app.id) store.set(WELCOMED, app.id); return go('home'); }
       }
       if (!installed) { if (entry.kind === 'personal') settle(inApp ? 'wa-open' : 'invite'); return; }
       if (entry.kind === 'root' && device() === 'iphone') {
