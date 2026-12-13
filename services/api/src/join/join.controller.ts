@@ -49,6 +49,11 @@ export class JoinController {
   }
   @Get('join/tribes') async tribes(@Req() req: Request, @Query('q') q: string) { return this.join.tribes(ip(req), q); }
   @Get('join/link/:token') async link(@Param('token') token: string) { return this.join.linkInfo(token); }
+  /** Owner decision 2026-12-13: the edge sends link-preview crawlers of a family app's own address here. */
+  @Get('og/app') async appPreview(@Req() req: Request, @Res() res: Response) {
+    const preview = await this.join.appPreview(requestOrigin(req));
+    res.status(200).type('text/html; charset=utf-8').set('cache-control', 'public, max-age=300').send(previewHtml(preview));
+  }
   /** D-290: the edge sends link-preview crawlers of /f/:slug here; people never see this page. */
   @Get('og/f/:slug') async linkPreview(@Req() req: Request, @Param('slug') slug: string, @Res() res: Response) {
     const preview = await this.join.linkPreview(slug, requestOrigin(req));

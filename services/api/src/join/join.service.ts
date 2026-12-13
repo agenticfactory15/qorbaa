@@ -130,7 +130,8 @@ export class JoinService {
         `update family_app set first_exposed_at = coalesce(first_exposed_at, now())
           where kin_group_id = $1 and status = 'published' and entitlement_state in ('trial','active','grace')
           returning subdomain_label, branding->>'name' as app_name`, [family.id]);
-      if (app) { linkUrl.hostname = `${app.subdomain_label}.${linkUrl.hostname}`; appName = app.app_name?.trim().slice(0, 60) || null; }
+      // D-292: a family with a published app is invited by the app's own address, nothing after it.
+      if (app) { linkUrl.hostname = `${app.subdomain_label}.${linkUrl.hostname}`; linkUrl.pathname = '/'; appName = app.app_name?.trim().slice(0, 60) || null; }
     }
     const link = linkUrl.toString();
     // #260 REC-06: a name already written as «عائلة …» is not prefixed twice.
@@ -232,6 +233,19 @@ export class JoinService {
   }
 
   /** D-290: the crawler preview of /f/:slug. `origin` is the request's verified origin (general or a family app host). */
+  /** Owner decision 2026-12-13: the published app's own address is the invitation; its crawler preview names the app. */
+  async appPreview(origin: string | null): Promise<LinkPreview> {
+    const central = appOrigin();
+    const app = await publishedHost(this.pool, origin);
+    const base = app && origin ? origin : central;
+    if (app) {
+      const { rows: [row] } = await this.pool.query<{ name: string | null }>("select branding->>'name' as name from family_app where id = $1", [app.id]);
+      const name = row?.name?.trim().slice(0, 60);
+      if (name) return { title: name, description: 'انضم إلى شجرة عائلتك ومجتمعها', image: `${base}/api/family-apps/${app.id}/icon/512.png`, url: base + '/' };
+    }
+    return { ...GENERAL_PREVIEW, image: `${base}/og-image.png`, url: base + '/' };
+  }
+
   async linkPreview(slug: string, origin: string | null): Promise<LinkPreview> {
     const central = appOrigin();
     const generic = (base: string): LinkPreview => ({ ...GENERAL_PREVIEW, image: `${base}/og-image.png`, url: base + '/' });

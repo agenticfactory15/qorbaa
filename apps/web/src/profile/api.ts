@@ -8,6 +8,7 @@ export interface CitySelection { id: number; country: string; name: string; regi
 export interface Profile {
   gender: 'm' | 'f';
   givenName: string;
+  ancestorNames?: string[];
   nickname?: string | null;
   kunya?: string | null;
   birth: { calendar: 'hijri_umq' | 'greg'; year: number } | null;

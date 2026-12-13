@@ -37,7 +37,7 @@ async function refuse() {
   const bodies = setup();
   fireEvent.click(await screen.findByLabelText('زوجة'));
   type('الاسم الأول', 'سلمى');
-  type('اسم عائلة القريب (إن كنت تعرفها)', 'المثال');
+  type('اسم العائلة (إن كنت تعرفها)', 'المثال');
   fireEvent.click(screen.getByLabelText('لا أعرف'));
   await act(async () => { fireEvent.click(document.querySelector('form button[type="submit"]') as HTMLButtonElement); });
   await screen.findByRole('alert');

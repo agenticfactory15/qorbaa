@@ -2,7 +2,6 @@
 // auto-advance pauses after any interaction and never runs under reduced motion; no controls inside the cards.
 // Example data is illustrative and labelled so (D-033). Only features that work today are described (D-027).
 import { useEffect, useRef, useState, type PointerEvent } from 'react';
-import { KinshipDetail } from '../tree/KinshipView';
 
 const Example = () => <small className="lp-ex">أمثلة توضيحية</small>;
 
@@ -18,35 +17,24 @@ const Net = () => (
   </div>
 );
 
-// Illustrative only: Qorbaa's own kinship card (KinshipDetail, unchanged) fed a made-up cousin.
-const step = (id: string, name: string, title: string | null) => ({ id, name, gender: 'm' as const, title });
-const COUSIN = {
-  id: 'x', name: 'سعد بن خالد', title: 'ابن عمك',
-  path: [step('a', 'أبوك ناصر', 'أبوك'), step('b', 'جدك سليمان', 'جدك'), step('c', 'عمك خالد', 'عمك'), step('d', 'سعد', 'ابن عمك')],
-  meeting: { up: 2, down: 2, ancestor: step('g', 'سليمان بن عبدالله', 'جدك'), mine: [step('a', 'ناصر', 'أبوك')], theirs: [step('c', 'خالد', 'عمك'), step('d', 'سعد', 'ابن عمك')] },
-} as unknown as Parameters<typeof KinshipDetail>[0]['person'];
-
+// Owner report 2026-12-13: every slide the same size; the kinship example is a short path, not the full card.
+const PATH = [['أنت', ''], ['أبوك ناصر', 'k-f'], ['جدك سليمان', 'k-f'], ['عمك خالد', 'k-f'], ['ابن عمك سعد', 'k-f']] as const;
 const Kinship = () => (
   <div className="lp-kinship">
     <div className="lp-sides" aria-hidden="true"><span className="k-f">من جهة أبيك</span><span className="k-m">من جهة أمك</span><span className="k-i">أصهارك</span></div>
-    <div className="lp-kincard"><KinshipDetail person={COUSIN} /></div>
+    <ol className="lp-path" aria-label="مثال: صلتك بابن عمك">{PATH.map(([n, k]) => <li key={n} className={k}>{n}</li>)}</ol>
+    <p className="lp-meet">الجد المشترك: سليمان</p>
     <Example />
   </div>
 );
-
 const NEWS = [
-  ['🤲', 'أحد أقاربك يحتاج مساعدة في سداد فاتورة', 'يبقى الاسم مستورًا حفظًا للكرامة، والدعم عبر حساب صندوق العائلة'],
-  ['🏆', 'ابن عمك سعد حقق المركز الأول في لعبة الذاكرة', 'ويتحداك أن تتجاوز نتيجته'],
+  ['🤲', 'قريب لك يحتاج مساعدة', 'يبقى الاسم مستورًا، والدعم عبر صندوق العائلة'],
+  ['🏆', 'ابن عمك سعد تصدّر لعبة الذاكرة', 'ويتحداك أن تتجاوز نتيجته'],
   ['🌿', 'رُزق خالك إبراهيم بمولود', 'شارك أقاربك التهنئة'],
-  ['🌳', 'أضافت عمتك ٢٤ اسمًا إلى شجرة العائلة', 'ساهمت في استكمال الشجرة'],
-  ['🗓️', 'دعوة إلى لقاء العائلة السنوي', 'الجمعة القادمة بعد العصر'],
 ];
 
 const Games = () => (
   <div className="lp-games">
-    <div className="lp-board" aria-hidden="true">
-      {['🌴', '', '🐪', '🌴', '', '⭐', '', '🐪', '⭐', '', '🏠', ''].map((x, i) => <span key={i} className={x ? 'up' : ''}>{x}</span>)}
-    </div>
     <ol className="lp-champs">
       <li><span aria-hidden="true">🥇</span><b>بطل الأسبوع</b><span>ابن عمك سعد · ٩٨٠ نقطة</span></li>
       <li><span aria-hidden="true">🏆</span><b>العائلة البطلة</b><span>عائلة الوادي · تتصدر تحدي الشهر</span></li>
@@ -56,7 +44,7 @@ const Games = () => (
 );
 
 const CARDS = [
-  { t: 'شجرة عائلتك... وعالم أقاربك', d: 'شبكة اجتماعية عائلية، أنت مركزها وأقاربك من حولك. أقاربك من جهة أبيك وأمك وأصهارك.', art: <Net /> },
+  { t: 'شجرة عائلتك... وعالم أقاربك', d: 'شبكة عائلية أنت مركزها، وحولك أقاربك من جهة أبيك وأمك وأصهارك.', art: <Net /> },
   { t: 'اعرف صلتك بكل قريب', d: 'من جهة أبيك أو أمك أو أصهارك: تعرض قُربى الطريق بينكما حتى الجد المشترك.', art: <Kinship /> },
   { t: 'لست مجرد اسم في شجرة', d: 'لكل فرد حسابه الخاص، يتابع أخبار أقاربه ومناسباتهم ويشارك فيها.', art: (
     <div className="lp-news">
@@ -66,9 +54,9 @@ const CARDS = [
       <Example />
     </div>) },
   { t: 'ألعاب وتحديات تجمع العائلة', d: 'العب مع أقاربك، وتنافس على لقب بطل العائلة، ونافس العائلات الأخرى.', art: <Games /> },
-  { t: 'مجتمع عائلي ينبض بالحياة', d: 'كل ما يجمعك بأقاربك، في مكان واحد.', art: (
+  { t: 'مجتمع عائلي ينبض بالحياة', d: 'كل ما يجمعك بأقاربك من أنساب وأخبار ولقاءات، في مكان واحد.', art: (
     <ul className="lp-svc" aria-label="خدمات قُربى">{[['🌳', 'الأنساب'], ['📰', 'الأخبار'], ['💬', 'التواصل'], ['🤲', 'الإحسان'], ['🗓️', 'اللقاءات'], ['🏆', 'التحديات']].map(([i, n]) => <li key={n}><span aria-hidden="true">{i}</span>{n}</li>)}</ul>) },
-  { t: 'تواصل بخصوصية واطمئنان', d: 'خصوصيتك بيدك.', art: (
+  { t: 'تواصل بخصوصية واطمئنان', d: 'خصوصيتك بيدك: تختار من يرى رقمك وبياناتك من أقاربك.', art: (
     <div className="lp-priv" aria-hidden="true">
       <div><span>من يرى رقم جوالك؟</span><b>أقاربي المقربون</b></div>
       <div><span>صور النساء وبياناتهن</span><b>المحارم ونساء العائلة</b></div>
@@ -111,7 +99,7 @@ export function LandingCarousel() {
       <div className="lp-track" onPointerDown={e => { setPaused(true); down(e); }} onPointerUp={up}>
         {CARDS.map((c, n) => (
           <article key={c.t} className="lp-card" aria-roledescription="بطاقة" aria-label={`${n + 1} من ${CARDS.length}`} aria-hidden={n !== i}>
-            <h2>{c.t}</h2><p>{c.d}</p>{c.art}
+            <h2>{c.t}</h2><p>{c.d}</p><div className="lp-art">{c.art}</div>
           </article>))}
       </div>
       <div className="lp-ctrl">

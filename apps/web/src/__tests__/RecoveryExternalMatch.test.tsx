@@ -6,7 +6,7 @@ import { AddRelativeSheet } from '../tree/TreeActions';
 // Requirement: when the add-relative preview (or add) answers 409 {error:'relative_match_missing'} for a wife with a typed family name, the user sees a
 // message that (i) does not reveal whether the person exists or is protected, (ii) names an actionable next step (more ancestor names, or «أقصد عائلة أخرى»),
 // and (iii) leaves the sheet usable (fields editable, the submit button not stuck disabled, a retry sends a second request).
-// Shape assumed as in RecoveryAddRelative.test.tsx: <AddRelativeSheet node=... />, wife radio «زوجة», fields «الاسم الأول» and «اسم عائلة القريب (إن كنت تعرفها)»,
+// Shape assumed as in RecoveryAddRelative.test.tsx: <AddRelativeSheet node=... />, wife radio «زوجة», fields «الاسم الأول» and «اسم العائلة (إن كنت تعرفها)»,
 // life radio «لا أعرف», the message rendered in role="alert" (or any visible text node).
 // AMBIGUOUS (not asserted): exact wording; whether the message is an alert or a note. The test scans all visible text of the sheet for the forbidden claims.
 const reply = (body: unknown, status = 200) => Promise.resolve(new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } }));
@@ -34,7 +34,7 @@ async function trigger() {
   const fetch = setup();
   fireEvent.click(await screen.findByLabelText('زوجة'));
   type('الاسم الأول', 'سلمى');
-  type('اسم عائلة القريب (إن كنت تعرفها)', 'المثال');
+  type('اسم العائلة (إن كنت تعرفها)', 'المثال');
   fireEvent.click(screen.getByLabelText('لا أعرف'));
   await act(async () => { fireEvent.click(submit()); });
   return fetch;
@@ -65,11 +65,11 @@ describe('recovery #260 REC-15: external match missing', () => {
     const fetch = await trigger();
     await screen.findByRole('alert');
     const name = screen.getByLabelText('الاسم الأول') as HTMLInputElement;
-    const family = screen.getByLabelText('اسم عائلة القريب (إن كنت تعرفها)') as HTMLInputElement;
+    const family = screen.getByLabelText('اسم العائلة (إن كنت تعرفها)') as HTMLInputElement;
     expect(name.disabled).toBe(false);
     expect(family.disabled).toBe(false);
     expect(name.value).toBe('سلمى');
-    type('اسم عائلة القريب (إن كنت تعرفها)', 'المثال الكبرى');
+    type('اسم العائلة (إن كنت تعرفها)', 'المثال الكبرى');
     expect(submit().disabled).toBe(false);
     await act(async () => { fireEvent.click(submit()); });
     expect(requests(fetch).length).toBeGreaterThanOrEqual(2);

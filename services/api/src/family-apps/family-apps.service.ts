@@ -20,6 +20,7 @@ import { SessionsService } from '../identity/sessions.service';
 import { hashToken, looksLikeToken, newToken } from '../invites/tokens';
 import { personOfAccount } from '../persons/persons';
 import { RolesService } from '../roles/roles.service';
+import { defaultFamilySlug, reserveFamilySlug } from '../join/family';
 import { renderAppIconPng } from './png';
 import { familyLabel, generalOrigin, publishedHost, requestOrigin, RESERVED_SUBDOMAINS } from './host';
 
@@ -769,6 +770,9 @@ export class FamilyAppsService {
           where id = $1`,
         [app.id, JSON.stringify(liveBranding), liveCoBranded, liveMandatoryPush, liveHidden, rev.id],
       );
+      // D-292: the app address starts the member journey, which verifies relatives through the family's link: make sure one exists.
+      const { rows: [fam] } = await c.query<{ invite_slug: string | null; name: string }>('select invite_slug, name from kin_group where id = $1', [groupId]);
+      if (fam && !fam.invite_slug) await reserveFamilySlug(c, groupId, accountId, defaultFamilySlug(fam.name, groupId));
       await this.roles.audit(c, accountId, 'family_app.published', `family_app:${app.id}`, { version: rev.version });
       return { appId: app.id, version: rev.version, revisionId: rev.id };
     });

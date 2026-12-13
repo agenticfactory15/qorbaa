@@ -123,16 +123,22 @@ async function run() {
 
     const inviteHeading = page.getByRole('heading', { name: 'ادعُ أقاربك إليها بهذا الرابط', exact: true });
     await inviteHeading.waitFor();
-    const invitationButton = page.getByRole('button', { name: 'أنشئ رابط دعوة العائلة', exact: true });
-    assert.equal(await invitationButton.evaluate(el => el.classList.contains('primary')), true,
-      'Invite creation must be styled as a primary action.');
     const treeLink = page.getByRole('link', { name: 'اذهب إلى الشجرة', exact: true });
     const invitationAnchor = await inviteHeading.elementHandle();
     try {
       assert.equal(await treeLink.evaluate((link, heading) => !!(heading.compareDocumentPosition(link) & Node.DOCUMENT_POSITION_FOLLOWING), invitationAnchor), true,
         'Invite is presented before the link to the tree.');
     } finally { await invitationAnchor.dispose(); }
-    await invitationButton.click(); // no explicit availability check: the default name is checked automatically
+    // D-292: publishing the family app above already gave the family its link name, so the done page shares it at once;
+    // without an app the founder creates it here with one tap.
+    const existing = (await query('select invite_slug from kin_group where id=$1', [familyId]))[0]?.invite_slug;
+    if (existing) assert.equal(await page.getByRole('button', { name: 'أنشئ رابط دعوة العائلة', exact: true }).count(), 0);
+    else {
+      const invitationButton = page.getByRole('button', { name: 'أنشئ رابط دعوة العائلة', exact: true });
+      assert.equal(await invitationButton.evaluate(el => el.classList.contains('primary')), true,
+        'Invite creation must be styled as a primary action.');
+      await invitationButton.click(); // no explicit availability check: the default name is checked automatically
+    }
     const share = page.getByRole('link', { name: 'شارك دعوة العائلة عبر واتساب', exact: true });
     const href = new URL(await share.getAttribute('href'));
     assert.equal(href.origin, 'https://wa.me');
@@ -141,7 +147,12 @@ async function run() {
       [familyId]);
     assert.equal(invites.length, 1, 'One durable active family invite should be persisted.');
     const localInvite = BASE + '/f/' + invites[0].slug;
-    assert.ok(href.searchParams.get('text')?.includes(localInvite), 'The share preview must contain the saved invite.');
+    // D-292: a family with a published app (published above) shares the app address, never a /f/ link; otherwise the family link.
+    const app = (await query("select subdomain_label from family_app where kin_group_id=$1 and status='published'", [familyId]))[0];
+    const appAddress = app ? (() => { const u = new URL(BASE); u.hostname = app.subdomain_label + '.' + u.hostname; u.pathname = '/'; return u.toString(); })() : null;
+    const sharedText = href.searchParams.get('text') ?? '';
+    if (appAddress) { assert.ok(sharedText.includes(appAddress), 'The share must carry the app address.'); assert.ok(!sharedText.includes('/f/'), 'No /f/ link for an app family.'); }
+    else assert.ok(sharedText.includes(localInvite), 'The share preview must contain the saved invite.');
     assert.equal(await share.evaluate(el => el.classList.contains('primary')), true);
     recorded('primary invitation appears automatically and one click saves its share link');
 

@@ -117,7 +117,7 @@ describe('recovery #260: add one relative', () => {
     const { fetch } = setup({ families: [{ id: 'fam1', name: 'عائلة المثال', tribe: null, about: null, home: false }] });
     fireEvent.click(await screen.findByLabelText('زوجة'));
     type('الاسم الأول', 'سلمى');
-    type('اسم عائلة القريب (إن كنت تعرفها)', 'المثال');
+    type('اسم العائلة (إن كنت تعرفها)', 'المثال');
     life('لا أعرف');
     await act(async () => { fireEvent.click(submitButton()); });
     fireEvent.click(await screen.findByLabelText('أقصد عائلة أخرى'));

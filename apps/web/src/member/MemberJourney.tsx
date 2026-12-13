@@ -89,7 +89,9 @@ export function MemberJourney({ entry, fallback }: { entry: Entry; fallback?: Re
   const mandatory = !!app.mandatoryPush;
   const familySlug = entry.kind === 'family' ? entry.slug : app.inviteSlug || app.subdomainLabel || '';
   const [personalToken, setPersonalToken] = useState<string | null>(entry.kind === 'personal' ? entry.token : null);
-  const invitePath = personalToken ? `/i/${personalToken}` : `/f/${familySlug}`;
+  // D-292: on the app's host the family invitation is the app address itself (no /f/ shown); general Qurba keeps /f/<name>.
+  const invitePath = personalToken ? `/i/${personalToken}` : '/';
+  const generalPath = personalToken ? `/i/${personalToken}` : `/f/${familySlug}`;
   const short = shortOf(app);
 
   const [screen, setScreen] = useState<Screen>(() => (installed ? 'splash' : entry.kind === 'personal' ? 'loading' : inApp ? 'wa-open' : 'invite'));
@@ -146,6 +148,7 @@ export function MemberJourney({ entry, fallback }: { entry: Entry; fallback?: Re
     try { if (app.centralOrigin && app.subdomainLabel) hosts.add(`${app.subdomainLabel}.${new URL(app.centralOrigin).host}`); } catch { /* no central */ }
     if (!/^https?:$/.test(u.protocol) || !hosts.has(u.host) || u.search || u.hash) return false;
     const slugs = [app.inviteSlug, app.subdomainLabel].filter(Boolean).map(s => s!.toLowerCase());
+    if (u.pathname === '/') { setPersonalToken(null); return true; } // the app address is the family invitation (D-292)
     const fam = /^\/f\/([a-z0-9-]{1,64})\/?$/i.exec(u.pathname);
     if (fam && slugs.includes(fam[1]!.toLowerCase())) { setPersonalToken(null); return true; }
     const per = /^\/i\/([A-Za-z0-9_-]{4,150})\/?$/.exec(u.pathname);
@@ -230,7 +233,7 @@ export function MemberJourney({ entry, fallback }: { entry: Entry; fallback?: Re
     </div>
   );
   if (screen === 'loading') return <MScreen middle><p className="hint" role="status">لحظة…</p></MScreen>;
-  if (screen === 'invite') return <Invite app={app} total={total} mandatory={mandatory} general={generalHref(app, invitePath)} onBrowser={() => void toPush()} />;
+  if (screen === 'invite') return <Invite app={app} total={total} mandatory={mandatory} general={generalHref(app, generalPath)} onBrowser={() => void toPush()} />;
   if (screen === 'wa-open') return <WaOpen app={app} total={total} path={invitePath} />;
   if (screen === 'lost-context') return <LostContext app={app} accept={acceptInvitePath} onOk={() => { history.replaceState(null, '', location.pathname); void toPush(); }} />;
   if (screen === 'push') return <Push app={app} mandatory={mandatory} installed={installed} onDone={r => {
@@ -247,14 +250,14 @@ export function MemberJourney({ entry, fallback }: { entry: Entry; fallback?: Re
       <div className="m-actions"><button type="button" className="btn primary" onClick={async () => { await recordPushException(app.id, 'unsupported'); store.set(PUSH_STEP, 'exception'); void afterPush(); }}>متابعة</button></div>
     </MScreen>
   );
-  if (screen === 'push-denied') return <PushDenied app={app} mandatory={mandatory} general={generalHref(app, invitePath)} onGranted={() => { store.set(PUSH_STEP, 'local'); void afterPush(); }} onSkip={() => void afterPush()} />;
+  if (screen === 'push-denied') return <PushDenied app={app} mandatory={mandatory} general={generalHref(app, generalPath)} onGranted={() => { store.set(PUSH_STEP, 'local'); void afterPush(); }} onSkip={() => void afterPush()} />;
   if (screen === 'push-fail') return <PushFail app={app} onOk={() => { store.set(PUSH_STEP, 'local'); void afterPush(); }} onGiveUp={async () => { await recordPushException(app.id, 'provider_error'); store.set(PUSH_STEP, 'exception'); void afterPush(); }} />;
   if (screen === 'verify' || screen === 'grand' || screen === 'challenge') return (
-    <PublicVerify app={app} slug={familySlug} general={generalHref(app, invitePath)} step={screen} setStep={go}
+    <PublicVerify app={app} slug={familySlug} general={generalHref(app, generalPath)} step={screen} setStep={go}
       onGiven={setGiven} onVerified={() => { setSigned(true); go('save-account'); }} onUnmatched={() => { unmatched.current = true; go('save-account'); }} onExisting={() => go('handoff')} />
   );
   if (screen === 'personal' && view && personalToken) return (
-    <Personal app={app} token={personalToken} view={view} general={generalHref(app, invitePath)}
+    <Personal app={app} token={personalToken} view={view} general={generalHref(app, generalPath)}
       onVerified={() => { setSigned(true); go('save-account'); }} onPending={() => go('pending')} onNotMe={v => { setView(v); go('inv-notmine'); }} onLocked={() => go('inv-locked')} />
   );
   if (screen === 'save-account') return <SaveAccount app={app} signed={signed} path={invitePath} onNext={() => { if (unmatched.current) { dropPendingBind(); go('unmatched'); } else void check(); }} />;
@@ -269,7 +272,7 @@ export function MemberJourney({ entry, fallback }: { entry: Entry; fallback?: Re
       <p className="lead">صلتك بالعائلة عن طريق الزواج أو الأبناء، فيؤكدها أقاربك قبل الربط.</p>
       <ul className="m-list"><li>نطلب التأكيد من ٣ أقارب كحد أقصى في كل دفعة.</li><li>دفعتان على الأكثر، خلال ٧ أيام.</li><li>أي اعتراض يوقف الربط، ونخبرك.</li></ul>
       <div className="m-actions">
-        <a className="btn primary" href={generalHref(app, invitePath)}>تابع عبر قربى العام</a>
+        <a className="btn primary" href={generalHref(app, generalPath)}>تابع عبر قربى العام</a>
         <a className="btn quiet" href="/tree">أضف زوجتك وأبناءك الآن</a>
       </div>
       <p className="hint">تبقى إضافاتك في نطاقك الشخصي، ولا تتكرر بعد التأكيد. لا يُفعَّل تطبيق العائلة ولا إشعاراته قبل التأكيد.</p>
@@ -280,7 +283,7 @@ export function MemberJourney({ entry, fallback }: { entry: Entry; fallback?: Re
       <Brand app={app} />
       <MTitle>أهلًا بك بين أقاربك</MTitle>
       <p className="lead">تحققنا منك: لست من نسب عائلة {short}، لكنك قريب لها (بالمصاهرة أو من جهة الأم). تطبيق العائلة لأهل نسبها، وأقاربك كلهم حولك في قُربى العام.</p>
-      <div className="m-actions"><a className="btn primary" href={generalHref(app, invitePath)}>تابع إلى أقاربك في قُربى العام</a></div>
+      <div className="m-actions"><a className="btn primary" href={generalHref(app, generalPath)}>تابع إلى أقاربك في قُربى العام</a></div>
       <p className="hint">ما الخطوة التالية؟ ترى أقاربك من جميع الجهات بحسب خصوصية كل منهم، وتستطيع إضافة أقاربك المباشرين.</p>
       <div className="card flow m-offer"><b>ولماذا لا تجمع أفراد عائلتك أيضًا؟</b><p className="hint">كن صاحب المبادرة في عائلتك.</p>
         <a className="btn gold" href={centralHref(app, '/join?ownFamily=1&intent=app')}>أنشئ تطبيق عائلتكم</a></div>
@@ -297,7 +300,7 @@ export function MemberJourney({ entry, fallback }: { entry: Entry; fallback?: Re
         <div className="m-actions">
           {screen === 'inv-used' && <button type="button" className="btn primary" onClick={() => go('handoff')}>ادخل بحسابك</button>}
           {screen === 'offline' && <button type="button" className="btn primary" onClick={() => location.reload()}>أعد المحاولة</button>}
-          <a className={screen === 'inv-used' || screen === 'offline' ? 'btn quiet' : 'btn primary'} href={generalHref(app, invitePath)}>تابع عبر قربى العام</a>
+          <a className={screen === 'inv-used' || screen === 'offline' ? 'btn quiet' : 'btn primary'} href={generalHref(app, generalPath)}>تابع عبر قربى العام</a>
         </div>
       </MScreen>
     );

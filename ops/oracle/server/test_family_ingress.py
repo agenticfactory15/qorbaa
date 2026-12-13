@@ -49,6 +49,17 @@ class FamilyIngress(unittest.TestCase):
         self.assertIn('rewrite * /api/og/f/{re.linkpreview.1}',block)
         self.assertIn('reverse_proxy api:3000',block)
         self.assertLess(template.index('handle @linkpreview {'),template.index('try_files {path} /index.html'))
+    def test_app_address_preview_routes_only_crawlers_of_the_root(self):
+        # Owner decision 2026-12-13: the app's own address is the invitation; only crawlers of / reach the API preview.
+        template=(RUNTIME/'mvp/Caddyfile').read_text()
+        matcher=template.split('@apppreview {',1)[1].split('handle @apppreview {',1)[0]
+        self.assertIn('path /\n',matcher)
+        self.assertIn('header_regexp User-Agent',matcher)
+        self.assertIn('whatsapp',matcher)
+        block=template.split('handle @apppreview {',1)[1].split('@health',1)[0]
+        self.assertIn('rewrite * /api/og/app',block)
+        self.assertIn('reverse_proxy api:3000',block)
+        self.assertLess(template.index('handle @apppreview {'),template.index('try_files {path} /index.html'))
     def test_manifest_routes_to_api_and_is_not_cached(self):
         template=(RUNTIME/'mvp/Caddyfile').read_text()
         block=template.split('handle @manifest {',1)[1].split('handle /api/*',1)[0]

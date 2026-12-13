@@ -22,6 +22,8 @@ export interface Kin { given: string; alive: boolean | null; confirmed: boolean 
 export interface ProfileView {
   gender: Gender;
   givenName: string;
+  /** His own father and grandfather as recorded (owner report 2026-12-13: the import finds him in the file by them). */
+  ancestorNames: string[];
   nickname: string | null;
   kunya: string | null;
   birth: { calendar: BirthCalendar; year: number } | null;
@@ -104,8 +106,8 @@ export class ProfileService {
 
   async view(accountId: string): Promise<ProfileView> {
     const p = await this.me(accountId);
-    const r = await this.pool.query<{ given: string; nickname: string | null; kunya: string | null; birth_calendar: BirthCalendar | null; birth_year: number | null; city: string | null; city_id: number | null; phone_e164: string | null; phone_audience: Audience; city_audience: Audience }>(
-      `select pn.given, pn.nickname, pn.kunya, p.birth_calendar, p.birth_year, p.city, p.city_id, p.phone_e164, ps.phone_audience, ps.city_audience
+    const r = await this.pool.query<{ given: string; ancestor_names: string[] | null; nickname: string | null; kunya: string | null; birth_calendar: BirthCalendar | null; birth_year: number | null; city: string | null; city_id: number | null; phone_e164: string | null; phone_audience: Audience; city_audience: Audience }>(
+      `select pn.given, pn.ancestor_names, pn.nickname, pn.kunya, p.birth_calendar, p.birth_year, p.city, p.city_id, p.phone_e164, ps.phone_audience, ps.city_audience
          from person p join person_name pn on pn.person_id = p.id join effective_person_privacy ps on ps.person_id = p.id where p.id = $1`,
       [p.personId],
     );
@@ -154,6 +156,7 @@ export class ProfileService {
       personId: p.personId,
       gender: p.gender,
       givenName: row.given,
+      ancestorNames: (row.ancestor_names ?? []).slice(0, 2),
       nickname: row.nickname,
       kunya: row.kunya,
       birth,

@@ -22,6 +22,12 @@ export function FamilySetupPage() {
       const id = focus.person.familyId;
       if (!id) { setFailed(true); return; }
       const [family, invite, settings] = await Promise.all([getFamily(id), familyInvite().catch(() => null), getSettings(id).catch(() => null)]);
+      // Owner report 2026-12-13: creating the family app goes straight to its wizard; relatives are invited by the app itself
+      // (D-292), so no family-link step is shown on the way.
+      if (new URLSearchParams(location.search).get('intent') === 'app' && settings?.canEdit) {
+        location.replace(`/family-app/wizard?groupId=${encodeURIComponent(id)}`);
+        return;
+      }
       setS({ saved: !!(me?.password || me?.google), family, invite, settings });
     })().catch(() => setFailed(true));
   }, []);

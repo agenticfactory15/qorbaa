@@ -42,6 +42,8 @@ type Handler = (c: Call) => unknown;
 
 export interface Opts {
   device?: Device;
+  /** The family's active invite code the host reports (owner report 2026-12-13). */
+  inviteSlug?: string | null;
   /** The app is opened from its home-screen icon (display-mode: standalone). */
   installed?: boolean;
   /** FamilyAppPublic.mandatoryPush. */
@@ -84,6 +86,7 @@ export function familyApp(o: Opts = {}): HostBrandingInput {
     coBranded: o.coBranded ?? false,
     mandatoryPush: o.mandatory ?? false,
     hiddenModules: o.hiddenModules ?? [],
+    ...(o.inviteSlug !== undefined ? { inviteSlug: o.inviteSlug } : {}),
     branding: {
       name: APP_NAME, shortName: FAMILY_NAME, description: 'تطبيق عائلة المحمد', themeColor: '#1f6f5c', backgroundColor: '#f7f3ea',
       theme: 1, logoMode: 'name', welcome: WELCOME, notifName: NOTIF_NAME, cover: 0,
