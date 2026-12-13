@@ -81,10 +81,12 @@ describe('P4 single add (prototype RelForm / RelReview / RelDone)', () => {
     expect(screen.getByText('تفاصيل اختيارية (الكنية، سنة الميلاد)', { selector: 'summary' })).toBeTruthy();
   });
 
-  it('form: a known father is shown and the member is told he is not asked', async () => {
+  // Lead, owner ruling 2026-12-13: the known father is no longer written out («فلا حاجة لها»); he is still not asked.
+  it('form: a known father is not asked', async () => {
     setup();
     fireEvent.click(await screen.findByLabelText('ابن'));
-    expect(screen.getByTestId('known-father').textContent).toMatch(/معروف، فلا نسألك عنه/);
+    expect(screen.queryByLabelText('اسم الأب')).toBeNull();
+    expect(document.body.textContent).not.toMatch(/معروف، فلا نسألك عنه/);
   });
 
   it('result: heading «تمت الإضافة» after a real save', async () => {

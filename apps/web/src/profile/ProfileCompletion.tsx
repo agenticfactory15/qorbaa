@@ -213,11 +213,6 @@ const ADD_AS = (k: string, g: 'm' | 'f'): RelationKind => (({
   maternal_uncles: 'brother', maternal_aunts: 'sister',
 } as Record<string, RelationKind>)[k] ?? 'son');
 
-/** The question a partial category asks (prototype `Q`): one registered relative does not complete it. */
-const ALL_Q = (k: string): string | null => ({
-  brothers: 'هل جميع إخوتك مسجلون؟', sisters: 'هل جميع أخواتك مسجلات؟', children: 'هل جميع أبنائك وبناتك مسجلون؟',
-  paternal_uncles: 'هل جميع أعمامك مسجلون؟', paternal_aunts: 'هل جميع عماتك مسجلات؟', maternal_uncles: 'هل جميع أخوالك مسجلون؟', maternal_aunts: 'هل جميع خالاتك مسجلات؟',
-} as Record<string, string>)[k] ?? null;
 /** The short noun of an item, as «نقترح الآن: …» names it. */
 const NOUN = (k: string, g: 'm' | 'f') => ({
   father: 'الأب', mother: 'الأم', spouse: g === 'm' ? 'الزوجة' : 'الزوج', brothers: 'الإخوة', sisters: 'الأخوات', children: 'الأبناء والبنات',
@@ -233,7 +228,6 @@ function CompletionSummary({ p, onProfile, onStep, onResume, onMilk }: { p: Prof
   const [adding, setAdding] = useState<{ relation: RelationKind; node: TargetNode } | null>(null);
   const [reminders, setReminders] = useState<RemindersView | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [later, setLater] = useState<string[]>([]);
   const loadRem = () => void getReminders().then(r => { if (r && Array.isArray(r.active) && Array.isArray(r.closed)) setReminders(r); }, () => undefined);
   useEffect(() => { loadRem(); }, []);
   const reload = () => { void getProfile().then(v => { if (v?.completion) onProfile(v); }, () => undefined); loadRem(); };
@@ -276,7 +270,8 @@ function CompletionSummary({ p, onProfile, onStep, onResume, onMilk }: { p: Prof
   const applies = appliesItems.length;
   const allDone = c.allDone ?? (appliesItems.length > 0 ? appliesItems.every(i => i.state === 'done') : true);
   const nothingLeft = allDone && reminders !== null && !reminders.hasActive;
-  const generalActive = reminders?.active.filter(r => r.kind === 'general') ?? [];
+  // Owner report 2026-12-13: «حدّث بياناتك الشخصية» repeats the «بياناتك» list above, so it is not shown here.
+  const generalActive = reminders?.active.filter(r => r.kind === 'general' && r.key !== 'personal') ?? [];
   // What finishing one item would add (the same arithmetic as the server's: finished items weigh 1, the percentage is rounded).
   const sum = appliesItems.reduce((t, i) => t + itemWeight(i), 0);
   const reach = (i: CompletionItem) => (applies > 0 ? Math.min(100, Math.round((100 * (sum - itemWeight(i) + 1)) / applies)) : c.percent);
@@ -288,41 +283,21 @@ function CompletionSummary({ p, onProfile, onStep, onResume, onMilk }: { p: Prof
     ? <button type="button" className="btn quiet small" onClick={() => onStep(SELF_LABEL[i.key]![1])}>أضف</button>
     : <button type="button" className="btn quiet small" onClick={() => void openAdd(i.key)}>أضف</button>;
   const row = (i: CompletionItem) => {
-    const partial = i.state === 'partial';
     const hasCount = (i.count ?? 0) > 0;
     const label = i.group === 'self' ? SELF_LABEL[i.key]![0] : FAMILY_LABEL(i.key, p.gender);
-    const question = partial && i.group === 'family' ? ALL_Q(i.key) : null;
     return (
       <li key={i.key} className="cmp-item">
         <div className="cmp-row">
           <span className="grow">{label}{hasCount ? ` (${toArabicDigits(i.count!)})` : ''}
-            <small>{partial ? ' · جزئي' : ' · ناقص'} · +{toArabicDigits(gainOf(i))}٪</small>
-            {i.state === 'unknown' && <small> · لم تحدد بعد</small>}</span>
+            <small> · +{toArabicDigits(gainOf(i))}٪</small></span>
           {i.group === 'self' && addButton(i)}
           {i.group === 'family' && addButton(i)}
         </div>
-        {question && (
-          <div className="cmp-q">
-            <span>{question}</span>
-            <div className="chips">
-              <button type="button" onClick={() => set(i.key, 'complete')}>نعم، جميعهم مسجلون</button>
-              <button type="button" onClick={() => void openAdd(i.key)}>أضف المزيد</button>
-              <button type="button" onClick={() => setLater(l => (l.includes(i.key) ? l : [...l, i.key]))}>لاحقًا</button>
-            </div>
-            {later.includes(i.key) && <small className="hint">أجّلناها، ولم يتغير شيء في بياناتك.</small>}
-          </div>
-        )}
+        {/* Owner report 2026-12-13: three actions only: «أضف» (above), «مكتمل» and «لا تذكرني». «مكتمل» with nobody
+            recorded means there is nobody in this category. */}
         <div className="cmp-more">
-          {i.declarable && i.state !== 'none' && (
-            <button type="button" className="link-btn muted-link" disabled={hasCount} title={hasCount ? 'لديك أقارب مسجلون في هذه الفئة' : undefined} onClick={() => set(i.key, 'none')}>
-              {NONE_LABEL(i.key, p.gender)}
-            </button>
-          )}
-          {i.declarable && i.state === 'missing' && <button type="button" className="link-btn muted-link" onClick={() => set(i.key, 'unknown')}>لا أعرف</button>}
-          {i.declarable && i.state === 'unknown' && <button type="button" className="link-btn muted-link" onClick={() => set(i.key, null)}>تراجع</button>}
-          {reminders?.active.some(r => r.key === i.key) && (
-            <button type="button" className="link-btn muted-link" onClick={() => void toggleRem(i.key, 'closed')}>انتهيت منها</button>
-          )}
+          {i.declarable && <button type="button" className="link-btn muted-link" onClick={() => set(i.key, hasCount ? 'complete' : 'none')}>مكتمل</button>}
+          <button type="button" className="link-btn muted-link" onClick={() => void toggleRem(i.key, 'closed')}>لا تذكرني</button>
         </div>
       </li>
     );
@@ -338,7 +313,7 @@ function CompletionSummary({ p, onProfile, onStep, onResume, onMilk }: { p: Prof
         <div className="meter" role="progressbar" aria-label="اكتمال ملفك وعائلتك" aria-valuemin={0} aria-valuemax={100} aria-valuenow={c.percent}><span style={{ width: `${c.percent}%` }} /></div>
         {nothingLeft && <p className="note">أحسنت، لا توجد تذكيرات متبقية.</p>}
         {/* D-119: why this percentage. */}
-        <p className="hint">اكتمل {toArabicDigits(c.done.length)} من {toArabicDigits(applies)} بندًا ينطبق عليك. ما قلت إنه لا يوجد أو أغلقت تذكيره لا يُحسب، و«لا أعرف» يبقى ناقصًا. لا يراه غيرك.</p>
+        <p className="hint">اكتمل {toArabicDigits(c.done.length)} من {toArabicDigits(applies)} بندًا ينطبق عليك. ما قلت إنه لا يوجد أو أغلقت تذكيره لا يُحسب،. لا يراه غيرك.</p>
       </div>
       {rec && (
         <section className="card flow cmp-rec" aria-label="الخطوة المقترحة">
@@ -399,14 +374,7 @@ function CompletionSummary({ p, onProfile, onStep, onResume, onMilk }: { p: Prof
         <h2 id="my-details" className="subtitle">عدّل بياناتك</h2>
         <PersonalDetails profile={p} onSaved={updated => { onProfile(updated); loadRem(); }} />
       </section>
-      {c.invites && c.invites.total > 0 && (
-        <div className="card flow">
-          <p className="subtitle">انضمام أقاربك: {toArabicDigits(c.invites.joined)} من {toArabicDigits(c.invites.total)}</p>
-          <p className="hint">ليس جزءًا من النسبة. ادعُ من لم ينضم ليصلك بأخباره.</p>
-          {c.invites.joined < c.invites.total && <a className="btn quiet small" href="/invite">ادعُ أقاربك</a>}
-        </div>
-      )}
-      <button type="button" className="btn quiet" onClick={onMilk}>أضف أمك من الرضاع</button>
+      {/* Owner report 2026-12-13: the «انضمام أقاربك» box is gone; inviting has its own button. */}
       <a className="btn quiet" href="/relatives">أقاربي</a>
       <a className="btn quiet" href="/tree">تصفّح الشجرة</a>
       {c.missing.some(k => SELF_LABEL[k]) && <button type="button" className="btn quiet" onClick={onResume}>أكمل ما تخطّيته</button>}

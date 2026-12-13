@@ -41,10 +41,10 @@ describe('profile completion', () => {
     // D-119 / D-273(6): one score over his details and his 13 items, explained; joining shown apart.
     expect(screen.getByText('اكتمال ملفك وعائلتك ١٥٪')).toBeTruthy();
     expect(screen.getByText(/اكتمل ٢ من ١٣ بندًا ينطبق عليك/)).toBeTruthy();
-    expect(screen.getByText('انضمام أقاربك: ٠ من ٢')).toBeTruthy();
+    // Lead, owner ruling 2026-12-13: the «انضمام أقاربك» box and «ليس لي إخوة» are gone; a category is closed with «مكتمل».
+    expect(screen.queryByText(/انضمام أقاربك/)).toBeNull();
     expect(screen.getByText(/أخواتك \(١\)/)).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'ليس لي إخوة' })).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'ليس لي أخوات' })).toBeNull(); // she is recorded: nothing to declare
+    expect(screen.getAllByRole('button', { name: 'مكتمل' }).length).toBeGreaterThan(0);
     expect(screen.getByRole('progressbar').getAttribute('aria-valuenow')).toBe('15');
   });
 
