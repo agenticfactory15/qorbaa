@@ -256,7 +256,7 @@ export function MemberJourney({ entry, fallback }: { entry: Entry; fallback?: Re
   if (screen === 'push-fail') return <PushFail app={app} onOk={() => { store.set(PUSH_STEP, 'local'); void afterPush(); }} onGiveUp={async () => { await recordPushException(app.id, 'provider_error'); store.set(PUSH_STEP, 'exception'); void afterPush(); }} />;
   if (screen === 'verify' || screen === 'grand' || screen === 'challenge') return (
     <PublicVerify app={app} slug={familySlug} general={generalHref(app, generalPath)} step={screen} setStep={go}
-      onGiven={setGiven} onVerified={() => { setSigned(true); go('save-account'); }} onUnmatched={() => { unmatched.current = true; go('save-account'); }} onExisting={() => go('handoff')} />
+      onGiven={setGiven} onVerified={() => { setSigned(true); go('save-account'); }} onUnmatched={() => { unmatched.current = true; dropPendingBind(); go('unmatched'); }} onExisting={() => go('handoff')} />
   );
   if (screen === 'personal' && view && personalToken) return (
     <Personal app={app} token={personalToken} view={view} general={generalHref(app, generalPath)}
@@ -334,6 +334,21 @@ function Invite({ app, total, mandatory, general, onBrowser }: { app: HostBrandi
     }
     setSteps(true);
   };
+  // Owner report 2026-12-13: after installing, the screen itself changes and says plainly what to do next (also when the
+  // app was installed from the browser menu).
+  useEffect(() => {
+    const on = () => setDone(true);
+    window.addEventListener('appinstalled', on);
+    return () => window.removeEventListener('appinstalled', on);
+  }, []);
+  if (done) return (
+    <MScreen>
+      <Brand app={app} full />
+      <MTitle>تم تثبيت التطبيق</MTitle>
+      <p className="lead" role="status">افتح «{shortOf(app)}» من شاشتك الرئيسية لتكمل انضمامك لعائلتك.</p>
+      <p className="hint">تستطيع إغلاق هذه الصفحة.</p>
+    </MScreen>
+  );
   return (
     <MScreen>
       <div className={`m-cover c${app.branding?.cover ?? 0}`} aria-hidden="true" />
@@ -344,7 +359,6 @@ function Invite({ app, total, mandatory, general, onBrowser }: { app: HostBrandi
       {d !== 'desktop' ? <>
         <div className="m-actions"><button type="button" className="btn primary" onClick={() => void install()}>ثبّت تطبيق عائلتك وانضم إليهم</button></div>
         {cancelled && <p className="note" role="status">لم يُثبّت التطبيق. تستطيع تثبيته متى شئت من هذه الصفحة.</p>}
-        {done && <p className="note" role="status">ثُبّت التطبيق. افتحه من أيقونته على شاشتك لتكمل انضمامك.</p>}
         {d === 'android' && <p className="hint">إن لم تظهر نافذة التثبيت: من قائمة <b>⋮</b> اختر <b>«تثبيت التطبيق»</b>.</p>}
         {d === 'iphone' && <p className="hint">في الآيفون: زر المشاركة ثم «إضافة إلى الشاشة الرئيسية».</p>}
         {!mandatory ? <button type="button" className="link-btn m-link" onClick={onBrowser}>أو تابع في المتصفح دون تثبيت</button>
@@ -499,6 +513,9 @@ function PushFail({ app, onOk, onGiveUp }: { app: HostBrandingInput; onOk: () =>
 }
 
 /** Public family link: first name and father (the family is the link's), the grandfather only when needed, one safe question. */
+const UP_ORD = ['الرابع', 'الخامس', 'السادس', 'السابع', 'الثامن', 'التاسع', 'العاشر', 'الحادي عشر'];
+const UP_LABEL = (i: number) => `الاسم ${UP_ORD[i] ?? i + 4}${i === 0 ? ' (والد جدك)' : i === 1 ? ' (جد جدك)' : ''}`;
+
 function PublicVerify({ app, slug, general, step, setStep, onGiven, onVerified, onUnmatched, onExisting }: {
   app: HostBrandingInput; slug: string; general: string; step: 'verify' | 'grand' | 'challenge'; setStep: (s: Screen) => void;
   onGiven: (g: string) => void; onVerified: () => void; onUnmatched: () => void; onExisting: () => void;
@@ -506,6 +523,9 @@ function PublicVerify({ app, slug, general, step, setStep, onGiven, onVerified, 
   const [first, setFirst] = useState('');
   const [father, setFather] = useState('');
   const [grand, setGrand] = useState('');
+  // Owner report 2026-12-13: several matches keep asking for the next name up (4th, 5th…) on the same screen until one
+  // person is left; the member may also add a higher name himself.
+  const [ups, setUps] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [many, setMany] = useState(false);
@@ -514,7 +534,8 @@ function PublicVerify({ app, slug, general, step, setStep, onGiven, onVerified, 
   const [wrong, setWrong] = useState(0);
   const [locked, setLocked] = useState(false);
   const scope = { token: `family:${slug}` };
-  const name = (): ClaimName => ({ given: first.trim(), father: father.trim(), ...(grand.trim() ? { grandfather: grand.trim() } : {}) });
+  const upper = () => { const out: string[] = []; for (const u of ups) { if (!u.trim()) break; out.push(u.trim()); } return out; };
+  const name = (): ClaimName => ({ given: first.trim(), father: father.trim(), ...(grand.trim() ? { grandfather: grand.trim(), ...(upper().length ? { ancestors: upper() } : {}) } : {}) });
 
   async function run(fn: () => Promise<void>) {
     if (busy) return;
@@ -545,7 +566,13 @@ function PublicVerify({ app, slug, general, step, setStep, onGiven, onVerified, 
     void run(async () => {
       const r = await match(scope, name());
       if (r.match === 'one') await doClaim(name());
-      else if (r.match === 'many') { if (step === 'grand') setMany(true); else setStep('grand'); }
+      else if (r.match === 'many') {
+        if (step !== 'grand') { setStep('grand'); return; }
+        const typed = 3 + upper().length;
+        // The next name up helps only when the server says so (ask); otherwise the names cannot tell them apart.
+        if (r.ask && r.ask > typed && ups.length < 8) { setUps(u => [...u.slice(0, upper().length), '']); setMany(false); }
+        else setMany(true);
+      }
       else onUnmatched();
     });
   };
@@ -584,7 +611,10 @@ function PublicVerify({ app, slug, general, step, setStep, onGiven, onVerified, 
         <MTitle>بقي اسم جدك</MTitle>
         <p className="lead">في العائلة أكثر من شخص بهذا الاسم واسم الأب.</p>
         <label className="field"><span>اسم جدك</span><input value={grand} onChange={e => { setGrand(e.target.value); setMany(false); }} autoComplete="off" /></label>
-        {many && <p className="alert" role="alert">ما زال في العائلة أكثر من شخص بهذه الأسماء. اطلب من قريبك دعوة شخصية تضعك في مكانك.</p>}
+        {ups.map((u, i) => <label key={i} className="field"><span>{UP_LABEL(i)}</span><input value={u} autoFocus={i === ups.length - 1 && !u} onChange={e => { const v = e.target.value; setUps(list => list.map((x, j) => (j === i ? v : x))); setMany(false); }} autoComplete="off" /></label>)}
+        {ups.length > 0 && !many && !ups[ups.length - 1]!.trim() && <p className="hint" role="status">ما زال أكثر من شخص بهذه الأسماء. أضف الاسم التالي في نسبك.</p>}
+        {grand.trim() && ups.length < 8 && (ups.length === 0 || ups[ups.length - 1]!.trim()) && <button type="button" className="link-btn" onClick={() => setUps(u => [...u, ''])}>أضف اسمًا أعلى في نسبك</button>}
+        {many && <p className="alert" role="alert">ما زال في العائلة أكثر من شخص بهذه الأسماء، ولا تكفي الأسماء المسجّلة للتمييز بينهم. اطلب من قريبك دعوة شخصية تضعك في مكانك.</p>}
         {error && <p className="alert" role="alert">{error}</p>}
         <button type="submit" className="btn primary" disabled={!grand.trim() || busy}>{busy ? 'نبحث…' : 'متابعة'}</button>
       </form>
