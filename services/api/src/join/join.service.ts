@@ -125,19 +125,21 @@ export class JoinService {
   private async familyMessage(c: Pool | PoolClient, family: InviteFamily, slug: string) {
     const linkUrl = new URL(familyInviteUrl(slug));
     let appName: string | null = null;
+    let appIcon: string | null = null;
     if (process.env.FAMILY_APPS_ENABLED === '1') {
-      const { rows: [app] } = await c.query<{ subdomain_label: string; app_name: string | null }>(
+      const { rows: [app] } = await c.query<{ id: string; subdomain_label: string; app_name: string | null }>(
         `update family_app set first_exposed_at = coalesce(first_exposed_at, now())
           where kin_group_id = $1 and status = 'published' and entitlement_state in ('trial','active','grace')
-          returning subdomain_label, branding->>'name' as app_name`, [family.id]);
+          returning id, subdomain_label, branding->>'name' as app_name`, [family.id]);
       // D-292: a family with a published app is invited by the app's own address, nothing after it.
-      if (app) { linkUrl.hostname = `${app.subdomain_label}.${linkUrl.hostname}`; linkUrl.pathname = '/'; appName = app.app_name?.trim().slice(0, 60) || null; }
+      if (app) { linkUrl.hostname = `${app.subdomain_label}.${linkUrl.hostname}`; linkUrl.pathname = '/'; appName = app.app_name?.trim().slice(0, 60) || null; appIcon = `/api/family-apps/${app.id}/icon/192.png`; } // same-origin path: the page's CSP allows only its own images
     }
     const link = linkUrl.toString();
     // #260 REC-06: a name already written as «عائلة …» is not prefixed twice.
     const name = family.name.replace(/^(عائلة|العائلة)\s+/, '');
     // D-290: the same preview a link crawler gets for this link (see linkPreview), so the share screen shows it truthfully.
-    const preview = { title: appName ?? familyPreviewTitle(family.name), description: 'انضم إلى شجرة عائلتك ومجتمعها' };
+    // Owner report 2026-12-13: the share screen shows the family app's icon, as WhatsApp does (GET /api/og/app).
+    const preview = { title: appName ?? familyPreviewTitle(family.name), description: 'انضم إلى شجرة عائلتك ومجتمعها', ...(appIcon ? { image: appIcon } : {}) };
     return { slug, link, preview, text: `ندعوك للانضمام إلى عائلة ${name} في قُربى. افتح الرابط وابحث عن اسمك في الشجرة: ${link}` };
   }
 

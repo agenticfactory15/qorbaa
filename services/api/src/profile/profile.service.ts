@@ -56,6 +56,7 @@ export const DECLARABLE = [
   'paternal_uncles', 'paternal_aunts', 'maternal_uncles', 'maternal_aunts',
 ] as const;
 export type Declarable = (typeof DECLARABLE)[number];
+const UNCLES_AUNTS = new Set<string>(['paternal_uncles', 'paternal_aunts', 'maternal_uncles', 'maternal_aunts']);
 const MULTI_DECLARABLE = new Set<Declarable>([
   'brothers', 'sisters', 'children', 'paternal_uncles', 'paternal_aunts', 'maternal_uncles', 'maternal_aunts',
 ]);
@@ -211,7 +212,8 @@ export class ProfileService {
       { key: 'phone', group: 'self', state: own.phone ? 'done' : 'missing', weight: own.phone ? 1 : 0, declarable: false },
       { key: 'father', group: 'family', state: father ? 'done' : 'missing', weight: father ? 1 : 0, declarable: false },
       { key: 'mother', group: 'family', state: mother ? 'done' : 'missing', weight: mother ? 1 : 0, declarable: false },
-      ...DECLARABLE.map((k): CompletionItem => {
+      // Owner report 2026-12-13: the completion page no longer counts or asks for uncles and aunts (the tree still shows them).
+      ...DECLARABLE.filter(k => !UNCLES_AUNTS.has(k)).map((k): CompletionItem => {
         const c = counts[k];
         const d = decl.get(k);
         if (c > 0) {

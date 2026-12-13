@@ -20,6 +20,7 @@ import { identify, pageview } from './frame/analytics';
 import { endLaunch } from './frame/launch';
 import { completeFamilyHandoff } from './auth/family-handoff';
 import { initPwaServiceWorker } from './frame/pwa-update';
+import { syncPushRegistration } from './notifications/push';
 
 applyTheme();
 const root = createRoot(document.getElementById('root')!);
@@ -73,7 +74,11 @@ async function start() {
     });
     try { if (app) localStorage.removeItem('qurba:general-shell'); else localStorage.setItem('qurba:general-shell', '1'); } catch { /* storage is optional */ }
     if (app?.id) setAppIdentity(app.branding?.name ?? 'تطبيق العائلة', `/api/family-apps/${app.id}/icon/192.png`);
-    void session().then(me => { if (me) identify(me.analytics ?? null); pageview(location.pathname); });
+    void session().then(me => {
+      if (me) identify(me.analytics ?? null);
+      pageview(location.pathname);
+      if (me && app?.id) void syncPushRegistration(app.id);
+    });
     root.render(<StrictMode><Root /></StrictMode>);
     if (app?.id) {
       const id = app.id;

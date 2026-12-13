@@ -37,7 +37,7 @@ export interface InviteView {
   fallback?: 'relatives_confirm';
 }
 
-export type Check = 'father' | 'grandfather' | 'mother' | 'husband' | 'child';
+export type Check = 'father' | 'grandfather' | 'mother' | 'husband' | 'child' | 'sibling' | 'uncle';
 interface Named { id: string | null; given: string }
 
 interface InviteRow {
@@ -173,6 +173,30 @@ export class InvitesService {
     return a.rows[0]?.second ? [{ id: null, given: a.rows[0].second }] : [];
   }
 
+  /** His brothers and sisters: the other children of his recorded parents. */
+  private async siblingNames(c: Pool | PoolClient, personId: string): Promise<Named[]> {
+    const parents = [...await this.parentsOf(c, personId, 'm'), ...await this.parentsOf(c, personId, 'f')].filter(p => p.id);
+    const out = new Map<string, Named>();
+    for (const p of parents) for (const ch of await this.childNames(c, p.id!)) if (ch.id && ch.id !== personId) out.set(ch.id, ch);
+    return [...out.values()];
+  }
+
+  /** His father's brothers (paternal uncles). */
+  private async unclesOf(c: Pool | PoolClient, fathers: Named[]): Promise<Named[]> {
+    const out = new Map<string, Named>();
+    for (const f of fathers) {
+      if (!f.id) continue;
+      for (const g of await this.parentsOf(c, f.id, 'm')) {
+        if (!g.id) continue;
+        const kids = await this.childNames(c, g.id);
+        const sons = await c.query<{ id: string }>("select id from person where id = any($1::uuid[]) and gender = 'm'", [kids.map(x => x.id)]);
+        const male = new Set(sons.rows.map(r => r.id));
+        for (const ch of kids) if (ch.id && ch.id !== f.id && male.has(ch.id)) out.set(ch.id, ch);
+      }
+    }
+    return [...out.values()];
+  }
+
   /** A woman's husband's given names, from confirmed marriages in the tree (the check when her father was never entered). */
   private async husbandNames(c: Pool | PoolClient, personId: string): Promise<Named[]> {
     const r = await c.query<Named>(
@@ -220,6 +244,9 @@ export class InvitesService {
       options.push(['grandfather', () => this.grandfatherNames(c, personId, fathers)], ['mother', () => this.parentsOf(c, personId, 'f')]);
     } else options.push(['father', async () => fathers]);
     options.push(['husband', () => this.husbandNames(c, personId)], ['child', () => this.childNames(c, personId)]);
+    // Owner report 2026-12-13: a personal invitation always asks something when the tree knows it. A brother or sister,
+    // then a paternal uncle: never shown on the invitation, and the inviter's own name never counts (disclosed above).
+    options.push(['sibling', async () => this.siblingNames(c, personId)], ['uncle', async () => this.unclesOf(c, fathers)]);
     for (const [about, load] of options) {
       const names = safe(await load());
       if (names) return { about, names };

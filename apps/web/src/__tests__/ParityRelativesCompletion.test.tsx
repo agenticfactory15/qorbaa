@@ -82,8 +82,10 @@ describe('P4 completion summary (prototype completion.tsx, p-completion-*)', () 
   it('each unfinished family row says what finishing it adds', async () => {
     mountSummary();
     await screen.findByText(/^أقاربك في الشجرة/);
-    expect(rowOf(/^أمك/).textContent).toMatch(/ناقص · \+[٠-٩]+٪/);
-    expect(rowOf(/^أخواتك/).textContent).toMatch(/جزئي · \+[٠-٩]+٪/);
+    // Lead, owner ruling 2026-12-13: «ناقص» / «جزئي» are not shown; the gain stays.
+    expect(rowOf(/^أمك/).textContent).toMatch(/\+[٠-٩]+٪/);
+    expect(rowOf(/^أخواتك/).textContent).toMatch(/\+[٠-٩]+٪/);
+    expect(rowOf(/^أمك/).textContent).not.toMatch(/ناقص|جزئي/);
   });
 
   it('GUARD: every unfinished family row keeps its own «أضف»', async () => {
@@ -94,15 +96,16 @@ describe('P4 completion summary (prototype completion.tsx, p-completion-*)', () 
     }
   });
 
-  it('a partial row asks whether everyone is registered, with «أضف المزيد» and «لاحقًا»', async () => {
+  // Lead, owner ruling 2026-12-13: a row offers only «أضف», «مكتمل» and «لا تذكرني» («أضف المزيد», «لاحقًا», «لا أعرف» are gone).
+  it('a partial row offers «أضف», «مكتمل» and «لا تذكرني» only', async () => {
     const { fetch } = mountSummary();
     await screen.findByText(/^أقاربك في الشجرة/);
     const row = rowOf(/^أخواتك/);
-    expect(within(row).getByText('هل جميع أخواتك مسجلات؟')).toBeTruthy();
-    expect(within(row).getByRole('button', { name: 'نعم، جميعهم مسجلون' })).toBeTruthy();
-    fireEvent.click(within(row).getByRole('button', { name: 'لاحقًا' }));
+    expect(within(row).getByRole('button', { name: 'مكتمل' })).toBeTruthy();
+    expect(within(row).getByRole('button', { name: 'لا تذكرني' })).toBeTruthy();
+    for (const gone of ['أضف المزيد', 'لاحقًا', 'لا أعرف', 'انتهيت منها']) expect(within(row).queryByRole('button', { name: gone })).toBeNull();
     expect(writes(fetch)).toHaveLength(0);
-    await act(async () => { fireEvent.click(within(row).getByRole('button', { name: 'أضف المزيد' })); });
+    await act(async () => { fireEvent.click(within(row).getByRole('button', { name: 'أضف' })); });
     expect(await screen.findByRole('dialog', { name: /أضف قريبًا/ })).toBeTruthy();
     expect(writes(fetch)).toHaveLength(0);
   });
@@ -120,7 +123,8 @@ describe('P4 completion summary (prototype completion.tsx, p-completion-*)', () 
     await screen.findByRole('heading', { name: 'تذكيرات أخرى' });
     expect(screen.getByRole('link', { name: 'ادعُهم' }).getAttribute('href')).toBe('/invite');
     expect(screen.getByRole('link', { name: 'راجع' }).getAttribute('href')).toBe('/relatives/life-review');
-    expect(screen.getByRole('link', { name: 'حدّث' }).getAttribute('href')).toBe('/profile/complete');
+    // Lead, owner ruling 2026-12-13: «حدّث بياناتك الشخصية» is not shown on this page (it repeats «بياناتك»).
+    expect(screen.queryByRole('link', { name: 'حدّث' })).toBeNull();
   });
 });
 

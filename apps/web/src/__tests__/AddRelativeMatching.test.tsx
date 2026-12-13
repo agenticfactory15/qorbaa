@@ -105,13 +105,11 @@ describe('smart relative entry (D-169)', () => {
     vi.stubGlobal('fetch', vi.fn(() => json([])));
     const { unmount } = render(<AddRelativeSheet node={{ ...base, name: 'خالد' }} initial="son" onClose={() => {}} onAdded={() => {}} />);
     expect(screen.queryByLabelText('اسم الأب')).toBeNull();
-    expect(screen.getByText('الأب: خالد')).toBeTruthy();
+    // Lead, owner ruling 2026-12-13: the known father is no longer written out; it is still not asked.
     unmount();
     render(<AddRelativeSheet node={{ ...base, gender: 'f', spouses: [{ id: 'h', name: 'زيد' }] }} initial="daughter" onClose={() => {}} onAdded={() => {}} />);
     expect(screen.queryByLabelText('اسم الأب')).toBeNull();
-    expect(screen.getByText('الأب: زيد')).toBeTruthy();
     fireEvent.click(within(screen.getByRole('group', { name: 'من أبوه؟' })).getByLabelText('لا أعرف'));
-    expect(screen.queryByText('الأب: زيد')).toBeNull();
     expect(screen.getByLabelText('اسم الأب')).toBeTruthy();
   });
 

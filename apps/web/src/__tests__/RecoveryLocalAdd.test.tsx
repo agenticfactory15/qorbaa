@@ -1,3 +1,4 @@
+// Lead, owner ruling 2026-12-13: the life status «لا أعرف» reads «غير محدد»; and «(إن كنت تعرفها)» is gone from the family label.
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AddRelativeSheet } from '../tree/TreeActions';
@@ -37,8 +38,8 @@ async function refuse() {
   const bodies = setup();
   fireEvent.click(await screen.findByLabelText('زوجة'));
   type('الاسم الأول', 'سلمى');
-  type('اسم العائلة (إن كنت تعرفها)', 'المثال');
-  fireEvent.click(screen.getByLabelText('لا أعرف'));
+  type('اسم العائلة', 'المثال');
+  fireEvent.click(screen.getByLabelText('غير محدد'));
   await act(async () => { fireEvent.click(document.querySelector('form button[type="submit"]') as HTMLButtonElement); });
   await screen.findByRole('alert');
   return bodies;
@@ -66,7 +67,7 @@ describe('recovery #260 REC-15: local add without the family name', () => {
     setup();
     fireEvent.click(await screen.findByLabelText('زوجة'));
     type('الاسم الأول', 'سلمى');
-    fireEvent.click(screen.getByLabelText('لا أعرف'));
+    fireEvent.click(screen.getByLabelText('غير محدد'));
     await act(async () => { fireEvent.click(document.querySelector('form button[type="submit"]') as HTMLButtonElement); });
     expect(screen.queryByRole('button', { name: /دون اسم العائلة/ })).toBeNull();
   });

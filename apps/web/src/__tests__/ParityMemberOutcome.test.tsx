@@ -119,9 +119,9 @@ describe('unmatched: «رحلتك مع قُربى تبدأ هنا»', () => {
     const w = await toVerify();
     w.on('POST /api/join/match', () => ({ match: 'none' }));
     await searchMyPlace();
-    await heading('احفظ حسابك');
-    await tap('لاحقًا');
+    // Lead, owner ruling 2026-12-13: a relative who is not found is told so at once, never asked to save an account first.
     await heading('رحلتك مع قُربى تبدأ هنا');
+    expect(screen.queryByRole('heading', { name: 'احفظ حسابك' })).toBeNull();
     return w;
   }
 

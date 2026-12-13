@@ -104,7 +104,7 @@ export function FamilyInviteOption({ groupId, autoOpen = false }: { groupId?: st
           server gives link crawlers (D-290: the family's name or its app's), never a person's name or data. */}
       <h3 className="subtitle">كيف يظهر الرابط في واتساب</h3>
       <div className="fa-wa-card" aria-label="معاينة الرابط في واتساب">
-        <img src="/icons/qurba-192.png" alt="" width={48} height={48} />
+        <img src={invite.preview?.image ?? "/icons/qurba-192.png"} alt="" width={48} height={48} />
         <div><b>{invite.preview?.title ?? 'قُربى: صِل رحمك'}</b><span>{invite.preview?.description ?? 'شجرة عائلتك وأخبار أقاربك في مكان واحد، بخصوصية تختارها أنت.'}</span><small dir="ltr">{hostOf(invite.link)}</small></div>
       </div>
       <p className="hint">معاينة الرابط لا تعرض أي اسم أو بيانات شخصية.</p>

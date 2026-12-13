@@ -28,6 +28,8 @@ export interface FocusView {
   me: string;
   /** Ticket #147: whether the viewer's own import page is offered (the server decides; no reason is ever given). */
   canImport?: boolean;
+  /** Owner report 2026-12-13: whether the viewer may change this family's settings (its moderator or the super admin). */
+  canEditFamilySettings?: boolean;
   restricted?: true;
   person: TreeNode & {
     family: string | null;
@@ -264,6 +266,9 @@ export class TreeService {
     return placeLinked({
       me,
       canImport: await canImport(this.pool, accountId),
+      canEditFamilySettings: grp?.id ? !!(await this.pool.query(
+        `select 1 from role_assignment where account_id = $1 and ends is null and starts <= now()
+            and (role = 'super_admin' or (role = 'family_moderator' and scope_id = $2)) limit 1`, [accountId, grp.id])).rowCount : false,
       person: {
         ...node(id), family: rows.get(nasabIds.at(-1)!)?.family ?? rows.get(id)!.family,
         familyId: grp?.id ?? null, tribe: grp?.tribe_id ? { id: grp.tribe_id, name: grp.tribe! } : null,

@@ -1,3 +1,4 @@
+// Lead, owner report 2026-12-13: the children question reads «أبناء فهد منها» (was «أيٌّ من أبناء فهد أمهم هي؟»).
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AddRelativeSheet, FactsSheet, RemoveSheet } from '../tree/TreeActions';
@@ -30,7 +31,7 @@ describe('item 1: adding a spouse or a parent asks about the other parent', () =
   it('a wife: lists his children with none ticked, and sends only the ones ticked', async () => {
     const fetch = stub({ motherlessChildren: kids, childrenWithOtherParent: 1 });
     render(<AddRelativeSheet node={{ id: 'f1', name: 'فهد', gender: 'm' }} initial="wife" onClose={() => {}} onAdded={() => {}} />);
-    const group = await screen.findByRole('group', { name: 'أيٌّ من أبناء فهد أمهم هي؟' });
+    const group = await screen.findByRole('group', { name: 'أبناء فهد منها' });
     for (const box of within(group).getAllByRole('checkbox')) expect((box as HTMLInputElement).checked).toBe(false);
     expect(screen.getByText('الأبناء الذين سُجّلت أمهاتهم لا يظهرون هنا.')).toBeTruthy();
     fireEvent.click(within(group).getByLabelText('علي'));
@@ -42,7 +43,7 @@ describe('item 1: adding a spouse or a parent asks about the other parent', () =
   it('a wife with nothing ticked takes no child (none assumed)', async () => {
     const fetch = stub({ motherlessChildren: kids });
     render(<AddRelativeSheet node={{ id: 'f1', name: 'فهد', gender: 'm' }} initial="wife" onClose={() => {}} onAdded={() => {}} />);
-    await screen.findByRole('group', { name: 'أيٌّ من أبناء فهد أمهم هي؟' });
+    await screen.findByRole('group', { name: 'أبناء فهد منها' });
     fireEvent.change(screen.getByLabelText('الاسم الأول'), { target: { value: 'منى' } });
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'أضف' })); });
     expect(body(posts(fetch)[0]!).options).not.toHaveProperty('children');
@@ -51,7 +52,7 @@ describe('item 1: adding a spouse or a parent asks about the other parent', () =
   it('a husband: asks which of her children he is the father of', async () => {
     const fetch = stub({ fatherlessChildren: [{ personId: 'b1', name: 'بدر', gender: 'm' }, { personId: 'd1', name: 'دانة', gender: 'f' }] }, { personId: 'h', name: 'سالم', alive: true });
     render(<AddRelativeSheet node={{ id: 'n1', name: 'نورة', gender: 'f' }} initial="husband" onClose={() => {}} onAdded={() => {}} />);
-    const group = await screen.findByRole('group', { name: 'أيٌّ من أبناء نورة أبوهم هو؟' });
+    const group = await screen.findByRole('group', { name: 'أبناء نورة منه' });
     fireEvent.click(within(group).getByLabelText('دانة'));
     fireEvent.change(screen.getByLabelText('الاسم الأول'), { target: { value: 'سالم' } });
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'أضف' })); });

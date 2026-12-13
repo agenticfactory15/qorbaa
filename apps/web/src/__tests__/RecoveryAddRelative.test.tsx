@@ -47,12 +47,14 @@ const life = (label: string) => fireEvent.click(within(screen.getByText('الح�
 const type = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
 
 describe('recovery #260: add one relative', () => {
-  it('F3-06/REC-10: life status offers three choices including «لا أعرف»', async () => {
+// Lead, owner ruling 2026-12-13: the life status «لا أعرف» reads «غير محدد»; the same three values are checked.
+// Lead, owner ruling 2026-12-13: «(إن كنت تعرفها)» is gone from the family label.
+  it('F3-06/REC-10: life status offers three choices including «غير محدد»', async () => {
     setup();
     fireEvent.click(await screen.findByLabelText('ابن'));
     const group = screen.getByText('الحالة').closest('fieldset')!;
     expect(within(group).getAllByRole('radio')).toHaveLength(3);
-    for (const l of ['على قيد الحياة', 'متوفى، رحمه الله', 'لا أعرف']) expect(within(group).getByLabelText(l)).toBeTruthy();
+    for (const l of ['على قيد الحياة', 'متوفى، رحمه الله', 'غير محدد']) expect(within(group).getByLabelText(l)).toBeTruthy();
   });
 
   it('F3-06/REC-10: nothing is assumed alive: with no life choice the preview is blocked or does not say alive:true', async () => {
@@ -67,7 +69,7 @@ describe('recovery #260: add one relative', () => {
 
   it('F3-06: the three choices are sent as true / false / null', async () => {
     const sent: unknown[] = [];
-    for (const [label, expected] of [['على قيد الحياة', true], ['متوفى، رحمه الله', false], ['لا أعرف', null]] as const) {
+    for (const [label, expected] of [['على قيد الحياة', true], ['متوفى، رحمه الله', false], ['غير محدد', null]] as const) {
       const { fetch } = setup();
       fireEvent.click(await screen.findByLabelText('ابن'));
       type('الاسم الأول', 'مازن');
@@ -86,7 +88,7 @@ describe('recovery #260: add one relative', () => {
     const { fetch } = setup();
     fireEvent.click(await screen.findByLabelText('أخ'));
     type('الاسم الأول', 'ماجد');
-    life('لا أعرف'); // so that only the parent choice is missing
+    life('غير محدد'); // so that only the parent choice is missing
     for (const re of Object.values(SIB)) {
       const radio = screen.getByLabelText(re) as HTMLInputElement;
       expect(radio.checked).toBe(false);
@@ -103,7 +105,7 @@ describe('recovery #260: add one relative', () => {
     const { fetch } = setup();
     fireEvent.click(await screen.findByLabelText('أخ'));
     type('الاسم الأول', 'ماجد');
-    life('لا أعرف');
+    life('غير محدد');
     fireEvent.click(screen.getByLabelText(SIB[key]));
     expect(submitButton().disabled).toBe(false);
     await act(async () => { fireEvent.click(submitButton()); });
@@ -117,8 +119,8 @@ describe('recovery #260: add one relative', () => {
     const { fetch } = setup({ families: [{ id: 'fam1', name: 'عائلة المثال', tribe: null, about: null, home: false }] });
     fireEvent.click(await screen.findByLabelText('زوجة'));
     type('الاسم الأول', 'سلمى');
-    type('اسم العائلة (إن كنت تعرفها)', 'المثال');
-    life('لا أعرف');
+    type('اسم العائلة', 'المثال');
+    life('غير محدد');
     await act(async () => { fireEvent.click(submitButton()); });
     fireEvent.click(await screen.findByLabelText('أقصد عائلة أخرى'));
     expect(submitButton().disabled).toBe(false);
@@ -158,7 +160,7 @@ describe('recovery #260: batch add (children or siblings only, explicit per row)
     expect(previewBtn().disabled).toBe(true);
     fireEvent.click(within(parentSet(row)).getByLabelText(/نورة/));
     expect(previewBtn().disabled).toBe(true); // life still missing
-    fireEvent.click(within(lifeSet(row)).getByLabelText('لا أعرف'));
+    fireEvent.click(within(lifeSet(row)).getByLabelText('غير محدد'));
     expect(previewBtn().disabled).toBe(false);
     expect(callsTo(fetch, '/api/persons/k/relatives/batch')).toHaveLength(0);
   });
@@ -186,7 +188,7 @@ describe('recovery #260: batch add (children or siblings only, explicit per row)
     };
     fill(rows()[0]!, 'son', 'مازن', /نورة/, 'على قيد الحياة');
     fireEvent.click(screen.getByRole('button', { name: 'أضف صفًا' }));
-    fill(rows()[1]!, 'daughter', 'لمى', /لا أعرف/, 'لا أعرف');
+    fill(rows()[1]!, 'daughter', 'لمى', /لا أعرف/, 'غير محدد');
     fireEvent.click(screen.getByRole('button', { name: 'أضف صفًا' }));
     fill(rows()[2]!, 'sister', 'هند', SIB.father, 'متوفى، رحمه الله');
     await act(async () => { fireEvent.click(previewBtn()); });

@@ -155,7 +155,8 @@ describe('WP4 13-item completion, partial->complete, disabled none, and reminder
     let activeReminders = [
       { key: 'personal', kind: 'general', title: 'أكمل بياناتك الشخصية' },
       { key: 'invite', kind: 'general', title: 'ادعُ أقاربك' },
-      { key: 'paternal_aunts', kind: 'completion', title: 'عماتك' },
+      // Lead, owner ruling 2026-12-13: uncles/aunts left the completion list; a remaining category carries the reminder.
+      { key: 'brothers', kind: 'completion', title: 'إخوتك' },
     ];
     let closedReminders: Array<{ key: string; kind: string; title: string }> = [];
 
@@ -210,20 +211,18 @@ describe('WP4 13-item completion, partial->complete, disabled none, and reminder
       expect(screen.getAllByText(new RegExp(label)).length).toBeGreaterThan(0);
     }
 
-    // Partial item ('sisters', count: 1) shows 'جزئي', button «نعم، جميعهم مسجلون», and disabled «ليس لدي»/«ليس لي».
-    expect(screen.getByText(/جزئي/)).toBeTruthy();
-    const confirmAllBtn = screen.getByRole('button', { name: /نعم، جميعهم مسجلون/ });
-    const sistersRow = (confirmAllBtn.closest('li, tr, .completion-item') ?? confirmAllBtn.parentElement!) as HTMLElement;
-    const noneBtnInSisters = within(sistersRow).getByRole('button', { name: /ليس لدي|ليس لي/ }) as HTMLButtonElement;
-    expect(noneBtnInSisters.disabled).toBe(true);
-
-    await act(async () => { fireEvent.click(confirmAllBtn); });
+    // Lead, owner ruling 2026-12-13 (batch item 9): no «جزئي»/«ناقص» state words and three actions only per row:
+    // «أضف», «مكتمل» and «لا تذكرني». «مكتمل» on a partial item ('sisters', count: 1) still promotes it to complete
+    // (C6: never 'none' while relatives are recorded); «انتهيت منها» became «لا تذكرني».
+    expect(screen.queryByText(/جزئي|ناقص/)).toBeNull();
+    expect(screen.queryByRole('button', { name: /نعم، جميعهم مسجلون|ليس لدي|ليس لي|لاحقًا|لا أعرف/ })).toBeNull();
+    const sistersRow = screen.getByText(/^أخواتك/).closest('li')! as HTMLElement;
+    await act(async () => { fireEvent.click(within(sistersRow).getByRole('button', { name: 'مكتمل' })); });
     const declCall = fetchMock.mock.calls.find(([u, i]) => String(u).endsWith('/api/profile/declarations') && i?.method === 'PUT');
     expect(JSON.parse(String(declCall?.[1]?.body))).toEqual({ category: 'sisters', state: 'complete' });
 
-    // Close an active reminder via «أغلق» (or «انتهيت منها») -> PUT /api/reminders/:key { state: 'closed' }.
-    const closeBtns = screen.getAllByRole('button', { name: /أغلق|انتهيت منها/ });
-    await act(async () => { fireEvent.click(closeBtns[0]!); });
+    // Close an active reminder via «لا تذكرني» -> PUT /api/reminders/:key { state: 'closed' }.
+    await act(async () => { fireEvent.click(within(screen.getByText(/^إخوتك/).closest('li')!).getByRole('button', { name: 'لا تذكرني' })); });
     const closeCall = fetchMock.mock.calls.find(([u, i]) => String(u).includes('/api/reminders/') && i?.method === 'PUT');
     expect(closeCall).toBeTruthy();
     expect(JSON.parse(String(closeCall?.[1]?.body))).toEqual({ state: 'closed' });

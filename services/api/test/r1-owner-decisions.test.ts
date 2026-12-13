@@ -184,27 +184,29 @@ describe.skipIf(!testUrl)('R1 Phase 2 Owner Decisions (D-273)', () => {
   // 2. WP4 Relatives Completion vs Reminder Dismissal
   // ---------------------------------------------------------------------------
   describe('2. WP4 Relatives Completion vs Reminder Dismissal', () => {
-    it('keeps completion.percent identical and completion.allDone === false when paternal_aunts reminder is closed', async () => {
+    it('keeps completion.percent identical and completion.allDone === false when a missing category reminder is closed', async () => {
+      // Lead, owner ruling 2026-12-13 (batch item 9): aunts left the completion list; the same rule is checked on
+      // 'brothers', the category left missing.
       const c = await verified(ctx, 'fahd');
       const before = await http().get('/api/profile').set('cookie', c).expect(200);
       const beforePercent = before.body.completion.percent as number;
       expect(before.body.completion.allDone).toBe(false);
-      expect(before.body.completion.items.find((i: { key: string }) => i.key === 'paternal_aunts')?.state).toBe('missing');
+      expect(before.body.completion.items.find((i: { key: string }) => i.key === 'brothers')?.state).toBe('missing');
 
-      await http().put('/api/reminders/paternal_aunts').set('cookie', c).send({ state: 'closed' }).expect(200);
+      await http().put('/api/reminders/brothers').set('cookie', c).send({ state: 'closed' }).expect(200);
 
       const rem = await http().get('/api/reminders').set('cookie', c).expect(200);
       const keysOf = (list: Array<string | { key: string }>) => list.map(x => (typeof x === 'string' ? x : x.key));
-      expect(keysOf(rem.body.closed)).toContain('paternal_aunts');
-      expect(keysOf(rem.body.active)).not.toContain('paternal_aunts');
+      expect(keysOf(rem.body.closed)).toContain('brothers');
+      expect(keysOf(rem.body.active)).not.toContain('brothers');
 
       const after = await http().get('/api/profile').set('cookie', c).expect(200);
       expect(after.body.completion.percent).toBe(beforePercent);
       expect(after.body.completion.allDone).toBe(false);
 
-      // Even when every other category is complete or 'none' and only paternal_aunts remains missing,
-      // dismissing the paternal_aunts reminder must NOT set allDone to true or raise percent to 100.
-      await http().put('/api/reminders/paternal_aunts').set('cookie', c).send({ state: 'open' }).expect(200);
+      // Even when every other category is complete or 'none' and only brothers remains missing,
+      // dismissing the brothers reminder must NOT set allDone to true or raise percent to 100.
+      await http().put('/api/reminders/brothers').set('cookie', c).send({ state: 'open' }).expect(200);
       await http().put('/api/profile/birth').set('cookie', c).send({ calendar: 'greg', year: 1990 }).expect(200);
       await http().put('/api/profile/city').set('cookie', c).send({ city: 'الرياض' }).expect(200);
       await http().put('/api/profile/phone').set('cookie', c).send({ phone: '0551112233' }).expect(200);
@@ -213,17 +215,13 @@ describe.skipIf(!testUrl)('R1 Phase 2 Owner Decisions (D-273)', () => {
       await addRelative(http(), c, `/api/persons/${P().fahd}/relatives`, { relation: 'son', name: { given: 'سعود' } }).expect(200);
       await http().put('/api/profile/declarations').set('cookie', c).send({ category: 'children', state: 'complete' }).expect(200);
       await http().put('/api/profile/declarations').set('cookie', c).send({ category: 'sisters', state: 'complete' }).expect(200);
-      await http().put('/api/profile/declarations').set('cookie', c).send({ category: 'paternal_uncles', state: 'complete' }).expect(200);
-      await http().put('/api/profile/declarations').set('cookie', c).send({ category: 'brothers', state: 'none' }).expect(200);
-      await http().put('/api/profile/declarations').set('cookie', c).send({ category: 'maternal_uncles', state: 'none' }).expect(200);
-      await http().put('/api/profile/declarations').set('cookie', c).send({ category: 'maternal_aunts', state: 'none' }).expect(200);
 
       const almostDone = await http().get('/api/profile').set('cookie', c).expect(200);
       expect(almostDone.body.completion.allDone).toBe(false);
       const almostPercent = almostDone.body.completion.percent as number;
       expect(almostPercent).toBeLessThan(100);
 
-      await http().put('/api/reminders/paternal_aunts').set('cookie', c).send({ state: 'closed' }).expect(200);
+      await http().put('/api/reminders/brothers').set('cookie', c).send({ state: 'closed' }).expect(200);
       const afterCloseOnlyMissing = await http().get('/api/profile').set('cookie', c).expect(200);
       expect(afterCloseOnlyMissing.body.completion.percent).toBe(almostPercent);
       expect(afterCloseOnlyMissing.body.completion.allDone).toBe(false);

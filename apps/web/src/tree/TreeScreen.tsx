@@ -146,7 +146,7 @@ export function TreeScreen({ start = 'me', fix, kinship = false }: { start?: str
     <div className="tree">
       {tops}
       <main className="tree-wrap" id={`panel-${ttab}`}>
-        {ttab === 'new' ? <RecentPanel list={recent} /> : <FamilyPanel person={view!.person} canImport={view!.canImport !== false} onShare={() => setShare(true)} />}
+        {ttab === 'new' ? <RecentPanel list={recent} /> : <FamilyPanel person={view!.person} canImport={view!.canImport !== false} canSettings={view!.canEditFamilySettings === true} onShare={() => setShare(true)} />}
       </main>
       {share && <FamilyInviteSheet onClose={() => setShare(false)} />}
     </div>
@@ -491,12 +491,13 @@ function RecentPanel({ list }: { list: Recent[] | null }) {
 }
 
 /** D-126 «عائلتي»: the family at a glance and everything about the family as a whole, gathered from the «⋯» menu. */
-function FamilyPanel({ person, canImport, onShare }: { canImport: boolean; person: { id: string; family: string | null; familyId?: string | null; tribe?: { id: string; name: string } | null }; onShare: () => void }) {
+function FamilyPanel({ person, canImport, canSettings, onShare }: { canImport: boolean; canSettings: boolean; person: { id: string; family: string | null; familyId?: string | null; tribe?: { id: string; name: string } | null }; onShare: () => void }) {
   const [f, setF] = useState<FamilyPage | null>(null);
   useEffect(() => { if (person.familyId) getFamily(person.familyId).then(setF, () => setF(null)); }, [person.familyId]);
   const links: [string, string, string][] = [
     ...(person.familyId ? [[`/family/${person.familyId}`, 'صفحة العائلة', 'تاريخها ونبذتها وإحصاؤها'] as [string, string, string], [`/tree/changes?family=${person.familyId}`, 'التعديلات', 'ما تغيّر في شجرة العائلة ومن غيّره'] as [string, string, string]] : []),
-    ...(person.familyId ? [[`/family-settings?family=${person.familyId}`, 'إعدادات العائلة', 'كيف تُعتمد التعديلات في الشجرة'] as [string, string, string]] : []),
+    // Owner report 2026-12-13: only who can change the family settings sees them (links nobody else can act on are hidden).
+    ...(person.familyId && canSettings ? [[`/family-settings?family=${person.familyId}`, 'إعدادات العائلة', 'كيف تُعتمد التعديلات في الشجرة'] as [string, string, string]] : []),
     ...(canImport && person.familyId ? [['/family-setup', 'تجهيز العائلة', 'ما بقي ليبدأ أقاربك'] as [string, string, string]] : []),
     ['/requests', 'طلباتي', 'تعديلاتك التي تنتظر الموافقة'],
     ['/approvals', 'الموافقات', 'تعديلات تنتظر موافقتك'],
@@ -527,7 +528,7 @@ function FamilyPanel({ person, canImport, onShare }: { canImport: boolean; perso
  * #83 «أقاربه»: on a phone the counts come first (one line); each group opens to its names, which open the person.
  * The server supplies the name or «كريمة» according to the person’s privacy setting.
  */
-export function KinSection({ personId, his, onGo, canInvite = false }: { personId: string; his: string; onGo: (id: string, restricted?: true) => void; canInvite?: boolean }) {
+export function KinSection({ personId, his, onGo, canInvite = false, collapsed = false }: { personId: string; his: string; onGo: (id: string, restricted?: true) => void; canInvite?: boolean; collapsed?: boolean }) {
   const [k, setK] = useState<KinOf | null>(null);
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
@@ -563,7 +564,7 @@ export function KinSection({ personId, his, onGo, canInvite = false }: { personI
       <p className="kin-sum">{shown.map(({ label, list, hidden }) => `${label} ${toArabicDigits(list.length + hidden)}`).join(' · ')}</p>
       {shown.map(({ label, list, hidden }) => {
         return (
-          <details key={label} className="kin-g" open={canInvite}>
+          <details key={label} className="kin-g" open={canInvite && !collapsed}>
             <summary>{label} <small>({toArabicDigits(list.length + hidden)})</small></summary>
             {list.length > 0 && <ul className="kids">{list.map(x => (
               <li key={x.id}><button type="button" onClick={() => onGo(x.id, x.restricted)}>

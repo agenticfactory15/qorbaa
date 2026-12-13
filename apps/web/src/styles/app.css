@@ -1359,3 +1359,9 @@ ul.lp-feed b { color: var(--ink); } ul.lp-feed small { color: var(--muted); font
 .lp-meet { margin: var(--space-2) 0 0; color: var(--primary); font-weight: 700; font-size: var(--fs-ui); }
 .lp-art ul.lp-feed li { padding-block: var(--space-1); }
 .lp-art .lp-news { gap: var(--space-1); }
+
+/* Owner report 2026-12-13: «المضافون» in the add-relative screen, names as quiet chips instead of a sentence. */
+.added-in-category { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); }
+.added-in-category .added-label { font-size: var(--fs-help); color: var(--muted); }
+.added-in-category ul { display: flex; flex-wrap: wrap; gap: var(--space-1); margin: 0; padding: 0; list-style: none; }
+.added-in-category li { padding: 2px var(--space-2); border-radius: var(--radius-pill); background: var(--primary-soft); color: var(--primary); font-size: var(--fs-ui); font-weight: 600; }

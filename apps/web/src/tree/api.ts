@@ -9,6 +9,7 @@ export interface FocusView {
   me: string;
   /** The server's answer: offer the import page? */
   canImport?: boolean;
+  canEditFamilySettings?: boolean;
   restricted?: true;
   person: TreeNode & {
     /** The server's answer: may the viewer write to this person? Drives «راسله». */

@@ -91,6 +91,28 @@ export async function bindPendingPush(appId?: string): Promise<boolean> {
   } catch { return false; }
 }
 
+/**
+ * Owner report 2026-12-13: a member who never saw the journey's welcome (the founder, a signed-in member) kept his
+ * subscription on the device only, so the test notification and his relatives' messages never reached him. Once per
+ * session on a family app, a signed-in member's existing subscription is registered for this app; the server still
+ * decides eligibility (403 leaves nothing behind). Never asks the browser anything.
+ */
+export async function syncPushRegistration(appId: string): Promise<boolean> {
+  const KEY = 'qurba.push.synced';
+  try { if (sessionStorage.getItem(KEY) === appId) return false; } catch { /* no session storage: try once per page */ }
+  try {
+    if (!supported() || Notification.permission !== 'granted') return false;
+    const sub = await currentSub();
+    if (!sub) return false;
+    const r = await post(sub, appId);
+    try { sessionStorage.setItem(KEY, appId); } catch { /* ignore */ }
+    if (!r.ok) { if (r.status === 400 || r.status === 403) dropPendingBind(); return false; }
+    dropPendingBind();
+    try { window.dispatchEvent(new Event('qurba:push')); } catch { /* ignore */ }
+    return true;
+  } catch { return false; }
+}
+
 const PENDING_EXCEPTION_KEY = 'qurba.push.pending_exception';
 /** Whether this device still holds a local subscription that waits for eligibility (SA1). */
 export const hasPendingBind = () => { try { return !!localStorage.getItem(PENDING_BIND_KEY); } catch { return false; } };

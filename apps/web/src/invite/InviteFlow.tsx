@@ -9,7 +9,7 @@ import { getInvite, notMe, NotFound, relativesConfirm, verifyFather, type Invite
 // Personal invitation, steps 1–3 and 3d («احفظ دخولك») of UX-SPEC §8.1. Step 4 (profile questions) and 5 (first step)
 // come next; until they exist the verified screen shows no button that leads nowhere (no fake features).
 /** GAP-R3, D-279: whose first name the check asks for. */
-const CHECK_WORD = { father: 'والدك', grandfather: 'جدك لأبيك', mother: 'والدتك', husband: 'زوجك', child: 'أحد أبنائك أو بناتك' } as const;
+const CHECK_WORD = { father: 'والدك', grandfather: 'جدك لأبيك', mother: 'والدتك', husband: 'زوجك', child: 'أحد أبنائك أو بناتك', sibling: 'أحد إخوتك أو أخواتك', uncle: 'أحد أعمامك' } as const;
 type Screen = 'loading' | 'welcome' | 'check' | 'verified' | 'pending_confirm' | 'not-me' | 'closed' | 'invalid' | 'offline';
 
 export function InviteFlow({ token }: { token: string }) {

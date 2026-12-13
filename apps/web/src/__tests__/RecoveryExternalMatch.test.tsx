@@ -1,3 +1,4 @@
+// Lead, owner ruling 2026-12-13: the life status «لا أعرف» reads «غير محدد»; and «(إن كنت تعرفها)» is gone from the family label.
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AddRelativeSheet } from '../tree/TreeActions';
@@ -34,8 +35,8 @@ async function trigger() {
   const fetch = setup();
   fireEvent.click(await screen.findByLabelText('زوجة'));
   type('الاسم الأول', 'سلمى');
-  type('اسم العائلة (إن كنت تعرفها)', 'المثال');
-  fireEvent.click(screen.getByLabelText('لا أعرف'));
+  type('اسم العائلة', 'المثال');
+  fireEvent.click(screen.getByLabelText('غير محدد'));
   await act(async () => { fireEvent.click(submit()); });
   return fetch;
 }
@@ -65,11 +66,11 @@ describe('recovery #260 REC-15: external match missing', () => {
     const fetch = await trigger();
     await screen.findByRole('alert');
     const name = screen.getByLabelText('الاسم الأول') as HTMLInputElement;
-    const family = screen.getByLabelText('اسم العائلة (إن كنت تعرفها)') as HTMLInputElement;
+    const family = screen.getByLabelText('اسم العائلة') as HTMLInputElement;
     expect(name.disabled).toBe(false);
     expect(family.disabled).toBe(false);
     expect(name.value).toBe('سلمى');
-    type('اسم العائلة (إن كنت تعرفها)', 'المثال الكبرى');
+    type('اسم العائلة', 'المثال الكبرى');
     expect(submit().disabled).toBe(false);
     await act(async () => { fireEvent.click(submit()); });
     expect(requests(fetch).length).toBeGreaterThanOrEqual(2);

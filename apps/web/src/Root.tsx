@@ -67,7 +67,7 @@ export function Root({ path: rawPath = window.location.pathname, search: rawSear
     // Owner report 2026-12-13: the app's bare address opened in a browser starts the same journey as the family link
     // (install, notifications, verification) until this device was welcomed; a signed-in member settles on his outcome.
     if (/^\/?$/.test(path) && !isStandalone() && familyHost.inviteSlug && validFamilySlug(familyHost.inviteSlug) && !alreadyWelcomed(familyHost.id!)) {
-      return <MemberJourney key="bare" entry={{ kind: 'family', slug: familyHost.inviteSlug }} />;
+      return <MemberJourney key="bare" entry={{ kind: 'family', slug: familyHost.inviteSlug }} fallback={frame('home', <Home />)} />;
     }
   }
   const invite = token('i');

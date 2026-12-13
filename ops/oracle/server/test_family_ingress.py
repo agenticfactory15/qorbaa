@@ -53,7 +53,8 @@ class FamilyIngress(unittest.TestCase):
         # Owner decision 2026-12-13: the app's own address is the invitation; only crawlers of / reach the API preview.
         template=(RUNTIME/'mvp/Caddyfile').read_text()
         matcher=template.split('@apppreview {',1)[1].split('handle @apppreview {',1)[0]
-        self.assertIn('path /\n',matcher)
+        # Lead, owner report 2026-12-13: personal invitation links of the app address get the same preview.
+        self.assertIn('path_regexp apppreview ^/(i/[A-Za-z0-9_-]{4,150}/?)?$',matcher)
         self.assertIn('header_regexp User-Agent',matcher)
         self.assertIn('whatsapp',matcher)
         block=template.split('handle @apppreview {',1)[1].split('@health',1)[0]
