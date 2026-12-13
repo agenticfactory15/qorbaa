@@ -46,7 +46,7 @@ function LifeChoice({ value, onChange, female }: { value: boolean | null; onChan
   return (
     <fieldset className="choice">
       <legend>{female ? 'هل هي على قيد الحياة؟' : 'هل هو على قيد الحياة؟'}</legend>
-      {([[true, female ? 'حيّة' : 'حيّ'], [false, female ? 'متوفاة رحمها الله' : 'متوفى رحمه الله'], [null, 'لا أعرف']] as const).map(([v, l]) => (
+      {([[true, female ? 'حيّة' : 'حيّ'], [false, female ? 'متوفاة رحمها الله' : 'متوفى رحمه الله'], [null, 'غير محدد']] as const).map(([v, l]) => (
         <label key={String(v)} className="choice-item">
           <input type="radio" name="alive" checked={value === v} onChange={() => onChange(v)} />
           <span>{l}</span>

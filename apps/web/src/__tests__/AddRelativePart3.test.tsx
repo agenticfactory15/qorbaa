@@ -255,7 +255,8 @@ describe('AddRelativeSheet & ProfileCompletion (WP2 part 3)', () => {
       // #260 REC-02 (superseded shape): each row now states relation, parent and life explicitly.
       const row = screen.getAllByTestId('batch-row').at(-1)!;
       fireEvent.change(within(row).getByLabelText('الصلة'), { target: { value: 'son' } });
-      for (const g of within(row).getAllByRole('group')) fireEvent.click(within(g).getAllByLabelText('لا أعرف')[0]!);
+      // Lead, owner ruling 2026-12-13: the life choice «لا أعرف» reads «غير محدد» (the parent choice keeps «لا أعرف»).
+      for (const g of within(row).getAllByRole('group')) fireEvent.click(within(g).getAllByLabelText(/^(لا أعرف|غير محدد)$/)[0]!);
     };
     fillLastRow('مازن');
     for (const given of ['لمى', 'سعد', 'تميم', 'بدر']) {

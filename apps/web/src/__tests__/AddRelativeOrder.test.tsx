@@ -13,7 +13,7 @@ describe('add relative form order', () => {
     render(<AddRelativeSheet node={{ id: 'node', name: 'اسم تجريبي', gender: 'm', hasFather: false, hasMother: false }} initial="wife" onClose={() => {}} onAdded={() => {}} />);
     const given = screen.getByLabelText('الاسم الأول');
     const father = screen.getByLabelText('اسم الأب');
-    const family = screen.getByLabelText('اسم العائلة (إن كنت تعرفها)');
+    const family = screen.getByLabelText('اسم العائلة');
     const follows = (a: Element, b: Element) => !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
     expect(follows(given, father)).toBe(true);
     expect(follows(father, family)).toBe(true);

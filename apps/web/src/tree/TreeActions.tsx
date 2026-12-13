@@ -197,7 +197,9 @@ export function AddRelativeSheet({ node, onClose, onAdded, initial = null, bulk 
   // father) belongs to the same family, so his family name is never asked; it is asked for a wife, a husband, a mother.
   const inherited = relation === 'father' || (sibling && !!node.hasFather && shareFather) || (child && node.gender === 'm')
     || (child && node.gender === 'f' && !!other && ch?.spouseFamilyKnown?.[other] !== false);
-  const fatherName = relation === 'son' || relation === 'daughter' ? (node.gender === 'm' ? node.name : other ? spouses.find(sp => sp.id === other)?.name ?? null : null) : null;
+  // Owner report 2026-12-13: a brother or sister through the father has a known father too, so his name is not asked.
+  const fatherName = relation === 'son' || relation === 'daughter' ? (node.gender === 'm' ? node.name : other ? spouses.find(sp => sp.id === other)?.name ?? null : null)
+    : sibling && shareFather && node.hasFather ? ch?.father?.name ?? null : null;
   const fatherKnown = !!fatherName && !askFather;
   function clearMatch() { setMatchPrompt(null); setError(null); setSame(null); setNotAdded(false); setLocalOffer(false); }
   async function submit(e: FormEvent | null, mode: 'search' | 'link' | 'new' = 'search', sameNameOk = false, local = false) {
@@ -226,7 +228,7 @@ export function AddRelativeSheet({ node, onClose, onAdded, initial = null, bulk 
         // With no directory family to select, keep the surname as local name metadata.
       }
       const prepared = await prepareRelative(node.id, relation, { given, family: inherited ? undefined : fam || undefined,
-        father: fatherKnown && ancestors.length > 1 ? fatherName : ancestors[0], grandfather: ancestors[1] }, alive, child ? other : null, options);
+        father: fatherKnown && (ancestors.length > 1 || sibling) ? fatherName : ancestors[0], grandfather: ancestors[1] }, alive, child ? other : null, options);
       if (prepared.preview.outcome === 'ask_more_names') {
         const index = typeof prepared.preview.ask === 'number' ? prepared.preview.ask - 2 : Math.max(1, ancestors.length);
         if (index === 0) setAskFather(true);
@@ -262,7 +264,11 @@ export function AddRelativeSheet({ node, onClose, onAdded, initial = null, bulk 
           // duplicate in another family's tree; the user is told what he can do, not left at a bare refusal.
           // Owner, 2026-12-13: say plainly that the family was found but not the person, so he is not linked to it.
           const famName = (familyResults?.find(x => x.id === selectedFamily)?.name ?? family.trim()).replace(/^عائلة\s+/, '');
-          setError(`وجدنا ${famName ? `عائلة ${famName}` : 'العائلة'} في قُربى، لكن لم نجد ${given.trim()} فيها، فلم يُربط بشجرتها ولن يُربط بها. إن كنت تعرف اسم جده فأضفه وأعد المحاولة.`);
+          // Owner report 2026-12-13: «add the grandfather» comes with the field to add him, and a woman is spoken of as one.
+          const she = !!relation && FEMALE_RELATIONS.includes(relation);
+          const hasGrand = !!ancestors[1]?.trim();
+          if (!hasGrand) setAncestors(current => current.length > 1 ? current : [...current, '']);
+          setError(`وجدنا ${famName ? `عائلة ${famName}` : 'العائلة'} في قُربى، لكن لم نجد ${given.trim()} فيها، فلم ${she ? 'تُربط' : 'يُربط'} بشجرتها ولن ${she ? 'تُربط' : 'يُربط'} بها.${hasGrand ? '' : ` إن كنت تعرف اسم ${she ? 'جدها' : 'جده'} فأضفه في حقل «اسم الجد» وأعد المحاولة.`}`);
           setLocalOffer(true);
         } else setMatchPrompt('missing');
       }
@@ -432,7 +438,7 @@ export function AddRelativeSheet({ node, onClose, onAdded, initial = null, bulk 
                       )}
                       <fieldset className="choice">
                         <legend>الحالة</legend>
-                        {([[true, 'على قيد الحياة'], [false, 'متوفى، رحمه الله'], [null, 'لا أعرف']] as const).map(([v, l]) => (
+                        {([[true, 'على قيد الحياة'], [false, 'متوفى، رحمه الله'], [null, 'غير محدد']] as const).map(([v, l]) => (
                           <label key={String(v)} className="choice-item"><input type="radio" name={`bl-${idx}`} checked={row.alive === v} onChange={() => setRow(idx, { alive: v })} /><span>{l}</span></label>
                         ))}
                       </fieldset>
@@ -494,8 +500,9 @@ export function AddRelativeSheet({ node, onClose, onAdded, initial = null, bulk 
               ))}
             </fieldset>
             {existingInCategory.length > 0 && (
-              <div className="card flow" role="region" aria-label="المسجلون في هذه الفئة">
-                <p className="hint">المسجّلون حاليًا في هذه الفئة لتجنب التكرار: {existingInCategory.map(x => x.name).join('، ')}</p>
+              <div className="added-in-category" role="region" aria-label="المضافون">
+                <span className="added-label">المضافون</span>
+                <ul>{existingInCategory.map(x => <li key={x.personId ?? x.name}>{x.name}</li>)}</ul>
               </div>
             )}
             {!node.hasFather && !node.hasMother && <p className="hint">لإضافة إخوة {node.name} أضف أباه أو أمه أولًا.</p>}
@@ -580,7 +587,7 @@ export function AddRelativeSheet({ node, onClose, onAdded, initial = null, bulk 
             )}
             {(relation === 'wife' || relation === 'husband') && ownKids.length > 0 && (
               <fieldset className="choice">
-                <legend>{relation === 'wife' ? `أيٌّ من أبناء ${node.name} أمهم هي؟` : `أيٌّ من أبناء ${node.name} أبوهم هو؟`}</legend>
+                <legend>{relation === 'wife' ? `أبناء ${node.name} منها` : `أبناء ${node.name} منه`}</legend>
                 <p className="hint">اختر من تعرف، أو اتركها كلها فارغة.</p>
                 {ownKids.map(k => (
                   <label key={k.personId} className="choice-item"><input type="checkbox" checked={kidsOf.includes(k.personId)} onChange={e => setKidsOf(e.target.checked ? [...kidsOf, k.personId] : kidsOf.filter(x => x !== k.personId))} /><span>{k.name}</span></label>
@@ -607,7 +614,6 @@ export function AddRelativeSheet({ node, onClose, onAdded, initial = null, bulk 
             {!pickedWife && <>
               <label className="field"><span>الاسم الأول</span><input value={given} onChange={e => { setGiven(e.target.value); clearMatch(); }} autoComplete="off" /></label>
               {/* Owner report 2026-12-13: first name, then father, then family, then further names. */}
-              {fatherKnown && <p className="hint" data-testid="known-father">{`الأب: ${fatherName}`} <small>(معروف، فلا نسألك عنه)</small></p>}
               {ancestors.map((value, index) => (index !== 0 || fatherKnown ? null : (
                 <label key={index} className="field">
                   <span>{index === 0 ? 'اسم الأب' : index === 1 ? 'اسم الجد' : `الاسم ${toArabicDigits(index + 2)} من النسب`}</span>
@@ -616,9 +622,9 @@ export function AddRelativeSheet({ node, onClose, onAdded, initial = null, bulk 
                   }} autoComplete="off" />
                 </label>
               )))}
-              {inherited ? (ch?.family && <p className="hint">يبحث قربى في العائلة المسجّلة على خط الأب.</p>) : (
+              {inherited ? null : (
                 <>
-                  <label className="field"><span>اسم العائلة (إن كنت تعرفها)</span>
+                  <label className="field"><span>اسم العائلة</span>
                     <input value={family} maxLength={40} onChange={e => {
                       setFamily(e.target.value); setFamilyResults(null); setSelectedFamily(null); clearMatch();
                     }} autoComplete="off" /></label>
@@ -647,7 +653,7 @@ export function AddRelativeSheet({ node, onClose, onAdded, initial = null, bulk 
               )))}
               <fieldset className="choice">
                 <legend>الحالة</legend>
-                {([[true, 'على قيد الحياة'], [false, 'متوفى، رحمه الله'], [null, 'لا أعرف']] as const).map(([v, l]) => (
+                {([[true, 'على قيد الحياة'], [false, 'متوفى، رحمه الله'], [null, 'غير محدد']] as const).map(([v, l]) => (
                   <label key={String(v)} className="choice-item"><input type="radio" name="alive" checked={alive === v} onChange={() => setAlive(v)} /><span>{l}</span></label>
                 ))}
               </fieldset>
@@ -815,7 +821,7 @@ export function FactsSheet({ node, onClose, onSaved, onLinked, onAddRelative, on
               <h3 id="facts-h-life" className="edit-section-title">{f.can === 'all' ? 'الحالة والتواريخ' : 'تسجيل الوفاة'}</h3>
               <fieldset className="choice">
                 <legend>الحالة</legend>
-                {(f.can === 'all' ? [['alive', 'على قيد الحياة'], ['deceased', she ? 'متوفاة، رحمها الله' : 'متوفى، رحمه الله'], ['unknown', 'لا أعرف']] as const : [['deceased', she ? 'متوفاة، رحمها الله' : 'متوفى، رحمه الله']] as const).map(([k, l]) => (
+                {(f.can === 'all' ? [['alive', 'على قيد الحياة'], ['deceased', she ? 'متوفاة، رحمها الله' : 'متوفى، رحمه الله'], ['unknown', 'غير محدد']] as const : [['deceased', she ? 'متوفاة، رحمها الله' : 'متوفى، رحمه الله']] as const).map(([k, l]) => (
                   <label key={k} className="choice-item"><input type="radio" name="life" checked={life === k} onChange={() => { setLife(k); clearField('death'); }} /><span>{l}</span></label>
                 ))}
               </fieldset>
