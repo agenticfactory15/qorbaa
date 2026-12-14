@@ -5,7 +5,7 @@ import { ApiError } from '../auth/api';
 import { Icon } from '../frame/Icon';
 import { getDraft, publishApp, saveDraft, type FamilyAppBranding, type FamilyAppDraft } from './api';
 import { getFamily } from '../pages/api';
-import { clearPreviewRestore, peekPreviewRestore, startAppPreview } from './branding';
+import { clearPreviewRestore, peekPreviewRestore, startAppPreview, drawBrandIcons } from './branding';
 import { QrCode } from '../frame/QrCode';
 import {
   AppBrandIcon,
@@ -15,19 +15,30 @@ import {
   OPTIONAL_MODULE_LIST,
 } from './branding';
 
-const PREVIEW_TABS = [
-  { id: 'home', label: 'على شاشة الجوال' },
-  { id: 'splash', label: 'عند فتحه' },
-  { id: 'signin', label: 'شاشة الدخول' },
-  { id: 'app', label: 'داخل التطبيق' },
-  { id: 'whatsapp', label: 'رابط واتساب' },
-  { id: 'notif', label: 'الإشعار' },
-] as const;
-
-type PreviewTabId = (typeof PREVIEW_TABS)[number]['id'];
 
 const SUBDOMAIN_RE = /^[a-z][a-z0-9-]{1,28}[a-z0-9]$/;
-const MAX_LOGO_BYTES = 512 * 1024;
+// Owner report 2026-12-14: a 512 KB limit was too small. Pictures up to 10 MB are taken and made smaller on the device to
+// what the server keeps (700 000 characters, D-cap in family-apps.service).
+const MAX_LOGO_INPUT_BYTES = 10 * 1024 * 1024;
+
+const readDataUrl = (blob: Blob) => new Promise<string>((ok, fail) => { const r = new FileReader(); r.onload = () => ok(typeof r.result === 'string' ? r.result : ''); r.onerror = () => fail(r.error); r.readAsDataURL(blob); });
+
+/** The logo as a data URL the server accepts: as is when small enough, otherwise redrawn at most 1024 px wide as WebP. */
+async function fitLogo(file: File): Promise<string | null> {
+  const raw = await readDataUrl(file).catch(() => '');
+  if (isSafeUploadedImageUrl(raw)) return raw;
+  try {
+    const img = await createImageBitmap(file);
+    for (const side of [1024, 768, 512]) {
+      const k = Math.min(1, side / Math.max(img.width, img.height));
+      const c = document.createElement('canvas');
+      c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+      c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height);
+      for (const q of [0.9, 0.8, 0.7]) { const d = c.toDataURL('image/webp', q); if (isSafeUploadedImageUrl(d)) return d; }
+    }
+  } catch { /* no canvas here */ }
+  return null;
+}
 
 function resolveGroupId(groupId?: string, search = typeof location !== 'undefined' ? location.search : ''): string | null {
   return groupId ?? new URLSearchParams(search).get('groupId');
@@ -68,122 +79,6 @@ function buildLogoPrompt(shortName: string, primary: string, secondary: string):
 // Prototype founder.tsx PUBLIC_INVITE: the default invite text of the app invite kit (editable before sharing).
 const APP_INVITE_TEXT = 'السلام عليكم ورحمة الله وبركاته 🌹 أبشركم، أصبح لعائلتنا تطبيق خاص باسمها، يجمع شجرة العائلة وأخبارنا ومناسباتنا ولقاءاتنا. لكل واحد منكم حسابه الخاص، يشارك من خلاله أخباره، ويتواصل مع أقاربه ويساهم في استكمال شجرة العائلة. حياكم الله جميعًا.';
 
-function PreviewPhone({
-  branding,
-  slug,
-  coBranded,
-  hiddenModules,
-  tab,
-  onTab,
-}: {
-  branding: FamilyAppBranding;
-  slug: string;
-  coBranded: boolean;
-  hiddenModules: string[];
-  tab: PreviewTabId;
-  onTab: (id: PreviewTabId) => void;
-}) {
-  const vars = brandCssVars(
-    { theme: branding.theme, primary: branding.themeColor, secondary: branding.secondaryColor },
-    'light',
-  ) as CSSProperties;
-  const visibleOptional = OPTIONAL_MODULE_LIST.filter(m => !hiddenModules.includes(m.key));
-
-  return (
-    <div className="card flow fa-preview">
-      <h2 className="subtitle">شاهد كيف سيظهر تطبيق عائلتكم</h2>
-      <div className="tabs" role="tablist" aria-label="أماكن ظهور التطبيق">
-        {PREVIEW_TABS.map(p => (
-          <button
-            key={p.id}
-            type="button"
-            role="tab"
-            aria-selected={tab === p.id}
-            aria-controls={`fa-pv-${p.id}`}
-            onClick={() => onTab(p.id)}
-          >
-            <span aria-hidden="true">👁 </span>{p.label}
-          </button>
-        ))}
-      </div>
-
-      <div id={`fa-pv-${tab}`} role="tabpanel" className="fa-pv-phone" style={vars} aria-label={`معاينة: ${tab}`}>
-        {tab === 'home' && (
-          <div className="fa-pv-stage">
-            <AppBrandIcon
-              shortName={branding.shortName}
-              theme={branding.theme}
-              primary={branding.themeColor}
-              secondary={branding.secondaryColor}
-              logoMode={branding.logoMode}
-              symbol={branding.symbol}
-              logoDataUrl={branding.logoDataUrl}
-              size={56}
-            />
-            <b>{branding.shortName}</b>
-            <small className="hint">أيقونة الشاشة الرئيسية</small>
-          </div>
-        )}
-        {tab === 'splash' && (
-          <div className="fa-pv-stage fa-pv-splash">
-            <AppBrandIcon
-              shortName={branding.shortName}
-              theme={branding.theme}
-              primary={branding.themeColor}
-              secondary={branding.secondaryColor}
-              logoMode={branding.logoMode}
-              symbol={branding.symbol}
-              logoDataUrl={branding.logoDataUrl}
-              size={72}
-            />
-            <b>{branding.name}</b>
-            {coBranded && <small>بدعم قُربى</small>}
-          </div>
-        )}
-        {tab === 'signin' && (
-          <div className="fa-pv-stage">
-            <AppBrandIcon
-              shortName={branding.shortName}
-              theme={branding.theme}
-              primary={branding.themeColor}
-              secondary={branding.secondaryColor}
-              logoMode={branding.logoMode}
-              symbol={branding.symbol}
-              logoDataUrl={branding.logoDataUrl}
-              size={52}
-            />
-            <b>{branding.name}</b>
-            <p className="hint">{branding.welcome || `حيّاك الله في ${branding.shortName}`}</p>
-            <span className="note">{coBranded ? 'شاشة الدخول · بدعم قُربى' : 'شاشة الدخول المستقلة'}</span>
-          </div>
-        )}
-        {tab === 'app' && (
-          <div className="fa-pv-stage">
-            <b>{branding.shortName}</b>
-            <p className="hint">الشجرة والأنساب · {visibleOptional.map(m => m.label).join(' · ')}</p>
-          </div>
-        )}
-        {tab === 'whatsapp' && (
-          <div className="fa-pv-stage fa-pv-wa">
-            <b>{branding.name}</b>
-            <span>{branding.inviteText || branding.description}</span>
-            <small dir="ltr">https://{slug || 'family'}.qorbaa.com</small>
-          </div>
-        )}
-        {tab === 'notif' && (
-          <div className="fa-pv-stage">
-            <b>{branding.notifName || branding.shortName}</b>
-            <span>لديك إشعار جديد</span>
-            <small className="hint">نص الإشعار عام دائمًا ولا يكشف أسماءً على شاشة القفل.</small>
-          </div>
-        )}
-      </div>
-      <p className="hint">معاينة فقط: لا تثبّت شيئًا ولا تنشر. يمكنك تعديل الاسم والسمة والشعار والرسائل الظاهرة فيها من الأسفل.</p>
-      <p className="hint">قد تتأخر أيقونة التطبيق واسمه على الجوالات المثبَّت عليها حتى يحدّثها النظام.</p>
-    </div>
-  );
-}
-
 // Production report 2026-12-12: each server refusal says what happened and what to do; an unknown one shows its code.
 const REFUSALS: Record<string, string> = {
   signed_out: 'انتهت جلستك. سجّل الدخول ثم أعد المحاولة؛ لم يتغير شيء.',
@@ -194,6 +89,7 @@ const REFUSALS: Record<string, string> = {
   feature_disabled: 'تطبيقات العائلات غير متاحة حاليًا؛ لم يتغير شيء.',
   subdomain_required: 'اكتب عنوان التطبيق أولًا؛ لم يتغير شيء.',
 };
+
 
 export function AppWizard({ groupId, search }: { groupId?: string; search?: string }) {
   const gid = resolveGroupId(groupId, search);
@@ -211,7 +107,7 @@ export function AppWizard({ groupId, search }: { groupId?: string; search?: stri
   const [mandatoryPush, setMandatoryPush] = useState(true);
   const [hiddenModules, setHiddenModules] = useState<string[]>([]);
   const [branding, setBranding] = useState<FamilyAppBranding>(() => defaultBranding());
-  const [pvTab, setPvTab] = useState<PreviewTabId>('home');
+  const [logoError, setLogoError] = useState<string | null>(null);
   const [showAi, setShowAi] = useState(false);
   const [copiedPrompt, setCopiedPrompt] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
@@ -315,27 +211,14 @@ export function AppWizard({ groupId, search }: { groupId?: string; search?: stri
 
   const upBrand = (part: Partial<FamilyAppBranding>) => setBranding(prev => ({ ...prev, ...part }));
 
-  function onLogoFile(file: File | undefined) {
+  async function onLogoFile(file: File | undefined) {
+    setLogoError(null);
     if (!file) return;
-    if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) {
-      setError('اختر صورة بصيغة PNG أو JPEG أو WebP فقط.');
-      return;
-    }
-    if (file.size > MAX_LOGO_BYTES) {
-      setError('حجم الشعار كبير؛ اختر صورة أصغر من ٥١٢ كيلوبايت.');
-      return;
-    }
-    const reader = new FileReader();
-    reader.onload = () => {
-      const result = typeof reader.result === 'string' ? reader.result : '';
-      if (isSafeUploadedImageUrl(result)) {
-        upBrand({ logoMode: 'upload', logoDataUrl: result });
-        setError(null);
-      } else {
-        setError('تعذّر قراءة ملف الصورة أو حجمه يتجاوز الحد المسموح.');
-      }
-    };
-    reader.readAsDataURL(file);
+    if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) { setLogoError('اختر صورة بصيغة PNG أو JPEG أو WebP فقط.'); return; }
+    if (file.size > MAX_LOGO_INPUT_BYTES) { setLogoError('الصورة كبيرة جدًا؛ اختر صورة أصغر من ١٠ ميجابايت.'); return; }
+    const url = await fitLogo(file);
+    if (url) upBrand({ logoMode: 'upload', logoDataUrl: url });
+    else setLogoError('تعذّر استعمال هذه الصورة. جرّب صورة أخرى.');
   }
 
   async function onConfirmPublish() {
@@ -356,7 +239,7 @@ export function AppWizard({ groupId, search }: { groupId?: string; search?: stri
         mandatoryPush,
         hiddenModules,
         // An uploaded image is sent only while the logo is the upload; otherwise it would ride along unseen (production 2026-12-12).
-        branding: branding.logoMode === 'upload' ? branding : { ...branding, logoDataUrl: null },
+        branding: { ...(branding.logoMode === 'upload' ? branding : { ...branding, logoDataUrl: null }), ...(await drawBrandIcons(branding)) },
       });
       saved = true;
       await publishApp(gid);
@@ -413,10 +296,12 @@ export function AppWizard({ groupId, search }: { groupId?: string; search?: stri
         <AppBrandIcon shortName={branding.shortName} theme={branding.theme} primary={branding.themeColor} secondary={branding.secondaryColor}
           logoMode={branding.logoMode} symbol={branding.symbol} logoDataUrl={branding.logoDataUrl} size={96} />
         <h1 className="title" id="fa-done-h">مبروك! أصبح لعائلتكم تطبيقها الخاص</h1>
-        <p className="lead">أنت بدأت المبادرة، والآن حان وقت جمع أفراد عائلتكم.</p>
+        <p className="lead">أنت بدأت المبادرة. ابدأ بشجرة العائلة، ثم ادعُ أفرادها ليجد كلٌّ مكانه فيها.</p>
         <small className="hint" dir="ltr">{slug}.qorbaa.com</small>
         {notice && <p className="note" role="status">{notice}</p>}
-        <a className="btn primary" href="#invite-kit" onClick={e => { e.preventDefault(); setKit(true); }}>التالي: ادعُ أفراد العائلة</a>
+        {/* Owner report 2026-12-14: the family tree comes first (a GEDCOM file or by hand), then the invitation. */}
+        <a className="btn primary" href="/import?intent=app">التالي: أضف شجرة العائلة</a>
+        <a className="btn quiet" href="#invite-kit" onClick={e => { e.preventDefault(); setKit(true); }}>ادعُ أفراد العائلة</a>
         <a className="btn quiet" href={`https://${slug}.qorbaa.com/`}>ادخل إلى تطبيق عائلتكم</a>
         <a className="btn quiet" href={`/family-app/console?groupId=${encodeURIComponent(gid)}`}>لوحة التطبيق</a>
       </section>
@@ -441,25 +326,17 @@ export function AppWizard({ groupId, search }: { groupId?: string; search?: stri
           <div>
             <b>{branding.name}</b>
             <small dir="ltr">{slug || 'family'}.qorbaa.com</small>
-            <small>السمة: {familyThemes.find(t => t.id === branding.theme)?.name ?? 'ألوان مخصصة'} · {coBranded ? 'هوية مشتركة مع قُربى' : 'هوية العائلة المستقلة'}</small>
+            <small>السمة: {familyThemes.find(t => t.id === branding.theme)?.name ?? 'ألوان مخصصة'}</small>
           </div>
         </div>
         {notice && <p className="note" role="status">{notice}</p>}
         {error && <p className="alert" role="alert">{error}</p>}
       </div>
 
-      <PreviewPhone
-        branding={branding}
-        slug={slug}
-        coBranded={coBranded}
-        hiddenModules={hiddenModules}
-        tab={pvTab}
-        onTab={setPvTab}
-      />
 
       <section className="card flow" aria-labelledby="fa-themes-h">
         <h2 className="subtitle" id="fa-themes-h">سمة التطبيق</h2>
-        <p className="hint">تغيّر السمة المظهر كله: الخلفية والبطاقات والأزرار والنصوص والقائمة. تتغير المعاينة أعلاه مباشرة.</p>
+        <p className="hint">تغيّر السمة المظهر كله: الخلفية والبطاقات والأزرار والنصوص والقائمة. اضغط «معاينة التطبيق» لترى التطبيق كاملًا.</p>
         <div className="fa-themes" role="radiogroup" aria-label="السمات الجاهزة">
           {familyThemes.map(t => (
             <button
@@ -557,8 +434,10 @@ export function AppWizard({ groupId, search }: { groupId?: string; search?: stri
           <p className="hint">يُفضّل مربعًا بمقاس ١٠٢٤×١٠٢٤ بخلفية غير شفافة.</p>
           <label className="field">
             <span>رفع شعار العائلة (PNG أو JPEG أو WebP)</span>
-            <input type="file" accept="image/png,image/jpeg,image/webp" onChange={e => onLogoFile(e.target.files?.[0])} />
+            <input type="file" accept="image/png,image/jpeg,image/webp" aria-invalid={!!logoError} aria-describedby={logoError ? 'fa-logo-err' : undefined} onChange={e => void onLogoFile(e.target.files?.[0])} />
           </label>
+          {/* Owner report 2026-12-14: the error shows by the upload itself, not at the top of the page. */}
+          {logoError && <p className="alert" role="alert" id="fa-logo-err">{logoError}</p>}
           </>
         )}
         <button

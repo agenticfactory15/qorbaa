@@ -17,7 +17,8 @@ async function publishAndOpenKit(writeText = vi.fn(async () => undefined)) {
   await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'انشر التطبيق' })); });
   await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'تأكيد النشر' })); });
   await screen.findByRole('heading', { name: 'مبروك! أصبح لعائلتكم تطبيقها الخاص' });
-  const next = screen.getByText('التالي: ادعُ أفراد العائلة');
+  // Lead, owner ruling 2026-12-14: the invitation follows «التالي: أضف شجرة العائلة» as its own action.
+  const next = screen.getByText('ادعُ أفراد العائلة');
   expect(next.closest('a')?.getAttribute('href') ?? '').not.toBe('/family-setup');
   await act(async () => { fireEvent.click(next); });
   await screen.findByRole('heading', { name: 'ادعُ أفراد العائلة' });

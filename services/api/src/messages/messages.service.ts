@@ -173,7 +173,8 @@ export class MessagesService {
    */
   async recipients(accountId: string, qIn: unknown) {
     const me = await this.me(accountId);
-    const q = normalizeName(typeof qIn === 'string' ? qIn.slice(0, 40) : '');
+    // Owner report 2026-12-14: typing the full name («محمد بن صالح») found nobody; the first name is what is matched.
+    const q = normalizeName((typeof qIn === 'string' ? qIn.slice(0, 40) : '').trim().split(/\s+/)[0] ?? '');
     const r = await this.pool.query<{ id: string; given: string }>(
       `select p.id, pn.given from person p join person_name pn on pn.person_id = p.id join account a on a.id = p.account_id and a.status = 'active'
         where p.id <> $1 and p.removed_at is null

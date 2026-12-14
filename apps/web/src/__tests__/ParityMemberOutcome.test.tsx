@@ -134,6 +134,13 @@ describe('unmatched: «رحلتك مع قُربى تبدأ هنا»', () => {
     expect(w.find('POST', '/api/push/subscribe').length).toBe(0);
   });
 
+  // Owner report 2026-12-14: a name typed wrongly could not be corrected from here.
+  it('«عدّل اسمك وابحث مجددًا» goes back to the name', async () => {
+    await unmatched();
+    await tap('عدّل اسمك وابحث مجددًا');
+    await heading('لنتعرف عليك');
+  });
+
   it('«اطلب من صاحب الدعوة إضافتك» confirms the request was sent', async () => {
     await unmatched();
     await tap('اطلب من صاحب الدعوة إضافتك');

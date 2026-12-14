@@ -42,7 +42,8 @@ describe('recovery #260 REC-06: wizard parity with the prototype', () => {
 
   it('shows the preview-only note, eight theme miniatures and the segmented logo choice', async () => {
     await open();
-    expect(document.body.textContent).toMatch(/معاينة فقط: لا تثبّت شيئًا ولا تنشر/);
+    // Lead, owner ruling 2026-12-14: the small previews and their «معاينة فقط» note are removed; «معاينة التطبيق» shows the app.
+    expect(screen.getByRole('link', { name: /معاينة التطبيق/ })).toBeTruthy();
     expect(within(screen.getByRole('radiogroup', { name: 'السمات الجاهزة' })).getAllByRole('radio')).toHaveLength(8);
     expect(within(screen.getByRole('radiogroup', { name: 'نوع الشعار' })).getAllByRole('radio')).toHaveLength(3);
     expect(document.body.textContent).toMatch(/لا يلزم رمز/);
@@ -62,7 +63,9 @@ describe('recovery #260 REC-06: wizard parity with the prototype', () => {
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'تأكيد النشر' })); });
     expect(await screen.findByRole('heading', { name: 'مبروك! أصبح لعائلتكم تطبيقها الخاص' })).toBeTruthy();
     const links = screen.getAllByRole('link').map(a => a.textContent);
-    expect(links.slice(0, 2)).toEqual(['التالي: ادعُ أفراد العائلة', 'ادخل إلى تطبيق عائلتكم']);
+    // Lead, owner ruling 2026-12-14: the tree comes first (import), then the invitation.
+    expect(links.slice(0, 3)).toEqual(['التالي: أضف شجرة العائلة', 'ادعُ أفراد العائلة', 'ادخل إلى تطبيق عائلتكم']);
+    expect(screen.getByRole('link', { name: 'التالي: أضف شجرة العائلة' }).getAttribute('href')).toBe('/import?intent=app');
     expect(screen.getByRole('status').textContent).toBe('نُشر التطبيق وحُفظت نسخته بنجاح.');
   });
 });

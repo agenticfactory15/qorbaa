@@ -373,7 +373,6 @@ export function AppConsole({ groupId, search }: { groupId?: string; search?: str
           <div className="card flow">
             <h2 className="subtitle">هوية التطبيق</h2>
             <p className="hint">العنوان: <span dir="ltr">{draft.subdomainLabel}.qorbaa.com</span></p>
-            <p className="hint">{draft.coBranded ? 'هوية مشتركة مع قُربى' : 'هوية العائلة المستقلة'}</p>
             <a className="btn primary" href={`/family-app/wizard?groupId=${encodeURIComponent(gid)}`}>عدّل الهوية</a>
           </div>
         )}

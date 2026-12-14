@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Shell } from '../auth/AuthScreens';
-import { pushConfig, pushState, testPush, type PushConfig, type PushState } from './push';
+import { pushConfig, pushState, syncPushRegistration, testPush, type PushConfig, type PushState } from './push';
+import { useHostBranding } from '../family-apps/branding';
 import { EnableButton, PUSH_GAINS, PushSteps } from './PushPrompts';
 
 // «التنبيهات» (FR-036, FR-100, D-055): the inbox always receives; push is optional per category and carries no details.
@@ -15,14 +16,16 @@ export function NotificationsPage() {
   const [state, setState] = useState<PushState>('loading');
   const [prefs, setPrefs] = useState<Record<Category, boolean> | null>(null);
   const [test, setTest] = useState<string | null>(null);
+  const { app: hostApp } = useHostBranding();
   useEffect(() => {
     void pushConfig().then(c => { setCfg(c); return pushState(c); }).then(setState);
     fetch('/api/notifications/prefs', { credentials: 'same-origin' }).then(r => (r.ok ? r.json() : null)).then(setPrefs, () => setPrefs(null));
   }, []);
   async function sendTest() {
     setTest(null);
+    await syncPushRegistration(hostApp?.id ?? null, true);
     const r = await testPush();
-    setTest(r.sent ? 'أُرسل تنبيه تجريبي. إن لم يظهر خلال دقيقة فراجع إعدادات الإشعارات في جهازك.' : 'تعذّر الإرسال الآن. حاول بعد دقيقة.');
+    setTest(r.sent ? 'أُرسل تنبيه تجريبي. إن لم يظهر خلال دقيقة فراجع إعدادات الإشعارات في جهازك.' : (state === 'on' ? 'لم يصل التنبيه إلى هذا الجهاز. أوقف الإشعارات وفعّلها من جديد في هذه الصفحة، ثم جرّب بعد دقيقة.' : 'فعّل الإشعارات في هذا الجهاز أولًا من هذه الصفحة، ثم جرّب.'));
   }
   async function toggle(c: Category, v: boolean) {
     const r = await fetch('/api/notifications/prefs', { method: 'PUT', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ category: c, push: v }) });

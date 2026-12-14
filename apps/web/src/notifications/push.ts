@@ -97,15 +97,18 @@ export async function bindPendingPush(appId?: string): Promise<boolean> {
  * session on a family app, a signed-in member's existing subscription is registered for this app; the server still
  * decides eligibility (403 leaves nothing behind). Never asks the browser anything.
  */
-export async function syncPushRegistration(appId: string): Promise<boolean> {
-  const KEY = 'qurba.push.synced';
-  try { if (sessionStorage.getItem(KEY) === appId) return false; } catch { /* no session storage: try once per page */ }
+// Owner report 2026-12-14: after signing out and in, the device stayed bound to the ended session, so nothing arrived and
+// the test said «تعذّر الإرسال». The binding is renewed for the general site too, after every sign-in, and before a test.
+export const PUSH_SYNCED_KEY = 'qurba.push.synced';
+export async function syncPushRegistration(appId: string | null, force = false): Promise<boolean> {
+  const KEY = PUSH_SYNCED_KEY;
+  try { if (!force && sessionStorage.getItem(KEY) === (appId ?? 'general')) return false; } catch { /* no session storage: try once per page */ }
   try {
     if (!supported() || Notification.permission !== 'granted') return false;
     const sub = await currentSub();
     if (!sub) return false;
-    const r = await post(sub, appId);
-    try { sessionStorage.setItem(KEY, appId); } catch { /* ignore */ }
+    const r = await post(sub, appId ?? undefined);
+    try { sessionStorage.setItem(KEY, appId ?? 'general'); } catch { /* ignore */ }
     if (!r.ok) { if (r.status === 400 || r.status === 403) dropPendingBind(); return false; }
     dropPendingBind();
     try { window.dispatchEvent(new Event('qurba:push')); } catch { /* ignore */ }

@@ -88,3 +88,29 @@ describe('adding a wife from another family sends a link request (D-293)', () =>
     expect(screen.getByRole('status').textContent).toMatch(/أُضيف لانا إلى شجرتك، وأُرسل طلب الربط إلى عائلة المثال/);
   });
 });
+
+// Owner report 2026-12-14 (general): staying on the same page to ask more says why, by the button, and highlights the question.
+describe('the add sheet explains when it asks to choose a family', () => {
+  it('shows «وجدنا عائلة بهذا الاسم…» by the button and highlights «أي عائلة تقصد؟»', async () => {
+    const node = { id: 'k', name: 'فهد', gender: 'm' as const, hasFather: true, hasMother: true, spouses: [] };
+    const addOptions = { father: { id: 'f1', name: 'عبدالله' }, mother: null, motherlessChildren: [], otherWivesOfFather: [], hidden: 0,
+      allowedRelations: ['son', 'daughter', 'wife', 'brother', 'sister'], existingByCategory: {} };
+    vi.stubGlobal('fetch', vi.fn((url: string) => {
+      if (url === '/api/persons/k/add-options') return reply(addOptions);
+      if (url.startsWith('/api/persons/k/relative-families')) return reply([{ id: 'g1', name: 'المثال', tribe: null, about: null, home: false }]);
+      return reply({});
+    }));
+    render(<AddRelativeSheet node={node} onClose={() => {}} onAdded={() => {}} />);
+    fireEvent.click(await screen.findByLabelText('زوجة'));
+    fireEvent.change(screen.getByLabelText('الاسم الأول'), { target: { value: 'لانا' } });
+    fireEvent.change(screen.getByLabelText('اسم العائلة'), { target: { value: 'المثال' } });
+    fireEvent.click(screen.getByLabelText('غير محدد'));
+    await act(async () => { fireEvent.click(document.querySelector('form button[type="submit"]') as HTMLButtonElement); });
+    expect((await screen.findByRole('status')).textContent).toMatch(/وجدنا عائلة بهذا الاسم في قُربى. اختر عائلته/);
+    const choice = screen.getByRole('group', { name: 'أي عائلة تقصد؟' });
+    expect(choice.className).toContain('attention');
+    fireEvent.click(screen.getByLabelText('المثال'));
+    expect(screen.queryByText(/وجدنا عائلة بهذا الاسم/)).toBeNull();
+    expect(choice.className).not.toContain('attention');
+  });
+});
