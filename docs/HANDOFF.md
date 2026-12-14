@@ -15,7 +15,14 @@
 
 Summary: Integrated R1 release candidate is consolidated on branch `integration/family-apps-r1` (migrations `063–073`, covering `#240–#255` plus owner decisions `U-1..U-8`, `D-280..D-288`, complete `GAP-R5` / `#223` Stages 2–5, E3 consolidation, `U-4` security review & remediation, DB upgrade `001–062 -> 063–073`, 100k GEDCOM benchmark, Chromium Playwright/axe/`U-8` SW verification, and [FAMILY-APPS-INFRA-PLAN.md](operations/FAMILY-APPS-INFRA-PLAN.md)). Nothing is merged to `main` or deployed to production; remaining release gates are physical iOS/Android device verification (`U-2`), Codex verification (`U-4`), and owner-authorized merge/cutover (`U-3`, `U-6`).
 
-## 2026-12-13 · Link requests between two families (D-293, branch `feat/family-link-request`, PR stacked on #269)
+## 2026-12-14 · Owner batch of 11 notes (D-294, branch `fix/owner-batch-1214`)
+
+- #270 (D-293) is merged and deployed (run 49129473591). PR #271 (soft navigation for the top and bottom bars) awaits approval.
+- The batch PR covers notes 1–11; see D-294. Existing family apps must be published again so the drawn icon (`iconPng`) replaces the generic PNG in app icons and WhatsApp previews (WhatsApp also caches old previews).
+- Push: the device is now resynced after every sign-in on any host (it used to resync only on family-app hosts, so a revoked session left the device unreachable). **Not verified on a real device.**
+- `auth.test.ts` "twenty parallel wrong passwords" timed out at 5s on this machine; it passes with a longer timeout and is unrelated to the batch.
+
+## 2026-12-13 · Link requests between two families (D-293, branch `feat/family-link-request`, merged as #270)
 
 - **D-293.** Adding a relative into another family's tree no longer links directly. The record is added in the asker's tree, and a `family_link_request` (migration 078) goes to the other side. The asker gets the same answer whether a match exists or is protected (D-101).
   - Who accepts: the person when registered; else the registered close relatives in that family (mahrams only, for a woman); else the family moderator.
