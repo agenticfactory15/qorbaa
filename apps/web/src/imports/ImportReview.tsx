@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { toArabicDigits } from '@qurba/calendar';
+import { count, NOUNS } from '../ui/count';
 import type { Candidate, Decision, DecisionAction, Preview, ReviewRow, Side } from './api';
 
 // WP1 import review (GEDCOM-IMPORT.md §8, #234 D07/D08/GAP-R6, F1-01…F1-10): rows told apart by names and years, a
@@ -30,6 +31,13 @@ function DeferOne({ onSubmit, onCancel, busy }: { onSubmit: (reason: string) => 
   );
 }
 
+/** «N أسماء يمكن مراجعتها لاحقًا»: the long list with a «أجّل» on every row is one folded line, not a wall of buttons (D-295, item 14). */
+export const laterLine = (n: number) => `${count(n, NOUNS.name)} ${n === 1 ? 'يمكن مراجعته' : n === 2 ? 'يمكن مراجعتهما' : 'يمكن مراجعتها'} لاحقًا`;
+function Fold({ on, total, children }: { on: boolean; total: number; children: ReactNode }) {
+  if (!on) return <>{children}</>;
+  return <details className="card flow"><summary>{laterLine(total)}</summary>{children}</details>;
+}
+
 /**
  * D07: a list of the plan as a region named by its heading: its true total, its rows (a page at a time), a checkbox
  * per row and one for the whole list, and «أجّل» per row with a reason. `all` is every row the screen holds (the
@@ -53,7 +61,8 @@ export function ReviewList({ id, title, list, rows, all: every, total, sel, setS
       <h3 id={`${id}-h`} className="subtitle">{title} ({num(total)})</h3>
       {children}
       {rows.length > 0 && (
-        // S5: these checkboxes pick rows for one action together; they do not say who is added (everyone is, unless decided).
+        <Fold on={!!onDefer} total={total}>
+        {/* S5: these checkboxes pick rows for one action together; they do not say who is added (everyone is, unless decided). */}
         <fieldset className="choice flow">
           <legend>حدّد للإجراء الجماعي</legend>
           <label className="choice-item small"><input type="checkbox" checked={all} onChange={e => setSel(e.target.checked ? { list, xrefs: every } : null)} /><span>حدّد الكل</span></label>
@@ -70,6 +79,7 @@ export function ReviewList({ id, title, list, rows, all: every, total, sel, setS
             ))}
           </ul>
         </fieldset>
+        </Fold>
       )}
       {rows.length > 0 && total > rows.length && (
         <div className="imp-actions">
