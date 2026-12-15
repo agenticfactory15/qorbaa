@@ -36,9 +36,9 @@ function List({ title, empty, list }: { title: string; empty: string; list: InLa
       {list.length === 0 ? <p className="hint">{empty}</p> : list.map(f => (
         <details key={f.key}>
           <summary><b>{f.key === 'none' ? f.name : `عائلة ${f.name}`}</b> · {count(f.couples.length, NOUNS.marriage)}</summary>
-          <ul className="menu-list">{f.couples.map((c, i) => (
-            <li key={i}><Person p={c.ours} /> و<Person p={c.theirs} /></li>
-          ))}</ul>
+          <div className="flow">{f.couples.map((c, i) => (
+            <p key={i}><Person p={c.ours} /> و<Person p={c.theirs} /></p>
+          ))}</div>
         </details>
       ))}
     </section>
