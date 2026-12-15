@@ -44,6 +44,13 @@
     @media (prefers-reduced-motion: no-preference) { @view-transition { navigation: auto; } }
     /* The in-app launch screen: shown only on the installed app's first open in a session (launch.js), over the page
        until it is ready (main.tsx). Token colours; the rings draw themselves unless motion is reduced. */
+    /* D-295 (8): the app's two bars, drawn before the bundle for a member signed in last time (launch.js adds
+       .boot-frame); the app frame removes them when it draws its own. Token colours, safe areas as in app.css. */
+    #boot { display: none; }
+    .boot-frame #boot { display: block; }
+    #boot div { position: fixed; inset-inline: 0; background: var(--surface); }
+    #boot .boot-top { top: 0; height: calc(53px + env(safe-area-inset-top, 0px)); border-bottom: 1px solid var(--line); }
+    #boot .boot-nav { bottom: 0; height: calc(64px + env(safe-area-inset-bottom, 0px)); border-top: 1px solid var(--line); }
     #launch { display: none; }
     .launching #launch { position: fixed; inset: 0; z-index: 100; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; background: var(--paper); transition: opacity .28s ease; }
     #launch.out { opacity: 0; pointer-events: none; }
@@ -79,6 +86,7 @@
     <svg viewBox="0 0 100 100"><circle class="r1" cx="50" cy="50" r="42" stroke-dasharray="214 50" transform="rotate(-62 50 50)"/><circle class="r2" cx="50" cy="50" r="30" stroke-dasharray="150 38.5" transform="rotate(-22 50 50)"/><circle class="r3" cx="50" cy="50" r="18" stroke-dasharray="88 25" transform="rotate(18 50 50)"/><circle class="dot" cx="50" cy="50" r="7.5"/></svg>
     <p>قُربى</p>
   </div>
+  <div id="boot" aria-hidden="true"><div class="boot-top"></div><div class="boot-nav"></div></div>
   <div id="root"></div>
   <script type="module" src="/src/main.tsx"></script>
 </body>

@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { GovPendingSheet } from '../governance/Governance';
 import { toArabicDigits } from '@qurba/calendar';
 import { LogoMark } from '../Logo';
@@ -13,6 +13,8 @@ import { SaveSignInNudge } from '../auth/SaveSignInNudge';
 import { BaderSheet } from './Bader';
 import { Tour, tourState } from './Tour';
 import { useBarHeight } from './useBarHeight';
+import { softDepth, softNavigate } from './SoftNav';
+import { removeBootFrame } from './launch';
 import { PushAskSheet } from '../notifications/PushPrompts';
 import { askPush, bindPendingPush, syncPush } from '../notifications/push';
 import { PushRevoked, pushRevokedNow } from '../member/PushRevoked';
@@ -27,7 +29,11 @@ export const useInFrame = () => useContext(InFrame);
 
 let meCache: Promise<Me | null> | null = null;
 /** The session (asked once per page load; a sign-out reloads the page), or null when signed out. */
-export const session = () => (meCache ??= getMe().then(m => m, () => null).then(m => { hint(!!m); return m; }));
+export const session = () => (meCache ??= getMe().then(m => m, () => null).then(m => { hint(!!m); lastAnswer = !!m; return m; }));
+let lastAnswer: boolean | null = null;
+/** D-295 (8): pages now change without a reload (SoftNav); a page reached after signing in asks again if the last
+ *  answer was «signed out», so the frame appears without a reload. A signed-in answer stays (sign-out reloads). */
+export const refreshSessionIfSignedOut = () => { if (lastAnswer === false) { meCache = null; lastAnswer = null; } };
 /** Whether a session exists. */
 export const signedIn = () => session().then(m => !!m);
 const HINT = 'qurba.signed';
@@ -38,18 +44,20 @@ function hint(v?: boolean): boolean {
 /** Owner's note 11: «signed in last time», so the home page waits for the feed instead of flashing the welcome screen. */
 export const knownMember = () => hint();
 /** Tests only: forget the cached session answer. */
-export const resetSignedIn = () => { meCache = null; };
+export const resetSignedIn = () => { meCache = null; lastAnswer = null; };
 
 /** The bottom bar's own pages: nothing above them to go back to. */
 const ROOTS = /^\/(tree|games|ihsan|family|bader)?\/?$/;
 const isRoot = () => typeof location === 'undefined' || ROOTS.test(location.pathname);
 /** Back to where the member came from inside Qurba; otherwise one level up (or home). */
 export function goBack() {
+  // D-295 (8): an earlier page of this app in this tab (SoftNav keeps its scroll position).
+  if (softDepth() > 0) { history.back(); return; }
   let inside = false;
   try { inside = !!document.referrer && new URL(document.referrer).origin === location.origin && history.length > 1; } catch { /* no referrer */ }
   if (inside) { history.back(); return; }
   const up = location.pathname.replace(/\/+$/, '').replace(/\/[^/]*$/, '');
-  location.assign(up || '/');
+  if (!softNavigate(up || '/')) location.assign(up || '/');
 }
 
 export function AppFrame({ current, children }: { current: NavKey; children: ReactNode }) {
@@ -60,6 +68,8 @@ export function AppFrame({ current, children }: { current: NavKey; children: Rea
   const barName = familyApp?.branding?.shortName?.trim() || familyName;
   const topRef = useRef<HTMLElement>(null);
   useBarHeight(topRef, '--app-top-h');
+  // D-295 (8): the bars index.html drew before the bundle give way to these, before this frame paints.
+  useLayoutEffect(() => { removeBootFrame(); }, []);
   const [ok, setOk] = useState<boolean | null>(null);
   const [unread, setUnread] = useState(0);
   const [unreadMsgs, setUnreadMsgs] = useState(0);
