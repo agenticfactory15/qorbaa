@@ -5,6 +5,7 @@ import { PersonsModule } from '../persons/persons.module';
 import { PagesModule } from '../relatives/pages.module';
 import { ModerationController } from './moderation.controller';
 import { ModerationService } from './moderation.service';
+import { ModeratorsService } from './moderators.service';
 
-@Module({ imports: [IdentityModule, AccessModule, PersonsModule, PagesModule], controllers: [ModerationController], providers: [ModerationService] })
+@Module({ imports: [IdentityModule, AccessModule, PersonsModule, PagesModule], controllers: [ModerationController], providers: [ModerationService, ModeratorsService] })
 export class ModerationModule {}

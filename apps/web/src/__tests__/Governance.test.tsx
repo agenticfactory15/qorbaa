@@ -45,7 +45,8 @@ describe('«إعدادات العائلة»', () => {
   it('a member sees the rules read-only', async () => {
     vi.stubGlobal('fetch', vi.fn(() => reply(settings({ canEdit: false }))));
     render(<FamilySettingsPage search="?family=f1" />);
-    expect(await screen.findByText('يغيّر هذه الإعدادات مشرف العائلة. يمكنك الاطلاع عليها.')).toBeTruthy();
+    // Lead, owner ruling 2026-12-15 (D-295): a family may have several moderators (D-299), so the wording is plural.
+    expect(await screen.findByText('يغيّر هذه الإعدادات مشرفو العائلة. يمكنك الاطلاع عليها.')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'احفظ الإعدادات' })).toBeNull();
     expect((screen.getByRole('radio', { name: /متوازنة/ }) as HTMLInputElement).disabled).toBe(true);
   });
@@ -126,7 +127,8 @@ describe('a save sent for approval', () => {
     await act(async () => { await setFacts('p1', { life: 'deceased' }).catch((e: { code: string }) => { code = e.code; }); });
     expect(code).toBe('gov_pending');
     expect(screen.getByRole('dialog', { name: 'أُرسل للمراجعة' })).toBeTruthy();
-    expect(screen.getByText(/ينتظر اعتماد مشرف العائلة/)).toBeTruthy();
+    // Lead, owner ruling 2026-12-15 (D-295): any one of several moderators approves (D-299), so the wording is plural.
+    expect(screen.getByText(/ينتظر اعتماد أحد مشرفي العائلة/)).toBeTruthy();
     expect(screen.getByRole('link', { name: 'طلباتي' }).getAttribute('href')).toBe('/requests');
   });
 

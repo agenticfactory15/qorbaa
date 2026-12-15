@@ -311,6 +311,9 @@ export class ModerationService {
       const r = (await c.query<{ object_type: ObjectType; object_id: string; state: string; family_id: string | null; handled_by: string | null }>('select object_type, object_id, state, family_id, handled_by from content_report where id = $1 for update', [reportId])).rows[0];
       const mine = !!r && !!r.family_id && !!fams?.includes(r.family_id) && (r.object_type !== 'change' || r.state !== 'escalated' || !!r.handled_by);
       if (!r || (fams && !mine)) throw new NotFoundException({ error: 'not_found' });
+      // D-299: with several moderators the first decision wins (the row is locked above); the others see it handled.
+      // Moderators act on open reports only (D-143); the platform admin may still revise any of them.
+      if (!asAdmin && r.state !== 'open') throw new ConflictException({ error: 'already_handled', state: r.state });
       // A report on an edit is dismissed or passed to the admin; it never hides, reverts or punishes (the restriction is its own, explicit act).
       if (r.object_type === 'change' && action !== 'dismiss' && action !== 'escalate') throw bad('action_invalid');
       if ((action === 'restore' || action === 'detach') && !asAdmin) throw new ForbiddenException({ error: 'admin_only' });
@@ -325,6 +328,7 @@ export class ModerationService {
         await c.query(`update account set status = 'suspended', suspended_reason = 'detached: not his account' where id = $1`, [p.account_id]);
         await c.query('update session set revoked_at = now() where account_id = $1 and revoked_at is null', [p.account_id]);
         await c.query(`update content_report set state = 'hidden', handled_by = $2, handled_at = now() where object_type = 'account' and object_id = $1 and state in ('open', 'escalated')`, [r.object_id, accountId]);
+        await c.query(`delete from inbox_item where kind = 'report' and dedupe_key = $1`, [`report:account:${r.object_id}`]);
         await this.roles.audit(c, accountId, 'admin.account_detach', `person:${r.object_id}`, { account: p.account_id });
         return { state: 'hidden' };
       }
@@ -332,6 +336,8 @@ export class ModerationService {
       if (action === 'hide' || action === 'restore') await this.apply(c, accountId, r.object_type, r.object_id, action === 'hide');
       await c.query(`update content_report set state = $2, handled_by = $3, handled_at = now() where (id = $1 or (object_type = $4 and object_id = $5)) and state in ('open', 'escalated', 'hidden')`,
         [reportId, state, accountId, r.object_type, r.object_id]);
+      // Every moderator was told of the report; once it is handled, nobody keeps a stale item.
+      await c.query(`delete from inbox_item where kind = 'report' and dedupe_key = $1`, [`report:${r.object_type}:${r.object_id}`]);
       await this.roles.audit(c, accountId, `${asAdmin ? 'admin' : 'moderator'}.report_${action}`, `${r.object_type}:${r.object_id}`);
       return { state };
     });
@@ -356,33 +362,7 @@ export class ModerationService {
     });
   }
 
-  /** D-085: the moderator hands the role to another verified member of the family. */
-  async handover(accountId: string, personId: unknown) {
-    if (!isId(personId)) throw bad('person_invalid');
-    const r = await this.pool.query<{ id: string; scope_id: string }>(`select id, scope_id from role_assignment where account_id = $1 and role = 'family_moderator' and ends is null limit 1`, [accountId]);
-    const role = r.rows[0];
-    if (!role) throw new ForbiddenException({ error: 'not_moderator' });
-    const t = (await this.pool.query<{ account_id: string | null }>(
-      `select p.account_id
-         from person p
-         join account a on a.id = p.account_id
-         join membership m on m.person_id = p.id
-        where p.id = $1
-          and p.removed_at is null
-          and a.status = 'active'
-          and m.group_id = $2
-          and m.basis = 'lineage'
-          and m.status = 'active'`,
-      [personId, role.scope_id],
-    )).rows[0];
-    if (!t?.account_id || t.account_id === accountId) throw bad('person_invalid');
-    await tx(this.pool, async c => {
-      await c.query('update role_assignment set ends = now() where id = $1', [role.id]);
-      await c.query(`insert into role_assignment (account_id, role, scope_type, scope_id, granted_by) values ($1, 'family_moderator', 'group', $2, $3)`, [t.account_id, role.scope_id, accountId]);
-      await this.roles.audit(c, accountId, 'moderator.handover', `group:${role.scope_id}`, { to: t.account_id });
-    });
-    return { ok: true };
-  }
+  // The hand-over (D-085) and adding or removing moderators (D-299) live in ModeratorsService.
 
   // ---------- feedback and data-rights requests (FR-096, FR-075) ----------
   async feedback(accountId: string, b: { kind?: unknown; text?: unknown }) {
@@ -454,6 +434,9 @@ export class ModerationService {
         if (!attached) throw new NotFoundException({ error: 'not_found' });
       }
       if (target === accountId) throw bad('object_invalid');
+      // D-299: co-moderators of this family never restrict each other; a dispute between them goes to the super admin.
+      const coModerator = (await c.query(`select 1 from role_assignment where account_id = $1 and role = 'family_moderator' and scope_id = $2 and ends is null`, [target, family])).rowCount;
+      if (coModerator) throw new ForbiddenException({ error: 'co_moderator' });
       const current = (await c.query<{ id: string; level: string }>('select id, level from edit_restriction where account_id = $1 and family_id = $2 and lifted_at is null for update', [target, family])).rows[0];
       if (current?.level === level) return { id: current.id, level };
       if (current) await c.query('update edit_restriction set lifted_by = $2, lifted_at = now() where id = $1', [current.id, accountId]); // a new level = lift the old, insert the new
@@ -499,24 +482,16 @@ export class ModerationService {
     });
   }
 
-  /** Exactly one active moderator per family (D-070); the super admin can change it (D-085). */
-  async adminSetModerator(admin: string, groupId: unknown, personId: unknown) {
-    if (typeof groupId !== 'string' || typeof personId !== 'string') throw bad('invalid');
-    return tx(this.pool, async c => {
-      const t = await requireAdminFamilyPerson(c, groupId, personId, true);
-      if (!t.account_id) throw bad('person_invalid');
-      await c.query(`update role_assignment set ends = now() where role = 'family_moderator' and scope_id = $1 and ends is null`, [groupId]);
-      await c.query(`insert into role_assignment (account_id, role, scope_type, scope_id, granted_by) values ($1, 'family_moderator', 'group', $2, $3)`, [t.account_id, groupId, admin]);
-      await this.roles.audit(c, admin, 'admin.set_moderator', `group:${groupId}`, { to: t.account_id });
-      return { ok: true };
-    });
-  }
-
+  /**
+   * D-299: a family may have several moderators; `moderators` lists them (person and first name, oldest first) and
+   * `moderator` keeps the first one's name for older clients.
+   */
   async adminFamilies() {
-    const r = await this.pool.query<{ id: string; name: string; parentId: string | null; tribe: string | null; members: number; moderator: string | null }>(
+    const r = await this.pool.query<{ id: string; name: string; parentId: string | null; tribe: string | null; members: number; moderators: { personId: string; name: string }[]; moderator?: string | null }>(
       `select g.id, g.name, g.parent_group_id as "parentId", tribe.name as tribe, count(m.person_id)::int as members,
-              (select pn.given from role_assignment ra join person p on p.account_id = ra.account_id join person_name pn on pn.person_id = p.id
-                where ra.role = 'family_moderator' and ra.scope_id = g.id and ra.ends is null limit 1) as moderator
+              coalesce((select jsonb_agg(jsonb_build_object('personId', p.id, 'name', pn.given) order by ra.starts, ra.id)
+                 from role_assignment ra join person p on p.account_id = ra.account_id and p.removed_at is null join person_name pn on pn.person_id = p.id
+                where ra.role = 'family_moderator' and ra.scope_id = g.id and ra.ends is null), '[]'::jsonb) as moderators
          from kin_group g left join membership m on m.group_id = g.id
          left join lateral (
            with recursive parents(id, kind, name, parent_group_id) as (
@@ -527,7 +502,7 @@ export class ModerationService {
            select name from parents where kind = 'tribe' order by id limit 1
          ) tribe on true
         where g.kind = 'family' and g.merged_into is null and g.archived_at is null group by g.id, tribe.name order by g.name, g.id`);
-    return r.rows;
+    return r.rows.map(x => ({ ...x, moderator: x.moderators[0]?.name ?? null }));
   }
 
   private async lockFamily(c: PoolClient, id: string, expectedName: unknown, expectedParentId: unknown) {

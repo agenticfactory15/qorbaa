@@ -61,6 +61,8 @@ export class FundGovernanceService {
       if (!(await this.moderates(c, account, family))) throw new ForbiddenException({ error: 'not_moderator' });
       await c.query('select pg_advisory_xact_lock(hashtext($1))', [`fund_policy:${family}`]);
       const cur = await this.policy(c, family);
+      // D-299: a save names the version it was made from; another moderator's save in between is refused, not overwritten.
+      if (b.expectedVersion !== undefined && b.expectedVersion !== cur.version) throw new ConflictException({ error: 'policy_changed', version: cur.version });
       if (cur.version > 0 && cur.selection === b.selection && cur.approval === b.approval) return;
       await c.query('insert into fund_policy (family_id, version, selection, approval, author_account_id) values ($1, $2, $3, $4, $5)', [family, cur.version + 1, b.selection, b.approval, account]);
       await this.roles.audit(c, account, 'fund.policy', `group:${family}`, { selection: b.selection, approval: b.approval, version: cur.version + 1 });

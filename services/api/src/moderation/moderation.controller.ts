@@ -5,13 +5,15 @@ import { RolesService } from '../roles/roles.service';
 import { PagesService } from '../relatives/pages.service';
 import { RelativesService } from '../persons/relatives.service';
 import { ModerationService, requirePersonEditReason } from './moderation.service';
+import { ModeratorsService } from './moderators.service';
 
 type B = Record<string, unknown>;
 
 @Controller()
 export class ModerationController {
   constructor(@Inject(SessionsService) private readonly sessions: SessionsService, @Inject(ModerationService) private readonly mod: ModerationService, @Inject(RolesService) private readonly roles: RolesService,
-    @Inject(PagesService) private readonly pages: PagesService, @Inject(RelativesService) private readonly relatives: RelativesService) {}
+    @Inject(PagesService) private readonly pages: PagesService, @Inject(RelativesService) private readonly relatives: RelativesService,
+    @Inject(ModeratorsService) private readonly mods: ModeratorsService) {}
   private async acc(req: Request) { return (await this.sessions.require(req)).accountId; }
 
   @Post('reports') @HttpCode(200) async report(@Req() req: Request, @Body() b: B) { return this.mod.report(await this.acc(req), b ?? {}); }
@@ -26,7 +28,13 @@ export class ModerationController {
   @Get('moderation') async queue(@Req() req: Request, @Query('view') view?: string) { return this.mod.queue(await this.acc(req), view); }
   @Post('moderation/reports/:id') @HttpCode(200) async act(@Req() req: Request, @Param('id') id: string, @Body() b: B) { return this.mod.act(await this.acc(req), id, b?.action); }
   @Post('moderation/memories/:id') @HttpCode(200) async memory(@Req() req: Request, @Param('id') id: string, @Body() b: B) { return this.mod.memoryDecision(await this.acc(req), id, b?.decision); }
-  @Post('moderation/handover') @HttpCode(200) async handover(@Req() req: Request, @Body() b: B) { return this.mod.handover(await this.acc(req), b?.personId); }
+  @Post('moderation/handover') @HttpCode(200) async handover(@Req() req: Request, @Body() b: B) { return this.mods.handover(await this.acc(req), b?.personId, b?.familyId); }
+
+  // «مشرفو العائلة» (D-295 (5), D-299): several moderators per family
+  @Get('families/:family/moderators') async moderators(@Req() req: Request, @Param('family') family: string) { return this.mods.list(await this.acc(req), family); }
+  @Post('families/:family/moderators') @HttpCode(200) async addModerator(@Req() req: Request, @Param('family') family: string, @Body() b: B) { return this.mods.add(await this.acc(req), family, b?.personId); }
+  @Post('families/:family/moderators/step-down') @HttpCode(200) async stepDown(@Req() req: Request, @Param('family') family: string) { return this.mods.stepDown(await this.acc(req), family); }
+  @Post('families/:family/moderators/:person/remove') @HttpCode(200) async removeModerator(@Req() req: Request, @Param('family') family: string, @Param('person') person: string) { return this.mods.remove(await this.acc(req), family, person); }
 
   @Get('moderation/restrictions') async restrictions(@Req() req: Request) { return this.mod.restrictions(await this.acc(req)); }
   @Post('moderation/restrictions') @HttpCode(200) async restrict(@Req() req: Request, @Body() b: B) { return this.mod.imposeRestriction(await this.acc(req), b ?? {}); }
@@ -66,7 +74,8 @@ export class ModerationController {
   async managePerson(@Req() req: Request, @Param('family') family: string, @Param('person') person: string, @Body() b: B) {
     return this.mod.adminManagePerson(await this.roles.requireAdmin(req), family, person, b ?? {});
   }
-  @Post('admin/moderators') @HttpCode(200) async aMod(@Req() req: Request, @Body() b: B) { return this.mod.adminSetModerator(await this.roles.requireAdmin(req), b?.groupId, b?.personId); }
+  @Post('admin/moderators') @HttpCode(200) async aMod(@Req() req: Request, @Body() b: B) { return this.mods.adminAdd(await this.roles.requireAdmin(req), b?.groupId, b?.personId); }
+  @Post('admin/moderators/remove') @HttpCode(200) async aModRemove(@Req() req: Request, @Body() b: B) { return this.mods.adminRemove(await this.roles.requireAdmin(req), b?.groupId, b?.personId); }
   @Get('admin/claims') async aClaims(@Req() req: Request) { await this.roles.requireAdmin(req); return this.mod.adminPausedClaims(); }
   @Post('admin/claims/:id') @HttpCode(200) async aClaim(@Req() req: Request, @Param('id') id: string, @Body() b: B) { return this.mod.adminDecideClaim(await this.roles.requireAdmin(req), id, b?.decision); }
   @Get('admin/feedback') async aFeedback(@Req() req: Request) { await this.roles.requireAdmin(req); return this.mod.adminFeedback(); }

@@ -151,7 +151,7 @@ export class JoinService {
         where k.group_id = $1 and r.hidden_by is null and btrim(r.body) <> ''`, [family.id])).rows[0] ?? null : null;
     // D-291: the link's creator, the family moderator or an admin may revoke the current link.
     const canRevoke = !!family.invite_slug && (canEdit || !!(await this.pool.query(
-      "select 1 from role_assignment where account_id = $1 and role = 'family_moderator' and scope_type = 'group' and scope_id = $2", [accountId, family.id])).rowCount);
+      "select 1 from role_assignment where account_id = $1 and role = 'family_moderator' and scope_type = 'group' and scope_id = $2 and ends is null and starts <= now()", [accountId, family.id])).rowCount);
     return { suggestedSlug: suggestFamilySlug(family.name), invite: family.invite_slug ? await this.familyMessage(this.pool, family, family.invite_slug) : null,
       canEdit, canRevoke, about, publishedAbout: family.invite_about_revision_id !== null,
       aboutUpToDate: !!about && about.id === family.invite_about_revision_id };
@@ -165,7 +165,7 @@ export class JoinService {
         'select invite_slug, invite_created_by from kin_group where id = $1 for update', [family.id]);
       if (!current?.invite_slug) throw new ConflictException({ error: 'family_link_missing' });
       const moderator = !adminGroup && current.invite_created_by !== accountId && (await c.query(
-        "select 1 from role_assignment where account_id = $1 and role = 'family_moderator' and scope_type = 'group' and scope_id = $2", [accountId, family.id])).rowCount;
+        "select 1 from role_assignment where account_id = $1 and role = 'family_moderator' and scope_type = 'group' and scope_id = $2 and ends is null and starts <= now()", [accountId, family.id])).rowCount;
       if (!adminGroup && current.invite_created_by !== accountId && !moderator) throw new ForbiddenException({ error: 'family_link_edit_forbidden' });
       await c.query('update family_invite_name set revoked_at = now() where group_id = $1 and revoked_at is null', [family.id]);
       const stem = suggestFamilySlug(family.name).slice(0, 20).replace(/-+$/, '');
@@ -824,9 +824,13 @@ export class JoinService {
           where r.type = 'PARENT_OF' and tp.person_id = $1`, [mine.personId])).rows;
       for (const r of old) await c.query('delete from relation where id = $1', [r.id]);
       await addRelation(c, 'PARENT_OF', await rec(parent), await rec(mine.personId), 'confirmed', null, cs);
+      // D-299: only the moderation of the copy family she started (her lineage family until now) ends; a role she holds
+      // in another family, or in the real family she now joins, stays.
+      const copies = (await c.query<{ group_id: string }>('select group_id from membership where person_id = $1 and basis = $2', [mine.personId, 'lineage'])).rows
+        .map(r => r.group_id).filter(g => g !== group);
       await c.query('delete from membership where person_id = $1 and basis = $2', [mine.personId, 'lineage']);
       if (group) await c.query(`insert into membership (person_id, group_id, basis) values ($1, $2, 'lineage') on conflict do nothing`, [mine.personId, group]);
-      await c.query(`update role_assignment set ends = now() where account_id = $1 and role = 'family_moderator' and ends is null`, [accountId]); // the copy family she started
+      if (copies.length) await c.query(`update role_assignment set ends = now() where account_id = $1 and role = 'family_moderator' and scope_id = any($2::uuid[]) and ends is null`, [accountId, copies]);
       await refreshComponents(c, [mine.personId, parent, ...old.map(r => r.from_person)]);
       return mine.personId;
     }
@@ -873,6 +877,7 @@ export class JoinService {
       const group = await createFamilyGroup(c, family, tribe || null, continueOwnFamily || body.newFamily === true);
       // D-085: the member who creates the family in Qurba is its first content moderator.
       await c.query(`insert into role_assignment (account_id, role, scope_type, scope_id) values ($1, 'family_moderator', 'group', $2)`, [accountId, group]);
+      await c.query(`insert into audit_log (actor_account_id, action, object_ref) values ($1, 'moderator.founder', $2)`, [accountId, `group:${group}`]); // D-299
       const cs = await changeSet(c, accountId, 'join.start_tree', { family });
       const chain = [n.given, n.father, n.grandfather, ...more].filter((x): x is string => !!x);
       let child: { personId: string; recordId: string } | null = own;
