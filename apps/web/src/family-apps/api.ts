@@ -11,6 +11,8 @@ export interface FamilyAppBranding {
   logoMode: 'name' | 'symbol' | 'upload';
   symbol?: number;
   logoDataUrl?: string | null;
+  iconPng?: string | null;
+  iconPng192?: string | null;
   welcome?: string;
   inviteText?: string;
   inviteMessage?: string;

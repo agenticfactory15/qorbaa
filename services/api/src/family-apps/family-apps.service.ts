@@ -99,6 +99,9 @@ export interface FamilyAppPublic {
     logoMode: string;
     symbol: number;
     logoDataUrl: string | null;
+    /** Owner report 2026-12-14: the chosen logo drawn as PNG by the wizard (512 and 192), served as the app icon and link preview. */
+    iconPng: string | null;
+    iconPng192: string | null;
     welcome: string;
     inviteText: string;
     inviteMessage: string;
@@ -128,6 +131,14 @@ interface AppRow {
   published_revision_id: string | null;
   first_install_at: Date | null;
   first_exposed_at: Date | null;
+}
+
+/** A PNG data URL decoded, only when it really is a PNG of the given square size. */
+function pngOfSize(url: string, size: number): Buffer | null {
+  const buf = Buffer.from(url.slice(url.indexOf(',') + 1), 'base64');
+  const sig = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+  if (buf.length < 24 || sig.some((v, i) => buf[i] !== v) || buf.toString('ascii', 12, 16) !== 'IHDR') return null;
+  return buf.readUInt32BE(16) === size && buf.readUInt32BE(20) === size ? buf : null;
 }
 
 @Injectable()
@@ -173,6 +184,7 @@ export class FamilyAppsService {
       /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/i.test(raw.logoDataUrl)
         ? raw.logoDataUrl
         : null;
+    const png = (v: unknown, max: number) => typeof v === 'string' && v.length <= max && /^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(v) ? v : null;
     const intBounded = (v: unknown, def: number, min: number, max: number) =>
       typeof v === 'number' && Number.isInteger(v) && v >= min && v <= max ? v : def;
     return {
@@ -186,6 +198,8 @@ export class FamilyAppsService {
       logoMode: raw.logoMode === 'symbol' || raw.logoMode === 'upload' ? raw.logoMode : 'name',
       symbol: intBounded(raw.symbol, 0, 0, 10),
       logoDataUrl,
+      iconPng: png(raw.iconPng, 500_000),
+      iconPng192: png(raw.iconPng192, 200_000),
       welcome: str(raw.welcome, `حيّاك الله في ${shortName}`, 90),
       inviteText: str(raw.inviteText, 'مجتمع عائلتنا في جوالاتنا — انضم إلى عائلتنا', 120),
       inviteMessage: str(raw.inviteMessage, '', 600),
@@ -310,6 +324,9 @@ export class FamilyAppsService {
     const app = r.rows[0];
     if (!app) throw new NotFoundException({ error: 'app_not_found' });
     const b = this.sanitizeBranding(app.branding ?? {}, 'قُربى');
+    const drawn = parsed.size === 192 ? b.iconPng192 : b.iconPng;
+    const custom = drawn ? pngOfSize(drawn, parsed.size) : null;
+    if (custom) return custom;
     return renderAppIconPng({
       size: parsed.size,
       maskable: parsed.maskable,

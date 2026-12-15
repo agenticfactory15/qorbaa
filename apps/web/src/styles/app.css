@@ -1365,3 +1365,7 @@ ul.lp-feed b { color: var(--ink); } ul.lp-feed small { color: var(--muted); font
 .added-in-category .added-label { font-size: var(--fs-help); color: var(--muted); }
 .added-in-category ul { display: flex; flex-wrap: wrap; gap: var(--space-1); margin: 0; padding: 0; list-style: none; }
 .added-in-category li { padding: 2px var(--space-2); border-radius: var(--radius-pill); background: var(--primary-soft); color: var(--primary); font-size: var(--fs-ui); font-weight: 600; }
+
+/* Owner report 2026-12-14: what a sheet asks again on the same page stands out, with a line by the button saying why. */
+.attention { outline: 2px solid var(--gold); outline-offset: 6px; border-radius: var(--radius-md); }
+.attention-note { border-inline-start: 4px solid var(--gold); }

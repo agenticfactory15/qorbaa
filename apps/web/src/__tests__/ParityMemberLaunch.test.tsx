@@ -124,3 +124,12 @@ describe('lost-context: the installed iPhone app does not receive Safari\'s link
     expect(noHeading('لم يبقَ سوى إكمال دعوتك')).toBeNull();
   });
 });
+
+// Owner report 2026-12-14: on iPhone, a family (public) invitation asked to paste the link; only a personal one should.
+describe('lost-context: a family with a public invitation', () => {
+  it('the installed iPhone app continues to notifications without asking to paste', async () => {
+    boot({ device: 'iphone', installed: true, inviteSlug: 'almhmd' }).render('/');
+    await heading('لا تفوّتك أخبار من تحب');
+    expect(noHeading('لم يبقَ سوى إكمال دعوتك')).toBeNull();
+  });
+});

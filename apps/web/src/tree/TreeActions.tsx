@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { toArabicDigits } from '@qurba/calendar';
 import { CityPicker } from '../locations/CityPicker';
 import type { CitySelection } from '../profile/api';
@@ -160,6 +160,10 @@ export function AddRelativeSheet({ node, onClose, onAdded, initial = null, bulk 
   const [notAdded, setNotAdded] = useState(false);
   // Owner, 2026-11-25: when the father is already known (a son of a man; a child of a wife whose husband is chosen) he is shown, never asked.
   const [askFather, setAskFather] = useState(false);
+  // Owner report 2026-12-14 (general): when the sheet stays on the same page to ask something more, it says what happened and
+  // what to do, by the button, and the part that needs an answer is highlighted and brought into view.
+  const [attention, setAttention] = useState<string | null>(null);
+  const attentionRef = useRef<HTMLFieldSetElement>(null);
   // Batch add UI (WP2 C2): add several relatives in one preview -> confirm pass.
   const allowedOptions = OPTIONS(node.gender, { father: !!node.hasFather, mother: !!node.hasMother })
     .filter(([k]) => !ch?.allowedRelations || ch.allowedRelations.includes(k));
@@ -205,7 +209,7 @@ export function AddRelativeSheet({ node, onClose, onAdded, initial = null, bulk 
   async function submit(e: FormEvent | null, mode: 'search' | 'link' | 'new' = 'search', sameNameOk = false, local = false) {
     e?.preventDefault();
     if (!relation || !given.trim() || busy || unanswered) return;
-    setBusy(true); clearMatch();
+    setBusy(true); clearMatch(); setAttention(null);
     if (local) { setFamily(''); setSelectedFamily(''); setFamilyResults(null); }
     const fam = local ? '' : family;
     const famId = local ? '' : selectedFamily;
@@ -223,7 +227,11 @@ export function AddRelativeSheet({ node, onClose, onAdded, initial = null, bulk 
       if (!inherited && fam.trim() && famId === null) {
         const choices = await relativeFamilies(node.id, fam);
         setFamilyResults(choices);
-        if (choices.length) return;
+        if (choices.length) {
+          setAttention(`وجدنا ${choices.length === 1 ? 'عائلة بهذا الاسم' : 'أكثر من عائلة بهذا الاسم'} في قُربى. اختر عائلته في الخانة المظلَّلة، ثم اضغط «أضف» مرة أخرى.`);
+          requestAnimationFrame(() => { attentionRef.current?.scrollIntoView?.({ block: 'center' }); attentionRef.current?.querySelector('input')?.focus(); });
+          return;
+        }
         setSelectedFamily('');
         // With no directory family to select, keep the surname as local name metadata.
       }
@@ -231,7 +239,7 @@ export function AddRelativeSheet({ node, onClose, onAdded, initial = null, bulk 
         father: fatherKnown && (ancestors.length > 1 || sibling) ? fatherName : ancestors[0], grandfather: ancestors[1] }, alive, child ? other : null, options);
       if (prepared.preview.outcome === 'ask_more_names') {
         const index = typeof prepared.preview.ask === 'number' ? prepared.preview.ask - 2 : Math.max(1, ancestors.length);
-        if (index === 0) setAskFather(true);
+        if (index === 0) { setAskFather(true); setAttention('نحتاج اسم أبيه لنعرف من تقصد. اكتبه في خانة «اسم الأب»، ثم اضغط «أضف» مرة أخرى.'); }
         else {
           setAncestors(current => current.length > index ? current : [...current, ...Array<string>(index + 1 - current.length).fill('')]);
           setError('أكمل اسمًا آخر للتمييز بين السجلات.');
@@ -275,7 +283,7 @@ export function AddRelativeSheet({ node, onClose, onAdded, initial = null, bulk 
       }
       else if (err instanceof ApiError && err.code === 'relative_ask_name') {
         const index = typeof err.detail.ask === 'number' ? err.detail.ask - 2 : null;
-        if (index === 0) setAskFather(true); // the server could not tell the line from what is known: only then ask
+        if (index === 0) { setAskFather(true); setAttention('نحتاج اسم أبيه لنعرف من تقصد. اكتبه في خانة «اسم الأب»، ثم اضغط «أضف» مرة أخرى.'); } // the server could not tell the line from what is known: only then ask
         if (index === null) setMatchPrompt('ambiguous');
         else {
           setAncestors(current => current.length > index ? current : [...current, ...Array<string>(index + 1 - current.length).fill('')]);
@@ -636,16 +644,16 @@ export function AddRelativeSheet({ node, onClose, onAdded, initial = null, bulk 
                       setFamily(e.target.value); setFamilyResults(null); setSelectedFamily(null); clearMatch();
                     }} autoComplete="off" /></label>
                   {familyResults && familyResults.length > 0 && (
-                    <fieldset className="choice">
+                    <fieldset className={`choice${attention ? ' attention' : ''}`} ref={attentionRef}>
                       <legend>أي عائلة تقصد؟</legend>
                       {familyResults.map(f => <div key={f.id} className="flow">
                         <label className="choice-item"><input type="radio" name="relative-family" checked={selectedFamily === f.id}
-                          onChange={() => { setSelectedFamily(f.id); clearMatch(); }} />
+                          onChange={() => { setSelectedFamily(f.id); clearMatch(); setAttention(null); }} />
                           <span>{f.home ? 'نعم، أقصد عائلتي' : f.name}{f.tribe ? ` من قبيلة ${f.tribe}` : ''}</span></label>
                         {f.about && <details><summary>نبذة عن العائلة</summary><p>{f.about}</p></details>}
                       </div>)}
                       <label className="choice-item"><input type="radio" name="relative-family" checked={selectedFamily === ''}
-                        onChange={() => { setSelectedFamily(''); clearMatch(); }} /><span>أقصد عائلة أخرى</span></label>
+                        onChange={() => { setSelectedFamily(''); clearMatch(); setAttention(null); }} /><span>أقصد عائلة أخرى</span></label>
                     </fieldset>
                   )}
                 </>
@@ -675,6 +683,7 @@ export function AddRelativeSheet({ node, onClose, onAdded, initial = null, bulk 
                     <CalPick v={more.dCal} set={c => setMore({ ...more, dCal: c })} name="add-dcal" /></>}
                 </div>
               </details>
+              {attention && <p className="note attention-note" role="status">{attention}</p>}
               {error && <p className="alert" role="alert">{error}</p>}
               <button type="submit" className="btn primary" disabled={busy || !relation || !given.trim() || unanswered || !!matchPrompt || (!!familyResults?.length && !inherited && selectedFamily === null)}>
                 {busy ? 'جارٍ الإضافة…' : !relation ? 'اختر صلته أولًا' : unanswered ? 'أجب عن السؤال أعلاه أولًا' : !given.trim() ? 'اكتب الاسم أولًا' : 'أضف'}

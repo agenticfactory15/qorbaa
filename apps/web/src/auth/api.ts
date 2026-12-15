@@ -30,7 +30,7 @@ export const verifyEmail = (token: string) => call<{ ok: true }>('email/verify',
 export const login = (email: string, password: string) => call<{ ok: true }>('login', { email, password });
 export const forgot = (email: string) => call<{ ok: true; mail: boolean }>('password/forgot', { email });
 export const resetPassword = (token: string, password: string) => call<{ ok: true }>('password/reset', { token, password });
-export const logout = () => call<{ ok: true }>('logout', {});
+export const logout = () => { try { sessionStorage.removeItem('qurba.push.synced'); } catch { /* ignore */ } return call<{ ok: true }>('logout', {}); };
 export interface SessionRow { id: string; device: string | null; createdAt: string; lastSeen: string; current: boolean }
 export const getSessions = () => call<SessionRow[]>('sessions');
 export async function endSession(id: string): Promise<void> {

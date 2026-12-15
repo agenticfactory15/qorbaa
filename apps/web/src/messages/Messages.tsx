@@ -95,7 +95,7 @@ export function ComposeSheet({ onClose }: { onClose: () => void }) {
             <p className="msg-to"><span>إلى <b>{to.name}</b></span><button type="button" className="link-btn" onClick={() => { setTo(null); setNamed(null); }}>غيّر</button></p>
           ) : <>
             <label className="field"><span>إلى من؟</span><input ref={search} value={q} onChange={e => setQ(e.target.value)} placeholder="اكتب اسم قريبك" maxLength={40} /></label>
-            {found && found.length === 0 && <p className="hint" role="status">{q.trim() ? 'لا أحد بهذا الاسم ممن يقبل رسائلك.' : 'اكتب اسم قريبك للبحث.'}</p>}
+            {found && found.length === 0 && <p className="hint" role="status">{q.trim() ? 'لم نجد بهذا الاسم أحدًا من أقاربك المسجّلين في قُربى. الرسائل تصل إلى المسجّلين فقط؛ ادعُه من الشجرة ليراسلك.' : 'اكتب اسم قريبك للبحث.'}</p>}
             {found && found.length > 0 && <ul className="msg-pick">{found.map(r => (
               <li key={r.personId}><button type="button" onClick={() => setTo(r)}>{r.name}</button></li>
             ))}</ul>}

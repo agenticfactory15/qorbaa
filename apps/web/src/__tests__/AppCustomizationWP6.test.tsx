@@ -303,7 +303,9 @@ describe('WP6 (1): Routing & FamilySettings entry', () => {
 });
 
 describe('WP6 (2): AppWizard 6-tab live preview, 8 themes, contrast refusal, logo modes & AI prompt', () => {
-  it('renders heading, 6 preview tabs switching live preview content, and 8 named theme radios', async () => {
+  // Lead, owner ruling 2026-12-14: the six small previews («شاهد كيف سيظهر تطبيق عائلتكم») were not useful and differed from
+  // the prototype; they are removed. «معاينة التطبيق» (F2-01) shows the whole app instead.
+  it('renders heading, no preview tabs, «معاينة التطبيق», and 8 named theme radios', async () => {
     const { fetchMock } = createApiMock({ initialDraft: makeDraft({ status: 'draft' }) });
     vi.stubGlobal('fetch', fetchMock);
 
@@ -311,34 +313,18 @@ describe('WP6 (2): AppWizard 6-tab live preview, 8 themes, contrast refusal, log
     expect(
       await screen.findByRole('heading', { name: /تطبيق عائلتكم أصبح جاهزًا للمعاينة|تعديل هوية التطبيق/ }),
     ).toBeTruthy();
+    for (const label of PREVIEW_TABS) expect(screen.queryByRole('tab', { name: new RegExp(label) })).toBeNull();
+    expect(screen.queryByText('شاهد كيف سيظهر تطبيق عائلتكم')).toBeNull();
+    expect(screen.getByRole('link', { name: /معاينة التطبيق/ })).toBeTruthy();
 
-    // 6 live preview tabs with aria-selected switching content
-    const panelSnapshots: string[] = [];
-    for (const label of PREVIEW_TABS) {
-      const tab = screen.getByRole('tab', { name: new RegExp(label) });
-      fireEvent.click(tab);
-      expect(tab.getAttribute('aria-selected')).toBe('true');
-      const panel = screen.getByRole('tabpanel');
-      panelSnapshots.push(panel.textContent ?? '');
-    }
-    // Switching across the 6 tabs produces distinct preview screens
-    expect(new Set(panelSnapshots).size).toBeGreaterThanOrEqual(4);
-
-    // 8 named theme options as radio controls
     for (const name of THEME_NAMES) {
       expect(screen.getByRole('radio', { name: new RegExp(name) })).toBeTruthy();
     }
-
-    // Selecting a theme updates preview/draft without manual color entry
     const royalBlue = screen.getByRole('radio', { name: /الأزرق الملكي/ });
     fireEvent.click(royalBlue);
     expect(
       royalBlue.getAttribute('aria-checked') === 'true' || (royalBlue as HTMLInputElement).checked === true,
     ).toBe(true);
-
-    // Preview reflects theme #1 primary color (#25406B) without needing manual color inputs
-    const styledPreview = document.querySelector('[style*="--primary"], [style*="#25406B"], [style*="25406b"]');
-    expect(styledPreview).toBeTruthy();
   });
 
   it('refuses low-contrast custom primary color with role="alert" and disables publishing', async () => {

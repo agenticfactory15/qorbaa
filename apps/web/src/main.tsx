@@ -78,7 +78,7 @@ async function start() {
     void session().then(me => {
       if (me) identify(me.analytics ?? null);
       pageview(location.pathname);
-      if (me && app?.id) void syncPushRegistration(app.id);
+      if (me) void syncPushRegistration(app?.id ?? null);
     });
     root.render(<StrictMode><SoftNav render={(path, search) => <Root path={path} search={search} />} /></StrictMode>);
     if (app?.id) {

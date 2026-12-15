@@ -6,7 +6,8 @@ import type { NestExpressApplication } from '@nestjs/platform-express';
  * wizard accepts up to 512 KB (a data URL of at most 700,000 characters, see FamilyAppsService.sanitizeBranding). 1 MB covers
  * that draft; the edge still caps /api/* at 2 MB and imports keep their own route.
  */
-export const JSON_BODY_LIMIT = '1mb';
+// Owner report 2026-12-14: the draft now also carries the logo drawn as PNG icons (512 and 192, at most 700,000 characters).
+export const JSON_BODY_LIMIT = '2mb';
 
 export function applyBodyLimits(app: INestApplication): void {
   (app as NestExpressApplication).useBodyParser('json', { limit: JSON_BODY_LIMIT });

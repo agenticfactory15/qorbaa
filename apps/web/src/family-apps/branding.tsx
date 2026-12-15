@@ -1,4 +1,6 @@
 import { useSyncExternalStore } from 'react';
+import { flushSync } from 'react-dom';
+import { createRoot } from 'react-dom/client';
 import { brandCssVars, familyThemes, logoForeground, resolveFamilyTheme } from '@qurba/tokens';
 import { getTheme } from '../frame/theme';
 import { getHostApp, type FamilyAppBranding } from './api';
@@ -273,4 +275,48 @@ export function BrandHeader() {
       </div>
     </header>
   );
+}
+
+/**
+ * Owner report 2026-12-14: the app chose a palm, but WhatsApp showed circles, because the server drew only a generic icon.
+ * The wizard now draws the chosen logo (name, symbol or upload) as square PNGs, which the server serves as the app icon and
+ * the link preview. Returns nulls where this browser cannot draw (the server then keeps its generic icon).
+ */
+export async function drawBrandIcons(b: FamilyAppBranding): Promise<{ iconPng: string | null; iconPng192: string | null }> {
+  const none = { iconPng: null, iconPng192: null };
+  try {
+    // Browsers without a 2D canvas (and test runners) keep the server's generic icon; nothing waits on an image forever.
+    let probe: CanvasRenderingContext2D | null = null;
+    try { probe = document.createElement('canvas').getContext('2d'); } catch { probe = null; }
+    if (!probe || typeof Image === 'undefined') return none;
+    let src: string;
+    if (b.logoMode === 'upload' && b.logoDataUrl) src = b.logoDataUrl;
+    else {
+      const host = document.createElement('div');
+      const root = createRoot(host);
+      flushSync(() => root.render(<AppBrandIcon shortName={b.shortName} theme={b.theme} primary={b.themeColor} secondary={b.secondaryColor}
+        logoMode={b.logoMode} symbol={b.symbol} size={512} />));
+      const svg = host.querySelector('svg');
+      root.unmount();
+      if (!svg) return none;
+      svg.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+      src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg.outerHTML)}`;
+    }
+    const img = new Image();
+    await new Promise<void>((ok, fail) => { const t = setTimeout(() => fail(new Error('timeout')), 4000); img.onload = () => { clearTimeout(t); ok(); }; img.onerror = () => { clearTimeout(t); fail(new Error('image')); }; img.src = src; });
+    const draw = (size: number) => {
+      const c = document.createElement('canvas');
+      c.width = size; c.height = size;
+      const ctx = c.getContext('2d');
+      if (!ctx) return null;
+      // Cover: an uploaded picture fills the square, centred.
+      const k = Math.max(size / (img.naturalWidth || size), size / (img.naturalHeight || size));
+      const w = (img.naturalWidth || size) * k, h = (img.naturalHeight || size) * k;
+      ctx.drawImage(img, (size - w) / 2, (size - h) / 2, w, h);
+      const url = c.toDataURL('image/png');
+      return /^data:image\/png;base64,/.test(url) ? url : null;
+    };
+    const iconPng = draw(512), iconPng192 = draw(192);
+    return { iconPng: iconPng && iconPng.length <= 500_000 ? iconPng : null, iconPng192: iconPng192 && iconPng192.length <= 200_000 ? iconPng192 : null };
+  } catch { return none; }
 }

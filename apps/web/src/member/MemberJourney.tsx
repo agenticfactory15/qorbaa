@@ -133,8 +133,10 @@ export function MemberJourney({ entry, fallback }: { entry: Entry; fallback?: Re
       }
       if (!installed) { if (entry.kind === 'personal') settle(inApp ? 'wa-open' : 'invite'); return; }
       if (entry.kind === 'root' && device() === 'iphone') {
+        // Owner report 2026-12-14: the installed iPhone app cannot read what Safari kept, so a family (public) invitation is
+        // the app's own address (D-292) and needs nothing pasted; only a personal invitation is asked for again.
         const ctx = store.get(INVITE_CTX);
-        if (!ctx || !acceptInvitePath(ctx)) return settle('lost-context');
+        if (ctx ? !acceptInvitePath(ctx) : !(app.inviteSlug && acceptInvitePath('/'))) return settle('lost-context');
       }
       settle(await pushStep());
     })();
@@ -291,7 +293,7 @@ export function MemberJourney({ entry, fallback }: { entry: Entry; fallback?: Re
         <a className="btn gold" href={centralHref(app, '/join?ownFamily=1&intent=app')}>أنشئ تطبيق عائلتكم</a></div>
     </MScreen>
   );
-  if (screen === 'unmatched') return <Unmatched app={app} />;
+  if (screen === 'unmatched') return <Unmatched app={app} onEdit={() => go('verify')} />;
   if (screen === 'inv-expired' || screen === 'inv-used' || screen === 'inv-notmine' || screen === 'inv-locked' || screen === 'inv-invalid' || screen === 'offline') {
     const [t, d] = PROBLEMS[screen];
     return (
@@ -793,7 +795,7 @@ function ChooseApp({ apps, onChosen }: { apps: FamilyAppPublic[]; onChosen: (id:
 }
 
 /** No place found: nothing was linked; the invite stays valid. Asking the inviter goes through the member's own WhatsApp. */
-function Unmatched({ app }: { app: HostBrandingInput }) {
+function Unmatched({ app, onEdit }: { app: HostBrandingInput; onEdit: () => void }) {
   const [sent, setSent] = useState(false);
   const text = `السلام عليكم، فتحت دعوة تطبيق عائلة ${shortOf(app)} ولم أجد مكاني في الشجرة. أرجو أن تضيفني في مكاني ليكتمل انضمامي.`;
   return (
@@ -802,9 +804,11 @@ function Unmatched({ app }: { app: HostBrandingInput }) {
       <MTitle>رحلتك مع قُربى تبدأ هنا</MTitle>
       <p className="lead">لم نجد مكانك في شجرة هذه العائلة. لم يُربط بك شيء، ودعوتك ما زالت صالحة إن أضافك أحد أقاربك لاحقًا.</p>
       <div className="m-actions">
+        {/* Owner report 2026-12-14: a name typed wrongly had no way back to correct it. */}
+        <button type="button" className="btn primary" onClick={onEdit}>عدّل اسمك وابحث مجددًا</button>
         <a className="btn quiet" href={`https://wa.me/?text=${encodeURIComponent(text)}`} target="_blank" rel="noopener" onClick={() => setSent(true)}>اطلب من صاحب الدعوة إضافتك</a>
         {sent && <p className="note" role="status">أُرسل الطلب إلى واتساب: اختر صاحب الدعوة واضغط «إرسال» ليضيفك في مكانك.</p>}
-        <a className="btn primary" href={centralHref(app, '/join?intent=tree')}>استورد أو أنشئ شجرة عائلتك</a>
+        <a className="btn quiet" href={centralHref(app, '/join?intent=tree')}>استورد أو أنشئ شجرة عائلتك</a>
         <a className="btn quiet" href={centralHref(app, '/join?intent=join')}>ابحث عن عائلتك وانضم إليها</a>
       </div>
     </MScreen>

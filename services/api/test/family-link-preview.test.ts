@@ -99,4 +99,32 @@ describe.skipIf(!testUrl)('family link preview for WhatsApp (D-290)', () => {
     const general = await ctx.http().get('/api/og/app').set('host', 'localhost').expect(200);
     expect(meta(general.text, 'og:title')).toBe('قُربى: صِل رحمك');
   });
+
+  // Owner report 2026-12-14: he chose a palm logo, but WhatsApp showed the generic circles. The wizard sends the chosen logo
+  // drawn as PNG; the icon endpoint serves it when it is a real PNG of the right size, otherwise the generic icon.
+  it('serves the logo drawn by the wizard as the app icon, and only a real square PNG of the right size', async () => {
+    const { deflateSync } = await import('node:zlib');
+    const crcT = Array.from({ length: 256 }, (_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });
+    const crc = (b: Buffer) => { let c = 0xffffffff; for (const x of b) c = crcT[(c ^ x) & 0xff]! ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
+    const chunk = (t: string, d: Buffer) => { const l = Buffer.alloc(4); l.writeUInt32BE(d.length); const tc = Buffer.concat([Buffer.from(t), d]); const k = Buffer.alloc(4); k.writeUInt32BE(crc(tc)); return Buffer.concat([l, tc, k]); };
+    const png = (size: number) => { const h = Buffer.alloc(13); h.writeUInt32BE(size, 0); h.writeUInt32BE(size, 4); h[8] = 8; h[9] = 2;
+      const raw = Buffer.alloc((size * 3 + 1) * size, 7); for (let y = 0; y < size; y++) raw[y * (size * 3 + 1)] = 0;
+      return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk('IHDR', h), chunk('IDAT', deflateSync(raw)), chunk('IEND', Buffer.alloc(0))]); };
+    const url = (b: Buffer) => 'data:image/png;base64,' + b.toString('base64');
+    const c = await share();
+    const account = (await ctx.pool.query('select account_id from person where id=$1', [ctx.demo.persons.fahd])).rows[0].account_id;
+    const group = (await ctx.pool.query("select group_id from membership where person_id=$1 and basis='lineage' and status='active'", [ctx.demo.persons.fahd])).rows[0].group_id;
+    await ctx.pool.query("insert into role_assignment(account_id,role,scope_type,scope_id) values($1,'family_moderator','group',$2)", [account, group]);
+    const p512 = png(512), p192 = png(192);
+    await ctx.http().put(`/api/family-apps/${group}/draft`).set('cookie', c).send({ subdomainLabel: 'example-app',
+      branding: { name: 'تطبيق الفحص', shortName: 'الفحص', logoMode: 'symbol', symbol: 2, iconPng: url(p512), iconPng192: url(p192) } }).expect(200);
+    await ctx.http().post(`/api/family-apps/${group}/publish`).set('cookie', c).send({}).expect(200);
+    const { rows: [app] } = await ctx.pool.query<{ id: string }>('select id from family_app where kin_group_id = $1', [group]);
+    const get = async (spec: string) => (await ctx.http().get(`/api/family-apps/${app!.id}/icon/${spec}`).buffer(true).parse((res, cb) => { const d: Buffer[] = []; res.on('data', (x: Buffer) => d.push(x)); res.on('end', () => cb(null, Buffer.concat(d))); }).expect(200)).body as Buffer;
+    expect((await get('512.png')).equals(p512)).toBe(true);
+    expect((await get('192.png')).equals(p192)).toBe(true);
+    // A PNG of the wrong size is not served as the icon: the generic one is.
+    await ctx.pool.query("update family_app set branding = jsonb_set(branding, '{iconPng}', to_jsonb($2::text)) where id = $1", [app!.id, url(p192)]);
+    expect((await get('512.png')).equals(p192)).toBe(false);
+  });
 });

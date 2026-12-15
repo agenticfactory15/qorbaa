@@ -253,7 +253,19 @@ export function ImportScreen({ id: startId, intent }: { id?: string; intent?: 'a
   const typed = parts.slice(0, (parts.findIndex(x => !x.trim()) + 1 || parts.length + 1) - 1).map(x => x.trim());
   useEffect(() => {
     if (!pid) return;
-    const t = setTimeout(() => { const q = typed.join(' '); searchFilePeople(pid, q).then(list => setFound({ q, list }), () => setFound({ q, list: [] })); }, 200);
+    // Owner report 2026-12-14: when his full known names find nobody (the file may stop at his father), fewer names are tried,
+    // down to his name and his father's, so he is shown rather than asked.
+    const t = setTimeout(() => {
+      const q = typed.join(' ');
+      const look = async () => {
+        for (let n = typed.length; n >= Math.min(2, typed.length); n--) {
+          const list = await searchFilePeople(pid, typed.slice(0, n).join(' '));
+          if (list.length || n <= 2) return list;
+        }
+        return [];
+      };
+      look().then(list => setFound({ q, list }), () => setFound({ q, list: [] }));
+    }, 200);
     return () => clearTimeout(t);
   }, [pid, typed.join(' ')]);
   // Owner report 2026-12-13: Qurba already knows him, so his own name (with his father and grandfather) is filled in, and
@@ -641,7 +653,7 @@ export function ImportScreen({ id: startId, intent }: { id?: string; intent?: 'a
         <Stage>{plan ? 'المرحلة ٣ من ٣ · راجع واعتمد' : 'المرحلة ٢ من ٣ · مكانك في الشجرة'}</Stage>
         {staged && !plan ? <>
           <button type="button" className="back-link" onClick={() => setStage('check')}>السابق</button>
-          <Title>أين أنت في شجرة العائلة؟</Title>
+          <Title>{anchorPick ? 'هل هذا أنت؟' : 'أين أنت في شجرة العائلة؟'}</Title>
           <p className="hint">{p.fileName} · {num(c.individuals)} شخصًا</p>
         </> : <>
         <Title>ما في الملف</Title>
