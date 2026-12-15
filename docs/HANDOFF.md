@@ -15,6 +15,13 @@
 
 Summary: Integrated R1 release candidate is consolidated on branch `integration/family-apps-r1` (migrations `063–073`, covering `#240–#255` plus owner decisions `U-1..U-8`, `D-280..D-288`, complete `GAP-R5` / `#223` Stages 2–5, E3 consolidation, `U-4` security review & remediation, DB upgrade `001–062 -> 063–073`, 100k GEDCOM benchmark, Chromium Playwright/axe/`U-8` SW verification, and [FAMILY-APPS-INFRA-PLAN.md](operations/FAMILY-APPS-INFRA-PLAN.md)). Nothing is merged to `main` or deployed to production; remaining release gates are physical iOS/Android device verification (`U-2`), Codex verification (`U-4`), and owner-authorized merge/cutover (`U-3`, `U-6`).
 
+## 2026-12-15 · UX batch 3: import review (D-295 items 13–15, branch `feat/ux-import-review`)
+
+- Review page (`ImportScreen.tsx`, `ImportReview.tsx`): «من أنت في هذا الملف؟» first, then the summary sentence («سيُضاف N … ويُربط M …», no longer at the bottom), then the file's facts, in-file duplicates, stored decisions and the plan. GEDCOM codes («@I7@») are no longer shown; same-name pairs in the file are told apart by name (which carries father and grandfather) plus birth year, or «الأول / الثاني».
+- The new-people list with «أجّل» on every row is folded under one line («N أسماء يمكن مراجعتها لاحقًا», via `count`); tapping it opens the rows as before. The root question is a plain question («هل جذر الملف (سليمان) هو عبدالله في شجرتكم؟ نعم / لا أعرف»; with several possible people each is an answer); «نعم» sets `rootPersonId` as the old list did. Changed assertions in `ImportScreen.test.tsx` and `RecoveryImportReview.test.tsx` carry the D-295 tag; new tests in `ImportReviewOrder.test.tsx`.
+- Item 15: the done page already proposed a slug from the family name and checked it (one tap to create). The fix is in `packages/arabic`: «عائلة الوادي» is now proposed as «Alwadi», not «Aailh-alwadi». The transliteration has no short vowels («الحمدان» gives «Alhmdan»); the member can edit it.
+- Verified on a local stack with a 151-person synthetic GEDCOM (duplicate names) in the built web app. Not verified: real phones; CI is the reference for jsdom files that fail locally.
+
 ## 2026-12-15 · UX program from the journey study (D-295, branch `feat/ux-batch0`)
 
 - Owner walked study: five journeys plus the family app, by role, on a local synthetic stack at 375×812. The 40-item list and recommendations are in the conversation; D-295 records the rulings.
