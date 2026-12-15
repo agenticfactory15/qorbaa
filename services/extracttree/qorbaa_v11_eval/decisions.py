@@ -124,3 +124,27 @@ def priority(t):
 def decide(t):
  lex=dictionary();roots(t,lex);language(t,lex);priority(t);return t
 
+
+# Letters that differ only by their dots, or by a tail, are cheap to confuse in small calligraphy.
+_SAME_SHAPE=[set(g) for g in ('بتثنيى','جحخ','دذ','رز','سش','صض','طظ','عغ','فق','هة','لا')]
+def _cost(x,y):
+ if x==y:return 0
+ return .35 if any(x in g and y in g for g in _SAME_SHAPE) else 1
+def _edits(a,b):
+ if abs(len(a)-len(b))>2:return 9
+ prev=[float(i) for i in range(len(b)+1)]
+ for i,x in enumerate(a,1):
+    cur=[float(i)]
+    for j,y in enumerate(b,1):cur.append(min(prev[j]+1,cur[j-1]+1,prev[j-1]+_cost(x,y)))
+    prev=cur
+ return prev[-1]
+def snap(t):
+ """A reading outside the name list that is one letter (two for long names) from exactly one listed name is that
+ name. The change stays visible for review (method11, prior11), and approved readings are never touched."""
+ lex=dictionary()
+ for p in t['rows']:
+    k=key(p['name'])
+    if p.get('excluded') or p['kind'] in ('line','limb') or len(k)<3 or k in lex:continue
+    limit=2.1 if len(k)>=7 else 1.05
+    best=sorted((_edits(k,x),x) for x in lex if abs(len(x)-len(k))<=limit)
+    if best and best[0][0]<=limit and (len(best)==1 or best[1][0]>best[0][0]+.3):use(p,lex[best[0][1]],'lexicon-snap')

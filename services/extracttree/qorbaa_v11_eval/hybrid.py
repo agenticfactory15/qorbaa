@@ -32,6 +32,8 @@ def improve(im,t,source,page,orient):
  from vision11 import audit,read_final
  read_final(im,t,infer)
  decide(t)
+ from decisions import snap
+ snap(t)
  audit(im,t)
  return t
 

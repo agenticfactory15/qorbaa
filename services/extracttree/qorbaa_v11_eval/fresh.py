@@ -135,6 +135,8 @@ def patches(im,p):
     bg=np.median(val[inside>0]) if inside.any() else 180
     light=(low>174)|((tile[:,:,2]>178)&(tile[:,:,1]>150))
     white=p['kind']=='leaf' and np.mean(light[inside>0])>.055 and np.median(tile[:,:,2][inside>0])<148
+    dark_text=False
+    (_,_),(rw,rh),_=cv.minAreaRect(p['contour']);disc=min(rw,rh)>.77*max(rw,rh)
     if p.get('paint'):
         if p['kind']!='line':
             # Morphological white top-hat + saturation-drop removes 3D glossy leaf highlight on painted leaves!
@@ -142,12 +144,17 @@ def patches(im,p):
             lab_t=cv.cvtColor(up_t,cv.COLOR_BGR2LAB)[:,:,0].astype('float32')
             sat_t=cv.cvtColor(up_t,cv.COLOR_BGR2HSV)[:,:,1].astype('float32')
             k_th=cv.getStructuringElement(cv.MORPH_ELLIPSE,(15,15))
-            dL=np.clip(lab_t-cv.morphologyEx(lab_t,cv.MORPH_OPEN,k_th),0,255)
-            dS=np.clip(cv.morphologyEx(sat_t,cv.MORPH_CLOSE,k_th)-sat_t,0,255)
-            sc_th=dL+.35*dS
+            # Pale leaves and yellow discs carry dark lettering: use a black top-hat for them.
+            dark_text=inside.any() and np.median(cv.cvtColor(tile,cv.COLOR_BGR2LAB)[:,:,0][inside>0])>135
+            if dark_text:
+                sc_th=np.clip(cv.morphologyEx(lab_t,cv.MORPH_CLOSE,k_th)-lab_t,0,255)
+            else:
+                dL=np.clip(lab_t-cv.morphologyEx(lab_t,cv.MORPH_OPEN,k_th),0,255)
+                dS=np.clip(cv.morphologyEx(sat_t,cv.MORPH_CLOSE,k_th)-sat_t,0,255)
+                sc_th=dL+.35*dS
             if up_t is not tile:sc_th=cv.resize(sc_th,(w,h),interpolation=cv.INTER_AREA)
             mx_th=float(np.percentile(sc_th[inside>0],99.5)) if inside.any() else 0.0
-            ink=np.clip((sc_th-.22*mx_th)/max(.70*mx_th,10.0)*255.0,0,255) if mx_th>=14.0 else np.clip((low-135)*2.7,0,255)
+            ink=np.clip((sc_th-.22*mx_th)/max(.70*mx_th,10.0)*255.0,0,255) if mx_th>=14.0 else np.clip((.76*bg-val)*2.4,0,255) if dark_text else np.clip((low-135)*2.7,0,255)
         else:
             ink=np.clip((tile[:,:,1].astype(float)-139)*3,0,255)
     elif p['kind']=='script':
@@ -160,8 +167,8 @@ def patches(im,p):
     if len(xx)<6:return []
     axis=np.linalg.eigh(np.cov(xx,yy))[1][:,-1]
     angle=(math.degrees(math.atan2(axis[1],axis[0]))+90)%180-90
-    if p["kind"] in ("line","script","badge","plaque","box") or (p["kind"]=="leaf" and np.median(tile[:,:,2][inside>0])>105 and np.median(tile[:,:,0][inside>0])<95 and min(h,w)/max(h,w)>.72) or abs(angle)<8 or white and np.mean(low[inside>0]>175)>.04 or (not p.get("paint") and w>1.48*h):angle=0
-    if (white or p['kind']=='badge' or p['kind']=='round' or p['kind']=='leaf' and angle==0 and np.median(tile[:,:,0][inside>0])<95) and (yy.max()-yy.min())>.48*h:
+    if p["kind"] in ("line","script","badge","plaque","box") or (p["kind"]=="leaf" and np.median(tile[:,:,2][inside>0])>105 and np.median(tile[:,:,0][inside>0])<95 and min(h,w)/max(h,w)>.72) or abs(angle)<8 or white and np.mean(low[inside>0]>175)>.04 or (not p.get("paint") and w>1.48*h) or (dark_text and disc):angle=0
+    if (white or dark_text and disc and angle==0 or p['kind']=='badge' or p['kind']=='round' or p['kind']=='leaf' and angle==0 and np.median(tile[:,:,0][inside>0])<95) and (yy.max()-yy.min())>.48*h:
         top,bottom=yy.min(),yy.max()+1
         z=np.sum(ink>110,axis=1)
         gap=min(range(top+int(.32*(bottom-top)),top+int(.7*(bottom-top))+1),key=lambda i:z[i])

@@ -183,7 +183,16 @@ def painted(im):
         if not (.3*u*u<a<3.2*u*u and max(w,t)<2.8*u and min(w,t)>.5*u):continue
         if taken[y+t//2,x+w//2] or not branch[y:y+t,x:x+w].any():continue
         c=max(contours(lab[y:y+t,x:x+w]==i),key=cv.contourArea)+np.array([x,y])
-        add(c.astype(np.int32),'paint');cv.fillConvexPoly(wood,rows[-1]['contour'],1)
+        add(c.astype(np.int32),'paint');cv.fillConvexPoly(wood,rows[-1]['contour'],1);cv.fillConvexPoly(taken,rows[-1]['contour'],1)
+    # Large gold discs (often the root's sons beside the trunk): brighter than the wood, round, several leaves big.
+    gold=cv.morphologyEx(((h>=8)&(h<=32)&(s>110)&(v>175)).astype('uint8'),cv.MORPH_CLOSE,cv.getStructuringElement(cv.MORPH_ELLIPSE,(9,9)))
+    n,lab,st,_=cv.connectedComponentsWithStats(gold)
+    for i in range(1,n):
+        x,y,w,t,a=st[i]
+        if not (2.5*u*u<a<12*u*u and max(w,t)<4.6*u and max(w/t,t/w)<1.4) or taken[y+t//2,x+w//2]:continue
+        c=max(contours(lab[y:y+t,x:x+w]==i),key=cv.contourArea)+np.array([x,y])
+        if cv.contourArea(cv.convexHull(c))<.6*w*t:continue
+        add(c.astype(np.int32),'paint');cv.fillConvexPoly(wood,rows[-1]['contour'],1);cv.fillConvexPoly(taken,rows[-1]['contour'],1)
     return rows,wood,float(u)
 
 
