@@ -1,0 +1,118 @@
+<!doctype html><html lang="ar" dir="rtl"><meta charset=utf-8><meta name=viewport content="width=device-width, initial-scale=1"><title>قُربى | تدقيق الشجرة</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f7f2e9;color:#123e3a;font:16px/1.65 Tahoma,Arial}header,form,.bar{display:flex;gap:10px;align-items:center;flex-wrap:wrap}header{background:#123e3a;color:white;padding:15px 3%}header b{font-size:23px}header select{margin-right:auto}form,main{padding:12px 3%}input,select,button,a{border:1px solid #c9dad4;border-radius:10px;color:inherit;background:#fffcf6;padding:9px;font:inherit;min-width:0}button,a{cursor:pointer;text-decoration:none}button:hover,.sel{background:#e1ece8}button.primary{background:#1c5953;color:white}select{color:#123e3a}small{color:#5c6661}#msg{margin:0 3%;color:#7a5a1e}main:not([hidden]){display:grid;grid-template-columns:minmax(280px,27%) 1fr;gap:14px}aside,article{min-width:0;border:1px solid #e4daca;border-radius:18px;background:#fffcf6;padding:14px}#list{height:64vh;overflow:auto}#list button{display:block;width:100%;border:none;text-align:right;border-bottom:1px solid #e4daca;border-radius:0}#list small{display:block}.bar>*{flex:auto}h2{font-size:19px;margin:10px 0}#view{width:100%;height:49vh;background:#ede5d6;display:block;border-radius:12px;touch-action:none;cursor:grab}#chips{display:flex;overflow:auto;gap:6px;padding:10px 0}#chips button{flex:none;padding:5px}canvas{display:block}#controls{margin-top:12px}#parent{max-width:240px}#filter{width:100%;margin-bottom:6px}#query{width:100%}#name{width:130px}#caption{color:#9a3b1f}#file{max-width:260px}#pageNo{width:66px} @media(max-width:800px){main:not([hidden]){display:block}#list{height:19vh}article{margin-top:8px}#view{height:40vh}}
+</style><header><b>قُربى</b> تدقيق الشجرة <select id=jobs></select></header>
+<form id=upload><input type=file name=file id=file required accept=".pdf,image/*"><label>صفحة <input type=number value=1 min=1 name=page id=pageNo></label><select name=mode><option value=auto>تلقائي</option><option value=boxes>مخطط مربعات</option></select><select name=direction><option value=auto>الجذر تلقائي</option><option value=top>الجذر أعلى</option><option value=bottom>الجذر أسفل</option></select><button class=primary>تحليل الصفحة</button></form>
+<p id=msg>التحليل محلي. اختر ملفًا أو افتح مشروعًا سابقًا.</p>
+<style>#metrics table{width:100%;font-size:14px;border-collapse:collapse}#metrics tr:nth-child(even){background:#e7f0e9}#metrics td{text-align:center}#metrics button{margin:2px;padding:4px 7px;font-size:14px}#metrics p{font-size:13px;margin:6px}#metrics td button{border:none;background:transparent;color:#005e67;text-decoration:underline}#metrics td:nth-child(4) button{color:#a13c16}#metrics{overflow:auto}summary{cursor:pointer;font-weight:bold;padding:8px 0}details{background:white;border-radius:12px;padding:8px 3%;grid-column:1/-1}</style><main id=work hidden><details open><summary id=summary></summary><div id=metrics></div></details><aside><h2 id=count></h2><input id=suffix placeholder="اسم العائلة للعرض فقط (اختياري)" style="width:100%;margin-bottom:6px"><input id=query placeholder="ابحث بالاسم أو الرقم"><select id=scope style="width:100%;margin:6px 0"><option value=connected>مسارات تصل إلى الجذر</option><option value=missing>مسارات ناقصة</option><option value=single>أسماء منفردة</option><option value=all>كل المواضع</option></select><select id=filter><option value=impact>الأكثر تأثيرًا أولًا</option><option value=low>الأقل ثقة أولًا</option><option value=high>الأعلى ثقة أولًا</option><option value=pending>بانتظار المراجعة</option></select><div id=list></div></aside>
+<article><div class=bar><button id=mask>عزل الشجرة</button><button id=lines>إخفاء الخطوط</button><button id=showroot>الجذر المقترح</button><button id=fit>المسار</button><button id=all>كامل الرسم</button><button id=plus>＋</button><button id=minus>−</button><a id=json>JSON</a><a id=ged>GEDCOM المعتمد</a></div><h2 id=title></h2><div id=caption></div><svg id=view xmlns="http://www.w3.org/2000/svg"><image id=photo></image><g id=marks></g></svg><div id=warning></div><div id=chips></div>
+<div class=bar id=controls><input id=name aria-label="الاسم"><select id=parent aria-label="الأب"></select><label><input type=checkbox id=root>الجذر</label><button class=primary id=approve>اعتمد الاسم والأب</button></div><small>اضغط على قصاصة لتدقيق صاحبها. الخط الأحمر مسار مقترح، ولا يدخل التصدير إلا من اعتُمدت سلسلة نسبه كاملة حتى الجذر. مؤشر الثقة للفرز وليس احتمالًا إحصائيًا.</small></article></main>
+<script>
+const $=s=>document.getElementById(s),img=new Image(),ns='http://www.w3.org/2000/svg'
+let key,t,R,selected,focus,box,paths,drag,stamp=0
+const api=()=>'/jobs/'+key
+async function jobs(){let a=await(await fetch('/jobs')).json();$('jobs').replaceChildren(new Option('المشاريع المحلية',''),...a.map(k=>new Option(k,k)));$('jobs').value=key||''}
+$('jobs').onchange=e=>openJob(e.target.value)
+$('upload').onsubmit=async e=>{e.preventDefault();let r=await fetch('/jobs',{method:'POST',body:new FormData(e.target)});if(!r.ok)return alert('تعذّر رفع الملف');openJob(await r.json());jobs()}
+async function openJob(k){const s=++stamp;key=k;masked=false;$('mask').textContent='عزل الشجرة';$('marks').style.display='';$('lines').textContent='إخفاء الخطوط';$('suffix').value='';$('work').hidden=true;if(!k)return;$('msg').textContent='جارٍ تحليل الصورة واستخراج الأسماء…'
+let a=await(await fetch(api())).json();if(s!==stamp)return
+if(a.state==='running')return setTimeout(()=>{if(s===stamp)openJob(k)},1600)
+if(a.state!=='ready'){$('msg').textContent='لم ينجح التحليل. تحقّق من الصفحة أو اختر مخطط المربعات. لم يُعتمد أي نسب.';return}
+img.src=api()+'/page';await img.decode();if(s!==stamp)return
+$('photo').setAttribute('href',img.src);$('photo').setAttribute('width',a.width);$('photo').setAttribute('height',a.height)
+$('work').hidden=false;$('query').value='';$('filter').value='impact';$('scope').value='connected';apply(a);if(!paths.some(x=>!x.missing))$('scope').value='all';choose(t.root??0)}
+$('suffix').oninput=()=>{list();if(t)choose(focus,selected)}
+function display(i){return [paths[i].full,paths[i].missing?'':$('suffix').value.trim()].filter(Boolean).join(' ')}
+const labelTypes={marker:'علامات ملونة',paint:'أوراق ملوّنة',leaf:'أوراق',round:'دوائر',badge:'شارات',plaque:'لوحات',box:'مربعات',script:'كتابة',line:'سطور',limb:'أغصان'}
+let subset=null
+function isLabel(p){return !p.excluded&&p.kind!='annotation'}
+function named(p){return (p.name.match(/\p{L}/gu)||[]).length>=2}
+function inspectSet(rows){
+ subset=new Set(rows.map(p=>p.id));$('scope').value='all';$('filter').value='impact';$('query').value='';list()
+ if(rows.length)choose(rows[0].id)
+}
+function coverage(){
+ subset=null
+ let all=R.filter(isLabel),count={},out=$('metrics');out.replaceChildren()
+ for(let p of all)count[p.kind]=(count[p.kind]||0)+1
+ let rep=all.filter(p=>count[p.kind]>=10&&!['line','limb','script'].includes(p.kind))
+ let table=document.createElement('table');table.innerHTML='<tr><th>نوع الموضع</th><th>العدد</th><th>نص</th><th>ناقص</th><th>للجذر</th><th>مكتمل</th></tr>';out.append(table)
+ function action(rows,el,title){let b=document.createElement('button');b.textContent=title??rows.length;b.disabled=!rows.length;b.onclick=()=>inspectSet(rows);el.append(b)}
+ function row(title,arr){
+ let tr=table.insertRow();tr.insertCell().textContent=title
+ for(let group of [arr,arr.filter(named),arr.filter(p=>!named(p)),arr.filter(p=>paths[p.id].reaches),arr.filter(p=>!paths[p.id].missing&&paths[p.id].ids.every(i=>named(R[i])))]) action(group,tr.insertCell())
+ }
+ row('كل المواضع',all);row('الأشكال المتكررة',rep)
+ for(let kind of Object.keys(count).sort((a,b)=>count[b]-count[a]))row(labelTypes[kind]||kind,all.filter(p=>p.kind===kind))
+ let hits=rep.filter(named).length
+ $('summary').textContent='تغطية الأشكال المتكررة · '+hits+' من '+rep.length+(rep.length?'  ('+(100*hits/rep.length).toFixed(1)+'٪)':'')
+ let off=all.filter(p=>!paths[p.id].reaches),weak=all.filter(p=>named(p)&&!p.approved&&(p.score<.8||p.check_spelling)),risk=all.filter(p=>p.parent!=null&&(p.flag||!p.path.length||p.gap>0))
+ action(off,out,'منفصل · '+off.length);action(weak,out,'راجع القراءة · '+weak.length);action(risk,out,'راجع الوصلة · '+risk.length)
+ let sample=document.createElement('button');sample.textContent='عيّنة عشوائية من ٢٠ مسارًا';if(!all.some(p=>!paths[p.id].missing))sample.textContent='عيّنة من ٢٠ موضعًا · لا توجد مسارات مكتملة';sample.onclick=()=>{let a=all.filter(p=>!paths[p.id].missing);if(!a.length)a=all.slice();for(let j=a.length-1;j>0;j--){let i=Math.floor(Math.random()*(j+1));[a[i],a[j]]=[a[j],a[i]]}inspectSet(a.slice(0,20))};out.append(sample)
+ let text=document.createElement('p');text.textContent='اضغط أي عدد لعرض مواضعه. المتكرر فئة شكلية بها ١٠ مواضع فأكثر باستثناء الكتابة على الجذع. النص حرفان على الأقل. المكتمل مسار مسمّى يصل إلى الجذر ويضم شخصين فأكثر. لا تعني التغطية صحة القراءة أو النسب.';out.append(text)
+ let s=t.suspects||[],line=document.createElement('b');line.textContent=t.suspects?'مواضع مشابهة خارج الكشف الأساسي · '+s.length:'لم يُجر الفحص الإضافي';out.append(line)
+ for(let [x,y,w,h,kind] of s){
+ let b=document.createElement('button');b.textContent=(labelTypes[kind]||kind)+' · '+x+'، '+y;b.onclick=()=>{
+ $('marks').replaceChildren();$('marks').style.display='';$('chips').replaceChildren();$('title').textContent='شكل محتمل خارج القائمة';$('caption').textContent='للفحص البصري فقط';$('warning').replaceChildren();$('approve').disabled=true
+ shape('rect',{x:x-w/2,y:y-h/2,width:w,height:h,fill:'none',stroke:'#d63216','stroke-width':2});view([x-3*w,y-3*h,w*6,h*6])};out.append(b)}
+}
+
+function apply(a){t=a;R=t.rows;paths=R.map(r=>{let ids=[],val=1,j=r.id;while(j!=null&&ids.length<=R.length){let p=R[j];ids.push(j);val=Math.min(val,p.approved?1:p.score,p.parent==null||p.approved?1:p.risks?.length?.28:p.path.length?.76:.2);j=p.parent}
+let reaches=ids.at(-1)===t.root
+let single=ids.length===1
+let missing=single||!reaches||ids.some(i=>!R[i].name||R[i].kind==='annotation'&&!R[i].approved)
+return {ids,reaches,single,full:ids.map(i=>R[i].name||'؟').join(' '),missing,value:Math.round(100*val*(missing?.3:1))}})
+const votes=paths.filter(x=>x.reaches).length
+let supported=votes>R.length/2||R[t.root]?.approved
+if(!supported)paths.forEach(x=>x.missing=true)
+$('scope').options[0].textContent='تصل إلى الجذر · '+paths.filter(x=>!x.missing).length
+$('scope').options[1].textContent='مسارات ناقصة · '+paths.filter(x=>x.missing&&!x.single).length
+$('scope').options[2].textContent='أسماء منفردة والجذر · '+paths.filter(x=>x.single).length
+$('count').textContent=R.length+' موضعًا · '+R.filter(x=>x.approved).length+' معتمد'
+$('msg').textContent='الجذر المقترح · '+(R[t.root]?.name||'غير محدد')+'  |  '+votes+' من '+R.length+' موضعًا تصل إليه. '+(supported?'اتصال المسار لا يثبت صحة الأسماء أو النسب.':'لا يوجد توافق كافٍ، راجع الجذر.')+(t.base!=null&&t.base!==t.root?' أسفل الرسم منفصل عن هذه المجموعة.':'')
+$('ged').href=api()+'/ged';$('ged').onclick=e=>{if(!R[t.root]?.approved){e.preventDefault();alert('اعتمد الجذر أولًا بعد التحقق منه')}};$('json').href=api();$('json').download='tree.json'
+$('parent').replaceChildren(new Option('بلا أب محدد',''),...R.map(p=>new Option('#'+(p.id+1)+' '+paths[p.id].full.slice(0,45),p.id)))
+coverage();list()}
+function norm(v){return v.replace(/[أإآ]/g,'ا').replace(/[\sـً-ٟ]/g,'')}
+$('scope').onchange=()=>{subset=null;list()}
+function list(){let scope=$('scope').value,f=$('filter').value,q=norm($('query').value);$('list').replaceChildren(...R.filter(p=>(!subset||subset.has(p.id))&&(norm(display(p.id)).includes(q)||String(p.id+1)===q)&&(scope=='all'||(scope=='single'?paths[p.id].single:scope=='missing'?paths[p.id].missing&&!paths[p.id].single:!paths[p.id].missing))&&(f!='pending'||!p.approved)).sort((a,b)=>f==='impact'?(b.priority||0)-(a.priority||0):(paths[a.id].value-paths[b.id].value)*(f==='high'?-1:1)).map(p=>{let b=document.createElement('button'),s=document.createElement('small');b.textContent=display(p.id);s.textContent='#'+(p.id+1)+' · يتأثر به '+(p.affected||1)+' · مؤشر '+paths[p.id].value+(paths[p.id].missing?' · ناقص':'')+(p.approved?' · ✓':'');b.append(s);b.onclick=()=>choose(p.id);if(selected===p.id)b.className='sel';return b}))}
+$('query').oninput=$('filter').onchange=list
+let masked=false
+$('mask').onclick=()=>{masked=!masked;$('photo').setAttribute('href',masked?api()+'/clean':img.src);$('mask').textContent=masked?'الصورة الأصلية':'عزل الشجرة'}
+$('lines').onclick=()=>{let off=$('marks').style.display==='none';$('marks').style.display=off?'':'none';$('lines').textContent=off?'إخفاء الخطوط':'إظهار الخطوط'}
+function shape(type,attr){let el=document.createElementNS(ns,type);for(let [k,v] of Object.entries(attr))el.setAttribute(k,v);$('marks').append(el)}
+function view(v){box=v;$('view').setAttribute('viewBox',v.join(' '))}
+function choose(i,j=i){$('approve').disabled=false;focus=i;selected=j;let seq=paths[i];$('title').textContent=display(i);$('caption').textContent=i===t.root?'الجذر المقترح':seq.missing?'مسار غير مكتمل':''
+$('marks').replaceChildren();$('chips').replaceChildren();let x=[],y=[]
+for(let k of seq.ids){let p=R[k],[a,b,c,d]=p.bbox;x.push(a,c);y.push(b,d)
+if(p.path.length){shape('polyline',{points:p.path.map(q=>q.join(',')).join(' '),stroke:'#d92a26',fill:'none','stroke-width':3,'vector-effect':'non-scaling-stroke'});for(let [u,v] of p.path){x.push(u);y.push(v)}}else if(p.parent!=null)$('caption').textContent='بعض الروابط بلا مسار مرسوم'
+shape('rect',{x:a,y:b,width:c-a,height:d-b,stroke:k===j?'#1478b8':'#d92a26',fill:'none','stroke-width':2,'vector-effect':'non-scaling-stroke'})
+let bt=document.createElement('button'),cv=document.createElement('canvas');cv.width=94;cv.height=68;let f=Math.min(94/(c-a),68/(d-b)),w=f*(c-a),h=f*(d-b);cv.getContext('2d').drawImage(img,a,b,c-a,d-b,(94-w)/2,(68-h)/2,w,h);bt.append(cv,p.name||'؟');bt.onclick=()=>choose(i,k);if(k===j)bt.className='sel';$('chips').append(bt)}
+let l=Math.min(...x),r=Math.max(...x),u=Math.min(...y),v=Math.max(...y),m=Math.max(30,(v-u+r-l)*.04);view([l-m,u-m,r-l+2*m,v-u+2*m])
+let warn=$('warning');warn.replaceChildren()
+let chosen=R[j],info=document.createElement('p')
+let messages={gap:'انقطاع محتمل في الغصن',crossing:'يمر المسار فوق اسم آخر',ambiguous:'اتصال ملتبس',connected:'مسار متصل بصريًا، يحتاج تحقق النسب'}
+info.textContent=['المتأثرون بمن فيهم الشخص '+(chosen.affected||1),messages[chosen.branch11],chosen.method11?'اقتراح آلي للمراجعة، القراءة السابقة '+(chosen.prior11||'فارغة'):'', chosen.role11?'عنوان محتمل':null,t.rootReview&&j===t.root?'الجذر المقترح بعد استبعاد عنوان، راجع الموضع السابق #'+(t.rootReview.previous+1):null].filter(Boolean).join(' · ')
+warn.append(info)
+for(let z of seq.ids){
+let p=R[z]
+if(!p.stop&&!p.excluded&&!p.added)continue
+let b=document.createElement('button');b.textContent='#'+(z+1)+' · '+(p.excluded?'زخرفة محتملة':p.added?'شارة إضافية':p.recoveredEdge?'وصلة مستعادة':p.stop=='gap'?'فجوة في الغصن':'انقطاع في التتبع')
+b.onclick=()=>{let [x,y,a,c]=p.bbox,d=Math.max(260,4*Math.max(a-x,c-y));view([(x+a)/2-d,(y+c)/2-d,2*d,2*d])};warn.append(b)
+}
+let risks={direction:'اتجاه يحتاج مراجعة',skip:'احتمال تجاوز اسم',turn:'انعطاف حاد',detour:'مسار ملتف',missing:'بلا دليل مرسوم'}
+let flags=seq.ids.filter(z=>R[z].risks?.length&&!R[z].approved)
+for(let z of flags){let b=document.createElement('button');b.textContent='⚠ '+(R[z].name||'#'+(z+1))+' · '+R[z].risks.map(v=>risks[v]).join('، ');b.onclick=()=>choose(i,z);warn.append(b)}
+for(let [title,values] of [['قراءة بديلة',R[j].alternatives],['اقتراح لغوي فقط',R[j].suggestions]])for(let n of values||[]){if(n==R[j].name)continue;let b=document.createElement('button');b.textContent=title+' · '+n;b.onclick=()=>{$('name').value=n};warn.append(b)}
+$('name').value=R[j].name;$('root').checked=t.root===j;$('parent').value=R[j].parent??'';list()}
+$('approve').onclick=async()=>{let r=await fetch(api()+'/edit',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:selected,parent:$('parent').value===''?null:Number($('parent').value),name:$('name').value,root:$('root').checked,rev:t.rev||0})});if(!r.ok)return alert('تحقّق من الاسم ومن عدم وجود حلقة في النسب أو أعد فتح المشروع');apply(await r.json());choose(focus,selected)}
+$('showroot').onclick=()=>choose(t.root??0);$('fit').onclick=()=>choose(focus,selected);$('all').onclick=()=>view([0,0,t.width,t.height])
+function zoom(f){let [x,y,w,h]=box;view([x+w*(1-f)/2,y+h*(1-f)/2,w*f,h*f])}
+$('plus').onclick=()=>zoom(.6);$('minus').onclick=()=>zoom(1.6)
+$('view').onwheel=e=>{e.preventDefault();zoom(e.deltaY>0?1.2:.83)}
+$('view').onpointerdown=e=>{e.currentTarget.setPointerCapture(e.pointerId);drag=[e.clientX,e.clientY,...box]}
+$('view').onpointermove=e=>{if(!drag)return;let [a,b,x,y,w,h]=drag,z=e.currentTarget.getScreenCTM().a;view([x+(a-e.clientX)/z,y+(b-e.clientY)/z,w,h])}
+$('view').onpointerup=$('view').onpointercancel=()=>drag=null
+jobs()
+</script></html>
+

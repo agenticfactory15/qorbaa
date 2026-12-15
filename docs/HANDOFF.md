@@ -15,6 +15,16 @@
 
 Summary: Integrated R1 release candidate is consolidated on branch `integration/family-apps-r1` (migrations `063–073`, covering `#240–#255` plus owner decisions `U-1..U-8`, `D-280..D-288`, complete `GAP-R5` / `#223` Stages 2–5, E3 consolidation, `U-4` security review & remediation, DB upgrade `001–062 -> 063–073`, 100k GEDCOM benchmark, Chromium Playwright/axe/`U-8` SW verification, and [FAMILY-APPS-INFRA-PLAN.md](operations/FAMILY-APPS-INFRA-PLAN.md)). Nothing is merged to `main` or deployed to production; remaining release gates are physical iOS/Android device verification (`U-2`), Codex verification (`U-4`), and owner-authorized merge/cutover (`U-3`, `U-6`).
 
+## 2026-12-15 · /extracttree accuracy (PR #273, branch `feat/extracttree-endpoint`)
+
+- The owner supplied three real family trees with GEDCOMs and ruled that they may be used (the families consented). The files stay outside the repository; no names from them go into code, tests or commits.
+- Engine changes in `services/extracttree/qorbaa_v11_eval`: pale leaves and yellow father discs are detected; dark lettering is read; discs that dark text splits into pieces are regrown; names one dot or one same-shape letter away from the lexicon are snapped and flagged for review.
+- Results against the GEDCOM, with the root entered (original engine -> now):
+  - 470-person tree: name 40% -> 92%, name+father 10% -> 86%, full lineage 3% -> 76%, 45s -> 103s.
+  - 1671-person tree (1602x2296 JPEG, ~6px text): name 18% -> 23%, name+father ~3.5% both; linking fails on its thin-branch design; ~11 minutes.
+  - 144-person tree: unreadable at its compressed size (~3px text) for both.
+- Open: a high-resolution print file of the 1671-person tree; branch tracing for thin-branch designs; speed on large trees.
+
 ## 2026-12-14 · Owner batch of 11 notes (D-294, branch `fix/owner-batch-1214`)
 
 - #270 (D-293) is merged and deployed (run 49129473591). PR #271 (soft navigation for the top and bottom bars) awaits approval.
