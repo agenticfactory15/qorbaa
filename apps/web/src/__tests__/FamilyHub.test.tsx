@@ -23,7 +23,7 @@ describe('D-298: the «عائلتي» hub', () => {
     expect(screen.queryByRole('navigation', { name: 'الإدارة' })).toBeNull();
     const all = hrefs();
     expect(new Set(all).size).toBe(all.length);
-    for (const h of ['/family/fam', '/elders', '/relatives/city', '/tree/family-connections', '/tribes', '/tree/changes?family=fam', '/tree/edits', '/approvals', '/tree/quality', '/tree/print?root=me1', '/invite']) expect(all).toContain(h);
+    for (const h of ['/family/fam', '/family/fam/in-laws', '/elders', '/relatives/city', '/tree/family-connections', '/tribes', '/tree/changes?family=fam', '/tree/edits', '/approvals', '/tree/quality', '/tree/print?root=me1', '/invite']) expect(all).toContain(h);
     for (const h of ['/family-settings?family=fam', '/family-setup', '/import']) expect(all).not.toContain(h);
   });
   it('a moderator with a full tree: management holds settings, setup and import; no banner', async () => {

@@ -22,6 +22,7 @@ import { JoinFlow } from './join/JoinFlow';
 import { validFamilySlug } from '@qurba/arabic';
 import { Consents, Home, PostPage, Publish } from './feed/Feed';
 import { CardPage, EldersPage, FamilyPageView, NotesPage, PublicCardPage, WafaPage } from './pages/Pages';
+import { InLawsPage } from './pages/InLaws';
 import { CasePage, FundConsole, IhsanHomePage, ReferralsPage, RequestPage } from './ihsan/Ihsan';
 import { FundApprovalsPage, FundSettingsPage } from './ihsan/FundGovernance';
 import { AdminConsole, FeedbackPage, ModerationPage } from './moderation/Moderation';
@@ -128,6 +129,8 @@ export function Root({ path: rawPath = window.location.pathname, search: rawSear
   const card = idOf('card'); if (card) return frame(null, <CardPage id={card} />);
   // #87: the family booklet, made in the browser.
   const bk = /^\/family\/([0-9a-f-]{36})\/booklet\/?$/.exec(path)?.[1]; if (bk) return frame(null, <BookletPage id={bk} />);
+  // D-298 «أصهار العائلة».
+  const inl = /^\/family\/([0-9a-f-]{36})\/in-laws\/?$/.exec(path)?.[1]; if (inl) return frame('tree', <InLawsPage id={inl} />);
   const fam = idOf('family'); if (fam) return frame(null, <FamilyPageView id={fam} />);
   if (/^\/family\/?$/.test(path)) return frame(null, <FamilyPageView />);
   if (/^\/elders\/?$/.test(path)) return frame(null, <EldersPage />);
