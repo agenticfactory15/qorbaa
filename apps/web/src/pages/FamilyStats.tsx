@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { toArabicDigits } from '@qurba/calendar';
 import { ApiError } from '../auth/api';
+import { count, NOUNS } from '../ui/count';
 
 // D-118 §7: what the family page lacked: members by generation and by branch (each person once), and the quality of the
 // tree (links confirmed, awaiting confirmation, disputed; incomplete records), each with how it is counted. Branches are
@@ -51,8 +52,8 @@ export function FamilyStats({ groupId }: { groupId: string }) {
           <ul className="fs-branches">
             {/* #85: a bar for each branch's size, in the same order (by name): a picture of the numbers, not a ranking. */}
             {d.branches.map(b => { const max = Math.max(...d.branches.map(x => x.total), 1); return <li key={b.personId}>
-              <a href={`/tree/${b.personId}`}><b>ذرية {b.name}</b></a><span>{N(b.total)} اسمًا، منهم {N(b.alive)} أحياء، و{N(b.registered)} في قُربى</span>
-              <span className="fs-bar" role="img" aria-label={`${N(b.total)} اسمًا`}><i style={{ width: `${(100 * b.total) / max}%` }} /></span>
+              <a href={`/tree/${b.personId}`}><b>ذرية {b.name}</b></a><span>{count(b.total, NOUNS.name)}، منهم {N(b.alive)} على قيد الحياة، و{N(b.registered)} في قُربى</span>
+              <span className="fs-bar" role="img" aria-label={count(b.total, NOUNS.name)}><i style={{ width: `${(100 * b.total) / max}%` }} /></span>
               <DescDetails personId={b.personId} name={b.name} />
             </li>; })}
           </ul>

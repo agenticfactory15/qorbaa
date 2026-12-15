@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { toArabicDigits } from '@qurba/calendar';
 import { ApiError } from '../auth/api';
 import { getQuality, type QualityCode, type QualityIssue } from './api';
+import { count, NOUNS } from '../ui/count';
 
 // Owner's note of 2026-11-24: «سهّل الوصول للبيانات التي جودتها غير سليمة… وإتاحة تصحيحها». Only his verified relatives
 // he may see are checked, on the server (a woman whose name he may not see is never listed, D-101). Each line opens the
@@ -40,7 +41,7 @@ export function DataQuality() {
       <h1 className="title">جودة البيانات</h1>
       <p className="lead">ما يحتاج تصحيحًا في شجرة أقاربك الذين تراهم. اضغط الزر بجانب الاسم لتصحيحه.</p>
       {error === 'offline' && <p className="alert" role="alert">تعذّر الاتصال. أعد المحاولة.</p>}
-      {data && total === 0 && <p className="note" role="status">لم نجد ما يحتاج تصحيحًا في {num(data.people)} شخصًا.</p>}
+      {data && total === 0 && <p className="note" role="status">لم نجد ما يحتاج تصحيحًا لدى {count(data.people, NOUNS.person)}.</p>}
       {data && GROUPS.map(g => {
         const list = data.issues.filter(x => x.code === g.code);
         if (!list.length) return null;

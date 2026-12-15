@@ -21,7 +21,7 @@ describe('public journey', () => {
     vi.stubGlobal('fetch', fetch);
     render(<Root path={`/join/${TOKEN}`} search="" />);
     expect(await screen.findByRole('heading', { name: 'شجرة آل الاصطناعي' })).toBeTruthy();
-    expect(screen.getByText('فيها ٧ اسمًا. اكتب اسمك لنبحث عن مكانك.')).toBeTruthy();
+    expect(screen.getByText(/* Lead, owner ruling 2026-12-15: Arabic number agreement (ui/count). */ 'فيها ٧ أسماء. اكتب اسمك لنبحث عن مكانك.')).toBeTruthy();
     expect((screen.getByRole('button', { name: 'ابحث عن مكاني' }) as HTMLButtonElement).disabled).toBe(true); // #68-24: a stable name
     expect(screen.getByText('اكتب اسمك واسم أبيك للبحث.')).toBeTruthy();
     fireEvent.change(screen.getByLabelText(/^اسمك الأول/), { target: { value: 'سلمان' } });

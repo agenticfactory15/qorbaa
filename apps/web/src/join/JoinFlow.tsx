@@ -7,6 +7,8 @@ import { ApiError, googleHref, logout, signInHref } from '../auth/api';
 import { GoogleButton } from '../auth/GoogleButton';
 import { listImports } from '../imports/api';
 import { answerClaim, claim, claimChild, getFamilies, joinErrorText, joinStatus, linkInfo, match, startTree, type ClaimName, type JoinChallenge, type JoinStatus, type SameNameFamily } from './api';
+import { count, NOUNS } from '../ui/count';
+import { track } from '../frame/analytics';
 
 // Public journey (UX-SPEC §8.2, FR-006, FR-008): a friend or visitor without a personal link. Names in separate fields
 // (D-061). A possible place leads to family questions. No place leads to starting a tree.
@@ -131,6 +133,8 @@ function AppSteps() {
 export function JoinFlow({ token, preset, ownFamily = false, intent }: { token?: string; preset?: { family?: string; tribe?: string }; ownFamily?: boolean; intent?: 'app' | 'tree' | 'join' }) {
   // #34: a friend's invitation already names the family and its tribe, so it opens on his name (still changeable).
   const [step, setStep] = useState<Step>(token || (preset?.family && preset?.tribe) ? 'name' : 'family');
+  // Journey funnel (UX batch 0): the step name only, never what was typed.
+  useEffect(() => { track('join_step', { step: step.replace(/-/g, '_'), entry: token ? 'personal' : intent === 'app' ? 'app' : 'general' }); }, [step]);
   const [info, setInfo] = useState<Awaited<ReturnType<typeof linkInfo>> | null>(null);
   // #34: a friend's invitation names the family and tribe; they are only filled in, still checked like any other.
   const [family, setFamily] = useState(preset?.family?.slice(0, 40) ?? '');
@@ -367,7 +371,7 @@ export function JoinFlow({ token, preset, ownFamily = false, intent }: { token?:
               <li><span>المتوفون</span><b>{toArabicDigits(info.overview.stats.deceased)}</b></li>
             </ul>
           </section>}
-          {info && <p className="lead">{!info.overview && `فيها ${toArabicDigits(info.count)} اسمًا. `}اكتب اسمك لنبحث عن مكانك.</p>}
+          {info && <p className="lead">{!info.overview && `فيها ${count(info.count, NOUNS.name)}. `}اكتب اسمك لنبحث عن مكانك.</p>}
           {!info && <p className="lead">في عائلة <b>{family}</b>{tribe ? ` من ${tribe}` : ''}. {newFamily ? 'اكتب اسمك لتبدأ شجرة العائلة.' : 'اكتب اسمك كما في النسب لنبحث عن مكانك.'}</p>}
           {!newFamily && <p className="hint">{familyPage ? 'تظهر تفاصيل الأفراد بعد التحقق من صلتك بالعائلة.' : 'نقارن الأسماء بالشجرة فقط، ولا يظهر لك شيء من بياناتها.'}</p>}
           <label className="field"><span>اسمك الأول <small className="hint">(مطلوب)</small></span><input value={name.given} onChange={e => setName({ ...name, given: e.target.value })} placeholder="مثل: محمد" /></label>

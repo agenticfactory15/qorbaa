@@ -28,7 +28,7 @@ describe('«جودة البيانات»', () => {
   it('says so when nothing needs correcting', async () => {
     vi.stubGlobal('fetch', vi.fn(() => reply({ people: 4, counts: {}, issues: [] })));
     render(<Root path="/tree/quality" search="" />);
-    expect(await screen.findByText(/لم نجد ما يحتاج تصحيحًا في ٤ شخصًا/)).toBeTruthy();
+    expect(await screen.findByText(/* Lead, owner ruling 2026-12-15: Arabic number agreement (ui/count). */ /لم نجد ما يحتاج تصحيحًا لدى ٤ أشخاص/)).toBeTruthy();
   });
 });
 

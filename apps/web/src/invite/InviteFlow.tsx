@@ -5,6 +5,7 @@ import { PeopleCount } from '../frame/PeopleCount';
 import { ChooseSignIn } from '../auth/AuthScreens';
 import { BrandHeader, useHostBranding } from '../family-apps/branding';
 import { getInvite, notMe, NotFound, relativesConfirm, verifyFather, type InviteView } from './api';
+import { track } from '../frame/analytics';
 
 // Personal invitation, steps 1–3 and 3d («احفظ دخولك») of UX-SPEC §8.1. Step 4 (profile questions) and 5 (first step)
 // come next; until they exist the verified screen shows no button that leads nowhere (no fake features).
@@ -14,6 +15,8 @@ type Screen = 'loading' | 'welcome' | 'check' | 'verified' | 'pending_confirm' |
 
 export function InviteFlow({ token }: { token: string }) {
   const [screen, setScreen] = useState<Screen>('loading');
+  // Journey funnel (UX batch 0): the step name only, never what was typed.
+  useEffect(() => { track('invite_step', { step: screen.replace(/-/g, '_') }); }, [screen]);
   const [view, setView] = useState<InviteView | null>(null);
   const [father, setFather] = useState('');
   const [mismatch, setMismatch] = useState(false);

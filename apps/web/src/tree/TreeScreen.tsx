@@ -19,6 +19,7 @@ import { getFamily, type FamilyPage } from '../pages/api';
 import { BioCard, getBio, type Bio } from '../pages/Bio';
 import { toArabicDigits as AR } from '@qurba/calendar';
 import { KinshipBox, KinshipDetail } from './KinshipView';
+import { count, NOUNS } from '../ui/count';
 
 // Tree focus view for phones (FR-012, D-068), from the owner-approved trial (spikes/tree-render/focus): one person at a
 // time, read top to bottom like a nasab. No pan, no zoom: vertical scroll and tap. Bottom bar: رجوع · أنا · ابحث.
@@ -449,7 +450,7 @@ function SearchSheet({ onClose, onPick }: { onClose: () => void; onPick: (id: st
         {hits && shown.length === 0 && <p className="hint">لا يوجد اسم مطابق. جرّب كتابته بطريقة أخرى.</p>}
         {shown.length > 0 && (
           <>
-            <p className="hint">{num(shown.length)} نتيجة، الأقرب إليك أولًا</p>
+            <p className="hint">{count(shown.length, NOUNS.result)}، الأقرب إليك أولًا</p>
             <ul className="kids">
               {shown.map(h => (
                 <li key={h.id}>

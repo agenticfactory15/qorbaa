@@ -22,7 +22,8 @@ describe('#85', () => {
     render(<FamilyStats groupId="g1" />);
     const items = await screen.findAllByText(/^ذرية /, { selector: 'b' });
     expect(items.map(x => x.textContent)).toEqual(['ذرية سعد', 'ذرية عبدالله']); // by name, not by size
-    expect(screen.getByRole('img', { name: '٦ اسمًا' })).toBeTruthy();
+    // Lead, owner ruling 2026-12-15: Arabic number agreement (ui/count): six reads «٦ أسماء».
+    expect(screen.getByRole('img', { name: '٦ أسماء' })).toBeTruthy();
     expect(screen.getByText('أكثر الأسماء الأولى في العائلة')).toBeTruthy();
     expect(f.mock.calls.some(c => String(c[0]).includes('/descendants'))).toBe(false);
     const det = screen.getAllByText('ذريته بالأبناء والبنات')[1]!.closest('details')!;
