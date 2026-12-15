@@ -265,6 +265,39 @@
   }
   .tv-children.collapsed { display: none; }
 
+  /* Tree-over-Image Interactive Overlay Viewport */
+  .ov-toolbar {
+    display: flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: space-between;
+    margin-bottom: 8px; padding: 8px 10px; background: var(--paper); border: 1px solid var(--line);
+    border-radius: var(--radius-md); font-size: 12px;
+  }
+  .ov-toolbar label { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; font-weight: 600; color: var(--ink); }
+  .ov-viewport {
+    position: relative; width: 100%; height: 520px; overflow: hidden;
+    background: #16201D; border: 1.5px solid var(--line); border-radius: var(--radius-md);
+    touch-action: none; cursor: grab; user-select: none;
+  }
+  .ov-viewport.dragging { cursor: grabbing; }
+  .ov-viewport.fullscreen {
+    position: fixed; inset: 0; z-index: 75; width: 100vw; height: 100vh;
+    border-radius: 0; border: none;
+  }
+  .ov-stage { position: absolute; top: 0; left: 0; transform-origin: 0 0; will-change: transform; }
+  .ov-stage img { display: block; pointer-events: none; }
+  .ov-stage svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+  .ov-float-bar {
+    position: absolute; bottom: 12px; left: 12px; z-index: 10; display: flex; gap: 6px;
+  }
+  .ov-float-bar button {
+    background: rgba(18,62,58,.9); color: #FFFCF6; border: 1px solid rgba(196,154,74,.6);
+    border-radius: var(--radius-sm); padding: 7px 11px; font-size: 13px; font-weight: 700;
+    cursor: pointer; font-family: inherit;
+  }
+  .ov-legend {
+    display: flex; flex-wrap: wrap; gap: 10px; margin-top: 7px; font-size: 11px; color: var(--muted);
+  }
+  .ov-dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; margin-left: 3px; vertical-align: middle; }
+
   details.opt-box { background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius-md); padding: 10px 12px; margin-bottom: 12px; }
   details.opt-box summary { cursor: pointer; font-size: 13px; font-weight: 700; color: var(--primary-strong); }
 </style>
@@ -384,20 +417,53 @@
 
     <div class="card">
       <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px">
-        <h2 style="margin:0">🌳 استعراض الشجرة والمراجعة</h2>
+        <h2 style="margin:0">🖼️ استعراض الشجرة والمراجعة</h2>
         <div class="filter-bar" style="margin:0">
-          <button class="active" id="vmTree" onclick="setFinalViewMode('tree')">🌳 استعراض كشجرة</button>
+          <button class="active" id="vmOverlay" onclick="setFinalViewMode('overlay')">🖼️ فوق الصورة</button>
+          <button id="vmTree" onclick="setFinalViewMode('tree')">🌳 شجرة هرمية</button>
           <button id="vmList" onclick="setFinalViewMode('list')">🔎 قائمة وبحث</button>
         </div>
       </div>
       <div class="field" style="margin-bottom:8px">
-        <input type="text" id="treeSearch" placeholder="اكتب أي اسم للبحث في الشجرة..." oninput="renderFinalTree()" />
+        <input type="text" id="treeSearch" placeholder="ابحث عن أي اسم لتحديده مباشرة فوق الصورة أو الشجرة..." oninput="renderFinalTree()" />
       </div>
-      <div id="treeControlsBar" style="display:flex;gap:6px;margin-bottom:8px">
+
+      <!-- Tree-Over-Image Overlay Controls + Viewport -->
+      <div id="overlayViewBox">
+        <div class="ov-toolbar">
+          <div style="display:flex;flex-wrap:wrap;gap:10px">
+            <label><input type="checkbox" id="ovShowNames" checked onchange="drawOverlaySvg()" /> الأسماء المستخرجة</label>
+            <label><input type="checkbox" id="ovShowLines" checked onchange="drawOverlaySvg()" /> خطوط الربط</label>
+            <label><input type="checkbox" id="ovOnlyDoubts" onchange="drawOverlaySvg()" /> الشكوك فقط</label>
+          </div>
+          <label style="font-size:11px;color:var(--muted)">وضوح الصورة <input type="range" id="ovImgOpacity" min="25" max="100" value="85" style="width:72px;vertical-align:middle" oninput="updateOverlayImgOpacity()" /></label>
+        </div>
+        <div class="ov-viewport" id="ovViewport">
+          <div class="ov-stage" id="ovStage">
+            <img id="ovBaseImg" alt="صورة الشجرة الأصلية" />
+            <svg id="ovSvg"></svg>
+          </div>
+          <div class="ov-float-bar">
+            <button onclick="ovZoom(1.28)" title="تكبير">+</button>
+            <button onclick="ovZoom(0.78)" title="تصغير">−</button>
+            <button onclick="ovResetView()" title="إعادة ضبط">↺</button>
+            <button id="ovFsBtn" onclick="toggleOvFullscreen()" title="ملء الشاشة">⛶ ملء الشاشة</button>
+          </div>
+        </div>
+        <div class="ov-legend">
+          <span><i class="ov-dot" style="background:#C49A4A"></i> الجذر</span>
+          <span><i class="ov-dot" style="background:#1C5953"></i> مربوط بالشجرة</span>
+          <span><i class="ov-dot" style="background:#D97706"></i> يحتاج مراجعة</span>
+          <span><i class="ov-dot" style="background:#DC2626"></i> غير مربوط</span>
+          <span style="margin-right:auto">اضغط على أي اسم فوق الصورة لتعديله فورًا</span>
+        </div>
+      </div>
+
+      <div id="treeControlsBar" style="display:none;gap:6px;margin-bottom:8px">
         <button class="btn sm soft" onclick="toggleAllTreeNodes(false)">توسيع الكل</button>
         <button class="btn sm soft" onclick="toggleAllTreeNodes(true)">طي الفروع</button>
       </div>
-      <div class="tree-list" id="finalTreeList"></div>
+      <div class="tree-list" id="finalTreeList" style="display:none"></div>
     </div>
   </section>
 
@@ -439,8 +505,9 @@ let currentStep = 1;
 let unlinkedIdx = 0;
 let doubtIdx = 0;
 let doubtFilter = 'all';
-let finalViewMode = 'tree';
+let finalViewMode = 'overlay';
 let collapsedNodes = new Set();
+let ovScale = 1, ovPanX = 0, ovPanY = 0, ovImgW = 1, ovImgH = 1, ovDrag = false, ovStartX = 0, ovStartY = 0, ovMoved = false, ovLoadedSession = null;
 let cropExpanded = false;
 let toastTimer = null;
 
@@ -1088,11 +1155,202 @@ function renderFinalStep() {
 
 function setFinalViewMode(mode) {
   finalViewMode = mode;
+  document.getElementById('vmOverlay').classList.toggle('active', mode === 'overlay');
   document.getElementById('vmTree').classList.toggle('active', mode === 'tree');
   document.getElementById('vmList').classList.toggle('active', mode === 'list');
+  document.getElementById('overlayViewBox').style.display = mode === 'overlay' ? 'block' : 'none';
   document.getElementById('treeControlsBar').style.display = mode === 'tree' ? 'flex' : 'none';
+  document.getElementById('finalTreeList').style.display = mode === 'overlay' ? 'none' : 'block';
   renderFinalTree();
 }
+
+function updateOverlayImgOpacity() {
+  const v = Number(document.getElementById('ovImgOpacity').value || 85) / 100;
+  document.getElementById('ovBaseImg').style.opacity = String(v);
+}
+
+function ovApplyTransform() {
+  document.getElementById('ovStage').style.transform = `translate(${ovPanX}px, ${ovPanY}px) scale(${ovScale})`;
+}
+
+function ovResetView() {
+  const vp = document.getElementById('ovViewport');
+  if (!vp || !ovImgW || !ovImgH) return;
+  ovScale = Math.min((vp.clientWidth - 16) / ovImgW, (vp.clientHeight - 16) / ovImgH);
+  if (!isFinite(ovScale) || ovScale <= 0) ovScale = 0.25;
+  ovPanX = (vp.clientWidth - ovImgW * ovScale) / 2;
+  ovPanY = (vp.clientHeight - ovImgH * ovScale) / 2;
+  ovApplyTransform();
+}
+
+function ovZoom(factor) {
+  const vp = document.getElementById('ovViewport');
+  const cx = vp.clientWidth / 2, cy = vp.clientHeight / 2;
+  const ns = Math.min(Math.max(ovScale * factor, 0.08), 6);
+  ovPanX = cx - (cx - ovPanX) * (ns / ovScale);
+  ovPanY = cy - (cy - ovPanY) * (ns / ovScale);
+  ovScale = ns;
+  ovApplyTransform();
+}
+
+function ovCenterOn(fullX, fullY) {
+  const vp = document.getElementById('ovViewport');
+  if (!vp || !state) return;
+  const fw = state.metadata.width || ovImgW;
+  const fh = state.metadata.height || ovImgH;
+  const sx = fullX * (ovImgW / fw);
+  const sy = fullY * (ovImgH / fh);
+  ovScale = Math.max(ovScale, 1.0);
+  ovPanX = vp.clientWidth / 2 - sx * ovScale;
+  ovPanY = vp.clientHeight / 2 - sy * ovScale;
+  ovApplyTransform();
+}
+
+function toggleOvFullscreen() {
+  const vp = document.getElementById('ovViewport');
+  const isFs = vp.classList.toggle('fullscreen');
+  document.getElementById('ovFsBtn').textContent = isFs ? '✕ تصغير' : '⛶ ملء الشاشة';
+  setTimeout(ovResetView, 60);
+}
+
+function ensureOverlayLoaded() {
+  if (!state || !currentSession) return;
+  const img = document.getElementById('ovBaseImg');
+  if (ovLoadedSession !== currentSession) {
+    ovLoadedSession = currentSession;
+    img.onload = () => {
+      ovImgW = img.naturalWidth || 1000;
+      ovImgH = img.naturalHeight || 1000;
+      ovResetView();
+      drawOverlaySvg();
+    };
+    img.src = apiUrl(`/api/sessions/${currentSession}/image?max_dim=2400`);
+    updateOverlayImgOpacity();
+  } else {
+    drawOverlaySvg();
+  }
+}
+
+function drawOverlaySvg() {
+  if (!state || !ovImgW || !ovImgH) return;
+  const svg = document.getElementById('ovSvg');
+  svg.setAttribute('viewBox', `0 0 ${ovImgW} ${ovImgH}`);
+  const fw = state.metadata.width || ovImgW;
+  const fh = state.metadata.height || ovImgH;
+  const rx = ovImgW / fw, ry = ovImgH / fh;
+
+  const showNames = document.getElementById('ovShowNames').checked;
+  const showLines = document.getElementById('ovShowLines').checked;
+  const onlyDoubts = document.getElementById('ovOnlyDoubts').checked;
+  const q = (document.getElementById('treeSearch').value || '').trim();
+  const nq = normAr(q);
+
+  const byId = Object.fromEntries(state.individuals.map(n => [n.id, n]));
+  const rootId = (state.anchor_report && state.anchor_report.matched && state.anchor_report.matched.root)
+    ? ('r' + state.anchor_report.matched.root.id) : null;
+  const fontSize = Math.max(10, Math.min(18, Math.round(ovImgW / 145)));
+  const parts = [];
+  let firstMatch = null;
+
+  // 1. Connecting Lines (child -> father) with clean white halo for crisp contrast over any artwork
+  if (showLines) {
+    for (const n of state.individuals) {
+      if (!n.father_id || !byId[n.father_id]) continue;
+      const isDoubt = n.needs_review && n.review_status !== 'approved';
+      if (onlyDoubts && !isDoubt && !n.relationship_uncertain) continue;
+      const f = byId[n.father_id];
+      const x1 = (n.cx * rx).toFixed(1), y1 = (n.cy * ry).toFixed(1);
+      const x2 = (f.cx * rx).toFixed(1), y2 = (f.cy * ry).toFixed(1);
+      const stroke = n.relationship_uncertain ? '#DC2626' : '#10B981';
+      const dash = n.relationship_uncertain ? 'stroke-dasharray="7,5"' : '';
+      const sw = Math.max(2, fontSize * 0.2);
+      parts.push(`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="rgba(255,252,246,0.75)" stroke-width="${sw + 2.2}" ${dash}/>`);
+      parts.push(`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${stroke}" stroke-width="${sw}" ${dash} opacity="0.92"/>`);
+    }
+  }
+
+  // 2. Nodes & High-Contrast Extracted Name Pills directly over their source positions
+  for (const n of state.individuals) {
+    const isRoot = (n.id === rootId) || (!n.father_id && !n.is_unlinked_head);
+    const isUnlinked = !!n.is_unlinked_head;
+    const isDoubt = n.needs_review && n.review_status !== 'approved';
+    const isMatch = nq && (normAr(n.name).includes(nq) || normAr(n.full_ancestral_name).includes(nq));
+    if (isMatch && !firstMatch) firstMatch = n;
+    if (onlyDoubts && !isDoubt && !isUnlinked && !isMatch) continue;
+
+    const cx = n.cx * rx, cy = n.cy * ry;
+    const col = isMatch ? '#F59E0B' : isUnlinked ? '#DC2626' : isRoot ? '#C49A4A' : isDoubt ? '#D97706' : '#1C5953';
+    const rad = isMatch ? Math.max(8, fontSize * 0.65) : isRoot ? Math.max(7, fontSize * 0.55) : Math.max(4.5, fontSize * 0.36);
+    parts.push(`<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${rad}" fill="${col}" stroke="#FFFCF6" stroke-width="2" style="cursor:pointer" onclick="onOverlayNodeClick('${n.id}', event)"/>`);
+
+    if (showNames || isMatch || isRoot || isUnlinked) {
+      const lbl = (n.name || 'غير مقروء').replace(/&/g,'&amp;').replace(/</g,'&lt;');
+      const padX = Math.max(6, fontSize * 0.55);
+      const boxW = Math.max(32, lbl.length * fontSize * 0.62 + padX * 2);
+      const boxH = fontSize * 1.55;
+      const bx = cx - boxW / 2;
+      const by = cy - rad - boxH - 3;
+      const bg = isMatch ? '#FEF3C7' : isUnlinked ? '#FBECE8' : isDoubt ? '#FFFBEB' : 'rgba(255,252,246,0.93)';
+      parts.push(`<g style="cursor:pointer" onclick="onOverlayNodeClick('${n.id}', event)">
+        <rect x="${bx.toFixed(1)}" y="${by.toFixed(1)}" width="${boxW.toFixed(1)}" height="${boxH.toFixed(1)}" rx="${(boxH/2).toFixed(1)}" fill="${bg}" stroke="${col}" stroke-width="${isMatch?2.6:1.5}"/>
+        <text x="${cx.toFixed(1)}" y="${(by + boxH * 0.72).toFixed(1)}" text-anchor="middle" fill="#1E2622" font-family="IBM Plex Sans Arabic, Tahoma, sans-serif" font-size="${fontSize}" font-weight="700">${lbl}</text>
+      </g>`);
+    }
+  }
+  svg.innerHTML = parts.join('');
+  if (firstMatch) ovCenterOn(firstMatch.cx, firstMatch.cy);
+}
+
+function onOverlayNodeClick(uid, ev) {
+  if (ovMoved) return;
+  ev.stopPropagation();
+  openEditSheet(uid);
+}
+
+// Pan & Zoom bindings (Mouse + Touch)
+(function bindOverlayGestures() {
+  const vp = document.getElementById('ovViewport');
+  if (!vp) return;
+  vp.addEventListener('wheel', e => {
+    e.preventDefault();
+    const rect = vp.getBoundingClientRect();
+    const mx = e.clientX - rect.left, my = e.clientY - rect.top;
+    const f = e.deltaY < 0 ? 1.18 : 0.85;
+    const ns = Math.min(Math.max(ovScale * f, 0.08), 6);
+    ovPanX = mx - (mx - ovPanX) * (ns / ovScale);
+    ovPanY = my - (my - ovPanY) * (ns / ovScale);
+    ovScale = ns;
+    ovApplyTransform();
+  }, { passive: false });
+  vp.addEventListener('mousedown', e => {
+    ovDrag = true; ovMoved = false;
+    ovStartX = e.clientX - ovPanX; ovStartY = e.clientY - ovPanY;
+    vp.classList.add('dragging');
+  });
+  window.addEventListener('mousemove', e => {
+    if (!ovDrag) return;
+    const nx = e.clientX - ovStartX, ny = e.clientY - ovStartY;
+    if (Math.hypot(nx - ovPanX, ny - ovPanY) > 4) ovMoved = true;
+    ovPanX = nx; ovPanY = ny;
+    ovApplyTransform();
+  });
+  window.addEventListener('mouseup', () => { ovDrag = false; vp.classList.remove('dragging'); });
+  // Touch drag support for mobile review
+  vp.addEventListener('touchstart', e => {
+    if (e.touches.length === 1) {
+      ovDrag = true; ovMoved = false;
+      ovStartX = e.touches[0].clientX - ovPanX; ovStartY = e.touches[0].clientY - ovPanY;
+    }
+  }, { passive: true });
+  vp.addEventListener('touchmove', e => {
+    if (!ovDrag || e.touches.length !== 1) return;
+    const nx = e.touches[0].clientX - ovStartX, ny = e.touches[0].clientY - ovStartY;
+    if (Math.hypot(nx - ovPanX, ny - ovPanY) > 6) ovMoved = true;
+    ovPanX = nx; ovPanY = ny;
+    ovApplyTransform();
+  }, { passive: true });
+  vp.addEventListener('touchend', () => { ovDrag = false; });
+})();
 
 function toggleAllTreeNodes(collapse) {
   collapsedNodes.clear();
@@ -1114,6 +1372,10 @@ function toggleTreeNode(uid, ev) {
 
 function renderFinalTree() {
   if (!state) return;
+  if (finalViewMode === 'overlay') {
+    ensureOverlayLoaded();
+    return;
+  }
   const q = (document.getElementById('treeSearch').value || '').trim();
   const nq = normAr(q);
   const el = document.getElementById('finalTreeList');
