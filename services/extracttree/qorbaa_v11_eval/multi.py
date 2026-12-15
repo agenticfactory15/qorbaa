@@ -177,12 +177,28 @@ def painted(im):
     # Components, not outer contours: a gold frame around the poster would enclose every leaf. A real leaf hangs
     # from a brown branch, which drops decorations in side panels and titles.
     branch=cv.dilate((((h<20)|(h>160))&(s>50)&(v<170)).astype('uint8'),np.ones((max(3,int(.5*u))|1,)*2,np.uint8))
+    yellow=((h>=8)&(h<=34)&(s>100)&(v>165)).astype('uint8')
+    ring=cv.getStructuringElement(cv.MORPH_ELLIPSE,(max(5,int(.3*u))|1,)*2)
+    def whole_disc(c,x,y,w,t,i,lab):
+        # Dark lettering cuts a yellow disc into pieces and only one piece is a component: regrow the disc locally.
+        if np.mean(yellow[y:y+t,x:x+w][lab[y:y+t,x:x+w]==i])<.6:return c
+        m=int(.8*u);X,Y=max(0,x-m),max(0,y-m);win=cv.morphologyEx(yellow[Y:y+t+m,X:x+w+m],cv.MORPH_CLOSE,ring)
+        k,wl,ws,_=cv.connectedComponentsWithStats(win)
+        j=wl[y+t//2-Y,x+w//2-X]
+        if not j:return c
+        a2=ws[j,4];w2,t2=ws[j,2],ws[j,3]
+        if a2>3.6*u*u or max(w2,t2)>2.8*u or max(w2/t2,t2/w2)>1.5:return c
+        g=max(contours(wl==j),key=cv.contourArea)+np.array([X,Y])
+        if cv.contourArea(g)<.88*cv.contourArea(cv.convexHull(g)):return c  # two touching discs, not one
+        return g if cv.contourArea(cv.convexHull(g))>cv.contourArea(cv.convexHull(c)) else c
     n,lab,st,_=cv.connectedComponentsWithStats(soft)
     for i in range(1,n):
         x,y,w,t,a=st[i]
         if not (.3*u*u<a<3.2*u*u and max(w,t)<2.8*u and min(w,t)>.5*u):continue
         if taken[y+t//2,x+w//2] or not branch[y:y+t,x:x+w].any():continue
         c=max(contours(lab[y:y+t,x:x+w]==i),key=cv.contourArea)+np.array([x,y])
+        c=whole_disc(c,x,y,w,t,i,lab)
+        if c is None:continue
         add(c.astype(np.int32),'paint');cv.fillConvexPoly(wood,rows[-1]['contour'],1);cv.fillConvexPoly(taken,rows[-1]['contour'],1)
     # Large gold discs (often the root's sons beside the trunk): brighter than the wood, round, several leaves big.
     gold=cv.morphologyEx(((h>=8)&(h<=32)&(s>110)&(v>175)).astype('uint8'),cv.MORPH_CLOSE,cv.getStructuringElement(cv.MORPH_ELLIPSE,(9,9)))
