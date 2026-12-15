@@ -15,6 +15,15 @@
 
 Summary: Integrated R1 release candidate is consolidated on branch `integration/family-apps-r1` (migrations `063–073`, covering `#240–#255` plus owner decisions `U-1..U-8`, `D-280..D-288`, complete `GAP-R5` / `#223` Stages 2–5, E3 consolidation, `U-4` security review & remediation, DB upgrade `001–062 -> 063–073`, 100k GEDCOM benchmark, Chromium Playwright/axe/`U-8` SW verification, and [FAMILY-APPS-INFRA-PLAN.md](operations/FAMILY-APPS-INFRA-PLAN.md)). Nothing is merged to `main` or deployed to production; remaining release gates are physical iOS/Android device verification (`U-2`), Codex verification (`U-4`), and owner-authorized merge/cutover (`U-3`, `U-6`).
 
+## 2026-12-16 · «عائلتي» hub, «كريمة» note and «أصهار العائلة» (D-295 items 6, 7, 4; D-298)
+
+- Branches: `feat/ux-family-hub` (PR 1: hub, «كريمة» note, D-298) and `feat/ux-family-inlaws` stacked on it (PR 2: in-laws page). Both rebased on `main` after #274.
+- Hub: `apps/web/src/tree/FamilyHub.tsx` replaces the old `FamilyPanel`; four groups (عن العائلة / الشجرة والتعديلات / الدعوة / الإدارة), import banner when `canImport` and the tree is almost empty (`person.alone` or ≤ 10 names). The tree's «⋯» menu is gone; its exports are one line under the groups. `/family` keeps only its references; «حسابي» → one link `/tree#family` (the hash tab already existed), gatherings, messages, and the import only when `canImport`.
+- «كريمة» note: `apps/web/src/privacy/veiled.ts` (true to D-160: her choice, else her family default set by the super admin).
+- In-laws: `GET /api/groups/:id/in-laws` (`services/api/src/relatives/in-laws.ts`), page `/family/:id/in-laws`. Rules in D-298; the non-strict variant for hidden daughters is the one built (owner may ask for the strict one). API tests: `services/api/test/in-laws.test.ts` (9 negative cases, JSON never carries hidden ids or names).
+- Local check: database `uxc`, API 3103, proxy 8083, two invented families with cross marriages, viewers سلمان (no mahram), نورة (woman), فهد (mahram); screenshots in `docs/reports/295-family-hub/`.
+- Local web vitest: run with `NODE_OPTIONS=--no-experimental-webstorage` on this machine (Node 26 web storage breaks jsdom); CI is the reference.
+
 ## 2026-12-15 · UX batch 3: import review (D-295 items 13–15, branch `feat/ux-import-review`)
 
 - Review page (`ImportScreen.tsx`, `ImportReview.tsx`): «من أنت في هذا الملف؟» first, then the summary sentence («سيُضاف N … ويُربط M …», no longer at the bottom), then the file's facts, in-file duplicates, stored decisions and the plan. GEDCOM codes («@I7@») are no longer shown; same-name pairs in the file are told apart by name (which carries father and grandfather) plus birth year, or «الأول / الثاني».
