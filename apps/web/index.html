@@ -3,6 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <!-- The installed app's colour (tokens primary, as the manifest). public/launch.js turns it into the top bar's colour
+       (--surface; the family's in a family app) before the first paint, so it comes before launch.js (D-295 (8)). -->
+  <meta name="theme-color" content="#1C5953">
   <title>قُربى</title>
   <meta name="description" content="صِل رحمك يصلك ربك">
   <link rel="manifest" href="/manifest.webmanifest">
@@ -13,7 +16,9 @@
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="قُربى">
-  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <!-- D-295 (8): the page draws under the status bar, which shows the page's own top colour in light and dark
+       (app.css «Under the status bar» keeps every screen clear of the notch). -->
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="format-detection" content="telephone=no">
   <link rel="apple-touch-startup-image" href="/splash/iphone-1320x2868.png" media="(device-width: 440px) and (device-height: 956px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
   <link rel="apple-touch-startup-image" href="/splash/iphone-1206x2622.png" media="(device-width: 402px) and (device-height: 874px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
@@ -25,6 +30,11 @@
   <link rel="apple-touch-startup-image" href="/splash/iphone-1242x2688.png" media="(device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
   <link rel="apple-touch-startup-image" href="/splash/iphone-828x1792.png" media="(device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)">
   <link rel="apple-touch-startup-image" href="/splash/iphone-750x1334.png" media="(device-width: 375px) and (device-height: 667px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)">
+  <!-- D-295 (8): the Arabic faces of the first screen load with the page instead of after the bundle asks for them
+       (no swap from the fallback font in the middle of the launch). -->
+  <link rel="preload" as="font" type="font/woff2" crossorigin href="./node_modules/@fontsource/ibm-plex-sans-arabic/files/ibm-plex-sans-arabic-arabic-400-normal.woff2">
+  <link rel="preload" as="font" type="font/woff2" crossorigin href="./node_modules/@fontsource/ibm-plex-sans-arabic/files/ibm-plex-sans-arabic-arabic-700-normal.woff2">
+  <link rel="preload" as="font" type="font/woff2" crossorigin href="./node_modules/@fontsource/reem-kufi/files/reem-kufi-arabic-700-normal.woff2">
   <!-- Decides before the first paint whether this is a cold start of the installed app (no inline scripts: CSP). -->
   <script src="/launch.js"></script>
   <style>
@@ -63,7 +73,6 @@
   <meta property="og:image:height" content="630">
   <meta property="og:locale" content="ar_SA">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="theme-color" content="#1C5953">
 </head>
 <body>
   <div id="launch" aria-hidden="true">
