@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import sys
 import threading
@@ -31,6 +32,24 @@ STATIC_DIR = Path(__file__).resolve().parent / "static"
 
 app = FastAPI(title="Arabic Family Tree Extractor & Verifier (V11 + Anchor Guide)", version="0.3.0")
 OUTPUTS_ROOT.mkdir(parents=True, exist_ok=True)
+# Uploaded trees hold real family names. Keep them only as long as a review needs, then delete them.
+RETENTION_SECONDS = float(os.environ.get("EXTRACTTREE_RETENTION_DAYS", "7")) * 86400
+
+
+def _prune_old_sessions() -> None:
+    cutoff = time.time() - RETENTION_SECONDS
+    for d in OUTPUTS_ROOT.iterdir():
+        try:
+            if d.is_dir() and d.stat().st_mtime < cutoff:
+                shutil.rmtree(d, ignore_errors=True)
+        except OSError:
+            continue
+
+
+def _refuse_when_busy() -> None:
+    # One extraction at a time: the service shares a CPU with Qorbaa.
+    if any(j.get("status") == "running" for j in _JOBS.values()):
+        raise HTTPException(429, "المحوّل مشغول بشجرة أخرى الآن. حاول بعد دقائق.")
 STATIC_DIR.mkdir(parents=True, exist_ok=True)
 
 app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
@@ -200,9 +219,13 @@ def index():
 
 
 @app.get("/api/sessions")
-def list_sessions():
+def list_sessions(ids: str = ""):
+    # Only the sessions this browser started (their ids are unguessable); never everyone's uploads.
     sessions = []
-    for d in sorted(OUTPUTS_ROOT.iterdir(), key=lambda p: p.stat().st_mtime, reverse=True):
+    for name in [s for s in ids.split(",") if s][:50]:
+        if "/" in name or "\\" in name or ".." in name:
+            continue
+        d = OUTPUTS_ROOT / name
         if d.is_dir() and (d / "result.json").exists():
             try:
                 data = _load_session_state(d)
@@ -328,7 +351,9 @@ async def api_extract_start(
     root_ancestors: str = Form(""),
     root_children: str = Form(""),
 ):
-    sid = f"v11_{uuid.uuid4().hex[:8]}"
+    _refuse_when_busy()
+    _prune_old_sessions()
+    sid = f"v11_{uuid.uuid4().hex}"
     job_id = uuid.uuid4().hex[:10]
     out_dir = OUTPUTS_ROOT / sid
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -380,7 +405,9 @@ async def api_extract(
     from hybrid import improve as v11_improve
 
     t0 = time.time()
-    sid = f"v11_{uuid.uuid4().hex[:8]}"
+    _refuse_when_busy()
+    _prune_old_sessions()
+    sid = f"v11_{uuid.uuid4().hex}"
     out_dir = OUTPUTS_ROOT / sid
     out_dir.mkdir(parents=True, exist_ok=True)
     suffix = Path(file.filename or "upload.png").suffix or ".png"

@@ -564,8 +564,15 @@ function onFilePicked(input) {
   }
 }
 
+const MY_SESSIONS_KEY = 'extracttree.sessions';
+function mySessions() { try { return JSON.parse(localStorage.getItem(MY_SESSIONS_KEY) || '[]'); } catch { return []; } }
+function rememberSession(id) {
+  const s = mySessions().filter(x => x !== id); s.unshift(id);
+  try { localStorage.setItem(MY_SESSIONS_KEY, JSON.stringify(s.slice(0, 20))); } catch {}
+}
+
 async function init() {
-  const r = await fetch(apiUrl('/api/sessions'));
+  const r = await fetch(apiUrl('/api/sessions?ids=' + encodeURIComponent(mySessions().join(','))));
   const d = await r.json();
   const sel = document.getElementById('sessionSelect');
   sel.innerHTML = d.sessions.map(s => `<option value="${s.id}">${s.id} (${s.total_individuals})</option>`).join('');
@@ -771,6 +778,7 @@ async function startExtraction() {
       return alert(st.error || 'حدث خطأ أثناء المعالجة');
     }
     showProgress(100, st.stage || 'اكتمل!', st.elapsed_seconds || 0, 0);
+    rememberSession(st.session_id);
     await init();
     await loadSession(st.session_id, true);
     showToast(`✅ اكتمل بناء الشجرة (${st.summary.total_individuals} فردًا) في ${fmtSec(st.elapsed_seconds)}!`);

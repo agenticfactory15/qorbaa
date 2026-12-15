@@ -12,7 +12,6 @@ from typing import Any
 
 import cv2
 import numpy as np
-import pymupdf
 from PIL import Image
 import re
 from rapidocr import EngineType, LangRec, ModelType, OCRVersion, RapidOCR
@@ -36,38 +35,27 @@ def load_artwork(input_path: Path | str, out_png: Path | None = None, target_max
     meta: dict[str, Any] = {"source_file": str(p)}
 
     if p.suffix.lower() == ".pdf":
-        doc = pymupdf.open(p)
-        page = doc[0]
-        drawings = page.get_drawings()
-        images = page.get_images(full=True)
+        # pypdfium2 (Apache/BSD, already a dependency) replaces PyMuPDF (AGPL, and missing from the image).
+        # Render at the pixel density of the largest embedded image so no detail is lost.
+        import pypdfium2 as pdfium
 
-        if len(drawings) == 0 and len(images) == 1:
-            xref = images[0][0]
-            pix = pymupdf.Pixmap(doc, xref)
-            if pix.n - pix.alpha > 3:
-                pix = pymupdf.Pixmap(pymupdf.csRGB, pix)
-            meta["extraction_mode"] = "pdf_direct_embedded_image"
-        else:
+        pdf = pdfium.PdfDocument(str(p))
+        try:
+            page = pdf[0]
+            width, height = page.get_size()
             max_w, max_h = 0, 0
-            for im in images:
-                base = doc.extract_image(im[0])
-                if base.get("width", 0) * base.get("height", 0) > max_w * max_h:
-                    max_w, max_h = base.get("width", 0), base.get("height", 0)
-            rect = page.rect
-            scale = max(max_w / rect.width, max_h / rect.height) if (max_w > 0 and max_h > 0) else (300.0 / 72.0)
-            if max(rect.width * scale, rect.height * scale) > target_max_dim:
-                scale = target_max_dim / max(rect.width, rect.height)
-            pix = page.get_pixmap(matrix=pymupdf.Matrix(scale, scale), alpha=False)
-            meta["extraction_mode"] = f"pdf_composite_render_scale_{scale:.3f}"
-
-        arr = np.frombuffer(pix.samples, dtype=np.uint8).reshape(pix.height, pix.width, pix.n)
-        if pix.n == 4:
-            bgr = cv2.cvtColor(arr, cv2.COLOR_RGBA2BGR)
-        elif pix.n == 3:
-            bgr = cv2.cvtColor(arr, cv2.COLOR_RGB2BGR)
-        else:
-            bgr = cv2.cvtColor(arr, cv2.COLOR_GRAY2BGR)
-        doc.close()
+            for obj in page.get_objects(filter=[pdfium.raw.FPDF_PAGEOBJ_IMAGE]):
+                iw, ih = obj.get_px_size()
+                if iw * ih > max_w * max_h:
+                    max_w, max_h = iw, ih
+            scale = max(max_w / width, max_h / height) if (max_w > 0 and max_h > 0) else (300.0 / 72.0)
+            if max(width * scale, height * scale) > target_max_dim:
+                scale = target_max_dim / max(width, height)
+            pil = page.render(scale=scale).to_pil().convert("RGB")
+            bgr = cv2.cvtColor(np.asarray(pil), cv2.COLOR_RGB2BGR)
+            meta["extraction_mode"] = f"pdf_render_scale_{scale:.3f}"
+        finally:
+            pdf.close()
     else:
         bgr = cv2.imread(str(p))
         if bgr is None:

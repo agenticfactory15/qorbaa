@@ -78,7 +78,23 @@ class TestExtracttreeIngress(unittest.TestCase):
         self.assertEqual(svc["image"], "qorbaa-mvp-extracttree:abc")
         self.assertNotIn("secrets", svc)
         self.assertNotIn("env_file", svc)
-        self.assertIn("backend", svc["networks"])
+        self.assertEqual(svc["networks"], ["extracttree"])
+        self.assertTrue(rendered["networks"]["extracttree"]["internal"])
+        self.assertIn("extracttree", rendered["services"]["web"]["networks"])
+        self.assertIn("backend", rendered["services"]["web"]["networks"])
+        self.assertEqual(svc["cpus"], "1.0")
+
+    def test_extracttree_is_optional_and_never_part_of_qorbaa_release(self):
+        mod = load_upgrade()
+        self.assertNotIn("extracttree", mod.BUILD_STAGES)
+        with tempfile.TemporaryDirectory() as td:
+            blocked = pathlib.Path(td) / "file"
+            blocked.write_text("x", encoding="utf-8")
+            with mock.patch.object(mod, "EXTRACTTREE_DATA", blocked), mock.patch.object(mod, "log_run") as log_run:
+                self.assertIsNone(mod.build_extracttree("a" * 40, "run1"))
+                log_run.assert_not_called()
+        src = (RUNTIME / "mvp-upgrade.py").read_text(encoding="utf-8")
+        self.assertIn("'--wait-timeout','180','api','web'])", src)
 
     def test_no_link_or_button_inside_qorbaa_web_screens(self):
         web_src = REPO / "apps/web/src"

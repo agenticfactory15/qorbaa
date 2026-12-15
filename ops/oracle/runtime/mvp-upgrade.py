@@ -40,7 +40,21 @@ def storage_maintenance(keep=(),minimum_free=0):
 # A tag is only a name: a rebuild of the same commit moved `qorbaa-mvp-api:<sha12>` to the new image and left the live
 # one untagged, where a cleanup could remove it. Candidates now get a tag of their own run; the images the site runs
 # are validated and pinned under rollback tags before anything is built, and every use checks the exact image ID.
-BUILD_STAGES=('check','api','web','browser','extracttree')
+BUILD_STAGES=('check','api','web','browser')
+# The standalone extractor (#273) is optional: built after every Qorbaa check has passed, started after Qorbaa is
+# live, and never able to fail, block or roll back a Qorbaa release. Its data stays outside Qorbaa's database.
+EXTRACTTREE_DATA=pathlib.Path(os.environ.get('QORBAA_EXTRACTTREE_DATA','/var/lib/qorbaa-extracttree'))
+def build_extracttree(target,run_id):
+    """Returns the built extractor tag, or None (with a warning) when it cannot be built here."""
+    tag='qorbaa-mvp-extracttree:'+target[:12]+'-'+run_id
+    try:
+        (EXTRACTTREE_DATA/'outputs').mkdir(parents=True,exist_ok=True)
+        log_run('build-extracttree',D+['build','--platform','linux/arm64','--build-arg','REVISION='+target,'-f',MVP/'Dockerfile','--target','extracttree','-t',tag,SOURCE],env={**os.environ,'DOCKER_BUILDKIT':'1'})
+        if revision_of(image_info(tag))!=target:raise RuntimeError('extracttree image is missing or has another revision')
+        return tag
+    except Exception as e:
+        print('WARNING: extracttree skipped; Qorbaa is unaffected: '+str(e),flush=True)
+        return None
 REVIEWED_PAIR=STATE/'reviewed-rollback.json'
 def image_info(ref):
     """`docker image inspect` of one reference, or None when no such image is present locally."""
@@ -358,12 +372,18 @@ def compose(api_image,web_image,subnet,analytics_env=None,raw=None,extracttree_i
     data['secrets']['notes_key']={'file':str(ROOT/'.deploy/pilot-secrets/notes_key')}
     web=data['services']['web'];web['volumes']=[v for v in web['volumes'] if not (isinstance(v,dict) and v.get('target')=='/etc/caddy/Caddyfile')]+[{'type':'bind','source':str(MVP/'Caddyfile'),'target':'/etc/caddy/Caddyfile','read_only':True}]
     if extracttree_image:
-        web_nets=web.get('networks') or {'backend':None}
+        # Its own internal network shared only with web (Caddy): no route to the database or the API, no egress.
+        data.setdefault('networks',{})['extracttree']={'internal':True}
+        nets=web.get('networks') or {'default':None}
+        if isinstance(nets,list):nets=nets+['extracttree']
+        else:nets={**nets,'extracttree':None}
+        web['networks']=nets
         data['services']['extracttree']={
             'image':extracttree_image,
             'restart':'unless-stopped',
-            'networks':dict(web_nets) if isinstance(web_nets,dict) else list(web_nets),
-            'volumes':[{'type':'bind','source':'/var/lib/qorbaa-extracttree/outputs','target':'/app/outputs'}],
+            'networks':['extracttree'],
+            'cpus':'1.0','mem_limit':'2g','pids_limit':256,
+            'volumes':[{'type':'bind','source':str(EXTRACTTREE_DATA/'outputs'),'target':'/app/outputs'}],
             'healthcheck':{'test':['CMD','python3','-c',"import urllib.request; urllib.request.urlopen('http://127.0.0.1:8085/healthz', timeout=3)"],"interval":'15s','timeout':'5s','retries':12,'start_period':'10s'},
         }
     return json.dumps(data,indent=2)
@@ -569,8 +589,8 @@ def upgrade(check_only=False):
     print('PASS: verified backup restore, migrations 16, full tests, browser/GEDCOM, 100k founding import, and old-image rollback readiness.',flush=True)
     if check_only:return
     subnet=json.loads(out(D+['network','inspect','qorbaa-pilot_backend']))[0]['IPAM']['Config'][0]['Subnet']
-    pathlib.Path('/var/lib/qorbaa-extracttree/outputs').mkdir(parents=True,exist_ok=True)
-    newcompose=compose(images['api'],images['web'],subnet,analytics_env,extracttree_image=images['extracttree'])
+    extracttree_image=build_extracttree(target,RUN.name)
+    newcompose=compose(images['api'],images['web'],subnet,analytics_env,extracttree_image=extracttree_image)
     newfile=RUN/'compose.new.json';write(newfile,newcompose)
     run(D+['compose','-p','qorbaa-pilot','-f',newfile,'config','-q'])
     state['phase']='switching';write(STATE/'current.json',json.dumps(state))
@@ -580,7 +600,7 @@ def upgrade(check_only=False):
         shutil.copyfile(newfile,KIT/'compose.yaml')
         log_run('live-migrations',P+['run','--rm','--no-deps','api','dist/db/migrate-cli.js'])
         stage('switch')
-        run(P+['up','-d','--no-build','--no-deps','--pull','never','--wait','--wait-timeout','180','api','web','extracttree'])
+        run(P+['up','-d','--no-build','--no-deps','--pull','never','--wait','--wait-timeout','180','api','web'])
         verify_running(state['candidate_images'])
         # Install only the reviewed domain block; preserve IP/www/other host services.
         run(['caddy','validate','--config',candidate,'--adapter','caddyfile'])
@@ -595,6 +615,8 @@ def upgrade(check_only=False):
             except (AssertionError,OSError,ValueError):
                 if attempt==29:raise
                 time.sleep(2)
+        if extracttree_image and subprocess.run(P+['up','-d','--no-build','--no-deps','--pull','never','extracttree']).returncode:
+            print('WARNING: extracttree did not start; Qorbaa is live and unaffected',flush=True)
         state.update(phase='complete',deployed_commit=target,completed_at=datetime.datetime.now(datetime.timezone.utc).isoformat())
         write(STATE/'current.json',json.dumps(state,indent=2))
         report={'commit':target,'migrations':EXPECTED_MIGRATIONS,'basic_auth':False,'passed':['ARM64 builds','all workspace tests','backup restore','migration to 016','real Chromium core journeys','synthetic GEDCOM preview/commit/rollback','100000-person founding trial/commit/rollback','old-image start on schema 16','public/direct readiness','anonymous API privacy'], 'pending':['real phone/WhatsApp/Safari device checks','Google OAuth unless configured','mail delivery: adapter/provider not configured','Web Push unless configured'], 'notes':'No application code changes; synthetic automated data only.'}

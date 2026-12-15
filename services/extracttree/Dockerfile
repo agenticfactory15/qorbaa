@@ -14,6 +14,8 @@ RUN pip install -r requirements.txt
 
 COPY src ./src
 COPY qorbaa_v11_eval ./qorbaa_v11_eval
+COPY prefetch_models.py ./prefetch_models.py
+RUN python3 prefetch_models.py
 RUN mkdir -p /app/outputs
 
 EXPOSE 8085

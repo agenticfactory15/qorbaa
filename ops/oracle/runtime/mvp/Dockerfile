@@ -48,6 +48,8 @@ COPY services/extracttree/requirements.txt ./requirements.txt
 RUN pip install -r requirements.txt
 COPY services/extracttree/src ./src
 COPY services/extracttree/qorbaa_v11_eval ./qorbaa_v11_eval
+COPY services/extracttree/prefetch_models.py ./prefetch_models.py
+RUN python3 prefetch_models.py
 RUN mkdir -p /app/outputs
 EXPOSE 8085
 CMD ["uvicorn", "src.arabic_tree.webapp:app", "--host", "0.0.0.0", "--port", "8085", "--workers", "1"]
