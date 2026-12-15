@@ -169,6 +169,21 @@ def painted(im):
         x,y,cw,ch=cv.boundingRect(c)
         if ch>1.7*u and y>top and y<base+u and cw<5*u:add(c,'limb')
     if not any(p['kind']=='limb' for p in rows):return
+    # Second pass: pale leaves with dark lettering and saturated yellow discs (fathers) that the white-text test
+    # above rejects. Only shapes of leaf size that no earlier marker already covers are added.
+    soft=(((h>30)&(h<95)&(s>35)&(v>60))|((h>=18)&(h<=32)&(s>110)&(v>170))).astype('uint8')
+    taken=np.zeros((H,W),np.uint8)
+    for p in rows:cv.fillConvexPoly(taken,p['contour'],1)
+    # Components, not outer contours: a gold frame around the poster would enclose every leaf. A real leaf hangs
+    # from a brown branch, which drops decorations in side panels and titles.
+    branch=cv.dilate((((h<20)|(h>160))&(s>50)&(v<170)).astype('uint8'),np.ones((max(3,int(.5*u))|1,)*2,np.uint8))
+    n,lab,st,_=cv.connectedComponentsWithStats(soft)
+    for i in range(1,n):
+        x,y,w,t,a=st[i]
+        if not (.3*u*u<a<3.2*u*u and max(w,t)<2.8*u and min(w,t)>.5*u):continue
+        if taken[y+t//2,x+w//2] or not branch[y:y+t,x:x+w].any():continue
+        c=max(contours(lab[y:y+t,x:x+w]==i),key=cv.contourArea)+np.array([x,y])
+        add(c.astype(np.int32),'paint');cv.fillConvexPoly(wood,rows[-1]['contour'],1)
     return rows,wood,float(u)
 
 
