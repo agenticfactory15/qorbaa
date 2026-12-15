@@ -35,3 +35,19 @@ FROM check AS browser
 USER root
 RUN apt-get update && apt-get install -y --no-install-recommends chromium ca-certificates && rm -rf /var/lib/apt/lists/*
 RUN npm install --prefix /browser playwright-core@1.63.0
+
+FROM python:3.12-slim AS extracttree
+ARG REVISION
+LABEL org.opencontainers.image.revision=$REVISION
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PIP_NO_CACHE_DIR=1
+RUN apt-get update && apt-get install -y --no-install-recommends libglib2.0-0 libgomp1 && rm -rf /var/lib/apt/lists/*
+WORKDIR /app
+COPY services/extracttree/requirements.txt ./requirements.txt
+RUN pip install -r requirements.txt
+COPY services/extracttree/src ./src
+COPY services/extracttree/qorbaa_v11_eval ./qorbaa_v11_eval
+RUN mkdir -p /app/outputs
+EXPOSE 8085
+CMD ["uvicorn", "src.arabic_tree.webapp:app", "--host", "0.0.0.0", "--port", "8085", "--workers", "1"]

@@ -40,7 +40,7 @@ def storage_maintenance(keep=(),minimum_free=0):
 # A tag is only a name: a rebuild of the same commit moved `qorbaa-mvp-api:<sha12>` to the new image and left the live
 # one untagged, where a cleanup could remove it. Candidates now get a tag of their own run; the images the site runs
 # are validated and pinned under rollback tags before anything is built, and every use checks the exact image ID.
-BUILD_STAGES=('check','api','web','browser')
+BUILD_STAGES=('check','api','web','browser','extracttree')
 REVIEWED_PAIR=STATE/'reviewed-rollback.json'
 def image_info(ref):
     """`docker image inspect` of one reference, or None when no such image is present locally."""
@@ -155,6 +155,8 @@ def route_text():
   Permissions-Policy "camera=(), microphone=(), geolocation=()"
   Content-Security-Policy "default-src 'self'; script-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self'; connect-src 'self' '''+POSTHOG_HOST+'''; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
  }
+ @extracttree path /extracttree /extracttree/*
+ header @extracttree Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
  # Trust Cloudflare's client header ONLY on actual Cloudflare connections.
  request_header X-Qorbaa-Client-IP {http.request.remote.host}
  @cloudflare remote_ip '''+' '.join(ranges)+'''
@@ -338,7 +340,7 @@ def secret_files(existing_env):
     else:assert backup.read_text().strip()==notes.read_text().strip(),'NOTES_KEY backup conflicts; refusing key rotation'
     return secret
 
-def compose(api_image,web_image,subnet,analytics_env=None,raw=None):
+def compose(api_image,web_image,subnet,analytics_env=None,raw=None,extracttree_image=None):
     # Keep all other services, existing project/network/volume names and port mapping.
     raw=raw if raw is not None else raw_config()
     data=json.loads(out(P+['config','--format','json']))
@@ -355,6 +357,15 @@ def compose(api_image,web_image,subnet,analytics_env=None,raw=None):
     api['healthcheck']={'test':['CMD','node','-e',"fetch('http://127.0.0.1:3000/readyz').then(async r=>{const b=await r.json();process.exit(r.ok&&b.migrations==="+str(EXPECTED_MIGRATIONS)+"?0:1)}).catch(()=>process.exit(1))"],'interval':'10s','timeout':'5s','retries':18,'start_period':'10s'}
     data['secrets']['notes_key']={'file':str(ROOT/'.deploy/pilot-secrets/notes_key')}
     web=data['services']['web'];web['volumes']=[v for v in web['volumes'] if not (isinstance(v,dict) and v.get('target')=='/etc/caddy/Caddyfile')]+[{'type':'bind','source':str(MVP/'Caddyfile'),'target':'/etc/caddy/Caddyfile','read_only':True}]
+    if extracttree_image:
+        web_nets=web.get('networks') or {'backend':None}
+        data['services']['extracttree']={
+            'image':extracttree_image,
+            'restart':'unless-stopped',
+            'networks':dict(web_nets) if isinstance(web_nets,dict) else list(web_nets),
+            'volumes':[{'type':'bind','source':'/var/lib/qorbaa-extracttree/outputs','target':'/app/outputs'}],
+            'healthcheck':{'test':['CMD','python3','-c',"import urllib.request; urllib.request.urlopen('http://127.0.0.1:8085/healthz', timeout=3)"],"interval":'15s','timeout':'5s','retries':12,'start_period':'10s'},
+        }
     return json.dumps(data,indent=2)
 
 def rollback(state=None):
@@ -558,7 +569,8 @@ def upgrade(check_only=False):
     print('PASS: verified backup restore, migrations 16, full tests, browser/GEDCOM, 100k founding import, and old-image rollback readiness.',flush=True)
     if check_only:return
     subnet=json.loads(out(D+['network','inspect','qorbaa-pilot_backend']))[0]['IPAM']['Config'][0]['Subnet']
-    newcompose=compose(images['api'],images['web'],subnet,analytics_env)
+    pathlib.Path('/var/lib/qorbaa-extracttree/outputs').mkdir(parents=True,exist_ok=True)
+    newcompose=compose(images['api'],images['web'],subnet,analytics_env,extracttree_image=images['extracttree'])
     newfile=RUN/'compose.new.json';write(newfile,newcompose)
     run(D+['compose','-p','qorbaa-pilot','-f',newfile,'config','-q'])
     state['phase']='switching';write(STATE/'current.json',json.dumps(state))
@@ -568,7 +580,7 @@ def upgrade(check_only=False):
         shutil.copyfile(newfile,KIT/'compose.yaml')
         log_run('live-migrations',P+['run','--rm','--no-deps','api','dist/db/migrate-cli.js'])
         stage('switch')
-        run(P+['up','-d','--no-build','--no-deps','--pull','never','--wait','--wait-timeout','180','api','web'])
+        run(P+['up','-d','--no-build','--no-deps','--pull','never','--wait','--wait-timeout','180','api','web','extracttree'])
         verify_running(state['candidate_images'])
         # Install only the reviewed domain block; preserve IP/www/other host services.
         run(['caddy','validate','--config',candidate,'--adapter','caddyfile'])

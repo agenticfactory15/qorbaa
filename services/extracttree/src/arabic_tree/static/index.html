@@ -1,0 +1,1268 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>قُربى — محوّل شجرة العائلة إلى GEDCOM</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Reem+Kufi:wght@600;700&display=swap" rel="stylesheet" />
+<style>
+  /* قُربى — Official @qurba/tokens Design System */
+  :root {
+    --paper: #F7F2E9;
+    --surface: #FFFCF6;
+    --sand: #EDE5D6;
+    --line: #E4DACA;
+    --ink: #1E2622;
+    --muted: #5C6661;
+    --primary: #1C5953;
+    --primary-strong: #123E3A;
+    --on-primary: #FFFFFF;
+    --primary-soft: #E1ECE8;
+    --primary-line: #C9DAD4;
+    --kin: #2E7D73;
+    --gold: #C49A4A;
+    --gold-ink: #7A5A1E;
+    --gold-soft: #F4EBD8;
+    --danger: #9A3B1F;
+    --danger-soft: #FBECE8;
+    --shadow-sheet: 0 10px 30px rgba(30,38,34,0.12);
+    --radius-sm: 10px;
+    --radius-md: 14px;
+    --radius-lg: 18px;
+    --radius-xl: 28px;
+    --radius-pill: 999px;
+    --button-height: 48px;
+    --font-sans: "IBM Plex Sans Arabic", "Segoe UI", Tahoma, sans-serif;
+    --font-display: "Reem Kufi", "IBM Plex Sans Arabic", sans-serif;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body {
+    margin: 0;
+    font-family: var(--font-sans);
+    background: var(--paper);
+    color: var(--ink);
+    min-height: 100vh;
+    padding-bottom: 56px;
+  }
+
+  /* Top Bar — Qorbaa Emerald & Gold Identity */
+  .topbar {
+    position: sticky; top: 0; z-index: 40;
+    background: var(--primary-strong); color: var(--on-primary);
+    padding: 10px 14px;
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    border-bottom: 2px solid var(--gold);
+  }
+  .brand {
+    font-family: var(--font-display); font-size: 19px; font-weight: 700;
+    display: flex; align-items: center; gap: 8px; white-space: nowrap; color: #FFFCF6;
+  }
+  .brand-dot {
+    width: 10px; height: 10px; border-radius: 50%; background: var(--gold); display: inline-block;
+  }
+  .topbar-actions { display: flex; align-items: center; gap: 6px; flex-wrap: nowrap; }
+  .topbar select {
+    background: var(--primary); color: #FFFCF6; border: 1px solid rgba(196,154,74,.45);
+    border-radius: var(--radius-sm); padding: 7px 9px; font-size: 12px; max-width: 155px; font-family: inherit;
+  }
+  .topbar button {
+    background: var(--gold); color: var(--ink); border: none; border-radius: var(--radius-sm);
+    padding: 7px 11px; font-size: 12px; font-weight: 700; cursor: pointer; font-family: inherit; white-space: nowrap;
+  }
+
+  /* Stepper */
+  .stepper {
+    background: var(--surface); border-bottom: 1px solid var(--line);
+    padding: 9px 10px; display: flex; justify-content: center; gap: 6px;
+    overflow-x: auto; position: sticky; top: 52px; z-index: 35;
+  }
+  .step-pill {
+    display: flex; align-items: center; gap: 6px;
+    padding: 7px 12px; border-radius: var(--radius-pill); border: 1px solid var(--line);
+    background: var(--paper); color: var(--muted); font-size: 12px; font-weight: 600;
+    cursor: pointer; white-space: nowrap; transition: all .15s;
+  }
+  .step-pill.active { background: var(--primary); color: var(--on-primary); border-color: var(--primary); }
+  .step-pill.done { background: var(--primary-soft); color: var(--primary-strong); border-color: var(--primary-line); }
+  .step-num {
+    width: 20px; height: 20px; border-radius: 50%; display: inline-flex;
+    align-items: center; justify-content: center; font-size: 11px; font-weight: 700;
+    background: rgba(30,38,34,.08);
+  }
+  .step-pill.active .step-num { background: rgba(255,255,255,.22); color: #fff; }
+  .step-badge {
+    background: var(--danger); color: #fff; border-radius: var(--radius-pill);
+    padding: 1px 6px; font-size: 10px; font-weight: 700;
+  }
+  .step-pill.active .step-badge { background: var(--gold); color: var(--ink); }
+
+  /* Progress Banner */
+  #progressBanner {
+    display: none; max-width: 560px; margin: 12px auto 0; padding: 14px 16px;
+    background: var(--surface); border: 1.5px solid var(--primary); border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-sheet);
+  }
+  .pb-top { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+  .pb-pct { font-size: 22px; font-weight: 800; color: var(--primary); }
+  .pb-track { height: 11px; background: var(--primary-soft); border-radius: var(--radius-pill); overflow: hidden; }
+  .pb-fill { height: 100%; width: 5%; background: linear-gradient(90deg, var(--primary), var(--gold)); transition: width .35s ease; border-radius: var(--radius-pill); }
+  .pb-times { display: flex; justify-content: space-between; margin-top: 8px; font-size: 12px; color: var(--muted); }
+
+  /* Impact Toast */
+  #impactToast {
+    display: none; position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%);
+    z-index: 90; width: calc(100% - 24px); max-width: 520px;
+    background: var(--primary-strong); color: #FFFCF6; padding: 13px 16px; border-radius: var(--radius-md);
+    border: 1px solid var(--gold); box-shadow: var(--shadow-sheet); font-size: 13px; line-height: 1.55;
+  }
+
+  /* Main Container (Mobile-first Qorbaa Card) */
+  .wrap { max-width: 560px; margin: 14px auto; padding: 0 12px; }
+  .card {
+    background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-lg);
+    padding: 18px 16px; margin-bottom: 14px; box-shadow: 0 2px 10px rgba(30,38,34,.05);
+  }
+  .card h2 { margin: 0 0 6px; font-size: 17px; font-weight: 700; color: var(--ink); }
+  .card p.sub { margin: 0 0 14px; font-size: 13px; color: var(--muted); line-height: 1.55; }
+
+  /* Form Elements */
+  .field { margin-bottom: 13px; }
+  .field label { display: block; font-size: 13px; font-weight: 700; margin-bottom: 5px; color: var(--ink); }
+  .field input[type="text"], .field textarea, .field select {
+    width: 100%; padding: 11px 13px; border: 1.5px solid var(--line); border-radius: var(--radius-md);
+    font-size: 15px; font-family: inherit; background: #fff; color: var(--ink);
+  }
+  .field input:focus, .field textarea:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 3px var(--primary-soft); }
+  .field small { display: block; font-size: 11px; color: var(--muted); margin-top: 4px; }
+  .upload-zone {
+    border: 2px dashed var(--primary-line); border-radius: var(--radius-md); padding: 20px 12px; text-align: center;
+    background: var(--paper); cursor: pointer; transition: border-color .15s;
+  }
+  .upload-zone:hover, .upload-zone.has-file { border-color: var(--primary); background: var(--primary-soft); }
+
+  /* Buttons — Qorbaa 48-50px Touch Targets */
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    min-height: var(--button-height); padding: 10px 16px; border-radius: var(--radius-md);
+    border: 1px solid var(--line); background: var(--surface); color: var(--ink);
+    font-size: 14px; font-weight: 700; cursor: pointer; font-family: inherit; transition: all .12s;
+  }
+  .btn:active { transform: scale(0.985); }
+  .btn.primary { background: var(--primary); color: var(--on-primary); border-color: var(--primary); }
+  .btn.primary:hover { background: var(--primary-strong); }
+  .btn.ok { background: var(--primary); color: var(--on-primary); border-color: var(--primary); }
+  .btn.danger { background: var(--danger-soft); color: var(--danger); border-color: #E7C2B8; }
+  .btn.soft { background: var(--sand); color: var(--ink); border-color: var(--line); }
+  .btn.full { width: 100%; }
+  .btn.sm { min-height: 38px; padding: 7px 12px; font-size: 12px; border-radius: var(--radius-sm); }
+  .btn-row { display: flex; gap: 8px; flex-wrap: wrap; }
+  .btn-row > .btn { flex: 1; min-width: 110px; }
+
+  /* Crop Box */
+  .crop-wrap {
+    position: relative; background: #16201D; border-radius: var(--radius-md); overflow: hidden;
+    display: flex; align-items: center; justify-content: center; min-height: 150px; max-height: 270px;
+    margin-bottom: 12px; border: 1px solid var(--line);
+  }
+  .crop-wrap img { max-width: 100%; max-height: 270px; object-fit: contain; display: block; }
+  .crop-tools { position: absolute; bottom: 8px; left: 8px; display: flex; gap: 6px; }
+  .crop-tools button {
+    background: rgba(18,62,58,.88); color: #FFFCF6; border: 1px solid rgba(196,154,74,.5);
+    border-radius: var(--radius-sm); padding: 6px 10px; font-size: 11px; font-weight: 600; cursor: pointer; font-family: inherit;
+  }
+
+  /* Badges & Pills */
+  .pill {
+    display: inline-flex; align-items: center; gap: 4px; padding: 5px 11px;
+    border-radius: var(--radius-pill); font-size: 12px; font-weight: 700;
+  }
+  .pill.impact { background: var(--gold-soft); color: var(--gold-ink); border: 1px solid rgba(196,154,74,.35); }
+  .pill.err { background: var(--danger-soft); color: var(--danger); }
+  .pill.warn { background: var(--gold-soft); color: var(--gold-ink); border: 1px solid rgba(196,154,74,.45); }
+  .pill.ok { background: var(--primary-soft); color: var(--primary-strong); }
+  .chip {
+    display: inline-block; padding: 7px 13px; border-radius: var(--radius-pill); font-size: 13px; font-weight: 600;
+    background: var(--primary-soft); color: var(--primary-strong); border: 1px solid var(--primary-line);
+    cursor: pointer; margin: 3px 2px;
+  }
+  .chip:active { background: var(--primary); color: #fff; }
+
+  /* Suggested Parent Option & Scrollable Search Hits */
+  .sugg-btn {
+    width: 100%; text-align: right; padding: 11px 13px; margin-bottom: 7px;
+    border-radius: var(--radius-md); border: 1.5px solid var(--line); background: #fff;
+    cursor: pointer; font-family: inherit; display: flex; justify-content: space-between; align-items: center; gap: 8px;
+  }
+  .sugg-btn:hover { border-color: var(--primary); background: var(--primary-soft); }
+  .sugg-btn b { font-size: 14px; color: var(--ink); display: block; }
+  .sugg-btn span { font-size: 12px; color: var(--muted); }
+  .search-hits-box { max-height: 260px; overflow-y: auto; margin-top: 6px; }
+
+  /* Live Impact Preview Box */
+  .live-preview {
+    background: var(--primary-soft); border: 1px solid var(--primary-line); border-radius: var(--radius-md);
+    padding: 11px 13px; margin: 10px 0; font-size: 13px;
+  }
+  .live-preview .full-nm { font-size: 15px; font-weight: 800; color: var(--primary-strong); margin-top: 3px; }
+  .live-preview .desc-ex { font-size: 11px; color: var(--muted); margin-top: 5px; }
+
+  /* KPI Grid */
+  .kpi-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 9px; margin: 12px 0; }
+  .kpi {
+    background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius-md); padding: 11px; text-align: center;
+  }
+  .kpi .v { font-size: 21px; font-weight: 800; color: var(--primary); }
+  .kpi .l { font-size: 11px; color: var(--muted); margin-top: 2px; }
+
+  /* Tree Browser */
+  .tree-list { max-height: 420px; overflow-y: auto; border: 1px solid var(--line); border-radius: var(--radius-md); padding: 6px; background: #fff; }
+  .tree-item {
+    display: flex; justify-content: space-between; align-items: center; gap: 8px;
+    padding: 9px 10px; border-bottom: 1px solid var(--paper); cursor: pointer; border-radius: var(--radius-sm);
+  }
+  .tree-item:hover { background: var(--paper); }
+  .tree-item b { font-size: 14px; }
+  .tree-item .path { font-size: 11px; color: var(--muted); }
+
+  /* Bottom Sheet */
+  .sheet-bg {
+    display: none; position: fixed; inset: 0; background: rgba(18,38,34,.55);
+    z-index: 80; align-items: flex-end; justify-content: center;
+  }
+  .sheet-bg.open { display: flex; }
+  .sheet {
+    background: var(--surface); width: 100%; max-width: 560px; max-height: 88vh; overflow-y: auto;
+    border-radius: var(--radius-xl) var(--radius-xl) 0 0; padding: 18px 16px 26px;
+    box-shadow: var(--shadow-sheet);
+  }
+  .sheet-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+  .sheet-head h3 { margin: 0; font-size: 16px; }
+
+  .filter-bar { display: flex; gap: 6px; margin-bottom: 10px; overflow-x: auto; padding-bottom: 2px; }
+  .filter-bar button {
+    padding: 7px 13px; border-radius: var(--radius-pill); border: 1px solid var(--line);
+    background: var(--surface); color: var(--muted); font-size: 12px; font-weight: 600; cursor: pointer; white-space: nowrap; font-family: inherit;
+  }
+  .filter-bar button.active { background: var(--primary); color: var(--on-primary); border-color: var(--primary); }
+
+  /* Interactive Tree View */
+  .tv-wrap { max-height: 480px; overflow: auto; border: 1px solid var(--line); border-radius: var(--radius-md); padding: 10px 8px; background: #fff; }
+  .tv-node { margin-right: 16px; border-right: 1.5px solid var(--primary-line); padding-right: 8px; margin-top: 4px; }
+  .tv-node.root-node { margin-right: 0; border-right: none; padding-right: 0; }
+  .tv-row {
+    display: flex; align-items: center; justify-content: space-between; gap: 6px;
+    padding: 6px 9px; border-radius: var(--radius-sm); cursor: pointer;
+    background: var(--paper); border: 1px solid var(--line); margin-bottom: 4px;
+  }
+  .tv-row:hover { border-color: var(--primary); background: var(--primary-soft); }
+  .tv-row.match-hi { background: var(--gold-soft); border-color: var(--gold); }
+  .tv-toggle {
+    width: 24px; height: 24px; border-radius: 6px; border: 1px solid var(--line);
+    background: #fff; color: var(--primary-strong); font-weight: 800; font-size: 12px;
+    display: inline-flex; align-items: center; justify-content: center; cursor: pointer; flex-shrink: 0;
+  }
+  .tv-children.collapsed { display: none; }
+
+  details.opt-box { background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius-md); padding: 10px 12px; margin-bottom: 12px; }
+  details.opt-box summary { cursor: pointer; font-size: 13px; font-weight: 700; color: var(--primary-strong); }
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <div class="brand"><span class="brand-dot"></span> قُربى <span style="font-family:var(--font-sans);font-weight:400;font-size:12px;opacity:.85">شجرة العائلة</span></div>
+  <div class="topbar-actions">
+    <select id="sessionSelect" onchange="loadSession(this.value)" title="الأشجار المحفوظة"></select>
+    <button onclick="goStep(1)">+ شجرة جديدة</button>
+  </div>
+</div>
+
+<!-- 4-Step Mobile Wizard Stepper -->
+<div class="stepper" id="stepper">
+  <div class="step-pill active" id="sp1" onclick="goStep(1)"><span class="step-num">1</span> رفع الشجرة</div>
+  <div class="step-pill" id="sp2" onclick="goStep(2)"><span class="step-num">2</span> ربط المنفصلين <span class="step-badge" id="bUnlinked" style="display:none">0</span></div>
+  <div class="step-pill" id="sp3" onclick="goStep(3)"><span class="step-num">3</span> مراجعة الشكوك <span class="step-badge" id="bDoubts" style="display:none">0</span></div>
+  <div class="step-pill" id="sp4" onclick="goStep(4)"><span class="step-num">4</span> الشجرة وGEDCOM</div>
+</div>
+
+<!-- Live Progress Banner with ETA -->
+<div id="progressBanner">
+  <div class="pb-top">
+    <span class="pb-pct" id="pbPct">0%</span>
+    <span id="pbStage" style="font-size:13px;font-weight:700;color:#1e293b">جاري بدء المعالجة...</span>
+  </div>
+  <div class="pb-track"><div class="pb-fill" id="pbBar"></div></div>
+  <div class="pb-times">
+    <span>⏱ المنقضي: <b id="pbElapsed">0 ثانية</b></span>
+    <span>⏳ المتبقي المتوقع: <b id="pbEta" style="color:var(--accent)">جاري التقدير...</b></span>
+  </div>
+</div>
+
+<div class="wrap">
+
+  <!-- STEP 1: Upload + Root & Branches -->
+  <section id="step1">
+    <div class="card">
+      <h2>تحديد الجذر والفروع ورفع شجرة العائلة</h2>
+      <p class="sub">أدخل الجذر وأبناءه المباشرين فقط، وسيتولى البرنامج اكتشاف جميع الأجيال حتى الورقة الأخيرة وبناء ملف GEDCOM الكامل.</p>
+
+      <div class="field">
+        <label>1. ملف الشجرة (PDF أو صورة) *</label>
+        <div class="upload-zone" id="uploadZone" onclick="document.getElementById('mFile').click()">
+          <div id="fileLabel" style="font-size:14px;font-weight:700;color:var(--accent)">📄 اضغط لاختيار ملف PDF أو صورة الشجرة</div>
+          <div style="font-size:11px;color:var(--muted);margin-top:4px">يدعم PDF عالي الدقة أو PNG / JPG</div>
+          <input type="file" id="mFile" accept=".pdf,image/*" style="display:none" onchange="onFilePicked(this)" />
+        </div>
+      </div>
+
+      <div class="field">
+        <label>2. اسم جذر الشجرة (الجد الجامع) *</label>
+        <input type="text" id="mRoot" placeholder="مثال: سالم  أو  نهار  أو  عبدالله" />
+      </div>
+
+      <div class="field">
+        <label>3. أبناء الجذر المباشرون (الفروع الرئيسية) *</label>
+        <textarea id="mChildren" rows="2" placeholder="مثال: علي، عبدالله، إبراهيم، صالح، محمد"></textarea>
+        <small>افصل بين الأسماء بفاصلة أو سطر جديد — سيتم ربطها بالجذر وبناء جميع الأحفاد تحتها.</small>
+      </div>
+
+      <details class="opt-box">
+        <summary>+ خيارات إضافية (آباء الجذر، اسم العائلة)</summary>
+        <div class="field" style="margin-top:10px">
+          <label>آباء الجذر (من الأب المباشر صعودًا للجد الأعلى)</label>
+          <textarea id="mAncestors" rows="2" placeholder="مثال: مساعد، صالح"></textarea>
+        </div>
+        <div class="field" style="margin-bottom:0">
+          <label>اسم العائلة</label>
+          <input type="text" id="mSurname" placeholder="مثال: المسيطير  أو  الدخيّل" />
+        </div>
+      </details>
+
+      <button class="btn primary full" onclick="startExtraction()">🚀 ابدأ استخراج وبناء الشجرة الكاملة</button>
+
+      <div id="reanchorBox" style="display:none;margin-top:12px;padding-top:12px;border-top:1px solid var(--border)">
+        <p style="font-size:12px;color:var(--muted);margin:0 0 8px">أو طبّق الجذر والفروع أعلاه مباشرة على الشجرة المفتوحة حاليًا (فوري في أقل من ثانية):</p>
+        <button class="btn soft full" onclick="reanchorCurrent()">⚡ إعادة ربط الجذر والفروع على الشجرة الحالية</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- STEP 2: Unlinked Branches Wizard (1 Card at a Time) -->
+  <section id="step2" style="display:none">
+    <div id="unlinkedContainer"></div>
+  </section>
+
+  <!-- STEP 3: Doubts Review Wizard (1 Card at a Time with Live Impact) -->
+  <section id="step3" style="display:none">
+    <div class="filter-bar">
+      <button class="active" id="dfAll" onclick="setDoubtFilter('all')">الكل</button>
+      <button id="dfName" onclick="setDoubtFilter('name')">شك في الاسم</button>
+      <button id="dfRel" onclick="setDoubtFilter('relation')">شك في الأب والغصن</button>
+    </div>
+    <div id="doubtContainer"></div>
+  </section>
+
+  <!-- STEP 4: Final Tree Preview, Quick Edit & Export -->
+  <section id="step4" style="display:none">
+    <div class="card">
+      <h2>🌳 شجرتك جاهزة — المطابقة وما لم يُطابق والتصدير</h2>
+      <div class="kpi-grid" id="finalKpis"></div>
+      <div class="btn-row" style="margin-top:10px">
+        <button class="btn primary" onclick="exportFile('gedcom','reviewed')">⬇ تحميل GEDCOM</button>
+        <button class="btn soft" onclick="exportFile('excel','reviewed')">⬇ تحميل Excel</button>
+      </div>
+      <div class="btn-row" style="margin-top:8px">
+        <button class="btn sm soft" onclick="openArtworkModal()">🖼️ معاينة الصورة الأصلية</button>
+        <button class="btn sm soft" onclick="goStep(2)">🔗 مراجعة المنفصلين</button>
+        <button class="btn sm soft" onclick="goStep(3)">🔍 مراجعة الشكوك</button>
+      </div>
+    </div>
+
+    <div class="card" id="anchorSummaryCard"></div>
+
+    <div class="card">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px">
+        <h2 style="margin:0">🌳 استعراض الشجرة والمراجعة</h2>
+        <div class="filter-bar" style="margin:0">
+          <button class="active" id="vmTree" onclick="setFinalViewMode('tree')">🌳 استعراض كشجرة</button>
+          <button id="vmList" onclick="setFinalViewMode('list')">🔎 قائمة وبحث</button>
+        </div>
+      </div>
+      <div class="field" style="margin-bottom:8px">
+        <input type="text" id="treeSearch" placeholder="اكتب أي اسم للبحث في الشجرة..." oninput="renderFinalTree()" />
+      </div>
+      <div id="treeControlsBar" style="display:flex;gap:6px;margin-bottom:8px">
+        <button class="btn sm soft" onclick="toggleAllTreeNodes(false)">توسيع الكل</button>
+        <button class="btn sm soft" onclick="toggleAllTreeNodes(true)">طي الفروع</button>
+      </div>
+      <div class="tree-list" id="finalTreeList"></div>
+    </div>
+  </section>
+
+</div>
+
+<!-- Bottom Sheet: Quick Edit Any Person from Final Tree -->
+<div class="sheet-bg" id="editSheet" onclick="if(event.target===this)closeEditSheet()">
+  <div class="sheet">
+    <div class="sheet-head">
+      <h3>تعديل فرد في الشجرة</h3>
+      <button class="btn sm soft" onclick="closeEditSheet()">إغلاق</button>
+    </div>
+    <div id="editSheetBody"></div>
+  </div>
+</div>
+
+<!-- Full Artwork Modal -->
+<div class="sheet-bg" id="artSheet" onclick="if(event.target===this)closeArtSheet()">
+  <div class="sheet" style="max-width:920px;max-height:92vh">
+    <div class="sheet-head">
+      <h3>الصورة الأصلية للشجرة</h3>
+      <button class="btn sm soft" onclick="closeArtSheet()">إغلاق</button>
+    </div>
+    <div style="overflow:auto;max-height:78vh;text-align:center;background:#0f172a;border-radius:10px;padding:6px">
+      <img id="fullArtImg" style="max-width:100%;height:auto;border-radius:6px" />
+    </div>
+  </div>
+</div>
+
+<div id="impactToast"></div>
+
+<script>
+const BASE_PATH = window.location.pathname.replace(/\/+$/, '');
+function apiUrl(path) { return `${BASE_PATH}${path}`; }
+
+let currentSession = null;
+let state = null;
+let currentStep = 1;
+let unlinkedIdx = 0;
+let doubtIdx = 0;
+let doubtFilter = 'all';
+let finalViewMode = 'tree';
+let collapsedNodes = new Set();
+let cropExpanded = false;
+let toastTimer = null;
+
+function normAr(s) {
+  return (s || '')
+    .replace(/[\u064B-\u065F\u0670\u0640]/g, '')
+    .replace(/[أإآٱ]/g, 'ا')
+    .replace(/ى/g, 'ي')
+    .replace(/ة/g, 'ه')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function searchFathers(query, excludeId) {
+  const nq = normAr(query);
+  if (!nq || !state) return [];
+  const scored = [];
+  for (const x of state.individuals) {
+    if (x.id === excludeId) continue;
+    const nn = normAr(x.name);
+    const nf = normAr(x.full_ancestral_name);
+    let rank = 99;
+    if (nn === nq) rank = 0;
+    else if (nn.startsWith(nq)) rank = 1;
+    else if (nn.includes(nq)) rank = 2;
+    else if (nf.includes(nq)) rank = 3;
+    if (rank < 99) scored.push({ rank, node: x });
+  }
+  scored.sort((a, b) => a.rank - b.rank || (b.node.descendant_count || 0) - (a.node.descendant_count || 0));
+  return scored.map(s => s.node);
+}
+
+function showToast(msg) {
+  const el = document.getElementById('impactToast');
+  el.innerHTML = msg;
+  el.style.display = 'block';
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { el.style.display = 'none'; }, 4200);
+}
+
+function fmtSec(s) {
+  if (s === null || s === undefined) return 'جاري التقدير...';
+  const n = Math.max(0, Math.round(s));
+  if (n < 60) return `${n} ثانية`;
+  const m = Math.floor(n / 60), r = n % 60;
+  return r ? `${m} دقيقة و ${r} ثانية` : `${m} دقيقة`;
+}
+
+function onFilePicked(input) {
+  const f = input.files[0];
+  if (f) {
+    document.getElementById('fileLabel').textContent = `✅ ${f.name} (${(f.size/1024/1024).toFixed(1)} MB)`;
+    document.getElementById('uploadZone').classList.add('has-file');
+  }
+}
+
+async function init() {
+  const r = await fetch(apiUrl('/api/sessions'));
+  const d = await r.json();
+  const sel = document.getElementById('sessionSelect');
+  sel.innerHTML = d.sessions.map(s => `<option value="${s.id}">${s.id} (${s.total_individuals})</option>`).join('');
+  if (d.sessions.length && !currentSession) {
+    await loadSession(d.sessions[0].id, false);
+  }
+}
+
+async function loadSession(sid, jumpSmart = true) {
+  if (!sid) return;
+  currentSession = sid;
+  document.getElementById('sessionSelect').value = sid;
+  const r = await fetch(apiUrl(`/api/sessions/${sid}`));
+  state = await r.json();
+  recalcFullNames();
+
+  // Pre-fill Step 1 fields from saved anchors so user can tweak & re-anchor effortlessly
+  const inp = (state.anchor_report && state.anchor_report.input) || {};
+  document.getElementById('mRoot').value = inp.root_name || '';
+  document.getElementById('mAncestors').value = (inp.root_ancestors || []).join('، ');
+  document.getElementById('mChildren').value = (inp.root_children || []).join('، ');
+  document.getElementById('mSurname').value = (state.metadata && state.metadata.family_surname) || '';
+  document.getElementById('reanchorBox').style.display = 'block';
+
+  unlinkedIdx = 0;
+  doubtIdx = 0;
+  updateStepperBadges();
+  if (jumpSmart) {
+    const unl = getUnlinkedList();
+    const dbt = getDoubtList();
+    if (unl.length > 0) goStep(2);
+    else if (dbt.length > 0) goStep(3);
+    else goStep(4);
+  } else {
+    goStep(currentStep);
+  }
+}
+
+function goStep(n) {
+  currentStep = n;
+  cropExpanded = false;
+  [1, 2, 3, 4].forEach(i => {
+    document.getElementById('step' + i).style.display = i === n ? '' : 'none';
+    const pill = document.getElementById('sp' + i);
+    pill.classList.toggle('active', i === n);
+  });
+  if (n === 2) renderUnlinkedStep();
+  if (n === 3) renderDoubtStep();
+  if (n === 4) renderFinalStep();
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+function recalcFullNames() {
+  if (!state) return;
+  const byId = Object.fromEntries(state.individuals.map(n => [n.id, n]));
+  const sur = (state.metadata && state.metadata.family_surname) || '';
+  const chMap = {};
+  for (const n of state.individuals) {
+    if (n.father_id && byId[n.father_id]) (chMap[n.father_id] = chMap[n.father_id] || []).push(n.id);
+  }
+  const memo = {};
+  function dCount(id, seen) {
+    if (memo[id] !== undefined) return memo[id];
+    if (seen.has(id)) return 0;
+    seen.add(id);
+    const c = (chMap[id] || []).reduce((acc, cid) => acc + 1 + dCount(cid, seen), 0);
+    memo[id] = c;
+    return c;
+  }
+  for (const ind of state.individuals) {
+    ind.descendant_count = dCount(ind.id, new Set());
+    const parts = [];
+    let cur = ind;
+    const seen = new Set();
+    while (cur && !seen.has(cur.id) && parts.length < 25) {
+      seen.add(cur.id);
+      if (cur.name) parts.push(cur.name.trim());
+      cur = cur.father_id ? byId[cur.father_id] : null;
+    }
+    let full = parts.join(' بن ');
+    if (sur && full && !full.endsWith(sur)) full += ' ' + sur;
+    ind.full_ancestral_name = full;
+  }
+}
+
+function wouldCreateCycle(childId, newFatherId) {
+  if (!newFatherId) return false;
+  if (newFatherId === childId) return true;
+  const byId = Object.fromEntries(state.individuals.map(n => [n.id, n]));
+  let cur = newFatherId;
+  const seen = new Set([childId]);
+  while (cur) {
+    if (seen.has(cur)) return true;
+    seen.add(cur);
+    cur = byId[cur]?.father_id || null;
+  }
+  return false;
+}
+
+function getUnlinkedList() {
+  if (!state) return [];
+  const disc = (state.anchor_report && state.anchor_report.unmatched && state.anchor_report.unmatched.disconnected_nodes) || [];
+  const existingIds = new Set(state.individuals.map(x => x.id));
+  return disc.filter(x => {
+    const uid = x.ui_id || ('r' + x.id);
+    if (!existingIds.has(uid)) return false;
+    const node = state.individuals.find(i => i.id === uid);
+    return node && !node.father_id;
+  });
+}
+
+function getDoubtList() {
+  if (!state) return [];
+  let list = state.individuals.filter(n =>
+    n.review_status !== 'approved' && !n.is_unlinked_head && ((n.doubt_spots && n.doubt_spots.length) || n.needs_review)
+  );
+  if (doubtFilter === 'name') list = list.filter(n => n.doubt_type === 'name' || n.doubt_type === 'both' || n.name_confidence < 0.85);
+  if (doubtFilter === 'relation') list = list.filter(n => n.doubt_type === 'relation' || n.doubt_type === 'both' || n.relationship_uncertain);
+  list.sort((a, b) => (b.descendant_count || 0) - (a.descendant_count || 0) || (a.name_confidence || 0) - (b.name_confidence || 0));
+  return list;
+}
+
+function updateStepperBadges() {
+  const unlCount = getUnlinkedList().length;
+  const dbtCount = state ? state.individuals.filter(n => n.review_status !== 'approved' && !n.is_unlinked_head && ((n.doubt_spots && n.doubt_spots.length) || n.needs_review)).length : 0;
+
+  const b2 = document.getElementById('bUnlinked');
+  b2.textContent = unlCount;
+  b2.style.display = unlCount > 0 ? 'inline-block' : 'none';
+  document.getElementById('sp2').classList.toggle('done', !!state && unlCount === 0);
+
+  const b3 = document.getElementById('bDoubts');
+  b3.textContent = dbtCount;
+  b3.style.display = dbtCount > 0 ? 'inline-block' : 'none';
+  document.getElementById('sp3').classList.toggle('done', !!state && dbtCount === 0);
+}
+
+async function persistEdits() {
+  if (!currentSession || !state) return;
+  const r = await fetch(apiUrl(`/api/sessions/${currentSession}/save`), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      individuals: state.individuals,
+      family_surname: (state.metadata && state.metadata.family_surname) || ''
+    })
+  });
+  const d = await r.json();
+  if (!r.ok) { alert(d.detail || 'فشل الحفظ'); return false; }
+  // Refresh lightweight session state (keeps anchor_report.completion fresh!)
+  const sr = await fetch(apiUrl(`/api/sessions/${currentSession}`));
+  state = await sr.json();
+  recalcFullNames();
+  updateStepperBadges();
+  return true;
+}
+
+/* ================= STEP 1: EXTRACT & REANCHOR ================= */
+function showProgress(pct, stage, elapsed, eta) {
+  document.getElementById('progressBanner').style.display = 'block';
+  document.getElementById('pbPct').textContent = `${Math.round(pct)}%`;
+  document.getElementById('pbStage').textContent = stage;
+  document.getElementById('pbElapsed').textContent = fmtSec(elapsed);
+  document.getElementById('pbEta').textContent = eta === 0 ? 'اكتمل!' : fmtSec(eta);
+  document.getElementById('pbBar').style.width = `${Math.min(100, Math.max(4, pct))}%`;
+}
+
+async function startExtraction() {
+  const file = document.getElementById('mFile').files[0];
+  const rootName = document.getElementById('mRoot').value.trim();
+  const rootKids = document.getElementById('mChildren').value.trim();
+  const rootAncs = document.getElementById('mAncestors').value.trim();
+  const surname = document.getElementById('mSurname').value.trim();
+
+  if (!file) return alert('يرجى اختيار ملف PDF أو صورة للشجرة أولًا');
+  if (!rootName) return alert('يرجى كتابة اسم جذر الشجرة');
+
+  showProgress(4, 'جاري رفع الملف وبدء المعالجة...', 0, null);
+  const fd = new FormData();
+  fd.append('file', file);
+  fd.append('family_surname', surname);
+  fd.append('root_name', rootName);
+  fd.append('root_ancestors', rootAncs);
+  fd.append('root_children', rootKids);
+
+  const r = await fetch(apiUrl('/api/extract/start'), { method: 'POST', body: fd });
+  const sd = await r.json();
+  if (!r.ok) {
+    document.getElementById('progressBanner').style.display = 'none';
+    return alert(sd.detail || 'فشل بدء الاستخراج');
+  }
+  const jobId = sd.job_id;
+  while (true) {
+    await new Promise(res => setTimeout(res, 1000));
+    const sr = await fetch(apiUrl(`/api/extract/status/${jobId}`));
+    const st = await sr.json();
+    if (st.status === 'running') {
+      showProgress(st.pct || 5, st.stage || 'جاري المعالجة...', st.elapsed_seconds || 0, st.eta_seconds);
+      continue;
+    }
+    if (st.status === 'error') {
+      document.getElementById('progressBanner').style.display = 'none';
+      return alert(st.error || 'حدث خطأ أثناء المعالجة');
+    }
+    showProgress(100, st.stage || 'اكتمل!', st.elapsed_seconds || 0, 0);
+    await init();
+    await loadSession(st.session_id, true);
+    showToast(`✅ اكتمل بناء الشجرة (${st.summary.total_individuals} فردًا) في ${fmtSec(st.elapsed_seconds)}!`);
+    setTimeout(() => { document.getElementById('progressBanner').style.display = 'none'; }, 3000);
+    break;
+  }
+}
+
+async function reanchorCurrent() {
+  if (!currentSession) return;
+  const rootName = document.getElementById('mRoot').value.trim();
+  const rootKids = document.getElementById('mChildren').value.trim();
+  const rootAncs = document.getElementById('mAncestors').value.trim();
+  const surname = document.getElementById('mSurname').value.trim();
+  if (!rootName) return alert('يرجى كتابة اسم جذر الشجرة');
+
+  const r = await fetch(apiUrl(`/api/sessions/${currentSession}/anchors`), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ root_name: rootName, root_ancestors: rootAncs, root_children: rootKids, family_surname: surname })
+  });
+  const d = await r.json();
+  if (!r.ok) return alert(d.detail || 'تعذّر إعادة الربط');
+  await loadSession(currentSession, true);
+  showToast('⚡ تم تحديث ربط الجذر والفروع وإعادة حساب الشجرة الكاملة فورًا!');
+}
+
+/* ================= STEP 2: UNLINKED WIZARD ================= */
+function renderUnlinkedStep() {
+  const box = document.getElementById('unlinkedContainer');
+  if (!state) { box.innerHTML = '<div class="card"><p>يرجى رفع شجرة أولًا.</p></div>'; return; }
+  const list = getUnlinkedList();
+  const comp = (state.anchor_report && state.anchor_report.completion) || {};
+
+  if (!list.length) {
+    box.innerHTML = `
+      <div class="card" style="text-align:center;padding:28px 16px">
+        <div style="font-size:40px;margin-bottom:8px">🎉</div>
+        <h2 style="color:var(--ok)">جميع الأسماء مربوطة بالجذر وفروعه!</h2>
+        <p class="sub">نسبة الترابط في الشجرة الآن <b>${comp.completion_pct ?? 100}%</b> (${comp.connected_to_root ?? state.individuals.length} فردًا حتى الورقة الأخيرة).</p>
+        <button class="btn primary full" onclick="goStep(3)">التالي: مراجعة الأسماء المشكوك فيها ←</button>
+      </div>`;
+    return;
+  }
+
+  if (unlinkedIdx >= list.length) unlinkedIdx = 0;
+  const item = list[unlinkedIdx];
+  const uid = item.ui_id || ('r' + item.id);
+  const pad = cropExpanded ? 240 : 130;
+  const cropUrl = apiUrl(`/api/sessions/${currentSession}/crop/${uid}?pad=${pad}&t=${Date.now()}`);
+
+  const suggHtml = (item.suggested_parents || []).map(sp => {
+    const spId = sp.ui_id || ('r' + sp.id);
+    return `<button class="sugg-btn" onclick="linkUnlinked('${uid}','${spId}','${(sp.name||'').replace(/'/g,"\\'")}',${item.affected||1})">
+      <div><b>🔗 ربط بـ: ${sp.name}</b><span>${(sp.full_name||'').slice(0,48)}</span></div>
+      <span style="color:var(--accent);font-weight:700;font-size:13px">اختيار ←</span>
+    </button>`;
+  }).join('');
+
+  box.innerHTML = `
+    <div class="card">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
+        <span class="pill err">لم يُربط بالجذر (${unlinkedIdx + 1} من ${list.length})</span>
+        <span class="pill impact">🔥 يؤثر على ${item.affected || 1} فرد</span>
+      </div>
+
+      <h2 style="font-size:20px;margin-bottom:4px">${item.name || 'غير مقروء'}</h2>
+      <p class="sub" style="margin-bottom:10px;color:#b91c1c">${item.reason || 'لم يستطع البرنامج ربطه بالجذر أو فروعه تلقائيًا'}</p>
+
+      <div class="crop-wrap">
+        <img src="${cropUrl}" alt="قصّة الفرع" />
+        <div class="crop-tools">
+          <button onclick="cropExpanded=!cropExpanded;renderUnlinkedStep()">${cropExpanded ? 'تقريب القصّة' : '🔍 توسيع الرؤية حول الغصن'}</button>
+        </div>
+      </div>
+
+      <div style="font-size:13px;font-weight:700;margin-bottom:6px">اختر الأب الصحيح لربط «${item.name}» ${item.affected > 1 ? `وجميع أبنائه (${item.affected})` : ''}:</div>
+      ${suggHtml || '<p style="font-size:12px;color:var(--muted)">ابحث عن الأب من الخانة أدناه:</p>'}
+
+      <div class="field" style="margin-top:8px">
+        <input type="text" id="unlFatherSearch" placeholder="🔎 أو ابحث عن أي أب آخر بالاسم..." oninput="filterParentPick('unlFatherSearch','unlFatherHits','${uid}',${item.affected||1})" />
+        <div id="unlFatherHits" style="margin-top:6px"></div>
+      </div>
+
+      <div class="btn-row" style="margin-top:10px">
+        <button class="btn danger sm" onclick="excludeSubtreeAndNext('${uid}')">✕ تجاوز واستبعاد من GEDCOM</button>
+        <button class="btn soft sm" onclick="unlinkedIdx=(unlinkedIdx+1)%${list.length};renderUnlinkedStep()">تأجيل ←</button>
+      </div>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:8px;margin-top:8px">
+      <button class="btn danger sm full" onclick="excludeAllRemainingUnlinked()">🧹 تجاوز جميع غير المربوطين (${list.length}) واستبعادهم من الشجرة</button>
+      <button class="btn sm soft full" onclick="goStep(3)">الانتقال للخطوة التالية (مراجعة الشكوك) ←</button>
+    </div>`;
+}
+
+async function excludeSubtreeAndNext(uid) {
+  const n = state.individuals.find(x => x.id === uid);
+  if (!n) return;
+  const toRemove = new Set([uid]);
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (const x of state.individuals) {
+      if (!toRemove.has(x.id) && x.father_id && toRemove.has(x.father_id)) {
+        toRemove.add(x.id);
+        changed = true;
+      }
+    }
+  }
+  state.individuals = state.individuals.filter(x => !toRemove.has(x.id));
+  recalcFullNames();
+  await persistEdits();
+  showToast(`🧹 تم تجاوز واستبعاد «${n.name}» (${toRemove.size} فرد خارج الجذر) من ملف GEDCOM.`);
+  renderUnlinkedStep();
+}
+
+async function excludeAllRemainingUnlinked() {
+  const list = getUnlinkedList();
+  if (!list.length) return goStep(3);
+  if (!confirm(`سيتم تجاوز واستبعاد ${list.length} فرع غير مربوط بالجذر من ملف GEDCOM. هل تريد المتابعة؟`)) return;
+  const toRemove = new Set(list.map(x => x.ui_id || ('r' + x.id)));
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (const x of state.individuals) {
+      if (!toRemove.has(x.id) && x.father_id && toRemove.has(x.father_id)) {
+        toRemove.add(x.id);
+        changed = true;
+      }
+    }
+  }
+  state.individuals = state.individuals.filter(x => !toRemove.has(x.id));
+  recalcFullNames();
+  await persistEdits();
+  showToast(`✅ تم استبعاد ${toRemove.size} عنصرًا غير مربوط بالجذر — الشجرة الآن مربوطة 100% بالجذر!`);
+  goStep(3);
+}
+
+function filterParentPick(inputId, outId, childUid, affected) {
+  const q = (document.getElementById(inputId).value || '').trim();
+  const out = document.getElementById(outId);
+  if (!q) { out.innerHTML = ''; return; }
+  const hits = searchFathers(q, childUid);
+  if (!hits.length) {
+    out.innerHTML = '<div style="font-size:12px;color:var(--muted);padding:6px">لا توجد نتائج مطابقة</div>';
+    return;
+  }
+  out.innerHTML = `<div style="font-size:11px;color:var(--muted);margin-bottom:4px">تم العثور على ${hits.length} نتيجة${hits.length > 25 ? ' (أول 25)' : ''}:</div>
+    <div class="search-hits-box">` + hits.slice(0, 25).map(h => `
+    <button class="sugg-btn" style="padding:8px 10px" onclick="linkUnlinked('${childUid}','${h.id}','${(h.name||'').replace(/'/g,"\\'")}',${affected})">
+      <div><b style="font-size:13px">${h.name}</b><span>${(h.full_ancestral_name||'').slice(0,55)}</span></div>
+      <span style="color:var(--primary);font-size:12px;font-weight:700">ربط ←</span>
+    </button>`).join('') + `</div>`;
+}
+
+async function linkUnlinked(childUid, fatherUid, fatherName, affected) {
+  if (wouldCreateCycle(childUid, fatherUid)) return alert('لا يمكن الربط بهذا الأب لأنه سيؤدي إلى دورة نسب دائرية.');
+  const n = state.individuals.find(x => x.id === childUid);
+  if (!n) return;
+  n.father_id = fatherUid;
+  n.relationship_uncertain = false;
+  n.is_unlinked_head = false;
+  n.doubt_spots = (n.doubt_spots || []).filter(s => !s.includes('لم يستطع البرنامج ربطه'));
+  recalcFullNames();
+  const ok = await persistEdits();
+  if (!ok) return;
+  const pct = (state.anchor_report && state.anchor_report.completion && state.anchor_report.completion.completion_pct) ?? 100;
+  showToast(`✅ تم ربط <b>«${n.name}»</b> بـ <b>«${fatherName}»</b> — أُلحق <b>${affected}</b> فردًا وتحدّثت أسماؤهم في GEDCOM! (الاكتمال الآن: <b>${pct}%</b>)`);
+  renderUnlinkedStep();
+}
+
+/* ================= STEP 3: DOUBTS WIZARD WITH LIVE IMPACT ================= */
+function setDoubtFilter(f) {
+  doubtFilter = f;
+  doubtIdx = 0;
+  document.getElementById('dfAll').classList.toggle('active', f === 'all');
+  document.getElementById('dfName').classList.toggle('active', f === 'name');
+  document.getElementById('dfRel').classList.toggle('active', f === 'relation');
+  renderDoubtStep();
+}
+
+function renderDoubtStep() {
+  const box = document.getElementById('doubtContainer');
+  if (!state) { box.innerHTML = '<div class="card"><p>يرجى رفع شجرة أولًا.</p></div>'; return; }
+  const list = getDoubtList();
+  if (!list.length) {
+    box.innerHTML = `
+      <div class="card" style="text-align:center;padding:28px 16px">
+        <div style="font-size:40px;margin-bottom:8px">✅</div>
+        <h2 style="color:var(--ok)">لا توجد أسماء أو علاقات مشكوك فيها!</h2>
+        <p class="sub">أصبحت شجرتك نظيفة وجاهزة للمعاينة والتصدير إلى ملف GEDCOM.</p>
+        <button class="btn primary full" onclick="goStep(4)">الانتقال للمعاينة وتحميل GEDCOM ←</button>
+      </div>`;
+    return;
+  }
+
+  if (doubtIdx >= list.length) doubtIdx = 0;
+  const n = list[doubtIdx];
+  const byId = Object.fromEntries(state.individuals.map(x => [x.id, x]));
+  const father = n.father_id ? byId[n.father_id] : null;
+  const incFather = cropExpanded ? 'true' : 'false';
+  const pad = cropExpanded ? 90 : 28;
+  const cropUrl = apiUrl(`/api/sessions/${currentSession}/crop/${n.id}?pad=${pad}&include_father=${incFather}&t=${Date.now()}`);
+
+  const spotsHtml = (n.doubt_spots && n.doubt_spots.length ? n.doubt_spots : [n.uncertainty_reason || 'يحتاج مراجعة سريعة'])
+    .map(s => `<span class="pill warn" style="margin:2px">⚠️ ${s}</span>`).join(' ');
+
+  const altsHtml = (n.alternatives || []).slice(0, 4).map(a =>
+    `<span class="chip" onclick="applyAltQuick('${a.text.replace(/'/g,"\\'")}')">${a.text}</span>`
+  ).join('');
+
+  box.innerHTML = `
+    <div class="card">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;flex-wrap:wrap;gap:6px">
+        <span class="pill warn">مراجعة (${doubtIdx + 1} من ${list.length})</span>
+        ${n.descendant_count ? `<span class="pill impact">يؤثر على ${n.descendant_count + 1} فردًا</span>` : `<span class="pill ok">ورقة نهائية</span>`}
+      </div>
+
+      <div style="margin-bottom:10px">${spotsHtml}</div>
+
+      <div class="crop-wrap">
+        <img src="${cropUrl}" alt="قصّة الاسم" />
+        <div class="crop-tools">
+          <button onclick="cropExpanded=!cropExpanded;renderDoubtStep()">${cropExpanded ? 'تقريب على الاسم' : '🔍 عرض الأب والغصن'}</button>
+        </div>
+      </div>
+
+      <div class="field" style="margin-bottom:8px">
+        <label>الاسم (عدّله مباشرة وشاهد أثر التعديل فورًا):</label>
+        <input type="text" id="doubtNameInput" value="${(n.name||'').replace(/"/g,'&quot;')}" oninput="updateLiveImpact('${n.id}')" />
+      </div>
+
+      ${altsHtml ? `<div style="margin-bottom:8px"><span style="font-size:11px;color:var(--muted)">قراءات بديلة (اضغط للاختيار):</span><br/>${altsHtml}</div>` : ''}
+
+      <div class="live-preview" id="liveImpactBox"></div>
+
+      <details class="opt-box" style="margin-top:8px">
+        <summary>🔗 الأب الحالي: ${father ? father.name : 'بدون أب (جذر)'} — اضغط لتغيير الأب</summary>
+        <div class="field" style="margin-top:8px;margin-bottom:0">
+          <input type="text" id="doubtFatherSearch" placeholder="ابحث عن الأب الصحيح بالاسم..." oninput="filterDoubtFather('${n.id}')" />
+          <div id="doubtFatherHits" style="margin-top:6px"></div>
+        </div>
+      </details>
+
+      <div class="btn-row" style="margin-top:10px">
+        <button class="btn ok" onclick="approveDoubt('${n.id}')">✓ اعتماد وحفظ ←</button>
+      </div>
+      <div class="btn-row" style="margin-top:8px">
+        <button class="btn danger sm" onclick="deleteNodeAndNext('${n.id}', 3)">🗑 حذف</button>
+        <button class="btn soft sm" onclick="doubtIdx=(doubtIdx+1)%${list.length};cropExpanded=false;renderDoubtStep()">تخطي ←</button>
+      </div>
+    </div>
+    <div style="text-align:center">
+      <button class="btn sm soft" onclick="goStep(4)">الانتقال مباشرة لتحميل GEDCOM ←</button>
+    </div>`;
+
+  updateLiveImpact(n.id);
+}
+
+function applyAltQuick(txt) {
+  const inp = document.getElementById('doubtNameInput');
+  if (inp) { inp.value = txt; inp.dispatchEvent(new Event('input')); }
+}
+
+function updateLiveImpact(uid) {
+  const n = state.individuals.find(x => x.id === uid);
+  if (!n) return;
+  const newName = (document.getElementById('doubtNameInput').value || '').trim() || n.name;
+  const byId = Object.fromEntries(state.individuals.map(x => [x.id, x]));
+  const sur = (state.metadata && state.metadata.family_surname) || '';
+  const parts = [newName];
+  let cur = n.father_id ? byId[n.father_id] : null;
+  const seen = new Set([n.id]);
+  while (cur && !seen.has(cur.id) && parts.length < 15) {
+    seen.add(cur.id);
+    if (cur.name) parts.push(cur.name.trim());
+    cur = cur.father_id ? byId[cur.father_id] : null;
+  }
+  let full = parts.join(' بن ');
+  if (sur && !full.endsWith(sur)) full += ' ' + sur;
+
+  // Show 2 direct children example impact if any
+  const kids = state.individuals.filter(x => x.father_id === uid).slice(0, 2);
+  const impactNote = n.descendant_count
+    ? `<div class="desc-ex">✨ سيُحدَّث تلقائيًا نسب <b>${n.descendant_count}</b> ابنًا وحفيدًا${kids.length ? ` (مثل: ${kids.map(k => `${k.name} بن ${newName}`).join('، ')})` : ''}.</div>`
+    : `<div class="desc-ex">الاسم جاهز للإدراج المباشر في ملف GEDCOM.</div>`;
+
+  document.getElementById('liveImpactBox').innerHTML = `
+    <div style="font-size:11px;color:var(--muted)">معاينة الاسم الكامل بعد التعديل:</div>
+    <div class="full-nm">${full}</div>
+    ${impactNote}`;
+}
+
+function filterDoubtFather(childUid) {
+  const q = (document.getElementById('doubtFatherSearch').value || '').trim();
+  const out = document.getElementById('doubtFatherHits');
+  if (!q) { out.innerHTML = ''; return; }
+  const hits = searchFathers(q, childUid);
+  if (!hits.length) {
+    out.innerHTML = '<div style="font-size:12px;color:var(--muted);padding:4px">لا توجد نتائج</div>';
+    return;
+  }
+  out.innerHTML = `<div style="font-size:11px;color:var(--muted);margin-bottom:4px">تم العثور على ${hits.length} نتيجة:</div>
+    <div class="search-hits-box">` + hits.slice(0, 25).map(h => `
+    <button class="sugg-btn" style="padding:8px 10px" onclick="changeDoubtFather('${childUid}','${h.id}','${(h.name||'').replace(/'/g,"\\'")}')">
+      <div><b style="font-size:13px">${h.name}</b><span>${(h.full_ancestral_name||'').slice(0,55)}</span></div>
+      <span style="color:var(--primary);font-size:12px;font-weight:700">تعيين كأب</span>
+    </button>`).join('') + `</div>`;
+}
+
+async function changeDoubtFather(childUid, fatherUid, fatherName) {
+  if (wouldCreateCycle(childUid, fatherUid)) return alert('لا يمكن تعيين هذا الأب لأنه يؤدي إلى دورة نسب.');
+  const n = state.individuals.find(x => x.id === childUid);
+  if (!n) return;
+  n.father_id = fatherUid;
+  n.relationship_uncertain = false;
+  recalcFullNames();
+  await persistEdits();
+  showToast(`✅ تم تغيير أب <b>«${n.name}»</b> إلى <b>«${fatherName}»</b> وتحديث نسب جميع أبنائه!`);
+  renderDoubtStep();
+}
+
+async function approveDoubt(uid) {
+  const n = state.individuals.find(x => x.id === uid);
+  if (!n) return;
+  const oldName = n.name;
+  const newName = (document.getElementById('doubtNameInput').value || '').trim();
+  if (newName) n.name = newName;
+  n.review_status = 'approved';
+  n.needs_review = false;
+  n.relationship_uncertain = false;
+  n.doubt_spots = [];
+  recalcFullNames();
+  const ok = await persistEdits();
+  if (!ok) return;
+  const changed = oldName !== n.name;
+  showToast(changed
+    ? `✅ تم تصحيح <b>«${oldName}» ← «${n.name}»</b> وتحديث نسب <b>${(n.descendant_count||0)+1}</b> فردًا في GEDCOM!`
+    : `✅ تم اعتماد <b>«${n.name}»</b>!`);
+  cropExpanded = false;
+  renderDoubtStep();
+}
+
+async function deleteNodeAndNext(uid, stepNum) {
+  const n = state.individuals.find(x => x.id === uid);
+  if (!n) return;
+  if (n.descendant_count > 0 && !confirm(`«${n.name}» له ${n.descendant_count} ابن/حفيد. هل أنت متأكد من حذفه؟`)) return;
+  state.individuals = state.individuals.filter(x => x.id !== uid);
+  state.individuals.forEach(x => { if (x.father_id === uid) x.father_id = null; });
+  recalcFullNames();
+  await persistEdits();
+  showToast(`🗑 تم حذف «${n.name}» وتحديث الشجرة.`);
+  if (stepNum === 2) renderUnlinkedStep();
+  else if (stepNum === 3) renderDoubtStep();
+  else renderFinalStep();
+}
+
+/* ================= STEP 4: FINAL PREVIEW & EXPORT ================= */
+function renderFinalStep() {
+  if (!state) return;
+  const comp = (state.anchor_report && state.anchor_report.completion) || {};
+  const rep = state.anchor_report || {};
+  const m = rep.matched || {};
+
+  document.getElementById('finalKpis').innerHTML = `
+    <div class="kpi"><div class="v">${state.individuals.length}</div><div class="l">إجمالي الأفراد في GEDCOM</div></div>
+    <div class="kpi"><div class="v" style="color:${(comp.unlinked_total_people||0)?'#d97706':'#15803d'}">${comp.completion_pct ?? 100}%</div><div class="l">اكتمال الترابط من الجذر</div></div>
+    <div class="kpi"><div class="v">${comp.max_depth ?? '—'}</div><div class="l">عدد الأجيال حتى آخر ورقة</div></div>
+    <div class="kpi"><div class="v" style="color:var(--ok)">${state.metadata.gedcom_valid ? 'صالح ✓' : 'مراجعة'}</div><div class="l">صلاحية GEDCOM 5.5.1</div></div>`;
+
+  const kidsHtml = (m.children || []).map(c => `<span class="chip">${c.expected} (${c.affected})</span>`).join(' ');
+  const unmKids = ((rep.unmatched && rep.unmatched.expected_children) || []).map(c => `<span class="pill err">${c.expected}</span>`).join(' ');
+  document.getElementById('anchorSummaryCard').innerHTML = `
+    <h2>📌 ملخص الجذر والفروع المثبّتة</h2>
+    <p style="font-size:13px;margin:4px 0"><b>الجذر:</b> ${m.root ? `${m.root.expected}` : 'غير محدد'}</p>
+    <p style="font-size:13px;margin:6px 0"><b>الفروع المربوطة بالجذر:</b><br/>${kidsHtml || '—'}</p>
+    ${unmKids ? `<p style="font-size:13px;margin:6px 0;color:var(--err)"><b>فروع لم يُعثر عليها في الصورة:</b> ${unmKids}</p>` : ''}
+    ${comp.auto_excluded_artifacts ? `<p style="font-size:11px;color:var(--muted);margin:6px 0 0">تم تجاهل ${comp.auto_excluded_artifacts} عنصر غير مقروء تلقائيًا للحفاظ على نظافة الشجرة.</p>` : ''}`;
+
+  renderFinalTree();
+}
+
+function setFinalViewMode(mode) {
+  finalViewMode = mode;
+  document.getElementById('vmTree').classList.toggle('active', mode === 'tree');
+  document.getElementById('vmList').classList.toggle('active', mode === 'list');
+  document.getElementById('treeControlsBar').style.display = mode === 'tree' ? 'flex' : 'none';
+  renderFinalTree();
+}
+
+function toggleAllTreeNodes(collapse) {
+  collapsedNodes.clear();
+  if (collapse && state) {
+    const byId = Object.fromEntries(state.individuals.map(n => [n.id, n]));
+    for (const n of state.individuals) {
+      if (n.father_id && byId[n.father_id]) collapsedNodes.add(n.id);
+    }
+  }
+  renderFinalTree();
+}
+
+function toggleTreeNode(uid, ev) {
+  ev.stopPropagation();
+  if (collapsedNodes.has(uid)) collapsedNodes.delete(uid);
+  else collapsedNodes.add(uid);
+  renderFinalTree();
+}
+
+function renderFinalTree() {
+  if (!state) return;
+  const q = (document.getElementById('treeSearch').value || '').trim();
+  const nq = normAr(q);
+  const el = document.getElementById('finalTreeList');
+
+  if (finalViewMode === 'list') {
+    el.className = 'tree-list';
+    const list = q ? searchFathers(q, '__NONE__') : state.individuals;
+    el.innerHTML = list.slice(0, 150).map(n => `
+      <div class="tree-item" onclick="openEditSheet('${n.id}')">
+        <div>
+          <b>${n.name}</b>
+          <div class="path">${(n.full_ancestral_name||'').slice(0,68)}</div>
+        </div>
+        <span style="font-size:11px;color:var(--primary);font-weight:700;white-space:nowrap">تعديل ✎</span>
+      </div>`).join('') + (list.length > 150 ? `<div style="text-align:center;font-size:12px;color:var(--muted);padding:8px">يُعرض أول 150 من ${list.length} — اكتب الاسم في البحث أعلاه للوصول الفوري</div>` : '');
+    return;
+  }
+
+  // Interactive Hierarchical Tree Mode
+  el.className = 'tv-wrap';
+  const byId = Object.fromEntries(state.individuals.map(n => [n.id, n]));
+  const chMap = {};
+  const roots = [];
+  for (const n of state.individuals) {
+    if (n.father_id && byId[n.father_id]) {
+      (chMap[n.father_id] = chMap[n.father_id] || []).push(n);
+    } else {
+      roots.push(n);
+    }
+  }
+  roots.sort((a, b) => (b.descendant_count || 0) - (a.descendant_count || 0));
+
+  function buildNode(n, depth, isRoot) {
+    if (depth > 25) return '';
+    const kids = chMap[n.id] || [];
+    const selfMatch = nq && (normAr(n.name).includes(nq) || normAr(n.full_ancestral_name).includes(nq));
+    const childHtmls = kids.map(k => buildNode(k, depth + 1, false)).filter(Boolean);
+    if (nq && !selfMatch && !childHtmls.length) return '';
+
+    const isCol = !nq && collapsedNodes.has(n.id);
+    const hasKids = kids.length > 0;
+    const toggleBtn = hasKids
+      ? `<button class="tv-toggle" onclick="toggleTreeNode('${n.id}', event)">${isCol ? '+' : '−'}</button>`
+      : `<span style="width:24px;text-align:center;color:var(--muted);font-size:11px">•</span>`;
+    const badge = n.descendant_count ? `<span class="pill ok" style="padding:2px 7px;font-size:10px">${n.descendant_count}</span>` : '';
+    const warnDot = (n.needs_review && n.review_status !== 'approved') ? `<span class="pill warn" style="padding:2px 6px;font-size:10px">مراجعة</span>` : '';
+
+    return `<div class="tv-node ${isRoot ? 'root-node' : ''}">
+      <div class="tv-row ${selfMatch ? 'match-hi' : ''}" onclick="openEditSheet('${n.id}')">
+        <div style="display:flex;align-items:center;gap:7px">
+          ${toggleBtn}
+          <div>
+            <b style="font-size:14px">${n.name}</b>
+            ${isRoot ? '<span class="pill impact" style="padding:1px 7px;font-size:10px;margin-right:4px">الجذر</span>' : ''}
+          </div>
+        </div>
+        <div style="display:flex;align-items:center;gap:5px">
+          ${warnDot}${badge}
+          <span style="font-size:11px;color:var(--primary);font-weight:700">✎</span>
+        </div>
+      </div>
+      ${hasKids ? `<div class="tv-children ${isCol ? 'collapsed' : ''}">${childHtmls.join('')}</div>` : ''}
+    </div>`;
+  }
+
+  el.innerHTML = roots.map(r => buildNode(r, 0, true)).filter(Boolean).join('') || '<p style="text-align:center;color:var(--muted)">لا توجد نتائج مطابقة</p>';
+}
+
+function openEditSheet(uid) {
+  const n = state.individuals.find(x => x.id === uid);
+  if (!n) return;
+  const byId = Object.fromEntries(state.individuals.map(x => [x.id, x]));
+  const father = n.father_id ? byId[n.father_id] : null;
+  const cropUrl = apiUrl(`/api/sessions/${currentSession}/crop/${n.id}?pad=70&include_father=true&t=${Date.now()}`);
+
+  document.getElementById('editSheetBody').innerHTML = `
+    <div class="crop-wrap" style="max-height:200px"><img src="${cropUrl}" /></div>
+    <div class="field">
+      <label>الاسم</label>
+      <input type="text" id="shName" value="${(n.name||'').replace(/"/g,'&quot;')}" />
+    </div>
+    <div class="field">
+      <label>الأب الحالي: ${father ? father.name : 'بدون أب (جذر)'}</label>
+      <input type="text" id="shFatherSearch" placeholder="ابحث لتغيير الأب..." oninput="filterSheetFather('${n.id}')" />
+      <div id="shFatherHits" style="margin-top:6px"></div>
+    </div>
+    <div class="btn-row">
+      <button class="btn primary" onclick="saveSheetEdit('${n.id}')">✓ حفظ التعديل وتحديث الأحفاد</button>
+      <button class="btn danger sm" style="flex:0" onclick="closeEditSheet();deleteNodeAndNext('${n.id}',4)">حذف</button>
+    </div>`;
+  document.getElementById('editSheet').classList.add('open');
+}
+
+function filterSheetFather(childUid) {
+  const q = (document.getElementById('shFatherSearch').value || '').trim();
+  const out = document.getElementById('shFatherHits');
+  if (!q) { out.innerHTML = ''; return; }
+  const hits = searchFathers(q, childUid);
+  out.innerHTML = hits.length
+    ? `<div class="search-hits-box">` + hits.slice(0, 25).map(h => `
+      <button class="sugg-btn" style="padding:7px 10px" onclick="setSheetFather('${childUid}','${h.id}','${(h.name||'').replace(/'/g,"\\'")}')">
+        <div><b style="font-size:13px">${h.name}</b><span>${(h.full_ancestral_name||'').slice(0,55)}</span></div>
+        <span style="color:var(--primary);font-size:12px">اختيار</span>
+      </button>`).join('') + `</div>`
+    : '<div style="font-size:12px;color:var(--muted)">لا توجد نتائج</div>';
+}
+
+async function setSheetFather(childUid, fatherUid, fatherName) {
+  if (wouldCreateCycle(childUid, fatherUid)) return alert('لا يمكن تعيين هذا الأب (دورة نسب).');
+  const n = state.individuals.find(x => x.id === childUid);
+  if (!n) return;
+  n.father_id = fatherUid;
+  n.relationship_uncertain = false;
+  recalcFullNames();
+  await persistEdits();
+  closeEditSheet();
+  renderFinalStep();
+  showToast(`✅ تم تحديث أب «${n.name}» إلى «${fatherName}» وتحديث نسب جميع أبنائه!`);
+}
+
+async function saveSheetEdit(uid) {
+  const n = state.individuals.find(x => x.id === uid);
+  if (!n) return;
+  const val = (document.getElementById('shName').value || '').trim();
+  if (val) n.name = val;
+  n.review_status = 'approved';
+  n.needs_review = false;
+  n.doubt_spots = [];
+  recalcFullNames();
+  await persistEdits();
+  closeEditSheet();
+  renderFinalStep();
+  showToast(`✅ تم حفظ «${n.name}» وتحديث ملف GEDCOM وجميع أحفاده (${n.descendant_count||0})!`);
+}
+
+function closeEditSheet() { document.getElementById('editSheet').classList.remove('open'); }
+function openArtworkModal() {
+  if (!currentSession) return;
+  document.getElementById('fullArtImg').src = apiUrl(`/api/sessions/${currentSession}/image?max_dim=2400`);
+  document.getElementById('artSheet').classList.add('open');
+}
+function closeArtSheet() { document.getElementById('artSheet').classList.remove('open'); }
+
+function exportFile(fmt, mode) {
+  if (!currentSession) return;
+  window.open(apiUrl(`/api/sessions/${currentSession}/export/${fmt}?mode=${mode}`), '_blank');
+}
+
+init();
+</script>
+</body>
+</html>
