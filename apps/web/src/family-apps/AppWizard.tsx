@@ -7,6 +7,7 @@ import { getDraft, publishApp, saveDraft, type FamilyAppBranding, type FamilyApp
 import { getFamily } from '../pages/api';
 import { clearPreviewRestore, peekPreviewRestore, startAppPreview, drawBrandIcons } from './branding';
 import { QrCode } from '../frame/QrCode';
+import { track } from '../frame/analytics';
 import {
   AppBrandIcon,
   CORE_MODULE_LABELS,
@@ -252,7 +253,7 @@ export function AppWizard({ groupId, search }: { groupId?: string; search?: stri
       }
       setConfirmOpen(false);
       setNotice('نُشر التطبيق وحُفظت نسخته بنجاح.');
-      if (wasFirst) setCelebrate(true);
+      if (wasFirst) { setCelebrate(true); track('family_app_published', { first: true }); }
     } catch (e) {
       const code = e instanceof ApiError ? e.code : 'unknown';
       if (code === 'address_locked') setAddressLocked(true);
@@ -261,7 +262,7 @@ export function AppWizard({ groupId, search }: { groupId?: string; search?: stri
       if (fresh && fresh.status === 'published' && fresh.publishedRevisionId && fresh.publishedRevisionId !== before?.publishedRevisionId && !fresh.hasUnpublishedDraft) {
         setConfirmOpen(false);
         setNotice('نُشر التطبيق وحُفظت نسخته بنجاح.');
-        if (wasFirst) setCelebrate(true);
+        if (wasFirst) { setCelebrate(true); track('family_app_published', { first: true }); }
         return;
       }
       const known = ['subdomain_taken', 'subdomain_invalid', 'contrast_too_low', 'address_locked'].includes(code);

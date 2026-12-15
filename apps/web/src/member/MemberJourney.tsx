@@ -12,6 +12,7 @@ import { answerClaim, claim, joinErrorText, joinStatus, linkInfo, match, type Cl
 import { bindPendingPush, dropPendingBind, enableDeviceLocalPush, flushPushException, hasPendingBind, isAndroid, isIos, isStandalone, pushConfig, recordPushException } from '../notifications/push';
 import { getProfile } from '../profile/api';
 import { ar, attemptsText, Brand, BrandIcon, centralHref, generalHref, HelpSheet, MScreen, MTitle, nameOf, SettingsSteps, shortOf } from './parts';
+import { track } from '../frame/analytics';
 
 // #265 P1: the relative's journey in a family app, as the approved prototype (member.tsx, U03/U04) shows it, built on the
 // existing services only (D-268): the family link /f/<slug> and the personal invite /i/<token> on the family's own host →
@@ -95,6 +96,8 @@ export function MemberJourney({ entry, fallback }: { entry: Entry; fallback?: Re
   const short = shortOf(app);
 
   const [screen, setScreen] = useState<Screen>(() => (installed ? 'splash' : entry.kind === 'personal' ? 'loading' : inApp ? 'wa-open' : 'invite'));
+  // Journey funnel (UX batch 0): the step name only, never what was typed.
+  useEffect(() => { track('family_app_step', { step: screen.replace(/-/g, '_'), installed }); }, [screen]);
   const [view, setView] = useState<InviteView | null>(null);
   const [total, setTotal] = useState<number | null>(null);
   const [signed, setSigned] = useState(false);

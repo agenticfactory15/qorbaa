@@ -15,6 +15,14 @@
 
 Summary: Integrated R1 release candidate is consolidated on branch `integration/family-apps-r1` (migrations `063–073`, covering `#240–#255` plus owner decisions `U-1..U-8`, `D-280..D-288`, complete `GAP-R5` / `#223` Stages 2–5, E3 consolidation, `U-4` security review & remediation, DB upgrade `001–062 -> 063–073`, 100k GEDCOM benchmark, Chromium Playwright/axe/`U-8` SW verification, and [FAMILY-APPS-INFRA-PLAN.md](operations/FAMILY-APPS-INFRA-PLAN.md)). Nothing is merged to `main` or deployed to production; remaining release gates are physical iOS/Android device verification (`U-2`), Codex verification (`U-4`), and owner-authorized merge/cutover (`U-3`, `U-6`).
 
+## 2026-12-15 · UX program from the journey study (D-295, branch `feat/ux-batch0`)
+
+- Owner walked study: five journeys plus the family app, by role, on a local synthetic stack at 375×812. The 40-item list and recommendations are in the conversation; D-295 records the rulings.
+- Batch 0 (this branch): `apps/web/src/ui/count.ts` gives Arabic number agreement («٥ نتائج», «١٤٩ اسمًا», «اسم واحد»); applied to search, data quality, family stats, import and join. Funnel events (step names only): `join_step`, `invite_step`, `family_app_step`, `family_app_published`.
+- Other batches run in their own sessions, branched from this one: founding + family app (1), invite/join (2), import review (3), native look (5), family hub (duplicate pages, in-laws page, item 30), several moderators.
+- Locally, member-journey and wizard vitest files fail on this Windows machine with and without these changes (localStorage and canvas in jsdom); CI is the reference.
+- Not done: the flaky auth test could not be identified from CI history; item 34 (mandatory notifications step did not show in the local installed-mode walk) needs a real phone.
+
 ## 2026-12-15 · /extracttree accuracy (PR #273, branch `feat/extracttree-endpoint`)
 
 - The owner supplied three real family trees with GEDCOMs and ruled that they may be used (the families consented). The files stay outside the repository; no names from them go into code, tests or commits.

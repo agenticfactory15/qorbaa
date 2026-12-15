@@ -14,6 +14,7 @@ import {
   type Pending, type Plan, type Preview, type FamilyChoice, type ReviewRow, type RollbackPreview,
 } from './api';
 import { BulkBar, CommitResult, DecisionsList, DeferredItems, ReviewList, SameCompare, yearsOf, type Selection } from './ImportReview';
+import { count, NOUNS } from '../ui/count';
 
 // GEDCOM import journey (UX-SPEC §8.4, FR-093, GEDCOM-IMPORT.md §3). Nothing is added before the member confirms;
 // «هو نفسه» and the anchor wait for a relative's confirmation (FR-026). No «ادمج الكل».
@@ -409,7 +410,7 @@ export function ImportScreen({ id: startId, intent }: { id?: string; intent?: 'a
               <p className="hint">افتح استيرادًا لترى ما أُضيف به، أو لتتراجع عنه كله إن ربطك بالشخص الخطأ.</p>
               <ul className="kids">
                 {past.map(x => (
-                  <li key={x.id}><a href={`/import/${x.id}`}><span className="nm">{x.fileName ?? 'ملف GEDCOM'}<small>{STATE_LABEL[x.state] ?? x.state} · {num(x.individuals)} شخصًا</small></span></a></li>
+                  <li key={x.id}><a href={`/import/${x.id}`}><span className="nm">{x.fileName ?? 'ملف GEDCOM'}<small>{STATE_LABEL[x.state] ?? x.state} · {count(x.individuals, NOUNS.person)}</small></span></a></li>
                 ))}
               </ul>
             </div>
@@ -634,7 +635,7 @@ export function ImportScreen({ id: startId, intent }: { id?: string; intent?: 'a
           <p className="hint">{p.fileName} · GEDCOM {p.version}</p>
           {p.blocking
             ? <p className="alert" role="alert">في الملف ما يمنع استيراده. صحّحه ثم ارفعه من جديد.</p>
-            : <div className="imp-ok" role="status"><b>الملف سليم</b><p>{num(p.counts.individuals)} شخصًا · {num(p.counts.generations)} أجيال{flagged > 0 ? ` · ${num(flagged)} ملاحظات للمراجعة` : ''}</p></div>}
+            : <div className="imp-ok" role="status"><b>الملف سليم</b><p>{count(p.counts.individuals, NOUNS.person)} · {num(p.counts.generations)} أجيال{flagged > 0 ? ` · ${num(flagged)} ملاحظات للمراجعة` : ''}</p></div>}
           {countsCard}
           {issuesCard}
           {notImportedCard}
@@ -654,7 +655,7 @@ export function ImportScreen({ id: startId, intent }: { id?: string; intent?: 'a
         {staged && !plan ? <>
           <button type="button" className="back-link" onClick={() => setStage('check')}>السابق</button>
           <Title>{anchorPick ? 'هل هذا أنت؟' : 'أين أنت في شجرة العائلة؟'}</Title>
-          <p className="hint">{p.fileName} · {num(c.individuals)} شخصًا</p>
+          <p className="hint">{p.fileName} · {count(c.individuals, NOUNS.person)}</p>
         </> : <>
         <Title>ما في الملف</Title>
         <p className="hint">{p.fileName} · GEDCOM {p.version}</p>
