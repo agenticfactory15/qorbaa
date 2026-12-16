@@ -27,7 +27,9 @@ describe('recovery #260 REC-06: wizard parity with the prototype', () => {
   it('summarises name, address and theme at the top', async () => {
     await open();
     const top = screen.getByRole('heading', { level: 1 }).closest('.card') as HTMLElement;
-    expect(top.textContent).toMatch(/تطبيق (عائلة )?الوادي/);
+    // Lead, owner ruling 2026-12-15 (D-295): the app's default name is the family name alone (item 10).
+    expect(top.textContent).toMatch(/الوادي/);
+    expect(top.textContent).not.toMatch(/تطبيق الوادي/);
     expect(top.textContent).toMatch(/\.qorbaa\.com/);
     expect(top.textContent).toMatch(/السمة: الأخضر الأصيل/);
   });

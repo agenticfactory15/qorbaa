@@ -3,7 +3,8 @@ import { toArabicDigits } from '@qurba/calendar';
 import { ChooseSignIn, Shell } from '../auth/AuthScreens';
 import { TribePicker } from './TribePicker';
 import { PeopleCount } from '../frame/PeopleCount';
-import { ApiError, googleHref, logout, signInHref } from '../auth/api';
+import { ApiError, getMe, googleHref, logout, signInHref } from '../auth/api';
+import { keepAppIntent, pendingAppFamily, publishReadyApp, wizardHref } from '../family-apps/founding';
 import { GoogleButton } from '../auth/GoogleButton';
 import { listImports } from '../imports/api';
 import { answerClaim, claim, claimChild, getFamilies, joinErrorText, joinStatus, linkInfo, match, startTree, type ClaimName, type JoinChallenge, type JoinStatus, type SameNameFamily } from './api';
@@ -111,24 +112,22 @@ export function JoinStatusView({ s }: { s: JoinStatus }) {
   );
 }
 
-/** #154 §6: «الخطوة س من ص» and the stage's name, for the path he is on: joining a family or founding one. */
-const PATHS = { join: ['العائلة', 'مكانك', 'التحقق', 'شجرتك'], found: ['العائلة', 'سجلك', 'إضافة الأفراد', 'التجهيز'] } as const;
-function Steps({ at, path = 'join' }: { at: 1 | 2 | 3 | 4; path?: keyof typeof PATHS }) {
-  const names = PATHS[path];
+/**
+ * #154 §6: «الخطوة س من ص» and the stage's name. Owner's study (D-295, item 6): one indicator whose four names never change
+ * mid-flow, whether he ends up joining a family or founding one (it replaced a second, three-step list for the app intent).
+ * Joining: family, name, the verification questions, the start. Founding: family and tribe, name, confirming the new tree, the start.
+ */
+const STEPS = ['العائلة', 'اسمك', 'التأكيد', 'البداية'] as const;
+function Steps({ at }: { at: 1 | 2 | 3 | 4 }) {
   return <>
-    <p className="hint join-step-now">الخطوة {toArabicDigits(at)} من {toArabicDigits(names.length)} · <b>{names[at - 1]}</b></p>
-    <ol className="join-steps" aria-label={`الخطوة ${toArabicDigits(at)} من ${toArabicDigits(names.length)}: ${names[at - 1]}`}>{names.map((l, i) => <li key={l} aria-current={i + 1 === at ? 'step' : undefined} className={i + 1 < at ? 'done' : ''}>{l}</li>)}</ol>
+    <p className="hint join-step-now">الخطوة {toArabicDigits(at)} من {toArabicDigits(STEPS.length)} · <b>{STEPS[at - 1]}</b></p>
+    <ol className="join-steps" aria-label={`الخطوة ${toArabicDigits(at)} من ${toArabicDigits(STEPS.length)}: ${STEPS[at - 1]}`}>{STEPS.map((l, i) => <li key={l} aria-current={i + 1 === at ? 'step' : undefined} className={i + 1 < at ? 'done' : ''}>{l}</li>)}</ol>
   </>;
 }
 
-/** #260 REC-08 (prototype #236 U02 STEPS): the three fixed steps of the family-app intent, shown through the founder flow. */
-function AppSteps() {
-  return (
-    <ol className="lp-steps app-steps" aria-label="خطوات إنشاء تطبيق عائلتكم">
-      <li><b>جهّز شجرة العائلة</b></li><li><b>خصص تطبيق العائلة</b></li><li><b>ادعُ أفراد العائلة</b></li>
-    </ol>
-  );
-}
+/** Owner's study, items 4 and 11: a family name is letters and spaces only («آل سعد»); digits and symbols are refused at its own step. */
+const FAMILY_NAME_RE = /^[\p{L}\p{M}\s]+$/u;
+export const familyNameOk = (s: string) => !s.trim() || FAMILY_NAME_RE.test(s.trim());
 
 export function JoinFlow({ token, preset, ownFamily = false, intent }: { token?: string; preset?: { family?: string; tribe?: string }; ownFamily?: boolean; intent?: 'app' | 'tree' | 'join' }) {
   // #34: a friend's invitation already names the family and its tribe, so it opens on his name (still changeable).
@@ -224,6 +223,22 @@ export function JoinFlow({ token, preset, ownFamily = false, intent }: { token?:
         ? 'لم يتطابق الاسم. جرّب مرة أخرى.' : 'لم يتطابق الاسم. جرّب السؤال التالي.');
     });
   };
+  // After the family is created: whether the account has a sign-in method, and the family whose app is the next step
+  // (its moderator, apps enabled, not yet published). A founder who came for the app keeps that intent with the family.
+  const [founded, setFounded] = useState<{ saved: boolean; groupId: string | null } | null>(null);
+  const [appLater, setAppLater] = useState(false);
+  const [publishError, setPublishError] = useState(false);
+  const keeping = useRef<Promise<void>>(Promise.resolve());
+  useEffect(() => {
+    if (step !== 'started' || founded) return;
+    let live = true;
+    void Promise.all([getMe().catch(() => null), pendingAppFamily()]).then(([me, pending]) => {
+      if (!live) return;
+      setFounded({ saved: !!(me?.password || me?.google), groupId: pending?.groupId ?? null });
+      if (intent === 'app' && pending && !pending.draft) keeping.current = keepAppIntent(pending.groupId, family);
+    });
+    return () => { live = false; };
+  }, [step]);
   useEffect(() => {
     if (step !== 'started' || !adding) return;
     let live = true;
@@ -256,19 +271,19 @@ export function JoinFlow({ token, preset, ownFamily = false, intent }: { token?:
 
   return (
     <Shell busy={busy}>
-      {intent === 'app' && <AppSteps />}
       <PeopleCount />
       {step === 'family' && (
         <form className="flow" onSubmit={(e: FormEvent) => {
-          e.preventDefault(); searchFamilies();
+          e.preventDefault(); if (familyNameOk(family)) searchFamilies();
         }} noValidate>
           <Steps at={1} />
           <Title>ما اسم عائلتك؟</Title>
           <p className="lead">نبحث عنها في قُربى، ثم تختار قبيلتها إن وُجدت أكثر من عائلة بالاسم نفسه.</p>
-          <label className="field"><span>اسم العائلة <small className="hint">(مطلوب)</small></span><input value={family} onChange={e => setFamily(e.target.value)} placeholder="مثل: الدخيل" aria-describedby="fam-h" /></label>
-          <p id="fam-h" className="hint">اكتبه كما يُكتب في النسب، بـ«آل» أو بدونها.</p>
+          <label className="field"><span>اسم العائلة <small className="hint">(مطلوب)</small></span><input value={family} onChange={e => setFamily(e.target.value)} placeholder="مثل: آل سعد" aria-invalid={!familyNameOk(family)} aria-describedby={familyNameOk(family) ? 'fam-h' : 'fam-h fam-e'} /></label>
+          <p id="fam-h" className="hint">اكتبه بالحروف كما يُكتب في النسب، بـ«آل» أو بدونها.</p>
+          {!familyNameOk(family) && <p id="fam-e" className="alert" role="alert">{joinErrorText('family_name_invalid')}</p>}
           {err}
-          <button type="submit" className="btn primary" disabled={busy || !family.trim()}>التالي</button>
+          <button type="submit" className="btn primary" disabled={busy || !family.trim() || !familyNameOk(family)}>التالي</button>
           <p className="hint">وصلك رابط دعوة من قريبك؟ افتحه بدلًا من هذا، فهو يضعك في مكانك الصحيح من الشجرة مباشرة.</p>
           {!ownFamily && <a className="btn quiet" href={signInHref()}>لدي حساب في قُربى</a>}
         </form>
@@ -285,7 +300,7 @@ export function JoinFlow({ token, preset, ownFamily = false, intent }: { token?:
 
       {step === 'families' && found && (
         <section className="flow">
-          <Steps at={1} path={hasSuggestions ? 'found' : 'join'} />
+          <Steps at={1} />
           <button type="button" className="back-link" onClick={() => { setFamilyRef(null); setSameNameFamilies(null); setStep('family'); }}>السابق</button>
           <Title>{hasSuggestions ? `لم نجد شجرة لعائلة ${family}` : !found.length ? `لم نجد عائلة ${family} في قُربى` : found.length === 1 ? `وجدنا عائلة ${family} في قُربى` : `في قُربى أكثر من عائلة باسم ${family}`}</Title>
           <p className="lead">{hasSuggestions ? 'وجدنا هذا الاسم في فهرس الأنساب. اختر عائلتك لتبدأ شجرة جديدة تحت قبيلتها.' : !found.length ? 'تستطيع أن تبدأ شجرتها الآن، ويكمل معك أقاربك. أو تحقق من كتابة الاسم.' : found.length === 1 ? 'هل هي عائلتك؟' : 'اختر عائلتك بقبيلتها. العوائل قد تتشابه أسماؤها وتختلف أنسابها.'}</p>
@@ -338,7 +353,7 @@ export function JoinFlow({ token, preset, ownFamily = false, intent }: { token?:
 
       {step === 'tribe' && (
         <form className="flow" onSubmit={(e: FormEvent) => { e.preventDefault(); setNoTribe(tribeAnswer !== 'named'); if (tribeAnswer !== 'named') setTribe(''); setStep('name'); }} noValidate>
-          <Steps at={1} path="found" />
+          <Steps at={1} />
           <button type="button" className="back-link" onClick={() => setStep(found ? 'families' : 'family')}>السابق</button>
           <Title>قبيلة عائلة {family}</Title>
           <p className="lead">ابحث عن قبيلة عائلتك واخترها من النتائج. يمكنك إدخال قبيلة جديدة إذا لم تجدها.</p>
@@ -357,7 +372,7 @@ export function JoinFlow({ token, preset, ownFamily = false, intent }: { token?:
 
       {step === 'name' && (
         <form className="flow" onSubmit={(e: FormEvent) => { e.preventDefault(); if (newFamily) setStep('none'); else void run(() => match(scope, full), onMatch); }} noValidate>
-          {(!token || familyPage) && <Steps at={2} path={newFamily ? 'found' : 'join'} />}
+          {(!token || familyPage) && <Steps at={2} />}
           {!token && <button type="button" className="back-link" onClick={() => { setFamilyRef(null); setSameNameFamilies(null); setStep(newFamily === 'manual' ? 'tribe' : found ? 'families' : 'family'); }}>السابق</button>}
           <Title>{info?.family ? familyPage ? `عائلة ${info.family}` : `شجرة آل ${info.family}` : 'اكتب اسمك'}</Title>
           {info?.overview && <section className="card flow" aria-label="عن العائلة">
@@ -427,7 +442,7 @@ export function JoinFlow({ token, preset, ownFamily = false, intent }: { token?:
 
       {step === 'none' && (
         <form className="flow" onSubmit={(e: FormEvent) => { e.preventDefault(); if (gender) void run(() => startTree({ family, tribe: tribe.trim() || undefined, noTribe: noTribe || undefined, gender, newFamily: !!newFamily, name: full, ancestors: more.filter(Boolean), ...(ownFamily ? { ownFamily: true } : {}) }), () => setStep('started')); }} noValidate>
-          {newFamily && <Steps at={2} path="found" />}
+          {(!token || familyPage) && <Steps at={3} />}
           <Title>{newFamily ? 'أنشئ عائلتك' : 'لم نجد مكانك'}</Title>
           {newFamily && <button type="button" className="back-link" onClick={() => setStep('name')}>السابق</button>}
           {/* #68-4 and #68-5: change the search or ask for an invitation before a separate tree; what «separate» means. */}
@@ -438,7 +453,8 @@ export function JoinFlow({ token, preset, ownFamily = false, intent }: { token?:
             <p className="hint">إن كان أحد أقاربك في قُربى، فاطلب منه رابط دعوة شخصيًا: يضعك في مكانك الصحيح من شجرة عائلتك.</p>
           </div>}
           <p className="lead">{newFamily ? 'ابدأ' : 'أو ابدأ'} شجرتك أنت وأبوك {name.grandfather ? 'وجدك ' : ''}في عائلة <b>{family}</b>{tribe ? ` من ${tribe}` : ''}، ثم تضيف أقاربك وتدعوهم.</p>
-          <p className="hint">تكون شجرة مستقلة. إن كانت لعائلتك شجرة أخرى في قُربى، فلا تُدمجان تلقائيًا: يربطهما مشرف العائلة لاحقًا بعد التحقق.</p>
+          {/* Owner's study, item 12: plain words for what a separate tree means. */}
+          <p className="hint">إن كانت لعائلتك شجرة أخرى في قُربى، تبقى شجرتك منفصلة، ويمكن ربطها لاحقًا بموافقتكم.</p>
           <fieldset className="choice">
             <legend>أنت</legend>
             <label className="choice-item"><input type="radio" name="g" checked={gender === 'm'} onChange={() => setGender('m')} /><span>ذكر</span></label>
@@ -544,31 +560,43 @@ export function JoinFlow({ token, preset, ownFamily = false, intent }: { token?:
 
       {step === 'started' && !adding && (
         <section className="flow">
-          <Steps at={3} path="found" />
+          <Steps at={4} />
           <Title>أُنشئت شجرة عائلتك</Title>
-          <p className="lead">أنت مشرف عائلة <b>{family}</b>. أضف أفرادها الآن، أو افتح الشجرة وأكمل التجهيز لاحقًا.</p>
-          {/* #260 REC-08 (prototype founder «بعد تجهيز الشجرة», D10, F5-06): the independent app or Qurba's general app; invitation continues in both. */}
-          <div className="flow" role="group" aria-label="كيف تجتمع عائلتك؟">
-            {/* #260 REC-06 (prototype «app-choice»): two choice cards, each with its title and what it means. */}
-            <a className={`choice-card${intent === 'app' ? ' primary' : ''}`} href="/family-setup?intent=app" aria-label="خصص تطبيق العائلة المستقل" aria-describedby="ch-app-d">
-              <b>خصص تطبيق العائلة المستقل</b>
-              <span id="ch-app-d">تطبيق باسم عائلتكم وأيقونتها على جوالاتهم. جاهز بإعدادات مناسبة، تعتمده كما هو أو تخصصه.</span>
-            </a>
-            <a className="choice-card" href="/feed" aria-label="اكتفِ بقُربى العام الآن" aria-describedby="ch-gen-d">
-              <b>اكتفِ بقُربى العام الآن</b>
-              <span id="ch-gen-d">تجتمع عائلتكم في قُربى بكل خدماته. تستطيع إنشاء التطبيق المستقل لاحقًا من إعدادات العائلة.</span>
-            </a>
-            <p className="hint">في الحالتين تدعو عائلتك برابط واحد، ويجد كل قريب مكانه في الشجرة.</p>
-          </div>
-          <button type="button" className={intent === 'app' ? 'btn quiet' : 'btn primary'} onClick={() => setAdding(true)}>أضف أفراد العائلة</button>
-          <a className="btn quiet" href="/tree">افتح الشجرة</a>
-          <a className="btn quiet" href="/family-setup">أكمل التجهيز لاحقًا</a>
-          {!ownFamily && <ChooseSignIn />}
+          <p className="lead">أنت مشرف عائلة <b>{family}</b>.</p>
+          {/* Owner's study, items 3, 8 and 1 (D-295 (1)): saving the sign-in comes first when the account has none; then one
+              primary action, the family app with the ready settings; «خصّصه أولًا» opens the wizard; «لاحقًا» is not forced. */}
+          {!founded && <p className="hint" aria-busy="true">لحظة…</p>}
+          {founded && !founded.saved && <div className="card flow"><ChooseSignIn /></div>}
+          {founded?.groupId && !appLater && (
+            <div className="flow" role="group" aria-label="تطبيق عائلتكم">
+              <p className="lead">الخطوة التالية: تطبيق باسم عائلتكم وأيقونتها على جوالاتهم، جاهز بإعدادات مناسبة. تعدّله متى شئت.</p>
+              <button type="button" className="btn primary" disabled={busy} onClick={() => {
+                const gid = founded.groupId!;
+                setPublishError(false);
+                void run(async () => { await keeping.current; return publishReadyApp(gid); }, href => location.assign(href), () => setPublishError(true));
+              }}>{busy ? 'لحظة…' : 'انشر تطبيق عائلتكم بالإعدادات الجاهزة'}</button>
+              {publishError && <p className="alert" role="alert">تعذّر النشر الآن، ولم يُنشر شيء. افتح «خصّصه أولًا» لتراجع الإعدادات ثم تنشر.</p>}
+              <a className="btn quiet" href={wizardHref(founded.groupId)}>خصّصه أولًا</a>
+              <button type="button" className="link-btn" onClick={() => setAppLater(true)}>لاحقًا</button>
+              <p className="hint">تدعو عائلتك برابط واحد، ويجد كل قريب مكانه في الشجرة.</p>
+            </div>
+          )}
+          {founded && (!founded.groupId || appLater) && (
+            <button type="button" className="btn primary" onClick={() => setAdding(true)}>أضف أفراد العائلة</button>
+          )}
+          {founded && (
+            <nav className="row-actions" aria-label="خيارات أخرى">
+              {founded.groupId && !appLater && <button type="button" className="link-btn" onClick={() => setAdding(true)}>أضف أفراد العائلة</button>}
+              <a className="link-btn" href="/tree">افتح الشجرة</a>
+              <a className="link-btn" href="/family-setup">أكمل تجهيز العائلة</a>
+              <a className="link-btn" href="/feed">اكتفِ بقُربى العام الآن</a>
+            </nav>
+          )}
         </section>
       )}
       {step === 'started' && adding && (
         <section className="flow">
-          <Steps at={3} path="found" />
+          <Steps at={4} />
           <button type="button" className="back-link" onClick={() => setAdding(false)}>السابق</button>
           <Title>انقل شجرة عائلتك إلى قُربى</Title>
           <p className="hint">عائلة {family}. اختر ما لديك:</p>

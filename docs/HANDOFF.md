@@ -26,6 +26,51 @@ Summary: Integrated R1 release candidate is consolidated on branch `integration/
 - Tests: `services/api/test/multi-moderators.test.ts` (negative and concurrency), `apps/web/src/__tests__/FamilyModerators.test.tsx`. Full web suite: 112 files, 726 tests pass with `NODE_OPTIONS=--no-experimental-webstorage`; full API suite: 96 of 97 files pass locally (the known flaky parallel rate-limit test in `auth.test.ts`), and CI `foundation-full` passes. Local stack walk (8084/3104, database `uxd`): founder added a second moderator in the UI; the second approved/answered through the API; a report handled first by one showed «عالج مشرف آخر…» to the other; a stale settings save showed `policy_changed`; the founder stepped down.
 - Not done: FamilySetup (founding checklist) and the import wording («لمشرفها») were left to the workers who own those files.
 
+## 2026-12-16 · UX batch 1: founding and the family app (D-295, branch `feat/ux-founding`)
+
+- Covers items 1–12 of the owner's study (founding and the family app). The rules are in UX-SPEC §8.2 «Founding a family».
+- **Where the code is:**
+  - `apps/web/src/family-apps/founding.ts`: the ready settings, the one-tap publication and the kept app intent;
+  - `family-apps/AppNext.tsx`: whether the app is the next step;
+  - `join/JoinFlow.tsx`: the after-creation screen, the single step indicator and the family-name check;
+  - `AppWizard.tsx`: opens on «مبروك» with `?published=1`, and offers the invitation first when the tree has people;
+  - `FamilySetup.tsx`, the end of `ImportScreen.tsx` and the TreeScreen banner condition.
+- **API:** `readName` answers `family_name_invalid` when only the family part is wrong. There is no migration.
+- **Kept intent:** the app intent is stored as an unpublished `family_app` draft. Drafts are never public. The draft holds its subdomain until it is published or changed.
+  - It is made only for founders who came with `intent=app`.
+- **Thresholds:**
+  - «has people» means a tree with more than 3 persons (beyond self, father and grandfather);
+  - the founder is the family's moderator (`canEditFamilySettings`).
+- **Verified:** with Chromium at 375×812 on a local stack (PG16 and the built API with FAMILY_APPS_ENABLED=1):
+  - the start button is in the first screen;
+  - «الوادي2» is refused at the family step;
+  - there is one step indicator;
+  - the plain separate-tree wording shows;
+  - «احفظ دخولك» comes before the app;
+  - the intent is kept as a draft named «الوادي»;
+  - the founder sees no banner;
+  - the detour «ابدأ بنفسك» → tree → `/import` (no intent) → «التالي: تطبيق العائلة» works;
+  - publishing from family setup and from the after-creation screen both land on «مبروك».
+- **Not verified:**
+  - a physical device;
+  - `ops/acceptance/e2e-founder-154.cjs`, which needs the shared `gov_e2e` database (CI runs the reference).
+- **Lesson:** `git stash` is shared by all worktrees of one repository. Two parallel sessions swapped their changes this way. Do not use stash when sessions run in parallel; commit WIP instead.
+
+## 2026-12-16 · «عائلتي» hub, «كريمة» note and «أصهار العائلة» (D-295 items 6, 7, 4; D-298)
+
+- Branches: `feat/ux-family-hub` (PR 1: hub, «كريمة» note, D-298) and `feat/ux-family-inlaws` stacked on it (PR 2: in-laws page). Both rebased on `main` after #274.
+- Hub: `apps/web/src/tree/FamilyHub.tsx` replaces the old `FamilyPanel`; four groups (عن العائلة / الشجرة والتعديلات / الدعوة / الإدارة), import banner when `canImport` and the tree is almost empty (`person.alone` or ≤ 10 names). The tree's «⋯» menu is gone; its exports are one line under the groups. `/family` keeps only its references; «حسابي» → one link `/tree#family` (the hash tab already existed), gatherings, messages, and the import only when `canImport`.
+- «كريمة» note: `apps/web/src/privacy/veiled.ts` (true to D-160: her choice, else her family default set by the super admin).
+- In-laws: `GET /api/groups/:id/in-laws` (`services/api/src/relatives/in-laws.ts`), page `/family/:id/in-laws`. Rules in D-298; the non-strict variant for hidden daughters is the one built (owner may ask for the strict one). API tests: `services/api/test/in-laws.test.ts` (9 negative cases, JSON never carries hidden ids or names).
+- Local check: database `uxc`, API 3103, proxy 8083, two invented families with cross marriages, viewers سلمان (no mahram), نورة (woman), فهد (mahram); screenshots in `docs/reports/295-family-hub/`.
+- Local web vitest: run with `NODE_OPTIONS=--no-experimental-webstorage` on this machine (Node 26 web storage breaks jsdom); CI is the reference.
+
+## 2026-12-15 · Native look, batch 5 (D-295 (8), branches `feat/ux-native-look` → `feat/ux-native-shell`)
+
+- Audit at 375–390 px found 17 shell-level gaps; the lead approved two PRs. **PR A** (`feat/ux-native-look`, low risk): `public/launch.js` paints the first frame in the device's theme and the family's cached colours (`qurba.brand.vars`, written by `family-apps/branding.tsx`), and sets the status bar to the top bar's colour (`--surface`, also in family apps). The installed iPhone app draws under the status bar (`black-translucent`); `body` is pushed below it and sticky bars stop under it (`--safe-top` in `app.css`). Also: hover only for hover pointers, a focus ring in `--primary` (the old one was ~2:1 in all 8 themes), fields at least 16 px, no whole-page bounce when installed, sheets rise (none with reduced motion), a `.sheet.compact` bottom sheet that screens opt into, 44 px touch areas on touch screens, no long-press callout on rows, the family app's short name in the top bar, and the Arabic fonts preloaded. Screenshots: `docs/reports/295-native-look/`.
+- **PR B** (`feat/ux-native-shell`, stacked on A): `index.html` draws the two bars before the bundle for a member signed in last time (`#boot`, `.boot-frame` from `launch.js`; `AppFrame` removes them). Pages beyond the first screens are chunks (`frame/lazyRoute.tsx`, preloaded when idle; first bundle 1.10 MB → 0.72 MB, gzip 307 → 208 kB); a stale chunk after a deploy reloads once. `SoftNav`: every same-origin link is in-app (opt out with `data-hard-nav`; pages with `useLeaveGuard` leave through the browser so it still asks); the back button first closes an open `aria-modal` sheet (via Escape); going back restores the scroll position; `goBack` uses the in-app depth and `softNavigate`; a signed-out session answer is asked again after a soft navigation. Locally run the web suite with `NODE_OPTIONS=--no-experimental-webstorage` (Node 26 hides jsdom's localStorage; that was the «fails locally» set).
+- Follow-ups not done: item 4 (the tree's «رجوع/أنا/ابحث» bar stacked over the bottom nav: needs a top-bar actions slot that the TreeScreen owner adopts); cache-first navigations in `public/sw.js`; switching screens to `.sheet.compact`; the family-app manifest's `theme_color` is still the primary (API). The iPhone notch layout was checked in CSS only (Chromium has no safe-area emulation): check on a real iPhone, installed, in light and dark.
+- Warning for parallel sessions: `git stash` is shared by all worktrees of this repo. Two sessions stashing at once swap their changes. Use a separate worktree for "before" builds.
 ## 2026-12-15 · UX batch 3: import review (D-295 items 13–15, branch `feat/ux-import-review`)
 
 - Review page (`ImportScreen.tsx`, `ImportReview.tsx`): «من أنت في هذا الملف؟» first, then the summary sentence («سيُضاف N … ويُربط M …», no longer at the bottom), then the file's facts, in-file duplicates, stored decisions and the plan. GEDCOM codes («@I7@») are no longer shown; same-name pairs in the file are told apart by name (which carries father and grandfather) plus birth year, or «الأول / الثاني».

@@ -270,14 +270,12 @@ export function FamilyPageView({ id }: { id?: string }) {
           {more && <ChatLinks groupId={f.id} />}
           <a className="btn quiet small" href={`/family/${f.id}/booklet`}>كتيّب العائلة (PDF)</a>
         </details>}
-        <ul className="menu-list">
-          {/* D-107: the references for this tribe or family, and the other tribes. */}
+        {/* D-107: the references for this tribe or family, and the other tribes. D-298: the tree, elders and invite
+            entries live once in «عائلتي». */}
+        {(f.catalogId || f.kind === 'tribe') && <ul className="menu-list">
           {f.catalogId && <li><a href={`/lineage/${f.catalogId}`}>{f.kind === 'tribe' ? 'البطون والأفخاذ والعوائل في المراجع' : 'العائلة في كتب الأنساب'}</a></li>}
           {f.kind === 'tribe' && <li><a href="/tribes">القبائل الأخرى</a></li>}
-          <li><a href="/tree">الشجرة</a></li>
-          <li><a href="/elders">كبار العائلة</a></li>
-          <li><a href="/invite">ادعُ أقاربك</a></li>
-        </ul>
+        </ul>}
         {f.catalogId && <GroupReferenceContent id={f.catalogId} />}
         <div className="card flow">
           <h2 className="subtitle">نبذة الأعضاء</h2>

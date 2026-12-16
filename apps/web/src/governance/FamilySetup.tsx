@@ -8,14 +8,18 @@ import { getFamily, type FamilyPage } from '../pages/api';
 import { familyInvite, type FamilyInviteSettings } from '../join/api';
 import { getFocus } from '../tree/api';
 import { FamilyInviteOption } from '../tree/FamilyInviteOption';
+import { getDraft } from '../family-apps/api';
+import { publishReadyApp, wizardHref } from '../family-apps/founding';
 import { getSettings, MODE_TEXT, type Settings } from './api';
 
-interface State { saved: boolean; family: FamilyPage; invite: FamilyInviteSettings | null; settings: Settings | null }
+interface State { saved: boolean; family: FamilyPage; invite: FamilyInviteSettings | null; settings: Settings | null; appOff: boolean; appPublished: boolean }
 
 export function FamilySetupPage() {
   const [s, setS] = useState<State | null>(null);
   const [failed, setFailed] = useState(false);
   const [inviting, setInviting] = useState(false);
+  const [publishing, setPublishing] = useState(false);
+  const [publishFailed, setPublishFailed] = useState(false);
   useEffect(() => {
     void (async () => {
       const [me, focus] = await Promise.all([getMe().catch(() => null), getFocus('me')]);
@@ -28,7 +32,9 @@ export function FamilySetupPage() {
         location.replace(`/family-app/wizard?groupId=${encodeURIComponent(id)}`);
         return;
       }
-      setS({ saved: !!(me?.password || me?.google), family, invite, settings });
+      // The app's state; apps switched off for this deployment hide the section.
+      const app = settings?.canEdit ? await getDraft(id).then(d => d, (e: unknown) => ((e as { code?: unknown } | null)?.code === 'feature_disabled' ? 'off' as const : null)) : null;
+      setS({ saved: !!(me?.password || me?.google), family, invite, settings, appOff: app === 'off', appPublished: app !== 'off' && app?.status === 'published' });
     })().catch(() => setFailed(true));
   }, []);
   if (failed) return <section className="card flow"><h1 className="title">تجهيز العائلة</h1><p className="alert" role="alert">تعذّر التحميل. أعد المحاولة بعد قليل.</p></section>;
@@ -68,12 +74,23 @@ export function FamilySetupPage() {
         ))}</ul>
       </div>
       <div className="flow">
-        {s.settings?.canEdit && (
+        {s.settings?.canEdit && !s.appOff && (
           // #260 REC-08 (UX30, F5-06): the moderator can create the family's own app from here, besides Qurba's general app.
           <section className="card flow" aria-labelledby="setup-app-h">
             <h2 id="setup-app-h" className="subtitle">تطبيق العائلة المستقل <small className="hint">(اختياري)</small></h2>
-            <p className="hint">تطبيق باسم عائلتكم وأيقونتها على جوالاتهم. جاهز بإعدادات مناسبة، تعتمده كما هو أو تخصصه، ثم تدعو عائلتك برابط واحد.</p>
-            <a className="btn quiet small" href={`/family-app/wizard?groupId=${encodeURIComponent(s.family.id)}`}>خصص تطبيق العائلة المستقل</a>
+            {s.appPublished ? <>
+              <p className="hint">تطبيق عائلتكم منشور. عدّل هويته أو ادعُ أفراد العائلة من لوحته.</p>
+              <a className="btn quiet small" href={wizardHref(s.family.id)}>تعديل هوية التطبيق</a>
+            </> : <>
+              <p className="hint">تطبيق باسم عائلتكم وأيقونتها على جوالاتهم. جاهز بإعدادات مناسبة، تعتمده كما هو أو تخصصه، ثم تدعو عائلتك برابط واحد.</p>
+              {/* Owner's study (D-295 (1)): the same one-tap publication as after founding, then «خصّصه أولًا». */}
+              <button type="button" className="btn primary small" disabled={publishing} onClick={() => {
+                setPublishing(true); setPublishFailed(false);
+                publishReadyApp(s.family.id).then(href => location.assign(href), () => { setPublishing(false); setPublishFailed(true); });
+              }}>{publishing ? 'لحظة…' : 'انشر تطبيق عائلتكم بالإعدادات الجاهزة'}</button>
+              {publishFailed && <p className="alert" role="alert">تعذّر النشر الآن، ولم يُنشر شيء. افتح «خصّصه أولًا» لتراجع الإعدادات ثم تنشر.</p>}
+              <a className="btn quiet small" href={wizardHref(s.family.id)}>خصّصه أولًا</a>
+            </>}
           </section>
         )}
       </div>

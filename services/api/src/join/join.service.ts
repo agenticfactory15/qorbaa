@@ -81,6 +81,8 @@ function questionView(token: string, questions: Question[], attempts: number): J
 
 function readName(n: unknown): ClaimName {
   const c = cleanName(n as Record<string, unknown>);
+  // Owner's study (D-295, item 4): when only the family name is wrong («الوادي2»), say so, not «اكتب اسمك واسم أبيك».
+  if (!c && cleanName({ ...(n as Record<string, unknown>), family: undefined })) throw bad('family_name_invalid');
   if (!c || !c.father) throw bad('name_invalid');
   const raw = (n as { ancestors?: unknown })?.ancestors;
   const ancestors: string[] = [];
