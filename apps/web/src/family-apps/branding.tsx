@@ -335,7 +335,7 @@ export async function drawBrandIcons(b: FamilyAppBranding): Promise<{ iconPng: s
     const img = new Image();
     await new Promise<void>((ok, fail) => { const t = setTimeout(() => fail(new Error('timeout')), 4000); img.onload = () => { clearTimeout(t); ok(); }; img.onerror = () => { clearTimeout(t); fail(new Error('image')); }; img.src = src; });
     // Owner report 2026-12-16: an uploaded photo drawn as PNG went over the size limit and was silently dropped, so the
-    // app kept the generic icon. A picture too large as PNG is sent as JPEG on a white ground, at falling quality.
+    // app kept the generic icon. A picture too large as PNG is sent as JPEG on the app background, at falling quality.
     const draw = (size: number, max: number) => {
       const c = document.createElement('canvas');
       c.width = size; c.height = size;
@@ -351,7 +351,8 @@ export async function drawBrandIcons(b: FamilyAppBranding): Promise<{ iconPng: s
       flat.width = size; flat.height = size;
       const fctx = flat.getContext('2d');
       if (!fctx) return null;
-      fctx.fillStyle = '#FFFFFF';
+      // JPEG has no transparency: the app's own background colour shows where the picture is transparent.
+      fctx.fillStyle = b.backgroundColor || 'white';
       fctx.fillRect(0, 0, size, size);
       fctx.drawImage(c, 0, 0);
       for (const q of [0.9, 0.8, 0.7, 0.55]) {
