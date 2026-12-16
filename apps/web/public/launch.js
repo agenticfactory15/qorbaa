@@ -22,6 +22,12 @@
     }
     var meta = document.querySelector('meta[name="theme-color"]');
     if (meta) meta.setAttribute('content', surface);
+    // D-295 (8): a member signed in last time sees the app's bars at once (index.html #boot) instead of an empty page
+    // while the bundle loads; the app frame replaces them (frame/AppFrame.tsx). Pages without the frame are left out.
+    var path = location.pathname;
+    if (localStorage.getItem('qurba.signed') === '1' && !/^\/(i|join|f|g|c|reset|verify-email|sign-in|general|auth)(\/|$)|^\/games\/[a-z]+\/play/.test(path)) {
+      root.classList.add('boot-frame');
+    }
   } catch (e) { /* storage blocked: the bundle applies the theme */ }
   try {
     var standalone = (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;

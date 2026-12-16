@@ -71,6 +71,20 @@ describe('first paint in the right colours (launch.js)', () => {
     expect(document.querySelector('meta[name="theme-color"]')!.getAttribute('content')).toBe(light['--surface']);
   });
 
+  it('a member signed in last time sees the bars before the bundle; the frame removes them', async () => {
+    expect(html).toContain('<div id="boot" aria-hidden="true">');
+    runLaunch();
+    expect(root.classList.contains('boot-frame')).toBe(false);
+    localStorage.setItem('qurba.signed', '1');
+    runLaunch();
+    expect(root.classList.contains('boot-frame')).toBe(true);
+    document.body.insertAdjacentHTML('afterbegin', '<div id="boot"></div>');
+    const { removeBootFrame } = await import('../frame/launch');
+    removeBootFrame();
+    expect(document.getElementById('boot')).toBeNull();
+    expect(root.classList.contains('boot-frame')).toBe(false);
+  });
+
   it('a broken cache does not stop the page', () => {
     localStorage.setItem(BRAND_VARS_KEY, '{oops');
     expect(() => runLaunch()).not.toThrow();
