@@ -55,6 +55,9 @@ export function goBack() {
 export function AppFrame({ current, children }: { current: NavKey; children: ReactNode }) {
   const { app: familyApp } = useHostBranding();
   const familyName = familyApp?.branding?.name ?? 'تطبيق العائلة';
+  // D-295 (8): the bar shows the short name (the one under the home-screen icon), so it fits beside the bar's icons at
+  // 375 px; the full name stays the link's accessible name.
+  const barName = familyApp?.branding?.shortName?.trim() || familyName;
   const topRef = useRef<HTMLElement>(null);
   useBarHeight(topRef, '--app-top-h');
   const [ok, setOk] = useState<boolean | null>(null);
@@ -100,7 +103,7 @@ export function AppFrame({ current, children }: { current: NavKey; children: Rea
                 primary={familyApp.branding?.themeColor} secondary={familyApp.branding?.secondaryColor}
                 logoMode={familyApp.branding?.logoMode} symbol={familyApp.branding?.symbol}
                 logoDataUrl={familyApp.branding?.logoDataUrl} size={30} />
-              <span className="wordmark-sm">{familyName}</span>
+              <span className="wordmark-sm" aria-hidden="true">{barName}</span>
             </a>
           ) : <a className="brand brand-sm" href="/" aria-label="قُربى: الرئيسية"><LogoMark size={30} /><span className="wordmark-sm">قُربى</span></a>}
           <nav className="appbar-end" aria-label="الحساب">
