@@ -66,7 +66,8 @@ async function run() {
   await salman.getByText(/حُفظت الإعدادات/).waitFor();
   check('moderator saves «متوازنة»', (await q('select mode from family_policy order by version desc limit 1'))[0]?.mode === 'balanced');
   await fahd.goto(`${BASE}/family-settings?family=${fam}`);
-  await fahd.getByText('يغيّر هذه الإعدادات مشرف العائلة. يمكنك الاطلاع عليها.').waitFor();
+  // Lead, owner ruling 2026-12-15 (D-295): a family may have several moderators (D-299), so the note is plural.
+  await fahd.getByText('يغيّر هذه الإعدادات مشرفو العائلة. يمكنك الاطلاع عليها.').waitFor();
   check('a member sees the settings read-only, with no save button', !(await fahd.getByRole('button', { name: 'احفظ الإعدادات' }).count()));
   await snap(fahd, 'member-settings-readonly');
   const addPath = `persons/${P['فهد']}/relatives`;

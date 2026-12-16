@@ -46,7 +46,8 @@ describe('fund governance screens', () => {
     vi.stubGlobal('fetch', f);
     render(<FundSettingsPage />);
     expect((await screen.findByRole('radio', { name: /منفرد/ }) as HTMLInputElement).disabled).toBe(true);
-    fireEvent.click(screen.getByRole('radio', { name: /يحدّده مشرف العائلة/ }));
+    // Lead, owner ruling 2026-12-15 (D-295): several moderators (D-299), so the choice reads «أحد مشرفي العائلة».
+    fireEvent.click(screen.getByRole('radio', { name: /يحدّده أحد مشرفي العائلة/ }));
     fireEvent.click(screen.getByRole('button', { name: 'احفظ إعدادات الصندوق' }));
     expect(await screen.findByText('حُفظت إعدادات الصندوق.')).toBeTruthy();
     expect(screen.getByText('تحديد الأمين')).toBeTruthy();

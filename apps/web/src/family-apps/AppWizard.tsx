@@ -62,7 +62,7 @@ const APP_INVITE_TEXT = 'السلام عليكم ورحمة الله وبركا�
 // Production report 2026-12-12: each server refusal says what happened and what to do; an unknown one shows its code.
 const REFUSALS: Record<string, string> = {
   signed_out: 'انتهت جلستك. سجّل الدخول ثم أعد المحاولة؛ لم يتغير شيء.',
-  not_moderator: 'النشر متاح لمشرف هذه العائلة فقط. اطلب من المشرف العام تعيينك مشرفًا لها؛ لم يتغير شيء.',
+  not_moderator: 'النشر متاح لمشرفي هذه العائلة فقط. اطلب من أحدهم أو من مشرف المنصة إضافتك مشرفًا؛ لم يتغير شيء.',
   app_unavailable: 'تطبيق العائلة موقوف أو انتهت فترته، فلا يمكن تعديله الآن. تواصل مع إدارة قُربى؛ لم يتغير شيء.',
   group_not_found: 'لم نعد نجد هذه العائلة، فقد تكون دُمجت في عائلة أخرى. افتح لوحة العائلة من جديد؛ لم يتغير شيء.',
   not_family_group: 'لم نعد نجد هذه العائلة، فقد تكون دُمجت في عائلة أخرى. افتح لوحة العائلة من جديد؛ لم يتغير شيء.',
@@ -154,7 +154,7 @@ export function AppWizard({ groupId, search }: { groupId?: string; search?: stri
           setAuthRequired(true);
           setError('سجّل الدخول أولًا للمتابعة.');
         } else {
-          setError(e instanceof ApiError && e.status === 403 ? 'هذه الصفحة مخصصة لمشرف العائلة.' : 'تعذّر تحميل إعدادات التطبيق.');
+          setError(e instanceof ApiError && e.status === 403 ? 'هذه الصفحة مخصصة لمشرفي العائلة.' : 'تعذّر تحميل إعدادات التطبيق.');
           setLoadFailed(true);
         }
       })
