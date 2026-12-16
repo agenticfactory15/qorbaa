@@ -15,6 +15,15 @@
 
 Summary: Integrated R1 release candidate is consolidated on branch `integration/family-apps-r1` (migrations `063–073`, covering `#240–#255` plus owner decisions `U-1..U-8`, `D-280..D-288`, complete `GAP-R5` / `#223` Stages 2–5, E3 consolidation, `U-4` security review & remediation, DB upgrade `001–062 -> 063–073`, 100k GEDCOM benchmark, Chromium Playwright/axe/`U-8` SW verification, and [FAMILY-APPS-INFRA-PLAN.md](operations/FAMILY-APPS-INFRA-PLAN.md)). Nothing is merged to `main` or deployed to production; remaining release gates are physical iOS/Android device verification (`U-2`), Codex verification (`U-4`), and owner-authorized merge/cutover (`U-3`, `U-6`).
 
+## 2026-12-16 · Verification and reset mails through SMTP (D-301, branch `claude/project-thread-jz4fyf`)
+
+- `services/api/src/identity/mail.ts`: `SmtpMailSender` (nodemailer 10.6.6, TLS, 10–15 s limits), the two Arabic messages (`composeMail`, text and right-to-left HTML), and `smtpSettingsFromEnv`. `config/env.ts` refuses an incomplete or unknown mail setting in production.
+- `passwords.service.ts`: «نسيت كلمة المرور» no longer waits for the provider (timing must not show that an address exists).
+- Tests: `test/mail.test.ts` (no database; a local SMTP stand-in exercises the real client, the Arabic encoding and the refused and unreachable cases) and one case in `test/auth.test.ts`.
+- **Not verified:** delivery through Resend itself (needs the owner's account and DNS), inbox placement in Gmail and Outlook, and the look of the mail on phones.
+- **Owner's steps:** Resend account, domain `qorbaa.com` with its DNS records, an API key with sending access only, the six settings in `/opt/qurba/.deploy/pilot-secrets/integrations.env`, then deploy (`docs/operations/DEPLOYMENT-REQUIREMENTS.md`).
+- When PR #281 (structured logs) merges, move the one `console.error` in `SmtpMailSender` to its logger.
+
 ## 2026-12-16 · Public join: two questions and «ليس هو» (D-296, D-295 item 28, branch `feat/ux-join-verify`)
 
 - **Rule:** D-296 in DECISIONS. A public claim (link or name search) needs right answers to two questions of different relation kinds. Fewer than two kinds gives the personal invitation. A child's claim and `/i/` are unchanged.
@@ -469,7 +478,7 @@ Open questions for the owner:
 |---|---|
 | Oracle Cloud account, home region **Saudi Arabia Central (Riyadh)** | Server for a real link test from his phone, and Spike C. Give him step-by-step instructions to create limited access; never ask for his password. |
 | Google Cloud project with an OAuth client | Google sign-in is built and hidden until `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` are set. Redirect URI: `<APP_ORIGIN>/api/auth/google/callback`. Give him the steps; he pastes only the client id and secret into the server's secret store, not into chat. |
-| An email sending provider | Verification and reset mails (built; nothing is sent until a provider is chosen). Propose options with cost and hosting location (D-041). |
+| An email sending provider | Chosen: Resend's free plan through SMTP (D-301). The owner creates the account, verifies `qorbaa.com` (DNS records) and puts the six mail settings in `integrations.env`. |
 | GED tool report (counts only) from his father's app | Import planning. He runs `tools/gedcom-check` himself; the real file never enters AI tools. |
 | Ten testers (three aged 60+) | Spike C. |
 | Legal review | Fund: done (D-089); each fund still needs its licence number entered by the super admin. Unregistered-persons policy before real data. |

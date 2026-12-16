@@ -295,7 +295,7 @@ def write_posthog_files(values,secret_dir,run_dir):
     web=pathlib.Path(run_dir)/'posthog-web.env'
     write(web,'VITE_POSTHOG_KEY='+values['POSTHOG_KEY']+'\nVITE_POSTHOG_HOST='+values['POSTHOG_HOST']+'\n')
     return api,web,'on-'+hashlib.sha256((values['POSTHOG_KEY']+'|'+values['POSTHOG_HOST']).encode()).hexdigest()[:16]
-OPTIONAL=lambda k:k.startswith(('GOOGLE_','VAPID_')) or k=='MAIL_TRANSPORT'
+OPTIONAL=lambda k:k.startswith(('GOOGLE_','VAPID_','SMTP_','MAIL_'))  # mail: MAIL_TRANSPORT, MAIL_FROM, SMTP_* (D-301)
 FORCED_ENV={'NODE_ENV','APP_ORIGIN','HOST','PORT','TRUST_PROXY','MAINTENANCE_WORKER','PUSH_WORKER','FAMILY_APPS_ENABLED'}
 def raw_config(compose_cmd=None):
     """The project as written: env_file references kept, nothing expanded (`config` alone inlines every env_file value

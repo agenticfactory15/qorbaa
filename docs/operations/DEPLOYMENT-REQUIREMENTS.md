@@ -24,7 +24,7 @@ Outbound connections the API may make (open them in the firewall only when the f
 |---|---|---|
 | `oauth2.googleapis.com:443` | Google sign-in is configured | The authorization code; Google returns only the member's `sub` |
 | The push services of browsers (e.g. `*.push.apple.com`, `fcm.googleapis.com`, `updates.push.services.mozilla.com`) on 443 | VAPID keys are configured | A content-free payload: «لديك إشعار جديد». No names, no personal data (D-055) |
-| The mail provider | When a provider adapter is added (none yet) | The recipient's address and a link |
+| The SMTP service set by `SMTP_HOST` (Resend: `smtp.resend.com:465`, D-301) | `MAIL_TRANSPORT=smtp` is set | The recipient's address and the Arabic message with its link |
 
 ## 2. Versions and ARM64
 
@@ -63,7 +63,12 @@ Set them in the API container only. The API **refuses to start** in production (
 | `POSTHOG_KEY` | optional | `phc_…` (project API key) | Usage analytics from the server (D-098). Without it nothing is sent |
 | `POSTHOG_HOST` | with the key | `https://us.i.posthog.com` on Oracle (the code's default is EU) | PostHog region. The Oracle deploy accepts only the US host, which the CSP allows (`docs/operations/POSTHOG.md`) |
 | `ANALYTICS_SALT` | recommended with the key | 32+ random bytes, base64 | Key for the analytics id (HMAC of the account id). Defaults to `NOTES_KEY`; set its own so the two are independent. Changing it starts new analytics ids |
-| `MAIL_TRANSPORT` | no | (unset) | No mail provider exists yet. `dev-console` is **refused in production** |
+| `MAIL_TRANSPORT` | no | `smtp` | `smtp` sends the verification and reset mails (D-301). Unset: nothing is sent and the app says so. `dev-console` is **refused in production**, and so is any other value |
+| `SMTP_HOST` | with `smtp` | `smtp.resend.com` | The SMTP service's host name |
+| `SMTP_PORT` | with `smtp` | `465` | `465` or `2465` (TLS from the start) or `587` or `2587` (STARTTLS, required). Port 25 is refused |
+| `SMTP_USER` | with `smtp` | `resend` | Resend's SMTP user name is always `resend` |
+| `SMTP_PASS` | with `smtp` | `re_…` | **Secret.** For Resend, an API key with "Sending access" for the domain only. Kept in `integrations.env` (600), never in the repository |
+| `MAIL_FROM` | with `smtp` | `قربى <no-reply@qorbaa.com>` | The sender. Its domain must be verified with the service (SPF and DKIM records), otherwise mail is refused or lands in spam |
 
 Google OAuth client settings: type "Web application", **authorized redirect URI** `https://<your-domain>/api/auth/google/callback`, scope `openid` only.
 
@@ -216,7 +221,7 @@ Run together, on staging first, with invented data only:
 
 1. `GET /readyz` returns the expected migration count; the API refuses to start with a missing `NOTES_KEY` (exit 78).
 2. Personal invitation on a real phone through WhatsApp: welcome, father's name, «احفظ دخولك» (Spike C). Without saving a sign-in, a second invitation on another phone reopens the same account and signs the first phone out (D-092).
-3. Email and password; then, once configured, the verification and reset mails arrive.
+3. Email and password; then, once `MAIL_TRANSPORT=smtp` is set (D-301), the verification and reset mails arrive in Arabic, from `MAIL_FROM`, and not in spam.
 4. Google sign-in from Safari, Chrome and WhatsApp's in-app browser.
 5. Web Push on Android Chrome and on an iPhone with Qurba added to the home screen: the alert says only «لديك إشعار جديد».
 6. Rate limits see real client IPs (five wrong passwords lock that address only).
