@@ -222,7 +222,9 @@ export function JoinFlow({ token, preset, ownFamily = false, intent }: { token?:
       if (result.state === 'verified') markJustJoined();
       setChallenge(result);
       setAnswer('');
-      setFeedback(result.state !== 'question' ? '' : result.question === previous.question
+      // D-296: a right answer leads to a second question about a relative of another kind.
+      const right = result.state === 'question' && (result.passed ?? 0) > (previous.passed ?? 0);
+      setFeedback(result.state !== 'question' ? '' : right ? 'إجابة صحيحة. بقي سؤال آخر عن قريب آخر.' : result.question === previous.question
         ? 'لم يتطابق الاسم. جرّب مرة أخرى.' : 'لم يتطابق الاسم. جرّب السؤال التالي.');
     });
   };
@@ -509,7 +511,7 @@ export function JoinFlow({ token, preset, ownFamily = false, intent }: { token?:
           <Title>التحقق من مكانك في الشجرة</Title>
           <p className="hint">السؤال {toArabicDigits(challenge.question)} من {toArabicDigits(challenge.total)}</p>
           <label className="field"><span>{challenge.prompt}</span><input value={answer} onChange={e => setAnswer(e.target.value)} autoComplete="off" /></label>
-          {feedback && <p className="alert" role="status">{feedback}</p>}
+          {feedback && <p className={feedback.startsWith('إجابة صحيحة') ? 'note' : 'alert'} role="status">{feedback}</p>}
           {err}
           <button type="submit" className="btn primary" disabled={busy || !answer.trim()}>تحقّق</button>
         </form>

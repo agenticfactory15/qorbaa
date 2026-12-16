@@ -15,6 +15,25 @@
 
 Summary: Integrated R1 release candidate is consolidated on branch `integration/family-apps-r1` (migrations `063–073`, covering `#240–#255` plus owner decisions `U-1..U-8`, `D-280..D-288`, complete `GAP-R5` / `#223` Stages 2–5, E3 consolidation, `U-4` security review & remediation, DB upgrade `001–062 -> 063–073`, 100k GEDCOM benchmark, Chromium Playwright/axe/`U-8` SW verification, and [FAMILY-APPS-INFRA-PLAN.md](operations/FAMILY-APPS-INFRA-PLAN.md)). Nothing is merged to `main` or deployed to production; remaining release gates are physical iOS/Android device verification (`U-2`), Codex verification (`U-4`), and owner-authorized merge/cutover (`U-3`, `U-6`).
 
+## 2026-12-16 · Public join: two questions and «ليس هو» (D-296, D-295 item 28, branch `feat/ux-join-verify`)
+
+- **Rule:** D-296 in DECISIONS. A public claim (link or name search) needs right answers to two questions of different relation kinds. Fewer than two kinds gives the personal invitation. A child's claim and `/i/` are unchanged.
+- **Code:**
+  - `join.service.ts`:
+    - `QUESTION_KIND` and `requiredAnswers` choose the questions in `beginClaim`;
+    - `answerClaim` steps through them;
+    - `tellModerators`, `publicJoins` and `notHim` hold the after-join part;
+  - `GET /api/claims/joined` and `POST /api/claims/:id/not-him` in the join controller;
+  - the inbox kind `public_join`;
+  - `apps/web/src/join/RecentJoins.tsx`, shown in «الموافقات» (`/approvals#joins`);
+  - the question screens (`JoinFlow`, `MemberJourney`) say «إجابة صحيحة. بقي سؤال آخر…».
+- **Migration** `080_join_two_questions.sql`: `join_challenge.passed`, kept across a re-opened challenge like `attempts`. The public case now records `family_id`, which the moderator check reads.
+- **«ليس هو»:**
+  - The person link is cleared and all the account's sessions end. The case becomes `rejected`, the action is audited (`claim.not_him`) and the notices are removed.
+  - The person, records and tree are untouched. Content he posted meanwhile stays with the account.
+  - Unknown case, another family's moderator or a non-moderator all get the same 404.
+- **Tests:** `services/api/test/join-two-questions.test.ts`. Changed assertions in the join tests carry the D-296 comment.
+
 ## 2026-12-16 · UX batch 2: invite and join (D-295 items 20–27, branch `feat/ux-join`)
 
 - The rules are in UX-SPEC §8.2 «Invite and join».
