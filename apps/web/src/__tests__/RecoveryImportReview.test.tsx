@@ -42,7 +42,9 @@ describe('recovery #260: review lists have no silent cap (REC-11, FB-AC15)', () 
   it('120 in-file duplicate pairs (was cut at 50): the last pair can be decided', async () => {
     const pairs = Array.from({ length: 120 }, (_, i) => ({ a: { xref: `@A${i}@`, name: `مكرر${i + 1}` }, b: { xref: `@B${i}@`, name: `مكرر${i + 1}ب` } }));
     render(<InFileSame pairs={pairs} same={[]} setSame={() => undefined} />);
-    expect(await reachable('@A119@')).toBe(true);
+    // Lead, owner ruling 2026-12-15 (D-295): the file's codes are never shown; the last pair is reached by its name.
+    expect(await reachable('مكرر120ب')).toBe(true);
+    expect(document.body.textContent).not.toMatch(/@[AB]\d+@/);
   });
 
   it('600 people needing a family choice (was cut at 500): the last one is reachable', async () => {

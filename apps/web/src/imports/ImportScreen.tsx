@@ -159,10 +159,19 @@ export function FamilyChoices({ people, family, choices, setChoices, spousesOwn,
 }
 
 /** «هو نفسه» for two people the file lists twice with the same full lineage (D-097); never automatic (D-042). */
-export function InFileSame({ pairs, same, setSame }: { pairs: { a: { xref: string; name: string }; b: { xref: string; name: string } }[]; same: { a: string; b: string }[]; setSame: (v: { a: string; b: string }[]) => void }) {
+export function InFileSame({ pairs, same, setSame, people = [] }: { pairs: { a: { xref: string; name: string }; b: { xref: string; name: string } }[]; same: { a: string; b: string }[]; setSame: (v: { a: string; b: string }[]) => void;
+  /** The file's people, to tell two of the same name apart by birth year (the name already carries the father and grandfather). */
+  people?: { xref: string; birthYear: number | null }[] }) {
   const paged = usePaged(pairs, d => `${d.a.name} ${d.b.name}`, 50);
   if (!pairs.length) return null;
   const on = (a: string, b: string) => same.some(x => x.a === a && x.b === b);
+  // D-295 (item 13): never «@I7@». Two people of the same name are told apart by birth year, or else by «الأول / الثاني».
+  const year = (x: string) => people.find(q => q.xref === x)?.birthYear ?? null;
+  const tell = (d: { a: { xref: string; name: string }; b: { xref: string; name: string } }, side: 'a' | 'b') => {
+    const ya = year(d.a.xref), yb = year(d.b.xref), y = side === 'a' ? ya : yb;
+    const ord = side === 'a' ? 'الأول' : 'الثاني';
+    return `${d[side].name} (${y && ya !== yb ? `مولود ${num(y)}` : y ? `مولود ${num(y)}، ${ord}` : ya || yb ? 'بلا سنة ميلاد' : ord})`;
+  };
   return (
     <div className="card flow">
       <p className="subtitle">أسماء متشابهة داخل الملف</p>
@@ -170,7 +179,7 @@ export function InFileSame({ pairs, same, setSame }: { pairs: { a: { xref: strin
       {paged.controls('هذه الأسماء')}
       {paged.visible.map(d => (
         <fieldset key={`${d.a.xref}${d.b.xref}`} className="choice">
-          <legend>{d.a.name} ({d.a.xref}) و{d.b.name} ({d.b.xref})</legend>
+          <legend>{tell(d, 'a')} و{tell(d, 'b')}</legend>
           <label className="choice-item"><input type="radio" name={`s${d.a.xref}${d.b.xref}`} checked={on(d.a.xref, d.b.xref)} onChange={() => setSame([...same, { a: d.a.xref, b: d.b.xref }])} /><span>هو نفسه</span></label>
           <label className="choice-item"><input type="radio" name={`s${d.a.xref}${d.b.xref}`} checked={!on(d.a.xref, d.b.xref)} onChange={() => setSame(same.filter(x => !(x.a === d.a.xref && x.b === d.b.xref)))} /><span>شخصان مختلفان</span></label>
         </fieldset>
@@ -185,6 +194,26 @@ function PickNew({ people, item }: { people: { xref: string; nasab: string }[]; 
   const paged = usePaged(people, x => x.nasab, 500);
   return <>{paged.controls('الجدد')}<ul className="imp-pick">{paged.visible.map(item)}</ul>{paged.more}
     {paged.more && <p className="hint">من لم تصل إليه بعد يُضاف ما لم تزل علامته.</p>}</>;
+}
+
+/**
+ * D-152 / D-295 (item 14): who the file's root is in the tree, asked as a plain question. «نعم» is the choice the old
+ * list made (the root is that person: only full lineages up to him match); «لا أعرف» is «لا أحدد». With one likely
+ * answer (the only one, or the only one of the same name) it is a yes-or-no; otherwise each possible person is an answer.
+ */
+export function RootQuestion({ root, pick, setPick }: { root: NonNullable<Plan['root']>; pick: string; setPick: (v: string) => void }) {
+  const same = root.choices.filter(x => x.agree);
+  const one = root.choices.length === 1 ? root.choices[0]! : same.length === 1 ? same[0]! : null;
+  const name = root.fileNasab;
+  const options = one ? [{ id: one.personId, text: 'نعم' }] : root.choices.map(x => ({ id: x.personId, text: `نعم، هو ${x.name}${x.agree ? ' (الاسم نفسه)' : ''}` }));
+  return (
+    <fieldset className="card choice flow">
+      <legend>{one ? `هل جذر الملف (${name}) هو ${one.name} في شجرتكم؟` : `هل تعرف من هو جذر الملف (${name}) في شجرتكم؟`} (اختياري)</legend>
+      {options.map(o => <label key={o.id} className="choice-item"><input type="radio" name="root" checked={pick === o.id} onChange={() => setPick(o.id)} /><span>{o.text}</span></label>)}
+      <label className="choice-item"><input type="radio" name="root" checked={!pick} onChange={() => setPick('')} /><span>لا أعرف</span></label>
+      <small className="hint">إن عرفته لم يُطابَق أحد إلا إذا اتفق اسمه واسم آبائه كاملًا حتى الجذر، فتزيد الدقة.</small>
+    </fieldset>
+  );
 }
 
 /** His names in order (D-094): name, father, grandfather, then the 4th, 5th… when the file has several with the same names. */
@@ -588,10 +617,11 @@ export function ImportScreen({ id: startId, intent }: { id?: string; intent?: 'a
     const next = v ? [...new Set([...base, x])] : base.filter(y => y !== x);
     pickRows(next.length ? { list: 'ask', xrefs: next } : null);
   };
+  const summary = plan ? `سيُضاف ${num(allNew.length - newSkip.length)} شخصًا جديدًا، ويُربط ${num(plan.matched)} بمن في الشجرة${fillMode === 'none' ? ' دون تغيير ما فيها' : ' مع إكمال ما ينقصها'}.` : '';
   const issuesCard = p.issues.length > 0 && (
         <details className="card" open={p.blocking}>
           <summary>ملاحظات على الملف ({num(p.totals?.issues ?? p.issues.length)})</summary>
-          <ul className="issue-list">{p.issues.slice(0, 100).map((i, k) => <li key={k}>{i.text}{i.name ? `: ${i.name}` : ''}{i.xref ? <span className="hint"> ({i.xref})</span> : null}</li>)}</ul>
+          <ul className="issue-list">{p.issues.slice(0, 100).map((i, k) => <li key={k}>{i.text}{i.name ? `: ${i.name}` : ''}</li>)}</ul>
         </details>
       );
   const notImportedCard = notImported.length > 0 && (
@@ -661,13 +691,8 @@ export function ImportScreen({ id: startId, intent }: { id?: string; intent?: 'a
         <p className="hint">{p.fileName} · GEDCOM {p.version}</p>
         {/* GAP-R6: an open draft is kept 14 days from its last activity. */}
         {p.draftExpiresAt && <p className="hint">تنتهي مسودتك في {formatDay(p.draftExpiresAt)} إن تركتها. كل مراجعة أو قرار يمدّها أربعة عشر يومًا.</p>}
-        {countsCard}
-        {issuesCard}
-        {notImportedCard}
         </>}
-        <InFileSame pairs={p.inFileDuplicates} same={sameInFile} setSame={setSameInFile} />
       </section>
-      <DecisionsList decisions={p.decisions ?? []} busy={deciding} onUndo={undo} focus={decFocus} />
 
       <section className="flow" aria-labelledby="anchor-h">
         <h2 id="anchor-h" className={staged ? 'sr' : 'subtitle'}>من أنت في هذا الملف؟</h2>
@@ -719,21 +744,17 @@ export function ImportScreen({ id: startId, intent }: { id?: string; intent?: 'a
         </>}
       </section>
 
+      {/* D-295 (item 13): who he is comes first; then in one sentence what the import will do; then the file's facts and the decisions. */}
+      {plan && <section className="flow"><p className="note">{summary}</p></section>}
+      <section className="flow"><InFileSame pairs={p.inFileDuplicates} same={sameInFile} setSame={setSameInFile} people={p.people} /></section>
+      <DecisionsList decisions={p.decisions ?? []} busy={deciding} onUndo={undo} focus={decFocus} />
+
       {plan && (
         <section className="flow" aria-labelledby="plan-h">
           <h2 id="plan-h" className="subtitle">ما سيحدث عند الاستيراد</h2>
           {plan.earlierPending && <p className="alert" role="alert">استيرادك السابق ما زال ينتظر تأكيد ربطه بالشجرة، فمن فيه لا يُعدّون في الشجرة بعد وسيُضافون مكررين. أكّده أولًا من <a href="/confirmations">التأكيدات المنتظرة</a> ثم عُد.</p>}
           {/* D-152: optional, for accuracy: who the file's root is in the tree; then only full lineages up to it match. */}
-          {plan.root && (
-            <label className="card field flow">
-              <span>جذر الملف <b>{plan.root.fileNasab}</b> هو في الشجرة (اختياري):</span>
-              <select value={rootPick} onChange={e => setRootPick(e.target.value)}>
-                <option value="">لا أحدد</option>
-                {plan.root.choices.map(x => <option key={x.personId} value={x.personId}>{x.name}{x.agree ? ' (الاسم نفسه)' : ''}</option>)}
-              </select>
-              <small className="hint">إن حدّدته لم يُطابَق أحد إلا إذا اتفق اسمه واسم آبائه كاملًا حتى الجذر، فتزيد الدقة.</small>
-            </label>
-          )}
+          {plan.root && <RootQuestion root={plan.root} pick={rootPick} setPick={setRootPick} />}
           {/* #154 §3: the plan at a glance, as tiles; each section below has its own review. */}
           <ul className="stat-tiles" aria-label="خلاصة الملف">
             <li><span>جدد</span><b>{num(plan.newPeople.length)}</b></li>
@@ -791,7 +812,7 @@ export function ImportScreen({ id: startId, intent }: { id?: string; intent?: 'a
           <label className="choice-item small"><input type="checkbox" checked={askAll} onChange={e => pickRows(e.target.checked ? { list: 'ask', xrefs: askX } : null)} /><span>حدّد الكل</span></label>
           {asked.map((x, i) => (
             <fieldset key={`${x.xref}${x.personId}`} className="choice">
-              <legend>في الملف: <b>{x.fileNasab ?? x.xref}</b><br />في الشجرة: <b>{x.nasab}</b> ({x.title})</legend>
+              <legend>في الملف: <b>{x.fileNasab ?? x.name}</b><br />في الشجرة: <b>{x.nasab}</b> ({x.title})</legend>
               {asked.findIndex(y => y.xref === x.xref) === i && (
                 <label className="choice-item small"><input type="checkbox" aria-label={`حدّد ${[x.fileNasab ?? x.nasab, x.file ? yearsOf(x.file) : ''].filter(Boolean).join(' · ')}`}
                   checked={!!askSel && askSel.xrefs.includes(x.xref)} onChange={e => toggleAsk(x.xref, e.target.checked)} /><span>حدّده مع غيره</span></label>
@@ -811,8 +832,10 @@ export function ImportScreen({ id: startId, intent }: { id?: string; intent?: 'a
       )}
       {reviewError && !sel && <p className="alert" role="alert">{reviewError}</p>}
 
+      {(!staged || plan) && <section className="flow">{countsCard}{issuesCard}{notImportedCard}</section>}
+
       <section className="flow">
-        <p className="note">{plan ? `سيُضاف ${num(allNew.length - newSkip.length)} شخصًا جديدًا، ويُربط ${num(plan.matched)} بمن في الشجرة${fillMode === 'none' ? ' دون تغيير ما فيها' : ' مع إكمال ما ينقصها'}.` : `في الملف ${num(c.individuals)} شخصًا.`} يتم كله دفعة واحدة، وإن تعذّر شيء لم يُستورد شيء.</p>
+        <p className="note">{plan ? '' : `في الملف ${num(c.individuals)} شخصًا. `}يتم كله دفعة واحدة، وإن تعذّر شيء لم يُستورد شيء.</p>
         {plan && (
           <details className="card imp-more">
             <summary>ماذا يحدث لكل شخص بعد الاعتماد؟</summary>

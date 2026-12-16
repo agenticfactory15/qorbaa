@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Root } from '../Root';
 import { importFileProblem } from '../imports/importFile';
@@ -83,10 +83,11 @@ describe('GEDCOM import journey', () => {
     render(<Root path="/import/11111111-1111-1111-1111-111111111111" search="" />);
     fireEvent.click(await screen.findByRole('radio', { name: /^فهد بن عبدالله بن سعد الاصطناعي/ }));
     // D-152: optional; nothing chosen until he chooses.
-    const root = await screen.findByRole('combobox', { name: /جذر الملف إبراهيم الاصطناعي هو في الشجرة/ }) as HTMLSelectElement;
-    expect(root.value).toBe('');
-    expect([...root.options].map(o => o.textContent)).toEqual(['لا أحدد', 'إبراهيم (الاسم نفسه)', 'عبدالله']);
-    fireEvent.change(root, { target: { value: 'ibr' } });
+    // Lead, owner ruling 2026-12-15 (D-295): the root is a plain question («نعم / لا أعرف») instead of a list headed «لا أحدد»; «نعم» has the effect the choice had.
+    const root = within(await screen.findByRole('group', { name: /هل جذر الملف \(إبراهيم الاصطناعي\) هو إبراهيم في شجرتكم/ }));
+    expect((root.getByRole('radio', { name: 'لا أعرف' }) as HTMLInputElement).checked).toBe(true);
+    expect(root.getAllByRole('radio').map(o => o.closest('label')?.textContent)).toEqual(['نعم', 'لا أعرف']);
+    fireEvent.click(root.getByRole('radio', { name: 'نعم' }));
     await waitFor(() => expect(JSON.parse(String(((fetch.mock.calls as unknown[][]).filter(c => String(c[0]).endsWith('/plan')).pop()![1] as RequestInit).body)).rootPersonId).toBe('ibr'));
     fireEvent.click(screen.getByRole('radio', { name: /أكمل من الملف ما ينقص الشجرة فقط/ }));
     fireEvent.click(screen.getByRole('radio', { name: 'أراجعهم اسمًا اسمًا' }));
