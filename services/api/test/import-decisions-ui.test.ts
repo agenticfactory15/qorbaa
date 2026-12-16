@@ -5,6 +5,11 @@ import { addRelation, createPerson } from '../src/persons/persons';
 import { tx } from '../src/db/db';
 import { resetDb, startApp, testUrl, verified, type Ctx } from './helpers';
 
+// Lead, owner ruling 2026-12-15 (D-273): a year leak is checked as a whole number in the payload with record ids
+// removed first; a bare substring check failed by chance when a random UUID contained the year's digits.
+const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
+const noYear = (payload: unknown, year: number) => expect(JSON.stringify(payload).replace(UUID, '<id>')).not.toMatch(new RegExp('(?<!\\d)' + year + '(?!\\d)'));
+
 // WP1 import UI, server additions (GEDCOM-IMPORT.md §8): the plan's rows carry names and years, a «هو نفسه» question
 // carries both sides (the tree side only as the tree would show it, D-046, D-101, D-154), and «أجّل» takes a bounded
 // reason. The contract of services/api/test/import-decisions.test.ts is unchanged. Synthetic names only (D-057).
@@ -68,20 +73,20 @@ describe.skipIf(!testUrl)('WP1 import UI (server additions)', () => {
     // Her name is visible to him (a mahram), but an unregistered person's profile (her years) is not (D-050; her
     // profile audience is the mahrams-and-women default, D-160): name and father, no years.
     expect(seen.tree).toEqual({ name: 'نورة', father: 'عبدالله', birthYear: null, deathYear: null });
-    expect(JSON.stringify(p)).not.toContain('1994');
+    noYear(p, 1994);
     expect(veiled.file).toMatchObject({ name: 'نورة', birthYear: 2010 });
     expect(veiled.tree).toBeNull();
     // D-101/D-154: the hidden woman is «كريمة» in the candidate itself (name and lineage), as in the tree.
     expect(veiled.name).toBe('كريمة');
     expect(veiled.nasab.startsWith('كريمة بنت')).toBe(true);
-    expect(JSON.stringify(p)).not.toContain('1977');
+    noYear(p, 1977);
     // The view's candidates and the rows endpoint follow the same rule.
     const v = await view(c, id);
     const vc = v.candidates.find((x: any) => x.personId === hidden.personId);
     expect(vc.tree).toBeNull();
     expect(vc.name).toBe('كريمة');
     expect(vc.nasab.startsWith('كريمة بنت')).toBe(true);
-    expect(JSON.stringify(v)).not.toContain('1977');
+    noYear(v, 1977);
     const rows = (await http().get(`/api/imports/${id}/rows`).set('cookie', c).query({ list: 'ask', ...anchor() })).body.rows as any[];
     const rc = rows.find(r => r.xref === '@I6@').candidates.find((x: any) => x.personId === hidden.personId);
     expect(rc).toMatchObject({ name: 'كريمة' });

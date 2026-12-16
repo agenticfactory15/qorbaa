@@ -710,15 +710,16 @@ function AppInviteKit({ slug, branding }: { slug: string; branding: FamilyAppBra
       <a className="btn primary" href={`https://wa.me/?text=${encodeURIComponent(message)}`} target="_blank" rel="noopener noreferrer" onClick={() => setOpened(true)}>
         شارك عبر واتساب
       </a>
+      {/* D-295 item 27: personal invitations are the second way, right under the family link. */}
+      <a className="btn quiet" href="/invite">دعوات شخصية لأقارب محددين</a>
       {opened && <p className="hint" role="status">فُتحت المشاركة. لا نعرف إن أُرسلت؛ يظهر أثرها حين ينضم أقاربك.</p>}
-      <button type="button" className="btn quiet" onClick={() => {
+      <button type="button" className="btn quiet small" onClick={() => {
         try { void navigator.clipboard?.writeText(message).catch(() => undefined); } catch { /* blocked */ }
         setCopied(true);
       }}>انسخ النص والرابط</button>
       {copied && <p className="hint" role="status">نُسخ نص الدعوة والرابط.</p>}
       <div ref={qrBox}><QrCode value={link} label="رمز QR لرابط تطبيق العائلة" /></div>
-      <button type="button" className="btn quiet" onClick={downloadQr}>نزّل رمز QR للطباعة</button>
-      <a className="btn quiet" href="/invite">دعوات شخصية لأقارب محددين</a>
+      <button type="button" className="btn quiet small" onClick={downloadQr}>نزّل رمز QR للطباعة</button>
       <div className="card flow">
         <b>جرّب ما يراه القريب</b>
         <p className="hint">افتح الرابط كما يفتحه أول قريب من واتساب حتى ينضم.</p>

@@ -53,6 +53,21 @@ class ComposeTests(unittest.TestCase):
    text=(pathlib.Path(d)/'integrations.env').read_text()
    for k in ['GOOGLE_CLIENT_ID','GOOGLE_CLIENT_SECRET','VAPID_PUBLIC_KEY','VAPID_PRIVATE_KEY','MAIL_TRANSPORT']:self.assertIn(k+'=',text)
    self.assertNotIn('POSTHOG',text);self.assertNotIn(SALT,json.dumps(out))
+ def test_mail_settings_are_integrations_and_never_lost(self):
+  # D-301: the SMTP settings live in integrations.env. When an inline optional key forces a rewrite of that file,
+  # the mail settings read from it must be written back, and a secret written inline must move into it.
+  with tempfile.TemporaryDirectory() as d:
+   integ=str(pathlib.Path(d)/'integrations.env')
+   expanded={'environment':{'NODE_ENV':'production','VAPID_PUBLIC_KEY':'vp','GOOGLE_CLIENT_ID':'g-id','MAIL_TRANSPORT':'smtp','SMTP_HOST':'smtp.resend.com','SMTP_PORT':'465','SMTP_USER':'resend','SMTP_PASS':'re_synthetic','MAIL_FROM':'no-reply@qorbaa.test'}}
+   original={'environment':{'NODE_ENV':'production','VAPID_PUBLIC_KEY':'vp'},'env_file':[integ]}
+   out=r.api_env_files(expanded,d,None,original)
+   self.assertEqual(out['environment'],{'NODE_ENV':'production'})
+   self.assertEqual(out['env_file'],[integ])
+   text=pathlib.Path(integ).read_text()
+   for k in ['MAIL_TRANSPORT','SMTP_HOST','SMTP_PORT','SMTP_USER','SMTP_PASS','MAIL_FROM','GOOGLE_CLIENT_ID','VAPID_PUBLIC_KEY']:self.assertIn(k+'=',text)
+   inline=r.api_env_files({'environment':{'SMTP_PASS':'re_inline','MAIL_FROM':'no-reply@qorbaa.test'}},d,None)
+   self.assertNotIn('re_inline',json.dumps(inline))
+   self.assertIn('SMTP_PASS="re_inline"',pathlib.Path(integ).read_text())
  def test_without_analytics_the_old_layout_stays(self):
   with tempfile.TemporaryDirectory() as d:
    out=r.api_env_files({'environment':{'GOOGLE_CLIENT_ID':'g'}},d,None)

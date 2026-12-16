@@ -166,6 +166,8 @@ export function ChooseSignIn({ later = false }: { later?: boolean } = {}) {
       )}
       <p className="hint">طريقة الدخول لا تغيّر تحققك من نسبك.</p>
       {later && <a className="btn quiet" href="/">لاحقًا، ادخل إلى قُربى الآن</a>}
+      {/* D-295 item 21: what «لاحقًا» means. */}
+      {later && <p className="hint">إن اخترت «لاحقًا» يبقى حسابك على هذا الجهاز وحده حتى تحفظ دخولك.</p>}
     </section>
   );
 }
@@ -476,6 +478,7 @@ export function Account({ search = '' }: { search?: string }) {
   const [added, setAdded] = useState<{ email: string; emailSent: boolean } | null>(null);
   const [resent, setResent] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [warnOut, setWarnOut] = useState(false);
   const g = googleText(new URLSearchParams(search).get('google') ?? '');
   const load = () => getMe().then(setMe, e => setMe(e instanceof ApiError && e.status === 401 ? 'out' : 'offline'));
   useEffect(() => { void load(); }, []);
@@ -561,7 +564,17 @@ export function Account({ search = '' }: { search?: string }) {
         <RoleLinks />
       </nav>
       <Sessions />
-      <button type="button" className="btn quiet" onClick={onLogout} disabled={busy}>خروج من هذا الجهاز</button>
+      {/* D-295 item 21: an account with no sign-in method is warned before it signs out, and offered to save first. */}
+      {warnOut ? (
+        <section className="card flow" role="alertdialog" aria-labelledby="acc-out-h">
+          <h2 id="acc-out-h" className="subtitle">لم تحفظ دخولك بعد</h2>
+          <p className="lead">حسابك محفوظ على هذا الجهاز وحده. إن خرجت الآن فقد لا تستطيع العودة إليه.</p>
+          <button type="button" className="btn primary" onClick={() => { setWarnOut(false); const f = document.getElementById('acc-pw')?.parentElement?.querySelector('input'); f?.scrollIntoView?.({ block: 'center' }); f?.focus(); }}>احفظ دخولك أولًا</button>
+          <button type="button" className="btn quiet" onClick={() => { setWarnOut(false); void onLogout(); }} disabled={busy}>اخرج على أي حال</button>
+        </section>
+      ) : (
+        <button type="button" className="btn quiet" onClick={() => (!pw && !me.google ? setWarnOut(true) : void onLogout())} disabled={busy}>خروج من هذا الجهاز</button>
+      )}
     </Shell>
   );
 }

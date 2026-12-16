@@ -45,7 +45,7 @@ describe.skipIf(!testUrl)('relatives pages', () => {
     const cf = await verified(ctx, 'fahd');
     await http().put('/api/profile/birth').set('cookie', cn).send({ calendar: 'greg', year: 1940 });
     await http().put('/api/profile/city').set('cookie', cn).send({ city: 'جدة' });
-    expect((await http().get('/api/elders').set('cookie', cf)).body).toEqual([{ personId: P().noura, name: 'نورة', title: 'أختك', age: new Date().getUTCFullYear() - 1940, city: 'جدة' }]);
+    expect((await http().get('/api/elders').set('cookie', cf)).body).toEqual([{ personId: P().noura, name: 'نورة', title: 'أختك', age: new Date().getUTCFullYear() - 1940, city: 'جدة', gender: 'f' }]); // Lead, owner ruling 2026-12-15 (D-295 item 22): elders carry the gender for «ادعُها/صفحتها».
     expect((await http().get('/api/elders?min=90').set('cookie', cf)).body).toEqual([]);
     await http().put('/api/privacy').set('cookie', cn).send({ field: 'profile', audience: 'self' });
     expect((await http().get('/api/elders').set('cookie', cf)).body).toEqual([]);
@@ -143,6 +143,13 @@ describe.skipIf(!testUrl)('relatives pages', () => {
     expect(r.map(x => [x.group, x.name])).toEqual([['parents', 'عبدالله'], ['siblings', 'نورة']]); // his grandfather and uncle have died
     await ctx.pool.query(`update person set life_status = 'alive' where id = any($1::uuid[])`, [[ctx.demo.persons.founder, ctx.demo.persons.saad]]);
     expect(((await ctx.http().get('/api/relatives/close').set('cookie', cf)).body as { name: string; group: string }[]).map(x => [x.group, x.name])).toEqual([['parents', 'عبدالله'], ['grandparents', 'إبراهيم'], ['siblings', 'نورة'], ['uncles', 'سعد']]);
+  });
+
+  it('D-295 item 22: «صِل رحمك» rows carry the gender (for «ادعُه/ادعُها») and whether the relative has joined', async () => {
+    const cf = await verified(ctx, 'fahd');
+    const r = (await ctx.http().get('/api/relatives/close').set('cookie', cf)).body as { name: string; gender: string; joined: boolean }[];
+    expect(r.map(x => [x.name, x.gender])).toEqual([['عبدالله', 'm'], ['نورة', 'f']]);
+    expect(r.every(x => typeof x.joined === 'boolean')).toBe(true);
   });
 
   it('owner’s review: the family moderator links the family to its tribe; the tribe page lists it', async () => {

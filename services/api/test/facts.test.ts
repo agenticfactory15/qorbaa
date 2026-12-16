@@ -19,6 +19,9 @@ describe.skipIf(!testUrl)('a relative’s facts (D-104)', () => {
     await ctx.pool.query(`insert into family_policy (family_id, version, mode, rules) select id, 1, 'custom', $1 from kin_group where name = 'الاصطناعي'`,
       [JSON.stringify({ ...TEMPLATES.flexible, status_sensitive: { scope: 'ALL', approval: 'DIRECT' } })]);
     expect((await http().get(url).set('cookie', cf)).body).toMatchObject({ life: 'alive', can: 'all' });
+    // Owner note 2026-12-16: عبدالله's family comes from his father; the founder has no father in the tree.
+    expect((await http().get(url).set('cookie', cf)).body.familyFromFather).toBe(true);
+    expect((await http().get(`/api/persons/${P().founder}/facts`).set('cookie', cf)).body.familyFromFather).toBe(false);
     expect((await http().put(url).set('cookie', cf).send({ life: 'deceased', birth: { calendar: 'hijri_umq', year: 1390 }, death: { calendar: 'hijri_umq', year: 1380 } })).body).toEqual({ error: 'death_before_birth' });
     expect((await http().put(url).set('cookie', cf).send({ life: 'deceased', birth: { calendar: 'hijri_umq', year: 1360 }, death: { calendar: 'greg', year: 3000 } })).body).toEqual({ error: 'year_invalid' });
     const r = await http().put(url).set('cookie', cf).send({ life: 'deceased', birth: { calendar: 'hijri_umq', year: 1360 }, death: { calendar: 'hijri_umq', year: 1440 } });

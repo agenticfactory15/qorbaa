@@ -66,4 +66,13 @@ describe('P2: app invite kit after the first publish', () => {
     expect(screen.getByText('افتح الرابط كما يراه القريب')).toBeTruthy();
     expect(screen.getByText('دعوات شخصية لأقارب محددين')).toBeTruthy();
   });
+
+  it('D-295 item 27: personal invitations are a secondary button, right after the WhatsApp one', async () => {
+    await publishAndOpenKit();
+    const personal = screen.getByRole('link', { name: 'دعوات شخصية لأقارب محددين' });
+    expect(personal.className).toMatch(/\bbtn\b/);
+    expect(personal.className).not.toMatch(/primary/);
+    const wa = [...screen.getAllByRole('link'), ...screen.getAllByRole('button')].find(e => /واتساب/.test(e.textContent ?? ''))!;
+    expect(wa.compareDocumentPosition(personal) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
 });

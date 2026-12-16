@@ -17,7 +17,7 @@ export const prompts = {
 export type Question = keyof typeof prompts;
 export type InviteGuide = { name: string; relation: string };
 export type JoinChallenge =
-  | { state: 'question'; token: string; attempt: number; question: number; total: number; prompt: string }
+  | { state: 'question'; token: string; attempt: number; question: number; total: number; prompt: string; /** D-296: right answers so far. */ passed?: number }
   | { state: 'invite'; guide: InviteGuide | null }
   | { state: 'verified' }
   | { state: 'sign_in'; google: boolean; password: boolean }

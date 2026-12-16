@@ -10,6 +10,7 @@ import { listImports } from '../imports/api';
 import { answerClaim, claim, claimChild, getFamilies, joinErrorText, joinStatus, linkInfo, match, startTree, type ClaimName, type JoinChallenge, type JoinStatus, type SameNameFamily } from './api';
 import { count, NOUNS } from '../ui/count';
 import { track } from '../frame/analytics';
+import { markJustJoined } from '../member/WelcomeBody';
 
 // Public journey (UX-SPEC §8.2, FR-006, FR-008): a friend or visitor without a personal link. Names in separate fields
 // (D-061). A possible place leads to family questions. No place leads to starting a tree.
@@ -155,6 +156,7 @@ export function JoinFlow({ token, preset, ownFamily = false, intent }: { token?:
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notMine, setNotMine] = useState(false);
+  const [notThem, setNotThem] = useState(false);
   const [adding, setAdding] = useState(false);
   // Prototype «method»: an import draft saved earlier, offered when he chooses where the family comes from.
   const [draftId, setDraftId] = useState<string | null>(null);
@@ -217,9 +219,12 @@ export function JoinFlow({ token, preset, ownFamily = false, intent }: { token?:
     const previous = challenge;
     setFeedback('');
     void run(() => answerClaim(previous, answer), result => {
+      if (result.state === 'verified') markJustJoined();
       setChallenge(result);
       setAnswer('');
-      setFeedback(result.state !== 'question' ? '' : result.question === previous.question
+      // D-296: a right answer leads to a second question about a relative of another kind.
+      const right = result.state === 'question' && (result.passed ?? 0) > (previous.passed ?? 0);
+      setFeedback(result.state !== 'question' ? '' : right ? 'إجابة صحيحة. بقي سؤال آخر عن قريب آخر.' : result.question === previous.question
         ? 'لم يتطابق الاسم. جرّب مرة أخرى.' : 'لم يتطابق الاسم. جرّب السؤال التالي.');
     });
   };
@@ -374,7 +379,8 @@ export function JoinFlow({ token, preset, ownFamily = false, intent }: { token?:
         <form className="flow" onSubmit={(e: FormEvent) => { e.preventDefault(); if (newFamily) setStep('none'); else void run(() => match(scope, full), onMatch); }} noValidate>
           {(!token || familyPage) && <Steps at={2} />}
           {!token && <button type="button" className="back-link" onClick={() => { setFamilyRef(null); setSameNameFamilies(null); setStep(newFamily === 'manual' ? 'tribe' : found ? 'families' : 'family'); }}>السابق</button>}
-          <Title>{info?.family ? familyPage ? `عائلة ${info.family}` : `شجرة آل ${info.family}` : 'اكتب اسمك'}</Title>
+          {/* D-295 item 24: the family page opens with a welcome, before its numbers. */}
+          <Title>{info?.family ? familyPage ? `حيّاك الله في عائلة ${info.family}` : `شجرة آل ${info.family}` : 'اكتب اسمك'}</Title>
           {info?.overview && <section className="card flow" aria-label="عن العائلة">
             {info.overview.tribe && <p className="lead">القبيلة <b>{info.overview.tribe}</b></p>}
             {info.overview.about && <FamilyInviteAbout key={token} about={info.overview.about} />}
@@ -415,7 +421,15 @@ export function JoinFlow({ token, preset, ownFamily = false, intent }: { token?:
           <p className="lead">للتأكد من أنك <b>{[name.given, name.father, name.grandfather, ...(full.ancestors ?? [])].filter(Boolean).join(' بن ')}</b>، سنسألك عن اسم قريب في الشجرة.</p>
           {err}
           <button type="button" className="btn primary" disabled={busy} onClick={() => void requestVerification(() => claim(scope, full))}>{busy ? 'لحظة…' : 'اطلب التحقق'}</button>
-          <button type="button" className="btn quiet" onClick={() => setStep('none')}>ليس أنا، ابدأ شجرتي</button>
+          {/* D-295 item 25: «ليس أنا» first offers a closer search (the grandfather's name); a new tree comes last. */}
+          {!notThem ? <button type="button" className="btn quiet" onClick={() => setNotThem(true)}>ليس أنا</button> : (
+            <div className="card flow" role="group" aria-label="ليس أنا">
+              <button type="button" className="btn quiet" onClick={() => { setNotThem(false); setStep('name'); setAsk(name.grandfather ? 'أضف اسمًا أعلى (الاسم الرابع) ليتضح مكانك، ثم ابحث مرة أخرى.' : 'اكتب اسم جدك، ثم ابحث مرة أخرى.'); if (name.grandfather && !more.length) setMore(['']); }}>
+                {name.grandfather ? 'أضف اسمًا أعلى لنبحث مرة أخرى' : 'أضف اسم جدك لنبحث مرة أخرى'}
+              </button>
+              <button type="button" className="btn quiet small" onClick={() => { setNotThem(false); setStep('none'); }}>ابدأ شجرتي</button>
+            </div>
+          )}
         </section>
       )}
 
@@ -497,7 +511,7 @@ export function JoinFlow({ token, preset, ownFamily = false, intent }: { token?:
           <Title>التحقق من مكانك في الشجرة</Title>
           <p className="hint">السؤال {toArabicDigits(challenge.question)} من {toArabicDigits(challenge.total)}</p>
           <label className="field"><span>{challenge.prompt}</span><input value={answer} onChange={e => setAnswer(e.target.value)} autoComplete="off" /></label>
-          {feedback && <p className="alert" role="status">{feedback}</p>}
+          {feedback && <p className={feedback.startsWith('إجابة صحيحة') ? 'note' : 'alert'} role="status">{feedback}</p>}
           {err}
           <button type="submit" className="btn primary" disabled={busy || !answer.trim()}>تحقّق</button>
         </form>

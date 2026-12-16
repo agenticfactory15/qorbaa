@@ -8,7 +8,7 @@ export interface JoinStatus {
   wave?: 1 | 2; waveExpiresAt?: string; label?: string; inviteContext?: { via: 'family_link' | 'personal_invite'; inviterRelation: string | null };
 }
 export type JoinChallenge =
-  | { state: 'question'; token: string; attempt: number; question: number; total: number; prompt: string }
+  | { state: 'question'; token: string; attempt: number; question: number; total: number; prompt: string; /** D-296: right answers so far. */ passed?: number }
   | { state: 'invite'; guide: { name: string; relation: string } | null }
   | { state: 'verified' }
   | { state: 'sign_in'; google: boolean; password: boolean }
@@ -106,3 +106,7 @@ export function joinErrorText(code: string): string {
     default: return 'حدث خطأ. أعد المحاولة.';
   }
 }
+/** D-296: recent public joins of the moderator's families, and «ليس هو» (moderators of that family only). */
+export interface PublicJoin { id: string; nasab: string; relation?: string; targetId: string; family: string | null; joinedAt: string }
+export const publicJoins = () => call<PublicJoin[]>('claims/joined');
+export const notHim = (id: string) => call<{ state: 'detached' }>(`claims/${id}/not-him`, {});

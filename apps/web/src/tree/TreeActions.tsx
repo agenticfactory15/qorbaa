@@ -823,8 +823,9 @@ export function FactsSheet({ node, onClose, onSaved, onLinked, onAddRelative, on
                 <label className="field"><span>الاسم الأول</span><input {...invalid('given')} value={names.given} maxLength={40} autoComplete="off"
                   onChange={e => { setNames({ ...names, given: e.target.value }); clearField('given'); }} /></label>
                 {fieldError('given')}
-                <label className="field"><span>العائلة <small className="muted">(اختياري)</small></span><input value={names.family ?? ''} maxLength={40} autoComplete="off"
-                  onChange={e => { setNames({ ...names, family: e.target.value }); clearField('given'); }} /></label>
+                {/* Owner note 2026-12-16: the family comes from the father when he is in the tree, so it is not asked again. */}
+                {!f.familyFromFather && <label className="field"><span>العائلة <small className="muted">(اختياري)</small></span><input value={names.family ?? ''} maxLength={40} autoComplete="off"
+                  onChange={e => { setNames({ ...names, family: e.target.value }); clearField('given'); }} /></label>}
                 <details className="more-fields" open={!!(names.nickname || names.kunya)}>
                   <summary>اللقب والكنية</summary>
                   <div className="flow">

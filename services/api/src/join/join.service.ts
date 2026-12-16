@@ -19,6 +19,7 @@ import { createFamilyGroup, familyInviteUrl, familySlugAvailable, readFamilySlug
 import { inviteGuide, prompts, questionRelatives, type JoinChallenge, type Question } from './relatives';
 import { GovernanceService } from '../governance/governance.service';
 import { InvitesService } from '../invites/invites.service';
+import { iconPath, iconVersionSql } from '../family-apps/icon-version';
 import { askWave, claimPolicy, PENDING_LABEL, seesClaimant, WAVE_DAYS, type ClaimPolicy, type WavePlan } from './claims';
 import { hiddenFrom, PRESENCE_DEFAULT_WOMEN, type Presence } from '../policy/presence';
 
@@ -31,6 +32,13 @@ const ANSWER_LIMIT: Limit = { bucket: 'join:answer:person', max: 12, windowMinut
 const ANSWER_IP_LIMIT: Limit = { bucket: 'join:answer:ip', max: 30, windowMinutes: 24 * 60 };
 const ATTEMPTS_PER_QUESTION = 2;
 const MAX_QUESTIONS = 3;
+/** D-296: the relation kind of each question; a public claim's questions are all of different kinds. */
+const QUESTION_KIND: Record<Question, string> = {
+  mother: 'parent', grandmother: 'grandparent', brother: 'sibling', sister: 'sibling', uncle: 'paternal', aunt: 'paternal',
+  maternalUncle: 'maternal', maternalAunt: 'maternal', son: 'child', daughter: 'child',
+};
+/** D-296: correct answers needed: two for a public claim (link or search), one for a child's claim (relatives confirm it). */
+const requiredAnswers = (asChild: boolean) => (asChild ? 1 : 2);
 const bad = (error: string) => new BadRequestException({ error });
 
 export interface ClaimName { given: string; father: string; grandfather?: string; family?: string; ancestors?: string[] }
@@ -72,11 +80,13 @@ interface ChallengeRow {
   claimed_name: ClaimedName;
   questions: Question[];
   attempts: number;
+  /** D-296: correct answers so far. */
+  passed: number;
 }
 
-function questionView(token: string, questions: Question[], attempts: number): JoinChallenge {
+function questionView(token: string, questions: Question[], attempts: number, passed: number): JoinChallenge {
   const index = Math.floor(attempts / ATTEMPTS_PER_QUESTION);
-  return { state: 'question', token, attempt: attempts, question: index + 1, total: questions.length, prompt: prompts[questions[index]!] };
+  return { state: 'question', token, attempt: attempts, question: index + 1, total: questions.length, passed, prompt: prompts[questions[index]!] };
 }
 
 function readName(n: unknown): ClaimName {
@@ -129,12 +139,12 @@ export class JoinService {
     let appName: string | null = null;
     let appIcon: string | null = null;
     if (process.env.FAMILY_APPS_ENABLED === '1') {
-      const { rows: [app] } = await c.query<{ id: string; subdomain_label: string; app_name: string | null }>(
+      const { rows: [app] } = await c.query<{ id: string; subdomain_label: string; app_name: string | null; icon_v: string }>(
         `update family_app set first_exposed_at = coalesce(first_exposed_at, now())
           where kin_group_id = $1 and status = 'published' and entitlement_state in ('trial','active','grace')
-          returning id, subdomain_label, branding->>'name' as app_name`, [family.id]);
+          returning id, subdomain_label, branding->>'name' as app_name, ${iconVersionSql('family_app')} as icon_v`, [family.id]);
       // D-292: a family with a published app is invited by the app's own address, nothing after it.
-      if (app) { linkUrl.hostname = `${app.subdomain_label}.${linkUrl.hostname}`; linkUrl.pathname = '/'; appName = app.app_name?.trim().slice(0, 60) || null; appIcon = `/api/family-apps/${app.id}/icon/192.png`; } // same-origin path: the page's CSP allows only its own images
+      if (app) { linkUrl.hostname = `${app.subdomain_label}.${linkUrl.hostname}`; linkUrl.pathname = '/'; appName = app.app_name?.trim().slice(0, 60) || null; appIcon = iconPath(app.id, '192.png', app.icon_v); } // same-origin path: the page's CSP allows only its own images
     }
     const link = linkUrl.toString();
     // #260 REC-06: a name already written as «عائلة …» is not prefixed twice.
@@ -243,9 +253,9 @@ export class JoinService {
     const app = await publishedHost(this.pool, origin);
     const base = app && origin ? origin : central;
     if (app) {
-      const { rows: [row] } = await this.pool.query<{ name: string | null }>("select branding->>'name' as name from family_app where id = $1", [app.id]);
+      const { rows: [row] } = await this.pool.query<{ name: string | null; icon_v: string }>(`select branding->>'name' as name, ${iconVersionSql('family_app')} as icon_v from family_app where id = $1`, [app.id]);
       const name = row?.name?.trim().slice(0, 60);
-      if (name) return { title: name, description: 'انضم إلى شجرة عائلتك ومجتمعها', image: `${base}/api/family-apps/${app.id}/icon/512.png`, url: base + '/' };
+      if (row && name) return { title: name, description: 'انضم إلى شجرة عائلتك ومجتمعها', image: `${base}${iconPath(app.id, '512.png', row.icon_v)}`, url: base + '/' };
     }
     return { ...GENERAL_PREVIEW, image: `${base}/og-image.png`, url: base + '/' };
   }
@@ -259,9 +269,9 @@ export class JoinService {
     if (!link?.group_id) return generic(base);
     const url = `${base}/f/${encodeURIComponent(slug)}`;
     if (app && app.kin_group_id === link.group_id) {
-      const { rows: [row] } = await this.pool.query<{ name: string | null }>("select branding->>'name' as name from family_app where id = $1", [app.id]);
+      const { rows: [row] } = await this.pool.query<{ name: string | null; icon_v: string }>(`select branding->>'name' as name, ${iconVersionSql('family_app')} as icon_v from family_app where id = $1`, [app.id]);
       const name = row?.name?.trim().slice(0, 60);
-      if (name) return { title: name, description: 'انضم إلى شجرة عائلتك ومجتمعها', image: `${base}/api/family-apps/${app.id}/icon/512.png`, url };
+      if (row && name) return { title: name, description: 'انضم إلى شجرة عائلتك ومجتمعها', image: `${base}${iconPath(app.id, '512.png', row.icon_v)}`, url };
     }
     if (app) return generic(base); // another family's link on this app's host never borrows its identity
     const { rows: [family] } = await this.pool.query<{ name: string }>('select name from kin_group where id = $1', [link.group_id]);
@@ -474,8 +484,13 @@ export class JoinService {
     if (!kin) return { state: 'invite', guide: null };
     const relatives = questionRelatives(kin, target, asChild);
     const named = await this.relativeNames(this.pool, Object.values(relatives).flat(), n);
-    const questions = (Object.keys(relatives) as Question[]).filter(q => relatives[q].some(id => named.has(id))).slice(0, MAX_QUESTIONS);
-    if (!questions.length) return { state: 'invite', guide: await inviteGuide(this.pool, kin, target, asChild, mine?.personId) };
+    const usable = (Object.keys(relatives) as Question[]).filter(q => relatives[q].some(id => named.has(id)));
+    // D-296: a public claim needs two correct answers about relatives of different kinds, so its questions are one per
+    // kind; with fewer than two kinds it goes to the personal invitation (never a single question). A child's claim
+    // keeps one question: the relatives confirm it afterwards (WP3).
+    const questions = asChild ? usable.slice(0, MAX_QUESTIONS)
+      : usable.filter((q, i) => usable.findIndex(x => QUESTION_KIND[x] === QUESTION_KIND[q]) === i).slice(0, MAX_QUESTIONS);
+    if (questions.length < requiredAnswers(asChild)) return { state: 'invite', guide: await inviteGuide(this.pool, kin, target, asChild, mine?.personId) };
 
     // Bind both search and family-link challenges to the account observed before verification.
     // Neither matching nor opening a challenge discloses saved sign-in methods.
@@ -488,19 +503,20 @@ export class JoinService {
       ...(inviteContext ? { inviteContext } : {}) };
     const token = newToken();
     const claimantKey = hashToken(JSON.stringify([target, accountId ?? ip, asChild ? normalizeName(n.given) : null]));
-    const row = (await this.pool.query<Pick<ChallengeRow, 'questions' | 'attempts'>>(
+    const row = (await this.pool.query<Pick<ChallengeRow, 'questions' | 'attempts' | 'passed'>>(
       `insert into join_challenge (token_hash, claimant_key, target_person_id, subject_account_id, claimed_name, questions)
        values ($1, $2, $3, $4, $5, $6)
        on conflict (claimant_key) do update set token_hash = excluded.token_hash,
          claimed_name = excluded.claimed_name,
          questions = case when join_challenge.expires_at <= now() then excluded.questions else join_challenge.questions end,
          attempts = case when join_challenge.expires_at <= now() then 0 else join_challenge.attempts end,
+         passed = case when join_challenge.expires_at <= now() then 0 else join_challenge.passed end,
          expires_at = case when join_challenge.expires_at <= now() then excluded.expires_at else join_challenge.expires_at end
-       returning questions, attempts`,
+       returning questions, attempts, passed`,
       [hashToken(token), claimantKey, target, accountId, JSON.stringify(claimed), questions])).rows[0]!;
     return row.attempts >= row.questions.length * ATTEMPTS_PER_QUESTION
       ? { state: 'invite', guide: await inviteGuide(this.pool, kin, target, asChild, mine?.personId) }
-      : questionView(token, row.questions, row.attempts);
+      : questionView(token, row.questions, row.attempts, row.passed);
   }
 
   /**
@@ -588,17 +604,25 @@ export class JoinService {
         const mine = accountId ? await personOfAccount(c, accountId) : null;
         return { result: { state: 'invite', guide: await inviteGuide(c, kin, target, asChild, mine?.personId) }, sessionToken: null };
       }
-      if (attempt !== row.attempts) return { result: questionView(token, row.questions, row.attempts), sessionToken: null };
+      if (attempt !== row.attempts) return { result: questionView(token, row.questions, row.attempts, row.passed), sessionToken: null };
       const relatives = questionRelatives(kin, target, asChild);
       const names = await this.relativeNames(c, relatives[question], n);
-      if (![...names.values()].some(given => sameName(given, name))) {
-        const attempts = row.attempts + 1;
-        await c.query(`update join_challenge set attempts = $2,
-          expires_at = case when $2 = cardinality(questions) * $3 then now() + interval '1 day' else expires_at end
-          where token_hash = $1`, [key, attempts, ATTEMPTS_PER_QUESTION]);
-        if (attempts < row.questions.length * ATTEMPTS_PER_QUESTION) {
-          return { result: questionView(token, row.questions, attempts), sessionToken: null };
-        }
+      const right = [...names.values()].some(given => sameName(given, name));
+      // D-296: a right answer moves to the next question (its unused try is not carried over); a public claim is
+      // verified only at the second right answer. Whenever the questions left cannot bring the answers needed, the
+      // challenge ends like an exhausted one: the personal invitation, and the 1-day lock for this claimant.
+      const need = requiredAnswers(asChild);
+      if (!right || row.passed + 1 < need) {
+        const passed = right ? row.passed + 1 : row.passed;
+        const total = row.questions.length * ATTEMPTS_PER_QUESTION;
+        let attempts = right ? (index + 1) * ATTEMPTS_PER_QUESTION : row.attempts + 1;
+        const left = row.questions.length - Math.floor(attempts / ATTEMPTS_PER_QUESTION);
+        const ended = attempts >= total || passed + left < need;
+        if (ended) attempts = total;
+        await c.query(`update join_challenge set attempts = $2, passed = $3,
+          expires_at = case when $4 then now() + interval '1 day' else expires_at end
+          where token_hash = $1`, [key, attempts, passed, ended]);
+        if (!ended) return { result: questionView(token, row.questions, attempts, passed), sessionToken: null };
         const mine = accountId ? await personOfAccount(c, accountId) : null;
         return { result: { state: 'invite', guide: await inviteGuide(c, kin, target, asChild, mine?.personId) }, sessionToken: null };
       }
@@ -664,6 +688,7 @@ export class JoinService {
       else {
         await c.query(`update person set account_id = $1, life_status = 'alive' where id = $2`, [accountId, target]);
         await changeSet(c, null, 'claim.verified', { case: caseId, person: target });
+        await this.tellModerators(c, caseId, target, accountId);
       }
       const joined = await personOfAccount(c, accountId);
       if (joined) await announceJoin(c, joined.personId);
@@ -671,6 +696,73 @@ export class JoinService {
       track(accountId, 'member_joined', { via: asChild ? 'child_claim' : 'claim' });
       return { result: { state: 'verified' }, sessionToken };
     });
+  }
+
+  /**
+   * D-296: after a public join (no approval before it), every active moderator of the person's family is told, with
+   * «ليس هو» to undo it. The case records the family so the undo can check the moderator's role.
+   */
+  private async tellModerators(c: PoolClient, caseId: string, target: string, joined: string): Promise<void> {
+    const family = await lineageGroup(c, target);
+    if (!family) return;
+    await c.query('update verification_case set family_id = $2 where id = $1', [caseId, family]);
+    const { rows } = await c.query<{ account_id: string }>(
+      `select distinct account_id from role_assignment where role = 'family_moderator' and scope_type = 'group' and scope_id = $1
+          and ends is null and starts <= now() and account_id <> $2`, [family, joined]);
+    for (const m of rows) {
+      await c.query(`insert into inbox_item (account_id, kind, object_ref, dedupe_key) values ($1, 'public_join', $2, $3) on conflict do nothing`,
+        [m.account_id, `case:${caseId}`, `public_join:${caseId}`]);
+    }
+  }
+
+  /** D-296: public joins of the moderator's families in the last 30 days, still standing, for «ليس هو». */
+  async publicJoins(accountId: string) {
+    const families = await this.moderatedFamilies(this.pool, accountId);
+    if (!families.length) throw new ForbiddenException({ error: 'not_moderator' });
+    const { rows } = await this.pool.query<{ id: string; state: string; claimed_name: ClaimName & { gender?: string }; method: string; target: string; subject: string; opened_at: Date; closed_at: Date | null; family: string | null; gender: string }>(
+      `select c.id, c.state, c.claimed_name, c.method, c.target_person_id as target, c.subject_account_id as subject, c.opened_at, c.closed_at, g.name as family, p.gender
+         from verification_case c join kin_group g on g.id = c.family_id join person p on p.id = c.target_person_id
+        where c.method = 'public_match' and c.state = 'verified' and c.family_id = any($1::uuid[]) and c.closed_at > now() - interval '30 days'
+        order by c.closed_at desc`, [families]);
+    const viewer = (await personOfAccount(this.pool, accountId))?.personId ?? null;
+    const out = [];
+    for (const x of rows) {
+      // D-101: a woman who joined is named only to a moderator who may see her name in the tree.
+      const named = await this.claimantNameVisible(viewer, { ...x, claimed_name: { ...x.claimed_name, gender: x.gender } });
+      out.push({ id: x.id, nasab: named ? nasabOf(x.claimed_name) : HIDDEN_NAME, ...(named ? {} : { relation: 'قريبة' }),
+        targetId: x.target, family: x.family, joinedAt: x.closed_at!.toISOString() });
+    }
+    return out;
+  }
+
+  /**
+   * D-296: «ليس هو» by a moderator of the case's family (only): the account loses the person and its sessions end. The
+   * person, his records and the tree stay; the case reads «rejected»; audited. Idempotent: a second call changes nothing.
+   * An unknown case and a case of another family answer the same (no probing).
+   */
+  async notHim(accountId: string, caseId: string): Promise<{ state: 'detached' }> {
+    if (!UUID.test(caseId)) throw new NotFoundException({ error: 'claim_not_found' });
+    return tx(this.pool, async c => {
+      const v = (await c.query<{ state: string; target: string; subject: string; family: string | null }>(
+        `select state, target_person_id as target, subject_account_id as subject, family_id as family from verification_case
+          where id = $1 and method = 'public_match' for update`, [caseId])).rows[0];
+      const families = await this.moderatedFamilies(c, accountId);
+      if (!v?.family || !families.includes(v.family)) throw new NotFoundException({ error: 'claim_not_found' });
+      if (v.state === 'rejected') return { state: 'detached' as const };
+      if (v.state !== 'verified') throw new ConflictException({ error: 'claim_not_verified' });
+      await c.query('update person set account_id = null where id = $1 and account_id = $2', [v.target, v.subject]);
+      await this.sessions.revokeAll(v.subject, c);
+      await c.query(`update verification_case set state = 'rejected' where id = $1`, [caseId]);
+      await c.query(`insert into audit_log (actor_account_id, action, object_ref) values ($1, 'claim.not_him', $2)`, [accountId, `case:${caseId}`]);
+      await c.query(`delete from inbox_item where kind = 'public_join' and object_ref = $1`, [`case:${caseId}`]);
+      return { state: 'detached' as const };
+    });
+  }
+
+  private async moderatedFamilies(db: Pool | PoolClient, accountId: string): Promise<string[]> {
+    return (await db.query<{ scope_id: string }>(
+      `select scope_id from role_assignment where account_id = $1 and role = 'family_moderator' and scope_type = 'group'
+          and ends is null and starts <= now()`, [accountId])).rows.map(r => r.scope_id);
   }
 
   /** The family's confirmation rule for a claim on this person's family, read when the case opens (GAP-R1). */

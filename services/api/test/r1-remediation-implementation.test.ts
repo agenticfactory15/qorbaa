@@ -126,7 +126,8 @@ describe.skipIf(!testUrl)('R1 implementation regression', () => {
     expect(sender.send).toHaveBeenCalledTimes(1);
     const [device, body] = vi.mocked(sender.send).mock.calls[0]!;
     expect(device.endpoint).toBe('https://push.example.test/family');
-    expect(JSON.parse(body)).toEqual({ title: 'Synthetic Push', url: '/inbox', body: 'لديك إشعار جديد', icon: `/api/family-apps/${appId}/icon/192.png` });
+    // Lead, owner ruling 2026-12-16 (D-273): icon addresses carry ?v= from the stored icon, so a new logo is a new address.
+    expect(JSON.parse(body)).toEqual({ title: 'Synthetic Push', url: '/inbox', body: 'لديك إشعار جديد', icon: expect.stringMatching(new RegExp(`^/api/family-apps/${appId}/icon/192\\.png\\?v=[0-9a-f]{10}$`)) });
     await queue();
     await ctx.pool.query('delete from membership where person_id = $1 and group_id = $2', [ctx.demo.persons.fahd, groupId]);
     expect(await worker.drain()).toEqual({ sent: 0, skipped: 1 });

@@ -13,7 +13,7 @@ import { MAIL_SENDER, type MailKind, type MailSender } from '../src/identity/mai
 import { GOOGLE_HTTP, type HttpPost } from '../src/identity/google.service';
 
 // Sign-in after family verification (D-080, D-084, D-088, ADR-0021). Real PostgreSQL, synthetic data only (D-057).
-// Mail: a capturing sender stands in for the provider that is not chosen yet. Google: a stand-in token endpoint;
+// Mail: a capturing sender stands in for the provider (the real SMTP sender is tested in mail.test.ts). Google: a stand-in token endpoint;
 // the real Google service is NOT exercised here (it needs the owner's OAuth client).
 const url = process.env.TEST_DATABASE_URL;
 if (!url) console.warn('TEST_DATABASE_URL not set: sign-in tests are SKIPPED (CI always sets it).');
@@ -21,7 +21,8 @@ if (!url) console.warn('TEST_DATABASE_URL not set: sign-in tests are SKIPPED (CI
 class CapturingMail implements MailSender {
   enabled = true;
   sent: { to: string; kind: MailKind; link: string }[] = [];
-  async send(to: string, kind: MailKind, link: string) { if (!this.enabled) return false; this.sent.push({ to, kind, link }); return true; }
+  hold: Promise<void> | null = null; // a slow provider: send waits on this after recording the message
+  async send(to: string, kind: MailKind, link: string) { if (!this.enabled) return false; this.sent.push({ to, kind, link }); if (this.hold) await this.hold; return true; }
   last(kind: MailKind) { return [...this.sent].reverse().find(m => m.kind === kind)!.link.split('/').pop()!; }
 }
 
@@ -62,7 +63,7 @@ describe.skipIf(!url)('sign-in after verification (D-084, D-088)', () => {
     await pool.query('drop schema public cascade; create schema public;');
     await migrate(pool);
     demo = await seedDemo(pool);
-    mail.sent = []; mail.enabled = true;
+    mail.sent = []; mail.enabled = true; mail.hold = null;
     google = { sub: 'google-sub-fahd', status: 200 };
   });
 
@@ -217,6 +218,20 @@ describe.skipIf(!url)('sign-in after verification (D-084, D-088)', () => {
     await http().post('/api/auth/password/forgot').send({ email: 'fahd@example.test' });
     await pool.query(`update email_token set expires_at = now() - interval '1 minute' where purpose = 'reset'`);
     expect((await http().post('/api/auth/password/reset').send({ token: mail.last('reset'), password: 'new password' })).status).toBe(404);
+  });
+
+  it('forgot password answers without waiting for the provider, so a slow send does not reveal the address (D-301)', async () => {
+    const c = await verifiedFahd();
+    await http().post('/api/auth/password').set('cookie', c).send({ email: 'fahd@example.test', password: 'old password' });
+    await http().post('/api/auth/email/verify').send({ token: mail.last('verify') });
+    let release!: () => void;
+    mail.hold = new Promise<void>(r => { release = r; });
+    const r = await http().post('/api/auth/password/forgot').send({ email: 'fahd@example.test' });
+    expect(r.status).toBe(200);
+    expect(r.body).toEqual({ ok: true, mail: true });
+    expect(mail.sent.filter(m => m.kind === 'reset')).toHaveLength(1); // handed to the provider, still in flight
+    release();
+    expect((await http().post('/api/auth/password/reset').send({ token: mail.last('reset'), password: 'new password' })).status).toBe(200);
   });
 
   it('without a mail provider nothing is sent and the API says so', async () => {
