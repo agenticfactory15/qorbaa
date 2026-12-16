@@ -6,12 +6,21 @@ import { ChooseSignIn } from '../auth/AuthScreens';
 import { BrandHeader, useHostBranding } from '../family-apps/branding';
 import { getInvite, notMe, NotFound, relativesConfirm, verifyFather, type InviteView } from './api';
 import { track } from '../frame/analytics';
+import { markJustJoined } from '../member/WelcomeBody';
 
 // Personal invitation, steps 1–3 and 3d («احفظ دخولك») of UX-SPEC §8.1. Step 4 (profile questions) and 5 (first step)
 // come next; until they exist the verified screen shows no button that leads nowhere (no fake features).
 /** GAP-R3, D-279: whose first name the check asks for. */
 const CHECK_WORD = { father: 'والدك', grandfather: 'جدك لأبيك', mother: 'والدتك', husband: 'زوجك', child: 'أحد أبنائك أو بناتك', sibling: 'أحد إخوتك أو أخواتك', uncle: 'أحد أعمامك' } as const;
 type Screen = 'loading' | 'welcome' | 'check' | 'verified' | 'pending_confirm' | 'not-me' | 'closed' | 'invalid' | 'offline';
+
+/** D-295 item 23 (CX-06a): a link that cannot be used still leaves two ways on, not a dead end. */
+function WaysOut() {
+  return <>
+    <a className="btn primary" href="/join">ابحث عن عائلتك</a>
+    <a className="btn quiet" href="/">الرئيسية</a>
+  </>;
+}
 
 export function InviteFlow({ token }: { token: string }) {
   const [screen, setScreen] = useState<Screen>('loading');
@@ -38,7 +47,7 @@ export function InviteFlow({ token }: { token: string }) {
     setBusy(true);
     try {
       const r = await verifyFather(token, father);
-      if (r.verified) show(r, 'verified');
+      if (r.verified) { markJustJoined(); show(r, 'verified'); }
       else if (r.state === 'open') { setView(r); setMismatch(true); setFather(''); }
       else show(r);
     } catch (err) {
@@ -156,6 +165,7 @@ export function InviteFlow({ token }: { token: string }) {
             {v.state === 'locked' && <>انتهت المحاولات الثلاث. اطلب من <b>{v.inviterName}</b> مراجعة بياناتك في الشجرة.</>}
           </p>
           {v.state === 'locked' && askReview && <a className="btn primary" href={askReview} target="_blank" rel="noopener">اطلب من {v.inviterName} مراجعة بياناتك</a>}
+          {v.state !== 'locked' && <WaysOut />}
         </section>
       )}
 
@@ -163,6 +173,7 @@ export function InviteFlow({ token }: { token: string }) {
         <section className="flow">
           <h1 ref={heading} tabIndex={-1} className="title">الرابط غير صحيح</h1>
           <p className="lead">تأكد أنك فتحت الرابط كاملًا كما وصلك في الرسالة.</p>
+          <WaysOut />
         </section>
       )}
 

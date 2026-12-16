@@ -102,6 +102,11 @@ export class JoinController {
     setSessionCookie(res, r.sessionToken);
     return { state: r.state };
   }
+  /** D-296: the family's moderators see recent public joins and may answer «ليس هو» (moderators only, checked by the service). */
+  @Get('claims/joined') async publicJoins(@Req() req: Request) { return this.join.publicJoins((await this.sessions.require(req)).accountId); }
+  @Post('claims/:id/not-him') @HttpCode(200) async notHim(@Req() req: Request, @Param('id') id: string) {
+    return this.join.notHim((await this.sessions.require(req)).accountId, id);
+  }
   @Post('claims/:id/vote') @HttpCode(200) async vote(@Req() req: Request, @Param('id') id: string, @Body() b: { answer?: unknown }) {
     return this.join.vote((await this.sessions.require(req)).accountId, id, b?.answer);
   }

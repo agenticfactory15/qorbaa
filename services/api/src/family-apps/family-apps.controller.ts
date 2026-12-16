@@ -19,10 +19,10 @@ export class FamilyAppsController {
 
   @Get('family-apps/:id/icon/:spec')
   async icon(@Param('id') id: string, @Param('spec') spec: string, @Res() res: Response) {
-    const png = await this.apps.iconPng(id, spec);
-    res.setHeader('content-type', 'image/png');
+    const icon = await this.apps.iconPng(id, spec);
+    res.setHeader('content-type', icon.type);
     res.setHeader('cache-control', 'public, max-age=300');
-    res.send(png);
+    res.send(icon.buf);
   }
 
   @Post('family-apps/:id/signal')

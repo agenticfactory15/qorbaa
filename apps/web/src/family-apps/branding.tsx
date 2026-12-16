@@ -13,6 +13,8 @@ export interface HostBrandingInput {
   mandatoryPush?: boolean;
   branding?: Partial<FamilyAppBranding>;
   hiddenModules?: string[];
+  /** Owner report 2026-12-16: changes with the stored icon, so the page's icon address changes with the logo. */
+  iconVersion?: string;
   /** #265 P1 (R5): the family's public invite slug (already public through /f/<slug>); may differ from the address. */
   inviteSlug?: string | null;
 }
@@ -307,8 +309,11 @@ export function BrandHeader() {
  * The wizard now draws the chosen logo (name, symbol or upload) as square PNGs, which the server serves as the app icon and
  * the link preview. Returns nulls where this browser cannot draw (the server then keeps its generic icon).
  */
-export async function drawBrandIcons(b: FamilyAppBranding): Promise<{ iconPng: string | null; iconPng192: string | null }> {
-  const none = { iconPng: null, iconPng192: null };
+export async function drawBrandIcons(b: FamilyAppBranding): Promise<{ iconPng: string | null; iconPng192: string | null; surfaceColor: string | null }> {
+  // Owner note 2026-12-16: the installed app's bar colour (the manifest's theme colour) is this app's light top bar.
+  const surface = brandCssVars({ theme: b.theme, primary: b.themeColor, secondary: b.secondaryColor }, 'light')['--surface'];
+  const surfaceColor = surface && /^#[0-9a-f]{6}$/i.test(surface) ? surface : null;
+  const none = { iconPng: null, iconPng192: null, surfaceColor };
   try {
     // Browsers without a 2D canvas (and test runners) keep the server's generic icon; nothing waits on an image forever.
     let probe: CanvasRenderingContext2D | null = null;
@@ -329,7 +334,9 @@ export async function drawBrandIcons(b: FamilyAppBranding): Promise<{ iconPng: s
     }
     const img = new Image();
     await new Promise<void>((ok, fail) => { const t = setTimeout(() => fail(new Error('timeout')), 4000); img.onload = () => { clearTimeout(t); ok(); }; img.onerror = () => { clearTimeout(t); fail(new Error('image')); }; img.src = src; });
-    const draw = (size: number) => {
+    // Owner report 2026-12-16: an uploaded photo drawn as PNG went over the size limit and was silently dropped, so the
+    // app kept the generic icon. A picture too large as PNG is sent as JPEG on the app background, at falling quality.
+    const draw = (size: number, max: number) => {
       const c = document.createElement('canvas');
       c.width = size; c.height = size;
       const ctx = c.getContext('2d');
@@ -338,10 +345,22 @@ export async function drawBrandIcons(b: FamilyAppBranding): Promise<{ iconPng: s
       const k = Math.max(size / (img.naturalWidth || size), size / (img.naturalHeight || size));
       const w = (img.naturalWidth || size) * k, h = (img.naturalHeight || size) * k;
       ctx.drawImage(img, (size - w) / 2, (size - h) / 2, w, h);
-      const url = c.toDataURL('image/png');
-      return /^data:image\/png;base64,/.test(url) ? url : null;
+      const png = c.toDataURL('image/png');
+      if (/^data:image\/png;base64,/.test(png) && png.length <= max) return png;
+      const flat = document.createElement('canvas');
+      flat.width = size; flat.height = size;
+      const fctx = flat.getContext('2d');
+      if (!fctx) return null;
+      // JPEG has no transparency: the app's own background colour shows where the picture is transparent.
+      fctx.fillStyle = b.backgroundColor || 'white';
+      fctx.fillRect(0, 0, size, size);
+      fctx.drawImage(c, 0, 0);
+      for (const q of [0.9, 0.8, 0.7, 0.55]) {
+        const jpg = flat.toDataURL('image/jpeg', q);
+        if (/^data:image\/jpeg;base64,/.test(jpg) && jpg.length <= max) return jpg;
+      }
+      return null;
     };
-    const iconPng = draw(512), iconPng192 = draw(192);
-    return { iconPng: iconPng && iconPng.length <= 500_000 ? iconPng : null, iconPng192: iconPng192 && iconPng192.length <= 200_000 ? iconPng192 : null };
+    return { iconPng: draw(512, 500_000), iconPng192: draw(192, 200_000), surfaceColor };
   } catch { return none; }
 }

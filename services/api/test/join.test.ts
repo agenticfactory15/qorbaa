@@ -160,12 +160,16 @@ describe.skipIf(!testUrl)('public invitation and «هذا أنا»', () => {
     const claim = await openClaim();
     expect(claim.status).toBe(200);
     expect(claim.headers['set-cookie']).toBeUndefined();
-    expect(claim.body).toEqual({ state: 'question', token: expect.any(String), attempt: 0, question: 1, total: 3, prompt: 'ما الاسم الأول لوالدتك؟' });
+    // Lead, owner ruling 2026-12-16 (D-296): a public claim needs two right answers about relatives of different kinds.
+    expect(claim.body).toEqual({ state: 'question', token: expect.any(String), attempt: 0, question: 1, total: 2, passed: 0, prompt: 'ما الاسم الأول لوالدتك؟' });
     expect(JSON.stringify(claim.body)).not.toMatch(/هدى|مروان|أمل/);
     const wrong = await answer(claim.body, 'خالد');
     expect(wrong.body).toMatchObject({ state: 'question', attempt: 1, question: 1 });
     expect(wrong.headers['set-cookie']).toBeUndefined();
-    const correct = await answer(wrong.body, 'هُدى');
+    const first = await answer(wrong.body, 'هُدى');
+    expect(first.body).toMatchObject({ state: 'question', question: 2, passed: 1 });
+    expect(first.headers['set-cookie']).toBeUndefined();
+    const correct = await answer(first.body, 'مروان');
     expect(correct.body).toEqual({ state: 'verified' });
     const visitor = String(correct.headers['set-cookie']).match(/qurba_session=[^;]+/)![0];
     expect((await http().get('/api/join/status').set('cookie', visitor)).body).toMatchObject({ state: 'verified', required: 0, asked: false, hasPerson: true });
@@ -200,7 +204,10 @@ describe.skipIf(!testUrl)('public invitation and «هذا أنا»', () => {
       const wrong = await answer(q.body, 'اسم مختلف').expect(200);
       expect(wrong.body.state).toBe('question');
       expect(wrong.headers['set-cookie']).toBeUndefined();
-      const result = await answer(wrong.body, 'هدى').expect(200);
+      // Lead, owner ruling 2026-12-16 (D-296): a public claim needs two right answers about relatives of different kinds.
+      const second = await answer(wrong.body, 'هدى').expect(200);
+      expect(second.body).toMatchObject({ state: 'question', passed: 1 });
+      const result = await answer(second.body, 'مروان').expect(200);
       expect(await accountCount()).toBe(previousCount);
       if (google || password) {
         expect(result.body).toEqual({ state: 'sign_in', google, password });
@@ -231,7 +238,9 @@ describe.skipIf(!testUrl)('public invitation and «هذا أنا»', () => {
     const other = (await ctx.pool.query('select account_id from person where id = $1', [P().fahd])).rows[0].account_id;
     await ctx.pool.query('update person set account_id = null where id = $1', [P().fahd]);
     await ctx.pool.query('update person set account_id = $1 where id = $2', [other, P().salman]);
-    const result = await answer(q.body, 'هدى').expect(400);
+    // Lead, owner ruling 2026-12-16 (D-296): a public claim needs two right answers about relatives of different kinds.
+    const first = await answer(q.body, 'هدى').expect(200);
+    const result = await answer(first.body, 'مروان').expect(400);
     expect(result.body.error).toBe('question_expired');
     expect(result.headers['set-cookie']).toBeUndefined();
   });
@@ -252,7 +261,9 @@ describe.skipIf(!testUrl)('public invitation and «هذا أنا»', () => {
     await http().get('/api/auth/me').set('cookie', previous).expect(401);
 
     const claim = await openClaim().expect(200);
-    const correct = await answer(claim.body, 'هدى').expect(200, { state: 'verified' });
+    // Lead, owner ruling 2026-12-16 (D-296): a public claim needs two right answers about relatives of different kinds.
+    const first = await answer(claim.body, 'هدى').expect(200);
+    const correct = await answer(first.body, 'مروان').expect(200, { state: 'verified' });
     const current = String(correct.headers['set-cookie']).match(/qurba_session=[^;]+/)![0];
     const focus = await http().get('/api/tree/focus/me').set('cookie', current).expect(200);
     expect(focus.body.person).toMatchObject({ id: P().salman, registered: true });
@@ -263,8 +274,10 @@ describe.skipIf(!testUrl)('public invitation and «هذا أنا»', () => {
   it('offers two attempts per question and shows only the name and relation of a registered inviter after three', async () => {
     await addSalmanRelatives();
     let q = (await openClaim()).body;
-    for (let i = 0; i < 6; i++) {
-      expect(q).toMatchObject({ state: 'question', attempt: i, question: Math.floor(i / 2) + 1, total: 3 });
+    // Lead, owner ruling 2026-12-16 (D-296): a public claim needs two right answers about relatives of different kinds. Two kinds here (mother,
+    // siblings): after two wrong answers the second question alone could not verify, so the invitation comes at once.
+    for (let i = 0; i < 2; i++) {
+      expect(q).toMatchObject({ state: 'question', attempt: i, question: 1, total: 2 });
       const r = await answer(q, 'اسم مختلف');
       expect(r.headers['set-cookie']).toBeUndefined();
       q = r.body;

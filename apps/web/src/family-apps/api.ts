@@ -13,6 +13,7 @@ export interface FamilyAppBranding {
   logoDataUrl?: string | null;
   iconPng?: string | null;
   iconPng192?: string | null;
+  surfaceColor?: string | null;
   welcome?: string;
   inviteText?: string;
   inviteMessage?: string;
@@ -30,6 +31,8 @@ export interface FamilyAppPublic {
   hiddenModules?: string[];
   /** #265 P1 (R5): only on GET /api/family-apps/by-host. */
   inviteSlug?: string | null;
+  /** Owner report 2026-12-16: changes with the stored icon; only on by-host. */
+  iconVersion?: string;
 }
 
 export interface FamilyAppDraft {

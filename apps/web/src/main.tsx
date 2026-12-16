@@ -76,7 +76,8 @@ async function start() {
       throw error;
     });
     try { if (app) localStorage.removeItem('qurba:general-shell'); else localStorage.setItem('qurba:general-shell', '1'); } catch { /* storage is optional */ }
-    if (app?.id) setAppIdentity(app.branding?.name ?? 'تطبيق العائلة', `/api/family-apps/${app.id}/icon/192.png`);
+    // Owner report 2026-12-16: the iPhone takes this icon when the app is added to the home screen; ?v= changes with the logo.
+    if (app?.id) setAppIdentity(app.branding?.name ?? 'تطبيق العائلة', `/api/family-apps/${app.id}/icon/192.png${app.iconVersion ? `?v=${encodeURIComponent(app.iconVersion)}` : ''}`);
     void session().then(me => {
       if (me) identify(me.analytics ?? null);
       pageview(location.pathname);

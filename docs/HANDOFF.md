@@ -22,6 +22,64 @@ Summary: Integrated R1 release candidate is consolidated on branch `integration/
 - **OPERATOR after merge:** the Dockerfile changed (release SHA); run `install.py`, then deploy. Recommended in PostHog: turn on «Discard client IP data».
 - Not verified: delivery to PostHog Logs (OTLP JSON to `/i/v1/logs`) and how Error tracking groups the hand-built `$exception` events; both need the first production deploy.
 
+## 2026-12-16 · Owner notes: family-app logo, join retry, family field, bar colour (branch `fix/owner-notes-1216`)
+
+- **New logo not reaching the app (still old after reinstalling, while the in-app top bar showed the new one):**
+  - Cause 1: an uploaded photo drawn as PNG went over the 500 KB limit, so the icon was dropped and the server served its generic icon. `drawBrandIcons` now falls back to JPEG on the app background colour, at falling quality. The server accepts and serves `data:image/jpeg` icons (`iconOfSize`, JPEG size from its SOF marker), and the manifest gives each icon's real type.
+  - Cause 2: the icon address never changed, so caches kept the old picture. Every icon address now carries `?v=` from the stored icon and colours (`family-apps/icon-version.ts`, the same value in SQL and TypeScript). This covers the manifest, `by-host` (`iconVersion`, used for the page's `apple-touch-icon`), WhatsApp previews, the family invite message and push. `sw.js` accepts the versioned push icon.
+  - Existing apps get the fix only when the moderator publishes the identity again from the wizard. An iPhone must remove the app and add it again. WhatsApp keeps previews of links it has already shown.
+- **Join retry:** in the family app, a wrong name and then the right one still ended on «لم نجد مكانك», although the join had succeeded. A verified retry now clears the earlier miss. Test: `ParityMemberOutcome.test.tsx`, which fails without the fix.
+- **Family field:** the edit form no longer shows «العائلة» for a person whose father is in the tree. The facts response carries `familyFromFather`.
+- **Bar colour:** the family app's manifest `theme_color` is now the app's light top-bar colour (`surfaceColor`, computed by the wizard). Until the identity is published again it is the background colour.
+- **Tests:**
+  - Web suite: 783/783.
+  - API, run locally: `wp5-family-apps`, `family-link-preview`, `r1-remediation-implementation`, and the ten files that call `/facts`.
+  - The full API suite runs in CI.
+- **Not verified:** a real phone install of a changed logo (Android and iPhone).
+
+## 2026-12-16 · Verification and reset mails through SMTP (D-301, branch `claude/project-thread-jz4fyf`)
+
+- `services/api/src/identity/mail.ts`: `SmtpMailSender` (nodemailer 10.6.6, TLS, 10–15 s limits), the two Arabic messages (`composeMail`, text and right-to-left HTML), and `smtpSettingsFromEnv`. `config/env.ts` refuses an incomplete or unknown mail setting in production.
+- `passwords.service.ts`: «نسيت كلمة المرور» no longer waits for the provider (timing must not show that an address exists).
+- Tests: `test/mail.test.ts` (no database; a local SMTP stand-in exercises the real client, the Arabic encoding and the refused and unreachable cases) and one case in `test/auth.test.ts`.
+- **Not verified:** delivery through Resend itself (needs the owner's account and DNS), inbox placement in Gmail and Outlook, and the look of the mail on phones.
+- **Owner's steps:** Resend account, domain `qorbaa.com` with its DNS records, an API key with sending access only, the six settings in `/opt/qurba/.deploy/pilot-secrets/integrations.env`, then deploy (`docs/operations/DEPLOYMENT-REQUIREMENTS.md`).
+- When PR #281 (structured logs) merges, move the one `console.error` in `SmtpMailSender` to its logger.
+
+## 2026-12-16 · Public join: two questions and «ليس هو» (D-296, D-295 item 28, branch `feat/ux-join-verify`)
+
+- **Rule:** D-296 in DECISIONS. A public claim (link or name search) needs right answers to two questions of different relation kinds. Fewer than two kinds gives the personal invitation. A child's claim and `/i/` are unchanged.
+- **Code:**
+  - `join.service.ts`:
+    - `QUESTION_KIND` and `requiredAnswers` choose the questions in `beginClaim`;
+    - `answerClaim` steps through them;
+    - `tellModerators`, `publicJoins` and `notHim` hold the after-join part;
+  - `GET /api/claims/joined` and `POST /api/claims/:id/not-him` in the join controller;
+  - the inbox kind `public_join`;
+  - `apps/web/src/join/RecentJoins.tsx`, shown in «الموافقات» (`/approvals#joins`);
+  - the question screens (`JoinFlow`, `MemberJourney`) say «إجابة صحيحة. بقي سؤال آخر…».
+- **Migration** `080_join_two_questions.sql`: `join_challenge.passed`, kept across a re-opened challenge like `attempts`. The public case now records `family_id`, which the moderator check reads.
+- **«ليس هو»:**
+  - The person link is cleared and all the account's sessions end. The case becomes `rejected`, the action is audited (`claim.not_him`) and the notices are removed.
+  - The person, records and tree are untouched. Content he posted meanwhile stays with the account.
+  - Unknown case, another family's moderator or a non-moderator all get the same 404.
+- **Tests:** `services/api/test/join-two-questions.test.ts`. Changed assertions in the join tests carry the D-296 comment.
+
+## 2026-12-16 · UX batch 2: invite and join (D-295 items 20–27, branch `feat/ux-join`)
+
+- The rules are in UX-SPEC §8.2 «Invite and join».
+- **Where the code is:**
+  - `member/WelcomeBody.tsx`: the family app's welcome body, now shared. It also holds the one-time «just joined» mark, set by `InviteFlow` and `JoinFlow` on verification and read by `Home` in `feed/Feed.tsx`. The mark is kept in memory once read because the frame remounts the page;
+  - `home/SilaFive.tsx`: «ادعُه/ادعُها» and gendered page links;
+  - `invite/InviteFlow.tsx`: `WaysOut`;
+  - `join/JoinFlow.tsx`: the `/f/` title and the «ليس أنا» choices;
+  - `auth/AuthScreens.tsx`: «لاحقًا» wording and the sign-out warning;
+  - `member/MemberJourney.tsx`: the required-install wording;
+  - `AppWizard.tsx`: `AppInviteKit` order.
+- **API:** `/api/relatives/close` and `/api/elders` rows carry `gender` (the tree already shows each relative's gender). There is no migration.
+- **Not done:** item 28 (public-link verification). The current behaviour was reported to the lead. It waits for the lead's OK before any change.
+- **Verified:** with Chromium at 375×812 on the local stack, using seeded synthetic «الاصطناعي» and `/f/<slug>`: items 20–25. Items 26 and 27 by unit tests only (the family-app host is not served locally).
+
 ## 2026-12-16 · Several moderators per family (D-295 (5), D-299, branch `feat/multi-moderators`)
 
 - Migration `079_multi_moderators.sql` drops `one_moderator_per_family` and adds one active moderator role per account and family. `ModeratorsService` (`services/api/src/moderation/moderators.service.ts`) holds the rules: add a verified member of the family (max 5), remove a co-moderator, step down, never the last; the super admin adds and may remove the last. Each change locks the family row, is audited and tells those concerned in the inbox (`moderator_granted`, `moderator_removed`, `moderators_changed`).
@@ -442,7 +500,7 @@ Open questions for the owner:
 |---|---|
 | Oracle Cloud account, home region **Saudi Arabia Central (Riyadh)** | Server for a real link test from his phone, and Spike C. Give him step-by-step instructions to create limited access; never ask for his password. |
 | Google Cloud project with an OAuth client | Google sign-in is built and hidden until `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` are set. Redirect URI: `<APP_ORIGIN>/api/auth/google/callback`. Give him the steps; he pastes only the client id and secret into the server's secret store, not into chat. |
-| An email sending provider | Verification and reset mails (built; nothing is sent until a provider is chosen). Propose options with cost and hosting location (D-041). |
+| An email sending provider | Chosen: Resend's free plan through SMTP (D-301). The owner creates the account, verifies `qorbaa.com` (DNS records) and puts the six mail settings in `integrations.env`. |
 | GED tool report (counts only) from his father's app | Import planning. He runs `tools/gedcom-check` himself; the real file never enters AI tools. |
 | Ten testers (three aged 60+) | Spike C. |
 | Legal review | Fund: done (D-089); each fund still needs its licence number entered by the super admin. Unregistered-persons policy before real data. |

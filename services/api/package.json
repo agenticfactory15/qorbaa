@@ -22,6 +22,7 @@
     "@qurba/arabic": "workspace:*",
     "@qurba/gedcom": "workspace:*",
     "@qurba/kinship": "workspace:*",
+    "nodemailer": "10.6.6",
     "pg": "8.13.1",
     "posthog-node": "4.3.2",
     "reflect-metadata": "0.2.2",

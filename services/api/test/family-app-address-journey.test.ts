@@ -36,7 +36,8 @@ describe.skipIf(!testUrl)('publishing a family app gives its family a link name'
     expect(share.body.invite.text).toContain('http://address-app.localhost/');
     expect(share.body.invite.text).not.toContain('/f/');
     // Owner report 2026-12-13: the share screen's preview shows the app's icon (a same-origin path), not Qurba's.
-    expect(share.body.invite.preview.image).toMatch(/^\/api\/family-apps\/[0-9a-f-]{36}\/icon\/192\.png$/);
+    // Lead, owner ruling 2026-12-16 (D-273): icon addresses carry ?v= from the stored icon, so a new logo is a new address.
+    expect(share.body.invite.preview.image).toMatch(/^\/api\/family-apps\/[0-9a-f-]{36}\/icon\/192\.png\?v=[0-9a-f]{10}$/);
   });
 
   it('migration 077 gives an already-published app without a link name a valid one', async () => {

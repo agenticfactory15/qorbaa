@@ -1,3 +1,5 @@
+import { smtpSettingsFromEnv } from '../identity/mail';
+
 // Runtime settings check (docs/operations/DEPLOYMENT-REQUIREMENTS.md). In production the API refuses to start when a
 // required setting is missing or unsafe; optional integrations only produce warnings (the app then hides them).
 
@@ -12,6 +14,8 @@ export function checkEnv(env: NodeJS.ProcessEnv = process.env): EnvReport {
     const k = env.NOTES_KEY ? Buffer.from(env.NOTES_KEY, 'base64') : null;
     if (!k || k.length !== 32) errors.push('NOTES_KEY must be 32 random bytes, base64 (openssl rand -base64 32)');
     if (env.MAIL_TRANSPORT === 'dev-console') errors.push('MAIL_TRANSPORT=dev-console is for development only');
+    else if (env.MAIL_TRANSPORT === 'smtp') errors.push(...smtpSettingsFromEnv(env).errors);
+    else if (env.MAIL_TRANSPORT) errors.push('MAIL_TRANSPORT must be smtp, or unset for no mail');
     if (!env.GOOGLE_CLIENT_ID || !env.GOOGLE_CLIENT_SECRET) warnings.push('Google sign-in is off (GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET not set)');
     if (!env.VAPID_PUBLIC_KEY || !env.VAPID_PRIVATE_KEY) warnings.push('Web Push is off (VAPID_PUBLIC_KEY / VAPID_PRIVATE_KEY not set)');
     if (env.VAPID_SUBJECT) {
