@@ -15,6 +15,7 @@ import {
 } from './api';
 import { BulkBar, CommitResult, DecisionsList, DeferredItems, ReviewList, SameCompare, yearsOf, type Selection } from './ImportReview';
 import { count, NOUNS } from '../ui/count';
+import { AppNext } from '../family-apps/AppNext';
 
 // GEDCOM import journey (UX-SPEC §8.4, FR-093, GEDCOM-IMPORT.md §3). Nothing is added before the member confirms;
 // «هو نفسه» and the anchor wait for a relative's confirmation (FR-026). No «ادمج الكل».
@@ -523,14 +524,17 @@ export function ImportScreen({ id: startId, intent }: { id?: string; intent?: 'a
                 <p className="note">بعض الروابط تخص أقارب مسجّلين، فتبقى حتى يؤكدوها.</p>
                 <a className="btn quiet" href="/confirmations">التأكيدات المنتظرة</a>
               </>}
-              {/* Owner report 2026-12-13: creating the family app, relatives are invited by the app itself (D-292), not by a link here. */}
-              {intent !== 'app' && <>
-                <h2 className="subtitle">ادعُ أقاربك إليها بهذا الرابط</h2>
-                <FamilyInviteOption autoOpen />
-              </>}
-              {intent === 'app' && <a className="btn primary" href="/family-setup?intent=app">التالي: تطبيق العائلة</a>}
-              <a className={intent === 'app' ? 'btn quiet' : 'btn primary'} href="/tree">اذهب إلى الشجرة</a>
-              {intent !== 'app' && <a className="btn quiet" href="/invite">دعوات شخصية لأقارب محددين</a>}
+              {/* Owner report 2026-12-13: creating the family app, relatives are invited by the app itself (D-292), not by a link here.
+                  Owner's study (D-295 (1), item 2): the app intent is kept with the family, so it holds after a detour through the tree. */}
+              <AppNext intent={intent}>{app => <>
+                {!app && <>
+                  <h2 className="subtitle">ادعُ أقاربك إليها بهذا الرابط</h2>
+                  <FamilyInviteOption autoOpen />
+                </>}
+                {app && <a className="btn primary" href="/family-setup?intent=app">التالي: تطبيق العائلة</a>}
+                <a className={app ? 'btn quiet' : 'btn primary'} href="/tree">اذهب إلى الشجرة</a>
+                {!app && <a className="btn quiet" href="/invite">دعوات شخصية لأقارب محددين</a>}
+              </>}</AppNext>
               <a className="btn quiet" href="/relatives">أكمل أقاربك المباشرين</a>
               {rbPreview ? (
                 <>

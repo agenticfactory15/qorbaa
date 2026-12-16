@@ -15,6 +15,36 @@
 
 Summary: Integrated R1 release candidate is consolidated on branch `integration/family-apps-r1` (migrations `063–073`, covering `#240–#255` plus owner decisions `U-1..U-8`, `D-280..D-288`, complete `GAP-R5` / `#223` Stages 2–5, E3 consolidation, `U-4` security review & remediation, DB upgrade `001–062 -> 063–073`, 100k GEDCOM benchmark, Chromium Playwright/axe/`U-8` SW verification, and [FAMILY-APPS-INFRA-PLAN.md](operations/FAMILY-APPS-INFRA-PLAN.md)). Nothing is merged to `main` or deployed to production; remaining release gates are physical iOS/Android device verification (`U-2`), Codex verification (`U-4`), and owner-authorized merge/cutover (`U-3`, `U-6`).
 
+## 2026-12-16 · UX batch 1: founding and the family app (D-295, branch `feat/ux-founding`)
+
+- Covers items 1–12 of the owner's study (founding and the family app). The rules are in UX-SPEC §8.2 «Founding a family».
+- **Where the code is:**
+  - `apps/web/src/family-apps/founding.ts`: the ready settings, the one-tap publication and the kept app intent;
+  - `family-apps/AppNext.tsx`: whether the app is the next step;
+  - `join/JoinFlow.tsx`: the after-creation screen, the single step indicator and the family-name check;
+  - `AppWizard.tsx`: opens on «مبروك» with `?published=1`, and offers the invitation first when the tree has people;
+  - `FamilySetup.tsx`, the end of `ImportScreen.tsx` and the TreeScreen banner condition.
+- **API:** `readName` answers `family_name_invalid` when only the family part is wrong. There is no migration.
+- **Kept intent:** the app intent is stored as an unpublished `family_app` draft. Drafts are never public. The draft holds its subdomain until it is published or changed.
+  - It is made only for founders who came with `intent=app`.
+- **Thresholds:**
+  - «has people» means a tree with more than 3 persons (beyond self, father and grandfather);
+  - the founder is the family's moderator (`canEditFamilySettings`).
+- **Verified:** with Chromium at 375×812 on a local stack (PG16 and the built API with FAMILY_APPS_ENABLED=1):
+  - the start button is in the first screen;
+  - «الوادي2» is refused at the family step;
+  - there is one step indicator;
+  - the plain separate-tree wording shows;
+  - «احفظ دخولك» comes before the app;
+  - the intent is kept as a draft named «الوادي»;
+  - the founder sees no banner;
+  - the detour «ابدأ بنفسك» → tree → `/import` (no intent) → «التالي: تطبيق العائلة» works;
+  - publishing from family setup and from the after-creation screen both land on «مبروك».
+- **Not verified:**
+  - a physical device;
+  - `ops/acceptance/e2e-founder-154.cjs`, which needs the shared `gov_e2e` database (CI runs the reference).
+- **Lesson:** `git stash` is shared by all worktrees of one repository. Two parallel sessions swapped their changes this way. Do not use stash when sessions run in parallel; commit WIP instead.
+
 ## 2026-12-15 · UX batch 3: import review (D-295 items 13–15, branch `feat/ux-import-review`)
 
 - Review page (`ImportScreen.tsx`, `ImportReview.tsx`): «من أنت في هذا الملف؟» first, then the summary sentence («سيُضاف N … ويُربط M …», no longer at the bottom), then the file's facts, in-file duplicates, stored decisions and the plan. GEDCOM codes («@I7@») are no longer shown; same-name pairs in the file are told apart by name (which carries father and grandfather) plus birth year, or «الأول / الثاني».

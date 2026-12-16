@@ -37,7 +37,9 @@ describe('P2: app invite kit after the first publish', () => {
   it('previews the link in WhatsApp with the app name and logo, and only that', async () => {
     const { slug } = await publishAndOpenKit();
     const card = screen.getByText('كيف يظهر الرابط في واتساب').nextElementSibling as HTMLElement;
-    expect(card.textContent).toContain('تطبيق الوادي');
+    // Lead, owner ruling 2026-12-15 (D-295): the app's default name is the family name alone (item 10).
+    expect(card.textContent).toContain('الوادي');
+    expect(card.textContent).not.toContain('تطبيق الوادي');
     expect(card.textContent).toContain(`${slug}.qorbaa.com`);
     expect(card.querySelector('svg[role="img"], img')).toBeTruthy();
     expect(document.body.textContent).toMatch(/اسم التطبيق وشعاره فقط، دون أي اسم أو بيانات شخصية/);
