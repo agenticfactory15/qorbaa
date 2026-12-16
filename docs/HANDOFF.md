@@ -15,6 +15,12 @@
 
 Summary: Integrated R1 release candidate is consolidated on branch `integration/family-apps-r1` (migrations `063–073`, covering `#240–#255` plus owner decisions `U-1..U-8`, `D-280..D-288`, complete `GAP-R5` / `#223` Stages 2–5, E3 consolidation, `U-4` security review & remediation, DB upgrade `001–062 -> 063–073`, 100k GEDCOM benchmark, Chromium Playwright/axe/`U-8` SW verification, and [FAMILY-APPS-INFRA-PLAN.md](operations/FAMILY-APPS-INFRA-PLAN.md)). Nothing is merged to `main` or deployed to production; remaining release gates are physical iOS/Android device verification (`U-2`), Codex verification (`U-4`), and owner-authorized merge/cutover (`U-3`, `U-6`).
 
+## 2026-12-16 · API tests refuse to run in CI without their database (audit finding C1)
+
+- 88 of 97 API test files use `describe.skipIf(!testUrl)`. Without `TEST_DATABASE_URL` they skip themselves and the run still passes. `services/api/vitest.config.ts` now throws when `CI` is set and `TEST_DATABASE_URL` is missing, and prints a warning locally.
+- Evidence: `CI=true` without the variable exits 1 with the message; locally it warns and skips. With a disposable PostgreSQL 16: `pnpm typecheck` passes, `pnpm test` passes (API 98 files / 665 tests, web 116 files, packages), `node --test ops/acceptance/*.test.cjs` 18/18.
+- Context: the engineering audit of 2026-12-15 (owner's report). Its link-request finding was withdrawn: D-293 lets the verifier see the typed name.
+
 ## 2026-12-16 · Several moderators per family (D-295 (5), D-299, branch `feat/multi-moderators`)
 
 - Migration `079_multi_moderators.sql` drops `one_moderator_per_family` and adds one active moderator role per account and family. `ModeratorsService` (`services/api/src/moderation/moderators.service.ts`) holds the rules: add a verified member of the family (max 5), remove a co-moderator, step down, never the last; the super admin adds and may remove the last. Each change locks the family row, is audited and tells those concerned in the inbox (`moderator_granted`, `moderator_removed`, `moderators_changed`).
