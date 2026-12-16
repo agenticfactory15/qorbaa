@@ -22,7 +22,8 @@ export function FamilyHub({ person, canImport, canSettings, onShare }: { person:
   const importFirst = canImport && (person.alone === true || (!!f && f.stats.total <= ALMOST_EMPTY));
   const groups: [string, Entry[]][] = [
     ['عن العائلة', [
-      ...(fam ? [[`/family/${fam}`, 'صفحة العائلة', 'تاريخها ونبذتها وإحصاؤها وكتيّبها'] as Entry] : []),
+      ...(fam ? [[`/family/${fam}`, 'صفحة العائلة', 'تاريخها ونبذتها وإحصاؤها وكتيّبها'] as Entry,
+        [`/family/${fam}/in-laws`, 'أصهار العائلة', 'العائلات التي تصاهرت معها عائلتك'] as Entry] : []),
       ['/elders', 'كبار العائلة', 'من تجاوز السبعين'],
       ['/relatives/city', 'أقاربي في مدينة', 'من يسكن مدينتك أو مدينة تزورها'],
       ['/tree/family-connections', 'أقاربي عبر العائلات', 'المقرّبون الذين تربطك بهم صلة'],

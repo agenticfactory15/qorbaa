@@ -11,6 +11,7 @@ export const NOUNS = {
   person: { single: 'شخص واحد', one: 'شخص', two: 'شخصان', few: 'أشخاص', many: 'شخصًا' },
   result: { single: 'نتيجة واحدة', one: 'نتيجة', two: 'نتيجتان', few: 'نتائج', many: 'نتيجة' },
   generation: { single: 'جيل واحد', one: 'جيل', two: 'جيلان', few: 'أجيال', many: 'جيلًا' },
+  marriage: { single: 'زيجة واحدة', one: 'زيجة', two: 'زيجتان', few: 'زيجات', many: 'زيجة' },
 } satisfies Record<string, Noun>;
 
 /** «اسم واحد», «اسمان», «٣ أسماء», «١٤٩ اسمًا», «١٠٠ اسم». Zero reads «لا أسماء»; pass `zero` for another wording. */

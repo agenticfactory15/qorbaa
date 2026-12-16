@@ -33,6 +33,7 @@ export class PagesController {
   @Get('groups/:id/chat') async chat(@Req() req: Request, @Param('id') id: string) { return this.pages.chatLinks(await this.acc(req), id); }
   @Put('groups/:id/chat') async setChat(@Req() req: Request, @Param('id') id: string, @Body() b: Record<string, unknown>) { return this.pages.setChatLink(await this.acc(req), id, b ?? {}); }
   @Get('groups/:id/bios') async bios(@Req() req: Request, @Param('id') id: string) { return this.pages.familyBios(await this.acc(req), id); }
+  @Get('groups/:id/in-laws') async inLaws(@Req() req: Request, @Param('id') id: string) { return this.pages.inLaws(await this.acc(req), id); }
   @Get('groups/:id/stats') async stats(@Req() req: Request, @Param('id') id: string) { return this.pages.familyStats(await this.acc(req), id); }
   @Get('groups/:id') async group(@Req() req: Request, @Param('id') id: string) { return this.pages.familyPage(await this.acc(req), id); }
   @Put('groups/:id/tribe') async tribe(@Req() req: Request, @Param('id') id: string, @Body() b: { name?: unknown }) { return this.pages.setTribe(await this.acc(req), id, b?.name); }
