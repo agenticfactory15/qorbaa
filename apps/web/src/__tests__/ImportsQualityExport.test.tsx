@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Root } from '../Root';
 import { FoundingImport } from '../moderation/FoundingImport';
 import { FactsSheet } from '../tree/TreeActions';
+import { FamilyHub } from '../tree/FamilyHub';
 
 // Owner's notes of 2026-11-24 (synthetic names, D-057). The server is covered by services/api/test/imports-quality-export.test.ts.
 const reply = (body: unknown, status = 200) => Promise.resolve(new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } }));
@@ -60,11 +61,11 @@ describe('tree tools', () => {
   it('offer data quality and both exports', async () => {
     Object.defineProperty(window, 'innerWidth', { configurable: true, value: 390 });
     vi.stubGlobal('fetch', vi.fn(() => reply(focus('fahd', 'فهد'))));
-    render(<Root path="/tree" search="" />);
-    fireEvent.click(await screen.findByRole('button', { name: 'المزيد من أدوات الشجرة' }));
-    expect(screen.getByRole('link', { name: 'جودة البيانات' }).getAttribute('href')).toBe('/tree/quality');
-    expect(screen.getByRole('link', { name: 'صدّر الشجرة ملف Excel' }).getAttribute('href')).toBe('/api/tree/export.xlsx');
-    expect(screen.getByRole('link', { name: 'صدّر الشجرة ملف GEDCOM' }).getAttribute('href')).toBe('/api/tree/export.ged');
+    // D-298: these tools moved from the tree's «⋯» menu into «عائلتي».
+    render(<FamilyHub person={{ id: 'fahd', family: 'الاصطناعي', familyId: null }} canImport={false} canSettings={false} onShare={() => undefined} />);
+    expect(screen.getByRole('link', { name: /جودة البيانات/ }).getAttribute('href')).toBe('/tree/quality');
+    expect(screen.getByRole('link', { name: 'ملف Excel' }).getAttribute('href')).toBe('/api/tree/export.xlsx');
+    expect(screen.getByRole('link', { name: 'ملف GEDCOM' }).getAttribute('href')).toBe('/api/tree/export.ged');
   });
   it('a fix link opens the person with the editor that fixes it (adding the father)', async () => {
     Object.defineProperty(window, 'innerWidth', { configurable: true, value: 390 });

@@ -4,6 +4,7 @@ import { isInScope } from '../access/scope-check';
 import { GovernanceService } from '../governance/governance.service';
 import { cityLabel } from '../locations/catalog';
 import { hiddenFrom } from '../policy/presence';
+import { familyInLaws } from './in-laws';
 import type { Pool } from 'pg';
 import { PG, tx } from '../db/db';
 import { KinshipService } from '../kinship/kinship.service';
@@ -446,6 +447,13 @@ export class PagesService {
       viaDaughters, firstNames: await this.firstNames(ids),
       definition: 'الذرية هنا أبناؤه وبناته وأبناؤهم وبناتهم مهما نزلوا، ويُعدّ كل شخص مرة واحدة ولو اتصل به من أكثر من طريق. الأرقام مما سُجّل في الشجرة فقط، وقد تكون ناقصة.',
     };
+  }
+
+  /** D-298 «أصهار العائلة»: a member of the family by lineage only; the privacy rules are in in-laws.ts. */
+  async inLaws(accountId: string, groupId: string) {
+    const { me, g } = await this.groupAccess(accountId, groupId);
+    if (g.kind !== 'family') throw new NotFoundException({ error: 'not_found' });
+    return familyInLaws(this.pool, me.kin, me.personId, accountId, { id: g.id, name: g.name });
   }
 
   async familyStats(accountId: string, groupId: string) {

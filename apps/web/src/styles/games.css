@@ -175,7 +175,7 @@ svg .ink-red { fill: var(--game-red); } svg .ink-blue { fill: var(--game-blue); 
 .gm-eye { position: relative; width: min(320px, 84vw); aspect-ratio: 1; border-radius: 50%; background: var(--surface); border: 1px solid var(--line); }
 .gm-slot { position: absolute; width: 18%; aspect-ratio: 1; transform: translate(50%, -50%); display: flex; align-items: center; justify-content: center; border-radius: 50%; border: 0; background: none; padding: 0; }
 .gm-eye button.gm-slot { cursor: pointer; background: var(--paper); border: 2px dashed var(--primary-line); }
-.gm-eye button.gm-slot:hover { border-color: var(--primary); }
+@media (hover: hover) { .gm-eye button.gm-slot:hover { border-color: var(--primary); } }
 .gm-center { position: absolute; right: 50%; top: 50%; transform: translate(50%, -50%); font-size: 54px; font-weight: 700; line-height: 1; color: var(--ink); width: 24%; aspect-ratio: 1; display: flex; align-items: center; justify-content: center; }
 .gm-fix { width: 10px; height: 10px; border-radius: 50%; background: var(--muted); }
 .gm-mask { width: 100%; height: 100%; background: repeating-linear-gradient(45deg, var(--muted) 0 3px, transparent 3px 7px), repeating-linear-gradient(-45deg, var(--pending) 0 3px, transparent 3px 7px); border-radius: 30%; opacity: .7; }
