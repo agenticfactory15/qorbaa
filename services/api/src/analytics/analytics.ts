@@ -16,6 +16,9 @@ export function startAnalytics(_p: Pool): void {
 
 export async function stopAnalytics(): Promise<void> { await client?.shutdown(); client = null; }
 
+/** The same client sends server errors to PostHog Error tracking (observability/log.ts, D-300). */
+export const analyticsClient = (): PostHog | null => client;
+
 /** The same opaque id the app gets from /api/auth/me, so web and server events join up. */
 export function analyticsId(accountId: string): string {
   const salt = process.env.ANALYTICS_SALT || process.env.NOTES_KEY || 'qurba-dev';

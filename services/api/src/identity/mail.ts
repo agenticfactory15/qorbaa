@@ -21,7 +21,7 @@ export class NoMailSender implements MailSender {
 export class DevConsoleMailSender implements MailSender {
   readonly enabled = true;
   async send(to: string, kind: MailKind, link: string): Promise<boolean> {
-    console.log(`[dev mail] ${kind} → ${to}: ${link}`);
+    console.log(`[dev mail] ${kind} → ${to}: ${link}`); // console-ok: development-only sender, refused in production
     return true;
   }
 }

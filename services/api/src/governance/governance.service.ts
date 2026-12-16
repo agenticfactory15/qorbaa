@@ -7,6 +7,8 @@ import { KinshipService } from '../kinship/kinship.service';
 import type { Kinship } from '@qurba/kinship';
 import { hiddenFrom } from '../policy/presence';
 import { assertEditAllowed, EditNotAllowed } from '../moderation/edit-restriction';
+import { runOperation } from '../observability/context';
+import { log } from '../observability/log';
 import { APPROVAL_RANK, buildRules, CATEGORIES, complete, modeOf, TEMPLATES, type Approval, type Category, type Mode, type Rules, type Scope } from './policy';
 
 // The one decision point of family governance (#152, FAMILY-GOVERNANCE-152-DESIGN §3). A tree write asks gate() with
@@ -38,8 +40,9 @@ export class GovernanceService implements OnApplicationBootstrap {
   constructor(@Inject(PG) private readonly pool: Pool, @Inject(KinshipService) private readonly kinship: KinshipService) {}
 
   onApplicationBootstrap(): void {
-    void this.resumeQueuedExecutions().catch(() => {
+    void runOperation('governance_resume', () => this.resumeQueuedExecutions()).catch(e => {
       this.logger.warn('Could not resume queued governance decisions at startup');
+      log.error('governance_resume_failed', { operation: 'governance_resume' }, e);
     });
   }
 
@@ -476,7 +479,7 @@ export class GovernanceService implements OnApplicationBootstrap {
         const body = e instanceof HttpException ? e.getResponse() as { error?: string } : null;
         // Only the governance re-checks guarantee rejection before the governed write.
         if (!(e instanceof EditNotAllowed) && body?.error !== 'governance_scope' && body?.error !== 'governance_stale') {
-          this.logger.warn(`Governance execution outcome unconfirmed for request ${id}`);
+          log.warn('governance_outcome_unconfirmed', { op: req.op }, e);
           return 'executing';
         }
         failure = e instanceof EditNotAllowed ? 'not_allowed' : (body?.error ?? 'failed');

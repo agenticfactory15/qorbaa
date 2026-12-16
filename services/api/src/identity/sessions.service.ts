@@ -3,6 +3,7 @@ import type { Request } from 'express';
 import type { Pool, PoolClient } from 'pg';
 import { PG } from '../db/db';
 import { hashToken, looksLikeToken, newToken } from '../invites/tokens';
+import { noteAccount } from '../observability/context';
 import { readCookie, SESSION_COOKIE } from './session';
 
 export interface CurrentSession { sessionId: string; accountId: string }
@@ -30,6 +31,7 @@ export class SessionsService {
       [hashToken(token)],
     );
     const row = r.rows[0];
+    noteAccount(row?.account_id); // later log and error records of this request carry the account's hash (D-300)
     return row ? { sessionId: row.id, accountId: row.account_id } : null;
   }
 

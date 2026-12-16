@@ -15,6 +15,13 @@
 
 Summary: Integrated R1 release candidate is consolidated on branch `integration/family-apps-r1` (migrations `063–073`, covering `#240–#255` plus owner decisions `U-1..U-8`, `D-280..D-288`, complete `GAP-R5` / `#223` Stages 2–5, E3 consolidation, `U-4` security review & remediation, DB upgrade `001–062 -> 063–073`, 100k GEDCOM benchmark, Chromium Playwright/axe/`U-8` SW verification, and [FAMILY-APPS-INFRA-PLAN.md](operations/FAMILY-APPS-INFRA-PLAN.md)). Nothing is merged to `main` or deployed to production; remaining release gates are physical iOS/Android device verification (`U-2`), Codex verification (`U-4`), and owner-authorized merge/cutover (`U-3`, `U-6`).
 
+## 2026-12-16 · Production errors and structured logs (D-300, branch `claude/project-thread-i2ekpy`, draft PR)
+
+- Audit 2026-12-15 P3 items 1 and 5. API: `services/api/src/observability/` (one logger, scrubber, request id middleware with `x-request-id`, global exception filter, Nest log bridge, `runOperation` for background jobs). Web: `apps/web/src/frame/error-capture.ts`, installed from `main.tsx`, through `frame/analytics.ts`. Fields and what is sent: `docs/operations/POSTHOG.md` § Errors and logs.
+- Tests (no database needed, never skip): `services/api/test/observability-{scrub,fields,lint}.test.ts`, `apps/web/src/__tests__/ErrorCapture.test.ts`. The test app in `test/helpers.ts` now applies the same filter and middleware as `main.ts`; all 99 API test files (661 tests) and 111 web test files pass on Linux with PostgreSQL 16.
+- **OPERATOR after merge:** the Dockerfile changed (release SHA); run `install.py`, then deploy. Recommended in PostHog: turn on «Discard client IP data».
+- Not verified: delivery to PostHog Logs (OTLP JSON to `/i/v1/logs`) and how Error tracking groups the hand-built `$exception` events; both need the first production deploy.
+
 ## 2026-12-15 · UX program from the journey study (D-295, branch `feat/ux-batch0`)
 
 - Owner walked study: five journeys plus the family app, by role, on a local synthetic stack at 375×812. The 40-item list and recommendations are in the conversation; D-295 records the rulings.

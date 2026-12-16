@@ -21,6 +21,7 @@ import { GovernanceService } from '../governance/governance.service';
 import { InvitesService } from '../invites/invites.service';
 import { askWave, claimPolicy, PENDING_LABEL, seesClaimant, WAVE_DAYS, type ClaimPolicy, type WavePlan } from './claims';
 import { hiddenFrom, PRESENCE_DEFAULT_WOMEN, type Presence } from '../policy/presence';
+import { log } from '../observability/log';
 
 // Public invitation and «هذا أنا» (FR-006, FR-008). New claims use family questions.
 // Existing cases can still be answered from the inbox.
@@ -1137,7 +1138,7 @@ export class JoinService {
         if (moved === 'next') nextWave++;
         else if (moved === 'expired') expiredUnlinked++;
       } catch (e) {
-        this.logger.warn(`claim sweep failed for case ${id}: ${(e as Error).message}`);
+        log.warn('claim_sweep_failed', { operation: 'claim_sweep' }, e);
       }
     }
     return { nextWave, expiredUnlinked };
