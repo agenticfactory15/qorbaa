@@ -27,7 +27,8 @@ async function publishRefusedWith(status: number, error: string) {
 describe('publishing refusals say why', () => {
   it.each([
     [401, 'signed_out', /انتهت جلستك/],
-    [403, 'not_moderator', /لمشرف هذه العائلة/],
+    // Lead, owner ruling 2026-12-15 (D-295): a family may have several moderators (D-299), so the refusal is plural.
+    [403, 'not_moderator', /لمشرفي هذه العائلة/],
     [409, 'app_unavailable', /موقوف أو انتهت فترته/],
     [404, 'group_not_found', /لم نعد نجد هذه العائلة/],
     [404, 'feature_disabled', /غير متاحة حاليًا/],

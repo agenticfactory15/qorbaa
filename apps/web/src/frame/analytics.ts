@@ -40,6 +40,7 @@ export function route(value: string): string {
   const record = /^\/(tree|import|post|notes|wafa|card|family|lineage|ihsan\/case|gatherings|messages|games\/challenge)\/[^/]+$/.exec(path);
   if (record) return '/' + record[1] + '/:id';
   if (/^\/family\/[^/]+\/booklet$/.test(path)) return '/family/:id/booklet';
+  if (/^\/family\/[^/]+\/in-laws$/.test(path)) return '/family/:id/in-laws';
   return '/other';
 }
 

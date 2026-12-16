@@ -32,7 +32,7 @@ export const myFeedback = () => call<{ id: string; kind: string; text: string; s
 export const stepUp = (password: string) => call<{ ok: true }>('admin/step-up', 'POST', { password });
 export const aReports = () => call<ReportRow[]>('admin/reports');
 export const aAct = (id: string, action: 'hide' | 'dismiss' | 'restore' | 'detach') => call<{ state: string }>(`admin/reports/${id}`, 'POST', { action });
-export interface AdminFamily { id: string; name: string; parentId: string | null; tribe: string | null; members: number; moderator: string | null }
+export interface AdminFamily { id: string; name: string; parentId: string | null; tribe: string | null; members: number; moderator: string | null; moderators?: { personId: string; name: string }[] }
 export const aFamilies = () => call<AdminFamily[]>('admin/families');
 export interface AdminAbout { body: string; revisionId: string | null }
 /** `outside` is true for a person attached to the family who belongs to no family (absent for members). */
@@ -54,7 +54,9 @@ export const editAdminPersonFacts = (family: string, id: string, values: unknown
   call<Facts>(`${adminFamily(family)}/people/${id}`, 'PUT', values);
 export const manageAdminPerson = (family: string, person: AdminFamilyPerson, action: AdminPersonAction, reason: string) =>
   call<{ state: 'removed' | 'account_reset' }>(`${adminFamily(family)}/people/${person.id}`, 'POST', { action, reason, accountId: person.accountId });
+/** D-299: adds a moderator (a family may have several); removing one is its own call. */
 export const aSetModerator = (groupId: string, personId: string) => call<{ ok: true }>('admin/moderators', 'POST', { groupId, personId });
+export const aRemoveModerator = (groupId: string, personId: string) => call<{ ok: true }>('admin/moderators/remove', 'POST', { groupId, personId });
 export const aSuspend = (personId: string, suspend: boolean, reason: string) => call<{ status: string }>('admin/suspend', 'POST', { personId, suspend, reason });
 export const aClaims = () => call<{ id: string; claimed: string; target: string; reason: string | null; openedAt: string }[]>('admin/claims');
 export const aDecideClaim = (id: string, decision: 'verify' | 'reject') => call<{ state: string }>(`admin/claims/${id}`, 'POST', { decision });
@@ -101,6 +103,10 @@ export function adminErrorText(code: string): string {
     case 'protected_account': return 'حسابات مشرفي المنصة محمية.';
     case 'phone_invalid': return 'اكتب رقم جوال صحيحًا مع رمز الدولة.';
     case 'reason_invalid': return 'اكتب السبب.';
+    case 'already_handled': return 'عالج مشرف آخر هذا البلاغ قبلك، فلم يتغيّر شيء.';
+    case 'already_moderator': return 'هو من مشرفي العائلة أصلًا.';
+    case 'moderators_full': return 'للعائلة خمسة مشرفين، وهو الحد الأعلى. أزل أحدهم أولًا.';
+    case 'co_moderator': return 'لا يقيّد مشرفٌ مشرفًا آخر في العائلة نفسها. يُرفع الخلاف إلى مشرف المنصة.';
     default: return 'حدث خطأ.';
   }
 }

@@ -58,7 +58,8 @@ describe('P2: preview round trip keeps the unpublished wizard settings', () => {
     stubServer();
     render(<AppWizard groupId={GROUP} />);
     await screen.findByLabelText('اسم التطبيق');
-    expect((screen.getByLabelText('اسم التطبيق') as HTMLInputElement).value).toBe('تطبيق الوادي');
+    // Lead, owner ruling 2026-12-15 (D-295): the app's default name is the family name alone (item 10).
+    expect((screen.getByLabelText('اسم التطبيق') as HTMLInputElement).value).toBe('الوادي');
     expect((screen.getByLabelText('اختيارية') as HTMLInputElement).checked).toBe(false);
     expect((screen.getByLabelText(/الألعاب والتحديات/) as HTMLInputElement).checked).toBe(true);
     await act(async () => undefined);

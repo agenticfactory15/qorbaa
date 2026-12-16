@@ -20,6 +20,8 @@ export function App() {
         <a className="btn quiet small" href="/sign-in">تسجيل الدخول</a>
       </header>
       <PeopleCount />
+      {/* Owner's study, item 7: one start button in the first screen on a phone, leading to founding (the app intent). */}
+      <a className="btn gold" href="/join?intent=app">ابدأ الآن: أنشئ تطبيق عائلتكم</a>
 
       {/* WP8 (D-267 F6): the six approved value cards replace the static list; the same features, shown, not listed. */}
       <LandingCarousel />

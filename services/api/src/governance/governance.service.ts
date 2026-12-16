@@ -122,6 +122,8 @@ export class GovernanceService implements OnApplicationBootstrap {
       if (!(await this.isModerator(c, account, family))) throw new ForbiddenException({ error: 'not_moderator' });
       await c.query('select pg_advisory_xact_lock(hashtext($1))', [`policy:${family}`]);
       const cur = await this.policy(c, family);
+      // D-299: with several moderators a save names the version it was made from; another moderator's save in between is refused, not overwritten.
+      if (b.expectedVersion !== undefined && b.expectedVersion !== cur.version) throw new ConflictException({ error: 'policy_changed', version: cur.version });
       const mode = modeOf(built);
       if (cur.version > 0 && JSON.stringify(cur.rules) === JSON.stringify(built)) return;
       await c.query('insert into family_policy (family_id, version, mode, rules, author_account_id) values ($1, $2, $3, $4, $5)',

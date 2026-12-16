@@ -46,7 +46,8 @@ describe('the family invitation (#154 §2)', () => {
     vi.stubGlobal('fetch', vi.fn(() => reply({ family: 'الاصطناعي', count: 7, overview: { tribe: null, about: null, stats: { total: 7, men: 4, women: 3, alive: 1, deceased: 2, registered: 1 } } })));
     render(<Root path="/f/ExampleFamily" search="" />);
     expect(await screen.findByText('أفراد الشجرة')).toBeTruthy();
-    expect(screen.getByRole('list', { name: /الخطوة ٢ من ٤: مكانك/ })).toBeTruthy();
+    // Lead, owner ruling 2026-12-15 (D-295): one step indicator with fixed names (item 6); step 2 is «اسمك» on every path.
+    expect(screen.getByRole('list', { name: /الخطوة ٢ من ٤: اسمك/ })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'ابحث عن مكاني' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'لست من هذه العائلة' }));
     expect(screen.getByRole('link', { name: 'ابحث عن عائلتك' }).getAttribute('href')).toBe('/join');

@@ -28,11 +28,12 @@ export function fundErrorText(code: string): string {
     case 'account_invalid': return 'اكتب اسم البنك ورقم آيبان سعوديًا صحيحًا (SA ثم ٢٢ رقمًا).';
     case 'change_pending': return 'يوجد تغيير ينتظر الاعتماد لهذا الحساب.';
     case 'single_not_permitted': return 'الاعتماد المنفرد غير مفعّل في قُربى حتى تثبت مطابقته للضوابط. يبقى الاعتماد مزدوجًا.';
-    case 'not_moderator': return 'إعدادات الصندوق لمشرف العائلة.';
+    case 'not_moderator': return 'إعدادات الصندوق لمشرفي العائلة.';
     case 'selection_by_family': return 'العائلة هي من ترشّح الأمين في الإعداد الحالي.';
     case 'fund_has_treasurer': return 'للصندوق أمين. يضيف الأمين أمناء آخرين، أو يبدأ المشرف الاستبدال.';
     case 'not_in_family': case 'not_registered': return 'اختر قريبًا مسجّلًا في قُربى من العائلة نفسها.';
     case 'treasurer_only': return 'هذه للأمين المخوّل.';
+    case 'policy_changed': return 'غيّر مشرف آخر إعدادات الصندوق قبل قليل. حُمّلت أحدث نسخة؛ راجعها ثم احفظ.';
     default: return 'تعذّر الحفظ. أعد المحاولة.';
   }
 }
@@ -176,17 +177,21 @@ export function FundSettingsPage() {
   useEffect(() => { call<Policy>('fund/policy').then(x => { setP(x); setDraft({ selection: x.selection, approval: x.approval }); }, () => setMsg('تعذّر التحميل.')); }, []);
   if (!p || !draft) return <section className="card flow">{msg ? <p className="alert" role="alert">{msg}</p> : <p className="hint" aria-busy="true">لحظة…</p>}</section>;
   const dirty = draft.selection !== p.selection || draft.approval !== p.approval;
-  const save = () => call<Policy>('fund/policy', 'POST', draft).then(x => { setP(x); setMsg('حُفظت إعدادات الصندوق.'); }, e => setMsg(fundErrorText(codeOf(e))));
+  // D-299: the save names the version edited; if another moderator saved first, his version is loaded for review.
+  const save = () => call<Policy>('fund/policy', 'POST', { ...draft, expectedVersion: p.version }).then(x => { setP(x); setMsg('حُفظت إعدادات الصندوق.'); }, e => {
+    setMsg(fundErrorText(codeOf(e)));
+    if (codeOf(e) === 'policy_changed') void call<Policy>('fund/policy').then(x => { setP(x); setDraft({ selection: x.selection, approval: x.approval }); }, () => undefined);
+  });
   return (
     <section className="flow">
       <div className="card flow">
         <h1 className="title">إعدادات الصندوق</h1>
         <p className="hint">مستقلة عن إعدادات العائلة. التفعيل وإدارة المال للأمين المخوّل وحده.</p>
-        {!p.canEdit && <p className="note">يغيّر هذه الإعدادات مشرف العائلة.</p>}
+        {!p.canEdit && <p className="note">يغيّر هذه الإعدادات مشرفو العائلة.</p>}
         <fieldset className="choice" disabled={!p.canEdit}>
           <legend>اختيار الأمين الأول</legend>
           <label className="choice-item"><input type="radio" name="sel" disabled={!p.canEdit} checked={draft.selection === 'family'} onChange={() => setDraft({ ...draft, selection: 'family' })} /><span>ترشّحه العائلة ويؤكده ثلاثة من أفرادها <small className="muted">(المرن)</small></span></label>
-          <label className="choice-item"><input type="radio" name="sel" disabled={!p.canEdit} checked={draft.selection === 'moderator'} onChange={() => setDraft({ ...draft, selection: 'moderator' })} /><span>يحدّده مشرف العائلة <small className="muted">(المتوازن والمحافظ)</small></span></label>
+          <label className="choice-item"><input type="radio" name="sel" disabled={!p.canEdit} checked={draft.selection === 'moderator'} onChange={() => setDraft({ ...draft, selection: 'moderator' })} /><span>يحدّده أحد مشرفي العائلة <small className="muted">(المتوازن والمحافظ)</small></span></label>
           <small className="hint">وفي الحالتين يقبل المرشّح بنفسه.</small>
         </fieldset>
         <fieldset className="choice" disabled={!p.canEdit}>
