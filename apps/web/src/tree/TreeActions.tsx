@@ -10,6 +10,7 @@ import { askPush } from '../notifications/push';
 import { MilkMotherChoice } from './MilkMotherChoice';
 import { RelativeFamilyMatch } from './RelativeFamilyMatch';
 import { FamilyInviteOption } from './FamilyInviteOption';
+import { VEILED_WHY } from '../privacy/veiled';
 
 // «ادعُه» and «أضف قريبًا» from any person in the tree (FR-094, FR-013). WhatsApp is a wa.me link only; the shared text is
 // exactly what the member sees and edits (UX-SPEC §4). The personal link must stay in the text.
@@ -477,7 +478,7 @@ export function AddRelativeSheet({ node, onClose, onAdded, initial = null, bulk 
               ? `أُضيف ${added.name} إلى شجرتك، وأُرسل طلب الربط إلى عائلة ${linkFamilyName()} لتتحقق منه. يصلك إشعار حين تُجيب.`
               : added.matched ? 'رُبطت الصلة بالسجل الموجود.' : `أُضيف ${added.name} إلى الشجرة.`}</p>
             {gain > 0 && <p className="m-proof">{`+${toArabicDigits(gain)}٪ في اكتمال بياناتك`}</p>}
-            {added.hiddenFromYou && <p className="hint">تظهر في الشجرة باسم «كريمة» حسب إعداد الخصوصية.</p>}
+            {added.hiddenFromYou && <p className="hint">تظهر لك في الشجرة باسم «كريمة». {VEILED_WHY}</p>}
             {added.limited && <a className="btn quiet" href="/tree/family-connections">عرض الأقارب المقرّبين عبر العائلات</a>}
             {added.personId && !added.hiddenFromYou && added.alive !== false && relation !== 'milk_mother'
               && <InviteCard personId={added.personId} name={added.name} female={!!relation && FEMALE_RELATIONS.includes(relation)} />}

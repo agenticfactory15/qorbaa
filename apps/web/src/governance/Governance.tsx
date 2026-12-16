@@ -110,7 +110,7 @@ export function ApprovalsPage() {
   return (
     <section className="card flow" aria-labelledby="approvals">
       <h1 className="title" id="approvals">الموافقات</h1>
-      <p className="hint">تعديلات في شجرة العائلة تنتظر موافقتك قبل تنفيذها.</p>
+      <p className="hint">تعديلات في شجرة العائلة تنتظر موافقتك قبل تنفيذها. وتأكيدات النسب والصلات في <a href="/confirmations">تأكيدات بانتظارك</a>.</p>
       {done && <p className="note" role="status">{done}</p>}
       {error && <p className="alert" role="alert">{error}</p>}
       {!items && !error && <p className="hint" aria-busy="true">لحظة…</p>}

@@ -36,7 +36,7 @@ export function MyEdits() {
       <section className="flow">
         <a className="back-link" href="/tree">الشجرة</a>
         <h1 className="title">تعديلاتي</h1>
-        <p className="hint">ما غيّرته في الشجرة وحاله. للمتابعة فقط؛ التأكيد يبقى لمن يحق له.</p>
+        <p className="hint">ما غيّرته في الشجرة وحاله. للمتابعة فقط؛ التأكيد يبقى لمن يحق له. وما يحتاج موافقة غيرك تجده في <a href="/requests">طلباتي</a>.</p>
         {err === 'offline' && <p className="note" role="alert">تعذّر التحميل. <button type="button" className="btn quiet small" onClick={load}>أعد المحاولة</button></p>}
         {list && list.length > 0 && <>
           {waiting > 0 && <p className="lead">{AR(waiting)} {waiting === 1 ? 'تعديل ينتظر' : 'تعديلات تنتظر'} التأكيد.</p>}
