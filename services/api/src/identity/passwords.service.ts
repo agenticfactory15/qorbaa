@@ -156,7 +156,9 @@ export class PasswordsService {
     if (!c || !this.mail.enabled) return;
     try { await this.limits.consume(LIMITS.mailPerEmail, email); } catch { return; } // silent: the answer must not reveal that the address exists
     const token = await this.newEmailToken(c.id, 'reset');
-    await this.mail.send(email, 'reset', `${appOrigin()}/reset/${token}`);
+    // Not awaited: the answer must not take longer when the address exists (the provider's round trip would show it).
+    // A failure is logged by the sender without the address; the member can ask again.
+    void this.mail.send(email, 'reset', `${appOrigin()}/reset/${token}`).catch(() => undefined);
   }
 
   /** Sets a new password from a reset link: every other session ends, the link and older reset links stop working. */
