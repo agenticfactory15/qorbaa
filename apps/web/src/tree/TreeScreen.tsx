@@ -15,9 +15,9 @@ import { Avatar } from '../photo/Photo';
 import { BranchView, type DrawnSpot } from './BranchView';
 import { markSeen, TopTabs, unseen, useHashTab } from '../frame/TopTabs';
 import { useBarHeight } from '../frame/useBarHeight';
-import { getFamily, type FamilyPage } from '../pages/api';
+import { FamilyHub } from './FamilyHub';
+import { VEILED_NOTE } from '../privacy/veiled';
 import { BioCard, getBio, type Bio } from '../pages/Bio';
-import { toArabicDigits as AR } from '@qurba/calendar';
 import { KinshipBox, KinshipDetail } from './KinshipView';
 import { count, NOUNS } from '../ui/count';
 
@@ -63,7 +63,6 @@ export function TreeScreen({ start = 'me', fix, kinship = false }: { start?: str
   const [editing, setEditing] = useState(false);
   const [pick, setPick] = useState<null | 'mother' | 'dup' | 'remove'>(null);
   const [notice, setNotice] = useState<string | { text: string; showFamilyConnections: boolean } | null>(null);
-  const [menu, setMenu] = useState(false);
   // D-151 (owner, 2026-11-18): the card keeps only what is used most; the rest is in the person's «المزيد».
   const [personMenu, setPersonMenu] = useState(false);
   const [sheet, setSheet] = useState<null | 'bio' | 'bio-edit' | 'kin' | 'path'>(null);
@@ -147,7 +146,7 @@ export function TreeScreen({ start = 'me', fix, kinship = false }: { start?: str
     <div className="tree">
       {tops}
       <main className="tree-wrap" id={`panel-${ttab}`}>
-        {ttab === 'new' ? <RecentPanel list={recent} /> : <FamilyPanel person={view!.person} canImport={view!.canImport !== false} canSettings={view!.canEditFamilySettings === true} onShare={() => setShare(true)} />}
+        {ttab === 'new' ? <RecentPanel list={recent} /> : <FamilyHub person={view!.person} canImport={view!.canImport !== false} canSettings={view!.canEditFamilySettings === true} onShare={() => setShare(true)} />}
       </main>
       {share && <FamilyInviteSheet onClose={() => setShare(false)} />}
     </div>
@@ -168,7 +167,7 @@ export function TreeScreen({ start = 'me', fix, kinship = false }: { start?: str
         {/* #68-34: inside the app the view tabs share the tree's own bar, so one bar less sits above the relatives. */}
         {framed ? (view && !view.restricted ? tabs : <span className="sr">الشجرة</span>) : <a className="brand brand-sm" href="/account" aria-label="قُربى: حسابي"><LogoMark size={32} /><span className="wordmark-sm">قُربى</span></a>}
         <div className="appbar-end">
-          {!view?.restricted && <button type="button" className="icon-btn more-btn" aria-label="المزيد من أدوات الشجرة" aria-haspopup="dialog" onClick={() => setMenu(true)}>⋯</button>}
+          {/* D-298: the old «⋯» tree tools now live in «عائلتي», each once. */}
         </div>
       </nav>
       <main className="tree-wrap" aria-busy={!view} {...(tops ? { id: 'panel-tree', role: 'tabpanel', 'aria-labelledby': 'tab-tree' } : {})}>
@@ -176,7 +175,8 @@ export function TreeScreen({ start = 'me', fix, kinship = false }: { start?: str
         {!view && !error && <p className="muted" role="status">لحظة…</p>}
         {view && !view.restricted && !framed && tabs}
         {/* Owner's report: alone in a small tree he started: offer to find his father in the family's tree. */}
-        {view?.person.alone && view.person.id === view.me && view.person.family && (
+        {/* Owner's study, item 5: never to the family's founder (its moderator): he started this tree on purpose. */}
+        {view?.person.alone && view.person.id === view.me && view.person.family && !view.canEditFamilySettings && (
           <div className="card flow">
             <p className="lead">بدأت شجرتك وحدك. إن كان أبوك مسجّلًا في شجرة عائلة {view.person.family} في قُربى فانضم إليها، ويؤكد أبوك أو أقاربه مكانك.</p>
             <a className="btn primary" href={`/join?family=${encodeURIComponent(view.person.family)}${view.person.tribe ? `&tribe=${encodeURIComponent(view.person.tribe.name)}` : ''}`}>ابحث عن أبي في شجرة العائلة</a>
@@ -257,7 +257,7 @@ export function TreeScreen({ start = 'me', fix, kinship = false }: { start?: str
               {view.restricted && <>
                 <p className="kinship">{p.title}</p>
                 <span className="state"><i className={`mk ${st}`} aria-hidden="true" />{stLabel}</span>
-                {p.veiled && <p className="hint">يظهر الاسم حسب إعداد الخصوصية.</p>}
+                {p.veiled && <p className="hint">{VEILED_NOTE}</p>}
               </>}
               {(p.mother || p.milkMothers?.length || p.spouses.length > 0) ? (
                 <div className="links">
@@ -288,7 +288,7 @@ export function TreeScreen({ start = 'me', fix, kinship = false }: { start?: str
               {!view.restricted && <>
                 {!mine && <KinshipBox person={p} onOpen={() => setSheet('path')} />}
                 {p.veiled ? <div className="flow">
-                  <p className="hint">يظهر الاسم حسب إعداد الخصوصية.</p>
+                  <p className="hint">{VEILED_NOTE}</p>
                 </div> : <div className="actions card-actions">
                   {canAdd && <button type="button" className="btn primary small" onClick={() => setAdding(true)}>أضف قريبًا</button>}
                   {mine && canFacts && <button type="button" className="btn quiet small" onClick={() => setEditing(true)}>عدّل بياناتك</button>}
@@ -338,30 +338,6 @@ export function TreeScreen({ start = 'me', fix, kinship = false }: { start?: str
         </div>
       </nav>
       {share && <FamilyInviteSheet onClose={() => setShare(false)} />}
-      {menu && (
-        // Owner's review: the old drop-down was cut off at the screen's edge; tree tools now open as a full sheet.
-        <div className="sheet" role="dialog" aria-modal="true" aria-label="أدوات الشجرة" onKeyDown={e => e.key === 'Escape' && setMenu(false)}>
-          <div className="sheet-head"><h2 className="subtitle sheet-title">أدوات الشجرة</h2><button type="button" className="icon-btn sheet-close" aria-label="إغلاق" onClick={() => setMenu(false)}><Icon name="close" /></button></div>
-          <div className="res flow">
-            <ul className="menu-list">
-              <li><a href="/invite">ادعُ أقاربك</a></li>
-              <li><button type="button" onClick={() => { setMenu(false); setShare(true); }}>شارك شجرة العائلة</button></li>
-              <li><a href={`/tree/print?root=${p?.id ?? 'me'}`}>اطبع الشجرة أو احفظها PDF</a></li>
-              <li><a href="/relatives/city">أقاربي في مدينة</a></li>
-              <li><a href="/family">صفحة العائلة</a></li>
-              <li><a href="/tribes">القبائل</a></li>
-              <li><a href="/elders">كبار العائلة</a></li>
-              <li><a href="/confirmations">تأكيدات بانتظارك</a></li>
-              <li><a href="/tree/edits">تعديلاتي</a></li>
-              {view?.canImport !== false && <li><a href="/import">استيراد ملف شجرة (GEDCOM)</a></li>}
-              <li><a href="/tree/quality">جودة البيانات</a></li>
-              {/* Owner's note of 2026-11-24: only what he may see; women hidden from him are «كريمة» (D-154). */}
-              <li><a href="/api/tree/export.xlsx" download>صدّر الشجرة ملف Excel</a></li>
-              <li><a href="/api/tree/export.ged" download>صدّر الشجرة ملف GEDCOM</a></li>
-            </ul>
-          </div>
-        </div>
-      )}
       {personMenu && p && !p.veiled && (
         <div className="sheet" role="dialog" aria-modal="true" aria-label={`المزيد عن ${p.name}`} onKeyDown={e => e.key === 'Escape' && setPersonMenu(false)}>
           <div className="sheet-head"><h2 className="subtitle sheet-title">{p.name}</h2><button type="button" className="icon-btn sheet-close" aria-label="إغلاق" onClick={() => setPersonMenu(false)}><Icon name="close" /></button></div>
@@ -487,40 +463,6 @@ function RecentPanel({ list }: { list: Recent[] | null }) {
           </li>
         ))}</ul>
       )}
-    </>
-  );
-}
-
-/** D-126 «عائلتي»: the family at a glance and everything about the family as a whole, gathered from the «⋯» menu. */
-function FamilyPanel({ person, canImport, canSettings, onShare }: { canImport: boolean; canSettings: boolean; person: { id: string; family: string | null; familyId?: string | null; tribe?: { id: string; name: string } | null }; onShare: () => void }) {
-  const [f, setF] = useState<FamilyPage | null>(null);
-  useEffect(() => { if (person.familyId) getFamily(person.familyId).then(setF, () => setF(null)); }, [person.familyId]);
-  const links: [string, string, string][] = [
-    ...(person.familyId ? [[`/family/${person.familyId}`, 'صفحة العائلة', 'تاريخها ونبذتها وإحصاؤها'] as [string, string, string], [`/tree/changes?family=${person.familyId}`, 'التعديلات', 'ما تغيّر في شجرة العائلة ومن غيّره'] as [string, string, string]] : []),
-    // Owner report 2026-12-13: only who can change the family settings sees them (links nobody else can act on are hidden).
-    ...(person.familyId && canSettings ? [[`/family-settings?family=${person.familyId}`, 'إعدادات العائلة', 'كيف تُعتمد التعديلات في الشجرة'] as [string, string, string]] : []),
-    ...(canImport && person.familyId ? [['/family-setup', 'تجهيز العائلة', 'ما بقي ليبدأ أقاربك'] as [string, string, string]] : []),
-    ['/requests', 'طلباتي', 'تعديلاتك التي تنتظر الموافقة'],
-    ['/approvals', 'الموافقات', 'تعديلات تنتظر موافقتك'],
-    ['/elders', 'كبار العائلة', 'من تجاوز السبعين'],
-    ['/relatives/city', 'أقاربي في مدينة', 'من يسكن مدينتك أو مدينة تزورها'],
-    [`/tree/print?root=${person.id}`, 'اطبع الشجرة', 'رسمة أو قائمة، من A4 إلى A0'],
-    ['/invite', 'ادعُ أقاربك', 'الأقرب إليك أولًا'],
-    ['/tree/family-connections', 'أقاربي عبر العائلات', 'المقرّبون الذين تربطك بهم صلة'],
-    ...(!person.familyId ? [['/join?ownFamily=1', 'ابحث عن عائلتك أو ابدأ شجرتها', 'تابع من حسابك الحالي'] as [string, string, string]] : []),
-    ...(person.tribe ? [[`/family/${person.tribe.id}`, `قبيلة ${person.tribe.name}`, 'عوائلها في قُربى'] as [string, string, string]] : [['/tribes', 'القبائل', 'روايات الأنساب بمصادرها'] as [string, string, string]]),
-    ...(canImport ? [['/import', 'استيراد ملف شجرة', 'GEDCOM'] as [string, string, string]] : []),
-  ];
-  return (
-    <>
-      <section className="card flow">
-        <p className="lead"><b>{person.family ? `عائلة ${person.family}` : 'عائلتك'}</b>{person.tribe ? ` · قبيلة ${person.tribe.name}` : ''}</p>
-        {f && <dl className="readout"><dt>في الشجرة</dt><dd>{AR(f.stats.total)} اسمًا في {AR(f.generations)} أجيال</dd><dt>انضم منهم</dt><dd>{AR(f.stats.registered)}</dd>{f.founder && <><dt>المؤسس</dt><dd>{f.founder.name}</dd></>}</dl>}
-        <button type="button" className="btn primary small" onClick={onShare}>شارك شجرة العائلة</button>
-      </section>
-      <ul className="needs">{links.map(([href, t, sub]) => (
-        <li key={href} className="need plain"><a className="t" href={href}><b>{t}</b><small>{sub}</small></a><span aria-hidden="true">←</span></li>
-      ))}</ul>
     </>
   );
 }

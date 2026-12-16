@@ -47,7 +47,8 @@ export function ModerationPage() {
   const load = (v: ModView = view) => modQueue(v).then(setQ, () => setQ('x'));
   useEffect(() => { void load(view); }, [view]);
   if (q === 'x') return <Shell><section className="flow"><h1 className="title">الإشراف</h1><p className="lead">هذه الصفحة لمشرف محتوى العائلة.</p></section></Shell>;
-  const act = (p: Promise<unknown>, ok: string) => p.then(() => { setMsg(ok); void load(); }, e => setMsg(adminErrorText(codeOf(e))));
+  // D-299: another moderator may have decided first; the list is then refreshed so it shows the report as handled.
+  const act = (p: Promise<unknown>, ok: string) => p.then(() => { setMsg(ok); void load(); }, e => { setMsg(adminErrorText(codeOf(e))); if (codeOf(e) === 'already_handled') void load(); });
   return (
     <Shell busy={!q}>
       <section className="flow">
@@ -219,7 +220,7 @@ export function AdminConsole() {
         {families.map(f => (
           <article key={f.id} className="card flow">
             <p className="post-author">عائلة {f.name}</p>
-            <p className="hint">{toArabicDigits(f.members)} اسمًا · المشرف {f.moderator ?? 'لا أحد'}{f.tribe && <> · القبيلة {f.tribe}</>}</p>
+            <p className="hint">{toArabicDigits(f.members)} اسمًا · {f.moderators && f.moderators.length > 1 ? 'المشرفون' : 'المشرف'} {f.moderators?.length ? f.moderators.map(m => m.name).join('، ') : f.moderator ?? 'لا أحد'}{f.tribe && <> · القبيلة {f.tribe}</>}</p>
             <FamilyPrivacyEditor groupId={f.id} />
             <FamilyInviteOption groupId={f.id} />
             <FamilyMaintenance family={f} onChange={message => { setMsg(message); void load(); }} />

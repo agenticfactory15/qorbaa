@@ -9,11 +9,12 @@ import {
   APPROVAL_LABEL, CATEGORY_LABEL, describe, FIXED, getSettings, governanceErrorText, MODE_TEXT, myRequests, saveSettings, SCOPE_LABEL, toApprove, vote, withdraw,
   type Approval, type Mode, type MyRequest, type Rules, type Scope, type Settings, type ToApprove,
 } from './api';
+import { FamilyModeratorsSection } from './FamilyModerators';
 import { disputedClaims, unlinkedClaims, type ClaimQueueItem } from '../join/api';
 
 const codeOf = (e: unknown) => (e instanceof ApiError ? e.code : 'unknown');
 const stamp = (iso: string) => new Date(iso).toLocaleDateString('ar-SA-u-ca-islamic-umalqura-nu-arab', { day: 'numeric', month: 'long' });
-const waitText = (approval: Approval) => approval === 'MODERATOR_APPROVAL' ? 'ينتظر اعتماد مشرف العائلة.' : 'ينتظر موافقة قريبين مؤهلين، أو المشرف إن لم يوجدا.';
+const waitText = (approval: Approval) => approval === 'MODERATOR_APPROVAL' ? 'ينتظر اعتماد أحد مشرفي العائلة.' : 'ينتظر موافقة قريبين مؤهلين، أو المشرف إن لم يوجدا.';
 
 /** «أُرسل للمراجعة»: once per save the family's rules sent for approval, wherever it was made. */
 export function GovPendingSheet() {
@@ -73,7 +74,7 @@ export function RequestsPage() {
           <small className="hint">{stamp(x.at)} · {CATEGORY_LABEL[x.category] ?? ''}</small>
           <Changes s={x.summary} />
           {x.state === 'pending' && x.progress && <p className="hint">
-            {x.approval === 'MODERATOR_APPROVAL' || x.progress.escalated ? 'ينتظر اعتماد مشرف العائلة.' : `وافق ${AR(x.progress.yes)} من ${AR(x.progress.need)}.`}
+            {x.approval === 'MODERATOR_APPROVAL' || x.progress.escalated ? 'ينتظر اعتماد أحد مشرفي العائلة.' : `وافق ${AR(x.progress.yes)} من ${AR(x.progress.need)}.`}
           </p>}
           {unconfirmed && <p className="hint">إذا استمرت هذه الحالة، تواصل مع الدعم قبل إعادة الطلب. مرجع الطلب: <bdi>{x.id}</bdi></p>}
           {x.clarificationPending && <p className="hint">يبقى الطلب معلقًا إذا تعذّر الاطلاع على تفاصيله. أعد إرسال التعديل نفسه لتوضيحه، أو قدّم طلبًا جديدًا إذا تغيّر الإجراء.</p>}
@@ -110,7 +111,7 @@ export function ApprovalsPage() {
   return (
     <section className="card flow" aria-labelledby="approvals">
       <h1 className="title" id="approvals">الموافقات</h1>
-      <p className="hint">تعديلات في شجرة العائلة تنتظر موافقتك قبل تنفيذها.</p>
+      <p className="hint">تعديلات في شجرة العائلة تنتظر موافقتك قبل تنفيذها. وتأكيدات النسب والصلات في <a href="/confirmations">تأكيدات بانتظارك</a>.</p>
       {done && <p className="note" role="status">{done}</p>}
       {error && <p className="alert" role="alert">{error}</p>}
       {!items && !error && <p className="hint" aria-busy="true">لحظة…</p>}
@@ -120,7 +121,7 @@ export function ApprovalsPage() {
           <div className="edit-head"><b>{describe(x.summary)}</b><span className="state pending">{APPROVAL_LABEL[x.approval]}</span></div>
           <small className="hint">{x.author ? `طلبه ${x.author}` : 'طلبه أحد الأعضاء'} · {stamp(x.at)}</small>
           <Changes s={x.summary} />
-          <p className="hint">{x.approval === 'MODERATOR_APPROVAL' || x.progress.escalated ? 'يعتمده المشرف.' : `وافق ${AR(x.progress.yes)} من ${AR(x.progress.need)}.`}
+          <p className="hint">{x.approval === 'MODERATOR_APPROVAL' || x.progress.escalated ? 'يعتمده أحد المشرفين.' : `وافق ${AR(x.progress.yes)} من ${AR(x.progress.need)}.`}
             {x.mine === 'yes' ? ' وافقت عليه.' : ''}</p>
           {x.partiallyApproved && <p className="hint">موافقتك السابقة ما زالت سارية لنطاقها، ويلزم قرار جديد لنطاق المراجعة الإضافي.</p>}
           {(x.canDecide === false || x.summary.action === 'family_scope') && <p className="hint">لا تتوفر تفاصيل موثوقة ضمن صلاحيتك لاتخاذ قرار بشأن هذا الطلب.</p>}
@@ -183,8 +184,12 @@ export function FamilySettingsPage({ search }: { search: string }) {
   const dirty = !same(rules, s.rules);
   async function save() {
     setBusy(true); setError(null); setSaved(false);
-    try { const x = await saveSettings(family!, rules!); setS(x); setRules(x.rules); setSaved(true); }
-    catch (e) { setError(governanceErrorText(codeOf(e))); } finally { setBusy(false); }
+    try { const x = await saveSettings(family!, rules!, undefined, s!.version); setS(x); setRules(x.rules); setSaved(true); }
+    catch (e) {
+      setError(governanceErrorText(codeOf(e)));
+      // D-299: another moderator saved first; load his version so this one is reviewed, never silently overwritten.
+      if (codeOf(e) === 'policy_changed') await getSettings(family!).then(x => { setS(x); setRules(x.rules); }, () => undefined);
+    } finally { setBusy(false); }
   }
   const set = (k: string, part: Partial<{ scope: Scope; approval: Approval }>) => {
     const next = { ...rules[k]!, ...part };
@@ -196,7 +201,7 @@ export function FamilySettingsPage({ search }: { search: string }) {
       <div className="card flow">
         <h1 className="title">إعدادات العائلة</h1>
         <p className="hint">كيف تُعتمد التعديلات في شجرة {s.name}. النمط الحالي: <b>{mode === 'custom' ? 'مخصص' : MODE_TEXT[mode].title}</b>.</p>
-        {!s.canEdit && <p className="note">يغيّر هذه الإعدادات مشرف العائلة. يمكنك الاطلاع عليها.</p>}
+        {!s.canEdit && <p className="note">يغيّر هذه الإعدادات مشرفو العائلة. يمكنك الاطلاع عليها.</p>}
         <fieldset className="choice" disabled={!s.canEdit}>
           <legend>النمط</legend>
           {(['flexible', 'balanced', 'conservative'] as const).map(m => (
@@ -234,6 +239,7 @@ export function FamilySettingsPage({ search }: { search: string }) {
         {saved && <p className="note" role="status">حُفظت الإعدادات. الطلبات المرسلة قبل الحفظ تبقى على قواعدها السابقة.</p>}
         {s.canEdit && <button type="button" className="btn primary" disabled={!dirty || busy} onClick={() => void save()}>{busy ? 'لحظة…' : 'احفظ الإعدادات'}</button>}
       </div>
+      <FamilyModeratorsSection family={family} onChange={() => void getSettings(family).then(x => { setS(x); setRules(x.rules); }, () => undefined)} />
       {s.canEdit && <a className="btn quiet" href={`/family-app/console?groupId=${encodeURIComponent(family)}`}>إدارة تطبيق العائلة</a>}
       <a className="btn quiet" href="/fund/settings">إعدادات الصندوق</a>
       <a className="btn quiet" href="/tree">رجوع إلى الشجرة</a>

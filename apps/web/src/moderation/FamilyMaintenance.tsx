@@ -4,7 +4,7 @@ import { FactsSheet } from '../tree/TreeActions';
 import { relativesErrorText } from '../tree/api';
 import {
   adminAbout, adminErrorText, adminFamilyPeople, adminPersonFacts, editAdminAbout,
-  aSetModerator, deleteAdminFamily, editAdminFamily, editAdminPersonFacts, manageAdminPerson,
+  aRemoveModerator, aSetModerator, deleteAdminFamily, editAdminFamily, editAdminPersonFacts, manageAdminPerson,
   type AdminAbout, type AdminFamily, type AdminFamilyPerson, type AdminPersonAction,
 } from './api';
 import { toArabicDigits } from '@qurba/calendar';
@@ -19,8 +19,46 @@ export function FamilyMaintenance({ family, onChange }: { family: AdminFamily; o
     <>
       <FamilyIdentityEditor family={family} onChange={onChange} />
       <FamilyAboutEditor groupId={family.id} />
+      <FamilyModeratorsAdmin family={family} onChange={onChange} />
       <FamilyPeopleEditor groupId={family.id} onChange={onChange} />
     </>
+  );
+}
+
+/** D-299: the family's moderators (up to five); the platform admin may end any of them, the last one included. */
+function FamilyModeratorsAdmin({ family, onChange }: { family: AdminFamily; onChange: (message: string) => void }) {
+  const [confirm, setConfirm] = useState<{ personId: string; name: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const list = family.moderators ?? [];
+  if (!list.length) return null;
+  async function remove() {
+    if (!confirm) return;
+    setBusy(true); setError('');
+    try { await aRemoveModerator(family.id, confirm.personId); setConfirm(null); onChange(`انتهى إشراف ${confirm.name}.`); }
+    catch (err) { setError(adminErrorText(errorCode(err))); }
+    finally { setBusy(false); }
+  }
+  return (
+    <div className="flow">
+      <p className="subtitle">مشرفو العائلة</p>
+      <ul className="flow">{list.map(m => (
+        <li key={m.personId} className="chips-row">
+          <span>{m.name}</span>
+          <button type="button" className="btn quiet small danger" disabled={busy} onClick={() => { setConfirm(m); setError(''); }}>أنهِ إشرافه</button>
+        </li>
+      ))}</ul>
+      {confirm && (
+        <div className="flow">
+          <p className="note">{list.length === 1 ? `${confirm.name} هو المشرف الوحيد. إنهاء إشرافه يترك العائلة بلا مشرف، وتصل بلاغاتها إليك.` : `ينتهي إشراف ${confirm.name}، ويُبلَّغ هو وبقية المشرفين.`}</p>
+          <div className="chips-row">
+            <button type="button" className="btn quiet danger" disabled={busy} onClick={() => void remove()}>أكّد إنهاء الإشراف</button>
+            <button type="button" className="btn quiet" disabled={busy} onClick={() => setConfirm(null)}>تراجع</button>
+          </div>
+        </div>
+      )}
+      {error && <p className="alert" role="alert">{error}</p>}
+    </div>
   );
 }
 
@@ -164,7 +202,7 @@ function FamilyPeopleEditor({ groupId, onChange }: { groupId: string; onChange: 
       if (confirm.action === 'assign_moderator') {
         await aSetModerator(groupId, confirm.person.id);
         setConfirm(null);
-        onChange('عُيّن مشرف العائلة.');
+        onChange('أُضيف إلى مشرفي العائلة.');
         return;
       }
       const { state } = await manageAdminPerson(groupId, confirm.person, confirm.action, reason);
@@ -195,7 +233,7 @@ function FamilyPeopleEditor({ groupId, onChange }: { groupId: string; onChange: 
               <button type="button" className="btn quiet" disabled={busy} onClick={() => { setEditing(person); setConfirm(null); }}>عدّل البيانات</button>
               {person.accountId ? (
                 <>
-                  <button type="button" className="btn quiet" disabled={busy} onClick={() => choose(person, 'assign_moderator')}>عيّنه مشرفًا</button>
+                  <button type="button" className="btn quiet" disabled={busy} onClick={() => choose(person, 'assign_moderator')}>أضفه مشرفًا</button>
                   <button type="button" className="btn quiet danger" disabled={busy} onClick={() => choose(person, 'reset_account')}>ألغِ حساب قُربى</button>
                 </>
               ) : (
@@ -207,7 +245,7 @@ function FamilyPeopleEditor({ groupId, onChange }: { groupId: string; onChange: 
         {confirm && (
           <form className="flow" onSubmit={apply}>
             <p className="note">{confirm.action === 'assign_moderator'
-              ? `سيصبح ${printName(confirm.person)} مشرف العائلة مكان المشرف الحالي إن وُجد.`
+              ? `يُضاف ${printName(confirm.person)} إلى مشرفي العائلة، ويبقى المشرفون الحاليون. للعائلة خمسة مشرفين على الأكثر.`
               : confirm.action === 'reset_account'
               ? `إلغاء حساب ${printName(confirm.person)} ينهي جلساته ووسائل دخوله الحالية. يبقى سجله في الشجرة ويمكنه التسجيل من جديد. تبقى منشوراته السابقة مرتبطة بالحساب القديم.`
               : `حذف ${printName(confirm.person)} يزيل الشخص وروابطه من الشجرة.`}</p>
@@ -215,7 +253,7 @@ function FamilyPeopleEditor({ groupId, onChange }: { groupId: string; onChange: 
             <div className="chips-row">
               <button type="submit" className={confirm.action === 'assign_moderator' ? 'btn primary' : 'btn quiet danger'}
                 disabled={busy || (confirm.action !== 'assign_moderator' && reason.trim().length < 3)}>
-                {confirm.action === 'assign_moderator' ? 'أكّد تعيين المشرف' : confirm.action === 'reset_account' ? 'أكّد إلغاء الحساب' : 'أكّد الحذف من الشجرة'}
+                {confirm.action === 'assign_moderator' ? 'أكّد إضافة المشرف' : confirm.action === 'reset_account' ? 'أكّد إلغاء الحساب' : 'أكّد الحذف من الشجرة'}
               </button>
               <button type="button" className="btn quiet" disabled={busy} onClick={() => { setConfirm(null); setError(''); }}>تراجع</button>
             </div>

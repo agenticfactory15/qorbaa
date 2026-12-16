@@ -21,8 +21,37 @@ async function call<T>(path: string, method = 'GET', body?: unknown): Promise<T>
 }
 
 export const getSettings = (family: string) => call<Settings>(`families/${family}`);
-export const saveSettings = (family: string, mode: Mode | Rules, rules?: Rules) =>
-  call<Settings>(`families/${family}`, 'PUT', typeof mode === 'string' ? { mode, rules } : { base: mode, rules });
+/** D-299: `expectedVersion` is the version the moderator edited; another moderator's save in between answers `policy_changed`. */
+export const saveSettings = (family: string, mode: Mode | Rules, rules?: Rules, expectedVersion?: number) =>
+  call<Settings>(`families/${family}`, 'PUT', { ...(typeof mode === 'string' ? { mode, rules } : { base: mode, rules }), ...(expectedVersion !== undefined ? { expectedVersion } : {}) });
+
+// «مشرفو العائلة» (D-295 (5), D-299): /api/families/:id/moderators, outside the governance prefix.
+export interface FamilyModerator { personId: string | null; name: string; me: boolean; since: string }
+export interface FamilyModerators { family: string; name: string; max: number; canManage: boolean; moderators: FamilyModerator[] }
+async function modCall<T>(path: string, method = 'GET', body?: unknown): Promise<T> {
+  let r: Response;
+  try { r = await fetch(`/api/families/${path}`, { method, credentials: 'same-origin', headers: { 'content-type': 'application/json' }, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) }); } catch { throw new ApiError(0, 'offline'); }
+  const json = (await r.json().catch(() => null)) as { error?: string } | null;
+  if (!r.ok) throw new ApiError(r.status, json?.error ?? `http_${r.status}`);
+  return json as T;
+}
+export const familyModerators = (family: string) => modCall<FamilyModerators>(`${family}/moderators`);
+export const addModerator = (family: string, personId: string) => modCall<{ ok: true }>(`${family}/moderators`, 'POST', { personId });
+export const removeModerator = (family: string, personId: string) => modCall<{ ok: true }>(`${family}/moderators/${personId}/remove`, 'POST', {});
+export const stepDown = (family: string) => modCall<{ ok: true }>(`${family}/moderators/step-down`, 'POST', {});
+export function moderatorsErrorText(code: string): string {
+  switch (code) {
+    case 'person_invalid': return 'اختر قريبًا له حساب في قُربى، ومن أفراد العائلة بالنسب.';
+    case 'person_restricted': return 'تعديلات هذا القريب مقيّدة في العائلة، فلا يكون مشرفًا حتى يُرفع التقييد.';
+    case 'already_moderator': return 'هو من مشرفي العائلة أصلًا.';
+    case 'moderators_full': return 'للعائلة خمسة مشرفين، وهو الحد الأعلى. أزل أحدهم أولًا.';
+    case 'last_moderator': return 'أنت آخر مشرف للعائلة. أضف مشرفًا آخر أولًا، ثم تنحَّ.';
+    case 'not_moderator': return 'هذا لمشرفي العائلة.';
+    case 'not_found': return 'لم يعد هذا المشرف في القائمة. حدّث الصفحة.';
+    case 'offline': return 'تعذّر الاتصال. تحقق من اتصالك ثم أعد المحاولة.';
+    default: return 'حدث خطأ. أعد المحاولة.';
+  }
+}
 export const myRequests = () => call<MyRequest[]>('requests/mine');
 export const toApprove = () => call<ToApprove[]>('requests/approvals');
 export const vote = (id: string, answer: 'yes' | 'no') => call<{ state: string }>(`requests/${id}/vote`, 'POST', { answer });
@@ -85,7 +114,8 @@ export function governanceErrorText(code: string): string {
     case 'not_an_approver': return 'لم يعد هذا الطلب ضمن ما تستطيع الموافقة عليه.';
     case 'fixed_category': return 'اسم العائلة والاستيراد يبقيان للمشرف في كل الأنماط.';
     case 'unworkable': return 'هذا الاختيار لا يمكن تطبيقه. غيّر النطاق أو طريقة الاعتماد.';
-    case 'not_moderator': return 'إعدادات العائلة لمشرفها.';
+    case 'not_moderator': return 'إعدادات العائلة لمشرفيها.';
+    case 'policy_changed': return 'غيّر مشرف آخر الإعدادات قبل قليل. حُمّلت أحدث نسخة؛ راجعها ثم احفظ.';
     case 'offline': return 'تعذّر الاتصال. تحقق من اتصالك ثم أعد المحاولة.';
     default: return 'حدث خطأ. أعد المحاولة.';
   }

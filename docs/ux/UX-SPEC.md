@@ -294,6 +294,22 @@ is not shown alongside a stale «لم يتطابق الاسم» message.
 | 4 | **Questions exhausted or unavailable.** «اطلب دعوة شخصية». Include the first name and relationship of an eligible active member when available, e.g. «تواصل مع ابن عمك محمد واطلب منه إرسال دعوة شخصية لك على قُربى». |
 | 5 | **No match.** Let the applicant correct the search, request a personal invitation, or start a separate tree. |
 
+**Founding a family (D-295, UX batch 1).**
+- One step indicator with fixed names on every path: «العائلة · اسمك · التأكيد · البداية».
+- The family name is letters and spaces only (example «مثل: آل سعد»). Digits or symbols are refused at the family step with their own message.
+- The separate-tree note reads «تبقى شجرتك منفصلة، ويمكن ربطها لاحقًا بموافقتكم».
+- After creation, in this order:
+  - «احفظ دخولك», when the account has no sign-in method;
+  - one primary «انشر تطبيق عائلتكم بالإعدادات الجاهزة». It saves and publishes the ready settings, as the wizard's «تأكيد النشر» does, and opens the wizard's «مبروك»;
+  - «خصّصه أولًا», which opens the wizard;
+  - a small «لاحقًا»;
+  - the other ways as small links.
+- A founder who came with `intent=app` keeps that intent with the family as an unpublished app draft. The import's last screen then offers «التالي: تطبيق العائلة» after any detour.
+- The app's default name is the family name alone.
+- «مبروك» offers «ادعُ أفراد العائلة» first when the tree already has more than the founder's own line.
+- The «بدأت شجرتك وحدك» banner is not shown to the family's moderator.
+- The public home has one start button in the first screen.
+
 The prompts and validation reuse the existing form and RTL feedback components. The correct names stay on the server. The reference prototype predates D-153 and still demonstrates the former inbox-confirmation flow.
 
 If the browser's signed-in account blocks a request to start verification, sign out that browser session and retry once with the same names and family link. For a session conflict after a question has opened, explain which session is involved and offer to sign out and restart the search with the original names.
@@ -353,7 +369,7 @@ In the drawn tree, «اطوِ الفروع» and «افتح الفروع» are v
 
 ### 8.4 Importing a GEDCOM file (FR-093, D-077, D-079)
 
-The rules are in [GEDCOM-IMPORT.md](../product/GEDCOM-IMPORT.md). Entry: the tree's «⋯» → «استيراد ملف GEDCOM»; for a new family, from «ابدأ شجرتك».
+The rules are in [GEDCOM-IMPORT.md](../product/GEDCOM-IMPORT.md). Entry: «عائلتي» → «الإدارة» → «استيراد ملف شجرة», or first in «عائلتي» while the tree is almost empty (D-298); for a new family, from «ابدأ شجرتك».
 
 | Step | What the member sees |
 |---|---|
@@ -364,7 +380,7 @@ The rules are in [GEDCOM-IMPORT.md](../product/GEDCOM-IMPORT.md). Entry: the tre
 | 5 | «استورد» with the totals repeated. On failure: «لم يُستورد شيء، والشجرة كما كانت.» |
 | 6 | Result: added, waiting for confirmation, skipped. «تراجع عن هذا الاستيراد» with what it will undo. |
 
-Built at `/import` (entry: the tree's «⋯»), with `/confirmations` for the relatives who confirm (FR-026).
+Built at `/import` (entry: «عائلتي», D-298), with `/confirmations` for the relatives who confirm (FR-026).
 
 ### Kinship on the tree card (FR-011, D-170)
 

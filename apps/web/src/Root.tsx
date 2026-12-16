@@ -38,6 +38,7 @@ const PrivacyScreen = lazyRoute(() => import('./privacy/PrivacyScreen'), 'Privac
 const CardPage = lazyRoute(() => import('./pages/Pages'), 'CardPage');
 const EldersPage = lazyRoute(() => import('./pages/Pages'), 'EldersPage');
 const FamilyPageView = lazyRoute(() => import('./pages/Pages'), 'FamilyPageView');
+const InLawsPage = lazyRoute(() => import('./pages/InLaws'), 'InLawsPage');
 const NotesPage = lazyRoute(() => import('./pages/Pages'), 'NotesPage');
 const PublicCardPage = lazyRoute(() => import('./pages/Pages'), 'PublicCardPage');
 const WafaPage = lazyRoute(() => import('./pages/Pages'), 'WafaPage');
@@ -162,6 +163,8 @@ function Routes({ path: rawPath = window.location.pathname, search: rawSearch = 
   const card = idOf('card'); if (card) return frame(null, <CardPage id={card} />);
   // #87: the family booklet, made in the browser.
   const bk = /^\/family\/([0-9a-f-]{36})\/booklet\/?$/.exec(path)?.[1]; if (bk) return frame(null, <BookletPage id={bk} />);
+  // D-298 «أصهار العائلة».
+  const inl = /^\/family\/([0-9a-f-]{36})\/in-laws\/?$/.exec(path)?.[1]; if (inl) return frame('tree', <InLawsPage id={inl} />);
   const fam = idOf('family'); if (fam) return frame(null, <FamilyPageView id={fam} />);
   if (/^\/family\/?$/.test(path)) return frame(null, <FamilyPageView />);
   if (/^\/elders\/?$/.test(path)) return frame(null, <EldersPage />);

@@ -99,7 +99,7 @@ export function AppConsole({ groupId, search }: { groupId?: string; search?: str
           setAuthRequired(true);
           setError('سجّل الدخول أولًا للمتابعة.');
         } else {
-          setError(e instanceof ApiError && e.status === 403 ? 'هذه اللوحة مخصصة لمشرف العائلة.' : 'تعذّر تحميل لوحة التطبيق.');
+          setError(e instanceof ApiError && e.status === 403 ? 'هذه اللوحة مخصصة لمشرفي العائلة.' : 'تعذّر تحميل لوحة التطبيق.');
         }
       })
       .finally(() => setLoading(false));

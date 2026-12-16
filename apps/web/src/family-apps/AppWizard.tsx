@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
-import { suggestFamilySlug } from '@qurba/arabic';
 import { brandCssVars, checkPrimaryContrast, familyThemes, resolveFamilyTheme } from '@qurba/tokens';
 import { ApiError } from '../auth/api';
 import { Icon } from '../frame/Icon';
@@ -8,6 +7,8 @@ import { getFamily } from '../pages/api';
 import { clearPreviewRestore, peekPreviewRestore, startAppPreview, drawBrandIcons } from './branding';
 import { QrCode } from '../frame/QrCode';
 import { track } from '../frame/analytics';
+import { count, NOUNS } from '../ui/count';
+import { defaultBranding, SUBDOMAIN_RE, suggestedSlug } from './founding';
 import {
   AppBrandIcon,
   CORE_MODULE_LABELS,
@@ -17,7 +18,6 @@ import {
 } from './branding';
 
 
-const SUBDOMAIN_RE = /^[a-z][a-z0-9-]{1,28}[a-z0-9]$/;
 // Owner report 2026-12-14: a 512 KB limit was too small. Pictures up to 10 MB are taken and made smaller on the device to
 // what the server keeps (700 000 characters, D-cap in family-apps.service).
 const MAX_LOGO_INPUT_BYTES = 10 * 1024 * 1024;
@@ -45,27 +45,6 @@ function resolveGroupId(groupId?: string, search = typeof location !== 'undefine
   return groupId ?? new URLSearchParams(search).get('groupId');
 }
 
-function defaultBranding(familyName = 'العائلة', slug = 'family'): FamilyAppBranding {
-  const base = familyThemes[0]!;
-  return {
-    name: `تطبيق ${familyName}`,
-    shortName: familyName,
-    description: `مجتمع ${familyName} الخاص على قُربى`,
-    themeColor: base.primary,
-    backgroundColor: base.paper,
-    secondaryColor: base.secondary,
-    theme: base.id,
-    logoMode: 'name',
-    symbol: 0,
-    logoDataUrl: null,
-    welcome: `حيّاك الله في ${familyName}`,
-    inviteText: 'مجتمع عائلتنا في جوالاتنا — انضم إلى عائلتنا',
-    inviteMessage: `السلام عليكم ورحمة الله وبركاته، أصبح لعائلتنا تطبيق خاص باسم ${familyName} على قُربى.`,
-    notifName: familyName,
-    cover: 0,
-  };
-}
-
 // Prototype wizard.tsx logoPrompt: a ready description to paste into any image tool; nothing is sent from here.
 function buildLogoPrompt(shortName: string, primary: string, secondary: string): string {
   return [
@@ -83,7 +62,7 @@ const APP_INVITE_TEXT = 'السلام عليكم ورحمة الله وبركا�
 // Production report 2026-12-12: each server refusal says what happened and what to do; an unknown one shows its code.
 const REFUSALS: Record<string, string> = {
   signed_out: 'انتهت جلستك. سجّل الدخول ثم أعد المحاولة؛ لم يتغير شيء.',
-  not_moderator: 'النشر متاح لمشرف هذه العائلة فقط. اطلب من المشرف العام تعيينك مشرفًا لها؛ لم يتغير شيء.',
+  not_moderator: 'النشر متاح لمشرفي هذه العائلة فقط. اطلب من أحدهم أو من مشرف المنصة إضافتك مشرفًا؛ لم يتغير شيء.',
   app_unavailable: 'تطبيق العائلة موقوف أو انتهت فترته، فلا يمكن تعديله الآن. تواصل مع إدارة قُربى؛ لم يتغير شيء.',
   group_not_found: 'لم نعد نجد هذه العائلة، فقد تكون دُمجت في عائلة أخرى. افتح لوحة العائلة من جديد؛ لم يتغير شيء.',
   not_family_group: 'لم نعد نجد هذه العائلة، فقد تكون دُمجت في عائلة أخرى. افتح لوحة العائلة من جديد؛ لم يتغير شيء.',
@@ -104,6 +83,8 @@ export function AppWizard({ groupId, search }: { groupId?: string; search?: stri
   const [celebrate, setCelebrate] = useState(false);
   // P2: the app invite kit (prototype InviteKit, published app) opens in place from the celebration.
   const [kit, setKit] = useState(false);
+  // UX batch 1 (owner's study, item 9): how many people the family tree has, to choose the celebration's next step.
+  const [people, setPeople] = useState(0);
   const [coBranded, setCoBranded] = useState(true);
   const [mandatoryPush, setMandatoryPush] = useState(true);
   const [hiddenModules, setHiddenModules] = useState<string[]>([]);
@@ -142,15 +123,20 @@ export function AppWizard({ groupId, search }: { groupId?: string; search?: stri
           setHiddenModules(d.hiddenModules ?? []);
           const themeInfo = resolveFamilyTheme(d.branding.theme, d.branding.themeColor, d.branding.secondaryColor);
           setBranding({
-            ...defaultBranding(d.branding.shortName, d.subdomainLabel),
+            ...defaultBranding(d.branding.shortName),
             ...d.branding,
             secondaryColor: d.branding.secondaryColor ?? themeInfo.secondary,
           });
         } else {
           // #260 REC-06 (prototype: «alwadi»): the address starts from the family's own name, not one shared default.
-          const suggested = fam?.id === gid && fam.name ? suggestFamilySlug(fam.name.replace(/^(عائلة|آل)\s+/, '')).toLowerCase().slice(0, 30).replace(/-+$/, '') : '';
-          setSlug(SUBDOMAIN_RE.test(suggested) ? suggested : 'myfamily');
+          setSlug(fam?.id === gid && fam.name ? suggestedSlug(fam.name) : 'myfamily');
           if (fam?.id === gid && fam.name) setBranding(defaultBranding(fam.name));
+        }
+        if (fam?.id === gid) setPeople(fam.stats?.total ?? 0);
+        // UX batch 1 (D-295 (1)): «انشر تطبيق عائلتكم بالإعدادات الجاهزة» published from the founder screen lands here on «مبروك».
+        if (d?.status === 'published' && new URLSearchParams(search ?? (typeof location !== 'undefined' ? location.search : '')).get('published') === '1') {
+          setCelebrate(true);
+          setNotice('نُشر التطبيق وحُفظت نسخته بنجاح.');
         }
         if (restore) {
           if (restore.subdomainLabel && !(d?.addressLocked)) setSlug(restore.subdomainLabel);
@@ -168,7 +154,7 @@ export function AppWizard({ groupId, search }: { groupId?: string; search?: stri
           setAuthRequired(true);
           setError('سجّل الدخول أولًا للمتابعة.');
         } else {
-          setError(e instanceof ApiError && e.status === 403 ? 'هذه الصفحة مخصصة لمشرف العائلة.' : 'تعذّر تحميل إعدادات التطبيق.');
+          setError(e instanceof ApiError && e.status === 403 ? 'هذه الصفحة مخصصة لمشرفي العائلة.' : 'تعذّر تحميل إعدادات التطبيق.');
           setLoadFailed(true);
         }
       })
@@ -292,6 +278,23 @@ export function AppWizard({ groupId, search }: { groupId?: string; search?: stri
     return <AppInviteKit slug={slug} branding={branding} />;
   }
   if (celebrate) {
+    // Owner's study, item 9: a tree that already has people beyond the founder's own line (himself, his father and
+    // grandfather) needs the invitation next, not «أضف شجرة العائلة».
+    const hasPeople = people > 3;
+    if (hasPeople) return (
+      <section className="flow fa-celebrate" aria-labelledby="fa-done-h">
+        <AppBrandIcon shortName={branding.shortName} theme={branding.theme} primary={branding.themeColor} secondary={branding.secondaryColor}
+          logoMode={branding.logoMode} symbol={branding.symbol} logoDataUrl={branding.logoDataUrl} size={96} />
+        <h1 className="title" id="fa-done-h">مبروك! أصبح لعائلتكم تطبيقها الخاص</h1>
+        <p className="lead">في شجرة العائلة {count(people, NOUNS.person)}. ادعُ أفرادها ليجد كلٌّ مكانه فيها.</p>
+        <small className="hint" dir="ltr">{slug}.qorbaa.com</small>
+        {notice && <p className="note" role="status">{notice}</p>}
+        <a className="btn primary" href="#invite-kit" onClick={e => { e.preventDefault(); setKit(true); }}>ادعُ أفراد العائلة</a>
+        <a className="btn quiet" href={`https://${slug}.qorbaa.com/`}>ادخل إلى تطبيق عائلتكم</a>
+        <a className="btn quiet" href="/import?intent=app">أضف إلى شجرة العائلة</a>
+        <a className="btn quiet" href={`/family-app/console?groupId=${encodeURIComponent(gid)}`}>لوحة التطبيق</a>
+      </section>
+    );
     return (
       <section className="flow fa-celebrate" aria-labelledby="fa-done-h">
         <AppBrandIcon shortName={branding.shortName} theme={branding.theme} primary={branding.themeColor} secondary={branding.secondaryColor}
