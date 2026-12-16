@@ -139,6 +139,10 @@ export class InboxService {
         return { text: t.context === 'gathering' ? 'رسالة جديدة عن لقاء عائلي.' : 'رسالة جديدة عن طلب مساعدة.', href: `/messages/${id}` };
       }
       case 'report': return { text: 'بلاغ جديد عن محتوى في عائلتك ينتظر نظرك.', href: '/moderation' };
+      // D-299: several moderators per family; the object is the family (`group:<id>`).
+      case 'moderator_granted': return type === 'group' ? { text: 'أصبحت أحد مشرفي عائلتك في قُربى. ترى زملاءك في «مشرفو العائلة».', href: `/family-settings?family=${id}#moderators` } : null;
+      case 'moderator_removed': return type === 'group' ? { text: 'انتهى إشرافك على عائلتك في قُربى. يبقى حسابك وكل ما أضفته كما هو.', href: `/family-settings?family=${id}#moderators` } : null;
+      case 'moderators_changed': return type === 'group' ? { text: 'تغيّر مشرفو عائلتك. راجع القائمة في «مشرفو العائلة».', href: `/family-settings?family=${id}#moderators` } : null;
       case 'game_challenge': case 'game_challenge_done': {
         const c = (await this.pool.query<{ from_person_id: string; to_person_id: string; game: string }>('select from_person_id, to_person_id, game from game_challenge where id = $1', [id])).rows[0];
         if (!c) return null;
