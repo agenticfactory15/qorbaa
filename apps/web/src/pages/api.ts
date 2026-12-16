@@ -5,7 +5,7 @@ import { ApiError } from '../auth/api';
 export interface Note { id: string; text: string; sensitive: boolean; updatedAt: string }
 export interface Memory { id: string; body: string; state: string; author: string; authorTitle: string | null; mine: boolean; createdAt: string; share?: { id: string; audience: string } | null }
 export interface Wafa { personId: string; name: string; nasab: string; title: string | null; gender: 'm' | 'f'; birth: { calendar: string; year: number } | null; death: { calendar: string; year: number } | null; memories: Memory[] }
-export interface Elder { personId: string; name: string; title: string | null; age: number; city: string | null }
+export interface Elder { personId: string; name: string; title: string | null; age: number; city: string | null; gender?: 'm' | 'f' }
 export interface Card { personId: string; gender?: 'm' | 'f'; names: string[]; family: string | null; tribe: string | null; text: string; shareable: boolean; blockedReason: string | null }
 /** The public, read-only card behind the QR code (no sign-in): only what the card itself shows. */
 export type PublicCard = Pick<Card, 'personId' | 'gender' | 'names' | 'family' | 'tribe' | 'text'>;

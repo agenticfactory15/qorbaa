@@ -310,6 +310,16 @@ is not shown alongside a stale «لم يتطابق الاسم» message.
 - The «بدأت شجرتك وحدك» banner is not shown to the family's moderator.
 - The public home has one start button in the first screen.
 
+**Invite and join (D-295, UX batch 2).**
+- `/f/<slug>` opens with «حيّاك الله في عائلة {العائلة}» before the family's numbers.
+- On «وجدنا مكانك», «ليس أنا» first offers «أضف اسم جدك لنبحث مرة أخرى» (or «أضف اسمًا أعلى…» once the grandfather is given). This returns to the name step with a hint. «ابدأ شجرتي» is the last, small choice.
+- An invalid, expired or used invitation offers «ابحث عن عائلتك» (`/join`) and «الرئيسية».
+- After verification, «لاحقًا» is followed by «إن اخترت «لاحقًا» يبقى حسابك على هذا الجهاز وحده…». In «حسابي», signing out of an account with no sign-in method first shows «لم تحفظ دخولك بعد» with «احفظ دخولك أولًا» (the email form on the page) and «اخرج على أي حال».
+- A member just verified in general Qurba opens the home page once on the family app's welcome (`WelcomeBody`): «حيّاك الله يا …», the relatives count, «تصفح أقاربي الآن». The tour waits for a later visit and the notifications sheet for a day (CX-07). «أخبار العائلة» opens the feed.
+- «صِل رحمك»: a relative who has not joined and shows no phone gets «ادعُه/ادعُها» (the WhatsApp personal invitation). The page link reads «صفحته/صفحتها».
+- Family app with required install: «عائلتك تفضّل الانضمام من التطبيق لتصلك أخبارها.» The general-Qurba way is a visible secondary button, «المتابعة عبر قُربى العام».
+- The app invitation kit: «دعوات شخصية لأقارب محددين» is the secondary button right after the WhatsApp one.
+
 The prompts and validation reuse the existing form and RTL feedback components. The correct names stay on the server. The reference prototype predates D-153 and still demonstrates the former inbox-confirmation flow.
 
 If the browser's signed-in account blocks a request to start verification, sign out that browser session and retry once with the same names and family link. For a session conflict after a question has opened, explain which session is involved and offer to sign out and restart the search with the original names.

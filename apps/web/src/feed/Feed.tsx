@@ -17,7 +17,11 @@ import { loadNeeds, type Need } from '../home/needs';
 import { SilaFive } from '../home/SilaFive';
 import { knownMember } from '../frame/AppFrame';
 import { useLeaveGuard } from '../frame/useLeaveGuard';
-import { askPush } from '../notifications/push';
+import { askPush, markAsked, mayAsk } from '../notifications/push';
+import { getHostBranding } from '../family-apps/branding';
+import { getFocus } from '../tree/api';
+import { getFamily } from '../pages/api';
+import { justJoined, welcomed, WelcomeBody } from '../member/WelcomeBody';
 import { PushCard } from '../notifications/PushPrompts';
 
 // Home is the family news feed in MVP v3 (MVP-V3-SCOPE «Product UX impact»): الرئيسية · الشجرة · انشر.
@@ -106,6 +110,17 @@ export function Home() {
   const [needs, setNeeds] = useState<Need[] | null>(null);
   const [silaIds, setSilaIds] = useState<string[]>([]);
   const [fresh, setFresh] = useState<Set<string>>(new Set());
+  // D-295 item 20 (CX-07): a member who has just joined general Qurba on this device opens on the same welcome as the family
+  // app, not on the feed with the tour and the notifications sheet on top of it. Family-app hosts have their own welcome.
+  const [firstEntry, setFirstEntry] = useState(() => {
+    try { return !getHostBranding() && justJoined(); } catch { return false; }
+  });
+  useEffect(() => {
+    if (!firstEntry) return;
+    // The tour waits for a later visit; the notifications sheet waits a day (it is offered again after that).
+    try { sessionStorage.setItem('qurba.tour', '1'); } catch { /* private mode */ }
+    if (mayAsk()) markAsked('shown');
+  }, [firstEntry]);
   useEffect(() => {
     getFeed('all', undefined, 'all').then(p => {
       setPosts(p);
@@ -126,6 +141,7 @@ export function Home() {
   // Until the first answer the visitor may be signed out: show the welcome screen, as before.
   // Owner's note 11: a member coming back sees the page wait, not the welcome screen for a moment.
   if (signedOut || (!loaded && posts === null && !knownMember())) return <App />;
+  if (firstEntry && posts) return <FirstWelcome onDone={() => { welcomed(); setFirstEntry(false); }} />;
   const count = (k: string, ids: string[] | null) => (ids ? unseen(k, ids) : 0);
   return (
     <div className="home">
@@ -142,6 +158,21 @@ export function Home() {
       </main>
     </div>
   );
+}
+
+/** D-295 item 20: the family app's welcome (WelcomeBody) for a member's first entry; «أخبار العائلة» opens the feed. */
+function FirstWelcome({ onDone }: { onDone: () => void }) {
+  const [who, setWho] = useState<{ first: string; total: number | null } | null>(null);
+  useEffect(() => {
+    let live = true;
+    getFocus('me').then(async f => {
+      const fam = f.person.familyId ? await getFamily(f.person.familyId).catch(() => null) : null;
+      if (live) setWho({ first: (f.person.name ?? '').trim().split(/\s+/)[0] ?? '', total: fam?.stats?.total ?? null });
+    }, () => { if (live) setWho({ first: '', total: null }); });
+    return () => { live = false; };
+  }, []);
+  if (!who) return <main className="feed-wrap" aria-busy="true"><p className="muted" role="status">لحظة…</p></main>;
+  return <main className="feed-wrap flow m-center first-welcome" onClickCapture={e => { if ((e.target as HTMLElement).closest('a')) welcomed(); }}><WelcomeBody first={who.first} total={who.total} onNews={onDone} /></main>;
 }
 
 function FeedPanel({ posts, setPosts, fresh }: { posts: Post[] | null; setPosts: (p: Post[]) => void; fresh: Set<string> }) {
