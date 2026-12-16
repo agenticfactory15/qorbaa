@@ -14,7 +14,9 @@ const latinLetters: Record<string, string> = {
   ص: 's', ض: 'd', ط: 't', ظ: 'z', ع: 'a', غ: 'gh', ف: 'f', ق: 'q', ك: 'k', ل: 'l', م: 'm', ن: 'n', ه: 'h', و: 'w', ي: 'i',
 };
 export function suggestFamilySlug(name: string): string {
-  const latin = [...normalizeName(name)].map(letter => latinLetters[letter] ?? letter).join('');
+  // D-295 (item 15): «عائلة الوادي» is proposed as «Alwadi», not «Aailh-alwadi»: the word «عائلة» says what it is, not who.
+  const stem = normalizeName(name).replace(/^(?:ال)?عايله\s+/, '') || normalizeName(name);
+  const latin = [...stem].map(letter => latinLetters[letter] ?? letter).join('');
   const slug = latin.replace(/[^a-z0-9]+/gi, '-').replace(/^-+|-+$/g, '').slice(0, 32).replace(/-+$/g, '');
   return validFamilySlug(slug) ? slug[0]!.toUpperCase() + slug.slice(1) : 'Family-link';
 }
