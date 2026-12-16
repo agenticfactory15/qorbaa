@@ -31,9 +31,20 @@ function emit() {
   for (const fn of listeners) fn();
 }
 
+/** The colours public/launch.js painted from this device's cache before the bundle loaded: replaced by the live ones. */
+function clearPrePaintBrand() {
+  if (typeof document === 'undefined') return;
+  const root = document.documentElement;
+  const pre = root.dataset.brandPre;
+  if (pre === undefined) return;
+  for (const k of pre.split(' ')) if (k.startsWith('--')) root.style.removeProperty(k);
+  delete root.dataset.brandPre;
+}
+
 export function applyHostBranding(input: HostBrandingInput | null): void {
   if (typeof document !== 'undefined') {
     for (const k of appliedKeys) document.documentElement.style.removeProperty(k);
+    clearPrePaintBrand();
     const meta = document.querySelector('meta[name="theme-color"]');
     if (!input && meta && savedThemeColor !== null) {
       meta.setAttribute('content', savedThemeColor);
@@ -62,10 +73,11 @@ export function applyHostBranding(input: HostBrandingInput | null): void {
       document.documentElement.style.setProperty(k, v);
       appliedKeys.push(k);
     }
+    // D-295 (8): the status bar takes the top bar's colour (--surface), as in the general app (frame/theme.ts).
     const meta = document.querySelector('meta[name="theme-color"]');
-    if (meta && vars['--primary']) {
+    if (meta && vars['--surface']) {
       if (savedThemeColor === null) savedThemeColor = meta.getAttribute('content') ?? '';
-      meta.setAttribute('content', vars['--primary']);
+      meta.setAttribute('content', vars['--surface']);
     }
   }
 
@@ -157,6 +169,18 @@ export function cachedHostIdentity(): CachedHostIdentity | null {
   } catch { return null; }
 }
 
+// D-295 (8): the family's colours for light and dark, kept on this device so public/launch.js paints the first frame in
+// them (no Qurba-teal flash while the bundle and the host lookup load). Colours only, nothing personal.
+export const BRAND_VARS_KEY = 'qurba.brand.vars';
+function cacheBrandVars(app: HostBrandingInput | null) {
+  try {
+    if (!app?.id) { clearPrePaintBrand(); localStorage.removeItem(BRAND_VARS_KEY); return; }
+    const b = app.branding ?? {};
+    const cfg = { theme: b.theme, primary: b.themeColor, secondary: b.secondaryColor };
+    localStorage.setItem(BRAND_VARS_KEY, JSON.stringify({ light: brandCssVars(cfg, 'light'), dark: brandCssVars(cfg, 'dark') }));
+  } catch { /* storage is optional */ }
+}
+
 export function loadHostBranding(): Promise<HostBrandingInput | null> {
   if (state.app) return Promise.resolve(state.app);
   const preview = appPreview();
@@ -165,6 +189,7 @@ export function loadHostBranding(): Promise<HostBrandingInput | null> {
   return (loadPromise ??= getHostApp()
     .then(app => {
       if (app) { applyHostBranding(app); cacheHostIdentity(app); }
+      cacheBrandVars(app);
       return app;
     })
     .catch(error => {
