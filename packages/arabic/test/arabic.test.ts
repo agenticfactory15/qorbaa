@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { familyKey, normalizeName, sameName, splitLineageName, toAsciiDigits } from '../src/index';
+import { familyKey, normalizeName, sameName, splitLineageName, suggestFamilySlug, toAsciiDigits } from '../src/index';
 
 describe('Arabic normalisation', () => {
   it('unifies letters and removes diacritics', () => {
@@ -46,5 +46,12 @@ describe('familyKey (owner\'s note 21)', () => {
     expect(familyKey('الدخيّل')).toBe('دخيل');
     expect(familyKey('الدُّخيل')).toBe('دخيل');
     expect(familyKey('آل سعود')).not.toBe(familyKey('دخيل'));
+  });
+  it('proposes the family link from the family name, without the word «عائلة» (D-295, item 15)', () => {
+    expect(suggestFamilySlug('الحمدان')).toBe('Alhmdan');
+    expect(suggestFamilySlug('عائلة الوادي')).toBe('Alwadi');
+    expect(suggestFamilySlug('العائلة الحمدان')).toBe('Alhmdan');
+    expect(suggestFamilySlug('عائلة')).toBe('Aailh');
+    expect(suggestFamilySlug('؟؟')).toBe('Family-link');
   });
 });
