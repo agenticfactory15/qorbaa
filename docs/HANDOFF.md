@@ -15,6 +15,21 @@
 
 Summary: Integrated R1 release candidate is consolidated on branch `integration/family-apps-r1` (migrations `063–073`, covering `#240–#255` plus owner decisions `U-1..U-8`, `D-280..D-288`, complete `GAP-R5` / `#223` Stages 2–5, E3 consolidation, `U-4` security review & remediation, DB upgrade `001–062 -> 063–073`, 100k GEDCOM benchmark, Chromium Playwright/axe/`U-8` SW verification, and [FAMILY-APPS-INFRA-PLAN.md](operations/FAMILY-APPS-INFRA-PLAN.md)). Nothing is merged to `main` or deployed to production; remaining release gates are physical iOS/Android device verification (`U-2`), Codex verification (`U-4`), and owner-authorized merge/cutover (`U-3`, `U-6`).
 
+## 2026-12-16 · Owner notes: family-app logo, join retry, family field, bar colour (branch `fix/owner-notes-1216`)
+
+- **New logo not reaching the app (still old after reinstalling, while the in-app top bar showed the new one):**
+  - Cause 1: an uploaded photo drawn as PNG went over the 500 KB limit, so the icon was dropped and the server served its generic icon. `drawBrandIcons` now falls back to JPEG on the app background colour, at falling quality. The server accepts and serves `data:image/jpeg` icons (`iconOfSize`, JPEG size from its SOF marker), and the manifest gives each icon's real type.
+  - Cause 2: the icon address never changed, so caches kept the old picture. Every icon address now carries `?v=` from the stored icon and colours (`family-apps/icon-version.ts`, the same value in SQL and TypeScript). This covers the manifest, `by-host` (`iconVersion`, used for the page's `apple-touch-icon`), WhatsApp previews, the family invite message and push. `sw.js` accepts the versioned push icon.
+  - Existing apps get the fix only when the moderator publishes the identity again from the wizard. An iPhone must remove the app and add it again. WhatsApp keeps previews of links it has already shown.
+- **Join retry:** in the family app, a wrong name and then the right one still ended on «لم نجد مكانك», although the join had succeeded. A verified retry now clears the earlier miss. Test: `ParityMemberOutcome.test.tsx`, which fails without the fix.
+- **Family field:** the edit form no longer shows «العائلة» for a person whose father is in the tree. The facts response carries `familyFromFather`.
+- **Bar colour:** the family app's manifest `theme_color` is now the app's light top-bar colour (`surfaceColor`, computed by the wizard). Until the identity is published again it is the background colour.
+- **Tests:**
+  - Web suite: 783/783.
+  - API, run locally: `wp5-family-apps`, `family-link-preview`, `r1-remediation-implementation`, and the ten files that call `/facts`.
+  - The full API suite runs in CI.
+- **Not verified:** a real phone install of a changed logo (Android and iPhone).
+
 ## 2026-12-16 · Verification and reset mails through SMTP (D-301, branch `claude/project-thread-jz4fyf`)
 
 - `services/api/src/identity/mail.ts`: `SmtpMailSender` (nodemailer 10.6.6, TLS, 10–15 s limits), the two Arabic messages (`composeMail`, text and right-to-left HTML), and `smtpSettingsFromEnv`. `config/env.ts` refuses an incomplete or unknown mail setting in production.

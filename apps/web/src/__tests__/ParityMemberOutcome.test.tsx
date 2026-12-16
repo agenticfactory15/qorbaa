@@ -141,6 +141,23 @@ describe('unmatched: «رحلتك مع قُربى تبدأ هنا»', () => {
     await heading('لنتعرف عليك');
   });
 
+  // Owner report 2026-12-16: a wrong grandfather first, then the right names, ended on «لم نجد مكانك» although the join
+  // had succeeded; reopening the app then welcomed him. A verified retry must reach the welcome.
+  it('a wrong name, then the right one, reaches the welcome and not «لم نجد مكانك»', async () => {
+    const w = await unmatched();
+    await tap('عدّل اسمك وابحث مجددًا');
+    await heading('لنتعرف عليك');
+    w.on('POST /api/join/match', () => ({ match: 'one' }));
+    eligibleFor(APP_ID)(w);
+    await searchMyPlace();
+    await heading('وجدنا مكانًا مطابقًا لاسمك');
+    await answerQuestion('منيرة');
+    await heading('احفظ حسابك');
+    await tap('لاحقًا');
+    await heading('حيّاك الله يا فيصل');
+    expect(screen.queryByRole('heading', { name: 'رحلتك مع قُربى تبدأ هنا' })).toBeNull();
+  });
+
   it('«اطلب من صاحب الدعوة إضافتك» confirms the request was sent', async () => {
     await unmatched();
     await tap('اطلب من صاحب الدعوة إضافتك');

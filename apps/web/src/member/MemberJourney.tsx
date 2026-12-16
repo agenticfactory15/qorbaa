@@ -259,11 +259,13 @@ export function MemberJourney({ entry, fallback }: { entry: Entry; fallback?: Re
   if (screen === 'push-fail') return <PushFail app={app} onOk={() => { store.set(PUSH_STEP, 'local'); void afterPush(); }} onGiveUp={async () => { await recordPushException(app.id, 'provider_error'); store.set(PUSH_STEP, 'exception'); void afterPush(); }} />;
   if (screen === 'verify' || screen === 'grand' || screen === 'challenge') return (
     <PublicVerify app={app} slug={familySlug} general={generalHref(app, generalPath)} step={screen} setStep={go}
-      onGiven={setGiven} onVerified={() => { setSigned(true); go('save-account'); }} onUnmatched={() => { unmatched.current = true; dropPendingBind(); go('unmatched'); }} onExisting={() => go('handoff')} />
+      // Owner report 2026-12-16: a wrong name first, then the right one, still ended on «لم نجد مكانك»; a verified retry
+      // clears the earlier miss.
+      onGiven={setGiven} onVerified={() => { unmatched.current = false; setSigned(true); go('save-account'); }} onUnmatched={() => { unmatched.current = true; dropPendingBind(); go('unmatched'); }} onExisting={() => go('handoff')} />
   );
   if (screen === 'personal' && view && personalToken) return (
     <Personal app={app} token={personalToken} view={view} general={generalHref(app, generalPath)}
-      onVerified={() => { setSigned(true); go('save-account'); }} onPending={() => go('pending')} onNotMe={v => { setView(v); go('inv-notmine'); }} onLocked={() => go('inv-locked')} />
+      onVerified={() => { unmatched.current = false; setSigned(true); go('save-account'); }} onPending={() => go('pending')} onNotMe={v => { setView(v); go('inv-notmine'); }} onLocked={() => go('inv-locked')} />
   );
   if (screen === 'save-account') return <SaveAccount app={app} signed={signed} path={invitePath} onNext={() => { if (unmatched.current) { dropPendingBind(); go('unmatched'); } else void check(); }} />;
   if (screen === 'handoff') return <Handoff app={app} path={invitePath} />;

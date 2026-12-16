@@ -21,6 +21,7 @@ import { hashToken, looksLikeToken, newToken } from '../invites/tokens';
 import { personOfAccount } from '../persons/persons';
 import { RolesService } from '../roles/roles.service';
 import { defaultFamilySlug, reserveFamilySlug } from '../join/family';
+import { iconPath, iconVersion } from './icon-version';
 import { renderAppIconPng } from './png';
 import { familyLabel, generalOrigin, publishedHost, requestOrigin, RESERVED_SUBDOMAINS } from './host';
 
@@ -102,6 +103,8 @@ export interface FamilyAppPublic {
     /** Owner report 2026-12-14: the chosen logo drawn as PNG by the wizard (512 and 192), served as the app icon and link preview. */
     iconPng: string | null;
     iconPng192: string | null;
+    /** Owner note 2026-12-16: the app's light top-bar colour, computed by the wizard; the manifest's theme colour. */
+    surfaceColor: string | null;
     welcome: string;
     inviteText: string;
     inviteMessage: string;
@@ -133,12 +136,35 @@ interface AppRow {
   first_exposed_at: Date | null;
 }
 
-/** A PNG data URL decoded, only when it really is a PNG of the given square size. */
-function pngOfSize(url: string, size: number): Buffer | null {
+/** JPEG width and height from its first start-of-frame marker, or null. */
+function jpegSize(buf: Buffer): { w: number; h: number } | null {
+  if (buf.length < 4 || buf[0] !== 0xff || buf[1] !== 0xd8) return null;
+  let i = 2;
+  while (i + 9 < buf.length) {
+    if (buf[i] !== 0xff) return null;
+    const marker = buf[i + 1]!;
+    if (marker === 0x01 || (marker >= 0xd0 && marker <= 0xd8)) { i += 2; continue; }
+    if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc) {
+      return { h: buf.readUInt16BE(i + 5), w: buf.readUInt16BE(i + 7) };
+    }
+    i += 2 + buf.readUInt16BE(i + 2);
+  }
+  return null;
+}
+
+/**
+ * A drawn icon data URL decoded, only when it really is a PNG or JPEG of the given square size. Owner report 2026-12-16:
+ * an uploaded photo drawn as PNG was too large and was dropped, so the wizard falls back to JPEG for photos.
+ */
+export function iconOfSize(url: string, size: number): { buf: Buffer; type: 'image/png' | 'image/jpeg' } | null {
   const buf = Buffer.from(url.slice(url.indexOf(',') + 1), 'base64');
+  if (url.startsWith('data:image/jpeg;')) {
+    const d = jpegSize(buf);
+    return d && d.w === size && d.h === size ? { buf, type: 'image/jpeg' } : null;
+  }
   const sig = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
   if (buf.length < 24 || sig.some((v, i) => buf[i] !== v) || buf.toString('ascii', 12, 16) !== 'IHDR') return null;
-  return buf.readUInt32BE(16) === size && buf.readUInt32BE(20) === size ? buf : null;
+  return buf.readUInt32BE(16) === size && buf.readUInt32BE(20) === size ? { buf, type: 'image/png' } : null;
 }
 
 @Injectable()
@@ -184,7 +210,7 @@ export class FamilyAppsService {
       /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/i.test(raw.logoDataUrl)
         ? raw.logoDataUrl
         : null;
-    const png = (v: unknown, max: number) => typeof v === 'string' && v.length <= max && /^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(v) ? v : null;
+    const png = (v: unknown, max: number) => typeof v === 'string' && v.length <= max && /^data:image\/(png|jpeg);base64,[A-Za-z0-9+/=]+$/.test(v) ? v : null;
     const intBounded = (v: unknown, def: number, min: number, max: number) =>
       typeof v === 'number' && Number.isInteger(v) && v >= min && v <= max ? v : def;
     return {
@@ -200,6 +226,7 @@ export class FamilyAppsService {
       logoDataUrl,
       iconPng: png(raw.iconPng, 500_000),
       iconPng192: png(raw.iconPng192, 200_000),
+      surfaceColor: typeof raw.surfaceColor === 'string' && /^#[0-9a-f]{6}$/i.test(raw.surfaceColor.trim()) ? raw.surfaceColor.trim() : null,
       welcome: str(raw.welcome, `حيّاك الله في ${shortName}`, 90),
       inviteText: str(raw.inviteText, 'مجتمع عائلتنا في جوالاتنا — انضم إلى عائلتنا', 120),
       inviteMessage: str(raw.inviteMessage, '', 600),
@@ -249,7 +276,7 @@ export class FamilyAppsService {
     return r.rows[0]?.slug ?? null;
   }
 
-  async byHost(req: Request): Promise<(FamilyAppPublic & { centralOrigin: string; inviteSlug: string | null }) | { kind: 'general' }> {
+  async byHost(req: Request): Promise<(FamilyAppPublic & { centralOrigin: string; iconVersion: string; inviteSlug: string | null }) | { kind: 'general' }> {
     if (generalOrigin(requestOrigin(req))) return { kind: 'general' };
     const app = await this.resolveHostApp(req);
     if (!app) throw new NotFoundException({ error: 'app_unavailable', generalOrigin: appOrigin() });
@@ -272,6 +299,7 @@ export class FamilyAppsService {
       mandatoryPush: app.mandatory_push,
       hiddenModules: app.hidden_modules ?? [],
       branding: this.sanitizeBranding(app.branding ?? {}, app.subdomain_label),
+      iconVersion: iconVersion(app.branding),
       inviteSlug: await this.familyInviteSlug(app.kin_group_id),
     };
   }
@@ -283,6 +311,8 @@ export class FamilyAppsService {
       throw new NotFoundException({ error: 'app_unavailable', generalOrigin: appOrigin() });
     }
     const b = this.sanitizeBranding(app.branding ?? {}, app.subdomain_label);
+    const v = iconVersion(app.branding);
+    const typeOf = (drawn: string | null) => (drawn?.startsWith('data:image/jpeg;') ? 'image/jpeg' : 'image/png');
     return {
       id: '/',
       name: b.name,
@@ -294,17 +324,18 @@ export class FamilyAppsService {
       scope: '/',
       display: 'standalone',
       background_color: b.backgroundColor,
-      theme_color: b.themeColor,
+      // Owner note 2026-12-16: the bar takes the app's own top-bar colour, as the page does (family-apps/branding.tsx).
+      theme_color: b.surfaceColor ?? b.backgroundColor,
       prefer_related_applications: false,
       icons: [
-        { src: `/api/family-apps/${app.id}/icon/192.png`, sizes: '192x192', type: 'image/png', purpose: 'any' },
-        { src: `/api/family-apps/${app.id}/icon/512.png`, sizes: '512x512', type: 'image/png', purpose: 'any' },
-        { src: `/api/family-apps/${app.id}/icon/maskable-512.png`, sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+        { src: iconPath(app.id, '192.png', v), sizes: '192x192', type: typeOf(b.iconPng192), purpose: 'any' },
+        { src: iconPath(app.id, '512.png', v), sizes: '512x512', type: typeOf(b.iconPng), purpose: 'any' },
+        { src: iconPath(app.id, 'maskable-512.png', v), sizes: '512x512', type: typeOf(b.iconPng), purpose: 'maskable' },
       ],
     };
   }
 
-  async iconPng(appId: string, spec: string): Promise<Buffer> {
+  async iconPng(appId: string, spec: string): Promise<{ buf: Buffer; type: 'image/png' | 'image/jpeg' }> {
     this.assertEnabled();
     if (!UUID_RE.test(appId)) throw new NotFoundException({ error: 'app_not_found' });
     const parsed: { size: 192 | 512; maskable: boolean } | null =
@@ -325,14 +356,17 @@ export class FamilyAppsService {
     if (!app) throw new NotFoundException({ error: 'app_not_found' });
     const b = this.sanitizeBranding(app.branding ?? {}, 'قُربى');
     const drawn = parsed.size === 192 ? b.iconPng192 : b.iconPng;
-    const custom = drawn ? pngOfSize(drawn, parsed.size) : null;
+    const custom = drawn ? iconOfSize(drawn, parsed.size) : null;
     if (custom) return custom;
-    return renderAppIconPng({
-      size: parsed.size,
-      maskable: parsed.maskable,
-      primaryColor: b.themeColor,
-      backgroundColor: b.backgroundColor,
-    });
+    return {
+      type: 'image/png',
+      buf: renderAppIconPng({
+        size: parsed.size,
+        maskable: parsed.maskable,
+        primaryColor: b.themeColor,
+        backgroundColor: b.backgroundColor,
+      }),
+    };
   }
 
   /** ADR-5 / E3 v2: delegates eligible lineage/hierarchy evaluation to AccessService.appEligible (single source of truth). */

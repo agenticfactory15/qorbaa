@@ -57,7 +57,7 @@ self.addEventListener('push', e => {
   let data = { title: 'قُربى', body: 'لديك إشعار جديد', url: '/inbox' };
   try { data = { ...data, ...(e.data ? e.data.json() : {}) }; } catch { /* keep the default text */ }
   // D-131: a dot on the installed app's icon until the inbox is opened (no number: the payload carries none).
-  const icon = typeof data.icon === 'string' && /^\/api\/family-apps\/[a-f0-9-]{36}\/icon\/192\.png$/i.test(data.icon)
+  const icon = typeof data.icon === 'string' && /^\/api\/family-apps\/[a-f0-9-]{36}\/icon\/192\.png(\?v=[0-9a-f]{10})?$/i.test(data.icon)
     ? data.icon : '/icons/qurba-192.png';
   const target = ['/inbox', '/inbox#messages', '/notifications'].includes(data.url) ? data.url : '/inbox';
   const badge = self.navigator && self.navigator.setAppBadge ? self.navigator.setAppBadge().catch(() => undefined) : Promise.resolve();

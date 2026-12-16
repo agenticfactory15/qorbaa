@@ -401,6 +401,12 @@ export class RelativesService {
       death: p.death_year && p.death_calendar ? { calendar: p.death_calendar, year: p.death_year } : null,
       // Owner's note 14: the name parts of someone who has not joined can be corrected too (a member keeps his own).
       names: !registered && !own ? { given: p.given, family: p.family, kunya: p.kunya, nickname: p.nickname } : null,
+      // Owner note 2026-12-16: a person with a father in the tree takes the family from him, so the edit form hides the field.
+      familyFromFather: !registered && !own ? (await c.query(
+        `select from relation r join person_record fr on fr.id = r.from_record join person_record cr on cr.id = r.to_record
+           join person f on f.id = fr.person_id
+          where r.type = 'PARENT_OF' and r.status in ('confirmed', 'unconfirmed') and cr.person_id = $1
+            and f.gender = 'm' and f.removed_at is null limit 1`, [nodeId])).rowCount! > 0 : false,
       // Owner's note (2026-11-18): the city of someone who has not joined, as for a member's own profile.
       city: !registered && !own ? cityLabel(p.city, p.city_id) : null,
       citySelection: !registered && !own ? storedCity(p.city, p.city_id) : null,

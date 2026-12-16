@@ -8,6 +8,7 @@ import type { Pool } from 'pg';
 import request from 'supertest';
 import webpush from 'web-push';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { iconVersion, iconVersionSql } from '../src/family-apps/icon-version';
 import { AppModule } from '../src/app.module';
 import { checkEnv } from '../src/config/env';
 import { createPool, PG } from '../src/db/db';
@@ -367,6 +368,39 @@ describe.skipIf(!testUrl)('WP5 independent family apps platform (D-273, ADR-1/2/
           expect(parsePngHeader(img.body)).toEqual({ width: expectedSize, height: expectedSize });
         }
       }
+    });
+
+    // Owner report 2026-12-16: a new logo (an uploaded photo) never reached the installed app. A photo is stored as JPEG and
+    // served as such; every icon address carries ?v= that changes with the logo; the bar takes the app's top-bar colour.
+    it('serves a JPEG drawn icon, versions icon addresses by the logo, and uses the top-bar colour', async () => {
+      const { appId } = await seedDemoAlmasriApp();
+      const host = 'almasri.localhost';
+      const jpeg = (size: number) => {
+        const b = Buffer.alloc(40);
+        b.set([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x04, 0x00, 0x00, 0xff, 0xc0, 0x00, 0x11, 0x08]);
+        b.writeUInt16BE(size, 13); b.writeUInt16BE(size, 15);
+        return `data:image/jpeg;base64,${b.toString('base64')}`;
+      };
+      const before = parseManifestBody(await http().get('/manifest.webmanifest').set('Host', host).expect(200));
+      expect(before.theme_color).toBe('#F7F2E9');
+      await ctx.pool.query(`update family_app set branding = branding || $2::jsonb where id = $1`,
+        [appId, JSON.stringify({ iconPng: jpeg(512), iconPng192: jpeg(192), surfaceColor: '#FAF7F0' })]);
+      const after = parseManifestBody(await http().get('/manifest.webmanifest').set('Host', host).expect(200));
+      expect(after.theme_color).toBe('#FAF7F0');
+      const icons = after.icons as Array<{ src: string; sizes: string; type: string }>;
+      const oldSrc = (before.icons as Array<{ src: string }>)[0]!.src;
+      expect(icons[0]!.src).toMatch(/\/icon\/192\.png\?v=[0-9a-f]{10}$/);
+      expect(icons[0]!.src).not.toBe(oldSrc);
+      expect(icons.every(i => i.type === 'image/jpeg')).toBe(true);
+      const img = await fetchBinary(http, icons[1]!.src, host);
+      expect(img.contentType).toMatch(/^image\/jpeg\b/i);
+      // The SQL form (previews, push) and the TypeScript form (manifest, by-host) agree.
+      const { rows: [row] } = await ctx.pool.query<{ v: string; branding: Record<string, unknown> }>(
+        `select ${iconVersionSql('a')} as v, a.branding from family_app a where a.id = $1`, [appId]);
+      expect(row!.v).toBe(iconVersion(row!.branding));
+      expect(icons[0]!.src).toContain(`?v=${row!.v}`);
+      const byHost = await http().get('/api/family-apps/by-host').set('Host', host).expect(200);
+      expect(byHost.body.iconVersion).toBe(row!.v);
     });
 
     it('GET /api/family-apps/by-host returns public sanitized branding only and 404 on unknown or retired host', async () => {
