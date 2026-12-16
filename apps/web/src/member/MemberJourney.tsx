@@ -539,6 +539,7 @@ function PublicVerify({ app, slug, general, step, setStep, onGiven, onVerified, 
   const [challenge, setChallenge] = useState<Extract<JoinChallenge, { state: 'question' }> | null>(null);
   const [answer, setAnswer] = useState('');
   const [wrong, setWrong] = useState(0);
+  const [right, setRight] = useState(false);
   const [locked, setLocked] = useState(false);
   const scope = { token: `family:${slug}` };
   const upper = () => { const out: string[] = []; for (const u of ups) { if (!u.trim()) break; out.push(u.trim()); } return out; };
@@ -588,6 +589,11 @@ function PublicVerify({ app, slug, general, step, setStep, onGiven, onVerified, 
     if (!challenge || !answer.trim()) return;
     void run(async () => {
       const r = await answerClaim(challenge, answer.trim());
+      if (r.state === 'question' && (r.passed ?? 0) > (challenge.passed ?? 0)) {
+        // D-296: a right answer; one more question about a relative of another kind.
+        setWrong(0); setRight(true); setAnswer(''); setChallenge(r); return;
+      }
+      setRight(false);
       if (r.state === 'question') {
         const n = wrong + 1;
         setWrong(n); setAnswer(''); setChallenge(r);
@@ -638,6 +644,7 @@ function PublicVerify({ app, slug, general, step, setStep, onGiven, onVerified, 
           <a className="btn quiet" href={general}>تابع عبر قربى العام</a>
         </> : challenge && <>
           <label className="field"><span>{challenge.prompt}</span><input value={answer} onChange={e => setAnswer(e.target.value)} autoComplete="off" aria-invalid={wrong > 0} /></label>
+          {right && wrong === 0 && <p className="note" role="status">إجابة صحيحة. بقي سؤال آخر عن قريب آخر.</p>}
           {wrong > 0 && <p className="alert" role="alert">الإجابة لا تطابق ما لدينا. {attemptsText(3 - wrong)}</p>}
           {error && <p className="alert" role="alert">{error}</p>}
           <button type="submit" className="btn primary" disabled={!answer.trim() || busy}>{busy ? 'نتحقق…' : 'تأكيد'}</button>

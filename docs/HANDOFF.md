@@ -24,6 +24,25 @@ Summary: Integrated R1 release candidate is consolidated on branch `integration/
 - **Owner's steps:** Resend account, domain `qorbaa.com` with its DNS records, an API key with sending access only, the six settings in `/opt/qurba/.deploy/pilot-secrets/integrations.env`, then deploy (`docs/operations/DEPLOYMENT-REQUIREMENTS.md`).
 - When PR #281 (structured logs) merges, move the one `console.error` in `SmtpMailSender` to its logger.
 
+## 2026-12-16 · Public join: two questions and «ليس هو» (D-296, D-295 item 28, branch `feat/ux-join-verify`)
+
+- **Rule:** D-296 in DECISIONS. A public claim (link or name search) needs right answers to two questions of different relation kinds. Fewer than two kinds gives the personal invitation. A child's claim and `/i/` are unchanged.
+- **Code:**
+  - `join.service.ts`:
+    - `QUESTION_KIND` and `requiredAnswers` choose the questions in `beginClaim`;
+    - `answerClaim` steps through them;
+    - `tellModerators`, `publicJoins` and `notHim` hold the after-join part;
+  - `GET /api/claims/joined` and `POST /api/claims/:id/not-him` in the join controller;
+  - the inbox kind `public_join`;
+  - `apps/web/src/join/RecentJoins.tsx`, shown in «الموافقات» (`/approvals#joins`);
+  - the question screens (`JoinFlow`, `MemberJourney`) say «إجابة صحيحة. بقي سؤال آخر…».
+- **Migration** `080_join_two_questions.sql`: `join_challenge.passed`, kept across a re-opened challenge like `attempts`. The public case now records `family_id`, which the moderator check reads.
+- **«ليس هو»:**
+  - The person link is cleared and all the account's sessions end. The case becomes `rejected`, the action is audited (`claim.not_him`) and the notices are removed.
+  - The person, records and tree are untouched. Content he posted meanwhile stays with the account.
+  - Unknown case, another family's moderator or a non-moderator all get the same 404.
+- **Tests:** `services/api/test/join-two-questions.test.ts`. Changed assertions in the join tests carry the D-296 comment.
+
 ## 2026-12-16 · UX batch 2: invite and join (D-295 items 20–27, branch `feat/ux-join`)
 
 - The rules are in UX-SPEC §8.2 «Invite and join».
