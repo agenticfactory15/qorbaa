@@ -19,6 +19,7 @@ import { HostUnavailable, recordAppSignal } from './family-apps/api';
 import { session } from './frame/AppFrame';
 import { identify, installErrorCapture, pageview } from './frame/analytics';
 import { endLaunch } from './frame/launch';
+import { preloadRoutes } from './frame/lazyRoute';
 import { completeFamilyHandoff } from './auth/family-handoff';
 import { initPwaServiceWorker } from './frame/pwa-update';
 import { syncPushRegistration } from './notifications/push';
@@ -82,6 +83,8 @@ async function start() {
       if (me) void syncPushRegistration(app?.id ?? null);
     });
     root.render(<StrictMode><SoftNav render={(path, search) => <Root path={path} search={search} />} /></StrictMode>);
+    // D-295 (8): the other pages' chunks load while the phone is idle, so a later tap opens its page at once.
+    preloadRoutes();
     if (app?.id) {
       const id = app.id;
       const signal = (kind: 'appinstalled' | 'standalone_launch') => { void recordAppSignal(id, kind).catch(() => undefined); };
