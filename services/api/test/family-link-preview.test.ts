@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { iconVersion } from '../src/family-apps/icon-version';
 import { resetDb, startApp, testUrl, verified, type Ctx } from './helpers';
 
 // Owner decision 2026-12-12 (D-290): a family invite link shared in WhatsApp shows the family's name, not Qurba's generic
@@ -74,10 +75,11 @@ describe.skipIf(!testUrl)('family link preview for WhatsApp (D-290)', () => {
     await ctx.pool.query("insert into role_assignment(account_id,role,scope_type,scope_id) values($1,'family_moderator','group',$2)", [account, group]);
     await ctx.http().put(`/api/family-apps/${group}/draft`).set('cookie', c).send({ subdomainLabel: 'example-app', branding: { name: 'تطبيق الفحص', shortName: 'الفحص', themeColor: '#123E3A' } }).expect(200);
     await ctx.http().post(`/api/family-apps/${group}/publish`).set('cookie', c).send({}).expect(200);
-    const { rows: [app] } = await ctx.pool.query<{ id: string }>('select id from family_app where kin_group_id = $1', [group]);
+    const { rows: [app] } = await ctx.pool.query<{ id: string; branding: Record<string, unknown> }>('select id, branding from family_app where kin_group_id = $1', [group]);
     const r = await ctx.http().get('/api/og/f/ExampleFamily').set('host', 'example-app.localhost').expect(200);
     expect(meta(r.text, 'og:title')).toBe('تطبيق الفحص');
-    expect(meta(r.text, 'og:image')).toBe(`http://example-app.localhost/api/family-apps/${app!.id}/icon/512.png`);
+    // Lead, owner ruling 2026-12-16 (D-273): icon addresses carry ?v= from the stored icon, so a new logo is a new address.
+    expect(meta(r.text, 'og:image')).toBe(`http://example-app.localhost/api/family-apps/${app!.id}/icon/512.png?v=${iconVersion(app!.branding)}`);
     // Another family's link on this app's host never borrows the app's identity.
     const general = await ctx.http().get('/api/og/f/NoSuchFamily').set('host', 'example-app.localhost').expect(200);
     expect(meta(general.text, 'og:title')).toBe('قُربى: صِل رحمك');
@@ -91,10 +93,11 @@ describe.skipIf(!testUrl)('family link preview for WhatsApp (D-290)', () => {
     await ctx.pool.query("insert into role_assignment(account_id,role,scope_type,scope_id) values($1,'family_moderator','group',$2)", [account, group]);
     await ctx.http().put(`/api/family-apps/${group}/draft`).set('cookie', c).send({ subdomainLabel: 'example-app', branding: { name: 'تطبيق الفحص', shortName: 'الفحص', themeColor: '#123E3A' } }).expect(200);
     await ctx.http().post(`/api/family-apps/${group}/publish`).set('cookie', c).send({}).expect(200);
-    const { rows: [app] } = await ctx.pool.query<{ id: string }>('select id from family_app where kin_group_id = $1', [group]);
+    const { rows: [app] } = await ctx.pool.query<{ id: string; branding: Record<string, unknown> }>('select id, branding from family_app where kin_group_id = $1', [group]);
     const r = await ctx.http().get('/api/og/app').set('host', 'example-app.localhost').expect(200);
     expect(meta(r.text, 'og:title')).toBe('تطبيق الفحص');
-    expect(meta(r.text, 'og:image')).toBe(`http://example-app.localhost/api/family-apps/${app!.id}/icon/512.png`);
+    // Lead, owner ruling 2026-12-16 (D-273): icon addresses carry ?v= from the stored icon, so a new logo is a new address.
+    expect(meta(r.text, 'og:image')).toBe(`http://example-app.localhost/api/family-apps/${app!.id}/icon/512.png?v=${iconVersion(app!.branding)}`);
     expect(meta(r.text, 'og:url')).toBe('http://example-app.localhost/');
     const general = await ctx.http().get('/api/og/app').set('host', 'localhost').expect(200);
     expect(meta(general.text, 'og:title')).toBe('قُربى: صِل رحمك');

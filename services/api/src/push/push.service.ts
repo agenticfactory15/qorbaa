@@ -4,6 +4,7 @@ import webpush from 'web-push';
 import { AccessService } from '../access/access.service';
 import { PG, tx } from '../db/db';
 import { RateLimiter } from '../identity/rate-limit';
+import { iconPath, iconVersionSql } from '../family-apps/icon-version';
 
 // Web Push (FR-036, D-055) with preferences by category (FR-100). Push only says «لديك إشعار جديد» and opens the inbox:
 // no names, no text (D-055, D-041: push services are outside the Kingdom). Sent at any hour: the quiet hours 22:00–07:00
@@ -52,7 +53,7 @@ export const PAYLOAD = JSON.stringify({ title: 'قُربى', body: 'لديك إ�
 export const MESSAGE_PAYLOAD = JSON.stringify({ title: 'قُربى', body: 'لديك إشعار جديد', url: '/inbox#messages' });
 /** D-131: the member's own test, from «التنبيهات»; as content-free as every push. */
 export const TEST_PAYLOAD = JSON.stringify({ title: 'قُربى', body: 'هكذا تصلك تنبيهات قُربى', url: '/notifications' });
-type DeliveryApp = { id: string; kin_group_id: string; notification_name: string };
+type DeliveryApp = { id: string; kin_group_id: string; notification_name: string; icon_v: string };
 type Device = { endpoint: string; p256dh: string; auth: string; app_id: string | null };
 type OutboxRow = { id: string; account_id: string; kind: string; announcement_id: string | null };
 const TEST_GAP_MS = 60_000;
@@ -237,7 +238,7 @@ export class PushService implements OnModuleInit, OnModuleDestroy {
     const groupIds = groups.map(g => g.id);
     const app = process.env.FAMILY_APPS_ENABLED === '1' && active.selected_app_id
       ? (await this.pool.query<DeliveryApp>(
-          `select a.id, a.kin_group_id, coalesce(nullif(a.branding->>'notifName', ''), g.name) as notification_name
+          `select a.id, a.kin_group_id, coalesce(nullif(a.branding->>'notifName', ''), g.name) as notification_name, ${iconVersionSql('a')} as icon_v
              from family_app a join kin_group g on g.id = a.kin_group_id
             where a.id = $1 and a.kin_group_id = any($2::uuid[]) and a.status = 'published'
               and a.entitlement_state in ('trial', 'active', 'grace')`, [active.selected_app_id, groupIds])).rows[0]
@@ -255,7 +256,7 @@ export class PushService implements OnModuleInit, OnModuleDestroy {
 
   private familyPayload(app: DeliveryApp, url: string) {
     return JSON.stringify({
-      title: app.notification_name, body: 'لديك إشعار جديد', url, icon: `/api/family-apps/${app.id}/icon/192.png`,
+      title: app.notification_name, body: 'لديك إشعار جديد', url, icon: iconPath(app.id, '192.png', app.icon_v),
     });
   }
 

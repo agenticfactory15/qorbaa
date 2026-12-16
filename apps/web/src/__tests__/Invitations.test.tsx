@@ -169,6 +169,20 @@ describe('a relative’s facts (D-104)', () => {
     expect(screen.queryByText(/حُفظت العائلة/)).toBeNull();
   });
 
+  // Owner note 2026-12-16: a son's family comes from his father, so editing him does not ask for it; a wife from another
+  // family (no father in the tree) still has the field.
+  it('asks for the family only when it does not come from the father', async () => {
+    const names = { given: 'زيد', family: 'آل المثال', kunya: null, nickname: null };
+    vi.stubGlobal('fetch', vi.fn(() => reply({ life: 'alive', birth: null, death: null, can: 'all', names, familyFromFather: true })));
+    const { unmount } = render(<FactsSheet node={{ id: 's', name: 'زيد', gender: 'm' }} onClose={() => {}} onSaved={() => {}} />);
+    expect(await screen.findByLabelText('الاسم الأول')).toBeTruthy();
+    expect(screen.queryByLabelText(/^العائلة/)).toBeNull();
+    unmount();
+    vi.stubGlobal('fetch', vi.fn(() => reply({ life: 'alive', birth: null, death: null, can: 'all', names, familyFromFather: false })));
+    render(<FactsSheet node={{ id: 'w', name: 'ريم', gender: 'f' }} onClose={() => {}} onSaved={() => {}} />);
+    expect(await screen.findByLabelText(/^العائلة/)).toBeTruthy();
+  });
+
   it('records a death with its year (Arabic digits accepted); a joined member offers only the death', async () => {
     const fetch = vi.fn((url: string, init?: RequestInit) => init?.method === 'PUT'
       ? reply({ life: 'deceased', birth: null, death: { calendar: 'hijri_umq', year: 1440 }, can: 'all' })

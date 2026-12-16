@@ -19,6 +19,7 @@ import { createFamilyGroup, familyInviteUrl, familySlugAvailable, readFamilySlug
 import { inviteGuide, prompts, questionRelatives, type JoinChallenge, type Question } from './relatives';
 import { GovernanceService } from '../governance/governance.service';
 import { InvitesService } from '../invites/invites.service';
+import { iconPath, iconVersionSql } from '../family-apps/icon-version';
 import { askWave, claimPolicy, PENDING_LABEL, seesClaimant, WAVE_DAYS, type ClaimPolicy, type WavePlan } from './claims';
 import { hiddenFrom, PRESENCE_DEFAULT_WOMEN, type Presence } from '../policy/presence';
 
@@ -138,12 +139,12 @@ export class JoinService {
     let appName: string | null = null;
     let appIcon: string | null = null;
     if (process.env.FAMILY_APPS_ENABLED === '1') {
-      const { rows: [app] } = await c.query<{ id: string; subdomain_label: string; app_name: string | null }>(
+      const { rows: [app] } = await c.query<{ id: string; subdomain_label: string; app_name: string | null; icon_v: string }>(
         `update family_app set first_exposed_at = coalesce(first_exposed_at, now())
           where kin_group_id = $1 and status = 'published' and entitlement_state in ('trial','active','grace')
-          returning id, subdomain_label, branding->>'name' as app_name`, [family.id]);
+          returning id, subdomain_label, branding->>'name' as app_name, ${iconVersionSql('family_app')} as icon_v`, [family.id]);
       // D-292: a family with a published app is invited by the app's own address, nothing after it.
-      if (app) { linkUrl.hostname = `${app.subdomain_label}.${linkUrl.hostname}`; linkUrl.pathname = '/'; appName = app.app_name?.trim().slice(0, 60) || null; appIcon = `/api/family-apps/${app.id}/icon/192.png`; } // same-origin path: the page's CSP allows only its own images
+      if (app) { linkUrl.hostname = `${app.subdomain_label}.${linkUrl.hostname}`; linkUrl.pathname = '/'; appName = app.app_name?.trim().slice(0, 60) || null; appIcon = iconPath(app.id, '192.png', app.icon_v); } // same-origin path: the page's CSP allows only its own images
     }
     const link = linkUrl.toString();
     // #260 REC-06: a name already written as «عائلة …» is not prefixed twice.
@@ -252,9 +253,9 @@ export class JoinService {
     const app = await publishedHost(this.pool, origin);
     const base = app && origin ? origin : central;
     if (app) {
-      const { rows: [row] } = await this.pool.query<{ name: string | null }>("select branding->>'name' as name from family_app where id = $1", [app.id]);
+      const { rows: [row] } = await this.pool.query<{ name: string | null; icon_v: string }>(`select branding->>'name' as name, ${iconVersionSql('family_app')} as icon_v from family_app where id = $1`, [app.id]);
       const name = row?.name?.trim().slice(0, 60);
-      if (name) return { title: name, description: 'انضم إلى شجرة عائلتك ومجتمعها', image: `${base}/api/family-apps/${app.id}/icon/512.png`, url: base + '/' };
+      if (row && name) return { title: name, description: 'انضم إلى شجرة عائلتك ومجتمعها', image: `${base}${iconPath(app.id, '512.png', row.icon_v)}`, url: base + '/' };
     }
     return { ...GENERAL_PREVIEW, image: `${base}/og-image.png`, url: base + '/' };
   }
@@ -268,9 +269,9 @@ export class JoinService {
     if (!link?.group_id) return generic(base);
     const url = `${base}/f/${encodeURIComponent(slug)}`;
     if (app && app.kin_group_id === link.group_id) {
-      const { rows: [row] } = await this.pool.query<{ name: string | null }>("select branding->>'name' as name from family_app where id = $1", [app.id]);
+      const { rows: [row] } = await this.pool.query<{ name: string | null; icon_v: string }>(`select branding->>'name' as name, ${iconVersionSql('family_app')} as icon_v from family_app where id = $1`, [app.id]);
       const name = row?.name?.trim().slice(0, 60);
-      if (name) return { title: name, description: 'انضم إلى شجرة عائلتك ومجتمعها', image: `${base}/api/family-apps/${app.id}/icon/512.png`, url };
+      if (row && name) return { title: name, description: 'انضم إلى شجرة عائلتك ومجتمعها', image: `${base}${iconPath(app.id, '512.png', row.icon_v)}`, url };
     }
     if (app) return generic(base); // another family's link on this app's host never borrows its identity
     const { rows: [family] } = await this.pool.query<{ name: string }>('select name from kin_group where id = $1', [link.group_id]);
