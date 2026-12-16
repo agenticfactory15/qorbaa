@@ -25,6 +25,8 @@ async function bootstrap() {
   app.enableShutdownHooks();
   const port = Number(process.env.PORT ?? 3000);
   await app.listen(port, process.env.HOST ?? '0.0.0.0');
+  // ops/acceptance/e2e-run.cjs waits for this exact line before it probes /healthz.
+  console.log(`qurba-api listening on ${process.env.HOST ?? '0.0.0.0'}:${port}`); // console-ok: startup line the acceptance runner waits for
   log.info('api_listening', { operation: 'startup', port });
 }
 // Last resort: anything that escapes every handler is recorded with its stack, then the process ends as Node would have

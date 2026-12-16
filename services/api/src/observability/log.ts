@@ -97,7 +97,8 @@ let testSink: Sink | null = null;
 /** Tests read records here instead of stdout. */
 export function setLogSink(s: Sink | null): void { testSink = s; }
 
-const quiet = () => process.env.NODE_ENV === 'test' || !!process.env.VITEST;
+// Only the unit-test runner is quiet. A real server started with NODE_ENV=test (browser acceptance) still logs.
+const quiet = () => !!process.env.VITEST;
 
 function emit(level: Level, event: string, fields?: LogFields, err?: unknown): void {
   let r: LogRecord;
