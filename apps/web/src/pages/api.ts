@@ -35,6 +35,12 @@ export const shareCard = (id: string) => call<{ token: string }>(`persons/${id}/
 export const getPublicCard = (token: string) => call<PublicCard>(`public/cards/${encodeURIComponent(token)}`);
 export const myGroups = () => call<{ id: string; kind: string; name: string }[]>('groups/mine');
 export const getFamily = (id: string) => call<FamilyPage>(`groups/${id}`);
+
+/** D-298 «أصهار العائلة»: names, ids and counts come from the server under each person's privacy; «كريمة» has no id. */
+export interface InLawPerson { personId: string | null; name: string }
+export interface InLawFamily { key: string; name: string; couples: { ours: InLawPerson; theirs: InLawPerson }[] }
+export interface InLaws { family: { id: string; name: string }; daughters: InLawFamily[]; sons: InLawFamily[] }
+export const getInLaws = (id: string) => call<InLaws>(`groups/${id}/in-laws`);
 export const setTribe = (groupId: string, name: string) => call<{ tribeId: string }>(`groups/${groupId}/tribe`, 'PUT', { name });
 export const editAbout = (id: string, body: string, reason: string, source: string, share: 'verified' | 'close' | null = null, refs: Ref[] = [], narrations: Narration[] = []) =>
   call<FamilyPage>(`groups/${id}/about`, 'PUT', { body, reason, source, refs, narrations, ...(share ? { share } : {}) });

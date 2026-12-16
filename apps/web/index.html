@@ -3,6 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <!-- The installed app's colour (tokens primary, as the manifest). public/launch.js turns it into the top bar's colour
+       (--surface; the family's in a family app) before the first paint, so it comes before launch.js (D-295 (8)). -->
+  <meta name="theme-color" content="#1C5953">
   <title>قُربى</title>
   <meta name="description" content="صِل رحمك يصلك ربك">
   <link rel="manifest" href="/manifest.webmanifest">
@@ -13,7 +16,9 @@
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="قُربى">
-  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <!-- D-295 (8): the page draws under the status bar, which shows the page's own top colour in light and dark
+       (app.css «Under the status bar» keeps every screen clear of the notch). -->
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="format-detection" content="telephone=no">
   <link rel="apple-touch-startup-image" href="/splash/iphone-1320x2868.png" media="(device-width: 440px) and (device-height: 956px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
   <link rel="apple-touch-startup-image" href="/splash/iphone-1206x2622.png" media="(device-width: 402px) and (device-height: 874px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
@@ -25,6 +30,11 @@
   <link rel="apple-touch-startup-image" href="/splash/iphone-1242x2688.png" media="(device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
   <link rel="apple-touch-startup-image" href="/splash/iphone-828x1792.png" media="(device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)">
   <link rel="apple-touch-startup-image" href="/splash/iphone-750x1334.png" media="(device-width: 375px) and (device-height: 667px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)">
+  <!-- D-295 (8): the Arabic faces of the first screen load with the page instead of after the bundle asks for them
+       (no swap from the fallback font in the middle of the launch). -->
+  <link rel="preload" as="font" type="font/woff2" crossorigin href="./node_modules/@fontsource/ibm-plex-sans-arabic/files/ibm-plex-sans-arabic-arabic-400-normal.woff2">
+  <link rel="preload" as="font" type="font/woff2" crossorigin href="./node_modules/@fontsource/ibm-plex-sans-arabic/files/ibm-plex-sans-arabic-arabic-700-normal.woff2">
+  <link rel="preload" as="font" type="font/woff2" crossorigin href="./node_modules/@fontsource/reem-kufi/files/reem-kufi-arabic-700-normal.woff2">
   <!-- Decides before the first paint whether this is a cold start of the installed app (no inline scripts: CSP). -->
   <script src="/launch.js"></script>
   <style>
@@ -34,6 +44,13 @@
     @media (prefers-reduced-motion: no-preference) { @view-transition { navigation: auto; } }
     /* The in-app launch screen: shown only on the installed app's first open in a session (launch.js), over the page
        until it is ready (main.tsx). Token colours; the rings draw themselves unless motion is reduced. */
+    /* D-295 (8): the app's two bars, drawn before the bundle for a member signed in last time (launch.js adds
+       .boot-frame); the app frame removes them when it draws its own. Token colours, safe areas as in app.css. */
+    #boot { display: none; }
+    .boot-frame #boot { display: block; }
+    #boot div { position: fixed; inset-inline: 0; background: var(--surface); }
+    #boot .boot-top { top: 0; height: calc(53px + env(safe-area-inset-top, 0px)); border-bottom: 1px solid var(--line); }
+    #boot .boot-nav { bottom: 0; height: calc(64px + env(safe-area-inset-bottom, 0px)); border-top: 1px solid var(--line); }
     #launch { display: none; }
     .launching #launch { position: fixed; inset: 0; z-index: 100; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; background: var(--paper); transition: opacity .28s ease; }
     #launch.out { opacity: 0; pointer-events: none; }
@@ -63,13 +80,13 @@
   <meta property="og:image:height" content="630">
   <meta property="og:locale" content="ar_SA">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="theme-color" content="#1C5953">
 </head>
 <body>
   <div id="launch" aria-hidden="true">
     <svg viewBox="0 0 100 100"><circle class="r1" cx="50" cy="50" r="42" stroke-dasharray="214 50" transform="rotate(-62 50 50)"/><circle class="r2" cx="50" cy="50" r="30" stroke-dasharray="150 38.5" transform="rotate(-22 50 50)"/><circle class="r3" cx="50" cy="50" r="18" stroke-dasharray="88 25" transform="rotate(18 50 50)"/><circle class="dot" cx="50" cy="50" r="7.5"/></svg>
     <p>قُربى</p>
   </div>
+  <div id="boot" aria-hidden="true"><div class="boot-top"></div><div class="boot-nav"></div></div>
   <div id="root"></div>
   <script type="module" src="/src/main.tsx"></script>
 </body>

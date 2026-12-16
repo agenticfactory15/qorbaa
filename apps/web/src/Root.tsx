@@ -1,52 +1,87 @@
-import { LineagePage, TribesPage } from './catalog/CatalogScreens';
 import { App } from './App';
 import { Account, ResetPassword, SignIn, VerifyEmail } from './auth/AuthScreens';
 import { InviteFlow } from './invite/InviteFlow';
-import { ProfileCompletion } from './profile/ProfileCompletion';
 import { TreeScreen } from './tree/TreeScreen';
-import { RelativesPage } from './tree/RelativesPage';
-import { LifeReview } from './tree/LifeReview';
-import { FamilyConnections } from './tree/FamilyConnections';
-import { PrintTreePage } from './tree/PrintTree';
-import { FamilyChangesPage } from './tree/FamilyChanges';
 import { ApprovalsPage, FamilySettingsPage, RequestsPage } from './governance/Governance';
-import { FamilySetupPage } from './governance/FamilySetup';
-import { TreePhotoAdminPage, TreePhotoPage } from './help/TreePhoto';
-import { Confirmations, ImportScreen } from './imports/ImportScreen';
-import { BulkInvite } from './tree/BulkInvite';
-import { MyEdits } from './tree/MyEdits';
-import { DataQuality } from './tree/DataQuality';
-import { BookletPage } from './pages/Booklet';
-import { PrivacyScreen } from './privacy/PrivacyScreen';
 import { JoinFlow } from './join/JoinFlow';
 import { validFamilySlug } from '@qurba/arabic';
 import { Consents, Home, PostPage, Publish } from './feed/Feed';
-import { CardPage, EldersPage, FamilyPageView, NotesPage, PublicCardPage, WafaPage } from './pages/Pages';
-import { CasePage, FundConsole, IhsanHomePage, ReferralsPage, RequestPage } from './ihsan/Ihsan';
-import { FundApprovalsPage, FundSettingsPage } from './ihsan/FundGovernance';
 import { AdminConsole, FeedbackPage, ModerationPage } from './moderation/Moderation';
-import { AppWizard } from './family-apps/AppWizard';
-import { AppConsole } from './family-apps/AppConsole';
-import { NotificationsPage } from './notifications/Notifications';
 import { AppFrame, type NavKey } from './frame/AppFrame';
-import { CityRelatives } from './pages/CityRelatives';
-import { SilaPage } from './pages/Sila';
-import { ThreadPage } from './messages/Messages';
-import { InboxPage } from './messages/Inbox';
-import { GatheringView, GatheringsPage, NewGathering } from './gatherings/Gatherings';
 import { useHostBranding } from './family-apps/branding';
 import { alreadyWelcomed, MemberJourney } from './member/MemberJourney';
 import { GeneralScreen } from './member/General';
 import { isStandalone } from './notifications/push';
-import { AbilitiesPage, ChallengePage, ChallengePick, ChampionsPage, GameIntro, GamePlay, GamesHub, GamesPrivacy, GuestPage } from './games/Games';
+// Kept in the first bundle: the import screens are opened straight from founding, and their tests read them at once.
+import { Confirmations, ImportScreen } from './imports/ImportScreen';
+import { DataQuality } from './tree/DataQuality';
+
+import { Suspense } from 'react';
+import { lazyRoute } from './frame/lazyRoute';
+
+// D-295 (8), batch 5: pages beyond the first screens are separate chunks (frame/lazyRoute.tsx).
+const LineagePage = lazyRoute(() => import('./catalog/CatalogScreens'), 'LineagePage');
+const TribesPage = lazyRoute(() => import('./catalog/CatalogScreens'), 'TribesPage');
+const ProfileCompletion = lazyRoute(() => import('./profile/ProfileCompletion'), 'ProfileCompletion');
+const RelativesPage = lazyRoute(() => import('./tree/RelativesPage'), 'RelativesPage');
+const LifeReview = lazyRoute(() => import('./tree/LifeReview'), 'LifeReview');
+const FamilyConnections = lazyRoute(() => import('./tree/FamilyConnections'), 'FamilyConnections');
+const PrintTreePage = lazyRoute(() => import('./tree/PrintTree'), 'PrintTreePage');
+const FamilyChangesPage = lazyRoute(() => import('./tree/FamilyChanges'), 'FamilyChangesPage');
+const FamilySetupPage = lazyRoute(() => import('./governance/FamilySetup'), 'FamilySetupPage');
+const TreePhotoAdminPage = lazyRoute(() => import('./help/TreePhoto'), 'TreePhotoAdminPage');
+const TreePhotoPage = lazyRoute(() => import('./help/TreePhoto'), 'TreePhotoPage');
+const BulkInvite = lazyRoute(() => import('./tree/BulkInvite'), 'BulkInvite');
+const MyEdits = lazyRoute(() => import('./tree/MyEdits'), 'MyEdits');
+const BookletPage = lazyRoute(() => import('./pages/Booklet'), 'BookletPage');
+const PrivacyScreen = lazyRoute(() => import('./privacy/PrivacyScreen'), 'PrivacyScreen');
+const CardPage = lazyRoute(() => import('./pages/Pages'), 'CardPage');
+const EldersPage = lazyRoute(() => import('./pages/Pages'), 'EldersPage');
+const FamilyPageView = lazyRoute(() => import('./pages/Pages'), 'FamilyPageView');
+const InLawsPage = lazyRoute(() => import('./pages/InLaws'), 'InLawsPage');
+const NotesPage = lazyRoute(() => import('./pages/Pages'), 'NotesPage');
+const PublicCardPage = lazyRoute(() => import('./pages/Pages'), 'PublicCardPage');
+const WafaPage = lazyRoute(() => import('./pages/Pages'), 'WafaPage');
+const CasePage = lazyRoute(() => import('./ihsan/Ihsan'), 'CasePage');
+const FundConsole = lazyRoute(() => import('./ihsan/Ihsan'), 'FundConsole');
+const IhsanHomePage = lazyRoute(() => import('./ihsan/Ihsan'), 'IhsanHomePage');
+const ReferralsPage = lazyRoute(() => import('./ihsan/Ihsan'), 'ReferralsPage');
+const RequestPage = lazyRoute(() => import('./ihsan/Ihsan'), 'RequestPage');
+const FundApprovalsPage = lazyRoute(() => import('./ihsan/FundGovernance'), 'FundApprovalsPage');
+const FundSettingsPage = lazyRoute(() => import('./ihsan/FundGovernance'), 'FundSettingsPage');
+const AppWizard = lazyRoute(() => import('./family-apps/AppWizard'), 'AppWizard');
+const AppConsole = lazyRoute(() => import('./family-apps/AppConsole'), 'AppConsole');
+const NotificationsPage = lazyRoute(() => import('./notifications/Notifications'), 'NotificationsPage');
+const CityRelatives = lazyRoute(() => import('./pages/CityRelatives'), 'CityRelatives');
+const SilaPage = lazyRoute(() => import('./pages/Sila'), 'SilaPage');
+const ThreadPage = lazyRoute(() => import('./messages/Messages'), 'ThreadPage');
+const InboxPage = lazyRoute(() => import('./messages/Inbox'), 'InboxPage');
+const GatheringView = lazyRoute(() => import('./gatherings/Gatherings'), 'GatheringView');
+const GatheringsPage = lazyRoute(() => import('./gatherings/Gatherings'), 'GatheringsPage');
+const NewGathering = lazyRoute(() => import('./gatherings/Gatherings'), 'NewGathering');
+const AbilitiesPage = lazyRoute(() => import('./games/Games'), 'AbilitiesPage');
+const ChallengePage = lazyRoute(() => import('./games/Games'), 'ChallengePage');
+const ChallengePick = lazyRoute(() => import('./games/Games'), 'ChallengePick');
+const ChampionsPage = lazyRoute(() => import('./games/Games'), 'ChampionsPage');
+const GameIntro = lazyRoute(() => import('./games/Games'), 'GameIntro');
+const GamePlay = lazyRoute(() => import('./games/Games'), 'GamePlay');
+const GamesHub = lazyRoute(() => import('./games/Games'), 'GamesHub');
+const GamesPrivacy = lazyRoute(() => import('./games/Games'), 'GamesPrivacy');
+const GuestPage = lazyRoute(() => import('./games/Games'), 'GuestPage');
 
 /**
  * Routes: /i/<token> personal invitation (UX-SPEC §8.1); /sign-in, /account, /reset/<token>, /verify-email/<token>
  * (sign-in after verification, D-084, D-088); everything else is the welcome screen.
  */
-const frame = (current: NavKey, el: JSX.Element) => <AppFrame current={current}>{el}</AppFrame>;
+/** A page in the app frame; the bars stay while a page's chunk arrives (a quiet placeholder, not a spinner). */
+const frame = (current: NavKey, el: JSX.Element) => <AppFrame current={current}><Suspense fallback={<div className="page-loading" aria-busy="true" />}>{el}</Suspense></AppFrame>;
 
-export function Root({ path: rawPath = window.location.pathname, search: rawSearch = window.location.search }: { path?: string; search?: string } = {}) {
+/** The page for an address. Pages that arrive as their own chunk show the plain page meanwhile (frame pages keep the bars). */
+export function Root(props: { path?: string; search?: string } = {}) {
+  return <Suspense fallback={null}><Routes {...props} /></Suspense>;
+}
+
+function Routes({ path: rawPath = window.location.pathname, search: rawSearch = window.location.search }: { path?: string; search?: string } = {}) {
   const q = rawPath.indexOf('?');
   const path = q >= 0 ? rawPath.slice(0, q) : rawPath;
   const search = rawSearch || (q >= 0 ? rawPath.slice(q) : '');
@@ -128,6 +163,8 @@ export function Root({ path: rawPath = window.location.pathname, search: rawSear
   const card = idOf('card'); if (card) return frame(null, <CardPage id={card} />);
   // #87: the family booklet, made in the browser.
   const bk = /^\/family\/([0-9a-f-]{36})\/booklet\/?$/.exec(path)?.[1]; if (bk) return frame(null, <BookletPage id={bk} />);
+  // D-298 «أصهار العائلة».
+  const inl = /^\/family\/([0-9a-f-]{36})\/in-laws\/?$/.exec(path)?.[1]; if (inl) return frame('tree', <InLawsPage id={inl} />);
   const fam = idOf('family'); if (fam) return frame(null, <FamilyPageView id={fam} />);
   if (/^\/family\/?$/.test(path)) return frame(null, <FamilyPageView />);
   if (/^\/elders\/?$/.test(path)) return frame(null, <EldersPage />);

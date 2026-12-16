@@ -393,6 +393,23 @@ function PendingConfirmations() {
   return <a className="card pending-card" href="/confirmations"><span className="badge-n">{toArabicDigits(n)}</span><span className="grow"><b>تأكيدات بانتظارك</b><small>أقاربك ينتظرون جوابك على صلة أو تصحيح</small></span><span aria-hidden="true">←</span></a>;
 }
 
+/**
+ * D-298: «عائلتي» here is one link to the family hub (the tree's «عائلتي» tab), plus what lives only here. The import
+ * is offered only when the server says he may import (`canImport` on his own tree view, the same flag as the hub).
+ */
+function FamilyLinks() {
+  const [canImport, setCanImport] = useState(false);
+  useEffect(() => { fetch('/api/tree/focus/me', { credentials: 'same-origin' }).then(r => (r.ok ? r.json() : null)).then(v => setCanImport(v?.canImport === true), () => setCanImport(false)); }, []);
+  return (
+    <ul className="menu-list">
+      <li><a href="/tree#family">عائلتي: صفحة العائلة وكبارها وتعديلاتها والدعوة</a></li>
+      <li><a href="/gatherings">لقاءات العائلة</a></li>
+      <li><a href="/inbox#messages">الرسائل</a></li>
+      {canImport && <li><a href="/import">استيراد ملف شجرة (GEDCOM)</a></li>}
+    </ul>
+  );
+}
+
 /** Links shown only to the roles the server confirms (FR-091). */
 function RoleLinks() {
   const [r, setR] = useState<{ moderator: boolean; superAdmin: boolean } | null>(null);
@@ -524,15 +541,7 @@ export function Account({ search = '' }: { search?: string }) {
       {pw && <ChangePassword />}
       <nav className="flow" aria-labelledby="acc-family">
         <h2 id="acc-family" className="subtitle">عائلتي</h2>
-        <ul className="menu-list">
-          <li><a href="/family">صفحة العائلة</a></li>
-          <li><a href="/relatives/city">أقاربي في مدينة</a></li>
-          <li><a href="/gatherings">لقاءات العائلة</a></li>
-          <li><a href="/inbox#messages">الرسائل</a></li>
-          <li><a href="/elders">كبار العائلة</a></li>
-          <li><a href="/confirmations">تأكيدات بانتظارك</a></li>
-          <li><a href="/import">استيراد ملف شجرة (GEDCOM)</a></li>
-        </ul>
+        <FamilyLinks />
       </nav>
       <nav className="flow" aria-labelledby="acc-settings">
         <h2 id="acc-settings" className="subtitle">الإعدادات</h2>

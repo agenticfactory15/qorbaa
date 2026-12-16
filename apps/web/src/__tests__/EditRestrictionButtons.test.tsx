@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { TreeScreen } from '../tree/TreeScreen';
 import { EditRestrictions } from '../moderation/EditRestrictions';
 import { FamilyChangesSection } from '../tree/FamilyChanges';
+import { FamilyHub } from '../tree/FamilyHub';
 
 // Ticket #147 (synthetic names): the server decides what a person card offers (`edit`: full | own | none, and `canImport`);
 // the screen only hides what is not offered, with no message and no explanation.
@@ -43,10 +44,12 @@ describe('ticket #147: buttons follow the server\'s edit level, silently', () =>
     await screen.findByRole('button', { name: 'عدّل بياناتك' });
     expect(has('أضف قريبًا')).toBe(false);
   });
-  it('the import entry is hidden when the server says so', async () => {
+  it('the import entry is hidden when the server says so (D-298: in «عائلتي», the tree has no «⋯» any more)', async () => {
     show('p2', 'full', false);
     await screen.findByRole('button', { name: 'أضف قريبًا' });
-    fireEvent.click(screen.getByRole('button', { name: 'المزيد من أدوات الشجرة' }));
+    expect(screen.queryByRole('button', { name: 'المزيد من أدوات الشجرة' })).toBeNull();
+    vi.stubGlobal('fetch', vi.fn(() => reply({})));
+    render(<FamilyHub person={{ id: 'p2', family: 'الاصطناعي', familyId: null }} canImport={false} canSettings={false} onShare={() => undefined} />);
     expect(screen.queryByRole('link', { name: /استيراد ملف شجرة/ })).toBeNull();
     expect(screen.getByRole('link', { name: /اطبع الشجرة/ })).toBeTruthy();
   });

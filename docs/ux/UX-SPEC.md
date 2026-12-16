@@ -369,7 +369,7 @@ In the drawn tree, «اطوِ الفروع» and «افتح الفروع» are v
 
 ### 8.4 Importing a GEDCOM file (FR-093, D-077, D-079)
 
-The rules are in [GEDCOM-IMPORT.md](../product/GEDCOM-IMPORT.md). Entry: the tree's «⋯» → «استيراد ملف GEDCOM»; for a new family, from «ابدأ شجرتك».
+The rules are in [GEDCOM-IMPORT.md](../product/GEDCOM-IMPORT.md). Entry: «عائلتي» → «الإدارة» → «استيراد ملف شجرة», or first in «عائلتي» while the tree is almost empty (D-298); for a new family, from «ابدأ شجرتك».
 
 | Step | What the member sees |
 |---|---|
@@ -380,7 +380,7 @@ The rules are in [GEDCOM-IMPORT.md](../product/GEDCOM-IMPORT.md). Entry: the tre
 | 5 | «استورد» with the totals repeated. On failure: «لم يُستورد شيء، والشجرة كما كانت.» |
 | 6 | Result: added, waiting for confirmation, skipped. «تراجع عن هذا الاستيراد» with what it will undo. |
 
-Built at `/import` (entry: the tree's «⋯»), with `/confirmations` for the relatives who confirm (FR-026).
+Built at `/import` (entry: «عائلتي», D-298), with `/confirmations` for the relatives who confirm (FR-026).
 
 ### Kinship on the tree card (FR-011, D-170)
 
