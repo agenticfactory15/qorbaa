@@ -11,6 +11,7 @@ import {
 } from './api';
 import { FamilyModeratorsSection } from './FamilyModerators';
 import { disputedClaims, unlinkedClaims, type ClaimQueueItem } from '../join/api';
+import { RecentJoins } from '../join/RecentJoins';
 
 const codeOf = (e: unknown) => (e instanceof ApiError ? e.code : 'unknown');
 const stamp = (iso: string) => new Date(iso).toLocaleDateString('ar-SA-u-ca-islamic-umalqura-nu-arab', { day: 'numeric', month: 'long' });
@@ -134,6 +135,7 @@ export function ApprovalsPage() {
           {x.canDecide !== false && x.summary.action !== 'family_scope' && asking === x.id && <p className="hint">رفضك يُنهي الطلب فلا يُنفّذ.</p>}
         </li>
       ))}</ul>}
+      <RecentJoins />
       {disputes.length > 0 && (
         <section className="flow" aria-label="اعتراضات الانتساب">
           <h2 className="subtitle">اعتراضات الانتساب ({AR(disputes.length)})</h2>

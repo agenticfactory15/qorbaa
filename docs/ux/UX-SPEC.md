@@ -319,6 +319,7 @@ is not shown alongside a stale «لم يتطابق الاسم» message.
 - «صِل رحمك»: a relative who has not joined and shows no phone gets «ادعُه/ادعُها» (the WhatsApp personal invitation). The page link reads «صفحته/صفحتها».
 - Family app with required install: «عائلتك تفضّل الانضمام من التطبيق لتصلك أخبارها.» The general-Qurba way is a visible secondary button, «المتابعة عبر قُربى العام».
 - The app invitation kit: «دعوات شخصية لأقارب محددين» is the secondary button right after the WhatsApp one.
+- Public claims (D-296): two questions about relatives of different kinds. After a right answer the screen says «إجابة صحيحة. بقي سؤال آخر عن قريب آخر.». The family's moderators see the join under «انضموا عبر رابط العائلة» in «الموافقات», with «ليس هو» and a confirmation step.
 
 The prompts and validation reuse the existing form and RTL feedback components. The correct names stay on the server. The reference prototype predates D-153 and still demonstrates the former inbox-confirmation flow.
 

@@ -238,11 +238,14 @@ describe.skipIf(!testUrl)('relatives and invitations', () => {
     const person = await parent('ريم', 'f');
     await addRelation(ctx.pool, 'PARENT_OF', father.recordId, person.recordId, 'confirmed', null, null);
     await addRelation(ctx.pool, 'PARENT_OF', mother.recordId, person.recordId, 'confirmed', null, null);
+    // Lead, owner ruling 2026-12-16 (D-296): a public claim needs two relatives of different kinds; her brother is the second.
+    await addRelation(ctx.pool, 'PARENT_OF', father.recordId, (await parent('سامي', 'm')).recordId, 'confirmed', null, null);
     const claim = await http().post('/api/join/claim').set('cookie', session).send({
       ownFamily: true, family: 'عائلة المثال', name: { given: 'ريم', father: 'زيد' },
     }).expect(200);
     expect(claim.body.state).toBe('question');
-    await http().post('/api/join/answer').set('cookie', session).send({ token: claim.body.token, attempt: 0, answer: 'هند' })
+    const next = await http().post('/api/join/answer').set('cookie', session).send({ token: claim.body.token, attempt: 0, answer: 'هند' }).expect(200);
+    await http().post('/api/join/answer').set('cookie', session).send({ token: next.body.token, attempt: next.body.attempt, answer: 'سامي' })
       .expect(200, { state: 'verified' });
     const member = await ctx.pool.query('select p.account_id, m.group_id from person p join membership m on m.person_id = p.id where p.id = $1', [local.body.personId]);
     expect(member.rows).toContainEqual({ account_id: account, group_id: g!.id });
