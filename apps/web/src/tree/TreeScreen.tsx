@@ -175,7 +175,8 @@ export function TreeScreen({ start = 'me', fix, kinship = false }: { start?: str
         {!view && !error && <p className="muted" role="status">لحظة…</p>}
         {view && !view.restricted && !framed && tabs}
         {/* Owner's report: alone in a small tree he started: offer to find his father in the family's tree. */}
-        {view?.person.alone && view.person.id === view.me && view.person.family && (
+        {/* Owner's study, item 5: never to the family's founder (its moderator): he started this tree on purpose. */}
+        {view?.person.alone && view.person.id === view.me && view.person.family && !view.canEditFamilySettings && (
           <div className="card flow">
             <p className="lead">بدأت شجرتك وحدك. إن كان أبوك مسجّلًا في شجرة عائلة {view.person.family} في قُربى فانضم إليها، ويؤكد أبوك أو أقاربه مكانك.</p>
             <a className="btn primary" href={`/join?family=${encodeURIComponent(view.person.family)}${view.person.tribe ? `&tribe=${encodeURIComponent(view.person.tribe.name)}` : ''}`}>ابحث عن أبي في شجرة العائلة</a>

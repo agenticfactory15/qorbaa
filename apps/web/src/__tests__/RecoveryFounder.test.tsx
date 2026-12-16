@@ -21,14 +21,27 @@ import { FamilySetupPage } from '../governance/FamilySetup';
 const reply = (body: unknown, status = 200) => Promise.resolve(new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } }));
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
-function joinApi() {
-  const calls: { url: string; body?: any }[] = [];
+// Lead, owner ruling 2026-12-15 (D-295 (1), items 1, 3, 6, 8): the founder's next step is the family app (focus, sign-in and
+// app draft are answered here); `saved` says whether the account already has a sign-in method.
+function joinApi({ saved = true }: { saved?: boolean } = {}) {
+  const calls: { url: string; method?: string; body?: any }[] = [];
+  let draft: Record<string, unknown> | null = null;
   vi.stubGlobal('fetch', vi.fn((u: RequestInfo | URL, init?: RequestInit) => {
     const url = String(u);
-    calls.push({ url, body: init?.body ? JSON.parse(String(init.body)) : undefined });
+    calls.push({ url, method: init?.method, body: init?.body ? JSON.parse(String(init.body)) : undefined });
     if (url.endsWith('/api/join/match')) return reply({ match: 'none', tier: 'none' });
     if (url.endsWith('/api/join/start')) return reply({ ok: true });
     if (url.includes('/api/join/status')) return reply({ state: 'none' });
+    if (url.endsWith('/api/auth/me')) return reply({ signedIn: true, password: saved ? { email: 'x@example.test', emailVerified: true } : null, google: false });
+    if (url.includes('/api/tree/focus/me')) return reply({ me: 'p1', canEditFamilySettings: true, person: { id: 'p1', familyId: 'f1' } });
+    if (url.endsWith('/api/groups/f1')) return reply({ id: 'f1', kind: 'family', name: 'آل وادي', stats: { total: 2 } });
+    if (url.endsWith('/api/family-apps/f1/draft') && init?.method === 'PUT') {
+      const b = JSON.parse(String(init.body));
+      draft = { id: 'a1', kinGroupId: 'f1', subdomainLabel: b.subdomainLabel ?? draft?.subdomainLabel, status: 'draft', branding: b.branding ?? draft?.branding, hiddenModules: [], coBranded: true, mandatoryPush: true, addressLocked: false, publishedRevisionId: null, hasUnpublishedDraft: false, entitlementState: 'trial' };
+      return reply(draft);
+    }
+    if (url.endsWith('/api/family-apps/f1/draft')) return reply(draft);
+    if (url.endsWith('/api/family-apps/f1/publish')) { draft = { ...draft, status: 'published' }; return reply({ appId: 'a1', version: 1, revisionId: 'r1' }); }
     return reply({});
   }));
   return { calls };
@@ -45,11 +58,13 @@ async function reachStarted(intent: string) {
 const actionable = (name: RegExp) => screen.queryByRole('link', { name }) ?? screen.queryByRole('button', { name });
 
 describe('recovery #260: founder continuity (REC-08)', () => {
-  it('UX02-05/B02: with intent=app the three fixed steps are shown from the first founder screen', async () => {
+  // Lead, owner ruling 2026-12-15 (D-295, item 6): one step indicator with fixed names; the second, three-step list is gone.
+  it('UX02-05/B02 (amended): with intent=app the founder sees one step indicator, with the same names as any path', async () => {
     joinApi();
-    render(<Root path="/join" search={`?intent=app&ownFamily=1&family=${encodeURIComponent('آل وادي')}&tribe=${encodeURIComponent('عنزة')}`} />);
+    const { container } = render(<Root path="/join" search={`?intent=app&ownFamily=1&family=${encodeURIComponent('آل وادي')}&tribe=${encodeURIComponent('عنزة')}`} />);
     await screen.findByLabelText(/اسمك الأول/);
-    for (const s of ['جهّز شجرة العائلة', 'خصص تطبيق العائلة', 'ادعُ أفراد العائلة']) expect(screen.getAllByText(new RegExp(s)).length).toBeGreaterThan(0);
+    expect(container.querySelectorAll('ol').length).toBe(1);
+    expect(screen.getByRole('list', { name: 'الخطوة ٢ من ٤: اسمك' })).toBeTruthy();
   });
 
   it('UX02: the app steps are not shown for the tree or join intents', async () => {
@@ -59,34 +74,58 @@ describe('recovery #260: founder continuity (REC-08)', () => {
     expect(screen.queryByText(/خصص تطبيق العائلة/)).toBeNull();
   });
 
-  it('UX35/D10: after the tree is created with intent=app he chooses «خصص تطبيق العائلة المستقل» (primary) or «اكتفِ بقُربى العام الآن»', async () => {
-    joinApi();
-    await reachStarted('app');
-    const app = actionable(/خصص تطبيق العائلة المستقل/)!;
-    const general = actionable(/اكتفِ بقُربى العام الآن/)!;
-    expect(app).toBeTruthy();
-    expect(general).toBeTruthy();
-    expect(app.className).toMatch(/primary|choice-card/);
-    expect(app.className).toMatch(/primary/);
-    expect(general.className).not.toMatch(/primary/);
-  });
-
-  it('F5-06/UX35: in both cases the invitation continues (stated, and the add-members / setup entries stay)', async () => {
-    joinApi();
-    await reachStarted('app');
-    expect(screen.getByText(/في الحالتين تدعو عائلتك برابط واحد/)).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'أضف أفراد العائلة' })).toBeTruthy();
-  });
-
-  it('UX02: with intent=tree or join the app choice is not the primary action', async () => {
-    for (const intent of ['tree', 'join']) {
+  // Lead, owner ruling 2026-12-15 (D-295 (1), items 3, 8, 1): one primary «انشر تطبيق عائلتكم بالإعدادات الجاهزة», then
+  // «خصّصه أولًا», then a small «لاحقًا»; the general feed and the other ways are small links. Whatever the intent.
+  it('UX35/D10 (amended): after the tree is created the one primary action publishes the app with the ready settings', async () => {
+    for (const intent of ['app', 'tree', 'join']) {
       joinApi();
       await reachStarted(intent);
-      const app = actionable(/خصص تطبيق العائلة المستقل/);
-      if (app) expect(app.className, intent).not.toMatch(/primary/);
-      expect(screen.getByRole('button', { name: 'أضف أفراد العائلة' }).className, intent).toMatch(/primary/);
+      const publish = await screen.findByRole('button', { name: 'انشر تطبيق عائلتكم بالإعدادات الجاهزة' });
+      expect(publish.className, intent).toMatch(/primary/);
+      expect(screen.getByRole('link', { name: 'خصّصه أولًا' }).getAttribute('href')).toBe('/family-app/wizard?groupId=f1');
+      expect(screen.getByRole('button', { name: 'لاحقًا' }).className).not.toMatch(/primary/);
+      const general = actionable(/اكتفِ بقُربى العام الآن/)!;
+      expect(general.className).not.toMatch(/primary/);
+      expect(document.querySelectorAll('.btn.primary').length, intent).toBe(1);
       cleanup();
     }
+  });
+
+  it('F5-06/UX35 (amended): the invitation continues, and «لاحقًا» leaves adding the family members as the next step', async () => {
+    joinApi();
+    await reachStarted('app');
+    expect(await screen.findByText(/تدعو عائلتك برابط واحد/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'لاحقًا' }));
+    expect(screen.queryByRole('button', { name: 'انشر تطبيق عائلتكم بالإعدادات الجاهزة' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'أضف أفراد العائلة' }).className).toMatch(/primary/);
+  });
+
+  it('item 3: an account without a sign-in method is asked to save it before the app', async () => {
+    joinApi({ saved: false });
+    await reachStarted('app');
+    const save = await screen.findByRole('heading', { name: 'احفظ دخولك' });
+    const publish = await screen.findByRole('button', { name: 'انشر تطبيق عائلتكم بالإعدادات الجاهزة' });
+    expect(save.compareDocumentPosition(publish) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('items 1 and 2: the app intent is kept with the family, and one tap publishes it and opens «مبروك»', async () => {
+    const { calls } = joinApi();
+    const assign = vi.fn();
+    vi.stubGlobal('location', { ...window.location, assign });
+    await reachStarted('app');
+    // the intent is kept on the server as the family's unpublished app draft, named after the family alone
+    await waitFor(() => expect(calls.some(c => c.url.endsWith('/api/family-apps/f1/draft') && c.method === 'PUT')).toBe(true));
+    expect(calls.find(c => c.method === 'PUT')!.body.branding.name).toBe('آل وادي');
+    fireEvent.click(await screen.findByRole('button', { name: 'انشر تطبيق عائلتكم بالإعدادات الجاهزة' }));
+    await waitFor(() => expect(assign).toHaveBeenCalledWith('/family-app/wizard?groupId=f1&published=1'));
+    expect(calls.some(c => c.url.endsWith('/api/family-apps/f1/publish') && c.method === 'POST')).toBe(true);
+  });
+
+  it('a founder who did not come for the app does not get a draft made for him', async () => {
+    const { calls } = joinApi();
+    await reachStarted('tree');
+    await screen.findByRole('button', { name: 'انشر تطبيق عائلتكم بالإعدادات الجاهزة' });
+    expect(calls.some(c => c.method === 'PUT')).toBe(false);
   });
 });
 

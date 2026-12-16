@@ -147,6 +147,14 @@ describe.skipIf(!testUrl)('public invitation and «هذا أنا»', () => {
     expect((await http().post('/api/join/match').send({ ...fam, name: { given: 'سلمان' } })).body).toEqual({ error: 'name_invalid' });
   });
 
+  it('D-295 item 4: a family name with digits is reported as the family name, not as his own name', async () => {
+    const name = { given: 'زيد', father: 'عمرو', family: 'الوادي2' };
+    expect((await http().post('/api/join/start').send({ family: 'الوادي2', noTribe: true, newFamily: true, gender: 'm', name })).body).toEqual({ error: 'family_name_invalid' });
+    expect((await http().post('/api/join/match').send({ family: 'الوادي2', name })).body).toEqual({ error: 'family_name_invalid' });
+    // his own name still gets its own message
+    expect((await http().post('/api/join/match').send({ family: 'الوادي', name: { ...name, given: 'زيد2', family: 'الوادي' } })).body).toEqual({ error: 'name_invalid' });
+  });
+
   it('verifies against a person in the tree without a Qurba account and attaches only the matched record', async () => {
     await addSalmanRelatives();
     const claim = await openClaim();

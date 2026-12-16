@@ -88,6 +88,7 @@ export function joinErrorText(code: string): string {
     case 'family_link_missing': return 'لا يوجد رابط عائلة لإبطاله بعد.';
     case 'family_about_changed': return 'تغيّرت نبذة العائلة. افتح إعدادات الرابط من جديد وراجع النص قبل عرضه.';
     case 'name_invalid': return 'اكتب اسمك واسم أبيك بالحروف.';
+    case 'family_name_invalid': return 'اكتب اسم العائلة بالحروف فقط، دون أرقام أو رموز، مثل: آل سعد.';
     case 'relative_name_invalid': return 'اكتب الاسم الأول بالحروف.';
     case 'question_expired': return 'انتهت صلاحية السؤال. ارجع إلى البحث عن مكانك وابدأ من جديد.';
     case 'family_exists': return 'هذه العائلة موجودة بالفعل بالاسم والقبيلة نفسيهما. ارجع إلى البحث واخترها.';
