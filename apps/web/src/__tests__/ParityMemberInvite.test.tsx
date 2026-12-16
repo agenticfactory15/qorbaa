@@ -121,8 +121,10 @@ describe('invite: install policy', () => {
     boot({ mandatory: true }).render(FAMILY_PATH);
     await heading('عائلتك على جوالك');
     expect(hasTappable('أو تابع في المتصفح دون تثبيت')).toBe(false);
-    expect(screen.getByText(/اختارت عائلتك أن يكون الانضمام عبر التطبيق المثبّت مع الإشعارات\. إن تعذّر عليك ذلك تستطيع/)).toBeTruthy();
+    // Lead, owner ruling 2026-12-15 (D-295 (2), item 26): softer words, and the general Qorbaa way is a visible secondary button.
+    expect(screen.getByText('عائلتك تفضّل الانضمام من التطبيق لتصلك أخبارها.')).toBeTruthy();
     const general = await tappable('المتابعة عبر قُربى العام');
+    expect(general.className).toMatch(/btn/);
     expect(general.tagName).toBe('A');
     const href = new URL(general.getAttribute('href')!, CENTRAL);
     expect(href.origin).toBe(CENTRAL);

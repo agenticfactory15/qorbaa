@@ -167,7 +167,7 @@ export class PagesService {
       if (!vis.has('profile')) continue;
       const residence = vis.has('city') ? (await this.pool.query<{ city: string | null; city_id: number | null }>('select city, city_id from person where id = $1', [x.id])).rows[0] : undefined;
       const city = residence ? cityLabel(residence.city, residence.city_id) : null;
-      out.push({ personId: x.id, name: x.given, title: me.kin.title(me.personId, x.id), age, city });
+      out.push({ personId: x.id, name: x.given, title: me.kin.title(me.personId, x.id), age, city, gender: me.kin.male(x.id) ? 'm' : 'f' });
     }
     return out.sort((a, b) => b.age - a.age);
   }
@@ -192,7 +192,8 @@ export class PagesService {
     const seen = new Set<string>(); const out = [];
     for (const [group, list] of groups) for (const id of list) {
       const r = alive.get(id); if (!r || hidden.has(id) || seen.has(id)) continue; seen.add(id);
-      out.push({ personId: id, name: r.given, title: k.title(x, id), group, joined: r.joined });
+      // D-295 item 22: the gender words «ادعُه/ادعُها», «صفحته/صفحتها» (the tree already shows each relative's gender).
+      out.push({ personId: id, name: r.given, title: k.title(x, id), group, joined: r.joined, gender: k.male(id) ? 'm' : 'f' });
     }
     return out;
   }

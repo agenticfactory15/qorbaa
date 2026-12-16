@@ -10,7 +10,7 @@ import { hasInstallPrompt, promptInstall } from '../frame/InstallNudge';
 import { getInvite, notMe, NotFound, relativesConfirm, verifyFather, type InviteView } from '../invite/api';
 import { answerClaim, claim, joinErrorText, joinStatus, linkInfo, match, type ClaimName, type JoinChallenge, type JoinStatus } from '../join/api';
 import { bindPendingPush, dropPendingBind, enableDeviceLocalPush, flushPushException, hasPendingBind, isAndroid, isIos, isStandalone, pushConfig, recordPushException } from '../notifications/push';
-import { getProfile } from '../profile/api';
+import { PROOF_MIN, WelcomeBody } from './WelcomeBody';
 import { ar, attemptsText, Brand, BrandIcon, centralHref, generalHref, HelpSheet, MScreen, MTitle, nameOf, SettingsSteps, shortOf } from './parts';
 import { track } from '../frame/analytics';
 
@@ -50,8 +50,6 @@ function iosTooOld(): boolean {
 }
 const permission = () => (typeof Notification !== 'undefined' ? Notification.permission : 'default');
 const VALUES = ['تعرّف على أقاربك', 'اكتشف صلة القرابة بينكم', 'تابع أخبارهم ومناسباتهم', 'تواصل معهم', 'شارك في التحديات والألعاب', 'ساهم في استكمال شجرة العائلة وصلة الرحم'];
-/** The tree is said only when it is large enough to mean something; how many joined is never said. */
-const PROOF_MIN = 20;
 const codeOf = (e: unknown) => (e instanceof ApiError ? e.code : 'unknown');
 
 function Proof({ total }: { total: number | null }) {
@@ -367,7 +365,11 @@ function Invite({ app, total, mandatory, general, onBrowser }: { app: HostBrandi
         {d === 'android' && <p className="hint">إن لم تظهر نافذة التثبيت: من قائمة <b>⋮</b> اختر <b>«تثبيت التطبيق»</b>.</p>}
         {d === 'iphone' && <p className="hint">في الآيفون: زر المشاركة ثم «إضافة إلى الشاشة الرئيسية».</p>}
         {!mandatory ? <button type="button" className="link-btn m-link" onClick={onBrowser}>أو تابع في المتصفح دون تثبيت</button>
-          : <p className="hint">اختارت عائلتك أن يكون الانضمام عبر التطبيق المثبّت مع الإشعارات. إن تعذّر عليك ذلك تستطيع <a href={general}>المتابعة عبر قُربى العام</a>.</p>}
+          : <>
+            {/* D-295 (2), item 26: the family's choice in soft words, and the browser way out as a visible button. */}
+            <p className="hint">عائلتك تفضّل الانضمام من التطبيق لتصلك أخبارها.</p>
+            <a className="btn quiet" href={general}>المتابعة عبر قُربى العام</a>
+          </>}
       </> : <>
         <p className="hint">على الحاسوب تتابع في المتصفح، وتثبّت التطبيق لاحقًا من جوالك.</p>
         <div className="m-actions"><button type="button" className="btn primary" onClick={onBrowser}>تابع في المتصفح</button></div>
@@ -709,6 +711,8 @@ function SaveAccount({ app, signed, path, onNext }: { app: HostBrandingInput; si
           {signed ? <button type="button" className="btn quiet" onClick={() => setEmail(true)}>البريد الإلكتروني</button>
             : <a className="btn quiet" href={`/sign-in?returnTo=${encodeURIComponent(path)}`}>البريد الإلكتروني</a>}
           <button type="button" className="btn quiet small m-later" onClick={onNext}>لاحقًا</button>
+          {/* D-295 item 21: what «لاحقًا» means. */}
+          <p className="hint">إن اخترت «لاحقًا» يبقى حسابك على هذا الجهاز وحده حتى تحفظه.</p>
         </div>
       )}
     </MScreen>
@@ -740,36 +744,17 @@ function Handoff({ app, path }: { app: HostBrandingInput; path: string }) {
 
 function Welcome({ app, first, bound, total }: { app: HostBrandingInput; first: string; bound: boolean; total: number | null }) {
   const news = !(app.hiddenModules ?? []).includes('feed');
-  const [percent, setPercent] = useState<number | null>(null);
   useEffect(() => {
     if (app.id) store.set(WELCOMED, app.id);
-    getProfile().then(p => setPercent(p?.completion?.percent ?? null), () => undefined);
   }, [app.id]);
   const step = store.get(PUSH_STEP);
   const pushLine = bound || (step === 'local' && permission() === 'granted') ? '✓ إشعارات العائلة مفعّلة'
     : step === 'exception' ? 'الإشعارات غير مفعّلة على هذا الجهاز (استثناء موثّق)' : 'الإشعارات غير مفعّلة';
-  const r = 20, c = 2 * Math.PI * r;
   return (
     <MScreen>
       <div className={`m-cover c${app.branding?.cover ?? 0}`}>{app.branding?.welcome && <span>{app.branding.welcome}</span>}</div>
       <Brand app={app} />
-      <MTitle>{first ? `حيّاك الله يا ${first}` : 'حيّاك الله'}</MTitle>
-      <p className="lead">أصبحت الآن أقرب إلى أهلك وأقاربك.</p>
-      <p className="m-proof">{total !== null && total >= PROOF_MIN ? ar(total - 1) : 'عدد'} من أقاربك في شجرة العائلة، تعرّف عليهم واكتشف صلتك بهم</p>
-      <p className={`hint${pushLine.startsWith('✓') ? ' m-on' : ''}`}>{pushLine}</p>
-      <div className="m-actions">
-        <a className="btn primary" href="/relatives">تصفح أقاربي الآن</a>
-        <a className="btn quiet" href="/tree">اعرض مكانك في الشجرة</a>
-        {news && <a className="btn quiet" href="/feed">أخبار العائلة</a>}
-      </div>
-      <a className="m-ring" href="/profile/complete">
-        <svg width="48" height="48" viewBox="0 0 48 48" aria-hidden="true">
-          <circle cx="24" cy="24" r={r} className="ring-track" />
-          {percent !== null && <circle cx="24" cy="24" r={r} className="ring-fill" strokeDasharray={`${(c * percent) / 100} ${c}`} transform="rotate(-90 24 24)" />}
-          {percent !== null && <text x="24" y="28" textAnchor="middle" className="ring-text">{ar(percent)}٪</text>}
-        </svg>
-        <span>أكمل بيانات عائلتك <small>(اختياري)</small></span>
-      </a>
+      <WelcomeBody first={first} total={total} pushLine={pushLine} news={news} />
     </MScreen>
   );
 }

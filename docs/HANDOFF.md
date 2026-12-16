@@ -15,6 +15,21 @@
 
 Summary: Integrated R1 release candidate is consolidated on branch `integration/family-apps-r1` (migrations `063–073`, covering `#240–#255` plus owner decisions `U-1..U-8`, `D-280..D-288`, complete `GAP-R5` / `#223` Stages 2–5, E3 consolidation, `U-4` security review & remediation, DB upgrade `001–062 -> 063–073`, 100k GEDCOM benchmark, Chromium Playwright/axe/`U-8` SW verification, and [FAMILY-APPS-INFRA-PLAN.md](operations/FAMILY-APPS-INFRA-PLAN.md)). Nothing is merged to `main` or deployed to production; remaining release gates are physical iOS/Android device verification (`U-2`), Codex verification (`U-4`), and owner-authorized merge/cutover (`U-3`, `U-6`).
 
+## 2026-12-16 · UX batch 2: invite and join (D-295 items 20–27, branch `feat/ux-join`, stacked on `feat/ux-founding`)
+
+- The rules are in UX-SPEC §8.2 «Invite and join».
+- **Where the code is:**
+  - `member/WelcomeBody.tsx`: the family app's welcome body, now shared. It also holds the one-time «just joined» mark, set by `InviteFlow` and `JoinFlow` on verification and read by `Home` in `feed/Feed.tsx`. The mark is kept in memory once read because the frame remounts the page;
+  - `home/SilaFive.tsx`: «ادعُه/ادعُها» and gendered page links;
+  - `invite/InviteFlow.tsx`: `WaysOut`;
+  - `join/JoinFlow.tsx`: the `/f/` title and the «ليس أنا» choices;
+  - `auth/AuthScreens.tsx`: «لاحقًا» wording and the sign-out warning;
+  - `member/MemberJourney.tsx`: the required-install wording;
+  - `AppWizard.tsx`: `AppInviteKit` order.
+- **API:** `/api/relatives/close` and `/api/elders` rows carry `gender` (the tree already shows each relative's gender). There is no migration.
+- **Not done:** item 28 (public-link verification). The current behaviour was reported to the lead. It waits for the lead's OK before any change.
+- **Verified:** with Chromium at 375×812 on the local stack, using seeded synthetic «الاصطناعي» and `/f/<slug>`: items 20–25. Items 26 and 27 by unit tests only (the family-app host is not served locally).
+
 ## 2026-12-16 · UX batch 1: founding and the family app (D-295, branch `feat/ux-founding`)
 
 - Covers items 1–12 of the owner's study (founding and the family app). The rules are in UX-SPEC §8.2 «Founding a family».
