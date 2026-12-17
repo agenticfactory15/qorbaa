@@ -1,7 +1,8 @@
 import { normalizeName } from '@qurba/arabic';
 
 /**
- * D-303 (owner, 2026-12-17): the personal invitation's check asks for a relative's first name only. A typed answer
+ * D-303 (owner, 2026-12-17): every name check (personal invitation and the public family link's questions) asks for
+ * a relative's first name only. A typed answer
  * with more than one word (a compound such as «عبد الله» counts as one, as the server's match does) is confirmed with
  * him before it is sent, so a full name does not spend one of his tries.
  */

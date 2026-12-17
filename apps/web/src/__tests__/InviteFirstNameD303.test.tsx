@@ -3,7 +3,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Root } from '../Root';
 import { moreThanFirstName } from '../invite/firstName';
-import { PERSONAL_PATH, PERSONAL_TOKEN, boot, heading, tap, tearDown } from './parityMemberHarness';
+import { PERSONAL_PATH, PERSONAL_TOKEN, QUESTION, boot, heading, tap, tearDown, toChallenge } from './parityMemberHarness';
 
 vi.setConfig({ testTimeout: 40000 });
 
@@ -91,5 +91,47 @@ describe('family app personal invitation (MemberJourney)', () => {
     await tap('نعم، هذا هو الاسم الأول');
     expect(w.find('POST', `/api/invites/${PERSONAL_TOKEN}/verify`)[0]!.body).toMatchObject({ fatherName: 'سالم بن فهد' });
     expect((await screen.findByRole('alert')).textContent).toContain('بقيت ٩ محاولات');
+  });
+});
+
+describe('public family link questions (owner, 2026-12-17: the same in the family link)', () => {
+  it('qorbaa.com: more than one word is confirmed before the answer is sent', async () => {
+    const LINK = 'd'.repeat(43);
+    const q = { state: 'question', token: LINK, total: 2, attempt: 0, question: 1, passed: 0, prompt: 'ما الاسم الأول لوالدتك؟' };
+    const fetch = vi.fn((url: string, _init?: RequestInit) => {
+      if (url.includes('join/link/')) return reply({ family: 'الاصطناعي', count: 7 });
+      if (url.endsWith('join/match')) return reply({ match: 'one' });
+      if (url.endsWith('join/claim')) return reply(q);
+      if (url.endsWith('join/answer')) return reply({ state: 'verified' });
+      if (url.endsWith('auth/methods')) return reply({ google: false, password: true, mail: false });
+      return reply({});
+    });
+    vi.stubGlobal('fetch', fetch);
+    render(<Root path={`/join/${LINK}`} search="" />);
+    fireEvent.change(await screen.findByLabelText(/^اسمك الأول/), { target: { value: 'سلمان' } });
+    fireEvent.change(screen.getByLabelText(/^اسم أبيك/), { target: { value: 'خالد' } });
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'ابحث عن مكاني' })); });
+    await act(async () => { fireEvent.click(await screen.findByRole('button', { name: 'اطلب التحقق' })); });
+    const input = await screen.findByLabelText('ما الاسم الأول لوالدتك؟');
+    fireEvent.change(input, { target: { value: 'هدى بنت سعد' } });
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'تحقّق' })); });
+    expect(screen.getByText(CONFIRM)).toBeTruthy();
+    const answers = () => fetch.mock.calls.filter(([u]) => String(u).endsWith('join/answer')).map(([, i]) => JSON.parse(String(i?.body)).answer);
+    expect(answers()).toEqual([]);
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'أعدّل الاسم' })); });
+    expect(screen.queryByText(CONFIRM)).toBeNull();
+    fireEvent.change(input, { target: { value: 'هدى' } });
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'تحقّق' })); });
+    expect(answers()).toEqual(['هدى']);
+  });
+
+  it('family app: the same question before more than one word is sent', async () => {
+    const w = await toChallenge();
+    fireEvent.change(await screen.findByLabelText(QUESTION), { target: { value: 'منيرة بنت علي' } });
+    await tap('تأكيد');
+    expect(screen.getByText(CONFIRM)).toBeTruthy();
+    expect(w.find('POST', '/api/join/answer')).toEqual([]);
+    await tap('نعم، هذا هو الاسم الأول');
+    expect(w.find('POST', '/api/join/answer')[0]!.body).toMatchObject({ answer: 'منيرة بنت علي' });
   });
 });

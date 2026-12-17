@@ -541,6 +541,9 @@ function PublicVerify({ app, slug, general, step, setStep, onGiven, onVerified, 
   const [many, setMany] = useState(false);
   const [challenge, setChallenge] = useState<Extract<JoinChallenge, { state: 'question' }> | null>(null);
   const [answer, setAnswer] = useState('');
+  /** D-303: more than one word in the answer; he confirms it is the first name only before a try is spent. */
+  const [answerWords, setAnswerWords] = useState(false);
+  const answerField = useRef<HTMLInputElement>(null);
   const [wrong, setWrong] = useState(0);
   const [right, setRight] = useState(false);
   const [locked, setLocked] = useState(false);
@@ -590,6 +593,8 @@ function PublicVerify({ app, slug, general, step, setStep, onGiven, onVerified, 
   const submitAnswer = (e: FormEvent) => {
     e.preventDefault();
     if (!challenge || !answer.trim()) return;
+    if (moreThanFirstName(answer) && !answerWords) { setAnswerWords(true); return; }
+    setAnswerWords(false);
     void run(async () => {
       const r = await answerClaim(challenge, answer.trim());
       if (r.state === 'question' && (r.passed ?? 0) > (challenge.passed ?? 0)) {
@@ -646,11 +651,13 @@ function PublicVerify({ app, slug, general, step, setStep, onGiven, onVerified, 
           <p className="alert" role="alert">تعذّر التأكد من هويتك الآن. اطلب من قريبك دعوة شخصية، أو حاول بعد ٢٤ ساعة.</p>
           <a className="btn quiet" href={general}>تابع عبر قربى العام</a>
         </> : challenge && <>
-          <label className="field"><span>{challenge.prompt}</span><input value={answer} onChange={e => setAnswer(e.target.value)} autoComplete="off" aria-invalid={wrong > 0} /></label>
+          <label className="field"><span>{challenge.prompt}</span><input ref={answerField} value={answer} onChange={e => { setAnswer(e.target.value); setAnswerWords(false); }} autoComplete="off" aria-invalid={wrong > 0} /></label>
+          {answerWords && <p className="note" role="alert">{FIRST_NAME_ONLY}</p>}
           {right && wrong === 0 && <p className="note" role="status">إجابة صحيحة. بقي سؤال آخر عن قريب آخر.</p>}
           {wrong > 0 && <p className="alert" role="alert">الإجابة لا تطابق ما لدينا. {attemptsText(3 - wrong)}</p>}
           {error && <p className="alert" role="alert">{error}</p>}
-          <button type="submit" className="btn primary" disabled={!answer.trim() || busy}>{busy ? 'نتحقق…' : 'تأكيد'}</button>
+          <button type="submit" className="btn primary" disabled={!answer.trim() || busy}>{busy ? 'نتحقق…' : answerWords ? KEEP_TYPED : 'تأكيد'}</button>
+          {answerWords && <button type="button" className="btn quiet" onClick={() => { setAnswerWords(false); answerField.current?.focus(); }}>{EDIT_TYPED}</button>}
         </>}
       </form>
     </MScreen>

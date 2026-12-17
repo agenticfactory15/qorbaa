@@ -20,7 +20,7 @@ Summary: Integrated R1 release candidate is consolidated on branch `integration/
 - Field label «الاسم الأول لـ<relative> للتحقق» in `invite/InviteFlow.tsx` (qorbaa.com) and `member/MemberJourney.tsx` (family apps); still matches the deployment browser check (`/اسم.*والدك للتحقق/`).
 - More than one word after `normalizeName` (so «عبد الله» is one) asks «نعم، هذا هو الاسم الأول» / «أعدّل الاسم» before anything is sent (`invite/firstName.ts`).
 - `MAX_ATTEMPTS` 3 → 10 in `services/api/src/invites/invites.service.ts`; API tests updated; new web test `InviteFirstNameD303.test.tsx`.
-- Not changed: public family link and name search (D-296). Owner to decide whether the one-word question should also show there.
+- Public family link and name search (`join/JoinFlow.tsx`, family-app challenge in `MemberJourney.tsx`): the same one-word question (owner's yes, 2026-12-17); their tries (D-296) unchanged.
 - Tests: not run locally (no dependencies installed in this session); CI on the PR is the evidence.
 
 ## 2026-12-16 · Owner notes: family-app logo, join retry, family field, bar colour (branch `fix/owner-notes-1216`)
