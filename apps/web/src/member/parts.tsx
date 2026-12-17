@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { toArabicDigits } from '@qurba/calendar';
 import { AppBrandIcon, type HostBrandingInput } from '../family-apps/branding';
 import { Icon } from '../frame/Icon';
-import { isAndroid, isAndroidOtherBrowser, isIos, isStandalone } from '../notifications/push';
+import { isAndroid, chromeIntentUrl, isAndroidOtherBrowser, isIos, isStandalone } from '../notifications/push';
 
 // #265 P1: the shared pieces of the relative's journey in a family app (prototype member.tsx): the family's brand, the
 // screen shell, a bottom sheet for help, and the little rules every screen uses (device, invite paths, the general site).
@@ -114,5 +114,9 @@ export function centralHref(app: HostBrandingInput | null, path: string) {
 /** D-302 (owner report 2026-12-17, Edge): on Android with another browser, suggest installing the app from Chrome. */
 export function ChromeAdvice() {
   if (!isAndroidOtherBrowser()) return null;
-  return <p className="hint">إشعارات تطبيق العائلة مجرَّبة على Chrome في أندرويد. إن لم تعمل في متصفحك، افتح هذا الرابط في Chrome وثبّت التطبيق منه.</p>;
+  return <>
+    <p className="hint">إشعارات تطبيق العائلة مجرَّبة على Chrome في أندرويد. إن لم تعمل في متصفحك، افتح هذا الرابط في Chrome وثبّت التطبيق منه.</p>
+    {/* D-302 (4), Samsung Internet: one tap opens the same family address in Chrome. */}
+    <a className="btn quiet" href={chromeIntentUrl(window.location.href)}>افتح الرابط في Chrome</a>
+  </>;
 }

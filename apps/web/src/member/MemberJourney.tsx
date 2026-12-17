@@ -9,7 +9,7 @@ import { session } from '../frame/AppFrame';
 import { hasInstallPrompt, promptInstall } from '../frame/InstallNudge';
 import { getInvite, notMe, NotFound, relativesConfirm, verifyFather, type InviteView } from '../invite/api';
 import { answerClaim, claim, joinErrorText, joinStatus, linkInfo, match, type ClaimName, type JoinChallenge, type JoinStatus } from '../join/api';
-import { bindPendingPush, dropPendingBind, enableDeviceLocalPush, flushPushException, hasPendingBind, isAndroid, isIos, isStandalone, pushConfig, recordPushException } from '../notifications/push';
+import { bindPendingPush, dropPendingBind, enableDeviceLocalPush, flushPushException, androidBrowser, hasPendingBind, isAndroid, isIos, isStandalone, pushConfig, recordPushException } from '../notifications/push';
 import { PROOF_MIN, WelcomeBody } from './WelcomeBody';
 import { ar, attemptsText, Brand, BrandIcon, centralHref, ChromeAdvice, generalHref, HelpSheet, MScreen, MTitle, nameOf, SettingsSteps, shortOf } from './parts';
 import { track } from '../frame/analytics';
@@ -69,6 +69,25 @@ function InstallSteps({ onClose }: { onClose: () => void }) {
           <li>اختر «إضافة إلى الشاشة الرئيسية».</li>
           <li>اضغط <b>إضافة</b> في أعلى الشاشة، ثم افتح التطبيق من أيقونته.</li>
         </ol>
+      ) : androidBrowser() === 'samsung' ? (
+        // D-302 (4), owner report 2026-12-17: Samsung Internet's menu is at the bottom and may show no install window.
+        <ol className="m-steps">
+          <li>اضغط قائمة المتصفح <b>≡</b> في أسفل الشاشة.</li>
+          <li>اختر «إضافة صفحة إلى» ثم «الشاشة الرئيسية». وإن ظهر رمز التثبيت في شريط العنوان فاضغطه.</li>
+          <li>افتح التطبيق من أيقونته على شاشتك.</li>
+        </ol>
+      ) : androidBrowser() === 'edge' ? (
+        <ol className="m-steps">
+          <li>اضغط قائمة المتصفح <b>⋯</b> في أسفل الشاشة.</li>
+          <li>اختر «إضافة إلى الهاتف» أو «إضافة إلى الشاشة الرئيسية».</li>
+          <li>افتح التطبيق من أيقونته على شاشتك.</li>
+        </ol>
+      ) : androidBrowser() === 'other' ? (
+        <ol className="m-steps">
+          <li>افتح قائمة المتصفح.</li>
+          <li>اختر «تثبيت التطبيق» أو «إضافة إلى الشاشة الرئيسية».</li>
+          <li>افتح التطبيق من أيقونته على شاشتك.</li>
+        </ol>
       ) : (
         <ol className="m-steps">
           <li>اضغط قائمة المتصفح <b>⋮</b> في أعلى الشاشة.</li>
@@ -95,7 +114,8 @@ export function MemberJourney({ entry, fallback }: { entry: Entry; fallback?: Re
 
   const [screen, setScreen] = useState<Screen>(() => (installed ? 'splash' : entry.kind === 'personal' ? 'loading' : inApp ? 'wa-open' : 'invite'));
   // Journey funnel (UX batch 0): the step name only, never what was typed.
-  useEffect(() => { track('family_app_step', { step: screen.replace(/-/g, '_'), installed }); }, [screen]);
+  // D-302 (4): which Android browser reached each step, and whether it offered its install window yet.
+  useEffect(() => { track('family_app_step', { step: screen.replace(/-/g, '_'), installed, browser: androidBrowser() ?? device(), install_prompt: hasInstallPrompt() }); }, [screen]);
   const [view, setView] = useState<InviteView | null>(null);
   const [total, setTotal] = useState<number | null>(null);
   const [signed, setSigned] = useState(false);
@@ -327,6 +347,16 @@ const PROBLEMS: Record<'inv-expired' | 'inv-used' | 'inv-notmine' | 'inv-locked'
   'offline': ['أنت دون اتصال', 'تكمل من حيث توقفت حين يعود الاتصال.'],
 };
 
+/** D-302 (4): the short "no install window?" line, in the words of the browser in hand. */
+function installHint(): ReactNode {
+  switch (androidBrowser()) {
+    case 'samsung': return <>إن لم تظهر نافذة التثبيت: من القائمة <b>≡</b> أسفل الشاشة اختر <b>«إضافة صفحة إلى»</b> ثم <b>«الشاشة الرئيسية»</b>.</>;
+    case 'edge': return <>إن لم تظهر نافذة التثبيت: من القائمة <b>⋯</b> أسفل الشاشة اختر <b>«إضافة إلى الهاتف»</b>.</>;
+    case 'other': return <>إن لم تظهر نافذة التثبيت: من قائمة المتصفح اختر <b>«تثبيت التطبيق»</b> أو <b>«إضافة إلى الشاشة الرئيسية»</b>.</>;
+    default: return <>إن لم تظهر نافذة التثبيت: من قائمة <b>⋮</b> اختر <b>«تثبيت التطبيق»</b>.</>;
+  }
+}
+
 function Invite({ app, total, mandatory, general, onBrowser }: { app: HostBrandingInput; total: number | null; mandatory: boolean; general: string; onBrowser: () => void }) {
   const d = device();
   const [cancelled, setCancelled] = useState(false);
@@ -367,7 +397,7 @@ function Invite({ app, total, mandatory, general, onBrowser }: { app: HostBrandi
       {d !== 'desktop' ? <>
         <div className="m-actions"><button type="button" className="btn primary" onClick={() => void install()}>ثبّت تطبيق عائلتك وانضم إليهم</button></div>
         {cancelled && <p className="note" role="status">لم يُثبّت التطبيق. تستطيع تثبيته متى شئت من هذه الصفحة.</p>}
-        {d === 'android' && <p className="hint">إن لم تظهر نافذة التثبيت: من قائمة <b>⋮</b> اختر <b>«تثبيت التطبيق»</b>.</p>}
+        {d === 'android' && <p className="hint">{installHint()}</p>}
         {d === 'android' && <ChromeAdvice />}
         {d === 'iphone' && <p className="hint">في الآيفون: زر المشاركة ثم «إضافة إلى الشاشة الرئيسية».</p>}
         {!mandatory ? <button type="button" className="link-btn m-link" onClick={onBrowser}>أو تابع في المتصفح دون تثبيت</button>

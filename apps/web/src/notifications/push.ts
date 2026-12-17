@@ -22,6 +22,16 @@ export const isAndroid = () => /Android/.test(ua());
 /** D-302 (owner report 2026-12-17, Edge): Android with a browser other than Google Chrome (Edge, Samsung Internet, Firefox,
  *  Opera…). Notifications are tested with Chrome there, so these screens suggest installing the app from Chrome. */
 export const isAndroidOtherBrowser = () => isAndroid() && (!/Chrome\//.test(ua()) || /EdgA|OPR|SamsungBrowser|YaBrowser|MiuiBrowser|HuaweiBrowser|UCBrowser|Firefox|; wv\)/.test(ua()));
+/** D-302 (owner report 2026-12-17, Samsung Internet and Edge): which Android browser this is, for its own install steps
+ *  and for analytics (fixed words only). Null off Android. */
+export type AndroidBrowser = 'chrome' | 'samsung' | 'edge' | 'other';
+export const androidBrowser = (): AndroidBrowser | null =>
+  !isAndroid() ? null : /SamsungBrowser/.test(ua()) ? 'samsung' : /EdgA/.test(ua()) ? 'edge' : isAndroidOtherBrowser() ? 'other' : 'chrome';
+/** An Android link that opens the same https address in Google Chrome; without Chrome the browser stays on the address. */
+export const chromeIntentUrl = (href: string) => {
+  const u = new URL(href);
+  return `intent://${u.host}${u.pathname}${u.search}#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url=${encodeURIComponent(u.href)};end`;
+};
 export const isStandalone = () => typeof window !== 'undefined' && (window.matchMedia?.('(display-mode: standalone)').matches || (navigator as Navigator & { standalone?: boolean }).standalone === true);
 const supported = () => typeof window !== 'undefined' && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
 const b64ToBytes = (s: string) => { const p = '='.repeat((4 - (s.length % 4)) % 4); const raw = atob((s + p).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from(raw, c => c.charCodeAt(0)); };
