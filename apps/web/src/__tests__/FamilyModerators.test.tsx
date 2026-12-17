@@ -3,12 +3,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { FamilyModeratorsSection } from '../governance/FamilyModerators';
 import { FamilySettingsPage } from '../governance/Governance';
 
-// «مشرفو العائلة» (D-295 (5), D-299): several moderators per family, at most five, never none. Synthetic data (D-057).
+// «مشرفو العائلة» (D-295 (5), D-299, D-304): several moderators per family, no maximum, never none. Synthetic data (D-057).
 const reply = (body: unknown, status = 200) => Promise.resolve(new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } }));
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 const mod = (personId: string, name: string, me = false) => ({ personId, name, me, since: '2026-12-15T00:00:00.000Z' });
-const data = (moderators: ReturnType<typeof mod>[], canManage = true) => ({ family: 'f1', name: 'الاصطناعي', max: 5, canManage, moderators });
+const data = (moderators: ReturnType<typeof mod>[], canManage = true) => ({ family: 'f1', name: 'الاصطناعي', canManage, moderators });
 
 describe('«مشرفو العائلة»', () => {
   it('the only moderator cannot step down and is told to add another first; a member only reads the list', async () => {
@@ -44,11 +44,12 @@ describe('«مشرفو العائلة»', () => {
     expect(await screen.findByText(/أنت آخر مشرف للعائلة/)).toBeTruthy();
   });
 
-  it('at five moderators the add search is replaced by the limit note', async () => {
-    vi.stubGlobal('fetch', vi.fn(() => reply(data(['a', 'b', 'c', 'd', 'e'].map((k, i) => mod(k, `اسم ${k}`, i === 0))))));
+  it('no maximum (D-304): at six moderators a moderator can still add another, and no limit is mentioned', async () => {
+    vi.stubGlobal('fetch', vi.fn(() => reply(data(['a', 'b', 'c', 'd', 'e', 'f'].map((k, i) => mod(k, `اسم ${k}`, i === 0))))));
     render(<FamilyModeratorsSection family="f1" />);
-    expect(await screen.findByText('بلغت العائلة الحد الأعلى للمشرفين.')).toBeTruthy();
-    expect(screen.queryByLabelText(/أضف مشرفًا/)).toBeNull();
+    expect(await screen.findByText(/للعائلة ٦ مشرفين\./)).toBeTruthy();
+    expect(screen.getByLabelText(/أضف مشرفًا/)).toBeTruthy();
+    expect(screen.queryByText(/الحد الأعلى|على الأكثر/)).toBeNull();
   });
 
   it('family settings send the edited version; another moderator\'s save in between reloads his version', async () => {

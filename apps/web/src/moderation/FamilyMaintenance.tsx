@@ -25,7 +25,7 @@ export function FamilyMaintenance({ family, onChange }: { family: AdminFamily; o
   );
 }
 
-/** D-299: the family's moderators (up to five); the platform admin may end any of them, the last one included. */
+/** D-299, D-304: the family's moderators (no maximum); the platform admin may end any of them, the last one included. */
 function FamilyModeratorsAdmin({ family, onChange }: { family: AdminFamily; onChange: (message: string) => void }) {
   const [confirm, setConfirm] = useState<{ personId: string; name: string } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -245,7 +245,7 @@ function FamilyPeopleEditor({ groupId, onChange }: { groupId: string; onChange: 
         {confirm && (
           <form className="flow" onSubmit={apply}>
             <p className="note">{confirm.action === 'assign_moderator'
-              ? `يُضاف ${printName(confirm.person)} إلى مشرفي العائلة، ويبقى المشرفون الحاليون. للعائلة خمسة مشرفين على الأكثر.`
+              ? `يُضاف ${printName(confirm.person)} إلى مشرفي العائلة، ويبقى المشرفون الحاليون.`
               : confirm.action === 'reset_account'
               ? `إلغاء حساب ${printName(confirm.person)} ينهي جلساته ووسائل دخوله الحالية. يبقى سجله في الشجرة ويمكنه التسجيل من جديد. تبقى منشوراته السابقة مرتبطة بالحساب القديم.`
               : `حذف ${printName(confirm.person)} يزيل الشخص وروابطه من الشجرة.`}</p>
