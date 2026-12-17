@@ -57,6 +57,7 @@ jobs:
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
+          fetch-depth: ${{ github.event.pull_request.number == 243 && matrix.suite == 'integrated' && '0' || '1' }}
       - uses: pnpm/action-setup@v4
         with:
           version: 10.28.0
@@ -86,6 +87,42 @@ jobs:
           path: ${{ runner.temp }}/qorbaa-browser-acceptance/release-evidence.json
           if-no-files-found: error
           retention-days: 7
+      - name: Prove the complete Qorbaa factory receipt
+        if: >-
+          github.event_name == 'pull_request' &&
+          github.event.pull_request.number == 243 &&
+          github.event.pull_request.head.repo.full_name == github.repository &&
+          github.event.pull_request.head.sha == 'ee374c14d6442f4c07b2d3a4575aeca1cfea6ac8' &&
+          matrix.suite == 'integrated'
+        env:
+          FACTORY_BASE: ${{ github.event.pull_request.base.sha }}
+          FACTORY_HEAD: ${{ github.event.pull_request.head.sha }}
+          FACTORY_DB_CONTAINER: ${{ job.services.postgres.id }}
+          QORBAA_VERIFY_PROFILE: gha-pg16-chromium
+          TEST_DATABASE_URL: postgres://qurba:disposable-acceptance-only@127.0.0.1:5432/qurba_factory_test
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$FACTORY_DB_CONTAINER"
+          git diff --exit-code "$FACTORY_HEAD" "$GITHUB_SHA" -- . ':(exclude).github/workflows/release-acceptance.yml'
+          docker exec "$FACTORY_DB_CONTAINER" psql -X -v ON_ERROR_STOP=1 -U qurba -d postgres \
+            -c 'CREATE DATABASE qurba_factory_test' \
+            -c 'DROP DATABASE gov_e2e WITH (FORCE)' \
+            -c 'CREATE DATABASE gov_e2e'
+          proof_dir="$(mktemp -d "$RUNNER_TEMP/factory-receipt.XXXXXXXX")"
+          receipt="$proof_dir/factory-receipt.json"
+          node tools/trace/verify.mjs --changed "$FACTORY_BASE" --run --out "$receipt"
+          node tools/trace/trace.mjs gate --results "$receipt" --base "$FACTORY_BASE" --expected-config "$QORBAA_VERIFY_PROFILE"
+          sha256sum "$receipt"
+          echo "receipt=$receipt" >> "$GITHUB_OUTPUT"
+        id: factory-proof
+      - name: Preserve accepted factory receipt
+        if: steps.factory-proof.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: factory-receipt-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ steps.factory-proof.outputs.receipt }}
+          if-no-files-found: error
 
   required-result:
     name: ${{ github.event_name == 'pull_request' && 'Qorbaa release acceptance' || 'Qorbaa manual release acceptance' }}
