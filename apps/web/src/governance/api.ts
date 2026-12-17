@@ -27,7 +27,7 @@ export const saveSettings = (family: string, mode: Mode | Rules, rules?: Rules, 
 
 // «مشرفو العائلة» (D-295 (5), D-299): /api/families/:id/moderators, outside the governance prefix.
 export interface FamilyModerator { personId: string | null; name: string; me: boolean; since: string }
-export interface FamilyModerators { family: string; name: string; max: number; canManage: boolean; moderators: FamilyModerator[] }
+export interface FamilyModerators { family: string; name: string; canManage: boolean; moderators: FamilyModerator[] }
 async function modCall<T>(path: string, method = 'GET', body?: unknown): Promise<T> {
   let r: Response;
   try { r = await fetch(`/api/families/${path}`, { method, credentials: 'same-origin', headers: { 'content-type': 'application/json' }, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) }); } catch { throw new ApiError(0, 'offline'); }
@@ -44,7 +44,6 @@ export function moderatorsErrorText(code: string): string {
     case 'person_invalid': return 'اختر قريبًا له حساب في قُربى، ومن أفراد العائلة بالنسب.';
     case 'person_restricted': return 'تعديلات هذا القريب مقيّدة في العائلة، فلا يكون مشرفًا حتى يُرفع التقييد.';
     case 'already_moderator': return 'هو من مشرفي العائلة أصلًا.';
-    case 'moderators_full': return 'للعائلة خمسة مشرفين، وهو الحد الأعلى. أزل أحدهم أولًا.';
     case 'last_moderator': return 'أنت آخر مشرف للعائلة. أضف مشرفًا آخر أولًا، ثم تنحَّ.';
     case 'not_moderator': return 'هذا لمشرفي العائلة.';
     case 'not_found': return 'لم يعد هذا المشرف في القائمة. حدّث الصفحة.';

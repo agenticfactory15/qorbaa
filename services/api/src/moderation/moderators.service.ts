@@ -7,13 +7,12 @@ import { personOfAccount } from '../persons/persons';
 import { hiddenFrom } from '../policy/presence';
 import { RolesService } from '../roles/roles.service';
 
-// D-295 (5), D-299: a family may have several moderators (amends D-070, D-085). Any moderator of the family adds a
-// verified member (active account, active lineage membership, no edit restriction in that family), up to MAX_MODERATORS;
+// D-295 (5), D-299, D-304: a family may have several moderators, with no maximum (amends D-070, D-085). Any moderator of
+// the family adds a verified member (active account, active lineage membership, no edit restriction in that family);
 // a moderator removes a co-moderator or steps down, never leaving the family without one (only the super admin may).
 // Every change locks the family row first, so two concurrent step-downs or adds cannot break the rules, and is audited.
 // The new or removed moderator and the other moderators are told in their inbox.
 
-export const MAX_MODERATORS = 5;
 type Db = Pool | PoolClient;
 const ID = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/;
 const bad = (error: string) => new BadRequestException({ error });
@@ -69,10 +68,9 @@ export class ModeratorsService {
     }
   }
 
-  private async grant(c: PoolClient, family: string, target: string, by: string, max: boolean) {
+  private async grant(c: PoolClient, family: string, target: string, by: string) {
     const now = await this.holders(c, family);
     if (now.some(h => h.account_id === target)) throw new ConflictException({ error: 'already_moderator' });
-    if (max && now.length >= MAX_MODERATORS) throw new ConflictException({ error: 'moderators_full', max: MAX_MODERATORS });
     const id = (await c.query<{ id: string }>(
       `insert into role_assignment (account_id, role, scope_type, scope_id, granted_by) values ($1, 'family_moderator', 'group', $2, $3) returning id`,
       [target, family, by])).rows[0]!.id;
@@ -106,7 +104,7 @@ export class ModeratorsService {
     if (!member) throw notFound();
     const names = await this.names(account, holders.map(h => h.person_id).filter((x): x is string => !!x));
     return {
-      family, name: g.name, max: MAX_MODERATORS, canManage: mine,
+      family, name: g.name, canManage: mine,
       moderators: holders.map(h => ({ personId: h.person_id, name: (h.person_id && names.get(h.person_id)) || 'مشرف', me: h.account_id === account, since: h.starts.toISOString() })),
     };
   }
@@ -128,7 +126,7 @@ export class ModeratorsService {
       const family = await this.lockFamily(c, familyIn);
       await this.requireModerator(c, account, family);
       const target = await this.eligible(c, family, personId);
-      await this.grant(c, family, target, account, true);
+      await this.grant(c, family, target, account);
       await this.roles.audit(c, account, 'moderator.add', `group:${family}`, { to: target });
       return { ok: true };
     });
@@ -175,7 +173,7 @@ export class ModeratorsService {
       await this.requireModerator(c, account, family);
       const target = await this.eligible(c, family, personId);
       if (target === account) throw bad('person_invalid');
-      await this.grant(c, family, target, account, false);
+      await this.grant(c, family, target, account);
       await this.end(c, family, account, account, false);
       await this.roles.audit(c, account, 'moderator.handover', `group:${family}`, { to: target });
       return { ok: true };
@@ -183,7 +181,7 @@ export class ModeratorsService {
   }
 
   // ---------- super admin (step-up checked by the controller) ----------
-  /** D-085/D-299: the super admin adds a moderator (no longer replaces them all), within the maximum. */
+  /** D-085/D-299: the super admin adds a moderator (no longer replaces them all); no maximum (D-304). */
   async adminAdd(admin: string, familyIn: unknown, personId: unknown) {
     if (typeof familyIn !== 'string' || typeof personId !== 'string') throw bad('invalid');
     return tx(this.pool, async c => {
@@ -192,7 +190,7 @@ export class ModeratorsService {
       if (!t.account_id) throw bad('person_invalid');
       const active = (await c.query(`select 1 from account where id = $1 and status = 'active'`, [t.account_id])).rowCount;
       if (!active) throw bad('person_invalid');
-      await this.grant(c, family, t.account_id, admin, true);
+      await this.grant(c, family, t.account_id, admin);
       await this.roles.audit(c, admin, 'admin.moderator_add', `group:${family}`, { to: t.account_id });
       return { ok: true };
     });
