@@ -128,7 +128,12 @@ export class PushService implements OnModuleInit, OnModuleDestroy {
         await c.query('delete from device where account_id = $1 and app_id is not distinct from $2 and endpoint = $3',
           [accountId, appId, b.oldEndpoint]);
       }
-      if (appId) await c.query('update family_app set first_install_at = coalesce(first_install_at, now()) where id = $1', [appId]);
+      if (appId) {
+        await c.query('update family_app set first_install_at = coalesce(first_install_at, now()) where id = $1', [appId]);
+        // D-302: a member eligible for this family app who has not chosen a main app yet (one family, never shown the
+        // choice) makes it his app here; without it delivery ignores every device bound to the family app.
+        await c.query('update account set selected_app_id = $2 where id = $1 and selected_app_id is null', [accountId, appId]);
+      }
     });
     return { ok: true };
   }

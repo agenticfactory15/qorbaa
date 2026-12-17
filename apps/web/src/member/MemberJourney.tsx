@@ -127,6 +127,9 @@ export function MemberJourney({ entry, fallback }: { entry: Entry; fallback?: Re
       if (me) {
         setSigned(true);
         const next = await outcome(true);
+        // Owner report 2026-12-17 (D-302): in the browser, a family that asks for the app keeps a signed-in member on the
+        // install screen (also after he removed the app); only the installed app goes on to the welcome or the home page.
+        if (!installed && mandatory && entry.kind !== 'personal' && (next === 'continue' || next === 'welcome')) return settle(inApp ? 'wa-open' : 'invite');
         if (next !== 'continue') return settle(next);
         // Owner report 2026-12-13 (slowness): a signed-in member on the app's home goes straight to it, now and on every
         // later page (no splash, no journey): the device counts as welcomed for this app.
@@ -463,9 +466,10 @@ function PushDenied({ app, mandatory, general, onGranted, onSkip }: { app: HostB
   const [asked, setAsked] = useState(false);
   const [still, setStill] = useState(false);
   const [busy, setBusy] = useState(false);
+  // Owner report 2026-12-17 (D-302): every tap asks the browser again (it shows its question when the setting allows it,
+  // and answers at once when notifications are still blocked in the phone's or the browser's settings).
   const retry = async () => {
     setStill(false);
-    if (permission() !== 'granted') { setStill(true); return; }
     setBusy(true);
     const r = await enableDeviceLocalPush();
     setBusy(false);
@@ -477,10 +481,11 @@ function PushDenied({ app, mandatory, general, onGranted, onSkip }: { app: HostB
       <MTitle>لم يتم تفعيل إشعارات العائلة</MTitle>
       {mandatory ? <>
         <p className="lead">اختارت عائلتك تفعيل الإشعارات عند الانضمام إلى تطبيقها. تستطيع تفعيلها من إعدادات جوالك، أو المتابعة عبر قُربى العام.</p>
+        {/* Owner report 2026-12-17 (D-302): the way to turn them on comes first; general Qurba stays as the way out. */}
         <div className="m-actions">
-          <a className="btn primary" href={general}>تابع عبر قربى العام</a>
-          <button type="button" className="btn quiet" onClick={() => setHelp(true)}>كيف أفعّلها؟</button>
-          <button type="button" className="btn quiet" disabled={busy} onClick={() => void retry()}>فعّلتها، أعد المحاولة</button>
+          <button type="button" className="btn primary" onClick={() => setHelp(true)}>كيف أفعّلها؟</button>
+          <button type="button" className="btn quiet" disabled={busy} onClick={() => void retry()}>{busy ? 'لحظة…' : 'فعّلتها، أعد المحاولة'}</button>
+          <a className="btn quiet" href={general}>تابع عبر قربى العام</a>
         </div>
         {still && <p className="alert" role="alert">ما زالت الإشعارات موقوفة في إعدادات جوالك.</p>}
         {!asked ? <button type="button" className="link-btn m-link" onClick={async () => { setAsked(true); await recordPushException(app.id!, 'accessibility_barrier'); }}>لدي عائق يمنعني من تفعيلها</button>

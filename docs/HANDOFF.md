@@ -15,6 +15,15 @@
 
 Summary: Integrated R1 release candidate is consolidated on branch `integration/family-apps-r1` (migrations `063–073`, covering `#240–#255` plus owner decisions `U-1..U-8`, `D-280..D-288`, complete `GAP-R5` / `#223` Stages 2–5, E3 consolidation, `U-4` security review & remediation, DB upgrade `001–062 -> 063–073`, 100k GEDCOM benchmark, Chromium Playwright/axe/`U-8` SW verification, and [FAMILY-APPS-INFRA-PLAN.md](operations/FAMILY-APPS-INFRA-PLAN.md)). Nothing is merged to `main` or deployed to production; remaining release gates are physical iOS/Android device verification (`U-2`), Codex verification (`U-4`), and owner-authorized merge/cutover (`U-3`, `U-6`).
 
+## 2026-12-17 · Family link, notification retry and push delivery (D-302, branch `claude/project-thread-xsyhax`)
+
+- **Install screen:** `Root.tsx` routes the bare family address to the journey for a mandatory family even when the device was welcomed; `MemberJourney.tsx` keeps a signed-in member in the browser on the install screen (mandatory families only). Optional families are unchanged.
+- **Retry:** `PushDenied.retry` always calls `enableDeviceLocalPush` (which asks the permission); `PushRevoked` «فعّلتها» asks too. Mandatory push-denied: «كيف أفعّلها؟» first, general Qorbaa as a quiet link. `parts.tsx` `SettingsSteps` names Chrome's site settings on Android.
+- **Delivery fault (server):** `PushService.subscribe` sets `account.selected_app_id` to the family app when it is empty. Before this, a member of one family app never had it set (only `ChooseApp` and the «اختر هذا التطبيق تطبيقًا أساسيًا» button set it), so `deliveryContext` returned no app and every family-app device was skipped as `no_device`. Existing members heal when the app next opens with permission granted (`syncPushRegistration` subscribes again).
+- **Tests:** `apps/web/src/__tests__/MemberInstallPushD302.test.tsx`, `services/api/test/d302-family-push-delivery.test.ts`. Not run locally (no `node_modules` in the session); CI runs both suites.
+- **Not verified:** a real Android phone (install, removal, a blocked address in Chrome), and production data (how many members have an empty `selected_app_id`).
+- **Remaining cases where no push is sent (by design or setup):** permission denied or blocked on the phone (no subscription exists); category turned off in «الإشعارات»; account not active; family app not published or its entitlement ended, or `FAMILY_APPS_ENABLED` off; announcement to a member no longer in the family; a member's own actions; messages from someone he blocked; session revoked or not seen for 90 days; the push service answered 404/410 (device removed; needs a new subscription); missing VAPID keys or `PUSH_WORKER` off.
+
 ## 2026-12-16 · Owner notes: family-app logo, join retry, family field, bar colour (branch `fix/owner-notes-1216`)
 
 - **New logo not reaching the app (still old after reinstalling, while the in-app top bar showed the new one):**

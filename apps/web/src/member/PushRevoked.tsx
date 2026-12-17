@@ -29,8 +29,11 @@ export function PushRevoked({ onClose }: { onClose: () => void }) {
       {app?.mandatoryPush && <p className="note">اختارت عائلتك أن تكون الإشعارات جزءًا من الانضمام إلى تطبيقها.</p>}
       <div className="m-actions">
         <button type="button" className="btn primary" onClick={() => setHelp(true)}>كيف أعيد تفعيلها؟</button>
-        <button type="button" className="btn quiet" onClick={() => {
-          if (typeof Notification !== 'undefined' && Notification.permission === 'granted') { void syncPush(app?.id); onClose(); }
+        {/* Owner report 2026-12-17 (D-302): the tap asks the browser again; it answers at once while still blocked. */}
+        <button type="button" className="btn quiet" onClick={async () => {
+          if (typeof Notification === 'undefined') { setStill(true); return; }
+          const perm = Notification.permission === 'granted' ? 'granted' : await Notification.requestPermission().catch(() => Notification.permission);
+          if (perm === 'granted') { void syncPush(app?.id); onClose(); }
           else setStill(true);
         }}>فعّلتها</button>
         <button type="button" className="btn quiet small m-later" onClick={later}>لاحقًا</button>
