@@ -64,7 +64,7 @@ describe('D-307 admin families page', () => {
     expect(panel.textContent).toContain('فهد بن عبدالله بن إبراهيم');
     expect(screen.queryByRole('button', { name: 'أوقف الحساب' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'أعِد الحساب' })).toBeNull();
-    expect(screen.getAllByRole('button', { name: 'ألغِ حساب قُربى' })).toHaveLength(0);
+    expect(screen.queryAllByRole('button', { name: 'ألغِ حساب قُربى' })).toHaveLength(0);
     expect(screen.getAllByRole('button', { name: 'أنهِ إشرافه' }).length).toBe(2);
   });
 
