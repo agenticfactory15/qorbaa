@@ -1,0 +1,14 @@
+[
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.qorbaa",
+      "sha256_cert_fingerprints": [
+        "54:CB:9F:CB:DF:56:86:C1:84:81:6D:4E:4D:D1:2C:C4:4E:1E:F4:C3:65:B2:67:BB:99:F3:6F:58:01:FD:D1:02"
+      ]
+    }
+  }
+]
