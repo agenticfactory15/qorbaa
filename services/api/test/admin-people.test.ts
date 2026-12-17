@@ -31,6 +31,7 @@ describe.skipIf(!testUrl)('admin family page: four-part names, person details an
     // A woman: the admin already saw her name and her father's here (D-165); only the grandfather and the family are added.
     const { body: noura } = await http().get(base).query({ q: 'نورة' }).set('cookie', a).expect(200);
     expect(noura).toEqual([expect.objectContaining({ id: P().noura, fullName: 'نورة عبدالله إبراهيم الاصطناعي' })]);
+    await verified(ctx, 'noura');
     await http().post('/api/admin/moderators').set('cookie', a).send({ groupId: g, personId: P().noura }).expect(200);
     const fam = (await http().get('/api/admin/families').set('cookie', a).expect(200)).body.find((f: { id: string }) => f.id === g);
     expect(fam.moderators).toContainEqual({ personId: P().noura, name: 'نورة', fullName: 'نورة عبدالله إبراهيم الاصطناعي' });
