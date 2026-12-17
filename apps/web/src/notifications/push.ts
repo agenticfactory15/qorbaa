@@ -19,6 +19,9 @@ export interface PushConfig { enabled: boolean; publicKey: string | null }
 const ua = () => (typeof navigator !== 'undefined' ? navigator.userAgent : '');
 export const isIos = () => /iPhone|iPad|iPod/.test(ua());
 export const isAndroid = () => /Android/.test(ua());
+/** D-302 (owner report 2026-12-17, Edge): Android with a browser other than Google Chrome (Edge, Samsung Internet, Firefox,
+ *  Opera…). Notifications are tested with Chrome there, so these screens suggest installing the app from Chrome. */
+export const isAndroidOtherBrowser = () => isAndroid() && (!/Chrome\//.test(ua()) || /EdgA|OPR|SamsungBrowser|YaBrowser|MiuiBrowser|HuaweiBrowser|UCBrowser|Firefox|; wv\)/.test(ua()));
 export const isStandalone = () => typeof window !== 'undefined' && (window.matchMedia?.('(display-mode: standalone)').matches || (navigator as Navigator & { standalone?: boolean }).standalone === true);
 const supported = () => typeof window !== 'undefined' && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
 const b64ToBytes = (s: string) => { const p = '='.repeat((4 - (s.length % 4)) % 4); const raw = atob((s + p).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from(raw, c => c.charCodeAt(0)); };

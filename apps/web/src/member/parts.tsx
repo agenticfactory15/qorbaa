@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { toArabicDigits } from '@qurba/calendar';
 import { AppBrandIcon, type HostBrandingInput } from '../family-apps/branding';
 import { Icon } from '../frame/Icon';
-import { isAndroid, isIos, isStandalone } from '../notifications/push';
+import { isAndroid, isAndroidOtherBrowser, isIos, isStandalone } from '../notifications/push';
 
 // #265 P1: the shared pieces of the relative's journey in a family app (prototype member.tsx): the family's brand, the
 // screen shell, a bottom sheet for help, and the little rules every screen uses (device, invite paths, the general site).
@@ -66,6 +66,15 @@ export function SettingsSteps() {
   );
   // Owner report 2026-12-17 (D-302): on Android a block kept in Chrome's site settings outlives removing the app, so the
   // steps name Chrome's setting too; in the browser (no app on the phone) they name only that one.
+  // D-302 (Edge report): another browser on Android has no «⋮ > Chrome» menu; name the page's own settings and the browser
+  // app's notifications, which Android can turn off for the whole browser.
+  if (isAndroidOtherBrowser()) return (
+    <ol className="m-steps">
+      <li>افتح عنوان تطبيق العائلة في المتصفح الذي ثبّتّه منه، واضغط رمز القفل بجانب العنوان، ثم «الأذونات» أو «إعدادات الموقع»، واجعل «الإشعارات» «السماح».</li>
+      <li>في إعدادات الجوال: «التطبيقات» ثم اسم المتصفح ثم «الإشعارات»، وتأكد أنها مفعّلة.</li>
+      <li>عد إلى التطبيق واضغط «فعّلتها».</li>
+    </ol>
+  );
   if (isAndroid()) return isStandalone() ? (
     <ol className="m-steps">
       <li>اضغط مطولًا على أيقونة تطبيق العائلة، ثم اختر «معلومات التطبيق».</li>
@@ -100,4 +109,10 @@ export function generalHref(app: HostBrandingInput | null, invitePath: string | 
 export function centralHref(app: HostBrandingInput | null, path: string) {
   const base = app?.centralOrigin && /^https?:\/\/[a-z0-9.-]+(?::[0-9]+)?$/i.test(app.centralOrigin) ? app.centralOrigin : '';
   return `${base}${path}`;
+}
+
+/** D-302 (owner report 2026-12-17, Edge): on Android with another browser, suggest installing the app from Chrome. */
+export function ChromeAdvice() {
+  if (!isAndroidOtherBrowser()) return null;
+  return <p className="hint">إشعارات تطبيق العائلة مجرَّبة على Chrome في أندرويد. إن لم تعمل في متصفحك، افتح هذا الرابط في Chrome وثبّت التطبيق منه.</p>;
 }

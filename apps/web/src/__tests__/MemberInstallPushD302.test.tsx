@@ -84,3 +84,43 @@ describe('D-302 push-denied: the retry asks again', () => {
     expect(within(help).queryByText(/معلومات التطبيق/)).toBeNull();
   });
 });
+
+// Owner report 2026-12-17 (Edge on Android): another browser gets the advice to install from Chrome, and a permission that
+// was allowed but could not register the phone no longer reads as «still blocked».
+const EDGE = 'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Mobile Safari/537.36 EdgA/159.0.0.0';
+const asEdge = () => Object.defineProperty(navigator, 'userAgent', { configurable: true, get: () => EDGE });
+const ADVICE = 'إشعارات تطبيق العائلة مجرَّبة على Chrome في أندرويد. إن لم تعمل في متصفحك، افتح هذا الرابط في Chrome وثبّت التطبيق منه.';
+
+describe('D-302 another browser on Android (Edge)', () => {
+  it('the install screen advises installing from Chrome in Edge', async () => {
+    const w = boot({ mandatory: true });
+    asEdge();
+    w.render(FAMILY_PATH);
+    await heading('عائلتك على جوالك');
+    expect(screen.getByText(ADVICE)).toBeTruthy();
+  });
+
+  it('Chrome on Android gets no such advice', async () => {
+    boot({ mandatory: true }).render(FAMILY_PATH);
+    await heading('عائلتك على جوالك');
+    expect(screen.queryByText(ADVICE)).toBeNull();
+  });
+
+  it('allowed but not registered: says so instead of «still blocked», with the Chrome advice and the browser\'s own steps', async () => {
+    const w = boot({ installed: true, mandatory: true, permissionAnswer: 'denied', subscribeFailures: 99 });
+    asEdge();
+    w.render(FAMILY_PATH);
+    await heading('لا تفوّتك أخبار من تحب');
+    await tap('فعّل الإشعارات');
+    await heading('لم يتم تفعيل إشعارات العائلة');
+    expect(screen.getByText(ADVICE)).toBeTruthy();
+    w.opts.permissionAnswer = 'granted';
+    await tap('فعّلتها، أعد المحاولة');
+    await screen.findByText('سمحتَ بالإشعارات، لكن تعذّر تسجيل جوالك لاستقبالها من هذا المتصفح.');
+    expect(screen.queryByText('ما زالت الإشعارات موقوفة في إعدادات جوالك.')).toBeNull();
+    await tap('كيف أفعّلها؟');
+    const help = await screen.findByRole('dialog');
+    expect(within(help).getByText(/رمز القفل/)).toBeTruthy();
+    expect(within(help).queryByText(/Chrome/)).toBeNull();
+  });
+});

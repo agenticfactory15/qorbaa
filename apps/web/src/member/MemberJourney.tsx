@@ -11,7 +11,7 @@ import { getInvite, notMe, NotFound, relativesConfirm, verifyFather, type Invite
 import { answerClaim, claim, joinErrorText, joinStatus, linkInfo, match, type ClaimName, type JoinChallenge, type JoinStatus } from '../join/api';
 import { bindPendingPush, dropPendingBind, enableDeviceLocalPush, flushPushException, hasPendingBind, isAndroid, isIos, isStandalone, pushConfig, recordPushException } from '../notifications/push';
 import { PROOF_MIN, WelcomeBody } from './WelcomeBody';
-import { ar, attemptsText, Brand, BrandIcon, centralHref, generalHref, HelpSheet, MScreen, MTitle, nameOf, SettingsSteps, shortOf } from './parts';
+import { ar, attemptsText, Brand, BrandIcon, centralHref, ChromeAdvice, generalHref, HelpSheet, MScreen, MTitle, nameOf, SettingsSteps, shortOf } from './parts';
 import { track } from '../frame/analytics';
 
 // #265 P1: the relative's journey in a family app, as the approved prototype (member.tsx, U03/U04) shows it, built on the
@@ -368,6 +368,7 @@ function Invite({ app, total, mandatory, general, onBrowser }: { app: HostBrandi
         <div className="m-actions"><button type="button" className="btn primary" onClick={() => void install()}>ثبّت تطبيق عائلتك وانضم إليهم</button></div>
         {cancelled && <p className="note" role="status">لم يُثبّت التطبيق. تستطيع تثبيته متى شئت من هذه الصفحة.</p>}
         {d === 'android' && <p className="hint">إن لم تظهر نافذة التثبيت: من قائمة <b>⋮</b> اختر <b>«تثبيت التطبيق»</b>.</p>}
+        {d === 'android' && <ChromeAdvice />}
         {d === 'iphone' && <p className="hint">في الآيفون: زر المشاركة ثم «إضافة إلى الشاشة الرئيسية».</p>}
         {!mandatory ? <button type="button" className="link-btn m-link" onClick={onBrowser}>أو تابع في المتصفح دون تثبيت</button>
           : <>
@@ -464,7 +465,9 @@ function Push({ app, mandatory, installed, onDone }: { app: HostBrandingInput; m
 function PushDenied({ app, mandatory, general, onGranted, onSkip }: { app: HostBrandingInput; mandatory: boolean; general: string; onGranted: () => void; onSkip: () => void }) {
   const [help, setHelp] = useState(false);
   const [asked, setAsked] = useState(false);
-  const [still, setStill] = useState(false);
+  // D-302 (Edge report): «blocked» while the permission is refused; «failed» when it was allowed but this browser could
+  // not register the phone for notifications (the screen said «still blocked» for both).
+  const [still, setStill] = useState<false | 'blocked' | 'failed'>(false);
   const [busy, setBusy] = useState(false);
   // Owner report 2026-12-17 (D-302): every tap asks the browser again (it shows its question when the setting allows it,
   // and answers at once when notifications are still blocked in the phone's or the browser's settings).
@@ -473,7 +476,7 @@ function PushDenied({ app, mandatory, general, onGranted, onSkip }: { app: HostB
     setBusy(true);
     const r = await enableDeviceLocalPush();
     setBusy(false);
-    if (r === 'on') onGranted(); else setStill(true);
+    if (r === 'on') onGranted(); else setStill(r === 'error' ? 'failed' : 'blocked');
   };
   return (
     <MScreen>
@@ -487,11 +490,14 @@ function PushDenied({ app, mandatory, general, onGranted, onSkip }: { app: HostB
           <button type="button" className="btn quiet" disabled={busy} onClick={() => void retry()}>{busy ? 'لحظة…' : 'فعّلتها، أعد المحاولة'}</button>
           <a className="btn quiet" href={general}>تابع عبر قربى العام</a>
         </div>
-        {still && <p className="alert" role="alert">ما زالت الإشعارات موقوفة في إعدادات جوالك.</p>}
+        {still === 'blocked' && <p className="alert" role="alert">ما زالت الإشعارات موقوفة في إعدادات جوالك.</p>}
+        {still === 'failed' && <p className="alert" role="alert">سمحتَ بالإشعارات، لكن تعذّر تسجيل جوالك لاستقبالها من هذا المتصفح.</p>}
+        <ChromeAdvice />
         {!asked ? <button type="button" className="link-btn m-link" onClick={async () => { setAsked(true); await recordPushException(app.id!, 'accessibility_barrier'); }}>لدي عائق يمنعني من تفعيلها</button>
           : <p className="note" role="status">سجّلنا طلبك للمراجعة. الرفض لا يمنح استثناءً تلقائيًا، وقُربى العام متاح لك في الأثناء.</p>}
       </> : <>
         <p className="lead">تستطيع تفعيلها لاحقًا من إعدادات جوالك.</p>
+        <ChromeAdvice />
         <div className="m-actions">
           <button type="button" className="btn primary" onClick={onSkip}>تابع دون إشعارات</button>
           <button type="button" className="btn quiet" onClick={() => setHelp(true)}>كيف أفعّلها؟</button>
@@ -517,6 +523,7 @@ function PushFail({ app, onOk, onGiveUp }: { app: HostBrandingInput; onOk: () =>
       <Brand app={app} />
       <MTitle>تعذّر تفعيل الإشعارات الآن</MTitle>
       <p className="lead">المشكلة مؤقتة من جهة خدمة الإشعارات، وليست منك.</p>
+      <ChromeAdvice />
       <div className="m-actions">
         {tries < 2 ? <button type="button" className="btn primary" disabled={busy} onClick={() => void retry()}>{busy ? 'نحاول…' : 'أعد المحاولة'}</button>
           : <button type="button" className="btn primary" onClick={onGiveUp}>تابع الآن، ونعيد التفعيل لاحقًا</button>}
