@@ -15,6 +15,14 @@
 
 Summary: Integrated R1 release candidate is consolidated on branch `integration/family-apps-r1` (migrations `063–073`, covering `#240–#255` plus owner decisions `U-1..U-8`, `D-280..D-288`, complete `GAP-R5` / `#223` Stages 2–5, E3 consolidation, `U-4` security review & remediation, DB upgrade `001–062 -> 063–073`, 100k GEDCOM benchmark, Chromium Playwright/axe/`U-8` SW verification, and [FAMILY-APPS-INFRA-PLAN.md](operations/FAMILY-APPS-INFRA-PLAN.md)). Nothing is merged to `main` or deployed to production; remaining release gates are physical iOS/Android device verification (`U-2`), Codex verification (`U-4`), and owner-authorized merge/cutover (`U-3`, `U-6`).
 
+## 2026-12-17 · Tree shows edits at once; adding a son under a known father (D-305, branch `claude/project-thread-qlrhg0`)
+
+- **Tree not updating after an edit:** «ليست من هذه العائلة؟ غيّر العائلة» in `FactsSheet` saved the leave but never told `TreeScreen`; it now calls the new `onChanged`. `TreeScreen.load` keeps only the newest answer (a counter), and the person, «الجدد» and the drawn/list branch (`BranchView` `stamp`) are read again on `visibilitychange`/`pageshow` (quiet: no scroll, no error screen).
+- **Family not in Qorbaa:** `RelativeFamilyMatch` takes `onSaveFamilyName`; when the search finds no family it offers «احفظ «…» اسمًا للعائلة», which saves `names.family` through the editor's normal `PUT /facts` (`submit(null, family)`).
+- **Adding a son («له والد أو والدة مسجّلة» and «يطلب اسم الأب»):** the web never sends the known father's name for a son, so the server matched any same-named man in the family. `relatives.service.ts` now puts the known father's given name in `typed` when nothing was typed and the parents are known (child: the node and the other parent; sibling: the shared father and mother), and `matchRelative` takes `parents` and skips any candidate with another non-disputed parent of the same gender. Cross-family requests (D-293) now carry that father's name too.
+- **Tests:** `services/api/test/relatives-known-parent.test.ts` (5, all fail on the old code, the first with the owner's exact error) and `apps/web/src/__tests__/TreeRefreshAfterEdit.test.tsx` (3, all fail on the old code).
+- **Not verified:** the owner's own data (no database access); on a real phone, the refresh on return to the app.
+
 ## 2026-12-17 · No maximum on family moderators (D-304, branch `claude/project-thread-xypktr`)
 
 - The owner removed the D-299 default of five moderators per family. `ModeratorsService` no longer has `MAX_MODERATORS` or the `moderators_full` refusal, and `GET /api/families/:id/moderators` no longer returns `max`. The web section «مشرفو العائلة» always offers the add search to a moderator and says only how many moderators there are; the admin confirmation no longer says «خمسة على الأكثر». No migration: the limit was never in the database.
