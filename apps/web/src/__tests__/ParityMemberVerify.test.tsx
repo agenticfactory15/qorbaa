@@ -80,7 +80,7 @@ describe('challenge: «وجدنا مكانًا مطابقًا لاسمك»', () 
     await answerQuestion('خطأ');
     expect((await screen.findByRole('alert')).textContent).toBe('الإجابة لا تطابق ما لدينا. بقيت محاولتان.');
     expect((screen.getByLabelText(QUESTION) as HTMLInputElement).value).toBe('');
-    await answerQuestion('خطأ آخر');
+    await answerQuestion('خاطئ');
     await screen.findByText('الإجابة لا تطابق ما لدينا. بقيت محاولة واحدة.');
     expect(noHeading('احفظ حسابك')).toBeNull();
   });

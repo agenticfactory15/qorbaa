@@ -155,7 +155,7 @@ describe('public journey', () => {
     fireEvent.change(screen.getByLabelText(/^اسم أبيك/), { target: { value: 'خالد' } });
     fireEvent.click(screen.getByRole('button', { name: 'ابحث عن مكاني' }));
     fireEvent.click(await screen.findByRole('button', { name: 'اطلب التحقق' }));
-    fireEvent.change(await screen.findByLabelText(question.prompt), { target: { value: 'اسم مختلف' } });
+    fireEvent.change(await screen.findByLabelText(question.prompt), { target: { value: 'مختلف' } });
     fireEvent.click(screen.getByRole('button', { name: 'تحقّق' }));
     expect(await screen.findByRole('status')).toBeTruthy();
     fireEvent.change(screen.getByLabelText(question.prompt), { target: { value: 'هدى' } });
