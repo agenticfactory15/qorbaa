@@ -38,7 +38,7 @@ describe.skipIf(!url)('personal invitation (UX-SPEC §8.1)', () => {
     const t = await newInvite();
     const r = await http().get(`/api/invites/${t}`);
     expect(r.status).toBe(200);
-    expect(r.body).toEqual({ kind: 'personal', state: 'open', inviteeName: 'فهد', inviterName: 'خالد', givenName: 'فهد', familyName: 'الاصطناعي', attemptsLeft: 3, returning: false, checkWith: 'father' });
+    expect(r.body).toEqual({ kind: 'personal', state: 'open', inviteeName: 'فهد', inviterName: 'خالد', givenName: 'فهد', familyName: 'الاصطناعي', attemptsLeft: 10, returning: false, checkWith: 'father' });
     expect(JSON.stringify(r.body)).not.toContain('عبدالله');
   });
 
@@ -71,8 +71,8 @@ describe.skipIf(!url)('personal invitation (UX-SPEC §8.1)', () => {
 
     it('with neither father nor husband (nor a child) known there is no safe question: the relatives confirm instead (GAP-R3)', async () => {
       const t = await wife(false);
-      expect((await http().get(`/api/invites/${t}`)).body).toMatchObject({ fallback: 'relatives_confirm', attemptsLeft: 3 });
-      expect((await http().post(`/api/invites/${t}/verify`).send({ fatherName: 'فهد' })).body).toMatchObject({ verified: false, fallback: 'relatives_confirm', attemptsLeft: 3 });
+      expect((await http().get(`/api/invites/${t}`)).body).toMatchObject({ fallback: 'relatives_confirm', attemptsLeft: 10 });
+      expect((await http().post(`/api/invites/${t}/verify`).send({ fatherName: 'فهد' })).body).toMatchObject({ verified: false, fallback: 'relatives_confirm', attemptsLeft: 10 });
     });
   });
 
@@ -105,9 +105,9 @@ describe.skipIf(!url)('personal invitation (UX-SPEC §8.1)', () => {
     expect((await pool.query('select count(*)::int as n from account')).rows[0].n).toBe(2);
   });
 
-  it('locks after three wrong names, and the right name no longer works', async () => {
+  it('locks after ten wrong names (D-303), and the right name no longer works', async () => {
     const t = await newInvite();
-    for (const left of [2, 1, 0]) {
+    for (const left of [9, 8, 7, 6, 5, 4, 3, 2, 1, 0]) {
       const r = await http().post(`/api/invites/${t}/verify`).send({ fatherName: 'سعد' });
       expect(r.body).toMatchObject({ verified: false, attemptsLeft: left });
     }

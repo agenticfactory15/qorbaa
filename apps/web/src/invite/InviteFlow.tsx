@@ -7,6 +7,7 @@ import { BrandHeader, useHostBranding } from '../family-apps/branding';
 import { getInvite, notMe, NotFound, relativesConfirm, verifyFather, type InviteView } from './api';
 import { track } from '../frame/analytics';
 import { markJustJoined } from '../member/WelcomeBody';
+import { EDIT_TYPED, FIRST_NAME_ONLY, firstNameLabel, KEEP_TYPED, moreThanFirstName } from './firstName';
 
 // Personal invitation, steps 1–3 and 3d («احفظ دخولك») of UX-SPEC §8.1. Step 4 (profile questions) and 5 (first step)
 // come next; until they exist the verified screen shows no button that leads nowhere (no fake features).
@@ -29,8 +30,11 @@ export function InviteFlow({ token }: { token: string }) {
   const [view, setView] = useState<InviteView | null>(null);
   const [father, setFather] = useState('');
   const [mismatch, setMismatch] = useState(false);
+  /** D-303: he typed more than one word and is asked whether it is the first name only. */
+  const [confirmWords, setConfirmWords] = useState(false);
   const [busy, setBusy] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
+  const answer = useRef<HTMLInputElement>(null);
 
   const show = (v: InviteView, next?: Screen) => {
     setView(v);
@@ -44,6 +48,8 @@ export function InviteFlow({ token }: { token: string }) {
   async function onVerify(e: FormEvent) {
     e.preventDefault();
     if (!father.trim() || busy) return;
+    if (moreThanFirstName(father) && !confirmWords) { setConfirmWords(true); return; }
+    setConfirmWords(false);
     setBusy(true);
     try {
       const r = await verifyFather(token, father);
@@ -107,15 +113,17 @@ export function InviteFlow({ token }: { token: string }) {
             : <p className="lead">دعاك <b>{v.inviterName}</b> إلى قُربى، لتصل أهلك وتتابع أخبار العائلة.</p>}
           <p>هذه الدعوة لـ<b>{v.givenName}</b>{v.familyName ? <> من عائلة <b>{v.familyName}</b></> : null}.</p>
           <label className="field">
-            <span>{`اكتب اسم ${CHECK_WORD[v.checkWith ?? 'father']} للتحقق (الاسم الأول فقط)`}</span>
-            <input value={father} onChange={e => { setFather(e.target.value); setMismatch(false); }} autoComplete="off" autoCapitalize="off" enterKeyHint="done" aria-invalid={mismatch} aria-describedby={mismatch ? 'mismatch' : undefined} />
+            <span>{firstNameLabel(CHECK_WORD[v.checkWith ?? 'father'])}</span>
+            <input ref={answer} value={father} onChange={e => { setFather(e.target.value); setMismatch(false); setConfirmWords(false); }} autoComplete="off" autoCapitalize="off" enterKeyHint="done" aria-invalid={mismatch} aria-describedby={mismatch ? 'mismatch' : undefined} />
           </label>
+          {confirmWords && <p className="note" role="alert">{FIRST_NAME_ONLY}</p>}
           {mismatch && (
             <p id="mismatch" className="alert" role="alert">
               الاسم لا يطابق ما في الشجرة. {v.attemptsLeft === 1 ? 'بقيت محاولة واحدة.' : `بقيت ${v.attemptsLeft === 2 ? 'محاولتان' : `${v.attemptsLeft} محاولات`}.`}
             </p>
           )}
-          <button type="submit" className="btn primary" disabled={busy || !father.trim()}>{busy ? 'جارٍ التحقق…' : 'تحقّق'}</button>
+          <button type="submit" className="btn primary" disabled={busy || !father.trim()}>{busy ? 'جارٍ التحقق…' : confirmWords ? KEEP_TYPED : 'تحقّق'}</button>
+          {confirmWords && <button type="button" className="btn quiet" onClick={() => { setConfirmWords(false); answer.current?.focus(); }}>{EDIT_TYPED}</button>}
           <button type="button" className="btn quiet" onClick={onNotMe} disabled={busy}>هذه الدعوة ليست لي</button>
         </form>
       )}
@@ -162,7 +170,7 @@ export function InviteFlow({ token }: { token: string }) {
           <p className="lead">
             {v.state === 'used' && <>لا يمكن الدخول من هذا الرابط. إذا سبق أن حفظت طريقة دخولك، فاختر <a href={signInHref()}>«تسجيل الدخول»</a>. إذا لم تحفظ دخولك، اطلب دعوة جديدة ممن أرسل لك الرابط.</>}
             {v.state === 'expired' && <>روابط الدعوة صالحة أربعة عشر يومًا. اطلب من <b>{v.inviterName}</b> رابطًا جديدًا.</>}
-            {v.state === 'locked' && <>انتهت المحاولات الثلاث. اطلب من <b>{v.inviterName}</b> مراجعة بياناتك في الشجرة.</>}
+            {v.state === 'locked' && <>انتهت محاولات التحقق. اطلب من <b>{v.inviterName}</b> مراجعة بياناتك في الشجرة.</>}
           </p>
           {v.state === 'locked' && askReview && <a className="btn primary" href={askReview} target="_blank" rel="noopener">اطلب من {v.inviterName} مراجعة بياناتك</a>}
           {v.state !== 'locked' && <WaysOut />}

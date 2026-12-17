@@ -15,6 +15,14 @@
 
 Summary: Integrated R1 release candidate is consolidated on branch `integration/family-apps-r1` (migrations `063–073`, covering `#240–#255` plus owner decisions `U-1..U-8`, `D-280..D-288`, complete `GAP-R5` / `#223` Stages 2–5, E3 consolidation, `U-4` security review & remediation, DB upgrade `001–062 -> 063–073`, 100k GEDCOM benchmark, Chromium Playwright/axe/`U-8` SW verification, and [FAMILY-APPS-INFRA-PLAN.md](operations/FAMILY-APPS-INFRA-PLAN.md)). Nothing is merged to `main` or deployed to production; remaining release gates are physical iOS/Android device verification (`U-2`), Codex verification (`U-4`), and owner-authorized merge/cutover (`U-3`, `U-6`).
 
+## 2026-12-17 · Personal invitation check: «الاسم الأول», a question on more than one word, ten tries (D-303, branch `claude/project-thread-bfimiv`)
+
+- Field label «الاسم الأول لـ<relative> للتحقق» in `invite/InviteFlow.tsx` (qorbaa.com) and `member/MemberJourney.tsx` (family apps); still matches the deployment browser check (`/اسم.*والدك للتحقق/`).
+- More than one word after `normalizeName` (so «عبد الله» is one) asks «نعم، هذا هو الاسم الأول» / «أعدّل الاسم» before anything is sent (`invite/firstName.ts`).
+- `MAX_ATTEMPTS` 3 → 10 in `services/api/src/invites/invites.service.ts`; API tests updated; new web test `InviteFirstNameD303.test.tsx`.
+- Not changed: public family link and name search (D-296). Owner to decide whether the one-word question should also show there.
+- Tests: not run locally (no dependencies installed in this session); CI on the PR is the evidence.
+
 ## 2026-12-16 · Owner notes: family-app logo, join retry, family field, bar colour (branch `fix/owner-notes-1216`)
 
 - **New logo not reaching the app (still old after reinstalling, while the in-app top bar showed the new one):**

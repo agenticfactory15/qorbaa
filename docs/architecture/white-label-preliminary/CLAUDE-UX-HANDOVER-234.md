@@ -19,7 +19,7 @@
 - **`/f/:slug` Existing Non-Lineage Relative (Amended `D-169`):** If a non-lineage relative already recorded in the family tree (daughter's child, spouse, etc.) opens `/f/:slug`, **match and verify them directly — do NOT treat them as missing or require a new personal invite**. Bind to their single account/person, route to general Qorbaa (or own eligible paternal app), preserve authorized relations, grant **zero** inviting-family lineage membership/fund/admin/app eligibility, and show the family/app creation CTA.
 - **Shared Verification Screen (`A04` + `GAP-R3`):**
   - Accepts **both men's and women's names** on both `/i/:token` and `/f/:slug` via free-text input (never display the name, partial hint, or revealing options; never ask unanswerable or pre-entered/invite-disclosed data; never expose sensitive/unauthorized relations).
-  - Preserve exact per-path attempt limits: **Personal `/i/:token`:** 3 attempts; **Family `/f/:slug` & search (`D-153`):** up to 3 different relation questions × 2 attempts each.
+  - Preserve exact per-path attempt limits: **Personal `/i/:token`:** 10 attempts (`D-303`, was 3); **Family `/f/:slug` & search (`D-153`):** up to 3 different relation questions × 2 attempts each.
   - When no safe stored question exists, transition smoothly to qualified relative confirmation.
 - **Unmatched / Ambiguous Visitor (`A11`):** Welcoming recovery screen to search or start their own family in general Qorbaa (never a dead-end rejection or duplicate record).
 

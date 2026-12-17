@@ -8,6 +8,7 @@ import { getAppEligibility, recordAppSignal, selectPrimaryFamilyApp, type Family
 import { session } from '../frame/AppFrame';
 import { hasInstallPrompt, promptInstall } from '../frame/InstallNudge';
 import { getInvite, notMe, NotFound, relativesConfirm, verifyFather, type InviteView } from '../invite/api';
+import { EDIT_TYPED, FIRST_NAME_ONLY, firstNameLabel, KEEP_TYPED, moreThanFirstName } from '../invite/firstName';
 import { answerClaim, claim, joinErrorText, joinStatus, linkInfo, match, type ClaimName, type JoinChallenge, type JoinStatus } from '../join/api';
 import { bindPendingPush, dropPendingBind, enableDeviceLocalPush, flushPushException, hasPendingBind, isAndroid, isIos, isStandalone, pushConfig, recordPushException } from '../notifications/push';
 import { PROOF_MIN, WelcomeBody } from './WelcomeBody';
@@ -668,6 +669,9 @@ function Personal({ app, token, view, general, onVerified, onPending, onNotMe, o
   const [busy, setBusy] = useState(false);
   const [left, setLeft] = useState<number | null>(null);
   const [error, setError] = useState(false);
+  /** D-303: more than one word typed; he confirms it is the first name only before a try is spent. */
+  const [confirmWords, setConfirmWords] = useState(false);
+  const field = useRef<HTMLInputElement>(null);
   const act = async (fn: () => Promise<void>) => {
     if (busy) return;
     setBusy(true); setError(false);
@@ -676,6 +680,8 @@ function Personal({ app, token, view, general, onVerified, onPending, onNotMe, o
   const submit = (e: FormEvent) => {
     e.preventDefault();
     if (!v.trim()) return;
+    if (moreThanFirstName(v) && !confirmWords) { setConfirmWords(true); return; }
+    setConfirmWords(false);
     void act(async () => {
       const r = await verifyFather(token, v.trim());
       if (r.verified) onVerified();
@@ -693,10 +699,12 @@ function Personal({ app, token, view, general, onVerified, onPending, onNotMe, o
           <p className="hint">لا يتوفر سؤال تحقق آمن لهذه الدعوة الآن، فنرسل طلب تأكيد لأقاربك في الشجرة دون إضاعة أي محاولة.</p>
           <button type="button" className="btn primary" disabled={busy} onClick={() => void act(async () => { await relativesConfirm(token); onPending(); })}>{busy ? 'جارٍ الإرسال…' : 'أرسل لتأكيد الأقارب'}</button>
         </> : <>
-          <label className="field"><span>{`اكتب الاسم الأول لـ${CHECK_WORD[view.checkWith ?? 'father']}`}</span><input value={v} onChange={e => { setV(e.target.value); setLeft(null); }} autoComplete="off" aria-invalid={left !== null} /></label>
+          <label className="field"><span>{firstNameLabel(CHECK_WORD[view.checkWith ?? 'father'])}</span><input ref={field} value={v} onChange={e => { setV(e.target.value); setLeft(null); setConfirmWords(false); }} autoComplete="off" aria-invalid={left !== null} /></label>
+          {confirmWords && <p className="note" role="alert">{FIRST_NAME_ONLY}</p>}
           {left !== null && <p className="alert" role="alert">الإجابة لا تطابق ما لدينا. {attemptsText(left)}</p>}
           {error && <p className="alert" role="alert">تعذّر الاتصال. تحقق من اتصالك ثم أعد المحاولة.</p>}
-          <button type="submit" className="btn primary" disabled={busy || !v.trim()}>{busy ? 'نتحقق…' : 'تأكيد'}</button>
+          <button type="submit" className="btn primary" disabled={busy || !v.trim()}>{busy ? 'نتحقق…' : confirmWords ? KEEP_TYPED : 'تأكيد'}</button>
+          {confirmWords && <button type="button" className="btn quiet" onClick={() => { setConfirmWords(false); field.current?.focus(); }}>{EDIT_TYPED}</button>}
         </>}
       </form>
       <button type="button" className="link-btn m-link" disabled={busy} onClick={() => void act(async () => onNotMe(await notMe(token)))}>هذه الدعوة ليست لي</button>

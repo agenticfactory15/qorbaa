@@ -38,7 +38,7 @@ describe('personal invitation flow (UX-SPEC §8.1)', () => {
     render(<Root path={`/i/${TOKEN}`} />);
     expect(await screen.findByRole('heading', { name: 'أهلًا فهد' })).toBeTruthy();
     // #154 §2: the question is on the welcome page itself (no «لنبدأ»)
-    const input = screen.getByLabelText('اكتب اسم والدك للتحقق (الاسم الأول فقط)');
+    const input = screen.getByLabelText('الاسم الأول لـوالدك للتحقق');
     fireEvent.change(input, { target: { value: 'عبدالله' } });
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'تحقّق' })); });
     expect(await screen.findByRole('heading', { name: 'تم التحقق بنجاح' })).toBeTruthy();
@@ -58,7 +58,7 @@ describe('personal invitation flow (UX-SPEC §8.1)', () => {
     render(<Root path={`/i/${TOKEN}`} />);
     await screen.findByRole('button', { name: 'تحقّق' }); // #154 §2: the question is on the welcome page
     expect(screen.queryByLabelText(/اسم والدك/)).toBeNull();
-    fireEvent.change(screen.getByLabelText('اكتب اسم زوجك للتحقق (الاسم الأول فقط)'), { target: { value: 'فهد' } });
+    fireEvent.change(screen.getByLabelText('الاسم الأول لـزوجك للتحقق'), { target: { value: 'فهد' } });
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'تحقّق' })); });
     expect((await screen.findAllByRole('heading', { name: 'تم التحقق بنجاح' })).length).toBeGreaterThan(0);
   });
@@ -70,7 +70,7 @@ describe('personal invitation flow (UX-SPEC §8.1)', () => {
       reply({ ...view({ state: 'locked', attemptsLeft: 0 }), verified: false })));
     render(<Root path={`/i/${TOKEN}`} />);
     await screen.findByRole('button', { name: 'تحقّق' }); // #154 §2: the question is on the welcome page
-    const input = await screen.findByLabelText('اكتب اسم والدك للتحقق (الاسم الأول فقط)');
+    const input = await screen.findByLabelText('الاسم الأول لـوالدك للتحقق');
     fireEvent.change(input, { target: { value: 'سعد' } });
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'تحقّق' })); });
     expect((await screen.findByRole('alert')).textContent).toContain('بقيت محاولتان');

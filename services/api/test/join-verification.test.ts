@@ -413,9 +413,9 @@ describe.skipIf(!testUrl)('WP3 join and lineage verification', () => {
       return p.personId;
     });
     const token = await ctx.app.get(InvitesService).createPersonal(ctx.demo.inviterAccountId, hoda, 'هدى');
-    expect((await http().get(`/api/invites/${token}`).expect(200)).body).toMatchObject({ checkWith: 'child', attemptsLeft: 3 });
+    expect((await http().get(`/api/invites/${token}`).expect(200)).body).toMatchObject({ checkWith: 'child', attemptsLeft: 10 });
     const wrong = await http().post(`/api/invites/${token}/verify`).send({ fatherName: 'رجل' });
-    expect(wrong.body).toMatchObject({ verified: false, attemptsLeft: 2 });
+    expect(wrong.body).toMatchObject({ verified: false, attemptsLeft: 9 });
     const ok = await http().post(`/api/invites/${token}/verify`).send({ fatherName: 'سلمان' });
     expect(ok.body).toMatchObject({ verified: true });
     expect((await q('select account_id from person where id = $1', [hoda])).rows[0].account_id).not.toBeNull();
@@ -426,9 +426,9 @@ describe.skipIf(!testUrl)('WP3 join and lineage verification', () => {
     const group = (await q(`select group_id from membership where person_id = $1`, [P().salman])).rows[0].group_id;
     const lone = await tx(ctx.pool, async c => (await createPerson(c, { name: { given: 'منال', family: 'الاصطناعي' }, gender: 'f', life: 'alive', createdBy: null, groupId: group })).personId);
     const token = await ctx.app.get(InvitesService).createPersonal(ctx.demo.inviterAccountId, lone, 'منال');
-    expect((await http().get(`/api/invites/${token}`).expect(200)).body).toMatchObject({ fallback: 'relatives_confirm', attemptsLeft: 3 });
+    expect((await http().get(`/api/invites/${token}`).expect(200)).body).toMatchObject({ fallback: 'relatives_confirm', attemptsLeft: 10 });
     const v = await http().post(`/api/invites/${token}/verify`).send({ fatherName: 'أي اسم' });
-    expect(v.body).toMatchObject({ verified: false, fallback: 'relatives_confirm', attemptsLeft: 3 });
+    expect(v.body).toMatchObject({ verified: false, fallback: 'relatives_confirm', attemptsLeft: 10 });
     const r = await http().post(`/api/invites/${token}/relatives-confirm`).expect(200);
     expect(r.body).toEqual({ state: 'pending_confirm' });
     const cookie = cookieOf(r);
@@ -578,9 +578,9 @@ describe.skipIf(!testUrl)('WP3 join and lineage verification', () => {
   it('W3-25 an invite from the father does not ask for the father’s name: it asks about the grandfather, and the father’s name does not verify', async () => {
     const token = await ctx.app.get(InvitesService).createPersonal(ctx.demo.inviterAccountId, P().salman!, 'سلمان'); // inviter خالد is his father
     const view = (await http().get(`/api/invites/${token}`).expect(200)).body;
-    expect(view).toMatchObject({ inviterName: 'خالد', checkWith: 'grandfather', attemptsLeft: 3 });
+    expect(view).toMatchObject({ inviterName: 'خالد', checkWith: 'grandfather', attemptsLeft: 10 });
     const disclosed = await http().post(`/api/invites/${token}/verify`).send({ fatherName: 'خالد' });
-    expect(disclosed.body).toMatchObject({ verified: false, attemptsLeft: 2 });
+    expect(disclosed.body).toMatchObject({ verified: false, attemptsLeft: 9 });
     expect(disclosed.headers['set-cookie']).toBeUndefined();
     const ok = await http().post(`/api/invites/${token}/verify`).send({ fatherName: 'سعد' });
     expect(ok.body).toMatchObject({ verified: true });
