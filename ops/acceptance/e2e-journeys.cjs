@@ -33,7 +33,8 @@ async function member(browser, token, answer, question = 'والدك') {
   await ctx.addInitScript(() => { localStorage.setItem('qurba.tour', 'done'); localStorage.setItem('qurba.install.later', String(Date.now() + 9e9)); });
   const page = await ctx.newPage();
   await page.goto(`${BASE}/i/${token}`);
-  await page.getByLabel(new RegExp(`اسم ${question} للتحقق`)).fill(answer);
+  // D-303: the label reads «الاسم الأول لـ<relative> للتحقق» (was «اكتب اسم <relative> للتحقق (الاسم الأول فقط)»).
+  await page.getByLabel(new RegExp(`(?:اسم |الاسم الأول لـ)${question} للتحقق`)).fill(answer);
   await page.getByRole('button', { name: 'تحقّق' }).click();
   await page.getByRole('heading', { name: 'تم التحقق بنجاح' }).waitFor();
   return page;
