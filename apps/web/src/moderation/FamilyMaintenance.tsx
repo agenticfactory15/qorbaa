@@ -228,8 +228,9 @@ function FamilyPeopleEditor({ groupId, onChange }: { groupId: string; onChange: 
         {matches?.length === 0 && <p className="hint">لم يُعثر على سجل مطابق.</p>}
         {matches?.map(person => (
           <div key={person.id} className="flow">
-            <p>{printName(person)} <span className="hint">· {person.accountId ? 'له حساب' : 'بلا حساب'}</span> {person.outside && <small className="hint">بلا عائلة</small>}</p>
-            <div className="chips-row">
+            <p>{printName(person)} <span className="hint">· {person.accountId ? 'له حساب' : 'بلا حساب'}</span> {person.outside && <small className="hint">{
+              person.elsewhere ? (person.family ? `من عائلة ${person.family}` : 'من شجرة أخرى') : 'بلا عائلة'}</small>}</p>
+            {person.elsewhere ? <p className="hint">{person.family ? `مرتبط بأحد أفراد العائلة، ويُدار من عائلة ${person.family}.` : 'مرتبط بأحد أفراد العائلة، ويُدار من شجرته.'}</p> : <div className="chips-row">
               <button type="button" className="btn quiet" disabled={busy} onClick={() => { setEditing(person); setConfirm(null); }}>عدّل البيانات</button>
               {person.accountId ? (
                 <>
@@ -239,7 +240,7 @@ function FamilyPeopleEditor({ groupId, onChange }: { groupId: string; onChange: 
               ) : (
                 <button type="button" className="btn quiet danger" disabled={busy} onClick={() => choose(person, 'remove')}>احذف من الشجرة</button>
               )}
-            </div>
+            </div>}
           </div>
         ))}
         {confirm && (

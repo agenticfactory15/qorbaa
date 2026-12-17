@@ -596,9 +596,8 @@ export class RelativesService {
         const me = await personOfAccount(this.pool, accountId);
         if (me) {
           const { visibleNames } = await limitedRelatives(this.pool, me.personId, accountId);
-          if (matches.some(match => visibleNames.has(match.id))) {
-            throw new ConflictException({ error: 'relative_already_linked' });
-          }
+          const seen = matches.find(match => visibleNames.has(match.id));
+          if (seen) throw await this.alreadyLinked(accountId, kin, seen.id, true);
         }
       }
     }
@@ -703,7 +702,7 @@ export class RelativesService {
             const pr = await rec(linkCandidate);
             const pair: ['PARENT_OF' | 'SPOUSE_OF', string, string] | null = kind === 'wife' ? ['SPOUSE_OF', node, pr] : kind === 'husband' ? ['SPOUSE_OF', pr, node]
               : kind === 'father' || kind === 'mother' ? ['PARENT_OF', pr, node] : child ? ['PARENT_OF', node, pr] : null;
-            if (pair && await this.checkExistingLink(c, ...pair)) throw new ConflictException({ error: 'relative_already_linked' });
+            if (pair && await this.checkExistingLink(c, ...pair)) throw await this.alreadyLinked(accountId, kin, linkCandidate, true);
           } else if (result.kind === 'one') {
             limited = result.person.component !== owner?.component_id;
             if (limited && !typed.length) throw new ConflictException({ error: 'relative_ask_name', ask: 2 });
@@ -736,7 +735,7 @@ export class RelativesService {
         // a link the save would refuse (relative_parent_exists, relative_already_linked).
         const pr = await rec(existing.id);
         if (kind === 'milk_mother') {
-          if (!limited && kin.relations(nodeId, existing.id).some(r => r.type === 'milk')) throw new ConflictException({ error: 'relative_already_linked' });
+          if (!limited && kin.relations(nodeId, existing.id).some(r => r.type === 'milk')) throw await this.alreadyLinked(accountId, kin, existing.id, limited);
         } else {
           const mom = sibMother === 'unknown' ? null : isId(sibMother) ? sibMother : mother;
           const pairs: ['PARENT_OF' | 'SPOUSE_OF', string, string][] = [];
@@ -747,7 +746,7 @@ export class RelativesService {
           if (kind === 'wife') pairs.push(['SPOUSE_OF', node, pr]);
           let fresh = 0;
           for (const [type, from, to] of pairs) if (!(await this.checkExistingLink(c, type, from, to))) fresh++;
-          if (!fresh) throw new ConflictException({ error: 'relative_already_linked' });
+          if (!fresh) throw await this.alreadyLinked(accountId, kin, existing.id, limited);
         }
       }
       if (dry) return { dry: true as const, kind, existing: existing?.id ?? null, limited, possibleFamily: !existing && possibleFamily && !linkRequest, linkRequest, needsApproval: await this.gov.wouldGate(accountId, effects, c) };
@@ -805,11 +804,11 @@ export class RelativesService {
         for (const k of kids) await link('PARENT_OF', p.recordId, await rec(k));
       }
       if (kind === 'milk_mother') {
-        if (existing && !limited && kin.relations(nodeId, p.personId).some(r => r.type === 'milk')) throw new ConflictException({ error: 'relative_already_linked' });
+        if (existing && !limited && kin.relations(nodeId, p.personId).some(r => r.type === 'milk')) throw await this.alreadyLinked(accountId, kin, p.personId, limited);
         await addNursingRelation(c, node, p.recordId, accountId, cs, limited);
       }
       // Linking the same record again changes nothing: say so instead of listing an empty «صلة» to undo (review 2026-11-24).
-      if (existing && kind !== 'milk_mother' && !inserted) throw new ConflictException({ error: 'relative_already_linked' });
+      if (existing && kind !== 'milk_mother' && !inserted) throw await this.alreadyLinked(accountId, kin, existing.id, limited);
       // A member who links a relative in another tree may be recorded there already (owner's report, 2026-11-24).
       if (limited) await suggestLinks(c, nodeId);
       if (linkRequest) {
@@ -826,6 +825,19 @@ export class RelativesService {
       const me = (await personOfAccount(this.pool, accountId))!.personId;
       return { ...r, hiddenFromYou: (await hiddenFrom(this.pool, k2, me, [r.personId])).size > 0 };
     });
+  }
+
+  /**
+   * D-306 (owner report 2026-12-17: «يقول انه موجود» while he finds him nowhere): «مسجّلة من قبل» names the person when
+   * the member may open his card (one he added, or one he sees), so the app shows him instead of a bare refusal. A
+   * record he may not open is never named (D-101, D-284: hidden people are not revealed by a refusal).
+   */
+  private async alreadyLinked(accountId: string, kin: Kinship, personId: string | null, restricted: boolean): Promise<ConflictException> {
+    const me = personId ? await personOfAccount(this.pool, accountId) : null;
+    const open = !!me && !!personId && (restricted
+      ? (await limitedRelatives(this.pool, me.personId, accountId)).relatives.some(r => r.id === personId)
+      : await isInScope(this.pool, kin, me.personId, personId, { allowUnattachedFamilyNodes: true }));
+    return new ConflictException({ error: 'relative_already_linked', ...(open ? { personId, restricted } : {}) });
   }
 
   private async checkExistingLink(c: Db, type: 'PARENT_OF' | 'SPOUSE_OF', from: string, to: string) {

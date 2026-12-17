@@ -15,6 +15,15 @@
 
 Summary: Integrated R1 release candidate is consolidated on branch `integration/family-apps-r1` (migrations `063–073`, covering `#240–#255` plus owner decisions `U-1..U-8`, `D-280..D-288`, complete `GAP-R5` / `#223` Stages 2–5, E3 consolidation, `U-4` security review & remediation, DB upgrade `001–062 -> 063–073`, 100k GEDCOM benchmark, Chromium Playwright/axe/`U-8` SW verification, and [FAMILY-APPS-INFRA-PLAN.md](operations/FAMILY-APPS-INFRA-PLAN.md)). Nothing is merged to `main` or deployed to production; remaining release gates are physical iOS/Android device verification (`U-2`), Codex verification (`U-4`), and owner-authorized merge/cutover (`U-3`, `U-6`).
 
+## 2026-12-17 · People the member added stay visible; already-linked shows the person; admin search widened (D-306, branch `claude/project-thread-trrwdz`, built on `claude/project-thread-qlrhg0`)
+
+- **Scope (`access/scope-check.ts`):** two new rules: a person whose `person_record.created_by` is the viewer's account, and a child whose mother is in the viewer's lineage family. `test/scope-check-equivalence.test.ts` oracle gained the mother rule; its fake pool answers no rows for the `created_by` query.
+- **Cross-tree (`persons/limited-relatives.ts`):** a remote person the viewer created, or joined by a link his account created, is listed however far (title «قريب أضفته / قريبة أضفتها» when none); D-101 naming unchanged.
+- **«مسجّلة من قبل» (`relatives.service.ts` `alreadyLinked`):** every `relative_already_linked` carries `personId` and `restricted` when the member may open that person; web `AddRelativeSheet` shows the person with «افتح بطاقته» (new `onOpen` prop, wired in `TreeScreen`).
+- **Admin search (`moderation.service.ts`):** also people joined to a member by a confirmed parent/marriage link (limited links included) but kept in another family or tree: `outside`, `elsewhere`, `family`. `FamilyMaintenance` shows «من عائلة …» and no management buttons for them.
+- **Tests:** new `services/api/test/added-relatives-visible.test.ts` (the owner's exact steps: daughter, two children, husband from the same family, new or already recorded in another tree; mother rule; creator rule; cross-tree creator; admin search). Updated `cross-family.test.ts` (already-linked body) and `moderation.test.ts` (a member's daughter in another family is now found, marked `elsewhere`).
+- **Not verified:** the owner's own data (no database access), so which path hid his children is not confirmed; tests were not run locally (no `node_modules`, no Postgres here); CI is the evidence.
+
 ## 2026-12-17 · Tree shows edits at once; adding a son under a known father (D-305, branch `claude/project-thread-qlrhg0`)
 
 - **Tree not updating after an edit:** «ليست من هذه العائلة؟ غيّر العائلة» in `FactsSheet` saved the leave but never told `TreeScreen`; it now calls the new `onChanged`. `TreeScreen.load` keeps only the newest answer (a counter), and the person, «الجدد» and the drawn/list branch (`BranchView` `stamp`) are read again on `visibilitychange`/`pageshow` (quiet: no scroll, no error screen).

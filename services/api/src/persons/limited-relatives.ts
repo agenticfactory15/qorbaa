@@ -7,6 +7,8 @@ interface LinkRow { a: string; b: string; type: string; status: Edge['status']; 
 interface Member {
   id: string; given: string; gender: Gender; component: string; presence: 'verified' | 'close' | 'mahrams_women'; blocked: boolean; invitable: boolean;
   registered: boolean; saved: boolean; alive: boolean | null;
+  /** D-306: the viewer's own account created this record. */
+  added: boolean;
 }
 
 const edge = (r: LinkRow): Edge => r.type === 'NURSED_BY'
@@ -92,6 +94,7 @@ export async function limitedRelatives(c: Db, viewer: string, account: string, f
               p.account_id is not null as registered,
               exists (select from credential cr where cr.account_id = p.account_id and cr.revoked_at is null) as saved,
               case p.life_status when 'alive' then true when 'deceased' then false end as alive,
+              exists (select from person_record pr where pr.person_id = p.id and pr.created_by = $2) as added,
               exists (select from block b where (b.blocker_account_id = $2 and b.blocked_account_id = p.account_id)
                    or (b.blocked_account_id = $2 and b.blocker_account_id = p.account_id)) as blocked
         from person p join person_name pn on pn.person_id = p.id join effective_person_privacy ep on ep.person_id = p.id
@@ -107,8 +110,11 @@ export async function limitedRelatives(c: Db, viewer: string, account: string, f
     const kin = new Kinship(members.map(p => [p.id, p.gender]), [...localEdges, ...bridge].map(edge));
     const focusPeople = new Map<string, FamilyFocusContact>();
     for (const p of members) {
-      if (p.component !== scope || p.blocked || !kin.close(viewer, p.id)) continue;
-      const relation = kin.title(viewer, p.id);
+      // D-306 (owner, 2026-12-17: «ظاهر في كل الاحوال لاني انا من اضافه»): whoever added the record or the link that
+      // joins it to his tree always sees that person, however far the kinship; a woman's name still follows D-101.
+      const added = p.added || bridge.some(link => link.createdBy === account && (link.a === p.id || link.b === p.id));
+      if (p.component !== scope || p.blocked || !(added || kin.close(viewer, p.id))) continue;
+      const relation = kin.title(viewer, p.id) || (added ? (p.gender === 'f' ? 'قريبة أضفتها' : 'قريب أضفته') : null);
       if (!relation) continue;
       const show = p.gender === 'm' || seesWoman(kin, viewer, p.id, p.presence ?? 'mahrams_women', p.alive === false);
       const direct = bridge.some(r => r.direct && (r.a === p.id || r.b === p.id));

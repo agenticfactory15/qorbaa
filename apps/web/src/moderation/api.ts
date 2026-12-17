@@ -35,8 +35,12 @@ export const aAct = (id: string, action: 'hide' | 'dismiss' | 'restore' | 'detac
 export interface AdminFamily { id: string; name: string; parentId: string | null; tribe: string | null; members: number; moderator: string | null; moderators?: { personId: string; name: string }[] }
 export const aFamilies = () => call<AdminFamily[]>('admin/families');
 export interface AdminAbout { body: string; revisionId: string | null }
-/** `outside` is true for a person attached to the family who belongs to no family (absent for members). */
-export interface AdminFamilyPerson { id: string; name: string; gender: 'm' | 'f'; father: string | null; accountId: string | null; outside?: true }
+/**
+ * `outside` is true for a person attached to the family who belongs to no family (absent for members). `elsewhere` marks
+ * one joined to a member but kept in another family or tree (D-306), with that family's name when he has one: found
+ * here, managed from his own family.
+ */
+export interface AdminFamilyPerson { id: string; name: string; gender: 'm' | 'f'; father: string | null; accountId: string | null; outside?: true; elsewhere?: true; family?: string }
 export type AdminPersonAction = 'reset_account' | 'remove';
 const adminFamily = (family: string) => `admin/families/${family}`;
 export const editAdminFamily = (family: AdminFamily, values: { name: string; tribe?: string | null; reason: string }) =>

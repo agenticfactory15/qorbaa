@@ -36,12 +36,16 @@ async function oracleInScopeIds(
 
   const pathStepMap = new Map<string, string[]>();
   const spouseMap = new Map<string, string[]>();
+  const motherMap = new Map<string, string>();
   const extraIds = new Set<string>();
   for (const id of uniq) {
     if (!alive.has(id) || id === viewerPersonId || !kin.has(id) || !kin.connected(viewerPersonId, id)) continue;
     const spouses = kin.marriages(id).filter(m => !m.ended).map(m => m.spouse).filter(x => UUID_RE.test(x));
     spouseMap.set(id, spouses);
     for (const s of spouses) extraIds.add(s);
+    // D-306 (added after 3d88798): the mother, for the rule on a child of a woman of the viewer's family.
+    const mother = kin.parents(id).find(p => kin.has(p) && !kin.male(p));
+    if (mother && UUID_RE.test(mother)) { motherMap.set(id, mother); extraIds.add(mother); }
     if (opts.allowUnattachedFamilyNodes) {
       const steps = kin.path(viewerPersonId, id).map(s => s.id).filter(x => UUID_RE.test(x));
       pathStepMap.set(id, steps);
@@ -83,6 +87,8 @@ async function oracleInScopeIds(
       out.add(id);
       continue;
     }
+    const mother = motherMap.get(id);
+    if (mother && sharesFamily(famMap.get(mother), viewerFamilies)) { out.add(id); continue; }
     const targetFamilies = famMap.get(id);
     if (sharesFamily(targetFamilies, viewerFamilies)) { out.add(id); continue; }
     if (!viewerFamilies.size && (!targetFamilies || !targetFamilies.size)) { out.add(id); continue; }
@@ -116,7 +122,8 @@ function world(size: number, seed: number) {
     if (groups.length) fam.set(pid, groups);
   }
   const pool = { query: async (sql: string, [ids]: [string[]]) => ({
-    rows: sql.includes('membership')
+    // D-306: nobody in this synthetic world was added by the viewer's account (that rule has its own API test).
+    rows: sql.includes('created_by') ? [] : sql.includes('membership')
       ? ids.filter(x => !removed.has(x)).flatMap(x => (fam.get(x) ?? []).map(g => ({ person_id: x, group_id: g })))
       : ids.filter(x => !removed.has(x)).map(x => ({ id: x })),
   }) } as unknown as Pool;
