@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Approved model (D-056) · 2026-11-12 · to be built in phase 0 and tested by failure drills before launch |
+| Status | Approved model (D-056) · 2026-11-12 · bounded Oracle SRE control plane implemented in `docs/operations/SRE-CONTROL-PLANE.md` |
 | Goal | Run Qurba with as much practical automation as possible, without daily manual administration |
 | Final human owner | The product owner (decision-maker and escalation point for now). A **backup technical person** must be named before the wider launch. |
 

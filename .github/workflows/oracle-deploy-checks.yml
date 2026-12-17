@@ -5,12 +5,14 @@ on:
       - 'ops/oracle/**'
       - '.github/workflows/deploy-qorbaa.yml'
       - '.github/workflows/oracle-deploy-checks.yml'
+      - '.github/workflows/oracle-sre-ops.yml'
   push:
     branches: [main]
     paths:
       - 'ops/oracle/**'
       - '.github/workflows/deploy-qorbaa.yml'
       - '.github/workflows/oracle-deploy-checks.yml'
+      - '.github/workflows/oracle-sre-ops.yml'
 permissions:
   contents: read
 jobs:
@@ -41,6 +43,18 @@ jobs:
           assert 'permissions: {}' in workflow
           embedded=re.search(r"(?ms)^[ \\t]*python3 - <<'PY'\n(.*?)^[ \\t]*PY[ \\t]*$",workflow).group(1)
           ast.parse(textwrap.dedent(embedded))
+          sre_workflow=Path('.github/workflows/oracle-sre-ops.yml').read_text()
+          assert 'name: Qorbaa SRE operations' in sre_workflow
+          assert 'workflow_dispatch:' in sre_workflow
+          assert '\n  push:' not in sre_workflow and '\n  pull_request:' not in sre_workflow
+          assert 'runs-on: ubuntu-24.04' in sre_workflow
+          assert 'StrictHostKeyChecking=yes' in sre_workflow
+          assert 'permissions: {}' in sre_workflow
+          assert '- deploy\n' not in sre_workflow and '- rollback\n' not in sre_workflow
+          assert 'ORACLE_SRE_KEY' in sre_workflow and 'ORACLE_DEPLOY_KEY' not in sre_workflow
+          assert 'qorbaa-sre@84.13.138.215' in sre_workflow and 'qorbaa-deploy@' not in sre_workflow
+          sre_embedded=re.search(r"(?ms)^[ \\t]*python3 - <<'PY'\n(.*?)^[ \\t]*PY[ \\t]*$",sre_workflow).group(1)
+          ast.parse(textwrap.dedent(sre_embedded))
           runtime=root/'runtime'
           spec=importlib.util.spec_from_file_location('release',runtime/'mvp-upgrade.py')
           release=importlib.util.module_from_spec(spec)
