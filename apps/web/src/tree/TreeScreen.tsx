@@ -417,7 +417,7 @@ function SearchSheet({ onClose, onPick }: { onClose: () => void; onPick: (id: st
     <div className="sheet" role="dialog" aria-modal="true" aria-label="البحث عن قريب" onKeyDown={e => e.key === 'Escape' && onClose()}>
       <div className="sheet-head">
         <label htmlFor="tree-q" className="sr">اسم القريب</label>
-        <input ref={input} id="tree-q" type="search" value={q} onChange={e => setQ(e.target.value)} placeholder="اكتب اسمًا، مثل: فهد أو فهد بن سعد" autoComplete="off" />
+        <input ref={input} id="tree-q" type="search" value={q} onChange={e => setQ(e.target.value)} placeholder="اكتب اسمًا، مثل: فهد أو فهد سعد" autoComplete="off" />
         <button type="button" className="icon-btn sheet-close" aria-label="إغلاق" onClick={onClose}><Icon name="close" /></button>
       </div>
       <div className="res" aria-live="polite">
@@ -438,7 +438,7 @@ function SearchSheet({ onClose, onPick }: { onClose: () => void; onPick: (id: st
                 </li>
               ))}
             </ul>
-            {hits!.length >= 60 && <p className="hint">تظهر أقرب ٦٠ نتيجة. اكتب الاسم مع اسم الأب، مثل «فهد بن سعد».</p>}
+            {hits!.length >= 60 && <p className="hint">تظهر أقرب ٦٠ نتيجة. اكتب الاسم مع اسم الأب، مثل «فهد سعد».</p>}
           </>
         )}
       </div>

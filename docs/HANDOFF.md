@@ -15,6 +15,18 @@
 
 Summary: Integrated R1 release candidate is consolidated on branch `integration/family-apps-r1` (migrations `063–073`, covering `#240–#255` plus owner decisions `U-1..U-8`, `D-280..D-288`, complete `GAP-R5` / `#223` Stages 2–5, E3 consolidation, `U-4` security review & remediation, DB upgrade `001–062 -> 063–073`, 100k GEDCOM benchmark, Chromium Playwright/axe/`U-8` SW verification, and [FAMILY-APPS-INFRA-PLAN.md](operations/FAMILY-APPS-INFRA-PLAN.md)). Nothing is merged to `main` or deployed to production; remaining release gates are physical iOS/Android device verification (`U-2`), Codex verification (`U-4`), and owner-authorized merge/cutover (`U-3`, `U-6`).
 
+## 2026-12-17 · Name search without «بن» (owner's note, branch `claude/project-thread-9ef8aa`)
+
+- **Owner:** searching needed «بن» between the names. Now «محمد عبدالله» and «محمد بن عبدالله» are the same search; «بن»، «بنت»، «ابن»، «ابنة» are dropped wherever they are typed. Extends D-068 («فهد بن سعد» still works); no new decision.
+- **Shared rule:** `lineageMatches` and `splitLineageName` in `@qurba/arabic`. Each typed word begins the person's name, father, grandfather... in order («سل خا» finds «سلمان بن خالد»); words past the known lineage are not held against the match; the last words may be the family name.
+- **Searches covered:**
+  - Tree search `/api/tree/search` (tree screen, merge «هو نفسه», milk mother, print root, «ذكرى»): was broken without «بن»; now compares the whole lineage, not only the father.
+  - Super admin family people search (`adminSearchFamily`): worked without «بن» but found nobody when «بن» was typed.
+  - Import and founding file search (`fileMatcher`): «ابن» was not dropped and «عبد الله» typed in two words never matched.
+  - Already fine, unchanged: messages recipients (first name only) and the games relatives search.
+- **Copy:** the tree search placeholder and hint now show «فهد سعد».
+- **Tests:** `packages/arabic` (new `lineageMatches` cases), `tree.test.ts`, `moderation.test.ts`, `imports.test.ts`. Run in CI; not run locally (dependencies not installed in this session).
+
 ## 2026-12-16 · Owner notes: family-app logo, join retry, family field, bar colour (branch `fix/owner-notes-1216`)
 
 - **New logo not reaching the app (still old after reinstalling, while the in-app top bar showed the new one):**
