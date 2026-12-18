@@ -39,6 +39,7 @@
 - Application logs are **structured** and never contain personal fields by design (lint rule on the logger).
 - A scrubber runs before anything leaves the server: it removes or hashes phone-number patterns, E.164 strings, emails, tokens, IPs, UUIDs of persons and accounts (replaced by stable per-incident pseudonyms), and Arabic name-like free text.
 - **Tested:** a CI test feeds known personal data through the logger and scrubber and fails if anything survives. Includes identifiers that could re-identify people indirectly.
+- **Implemented (D-300):** `services/api/src/observability/` (logger, scrubber, request ids, exception filter) and `apps/web/src/frame/error-capture.ts`; tests `services/api/test/observability-*.test.ts` and `apps/web/src/__tests__/ErrorCapture.test.ts`. Account ids are replaced by the account's keyed analytics hash (stable, not per incident, so one person's complaint can be traced across errors, logs and usage events); family ids by a keyed hash. What is sent: `docs/operations/POSTHOG.md` § Errors and logs.
 
 ## 4. Permissions
 

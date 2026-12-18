@@ -4,6 +4,8 @@ import webpush from 'web-push';
 import { AccessService } from '../access/access.service';
 import { PG, tx } from '../db/db';
 import { RateLimiter } from '../identity/rate-limit';
+import { runOperation } from '../observability/context';
+import { log } from '../observability/log';
 import { iconPath, iconVersionSql } from '../family-apps/icon-version';
 
 // Web Push (FR-036, D-055) with preferences by category (FR-100). Push only says «لديك إشعار جديد» and opens the inbox:
@@ -76,7 +78,7 @@ export class PushService implements OnModuleInit, OnModuleDestroy {
     @Inject(AccessService) private readonly access: AccessService,
   ) {}
 
-  onModuleInit() { if (process.env.PUSH_WORKER !== 'off' && process.env.NODE_ENV !== 'test' && !process.env.VITEST) this.timer = setInterval(() => { void this.drain().catch(() => undefined); }, 15_000); }
+  onModuleInit() { if (process.env.PUSH_WORKER !== 'off' && process.env.NODE_ENV !== 'test' && !process.env.VITEST) this.timer = setInterval(() => { void runOperation('push_drain', () => this.drain()).catch(e => log.error('push_drain_failed', { operation: 'push_drain' }, e)); }, 15_000); }
   onModuleDestroy() { if (this.timer) clearInterval(this.timer); }
 
   config() { return { enabled: this.sender.enabled, publicKey: this.sender.publicKey, categories: CATEGORIES }; }
@@ -314,7 +316,8 @@ export class PushService implements OnModuleInit, OnModuleDestroy {
       const state = result === 'sent' ? 'sent' : result === 'no_device' ? 'skipped' : 'failed';
       await done(state, result === 'sent' ? 'ok' : result);
       return state;
-    } catch {
+    } catch (e) {
+      log.error('push_send_failed', { operation: 'push_send', kind: o.kind }, e);
       await done('failed', 'worker_error').catch(() => undefined);
       return 'failed';
     }

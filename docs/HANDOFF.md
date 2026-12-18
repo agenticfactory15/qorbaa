@@ -100,6 +100,12 @@ Summary: Integrated R1 release candidate is consolidated on branch `integration/
 - **Tests:** `apps/web/src/__tests__/MemberInstallPushD302.test.tsx`, `services/api/test/d302-family-push-delivery.test.ts`. Not run locally (no `node_modules` in the session); CI runs both suites.
 - **Not verified:** a real Android phone (install, removal, a blocked address in Chrome), and production data (how many members have an empty `selected_app_id`).
 - **Remaining cases where no push is sent (by design or setup):** permission denied or blocked on the phone (no subscription exists); category turned off in «الإشعارات»; account not active; family app not published or its entitlement ended, or `FAMILY_APPS_ENABLED` off; announcement to a member no longer in the family; a member's own actions; messages from someone he blocked; session revoked or not seen for 90 days; the push service answered 404/410 (device removed; needs a new subscription); missing VAPID keys or `PUSH_WORKER` off.
+## 2026-12-16 · Production errors and structured logs (D-300, branch `claude/project-thread-i2ekpy`, draft PR)
+
+- Audit 2026-12-15 P3 items 1 and 5. API: `services/api/src/observability/` (one logger, scrubber, request id middleware with `x-request-id`, global exception filter, Nest log bridge, `runOperation` for background jobs). Web: `apps/web/src/frame/error-capture.ts`, installed from `main.tsx`, through `frame/analytics.ts`. Fields and what is sent: `docs/operations/POSTHOG.md` § Errors and logs.
+- Tests (no database needed, never skip): `services/api/test/observability-{scrub,fields,lint}.test.ts`, `apps/web/src/__tests__/ErrorCapture.test.ts`. The test app in `test/helpers.ts` now applies the same filter and middleware as `main.ts`; all 99 API test files (661 tests) and 111 web test files pass on Linux with PostgreSQL 16.
+- **Server step split out (2026-12-18, D-311):** the Dockerfile release label moved to its own PR; without it `release` reads `dev`. Recommended in PostHog: turn on «Discard client IP data».
+- Not verified: delivery to PostHog Logs (OTLP JSON to `/i/v1/logs`) and how Error tracking groups the hand-built `$exception` events; both need the first production deploy.
 
 ## 2026-12-16 · Owner notes: family-app logo, join retry, family field, bar colour (branch `fix/owner-notes-1216`)
 

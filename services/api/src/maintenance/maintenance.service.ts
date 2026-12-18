@@ -3,6 +3,8 @@ import type { Pool } from 'pg';
 import { PG } from '../db/db';
 import { expireDrafts } from '../imports/write';
 import { JoinService } from '../join/join.service';
+import { runOperation } from '../observability/context';
+import { log } from '../observability/log';
 
 // Retention jobs (E-08, GEDCOM-IMPORT.md §4, DATA-MODEL §4). Hourly in the API process; with several instances one runs
 // at a time (advisory lock on its own connection). MAINTENANCE_WORKER=off stops it on an instance.
@@ -17,7 +19,9 @@ export class MaintenanceService implements OnModuleInit, OnModuleDestroy {
 
   onModuleInit() {
     if (process.env.MAINTENANCE_WORKER === 'off' || process.env.NODE_ENV === 'test' || process.env.VITEST) return;
-    const tick = () => { void this.run().catch(e => console.error('maintenance failed:', (e as Error).message)); };
+    const tick = () => { void runOperation('maintenance', async () => {
+      try { const r = await this.run(); log.info('maintenance_done', { ...(r ?? { skipped: true }) }); } catch (e) { log.error('maintenance_failed', {}, e); }
+    }); };
     setTimeout(tick, 60_000).unref();
     this.timer = setInterval(tick, 60 * 60_000);
     this.timer.unref();
