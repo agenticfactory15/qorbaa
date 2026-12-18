@@ -73,8 +73,8 @@ describe.skipIf(!testUrl)('R1 implementation regression', () => {
 
   it('links and signs in through the central Google flow with host-only cookies and one-use redemption', async () => {
     const session = await verified(ctx, 'fahd');
-    async function complete(mode: 'link' | 'signin', existing?: string) {
-      const begin = await ctx.http().get(`/api/auth/google/start?mode=${mode}&returnTo=%2Ff%2Fsynthetic`)
+    async function complete(mode: 'link' | 'signin', existing?: string, returnTo: string | null = '/f/synthetic') {
+      const begin = await ctx.http().get(`/api/auth/google/start?mode=${mode}${returnTo ? `&returnTo=${encodeURIComponent(returnTo)}` : ''}`)
         .set('Host', host(FAMILY)).set('Cookie', existing ?? '').expect(302);
       expect(begin.headers.location).toMatch(/^http:\/\/localhost:5173\/api\/auth\/google\/family\/open\?/);
       expect(cookies(begin.headers)[0]).not.toMatch(/Domain=/i);
@@ -102,6 +102,8 @@ describe.skipIf(!testUrl)('R1 implementation regression', () => {
     const signedIn = cookies(entry.headers).find(value => value.startsWith('qurba_session='))!;
     expect(signedIn).not.toMatch(/Domain=/i);
     await ctx.http().get('/api/auth/me').set('Host', host(FAMILY)).set('Cookie', signedIn.split(';')[0]!).expect(200);
+    // D-309: a sign-in that did not start from an invitation opens the family app's home, not «حسابي».
+    expect((await complete('signin', undefined, null)).body.returnPath).toBe('/');
   });
 
   it('dispatches only to the eligible receiving app and suppresses queued announcements after membership loss', async () => {

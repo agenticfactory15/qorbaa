@@ -48,6 +48,6 @@ export async function completeFamilyHandoff(): Promise<'navigating' | 'sign_in_n
   const destination = inviteReturnPath(sessionStorage.getItem(RETURN_KEY));
   sessionStorage.removeItem(RETURN_KEY);
   const response = verifier && TOKEN.test(fragment) ? await post('/api/auth/handoff/redeem', { ticket: fragment, verifier }) : null;
-  location.replace(response?.ok ? destination ?? '/account' : `/sign-in?google=expired${destination ? `&returnTo=${encodeURIComponent(destination)}` : ''}`);
+  location.replace(response?.ok ? destination ?? '/' : `/sign-in?google=expired${destination ? `&returnTo=${encodeURIComponent(destination)}` : ''}`);
   return 'navigating';
 }
