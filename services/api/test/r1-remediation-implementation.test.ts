@@ -102,7 +102,7 @@ describe.skipIf(!testUrl)('R1 implementation regression', () => {
     const signedIn = cookies(entry.headers).find(value => value.startsWith('qurba_session='))!;
     expect(signedIn).not.toMatch(/Domain=/i);
     await ctx.http().get('/api/auth/me').set('Host', host(FAMILY)).set('Cookie', signedIn.split(';')[0]!).expect(200);
-    // D-305: a sign-in that did not start from an invitation opens the family app's home, not «حسابي».
+    // D-309: a sign-in that did not start from an invitation opens the family app's home, not «حسابي».
     expect((await complete('signin', undefined, null)).body.returnPath).toBe('/');
   });
 

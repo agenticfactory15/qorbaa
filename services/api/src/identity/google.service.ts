@@ -170,7 +170,7 @@ export class GoogleService {
       [hashToken(ticket), challenge, origin, session?.accountId ?? null, session?.sessionId ?? null]);
     if (!result) return fallback;
     const redirect = (reason?: string) => {
-      // D-305: a successful sign-in opens the family app's home; linking stays on «حسابي».
+      // D-309: a successful sign-in opens the family app's home; linking stays on «حسابي».
       const path = result.family_return_path ?? (result.mode === 'signin' ? (reason ? '/sign-in' : '/') : '/account');
       const route = new URL(path, origin);
       if (reason) route.searchParams.set('google', reason);

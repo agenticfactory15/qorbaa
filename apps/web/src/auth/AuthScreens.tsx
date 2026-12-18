@@ -194,7 +194,7 @@ export function SignIn({ search = '' }: { search?: string }) {
     e.preventDefault();
     if (busy) return;
     setBusy(true); setError(null);
-    try { await login(email, password); window.location.assign(returnTo ?? '/'); /* D-305 */ } catch (err) { setError(errorText(codeOf(err))); setPassword(''); } finally { setBusy(false); }
+    try { await login(email, password); window.location.assign(returnTo ?? '/'); /* D-309 */ } catch (err) { setError(errorText(codeOf(err))); setPassword(''); } finally { setBusy(false); }
   }
   async function sendReset(e: FormEvent) {
     e.preventDefault();

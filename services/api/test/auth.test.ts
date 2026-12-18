@@ -280,11 +280,11 @@ describe.skipIf(!url)('sign-in after verification (D-084, D-088)', () => {
 
       const si = await run('signin');
       const back = await http().get(`/api/auth/google/callback?state=${si.state}&code=def`).set('cookie', si.oauth);
-      expect(back.headers.location).toBe('/'); // D-305: a sign-in opens the app, not «حسابي»
+      expect(back.headers.location).toBe('/'); // D-309: a sign-in opens the app, not «حسابي»
       expect((await http().get('/api/auth/me').set('cookie', cookieOf(back)!)).status).toBe(200);
     });
 
-    it('a Google sign-in returns to the invitation it started from, and only to an invitation address (D-305)', async () => {
+    it('a Google sign-in returns to the invitation it started from, and only to an invitation address (D-309)', async () => {
       const c = await verifiedFahd();
       const l = await run('link', c);
       await http().get(`/api/auth/google/callback?state=${l.state}&code=abc`).set('cookie', l.oauth);

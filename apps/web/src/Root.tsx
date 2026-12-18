@@ -102,7 +102,10 @@ function Routes({ path: rawPath = window.location.pathname, search: rawSearch = 
     }
     // Owner report 2026-12-13: the app's bare address opened in a browser starts the same journey as the family link
     // (install, notifications, verification) until this device was welcomed; a signed-in member settles on his outcome.
-    if (/^\/?$/.test(path) && !isStandalone() && familyHost.inviteSlug && validFamilySlug(familyHost.inviteSlug) && !alreadyWelcomed(familyHost.id!)) {
+    // Owner report 2026-12-17 (D-302): a family that asks for the app and its notifications always shows the install
+    // screen in the browser, also to a member welcomed before (removing the app does not clear the browser's memory).
+    if (/^\/?$/.test(path) && !isStandalone() && familyHost.inviteSlug && validFamilySlug(familyHost.inviteSlug)
+      && (familyHost.mandatoryPush || !alreadyWelcomed(familyHost.id!))) {
       return <MemberJourney key="bare" entry={{ kind: 'family', slug: familyHost.inviteSlug }} fallback={frame('home', <Home />)} />;
     }
   }

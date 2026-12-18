@@ -705,7 +705,7 @@ export function AddRelativeSheet({ node, onClose, onAdded, initial = null, bulk 
  */
 type FactsField = 'given' | 'birth' | 'death' | 'city' | 'phone' | 'reason';
 const FIELD_OF: Record<string, FactsField> = { name_invalid: 'given', year_invalid: 'birth', death_before_birth: 'death', city_invalid: 'city', phone_invalid: 'phone' };
-export function FactsSheet({ node, onClose, onSaved, onLinked, onAddRelative, onChooseMother, admin }: { node: { id: string; name: string; gender: 'm' | 'f' }; onClose: () => void; onSaved: () => void; onLinked?: (matched: boolean) => void; onAddRelative?: () => void; onChooseMother?: () => void; admin?: { load: (id: string) => Promise<Facts>; save: (id: string, values: Record<string, unknown>) => Promise<unknown>; errorText: (code: string) => string } }) {
+export function FactsSheet({ node, onClose, onSaved, onChanged, onLinked, onAddRelative, onChooseMother, admin }: { node: { id: string; name: string; gender: 'm' | 'f' }; onClose: () => void; onSaved: () => void; onChanged?: () => void; onLinked?: (matched: boolean) => void; onAddRelative?: () => void; onChooseMother?: () => void; admin?: { load: (id: string) => Promise<Facts>; save: (id: string, values: Record<string, unknown>) => Promise<unknown>; errorText: (code: string) => string } }) {
   const [linking, setLinking] = useState(false);
   const [f, setF] = useState<Facts | null>(null);
   const [life, setLife] = useState<Facts['life']>('unknown');
@@ -739,7 +739,8 @@ export function FactsSheet({ node, onClose, onSaved, onLinked, onAddRelative, on
   }, [node.id, admin, reload]);
   async function leave() {
     setLeaving('busy'); setError(null);
-    try { await leaveFamily(node.id); setLeaving(null); setLinking(true); setReload(n => n + 1); }
+    // Owner report 2026-12-17: leaving the family is saved at once, so the tree behind the sheet shows it at once too.
+    try { await leaveFamily(node.id); setLeaving(null); setLinking(true); setReload(n => n + 1); onChanged?.(); }
     catch (e) { setLeaving(null); setError(relativesErrorText(codeOf(e))); }
   }
   const year = (cal: YearV['calendar'], y: string): YearV | null => (y.trim() ? { calendar: cal, year: Number(toLatin(y.trim())) } : null);
@@ -762,8 +763,9 @@ export function FactsSheet({ node, onClose, onSaved, onLinked, onAddRelative, on
     if (admin && reason.trim().length < 3) out.reason = 'اكتب سبب التعديل (٣ أحرف على الأقل).';
     return out;
   }
-  async function submit(e: FormEvent) {
-    e.preventDefault(); setError(null);
+  // Owner report 2026-12-17: a family that is not in Qorbaa yet is kept as the name of the family, from the family search.
+  async function submit(e: FormEvent | null, family?: string) {
+    e?.preventDefault(); setError(null);
     const local = check();
     setFieldErrors(local);
     const first = (Object.keys(local) as FactsField[])[0];
@@ -776,13 +778,14 @@ export function FactsSheet({ node, onClose, onSaved, onLinked, onAddRelative, on
       ...(f?.can === 'all' && (!admin || !sameYear(f.birth, birth)) ? { birth } : {}),
       ...(f?.can === 'all' && city !== undefined ? { cityId: city?.id ?? null } : {}),
       ...(!admin || !sameYear(f?.death, death) ? { death } : {}),
-      ...(f?.can === 'all' && names ? { names: { given: names.given, family: names.family ?? '', kunya: names.kunya ?? '', nickname: names.nickname ?? '' } } : {}),
+      ...(f?.can === 'all' && names ? { names: { given: names.given, family: family ?? names.family ?? '', kunya: names.kunya ?? '', nickname: names.nickname ?? '' } } : {}),
       ...(admin ? { reason, ...(phone.trim() !== (f?.phone ?? '') ? { phone: phone.trim() } : {}) } : {}),
     };
     setBusy(true);
     try {
       if (admin) await admin.save(node.id, payload);
       else await setFacts(node.id, payload);
+      if (family !== undefined) setNames(cur => cur && { ...cur, family });
       setSaved(true); onSaved();
     } catch (err) {
       const code = codeOf(err);
@@ -889,6 +892,7 @@ export function FactsSheet({ node, onClose, onSaved, onLinked, onAddRelative, on
             {onLinked && f.familyConnection && (linking
               ? <RelativeFamilyMatch nodeId={f.familyConnection.node} family={f.familyConnection.linkedFamily ?? names?.family ?? f.familyConnection.family}
                   initialAncestors={f.familyConnection.ancestors} edit matchDisabled={names?.given !== f.names?.given} onLinked={onLinked}
+                  onSaveFamilyName={f.can === 'all' && names ? name => submit(null, name) : undefined}
                   resolve={(familyName, familyId, ancestors, link, familyOnly) => resolveEditedConnection(node.id, familyName, familyId, ancestors, link, familyOnly)} />
               : <button type="button" className="btn quiet" onClick={() => setLinking(true)}>{f.familyConnection.linkedFamily ? 'غيّر العائلة المرتبطة' : 'اربط بشجرة العائلة'}</button>)}
           </section>

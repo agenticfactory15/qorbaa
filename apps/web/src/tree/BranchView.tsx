@@ -36,7 +36,7 @@ function saveOrient(o: Orient) { try { localStorage.setItem(ORIENT_KEY, o); } ca
 const GUTTER = { v: 78, h: 34 }; // room for the generation names: on the right of the rows, above the columns
 const kinWord = (n: TreeNode) => (n.gender === 'f' ? 'بنت' : 'بن');
 
-export function BranchView({ focusId, mode, onPick, restore, descendantsOnly = false }: { focusId: string; mode: 'drawn' | 'list'; onPick: (id: string, spot: DrawnSpot) => void; restore?: DrawnSpot | null; descendantsOnly?: boolean }) {
+export function BranchView({ focusId, mode, onPick, restore, descendantsOnly = false, stamp = 0 }: { focusId: string; mode: 'drawn' | 'list'; onPick: (id: string, spot: DrawnSpot) => void; restore?: DrawnSpot | null; descendantsOnly?: boolean; stamp?: number }) {
   const [b, setB] = useState<Branch | null | 'x'>(null);
   const box = useRef<HTMLDivElement>(null);
   // Owner's note 6: zoom the drawing, and climb to older grandfathers.
@@ -94,7 +94,9 @@ export function BranchView({ focusId, mode, onPick, restore, descendantsOnly = f
       el.removeEventListener('pointerdown', mdown); window.removeEventListener('pointermove', mmove); window.removeEventListener('pointerup', mup); el.removeEventListener('click', click, true);
     };
   }, [b, mode]);
-  useEffect(() => { setB(null); getBranch(focusId, up).then(setB, () => setB('x')); }, [focusId, up]);
+  useEffect(() => { let live = true; setB(null); getBranch(focusId, up).then(v => { if (live) setB(v); }, () => { if (live) setB('x'); }); return () => { live = false; }; }, [focusId, up]);
+  // Back in the app: the drawing is read again in place, without clearing what is on screen.
+  useEffect(() => { if (!stamp) return; let live = true; getBranch(focusId, up).then(v => { if (live) setB(v); }, () => undefined); return () => { live = false; }; }, [stamp]);
   // #83: the sons under each person in this window, and the people under a closed branch left out of the drawing.
   const kidsOf = useMemo(() => { const m = new Map<string, number>(); if (b && b !== 'x') for (const n of b.nodes) if (n.parent) m.set(n.parent, (m.get(n.parent) ?? 0) + 1); return m; }, [b]);
   const nodes = useMemo(() => {
