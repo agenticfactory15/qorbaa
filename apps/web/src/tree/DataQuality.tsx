@@ -3,10 +3,12 @@ import { toArabicDigits } from '@qurba/calendar';
 import { ApiError } from '../auth/api';
 import { getQuality, type QualityCode, type QualityIssue } from './api';
 import { count, NOUNS } from '../ui/count';
+import { FactsSheet } from './TreeActions';
 
 // Owner's note of 2026-11-24: «سهّل الوصول للبيانات التي جودتها غير سليمة… وإتاحة تصحيحها». Only his verified relatives
 // he may see are checked, on the server (a woman whose name he may not see is never listed, D-101). Each line opens the
-// editor that corrects it on that person's card.
+// editor that corrects it on that person's card. D-307 (owner, 2026-12-18): his own entries outside his tree have no card
+// in it, so each shows its nasab, family and link to his tree, and «عدّل» opens the facts editor here.
 
 const num = (n: number) => toArabicDigits(n);
 const GROUPS: { code: QualityCode; title: string; hint: string }[] = [
@@ -20,7 +22,7 @@ const GROUPS: { code: QualityCode; title: string; hint: string }[] = [
   { code: 'no_father', title: 'لم يُسجَّل أبوه', hint: 'أضف أباه ليتصل نسبه بالعائلة.' },
   { code: 'spouse_in_family', title: 'متزوج من العائلة ومحفوظ فيها', hint: 'من تزوّج من خارج العائلة يُربط بعائلته هو.' },
   { code: 'duplicate', title: 'قد يكون مكررًا', hint: 'إخوة من الأب نفسه بالاسم نفسه.' },
-  { code: 'not_connected', title: 'أضفتهم ولا يتصلون بشجرتك', hint: 'غالبًا استيراد ينتظر تأكيد ربطه.' },
+  { code: 'not_connected', title: 'أضفتهم ولا يتصلون بشجرتك', hint: 'استيراد ينتظر تأكيد ربطه، أو قريب أضفته ولم يتصل بشجرتك. يظهر بجانب كل اسم نسبه وعائلته وصلته بشجرتك.' },
 ];
 const FIX_LABEL: Record<NonNullable<QualityIssue['fix']>, string> = { facts: 'صحّح البيانات', father: 'أضف الأب', dup: 'هل هو مكرر؟', family: 'غيّر العائلة', import: 'افتح الاستيراد' };
 
@@ -33,7 +35,9 @@ export function fixHref(x: QualityIssue): string | null {
 export function DataQuality() {
   const [data, setData] = useState<Awaited<ReturnType<typeof getQuality>> | null>(null);
   const [error, setError] = useState<'out' | 'offline' | null>(null);
-  useEffect(() => { getQuality().then(setData, e => setError(e instanceof ApiError && e.status === 401 ? 'out' : 'offline')); }, []);
+  const [editing, setEditing] = useState<QualityIssue | null>(null);
+  const load = () => getQuality().then(setData, e => setError(e instanceof ApiError && e.status === 401 ? 'out' : 'offline'));
+  useEffect(() => { void load(); }, []);
   if (error === 'out') return <main className="screen"><h1 className="title">لست داخلًا</h1><a className="btn primary" href="/sign-in">الدخول</a></main>;
   const total = data?.issues.length ?? 0;
   return (
@@ -56,6 +60,7 @@ export function DataQuality() {
                 return (
                   <li key={`${x.code}${x.personId}`} className="imp-row">
                     <span><b>{x.nasab}</b>{x.detail ? <small className="hint"> · {x.detail}</small> : null}{x.own ? <small className="hint"> · يصحّحه بنفسه من ملفه</small> : null}</span>
+                    {x.edit && <button type="button" className="btn quiet small" onClick={() => setEditing(x)} aria-label={`عدّل بيانات ${x.nasab}`}>عدّل</button>}
                     {href && x.fix && <a className="btn quiet small" href={href}>{FIX_LABEL[x.fix]}</a>}
                   </li>
                 );
@@ -65,6 +70,7 @@ export function DataQuality() {
         );
       })}
       <a className="btn quiet" href="/tree">الشجرة</a>
+      {editing && <FactsSheet node={{ id: editing.personId, name: editing.name, gender: editing.gender ?? 'm' }} onClose={() => setEditing(null)} onSaved={() => void load()} />}
     </main>
   );
 }

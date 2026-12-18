@@ -31,6 +31,9 @@ export interface QualityIssue {
   href: string | null;
   /** Registered members correct their own data. */
   own: boolean;
+  gender: 'm' | 'f';
+  /** D-307: one of his own entries outside his tree, corrected from the page itself (its card is not in his tree). */
+  edit?: true;
 }
 
 const greg = (calendar: Cal, year: number) => (calendar === 'greg' ? year : Math.round(year * 32 / 33 + 622));
@@ -86,7 +89,7 @@ export class TreeDataService {
       counts[code] = (counts[code] ?? 0) + 1;
       if (counts[code]! > PER_CODE) return;
       const own = !!rows.get(id)!.account_id && id !== me;
-      issues.push({ code, personId: id, name: nameOf(id), nasab: nasab(id), detail, fix: own && fix !== 'dup' ? null : fix, href, own });
+      issues.push({ code, personId: id, name: nameOf(id), nasab: nasab(id), detail, fix: own && fix !== 'dup' ? null : fix, href, own, gender: rows.get(id)!.gender });
     };
     const birth = (r: Row) => (r.birth_year && r.birth_calendar ? greg(r.birth_calendar, r.birth_year) : null);
     const death = (r: Row) => (r.death_year && r.death_calendar ? greg(r.death_calendar, r.death_year) : null);
@@ -134,15 +137,65 @@ export class TreeDataService {
       }
     }
     // His own entries that are not connected to his tree (an import waiting for its link, a relative added apart).
-    const apart = await this.pool.query<{ id: string; given: string; batch: string | null }>(
-      `select distinct on (p.id) p.id, pn.given, pr.import_batch_id as batch from person_record pr join person p on p.id = pr.person_id join person_name pn on pn.person_id = p.id
+    // D-307 (owner, 2026-12-18): each is told apart at a glance (nasab, family, how it touches his tree, the import it
+    // came from) and can be corrected from here. The nasab follows only fathers he entered himself, then the names he
+    // typed, so nothing of another tree is revealed; a person of his tree is named as the tree names them (D-101).
+    const apart = await this.pool.query<{ id: string; given: string; gender: 'm' | 'f'; typed: string[] | null; family: string | null; batch: string | null; file: string | null; joined: boolean }>(
+      `select distinct on (p.id) p.id, pn.given, p.gender, pn.ancestor_names as typed, coalesce(g.name, pn.family) as family,
+              pr.import_batch_id as batch, b.file_name as file, p.account_id is not null as joined
+         from person_record pr join person p on p.id = pr.person_id join person_name pn on pn.person_id = p.id
+         left join import_batch b on b.id = pr.import_batch_id
+         left join lateral (select g.name from membership m join kin_group g on g.id = m.group_id
+                             where m.person_id = p.id and m.basis = 'lineage' and m.status = 'active' and g.kind = 'family' order by g.id limit 1) g on true
         where pr.created_by = $1 and p.removed_at is null and not (p.id = any($2::uuid[]))
           and not exists (select from person_record o where o.person_id = p.id and o.created_by is distinct from $1)
-        order by p.id limit ${PER_CODE + 1}`, [accountId, kinNodes(kin, me)]);
+        order by p.id, pr.import_batch_id nulls last limit ${PER_CODE + 1}`, [accountId, kinNodes(kin, me)]);
+    const apartIds = apart.rows.slice(0, PER_CODE).map(x => x.id);
+    const fathers = new Map<string, string[]>();
+    const touches = new Map<string, { other: string; type: string; parent: boolean }>();
+    if (apartIds.length) {
+      const up = await this.pool.query<{ start: string; n: number; given: string }>(
+        `with recursive up(start, person, n) as (
+           select x, x, 0 from unnest($1::uuid[]) x
+           union all
+           select up.start, fp.person_id, up.n + 1 from up
+             join person_record cr on cr.person_id = up.person
+             join relation r on r.to_record = cr.id and r.type = 'PARENT_OF' and r.status = 'confirmed' and not r.limited_family_link
+             join person_record fp on fp.id = r.from_record
+             join person f on f.id = fp.person_id and f.gender = 'm' and f.removed_at is null
+            where up.n < 3
+              and exists (select from person_record mine where mine.person_id = f.id and mine.created_by = $2)
+              and not exists (select from person_record o where o.person_id = f.id and o.created_by is distinct from $2))
+         select distinct on (up.start, up.n) up.start, up.n, pn.given from up join person_name pn on pn.person_id = up.person
+          where up.n > 0 order by up.start, up.n, pn.given`, [apartIds, accountId]);
+      for (const x of up.rows) { const l = fathers.get(x.start) ?? []; if (l.length === x.n - 1) l.push(x.given); fathers.set(x.start, l); }
+      const near = await this.pool.query<{ id: string; other: string; type: string; parent: boolean }>(
+        `select distinct on (xr.person_id) xr.person_id as id, o.person_id as other, r.type, r.from_record = xr.id as parent
+           from person_record xr
+           join relation r on (r.from_record = xr.id or r.to_record = xr.id) and r.type in ('PARENT_OF', 'SPOUSE_OF') and r.status in ('confirmed', 'unconfirmed')
+           join person_record o on o.id = case when r.from_record = xr.id then r.to_record else r.from_record end
+          where xr.person_id = any($1::uuid[]) and o.person_id = any($2::uuid[])
+          order by xr.person_id, r.type desc, o.person_id`, [apartIds, [...rows.keys()]]);
+      for (const x of near.rows) touches.set(x.id, x);
+    }
+    const short = (x: string) => { const f = father(x); return f ? `${nameOf(x)} ${kin.male(x) ? 'بن' : 'بنت'} ${nameOf(f)}` : nameOf(x); };
     for (const x of apart.rows) {
       counts.not_connected = (counts.not_connected ?? 0) + 1;
       if (counts.not_connected > PER_CODE) continue;
-      issues.push({ code: 'not_connected', personId: x.id, name: x.given, nasab: x.given, detail: null, fix: x.batch ? 'import' : null, href: x.batch ? `/import/${x.batch}` : '/confirmations', own: false });
+      const linked = fathers.get(x.id) ?? [];
+      const typed = (x.typed ?? []).filter(Boolean);
+      const line = [...linked, ...typed.slice(linked.length)].slice(0, 3); // the fathers he linked, then the names he typed
+      const fullName = [x.given, ...line.map((n, i) => `${i === 0 && x.gender === 'f' ? 'بنت' : 'بن'} ${n}`)].join(' ');
+      const t = touches.get(x.id);
+      const link = t && rows.has(t.other)
+        ? `${t.type === 'SPOUSE_OF' ? (x.gender === 'm' ? 'زوج' : 'زوجة') : t.parent ? (x.gender === 'm' ? 'والد' : 'والدة') : (x.gender === 'm' ? 'ابن' : 'بنت')} ${short(t.other)}`
+        : null;
+      const family = x.family ? (x.family.startsWith('عائلة') ? x.family : `عائلة ${x.family}`) : null;
+      const source = x.batch ? (x.file ? `من الاستيراد «${x.file}»` : 'من استيراد') : null;
+      issues.push({
+        code: 'not_connected', personId: x.id, name: x.given, nasab: fullName, detail: [link, family, source].filter(Boolean).join(' · ') || null,
+        fix: x.batch ? 'import' : null, href: x.batch ? `/import/${x.batch}` : null, own: false, gender: x.gender, ...(x.joined ? {} : { edit: true as const }),
+      });
     }
     return { issues, counts, people: rows.size };
   }

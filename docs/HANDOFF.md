@@ -15,6 +15,14 @@
 
 Summary: Integrated R1 release candidate is consolidated on branch `integration/family-apps-r1` (migrations `063–073`, covering `#240–#255` plus owner decisions `U-1..U-8`, `D-280..D-288`, complete `GAP-R5` / `#223` Stages 2–5, E3 consolidation, `U-4` security review & remediation, DB upgrade `001–062 -> 063–073`, 100k GEDCOM benchmark, Chromium Playwright/axe/`U-8` SW verification, and [FAMILY-APPS-INFRA-PLAN.md](operations/FAMILY-APPS-INFRA-PLAN.md)). Nothing is merged to `main` or deployed to production; remaining release gates are physical iOS/Android device verification (`U-2`), Codex verification (`U-4`), and owner-authorized merge/cutover (`U-3`, `U-6`).
 
+## 2026-12-18 · «جودة البيانات»: his own entries outside his tree told apart and editable (D-307, same branch and PR #296)
+
+- **Server (`tree/tree-data.service.ts`):** the `not_connected` lines carry `nasab` (fathers he entered himself, up to three, then `person_name.ancestor_names`), `detail` (link to a person of his tree, family, import file) and `edit: true` for entries not joined; every issue now carries `gender`. The old `href: '/confirmations'` (never shown) is gone.
+- **Facts (`persons/relatives.service.ts`, `persons/persons.ts`):** `factsAccess` falls back to `ownApartEntry` (only he entered it, not joined, not removed, not connected) when the usual access answers 404; `familyConnection`/`familyLeave` are not offered for such an entry. Saves still pass `gov.gate` (a stricter family policy refuses with `governance_scope`).
+- **Web (`tree/DataQuality.tsx`):** «عدّل» opens `FactsSheet` on the page; «افتح الاستيراد» stays.
+- **Tests:** `test/added-relatives-visible.test.ts` (D-307 case: nasab, link, a father entered by someone else never named, facts open and save for him, 404 for others); `apps/web/src/__tests__/ImportsQualityExport.test.tsx` (the list and the editor).
+- **Not verified:** no local run (no install, no DB); CI is the evidence. Real data not seen.
+
 ## 2026-12-17 · People the member added stay visible; already-linked shows the person; admin search widened (D-306, branch `claude/project-thread-trrwdz`, built on `claude/project-thread-qlrhg0`)
 
 - **Scope (`access/scope-check.ts`):** two new rules: a person whose `person_record.created_by` is the viewer's account, and a child whose mother is in the viewer's lineage family. `test/scope-check-equivalence.test.ts` oracle gained the mother rule; its fake pool answers no rows for the `created_by` query.
