@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SignIn } from '../auth/AuthScreens';
 
-// D-305 (owner report 2026-12-17): signing in opens the app's home, or the invitation it started from, never «حسابي»
+// D-309 (owner report 2026-12-17): signing in opens the app's home, or the invitation it started from, never «حسابي»
 // (the sign-in-methods page, whose email fields read as an «send an email» page after a Google sign-in).
 
 const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } });
@@ -21,7 +21,7 @@ async function signIn() {
   fireEvent.click(screen.getByRole('button', { name: 'ادخل' }));
 }
 
-describe('sign-in lands on the app, not on «حسابي» (D-305)', () => {
+describe('sign-in lands on the app, not on «حسابي» (D-309)', () => {
   it('email and password open the home screen', async () => {
     render(<SignIn />);
     await signIn();

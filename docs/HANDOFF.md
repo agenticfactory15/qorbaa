@@ -15,12 +15,20 @@
 
 Summary: Integrated R1 release candidate is consolidated on branch `integration/family-apps-r1` (migrations `063–073`, covering `#240–#255` plus owner decisions `U-1..U-8`, `D-280..D-288`, complete `GAP-R5` / `#223` Stages 2–5, E3 consolidation, `U-4` security review & remediation, DB upgrade `001–062 -> 063–073`, 100k GEDCOM benchmark, Chromium Playwright/axe/`U-8` SW verification, and [FAMILY-APPS-INFRA-PLAN.md](operations/FAMILY-APPS-INFRA-PLAN.md)). Nothing is merged to `main` or deployed to production; remaining release gates are physical iOS/Android device verification (`U-2`), Codex verification (`U-4`), and owner-authorized merge/cutover (`U-3`, `U-6`).
 
-## 2026-12-17 · Sign-in opens the app, not «حسابي» (D-305, branch `claude/project-thread-m7lo39`)
+## 2026-12-17 · Sign-in opens the app, not «حسابي» (D-309, branch `claude/project-thread-m7lo39`)
 
+- Renumbered from D-305 to D-309 on 2026-12-18 when merging main: #294 had already taken D-305 (D-306–D-308 are #296–#298).
 - Owner report from his Android phone: after choosing his account in Google, Qorbaa showed «an email page» instead of signing him in. Cause: the Google callback always redirected a successful sign-in to `/account` (the sign-in-methods page: email, password, «أرسل رابط التأكيد من جديد» since D-301 turned mail on). PostHog showed his `/sign-in` → `/account` 23 seconds later on the same account. Not a Dec 16 regression in the redirect itself; the D-301 mail controls made the page read as an email page.
 - Fix: `googleCallback` sends a signed-in member to `/` or to the `/i/…` or `/f/…` address the sign-in started from (new HttpOnly cookie `qurba_oauth_return`, path `/api/auth/google`, ten minutes, re-checked with `familyReturnPath` at the callback). `redeemFamily` signs in to `/` in the family app. The web password sign-in and the general-session handoff land on `/` too. Link mode and every error path are unchanged, except that a signed-out `not_linked`/`cancelled` keeps `returnTo` on `/sign-in`.
 - Tests: `services/api/test/auth.test.ts` (sign-in → `/`; return to `/i/…`; foreign, protocol-relative and `/account` addresses refused, a forged return cookie refused; `not_linked` keeps `returnTo`), `r1-remediation-implementation.test.ts` (family-app sign-in with no invitation → `/`), `apps/web/src/__tests__/SignInLanding.test.tsx` (password sign-in → `/` or the invitation; the Google button carries `returnTo`), which fails without the fix.
 - Not verified: the real Google round trip on a phone (needs production); production logs and the database were not available, so whether his session cookie was saved could only be inferred from PostHog.
+## 2026-12-17 · Tree shows edits at once; adding a son under a known father (D-305, branch `claude/project-thread-qlrhg0`)
+
+- **Tree not updating after an edit:** «ليست من هذه العائلة؟ غيّر العائلة» in `FactsSheet` saved the leave but never told `TreeScreen`; it now calls the new `onChanged`. `TreeScreen.load` keeps only the newest answer (a counter), and the person, «الجدد» and the drawn/list branch (`BranchView` `stamp`) are read again on `visibilitychange`/`pageshow` (quiet: no scroll, no error screen).
+- **Family not in Qorbaa:** `RelativeFamilyMatch` takes `onSaveFamilyName`; when the search finds no family it offers «احفظ «…» اسمًا للعائلة», which saves `names.family` through the editor's normal `PUT /facts` (`submit(null, family)`).
+- **Adding a son («له والد أو والدة مسجّلة» and «يطلب اسم الأب»):** the web never sends the known father's name for a son, so the server matched any same-named man in the family. `relatives.service.ts` now puts the known father's given name in `typed` when nothing was typed and the parents are known (child: the node and the other parent; sibling: the shared father and mother), and `matchRelative` takes `parents` and skips any candidate with another non-disputed parent of the same gender. Cross-family requests (D-293) now carry that father's name too.
+- **Tests:** `services/api/test/relatives-known-parent.test.ts` (5, all fail on the old code, the first with the owner's exact error) and `apps/web/src/__tests__/TreeRefreshAfterEdit.test.tsx` (3, all fail on the old code).
+- **Not verified:** the owner's own data (no database access); on a real phone, the refresh on return to the app.
 
 ## 2026-12-17 · No maximum on family moderators (D-304, branch `claude/project-thread-xypktr`)
 
@@ -28,6 +36,17 @@ Summary: Integrated R1 release candidate is consolidated on branch `integration/
 - Unchanged: eligibility, «never the last», super-admin add/remove, audit, inbox notices, first decision wins.
 - Found while doing this: `holders()` filters `starts <= now()`, and `now()` is the transaction's start time. Two adds at the same moment can each miss the other's new row even though the family row is locked. That is why the old test «two adds at four reach exactly five» sometimes got [200, 200]. With no maximum the only remaining effect is that adding the same member twice at the same moment may answer with a server error instead of `already_moderator`; the unique index still prevents a duplicate. Not changed here (owner asked to keep everything else as it is); a fix would be `statement_timestamp()` or locking before the transaction reads the clock.
 - Tests: `services/api/test/multi-moderators.test.ts` (a sixth moderator is added; two adds at once past five both succeed), `apps/web/src/__tests__/FamilyModerators.test.tsx` (six moderators, the add search shown, no limit text). Not run locally (dependencies not installed in this session); CI runs both suites.
+
+## 2026-12-17 · Family link, notification retry and push delivery (D-302, branch `claude/project-thread-xsyhax`)
+
+- **Install screen:** `Root.tsx` routes the bare family address to the journey for a mandatory family even when the device was welcomed; `MemberJourney.tsx` keeps a signed-in member in the browser on the install screen (mandatory families only). Optional families are unchanged.
+- **Retry:** `PushDenied.retry` always calls `enableDeviceLocalPush` (which asks the permission); `PushRevoked` «فعّلتها» asks too. Mandatory push-denied: «كيف أفعّلها؟» first, general Qorbaa as a quiet link. `parts.tsx` `SettingsSteps` names Chrome's site settings on Android.
+- **Delivery fault (server):** `PushService.subscribe` sets `account.selected_app_id` to the family app when it is empty. Before this, a member of one family app never had it set (only `ChooseApp` and the «اختر هذا التطبيق تطبيقًا أساسيًا» button set it), so `deliveryContext` returned no app and every family-app device was skipped as `no_device`. Existing members heal when the app next opens with permission granted (`syncPushRegistration` subscribes again).
+- **Other Android browsers (Edge report, approved by the owner):** `isAndroidOtherBrowser()` in `push.ts`; `ChromeAdvice` in `parts.tsx` on the install, push-denied and push-fail screens; `SettingsSteps` has steps for another browser; the push-denied retry says «سمحتَ بالإشعارات، لكن تعذّر تسجيل جوالك…» when the permission was allowed but the subscription failed. PostHog showed both of the owner's attempts on 2026-12-17 came from Edge (EdgA/159).
+- **Samsung Internet (owner report 2026-12-17 evening, approved):** `androidBrowser()` and `chromeIntentUrl()` in `push.ts`; the install line (`installHint`) and `InstallSteps` in `MemberJourney.tsx` name Samsung's ≡ menu at the bottom and Edge's ⋯ menu; `ChromeAdvice` adds «افتح الرابط في Chrome» (an Android intent link with the same address as fallback); `family_app_step` now carries `browser` and `install_prompt`. PostHog showed a Samsung Internet 31 phone reach the install screen at 18:56 Riyadh with nothing after. Not tried on a real Samsung or Edge phone: the menu names in their Arabic interfaces and the Chrome link are unverified. Tests: `MemberInstallSamsungD302.test.tsx`.
+- **Tests:** `apps/web/src/__tests__/MemberInstallPushD302.test.tsx`, `services/api/test/d302-family-push-delivery.test.ts`. Not run locally (no `node_modules` in the session); CI runs both suites.
+- **Not verified:** a real Android phone (install, removal, a blocked address in Chrome), and production data (how many members have an empty `selected_app_id`).
+- **Remaining cases where no push is sent (by design or setup):** permission denied or blocked on the phone (no subscription exists); category turned off in «الإشعارات»; account not active; family app not published or its entitlement ended, or `FAMILY_APPS_ENABLED` off; announcement to a member no longer in the family; a member's own actions; messages from someone he blocked; session revoked or not seen for 90 days; the push service answered 404/410 (device removed; needs a new subscription); missing VAPID keys or `PUSH_WORKER` off.
 
 ## 2026-12-16 · Owner notes: family-app logo, join retry, family field, bar colour (branch `fix/owner-notes-1216`)
 
@@ -86,6 +105,12 @@ Summary: Integrated R1 release candidate is consolidated on branch `integration/
 - **API:** `/api/relatives/close` and `/api/elders` rows carry `gender` (the tree already shows each relative's gender). There is no migration.
 - **Not done:** item 28 (public-link verification). The current behaviour was reported to the lead. It waits for the lead's OK before any change.
 - **Verified:** with Chromium at 375×812 on the local stack, using seeded synthetic «الاصطناعي» and `/f/<slug>`: items 20–25. Items 26 and 27 by unit tests only (the family-app host is not served locally).
+
+## 2026-12-16 · API tests refuse to run in CI without their database (audit finding C1)
+
+- 88 of 97 API test files use `describe.skipIf(!testUrl)`. Without `TEST_DATABASE_URL` they skip themselves and the run still passes. `services/api/vitest.config.ts` now throws when `CI` is set and `TEST_DATABASE_URL` is missing, and prints a warning locally.
+- Evidence: `CI=true` without the variable exits 1 with the message; locally it warns and skips. With a disposable PostgreSQL 16: `pnpm typecheck` passes, `pnpm test` passes (API 98 files / 665 tests, web 116 files, packages), `node --test ops/acceptance/*.test.cjs` 18/18.
+- Context: the engineering audit of 2026-12-15 (owner's report). Its link-request finding was withdrawn: D-293 lets the verifier see the typed name.
 
 ## 2026-12-16 · Several moderators per family (D-295 (5), D-299, branch `feat/multi-moderators`)
 

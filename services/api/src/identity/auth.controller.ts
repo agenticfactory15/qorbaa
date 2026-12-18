@@ -14,7 +14,7 @@ import { clearSessionCookie, deviceLabel, readCookie, setSessionCookie } from '.
 import { SessionsService } from './sessions.service';
 
 const OAUTH_COOKIE = 'qurba_oauth';
-// D-305: where a signed-in member lands after Google, carried beside the state cookie (same path, same lifetime).
+// D-309: where a signed-in member lands after Google, carried beside the state cookie (same path, same lifetime).
 const OAUTH_RETURN_COOKIE = 'qurba_oauth_return';
 export const FAMILY_GOOGLE_PROOF = 'qurba_family_google';
 export const FAMILY_GOOGLE_REDEEM_PATH = '/api/auth/google/family/redeem';
@@ -216,7 +216,7 @@ export class AuthController {
     const returnPath = familyReturnPath(readCookie(req, OAUTH_RETURN_COOKIE));
     res.clearCookie(OAUTH_COOKIE, { path: '/api/auth/google' });
     res.clearCookie(OAUTH_RETURN_COOKIE, { path: '/api/auth/google' });
-    // D-305 (owner report 2026-12-17): a sign-in opens the app (or the invitation it started from), not «حسابي».
+    // D-309 (owner report 2026-12-17): a sign-in opens the app (or the invitation it started from), not «حسابي».
     if (outcome.kind === 'signed_in') { setSessionCookie(res, outcome.sessionToken); return res.redirect(302, returnPath ?? '/'); }
     if (outcome.kind === 'linked') return res.redirect(302, '/account?google=linked');
     if (outcome.kind === 'family') {
