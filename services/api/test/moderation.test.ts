@@ -102,7 +102,6 @@ describe.skipIf(!testUrl)('moderation and admin console', () => {
     await http().post(`${base}/${P().noura}`).set('cookie', member).send({ action: 'reset_account', reason: facts.reason }).expect(403);
     const { body: found } = await http().get(base).query({ q: 'نُورة عبد الله' }).set('cookie', admin).expect(200);
     expect(found).toEqual([{ id: P().noura, name: 'نورة', father: 'عبدالله', gender: 'f', accountId: await accOf('noura'), fullName: 'نورة عبدالله إبراهيم الاصطناعي' }]);
-    expect(found).toEqual([{ id: P().noura, name: 'نورة', father: 'عبدالله', gender: 'f', accountId: await accOf('noura') }]);
     // Owner, 2026-12-17: «بنت» or «بن» typed between the names finds the same person.
     expect((await http().get(base).query({ q: 'نورة بنت عبدالله' }).set('cookie', admin).expect(200)).body).toEqual(found);
     expect((await http().get(base).query({ q: 'نورة بن عبد الله' }).set('cookie', admin).expect(200)).body).toEqual(found);
