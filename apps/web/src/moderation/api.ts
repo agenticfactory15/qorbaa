@@ -32,7 +32,15 @@ export const myFeedback = () => call<{ id: string; kind: string; text: string; s
 export const stepUp = (password: string) => call<{ ok: true }>('admin/step-up', 'POST', { password });
 export const aReports = () => call<ReportRow[]>('admin/reports');
 export const aAct = (id: string, action: 'hide' | 'dismiss' | 'restore' | 'detach') => call<{ state: string }>(`admin/reports/${id}`, 'POST', { action });
-export interface AdminFamily { id: string; name: string; parentId: string | null; tribe: string | null; members: number; moderator: string | null; moderators?: { personId: string; name: string }[] }
+export interface AdminFamily { id: string; name: string; parentId: string | null; tribe: string | null; members: number; moderator: string | null;
+  /** D-310: `fullName` is the four-part name (name, father, grandfather, family) the platform admin sees. */
+  moderators?: { personId: string; name: string; fullName?: string }[];
+  /** D-310: the family's app as the platform admin manages it; null when none was made. `appsEnabled` mirrors the server flag. */
+  app?: AdminFamilyApp | null; appsEnabled?: boolean }
+export interface AdminFamilyApp {
+  id: string; address: string; status: 'draft' | 'published' | 'suspended' | 'retired';
+  entitlement: 'trial' | 'active' | 'grace' | 'expired'; published: boolean; unpublishedChanges: boolean; installed: boolean;
+}
 export const aFamilies = () => call<AdminFamily[]>('admin/families');
 export interface AdminAbout { body: string; revisionId: string | null }
 /**
@@ -40,7 +48,7 @@ export interface AdminAbout { body: string; revisionId: string | null }
  * one joined to a member but kept in another family or tree (D-306), with that family's name when he has one: found
  * here, managed from his own family.
  */
-export interface AdminFamilyPerson { id: string; name: string; gender: 'm' | 'f'; father: string | null; accountId: string | null; outside?: true; elsewhere?: true; family?: string }
+export interface AdminFamilyPerson { id: string; name: string; gender: 'm' | 'f'; father: string | null; accountId: string | null; outside?: true; elsewhere?: true; family?: string; fullName?: string }
 export type AdminPersonAction = 'reset_account' | 'remove';
 const adminFamily = (family: string) => `admin/families/${family}`;
 export const editAdminFamily = (family: AdminFamily, values: { name: string; tribe?: string | null; reason: string }) =>
@@ -56,12 +64,24 @@ export const adminFamilyPeople = (family: string, q: string) =>
 export const adminPersonFacts = (family: string, id: string) => call<Facts>(`${adminFamily(family)}/people/${id}`);
 export const editAdminPersonFacts = (family: string, id: string, values: unknown) =>
   call<Facts>(`${adminFamily(family)}/people/${id}`, 'PUT', values);
-export const manageAdminPerson = (family: string, person: AdminFamilyPerson, action: AdminPersonAction, reason: string) =>
+/** D-310: what the platform admin sees when he opens a person from the families page; each opening is audited. */
+export interface AdminPersonDetails {
+  id: string; fullName: string; lineage: string[]; familyName: string | null; gender: 'm' | 'f';
+  life: 'alive' | 'deceased' | 'unknown'; birth: { calendar: string; year: number } | null; death: { calendar: string; year: number } | null;
+  kunya: string | null; nickname: string | null; city: string | null; phone: string | null;
+  account: { id: string; status: 'active' | 'suspended' | 'deleted'; since: string } | null;
+  moderator: boolean; platformAdmin: boolean;
+}
+export const adminPersonDetails = (family: string, id: string) => call<AdminPersonDetails>(`${adminFamily(family)}/people/${id}/details`);
+export const manageAdminPerson = (family: string, person: Pick<AdminFamilyPerson, 'id' | 'accountId'>, action: AdminPersonAction, reason: string) =>
   call<{ state: 'removed' | 'account_reset' }>(`${adminFamily(family)}/people/${person.id}`, 'POST', { action, reason, accountId: person.accountId });
 /** D-299: adds a moderator (a family may have several); removing one is its own call. */
 export const aSetModerator = (groupId: string, personId: string) => call<{ ok: true }>('admin/moderators', 'POST', { groupId, personId });
 export const aRemoveModerator = (groupId: string, personId: string) => call<{ ok: true }>('admin/moderators/remove', 'POST', { groupId, personId });
 export const aSuspend = (personId: string, suspend: boolean, reason: string) => call<{ status: string }>('admin/suspend', 'POST', { personId, suspend, reason });
+/** D-310: the platform admin's controls on a family app (suspend or resume, entitlement state), with a reason; audited. */
+export const aSetAppEntitlement = (appId: string, patch: { status?: AdminFamilyApp['status']; entitlementState?: AdminFamilyApp['entitlement']; reason: string }) =>
+  call<{ id: string; status: AdminFamilyApp['status']; entitlementState: AdminFamilyApp['entitlement'] }>(`admin/family-apps/${appId}/entitlement`, 'PUT', patch);
 export const aClaims = () => call<{ id: string; claimed: string; target: string; reason: string | null; openedAt: string }[]>('admin/claims');
 export const aDecideClaim = (id: string, decision: 'verify' | 'reject') => call<{ state: string }>(`admin/claims/${id}`, 'POST', { decision });
 /** D-131: how many members push can reach, in counts only. */
@@ -110,6 +130,10 @@ export function adminErrorText(code: string): string {
     case 'already_handled': return 'عالج مشرف آخر هذا البلاغ قبلك، فلم يتغيّر شيء.';
     case 'already_moderator': return 'هو من مشرفي العائلة أصلًا.';
     case 'co_moderator': return 'لا يقيّد مشرفٌ مشرفًا آخر في العائلة نفسها. يُرفع الخلاف إلى مشرف المنصة.';
+    case 'not_published_yet': return 'لم يُنشر التطبيق بعد، فيعود إلى المسودة بدل النشر.';
+    case 'entitlement_patch_invalid': return 'اختر حالة صحيحة للتطبيق أو الاشتراك.';
+    case 'app_not_found': case 'app_unavailable': return 'لم يُعثر على تطبيق هذه العائلة. حدّث القائمة.';
+    case 'feature_disabled': return 'تطبيقات العائلات غير مفعّلة على الخادم.';
     default: return 'حدث خطأ.';
   }
 }
