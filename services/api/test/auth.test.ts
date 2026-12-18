@@ -303,6 +303,26 @@ describe.skipIf(!url)('sign-in after verification (D-084, D-088)', () => {
       expect((await http().get(`/api/auth/google/callback?state=${f.state}&code=def`).set('cookie', forged)).headers.location).toBe('/');
     });
 
+    it('linking Google from the founding steps returns to them, and only to that one address (D-308)', async () => {
+      const c = await verifiedFahd();
+      const cancelled = await run('link', c, '/family-app/start');
+      expect(cancelled.oauth).toContain('qurba_oauth_return=');
+      expect((await http().get(`/api/auth/google/callback?state=${cancelled.state}&error=access_denied`).set('cookie', cancelled.oauth)).headers.location)
+        .toBe('/family-app/start?google=cancelled');
+      const l = await run('link', c, '/family-app/start');
+      const back = await http().get(`/api/auth/google/callback?state=${l.state}&code=abc`).set('cookie', l.oauth);
+      expect(back.headers.location).toBe('/family-app/start?google=linked');
+      expect((await http().get('/api/auth/me').set('cookie', c)).body.google).toBe(true);
+      // any other address, or the founding address on a sign-in, keeps the earlier landings
+      for (const other of ['/account', '/family-app/start/../admin', 'https://evil.test/family-app/start', '/i/synthetic-token']) {
+        const o = await run('link', c, other);
+        expect(o.oauth).not.toContain('qurba_oauth_return=');
+      }
+      const si = await run('signin', undefined, '/family-app/start');
+      expect(si.oauth).not.toContain('qurba_oauth_return=');
+      expect((await http().get(`/api/auth/google/callback?state=${si.state}&code=def`).set('cookie', si.oauth)).headers.location).toBe('/');
+    });
+
     it('an unlinked Google account never creates an account', async () => {
       const { oauth, state } = await run('signin');
       const cb = await http().get(`/api/auth/google/callback?state=${state}&code=abc`).set('cookie', oauth);

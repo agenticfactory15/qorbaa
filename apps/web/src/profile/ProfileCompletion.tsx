@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ComponentProps, type FormEvent, type ReactNode } from 'react';
 import { toArabicDigits } from '@qurba/calendar';
 import { Shell } from '../auth/AuthScreens';
+import { AppResumeBanner } from '../family-apps/AppResumeBanner';
 import { ApiError } from '../auth/api';
 import { AddRelativeSheet } from '../tree/TreeActions';
 import { MilkMotherChoice } from '../tree/MilkMotherChoice';
@@ -138,6 +139,7 @@ export function ProfileCompletion({ search = typeof location !== 'undefined' ? l
 
   return (
     <Shell>
+      <AppResumeBanner />
       {(step === 'birth' || step === 'city' || step === 'phone') && (
         <Card title={DETAIL_LABELS[step]}>
           {progress}

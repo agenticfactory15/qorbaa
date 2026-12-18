@@ -23,6 +23,11 @@ function familyReturnPath(raw: unknown): string | null {
   if (typeof raw === 'string' && /^\/(?:i|f)\/[a-z0-9_-]{1,150}$/i.test(raw)) return raw;
   return null;
 }
+// D-308: linking Google from the founding steps returns to them, not to «حسابي». Only this one fixed address is accepted.
+export const FOUNDING_RETURN_PATH = '/family-app/start';
+function linkReturnPath(raw: unknown): string | null {
+  return raw === FOUNDING_RETURN_PATH ? raw : null;
+}
 const ip = (req: Request) => req.ip ?? 'unknown';
 const androidGoogleStart = { bucket: 'google:android:start', max: 60, windowMinutes: 15 };
 
@@ -159,7 +164,7 @@ export class AuthController {
       return res.set('Referrer-Policy', 'no-referrer').redirect(302, `${appOrigin()}/api/auth/google/family/open?state=${state}`);
     }
     const { url, state } = await this.google.start(mode, source?.accountId ?? null);
-    setOAuthCookie(res, state, mode === 'signin' ? familyReturnPath(returnTo) : null);
+    setOAuthCookie(res, state, mode === 'signin' ? familyReturnPath(returnTo) : linkReturnPath(returnTo));
     return res.redirect(302, url);
   }
 
@@ -213,12 +218,14 @@ export class AuthController {
   async googleCallback(@Req() req: Request, @Res() res: Response, @Query() q: Record<string, unknown>) {
     if (await publishedHost(this.pool, requestOrigin(req))) throw new NotFoundException({ error: 'expired' });
     const { mode, outcome } = await this.google.finish(q, readCookie(req, OAUTH_COOKIE), deviceLabel(req));
-    const returnPath = familyReturnPath(readCookie(req, OAUTH_RETURN_COOKIE));
+    const returnCookie = readCookie(req, OAUTH_RETURN_COOKIE);
+    const returnPath = familyReturnPath(returnCookie);
+    const linkReturn = mode === 'link' ? linkReturnPath(returnCookie) : null;
     res.clearCookie(OAUTH_COOKIE, { path: '/api/auth/google' });
     res.clearCookie(OAUTH_RETURN_COOKIE, { path: '/api/auth/google' });
     // D-305 (owner report 2026-12-17): a sign-in opens the app (or the invitation it started from), not «حسابي».
     if (outcome.kind === 'signed_in') { setSessionCookie(res, outcome.sessionToken); return res.redirect(302, returnPath ?? '/'); }
-    if (outcome.kind === 'linked') return res.redirect(302, '/account?google=linked');
+    if (outcome.kind === 'linked') return res.redirect(302, `${linkReturn ?? '/account'}?google=linked`);
     if (outcome.kind === 'family') {
       if (!await publishedHost(this.pool, outcome.origin)) return res.redirect(302, '/sign-in?google=expired');
       return res.set('Referrer-Policy', 'no-referrer').redirect(302, `${outcome.origin}/auth/family-return#${outcome.ticket}`);
@@ -233,6 +240,6 @@ export class AuthController {
       );
     }
     if (mode !== 'link' && returnPath) return res.redirect(302, `/sign-in?google=${outcome.reason}&returnTo=${encodeURIComponent(returnPath)}`);
-    return res.redirect(302, `${mode === 'link' ? '/account' : '/sign-in'}?google=${outcome.reason}`);
+    return res.redirect(302, `${mode === 'link' ? linkReturn ?? '/account' : '/sign-in'}?google=${outcome.reason}`);
   }
 }

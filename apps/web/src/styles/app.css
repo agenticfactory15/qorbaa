@@ -622,6 +622,9 @@ button.nav-item { border: 0; font: inherit; font-size: 12px; font-weight: 600; c
 .join-steps li { flex: 1; text-align: center; padding-top: 6px; border-top: 3px solid var(--line); }
 .join-steps li.done { border-color: var(--primary-line); }
 .join-steps li[aria-current="step"] { border-color: var(--primary); color: var(--primary); font-weight: 700; }
+/* D-308: the reminder to finish publishing the family app, on home, account and profile. */
+.app-resume { border-inline-start: 3px solid var(--primary); }
+.app-resume .link-btn { align-self: flex-start; }
 .fam-pick { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-2); }
 .fam-opt { width: 100%; text-align: start; display: flex; flex-direction: column; gap: 2px; padding: var(--space-3); border: 1.5px solid var(--line); border-radius: var(--radius-md); background: var(--surface); cursor: pointer; font: inherit; color: inherit; min-height: 56px; }
 .fam-opt:focus-visible { border-color: var(--primary); }

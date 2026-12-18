@@ -15,6 +15,18 @@
 
 Summary: Integrated R1 release candidate is consolidated on branch `integration/family-apps-r1` (migrations `063–073`, covering `#240–#255` plus owner decisions `U-1..U-8`, `D-280..D-288`, complete `GAP-R5` / `#223` Stages 2–5, E3 consolidation, `U-4` security review & remediation, DB upgrade `001–062 -> 063–073`, 100k GEDCOM benchmark, Chromium Playwright/axe/`U-8` SW verification, and [FAMILY-APPS-INFRA-PLAN.md](operations/FAMILY-APPS-INFRA-PLAN.md)). Nothing is merged to `main` or deployed to production; remaining release gates are physical iOS/Android device verification (`U-2`), Codex verification (`U-4`), and owner-authorized merge/cutover (`U-3`, `U-6`).
 
+## 2026-12-18 · The family app as one path of three steps (D-308, branch `claude/project-thread-a9oer4`, stacked on D-305)
+
+- Owner report: the founder screen after creating the family had many options; saving a sign-in by email led to «أكمل بياناتك» and nothing led back to publishing. Cause: the started screen's state lived only in memory, `ChooseSignIn` offered a primary «أكمل بياناتك», and linking Google always returned to `/account`.
+- Built (draft PR, based on PR #295's branch `claude/project-thread-m7lo39`; merge #295 first, then this one):
+  - `family-apps/FoundingSteps.tsx`: `AppStepsList`, `AppSteps` (sign-in saved in place, then publish as the one primary action; D-295 (1) order kept), `FoundingStartPage` at `/family-app/start`.
+  - `family-apps/AppResumeBanner.tsx` on home, «حسابي» and `/profile/complete`, shown only when this device has the mark `qurba.appPending` and the server says the app is unpublished.
+  - `ChooseSignIn` takes `onSaved` and `returnTo`; the API accepts `returnTo=/family-app/start` for `mode=link` only (`FOUNDING_RETURN_PATH`), re-checked at the callback.
+  - Wizard: name and address first, blockers at their fields, unpublished edits kept in `localStorage` (`qurba.wizardEdits`, seven days) and offered back; publishing clears them and the mark. «مبروك» has an optional profile link.
+  - PostHog: `founding_step` with `step` = `sign_in`, `sign_in_saved`, `publish`, `later`.
+- Tests: `apps/web/src/__tests__/FoundingStepsD308.test.tsx` (new), `services/api/test/auth.test.ts` (link return to the founding steps, foreign addresses refused). The D-273 acceptance tests in `RecoveryFounder.test.tsx` are unedited.
+- Not verified locally: dependencies are not installed in this session, so no test or typecheck was run here; CI runs them. Not checked on a real phone.
+
 ## 2026-12-17 · Sign-in opens the app, not «حسابي» (D-305, branch `claude/project-thread-m7lo39`)
 
 - Owner report from his Android phone: after choosing his account in Google, Qorbaa showed «an email page» instead of signing him in. Cause: the Google callback always redirected a successful sign-in to `/account` (the sign-in-methods page: email, password, «أرسل رابط التأكيد من جديد» since D-301 turned mail on). PostHog showed his `/sign-in` → `/account` 23 seconds later on the same account. Not a Dec 16 regression in the redirect itself; the D-301 mail controls made the page read as an email page.
