@@ -47,6 +47,13 @@ Summary: Integrated R1 release candidate is consolidated on branch `integration/
 - Found while doing this: `holders()` filters `starts <= now()`, and `now()` is the transaction's start time. Two adds at the same moment can each miss the other's new row even though the family row is locked. That is why the old test «two adds at four reach exactly five» sometimes got [200, 200]. With no maximum the only remaining effect is that adding the same member twice at the same moment may answer with a server error instead of `already_moderator`; the unique index still prevents a duplicate. Not changed here (owner asked to keep everything else as it is); a fix would be `statement_timestamp()` or locking before the transaction reads the clock.
 - Tests: `services/api/test/multi-moderators.test.ts` (a sixth moderator is added; two adds at once past five both succeed), `apps/web/src/__tests__/FamilyModerators.test.tsx` (six moderators, the add search shown, no limit text). Not run locally (dependencies not installed in this session); CI runs both suites.
 
+## 2026-12-17 · Personal invitation check: «الاسم الأول», a question on more than one word, ten tries (D-303, branch `claude/project-thread-bfimiv`)
+
+- Field label «الاسم الأول لـ<relative> للتحقق» in `invite/InviteFlow.tsx` (qorbaa.com) and `member/MemberJourney.tsx` (family apps); still matches the deployment browser check (`/اسم.*والدك للتحقق/`).
+- More than one word after `normalizeName` (so «عبد الله» is one) asks «نعم، هذا هو الاسم الأول» / «أعدّل الاسم» before anything is sent (`invite/firstName.ts`).
+- `MAX_ATTEMPTS` 3 → 10 in `services/api/src/invites/invites.service.ts`; API tests updated; new web test `InviteFirstNameD303.test.tsx`.
+- Public family link and name search (`join/JoinFlow.tsx`, family-app challenge in `MemberJourney.tsx`): the same one-word question (owner's yes, 2026-12-17); their tries (D-296) unchanged.
+- Tests: not run locally (no dependencies installed in this session); CI on the PR is the evidence.
 ## 2026-12-17 · Family link, notification retry and push delivery (D-302, branch `claude/project-thread-xsyhax`)
 
 - **Install screen:** `Root.tsx` routes the bare family address to the journey for a mandatory family even when the device was welcomed; `MemberJourney.tsx` keeps a signed-in member in the browser on the install screen (mandatory families only). Optional families are unchanged.

@@ -7,7 +7,7 @@ import { hashToken, looksLikeToken, newToken } from './tokens';
 import { signInSaved } from '../persons/persons';
 import { announceJoin } from '../persons/cross-family-join';
 
-export const MAX_ATTEMPTS = 3;
+export const MAX_ATTEMPTS = 10; // D-303 (owner, 2026-12-17): was 3
 export const INVITE_DAYS = 14;
 export const INVITES_PER_DAY = 50; // FR-094
 export const BULK_MAX = 20;

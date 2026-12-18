@@ -50,7 +50,7 @@ describe('recovery #260: verified outside the lineage (FB-AC09, F4-02)', () => {
   async function toVerified(nonLineage: boolean) {
     api({}, nonLineage ? { canStartFamily: true } : {});
     render(<Root path="/i/tok123" search="" />);
-    fireEvent.change(await screen.findByLabelText(/اكتب اسم/), { target: { value: 'عبدالله' } });
+    fireEvent.change(await screen.findByLabelText(/^الاسم الأول لـ/), { target: { value: 'عبدالله' } });
     fireEvent.click(screen.getByRole('button', { name: 'تحقّق' }));
     await screen.findByRole('heading', { name: 'تم التحقق بنجاح' });
   }

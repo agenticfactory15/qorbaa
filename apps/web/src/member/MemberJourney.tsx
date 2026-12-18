@@ -8,6 +8,7 @@ import { getAppEligibility, recordAppSignal, selectPrimaryFamilyApp, type Family
 import { session } from '../frame/AppFrame';
 import { hasInstallPrompt, promptInstall } from '../frame/InstallNudge';
 import { getInvite, notMe, NotFound, relativesConfirm, verifyFather, type InviteView } from '../invite/api';
+import { EDIT_TYPED, FIRST_NAME_ONLY, firstNameLabel, KEEP_TYPED, moreThanFirstName } from '../invite/firstName';
 import { answerClaim, claim, joinErrorText, joinStatus, linkInfo, match, type ClaimName, type JoinChallenge, type JoinStatus } from '../join/api';
 import { bindPendingPush, dropPendingBind, enableDeviceLocalPush, flushPushException, androidBrowser, hasPendingBind, isAndroid, isIos, isStandalone, pushConfig, recordPushException } from '../notifications/push';
 import { PROOF_MIN, WelcomeBody } from './WelcomeBody';
@@ -582,6 +583,9 @@ function PublicVerify({ app, slug, general, step, setStep, onGiven, onVerified, 
   const [many, setMany] = useState(false);
   const [challenge, setChallenge] = useState<Extract<JoinChallenge, { state: 'question' }> | null>(null);
   const [answer, setAnswer] = useState('');
+  /** D-303: more than one word in the answer; he confirms it is the first name only before a try is spent. */
+  const [answerWords, setAnswerWords] = useState(false);
+  const answerField = useRef<HTMLInputElement>(null);
   const [wrong, setWrong] = useState(0);
   const [right, setRight] = useState(false);
   const [locked, setLocked] = useState(false);
@@ -631,6 +635,8 @@ function PublicVerify({ app, slug, general, step, setStep, onGiven, onVerified, 
   const submitAnswer = (e: FormEvent) => {
     e.preventDefault();
     if (!challenge || !answer.trim()) return;
+    if (moreThanFirstName(answer) && !answerWords) { setAnswerWords(true); return; }
+    setAnswerWords(false);
     void run(async () => {
       const r = await answerClaim(challenge, answer.trim());
       if (r.state === 'question' && (r.passed ?? 0) > (challenge.passed ?? 0)) {
@@ -687,11 +693,13 @@ function PublicVerify({ app, slug, general, step, setStep, onGiven, onVerified, 
           <p className="alert" role="alert">تعذّر التأكد من هويتك الآن. اطلب من قريبك دعوة شخصية، أو حاول بعد ٢٤ ساعة.</p>
           <a className="btn quiet" href={general}>تابع عبر قربى العام</a>
         </> : challenge && <>
-          <label className="field"><span>{challenge.prompt}</span><input value={answer} onChange={e => setAnswer(e.target.value)} autoComplete="off" aria-invalid={wrong > 0} /></label>
+          <label className="field"><span>{challenge.prompt}</span><input ref={answerField} value={answer} onChange={e => { setAnswer(e.target.value); setAnswerWords(false); }} autoComplete="off" aria-invalid={wrong > 0} /></label>
+          {answerWords && <p className="note" role="alert">{FIRST_NAME_ONLY}</p>}
           {right && wrong === 0 && <p className="note" role="status">إجابة صحيحة. بقي سؤال آخر عن قريب آخر.</p>}
           {wrong > 0 && <p className="alert" role="alert">الإجابة لا تطابق ما لدينا. {attemptsText(3 - wrong)}</p>}
           {error && <p className="alert" role="alert">{error}</p>}
-          <button type="submit" className="btn primary" disabled={!answer.trim() || busy}>{busy ? 'نتحقق…' : 'تأكيد'}</button>
+          <button type="submit" className="btn primary" disabled={!answer.trim() || busy}>{busy ? 'نتحقق…' : answerWords ? KEEP_TYPED : 'تأكيد'}</button>
+          {answerWords && <button type="button" className="btn quiet" onClick={() => { setAnswerWords(false); answerField.current?.focus(); }}>{EDIT_TYPED}</button>}
         </>}
       </form>
     </MScreen>
@@ -710,6 +718,9 @@ function Personal({ app, token, view, general, onVerified, onPending, onNotMe, o
   const [busy, setBusy] = useState(false);
   const [left, setLeft] = useState<number | null>(null);
   const [error, setError] = useState(false);
+  /** D-303: more than one word typed; he confirms it is the first name only before a try is spent. */
+  const [confirmWords, setConfirmWords] = useState(false);
+  const field = useRef<HTMLInputElement>(null);
   const act = async (fn: () => Promise<void>) => {
     if (busy) return;
     setBusy(true); setError(false);
@@ -718,6 +729,8 @@ function Personal({ app, token, view, general, onVerified, onPending, onNotMe, o
   const submit = (e: FormEvent) => {
     e.preventDefault();
     if (!v.trim()) return;
+    if (moreThanFirstName(v) && !confirmWords) { setConfirmWords(true); return; }
+    setConfirmWords(false);
     void act(async () => {
       const r = await verifyFather(token, v.trim());
       if (r.verified) onVerified();
@@ -735,10 +748,12 @@ function Personal({ app, token, view, general, onVerified, onPending, onNotMe, o
           <p className="hint">لا يتوفر سؤال تحقق آمن لهذه الدعوة الآن، فنرسل طلب تأكيد لأقاربك في الشجرة دون إضاعة أي محاولة.</p>
           <button type="button" className="btn primary" disabled={busy} onClick={() => void act(async () => { await relativesConfirm(token); onPending(); })}>{busy ? 'جارٍ الإرسال…' : 'أرسل لتأكيد الأقارب'}</button>
         </> : <>
-          <label className="field"><span>{`اكتب الاسم الأول لـ${CHECK_WORD[view.checkWith ?? 'father']}`}</span><input value={v} onChange={e => { setV(e.target.value); setLeft(null); }} autoComplete="off" aria-invalid={left !== null} /></label>
+          <label className="field"><span>{firstNameLabel(CHECK_WORD[view.checkWith ?? 'father'])}</span><input ref={field} value={v} onChange={e => { setV(e.target.value); setLeft(null); setConfirmWords(false); }} autoComplete="off" aria-invalid={left !== null} /></label>
+          {confirmWords && <p className="note" role="alert">{FIRST_NAME_ONLY}</p>}
           {left !== null && <p className="alert" role="alert">الإجابة لا تطابق ما لدينا. {attemptsText(left)}</p>}
           {error && <p className="alert" role="alert">تعذّر الاتصال. تحقق من اتصالك ثم أعد المحاولة.</p>}
-          <button type="submit" className="btn primary" disabled={busy || !v.trim()}>{busy ? 'نتحقق…' : 'تأكيد'}</button>
+          <button type="submit" className="btn primary" disabled={busy || !v.trim()}>{busy ? 'نتحقق…' : confirmWords ? KEEP_TYPED : 'تأكيد'}</button>
+          {confirmWords && <button type="button" className="btn quiet" onClick={() => { setConfirmWords(false); field.current?.focus(); }}>{EDIT_TYPED}</button>}
         </>}
       </form>
       <button type="button" className="link-btn m-link" disabled={busy} onClick={() => void act(async () => onNotMe(await notMe(token)))}>هذه الدعوة ليست لي</button>

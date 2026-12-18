@@ -28,7 +28,7 @@ describe.skipIf(!testUrl)('joining for good, re-invitation and account reports (
     const inv = await http().post(`/api/persons/${P().noura}/invite`).set('cookie', cf);
     const token = inv.body.link.split('/').pop();
     expect((await http().get(`/api/invites/${token}`)).body).toMatchObject({ kind: 'personal', state: 'open', givenName: 'نورة' });
-    expect((await http().post(`/api/invites/${token}/verify`).send({ fatherName: 'سعد' })).body).toMatchObject({ verified: false, attemptsLeft: 2 });
+    expect((await http().post(`/api/invites/${token}/verify`).send({ fatherName: 'سعد' })).body).toMatchObject({ verified: false, attemptsLeft: 9 });
     const ok = await http().post(`/api/invites/${token}/verify`).send({ fatherName: 'عبدالله' });
     expect(ok.body.verified).toBe(true);
     const fresh = String(ok.headers['set-cookie']).split(';')[0]!;

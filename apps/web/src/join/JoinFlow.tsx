@@ -11,6 +11,7 @@ import { answerClaim, claim, claimChild, getFamilies, joinErrorText, joinStatus,
 import { count, NOUNS } from '../ui/count';
 import { track } from '../frame/analytics';
 import { markJustJoined } from '../member/WelcomeBody';
+import { EDIT_TYPED, FIRST_NAME_ONLY, KEEP_TYPED, moreThanFirstName } from '../invite/firstName';
 
 // Public journey (UX-SPEC §8.2, FR-006, FR-008): a friend or visitor without a personal link. Names in separate fields
 // (D-061). A possible place leads to family questions. No place leads to starting a tree.
@@ -153,6 +154,9 @@ export function JoinFlow({ token, preset, ownFamily = false, intent }: { token?:
   const [challenge, setChallenge] = useState<JoinChallenge | null>(null);
   const [answer, setAnswer] = useState('');
   const [feedback, setFeedback] = useState('');
+  /** D-303: the answer has more than one word; he confirms it is the first name only before a try is spent. */
+  const [confirmWords, setConfirmWords] = useState(false);
+  const answerField = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notMine, setNotMine] = useState(false);
@@ -216,6 +220,8 @@ export function JoinFlow({ token, preset, ownFamily = false, intent }: { token?:
   const submitAnswer = (e: FormEvent) => {
     e.preventDefault();
     if (challenge?.state !== 'question' || !answer.trim()) return;
+    if (moreThanFirstName(answer) && !confirmWords) { setConfirmWords(true); return; }
+    setConfirmWords(false);
     const previous = challenge;
     setFeedback('');
     void run(() => answerClaim(previous, answer), result => {
@@ -510,10 +516,12 @@ export function JoinFlow({ token, preset, ownFamily = false, intent }: { token?:
           <button type="button" className="back-link" disabled={busy} onClick={() => setStep('name')}>العودة إلى البحث</button>
           <Title>التحقق من مكانك في الشجرة</Title>
           <p className="hint">السؤال {toArabicDigits(challenge.question)} من {toArabicDigits(challenge.total)}</p>
-          <label className="field"><span>{challenge.prompt}</span><input value={answer} onChange={e => setAnswer(e.target.value)} autoComplete="off" /></label>
+          <label className="field"><span>{challenge.prompt}</span><input ref={answerField} value={answer} onChange={e => { setAnswer(e.target.value); setConfirmWords(false); }} autoComplete="off" /></label>
+          {confirmWords && <p className="note" role="alert">{FIRST_NAME_ONLY}</p>}
           {feedback && <p className={feedback.startsWith('إجابة صحيحة') ? 'note' : 'alert'} role="status">{feedback}</p>}
           {err}
-          <button type="submit" className="btn primary" disabled={busy || !answer.trim()}>تحقّق</button>
+          <button type="submit" className="btn primary" disabled={busy || !answer.trim()}>{confirmWords ? KEEP_TYPED : 'تحقّق'}</button>
+          {confirmWords && <button type="button" className="btn quiet" onClick={() => { setConfirmWords(false); answerField.current?.focus(); }}>{EDIT_TYPED}</button>}
         </form>
       )}
 
