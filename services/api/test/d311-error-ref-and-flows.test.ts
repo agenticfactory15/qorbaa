@@ -79,7 +79,7 @@ describe('requests carry the number and send flow events (D-311)', () => {
     const res = await request(app.getHttpServer()).post('/api/elsewhere/boom');
     await settle();
     expect(res.status).toBe(500);
-    expect(res.headers['x-error-ref']).toBe(errorRef(res.headers['x-request-id']));
+    expect(res.headers['x-error-ref']).toBe(errorRef(String(res.headers['x-request-id'])));
     const rec = records.find(r => r.event === 'request_completed')!;
     expect(rec.error_ref).toBe(res.headers['x-error-ref']);
     expect(records.find(r => r.event === 'unhandled_error')?.error_ref).toBe(res.headers['x-error-ref']);
