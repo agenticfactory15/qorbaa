@@ -305,6 +305,15 @@ is not shown alongside a stale «لم يتطابق الاسم» message.
   - a small «لاحقًا»;
   - the other ways as small links.
 - A founder who came with `intent=app` keeps that intent with the family as an unpublished app draft. The import's last screen then offers «التالي: تطبيق العائلة» after any detour.
+- D-308, the family app as one path of three steps («احفظ دخولك · انشر التطبيق · ادعُ أفراد العائلة»):
+  - while the app's steps show, they replace the founding step indicator, so the screen has one indicator;
+  - saving the sign-in happens in place. After the email is saved, a short note confirms it and the publish button becomes the one primary action. There is no «أكمل بياناتك» detour from this screen. Before the sign-in is saved, the publish button is still there, in the quiet style;
+  - linking Google from these steps returns to `/family-app/start` (`?google=linked`), not to «حسابي»;
+  - `/family-app/start` is the fixed page to come back to: the steps from where the founder stands, «ادعُ أفراد العائلة» once the app is published, and a short way to start for a member who is not a family moderator;
+  - while the app is unpublished, home, «حسابي» and the profile-completion page show «أكمل نشر تطبيق عائلتكم» with a small «ليس الآن». Only a device that kept the founder's mark asks the server; the server decides;
+  - «مبروك» offers «أكمل بياناتك الشخصية (اختياري)» as a small link, after the app's own next steps;
+  - the wizard puts the name and the address first, shows each blocker under its field, and lists blockers by the publish button as links to the fields;
+  - the wizard keeps unpublished edits on this device only (seven days). On the next visit it offers «استرجع تعديلاتي» or «تجاهلها»; nothing is applied without a tap and nothing is sent before «انشر». Publishing clears them.
 - The app's default name is the family name alone.
 - «مبروك» offers «ادعُ أفراد العائلة» first when the tree already has more than the founder's own line.
 - The «بدأت شجرتك وحدك» banner is not shown to the family's moderator.

@@ -63,9 +63,23 @@ async function ensureDraft(groupId: string, familyName: string, withIcons: boole
   return null;
 }
 
+// D-308: this device remembers that its member has a family app still to publish, so the home, account and profile pages
+// can offer «أكمل نشر تطبيق عائلتكم» without asking the server on every page for everyone. The server is asked only when the
+// mark is there, and it decides (pendingAppFamily). The mark holds a family id only, nothing personal.
+const PENDING_KEY = 'qurba.appPending';
+export function markAppPending(groupId: string): void {
+  try { localStorage.setItem(PENDING_KEY, groupId); } catch { /* storage is optional */ }
+}
+export function clearAppPending(): void {
+  try { localStorage.removeItem(PENDING_KEY); } catch { /* nothing to clear */ }
+}
+export function appPendingMark(): string | null {
+  try { return typeof localStorage === 'undefined' ? null : localStorage.getItem(PENDING_KEY); } catch { return null; }
+}
+
 /** Keeps the founder's app intent with the family (best effort: a failure only loses the reminder). */
 export async function keepAppIntent(groupId: string, familyName: string): Promise<void> {
-  await ensureDraft(groupId, familyName, false).catch(() => null);
+  if (await ensureDraft(groupId, familyName, false).catch(() => null)) markAppPending(groupId);
 }
 
 /** The family whose app is still to be published by this member (its moderator), or null. Never throws. */
@@ -104,9 +118,41 @@ export async function publishReadyApp(groupId: string): Promise<string> {
     await saveDraft(groupId, { branding: { ...(branding.logoMode === 'upload' ? branding : { ...branding, logoDataUrl: null }), ...(await drawBrandIcons(branding)) } });
   }
   await publishApp(groupId);
+  clearAppPending();
+  clearWizardEdits(groupId);
   track('family_app_published', { first: true, via: 'ready' });
   return wizardHref(groupId, true);
 }
 
 export const wizardHref = (groupId: string, published = false) =>
   `/family-app/wizard?groupId=${encodeURIComponent(groupId)}${published ? '&published=1' : ''}`;
+
+// D-308: the wizard's edits that are not published yet, kept on this device so leaving the page (preview, «لوحة التطبيق», a
+// sign-in, a closed tab) loses nothing. Nothing is sent to the server before «انشر»; a week-old copy is dropped.
+const EDITS_KEY = 'qurba.wizardEdits';
+const EDITS_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+export interface WizardEdits {
+  subdomainLabel: string;
+  coBranded: boolean;
+  mandatoryPush: boolean;
+  hiddenModules: string[];
+  branding: FamilyAppBranding;
+}
+export function saveWizardEdits(groupId: string, edits: WizardEdits): boolean {
+  try { localStorage.setItem(EDITS_KEY, JSON.stringify({ groupId, at: Date.now(), edits })); return true; } catch { return false; }
+}
+export function wizardEdits(groupId: string): WizardEdits | null {
+  try {
+    const v = typeof localStorage === 'undefined' ? null : localStorage.getItem(EDITS_KEY);
+    const r = v ? JSON.parse(v) as { groupId?: unknown; at?: unknown; edits?: WizardEdits } : null;
+    if (!r || r.groupId !== groupId || typeof r.at !== 'number' || Date.now() - r.at > EDITS_TTL_MS || !r.edits?.branding) return null;
+    return r.edits;
+  } catch { return null; }
+}
+export function clearWizardEdits(groupId?: string): void {
+  try {
+    const v = localStorage.getItem(EDITS_KEY);
+    const r = v ? JSON.parse(v) as { groupId?: unknown } : null;
+    if (!groupId || !r || r.groupId === groupId) localStorage.removeItem(EDITS_KEY);
+  } catch { /* nothing to clear */ }
+}

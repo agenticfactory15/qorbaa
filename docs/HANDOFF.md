@@ -38,6 +38,17 @@ Summary: Integrated R1 release candidate is consolidated on branch `integration/
 - **Admin search (`moderation.service.ts`):** also people joined to a member by a confirmed parent/marriage link (limited links included) but kept in another family or tree: `outside`, `elsewhere`, `family`. `FamilyMaintenance` shows «من عائلة …» and no management buttons for them.
 - **Tests:** new `services/api/test/added-relatives-visible.test.ts` (the owner's exact steps: daughter, two children, husband from the same family, new or already recorded in another tree; mother rule; creator rule; cross-tree creator; admin search). Updated `cross-family.test.ts` (already-linked body) and `moderation.test.ts` (a member's daughter in another family is now found, marked `elsewhere`).
 - **Not verified:** the owner's own data (no database access), so which path hid his children is not confirmed; tests were not run locally (no `node_modules`, no Postgres here); CI is the evidence.
+## 2026-12-18 · The family app as one path of three steps (D-308, branch `claude/project-thread-a9oer4`, stacked on D-309)
+
+- Owner report: the founder screen after creating the family had many options; saving a sign-in by email led to «أكمل بياناتك» and nothing led back to publishing. Cause: the started screen's state lived only in memory, `ChooseSignIn` offered a primary «أكمل بياناتك», and linking Google always returned to `/account`.
+- Built (draft PR, based on PR #295's branch `claude/project-thread-m7lo39`; merge #295 first, then this one):
+  - `family-apps/FoundingSteps.tsx`: `AppStepsList`, `AppSteps` (sign-in saved in place, then publish as the one primary action; D-295 (1) order kept), `FoundingStartPage` at `/family-app/start`.
+  - `family-apps/AppResumeBanner.tsx` on home, «حسابي» and `/profile/complete`, shown only when this device has the mark `qurba.appPending` and the server says the app is unpublished.
+  - `ChooseSignIn` takes `onSaved` and `returnTo`; the API accepts `returnTo=/family-app/start` for `mode=link` only (`FOUNDING_RETURN_PATH`), re-checked at the callback.
+  - Wizard: name and address first, blockers at their fields, unpublished edits kept in `localStorage` (`qurba.wizardEdits`, seven days) and offered back; publishing clears them and the mark. «مبروك» has an optional profile link.
+  - PostHog: `founding_step` with `step` = `sign_in`, `sign_in_saved`, `publish`, `later`.
+- Tests: `apps/web/src/__tests__/FoundingStepsD308.test.tsx` (new), `services/api/test/auth.test.ts` (link return to the founding steps, foreign addresses refused). The D-273 acceptance tests in `RecoveryFounder.test.tsx` are unedited.
+- Not verified locally: dependencies are not installed in this session, so no test or typecheck was run here; CI runs them. Not checked on a real phone.
 
 ## 2026-12-17 · Sign-in opens the app, not «حسابي» (D-309, branch `claude/project-thread-m7lo39`)
 

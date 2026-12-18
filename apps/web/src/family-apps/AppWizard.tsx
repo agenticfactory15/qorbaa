@@ -8,7 +8,7 @@ import { clearPreviewRestore, peekPreviewRestore, startAppPreview, drawBrandIcon
 import { QrCode } from '../frame/QrCode';
 import { track } from '../frame/analytics';
 import { count, NOUNS } from '../ui/count';
-import { defaultBranding, SUBDOMAIN_RE, suggestedSlug } from './founding';
+import { clearAppPending, clearWizardEdits, defaultBranding, saveWizardEdits, SUBDOMAIN_RE, suggestedSlug, wizardEdits, type WizardEdits } from './founding';
 import {
   AppBrandIcon,
   CORE_MODULE_LABELS,
@@ -100,6 +100,10 @@ export function AppWizard({ groupId, search }: { groupId?: string; search?: stri
   // #260 REC-17: a failed load is not an empty draft; nothing can be published until it loads.
   const [loadFailed, setLoadFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  // D-308: what the server holds, to tell whether there are edits to keep on this device (null until loaded).
+  const baseline = useRef<string | null>(null);
+  // D-308: edits kept on this device from an earlier visit, offered back (never applied without the founder's tap).
+  const [kept, setKept] = useState<WizardEdits | null>(null);
 
   useEffect(() => {
     if (!gid) {
@@ -109,6 +113,8 @@ export function AppWizard({ groupId, search }: { groupId?: string; search?: stri
     }
     setLoading(true);
     setLoadFailed(false);
+    baseline.current = null;
+    setKept(null);
     // P2: the draft the founder was editing before «معاينة التطبيق» (nothing was saved), read once on return and then cleared.
     const restore = peekPreviewRestore(gid);
     // #260 REC-04: a first app starts from the target family's own name (the authorized family page), never a generic one.
@@ -133,6 +139,15 @@ export function AppWizard({ groupId, search }: { groupId?: string; search?: stri
           if (fam?.id === gid && fam.name) setBranding(defaultBranding(fam.name));
         }
         if (fam?.id === gid) setPeople(fam.stats?.total ?? 0);
+        // D-308: the server's state is the baseline; edits kept on this device are offered back when no preview restore applies.
+        const base: WizardEdits = d
+          ? { subdomainLabel: d.subdomainLabel, coBranded: d.coBranded, mandatoryPush: d.mandatoryPush, hiddenModules: d.hiddenModules ?? [],
+              branding: { ...defaultBranding(d.branding.shortName), ...d.branding, secondaryColor: d.branding.secondaryColor ?? resolveFamilyTheme(d.branding.theme, d.branding.themeColor, d.branding.secondaryColor).secondary } }
+          : { subdomainLabel: fam?.id === gid && fam.name ? suggestedSlug(fam.name) : 'myfamily', coBranded, mandatoryPush, hiddenModules,
+              branding: fam?.id === gid && fam.name ? defaultBranding(fam.name) : branding };
+        baseline.current = JSON.stringify(base);
+        const earlier = restore ? null : wizardEdits(gid);
+        if (earlier && JSON.stringify(earlier) !== baseline.current) setKept(earlier);
         // UX batch 1 (D-295 (1)): «انشر تطبيق عائلتكم بالإعدادات الجاهزة» published from the founder screen lands here on «مبروك».
         if (d?.status === 'published' && new URLSearchParams(search ?? (typeof location !== 'undefined' ? location.search : '')).get('published') === '1') {
           setCelebrate(true);
@@ -161,6 +176,17 @@ export function AppWizard({ groupId, search }: { groupId?: string; search?: stri
       .finally(() => setLoading(false));
   }, [gid, attempt]);
 
+  // D-308: the wizard keeps its edits on this device as they are made, so leaving the page loses nothing.
+  useEffect(() => {
+    if (!gid || loading || kept || baseline.current === null) return;
+    const edits: WizardEdits = { subdomainLabel: slug, coBranded, mandatoryPush, hiddenModules, branding };
+    const t = setTimeout(() => {
+      if (JSON.stringify(edits) === baseline.current) clearWizardEdits(gid);
+      else saveWizardEdits(gid, edits);
+    }, 300);
+    return () => clearTimeout(t);
+  }, [gid, loading, kept, slug, coBranded, mandatoryPush, hiddenModules, branding]);
+
   if (!gid || loading) {
     return <section className="card flow"><p className="hint" aria-busy={loading}>{loading ? 'لحظة…' : error}</p></section>;
   }
@@ -182,10 +208,15 @@ export function AppWizard({ groupId, search }: { groupId?: string; search?: stri
   }
 
   const contrastCheck = checkPrimaryContrast(branding.themeColor);
+  // D-308: each blocker on a field shows at that field; the list by the publish button links to it.
+  const fieldError = {
+    name: !branding.name.trim() ? 'اكتب اسم التطبيق.' : null,
+    short: !branding.shortName.trim() ? 'اكتب الاسم المختصر الذي يظهر تحت الأيقونة.' : null,
+    slug: !SUBDOMAIN_RE.test(slug) ? 'العنوان من ٣ أحرف إنجليزية صغيرة أو أرقام على الأقل، يبدأ بحرف.' : null,
+  };
   const blockers: string[] = [];
-  if (!branding.name.trim()) blockers.push('اكتب اسم التطبيق.');
-  if (!branding.shortName.trim()) blockers.push('اكتب الاسم المختصر الذي يظهر تحت الأيقونة.');
-  if (!SUBDOMAIN_RE.test(slug)) blockers.push('العنوان من ٣ أحرف إنجليزية صغيرة أو أرقام على الأقل، يبدأ بحرف.');
+  const blockerField: Record<string, string> = {};
+  for (const [k, v] of Object.entries(fieldError)) if (v) { blockers.push(v); blockerField[v] = `fa-${k}`; }
   if (!contrastCheck.ok) blockers.push('وضوح وتباين النص الأبيض على اللون الأساسي أقل من ٤٫٥:١ — اختر لونًا أغمق.');
   if (status === 'suspended' || status === 'retired') blockers.push('حالة التطبيق لا تسمح بالنشر حاليًا.');
 
@@ -206,6 +237,29 @@ export function AppWizard({ groupId, search }: { groupId?: string; search?: stri
     const url = await fitLogo(file);
     if (url) upBrand({ logoMode: 'upload', logoDataUrl: url });
     else setLogoError('تعذّر استعمال هذه الصورة. جرّب صورة أخرى.');
+  }
+
+  function restoreKept() {
+    if (!kept) return;
+    if (!addressLocked && kept.subdomainLabel) setSlug(kept.subdomainLabel);
+    setCoBranded(!!kept.coBranded);
+    setMandatoryPush(!!kept.mandatoryPush);
+    setHiddenModules(Array.isArray(kept.hiddenModules) ? kept.hiddenModules : []);
+    setBranding(prev => ({ ...prev, ...kept.branding }));
+    setKept(null);
+    setNotice('أعدنا تعديلاتك. لم يُنشر شيء منها بعد.');
+  }
+  function dropKept() {
+    clearWizardEdits(gid ?? undefined);
+    setKept(null);
+  }
+
+  // D-308: once published, nothing is left to keep on this device and no reminder to publish.
+  function published() {
+    clearWizardEdits(gid ?? undefined);
+    clearAppPending();
+    setKept(null);
+    baseline.current = JSON.stringify({ subdomainLabel: slug, coBranded, mandatoryPush, hiddenModules, branding } satisfies WizardEdits);
   }
 
   async function onConfirmPublish() {
@@ -239,6 +293,7 @@ export function AppWizard({ groupId, search }: { groupId?: string; search?: stri
       }
       setConfirmOpen(false);
       setNotice('نُشر التطبيق وحُفظت نسخته بنجاح.');
+      published();
       if (wasFirst) { setCelebrate(true); track('family_app_published', { first: true }); }
     } catch (e) {
       const code = e instanceof ApiError ? e.code : 'unknown';
@@ -248,6 +303,7 @@ export function AppWizard({ groupId, search }: { groupId?: string; search?: stri
       if (fresh && fresh.status === 'published' && fresh.publishedRevisionId && fresh.publishedRevisionId !== before?.publishedRevisionId && !fresh.hasUnpublishedDraft) {
         setConfirmOpen(false);
         setNotice('نُشر التطبيق وحُفظت نسخته بنجاح.');
+        published();
         if (wasFirst) { setCelebrate(true); track('family_app_published', { first: true }); }
         return;
       }
@@ -293,6 +349,8 @@ export function AppWizard({ groupId, search }: { groupId?: string; search?: stri
         <a className="btn quiet" href={`https://${slug}.qorbaa.com/`}>ادخل إلى تطبيق عائلتكم</a>
         <a className="btn quiet" href="/import?intent=app">أضف إلى شجرة العائلة</a>
         <a className="btn quiet" href={`/family-app/console?groupId=${encodeURIComponent(gid)}`}>لوحة التطبيق</a>
+        {/* D-308: completing the founder's own details comes after the app, and it is optional. */}
+        <a className="link-btn" href="/profile/complete">أكمل بياناتك الشخصية (اختياري)</a>
       </section>
     );
     return (
@@ -308,6 +366,8 @@ export function AppWizard({ groupId, search }: { groupId?: string; search?: stri
         <a className="btn quiet" href="#invite-kit" onClick={e => { e.preventDefault(); setKit(true); }}>ادعُ أفراد العائلة</a>
         <a className="btn quiet" href={`https://${slug}.qorbaa.com/`}>ادخل إلى تطبيق عائلتكم</a>
         <a className="btn quiet" href={`/family-app/console?groupId=${encodeURIComponent(gid)}`}>لوحة التطبيق</a>
+        {/* D-308: completing the founder's own details comes after the app, and it is optional. */}
+        <a className="link-btn" href="/profile/complete">أكمل بياناتك الشخصية (اختياري)</a>
       </section>
     );
   }
@@ -323,6 +383,7 @@ export function AppWizard({ groupId, search }: { groupId?: string; search?: stri
             ? 'جهّزناه بإعدادات افتراضية مناسبة. يمكنك اعتماده كما هو أو تخصيصه قبل النشر.'
             : 'تُحفظ التعديلات كمسودة حتى تؤكد نشرها في نسخة جديدة.'}
         </p>
+        <p className="hint">تبقى تعديلاتك محفوظة على هذا الجهاز حتى تنشرها، فلا تضيع إن خرجت من الصفحة.</p>
         {/* #260 REC-06 (prototype wizard summary): what will be published, at a glance. */}
         <div className="fa-summary">
           <AppBrandIcon shortName={branding.shortName} theme={branding.theme} primary={branding.themeColor} secondary={branding.secondaryColor}
@@ -335,8 +396,56 @@ export function AppWizard({ groupId, search }: { groupId?: string; search?: stri
         </div>
         {notice && <p className="note" role="status">{notice}</p>}
         {error && <p className="alert" role="alert">{error}</p>}
+        {kept && (
+          <div className="flow" role="group" aria-label="تعديلات لم تُنشر">
+            <p className="note">عندك تعديلات على هذا الجهاز من زيارتك السابقة، لم تُنشر بعد.</p>
+            <div className="row-actions">
+              <button type="button" className="btn quiet small" onClick={restoreKept}>استرجع تعديلاتي</button>
+              <button type="button" className="link-btn" onClick={dropKept}>تجاهلها</button>
+            </div>
+          </div>
+        )}
       </div>
 
+
+      {/* D-308: the name and the address come first; they are what the family sees and what cannot change later. */}
+      <section className="card flow" aria-label="الاسم والعنوان">
+        <label className="field">
+          <span>اسم التطبيق</span>
+          <input id="fa-name" value={branding.name} maxLength={30} aria-invalid={!!fieldError.name} aria-describedby={fieldError.name ? 'fa-name-err' : undefined} onChange={e => upBrand({ name: e.target.value })} />
+        </label>
+        {fieldError.name && <p className="alert" id="fa-name-err">{fieldError.name}</p>}
+        <label className="field">
+          <span>الاسم المختصر (تحت الأيقونة)</span>
+          <input id="fa-short" value={branding.shortName} maxLength={12} aria-invalid={!!fieldError.short} aria-describedby={fieldError.short ? 'fa-short-err' : undefined} onChange={e => upBrand({ shortName: e.target.value })} />
+        </label>
+        {fieldError.short && <p className="alert" id="fa-short-err">{fieldError.short}</p>}
+        <label className="field">
+          <span>عنوان التطبيق</span>
+          <div className="fa-slug" dir="ltr">
+            <input
+              id="fa-slug"
+              value={slug}
+              aria-invalid={!!fieldError.slug}
+              aria-describedby={fieldError.slug ? 'fa-slug-err' : undefined}
+              readOnly={addressLocked}
+              aria-readonly={addressLocked ? 'true' : undefined}
+              onChange={e => !addressLocked && setSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ''))}
+            />
+            <span>.qorbaa.com</span>
+          </div>
+        </label>
+        {fieldError.slug && <p className="alert" id="fa-slug-err">{fieldError.slug}</p>}
+        <ol className="fa-lock-path" aria-label="متى يُقفل العنوان">
+          <li className={addressLocked ? '' : 'on'}><span aria-hidden="true">🔓</span> قبل أول تثبيت: يمكن تغييره</li>
+          <li className={addressLocked ? 'on' : ''}><span aria-hidden="true">🔒</span> بعد أول تثبيت: ثابت نهائيًا</li>
+        </ol>
+        {addressLocked ? (
+          <p className="note">العنوان ثابت: ثبّت أفراد من العائلة التطبيق على جوالاتهم، فلا يمكن تغيير العنوان بعد ذلك.</p>
+        ) : (
+          <p className="fa-warn">اختر عنوان تطبيق عائلتكم بعناية. لا يمكن تغييره بعد أن يثبّت أحد أفراد العائلة التطبيق، لأن العنوان مرتبط بتطبيقات أفراد العائلة على جوالاتهم.</p>
+        )}
+      </section>
 
       <section className="card flow" aria-labelledby="fa-themes-h">
         <h2 className="subtitle" id="fa-themes-h">سمة التطبيق</h2>
@@ -470,37 +579,6 @@ export function AppWizard({ groupId, search }: { groupId?: string; search?: stri
         )}
       </section>
 
-      <section className="card flow" aria-label="الاسم والعنوان">
-        <label className="field">
-          <span>اسم التطبيق</span>
-          <input value={branding.name} maxLength={30} onChange={e => upBrand({ name: e.target.value })} />
-        </label>
-        <label className="field">
-          <span>الاسم المختصر (تحت الأيقونة)</span>
-          <input value={branding.shortName} maxLength={12} onChange={e => upBrand({ shortName: e.target.value })} />
-        </label>
-        <label className="field">
-          <span>عنوان التطبيق</span>
-          <div className="fa-slug" dir="ltr">
-            <input
-              value={slug}
-              readOnly={addressLocked}
-              aria-readonly={addressLocked ? 'true' : undefined}
-              onChange={e => !addressLocked && setSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ''))}
-            />
-            <span>.qorbaa.com</span>
-          </div>
-        </label>
-        <ol className="fa-lock-path" aria-label="متى يُقفل العنوان">
-          <li className={addressLocked ? '' : 'on'}><span aria-hidden="true">🔓</span> قبل أول تثبيت: يمكن تغييره</li>
-          <li className={addressLocked ? 'on' : ''}><span aria-hidden="true">🔒</span> بعد أول تثبيت: ثابت نهائيًا</li>
-        </ol>
-        {addressLocked ? (
-          <p className="note">العنوان ثابت: ثبّت أفراد من العائلة التطبيق على جوالاتهم، فلا يمكن تغيير العنوان بعد ذلك.</p>
-        ) : (
-          <p className="fa-warn">اختر عنوان تطبيق عائلتكم بعناية. لا يمكن تغييره بعد أن يثبّت أحد أفراد العائلة التطبيق، لأن العنوان مرتبط بتطبيقات أفراد العائلة على جوالاتهم.</p>
-        )}
-      </section>
 
       <details className="card flow">
         <summary>تخصيص متقدم: ألوان مخصصة والرسائل والأقسام</summary>
@@ -589,7 +667,7 @@ export function AppWizard({ groupId, search }: { groupId?: string; search?: stri
 
       {blockers.length > 0 && (
         <ul className="card flow" aria-label="متطلبات قبل النشر">
-          {blockers.map(b => <li key={b} className="alert">{b}</li>)}
+          {blockers.map(b => <li key={b} className="alert">{blockerField[b] ? <a href={`#${blockerField[b]}`}>{b}</a> : b}</li>)}
         </ul>
       )}
 

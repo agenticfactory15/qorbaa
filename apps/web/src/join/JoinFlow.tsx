@@ -4,7 +4,8 @@ import { ChooseSignIn, Shell } from '../auth/AuthScreens';
 import { TribePicker } from './TribePicker';
 import { PeopleCount } from '../frame/PeopleCount';
 import { ApiError, getMe, googleHref, logout, signInHref } from '../auth/api';
-import { keepAppIntent, pendingAppFamily, publishReadyApp, wizardHref } from '../family-apps/founding';
+import { keepAppIntent, pendingAppFamily } from '../family-apps/founding';
+import { AppSteps } from '../family-apps/FoundingSteps';
 import { GoogleButton } from '../auth/GoogleButton';
 import { listImports } from '../imports/api';
 import { answerClaim, claim, claimChild, getFamilies, joinErrorText, joinStatus, linkInfo, match, startTree, type ClaimName, type JoinChallenge, type JoinStatus, type SameNameFamily } from './api';
@@ -238,7 +239,6 @@ export function JoinFlow({ token, preset, ownFamily = false, intent }: { token?:
   // (its moderator, apps enabled, not yet published). A founder who came for the app keeps that intent with the family.
   const [founded, setFounded] = useState<{ saved: boolean; groupId: string | null } | null>(null);
   const [appLater, setAppLater] = useState(false);
-  const [publishError, setPublishError] = useState(false);
   const keeping = useRef<Promise<void>>(Promise.resolve());
   useEffect(() => {
     if (step !== 'started' || founded) return;
@@ -582,26 +582,18 @@ export function JoinFlow({ token, preset, ownFamily = false, intent }: { token?:
 
       {step === 'started' && !adding && (
         <section className="flow">
-          <Steps at={4} />
+          {/* D-308: once the family app's steps show, they are the one step indicator on this screen (D-295 (6)). */}
+          {!(founded?.groupId && !appLater) && <Steps at={4} />}
           <Title>أُنشئت شجرة عائلتك</Title>
           <p className="lead">أنت مشرف عائلة <b>{family}</b>.</p>
           {/* Owner's study, items 3, 8 and 1 (D-295 (1)): saving the sign-in comes first when the account has none; then one
-              primary action, the family app with the ready settings; «خصّصه أولًا» opens the wizard; «لاحقًا» is not forced. */}
+              primary action, the family app with the ready settings; «خصّصه أولًا» opens the wizard; «لاحقًا» is not forced.
+              D-308: these are the app's steps; saving the sign-in happens here and the founder stays on this screen. */}
           {!founded && <p className="hint" aria-busy="true">لحظة…</p>}
-          {founded && !founded.saved && <div className="card flow"><ChooseSignIn /></div>}
+          {founded && !founded.saved && (!founded.groupId || appLater) && <div className="card flow"><ChooseSignIn onSaved={() => undefined} /></div>}
           {founded?.groupId && !appLater && (
-            <div className="flow" role="group" aria-label="تطبيق عائلتكم">
-              <p className="lead">الخطوة التالية: تطبيق باسم عائلتكم وأيقونتها على جوالاتهم، جاهز بإعدادات مناسبة. تعدّله متى شئت.</p>
-              <button type="button" className="btn primary" disabled={busy} onClick={() => {
-                const gid = founded.groupId!;
-                setPublishError(false);
-                void run(async () => { await keeping.current; return publishReadyApp(gid); }, href => location.assign(href), () => setPublishError(true));
-              }}>{busy ? 'لحظة…' : 'انشر تطبيق عائلتكم بالإعدادات الجاهزة'}</button>
-              {publishError && <p className="alert" role="alert">تعذّر النشر الآن، ولم يُنشر شيء. افتح «خصّصه أولًا» لتراجع الإعدادات ثم تنشر.</p>}
-              <a className="btn quiet" href={wizardHref(founded.groupId)}>خصّصه أولًا</a>
-              <button type="button" className="link-btn" onClick={() => setAppLater(true)}>لاحقًا</button>
-              <p className="hint">تدعو عائلتك برابط واحد، ويجد كل قريب مكانه في الشجرة.</p>
-            </div>
+            <AppSteps groupId={founded.groupId} saved={founded.saved} ready={keeping.current}
+              onSaved={() => setFounded({ ...founded, saved: true })} onLater={() => setAppLater(true)} />
           )}
           {founded && (!founded.groupId || appLater) && (
             <button type="button" className="btn primary" onClick={() => setAdding(true)}>أضف أفراد العائلة</button>
