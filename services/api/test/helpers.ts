@@ -8,6 +8,7 @@ import { AppModule } from '../src/app.module';
 import { createPool, migrate, PG } from '../src/db/db';
 import { seedDemo, type Demo } from '../src/dev/seed-demo';
 import { InvitesService } from '../src/invites/invites.service';
+import { applyObservability } from '../src/observability/setup';
 
 // Shared setup for API tests: a real PostgreSQL whose name ends in _test (wiped before each test), synthetic data (D-057).
 export const testUrl = process.env.TEST_DATABASE_URL;
@@ -20,6 +21,7 @@ export async function startApp(overrides: [unknown, unknown][] = []): Promise<Om
   let b = Test.createTestingModule({ imports: [AppModule] }).overrideProvider(PG).useValue(pool);
   for (const [token, value] of overrides) b = b.overrideProvider(token).useValue(value);
   const app = (await b.compile()).createNestApplication();
+  applyObservability(app); // same request ids, records and exception filter as main.ts (D-300)
   applyBodyLimits(app); // same request limits as main.ts
   app.setGlobalPrefix('api', { exclude: ['healthz'] });
   await app.init();

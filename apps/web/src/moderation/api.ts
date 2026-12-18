@@ -86,6 +86,13 @@ export const aClaims = () => call<{ id: string; claimed: string; target: string;
 export const aDecideClaim = (id: string, decision: 'verify' | 'reject') => call<{ state: string }>(`admin/claims/${id}`, 'POST', { decision });
 /** D-131: how many members push can reach, in counts only. */
 export const aPush = () => call<{ members: number; withPush: number; installed: number; sent7: number; noDevice7: number }>('admin/push');
+/** D-311: every push of the last seven days by outcome and reason, the queue and the worker. */
+export interface PushOutcome { state: string; reason: string; n: number }
+export interface PushHealthData { outcomes7: PushOutcome[]; messages7: PushOutcome[]; queued: number; oldestQueuedS: number; worker: { on: boolean; lastRun: string | null; provider: boolean } }
+export const aPushHealth = () => call<PushHealthData>('admin/push/health');
+/** D-311: a test push to the admin himself through the outbox and the worker, like a message. */
+export const aPushTestPath = () => call<{ id: string }>('admin/push/test-path', 'POST', {});
+export const aPushTestPathResult = (id: string) => call<{ state: string; reason: string | null; waitedS: number; messagesOn: boolean }>(`admin/push/test-path/${id}`);
 /** #81: backups and restore tests as the server's jobs recorded them. */
 export interface CheckState { lastOk: string | null; lastFail: string | null; bytes: number | null; tables: number | null; state: 'ok' | 'late' | 'failing' | 'never' }
 export const aBackups = () => call<{ backup: CheckState; offsite: CheckState; restore_test: CheckState; warning: boolean }>('admin/backups');

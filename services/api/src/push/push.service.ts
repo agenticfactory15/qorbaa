@@ -4,6 +4,9 @@ import webpush from 'web-push';
 import { AccessService } from '../access/access.service';
 import { PG, tx } from '../db/db';
 import { RateLimiter } from '../identity/rate-limit';
+import { runOperation } from '../observability/context';
+import { log } from '../observability/log';
+import { track, trackSystem } from '../analytics/analytics';
 import { iconPath, iconVersionSql } from '../family-apps/icon-version';
 
 // Web Push (FR-036, D-055) with preferences by category (FR-100). Push only says «لديك إشعار جديد» and opens the inbox:
@@ -19,10 +22,12 @@ export class VapidPushSender implements PushSender {
   readonly enabled = true;
   constructor(readonly publicKey: string, privateKey: string, subject: string) { webpush.setVapidDetails(subject, publicKey, privateKey); }
   async send(sub: { endpoint: string; p256dh: string; auth: string }, payload: string) {
-    try { await webpush.sendNotification({ endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } }, payload, { TTL: 24 * 3600 }); return 'ok' as const; }
+    try { await webpush.sendNotification({ endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } }, payload, { TTL: 24 * 3600, timeout: SEND_TIMEOUT_MS }); return 'ok' as const; }
     catch (e) { const s = (e as { statusCode?: number }).statusCode; return s === 404 || s === 410 ? 'gone' as const : 'error' as const; }
   }
 }
+/** D-311: a push service that never answers must not hold the worker (and its lock) for ever. */
+export const SEND_TIMEOUT_MS = 10_000;
 export function pushSenderFromEnv(env = process.env): PushSender {
   const raw = env.VAPID_SUBJECT?.trim();
   const m = raw ? /^(?:mailto:[^@\s]+@([^\s@]+)|https:\/\/([^/\s:]+)(?::\d+)?(?:\/.*)?)$/i.exec(raw) : null;
@@ -57,6 +62,13 @@ type DeliveryApp = { id: string; kin_group_id: string; notification_name: string
 type Device = { endpoint: string; p256dh: string; auth: string; app_id: string | null };
 type OutboxRow = { id: string; account_id: string; kind: string; announcement_id: string | null };
 const TEST_GAP_MS = 60_000;
+/** D-311: how often the worker reports that it is alive (PostHog alert «push worker stopped»). */
+const HEARTBEAT_MS = 10 * 60_000;
+/** D-311: a queued push older than this means the worker is stuck or stopped. */
+const STUCK_AFTER_S = 5 * 60;
+/** D-311: a drain that runs longer than this is reported, and the next one may start (its rows are re-selected). */
+const DRAIN_STALL_MS = 3 * 60_000;
+export type PushOutcome = { state: string; reason: string; n: number };
 /** The browsers' push services only (security review #6): the worker never posts to any other host. */
 const PUSH_HOSTS = [/^fcm\.googleapis\.com$/, /^android\.googleapis\.com$/, /^[a-z0-9.-]+\.push\.apple\.com$/, /^web\.push\.apple\.com$/,
   /^updates\.push\.services\.mozilla\.com$/, /^[a-z0-9.-]+\.notify\.windows\.com$/];
@@ -76,7 +88,50 @@ export class PushService implements OnModuleInit, OnModuleDestroy {
     @Inject(AccessService) private readonly access: AccessService,
   ) {}
 
-  onModuleInit() { if (process.env.PUSH_WORKER !== 'off' && process.env.NODE_ENV !== 'test' && !process.env.VITEST) this.timer = setInterval(() => { void this.drain().catch(() => undefined); }, 15_000); }
+  private draining: number | null = null;
+  private lastDrainEnded: Date | null = null;
+  private lastHeartbeat = 0;
+  /** Pushes the last drain marked failed (D-311 log line); drain() keeps its old answer. */
+  private lastFailed = 0;
+  onModuleInit() { if (process.env.PUSH_WORKER !== 'off' && process.env.NODE_ENV !== 'test' && !process.env.VITEST) this.timer = setInterval(() => { void this.tick(); }, 15_000); }
+
+  /** One timer tick (D-311): never two drains at once in this process, a stalled one reported, a heartbeat every ten
+   *  minutes with the queue's length and age, and a warning when pushes wait too long. */
+  async tick(now = Date.now()): Promise<void> {
+    if (this.draining !== null) {
+      if (now - this.draining < DRAIN_STALL_MS) return;
+      log.warn('push_drain_stalled', { operation: 'push_drain', stalled_s: Math.round((now - this.draining) / 1000) });
+    }
+    const started = now;
+    this.draining = started;
+    try {
+      this.lastFailed = 0;
+      const r = await runOperation('push_drain', () => this.drain());
+      const failed = this.lastFailed;
+      if (r.sent || r.skipped || failed) log.info('push_drain', { operation: 'push_drain', sent: r.sent, skipped: r.skipped, failed });
+    } catch (e) {
+      log.error('push_drain_failed', { operation: 'push_drain' }, e);
+    } finally {
+      if (this.draining === started) this.draining = null;
+      this.lastDrainEnded = new Date();
+    }
+    if (Date.now() - this.lastHeartbeat >= HEARTBEAT_MS) {
+      this.lastHeartbeat = Date.now();
+      await this.heartbeat().catch(e => log.error('push_heartbeat_failed', { operation: 'push_drain' }, e));
+    }
+  }
+
+  private async queueState(): Promise<{ queued: number; oldestS: number }> {
+    const q = (await this.pool.query<{ queued: number; oldest_s: number | null }>(
+      `select count(*)::int as queued, extract(epoch from now() - min(created_at))::int as oldest_s from push_outbox where state = 'queued'`)).rows[0]!;
+    return { queued: q.queued, oldestS: q.oldest_s ?? 0 };
+  }
+
+  private async heartbeat(): Promise<void> {
+    const q = await this.queueState();
+    trackSystem('push_worker_heartbeat', { queued: q.queued, oldest_queued_s: q.oldestS, provider: this.sender.enabled });
+    if (q.queued && q.oldestS > STUCK_AFTER_S) log.warn('push_queue_stuck', { operation: 'push_drain', queued: q.queued, oldest_queued_s: q.oldestS });
+  }
   onModuleDestroy() { if (this.timer) clearInterval(this.timer); }
 
   config() { return { enabled: this.sender.enabled, publicKey: this.sender.publicKey, categories: CATEGORIES }; }
@@ -199,6 +254,26 @@ export class PushService implements OnModuleInit, OnModuleDestroy {
     return { sent };
   }
 
+  private lastPathTest = new Map<string, number>();
+  /** D-311: the super admin's test through the real path: one queued push to his own account, sent by the worker
+   *  exactly like a message. He reads its outcome with `testPathResult`; still queued after a minute means the worker
+   *  is not sending. */
+  async testPath(accountId: string, now = Date.now()): Promise<{ id: string }> {
+    if (now - (this.lastPathTest.get(accountId) ?? 0) < TEST_GAP_MS) throw new BadRequestException({ error: 'too_soon' });
+    this.lastPathTest.set(accountId, now);
+    const r = await this.pool.query<{ id: string }>(`insert into push_outbox (account_id, kind) values ($1, 'test') returning id::text as id`, [accountId]);
+    return { id: r.rows[0]!.id };
+  }
+
+  async testPathResult(accountId: string, id: string): Promise<{ state: string; reason: string | null; waitedS: number; messagesOn: boolean }> {
+    if (!/^\d{1,18}$/.test(id)) throw new BadRequestException({ error: 'id_invalid' });
+    const r = (await this.pool.query<{ state: string; reason: string | null; waited_s: number }>(
+      `select state, reason, extract(epoch from coalesce(done_at, now()) - created_at)::int as waited_s
+         from push_outbox where id = $1::bigint and account_id = $2 and kind = 'test'`, [id, accountId])).rows[0];
+    if (!r) throw new BadRequestException({ error: 'id_invalid' });
+    return { state: r.state, reason: r.reason, waitedS: r.waited_s, messagesOn: (await this.prefs(accountId)).messages };
+  }
+
   /** D-131: for the super admin, how many members can be reached by push, in counts only (no names, no devices). */
   async adoption(): Promise<{ members: number; withPush: number; installed: number; sent7: number; noDevice7: number }> {
     const r = await this.pool.query<{ members: number; with_push: number; installed: number; sent7: number; nodev7: number }>(
@@ -211,6 +286,22 @@ export class PushService implements OnModuleInit, OnModuleDestroy {
     return { members: x.members, withPush: x.with_push, installed: x.installed, sent7: x.sent7, noDevice7: x.nodev7 };
   }
 
+  /** D-311: for the super admin, every push of the last seven days by its outcome and reason, the messages' own, the
+   *  queue, and whether this server's worker runs. Counts only. */
+  async health(): Promise<{ outcomes7: PushOutcome[]; messages7: PushOutcome[]; queued: number; oldestQueuedS: number;
+    worker: { on: boolean; lastRun: string | null; provider: boolean } }> {
+    // D-311: every push of the last seven days by its outcome, and the messages' own, so a failing path shows its reason.
+    const by = (kind: string | null) => this.pool.query<PushOutcome>(
+      `select state, coalesce(reason, '') as reason, count(*)::int as n from push_outbox
+        where coalesce(done_at, created_at) > now() - interval '7 days' and ($1::text is null or kind = $1) and kind <> 'test'
+        group by 1, 2 order by n desc limit 20`, [kind]);
+    const [all, msg, q] = await Promise.all([by(null), by('message'), this.queueState()]);
+    return {
+      outcomes7: all.rows, messages7: msg.rows, queued: q.queued, oldestQueuedS: q.oldestS,
+      worker: { on: this.timer !== null, lastRun: this.lastDrainEnded?.toISOString() ?? null, provider: this.sender.enabled },
+    };
+  }
+
   /** One pass of the worker. Returns what it did, for tests and logs. */
   async drain(now = new Date()): Promise<{ sent: number; skipped: number }> {
     // Safe with several API instances: one worker at a time holds an advisory lock on its own connection, so no push is
@@ -220,7 +311,9 @@ export class PushService implements OnModuleInit, OnModuleDestroy {
     try {
       if (!(await c.query<{ ok: boolean }>(`select pg_try_advisory_lock(72647) as ok`)).rows[0]!.ok) return { sent: 0, skipped: 0 };
       try {
-        return await this.drainLocked(now);
+        const { failed, ...r } = await this.drainLocked(now);
+        this.lastFailed = failed;
+        return r;
       } finally {
         try {
           await c.query('select pg_advisory_unlock(72647)');
@@ -272,28 +365,34 @@ export class PushService implements OnModuleInit, OnModuleDestroy {
     const branded = rows.filter(row => row.app_id !== null);
     const general = rows.filter(row => row.app_id === null);
     const send = async (devices: Device[], payload: string) => {
-      let delivered = false, uncertain = false;
+      let delivered = false, uncertain = false, gone = 0;
       for (const device of devices) {
         const result = await this.sender.send(device, payload);
         if (result === 'ok') delivered = true;
         else if (result === 'error') uncertain = true;
-        else await this.pool.query('delete from device where endpoint = $1', [device.endpoint]);
+        else { gone++; await this.pool.query('delete from device where endpoint = $1', [device.endpoint]); }
       }
-      return { delivered, uncertain };
+      return { delivered, uncertain, gone };
     };
+    let brandedLeft = branded.length;
     if (branded.length && brandedPayload) {
       const result = await send(branded, brandedPayload);
       if (result.delivered) return 'sent';
       if (result.uncertain) return 'send_failed';
+      brandedLeft -= result.gone;
     }
-    if (!general.length) return branded.length ? 'send_failed' : 'no_device';
+    // D-311: family-app devices the push service says are gone (removed app) count as no device, not a failure.
+    if (!general.length) return brandedLeft ? 'send_failed' : 'no_device';
     return (await send(general, kind === 'message' ? MESSAGE_PAYLOAD : kind === 'test' ? TEST_PAYLOAD : PAYLOAD)).delivered
       ? 'sent' : 'send_failed';
   }
 
   private async processOutboxRow(o: OutboxRow): Promise<'sent' | 'skipped' | 'failed'> {
-    const done = (state: string, reason: string) =>
-      this.pool.query(`update push_outbox set state = $2, reason = $3, done_at = now() where id = $1`, [o.id, state, reason]);
+    const done = async (state: string, reason: string) => {
+      await this.pool.query(`update push_outbox set state = $2, reason = $3, done_at = now() where id = $1`, [o.id, state, reason]);
+      // D-311: one event per push with its outcome and reason (fixed words), so PostHog sees a path that stops sending.
+      track(o.account_id, 'push_outcome', { kind: o.kind, outcome: state, reason });
+    };
     try {
       const cat = CATEGORY_OF[o.kind] ?? 'account';
       if (!this.sender.enabled) { await done('skipped', 'no_push_provider'); return 'skipped'; }
@@ -314,14 +413,15 @@ export class PushService implements OnModuleInit, OnModuleDestroy {
       const state = result === 'sent' ? 'sent' : result === 'no_device' ? 'skipped' : 'failed';
       await done(state, result === 'sent' ? 'ok' : result);
       return state;
-    } catch {
+    } catch (e) {
+      log.error('push_send_failed', { operation: 'push_send', kind: o.kind }, e);
       await done('failed', 'worker_error').catch(() => undefined);
       return 'failed';
     }
   }
 
-  private async drainLocked(_now: Date): Promise<{ sent: number; skipped: number }> {
-    let sent = 0, skipped = 0;
+  private async drainLocked(_now: Date): Promise<{ sent: number; skipped: number; failed: number }> {
+    let sent = 0, skipped = 0, failed = 0;
     // Ordinary lane ALWAYS drains before announcement lane (Decision 4 / E4).
     const ord = await this.pool.query<OutboxRow>(
       `select o.id, o.account_id, o.kind, o.announcement_id from push_outbox o where o.state = 'queued' and coalesce(o.lane, 'ordinary') = 'ordinary' order by o.id limit 500`,
@@ -330,6 +430,7 @@ export class PushService implements OnModuleInit, OnModuleDestroy {
       const res = await this.processOutboxRow(o);
       if (res === 'sent') sent++;
       else if (res === 'skipped') skipped++;
+      else failed++;
     }
 
     const ann = await this.pool.query<OutboxRow>(
@@ -342,9 +443,10 @@ export class PushService implements OnModuleInit, OnModuleDestroy {
         if (item.status === 'fulfilled') {
           if (item.value === 'sent') sent++;
           else if (item.value === 'skipped') skipped++;
-        }
+          else failed++;
+        } else failed++;
       }
     }
-    return { sent, skipped };
+    return { sent, skipped, failed };
   }
 }

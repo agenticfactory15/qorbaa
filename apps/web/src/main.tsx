@@ -12,12 +12,13 @@ import '@qurba/tokens/tokens.css';
 import './styles/app.css';
 import { Root } from './Root';
 import { SoftNav } from './frame/SoftNav';
+import { ErrorRefBar } from './frame/ErrorRefBar';
 import { applyTheme } from './frame/theme';
 import { cachedHostIdentity, loadHostBranding } from './family-apps/branding';
 import { OfflineScreen, SuspendedScreen } from './member/HostProblem';
 import { HostUnavailable, recordAppSignal } from './family-apps/api';
 import { session } from './frame/AppFrame';
-import { identify, pageview } from './frame/analytics';
+import { identify, installErrorCapture, pageview } from './frame/analytics';
 import { endLaunch } from './frame/launch';
 import { preloadRoutes } from './frame/lazyRoute';
 import { completeFamilyHandoff } from './auth/family-handoff';
@@ -25,6 +26,7 @@ import { initPwaServiceWorker } from './frame/pwa-update';
 import { syncPushRegistration } from './notifications/push';
 
 applyTheme();
+installErrorCapture(); // D-300: unhandled errors to PostHog Error tracking, scrubbed (only when PostHog is configured)
 const root = createRoot(document.getElementById('root')!);
 
 function setAppIdentity(name: string, icon?: string) {
@@ -82,7 +84,7 @@ async function start() {
       pageview(location.pathname);
       if (me) void syncPushRegistration(app?.id ?? null);
     });
-    root.render(<StrictMode><SoftNav render={(path, search) => <Root path={path} search={search} />} /></StrictMode>);
+    root.render(<StrictMode><SoftNav render={(path, search) => <Root path={path} search={search} />} /><ErrorRefBar /></StrictMode>);
     // D-295 (8): the other pages' chunks load while the phone is idle, so a later tap opens its page at once.
     preloadRoutes();
     if (app?.id) {

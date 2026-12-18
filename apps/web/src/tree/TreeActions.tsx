@@ -11,6 +11,7 @@ import { MilkMotherChoice } from './MilkMotherChoice';
 import { RelativeFamilyMatch } from './RelativeFamilyMatch';
 import { FamilyInviteOption } from './FamilyInviteOption';
 import { VEILED_WHY } from '../privacy/veiled';
+import { track } from '../frame/analytics';
 
 // «ادعُه» and «أضف قريبًا» from any person in the tree (FR-094, FR-013). WhatsApp is a wa.me link only; the shared text is
 // exactly what the member sees and edits (UX-SPEC §4). The personal link must stay in the text.
@@ -113,6 +114,9 @@ const emptyRow = (): BatchRow => ({ relation: '', given: '', alive: undefined, p
 const BATCH_KINDS: RelationKind[] = ['son', 'daughter', 'brother', 'sister'];
 
 export function AddRelativeSheet({ node, onClose, onAdded, onOpen, initial = null, bulk = false }: { node: { id: string; name: string; gender: 'm' | 'f'; hasFather?: boolean; hasMother?: boolean; spouses?: { id: string; name: string }[] }; onClose: () => void; onAdded: () => void; onOpen?: (id: string, restricted: boolean) => void; initial?: RelationKind | null; bulk?: boolean }) {
+  // D-311: the add-relative funnel starts when the sheet opens; the server records each later step (flow_step).
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { track('add_relative_step', { step: 'open', bulk }); }, []);
   const [relation, setRelation] = useState<RelationKind | null>(initial);
   const [milkLinked, setMilkLinked] = useState(false);
   const [given, setGiven] = useState('');

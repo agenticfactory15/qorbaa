@@ -1,4 +1,6 @@
 import type { PostHog } from 'posthog-js';
+import { exceptionProps, isOwnError, recentFailedErrorRef, recentFailedRequestId, redactException, watchApiFailures } from './error-capture';
+import { newErrorRef, showErrorRef } from './error-ref';
 
 // Usage analytics (D-098), PostHog, only when VITE_POSTHOG_KEY is set at build time. Privacy first:
 // - no autocapture (it would read names on the page), no session recording, no surveys, no extra scripts;
@@ -46,20 +48,19 @@ export function route(value: string): string {
 const ROUTE_PROPS = new Set(['route', '$current_url', '$pathname']);
 const PRIVATE_CONTEXT = /(?:url|pathname|referr|campaign|domain|utm_|(?:^|[_$])click_id|(?:^|[_$])(?:gclid|dclid|fbclid|msclkid|ttclid|gbraid|wbraid|twclid|li_fat_id|mc_cid|igshid|rdt_cid|sccid)$|search_keyword|(?:^|[_$])(?:host|title|href|query|hash)$)/i;
 
-type Capture = { properties: Record<string, unknown>; $set?: unknown; $set_once?: unknown };
+type Capture = { event?: string; properties: Record<string, unknown>; $set?: unknown; $set_once?: unknown };
 
 /** Last SDK hook before enqueue/send; also strips person context assembled after sanitize_properties. */
 export function redactCapture<T extends Capture>(payload: T | null): T | null {
   if (!payload) return null;
   const { $set: _set, $set_once: _setOnce, ...clean } = payload;
-  return {
-    ...clean,
-    properties: Object.fromEntries(Object.entries(payload.properties).flatMap(([key, value]) => {
-      if (ROUTE_PROPS.has(key)) return typeof value === 'string' ? [[key, route(value)]] : [];
-      if (key === '$set' || key === '$set_once' || PRIVATE_CONTEXT.test(key)) return [];
-      return [[key, value]];
-    })),
-  } as T;
+  const properties = Object.fromEntries(Object.entries(payload.properties).flatMap(([key, value]) => {
+    if (ROUTE_PROPS.has(key)) return typeof value === 'string' ? [[key, route(value)]] : [];
+    if (key === '$set' || key === '$set_once' || PRIVATE_CONTEXT.test(key)) return [];
+    return [[key, value]];
+  }));
+  // Errors (D-300): only the allowed properties, with the message and stack scrubbed again.
+  return { ...clean, properties: payload.event === '$exception' ? redactException(properties) : properties } as T;
 }
 
 /** Loads PostHog only when a key is configured (it is not in the bundle otherwise). */
@@ -101,3 +102,30 @@ export function track(event: string, props: Record<string, number | boolean | st
   void start().then(ph => ph?.capture(event, Object.fromEntries(Object.entries(props).filter(([, v]) => typeof v !== 'string' || /^[a-z_]{1,32}$/.test(v)))));
 }
 
+
+// ---------- Error capture (D-300), only when PostHog is configured ----------
+
+let captured = 0;
+const seen = new Set<string>();
+
+/** Sends one error to PostHog Error tracking, scrubbed (frame/error-capture.ts). At most 20 per page load. An error
+ *  of our own also shows the member its number (D-311): the server error's when it caused it, else a new one. */
+export function captureException(err: unknown, handled = false): void {
+  const key = err instanceof Error ? `${err.name}:${err.message}` : String(err);
+  if (seen.has(key)) return;
+  seen.add(key);
+  const ref = isOwnError(err) ? recentFailedErrorRef() ?? newErrorRef() : null;
+  if (ref && !handled) showErrorRef(ref);
+  if (!KEY || captured >= 20) return;
+  captured++;
+  const page = typeof location === 'undefined' ? '/other' : route(location.pathname);
+  void start().then(ph => ph?.capture('$exception', exceptionProps(err, page, recentFailedRequestId(), handled, ref)));
+}
+
+/** Called once at startup: unhandled errors and promise rejections, and the request id of failed API calls. */
+export function installErrorCapture(): void {
+  if (typeof window === 'undefined' || import.meta.env.MODE === 'test') return;
+  watchApiFailures(window); // always: the member sees a server error's number even without PostHog (D-311)
+  window.addEventListener('error', ev => { if (ev.error || ev.message) captureException(ev.error ?? ev.message); });
+  window.addEventListener('unhandledrejection', ev => captureException(ev.reason));
+}
