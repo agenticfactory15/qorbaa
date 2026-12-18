@@ -93,6 +93,10 @@ export class HostUnavailable extends Error {
   constructor(readonly generalOrigin: string | null) { super('app_unavailable'); }
 }
 
+/** D-312: the family the wizard works on (also for the platform admin, who is not a member of it). */
+export const getAppFamily = (groupId: string) =>
+  req<{ id: string; name: string }>(`/api/family-apps/${encodeURIComponent(groupId)}/family`);
+
 export const getDraft = (groupId: string) =>
   req<FamilyAppDraft | null>(`/api/family-apps/${encodeURIComponent(groupId)}/draft`);
 

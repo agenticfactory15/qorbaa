@@ -666,6 +666,16 @@ export class FamilyAppsService {
     }
   }
 
+  /**
+   * D-312: the family the wizard works on, for the people who may edit its app. The platform admin opens the wizard from
+   * «العائلات» for a family he does not belong to, where the member family page refuses him; its name comes from here.
+   */
+  async appFamily(accountId: string, groupId: string) {
+    this.assertEnabled();
+    const g = await this.requireModerator(accountId, groupId);
+    return { id: groupId, name: g.name };
+  }
+
   async getDraft(accountId: string, groupId: string) {
     this.assertEnabled();
     await this.requireModerator(accountId, groupId);

@@ -44,6 +44,12 @@ export class FamilyAppsController {
     return this.apps.selectPrimaryApp(s.accountId, body?.appId ?? null);
   }
 
+  @Get('family-apps/:groupId/family')
+  async appFamily(@Req() req: Request, @Param('groupId') groupId: string) {
+    const s = await this.sessions.require(req);
+    return this.apps.appFamily(s.accountId, groupId);
+  }
+
   @Get('family-apps/:groupId/draft')
   async getDraft(@Req() req: Request, @Param('groupId') groupId: string, @Res() res: Response) {
     const s = await this.sessions.require(req);
