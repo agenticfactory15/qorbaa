@@ -1,8 +1,7 @@
-// «مشرفو العائلة» (D-295 (5), D-299): a family may have up to five moderators. Members see who they are; a moderator adds
+// «مشرفو العائلة» (D-295 (5), D-299, D-304): a family may have any number of moderators. Members see who they are; a moderator adds
 // a verified member of the family, removes a co-moderator or steps down, never leaving the family without one. The server
 // checks everything again; this section shows its answers.
 import { useEffect, useState } from 'react';
-import { toArabicDigits as AR } from '@qurba/calendar';
 import { ApiError } from '../auth/api';
 import { PickRelative } from '../ihsan/Fund';
 import { count, type Noun } from '../ui/count';
@@ -31,12 +30,11 @@ export function FamilyModeratorsSection({ family, onChange }: { family: string; 
     catch (e) { setError(moderatorsErrorText(codeOf(e))); }
     finally { setBusy(false); }
   };
-  const full = d.moderators.length >= d.max;
   const alone = d.moderators.length <= 1;
   return (
     <section className="card flow" id="moderators" aria-labelledby="moderators-h">
       <h2 id="moderators-h" className="subtitle">مشرفو العائلة</h2>
-      <p className="hint">{d.moderators.length > 1 ? `للعائلة ${count(d.moderators.length, MODERATOR)} من ${AR(d.max)} على الأكثر. ` : `للعائلة مشرف واحد، ويمكن أن يكونوا حتى ${AR(d.max)}. `}
+      <p className="hint">{d.moderators.length > 1 ? `للعائلة ${count(d.moderators.length, MODERATOR)}. ` : 'للعائلة مشرف واحد، ويمكن إضافة غيره. '}
         أي مشرف منهم يعتمد الطلبات وينظر في البلاغات، وأول قرار هو المعتمد.</p>
       <ul className="flow">{d.moderators.map(m => (
         <li key={m.personId ?? m.since} className="chips-row">
@@ -58,10 +56,8 @@ export function FamilyModeratorsSection({ family, onChange }: { family: string; 
           </div>
         </div>
       )}
-      {d.canManage && (full
-        ? <p className="hint">بلغت العائلة الحد الأعلى للمشرفين.</p>
-        : <PickRelative label="أضف مشرفًا: ابحث عن قريب مسجّل من العائلة" action="أضفه مشرفًا"
-            onPick={(h: SearchHit) => run(addModerator(family, h.id), `أُضيف ${h.name} إلى مشرفي العائلة، ووصله إشعار بذلك.`)} />)}
+      {d.canManage && <PickRelative label="أضف مشرفًا: ابحث عن قريب مسجّل من العائلة" action="أضفه مشرفًا"
+        onPick={(h: SearchHit) => run(addModerator(family, h.id), `أُضيف ${h.name} إلى مشرفي العائلة، ووصله إشعار بذلك.`)} />}
       {error && <p className="alert" role="alert">{error}</p>}
       {msg && <p className="note" role="status">{msg}</p>}
     </section>
