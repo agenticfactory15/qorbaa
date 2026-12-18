@@ -1415,5 +1415,4 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: var(--safe
 /* D-311: the error number after an error on our side, above the bottom bar */
 .error-ref { position: fixed; inset-inline: 12px; bottom: calc(72px + env(safe-area-inset-bottom, 0px)); z-index: 40; max-width: 480px; margin-inline: auto; display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-3) var(--space-4); border-radius: var(--radius-md); background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow-sheet); font-size: 13px; line-height: 21px; }
 .error-ref p { margin: 0; }
-.error-ref b { letter-spacing: .05em; }
 .error-ref .row { display: flex; gap: var(--space-3); align-items: center; }
