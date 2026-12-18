@@ -147,7 +147,9 @@ describe.skipIf(!testUrl)('moderation and admin console', () => {
     expect(found).toEqual([{ id: reem.id, name: 'ريم', gender: 'f', father: 'مازن', accountId: null, outside: true }]);
     expect((await http().get(base).query({ q: 'حصة' }).set('cookie', admin)).body).toEqual([expect.objectContaining({ id: hessa.id, outside: true })]);
     expect((await http().get(base).query({ q: 'غادة' }).set('cookie', admin)).body).toEqual([]);
-    expect((await http().get(base).query({ q: 'هيفاء' }).set('cookie', admin)).body).toEqual([]);
+    // D-306: a daughter of a member kept in another family is found here, marked with her family, and managed there.
+    expect((await http().get(base).query({ q: 'هيفاء' }).set('cookie', admin)).body)
+      .toEqual([{ id: haifa.id, name: 'هيفاء', gender: 'f', father: null, accountId: null, outside: true, elsewhere: true, family: 'عائلة أخرى' }]);
     const { body: member } = await http().get(base).query({ q: 'نورة' }).set('cookie', admin).expect(200);
     expect(member).toEqual([{ id: P().noura, name: 'نورة', father: 'عبدالله', gender: 'f', accountId: await accOf('noura') }]);
 

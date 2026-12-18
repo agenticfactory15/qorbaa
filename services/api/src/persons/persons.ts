@@ -122,3 +122,15 @@ export async function lineageGroup(c: Db, personId: string): Promise<string | nu
   );
   return r.rows[0]?.group_id ?? null;
 }
+
+/**
+ * D-307: one of this account's own entries: only it entered the person, who has not joined and is not removed. Such an
+ * entry outside the account's tree is listed in «جودة البيانات» and its facts can be corrected there.
+ */
+export async function ownApartEntry(c: Db, accountId: string, personId: string): Promise<boolean> {
+  return !!(await c.query(
+    `select 1 from person p where p.id = $2 and p.removed_at is null and p.account_id is null
+        and exists (select from person_record pr where pr.person_id = p.id and pr.created_by = $1)
+        and not exists (select from person_record o where o.person_id = p.id and o.created_by is distinct from $1)`,
+    [accountId, personId])).rowCount;
+}

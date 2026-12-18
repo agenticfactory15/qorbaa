@@ -42,15 +42,28 @@ export class ModerationService {
     const name = normalizeName(raw);
     if (name.length < 2) throw bad('search_invalid');
     await requireAdminFamily(this.pool, familyId);
-    const rows = (await this.pool.query<{ id: string; name: string; gender: 'm' | 'f'; father: string | null; accountId: string | null; outside: boolean }>(
+    const rows = (await this.pool.query<{ id: string; name: string; gender: 'm' | 'f'; father: string | null; accountId: string | null; outside: boolean; elsewhere: boolean; family: string | null }>(
       `with scope as (
-         select m.person_id as id, false as outside from membership m
-          where m.group_id = $1 and m.basis = 'lineage' and m.status = 'active'
-         union all
-         select p.id, true as outside from person p
-          where p.removed_at is null and ${NO_FAMILY_SQL('p')} and p.id in (${ATTACHED_FAMILY_PERSONS_SQL('$1')})
+         select id, bool_and(outside) as outside, bool_and(elsewhere) as elsewhere from (
+           select m.person_id as id, false as outside, false as elsewhere from membership m
+            where m.group_id = $1 and m.basis = 'lineage' and m.status = 'active'
+           union all
+           select p.id, true, false from person p
+            where p.removed_at is null and ${NO_FAMILY_SQL('p')} and p.id in (${ATTACHED_FAMILY_PERSONS_SQL('$1')})
+           union all
+           -- D-306 (owner report 2026-12-17: «لا يظهر حتى عندما ابحث عنه في صفحة المشرف العام»): a person joined to a
+           -- member by a confirmed parent or marriage link, a link into another tree included, but kept in another
+           -- family or tree. Found here, managed there.
+           select o.person_id, true, true from membership m
+             join person_record mr on mr.person_id = m.person_id
+             join relation r on (r.from_record = mr.id or r.to_record = mr.id) and r.type in ('PARENT_OF', 'SPOUSE_OF') and r.status = 'confirmed'
+             join person_record o on o.id = case when r.from_record = mr.id then r.to_record else r.from_record end
+            where m.group_id = $1 and m.basis = 'lineage' and m.status = 'active'
+         ) x group by id
        )
-       select p.id, n.given as name, p.gender, coalesce(father.given, n.ancestor_names[1]) as father, p.account_id as "accountId", s.outside
+       select p.id, n.given as name, p.gender, coalesce(father.given, n.ancestor_names[1]) as father, p.account_id as "accountId", s.outside, s.elsewhere,
+              (select g.name from membership om join kin_group g on g.id = om.group_id and g.kind = 'family' and g.archived_at is null and g.merged_into is null
+                where om.person_id = p.id and om.basis = 'lineage' and om.status = 'active' limit 1) as family
          from scope s
          join person p on p.id = s.id and p.removed_at is null
          join person_name n on n.person_id = p.id
@@ -64,8 +77,11 @@ export class ModerationService {
          ) father on true
         where position($2 in concat_ws(' ', n.search_key, coalesce(father.search_key, n.ancestor_names[1]), n.family)) > 0
         order by (n.search_key = $2) desc, n.given, father.given, p.id limit 40`, [familyId, name])).rows;
-    // Members keep the shape they always had; only people attached to the family carry `outside: true`.
-    return rows.map(({ outside, ...row }) => (outside ? { ...row, outside: true as const } : row));
+    // Members keep the shape they always had; only people attached to the family carry `outside: true`, and those kept in
+    // another family or tree also `elsewhere: true` with that family's name when they have one (D-306).
+    return rows.map(({ outside, elsewhere, family, ...row }) => (!outside ? row
+      : elsewhere ? { ...row, outside: true as const, elsewhere: true as const, ...(family ? { family } : {}) }
+      : { ...row, outside: true as const }));
   }
 
   async adminManagePerson(actor: string, familyId: string, personId: string, b: Record<string, unknown>) {

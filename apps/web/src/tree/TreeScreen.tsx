@@ -418,7 +418,7 @@ export function TreeScreen({ start = 'me', fix, kinship = false }: { start?: str
           text: matched ? 'طُوبق سجل القريب في شجرة عائلته. اعرض الأقارب المقرّبين من' : 'حُفظ ارتباط القريب بالعائلة. يمكنك مطابقة سجله لعرض الأقارب المقرّبين.',
           showFamilyConnections: matched,
         }); void load(p.id); } : undefined} />)}
-      {adding && p && <AddRelativeSheet node={{ id: p.id, name: p.name, gender: p.gender, hasFather: !!localFatherId, hasMother: !!p.mother && !p.mother.restricted, spouses: p.spouses.filter(x => !x.restricted).map(x => ({ id: x.id, name: x.name })) }} onClose={() => { setAdding(false); setAddInitial(null); }} onAdded={() => void load(p.id)} initial={addInitial} />}
+      {adding && p && <AddRelativeSheet node={{ id: p.id, name: p.name, gender: p.gender, hasFather: !!localFatherId, hasMother: !!p.mother && !p.mother.restricted, spouses: p.spouses.filter(x => !x.restricted).map(x => ({ id: x.id, name: x.name })) }} onClose={() => { setAdding(false); setAddInitial(null); }} onAdded={() => void load(p.id)} onOpen={(id, restricted) => go(id, restricted ? true : undefined)} initial={addInitial} />}
       {searching && <SearchSheet onClose={() => setSearching(false)} onPick={id => { setSearching(false); go(id); }} />}
     </div>
   );

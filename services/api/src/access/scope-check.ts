@@ -28,7 +28,8 @@ function sharesFamily(a: Set<string> | undefined, b: Set<string>): boolean {
 
 /**
  * Shared C0.2 predicate-3 scope filter without NestJS module cycles.
- * Permits: self, same active lineage family, confirmed close kinship, personal unattached trees, and
+ * Permits: self, same active lineage family, confirmed close kinship, personal unattached trees, a child of a woman of
+ * the viewer's family and anyone whose record the viewer added (D-306), and
  * (when allowUnattachedFamilyNodes=true) unattached nodes reachable without crossing a foreign active lineage family.
  */
 export async function inScopeIds(
@@ -54,12 +55,15 @@ export async function inScopeIds(
   // #260 REC-13: the viewer's component once, instead of a full traversal per candidate (kin.connected).
   const component = kin.has(viewerPersonId) ? kin.componentOf(viewerPersonId) : new Set<string>();
   const spouseMap = new Map<string, string[]>();
+  const motherMap = new Map<string, string>();
   const extraIds = new Set<string>();
   for (const id of uniq) {
     if (!alive.has(id) || id === viewerPersonId || !component.has(id)) continue;
     const spouses = kin.marriages(id).filter(m => !m.ended).map(m => m.spouse).filter(x => UUID_RE.test(x));
     spouseMap.set(id, spouses);
     for (const s of spouses) extraIds.add(s);
+    const mother = kin.parents(id).find(p => kin.has(p) && !kin.male(p));
+    if (mother && UUID_RE.test(mother)) { motherMap.set(id, mother); extraIds.add(mother); }
   }
 
   const famMap = new Map<string, Set<string>>();
@@ -88,6 +92,8 @@ export async function inScopeIds(
   const loaded = new Set([...queryIds, ...extraIds]);
   await loadFamilies([...loaded]);
   const viewerFamilies = famMap.get(viewerPersonId) ?? new Set<string>();
+  // D-306 (owner, 2026-12-17: «ظاهر في كل الاحوال لاني انا من اضافه»): the people whose record the viewer added himself.
+  const mine = await addedBy(pool, viewerPersonId, uniq.filter(id => alive.has(id) && component.has(id)));
 
   // The same rules as before, cheapest first; a candidate is in scope when any rule holds.
   const pending: string[] = [];
@@ -100,6 +106,10 @@ export async function inScopeIds(
     if (!viewerFamilies.size && (!targetFamilies || !targetFamilies.size)) { out.add(id); continue; }
     const spouses = spouseMap.get(id) ?? [];
     if (spouses.some(s => sharesFamily(famMap.get(s), viewerFamilies))) { out.add(id); continue; }
+    // D-306: a child of a woman of the viewer's family stays in his view when the child follows his father's family.
+    const mother = motherMap.get(id);
+    if (mother && sharesFamily(famMap.get(mother), viewerFamilies)) { out.add(id); continue; }
+    if (mine.has(id)) { out.add(id); continue; }
     if (kin.close(viewerPersonId, id)) { out.add(id); continue; }
     // Direct spouse of a viewer's close or same-family relative sits in the nuclear family tree view.
     if (spouses.some(s => kin.close(viewerPersonId, s))) { out.add(id); continue; }
@@ -127,6 +137,17 @@ export async function inScopeIds(
     }
   }
   return out;
+}
+
+/** Of these people, those whose record was created by the viewer's own account (D-306). */
+async function addedBy(pool: Pool, viewerPersonId: string, ids: string[]): Promise<Set<string>> {
+  if (!ids.length) return new Set();
+  const r = await pool.query<{ person_id: string }>(
+    `select distinct pr.person_id from person_record pr join person v on v.id = $2 and v.account_id is not null
+      where pr.person_id = any($1::uuid[]) and pr.created_by = v.account_id`,
+    [ids, viewerPersonId],
+  );
+  return new Set(r.rows.map(x => x.person_id));
 }
 
 export async function isInScope(

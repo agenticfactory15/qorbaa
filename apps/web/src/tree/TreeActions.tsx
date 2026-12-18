@@ -112,7 +112,7 @@ type BatchRow = { relation: RelationKind | ''; given: string; alive: boolean | n
 const emptyRow = (): BatchRow => ({ relation: '', given: '', alive: undefined, parent: null });
 const BATCH_KINDS: RelationKind[] = ['son', 'daughter', 'brother', 'sister'];
 
-export function AddRelativeSheet({ node, onClose, onAdded, initial = null, bulk = false }: { node: { id: string; name: string; gender: 'm' | 'f'; hasFather?: boolean; hasMother?: boolean; spouses?: { id: string; name: string }[] }; onClose: () => void; onAdded: () => void; initial?: RelationKind | null; bulk?: boolean }) {
+export function AddRelativeSheet({ node, onClose, onAdded, onOpen, initial = null, bulk = false }: { node: { id: string; name: string; gender: 'm' | 'f'; hasFather?: boolean; hasMother?: boolean; spouses?: { id: string; name: string }[] }; onClose: () => void; onAdded: () => void; onOpen?: (id: string, restricted: boolean) => void; initial?: RelationKind | null; bulk?: boolean }) {
   const [relation, setRelation] = useState<RelationKind | null>(initial);
   const [milkLinked, setMilkLinked] = useState(false);
   const [given, setGiven] = useState('');
@@ -158,6 +158,9 @@ export function AddRelativeSheet({ node, onClose, onAdded, initial = null, bulk 
   const [localOffer, setLocalOffer] = useState(false);
   // D-133: the same name is already where this person would go (my wife, my child…): ask before adding a copy.
   const [same, setSame] = useState<{ personId: string; mode: 'search' | 'new' } | null>(null);
+  // D-306 (owner report 2026-12-17): «يقول انه موجود» with nothing to open. When the server names the person already
+  // linked, he is shown with a way to his card instead of the bare «هذه الصلة مسجّلة من قبل».
+  const [known, setKnown] = useState<{ personId: string; restricted: boolean } | null>(null);
   const [notAdded, setNotAdded] = useState(false);
   // Owner, 2026-11-25: when the father is already known (a son of a man; a child of a wife whose husband is chosen) he is shown, never asked.
   const [askFather, setAskFather] = useState(false);
@@ -206,7 +209,7 @@ export function AddRelativeSheet({ node, onClose, onAdded, initial = null, bulk 
   const fatherName = relation === 'son' || relation === 'daughter' ? (node.gender === 'm' ? node.name : other ? spouses.find(sp => sp.id === other)?.name ?? null : null)
     : sibling && shareFather && node.hasFather ? ch?.father?.name ?? null : null;
   const fatherKnown = !!fatherName && !askFather;
-  function clearMatch() { setMatchPrompt(null); setError(null); setSame(null); setNotAdded(false); setLocalOffer(false); }
+  function clearMatch() { setMatchPrompt(null); setError(null); setSame(null); setKnown(null); setNotAdded(false); setLocalOffer(false); }
   async function submit(e: FormEvent | null, mode: 'search' | 'link' | 'new' = 'search', sameNameOk = false, local = false) {
     e?.preventDefault();
     if (!relation || !given.trim() || busy || unanswered) return;
@@ -267,6 +270,8 @@ export function AddRelativeSheet({ node, onClose, onAdded, initial = null, bulk 
     {
       if (err instanceof ApiError && err.code === 'same_name' && typeof err.detail.personId === 'string' && mode !== 'link') {
         setSame({ personId: err.detail.personId, mode });
+      } else if (err instanceof ApiError && err.code === 'relative_already_linked' && typeof err.detail.personId === 'string') {
+        setKnown({ personId: err.detail.personId, restricted: err.detail.restricted === true });
       } else if (err instanceof ApiError && err.code === 'relative_match_missing') {
         if (!inherited && (family.trim() || selectedFamily)) {
           setMatchPrompt(null);
@@ -568,6 +573,12 @@ export function AddRelativeSheet({ node, onClose, onAdded, initial = null, bulk 
                 <button type="button" className="btn quiet" disabled={busy} onClick={() => void submit(null, same.mode, true)}>{relation === 'mother' ? 'لا، أمه امرأة أخرى بالاسم نفسه' : 'لا، شخص آخر بالاسم نفسه، أضفه'}</button>
               </div>;
             })()}
+            {known && (
+              <div className="card flow" role="status">
+                <p className="lead">{`${given.trim() || 'هذا الشخص'} مسجّل في الشجرة من قبل بهذه الصلة، فلم نُضفه مرة أخرى.`}</p>
+                {onOpen && <button type="button" className="btn primary" onClick={() => { const k = known; setKnown(null); onClose(); onOpen(k.personId, k.restricted); }}>افتح بطاقته</button>}
+              </div>
+            )}
             {notAdded && <p className="note" role="status">لم نُضف أحدًا، فهو مسجّل في الشجرة من قبل.</p>}
             {linked && <p className="note" role="status">{linked === node.name ? `سُجّلت أمًّا لـ${node.name}.` : `سُجّلت ${node.name} أمًّا لـ${linked}.`}</p>}
             {relation === 'milk_mother' && <MilkMotherChoice childId={node.id} addingNew={false}

@@ -211,10 +211,12 @@ describe.skipIf(!testUrl)('a wife who joins through her own family', () => {
     const her = await herFamily();
     const body = { relation: 'wife', name: { given: 'ريم', family: 'المثال', father: 'زيد' }, options: { familyId: her.group, match: 'link' } };
     await existingBridge(her.wife);
-    await addRelative(http(), fahd, `/api/persons/${P().fahd}/relatives`, body).expect(409, { error: 'relative_already_linked' });
+    // D-306: the refusal names her, so the app opens her card instead of a bare «مسجّلة من قبل».
+    const linked = { error: 'relative_already_linked', personId: her.wife, restricted: true };
+    await addRelative(http(), fahd, `/api/persons/${P().fahd}/relatives`, body).expect(409, linked);
     expect((await connections(fahd)).changes).toEqual([expect.objectContaining({ relation: 'زوجتك', name: 'ريم' })]);
     // Nor is a local copy of her added under «أضف شخصًا آخر بهذا الاسم».
-    await addRelative(http(), fahd, `/api/persons/${P().fahd}/relatives`, { ...body, options: { ...body.options, match: 'new' } }).expect(409, { error: 'relative_already_linked' });
+    await addRelative(http(), fahd, `/api/persons/${P().fahd}/relatives`, { ...body, options: { ...body.options, match: 'new' } }).expect(409, linked);
     expect((await ctx.pool.query("select count(*)::int as n from person_name where given = 'ريم'")).rows[0].n).toBe(1);
   });
 
