@@ -105,7 +105,6 @@ export function adminErrorText(code: string): string {
     case 'reason_invalid': return 'اكتب السبب.';
     case 'already_handled': return 'عالج مشرف آخر هذا البلاغ قبلك، فلم يتغيّر شيء.';
     case 'already_moderator': return 'هو من مشرفي العائلة أصلًا.';
-    case 'moderators_full': return 'للعائلة خمسة مشرفين، وهو الحد الأعلى. أزل أحدهم أولًا.';
     case 'co_moderator': return 'لا يقيّد مشرفٌ مشرفًا آخر في العائلة نفسها. يُرفع الخلاف إلى مشرف المنصة.';
     default: return 'حدث خطأ.';
   }

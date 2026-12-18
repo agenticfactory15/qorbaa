@@ -1,9 +1,8 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { SessionsService } from '../src/identity/sessions.service';
-import { MAX_MODERATORS } from '../src/moderation/moderators.service';
 import { addRelative, resetDb, startApp, testUrl, verified, type Ctx } from './helpers';
 
-// D-295 (5), D-299 (defaults pending owner confirmation): a family may have several moderators, at most five; a moderator
+// D-295 (5), D-299, D-304 (owner, 2026-12-17: no maximum): a family may have any number of moderators; a moderator
 // adds a verified member of the family, removes a co-moderator or steps down, never leaving the family without one; the
 // super admin adds and may remove the last; the first decision on a report or a request wins. Synthetic family (D-057):
 // إبراهيم → سعد → خالد → سلمان; إبراهيم → عبدالله → فهد, نورة.
@@ -39,7 +38,7 @@ describe.skipIf(!testUrl)('several moderators per family (D-299)', () => {
     const cn = await verified(ctx, 'noura');
     await founder();
     // a member sees who moderates; the second moderator gets an inbox item and sees the family's moderators
-    expect((await http().get(await base()).set('cookie', cn).expect(200)).body).toMatchObject({ max: MAX_MODERATORS, canManage: false, moderators: [{ me: false }] });
+    expect((await http().get(await base()).set('cookie', cn).expect(200)).body).toMatchObject({ canManage: false, moderators: [{ me: false }] });
     await add(ck, P().fahd!).then(r => expect(r.body).toEqual({ ok: true }));
     expect(await active()).toEqual([ctx.demo.inviterAccountId, await accOf('fahd')]);
     expect(await inbox(await accOf('fahd'), 'moderator_granted')).toBe(1);
@@ -87,13 +86,15 @@ describe.skipIf(!testUrl)('several moderators per family (D-299)', () => {
     // a member under an edit restriction in this family is not made moderator
     const restriction = (await http().post('/api/moderation/restrictions').set('cookie', ck).send({ accountPersonId: P().noura, level: 'self', reason: 'سبب تجريبي' }).expect(200)).body.id as string;
     await add(ck, P().noura!).then(r => expect([r.status, r.body.error]).toEqual([409, 'person_restricted']));
-    // twice is refused; the sixth is refused
+    // twice is refused; there is no maximum (D-304): the sixth is added like any other
     await add(ck, P().fahd!).then(r => expect(r.status).toBe(200));
     await add(ck, P().fahd!).then(r => expect([r.status, r.body.error]).toEqual([409, 'already_moderator']));
-    await fillers(MAX_MODERATORS - 2);
-    expect(await active()).toHaveLength(MAX_MODERATORS);
+    await fillers(3);
+    expect(await active()).toHaveLength(5);
     await http().post(`/api/moderation/restrictions/${restriction}/lift`).set('cookie', ck).expect(200);
-    await add(ck, P().noura!).then(r => expect([r.status, r.body.error]).toEqual([409, 'moderators_full']));
+    await add(ck, P().noura!).then(r => expect(r.body).toEqual({ ok: true }));
+    expect(await active()).toHaveLength(6);
+    expect((await http().get(await base()).set('cookie', ck).expect(200)).body.max).toBeUndefined();
     // co-moderators never restrict each other (D-299 default)
     await http().post('/api/moderation/restrictions').set('cookie', ck).send({ accountPersonId: P().fahd, level: 'self', reason: 'سبب تجريبي' })
       .expect(403, { error: 'co_moderator' });
@@ -128,7 +129,7 @@ describe.skipIf(!testUrl)('several moderators per family (D-299)', () => {
     await http().post('/api/moderation/handover').set('cookie', cf).send({ personId: P().fahd }).expect(400);
   });
 
-  it('concurrency: two step-downs leave one moderator; two adds at four reach exactly five', async () => {
+  it('concurrency: two step-downs leave one moderator; two adds at once past five both succeed (no maximum, D-304)', async () => {
     const ck = await khalid();
     const cf = await verified(ctx, 'fahd');
     const cn = await verified(ctx, 'noura');
@@ -138,18 +139,17 @@ describe.skipIf(!testUrl)('several moderators per family (D-299)', () => {
     expect(downs.map(r => r.status).sort()).toEqual([200, 409]);
     expect(downs.find(r => r.status === 409)!.body.error).toBe('last_moderator');
     expect(await active()).toHaveLength(1);
-    // back to two moderators, plus two synthetic ones: four; two adds at once, only one fits
+    // back to two moderators, plus three synthetic ones: five; two adds at once both succeed
     const left = (await active())[0]!;
     const cl = left === ctx.demo.inviterAccountId ? ck : cf;
     if (left !== ctx.demo.inviterAccountId) await ctx.pool.query(`insert into role_assignment (account_id, role, scope_type, scope_id) values ($1, 'family_moderator', 'group', $2)`, [ctx.demo.inviterAccountId, await family()]);
     else await add(ck, P().fahd!);
-    await fillers(MAX_MODERATORS - 3);
-    expect(await active()).toHaveLength(MAX_MODERATORS - 1);
+    await fillers(3);
+    expect(await active()).toHaveLength(5);
     const cs = await verified(ctx, 'salman', 'خالد');
     const adds = await Promise.all([add(cl, P().noura!), add(cl, P().salman!)]);
-    expect(adds.map(r => r.status).sort()).toEqual([200, 409]);
-    expect(adds.find(r => r.status === 409)!.body.error).toBe('moderators_full');
-    expect(await active()).toHaveLength(MAX_MODERATORS);
+    expect(adds.map(r => r.status)).toEqual([200, 200]);
+    expect(await active()).toHaveLength(7);
     expect([cn, cs].length).toBe(2);
   });
 
@@ -204,7 +204,7 @@ describe.skipIf(!testUrl)('several moderators per family (D-299)', () => {
     expect((await q(`select 1 from inbox_item where kind = 'gov_request' and object_ref = $1`, [`gov:${id}`])).length).toBe(0);
   });
 
-  it('super admin: adds (no longer replaces) within the maximum, and may remove the last moderator', async () => {
+  it('super admin: adds (no longer replaces), with no maximum, and may remove the last moderator', async () => {
     const cf = await verified(ctx, 'fahd');
     await verified(ctx, 'noura');
     await founder();
