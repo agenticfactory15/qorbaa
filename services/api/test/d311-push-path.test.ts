@@ -50,6 +50,8 @@ describe.skipIf(!testUrl)('push health and the real-path test (D-311)', () => {
 
   it('health shows messages by outcome and reason, and each push sends one outcome event with fixed words only', async () => {
     const { cf, acc } = await admin();
+    // Signing up the demo family queues other members' items; count only the two messages this test adds.
+    await ctx.pool.query('delete from push_outbox');
     await ctx.pool.query(`insert into push_outbox (account_id, kind) values ($1, 'message')`, [acc]);
     await http().put('/api/notifications/prefs').set('cookie', cf).send({ category: 'messages', push: false });
     await ctx.pool.query(`insert into push_outbox (account_id, kind) values ($1, 'message')`, [acc]);
