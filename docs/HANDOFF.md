@@ -47,6 +47,17 @@ Summary: Integrated R1 release candidate is consolidated on branch `integration/
 - Found while doing this: `holders()` filters `starts <= now()`, and `now()` is the transaction's start time. Two adds at the same moment can each miss the other's new row even though the family row is locked. That is why the old test «two adds at four reach exactly five» sometimes got [200, 200]. With no maximum the only remaining effect is that adding the same member twice at the same moment may answer with a server error instead of `already_moderator`; the unique index still prevents a duplicate. Not changed here (owner asked to keep everything else as it is); a fix would be `statement_timestamp()` or locking before the transaction reads the clock.
 - Tests: `services/api/test/multi-moderators.test.ts` (a sixth moderator is added; two adds at once past five both succeed), `apps/web/src/__tests__/FamilyModerators.test.tsx` (six moderators, the add search shown, no limit text). Not run locally (dependencies not installed in this session); CI runs both suites.
 
+## 2026-12-17 · Family link, notification retry and push delivery (D-302, branch `claude/project-thread-xsyhax`)
+
+- **Install screen:** `Root.tsx` routes the bare family address to the journey for a mandatory family even when the device was welcomed; `MemberJourney.tsx` keeps a signed-in member in the browser on the install screen (mandatory families only). Optional families are unchanged.
+- **Retry:** `PushDenied.retry` always calls `enableDeviceLocalPush` (which asks the permission); `PushRevoked` «فعّلتها» asks too. Mandatory push-denied: «كيف أفعّلها؟» first, general Qorbaa as a quiet link. `parts.tsx` `SettingsSteps` names Chrome's site settings on Android.
+- **Delivery fault (server):** `PushService.subscribe` sets `account.selected_app_id` to the family app when it is empty. Before this, a member of one family app never had it set (only `ChooseApp` and the «اختر هذا التطبيق تطبيقًا أساسيًا» button set it), so `deliveryContext` returned no app and every family-app device was skipped as `no_device`. Existing members heal when the app next opens with permission granted (`syncPushRegistration` subscribes again).
+- **Other Android browsers (Edge report, approved by the owner):** `isAndroidOtherBrowser()` in `push.ts`; `ChromeAdvice` in `parts.tsx` on the install, push-denied and push-fail screens; `SettingsSteps` has steps for another browser; the push-denied retry says «سمحتَ بالإشعارات، لكن تعذّر تسجيل جوالك…» when the permission was allowed but the subscription failed. PostHog showed both of the owner's attempts on 2026-12-17 came from Edge (EdgA/159).
+- **Samsung Internet (owner report 2026-12-17 evening, approved):** `androidBrowser()` and `chromeIntentUrl()` in `push.ts`; the install line (`installHint`) and `InstallSteps` in `MemberJourney.tsx` name Samsung's ≡ menu at the bottom and Edge's ⋯ menu; `ChromeAdvice` adds «افتح الرابط في Chrome» (an Android intent link with the same address as fallback); `family_app_step` now carries `browser` and `install_prompt`. PostHog showed a Samsung Internet 31 phone reach the install screen at 18:56 Riyadh with nothing after. Not tried on a real Samsung or Edge phone: the menu names in their Arabic interfaces and the Chrome link are unverified. Tests: `MemberInstallSamsungD302.test.tsx`.
+- **Tests:** `apps/web/src/__tests__/MemberInstallPushD302.test.tsx`, `services/api/test/d302-family-push-delivery.test.ts`. Not run locally (no `node_modules` in the session); CI runs both suites.
+- **Not verified:** a real Android phone (install, removal, a blocked address in Chrome), and production data (how many members have an empty `selected_app_id`).
+- **Remaining cases where no push is sent (by design or setup):** permission denied or blocked on the phone (no subscription exists); category turned off in «الإشعارات»; account not active; family app not published or its entitlement ended, or `FAMILY_APPS_ENABLED` off; announcement to a member no longer in the family; a member's own actions; messages from someone he blocked; session revoked or not seen for 90 days; the push service answered 404/410 (device removed; needs a new subscription); missing VAPID keys or `PUSH_WORKER` off.
+
 ## 2026-12-16 · Owner notes: family-app logo, join retry, family field, bar colour (branch `fix/owner-notes-1216`)
 
 - **New logo not reaching the app (still old after reinstalling, while the in-app top bar showed the new one):**
@@ -104,6 +115,12 @@ Summary: Integrated R1 release candidate is consolidated on branch `integration/
 - **API:** `/api/relatives/close` and `/api/elders` rows carry `gender` (the tree already shows each relative's gender). There is no migration.
 - **Not done:** item 28 (public-link verification). The current behaviour was reported to the lead. It waits for the lead's OK before any change.
 - **Verified:** with Chromium at 375×812 on the local stack, using seeded synthetic «الاصطناعي» and `/f/<slug>`: items 20–25. Items 26 and 27 by unit tests only (the family-app host is not served locally).
+
+## 2026-12-16 · API tests refuse to run in CI without their database (audit finding C1)
+
+- 88 of 97 API test files use `describe.skipIf(!testUrl)`. Without `TEST_DATABASE_URL` they skip themselves and the run still passes. `services/api/vitest.config.ts` now throws when `CI` is set and `TEST_DATABASE_URL` is missing, and prints a warning locally.
+- Evidence: `CI=true` without the variable exits 1 with the message; locally it warns and skips. With a disposable PostgreSQL 16: `pnpm typecheck` passes, `pnpm test` passes (API 98 files / 665 tests, web 116 files, packages), `node --test ops/acceptance/*.test.cjs` 18/18.
+- Context: the engineering audit of 2026-12-15 (owner's report). Its link-request finding was withdrawn: D-293 lets the verifier see the typed name.
 
 ## 2026-12-16 · Several moderators per family (D-295 (5), D-299, branch `feat/multi-moderators`)
 
