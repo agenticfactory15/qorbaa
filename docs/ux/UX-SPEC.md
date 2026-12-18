@@ -260,7 +260,7 @@ The inviter picks a person in the tree (or adds one) and taps «ادعُه». Wh
 | 1 | الترحيب بالدعوة | «أهلًا **{اسم المدعو}**. دعاك **{اسم الداعي}** إلى قُربى حرصًا منه على دوام الصلة بينكم.» Three short benefits with icons: أخبار العائلة في مكان واحد · من تصل اليوم وكيف · شجرتك من جهة أبيك وأمك. Button «لنبدأ». | Inviter's avatar if he shares his photo with verified relatives. No login yet. |
 | 2 | هذا أنت؟ | «**{الاسم}** من عائلة **{العائلة}**». One field: «اكتب اسم والدك للتحقق». Buttons «تحقّق» · «لست أنا». | Name matching is normalised (أ/ا، ة/ه، «عبد ال»). |
 | 3a | تم التحقق | «تم التحقق بنجاح. مرحبًا بك في شجرة {العائلة}.» | The inviter gets an inbox note «انضم {الاسم}». Built (steps 1–3, PR #16). |
-| 3d | احفظ دخولك | «اختر طريقة دخولك لتفتح قُربى من أي جهاز.» Two buttons: «المتابعة مع Google» · «البريد الإلكتروني وكلمة المرور» (Apple deferred, D-088) (email, password, then a verification link). Inside WhatsApp's in-app browser, if a provider refuses: «افتح في المتصفح» with the steps. | Optional for this flow under D-148 (supersedes the earlier D-080/D-084 requirement). Signing in never changes his verification. Built: step 3d, `/sign-in` (with «نسيت كلمة المرور» when mail works), `/reset/…`, `/verify-email/…`, `/account` (methods, link Google, «خروج من هذا الجهاز»). |
+| 3d | احفظ دخولك | «اختر طريقة دخولك لتفتح قُربى من أي جهاز.» Two buttons: «المتابعة مع Google» · «البريد الإلكتروني وكلمة المرور» (Apple deferred, D-088) (email, password, then a verification link). Inside WhatsApp's in-app browser, if a provider refuses: «افتح في المتصفح» with the steps. | Optional for this flow under D-148 (supersedes the earlier D-080/D-084 requirement). Signing in never changes his verification. Built: step 3d, `/sign-in` (with «نسيت كلمة المرور» when mail works), `/reset/…`, `/verify-email/…`, `/account` (methods, link Google, «خروج من هذا الجهاز»). A sign-in opens the home screen or the invitation it started from, never `/account` (D-309). |
 | 3b | لم يتطابق | «الاسم لا يطابق ما في الشجرة.» Retry (up to 3), then «اطلب من {الداعي} مراجعة بياناتك» (WhatsApp link). | Never reveals the stored father's name. |
 | 3c | لست أنا | «شكرًا، أبلغنا {الداعي} بلطف.» Offers the public journey (8.2). | Stores nothing about him. |
 | 4 | أكمل بياناتك | One question per card, each with «تخطَّ»: سنة ميلادك (هـ أو م) · مدينتك · رقم جوالك · «لتزداد صلتك بأخوالك وأنسابك»: والدتك وزوجتك (separate name fields; if the mother is deceased: «أضف أحد أخوالك أو ابدأ شجرة أخوالك») · إخوتك من الرضاع · التنبيهات على الآيفون. Each card shows its audience and lets him change it. | Defaults per D-046 and D-059. Wording per D-064: never «أعطنا بيانات زوجتك». Built at `/profile/complete` (migration 003): birth year, city, phone, mother (and a maternal uncle if she is deceased), spouse, milk mother (unconfirmed until she confirms). The iPhone notifications card waits for Web Push. |
@@ -305,6 +305,15 @@ is not shown alongside a stale «لم يتطابق الاسم» message.
   - a small «لاحقًا»;
   - the other ways as small links.
 - A founder who came with `intent=app` keeps that intent with the family as an unpublished app draft. The import's last screen then offers «التالي: تطبيق العائلة» after any detour.
+- D-308, the family app as one path of three steps («احفظ دخولك · انشر التطبيق · ادعُ أفراد العائلة»):
+  - while the app's steps show, they replace the founding step indicator, so the screen has one indicator;
+  - saving the sign-in happens in place. After the email is saved, a short note confirms it and the publish button becomes the one primary action. There is no «أكمل بياناتك» detour from this screen. Before the sign-in is saved, the publish button is still there, in the quiet style;
+  - linking Google from these steps returns to `/family-app/start` (`?google=linked`), not to «حسابي»;
+  - `/family-app/start` is the fixed page to come back to: the steps from where the founder stands, «ادعُ أفراد العائلة» once the app is published, and a short way to start for a member who is not a family moderator;
+  - while the app is unpublished, home, «حسابي» and the profile-completion page show «أكمل نشر تطبيق عائلتكم» with a small «ليس الآن». Only a device that kept the founder's mark asks the server; the server decides;
+  - «مبروك» offers «أكمل بياناتك الشخصية (اختياري)» as a small link, after the app's own next steps;
+  - the wizard puts the name and the address first, shows each blocker under its field, and lists blockers by the publish button as links to the fields;
+  - the wizard keeps unpublished edits on this device only (seven days). On the next visit it offers «استرجع تعديلاتي» or «تجاهلها»; nothing is applied without a tap and nothing is sent before «انشر». Publishing clears them.
 - The app's default name is the family name alone.
 - «مبروك» offers «ادعُ أفراد العائلة» first when the tree already has more than the founder's own line.
 - The «بدأت شجرتك وحدك» banner is not shown to the family's moderator.

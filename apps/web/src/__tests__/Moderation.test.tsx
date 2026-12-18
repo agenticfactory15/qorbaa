@@ -104,8 +104,8 @@ describe('moderation screens', () => {
     fireEvent.click(screen.getByRole('button', { name: 'ابحث في العائلة' }));
     expect(await screen.findByText('بلا عائلة')).toBeTruthy();
     expect(screen.getAllByText('بلا عائلة')).toHaveLength(1);
-    expect(screen.getByText('ريم مازن', { exact: false }).textContent).toContain('بلا عائلة');
-    expect(screen.getByText('نورة عبدالله', { exact: false }).textContent).not.toContain('بلا عائلة');
+    expect(screen.getByText('ريم مازن', { exact: false }).closest('p')?.textContent).toContain('بلا عائلة');
+    expect(screen.getByText('نورة عبدالله', { exact: false }).closest('p')?.textContent).not.toContain('بلا عائلة');
     expect(screen.getAllByRole('button', { name: 'احذف من الشجرة' })).toHaveLength(2);
   });
 

@@ -252,12 +252,13 @@ describe.skipIf(!url)('sign-in after verification (D-084, D-088)', () => {
   });
 
   describe('Google (OpenID Connect + PKCE, stand-in token endpoint)', () => {
-    async function run(mode: 'link' | 'signin', cookie?: string) {
-      const start = http().get(`/api/auth/google/start?mode=${mode}`);
+    async function run(mode: 'link' | 'signin', cookie?: string, returnTo?: string) {
+      const start = http().get(`/api/auth/google/start?mode=${mode}${returnTo ? `&returnTo=${encodeURIComponent(returnTo)}` : ''}`);
       const s = await (cookie ? start.set('cookie', cookie) : start);
       expect(s.status).toBe(302);
       const to = new URL(String(s.headers.location));
-      const oauth = String(s.headers['set-cookie']).match(/qurba_oauth=[^;]+/)![0];
+      const oauth = ([] as string[]).concat(s.headers['set-cookie'] ?? [])
+        .map(c => c.split(';')[0]!).filter(c => /^qurba_oauth(_return)?=./.test(c)).join('; ');
       google.nonce = to.searchParams.get('nonce')!;
       return { to, oauth, state: to.searchParams.get('state')! };
     }
@@ -279,8 +280,47 @@ describe.skipIf(!url)('sign-in after verification (D-084, D-088)', () => {
 
       const si = await run('signin');
       const back = await http().get(`/api/auth/google/callback?state=${si.state}&code=def`).set('cookie', si.oauth);
-      expect(back.headers.location).toBe('/account');
+      expect(back.headers.location).toBe('/'); // D-309: a sign-in opens the app, not «حسابي»
       expect((await http().get('/api/auth/me').set('cookie', cookieOf(back)!)).status).toBe(200);
+    });
+
+    it('a Google sign-in returns to the invitation it started from, and only to an invitation address (D-309)', async () => {
+      const c = await verifiedFahd();
+      const l = await run('link', c);
+      await http().get(`/api/auth/google/callback?state=${l.state}&code=abc`).set('cookie', l.oauth);
+      const si = await run('signin', undefined, '/i/synthetic-token');
+      expect(si.oauth).toContain('qurba_oauth_return=');
+      const back = await http().get(`/api/auth/google/callback?state=${si.state}&code=def`).set('cookie', si.oauth);
+      expect(back.headers.location).toBe('/i/synthetic-token');
+      for (const other of ['https://evil.test/i/x', '//evil.test/i/x', '/account', '/i/../admin']) {
+        const o = await run('signin', undefined, other);
+        expect(o.oauth).not.toContain('qurba_oauth_return=');
+        expect((await http().get(`/api/auth/google/callback?state=${o.state}&code=def`).set('cookie', o.oauth)).headers.location).toBe('/');
+      }
+      // a forged return cookie is checked again at the callback
+      const f = await run('signin');
+      const forged = `${f.oauth}; qurba_oauth_return=${encodeURIComponent('https://evil.test/')}`;
+      expect((await http().get(`/api/auth/google/callback?state=${f.state}&code=def`).set('cookie', forged)).headers.location).toBe('/');
+    });
+
+    it('linking Google from the founding steps returns to them, and only to that one address (D-308)', async () => {
+      const c = await verifiedFahd();
+      const cancelled = await run('link', c, '/family-app/start');
+      expect(cancelled.oauth).toContain('qurba_oauth_return=');
+      expect((await http().get(`/api/auth/google/callback?state=${cancelled.state}&error=access_denied`).set('cookie', cancelled.oauth)).headers.location)
+        .toBe('/family-app/start?google=cancelled');
+      const l = await run('link', c, '/family-app/start');
+      const back = await http().get(`/api/auth/google/callback?state=${l.state}&code=abc`).set('cookie', l.oauth);
+      expect(back.headers.location).toBe('/family-app/start?google=linked');
+      expect((await http().get('/api/auth/me').set('cookie', c)).body.google).toBe(true);
+      // any other address, or the founding address on a sign-in, keeps the earlier landings
+      for (const other of ['/account', '/family-app/start/../admin', 'https://evil.test/family-app/start', '/i/synthetic-token']) {
+        const o = await run('link', c, other);
+        expect(o.oauth).not.toContain('qurba_oauth_return=');
+      }
+      const si = await run('signin', undefined, '/family-app/start');
+      expect(si.oauth).not.toContain('qurba_oauth_return=');
+      expect((await http().get(`/api/auth/google/callback?state=${si.state}&code=def`).set('cookie', si.oauth)).headers.location).toBe('/');
     });
 
     it('an unlinked Google account never creates an account', async () => {
@@ -288,6 +328,9 @@ describe.skipIf(!url)('sign-in after verification (D-084, D-088)', () => {
       const cb = await http().get(`/api/auth/google/callback?state=${state}&code=abc`).set('cookie', oauth);
       expect(cb.headers.location).toBe('/sign-in?google=not_linked');
       expect(cookieOf(cb)).toBeUndefined();
+      const again = await run('signin', undefined, '/f/synthetic');
+      const cb2 = await http().get(`/api/auth/google/callback?state=${again.state}&code=abc`).set('cookie', again.oauth);
+      expect(cb2.headers.location).toBe('/sign-in?google=not_linked&returnTo=%2Ff%2Fsynthetic');
       expect((await pool.query('select count(*)::int as n from account')).rows[0].n).toBe(1); // only the seeded inviter
     });
 

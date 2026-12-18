@@ -51,6 +51,7 @@ const FundApprovalsPage = lazyRoute(() => import('./ihsan/FundGovernance'), 'Fun
 const FundSettingsPage = lazyRoute(() => import('./ihsan/FundGovernance'), 'FundSettingsPage');
 const AppWizard = lazyRoute(() => import('./family-apps/AppWizard'), 'AppWizard');
 const AppConsole = lazyRoute(() => import('./family-apps/AppConsole'), 'AppConsole');
+const FoundingStartPage = lazyRoute(() => import('./family-apps/FoundingSteps'), 'FoundingStartPage');
 const NotificationsPage = lazyRoute(() => import('./notifications/Notifications'), 'NotificationsPage');
 const CityRelatives = lazyRoute(() => import('./pages/CityRelatives'), 'CityRelatives');
 const SilaPage = lazyRoute(() => import('./pages/Sila'), 'SilaPage');
@@ -143,6 +144,7 @@ function Routes({ path: rawPath = window.location.pathname, search: rawSearch = 
   if (/^\/family-settings\/?$/.test(path)) return frame('tree', <FamilySettingsPage search={search} />);
   if (/^\/family-app\/wizard\/?$/.test(path)) return frame('tree', <AppWizard search={search} />);
   if (/^\/family-app\/console\/?$/.test(path)) return frame('tree', <AppConsole search={search} />);
+  if (/^\/family-app\/start\/?$/.test(path)) return frame('tree', <FoundingStartPage search={search} />);
   if (/^\/requests\/?$/.test(path)) return frame('tree', <RequestsPage />);
   if (/^\/approvals\/?$/.test(path)) return frame('tree', <ApprovalsPage />);
   if (/^\/family-setup\/?$/.test(path)) return frame('tree', <FamilySetupPage />);

@@ -6,6 +6,7 @@ import { PagesService } from '../relatives/pages.service';
 import { RelativesService } from '../persons/relatives.service';
 import { ModerationService, requirePersonEditReason } from './moderation.service';
 import { ModeratorsService } from './moderators.service';
+import { AdminPeopleService } from './admin-people.service';
 
 type B = Record<string, unknown>;
 
@@ -13,7 +14,7 @@ type B = Record<string, unknown>;
 export class ModerationController {
   constructor(@Inject(SessionsService) private readonly sessions: SessionsService, @Inject(ModerationService) private readonly mod: ModerationService, @Inject(RolesService) private readonly roles: RolesService,
     @Inject(PagesService) private readonly pages: PagesService, @Inject(RelativesService) private readonly relatives: RelativesService,
-    @Inject(ModeratorsService) private readonly mods: ModeratorsService) {}
+    @Inject(ModeratorsService) private readonly mods: ModeratorsService, @Inject(AdminPeopleService) private readonly people: AdminPeopleService) {}
   private async acc(req: Request) { return (await this.sessions.require(req)).accountId; }
 
   @Post('reports') @HttpCode(200) async report(@Req() req: Request, @Body() b: B) { return this.mod.report(await this.acc(req), b ?? {}); }
@@ -44,7 +45,7 @@ export class ModerationController {
   @Get('admin/reports') async aReports(@Req() req: Request) { return this.mod.adminReports(await this.roles.requireAdmin(req)); }
   @Post('admin/reports/:id') @HttpCode(200) async aAct(@Req() req: Request, @Param('id') id: string, @Body() b: B) { return this.mod.act(await this.roles.requireAdmin(req), id, b?.action, true); }
   @Post('admin/suspend') @HttpCode(200) async aSuspend(@Req() req: Request, @Body() b: B) { return this.mod.adminSuspend(await this.roles.requireAdmin(req), b?.personId, b?.suspend !== false, b?.reason); }
-  @Get('admin/families') async aFamilies(@Req() req: Request) { await this.roles.requireAdmin(req); return this.mod.adminFamilies(); }
+  @Get('admin/families') async aFamilies(@Req() req: Request) { await this.roles.requireAdmin(req); return this.people.decorateFamilies(await this.mod.adminFamilies()); }
   @Put('admin/families/:family') async editFamily(@Req() req: Request, @Param('family') family: string, @Body() b: B) {
     return this.mod.adminEditFamily(await this.roles.requireAdmin(req), family, b ?? {});
   }
@@ -61,7 +62,11 @@ export class ModerationController {
   }
   @Get('admin/families/:family/people') async searchFamily(@Req() req: Request, @Param('family') family: string, @Query('q') query: string) {
     await this.roles.requireAdmin(req);
-    return this.mod.adminSearchFamily(family, query);
+    return this.people.decoratePeople(await this.mod.adminSearchFamily(family, query));
+  }
+  /** D-310: one person's details for the console; audited. */
+  @Get('admin/families/:family/people/:person/details') async personDetails(@Req() req: Request, @Param('family') family: string, @Param('person') person: string) {
+    return this.people.details(await this.roles.requireAdmin(req), family, person);
   }
   @Get('admin/families/:family/people/:person') async personFacts(@Req() req: Request, @Param('family') family: string, @Param('person') person: string) {
     return this.relatives.getFacts(await this.roles.requireAdmin(req), person, family);

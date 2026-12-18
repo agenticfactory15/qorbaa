@@ -11,6 +11,7 @@ import { Avatar, PhotoPicker } from '../photo/Photo';
 import { replayTour } from '../frame/Tour';
 import { toArabicDigits } from '@qurba/calendar';
 import { PushCard } from '../notifications/PushPrompts';
+import { AppResumeBanner } from '../family-apps/AppResumeBanner';
 import { GoogleButton } from './GoogleButton';
 import {
   addPassword, ApiError, changePassword, deviceName, endSession, errorText, forgot, getMe, getMethods, getSessions, googleHref, googleText, inviteReturnPath,
@@ -132,10 +133,15 @@ function InAppNote({ google }: { google: boolean }) {
 
 /** Step 3d «احفظ دخولك»: right after the father's-name check, while the first session is open. */
 /** `later`: the invitation flow lets him go straight in; the home screen keeps reminding him to save it (D-092). */
-export function ChooseSignIn({ later = false }: { later?: boolean } = {}) {
+/**
+ * `onSaved` (D-308, founding steps): the sign-in is one step of a longer path. Once the email is saved the path goes on in
+ * place (no «أكمل بياناتك» that leaves it), and Google comes back to `returnTo` (`/family-app/start`) instead of «حسابي».
+ */
+export function ChooseSignIn({ later = false, onSaved, returnTo }: { later?: boolean; onSaved?: (email: string, emailSent: boolean) => void; returnTo?: '/family-app/start' } = {}) {
   const methods = useMethods();
   const [mode, setMode] = useState<'choose' | 'email'>('choose');
   const [done, setDone] = useState<{ email: string; emailSent: boolean } | null>(null);
+  if (done && onSaved) return <EmailSentNote {...done} />;
   if (done) {
     return (
       <section className="flow" aria-labelledby="sv-title">
@@ -153,14 +159,14 @@ export function ChooseSignIn({ later = false }: { later?: boolean } = {}) {
       <p className="lead">اختر طريقة دخولك لتفتح قُربى من أي جهاز.</p>
       {mode === 'choose' && (
         <>
-          {methods.google && <GoogleButton href={googleHref('link')} />}
+          {methods.google && <GoogleButton href={returnTo ? `/api/auth/google/start?mode=link&returnTo=${encodeURIComponent(returnTo)}` : googleHref('link')} />}
           <button type="button" className={methods.google ? 'btn quiet' : 'btn primary'} onClick={() => setMode('email')}>البريد الإلكتروني وكلمة المرور</button>
           <InAppNote google={methods.google} />
         </>
       )}
       {mode === 'email' && (
         <>
-          <AddPasswordForm onDone={setDone} />
+          <AddPasswordForm onDone={d => { setDone(d); onSaved?.(d.email, d.emailSent); }} />
           <button type="button" className="btn quiet" onClick={() => setMode('choose')}>رجوع</button>
         </>
       )}
@@ -188,7 +194,7 @@ export function SignIn({ search = '' }: { search?: string }) {
     e.preventDefault();
     if (busy) return;
     setBusy(true); setError(null);
-    try { await login(email, password); window.location.assign(returnTo ?? '/account'); } catch (err) { setError(errorText(codeOf(err))); setPassword(''); } finally { setBusy(false); }
+    try { await login(email, password); window.location.assign(returnTo ?? '/'); /* D-309 */ } catch (err) { setError(errorText(codeOf(err))); setPassword(''); } finally { setBusy(false); }
   }
   async function sendReset(e: FormEvent) {
     e.preventDefault();
@@ -512,6 +518,7 @@ export function Account({ search = '' }: { search?: string }) {
       <section className="flow">
         <Heading>حسابي</Heading>
       </section>
+      <AppResumeBanner />
       <PrimaryFamilyApp />
       <MyPhoto />
       <PendingConfirmations />

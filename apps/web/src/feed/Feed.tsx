@@ -23,6 +23,7 @@ import { getFocus } from '../tree/api';
 import { getFamily } from '../pages/api';
 import { justJoined, welcomed, WelcomeBody } from '../member/WelcomeBody';
 import { PushCard } from '../notifications/PushPrompts';
+import { AppResumeBanner } from '../family-apps/AppResumeBanner';
 
 // Home is the family news feed in MVP v3 (MVP-V3-SCOPE «Product UX impact»): الرئيسية · الشجرة · انشر.
 // Every post shown is already filtered by the server (NFR-020). Likes are keyed by post id (FR-030). Saving a post was removed (owner's list).
@@ -151,6 +152,7 @@ export function Home() {
         { key: 'need', label: 'يحتاجك', count: count('need', needs?.map(n => n.id) ?? null) },
         { key: 'sila', label: 'صِل رحمك', count: count('sila', silaIds) },
       ]} />
+      <AppResumeBanner />
       <main className="feed-wrap" id={`panel-${tab}`} aria-busy={tab === 'feed' ? posts === null : tab === 'need' ? needs === null : false}>
         {tab === 'feed' && <FeedPanel posts={posts} setPosts={setPosts} fresh={fresh} />}
         {tab === 'need' && <NeedsPanel needs={needs} />}

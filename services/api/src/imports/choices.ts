@@ -1,4 +1,4 @@
-import { familyKey, normalizeName } from '@qurba/arabic';
+import { familyKey, normalizeName, splitLineageName } from '@qurba/arabic';
 import type { Analysis } from '@qurba/gedcom';
 
 // The parts of an import's preview shared by a member's import and the platform admin's import of a new family
@@ -55,11 +55,15 @@ export function rowFieldsOf(s: Analysis): (x: string) => RowFields | null {
  */
 export function fileMatcher(s: Analysis, q: unknown): (x: string) => boolean {
   const { byX, fatherOf } = fathers(s);
-  const words = (typeof q === 'string' ? q : '').split(/\s+/).map(w => normalizeName(w)).filter(w => w && w !== normalizeName('بن') && w !== normalizeName('بنت'));
+  // Owner, 2026-12-17: «بن»، «بنت»، «ابن» are optional; the whole text is normalised first so «عبد الله» stays one word.
+  const words = splitLineageName(typeof q === 'string' ? q : '');
   if (!words.length) return () => true;
   return (x: string) => {
     const names: string[] = [];
-    for (let cur: string | undefined = x; cur && byX.get(cur) && names.length < Math.min(words.length, 6); cur = fatherOf.get(cur)) names.push(normalizeName(byX.get(cur)!.given ?? '؟'));
+    for (let cur: string | undefined = x, n = 0; cur && byX.get(cur) && names.length < words.length && n < 6; cur = fatherOf.get(cur), n++) {
+      const given = splitLineageName(byX.get(cur)!.given ?? '');
+      names.push(...(given.length ? given : ['؟']));
+    }
     return words.length <= names.length && words.every((w, j) => j === words.length - 1 ? names[j]!.startsWith(w) : names[j] === w);
   };
 }

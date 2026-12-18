@@ -15,6 +15,13 @@
 
 Summary: Integrated R1 release candidate is consolidated on branch `integration/family-apps-r1` (migrations `063–073`, covering `#240–#255` plus owner decisions `U-1..U-8`, `D-280..D-288`, complete `GAP-R5` / `#223` Stages 2–5, E3 consolidation, `U-4` security review & remediation, DB upgrade `001–062 -> 063–073`, 100k GEDCOM benchmark, Chromium Playwright/axe/`U-8` SW verification, and [FAMILY-APPS-INFRA-PLAN.md](operations/FAMILY-APPS-INFRA-PLAN.md)). Nothing is merged to `main` or deployed to production; remaining release gates are physical iOS/Android device verification (`U-2`), Codex verification (`U-4`), and owner-authorized merge/cutover (`U-3`, `U-6`).
 
+## 2026-12-17 · Admin families page: four-part names, person details, family app (D-310, branch `claude/project-thread-iuva5d`, built on `claude/project-thread-trrwdz`)
+
+- Renumbered from D-307 to D-310 on 2026-12-18 when merging #296, which had already used D-307 (D-308 is #298, D-309 is #295).
+- **Server:** new `moderation/admin-people.service.ts` (`AdminPeopleService`, in `ModerationModule`). `adminNameChains` walks the confirmed father line (up to the fifth ancestor) and continues with the last person's typed `ancestor_names`; the family name is `person_name.family`, else the active lineage family. `GET /api/admin/families` adds `fullName` to each moderator plus `app` (summary or null) and `appsEnabled`; the family search adds `fullName` to each row; new `GET /api/admin/families/:family/people/:person/details` (step-up, `requireAdminFamilyPerson`, audited `admin.person_view`). `moderation.service.ts` is untouched (decoration happens in the controller) to stay clear of PR #292.
+- **Web (`moderation/FamilyMaintenance.tsx`):** names in the moderators list and the search are `link-btn` buttons opening `PersonDetailsPanel` (facts, account, moderator, actions: edit facts, add/end moderator, suspend/restore, reset, remove). New `FamilyAppAdmin` (console or wizard link, suspend/resume, entitlement select; reason ≥ 3 and confirmation) calling the existing `PUT /api/admin/family-apps/:appId/entitlement`. The old raw-id suspend form in `Moderation.tsx` stays.
+- **Tests:** new `services/api/test/admin-people.test.ts` and `apps/web/src/__tests__/AdminPersonDetails.test.tsx`; `moderation.test.ts` search expectations gained `fullName`; one `Moderation.test.tsx` assertion now reads the row (`closest('p')`) because the name is a button.
+- **Not verified:** not run locally (no `node_modules`, no Postgres); CI is the evidence. Merge after #294 and #296; #292 edits the same search tests and may need `fullName` added on rebase.
 ## 2026-12-18 · «جودة البيانات»: his own entries outside his tree told apart and editable (D-307, same branch and PR #296)
 
 - **Server (`tree/tree-data.service.ts`):** the `not_connected` lines carry `nasab` (fathers he entered himself, up to three, then `person_name.ancestor_names`), `detail` (link to a person of his tree, family, import file) and `edit: true` for entries not joined; every issue now carries `gender`. The old `href: '/confirmations'` (never shown) is gone.
@@ -31,7 +38,25 @@ Summary: Integrated R1 release candidate is consolidated on branch `integration/
 - **Admin search (`moderation.service.ts`):** also people joined to a member by a confirmed parent/marriage link (limited links included) but kept in another family or tree: `outside`, `elsewhere`, `family`. `FamilyMaintenance` shows «من عائلة …» and no management buttons for them.
 - **Tests:** new `services/api/test/added-relatives-visible.test.ts` (the owner's exact steps: daughter, two children, husband from the same family, new or already recorded in another tree; mother rule; creator rule; cross-tree creator; admin search). Updated `cross-family.test.ts` (already-linked body) and `moderation.test.ts` (a member's daughter in another family is now found, marked `elsewhere`).
 - **Not verified:** the owner's own data (no database access), so which path hid his children is not confirmed; tests were not run locally (no `node_modules`, no Postgres here); CI is the evidence.
+## 2026-12-18 · The family app as one path of three steps (D-308, branch `claude/project-thread-a9oer4`, stacked on D-309)
 
+- Owner report: the founder screen after creating the family had many options; saving a sign-in by email led to «أكمل بياناتك» and nothing led back to publishing. Cause: the started screen's state lived only in memory, `ChooseSignIn` offered a primary «أكمل بياناتك», and linking Google always returned to `/account`.
+- Built (draft PR, based on PR #295's branch `claude/project-thread-m7lo39`; merge #295 first, then this one):
+  - `family-apps/FoundingSteps.tsx`: `AppStepsList`, `AppSteps` (sign-in saved in place, then publish as the one primary action; D-295 (1) order kept), `FoundingStartPage` at `/family-app/start`.
+  - `family-apps/AppResumeBanner.tsx` on home, «حسابي» and `/profile/complete`, shown only when this device has the mark `qurba.appPending` and the server says the app is unpublished.
+  - `ChooseSignIn` takes `onSaved` and `returnTo`; the API accepts `returnTo=/family-app/start` for `mode=link` only (`FOUNDING_RETURN_PATH`), re-checked at the callback.
+  - Wizard: name and address first, blockers at their fields, unpublished edits kept in `localStorage` (`qurba.wizardEdits`, seven days) and offered back; publishing clears them and the mark. «مبروك» has an optional profile link.
+  - PostHog: `founding_step` with `step` = `sign_in`, `sign_in_saved`, `publish`, `later`.
+- Tests: `apps/web/src/__tests__/FoundingStepsD308.test.tsx` (new), `services/api/test/auth.test.ts` (link return to the founding steps, foreign addresses refused). The D-273 acceptance tests in `RecoveryFounder.test.tsx` are unedited.
+- Not verified locally: dependencies are not installed in this session, so no test or typecheck was run here; CI runs them. Not checked on a real phone.
+
+## 2026-12-17 · Sign-in opens the app, not «حسابي» (D-309, branch `claude/project-thread-m7lo39`)
+
+- Renumbered from D-305 to D-309 on 2026-12-18 when merging main: #294 had already taken D-305 (D-306–D-308 are #296–#298).
+- Owner report from his Android phone: after choosing his account in Google, Qorbaa showed «an email page» instead of signing him in. Cause: the Google callback always redirected a successful sign-in to `/account` (the sign-in-methods page: email, password, «أرسل رابط التأكيد من جديد» since D-301 turned mail on). PostHog showed his `/sign-in` → `/account` 23 seconds later on the same account. Not a Dec 16 regression in the redirect itself; the D-301 mail controls made the page read as an email page.
+- Fix: `googleCallback` sends a signed-in member to `/` or to the `/i/…` or `/f/…` address the sign-in started from (new HttpOnly cookie `qurba_oauth_return`, path `/api/auth/google`, ten minutes, re-checked with `familyReturnPath` at the callback). `redeemFamily` signs in to `/` in the family app. The web password sign-in and the general-session handoff land on `/` too. Link mode and every error path are unchanged, except that a signed-out `not_linked`/`cancelled` keeps `returnTo` on `/sign-in`.
+- Tests: `services/api/test/auth.test.ts` (sign-in → `/`; return to `/i/…`; foreign, protocol-relative and `/account` addresses refused, a forged return cookie refused; `not_linked` keeps `returnTo`), `r1-remediation-implementation.test.ts` (family-app sign-in with no invitation → `/`), `apps/web/src/__tests__/SignInLanding.test.tsx` (password sign-in → `/` or the invitation; the Google button carries `returnTo`), which fails without the fix.
+- Not verified: the real Google round trip on a phone (needs production); production logs and the database were not available, so whether his session cookie was saved could only be inferred from PostHog.
 ## 2026-12-17 · Tree shows edits at once; adding a son under a known father (D-305, branch `claude/project-thread-qlrhg0`)
 
 - **Tree not updating after an edit:** «ليست من هذه العائلة؟ غيّر العائلة» in `FactsSheet` saved the leave but never told `TreeScreen`; it now calls the new `onChanged`. `TreeScreen.load` keeps only the newest answer (a counter), and the person, «الجدد» and the drawn/list branch (`BranchView` `stamp`) are read again on `visibilitychange`/`pageshow` (quiet: no scroll, no error screen).
@@ -54,6 +79,17 @@ Summary: Integrated R1 release candidate is consolidated on branch `integration/
 - `MAX_ATTEMPTS` 3 → 10 in `services/api/src/invites/invites.service.ts`; API tests updated; new web test `InviteFirstNameD303.test.tsx`.
 - Public family link and name search (`join/JoinFlow.tsx`, family-app challenge in `MemberJourney.tsx`): the same one-word question (owner's yes, 2026-12-17); their tries (D-296) unchanged.
 - Tests: not run locally (no dependencies installed in this session); CI on the PR is the evidence.
+## 2026-12-17 · Name search without «بن» (owner's note, branch `claude/project-thread-9ef8aa`)
+
+- **Owner:** searching needed «بن» between the names. Now «محمد عبدالله» and «محمد بن عبدالله» are the same search; «بن»، «بنت»، «ابن»، «ابنة» are dropped wherever they are typed. Extends D-068 («فهد بن سعد» still works); no new decision.
+- **Shared rule:** `lineageMatches` and `splitLineageName` in `@qurba/arabic`. Each typed word begins the person's name, father, grandfather... in order («سل خا» finds «سلمان بن خالد»); words past the known lineage are not held against the match; the last words may be the family name.
+- **Searches covered:**
+  - Tree search `/api/tree/search` (tree screen, merge «هو نفسه», milk mother, print root, «ذكرى»): was broken without «بن»; now compares the whole lineage, not only the father.
+  - Super admin family people search (`adminSearchFamily`): worked without «بن» but found nobody when «بن» was typed.
+  - Import and founding file search (`fileMatcher`): «ابن» was not dropped and «عبد الله» typed in two words never matched.
+  - Already fine, unchanged: messages recipients (first name only) and the games relatives search.
+- **Copy:** the tree search placeholder and hint now show «فهد سعد».
+- **Tests:** `packages/arabic` (new `lineageMatches` cases), `tree.test.ts`, `moderation.test.ts`, `imports.test.ts`. Run in CI; not run locally (dependencies not installed in this session).
 ## 2026-12-17 · Family link, notification retry and push delivery (D-302, branch `claude/project-thread-xsyhax`)
 
 - **Install screen:** `Root.tsx` routes the bare family address to the journey for a mandatory family even when the device was welcomed; `MemberJourney.tsx` keeps a signed-in member in the browser on the install screen (mandatory families only). Optional families are unchanged.

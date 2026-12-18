@@ -3,7 +3,7 @@ import type { Pool, PoolClient } from 'pg';
 import { AccessService, ATTACHED_FAMILY_PERSONS_SQL } from '../access/access.service';
 import { PG, tx } from '../db/db';
 import { KinshipService } from '../kinship/kinship.service';
-import { familyKey, normalizeName } from '@qurba/arabic';
+import { familyKey, normalizeName, splitLineageName } from '@qurba/arabic';
 import { findOrCreateTribe, lockFamilyIdentity } from '../join/family';
 import { archiveFamilyGraph, NO_FAMILY_SQL, requireAdminFamily, requireAdminFamilyPerson } from '../persons/admin-scope';
 import { removePerson } from '../changes/changes.service';
@@ -39,7 +39,8 @@ export class ModerationService {
   async adminSearchFamily(familyId: string, query: unknown) {
     const raw = typeof query === 'string' ? query.trim() : '';
     if (raw.length > 120) throw bad('search_invalid');
-    const name = normalizeName(raw);
+    // Owner, 2026-12-17: «محمد بن عبدالله» and «محمد عبدالله» are the same search; the connectors are dropped.
+    const name = splitLineageName(raw).join(' ');
     if (name.length < 2) throw bad('search_invalid');
     await requireAdminFamily(this.pool, familyId);
     const rows = (await this.pool.query<{ id: string; name: string; gender: 'm' | 'f'; father: string | null; accountId: string | null; outside: boolean; elsewhere: boolean; family: string | null }>(

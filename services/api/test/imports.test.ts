@@ -176,6 +176,9 @@ describe.skipIf(!testUrl)('GEDCOM import', () => {
     expect(await where('مجهول')).toEqual([['مجهول', 'skipped']]);
     expect(await where('لمى')).toEqual([['لمى بنت فهد بن عبدالله', 'added']]);
     expect(await where('سعود')).toEqual([['سعود بن فهد بن عبدالله', 'linked']]);
+    // Owner, 2026-12-17: «بن»، «بنت»، «ابن» are optional, and «عبد الله» typed in two words is one name.
+    expect(await where('سعود ابن فهد بن عبد الله')).toEqual([['سعود بن فهد بن عبدالله', 'linked']]);
+    expect(await where('لمى فهد عبد الله')).toEqual([['لمى بنت فهد بن عبدالله', 'added']]);
   });
 
   it('owner’s review: people without a family name take their father’s; names compare normalised; the family page counts them', async () => {

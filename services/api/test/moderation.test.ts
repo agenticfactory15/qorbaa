@@ -101,7 +101,10 @@ describe.skipIf(!testUrl)('moderation and admin console', () => {
     await http().put(`${base}/${P().noura}`).set('cookie', member).send(facts).expect(403);
     await http().post(`${base}/${P().noura}`).set('cookie', member).send({ action: 'reset_account', reason: facts.reason }).expect(403);
     const { body: found } = await http().get(base).query({ q: 'نُورة عبد الله' }).set('cookie', admin).expect(200);
-    expect(found).toEqual([{ id: P().noura, name: 'نورة', father: 'عبدالله', gender: 'f', accountId: await accOf('noura') }]);
+    expect(found).toEqual([{ id: P().noura, name: 'نورة', father: 'عبدالله', gender: 'f', accountId: await accOf('noura'), fullName: 'نورة عبدالله إبراهيم الاصطناعي' }]);
+    // Owner, 2026-12-17: «بنت» or «بن» typed between the names finds the same person.
+    expect((await http().get(base).query({ q: 'نورة بنت عبدالله' }).set('cookie', admin).expect(200)).body).toEqual(found);
+    expect((await http().get(base).query({ q: 'نورة بن عبد الله' }).set('cookie', admin).expect(200)).body).toEqual(found);
     await http().get(wrong).set('cookie', admin).expect(404);
     await http().put(wrong).set('cookie', admin).send(facts).expect(404);
     await http().post(wrong).set('cookie', admin).send({ action: 'remove', reason: facts.reason }).expect(404);
@@ -144,14 +147,14 @@ describe.skipIf(!testUrl)('moderation and admin console', () => {
     await refreshAll(ctx.pool);
 
     const { body: found } = await http().get(base).query({ q: 'ريم' }).set('cookie', admin).expect(200);
-    expect(found).toEqual([{ id: reem.id, name: 'ريم', gender: 'f', father: 'مازن', accountId: null, outside: true }]);
+    expect(found).toEqual([{ id: reem.id, name: 'ريم', gender: 'f', father: 'مازن', accountId: null, outside: true, fullName: expect.any(String) }]);
     expect((await http().get(base).query({ q: 'حصة' }).set('cookie', admin)).body).toEqual([expect.objectContaining({ id: hessa.id, outside: true })]);
     expect((await http().get(base).query({ q: 'غادة' }).set('cookie', admin)).body).toEqual([]);
     // D-306: a daughter of a member kept in another family is found here, marked with her family, and managed there.
     expect((await http().get(base).query({ q: 'هيفاء' }).set('cookie', admin)).body)
-      .toEqual([{ id: haifa.id, name: 'هيفاء', gender: 'f', father: null, accountId: null, outside: true, elsewhere: true, family: 'عائلة أخرى' }]);
+      .toEqual([{ id: haifa.id, name: 'هيفاء', gender: 'f', father: null, accountId: null, outside: true, elsewhere: true, family: 'عائلة أخرى', fullName: expect.any(String) }]);
     const { body: member } = await http().get(base).query({ q: 'نورة' }).set('cookie', admin).expect(200);
-    expect(member).toEqual([{ id: P().noura, name: 'نورة', father: 'عبدالله', gender: 'f', accountId: await accOf('noura') }]);
+    expect(member).toEqual([{ id: P().noura, name: 'نورة', father: 'عبدالله', gender: 'f', accountId: await accOf('noura'), fullName: 'نورة عبدالله إبراهيم الاصطناعي' }]);
 
     await http().get(`${base}/${reem.id}`).set('cookie', admin).expect(200);
     await http().get(`${base}/${ghada.id}`).set('cookie', admin).expect(404);

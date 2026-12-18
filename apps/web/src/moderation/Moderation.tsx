@@ -220,7 +220,7 @@ export function AdminConsole() {
         {families.map(f => (
           <article key={f.id} className="card flow">
             <p className="post-author">عائلة {f.name}</p>
-            <p className="hint">{toArabicDigits(f.members)} اسمًا · {f.moderators && f.moderators.length > 1 ? 'المشرفون' : 'المشرف'} {f.moderators?.length ? f.moderators.map(m => m.name).join('، ') : f.moderator ?? 'لا أحد'}{f.tribe && <> · القبيلة {f.tribe}</>}</p>
+            <p className="hint">{toArabicDigits(f.members)} اسمًا · {f.moderators && f.moderators.length > 1 ? 'المشرفون' : 'المشرف'} {f.moderators?.length ? f.moderators.map(m => m.fullName || m.name).join('، ') : f.moderator ?? 'لا أحد'}{f.tribe && <> · القبيلة {f.tribe}</>}</p>
             <FamilyPrivacyEditor groupId={f.id} />
             <FamilyInviteOption groupId={f.id} />
             <FamilyMaintenance family={f} onChange={message => { setMsg(message); void load(); }} />

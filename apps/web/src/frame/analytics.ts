@@ -21,7 +21,7 @@ const STATIC_ROUTES = new Set([
   '/ihsan', '/fund', '/fund/approvals', '/fund/settings', '/sila', '/relatives/city',
   '/gatherings', '/gatherings/new', '/messages', '/games', '/games/abilities',
   '/games/champions', '/games/privacy', '/games/challenge', '/moderation', '/feedback',
-  '/admin', '/notifications', '/consents', '/inbox',
+  '/admin', '/notifications', '/consents', '/inbox', '/family-app/start',
 ]);
 
 /** Return only a fixed route label; never preserve an origin, query, fragment, or user input. */
