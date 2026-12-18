@@ -33,6 +33,7 @@ export async function matchRelative(
   ancestors: readonly string[],
   hide?: (ids: string[]) => Promise<Set<string>>,
   viewerAccount?: string,
+  parents: readonly string[] = [],
 ) {
   let after: string | null = null;
   let first: Candidate | undefined;
@@ -69,7 +70,15 @@ export async function matchRelative(
                                 or (b.blocker_account_id = p.account_id and b.blocked_account_id = $7))
        and not exists (select from unnest($5::text[]) with ordinality as typed(name, depth)
          where relative_name_key((coalesce(nullif(line.names, '{}'), pn.ancestor_names))[typed.depth::int]) <> typed.name)
-     order by p.id limit 200`, [node, group, gender, normalizeName(given), ancestors.map(normalizeName), after, viewerAccount ?? null]);
+       -- Owner report 2026-12-17: a record with another recorded father or mother (confirmed or not) is not the
+       -- son or brother added under these parents.
+       and not exists (
+         select from relation r join person_record y on y.id = r.to_record join person_record x on x.id = r.from_record
+           join person a on a.id = x.person_id and a.removed_at is null
+          where r.type = 'PARENT_OF' and r.status <> 'disputed' and y.person_id = p.id and a.id <> all($8::uuid[])
+            and exists (select from person k where k.id = any($8::uuid[]) and k.gender = a.gender))
+     order by p.id limit 200`, [node, group, gender, normalizeName(given), ancestors.map(normalizeName), after, viewerAccount ?? null,
+      [...parents]]);
     const matched = rows.filter(row => ancestors.every((name, index) => sameName(name, row.ancestors?.[index] ?? '')));
     const hidden = hide && matched.length ? await hide(matched.map(row => row.id)) : new Set<string>();
     // F3-11: page through candidates without using their raw number to classify the result.

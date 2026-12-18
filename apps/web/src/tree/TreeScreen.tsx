@@ -90,19 +90,43 @@ export function TreeScreen({ start = 'me', fix, kinship = false }: { start?: str
     getBio(pidNow).then(setBio, () => setBio(null));
   }, [pidNow]);
   // Page tests mock their requests in order; like the frame, this extra request stays quiet there unless asked for.
-  useEffect(() => { if (import.meta.env.MODE === 'test' && !(globalThis as { __frameFetch?: boolean }).__frameFetch) { setRecent([]); return; } fetch('/api/tree/recent', { credentials: 'same-origin' }).then(r => (r.ok ? r.json() : []), () => []).then(x => setRecent(Array.isArray(x) ? x : [])); }, []);
+  const loadRecent = () => { if (import.meta.env.MODE === 'test' && !(globalThis as { __frameFetch?: boolean }).__frameFetch) { setRecent(cur => cur ?? []); return; } fetch('/api/tree/recent', { credentials: 'same-origin' }).then(r => (r.ok ? r.json() : []), () => []).then(x => setRecent(Array.isArray(x) ? x : [])); };
+  useEffect(loadRecent, []);
   useEffect(() => { if (ttab === 'new' && recent) markSeen('tree-new', recent.map(r => r.id)); }, [ttab, recent]);
   const top = useRef<HTMLHeadingElement>(null);
 
-  async function load(id: string, restricted?: true) {
+  // Owner report 2026-12-17 (the tree showed old data until the page was refreshed): only the newest request is shown,
+  // and the person on screen is read again when the member comes back to the app.
+  const loads = useRef(0);
+  const shown = useRef<{ id: string; restricted?: true } | null>(null);
+  async function load(id: string, restricted?: true, quiet = false) {
+    const n = ++loads.current;
     try {
-      setView(await (restricted ? getLinkedFocus(id) : getFocus(id))); setError(null);
+      const next = await (restricted ? getLinkedFocus(id) : getFocus(id));
+      if (n !== loads.current) return;
+      shown.current = { id, restricted };
+      setView(next); setError(null);
+      if (quiet) return;
       // Owner's note 27: open from the top (family, tribe and nasab visible); focusing the name must not scroll past them.
       top.current?.focus({ preventScroll: true }); try { window.scrollTo({ top: 0 }); } catch { /* not in every environment */ }
     }
-    catch (e) { setError(e instanceof ApiError ? (e.status === 401 ? 'out' : e.status === 404 ? 'not_found' : 'offline') : 'offline'); }
+    catch (e) {
+      if (n !== loads.current || quiet) return;
+      setError(e instanceof ApiError ? (e.status === 401 ? 'out' : e.status === 404 ? 'not_found' : 'offline') : 'offline');
+    }
   }
   useEffect(() => { void load(start); }, [start]);
+  const [stamp, setStamp] = useState(0);
+  useEffect(() => {
+    const back = () => {
+      if (document.visibilityState !== 'visible' || !shown.current) return;
+      void load(shown.current.id, shown.current.restricted, true); setStamp(x => x + 1); loadRecent();
+    };
+    const pageshow = (e: PageTransitionEvent) => { if (e.persisted) back(); };
+    document.addEventListener('visibilitychange', back);
+    window.addEventListener('pageshow', pageshow);
+    return () => { document.removeEventListener('visibilitychange', back); window.removeEventListener('pageshow', pageshow); };
+  }, []);
   useEffect(() => {
     if (!fix || fixed.current || !view || view.restricted || view.person.id !== start || view.person.veiled) return;
     fixed.current = true;
@@ -185,7 +209,7 @@ export function TreeScreen({ start = 'me', fix, kinship = false }: { start?: str
         {view && !view.restricted && <div className="st-row"><p className="st-key" aria-hidden="true"><span><i className="rg" />مسجّل</span><span><i className="ng" />لم ينضم بعد</span><span><i className="dd" />متوفى</span></p></div>}
         {view && !view.restricted && p && mode !== 'focus' && <h1 className="sr">شجرة العائلة: فرع {p.name}</h1>}
         {view && !view.restricted && p && mode !== 'focus' && descOf === p.id && <p className="note desc-note">ذرية {p.name}. <button type="button" className="btn quiet small" onClick={() => setDescOf(null)}>أظهر أجداده أيضًا</button></p>}
-        {view && !view.restricted && p && mode !== 'focus' && <BranchView focusId={p.id} mode={mode} restore={spot} descendantsOnly={descOf === p.id} onPick={(id, at) => { setSpot(at); setDescOf(null); setMode('focus'); go(id); }} />}
+        {view && !view.restricted && p && mode !== 'focus' && <BranchView focusId={p.id} mode={mode} stamp={stamp} restore={spot} descendantsOnly={descOf === p.id} onPick={(id, at) => { setSpot(at); setDescOf(null); setMode('focus'); go(id); }} />}
         {/* #68-9: a person opened from the drawing keeps the way back to it, at the same place and zoom. */}
         {view && !view.restricted && p && mode === 'focus' && spot && <button type="button" className="btn quiet small back-drawn" onClick={async () => { const s2 = spot; if (s2.focus !== p.id) { setBack(x => [...x, { id: p.id }]); await load(s2.focus); } setMode(s2.mode); }}>→ عُد إلى {spot.mode === 'list' ? 'القائمة' : 'الرسم'} حيث كنت</button>}
         {view && p && mode === 'focus' && (
@@ -388,7 +412,7 @@ export function TreeScreen({ start = 'me', fix, kinship = false }: { start?: str
       {pick === 'remove' && p && <RemoveSheet node={{ id: p.id, name: p.name, kids: view?.children.length ?? 0 }} onClose={() => setPick(null)} onDone={st => { setPick(null); setNotice(st === 'applied' ? `حُذف ${p.name} من الشجرة.` : 'أُرسل للتأكيد: يُحذف بعد تأكيد قريبين منه.'); void load(st === 'applied' ? (localFatherId ?? view?.me ?? p.id) : p.id); }} />}
       {pick === 'dup' && p && <DuplicateSheet node={{ id: p.id, name: p.name }} onClose={() => setPick(null)} onDone={st => { setPick(null); setNotice(st === 'applied' ? 'دُمج المكرر في الشخص الحقيقي.' : 'أُرسل للتأكيد. يُدمج بعد تأكيد صاحب الشأن أو قريبين منه.'); void load(view?.me ?? p.id); }} />}
       {editing && p && (mine ? <PersonalDetailsSheet onClose={() => setEditing(false)} onSaved={() => void load(p.id)}
-        onAddRelative={editAddRelative} onChooseMother={editChooseMother} /> : <FactsSheet node={{ id: p.id, name: p.name, gender: p.gender }} onClose={() => setEditing(false)} onSaved={() => void load(p.id)}
+        onAddRelative={editAddRelative} onChooseMother={editChooseMother} /> : <FactsSheet node={{ id: p.id, name: p.name, gender: p.gender }} onClose={() => setEditing(false)} onSaved={() => void load(p.id)} onChanged={() => void load(p.id, undefined, true)}
         onAddRelative={editAddRelative} onChooseMother={editChooseMother}
         onLinked={canAdd ? matched => { setEditing(false); setNotice({
           text: matched ? 'طُوبق سجل القريب في شجرة عائلته. اعرض الأقارب المقرّبين من' : 'حُفظ ارتباط القريب بالعائلة. يمكنك مطابقة سجله لعرض الأقارب المقرّبين.',
