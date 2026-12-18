@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { familyKey, normalizeName, sameName, splitLineageName, suggestFamilySlug, toAsciiDigits } from '../src/index';
+import { familyKey, lineageMatches, normalizeName, sameName, splitLineageName, suggestFamilySlug, toAsciiDigits } from '../src/index';
 
 describe('Arabic normalisation', () => {
   it('unifies letters and removes diacritics', () => {
@@ -18,6 +18,29 @@ describe('Arabic normalisation', () => {
   it('splits lineage names and converts digits', () => {
     expect(splitLineageName('فيصل بن ناصر بن محمد الدخيل')).toEqual(['فيصل', 'ناصر', 'محمد', 'الدخيل']);
     expect(toAsciiDigits('٠٥٥١٢٣')).toBe('055123');
+    expect(splitLineageName('نورة ابنة عبد الله')).toEqual(['نوره', 'عبدالله']);
+  });
+});
+
+describe('lineageMatches: a name search needs no «بن» (owner, 2026-12-17)', () => {
+  const line = ['محمد', 'عبدالله', 'صالح'];
+  it('matches with or without the connectors, word by word from the start', () => {
+    for (const q of ['محمد عبدالله', 'محمد بن عبدالله', 'محمد عبد الله', 'مح عب', 'محمد ابن عبدالله بن صالح', 'محمد'])
+      expect(lineageMatches(q, line), q).toBe(true);
+    expect(lineageMatches('محمد صالح', line)).toBe(false);
+    expect(lineageMatches('عبدالله', line)).toBe(false);
+    expect(lineageMatches('بن', line)).toBe(false);
+    expect(lineageMatches('', line)).toBe(false);
+  });
+  it('reads a daughter, a compound name, unknown ancestors and the family name', () => {
+    expect(lineageMatches('نورة بنت عبدالله', ['نورة', 'عبدالله'])).toBe(true);
+    expect(lineageMatches('نوره عبدالله', ['نورة', 'عبدالله'])).toBe(true);
+    expect(lineageMatches('محمد علي سعد', ['محمد علي', 'سعد'])).toBe(true);
+    expect(lineageMatches('محمد عبدالله زيد', ['محمد', 'عبدالله'])).toBe(true);
+    expect(lineageMatches('محمد عبدالله الدخيل', line, 'آل دخيل')).toBe(true);
+    expect(lineageMatches('محمد الدخيل', line, 'الدخيل')).toBe(true);
+    expect(lineageMatches('محمد بن لادن', ['محمد', 'عوض'], 'بن لادن')).toBe(true);
+    expect(lineageMatches('محمد الدخيل', line, 'السالم')).toBe(false);
   });
 });
 

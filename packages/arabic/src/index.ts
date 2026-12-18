@@ -41,9 +41,37 @@ export function sameName(a: string, b: string): boolean {
   return x.length > 0 && x === y;
 }
 
-/** Split a typed full name into parts, dropping بن/بنت/ابن connectors (D-061 prefers separate fields; this is for imports). */
+// «بن»، «بنت»، «ابن»، «ابنة» after normalisation.
+const CONNECTORS = new Set(['بن', 'بنت', 'ابن', 'ابنه']);
+
+/**
+ * Split a typed full name into words, dropping بن/بنت/ابن connectors (D-061 prefers separate fields; this is for imports
+ * and name searches). «عبد الله» stays one word because the whole text is normalised before it is split.
+ */
 export function splitLineageName(full: string): string[] {
-  return normalizeName(full).split(' ').filter(w => w && !['بن', 'بنت', 'ابن'].includes(w));
+  return normalizeName(full).split(' ').filter(w => w && !CONNECTORS.has(w));
+}
+
+/**
+ * Name search over a lineage (owner, 2026-12-17: searching must not need «بن»). `query` is the typed text: «محمد عبدالله»
+ * and «محمد بن عبدالله» are the same search. `lineage` is the person's names from himself upward (given, father,
+ * grandfather...). Each typed word must begin the lineage word in the same place, so «مح عب» finds «محمد بن عبدالله»; a
+ * compound name counts as its words («محمد علي»). Typed words past the known lineage are not held against the match, as
+ * before when only the name and the father were compared. The last typed words may instead be the family name.
+ */
+export function lineageMatches(query: string, lineage: readonly string[], family?: string | null): boolean {
+  const words = splitLineageName(query);
+  const known = lineage.flatMap(name => splitLineageName(name));
+  if (!words.length || !known.length) return false;
+  const from = (typed: string[]) => typed.every((w, i) => i >= known.length || known[i]!.startsWith(w));
+  if (from(words)) return true;
+  const fam = family ? splitLineageName(familyKey(family)).join(' ') : '';
+  if (!fam) return false;
+  for (let k = 1; k < words.length && k <= 3; k++) {
+    const tail = splitLineageName(familyKey(words.slice(-k).join(' '))).join(' ');
+    if (tail && fam.startsWith(tail) && from(words.slice(0, -k))) return true;
+  }
+  return false;
 }
 
 /**

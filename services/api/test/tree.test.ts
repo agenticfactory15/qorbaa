@@ -103,7 +103,7 @@ describe.skipIf(!testUrl)('tree focus view (FR-012)', () => {
     expect((await http().get('/api/tree/search?q=غريب').set('cookie', c)).body).toEqual([]);
   });
 
-  it('search: normalised names, «فلان بن فلان», closest first, with nasab and title', async () => {
+  it('search: normalised names, «فلان بن فلان» or «فلان فلان», closest first, with nasab and title', async () => {
     const c = await verified(ctx, 'fahd');
     const hits = (await http().get(`/api/tree/search?q=${encodeURIComponent('خالد')}`).set('cookie', c)).body;
     expect(hits).toMatchObject([{ name: 'خالد', title: 'ابن عمك', nasab: 'خالد بن سعد بن إبراهيم', family: 'الاصطناعي', degree: 4 }]);
@@ -112,6 +112,16 @@ describe.skipIf(!testUrl)('tree focus view (FR-012)', () => {
     const nar = (await http().get(`/api/tree/search?q=${encodeURIComponent('سلمان بن خالد')}`).set('cookie', c)).body;
     expect(nar.map((h: { name: string }) => h.name)).toEqual(['سلمان']);
     expect((await http().get(`/api/tree/search?q=${encodeURIComponent('سلمان بن فهد')}`).set('cookie', c)).body).toEqual([]);
+    // Owner, 2026-12-17: «بن» is optional; the names are compared in order (name, father, grandfather...) or end with the family.
+    const names = async (q: string) => (await http().get(`/api/tree/search?q=${encodeURIComponent(q)}`).set('cookie', c)).body.map((h: { name: string }) => h.name);
+    expect(await names('سلمان خالد')).toEqual(['سلمان']);
+    expect(await names('سلمان خالد سعد إبراهيم')).toEqual(['سلمان']);
+    expect(await names('سلمان ابن خالد بن سعد')).toEqual(['سلمان']);
+    expect(await names('سل خا')).toEqual(['سلمان']);
+    expect(await names('خالد سعد الاصطناعي')).toEqual(['خالد']);
+    expect(await names('سلمان فهد')).toEqual([]);
+    expect(await names('سلمان سعد')).toEqual([]);
+    expect(await names('بن')).toEqual([]);
     expect((await http().get(`/api/tree/search?q=${encodeURIComponent('%')}`).set('cookie', c)).body).toEqual([]);
   });
 });

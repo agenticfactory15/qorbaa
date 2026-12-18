@@ -4,7 +4,7 @@ import { hiddenFrom } from '../policy/presence';
 import { PolicyService } from '../policy/policy.service';
 import type { Kinship } from '@qurba/kinship';
 import type { Pool } from 'pg';
-import { normalizeName } from '@qurba/arabic';
+import { lineageMatches, splitLineageName } from '@qurba/arabic';
 
 import { PG } from '../db/db';
 import { kinNodes } from '../access/access.service';
@@ -378,7 +378,8 @@ export class TreeService {
   async search(accountId: string, qIn: unknown, gender?: string): Promise<SearchHit[]> {
     const { me, kin } = await this.viewer(accountId);
     const q = typeof qIn === 'string' ? qIn.slice(0, 80) : '';
-    const parts = q.trim().split(/\s+(?:بن|بنت|ابن)\s+/).map(s => normalizeName(s)).filter(Boolean);
+    // Owner, 2026-12-17: «محمد عبدالله» finds «محمد بن عبدالله»; typing «بن» is optional (D-068 accepted only «فهد بن سعد»).
+    const parts = splitLineageName(q);
     if (!parts.length) return [];
     const like = (s: string) => `${s.replace(/[\\%_]/g, c => `\\${c}`)}%`;
     const scopedIds = [...(await inScopeIds(this.pool, kin, me, kinNodes(kin, me), { allowUnattachedFamilyNodes: true }))];
@@ -393,9 +394,11 @@ export class TreeService {
     let ids = r.rows.map(x => x.id).filter(x => kin.has(x));
     const hidden = await hiddenFrom(this.pool, kin, me, ids);
     ids = ids.filter(x => !hidden.has(x)); // D-101
-    if (parts[1]) {
-      const fr = await this.rows(ids.map(father).filter((x): x is string => !!x));
-      ids = ids.filter(x => { const f = father(x); return !!f && normalizeName(fr.get(f)?.given ?? '').startsWith(parts[1]!); });
+    if (parts.length > 1) {
+      // The typed names are compared with the person and his fathers in order, then the family name (lineageMatches).
+      const line = (x: string) => { const out = [x]; for (let c = father(x); c && out.length < Math.min(8, parts.length); c = father(c)) out.push(c); return out; };
+      const fr = await this.rows(ids.flatMap(line));
+      ids = ids.filter(x => { const ln = line(x); return lineageMatches(q, ln.map(c => fr.get(c)?.given ?? ''), fr.get(ln.at(-1)!)?.family ?? fr.get(x)?.family); });
     }
     const chain = (x: string) => { const out = [x]; for (let c = father(x); c && out.length < 4; c = father(c)) out.push(c); return out; };
     const rows = await this.rows(ids.flatMap(chain));

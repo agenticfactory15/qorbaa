@@ -79,6 +79,17 @@ Summary: Integrated R1 release candidate is consolidated on branch `integration/
 - `MAX_ATTEMPTS` 3 → 10 in `services/api/src/invites/invites.service.ts`; API tests updated; new web test `InviteFirstNameD303.test.tsx`.
 - Public family link and name search (`join/JoinFlow.tsx`, family-app challenge in `MemberJourney.tsx`): the same one-word question (owner's yes, 2026-12-17); their tries (D-296) unchanged.
 - Tests: not run locally (no dependencies installed in this session); CI on the PR is the evidence.
+## 2026-12-17 · Name search without «بن» (owner's note, branch `claude/project-thread-9ef8aa`)
+
+- **Owner:** searching needed «بن» between the names. Now «محمد عبدالله» and «محمد بن عبدالله» are the same search; «بن»، «بنت»، «ابن»، «ابنة» are dropped wherever they are typed. Extends D-068 («فهد بن سعد» still works); no new decision.
+- **Shared rule:** `lineageMatches` and `splitLineageName` in `@qurba/arabic`. Each typed word begins the person's name, father, grandfather... in order («سل خا» finds «سلمان بن خالد»); words past the known lineage are not held against the match; the last words may be the family name.
+- **Searches covered:**
+  - Tree search `/api/tree/search` (tree screen, merge «هو نفسه», milk mother, print root, «ذكرى»): was broken without «بن»; now compares the whole lineage, not only the father.
+  - Super admin family people search (`adminSearchFamily`): worked without «بن» but found nobody when «بن» was typed.
+  - Import and founding file search (`fileMatcher`): «ابن» was not dropped and «عبد الله» typed in two words never matched.
+  - Already fine, unchanged: messages recipients (first name only) and the games relatives search.
+- **Copy:** the tree search placeholder and hint now show «فهد سعد».
+- **Tests:** `packages/arabic` (new `lineageMatches` cases), `tree.test.ts`, `moderation.test.ts`, `imports.test.ts`. Run in CI; not run locally (dependencies not installed in this session).
 ## 2026-12-17 · Family link, notification retry and push delivery (D-302, branch `claude/project-thread-xsyhax`)
 
 - **Install screen:** `Root.tsx` routes the bare family address to the journey for a mandatory family even when the device was welcomed; `MemberJourney.tsx` keeps a signed-in member in the browser on the install screen (mandatory families only). Optional families are unchanged.
