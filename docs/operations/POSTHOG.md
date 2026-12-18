@@ -55,7 +55,7 @@ The same PostHog settings also turn on production error capture and structured l
 
 ### To turn it on after the PR is merged
 
-1. The Dockerfile changed: update `/opt/qurba/source` to main and run `sudo python3 /opt/qurba/source/ops/oracle/server/install.py` (as for any deploy-kit change). Without this step everything works, but `release` reads `dev`.
+1. Optional, in its own PR (D-311 (5)): the Dockerfile release label needs `/opt/qurba/source` updated to main and `sudo python3 /opt/qurba/source/ops/oracle/server/install.py` (as for any deploy-kit change). Without this step everything works, but `release` reads `dev`.
 2. Deploy from GitHub Actions («Deploy Qorbaa», operation deploy).
 3. In PostHog (project settings), recommended: turn on **Discard client IP data**, so PostHog does not keep the browser's IP address with web events and errors. Make sure Error tracking and Logs are available in the project.
 4. Check: PostHog Logs shows `service.name = qorbaa-api` records with `request_completed`; a test 500 (or the next real one) shows in Error tracking with its `request_id`.
@@ -65,3 +65,35 @@ The same PostHog settings also turn on production error capture and structured l
 - The person's errors, logs and usage events share one id: their analytics id (`/api/auth/me` → `analytics`). Filter Logs by `account_ref`, or open the person in PostHog.
 - A web error carries `request_id` of the failed call; search Logs for that `request_id` to get the server's record, route and error.
 - Every API response carries `x-request-id`, so a failing call seen in a browser's network panel can be looked up the same way.
+- **D-311:** every API response also carries `x-error-ref` (`Q-XXXXXX`), the number the app shows after an error. Search Logs or Error tracking for `error_ref = Q-XXXXXX`: it finds the server's record (and its `request_id`) or the app's `$exception`.
+
+## Problem detection and funnels (D-311)
+
+### Events
+
+| Event | Sent by | Properties (fixed words and numbers only) |
+|---|---|---|
+| `flow_step` | API, once per request to a key route | `flow`, `step`, `outcome` (ok, refused, denied, limited, failed), `status`, `duration_ms`, `error` (the server's error word when refused), `signed_in: false` before signing in |
+| `push_outcome` | API, once per push | `kind` (message, comment, test…), `outcome` (sent, skipped, failed), `reason` (ok, no_device, pref_off, account_inactive, send_failed, worker_error…) |
+| `push_worker_heartbeat` | API, every 10 minutes per server | `queued`, `oldest_queued_s`, `provider` |
+| `add_relative_step` | Web, when the add sheet opens | `step: open`, `bulk` |
+| existing | Web | `founding_step`, `family_app_step`, `family_app_published`, `invite_step`, `join_step` |
+
+Flows and steps (`services/api/src/observability/flows.ts`): create_family (start), import_tree (plan, commit), family_app (draft_saved, publish, select_app), notifications (subscribe, test), invite (prepare, family_link, verify, not_me, relatives_confirm), join (match, claim, claim_child, answer, vote, not_him), add_relative (preview, save, batch, link_answer, confirm_answer, approval_vote), messages (start, send), posts (publish).
+
+### Funnels to create after deployment (owner's yes first)
+
+- **Create a family:** `founding_step` sign_in → sign_in_saved → `flow_step` create_family/start ok → `flow_step` add_relative/save ok.
+- **Family app:** `flow_step` family_app/draft_saved → family_app/publish ok → `family_app_step` install → notifications/subscribe ok.
+- **Answer an invitation:** `invite_step` (first screen) → `flow_step` invite/verify ok → `family_app_step` install → notifications/subscribe ok.
+- **Join without an invitation:** `join_step` → join/match → join/claim ok → join/answer ok.
+- **Add a relative:** `add_relative_step` open → add_relative/preview ok → add_relative/save ok.
+- **Messages** (a trend, not a funnel: the sender and the recipient are different people): `flow_step` messages/send ok beside `push_outcome` kind=message, broken down by `outcome` and `reason`.
+
+Break each funnel down by `outcome` and `error` to see where and why people stop.
+
+### Alerts to create after deployment (owner's yes first)
+
+1. **Errors rising:** `$exception` count per hour above its usual level.
+2. **Notification worker stopped:** no `push_worker_heartbeat` for 30 minutes.
+3. **Messages without notifications:** in one hour, `flow_step` messages/send ok above zero and `push_outcome` kind=message outcome=sent at zero.

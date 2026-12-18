@@ -15,6 +15,16 @@
 
 Summary: Integrated R1 release candidate is consolidated on branch `integration/family-apps-r1` (migrations `063–073`, covering `#240–#255` plus owner decisions `U-1..U-8`, `D-280..D-288`, complete `GAP-R5` / `#223` Stages 2–5, E3 consolidation, `U-4` security review & remediation, DB upgrade `001–062 -> 063–073`, 100k GEDCOM benchmark, Chromium Playwright/axe/`U-8` SW verification, and [FAMILY-APPS-INFRA-PLAN.md](operations/FAMILY-APPS-INFRA-PLAN.md)). Nothing is merged to `main` or deployed to production; remaining release gates are physical iOS/Android device verification (`U-2`), Codex verification (`U-4`), and owner-authorized merge/cutover (`U-3`, `U-6`).
 
+## 2026-12-18 · Error number, key flows in PostHog, notification sends visible (D-311, branch `claude/project-thread-xsyhax`, combined draft PR)
+
+- **Owner's asks (2026-12-18):** messages arrive with no notification while his test notification works; all important events and problems should reach PostHog before customers do; each key service followed with a funnel; an error number customers can give him. Server steps go in their own PR, the rest in one.
+- **Includes PR #281 (D-300) without its Dockerfile change** (merged into this branch; the release label is a separate PR). Close #281 once this merges (owner's yes).
+- **Error number:** `services/api/src/observability/error-ref.ts` (`x-error-ref`, `error_ref` on every record); web `frame/error-ref.ts`, `frame/ErrorRefBar.tsx` (mounted in `main.tsx`), `error-capture.ts`/`analytics.ts` (server errors always; app errors only with our own frames).
+- **Flows:** `observability/flows.ts` (route → flow/step), called from `request-log.ts`; the error word comes from `error-filter.ts` (`WorkContext.errorCode`). `analytics.ts` gained `trackSystem` and a test sink. Web `add_relative_step` in `TreeActions.tsx`.
+- **Notifications:** `push.service.ts`: `tick()` (no overlap, stall warning, heartbeat, stuck-queue warning), send timeout 10 s, `push_outcome` per row, gone family-app devices = no device, `health()`, `testPath()`/`testPathResult()`; routes `admin/push/health`, `admin/push/test-path(/:id)`; web `moderation/PushHealth.tsx` in the «التنبيهات» tab. `adoption()` and `drain()` answers are unchanged (existing tests check their exact keys).
+- **Tests:** `services/api/test/d311-error-ref-and-flows.test.ts` and `d311-push-worker.test.ts` (no database, never skip), `d311-push-path.test.ts` (database), `apps/web/src/__tests__/ErrorRefD311.test.tsx`. No local run (no `node_modules`); CI is the evidence.
+- **Not verified:** the actual cause of the owner's missing message notifications. After deployment: the admin «التنبيهات» tab shows the reasons, and «جرّب مسار الرسائل على جهازي» shows whether the worker sends. Funnels, dashboard and the three alerts are created in PostHog after deployment with the owner's yes.
+
 ## 2026-12-17 · Admin families page: four-part names, person details, family app (D-310, branch `claude/project-thread-iuva5d`, built on `claude/project-thread-trrwdz`)
 
 - Renumbered from D-307 to D-310 on 2026-12-18 when merging #296, which had already used D-307 (D-308 is #298, D-309 is #295).

@@ -1,5 +1,6 @@
 import type { PostHog } from 'posthog-js';
-import { exceptionProps, recentFailedRequestId, redactException, watchApiFailures } from './error-capture';
+import { exceptionProps, isOwnError, recentFailedErrorRef, recentFailedRequestId, redactException, watchApiFailures } from './error-capture';
+import { newErrorRef, showErrorRef } from './error-ref';
 
 // Usage analytics (D-098), PostHog, only when VITE_POSTHOG_KEY is set at build time. Privacy first:
 // - no autocapture (it would read names on the page), no session recording, no surveys, no extra scripts;
@@ -107,21 +108,24 @@ export function track(event: string, props: Record<string, number | boolean | st
 let captured = 0;
 const seen = new Set<string>();
 
-/** Sends one error to PostHog Error tracking, scrubbed (frame/error-capture.ts). At most 20 per page load. */
+/** Sends one error to PostHog Error tracking, scrubbed (frame/error-capture.ts). At most 20 per page load. An error
+ *  of our own also shows the member its number (D-311): the server error's when it caused it, else a new one. */
 export function captureException(err: unknown, handled = false): void {
-  if (!KEY || captured >= 20) return;
   const key = err instanceof Error ? `${err.name}:${err.message}` : String(err);
   if (seen.has(key)) return;
   seen.add(key);
+  const ref = isOwnError(err) ? recentFailedErrorRef() ?? newErrorRef() : null;
+  if (ref && !handled) showErrorRef(ref);
+  if (!KEY || captured >= 20) return;
   captured++;
   const page = typeof location === 'undefined' ? '/other' : route(location.pathname);
-  void start().then(ph => ph?.capture('$exception', exceptionProps(err, page, recentFailedRequestId(), handled)));
+  void start().then(ph => ph?.capture('$exception', exceptionProps(err, page, recentFailedRequestId(), handled, ref)));
 }
 
 /** Called once at startup: unhandled errors and promise rejections, and the request id of failed API calls. */
 export function installErrorCapture(): void {
-  if (!KEY || typeof window === 'undefined' || import.meta.env.MODE === 'test') return;
-  watchApiFailures(window);
+  if (typeof window === 'undefined' || import.meta.env.MODE === 'test') return;
+  watchApiFailures(window); // always: the member sees a server error's number even without PostHog (D-311)
   window.addEventListener('error', ev => { if (ev.error || ev.message) captureException(ev.error ?? ev.message); });
   window.addEventListener('unhandledrejection', ev => captureException(ev.reason));
 }

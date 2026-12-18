@@ -12,6 +12,7 @@ import '@qurba/tokens/tokens.css';
 import './styles/app.css';
 import { Root } from './Root';
 import { SoftNav } from './frame/SoftNav';
+import { ErrorRefBar } from './frame/ErrorRefBar';
 import { applyTheme } from './frame/theme';
 import { cachedHostIdentity, loadHostBranding } from './family-apps/branding';
 import { OfflineScreen, SuspendedScreen } from './member/HostProblem';
@@ -83,7 +84,7 @@ async function start() {
       pageview(location.pathname);
       if (me) void syncPushRegistration(app?.id ?? null);
     });
-    root.render(<StrictMode><SoftNav render={(path, search) => <Root path={path} search={search} />} /></StrictMode>);
+    root.render(<StrictMode><SoftNav render={(path, search) => <Root path={path} search={search} />} /><ErrorRefBar /></StrictMode>);
     // D-295 (8): the other pages' chunks load while the phone is idle, so a later tap opens its page at once.
     preloadRoutes();
     if (app?.id) {

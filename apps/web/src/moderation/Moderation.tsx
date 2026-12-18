@@ -6,6 +6,7 @@ import { FamilyMaintenance } from './FamilyMaintenance';
 import { EditRestrictions } from './EditRestrictions';
 import { FamilyPrivacyEditor } from './FamilyPrivacy';
 import { FoundingImport } from './FoundingImport';
+import { PushHealth } from './PushHealth';
 import { FamilyInviteOption } from '../tree/FamilyInviteOption';
 import { ApiError } from '../auth/api';
 import {
@@ -180,6 +181,7 @@ export function AdminConsole() {
             <p><b>{toArabicDigits(p.withPush)}</b> من {toArabicDigits(p.members)} عضوًا فعّلوا التنبيهات على جهاز واحد على الأقل ({pc(p.withPush)}).</p>
             <p className="hint">منهم {toArabicDigits(p.installed)} أضافوا قُربى إلى الشاشة الرئيسية ({pc(p.installed)}).</p>
             <p className="hint">في آخر سبعة أيام: أُرسل {toArabicDigits(p.sent7)} تنبيهًا، وفات {toArabicDigits(p.noDevice7)} إشعارًا أصحابها لأن التنبيهات غير مفعّلة على أجهزتهم.</p>
+            <PushHealth />
           </section>); })()}
         {tab === 'backups' && !!data && !Array.isArray(data) && (() => {
           const b = data as Awaited<ReturnType<typeof aBackups>>;

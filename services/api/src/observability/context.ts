@@ -15,6 +15,8 @@ export interface WorkContext {
   startedAt: number;
   accountId?: string;
   familyId?: string;
+  /** The `error` word of a refused request (`family_exists`), for the flow events (D-311). */
+  errorCode?: string;
 }
 
 const store = new AsyncLocalStorage<WorkContext>();

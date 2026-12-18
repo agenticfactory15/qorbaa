@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { errorRef } from './error-ref';
 import { analyticsClient } from '../analytics/analytics';
 import { accountRef, currentWork, familyRef } from './context';
 import { cleanAttributes, scrubStack, scrubText, type Frame } from './scrub';
@@ -19,6 +20,8 @@ export interface LogRecord {
   release: string;
   environment: string;
   request_id: string;
+  /** The number shown to the member (D-311), derived from request_id. */
+  error_ref: string;
   method?: string;
   route?: string;
   operation?: string;
@@ -41,7 +44,7 @@ export const ERROR_FIELDS = ['error_class', 'error_message', 'error_stack'] as c
 export const release = (): string => process.env.QURBA_RELEASE || 'dev';
 export const environment = (): string => process.env.QURBA_ENV || process.env.NODE_ENV || 'development';
 
-const RESERVED = new Set<string>(['ts', 'level', 'event', 'service', 'release', 'environment', 'request_id', 'method', 'route',
+const RESERVED = new Set<string>(['ts', 'level', 'event', 'service', 'release', 'environment', 'request_id', 'error_ref', 'method', 'route',
   'operation', 'status', 'duration_ms', 'account_ref', 'family_ref', 'error_class', 'error_message', 'error_code', 'error_stack', 'msg']);
 
 export interface LogFields {
@@ -56,6 +59,7 @@ export interface LogFields {
 export function buildRecord(level: Level, event: string, fields: LogFields = {}, err?: unknown): LogRecord {
   const w = currentWork();
   const attrs = cleanAttributes(Object.fromEntries(Object.entries(fields).filter(([k]) => !RESERVED.has(k))));
+  const requestId = w?.requestId ?? randomUUID();
   const r: LogRecord = {
     ts: new Date().toISOString(),
     level,
@@ -63,7 +67,8 @@ export function buildRecord(level: Level, event: string, fields: LogFields = {},
     service: 'qorbaa-api',
     release: release(),
     environment: environment(),
-    request_id: w?.requestId ?? randomUUID(),
+    request_id: requestId,
+    error_ref: errorRef(requestId),
     ...attrs,
   };
   if (w?.method) r.method = w.method;

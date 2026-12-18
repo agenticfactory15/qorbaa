@@ -1,3 +1,4 @@
+import { ERROR_REF_PATTERN, showErrorRef } from './error-ref';
 // Web error capture (D-300). Unhandled errors and promise rejections go to PostHog Error tracking as `$exception`,
 // only when PostHog is configured (frame/analytics.ts), with no session recording and no extra scripts. What leaves
 // the browser: the error's class, its message after the scrubber (no Arabic text, e-mail, phone or other long digit
@@ -55,7 +56,7 @@ const RELEASE = (import.meta.env.VITE_QURBA_RELEASE as string | undefined) || 'd
 type Props = Record<string, unknown>;
 
 /** The `$exception` properties for one error. `page` is a route label from analytics.route(). */
-export function exceptionProps(err: unknown, page: string, requestId: string | null, handled = false): Props {
+export function exceptionProps(err: unknown, page: string, requestId: string | null, handled = false, errorRef: string | null = null): Props {
   const e = err instanceof Error ? err : new Error(typeof err === 'string' ? err : 'non_error_rejection');
   const type = /^[A-Za-z_$][\w$]{0,60}$/.test(e.name) ? e.name : 'Error';
   return {
@@ -71,13 +72,14 @@ export function exceptionProps(err: unknown, page: string, requestId: string | n
     environment: import.meta.env.MODE,
     route: page,
     ...(requestId ? { request_id: requestId } : {}),
+    ...(errorRef ? { error_ref: errorRef } : {}),
   };
 }
 
 /** Last line of defence in the SDK hook: an `$exception` keeps only these properties, re-scrubbed. */
 export function redactException(props: Props): Props {
   const list = Array.isArray(props.$exception_list) ? props.$exception_list as Array<Record<string, unknown>> : [];
-  const keep = ['$exception_level', 'service', 'release', 'environment', 'route', 'request_id', '$current_url', '$pathname', '$lib', '$lib_version',
+  const keep = ['$exception_level', 'service', 'release', 'environment', 'route', 'request_id', 'error_ref', '$current_url', '$pathname', '$lib', '$lib_version',
     'distinct_id', 'token', '$session_id', '$window_id', '$device_id', '$insert_id', '$time', '$browser', '$browser_version', '$os', '$os_version',
     '$device_type', '$screen_width', '$screen_height', '$process_person_profile'];
   return {
@@ -97,7 +99,7 @@ export function redactException(props: Props): Props {
 
 // ---------- request id of the last failed API call ----------
 
-let lastFailure: { id: string; at: number } | null = null;
+let lastFailure: { id: string; at: number; ref: string | null } | null = null;
 
 /** Wraps fetch once to remember the `x-request-id` of the last API call that failed (status 500 and up). */
 export function watchApiFailures(w: { fetch: typeof fetch }): void {
@@ -107,7 +109,10 @@ export function watchApiFailures(w: { fetch: typeof fetch }): void {
     const res = await original(...args);
     if (res.status >= 500) {
       const id = res.headers.get('x-request-id');
-      if (id && /^[A-Za-z0-9_-]{8,64}$/.test(id)) lastFailure = { id, at: Date.now() };
+      const ref = res.headers.get('x-error-ref');
+      const okRef = ref && ERROR_REF_PATTERN.test(ref) ? ref : null;
+      if (id && /^[A-Za-z0-9_-]{8,64}$/.test(id)) lastFailure = { id, at: Date.now(), ref: okRef };
+      if (okRef) showErrorRef(okRef); // D-311: the member sees the number of this server error
     }
     return res;
   }) as typeof fetch;
@@ -118,5 +123,14 @@ export function watchApiFailures(w: { fetch: typeof fetch }): void {
 export function recentFailedRequestId(now = Date.now()): string | null {
   return lastFailure && now - lastFailure.at < 60_000 ? lastFailure.id : null;
 }
+
+/** D-311: the number of the last server error, if it was within a minute (so an app error it caused shares it). */
+export function recentFailedErrorRef(now = Date.now()): string | null {
+  return lastFailure && now - lastFailure.at < 60_000 ? lastFailure.ref : null;
+}
+
+/** D-311: an app error that is ours (its stack has a frame in our own files) is shown with a number; a browser
+ *  extension's error or a bare message is not. */
+export const isOwnError = (err: unknown): boolean => err instanceof Error && scrubStack(err.stack).length > 0;
 
 export function resetErrorCaptureForTests(): void { lastFailure = null; }

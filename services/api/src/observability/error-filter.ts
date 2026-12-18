@@ -16,6 +16,10 @@ export class ErrorFilter extends BaseExceptionFilter {
     if (host.getType() === 'http') {
       noteRoute(host.switchToHttp().getRequest<Request>(), currentWork());
       const status = exception instanceof HttpException ? exception.getStatus() : statusOf(exception);
+      const body = exception instanceof HttpException ? exception.getResponse() : null;
+      const code = body && typeof body === 'object' ? (body as { error?: unknown }).error : null;
+      const w = currentWork();
+      if (w && typeof code === 'string' && /^[a-z_]{1,32}$/.test(code)) w.errorCode = code;
       if (status >= 500) log.error('unhandled_error', { status }, exception);
     } else log.error('unhandled_error', {}, exception);
     super.catch(exception, host);

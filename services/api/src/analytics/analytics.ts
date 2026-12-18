@@ -29,7 +29,25 @@ type Props = Record<string, number | boolean | string>;
 /** Values are kept only when they are numbers, booleans or short fixed words; anything longer is dropped. */
 const clean = (p: Props): Props => Object.fromEntries(Object.entries(p).filter(([, v]) => typeof v !== 'string' || /^[a-z_]{1,32}$/.test(v)));
 
+type Captured = { distinctId: string; event: string; properties: Record<string, unknown> };
+let testSink: ((e: Captured) => void) | null = null;
+/** Tests only: receive every event instead of PostHog (null turns it off). */
+export function setTrackSink(s: ((e: Captured) => void) | null): void { testSink = s; }
+
+function capture(distinctId: string, event: string, props: Props): void {
+  const e = { distinctId, event, properties: { ...clean(props), $process_person_profile: false } };
+  if (testSink) { testSink(e); return; }
+  client?.capture(e);
+}
+
 export function track(accountId: string | null, event: string, props: Props = {}): void {
-  if (!client || !accountId) return;
-  client.capture({ distinctId: analyticsId(accountId), event, properties: { ...clean(props), $process_person_profile: false } });
+  if ((!client && !testSink) || !accountId) return;
+  capture(analyticsId(accountId), event, props);
+}
+
+/** Events that belong to no member (D-311): the notification worker's heartbeat, a step taken before signing in.
+ *  `who` is a fixed word or an opaque id (a request id), never a person. */
+export function trackSystem(event: string, props: Props = {}, who = 'qorbaa-api'): void {
+  if (!client && !testSink) return;
+  capture(who, event, props);
 }
