@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { FamilyMaintenance } from '../moderation/FamilyMaintenance';
 import type { AdminFamily, AdminFamilyApp } from '../moderation/api';
 
-// D-307: the platform admin's families page shows four-part names that open a person's details, and the family app.
+// D-310: the platform admin's families page shows four-part names that open a person's details, and the family app.
 const reply = (body: unknown, status = 200) => Promise.resolve(new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } }));
 const base: AdminFamily = { id: 'family', name: 'الاصطناعي', parentId: null, tribe: null, members: 12, moderator: 'فهد',
   moderators: [{ personId: 'fahd', name: 'فهد', fullName: 'فهد عبدالله إبراهيم الاصطناعي' }] };
@@ -16,7 +16,7 @@ const details = (over: Record<string, unknown> = {}) => ({
 const body = (init?: RequestInit) => JSON.parse(String(init?.body));
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
-describe('D-307 admin families page', () => {
+describe('D-310 admin families page', () => {
   it('a search result shows the four-part name; tapping it opens the details and suspends the account only with a reason', async () => {
     let suspended = false;
     const fetch = vi.fn((url: string, init?: RequestInit) => {

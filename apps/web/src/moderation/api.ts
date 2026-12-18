@@ -33,9 +33,9 @@ export const stepUp = (password: string) => call<{ ok: true }>('admin/step-up', 
 export const aReports = () => call<ReportRow[]>('admin/reports');
 export const aAct = (id: string, action: 'hide' | 'dismiss' | 'restore' | 'detach') => call<{ state: string }>(`admin/reports/${id}`, 'POST', { action });
 export interface AdminFamily { id: string; name: string; parentId: string | null; tribe: string | null; members: number; moderator: string | null;
-  /** D-307: `fullName` is the four-part name (name, father, grandfather, family) the platform admin sees. */
+  /** D-310: `fullName` is the four-part name (name, father, grandfather, family) the platform admin sees. */
   moderators?: { personId: string; name: string; fullName?: string }[];
-  /** D-307: the family's app as the platform admin manages it; null when none was made. `appsEnabled` mirrors the server flag. */
+  /** D-310: the family's app as the platform admin manages it; null when none was made. `appsEnabled` mirrors the server flag. */
   app?: AdminFamilyApp | null; appsEnabled?: boolean }
 export interface AdminFamilyApp {
   id: string; address: string; status: 'draft' | 'published' | 'suspended' | 'retired';
@@ -64,7 +64,7 @@ export const adminFamilyPeople = (family: string, q: string) =>
 export const adminPersonFacts = (family: string, id: string) => call<Facts>(`${adminFamily(family)}/people/${id}`);
 export const editAdminPersonFacts = (family: string, id: string, values: unknown) =>
   call<Facts>(`${adminFamily(family)}/people/${id}`, 'PUT', values);
-/** D-307: what the platform admin sees when he opens a person from the families page; each opening is audited. */
+/** D-310: what the platform admin sees when he opens a person from the families page; each opening is audited. */
 export interface AdminPersonDetails {
   id: string; fullName: string; lineage: string[]; familyName: string | null; gender: 'm' | 'f';
   life: 'alive' | 'deceased' | 'unknown'; birth: { calendar: string; year: number } | null; death: { calendar: string; year: number } | null;
@@ -79,7 +79,7 @@ export const manageAdminPerson = (family: string, person: Pick<AdminFamilyPerson
 export const aSetModerator = (groupId: string, personId: string) => call<{ ok: true }>('admin/moderators', 'POST', { groupId, personId });
 export const aRemoveModerator = (groupId: string, personId: string) => call<{ ok: true }>('admin/moderators/remove', 'POST', { groupId, personId });
 export const aSuspend = (personId: string, suspend: boolean, reason: string) => call<{ status: string }>('admin/suspend', 'POST', { personId, suspend, reason });
-/** D-307: the platform admin's controls on a family app (suspend or resume, entitlement state), with a reason; audited. */
+/** D-310: the platform admin's controls on a family app (suspend or resume, entitlement state), with a reason; audited. */
 export const aSetAppEntitlement = (appId: string, patch: { status?: AdminFamilyApp['status']; entitlementState?: AdminFamilyApp['entitlement']; reason: string }) =>
   call<{ id: string; status: AdminFamilyApp['status']; entitlementState: AdminFamilyApp['entitlement'] }>(`admin/family-apps/${appId}/entitlement`, 'PUT', patch);
 export const aClaims = () => call<{ id: string; claimed: string; target: string; reason: string | null; openedAt: string }[]>('admin/claims');

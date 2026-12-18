@@ -64,7 +64,7 @@ export class ModerationController {
     await this.roles.requireAdmin(req);
     return this.people.decoratePeople(await this.mod.adminSearchFamily(family, query));
   }
-  /** D-307: one person's details for the console; audited. */
+  /** D-310: one person's details for the console; audited. */
   @Get('admin/families/:family/people/:person/details') async personDetails(@Req() req: Request, @Param('family') family: string, @Param('person') person: string) {
     return this.people.details(await this.roles.requireAdmin(req), family, person);
   }

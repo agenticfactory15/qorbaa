@@ -5,7 +5,7 @@ import { cityLabel } from '../locations/catalog';
 import { requireAdminFamilyPerson } from '../persons/admin-scope';
 import { RolesService } from '../roles/roles.service';
 
-// D-307: the platform admin's family page names people by their four-part name (الاسم الرباعي) and opens a person's
+// D-310: the platform admin's family page names people by their four-part name (الاسم الرباعي) and opens a person's
 // details. Admin console only, after step-up (FR-090, D-165); members see nothing new, and nothing private (news, messages,
 // privacy settings, money) is read here (D-216).
 
@@ -69,7 +69,7 @@ export interface AdminFamilyApp {
 export class AdminPeopleService {
   constructor(@Inject(PG) private readonly pool: Pool, @Inject(RolesService) private readonly roles: RolesService) {}
 
-  /** Adds `fullName` to each moderator, and the family app's state to each family (D-307). */
+  /** Adds `fullName` to each moderator, and the family app's state to each family (D-310). */
   async decorateFamilies<F extends { id: string; moderators: { personId: string; name: string }[] }>(families: F[]) {
     const names = await adminNameChains(this.pool, families.flatMap(f => f.moderators.map(m => m.personId)));
     const apps = new Map((await this.pool.query<AdminFamilyApp & { group: string }>(

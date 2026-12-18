@@ -157,7 +157,7 @@ export const linkMilkMother = (id: string, personId: string) => call<{ state: 'c
 export const leaveFamily = (id: string) => call<{ id: string; family: string }>(`persons/${id}/leave-family`, 'POST');
 export type QualityCode = 'birth_future' | 'maybe_hijri' | 'too_old' | 'death_before_birth' | 'born_after_child' | 'parent_too_young' | 'born_after_father_death'
   | 'no_father' | 'spouse_in_family' | 'duplicate' | 'not_connected';
-export interface QualityIssue { code: QualityCode; personId: string; name: string; nasab: string; detail: string | null; fix: 'facts' | 'father' | 'dup' | 'family' | 'import' | null; href: string | null; own: boolean }
+export interface QualityIssue { code: QualityCode; personId: string; name: string; nasab: string; detail: string | null; fix: 'facts' | 'father' | 'dup' | 'family' | 'import' | null; href: string | null; own: boolean; gender?: 'm' | 'f'; edit?: true }
 export const getQuality = () => get<{ issues: QualityIssue[]; counts: Partial<Record<QualityCode, number>>; people: number }>('quality');
 export const getFacts = (id: string) => call<Facts>(`persons/${id}/facts`, 'GET');
 export const setFacts = (id: string, f: { life: Facts['life']; birth?: YearV | null; death?: YearV | null; names?: Partial<Names>; cityId?: number | null }) => call<Facts>(`persons/${id}/facts`, 'PUT', f);

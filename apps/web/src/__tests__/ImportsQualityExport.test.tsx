@@ -26,6 +26,23 @@ describe('«جودة البيانات»', () => {
     expect(screen.getByText(/يصحّحه بنفسه من ملفه/)).toBeTruthy();
   });
 
+  it('tells his own entries outside his tree apart and opens their editor on the page (D-307)', async () => {
+    const fetch = vi.fn((url: string) => {
+      if (url.endsWith('/persons/p9/facts')) return reply({ life: 'alive', birth: null, death: null, names: { given: 'ماجد', family: 'الغريب', kunya: null, nickname: null }, city: null, citySelection: null, can: 'all' });
+      return reply({ people: 5, counts: { not_connected: 2 }, issues: [
+        { code: 'not_connected', personId: 'p9', name: 'ماجد', nasab: 'ماجد بن زيد بن سعد', detail: 'زوج نورة بنت عبدالله · عائلة الغريب', fix: null, href: null, own: false, gender: 'm', edit: true },
+        { code: 'not_connected', personId: 'p8', name: 'رائد', nasab: 'رائد', detail: 'من الاستيراد «أسرة.ged»', fix: 'import', href: '/import/b1', own: false, gender: 'm', edit: true },
+      ] });
+    });
+    vi.stubGlobal('fetch', fetch);
+    render(<Root path="/tree/quality" search="" />);
+    expect(await screen.findByText('ماجد بن زيد بن سعد')).toBeTruthy();
+    expect(screen.getByText(/زوج نورة بنت عبدالله · عائلة الغريب/)).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'افتح الاستيراد' }).getAttribute('href')).toBe('/import/b1');
+    fireEvent.click(screen.getByRole('button', { name: 'عدّل بيانات ماجد بن زيد بن سعد' }));
+    await waitFor(() => expect(fetch.mock.calls.some(c => String(c[0]).endsWith('/persons/p9/facts'))).toBe(true));
+  });
+
   it('says so when nothing needs correcting', async () => {
     vi.stubGlobal('fetch', vi.fn(() => reply({ people: 4, counts: {}, issues: [] })));
     render(<Root path="/tree/quality" search="" />);

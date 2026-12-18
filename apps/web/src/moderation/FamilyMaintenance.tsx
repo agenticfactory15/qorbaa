@@ -275,7 +275,7 @@ const STATUS_TEXT: Record<AdminFamilyApp['status'], string> = { draft: 'مسود
 const ENTITLEMENT_TEXT: Record<AdminFamilyApp['entitlement'], string> = { trial: 'تجربة', active: 'مفعّل', grace: 'مهلة', expired: 'منتهٍ' };
 
 /**
- * D-307: the family app from the platform admin's side. Its content is managed in the family's own app console, which
+ * D-310: the family app from the platform admin's side. Its content is managed in the family's own app console, which
  * the admin may open; here he only suspends or resumes it and sets its entitlement state, each with a reason.
  */
 function FamilyAppAdmin({ family, onChange }: { family: AdminFamily; onChange: (message: string) => void }) {
@@ -353,7 +353,7 @@ const lineageText = (p: AdminPersonDetails) => p.lineage.length < 2 ? p.lineage.
 type DetailsAction = 'suspend' | 'restore' | 'assign_moderator' | 'end_moderator' | AdminPersonAction;
 
 /**
- * D-307: one person as the platform admin sees him from the families page. It shows identity and account facts only,
+ * D-310: one person as the platform admin sees him from the families page. It shows identity and account facts only,
  * never news, messages, privacy settings or money; the server audits each opening.
  */
 function PersonDetailsPanel({ groupId, personId, onClose, onChange }: { groupId: string; personId: string; onClose: () => void; onChange: (message: string) => void }) {

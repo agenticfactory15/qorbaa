@@ -2,10 +2,10 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { normalizeName } from '@qurba/arabic';
 import { resetDb, startApp, testUrl, verified, type Ctx } from './helpers';
 
-// D-307: the platform admin's family page shows the four-part name (name, father, grandfather, family), opens one person's
+// D-310: the platform admin's family page shows the four-part name (name, father, grandfather, family), opens one person's
 // details (audited) and shows each family's app with its state. Synthetic family «الاصطناعي» (D-057):
 // إبراهيم ← سعد ← خالد ← سلمان, and إبراهيم ← عبدالله ← فهد / نورة.
-describe.skipIf(!testUrl)('admin family page: four-part names, person details and the family app (D-307)', () => {
+describe.skipIf(!testUrl)('admin family page: four-part names, person details and the family app (D-310)', () => {
   const ctx = {} as Ctx;
   beforeAll(async () => { Object.assign(ctx, await startApp()); });
   afterAll(async () => { await ctx.app?.close(); });

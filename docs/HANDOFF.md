@@ -15,12 +15,20 @@
 
 Summary: Integrated R1 release candidate is consolidated on branch `integration/family-apps-r1` (migrations `063–073`, covering `#240–#255` plus owner decisions `U-1..U-8`, `D-280..D-288`, complete `GAP-R5` / `#223` Stages 2–5, E3 consolidation, `U-4` security review & remediation, DB upgrade `001–062 -> 063–073`, 100k GEDCOM benchmark, Chromium Playwright/axe/`U-8` SW verification, and [FAMILY-APPS-INFRA-PLAN.md](operations/FAMILY-APPS-INFRA-PLAN.md)). Nothing is merged to `main` or deployed to production; remaining release gates are physical iOS/Android device verification (`U-2`), Codex verification (`U-4`), and owner-authorized merge/cutover (`U-3`, `U-6`).
 
-## 2026-12-17 · Admin families page: four-part names, person details, family app (D-307, branch `claude/project-thread-iuva5d`, built on `claude/project-thread-trrwdz`)
+## 2026-12-17 · Admin families page: four-part names, person details, family app (D-310, branch `claude/project-thread-iuva5d`, built on `claude/project-thread-trrwdz`)
 
+- Renumbered from D-307 to D-310 on 2026-12-18 when merging #296, which had already used D-307 (D-308 is #298, D-309 is #295).
 - **Server:** new `moderation/admin-people.service.ts` (`AdminPeopleService`, in `ModerationModule`). `adminNameChains` walks the confirmed father line (up to the fifth ancestor) and continues with the last person's typed `ancestor_names`; the family name is `person_name.family`, else the active lineage family. `GET /api/admin/families` adds `fullName` to each moderator plus `app` (summary or null) and `appsEnabled`; the family search adds `fullName` to each row; new `GET /api/admin/families/:family/people/:person/details` (step-up, `requireAdminFamilyPerson`, audited `admin.person_view`). `moderation.service.ts` is untouched (decoration happens in the controller) to stay clear of PR #292.
 - **Web (`moderation/FamilyMaintenance.tsx`):** names in the moderators list and the search are `link-btn` buttons opening `PersonDetailsPanel` (facts, account, moderator, actions: edit facts, add/end moderator, suspend/restore, reset, remove). New `FamilyAppAdmin` (console or wizard link, suspend/resume, entitlement select; reason ≥ 3 and confirmation) calling the existing `PUT /api/admin/family-apps/:appId/entitlement`. The old raw-id suspend form in `Moderation.tsx` stays.
 - **Tests:** new `services/api/test/admin-people.test.ts` and `apps/web/src/__tests__/AdminPersonDetails.test.tsx`; `moderation.test.ts` search expectations gained `fullName`; one `Moderation.test.tsx` assertion now reads the row (`closest('p')`) because the name is a button.
 - **Not verified:** not run locally (no `node_modules`, no Postgres); CI is the evidence. Merge after #294 and #296; #292 edits the same search tests and may need `fullName` added on rebase.
+## 2026-12-18 · «جودة البيانات»: his own entries outside his tree told apart and editable (D-307, same branch and PR #296)
+
+- **Server (`tree/tree-data.service.ts`):** the `not_connected` lines carry `nasab` (fathers he entered himself, up to three, then `person_name.ancestor_names`), `detail` (link to a person of his tree, family, import file) and `edit: true` for entries not joined; every issue now carries `gender`. The old `href: '/confirmations'` (never shown) is gone.
+- **Facts (`persons/relatives.service.ts`, `persons/persons.ts`):** `factsAccess` falls back to `ownApartEntry` (only he entered it, not joined, not removed, not connected) when the usual access answers 404; `familyConnection`/`familyLeave` are not offered for such an entry. Saves still pass `gov.gate` (a stricter family policy refuses with `governance_scope`).
+- **Web (`tree/DataQuality.tsx`):** «عدّل» opens `FactsSheet` on the page; «افتح الاستيراد» stays.
+- **Tests:** `test/added-relatives-visible.test.ts` (D-307 case: nasab, link, a father entered by someone else never named, facts open and save for him, 404 for others); `apps/web/src/__tests__/ImportsQualityExport.test.tsx` (the list and the editor).
+- **Not verified:** no local run (no install, no DB); CI is the evidence. Real data not seen.
 
 ## 2026-12-17 · People the member added stay visible; already-linked shows the person; admin search widened (D-306, branch `claude/project-thread-trrwdz`, built on `claude/project-thread-qlrhg0`)
 
@@ -45,6 +53,17 @@ Summary: Integrated R1 release candidate is consolidated on branch `integration/
 - Unchanged: eligibility, «never the last», super-admin add/remove, audit, inbox notices, first decision wins.
 - Found while doing this: `holders()` filters `starts <= now()`, and `now()` is the transaction's start time. Two adds at the same moment can each miss the other's new row even though the family row is locked. That is why the old test «two adds at four reach exactly five» sometimes got [200, 200]. With no maximum the only remaining effect is that adding the same member twice at the same moment may answer with a server error instead of `already_moderator`; the unique index still prevents a duplicate. Not changed here (owner asked to keep everything else as it is); a fix would be `statement_timestamp()` or locking before the transaction reads the clock.
 - Tests: `services/api/test/multi-moderators.test.ts` (a sixth moderator is added; two adds at once past five both succeed), `apps/web/src/__tests__/FamilyModerators.test.tsx` (six moderators, the add search shown, no limit text). Not run locally (dependencies not installed in this session); CI runs both suites.
+
+## 2026-12-17 · Family link, notification retry and push delivery (D-302, branch `claude/project-thread-xsyhax`)
+
+- **Install screen:** `Root.tsx` routes the bare family address to the journey for a mandatory family even when the device was welcomed; `MemberJourney.tsx` keeps a signed-in member in the browser on the install screen (mandatory families only). Optional families are unchanged.
+- **Retry:** `PushDenied.retry` always calls `enableDeviceLocalPush` (which asks the permission); `PushRevoked` «فعّلتها» asks too. Mandatory push-denied: «كيف أفعّلها؟» first, general Qorbaa as a quiet link. `parts.tsx` `SettingsSteps` names Chrome's site settings on Android.
+- **Delivery fault (server):** `PushService.subscribe` sets `account.selected_app_id` to the family app when it is empty. Before this, a member of one family app never had it set (only `ChooseApp` and the «اختر هذا التطبيق تطبيقًا أساسيًا» button set it), so `deliveryContext` returned no app and every family-app device was skipped as `no_device`. Existing members heal when the app next opens with permission granted (`syncPushRegistration` subscribes again).
+- **Other Android browsers (Edge report, approved by the owner):** `isAndroidOtherBrowser()` in `push.ts`; `ChromeAdvice` in `parts.tsx` on the install, push-denied and push-fail screens; `SettingsSteps` has steps for another browser; the push-denied retry says «سمحتَ بالإشعارات، لكن تعذّر تسجيل جوالك…» when the permission was allowed but the subscription failed. PostHog showed both of the owner's attempts on 2026-12-17 came from Edge (EdgA/159).
+- **Samsung Internet (owner report 2026-12-17 evening, approved):** `androidBrowser()` and `chromeIntentUrl()` in `push.ts`; the install line (`installHint`) and `InstallSteps` in `MemberJourney.tsx` name Samsung's ≡ menu at the bottom and Edge's ⋯ menu; `ChromeAdvice` adds «افتح الرابط في Chrome» (an Android intent link with the same address as fallback); `family_app_step` now carries `browser` and `install_prompt`. PostHog showed a Samsung Internet 31 phone reach the install screen at 18:56 Riyadh with nothing after. Not tried on a real Samsung or Edge phone: the menu names in their Arabic interfaces and the Chrome link are unverified. Tests: `MemberInstallSamsungD302.test.tsx`.
+- **Tests:** `apps/web/src/__tests__/MemberInstallPushD302.test.tsx`, `services/api/test/d302-family-push-delivery.test.ts`. Not run locally (no `node_modules` in the session); CI runs both suites.
+- **Not verified:** a real Android phone (install, removal, a blocked address in Chrome), and production data (how many members have an empty `selected_app_id`).
+- **Remaining cases where no push is sent (by design or setup):** permission denied or blocked on the phone (no subscription exists); category turned off in «الإشعارات»; account not active; family app not published or its entitlement ended, or `FAMILY_APPS_ENABLED` off; announcement to a member no longer in the family; a member's own actions; messages from someone he blocked; session revoked or not seen for 90 days; the push service answered 404/410 (device removed; needs a new subscription); missing VAPID keys or `PUSH_WORKER` off.
 
 ## 2026-12-16 · Owner notes: family-app logo, join retry, family field, bar colour (branch `fix/owner-notes-1216`)
 
@@ -103,6 +122,12 @@ Summary: Integrated R1 release candidate is consolidated on branch `integration/
 - **API:** `/api/relatives/close` and `/api/elders` rows carry `gender` (the tree already shows each relative's gender). There is no migration.
 - **Not done:** item 28 (public-link verification). The current behaviour was reported to the lead. It waits for the lead's OK before any change.
 - **Verified:** with Chromium at 375×812 on the local stack, using seeded synthetic «الاصطناعي» and `/f/<slug>`: items 20–25. Items 26 and 27 by unit tests only (the family-app host is not served locally).
+
+## 2026-12-16 · API tests refuse to run in CI without their database (audit finding C1)
+
+- 88 of 97 API test files use `describe.skipIf(!testUrl)`. Without `TEST_DATABASE_URL` they skip themselves and the run still passes. `services/api/vitest.config.ts` now throws when `CI` is set and `TEST_DATABASE_URL` is missing, and prints a warning locally.
+- Evidence: `CI=true` without the variable exits 1 with the message; locally it warns and skips. With a disposable PostgreSQL 16: `pnpm typecheck` passes, `pnpm test` passes (API 98 files / 665 tests, web 116 files, packages), `node --test ops/acceptance/*.test.cjs` 18/18.
+- Context: the engineering audit of 2026-12-15 (owner's report). Its link-request finding was withdrawn: D-293 lets the verifier see the typed name.
 
 ## 2026-12-16 · Several moderators per family (D-295 (5), D-299, branch `feat/multi-moderators`)
 

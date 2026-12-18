@@ -124,4 +124,37 @@ describe.skipIf(!testUrl)('people a member added stay where he can find them (D-
     expect(found).toContainEqual(expect.objectContaining({ id: wife.personId, outside: true, elsewhere: true, family: 'المثال' }));
     await http().get(`/api/admin/families/${family}/people/${wife.personId}`).set('cookie', fahd).expect(404);
   });
+  // D-307, owner 2026-12-18: «اسماء اضفتهم ولا يتصلون بعائلة واحتاج ان اضغط على تفاصيلهم لاعرفهم… واحتاج زر لاجراء تعديل عليهم».
+  it('his own entries outside his tree: told apart by nasab, family and link, and corrected from «جودة البيانات» (D-307)', async () => {
+    const fahd = await verified(ctx, 'fahd');
+    const mine = await accOf('fahd');
+    const rec = async (id: string) => (await ctx.pool.query('select id from person_record where person_id = $1 limit 1', [id])).rows[0].id as string;
+    const zaid = await createPerson(ctx.pool, { name: { given: 'زيد', family: 'الغريب' }, gender: 'm', life: 'alive', createdBy: mine });
+    const majid = await createPerson(ctx.pool, { name: { given: 'ماجد', father: 'زيد', grandfather: 'سعد', family: 'الغريب' }, gender: 'm', life: 'alive', createdBy: mine });
+    await addRelation(ctx.pool, 'PARENT_OF', zaid.recordId, majid.recordId, 'confirmed', mine, null);
+    await addRelation(ctx.pool, 'SPOUSE_OF', majid.recordId, await rec(P().noura!), 'confirmed', mine, null, true); // a limited link: still apart
+    // A father someone else entered is never named.
+    const other = await createPerson(ctx.pool, { name: { given: 'مستتر', family: 'الغريب' }, gender: 'm', life: 'alive', createdBy: null });
+    const raed = await createPerson(ctx.pool, { name: { given: 'رائد', family: 'الغريب' }, gender: 'm', life: 'alive', createdBy: mine });
+    await addRelation(ctx.pool, 'PARENT_OF', other.recordId, raed.recordId, 'confirmed', null, null);
+    await refresh();
+    const q = (await http().get('/api/tree/quality').set('cookie', fahd).expect(200)).body;
+    const row = (id: string) => q.issues.find((x: { code: string; personId: string }) => x.code === 'not_connected' && x.personId === id);
+    expect(row(majid.personId)).toMatchObject({ nasab: 'ماجد بن زيد بن سعد', detail: 'زوج نورة بنت عبدالله · عائلة الغريب', fix: null, href: null, edit: true, gender: 'm' });
+    expect(row(zaid.personId)).toMatchObject({ nasab: 'زيد', edit: true });
+    expect(row(raed.personId)).toMatchObject({ nasab: 'رائد', detail: 'عائلة الغريب', edit: true });
+    expect(row(other.personId)).toBeUndefined();
+    expect(JSON.stringify(q)).not.toContain('مستتر');
+    // «عدّل»: his own entry's facts open and save; nothing else opens (an entry not his, another member).
+    const facts = (await http().get(`/api/persons/${majid.personId}/facts`).set('cookie', fahd).expect(200)).body;
+    expect(facts).toMatchObject({ can: 'all', names: { given: 'ماجد' } });
+    expect(facts).not.toHaveProperty('familyConnection');
+    expect(facts).not.toHaveProperty('familyLeave');
+    await http().put(`/api/persons/${majid.personId}/facts`).set('cookie', fahd).send({ life: 'alive', birth: { calendar: 'greg', year: 1980 } }).expect(200);
+    expect((await ctx.pool.query('select birth_year from person where id = $1', [majid.personId])).rows[0].birth_year).toBe(1980);
+    await http().get(`/api/persons/${other.personId}/facts`).set('cookie', fahd).expect(404);
+    const salman = await verified(ctx, 'salman');
+    await http().get(`/api/persons/${majid.personId}/facts`).set('cookie', salman).expect(404);
+    await http().put(`/api/persons/${majid.personId}/facts`).set('cookie', salman).send({ life: 'deceased' }).expect(404);
+  });
 });

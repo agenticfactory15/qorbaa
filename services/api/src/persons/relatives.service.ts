@@ -9,7 +9,7 @@ import { KinshipService } from '../kinship/kinship.service';
 import { refreshComponents } from '../kinship/graph';
 import { ChangesService, removePerson } from '../changes/changes.service';
 import { recordRevert } from '../changes/executed';
-import { addNursingRelation, addRelation, changeSet, cleanName, createPerson, lineageGroup, optionalNamePart, personOfAccount, type Db, type Gender } from './persons';
+import { addNursingRelation, addRelation, changeSet, cleanName, createPerson, lineageGroup, optionalNamePart, ownApartEntry, personOfAccount, type Db, type Gender } from './persons';
 import { RolesService } from '../roles/roles.service';
 import { requireAdminFamilyPerson } from './admin-scope';
 import { assertEditAllowed } from '../moderation/edit-restriction';
@@ -386,8 +386,23 @@ export class RelativesService {
    * changes them while the person has not joined; a joined member keeps his own (he edits them in his profile), except
    * that a close relative may record his death. Every change is logged with what it replaced.
    */
+  /**
+   * D-307: the facts of one of his own entries outside his tree (only he entered it, it has not joined) open to him, as
+   * «جودة البيانات» lists them; anything else goes through the usual access (his tree, its scope, D-101).
+   */
+  private async factsAccess(accountId: string, nodeId: string) {
+    try {
+      return { ...(await this.access(accountId, nodeId)), apart: false };
+    } catch (e) {
+      if (!(e instanceof NotFoundException) || !/^[0-9a-f-]{36}$/.test(nodeId)) throw e;
+      const me = await personOfAccount(this.pool, accountId);
+      if (!me || await this.kinship.connected(me.personId, nodeId) || !(await ownApartEntry(this.pool, accountId, nodeId))) throw e;
+      return { me, kin: (await this.kinship.engineFor(me.personId))!, apart: true };
+    }
+  }
+
   async getFacts(accountId: string, nodeId: string, adminFamilyId?: string, c: Db = this.pool) {
-    const access = adminFamilyId === undefined ? await this.access(accountId, nodeId) : null;
+    const access = adminFamilyId === undefined ? await this.factsAccess(accountId, nodeId) : null;
     if (adminFamilyId !== undefined) await requireAdminFamilyPerson(c, adminFamilyId, nodeId);
     const own = nodeId === access?.me.personId;
     const p = (await c.query<{ life_status: string; account_id: string | null; birth_calendar: string | null; birth_year: number | null; death_calendar: string | null; death_year: number | null; given: string; family: string | null; kunya: string | null; nickname: string | null; city: string | null; city_id: number | null; phone_e164: string | null }>(
@@ -412,9 +427,9 @@ export class RelativesService {
       citySelection: !registered && !own ? storedCity(p.city, p.city_id) : null,
       // What this viewer may change.
       ...(access ? {} : { phone: p.phone_e164 }),
-      ...(!registered && !own && access ? { familyConnection: await this.editableConnection(c, nodeId) ?? null } : {}),
+      ...(!registered && !own && access && !access.apart ? { familyConnection: await this.editableConnection(c, nodeId) ?? null } : {}),
       // Owner's note of 2026-11-24: saved in a family that is not his by lineage (no father there): it can be changed.
-      ...(!registered && !own && access ? { familyLeave: (await this.leavableFamily(c, nodeId))?.name ?? null } : {}),
+      ...(!registered && !own && access && !access.apart ? { familyLeave: (await this.leavableFamily(c, nodeId))?.name ?? null } : {}),
       // D-218: a member's death is recorded by himself, a first-degree blood relative, or the moderator (admin path).
       can: own ? 'own' : !registered ? 'all' : (access?.kin.degree(nodeId, access.me.personId) ?? 99) <= 1 ? 'death' : 'none',
     };
