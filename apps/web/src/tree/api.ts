@@ -177,6 +177,21 @@ export async function pendingRequestsCount(): Promise<number> {
   const list = await call<{ state?: string }[]>('governance/requests/mine', 'GET');
   return Array.isArray(list) ? list.filter(x => x?.state === 'pending').length : 0;
 }
+/** D-313: «علاقاته»: a person's links, each undone when wrong, and a marriage ended. */
+export type LinkKind = 'father' | 'mother' | 'child' | 'spouse' | 'milk_mother' | 'milk_child';
+export interface PersonRelation { id: string; kind: LinkKind; personId: string; name: string; ended: boolean; disputed: boolean; canFix: boolean }
+export type EndReason = 'divorce' | 'khul' | 'death' | 'annulment' | 'unknown';
+export interface RelationsApi {
+  list: (personId: string) => Promise<PersonRelation[]>;
+  remove: (personId: string, relationId: string, reason: string) => Promise<unknown>;
+  end: (personId: string, relationId: string, reason: EndReason) => Promise<unknown>;
+}
+export const memberRelations: RelationsApi = {
+  list: id => call<PersonRelation[]>(`persons/${id}/relations`, 'GET'),
+  remove: (id, rel, reason) => call(`persons/${id}/relations/${rel}/remove`, 'POST', { reason }),
+  end: (id, rel, reason) => call(`persons/${id}/relations/${rel}/end`, 'POST', { reason }),
+};
+
 export function relativesErrorText(code: string): string {
   switch (code) {
     case 'gov_pending': return 'أُرسل التعديل للمراجعة حسب إعدادات العائلة، ولن يظهر قبل اعتماده. تابعه في «طلباتي».';

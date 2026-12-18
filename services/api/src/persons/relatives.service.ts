@@ -1144,7 +1144,7 @@ export class RelativesService {
   }
 
   /** The family this account moderates that the person belongs to: by lineage, or (with no family of his own) married or born into it. */
-  private async moderatedFamilyOf(c: Db, accountId: string, personId: string): Promise<string | null> {
+  async moderatedFamilyOf(c: Db, accountId: string, personId: string): Promise<string | null> {
     const { rows: [hit] } = await c.query<{ id: string }>(
       `select g.id from role_assignment ra
          join kin_group g on g.id = ra.scope_id and g.kind = 'family' and g.archived_at is null and g.merged_into is null
