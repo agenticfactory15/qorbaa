@@ -10,9 +10,9 @@ import { hasInstallPrompt, promptInstall } from '../frame/InstallNudge';
 import { getInvite, notMe, NotFound, relativesConfirm, verifyFather, type InviteView } from '../invite/api';
 import { EDIT_TYPED, FIRST_NAME_ONLY, firstNameLabel, KEEP_TYPED, moreThanFirstName } from '../invite/firstName';
 import { answerClaim, claim, joinErrorText, joinStatus, linkInfo, match, type ClaimName, type JoinChallenge, type JoinStatus } from '../join/api';
-import { bindPendingPush, dropPendingBind, enableDeviceLocalPush, flushPushException, hasPendingBind, isAndroid, isIos, isStandalone, pushConfig, recordPushException } from '../notifications/push';
+import { bindPendingPush, dropPendingBind, enableDeviceLocalPush, flushPushException, androidBrowser, hasPendingBind, isAndroid, isIos, isStandalone, pushConfig, recordPushException } from '../notifications/push';
 import { PROOF_MIN, WelcomeBody } from './WelcomeBody';
-import { ar, attemptsText, Brand, BrandIcon, centralHref, generalHref, HelpSheet, MScreen, MTitle, nameOf, SettingsSteps, shortOf } from './parts';
+import { ar, attemptsText, Brand, BrandIcon, centralHref, ChromeAdvice, generalHref, HelpSheet, MScreen, MTitle, nameOf, SettingsSteps, shortOf } from './parts';
 import { track } from '../frame/analytics';
 
 // #265 P1: the relative's journey in a family app, as the approved prototype (member.tsx, U03/U04) shows it, built on the
@@ -70,6 +70,25 @@ function InstallSteps({ onClose }: { onClose: () => void }) {
           <li>اختر «إضافة إلى الشاشة الرئيسية».</li>
           <li>اضغط <b>إضافة</b> في أعلى الشاشة، ثم افتح التطبيق من أيقونته.</li>
         </ol>
+      ) : androidBrowser() === 'samsung' ? (
+        // D-302 (4), owner report 2026-12-17: Samsung Internet's menu is at the bottom and may show no install window.
+        <ol className="m-steps">
+          <li>اضغط قائمة المتصفح <b>≡</b> في أسفل الشاشة.</li>
+          <li>اختر «إضافة صفحة إلى» ثم «الشاشة الرئيسية». وإن ظهر رمز التثبيت في شريط العنوان فاضغطه.</li>
+          <li>افتح التطبيق من أيقونته على شاشتك.</li>
+        </ol>
+      ) : androidBrowser() === 'edge' ? (
+        <ol className="m-steps">
+          <li>اضغط قائمة المتصفح <b>⋯</b> في أسفل الشاشة.</li>
+          <li>اختر «إضافة إلى الهاتف» أو «إضافة إلى الشاشة الرئيسية».</li>
+          <li>افتح التطبيق من أيقونته على شاشتك.</li>
+        </ol>
+      ) : androidBrowser() === 'other' ? (
+        <ol className="m-steps">
+          <li>افتح قائمة المتصفح.</li>
+          <li>اختر «تثبيت التطبيق» أو «إضافة إلى الشاشة الرئيسية».</li>
+          <li>افتح التطبيق من أيقونته على شاشتك.</li>
+        </ol>
       ) : (
         <ol className="m-steps">
           <li>اضغط قائمة المتصفح <b>⋮</b> في أعلى الشاشة.</li>
@@ -96,7 +115,8 @@ export function MemberJourney({ entry, fallback }: { entry: Entry; fallback?: Re
 
   const [screen, setScreen] = useState<Screen>(() => (installed ? 'splash' : entry.kind === 'personal' ? 'loading' : inApp ? 'wa-open' : 'invite'));
   // Journey funnel (UX batch 0): the step name only, never what was typed.
-  useEffect(() => { track('family_app_step', { step: screen.replace(/-/g, '_'), installed }); }, [screen]);
+  // D-302 (4): which Android browser reached each step, and whether it offered its install window yet.
+  useEffect(() => { track('family_app_step', { step: screen.replace(/-/g, '_'), installed, browser: androidBrowser() ?? device(), install_prompt: hasInstallPrompt() }); }, [screen]);
   const [view, setView] = useState<InviteView | null>(null);
   const [total, setTotal] = useState<number | null>(null);
   const [signed, setSigned] = useState(false);
@@ -128,6 +148,9 @@ export function MemberJourney({ entry, fallback }: { entry: Entry; fallback?: Re
       if (me) {
         setSigned(true);
         const next = await outcome(true);
+        // Owner report 2026-12-17 (D-302): in the browser, a family that asks for the app keeps a signed-in member on the
+        // install screen (also after he removed the app); only the installed app goes on to the welcome or the home page.
+        if (!installed && mandatory && entry.kind !== 'personal' && (next === 'continue' || next === 'welcome')) return settle(inApp ? 'wa-open' : 'invite');
         if (next !== 'continue') return settle(next);
         // Owner report 2026-12-13 (slowness): a signed-in member on the app's home goes straight to it, now and on every
         // later page (no splash, no journey): the device counts as welcomed for this app.
@@ -325,6 +348,16 @@ const PROBLEMS: Record<'inv-expired' | 'inv-used' | 'inv-notmine' | 'inv-locked'
   'offline': ['أنت دون اتصال', 'تكمل من حيث توقفت حين يعود الاتصال.'],
 };
 
+/** D-302 (4): the short "no install window?" line, in the words of the browser in hand. */
+function installHint(): ReactNode {
+  switch (androidBrowser()) {
+    case 'samsung': return <>إن لم تظهر نافذة التثبيت: من القائمة <b>≡</b> أسفل الشاشة اختر <b>«إضافة صفحة إلى»</b> ثم <b>«الشاشة الرئيسية»</b>.</>;
+    case 'edge': return <>إن لم تظهر نافذة التثبيت: من القائمة <b>⋯</b> أسفل الشاشة اختر <b>«إضافة إلى الهاتف»</b>.</>;
+    case 'other': return <>إن لم تظهر نافذة التثبيت: من قائمة المتصفح اختر <b>«تثبيت التطبيق»</b> أو <b>«إضافة إلى الشاشة الرئيسية»</b>.</>;
+    default: return <>إن لم تظهر نافذة التثبيت: من قائمة <b>⋮</b> اختر <b>«تثبيت التطبيق»</b>.</>;
+  }
+}
+
 function Invite({ app, total, mandatory, general, onBrowser }: { app: HostBrandingInput; total: number | null; mandatory: boolean; general: string; onBrowser: () => void }) {
   const d = device();
   const [cancelled, setCancelled] = useState(false);
@@ -365,7 +398,8 @@ function Invite({ app, total, mandatory, general, onBrowser }: { app: HostBrandi
       {d !== 'desktop' ? <>
         <div className="m-actions"><button type="button" className="btn primary" onClick={() => void install()}>ثبّت تطبيق عائلتك وانضم إليهم</button></div>
         {cancelled && <p className="note" role="status">لم يُثبّت التطبيق. تستطيع تثبيته متى شئت من هذه الصفحة.</p>}
-        {d === 'android' && <p className="hint">إن لم تظهر نافذة التثبيت: من قائمة <b>⋮</b> اختر <b>«تثبيت التطبيق»</b>.</p>}
+        {d === 'android' && <p className="hint">{installHint()}</p>}
+        {d === 'android' && <ChromeAdvice />}
         {d === 'iphone' && <p className="hint">في الآيفون: زر المشاركة ثم «إضافة إلى الشاشة الرئيسية».</p>}
         {!mandatory ? <button type="button" className="link-btn m-link" onClick={onBrowser}>أو تابع في المتصفح دون تثبيت</button>
           : <>
@@ -462,15 +496,18 @@ function Push({ app, mandatory, installed, onDone }: { app: HostBrandingInput; m
 function PushDenied({ app, mandatory, general, onGranted, onSkip }: { app: HostBrandingInput; mandatory: boolean; general: string; onGranted: () => void; onSkip: () => void }) {
   const [help, setHelp] = useState(false);
   const [asked, setAsked] = useState(false);
-  const [still, setStill] = useState(false);
+  // D-302 (Edge report): «blocked» while the permission is refused; «failed» when it was allowed but this browser could
+  // not register the phone for notifications (the screen said «still blocked» for both).
+  const [still, setStill] = useState<false | 'blocked' | 'failed'>(false);
   const [busy, setBusy] = useState(false);
+  // Owner report 2026-12-17 (D-302): every tap asks the browser again (it shows its question when the setting allows it,
+  // and answers at once when notifications are still blocked in the phone's or the browser's settings).
   const retry = async () => {
     setStill(false);
-    if (permission() !== 'granted') { setStill(true); return; }
     setBusy(true);
     const r = await enableDeviceLocalPush();
     setBusy(false);
-    if (r === 'on') onGranted(); else setStill(true);
+    if (r === 'on') onGranted(); else setStill(r === 'error' ? 'failed' : 'blocked');
   };
   return (
     <MScreen>
@@ -478,16 +515,20 @@ function PushDenied({ app, mandatory, general, onGranted, onSkip }: { app: HostB
       <MTitle>لم يتم تفعيل إشعارات العائلة</MTitle>
       {mandatory ? <>
         <p className="lead">اختارت عائلتك تفعيل الإشعارات عند الانضمام إلى تطبيقها. تستطيع تفعيلها من إعدادات جوالك، أو المتابعة عبر قُربى العام.</p>
+        {/* Owner report 2026-12-17 (D-302): the way to turn them on comes first; general Qurba stays as the way out. */}
         <div className="m-actions">
-          <a className="btn primary" href={general}>تابع عبر قربى العام</a>
-          <button type="button" className="btn quiet" onClick={() => setHelp(true)}>كيف أفعّلها؟</button>
-          <button type="button" className="btn quiet" disabled={busy} onClick={() => void retry()}>فعّلتها، أعد المحاولة</button>
+          <button type="button" className="btn primary" onClick={() => setHelp(true)}>كيف أفعّلها؟</button>
+          <button type="button" className="btn quiet" disabled={busy} onClick={() => void retry()}>{busy ? 'لحظة…' : 'فعّلتها، أعد المحاولة'}</button>
+          <a className="btn quiet" href={general}>تابع عبر قربى العام</a>
         </div>
-        {still && <p className="alert" role="alert">ما زالت الإشعارات موقوفة في إعدادات جوالك.</p>}
+        {still === 'blocked' && <p className="alert" role="alert">ما زالت الإشعارات موقوفة في إعدادات جوالك.</p>}
+        {still === 'failed' && <p className="alert" role="alert">سمحتَ بالإشعارات، لكن تعذّر تسجيل جوالك لاستقبالها من هذا المتصفح.</p>}
+        <ChromeAdvice />
         {!asked ? <button type="button" className="link-btn m-link" onClick={async () => { setAsked(true); await recordPushException(app.id!, 'accessibility_barrier'); }}>لدي عائق يمنعني من تفعيلها</button>
           : <p className="note" role="status">سجّلنا طلبك للمراجعة. الرفض لا يمنح استثناءً تلقائيًا، وقُربى العام متاح لك في الأثناء.</p>}
       </> : <>
         <p className="lead">تستطيع تفعيلها لاحقًا من إعدادات جوالك.</p>
+        <ChromeAdvice />
         <div className="m-actions">
           <button type="button" className="btn primary" onClick={onSkip}>تابع دون إشعارات</button>
           <button type="button" className="btn quiet" onClick={() => setHelp(true)}>كيف أفعّلها؟</button>
@@ -513,6 +554,7 @@ function PushFail({ app, onOk, onGiveUp }: { app: HostBrandingInput; onOk: () =>
       <Brand app={app} />
       <MTitle>تعذّر تفعيل الإشعارات الآن</MTitle>
       <p className="lead">المشكلة مؤقتة من جهة خدمة الإشعارات، وليست منك.</p>
+      <ChromeAdvice />
       <div className="m-actions">
         {tries < 2 ? <button type="button" className="btn primary" disabled={busy} onClick={() => void retry()}>{busy ? 'نحاول…' : 'أعد المحاولة'}</button>
           : <button type="button" className="btn primary" onClick={onGiveUp}>تابع الآن، ونعيد التفعيل لاحقًا</button>}

@@ -667,6 +667,16 @@ export class RelativesService {
         .slice(0, 10);
       const incomplete = ancestors.findIndex(value => !value);
       const typed = ancestors.slice(0, incomplete < 0 ? ancestors.length : incomplete) as string[];
+      // Owner reports 2026-12-17: a son, daughter, brother or sister is added under parents already known. A record with
+      // another father or mother is not him (that link would be refused), and the known father's name is never asked.
+      const sibMom = sibMother === 'unknown' ? null : isId(sibMother) ? sibMother : mother;
+      const parents = (child ? [nodeId, otherParent] : sibling ? [sharedFather, sibMom] : []).filter((x): x is string => isId(x));
+      if (smart && !typed.length && parents.length) {
+        const known = (await c.query<{ given: string }>(
+          `select n.given from person p join person_name n on n.person_id = p.id where p.id = any($1::uuid[]) and p.gender = 'm' limit 1`,
+          [parents])).rows[0]?.given;
+        if (known) typed.push(known);
+      }
       let existing: { id: string; component: string | null } | null = null;
       let limited = false;
       // A link request carries at least the father's name, so the other family can tell who is meant.
@@ -682,7 +692,7 @@ export class RelativesService {
           const me = (await personOfAccount(c, accountId))!.personId;
           const result = await matchRelative(
             c, nodeId, matchGroup, gender, name.given, typed,
-            ids => this.hiddenMatches(c, kin, me, accountId, ids), accountId,
+            ids => this.hiddenMatches(c, kin, me, accountId, ids), accountId, parents,
           );
           if (result.kind === 'ambiguous') throw new ConflictException({ error: 'relative_ask_name', ask: result.next });
           if (result.kind === 'one' && linkFamily && result.person.component !== owner?.component_id) {

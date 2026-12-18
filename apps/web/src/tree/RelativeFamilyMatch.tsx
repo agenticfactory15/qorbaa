@@ -3,9 +3,11 @@ import { toArabicDigits } from '@qurba/calendar';
 import { ApiError } from '../auth/api';
 import { relativeFamilies, relativesErrorText, type RelativeFamily } from './api';
 
-export function RelativeFamilyMatch({ nodeId, family, initialAncestors, label, edit = false, allowFamilyOnly = edit, matchDisabled = false, resolve, onLinked }: {
+export function RelativeFamilyMatch({ nodeId, family, initialAncestors, label, edit = false, allowFamilyOnly = edit, matchDisabled = false, resolve, onLinked, onSaveFamilyName }: {
   nodeId: string; family: string | null; initialAncestors: string[]; label?: string; edit?: boolean; allowFamilyOnly?: boolean; matchDisabled?: boolean;
   resolve: (familyName: string, familyId: string, ancestors: string[], link: boolean, familyOnly?: boolean) => Promise<{ matched: boolean; linkRequest?: boolean }>; onLinked: (matched: boolean) => void;
+  /** Owner report 2026-12-17: a family not in Qorbaa yet can still be kept as the person's family name. */
+  onSaveFamilyName?: (familyName: string) => Promise<void>;
 }) {
   const [familyName, setFamilyName] = useState(family ?? '');
   const [families, setFamilies] = useState<RelativeFamily[] | null>(null);
@@ -21,7 +23,7 @@ export function RelativeFamilyMatch({ nodeId, family, initialAncestors, label, e
         const values = await relativeFamilies(nodeId, familyName);
         setFamilies(values);
         setFamilyId(values.length === 1 ? values[0]!.id : '');
-        if (!values.length) setNotice('لم نجد العائلة بعد.');
+        if (!values.length) setNotice(onSaveFamilyName ? 'لم نجد هذه العائلة في قُربى بعد. يمكنك حفظ اسمها الآن، وتربطها بشجرتها حين تُضاف.' : 'لم نجد العائلة بعد.');
       } else {
         // D-293 (owner, 2026-12-13): matching a record in another family sends a link request that family accepts; it is
         // one step, and whether a record matched there is not told.
@@ -59,6 +61,11 @@ export function RelativeFamilyMatch({ nodeId, family, initialAncestors, label, e
     {allowFamilyOnly && selectedFamily && <button type="button" className="btn quiet" disabled={busy} onClick={() => void search(null, true)}>اربط بالعائلة</button>}
     {matchDisabled && families?.length ? <p className="hint">احفظ الاسم الأول قبل مطابقة السجل.</p> : null}
     {notice && <p className="hint" role="status">{notice}</p>}
+    {onSaveFamilyName && families && !families.length && familyName.trim() && (
+      <button type="button" className="btn primary" disabled={busy} onClick={() => {
+        setBusy(true); onSaveFamilyName(familyName.trim()).finally(() => setBusy(false));
+      }}>احفظ «{familyName.trim()}» اسمًا للعائلة</button>
+    )}
     <button type="submit" className="btn quiet" disabled={busy || !familyName.trim() || (!!families?.length && (!familyId || matchDisabled || !ancestors[0]?.trim()))}>
       {families?.length ? 'أرسل طلب الربط' : 'ابحث عن عائلته'}
     </button>
