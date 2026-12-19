@@ -10,12 +10,12 @@ describe.skipIf(!testUrl)('correcting links in the tree (D-313)', () => {
   afterAll(async () => { await ctx.app?.close(); });
   beforeEach(async () => { ctx.demo = await resetDb(ctx.pool); });
   const http = () => ctx.http();
-  const P = () => ctx.demo.persons;
-  const accOf = async (k: string) => (await ctx.pool.query('select account_id from person where id = $1', [P()[k]])).rows[0].account_id as string;
+  const P = () => ctx.demo.persons as Record<'founder' | 'saad' | 'abdullah' | 'khalid' | 'fahd' | 'noura' | 'salman', string>;
+  const accOf = async (k: keyof ReturnType<typeof P>) => (await ctx.pool.query('select account_id from person where id = $1', [P()[k]])).rows[0].account_id as string;
   const family = async () => (await ctx.pool.query("select id from kin_group where kind = 'family' and name = 'الاصطناعي'")).rows[0].id as string;
   const fatherLink = async (child: string) => (await ctx.pool.query(
     `select r.id from relation r join person_record b on b.id = r.to_record where r.type = 'PARENT_OF' and b.person_id = $1`, [child])).rows[0]?.id as string | undefined;
-  const moderator = async (k: string) => ctx.pool.query(
+  const moderator = async (k: keyof ReturnType<typeof P>) => ctx.pool.query(
     `insert into role_assignment (account_id, role, scope_type, scope_id) values ($1, 'family_moderator', 'group', $2)`, [await accOf(k), await family()]);
 
   it('a member who neither added the link nor moderates sees it but cannot undo it; the moderator undoes it at once', async () => {
