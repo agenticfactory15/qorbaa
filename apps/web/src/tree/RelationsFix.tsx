@@ -58,7 +58,9 @@ export function RelationsFix({ personId, gender, api, onChanged }: { personId: s
           <li key={r.id} className="card flow" data-testid={`rel-${r.id}`}>
             <p><span className="muted">{kindLabel(r.kind, she)}:</span> <b>{r.name}</b>
               {r.ended && <> · <span className="muted">انتهى الزواج</span></>}
-              {r.disputed && <> · <span className="muted">عليها خلاف مسجّل</span></>}</p>
+              {r.disputed && <> · <span className="muted">عليها خلاف مسجّل</span></>}
+              {/* #304 (D-314): a woman hidden from him; the moderator corrects the link without seeing her. */}
+              {r.anonymous && <> · <span className="muted">لا يظهر اسمها لك</span></>}</p>
             {r.canFix && open?.id !== r.id && (
               <p className="chips-row">
                 <button type="button" className="btn quiet small" onClick={() => { setOpen({ id: r.id, mode: 'remove' }); setReason(''); setError(null); setDone(null); }}>ليست صحيحة</button>

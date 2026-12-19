@@ -12,6 +12,12 @@ import { FactsSheet } from './TreeActions';
 
 const num = (n: number) => toArabicDigits(n);
 const GROUPS: { code: QualityCode; title: string; hint: string }[] = [
+  // #305 (owner, 2026-12-19): lineage errors first; each opens the facts sheet, whose «علاقاته» undoes a wrong link (D-313).
+  { code: 'two_fathers', title: 'مسجّل له أكثر من أب', hint: 'خطأ في النسب. افتح «علاقاته» واحذف الأب غير الصحيح.' },
+  { code: 'mother_not_wife', title: 'أمه ليست من زوجات أبيه', hint: 'إما أن الأم خطأ، أو أن زواج الأب بها لم يُسجَّل.' },
+  { code: 'no_mother', title: 'لم تُحدَّد أمه', hint: 'لأبيه زوجات مسجّلات. حدّد أمه منهن.' },
+  { code: 'no_family', title: 'غير مرتبط بعائلة', hint: 'اختر عائلته.' },
+  { code: 'status_unknown_old', title: 'عمره ١٠٠ سنة أو أكثر ولم تُسجَّل حالته', hint: 'سجّل هل هو حي أو متوفى.' },
   { code: 'death_before_birth', title: 'الوفاة قبل الميلاد', hint: 'سنة الوفاة أقدم من سنة الميلاد.' },
   { code: 'born_after_child', title: 'وُلد بعد أحد أبنائه', hint: 'سنة ميلاده بعد سنة ميلاد ابنه أو بنته.' },
   { code: 'parent_too_young', title: 'أصغر من ١٢ سنة عند ميلاد ابنه', hint: 'غالبًا خطأ في إحدى السنتين.' },

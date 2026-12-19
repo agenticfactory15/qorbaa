@@ -101,7 +101,8 @@ export function joinErrorText(code: string): string {
     case 'no_more_retries': return 'استنفدت محاولات التحقق. اطلب من أحد أقاربك رابط دعوة خاصًا.';
     case 'already_member': return 'هذا المتصفح مفتوح بحساب مرتبط بشخص في الشجرة.';
     case 'own_family_unavailable': return 'افتح المسار من حسابك الذي سجّلت به عبر الدعوة الخاصة، وتأكد من كتابة اسمك المسجّل.';
-    case 'too_many': return 'محاولات كثيرة. حاول لاحقًا.';
+    // Owner report 2026-12-19: say how long, and that another network works (the limit is per connection).
+    case 'too_many': return 'محاولات كثيرة من هذا الاتصال. حاول بعد ساعة، أو من شبكة أخرى.';
     case 'offline': return 'تعذّر الاتصال. تحقق من اتصالك ثم أعد المحاولة.';
     default: return 'حدث خطأ. أعد المحاولة.';
   }
