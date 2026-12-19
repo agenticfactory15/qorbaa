@@ -58,17 +58,16 @@ describe.skipIf(!testUrl)('correcting links in the tree (D-313)', () => {
     expect((await ctx.pool.query("select count(*)::int as n from change_set where kind = 'relation.remove'")).rows[0].n).toBe(1);
     // A real one that ended is recorded as ended, not removed (the children keep their mother).
     const ended = await marry('سارة');
-    await http().post(`${ended}/end`).set('cookie', fahd).send({ reason: 'غير' }).expect(400);
-    await http().post(`${ended}/end`).set('cookie', fahd).send({ reason: 'divorce' }).expect(200);
+    await http().post(`${ended}/end`).set('cookie', fahd).send({}).expect(200);
     const relId = ended.split('/').at(-1)!;
-    expect((await ctx.pool.query("select end_reason from marriage_event where relation_id = $1 and kind = 'end'", [relId])).rows[0].end_reason).toBe('divorce');
+    expect((await ctx.pool.query("select end_reason from marriage_event where relation_id = $1 and kind = 'end'", [relId])).rows[0].end_reason).toBe('unknown'); // owner 2026-12-19: no reason asked
     expect((await ctx.pool.query('select count(*)::int as n from relation where id = $1', [relId])).rows[0].n).toBe(1);
     // After the divorce she is no longer his mahram (D-101): her link is out of his reach.
-    await http().post(`${ended}/end`).set('cookie', fahd).send({ reason: 'divorce' }).expect(404);
+    await http().post(`${ended}/end`).set('cookie', fahd).send({}).expect(404);
     // A parent link is not a marriage.
     const own = (await fatherLink(P().fahd))!;
     await moderator('fahd');
-    await http().post(`/api/persons/${P().fahd}/relations/${own}/end`).set('cookie', fahd).send({ reason: 'divorce' }).expect(400, { error: 'not_marriage' });
+    await http().post(`/api/persons/${P().fahd}/relations/${own}/end`).set('cookie', fahd).send({}).expect(400, { error: 'not_marriage' });
   });
 
   it('a disputed link is shown and never settled here; a bad or foreign id is not found', async () => {

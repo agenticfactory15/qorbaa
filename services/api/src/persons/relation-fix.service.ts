@@ -12,7 +12,7 @@ import { RelativesService } from './relatives.service';
 
 // D-313 (owner, 2026-12-19): a wrong link in the tree is corrected without removing anyone. «علاقاته» in a person's edit
 // screen lists his father, mother, children, wives or husband and milk mother; each can be undone («ليست صحيحة»), and a
-// marriage can be ended (divorce, khul, death, annulment). Allowed at once, with no approvals, to the family's moderators,
+// marriage can be ended (the reason is not asked, owner 2026-12-19). Allowed at once, with no approvals, to the family's moderators,
 // the platform admin and whoever added that link. A registered person on either side is told. Disputed links are shown,
 // never settled here; a link still waiting for the other family's acceptance has its own undo.
 
@@ -20,7 +20,6 @@ export type RelationKind = 'father' | 'mother' | 'child' | 'spouse' | 'milk_moth
 export interface PersonRelation { id: string; kind: RelationKind; personId: string; name: string; ended: boolean; disputed: boolean; canFix: boolean }
 
 const ID = /^[0-9a-f-]{36}$/;
-const END_REASONS = new Set(['divorce', 'khul', 'death', 'annulment', 'unknown']);
 const bad = (error: string) => new BadRequestException({ error });
 
 interface Row {
@@ -92,15 +91,15 @@ export class RelationFixService {
     });
   }
 
-  async end(accountId: string, person: string, relationId: unknown, reasonIn: unknown, adminFamily?: string) {
-    if (typeof reasonIn !== 'string' || !END_REASONS.has(reasonIn)) throw bad('reason_invalid');
+  /** Owner, 2026-12-19: «يكفي انتهاء العلاقة بين الزوجين … فلا يهمنا السبب»: the end is recorded with no reason ('unknown'). */
+  async end(accountId: string, person: string, relationId: unknown, adminFamily?: string) {
     return this.apply(accountId, person, relationId, adminFamily, async (c, r, family) => {
       if (r.type !== 'SPOUSE_OF') throw bad('not_marriage');
       if (r.ended) throw new ConflictException({ error: 'already_ended' });
-      const cs = await changeSet(c, accountId, 'relation.end', { node: person, reason: reasonIn, relation: r.id }, 'normal', 'applied', family);
+      const cs = await changeSet(c, accountId, 'relation.end', { node: person, relation: r.id }, 'normal', 'applied', family);
       await c.query('update change_set set target_person_id = $2 where id = $1', [cs, person]);
-      await c.query(`insert into marriage_event (relation_id, kind, end_reason) values ($1, 'end', $2)`, [r.id, reasonIn]);
-      await this.roles.audit(c, accountId, 'relation.end', `relation:${r.id}`, { person, other: other(r, person), reason: reasonIn, change: cs, family });
+      await c.query(`insert into marriage_event (relation_id, kind, end_reason) values ($1, 'end', 'unknown')`, [r.id]);
+      await this.roles.audit(c, accountId, 'relation.end', `relation:${r.id}`, { person, other: other(r, person), change: cs, family });
     });
   }
 

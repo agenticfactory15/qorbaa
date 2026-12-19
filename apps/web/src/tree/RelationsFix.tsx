@@ -1,15 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
 import { ApiError } from '../auth/api';
-import { relativesErrorText, type EndReason, type PersonRelation, type RelationsApi } from './api';
+import { relativesErrorText, type PersonRelation, type RelationsApi } from './api';
 
 // D-313 (owner, 2026-12-19): «علاقاته» in a person's edit screen. A wrong link is undone without removing anyone
-// («ليست صحيحة»), and a marriage that ended is recorded as ended. Allowed at once to the family's moderators, the platform
+// («ليست صحيحة»), and a marriage that ended is recorded as ended, with no reason asked (owner, 2026-12-19). Allowed at once to the family's moderators, the platform
 // admin and whoever added the link (the server decides; a row he may not correct shows no buttons). A disputed link is shown,
 // never settled here.
-
-const END: { v: EndReason; label: string }[] = [
-  { v: 'divorce', label: 'طلاق' }, { v: 'khul', label: 'خلع' }, { v: 'death', label: 'وفاة' }, { v: 'annulment', label: 'فسخ' }, { v: 'unknown', label: 'لا أعرف' },
-];
 
 function kindLabel(kind: PersonRelation['kind'], she: boolean): string {
   switch (kind) {
@@ -85,12 +81,10 @@ export function RelationsFix({ personId, gender, api, onChanged }: { personId: s
             )}
             {open?.id === r.id && open.mode === 'end' && (
               <div className="flow">
-                <p>كيف انتهى الزواج؟ يبقى مسجّلًا، ويبقى الأبناء مرتبطين بأمهم.</p>
+                <p>يُسجَّل أن الزواج انتهى، ويبقى مسجّلًا، ويبقى الأبناء مرتبطين بأمهم.</p>
                 <p className="chips-row">
-                  {END.map(x => (
-                    <button key={x.v} type="button" className="btn quiet small" disabled={busy}
-                      onClick={() => void run(r, () => api.end(personId, r.id, x.v), 'سُجّل انتهاء الزواج.')}>{x.label}</button>
-                  ))}
+                  <button type="button" className="btn primary small" disabled={busy}
+                    onClick={() => void run(r, () => api.end(personId, r.id), 'سُجّل انتهاء الزواج.')}>نعم، انتهى الزواج</button>
                   <button type="button" className="btn quiet small" disabled={busy} onClick={() => setOpen(null)}>رجوع</button>
                 </p>
               </div>

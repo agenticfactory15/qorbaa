@@ -214,5 +214,5 @@ export const saveFamilyPrivacyDefaults = (groupId: string, defaults: FamilyPriva
 export const adminRelations = (groupId: string) => ({
   list: (id: string) => call<import('../tree/api').PersonRelation[]>(`admin/families/${groupId}/people/${id}/relations`),
   remove: (id: string, rel: string, reason: string) => call(`admin/families/${groupId}/people/${id}/relations/${rel}/remove`, 'POST', { reason }),
-  end: (id: string, rel: string, reason: import('../tree/api').EndReason) => call(`admin/families/${groupId}/people/${id}/relations/${rel}/end`, 'POST', { reason }),
+  end: (id: string, rel: string) => call(`admin/families/${groupId}/people/${id}/relations/${rel}/end`, 'POST'),
 });

@@ -77,8 +77,8 @@ export class ModerationController {
   @Post('admin/families/:family/people/:person/relations/:rel/remove') @HttpCode(200) async adminRemoveRelation(@Req() req: Request, @Param('family') family: string, @Param('person') person: string, @Param('rel') rel: string, @Body() b: B) {
     return this.fix.remove(await this.roles.requireAdmin(req), person, rel, b?.reason, family);
   }
-  @Post('admin/families/:family/people/:person/relations/:rel/end') @HttpCode(200) async adminEndRelation(@Req() req: Request, @Param('family') family: string, @Param('person') person: string, @Param('rel') rel: string, @Body() b: B) {
-    return this.fix.end(await this.roles.requireAdmin(req), person, rel, b?.reason, family);
+  @Post('admin/families/:family/people/:person/relations/:rel/end') @HttpCode(200) async adminEndRelation(@Req() req: Request, @Param('family') family: string, @Param('person') person: string, @Param('rel') rel: string) {
+    return this.fix.end(await this.roles.requireAdmin(req), person, rel, family);
   }
   @Get('admin/families/:family/people/:person') async personFacts(@Req() req: Request, @Param('family') family: string, @Param('person') person: string) {
     return this.relatives.getFacts(await this.roles.requireAdmin(req), person, family);

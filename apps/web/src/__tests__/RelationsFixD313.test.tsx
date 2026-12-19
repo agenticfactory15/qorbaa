@@ -45,13 +45,14 @@ describe('D-313: «علاقاته» in the edit screen', () => {
     expect(screen.getByRole('status').textContent).toBe('فُكّت العلاقة.');
   });
 
-  it('«انتهى الزواج» records how it ended', async () => {
+  it('«انتهى الزواج» asks once and records the end, with no reason (owner 2026-12-19)', async () => {
     const api = fake();
     render(<RelationsFix personId={P} gender="m" api={api} />);
     const wife = await screen.findByTestId('rel-r-wife');
     fireEvent.click(Array.from(wife.querySelectorAll('button')).find(b => b.textContent === 'انتهى الزواج')!);
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'طلاق' })); });
-    expect(api.end).toHaveBeenCalledWith(P, 'r-wife', 'divorce');
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'نعم، انتهى الزواج' })); });
+    expect(api.end).toHaveBeenCalledWith(P, 'r-wife');
+    expect(screen.queryByRole('button', { name: 'طلاق' })).toBeNull();
   });
 
   it('says why the server refused, and shows nothing when there are no links', async () => {
