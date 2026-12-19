@@ -27,7 +27,11 @@ import { log } from '../observability/log';
 // Public invitation and «هذا أنا» (FR-006, FR-008). New claims use family questions.
 // Existing cases can still be answered from the inbox.
 
-const MATCH_LIMIT: Limit = { bucket: 'join:match:ip', max: 20, windowMinutes: 60 };
+// Owner report 2026-12-19 («محاولات كثيرة» on joining): looking up public family and tribe names (no members) shared the
+// 20-an-hour guess limit with the name match, and the tribe box looks up on each typing pause, so one join used it up, and
+// everyone on the same home network shared it. Lookups now have their own wide limit; the name match keeps its own.
+const MATCH_LIMIT: Limit = { bucket: 'join:match:ip', max: 40, windowMinutes: 60 };
+const LOOKUP_LIMIT: Limit = { bucket: 'join:lookup:ip', max: 200, windowMinutes: 60 };
 const START_TREE_LIMIT: Limit = { bucket: 'join:claim:ip', max: 5, windowMinutes: 24 * 60 };
 const ANSWER_LIMIT: Limit = { bucket: 'join:answer:person', max: 12, windowMinutes: 24 * 60 };
 const ANSWER_IP_LIMIT: Limit = { bucket: 'join:answer:ip', max: 30, windowMinutes: 24 * 60 };
@@ -323,7 +327,7 @@ export class JoinService {
    * Names, tribes and the number of separate trees only; no members. Rate-limited like the search.
    */
   async families(ip: string, q: unknown, suggestTribe = false): Promise<FamilyResult[]> {
-    await this.limits.consume(MATCH_LIMIT, ip);
+    await this.limits.consume(LOOKUP_LIMIT, ip);
     const name = typeof q === 'string' ? q.replace(/\s+/g, ' ').trim().slice(0, 40) : '';
     if (name.length < 2) return [];
     const r = await this.pool.query<{ component_id: string; name: string; tribe: string | null }>(
@@ -367,7 +371,7 @@ export class JoinService {
    * tribe (الدخيل من بني خالد ≠ الدخيل من تميم). Names only, no members, so it is safe before sign-in.
    */
   async tribes(ip: string, q: unknown): Promise<string[]> {
-    await this.limits.consume(MATCH_LIMIT, ip);
+    await this.limits.consume(LOOKUP_LIMIT, ip);
     const k = normalizeName(typeof q === 'string' ? q : '');
     const r = await this.pool.query<{ name: string }>(`select distinct name from kin_group where kind = 'tribe' and merged_into is null order by name`);
     return r.rows.map(x => x.name).filter(n => !k || normalizeName(n).includes(k)).slice(0, 20);
@@ -954,7 +958,7 @@ export class JoinService {
     // D-276: families of the same name (any tribe) are shown first, by their public card only; the joiner joins one of
     // them (familyRef in the claim flow) or says his family is a different one, and it is then created at once.
     if (!continueOwnFamily && body.differentFamily !== true) {
-      await this.limits.consume(MATCH_LIMIT, ip);
+      await this.limits.consume(LOOKUP_LIMIT, ip);
       const families = await this.sameNameFamilies(family);
       if (families.length) throw new ConflictException({ error: 'same_name_family_exists', families });
     }

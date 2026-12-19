@@ -23,7 +23,9 @@ interface Row {
   birth_calendar: Cal | null; birth_year: number | null; death_calendar: Cal | null; death_year: number | null;
 }
 export type QualityCode = 'birth_future' | 'maybe_hijri' | 'too_old' | 'death_before_birth' | 'born_after_child' | 'parent_too_young' | 'born_after_father_death'
-  | 'no_father' | 'spouse_in_family' | 'duplicate' | 'not_connected';
+  | 'no_father' | 'spouse_in_family' | 'duplicate' | 'not_connected'
+  // #305 (owner, 2026-12-19): lineage and completeness checks, corrected from the person's facts sheet («علاقاته», D-313).
+  | 'two_fathers' | 'mother_not_wife' | 'no_mother' | 'status_unknown_old' | 'no_family';
 export interface QualityIssue {
   code: QualityCode; personId: string; name: string; nasab: string; detail: string | null;
   /** The editor that fixes it: facts (years, alive), adding the father, a duplicate, the person's family, or the import. */
@@ -128,6 +130,14 @@ export class TreeDataService {
         if (marriedIn) { if (!r.account_id) add('spouse_in_family', r.id, r.family, 'family'); }
         else add('no_father', r.id, null, 'father');
       }
+      // #305: more than one father; a mother who is not among the father's wives; no mother though the father has wives.
+      const pars = kin.parents(r.id).filter(p => rows.has(p));
+      const dads = pars.filter(p => kin.male(p)), mom = pars.find(p => !kin.male(p)) ?? null;
+      if (dads.length > 1) add('two_fathers', r.id, dads.map(nameOf).join('، '), 'facts');
+      if (f && mom && !kin.marriages(f).some(m => m.spouse === mom)) add('mother_not_wife', r.id, nameOf(mom), 'facts');
+      if (f && !mom && kin.marriages(f).some(m => rows.has(m.spouse))) add('no_mother', r.id, null, 'facts');
+      if (b !== null && r.life_status !== 'deceased' && r.life_status !== 'alive' && thisYear - b >= 100 && thisYear - b <= 110) add('status_unknown_old', r.id, yearText(r.birth_calendar!, r.birth_year!), 'facts');
+      if (!r.group_id && !r.family) add('no_family', r.id, null, 'family');
       // Two brothers or two sisters of the same father with the same name: maybe one person entered twice.
       if (f) {
         const key = `${f}|${r.gender}|${normalizeName(r.given)}`;

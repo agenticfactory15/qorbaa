@@ -155,7 +155,7 @@ async function call<T>(path: string, method: string, body?: unknown): Promise<T>
 export const linkMilkMother = (id: string, personId: string) => call<{ state: 'confirmed' }>(`persons/${id}/milk-mother`, 'PUT', { personId });
 /** Owner's note of 2026-11-24: saved in a family that is not his by lineage; then his own family is linked (D-171). */
 export const leaveFamily = (id: string) => call<{ id: string; family: string }>(`persons/${id}/leave-family`, 'POST');
-export type QualityCode = 'birth_future' | 'maybe_hijri' | 'too_old' | 'death_before_birth' | 'born_after_child' | 'parent_too_young' | 'born_after_father_death'
+export type QualityCode = 'two_fathers' | 'mother_not_wife' | 'no_mother' | 'status_unknown_old' | 'no_family' | 'birth_future' | 'maybe_hijri' | 'too_old' | 'death_before_birth' | 'born_after_child' | 'parent_too_young' | 'born_after_father_death'
   | 'no_father' | 'spouse_in_family' | 'duplicate' | 'not_connected';
 export interface QualityIssue { code: QualityCode; personId: string; name: string; nasab: string; detail: string | null; fix: 'facts' | 'father' | 'dup' | 'family' | 'import' | null; href: string | null; own: boolean; gender?: 'm' | 'f'; edit?: true }
 export const getQuality = () => get<{ issues: QualityIssue[]; counts: Partial<Record<QualityCode, number>>; people: number }>('quality');
@@ -179,7 +179,7 @@ export async function pendingRequestsCount(): Promise<number> {
 }
 /** D-313: «علاقاته»: a person's links, each undone when wrong, and a marriage ended. */
 export type LinkKind = 'father' | 'mother' | 'child' | 'spouse' | 'milk_mother' | 'milk_child';
-export interface PersonRelation { id: string; kind: LinkKind; personId: string; name: string; ended: boolean; disputed: boolean; canFix: boolean }
+export interface PersonRelation { id: string; kind: LinkKind; personId: string; name: string; ended: boolean; disputed: boolean; canFix: boolean; anonymous?: true }
 export interface RelationsApi {
   list: (personId: string) => Promise<PersonRelation[]>;
   remove: (personId: string, relationId: string, reason: string) => Promise<unknown>;

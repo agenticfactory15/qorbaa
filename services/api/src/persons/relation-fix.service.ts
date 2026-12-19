@@ -17,7 +17,9 @@ import { RelativesService } from './relatives.service';
 // never settled here; a link still waiting for the other family's acceptance has its own undo.
 
 export type RelationKind = 'father' | 'mother' | 'child' | 'spouse' | 'milk_mother' | 'milk_child';
-export interface PersonRelation { id: string; kind: RelationKind; personId: string; name: string; ended: boolean; disputed: boolean; canFix: boolean }
+export interface PersonRelation { id: string; kind: RelationKind; personId: string; name: string; ended: boolean; disputed: boolean; canFix: boolean;
+  /** #304: a woman hidden from him (D-101), shown to a family moderator only as «كريمة من العائلة»: no name, no id. */
+  anonymous?: true }
 
 const ID = /^[0-9a-f-]{36}$/;
 const bad = (error: string) => new BadRequestException({ error });
@@ -55,12 +57,23 @@ export class RelationFixService {
       || (await this.relatives.moderatedFamilyOf(c, accountId, other(r, person))) !== null;
   }
 
-  private async list(person: string, hidden: Set<string>, canFix: (r: Row) => Promise<boolean>): Promise<PersonRelation[]> {
-    const rows = (await this.pool.query<Row>(`${ROWS} order by r.created_at, r.id`, [person])).rows
-      .filter(r => !r.limited && !hidden.has(other(r, person)));
+  private async moderates(c: Db, accountId: string, r: Row, person: string): Promise<boolean> {
+    return (await this.relatives.moderatedFamilyOf(c, accountId, person)) !== null
+      || (await this.relatives.moderatedFamilyOf(c, accountId, other(r, person))) !== null;
+  }
+
+  private async list(person: string, hidden: Set<string>, canFix: (r: Row) => Promise<boolean>, anon?: (r: Row) => Promise<boolean>): Promise<PersonRelation[]> {
+    const rows = (await this.pool.query<Row>(`${ROWS} order by r.created_at, r.id`, [person])).rows.filter(r => !r.limited);
     const out: PersonRelation[] = [];
     for (const r of rows) {
       const id = other(r, person);
+      if (hidden.has(id)) {
+        // #304 (owner, 2026-12-19, D-314 amending D-101 for this case only): his family's moderator sees that a link
+        // exists and may undo it, never who she is: no name, no person id, nothing else about her.
+        if (anon && await anon(r)) out.push({ id: r.id, kind: kindOf(r, person), personId: '', name: 'كريمة من العائلة', ended: r.ended,
+          disputed: r.status === 'disputed', canFix: r.status !== 'disputed', anonymous: true });
+        continue;
+      }
       out.push({ id: r.id, kind: kindOf(r, person), personId: id, name: await this.relatives.label(id), ended: r.ended,
         disputed: r.status === 'disputed', canFix: r.status !== 'disputed' && await canFix(r) });
     }
@@ -72,7 +85,7 @@ export class RelationFixService {
     const { me, kin } = await this.relatives.access(accountId, person);
     const rows = (await this.pool.query<Row>(ROWS, [person])).rows;
     const hidden = await hiddenFrom(this.pool, kin, me.personId, rows.map(r => other(r, person)));
-    return this.list(person, hidden, r => this.may(this.pool, accountId, r, person));
+    return this.list(person, hidden, r => this.may(this.pool, accountId, r, person), r => this.moderates(this.pool, accountId, r, person));
   }
 
   /** The platform admin's console (after step-up, checked by the controller): the family's maintenance view (D-165). */
@@ -113,7 +126,8 @@ export class RelationFixService {
     if (adminFamily === undefined) {
       // The person on the other side must be one he may see (D-101): he never acts on a link he cannot see.
       const { me, kin } = await this.relatives.access(accountId, person);
-      if ((await hiddenFrom(this.pool, kin, me.personId, [other(r0, person)])).size) throw new NotFoundException({ error: 'not_found' });
+      // #304 (D-314): except for his family's moderator, who may undo it without seeing her.
+      if ((await hiddenFrom(this.pool, kin, me.personId, [other(r0, person)])).size && !(await this.moderates(this.pool, accountId, r0, person))) throw new NotFoundException({ error: 'not_found' });
     }
     if (r0.status === 'disputed') throw new ConflictException({ error: 'disputed' });
     if (adminFamily === undefined && !(await this.may(this.pool, accountId, r0, person))) throw new ForbiddenException({ error: 'not_allowed' });

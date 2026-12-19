@@ -15,6 +15,13 @@
 
 Summary: Integrated R1 release candidate is consolidated on branch `integration/family-apps-r1` (migrations `063–073`, covering `#240–#255` plus owner decisions `U-1..U-8`, `D-280..D-288`, complete `GAP-R5` / `#223` Stages 2–5, E3 consolidation, `U-4` security review & remediation, DB upgrade `001–062 -> 063–073`, 100k GEDCOM benchmark, Chromium Playwright/axe/`U-8` SW verification, and [FAMILY-APPS-INFRA-PLAN.md](operations/FAMILY-APPS-INFRA-PLAN.md)). Nothing is merged to `main` or deployed to production; remaining release gates are physical iOS/Android device verification (`U-2`), Codex verification (`U-4`), and owner-authorized merge/cutover (`U-3`, `U-6`).
 
+## 2026-12-19 · Join limits, moderator fixes a hidden woman's links, more data-quality checks (D-314, D-315, #304, #305, branch `fix/join-limits`)
+
+- Join: `LOOKUP_LIMIT` (200/h per connection) for `join/tribes`, `join/families` and the same-name check; `MATCH_LIMIT` 20→40/h. Test `join-limits.test.ts`. New message in `apps/web/src/join/api.ts`.
+- #304: `RelationFixService` lists a hidden woman's link to a family moderator as «كريمة من العائلة» (`personId: ''`, `anonymous: true`) and lets him undo it. The old relation-fix case was adjusted with a D-273 comment.
+- #305: new quality codes `two_fathers`, `mother_not_wife`, `no_mother`, `status_unknown_old`, `no_family` in `tree-data.service.ts` and `DataQuality.tsx`. Test 2b in `imports-quality-export.test.ts`.
+- Not checked: a real phone, real data.
+
 ## 2026-12-19 · «علاقاته»: undo a wrong link, end a marriage (D-313, branch `feat/relation-fix`)
 
 - Owner report: a son added to the wrong mother could not be corrected; only «حذف الشخص» existed. Every link kind lacked a correction.

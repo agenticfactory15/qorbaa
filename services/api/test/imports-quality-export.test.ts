@@ -165,6 +165,32 @@ describe.skipIf(!testUrl)('imports, families, data quality and export', () => {
     expect((await ctx.http().get('/api/tree/quality')).status).toBe(401);
   });
 
+  it('2b. #305: two fathers, a mother not among the father’s wives, no mother, and a very old person of unknown status', async () => {
+    const c = await verified(ctx, 'fahd');
+    const p = ctx.demo.persons;
+    const link = (from: string, to: string, type = 'PARENT_OF') => ctx.pool.query(
+      `insert into relation (type, from_record, to_record) select $3, (select id from person_record where person_id = $1 limit 1), (select id from person_record where person_id = $2 limit 1)`, [from, to, type]);
+    const wife = await add('هند', 'f', { spouse: p.fahd });
+    const son = await add('سالم', 'm', { father: p.fahd });              // fahd has a wife, the son has no mother
+    const other = await add('ليلى', 'f');
+    const stray = await add('ماجد', 'm', { father: p.fahd });
+    await link(other, stray);                                             // a mother who is not fahd's wife
+    const two = await add('بدر', 'm', { father: p.fahd });
+    await link(p.abdullah!, two);                                        // a second father
+    const old = await add('عتيق', 'm', { father: p.fahd, birth: new Date().getUTCFullYear() - 104 });
+    await ctx.pool.query(`update person set life_status = 'unknown' where id = $1`, [old]);
+    { const cl = await ctx.pool.connect(); try { await refreshAll(cl); } finally { cl.release(); } }
+    const r = await ctx.http().get('/api/tree/quality').set('cookie', c).expect(200);
+    const of = (code: string) => r.body.issues.filter((x: { code: string }) => x.code === code).map((x: { personId: string }) => x.personId);
+    expect(of('two_fathers')).toEqual([two]);
+    expect(of('mother_not_wife')).toEqual([stray]);
+    expect(of('no_mother')).toContain(son);
+    expect(of('no_mother')).not.toContain(stray);
+    expect(of('status_unknown_old')).toEqual([old]);
+    expect(r.body.issues.find((x: { code: string }) => x.code === 'two_fathers')).toMatchObject({ fix: 'facts' });
+    void wife;
+  });
+
   it('4. the GEDCOM export reads back to the same people and links; a hidden woman is «كريمة» with no dates; no phone', async () => {
     const c = await verified(ctx, 'fahd');
     const p = ctx.demo.persons;

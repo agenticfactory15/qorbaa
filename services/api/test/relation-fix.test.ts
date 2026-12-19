@@ -86,14 +86,30 @@ describe.skipIf(!testUrl)('correcting links in the tree (D-313)', () => {
     await http().get(`/api/persons/${P().salman}/relations`).expect(401);
   });
 
-  it('a woman hidden from him (D-101) is not listed and her link cannot be acted on', async () => {
+  it('a woman hidden from him (D-101) is not listed for a member and her link cannot be acted on', async () => {
     const salman = await verified(ctx, 'salman');
-    await moderator('salman');
-    const list = (await http().get(`/api/persons/${P().abdullah}/relations`).set('cookie', salman).expect(200)).body as { personId: string }[];
+    const list = (await http().get(`/api/persons/${P().abdullah}/relations`).set('cookie', salman).expect(200)).body as { personId: string; name: string }[];
     expect(list.map(r => r.personId)).toContain(P().fahd);
     expect(list.map(r => r.personId)).not.toContain(P().noura);
+    expect(list.some(r => r.name === 'كريمة من العائلة')).toBe(false);
     const nouraLink = (await fatherLink(P().noura))!;
     await http().post(`/api/persons/${P().abdullah}/relations/${nouraLink}/remove`).set('cookie', salman).send({}).expect(404);
+  });
+
+  // Lead, owner ruling 2026-12-19 (#304, D-314): this case used to expect a moderator to see nothing and get 404; the owner
+  // ruled that the family moderator sees an unnamed «كريمة من العائلة» row and may undo it, with no name or id revealed.
+  it('the family moderator sees her link only as «كريمة من العائلة» and may undo it, never her name or id', async () => {
+    const salman = await verified(ctx, 'salman');
+    await moderator('salman');
+    const nouraLink = (await fatherLink(P().noura))!;
+    const res = await http().get(`/api/persons/${P().abdullah}/relations`).set('cookie', salman).expect(200);
+    const row = (res.body as { id: string }[]).find(r => r.id === nouraLink);
+    expect(row).toEqual({ id: nouraLink, kind: 'child', personId: '', name: 'كريمة من العائلة', ended: false, disputed: false, canFix: true, anonymous: true });
+    expect(JSON.stringify(res.body)).not.toContain(P().noura);
+    expect(JSON.stringify(res.body)).not.toContain('نورة');
+    await http().post(`/api/persons/${P().abdullah}/relations/${nouraLink}/remove`).set('cookie', salman).send({}).expect(200, { ok: true });
+    expect(await fatherLink(P().noura)).toBeUndefined();
+    expect((await ctx.pool.query('select removed_at from person where id = $1', [P().noura])).rows[0].removed_at).toBeNull();
   });
 
   it('the platform admin corrects links from the console, for the whole family', async () => {
