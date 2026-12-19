@@ -7,6 +7,7 @@ import { RelativesService } from '../persons/relatives.service';
 import { ModerationService, requirePersonEditReason } from './moderation.service';
 import { ModeratorsService } from './moderators.service';
 import { AdminPeopleService } from './admin-people.service';
+import { RelationFixService } from '../persons/relation-fix.service';
 
 type B = Record<string, unknown>;
 
@@ -14,7 +15,8 @@ type B = Record<string, unknown>;
 export class ModerationController {
   constructor(@Inject(SessionsService) private readonly sessions: SessionsService, @Inject(ModerationService) private readonly mod: ModerationService, @Inject(RolesService) private readonly roles: RolesService,
     @Inject(PagesService) private readonly pages: PagesService, @Inject(RelativesService) private readonly relatives: RelativesService,
-    @Inject(ModeratorsService) private readonly mods: ModeratorsService, @Inject(AdminPeopleService) private readonly people: AdminPeopleService) {}
+    @Inject(ModeratorsService) private readonly mods: ModeratorsService, @Inject(AdminPeopleService) private readonly people: AdminPeopleService,
+    @Inject(RelationFixService) private readonly fix: RelationFixService) {}
   private async acc(req: Request) { return (await this.sessions.require(req)).accountId; }
 
   @Post('reports') @HttpCode(200) async report(@Req() req: Request, @Body() b: B) { return this.mod.report(await this.acc(req), b ?? {}); }
@@ -67,6 +69,16 @@ export class ModerationController {
   /** D-310: one person's details for the console; audited. */
   @Get('admin/families/:family/people/:person/details') async personDetails(@Req() req: Request, @Param('family') family: string, @Param('person') person: string) {
     return this.people.details(await this.roles.requireAdmin(req), family, person);
+  }
+  // D-313: the platform admin corrects a person's links from the console (he sees the whole family here, D-165).
+  @Get('admin/families/:family/people/:person/relations') async adminRelations(@Req() req: Request, @Param('family') family: string, @Param('person') person: string) {
+    await this.roles.requireAdmin(req); return this.fix.adminRelations(family, person);
+  }
+  @Post('admin/families/:family/people/:person/relations/:rel/remove') @HttpCode(200) async adminRemoveRelation(@Req() req: Request, @Param('family') family: string, @Param('person') person: string, @Param('rel') rel: string, @Body() b: B) {
+    return this.fix.remove(await this.roles.requireAdmin(req), person, rel, b?.reason, family);
+  }
+  @Post('admin/families/:family/people/:person/relations/:rel/end') @HttpCode(200) async adminEndRelation(@Req() req: Request, @Param('family') family: string, @Param('person') person: string, @Param('rel') rel: string) {
+    return this.fix.end(await this.roles.requireAdmin(req), person, rel, family);
   }
   @Get('admin/families/:family/people/:person') async personFacts(@Req() req: Request, @Param('family') family: string, @Param('person') person: string) {
     return this.relatives.getFacts(await this.roles.requireAdmin(req), person, family);

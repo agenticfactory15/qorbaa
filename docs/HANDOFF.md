@@ -15,6 +15,14 @@
 
 Summary: Integrated R1 release candidate is consolidated on branch `integration/family-apps-r1` (migrations `063–073`, covering `#240–#255` plus owner decisions `U-1..U-8`, `D-280..D-288`, complete `GAP-R5` / `#223` Stages 2–5, E3 consolidation, `U-4` security review & remediation, DB upgrade `001–062 -> 063–073`, 100k GEDCOM benchmark, Chromium Playwright/axe/`U-8` SW verification, and [FAMILY-APPS-INFRA-PLAN.md](operations/FAMILY-APPS-INFRA-PLAN.md)). Nothing is merged to `main` or deployed to production; remaining release gates are physical iOS/Android device verification (`U-2`), Codex verification (`U-4`), and owner-authorized merge/cutover (`U-3`, `U-6`).
 
+## 2026-12-19 · «علاقاته»: undo a wrong link, end a marriage (D-313, branch `feat/relation-fix`)
+
+- Owner report: a son added to the wrong mother could not be corrected; only «حذف الشخص» existed. Every link kind lacked a correction.
+- Server: `services/api/src/persons/relation-fix.service.ts`. Member routes `GET /api/persons/:id/relations`, `POST …/relations/:rel/remove` and `POST …/relations/:rel/end`; console routes under `/api/admin/families/:family/people/:person/relations`. `RelativesService.moderatedFamilyOf` is no longer private. New inbox kind `relation_fixed`.
+- Web: `apps/web/src/tree/RelationsFix.tsx` in `FactsSheet` (member and console).
+- Tests: `relation-fix.test.ts` (permissions, moderator, creator, marriage end, disputed, D-101 hidden woman, console) and `RelationsFixD313.test.tsx`.
+- Behaviour to know: after a divorce the man no longer sees his ex-wife (D-101), so her link is out of his reach. A moderator who is her mahram, or the platform admin from the console, can still reach it.
+- Not checked: the screens on a real phone.
 ## 2026-12-18 · App wizard names the family the admin chose (D-312, branch `fix/admin-wizard-family-name`)
 
 - Owner report: «أنشئ تطبيق العائلة» from «العائلات» opened the wizard titled with «العائلة», not the chosen family. The app was already saved to the right family (the link carries `groupId`, and the server checks the platform admin against it); only the name was missing, because `GET /api/groups/:id` refuses a non-member.

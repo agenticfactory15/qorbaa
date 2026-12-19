@@ -5,6 +5,7 @@ import { InviteSendService } from './invite-send.service';
 import { RelativesService } from './relatives.service';
 import { AddRelativesFlow } from './add-flow.service';
 import { FamilyLinkRequests } from './family-link-requests';
+import { RelationFixService } from './relation-fix.service';
 
 @Controller('persons')
 export class PersonsController {
@@ -14,6 +15,7 @@ export class PersonsController {
     @Inject(InviteSendService) private readonly send: InviteSendService,
     @Inject(AddRelativesFlow) private readonly flow: AddRelativesFlow,
     @Inject(FamilyLinkRequests) private readonly links: FamilyLinkRequests,
+    @Inject(RelationFixService) private readonly fix: RelationFixService,
   ) {}
   private async acc(req: Request) { return (await this.sessions.require(req)).accountId; }
 
@@ -56,6 +58,14 @@ export class PersonsController {
   @Get(':id/child-options') async childOptions(@Req() req: Request, @Param('id') id: string) { return this.relatives.childOptions(await this.acc(req), id); }
   @Put(':id/milk-mother') async linkMilkMother(@Req() req: Request, @Param('id') id: string, @Body() b: { personId?: unknown }) {
     return this.relatives.linkMilkMother(await this.acc(req), id, b?.personId);
+  }
+  // D-313: «علاقاته»: list a person's links, undo a wrong one, end a marriage.
+  @Get(':id/relations') async relations(@Req() req: Request, @Param('id') id: string) { return this.fix.relations(await this.acc(req), id); }
+  @Post(':id/relations/:rel/remove') @HttpCode(200) async removeRelation(@Req() req: Request, @Param('id') id: string, @Param('rel') rel: string, @Body() b: { reason?: unknown }) {
+    return this.fix.remove(await this.acc(req), id, rel, b?.reason);
+  }
+  @Post(':id/relations/:rel/end') @HttpCode(200) async endRelation(@Req() req: Request, @Param('id') id: string, @Param('rel') rel: string) {
+    return this.fix.end(await this.acc(req), id, rel);
   }
   @Put(':id/mother') async setMother(@Req() req: Request, @Param('id') id: string, @Body() b: { personId?: unknown }) { return this.relatives.setMother(await this.acc(req), id, b?.personId); }
   @Get(':id/removal') async removal(@Req() req: Request, @Param('id') id: string) {

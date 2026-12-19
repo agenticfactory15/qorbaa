@@ -3,7 +3,7 @@ import { ApiError } from '../auth/api';
 import { FactsSheet } from '../tree/TreeActions';
 import { relativesErrorText } from '../tree/api';
 import {
-  adminAbout, adminErrorText, adminFamilyPeople, adminPersonDetails, adminPersonFacts, aSetAppEntitlement, aSuspend, editAdminAbout,
+  adminAbout, adminErrorText, adminFamilyPeople, adminRelations, adminPersonDetails, adminPersonFacts, aSetAppEntitlement, aSuspend, editAdminAbout,
   aRemoveModerator, aSetModerator, deleteAdminFamily, editAdminFamily, editAdminPersonFacts, manageAdminPerson,
   type AdminAbout, type AdminFamily, type AdminFamilyApp, type AdminFamilyPerson, type AdminPersonAction, type AdminPersonDetails,
 } from './api';
@@ -188,6 +188,7 @@ function FamilyPeopleEditor({ groupId, onChange, onOpen }: { groupId: string; on
     load: (id: string) => adminPersonFacts(groupId, id),
     save: (id: string, values: unknown) => editAdminPersonFacts(groupId, id, values),
     errorText: factsErrorText,
+    relations: adminRelations(groupId),
   }), [groupId]);
 
   async function search(e: FormEvent) {
@@ -368,6 +369,7 @@ function PersonDetailsPanel({ groupId, personId, onClose, onChange }: { groupId:
     load: (id: string) => adminPersonFacts(groupId, id),
     save: (id: string, values: unknown) => editAdminPersonFacts(groupId, id, values),
     errorText: factsErrorText,
+    relations: adminRelations(groupId),
   }), [groupId]);
 
   async function load() {

@@ -112,6 +112,8 @@ export class InboxService {
       case 'verify_claim': return { text: 'أحد أقاربك ينتظر أن تؤكد أنك تعرفه.', href: '/confirmations' };
       // D-296: a public join, told to the family's moderators (no name here: the list applies D-101).
       case 'public_join': return { text: 'انضم أحد أفراد عائلتك عبر رابطها. راجعه، وإن لم يكن صاحب المكان فاختر «ليس هو».', href: '/approvals#joins' };
+      // D-313: a link that concerned him was corrected (undone, or a marriage ended); the tree shows the result.
+      case 'relation_fixed': return { text: 'صُحِّحت علاقة تخصّك في الشجرة. راجع شجرتك.', href: '/tree' };
       case 'claim_verified': return { text: 'أكّد أقاربك مكانك في الشجرة. مرحبًا بك.', href: '/tree' };
       case 'post_consent': {
         const p = (await this.pool.query<{ author_person_id: string; state: string }>('select author_person_id, state from post where id = $1', [id])).rows[0];

@@ -4,7 +4,8 @@ import { CityPicker } from '../locations/CityPicker';
 import type { CitySelection } from '../profile/api';
 import { Icon } from '../frame/Icon';
 import { ApiError } from '../auth/api';
-import { addChoices, batchRelatives, type BatchRowResult, prepareRelative, saveRelative, type AddPreview, getFacts, type AddChoices, type Names, prepareInvite, relativesErrorText, setFacts, waLink, type Facts, type PreparedInvite, type RelationKind, type YearV, childOptions, fatherCheck, motherOptions, sameAs, mergeMode, removePerson, removalMode, searchTree, setMother, type SearchHit, relativeFamilies, resolveEditedConnection, type RelativeFamily, leaveFamily } from './api';
+import { RelationsFix } from './RelationsFix';
+import { memberRelations, type RelationsApi, addChoices, batchRelatives, type BatchRowResult, prepareRelative, saveRelative, type AddPreview, getFacts, type AddChoices, type Names, prepareInvite, relativesErrorText, setFacts, waLink, type Facts, type PreparedInvite, type RelationKind, type YearV, childOptions, fatherCheck, motherOptions, sameAs, mergeMode, removePerson, removalMode, searchTree, setMother, type SearchHit, relativeFamilies, resolveEditedConnection, type RelativeFamily, leaveFamily } from './api';
 import { getProfile } from '../profile/api';
 import { askPush } from '../notifications/push';
 import { MilkMotherChoice } from './MilkMotherChoice';
@@ -720,7 +721,7 @@ export function AddRelativeSheet({ node, onClose, onAdded, onOpen, initial = nul
  */
 type FactsField = 'given' | 'birth' | 'death' | 'city' | 'phone' | 'reason';
 const FIELD_OF: Record<string, FactsField> = { name_invalid: 'given', year_invalid: 'birth', death_before_birth: 'death', city_invalid: 'city', phone_invalid: 'phone' };
-export function FactsSheet({ node, onClose, onSaved, onChanged, onLinked, onAddRelative, onChooseMother, admin }: { node: { id: string; name: string; gender: 'm' | 'f' }; onClose: () => void; onSaved: () => void; onChanged?: () => void; onLinked?: (matched: boolean) => void; onAddRelative?: () => void; onChooseMother?: () => void; admin?: { load: (id: string) => Promise<Facts>; save: (id: string, values: Record<string, unknown>) => Promise<unknown>; errorText: (code: string) => string } }) {
+export function FactsSheet({ node, onClose, onSaved, onChanged, onLinked, onAddRelative, onChooseMother, admin }: { node: { id: string; name: string; gender: 'm' | 'f' }; onClose: () => void; onSaved: () => void; onChanged?: () => void; onLinked?: (matched: boolean) => void; onAddRelative?: () => void; onChooseMother?: () => void; admin?: { load: (id: string) => Promise<Facts>; save: (id: string, values: Record<string, unknown>) => Promise<unknown>; errorText: (code: string) => string; relations?: RelationsApi } }) {
   const [linking, setLinking] = useState(false);
   const [f, setF] = useState<Facts | null>(null);
   const [life, setLife] = useState<Facts['life']>('unknown');
@@ -912,6 +913,8 @@ export function FactsSheet({ node, onClose, onSaved, onChanged, onLinked, onAddR
               : <button type="button" className="btn quiet" onClick={() => setLinking(true)}>{f.familyConnection.linkedFamily ? 'غيّر العائلة المرتبطة' : 'اربط بشجرة العائلة'}</button>)}
           </section>
         )}
+        {/* D-313: «علاقاته»: undo a wrong link, end a marriage. */}
+        {!saved && f && (admin ? admin.relations : memberRelations) && <RelationsFix personId={node.id} gender={node.gender} api={(admin ? admin.relations : memberRelations)!} onChanged={onChanged ?? onSaved} />}
         {error && !f && <p className="alert" role="alert">{error}</p>}
       </div>
       {editable && (
