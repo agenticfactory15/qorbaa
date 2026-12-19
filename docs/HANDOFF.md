@@ -23,6 +23,12 @@ Summary: Integrated R1 release candidate is consolidated on branch `integration/
 - Tests: `relation-fix.test.ts` (permissions, moderator, creator, marriage end, disputed, D-101 hidden woman, console) and `RelationsFixD313.test.tsx`.
 - Behaviour to know: after a divorce the man no longer sees his ex-wife (D-101), so her link is out of his reach. A moderator who is her mahram, or the platform admin from the console, can still reach it.
 - Not checked: the screens on a real phone.
+## 2026-12-18 · App wizard names the family the admin chose (D-312, branch `fix/admin-wizard-family-name`)
+
+- Owner report: «أنشئ تطبيق العائلة» from «العائلات» opened the wizard titled with «العائلة», not the chosen family. The app was already saved to the right family (the link carries `groupId`, and the server checks the platform admin against it); only the name was missing, because `GET /api/groups/:id` refuses a non-member.
+- Fix: `GET /api/family-apps/:groupId/family` (same check as the draft), used by `AppWizard` as the fallback; the wizard shows «العائلة: …».
+- Tests: `AdminWizardFamilyD312.test.tsx` (fails without the fix), `admin-people.test.ts` D-312 case (admin of a family he is not in: 200; member 403; signed out 401; bad id 404).
+- Not checked: the live wizard in the owner's browser after deploy.
 
 ## 2026-12-18 · Error number, key flows in PostHog, notification sends visible (D-311, branch `claude/project-thread-xsyhax`, combined draft PR)
 
