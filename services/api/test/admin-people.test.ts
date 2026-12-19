@@ -81,6 +81,24 @@ describe.skipIf(!testUrl)('admin family page: four-part names, person details an
       .toEqual([`person:${P().noura}`, `person:${P().saad}`, `person:${P().fahd}`].map(object_ref => ({ object_ref, family: g })));
   });
 
+  it('D-312: names the family for the app wizard, for the platform admin of a family he is not in, and for nobody else', async () => {
+    const before = process.env.FAMILY_APPS_ENABLED;
+    process.env.FAMILY_APPS_ENABLED = '1';
+    try {
+      const member = await verified(ctx, 'noura');
+      const a = await admin();
+      const other = (await ctx.pool.query("insert into kin_group (kind, name) values ('family', 'الوادي الاصطناعي') returning id")).rows[0].id as string;
+      // The member family page refuses him (he is not in it); the wizard's own route names it.
+      await http().get(`/api/groups/${other}`).set('cookie', a).expect(res => expect(res.status).not.toBe(200));
+      expect((await http().get(`/api/family-apps/${other}/family`).set('cookie', a).expect(200)).body).toEqual({ id: other, name: 'الوادي الاصطناعي' });
+      await http().get(`/api/family-apps/${other}/family`).set('cookie', member).expect(403);
+      await http().get(`/api/family-apps/${other}/family`).expect(401);
+      await http().get('/api/family-apps/not-an-id/family').set('cookie', a).expect(404);
+    } finally {
+      if (before === undefined) delete process.env.FAMILY_APPS_ENABLED; else process.env.FAMILY_APPS_ENABLED = before;
+    }
+  });
+
   it('shows each family app with its state; the admin opens its console and suspends and restores it', async () => {
     const before = process.env.FAMILY_APPS_ENABLED;
     process.env.FAMILY_APPS_ENABLED = '1';

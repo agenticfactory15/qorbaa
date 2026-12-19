@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { brandCssVars, checkPrimaryContrast, familyThemes, resolveFamilyTheme } from '@qurba/tokens';
 import { ApiError } from '../auth/api';
 import { Icon } from '../frame/Icon';
-import { getDraft, publishApp, saveDraft, type FamilyAppBranding, type FamilyAppDraft } from './api';
+import { getAppFamily, getDraft, publishApp, saveDraft, type FamilyAppBranding, type FamilyAppDraft } from './api';
 import { getFamily } from '../pages/api';
 import { clearPreviewRestore, peekPreviewRestore, startAppPreview, drawBrandIcons } from './branding';
 import { QrCode } from '../frame/QrCode';
@@ -85,6 +85,8 @@ export function AppWizard({ groupId, search }: { groupId?: string; search?: stri
   const [kit, setKit] = useState(false);
   // UX batch 1 (owner's study, item 9): how many people the family tree has, to choose the celebration's next step.
   const [people, setPeople] = useState(0);
+  // D-312: which family this app belongs to, shown at the top so the admin sees the family he chose.
+  const [familyName, setFamilyName] = useState('');
   const [coBranded, setCoBranded] = useState(true);
   const [mandatoryPush, setMandatoryPush] = useState(true);
   const [hiddenModules, setHiddenModules] = useState<string[]>([]);
@@ -118,8 +120,11 @@ export function AppWizard({ groupId, search }: { groupId?: string; search?: stri
     // P2: the draft the founder was editing before «معاينة التطبيق» (nothing was saved), read once on return and then cleared.
     const restore = peekPreviewRestore(gid);
     // #260 REC-04: a first app starts from the target family's own name (the authorized family page), never a generic one.
-    Promise.all([getDraft(gid), getFamily(gid).catch(() => null)])
-      .then(([d, fam]) => {
+    // D-312: the platform admin is not a member of the family he opens from «العائلات»; its name then comes from the app route.
+    Promise.all([getDraft(gid), getFamily(gid).catch(() => null), getAppFamily(gid).catch(() => null)])
+      .then(([d, fam, appFam]) => {
+        const famName = (fam?.id === gid && fam.name) || (appFam?.id === gid && appFam.name) || '';
+        setFamilyName(famName);
         if (d) {
           setStatus(d.status);
           setAddressLocked(d.addressLocked);
@@ -135,16 +140,16 @@ export function AppWizard({ groupId, search }: { groupId?: string; search?: stri
           });
         } else {
           // #260 REC-06 (prototype: «alwadi»): the address starts from the family's own name, not one shared default.
-          setSlug(fam?.id === gid && fam.name ? suggestedSlug(fam.name) : 'myfamily');
-          if (fam?.id === gid && fam.name) setBranding(defaultBranding(fam.name));
+          setSlug(famName ? suggestedSlug(famName) : 'myfamily');
+          if (famName) setBranding(defaultBranding(famName));
         }
         if (fam?.id === gid) setPeople(fam.stats?.total ?? 0);
         // D-308: the server's state is the baseline; edits kept on this device are offered back when no preview restore applies.
         const base: WizardEdits = d
           ? { subdomainLabel: d.subdomainLabel, coBranded: d.coBranded, mandatoryPush: d.mandatoryPush, hiddenModules: d.hiddenModules ?? [],
               branding: { ...defaultBranding(d.branding.shortName), ...d.branding, secondaryColor: d.branding.secondaryColor ?? resolveFamilyTheme(d.branding.theme, d.branding.themeColor, d.branding.secondaryColor).secondary } }
-          : { subdomainLabel: fam?.id === gid && fam.name ? suggestedSlug(fam.name) : 'myfamily', coBranded, mandatoryPush, hiddenModules,
-              branding: fam?.id === gid && fam.name ? defaultBranding(fam.name) : branding };
+          : { subdomainLabel: famName ? suggestedSlug(famName) : 'myfamily', coBranded, mandatoryPush, hiddenModules,
+              branding: famName ? defaultBranding(famName) : branding };
         baseline.current = JSON.stringify(base);
         const earlier = restore ? null : wizardEdits(gid);
         if (earlier && JSON.stringify(earlier) !== baseline.current) setKept(earlier);
@@ -383,6 +388,7 @@ export function AppWizard({ groupId, search }: { groupId?: string; search?: stri
             ? 'جهّزناه بإعدادات افتراضية مناسبة. يمكنك اعتماده كما هو أو تخصيصه قبل النشر.'
             : 'تُحفظ التعديلات كمسودة حتى تؤكد نشرها في نسخة جديدة.'}
         </p>
+        {familyName && <p className="hint" data-testid="fa-family">العائلة: <b>{familyName}</b></p>}
         <p className="hint">تبقى تعديلاتك محفوظة على هذا الجهاز حتى تنشرها، فلا تضيع إن خرجت من الصفحة.</p>
         {/* #260 REC-06 (prototype wizard summary): what will be published, at a glance. */}
         <div className="fa-summary">

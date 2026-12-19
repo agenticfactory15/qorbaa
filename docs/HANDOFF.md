@@ -15,6 +15,13 @@
 
 Summary: Integrated R1 release candidate is consolidated on branch `integration/family-apps-r1` (migrations `063–073`, covering `#240–#255` plus owner decisions `U-1..U-8`, `D-280..D-288`, complete `GAP-R5` / `#223` Stages 2–5, E3 consolidation, `U-4` security review & remediation, DB upgrade `001–062 -> 063–073`, 100k GEDCOM benchmark, Chromium Playwright/axe/`U-8` SW verification, and [FAMILY-APPS-INFRA-PLAN.md](operations/FAMILY-APPS-INFRA-PLAN.md)). Nothing is merged to `main` or deployed to production; remaining release gates are physical iOS/Android device verification (`U-2`), Codex verification (`U-4`), and owner-authorized merge/cutover (`U-3`, `U-6`).
 
+## 2026-12-18 · App wizard names the family the admin chose (D-312, branch `fix/admin-wizard-family-name`)
+
+- Owner report: «أنشئ تطبيق العائلة» from «العائلات» opened the wizard titled with «العائلة», not the chosen family. The app was already saved to the right family (the link carries `groupId`, and the server checks the platform admin against it); only the name was missing, because `GET /api/groups/:id` refuses a non-member.
+- Fix: `GET /api/family-apps/:groupId/family` (same check as the draft), used by `AppWizard` as the fallback; the wizard shows «العائلة: …».
+- Tests: `AdminWizardFamilyD312.test.tsx` (fails without the fix), `admin-people.test.ts` D-312 case (admin of a family he is not in: 200; member 403; signed out 401; bad id 404).
+- Not checked: the live wizard in the owner's browser after deploy.
+
 ## 2026-12-18 · Error number, key flows in PostHog, notification sends visible (D-311, branch `claude/project-thread-xsyhax`, combined draft PR)
 
 - **Owner's asks (2026-12-18):** messages arrive with no notification while his test notification works; all important events and problems should reach PostHog before customers do; each key service followed with a funnel; an error number customers can give him. Server steps go in their own PR, the rest in one.
